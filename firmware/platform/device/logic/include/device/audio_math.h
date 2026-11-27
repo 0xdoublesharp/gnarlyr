@@ -3,7 +3,9 @@
 #include <stdint.h>
 
 enum {
-    AUDIO_MATH_FRACTION_BITS = 30
+    AUDIO_MATH_FRACTION_BITS = 30,
+    I2S_DIVIDER_SHIFT = 16,
+    I2S_FRAME_BITS = 0x3F3F
 };
 
 typedef struct AudioRate {
@@ -21,7 +23,7 @@ uint32_t i2s_divider_truncated(uint32_t mclk_hz, uint32_t rate_hz);
 uint32_t i2s_divider_rounded(uint32_t mclk_hz, uint32_t rate_hz);
 static inline uint32_t i2s_clock_register(uint32_t divider)
 {
-    return divider << 16 | 0x3F3Fu;
+    return divider << I2S_DIVIDER_SHIFT | I2S_FRAME_BITS;
 }
 
 int64_t fixed_cosine(int64_t angle);

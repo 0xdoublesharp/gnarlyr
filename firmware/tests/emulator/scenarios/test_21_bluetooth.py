@@ -22,6 +22,11 @@ WAIT_MS = 10000
 IDLE_OFF_MS = 30000
 SLOW_TICK_HZ = 200
 CORE0_RESTING_HZ = 24000000
+DAC_CLOCK = 0x010006
+DAC_RATE = 0x01000B
+DAC_POWER = 0x020000
+ACODEC_MUX = 0x40090200
+I2S_CKR = 0x08
 
 
 def bluetooth_store(on_bluetooth):
@@ -106,36 +111,65 @@ class EchoImageTest(EchoImageHarness):
         module.rx.extend(b"CP")
         self.run_until(rig, lambda: not module.streaming, WAIT_MS)
 
+    def assert_pcm_reclock(self, writes, chip_addresses, rate_byte, family):
+        sequence = (
+            (0x010010, 0x99), (0x080046, 0x21), (0x010010, 0),
+            (0x090003, 0xEF), (0x0F0010, 0x86),
+            (DAC_POWER, 0xB6), (DAC_POWER, 0xF6),
+            (0x010010, 0x99), (0x080046, 0x20), (0x010010, 0),
+            (DAC_CLOCK, 0x06), (DAC_CLOCK, family | 0x02), (DAC_RATE, rate_byte),
+            (0x0F0010, 0x87), (0x090003, 0xFC), (DAC_CLOCK, family),
+            (0x010010, 0x99), (0x080032, 0x20), (DAC_POWER, 0xB6), (DAC_POWER, 0xA6),
+            (0x080032, 0), (0x010010, 0),
+        )
+        pcm = [entry for entry in writes if entry[2] != 0x090002]
+        self.assertEqual([entry[1:] for entry in pcm],
+                         [(chip, reg, value) for reg, value in sequence for chip in chip_addresses])
+        clock_times = [us for us, _, reg, _ in pcm if reg == DAC_CLOCK]
+        chip_count = len(chip_addresses)
+        rco_us, family_us = clock_times[chip_count - 1:chip_count + 1]
+        direct_us = clock_times[-1]
+        power_up_us = next(us for us, _, reg, value in pcm
+                           if reg == 0x010010 and value == 0x99 and us > direct_us)
+        return rco_us, family_us, direct_us, power_up_us
+
     def test_pcm_rate_changes_keep_bluetooth_streaming_and_the_dac_powered(self):
         from echo_emulator.devices import GPIO_DATA
         from echo_emulator.fat_volume import Fat32Volume
+        from unicorn import UC_HOOK_MEM_WRITE
         from unicorn.arm_const import UC_ARM_REG_R2
 
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, 4096, b13=40, b18=1, b27=1),
                         directory=IDENTITY.data_directory)
-        for index, rate in enumerate((44100, 48000, 96000, 88200)):
+        for index, rate in enumerate((44100, 48000, 96000, 88200, 44100, 48000)):
             title = f"{index} PCM"
             volume.add_file(f"{title}.wav", self.tagged_wav(title, "Album", rate, 50, 4000))
         rig, module, _ = self.bluetooth_rig(on_bluetooth=True, volume=volume)
         machine, audio = rig.machine, rig.audio
         i2s = audio.i2s
+        bus = audio.dac_bus
         starts, stops = machine.trace("dac_path_start"), machine.trace("dac_path_stop")
         designs, clears, dividers, power_pins = [], [], [], []
+        acodec_writes = []
         fail_clear = False
         write_i2s = i2s.write_word
+
+        def watch_acodec(uc, access, address, size, value, user):
+            acodec_writes.append((machine.microseconds(), address, value))
 
         def write_word(offset, value):
             nonlocal fail_clear
             if offset == i2s.CLR and value:
-                clears.append((audio.running, i2s.read_word(0x1C), i2s.read_word(0x10)))
+                clears.append((machine.microseconds(), audio.running,
+                               i2s.read_word(0x1C), i2s.read_word(0x10)))
                 if fail_clear:
                     fail_clear = False
                     i2s.regs[i2s.CLR] = value
                     return
-            elif offset == 0x08:
-                dividers.append(value)
+            elif offset == I2S_CKR:
+                dividers.append((machine.microseconds(), value))
             write_i2s(offset, value)
 
         def watch_power_pins(port, mask):
@@ -151,14 +185,15 @@ class EchoImageTest(EchoImageHarness):
             gpio.write_word = record
 
         def check_clocks(rate_byte, clock_family, acodec, divider):
-            for chip in audio.dac_bus.chips.values():
-                self.assertEqual(rate_byte, chip[0x01000B])
-                self.assertEqual(clock_family, chip[0x010006])
+            for chip in bus.chips.values():
+                self.assertEqual(rate_byte, chip[DAC_RATE])
+                self.assertEqual(clock_family, chip[DAC_CLOCK])
             self.assertEqual(acodec, tuple(int.from_bytes(machine.read_memory(address, 4), "little")
                                            for address in (0x40090204, 0x40090208, 0x4009020C, 0x40090210)))
-            self.assertEqual(divider, i2s.read_word(0x08))
+            self.assertEqual(divider, i2s.read_word(I2S_CKR))
 
         i2s.write_word = write_word
+        machine.uc.hook_add(UC_HOOK_MEM_WRITE, watch_acodec, None, ACODEC_MUX, ACODEC_MUX + 0x17)
         watch_power_pins(1, 1 << 4)
         watch_power_pins(2, (1 << 2) | (1 << 14))
         machine.hook_symbol("audio_process_equalizer_design",
@@ -167,34 +202,50 @@ class EchoImageTest(EchoImageHarness):
         rig.play_song(1)
         self.run_until(rig, lambda: module.streaming and audio.running, WAIT_MS)
         self.assertEqual(44100, audio.rate)
-        before, after = len(module.commands), len(audio.dac_bus.writes)
+        before = len(module.commands)
         power_pins.clear()
-        clears.clear()
-        dividers.clear()
 
-        for rate, rate_byte, acodec in ((48000, 2, (0, 0x30, 0x19, 0xA0)),
-                                         (96000, 4, (0, 0x30, 0x19, 0x90))):
+        transitions = ((48000, 2, 0, (0, 0x30, 0x19, 0xA0), 0x33F3F, True),
+                       (96000, 4, 0, (0, 0x30, 0x19, 0x90), 0x33F3F, True),
+                       (88200, 3, 4, (6, 0x24, 0x19, 0x30), 0x13F3F, True),
+                       (44100, 1, 4, (6, 0x24, 0x19, 0x30), 0x33F3F, False))
+        for rate, rate_byte, family, acodec, divider, pll_changed in transitions:
+            after = len(bus.writes)
             designs.clear()
+            clears.clear()
+            dividers.clear()
+            acodec_writes.clear()
             rig.skip("next")
             self.run_until(rig, lambda: audio.rate == rate and audio.running, WAIT_MS)
             self.assertIn(rate, designs)
-            check_clocks(rate_byte, 0, acodec, 0x33F3F)
-        self.assertEqual([0x33F3F] * 2, dividers)
-        self.assertEqual([(False, 0, 0)] * 2, clears)
+            check_clocks(rate_byte, family, acodec, divider)
+            rco_us, family_us, direct_us, power_up_us = self.assert_pcm_reclock(
+                bus.writes[after:], tuple(bus.chips), rate_byte, family)
+            self.assertEqual([state[1:] for state in clears], [(False, 0, 0)])
+            self.assertEqual([value for _, value in dividers], [divider])
+            clear_us, divider_us = clears[0][0], dividers[0][0]
+            self.assertGreaterEqual(clear_us - rco_us, bus.latency_us + 150)
+            self.assertLess(clear_us, divider_us)
+            self.assertLess(divider_us, family_us)
+            self.assertGreaterEqual(power_up_us - direct_us, bus.latency_us + 150)
+            self.assertEqual(bool(acodec_writes), pll_changed)
+            if pll_changed:
+                self.assertGreater(acodec_writes[0][0], clear_us)
+                self.assertLessEqual(acodec_writes[-1][0], divider_us)
         self.assertEqual((1, 0), (len(starts), len(stops)))
         self.assertEqual([], power_pins)
-        self.assertFalse(any(write[2] == 0x020000 for write in audio.dac_bus.writes[after:]))
         self.assertTrue(module.streaming)
         self.assertFalse(any(command.startswith(b"CY") for _, command in module.commands[before:]))
 
+        clears.clear()
         fail_clear = True
         rig.skip("next")
-        self.run_until(rig, lambda: audio.rate == 88200 and audio.running, WAIT_MS)
+        self.run_until(rig, lambda: audio.rate == 48000 and audio.running, WAIT_MS)
         self.assertFalse(fail_clear)
         self.assertEqual((2, 1), (len(starts), len(stops)))
-        self.assertEqual([(False, 0, 0)] * 4, clears)
+        self.assertEqual([state[1:] for state in clears], [(False, 0, 0)] * 2)
         self.assertTrue(power_pins)
-        check_clocks(3, 4, (6, 0x24, 0x19, 0x30), 0x13F3F)
+        check_clocks(2, 0, (0, 0x30, 0x19, 0xA0), 0x33F3F)
         self.assert_healthy(rig.session)
 
     def test_every_stream_start_prefills_a_silent_first_frame(self):
