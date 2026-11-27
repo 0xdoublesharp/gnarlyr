@@ -370,8 +370,10 @@ static void put_chunks(Builder *builder, bool wide, uint32_t frames)
 
 typedef struct EditSpec {
     const AscConfig *asc;
+    const char *gapless;
     uint32_t movie_scale;
     uint32_t media_scale;
+    uint32_t ticks_per_frame;
     uint64_t duration;
     uint64_t media_time;
     uint32_t version;
@@ -442,6 +444,39 @@ static void put_video_track(Builder *builder, const EditSpec *edit)
     end_box(builder, trak);
 }
 
+static void put_text(Builder *builder, const char *text)
+{
+    for (; *text != '\0'; text++) {
+        put_byte(builder, (uint8_t)*text);
+    }
+}
+
+static void put_gapless(Builder *builder, const char *text)
+{
+    uint32_t udta = begin_box(builder, "udta");
+    uint32_t meta = begin_box(builder, "meta");
+    put_word(builder, 0);
+    uint32_t ilst = begin_box(builder, "ilst");
+    uint32_t item = begin_box(builder, "----");
+    uint32_t mean = begin_box(builder, "mean");
+    put_word(builder, 0);
+    put_text(builder, "com.apple.iTunes");
+    end_box(builder, mean);
+    uint32_t name = begin_box(builder, "name");
+    put_word(builder, 0);
+    put_text(builder, "iTunSMPB");
+    end_box(builder, name);
+    uint32_t data = begin_box(builder, "data");
+    put_word(builder, 1);
+    put_word(builder, 0);
+    put_text(builder, text);
+    end_box(builder, data);
+    end_box(builder, item);
+    end_box(builder, ilst);
+    end_box(builder, meta);
+    end_box(builder, udta);
+}
+
 static void build_with_edit(Builder *builder, bool wide, const EditSpec *edit)
 {
     *builder = (Builder){.length = 0};
@@ -458,7 +493,7 @@ static void build_with_edit(Builder *builder, bool wide, const EditSpec *edit)
         }
     }
     uint32_t trak = begin_box(builder, "trak");
-    if (edit != NULL) {
+    if (edit != NULL && edit->entries != 0) {
         put_edit(builder, edit);
     }
     uint32_t mdia = begin_box(builder, "mdia");
@@ -475,12 +510,18 @@ static void build_with_edit(Builder *builder, bool wide, const EditSpec *edit)
     put_sample_description(builder, edit != NULL ? edit->asc : NULL);
     uint32_t scale = edit != NULL && edit->media_scale != 0 ? edit->media_scale : 44100;
     uint32_t frames = edit != NULL && edit->frames != 0 ? edit->frames : SYNTHETIC_SAMPLES;
-    put_timing_and_sizes(builder, (uint32_t)((uint64_t)1024 * scale / 44100), frames);
+    uint32_t ticks = edit != NULL && edit->ticks_per_frame != 0
+                         ? edit->ticks_per_frame
+                         : (uint32_t)((uint64_t)1024 * scale / 44100);
+    put_timing_and_sizes(builder, ticks, frames);
     put_chunks(builder, wide, frames);
     end_box(builder, stbl);
     end_box(builder, minf);
     end_box(builder, mdia);
     end_box(builder, trak);
+    if (edit != NULL && edit->gapless != NULL) {
+        put_gapless(builder, edit->gapless);
+    }
     end_box(builder, moov);
 }
 
@@ -530,6 +571,29 @@ static void backward_compatible_sbr_keeps_the_aac_lc_core(void)
     check_aac_core(&MONO, 24000, 0x13, 0x08);
     check_aac_core(&PS_OFF, 22050, 0x13, 0x88);
     check_aac_core(&EXPLICIT_RATE, 22050, 0x13, 0x90);
+}
+
+static void afconvert_he_aac_keeps_the_media_clock_and_gapless_trim_in_core_samples(void)
+{
+    static const AscConfig STEREO = {5, {0x13, 0x90, 0x56, 0xE5, 0xA0}};
+    const EditSpec layout = {.asc = &STEREO,
+                             .gapless = " 00000000 00000840 000005B8 0000000000005208",
+                             .movie_scale = 22050,
+                             .media_scale = 22050,
+                             .ticks_per_frame = 1024,
+                             .frames = 24};
+    Builder builder;
+    build_with_edit(&builder, false, &layout);
+    Mp4Track track;
+    CHECK(mp4_probe((FlacInput){read_builder, &builder, builder.length}, &track));
+    CHECK_EQUAL(MP4_CODEC_AAC, track.codec);
+    CHECK_EQUAL(22050u, track.sample_rate);
+    CHECK_EQUAL(1024u, track.frame_samples);
+    CHECK_EQUAL(24u, track.sample_count);
+    CHECK_EQUAL(24576u, track.total_samples);
+    CHECK_EQUAL(2112u, track.delay);
+    CHECK_EQUAL(21000u, track.valid_samples);
+    CHECK_EQUAL(1464u, track.total_samples - track.delay - track.valid_samples);
 }
 
 static void hierarchical_sbr_builds_an_aac_lc_config(void)
@@ -1547,6 +1611,7 @@ int main(void)
         TEST_CASE(a_malformed_gapless_tag_falls_back_to_the_edit_list),
         TEST_CASE(a_mono_aac_file_at_48k_is_recognised),
         TEST_CASE(backward_compatible_sbr_keeps_the_aac_lc_core),
+        TEST_CASE(afconvert_he_aac_keeps_the_media_clock_and_gapless_trim_in_core_samples),
         TEST_CASE(hierarchical_sbr_builds_an_aac_lc_config),
         TEST_CASE(parametric_stereo_is_rejected_in_all_explicit_forms),
         TEST_CASE(malformed_sbr_cannot_start_the_aac_core),
