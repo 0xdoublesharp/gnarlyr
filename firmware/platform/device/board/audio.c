@@ -543,8 +543,18 @@ CORE_COLD static void apply_equalizer(void)
 
 CORE_COLD static bool ensure_path(uint32_t rate, bool dop)
 {
-    if (path_up && path_rate == rate && path_dop == dop) {
-        return true;
+    if (path_up) {
+        if (path_rate == rate && path_dop == dop) {
+            return true;
+        }
+        if (!path_dop && !dop) {
+            stop_transfer();
+            if (dac_path_switch_rate(rate)) {
+                path_rate = rate;
+                eq_pending = true;
+                return true;
+            }
+        }
     }
     stop_path();
     if (dac_path_start(rate, dop) != HAL_TONE_PLAYED) {
@@ -949,7 +959,7 @@ static void change_rate(void)
         return;
     }
     bool paused = engine.state == AUDIO_ENGINE_PAUSED;
-    restart_transfer();
+    board_audio_stream_pause();
     audio_engine_restart(&engine);
     restart_output(true, paused);
 }

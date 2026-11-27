@@ -8,6 +8,7 @@ from echo_image_harness import (
     main,
     IDENTITY,
     english,
+    settings_file,
 )
 
 BUDS_ADDRESS = bytes([0x5C, 0x17, 0xCF, 1, 2, 3])
@@ -35,11 +36,11 @@ def said(pattern, name=BUDS):
 
 
 class EchoImageTest(EchoImageHarness):
-    def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False):
+    def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False, volume=None):
         from echo_emulator.bluetooth import Headphones
         from echo_emulator.playback import Rig, ALBUM_COUNT
         from echo_emulator.real_volume import real_volume
-        volume = real_volume(playable=True, album_count=ALBUM_COUNT)
+        volume = volume if volume is not None else real_volume(playable=True, album_count=ALBUM_COUNT)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth), None,
                         IDENTITY.data_directory)
@@ -104,6 +105,97 @@ class EchoImageTest(EchoImageHarness):
         rig.run_for(3100)
         module.rx.extend(b"CP")
         self.run_until(rig, lambda: not module.streaming, WAIT_MS)
+
+    def test_pcm_rate_changes_keep_bluetooth_streaming_and_the_dac_powered(self):
+        from echo_emulator.devices import GPIO_DATA
+        from echo_emulator.fat_volume import Fat32Volume
+        from unicorn.arm_const import UC_ARM_REG_R2
+
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, 4096, b13=40, b18=1, b27=1),
+                        directory=IDENTITY.data_directory)
+        for index, rate in enumerate((44100, 48000, 96000, 88200)):
+            title = f"{index} PCM"
+            volume.add_file(f"{title}.wav", self.tagged_wav(title, "Album", rate, 50, 4000))
+        rig, module, _ = self.bluetooth_rig(on_bluetooth=True, volume=volume)
+        machine, audio = rig.machine, rig.audio
+        i2s = audio.i2s
+        starts, stops = machine.trace("dac_path_start"), machine.trace("dac_path_stop")
+        designs, clears, dividers, power_pins = [], [], [], []
+        fail_clear = False
+        write_i2s = i2s.write_word
+
+        def write_word(offset, value):
+            nonlocal fail_clear
+            if offset == i2s.CLR and value:
+                clears.append((audio.running, i2s.read_word(0x1C), i2s.read_word(0x10)))
+                if fail_clear:
+                    fail_clear = False
+                    i2s.regs[i2s.CLR] = value
+                    return
+            elif offset == 0x08:
+                dividers.append(value)
+            write_i2s(offset, value)
+
+        def watch_power_pins(port, mask):
+            gpio = machine.gpio[port]
+            write_gpio = gpio.write_word
+
+            def record(offset, value):
+                old = gpio.read_word(GPIO_DATA)
+                write_gpio(offset, value)
+                if offset == GPIO_DATA and (old ^ gpio.read_word(GPIO_DATA)) & mask:
+                    power_pins.append(port)
+
+            gpio.write_word = record
+
+        def check_clocks(rate_byte, clock_family, acodec, divider):
+            for chip in audio.dac_bus.chips.values():
+                self.assertEqual(rate_byte, chip[0x01000B])
+                self.assertEqual(clock_family, chip[0x010006])
+            self.assertEqual(acodec, tuple(int.from_bytes(machine.read_memory(address, 4), "little")
+                                           for address in (0x40090204, 0x40090208, 0x4009020C, 0x40090210)))
+            self.assertEqual(divider, i2s.read_word(0x08))
+
+        i2s.write_word = write_word
+        watch_power_pins(1, 1 << 4)
+        watch_power_pins(2, (1 << 2) | (1 << 14))
+        machine.hook_symbol("audio_process_equalizer_design",
+                            lambda: designs.append(machine.reg(UC_ARM_REG_R2)))
+        rig.open_songs()
+        rig.play_song(1)
+        self.run_until(rig, lambda: module.streaming and audio.running, WAIT_MS)
+        self.assertEqual(44100, audio.rate)
+        before, after = len(module.commands), len(audio.dac_bus.writes)
+        power_pins.clear()
+        clears.clear()
+        dividers.clear()
+
+        for rate, rate_byte, acodec in ((48000, 2, (0, 0x30, 0x19, 0xA0)),
+                                         (96000, 4, (0, 0x30, 0x19, 0x90))):
+            designs.clear()
+            rig.skip("next")
+            self.run_until(rig, lambda: audio.rate == rate and audio.running, WAIT_MS)
+            self.assertIn(rate, designs)
+            check_clocks(rate_byte, 0, acodec, 0x33F3F)
+        self.assertEqual([0x33F3F] * 2, dividers)
+        self.assertEqual([(False, 0, 0)] * 2, clears)
+        self.assertEqual((1, 0), (len(starts), len(stops)))
+        self.assertEqual([], power_pins)
+        self.assertFalse(any(write[2] == 0x020000 for write in audio.dac_bus.writes[after:]))
+        self.assertTrue(module.streaming)
+        self.assertFalse(any(command.startswith(b"CY") for _, command in module.commands[before:]))
+
+        fail_clear = True
+        rig.skip("next")
+        self.run_until(rig, lambda: audio.rate == 88200 and audio.running, WAIT_MS)
+        self.assertFalse(fail_clear)
+        self.assertEqual((2, 1), (len(starts), len(stops)))
+        self.assertEqual([(False, 0, 0)] * 4, clears)
+        self.assertTrue(power_pins)
+        check_clocks(3, 4, (6, 0x24, 0x19, 0x30), 0x13F3F)
+        self.assert_healthy(rig.session)
 
     def test_every_stream_start_prefills_a_silent_first_frame(self):
         import struct

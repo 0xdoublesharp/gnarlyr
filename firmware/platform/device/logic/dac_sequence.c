@@ -318,6 +318,11 @@ static uint8_t filter_value(uint8_t filter, bool wideband)
            (wideband && filter != PCM_NOS_FILTER ? PCM_WIDEBAND : 0);
 }
 
+static bool set_system_clock(const DacBus *bus, uint8_t rate_byte)
+{
+    return write_both(bus, SYSTEM_CLOCK_MAP, rate_byte & 1u ? MCLK_44K_FAMILY : 0);
+}
+
 CORE_COLD static bool set_up_blocks(const DacBus *bus, DacAnalog analog, uint8_t rate_byte)
 {
     bool wideband = rate_byte == RATE_192K && !dop_mode(bus);
@@ -331,7 +336,7 @@ CORE_COLD static bool set_up_blocks(const DacBus *bus, DacAnalog analog, uint8_t
     wait_ms(bus, 80);
     return write_both(bus, HEADPHONE_GAIN, dac_gain_register(analog.gain)) &&
            write_all(bus, AFTER_MONO, sizeof AFTER_MONO / sizeof AFTER_MONO[0]) &&
-           write_both(bus, SYSTEM_CLOCK_MAP, rate_byte & 1u ? MCLK_44K_FAMILY : 0) &&
+           set_system_clock(bus, rate_byte) &&
            write_all(bus, AFTER_CLOCK, sizeof AFTER_CLOCK / sizeof AFTER_CLOCK[0]);
 }
 
@@ -424,11 +429,21 @@ CORE_COLD DacEqResult dac_sequence_equalizer(const DacBus *bus, const DacEqProgr
     return enabled ? DAC_EQ_ON : DAC_EQ_OFF;
 }
 
-CORE_COLD static bool change_analog(const DacBus *bus, DacAnalog after, uint8_t filter)
+CORE_COLD __attribute__((noinline)) static bool change_analog(const DacBus *bus, DacAnalog after,
+                                                              uint8_t filter)
 {
     return dac_sequence_power_down(bus) &&
            write_both(bus, HEADPHONE_GAIN, dac_gain_register(after.gain)) &&
            write_both(bus, PCM_FILTER, filter) && restore_analog(bus);
+}
+
+CORE_COLD bool dac_reclock_pcm(const DacBus *bus, uint8_t rate_byte, DacAnalog analog,
+                               bool wideband_next)
+{
+    bool wideband = bus->wideband != NULL && *bus->wideband;
+    return set_system_clock(bus, rate_byte) && write_both(bus, SERIAL_RATE, rate_byte) &&
+           (wideband == wideband_next || analog.filter == PCM_NOS_FILTER ||
+            change_analog(bus, analog, filter_value(analog.filter, wideband_next)));
 }
 
 CORE_COLD static bool change_filter(const DacBus *bus, uint8_t filter)

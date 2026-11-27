@@ -764,6 +764,24 @@ static void start_up_selects_the_clock_family_and_wideband_filter(void)
     CHECK_EQUAL(0x22, last_write(RIGHT, 0x090000));
 }
 
+static void reclocking_pcm_writes_only_the_clock_and_rate_on_both_dacs(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    CHECK(dac_reclock_pcm(&bus, 2, STOCK_START, false));
+    CHECK(next_both(0x010006, 0));
+    CHECK(next_both(0x01000B, 2));
+    CHECK(dac_reclock_pcm(&bus, 4, STOCK_START, false));
+    CHECK(next_both(0x010006, 0));
+    CHECK(next_both(0x01000B, 4));
+    CHECK_EQUAL(cursor, fake.count);
+    for (int failure = 1; failure <= 4; failure++) {
+        bus = playing_bus(0, 0);
+        fake.fail_transfer = failure;
+        CHECK(!dac_reclock_pcm(&bus, 2, STOCK_START, false));
+        CHECK_EQUAL(failure - 1, fake.count);
+    }
+}
+
 static void an_unknown_filter_starts_with_stock_default_filter(void)
 {
     DacBus bus = fresh_bus();
@@ -824,6 +842,30 @@ static void wideband_filter_switching_via_nos_powers_the_outputs_down(void)
     CHECK(dac_apply_analog(&bus, nos, STOCK_START));
     CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
     CHECK_EQUAL(0, analog_writes_while_powered_up);
+}
+
+static void reclocking_across_192k_switches_the_wideband_filter_without_power_pins(void)
+{
+    DacBus bus = counting_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 4, STOCK_START));
+    bool wideband = false;
+    bus.wideband = &wideband;
+    int first = fake.count;
+    CHECK(dac_reclock_pcm(&bus, 6, STOCK_START, true));
+    CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0x06, last_write(RIGHT, 0x090000));
+    wideband = true;
+    CHECK(dac_reclock_pcm(&bus, 3, STOCK_START, false));
+    CHECK_EQUAL(4, last_write(LEFT, 0x010006));
+    CHECK_EQUAL(4, last_write(RIGHT, 0x010006));
+    CHECK_EQUAL(0x02, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0x02, last_write(RIGHT, 0x090000));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    CHECK_EQUAL(0xA6, fake.power_control[0]);
+    CHECK_EQUAL(0xA6, fake.power_control[1]);
+    for (int index = first; index < fake.count; index++) {
+        CHECK(fake.ops[index].kind != OP_PIN);
+    }
 }
 
 static bool next_read_modify_write(uint8_t address, uint8_t after)
@@ -1151,6 +1193,8 @@ int main(void)
         TEST_CASE(dop64_configures_and_clears_the_dsd_path_with_the_port_down),
         TEST_CASE(start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_down),
         TEST_CASE(start_up_selects_the_clock_family_and_wideband_filter),
+        TEST_CASE(reclocking_pcm_writes_only_the_clock_and_rate_on_both_dacs),
+        TEST_CASE(reclocking_across_192k_switches_the_wideband_filter_without_power_pins),
         TEST_CASE(hardware_eq_and_wideband_switch_with_both_outputs_powered_down),
         TEST_CASE(failed_hardware_eq_restores_both_chips_to_wideband_pcm),
         TEST_CASE(wideband_filter_switching_via_nos_powers_the_outputs_down),

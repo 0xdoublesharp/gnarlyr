@@ -217,6 +217,8 @@ add_library(echo_device_logic STATIC
     wide_divide.c
 )
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES
+    audio_engine.c
+    audio_math.c
     backlight.c
     block_read.c
     board_pins.c
@@ -225,6 +227,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     core1_control.c
     dac_eq.c
     dac_sequence.c
+    dma_loop.c
     emmc_layout.c
     exfat.c
     fat.c
@@ -259,8 +262,6 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES ${ECHO_DEVICE_LOGIC_LTO_SOURCES} PARENT_SCOPE)
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
-        audio_engine.c
-        audio_math.c
         audio_resample.c
         battery_gauge.c
         bt_module.c
@@ -270,7 +271,6 @@ if(CMAKE_CROSSCOMPILING)
         core1_open_mp3.c
         core1_pace.c
         debug_report.c
-        dma_loop.c
         equalizer_design.c
         fat_delete.c
         flac_source.c

@@ -87,10 +87,12 @@ class AudioPath:
             machine.map_device(self.i2s, 0x40030000, 0x1000)
             machine.map_device(RegisterFile(), 0x40090000, 0x1000)
             machine.hook_symbol("dac_path_start", self.note_rate)
+            machine.hook_symbol("dac_path_switch_rate", self.note_rate)
             machine.hook_symbol("dac_set_volume", self.note_volume)
             machine.hook_symbol("dac_apply_analog", lambda: self.dac_events.append("apply"))
         else:
             machine.stub_symbol("dac_path_start", self.start)
+            machine.stub_symbol("dac_path_switch_rate", self.switch_rate)
             machine.stub_symbol("dac_set_volume", self.set_volume)
             for name in SILENT_RETURNS:
                 machine.stub_symbol(name, lambda machine: None)
@@ -146,6 +148,10 @@ class AudioPath:
     def start(self, machine):
         self.rate = machine.reg(UC_ARM_REG_R0)
         return 0
+
+    def switch_rate(self, machine):
+        self.note_rate()
+        return 1
 
     def start_loop(self, machine):
         self.items = machine.reg(UC_ARM_REG_R0)

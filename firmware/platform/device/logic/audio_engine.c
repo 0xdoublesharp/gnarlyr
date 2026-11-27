@@ -785,6 +785,7 @@ static void finish_decoding(AudioEngine *engine)
     engine->draining = false;
     if (audio_resample_rate(engine->decode_rate) != engine->output_rate ||
         engine->decode_track.dop != engine->output_dop) {
+        engine->end_at = engine->produced;
         engine->rate_pending = true;
         return;
     }
@@ -866,28 +867,27 @@ void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
     }
 }
 
-void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
+CORE_SEAM void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
 {
     audio_engine_observe(engine, consumed);
-    if (engine->rate_pending) {
-        return;
-    }
-    copy_pending(engine);
-    if (engine->pending_frames == 0 && unfinished_audio(engine) &&
-        audio_engine_free_space(engine) > 0) {
-        decode_one(engine);
-        if (!engine->rate_pending) {
-            copy_pending(engine);
+    if (!engine->rate_pending) {
+        copy_pending(engine);
+        if (engine->pending_frames == 0 && unfinished_audio(engine) &&
+            audio_engine_free_space(engine) > 0) {
+            decode_one(engine);
+            if (!engine->rate_pending) {
+                copy_pending(engine);
+            }
         }
     }
-    if (!engine->decoding) {
+    if (!engine->decoding || engine->rate_pending) {
         fill_silence(engine);
     }
 }
 
 bool audio_engine_wants_rate(const AudioEngine *engine, uint32_t *rate)
 {
-    if (!engine->rate_pending || (int32_t)(engine->consumed - engine->produced) < 0) {
+    if (!engine->rate_pending || (int32_t)(engine->consumed - engine->end_at) < 0) {
         return false;
     }
     *rate = audio_resample_rate(engine->decode_rate);

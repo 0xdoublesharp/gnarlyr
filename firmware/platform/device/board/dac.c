@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "board.h"
+#include "core/bytes.h"
 #include "core/seam.h"
 #include "cru.h"
 #include "dac.h"
@@ -56,7 +57,6 @@
 #define CRU_I2S_CLOCK 0x10000000u
 #define I2S_FORMAT_16_BIT_STEREO 0x000Fu
 #define I2S_FORMAT_32_BIT_WORDS 0x401Fu
-#define I2S_INTERRUPTS 0x01F00102u
 #define I2S_INTERRUPTS_FOR_DMA 0x01F00102u
 #define I2S_UNDERRUN 0x00000002u
 #define I2S_CLEAR_UNDERRUN 0x00000004u
@@ -94,6 +94,8 @@ enum {
     TONE_GAP_MS = 400,
     I2S_RESET_MS = 1,
     I2S_CLEAR_MS = 2,
+    I2S_GPIO_PORT = 1,
+    I2S_GPIO_PINS = 4,
     ACODEC_SETTLE_MS = 5,
     FADE_STEP_US = 2000,
     FADE_IN_FLOOR = 80,
@@ -112,9 +114,6 @@ typedef enum I2cStage {
 
 static const uint8_t SOC_AUDIO_GATES[] = {0x10, 0x11, 0x12, 0x13, 0x82, 0x83, 0x0E, 0x96};
 static const GpioPin I2C_PINS[] = {{2, 10}, {2, 11}};
-static const GpioPin I2S_PINS[] = {{1, 0}, {1, 1}, {1, 2}, {1, 3}};
-static const DacPin DAC_PIN_LIST[] = {DAC_PIN_MUTE, DAC_PIN_ENABLE_A, DAC_PIN_ENABLE_B,
-                                      DAC_PIN_RESET, DAC_PIN_AMP};
 
 static HalToneDetail detail;
 static DacIdentity identity[DAC_IDENTITY_CHIPS];
@@ -136,7 +135,6 @@ static uint8_t balance_right;
 static uint32_t retried_ms;
 static void (*fade_service)(void);
 static uint32_t acodec_row;
-static bool acodec_running;
 
 CORE_COLD static void note_failure(I2cStage stage)
 {
@@ -319,16 +317,10 @@ CORE_COLD static void set_bits(uint32_t address, uint32_t mask, uint32_t bits)
     register_write(address, (register_read(address) & ~mask) | bits);
 }
 
-CORE_COLD static uint32_t acodec_key(const uint8_t *row)
-{
-    return (uint32_t)row[0] | (uint32_t)row[1] << 8 | (uint32_t)row[2] << 16 |
-           (uint32_t)row[3] << 24;
-}
-
 CORE_COLD static void start_acodec(const uint8_t *row)
 {
-    uint32_t key = acodec_key(row);
-    if (acodec_running && acodec_row == key) {
+    uint32_t key = bytes_le32(row);
+    if (acodec_row == key) {
         return;
     }
     cru_write(0x10, CRU_ACODEC_SELECT);
@@ -344,44 +336,54 @@ CORE_COLD static void start_acodec(const uint8_t *row)
     dac_delay(NULL, ACODEC_SETTLE_MS * 1000u);
     set_bits(ACODEC_MUX_CONTROL, 1u << 2, 1u << 2);
     acodec_row = key;
-    acodec_running = true;
 }
 
 CORE_COLD static void stop_acodec(void)
 {
-    acodec_running = false;
+    acodec_row = 0;
     set_bits(ACODEC_MUX_CONTROL, 1u << 2, 0);
     set_bits(ACODEC_MUX_ENABLE, (1u << 2) | (1u << 0), (1u << 2) | (1u << 0));
 }
 
-CORE_COLD static void start_i2s(uint32_t divider, uint32_t format, uint32_t interrupts,
-                                bool transfer)
+CORE_COLD static bool clear_i2s_fifo(void)
+{
+    register_write(I2S_XFER, 0);
+    register_write(I2S_CLR, 1);
+    dac_delay(NULL, I2S_CLEAR_MS * 1000u);
+    uint32_t start = hal_clock_milliseconds();
+    while (register_read(I2S_CLR) != 0) {
+        if (hal_clock_milliseconds() - start >= I2C_TIMEOUT_MS) {
+            return false;
+        }
+        board_audio_stream_service();
+    }
+    return true;
+}
+
+CORE_COLD static bool start_i2s(uint32_t divider, uint32_t format, bool transfer)
 {
     cru_reset(RESET_I2S1, true);
     dac_delay(NULL, I2S_RESET_MS * 1000u);
     cru_reset(RESET_I2S1, false);
-    for (uint32_t index = 0; index < sizeof I2S_PINS / sizeof I2S_PINS[0]; index++) {
-        gpio_mux(I2S_PINS[index], GPIO_FUNCTION_ALTERNATE);
+    for (uint8_t pin = 0; pin < I2S_GPIO_PINS; pin++) {
+        gpio_mux((GpioPin){I2S_GPIO_PORT, pin}, GPIO_FUNCTION_ALTERNATE);
     }
     register_write(GRF_PIN_GROUPS, GRF_I2S1_GROUP_A);
     cru_write(0x20, CRU_I2S_SOURCE);
     cru_write(0x20, CRU_I2S_DIVIDER);
     cru_write(0x20, CRU_I2S_OUTPUT);
     cru_write(0x20, CRU_I2S_CLOCK);
-    register_write(I2S_XFER, 0);
-    register_write(I2S_CLR, 1);
-    dac_delay(NULL, I2S_CLEAR_MS * 1000u);
-    uint32_t start = hal_clock_milliseconds();
-    while (register_read(I2S_CLR) != 0 && hal_clock_milliseconds() - start < I2C_TIMEOUT_MS) {
-        board_audio_stream_service();
+    if (!clear_i2s_fifo()) {
+        return false;
     }
     register_write(I2S_TXCR, format);
     register_write(I2S_RXCR, format);
     register_write(I2S_CKR, i2s_clock_register(divider));
-    register_write(I2S_INTCR, interrupts);
+    register_write(I2S_INTCR, I2S_INTERRUPTS_FOR_DMA);
     if (transfer) {
         register_write(I2S_XFER, 1);
     }
+    return true;
 }
 
 CORE_COLD static void set_i2s_divider(uint32_t divider)
@@ -428,12 +430,12 @@ CORE_COLD static bool play_for(const int16_t *samples, int count, uint32_t durat
 
 CORE_COLD static void stop_i2s(void)
 {
-    register_write(I2S_XFER, 0);
-    register_write(I2S_DMACR, 0);
+    dac_path_stop_transfer();
     cru_reset(RESET_I2S1, true);
-    for (uint32_t index = 0; index < sizeof I2S_PINS / sizeof I2S_PINS[0]; index++) {
-        gpio_mux(I2S_PINS[index], GPIO_FUNCTION_GPIO);
-        gpio_input(I2S_PINS[index]);
+    for (uint8_t pin = 0; pin < I2S_GPIO_PINS; pin++) {
+        GpioPin i2s = {I2S_GPIO_PORT, pin};
+        gpio_mux(i2s, GPIO_FUNCTION_GPIO);
+        gpio_input(i2s);
     }
 }
 
@@ -465,8 +467,8 @@ CORE_COLD static bool play_tone_segments(void)
 
 CORE_COLD static void use_dac_pins_as_gpio(void)
 {
-    for (uint32_t index = 0; index < sizeof DAC_PIN_LIST / sizeof DAC_PIN_LIST[0]; index++) {
-        PinRef ref = board_dac_pin(DAC_PIN_LIST[index]);
+    for (DacPin pin = DAC_PIN_MUTE; pin <= DAC_PIN_AMP; pin++) {
+        PinRef ref = board_dac_pin(pin);
         if (ref.present) {
             gpio_mux((GpioPin){ref.port, ref.pin}, GPIO_FUNCTION_GPIO);
         }
@@ -496,7 +498,7 @@ CORE_COLD static void reset_chip_volume(void)
 }
 
 CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t divider,
-                                                uint32_t format, uint32_t interrupts, bool transfer)
+                                                uint32_t format, bool transfer)
 {
     uint32_t started = hal_clock_microseconds();
     detail = (HalToneDetail){.stage = I2C_STAGE_NONE, .pending = 0};
@@ -512,8 +514,9 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
         return HAL_TONE_NO_DAC;
     }
     start_acodec(rate->acodec);
-    start_i2s(divider, format, interrupts, transfer);
-    DacResult configured = dac_configure(&BUS, rate->dac_byte, analog);
+    DacResult configured = start_i2s(divider, format, transfer)
+                               ? dac_configure(&BUS, rate->dac_byte, analog)
+                               : DAC_NO_REPLY;
     if (configured != DAC_READY) {
         dac_output_off(&BUS, false);
         stop_soc_audio();
@@ -545,7 +548,7 @@ CORE_COLD HalToneResult hal_audio_test_tone(void)
     dop_mode = false;
     const AudioRate *rate = audio_clock_rate(TONE_RATE_HZ);
     HalToneResult result = start_audio_path(rate, i2s_divider_truncated(rate->mclk, rate->rate),
-                                            I2S_FORMAT_16_BIT_STEREO, I2S_INTERRUPTS, true);
+                                            I2S_FORMAT_16_BIT_STEREO, true);
     if (result != HAL_TONE_PLAYED) {
         return result;
     }
@@ -561,8 +564,7 @@ CORE_SEAM CORE_COLD HalToneResult dac_path_start(uint32_t sample_rate, bool dop)
         return HAL_TONE_SETUP_FAILED;
     }
     dop_mode = dop;
-    return start_audio_path(rate, i2s_divider_rounded(rate->mclk, rate->rate),
-                            I2S_FORMAT_32_BIT_WORDS, I2S_INTERRUPTS_FOR_DMA, false);
+    return start_audio_path(rate, rate->i2s_divider, I2S_FORMAT_32_BIT_WORDS, false);
 }
 
 CORE_SEAM CORE_COLD void dac_path_stop(void)
@@ -600,6 +602,28 @@ static void serving_delay(void *context, uint32_t microseconds)
 
 static const DacBus SERVING_BUS = {dac_write, dac_read,  dac_set_pin, serving_delay,
                                    NULL,      &dop_mode, &wideband};
+
+CORE_SEAM CORE_COLD bool dac_path_switch_rate(uint32_t sample_rate)
+{
+    const AudioRate *rate = audio_clock_rate(sample_rate);
+    if (rate == NULL || !dac_up || dop_mode) {
+        return false;
+    }
+    dac_path_set_muted(true);
+    if (!clear_i2s_fifo()) {
+        return false;
+    }
+    start_acodec(rate->acodec);
+    register_write(I2S_CKR, i2s_clock_register(rate->i2s_divider));
+    bool at_192k = sample_rate == 192000;
+    bool wideband_next = at_192k && eq_result == DAC_EQ_OFF;
+    if (!dac_reclock_pcm(&SERVING_BUS, rate->dac_byte, analog, wideband_next)) {
+        return false;
+    }
+    wideband_rate = at_192k;
+    wideband = wideband_next;
+    return true;
+}
 
 CORE_COLD bool dac_path_set_equalizer(const DacEqProgram *program)
 {
