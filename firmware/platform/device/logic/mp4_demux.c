@@ -54,6 +54,8 @@ enum {
     AAC_SBR = 5,
     AAC_PS = 29,
     SBR_SYNC = 0x2B7,
+    PS_SYNC = 0x548,
+    AAC_EXPLICIT_RATE = 15,
     SAMPLE_RATES = 13,
     ALAC_COOKIE = 24,
     ALAC_COOKIE_RATE_AT = 20,
@@ -220,28 +222,86 @@ static bool read_config(FlacInput input, const Mp4Box *esds, Mp4Track *track)
     return false;
 }
 
-static bool has_sbr(const uint8_t *asc, uint32_t size)
+typedef struct AscBits {
+    const uint8_t *bytes;
+    uint32_t at;
+    uint32_t end;
+} AscBits;
+
+static uint32_t asc_read(AscBits *asc, uint32_t count)
 {
-    if (size < 4 || ((uint32_t)asc[2] << 3 | asc[3] >> 5) != SBR_SYNC) {
-        return false;
+    if (count > asc->end - asc->at) {
+        return UINT32_MAX;
     }
-    uint32_t extension = asc[3] & 31u;
-    return extension == AAC_PS || (extension == AAC_SBR && size >= 5 && (asc[4] & 0x80u) != 0);
+    uint32_t value = 0;
+    for (; count != 0; count--, asc->at++) {
+        value = value << 1 | ((asc->bytes[asc->at / 8] >> (7 - asc->at % 8)) & 1u);
+    }
+    return value;
+}
+
+static bool aac_extension_rate(AscBits *asc)
+{
+    uint32_t index = asc_read(asc, 4);
+    if (index != AAC_EXPLICIT_RATE) {
+        return index < SAMPLE_RATES;
+    }
+    uint32_t rate = asc_read(asc, 24);
+    return rate != 0 && rate != UINT32_MAX;
+}
+
+static bool aac_sync_extensions(AscBits *asc)
+{
+    uint32_t left = asc->end - asc->at;
+    if (left < 11) {
+        return left < 3 || asc_read(asc, left) != (uint32_t)SBR_SYNC >> (11 - left);
+    }
+    uint32_t sync = asc_read(asc, 11);
+    if (sync == SBR_SYNC) {
+        uint32_t type = asc_read(asc, 5);
+        if (type == AAC_PS || type == UINT32_MAX) {
+            return false;
+        }
+        if (type == AAC_SBR) {
+            uint32_t present = asc_read(asc, 1);
+            if (present > 1 || (present == 1 && !aac_extension_rate(asc))) {
+                return false;
+            }
+            sync = asc_read(asc, 11);
+        }
+    }
+    return sync != PS_SYNC || asc_read(asc, 1) == 0;
+}
+
+static bool aac_lc_core(AscBits *asc, uint32_t type)
+{
+    if (type == AAC_SBR) {
+        if (!aac_extension_rate(asc)) {
+            return false;
+        }
+        type = asc_read(asc, 5);
+    }
+    uint32_t flags = asc_read(asc, 3);
+    return type == AAC_LC && flags <= 1 && (flags == 0 || asc_read(asc, 1) == 0) &&
+           aac_sync_extensions(asc);
 }
 
 static bool decode_aac_config(Mp4Track *track)
 {
-    const uint8_t *asc = track->config;
     if (track->config_size < 2) {
         return false;
     }
-    uint32_t index = (uint32_t)(asc[0] & 7) << 1 | asc[1] >> 7;
-    uint32_t channels = (asc[1] >> 3) & 15u;
-    track->unsupported = asc[0] >> 3 != AAC_LC || (asc[1] & 6u) != 0 || index >= SAMPLE_RATES ||
-                         channels < 1 || channels > 2 || has_sbr(asc, track->config_size);
+    uint8_t *config = track->config;
+    uint32_t index = (uint32_t)(config[0] & 7) << 1 | config[1] >> 7;
+    uint32_t channels = (config[1] >> 3) & 15u;
+    AscBits asc = {.bytes = config, .at = 13, .end = track->config_size * 8u};
+    track->unsupported =
+        index >= SAMPLE_RATES || channels < 1 || channels > 2 || !aac_lc_core(&asc, config[0] >> 3);
     if (track->unsupported) {
         return false;
     }
+    config[0] = (uint8_t)(AAC_LC << 3 | index >> 1);
+    config[1] = (uint8_t)(index << 7 | channels << 3);
     track->config_size = AAC_PLAIN_CONFIG;
     track->sample_rate = AAC_RATES[index];
     track->frame_samples = 1024;
