@@ -204,6 +204,23 @@ static void a_mac_style_gpt_mounts_basic_data_and_skips_the_fat32_efi_volume(voi
     sparse_card_free(&disk.card.sparse);
 }
 
+static void a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume(void)
+{
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 128, 1);
+    put_gpt_entry(header, 0, BASIC_DATA_GUID, GPT_DATA_LBA + 1);
+    uint8_t *entry = mbr_entry(&disk.card.sparse, 3);
+    entry[4] = 0x0B;
+    bytes_put_le32(entry + 8, GPT_DATA_LBA);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
+        CHECK_EQUAL(FAT_TYPE_32, disk.card.volume.type);
+        CHECK_EQUAL(GPT_DATA_LBA, disk.card.volume.volume_start);
+        header[0] = 0;
+    }
+    sparse_card_free(&disk.card.sparse);
+}
+
 static void a_gpt_exfat_volume_mounts_after_unusable_entries(void)
 {
     static const uint8_t EMPTY_GUID[16] = {0};
@@ -1228,6 +1245,7 @@ int main(void)
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
         TEST_CASE(a_later_mbr_partition_mounts_when_the_first_is_not_fat),
         TEST_CASE(a_mac_style_gpt_mounts_basic_data_and_skips_the_fat32_efi_volume),
+        TEST_CASE(a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume),
         TEST_CASE(a_gpt_exfat_volume_mounts_after_unusable_entries),
         TEST_CASE(a_gpt_scan_stops_after_128_entries),
         TEST_CASE(malformed_gpt_headers_never_read_the_entry_array),

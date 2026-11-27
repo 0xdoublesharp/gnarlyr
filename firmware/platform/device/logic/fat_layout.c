@@ -306,13 +306,18 @@ bool fat_mount(FatVolume *volume, BlockDevice device)
     if (fat_le16(sector + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
         return false;
     }
-    uint32_t *starts = volume->cache + FAT_SECTOR_SIZE / sizeof *volume->cache;
+    uint32_t starts[MBR_ENTRIES];
+    bool protective_gpt = false;
     const uint8_t *entry = sector + PARTITION_ENTRY;
     for (uint32_t index = 0; index < MBR_ENTRIES; index++, entry += MBR_ENTRY_BYTES) {
-        if (entry[4] == MBR_PROTECTIVE_GPT) {
-            return mount_gpt(volume);
-        }
-        starts[index] = (entry[0] & 0x7Fu) == 0 && entry[4] != 0 ? fat_le32(entry + 8) : 0;
+        uint8_t type = entry[4];
+        protective_gpt |= type == MBR_PROTECTIVE_GPT;
+        starts[index] = (entry[0] & 0x7Fu) == 0 && type != 0 && type != MBR_PROTECTIVE_GPT
+                            ? fat_le32(entry + 8)
+                            : 0;
+    }
+    if (protective_gpt && mount_gpt(volume)) {
+        return true;
     }
     for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
         if (mount_partition(volume, starts[index])) {
