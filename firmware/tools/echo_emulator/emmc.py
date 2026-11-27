@@ -310,7 +310,7 @@ class DwMmc(RegisterFile):
     def start_data(self, index, argument, value):
         count = max(1, self.regs.get(MMC_BYTCNT, SECTOR) // SECTOR)
         if value & CMD_WRITE:
-            self.write_target = (argument, count)
+            self.write_target = (self.card, argument, count)
             self.write_words = []
             return
         data = self.card.read_blocks(index, argument, count)
@@ -320,13 +320,17 @@ class DwMmc(RegisterFile):
     def accept_word(self, value):
         if self.write_target is None:
             return
+        card, address, count = self.write_target
+        if card is not self.card:
+            self.write_target = None
+            self.write_words = []
+            return
         self.write_words.append(value)
-        address, count = self.write_target
         if len(self.write_words) == count * SECTOR // 4:
             data = struct.pack("<%dI" % len(self.write_words), *self.write_words)
             self.write_target = None
             self.write_words = []
-            self.card.write_blocks(address, data)
+            card.write_blocks(address, data)
             self.raise_status(INT_DATA_OVER)
 
 
