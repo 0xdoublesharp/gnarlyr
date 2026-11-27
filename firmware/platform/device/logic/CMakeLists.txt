@@ -218,11 +218,17 @@ add_library(echo_device_logic STATIC
 )
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     backlight.c
+    block_read.c
     board_pins.c
     bt_module.c
+    card_write.c
     core1_control.c
     dac_eq.c
     dac_sequence.c
+    emmc_layout.c
+    exfat.c
+    fat.c
+    fat_extents.c
     fat_layout.c
     fat_names.c
     headset_dips.c
@@ -257,9 +263,7 @@ if(CMAKE_CROSSCOMPILING)
         audio_math.c
         audio_resample.c
         battery_gauge.c
-        block_read.c
         bt_module.c
-        card_write.c
         clock_governor.c
         core1_m4a_source.c
         core1_open_flac.c
@@ -267,12 +271,8 @@ if(CMAKE_CROSSCOMPILING)
         core1_pace.c
         debug_report.c
         dma_loop.c
-        emmc_layout.c
         equalizer_design.c
-        exfat.c
-        fat.c
         fat_delete.c
-        fat_extents.c
         flac_source.c
         flac_source_open.c
         image_crc.c
