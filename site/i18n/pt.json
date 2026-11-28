@@ -367,11 +367,6 @@
       "source_sha256": "991d87e651f5f8b1bb0b908bb20ea4ce3d1a0efb7f916be248900b41a009324b",
       "translation": "Comprar na Amazon <span aria-hidden=\"true\">↗</span>"
     },
-    "home.m084": {
-      "source": "Shop on AliExpress <span aria-hidden=\"true\">↗</span>",
-      "source_sha256": "f51f9b66f8abd99b4a5a5ba38bde0d061dea5f8592def7bbb6ac6628a09d56f2",
-      "translation": "Comprar no AliExpress <span aria-hidden=\"true\">↗</span>"
-    },
     "home.m085": {
       "source": "Explore the hardware →",
       "source_sha256": "859720734fd5984f6219a18993bd728ef9ec827e6a8118f9f76b977a64f0b675",
@@ -383,9 +378,9 @@
       "translation": "Escolha o Snowsky ECHO (o modelo de tamanho padrão). Instale o Gnarlyr separadamente seguindo o <a href=\"install.html\">guia de instalação</a>."
     },
     "home.m087": {
-      "source": "As an Amazon Associate I earn from qualifying purchases. I may also earn a commission from AliExpress links.",
-      "source_sha256": "dbd55f4c6dd95663e64d63c4408a1c394bc08cbb48469433eefb2e9c6a3fdbb3",
-      "translation": "Como associado da Amazon, ganho uma comissão por compras qualificadas. Também posso receber uma comissão por links do AliExpress."
+      "source": "As an Amazon Associate I earn from qualifying purchases.",
+      "source_sha256": "05ed9b36b2d3086dfb2ad91bdf2a650a85d6b6a07edeb911147c63b866a32d93",
+      "translation": "Como associado da Amazon, ganho uma comissão por compras qualificadas."
     },
     "home.m089": {
       "source": "Gnarlyr<br>Companion",
