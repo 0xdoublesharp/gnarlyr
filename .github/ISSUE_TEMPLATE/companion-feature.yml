@@ -1,6 +1,6 @@
-name: Feature request
-description: Suggest a useful change
-labels: [enhancement]
+name: Companion app feature idea
+description: Suggest a change to the Gnarlyr Companion app
+labels: [enhancement, companion]
 body:
   - type: textarea
     id: need
@@ -11,7 +11,6 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed behavior
-      description: Describe the interaction and any device or resource constraints.
+      label: How should it work in Companion?
     validations:
       required: true

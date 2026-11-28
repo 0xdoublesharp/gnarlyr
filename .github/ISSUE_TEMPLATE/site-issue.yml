@@ -1,0 +1,27 @@
+name: Website, Theme Studio, or Language Builder
+description: Report a problem or suggest an improvement to the website, its tools, or the documentation
+labels: [site]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - gnarlyr.com
+        - Theme Studio
+        - Language Pack Builder
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened or what would you suggest?
+      description: Include the page URL and any steps to reproduce the problem, if relevant.
+    validations:
+      required: true
+  - type: input
+    id: browser-os
+    attributes:
+      label: Browser and operating system
+      description: Include their versions if they are relevant to your report.
