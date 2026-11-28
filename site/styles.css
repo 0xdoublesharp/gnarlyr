@@ -639,6 +639,8 @@ footer { padding-block: 24px 40px; border-top: 1px solid var(--line); color: var
 .footer-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 10px 24px; color: var(--muted); }
 .footer-links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 .footer-links a { display: inline-block; padding-block: 10px; line-height: 20px; text-decoration: none; }
+.footer-projects { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; margin-top: 4px; color: var(--muted); }
+.footer-projects .footer-links { margin-top: 0; }
 footer p { margin-top: 12px; max-width: 760px; }
 
 /* Documentation & Guide Layouts */

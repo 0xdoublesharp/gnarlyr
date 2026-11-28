@@ -155,7 +155,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertNotIn(f"{self.config['origin']}/index.html", urls)
         self.assertFalse(any(url.endswith("/docs.html") and "/es/" in url for url in urls))
 
-    def test_docs_dropdown_groups_guides_in_every_header(self):
+    def test_themes_is_top_level_and_docs_groups_guides(self):
         guides = ["/docs.html", "/hardware.html", "/comparison.html"]
         for path, doc in self.pages.items():
             with self.subTest(path=path):
@@ -165,7 +165,11 @@ class PublishedLanguageTests(unittest.TestCase):
                     node["attrs"]["href"] if node["tag"] == "a" else node["tag"]
                     for node in doc.nodes if node["parent"] is nav
                 ]
-                self.assertEqual(top_items, ["/firmware.html", "/companion.html", "details", "/install.html"])
+                self.assertEqual(top_items, ["/firmware.html", "/companion.html", "/themes.html", "details", "/install.html"])
+                theme_link = next(node for node in doc.nodes if node["parent"] is nav
+                                  and node["attrs"].get("href") == "/themes.html")
+                self.assertEqual(theme_link["attrs"].get("aria-current"),
+                                 "page" if path == "themes.html" else None)
                 dropdowns = [node for node in doc.nodes
                              if node["tag"] == "details" and node["parent"] is nav]
                 self.assertEqual(len(dropdowns), 1)
