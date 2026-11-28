@@ -851,6 +851,21 @@
       "source": "Brand kit",
       "source_sha256": "52fe7719271bb3df26612a12226e45dc4c047a1b43ae1d2329cb81d69dd8dc8f",
       "translation": "Kit de marca"
+    },
+    "home.m152": {
+      "source": "More projects",
+      "source_sha256": "11f22ca5de2ff6b9ad86915e2f553d1ce253063fea02e69a222644f135a437d7",
+      "translation": "Mais projetos"
+    },
+    "home.m153": {
+      "source": "DoubleSharp ↗",
+      "source_sha256": "7165dbadd6e99d3e20c2bf318f53bec46e5512a44befbed9bc61027a59b21ad3",
+      "translation": "DoubleSharp ↗"
+    },
+    "home.m154": {
+      "source": "JustinSilver.com ↗",
+      "source_sha256": "2c3ef0f3ec7297c1abbf42d584ef5809a31f18675892dff9646fc4eafe03673f",
+      "translation": "JustinSilver.com ↗"
     }
   }
 }
