@@ -123,7 +123,10 @@ class PublishedLanguageTests(unittest.TestCase):
             messages = json.loads((publisher.SITE / f"i18n/{code}.json").read_text())["messages"]
             locales.validate_messages(english, messages, code)
             html = self.files[f"{code}/index.html"].decode()
-            self.assertIn(messages["home.m010"]["translation"], html)
+            compatibility_intro = messages["home.m010"]["translation"].replace(
+                'href="hardware.html#compatibility"', 'href="/hardware.html#compatibility"'
+            )
+            self.assertIn(compatibility_intro, html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 

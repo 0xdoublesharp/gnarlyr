@@ -20,6 +20,7 @@ function append(parent, tag, text, attributes = {}) {
 
 function updateResults() {
   const terms = search.value.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+  results.dataset.mode = terms.length ? 'search' : 'browse';
   let visible = 0;
   for (const { card, keywords } of cards) {
     card.hidden = !terms.every((term) => keywords.includes(term));
@@ -146,5 +147,12 @@ function revealLinkedTheme(event) {
 results.addEventListener('click', revealLinkedTheme);
 profiles.addEventListener('click', revealLinkedTheme);
 search.addEventListener('input', updateResults);
+search.addEventListener('change', () => {
+  if (results.dataset.mode !== 'search') return;
+  const found = cards.some(({ card }) => !card.hidden);
+  document.dispatchEvent(new CustomEvent('gnarlyr:theme-gallery-search', {
+    detail: { results: found ? 'found' : 'empty' },
+  }));
+});
 retry.addEventListener('click', load);
 void load();

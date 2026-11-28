@@ -58,6 +58,14 @@ In Umami, open **Events**, select an event, and use **Properties** for counts by
   services also have a `destination` label.
 - `lightbox_open` records the image and screenshot collection.
 - `language_switch` records the source and destination languages.
+- `site_cta` records install, manual USB, and shopping navigation by placement.
+- `theme_search` records whether a completed gallery search found matches.
+  `theme_remix` and gallery download clicks distinguish search from browsing.
+
+For the Install funnel, count visits to `/install.html` with a Companion or
+firmware `download` click. For the shopping funnel, count clicks through to the
+full-size ECHO using `retailer_click` with offer `amazon-echo`. Use Amazon
+Associates reports for purchases.
 
 Run `node --test tests/test_site_analytics.mjs` for page integration and behavior.
 After publication, require a real browser pageview with collector HTTP 200 and

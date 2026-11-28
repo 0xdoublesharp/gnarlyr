@@ -93,9 +93,9 @@
       "translation": "<span>Tu ECHO.</span><span class=\"gnarly\">Rebobinado.</span>"
     },
     "home.m010": {
-      "source": "Browse your albums by cover, rearrange the songs coming up, and save the best mixes for another listen.",
-      "source_sha256": "211a5666797b7b70f697f60d6ca77b1c06e6b593cbe5129be94fa28a52b9bbb7",
-      "translation": "Explora tus álbumes por portada, cambia el orden de las próximas canciones y guarda tus mezclas favoritas para volver a escucharlas."
+      "source": "Gnarlyr is free, open-source firmware for the <a href=\"hardware.html#compatibility\">full-size SNOWSKY ECHO</a>. Browse albums by cover, rearrange your queue, and save mixtapes.",
+      "source_sha256": "57e6bd23013abb59d43651c2fd5eab53cea6e072904fb5f41bf30288145e455c",
+      "translation": "Gnarlyr es un firmware gratuito y de código abierto para el <a href=\"hardware.html#compatibility\">SNOWSKY ECHO de tamaño completo</a>. Explora los álbumes por portada, reordena la cola y guarda mixtapes."
     },
     "home.m011": {
       "source": "Install Gnarlyr <span aria-hidden=\"true\">→</span>",
@@ -108,14 +108,9 @@
       "translation": "Explorar las pantallas ↓"
     },
     "home.m013": {
-      "source": "ECHO hardware &amp; specs →",
-      "source_sha256": "9dc1e06062fa062884c07e209f43346dbd2a665ae4dfc09b8f63e462884aa0b0",
-      "translation": "Hardware y especificaciones del ECHO →"
-    },
-    "home.m017": {
-      "source": "Made for the <a href=\"https://www.amazon.com/dp/B0GK61Y1FD?tag=doublesharp-20\" rel=\"sponsored nofollow\">Snowsky ECHO ↗</a>.",
-      "source_sha256": "7435878e48ddeb15f9fb6875c82281902ccdd3044290e88519833aead56b88dd",
-      "translation": "Creado para el <a href=\"https://www.amazon.com/dp/B0GK61Y1FD?tag=doublesharp-20\" rel=\"sponsored nofollow\">Snowsky ECHO ↗</a>."
+      "source": "Need an ECHO? See the full-size player →",
+      "source_sha256": "93fb742a70b35e4173c2ba8442e9ecbbeca456867a6eeb465c2787f38bda9ee8",
+      "translation": "¿Necesitas un ECHO? Mira el modelo de tamaño completo →"
     },
     "home.a010": {
       "source": "Gnarlyr Now Playing screen showing song details and playback progress",

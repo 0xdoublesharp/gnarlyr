@@ -61,6 +61,7 @@
   }
 
   const localeCodes = ['en', 'es', 'de', 'ja', 'fr', 'pt'];
+  const siteActions = new Set(['install', 'manual', 'shop']);
   const deckNames = ['now-playing', 'themes', 'hardware', 'companion'];
   const controlValues = {
     players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
@@ -137,8 +138,10 @@
     if (link.closest('footer')) return 'footer';
     if (link.closest('header')) return 'header';
     if (page.url === '/comparison.html') return 'comparison';
+    if (link.closest('#get-player')) return 'install-hardware';
     if (page.url === '/install.html') return 'install';
     if (link.closest('.hero')) return 'hero';
+    if (link.closest('#install')) return 'home-install';
     if (page.url === '/hardware.html' || link.closest('.home-hardware')) return 'hardware';
     return 'other';
   }
@@ -171,6 +174,20 @@
     const url = new URL(link.href);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
 
+    const sameOrigin = url.origin === location.origin;
+    if (sameOrigin && siteActions.has(link.dataset.cta)) {
+      const placement = page.url === '/firmware.html' && link.closest('.page-intro') ? 'features-intro' : linkPlacement(link);
+      send('site_cta', { action: link.dataset.cta, placement });
+      return;
+    }
+
+    const gallery = page.url === '/themes.html' && link.closest('#catalog-themes');
+    const galleryMode = gallery && (gallery.dataset.mode === 'search' ? 'search' : 'browse');
+    if (galleryMode && sameOrigin && url.pathname === '/studio.html') {
+      send('theme_remix', { mode: galleryMode });
+      return;
+    }
+
     if (link.closest('.language-picker a[hreflang]')) {
       const to = link.hreflang;
       const matchesLocale = to === 'en' ? allowedPaths.includes(url.pathname) &&
@@ -201,7 +218,7 @@
     if (assetName(asset)) {
       const download = getDownload(url, asset);
       if (download) {
-        send('download', { ...download, placement: linkPlacement(link) });
+        send('download', { ...download, placement: linkPlacement(link), ...(galleryMode && { galleryMode }) });
         return;
       }
       if (link.closest('a.screen-image, a.desktop-shot') && /\.(?:png|jpe?g|webp|avif|gif)$/i.test(asset)) {
@@ -272,6 +289,13 @@
     document.addEventListener('gnarlyr:studio', ({ detail }) => {
       const { name, format } = detail || {};
       if (formats.get(name)?.has(format)) send(name, { format });
+    });
+  }
+
+  if (page.url === '/themes.html') {
+    document.addEventListener('gnarlyr:theme-gallery-search', ({ detail }) => {
+      const results = detail?.results;
+      if (results === 'found' || results === 'empty') send('theme_search', { results });
     });
   }
 
