@@ -10,7 +10,7 @@
     firmware: ['gnarlyr', 'stock', 'podium', 'echopod'],
     echo: ['gnarlyr', 'stock', 'podium'],
     mini: ['mini', 'echopod'],
-    rknano: ['gnarlyr', 'mini', 'nano', 'fosi', 'ap30'],
+    rknano: ['gnarlyr', 'stock', 'podium', 'mini', 'echopod', 'nano', 'fosi', 'ap30'],
     hardware: ['gnarlyr', 'mini', 'hiby', 'q2', 'fosi'],
   };
   // The view a visitor sees first. Keep it to a named preset of five setups or fewer.
