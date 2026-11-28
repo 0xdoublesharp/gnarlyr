@@ -112,7 +112,9 @@ copies of shared assets are not committed. The static runtime is unchanged.
 
 Use the review build above to preview Studio. The publisher bundles its modules, the Inter bitmap faces and the source folders behind the gallery presets. The code and fonts are served by the site. Imported artwork and audio are processed in the browser.
 
-Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. A gallery entry's source points at an allowlisted example folder. Add source assets under `examples/themes/` and allowlist the folder in the publisher when adding a theme.
+The gallery and Studio load the same GitHub catalog as Companion. If GitHub is unavailable, they use the published site's copy. Relative preview and download paths are resolved against the catalog that supplied them.
+
+Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. Include the folder in the publisher so Studio can also load it from the published copy.
 
 ## Link preview images
 
