@@ -214,6 +214,7 @@ test('release and direct download clicks send one event with artifact metadata',
 
 test('retailer clicks distinguish the listing, retailer, product, and placement without sending URLs', () => {
   const cases = [
+    ['/install.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#get-player'], 'amazon', 'install-hardware', 'echo', 'amazon-echo'],
     ['/', 'https://www.amazon.com/Snowsky-Echo/dp/B0GK61Y1FD/', ['.hero'], 'amazon', 'hero', 'echo', 'amazon-echo'],
     ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3l6aw9p', [], 'aliexpress', 'hardware', 'echo', 'stone-digital-store'],
     ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3VNY3EX', [], 'aliexpress', 'hardware', 'echo', 'stars-3c-store'],
@@ -238,6 +239,61 @@ test('retailer clicks distinguish the listing, retailer, product, and placement 
     clickLink(session, link(href + `?tag=${maker}-20#private`, {}, selectors));
     expectEvents(session, [['retailer_click', { retailer, placement, product, ...(offer && { offer }) }]], path);
   }
+});
+
+test('install and shopping navigation report only authored actions and placements', () => {
+  const document = {
+    title: docsTitle, referrer: 'https://search.example/',
+    currentScript: { dataset: { domain, websiteId, paths: [...paths, '/es/'].join(',') } },
+  };
+  const home = visit({ document, location: new URL(site + '/es/') });
+  for (const [href, cta, selectors] of [
+    ['/install.html', 'install', ['header']],
+    ['/install.html', 'install', ['.hero']],
+    ['/install.html#get', 'install', ['#install']],
+    ['#hardware-title', 'shop', ['.hero']],
+    ['/install.html', 'private-user-input', ['header']],
+    ['https://elsewhere.example/install.html', 'install', ['.hero']],
+  ]) clickLink(home, link(href, { dataset: { cta } }, selectors));
+  expectEvents(home, [
+    ['site_cta', { action: 'install', placement: 'header' }],
+    ['site_cta', { action: 'install', placement: 'hero' }],
+    ['site_cta', { action: 'install', placement: 'home-install' }],
+    ['site_cta', { action: 'shop', placement: 'hero' }],
+    ['outbound_link', { category: 'reference', host: 'elsewhere.example', placement: 'hero' }],
+  ], '/es/');
+
+  const install = visit({ location: new URL(site + '/install.html') });
+  clickLink(install, link('#manual-download', { dataset: { cta: 'manual' } }));
+  clickLink(install, link('#get-player', { dataset: { cta: 'shop' } }));
+  expectEvents(install, [
+    ['site_cta', { action: 'manual', placement: 'install' }],
+    ['site_cta', { action: 'shop', placement: 'install' }],
+  ], '/install.html');
+});
+
+test('gallery analytics expose search outcomes and action mode without search terms', () => {
+  const gallery = visit({ location: new URL(site + '/themes.html') });
+  const event = `${brand}:theme-gallery-search`;
+  gallery.emit(event, { detail: { results: 'empty', query: 'private-search' } });
+  gallery.emit(event, { detail: { results: 'found', query: 'private-search' } });
+  gallery.emit(event, { detail: { results: 'private-search' } });
+
+  const galleryLink = (href, mode) => {
+    const anchor = link(href);
+    anchor.closest = (selector) => selector === '#catalog-themes' ? { dataset: { mode } } : null;
+    return anchor;
+  };
+  clickLink(gallery, galleryLink('/studio.html?theme=private', 'search'));
+  clickLink(gallery, galleryLink('/packs/example.gtheme', 'search'));
+  clickLink(gallery, galleryLink('/packs/example.gtheme', 'browse'));
+  expectEvents(gallery, [
+    ['theme_search', { results: 'empty' }],
+    ['theme_search', { results: 'found' }],
+    ['theme_remix', { mode: 'search' }],
+    ['download', { kind: 'theme', asset: 'example.gtheme', platform: 'all', version: 'direct', placement: 'other', galleryMode: 'search' }],
+    ['download', { kind: 'theme', asset: 'example.gtheme', platform: 'all', version: 'direct', placement: 'other', galleryMode: 'browse' }],
+  ], '/themes.html');
 });
 
 test('outbound links identify known destinations and link placement without sending paths', () => {
