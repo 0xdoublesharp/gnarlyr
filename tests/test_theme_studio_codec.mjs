@@ -19,6 +19,74 @@ function temporaryDirectory() {
 
 const codec = () => import(new URL('gtheme-codec.js', studio));
 
+const galleryFixture = JSON.parse(readFileSync(new URL('../site/themes-catalog.json', import.meta.url)));
+const galleryListing = galleryFixture.themes[0];
+const galleryRepo = readFileSync(new URL('../site/themes.html', import.meta.url), 'utf8')
+  .match(/https:\/\/github\.com\/([^"]+)\/tree\/main\/examples\/themes/)[1];
+const galleryRaw = new URL(`https://raw.githubusercontent.com/${galleryRepo}/main/`);
+
+test('the theme gallery uses the repository catalog, previews and Studio sources', async (t) => {
+  const listing = { ...galleryListing, downloadUrl: 'themes/packs/new.gtheme' };
+  const manifest = readFileSync(new URL(`../examples/themes/${listing.id}/theme.json`, import.meta.url), 'utf8');
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(String(url));
+    return String(url).endsWith('/theme.json')
+      ? new Response(manifest)
+      : Response.json({ ...galleryFixture, themes: [listing] });
+  });
+  const { fetchCatalog, fetchManifest } = await import(new URL('catalog.js?repository', studio));
+  const catalog = await fetchCatalog();
+  assert.equal(catalog.fromRepository, true);
+  const [theme] = catalog.themes;
+  assert.equal(theme.previewUrl, new URL(`site/${listing.previewUrl}`, galleryRaw).href);
+  assert.equal(theme.downloadUrl, new URL(`site/${listing.downloadUrl}`, galleryRaw).href);
+  const source = await fetchManifest(theme);
+  assert.equal(source.manifest.palette.length, 20);
+  assert.deepEqual(requests, [
+    new URL('site/themes-catalog.json', galleryRaw).href,
+    new URL(`examples/themes/${listing.id}/theme.json`, galleryRaw).href,
+  ]);
+});
+
+test('the published catalog remains usable when GitHub is unavailable', async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(String(url));
+    return String(url).startsWith('https:')
+      ? new Response(null, { status: 503 })
+      : Response.json(galleryFixture);
+  });
+  const { fetchCatalog } = await import(new URL('catalog.js?fallback', studio));
+  const [catalog, concurrent] = await Promise.all([fetchCatalog(), fetchCatalog()]);
+  assert.equal(catalog, concurrent);
+  assert.equal(catalog.fromRepository, false);
+  assert.equal(catalog.themes[0].previewUrl, new URL(`../${galleryListing.previewUrl}`, studio).href);
+  assert.equal(catalog.themes[0].downloadUrl, galleryListing.downloadUrl);
+  assert.deepEqual(requests, [
+    new URL('site/themes-catalog.json', galleryRaw).href,
+    new URL('../themes-catalog.json', studio).href,
+  ]);
+});
+
+test('a failed gallery fetch can be retried and untrusted fields do not become links', async (t) => {
+  const payload = {
+    ...galleryFixture,
+    creators: [{ ...galleryFixture.creators[0], url: 'javascript:void(0)' }],
+    themes: [{ ...galleryListing, previewUrl: 'https://example.invalid/image.png',
+      sha256: undefined, source: 'studio/examples/another-theme/theme.json' }],
+  };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }));
+  const { fetchCatalog } = await import(new URL('catalog.js?retry', studio));
+  await assert.rejects(fetchCatalog(), /unavailable/i);
+  fetch.mock.mockImplementation(async () => Response.json(payload));
+  const { themes: [theme], creators: [creator] } = await fetchCatalog();
+  assert.equal(creator.url, undefined);
+  assert.equal(theme.previewUrl, undefined);
+  assert.equal(theme.downloadUrl, undefined);
+  assert.equal(theme.manifestUrl, undefined);
+});
+
 const theme = {
   id: 'ffccabcd-2000-4000-8000-000000000001', base: 'neon', horizon: true, header_rule: false,
   name: '夏のテープ', author: 'Test creator', version: '1.2.65535', licence: 'CC0-1.0',

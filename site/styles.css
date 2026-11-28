@@ -1341,7 +1341,21 @@ footer p { margin-top: 12px; max-width: 760px; }
 .language-picker nav a:hover, .language-picker nav a[aria-current="page"] { background: var(--surface-hi); color: var(--mint); }
 .language-picker-note { margin: 4px 10px 2px; max-width: 26ch; color: var(--muted); font-size: 12px; font-weight: 400; }
 
-/* Themes Page Showcase */
+/* Theme gallery and screenshots */
+.theme-gallery-search { max-width: 410px; }
+#theme-gallery-status { margin-block: 12px; font-size: 14px; }
+#theme-gallery-status:empty { display: none; }
+#theme-gallery-retry { margin-top: 4px; cursor: pointer; font-family: inherit; }
+#theme-gallery-retry[hidden], .theme-gallery-card[hidden] { display: none; }
+.theme-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 16px;
+}
+.theme-gallery-card { padding: 18px; overflow-wrap: anywhere; scroll-margin-top: 16px; }
+.theme-gallery-card .screen-image { max-width: none; }
+.theme-gallery-card .screen-image img { object-fit: contain; }
+.theme-gallery-card .download-actions { margin-top: auto; padding-top: 6px; }
 .theme-showcase-block {
   margin-top: 28px;
   padding: 26px;

@@ -48,18 +48,19 @@
   <div class="page-intro wrap">
     <p class="eyebrow">Theme packs · format version 2</p>
     <h1 class="page-title">Theme packs for Gnarlyr</h1>
-    <p>A <code>.gtheme</code> pack changes colors, backgrounds, and icons. Explore Pocket Scope, Desktop 98, and Vice 86. Build or preview a pack offline, then copy it to your ECHO over USB. Select a screenshot to see it at full size.</p>
+    <p>A <code>.gtheme</code> pack changes colors, backgrounds, and icons. Browse the gallery for a theme to download, or make your own in Theme Studio.</p>
     <div class="actions">
-      <a class="button" href="studio.html">Open Theme Studio →</a>
+      <a class="button" href="#gallery">Browse the theme gallery ↓</a>
+      <a class="text-link" href="studio.html">Open Theme Studio →</a>
       <a class="text-link" href="#make-a-theme">Build a pack by hand ↓</a>
-      <a class="text-link" href="#gallery">See custom themes →</a>
     </div>
   </div>
   <div class="doc-layout wrap">
     <nav class="contents" aria-label="On this page">
       <p class="eyebrow">On this page</p>
       <ol>
-        <li><a href="#gallery">Custom themes in action</a></li>
+        <li><a href="#gallery">Theme gallery</a></li>
+        <li><a href="#examples">Example themes</a></li>
         <li><a href="#pocket-scope">Pocket Scope</a></li>
         <li><a href="#desktop-98">Desktop 98</a></li>
         <li><a href="#vice-86">Vice 86</a></li>
@@ -72,7 +73,19 @@
     </nav>
     <div>
       <section class="doc-section" id="gallery" aria-labelledby="gallery-title">
-        <h2 id="gallery-title">Example themes</h2>
+        <h2 id="gallery-title">Theme gallery</h2>
+        <div class="language-field theme-gallery-search" id="theme-gallery-search" hidden>
+          <label for="theme-search">Search themes</label>
+          <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+        </div>
+        <p id="theme-gallery-status" role="status"></p>
+        <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
+        <div class="theme-gallery-grid" id="catalog-themes"></div>
+        <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
+      </section>
+
+      <section class="doc-section" id="examples" aria-labelledby="examples-title">
+        <h2 id="examples-title">Example themes</h2>
         <p class="intro">A theme pack can change every menu color, supply custom landscape and portrait backgrounds, tile list screens, and replace Home and status icons without changing your firmware.</p>
         <p>All three themes are original CC0-1.0 designs. Pocket Scope and Desktop 98 come bundled with <a href="companion.html#themes">Gnarlyr Companion</a>. <a href="#vice-86">Get the Vice 86 pack</a> below or build it from source. Source files for all three themes are in the <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">Gnarlyr repository ↗</a>. The screenshots show sample music in the Gnarlyr simulator.</p>
 
@@ -191,7 +204,6 @@
           </div>
         </article>
 
-        <div id="catalog-themes"></div>
         <div class="screen-grid">
           <article class="screen-card">
             <div class="screen-heading">

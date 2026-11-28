@@ -1,58 +1,150 @@
 import { fetchCatalog, fetchManifest } from './catalog.js';
 import { themeDeepLink } from './theme-link.js';
 
+const results = document.getElementById('catalog-themes');
 const profiles = document.getElementById('creator-profiles');
+const search = document.getElementById('theme-search');
+const status = document.getElementById('theme-gallery-status');
+const retry = document.getElementById('theme-gallery-retry');
+const cardId = (id) => 'gallery-theme-' + id;
+let cards = [];
+let fromRepository = true;
 
 function append(parent, tag, text, attributes = {}) {
   const element = document.createElement(tag);
-  element.textContent = text;
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (text) element.textContent = text;
   parent.append(element);
   return element;
 }
 
-async function main() {
-  const { themes, creators } = await fetchCatalog();
-  for (const { handle, name, url } of creators) {
-    const profile = append(profiles, 'article', '', { id: 'creator-' + handle });
-    append(profile, 'h3', name);
-    const credit = append(profile, 'p', '@' + handle + ' · ');
-    if (url) append(credit, 'a', 'Creator website ↗', { href: url });
-    const list = append(profile, 'ul', '');
-    for (const theme of themes.filter(({ creator }) => creator === handle)) {
-      append(append(list, 'li', ''), 'a', theme.name, { href: '#' + theme.id });
-    }
+function updateResults() {
+  const terms = search.value.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
+  let visible = 0;
+  for (const { card, keywords } of cards) {
+    card.hidden = !terms.every((term) => keywords.includes(term));
+    if (!card.hidden) visible++;
   }
-  for (const theme of themes) {
-    let card = document.getElementById(theme.id);
-    if (!card) {
-      card = append(document.getElementById('catalog-themes'), 'article', '', { id: theme.id, class: 'theme-showcase-block' });
-      const heading = append(card, 'div', '', { class: 'theme-showcase-head' });
-      const intro = append(heading, 'div', '');
-      append(intro, 'h3', theme.name);
-      if (theme.description) append(intro, 'p', theme.description);
-    }
-    const host = card.querySelector('.theme-showcase-head > div');
-    const credits = append(host, 'p', '');
-    append(credits, 'a', '@' + theme.creator, { href: '#creator-' + theme.creator });
-    credits.append(' · ' + theme.licence);
-    if (theme.remixedFrom) {
-      const parent = themes.find(({ id }) => id === theme.remixedFrom);
-      if (parent) append(credits, 'a', ' · Remix of ' + parent.name, { href: '#' + parent.id });
-    }
-    const counts = theme.counts ?? {};
-    if (Number.isInteger(counts.downloads)) credits.append(' · ' + counts.downloads.toLocaleString() + ' downloads');
-    if (Number.isInteger(counts.remixes)) credits.append(' · ' + counts.remixes.toLocaleString() + ' remixes');
-    const actions = append(host, 'div', '', { class: 'download-actions' });
-    append(actions, 'a', 'Open in Studio / Remix', {
-      class: 'button', href: 'studio.html?' + new URLSearchParams({ theme: theme.id, ref: theme.creator }),
-    });
-    try {
-      const { manifest } = await fetchManifest(theme);
-      append(actions, 'a', 'Open palette in Companion', { class: 'text-link', href: themeDeepLink(manifest) });
-    } catch { /* The Studio link and screenshots remain available. */ }
-  }
-  profiles.parentElement.hidden = false;
+  const summary = visible ? `${visible} ${visible === 1 ? 'theme' : 'themes'}`
+    : cards.length ? 'No themes match your search.' : 'No themes are available.';
+  status.textContent = fromRepository ? summary : `Showing the published catalog. ${summary}`;
 }
 
-main().catch(() => { /* Gallery screenshots and existing downloads are static. */ });
+function renderCard(theme, themes, creator) {
+  const card = append(results, 'article', '', { id: cardId(theme.id), class: 'download-card theme-gallery-card' });
+  if (theme.previewUrl) {
+    const preview = append(card, 'a', '', {
+      href: theme.previewUrl, class: 'screen-image', 'aria-label': `Enlarge ${theme.name} preview`,
+    });
+    const image = append(preview, 'img', '', {
+      alt: `${theme.name} on Gnarlyr`, width: 480, height: 222, loading: 'lazy', decoding: 'async',
+    });
+    image.addEventListener('error', () => preview.remove(), { once: true });
+    image.src = theme.previewUrl;
+  }
+  append(card, 'h3', theme.name);
+  const credit = append(card, 'p', '');
+  if (creator) append(credit, 'a', '@' + theme.creator, { href: '#creator-' + theme.creator });
+  else credit.append('@' + theme.creator);
+  credit.append(' · ' + [theme.licence, typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
+  if (typeof theme.tagline === 'string') append(card, 'p', theme.tagline);
+
+  const parent = themes.get(theme.remixedFrom);
+  if (parent) append(append(card, 'p', ''), 'a', `Remix of ${parent.name}`, { href: '#' + cardId(parent.id) });
+  const counts = [['download', 'downloads'], ['remix', 'remixes']].flatMap(([singular, plural]) => {
+    const count = theme.counts?.[plural];
+    return Number.isSafeInteger(count) && count >= 0
+      ? [`${count.toLocaleString()} ${count === 1 ? singular : plural}`]
+      : [];
+  });
+  if (counts.length) append(card, 'p', counts.join(' · '));
+
+  const colors = Array.isArray(theme.swatches)
+    ? theme.swatches.filter((color) => typeof color === 'string' && /^#[\da-f]{6}$/iu.test(color)).slice(0, 5)
+    : [];
+  if (colors.length) {
+    const row = append(card, 'div', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
+    for (const color of colors) {
+      append(row, 'span', '', { class: 'theme-swatch-chip', title: color }).style.backgroundColor = color;
+    }
+  }
+
+  const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
+  if (theme.downloadUrl || theme.manifestUrl || example) {
+    const actions = append(card, 'div', '', { class: 'download-actions' });
+    if (theme.downloadUrl) append(actions, 'a', 'Download .gtheme ↓', {
+      class: 'button', href: theme.downloadUrl, download: '', 'aria-label': `Download ${theme.name} (.gtheme)`,
+    });
+    if (theme.manifestUrl) append(actions, 'a', 'Remix in Studio →', {
+      class: 'text-link', href: 'studio.html?' + new URLSearchParams({ theme: theme.id, ref: theme.creator }),
+      'aria-label': `Remix ${theme.name} in Theme Studio`,
+    });
+    if (example) append(actions, 'a', 'Screenshots ↓', {
+      class: 'text-link', href: '#' + theme.id, 'aria-label': `See more ${theme.name} screenshots`,
+    });
+  }
+  if (example && theme.manifestUrl) {
+    fetchManifest(theme).then(({ manifest }) => {
+      append(append(example, 'div', '', { class: 'download-actions' }), 'a', 'Open palette in Companion', {
+        class: 'text-link', href: themeDeepLink(manifest),
+      });
+    }).catch(() => { /* The example remains usable without the palette. */ });
+  }
+  const keywords = [theme.name, theme.id, theme.creator, creator?.name, theme.tagline, theme.licence]
+    .filter((value) => typeof value === 'string').join(' ').toLocaleLowerCase();
+  return { card, keywords };
+}
+
+async function load() {
+  const restoreFocus = document.activeElement === retry;
+  retry.hidden = true;
+  status.textContent = 'Loading themes…';
+  let catalog;
+  try {
+    catalog = await fetchCatalog();
+  } catch {
+    status.textContent = 'The theme gallery is unavailable. You can still browse the examples below.';
+    retry.hidden = false;
+    if (restoreFocus) retry.focus();
+    return;
+  }
+
+  const themes = new Map(catalog.themes.map((theme) => [theme.id, theme]));
+  const creators = new Map(catalog.creators.map((creator) => [creator.handle, creator]));
+  fromRepository = catalog.fromRepository;
+  cards = catalog.themes.map((theme) => renderCard(theme, themes, creators.get(theme.creator)));
+  for (const { handle, name, url } of creators.values()) {
+    const profile = append(profiles, 'article', '', { id: 'creator-' + handle });
+    append(profile, 'h3', name);
+    const credit = append(profile, 'p', '@' + handle);
+    if (url) {
+      credit.append(' · ');
+      append(credit, 'a', 'Creator website ↗', { href: url });
+    }
+    const list = append(profile, 'ul', '');
+    for (const theme of catalog.themes.filter(({ creator }) => creator === handle)) {
+      append(append(list, 'li', ''), 'a', theme.name, { href: '#' + cardId(theme.id) });
+    }
+  }
+  profiles.parentElement.hidden = !creators.size;
+  document.getElementById('theme-gallery-search').hidden = !cards.length;
+  updateResults();
+  if (restoreFocus && cards.length) search.focus();
+  if (/^#(?:gallery-theme|creator)-/u.test(location.hash)) {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }
+}
+
+function revealLinkedTheme(event) {
+  const link = event.target.closest('a[href^="#gallery-theme-"]');
+  if (link && document.getElementById(link.hash.slice(1))?.hidden) {
+    search.value = '';
+    updateResults();
+  }
+}
+
+results.addEventListener('click', revealLinkedTheme);
+profiles.addEventListener('click', revealLinkedTheme);
+search.addEventListener('input', updateResults);
+retry.addEventListener('click', load);
+void load();
