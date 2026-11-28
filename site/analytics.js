@@ -66,17 +66,28 @@
     players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
-  const retailerProducts = new Map([
-    ['/dp/b0gk61y1fd', 'echo'],
-    ['/dp/b0fcrml8l5', 'echo-mini'],
-    ['/dp/b0dktbw4nq', 'hiby-r1'],
-    ['/dp/b0h2p1mff5', 'echo-nano'],
-    ['/stores/shanling/page/ee647722-a4f9-491e-a153-a0dce5a582f3', 'shanling-q2'],
-    ['/e/_c3rytqbh', 'echo'],
-    ['/e/_c3l6aw9p', 'echo'],
-    ['/e/_c3vny3ex', 'echo'],
+  // Match published offers by site and path, then send only these reporting labels.
+  const retailerOffers = new Map([
+    ['amazon/dp/b0gk61y1fd', ['amazon', 'echo', 'amazon-echo']],
+    ['amazon/dp/b0fcrml8l5', ['amazon', 'echo-mini', 'amazon-echo-mini']],
+    ['amazon/dp/b0dktbw4nq', ['amazon', 'hiby-r1', 'amazon-hiby-r1']],
+    ['amazon/dp/b0h2p1mff5', ['amazon', 'echo-nano', 'amazon-echo-nano']],
+    ['amazon/dp/b0hh4yfww4', ['amazon', 'hidizs-ap30', 'amazon-hidizs-ap30']],
+    ['amazon/stores/shanling/page/ee647722-a4f9-491e-a153-a0dce5a582f3', ['amazon', 'shanling-q2', 'amazon-shanling-store']],
+    ['aliexpress/e/_c3rytqbh', ['aliexpress', 'echo', 'pandag-store']],
+    ['aliexpress/e/_c3l6aw9p', ['aliexpress', 'echo', 'stone-digital-store']],
+    ['aliexpress/e/_c3vny3ex', ['aliexpress', 'echo', 'stars-3c-store']],
+    ['www.ebay.com/itm/167696609797', ['ebay', 'echo-mini', 'ebay-echo-mini-titanium-gold']],
+    ['thehificat.com/products/fiio-snowsky-echo-mini', ['thehificat', 'echo-mini', 'thehificat-echo-mini']],
+    ['store.hiby.com/products/hiby-r1', ['hiby', 'hiby-r1', 'hiby-r1-official']],
+    ['store.shanling.com/q2-hi-fi-portable-player-pd151167338.html', ['shanling', 'shanling-q2', 'shanling-q2-official']],
+    ['fosiaudio.com/products/dap-neo-mp3-player', ['fosi-audio', 'fosi-dap-neo', 'fosi-dap-neo-official']],
+    ['www.hidizs.net/products/hidizs-ap30-music-boy-the-truly-wearable-palm-sized-hi-res-music-player', ['hidizs', 'hidizs-ap30', 'hidizs-ap30-official']],
   ]);
-  const productNames = ['echo-mini', 'echo-nano', 'hiby-r1', 'shanling-q2', 'echo'];
+  const productNames = [...new Set([...retailerOffers.values()].map(([, product]) => product))];
+  const communityRepos = ['echopod', 'rechord', 'q2-pod'];
+  const projectRepos = ['gnarlyr', 'gnarlyr-desktop'];
+  const screenshotCollections = new Map([['screens', 'firmware'], ['companion', 'companion']]);
   const isHost = (host, domain) => host === domain || host.endsWith('.' + domain);
   const assetName = (value) => /^[a-z0-9][a-z0-9._-]{0,199}$/i.test(value);
   const controlName = (value) => typeof value === 'string' && /^[a-z0-9-]{1,60}$/.test(value);
@@ -121,8 +132,9 @@
     return { kind, asset, platform, version: tag && assetName(tag) ? tag : 'direct' };
   }
 
-  function retailerPlacement(link) {
+  function linkPlacement(link) {
     if (link.closest('footer')) return 'footer';
+    if (link.closest('header')) return 'header';
     if (page.url === '/comparison.html') return 'comparison';
     if (page.url === '/install.html') return 'install';
     if (link.closest('.hero')) return 'hero';
@@ -130,19 +142,28 @@
     return 'other';
   }
 
-  function outboundCategory(url) {
+  function getRetailer(url) {
+    if (isHost(url.hostname, 'amazon.com')) return 'amazon';
+    if (isHost(url.hostname, 'aliexpress.com') || isHost(url.hostname, 'aliexpress.us')) return 'aliexpress';
+    return null;
+  }
+
+  function getOutbound(url) {
     const host = url.hostname;
     const [owner, repo, area] = url.pathname.toLowerCase().split('/').slice(1);
-    if (isHost(host, 'venmo.com') || (host === 'github.com' && owner === 'sponsors')) return 'sponsor';
-    if (isHost(host, 'fiio.com')) return 'fiio';
-    if (isHost(host, 'podium-echo.online') || (host === 'brnomt.github.io' && owner === 'rechord') ||
-        (host === 'github.com' && ['echopod', 'rechord', 'q2-pod'].includes(repo))) return 'community';
-    if (host === 'github.com') {
-      if (area === 'releases') return 'github-releases';
-      if (area === 'issues') return 'github-issues';
-      return 'github-source';
+    if (isHost(host, 'venmo.com')) return { category: 'sponsor', destination: 'venmo' };
+    if (isHost(host, 'fiio.com')) {
+      return { category: 'fiio', destination: host === 'forum.fiio.com' ? 'fiio-forum' : 'fiio' };
     }
-    return 'reference';
+    if (isHost(host, 'podium-echo.online')) return { category: 'community', destination: 'podium' };
+    if (host === 'brnomt.github.io' && owner === 'rechord') return { category: 'community', destination: 'rechord' };
+    if (host === 'github.com') {
+      if (owner === 'sponsors') return { category: 'sponsor', destination: 'github-sponsors' };
+      if (communityRepos.includes(repo)) return { category: 'community', destination: repo };
+      const category = area === 'releases' ? 'github-releases' : area === 'issues' ? 'github-issues' : 'github-source';
+      return { category, destination: projectRepos.includes(repo) ? repo : undefined };
+    }
+    return { category: 'reference' };
   }
 
   function trackLink(link, event) {
@@ -154,19 +175,24 @@
       const matchesLocale = to === 'en' ? allowedPaths.includes(url.pathname) &&
         /^\/(?:[^/]+\.html)?$/.test(url.pathname) : url.pathname === `/${to}/`;
       if (link.ariaCurrent !== 'page' && url.hostname === config.domain && localeCodes.includes(to) && matchesLocale) {
-        send('language_switch', { to });
+        const locale = page.url.split('/')[1];
+        send('language_switch', { from: localeCodes.includes(locale) ? locale : 'en', to });
       }
       return;
     }
 
-    let retailer;
-    if (isHost(url.hostname, 'amazon.com')) retailer = 'amazon';
-    else if (isHost(url.hostname, 'aliexpress.com') || isHost(url.hostname, 'aliexpress.us')) retailer = 'aliexpress';
+    const retailer = getRetailer(url);
+    const path = url.pathname.toLowerCase().replace(/\/$/, '');
+    const offerPath = retailer === 'amazon' ? path.match(/\/dp\/[^/]+$/)?.[0] || path : path;
+    const listing = retailerOffers.get((retailer || url.hostname) + offerPath);
+    if (listing) {
+      const [store, product, offer] = listing;
+      send('retailer_click', { retailer: store, placement: linkPlacement(link), product, offer });
+      return;
+    }
     if (retailer) {
-      const path = url.pathname.toLowerCase().replace(/\/$/, '');
-      const product = retailerProducts.get(path) || retailerProducts.get(path.match(/\/dp\/[^/]+$/)?.[0]) ||
-        productNames.find((name) => link.id === `buy-${name}` || path.split('/').includes(name));
-      if (product) send('retailer_click', { retailer, placement: retailerPlacement(link), product });
+      const product = productNames.find((name) => link.id === `buy-${name}` || path.split('/').includes(name));
+      if (product) send('retailer_click', { retailer, placement: linkPlacement(link), product });
       return;
     }
 
@@ -174,18 +200,22 @@
     if (assetName(asset)) {
       const download = getDownload(url, asset);
       if (download) {
-        send('download', download);
+        send('download', { ...download, placement: linkPlacement(link) });
         return;
       }
       if (link.closest('a.screen-image, a.desktop-shot') && /\.(?:png|jpe?g|webp|avif|gif)$/i.test(asset)) {
         if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-          send('lightbox_open', { image: asset });
+          const [, root, folder] = url.pathname.split('/');
+          const collection = root === 'assets' && screenshotCollections.get(folder);
+          send('lightbox_open', { image: asset, collection: collection || 'other' });
         }
         return;
       }
     }
 
-    if (url.hostname !== config.domain) send('outbound_link', { category: outboundCategory(url), host: url.hostname });
+    if (url.hostname !== config.domain) {
+      send('outbound_link', { ...getOutbound(url), host: url.hostname, placement: linkPlacement(link) });
+    }
   }
 
   document.addEventListener('click', (event) => {

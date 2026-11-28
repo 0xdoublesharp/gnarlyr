@@ -49,6 +49,16 @@ referrers contain only their origin, and Do Not Track, Global Privacy Control,
 and the `umami.disabled` browser preference suppress collection. The validation
 hostname, local previews, health probes, and unknown routes do not collect.
 
+In Umami, open **Events**, select an event, and use **Properties** for counts by value.
+
+- `retailer_click` records the retailer, product, and placement. Known listings
+  also have an `offer` label, such as `amazon-echo` or `pandag-store`.
+- `download` records the file, kind, platform, version, and placement.
+- `outbound_link` records the host, category, and placement. Known projects and
+  services also have a `destination` label.
+- `lightbox_open` records the image and screenshot collection.
+- `language_switch` records the source and destination languages.
+
 Run `node --test tests/test_site_analytics.mjs` for page integration and behavior.
 After publication, require a real browser pageview with collector HTTP 200 and
 confirm storage through authenticated reporting. Umami v3 path metrics use

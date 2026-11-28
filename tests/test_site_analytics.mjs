@@ -204,52 +204,66 @@ test('release and direct download clicks send one event with artifact metadata',
     clickLink(session, link(url + asset + '?lookup=private#secret'));
   }
   clickLink(session, link(`${repository}/archive/refs/tags/v1.2.3.zip`));
+  clickLink(session, link('/files/es.pack', {}, ['header']));
   expectEvents(session, [
-    ...downloads.map(([version, asset, kind, platform]) => ['download', { kind, asset, platform, version }]),
-    ['download', { kind: 'source', asset: 'v1.2.3.zip', platform: 'all', version: 'v1.2.3' }],
+    ...downloads.map(([version, asset, kind, platform]) => ['download', { kind, asset, platform, version, placement: 'other' }]),
+    ['download', { kind: 'source', asset: 'v1.2.3.zip', platform: 'all', version: 'v1.2.3', placement: 'other' }],
+    ['download', { kind: 'language-pack', asset: 'es.pack', platform: 'all', version: 'direct', placement: 'header' }],
   ]);
 });
 
-test('retailer clicks report the product and placement without the offer or affiliate URL', () => {
+test('retailer clicks distinguish the listing, retailer, product, and placement without sending URLs', () => {
   const cases = [
-    ['/', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.hero'], 'amazon', 'hero', 'echo'],
-    ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3l6aw9p', [], 'aliexpress', 'hardware', 'echo'],
+    ['/', 'https://www.amazon.com/Snowsky-Echo/dp/B0GK61Y1FD/', ['.hero'], 'amazon', 'hero', 'echo', 'amazon-echo'],
+    ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3l6aw9p', [], 'aliexpress', 'hardware', 'echo', 'stone-digital-store'],
+    ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3VNY3EX', [], 'aliexpress', 'hardware', 'echo', 'stars-3c-store'],
     ['/install.html', 'https://www.aliexpress.us/item/echo-mini', [], 'aliexpress', 'install', 'echo-mini'],
-    ['/comparison.html', 'https://www.amazon.com/dp/B0FCRML8L5', [], 'amazon', 'comparison', 'echo-mini'],
-    ['/comparison.html', 'https://www.amazon.com/dp/B0DKTBW4NQ', [], 'amazon', 'comparison', 'hiby-r1'],
-    ['/comparison.html', 'https://www.amazon.com/dp/B0H2P1MFF5', [], 'amazon', 'comparison', 'echo-nano'],
-    ['/comparison.html', 'https://www.amazon.com/stores/SHANLING/page/EE647722-A4F9-491E-A153-A0DCE5A582F3', [], 'amazon', 'comparison', 'shanling-q2'],
-    ['/install.html', 'https://s.click.aliexpress.com/e/_c3RytQbH', ['footer'], 'aliexpress', 'footer', 'echo'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0FCRML8L5', [], 'amazon', 'comparison', 'echo-mini', 'amazon-echo-mini'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0DKTBW4NQ', [], 'amazon', 'comparison', 'hiby-r1', 'amazon-hiby-r1'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0H2P1MFF5', [], 'amazon', 'comparison', 'echo-nano', 'amazon-echo-nano'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0HH4YFWW4', [], 'amazon', 'comparison', 'hidizs-ap30', 'amazon-hidizs-ap30'],
+    ['/comparison.html', 'https://www.amazon.com/stores/SHANLING/page/EE647722-A4F9-491E-A153-A0DCE5A582F3', [], 'amazon', 'comparison', 'shanling-q2', 'amazon-shanling-store'],
+    ['/comparison.html', 'https://www.ebay.com/itm/167696609797', [], 'ebay', 'comparison', 'echo-mini', 'ebay-echo-mini-titanium-gold'],
+    ['/comparison.html', 'https://thehificat.com/products/fiio-snowsky-echo-mini', [], 'thehificat', 'comparison', 'echo-mini', 'thehificat-echo-mini'],
+    ['/comparison.html', 'https://store.hiby.com/products/hiby-r1', [], 'hiby', 'comparison', 'hiby-r1', 'hiby-r1-official'],
+    ['/comparison.html', 'https://store.shanling.com/Q2-Hi-Fi-Portable-Player-pd151167338.html', [], 'shanling', 'comparison', 'shanling-q2', 'shanling-q2-official'],
+    ['/comparison.html', 'https://fosiaudio.com/products/dap-neo-mp3-player', [], 'fosi-audio', 'comparison', 'fosi-dap-neo', 'fosi-dap-neo-official'],
+    ['/comparison.html', 'https://www.hidizs.net/products/hidizs-ap30-music-boy-the-truly-wearable-palm-sized-hi-res-music-player', [], 'hidizs', 'comparison', 'hidizs-ap30', 'hidizs-ap30-official'],
+    ['/install.html', 'https://s.click.aliexpress.com/e/_c3RytQbH', ['footer'], 'aliexpress', 'footer', 'echo', 'pandag-store'],
     ['/docs.html', 'https://aliexpress.com/item/hiby-r1', [], 'aliexpress', 'other', 'hiby-r1'],
   ];
-  for (const [path, href, selectors, retailer, placement, product] of cases) {
+  for (const [path, href, selectors, retailer, placement, product, offer] of cases) {
     const session = visit({ location: new URL(site + path) });
     clickLink(session, link(href + `?tag=${maker}-20#private`, {}, selectors));
-    expectEvents(session, [['retailer_click', { retailer, placement, product }]], path);
+    expectEvents(session, [['retailer_click', { retailer, placement, product, ...(offer && { offer }) }]], path);
   }
 });
 
-test('outbound links send one category and hostname without the destination path', () => {
+test('outbound links identify known destinations and link placement without sending paths', () => {
   const session = visit();
   const links = [
-    [`${repository}/releases/tag/v1.0.0-beta.1`, 'github-releases'],
-    [`${repository}/issues/new`, 'github-issues'],
-    [`${repository}/blob/main/firmware/README.md`, 'github-source'],
-    [`https://github.com/sponsors/${maker}`, 'sponsor'],
-    [`https://venmo.com/u/${maker}`, 'sponsor'],
-    ['https://forum.fiio.com/note/showNoteContent.do', 'fiio'],
-    ['https://podium-echo.online/changelog', 'community'],
-    ['https://github.com/BasilSkyWalk/echopod/releases', 'community'],
-    ['https://brnomt.github.io/reChord', 'community'],
-    ['https://github.com/brnomt/ReChord', 'community'],
+    [`${repository}/releases/tag/v1.0.0-beta.1`, 'github-releases', brand],
+    [`${repository}/issues/new`, 'github-issues', brand],
+    [`${repository}/blob/main/firmware/README.md`, 'github-source', brand],
+    [`https://github.com/sponsors/${maker}`, 'sponsor', 'github-sponsors'],
+    [`https://venmo.com/u/${maker}`, 'sponsor', 'venmo'],
+    ['https://forum.fiio.com/note/showNoteContent.do', 'fiio', 'fiio-forum'],
+    ['https://www.fiio.com/echo_parameters', 'fiio', 'fiio'],
+    ['https://podium-echo.online/changelog', 'community', 'podium'],
+    ['https://github.com/BasilSkyWalk/echopod/releases', 'community', 'echopod'],
+    ['https://brnomt.github.io/reChord', 'community', 'rechord'],
+    ['https://github.com/brnomt/ReChord', 'community', 'rechord'],
     ['https://reference.example/private', 'reference'],
     ['https://amazon.com.example/private', 'reference'],
+    ['https://store.hiby.com/apps/help-center', 'reference'],
   ];
-  for (const [href] of links) clickLink(session, link(href + '?token=private#secret'));
+  for (const [href] of links) clickLink(session, link(href + '?token=private#secret', {}, ['footer']));
   for (const href of ['#internal', '/install.html', 'mailto:private@example.com', `blob:${site}/private`]) {
     clickLink(session, link(href));
   }
-  expectEvents(session, links.map(([href, category]) => ['outbound_link', { category, host: new URL(href).hostname }]));
+  expectEvents(session, links.map(([href, category, destination]) => ['outbound_link', {
+    category, host: new URL(href).hostname, placement: 'footer', ...(destination && { destination }),
+  }]));
 });
 
 test('preview tabs, copy controls, screenshots, and locale links send authored identifiers only', () => {
@@ -275,10 +289,22 @@ test('preview tabs, copy controls, screenshots, and locale links send authored i
   expectEvents(session, [
     ...tabs.map(([deck, tab]) => ['preview_tab', { deck: deck || 'deck', tab }]),
     ['command_copy', { target: 'verify-command' }],
-    ['lightbox_open', { image: 'home.png' }],
-    ['lightbox_open', { image: 'library-dark.png' }],
-    ...['en', 'es', 'de', 'ja', 'fr', 'pt'].map((to) => ['language_switch', { to }]),
+    ['lightbox_open', { image: 'home.png', collection: 'firmware' }],
+    ['lightbox_open', { image: 'library-dark.png', collection: 'companion' }],
+    ...['en', 'es', 'de', 'ja', 'fr', 'pt'].map((to) => ['language_switch', { from: 'en', to }]),
   ]);
+});
+
+test('switching from a translated homepage records both languages', () => {
+  const path = '/es/index.html';
+  const session = visit({
+    location: new URL(site + path),
+    document: { title: docsTitle, referrer: 'https://search.example/', currentScript: {
+      dataset: { domain, websiteId, paths: [...paths, path].join(',') },
+    } },
+  });
+  clickLink(session, link('/', { hreflang: 'en' }, ['.language-picker a[hreflang]']));
+  expectEvents(session, [['language_switch', { from: 'es', to: 'en' }]], path);
 });
 
 test('comparison selects accept only their fixed values on the comparison page', () => {
@@ -411,7 +437,7 @@ test('creator referrals persist per visit and only attach to download and Studio
   expectEvents(studio, [
     ['studio_export', { format: 'gtheme', ref: 'pocket_scope' }],
     ['theme_share', { format: 'link', ref: 'pocket_scope' }],
-    ['download', { kind: 'theme', asset: 'test.gtheme', platform: 'all', version: 'direct', ref: 'pocket_scope' }],
+    ['download', { kind: 'theme', asset: 'test.gtheme', platform: 'all', version: 'direct', placement: 'other', ref: 'pocket_scope' }],
   ], '/studio.html');
   assert.doesNotMatch(JSON.stringify(studio.calls), /opaque|local-file|invalid/);
 });
