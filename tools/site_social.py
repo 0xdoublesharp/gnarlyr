@@ -112,14 +112,20 @@ def update_page(source, tags):
     return source
 
 
+def social_cards():
+    config = (ROOT / "tools/site_social.json").read_text()
+    config = config.replace("{firmware_name}", json.dumps(IDENTITY["name"])[1:-1])
+    config = config.replace("{firmware_id_lower}", json.dumps(IDENTITY["id"].lower())[1:-1])
+    return json.loads(config)["cards"]
+
+
 def main():
     if not Path("/Volumes/Scratch").is_mount():
         raise SystemExit("Mount /Volumes/Scratch before rendering social images")
     renderer = shutil.which("rsvg-convert")
     if not renderer:
         raise SystemExit("Install librsvg to provide rsvg-convert")
-    config = (ROOT / "tools/site_social.json").read_text().replace("{firmware_name}", json.dumps(IDENTITY["name"])[1:-1])
-    cards = json.loads(config)["cards"]
+    cards = social_cards()
     sources = {path.name: path.read_text() for path in SITE.glob("*.html")}
     social_pages = set()
     for page, source in sources.items():

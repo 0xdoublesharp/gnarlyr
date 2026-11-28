@@ -11,6 +11,6 @@
     {"page":"languages.html","name":"languages","label":"Language packs","title":["Translate","your ECHO"],"description":["Build or check a language pack","locally in your browser."],"image":"assets/screens/home-es.png","image_alt":"The {firmware_name} Home screen in Spanish"},
     {"page":"themes.html","name":"themes","label":"Theme packs","title":["Make a theme","for your ECHO"],"description":["Change colors, backgrounds, and icons","with a {firmware_name} theme pack."],"image":"assets/screens/theme-pocket-scope-now-playing.png","image_alt":"Now Playing with the Pocket Scope theme"},
     {"page":"companion.html","name":"companion","label":"Desktop app","title":["{firmware_name}","Companion"],"description":["Review music copies, prepare the library,","and manage your ECHO from a computer."],"image":"assets/companion/library-dark.png","image_alt":"The {firmware_name} Companion album browser"},
-    {"page":"brand.html","name":"brand","title":["{firmware_name} brand kit"],"artwork":"assets/brand/gnarlyr-banner-wide.png","image_alt":"{firmware_name} Firmware + Companion wordmark beside a neon sunset and audio meters"}
+    {"page":"brand.html","name":"brand","title":["{firmware_name} brand kit"],"artwork":"assets/brand/{firmware_id_lower}-banner-wide.png","image_alt":"{firmware_name} Firmware + Companion wordmark beside a neon sunset and audio meters"}
   ]
 }
