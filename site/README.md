@@ -116,7 +116,9 @@ Curators maintain creator profiles, remix lineage and optional aggregate counts 
 
 ## Link preview images
 
-Each English page has a 1200 × 630 PNG card for Open Graph and Twitter/X. Cards pair the Sunset Disc with a firmware or Companion screenshot. Translated homepages share the homepage image and localize its title, description, and alt text. Set the social title and description in the HTML. Use `tools/site_social.json` to choose the screenshot, describe it for the image alt text, and set the words drawn on the card.
+Pages with an Open Graph URL use a 1200 × 630 PNG card for Open Graph and Twitter/X. Generated cards pair the Sunset Disc with a firmware or Companion screenshot. Translated homepages share the homepage image and localize its title, description, and alt text. Set the social title and description in the HTML. Use `tools/site_social.json` to choose the screenshot, describe it for the image alt text, and set the words drawn on the card.
+
+The brand kit uses its downloadable wide banner as its social card. The `artwork` field points to a finished 1200 × 630 PNG in `site/assets/brand/`.
 
 Regenerate images and metadata after changing that copy or the Sunset Disc artwork:
 

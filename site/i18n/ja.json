@@ -851,6 +851,11 @@
       "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
       "source_sha256": "0ea29ae98d0a8bccb8ee68a70cfc4c0ac311972ea37056ee84cda3bd5f0632de",
       "translation": "<strong>FiiOの純正ファームウェアに戻す →</strong><span>必要なのはECHOV200.IMGの1ファイルです。内蔵ストレージにコピーし、プレーヤーのドライブを取り出します。</span>"
+    },
+    "home.m151": {
+      "source": "Brand kit",
+      "source_sha256": "52fe7719271bb3df26612a12226e45dc4c047a1b43ae1d2329cb81d69dd8dc8f",
+      "translation": "ブランドキット"
     }
   }
 }

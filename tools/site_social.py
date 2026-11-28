@@ -120,13 +120,20 @@ def main():
         raise SystemExit("Install librsvg to provide rsvg-convert")
     config = (ROOT / "tools/site_social.json").read_text().replace("{firmware_name}", json.dumps(IDENTITY["name"])[1:-1])
     cards = json.loads(config)["cards"]
-    if len({card["page"] for card in cards}) != len(cards) or {card["page"] for card in cards} != {path.name for path in SITE.glob("*.html")}:
-        raise ValueError("Configure exactly one card per public HTML page")
+    sources = {path.name: path.read_text() for path in SITE.glob("*.html")}
+    social_pages = set()
+    for page, source in sources.items():
+        metadata = Metadata()
+        metadata.feed(source)
+        if metadata.values.get("og:url"):
+            social_pages.add(page)
+    card_pages = {card["page"] for card in cards}
+    if len(card_pages) != len(cards) or card_pages != social_pages:
+        raise ValueError("Configure exactly one card per page with an Open Graph URL")
     if len({card["name"] for card in cards}) != len(cards):
         raise ValueError("Card names must be unique")
-    home = (SITE / "index.html").read_text()
     metadata = Metadata()
-    metadata.feed(home)
+    metadata.feed(sources["index.html"])
     base_url = metadata.values["og:url"]
     domain = urlsplit(base_url).netloc
     artwork = (SITE / "assets/brand/sunset-disc.svg").read_text()
@@ -137,28 +144,36 @@ def main():
         for card in cards:
             if not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", card["name"]):
                 raise ValueError("Card names must be lowercase words separated by hyphens")
-            screenshot = Path(card["image"])
-            if not re.fullmatch(r"assets/(?:screens|companion)/[a-z0-9-]+\.png", screenshot.as_posix()):
-                raise ValueError(f'{card["page"]} preview needs a published product screenshot')
-            png = subprocess.run([renderer, "--format", "png"],
-                                 input=card_svg(card, artwork, domain, (SITE / screenshot).read_bytes()),
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=30,
-                                 env={**os.environ, "TMPDIR": work}).stdout
+            finished_art = card.get("artwork")
+            if finished_art:
+                if not re.fullmatch(r"assets/brand/[a-z0-9-]+\.png", finished_art):
+                    raise ValueError(f'{card["page"]} preview needs a published brand PNG')
+                png = (SITE / finished_art).read_bytes()
+            else:
+                screenshot = Path(card["image"])
+                if not re.fullmatch(r"assets/(?:screens|companion)/[a-z0-9-]+\.png", screenshot.as_posix()):
+                    raise ValueError(f'{card["page"]} preview needs a published product screenshot')
+                png = subprocess.run([renderer, "--format", "png"],
+                                     input=card_svg(card, artwork, domain, (SITE / screenshot).read_bytes()),
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=30,
+                                     env={**os.environ, "TMPDIR": work}).stdout
             if png[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack_from(">II", png, 16) != (1200, 630):
                 raise ValueError("Expected a 1200 by 630 PNG")
             name = card["name"] + "-" + hashlib.sha256(png).hexdigest()[:12] + ".png"
-            relative = "assets/social/" + name
-            source = (SITE / card["page"]).read_text()
+            relative = finished_art or "assets/social/" + name
+            source = sources[card["page"]]
             page = update_page(source, metadata_tags(source, card, base_url + relative))
-            rendered.append((card, name, png, page))
+            rendered.append((card, relative, png, page))
     output.mkdir(parents=True, exist_ok=True)
-    for card, name, png, page in rendered:
-        (output / name).write_bytes(png)
+    for card, relative, png, page in rendered:
+        if not card.get("artwork"):
+            name = Path(relative).name
+            (output / name).write_bytes(png)
+            for prior in output.glob(card["name"] + "-*.png"):
+                if prior.name != name and re.fullmatch(re.escape(card["name"]) + r"-[0-9a-f]{12}\.png", prior.name):
+                    prior.unlink()
         (SITE / card["page"]).write_text(page)
-        for prior in output.glob(card["name"] + "-*.png"):
-            if prior.name != name and re.fullmatch(re.escape(card["name"]) + r"-[0-9a-f]{12}\.png", prior.name):
-                prior.unlink()
-    print(json.dumps({"images": ["assets/social/" + name for _, name, _, _ in rendered], "size": [1200, 630]}))
+    print(json.dumps({"images": [relative for _, relative, _, _ in rendered], "size": [1200, 630]}))
 
 
 if __name__ == "__main__":

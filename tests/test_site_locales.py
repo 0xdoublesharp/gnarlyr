@@ -112,7 +112,9 @@ class PublishedLanguageTests(unittest.TestCase):
 
     def test_only_complete_language_pages_are_published(self):
         self.assertEqual({locale["code"] for locale in self.config["locales"]}, {"en", "es", "de", "ja", "fr", "pt"})
-        self.assertEqual(len(self.pages), 17)
+        english_paths = {name for name in publisher.PUBLIC_FILES if name.endswith(".html")}
+        localized_homepages = {f"{code}/index.html" for code in ("es", "de", "ja", "fr", "pt")}
+        self.assertEqual(set(self.pages), english_paths | localized_homepages)
         self.assertTrue(all("data-i18n" not in doc.source for doc in self.pages.values()))
         self.assertFalse(any(path.startswith("i18n/") for path in self.files))
         self.assertNotIn("es/docs.html", self.files)
@@ -122,6 +124,7 @@ class PublishedLanguageTests(unittest.TestCase):
             locales.validate_messages(english, messages, code)
             html = self.files[f"{code}/index.html"].decode()
             self.assertIn(messages["home.m010"]["translation"], html)
+            self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):
@@ -145,9 +148,10 @@ class PublishedLanguageTests(unittest.TestCase):
     def test_sitemap_contains_canonical_pages_without_english_duplicates(self):
         root = ET.fromstring(self.files["sitemap.xml"])
         urls = [node.text for node in root.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
-        self.assertEqual(len(urls), 17)
+        self.assertEqual(len(urls), len(self.pages))
         self.assertEqual(len(set(urls)), len(urls))
         self.assertIn(f"{self.config['origin']}/ja/", urls)
+        self.assertIn(f"{self.config['origin']}/brand.html", urls)
         self.assertNotIn(f"{self.config['origin']}/index.html", urls)
         self.assertFalse(any(url.endswith("/docs.html") and "/es/" in url for url in urls))
 
