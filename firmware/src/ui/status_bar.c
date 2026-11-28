@@ -12,9 +12,7 @@ enum {
     BORDER_DIVISOR = 8,
     FILL_GAP = 1,
     NUB_DIVISOR = 5,
-    BLUETOOTH_WIDTH_TENTHS = 7,
     BADGE_GAP = 4,
-    TENTHS = 10,
     FULL_PERCENT = 100,
     BODY_EIGHTHS = 13,
     EIGHTHS = 8,
@@ -34,11 +32,10 @@ enum {
     SHUFFLE_SLOT = 9
 };
 
-static const uint8_t PORTRAIT_ORDER[] = {CLOCK_SLOT,   VOLUME_SLOT,   POSITION_SLOT,  REPEAT_SLOT,
-                                         PERCENT_SLOT, PLAYBACK_SLOT, BLUETOOTH_SLOT, SHUFFLE_SLOT};
-static const uint8_t LANDSCAPE_ORDER[] = {VOLUME_SLOT,    POSITION_SLOT, CLOCK_SLOT,
-                                          REPEAT_SLOT,    PERCENT_SLOT,  PLAYBACK_SLOT,
-                                          BLUETOOTH_SLOT, SHUFFLE_SLOT};
+static const uint8_t PORTRAIT_ORDER[] = {CLOCK_SLOT,   VOLUME_SLOT,   POSITION_SLOT, REPEAT_SLOT,
+                                         PERCENT_SLOT, PLAYBACK_SLOT, SHUFFLE_SLOT};
+static const uint8_t LANDSCAPE_ORDER[] = {VOLUME_SLOT,  POSITION_SLOT, CLOCK_SLOT,  REPEAT_SLOT,
+                                          PERCENT_SLOT, PLAYBACK_SLOT, SHUFFLE_SLOT};
 
 static int band_top(const Theme *theme, int height)
 {
@@ -214,10 +211,14 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
     }
 }
 
+static int narrow_icon_width(int height)
+{
+    return (height * ICON_NARROW_COLUMNS + ICON_SMALL_GRID - 1) / ICON_SMALL_GRID;
+}
+
 static int slot_width(const Theme *theme, const StatusBarState *state, int slot)
 {
     int icon = theme->metrics.status_icon_size;
-    int narrow = icon * BLUETOOTH_WIDTH_TENTHS / TENTHS;
     const char *text = slot == VOLUME_SLOT     ? state->volume
                        : slot == POSITION_SLOT ? state->position
                        : slot == CLOCK_SLOT    ? state->clock
@@ -236,9 +237,9 @@ static int slot_width(const Theme *theme, const StatusBarState *state, int slot)
     case PLAYBACK_SLOT:
         return state->playback == STATUS_PLAYBACK_PLAYING ? icon : 0;
     case BLUETOOTH_SLOT:
-        return state->bluetooth != STATUS_BLUETOOTH_OFF ? narrow : 0;
+        return state->bluetooth != STATUS_BLUETOOTH_OFF ? narrow_icon_width(icon) : 0;
     case LOCK_SLOT:
-        return state->locked ? narrow : 0;
+        return state->locked ? narrow_icon_width(icon) : 0;
     case SHUFFLE_SLOT:
         return state->shuffle == STATUS_SHUFFLE_OFF
                    ? 0
@@ -253,7 +254,8 @@ int status_bar_left_end(const Theme *theme, StatusBarState state)
 {
     int end = theme->metrics.padding;
     for (int slot = LOGO_SLOT; slot < STATUS_BAR_SLOTS; slot++) {
-        int width = slot == PLAYBACK_SLOT ? 0 : slot_width(theme, &state, slot);
+        int width =
+            slot == PLAYBACK_SLOT || slot == BLUETOOTH_SLOT ? 0 : slot_width(theme, &state, slot);
         end += width > 0 ? width + (end > theme->metrics.padding ? theme->metrics.padding : 0) : 0;
     }
     return end;
@@ -308,10 +310,16 @@ static int right_end(const Theme *theme, const StatusBarState *state)
 static TitleRoom title_room(const Theme *theme, const StatusBarState *state)
 {
     int pad = theme->metrics.padding;
-    int logo = slot_width(theme, state, LOGO_SLOT);
-    int lock = slot_width(theme, state, LOCK_SLOT);
-    int left = pad + (logo > 0 ? logo + pad : 0);
-    int right = right_end(theme, state) - pad - (lock > 0 ? lock + pad : 0);
+    int icon = theme->metrics.status_icon_size;
+    int narrow = narrow_icon_width(icon);
+    int left = pad + (state->logo ? icon + pad : 0);
+    int right = right_end(theme, state) - pad;
+    if (state->locked) {
+        right -= narrow + pad;
+    }
+    if (state->bluetooth != STATUS_BLUETOOTH_OFF) {
+        right -= narrow + (pad >> 1);
+    }
     int shown = state->title_width < right - left ? state->title_width : right - left;
     return (TitleRoom){left, right, shown > 0 ? shown : 0};
 }
@@ -331,7 +339,7 @@ static bool fit_room(const StatusFit *fit)
 static bool trailing_slot(int slot)
 {
     return slot == CLOCK_SLOT || slot == PERCENT_SLOT || slot == POSITION_SLOT ||
-           slot == PLAYBACK_SLOT;
+           slot == PLAYBACK_SLOT || slot == BLUETOOTH_SLOT;
 }
 
 static bool fit_add(StatusFit *fit, int slot, int width, bool forced)
@@ -367,7 +375,7 @@ static int place_left(const StatusFit *fit, StatusBarLayout *layout)
     const Theme *theme = fit->theme;
     int pad = theme->metrics.padding;
     int left = fit->start;
-    for (int slot = PLAYBACK_SLOT + 1; slot < STATUS_BAR_SLOTS; slot++) {
+    for (int slot = LOCK_SLOT; slot < STATUS_BAR_SLOTS; slot++) {
         if ((layout->items & (1u << slot)) != 0) {
             place_slot(theme, layout, slot, left);
             left += layout->areas[slot].width + pad;
@@ -386,7 +394,8 @@ static int place_left(const StatusFit *fit, StatusBarLayout *layout)
 
 static void place(const StatusFit *fit, StatusBarLayout *layout)
 {
-    static const uint8_t TRAILING[] = {PERCENT_SLOT, PLAYBACK_SLOT, CLOCK_SLOT, POSITION_SLOT};
+    static const uint8_t TRAILING[] = {PERCENT_SLOT, BLUETOOTH_SLOT, PLAYBACK_SLOT, CLOCK_SLOT,
+                                       POSITION_SLOT};
     const Theme *theme = fit->theme;
     int pad = theme->metrics.padding;
     if ((layout->items & (1u << LOGO_SLOT)) != 0) {
@@ -430,6 +439,7 @@ CORE_SEAM void status_bar_layout(const Theme *theme, const StatusBarState *state
         layout->items |= STATUS_BAR_LOGO;
     }
     fit_slot(&fit, layout, LOCK_SLOT, true);
+    fit_slot(&fit, layout, BLUETOOTH_SLOT, true);
     const uint8_t *order = theme_is_portrait(theme) ? PORTRAIT_ORDER : LANDSCAPE_ORDER;
     for (int index = 0; index < (int)sizeof PORTRAIT_ORDER; index++) {
         fit_slot(&fit, layout, order[index], false);
@@ -479,6 +489,8 @@ static void draw_status_icon(Canvas *canvas, const Theme *theme, const StatusBar
     }
     if (slot == BLUETOOTH_SLOT && state->bluetooth != STATUS_BLUETOOTH_CONNECTED) {
         color = theme->colors.text_tertiary;
+        icon_draw(canvas, ICON_BLUETOOTH_SMALL, area, (IconInk){color, color});
+        return;
     }
     IconId icon = slot == LOGO_SLOT        ? ICON_LOGO
                   : slot == BLUETOOTH_SLOT ? ICON_BLUETOOTH_SMALL

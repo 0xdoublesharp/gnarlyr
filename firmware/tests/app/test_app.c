@@ -4368,6 +4368,28 @@ static void leaving_or_darkening_bluetooth_allows_idle_power_off(void)
     }
 }
 
+static void enabled_bluetooth_stays_visible_after_the_module_dozes(void)
+{
+    start_app_with_library();
+    fake_hal_set_battery((HalBattery){0});
+    Settings settings = settings_defaults();
+    settings.screen_timeout = SCREEN_TIMEOUT_OPTION_COUNT - 1;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    bluetooth_store_save(&(BluetoothSaved){.enabled = true});
+    restart_app();
+    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    CHECK(fake_hal_bluetooth_powered());
+    const Theme *theme = expected_theme();
+    StatusBarState enabled = {.bluetooth = STATUS_BLUETOOTH_ON};
+    Rect icon = status_bar_item_area(theme, &enabled, STATUS_BAR_BLUETOOTH);
+    CHECK(area_has_color(icon, theme->colors.text_tertiary));
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(area_has_color(icon, theme->colors.text_tertiary));
+}
+
 static void with_the_screen_off_the_cpu_drops_to_the_crystal_once_audio_is_down(void)
 {
     start_app_with_library();
@@ -9356,6 +9378,7 @@ int main(void)
         TEST_CASE(standby_keeps_the_queue_and_position_until_power_wakes),
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
+        TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
         TEST_CASE(a_profile_chosen_in_dac_mode_is_committed_after_the_session),
         TEST_CASE(dac_choices_made_during_usb_are_saved_with_the_settings),
         TEST_CASE(play_on_usb_power_can_be_saved_and_is_applied_again_after_restart),

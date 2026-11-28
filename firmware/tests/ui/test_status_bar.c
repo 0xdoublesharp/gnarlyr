@@ -179,7 +179,7 @@ static void the_icons_centre_on_the_battery_line_in_both_orientations(void)
     }
 }
 
-static void playing_bars_leave_bluetooth_and_lock_at_the_left(void)
+static void playing_bars_and_bluetooth_share_the_right_with_lock_at_the_left(void)
 {
     Theme theme = panel_theme();
     theme.metrics.screen_width = PANEL_WIDTH * 2;
@@ -187,8 +187,10 @@ static void playing_bars_leave_bluetooth_and_lock_at_the_left(void)
         .playback = STATUS_PLAYBACK_PLAYING, .bluetooth = STATUS_BLUETOOTH_ON, .locked = true};
     Rect bluetooth = status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH);
     Rect lock = status_bar_item_area(&theme, &state, STATUS_BAR_LOCK);
-    CHECK_EQUAL(PANEL_PADDING, bluetooth.x);
-    CHECK(status_bar_item_area(&theme, &state, STATUS_BAR_PLAYBACK).x > lock.x + lock.width);
+    Rect playback = status_bar_item_area(&theme, &state, STATUS_BAR_PLAYBACK);
+    CHECK_EQUAL(PANEL_PADDING, lock.x);
+    CHECK(playback.x > lock.x + lock.width);
+    CHECK_EQUAL(bluetooth.x, playback.x + playback.width + PANEL_PADDING / 2);
     state.bluetooth = STATUS_BLUETOOTH_OFF;
     CHECK_EQUAL(PANEL_PADDING, status_bar_item_area(&theme, &state, STATUS_BAR_LOCK).x);
     CHECK_EQUAL(PANEL_PADDING + lock.width, status_bar_left_end(&theme, state));
@@ -510,8 +512,7 @@ static void a_locked_player_shows_a_padlock(void)
     Rect body = {lock.x, lock.y + lock.height - 2, lock.width, 1};
     CHECK(ui_test_area_has_only(&locked, body, theme.colors.header_text));
     state.bluetooth = STATUS_BLUETOOTH_ON;
-    CHECK(status_bar_item_area(&theme, &state, STATUS_BAR_LOCK).x >
-          status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH).x);
+    CHECK(lock.x + lock.width <= status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH).x);
 }
 
 static void volume_draws_a_speaker_and_the_player_units_when_enabled(void)
@@ -600,7 +601,7 @@ int main(void)
         TEST_CASE(a_screen_can_hide_the_charging_bolt),
         TEST_CASE(the_battery_ends_at_the_right_padding_and_fits_the_narrowest_status_band),
         TEST_CASE(the_icons_centre_on_the_battery_line_in_both_orientations),
-        TEST_CASE(playing_bars_leave_bluetooth_and_lock_at_the_left),
+        TEST_CASE(playing_bars_and_bluetooth_share_the_right_with_lock_at_the_left),
         TEST_CASE(the_battery_body_frames_the_icon_size_and_is_thirteen_eighths_as_wide),
         TEST_CASE(a_full_battery_keeps_a_two_pixel_outline_and_a_one_pixel_gap_before_the_fill),
         TEST_CASE(the_fill_follows_the_charge),
