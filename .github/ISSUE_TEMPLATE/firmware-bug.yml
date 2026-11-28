@@ -1,0 +1,43 @@
+name: Firmware bug
+description: Report a problem with Gnarlyr firmware on your Echo
+labels: [bug, firmware]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe what you did before the problem appeared.
+    validations:
+      required: true
+  - type: input
+    id: firmware-version
+    attributes:
+      label: Firmware version
+      description: On your Echo, open Settings → About → Firmware.
+    validations:
+      required: true
+  - type: dropdown
+    id: echo-model
+    attributes:
+      label: Echo model
+      options:
+        - 4 GB
+        - 8 GB
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        If available, attach `.gnarlyr/debug/report0.txt` from your SD card to the “What happened?” field. Do not attach private backups or music.

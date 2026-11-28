@@ -1,0 +1,43 @@
+name: Companion app bug
+description: Report a problem with the Gnarlyr Companion app
+labels: [bug, companion]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe what you did before the problem appeared.
+    validations:
+      required: true
+  - type: input
+    id: companion-version
+    attributes:
+      label: Companion version
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS Apple Silicon
+        - Windows x64
+        - Linux x86_64
+    validations:
+      required: true
+  - type: input
+    id: firmware-version
+    attributes:
+      label: Echo firmware version
+      description: If your report involves an Echo, open Settings → About → Firmware on the player.
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional details
+      description: Share any error messages or other context that could help reproduce the problem.

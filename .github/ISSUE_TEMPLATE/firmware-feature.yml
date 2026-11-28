@@ -1,0 +1,16 @@
+name: Firmware feature idea
+description: Suggest a change to Gnarlyr firmware on the Echo
+labels: [enhancement, firmware]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would this help you do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work on the Echo?
+    validations:
+      required: true
