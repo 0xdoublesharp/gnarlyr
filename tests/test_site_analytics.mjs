@@ -283,7 +283,7 @@ test('preview tabs, copy controls, screenshots, and locale links send authored i
 test('comparison selects accept only their fixed values on the comparison page', () => {
   const session = visit({ location: new URL(site + '/comparison.html') });
   const controls = {
-    players: ['all', 'echo', 'mini', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   const otherPage = visit();

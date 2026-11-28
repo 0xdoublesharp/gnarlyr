@@ -7,22 +7,67 @@
   const list = ranking.querySelector('ol');
   const summary = ranking.querySelector('.comparison-score-summary');
   const groups = {
+    firmware: ['gnarlyr', 'stock', 'podium', 'echopod'],
     echo: ['gnarlyr', 'stock', 'podium'],
     mini: ['mini', 'echopod'],
-    hardware: ['gnarlyr', 'mini', 'hiby', 'q2'],
+    hardware: ['gnarlyr', 'mini', 'hiby', 'q2', 'fosi'],
   };
+  // The view a visitor sees first. Keep it to a named preset of five setups or fewer.
+  const defaultPreset = 'firmware';
+  const minimumPlayers = 2;
   const names = new Map([...table.querySelectorAll('thead [data-player]')].map(heading => [
     heading.dataset.player, heading.firstChild.textContent,
   ]));
+  const allPlayers = [...names.keys()];
   const rows = [...table.querySelectorAll('tbody tr')].filter(row => row.querySelector('[data-score]')).map(row => ({
     group: row.parentElement.dataset.group,
     scores: new Map([...row.querySelectorAll('[data-score]')].filter(cell => cell.dataset.score !== 'unknown').map(cell => [
       cell.dataset.player, Number(cell.dataset.score),
     ])),
   }));
+  let selected = new Set(groups[defaultPreset]);
+
+  const presetFor = players => {
+    if (players.size === allPlayers.length) return 'all';
+    const match = Object.entries(groups).find(([, members]) =>
+      members.length === players.size && members.every(player => players.has(player)));
+    return match ? match[0] : 'custom';
+  };
+
+  const checkboxes = [];
+  for (const [index, controls] of [...document.querySelectorAll('.comparison-controls')].entries()) {
+    const select = controls.querySelector('select[id$="-players"]');
+    if (!select) continue;
+    const custom = new Option('Custom selection', 'custom');
+    custom.disabled = custom.hidden = true;
+    select.add(custom);
+    const picker = document.createElement('fieldset');
+    picker.className = 'comparison-picker';
+    const legend = document.createElement('legend');
+    legend.textContent = 'Show';
+    picker.append(legend);
+    for (const player of allPlayers) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = player;
+      input.id = `players-${index}-${player}`;
+      label.htmlFor = input.id;
+      if (player === 'gnarlyr') label.classList.add('comparison-highlight');
+      label.append(input, names.get(player));
+      picker.append(label);
+      checkboxes.push(input);
+    }
+    controls.append(picker);
+  }
 
   function render() {
-    const players = groups[playerSelect.value] ?? [...names.keys()];
+    const players = allPlayers.filter(player => selected.has(player));
+    playerSelect.value = formatSelect.value = presetFor(selected);
+    for (const input of checkboxes) {
+      input.checked = selected.has(input.value);
+      input.disabled = input.checked && players.length <= minimumPlayers;
+    }
     for (const matrix of [table, formats]) {
       for (const cell of matrix.querySelectorAll('[data-player]')) {
         cell.hidden = !players.includes(cell.dataset.player);
@@ -37,7 +82,7 @@
     const possible = weights.reduce((total, weight) => total + 4 * weight, 0);
     const results = players.map(player => {
       const points = shared.reduce((total, row, i) => total + row.scores.get(player) * weights[i], 0);
-      return { player, score: Math.round(100 * points / possible) };
+      return { player, score: possible ? Math.round(100 * points / possible) : 0 };
     }).sort((left, right) => right.score - left.score);
 
     let rank;
@@ -62,7 +107,14 @@
 
   for (const select of [playerSelect, formatSelect]) {
     select.addEventListener('change', () => {
-      playerSelect.value = formatSelect.value = select.value;
+      selected = new Set(groups[select.value] ?? allPlayers);
+      render();
+    });
+  }
+  for (const input of checkboxes) {
+    input.addEventListener('change', () => {
+      if (input.checked) selected.add(input.value);
+      else if (selected.size > minimumPlayers) selected.delete(input.value);
       render();
     });
   }

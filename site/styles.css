@@ -1574,6 +1574,26 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   font: inherit;
 }
 .comparison-controls select:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+.comparison-picker { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 0; margin: 0; border: 0; }
+.comparison-picker legend { float: left; margin-right: 4px; padding: 0; color: var(--muted); font-size: 14px; }
+.comparison-controls .comparison-picker label {
+  position: relative;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 12px 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.comparison-picker input { width: 15px; height: 15px; margin: 0; accent-color: var(--lavender); cursor: inherit; }
+.comparison-controls .comparison-picker label:has(:checked) { border-color: var(--lavender); background: var(--surface-hi); color: var(--paper); }
+.comparison-controls .comparison-picker label.comparison-highlight:has(:checked) { border-color: var(--line-cyan); color: var(--mint); }
+.comparison-picker label.comparison-highlight input { accent-color: var(--mint); }
+.comparison-controls .comparison-picker label:has(:disabled) { cursor: not-allowed; }
+.comparison-controls .comparison-picker label:has(:focus-visible) { outline: 2px solid var(--mint); outline-offset: 2px; }
 .comparison-ranking { padding: 12px 17px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .comparison-ranking ol { display: grid; gap: 5px; max-width: 680px; padding-left: 1.5em; margin: 0; }
 .comparison-ranking li > span, .comparison-ranking li > progress, .comparison-ranking li > strong { display: inline-block; vertical-align: middle; }

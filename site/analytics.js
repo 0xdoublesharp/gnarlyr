@@ -63,7 +63,7 @@
   const localeCodes = ['en', 'es', 'de', 'ja', 'fr', 'pt'];
   const deckNames = ['now-playing', 'themes', 'hardware', 'companion'];
   const controlValues = {
-    players: ['all', 'echo', 'mini', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   const retailerProducts = new Map([
