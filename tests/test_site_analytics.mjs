@@ -217,6 +217,7 @@ test('retailer clicks report the product and placement without the offer or affi
     ['/install.html', 'https://www.aliexpress.us/item/echo-mini', [], 'aliexpress', 'install', 'echo-mini'],
     ['/comparison.html', 'https://www.amazon.com/dp/B0FCRML8L5', [], 'amazon', 'comparison', 'echo-mini'],
     ['/comparison.html', 'https://www.amazon.com/dp/B0DKTBW4NQ', [], 'amazon', 'comparison', 'hiby-r1'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0H2P1MFF5', [], 'amazon', 'comparison', 'echo-nano'],
     ['/comparison.html', 'https://www.amazon.com/stores/SHANLING/page/EE647722-A4F9-491E-A153-A0DCE5A582F3', [], 'amazon', 'comparison', 'shanling-q2'],
     ['/install.html', 'https://s.click.aliexpress.com/e/_c3RytQbH', ['footer'], 'aliexpress', 'footer', 'echo'],
     ['/docs.html', 'https://aliexpress.com/item/hiby-r1', [], 'aliexpress', 'other', 'hiby-r1'],
@@ -283,7 +284,7 @@ test('preview tabs, copy controls, screenshots, and locale links send authored i
 test('comparison selects accept only their fixed values on the comparison page', () => {
   const session = visit({ location: new URL(site + '/comparison.html') });
   const controls = {
-    players: ['all', 'firmware', 'echo', 'mini', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   const otherPage = visit();

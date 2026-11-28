@@ -63,19 +63,20 @@
   const localeCodes = ['en', 'es', 'de', 'ja', 'fr', 'pt'];
   const deckNames = ['now-playing', 'themes', 'hardware', 'companion'];
   const controlValues = {
-    players: ['all', 'firmware', 'echo', 'mini', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   const retailerProducts = new Map([
     ['/dp/b0gk61y1fd', 'echo'],
     ['/dp/b0fcrml8l5', 'echo-mini'],
     ['/dp/b0dktbw4nq', 'hiby-r1'],
+    ['/dp/b0h2p1mff5', 'echo-nano'],
     ['/stores/shanling/page/ee647722-a4f9-491e-a153-a0dce5a582f3', 'shanling-q2'],
     ['/e/_c3rytqbh', 'echo'],
     ['/e/_c3l6aw9p', 'echo'],
     ['/e/_c3vny3ex', 'echo'],
   ]);
-  const productNames = ['echo-mini', 'hiby-r1', 'shanling-q2', 'echo'];
+  const productNames = ['echo-mini', 'echo-nano', 'hiby-r1', 'shanling-q2', 'echo'];
   const isHost = (host, domain) => host === domain || host.endsWith('.' + domain);
   const assetName = (value) => /^[a-z0-9][a-z0-9._-]{0,199}$/i.test(value);
   const controlName = (value) => typeof value === 'string' && /^[a-z0-9-]{1,60}$/.test(value);
