@@ -1,7 +1,8 @@
 // Production-only Umami pageviews and interactions.
 (() => {
   const config = document.currentScript?.dataset;
-  if (!config || location.protocol !== 'https:' || location.hostname !== config.domain) return;
+  if (!config || window.name === 'umami.disabled' || location.protocol !== 'https:' || location.hostname !== config.domain) return;
+  const analyticsOrigin = 'https://umami.apps.doublesharp.com';
   const allowedPaths = config.paths?.split(',') || [];
   if (!allowedPaths.includes(location.pathname)) return;
 
@@ -48,7 +49,7 @@
       if (referral && attributed.has(name)) data = { ...data, ref: referral };
 
       const payload = name ? { ...page, name, data } : page;
-      void fetch('https://umami.apps.doublesharp.com/api/send', {
+      return fetch(analyticsOrigin + '/api/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'omit',
@@ -299,5 +300,21 @@
     });
   }
 
-  send();
+  const pageview = send();
+  if (page.url === '/' && window.top === window && !location.search && !location.hash) {
+    void pageview?.then(async (response) => {
+      if (!response?.ok || !trackingEnabled() || location.search || location.hash) return;
+      const { cache } = await response.json();
+      if (typeof cache !== 'string' || !cache || window.umami) return;
+
+      // The official recorder reads the session cache from the tracker. Reuse the
+      // existing pageview so loading it never generates a second pageview.
+      window.umami = { getSession: () => ({ cache }) };
+      const recorder = document.createElement('script');
+      recorder.src = analyticsOrigin + '/recorder.js';
+      recorder.dataset.websiteId = config.websiteId;
+      recorder.referrerPolicy = 'no-referrer';
+      document.head.append(recorder);
+    }).catch(() => {});
+  }
 })();
