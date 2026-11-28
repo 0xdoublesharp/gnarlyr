@@ -182,7 +182,7 @@ static void csen_ends_the_scan(void)
     CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
 }
 
-static void repeated_and_unnamed_devices_are_dropped(void)
+static void repeated_devices_are_dropped_and_unnamed_ones_kept(void)
 {
     BtModuleFrame frame;
     power_on_ready();
@@ -191,7 +191,40 @@ static void repeated_and_unnamed_devices_are_dropped(void)
     receive_device(PHONES, "WH-1000XM4", START_MS + 1500);
     receive_device(SPEAKER, "", START_MS + 1500);
     settle(START_MS + 1500);
+    CHECK_EQUAL(2u, module.status.device_count);
+    CHECK(memcmp(SPEAKER, module.status.devices[1].address, 6) == 0);
+    CHECK_EQUAL('\0', module.status.devices[1].name[0]);
+    CHECK_EQUAL(3, module.status.found_now);
+}
+
+static void a_later_result_names_a_device_found_without_one(void)
+{
+    BtModuleFrame frame;
+    power_on_ready();
+    bt_module_scan(&module, START_MS + 500, &frame);
+    receive_device(SPEAKER, "", START_MS + 1500);
+    receive_device(SPEAKER, "Kitchen", START_MS + 1500);
+    receive_device(SPEAKER, "", START_MS + 1500);
+    settle(START_MS + 1500);
     CHECK_EQUAL(1u, module.status.device_count);
+    CHECK(strcmp("Kitchen", module.status.devices[0].name) == 0);
+}
+
+static void a_list_emptied_by_the_board_fills_again_from_the_start(void)
+{
+    BtModuleFrame frame;
+    power_on_ready();
+    bt_module_scan(&module, START_MS + 500, &frame);
+    receive_device(PHONES, "WH-1000XM4", START_MS + 1500);
+    receive_device(SPEAKER, "Kitchen", START_MS + 1500);
+    settle(START_MS + 1500);
+    module.status.device_count = 0;
+    receive_device(SPEAKER, "Kitchen", START_MS + 1600);
+    settle(START_MS + 1600);
+    CHECK_EQUAL(1u, module.status.device_count);
+    CHECK(strcmp("Kitchen", module.status.devices[0].name) == 0);
+    CHECK_EQUAL(1u, module.status.found_now & 1u);
+    CHECK_EQUAL(HAL_BLUETOOTH_SCANNING, module.status.state);
 }
 
 static void the_list_holds_six_devices(void)
@@ -1048,7 +1081,9 @@ int main(void)
         TEST_CASE(a_scan_needs_a_ready_module),
         TEST_CASE(scan_results_fill_the_device_list),
         TEST_CASE(csen_ends_the_scan),
-        TEST_CASE(repeated_and_unnamed_devices_are_dropped),
+        TEST_CASE(repeated_devices_are_dropped_and_unnamed_ones_kept),
+        TEST_CASE(a_later_result_names_a_device_found_without_one),
+        TEST_CASE(a_list_emptied_by_the_board_fills_again_from_the_start),
         TEST_CASE(the_list_holds_six_devices),
         TEST_CASE(names_up_to_31_bytes_fit),
         TEST_CASE(an_oversized_scan_frame_ends_the_scan),

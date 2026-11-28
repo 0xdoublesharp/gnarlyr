@@ -1627,6 +1627,11 @@ void hal_bluetooth_connect(const HalBluetoothDevice *device)
     fake.bluetooth_connected_to = *device;
 }
 
+void hal_bluetooth_forget_found(void)
+{
+    fake.bluetooth.device_count = 0;
+}
+
 void hal_bluetooth_disconnect(void)
 {
     fake.bluetooth_disconnect_count++;

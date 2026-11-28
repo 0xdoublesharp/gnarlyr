@@ -266,6 +266,7 @@ STR_BT_PAIR_NEW = Pair new device
 STR_BT_CONNECTED = Connected
 STR_BT_CONNECTING = Connecting…
 STR_BT_NEARBY = Nearby
+STR_BT_SAVED = Saved
 STR_BT_DID_NOT_CONNECT = Didn't connect
 STR_BT_SEARCHING = Searching…
 STR_BT_STARTING = Starting…
@@ -276,6 +277,9 @@ STR_BT_DISCONNECTED_FROM = Disconnected from {0}
 STR_BT_PAUSED_BY = Paused by {0}
 STR_BT_RECONNECTING = Connecting to {0}…
 STR_BT_NOT_BACK = {0} didn't connect · Play: retry
+STR_BT_FORGOT = Forgot {0}
+# {0} is the end of the address of a device that has no name, such as A4:3B.
+STR_BT_UNNAMED = {0} (unnamed)
 STR_BT_HINT_DISCONNECT = Play disconnects · hold Play forgets
 STR_BT_HINT_CONNECTING = Connecting… hold Play to forget
 STR_BT_HINT_CONNECT = Play connects · hold Play forgets

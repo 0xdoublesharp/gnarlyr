@@ -29,9 +29,12 @@ ACODEC_MUX = 0x40090200
 I2S_CKR = 0x08
 
 
-def bluetooth_store(on_bluetooth):
+def bluetooth_store(on_bluetooth, saved=True):
     device = BUDS_ADDRESS + BUDS.encode("ascii").ljust(32, b"\0")
-    record = b"BT\x01\x01\x01" + device + bytes(DEVICE_BYTES * (DEVICE_COUNT - 1))
+    if not saved:
+        device = bytes(DEVICE_BYTES)
+    record = b"BT\x01\x01" + bytes([1 if saved else 0]) + device
+    record += bytes(DEVICE_BYTES * (DEVICE_COUNT - 1))
     record += b"\x01" if on_bluetooth else b"\x00"
     return record.ljust(STORE_BYTES, b"\0")
 
@@ -41,13 +44,14 @@ def said(pattern, name=BUDS):
 
 
 class EchoImageTest(EchoImageHarness):
-    def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False, volume=None):
+    def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False,
+                      volume=None, saved=True):
         from echo_emulator.bluetooth import Headphones
         from echo_emulator.playback import Rig, ALBUM_COUNT
         from echo_emulator.real_volume import real_volume
         volume = volume if volume is not None else real_volume(playable=True, album_count=ALBUM_COUNT)
         volume.add_directory(IDENTITY.data_directory)
-        volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth), None,
+        volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth, saved), None,
                         IDENTITY.data_directory)
         toasts = []
 
@@ -94,6 +98,34 @@ class EchoImageTest(EchoImageHarness):
         machine.hook_symbol("app_step", lambda: positions.append(machine.read_memory(tail, 1)[0]))
         self.run_until(rig, lambda: len(positions) >= 3, 1000)
         self.assertEqual([0, 64, len(burst)], positions[:3])
+        self.assert_healthy(rig.session)
+
+    def stored_count(self, rig):
+        raw = rig.session.fat().read("/" + IDENTITY.data_directory + "/bluetooth.bin")
+        return raw[4]
+
+    @staticmethod
+    def disconnects(module, since_ms):
+        return [command for command in module.sent(since_ms) if command[1] == ord("T")]
+
+    def test_headphones_that_are_not_saved_are_turned_away_when_they_connect(self):
+        rig, module, toasts = self.bluetooth_rig(saved=False)
+        rig.run_for(1000)
+        start = rig.machine.milliseconds()
+        module.come_back(reconnect=True)
+        self.run_until(rig, lambda: self.disconnects(module, start), LINK_POLL_MS + 1000)
+        self.assertFalse(module.connected)
+        rig.run_for(2 * LINK_POLL_MS)
+        self.assertEqual(len(self.disconnects(module, start)), 1)
+        self.assertNotIn(said("STR_BT_CONNECTED_TO"), toasts)
+        self.assertFalse(module.streaming)
+        module.come_back(reconnect=True)
+        self.run_until(rig, lambda: len(self.disconnects(module, start)) == 2,
+                       LINK_POLL_MS + 1000)
+        rig.run_for(LINK_POLL_MS)
+        self.assertEqual(len(self.disconnects(module, start)), 2)
+        self.assertNotIn(said("STR_BT_CONNECTED_TO"), toasts)
+        self.assertEqual(self.stored_count(rig), 0)
         self.assert_healthy(rig.session)
 
     def test_headphones_resume_a_pause_from_the_player(self):

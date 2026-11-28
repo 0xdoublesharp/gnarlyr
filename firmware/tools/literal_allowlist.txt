@@ -172,6 +172,9 @@ src/app/screens/now_playing_screen.c: "WAV"
 src/core/format.c: " kHz"
 src/core/format_bitrate.c: " kbps"
 
+# The name the Bluetooth module reports for a device that sent none; matched, never shown.
+src/app/bluetooth_link_ui.c: "NO NAME"
+
 # The developer build's extra Bluetooth lines (module state, link counters, message log).
 src/app/screens/bluetooth_screen.c: " frames"
 src/app/screens/bluetooth_screen.c: "Connected"

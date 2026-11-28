@@ -175,23 +175,25 @@ static void copy_device(HalBluetoothDevice *device, const uint8_t *payload, uint
 
 static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint32_t length)
 {
-    if (length <= ADDRESS_SIZE) {
+    if (length < ADDRESS_SIZE) {
         return;
     }
-    int known = device_index(status, payload);
-    if (known >= 0) {
-        status->found_now = (uint8_t)(status->found_now | 1u << known);
-        return;
-    }
-    if (status->device_count == HAL_BLUETOOTH_DEVICE_CAPACITY) {
+    int found = device_index(status, payload);
+    bool fresh = found < 0;
+    if (fresh && status->device_count == HAL_BLUETOOTH_DEVICE_CAPACITY) {
         for (uint32_t index = 1; index < HAL_BLUETOOTH_DEVICE_CAPACITY; index++) {
             status->devices[index - 1] = status->devices[index];
         }
         status->device_count--;
         status->found_now = (uint8_t)(status->found_now >> 1);
     }
-    status->found_now = (uint8_t)(status->found_now | 1u << status->device_count);
-    copy_device(&status->devices[status->device_count++], payload, length);
+    if (fresh) {
+        found = status->device_count++;
+    }
+    status->found_now = (uint8_t)(status->found_now | 1u << found);
+    if (fresh || length > ADDRESS_SIZE) {
+        copy_device(&status->devices[found], payload, length);
+    }
 }
 
 static void end_scan(BtModule *module, uint32_t now_ms)

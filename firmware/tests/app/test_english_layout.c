@@ -175,6 +175,7 @@ static const Pattern TOAST_PATTERNS[] = {
     {STR_VOLUME_LOWERED, {"60"}},
     {STR_BT_RECONNECTING, {"A device name of 31 characters!"}},
     {STR_BT_NOT_BACK, {"A device name of 31 characters!"}},
+    {STR_BT_FORGOT, {"A device name of 31 characters!"}},
     {STR_PLUG_ALWAYS, {"Connect to computer"}},
 };
 

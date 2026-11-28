@@ -488,15 +488,15 @@ Recordings above 48 kHz always play at normal speed.
 
 ## Bluetooth headphones
 
-Settings → Connections → Bluetooth shows whether Bluetooth is on and which headphones are connected. Open it to turn Bluetooth on or off, connect, switch or pair headphones. The screen lists your headphones (the player remembers up to six, most recent first) with their state, a **Pair new device** row, and a hint for the selected row at the bottom.
+Settings → Connections → Bluetooth shows whether Bluetooth is on and which headphones are connected. Open it to turn Bluetooth on or off, connect, switch or pair headphones. Under **Saved** the screen lists your headphones (the player remembers up to six, most recent first) with their state, then a **Pair new device** row, and under **Nearby** the devices a search found that aren't saved yet. A hint for the selected row sits at the bottom. A device that doesn't send a name shows as the end of its address followed by "(unnamed)", such as "A4:3B (unnamed)", so two of them can be told apart. Turning Bluetooth off, or starting a new search, clears the Nearby list.
 
 **Pair new headphones:**
 
 1. Put the headphones in pairing mode.
-2. Select **Pair new device** and press ▶. The player searches and lists what it finds below that row.
+2. Select **Pair new device** and press ▶. The player searches and lists what it finds under **Nearby**.
 3. Select your headphones and press ▶. The row says "Connecting…", then the player shows "Connected to …".
 
-**Every day:** with Bluetooth on, the player connects to your most recent headphones by itself when it starts and whenever they come back in range. If a connection stalls, it resets and tries again within about 15 seconds. To switch to other remembered headphones, select them and press ▶. To disconnect, select the connected headphones and press ▶: they stay disconnected until you press ▶ on them again or restart the player. To forget headphones, hold ▶ on them.
+**Every day:** with Bluetooth on, the player connects to your most recent headphones by itself when it starts and whenever they come back in range. If a connection stalls, it resets and tries again within about 15 seconds. To switch to other remembered headphones, select them and press ▶. To disconnect, select the connected headphones and press ▶: they stay disconnected until you press ▶ on them again or restart the player. To forget headphones, hold ▶ on them: the player says "Forgot …" and removes them from the list. Forgotten headphones that try to connect again by themselves are turned away; to use them again, pair them with **Pair new device**.
 
 Music plays through the headphones whenever nothing is plugged into either jack.
 
@@ -504,7 +504,7 @@ Bluetooth has its own volume, separate from the wired one. While Bluetooth headp
 
 The headphones' controls work: pause, play and next/previous track, and taking them out of your ears pauses if they have in-ear detection. If they disconnect, for example when you walk out of range, playback pauses. When they come back, the player reconnects but stays paused: press ▶ to carry on.
 
-With nothing connected for 30 seconds, Bluetooth switches itself off to save battery. You don't need to turn it back on: if music last played through Bluetooth, pressing ▶ wakes Bluetooth and shows "Connecting to …" with your most recent headphones' name; music starts as soon as they connect. The same happens when you turn the player on and press ▶ before your headphones have reconnected. If they don't connect within 10 seconds, the player stays paused and says so; press ▶ to try again, or plug headphones into a jack and the music plays there. Nothing plays out loud while it waits. The Bluetooth screen shows "Off to save battery · Play: reconnect" while Bluetooth is switched off this way; press ▶ there to reconnect.
+With nothing connected for 30 seconds, Bluetooth switches itself off to save battery. You don't need to turn it back on: if music last played through Bluetooth, pressing ▶ wakes Bluetooth and shows "Connecting to …" with your most recent headphones' name; music starts as soon as they connect. The same happens when you turn the player on and press ▶ before your headphones have reconnected. If they don't connect within 10 seconds, the player stays paused and says so; press ▶ to try again, or plug headphones into a jack and the music plays there. Nothing plays out loud while it waits. The Bluetooth screen shows "Off to save battery · Play: reconnect" while Bluetooth is switched off this way; press ▶ there to reconnect. On saved headphones the hint stays "Play connects · hold Play forgets": ▶ wakes Bluetooth and connects them, and holding ▶ forgets them.
 
 If a speaker or headphones stay silent when they connect while music is playing, the player starts their stream again once by itself; you shouldn't need to press play on the speaker. The Bluetooth icon near the battery is bright when connected and dim when enabled without a connection, even while the Bluetooth module rests to save power.
 

@@ -68,9 +68,9 @@ static void connect_to(const HalBluetoothDevice *device)
     fake_hal_bluetooth()->connected = *device;
 }
 
-static void pair_with(const HalBluetoothDevice *device)
+static void pair_with(const HalBluetoothDevice *device, uint32_t now_ms)
 {
-    bluetooth_link_pair(&link, device, START_MS + 50);
+    bluetooth_link_pair(&link, device, now_ms);
     connect_to(device);
 }
 
@@ -350,7 +350,7 @@ static void connecting_saves_the_device_and_says_so(void)
     fresh();
     save(true, NULL);
     start();
-    pair_with(&SPEAKER);
+    pair_with(&SPEAKER, START_MS + 50);
     step(START_MS + 100);
     BluetoothSaved saved = stored();
     CHECK_EQUAL(1, saved.count);
@@ -721,7 +721,7 @@ static void devices_are_remembered_most_recent_first(void)
     fresh();
     save(true, &BUDS);
     start();
-    pair_with(&SPEAKER);
+    pair_with(&SPEAKER, START_MS + 50);
     step(START_MS + 100);
     BluetoothSaved saved = stored();
     CHECK_EQUAL(2, saved.count);
@@ -810,7 +810,7 @@ static void invalid_saved_device_indices_leave_the_connection_and_store_alone(vo
     const int invalid[] = {-1, 2, 100};
     for (uint32_t index = 0; index < sizeof invalid / sizeof invalid[0]; index++) {
         bluetooth_link_choose(&link, invalid[index], START_MS + 200);
-        bluetooth_link_forget(&link, &player, invalid[index]);
+        bluetooth_link_forget(&link, &player, invalid[index], START_MS + 150);
         CHECK_EQUAL(BLUETOOTH_DEVICE_IDLE, bluetooth_link_device_state(&link, invalid[index]));
         CHECK(!bluetooth_link_nearby(&link, invalid[index]));
     }
@@ -831,7 +831,7 @@ static void forgetting_a_pending_connection_cancels_it_without_retrying(void)
     step(START_MS + 100);
     CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTING;
-    bluetooth_link_forget(&link, &player, 0);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 150);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
     CHECK_EQUAL(0, stored().count);
     ready();
@@ -848,7 +848,7 @@ static void forgetting_an_unconnected_device_keeps_the_other_connection(void)
     start();
     connect_to(&SPEAKER);
     step(START_MS + 100);
-    bluetooth_link_forget(&link, &player, 1);
+    bluetooth_link_forget(&link, &player, 1, START_MS + 150);
     BluetoothSaved saved = stored();
     CHECK_EQUAL(1, saved.count);
     CHECK(strcmp("Speaker", saved.devices[0].name) == 0);
@@ -866,7 +866,7 @@ static void forgetting_the_first_device_preserves_and_retries_the_next_one(void)
     step(START_MS + 100);
     CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTING;
-    bluetooth_link_forget(&link, &player, 0);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 150);
     BluetoothSaved saved = stored();
     CHECK_EQUAL(1, saved.count);
     CHECK(strcmp("Speaker", saved.devices[0].name) == 0);
@@ -882,7 +882,7 @@ static void connecting_without_a_toast_still_remembers_the_device(void)
     fresh();
     save(true, NULL);
     bluetooth_link_start(&link, NULL, START_MS);
-    pair_with(&BUDS);
+    pair_with(&BUDS, START_MS + 50);
     step(START_MS + 100);
     CHECK_EQUAL(BLUETOOTH_DEVICE_CONNECTED, bluetooth_link_device_state(&link, 0));
     CHECK_EQUAL(1, stored().count);
@@ -954,7 +954,7 @@ static void a_seventh_device_evicts_only_the_least_recent_saved_device(void)
     }
     bluetooth_store_save(&full);
     start();
-    pair_with(&SPEAKER);
+    pair_with(&SPEAKER, START_MS + 50);
     step(START_MS + 100);
     BluetoothSaved saved = stored();
     CHECK_EQUAL(BLUETOOTH_STORE_DEVICES, saved.count);
@@ -1003,7 +1003,7 @@ static void forgetting_another_saved_device_keeps_the_chosen_target(void)
     start();
     ready();
     bluetooth_link_choose(&link, 0, START_MS + 100);
-    bluetooth_link_forget(&link, &player, 1);
+    bluetooth_link_forget(&link, &player, 1, START_MS + 150);
     CHECK_EQUAL(0, fake_hal_bluetooth_disconnect_count());
     CHECK_EQUAL(1, stored().count);
     step(START_MS + 100);
@@ -1018,13 +1018,116 @@ static void forgetting_disconnects_and_clears_the_device(void)
     start();
     connect_to(&BUDS);
     step(START_MS + 100);
-    bluetooth_link_forget(&link, &player, 0);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 150);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
     CHECK_EQUAL(0, stored().count);
     CHECK(stored().enabled);
+    CHECK(toast_is("Forgot Buds"));
     step(START_MS + 200);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    ready();
+    step(START_MS + 300);
     CHECK_EQUAL(0, stored().count);
     CHECK(summary_is("On"));
+    CHECK(toast_is("Forgot Buds"));
+}
+
+static void an_unknown_device_that_connects_on_its_own_is_refused(void)
+{
+    fresh();
+    save(true, &BUDS);
+    start();
+    ready();
+    step(START_MS + 100);
+    int writes = fake_hal_write_count();
+    connect_to(&SPEAKER);
+    step(START_MS + 200);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    CHECK(!link.connected);
+    CHECK(!toast_is("Connected to Speaker"));
+    step(START_MS + 300);
+    step(START_MS + 200 + BLUETOOTH_LINK_RETRY_MS);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    ready();
+    step(START_MS + 300 + BLUETOOTH_LINK_RETRY_MS);
+    connect_to(&SPEAKER);
+    step(START_MS + 400 + BLUETOOTH_LINK_RETRY_MS);
+    CHECK_EQUAL(2, fake_hal_bluetooth_disconnect_count());
+    CHECK_EQUAL(writes, fake_hal_write_count());
+    CHECK_EQUAL(1, stored().count);
+    CHECK(!bluetooth_link_knows(&link, &SPEAKER));
+    CHECK(summary_is("Connecting…") || summary_is("Not connected"));
+}
+
+static void a_forgotten_connected_device_that_comes_back_is_refused(void)
+{
+    fresh();
+    save(true, &BUDS);
+    start();
+    connect_to(&BUDS);
+    step(START_MS + 100);
+    play();
+    step(START_MS + 120);
+    CHECK(link.streamed);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 150);
+    CHECK(!link.connected);
+    step(START_MS + 170);
+    CHECK(!link.streamed);
+    CHECK(!fake_hal_bluetooth()->streaming);
+    ready();
+    step(START_MS + 200);
+    CHECK(toast_is("Forgot Buds"));
+    connect_to(&BUDS);
+    step(START_MS + 3000);
+    CHECK_EQUAL(2, fake_hal_bluetooth_disconnect_count());
+    CHECK(!link.connected);
+    CHECK(!link.streamed);
+    CHECK(toast_is("Forgot Buds"));
+    CHECK_EQUAL(0, stored().count);
+    ready();
+    step(START_MS + 3100);
+    pair_with(&BUDS, START_MS + 3200);
+    step(START_MS + 3300);
+    CHECK(link.connected);
+    CHECK(toast_is("Connected to Buds"));
+    CHECK_EQUAL(1, stored().count);
+}
+
+static void a_forgotten_idle_device_that_connects_on_its_own_is_refused(void)
+{
+    fresh();
+    save(true, &BUDS);
+    start();
+    bluetooth_link_forget(&link, &player, 0, START_MS + 50);
+    CHECK_EQUAL(0, fake_hal_bluetooth_disconnect_count());
+    connect_to(&BUDS);
+    step(START_MS + 100);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    CHECK(!link.connected);
+    CHECK_EQUAL(0, stored().count);
+}
+
+static void a_device_named_no_name_is_told_apart_by_its_address(void)
+{
+    static const HalBluetoothDevice UNNAMED = {.address = {1, 2, 3, 4, 0xA4, 0x3B},
+                                               .name = "NO NAME"};
+    static const HalBluetoothDevice BLANK = {.address = {1, 2, 3, 4, 0x05, 0xC0}};
+    static const HalBluetoothDevice NEARLY = {.address = {1, 2, 3, 4, 0x05, 0xC0},
+                                              .name = "NO NAMES"};
+    char text[BLUETOOTH_LINK_NAME_CAPACITY];
+    CHECK(strcmp("A4:3B (unnamed)", bluetooth_link_name(&UNNAMED, text)) == 0);
+    CHECK(strcmp("05:C0 (unnamed)", bluetooth_link_name(&BLANK, text)) == 0);
+    CHECK(strcmp("NO NAMES", bluetooth_link_name(&NEARLY, text)) == 0);
+    CHECK(bluetooth_link_name(&BUDS, text) == BUDS.name);
+    fresh();
+    save(true, &UNNAMED);
+    start();
+    connect_to(&UNNAMED);
+    step(START_MS + 100);
+    CHECK(toast_is("Connected to NO NAME"));
+    CHECK(summary_is("A4:3B (unnamed)"));
+    bluetooth_link_forget(&link, &player, 0, START_MS + 200);
+    CHECK(toast_is("Forgot A4:3B (unnamed)"));
 }
 
 static void save_on_bluetooth(const HalBluetoothDevice *device)
@@ -1043,7 +1146,7 @@ static void a_forgotten_device_cannot_reconnect_until_paired_again(void)
     step(START_MS + 100);
     connect_to(&BUDS);
     step(START_MS + 200);
-    bluetooth_link_forget(&link, &player, 0);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 250);
     step(START_MS + 300);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
     ready();
@@ -1092,7 +1195,7 @@ static void forgetting_streaming_headphones_pauses_playback(void)
     step(START_MS + 200);
     CHECK(fake_hal_bluetooth()->streaming);
 
-    bluetooth_link_forget(&link, &player, 0);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 250);
     step(START_MS + 300);
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
     CHECK(!fake_hal_bluetooth()->streaming);
@@ -1108,7 +1211,7 @@ static void forgetting_the_last_device_during_a_wait_ends_it(void)
     step(START_MS + 100);
     CHECK(link.awaiting);
 
-    bluetooth_link_forget(&link, &player, 0);
+    bluetooth_link_forget(&link, &player, 0, START_MS + 150);
     CHECK(!link.awaiting);
     toast.visible = false;
     step(START_MS + 200);
@@ -1441,6 +1544,10 @@ int main(void)
         TEST_CASE(a_connected_report_without_an_address_is_rejected),
         TEST_CASE(forgetting_streaming_headphones_pauses_playback),
         TEST_CASE(forgetting_the_last_device_during_a_wait_ends_it),
+        TEST_CASE(an_unknown_device_that_connects_on_its_own_is_refused),
+        TEST_CASE(a_forgotten_connected_device_that_comes_back_is_refused),
+        TEST_CASE(a_forgotten_idle_device_that_connects_on_its_own_is_refused),
+        TEST_CASE(a_device_named_no_name_is_told_apart_by_its_address),
         TEST_CASE(sleeping_an_enabled_module_is_idempotent_and_resume_wakes_it),
         TEST_CASE(choosing_a_different_device_during_paired_confirmation_resets_the_old_one),
         TEST_CASE(a_seventh_device_evicts_only_the_least_recent_saved_device),
