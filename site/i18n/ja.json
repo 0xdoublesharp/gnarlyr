@@ -866,6 +866,11 @@
       "source": "JustinSilver.com ↗",
       "source_sha256": "2c3ef0f3ec7297c1abbf42d584ef5809a31f18675892dff9646fc4eafe03673f",
       "translation": "JustinSilver.com ↗"
+    },
+    "home.m155": {
+      "source": "Themes",
+      "source_sha256": "43ae3265b99f2f34e9079ca3e2241ca8729718d749b3eaa2a616628dc2d2f751",
+      "translation": "テーマ"
     }
   }
 }
