@@ -37,10 +37,12 @@ static const StringId SHOWN_LONG_ACTIONS[] = {
     STR_BUTTON_SCREEN_ACTION, STR_QUICK_SETTINGS, STR_UP_NEXT,
     STR_ADD_TO_TAPE,          STR_SHUFFLE,        STR_SLEEP_TIMER};
 
-static void notify_change(const ButtonSettings *buttons, bool defaults_restored)
+static void publish(const ButtonSettings *buttons, Settings *next, bool defaults_restored)
 {
     if (buttons->config.changed != NULL) {
-        buttons->config.changed(buttons->config.context, defaults_restored);
+        buttons->config.changed(buttons->config.context, next, defaults_restored);
+    } else {
+        *buttons->config.settings = *next;
     }
 }
 
@@ -56,8 +58,9 @@ static void long_choose(void *context, int action)
     if (action < 0 || action >= 6) {
         return;
     }
-    buttons->config.settings->long_press_action = (uint8_t)action;
-    notify_change(buttons, false);
+    Settings next = *buttons->config.settings;
+    next.long_press_action = (uint8_t)action;
+    publish(buttons, &next, false);
 }
 
 static const char *long_value(const void *context)
@@ -109,8 +112,9 @@ static void choose(void *context, int action)
     if (action < 0 || action >= BUTTON_ACTION_COUNT) {
         return;
     }
-    entry->owner->config.settings->button_actions[entry->button] = (uint8_t)action;
-    notify_change(entry->owner, false);
+    Settings next = *entry->owner->config.settings;
+    next.button_actions[entry->button] = (uint8_t)action;
+    publish(entry->owner, &next, false);
 }
 
 static ScreenAction open(void *context)
@@ -137,22 +141,22 @@ static const char *headset_hold_value(const void *context)
 static ScreenAction toggle_headset_hold(void *context)
 {
     ButtonSettings *buttons = context;
-    Settings *settings = buttons->config.settings;
-    settings->headset_hold_volume = !settings->headset_hold_volume;
-    notify_change(buttons, false);
+    Settings next = *buttons->config.settings;
+    next.headset_hold_volume = !next.headset_hold_volume;
+    publish(buttons, &next, false);
     return screen_action_none();
 }
 
 static ScreenAction reset(void *context)
 {
     ButtonSettings *buttons = context;
+    Settings next = *buttons->config.settings;
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
-        buttons->config.settings->button_actions[index] =
-            (uint8_t)settings_default_button_action((PlaybackButton)index);
+        next.button_actions[index] = (uint8_t)settings_default_button_action((PlaybackButton)index);
     }
-    buttons->config.settings->long_press_action = 0;
-    buttons->config.settings->headset_hold_volume = false;
-    notify_change(buttons, true);
+    next.long_press_action = 0;
+    next.headset_hold_volume = false;
+    publish(buttons, &next, true);
     return screen_action_none();
 }
 

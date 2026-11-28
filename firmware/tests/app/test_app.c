@@ -1698,6 +1698,22 @@ static void brightness_previews_without_saving_and_back_restores_it(void)
     CHECK_EQUAL(settings_defaults().brightness + 1, fake_hal_display_brightness());
 }
 
+static void a_failed_brightness_save_restores_the_saved_level(void)
+{
+    start_app_with_library();
+    uint8_t brightness = settings_defaults().brightness;
+    open_setting(SETTINGS_BRIGHTNESS_INDEX);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(brightness + 1, fake_hal_display_brightness());
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    CHECK(title_is("Display & text"));
+    CHECK(toast_is(i18n_text(STR_SETTINGS_NOT_SAVED)));
+    CHECK_EQUAL(brightness, fake_hal_display_brightness());
+    tap(KEY_PLAY);
+    CHECK_EQUAL(brightness, fake_hal_display_brightness());
+}
+
 static void a_brightness_preview_is_restored_when_settings_cannot_come_back(void)
 {
     start_app_with_library();
@@ -9489,6 +9505,7 @@ int main(void)
         TEST_CASE(a_calendar_month_title_keeps_its_room_before_the_status_clock),
         TEST_CASE(brightness_is_applied_and_saved),
         TEST_CASE(brightness_previews_without_saving_and_back_restores_it),
+        TEST_CASE(a_failed_brightness_save_restores_the_saved_level),
         TEST_CASE(leaving_or_stopping_a_brightness_preview_restores_the_saved_level),
         TEST_CASE(a_brightness_preview_is_restored_when_settings_cannot_come_back),
         TEST_CASE(a_brightness_preview_is_restored_through_settings_after_an_overlay),
