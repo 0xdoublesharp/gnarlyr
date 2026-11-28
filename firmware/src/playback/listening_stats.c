@@ -166,6 +166,9 @@ static StoreResult sweep(ListeningTop *job)
     if (result != STORE_DONE) {
         return result;
     }
+    if (job->more && !listening_cursor_current(&job->cursor)) {
+        return STORE_FAILED;
+    }
     rank(job);
     job->passes++;
     if (job->more) {
