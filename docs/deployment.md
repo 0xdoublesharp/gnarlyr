@@ -47,7 +47,10 @@ Every public HTML page defers `analytics.js`, which sends one pageview to
 and explicit routes for the published English pages and five translated homepages collect. Query strings and fragments are omitted,
 referrers contain only their origin, and Do Not Track, Global Privacy Control,
 and the `umami.disabled` browser preference suppress collection. The validation
-hostname, local previews, health probes, and unknown routes do not collect.
+hostname, local previews, health probes, and unknown routes do not collect. The click
+and scroll heatmap pilot covers the English homepage at the canonical URL.
+The recorder reuses the pageview session, honors the same privacy preferences,
+and stays out of preview frames. Session replay is disabled.
 
 In Umami, open **Events**, select an event, and use **Properties** for counts by value.
 

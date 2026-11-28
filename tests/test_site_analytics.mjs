@@ -23,6 +23,7 @@ function visit(overrides = {}) {
   const environment = {
     location: new URL(`${site}/docs.html?token=private#secret`),
     navigator: { language: 'en-US' },
+    window: {},
     localStorage: { getItem: () => null },
     document: {
       title: docsTitle,
@@ -110,7 +111,46 @@ test('a production navigation sends one pageview without URL details or credenti
   }
 });
 
+test('heatmaps load only after a clean production homepage obtains an Umami session', async () => {
+  const record = async (url, overrides = {}) => {
+    const scripts = [];
+    const context = {};
+    context.top = context;
+    const session = visit({
+      location: new URL(url),
+      window: context,
+      fetch: async () => ({ ok: true, json: async () => ({ cache: 'test-cache' }) }),
+      ...overrides,
+    });
+    Object.assign(session.environment.document, {
+      head: { append: (script) => scripts.push(script) },
+      createElement: () => ({ dataset: {} }),
+    });
+    await new Promise((done) => setImmediate(done));
+    return { scripts, context };
+  };
+  const active = await record(site + '/');
+  assert.equal(active.scripts.length, 1);
+  assert.equal(active.scripts[0].src, `https://umami.apps.${maker}.com/recorder.js`);
+  assert.equal(active.scripts[0].dataset.websiteId, websiteId);
+  assert.equal(active.scripts[0].referrerPolicy, 'no-referrer');
+  assert.equal(active.context.umami.getSession().cache, 'test-cache');
+  for (const suffix of ['/docs.html', '/es/', '/?private=1', '/#private']) {
+    assert.equal((await record(site + suffix)).scripts.length, 0);
+  }
+  for (const overrides of [
+    { navigator: { doNotTrack: '1' } },
+    { navigator: { globalPrivacyControl: true } },
+    { localStorage: { getItem: () => '1' } },
+    { window: { top: {} } },
+    { fetch: async () => ({ ok: true, json: async () => ({}) }) },
+  ]) {
+    assert.equal((await record(site + '/', overrides)).scripts.length, 0);
+  }
+});
+
 test('validation hosts, local files, health probes, and unknown pages do not collect', () => {
+  assert.equal(visit({ window: { name: 'umami.disabled' } }).calls.length, 0);
   for (const url of [
     `https://${brand}.apps.${maker}.com/`, `http://${domain}/`,
     'http://localhost/', 'file:///site/index.html', `${site}/healthz`,
