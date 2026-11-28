@@ -346,6 +346,7 @@ static void the_settings_row_summarises_the_link(void)
     open_screen(false, NULL, false);
     CHECK(strcmp("Off", bluetooth_screen_summary(&bluetooth)) == 0);
     bluetooth_link_set_enabled(&link, true, START_MS + 100);
+    bluetooth_link_pair(&link, &BUDS, START_MS + 150);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     fake_hal_bluetooth()->connected = BUDS;
     step_link(START_MS + 200);
@@ -355,9 +356,12 @@ static void the_settings_row_summarises_the_link(void)
 static void a_connection_is_saved_once(void)
 {
     Screen *screen = open_screen(true, NULL, false);
+    bluetooth_link_pair(&link, &BUDS, START_MS + 50);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     fake_hal_bluetooth()->connected = BUDS;
     step_link(START_MS + 100);
+    CHECK(link.connected);
+    CHECK_EQUAL(1, link.saved.count);
     int writes = fake_hal_write_count();
     step_link(START_MS + 200);
     screen->update(screen->context, START_MS + 200);

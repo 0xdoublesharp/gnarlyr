@@ -45,7 +45,8 @@ static void set_state(BtModule *module, HalBluetoothState state, uint32_t now_ms
     module->last_query_ms = now_ms;
 }
 
-CORE_COLD static void restart(BtModule *module, HalBluetoothState state, uint32_t now_ms)
+CORE_COLD __attribute__((noinline)) static void restart(BtModule *module, HalBluetoothState state,
+                                                        uint32_t now_ms)
 {
     HalBluetoothStatus *status = &module->status;
     status->state = state;
@@ -56,8 +57,6 @@ CORE_COLD static void restart(BtModule *module, HalBluetoothState state, uint32_
     status->connected = (HalBluetoothDevice){0};
     status->found_now = 0;
     status->remote = (HalBluetoothRemote){0};
-    size_t kept = status->device_count;
-    memset(status->devices + kept, 0, sizeof status->devices - kept * sizeof status->devices[0]);
     size_t protocol = offsetof(BtModule, chunk);
     memset((uint8_t *)module + protocol, 0, offsetof(BtModule, last_event_ms) - protocol);
     module->state_since_ms = now_ms;

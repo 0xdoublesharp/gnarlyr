@@ -90,31 +90,37 @@ void bluetooth_link_search(BluetoothLink *link, uint32_t now_ms)
     link->unlinked_ms = now_ms;
 }
 
-void bluetooth_link_forget(BluetoothLink *link, int index)
+void bluetooth_link_forget(BluetoothLink *link, Player *player, int index)
 {
     if (index < 0 || index >= link->saved.count) {
         return;
     }
     const HalBluetoothDevice *device = &link->saved.devices[index];
     bool linked = link->connected && bluetooth_link_same_address(&link->linked, device);
-    bool aimed = (link->attempting || link->has_target) &&
-                 bluetooth_link_same_address(&link->target, device);
+    bool target = bluetooth_link_same_address(&link->target, device);
+    bool aimed = target && (link->attempting || link->has_target);
     if (linked || (aimed && (busy() || link->paired_seen))) {
         hal_bluetooth_disconnect();
         link->forgetting = linked;
         link->paired_seen = false;
     }
-    if (aimed) {
+    if (target) {
+        link->target = (HalBluetoothDevice){0};
         link->has_target = false;
         link->attempting = false;
     }
     if (linked) {
         link->connected = false;
+        if (link->streamed && player != NULL && player->state == PLAYER_PLAYING) {
+            player_toggle_pause(player);
+            link->player_state = (uint8_t)player->state;
+        }
     }
     for (int next = index + 1; next < link->saved.count; next++) {
         link->saved.devices[next - 1] = link->saved.devices[next];
     }
     link->saved.count--;
+    link->awaiting = link->awaiting && link->saved.count > 0;
     bluetooth_store_save(&link->saved);
 }
 

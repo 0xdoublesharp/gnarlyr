@@ -60,6 +60,7 @@ static void bind(AppScreens *screens)
         .theme = context->styled_theme,
     };
     bluetooth_screen_init(&own->bluetooth, context->bluetooth, context->theme);
+    own->bluetooth.player = context->player;
     settings_screens_init(&own->settings, settings, context->theme);
     own->settings.about = &app_screens_about(screens)->diagnostics.screen;
     for (int at = 0; at < SETTINGS_ITEM_COUNT; at++) {
