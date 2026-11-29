@@ -2,13 +2,15 @@
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS NewImages, MaxCuts, MaxCopies, RomFallsBack, SectorAtomic, AllowBothRequest,
-          WritesFail, OwnerMayDeleteUpdate, FixPromotion, FixBothOrder, FixRecordAfterPass
+          WritesFail, OwnerMayDeleteUpdate, FixPromotion, FixBothOrder, FixRecordAfterPass,
+          FixSameBuildSettle
 
 ASSUME NewImages # {} /\ "G" \notin NewImages
 ASSUME MaxCuts \in Nat /\ MaxCopies \in Nat
 ASSUME RomFallsBack \in BOOLEAN /\ SectorAtomic \in BOOLEAN /\ AllowBothRequest \in BOOLEAN
 ASSUME WritesFail \in BOOLEAN /\ OwnerMayDeleteUpdate \in BOOLEAN
 ASSUME FixPromotion \in BOOLEAN /\ FixBothOrder \in BOOLEAN /\ FixRecordAfterPass \in BOOLEAN
+ASSUME FixSameBuildSettle \in BOOLEAN
 
 Images == {"G"} \cup NewImages
 Limit == 3
@@ -156,7 +158,9 @@ AfterPass == IF FixRecordAfterPass /\ rec.st = "ROLLED_BACK" THEN "rb_clear" ELS
 
 Pass ==
     /\ pc = "pass"
-    /\ CASE ~m.settle \/ mark = run.img -> Goto(AfterPass) /\ UNCHANGED <<bks, preTrial>>
+    /\ CASE ~m.settle -> Goto(AfterPass) /\ UNCHANGED <<bks, preTrial>>
+         [] m.settle /\ mark = run.img ->
+              Goto(IF FixSameBuildSettle THEN "settle" ELSE AfterPass) /\ UNCHANGED <<bks, preTrial>>
          [] m.settle /\ mark = NoImage -> Goto("mark") /\ UNCHANGED <<bks, preTrial>>
          [] OTHER -> /\ bks' = BackupSlot(mark) /\ Goto("bk_clear")
                      /\ preTrial' = IF m.trial THEN live ELSE preTrial

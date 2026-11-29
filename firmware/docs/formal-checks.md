@@ -394,7 +394,7 @@ Each update may also be dark: it runs but never lights the screen, so it never s
 
 Power can be cut after every step, up to `MaxCuts` times. Optionally, a slot write may fail (`WritesFail`) and a single-sector write may tear (`SectorAtomic = FALSE`).
 
-**Fix constants.** `FixPromotion` (promotion requires a valid slot 1, an invalid slot 1 ends the trial, and a copy refuses an erased source header), `FixBothOrder` (the both-slot install writes slot 1 first when only slot 2 is valid) and `FixRecordAfterPass` (the rolled-back record is deleted after the continuity pass). They are `TRUE` in every configuration except the `_before` ones.
+**Fix constants.** `FixSameBuildSettle` (a trial or rollback start whose mark names the running build still settles files), `FixPromotion` (promotion requires a valid slot 1, an invalid slot 1 ends the trial, and a copy refuses an erased source header), `FixBothOrder` (the both-slot install writes slot 1 first when only slot 2 is valid) and `FixRecordAfterPass` (the rolled-back record is deleted after the continuity pass). They are `TRUE` in every configuration except the `_before` ones.
 
 **Assumptions** (constants, each also run with the other value):
 
@@ -439,27 +439,29 @@ The three rollback properties (`RollbackRestoresImage`, `RollbackRestoresSetting
 
 | Model | Config | Expect | Result | States generated (distinct) | Wall time |
 |---|---|---|---|---|---|
-| `update_rollback` | `UpdateRollback.cfg`: one update, 2 cuts, 2 copies, ROM falls back, atomic sectors, owner confirms, also `RestoredBuildCanSave`, `RollbackPassDone`, `NoRollbackOnEmpty` and `NoPromotionUnplugged` | passed | passed | 230,656 (128,261), depth 114 | 59 s |
-| `update_witness_rollback` | same constants, `RollbackWitness`: a rollback start is reachable | violated | violated as expected | 16,425 (10,569) | 8 s |
-| `update_witness_promotion` | `PromotionWitness`: a promotion is reachable | violated | violated as expected | 8,935 (6,448) | 8 s |
-| `update_witness_clear` | 1 cut, the owner may delete the update file, `ClearWitness`: the clear branch is reachable | violated | violated as expected | 2,458 (1,824) | 7 s |
-| `update_witness_postpone` | same constants as `update_witness_rollback`, `PostponeWitness`: a start on an empty battery at the attempt limit switches off without the rollback | violated | violated as expected | 4,298 (3,398) | 8 s |
-| `update_witness_given_back` | same constants, `GivenBackWitness`: an ejected session hands the start's count back | violated | violated as expected | 4,114 (3,245) | 8 s |
-| `update_promotes_partial_slot` | 1 cut, the owner may delete the update file | passed | passed | 115,189 (69,407), depth 104 | 19 s |
-| `update_promotes_partial_slot_before` | same, `FixPromotion = FALSE`, `AlwaysBootable` | violated: `AlwaysBootable` | violated as expected | 3,805 (2,890), 17 steps | 7 s |
-| `update_write_failure` | 1 cut, slot writes may fail, safety invariants | passed | passed | 435,499 (245,473), depth 129 | 13 s |
-| `update_write_failure_before` | same, `FixPromotion = FALSE`, `AlwaysBootable` | violated: `AlwaysBootable` | violated as expected | 8,043 (5,323), 20 steps | 7 s |
-| `update_write_failure_liveness` | same constants as `update_write_failure`, `TrialResolves` | violated: liveness | violated as expected | 20,311 (13,655) | 10 s |
-| `update_both_request` | 1 cut, `BOTHSLOT.REQ` allowed | passed | passed | 291,153 (146,285), depth 110 | 14 s |
-| `update_both_request_before` | same, `FixBothOrder = FALSE`, `AlwaysBootable` | violated: `AlwaysBootable` | violated as expected | 5,118 (3,380), 15 steps | 7 s |
-| `update_both_request_known_good` | same as `update_both_request`, `KnownGoodKept` only | passed | passed | 291,153 (146,285) | 11 s |
+| `update_rollback` | `UpdateRollback.cfg`: one update, 2 cuts, 2 copies, ROM falls back, atomic sectors, owner confirms, also `RestoredBuildCanSave`, `RollbackPassDone`, `NoRollbackOnEmpty` and `NoPromotionUnplugged` | passed | passed | 234,936 (131,299), depth 128 | 35 s |
+| `update_witness_rollback` | same constants, `RollbackWitness`: a rollback start is reachable | violated | violated as expected | 24,211 (14,720) | 7 s |
+| `update_witness_promotion` | `PromotionWitness`: a promotion is reachable | violated | violated as expected | 7,838 (5,623) | 7 s |
+| `update_witness_clear` | 1 cut, the owner may delete the update file, `ClearWitness`: the clear branch is reachable | violated | violated as expected | 2,690 (2,009) | 7 s |
+| `update_three_interruptions` | `UpdateRollbackThreeCuts.cfg`: as `update_rollback` with 3 interruptions, safety invariants and `RestoredBuildCanSave` | passed | passed | 476,301 (251,443), depth 136 | 11 s |
+| `update_three_interruptions_before` | same, `FixSameBuildSettle = FALSE`, `RestoredBuildCanSave` | violated: `RestoredBuildCanSave` | violated as expected | 380,077 (199,967), 75 steps | 10 s |
+| `update_witness_postpone` | same constants as `update_witness_rollback`, `PostponeWitness`: a start on an empty battery at the attempt limit switches off without the rollback | violated | violated as expected | 3,614 (2,834) | 6 s |
+| `update_witness_given_back` | same constants, `GivenBackWitness`: an ejected session hands the start's count back | violated | violated as expected | 3,442 (2,693) | 6 s |
+| `update_promotes_partial_slot` | 1 cut, the owner may delete the update file | passed | passed | 117,105 (71,129), depth 108 | 16 s |
+| `update_promotes_partial_slot_before` | same, `FixPromotion = FALSE`, `AlwaysBootable` | violated: `AlwaysBootable` | violated as expected | 3,943 (3,019), 19 steps | 7 s |
+| `update_write_failure` | 1 cut, slot writes may fail, safety invariants | passed | passed | 438,889 (248,181), depth 141 | 11 s |
+| `update_write_failure_before` | same, `FixPromotion = FALSE`, `AlwaysBootable` | violated: `AlwaysBootable` | violated as expected | 8,352 (5,626), 22 steps | 7 s |
+| `update_write_failure_liveness` | same constants as `update_write_failure`, `TrialResolves` | violated: liveness | violated as expected | 65,657 (38,317) | 9 s |
+| `update_both_request` | 1 cut, `BOTHSLOT.REQ` allowed | passed | passed | 294,143 (148,945), depth 116 | 9 s |
+| `update_both_request_before` | same, `FixBothOrder = FALSE`, `AlwaysBootable` | violated: `AlwaysBootable` | violated as expected | 5,982 (4,049), 17 steps | 7 s |
+| `update_both_request_known_good` | same as `update_both_request`, `KnownGoodKept` only | passed | passed | 294,143 (148,945) | 9 s |
 | `update_both_request_literal` | same, `PreviousImageKept` | violated | violated as expected | 3,156 (1,662) | 7 s |
-| `update_two_images` | updates `A` and `B`, 1 cut | violated: `KnownGoodKept` | violated as expected | 590,417 (381,081), 35 steps | 58 s |
-| `update_two_images_other` | same, every other invariant and `TrialResolves` | passed | passed | 3,073,264 (1,940,528), depth 132 | 269 s |
-| `update_trial_waits` | base spec, no owner fairness | violated: liveness | violated as expected | 18,581 (11,691); TLC stops where it finds the counterexample, so counts vary between runs | 10 s |
-| `update_settings_literal` | 1 cut, `RollbackRestoresSettings` | violated | violated as expected | 29,909 (17,580) | 8 s |
-| `update_lost_continuity_pass` | 2 cuts, `RestoredBuildCanSave`, `RollbackPassDone` | passed | passed | 230,656 (128,261), depth 114 | 12 s |
-| `update_lost_continuity_pass_before` | same, `FixRecordAfterPass = FALSE`, `RestoredBuildCanSave` | violated | violated as expected | 67,577 (36,417), 37 steps | 8 s |
+| `update_two_images` | updates `A` and `B`, 1 cut | violated: `KnownGoodKept` | violated as expected | 547,940 (358,863), 35 steps | 36 s |
+| `update_two_images_other` | same, every other invariant and `TrialResolves` | passed | passed | 3,129,304 (1,989,880), depth 140 | 304 s |
+| `update_trial_waits` | base spec, no owner fairness | violated: liveness | violated as expected | 37,811 (22,764); TLC stops where it finds the counterexample, so counts vary between runs | 10 s |
+| `update_settings_literal` | 1 cut, `RollbackRestoresSettings` | violated | violated as expected | 29,617 (17,509) | 7 s |
+| `update_lost_continuity_pass` | 2 cuts, `RestoredBuildCanSave`, `RollbackPassDone` | passed | passed | 234,936 (131,299), depth 128 | 9 s |
+| `update_lost_continuity_pass_before` | same, `FixRecordAfterPass = FALSE`, `RestoredBuildCanSave` | violated | violated as expected | 65,243 (35,269), 37 steps | 7 s |
 | `update_torn_sectors` | 1 cut, sector writes may tear | violated: `SettingsAvailable` | violated as expected | 81 (65), 5 steps | 6 s |
 | `update_rom_slot1_only` | 1 cut, the ROM starts only slot 1 | violated: `AlwaysBootable` | violated as expected | 473 (345), 8 steps | 6 s |
 
@@ -474,7 +476,7 @@ The three rollback properties (`RollbackRestoresImage`, `RollbackRestoresSetting
 | `Count` → rollback copy, `RollbackMark` | `trial_boot_module.c:61` `roll_back` (slot 2 checked by `slot_copy_is_valid`, `logic/slot_copy.c:111`); record and restart at `trial_boot_module.c:71` |
 | `RollbackClear` | `trial_boot_module.c:99` `settle`: `user_state_module_settle`, then the record deleted at `:105` |
 | `CopyErase`, `CopyBody`, `CopyHead` | `logic/slot_copy.c:80` `slot_copy_run`: first chunk `0xFF` at `:85`, body at `:88`, first chunk last at `:94`; an erased source first chunk is refused at `:66`; overlay chunk at `board/overlay.h:11` (`0x43C000`, chunk 542 of 640) |
-| `Pass` | `src/app/app.c:1761` → `board/trial.c:134` `hal_system_settle_user_state` → `board/user_state_module.c:19` → `src/settings/user_state.c:383` `user_state_run` |
+| `Pass` (same-build branch: `FixSameBuildSettle`) | `src/app/app.c:1761` → `board/trial.c:134` `hal_system_settle_user_state` → `board/user_state_module.c:19` → `src/settings/user_state.c:383` `user_state_run` |
 | `BackupClear`, `BackupCopy`, `BackupName`, `BackupSlot` | `user_state.c:243` `user_state_backup`; slot choice `:180` `backup_slot` |
 | `SettleFiles`, `AsideCopy`, `AsideRemove`, `ReturnCopy`, `ReturnRemove` | `user_state.c:300` `settle_file`, `:295` `move` |
 | `WriteMark` | `user_state.c:374` `write_mark` |
@@ -591,7 +593,7 @@ Each expected violation documents one behaviour of the code. Every step of each 
 
 `device-install.md` (Both slots at once) states this. `update_two_images_other` shows that every other property holds with two updates.
 
-**Three interruptions before a continuity pass** (found while adding the empty-battery start). With empty-battery starts free of the cut budget, TLC found `RestoredBuildCanSave` violated: a trial start's continuity pass is cut after it returned the set-aside `settings.bin` and before its mark, a second start is cut before its pass, a third finds the battery empty and switches off before its pass, and the start after that rolls back; the restored build sees its own mark, skips the pass and keeps a later-format file it cannot save. Three cuts reach the same state (a scratch run of `UpdateRollback.cfg` with `MaxCuts = 3`, empty-battery starts disabled and `RestoredBuildCanSave` alone violates it after 272,447 states), so it is not new; the configurations bound power losses and empty-battery starts together at `MaxCuts`. Record writes from `Settle`, `Crash` and a counting session are modelled only over a *running* record, as `write_record` refuses any other.
+**Fixed: three interruptions before a continuity pass** (`update_three_interruptions`; `_before` with `FixSameBuildSettle = FALSE`, `MaxCuts = 3`). A trial start's continuity pass cut after it returned the set-aside `settings.bin` and before its mark, a start cut before its pass, and an empty-battery start (or a third cut), then a rollback: the restored build found the mark naming itself, skipped the pass and kept a later-format file it could not write, so its settings changes were not saved, on every start, until another build's start ran the pass. The newer file itself was kept. It needs a settings or store format change between the two builds; no released build has one yet. The pass now settles files whenever the mark names the running build on a trial or rollback start (`user_state_run`, `src/settings/user_state.c`), without a backup or a mark write. `a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark` (`test_user_state`) and `test_a_rollback_after_a_cut_trial_pass_sets_a_later_format_settings_file_aside` (`test_23_safe_update.py`, which builds the end state of the trace: the mark naming the running build, a later-format `settings.bin` and a *rolled back* record) fail without it. Record writes from `Settle`, `Crash` and a counting session are modelled only over a *running* record, as `write_record` refuses any other.
 
 **A failed rollback copy waits for the next start** (`update_write_failure_liveness`, expected violation of `TrialResolves`). With slot writes allowed to fail, a rollback copy that fails leaves the build running with the record still *running* and the trial flags clear, so no session promotes it and the record resolves only at a later start, which the owner may never make; with every rollback write failing, never. `update_write_failure` checks the safety properties under write failures, and they hold.
 

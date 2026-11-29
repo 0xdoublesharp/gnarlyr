@@ -799,6 +799,39 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(restored_again.run_to_first_frame(), "condition met")
         self.assertNotIn("trial_boot_module_start", restored_again.machine.reached)
 
+    def test_a_rollback_after_a_cut_trial_pass_sets_a_later_format_settings_file_aside(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_image_harness import SETTINGS_VERSION, settings_file
+        folder = "/" + IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        running = b"DSUT" + bytes((TRIAL_RUNNING, 0, TRIAL_RUNNING ^ 0x5A, 1))
+        volume.add_file("trial.bin", running.ljust(512, b"\0"), directory=IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0), directory=IDENTITY.data_directory)
+        marked = self.session(volume=volume)
+        self.assertEqual(marked.run_to_home_screen(), "condition met")
+        self.assertTrue(marked.fat().exists(folder + "/continuity.bin"))
+        lba = next(iter(marked.file_sectors(folder + "/settings.bin")))
+        later = bytearray(marked.disk.read(lba, 1))
+        later[4] = SETTINGS_VERSION + 1
+        marked.disk.write(lba, bytes(later))
+        rolled = b"DSUT" + bytes((TRIAL_ROLLED_BACK, 0, TRIAL_ROLLED_BACK ^ 0x5A, 1))
+        marked.disk.write(next(iter(marked.file_sectors(self.trial_path()))), rolled.ljust(512, b"\0"))
+        restored = self.start(marked, self.image)
+        machine = restored.machine
+        settles = machine.trace("user_state_module_settle")
+        machine.answer_waits_for_key(1)
+        self.assertEqual(machine.run(until=lambda: settles, until_ms=self.session_module.FRAME_LIMIT_MS),
+                         "condition met")
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        self.assert_healthy(restored)
+        reader = restored.fat()
+        self.assertTrue(reader.exists(folder + "/newer/settings.bin"))
+        self.assertEqual(reader.read(folder + "/newer/settings.bin")[4], SETTINGS_VERSION + 1)
+        if reader.exists(folder + "/settings.bin"):
+            self.assertNotEqual(reader.read(folder + "/settings.bin")[:5], bytes(later[:5]))
+        self.assertIsNone(self.trial_record(restored))
+
     def test_the_build_restored_by_a_rollback_loads_the_headphone_profile(self):
         from test_16_extension import headphone_bank
         from unicorn.arm_const import UC_ARM_REG_R2
