@@ -178,7 +178,7 @@ StoreScan store_scan_begin(void)
     return (StoreScan){.position = 0, .hash = HASH_START};
 }
 
-uint32_t store_scan_chunk(const StoreScan *scan, uint32_t bytes)
+__attribute__((noinline)) uint32_t store_scan_chunk(const StoreScan *scan, uint32_t bytes)
 {
     uint32_t left = bytes - scan->position;
     return left < STORE_BLOCK_BYTES ? left : STORE_BLOCK_BYTES;
