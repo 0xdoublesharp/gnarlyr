@@ -429,8 +429,24 @@ static void announce_always(SettingsContext *settings, PlugMode mode)
     toast_show(settings->toast, settings->message, hal_clock_milliseconds());
 }
 
+static void ask_every_time(SettingsContext *settings)
+{
+    uint8_t care = hal_power_battery_care();
+    Settings next;
+    settings_action_candidate(settings, &next);
+    plug_mode_save(&next, PLUG_MODE_ASK);
+    if (publish_hardware(settings, &next)) {
+        hal_power_use_battery_care(care);
+        toast_show(settings->toast, i18n_text(STR_PLUG_ASKS), hal_clock_milliseconds());
+    }
+}
+
 static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool always, bool prompt)
 {
+    if (mode == PLUG_MODE_ASK) {
+        ask_every_time(settings);
+        return;
+    }
     bool connects = mode == PLUG_MODE_COMPUTER || mode == PLUG_MODE_DAC;
     if (connects || always) {
         Settings next;

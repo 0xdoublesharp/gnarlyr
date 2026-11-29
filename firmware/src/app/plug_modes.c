@@ -51,6 +51,8 @@ PlugChoices plug_modes_choices(PlugState state)
     }
     if (settings) {
         add(&choices, PLUG_MODE_CHARGE_80);
+    } else if (state.saved != PLUG_MODE_ASK) {
+        add(&choices, PLUG_MODE_ASK);
     }
     PlugMode current = settings ? state.saved : in_use(state);
     bool prompt = state.place == PLUG_PLACE_PROMPT;

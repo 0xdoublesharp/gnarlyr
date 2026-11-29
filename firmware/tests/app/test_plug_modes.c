@@ -40,18 +40,35 @@ static void switching_later_highlights_and_marks_the_mode_in_use(void)
                                                          .saved = PLUG_MODE_CHARGE,
                                                          .care = PLUG_CARE_USB,
                                                          .battery = CHARGED});
-    CHECK_EQUAL(4, choices.count);
+    CHECK_EQUAL(5, choices.count);
     CHECK_EQUAL(PLUG_MODE_USB_POWER, choices.modes[choices.cursor]);
     CHECK_EQUAL(choices.cursor, choices.marked);
 }
 
 static void without_a_cable_usb_power_is_not_offered_and_nothing_is_marked(void)
 {
-    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_DAC};
+    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_DAC,
+                                        PLUG_MODE_ASK};
     PlugChoices choices = choices_at(PLUG_PLACE_SWITCH, PLUG_MODE_CHARGE, UNPLUGGED);
-    check_modes(choices, EXPECTED, 3);
+    check_modes(choices, EXPECTED, 4);
     CHECK_EQUAL(0, choices.cursor);
     CHECK_EQUAL(PLUG_NOT_MARKED, choices.marked);
+}
+
+static void an_always_answer_adds_ask_every_time_last_without_taking_focus(void)
+{
+    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
+                                        PLUG_MODE_DAC, PLUG_MODE_ASK};
+    for (int saved = PLUG_MODE_COMPUTER; saved < PLUG_MODE_COUNT; saved++) {
+        for (int place = PLUG_PLACE_PROMPT; place <= PLUG_PLACE_SWITCH; place++) {
+            PlugChoices choices = choices_at((PlugPlace)place, (PlugMode)saved, CHARGED);
+            check_modes(choices, EXPECTED, 5);
+            CHECK(choices.modes[choices.cursor] != PLUG_MODE_ASK);
+            CHECK(choices.marked != 4);
+        }
+    }
+    PlugChoices asking = choices_at(PLUG_PLACE_SWITCH, PLUG_MODE_ASK, CHARGED);
+    check_modes(asking, EXPECTED, 4);
 }
 
 static void settings_offer_ask_and_every_mode_with_the_saved_one_marked(void)
@@ -131,6 +148,7 @@ int main(void)
         TEST_CASE(the_prompt_puts_connect_to_computer_first_and_highlights_it),
         TEST_CASE(switching_later_highlights_and_marks_the_mode_in_use),
         TEST_CASE(without_a_cable_usb_power_is_not_offered_and_nothing_is_marked),
+        TEST_CASE(an_always_answer_adds_ask_every_time_last_without_taking_focus),
         TEST_CASE(settings_offer_ask_and_every_mode_with_the_saved_one_marked),
         TEST_CASE(a_low_battery_explains_that_usb_power_charges_first),
         TEST_CASE(every_mode_has_one_name_one_line_and_one_icon),
