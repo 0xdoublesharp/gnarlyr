@@ -122,8 +122,7 @@ static bool record_running(const uint32_t *words)
     return words[0] == RECORD_MAGIC && words[1] == record_header(words[1] >> 8 & 0xFFu);
 }
 
-__attribute__((noinline)) static bool record_commit(uint32_t lba, uint32_t *sector,
-                                                    uint32_t attempts)
+__attribute__((noinline)) static bool record_commit(uint32_t *sector, uint32_t attempts)
 {
     if (attempts <= UPDATE_TRIAL_LIMIT + 1) {
         sector[1] = record_header(attempts);
@@ -132,7 +131,7 @@ __attribute__((noinline)) static bool record_commit(uint32_t lba, uint32_t *sect
         memcpy(sector + DIAG_AT, &diag, sizeof diag);
         diag.magic = 0;
     }
-    return emmc_volume_write(NULL, lba, 1, sector);
+    return emmc_volume_write(NULL, usb_session_shared()->trial.record_lba, 1, sector);
 }
 
 static bool count_start(UsbTrial *trial, uint32_t *sector)
@@ -144,7 +143,7 @@ static bool count_start(UsbTrial *trial, uint32_t *sector)
     trial->attempts = (uint8_t)(attempts + 1);
     trial->running = true;
     trial->settle = USB_SETTLE_CHANGED;
-    trial->charged = record_commit(trial->record_lba, sector, trial->attempts);
+    trial->charged = record_commit(sector, trial->attempts);
     trial->session_due = trial->charged;
     return true;
 }
@@ -262,11 +261,12 @@ void board_trial_report(void)
     }
 }
 
-__attribute__((noinline, noclone)) static void write_record(uint32_t lba, uint32_t attempts)
+__attribute__((noinline, noclone)) static void write_record(uint32_t attempts)
 {
+    uint32_t lba = usb_session_shared()->trial.record_lba;
     uint32_t sector[SECTOR_WORDS];
     if (lba != 0 && emmc_volume_read(NULL, lba, 1, sector) && record_running(sector)) {
-        record_commit(lba, sector, attempts);
+        record_commit(sector, attempts);
     }
 }
 
@@ -299,23 +299,35 @@ void board_trial_snapshot(uint32_t kind)
         shared->trial.record_lba = record_locate(internal_volume_remount());
     }
     diag.magic = DIAG_MAGIC;
-    write_record(shared->trial.record_lba, KEEP_ATTEMPTS);
+    write_record(KEEP_ATTEMPTS);
+}
+
+static bool discharge(bool failed)
+{
+    UsbTrial *trial = &usb_session_shared()->trial;
+    bool charged = trial->charged;
+    if (charged) {
+        trial->charged = false;
+        write_record(failed ? UPDATE_TRIAL_LIMIT : trial->attempts - 1u);
+    }
+    return charged;
+}
+
+void board_trial_end(void)
+{
+    discharge(false);
 }
 
 void board_trial_settle(void)
 {
-    UsbTrial *trial = &usb_session_shared()->trial;
-    if (trial->charged && i18n_attached() && hal_clock_milliseconds() >= UPDATE_TRIAL_SETTLE_MS) {
-        trial->charged = false;
-        write_record(trial->record_lba, trial->attempts - 1u);
+    if (i18n_attached() && hal_clock_milliseconds() >= UPDATE_TRIAL_SETTLE_MS) {
+        board_trial_end();
     }
 }
 
 void board_trial_fail(void)
 {
-    UsbTrial *trial = &usb_session_shared()->trial;
-    if (trial->charged) {
-        write_record(trial->record_lba, UPDATE_TRIAL_LIMIT);
+    if (discharge(true)) {
         board_restart_clean();
     }
 }
@@ -330,7 +342,7 @@ void board_trial_session_starting(void)
     UsbTrial *trial = &usb_session_shared()->trial;
     if (trial->session_due) {
         trial->session_due = false;
-        write_record(trial->record_lba, trial->charged ? trial->attempts + 1u : trial->attempts);
+        write_record(trial->charged ? trial->attempts + 1u : trial->attempts);
     }
     trial->charged = false;
 }

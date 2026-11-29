@@ -48,6 +48,9 @@ SETTLE_ON_CABLE_MS = 1000
 BRUSH_MS = 150
 POWER_LONG_MS = 2000
 PASS_MS = 1000
+LIT_LIMIT_MS = 8000
+BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
+                       bytes(38 * 5 + 1))
 
 
 class EchoImageTest(EchoImageHarness):
@@ -297,6 +300,20 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(listen[2] & 0xFF, 1)
         self.assertEqual(listen[6] & 0x100, 0x100)
 
+    def test_switching_off_after_an_unconfirmed_session_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        machine = trial.machine
+        machine.vbus = False
+        machine.continue_past_stop()
+        machine.run(until_ms=machine.milliseconds() + SETTLE_ON_CABLE_MS)
+        self.switch_off_with_power(trial)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+
     def test_a_trial_never_writes_diagnostics_into_a_replaced_record_sector(self):
         newer = self.newer_image()
         installed = self.install_on_trial(newer)
@@ -385,6 +402,67 @@ class EchoImageTest(EchoImageHarness):
         trial.machine.run(until_ms=SETTLE_MS + 1000)
         self.assert_healthy(trial)
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
+
+    def switch_off_with_power(self, session):
+        machine = session.machine
+        self.hold_power(machine)
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 8000),
+                         "firmware reached hal_power_off")
+        machine.continue_past_stop()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
+                         "firmware reached board_power_cut")
+        self.assertLess(machine.milliseconds(), SETTLE_MS)
+
+    def test_short_trial_starts_switched_off_with_power_are_not_counted(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for _ in range(TRIAL_LIMIT + 1):
+            session = self.start(session, newer)
+            self.assertEqual(session.run_to_home_screen(), "condition met")
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 1))
+            self.switch_off_with_power(session)
+            self.assertEqual(session.machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
+        self.assertEqual(session.slot_image("slot_1"), self.slot_bytes(newer))
+
+    def themed_trial_volume(self, update):
+        import theme_pack
+        from echo_emulator.fat_volume import Fat32Volume
+        from test_21_theme_packs import ROOT, selection
+        data = theme_pack.build(ROOT / "examples/themes/pocket-scope")
+        volume = Fat32Volume()
+        volume.add_file(IDENTITY.update_file, update)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_directory("themes", IDENTITY.data_directory)
+        volume.add_file("scope.gtheme", data, directory=IDENTITY.data_directory + "/themes")
+        volume.add_file("theme.bin", selection(data[20:36]), directory=IDENTITY.data_directory)
+        volume.add_file("bluetooth.bin", BLUETOOTH_ON_RECORD, directory=IDENTITY.data_directory)
+        return volume
+
+    def test_themed_trial_starts_with_bluetooth_on_light_the_screen_without_a_key(self):
+        newer = self.newer_image()
+        session = self.session(volume=self.themed_trial_volume(newer), vbus=True,
+                               checkpoint=self.boot_trial_install)
+        self.assertEqual(session.machine.stop_reason, "reached board_wait_for_power_hold")
+        self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
+        for _ in range(TRIAL_LIMIT + 1):
+            session = self.start(session, newer)
+            machine = session.machine
+            extension_starts = machine.trace("board_extension_start")
+            self.assertEqual(machine.run(until=lambda: self.backlight_lit(machine),
+                                         until_ms=LIT_LIMIT_MS), "condition met")
+            self.assertEqual(len(extension_starts), 2)
+            lit_ms = machine.milliseconds()
+            self.assertEqual(session.run_to_home_screen(), "condition met")
+            machine.run(until_ms=machine.milliseconds() + PASS_MS)
+            self.assertTrue(self.backlight_lit(machine))
+            self.assertGreater(len(session.panel.lit_sweeps()), 1)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 1))
+            self.assertGreaterEqual(machine.bluetooth.power_ups, 1)
+            print(f"\n[trial start] lit at {lit_ms} ms")
+            self.switch_off_with_power(session)
+            self.assertEqual(machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
 
     def test_a_trial_build_that_never_settles_is_rolled_back_at_the_fourth_start(self):
         newer = self.newer_image()

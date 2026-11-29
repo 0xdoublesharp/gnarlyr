@@ -4,6 +4,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.0-beta.6 (unreleased)
 
+- **Trial updates and start-up.** A trial build is no longer rolled back after short power cycles: a start that ends with the player switching itself off (Power held, auto off, low battery) is no longer counted. Turning on from the charge screen plays the start animation, and after a slow start the charge screen lights at once. Checked in the emulator only. The black screen after power-on reported with beta.5 was not reproduced in the emulator, including trial starts with a theme pack and Bluetooth on, and remains open. [Issue #36](https://github.com/0xdoublesharp/gnarlyr/issues/36).
 - **USB DAC battery percentage.** The header's battery percentage now refreshes during a USB DAC session; only the header is redrawn, between USB transfers. Checked in the emulator with 192 kHz streaming and no underruns; not yet seen on the player. [Issue #43](https://github.com/0xdoublesharp/gnarlyr/issues/43).
 - **Charging percentage.** On USB power the percentage rises one point at a time, and a supply rail held at 4.3 V or more for 2 seconds marks the charge complete, so the percentage reaches 100 while the player stays plugged in. Checked with host tests only; not yet seen on the player. [Issue #42](https://github.com/0xdoublesharp/gnarlyr/issues/42).
 

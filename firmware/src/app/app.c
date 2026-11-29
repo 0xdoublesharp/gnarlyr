@@ -641,16 +641,16 @@ static void power_off_now(void)
     hal_power_off();
 }
 
-static void light_charge_screen(uint32_t now_ms)
+static void light_charge_screen(void)
 {
-    app.charge_lit_until_ms = now_ms + CHARGE_LIT_MS;
+    app.charge_lit_until_ms = hal_clock_milliseconds() + CHARGE_LIT_MS;
     app.render_wanted = true;
     if (!app.display_on) {
         set_display(true);
     }
 }
 
-static void start_charging(uint32_t now_ms)
+static void start_charging(void)
 {
     if (player_status(&app.player).state == PLAYER_PLAYING) {
         player_toggle_pause(&app.player);
@@ -659,7 +659,7 @@ static void start_charging(uint32_t now_ms)
     bluetooth_link_sleep(&app.bluetooth);
     app.charging = true;
     app.charge_battery = hal_power_battery();
-    light_charge_screen(now_ms);
+    light_charge_screen();
     debug_loop_save_report();
 }
 
@@ -726,15 +726,15 @@ static void stop_charging(uint32_t now_ms)
     if (!app.display_on) {
         set_display(true);
     }
-    app_show_splash();
     app.charging = false;
+    app_show_splash();
 }
 
 static void finish_shut_down(void)
 {
     app.saying_goodbye = false;
     if (hal_power_battery().usb_power) {
-        start_charging(app.now_ms);
+        start_charging();
         return;
     }
     power_off_now();
@@ -1884,7 +1884,7 @@ CORE_COLD static void start_app(bool power_on)
     note_listeners();
     app.volume_lowered = false;
     if (hal_power_take_usb_start()) {
-        start_charging(now_ms);
+        start_charging();
     } else if (power_on) {
         lower_start_volume(PLAYER_OUTPUT_WIRED);
     }
@@ -2039,7 +2039,7 @@ CORE_COLD static void run_rescan(void)
         bool charging = app.charging;
         start_app(false);
         if (charging) {
-            start_charging(hal_clock_milliseconds());
+            start_charging();
         }
         app.covers_pending = true;
         app.covers_album = 0;
@@ -2188,13 +2188,13 @@ CORE_SEAM void app_ask_usb_mode(void)
     open_usb_chooser(true);
 }
 
-static void resume_charging(uint32_t now_ms, bool lit)
+static void resume_charging(bool lit)
 {
     app.usb_chooser_charging = false;
     app.charging = true;
     app.charge_battery = hal_power_battery();
     if (lit) {
-        light_charge_screen(now_ms);
+        light_charge_screen();
     } else {
         set_display(false);
     }
@@ -2220,7 +2220,7 @@ static void follow_usb_chooser(uint32_t now_ms)
     }
     app.usb_chooser = NULL;
     if (app.usb_chooser_charging) {
-        resume_charging(now_ms, !lapsed);
+        resume_charging(!lapsed);
     }
 }
 
@@ -2235,7 +2235,7 @@ static void follow_charge_keys(uint32_t now_ms)
         } else if (event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS) {
             app_open_usb_modes();
         } else {
-            light_charge_screen(now_ms);
+            light_charge_screen();
         }
     }
 }
@@ -2777,7 +2777,7 @@ void app_wake(void)
     uint32_t now_ms = hal_clock_milliseconds();
     power_policy_wake(&app.power, now_ms);
     if (app.charging) {
-        light_charge_screen(now_ms);
+        light_charge_screen();
     }
 }
 

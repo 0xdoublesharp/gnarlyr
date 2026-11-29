@@ -381,6 +381,11 @@ class EchoImageHarness(unittest.TestCase):
     def with_card(self, files=(), volume=None):
         return CardSlot(files, volume)
 
+    def backlight_lit(self, machine):
+        controls = [value for _, offset, value, *_ in machine.pwm_log if offset == PWM_CONTROL]
+        backlight = machine.gpio[2].regs.get(GPIO_DATA, 0) >> BACKLIGHT_PIN & 1
+        return backlight == 1 and controls[-1:] not in ([], [0])
+
     def assert_healthy(self, session):
         machine = session.machine
         self.assertEqual(machine.faults, [])
