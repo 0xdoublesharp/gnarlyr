@@ -19,7 +19,8 @@ static bool anchor_in_list(const PlayQueue *queue)
     return queue->anchor_base < queue->base_count;
 }
 
-static bool source_track(const PlayQueue *queue, uint32_t position, uint16_t *track)
+__attribute__((noinline)) static bool source_track(const PlayQueue *queue, uint32_t position,
+                                                   uint16_t *track)
 {
     BrowseItem item;
     if (!browse_item(queue->library, queue->plan.source, position, &item) ||

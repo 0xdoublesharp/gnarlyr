@@ -43,7 +43,7 @@ typedef struct Write {
     uint32_t value;
 } Write;
 
-uint32_t core1_divider_for(uint32_t pll_mhz)
+__attribute__((noinline)) uint32_t core1_divider_for(uint32_t pll_mhz)
 {
     uint32_t divider = 1;
     while (divider < MAX_DIVIDER && pll_mhz / divider > MAX_CORE1_MHZ) {
