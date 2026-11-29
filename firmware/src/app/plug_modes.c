@@ -2,19 +2,19 @@
 
 static const uint8_t SWITCH_ORDER[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
                                        PLUG_MODE_DAC};
-static const StringId NAMES[PLUG_MODE_COUNT] = {STR_PLUG_ASK,         STR_PLUG_COMPUTER,
-                                                STR_PLUG_CHARGE_PLAY, STR_PLUG_RUN_USB,
-                                                STR_PLUG_DAC,         STR_PLUG_CARE_80};
-static const StringId LINES[PLUG_MODE_COUNT] = {STR_PLUG_ASK_LINE,         STR_PLUG_COMPUTER_LINE,
-                                                STR_PLUG_CHARGE_PLAY_LINE, STR_PLUG_RUN_USB_LINE,
-                                                STR_PLUG_DAC_LINE,         STR_PLUG_CARE_80_LINE};
-static const uint8_t ICONS[PLUG_MODE_COUNT] = {ICON_USB,  ICON_COMPUTER, ICON_BOLT,
-                                               ICON_PLUG, ICON_SPEAKER,  ICON_BOLT};
+static const StringId NAMES[PLUG_MODE_COUNT] = {
+    STR_PLUG_ASK, STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY, STR_PLUG_RUN_USB,
+    STR_PLUG_DAC, STR_PLUG_CARE_80,  STR_PLUG_FULL_ONCE};
+static const StringId LINES[PLUG_MODE_COUNT] = {
+    STR_PLUG_ASK_LINE, STR_PLUG_COMPUTER_LINE, STR_PLUG_CHARGE_PLAY_LINE, STR_PLUG_RUN_USB_LINE,
+    STR_PLUG_DAC_LINE, STR_PLUG_CARE_80_LINE,  STR_PLUG_FULL_ONCE_LINE};
+static const uint8_t ICONS[PLUG_MODE_COUNT] = {ICON_USB,     ICON_COMPUTER, ICON_BOLT, ICON_PLUG,
+                                               ICON_SPEAKER, ICON_BOLT,     ICON_BOLT};
 static const uint8_t SAVED_BY_ANSWER[USB_CONNECT_COUNT] = {PLUG_MODE_ASK, PLUG_MODE_COMPUTER,
                                                            PLUG_MODE_CHARGE, PLUG_MODE_DAC};
-static const uint8_t ANSWER_BY_MODE[PLUG_MODE_COUNT] = {USB_CONNECT_ASK,    USB_CONNECT_STORAGE,
-                                                        USB_CONNECT_CHARGE, USB_CONNECT_CHARGE,
-                                                        USB_CONNECT_DAC,    USB_CONNECT_CHARGE};
+static const uint8_t ANSWER_BY_MODE[PLUG_MODE_COUNT] = {
+    USB_CONNECT_ASK, USB_CONNECT_STORAGE, USB_CONNECT_CHARGE, USB_CONNECT_CHARGE,
+    USB_CONNECT_DAC, USB_CONNECT_CHARGE,  USB_CONNECT_CHARGE};
 
 static void add(PlugChoices *choices, PlugMode mode)
 {
@@ -33,7 +33,9 @@ static uint8_t row_of(const PlugChoices *choices, PlugMode mode)
 
 static PlugMode in_use(PlugState state)
 {
-    return state.care == PLUG_CARE_USB ? PLUG_MODE_USB_POWER : PLUG_MODE_CHARGE;
+    return state.care == PLUG_CARE_USB         ? PLUG_MODE_USB_POWER
+           : state.care == PLUG_CARE_FULL_ONCE ? PLUG_MODE_FULL_ONCE
+                                               : PLUG_MODE_CHARGE;
 }
 
 PlugChoices plug_modes_choices(PlugState state)
@@ -47,6 +49,10 @@ PlugChoices plug_modes_choices(PlugState state)
         PlugMode mode = (PlugMode)SWITCH_ORDER[index];
         if (mode != PLUG_MODE_USB_POWER || settings || state.battery.usb_power) {
             add(&choices, mode);
+        }
+        if (mode == PLUG_MODE_CHARGE && !settings && state.saved == PLUG_MODE_CHARGE_80 &&
+            state.battery.usb_power) {
+            add(&choices, PLUG_MODE_FULL_ONCE);
         }
     }
     if (settings) {
