@@ -495,7 +495,8 @@ static bool slide_running(void);
 static void use_wanted_clock(void)
 {
     bool standby = app.power.standby_active;
-    bool moving = slide_running() || app.pacer.changed_run == FRAME_PACER_ANIMATION_FRAMES;
+    bool moving = slide_running() ||
+                  (app.pacer.changed_run == FRAME_PACER_ANIMATION_FRAMES && !fade_running());
     uint32_t lit = moving ? WORK_CLOCK_MHZ : SCREEN_ON_CLOCK_MHZ;
     uint32_t wanted = !standby && app.display_on ? lit : IDLE_CLOCK_MHZ;
     if (hal_system_clock_mhz() != wanted && (standby || hal_audio_status().idle)) {

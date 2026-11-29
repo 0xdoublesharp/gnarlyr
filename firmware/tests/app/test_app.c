@@ -5074,6 +5074,18 @@ static void the_splash_ignores_keys_until_it_ends(void)
     CHECK(title_is("Music"));
 }
 
+static void the_start_animation_keeps_the_screen_clock(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    app_show_splash();
+    for (int frame = 0; frame < WIRE_BOOT_OPEN_MS / FRAME_PACER_ACTIVE_MS; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+        CHECK_EQUAL(96, hal_system_clock_mhz());
+    }
+}
+
 static void start_with_the_animation_off(void)
 {
     start_app();
@@ -9961,6 +9973,7 @@ int main(void)
         TEST_CASE(a_volume_hold_keeps_changing_the_volume),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
+        TEST_CASE(the_start_animation_keeps_the_screen_clock),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_start_flies_in_a_wireframe_and_hands_over_to_home_sooner),
         TEST_CASE(a_start_after_a_notice_keeps_the_plain_splash),
