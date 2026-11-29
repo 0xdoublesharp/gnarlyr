@@ -124,6 +124,11 @@ bool board_display_lit(void)
     return backlight_on;
 }
 
+bool board_display_shown(void)
+{
+    return pwm_period != 0;
+}
+
 CORE_COLD void board_backlight_full(void)
 {
     ramping = false;
@@ -210,7 +215,7 @@ uint32_t hal_display_push_fallbacks(void)
     return board_panel_push_fallbacks();
 }
 
-CORE_COLD void hal_display_set_power(bool on)
+CORE_SEAM CORE_COLD void hal_display_set_power(bool on)
 {
     board_start_record_step(on ? HAL_START_STEP_BACKLIGHT_ON : HAL_START_STEP_BACKLIGHT_OFF);
     bool was_on = backlight_on;

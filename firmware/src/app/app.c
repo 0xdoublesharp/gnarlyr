@@ -638,7 +638,7 @@ static void power_off_now(void)
     hal_audio_pause();
     set_display(false);
     app.powered_off = true;
-    hal_power_off();
+    hal_power_off(app.goodbye_text == STR_BATTERY_LOW);
 }
 
 static void light_charge_screen(void)
@@ -2768,6 +2768,7 @@ CORE_SEAM void app_show_splash(void)
 void app_draw_start(void)
 {
     if (app.charging) {
+        light_charge_screen();
         charge_step(hal_clock_milliseconds());
     } else {
         render_when_due(hal_clock_milliseconds(), hal_clock_microseconds());

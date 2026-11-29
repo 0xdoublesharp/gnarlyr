@@ -6318,6 +6318,7 @@ static void an_empty_battery_saves_and_turns_the_player_off(void)
     CHECK(fake_hal_write_count() > writes);
     wait_ms(GOODBYE_MS);
     CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(fake_hal_power_off_empty());
 }
 
 static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
@@ -6327,6 +6328,7 @@ static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
     CHECK_EQUAL(0, fake_hal_power_off_count());
     wait_ms(WIRE_BOOT_CLOSE_MS);
     CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(!fake_hal_power_off_empty());
 }
 
 static void a_power_press_in_settings_keeps_the_plain_goodbye(void)

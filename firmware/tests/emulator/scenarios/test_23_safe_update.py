@@ -49,6 +49,9 @@ BRUSH_MS = 150
 POWER_LONG_MS = 2000
 PASS_MS = 1000
 LIT_LIMIT_MS = 8000
+DARK_RUN_MS = 6000
+LOW_BATTERY_ADC = 700
+EMPTY_BATTERY_ADC = 600
 BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
                        bytes(38 * 5 + 1))
 
@@ -263,6 +266,101 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.reached["trial_boot_module_session_end"], 1)
         self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(newer))
 
+    def run_past_session(self, session):
+        machine = session.machine
+        steps = machine.trace("app_step")
+        count = len(steps)
+        machine.continue_past_stop()
+        self.assertEqual(machine.run(until=lambda: len(steps) > count,
+                                     until_ms=machine.milliseconds() + LIMIT_MS), "condition met")
+
+    def test_clean_ejected_sessions_without_a_write_never_roll_a_trial_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for _ in range(TRIAL_LIMIT):
+            session = self.start(session, newer, vbus=True)
+            machine = session.machine
+            machine.host_ejects()
+            self.assertEqual(session.run_to_first_frame(), "condition met")
+            self.assertEqual(session.run_through_update_check(),
+                             "reached usb_session_storage_changed")
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 2))
+            machine.vbus = False
+            self.run_past_session(session)
+            machine.run(until_ms=SETTLE_MS + PASS_MS)
+            self.assert_healthy(session)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
+        again = self.start(session, newer)
+        self.assertEqual(again.run_to_first_frame(), "condition met")
+        self.assertEqual(self.trial_record(again), (TRIAL_RUNNING, 1))
+        self.assertEqual(again.slot_image("slot_1"), self.slot_bytes(newer))
+        self.assertEqual(again.slot_image("slot_2"), self.slot_bytes(self.image))
+
+    def test_sessions_unplugged_without_an_eject_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            machine = session.machine
+            self.assertEqual(session.run_to_first_frame(), "condition met")
+            machine.run(until_ms=SETTLE_MS + PASS_MS)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt - 1))
+            machine.vbus = True
+            self.assertEqual(session.run_through_update_check(machine.milliseconds() + LIMIT_MS),
+                             "reached usb_session_storage_changed")
+            self.run_past_session(session)
+            self.assert_healthy(session)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def test_a_session_whose_usb_code_cannot_load_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        trial.damage_usb_overlay("slot_1")
+        trial.damage_usb_overlay("slot_2")
+        machine = trial.machine
+        machine.host_ejects()
+        machine.note("usb_storage_session")
+        machine.answer_waits_for_key(2)
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(machine.run(until=lambda: "board_wait_for_key" in machine.reached,
+                                     until_ms=LIMIT_MS), "condition met")
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        machine.vbus = False
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: machine.reached["board_wait_for_key"] >= 2,
+                                     until_ms=LIMIT_MS), "condition met")
+        machine.run(until_ms=SETTLE_MS + PASS_MS)
+        self.assertNotIn("usb_storage_session", machine.reached)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+
+    def sector_writes(self, session, lba):
+        return [item for item in session.card.accesses
+                if item[0] == "W" and item[1] <= lba < item[1] + item[2]]
+
+    def test_a_trial_confirmed_before_it_settled_writes_no_record_afterwards(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        machine.host_ejects()
+        self.host_writes(machine)
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        lba = next(iter(trial.file_sectors(self.trial_path())))
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertTrue(prove_upgrade.run_until_promoted(trial))
+        reused = (b"DSUT" + bytes((TRIAL_RUNNING, 0, TRIAL_RUNNING ^ 0x5A, 1))).ljust(512, b"\0")
+        trial.disk.write(lba, reused)
+        writes = len(self.sector_writes(trial, lba))
+        machine.vbus = False
+        machine.run(until_ms=max(SETTLE_MS, machine.milliseconds()) + PASS_MS)
+        self.assertEqual(len(self.sector_writes(trial, lba)), writes)
+        self.assertEqual(trial.disk.read(lba, 1), reused)
+        self.assertIsNone(self.trial_record(trial))
+        self.assert_healthy(trial)
+
     def test_a_trial_session_offers_the_drives_without_loading_a_module_behind_the_app(self):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         newer = self.newer_image()
@@ -424,6 +522,69 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(session.machine.faults, [])
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
         self.assertEqual(session.slot_image("slot_1"), self.slot_bytes(newer))
+
+    def run_dark(self, session):
+        machine = session.machine
+        machine.stub_symbol("hal_display_set_power", lambda machine: 0)
+        steps = machine.trace("app_step")
+        self.assertEqual(machine.run(until_ms=DARK_RUN_MS), "time limit")
+        self.assertGreater(len(steps), 0)
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertGreater(len(session.panel.lit_sweeps()), 0)
+
+    def test_trial_starts_that_never_light_the_screen_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            self.run_dark(session)
+            self.switch_off_with_power(session)
+            self.assertEqual(session.machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def test_trial_starts_held_on_power_until_the_restart_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            machine = session.machine
+            self.assertEqual(session.run_to_home_screen(), "condition met")
+            pressed = machine.milliseconds()
+            machine.hold_power(pressed, RESET_HOLD_MS + 2000)
+            self.assertEqual(machine.run(until_ms=LIMIT_MS), "firmware reached hal_power_off")
+            machine.continue_past_stop()
+            self.assertEqual(machine.run(until_ms=LIMIT_MS), "system reset requested")
+            self.assertGreaterEqual(machine.milliseconds() - pressed, RESET_HOLD_MS - SCAN_MS)
+            self.assertLess(machine.milliseconds(), SETTLE_MS)
+            self.assertEqual(machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def switch_off_at_power_cut(self, session, limit_ms):
+        machine = session.machine
+        self.assertEqual(machine.run(until_ms=limit_ms), "firmware reached hal_power_off")
+        machine.continue_past_stop()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
+                         "firmware reached board_power_cut")
+        self.assertLess(machine.milliseconds(), SETTLE_MS)
+        self.assertEqual(machine.faults, [])
+
+    def test_a_trial_start_switched_off_by_a_low_battery_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer)
+        self.assertEqual(trial.run_to_home_screen(), "condition met")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        trial.machine.adc_battery_value = LOW_BATTERY_ADC
+        self.switch_off_at_power_cut(trial, SETTLE_MS)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+
+    def test_a_trial_start_on_an_empty_battery_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer)
+        trial.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        self.switch_off_at_power_cut(trial, LIT_LIMIT_MS)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
 
     def themed_trial_volume(self, update):
         import theme_pack

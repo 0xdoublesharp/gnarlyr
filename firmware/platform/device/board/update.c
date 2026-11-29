@@ -148,7 +148,7 @@ static void install(const UpdateFile *update, const UpdateStorage *storage, Upda
     } while (hal_power_battery().usb_power);
     app_show_notice(title, i18n_text(STR_UPDATE_TURNING_OFF));
     board_display_service();
-    hal_power_off();
+    hal_power_off(false);
 }
 
 static void show_refused(const char *name)

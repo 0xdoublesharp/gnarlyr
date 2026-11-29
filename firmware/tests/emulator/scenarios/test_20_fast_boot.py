@@ -99,7 +99,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
 
-    def slow_start(self, machine, delay_ms):
+    def slow_start(self, machine, delay_ms, at='hal_system_settle_user_state'):
         delayed = []
 
         def delay():
@@ -109,7 +109,7 @@ class EchoImageTest(EchoImageHarness):
                 counted = machine.symbols['clock'] + CLOCK_MILLISECONDS_OFFSET
                 now = struct.unpack('<I', machine.read_memory(counted, 4))[0]
                 machine.uc.mem_write(counted, struct.pack('<I', now + delay_ms))
-        machine.hook_symbol('hal_system_settle_user_state', delay)
+        machine.hook_symbol(at, delay)
         return delayed
 
     def charge_start(self, volume=None):
@@ -129,6 +129,20 @@ class EchoImageTest(EchoImageHarness):
                                      until_ms=SLOW_CHARGE_START_MS + START_LIGHT_LIMIT_MS))
         self.assertTrue(delayed)
         self.assertLess(charge_frames[0] - splash[0], CHARGE_FIRST_FRAME_MS)
+        self.assertEqual('condition met',
+                         machine.run(until=lambda: self.backlight_lit(machine),
+                                     until_ms=machine.milliseconds() + CHARGE_FIRST_FRAME_MS))
+        self.assert_healthy(session)
+
+    def test_a_charge_start_slowed_after_charging_began_lights_the_charge_screen_at_once(self):
+        session, machine = self.charge_start()
+        delayed = self.slow_start(machine, SLOW_CHARGE_START_MS, 'app_show_splash')
+        charge_frames = machine.trace('charge_art_draw')
+        self.assertEqual('condition met',
+                         machine.run(until=lambda: charge_frames,
+                                     until_ms=SLOW_CHARGE_START_MS + START_LIGHT_LIMIT_MS))
+        self.assertTrue(delayed)
+        self.assertLess(charge_frames[0] - delayed[0], SLOW_CHARGE_START_MS + CHARGE_FIRST_FRAME_MS)
         self.assertEqual('condition met',
                          machine.run(until=lambda: self.backlight_lit(machine),
                                      until_ms=machine.milliseconds() + CHARGE_FIRST_FRAME_MS))

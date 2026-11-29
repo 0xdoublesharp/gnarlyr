@@ -48,6 +48,7 @@ typedef struct UsbTrial {
     bool promoting;
     bool rolled_back;
     uint8_t settle;
+    bool counted;
 } UsbTrial;
 
 typedef struct UsbShared {

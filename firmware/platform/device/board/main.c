@@ -283,7 +283,7 @@ CORE_COLD static void switch_off_when_empty(uint32_t boot_millivolts)
                           (FrameSink){.write = write_empty_strip});
     board_backlight_full();
     board_delay_ms(EMPTY_NOTICE_MS);
-    hal_power_off();
+    hal_power_off(true);
 }
 
 static void explain_missing_text(void)
