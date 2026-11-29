@@ -294,6 +294,8 @@ def prove_rollback_waits(session, new):
     reach_power_cut(waiting, SWITCH_OFF_MS)
     no_faults(waiting)
     require(not verify_permitted(waiting), "A rollback ran on an empty battery")
+    require(not waiting.card.writes and not waiting.changed_sectors(),
+            "A start on an empty battery wrote to storage")
     record_after(waiting, TRIAL_LIMIT, "A start on an empty battery changed the trial record")
     return waiting
 

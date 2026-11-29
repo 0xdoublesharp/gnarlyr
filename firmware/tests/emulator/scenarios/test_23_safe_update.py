@@ -680,6 +680,18 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rolling)
         self.assertEqual(rolling.slot_image("slot_1"), self.slot_bytes(self.image))
         self.assertEqual(self.trial_record(rolling), (TRIAL_ROLLED_BACK, 0))
+        restored = self.start(rolling, rolling.slot_image("slot_1") + self.image[-4:])
+        machine = restored.machine
+        machine.adc_battery_value = EMPTY_BATTERY_ADC
+        machine.vbus = True
+        machine.power_key_released_at_ms = 0
+        machine.answer_waits_for_key(1)
+        charge_frames = machine.trace("charge_art_draw")
+        self.assertEqual(machine.run(until=lambda: charge_frames and self.backlight_lit(machine),
+                                     until_ms=LIMIT_MS), "condition met")
+        self.assertEqual(machine.reached["board_wait_for_key"], 1)
+        self.assertIsNone(self.trial_record(restored))
+        self.assert_healthy(restored)
 
     def themed_trial_volume(self, update):
         import theme_pack
