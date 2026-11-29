@@ -61,7 +61,7 @@ All sizes are in px.
   - battery.
 - Status icons are 14 px.
 - Status text (volume, queue position, clock, percentage) sits on the title's baseline in the secondary header tone. Adjacent text items stand a full padding apart, and the first item after the title stands two paddings from it.
-- The Compact battery keeps a clear row between its percentage and both its outline and its fill, and the charging bolt ends above the fill.
+- The Compact battery's percentage sits on the same baseline as the other status text, with a clear row between it and both its outline and its fill; the charging bolt ends above the fill.
 - The header never shows ▶. Now Playing shows the play state beside the elapsed time.
 - The battery never leaves the header.
 - The countdown text uses the header-text colour. Only the draining rule under the header uses the accent.

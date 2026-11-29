@@ -254,7 +254,9 @@ static void reflection(const SunsetArt *art, Canvas *canvas, Rect column, int de
     const SunsetScene *scene = &art->scene;
     Color mirror = color_between(colors->backdrop_bottom, colors->accent, 1, 2);
     int floor = sunset_scene_floor(scene).height;
-    for (int row = 1; row < depth; row += 2) {
+    int first = larger(1, (canvas->clip.y - scene->horizon) | 1);
+    int last = smaller(depth, canvas->clip.y + canvas->clip.height - scene->horizon);
+    for (int row = first; row < last; row += 2) {
         canvas_fill_rect(canvas, (Rect){column.x, scene->horizon + row, column.width, 1},
                          color_between(mirror, colors->background, row, floor));
     }
@@ -270,7 +272,8 @@ static void band(const SunsetArt *art, Canvas *canvas, int index)
     }
     uint8_t level = art->meter->bars[index];
     int top = sunset_scene_bar_top(scene, level);
-    if (top < scene->horizon - 1) {
+    if (top < scene->horizon - 1 &&
+        touches(canvas, (Rect){column.x - 1, top - 1, column.width + 2, scene->horizon - top})) {
         bar_body(art, canvas, column, top);
     }
     reflection(art, canvas, column, sunset_scene_reflection(scene, level));
