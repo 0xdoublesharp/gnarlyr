@@ -2,7 +2,7 @@
   "id": "76ca16d7-a890-59dd-b8e7-f6269c51c228",
   "name": "Webring FM",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],

@@ -2,7 +2,7 @@
   "id": "e96d6e95-02ef-56a6-9a13-f139ec8d675b",
   "name": "Bathysignal",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],

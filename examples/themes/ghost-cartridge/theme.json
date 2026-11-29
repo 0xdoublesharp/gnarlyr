@@ -2,7 +2,7 @@
   "id": "03770b89-44ff-5397-a060-964756906cd0",
   "name": "Ghost Cartridge",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "classic",
   "horizon": false,
@@ -10,8 +10,8 @@
   "palette": {
     "background": "#becc90",
     "text": "#23352b",
-    "text_secondary": "#384a30",
-    "text_tertiary": "#384a30",
+    "text_secondary": "#34462f",
+    "text_tertiary": "#34462f",
     "selection_background": "#46573c",
     "selection_top": "#e4edb0",
     "selection_shine": "#75915e",
@@ -25,7 +25,7 @@
     "success": "#296651",
     "chevron": "#23352b",
     "accent": "#263b2f",
-    "accent_alt": "#46573c",
+    "accent_alt": "#3f5039",
     "backdrop_top": "#becc90",
     "backdrop_bottom": "#abbd83"
   },
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],

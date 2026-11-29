@@ -2,7 +2,7 @@
   "id": "15a47581-8b14-527e-9d2a-bdb50ac40d7c",
   "name": "Prism Drive",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "classic",
   "horizon": false,
@@ -10,8 +10,8 @@
   "palette": {
     "background": "#eaeafd",
     "text": "#292f57",
-    "text_secondary": "#52567a",
-    "text_tertiary": "#52567a",
+    "text_secondary": "#4a4e73",
+    "text_tertiary": "#4a4e73",
     "selection_background": "#4a4e9f",
     "selection_top": "#d6c4ff",
     "selection_shine": "#71c5c0",
@@ -25,7 +25,7 @@
     "success": "#296651",
     "chevron": "#292f57",
     "accent": "#363974",
-    "accent_alt": "#4a4e9f",
+    "accent_alt": "#434891",
     "backdrop_top": "#eaeafd",
     "backdrop_bottom": "#cbe0ed"
   },
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],

@@ -2,7 +2,7 @@
   "id": "a2f945ed-591f-5a3a-96ba-e544c6a7baf1",
   "name": "Owl Really?",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],

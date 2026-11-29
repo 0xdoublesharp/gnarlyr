@@ -2,7 +2,7 @@
   "id": "6adc38ff-5875-53b1-adde-e00541353800",
   "name": "Parallax Coast",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "classic",
   "horizon": false,
@@ -10,8 +10,8 @@
   "palette": {
     "background": "#d4efdf",
     "text": "#273f4b",
-    "text_secondary": "#4b646a",
-    "text_tertiary": "#4b646a",
+    "text_secondary": "#445d64",
+    "text_tertiary": "#445d64",
     "selection_background": "#1d6655",
     "selection_top": "#ffe29c",
     "selection_shine": "#69ba9b",
@@ -25,7 +25,7 @@
     "success": "#296651",
     "chevron": "#273f4b",
     "accent": "#245a67",
-    "accent_alt": "#1d6655",
+    "accent_alt": "#1f5e53",
     "backdrop_top": "#d4efdf",
     "backdrop_bottom": "#b8e1cd"
   },
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],

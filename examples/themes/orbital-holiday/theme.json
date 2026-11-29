@@ -2,7 +2,7 @@
   "id": "63cbbb00-e391-5231-a406-6c8b89b6fa4b",
   "name": "Orbital Holiday",
   "author": "Doublesharp originals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "classic",
   "horizon": false,
@@ -10,8 +10,8 @@
   "palette": {
     "background": "#f4e2b0",
     "text": "#2f3026",
-    "text_secondary": "#585543",
-    "text_tertiary": "#585543",
+    "text_secondary": "#504e3d",
+    "text_tertiary": "#504e3d",
     "selection_background": "#a83b26",
     "selection_top": "#ffbe79",
     "selection_shine": "#258379",
@@ -25,7 +25,7 @@
     "success": "#296651",
     "chevron": "#2f3026",
     "accent": "#1c554b",
-    "accent_alt": "#a83b26",
+    "accent_alt": "#903926",
     "backdrop_top": "#f4e2b0",
     "backdrop_bottom": "#bec9a2"
   },
@@ -103,6 +103,11 @@
     {
       "slot": "icon_settings",
       "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
       "orientation": "any"
     }
   ],
