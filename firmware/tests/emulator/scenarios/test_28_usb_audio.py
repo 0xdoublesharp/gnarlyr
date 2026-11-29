@@ -31,6 +31,7 @@ OVERVIEW_ROWS_MIN_Y = 65
 MAX_OVERVIEW_ROW_BANDS = 240
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
+BATTERY_CHANGED_RAW = 860
 
 
 def dac_fields(data, rate):
@@ -377,6 +378,28 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assertTrue(audio.running)
         self.assertEqual(audio.started_us, started)
+        self.assert_healthy(session)
+
+    def test_usb_audio_battery_change_redraws_only_the_header_while_streaming(self):
+        session, audio, host = self.dac_session(192000)
+        machine = session.machine
+        bands = self.watch_overview(machine)
+        full_redraws = machine.trace("app_show_usb_status")
+        machine.run(until_ms=machine.milliseconds() + 1100)
+        self.assertEqual([band for band in bands if band[1] == 0], [])
+        drawn = len(bands)
+        redrawn = len(full_redraws)
+        machine.adc_battery_value = BATTERY_CHANGED_RAW
+        self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[drawn:]),
+                                     until_ms=machine.milliseconds() + 6000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 200)
+        header = [band for band in bands[drawn:] if band[1] < OVERVIEW_ROWS_MIN_Y]
+        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in header), header)
+        self.assertEqual(len(full_redraws), redrawn)
+        print(f"\n[USB DAC battery] header {len(header)} bands, "
+              f"maximum USB poll gap {self.max_poll_gap_us} us")
+        self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
+        self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
     def test_usb_audio_control_payloads_and_menu_keys_survive_live_meter_rendering(self):

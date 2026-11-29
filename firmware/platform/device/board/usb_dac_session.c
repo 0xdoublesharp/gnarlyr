@@ -21,6 +21,7 @@
 #include "headphone_store.h"
 #include "screens/usb_dac_menu.h"
 #include "screens/usb_scene.h"
+#include "screens/usb_screen_parts.h"
 #include "settings/settings.h"
 
 enum {
@@ -95,6 +96,7 @@ static bool menu_open;
 static bool receiving;
 static bool playing;
 static DacNext next;
+static HalBattery shown_battery;
 
 static void start_output(void)
 {
@@ -726,6 +728,19 @@ static void follow_keys(void)
     }
 }
 
+static void show_battery(AppUsbStatus status)
+{
+    HalBattery battery = hal_power_battery();
+    serve_audio_usb();
+    if (!app_usb_battery_changed(shown_battery, battery)) {
+        return;
+    }
+    shown_battery = battery;
+    const Theme *theme = app_theme();
+    usb_screen_show_in_bands(
+        status, (Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
+}
+
 static void refresh(uint32_t now_ms, uint32_t *refreshed)
 {
     if (!deadline_elapsed(now_ms, *refreshed, INFO_REFRESH_MS) || menu_open) {
@@ -738,6 +753,7 @@ static void refresh(uint32_t now_ms, uint32_t *refreshed)
         show_state();
         return;
     }
+    show_battery(status);
     usb_screen_show_in_bands(status, info_area(status));
 }
 
@@ -781,6 +797,7 @@ static void step_dac_test(uint32_t now_ms)
 static void serve(void)
 {
     back_armed = false;
+    shown_battery = hal_power_battery();
     uint32_t refreshed = hal_clock_milliseconds();
     while (next == DAC_NEXT_STAY && usb_session_present(shared, &forced, received_packets)) {
         follow_keys();

@@ -4,6 +4,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.0-beta.6 (unreleased)
 
+- **USB DAC battery percentage.** The header's battery percentage now refreshes during a USB DAC session; only the header is redrawn, between USB transfers. Checked in the emulator with 192 kHz streaming and no underruns; not yet seen on the player. [Issue #43](https://github.com/0xdoublesharp/gnarlyr/issues/43).
 - **Charging percentage.** On USB power the percentage rises one point at a time, and a supply rail held at 4.3 V or more for 2 seconds marks the charge complete, so the percentage reaches 100 while the player stays plugged in. Checked with host tests only; not yet seen on the player. [Issue #42](https://github.com/0xdoublesharp/gnarlyr/issues/42).
 
 ## 1.0.0-beta.5 (public beta)

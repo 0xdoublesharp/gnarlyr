@@ -4,6 +4,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 
 ## [1.0.0-beta.6] - Unreleased
 
+- **USB DAC battery percentage.** In USB DAC mode the battery percentage in the header now updates during a session, as it already did in USB storage mode. Only the header is redrawn, between USB transfers, so streaming is not interrupted. Checked in the emulator at 192 kHz; not yet seen on the player. [Issue #43](https://github.com/0xdoublesharp/gnarlyr/issues/43).
 - **Charging percentage.** On USB power the battery percentage rises in 1-point steps instead of 2. A charge now also counts as complete when the supply rail stays at 4.3 V or more for 2 seconds, so the percentage reaches 100 without waiting for the charger's status pin. Host tests cover both; charging from a low battery has not been checked on the player yet. [Issue #42](https://github.com/0xdoublesharp/gnarlyr/issues/42).
 
 ## [1.0.0-beta.5] - 2026-11-28
