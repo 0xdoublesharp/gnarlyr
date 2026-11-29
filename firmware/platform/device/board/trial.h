@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-void board_trial_boot(void);
+void board_trial_boot(bool battery_empty);
 void board_trial_report(void);
 void board_trial_settle(void);
 void board_trial_end(void);

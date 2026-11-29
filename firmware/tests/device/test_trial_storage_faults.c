@@ -341,11 +341,11 @@ static void boot_retries_a_transient_storage_failure(void)
     static const Fault FAULTS[] = {MOUNT, FIND_RECORD, READ_RECORD, WRITE_RECORD};
     for (size_t index = 0; index < TEST_CASE_COUNT(FAULTS); index++) {
         start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, FAULTS[index]);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, false);
         CHECK(card.injected);
         CHECK(!shared.trial.running);
         expect_record(UPDATE_TRIAL_RUNNING, 1);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, false);
         CHECK(shared.trial.running);
         CHECK_EQUAL(USB_SETTLE_CHANGED, shared.trial.settle);
         expect_record(UPDATE_TRIAL_RUNNING, 2);
@@ -358,15 +358,29 @@ static void rollback_retries_a_transient_storage_failure(void)
                                    SLOT_MIRROR, COPY_SLOT,   WRITE_RECORD};
     for (size_t index = 0; index < TEST_CASE_COUNT(FAULTS); index++) {
         start((UpdateTrial){UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT}, FAULTS[index]);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, false);
         CHECK(card.injected);
         CHECK_EQUAL(0, card.restarts);
         expect_record(UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, false);
         CHECK_EQUAL(1, card.restarts);
         CHECK_EQUAL(1, card.revisions[0]);
         expect_record(UPDATE_TRIAL_ROLLED_BACK, 0);
     }
+}
+
+static void rollback_waits_for_a_battery_that_can_take_the_copy(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT}, NO_FAULT);
+    TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, true);
+    CHECK_EQUAL(0, card.copies);
+    CHECK_EQUAL(0, card.restarts);
+    CHECK_EQUAL(2, card.revisions[0]);
+    expect_record(UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT);
+    TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, false);
+    CHECK_EQUAL(1, card.restarts);
+    CHECK_EQUAL(1, card.revisions[0]);
+    expect_record(UPDATE_TRIAL_ROLLED_BACK, 0);
 }
 
 static void promotion_retries_a_transient_storage_failure(void)
@@ -414,7 +428,7 @@ static void failed_cleanup_keeps_a_terminal_record(void)
     CHECK(TRIAL_BOOT_MODULE_ENTRY.settle(&shared));
     CHECK(card.injected && card.present && card.settled_change);
     expect_record(UPDATE_TRIAL_NONE, 0);
-    TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+    TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, false);
     CHECK(!card.present);
 }
 
@@ -440,6 +454,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(boot_retries_a_transient_storage_failure),
         TEST_CASE(rollback_retries_a_transient_storage_failure),
+        TEST_CASE(rollback_waits_for_a_battery_that_can_take_the_copy),
         TEST_CASE(promotion_retries_a_transient_storage_failure),
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
         TEST_CASE(failed_settle_keeps_work_pending),
