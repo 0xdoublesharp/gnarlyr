@@ -201,6 +201,8 @@ static bool end_trial(FatVolume *volume, UsbShared *shared)
     }
     shared->trial.running = false;
     shared->trial.promoting = false;
+    shared->trial.charged = false;
+    shared->trial.session_due = false;
     return true;
 }
 

@@ -266,6 +266,91 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.reached["trial_boot_module_session_end"], 1)
         self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(newer))
 
+    def run_past_session(self, session):
+        machine = session.machine
+        steps = machine.trace("app_step")
+        count = len(steps)
+        machine.continue_past_stop()
+        self.assertEqual(machine.run(until=lambda: len(steps) > count,
+                                     until_ms=machine.milliseconds() + LIMIT_MS), "condition met")
+
+    def test_clean_ejected_sessions_without_a_write_never_roll_a_trial_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for _ in range(TRIAL_LIMIT):
+            session = self.start(session, newer, vbus=True)
+            machine = session.machine
+            machine.host_ejects()
+            self.assertEqual(session.run_to_first_frame(), "condition met")
+            self.assertEqual(session.run_through_update_check(),
+                             "reached usb_session_storage_changed")
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 2))
+            machine.vbus = False
+            self.run_past_session(session)
+            machine.run(until_ms=SETTLE_MS + PASS_MS)
+            self.assert_healthy(session)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
+        again = self.start(session, newer)
+        self.assertEqual(again.run_to_first_frame(), "condition met")
+        self.assertEqual(self.trial_record(again), (TRIAL_RUNNING, 1))
+        self.assertEqual(again.slot_image("slot_1"), self.slot_bytes(newer))
+        self.assertEqual(again.slot_image("slot_2"), self.slot_bytes(self.image))
+
+    def test_sessions_unplugged_without_an_eject_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            machine = session.machine
+            self.assertEqual(session.run_to_first_frame(), "condition met")
+            machine.run(until_ms=SETTLE_MS + PASS_MS)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt - 1))
+            machine.vbus = True
+            self.assertEqual(session.run_through_update_check(machine.milliseconds() + LIMIT_MS),
+                             "reached usb_session_storage_changed")
+            self.run_past_session(session)
+            self.assert_healthy(session)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def test_a_session_whose_usb_code_cannot_load_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        trial.damage_usb_overlay("slot_1")
+        trial.damage_usb_overlay("slot_2")
+        machine = trial.machine
+        machine.host_ejects()
+        machine.note("board_wait_for_key")
+        machine.note("usb_storage_session")
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        machine.answer_waits_for_key(1)
+        machine.run(until_ms=SETTLE_MS + PASS_MS)
+        self.assertGreaterEqual(machine.reached["board_wait_for_key"], 1)
+        self.assertNotIn("usb_storage_session", machine.reached)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+
+    def sector_writes(self, session, lba):
+        return [item for item in session.card.accesses
+                if item[0] == "W" and item[1] <= lba < item[1] + item[2]]
+
+    def test_a_trial_confirmed_before_it_settled_writes_no_record_afterwards(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        machine.host_ejects()
+        self.host_writes(machine)
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        lba = next(iter(trial.file_sectors(self.trial_path())))
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertTrue(prove_upgrade.run_until_promoted(trial))
+        writes = len(self.sector_writes(trial, lba))
+        machine.vbus = False
+        machine.run(until_ms=max(SETTLE_MS, machine.milliseconds()) + PASS_MS)
+        self.assertEqual(len(self.sector_writes(trial, lba)), writes)
+        self.assertIsNone(self.trial_record(trial))
+        self.assert_healthy(trial)
+
     def test_a_trial_session_offers_the_drives_without_loading_a_module_behind_the_app(self):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         newer = self.newer_image()

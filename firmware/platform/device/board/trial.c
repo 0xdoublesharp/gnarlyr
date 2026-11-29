@@ -343,8 +343,7 @@ void board_trial_session_starting(void)
 {
     UsbTrial *trial = &usb_session_shared()->trial;
     if (trial->session_due) {
-        trial->session_due = false;
-        write_record(trial->charged ? trial->attempts + 1u : trial->attempts);
+        write_record(trial->attempts + trial->charged);
     }
     trial->charged = false;
 }
