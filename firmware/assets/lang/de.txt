@@ -1058,3 +1058,5 @@ STR_BUTTON_SKIP_TRACKS = Titel wechseln
 STR_BUTTON_REPEAT_VOLUME = Vol. weiterregeln
 STR_BUTTON_SEEK_FORWARD = Vorspulen
 STR_BUTTON_REWIND = Zurückspulen
+STR_BUTTON_CYCLE_GAIN = Verstärkung wechseln
+STR_GAIN_CHANGED = Verstärkung: {0}

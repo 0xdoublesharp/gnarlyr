@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "audio_settings.h"
 #include "modules/modules.h"
 #include "settings_actions.h"
 
@@ -137,4 +138,5 @@ const SettingsModuleEntry SETTINGS_MODULE_ENTRY = {
 #endif
     .dac_headphones = headphone_store_choose_for_dac,
     .file_sound = language_source_file_sound,
+    .cycle_gain = audio_settings_cycle_gain,
 };

@@ -1114,6 +1114,17 @@ static void mapped_navigation(ButtonAction action, uint32_t now_ms)
     }
 }
 
+static CORE_COLD void cycle_gain(void)
+{
+    const SettingsModuleEntry *entry = settings_module();
+    if (entry == NULL) {
+        explain_missing_screen(app.now_ms);
+    } else {
+        entry->cycle_gain(&app.settings, &app.player, &app.toast);
+    }
+    settle_screens(app.now_ms);
+}
+
 static const uint8_t ACTION_COMMANDS[BUTTON_ACTION_COUNT] = {
     [BUTTON_ACTION_PLAY_PAUSE] = NOW_PLAYING_TOGGLE_PAUSE,
     [BUTTON_ACTION_NEXT] = NOW_PLAYING_NEXT,
@@ -1145,6 +1156,8 @@ static bool mapped_playback(KeyEvent event, uint32_t now_ms)
         app.screens.now_playing.repeat_feedback_ms = now_ms;
     } else if (command != NOW_PLAYING_NONE) {
         run_player_command(command);
+    } else if (action == BUTTON_ACTION_CYCLE_GAIN) {
+        cycle_gain();
     } else if (action == BUTTON_ACTION_UP_NEXT || action == BUTTON_ACTION_HOME) {
         mapped_navigation(action, now_ms);
     }

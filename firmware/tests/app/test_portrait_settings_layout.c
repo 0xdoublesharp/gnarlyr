@@ -338,6 +338,18 @@ static void a_playback_row_offers_seek_forward_and_rewind(void)
     CHECK(strcmp("Rewind \xC2\xB7 Custom", row->value(row->context)) == 0);
 }
 
+static void a_playback_row_offers_cycle_gain(void)
+{
+    open_default_buttons(TEXT_SIZE_MEDIUM);
+    const MenuItem *row = &buttons.items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_TAP];
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, row->select(row->context).type);
+    const ChoiceConfig *choice = &buttons.choice.config;
+    CHECK_EQUAL(STR_BUTTON_CYCLE_GAIN, choice->option_ids[BUTTON_ACTION_CYCLE_GAIN]);
+    choice->choose(choice->context, BUTTON_ACTION_CYCLE_GAIN);
+    CHECK_EQUAL(BUTTON_ACTION_CYCLE_GAIN, choice->current(choice->context));
+    CHECK(strcmp("Cycle gain \xC2\xB7 Custom", row->value(row->context)) == 0);
+}
+
 static void control_choices_validate_names_and_report_each_change(void)
 {
     open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
@@ -811,6 +823,7 @@ int main(void)
         TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),
         TEST_CASE(a_playback_row_offers_seek_forward_and_rewind),
+        TEST_CASE(a_playback_row_offers_cycle_gain),
         TEST_CASE(control_choices_validate_names_and_report_each_change),
         TEST_CASE(control_menu_recovers_invalid_values_and_bounds_choice_callbacks),
         TEST_CASE(debug_choices_handle_dynamic_options_and_reject_unknown_text),

@@ -999,4 +999,6 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_BUTTON_REPEAT_VOLUME] = "Repeat volume",
     [STR_BUTTON_SEEK_FORWARD] = "Seek forward",
     [STR_BUTTON_REWIND] = "Rewind",
+    [STR_BUTTON_CYCLE_GAIN] = "Cycle gain",
+    [STR_GAIN_CHANGED] = "Gain: {0}",
 };

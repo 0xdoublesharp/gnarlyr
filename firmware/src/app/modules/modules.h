@@ -48,6 +48,7 @@ typedef struct SettingsModuleEntry {
     void (*dac_headphones)(HeadphoneStore *store, uint8_t chosen, Player *player,
                            SettingsStore *settings);
     bool (*file_sound)(HalFile file, const char *code);
+    void (*cycle_gain)(SettingsStore *store, Player *player, Toast *toast);
 } SettingsModuleEntry;
 
 extern const SettingsModuleEntry SETTINGS_MODULE_ENTRY;

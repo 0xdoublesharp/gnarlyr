@@ -531,6 +531,97 @@ static void a_tap_assigned_to_seek_steps_once(void)
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
 }
 
+static void check_gain(GainLevel gain, int music, int usb, const char *message)
+{
+    CHECK_EQUAL((int)gain, fake_hal_audio_gain());
+    CHECK_EQUAL(music, fake_hal_audio_volume());
+    CHECK_EQUAL(usb, fake_hal_dac_volume());
+    const char *toast = app_toast_text();
+    CHECK(toast != NULL && strcmp(message, toast) == 0);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+}
+
+static void cycle_gain_wraps_and_keeps_the_compensated_volumes(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        Settings settings = settings_defaults();
+        settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+        settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = 12;
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        int music = fake_hal_audio_volume();
+        int usb = fake_hal_dac_volume();
+        static const GainLevel gains[] = {GAIN_MEDIUM, GAIN_HIGH, GAIN_LOW};
+        static const char *const messages[] = {"Gain: Medium", "Gain: High", "Gain: Low"};
+        for (int step = 0; step < 3; step++) {
+            if (step < 2) {
+                music -= 3;
+                usb -= 3;
+            }
+            if (step == 1) {
+                hold(KEY_VOLUME_UP, 1000);
+            } else {
+                tap(KEY_PLAY);
+            }
+            check_gain(gains[step], music, usb, messages[step]);
+            CHECK_EQUAL(music, fake_hal_volume_at_gain());
+            CHECK_EQUAL(usb, fake_hal_dac_volume_at_gain());
+            CHECK_EQUAL(!dark, fake_hal_display_on());
+            SettingsStore saved;
+            settings_store_load(&saved);
+            CHECK_EQUAL(gains[step], saved.settings.gain);
+            CHECK_EQUAL(music, saved.settings.volume);
+            CHECK_EQUAL(usb, saved.settings.dac_volume);
+        }
+    }
+}
+
+static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+    start_with(settings);
+    int music = fake_hal_audio_volume();
+    int usb = fake_hal_dac_volume();
+
+    fake_hal_fail_analog(true);
+    tap(KEY_PLAY);
+    check_gain(GAIN_LOW, music, usb, "Couldn't change gain");
+    fake_hal_fail_analog(false);
+
+    fake_hal_fail_music_writes(true);
+    tap(KEY_PLAY);
+    check_gain(GAIN_LOW, music, usb, "Couldn't save settings");
+    fake_hal_fail_music_writes(false);
+
+    fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    check_gain(GAIN_LOW, music, usb, "Couldn't save settings");
+    CHECK_EQUAL(music - 3, fake_hal_volume_at_gain());
+    CHECK_EQUAL(usb - 3, fake_hal_dac_volume_at_gain());
+    SettingsStore saved;
+    settings_store_load(&saved);
+    CHECK_EQUAL(GAIN_LOW, saved.settings.gain);
+    CHECK_EQUAL(music, saved.settings.volume);
+    CHECK_EQUAL(usb, saved.settings.dac_volume);
+
+    fake_hal_fail_file_writes(NULL);
+    tap(KEY_PLAY);
+    check_gain(GAIN_MEDIUM, music - 3, usb - 3, "Gain: Medium");
+    tap(KEY_PLAY);
+    check_gain(GAIN_HIGH, music - 6, usb - 6, "Gain: High");
+
+    fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    check_gain(GAIN_HIGH, music - 6, usb - 6, "Couldn't save settings");
+    CHECK_EQUAL(music > 12 ? music - 12 : 0, fake_hal_volume_at_gain());
+    CHECK_EQUAL(usb > 12 ? usb - 12 : 0, fake_hal_dac_volume_at_gain());
+    fake_hal_fail_file_writes(NULL);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -553,6 +644,8 @@ int main(void)
         TEST_CASE(a_play_hold_begun_on_a_list_follows_the_screen_going_dark),
         TEST_CASE(assigned_seek_holds_repeat_on_both_playback_contexts),
         TEST_CASE(a_tap_assigned_to_seek_steps_once),
+        TEST_CASE(cycle_gain_wraps_and_keeps_the_compensated_volumes),
+        TEST_CASE(a_failed_cycle_keeps_the_previous_gain_and_volumes),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
