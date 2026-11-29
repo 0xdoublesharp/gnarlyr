@@ -8389,6 +8389,27 @@ static void peek_poke_and_gpio_lines_ask_the_board_and_keep_what_it_answers(void
     CHECK_EQUAL(DEBUG_LINE_OK, run->status[3]);
 }
 
+static void watch_and_frame_rate_lines_ask_the_board_with_both_words(void)
+{
+    start_app();
+    fake_hal_set_probe_answer((HalProbe){true, 0, 0x00000200, 120});
+    const DebugScriptRun *run =
+        run_script("build any\nwatch 0x40160050 0xFFFFFFFF\nframe_rate 0xD0 0x10\n", 200);
+    CHECK_EQUAL(2, fake_hal_probe_count());
+    FakeProbeCall watch = fake_hal_probe_call(0);
+    FakeProbeCall rate = fake_hal_probe_call(1);
+    CHECK_EQUAL(HAL_PROBE_WATCH, watch.kind);
+    CHECK_EQUAL(0x40160050u, watch.first);
+    CHECK_EQUAL(0xFFFFFFFFu, watch.second);
+    CHECK_EQUAL(HAL_PROBE_FRAME_RATE, rate.kind);
+    CHECK_EQUAL(0xD0u, rate.first);
+    CHECK_EQUAL(0x10u, rate.second);
+    CHECK_EQUAL(2, run->probe_count);
+    CHECK_EQUAL(0x00000200u, run->probes[0].before);
+    CHECK_EQUAL(120u, run->probes[0].after);
+    CHECK_EQUAL(DEBUG_LINE_OK, run->status[2]);
+}
+
 static void dac_lines_ask_the_board_for_one_register_of_both_chips(void)
 {
     start_app();
@@ -10114,6 +10135,7 @@ int main(void)
         TEST_CASE(profile_commands_switch_and_clear_the_profiler),
         TEST_CASE(usb_sense_commands_switch_the_experiment_without_hands),
         TEST_CASE(peek_poke_and_gpio_lines_ask_the_board_and_keep_what_it_answers),
+        TEST_CASE(watch_and_frame_rate_lines_ask_the_board_with_both_words),
         TEST_CASE(a_probe_the_board_refuses_is_reported_and_leaves_no_record),
         TEST_CASE(dac_lines_ask_the_board_for_one_register_of_both_chips),
         TEST_CASE(rtc_read_lines_keep_the_registers_and_a_bus_error_fails_the_line),

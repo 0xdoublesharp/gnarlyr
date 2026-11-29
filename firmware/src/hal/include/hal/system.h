@@ -153,8 +153,14 @@ typedef enum HalProbeKind {
     HAL_PROBE_PEEK,
     HAL_PROBE_POKE,
     HAL_PROBE_PIN,
-    HAL_PROBE_DAC
+    HAL_PROBE_DAC,
+    HAL_PROBE_WATCH,
+    HAL_PROBE_FRAME_RATE
 } HalProbeKind;
+
+enum {
+    HAL_PROBE_WATCH_MS = 1000
+};
 
 enum {
     HAL_PROBE_CABLE = 1,

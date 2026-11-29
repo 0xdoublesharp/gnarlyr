@@ -225,7 +225,9 @@ static void reconnect_now(const DebugOp *op, uint32_t now_ms)
 
 _Static_assert(DEBUG_OP_POKE - DEBUG_OP_PEEK == HAL_PROBE_POKE &&
                    DEBUG_OP_PIN - DEBUG_OP_PEEK == HAL_PROBE_PIN &&
-                   DEBUG_OP_DAC - DEBUG_OP_PEEK == HAL_PROBE_DAC,
+                   DEBUG_OP_DAC - DEBUG_OP_PEEK == HAL_PROBE_DAC &&
+                   DEBUG_OP_WATCH - DEBUG_OP_PEEK == HAL_PROBE_WATCH &&
+                   DEBUG_OP_FRAME_RATE - DEBUG_OP_PEEK == HAL_PROBE_FRAME_RATE,
                "probe ops are numbered like the probes they ask for");
 
 static void probe(const DebugOp *op, uint32_t now_ms)

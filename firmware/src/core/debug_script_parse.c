@@ -36,6 +36,8 @@ static const Word WORDS[] = {
     {"standby", DEBUG_COMMAND_STANDBY},
     {"rescan", DEBUG_COMMAND_RESCAN},
     {"open", DEBUG_COMMAND_OPEN},
+    {"watch", DEBUG_COMMAND_WATCH},
+    {"frame_rate", DEBUG_COMMAND_FRAME_RATE},
 };
 
 static const char *const PROFILE_ACTIONS[] = {
@@ -279,7 +281,12 @@ static bool arguments_fit(DebugCommand *command)
     case DEBUG_COMMAND_PEEK:
         return parse_words(command, 1);
     case DEBUG_COMMAND_POKE:
+    case DEBUG_COMMAND_WATCH:
         return parse_words(command, 2);
+    case DEBUG_COMMAND_FRAME_RATE:
+        return parse_words(command, 2) &&
+               (command->number & ~(uint32_t)DEBUG_FRAME_RATE_FIRST_BITS) == 0 &&
+               command->second <= DEBUG_FRAME_RATE_SECOND_MAX;
     case DEBUG_COMMAND_GPIO:
         return parse_gpio(command);
     case DEBUG_COMMAND_DAC:

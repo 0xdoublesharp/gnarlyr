@@ -259,6 +259,22 @@ class EchoImageTest(EchoImageHarness):
         for probe in probes:
             print("  %s" % probe)
 
+    def test_watch_and_frame_rate_lines_sample_registers_and_set_the_panel_refresh(self):
+        lines = ["watch 0x50030050 0x00000020", "watch 0x60070024 0xffffffff",
+                 "frame_rate 0xd0 0x10"]
+        refused = ["watch 0x60070028 0x00000001", "watch 0x03000000 0xffffffff"]
+        session, machine, report = self.run_probe_script(lines + refused)
+        script = report["script"]
+        self.assertEqual(report["values"]["script.state"], "finished")
+        self.assertEqual([line["status"] for line in script["lines"]],
+                         ["ok"] * (1 + len(lines)) + ["refused"] * len(refused) + ["ok"])
+        probes = script["probes"]
+        self.assertEqual([probe["command"] for probe in probes], lines)
+        self.assertEqual([(probe["before"], probe["after"]) for probe in probes[:2]], [(0, 0), (0, 0)])
+        self.assertGreaterEqual(probes[1]["ms"] - probes[0]["ms"], 1000)
+        self.assertIn([0xB1, [0xD0, 0x10]], [list(group) for group in machine.panel.groups])
+        self.assert_healthy(session)
+
     def test_without_a_script_an_ejected_session_changes_nothing_and_does_not_reconnect(self):
         session, machine = self.ejecting_session(self.debug_volume())
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")

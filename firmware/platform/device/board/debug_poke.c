@@ -3,10 +3,14 @@
 #include <stdint.h>
 
 #include "board.h"
+#include "core/deadline.h"
 #include "core/debug_script.h"
 #include "dac.h"
 #include "debug_probe.h"
+#include "device/register_watch.h"
+#include "device/vop.h"
 #include "gpio.h"
+#include "hal/clock.h"
 #include "hal/system.h"
 #include "registers.h"
 #include "usb.h"
@@ -15,7 +19,11 @@ enum {
     BLOCK_BYTES = 0x400,
     WORD_BYTES = 4,
     PORT_COUNT = 3,
-    PIN_MASK = 0xFF
+    PIN_MASK = 0xFF,
+    VOP_BASE = 0x60070000,
+    VOP_WATCHED = VOP_BASE + 0x20,
+    VOP_WATCHED_STEP = 4,
+    FRAME_RATE_COMMAND = 0xB1
 };
 
 static bool word_allowed(uint32_t address)
@@ -40,6 +48,31 @@ static void probe_word(HalProbe *probe, uint32_t address, const uint32_t *value)
         register_write(address, *value);
     }
     probe->after = register_read(address);
+}
+
+static void watch_word(HalProbe *probe, uint32_t address, uint32_t mask)
+{
+    probe->allowed =
+        word_allowed(address) || ((address - VOP_WATCHED) | VOP_WATCHED_STEP) == VOP_WATCHED_STEP;
+    if (!probe->allowed) {
+        return;
+    }
+    RegisterWatch watch = register_watch_start(mask, register_read(address));
+    uint32_t start = hal_clock_milliseconds();
+    while (!deadline_elapsed(hal_clock_milliseconds(), start, HAL_PROBE_WATCH_MS)) {
+        register_watch_take(&watch, register_read(address));
+    }
+    probe->before = watch.toggled;
+    probe->after = watch.changes;
+}
+
+static void send_frame_rate(HalProbe *probe, uint32_t first, uint32_t second)
+{
+    volatile uint32_t *vop = register_at(VOP_BASE);
+    vop_command(vop, FRAME_RATE_COMMAND);
+    vop[VOP_DATA] = first;
+    vop[VOP_DATA] = second;
+    probe->allowed = true;
 }
 
 static uint32_t pin_state(GpioPin pin)
@@ -101,6 +134,10 @@ HalProbe hal_system_probe(HalProbeKind kind, uint32_t first, uint32_t second)
         probe_pin(&probe, first, second);
     } else if (kind == HAL_PROBE_DAC) {
         probe_dac(&probe, first);
+    } else if (kind == HAL_PROBE_WATCH) {
+        watch_word(&probe, first, second);
+    } else if (kind == HAL_PROBE_FRAME_RATE) {
+        send_frame_rate(&probe, first, second);
     } else {
         probe_word(&probe, first, kind == HAL_PROBE_POKE ? &second : NULL);
     }

@@ -73,7 +73,13 @@ static bool add_probe(DebugScriptRun *run, const DebugCommand *command, uint32_t
         new_op(run, DEBUG_OP_PEEK, line)->first = add_word(run, command->number);
         return true;
     case DEBUG_COMMAND_POKE:
-        op = new_op(run, DEBUG_OP_POKE, line);
+    case DEBUG_COMMAND_WATCH:
+    case DEBUG_COMMAND_FRAME_RATE:
+        op = new_op(run,
+                    command->kind == DEBUG_COMMAND_POKE    ? DEBUG_OP_POKE
+                    : command->kind == DEBUG_COMMAND_WATCH ? DEBUG_OP_WATCH
+                                                           : DEBUG_OP_FRAME_RATE,
+                    line);
         op->first = add_word(run, command->number);
         op->second = add_word(run, command->second);
         return true;

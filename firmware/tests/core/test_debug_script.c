@@ -301,6 +301,43 @@ static void rtc_read_lines_become_steps_and_other_actions_are_refused(void)
     CHECK_EQUAL(DEBUG_LINE_BAD_ARGUMENT, loaded->status[3]);
 }
 
+static void watch_takes_an_address_and_a_mask(void)
+{
+    DebugCommand command = parse("watch 0x40160050 0xFFFFFFFF");
+    CHECK_EQUAL(DEBUG_COMMAND_WATCH, command.kind);
+    CHECK_EQUAL(0x40160050u, command.number);
+    CHECK_EQUAL(0xFFFFFFFFu, command.second);
+    CHECK_EQUAL(0u, parse("watch 0x60070024 0").second);
+    CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("watch 0x40160050").kind);
+}
+
+static void frame_rate_takes_only_values_frmctr1_defines(void)
+{
+    DebugCommand command = parse("frame_rate 0xD0 0x10");
+    CHECK_EQUAL(DEBUG_COMMAND_FRAME_RATE, command.kind);
+    CHECK_EQUAL(0xD0u, command.number);
+    CHECK_EQUAL(0x10u, command.second);
+    CHECK_EQUAL(DEBUG_COMMAND_FRAME_RATE, parse("frame_rate 0xF3 0x1F").kind);
+    CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("frame_rate 0xA4 0x10").kind);
+    CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("frame_rate 0x1A0 0x10").kind);
+    CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("frame_rate 0xA0 0x20").kind);
+    CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("frame_rate 0xA0").kind);
+}
+
+static void watch_and_frame_rate_lines_become_probes_with_two_words(void)
+{
+    const DebugScriptRun *loaded =
+        load("build any\nwatch 0x50030050 0xFFFFFFEF\nframe_rate 0xA0 0x10\n");
+    CHECK_EQUAL(DEBUG_SCRIPT_PENDING, loaded->state);
+    CHECK_EQUAL(2, loaded->op_count);
+    CHECK_EQUAL(DEBUG_OP_WATCH, loaded->ops[0].kind);
+    CHECK_EQUAL(0x50030050u, loaded->words[loaded->ops[0].first]);
+    CHECK_EQUAL(0xFFFFFFEFu, loaded->words[loaded->ops[0].second]);
+    CHECK_EQUAL(DEBUG_OP_FRAME_RATE, loaded->ops[1].kind);
+    CHECK_EQUAL(0xA0u, loaded->words[loaded->ops[1].first]);
+    CHECK_EQUAL(0x10u, loaded->words[loaded->ops[1].second]);
+}
+
 static void probe_lines_keep_their_words_beside_the_steps(void)
 {
     const DebugScriptRun *loaded =
@@ -502,6 +539,9 @@ int main(void)
         TEST_CASE(peek_takes_one_word_in_hex_or_decimal),
         TEST_CASE(dac_takes_one_register_map_of_the_cirrus_chips),
         TEST_CASE(poke_takes_an_address_and_a_value),
+        TEST_CASE(watch_takes_an_address_and_a_mask),
+        TEST_CASE(frame_rate_takes_only_values_frmctr1_defines),
+        TEST_CASE(watch_and_frame_rate_lines_become_probes_with_two_words),
         TEST_CASE(gpio_names_a_pin_and_what_to_do_with_it),
         TEST_CASE(supply_and_screen_take_off_or_on),
         TEST_CASE(standby_takes_off_or_on),
