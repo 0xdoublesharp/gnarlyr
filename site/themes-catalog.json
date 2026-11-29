@@ -76,8 +76,8 @@
       "id": "poly-drift",
       "name": "Poly Drift",
       "uuid": "d05dac35-c55e-5971-b15c-59236ec7a8a6",
-      "version": "1.1.0",
-      "tagline": "A pink wedge racer on a violet low-poly night circuit.",
+      "version": "1.2.0",
+      "tagline": "A wedge racer rounds a violet hairpin on a late-night arcade circuit.",
       "swatches": [
         "#141a37",
         "#523579",
@@ -86,8 +86,8 @@
         "#64b2e5"
       ],
       "previewUrl": "assets/themes/poly-drift.png",
-      "downloadUrl": "https://gnarlyr.com/studio/packs/poly-drift-1.1.0.gtheme",
-      "sha256": "d7f45484cd3cbaadc259a6815510610f04d10c828690190d915a2ab67280c071",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/poly-drift-1.2.0.gtheme",
+      "sha256": "f3dbf11ce710865cbe9f827206b973b3bb9dc983ef26c13e6d1cba63c2d9ae5d",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/poly-drift/theme.json"
@@ -251,6 +251,86 @@
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/owl-really/theme.json"
+    },
+    {
+      "id": "rocket-relay",
+      "name": "Rocket Relay",
+      "uuid": "34b472cd-30b7-5dc7-807d-a88e4eaca566",
+      "version": "1.0.0",
+      "tagline": "Vermilion rescue robot and halftone ink from a vintage space comic.",
+      "swatches": [
+        "#f1e5c8",
+        "#b23426",
+        "#30251f",
+        "#95261d",
+        "#b45c38"
+      ],
+      "previewUrl": "assets/themes/rocket-relay.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/rocket-relay-1.0.0.gtheme",
+      "sha256": "9c56311728efddb9541f72f2f70b073422b1e61755eafc09bebadec0b35a2118",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/rocket-relay/theme.json"
+    },
+    {
+      "id": "basement-copy",
+      "name": "Basement Copy",
+      "uuid": "31aa1035-22c9-52ce-8210-e7ae6a853128",
+      "version": "1.0.0",
+      "tagline": "A blown speaker, photocopied gig art, and a bootleg tape.",
+      "swatches": [
+        "#23211f",
+        "#892e2a",
+        "#f0dfc3",
+        "#ef9e7f",
+        "#aa6657"
+      ],
+      "previewUrl": "assets/themes/basement-copy.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/basement-copy-1.0.0.gtheme",
+      "sha256": "760e3e2f7dc08082b382674465d03996597d99236adf357ff69e2f1f51346d37",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/basement-copy/theme.json"
+    },
+    {
+      "id": "ribbon-pop",
+      "name": "Ribbon Pop",
+      "uuid": "3ab21949-a11e-5e19-aa17-17982cddb13a",
+      "version": "1.0.0",
+      "tagline": "Strawberry milk, a winking kitten, and a cassette covered in stickers.",
+      "swatches": [
+        "#fff4e0",
+        "#a3224a",
+        "#592840",
+        "#a5234a",
+        "#7d506f"
+      ],
+      "previewUrl": "assets/themes/ribbon-pop.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/ribbon-pop-1.0.0.gtheme",
+      "sha256": "dccdd45b1c78542cb886eea380a13975a3bbd22c70cabab7f315ffe7e3966edb",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/ribbon-pop/theme.json"
+    },
+    {
+      "id": "side-a",
+      "name": "Side A",
+      "uuid": "b78f54dc-b8dd-43d6-9d2d-e71ec9d47121",
+      "version": "1.1.0",
+      "tagline": "Brushed blue metal, a smoked tape window, and amber transport details.",
+      "swatches": [
+        "#17293c",
+        "#345474",
+        "#f3f5ef",
+        "#ffad73",
+        "#a8d0e8"
+      ],
+      "previewUrl": "assets/themes/side-a.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/side-a-1.1.0.gtheme",
+      "sha256": "e1956b8eaa59314f8e050a305d185851e21ca053c50bb4e71c625d2f7367d626",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/side-a/theme.json"
     }
   ],
   "collectors": {
