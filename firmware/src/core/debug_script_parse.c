@@ -38,6 +38,7 @@ static const Word WORDS[] = {
     {"open", DEBUG_COMMAND_OPEN},
     {"watch", DEBUG_COMMAND_WATCH},
     {"frame_rate", DEBUG_COMMAND_FRAME_RATE},
+    {"tearing", DEBUG_COMMAND_TEARING},
 };
 
 static const char *const PROFILE_ACTIONS[] = {
@@ -188,6 +189,30 @@ static bool parse_words(DebugCommand *command, uint32_t count)
     return count == 1 ? rest.length == 0 : parse_word(rest, &command->second);
 }
 
+static bool parse_frame_rate(DebugCommand *command)
+{
+    if (!parse_words(command, 2) ||
+        (command->number & ~(uint32_t)DEBUG_FRAME_RATE_FIRST_BITS) != 0 ||
+        command->second > DEBUG_FRAME_RATE_SECOND_MAX) {
+        return false;
+    }
+    command->second = command->number | command->second << DEBUG_PANEL_PARAMETER_SHIFT;
+    command->number = DEBUG_PANEL_FRAME_RATE;
+    return true;
+}
+
+static bool parse_tearing(DebugCommand *command)
+{
+    uint32_t on = 0;
+    if (!parse_choice(command->argument, SWITCH_STATES,
+                      sizeof SWITCH_STATES / sizeof SWITCH_STATES[0], &on)) {
+        return false;
+    }
+    command->number = on != 0 ? DEBUG_PANEL_TEARING_ON : DEBUG_PANEL_TEARING_OFF;
+    command->second = 0;
+    return true;
+}
+
 static bool parse_pin(DebugSpan span, uint32_t *pin)
 {
     uint32_t number = 0;
@@ -284,9 +309,9 @@ static bool arguments_fit(DebugCommand *command)
     case DEBUG_COMMAND_WATCH:
         return parse_words(command, 2);
     case DEBUG_COMMAND_FRAME_RATE:
-        return parse_words(command, 2) &&
-               (command->number & ~(uint32_t)DEBUG_FRAME_RATE_FIRST_BITS) == 0 &&
-               command->second <= DEBUG_FRAME_RATE_SECOND_MAX;
+        return parse_frame_rate(command);
+    case DEBUG_COMMAND_TEARING:
+        return parse_tearing(command);
     case DEBUG_COMMAND_GPIO:
         return parse_gpio(command);
     case DEBUG_COMMAND_DAC:

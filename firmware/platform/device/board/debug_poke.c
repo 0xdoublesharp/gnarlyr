@@ -8,10 +8,10 @@
 #include "dac.h"
 #include "debug_probe.h"
 #include "device/register_watch.h"
-#include "device/vop.h"
 #include "gpio.h"
 #include "hal/clock.h"
 #include "hal/system.h"
+#include "panel_port.h"
 #include "registers.h"
 #include "usb.h"
 
@@ -22,8 +22,7 @@ enum {
     PIN_MASK = 0xFF,
     VOP_BASE = 0x60070000,
     VOP_WATCHED = VOP_BASE + 0x20,
-    VOP_WATCHED_STEP = 4,
-    FRAME_RATE_COMMAND = 0xB1
+    VOP_WATCHED_STEP = 4
 };
 
 static bool word_allowed(uint32_t address)
@@ -64,15 +63,6 @@ static void watch_word(HalProbe *probe, uint32_t address, uint32_t mask)
     }
     probe->before = watch.toggled;
     probe->after = watch.changes;
-}
-
-static void send_frame_rate(HalProbe *probe, uint32_t first, uint32_t second)
-{
-    volatile uint32_t *vop = register_at(VOP_BASE);
-    vop_command(vop, FRAME_RATE_COMMAND);
-    vop[VOP_DATA] = first;
-    vop[VOP_DATA] = second;
-    probe->allowed = true;
 }
 
 static uint32_t pin_state(GpioPin pin)
@@ -136,8 +126,9 @@ HalProbe hal_system_probe(HalProbeKind kind, uint32_t first, uint32_t second)
         probe_dac(&probe, first);
     } else if (kind == HAL_PROBE_WATCH) {
         watch_word(&probe, first, second);
-    } else if (kind == HAL_PROBE_FRAME_RATE) {
-        send_frame_rate(&probe, first, second);
+    } else if (kind == HAL_PROBE_PANEL) {
+        board_panel_command(first, second);
+        probe.allowed = true;
     } else {
         probe_word(&probe, first, kind == HAL_PROBE_POKE ? &second : NULL);
     }

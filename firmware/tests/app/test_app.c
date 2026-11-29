@@ -8413,9 +8413,9 @@ static void watch_and_frame_rate_lines_ask_the_board_with_both_words(void)
     CHECK_EQUAL(HAL_PROBE_WATCH, watch.kind);
     CHECK_EQUAL(0x40160050u, watch.first);
     CHECK_EQUAL(0xFFFFFFFFu, watch.second);
-    CHECK_EQUAL(HAL_PROBE_FRAME_RATE, rate.kind);
-    CHECK_EQUAL(0xD0u, rate.first);
-    CHECK_EQUAL(0x10u, rate.second);
+    CHECK_EQUAL(HAL_PROBE_PANEL, rate.kind);
+    CHECK_EQUAL(0x2B1u, rate.first);
+    CHECK_EQUAL(0x10D0u, rate.second);
     CHECK_EQUAL(2, run->probe_count);
     CHECK_EQUAL(0x00000200u, run->probes[0].before);
     CHECK_EQUAL(120u, run->probes[0].after);

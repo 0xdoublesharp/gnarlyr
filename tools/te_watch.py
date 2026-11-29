@@ -52,11 +52,9 @@ SCRIPT = [
     "watch 0x40160050 0xFFFFFFFF",
     "watch 0x40170050 0xFFFFFFFF",
     "watch 0x50030050 0xFFFFFFEF",
+    "watch 0x50030050 0x00000010",
     "watch 0x60070020 0xFFFFFFFF",
     "watch 0x60070024 0xFFFFFFFF",
-    "peek 0x40160050",
-    "peek 0x40170050",
-    "peek 0x50030050",
     "reconnect",
 ]
 
@@ -94,12 +92,14 @@ def analyse(report):
         arguments = watch_arguments(probe.get("command", ""))
         if arguments is None or not isinstance(probe.get("before"), int):
             continue
-        rows.append(analyse_watch(*arguments, probe["before"], probe["after"]))
+        row = analyse_watch(*arguments, probe["before"], probe["after"])
+        row["line"] = probe.get("line")
+        rows.append(row)
     return rows
 
 
 def describe(row):
-    lines = [f"{row['register']} ({row['address']:#010x}, mask {row['mask']:#010x}): "
+    lines = [f"line {row.get('line')}: {row['register']} ({row['address']:#010x}, mask {row['mask']:#010x}): "
              f"{row['changes']} changes in {WATCH_SECONDS:g} s"]
     if not row["bits"]:
         lines.append("  no bit changed")

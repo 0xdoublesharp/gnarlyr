@@ -75,10 +75,11 @@ static bool add_probe(DebugScriptRun *run, const DebugCommand *command, uint32_t
     case DEBUG_COMMAND_POKE:
     case DEBUG_COMMAND_WATCH:
     case DEBUG_COMMAND_FRAME_RATE:
+    case DEBUG_COMMAND_TEARING:
         op = new_op(run,
                     command->kind == DEBUG_COMMAND_POKE    ? DEBUG_OP_POKE
                     : command->kind == DEBUG_COMMAND_WATCH ? DEBUG_OP_WATCH
-                                                           : DEBUG_OP_FRAME_RATE,
+                                                           : DEBUG_OP_PANEL,
                     line);
         op->first = add_word(run, command->number);
         op->second = add_word(run, command->second);

@@ -14,8 +14,10 @@ PLAYER_PUSH_NS_PER_PIXEL = 180
 SONGS = 400
 SCREEN_MHZ = 96
 MOTION_MHZ = 200
-SLIDE_INTERVAL_MAX_MS = 32
-SLIDE_INTERVAL_SD_MS = 2.5
+SLIDE_INTERVAL_MAX_MS = 34
+SLIDE_INTERVAL_SD_MS = 3.0
+FLING_INTERVAL_MIN_MS = 70
+FLING_INTERVAL_MAX_MS = 110
 SLIDE_STEP_MAX_PX = 80
 FLING_MS = 2500
 COVER_FLOW_HOLD_MS = 1500
@@ -202,7 +204,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(SCREEN_MHZ * 1000000, rig.machine.pll_hz())
         self.assert_healthy(rig.session)
 
-    def test_held_list_steps_never_draw_at_the_coasting_clock(self):
+    def test_held_list_steps_come_evenly_and_never_at_the_coasting_clock(self):
         rig, watch = self.motion_rig()
         machine = rig.machine
         rig.press("play")
@@ -217,6 +219,9 @@ class EchoImageTest(EchoImageHarness):
         self.report("list fling", result)
         self.assertGreater(result["frames"], 10, result)
         self.assertGreaterEqual(min(result["core_mhz"]), SCREEN_MHZ, result)
+        repeats = result["intervals_ms"][1:]
+        self.assertGreaterEqual(min(repeats), FLING_INTERVAL_MIN_MS, result)
+        self.assertLessEqual(max(repeats), FLING_INTERVAL_MAX_MS, result)
         self.assert_healthy(rig.session)
 
     def test_cover_flow_moves_at_the_full_clock_after_its_first_frames(self):

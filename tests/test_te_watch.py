@@ -1,5 +1,6 @@
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 import te_watch
 
 SCHEMA = "debug_report: 1"
+SCRATCH = Path("/Volumes/Scratch/SnowskyEcho/tmp")
+
+
+def temporary_directory():
+    base = SCRATCH if os.path.ismount("/Volumes/Scratch") and SCRATCH.is_dir() else None
+    return tempfile.TemporaryDirectory(dir=base, prefix="te-watch-test-")
 
 
 def report_text(probes):
@@ -56,6 +63,12 @@ class TeWatchTest(unittest.TestCase):
         self.assertEqual(1, len(rows))
         self.assertEqual([], rows[0]["bits"])
 
+    def test_the_backlight_bit_alone_shows_the_sampling_reaches_25_khz(self):
+        row = analysed([("watch 0x50030050 0x00000010", 1 << 4, 50000)])[0]
+        self.assertEqual("backlight PWM, 25 kHz", row["bits"][0]["known"])
+        self.assertEqual(25000.0, row["hertz"])
+        self.assertFalse(row["candidate"])
+
     def test_the_script_file_is_the_script_the_tool_prints(self):
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
@@ -64,7 +77,7 @@ class TeWatchTest(unittest.TestCase):
         self.assertEqual(script, printed.getvalue())
 
     def test_a_report_file_is_described_line_by_line(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with temporary_directory() as folder:
             path = Path(folder) / "report.txt"
             path.write_text(report_text([("watch 0x40170050 0xFFFFFFFF", 1 << 9, 120)]))
             printed = io.StringIO()

@@ -261,7 +261,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_watch_and_frame_rate_lines_sample_registers_and_set_the_panel_refresh(self):
         lines = ["watch 0x50030050 0x00000020", "watch 0x60070024 0xffffffff",
-                 "frame_rate 0xd0 0x10"]
+                 "frame_rate 0xd0 0x10", "tearing off", "tearing on"]
         refused = ["watch 0x60070028 0x00000001", "watch 0x03000000 0xffffffff"]
         session, machine, report = self.run_probe_script(lines + refused)
         script = report["script"]
@@ -272,7 +272,12 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual([probe["command"] for probe in probes], lines)
         self.assertEqual([(probe["before"], probe["after"]) for probe in probes[:2]], [(0, 0), (0, 0)])
         self.assertGreaterEqual(probes[1]["ms"] - probes[0]["ms"], 1000)
-        self.assertIn([0xB1, [0xD0, 0x10]], [list(group) for group in machine.panel.groups])
+        groups = [[group[0], list(group[1])] for group in machine.panel.groups]
+        rate = groups.index([0xB1, [0xD0, 0x10]])
+        self.assertEqual([[0xF0, [0xC3]], [0xF0, [0x96]]], groups[rate - 2:rate])
+        self.assertEqual([[0xF0, [0x3C]], [0xF0, [0x69]]], groups[rate + 1:rate + 3])
+        self.assertEqual([[0x34, []], [0x35, [0]]],
+                         [group for group in groups[rate + 3:] if group[0] in (0x34, 0x35)][:2])
         self.assert_healthy(session)
 
     def test_without_a_script_an_ejected_session_changes_nothing_and_does_not_reconnect(self):
