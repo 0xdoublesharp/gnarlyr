@@ -112,7 +112,7 @@ static uint32_t new_token(Player *player)
     return ++player->token_counter;
 }
 
-static void become_idle(Player *player)
+__attribute__((noinline)) static void become_idle(Player *player)
 {
     player->state = PLAYER_IDLE;
     player->loaded = false;
@@ -917,7 +917,7 @@ PlayerStatus player_status(const Player *player)
     return status_at(player, resume_position(player));
 }
 
-PlayerStatus player_playback_status(const Player *player)
+__attribute__((noinline)) PlayerStatus player_playback_status(const Player *player)
 {
     return status_at(player, current_position(player));
 }

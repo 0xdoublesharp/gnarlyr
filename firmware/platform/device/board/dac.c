@@ -214,7 +214,8 @@ CORE_COLD static bool i2c_send(const uint8_t *bytes, uint32_t count)
     return i2c_stop() && sent;
 }
 
-CORE_COLD static uint32_t frame_header(uint8_t *frame, uint8_t address, uint32_t map)
+__attribute__((noinline)) CORE_COLD static uint32_t frame_header(uint8_t *frame, uint8_t address,
+                                                                 uint32_t map)
 {
     frame[0] = address;
     frame[1] = (uint8_t)(map >> 16);
@@ -482,7 +483,7 @@ CORE_COLD static void identify_once(void)
     detail = kept;
 }
 
-CORE_COLD static void stop_soc_audio(void)
+__attribute__((noinline)) CORE_COLD static void stop_soc_audio(void)
 {
     stop_i2s();
     stop_acodec();
