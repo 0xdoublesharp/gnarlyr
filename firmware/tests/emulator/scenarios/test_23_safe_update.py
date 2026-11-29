@@ -53,6 +53,7 @@ DARK_RUN_MS = 6000
 DARK_LONG_MS = 30000
 LOW_BATTERY_ADC = 700
 EMPTY_BATTERY_ADC = 600
+LOW_MARGIN_ADC = 717
 BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
                        bytes(38 * 5 + 1))
 
@@ -235,6 +236,33 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("trial_boot_module_start", again.machine.reached)
         self.assertIsNone(self.trial_record(again))
         summary("cut install kept slot 2", again)
+
+    def test_a_confirmed_promotion_waits_for_a_cable_when_the_cable_left_first(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        machine.host_ejects()
+        self.host_writes(machine)
+        machine.note("trial_boot_module_session_end")
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        machine.vbus = False
+        machine.adc_battery_value = EMPTY_BATTERY_ADC
+        machine.continue_past_stop()
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(machine.reached["trial_boot_module_session_end"], 1)
+        self.assertEqual(self.firmware_writes(trial, "slot_2"), [])
+        self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(self.image))
+        self.assertEqual(self.trial_record(trial)[0], TRIAL_RUNNING)
+        again = self.start(trial, newer, vbus=True)
+        again.machine.host_ejects()
+        self.host_writes(again.machine)
+        self.assertEqual(again.run_to_first_frame(), "condition met")
+        self.assertEqual(again.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertTrue(prove_upgrade.run_until_promoted(again))
+        self.assert_healthy(again)
+        self.assertEqual(again.slot_image("slot_2"), self.slot_bytes(newer))
 
     def test_a_trial_confirms_only_at_an_ejected_session_in_which_the_host_wrote(self):
         newer = self.newer_image()
@@ -643,22 +671,23 @@ class EchoImageTest(EchoImageHarness):
         self.switch_off_at_power_cut(trial, SETTLE_MS)
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
 
-    def test_a_trial_start_on_an_empty_battery_keeps_its_count(self):
+    def test_a_trial_start_on_an_empty_battery_is_not_counted_and_writes_nothing(self):
         newer = self.newer_image()
         trial = self.start(self.install_on_trial(newer), newer)
         trial.machine.adc_battery_value = EMPTY_BATTERY_ADC
         self.switch_off_at_power_cut(trial, LIT_LIMIT_MS)
-        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        self.assertEqual(trial.card.writes, [])
+        self.assertEqual(trial.changed_sectors(), [])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
 
-    def empty_starts_to_the_limit(self, newer):
+    def empty_starts_to_the_limit(self, newer, adc=EMPTY_BATTERY_ADC):
         session = self.install_on_trial(newer)
         for attempt in (1, 2, TRIAL_LIMIT):
             session = self.start(session, newer)
-            session.machine.adc_battery_value = EMPTY_BATTERY_ADC
-            self.switch_off_at_power_cut(session, LIT_LIMIT_MS)
+            self.assertEqual(session.run_to_first_frame(), "condition met")
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         waiting = self.start(session, newer)
-        waiting.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        waiting.machine.adc_battery_value = adc
         self.switch_off_at_power_cut(waiting, LIT_LIMIT_MS)
         self.assertEqual(self.firmware_writes(waiting, "slot_1"), [])
         self.assertEqual(waiting.slot_image("slot_1"), self.slot_bytes(newer))
@@ -669,6 +698,12 @@ class EchoImageTest(EchoImageHarness):
     def test_a_due_rollback_waits_on_an_empty_battery_and_runs_once_charged(self):
         newer = self.newer_image()
         self.assert_rolled_back_from(self.empty_starts_to_the_limit(newer), newer)
+
+    def test_a_due_rollback_waits_below_a_fifth_of_the_charge_and_runs_once_charged(self):
+        newer = self.newer_image()
+        waiting = self.empty_starts_to_the_limit(newer, LOW_MARGIN_ADC)
+        self.assertGreater(waiting.panel.painted_pixels(), 0)
+        self.assert_rolled_back_from(waiting, newer)
 
     def test_a_due_rollback_waits_on_an_empty_battery_and_runs_on_a_cable(self):
         newer = self.newer_image()
@@ -771,6 +806,39 @@ class EchoImageTest(EchoImageHarness):
         restored_again = self.start(restored, self.image)
         self.assertEqual(restored_again.run_to_first_frame(), "condition met")
         self.assertNotIn("trial_boot_module_start", restored_again.machine.reached)
+
+    def test_a_rollback_after_a_cut_trial_pass_sets_a_later_format_settings_file_aside(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_image_harness import SETTINGS_VERSION, settings_file
+        folder = "/" + IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        running = b"DSUT" + bytes((TRIAL_RUNNING, 0, TRIAL_RUNNING ^ 0x5A, 1))
+        volume.add_file("trial.bin", running.ljust(512, b"\0"), directory=IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0), directory=IDENTITY.data_directory)
+        marked = self.session(volume=volume)
+        self.assertEqual(marked.run_to_home_screen(), "condition met")
+        self.assertTrue(marked.fat().exists(folder + "/continuity.bin"))
+        lba = next(iter(marked.file_sectors(folder + "/settings.bin")))
+        later = bytearray(marked.disk.read(lba, 1))
+        later[4] = SETTINGS_VERSION + 1
+        marked.disk.write(lba, bytes(later))
+        rolled = b"DSUT" + bytes((TRIAL_ROLLED_BACK, 0, TRIAL_ROLLED_BACK ^ 0x5A, 1))
+        marked.disk.write(next(iter(marked.file_sectors(self.trial_path()))), rolled.ljust(512, b"\0"))
+        restored = self.start(marked, self.image)
+        machine = restored.machine
+        settles = machine.trace("user_state_module_settle")
+        machine.answer_waits_for_key(1)
+        self.assertEqual(machine.run(until=lambda: settles, until_ms=self.session_module.FRAME_LIMIT_MS),
+                         "condition met")
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        self.assert_healthy(restored)
+        reader = restored.fat()
+        self.assertTrue(reader.exists(folder + "/newer/settings.bin"))
+        self.assertEqual(reader.read(folder + "/newer/settings.bin")[4], SETTINGS_VERSION + 1)
+        if reader.exists(folder + "/settings.bin"):
+            self.assertNotEqual(reader.read(folder + "/settings.bin")[:5], bytes(later[:5]))
+        self.assertIsNone(self.trial_record(restored))
 
     def test_the_build_restored_by_a_rollback_loads_the_headphone_profile(self):
         from test_16_extension import headphone_bank

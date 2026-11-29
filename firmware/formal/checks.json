@@ -3612,6 +3612,19 @@
         "timeout": 1800,
         "property": "RollbackWitness"
       },
+      "update_three_interruptions": {
+        "spec": "UpdateRollback.tla",
+        "config": "UpdateRollbackThreeCuts.cfg",
+        "expect": "passed",
+        "timeout": 1800
+      },
+      "update_three_interruptions_before": {
+        "spec": "UpdateRollback.tla",
+        "config": "UpdateRollbackThreeCutsBefore.cfg",
+        "expect": "violated",
+        "timeout": 1800,
+        "property": "RestoredBuildCanSave"
+      },
       "update_witness_postpone": {
         "spec": "UpdateRollback.tla",
         "config": "UpdateRollbackWitnessPostpone.cfg",
