@@ -27,29 +27,36 @@ Color frame_overlay_background(void)
     return COLOR_RGB(0, 0, 0);
 }
 
-static void append_milliseconds(StringBuilder *builder, const char *prefix, uint32_t microseconds)
+typedef struct OverlayLine {
+    const char *pattern;
+    const uint32_t *values;
+    uint32_t unit;
+} OverlayLine;
+
+__attribute__((noinline)) static void format_line(OverlayLine line, char *text, size_t capacity)
 {
-    string_builder_append(builder, prefix);
-    string_builder_append_unsigned(builder, (microseconds + MICROSECONDS_PER_MILLISECOND / 2) /
-                                                MICROSECONDS_PER_MILLISECOND);
+    StringBuilder builder = string_builder_make(text, capacity);
+    for (const char *at = line.pattern; *at != '\0'; at++) {
+        if (*at == '#') {
+            string_builder_append_unsigned(&builder, (*line.values++ + line.unit / 2) / line.unit);
+        } else {
+            string_builder_append_char(&builder, *at);
+        }
+    }
 }
 
 void frame_overlay_format(FrameBreakdown breakdown, char *text, size_t capacity)
 {
-    StringBuilder builder = string_builder_make(text, capacity);
-    append_milliseconds(&builder, "", breakdown.total_us);
-    append_milliseconds(&builder, " u", breakdown.update_us);
-    append_milliseconds(&builder, " d", breakdown.draw_us);
-    append_milliseconds(&builder, " s", breakdown.send_us);
+    uint32_t values[] = {breakdown.total_us, breakdown.update_us, breakdown.draw_us,
+                         breakdown.send_us};
+    format_line((OverlayLine){"# u# d# s#", values, MICROSECONDS_PER_MILLISECOND}, text, capacity);
 }
 
 void frame_overlay_format_parts(const uint32_t *parts_us, char *text, size_t capacity)
 {
-    static const char *const PREFIXES[DRAW_PART_COUNT] = {"c", " r", " t", " b", " h", " a"};
-    StringBuilder builder = string_builder_make(text, capacity);
-    for (int part = 0; part < DRAW_PART_COUNT; part++) {
-        append_milliseconds(&builder, PREFIXES[part], parts_us[part]);
-    }
+    _Static_assert(DRAW_PART_COUNT == 6, "one pattern mark per draw part");
+    format_line((OverlayLine){"c# r# t# b# h# a#", parts_us, MICROSECONDS_PER_MILLISECOND}, text,
+                capacity);
 }
 
 static uint32_t share_percent(uint32_t part, uint32_t whole)
@@ -59,32 +66,21 @@ static uint32_t share_percent(uint32_t part, uint32_t whole)
 
 void frame_overlay_format_audio(HalAudioStats stats, char *text, size_t capacity)
 {
-    StringBuilder builder = string_builder_make(text, capacity);
-    string_builder_append(&builder, "b");
-    string_builder_append_unsigned(&builder, stats.buffered_ms);
-    string_builder_append(&builder, " x");
-    string_builder_append_unsigned(&builder, stats.underruns);
-    string_builder_append(&builder, " o");
-    string_builder_append_unsigned(&builder, stats.output_underruns);
-    string_builder_append(&builder, " L");
-    string_builder_append_unsigned(&builder, share_percent(stats.busy_us, stats.elapsed_us));
-    string_builder_append(&builder, "%");
+    uint32_t values[] = {stats.buffered_ms, stats.underruns, stats.output_underruns,
+                         share_percent(stats.busy_us, stats.elapsed_us)};
+    format_line((OverlayLine){"b# x# o# L#%", values, 1}, text, capacity);
 }
 
-static void append_average_and_longest(StringBuilder *builder, const char *prefix,
-                                       uint32_t total_us, uint32_t blocks, uint32_t longest_us)
+static uint32_t average(uint32_t total_us, uint32_t blocks)
 {
-    append_milliseconds(builder, prefix, blocks == 0 ? 0 : total_us / blocks);
-    append_milliseconds(builder, "/", longest_us);
+    return blocks == 0 ? 0 : total_us / blocks;
 }
 
 void frame_overlay_format_block_times(HalAudioStats stats, char *text, size_t capacity)
 {
-    StringBuilder builder = string_builder_make(text, capacity);
-    append_average_and_longest(&builder, "d", stats.decode_total_us, stats.blocks,
-                               stats.decode_max_us);
-    append_average_and_longest(&builder, " c", stats.read_total_us, stats.blocks,
-                               stats.read_max_us);
+    uint32_t values[] = {average(stats.decode_total_us, stats.blocks), stats.decode_max_us,
+                         average(stats.read_total_us, stats.blocks), stats.read_max_us};
+    format_line((OverlayLine){"d#/# c#/#", values, MICROSECONDS_PER_MILLISECOND}, text, capacity);
 }
 
 __attribute__((noinline)) static void draw_line(Canvas *canvas, const Font *font, Point line,
