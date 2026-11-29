@@ -17,7 +17,11 @@ enum {
     CHARGE_FULL_HOLD_MS = 2000,
     CHARGE_FULL_MIN_MILLIVOLTS = 4050,
     CHARGE_FULL_RAIL_MILLIVOLTS = 4300,
-    CHARGE_FULL_CELL_MILLIVOLTS = 4100
+    CHARGE_FULL_CELL_MILLIVOLTS = 4100,
+    CHARGE_PLATEAU_BAND_MILLIVOLTS = 6,
+    CHARGE_PLATEAU_MS = 120000,
+    CHARGE_TOPPING_STEP_MS = 80000,
+    BATTERY_FULL_STEP_MS = 3000
 };
 
 typedef struct BatteryGauge {
@@ -44,7 +48,6 @@ typedef struct BatteryDisplay {
 
 void battery_display_init(BatteryDisplay *display);
 uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool usb_power);
-void battery_display_show_full(BatteryDisplay *display);
 
 typedef enum ChargeState {
     CHARGE_ON_BATTERY,
@@ -65,11 +68,18 @@ typedef struct ChargeTracker {
     bool full;
     uint32_t usb_since_ms;
     uint32_t high_since_ms;
-    uint32_t cell_millivolts;
+    uint32_t plateau_millivolts;
+    uint32_t plateau_since_ms;
+    uint32_t topping_since_ms;
+    uint32_t checked_ms;
+    bool pin_low_seen;
 } ChargeTracker;
 
 void charge_tracker_init(ChargeTracker *tracker);
 ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading);
+
+uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
+                              const ChargeTracker *tracker, ChargeState state);
 
 typedef struct BatteryCareReading {
     bool usb_power;

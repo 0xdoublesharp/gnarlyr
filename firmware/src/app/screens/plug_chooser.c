@@ -65,9 +65,29 @@ const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
     return plug_chooser_row_line(chooser, chooser->list.selected, line);
 }
 
+const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note)
+{
+    if (chooser->paused && chooser->screen.header_status == NULL) {
+        return i18n_text(STR_PLUG_PAUSED);
+    }
+    PlugMode saved = chooser->config.state.saved;
+    if (chooser->config.state.place == PLUG_PLACE_SETTINGS || saved == PLUG_MODE_ASK) {
+        return NULL;
+    }
+    StringBuilder text = string_builder_make(note->text, sizeof note->text);
+    i18n_format_text(&text, STR_PLUG_ALWAYS, i18n_text(plug_mode_name(saved)));
+    return note->text;
+}
+
 bool plug_chooser_has_footer(const PlugChooser *chooser)
 {
     return chooser->config.state.place != PLUG_PLACE_SETTINGS;
+}
+
+bool plug_chooser_hold_saves(const PlugChooser *chooser)
+{
+    PlugMode mode = selected_mode(chooser);
+    return plug_chooser_has_footer(chooser) && mode != PLUG_MODE_ASK && mode != PLUG_MODE_FULL_ONCE;
 }
 
 static int row_count(const void *context)
@@ -251,6 +271,19 @@ static Rect title_area(const PlugChooser *chooser, Rect body)
                   lines * font_line_height(font)};
 }
 
+static int note_height(const PlugChooser *chooser, int width)
+{
+    PlugLine scratch;
+    const char *note = plug_chooser_note(chooser, &scratch);
+    if (note == NULL) {
+        return 0;
+    }
+    const Theme *theme = chooser->config.theme;
+    return label_wrap_count(theme->fonts.small, note, width + theme->metrics.padding) *
+               small_line(theme) +
+           theme->metrics.padding / 2;
+}
+
 static void lay_out_tall(PlugChooser *chooser, Rect body)
 {
     const Theme *theme = chooser->config.theme;
@@ -259,7 +292,7 @@ static void lay_out_tall(PlugChooser *chooser, Rect body)
     Rect title = title_area(chooser, body);
     int top = title.y + title.height + pad / 2;
     int line = TALL_LINE_ROWS * small_line(theme) + pad;
-    int art = ART_HALF_ROWS * theme->metrics.row_height / 2;
+    int art = ART_HALF_ROWS * theme->metrics.row_height / 2 + note_height(chooser, width);
     int room = body.y + body.height - top - art - pad / 2 - line;
     int cue = small_line(theme);
     int region = fit_rows(chooser, body.width, (RowRoom){room, room - cue});
@@ -557,14 +590,17 @@ static void draw_body(const PlugChooser *chooser, Canvas *canvas)
                          theme->colors.divider);
     }
     Rect art = layout->art;
-    if (chooser->paused && chooser->screen.header_status == NULL) {
-        const char *paused = i18n_text(STR_PLUG_PAUSED);
-        int height = label_wrap_count(theme->fonts.small, paused, art.width) * small_line(theme);
-        art.height -= height + theme->metrics.padding / 2;
-        label_draw_paragraph(
-            canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-            (Label){{art.x, art.y + art.height + theme->metrics.padding / 2, art.width, height},
-                    paused});
+    PlugLine scratch;
+    const char *note = plug_chooser_note(chooser, &scratch);
+    if (note != NULL) {
+        int pad = theme->metrics.padding;
+        Rect words = {art.x - pad / 2, 0, art.width + pad, 0};
+        words.height = label_wrap_count(theme->fonts.small, note, words.width) * small_line(theme);
+        art.height -= words.height + pad / 2;
+        words.y = art.y + art.height + pad / 2;
+        label_draw_paragraph(canvas,
+                             (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+                             (Label){words, note});
     }
     plug_art_draw(canvas, theme, art, selected_mode(chooser));
 }
@@ -582,8 +618,13 @@ static void draw(void *context, Canvas *canvas)
     draw_rows(chooser, canvas);
     draw_cue(chooser, canvas);
     draw_line(chooser, canvas);
-    if (plug_chooser_has_footer(chooser)) {
-        footer_hints_draw(canvas, theme, plug_chooser_layout(chooser).footer, ALWAYS_FOOTER);
+    Rect footer = plug_chooser_layout(chooser).footer;
+    if (plug_chooser_hold_saves(chooser)) {
+        footer_hints_draw(canvas, theme, footer, ALWAYS_FOOTER);
+    } else if (plug_chooser_has_footer(chooser)) {
+        canvas_fill_rect(canvas, footer, theme->colors.header_background);
+        canvas_fill_rect(canvas, (Rect){footer.x, footer.y, footer.width, 1},
+                         theme->colors.divider);
     }
 }
 

@@ -873,6 +873,17 @@ class Machine:
 
         self.hook_symbol(name, replaced)
 
+    def skip_at(self, address, size=2):
+        hdr = self._native_header
+        write_reg = self.write_register
+
+        def skipped():
+            if hdr is not None:
+                hdr.pending_insns = 0
+            write_reg(UC_ARM_REG_PC, (address + size) | 1)
+
+        self.add_address_hook(address, skipped)
+
     def current_pc(self):
         return self.read_register(UC_ARM_REG_PC)
 

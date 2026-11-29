@@ -8,7 +8,8 @@ enum {
     PANEL_ECHO_MADCTL = 0x28,
     PANEL_MADCTL_SWAP = 0x20,
     PANEL_MADCTL_MIRROR_X = 0x40,
-    PANEL_MADCTL_MIRROR_Y = 0x80
+    PANEL_MADCTL_MIRROR_Y = 0x80,
+    PANEL_PARAMETER_COUNT_SHIFT = 8
 };
 
 typedef enum PanelRotation {
@@ -39,3 +40,4 @@ void panel_sleep(const PanelBus *bus);
 void panel_wake(const PanelBus *bus);
 void panel_set_rotation(const PanelBus *bus, PanelRotation rotation);
 void panel_begin_write(const PanelBus *bus, PanelWindow window);
+void panel_send_command(const PanelBus *bus, uint32_t command, uint32_t parameters);

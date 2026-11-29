@@ -582,6 +582,19 @@ static void a_pass_without_a_new_build_or_a_request_touches_nothing(void)
     CHECK(find_data(USER_STATE_INTERNAL, "newer/", "settings.bin") == NULL);
 }
 
+static void a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark(void)
+{
+    reset();
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-restored", 0, mark->bytes);
+    settings_file("", 2);
+    FakeFile later = *find_data(USER_STATE_INTERNAL, "", "settings.bin");
+    CHECK(user_state_run(&IO, "build-restored", true));
+    CHECK(find_data(USER_STATE_INTERNAL, "", "settings.bin") == NULL);
+    CHECK(same_file(&later, find_data(USER_STATE_INTERNAL, "newer/", "settings.bin")));
+    CHECK(find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) == NULL);
+}
+
 static void a_continuity_pass_run_again_after_a_cut_changes_nothing(void)
 {
     reset();
@@ -638,6 +651,7 @@ int main(void)
         TEST_CASE(a_first_run_only_writes_the_mark),
         TEST_CASE(a_failed_backup_keeps_the_previous_build_mark_for_a_retry),
         TEST_CASE(a_pass_without_a_new_build_or_a_request_touches_nothing),
+        TEST_CASE(a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark),
         TEST_CASE(a_continuity_pass_run_again_after_a_cut_changes_nothing),
         TEST_CASE(a_bad_restore_request_reports_failure_and_is_cleared),
     };
