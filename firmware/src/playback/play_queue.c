@@ -277,7 +277,8 @@ bool play_queue_step(const PlayQueue *queue, PlayQueueCursor from, int direction
     return true;
 }
 
-bool play_queue_neighbor(const PlayQueue *queue, int direction, bool wrap, PlayQueueCursor *result)
+__attribute__((noinline)) bool play_queue_neighbor(const PlayQueue *queue, int direction, bool wrap,
+                                                   PlayQueueCursor *result)
 {
     return play_queue_step(queue, queue->cursor, direction, wrap, result);
 }
