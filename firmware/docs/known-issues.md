@@ -93,6 +93,8 @@ Also unchecked on a player by this project: confirming a trial after a session w
 - **USB code damaged in both slots.** The USB overlay is stored in both firmware slots. If it were damaged in both while the main code stayed intact, USB storage would be unavailable ("USB missing: reinstall update") and recovery would be through maskrom only.
 - **Language packs must fit the 18 KiB language window.** A pack's resident block plus its largest module segment must fit; the file itself may be larger. The glyph cache keeps 64 packed glyphs; built-in ASCII bypasses it. Additional script coverage still depends on the selected fonts.
 
+- **Tearing while the picture moves.** Slides, scrolling and other motion can show a diagonal tear, because picture writes are not timed to the panel's refresh. Whether the panel's tearing-effect signal can be read on this board is not known; [hardware.md](hardware.md) (Display and keys) describes what is known and the player check that would settle it.
+
 - **Text right after an install.** Until the restart, every screen uses the built-in 16 px font, which is ASCII only: accented and Cyrillic letters show as `?`.
 
 ## Installing
