@@ -143,23 +143,21 @@ HalBattery hal_power_battery(void)
     bool disabled = usb_power && usb_supply_known && (usb_supply_on & 1u) == 0;
     bool status_high = charge_status_high();
     uint32_t recent = battery_gauge_recent_millivolts(&gauge);
-    ChargeState state =
-        charge_tracker_update(&charge, (ChargeReading){.usb_power = usb_power,
-                                                       .status_high = status_high,
-                                                       .millivolts = recent,
-                                                       .now_ms = hal_clock_milliseconds()});
+    uint32_t now_ms = hal_clock_milliseconds();
+    ChargeState state = charge_tracker_update(&charge, (ChargeReading){.usb_power = usb_power,
+                                                                       .status_high = status_high,
+                                                                       .millivolts = recent,
+                                                                       .now_ms = now_ms});
     bool charging = !disabled && state == CHARGE_CHARGING;
     if (!battery_gauge_known(&gauge)) {
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};
     }
-    uint8_t percent = BATTERY_FULL_PERCENT;
-    if (state == CHARGE_FULL && !disabled) {
-        battery_display_show_full(&board_power_display);
-    } else {
-        bool current_flowing = charging && !status_high;
-        percent = battery_display_update(&board_power_display,
-                                         battery_gauge_percent(&gauge, current_flowing), usb_power);
-    }
+    uint8_t percent = battery_shown_percent(&board_power_display, &gauge, &charge,
+                                            (BatteryShowing){.state = state,
+                                                             .status_high = status_high,
+                                                             .usb_power = usb_power,
+                                                             .disabled = disabled,
+                                                             .now_ms = now_ms});
     return (HalBattery){.known = true,
                         .percent = percent,
                         .charge_disabled = disabled,
