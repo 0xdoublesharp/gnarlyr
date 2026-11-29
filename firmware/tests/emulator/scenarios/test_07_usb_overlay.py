@@ -50,18 +50,23 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 
-    def test_a_damaged_usb_overlay_in_slot_1_is_replaced_by_the_copy_in_slot_2(self):
+    def test_the_usb_overlay_in_slot_2_can_repair_slot_1_from_the_update_file(self):
         session = self.session(files=[(IDENTITY.update_file, self.image, None)], vbus=True)
         session.damage_usb_overlay("slot_1")
-        machine = session.machine
-        machine.note("updater_check")
-        session.run_to_first_frame()
-        self.assertEqual(session.run_through_update_check(),
-                         "reached usb_session_storage_changed")
-        self.assertEqual(machine.reached["updater_check"], 1)
+        self.assertEqual(self.boot_until_waiting_for_key(session), "reached board_wait_for_power_hold")
+        self.assertEqual(session.machine.reached["updater_check"], 1)
+        self.assertEqual(session.machine.reached["trial_module_install"], 1)
         self.assertTrue(session.usb_overlay_reads("slot_1"))
         self.assertTrue(session.usb_overlay_reads("slot_2"))
-        self.assert_only_the_user_volume_changed(session)
+        self.assertFalse(session.file_exists(IDENTITY.update_file))
+        payload = self.image[:self.session_module.SLOT_BYTES]
+        self.assertEqual(session.slot_image("slot_1"), payload)
+        self.assertEqual(session.slot_image("slot_2"), payload)
+        slot_1 = session.layout["slot_1"]
+        slot_1_end = slot_1 + self.session_module.SLOT_BYTES // 512
+        for _, lba, count in session.card.writes:
+            if lba < session.layout["volume_start"]:
+                self.assertTrue(slot_1 <= lba and lba + count <= slot_1_end, (lba, count))
         self.assert_healthy(session)
 
     def test_without_intact_usb_code_the_session_says_so_and_nothing_from_it_runs(self):

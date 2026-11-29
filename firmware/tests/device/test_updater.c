@@ -8,6 +8,7 @@
 
 enum {
     IMAGE_SIZE = 0x500004,
+    USB_OVERLAY_PAYLOAD_OFFSET = 0x43C010,
     FW_SIZE = 0x44C000,
     FW_END = 0x500000,
     FW_SECTORS = FW_END / 512,
@@ -255,6 +256,20 @@ static void the_installed_image_is_recognised(void)
     CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
 }
 
+static void a_change_beyond_resident_code_is_recognised(void)
+{
+    uint8_t *image = valid_image(1);
+    reset(image, IMAGE_SIZE);
+    memcpy(storage.sectors + (size_t)SLOT_1 * 512, image, FW_END);
+    UpdateStorage storage_target = target();
+    UpdateFile update = source();
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+
+    image[USB_OVERLAY_PAYLOAD_OFFSET] ^= 1;
+    seal(image);
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target));
+}
+
 static void installing_fills_both_slots_with_the_image(void)
 {
     uint8_t *image = valid_image(2);
@@ -452,6 +467,7 @@ int main(void)
         TEST_CASE(an_image_that_does_not_fit_a_slot_is_invalid),
         TEST_CASE(images_that_could_not_boot_are_invalid),
         TEST_CASE(the_installed_image_is_recognised),
+        TEST_CASE(a_change_beyond_resident_code_is_recognised),
         TEST_CASE(the_image_in_slot_1_is_installed_whatever_slot_2_holds),
         TEST_CASE(installing_fills_both_slots_with_the_image),
         TEST_CASE(each_slot_is_invalidated_first_and_completed_last),

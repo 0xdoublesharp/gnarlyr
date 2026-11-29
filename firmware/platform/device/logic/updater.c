@@ -190,16 +190,14 @@ static bool chunk_matches_slot(const UpdateFile *file, const UpdateStorage *stor
            same_bytes(source_chunk, target_chunk, CHUNK_WORDS);
 }
 
-static bool matches_installed(const UpdateFile *file, const UpdateStorage *storage,
-                              uint32_t fw1_end)
+static bool matches_installed(const UpdateFile *file, const UpdateStorage *storage)
 {
-    uint32_t used_chunks = (fw1_end + UPDATER_CHUNK_BYTES - 1) / UPDATER_CHUNK_BYTES;
-    for (uint32_t chunk = 0; chunk < used_chunks; chunk++) {
+    for (uint32_t chunk = 0; chunk < CHUNK_COUNT; chunk++) {
         if (!chunk_matches_slot(file, storage, storage->slot_1, chunk)) {
             return false;
         }
     }
-    return chunk_matches_slot(file, storage, storage->slot_1, FW_SIZE / UPDATER_CHUNK_BYTES);
+    return true;
 }
 
 static void find_markers(ModelScan *scan, const uint8_t *bytes, uint32_t length)
@@ -299,7 +297,7 @@ CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage 
         !header_copy_matches(file, prefix, FW_SIZE) || !layout_is_bootable(file, bytes)) {
         return UPDATE_INVALID;
     }
-    if (matches_installed(file, storage, bytes_le32(bytes + FW1_END_OFFSET))) {
+    if (matches_installed(file, storage)) {
         return UPDATE_ALREADY_INSTALLED;
     }
     return crc_is_valid(file, FW_END, NULL) ? UPDATE_VALID : UPDATE_INVALID;
