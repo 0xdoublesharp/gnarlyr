@@ -591,6 +591,15 @@ static const Settings *preview_settings(void)
             return screens->preview_settings(screens, true);
         }
     }
+    QuickSettingsScreen *quick = &app.screens.modules.equalizer.quick_settings;
+    if (quick->values_title == STR_BRIGHTNESS && top_screen() == &quick->values.screen) {
+        uint8_t level = (uint8_t)(quick->values.list.selected + SETTINGS_BRIGHTNESS_MIN);
+        uint8_t shown = quick->previewed != 0 ? quick->previewed : app.settings.settings.brightness;
+        if (level != shown) {
+            quick->previewed = level;
+            hal_display_set_brightness(level);
+        }
+    }
     return &app.settings.settings;
 }
 
@@ -961,7 +970,8 @@ static bool apply_action(ScreenAction action, uint32_t now_ms)
     EqualizerUi *equalizer = &app.screens.modules.equalizer;
     bool eq_screen = top_screen() == &equalizer->browser.choice.screen ||
                      top_screen() == &equalizer->graphic.screen ||
-                     top_screen() == &equalizer->parametric.screen;
+                     top_screen() == &equalizer->parametric.screen ||
+                     top_screen() == &equalizer->quick_settings.values.screen;
     if ((top_screen() == &app.screens.modules.settings.settings.choice.screen || eq_screen) &&
         (action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT ||
          (next != NULL && next != top_screen()))) {

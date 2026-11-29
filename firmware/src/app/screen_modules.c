@@ -4,6 +4,7 @@
 
 #include "app_screens.h"
 #include "default_theme.h"
+#include "hal/display.h"
 #include "hal/system.h"
 #include "modules/modules.h"
 
@@ -73,8 +74,19 @@ static void cancel_settings_previews(AppScreens *screens)
     }
 }
 
+static void cancel_quick_preview(AppScreens *screens)
+{
+    QuickSettingsScreen *quick = &screens->modules.equalizer.quick_settings;
+    quick->values_title = 0;
+    if (quick->previewed != 0) {
+        quick->previewed = 0;
+        hal_display_set_brightness(screens->context.settings->settings.brightness);
+    }
+}
+
 static void cancel_equalizer_previews(AppScreens *screens)
 {
+    cancel_quick_preview(screens);
     if ((screens->bound_modules & (1u << SCREEN_MODULE_EQUALIZER)) == 0) {
         return;
     }
