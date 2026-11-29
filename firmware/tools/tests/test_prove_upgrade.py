@@ -171,13 +171,13 @@ class TrialRuleTests(unittest.TestCase):
         self.assertEqual(machine.power_key_released_at_ms,
                          prove_upgrade.SETTLE_MS + prove_upgrade.POWER_HOLD_MS)
 
-    def test_a_changed_record_on_an_empty_battery_is_rejected(self):
+    def test_a_changed_record_on_a_low_battery_is_rejected(self):
         session = SimpleNamespace(machine=SimpleNamespace(faults=[]))
         with mock.patch.object(prove_upgrade, "trial_record",
                                return_value=(prove_upgrade.TRIAL_RUNNING, 0)):
-            with self.assertRaisesRegex(ValueError, "empty battery"):
+            with self.assertRaisesRegex(ValueError, "low battery"):
                 prove_upgrade.record_after(session, prove_upgrade.TRIAL_LIMIT,
-                                           "A start on an empty battery changed the trial record")
+                                           "A start on a low battery changed the trial record")
 
 
 class BuiltImageTests(unittest.TestCase):

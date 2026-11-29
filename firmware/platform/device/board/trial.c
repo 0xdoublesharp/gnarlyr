@@ -11,6 +11,7 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/seam.h"
+#include "device/battery_gauge.h"
 #include "device/fat.h"
 #include "device/key_ladder.h"
 #include "device/slot_copy.h"
@@ -148,22 +149,20 @@ static bool count_start(UsbTrial *trial, uint32_t *sector)
     return true;
 }
 
-void board_trial_boot(bool battery_empty)
+bool board_trial_boot(uint32_t charge)
 {
-    if (battery_empty) {
-        return;
+    if (battery_boot_cutoff(charge, false)) {
+        return true;
     }
     UsbTrial *trial = &usb_session_shared()->trial;
     uint32_t sector[SECTOR_WORDS];
     trial->record_lba = record_locate(internal_volume_mount());
     if (trial->record_lba == 0 || !emmc_volume_read(NULL, trial->record_lba, 1, sector) ||
         count_start(trial, sector)) {
-        return;
+        return false;
     }
     const TrialBootModuleEntry *entry = boot_module();
-    if (entry != NULL) {
-        entry->start(usb_session_shared(), copy_buffer(), battery_empty);
-    }
+    return entry != NULL && entry->start(usb_session_shared(), copy_buffer(), charge);
 }
 
 CORE_SEAM void headphone_store_load(HeadphoneStore *store)

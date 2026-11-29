@@ -53,6 +53,7 @@ DARK_RUN_MS = 6000
 DARK_LONG_MS = 30000
 LOW_BATTERY_ADC = 700
 EMPTY_BATTERY_ADC = 600
+LOW_MARGIN_ADC = 717
 BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
                        bytes(38 * 5 + 1))
 
@@ -679,14 +680,14 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(trial.changed_sectors(), [])
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
 
-    def empty_starts_to_the_limit(self, newer):
+    def empty_starts_to_the_limit(self, newer, adc=EMPTY_BATTERY_ADC):
         session = self.install_on_trial(newer)
         for attempt in (1, 2, TRIAL_LIMIT):
             session = self.start(session, newer)
             self.assertEqual(session.run_to_first_frame(), "condition met")
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         waiting = self.start(session, newer)
-        waiting.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        waiting.machine.adc_battery_value = adc
         self.switch_off_at_power_cut(waiting, LIT_LIMIT_MS)
         self.assertEqual(self.firmware_writes(waiting, "slot_1"), [])
         self.assertEqual(waiting.slot_image("slot_1"), self.slot_bytes(newer))
@@ -697,6 +698,12 @@ class EchoImageTest(EchoImageHarness):
     def test_a_due_rollback_waits_on_an_empty_battery_and_runs_once_charged(self):
         newer = self.newer_image()
         self.assert_rolled_back_from(self.empty_starts_to_the_limit(newer), newer)
+
+    def test_a_due_rollback_waits_below_a_fifth_of_the_charge_and_runs_once_charged(self):
+        newer = self.newer_image()
+        waiting = self.empty_starts_to_the_limit(newer, LOW_MARGIN_ADC)
+        self.assertGreater(waiting.panel.painted_pixels(), 0)
+        self.assert_rolled_back_from(waiting, newer)
 
     def test_a_due_rollback_waits_on_an_empty_battery_and_runs_on_a_cable(self):
         newer = self.newer_image()

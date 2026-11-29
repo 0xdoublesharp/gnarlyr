@@ -24,6 +24,7 @@ SWITCH_OFF_MS = 8000
 POWER_CUT_MS = 5000
 SESSION_MS = 40000
 EMPTY_BATTERY_ADC = 600
+LOW_MARGIN_ADC = 717
 
 
 def require(condition, message):
@@ -312,15 +313,15 @@ def prove_trial_rules(state, new):
     return True
 
 
-def prove_rollback_waits(session, new):
+def prove_rollback_waits(session, new, adc):
     waiting = candidate_session(new, reuse=session)
-    waiting.machine.adc_battery_value = EMPTY_BATTERY_ADC
+    waiting.machine.adc_battery_value = adc
     reach_power_cut(waiting, SWITCH_OFF_MS)
     no_faults(waiting)
-    require(not verify_permitted(waiting), "A rollback ran on an empty battery")
+    require(not verify_permitted(waiting), "A rollback ran on a low battery")
     require(not waiting.card.writes and not waiting.changed_sectors(),
-            "A start on an empty battery wrote to storage")
-    record_after(waiting, TRIAL_LIMIT, "A start on an empty battery changed the trial record")
+            "A start on a low battery wrote to storage")
+    record_after(waiting, TRIAL_LIMIT, "A start on a low battery changed the trial record")
     return waiting
 
 
@@ -331,7 +332,8 @@ def prove_rollback(state, old, new, older):
         require(session.run_to_first_frame() == "condition met", "Trial image did not boot")
         require(trial_record(session) == (TRIAL_RUNNING, attempt), "Trial start was not counted")
     if has_trial_rules(new):
-        session = prove_rollback_waits(session, new)
+        for adc in (EMPTY_BATTERY_ADC, LOW_MARGIN_ADC):
+            session = prove_rollback_waits(session, new, adc)
     session = candidate_session(new, reuse=session)
     require(session.run_until_reset() == "system reset requested", "Trial was not rolled back")
     healthy(session)

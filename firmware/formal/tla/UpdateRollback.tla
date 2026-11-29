@@ -21,7 +21,7 @@ Missing == [by |-> "MISSING", fmt |-> 0]
 Torn == [by |-> "TORN", fmt |-> 0]
 Absent == [by |-> "NONE", fmt |-> 0]
 Fresh == [att |-> 0, charged |-> FALSE, due |-> FALSE, trial |-> FALSE, promoting |-> FALSE,
-          settle |-> FALSE, rolledback |-> FALSE, low |-> FALSE, counted |-> FALSE,
+          settle |-> FALSE, rolledback |-> FALSE, battery |-> "ok", counted |-> FALSE,
           ejected |-> FALSE, flashed |-> FALSE, unplugged |-> FALSE]
 
 VARIABLES
@@ -111,33 +111,35 @@ PowerOn ==
          ELSE IF RomFallsBack /\ Valid(2)
            THEN /\ run' = [slot |-> 2, img |-> slot[2].hdr] /\ Goto("count")
            ELSE /\ Goto("dead") /\ UNCHANGED run
-    /\ \E low \in IF cuts < MaxCuts THEN BOOLEAN ELSE {FALSE} :
-          /\ m' = [Fresh EXCEPT !.low = low]
-          /\ cuts' = IF low THEN cuts + 1 ELSE cuts
+    /\ \E battery \in IF cuts < MaxCuts THEN {"ok", "short", "empty"} ELSE {"ok"} :
+          /\ m' = [Fresh EXCEPT !.battery = battery]
+          /\ cuts' = IF battery = "ok" THEN cuts ELSE cuts + 1
     /\ sess' = FALSE
     /\ UNCHANGED <<disk, store, bks, cp, copies, fixed, ghost>>
 
+Stopped == m.battery = "empty" \/ (m.battery = "short" /\ rec.st = "RUNNING" /\ rec.att >= Limit)
+
 Count ==
     /\ pc = "count"
-    /\ CASE m.low ->
+    /\ CASE Stopped ->
               /\ Goto("off") /\ UNCHANGED <<rec, m, cp>>
-         [] ~m.low /\ rec.st = "RUNNING" /\ rec.att < Limit ->
+         [] ~Stopped /\ rec.st = "RUNNING" /\ rec.att < Limit ->
               /\ rec' = [rec EXCEPT !.att = rec.att + 1]
               /\ m' = [m EXCEPT !.att = rec.att + 1, !.charged = TRUE, !.due = TRUE,
                                 !.trial = TRUE, !.settle = TRUE]
               /\ Goto("pass") /\ UNCHANGED cp
-         [] ~m.low /\ rec.st = "ROLLED_BACK" ->
+         [] ~Stopped /\ rec.st = "ROLLED_BACK" ->
               /\ rec' = IF FixRecordAfterPass THEN rec ELSE NoRecord
               /\ m' = [m EXCEPT !.rolledback = TRUE, !.settle = TRUE]
               /\ Goto("pass") /\ UNCHANGED cp
-         [] ~m.low /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ Valid(2) ->
+         [] ~Stopped /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ Valid(2) ->
               /\ StartCopy(1, slot[2].hdr, slot[2].ovl, "rb_mark", "pass")
               /\ UNCHANGED <<rec, m>>
-         [] ~m.low /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ ~Valid(2) ->
+         [] ~Stopped /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ ~Valid(2) ->
               /\ rec' = NoRecord /\ Goto("pass") /\ UNCHANGED <<m, cp>>
-         [] ~m.low /\ rec.st = "PROMOTING" ->
+         [] ~Stopped /\ rec.st = "PROMOTING" ->
               /\ m' = [m EXCEPT !.promoting = TRUE] /\ Goto("pass") /\ UNCHANGED <<rec, cp>>
-         [] ~m.low /\ rec.st = "NONE" ->
+         [] ~Stopped /\ rec.st = "NONE" ->
               /\ Goto("pass") /\ UNCHANGED <<rec, m, cp>>
     /\ UNCHANGED <<slot, file, both, store, run, sess, bks, env, fixed, ghost>>
 
@@ -439,10 +441,10 @@ RollbackPassDone == pc = "app" => rec.st # "ROLLED_BACK"
 
 NoPromotionUnplugged == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "p_del") => ~m.unplugged
 
-NoRollbackOnEmpty == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "rb_mark") => ~m.low
+NoRollbackOnEmpty == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "rb_mark") => m.battery = "ok"
 
 RollbackWitness == ~AfterRollback
-PostponeWitness == ~(pc = "off" /\ m.low /\ rec.st = "RUNNING" /\ rec.att >= Limit)
+PostponeWitness == ~(pc = "off" /\ m.battery = "short" /\ rec.st = "RUNNING" /\ rec.att >= Limit)
 GivenBackWitness == ~(pc = "app" /\ m.trial /\ m.ejected /\ m.charged)
 PromotionWitness == ~(pc = "p_del")
 ClearWitness == ~(pc = "p_clear")
