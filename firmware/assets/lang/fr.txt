@@ -959,6 +959,13 @@ STR_PLUG_LOW_LINE = Batterie faible : charge d'abord
 STR_PLUG_COUNTDOWN = Charge dans {0} s
 STR_PLUG_ALWAYS = Toujours : {0}
 STR_PLUG_PAUSED = Charge auto en pause
+STR_PLUG_ASK_AGAIN = Demander à chaque fois
+STR_PLUG_ASK_AGAIN_LINE = Au lieu de Toujours : {0}
+STR_PLUG_ASKS = Demandera au branchement
+STR_PLUG_FULL_ONCE = Charger à 100 % cette fois
+STR_PLUG_FULL_ONCE_LINE = Lève la limite de 80 % jusqu'au débranchement.
+STR_PLUG_FULL_ONCE_DONE = Charge à 100 % jusqu'au débranchement
+STR_CHARGE_TO_FULL = Charge jusqu'à 100 %
 STR_USB_STORAGE = Stockage USB
 STR_USB_TRANSFER_STATS = Stats de transfert
 

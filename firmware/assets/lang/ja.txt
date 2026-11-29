@@ -959,6 +959,13 @@ STR_PLUG_LOW_LINE = バッテリー残量わずか: 先に充電
 STR_PLUG_COUNTDOWN = {0}秒後に充電
 STR_PLUG_ALWAYS = 常に: {0}
 STR_PLUG_PAUSED = 自動充電を一時停止
+STR_PLUG_ASK_AGAIN = 毎回確認する
+STR_PLUG_ASK_AGAIN_LINE = 常に: {0} の代わりに
+STR_PLUG_ASKS = 接続時に確認します
+STR_PLUG_FULL_ONCE = 今回は100%まで充電
+STR_PLUG_FULL_ONCE_LINE = 抜くまで80%の上限を解除します。
+STR_PLUG_FULL_ONCE_DONE = 抜くまで100%まで充電します
+STR_CHARGE_TO_FULL = 100%まで充電中
 STR_USB_STORAGE = USBストレージ
 STR_USB_TRANSFER_STATS = 転送統計
 
