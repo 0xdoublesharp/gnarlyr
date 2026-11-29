@@ -50,6 +50,7 @@ POWER_LONG_MS = 2000
 PASS_MS = 1000
 LIT_LIMIT_MS = 8000
 DARK_RUN_MS = 6000
+DARK_LONG_MS = 30000
 LOW_BATTERY_ADC = 700
 EMPTY_BATTERY_ADC = 600
 BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
@@ -523,11 +524,11 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
         self.assertEqual(session.slot_image("slot_1"), self.slot_bytes(newer))
 
-    def run_dark(self, session):
+    def run_dark(self, session, until_ms=DARK_RUN_MS):
         machine = session.machine
         machine.stub_symbol("hal_display_set_power", lambda machine: 0)
         steps = machine.trace("app_step")
-        self.assertEqual(machine.run(until_ms=DARK_RUN_MS), "time limit")
+        self.assertEqual(machine.run(until_ms=until_ms), "time limit")
         self.assertGreater(len(steps), 0)
         self.assertFalse(self.backlight_lit(machine))
         self.assertGreater(len(session.panel.lit_sweeps()), 0)
@@ -542,6 +543,37 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(session.machine.faults, [])
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         self.assert_rolled_back_from(session, newer)
+
+    def test_trial_starts_left_dark_past_twenty_seconds_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            self.run_dark(session, DARK_LONG_MS)
+            self.assertEqual(session.machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def test_a_trial_start_whose_screen_timed_out_still_settles(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_image_harness import settings_file
+        newer = self.newer_image()
+        volume = Fat32Volume()
+        volume.add_file(IDENTITY.update_file, newer)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b7=0), directory=IDENTITY.data_directory)
+        installed = self.session(volume=volume, vbus=True, checkpoint=self.boot_trial_install)
+        self.assertEqual(installed.machine.stop_reason, "reached board_wait_for_power_hold")
+        trial = self.start(installed, newer)
+        machine = trial.machine
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        machine.run(until_ms=SETTLE_MS - PASS_MS)
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        machine.run(until_ms=SETTLE_MS + PASS_MS)
+        self.assert_healthy(trial)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
 
     def test_trial_starts_held_on_power_until_the_restart_count_and_roll_back(self):
         newer = self.newer_image()

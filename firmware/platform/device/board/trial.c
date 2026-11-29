@@ -322,8 +322,8 @@ void board_trial_end(void)
 
 void board_trial_settle(void)
 {
-    if (i18n_attached() && hal_clock_milliseconds() >= UPDATE_TRIAL_SETTLE_MS) {
-        discharge(false);
+    if (hal_clock_milliseconds() >= UPDATE_TRIAL_SETTLE_MS) {
+        board_trial_end();
     }
 }
 
