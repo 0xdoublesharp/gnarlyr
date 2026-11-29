@@ -46,7 +46,7 @@ All sizes are in px.
 - **Scrollbar:** a 4 px thumb inside the list viewport.
 - **Key chip:** a 20 px box.
 - **Footer line:** 24 px. A stacked portrait footer is 48 px.
-- **Compact status bar:** 22 px.
+- **Compact status bar:** 22 px. Its title is 18 px semibold, because the 22 px face's descenders don't fit in its 21 px band. The charge screen keeps the 22 px header.
 - **Battery:** today's 26 × 16 body plus a 3 × 8 nub, 29 × 16 visible. It ends at the 12 px padding and is the same size in every header, at every text size and in portrait.
 - **Secondary text at Large:** stays 16 px.
 
@@ -60,6 +60,8 @@ All sizes are in px.
   - charging;
   - battery.
 - Status icons are 14 px.
+- Status text (volume, queue position, clock, percentage) sits on the title's baseline in the secondary header tone. Adjacent text items stand a full padding apart, and the first item after the title stands two paddings from it.
+- The Compact battery keeps a clear row between its percentage and both its outline and its fill, and the charging bolt ends above the fill.
 - The header never shows ▶. Now Playing shows the play state beside the elapsed time.
 - The battery never leaves the header.
 - The countdown text uses the header-text colour. Only the draining rule under the header uses the accent.
@@ -296,7 +298,7 @@ Screens use colour roles only, so Graphite, Neon Noir, Sunset, Sea Glass, Classi
 | success (not a mockup stylesheet role; the terrain drawing uses it directly) | `success` | Terrain write half |
 | header text | `header_text` | Header title, countdown, key chips |
 | grid | none | Grid depth lines |
-| header text, secondary | none | Header status text, chip outlines, footer verbs |
+| header text, secondary | `header_text` blended over `header_background` at `THEME_HEADER_SECONDARY_ALPHA` | Header status text, chip outlines, footer verbs |
 
 - In the mockups, the selection fill for every theme is `selection_background` mixed 10 % toward `selection_top`.
 - Classic's header is dark, so its header text, countdown and key chips use the header-text roles.

@@ -8822,6 +8822,13 @@ static void menu_does_nothing_while_nothing_plays(void)
     CHECK(title_is("Home"));
 }
 
+static Color status_text_ink(void)
+{
+    const Theme *theme = expected_theme();
+    return color_blend(theme->colors.header_background, theme->colors.header_text,
+                       THEME_HEADER_SECONDARY_ALPHA);
+}
+
 static Rect left_of_battery(void)
 {
     Rect body = status_bar_battery_body(expected_theme());
@@ -8832,7 +8839,7 @@ static void battery_readout_choice_saves_all_three_modes(void)
 {
     start_app_with_library();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY});
-    Color ink = expected_theme()->colors.header_text;
+    Color ink = status_text_ink();
     open_setting(SETTINGS_STATUS_BAR_INDEX);
     CHECK(title_is("Status bar"));
     move_down(STATUS_BAR_BATTERY_PERCENT_INDEX);
@@ -8930,7 +8937,7 @@ static void the_status_bar_shows_the_set_time_and_nothing_without_one(void)
 {
     start_app_with_library();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY});
-    Color ink = expected_theme()->colors.header_text;
+    Color ink = status_text_ink();
     StatusBarState state = {
         .battery_known = true, .battery_percent = HALF_BATTERY, .clock = "09:41"};
     Rect clock = status_bar_clock_area(expected_theme(), state);

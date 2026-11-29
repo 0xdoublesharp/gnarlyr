@@ -3,6 +3,7 @@
 
 #include "core/i18n.h"
 #include "core/utf8.h"
+#include "default_theme.h"
 #include "home_art.h"
 #include "ui/brand_mark.h"
 #include "ui/icons.h"
@@ -130,7 +131,10 @@ static ChargeScreenLayout landscape_layout(const Theme *theme, ChargeScreenLayou
 static Theme charging_theme(const Theme *theme)
 {
     Theme charging = *theme;
-    charging.metrics.header_height = font_line_height(theme->fonts.header) + 2;
+    if (theme->status_bar_compact) {
+        charging.fonts.header = BOARD_THEME.fonts.header;
+    }
+    charging.metrics.header_height = font_line_height(charging.fonts.header) + 2;
     if (theme_is_portrait(theme)) {
         charging.metrics.header_height += font_line_height(theme->fonts.small);
     }
@@ -189,6 +193,8 @@ static void draw_header(const ChargeArt *art)
     } else {
         title.width = text_width(theme->fonts.small, text);
         title.x += name.width - title.width;
+        title.y +=
+            label_baseline(theme->fonts.header, name) - label_baseline(theme->fonts.small, name);
     }
     Color ink = theme->colors.header_text;
     if (!theme_is_portrait(theme)) {

@@ -3,6 +3,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "gfx/text.h"
+#include "ui/header.h"
 #include "ui/icons.h"
 #include "ui/label.h"
 
@@ -65,7 +66,7 @@ static Rect inset(Rect area, int amount)
 
 Rect status_bar_battery_body(const Theme *theme)
 {
-    int height = theme->status_bar_compact ? 18 : theme->metrics.status_icon_size + 2 * FRAME;
+    int height = theme->status_bar_compact ? 19 : theme->metrics.status_icon_size + 2 * FRAME;
     int width = theme->status_bar_compact ? 68 : height * BODY_EIGHTHS / EIGHTHS;
     int right = theme->metrics.screen_width - theme->metrics.padding - nub_width(height);
     return (Rect){right - width, band_top(theme, height), width, height};
@@ -113,15 +114,10 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
                                .sign = state.charging_off ? ICON_PLUG : ICON_BOLT};
 }
 
-static void draw_outline(Canvas *canvas, Rect body, Color color)
+static void draw_outline(Canvas *canvas, const Theme *theme, Rect body, Color color)
 {
-    int border = border_of(body);
-    canvas_fill_rect(canvas, (Rect){body.x, body.y, body.width, border}, color);
-    canvas_fill_rect(canvas, (Rect){body.x, body.y + body.height - border, body.width, border},
-                     color);
-    canvas_fill_rect(canvas, (Rect){body.x, body.y, border, body.height}, color);
-    canvas_fill_rect(canvas, (Rect){body.x + body.width - border, body.y, border, body.height},
-                     color);
+    canvas_fill_rect(canvas, body, color);
+    canvas_fill_rect(canvas, inset(body, border_of(body)), theme->colors.header_background);
 }
 
 typedef struct StatusIcon {
@@ -178,19 +174,20 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
         fill.y = body.y + body.height - 3;
         fill.height = 2;
     }
-    int step = fill.width / SEGMENTS;
-    int bars = (state->battery_percent > FULL_PERCENT ? FULL_PERCENT : state->battery_percent);
-    bars = (bars + FULL_PERCENT / SEGMENTS - 1) / (FULL_PERCENT / SEGMENTS);
-    fill.width = status_bar_battery_fill_width(state->battery_percent, fill.width);
-    draw_outline(canvas, body, look.outline);
+    int step = 0;
+    int bars = 1;
     if (state->segmented) {
+        step = fill.width / SEGMENTS;
+        bars = state->battery_percent > FULL_PERCENT ? FULL_PERCENT : state->battery_percent;
+        bars = (bars + FULL_PERCENT / SEGMENTS - 1) / (FULL_PERCENT / SEGMENTS);
         fill.width = step > 1 ? step - 1 : 1;
-        for (int bar = 0; bar < bars; bar++) {
-            canvas_fill_rect(canvas, fill, look.fill);
-            fill.x += step;
-        }
     } else {
+        fill.width = status_bar_battery_fill_width(state->battery_percent, fill.width);
+    }
+    draw_outline(canvas, theme, body, look.outline);
+    for (int bar = 0; bar < bars; bar++) {
         canvas_fill_rect(canvas, fill, look.fill);
+        fill.x += step;
     }
     int terminal_height = theme->status_bar_compact ? 6 : body.height / 2;
     canvas_fill_rect(canvas,
@@ -205,6 +202,7 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
         }
         body.x += body.width - 14;
         body.width = 12;
+        body.height -= 2;
     }
     if (state->usb_power && !state->hides_charging) {
         draw_bolt(canvas, theme, body, look);
@@ -277,7 +275,8 @@ Rect status_bar_clock_area(const Theme *theme, StatusBarState state)
 {
     Rect body = status_bar_battery_body(theme);
     int width = state.clock != NULL ? text_width(theme->fonts.small, state.clock) : 0;
-    int end = right_group_start(theme, state) - (theme->metrics.padding >> 1);
+    int pad = theme->metrics.padding;
+    int end = right_group_start(theme, state) - (state.percent != NULL ? pad : pad >> 1);
     return (Rect){end - width, body.y, width, body.height};
 }
 
@@ -333,7 +332,8 @@ Rect status_bar_title_area(const Theme *theme, const StatusBarState *state)
 static bool fit_room(const StatusFit *fit)
 {
     int pad = fit->theme->metrics.padding;
-    return fit->start + fit->icons + fit->leading + pad <= fit->end - fit->trailing;
+    int used = fit->icons + fit->leading;
+    return fit->start + used + (used > 0 ? pad : 0) <= fit->end - fit->trailing;
 }
 
 static bool trailing_slot(int slot)
@@ -347,7 +347,7 @@ static bool fit_add(StatusFit *fit, int slot, int width, bool forced)
     StatusFit next = *fit;
     int pad = fit->theme->metrics.padding;
     if (trailing_slot(slot)) {
-        next.trailing += width + (pad >> 1);
+        next.trailing += width + (slot < LOGO_SLOT ? pad : pad >> 1);
     } else if (slot > LOGO_SLOT) {
         next.icons += width + pad;
     } else {
@@ -403,11 +403,13 @@ static void place(const StatusFit *fit, StatusBarLayout *layout)
     }
     place_left(fit, layout);
     int right = fit->end;
+    int gap = pad >> 1;
     for (int index = 0; index < (int)sizeof TRAILING; index++) {
         int slot = TRAILING[index];
         if ((layout->items & (1u << slot)) != 0) {
-            right -= (pad >> 1) + layout->areas[slot].width;
+            right -= gap + layout->areas[slot].width;
             place_slot(theme, layout, slot, right);
+            gap = slot < LOGO_SLOT ? pad : pad >> 1;
         }
     }
 }
@@ -423,7 +425,7 @@ static void fit_slot(StatusFit *fit, StatusBarLayout *layout, int slot, bool for
 static int cluster_start(const Theme *theme, const StatusBarState *state)
 {
     TitleRoom room = title_room(theme, state);
-    return room.left + room.shown + (state->title_width > 0 ? theme->metrics.padding : 0);
+    return room.left + room.shown + (state->title_width > 0 ? 2 * theme->metrics.padding : 0);
 }
 
 CORE_SEAM void status_bar_layout(const Theme *theme, const StatusBarState *state,
@@ -516,7 +518,10 @@ static void draw_text_slot(Canvas *canvas, const Theme *theme, const StatusBarSt
                       (StatusIcon){ICON_SONG_SMALL, icon, theme->colors.header_text});
         }
     }
-    TextStyle style = {theme->fonts.small, theme->colors.header_text, false};
+    TextStyle style = {theme->fonts.small,
+                       color_blend(theme->colors.header_background, theme->colors.header_text,
+                                   THEME_HEADER_SECONDARY_ALPHA),
+                       false};
     if (slot == PERCENT_SLOT && !state->usb_power &&
         state->battery_percent <= STATUS_BAR_LOW_BATTERY_PERCENT) {
         style.color = tint(theme, theme->colors.danger);
@@ -526,7 +531,10 @@ static void draw_text_slot(Canvas *canvas, const Theme *theme, const StatusBarSt
                        : slot == CLOCK_SLOT    ? state->clock
                        : slot == PERCENT_SLOT  ? state->percent
                                                : "";
-    text_draw(canvas, style, (Point){area.x, label_baseline(style.font, area)}, text);
+    text_draw(canvas, style,
+              (Point){area.x, label_baseline(theme->fonts.header,
+                                             (Rect){0, 0, 0, theme->metrics.header_height - 1})},
+              text);
 }
 
 CORE_SEAM void status_bar_draw(Canvas *canvas, const Theme *theme, StatusBarState state)

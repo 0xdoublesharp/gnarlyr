@@ -26,7 +26,7 @@ enum {
     FOOTER_CHIP_GAP = 6,
     FOOTER_HINT_GAP = 4,
     FOOTER_LINE_SPACE = 4,
-    FOOTER_VERB_ALPHA = 10
+    FOOTER_VERB_ALPHA = THEME_HEADER_SECONDARY_ALPHA
 };
 
 typedef struct FooterHint {

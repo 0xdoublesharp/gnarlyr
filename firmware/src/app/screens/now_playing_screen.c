@@ -672,8 +672,9 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
                        now_playing->status.place.total);
     int center = text_width(style.font, place);
     int offset = (area.width - center) / 2;
-    int left_edge = TRANSPORT_ICON + 2 * TRANSPORT_GAP + text_width(style.font, left);
-    int right_edge = area.width - TRANSPORT_GAP - text_width(style.font, right);
+    int pad = now_playing->config.theme->metrics.padding;
+    int left_edge = TRANSPORT_ICON + TRANSPORT_GAP + pad + text_width(style.font, left);
+    int right_edge = area.width - pad - text_width(style.font, right);
     if (left_edge <= offset && offset + center <= right_edge) {
         label_draw(canvas, style,
                    (Label){.area = {area.x + offset, area.y, center, area.height}, .text = place});
