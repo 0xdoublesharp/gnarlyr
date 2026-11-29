@@ -116,23 +116,17 @@ void battery_display_init(BatteryDisplay *display)
     *display = (BatteryDisplay){.shown_known = false, .shown = 0};
 }
 
-static uint8_t step_needed(bool rising, bool usb_power)
-{
-    if (!usb_power) {
-        return BATTERY_DISPLAY_LOAD_STEP;
-    }
-    return rising ? BATTERY_DISPLAY_STEP : BATTERY_DISPLAY_REVERSE_STEP;
-}
-
 uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool usb_power)
 {
     if (!display->shown_known) {
         *display = (BatteryDisplay){.shown_known = true, .shown = percent};
         return percent;
     }
-    bool rising = percent > display->shown;
-    uint8_t difference = rising ? percent - display->shown : display->shown - percent;
-    if (difference >= step_needed(rising, usb_power)) {
+    int change = (int)percent - display->shown;
+    if (usb_power && change >= BATTERY_DISPLAY_STEP) {
+        display->shown = (uint8_t)(percent - BATTERY_DISPLAY_RISE_LAG);
+    } else if (change <= -(usb_power ? BATTERY_DISPLAY_REVERSE_STEP : BATTERY_DISPLAY_LOAD_STEP) ||
+               (!usb_power && change >= BATTERY_DISPLAY_LOAD_STEP)) {
         display->shown = percent;
     }
     return display->shown;

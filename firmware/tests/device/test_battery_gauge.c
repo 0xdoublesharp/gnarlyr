@@ -162,9 +162,9 @@ static void on_usb_power_the_shown_percent_rises_freely_and_falls_reluctantly(vo
     BatteryDisplay display;
     battery_display_init(&display);
     battery_display_update(&display, 34, true);
-    CHECK_EQUAL(36, battery_display_update(&display, 36, true));
-    CHECK_EQUAL(36, battery_display_update(&display, 30, true));
-    CHECK_EQUAL(26, battery_display_update(&display, 26, true));
+    CHECK_EQUAL(35, battery_display_update(&display, 36, true));
+    CHECK_EQUAL(35, battery_display_update(&display, 30, true));
+    CHECK_EQUAL(25, battery_display_update(&display, 25, true));
 }
 
 static void plugging_in_does_not_drop_the_shown_percent(void)
@@ -173,8 +173,8 @@ static void plugging_in_does_not_drop_the_shown_percent(void)
     battery_display_init(&display);
     battery_display_update(&display, 60, false);
     CHECK_EQUAL(60, battery_display_update(&display, 53, true));
-    CHECK_EQUAL(60, battery_display_update(&display, 59, true));
-    CHECK_EQUAL(62, battery_display_update(&display, 62, true));
+    CHECK_EQUAL(60, battery_display_update(&display, 61, true));
+    CHECK_EQUAL(61, battery_display_update(&display, 62, true));
 }
 
 static void unplugging_does_not_raise_the_shown_percent(void)
@@ -363,14 +363,28 @@ static void a_charging_cell_below_the_rail_threshold_is_never_full(void)
     }
 }
 
-static void on_usb_power_the_shown_percent_rises_one_point_at_a_time(void)
+static void on_usb_power_the_shown_percent_rises_one_point_at_a_time_behind_the_reading(void)
 {
     BatteryDisplay display;
     battery_display_init(&display);
     battery_display_update(&display, 80, true);
-    CHECK_EQUAL(81, battery_display_update(&display, 81, true));
-    CHECK_EQUAL(82, battery_display_update(&display, 82, true));
+    CHECK_EQUAL(80, battery_display_update(&display, 81, true));
+    CHECK_EQUAL(81, battery_display_update(&display, 82, true));
+    CHECK_EQUAL(82, battery_display_update(&display, 83, true));
     CHECK_EQUAL(82, battery_display_update(&display, 81, true));
+}
+
+static void on_usb_power_a_one_point_wobble_does_not_creep_upward(void)
+{
+    static const uint8_t WOBBLE[] = {55, 56, 55, 54, 56, 56, 55, 54, 54, 56};
+    BatteryDisplay display;
+    battery_display_init(&display);
+    battery_display_update(&display, 55, true);
+    for (int round = 0; round < 100; round++) {
+        for (size_t index = 0; index < sizeof WOBBLE; index++) {
+            CHECK_EQUAL(55, battery_display_update(&display, WOBBLE[index], true));
+        }
+    }
 }
 
 static void on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent(void)
@@ -384,7 +398,7 @@ static void on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent(void)
 }
 
 enum {
-    CHARGED_CELL_SHOWN_PERCENT = 95
+    CHARGED_CELL_SHOWN_PERCENT = 94
 };
 
 typedef struct ChargeRun {
@@ -531,7 +545,8 @@ int main(void)
         TEST_CASE(a_rail_already_high_when_a_half_charged_cell_is_plugged_in_is_not_full),
         TEST_CASE(a_rail_jump_after_the_cell_reached_4100_mv_is_full),
         TEST_CASE(a_rail_that_never_dropped_to_the_cell_since_the_restart_is_not_full),
-        TEST_CASE(on_usb_power_the_shown_percent_rises_one_point_at_a_time),
+        TEST_CASE(on_usb_power_the_shown_percent_rises_one_point_at_a_time_behind_the_reading),
+        TEST_CASE(on_usb_power_a_one_point_wobble_does_not_creep_upward),
         TEST_CASE(on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
