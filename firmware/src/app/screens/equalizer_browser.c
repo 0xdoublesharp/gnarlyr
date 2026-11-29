@@ -17,10 +17,9 @@ void equalizer_browser_leave(EqualizerBrowser *browser)
     browser->previewing = false;
 }
 
-static bool selected_curve(EqualizerBrowser *browser, SettingsEqualizerCurve *curve)
+static bool selected_curve(EqualizerBrowser *browser, int option, SettingsEqualizerCurve *curve)
 {
     Settings selected = *browser->config.settings;
-    int option = browser->choice.list.selected;
     if (!equalizer_presets_choose(browser->config.presets, option, &selected)) {
         return false;
     }
@@ -39,17 +38,17 @@ void equalizer_browser_refit(EqualizerBrowser *browser)
     }
     browser->preview_index = -1;
     SettingsEqualizerCurve curve;
-    browser->valid = selected_curve(browser, &curve);
+    browser->valid = selected_curve(browser, choice->list.selected, &curve);
 }
 
-static void refresh(EqualizerBrowser *browser)
+static void preview(EqualizerBrowser *browser, int option)
 {
-    if (browser->preview_index == browser->choice.list.selected) {
+    if (browser->preview_index == option) {
         return;
     }
-    browser->preview_index = browser->choice.list.selected;
+    browser->preview_index = option;
     SettingsEqualizerCurve curve;
-    browser->valid = selected_curve(browser, &curve);
+    browser->valid = selected_curve(browser, option, &curve);
     if (browser->config.preview != NULL) {
         browser->config.preview(browser->config.choice.context,
                                 browser->valid ? &curve : &browser->committed);
@@ -57,32 +56,46 @@ static void refresh(EqualizerBrowser *browser)
     }
 }
 
+static void refresh(EqualizerBrowser *browser)
+{
+    preview(browser, browser->choice.list.selected);
+}
+
+void equalizer_browser_begin(EqualizerBrowser *browser)
+{
+    browser->committed = settings_equalizer_curve(browser->config.settings);
+    browser->preview_index = -1;
+}
+
 static void enter(void *context, uint32_t now_ms)
 {
     EqualizerBrowser *browser = context;
-    browser->committed = settings_equalizer_curve(browser->config.settings);
-    browser->preview_index = -1;
-    browser->previewing = false;
+    equalizer_browser_begin(browser);
     browser->choice_enter(context, now_ms);
     refresh(browser);
+}
+
+ScreenAction equalizer_browser_key(EqualizerBrowser *browser, ChoiceScreen *choice, KeyEvent event,
+                                   uint32_t now_ms)
+{
+    NavigationIntent intent = navigation_from_key(event).intent;
+    if (intent == NAVIGATION_SELECT || intent == NAVIGATION_BACK || intent == NAVIGATION_HOME) {
+        equalizer_browser_leave(browser);
+    }
+    ScreenAction action = browser->choose_key(choice, event, now_ms);
+    if (action.type == SCREEN_ACTION_NONE) {
+        preview(browser, choice->list.selected);
+    }
+    return action;
 }
 
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     EqualizerBrowser *browser = context;
-    NavigationIntent intent = navigation_from_key(event).intent;
-    if (intent == NAVIGATION_SELECT && !browser->valid) {
+    if (navigation_from_key(event).intent == NAVIGATION_SELECT && !browser->valid) {
         return screen_action_none();
     }
-    if (intent == NAVIGATION_SELECT || intent == NAVIGATION_BACK || intent == NAVIGATION_HOME) {
-        equalizer_browser_leave(browser);
-    }
-    ScreenAction action = browser->choose_key(context, event, now_ms);
-    if (action.type != SCREEN_ACTION_NONE) {
-        return action;
-    }
-    refresh(browser);
-    return action;
+    return equalizer_browser_key(browser, &browser->choice, event, now_ms);
 }
 
 static void update(void *context, uint32_t now_ms)
