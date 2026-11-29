@@ -66,7 +66,7 @@ static Rect inset(Rect area, int amount)
 
 Rect status_bar_battery_body(const Theme *theme)
 {
-    int height = theme->status_bar_compact ? 19 : theme->metrics.status_icon_size + 2 * FRAME;
+    int height = theme->status_bar_compact ? 20 : theme->metrics.status_icon_size + 2 * FRAME;
     int width = theme->status_bar_compact ? 68 : height * BODY_EIGHTHS / EIGHTHS;
     int right = theme->metrics.screen_width - theme->metrics.padding - nub_width(height);
     return (Rect){right - width, band_top(theme, height), width, height};
@@ -198,7 +198,7 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
     if (theme->status_bar_compact) {
         if (state->percent != NULL) {
             label_draw(canvas, (TextStyle){theme->fonts.small, look.outline, false},
-                       (Label){{body.x + 5, body.y, COMPACT_BATTERY_TEXT_WIDTH, body.height - 2},
+                       (Label){{body.x + 5, body.y, COMPACT_BATTERY_TEXT_WIDTH, body.height},
                                state->percent});
         }
         body.x += body.width - 14;
