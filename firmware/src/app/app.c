@@ -2766,6 +2766,7 @@ CORE_SEAM void app_show_splash(void)
 void app_draw_start(void)
 {
     if (app.charging) {
+        light_charge_screen();
         charge_step(hal_clock_milliseconds());
     } else {
         render_when_due(hal_clock_milliseconds(), hal_clock_microseconds());
