@@ -338,6 +338,38 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.faults, [])
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
 
+    def test_a_failed_install_in_an_ejected_trial_session_leaves_its_new_record_alone(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        newer = self.newer_image()
+        volume = Fat32Volume()
+        volume.add_file(IDENTITY.update_file, newer)
+        volume.add_directory(IDENTITY.data_directory)
+        header = b"DSUT" + bytes((TRIAL_RUNNING, 1, TRIAL_RUNNING ^ 1 ^ 0x5A, 1))
+        volume.add_file("trial.bin", header.ljust(512, b"\0"), directory=IDENTITY.data_directory)
+        trial = self.session(volume=volume, vbus=True)
+        machine = trial.machine
+        machine.host_ejects()
+        notices = machine.collect_notices()
+
+        def failed_copy(machine):
+            trial.disk.write(trial.layout["slot_1"], b"\xff" * CHUNK_SECTORS * 512)
+            return 0
+
+        machine.stub_symbol("slot_copy_run", failed_copy)
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertIn(english("STR_UPDATE_FAILED"), [title for title, _ in notices])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
+        lba = next(iter(trial.file_sectors(self.trial_path())))
+        writes = len(self.sector_writes(trial, lba))
+        machine.vbus = False
+        machine.continue_past_stop()
+        machine.run(until_ms=max(SETTLE_MS, machine.milliseconds()) + PASS_MS)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(len(self.sector_writes(trial, lba)), writes)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
+
     def sector_writes(self, session, lba):
         return [item for item in session.card.accesses
                 if item[0] == "W" and item[1] <= lba < item[1] + item[2]]
