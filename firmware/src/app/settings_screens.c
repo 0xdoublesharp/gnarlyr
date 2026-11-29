@@ -66,7 +66,7 @@ static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {STR_OUTPUT_FOLLOWS, 
 static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
-static const StringId USB_ANSWER_OPTIONS[PLUG_MODE_COUNT] = {
+static const StringId USB_ANSWER_OPTIONS[PLUG_SAVED_MODE_COUNT] = {
     STR_PLUG_ASK,     STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY,
     STR_PLUG_RUN_USB, STR_PLUG_DAC,      STR_PLUG_CARE_80};
 static const StringId *const USB_MODE_OPTIONS = USB_ANSWER_OPTIONS + MODE_ROW_FIRST;
@@ -441,10 +441,29 @@ static void ask_every_time(SettingsContext *settings)
     }
 }
 
+static void charge_full_once(SettingsContext *settings)
+{
+    hal_power_use_battery_care(PLUG_CARE_FULL_ONCE);
+    hal_system_request_usb_mode(HAL_USB_MODE_PLAYER);
+    toast_show(settings->toast, i18n_text(STR_PLUG_FULL_ONCE_DONE), hal_clock_milliseconds());
+}
+
+static uint8_t charge_care(const SettingsContext *settings, PlugMode mode)
+{
+    if (mode == PLUG_MODE_USB_POWER) {
+        return PLUG_CARE_USB;
+    }
+    return settings->store->settings.battery_care == PLUG_CARE_80 ? PLUG_CARE_80 : PLUG_CARE_FULL;
+}
+
 static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool always, bool prompt)
 {
     if (mode == PLUG_MODE_ASK) {
         ask_every_time(settings);
+        return;
+    }
+    if (mode == PLUG_MODE_FULL_ONCE) {
+        charge_full_once(settings);
         return;
     }
     bool connects = mode == PLUG_MODE_COMPUTER || mode == PLUG_MODE_DAC;
@@ -460,7 +479,7 @@ static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool alwa
         hal_system_request_usb_mode(mode == PLUG_MODE_DAC ? HAL_USB_MODE_DAC
                                                           : HAL_USB_MODE_STORAGE);
     } else {
-        hal_power_use_battery_care(mode == PLUG_MODE_USB_POWER ? PLUG_CARE_USB : PLUG_CARE_FULL);
+        hal_power_use_battery_care(charge_care(settings, mode));
         hal_system_request_usb_mode(HAL_USB_MODE_PLAYER);
     }
     if (always) {
@@ -926,8 +945,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
      settings_action_choose_transition, NULL, NULL},
     {STR_TRANSITION_LENGTH, TRANSITION_LENGTH_OPTIONS, (int)sizeof TRANSITION_TENTHS,
      current_transition_length, choose_transition_length, NULL, NULL},
-    {STR_USB_ANSWER, USB_ANSWER_OPTIONS, PLUG_MODE_COUNT, current_usb_answer, choose_usb_answer,
-     NULL, NULL},
+    {STR_USB_ANSWER, USB_ANSWER_OPTIONS, PLUG_SAVED_MODE_COUNT, current_usb_answer,
+     choose_usb_answer, NULL, NULL},
     {STR_POWER_ON, POWER_ON_OPTIONS, 2, current_power_on, choose_power_on, NULL, NULL},
     {STR_SKIP_SILENCE, OFF_ON_OPTIONS, 2, current_skip_silence, choose_skip_silence, NULL, NULL},
     {STR_SPEECH_BOOST, OFF_ON_OPTIONS, 2, current_speech_boost, choose_speech_boost, NULL, NULL},

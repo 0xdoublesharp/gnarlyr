@@ -1009,7 +1009,9 @@ STR_CHARGE_DISABLED = Charging off
 
 # Plugged in: the modes offered when a cable is in. {0} in STR_PLUG_COUNTDOWN is a number of seconds;
 # {0} in STR_PLUG_ALWAYS and STR_PLUG_ASK_AGAIN_LINE is one of the mode names. STR_PLUG_ASK_AGAIN is
-# the USB mode row that forgets a saved Always answer.
+# the USB mode row that forgets a saved Always answer. STR_PLUG_FULL_ONCE is the USB mode row, shown
+# while Battery care (80%) is saved, that lifts the 80% limit until the cable comes out;
+# STR_CHARGE_TO_FULL is the charge screen's state while it does.
 STR_PLUG_TITLE = Computer found
 STR_PLUG_ASK = Ask
 STR_PLUG_COMPUTER = Connect to computer
@@ -1029,6 +1031,10 @@ STR_PLUG_PAUSED = Auto-charge paused
 STR_PLUG_ASK_AGAIN = Ask every time
 STR_PLUG_ASK_AGAIN_LINE = Instead of Always: {0}
 STR_PLUG_ASKS = Will ask when plugged in
+STR_PLUG_FULL_ONCE = Charge to 100% this time
+STR_PLUG_FULL_ONCE_LINE = Lifts the 80% limit until you unplug.
+STR_PLUG_FULL_ONCE_DONE = Charging to 100% until unplugged
+STR_CHARGE_TO_FULL = Charging to 100%
 STR_USB_STORAGE = USB storage
 STR_USB_TRANSFER_STATS = Transfer stats
 

@@ -62,6 +62,7 @@ PlugMode plug_chooser_mode(const PlugChooser *chooser, int row);
 PlugChooserLayout plug_chooser_layout(const PlugChooser *chooser);
 const char *plug_chooser_row_line(const PlugChooser *chooser, int row, PlugLine *line);
 const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line);
+const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note);
 bool plug_chooser_has_footer(const PlugChooser *chooser);
 int plug_chooser_shown_rows(const PlugChooser *chooser);
 void plug_art_draw(Canvas *canvas, const Theme *theme, Rect area, PlugMode mode);
