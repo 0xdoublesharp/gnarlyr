@@ -7,10 +7,10 @@
   const list = ranking.querySelector('ol');
   const summary = ranking.querySelector('.comparison-score-summary');
   const groups = {
-    firmware: ['gnarlyr', 'stock', 'podium', 'echopod'],
+    firmware: ['gnarlyr', 'stock', 'podium', 'echopod', 'recho'],
     echo: ['gnarlyr', 'stock', 'podium'],
-    mini: ['mini', 'echopod'],
-    rknano: ['gnarlyr', 'stock', 'podium', 'mini', 'echopod', 'nano', 'fosi', 'ap30'],
+    mini: ['mini', 'echopod', 'recho'],
+    rknano: ['gnarlyr', 'stock', 'podium', 'mini', 'echopod', 'recho', 'nano', 'fosi', 'ap30'],
     hardware: ['gnarlyr', 'mini', 'hiby', 'q2', 'fosi'],
   };
   // The view a visitor sees first. Keep it to a named preset of five setups or fewer.
