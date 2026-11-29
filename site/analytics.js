@@ -91,7 +91,8 @@
   const communityRepos = ['echopod', 'rechord', 'q2-pod'];
   const projectRepos = ['gnarlyr', 'gnarlyr-desktop'];
   const screenshotCollections = new Map([['screens', 'firmware'], ['companion', 'companion']]);
-  const themeActions = new Set(['preview', 'preview-retry', 'screenshots', 'companion', 'creator', 'creator-theme', 'remix-parent']);
+  const themeActions = new Set(['details', 'preview', 'preview-retry', 'screenshots', 'companion', 'creator', 'creator-theme', 'remix-parent']);
+  const galleryModes = new Set(['search', 'filter', 'browse']);
   const isHost = (host, domain) => host === domain || host.endsWith('.' + domain);
   const assetName = (value) => /^[a-z0-9][a-z0-9._-]{0,199}$/i.test(value);
   const controlName = (value) => typeof value === 'string' && /^[a-z0-9-]{1,60}$/.test(value);
@@ -165,7 +166,7 @@
     return {
       ...fields,
       ...(fields.theme && { placement }),
-      ...(gallery && { galleryMode: gallery.dataset.mode === 'search' ? 'search' : 'browse' }),
+      ...(gallery && { galleryMode: galleryModes.has(gallery.dataset.mode) ? gallery.dataset.mode : 'browse' }),
     };
   }
 

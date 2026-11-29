@@ -68,7 +68,7 @@ In Umami, open **Events**, select an event, and use **Properties** for counts by
   The event measures the click.
 - `theme_click`, `theme_remix`, `lightbox_open`, and `theme_preview_control` break
   down theme interactions by pack and placement. Gallery interactions distinguish
-  search from browsing. `theme_search` records whether a search found matches.
+  searching, filtering, and browsing. `theme_search` records whether a search found matches.
 - `studio_export` and `theme_share` report the selected format. For remixes
   opened from the catalog, `theme`, `themeVersion`, and `creator` describe the
   source pack. Search text, local filenames, and palette link contents stay out

@@ -340,6 +340,9 @@ test('gallery analytics expose search outcomes and action mode without search te
   galleryElement.dataset.mode = 'browse';
   const palette = galleryLink(`${brand}://theme?p=private-palette`, { dataset: { themeAction: 'companion' } });
   click(gallery, { closest: (selector) => ['[data-theme-action]', 'a[href]'].includes(selector) ? palette : null });
+  galleryElement.dataset.mode = 'filter';
+  const details = galleryLink('/themes.html', { dataset: { themeAction: 'details' } });
+  click(gallery, { closest: (selector) => selector === '[data-theme-action]' ? details : null });
   gallery.emit('auxclick', {
     button: 1,
     target: { closest: (selector) => selector === 'a[href]' ? galleryLink(`${repository}/releases/download/v2.0.0/test-theme.gtheme`) : null },
@@ -352,7 +355,8 @@ test('gallery analytics expose search outcomes and action mode without search te
     ['lightbox_open', { ...theme, image: 'test-theme.png', collection: 'themes', galleryMode: 'search' }],
     ['theme_click', { ...theme, action: 'preview', galleryMode: 'search' }],
     ['theme_click', { ...theme, action: 'companion', galleryMode: 'browse' }],
-    ['download', { ...theme, kind: 'theme', asset: 'test-theme.gtheme', platform: 'all', version: 'v2.0.0', host: 'github.com', galleryMode: 'browse' }],
+    ['theme_click', { ...theme, action: 'details', galleryMode: 'filter' }],
+    ['download', { ...theme, kind: 'theme', asset: 'test-theme.gtheme', platform: 'all', version: 'v2.0.0', host: 'github.com', galleryMode: 'filter' }],
   ], '/themes.html');
   assert.doesNotMatch(JSON.stringify(gallery.calls), /private-/);
 });

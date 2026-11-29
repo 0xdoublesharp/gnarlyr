@@ -74,13 +74,49 @@
     <div>
       <section class="doc-section" id="gallery" aria-labelledby="gallery-title">
         <h2 id="gallery-title">Theme gallery</h2>
-        <div class="language-field theme-gallery-search" id="theme-gallery-search" hidden>
-          <label for="theme-search">Search themes</label>
-          <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+        <div class="theme-gallery-search" id="theme-gallery-search" hidden>
+          <div class="theme-gallery-fields">
+            <div class="language-field">
+              <label for="theme-search">Search themes</label>
+              <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+            </div>
+            <div class="language-field" id="theme-category-field" hidden>
+              <label for="theme-category">Category</label>
+              <select id="theme-category" aria-controls="catalog-themes"><option value="">All categories</option></select>
+            </div>
+            <div class="language-field" id="theme-tag-field" hidden>
+              <label for="theme-tag">Tag</label>
+              <select id="theme-tag" aria-controls="catalog-themes"><option value="">All tags</option></select>
+            </div>
+            <div class="language-field">
+              <label for="theme-sort">Sort by</label>
+              <select id="theme-sort" aria-controls="catalog-themes">
+                <option value="catalog">Catalog order</option>
+                <option value="name-asc">Name · A to Z</option>
+                <option value="name-desc">Name · Z to A</option>
+                <option value="added-desc">Date added · Newest first</option>
+                <option value="added-asc">Date added · Oldest first</option>
+                <option value="creator-asc">Creator · A to Z</option>
+                <option value="creator-desc">Creator · Z to A</option>
+                <option value="colors-desc">Palette size · Most colors</option>
+                <option value="colors-asc">Palette size · Fewest colors</option>
+              </select>
+            </div>
+          </div>
+          <div class="theme-gallery-view" role="group" aria-label="Gallery view">
+            <button type="button" data-theme-view="collapsed" aria-pressed="true" aria-controls="catalog-themes">Collapsed</button>
+            <button type="button" data-theme-view="expanded" aria-pressed="false" aria-controls="catalog-themes">Expanded</button>
+          </div>
+          <details class="theme-color-filter" id="theme-color-filter">
+            <summary>Palette colors<span id="theme-color-selection"></span></summary>
+            <p id="theme-color-help">Loading palette colors…</p>
+            <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Palette colors" aria-describedby="theme-color-help"></div>
+          </details>
+          <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
         </div>
         <p id="theme-gallery-status" role="status"></p>
         <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
-        <div class="theme-gallery-grid" id="catalog-themes"></div>
+        <div class="theme-gallery-grid" id="catalog-themes" data-view="collapsed"></div>
         <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
         <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
           <div class="theme-preview-header">
@@ -89,7 +125,11 @@
               <button class="button language-secondary" type="submit" autofocus>Close</button>
             </form>
           </div>
-          <div class="theme-preview-controls">
+          <p id="theme-preview-description" hidden></p>
+          <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
+          <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
+          <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
+          <div class="theme-preview-controls" id="theme-preview-controls">
             <div>
               <label for="theme-preview-screen">Screen</label>
               <select id="theme-preview-screen">

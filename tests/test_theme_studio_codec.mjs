@@ -25,6 +25,42 @@ const galleryRepo = readFileSync(new URL('../site/themes.html', import.meta.url)
   .match(/https:\/\/github\.com\/([^"]+)\/tree\/main\/examples\/themes/)[1];
 const galleryRaw = new URL(`https://raw.githubusercontent.com/${galleryRepo}/main/`);
 
+test('Gallery colors include every palette role and combine with search, category, and tag filters', async () => {
+  const { readPalette } = await codec();
+  const { listingDetails, matchesFilters, paletteColors, uniqueColors } = await import(new URL('gallery-filters.js', studio));
+  const id = galleryListing.id;
+  const { palette } = JSON.parse(readFileSync(new URL(`../examples/themes/${id}/theme.json`, import.meta.url)));
+  const colors = paletteColors(readPalette(palette), galleryListing.swatches);
+  assert.ok(colors.size > galleryListing.swatches.length);
+  const fallback = paletteColors(undefined, ['#FF0000', '#ff0000', 'invalid']);
+  assert.deepEqual([...fallback], ['#ff0000']);
+  assert.equal(uniqueColors([{ colors }, { colors }]).length, colors.size);
+
+  const details = listingDetails(id);
+  const entry = { ...details, colors, keywords: 'scope dark phosphor' };
+  const filters = { terms: ['phosphor'], category: details.categoryIds[0], tag: details.tags[0], selectedColors: [...colors].slice(0, 2) };
+  assert.ok(matchesFilters(entry, filters));
+  const absent = ['#ffffff', '#ff0000', '#0000ff'].find((value) => !colors.has(value));
+  assert.equal(matchesFilters(entry, { ...filters, selectedColors: [...filters.selectedColors, absent] }), false);
+  assert.equal(matchesFilters(entry, { ...filters, category: 'unrelated' }), false);
+  assert.equal(matchesFilters(entry, { ...filters, tag: 'Unrelated' }), false);
+  assert.equal(matchesFilters(entry, { ...filters, terms: ['unrelated'] }), false);
+});
+
+test('Gallery sort reverses the requested field and keeps unknown dates last', async () => {
+  const { sortThemes } = await import(new URL('gallery-filters.js', studio));
+  const entries = [
+    { id: 'a', name: 'Channel 10', added: '2026-11-28', creator: 'Alpha', colors: new Set([0, 1]) },
+    { id: 'b', name: 'Channel 2', added: '2026-11-26', creator: 'Zulu', colors: new Set([0]) },
+    { id: 'c', name: 'Channel 3', creator: 'Lima', colors: new Set([0, 1, 2]) },
+  ];
+  const order = (sort) => sortThemes(entries, sort).map(({ id }) => id).join('');
+  for (const [sort, expected] of Object.entries({
+    catalog: 'abc', 'name-asc': 'bca', 'name-desc': 'acb', 'added-asc': 'bac', 'added-desc': 'abc',
+    'creator-asc': 'acb', 'creator-desc': 'bca', 'colors-asc': 'bac', 'colors-desc': 'cab',
+  })) assert.equal(order(sort), expected, sort);
+});
+
 test('the theme gallery uses the repository catalog, previews and Studio sources', async (t) => {
   const listing = { ...galleryListing, downloadUrl: 'themes/packs/new.gtheme' };
   const manifest = readFileSync(new URL(`../examples/themes/${listing.id}/theme.json`, import.meta.url), 'utf8');

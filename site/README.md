@@ -116,6 +116,8 @@ The gallery and Studio load the same GitHub catalog as Companion. If GitHub is u
 
 Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. The publisher stages the source and the PNGs it references.
 
+For each new Gallery listing, add its first listing date, categories, and searchable tags to `studio/gallery-filters.js`. The color filter reads the 20 RGB565 palette roles from the theme manifest. Listings with an unavailable manifest use their catalog swatches.
+
 The site can host a theme download at
 `https://gnarlyr.com/studio/packs/<id>-<version>.gtheme`. Set the download URL,
 preview, UUID, version, licence and SHA-256 in the catalog. The publisher builds
