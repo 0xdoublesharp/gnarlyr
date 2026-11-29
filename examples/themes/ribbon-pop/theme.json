@@ -1,0 +1,148 @@
+{
+  "id": "3ab21949-a11e-5e19-aa17-17982cddb13a",
+  "name": "Ribbon Pop",
+  "author": "Doublesharp originals",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#fff4e0",
+    "text": "#592840",
+    "text_secondary": "#854359",
+    "text_tertiary": "#854359",
+    "selection_background": "#a3224a",
+    "selection_top": "#7d506f",
+    "selection_shine": "#7d506f",
+    "selection_text": "#fff4e0",
+    "header_background": "#7e2946",
+    "header_top": "#992144",
+    "header_text": "#fff4e0",
+    "divider": "#7d506f",
+    "scrollbar_thumb": "#a5234a",
+    "danger": "#a5234a",
+    "success": "#69957a",
+    "chevron": "#854359",
+    "accent": "#a5234a",
+    "accent_alt": "#7d506f",
+    "backdrop_top": "#fff4e0",
+    "backdrop_bottom": "#edd4df"
+  },
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 63
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 22
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 2
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 5
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 5
+    }
+  ],
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}
