@@ -331,6 +331,41 @@ static void wireframe_pulse_is_limited_to_one_frame_per_second(void)
     CHECK(charging_frame(battery, 0) != charging_frame(battery, CHARGE_SCREEN_FRAME_MS));
 }
 
+static Color reference_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+
+static void the_power_title_sits_on_the_name_baseline_in_landscape(void)
+{
+    HalBattery battery = {.known = true, .percent = 64, .usb_power = true, .charging = true};
+    for (int compact = 0; compact < 2; compact++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = charge_theme(size, ORIENTATION_LANDSCAPE);
+            default_theme_set_status_bar(&theme, compact != 0);
+            Canvas canvas = charge_canvas(&theme);
+            charge_screen_draw_at(&canvas, &theme, battery, 0);
+            Rect header = charge_screen_art_layout(&theme).header;
+            const char *title = i18n_text(STR_POWER_TITLE);
+            int width = text_width(theme.fonts.small, title);
+            Rect band = {header.x + header.width - width, 0, width, header.height - 1};
+            Canvas reference = canvas_make(reference_pixels, canvas.bounds);
+            canvas_fill_rect(&reference, band, theme.colors.header_background);
+            Rect name = {header.x, header.y, header.width, header.height - 1};
+            int baseline = label_baseline(BOARD_THEME.fonts.header, name);
+            text_draw(&reference, (TextStyle){theme.fonts.small, theme.colors.header_text, false},
+                      (Point){band.x, baseline}, title);
+            int differences = 0;
+            for (int y = band.y; y < band.y + band.height; y++) {
+                for (int x = band.x; x < band.x + band.width; x++) {
+                    bool drawn = canvas_pixel_at(&canvas, x, y) != theme.colors.header_background;
+                    bool expected =
+                        canvas_pixel_at(&reference, x, y) != theme.colors.header_background;
+                    differences += drawn != expected;
+                }
+            }
+            CHECK_EQUAL(0, differences);
+        }
+    }
+}
+
 static void compact_status_does_not_compress_the_charge_header(void)
 {
     HalBattery battery = {.known = true, .percent = 64, .usb_power = true, .charging = true};
@@ -576,6 +611,7 @@ int main(void)
         TEST_CASE(rate_contact_sheets_cover_warmup_normal_near_full_and_full),
         TEST_CASE(the_fill_edge_matches_the_percentage_at_every_pulse_phase),
         TEST_CASE(compact_status_does_not_compress_the_charge_header),
+        TEST_CASE(the_power_title_sits_on_the_name_baseline_in_landscape),
         TEST_CASE(wireframe_pulse_is_limited_to_one_frame_per_second),
         TEST_CASE(disabled_charging_is_shown_even_when_the_usb_rail_reads_full),
         TEST_CASE(play_on_usb_power_shows_a_plug_where_charging_shows_a_bolt),

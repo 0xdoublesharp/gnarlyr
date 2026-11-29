@@ -259,7 +259,7 @@ static void draw_battery_icon(const UsbPainter *painter, Rect body)
     canvas_fill_rect(painter->canvas, fill, battery.usb_power ? colors->success : ink);
 }
 
-static int draw_battery(const UsbPainter *painter, Rect row, bool level)
+static int draw_battery(const UsbPainter *painter, Rect row, int line, bool level)
 {
     const Theme *theme = painter->theme;
     char text[USB_SCREEN_TEXT_CAPACITY];
@@ -270,7 +270,7 @@ static int draw_battery(const UsbPainter *painter, Rect row, bool level)
     int width = level ? text_width(theme->fonts.small, text) : 0;
     int left = body.x - theme->metrics.padding / 2 - width;
     if (level) {
-        usb_screen_text(painter, (Rect){left, row.y, width, row.height},
+        usb_screen_text(painter, (Rect){left, line, width, row.height},
                         (TextStyle){theme->fonts.small, theme->colors.header_text, false}, text);
     }
     return left - row.x;
@@ -382,7 +382,9 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
         status.y += row.height;
         status.height -= row.height;
     }
-    int room = draw_battery(painter, status, !theme_is_portrait(theme));
+    int line = status.y + label_baseline(theme->fonts.header, row) -
+               label_baseline(theme->fonts.small, row);
+    int room = draw_battery(painter, status, line, !theme_is_portrait(theme));
     usb_screen_service(painter->scene);
     SpeedTag tag = speed_tag(painter);
     int tag_x = status.x + room - tag.width - theme->metrics.padding;
@@ -392,6 +394,7 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
     const char *state = connected ? i18n_text(STR_USB_STATE_CONNECTED) : "";
     Rect words = {status.x, status.y, tag_x - status.x, status.height};
     if (!theme_is_portrait(theme)) {
+        words.y = line;
         words.width = text_width(theme->fonts.small, state);
         words.x = tag_x - words.width;
         row.width = words.x - theme->metrics.padding - row.x;

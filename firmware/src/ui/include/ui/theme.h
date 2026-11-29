@@ -15,7 +15,8 @@ enum {
     THEME_ART_LIST = 3,
     THEME_ART_SPLASH = 4,
     THEME_ART_CASSETTE_LABEL = 5,
-    THEME_ART_ICON = 256
+    THEME_ART_ICON = 256,
+    THEME_HEADER_SECONDARY_ALPHA = 10
 };
 
 typedef struct ThemeArtRequest {
