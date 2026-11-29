@@ -135,18 +135,29 @@ try {
     await page.locator(".album-card").nth(1).click();
     await page.getByText("2 albums selected", { exact: true }).waitFor();
     await shot("library-dark");
-    const language = page.locator(".app-language select");
+    // Language and appearance live on the Companion Settings page.
+    const spanish = JSON.parse(await readFile(join(source, "src/i18n/es.json"), "utf8"));
+    const albums = (label) => page.getByRole("button", { name: label, exact: true }).click();
+    await page.locator(".companion-settings-nav").click();
+    const language = page.getByRole("combobox", { name: "App language", exact: true });
     assert.equal(await language.locator("option").count(), 14, "System preference and 13 bundled languages");
     await language.selectOption("es");
-    await page.waitForFunction(() => document.documentElement.lang === "es" && !document.querySelector(".app-language select").disabled);
+    await page.waitForFunction(() => document.documentElement.lang === "es");
+    await albums(spanish.Albums);
+    await page.getByText(spanish["{count} albums selected"].replace("{count}", "2"), { exact: true }).waitFor();
     await shot("app-language");
-    await language.selectOption("en");
-    await page.waitForFunction(() => document.documentElement.lang === "en" && !document.querySelector(".app-language select").disabled);
-    await page.getByRole("button", { name: "Switch to light mode" }).click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+    await page.locator(".companion-settings-nav").click();
+    await page.getByRole("combobox", { name: spanish["App language"], exact: true }).selectOption("en");
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    const appearance = async (label, theme) => {
+      await page.locator(".companion-settings-nav").click();
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await page.waitForFunction((theme) => document.documentElement.dataset.theme === theme, theme);
+      await albums("Albums");
+    };
+    await appearance("Light", "light");
     await shot("library-light");
-    await page.getByRole("button", { name: "Switch to dark mode" }).click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+    await appearance("Dark", "dark");
     await pick(target);
     await page.getByRole("button", { name: "Review copy" }).click();
     await page.getByRole("dialog").waitFor();
@@ -156,9 +167,16 @@ try {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await page.getByRole("button", { name: "Themes", exact: true }).click();
-  const themeStore = page.getByRole("region", { name: "Theme Store" });
+  const themeStore = page.getByRole("region", { name: "Theme Gallery" });
+  // The online listing can paint before the included themes finish loading.
+  await page.locator('.theme-store[aria-busy="false"]').waitFor();
   await themeStore.getByRole("heading", { name: "Vice 86", exact: true }).waitFor();
-  await themeStore.getByRole("img").evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
+  // Card artwork is decorative (alt=""), so it has no img role; wait for every thumbnail.
+  await page.waitForFunction(() => {
+    const images = [...document.querySelectorAll(".theme-store-grid .theme-card-screen img")];
+    return images.length >= 3 && images.every((image) => image.complete && image.naturalWidth > 0);
+  });
+  await themeStore.locator(".theme-card-screen img").evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
   await shot("theme-store");
   await themeStore.getByRole("button", { name: "Preview Pocket Scope", exact: true }).click();
   const themePreview = page.getByRole("region", { name: "Theme preview" });
@@ -180,12 +198,13 @@ try {
       }] },
     });
     await page.getByRole("button", { name: "Your Echo", exact: true }).click();
+    // First installation opens a guided setup dialog.
     await page.getByRole("button", { name: `Installing ${identity.name} for the first time?` }).click();
-    const firstInstall = page.locator(".stock-install .settings-card");
-    await firstInstall.getByRole("button", { name: "Download and review", exact: true }).waitFor();
-    await firstInstall.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const firstInstall = page.locator('dialog[aria-labelledby="stock-wizard-title"]');
+    await firstInstall.getByRole("button", { name: "Download and continue", exact: true }).waitFor();
     await shot("first-install");
-    await page.getByRole("button", { name: `Installing ${identity.name} for the first time?` }).click();
+    await firstInstall.getByRole("button", { name: `Close ${identity.name} setup wizard`, exact: true }).click();
+    await firstInstall.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Recover an Echo that won’t start", exact: true }).click();
     await page.locator(".recovery-panel").evaluate((element) => element.scrollIntoView({ block: "center" }));
     await shot("recovery");
@@ -205,8 +224,12 @@ try {
     await page.getByRole("button", { name: "Languages", exact: true }).click();
     await pick(card);
     await page.getByRole("button", { name: "Choose microSD drive" }).click();
+    // The installed firmware image is an advanced option on Languages.
+    const reference = page.locator(".language-reference");
+    await reference.waitFor();
+    if (!(await reference.evaluate((details) => details.open))) await reference.getByText("Advanced", { exact: true }).click();
     await pick(device.image);
-    await page.getByRole("button", { name: "Choose installed firmware image" }).click();
+    await page.getByRole("button", { name: "Choose the firmware file currently on your Echo", exact: true }).click();
     await page.getByRole("button", { name: "Preview Español" }).waitFor();
     await page.getByRole("button", { name: "Languages", exact: true }).click();
     await page.getByRole("button", { name: "Preview Español" }).scrollIntoViewIfNeeded();
