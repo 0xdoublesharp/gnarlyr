@@ -1069,6 +1069,18 @@ static void a_forgotten_device_cannot_reconnect_until_paired_again(void)
     CHECK_EQUAL(1, stored().count);
 }
 
+static void a_connected_report_without_an_address_is_rejected(void)
+{
+    fresh();
+    save(true, NULL);
+    start();
+    connect_to(&(HalBluetoothDevice){0});
+    step(START_MS + 100);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    CHECK(!link.connected);
+    CHECK_EQUAL(0, stored().count);
+}
+
 static void forgetting_streaming_headphones_pauses_playback(void)
 {
     fresh();
@@ -1426,6 +1438,7 @@ int main(void)
         TEST_CASE(a_store_of_another_version_loads_nothing),
         TEST_CASE(forgetting_disconnects_and_clears_the_device),
         TEST_CASE(a_forgotten_device_cannot_reconnect_until_paired_again),
+        TEST_CASE(a_connected_report_without_an_address_is_rejected),
         TEST_CASE(forgetting_streaming_headphones_pauses_playback),
         TEST_CASE(forgetting_the_last_device_during_a_wait_ends_it),
         TEST_CASE(sleeping_an_enabled_module_is_idempotent_and_resume_wakes_it),

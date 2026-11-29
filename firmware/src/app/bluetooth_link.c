@@ -122,11 +122,24 @@ static void remember(BluetoothLink *link, const HalBluetoothDevice *device, int 
     bluetooth_store_save(&link->saved);
 }
 
+static bool matches_target(const BluetoothLink *link, const HalBluetoothDevice *device)
+{
+    uint8_t bits = 0;
+    for (size_t index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
+        uint8_t byte = device->address[index];
+        if (link->target.address[index] != byte) {
+            return false;
+        }
+        bits |= byte;
+    }
+    return bits != 0;
+}
+
 CORE_COLD __attribute__((noinline)) static void
 accept_connection(BluetoothLink *link, const HalBluetoothStatus *status, uint32_t now_ms)
 {
     int known = bluetooth_link_find_known(link, &status->connected);
-    if (known < 0 && !bluetooth_link_same_address(&link->target, &status->connected)) {
+    if (known < 0 && !matches_target(link, &status->connected)) {
         hal_bluetooth_disconnect();
         link->forgetting = true;
         return;
