@@ -344,6 +344,20 @@ test('renderer clips artwork to the native regions and measures contrast against
   }
 });
 
+test('preview cover art uses the right-hand artwork crop and retains the missing-cover placeholder', async () => {
+  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const albumArt = asset('splash', 4, 2);
+  albumArt.pixels.set([0, 0, 0xf800, 0x07e0, 0, 0, 0x001f, 0xffff]);
+  albumArt.alpha.fill(15);
+  const options = { screen: 'now_playing', mode: 'cover', albumArt };
+  const frame = renderEcho({ ...theme, assets: [] }, options);
+  const pixel = (x, y) => frame.pixels[y * frame.width + x];
+  assert.deepEqual([pixel(16, 42), pixel(127, 42), pixel(16, 153), pixel(127, 153)],
+    [0xf800, 0x07e0, 0x001f, 0xffff]);
+  const placeholder = renderEcho({ ...theme, assets: [] }, { ...options, missingCover: true });
+  assert.deepEqual(placeholder.pixels, renderEcho({ ...theme, assets: [] }, { ...options, albumArt: undefined, missingCover: true }).pixels);
+});
+
 test('Cassette keeps the right-aligned label clear of track metadata', async () => {
   const { renderEcho } = await import(new URL('echo-renderer.js', studio));
   const { textRun } = await import(new URL('echo-font.js', studio));

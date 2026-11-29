@@ -103,10 +103,6 @@
               </select>
             </div>
           </div>
-          <div class="theme-gallery-view" role="group" aria-label="Gallery view">
-            <button type="button" data-theme-view="collapsed" aria-pressed="true" aria-controls="catalog-themes">Collapsed</button>
-            <button type="button" data-theme-view="expanded" aria-pressed="false" aria-controls="catalog-themes">Expanded</button>
-          </div>
           <details class="theme-color-filter" id="theme-color-filter">
             <summary>Palette colors<span id="theme-color-selection"></span></summary>
             <p id="theme-color-help">Loading palette colors…</p>
@@ -116,7 +112,7 @@
         </div>
         <p id="theme-gallery-status" role="status"></p>
         <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
-        <div class="theme-gallery-grid" id="catalog-themes" data-view="collapsed"></div>
+        <div class="theme-gallery-grid" id="catalog-themes"></div>
         <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
         <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
           <div class="theme-preview-header">
@@ -125,6 +121,7 @@
               <button class="button language-secondary" type="submit" autofocus>Close</button>
             </form>
           </div>
+          <p class="theme-preview-meta" id="theme-preview-meta"></p>
           <p id="theme-preview-description" hidden></p>
           <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
           <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
@@ -135,7 +132,7 @@
               <select id="theme-preview-screen">
                 <option value="home">Home</option>
                 <option value="list">Music</option>
-                <option value="now_playing">Now Playing</option>
+                <option value="now_playing" selected>Now Playing</option>
                 <option value="settings">Settings</option>
                 <option value="splash">Startup</option>
               </select>

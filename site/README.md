@@ -118,6 +118,8 @@ Curators maintain creator profiles, remix lineage and optional aggregate counts 
 
 For each new Gallery listing, add its first listing date, categories, and searchable tags to `studio/gallery-filters.js`. The color filter reads the 20 RGB565 palette roles from the theme manifest. Listings with an unavailable manifest use their catalog swatches.
 
+Gallery cards show the cover, palette swatches, and install and download links. Clicking the cover opens details and a live device preview. The preview uses a square crop of the theme's startup illustration as sample album artwork when available.
+
 The site can host a theme download at
 `https://gnarlyr.com/studio/packs/<id>-<version>.gtheme`. Set the download URL,
 preview, UUID, version, licence and SHA-256 in the catalog. The publisher builds

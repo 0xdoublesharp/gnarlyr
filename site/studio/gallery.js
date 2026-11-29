@@ -14,11 +14,11 @@ const colorFilter = document.getElementById('theme-color-filter');
 const colorGrid = document.getElementById('theme-colors');
 const colorSelection = document.getElementById('theme-color-selection');
 const colorHelp = document.getElementById('theme-color-help');
-const viewButtons = document.querySelectorAll('[data-theme-view]');
 const status = document.getElementById('theme-gallery-status');
 const retry = document.getElementById('theme-gallery-retry');
 const previewDialog = document.getElementById('theme-preview');
 const previewTitle = document.getElementById('theme-preview-title');
+const previewMeta = document.getElementById('theme-preview-meta');
 const previewDescription = document.getElementById('theme-preview-description');
 const previewTags = document.getElementById('theme-preview-tags');
 const previewActions = document.getElementById('theme-preview-actions');
@@ -106,21 +106,22 @@ async function applySort() {
   results.append(...sortThemes(cards, sort.value).map(({ card }) => card));
 }
 
-function setView(view) {
-  results.dataset.view = view;
-  for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.themeView === view));
-  for (const { coverLink } of cards) if (coverLink) coverLink.inert = view === 'collapsed';
-}
-
 function renderTags(list, tags) {
   list.replaceChildren();
   list.hidden = !tags.length;
   for (const tag of tags) append(list, 'li', tag);
 }
 
-function appendDownload(parent, theme) {
-  append(parent, 'a', 'Download .gtheme ↓', {
-    class: 'button', href: theme.downloadUrl, download: '', 'aria-label': `Download ${theme.name} (.gtheme)`,
+function appendDownload(parent, theme, label, style) {
+  append(parent, 'a', label, {
+    class: style, href: theme.downloadUrl, download: '', 'aria-label': `Download ${theme.name} (.gtheme)`,
+  });
+}
+
+function appendInstall(parent, theme, label, style) {
+  append(parent, 'a', label, {
+    class: style, href: 'gnarlyr://theme?' + new URLSearchParams({ id: theme.id }),
+    'aria-label': `Install ${theme.name} in Companion`, 'data-theme-action': 'companion',
   });
 }
 
@@ -137,12 +138,12 @@ function paintPreview() {
   const mode = previewMode.value;
   previewPlayback.hidden = screen !== 'now_playing';
   if (!currentPreview?.model) return;
-  const { theme, model, renderer } = currentPreview;
+  const { theme, model, renderer, albumArt } = currentPreview;
   const label = previewScreen.selectedOptions[0].textContent;
   const playback = previewPlayback.hidden ? '' : `, ${previewMode.selectedOptions[0].textContent}`;
   previewCanvas.setAttribute('aria-label', `${theme.name}, ${label}${playback}, ${orientation} orientation`);
   previewStage.dataset.orientation = orientation;
-  renderer.paintEcho(previewCanvas, renderer.renderEcho(model, { screen, orientation, mode, contrast: false }));
+  renderer.paintEcho(previewCanvas, renderer.renderEcho(model, { screen, orientation, mode, albumArt, contrast: false }));
   previewStage.hidden = false;
   previewCover.hidden = true;
 }
@@ -160,6 +161,10 @@ async function loadPreview() {
       const assets = source.assets.map((asset, index) => ({ ...asset, ...reports[index].image }));
       request.model = { ...source, assets };
       request.renderer = renderer;
+      // These two startup images are empty interface backdrops. Use the demo cover there.
+      if (!['desktop-98', 'pocket-scope'].includes(request.theme.id)) {
+        request.albumArt = renderer.selectAsset(assets, 'splash', 'landscape', 'medium');
+      }
     }).finally(() => { request.pending = undefined; });
   }
   try {
@@ -174,24 +179,35 @@ async function loadPreview() {
   }
 }
 
-function openPreview(theme) {
+function openPreview(theme, creator, parent, example) {
   if (currentPreview?.theme !== theme) currentPreview = { theme };
   Object.assign(previewDialog.dataset, themeDataset(theme), { mode: results.dataset.mode });
   previewTitle.textContent = theme.name;
+  previewMeta.replaceChildren();
+  if (creator) appendPreviewLink(previewMeta, '@' + theme.creator, '#creator-' + theme.creator, 'creator');
+  else previewMeta.append('@' + theme.creator);
+  previewMeta.append(' · ' + [theme.licence, typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
+  const counts = [['download', 'downloads'], ['remix', 'remixes']].flatMap(([singular, plural]) => {
+    const count = theme.counts?.[plural];
+    return Number.isSafeInteger(count) && count >= 0
+      ? [`${count.toLocaleString()} ${count === 1 ? singular : plural}`] : [];
+  });
+  if (counts.length) previewMeta.append(' · ' + counts.join(' · '));
   previewDescription.textContent = typeof theme.tagline === 'string' ? theme.tagline : '';
   previewDescription.hidden = !previewDescription.textContent;
   renderTags(previewTags, listingDetails(theme.id).tags);
   previewActions.replaceChildren();
   if (theme.downloadUrl) {
-    append(previewActions, 'a', 'Open in Companion', {
-      class: 'button', href: 'gnarlyr://theme?' + new URLSearchParams({ id: theme.id }),
-      'data-theme-action': 'companion',
-    });
-    appendDownload(previewActions, theme);
-    append(previewActions, 'a', 'USB install steps', { class: 'text-link', href: '#install-theme' })
-      .addEventListener('click', () => previewDialog.close());
+    appendInstall(previewActions, theme, 'Install in Companion', 'button');
+    appendDownload(previewActions, theme, 'Download .gtheme ↓', 'button language-secondary');
+    appendPreviewLink(previewActions, 'USB install steps', '#install-theme');
   }
   if (theme.manifestUrl) appendRemix(previewActions, theme);
+  if (parent) {
+    const remix = appendPreviewLink(previewActions, `Remix of ${parent.name}`, '#' + cardId(parent.id), 'remix-parent');
+    Object.assign(remix.dataset, themeDataset(parent));
+  }
+  if (example) appendPreviewLink(previewActions, 'Screenshots', '#' + theme.id, 'screenshots');
   previewCover.hidden = !theme.previewUrl;
   if (theme.previewUrl) previewCover.src = theme.previewUrl;
   else previewCover.removeAttribute('src');
@@ -203,83 +219,44 @@ function openPreview(theme) {
   if (theme.manifestUrl) void loadPreview();
 }
 
+function appendPreviewLink(container, label, href, action) {
+  const link = append(container, 'a', label, { href, ...(container === previewActions && { class: 'text-link' }) });
+  if (action) link.dataset.themeAction = action;
+  link.addEventListener('click', () => previewDialog.close());
+  return link;
+}
+
 function renderCard(theme, themes, creator) {
   const card = append(results, 'article', '', { id: cardId(theme.id), class: 'download-card theme-gallery-card' });
   Object.assign(card.dataset, themeDataset(theme));
-  const cover = append(card, 'div', '', { class: 'theme-card-cover' });
-  const open = append(cover, 'button', theme.previewUrl ? '' : theme.name, {
+  const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
+  const open = append(card, 'button', theme.previewUrl ? '' : theme.name, {
     type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
     'aria-label': `Open ${theme.name}`, 'data-theme-action': 'details',
   });
-  open.addEventListener('click', () => openPreview(theme));
-  let coverLink;
+  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example));
   if (theme.previewUrl) {
-    coverLink = append(cover, 'a', '', {
-      href: theme.previewUrl, class: 'screen-image', 'aria-label': `Enlarge ${theme.name} preview`,
+    const image = append(open, 'img', '', {
+      alt: '', width: 480, height: 222, loading: 'lazy', decoding: 'async',
     });
-    const image = append(coverLink, 'img', '', {
-      alt: `${theme.name} on Gnarlyr`, width: 480, height: 222, loading: 'lazy', decoding: 'async',
-    });
-    image.addEventListener('error', () => {
-      coverLink.remove();
-      open.textContent = theme.name;
-    }, { once: true });
+    image.addEventListener('error', () => image.replaceWith(document.createTextNode(theme.name)), { once: true });
     image.src = theme.previewUrl;
   }
   const colors = Array.isArray(theme.swatches)
     ? theme.swatches.filter((color) => typeof color === 'string' && /^#[\da-f]{6}$/iu.test(color)).slice(0, 5)
     : [];
   if (colors.length) {
-    const row = append(card, 'div', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
+    const row = append(open, 'span', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
     for (const color of colors) {
       append(row, 'span', '', { class: 'theme-swatch-chip', title: color }).style.backgroundColor = color;
     }
   }
 
-  const info = append(card, 'div', '', { class: 'theme-card-info' });
   const details = listingDetails(theme.id);
-  append(info, 'h3', theme.name);
-  const credit = append(info, 'p', '');
-  if (creator) append(credit, 'a', '@' + theme.creator, {
-    href: '#creator-' + theme.creator, 'data-theme-action': 'creator',
-  });
-  else credit.append('@' + theme.creator);
-  credit.append(' · ' + [theme.licence, typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
-  if (typeof theme.tagline === 'string') append(info, 'p', theme.tagline);
-  if (details.tags.length) renderTags(append(info, 'ul', '', { class: 'theme-tags', 'aria-label': 'Tags' }), details.tags);
-
-  const parent = themes.get(theme.remixedFrom);
-  if (parent) {
-    const remix = append(append(info, 'p', ''), 'a', `Remix of ${parent.name}`, {
-      href: '#' + cardId(parent.id), 'data-theme-action': 'remix-parent',
-    });
-    Object.assign(remix.dataset, themeDataset(parent));
-  }
-  const counts = [['download', 'downloads'], ['remix', 'remixes']].flatMap(([singular, plural]) => {
-    const count = theme.counts?.[plural];
-    return Number.isSafeInteger(count) && count >= 0
-      ? [`${count.toLocaleString()} ${count === 1 ? singular : plural}`]
-      : [];
-  });
-  if (counts.length) append(info, 'p', counts.join(' · '));
-
-  const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
-  if (theme.downloadUrl || theme.manifestUrl || example) {
-    const actions = append(info, 'div', '', { class: 'download-actions' });
-    if (theme.downloadUrl) appendDownload(actions, theme);
-    if (theme.manifestUrl || theme.downloadUrl) {
-      const preview = append(actions, 'button', 'View details', {
-        type: 'button', class: 'button language-secondary', 'aria-haspopup': 'dialog',
-        'data-theme-action': 'preview',
-        'aria-label': `View ${theme.name} details`,
-      });
-      preview.addEventListener('click', () => openPreview(theme));
-    }
-    if (theme.manifestUrl) appendRemix(actions, theme);
-    if (example) append(actions, 'a', 'Screenshots ↓', {
-      class: 'text-link', href: '#' + theme.id, 'aria-label': `See more ${theme.name} screenshots`,
-      'data-theme-action': 'screenshots',
-    });
+  if (theme.downloadUrl) {
+    const actions = append(card, 'div', '', { class: 'theme-card-actions' });
+    appendInstall(actions, theme, 'Install', 'button');
+    appendDownload(actions, theme, 'Download', 'button language-secondary');
   }
   let source;
   function loadManifest() {
@@ -298,7 +275,7 @@ function renderCard(theme, themes, creator) {
     ...details.categoryIds.map((id) => categories[id]), ...details.tags]
     .filter((value) => typeof value === 'string').join(' ').toLocaleLowerCase();
   const loadColors = async () => paletteColors((await loadManifest())?.manifest.palette, theme.swatches);
-  return { ...details, card, coverLink, keywords, loadColors, colors: new Set(), id: theme.id,
+  return { ...details, card, keywords, loadColors, colors: new Set(), id: theme.id,
     name: theme.name, creator: creator?.name ?? theme.creator };
 }
 
@@ -320,7 +297,6 @@ async function load() {
   const creators = new Map(catalog.creators.map((creator) => [creator.handle, creator]));
   fromRepository = catalog.fromRepository;
   cards = catalog.themes.map((theme) => renderCard(theme, themes, creators.get(theme.creator)));
-  setView(results.dataset.view);
   const categoryIds = new Set(cards.flatMap((entry) => entry.categoryIds));
   fillOptions(category, Object.entries(categories).filter(([id]) => categoryIds.has(id)));
   const tags = [...new Set(cards.flatMap((entry) => entry.tags))].sort((a, b) => a.localeCompare(b));
@@ -359,7 +335,7 @@ function revealLinkedTheme(event) {
   }
 }
 
-results.addEventListener('click', revealLinkedTheme);
+previewDialog.addEventListener('click', revealLinkedTheme);
 profiles.addEventListener('click', revealLinkedTheme);
 search.addEventListener('input', updateResults);
 category.addEventListener('change', updateResults);
@@ -370,7 +346,6 @@ clearFilters.addEventListener('click', () => {
   resetFilters();
   search.focus();
 });
-for (const button of viewButtons) button.addEventListener('click', () => setView(button.dataset.themeView));
 search.addEventListener('change', () => {
   if (results.dataset.mode !== 'search') return;
   const found = cards.some(({ card }) => !card.hidden);

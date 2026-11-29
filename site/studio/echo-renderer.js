@@ -149,17 +149,29 @@ export function selectAsset(assets, slot, orientation, textSize) {
   return best;
 }
 
-function cover(surface, theme, x, y, size, missing) {
+function cover(surface, theme, x, y, size, { missingCover, albumArt }) {
   const p = surface.palette;
   for (let row = 0; row < size; row++) {
     surface.fill(x, y + row, size, 1, interpolate(p[roleIndex.backdrop_top], p[roleIndex.backdrop_bottom], row, size), roleIndex.backdrop_top);
   }
   const cx = x + (size >> 1);
   const cy = y + (size >> 1);
-  if (missing) {
+  if (missingCover) {
     surface.disc(cx, cy, Math.floor(size / 4), p[roleIndex.divider]);
     surface.disc(cx, cy, Math.floor(size / 8), p[roleIndex.accent]);
     surface.disc(cx, cy, Math.floor(size / 32), p[roleIndex.backdrop_bottom]);
+  } else if (albumArt) {
+    // The gallery's landscape artwork puts its main illustration on the right.
+    const side = Math.min(albumArt.width, albumArt.height);
+    const left = albumArt.width - side;
+    const top = (albumArt.height - side) >> 1;
+    for (let row = 0; row < size; row++) {
+      const offset = (top + Math.floor(row * side / size)) * albumArt.width + left;
+      for (let column = 0; column < size; column++) {
+        const source = offset + Math.floor(column * side / size);
+        surface.pixel(x + column, y + row, albumArt.pixels[source], albumArt.alpha[source]);
+      }
+    }
   } else {
     const radius = Math.floor(size * .3);
     surface.disc(cx, cy, radius, p[roleIndex.accent_alt]);
@@ -282,7 +294,7 @@ function drawList(surface, theme, get, options, size, rowHeight, portrait) {
       }
     }
     surface.role(x, y, portrait ? w : 1, portrait ? 1 : panelHeight, 'divider');
-    cover(surface, theme, x + ((panelWidth - 112) >> 1), y + 8, 112, options.missingCover);
+    cover(surface, theme, x + ((panelWidth - 112) >> 1), y + 8, 112, options);
     surface.label('Late Night Signals', x + 10, y + 126, panelWidth - 20, 18, 'text', 16,
       { align: 'center', under: 'backdrop_top' });
     surface.label('The Night Drive', x + 10, y + 146, panelWidth - 20, 18, 'text_secondary', 16,
@@ -463,7 +475,7 @@ function drawPlaying(surface, theme, get, options, size, portrait) {
   if (mode === 'cassette') {
     column.y += cassette(surface, portrait ? art : { x: 12, y: 34, width: w - 24, height: 130 }, portrait, options, get, style, title, size);
   } else if (mode === 'cover') {
-    cover(surface, theme, art.x, art.y, art.height, options.missingCover);
+    cover(surface, theme, art.x, art.y, art.height, options);
   } else {
     stage(surface, theme, art, mode, options.levels, style);
   }
