@@ -188,7 +188,7 @@ CORE_SEAM void board_power_cut(void)
     }
 }
 
-bool board_power_key_down(void)
+__attribute__((noinline)) bool board_power_key_down(void)
 {
     return gpio_read(POWER_KEY);
 }
@@ -199,7 +199,7 @@ CORE_SEAM void hal_power_off(bool battery_empty)
     board_audio_shut_down();
     board_debug_power_off();
     board_delay_ms(DAC_DISCHARGE_MS);
-    while (gpio_read(POWER_KEY)) {
+    while (board_power_key_down()) {
     }
     if (!battery_empty) {
         board_trial_end();
