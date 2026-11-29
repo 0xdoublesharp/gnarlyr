@@ -131,6 +131,11 @@ CORE_COLD void board_panel_wake(void)
     panel_wake(&SERVICED_BUS);
 }
 
+CORE_COLD void board_panel_command(uint32_t command, uint32_t parameters)
+{
+    panel_send_command(&BUS, command, parameters);
+}
+
 CORE_COLD void board_panel_set_rotation(PanelRotation rotation)
 {
     panel_set_rotation(&BUS, rotation);

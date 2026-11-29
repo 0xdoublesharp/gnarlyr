@@ -257,6 +257,13 @@ static void wait_ms(uint32_t duration_ms)
     step();
 }
 
+static void settle_motion(void)
+{
+    for (int frame = 0; frame < 2 * FRAME_PACER_FAST_FRAMES; frame++) {
+        wait_ms(FRAME_PACER_IDLE_MS);
+    }
+}
+
 static void restart_app(void)
 {
     now_ms += 10;
@@ -4503,6 +4510,40 @@ static void going_back_slides_the_screen_out_to_the_right(void)
     CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
 }
 
+static void a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+    CHECK_EQUAL(200, hal_system_clock_mhz());
+    wait_ms(SLIDE_DURATION_MS / 2);
+    CHECK_EQUAL(200, hal_system_clock_mhz());
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+}
+
+static void a_repeat_frame_after_a_coasted_pass_draws_without_the_coast(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
+    step();
+    for (int frame = 0; frame < FRAME_PACER_FAST_FRAMES; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    hal_system_coast(true);
+    int drawn = fake_hal_present_count();
+    wait_ms(FRAME_PACER_REST_MS);
+    CHECK(fake_hal_present_count() > drawn);
+    CHECK(!fake_hal_drew_coasting());
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
+    step();
+}
+
 static void waking_draws_a_frame_before_the_backlight_comes_on(void)
 {
     start_app_with_library();
@@ -4542,6 +4583,7 @@ static void an_idle_lit_screen_lowers_the_clock_after_audio_releases(void)
     tap(KEY_PLAY);
     wait_ms(1000);
     wait_ms(PLAYER_PAUSE_RELEASE_MS);
+    settle_motion();
     CHECK(fake_hal_display_on());
     CHECK_EQUAL(96, hal_system_clock_mhz());
 }
@@ -5030,6 +5072,18 @@ static void the_splash_ignores_keys_until_it_ends(void)
     wait_ms(WIRE_BOOT_OPEN_MS);
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
+}
+
+static void the_start_animation_keeps_the_screen_clock(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    app_show_splash();
+    for (int frame = 0; frame < WIRE_BOOT_OPEN_MS / FRAME_PACER_ACTIVE_MS; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+        CHECK_EQUAL(96, hal_system_clock_mhz());
+    }
 }
 
 static void start_with_the_animation_off(void)
@@ -7614,6 +7668,7 @@ static void open_diagnostics_row(int index)
     move_down(HOME_SETTINGS_INDEX + (app_player_status().has_track ? 2 : 0));
     tap(KEY_PLAY);
     move_down(SETTINGS_ABOUT_INDEX);
+    settle_motion();
     tap(KEY_PLAY);
     move_down(index);
 }
@@ -8344,6 +8399,27 @@ static void peek_poke_and_gpio_lines_ask_the_board_and_keep_what_it_answers(void
     CHECK(run->probes[2].time_ms >= run->probes[0].time_ms);
     CHECK_EQUAL(DEBUG_LINE_OK, run->status[1]);
     CHECK_EQUAL(DEBUG_LINE_OK, run->status[3]);
+}
+
+static void watch_and_frame_rate_lines_ask_the_board_with_both_words(void)
+{
+    start_app();
+    fake_hal_set_probe_answer((HalProbe){true, 0, 0x00000200, 120});
+    const DebugScriptRun *run =
+        run_script("build any\nwatch 0x40160050 0xFFFFFFFF\nframe_rate 0xD0 0x10\n", 200);
+    CHECK_EQUAL(2, fake_hal_probe_count());
+    FakeProbeCall watch = fake_hal_probe_call(0);
+    FakeProbeCall rate = fake_hal_probe_call(1);
+    CHECK_EQUAL(HAL_PROBE_WATCH, watch.kind);
+    CHECK_EQUAL(0x40160050u, watch.first);
+    CHECK_EQUAL(0xFFFFFFFFu, watch.second);
+    CHECK_EQUAL(HAL_PROBE_PANEL, rate.kind);
+    CHECK_EQUAL(0x2B1u, rate.first);
+    CHECK_EQUAL(0x10D0u, rate.second);
+    CHECK_EQUAL(2, run->probe_count);
+    CHECK_EQUAL(0x00000200u, run->probes[0].before);
+    CHECK_EQUAL(120u, run->probes[0].after);
+    CHECK_EQUAL(DEBUG_LINE_OK, run->status[2]);
 }
 
 static void dac_lines_ask_the_board_for_one_register_of_both_chips(void)
@@ -9865,6 +9941,8 @@ int main(void)
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
         TEST_CASE(a_new_screen_slides_in_from_the_right),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
+        TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),
+        TEST_CASE(a_repeat_frame_after_a_coasted_pass_draws_without_the_coast),
         TEST_CASE(waking_draws_a_frame_before_the_backlight_comes_on),
         TEST_CASE(the_clock_never_changes_with_the_screen_while_audio_is_up),
         TEST_CASE(with_the_screen_off_the_cpu_drops_to_the_crystal_once_audio_is_down),
@@ -9895,6 +9973,7 @@ int main(void)
         TEST_CASE(a_volume_hold_keeps_changing_the_volume),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
+        TEST_CASE(the_start_animation_keeps_the_screen_clock),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_start_flies_in_a_wireframe_and_hands_over_to_home_sooner),
         TEST_CASE(a_start_after_a_notice_keeps_the_plain_splash),
@@ -10069,6 +10148,7 @@ int main(void)
         TEST_CASE(profile_commands_switch_and_clear_the_profiler),
         TEST_CASE(usb_sense_commands_switch_the_experiment_without_hands),
         TEST_CASE(peek_poke_and_gpio_lines_ask_the_board_and_keep_what_it_answers),
+        TEST_CASE(watch_and_frame_rate_lines_ask_the_board_with_both_words),
         TEST_CASE(a_probe_the_board_refuses_is_reported_and_leaves_no_record),
         TEST_CASE(dac_lines_ask_the_board_for_one_register_of_both_chips),
         TEST_CASE(rtc_read_lines_keep_the_registers_and_a_bus_error_fails_the_line),

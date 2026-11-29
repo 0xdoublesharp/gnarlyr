@@ -283,6 +283,8 @@ def _configure_signatures(lib):
     lib.emu_panel_get_bounds.restype = None
     lib.emu_panel_dmac_pushed.argtypes = [vp]
     lib.emu_panel_dmac_pushed.restype = u64
+    lib.emu_panel_set_push_ns.argtypes = [vp, u32]
+    lib.emu_panel_set_push_ns.restype = None
     lib.emu_panel_vop_pixel_mode.argtypes = [vp]
     lib.emu_panel_vop_pixel_mode.restype = u32
 
