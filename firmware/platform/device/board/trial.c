@@ -148,7 +148,7 @@ static bool count_start(UsbTrial *trial, uint32_t *sector)
     return true;
 }
 
-void board_trial_boot(void)
+void board_trial_boot(bool battery_empty)
 {
     UsbTrial *trial = &usb_session_shared()->trial;
     uint32_t sector[SECTOR_WORDS];
@@ -159,7 +159,7 @@ void board_trial_boot(void)
     }
     const TrialBootModuleEntry *entry = boot_module();
     if (entry != NULL) {
-        entry->start(usb_session_shared(), copy_buffer());
+        entry->start(usb_session_shared(), copy_buffer(), battery_empty);
     }
 }
 

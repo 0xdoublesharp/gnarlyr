@@ -618,6 +618,37 @@ class EchoImageTest(EchoImageHarness):
         self.switch_off_at_power_cut(trial, LIT_LIMIT_MS)
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
 
+    def empty_starts_to_the_limit(self, newer):
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            session.machine.adc_battery_value = EMPTY_BATTERY_ADC
+            self.switch_off_at_power_cut(session, LIT_LIMIT_MS)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        waiting = self.start(session, newer)
+        waiting.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        self.switch_off_at_power_cut(waiting, LIT_LIMIT_MS)
+        self.assertEqual(self.firmware_writes(waiting, "slot_1"), [])
+        self.assertEqual(waiting.slot_image("slot_1"), self.slot_bytes(newer))
+        self.assertEqual(self.trial_record(waiting), (TRIAL_RUNNING, TRIAL_LIMIT))
+        self.assertEqual(waiting.changed_sectors(), [])
+        return waiting
+
+    def test_a_due_rollback_waits_on_an_empty_battery_and_runs_once_charged(self):
+        newer = self.newer_image()
+        self.assert_rolled_back_from(self.empty_starts_to_the_limit(newer), newer)
+
+    def test_a_due_rollback_waits_on_an_empty_battery_and_runs_on_a_cable(self):
+        newer = self.newer_image()
+        waiting = self.empty_starts_to_the_limit(newer)
+        rolling = self.start(waiting, newer)
+        rolling.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        rolling.machine.vbus = True
+        self.assertEqual(rolling.run_until_reset(), "system reset requested")
+        self.assert_healthy(rolling)
+        self.assertEqual(rolling.slot_image("slot_1"), self.slot_bytes(self.image))
+        self.assertEqual(self.trial_record(rolling), (TRIAL_ROLLED_BACK, 0))
+
     def themed_trial_volume(self, update):
         import theme_pack
         from echo_emulator.fat_volume import Fat32Volume

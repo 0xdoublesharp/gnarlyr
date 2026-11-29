@@ -92,7 +92,7 @@ static void roll_back(const TrialDisk *disk, uint32_t *buffer)
     }
 }
 
-CORE_SEAM void trial_boot_module_start(UsbShared *shared, uint32_t *buffer)
+CORE_SEAM void trial_boot_module_start(UsbShared *shared, uint32_t *buffer, bool battery_empty)
 {
     TrialDisk disk;
     if (!trial_record_open(&disk)) {
@@ -108,7 +108,9 @@ CORE_SEAM void trial_boot_module_start(UsbShared *shared, uint32_t *buffer)
     }
     UpdateTrialStep step = update_trial_boot(&trial);
     if (step == UPDATE_TRIAL_STEP_ROLL_BACK) {
-        roll_back(&disk, buffer);
+        if (!battery_empty) {
+            roll_back(&disk, buffer);
+        }
         return;
     }
     bool rolled_back = step == UPDATE_TRIAL_STEP_REPORT;

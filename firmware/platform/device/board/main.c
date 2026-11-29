@@ -269,9 +269,9 @@ static void draw_empty_notice(void *context, Canvas *canvas)
     message_draw(canvas, &NOTICE_THEME, content, "Charge the player to turn it on");
 }
 
-CORE_COLD static void switch_off_when_empty(uint32_t boot_millivolts)
+CORE_COLD static void switch_off_when_empty(bool battery_empty)
 {
-    if (!battery_boot_cutoff(boot_millivolts, usb_vbus_present())) {
+    if (!battery_empty) {
         return;
     }
     Color strip[HAL_DISPLAY_WIDTH];
@@ -416,18 +416,18 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_watchdog_start();
     uint16_t boot_reading = board_battery_boot_reading();
     board_debug_battery_reading(boot_reading);
-    uint32_t boot_millivolts = battery_millivolts(boot_reading);
+    bool battery_empty = battery_boot_cutoff(battery_millivolts(boot_reading), usb_vbus_present());
     board_input_start();
     board_display_start();
     debug_loop_boot(DEBUG_BOOT_DISPLAY);
     emmc_reset_controller();
     sd_reset_controller();
     update_check_loader_request();
-    board_trial_boot();
+    board_trial_boot(battery_empty);
     board_glyphs_start();
     debug_loop_boot(DEBUG_BOOT_GLYPHS);
     board_jack_poll();
-    switch_off_when_empty(boot_millivolts);
+    switch_off_when_empty(battery_empty);
     app_start();
     update_check_loader_request();
     debug_loop_boot(DEBUG_BOOT_APP);
