@@ -2,6 +2,11 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.0-beta.6] - Unreleased
+
+- **Status bar spacing.** The queue position, clock and battery percentage stand a full padding apart in a softer tone, sit on the screen title's baseline, and the volume stands further from the title. The Compact status bar uses an 18 px title so letters such as g and y are no longer cut off, and its battery percentage no longer touches the outline, the fill or the charging bolt. The USB storage and charge screen headers line up the same way, and Now Playing keeps the queue position clear of the times. Player checks are pending. [Issue #37](https://github.com/0xdoublesharp/gnarlyr/issues/37).
+- **Tearing during motion.** Documented what is known about the panel's tearing-effect signal and the player check needed before picture writes can follow it. The tearing remains. [Issue #38](https://github.com/0xdoublesharp/gnarlyr/issues/38).
+
 ## [1.0.0-beta.5] - 2026-11-28
 
 - **Forgetting Bluetooth headphones.** Forgotten headphones can no longer reconnect automatically. Forgetting the active Bluetooth headphones pauses playback. [Issue #16](https://github.com/0xdoublesharp/gnarlyr/issues/16).

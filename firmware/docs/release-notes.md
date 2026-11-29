@@ -2,6 +2,11 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.0-beta.6 (unreleased)
+
+- **Status bar.** Text items in the status bar are spaced a full padding apart, use the secondary header tone and sit on the title's baseline; the volume stands two paddings from the title. In Compact, the title uses 18 px semibold so its descenders fit, and the battery percentage keeps a clear row from the outline and the fill, with the charging bolt above the fill. The USB storage and charge screen headers share the title baseline, and Now Playing hides the queue position unless it stands a full padding from both times. Simulator captures and host tests cover the change; player checks are pending. [Issue #37](https://github.com/0xdoublesharp/gnarlyr/issues/37).
+- **Tearing during slides and scrolling.** Not fixed. Whether the panel's tearing-effect signal can be read on this board is unknown; [hardware.md](hardware.md) records the evidence and the player check that would settle it. [Issue #38](https://github.com/0xdoublesharp/gnarlyr/issues/38).
+
 ## 1.0.0-beta.5 (public beta)
 
 - **Bluetooth headphones.** Forgetting the active headphones pauses playback and prevents them from reconnecting automatically. The status icon stays beside the battery in both orientations, bright while connected and dim while Bluetooth is enabled and disconnected. Bluetooth traffic is processed in batches to keep a burst from stalling the player. [Issues #16](https://github.com/0xdoublesharp/gnarlyr/issues/16), [#23](https://github.com/0xdoublesharp/gnarlyr/issues/23), and [#29](https://github.com/0xdoublesharp/gnarlyr/issues/29).
