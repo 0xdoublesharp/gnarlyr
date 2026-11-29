@@ -62,8 +62,17 @@ In Umami, open **Events**, select an event, and use **Properties** for counts by
 - `lightbox_open` records the image and screenshot collection.
 - `language_switch` records the source and destination languages.
 - `site_cta` records install, manual USB, and shopping navigation by placement.
-- `theme_search` records whether a completed gallery search found matches.
-  `theme_remix` and gallery download clicks distinguish search from browsing.
+- For pack downloads, filter `download` to `kind=theme` and group by `theme` or
+  `asset`. Catalog links include `themeVersion` and `creator`. `host` identifies
+  where the file is served, and `version` is the GitHub release tag or `direct`.
+  The event measures the click.
+- `theme_click`, `theme_remix`, `lightbox_open`, and `theme_preview_control` break
+  down theme interactions by pack and placement. Gallery interactions distinguish
+  search from browsing. `theme_search` records whether a search found matches.
+- `studio_export` and `theme_share` report the selected format. For remixes
+  opened from the catalog, `theme`, `themeVersion`, and `creator` describe the
+  source pack. Search text, local filenames, and palette link contents stay out
+  of analytics.
 
 For the Install funnel, count visits to `/install.html` with a Companion or
 firmware `download` click. For the shopping funnel, count clicks through to the

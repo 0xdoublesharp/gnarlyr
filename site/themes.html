@@ -82,6 +82,48 @@
         <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
         <div class="theme-gallery-grid" id="catalog-themes"></div>
         <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
+        <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
+          <div class="theme-preview-header">
+            <h2 id="theme-preview-title"></h2>
+            <form method="dialog">
+              <button class="button language-secondary" type="submit" autofocus>Close</button>
+            </form>
+          </div>
+          <div class="theme-preview-controls">
+            <div>
+              <label for="theme-preview-screen">Screen</label>
+              <select id="theme-preview-screen">
+                <option value="home">Home</option>
+                <option value="list">Music</option>
+                <option value="now_playing">Now Playing</option>
+                <option value="settings">Settings</option>
+                <option value="splash">Startup</option>
+              </select>
+            </div>
+            <div>
+              <label for="theme-preview-orientation">Orientation</label>
+              <select id="theme-preview-orientation">
+                <option value="landscape">Landscape</option>
+                <option value="portrait">Portrait</option>
+              </select>
+            </div>
+            <div id="theme-preview-playback" hidden>
+              <label for="theme-preview-mode">Playback view</label>
+              <select id="theme-preview-mode">
+                <option value="cover">Cover</option>
+                <option value="cassette">Cassette</option>
+                <option value="vu">VU meters</option>
+                <option value="spectrum">Spectrum</option>
+              </select>
+            </div>
+          </div>
+          <figure class="theme-preview-stage" id="theme-preview-stage" hidden>
+            <div class="screen-image"><canvas width="480" height="222" role="img"></canvas></div>
+            <figcaption>Theme Studio preview</figcaption>
+          </figure>
+          <p id="theme-preview-status" role="status"></p>
+          <button class="button language-secondary" id="theme-preview-retry" data-theme-action="preview-retry" type="button" hidden>Retry preview</button>
+        </dialog>
       </section>
 
       <section class="doc-section" id="examples" aria-labelledby="examples-title">
@@ -89,7 +131,7 @@
         <p class="intro">A theme pack can change every menu color, supply custom landscape and portrait backgrounds, tile list screens, and replace Home and status icons without changing your firmware.</p>
         <p>All three themes are original CC0-1.0 designs. Pocket Scope and Desktop 98 come bundled with <a href="companion.html#themes">Gnarlyr Companion</a>. <a href="#vice-86">Get the Vice 86 pack</a> below or build it from source. Source files for all three themes are in the <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">Gnarlyr repository ↗</a>. The screenshots show sample music in the Gnarlyr simulator.</p>
 
-        <article class="theme-showcase-block" id="pocket-scope" aria-labelledby="pocket-scope-title">
+        <article class="theme-showcase-block" id="pocket-scope" data-theme-id="pocket-scope" aria-labelledby="pocket-scope-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="pocket-scope-title">Pocket Scope</h3>
@@ -127,7 +169,7 @@
           </div>
         </article>
 
-        <article class="theme-showcase-block" id="desktop-98" aria-labelledby="desktop-98-title">
+        <article class="theme-showcase-block" id="desktop-98" data-theme-id="desktop-98" aria-labelledby="desktop-98-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="desktop-98-title">Desktop 98</h3>
@@ -165,7 +207,7 @@
           </div>
         </article>
 
-        <article class="theme-showcase-block" id="vice-86" aria-labelledby="vice-86-title">
+        <article class="theme-showcase-block" id="vice-86" data-theme-id="vice-86" aria-labelledby="vice-86-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="vice-86-title">Vice 86</h3>

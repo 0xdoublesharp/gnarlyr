@@ -1,8 +1,8 @@
 import { hexColor } from './art-codec.js';
 import { decodePng } from './png.js';
-import { download, photoPixels, readManifestAssets, showcaseCard, sourceZip } from './asset-io.js';
+import { download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
 import { StudioAudio } from './audio.js';
-import { fetchCatalog, fetchManifest } from './catalog.js';
+import { fetchCatalog, fetchThemeSource } from './catalog.js';
 import { loadTextSize } from './echo-font.js';
 import { HOME_ROWS, LIST_ROWS, MODES, paintEcho, renderEcho, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './echo-renderer.js';
 import { ART_SLOTS, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
@@ -28,6 +28,7 @@ const initial = {
 };
 const past = [];
 const future = [];
+const catalogTheme = Symbol('catalog theme');
 let theme = initial;
 let view = { screen: 'home', mode: 'cover', orientation: 'landscape', textSize: 'medium', selection: 0 };
 let frame;
@@ -85,8 +86,10 @@ function validHandle(handle) {
   return handle.length >= 2 && handle.length <= 32 && !/[^a-z0-9_-]/i.test(handle) ? handle.toLowerCase() : '';
 }
 
-function event(name, format) {
-  document.dispatchEvent(new CustomEvent('gnarlyr:studio', { detail: { name, format } }));
+function event(name, format, subject = theme) {
+  document.dispatchEvent(new CustomEvent('gnarlyr:studio', {
+    detail: { name, format, ...subject[catalogTheme] },
+  }));
 }
 
 function commit(next, undoPoint = theme) {
@@ -343,15 +346,11 @@ async function galleryTheme(id, token) {
   const { themes } = await fetchCatalog();
   const record = themes.find((theme) => theme.id === id);
   if (!record) throw new Error('That theme is unavailable in the gallery.');
-  const { manifest, url } = await fetchManifest(record);
-  const assets = await readManifestAssets(manifest, async (file) => {
-    const response = await fetch(new URL(file, url));
-    if (!response.ok) throw new Error('Could not load ' + file + '.');
-    return response.blob();
-  });
+  const source = await fetchThemeSource(record);
   if (token !== fileOperation) return;
   const remix = `${record.name} (@${record.creator})`;
-  commit({ ...manifest, style: manifest.style ?? [], assets, id: newThemeId(), remixedFrom: remix, creator: '' });
+  commit({ ...source, style: source.style ?? [], id: newThemeId(), remixedFrom: remix, creator: '',
+    [catalogTheme]: { themeId: record.id, themeVersion: record.version, themeCreator: record.creator } });
   notice('Loaded ' + record.name + ' for remixing.');
 }
 
@@ -973,11 +972,13 @@ function initEvents() {
   }));
   on('download-source', 'click', action(async () => {
     mustPack();
+    const subject = theme;
     const name = fileStem();
-    download(await sourceZip(theme, name), name + '-source.zip');
-    event('studio_export', 'source');
+    download(await sourceZip(subject, name), name + '-source.zip');
+    event('studio_export', 'source', subject);
   }));
   on('copy-link', 'click', action(async () => {
+    const subject = theme;
     const link = shareURL();
     const field = byId('share-url');
     field.value = link;
@@ -990,15 +991,16 @@ function initEvents() {
       field.select();
       notice('The link is selected. Copy it to share.');
     }
-    event('theme_share', 'link');
+    event('theme_share', 'link', subject);
   }));
   on('social-card', 'click', action(async () => {
+    const subject = theme;
     const name = fileStem();
     const surface = create('canvas');
     const options = { ...currentStageOptions(), contrast: false };
     paintEcho(surface, renderEcho(previewTheme(), options));
-    download(await showcaseCard({ ...theme, creator: validCreator() }, surface, options.orientation), name + '-showcase.png');
-    event('studio_export', 'showcase');
+    download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation), name + '-showcase.png');
+    event('studio_export', 'showcase', subject);
   }));
   on('open-companion', 'click', () => event('theme_share', 'companion'));
   on('submit-gallery', 'click', action(async () => {

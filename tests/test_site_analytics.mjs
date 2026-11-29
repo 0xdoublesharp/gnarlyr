@@ -319,21 +319,66 @@ test('gallery analytics expose search outcomes and action mode without search te
   gallery.emit(event, { detail: { results: 'found', query: 'private-search' } });
   gallery.emit(event, { detail: { results: 'private-search' } });
 
-  const galleryLink = (href, mode) => {
-    const anchor = link(href);
-    anchor.closest = (selector) => selector === '#catalog-themes' ? { dataset: { mode } } : null;
+  const theme = { theme: 'test-theme', themeVersion: '1.2.3', creator: 'test-creator', placement: 'gallery' };
+  const themeCard = { dataset: { themeId: theme.theme, themeVersion: theme.themeVersion, themeCreator: theme.creator } };
+  const galleryElement = { dataset: { mode: 'search' } };
+  function galleryLink(href, attributes, screenImage = false) {
+    const anchor = link(href, attributes);
+    const ancestors = {
+      '[data-theme-id]': themeCard, '#catalog-themes': galleryElement,
+      'a.screen-image, a.desktop-shot': screenImage ? anchor : null,
+    };
+    anchor.closest = (selector) => ancestors[selector] ?? null;
     return anchor;
-  };
-  clickLink(gallery, galleryLink('/studio.html?theme=private', 'search'));
-  clickLink(gallery, galleryLink('/packs/example.gtheme', 'search'));
-  clickLink(gallery, galleryLink('/packs/example.gtheme', 'browse'));
+  }
+  clickLink(gallery, galleryLink('/studio.html?theme=private-query'));
+  clickLink(gallery, galleryLink('/studio/packs/test-theme-1.2.3.gtheme?token=private-query'));
+  const rawRepository = repository.replace('github.com', 'raw.githubusercontent.com');
+  clickLink(gallery, galleryLink(`${rawRepository}/main/site/assets/themes/test-theme.png`, {}, true));
+  const button = galleryLink('/themes.html', { dataset: { themeAction: 'preview' } });
+  click(gallery, { closest: (selector) => selector === '[data-theme-action]' ? button : null });
+  galleryElement.dataset.mode = 'browse';
+  const palette = galleryLink(`${brand}://theme?p=private-palette`, { dataset: { themeAction: 'companion' } });
+  click(gallery, { closest: (selector) => ['[data-theme-action]', 'a[href]'].includes(selector) ? palette : null });
+  gallery.emit('auxclick', {
+    button: 1,
+    target: { closest: (selector) => selector === 'a[href]' ? galleryLink(`${repository}/releases/download/v2.0.0/test-theme.gtheme`) : null },
+  });
   expectEvents(gallery, [
     ['theme_search', { results: 'empty' }],
     ['theme_search', { results: 'found' }],
-    ['theme_remix', { mode: 'search' }],
-    ['download', { kind: 'theme', asset: 'example.gtheme', platform: 'all', version: 'direct', placement: 'other', galleryMode: 'search' }],
-    ['download', { kind: 'theme', asset: 'example.gtheme', platform: 'all', version: 'direct', placement: 'other', galleryMode: 'browse' }],
+    ['theme_remix', { ...theme, mode: 'search' }],
+    ['download', { ...theme, kind: 'theme', asset: 'test-theme-1.2.3.gtheme', platform: 'all', version: 'direct', host: domain, galleryMode: 'search' }],
+    ['lightbox_open', { ...theme, image: 'test-theme.png', collection: 'themes', galleryMode: 'search' }],
+    ['theme_click', { ...theme, action: 'preview', galleryMode: 'search' }],
+    ['theme_click', { ...theme, action: 'companion', galleryMode: 'browse' }],
+    ['download', { ...theme, kind: 'theme', asset: 'test-theme.gtheme', platform: 'all', version: 'v2.0.0', host: 'github.com', galleryMode: 'browse' }],
   ], '/themes.html');
+  assert.doesNotMatch(JSON.stringify(gallery.calls), /private-/);
+});
+
+test('theme analytics identify showcase links and allow only public preview controls', () => {
+  const page = visit({ location: new URL(site + '/themes.html') });
+  const showcase = { dataset: { themeId: 'test-theme' } };
+  const example = link('/studio.html?theme=private-query');
+  example.closest = (selector) => ['.theme-showcase-block', '[data-theme-id]'].includes(selector) ? showcase : null;
+  clickLink(page, example);
+  const download = link(`${repository}/releases/download/v2.0.0/test-theme.gtheme`);
+  download.closest = example.closest;
+  clickLink(page, download);
+  const preview = { dataset: { themeId: 'test-theme', mode: 'browse' } };
+  const control = { tagName: 'SELECT', id: 'theme-preview-screen',
+    closest: (selector) => ['[data-theme-id]', '#theme-preview'].includes(selector) ? preview : null };
+  for (const value of ['now_playing', 'private-input']) {
+    page.emit('change', { target: { ...control, value } });
+  }
+  page.emit('change', { target: { ...control, id: 'private-control', value: 'home' } });
+  expectEvents(page, [
+    ['theme_remix', { theme: 'test-theme', placement: 'example' }],
+    ['download', { theme: 'test-theme', placement: 'example', kind: 'theme', asset: 'test-theme.gtheme', platform: 'all', version: 'v2.0.0', host: 'github.com' }],
+    ['theme_preview_control', { theme: 'test-theme', placement: 'gallery', galleryMode: 'browse', control: 'screen', value: 'now_playing' }],
+  ], '/themes.html');
+  assert.doesNotMatch(JSON.stringify(page.calls), /private-/);
 });
 
 test('outbound links identify known destinations and link placement without sending paths', () => {
@@ -537,6 +582,21 @@ test('creator referrals persist per visit and only attach to download and Studio
     ['download', { kind: 'theme', asset: 'test.gtheme', platform: 'all', version: 'direct', placement: 'other', ref: 'pocket_scope' }],
   ], '/studio.html');
   assert.doesNotMatch(JSON.stringify(studio.calls), /opaque|local-file|invalid/);
+});
+
+test('Studio exports and shares accept only a public catalog theme and its metadata', () => {
+  const studio = visit({ location: new URL(`${site}/studio.html?theme=private-query#p=private-palette`) });
+  const catalog = { themeId: 'test-theme', themeVersion: '1.2.3', themeCreator: 'test-creator' };
+  studio.emit(studioEvent, { detail: { name: 'studio_export', format: 'gtheme', ...catalog, filename: 'private-file' } });
+  studio.emit(studioEvent, { detail: { name: 'theme_share', format: 'companion', ...catalog } });
+  studio.emit(studioEvent, { detail: { name: 'studio_export', format: 'source',
+    themeId: 'invalid theme', themeVersion: '9.9.9', themeCreator: 'private-creator' } });
+  expectEvents(studio, [
+    ['studio_export', { format: 'gtheme', theme: 'test-theme', themeVersion: '1.2.3', creator: 'test-creator' }],
+    ['theme_share', { format: 'companion', theme: 'test-theme', themeVersion: '1.2.3', creator: 'test-creator' }],
+    ['studio_export', { format: 'source' }],
+  ], '/studio.html');
+  assert.doesNotMatch(JSON.stringify(studio.calls), /private-/);
 });
 
 test('referral handles reject invalid characters and are never stored when tracking is disabled', () => {
