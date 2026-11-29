@@ -236,6 +236,33 @@ class EchoImageTest(EchoImageHarness):
         self.assertIsNone(self.trial_record(again))
         summary("cut install kept slot 2", again)
 
+    def test_a_confirmed_promotion_waits_for_a_cable_when_the_cable_left_first(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        machine.host_ejects()
+        self.host_writes(machine)
+        machine.note("trial_boot_module_session_end")
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        machine.vbus = False
+        machine.adc_battery_value = EMPTY_BATTERY_ADC
+        machine.continue_past_stop()
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(machine.reached["trial_boot_module_session_end"], 1)
+        self.assertEqual(self.firmware_writes(trial, "slot_2"), [])
+        self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(self.image))
+        self.assertEqual(self.trial_record(trial)[0], TRIAL_RUNNING)
+        again = self.start(trial, newer, vbus=True)
+        again.machine.host_ejects()
+        self.host_writes(again.machine)
+        self.assertEqual(again.run_to_first_frame(), "condition met")
+        self.assertEqual(again.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertTrue(prove_upgrade.run_until_promoted(again))
+        self.assert_healthy(again)
+        self.assertEqual(again.slot_image("slot_2"), self.slot_bytes(newer))
+
     def test_a_trial_confirms_only_at_an_ejected_session_in_which_the_host_wrote(self):
         newer = self.newer_image()
         trial = self.start(self.install_on_trial(newer), newer, vbus=True)

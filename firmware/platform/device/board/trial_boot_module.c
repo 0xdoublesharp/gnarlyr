@@ -221,10 +221,15 @@ static bool promote(const TrialDisk *disk, UsbShared *shared, uint32_t *buffer)
            end_trial(disk->volume, shared);
 }
 
+CORE_SEAM bool trial_boot_module_unpowered(void)
+{
+    return !usb_vbus_present();
+}
+
 void trial_boot_module_session_end(UsbShared *shared, uint32_t *buffer, const uint32_t *running)
 {
     TrialDisk disk;
-    if (!trial_record_open(&disk)) {
+    if (trial_boot_module_unpowered() || !trial_record_open(&disk)) {
         return;
     }
     UpdateTrialPromotion step = promotion(&disk, shared, buffer, running);

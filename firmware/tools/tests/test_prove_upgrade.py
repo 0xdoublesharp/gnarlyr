@@ -152,6 +152,16 @@ class TrialRuleTests(unittest.TestCase):
         with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
             self.assertFalse(prove_upgrade.has_trial_rules(directory))
 
+    def test_the_promotion_check_runs_only_when_a_new_module_has_the_guard(self):
+        directory = Path("candidate")
+        modules = [directory / "platform/device/echo_module_trial.elf"]
+        with mock.patch.object(prove_upgrade.image_artifacts, "module_elfs", return_value=modules):
+            with mock.patch("echo_emulator.machine.load_symbols",
+                            return_value={"trial_boot_module_unpowered": 0x3090000}):
+                self.assertTrue(prove_upgrade.has_promotion_guard(directory))
+            with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
+                self.assertFalse(prove_upgrade.has_promotion_guard(directory))
+
     def test_a_switch_off_after_the_settle_is_rejected(self):
         machine = SimpleNamespace(power_key_released_at_ms=None, now=prove_upgrade.SETTLE_MS)
         machine.milliseconds = lambda: machine.now
@@ -182,6 +192,8 @@ class BuiltImageTests(unittest.TestCase):
         if result["mode"] == "trial" and prove_upgrade.has_trial_rules(new):
             self.assertTrue(result["trial_rules"])
             self.assertTrue(result["rollback_waits_for_power"])
+        if result["mode"] == "trial" and prove_upgrade.has_promotion_guard(new):
+            self.assertTrue(result["promotion_waits_for_cable"])
 
 
 if __name__ == "__main__":

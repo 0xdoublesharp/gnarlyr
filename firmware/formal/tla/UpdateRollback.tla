@@ -20,7 +20,7 @@ Torn == [by |-> "TORN", fmt |-> 0]
 Absent == [by |-> "NONE", fmt |-> 0]
 Fresh == [att |-> 0, charged |-> FALSE, due |-> FALSE, trial |-> FALSE, promoting |-> FALSE,
           settle |-> FALSE, rolledback |-> FALSE, low |-> FALSE, counted |-> FALSE,
-          ejected |-> FALSE, flashed |-> FALSE]
+          ejected |-> FALSE, flashed |-> FALSE, unplugged |-> FALSE]
 
 VARIABLES
     slot, rec, file, both,
@@ -340,10 +340,14 @@ GivenBack == m.counted /\ m.ejected /\ ~m.flashed
 
 SessionEnd ==
     /\ pc = "sessend"
-    /\ Goto(IF PromotionCleared THEN "p_clear" ELSE IF PromotionDue THEN "p_rec" ELSE "app")
+    /\ \E late \in IF cuts < MaxCuts THEN BOOLEAN ELSE {FALSE} :
+          /\ Goto(IF late THEN "app"
+                  ELSE IF PromotionCleared THEN "p_clear" ELSE IF PromotionDue THEN "p_rec" ELSE "app")
+          /\ cuts' = IF late THEN cuts + 1 ELSE cuts
+          /\ m' = [m EXCEPT !.charged = GivenBack, !.due = GivenBack, !.counted = FALSE,
+                            !.unplugged = late]
     /\ sess' = FALSE
-    /\ m' = [m EXCEPT !.charged = GivenBack, !.due = GivenBack, !.counted = FALSE]
-    /\ UNCHANGED <<disk, store, run, bks, cp, env, fixed, ghost>>
+    /\ UNCHANGED <<disk, store, run, bks, cp, copies, fixed, ghost>>
 
 PromoteRecord ==
     /\ pc = "p_rec"
@@ -430,6 +434,8 @@ RestoredBuildCanSave ==
     (pc = "app" /\ Good(run.img) /\ rec.st \in {"NONE", "ROLLED_BACK"} /\ ~m.trial) => ~Refused
 
 RollbackPassDone == pc = "app" => rec.st # "ROLLED_BACK"
+
+NoPromotionUnplugged == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "p_del") => ~m.unplugged
 
 NoRollbackOnEmpty == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "rb_mark") => ~m.low
 

@@ -203,6 +203,13 @@ def prove_confirm(state, new, newer):
     return verify_single_slot(session, "slot_2", "slot_1", newer, newer)
 
 
+def has_promotion_guard(directory):
+    from echo_emulator.machine import load_symbols
+
+    return any("trial_boot_module_unpowered" in load_symbols(module)
+               for module in image_artifacts.module_elfs(directory))
+
+
 def trial_start(state, new, vbus=False):
     return candidate_session(new, reuse=forked(state), vbus=vbus)
 
@@ -281,6 +288,23 @@ def prove_sessions(state, new):
     record_after(pulled, 1, "A session ended by pulling the cable was not counted")
 
 
+def prove_promotion_waits(state, new):
+    session = trial_start(state, new, vbus=True)
+    session.machine.host_ejects()
+    session.machine.stub_symbol("msc_write_proven", lambda machine: 1)
+    require(session.run_to_first_frame() == "condition met", "Trial image did not boot")
+    require(session.run_through_update_check() == "reached usb_session_storage_changed",
+            "Trial USB session did not finish")
+    session.machine.vbus = False
+    session.machine.continue_past_stop()
+    session.machine.run(until_ms=session.machine.milliseconds() + PASS_MS)
+    no_faults(session)
+    require(not verify_permitted(session), "A promotion ran without the cable")
+    require(trial_record(session) is not None and trial_record(session)[0] == TRIAL_RUNNING,
+            "A promotion without the cable changed the trial record")
+    return True
+
+
 def prove_trial_rules(state, new):
     prove_switch_off(state, new)
     prove_settle(state, new)
@@ -350,6 +374,8 @@ def prove(old, new):
         if has_trial_rules(new):
             result["trial_rules"] = prove_trial_rules(session, new)
             result["rollback_waits_for_power"] = True
+        if has_promotion_guard(new):
+            result["promotion_waits_for_cable"] = prove_promotion_waits(session, new)
     installed = candidate_session(new, reuse=session)
     require(installed.run_to_first_frame() == "condition met", "New image did not boot")
     require(len(installed.panel.lit_sweeps()) == 1, "New image did not draw its first frame")

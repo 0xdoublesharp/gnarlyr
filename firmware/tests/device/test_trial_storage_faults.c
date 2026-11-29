@@ -51,6 +51,7 @@ static struct {
     uint32_t restarts;
     uint32_t settles;
     bool settled_change;
+    bool unplugged;
     uint8_t bytes[UPDATE_TRIAL_FILE_BYTES];
 } card;
 
@@ -275,6 +276,11 @@ void board_display_service(void)
 {
 }
 
+bool usb_vbus_present(void)
+{
+    return !card.unplugged;
+}
+
 void board_wait_for_key(void)
 {
 }
@@ -403,6 +409,25 @@ static void promotion_retries_a_transient_storage_failure(void)
     }
 }
 
+static void promotion_waits_for_a_cable(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, NO_FAULT);
+    shared.trial.running = true;
+    shared.last_session.end = HAL_USB_END_EJECTED;
+    shared.last_session.internal_write_ok = true;
+    card.unplugged = true;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK(shared.trial.running);
+    CHECK_EQUAL(1, card.revisions[1]);
+    CHECK_EQUAL(0, card.copies);
+    expect_record(UPDATE_TRIAL_RUNNING, 1);
+    card.unplugged = false;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK(!shared.trial.running && !shared.trial.promoting);
+    CHECK_EQUAL(2, card.revisions[1]);
+    expect_record(UPDATE_TRIAL_NONE, 0);
+}
+
 static void promotion_can_resume_after_its_final_record_write_fails(void)
 {
     start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, CLEAR_RECORD);
@@ -457,6 +482,7 @@ int main(void)
         TEST_CASE(rollback_waits_for_a_battery_that_can_take_the_copy),
         TEST_CASE(promotion_retries_a_transient_storage_failure),
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
+        TEST_CASE(promotion_waits_for_a_cable),
         TEST_CASE(failed_settle_keeps_work_pending),
         TEST_CASE(failed_cleanup_keeps_a_terminal_record),
     };

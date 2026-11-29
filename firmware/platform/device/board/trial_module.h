@@ -47,6 +47,7 @@ typedef struct TrialInstall {
 extern const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY;
 
 bool trial_module_install(const TrialInstall *install, bool both);
+bool trial_boot_module_unpowered(void);
 void trial_boot_module_start(struct UsbShared *shared, uint32_t *buffer, bool battery_empty);
 void trial_boot_module_session_end(struct UsbShared *shared, uint32_t *buffer,
                                    const uint32_t *running);
