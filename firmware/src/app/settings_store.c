@@ -71,14 +71,13 @@ CORE_COLD bool settings_store_save_buttons(SettingsStore *store, const Settings 
     if (store->has_saved_buttons && same_bytes(bytes, store->saved_buttons, sizeof bytes)) {
         return true;
     }
-    if (!hal_internal_file_write(SETTINGS_BUTTONS_PATH, bytes, sizeof bytes)) {
-        store->has_saved_buttons = false;
+    store->has_saved_buttons = hal_internal_file_write(SETTINGS_BUTTONS_PATH, bytes, sizeof bytes);
+    if (!store->has_saved_buttons) {
         return false;
     }
     for (int index = 0; index < SETTINGS_BUTTONS_FILE_SIZE; index++) {
         store->saved_buttons[index] = bytes[index];
     }
-    store->has_saved_buttons = true;
     return true;
 }
 
