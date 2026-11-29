@@ -66,10 +66,7 @@ static uint8_t replay_second(Replay *replay, const TraceMinute *row, uint32_t mi
                         .status_high = high,
                         .millivolts = battery_gauge_recent_millivolts(&replay->gauge),
                         .now_ms = now_ms});
-    return battery_shown_percent(
-        &replay->display, &replay->gauge, &replay->tracker,
-        (BatteryShowing){
-            .state = state, .status_high = high, .usb_power = usb_power, .now_ms = now_ms});
+    return battery_shown_percent(&replay->display, &replay->gauge, &replay->tracker, state);
 }
 
 static uint32_t between(const TraceMinute *row, uint32_t second)

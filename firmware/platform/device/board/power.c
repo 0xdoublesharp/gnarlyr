@@ -153,11 +153,7 @@ HalBattery hal_power_battery(void)
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};
     }
     uint8_t percent = battery_shown_percent(&board_power_display, &gauge, &charge,
-                                            (BatteryShowing){.state = state,
-                                                             .status_high = status_high,
-                                                             .usb_power = usb_power,
-                                                             .disabled = disabled,
-                                                             .now_ms = now_ms});
+                                            disabled ? CHARGE_ON_BATTERY : state);
     return (HalBattery){.known = true,
                         .percent = percent,
                         .charge_disabled = disabled,
