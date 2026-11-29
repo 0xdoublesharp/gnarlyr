@@ -289,7 +289,7 @@ static void a_rail_held_at_4300_mv_after_settling_is_full_with_a_low_status_pin(
 {
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
-    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 0, false, CHARGE_FULL_RAIL_MILLIVOLTS));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 0, false, 4200));
     CHECK_EQUAL(CHARGE_CHARGING,
                 charge_at(&tracker, CHARGE_SETTLE_MS - 1, false, CHARGE_FULL_RAIL_MILLIVOLTS));
     CHECK_EQUAL(CHARGE_CHARGING,
@@ -310,6 +310,47 @@ static void a_rail_dip_below_4300_mv_restarts_the_full_hold(void)
     CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 7500, false, 4400));
     CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 9499, false, 4400));
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 9500, false, 4400));
+}
+
+static void a_rail_jump_from_a_half_charged_cell_is_not_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, false, 3800);
+    charge_at(&tracker, 60000, false, 3810);
+    for (uint32_t now_ms = 61000; now_ms <= 3600000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, false, 4400));
+    }
+}
+
+static void a_rail_already_high_when_a_half_charged_cell_is_plugged_in_is_not_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, false, 3800);
+    for (uint32_t now_ms = 1000; now_ms <= 600000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, false, 4400));
+    }
+}
+
+static void a_rail_that_never_dropped_to_the_cell_since_the_restart_is_not_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    for (uint32_t now_ms = 0; now_ms <= 60000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, false, 4400));
+    }
+}
+
+static void a_rail_jump_after_the_cell_reached_4100_mv_is_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, false, 3800);
+    charge_at(&tracker, 60000, false, CHARGE_FULL_CELL_MILLIVOLTS);
+    charge_at(&tracker, 61000, false, 4400);
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 62999, false, 4400));
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 63000, false, 4400));
 }
 
 static void a_charging_cell_below_the_rail_threshold_is_never_full(void)
@@ -486,6 +527,10 @@ int main(void)
         TEST_CASE(a_rail_held_at_4300_mv_after_settling_is_full_with_a_low_status_pin),
         TEST_CASE(a_rail_dip_below_4300_mv_restarts_the_full_hold),
         TEST_CASE(a_charging_cell_below_the_rail_threshold_is_never_full),
+        TEST_CASE(a_rail_jump_from_a_half_charged_cell_is_not_full),
+        TEST_CASE(a_rail_already_high_when_a_half_charged_cell_is_plugged_in_is_not_full),
+        TEST_CASE(a_rail_jump_after_the_cell_reached_4100_mv_is_full),
+        TEST_CASE(a_rail_that_never_dropped_to_the_cell_since_the_restart_is_not_full),
         TEST_CASE(on_usb_power_the_shown_percent_rises_one_point_at_a_time),
         TEST_CASE(on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent),
     };

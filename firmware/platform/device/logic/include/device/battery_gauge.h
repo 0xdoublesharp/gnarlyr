@@ -15,7 +15,8 @@ enum {
     CHARGE_SETTLE_MS = 5000,
     CHARGE_FULL_HOLD_MS = 2000,
     CHARGE_FULL_MIN_MILLIVOLTS = 4050,
-    CHARGE_FULL_RAIL_MILLIVOLTS = 4300
+    CHARGE_FULL_RAIL_MILLIVOLTS = 4300,
+    CHARGE_FULL_CELL_MILLIVOLTS = 4100
 };
 
 typedef struct BatteryGauge {
@@ -63,6 +64,7 @@ typedef struct ChargeTracker {
     bool full;
     uint32_t usb_since_ms;
     uint32_t high_since_ms;
+    uint32_t cell_millivolts;
 } ChargeTracker;
 
 void charge_tracker_init(ChargeTracker *tracker);
