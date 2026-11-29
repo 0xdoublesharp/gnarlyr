@@ -38,9 +38,10 @@ There is no charger or fuel-gauge IC on I2C.
 - The reset handler drives GPIO0.14 and GPIO2.0 high unconditionally. Power-off (`0x030617f2`) drives both low, waits 5 ms, then releases the hold pin GPIO2.6.
 - USB DAC mode (`0x03081536`, module 9) chooses the pair from settings byte `+0x357`: 0 → both low, 1 → GPIO2.0 high only, 2 → both high. So GPIO2.0 is the power path from USB and GPIO0.14 enables charging; there is no third level.
 - Computer port versus wall charger: no BC1.2. On VBUS, stock starts the DWC2 core (`0x03068144`: clocks, IRQ 0x15 → `0x030680a8`) and watches GINTSTS. A USB suspend (`0x800`) followed by a USB reset (`0x1000`) marks a host. `0x03068212` reports a charger once 300 ms pass without that, and `0x03066bb8` enters USB mode only for a host.
+- GPIO2.3 polarity, measured: on the owner's player running Gnarlyr beta.5, during one charge, the pin read low while the battery charged and high once charging stopped and while running on battery. It is therefore an active-low charging signal. Details are in [hardware.md](../firmware/docs/hardware.md), Board details.
 - Gauge: ADC channel 0 × 5000 / 1024 (`0x03065c4e`), ten samples averaged at start. The icon has five levels from the table at data `0x030047FE`: 3450, 3480, 3550, 3650 and 3830 mV; above 3830 mV is full. A level changes only after 16 consecutive samples agree (`0x03065dea`). More than 20 samples below 3450 mV post message `0x1E`, the shutdown. While charging the icon only animates, one step every 50 ticks. It shows full at GPIO2.3 or above 4249 mV (`0x03065d92`).
 
-Gnarlyr: VBUS is read from the same bit (`platform/device/board/usb.c:41`). The supply pins follow the cable rather than staying high (`platform/device/board/power.c:55`, `main.c:183`); `hardware.md` records why: with the pins held high and no cable, a host doesn't see the player. Full needs a 5 s settle and then, for 2 s, either GPIO2.3 high with at least 4050 mV or the 8-reading rail average at or above 4300 mV after a last below-rail average of at least 4100 mV (`platform/device/logic/battery_gauge.c`), which is stricter than stock's single reading of the pin or of more than 4249 mV. The 11-point percentage curve (`battery_gauge.c:12`) is finer than stock's five levels and shares stock's 3450 mV floor.
+Gnarlyr: VBUS is read from the same bit (`platform/device/board/usb.c:41`). The supply pins follow the cable rather than staying high (`platform/device/board/power.c:55`, `main.c:183`); `hardware.md` records why: with the pins held high and no cable, a host doesn't see the player. Full needs a 5 s settle and then, for 2 s, either GPIO2.3 high with at least 4050 mV after the cell was seen near full (4100 mV, or a flat constant-voltage phase) or the 8-reading rail average at or above 4300 mV after a last below-rail average of at least 4100 mV (`platform/device/logic/battery_gauge.c`), which is stricter than stock's single reading of the pin or of more than 4249 mV. The 11-point percentage curve (`battery_gauge.c:12`) is finer than stock's five levels and shares stock's 3450 mV floor.
 
 A charging-rate display can't come from firmware facts: the current is neither sensed nor selectable, and the capacity isn't recorded. A time-to-full estimate from the slope of the cell voltage while charging is possible. A milliamp figure would also need the capacity from the cell label or FiiO's specification.
 
@@ -144,7 +145,7 @@ Reports:
 | `CA`/`CB` | Previous/next |
 | `CKKK` | Ignored |
 
-No other command exists: no volume command, no absolute volume and no AVRCP metadata.
+No other command exists: no volume command, no absolute volume and no AVRCP metadata. The report dispatch (`0x03067304`) handles no volume report either, so earbud volume gestures that rely on the source do nothing on stock. On the owner's player with Soundcore P40i earbuds they do nothing on Gnarlyr too, while a double tap arrives as `CP`/`CC` and pauses or resumes.
 
 **Power and routing:**
 - GPIO2.7, 2.16 and 2.17 are outputs, low at boot (`0x03053234`). They go low again after 30 s with Bluetooth on and nothing connected (`0x030676a8`).
@@ -278,6 +279,8 @@ Gnarlyr writes four words after the splash (`platform/device/board/cru.c:34`, `m
    - Profile 3.
    - With no USB, the splash `0x030546b4`: 200 ms, backlight on, 34 frames with 30 ms after each, then a 36 × 30 ms hold. That is about 2.3 s of fixed busy-waiting before frame decoding is counted.
 4. `0x0307ec4e`: open `ECHOECHO.IMG`; when it is absent, try `ECHOV100.IMG` up to `ECHOV498.IMG` one name at a time, up to 399 root-directory lookups on every boot; the highest number present wins, and a found `ECHOECHO.IMG` skips the scan. The installer in module 8 (`0x0307f79c`) then checks only `RKnanoFW` at `0x1F8` and the header copy at the fw-size offset, writes `(fw size + 0x104000)` rounded down to a MiB into slot 2 and copies it into slot 1. Then load the library and settings (`0x03057c0a`, `0x0305d1d8`).
+   - In this reading of the disassembly, the search looks only on internal storage, never on the microSD card. The install routine in module 21 (`0x0307ebaa`) calls the slot writer at `0x0307f79c`.
+   - A fragmented update file can be misread. The FAT32 `FileOpen` (`0x03058fae`) doesn't set the contiguous-file flag at `+0x260`, so a stale bit lets `FileSeek(0x44C000)` skip the cluster-chain walk and fail the header-copy check ([device-install.md](../firmware/docs/device-install.md), Why this name). One untested hypothesis for a stale bit: an exFAT file on the card, opened earlier in the same RAM lifetime, left the flag set.
 5. Message dispatch and release of profile 2.
 6. Clock-chip read, with one retry; when the time is invalid, write 2026-01-03 12:00.
 7. Watchdog, state restore, the jack pins (GPIO2.8, GPIO0.13), then the main loop.

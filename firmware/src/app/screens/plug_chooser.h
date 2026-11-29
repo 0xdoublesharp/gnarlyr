@@ -11,7 +11,8 @@
 
 enum {
     PLUG_PROMPT_MS = 15000,
-    PLUG_COUNTDOWN_CAPACITY = 40
+    PLUG_COUNTDOWN_CAPACITY = 40,
+    PLUG_LINE_CAPACITY = 128
 };
 
 typedef struct PlugChooserConfig {
@@ -21,6 +22,10 @@ typedef struct PlugChooserConfig {
     void *context;
     const Theme *theme;
 } PlugChooserConfig;
+
+typedef struct PlugLine {
+    char text[PLUG_LINE_CAPACITY];
+} PlugLine;
 
 typedef struct PlugChooserLayout {
     Rect title;
@@ -55,7 +60,8 @@ typedef struct PlugChooser {
 Screen *plug_chooser_init(PlugChooser *chooser, PlugChooserConfig config);
 PlugMode plug_chooser_mode(const PlugChooser *chooser, int row);
 PlugChooserLayout plug_chooser_layout(const PlugChooser *chooser);
-const char *plug_chooser_line(const PlugChooser *chooser);
+const char *plug_chooser_row_line(const PlugChooser *chooser, int row, PlugLine *line);
+const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line);
 bool plug_chooser_has_footer(const PlugChooser *chooser);
 int plug_chooser_shown_rows(const PlugChooser *chooser);
 void plug_art_draw(Canvas *canvas, const Theme *theme, Rect area, PlugMode mode);
