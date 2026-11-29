@@ -22,6 +22,7 @@ typedef struct BluetoothScreen {
     Screen screen;
     const Theme *theme;
     BluetoothLink *link;
+    Player *player;
     bool details;
     bool pairing;
     HalBluetoothDevice paired;

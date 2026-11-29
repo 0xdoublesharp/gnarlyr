@@ -34,10 +34,11 @@ static bool choose_control(DebugSpan title, DebugSpan option)
     return settings_choose_button(&BUTTON_CHOICES, &buttons, title, option);
 }
 
-static void settings_changed(void *context, bool defaults_restored)
+static void settings_changed(void *context, Settings *next, bool defaults_restored)
 {
     (void)defaults_restored;
     CHECK(context == &changed_count);
+    store.settings = *next;
     changed_count++;
 }
 
@@ -425,6 +426,133 @@ static void open_grouped(void)
     screen->enter(screen->context, 0);
 }
 
+static int changed_option(const SettingChoice *choice)
+{
+    SettingsContext *context = &grouped.context;
+    switch (choice->title) {
+    case STR_LANGUAGE:
+        return 1;
+    case STR_USB_MODE:
+        for (int index = 0; index < choice->option_count; index++) {
+            if (choice->options[index] == STR_PLUG_DAC) {
+                return index;
+            }
+        }
+        CHECK(false);
+        return 0;
+    case STR_BATTERY_READOUT:
+        return 2;
+    default:
+        return (choice->current(context) + 1) % choice->option_count;
+    }
+}
+
+static void settings_write_failure_keeps_regular_choices_and_side_effects_unchanged(void)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults(), .equalizer_slot = 2};
+    SettingsContext *context = &grouped.context;
+    bool language_requested = false;
+    context->language_requested = &language_requested;
+    *context->languages = (LanguageList){.count = 2, .codes = {"en", "fr"}};
+    settings_store_restore_playback(&store, context->player, 0);
+    settings_store_apply_hardware(&store.settings);
+    CHECK(settings_store_save(&store));
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+
+    Settings previous = store.settings;
+    Player player = *context->player;
+    Theme previous_theme = theme;
+    PowerPolicy power = *context->power;
+    BatteryEstimate battery = store.battery;
+    for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
+        const SettingChoice *choice = &SETTINGS_CHOOSE_TABLES.choices[index];
+        if (choice->title == STR_SLEEP_TIMER) {
+            continue;
+        }
+        context->toast->visible = false;
+        choice->choose(context, changed_option(choice));
+        CHECK(context->toast->visible);
+        CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), context->toast->text) == 0);
+        CHECK(memcmp(&previous, &store.settings, sizeof previous) == 0);
+        CHECK(memcmp(&player, context->player, sizeof player) == 0);
+        CHECK(memcmp(&previous_theme, &theme, sizeof theme) == 0);
+        CHECK(memcmp(&power, context->power, sizeof power) == 0);
+        CHECK(memcmp(&battery, &store.battery, sizeof battery) == 0);
+        CHECK(!language_requested);
+        CHECK_EQUAL(2, store.equalizer_slot);
+        CHECK_EQUAL(previous.brightness, fake_hal_display_brightness());
+        CHECK_EQUAL(HAL_AUDIO_OUTPUT_AUTO, fake_hal_audio_output());
+        CHECK_EQUAL(previous.gain, fake_hal_audio_gain());
+        CHECK_EQUAL(previous.dac_filter, fake_hal_audio_filter());
+        CHECK_EQUAL(previous.volume, fake_hal_audio_volume());
+        CHECK_EQUAL(HAL_USB_MODE_STORAGE, fake_hal_usb_mode());
+        CHECK_EQUAL(0, fake_hal_usb_mode_requests());
+    }
+}
+
+static void a_failed_button_action_write_keeps_the_previous_mapping(void)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults()};
+    CHECK(settings_store_save(&store));
+    fake_hal_fail_internal_writes(SETTINGS_BUTTONS_PATH);
+    const MenuItem *row = &grouped.buttons.items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_TAP];
+    row->select(row->context);
+    ChoiceConfig *choice = &grouped.buttons.choice.config;
+    choice->choose(choice->context, BUTTON_ACTION_NEXT);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    CHECK_EQUAL(BUTTON_ACTION_DEFAULT, store.settings.button_actions[PLAYBACK_PLAY_TAP]);
+}
+
+static void a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged(void)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults()};
+    CHECK(settings_store_save(&store));
+    fake_hal_fail_internal_writes(SETTINGS_BUTTONS_PATH);
+    const MenuItem *row = &grouped.buttons.items[BUTTON_ROW_HEADSET_HOLD];
+    row->select(row->context);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    CHECK(!store.settings.headset_hold_volume);
+    CHECK(!fake_hal_headset_hold_volume());
+}
+
+static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(const char *failing_path)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults()};
+    store.settings.long_press_action = 4;
+    store.settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_NEXT;
+    store.settings.headset_hold_volume = true;
+    hal_input_set_headset_hold_volume(true);
+    CHECK(settings_store_save(&store));
+    fake_hal_fail_internal_writes(failing_path);
+
+    const MenuItem *reset = &grouped.buttons.items[BUTTON_ROW_RESET];
+    reset->select(reset->context);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    CHECK_EQUAL(4, store.settings.long_press_action);
+    CHECK_EQUAL(BUTTON_ACTION_NEXT, store.settings.button_actions[PLAYBACK_PLAY_TAP]);
+    CHECK(store.settings.headset_hold_volume);
+    CHECK(fake_hal_headset_hold_volume());
+    SettingsStore loaded;
+    settings_store_load(&loaded);
+    CHECK_EQUAL(4, loaded.settings.long_press_action);
+    CHECK_EQUAL(BUTTON_ACTION_NEXT, loaded.settings.button_actions[PLAYBACK_PLAY_TAP]);
+    CHECK(loaded.settings.headset_hold_volume);
+}
+
+static void a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved(void)
+{
+    a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(SETTINGS_STORE_PATH);
+}
+
+static void a_buttons_reset_fails_cleanly_if_mappings_cannot_be_saved(void)
+{
+    a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(SETTINGS_BUTTONS_PATH);
+}
+
 static void settings_open_on_nine_groups_with_language_fourth_and_about_last(void)
 {
     static const StringId order[SETTINGS_GROUP_COUNT] = {
@@ -633,6 +761,11 @@ int main(void)
         TEST_CASE(settings_categories_show_only_a_submenu_chevron),
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
+        TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
+        TEST_CASE(a_failed_button_action_write_keeps_the_previous_mapping),
+        TEST_CASE(a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged),
+        TEST_CASE(a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved),
+        TEST_CASE(a_buttons_reset_fails_cleanly_if_mappings_cannot_be_saved),
         TEST_CASE(resetting_buttons_persists_the_defaults_and_shows_feedback),
         TEST_CASE(the_headset_row_toggles_with_play_and_saves_each_mode),
         TEST_CASE(status_bar_choices_fit_every_size_and_orientation_and_save_independently),

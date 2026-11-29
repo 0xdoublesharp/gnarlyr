@@ -213,10 +213,8 @@ bool board_bluetooth_settling(void)
 
 CORE_COLD static void follow_stream(void)
 {
-    if (module.status.streaming) {
-        route_to_module(true);
-    } else if (routed) {
-        route_to_module(false);
+    if (module.status.streaming || routed) {
+        route_to_module(module.status.streaming);
     }
 }
 
@@ -335,7 +333,7 @@ void board_bluetooth_drain(void)
 
 CORE_COLD static void receive(uint32_t now_ms)
 {
-    while (rx_tail != rx_head) {
+    for (int remaining = RX_BYTES_PER_DRAIN; remaining > 0 && rx_tail != rx_head; remaining--) {
         bt_module_receive(&module, rx_ring[rx_tail], now_ms);
         rx_tail++;
     }

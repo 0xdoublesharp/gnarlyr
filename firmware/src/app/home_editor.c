@@ -69,16 +69,13 @@ static void announce(HomeEditor *editor, StringId pattern, int item)
     toast_show(editor->config.toast, editor->message, hal_clock_milliseconds());
 }
 
-static void commit(HomeEditor *editor, StringId pattern, int item)
+static bool commit(HomeEditor *editor, Settings *next, StringId pattern, int item)
 {
-    Settings *settings = editor->config.settings;
-    for (int index = 0; index < HOME_EDITOR_ITEM_COUNT; index++) {
-        settings->home_order[index] = editor->order[index];
+    if (!editor->config.changed(editor->config.context, next)) {
+        return false;
     }
-    settings->home_order[HOME_EDITOR_ITEM_COUNT] = SETTINGS_HOME_NOW_PLAYING_ITEM;
-    if (editor->config.changed(editor->config.context)) {
-        announce(editor, pattern, item);
-    }
+    announce(editor, pattern, item);
+    return true;
 }
 
 static void sync_order(HomeEditor *editor)
@@ -112,17 +109,28 @@ static void shift(HomeEditor *editor, int direction)
     list_view_select(&editor->list, to, editor->now_ms);
 }
 
+static bool place_item(HomeEditor *editor, int item)
+{
+    Settings next = *editor->config.settings;
+    for (int index = 0; index < HOME_EDITOR_ITEM_COUNT; index++) {
+        next.home_order[index] = editor->order[index];
+    }
+    next.home_order[HOME_EDITOR_ITEM_COUNT] = SETTINGS_HOME_NOW_PLAYING_ITEM;
+    return commit(editor, &next, STR_HOME_PLACED, item);
+}
+
 static void finish_move(HomeEditor *editor, bool place)
 {
     int item = editor->order[editor->list.selected];
     editor->moving = false;
-    if (place) {
-        commit(editor, STR_HOME_PLACED, item);
+    if (place && place_item(editor, item)) {
         return;
     }
     sync_order(editor);
     list_view_select(&editor->list, editor->picked_from, editor->now_ms);
-    announce(editor, STR_HOME_MOVE_CANCELLED, item);
+    if (!place) {
+        announce(editor, STR_HOME_MOVE_CANCELLED, item);
+    }
 }
 
 static ScreenAction handle_move(HomeEditor *editor, KeyEvent event)
@@ -149,18 +157,24 @@ static ScreenAction handle_move(HomeEditor *editor, KeyEvent event)
 
 static void toggle_hidden(HomeEditor *editor, int item)
 {
-    editor->config.settings->home_hidden ^= (uint16_t)(1u << item);
-    commit(editor, item_hidden(editor, item) ? STR_HOME_WAS_HIDDEN : STR_HOME_WAS_SHOWN, item);
+    Settings next = *editor->config.settings;
+    uint16_t bit = (uint16_t)(1u << item);
+    next.home_hidden ^= bit;
+    StringId pattern = (next.home_hidden & bit) != 0 ? STR_HOME_WAS_HIDDEN : STR_HOME_WAS_SHOWN;
+    commit(editor, &next, pattern, item);
 }
 
 static ScreenAction reset(HomeEditor *editor)
 {
+    Settings next = *editor->config.settings;
     Settings defaults = settings_defaults();
-    editor->config.settings->home_hidden = defaults.home_hidden;
-    for (int index = 0; index < HOME_EDITOR_ITEM_COUNT; index++) {
-        editor->order[index] = defaults.home_order[index];
+    next.home_hidden = defaults.home_hidden;
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        next.home_order[index] = defaults.home_order[index];
     }
-    commit(editor, STR_HOME_WAS_RESET, SETTINGS_HOME_SETTINGS_ITEM);
+    if (commit(editor, &next, STR_HOME_WAS_RESET, SETTINGS_HOME_SETTINGS_ITEM)) {
+        sync_order(editor);
+    }
     return screen_action_none();
 }
 

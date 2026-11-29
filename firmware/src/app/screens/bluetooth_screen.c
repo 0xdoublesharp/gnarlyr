@@ -367,7 +367,7 @@ static ScreenAction hold(void *context, int index)
 {
     BluetoothScreen *bluetooth = context;
     if (row_kind(bluetooth, index) == ROW_KNOWN) {
-        bluetooth_link_forget(bluetooth->link, index - 1);
+        bluetooth_link_forget(bluetooth->link, bluetooth->player, index - 1);
         refresh(bluetooth);
     }
     return screen_action_none();

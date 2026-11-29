@@ -28,12 +28,12 @@ static StatusBarState all_items(void)
 }
 
 static const uint16_t PORTRAIT_ORDER[] = {
-    STATUS_BAR_CLOCK,   STATUS_BAR_VOLUME,   STATUS_BAR_POSITION,  STATUS_BAR_REPEAT,
-    STATUS_BAR_PERCENT, STATUS_BAR_PLAYBACK, STATUS_BAR_BLUETOOTH, STATUS_BAR_SHUFFLE};
+    STATUS_BAR_BLUETOOTH, STATUS_BAR_CLOCK,   STATUS_BAR_VOLUME,   STATUS_BAR_POSITION,
+    STATUS_BAR_REPEAT,    STATUS_BAR_PERCENT, STATUS_BAR_PLAYBACK, STATUS_BAR_SHUFFLE};
 
 static const uint16_t LANDSCAPE_ORDER[] = {
-    STATUS_BAR_VOLUME,  STATUS_BAR_POSITION, STATUS_BAR_CLOCK,     STATUS_BAR_REPEAT,
-    STATUS_BAR_PERCENT, STATUS_BAR_PLAYBACK, STATUS_BAR_BLUETOOTH, STATUS_BAR_SHUFFLE};
+    STATUS_BAR_BLUETOOTH, STATUS_BAR_VOLUME,  STATUS_BAR_POSITION, STATUS_BAR_CLOCK,
+    STATUS_BAR_REPEAT,    STATUS_BAR_PERCENT, STATUS_BAR_PLAYBACK, STATUS_BAR_SHUFFLE};
 
 static const uint16_t *order_for(const Theme *theme)
 {
@@ -129,7 +129,7 @@ static void every_orientation_and_text_size_respects_fitting_priority(void)
     }
 }
 
-static void a_long_title_keeps_only_the_logo_the_lock_and_the_battery(void)
+static void a_long_title_leaves_room_for_the_logo_lock_bluetooth_and_battery(void)
 {
     for (int compact = 0; compact < 2; compact++) {
         for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
@@ -139,13 +139,51 @@ static void a_long_title_keeps_only_the_logo_the_lock_and_the_battery(void)
                 state.logo = true;
                 state.title_width = 600;
                 check_separate(&theme, &state, 0, theme.metrics.header_height);
-                CHECK_EQUAL(STATUS_BAR_LOGO | STATUS_BAR_LOCK, status_bar_items(&theme, &state));
+                CHECK_EQUAL(STATUS_BAR_LOGO | STATUS_BAR_LOCK | STATUS_BAR_BLUETOOTH,
+                            status_bar_items(&theme, &state));
                 Rect title = status_bar_title_area(&theme, &state);
                 Rect lock = status_bar_item_area(&theme, &state, STATUS_BAR_LOCK);
                 CHECK(title.x + title.width <= lock.x);
                 CHECK(lock.x + lock.width <= status_bar_battery_body(&theme).x);
                 state.battery_known = false;
                 CHECK((status_bar_items(&theme, &state) & STATUS_BAR_LOCK) != 0);
+            }
+        }
+    }
+}
+
+static void bluetooth_uses_distinct_colors_in_the_right_cluster(void)
+{
+    static Color pixels[HEADER_CAPTURE_PIXELS];
+    for (int compact = 0; compact < 2; compact++) {
+        for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+            for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+                Theme theme = theme_for(orientation, size, compact != 0);
+                StatusBarState state = everything();
+                state.title_width = theme.metrics.screen_width;
+                for (int bluetooth = STATUS_BLUETOOTH_ON; bluetooth <= STATUS_BLUETOOTH_CONNECTED;
+                     bluetooth++) {
+                    state.bluetooth = (uint8_t)bluetooth;
+                    check_separate(&theme, &state, 0, theme.metrics.header_height);
+                    Rect icon = status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH);
+                    Rect battery = status_bar_battery_body(&theme);
+                    CHECK_EQUAL(battery.x - theme.metrics.padding / 2, icon.x + icon.width);
+                    CHECK(icon.width > 0);
+                    Canvas canvas = canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width,
+                                                               theme.metrics.screen_height});
+                    header_draw(&canvas, &theme, "");
+                    status_bar_draw(&canvas, &theme, state);
+                    Color ink = bluetooth == STATUS_BLUETOOTH_CONNECTED
+                                    ? theme.colors.header_text
+                                    : theme.colors.text_tertiary;
+                    int painted = 0;
+                    for (int y = icon.y; y < icon.y + icon.height; y++) {
+                        for (int x = icon.x; x < icon.x + icon.width; x++) {
+                            painted += canvas_pixel_at(&canvas, x, y) == ink;
+                        }
+                    }
+                    CHECK(painted >= icon.height * 2);
+                }
             }
         }
     }
@@ -162,7 +200,8 @@ static void the_title_outranks_every_optional_item(void)
                 state.title_width = width;
                 uint16_t items = status_bar_items(&theme, &state);
                 Rect title = status_bar_title_area(&theme, &state);
-                bool optional = (items & ~(STATUS_BAR_LOGO | STATUS_BAR_LOCK)) != 0;
+                bool optional =
+                    (items & ~(STATUS_BAR_LOGO | STATUS_BAR_LOCK | STATUS_BAR_BLUETOOTH)) != 0;
                 CHECK(!optional || width <= title.width);
                 for (int slot = 0; slot < STATUS_BAR_SLOTS; slot++) {
                     Rect area = status_bar_item_area(&theme, &state, (uint16_t)(1u << slot));
@@ -481,8 +520,9 @@ int main(void)
         TEST_CASE(official_battery_times_fit_compact_text_in_every_language_and_size),
         TEST_CASE(compact_uses_percent_when_time_text_exceeds_its_available_width),
         TEST_CASE(every_orientation_and_text_size_respects_fitting_priority),
-        TEST_CASE(a_long_title_keeps_only_the_logo_the_lock_and_the_battery),
+        TEST_CASE(a_long_title_leaves_room_for_the_logo_lock_bluetooth_and_battery),
         TEST_CASE(the_title_outranks_every_optional_item),
+        TEST_CASE(bluetooth_uses_distinct_colors_in_the_right_cluster),
         TEST_CASE(the_logo_leads_the_header_in_both_orientations),
         TEST_CASE(the_logo_is_drawn_once_at_the_left_of_the_header),
         TEST_CASE(the_position_sits_left_of_the_clock_in_both_orientations),

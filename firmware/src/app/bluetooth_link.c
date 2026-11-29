@@ -5,6 +5,7 @@
 
 #include "core/deadline.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "core/string_builder.h"
 #include "hal/audio.h"
 
@@ -100,24 +101,61 @@ static void toggle(BluetoothLink *link, Player *player)
     link->player_state = (uint8_t)player->state;
 }
 
-static void remember(BluetoothLink *link, const HalBluetoothDevice *device)
+static void remember(BluetoothLink *link, const HalBluetoothDevice *device, int known)
 {
-    int known = bluetooth_link_find_known(link, device);
     if (known == 0 && same_name(&link->saved.devices[0], device)) {
         return;
     }
-    int last = known >= 0 ? known : link->saved.count;
-    if (last >= BLUETOOTH_STORE_DEVICES) {
-        last = BLUETOOTH_STORE_DEVICES - 1;
+    int last = known;
+    if (known < 0) {
+        last = link->saved.count;
+        if (last < BLUETOOTH_STORE_DEVICES) {
+            link->saved.count++;
+        } else {
+            last = BLUETOOTH_STORE_DEVICES - 1;
+        }
     }
     for (int index = last; index > 0; index--) {
         link->saved.devices[index] = link->saved.devices[index - 1];
     }
     link->saved.devices[0] = *device;
-    if (known < 0 && link->saved.count < BLUETOOTH_STORE_DEVICES) {
-        link->saved.count++;
-    }
     bluetooth_store_save(&link->saved);
+}
+
+static bool matches_target(const BluetoothLink *link, const HalBluetoothDevice *device)
+{
+    uint8_t bits = 0;
+    for (size_t index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
+        uint8_t byte = device->address[index];
+        if (link->target.address[index] != byte) {
+            return false;
+        }
+        bits |= byte;
+    }
+    return bits != 0;
+}
+
+CORE_COLD __attribute__((noinline)) static void
+accept_connection(BluetoothLink *link, const HalBluetoothStatus *status, uint32_t now_ms)
+{
+    int known = bluetooth_link_find_known(link, &status->connected);
+    if (known < 0 && !matches_target(link, &status->connected)) {
+        hal_bluetooth_disconnect();
+        link->forgetting = true;
+        return;
+    }
+    link->connected = true;
+    link->linked = status->connected;
+    link->held = false;
+    link->has_target = false;
+    link->attempting = false;
+    link->paired_seen = false;
+    link->streamed = false;
+    link->buds_paused = false;
+    link->changed_ms = now_ms;
+    link->seen = status->remote;
+    remember(link, &status->connected, known);
+    announce(link, STR_BT_CONNECTED_TO, status->connected.name, now_ms);
 }
 
 static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *status, Player *player,
@@ -128,18 +166,7 @@ static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *sta
         link->forgetting = false;
     }
     if (connected && !link->connected && !link->forgetting) {
-        link->connected = true;
-        link->linked = status->connected;
-        link->held = false;
-        link->has_target = false;
-        link->attempting = false;
-        link->paired_seen = false;
-        link->streamed = false;
-        link->buds_paused = false;
-        link->changed_ms = now_ms;
-        link->seen = status->remote;
-        remember(link, &status->connected);
-        announce(link, STR_BT_CONNECTED_TO, status->connected.name, now_ms);
+        accept_connection(link, status, now_ms);
     } else if (!connected && link->connected) {
         link->connected = false;
         if (link->streamed && player->state == PLAYER_PLAYING) {

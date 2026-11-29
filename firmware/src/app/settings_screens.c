@@ -86,10 +86,13 @@ static const Settings *settings_of(const void *context)
     return &settings->store->settings;
 }
 
-static Settings *editable_settings(void *context)
+static bool publish_hardware(SettingsContext *context, const Settings *next)
 {
-    SettingsContext *settings = context;
-    return &settings->store->settings;
+    if (!settings_action_publish(context, next)) {
+        return false;
+    }
+    settings_store_apply_hardware(next);
+    return true;
 }
 
 static void report(SettingsContext *context, AudioSettingsResult result, StringId not_applied)
@@ -109,9 +112,10 @@ static int current_power_on(const void *context)
 
 static void choose_power_on(void *context, int index)
 {
-    Settings *settings = editable_settings(context);
-    settings->power_on_flags = (uint8_t)((settings->power_on_flags & ~0x10u) | (index ? 0x10u : 0));
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.power_on_flags = (uint8_t)((next.power_on_flags & ~0x10u) | (index ? 0x10u : 0));
+    settings_action_publish(context, &next);
 }
 
 static int current_timeout(const void *context)
@@ -121,10 +125,13 @@ static int current_timeout(const void *context)
 
 static void choose_timeout(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->screen_timeout = (uint8_t)index;
-    power_policy_set_timeout(settings->power, settings_screen_timeout_ms(settings_of(context)));
-    settings_action_save(settings);
+    next.screen_timeout = (uint8_t)index;
+    if (settings_action_publish(settings, &next)) {
+        power_policy_set_timeout(settings->power, settings_screen_timeout_ms(&next));
+    }
 }
 
 static int current_auto_off(const void *context)
@@ -139,17 +146,22 @@ static int current_clock_format(const void *context)
 
 static void choose_clock_format(void *context, int index)
 {
-    editable_settings(context)->clock_24h = index != 0;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.clock_24h = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static void choose_auto_off(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->auto_off = (uint8_t)index;
-    power_policy_set_auto_off(settings->power, settings_auto_off_ms(settings_of(context)),
-                              hal_clock_milliseconds());
-    settings_action_save(settings);
+    next.auto_off = (uint8_t)index;
+    if (settings_action_publish(settings, &next)) {
+        power_policy_set_auto_off(settings->power, settings_auto_off_ms(&next),
+                                  hal_clock_milliseconds());
+    }
 }
 
 static int current_brightness(const void *context)
@@ -159,8 +171,10 @@ static int current_brightness(const void *context)
 
 static void choose_brightness(void *context, int index)
 {
-    editable_settings(context)->brightness = (uint8_t)(index + SETTINGS_BRIGHTNESS_MIN);
-    settings_action_apply_and_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.brightness = (uint8_t)(index + SETTINGS_BRIGHTNESS_MIN);
+    publish_hardware(context, &next);
 }
 
 static const char *describe_brightness(const void *context, int current)
@@ -183,8 +197,10 @@ static int current_accent(const void *context)
 
 static void choose_accent(void *context, int index)
 {
-    editable_settings(context)->accent = (AccentColor)index;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.accent = (AccentColor)index;
+    settings_action_publish(context, &next);
 }
 
 static int current_appearance(const void *context)
@@ -194,11 +210,14 @@ static int current_appearance(const void *context)
 
 static void choose_appearance(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->appearance = (AppearanceTheme)index;
-    default_theme_set_appearance(settings->theme, (AppearanceTheme)index);
-    default_theme_set_accent(settings->theme, settings_of(context)->accent);
-    settings_action_save(settings);
+    next.appearance = (AppearanceTheme)index;
+    if (settings_action_publish(settings, &next)) {
+        default_theme_set_appearance(settings->theme, next.appearance);
+        default_theme_set_accent(settings->theme, next.accent);
+    }
 }
 
 static int current_text_size(const void *context)
@@ -208,10 +227,13 @@ static int current_text_size(const void *context)
 
 static void choose_text_size(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->text_size = (TextSize)index;
-    default_theme_set_text_size(settings->theme, (TextSize)index);
-    settings_action_save(settings);
+    next.text_size = (TextSize)index;
+    if (settings_action_publish(settings, &next)) {
+        default_theme_set_text_size(settings->theme, next.text_size);
+    }
 }
 
 static int current_orientation(const void *context)
@@ -221,10 +243,13 @@ static int current_orientation(const void *context)
 
 static void choose_orientation(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->orientation = (Orientation)index;
-    default_theme_set_orientation(settings->theme, (Orientation)index);
-    settings_action_save(settings);
+    next.orientation = (Orientation)index;
+    if (settings_action_publish(settings, &next)) {
+        default_theme_set_orientation(settings->theme, next.orientation);
+    }
 }
 
 static int current_language(const void *context)
@@ -241,11 +266,11 @@ static void choose_language(void *context, int index)
         toast_show(settings->toast, i18n_text(STR_LANGUAGE_FAILED), hal_clock_milliseconds());
         return;
     }
-    StringBuilder code =
-        string_builder_make(editable_settings(context)->language, SETTINGS_LANGUAGE_CAPACITY);
+    Settings next;
+    settings_action_candidate(settings, &next);
+    StringBuilder code = string_builder_make(next.language, sizeof next.language);
     string_builder_append(&code, settings->languages->codes[index]);
-    settings_action_save(settings);
-    if (settings->language_requested != NULL) {
+    if (settings_action_publish(settings, &next) && settings->language_requested != NULL) {
         *settings->language_requested = true;
     }
 }
@@ -326,10 +351,13 @@ static int current_output(const void *context)
 
 static void choose_output(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->output = (OutputJack)index;
-    settings_action_apply_and_save(context);
-    toast_show(settings->toast, i18n_text(OUTPUT_MESSAGES[index]), hal_clock_milliseconds());
+    next.output = (OutputJack)index;
+    if (publish_hardware(settings, &next)) {
+        toast_show(settings->toast, i18n_text(OUTPUT_MESSAGES[index]), hal_clock_milliseconds());
+    }
 }
 
 static const char *describe_output(const void *context, int current)
@@ -344,9 +372,13 @@ static const char *describe_output(const void *context, int current)
 
 static void choose_equalizer(void *context, int index)
 {
-    ((SettingsContext *)context)->store->equalizer_slot = -1;
-    editable_settings(context)->equalizer = (EqualizerPreset)index;
-    settings_action_apply_and_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    SettingsContext *settings = context;
+    next.equalizer = (EqualizerPreset)index;
+    if (publish_hardware(settings, &next)) {
+        settings->store->equalizer_slot = -1;
+    }
 }
 
 static const char *describe_equalizer(const void *context, int current)
@@ -374,13 +406,14 @@ static int current_start(const void *context)
 
 static void choose_start(void *context, int index)
 {
-    editable_settings(context)->start_screen = (StartScreen)index;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.start_screen = (StartScreen)index;
+    settings_action_publish(context, &next);
 }
 
-static void plug_settings(SettingsContext *settings, PlugMode mode, bool always)
+static void plug_settings(Settings *saved, PlugMode mode, bool always)
 {
-    Settings *saved = editable_settings(settings);
     if (always) {
         plug_mode_save(saved, mode);
     }
@@ -396,13 +429,16 @@ static void announce_always(SettingsContext *settings, PlugMode mode)
     toast_show(settings->toast, settings->message, hal_clock_milliseconds());
 }
 
-static void choose_plug_mode(void *context, PlugMode mode, bool always)
+static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool always, bool prompt)
 {
-    SettingsContext *settings = context;
     bool connects = mode == PLUG_MODE_COMPUTER || mode == PLUG_MODE_DAC;
-    plug_settings(settings, mode, always);
     if (connects || always) {
-        settings_action_apply_and_save(settings);
+        Settings next;
+        settings_action_candidate(settings, &next);
+        plug_settings(&next, mode, always);
+        if (!publish_hardware(settings, &next) && (always || !prompt)) {
+            return;
+        }
     }
     if (connects) {
         hal_system_request_usb_mode(mode == PLUG_MODE_DAC ? HAL_USB_MODE_DAC
@@ -416,11 +452,23 @@ static void choose_plug_mode(void *context, PlugMode mode, bool always)
     }
 }
 
+static void choose_prompt_mode(void *context, PlugMode mode, bool always)
+{
+    choose_plug_mode(context, mode, always, true);
+}
+
+static void choose_switch_mode(void *context, PlugMode mode, bool always)
+{
+    choose_plug_mode(context, mode, always, false);
+}
+
 static void choose_saved_plug_mode(void *context, PlugMode mode, bool always)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     (void)always;
-    plug_mode_save(editable_settings(context), mode);
-    settings_action_apply_and_save(context);
+    plug_mode_save(&next, mode);
+    publish_hardware(context, &next);
 }
 
 static int current_usb_mode(const void *context)
@@ -436,7 +484,7 @@ static int current_usb_mode(const void *context)
 
 static void choose_usb_mode(void *context, int index)
 {
-    choose_plug_mode(context, (PlugMode)(index + MODE_ROW_FIRST), false);
+    choose_switch_mode(context, (PlugMode)(index + MODE_ROW_FIRST), false);
 }
 
 static int current_usb_answer(const void *context)
@@ -456,8 +504,14 @@ static int current_prevent_clipping(const void *context)
 
 static void choose_prevent_clipping(void *context, int index)
 {
-    editable_settings(context)->prevent_clipping = index != 0;
-    settings_action_apply_replay_gain(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    SettingsContext *settings = context;
+    next.prevent_clipping = index != 0;
+    if (settings_action_publish(settings, &next)) {
+        player_set_replay_gain(settings->player, (ReplayGainMode)next.replay_gain_mode,
+                               next.prevent_clipping);
+    }
 }
 
 static int current_battery_readout(const void *context)
@@ -477,12 +531,16 @@ static bool save_battery_model(SettingsContext *settings)
 
 static void choose_battery_readout(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
+    next.battery_percent = index != 0;
+    if (!settings_action_publish(settings, &next)) {
+        return;
+    }
     BatteryEstimate *estimate = &settings->store->battery;
     estimate->dirty |= estimate->show_time != (index == 2);
     estimate->show_time = index == 2;
-    editable_settings(settings)->battery_percent = index != 0;
-    settings_action_save(settings);
     save_battery_model(settings);
 }
 
@@ -552,10 +610,13 @@ static int current_rewind(const void *context)
 
 static void choose_rewind(void *context, int index)
 {
+    Settings next;
+    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    editable_settings(context)->rewind_on_resume = index != 0;
-    player_set_rewind(settings->player, index != 0);
-    settings_action_save(settings);
+    next.rewind_on_resume = index != 0;
+    if (settings_action_publish(settings, &next)) {
+        player_set_rewind(settings->player, next.rewind_on_resume);
+    }
 }
 
 static const char *const SAFE_VOLUME_LEVELS[SAFE_VOLUME_OPTION_COUNT] = {"",   "12", "18",
@@ -572,12 +633,13 @@ static int current_safe_volume(const void *context)
 
 static void choose_safe_volume(void *context, int index)
 {
-    Settings *settings = editable_settings(context);
-    settings->safe_start_volume = index != 0;
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.safe_start_volume = index != 0;
     if (index != 0) {
-        settings->safe_start_volume_level = (uint8_t)((index + 1) * SAFE_VOLUME_STEP);
+        next.safe_start_volume_level = (uint8_t)((index + 1) * SAFE_VOLUME_STEP);
     }
-    settings_action_save(context);
+    settings_action_publish(context, &next);
 }
 
 static const char *describe_safe_volume(const void *context, int current)
@@ -619,8 +681,14 @@ static int current_transition_length(const void *context)
 
 static void choose_transition_length(void *context, int index)
 {
-    editable_settings(context)->transition_tenths = TRANSITION_TENTHS[index];
-    settings_action_apply_transitions(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    SettingsContext *settings = context;
+    next.transition_tenths = TRANSITION_TENTHS[index];
+    if (settings_action_publish(settings, &next)) {
+        player_set_transitions(settings->player, next.track_transition != TRACK_TRANSITION_OFF,
+                               next.transition_tenths);
+    }
 }
 
 static bool clipping_shown(const void *context)
@@ -647,8 +715,10 @@ static int current_status_layout(const void *context)
 
 static void choose_status_layout(void *context, int index)
 {
-    editable_settings(context)->status_bar_compact = index != 0;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.status_bar_compact = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static int current_status_item(const void *context, uint8_t item)
@@ -658,9 +728,10 @@ static int current_status_item(const void *context, uint8_t item)
 
 static void choose_status_item(void *context, int index, uint8_t item)
 {
-    Settings *settings = editable_settings(context);
-    settings->status_items = (uint8_t)((settings->status_items & ~item) | (index != 0 ? item : 0));
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.status_items = (uint8_t)((next.status_items & ~item) | (index != 0 ? item : 0));
+    settings_action_publish(context, &next);
 }
 
 static int current_status_volume(const void *context)
@@ -713,8 +784,10 @@ static int current_skip_silence(const void *context)
 
 static void choose_skip_silence(void *context, int index)
 {
-    editable_settings(context)->skip_silence = index != 0;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.skip_silence = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static int current_speech_boost(const void *context)
@@ -724,8 +797,10 @@ static int current_speech_boost(const void *context)
 
 static void choose_speech_boost(void *context, int index)
 {
-    editable_settings(context)->speech_boost = index != 0;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.speech_boost = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static int current_crossfeed(const void *context)
@@ -735,8 +810,10 @@ static int current_crossfeed(const void *context)
 
 static void choose_crossfeed(void *context, int index)
 {
-    editable_settings(context)->crossfeed = (uint8_t)index;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.crossfeed = (uint8_t)index;
+    settings_action_publish(context, &next);
 }
 
 static int current_standby(const void *context)
@@ -751,8 +828,10 @@ static bool standby_timeout_shown(const void *context)
 
 static void choose_standby(void *context, int index)
 {
-    editable_settings(context)->standby_enabled = index != 0;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.standby_enabled = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static int current_startup_animation(const void *context)
@@ -762,8 +841,10 @@ static int current_startup_animation(const void *context)
 
 static void choose_startup_animation(void *context, int index)
 {
-    editable_settings(context)->startup_animation = index != 0;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.startup_animation = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static int current_standby_timeout(const void *context)
@@ -773,8 +854,10 @@ static int current_standby_timeout(const void *context)
 
 static void choose_standby_timeout(void *context, int index)
 {
-    editable_settings(context)->standby_power_off_option = (uint8_t)index;
-    settings_action_save(context);
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.standby_power_off_option = (uint8_t)index;
+    settings_action_publish(context, &next);
 }
 
 static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
@@ -923,7 +1006,7 @@ Screen *settings_screens_usb_modes(SettingsScreens *screens, bool prompt)
     PlugPlace place = prompt ? PLUG_PLACE_PROMPT : PLUG_PLACE_SWITCH;
     PlugChooserConfig config = {.state = plug_state(screens, place),
                                 .title = i18n_text(prompt ? STR_PLUG_TITLE : STR_USB_MODE),
-                                .choose = choose_plug_mode,
+                                .choose = prompt ? choose_prompt_mode : choose_switch_mode,
                                 .context = &screens->context,
                                 .theme = screens->theme};
     return plug_chooser_init(&screens->usb, config);
@@ -1014,18 +1097,23 @@ static ScreenAction change_card(void *context)
     return screen_action_none();
 }
 
-static void buttons_changed(void *context, bool defaults_restored)
+static void buttons_changed(void *context, Settings *next, bool defaults_restored)
 {
     SettingsContext *settings = context;
     SettingsStore *store = settings->store;
-    hal_input_set_headset_hold_volume(store->settings.headset_hold_volume);
-    if (!defaults_restored) {
-        settings_action_save(settings);
+    settings_capture(next, settings->player);
+    if (!settings_store_save_buttons(store, next)) {
+        toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
         return;
     }
-    settings_capture(&store->settings, settings->player);
-    StringId message = settings_store_save(store) ? STR_DONE : STR_SETTINGS_NOT_SAVED;
-    toast_show(settings->toast, i18n_text(message), hal_clock_milliseconds());
+    if (!settings_action_publish(settings, next)) {
+        settings_store_save_buttons(store, &store->settings);
+        return;
+    }
+    hal_input_set_headset_hold_volume(next->headset_hold_volume);
+    if (defaults_restored) {
+        toast_show(settings->toast, i18n_text(STR_DONE), hal_clock_milliseconds());
+    }
 }
 
 static bool headphones_shown(const void *context)

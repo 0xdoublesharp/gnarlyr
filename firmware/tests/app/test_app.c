@@ -1698,6 +1698,22 @@ static void brightness_previews_without_saving_and_back_restores_it(void)
     CHECK_EQUAL(settings_defaults().brightness + 1, fake_hal_display_brightness());
 }
 
+static void a_failed_brightness_save_restores_the_saved_level(void)
+{
+    start_app_with_library();
+    uint8_t brightness = settings_defaults().brightness;
+    open_setting(SETTINGS_BRIGHTNESS_INDEX);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(brightness + 1, fake_hal_display_brightness());
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    CHECK(title_is("Display & text"));
+    CHECK(toast_is(i18n_text(STR_SETTINGS_NOT_SAVED)));
+    CHECK_EQUAL(brightness, fake_hal_display_brightness());
+    tap(KEY_PLAY);
+    CHECK_EQUAL(brightness, fake_hal_display_brightness());
+}
+
 static void a_brightness_preview_is_restored_when_settings_cannot_come_back(void)
 {
     start_app_with_library();
@@ -4366,6 +4382,28 @@ static void leaving_or_darkening_bluetooth_allows_idle_power_off(void)
         wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
         CHECK(!fake_hal_bluetooth_powered());
     }
+}
+
+static void enabled_bluetooth_stays_visible_after_the_module_dozes(void)
+{
+    start_app_with_library();
+    fake_hal_set_battery((HalBattery){0});
+    Settings settings = settings_defaults();
+    settings.screen_timeout = SCREEN_TIMEOUT_OPTION_COUNT - 1;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    bluetooth_store_save(&(BluetoothSaved){.enabled = true});
+    restart_app();
+    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    CHECK(fake_hal_bluetooth_powered());
+    const Theme *theme = expected_theme();
+    StatusBarState enabled = {.bluetooth = STATUS_BLUETOOTH_ON};
+    Rect icon = status_bar_item_area(theme, &enabled, STATUS_BAR_BLUETOOTH);
+    CHECK(area_has_color(icon, theme->colors.text_tertiary));
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(area_has_color(icon, theme->colors.text_tertiary));
 }
 
 static void with_the_screen_off_the_cpu_drops_to_the_crystal_once_audio_is_down(void)
@@ -9356,6 +9394,7 @@ int main(void)
         TEST_CASE(standby_keeps_the_queue_and_position_until_power_wakes),
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
+        TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
         TEST_CASE(a_profile_chosen_in_dac_mode_is_committed_after_the_session),
         TEST_CASE(dac_choices_made_during_usb_are_saved_with_the_settings),
         TEST_CASE(play_on_usb_power_can_be_saved_and_is_applied_again_after_restart),
@@ -9466,6 +9505,7 @@ int main(void)
         TEST_CASE(a_calendar_month_title_keeps_its_room_before_the_status_clock),
         TEST_CASE(brightness_is_applied_and_saved),
         TEST_CASE(brightness_previews_without_saving_and_back_restores_it),
+        TEST_CASE(a_failed_brightness_save_restores_the_saved_level),
         TEST_CASE(leaving_or_stopping_a_brightness_preview_restores_the_saved_level),
         TEST_CASE(a_brightness_preview_is_restored_when_settings_cannot_come_back),
         TEST_CASE(a_brightness_preview_is_restored_through_settings_after_an_overlay),

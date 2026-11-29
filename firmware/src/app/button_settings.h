@@ -8,7 +8,7 @@
 typedef struct ButtonSettingsConfig {
     Settings *settings;
     const Theme *theme;
-    void (*changed)(void *context, bool defaults_restored);
+    void (*changed)(void *context, Settings *next, bool defaults_restored);
     void *context;
 } ButtonSettingsConfig;
 

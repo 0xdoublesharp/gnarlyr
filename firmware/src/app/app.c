@@ -1504,7 +1504,7 @@ static StatusPlayback playback_of(PlayerState state)
 
 static StatusBluetooth bluetooth_of(const BluetoothLink *link)
 {
-    if (!link->saved.enabled || link->dozing) {
+    if (!link->saved.enabled) {
         return STATUS_BLUETOOTH_OFF;
     }
     return link->connected ? STATUS_BLUETOOTH_CONNECTED : STATUS_BLUETOOTH_ON;

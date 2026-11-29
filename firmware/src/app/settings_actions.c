@@ -19,14 +19,6 @@ static const Settings *settings_of(const void *context)
     return &settings->store->settings;
 }
 
-void settings_action_save(SettingsContext *context)
-{
-    settings_capture(&context->store->settings, context->player);
-    if (!settings_store_save(context->store)) {
-        toast_show(context->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
-    }
-}
-
 void settings_action_candidate(SettingsContext *context, Settings *next)
 {
     *next = context->store->settings;
@@ -40,12 +32,6 @@ bool settings_action_publish(SettingsContext *context, const Settings *next)
     }
     toast_show(context->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
     return false;
-}
-
-void settings_action_apply_and_save(SettingsContext *context)
-{
-    settings_store_apply_hardware(&context->store->settings);
-    settings_action_save(context);
 }
 
 int settings_action_current_shuffle(const void *context)
@@ -111,14 +97,6 @@ void settings_action_choose_sleep(void *context, int index)
     toast_show(settings->toast, settings->message, now_ms);
 }
 
-void settings_action_apply_replay_gain(SettingsContext *context)
-{
-    const Settings *settings = &context->store->settings;
-    player_set_replay_gain(context->player, (ReplayGainMode)settings->replay_gain_mode,
-                           settings->prevent_clipping);
-    settings_action_save(context);
-}
-
 int settings_action_current_replay_gain(const void *context)
 {
     return settings_of(context)->replay_gain_mode;
@@ -133,14 +111,6 @@ void settings_action_choose_replay_gain(void *context, int index)
     if (settings_action_publish(settings, &next)) {
         player_set_replay_gain(settings->player, (ReplayGainMode)index, next.prevent_clipping);
     }
-}
-
-void settings_action_apply_transitions(SettingsContext *context)
-{
-    const Settings *settings = &context->store->settings;
-    player_set_transitions(context->player, settings->track_transition != TRACK_TRANSITION_OFF,
-                           settings->transition_tenths);
-    settings_action_save(context);
 }
 
 int settings_action_current_now_playing(const void *context)

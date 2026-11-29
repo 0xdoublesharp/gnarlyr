@@ -214,8 +214,20 @@ void listening_top_limit(ListeningTop *job, ListeningSpan span, bool count_fresh
 
 StoreResult listening_top_step(ListeningTop *job)
 {
-    if (job->result == STORE_WORKING) {
-        job->result = job->sweeping ? sweep(job) : resolve(job);
+    if (job->result != STORE_WORKING) {
+        return job->result;
     }
+    const ListeningLog *log = job->cursor.log;
+    if (log->needs_reload) {
+        return job->result = STORE_FAILED;
+    }
+    uint32_t first = job->cursor.next - job->cursor.kept;
+    if (job->cursor.kept != 0 && first != log->root.next - log->root.kept) {
+        ListeningSpan span = job->span;
+        bool count_fresh = job->count_fresh;
+        listening_top_begin(job, log, job->group, job->scratch);
+        listening_top_limit(job, span, count_fresh);
+    }
+    job->result = job->sweeping ? sweep(job) : resolve(job);
     return job->result;
 }

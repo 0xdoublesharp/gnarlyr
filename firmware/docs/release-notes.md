@@ -2,6 +2,14 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.0-beta.5 (public beta)
+
+- **Bluetooth headphones.** Forgetting the active headphones pauses playback and prevents them from reconnecting automatically. The status icon stays beside the battery in both orientations, bright while connected and dim while Bluetooth is enabled and disconnected. Bluetooth traffic is processed in batches to keep a burst from stalling the player. [Issues #16](https://github.com/0xdoublesharp/gnarlyr/issues/16), [#23](https://github.com/0xdoublesharp/gnarlyr/issues/23), and [#29](https://github.com/0xdoublesharp/gnarlyr/issues/29).
+- **Settings and Recap.** Settings take effect after a successful save. If saving fails, the player reports the error and keeps the previous settings. Recap stops ranking if a new play changes listening history during the scan. [Issues #18](https://github.com/0xdoublesharp/gnarlyr/issues/18) and [#19](https://github.com/0xdoublesharp/gnarlyr/issues/19).
+- **Firmware updates.** The updater compares the entire installed image before deciding it already has the update. Changes to modules, decoder programs, fonts, or language packs now trigger installation. [Issue #30](https://github.com/0xdoublesharp/gnarlyr/issues/30).
+
+Check the image against `SHA256SUMS` and follow the [ECHO installation guide](https://gnarlyr.com/install.html).
+
 ## 1.0.0-beta.4 (public beta)
 
 - **Seven built-in languages.** Choose English, German, Spanish, French, Japanese, Portuguese, or Simplified Chinese in **Settings → Language**. The built-in fonts cover every character used by these translations, including Japanese and Simplified Chinese characters. The picker holds up to 16 languages with custom packs.

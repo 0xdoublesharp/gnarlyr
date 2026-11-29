@@ -155,8 +155,8 @@ _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
     FILL(0, 7, 1, 12), FILL(4, 3, 5, 12), FILL(8, 5, 9, 12), LAST(FILL(12, 9, 13, 12))
 #define BOLT_GLYPH THICK(5, 0, 0, 7), FILL(0, 6, 7, 7), FILL(0, 8, 4, 9), LAST(THICK(6, 6, 1, 12))
 #define BLUETOOTH_SMALL_GLYPH                                                                      \
-    THIN(4, 0, 4, 13), THIN(4, 0, 8, 4), THIN(8, 4, 1, 11), THIN(4, 13, 8, 9),                     \
-        LAST(THIN(8, 9, 1, 2))
+    THICK(4, 1, 4, 12), LINE(4, 1, 7, 4), LINE(7, 4, 1, 11), LINE(4, 12, 7, 9),                    \
+        LAST(LINE(7, 9, 1, 2))
 #define LOCK_GLYPH BOX(1, 0, 7, 9), BLOCK(0, 6, 8, 13), LAST(ACCENT(FILL(4, 8, 4, 10)))
 #define SONG_SMALL_GLYPH DISC(0, 8, 6), LINE(4, 0, 4, 9), LAST(LINE(5, 1, 7, 3))
 
