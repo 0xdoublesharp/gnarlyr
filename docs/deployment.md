@@ -2,7 +2,7 @@
 
 The app session owns this static website’s manual publication and DoublePaaS
 runtime. Website deployment does not build, distribute, or flash firmware.
-Firmware source is public at https://github.com/0xdoublesharp/gnarlyr. Public beta releases (`v1.0.0-beta.4` firmware and `desktop-v1.0.0-beta.4` Companion installers) are published on GitHub Releases. The visual Docs guide uses simulator and native-renderer screenshots under `site/assets/screens/`;
+Firmware source is public at https://github.com/0xdoublesharp/gnarlyr. Public beta releases (`v1.0.0-beta.5` firmware and `desktop-v1.0.0-beta.5` Companion installers) are published on GitHub Releases. The visual Docs guide uses simulator and native-renderer screenshots under `site/assets/screens/`;
 regenerate them with `tools/site_screenshots.py` before publishing interface changes.
 
 ## Production
@@ -19,8 +19,8 @@ regenerate them with `tools/site_screenshots.py` before publishing interface cha
 | Primary URL | https://gnarlyr.com; www redirects to the apex |
 | Secondary validation URL | https://gnarlyr.apps.doublesharp.com |
 | Origin address | `159.89.222.183` |
-| Current content release | `623582c141d8ee773aad2b5bbf8e556a77b070801de188fe2daa30ab50aeeff1` |
-| Rollback content release | `d09e5b40a118dcb43e8b53d5ef3417cc0c733307cd6062e41d18daae09bc50d2` |
+| Current content release | `4f00adede46235515794f9d9e655553bd63a10d26c86f1bc2e8a558b4bbd5da8` |
+| Rollback content release | `623582c141d8ee773aad2b5bbf8e556a77b070801de188fe2daa30ab50aeeff1` |
 
 This is a user-defined Compose Service with normal Coolify parsing, not a
 Git-backed Application. `site/deploy/compose.yaml` owns the runtime, mounts,

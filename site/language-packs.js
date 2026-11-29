@@ -277,7 +277,7 @@
   const ready = byId("pack-ready");
   const download = byId("download-pack");
   const extraFontHelp = "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
-  // Official packs generated for v1.0.0-beta.4.
+  // Official packs published with v1.0.0-beta.5.
   const officialPacks = new Map([
     ["de", "1fee99d12cb490408540e4f0d7b06ba9d06801d8993c4fdc7e685b5f347d619f"],
     ["es", "863a013cd3f066d7d0fe98bb8477bb71c3a5fc5a48b46731c8531b922d5c197d"],
