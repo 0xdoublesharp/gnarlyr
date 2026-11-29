@@ -40,8 +40,9 @@ HalBattery hal_power_battery(void)
     return power.battery;
 }
 
-void hal_power_off(void)
+void hal_power_off(bool battery_empty)
 {
+    (void)battery_empty;
     power.off_requested = true;
 }
 

@@ -638,7 +638,7 @@ static void power_off_now(void)
     hal_audio_pause();
     set_display(false);
     app.powered_off = true;
-    hal_power_off();
+    hal_power_off(app.goodbye_text == STR_BATTERY_LOW);
 }
 
 static void light_charge_screen(void)

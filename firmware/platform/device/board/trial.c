@@ -117,7 +117,7 @@ static uint32_t record_header(uint32_t attempts)
     return RECORD_RUNNING ^ (attempts << 16 | attempts << 8);
 }
 
-static bool record_running(const uint32_t *words)
+__attribute__((noinline)) static bool record_running(const uint32_t *words)
 {
     return words[0] == RECORD_MAGIC && words[1] == record_header(words[1] >> 8 & 0xFFu);
 }
@@ -315,13 +315,15 @@ static bool discharge(bool failed)
 
 void board_trial_end(void)
 {
-    discharge(false);
+    if (board_display_shown() && i18n_attached()) {
+        discharge(false);
+    }
 }
 
 void board_trial_settle(void)
 {
     if (i18n_attached() && hal_clock_milliseconds() >= UPDATE_TRIAL_SETTLE_MS) {
-        board_trial_end();
+        discharge(false);
     }
 }
 

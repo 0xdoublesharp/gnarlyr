@@ -49,6 +49,9 @@ BRUSH_MS = 150
 POWER_LONG_MS = 2000
 PASS_MS = 1000
 LIT_LIMIT_MS = 8000
+DARK_RUN_MS = 6000
+LOW_BATTERY_ADC = 700
+EMPTY_BATTERY_ADC = 600
 BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
                        bytes(38 * 5 + 1))
 
@@ -424,6 +427,69 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(session.machine.faults, [])
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
         self.assertEqual(session.slot_image("slot_1"), self.slot_bytes(newer))
+
+    def run_dark(self, session):
+        machine = session.machine
+        machine.stub_symbol("hal_display_set_power", lambda machine: 0)
+        steps = machine.trace("app_step")
+        self.assertEqual(machine.run(until_ms=DARK_RUN_MS), "time limit")
+        self.assertGreater(len(steps), 0)
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertGreater(len(session.panel.lit_sweeps()), 0)
+
+    def test_trial_starts_that_never_light_the_screen_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            self.run_dark(session)
+            self.switch_off_with_power(session)
+            self.assertEqual(session.machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def test_trial_starts_held_on_power_until_the_restart_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            machine = session.machine
+            self.assertEqual(session.run_to_home_screen(), "condition met")
+            pressed = machine.milliseconds()
+            machine.hold_power(pressed, RESET_HOLD_MS + 2000)
+            self.assertEqual(machine.run(until_ms=LIMIT_MS), "firmware reached hal_power_off")
+            machine.continue_past_stop()
+            self.assertEqual(machine.run(until_ms=LIMIT_MS), "system reset requested")
+            self.assertGreaterEqual(machine.milliseconds() - pressed, RESET_HOLD_MS - SCAN_MS)
+            self.assertLess(machine.milliseconds(), SETTLE_MS)
+            self.assertEqual(machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def switch_off_at_power_cut(self, session, limit_ms):
+        machine = session.machine
+        self.assertEqual(machine.run(until_ms=limit_ms), "firmware reached hal_power_off")
+        machine.continue_past_stop()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
+                         "firmware reached board_power_cut")
+        self.assertLess(machine.milliseconds(), SETTLE_MS)
+        self.assertEqual(machine.faults, [])
+
+    def test_a_trial_start_switched_off_by_a_low_battery_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer)
+        self.assertEqual(trial.run_to_home_screen(), "condition met")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        trial.machine.adc_battery_value = LOW_BATTERY_ADC
+        self.switch_off_at_power_cut(trial, SETTLE_MS)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+
+    def test_a_trial_start_on_an_empty_battery_keeps_its_count(self):
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer)
+        trial.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        self.switch_off_at_power_cut(trial, LIT_LIMIT_MS)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
 
     def themed_trial_volume(self, update):
         import theme_pack

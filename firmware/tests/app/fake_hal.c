@@ -127,6 +127,7 @@ typedef struct FakeHal {
     HalBattery battery;
     bool charging_host;
     int power_off_count;
+    bool power_off_empty;
     HalAudioState audio_state_at_power_off;
     uint32_t now_ms;
     uint32_t now_us;
@@ -546,8 +547,9 @@ HalBattery hal_power_battery(void)
     return fake.battery;
 }
 
-void hal_power_off(void)
+void hal_power_off(bool battery_empty)
 {
+    fake.power_off_empty = battery_empty;
     uint32_t reason = debug_loop_take_shutdown();
     if (reason != DEBUG_REPORT_NONE) {
         hal_system_save_report(reason);
@@ -564,6 +566,11 @@ int fake_hal_audio_state_at_power_off(void)
 int fake_hal_power_off_count(void)
 {
     return fake.power_off_count;
+}
+
+bool fake_hal_power_off_empty(void)
+{
+    return fake.power_off_empty;
 }
 
 void fake_hal_queue_headset_command(HalHeadsetCommand command)

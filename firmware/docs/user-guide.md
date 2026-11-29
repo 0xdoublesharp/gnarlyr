@@ -544,7 +544,7 @@ Charge the battery first.
 4. Hold Power to start the new version.
 5. Connect again, copy a small file to internal storage, and eject both drives. The player shows "Saving this version as the backup" while it copies. A successful write to internal storage and a clean eject of both drives confirm the new version. A read-only session leaves it on trial.
 
-The new version starts on trial: the previous version stays on the player as a backup until step 5. The player puts the previous version back by itself, and says "Update rolled back", when the new version starts without its text or without a part of its code it needs, or after three starts and USB connections that didn't confirm it (a start no longer counts once the player has run for 20 seconds or once you switch it off by holding Power). If the player hangs during the trial, for example while it is connected, hold Power for 10 seconds to restart it; each such restart counts as one try.
+The new version starts on trial: the previous version stays on the player as a backup until step 5. The player puts the previous version back by itself, and says "Update rolled back", when the new version starts without its text or without a part of its code it needs, or after three starts and USB connections that didn't confirm it (a start no longer counts once the player has run for 20 seconds, or when the screen lit up and you then switch it off by holding Power; a switch-off for a low battery still counts). If the player hangs during the trial, for example while it is connected, hold Power for 10 seconds to restart it; each such restart counts as one try.
 
 The updater deletes the file after a successful install, when it is not a valid image, and when that version is already installed.
 
