@@ -670,6 +670,22 @@ static void button_maps_survive_a_separate_bounded_record(void)
     CHECK_EQUAL(BUTTON_ACTION_UP_NEXT, settings_button_action(&loaded, PLAYBACK_PLAY_HOLD));
 }
 
+static void seek_actions_round_trip_in_the_original_button_slots(void)
+{
+    Settings chosen = settings_defaults();
+    chosen.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_SEEK_FORWARD;
+    chosen.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_REWIND;
+    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode(&chosen, bytes);
+    CHECK_EQUAL(10, bytes[9]);
+    CHECK_EQUAL(11, bytes[11]);
+    Settings restored = settings_defaults();
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &restored));
+    CHECK_EQUAL(BUTTON_ACTION_SEEK_FORWARD,
+                settings_button_action(&restored, PLAYBACK_VOLUME_UP_HOLD));
+    CHECK_EQUAL(BUTTON_ACTION_REWIND, settings_button_action(&restored, PLAYBACK_VOLUME_DOWN_HOLD));
+}
+
 static void volume_chord_maps_keep_the_v1_record_and_default_to_zero(void)
 {
     Settings chosen = settings_defaults();
@@ -1654,6 +1670,7 @@ int main(void)
         TEST_CASE(reserved_and_unknown_normalization_flags_fall_back_per_field),
         TEST_CASE(a_theme_survives_saving_without_moving_existing_settings),
         TEST_CASE(button_maps_survive_a_separate_bounded_record),
+        TEST_CASE(seek_actions_round_trip_in_the_original_button_slots),
         TEST_CASE(volume_chord_maps_keep_the_v1_record_and_default_to_zero),
         TEST_CASE(the_second_block_round_trips_and_its_checksum_guards_the_file),
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),

@@ -814,33 +814,35 @@ static void drain_key_events(void)
     }
 }
 
-static void set_key_behaviors(KeyBehavior volume, KeyBehavior seed)
+_Static_assert(2 * KEY_VOLUME_UP == PLAYBACK_VOLUME_UP_TAP &&
+                   2 * KEY_VOLUME_DOWN == PLAYBACK_VOLUME_DOWN_TAP &&
+                   2 * KEY_PLAY == PLAYBACK_PLAY_TAP && 2 * KEY_MENU == PLAYBACK_MENU_TAP,
+               "playback actions are ordered by key and gesture");
+
+static bool seek_action(ButtonAction action)
 {
-    key_tracker_set_behavior(&app.keys, KEY_VOLUME_UP, volume);
-    key_tracker_set_behavior(&app.keys, KEY_VOLUME_DOWN, volume);
-    key_tracker_set_behavior(&app.keys, KEY_PLAY, seed);
-    key_tracker_set_behavior(&app.keys, KEY_MENU, seed);
+    return (unsigned)action - BUTTON_ACTION_SEEK_FORWARD <= 1;
 }
 
 static void use_screen_key_behaviors(void)
 {
-    set_key_behaviors(KEY_BEHAVIOR_REPEAT,
-                      chord_screen() ? KEY_BEHAVIOR_HOLD_AT_RELEASE : KEY_BEHAVIOR_TAP_OR_HOLD);
+    bool chords = chord_screen();
+    bool playback = !app.display_on || top_screen()->hold_volume_keys;
+    const uint8_t *actions = app.settings.settings.button_actions;
+    for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
+        bool rocker = key < KEY_PLAY;
+        KeyBehavior behavior = rocker   ? KEY_BEHAVIOR_REPEAT
+                               : chords ? KEY_BEHAVIOR_HOLD_AT_RELEASE
+                                        : KEY_BEHAVIOR_TAP_OR_HOLD;
+        int tap = 2 * (int)key;
+        bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
+                              : seek_action((ButtonAction)actions[tap + 1]);
+        key_tracker_set_behavior(&app.keys, key,
+                                 playback && repeats ? KEY_BEHAVIOR_TAP_HOLD_REPEAT : behavior);
+    }
     key_tracker_follow_behavior(&app.keys, KEY_PLAY);
     key_tracker_follow_behavior(&app.keys, KEY_MENU);
-    app.chord.allowed = !app.charging && chord_screen();
-    if (app.display_on && !top_screen()->hold_volume_keys) {
-        return;
-    }
-    const Settings *settings = &app.settings.settings;
-    for (int index = 0; index < 2; index++) {
-        int first = index == 0 ? PLAYBACK_VOLUME_UP_TAP : PLAYBACK_VOLUME_DOWN_TAP;
-        if (settings->button_actions[first] != BUTTON_ACTION_DEFAULT ||
-            settings->button_actions[first + 1] != BUTTON_ACTION_DEFAULT) {
-            key_tracker_set_behavior(&app.keys, index == 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN,
-                                     KEY_BEHAVIOR_TAP_HOLD_REPEAT);
-        }
-    }
+    app.chord.allowed = !app.charging && chords;
 }
 
 static void screen_changed(void)
@@ -1087,33 +1089,6 @@ static bool ignored_power_tap(KeyEvent event)
            event.gesture == KEY_GESTURE_PRESS;
 }
 
-static bool playback_button(KeyEvent event, PlaybackButton *button)
-{
-    int first;
-    switch (event.key) {
-    case KEY_VOLUME_UP:
-        first = PLAYBACK_VOLUME_UP_TAP;
-        break;
-    case KEY_VOLUME_DOWN:
-        first = PLAYBACK_VOLUME_DOWN_TAP;
-        break;
-    case KEY_PLAY:
-        first = PLAYBACK_PLAY_TAP;
-        break;
-    case KEY_MENU:
-        first = PLAYBACK_MENU_TAP;
-        break;
-    default:
-        return false;
-    }
-    bool held = event.gesture == KEY_GESTURE_LONG_PRESS || event.gesture == KEY_GESTURE_REPEAT;
-    if (!held && event.gesture != KEY_GESTURE_PRESS) {
-        return false;
-    }
-    *button = (PlaybackButton)(first + (held ? 1 : 0));
-    return true;
-}
-
 static CORE_COLD void wake_navigation(void)
 {
     cancel_edits();
@@ -1145,21 +1120,23 @@ static const uint8_t ACTION_COMMANDS[BUTTON_ACTION_COUNT] = {
     [BUTTON_ACTION_PREVIOUS] = NOW_PLAYING_PREVIOUS,
     [BUTTON_ACTION_VOLUME_UP] = NOW_PLAYING_VOLUME_UP,
     [BUTTON_ACTION_VOLUME_DOWN] = NOW_PLAYING_VOLUME_DOWN,
+    [BUTTON_ACTION_SEEK_FORWARD] = NOW_PLAYING_SEEK_FORWARD,
+    [BUTTON_ACTION_REWIND] = NOW_PLAYING_SEEK_BACK,
 };
 
 static bool mapped_playback(KeyEvent event, uint32_t now_ms)
 {
-    PlaybackButton button;
     if ((app.display_on && top_screen() != &app.screens.now_playing.screen) ||
-        !playback_button(event, &button)) {
+        (unsigned)event.key > KEY_MENU || (unsigned)event.gesture > KEY_GESTURE_REPEAT) {
         return false;
     }
+    PlaybackButton button = (PlaybackButton)(2 * event.key + (event.gesture != KEY_GESTURE_PRESS));
     ButtonAction action = settings_button_action(&app.settings.settings, button);
     if (action == BUTTON_ACTION_DEFAULT) {
         return false;
     }
     if (event.gesture == KEY_GESTURE_REPEAT && action != BUTTON_ACTION_VOLUME_UP &&
-        action != BUTTON_ACTION_VOLUME_DOWN) {
+        action != BUTTON_ACTION_VOLUME_DOWN && !seek_action(action)) {
         return true;
     }
     NowPlayingCommand command = (NowPlayingCommand)ACTION_COMMANDS[action];

@@ -322,6 +322,22 @@ static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
     CHECK_EQUAL(BUTTON_ROW_LONG, menu->list.selected);
 }
 
+static void a_playback_row_offers_seek_forward_and_rewind(void)
+{
+    open_default_buttons(TEXT_SIZE_MEDIUM);
+    const MenuItem *row = &buttons.items[BUTTON_ROW_FIRST + PLAYBACK_VOLUME_UP_HOLD];
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, row->select(row->context).type);
+    const ChoiceConfig *choice = &buttons.choice.config;
+    CHECK_EQUAL(STR_BUTTON_SEEK_FORWARD, choice->option_ids[BUTTON_ACTION_SEEK_FORWARD]);
+    CHECK_EQUAL(STR_BUTTON_REWIND, choice->option_ids[BUTTON_ACTION_REWIND]);
+    choice->choose(choice->context, BUTTON_ACTION_SEEK_FORWARD);
+    CHECK_EQUAL(BUTTON_ACTION_SEEK_FORWARD, choice->current(choice->context));
+    CHECK(strcmp("Seek forward \xC2\xB7 Custom", row->value(row->context)) == 0);
+    choice->choose(choice->context, BUTTON_ACTION_REWIND);
+    CHECK_EQUAL(BUTTON_ACTION_REWIND, choice->current(choice->context));
+    CHECK(strcmp("Rewind \xC2\xB7 Custom", row->value(row->context)) == 0);
+}
+
 static void control_choices_validate_names_and_report_each_change(void)
 {
     open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
@@ -794,6 +810,7 @@ int main(void)
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
         TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),
+        TEST_CASE(a_playback_row_offers_seek_forward_and_rewind),
         TEST_CASE(control_choices_validate_names_and_report_each_change),
         TEST_CASE(control_menu_recovers_invalid_values_and_bounds_choice_callbacks),
         TEST_CASE(debug_choices_handle_dynamic_options_and_reject_unknown_text),

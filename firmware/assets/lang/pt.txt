@@ -1056,3 +1056,5 @@ STR_PLUG_CARE_80_LINE = Para de carregar perto de 80% enquanto você ouve.
 STR_BUTTON_HEADSET_VOL_HOLD = Segure vol. do fone
 STR_BUTTON_SKIP_TRACKS = Trocar de faixa
 STR_BUTTON_REPEAT_VOLUME = Ajuste contínuo
+STR_BUTTON_SEEK_FORWARD = Avançar
+STR_BUTTON_REWIND = Voltar

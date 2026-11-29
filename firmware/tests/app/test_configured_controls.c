@@ -8,6 +8,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "library_store.h"
+#include "screens/now_playing_screen.h"
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "settings_store.h"
@@ -475,6 +476,61 @@ static void a_play_hold_begun_on_a_list_follows_the_screen_going_dark(void)
     CHECK(!fake_hal_display_on());
 }
 
+static void seek_steps_while_held(Key key, int direction, bool dark)
+{
+    uint32_t origin = app_player_status().duration_ms / 2;
+    fake_hal_audio_set_position(origin);
+    wait_ms(40);
+    int seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(key, true, now_ms);
+    for (int elapsed = 0; elapsed < 1200; elapsed += 40) {
+        wait_ms(40);
+    }
+    CHECK(fake_hal_audio_seek_count() > seeks + 1);
+    CHECK(direction * ((int32_t)fake_hal_audio_last_seek() - (int32_t)origin) >
+          NOW_PLAYING_SEEK_TAP_MS);
+    seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(key, false, now_ms);
+    wait_ms(400);
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+    CHECK_EQUAL(!dark, fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void assigned_seek_holds_repeat_on_both_playback_contexts(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        Settings settings = settings_defaults();
+        settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = 10;
+        settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = 11;
+        settings.button_actions[PLAYBACK_PLAY_HOLD] = 10;
+        settings.button_actions[PLAYBACK_MENU_HOLD] = 11;
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        int volume = fake_hal_audio_volume();
+        seek_steps_while_held(KEY_VOLUME_UP, 1, dark != 0);
+        seek_steps_while_held(KEY_VOLUME_DOWN, -1, dark != 0);
+        seek_steps_while_held(KEY_PLAY, 1, dark != 0);
+        seek_steps_while_held(KEY_MENU, -1, dark != 0);
+        CHECK_EQUAL(volume, fake_hal_audio_volume());
+        CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+    }
+}
+
+static void a_tap_assigned_to_seek_steps_once(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 10;
+    start_with(settings);
+    int seeks = fake_hal_audio_seek_count();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(NOW_PLAYING_SEEK_TAP_MS, fake_hal_audio_last_seek());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -495,6 +551,8 @@ int main(void)
         TEST_CASE(a_mapped_a_b_refused_b_says_why),
         TEST_CASE(a_lone_a_mark_stays_through_a_scrub_and_a_loop_declines_it),
         TEST_CASE(a_play_hold_begun_on_a_list_follows_the_screen_going_dark),
+        TEST_CASE(assigned_seek_holds_repeat_on_both_playback_contexts),
+        TEST_CASE(a_tap_assigned_to_seek_steps_once),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
