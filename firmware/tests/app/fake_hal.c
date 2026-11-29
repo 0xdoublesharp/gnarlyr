@@ -215,6 +215,8 @@ typedef struct FakeHal {
     int scratch_outstanding;
     int presents_at_power_on;
     bool refuse_clock_switch;
+    bool coasting;
+    bool drew_coasting;
     int test_tone_count;
     int loop_bench_count;
     int core1_test_count;
@@ -379,7 +381,12 @@ bool hal_system_set_clock_mhz(uint32_t mhz)
 
 void hal_system_coast(bool coast)
 {
-    (void)coast;
+    fake.coasting = coast;
+}
+
+bool fake_hal_drew_coasting(void)
+{
+    return fake.drew_coasting;
 }
 
 static void copy_path(char *target, const char *source);
@@ -474,6 +481,7 @@ void hal_display_write(int x, int y, int width, int height, const uint16_t *pixe
         }
     }
     fake.pixels_written += (long)width * height;
+    fake.drew_coasting |= fake.coasting;
     FakeDisplayWrites *writes = &fake.writes;
     FakeArea area = {x, y, width, height};
     if (writes->count == 0) {

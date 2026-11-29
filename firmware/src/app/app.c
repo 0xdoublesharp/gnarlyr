@@ -1170,6 +1170,7 @@ static void dispatch_key_events(uint32_t now_ms)
 {
     KeyEvent event;
     while (!app.powered_off && key_tracker_next_event(&app.keys, &event)) {
+        hal_system_coast(false);
         app.render_urgent |=
             event.gesture != KEY_GESTURE_REPEAT || !app.screens.now_playing.scrub.active;
         debug_loop_key(event);
