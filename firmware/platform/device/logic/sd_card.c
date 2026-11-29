@@ -40,7 +40,8 @@ enum {
     SWITCH_HIGH_SPEED_BIT = 2
 };
 
-static bool send(const SdHost *host, SdCommand command, uint32_t response[4])
+__attribute__((noinline)) static bool send(const SdHost *host, SdCommand command,
+                                           uint32_t response[4])
 {
     return host->command(host->context, command, response);
 }

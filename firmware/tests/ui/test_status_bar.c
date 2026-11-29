@@ -389,6 +389,25 @@ static void the_outline_stays_unbroken_around_the_bolt_while_charging_or_charged
     }
 }
 
+static void the_battery_leaves_what_lies_beneath_its_empty_part(void)
+{
+    static const Color MARKER = 0x07E0;
+    for (int compact = 0; compact < 2; compact++) {
+        Theme theme = panel_theme();
+        theme.status_bar_compact = compact != 0;
+        static Color pixels[PANEL_WIDTH * PANEL_HEIGHT];
+        Canvas canvas = canvas_make(pixels, (Rect){0, 0, PANEL_WIDTH, PANEL_HEIGHT});
+        canvas_fill_rect(&canvas, canvas.bounds, MARKER);
+        status_bar_draw(&canvas, &theme, battery_at(HALF_BATTERY, false));
+        Rect body = status_bar_battery_body(&theme);
+        Rect inner = inner_of(body);
+        Rect empty = {body.x + body.width - 4, inner.y, 1, inner.height};
+        CHECK(ui_test_area_has_only(&canvas, empty, MARKER));
+        CHECK(ui_test_area_has_only(&canvas, (Rect){body.x, body.y, 2, body.height},
+                                    theme.colors.header_text));
+    }
+}
+
 static void the_tip_stays_a_plain_nub_on_usb_power(void)
 {
     Theme theme = panel_theme();
@@ -633,6 +652,7 @@ int main(void)
         TEST_CASE(a_charged_battery_shows_a_dark_bolt_on_its_full_fill),
         TEST_CASE(the_outline_stays_unbroken_around_the_bolt_while_charging_or_charged),
         TEST_CASE(the_tip_stays_a_plain_nub_on_usb_power),
+        TEST_CASE(the_battery_leaves_what_lies_beneath_its_empty_part),
         TEST_CASE(the_percentage_is_hidden_unless_the_app_passes_it),
         TEST_CASE(a_shown_percentage_sits_left_of_the_battery_level_with_its_body),
         TEST_CASE(a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power),

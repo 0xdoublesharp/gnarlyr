@@ -19,7 +19,8 @@ static bool anchor_in_list(const PlayQueue *queue)
     return queue->anchor_base < queue->base_count;
 }
 
-static bool source_track(const PlayQueue *queue, uint32_t position, uint16_t *track)
+__attribute__((noinline)) static bool source_track(const PlayQueue *queue, uint32_t position,
+                                                   uint16_t *track)
 {
     BrowseItem item;
     if (!browse_item(queue->library, queue->plan.source, position, &item) ||
@@ -277,7 +278,8 @@ bool play_queue_step(const PlayQueue *queue, PlayQueueCursor from, int direction
     return true;
 }
 
-bool play_queue_neighbor(const PlayQueue *queue, int direction, bool wrap, PlayQueueCursor *result)
+__attribute__((noinline)) bool play_queue_neighbor(const PlayQueue *queue, int direction, bool wrap,
+                                                   PlayQueueCursor *result)
 {
     return play_queue_step(queue, queue->cursor, direction, wrap, result);
 }

@@ -870,7 +870,7 @@ static void warn(uint8_t state, StringId advice)
     board_wait_for_key();
 }
 
-static void close_trial_session(UsbSessionEnd end)
+CORE_SEAM void usb_session_close_trial(UsbSessionEnd end)
 {
     UsbTrial *trial = &shared->trial;
     trial->charged = trial->counted && end == USB_SESSION_EJECTED;
@@ -901,7 +901,7 @@ CORE_SEAM bool usb_storage_session(UsbShared *state)
     if (finished) {
         update_after_usb(shared);
     }
-    close_trial_session(end);
+    usb_session_close_trial(end);
     bool script_taken = end == USB_SESSION_EJECTED && debug_script_take();
     bool changed = usb_session_storage_changed();
     shared->trial.settle |= changed ? USB_SETTLE_ASKED : 0;

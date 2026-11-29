@@ -31,7 +31,8 @@ static bool config_valid(const SessionJournalConfig *config)
            config->track_limit <= UINT16_MAX;
 }
 
-static bool ids_valid(const SessionJournalConfig *config, const SessionState *state)
+__attribute__((noinline)) static bool ids_valid(const SessionJournalConfig *config,
+                                                const SessionState *state)
 {
     if (state->resume.track >= config->track_limit || state->up_next.count > UP_NEXT_CAPACITY) {
         return false;

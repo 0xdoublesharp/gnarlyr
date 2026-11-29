@@ -50,6 +50,7 @@ POWER_LONG_MS = 2000
 PASS_MS = 1000
 LIT_LIMIT_MS = 8000
 DARK_RUN_MS = 6000
+DARK_LONG_MS = 30000
 LOW_BATTERY_ADC = 700
 EMPTY_BATTERY_ADC = 600
 BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes(27) +
@@ -337,6 +338,38 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.faults, [])
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
 
+    def test_a_failed_install_in_an_ejected_trial_session_leaves_its_new_record_alone(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        newer = self.newer_image()
+        volume = Fat32Volume()
+        volume.add_file(IDENTITY.update_file, newer)
+        volume.add_directory(IDENTITY.data_directory)
+        header = b"DSUT" + bytes((TRIAL_RUNNING, 1, TRIAL_RUNNING ^ 1 ^ 0x5A, 1))
+        volume.add_file("trial.bin", header.ljust(512, b"\0"), directory=IDENTITY.data_directory)
+        trial = self.session(volume=volume, vbus=True)
+        machine = trial.machine
+        machine.host_ejects()
+        notices = machine.collect_notices()
+
+        def failed_copy(machine):
+            trial.disk.write(trial.layout["slot_1"], b"\xff" * CHUNK_SECTORS * 512)
+            return 0
+
+        machine.stub_symbol("slot_copy_run", failed_copy)
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertIn(english("STR_UPDATE_FAILED"), [title for title, _ in notices])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
+        lba = next(iter(trial.file_sectors(self.trial_path())))
+        writes = len(self.sector_writes(trial, lba))
+        machine.vbus = False
+        machine.continue_past_stop()
+        machine.run(until_ms=max(SETTLE_MS, machine.milliseconds()) + PASS_MS)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(len(self.sector_writes(trial, lba)), writes)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
+
     def sector_writes(self, session, lba):
         return [item for item in session.card.accesses
                 if item[0] == "W" and item[1] <= lba < item[1] + item[2]]
@@ -523,11 +556,11 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 0))
         self.assertEqual(session.slot_image("slot_1"), self.slot_bytes(newer))
 
-    def run_dark(self, session):
+    def run_dark(self, session, until_ms=DARK_RUN_MS):
         machine = session.machine
         machine.stub_symbol("hal_display_set_power", lambda machine: 0)
         steps = machine.trace("app_step")
-        self.assertEqual(machine.run(until_ms=DARK_RUN_MS), "time limit")
+        self.assertEqual(machine.run(until_ms=until_ms), "time limit")
         self.assertGreater(len(steps), 0)
         self.assertFalse(self.backlight_lit(machine))
         self.assertGreater(len(session.panel.lit_sweeps()), 0)
@@ -542,6 +575,37 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(session.machine.faults, [])
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         self.assert_rolled_back_from(session, newer)
+
+    def test_trial_starts_left_dark_past_twenty_seconds_count_and_roll_back(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            self.run_dark(session, DARK_LONG_MS)
+            self.assertEqual(session.machine.faults, [])
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        self.assert_rolled_back_from(session, newer)
+
+    def test_a_trial_start_whose_screen_timed_out_still_settles(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_image_harness import settings_file
+        newer = self.newer_image()
+        volume = Fat32Volume()
+        volume.add_file(IDENTITY.update_file, newer)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b7=0), directory=IDENTITY.data_directory)
+        installed = self.session(volume=volume, vbus=True, checkpoint=self.boot_trial_install)
+        self.assertEqual(installed.machine.stop_reason, "reached board_wait_for_power_hold")
+        trial = self.start(installed, newer)
+        machine = trial.machine
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        machine.run(until_ms=SETTLE_MS - PASS_MS)
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        machine.run(until_ms=SETTLE_MS + PASS_MS)
+        self.assert_healthy(trial)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
 
     def test_trial_starts_held_on_power_until_the_restart_count_and_roll_back(self):
         newer = self.newer_image()
@@ -585,6 +649,49 @@ class EchoImageTest(EchoImageHarness):
         trial.machine.adc_battery_value = EMPTY_BATTERY_ADC
         self.switch_off_at_power_cut(trial, LIT_LIMIT_MS)
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+
+    def empty_starts_to_the_limit(self, newer):
+        session = self.install_on_trial(newer)
+        for attempt in (1, 2, TRIAL_LIMIT):
+            session = self.start(session, newer)
+            session.machine.adc_battery_value = EMPTY_BATTERY_ADC
+            self.switch_off_at_power_cut(session, LIT_LIMIT_MS)
+            self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
+        waiting = self.start(session, newer)
+        waiting.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        self.switch_off_at_power_cut(waiting, LIT_LIMIT_MS)
+        self.assertEqual(self.firmware_writes(waiting, "slot_1"), [])
+        self.assertEqual(waiting.slot_image("slot_1"), self.slot_bytes(newer))
+        self.assertEqual(self.trial_record(waiting), (TRIAL_RUNNING, TRIAL_LIMIT))
+        self.assertEqual(waiting.changed_sectors(), [])
+        return waiting
+
+    def test_a_due_rollback_waits_on_an_empty_battery_and_runs_once_charged(self):
+        newer = self.newer_image()
+        self.assert_rolled_back_from(self.empty_starts_to_the_limit(newer), newer)
+
+    def test_a_due_rollback_waits_on_an_empty_battery_and_runs_on_a_cable(self):
+        newer = self.newer_image()
+        waiting = self.empty_starts_to_the_limit(newer)
+        rolling = self.start(waiting, newer)
+        rolling.machine.adc_battery_value = EMPTY_BATTERY_ADC
+        rolling.machine.vbus = True
+        self.assertEqual(rolling.run_until_reset(), "system reset requested")
+        self.assert_healthy(rolling)
+        self.assertEqual(rolling.slot_image("slot_1"), self.slot_bytes(self.image))
+        self.assertEqual(self.trial_record(rolling), (TRIAL_ROLLED_BACK, 0))
+        restored = self.start(rolling, rolling.slot_image("slot_1") + self.image[-4:])
+        machine = restored.machine
+        machine.adc_battery_value = EMPTY_BATTERY_ADC
+        machine.vbus = True
+        machine.power_key_released_at_ms = 0
+        machine.answer_waits_for_key(1)
+        charge_frames = machine.trace("charge_art_draw")
+        self.assertEqual(machine.run(until=lambda: charge_frames and self.backlight_lit(machine),
+                                     until_ms=LIMIT_MS), "condition met")
+        self.assertEqual(machine.reached["board_wait_for_key"], 1)
+        self.assertIsNone(self.trial_record(restored))
+        self.assert_healthy(restored)
 
     def themed_trial_volume(self, update):
         import theme_pack

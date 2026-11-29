@@ -32,7 +32,7 @@ static bool name_valid(const char *name, size_t length)
     return true;
 }
 
-uint8_t fat_upper_ascii(char character)
+__attribute__((noinline)) uint8_t fat_upper_ascii(char character)
 {
     return (uint8_t)(character >= 'a' && character <= 'z' ? character - 'a' + 'A' : character);
 }

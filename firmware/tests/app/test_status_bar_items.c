@@ -732,6 +732,29 @@ static void the_compact_battery_text_clears_the_outline_fill_and_bolt(void)
     }
 }
 
+static void the_compact_battery_digits_share_the_clock_baseline(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(orientation, size, true);
+            StatusBarState state = {
+                .battery_known = true, .battery_percent = 50, .clock = "11", .percent = "11"};
+            Rect body = status_bar_battery_body(&theme);
+            Canvas drawn = draw_reported(&theme, state, "");
+            memcpy(plain_pixels, reported_pixels, sizeof plain_pixels);
+            Canvas with = canvas_make(plain_pixels, drawn.bounds);
+            state.percent = NULL;
+            Canvas without = draw_reported(&theme, state, "");
+            Rect ink = text_ink(&with, &without, body);
+            Rect clock = status_bar_item_area(&theme, &state, STATUS_BAR_CLOCK);
+            CHECK((status_bar_items(&theme, &state) & STATUS_BAR_CLOCK) != 0);
+            CHECK_EQUAL(
+                lowest_ink_row(&without, right_half(&theme, clock), theme.colors.header_background),
+                ink.y + ink.height - 1);
+        }
+    }
+}
+
 static void the_compact_fill_shows_below_the_text_and_the_bolt(void)
 {
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
@@ -795,6 +818,7 @@ int main(void)
         TEST_CASE(the_leading_items_stand_two_paddings_from_the_title),
         TEST_CASE(the_compact_battery_text_clears_the_outline_fill_and_bolt),
         TEST_CASE(the_compact_fill_shows_below_the_text_and_the_bolt),
+        TEST_CASE(the_compact_battery_digits_share_the_clock_baseline),
         TEST_CASE(crowded_status_icons_leave_long_titles_untouched),
         TEST_CASE(the_header_draws_the_same_whole_or_in_strips),
         TEST_CASE(compact_reclaims_space_and_keeps_the_combined_battery),

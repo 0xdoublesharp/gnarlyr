@@ -628,7 +628,7 @@ static void stop_tone(void)
     }
 }
 
-static AudioEngineTrack engine_track(const HalAudioTrack *track)
+__attribute__((noinline)) static AudioEngineTrack engine_track(const HalAudioTrack *track)
 {
     if (track == NULL) {
         return (AudioEngineTrack){.path = NULL};
