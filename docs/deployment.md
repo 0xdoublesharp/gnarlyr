@@ -19,8 +19,8 @@ regenerate them with `tools/site_screenshots.py` before publishing interface cha
 | Primary URL | https://gnarlyr.com; www redirects to the apex |
 | Secondary validation URL | https://gnarlyr.apps.doublesharp.com |
 | Origin address | `159.89.222.183` |
-| Current content release | `d09e5b40a118dcb43e8b53d5ef3417cc0c733307cd6062e41d18daae09bc50d2` |
-| Rollback content release | `9218ee59d14fb36abcf0cf13d2e64e98a4687bb876ccc8d3fa981c2e82cc41f9` |
+| Current content release | `623582c141d8ee773aad2b5bbf8e556a77b070801de188fe2daa30ab50aeeff1` |
+| Rollback content release | `d09e5b40a118dcb43e8b53d5ef3417cc0c733307cd6062e41d18daae09bc50d2` |
 
 This is a user-defined Compose Service with normal Coolify parsing, not a
 Git-backed Application. `site/deploy/compose.yaml` owns the runtime, mounts,
