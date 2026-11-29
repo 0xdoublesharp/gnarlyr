@@ -156,6 +156,24 @@ def add_search(files):
                            .replace(b"</body>", SEARCH_MODAL + b"</body>", 1))
 
 
+def version_studio_modules(files):
+    modules = {name: data for name, data in files.items()
+               if name.startswith('studio/') and name.endswith('.js')}
+    # Give the full module graph one version so a changed dependency invalidates
+    # every import, including dynamic imports and imports shared by both pages.
+    version = b'?v=' + release_id(modules)[:12].encode()
+    imports = re.compile(rb"""(\b(?:from\s+|import\s*(?:\(\s*)?))(['"])(\./[a-z0-9-]+\.js)\2""")
+
+    def version_import(match):
+        prefix, quote, target = match.groups()
+        if 'studio/' + target[2:].decode() not in modules:
+            raise SystemExit('Studio import is outside the public file list: ' + target.decode())
+        return prefix + quote + target + version + quote
+
+    for name, data in modules.items():
+        files[name] = imports.sub(version_import, data)
+
+
 def public_files(*, search=False):
     catalog_path = SITE / "themes-catalog.json"
     if catalog_path.is_symlink():
@@ -203,6 +221,7 @@ def public_files(*, search=False):
         if not SCRATCH.parent.is_mount():
             raise SystemExit("Mount /Volumes/Scratch before building website search")
         add_search(files)
+    version_studio_modules(files)
     assets = {name.encode(): name.encode() + b"?v=" + hashlib.sha256(data).hexdigest()[:12].encode()
               for name, data in files.items() if not name.endswith(".html")}
     def version_link(match):

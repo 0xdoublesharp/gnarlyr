@@ -148,6 +148,16 @@ class StylesheetPublicationTests(unittest.TestCase):
 
 
 class StudioPublicationTests(unittest.TestCase):
+    def test_gallery_modules_use_versioned_static_and_dynamic_imports(self):
+        with mock.patch.object(sys, 'path', [str(publisher.ROOT / 'tools'), *sys.path]):
+            files = publisher.public_files()
+        gallery = files['studio/gallery.js']
+        self.assertRegex(gallery, rb"from '\./catalog\.js\?v=[a-f0-9]{12}'")
+        self.assertRegex(gallery, rb"import\('\./echo-renderer\.js\?v=[a-f0-9]{12}'\)")
+        self.assertRegex(files['studio/catalog.js'], rb"import\('\./asset-io\.js\?v=[a-f0-9]{12}'\)")
+        version = hashlib.sha256(gallery).hexdigest()[:12].encode()
+        self.assertIn(b'src="/studio/gallery.js?v=' + version + b'"', files['themes.html'])
+
     def test_gallery_packs_ship_with_their_catalog_digest_and_remix_sources(self):
         items = ("orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
                  "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really")

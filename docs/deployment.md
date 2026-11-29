@@ -108,7 +108,8 @@ normal service configuration/start operations. Website publication is manual, wi
 The publisher includes only the public route and asset allowlist in
 `tools/publish_site.py` and regular public image files under `site/assets/`, up to
 64 MiB total. It also generates complete homepages at `/es/`, `/de/`, `/ja/`, `/fr/`, and `/pt/` from the English source and private `site/i18n/` catalogues. Those catalogues, firmware, README files, deployment files, and hidden files are excluded. Missing, stale, or invalid translations stop publication. See `site/README.md` for the translation workflow. The publisher versions local stylesheet, script and image URLs in each HTML page
-with the SHA-256 prefix of the referenced asset. Social-preview PNGs under
+with the SHA-256 prefix of the referenced asset. Studio and Gallery imports
+also use a version shared by their module dependencies. Social-preview PNGs under
 `site/assets/social/` use content-hashed filenames and absolute HTTPS metadata URLs.
 Regenerate them with `tools/site_social.py` after changing card copy or artwork. This keeps cached styling and
 screenshots in sync with page updates. The source HTML stays unchanged. SHA-256 of the ordered published paths and file hashes identifies a release.
