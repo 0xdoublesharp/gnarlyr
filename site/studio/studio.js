@@ -1,6 +1,6 @@
 import { hexColor } from './art-codec.js';
 import { decodePng } from './png.js';
-import { download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
+import { download, photoPixels, readManifestAssets, showcaseCard, sourceZip } from './asset-io.js';
 import { StudioAudio } from './audio.js';
 import { fetchCatalog, fetchManifest } from './catalog.js';
 import { loadTextSize } from './echo-font.js';
@@ -344,13 +344,11 @@ async function galleryTheme(id, token) {
   const record = themes.find((theme) => theme.id === id);
   if (!record) throw new Error('That theme is unavailable in the gallery.');
   const { manifest, url } = await fetchManifest(record);
-  const assets = await Promise.all(manifest.assets.map(async ({ file, slot, orientation = 'any', text_size = 'any', codec = manifest.codec ?? 'indexed' }) => {
-    if (!/^[a-z0-9_-]+\.png$/i.test(file)) throw new Error('Invalid sample artwork path');
+  const assets = await readManifestAssets(manifest, async (file) => {
     const response = await fetch(new URL(file, url));
     if (!response.ok) throw new Error('Could not load ' + file + '.');
-    const pixels = await decodePng(await response.blob(), (w, h) => w <= 480 && h <= 480, !Object.hasOwn(ICONS, slot));
-    return { ...pixels, slot, orientation, text_size, codec, tile: slot === 'list' && pixels.width <= 64 && pixels.height <= 64 };
-  }));
+    return response.blob();
+  });
   if (token !== fileOperation) return;
   const remix = `${record.name} (@${record.creator})`;
   commit({ ...manifest, style: manifest.style ?? [], assets, id: newThemeId(), remixedFrom: remix, creator: '' });

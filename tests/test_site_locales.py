@@ -34,6 +34,7 @@ class LocalizedPublicationTests(unittest.TestCase):
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_text(page if name.endswith(".html") else "asset")
+            (site / "themes-catalog.json").write_text('{"themes":[]}')
             (site / "i18n").mkdir()
             (site / "i18n/locales.json").write_text(json.dumps({
                 "version": 1, "origin": locales.SITE_ORIGIN, "pages": ["index.html"],

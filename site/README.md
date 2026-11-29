@@ -114,7 +114,16 @@ Use the review build above to preview Studio. The publisher bundles its modules,
 
 The gallery and Studio load the same GitHub catalog as Companion. If GitHub is unavailable, they use the published site's copy. Relative preview and download paths are resolved against the catalog that supplied them.
 
-Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. Include the folder in the publisher so Studio can also load it from the published copy.
+Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. The publisher stages the source and the PNGs it references.
+
+The site can host a theme download at
+`https://gnarlyr.com/studio/packs/<id>-<version>.gtheme`. Set the download URL,
+preview, UUID, version, licence and SHA-256 in the catalog. The publisher builds
+the pack with the same encoder as Studio and checks the digest before staging
+it. Given a stale digest, `python3 tools/publish_site.py --check` prints the
+expected value. Increase the manifest and catalog version when revising a
+published pack. Publish the new site pack before the GitHub catalog advertises
+its URL so Companion can download it.
 
 ## Link preview images
 

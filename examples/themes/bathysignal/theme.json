@@ -1,0 +1,138 @@
+{
+  "id": "e96d6e95-02ef-56a6-9a13-f139ec8d675b",
+  "name": "Bathysignal",
+  "author": "Doublesharp originals",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#081c2a",
+    "text": "#e3f6f2",
+    "text_secondary": "#b5c8c8",
+    "text_tertiary": "#b5c8c8",
+    "selection_background": "#115564",
+    "selection_top": "#8df6d8",
+    "selection_shine": "#59add0",
+    "selection_text": "#fff7e1",
+    "header_background": "#163945",
+    "header_top": "#8df6d8",
+    "header_text": "#fff3de",
+    "divider": "#384c56",
+    "scrollbar_thumb": "#8df6d8",
+    "danger": "#ffa68c",
+    "success": "#9be4bd",
+    "chevron": "#e3f6f2",
+    "accent": "#8df6d8",
+    "accent_alt": "#59add0",
+    "backdrop_top": "#081c2a",
+    "backdrop_bottom": "#1d4255"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 51
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 20
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 0
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 10
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 8
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

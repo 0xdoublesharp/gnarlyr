@@ -51,6 +51,206 @@
       "remixedFrom": null,
       "counts": { "downloads": null, "remixes": null },
       "source": "studio/examples/vice-86/theme.json"
+    },
+    {
+      "id": "orbital-holiday",
+      "name": "Orbital Holiday",
+      "uuid": "63cbbb00-e391-5231-a406-6c8b89b6fa4b",
+      "version": "1.0.0",
+      "tagline": "Vermilion Saturn and stamped paper from a space-age travel poster.",
+      "swatches": [
+        "#f4e2b0",
+        "#a83b26",
+        "#2f3026",
+        "#1c554b",
+        "#a83b26"
+      ],
+      "previewUrl": "assets/themes/orbital-holiday.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/orbital-holiday-1.0.0.gtheme",
+      "sha256": "f7caf7a555a292d94e213b331045abf07a6656185fb458dd60d0d3aefa4ea15a",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/orbital-holiday/theme.json"
+    },
+    {
+      "id": "poly-drift",
+      "name": "Poly Drift",
+      "uuid": "d05dac35-c55e-5971-b15c-59236ec7a8a6",
+      "version": "1.0.0",
+      "tagline": "A pink wedge racer on a violet low-poly night circuit.",
+      "swatches": [
+        "#141a37",
+        "#523579",
+        "#f0effa",
+        "#a2f1e1",
+        "#64b2e5"
+      ],
+      "previewUrl": "assets/themes/poly-drift.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/poly-drift-1.0.0.gtheme",
+      "sha256": "276fe8e55181ac0ae612eed3583f0e31e6f41f23b7f7e5f1abeacdd5b5e15b98",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/poly-drift/theme.json"
+    },
+    {
+      "id": "dead-channel",
+      "name": "Dead Channel",
+      "uuid": "6df8bd29-6fd8-536a-8e0c-ccee14747c90",
+      "version": "1.0.0",
+      "tagline": "Broadcast color bars, RGB interference, and a late-night sign-off.",
+      "swatches": [
+        "#0a111c",
+        "#254a9e",
+        "#f6f7e9",
+        "#7ee1ff",
+        "#a7bdc7"
+      ],
+      "previewUrl": "assets/themes/dead-channel.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/dead-channel-1.0.0.gtheme",
+      "sha256": "b02f07cc06997a60b1d2edace853764c7281f01c49f10e8680bd653c1826c659",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/dead-channel/theme.json"
+    },
+    {
+      "id": "prism-drive",
+      "name": "Prism Drive",
+      "uuid": "15a47581-8b14-527e-9d2a-bdb50ac40d7c",
+      "version": "1.0.0",
+      "tagline": "A translucent cartridge with silver-lilac iridescence and mint diffraction.",
+      "swatches": [
+        "#eaeafd",
+        "#4a4e9f",
+        "#292f57",
+        "#363974",
+        "#4a4e9f"
+      ],
+      "previewUrl": "assets/themes/prism-drive.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/prism-drive-1.0.0.gtheme",
+      "sha256": "ab49bcfcb47efe6a0ad2a4328fd222621e8e51b9180398d709561ba0a65a8728",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/prism-drive/theme.json"
+    },
+    {
+      "id": "parallax-coast",
+      "name": "Parallax Coast",
+      "uuid": "6adc38ff-5875-53b1-adde-e00541353800",
+      "version": "1.0.0",
+      "tagline": "A rope bridge and layered seafoam cliffs in 16-bit pixel art.",
+      "swatches": [
+        "#d4efdf",
+        "#1d6655",
+        "#273f4b",
+        "#245a67",
+        "#1d6655"
+      ],
+      "previewUrl": "assets/themes/parallax-coast.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/parallax-coast-1.0.0.gtheme",
+      "sha256": "b8ea610d77db45efb49bcd4fb0615fdee2823166be797908e8116722c6415493",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/parallax-coast/theme.json"
+    },
+    {
+      "id": "bathysignal",
+      "name": "Bathysignal",
+      "uuid": "e96d6e95-02ef-56a6-9a13-f139ec8d675b",
+      "version": "1.0.0",
+      "tagline": "A mint sonar fan and a blue submersible crossing its sweep.",
+      "swatches": [
+        "#081c2a",
+        "#115564",
+        "#e3f6f2",
+        "#8df6d8",
+        "#59add0"
+      ],
+      "previewUrl": "assets/themes/bathysignal.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/bathysignal-1.0.0.gtheme",
+      "sha256": "ff12dc0d4cd642d70c04e411432489eed8ebe07834c778c4076513f6d274684e",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/bathysignal/theme.json"
+    },
+    {
+      "id": "webring-fm",
+      "name": "Webring FM",
+      "uuid": "76ca16d7-a890-59dd-b8e7-f6269c51c228",
+      "version": "1.0.0",
+      "tagline": "Star tiles, link blue, and a dial-up “Under construction” badge.",
+      "swatches": [
+        "#141740",
+        "#3447a8",
+        "#eaf0ff",
+        "#fff26a",
+        "#7bddff"
+      ],
+      "previewUrl": "assets/themes/webring-fm.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/webring-fm-1.0.0.gtheme",
+      "sha256": "2f4e6d608802e56f4e1437e000e0090d7c4ac6ebcc7d02f82a652f0bc962ffc7",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/webring-fm/theme.json"
+    },
+    {
+      "id": "ghost-cartridge",
+      "name": "Ghost Cartridge",
+      "uuid": "03770b89-44ff-5397-a060-964756906cd0",
+      "version": "1.0.0",
+      "tagline": "A curling pixel ghost on an olive handheld dot matrix.",
+      "swatches": [
+        "#becc90",
+        "#46573c",
+        "#23352b",
+        "#263b2f",
+        "#46573c"
+      ],
+      "previewUrl": "assets/themes/ghost-cartridge.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/ghost-cartridge-1.0.0.gtheme",
+      "sha256": "1f417edf2ced9001e94cef4c99ff61e466e4bd248a1edf5f3a1046143218d43d",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/ghost-cartridge/theme.json"
+    },
+    {
+      "id": "rental-planet",
+      "name": "Rental Planet",
+      "uuid": "54e393f6-aa62-5a84-8e4e-e94b7d0b7e36",
+      "version": "1.0.0",
+      "tagline": "An astronaut VHS sleeve, faded amber ink, and a rewind sticker.",
+      "swatches": [
+        "#26222b",
+        "#963a26",
+        "#fff1d4",
+        "#ffd17c",
+        "#80bfc0"
+      ],
+      "previewUrl": "assets/themes/rental-planet.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/rental-planet-1.0.0.gtheme",
+      "sha256": "5623cd0477dff635776425bb069a257e15e25ac9673a9571a98c3485f981893b",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/rental-planet/theme.json"
+    },
+    {
+      "id": "owl-really",
+      "name": "Owl Really?",
+      "uuid": "a2f945ed-591f-5a3a-96ba-e544c6a7baf1",
+      "version": "1.0.0",
+      "tagline": "A skeptical pixel owl asks “Who mixed this?” in forum-macro lettering.",
+      "swatches": [
+        "#272a35",
+        "#59536d",
+        "#fff6e4",
+        "#f4ddb5",
+        "#a4b4d0"
+      ],
+      "previewUrl": "assets/themes/owl-really.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/owl-really-1.0.0.gtheme",
+      "sha256": "1681bc995a8148a76b0bd7be868a2f58566fbb4e484cd254aa99db48caa02d6c",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/owl-really/theme.json"
     }
   ],
   "collectors": {

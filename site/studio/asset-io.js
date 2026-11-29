@@ -1,6 +1,16 @@
 import { hexColor } from './art-codec.js';
-import { encodePng } from './png.js';
-import { crc32, ROLES } from './gtheme-codec.js';
+import { decodePng, encodePng } from './png.js';
+import { crc32, ICONS, ROLES } from './gtheme-codec.js';
+
+export async function readManifestAssets(manifest, loadPng) {
+  return Promise.all(manifest.assets.map(async ({
+    file, slot, orientation = 'any', text_size = 'any', codec = manifest.codec ?? 'indexed',
+  }) => {
+    if (!/^[a-z0-9_-]+\.png$/i.test(file)) throw new Error('Invalid sample artwork path');
+    const pixels = await decodePng(await loadPng(file), (w, h) => w <= 480 && h <= 480, !Object.hasOwn(ICONS, slot));
+    return { ...pixels, slot, orientation, text_size, codec, tile: slot === 'list' && pixels.width <= 64 && pixels.height <= 64 };
+  }));
+}
 
 function surface(width, height) {
   const canvas = document.createElement('canvas');
