@@ -1,0 +1,143 @@
+{
+  "id": "63cbbb00-e391-5231-a406-6c8b89b6fa4b",
+  "name": "Orbital Holiday",
+  "author": "Doublesharp originals",
+  "version": "1.1.0",
+  "licence": "CC0-1.0",
+  "base": "classic",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#f4e2b0",
+    "text": "#2f3026",
+    "text_secondary": "#504e3d",
+    "text_tertiary": "#504e3d",
+    "selection_background": "#a83b26",
+    "selection_top": "#ffbe79",
+    "selection_shine": "#258379",
+    "selection_text": "#fff7e1",
+    "header_background": "#1c554b",
+    "header_top": "#ffbe79",
+    "header_text": "#fff3de",
+    "divider": "#c9bb92",
+    "scrollbar_thumb": "#1c554b",
+    "danger": "#912e23",
+    "success": "#296651",
+    "chevron": "#2f3026",
+    "accent": "#1c554b",
+    "accent_alt": "#903926",
+    "backdrop_top": "#f4e2b0",
+    "backdrop_bottom": "#bec9a2"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 64
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 32
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 0
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 4
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 3
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

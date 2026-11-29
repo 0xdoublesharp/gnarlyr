@@ -1,0 +1,143 @@
+{
+  "id": "03770b89-44ff-5397-a060-964756906cd0",
+  "name": "Ghost Cartridge",
+  "author": "Doublesharp originals",
+  "version": "1.1.0",
+  "licence": "CC0-1.0",
+  "base": "classic",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#becc90",
+    "text": "#23352b",
+    "text_secondary": "#34462f",
+    "text_tertiary": "#34462f",
+    "selection_background": "#46573c",
+    "selection_top": "#e4edb0",
+    "selection_shine": "#75915e",
+    "selection_text": "#fff7e1",
+    "header_background": "#263b2f",
+    "header_top": "#e4edb0",
+    "header_text": "#fff3de",
+    "divider": "#9cab7a",
+    "scrollbar_thumb": "#263b2f",
+    "danger": "#912e23",
+    "success": "#296651",
+    "chevron": "#23352b",
+    "accent": "#263b2f",
+    "accent_alt": "#3f5039",
+    "backdrop_top": "#becc90",
+    "backdrop_bottom": "#abbd83"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 65
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 17
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 4
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 3
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 0
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}
