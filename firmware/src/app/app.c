@@ -295,6 +295,21 @@ static bool scrub_swallows(Key key, bool pressed, uint32_t time_ms)
     return app.scrub_swallow && pressed && key != KEY_POWER;
 }
 
+_Static_assert((int)KEY_CHORD_PLAY == (int)BUTTON_CHORD_SKIP &&
+                   (int)KEY_CHORD_MENU == (int)BUTTON_CHORD_SEEK &&
+                   (int)KEY_CHORD_VOLUME == (int)BUTTON_CHORD_VOLUME &&
+                   (int)KEY_CHORD_OFF == (int)BUTTON_CHORD_OFF,
+               "chord actions match playback chord events");
+
+static uint8_t playback_chord(uint8_t chord)
+{
+    uint8_t action = app.settings.settings.volume_chords[chord - KEY_CHORD_PLAY];
+    if (action == BUTTON_CHORD_DEFAULT || top_screen()->keys == SCREEN_KEYS_TEST) {
+        return chord;
+    }
+    return action == BUTTON_CHORD_SEEK && !app.display_on ? KEY_CHORD_BACKGROUND_SEEK : action;
+}
+
 static void pass_key(Key key, bool pressed, uint32_t time_ms, uint8_t chord)
 {
     if (scrub_swallows(key, pressed, time_ms)) {
@@ -303,7 +318,7 @@ static void pass_key(Key key, bool pressed, uint32_t time_ms, uint8_t chord)
     if (!pressed) {
         key_tracker_key_up(&app.keys, key, time_ms);
     } else if (chord != KEY_CHORD_NONE) {
-        key_tracker_chord_down(&app.keys, key, time_ms, chord);
+        key_tracker_chord_down(&app.keys, key, time_ms, playback_chord(chord));
     } else {
         key_tracker_key_down(&app.keys, key, time_ms);
     }
@@ -363,8 +378,11 @@ static uint8_t pass_steps(const KeyCrossingOut *out)
 
 static uint8_t pass_through_crossing(Key key, HalKeyTransition transition)
 {
+    uint8_t held = app.chord.held;
+    uint8_t chord = held != KEY_CHORD_NONE ? playback_chord(held) : KEY_CHORD_NONE;
     KeyCrossingRules rules = {.menu = !app.charging && chord_screen(),
-                              .volume = app.chord.held == KEY_CHORD_MENU};
+                              .volume =
+                                  chord == KEY_CHORD_MENU || chord == KEY_CHORD_BACKGROUND_SEEK};
     KeyCrossingOut out = {0};
     key_crossing_take(&app.crossing, (KeyStep){key, transition.pressed, transition.time_ms}, rules,
                       &out);

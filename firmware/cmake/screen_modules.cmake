@@ -286,6 +286,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/settings_actions.c
     src/app/settings_preview.c
     src/app/button_settings.c
+    src/app/button_store.c
+    src/settings/settings_buttons.c
     src/app/home_editor.c
     src/app/screens/bluetooth_screen.c
     src/app/bluetooth_link_ui.c

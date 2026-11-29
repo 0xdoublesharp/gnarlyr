@@ -670,6 +670,48 @@ static void button_maps_survive_a_separate_bounded_record(void)
     CHECK_EQUAL(BUTTON_ACTION_UP_NEXT, settings_button_action(&loaded, PLAYBACK_PLAY_HOLD));
 }
 
+static void volume_chord_maps_keep_the_v1_record_and_default_to_zero(void)
+{
+    Settings chosen = settings_defaults();
+    Settings loaded = settings_defaults();
+    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
+    for (uint8_t action = 0; action < BUTTON_CHORD_COUNT; action++) {
+        uint8_t other = BUTTON_CHORD_COUNT - 1 - action;
+        chosen.volume_chords[0] = action;
+        chosen.volume_chords[1] = other;
+        chosen.headset_hold_volume = true;
+        chosen.button_actions[PLAYBACK_MENU_TAP] = BUTTON_ACTION_UP_NEXT;
+        settings_buttons_encode(&chosen, bytes);
+        CHECK_EQUAL(1, bytes[4]);
+        CHECK_EQUAL(8, bytes[5]);
+        CHECK_EQUAL(1, bytes[6]);
+        CHECK_EQUAL(action, bytes[16]);
+        CHECK_EQUAL(other, bytes[17]);
+        CHECK(settings_buttons_decode(bytes, sizeof bytes, &loaded));
+        CHECK_EQUAL(action, loaded.volume_chords[0]);
+        CHECK_EQUAL(other, loaded.volume_chords[1]);
+        CHECK_EQUAL(BUTTON_ACTION_UP_NEXT, loaded.button_actions[PLAYBACK_MENU_TAP]);
+        CHECK(loaded.headset_hold_volume);
+    }
+    bytes[16] = 0;
+    bytes[17] = 0;
+    hash_store(bytes + 28, hash_update(HASH_START, bytes, 28));
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &loaded));
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, loaded.volume_chords[0]);
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, loaded.volume_chords[1]);
+
+    bytes[16] = BUTTON_CHORD_COUNT;
+    hash_store(bytes + 28, hash_update(HASH_START, bytes, 28));
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &loaded));
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, loaded.volume_chords[0]);
+    uint8_t preserved[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode_preserving(&loaded, bytes, preserved);
+    CHECK_EQUAL(BUTTON_CHORD_COUNT, preserved[16]);
+    chosen.volume_chords[0] = UINT8_MAX;
+    settings_buttons_encode(&chosen, bytes);
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, bytes[16]);
+}
+
 static void normalization_defaults_off_with_peak_protection(void)
 {
     Settings defaults = settings_defaults();
@@ -1612,6 +1654,7 @@ int main(void)
         TEST_CASE(reserved_and_unknown_normalization_flags_fall_back_per_field),
         TEST_CASE(a_theme_survives_saving_without_moving_existing_settings),
         TEST_CASE(button_maps_survive_a_separate_bounded_record),
+        TEST_CASE(volume_chord_maps_keep_the_v1_record_and_default_to_zero),
         TEST_CASE(the_second_block_round_trips_and_its_checksum_guards_the_file),
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),

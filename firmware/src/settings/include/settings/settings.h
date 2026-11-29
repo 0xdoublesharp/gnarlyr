@@ -90,6 +90,15 @@ typedef enum ButtonAction {
     BUTTON_ACTION_HOME
 } ButtonAction;
 
+typedef enum ButtonChordAction {
+    BUTTON_CHORD_DEFAULT,
+    BUTTON_CHORD_SKIP,
+    BUTTON_CHORD_SEEK,
+    BUTTON_CHORD_VOLUME,
+    BUTTON_CHORD_OFF,
+    BUTTON_CHORD_COUNT
+} ButtonChordAction;
+
 typedef enum PlaybackButton {
     PLAYBACK_VOLUME_UP_TAP,
     PLAYBACK_VOLUME_UP_HOLD,
@@ -237,6 +246,7 @@ typedef struct Settings {
     uint8_t playback_speed;
     uint8_t style_flags;
     bool headset_hold_volume;
+    uint8_t volume_chords[2];
 } Settings;
 
 typedef struct SettingsEqualizerCurve {

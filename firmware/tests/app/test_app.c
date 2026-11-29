@@ -2335,11 +2335,13 @@ static void headset_hold_mode_is_applied_at_start_and_after_a_settings_restore(v
     SettingsStore saved = {.settings = settings_defaults()};
     saved.settings.headset_hold_volume = true;
     CHECK(settings_store_save(&saved));
+    CHECK(settings_store_save_buttons(&saved, &saved.settings));
     restart_app();
     CHECK(fake_hal_headset_hold_volume());
 
     saved.settings.headset_hold_volume = false;
     CHECK(settings_store_save(&saved));
+    CHECK(settings_store_save_buttons(&saved, &saved.settings));
     app_reload(STR_SETTINGS_RESTORED);
     step();
     CHECK(!fake_hal_headset_hold_volume());
@@ -7490,7 +7492,9 @@ static void stopping_the_app_saves_the_session(void)
     int writes = fake_hal_write_count();
     app_stop();
     Settings settings;
-    CHECK_EQUAL(writes + 2, fake_hal_write_count());
+    CHECK_EQUAL(writes + 1, fake_hal_write_count());
+    uint32_t size;
+    CHECK(fake_hal_file_bytes(SETTINGS_BUTTONS_PATH, &size) == NULL);
     CHECK(saved_settings(&settings));
 }
 

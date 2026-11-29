@@ -361,6 +361,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     settings.settings.brightness = BRIGHT;
     settings.settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_UP_NEXT;
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     uint32_t size = 0;
     const uint8_t *saved = fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size);
     CHECK_EQUAL(SETTINGS_FILE_SIZE, size);
@@ -700,6 +701,7 @@ static void theme_and_button_choices_survive_a_restart_and_card_change(void)
     settings.settings.appearance = APPEARANCE_SEA_GLASS;
     settings.settings.button_actions[PLAYBACK_MENU_TAP] = BUTTON_ACTION_UP_NEXT;
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     fake_hal_replace_music_volume();
     settings_store_load(&settings);
     CHECK_EQUAL(APPEARANCE_SEA_GLASS, settings.settings.appearance);
@@ -709,6 +711,7 @@ static void theme_and_button_choices_survive_a_restart_and_card_change(void)
                 settings_button_action(&settings.settings, PLAYBACK_PLAY_HOLD));
     int writes = fake_hal_write_count();
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     CHECK_EQUAL(writes, fake_hal_write_count());
 }
 
@@ -719,6 +722,7 @@ static void a_corrupt_button_map_keeps_other_settings_and_safe_controls(void)
     settings.settings.brightness = BRIGHT;
     settings.settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_NONE;
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     uint8_t damaged[SETTINGS_BUTTONS_FILE_SIZE] = {0};
     CHECK(hal_internal_file_write(SETTINGS_BUTTONS_PATH, damaged, sizeof damaged));
     settings_store_load(&settings);

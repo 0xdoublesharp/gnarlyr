@@ -253,6 +253,10 @@ bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *se
         settings->button_actions[index] =
             pick_bounded(bytes[8 + index], BUTTON_ACTION_COUNT, BUTTON_ACTION_DEFAULT);
     }
+    settings->volume_chords[0] =
+        pick_bounded(bytes[16], BUTTON_CHORD_COUNT, BUTTON_CHORD_DEFAULT);
+    settings->volume_chords[1] =
+        pick_bounded(bytes[17], BUTTON_CHORD_COUNT, BUTTON_CHORD_DEFAULT);
     settings->headset_hold_volume = (bytes[BUTTONS_FLAGS_FIELD] & HEADSET_HOLD_VOLUME_BIT) != 0;
     return true;
 }

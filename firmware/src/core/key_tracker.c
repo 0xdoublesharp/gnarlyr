@@ -80,8 +80,9 @@ static void press(KeyTracker *tracker, Key key, uint32_t now_ms, uint8_t chord)
     *state = (KeyState){
         .held = true,
         .chord = chord,
-        .behavior = (uint8_t)(chord != KEY_CHORD_NONE ? KEY_BEHAVIOR_TAP_HOLD_REPEAT
-                                                      : tracker->config.behaviors[key]),
+        .behavior = (uint8_t)(chord == KEY_CHORD_NONE     ? tracker->config.behaviors[key]
+                              : chord == KEY_CHORD_VOLUME ? KEY_BEHAVIOR_REPEAT
+                                                          : KEY_BEHAVIOR_TAP_HOLD_REPEAT),
         .pressed_at_ms = now_ms,
         .next_repeat_at_ms = now_ms + tracker->config.timing.repeat_delay_ms,
     };

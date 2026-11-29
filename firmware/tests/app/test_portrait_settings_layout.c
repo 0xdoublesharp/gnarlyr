@@ -284,19 +284,38 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
     }
     CHECK(strcmp(i18n_text(STR_BUTTON_SKIP_TRACK), menu->model.detail(menu, BUTTON_ROW_SKIP)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SEEK), menu->model.detail(menu, BUTTON_ROW_SEEK)) == 0);
-    CHECK(!menu->model.opens(menu, BUTTON_ROW_SKIP));
+    CHECK(menu->model.opens(menu, BUTTON_ROW_SKIP));
+    CHECK(menu->model.opens(menu, BUTTON_ROW_SEEK));
     CHECK_EQUAL(LIST_ROW_SECTION, menu->model.role(menu, BUTTON_ROW_EVERY_SCREEN));
     CHECK(strcmp(i18n_text(STR_BUTTON_SCREEN_ACTION), menu->model.detail(menu, BUTTON_ROW_LONG)) ==
           0);
 }
 
-static void the_chord_rows_only_explain_and_sections_are_skipped(void)
+static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
 {
     open_default_buttons(TEXT_SIZE_MEDIUM);
     MenuScreen *menu = &buttons.menu;
     list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
-    CHECK_EQUAL(SCREEN_ACTION_NONE, menu->screen.handle_key(menu, play, 0).type);
+    for (int index = 0; index < 2; index++) {
+        int row = BUTTON_ROW_SKIP + index;
+        list_view_select(&menu->list, row, 0);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, menu->screen.handle_key(menu, play, 0).type);
+        const ChoiceConfig *choice = &buttons.choice.config;
+        CHECK_EQUAL(BUTTON_CHORD_COUNT, choice->option_count);
+        CHECK_EQUAL(STR_BUTTON_DEFAULT, choice->option_ids[BUTTON_CHORD_DEFAULT]);
+        CHECK_EQUAL(STR_BUTTON_SKIP_TRACKS, choice->option_ids[BUTTON_CHORD_SKIP]);
+        CHECK_EQUAL(STR_BUTTON_SEEK, choice->option_ids[BUTTON_CHORD_SEEK]);
+        CHECK_EQUAL(STR_VOLUME, choice->option_ids[BUTTON_CHORD_VOLUME]);
+        CHECK_EQUAL(STR_OFF, choice->option_ids[BUTTON_CHORD_OFF]);
+        CHECK_EQUAL(BUTTON_CHORD_DEFAULT, choice->current(choice->context));
+        choice->choose(choice->context, BUTTON_CHORD_COUNT);
+        CHECK_EQUAL(BUTTON_CHORD_DEFAULT, choice->current(choice->context));
+        choice->choose(choice->context, BUTTON_CHORD_VOLUME);
+        CHECK_EQUAL(BUTTON_CHORD_VOLUME, store.settings.volume_chords[index]);
+        CHECK(strcmp("Volume \xC2\xB7 Custom", menu->model.detail(menu, row)) == 0);
+    }
+    list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
     menu->screen.handle_key(menu, next, 0);
     menu->screen.handle_key(menu, next, 0);
@@ -773,7 +792,7 @@ int main(void)
         TEST_CASE(every_control_label_and_value_is_shown_whole_in_portrait),
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
-        TEST_CASE(the_chord_rows_only_explain_and_sections_are_skipped),
+        TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),
         TEST_CASE(control_choices_validate_names_and_report_each_change),
         TEST_CASE(control_menu_recovers_invalid_values_and_bounds_choice_callbacks),

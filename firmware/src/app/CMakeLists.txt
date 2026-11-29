@@ -33,6 +33,7 @@ add_library(echo_app STATIC
     cassette_ui.c
     mixtape_screen.c
     button_settings.c
+    button_store.c
     home_editor.c
     theme_palette.c
     theme_pack.c
