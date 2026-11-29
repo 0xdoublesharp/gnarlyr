@@ -117,30 +117,28 @@ PowerOn ==
     /\ sess' = FALSE
     /\ UNCHANGED <<disk, store, bks, cp, copies, fixed, ghost>>
 
-AfterCount == IF m.low THEN "off" ELSE "pass"
-
 Count ==
     /\ pc = "count"
-    /\ CASE rec.st = "RUNNING" /\ rec.att < Limit ->
+    /\ CASE m.low ->
+              /\ Goto("off") /\ UNCHANGED <<rec, m, cp>>
+         [] ~m.low /\ rec.st = "RUNNING" /\ rec.att < Limit ->
               /\ rec' = [rec EXCEPT !.att = rec.att + 1]
               /\ m' = [m EXCEPT !.att = rec.att + 1, !.charged = TRUE, !.due = TRUE,
                                 !.trial = TRUE, !.settle = TRUE]
-              /\ Goto(AfterCount) /\ UNCHANGED cp
-         [] rec.st = "ROLLED_BACK" ->
+              /\ Goto("pass") /\ UNCHANGED cp
+         [] ~m.low /\ rec.st = "ROLLED_BACK" ->
               /\ rec' = IF FixRecordAfterPass THEN rec ELSE NoRecord
               /\ m' = [m EXCEPT !.rolledback = TRUE, !.settle = TRUE]
-              /\ Goto(AfterCount) /\ UNCHANGED cp
-         [] rec.st = "RUNNING" /\ rec.att >= Limit /\ m.low ->
-              /\ Goto("off") /\ UNCHANGED <<rec, m, cp>>
-         [] rec.st = "RUNNING" /\ rec.att >= Limit /\ ~m.low /\ Valid(2) ->
+              /\ Goto("pass") /\ UNCHANGED cp
+         [] ~m.low /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ Valid(2) ->
               /\ StartCopy(1, slot[2].hdr, slot[2].ovl, "rb_mark", "pass")
               /\ UNCHANGED <<rec, m>>
-         [] rec.st = "RUNNING" /\ rec.att >= Limit /\ ~m.low /\ ~Valid(2) ->
+         [] ~m.low /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ ~Valid(2) ->
               /\ rec' = NoRecord /\ Goto("pass") /\ UNCHANGED <<m, cp>>
-         [] rec.st = "PROMOTING" ->
-              /\ m' = [m EXCEPT !.promoting = TRUE] /\ Goto(AfterCount) /\ UNCHANGED <<rec, cp>>
-         [] rec.st = "NONE" ->
-              /\ Goto(AfterCount) /\ UNCHANGED <<rec, m, cp>>
+         [] ~m.low /\ rec.st = "PROMOTING" ->
+              /\ m' = [m EXCEPT !.promoting = TRUE] /\ Goto("pass") /\ UNCHANGED <<rec, cp>>
+         [] ~m.low /\ rec.st = "NONE" ->
+              /\ Goto("pass") /\ UNCHANGED <<rec, m, cp>>
     /\ UNCHANGED <<slot, file, both, store, run, sess, bks, env, fixed, ghost>>
 
 RollbackMark ==

@@ -670,19 +670,20 @@ class EchoImageTest(EchoImageHarness):
         self.switch_off_at_power_cut(trial, SETTLE_MS)
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
 
-    def test_a_trial_start_on_an_empty_battery_keeps_its_count(self):
+    def test_a_trial_start_on_an_empty_battery_is_not_counted_and_writes_nothing(self):
         newer = self.newer_image()
         trial = self.start(self.install_on_trial(newer), newer)
         trial.machine.adc_battery_value = EMPTY_BATTERY_ADC
         self.switch_off_at_power_cut(trial, LIT_LIMIT_MS)
-        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
+        self.assertEqual(trial.card.writes, [])
+        self.assertEqual(trial.changed_sectors(), [])
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 0))
 
     def empty_starts_to_the_limit(self, newer):
         session = self.install_on_trial(newer)
         for attempt in (1, 2, TRIAL_LIMIT):
             session = self.start(session, newer)
-            session.machine.adc_battery_value = EMPTY_BATTERY_ADC
-            self.switch_off_at_power_cut(session, LIT_LIMIT_MS)
+            self.assertEqual(session.run_to_first_frame(), "condition met")
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         waiting = self.start(session, newer)
         waiting.machine.adc_battery_value = EMPTY_BATTERY_ADC

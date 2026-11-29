@@ -150,6 +150,9 @@ static bool count_start(UsbTrial *trial, uint32_t *sector)
 
 void board_trial_boot(bool battery_empty)
 {
+    if (battery_empty) {
+        return;
+    }
     UsbTrial *trial = &usb_session_shared()->trial;
     uint32_t sector[SECTOR_WORDS];
     trial->record_lba = record_locate(internal_volume_mount());
