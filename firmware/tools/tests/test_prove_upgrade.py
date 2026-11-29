@@ -142,6 +142,34 @@ class HookTests(unittest.TestCase):
         self.assertEqual(session.call_args.kwargs["module_elfs"], modules)
 
 
+class TrialRuleTests(unittest.TestCase):
+    def test_the_trial_rules_are_proved_only_when_the_new_usb_code_has_them(self):
+        directory = Path("candidate")
+        with mock.patch("echo_emulator.machine.load_symbols",
+                        return_value={"usb_session_close_trial": 0x3080000}) as symbols:
+            self.assertTrue(prove_upgrade.has_trial_rules(directory))
+        symbols.assert_called_once_with(directory / "platform/device/echo_usb_overlay.elf")
+        with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
+            self.assertFalse(prove_upgrade.has_trial_rules(directory))
+
+    def test_a_switch_off_after_the_settle_is_rejected(self):
+        machine = SimpleNamespace(power_key_released_at_ms=None, now=prove_upgrade.SETTLE_MS)
+        machine.milliseconds = lambda: machine.now
+        with mock.patch.object(prove_upgrade, "reach_power_cut"):
+            with self.assertRaisesRegex(ValueError, "after the settle"):
+                prove_upgrade.switch_off(SimpleNamespace(machine=machine))
+        self.assertEqual(machine.power_key_released_at_ms,
+                         prove_upgrade.SETTLE_MS + prove_upgrade.POWER_HOLD_MS)
+
+    def test_a_changed_record_on_an_empty_battery_is_rejected(self):
+        session = SimpleNamespace(machine=SimpleNamespace(faults=[]))
+        with mock.patch.object(prove_upgrade, "trial_record",
+                               return_value=(prove_upgrade.TRIAL_RUNNING, 0)):
+            with self.assertRaisesRegex(ValueError, "empty battery"):
+                prove_upgrade.record_after(session, prove_upgrade.TRIAL_LIMIT,
+                                           "A start on an empty battery changed the trial record")
+
+
 class BuiltImageTests(unittest.TestCase):
     def test_exact_release_to_device_upgrade_uses_separate_symbol_sets(self):
         project = Path(__file__).resolve().parents[2]
@@ -151,6 +179,9 @@ class BuiltImageTests(unittest.TestCase):
         result = prove_upgrade.prove(old, new)
         self.assertTrue(result["ok"])
         self.assertTrue(result["new_image_booted"])
+        if result["mode"] == "trial" and prove_upgrade.has_trial_rules(new):
+            self.assertTrue(result["trial_rules"])
+            self.assertTrue(result["rollback_waits_for_power"])
 
 
 if __name__ == "__main__":
