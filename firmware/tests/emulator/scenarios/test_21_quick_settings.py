@@ -12,6 +12,9 @@ class EchoImageTest(EchoImageHarness):
         machine = rig.machine
         starts = machine.trace("dmac_start_loop")
         suspends = machine.trace("dmac_suspend")
+        designs = []
+        for name in ("audio_process_equalizer_design", "audio_process_equalizer_retune"):
+            machine.hook_symbol(name, lambda: designs.append(machine.milliseconds()))
         rig.open_songs()
         started = rig.play_song(1)
         machine.run(until=lambda: rig.first_audio_after(started) is not None,
@@ -28,12 +31,23 @@ class EchoImageTest(EchoImageHarness):
         rig.press_many("next", 4)
         rig.press("play")
         self.assertTrue(equalizer.loaded(machine))
-        rig.press("next")
+        saved = rig.session.fat().read(SETTINGS_PATH)
+        for _ in range(3):
+            heard = len(designs)
+            rig.press("next")
+            self.assertGreater(len(designs), heard)
+            self.assertEqual(saved, rig.session.fat().read(SETTINGS_PATH))
+        rig.press_many("previous", 2)
+        self.assertEqual(saved, rig.session.fat().read(SETTINGS_PATH))
         rig.press("play")
         self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[18])
         rig.press("play")
+        heard = len(designs)
         rig.press("next")
+        self.assertGreater(len(designs), heard)
+        heard = len(designs)
         rig.press("back")
+        self.assertGreater(len(designs), heard)
         self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[18])
         rig.press("back")
         machine.run(until=lambda: len(rig.audio.levels) > before,

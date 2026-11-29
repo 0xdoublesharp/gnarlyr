@@ -1928,6 +1928,95 @@ static void home_and_shutdown_discard_uncommitted_equalizer_previews(void)
     CHECK_EQUAL(EQUALIZER_OFF, store.settings.equalizer);
 }
 
+static void preview_pop_from_quick_settings(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(5);
+    tap(KEY_PLAY);
+    CHECK(title_is("Equalizer"));
+    move_down(EQUALIZER_POP);
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    CHECK_EQUAL(8, fake_hal_audio_equalizer().gain_half_db[0]);
+    SettingsStore store;
+    settings_store_load(&store);
+    CHECK_EQUAL(EQUALIZER_OFF, store.settings.equalizer);
+}
+
+static void quick_settings_equalizer_previews_end_like_the_settings_ones(void)
+{
+    preview_pop_from_quick_settings();
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    preview_pop_from_quick_settings();
+    hold_back();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    preview_pop_from_quick_settings();
+    app_stop();
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    preview_pop_from_quick_settings();
+    hold_power();
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    preview_pop_from_quick_settings();
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(EQUALIZER_POP, saved.equalizer);
+}
+
+static void open_quick_equalizer_over_the_settings_browser(int presets)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.long_press_action = 1;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    wait_ms(SPLASH_MS);
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    move_down(presets);
+    hold(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(5);
+    tap(KEY_PLAY);
+    CHECK(title_is("Equalizer"));
+}
+
+static void the_quick_settings_list_ends_a_browser_preview_beneath_it(void)
+{
+    open_quick_equalizer_over_the_settings_browser(EQUALIZER_POP);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    hold_back();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+}
+
+static void the_browser_beneath_restores_a_preset_kept_in_quick_settings(void)
+{
+    open_quick_equalizer_over_the_settings_browser(0);
+    move_down(EQUALIZER_POP);
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    tap(KEY_BACK);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    HalAudioEqualizer next = fake_hal_audio_equalizer();
+    CHECK(next.band_count != 3 || next.gain_half_db[0] != 8);
+    tap(KEY_BACK);
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    CHECK_EQUAL(8, fake_hal_audio_equalizer().gain_half_db[0]);
+}
+
 static void custom_eq_adjusts_a_band_with_the_volume_keys(void)
 {
     start_app_with_library();
@@ -9534,6 +9623,9 @@ int main(void)
         TEST_CASE(stopping_during_an_equalizer_preview_keeps_the_committed_curve),
         TEST_CASE(leaving_an_equalizer_preview_restores_the_curve_without_interrupting_music),
         TEST_CASE(home_and_shutdown_discard_uncommitted_equalizer_previews),
+        TEST_CASE(quick_settings_equalizer_previews_end_like_the_settings_ones),
+        TEST_CASE(the_quick_settings_list_ends_a_browser_preview_beneath_it),
+        TEST_CASE(the_browser_beneath_restores_a_preset_kept_in_quick_settings),
         TEST_CASE(custom_eq_adjusts_a_band_with_the_volume_keys),
         TEST_CASE(custom_eq_stops_at_ten_decibels),
         TEST_CASE(custom_eq_back_discards_the_audible_draft_without_saving_it),

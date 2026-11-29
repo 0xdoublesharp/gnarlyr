@@ -258,6 +258,94 @@ static void every_eq_preset_and_used_slot_can_be_chosen_and_persists(void)
     CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
 }
 
+static bool heard(int preset)
+{
+    Settings chosen = settings.settings;
+    chosen.equalizer = (uint8_t)preset;
+    SettingsEqualizerCurve curve = settings_equalizer_curve(&chosen);
+    HalAudioEqualizer playing = fake_hal_audio_equalizer();
+    return playing.band_count == curve.band_count && playing.pre_gain == curve.pre_gain &&
+           memcmp(playing.gain_half_db, curve.gain_half_db, curve.band_count) == 0;
+}
+
+static void scrolling_the_equalizer_list_previews_each_preset_without_saving(void)
+{
+    start();
+    int writes = fake_hal_write_count();
+    open_values(EQUALIZER_ROW);
+    for (int preset = EQUALIZER_RETRO; preset < EQUALIZER_CUSTOM; preset++) {
+        CHECK_EQUAL(SCREEN_ACTION_NONE, press_values(KEY_VOLUME_UP).type);
+        CHECK(heard(preset));
+        CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
+        CHECK_EQUAL(writes, fake_hal_write_count());
+    }
+    CHECK_EQUAL(SCREEN_ACTION_NONE, press_values(KEY_VOLUME_DOWN).type);
+    CHECK(heard(EQUALIZER_CUSTOM - 2));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_BACK).type);
+    CHECK(heard(EQUALIZER_OFF));
+    CHECK_EQUAL(writes, fake_hal_write_count());
+    SettingsStore restored;
+    settings_store_load(&restored);
+    CHECK_EQUAL(EQUALIZER_OFF, restored.settings.equalizer);
+}
+
+static void play_keeps_and_saves_the_previewed_equalizer(void)
+{
+    start();
+    open_values(EQUALIZER_ROW);
+    for (int step = 0; step < EQUALIZER_POP; step++) {
+        press_values(KEY_VOLUME_UP);
+    }
+    CHECK(heard(EQUALIZER_POP));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_PLAY).type);
+    CHECK(heard(EQUALIZER_POP));
+    CHECK_EQUAL(EQUALIZER_POP, settings.settings.equalizer);
+    SettingsStore restored;
+    settings_store_load(&restored);
+    CHECK_EQUAL(EQUALIZER_POP, restored.settings.equalizer);
+    CHECK(!equalizer.browser.previewing);
+}
+
+static void back_restores_the_equalizer_kept_when_the_list_opened(void)
+{
+    start();
+    pick(EQUALIZER_ROW, EQUALIZER_POP);
+    open_values(EQUALIZER_ROW);
+    CHECK(heard(EQUALIZER_POP));
+    press_values(KEY_VOLUME_UP);
+    CHECK(heard(EQUALIZER_POP + 1));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_BACK).type);
+    CHECK(heard(EQUALIZER_POP));
+    CHECK(!equalizer.browser.previewing);
+}
+
+static void reopening_the_equalizer_list_previews_a_preset_heard_before(void)
+{
+    start();
+    open_values(EQUALIZER_ROW);
+    press_values(KEY_VOLUME_UP);
+    CHECK(heard(EQUALIZER_RETRO));
+    press_values(KEY_BACK);
+    CHECK(heard(EQUALIZER_OFF));
+    open_values(EQUALIZER_ROW);
+    press_values(KEY_VOLUME_UP);
+    CHECK(heard(EQUALIZER_RETRO));
+}
+
+static void a_failed_equalizer_save_keeps_the_equalizer_heard_before_the_list(void)
+{
+    start();
+    open_values(EQUALIZER_ROW);
+    press_values(KEY_VOLUME_UP);
+    CHECK(heard(EQUALIZER_RETRO));
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_PLAY).type);
+    CHECK(strcmp(toast.text, i18n_text(STR_SETTINGS_NOT_SAVED)) == 0);
+    CHECK(heard(EQUALIZER_OFF));
+    CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
+    CHECK(!equalizer.browser.previewing);
+}
+
 static void headphone_profiles_are_chosen_from_off_and_the_four_slots_and_survive_reload(void)
 {
     start();
@@ -699,6 +787,11 @@ int main(void)
         TEST_CASE(a_submenu_marks_and_highlights_the_current_value_on_entry),
         TEST_CASE(cancelling_any_submenu_leaves_every_value_unchanged),
         TEST_CASE(every_eq_preset_and_used_slot_can_be_chosen_and_persists),
+        TEST_CASE(scrolling_the_equalizer_list_previews_each_preset_without_saving),
+        TEST_CASE(play_keeps_and_saves_the_previewed_equalizer),
+        TEST_CASE(back_restores_the_equalizer_kept_when_the_list_opened),
+        TEST_CASE(reopening_the_equalizer_list_previews_a_preset_heard_before),
+        TEST_CASE(a_failed_equalizer_save_keeps_the_equalizer_heard_before_the_list),
         TEST_CASE(headphone_profiles_are_chosen_from_off_and_the_four_slots_and_survive_reload),
         TEST_CASE(sleep_is_chosen_for_the_same_session_timer_and_does_not_persist),
         TEST_CASE(speed_is_listed_only_while_playback_can_change_speed),
