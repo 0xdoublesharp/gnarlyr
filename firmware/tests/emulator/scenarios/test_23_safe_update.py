@@ -320,12 +320,19 @@ class EchoImageTest(EchoImageHarness):
         trial.damage_usb_overlay("slot_2")
         machine = trial.machine
         machine.host_ejects()
-        machine.note("board_wait_for_key")
         machine.note("usb_storage_session")
+        machine.answer_waits_for_key(2)
         self.assertEqual(trial.run_to_first_frame(), "condition met")
-        machine.answer_waits_for_key(1)
+        self.assertEqual(machine.run(until=lambda: "board_wait_for_key" in machine.reached,
+                                     until_ms=LIMIT_MS), "condition met")
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        machine.vbus = False
+        machine.run(until_ms=machine.milliseconds() + PASS_MS)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: machine.reached["board_wait_for_key"] >= 2,
+                                     until_ms=LIMIT_MS), "condition met")
         machine.run(until_ms=SETTLE_MS + PASS_MS)
-        self.assertGreaterEqual(machine.reached["board_wait_for_key"], 1)
         self.assertNotIn("usb_storage_session", machine.reached)
         self.assertEqual(machine.faults, [])
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
@@ -344,10 +351,13 @@ class EchoImageTest(EchoImageHarness):
         lba = next(iter(trial.file_sectors(self.trial_path())))
         self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
         self.assertTrue(prove_upgrade.run_until_promoted(trial))
+        reused = (b"DSUT" + bytes((TRIAL_RUNNING, 0, TRIAL_RUNNING ^ 0x5A, 1))).ljust(512, b"\0")
+        trial.disk.write(lba, reused)
         writes = len(self.sector_writes(trial, lba))
         machine.vbus = False
         machine.run(until_ms=max(SETTLE_MS, machine.milliseconds()) + PASS_MS)
         self.assertEqual(len(self.sector_writes(trial, lba)), writes)
+        self.assertEqual(trial.disk.read(lba, 1), reused)
         self.assertIsNone(self.trial_record(trial))
         self.assert_healthy(trial)
 

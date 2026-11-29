@@ -873,7 +873,7 @@ static void warn(uint8_t state, StringId advice)
 static void close_trial_session(UsbSessionEnd end)
 {
     UsbTrial *trial = &shared->trial;
-    trial->charged = trial->session_due && end == USB_SESSION_EJECTED;
+    trial->charged = trial->counted && end == USB_SESSION_EJECTED;
     trial->session_due = trial->charged;
 }
 
