@@ -231,8 +231,9 @@ def record_after(session, expected, message):
 
 def reach_power_cut(session, limit_ms):
     machine = session.machine
-    require(machine.run(until_ms=limit_ms) == "firmware reached hal_power_off",
-            "Trial image did not switch off")
+    reason = machine.run(until_ms=limit_ms)
+    require(reason != "system reset requested", "Trial image restarted instead of switching off")
+    require(reason == "firmware reached hal_power_off", "Trial image did not switch off")
     machine.continue_past_stop()
     require(machine.run(until_ms=machine.milliseconds() + POWER_CUT_MS)
             == "firmware reached board_power_cut", "Power was not cut")
@@ -316,9 +317,13 @@ def prove_trial_rules(state, new):
 def prove_rollback_waits(session, new, adc):
     waiting = candidate_session(new, reuse=session)
     waiting.machine.adc_battery_value = adc
-    reach_power_cut(waiting, SWITCH_OFF_MS)
-    no_faults(waiting)
+    reason = waiting.machine.run(until_ms=SWITCH_OFF_MS)
     require(not verify_permitted(waiting), "A rollback ran on a low battery")
+    require(reason == "firmware reached hal_power_off", "A start on a low battery did not switch off")
+    waiting.machine.continue_past_stop()
+    require(waiting.machine.run(until_ms=waiting.machine.milliseconds() + POWER_CUT_MS)
+            == "firmware reached board_power_cut", "Power was not cut")
+    no_faults(waiting)
     require(not waiting.card.writes and not waiting.changed_sectors(),
             "A start on a low battery wrote to storage")
     record_after(waiting, TRIAL_LIMIT, "A start on a low battery changed the trial record")
