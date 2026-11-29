@@ -1457,6 +1457,7 @@ static void draw_frame(void *context, Canvas *canvas)
         status_bar_draw(canvas, board_theme(), shown_status_bar(state, screen));
     }
     toast_draw(&state->toast, canvas, board_theme());
+#ifdef ECHO_DEBUG_LOOP
     if (state->options.show_frame_time) {
         FrameBreakdown breakdown = {
             .total_us = frame_stats_average_us(&state->frame_stats),
@@ -1466,6 +1467,7 @@ static void draw_frame(void *context, Canvas *canvas)
         };
         frame_overlay_draw(canvas, board_theme(), breakdown, hal_audio_stats());
     }
+#endif
 }
 
 static void write_to_display(void *context, Rect area, const Color *pixels)
