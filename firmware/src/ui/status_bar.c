@@ -114,10 +114,11 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
                                .sign = state.charging_off ? ICON_PLUG : ICON_BOLT};
 }
 
-static void draw_outline(Canvas *canvas, const Theme *theme, Rect body, Color color)
+static void draw_outline(Canvas *canvas, Rect body, Color color)
 {
-    canvas_fill_rect(canvas, body, color);
-    canvas_fill_rect(canvas, inset(body, border_of(body)), theme->colors.header_background);
+    for (int ring = 0; ring < border_of(body); ring++) {
+        canvas_outline_rect(canvas, inset(body, ring), color);
+    }
 }
 
 typedef struct StatusIcon {
@@ -184,7 +185,7 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
     } else {
         fill.width = status_bar_battery_fill_width(state->battery_percent, fill.width);
     }
-    draw_outline(canvas, theme, body, look.outline);
+    draw_outline(canvas, body, look.outline);
     for (int bar = 0; bar < bars; bar++) {
         canvas_fill_rect(canvas, fill, look.fill);
         fill.x += step;
