@@ -2490,6 +2490,7 @@ CORE_SEAM void app_step(void)
                     hal_clock_milliseconds());
             }
             app.rescan_manual = false;
+            app.power.last_activity_ms = hal_clock_milliseconds();
         }
         if (app.rescan_flags != 0) {
             run_rescan();
@@ -2772,6 +2773,7 @@ CORE_SEAM void app_show_notice(const char *title, const char *message)
 CORE_SEAM void app_show_splash(void)
 {
     app.now_ms = hal_clock_milliseconds();
+    app.power.last_activity_ms = app.now_ms;
     start_fade(&app.splash, SPLASH_TIMINGS, app.light_after_frame && !app.charging);
 }
 

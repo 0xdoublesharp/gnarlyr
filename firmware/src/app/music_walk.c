@@ -6,6 +6,7 @@
 #include "core/deadline.h"
 #include "core/drive_path.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "core/string_builder.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
@@ -182,7 +183,7 @@ static void remember(const MusicRecord *current)
     }
 }
 
-bool music_walk_run(uint32_t files)
+CORE_SEAM bool music_walk_run(uint32_t files)
 {
     if (files == MUSIC_WALK_MANUAL) {
         return music_check_firmware_is_new() || !music_record_settled();
