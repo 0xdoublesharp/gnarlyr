@@ -12,31 +12,35 @@ from echo_emulator.flac_image import FlacImage, BLOCK_SAMPLES
 
 VU, SPECTRUM = 2, 3
 VU_CONVERTED_BUDGET_AFTER_USB_DAC_STATS = 3.5
-CORE0_RISE_BUDGETS = {(VU, "flac44"): 2.49, (SPECTRUM, "flac44"): 2.82,
-                      (VU, "flac96_512"): 3.04, (SPECTRUM, "flac96_512"): 5.64}
-CORE0_TOTAL_BUDGETS = {(VU, "flac44"): 14.19, (SPECTRUM, "flac44"): 13.77,
-                       (VU, "flac96_512"): 16.55, (SPECTRUM, "flac96_512"): 18.40}
+CORE0_RISE_BUDGETS = {(VU, "flac44"): 1.10, (SPECTRUM, "flac44"): 3.41,
+                      (VU, "flac96_512"): 1.32, (SPECTRUM, "flac96_512"): 3.99}
+CORE0_TOTAL_BUDGETS = {(VU, "flac44"): 9.49, (SPECTRUM, "flac44"): 11.81,
+                       (VU, "flac96_512"): 13.31, (SPECTRUM, "flac96_512"): 15.97}
 CORE0_TOLERANCE = {"flac44": 0.4, "flac96_512": 0.6}
 MUSIC_SECONDS = 16
 METER_MOVING_PIXELS = 300
 METER_LIT_PIXELS = 1000
-MUSIC = ("0.35*sin(2*PI*55*t)*(0.4+0.6*lt(mod(t,0.5),0.12))"
-         "+0.18*sin(2*PI*110*t+sin(3*t))"
-         "+0.12*sin(2*PI*660*t)*(0.5+0.5*sin(2*PI*0.7*t))"
-         "+0.06*sin(2*PI*(2500+900*sin(t))*t)"
-         "+0.05*(random(0)-0.5)*lt(mod(t,0.25),0.06)")
+MUSIC = ("0.35*sin(2*PI*55*t)*(0.55+0.45*sin(2*PI*t/0.75))"
+         "+0.18*sin(2*PI*110*t)*(0.5+0.5*sin(2*PI*t/1.2))"
+         "+0.12*sin(2*PI*660*t)*(0.5+0.5*sin(2*PI*t/1.5))"
+         "+0.06*sin(2*PI*2500*t)*(0.5+0.5*sin(2*PI*t/0.6))")
+
+
+def music_flac(rate, depth, frame):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / ("01 Music %dk.flac" % (rate // 1000))
+        right = MUSIC.replace("660", "520")
+        format_args = (["-sample_fmt", "s32", "-bits_per_raw_sample", "24"] if depth == 24
+                       else ["-sample_fmt", "s16"])
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "aevalsrc=exprs='%s|%s':s=%d:d=%d" % (MUSIC, right, rate, MUSIC_SECONDS),
+                        "-c:a", "flac", *format_args, "-frame_size", str(frame),
+                        "-map_metadata", "-1", "-fflags", "+bitexact", str(path)], check=True)
+        return path.name, path.read_bytes()
 
 
 def music_flac_96k():
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "01 Music 96k.flac"
-        right = MUSIC.replace("660", "520")
-        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
-                        "aevalsrc=exprs='%s|%s':s=96000:d=%d" % (MUSIC, right, MUSIC_SECONDS),
-                        "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24",
-                        "-frame_size", "512", "-map_metadata", "-1", "-fflags", "+bitexact",
-                        str(path)], check=True)
-        return path.name, path.read_bytes()
+    return music_flac(96000, 24, 512)
 
 
 class MovingFlac(FlacImage):
@@ -143,7 +147,13 @@ class EchoImageTest(EchoImageHarness):
                animated, still, animated - still))
 
     def flac44_window(self, style, stubbed):
-        rig = self.visual_rig(style, False)
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.playback import Rig
+        name, data = music_flac(44100, 16, 4096)
+        volume = Fat32Volume()
+        volume.add_file(name, data)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=self.styled_volume(volume, style), module_elfs=self.module_elfs)
         machine = rig.machine
         idle = self.idle_counter(machine)
         if stubbed:
