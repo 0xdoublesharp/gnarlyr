@@ -2,7 +2,16 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
-## [1.0.0-beta.4] - Unreleased
+## [1.0.0-beta.5] - 2026-11-28
+
+- **Forgetting Bluetooth headphones.** Forgotten headphones can no longer reconnect automatically. Forgetting the active Bluetooth headphones pauses playback. [Issue #16](https://github.com/0xdoublesharp/gnarlyr/issues/16).
+- **Saving Settings.** Changes to Settings, including Home and button settings, take effect after they are saved. If saving fails, the player shows an error and keeps the previous settings. [Issue #18](https://github.com/0xdoublesharp/gnarlyr/issues/18).
+- **Recap rankings.** Recap stops a ranking pass if a new play changes listening history during the scan. [Issue #19](https://github.com/0xdoublesharp/gnarlyr/issues/19).
+- **Bluetooth status icon.** The icon stays visible beside the battery in both orientations. It is bright when connected and dim when enabled without a connection, including while the Bluetooth module sleeps. [Issue #23](https://github.com/0xdoublesharp/gnarlyr/issues/23).
+- **Bluetooth stalls.** The player processes Bluetooth serial data in bounded batches so a burst cannot hold up the main loop and trigger the stall watchdog. [Issue #29](https://github.com/0xdoublesharp/gnarlyr/issues/29).
+- **Firmware updates.** The updater compares the entire installed firmware slot before skipping an identical image. Updates that change only modules, decoder programs, fonts, or language packs now install. [Issue #30](https://github.com/0xdoublesharp/gnarlyr/issues/30).
+
+## [1.0.0-beta.4] - 2026-11-28
 
 - **Seven built-in languages.** Choose English, German, Spanish, French, Japanese, Portuguese, or Simplified Chinese in **Settings → Language**. The fonts for all seven are included.
 - **Custom language packs move to internal storage.** If you used a custom `.pack` on microSD with beta.3, copy it to internal `.gnarlyr/lang/` or use **Copy to internal storage** in Companion beta.4. Update Companion before or right after updating the ECHO.
@@ -75,6 +84,7 @@ Alpha for end-to-end Companion testing. See the [alpha.2 release notes].
 
 - Published the first alpha for testing Companion’s first-install and update workflows on the full-size ECHO. The release included both firmware images, matching source, and checksums.
 
+[1.0.0-beta.5]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.4...v1.0.0-beta.5
 [1.0.0-beta.4]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.3...v1.0.0-beta.4
 [1.0.0-beta.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.2...v1.0.0-beta.3
 [1.0.0-beta.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.1...v1.0.0-beta.2
