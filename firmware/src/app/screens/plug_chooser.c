@@ -84,6 +84,12 @@ bool plug_chooser_has_footer(const PlugChooser *chooser)
     return chooser->config.state.place != PLUG_PLACE_SETTINGS;
 }
 
+bool plug_chooser_hold_saves(const PlugChooser *chooser)
+{
+    PlugMode mode = selected_mode(chooser);
+    return plug_chooser_has_footer(chooser) && mode != PLUG_MODE_ASK && mode != PLUG_MODE_FULL_ONCE;
+}
+
 static int row_count(const void *context)
 {
     const PlugChooser *chooser = context;
@@ -612,8 +618,13 @@ static void draw(void *context, Canvas *canvas)
     draw_rows(chooser, canvas);
     draw_cue(chooser, canvas);
     draw_line(chooser, canvas);
-    if (plug_chooser_has_footer(chooser)) {
-        footer_hints_draw(canvas, theme, plug_chooser_layout(chooser).footer, ALWAYS_FOOTER);
+    Rect footer = plug_chooser_layout(chooser).footer;
+    if (plug_chooser_hold_saves(chooser)) {
+        footer_hints_draw(canvas, theme, footer, ALWAYS_FOOTER);
+    } else if (plug_chooser_has_footer(chooser)) {
+        canvas_fill_rect(canvas, footer, theme->colors.header_background);
+        canvas_fill_rect(canvas, (Rect){footer.x, footer.y, footer.width, 1},
+                         theme->colors.divider);
     }
 }
 

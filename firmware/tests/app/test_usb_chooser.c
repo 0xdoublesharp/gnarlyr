@@ -796,6 +796,38 @@ static void the_saved_answer_shows_under_the_art_at_every_size(void)
     CHECK(plug_chooser_note(&screens.usb, &scratch) == NULL);
 }
 
+static bool hint_drawn(Screen *screen)
+{
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    text_spy_reset();
+    screen->draw(screen->context, &canvas);
+    return drawn_in_the_body(i18n_text(STR_HINT_ALWAYS));
+}
+
+static void the_hold_hint_shows_only_where_holding_play_saves_the_answer(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = settings_screens_usb_modes(&screens, false);
+    screen->enter(screen->context, 0);
+    for (int row = 0; row < screens.usb.choices.count; row++) {
+        list_view_select(&screens.usb.list, row, 0);
+        PlugMode mode = plug_chooser_mode(&screens.usb, row);
+        bool saves = mode != PLUG_MODE_ASK && mode != PLUG_MODE_FULL_ONCE;
+        CHECK_EQUAL(saves, plug_chooser_hold_saves(&screens.usb));
+        CHECK_EQUAL(saves, hint_drawn(screen));
+    }
+    CHECK_EQUAL(6, screens.usb.choices.count);
+    Screen *prompt = settings_screens_usb_modes(&screens, true);
+    prompt->enter(prompt->context, 0);
+    CHECK(plug_chooser_hold_saves(&screens.usb));
+    CHECK(hint_drawn(prompt));
+    Screen *answer = open_at(PLUG_PLACE_SETTINGS);
+    CHECK(!plug_chooser_hold_saves(&screens.plug));
+    CHECK(!hint_drawn(answer));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -830,6 +862,7 @@ int main(void)
         TEST_CASE(charge_to_100_this_time_lifts_the_limit_until_the_next_plug_in),
         TEST_CASE(charge_and_play_puts_the_limit_back_after_a_full_charge_this_time),
         TEST_CASE(the_saved_answer_shows_under_the_art_at_every_size),
+        TEST_CASE(the_hold_hint_shows_only_where_holding_play_saves_the_answer),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

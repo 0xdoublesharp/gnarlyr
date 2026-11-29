@@ -64,5 +64,6 @@ const char *plug_chooser_row_line(const PlugChooser *chooser, int row, PlugLine 
 const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line);
 const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note);
 bool plug_chooser_has_footer(const PlugChooser *chooser);
+bool plug_chooser_hold_saves(const PlugChooser *chooser);
 int plug_chooser_shown_rows(const PlugChooser *chooser);
 void plug_art_draw(Canvas *canvas, const Theme *theme, Rect area, PlugMode mode);
