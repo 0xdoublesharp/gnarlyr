@@ -19,6 +19,8 @@ typedef struct QuickSettingsScreen {
     ChoiceScreen values;
     uint32_t now_ms;
     uint8_t values_row;
+    uint16_t values_title;
+    uint8_t previewed;
 } QuickSettingsScreen;
 
 Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConfig config);

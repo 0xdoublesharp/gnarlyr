@@ -5,6 +5,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import EchoImageHarness, SETTINGS_PATH, main
 
+PWM_DUTY = 0x08
+
 
 class EchoImageTest(EchoImageHarness):
     def test_quick_settings_changes_shuffle_and_eq_without_interrupting_playback(self):
@@ -49,6 +51,21 @@ class EchoImageTest(EchoImageHarness):
         rig.press("back")
         self.assertGreater(len(designs), heard)
         self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[18])
+        rig.press("previous")
+        rig.press("play")
+        saved = rig.session.fat().read(SETTINGS_PATH)
+        duties = len(machine.pwm_log)
+        for key in ("next", "previous", "next"):
+            rig.press(key)
+            rig.run_for(200)
+        self.assertEqual(saved, rig.session.fat().read(SETTINGS_PATH))
+        rig.press("back")
+        rig.run_for(200)
+        written = [value for _, offset, value, *_ in machine.pwm_log[duties:] if offset == PWM_DUTY]
+        self.assertEqual(4, len(written))
+        self.assertNotEqual(written[0], written[1])
+        self.assertEqual([written[0], written[1]] * 2, written)
+        self.assertEqual(saved, rig.session.fat().read(SETTINGS_PATH))
         rig.press("back")
         machine.run(until=lambda: len(rig.audio.levels) > before,
                     until_ms=machine.milliseconds() + 1000)
