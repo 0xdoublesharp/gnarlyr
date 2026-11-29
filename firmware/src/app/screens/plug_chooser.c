@@ -43,9 +43,26 @@ static PlugMode selected_mode(const PlugChooser *chooser)
     return plug_chooser_mode(chooser, chooser->list.selected);
 }
 
-const char *plug_chooser_line(const PlugChooser *chooser)
+static bool asks_again(const PlugChooser *chooser, PlugMode mode)
 {
-    return i18n_text(plug_mode_line(selected_mode(chooser), chooser->config.state.battery));
+    return mode == PLUG_MODE_ASK && chooser->config.state.place != PLUG_PLACE_SETTINGS;
+}
+
+const char *plug_chooser_row_line(const PlugChooser *chooser, int row, PlugLine *line)
+{
+    PlugMode mode = plug_chooser_mode(chooser, row);
+    if (!asks_again(chooser, mode)) {
+        return i18n_text(plug_mode_line(mode, chooser->config.state.battery));
+    }
+    StringBuilder text = string_builder_make(line->text, sizeof line->text);
+    i18n_format_text(&text, STR_PLUG_ASK_AGAIN_LINE,
+                     i18n_text(plug_mode_name(chooser->config.state.saved)));
+    return line->text;
+}
+
+const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
+{
+    return plug_chooser_row_line(chooser, chooser->list.selected, line);
 }
 
 bool plug_chooser_has_footer(const PlugChooser *chooser)
@@ -61,7 +78,8 @@ static int row_count(const void *context)
 
 static const char *row_label(const void *context, int index)
 {
-    return i18n_text(plug_mode_name(plug_chooser_mode(context, index)));
+    PlugMode mode = plug_chooser_mode(context, index);
+    return i18n_text(asks_again(context, mode) ? STR_PLUG_ASK_AGAIN : plug_mode_name(mode));
 }
 
 static IconId row_icon(const void *context, int index)
@@ -512,7 +530,8 @@ static void draw_line(const PlugChooser *chooser, Canvas *canvas)
     int pad = theme->metrics.padding;
     canvas_fill_rect(canvas, (Rect){line.x - pad, line.y, line.width + 2 * pad, 1},
                      theme->colors.divider);
-    const char *text = plug_chooser_line(chooser);
+    PlugLine scratch;
+    const char *text = plug_chooser_line(chooser, &scratch);
     int height = small_line(theme);
     int room = theme_is_portrait(theme) ? TALL_LINE_ROWS : WIDE_LINE_ROWS;
     int lines = label_wrap_count(theme->fonts.small, text, line.width);
