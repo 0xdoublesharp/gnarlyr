@@ -441,6 +441,14 @@ static void ask_every_time(SettingsContext *settings)
     }
 }
 
+static uint8_t charge_care(const SettingsContext *settings, PlugMode mode)
+{
+    if (mode == PLUG_MODE_USB_POWER) {
+        return PLUG_CARE_USB;
+    }
+    return settings->store->settings.battery_care == PLUG_CARE_80 ? PLUG_CARE_80 : PLUG_CARE_FULL;
+}
+
 static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool always, bool prompt)
 {
     if (mode == PLUG_MODE_ASK) {
@@ -460,7 +468,7 @@ static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool alwa
         hal_system_request_usb_mode(mode == PLUG_MODE_DAC ? HAL_USB_MODE_DAC
                                                           : HAL_USB_MODE_STORAGE);
     } else {
-        hal_power_use_battery_care(mode == PLUG_MODE_USB_POWER ? PLUG_CARE_USB : PLUG_CARE_FULL);
+        hal_power_use_battery_care(charge_care(settings, mode));
         hal_system_request_usb_mode(HAL_USB_MODE_PLAYER);
     }
     if (always) {

@@ -371,6 +371,18 @@ static void ask_every_time_names_a_saved_battery_care(void)
     CHECK(strcmp("Instead of Always: Battery care (80%)", shown_line()) == 0);
 }
 
+static void battery_care_keeps_its_limit_when_usb_mode_chooses_charge_and_play(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = settings_screens_usb_modes(&screens, false);
+    screen->enter(screen->context, 0);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, plug_chooser_mode(&screens.usb, screens.usb.list.selected));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+    CHECK_EQUAL(PLUG_CARE_80, fake_hal_battery_care_mode());
+    CHECK_EQUAL(PLUG_MODE_CHARGE_80, saved_after_a_restart());
+}
+
 static void every_line_fits_its_rows(const PlugChooser *chooser)
 {
     PlugChooserLayout computed = plug_chooser_layout(chooser);
@@ -735,6 +747,7 @@ int main(void)
         TEST_CASE(asking_again_keeps_this_plug_in_on_usb_power),
         TEST_CASE(when_plugged_in_ask_undoes_an_always_answer),
         TEST_CASE(ask_every_time_names_a_saved_battery_care),
+        TEST_CASE(battery_care_keeps_its_limit_when_usb_mode_chooses_charge_and_play),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
