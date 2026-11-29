@@ -235,6 +235,7 @@ static bool opens(const void *context, int index)
 static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
 {
     panel->values_row = (uint8_t)(row - ROWS);
+    panel->values_title = (uint16_t)row->title;
     ChoiceConfig config = {.title = i18n_text(row->title),
                            .options =
                                row->labels != NULL ? row->labels(&panel->config.settings) : NULL,

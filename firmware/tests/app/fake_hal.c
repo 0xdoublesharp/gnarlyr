@@ -124,6 +124,7 @@ typedef struct FakeHal {
     int present_count;
     bool display_on;
     uint8_t brightness;
+    int brightness_writes;
     HalBattery battery;
     bool charging_host;
     int power_off_count;
@@ -522,6 +523,7 @@ int fake_hal_presents_at_power_on(void)
 void hal_display_set_brightness(uint8_t level)
 {
     fake.brightness = level;
+    fake.brightness_writes++;
 }
 
 bool fake_hal_display_on(void)
@@ -532,6 +534,11 @@ bool fake_hal_display_on(void)
 uint8_t fake_hal_display_brightness(void)
 {
     return fake.brightness;
+}
+
+int fake_hal_brightness_writes(void)
+{
+    return fake.brightness_writes;
 }
 
 void fake_hal_set_battery(HalBattery battery)
