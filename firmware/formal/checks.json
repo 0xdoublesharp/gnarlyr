@@ -3612,6 +3612,20 @@
         "timeout": 1800,
         "property": "RollbackWitness"
       },
+      "update_witness_postpone": {
+        "spec": "UpdateRollback.tla",
+        "config": "UpdateRollbackWitnessPostpone.cfg",
+        "expect": "violated",
+        "timeout": 1800,
+        "property": "PostponeWitness"
+      },
+      "update_witness_given_back": {
+        "spec": "UpdateRollback.tla",
+        "config": "UpdateRollbackWitnessGivenBack.cfg",
+        "expect": "violated",
+        "timeout": 1800,
+        "property": "GivenBackWitness"
+      },
       "update_witness_promotion": {
         "spec": "UpdateRollback.tla",
         "config": "UpdateRollbackWitnessPromotion.cfg",
