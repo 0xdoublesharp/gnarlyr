@@ -490,10 +490,14 @@ static void read_input(void)
     settle_crossing(hal_clock_milliseconds());
 }
 
+static bool slide_running(void);
+
 static void use_wanted_clock(void)
 {
     bool standby = app.power.standby_active;
-    uint32_t wanted = !standby && app.display_on ? SCREEN_ON_CLOCK_MHZ : IDLE_CLOCK_MHZ;
+    bool moving = slide_running() || app.pacer.changed_run == FRAME_PACER_ANIMATION_FRAMES;
+    uint32_t lit = moving ? WORK_CLOCK_MHZ : SCREEN_ON_CLOCK_MHZ;
+    uint32_t wanted = !standby && app.display_on ? lit : IDLE_CLOCK_MHZ;
     if (hal_system_clock_mhz() != wanted && (standby || hal_audio_status().idle)) {
         hal_system_set_clock_mhz(wanted);
     }

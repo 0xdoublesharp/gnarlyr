@@ -257,6 +257,13 @@ static void wait_ms(uint32_t duration_ms)
     step();
 }
 
+static void settle_motion(void)
+{
+    for (int frame = 0; frame < 2 * FRAME_PACER_FAST_FRAMES; frame++) {
+        wait_ms(FRAME_PACER_IDLE_MS);
+    }
+}
+
 static void restart_app(void)
 {
     now_ms += 10;
@@ -4503,6 +4510,21 @@ static void going_back_slides_the_screen_out_to_the_right(void)
     CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
 }
 
+static void a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+    CHECK_EQUAL(200, hal_system_clock_mhz());
+    wait_ms(SLIDE_DURATION_MS / 2);
+    CHECK_EQUAL(200, hal_system_clock_mhz());
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+}
+
 static void waking_draws_a_frame_before_the_backlight_comes_on(void)
 {
     start_app_with_library();
@@ -4542,6 +4564,7 @@ static void an_idle_lit_screen_lowers_the_clock_after_audio_releases(void)
     tap(KEY_PLAY);
     wait_ms(1000);
     wait_ms(PLAYER_PAUSE_RELEASE_MS);
+    settle_motion();
     CHECK(fake_hal_display_on());
     CHECK_EQUAL(96, hal_system_clock_mhz());
 }
@@ -7614,6 +7637,7 @@ static void open_diagnostics_row(int index)
     move_down(HOME_SETTINGS_INDEX + (app_player_status().has_track ? 2 : 0));
     tap(KEY_PLAY);
     move_down(SETTINGS_ABOUT_INDEX);
+    settle_motion();
     tap(KEY_PLAY);
     move_down(index);
 }
@@ -9865,6 +9889,7 @@ int main(void)
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
         TEST_CASE(a_new_screen_slides_in_from_the_right),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
+        TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),
         TEST_CASE(waking_draws_a_frame_before_the_backlight_comes_on),
         TEST_CASE(the_clock_never_changes_with_the_screen_while_audio_is_up),
         TEST_CASE(with_the_screen_off_the_cpu_drops_to_the_crystal_once_audio_is_down),
