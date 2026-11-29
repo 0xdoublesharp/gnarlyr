@@ -491,7 +491,34 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
     }
 }
 
-static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(void)
+static void a_failed_button_action_write_keeps_the_previous_mapping(void)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults()};
+    CHECK(settings_store_save(&store));
+    fake_hal_fail_internal_writes(SETTINGS_BUTTONS_PATH);
+    const MenuItem *row = &grouped.buttons.items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_TAP];
+    row->select(row->context);
+    ChoiceConfig *choice = &grouped.buttons.choice.config;
+    choice->choose(choice->context, BUTTON_ACTION_NEXT);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    CHECK_EQUAL(BUTTON_ACTION_DEFAULT, store.settings.button_actions[PLAYBACK_PLAY_TAP]);
+}
+
+static void a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged(void)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults()};
+    CHECK(settings_store_save(&store));
+    fake_hal_fail_internal_writes(SETTINGS_BUTTONS_PATH);
+    const MenuItem *row = &grouped.buttons.items[BUTTON_ROW_HEADSET_HOLD];
+    row->select(row->context);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    CHECK(!store.settings.headset_hold_volume);
+    CHECK(!fake_hal_headset_hold_volume());
+}
+
+static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(const char *failing_path)
 {
     open_grouped();
     store = (SettingsStore){.settings = settings_defaults()};
@@ -500,7 +527,7 @@ static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(void)
     store.settings.headset_hold_volume = true;
     hal_input_set_headset_hold_volume(true);
     CHECK(settings_store_save(&store));
-    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    fake_hal_fail_internal_writes(failing_path);
 
     const MenuItem *reset = &grouped.buttons.items[BUTTON_ROW_RESET];
     reset->select(reset->context);
@@ -509,6 +536,21 @@ static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(void)
     CHECK_EQUAL(BUTTON_ACTION_NEXT, store.settings.button_actions[PLAYBACK_PLAY_TAP]);
     CHECK(store.settings.headset_hold_volume);
     CHECK(fake_hal_headset_hold_volume());
+    SettingsStore loaded;
+    settings_store_load(&loaded);
+    CHECK_EQUAL(4, loaded.settings.long_press_action);
+    CHECK_EQUAL(BUTTON_ACTION_NEXT, loaded.settings.button_actions[PLAYBACK_PLAY_TAP]);
+    CHECK(loaded.settings.headset_hold_volume);
+}
+
+static void a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved(void)
+{
+    a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(SETTINGS_STORE_PATH);
+}
+
+static void a_buttons_reset_fails_cleanly_if_mappings_cannot_be_saved(void)
+{
+    a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(SETTINGS_BUTTONS_PATH);
 }
 
 static void settings_open_on_nine_groups_with_language_fourth_and_about_last(void)
@@ -720,7 +762,10 @@ int main(void)
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
-        TEST_CASE(a_failed_buttons_reset_keeps_the_mappings_and_headset_mode),
+        TEST_CASE(a_failed_button_action_write_keeps_the_previous_mapping),
+        TEST_CASE(a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged),
+        TEST_CASE(a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved),
+        TEST_CASE(a_buttons_reset_fails_cleanly_if_mappings_cannot_be_saved),
         TEST_CASE(resetting_buttons_persists_the_defaults_and_shows_feedback),
         TEST_CASE(the_headset_row_toggles_with_play_and_saves_each_mode),
         TEST_CASE(status_bar_choices_fit_every_size_and_orientation_and_save_independently),

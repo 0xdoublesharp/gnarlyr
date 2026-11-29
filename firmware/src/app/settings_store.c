@@ -1,5 +1,6 @@
 #include "settings_store.h"
 
+#include "core/seam.h"
 #include "equalizer_presets.h"
 #include "hal/audio.h"
 #include "hal/display.h"
@@ -63,14 +64,15 @@ void settings_store_reload(SettingsStore *store)
     }
 }
 
-static bool save_buttons(SettingsStore *store)
+CORE_COLD bool settings_store_save_buttons(SettingsStore *store, const Settings *settings)
 {
     uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
-    settings_buttons_encode(&store->settings, bytes);
+    settings_buttons_encode(settings, bytes);
     if (store->has_saved_buttons && same_bytes(bytes, store->saved_buttons, sizeof bytes)) {
         return true;
     }
     if (!hal_internal_file_write(SETTINGS_BUTTONS_PATH, bytes, sizeof bytes)) {
+        store->has_saved_buttons = false;
         return false;
     }
     for (int index = 0; index < SETTINGS_BUTTONS_FILE_SIZE; index++) {
@@ -98,7 +100,8 @@ static bool write_values(SettingsStore *store, const Settings *settings)
 
 bool settings_store_save(SettingsStore *store)
 {
-    return write_values(store, &store->settings) && save_buttons(store);
+    return write_values(store, &store->settings) &&
+           settings_store_save_buttons(store, &store->settings);
 }
 
 bool settings_store_publish(SettingsStore *store, const Settings *next)

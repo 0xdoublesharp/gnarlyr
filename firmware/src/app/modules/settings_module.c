@@ -9,18 +9,16 @@
 #include "hal/clock.h"
 #include "language_source.h"
 
-static bool home_changed(void *context)
+static bool home_changed(void *context, Settings *next)
 {
     AppScreens *screens = context;
-    SettingsStore *store = screens->context.settings;
-    settings_capture(&store->settings, screens->context.player);
-    bool saved = settings_store_save(store);
-    if (!saved) {
-        toast_show(screens->context.toast, i18n_text(STR_SETTINGS_NOT_SAVED),
-                   hal_clock_milliseconds());
+    SettingsContext *settings = &screens->modules.settings.settings.context;
+    settings_capture(next, settings->player);
+    if (!settings_action_publish(settings, next)) {
+        return false;
     }
     app_screens_arrange_home(screens);
-    return saved;
+    return true;
 }
 
 static void bind_home_editor(AppScreens *screens)

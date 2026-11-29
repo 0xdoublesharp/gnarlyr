@@ -1102,13 +1102,16 @@ static void buttons_changed(void *context, Settings *next, bool defaults_restore
     SettingsContext *settings = context;
     SettingsStore *store = settings->store;
     settings_capture(next, settings->player);
+    if (!settings_store_save_buttons(store, next)) {
+        toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+        return;
+    }
     if (!settings_action_publish(settings, next)) {
+        settings_store_save_buttons(store, &store->settings);
         return;
     }
     hal_input_set_headset_hold_volume(next->headset_hold_volume);
-    if (!settings_store_save(store)) {
-        toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
-    } else if (defaults_restored) {
+    if (defaults_restored) {
         toast_show(settings->toast, i18n_text(STR_DONE), hal_clock_milliseconds());
     }
 }
