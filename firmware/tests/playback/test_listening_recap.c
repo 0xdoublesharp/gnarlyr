@@ -426,14 +426,20 @@ static void a_recap_restarts_when_a_play_changes_the_log_between_passes(void)
     cache.bytes[2 * STORE_BLOCK_BYTES + STORE_FIELD_BYTES + 40] ^= 1;
     ListeningRecap loaded = {.span = span_of(LISTENING_THIS_YEAR, now)};
     CHECK(!listening_recap_load(&file, &log_file, LISTENING_THIS_YEAR, &loaded));
-    listening_recap_begin(&job, &log_file, loaded.span, (ListeningScratch){tallies, WIDE});
-    listening_recap_step(&job);
-    add_on(1, day_of(2026, 11, 3), NOON);
+    add_on(3, day_of(2026, 11, 3), NOON);
+    listening_recap_begin(&job, &log_file, loaded.span, (ListeningScratch){tallies, 1});
+    for (int step = 0; step < STEP_LIMIT && job.result == STORE_WORKING && job.top.passes == 0;
+         step++) {
+        listening_recap_step(&job);
+    }
+    CHECK_EQUAL(1, job.top.passes);
+    CHECK(job.top.sweeping);
+    add_on(1, day_of(2026, 11, 4), NOON);
     for (int step = 0; step < STEP_LIMIT && job.result == STORE_WORKING; step++) {
         listening_recap_step(&job);
     }
     CHECK_EQUAL(STORE_DONE, job.result);
-    CHECK_EQUAL(2, job.recap.totals.plays);
+    CHECK_EQUAL(3, job.recap.totals.plays);
     CHECK(listening_recap_save(&file, LISTENING_THIS_YEAR, &job));
     CHECK(listening_recap_load(&file, &log_file, LISTENING_THIS_YEAR, &loaded));
     ListeningRecap fresh = *run(LISTENING_THIS_YEAR, now);

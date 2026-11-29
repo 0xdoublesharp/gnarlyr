@@ -11,8 +11,7 @@ enum {
     STEP_LIMIT = 200000,
     WIDE = 64,
     MIXED_PLAYS = 600,
-    MIXED_KEYS = 41,
-    RECAP_TALLIES = 512
+    MIXED_KEYS = 41
 };
 
 static ListeningDisk disk;
@@ -324,8 +323,7 @@ static void a_play_logged_while_a_job_runs_is_not_part_of_it(void)
     reset();
     add_hand_made_plays();
     ListeningTop job;
-    CHECK(listening_top_begin(&job, &log_file, LISTENING_BY_TRACK,
-                              (ListeningScratch){tallies, WIDE}));
+    CHECK(listening_top_begin(&job, &log_file, LISTENING_BY_TRACK, (ListeningScratch){tallies, 2}));
     listening_top_step(&job);
     add(listening_fixture_play(3, 305000));
     add(listening_fixture_play(3, 305000));
@@ -333,34 +331,34 @@ static void a_play_logged_while_a_job_runs_is_not_part_of_it(void)
         listening_top_step(&job);
     }
     CHECK_EQUAL(STORE_DONE, job.result);
+    CHECK(job.passes > 1);
     check_ranked(&job.top[3], 0x2001, 305000);
 }
 
-static void a_multi_pass_recap_ranking_does_not_rewind_a_stale_cursor(void)
+static void overwriting_a_record_restarts_an_in_progress_multi_pass_top(void)
 {
-    static ListeningTally recap_tallies[RECAP_TALLIES];
     reset();
-    for (uint32_t key = 1; key <= RECAP_TALLIES + 1; key++) {
-        ListeningPlay play = listening_fixture_play(0, 1000);
-        play.track.key = key;
-        add(play);
+    ListeningPlay overwritten = listening_fixture_play(4, 500000);
+    add(overwritten);
+    for (int index = 1; index < LISTENING_LOG_CAPACITY; index++) {
+        add(listening_fixture_play((uint8_t)(index % 3), 1000));
     }
 
     ListeningTop job;
-    ListeningScratch scratch = {recap_tallies, RECAP_TALLIES};
-    CHECK(listening_top_begin(&job, &log_file, LISTENING_BY_TRACK, scratch));
-    while (job.cursor.position + LISTENING_SECTOR_RECORDS < job.cursor.kept) {
-        if (listening_top_step(&job) != STORE_WORKING) {
-            CHECK(false);
-            return;
-        }
+    CHECK(listening_top_begin(&job, &log_file, LISTENING_BY_TRACK, (ListeningScratch){tallies, 2}));
+    for (int step = 0; step < STEP_LIMIT && job.result == STORE_WORKING && job.passes == 0;
+         step++) {
+        listening_top_step(&job);
     }
-    ListeningPlay finished = listening_fixture_play(0, 2000);
-    finished.track.key = RECAP_TALLIES + 2;
-    add(finished);
-    CHECK_EQUAL(STORE_FAILED, listening_top_step(&job));
-    CHECK_EQUAL(job.cursor.kept, job.cursor.position);
-    CHECK_EQUAL(STORE_FAILED, listening_top_step(&job));
+    CHECK_EQUAL(1, job.passes);
+    add(listening_fixture_play(3, 2000));
+    for (int step = 0; step < STEP_LIMIT && job.result == STORE_WORKING; step++) {
+        listening_top_step(&job);
+    }
+    CHECK_EQUAL(STORE_DONE, job.result);
+    CHECK_EQUAL(4, job.distinct);
+    CHECK_EQUAL(2, job.passes);
+    check_ranked(&job.top[3], listening_fixture_play(3, 0).track.key, 2000);
 }
 
 static void an_unreadable_log_fails_the_jobs(void)
@@ -451,7 +449,7 @@ int main(void)
         TEST_CASE(a_torn_last_record_is_left_out_of_the_statistics),
         TEST_CASE(the_ranking_covers_exactly_the_plays_still_in_a_full_ring),
         TEST_CASE(a_play_logged_while_a_job_runs_is_not_part_of_it),
-        TEST_CASE(a_multi_pass_recap_ranking_does_not_rewind_a_stale_cursor),
+        TEST_CASE(overwriting_a_record_restarts_an_in_progress_multi_pass_top),
         TEST_CASE(an_unreadable_log_fails_the_jobs),
         TEST_CASE(time_listened_to_one_entry_stops_at_the_largest_value),
         TEST_CASE(a_read_failure_while_resolving_a_rank_fails_the_job),
