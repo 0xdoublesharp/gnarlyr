@@ -797,7 +797,8 @@ static void step_dac_test(uint32_t now_ms)
 static void serve(void)
 {
     back_armed = false;
-    shown_battery = hal_power_battery();
+    shown_battery = (HalBattery){0};
+    show_battery(dac_status());
     uint32_t refreshed = hal_clock_milliseconds();
     while (next == DAC_NEXT_STAY && usb_session_present(shared, &forced, received_packets)) {
         follow_keys();
