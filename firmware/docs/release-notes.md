@@ -2,6 +2,10 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.0-beta.6 (unreleased)
+
+- **Charging percentage.** On USB power the percentage rises one point at a time, and a supply rail held at 4.3 V or more for 2 seconds marks the charge complete, so the percentage reaches 100 while the player stays plugged in. Checked with host tests only; not yet seen on the player. [Issue #42](https://github.com/0xdoublesharp/gnarlyr/issues/42).
+
 ## 1.0.0-beta.5 (public beta)
 
 - **Bluetooth headphones.** Forgetting the active headphones pauses playback and prevents them from reconnecting automatically. The status icon stays beside the battery in both orientations, bright while connected and dim while Bluetooth is enabled and disconnected. Bluetooth traffic is processed in batches to keep a burst from stalling the player. [Issues #16](https://github.com/0xdoublesharp/gnarlyr/issues/16), [#23](https://github.com/0xdoublesharp/gnarlyr/issues/23), and [#29](https://github.com/0xdoublesharp/gnarlyr/issues/29).

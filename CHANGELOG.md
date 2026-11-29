@@ -2,6 +2,10 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.0-beta.6] - Unreleased
+
+- **Charging percentage.** On USB power the battery percentage rises in 1-point steps instead of 2. A charge now also counts as complete when the supply rail stays at 4.3 V or more for 2 seconds, so the percentage reaches 100 without waiting for the charger's status pin. Host tests cover both; charging from a low battery has not been checked on the player yet. [Issue #42](https://github.com/0xdoublesharp/gnarlyr/issues/42).
+
 ## [1.0.0-beta.5] - 2026-11-28
 
 - **Forgetting Bluetooth headphones.** Forgotten headphones can no longer reconnect automatically. Forgetting the active Bluetooth headphones pauses playback. [Issue #16](https://github.com/0xdoublesharp/gnarlyr/issues/16).

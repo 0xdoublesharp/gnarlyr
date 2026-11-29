@@ -161,8 +161,9 @@ ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
         return CHARGE_FULL;
     }
     bool settled = deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_SETTLE_MS);
-    bool looks_full =
-        settled && reading.status_high && reading.millivolts >= CHARGE_FULL_MIN_MILLIVOLTS;
+    uint32_t full_millivolts =
+        reading.status_high ? CHARGE_FULL_MIN_MILLIVOLTS : CHARGE_FULL_RAIL_MILLIVOLTS;
+    bool looks_full = settled && reading.millivolts >= full_millivolts;
     if (!looks_full) {
         tracker->high_seen = false;
         return CHARGE_CHARGING;

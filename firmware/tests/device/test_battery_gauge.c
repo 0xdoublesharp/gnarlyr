@@ -285,6 +285,128 @@ static void the_clock_wrapping_does_not_end_the_settling_early_or_late(void)
                 charge_at(&tracker, start + CHARGE_SETTLE_MS + CHARGE_FULL_HOLD_MS, true, 4180));
 }
 
+static void a_rail_held_at_4300_mv_after_settling_is_full_with_a_low_status_pin(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 0, false, CHARGE_FULL_RAIL_MILLIVOLTS));
+    CHECK_EQUAL(CHARGE_CHARGING,
+                charge_at(&tracker, CHARGE_SETTLE_MS - 1, false, CHARGE_FULL_RAIL_MILLIVOLTS));
+    CHECK_EQUAL(CHARGE_CHARGING,
+                charge_at(&tracker, CHARGE_SETTLE_MS, false, CHARGE_FULL_RAIL_MILLIVOLTS));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, CHARGE_SETTLE_MS + CHARGE_FULL_HOLD_MS - 1,
+                                           false, CHARGE_FULL_RAIL_MILLIVOLTS));
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, CHARGE_SETTLE_MS + CHARGE_FULL_HOLD_MS, false,
+                                       CHARGE_FULL_RAIL_MILLIVOLTS));
+}
+
+static void a_rail_dip_below_4300_mv_restarts_the_full_hold(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, false, 4200);
+    charge_at(&tracker, 6000, false, 4400);
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 7000, false, CHARGE_FULL_RAIL_MILLIVOLTS - 1));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 7500, false, 4400));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 9499, false, 4400));
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 9500, false, 4400));
+}
+
+static void a_charging_cell_below_the_rail_threshold_is_never_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    for (uint32_t now_ms = 0; now_ms <= 600000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING,
+                    charge_at(&tracker, now_ms, false, CHARGE_FULL_RAIL_MILLIVOLTS - 1));
+    }
+}
+
+static void on_usb_power_the_shown_percent_rises_one_point_at_a_time(void)
+{
+    BatteryDisplay display;
+    battery_display_init(&display);
+    battery_display_update(&display, 80, true);
+    CHECK_EQUAL(81, battery_display_update(&display, 81, true));
+    CHECK_EQUAL(82, battery_display_update(&display, 82, true));
+    CHECK_EQUAL(82, battery_display_update(&display, 81, true));
+}
+
+static void on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent(void)
+{
+    BatteryDisplay display;
+    battery_display_init(&display);
+    battery_display_update(&display, 80, false);
+    CHECK_EQUAL(80, battery_display_update(&display, 81, false));
+    CHECK_EQUAL(80, battery_display_update(&display, 82, false));
+    CHECK_EQUAL(83, battery_display_update(&display, 83, false));
+}
+
+enum {
+    CHARGED_CELL_SHOWN_PERCENT = 95
+};
+
+typedef struct ChargeRun {
+    BatteryGauge gauge;
+    ChargeTracker tracker;
+    BatteryDisplay display;
+} ChargeRun;
+
+static uint8_t charge_run_step(ChargeRun *run, uint32_t now_ms, uint32_t millivolts,
+                               bool status_high)
+{
+    battery_gauge_add(&run->gauge, raw_for(millivolts));
+    ChargeState state = charge_tracker_update(
+        &run->tracker, (ChargeReading){.usb_power = true,
+                                       .status_high = status_high,
+                                       .millivolts = battery_gauge_recent_millivolts(&run->gauge),
+                                       .now_ms = now_ms});
+    if (state == CHARGE_FULL) {
+        battery_display_show_full(&run->display);
+        return BATTERY_FULL_PERCENT;
+    }
+    bool flowing = state == CHARGE_CHARGING && !status_high;
+    return battery_display_update(&run->display, battery_gauge_percent(&run->gauge, flowing), true);
+}
+
+static uint32_t charging_millivolts(uint32_t second)
+{
+    return second >= 3000 ? 4200 : 3850 + second * 350 / 3000;
+}
+
+static uint32_t seconds_to_full_after_charging(bool status_reports_done)
+{
+    ChargeRun run;
+    battery_gauge_init(&run.gauge);
+    charge_tracker_init(&run.tracker);
+    battery_display_init(&run.display);
+    uint8_t shown = charge_run_step(&run, 0, charging_millivolts(0), false);
+    for (uint32_t second = 1; second < 3600; second++) {
+        uint8_t next = charge_run_step(&run, second * 1000, charging_millivolts(second), false);
+        CHECK(next >= shown && next <= shown + 1);
+        CHECK(next <= BATTERY_CHARGING_MAX_PERCENT);
+        shown = next;
+    }
+    CHECK(shown >= CHARGED_CELL_SHOWN_PERCENT);
+    for (uint32_t second = 3600; second < 3700; second++) {
+        if (charge_run_step(&run, second * 1000, 4400, status_reports_done) ==
+            BATTERY_FULL_PERCENT) {
+            return second - 3600;
+        }
+    }
+    return UINT32_MAX;
+}
+
+static void a_charge_from_60_percent_climbs_one_point_at_a_time_and_ends_at_100(void)
+{
+    CHECK(seconds_to_full_after_charging(true) <= 3);
+}
+
+static void a_charge_whose_status_pin_never_reports_done_still_ends_at_100(void)
+{
+    CHECK(seconds_to_full_after_charging(false) <= 12);
+}
+
 static void a_full_battery_shows_100_at_once(void)
 {
     BatteryDisplay display;
@@ -359,6 +481,13 @@ int main(void)
         TEST_CASE(full_stays_full_until_the_cable_comes_out),
         TEST_CASE(the_clock_wrapping_does_not_end_the_settling_early_or_late),
         TEST_CASE(a_full_battery_shows_100_at_once),
+        TEST_CASE(a_charge_from_60_percent_climbs_one_point_at_a_time_and_ends_at_100),
+        TEST_CASE(a_charge_whose_status_pin_never_reports_done_still_ends_at_100),
+        TEST_CASE(a_rail_held_at_4300_mv_after_settling_is_full_with_a_low_status_pin),
+        TEST_CASE(a_rail_dip_below_4300_mv_restarts_the_full_hold),
+        TEST_CASE(a_charging_cell_below_the_rail_threshold_is_never_full),
+        TEST_CASE(on_usb_power_the_shown_percent_rises_one_point_at_a_time),
+        TEST_CASE(on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
