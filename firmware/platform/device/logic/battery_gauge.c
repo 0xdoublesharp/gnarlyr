@@ -206,7 +206,7 @@ uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge
         percent = percent < BATTERY_CHARGING_MAX_PERCENT || !charging
                       ? percent
                       : BATTERY_CHARGING_MAX_PERCENT;
-        return battery_display_update(display, (uint8_t)percent, tracker->usb_power);
+        return battery_display_update(display, (uint8_t)percent, charging);
     }
     percent += 1 + (now_ms - tracker->high_since_ms) / BATTERY_FULL_STEP_MS;
     percent = percent < BATTERY_FULL_PERCENT ? percent : BATTERY_FULL_PERCENT;

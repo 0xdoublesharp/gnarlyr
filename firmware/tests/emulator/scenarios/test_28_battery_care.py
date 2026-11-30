@@ -11,6 +11,7 @@ from echo_image_harness import (
     IDENTITY,
     KEY_NEXT,
     KEY_PLAY,
+    STARTUP_WORK_MS,
     fnv1a,
 )
 
@@ -20,24 +21,55 @@ USB_CONNECT_MASK = 0x30
 CARE_BYTE = 52
 CARE_80 = 24
 ABOVE_CARE_LIMIT_MILLIVOLTS = 4060
+HYSTERESIS_BAND_MILLIVOLTS = 3700
 FULL_ONCE_ROWS_BELOW_CHARGE = 1
 PIN_SETTLE_MS = 3000
+VBUS_DIP_MS = 300
+UNPLUG_HOLD_MS = 2200
 CONNECTIONS_GROUP = 5
 
 
 class EchoImageTest(EchoImageHarness):
+    def watch_battery_reads(self, machine):
+        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0
+        readings = []
+        pending = [None]
+        returns = set()
+
+        def on_return():
+            if pending[0] is not None:
+                raw = machine.read_memory(pending[0], 8)
+                known, percent, charging, usb_power, disabled, millivolts = struct.unpack(
+                    "<5BxH", raw)
+                readings.append((bool(known), percent, bool(charging), bool(usb_power),
+                                 bool(disabled), millivolts))
+                pending[0] = None
+
+        def on_enter():
+            pending[0] = machine.reg(UC_ARM_REG_R0)
+            target = machine.reg(UC_ARM_REG_LR) & ~1
+            if target not in returns:
+                returns.add(target)
+                machine.add_address_hook(target, on_return)
+
+        machine.hook_symbol("hal_power_battery", on_enter)
+        return readings
+
     def test_usb_only_keeps_usb_supply_on_and_restores_charging_for_low_voltage(self):
         from echo_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 5, shuffle=0))
+        answer = settings[USB_CONNECT_BYTE] & ~USB_CONNECT_MASK
+        settings[USB_CONNECT_BYTE] = answer | USB_CONNECT_CHARGE
         settings[52] = 16
         checksum = fnv1a(settings[:54])
         struct.pack_into("<I", settings, 54, checksum)
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", bytes(settings), directory=IDENTITY.data_directory)
-        session = self.session(volume=volume)
+        session = self.session(volume=volume, usb_answer=None)
         machine = session.machine
         session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
 
         def pins():
             return (bool(machine.gpio[2].regs[GPIO_DATA] & 1),
@@ -51,6 +83,7 @@ class EchoImageTest(EchoImageHarness):
             machine.uc.mem_write(machine.reg(UC_ARM_REG_R0), struct.pack("<66I", *reading))
 
         machine.stub_symbol("board_battery_gauge", battery_gauge)
+        readings = self.watch_battery_reads(machine)
         machine.vbus = True
         machine.run(until=lambda: pins() == (True, False),
                     until_ms=machine.milliseconds() + 3000)
@@ -63,10 +96,31 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until=lambda: pins() == (True, False),
                     until_ms=machine.milliseconds() + 3000)
         self.assertEqual(pins(), (True, False))
+        millivolts[0] = HYSTERESIS_BAND_MILLIVOLTS
+        readings.clear()
         machine.vbus = False
-        machine.run(until=lambda: pins() == (False, False),
-                    until_ms=machine.milliseconds() + 3000)
+        machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
         self.assertEqual(pins(), (False, False))
+        self.assertTrue(readings)
+        self.assertTrue(all(usb and disabled and not charging
+                            for _, _, charging, usb, disabled, _ in readings), readings)
+        machine.vbus = True
+        machine.run(until=lambda: pins() == (True, False),
+                    until_ms=machine.milliseconds() + 3000)
+        self.assertEqual(pins(), (True, False))
+        readings.clear()
+        machine.run(until_ms=machine.milliseconds() + 300)
+        self.assertEqual(pins(), (True, False))
+        self.assertTrue(readings)
+        self.assertTrue(all(usb and disabled and not charging
+                            for _, _, charging, usb, disabled, _ in readings), readings)
+        readings.clear()
+        machine.vbus = False
+        machine.run(until_ms=machine.milliseconds() + UNPLUG_HOLD_MS)
+        self.assertEqual(pins(), (False, False))
+        self.assertTrue(readings)
+        self.assertTrue(all(not charging for _, _, charging, _, _, _ in readings), readings)
+        self.assertFalse(readings[-1][3])
         self.assert_healthy(session)
 
 
@@ -115,6 +169,12 @@ class EchoImageTest(EchoImageHarness):
         pins_become((True, True))
         machine.vbus = False
         pins_become((False, False))
+        machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
+        machine.vbus = True
+        pins_become((True, True))
+        machine.vbus = False
+        pins_become((False, False))
+        machine.run(until_ms=machine.milliseconds() + UNPLUG_HOLD_MS)
         machine.vbus = True
         pins_become((True, False))
         self.assert_healthy(session)

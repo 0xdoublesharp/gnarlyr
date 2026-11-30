@@ -706,6 +706,47 @@ class EchoImageTest(EchoImageHarness):
                                      until_ms=machine.milliseconds() + 2000), "condition met")
         self.assert_healthy(session)
 
+    def test_a_charger_that_drops_vbus_at_phy_power_up_backs_off_and_recovers(self):
+        session = self.session()
+        machine = session.machine
+        machine.note("usb_session_storage_changed")
+        machine.answer_waits_for_key(4)
+        machine.host_absent = True
+        listens = []
+        hiccup = [True]
+
+        def on_listen():
+            now = machine.milliseconds()
+            listens.append(now)
+            if hiccup[0]:
+                machine.at_ms(now + 50, lambda: setattr(machine, "vbus", False))
+                machine.at_ms(now + 250, lambda: setattr(machine, "vbus", True))
+
+        machine.hook_symbol("usb_session_listen", on_listen)
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+        machine.vbus = True
+        machine.run(until_ms=machine.milliseconds() + 15000)
+        self.assertEqual(len(listens), 3, listens)
+        self.assertGreaterEqual(listens[1] - listens[0], 2 * CABLE_STEADY_MS)
+        self.assertGreaterEqual(listens[2] - listens[1], 4 * CABLE_STEADY_MS)
+        hiccup[0] = False
+        machine.host_arrives()
+        for _ in range(HOME_USB_MODE_ROW):
+            self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_PLAY)
+        self.press(machine, KEY_PREVIOUS)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 400)
+        replug_ms = machine.milliseconds()
+        before = len(listens)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: len(listens) > before,
+                                     until_ms=replug_ms + 2 * CABLE_STEADY_MS), "condition met")
+        self.assertLess(listens[-1], replug_ms + CABLE_STEADY_MS + CABLE_NOTICED_LIMIT_MS)
+        self.assert_healthy(session)
+
 
 if __name__ == "__main__":
     sys.exit(main(EchoImageTest))

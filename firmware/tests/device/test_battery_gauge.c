@@ -653,10 +653,27 @@ static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hyster
     CHECK(!battery_care_charge(true, reading));
 }
 
+static void charging_disabled_on_usb_steps_down_on_a_three_point_drop(void)
+{
+    ChargeView view;
+    view_start(&view, 3800);
+    charge_at(&view.tracker, 0, false, 3800);
+    CHECK(view.tracker.usb_power);
+    CHECK_EQUAL(
+        50, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+    fill_gauge(&view.gauge, 3790);
+    CHECK_EQUAL(
+        50, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+    fill_gauge(&view.gauge, 3785);
+    CHECK_EQUAL(
+        47, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
+        TEST_CASE(charging_disabled_on_usb_steps_down_on_a_three_point_drop),
         TEST_CASE(readings_scale_to_millivolts_through_the_divider),
         TEST_CASE(the_curve_runs_from_empty_to_full),
         TEST_CASE(the_curve_is_linear_between_points),
