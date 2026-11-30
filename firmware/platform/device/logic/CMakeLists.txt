@@ -146,6 +146,7 @@ add_library(echo_device_logic STATIC
     fat_extents.c
     fat_label.c
     fat_layout.c
+    fat_mount.c
     fat_names.c
     fat_utf8.c
     fat_reserve.c

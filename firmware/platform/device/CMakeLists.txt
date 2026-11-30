@@ -868,6 +868,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             fat_reserve=storage_reserve_run
             fat_grow=storage_reserve_grow
+            fat_mount=storage_mount_run
         )
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})

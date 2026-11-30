@@ -428,6 +428,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_ape_wma
 )
 set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/storage_reserve_entry.c
+    platform/device/logic/fat_mount.c
     platform/device/logic/fat_reserve.c
     platform/device/logic/fat_create.c
     platform/device/logic/exfat_create.c
