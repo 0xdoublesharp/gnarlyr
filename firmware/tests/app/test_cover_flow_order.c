@@ -220,18 +220,18 @@ static void a_new_cover_flow_explains_holding_volume_once(void)
     CHECK(!toast.visible);
 }
 
-static void artwork_loads_in_the_direction_of_travel_before_the_opposite_side(void)
+static void artwork_waits_while_the_flow_moves_then_loads_the_centre_first(void)
 {
     start_flow(fixture_library_open(&fixture));
-    uint16_t album = 0;
-    CHECK(cover_flow_order_album(&fixture.library, flow.order, 2, &album));
-    CHECK(cover_cache_load_half(&covers, 3, album));
-    flow.position = 3 * COVER_FLOW_ONE;
+    flow.position = 3 * COVER_FLOW_ONE + COVER_FLOW_ONE / 2;
     flow.target = 4;
+    screen->update(screen->context, 0);
+    CHECK_EQUAL(-1, covers.halves[4 % COVER_CACHE_SLOTS].position);
+    CHECK_EQUAL(-1, covers.halves[3 % COVER_CACHE_SLOTS].position);
+    flow.position = 4 * COVER_FLOW_ONE;
     screen->update(screen->context, 0);
     CHECK_EQUAL(4, covers.halves[4 % COVER_CACHE_SLOTS].position);
     CHECK(covers.halves[4 % COVER_CACHE_SLOTS].state != COVER_EMPTY);
-    CHECK_EQUAL(-1, covers.halves[2 % COVER_CACHE_SLOTS].position);
 }
 
 static void hold_timing_survives_the_millisecond_clock_wrapping(void)
@@ -489,7 +489,7 @@ int main(void)
         TEST_CASE(taps_and_holds_keep_the_existing_clamped_endpoints),
         TEST_CASE(fallback_order_jumps_by_album_title_instead_of_unsorted_artists),
         TEST_CASE(a_new_cover_flow_explains_holding_volume_once),
-        TEST_CASE(artwork_loads_in_the_direction_of_travel_before_the_opposite_side),
+        TEST_CASE(artwork_waits_while_the_flow_moves_then_loads_the_centre_first),
         TEST_CASE(hold_timing_survives_the_millisecond_clock_wrapping),
         TEST_CASE(the_letter_badge_is_visible_then_expires_in_every_screen_layout),
         TEST_CASE(an_artist_strip_shows_their_albums_by_year_with_title_and_year),

@@ -22,9 +22,25 @@ SLIDE_STEP_MAX_PX = 80
 FLING_MS = 2500
 COVER_FLOW_HOLD_MS = 1500
 COVER_FLOW_START_FRAMES = 3
+COVER_FLOW_STEPS = 4
+COVER_FLOW_STEP_MS = 800
+COVER_FLOW_ONE = 256
 
 
-def library_volume(count, version):
+def cover_records(tracks):
+    import cover_export
+    records = {}
+    for index, track in enumerate(tracks):
+        red, green, blue = index * 37 % 256, index * 91 % 256, index * 53 % 256
+        full = [cover_export.rgb565((red + column) % 256, (green + row) % 256, blue)
+                for row in range(cover_export.FULL_SIZE) for column in range(cover_export.FULL_SIZE)]
+        half = full[::2][:cover_export.HALF_SIZE * cover_export.HALF_SIZE]
+        records[cover_export.album_key(track.album_artist, track.album)] = (
+            cover_export.pack_pixels(full) + cover_export.pack_pixels(half))
+    return cover_export.encode_records(records)
+
+
+def library_volume(count, version, covers=False):
     import library_index
     from echo_emulator.fat_volume import Fat32Volume
     tracks = []
@@ -41,6 +57,8 @@ def library_volume(count, version):
     volume.add_file("library.db", database, None, IDENTITY.data_directory)
     record = b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20)
     volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
+    if covers:
+        volume.add_file("covers.bin", cover_records(tracks), None, IDENTITY.data_directory)
     return volume
 
 
@@ -168,14 +186,14 @@ def summary(frames, offsets=None):
 
 
 class EchoImageTest(EchoImageHarness):
-    def motion_rig(self):
+    def motion_rig(self, covers=False):
         from echo_emulator.playback import Rig
         holder = {}
 
         def prepare(machine):
             holder["watch"] = MotionWatch(machine)
 
-        volume = library_volume(SONGS, IDENTITY.version + "-" + self.build_tag())
+        volume = library_volume(SONGS, IDENTITY.version + "-" + self.build_tag(), covers)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=volume, module_elfs=self.module_elfs, prepare=prepare)
         rig.machine.dmac.model_push_time(PLAYER_PUSH_NS_PER_PIXEL)
@@ -222,6 +240,60 @@ class EchoImageTest(EchoImageHarness):
         repeats = result["intervals_ms"][1:]
         self.assertGreaterEqual(min(repeats), FLING_INTERVAL_MIN_MS, result)
         self.assertLessEqual(max(repeats), FLING_INTERVAL_MAX_MS, result)
+        self.assert_healthy(rig.session)
+
+    def open_cover_flow(self, rig):
+        rig.press("play")
+        rig.press_many("next", MUSIC_COVER_FLOW_ROW)
+        rig.press("play")
+        rig.settle(1500)
+
+    def watch_cover_reads(self, machine):
+        reads = []
+        machine.hook_symbol("cover_cache_read", lambda: reads.append(machine.microseconds()))
+        return reads
+
+    def reads_in_motion(self, watch, reads):
+        frames = [frame for frame in watch.frames if isinstance(frame["offset"], int)]
+        moving = []
+        for stamp in reads:
+            before = [frame["offset"] for frame in frames if frame["start_us"] <= stamp][-1:]
+            after = [frame["offset"] for frame in frames if frame["start_us"] > stamp][:1]
+            if all(offset % COVER_FLOW_ONE != 0 for offset in before + after):
+                moving.append(stamp)
+        return moving
+
+    def test_cover_flow_steps_read_no_covers_until_they_settle(self):
+        rig, watch = self.motion_rig(covers=True)
+        machine = rig.machine
+        reads = self.watch_cover_reads(machine)
+        self.open_cover_flow(rig)
+        start = machine.milliseconds()
+        for _ in range(COVER_FLOW_STEPS):
+            machine.press_key(KEY_NEXT, delay_ms=20, hold_ms=100)
+            rig.run_for(COVER_FLOW_STEP_MS)
+        result = summary(watch.since(start), lambda frame: frame["offset"])
+        stepped = [stamp for stamp in reads if stamp >= start * 1000]
+        result["reads"] = stepped
+        self.report("cover flow covers steps", result)
+        self.assertGreaterEqual(len(stepped), COVER_FLOW_STEPS, result)
+        self.assertEqual([], self.reads_in_motion(watch, stepped), result)
+        self.assert_healthy(rig.session)
+
+    def test_cover_flow_held_with_covers_reads_no_covers_mid_motion(self):
+        rig, watch = self.motion_rig(covers=True)
+        machine = rig.machine
+        reads = self.watch_cover_reads(machine)
+        self.open_cover_flow(rig)
+        start = machine.milliseconds() + 20
+        machine.press_key(KEY_NEXT, delay_ms=20, hold_ms=COVER_FLOW_HOLD_MS)
+        rig.run_for(COVER_FLOW_HOLD_MS + 1000)
+        result = summary(watch.since(start, start + COVER_FLOW_HOLD_MS), lambda frame: frame["offset"])
+        result["update_us"] = [stats[0] for stats in result["stats_us"]]
+        held = [stamp for stamp in reads if start * 1000 <= stamp <= (start + COVER_FLOW_HOLD_MS) * 1000]
+        result["reads"] = len(held)
+        self.report("cover flow covers hold", result)
+        self.assertEqual([], self.reads_in_motion(watch, held), result)
         self.assert_healthy(rig.session)
 
     def test_cover_flow_moves_at_the_full_clock_after_its_first_frames(self):

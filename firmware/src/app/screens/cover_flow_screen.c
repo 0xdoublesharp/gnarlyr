@@ -254,11 +254,11 @@ static bool load_nearest_half(CoverFlowScreen *flow)
 
 static void load_covers(CoverFlowScreen *flow)
 {
-    if (flow->count == 0 || load_nearest_half(flow)) {
+    bool settled = flow->position == (int32_t)flow->target * COVER_FLOW_ONE;
+    if (flow->count == 0 || !settled || load_nearest_half(flow)) {
         return;
     }
-    if (!is_random(flow, flow->target) &&
-        flow->position == (int32_t)flow->target * COVER_FLOW_ONE) {
+    if (!is_random(flow, flow->target)) {
         cover_cache_load_full(flow->config.covers, album_of(flow, flow->target));
     }
 }
