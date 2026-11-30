@@ -420,6 +420,7 @@ STR_UPDATE_RESTARTING = Reiniciando…
 STR_UPDATE_NOT_INSTALLED = Atualização não instalada
 STR_UPDATE_REFUSED = {0} não é uma atualização válida
 STR_UPDATE_BACKUP = Salvando backup desta versão
+STR_UPDATE_SAVING_SETTINGS = Salvando suas configurações…
 STR_UPDATE_ROLLED_BACK = Atualização revertida
 STR_UPDATE_ROLLED_BACK_HINT = A atualização não iniciou. A versão anterior foi restaurada.
 

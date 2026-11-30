@@ -1875,12 +1875,13 @@ CORE_COLD static void start_app(bool power_on)
     app.startup_pending = power_on;
     app.prepare_index = 0;
     app.prepare_report = (CardFilesReport){0};
+    app.theme = BOARD_THEME;
+    apply_orientation(app.settings.settings.orientation);
     (void)hal_system_settle_user_state(false);
     settings_store_reload(&app.settings);
     language_load(app.settings.settings.language);
     app.headphones_chosen = 0;
     headphone_store_load(&app.headphones);
-    app.theme = BOARD_THEME;
     theme_runtime_close(&app.themes);
     app.themes = (ThemeRuntime){.file = {.handle = -1}};
     start_playback(power_on);

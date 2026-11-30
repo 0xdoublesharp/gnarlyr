@@ -35,6 +35,7 @@ static bool panel_asleep;
 static bool pwm_running;
 static uint32_t pwm_period;
 static bool ramping;
+static bool faded_in;
 static uint32_t ramp_started_ms;
 
 static void wake_panel(void)
@@ -126,7 +127,7 @@ bool board_display_lit(void)
 
 bool board_display_shown(void)
 {
-    return pwm_period != 0;
+    return faded_in;
 }
 
 CORE_COLD void board_backlight_full(void)
@@ -143,7 +144,7 @@ CORE_COLD static void start_fade_in(void)
     run_pwm(backlight_pwm(board_pclk_hz(), backlight_ramp_percent(0, 0)));
 }
 
-void board_display_service(void)
+CORE_SEAM void board_display_service(void)
 {
     board_debug_power_poll();
     if (!ramping) {
@@ -152,6 +153,7 @@ void board_display_service(void)
     uint32_t elapsed_ms = hal_clock_milliseconds() - ramp_started_ms;
     if (elapsed_ms >= BACKLIGHT_RAMP_MS || !pwm_running) {
         ramping = false;
+        faded_in = true;
         apply_backlight();
         return;
     }

@@ -104,8 +104,8 @@ static bool fake_remove(void *context, const UserStatePlace *place)
     return file != NULL;
 }
 
-static const UserStateIo IO = {fake_size,   fake_read, fake_create, fake_write,
-                               fake_remove, NULL,      buffer,      BUFFER_BYTES};
+static const UserStateIo IO = {fake_size, fake_read, fake_create,  fake_write, fake_remove,
+                               NULL,      buffer,    BUFFER_BYTES, NULL};
 
 static void reset(void)
 {
@@ -540,6 +540,49 @@ static void a_new_build_backs_up_what_the_previous_build_left(void)
     CHECK_EQUAL(0, read_list().builds[1][0]);
 }
 
+static int busy_calls;
+static bool listed_before_busy;
+
+static void fake_busy(void *context)
+{
+    (void)context;
+    busy_calls++;
+    listed_before_busy = find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) != NULL;
+}
+
+static UserStateIo announcing_io(void)
+{
+    UserStateIo io = IO;
+    io.busy = fake_busy;
+    busy_calls = 0;
+    listed_before_busy = false;
+    return io;
+}
+
+static void a_build_change_announces_its_work_before_the_backup(void)
+{
+    reset();
+    UserStateIo io = announcing_io();
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-one", 0, mark->bytes);
+    settings_file("", 1);
+    CHECK(user_state_run(&io, "build-two", true));
+    CHECK_EQUAL(1, busy_calls);
+    CHECK(!listed_before_busy);
+    CHECK(find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) != NULL);
+}
+
+static void a_run_with_nothing_to_copy_announces_nothing(void)
+{
+    reset();
+    UserStateIo io = announcing_io();
+    settings_file("", 1);
+    CHECK(user_state_run(&io, "build-one", true));
+    CHECK(user_state_run(&io, "build-one", true));
+    CHECK(user_state_run(&io, "build-one", false));
+    CHECK_EQUAL(0, busy_calls);
+}
+
 static void a_first_run_only_writes_the_mark(void)
 {
     reset();
@@ -649,6 +692,8 @@ int main(void)
         TEST_CASE(a_run_restores_on_request_settles_and_records_the_build),
         TEST_CASE(a_new_build_backs_up_what_the_previous_build_left),
         TEST_CASE(a_first_run_only_writes_the_mark),
+        TEST_CASE(a_build_change_announces_its_work_before_the_backup),
+        TEST_CASE(a_run_with_nothing_to_copy_announces_nothing),
         TEST_CASE(a_failed_backup_keeps_the_previous_build_mark_for_a_retry),
         TEST_CASE(a_pass_without_a_new_build_or_a_request_touches_nothing),
         TEST_CASE(a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark),

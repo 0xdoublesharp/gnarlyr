@@ -51,6 +51,10 @@ PASS_MS = 1000
 LIT_LIMIT_MS = 8000
 DARK_RUN_MS = 6000
 DARK_LONG_MS = 30000
+CONTINUITY_PATH = "/" + IDENTITY.data_directory + "/continuity.bin"
+OTHER_BUILD = b"another build"
+CONTINUITY_LIT_MS = 1500
+CONTINUITY_PASS_MS = 1500
 LOW_BATTERY_ADC = 700
 EMPTY_BATTERY_ADC = 600
 LOW_MARGIN_ADC = 717
@@ -613,6 +617,51 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(session.machine.faults, [])
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         self.assert_rolled_back_from(session, newer)
+
+    def test_trial_starts_whose_fade_in_never_finishes_count_past_twenty_seconds(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        session = self.start(session, newer)
+        machine = session.machine
+        machine.stub_symbol("board_display_service", lambda machine: 0)
+        self.assertEqual(machine.run(until_ms=DARK_LONG_MS), "time limit")
+        self.assertGreater(len(session.panel.lit_sweeps()), 0)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 1))
+
+    def continuity_mark(self, build):
+        from echo_image_harness import fnv1a
+        mark = bytearray(24)
+        mark[0:4] = fnv1a(build).to_bytes(4, "little")
+        mark[4] = 1
+        mark[8:8 + len(build)] = build
+        return bytes(mark)
+
+    def test_a_trial_start_that_saves_another_builds_state_lights_a_frame_first(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        newer = self.newer_image()
+        volume = Fat32Volume()
+        volume.add_file(IDENTITY.update_file, newer)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("continuity.bin", self.continuity_mark(OTHER_BUILD), directory=IDENTITY.data_directory)
+        installed = self.session(volume=volume, vbus=True, checkpoint=self.boot_trial_install)
+        self.assertEqual(installed.machine.stop_reason, "reached board_wait_for_power_hold")
+        trial = self.start(installed, newer)
+        machine = trial.machine
+        passes = machine.trace("hal_system_settle_user_state")
+        splash = machine.trace("app_show_splash")
+        notices = machine.collect_notices()
+        self.assertEqual(machine.run(until=lambda: self.backlight_lit(machine), until_ms=LIT_LIMIT_MS),
+                         "condition met")
+        lit = machine.milliseconds()
+        self.assertTrue(passes)
+        self.assertLess(lit, CONTINUITY_LIT_MS)
+        self.assertEqual(notices[0], (english("STR_UPDATE"), english("STR_UPDATE_SAVING_SETTINGS")))
+        self.assertEqual(trial.run_to_home_screen(), "condition met")
+        self.assertGreater(splash[0] - lit, CONTINUITY_PASS_MS)
+        self.assertIsNotNone(trial.fat().read("/" + IDENTITY.data_directory + "/backup/list.bin"))
+        self.assertNotIn(OTHER_BUILD, trial.fat().read(CONTINUITY_PATH))
+        self.assert_healthy(trial)
 
     def test_a_trial_start_whose_screen_timed_out_still_settles(self):
         from echo_emulator.fat_volume import Fat32Volume

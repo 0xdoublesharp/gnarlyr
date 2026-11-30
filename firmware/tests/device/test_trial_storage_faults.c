@@ -10,6 +10,8 @@
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "language.h"
+#include "language_source.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -276,6 +278,34 @@ void app_show_notice(const char *title, const char *message)
 
 void board_display_service(void)
 {
+}
+
+const char SETTINGS_STORE_PATH[] = "/settings.bin";
+
+bool hal_internal_file_read(const char *path, void *bytes, uint32_t length)
+{
+    (void)path;
+    (void)bytes;
+    (void)length;
+    return false;
+}
+
+void hal_file_close(HalFile *file)
+{
+    (void)file;
+}
+
+bool language_source_open(const char *code, LanguageSource *source)
+{
+    (void)code;
+    (void)source;
+    return false;
+}
+
+bool language_load(const char *code)
+{
+    (void)code;
+    return true;
 }
 
 bool usb_vbus_present(void)

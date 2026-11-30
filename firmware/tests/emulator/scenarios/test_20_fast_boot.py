@@ -5,7 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import POWER_HOLD_MS, PROJECT, EchoImageHarness, IDENTITY, main, settings_file
+from echo_image_harness import (KEY_HOLD_MS, KEY_NEXT, POWER_HOLD_MS, PROJECT, EchoImageHarness, IDENTITY, main,
+                                settings_file)
 
 
 STATUS_PIXELS = 480 * 30
@@ -237,6 +238,35 @@ class EchoImageTest(EchoImageHarness):
 
     def duties(self, machine):
         return [value for _, offset, value, *_ in machine.pwm_log if offset == PWM_DUTY]
+
+    def guard_covers_byte(self, session):
+        sector = session.disk.read(session.file_sectors(STALE_SCAN_PATH)[SCAN_GUARD_SECTOR], 1)
+        self.assertEqual(sector[:4], SCAN_GUARD_MAGIC)
+        return sector[SCAN_GUARD_COVERS_BYTE]
+
+    def test_a_cover_pass_stopped_by_a_key_does_not_repeat_the_music_check(self):
+        built = self.library_built()
+        self.mark_scan_from_older_build(built)
+        stopped = built.reboot()
+        machine = stopped.machine
+        checks = machine.trace('music_walk_run')
+        covers = machine.trace('hal_system_borrow_scratch')
+        machine.hook_symbol('hal_system_borrow_scratch',
+                            lambda: machine.press_key(KEY_NEXT, delay_ms=1, hold_ms=KEY_HOLD_MS))
+        machine.run(until_ms=STALE_RUN_MS)
+        self.assertTrue(checks and covers)
+        self.assertEqual(1, self.guard_covers_byte(stopped))
+        version = stopped.fat().read(STALE_SCAN_PATH)[SCAN_VERSION_AT:SCAN_VERSION_AT + SCAN_VERSION_BYTES]
+        self.assertIn(self.build_tag().encode(), version)
+        resumed = stopped.reboot()
+        checks = resumed.machine.trace('music_walk_run')
+        covers = resumed.machine.trace('hal_system_borrow_scratch')
+        resumed.machine.run(until_ms=STALE_RUN_MS)
+        self.assertEqual([], checks)
+        self.assertTrue(covers)
+        self.assertEqual(0, self.guard_covers_byte(resumed))
+        self.assert_healthy(stopped)
+        self.assert_healthy(resumed)
 
     def test_a_slow_start_with_pending_covers_plays_the_start_before_the_cover_pass(self):
         built = self.library_built()
