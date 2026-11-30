@@ -166,9 +166,21 @@ static void the_default_is_to_ask(void)
     CHECK_EQUAL(PLUG_MODE_ASK, plug_mode_saved(&settings));
 }
 
+static void full_once_care_without_saved_battery_care_marks_charge_and_play(void)
+{
+    PlugChoices choices = plug_modes_choices((PlugState){.place = PLUG_PLACE_SWITCH,
+                                                         .saved = PLUG_MODE_ASK,
+                                                         .care = PLUG_CARE_FULL_ONCE,
+                                                         .battery = CHARGED});
+    CHECK(choices.marked != PLUG_NOT_MARKED);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, choices.modes[choices.marked]);
+    CHECK_EQUAL(choices.marked, choices.cursor);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(full_once_care_without_saved_battery_care_marks_charge_and_play),
         TEST_CASE(the_prompt_puts_connect_to_computer_first_and_highlights_it),
         TEST_CASE(switching_later_highlights_and_marks_the_mode_in_use),
         TEST_CASE(without_a_cable_usb_power_is_not_offered_and_nothing_is_marked),

@@ -671,6 +671,7 @@ static void start_charging(void)
     }
     player_release_output(&app.player);
     bluetooth_link_sleep(&app.bluetooth);
+    app.goodbye_text = STR_GOODBYE;
     app.charging = true;
     app.charge_battery = hal_power_battery();
     light_charge_screen();

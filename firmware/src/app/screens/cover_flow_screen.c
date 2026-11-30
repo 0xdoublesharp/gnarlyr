@@ -331,7 +331,8 @@ static void move_target(CoverFlowScreen *flow, Navigation navigation)
                        .selected = flow->target,
                        .visible_rows = 1,
                        .scroll_started_ms = flow->scroll_started_ms,
-                       .section_shown_until_ms = flow->section_shown_until_ms};
+                       .section_shown_until_ms = flow->section_shown_until_ms,
+                       .section = flow->section};
     int direction = navigation.intent == NAVIGATION_NEXT ? 1 : -1;
     if (navigation.repeated) {
         list_view_keep_scrolling(&scroll, direction, flow->now_ms);

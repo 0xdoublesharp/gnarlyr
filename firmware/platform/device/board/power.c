@@ -157,7 +157,7 @@ HalBattery hal_power_battery(void)
     return (HalBattery){.known = true,
                         .percent = percent,
                         .charge_disabled = disabled,
-                        .charging = charging,
+                        .charging = battery_shown_charging(state, percent, disabled),
                         .usb_power = usb_power,
                         .millivolts = (uint16_t)recent};
 }

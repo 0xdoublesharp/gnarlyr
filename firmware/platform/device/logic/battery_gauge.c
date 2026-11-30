@@ -147,6 +147,9 @@ static void follow_plateau(ChargeTracker *tracker, ChargeReading reading)
     if (drift > 2 * CHARGE_PLATEAU_BAND_MILLIVOLTS || millivolts < CHARGE_FULL_MIN_MILLIVOLTS) {
         tracker->plateau_millivolts = millivolts;
         tracker->plateau_since_ms = reading.now_ms;
+        if (millivolts < CHARGE_FULL_MIN_MILLIVOLTS - CHARGING_OFFSET_MILLIVOLTS) {
+            tracker->topping_since_ms = 0;
+        }
     } else if (tracker->topping_since_ms == 0 &&
                deadline_elapsed(reading.now_ms, tracker->plateau_since_ms, CHARGE_PLATEAU_MS)) {
         tracker->topping_since_ms = (reading.now_ms - 1u) | 1u;

@@ -590,9 +590,37 @@ static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hyster
     CHECK(!battery_care_charge(true, reading));
 }
 
+static void discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, false, 4090);
+    charge_at(&tracker, CHARGE_PLATEAU_MS, false, 4092);
+    CHECK(tracker.topping_since_ms != 0);
+    charge_at(&tracker, CHARGE_PLATEAU_MS + 1000, false, CHARGE_FULL_MIN_MILLIVOLTS - 40);
+    CHECK(tracker.topping_since_ms != 0);
+    charge_at(&tracker, CHARGE_PLATEAU_MS + 2000, false, CHARGE_FULL_MIN_MILLIVOLTS - 51);
+    CHECK_EQUAL(0u, tracker.topping_since_ms);
+    CHECK_EQUAL(CHARGE_CHARGING,
+                charge_at(&tracker, CHARGE_PLATEAU_MS + 2000 + CHARGE_FULL_HOLD_MS, true, 3990));
+}
+
+static void shown_charging_stays_true_while_full_charge_ramps_to_100(void)
+{
+    CHECK(battery_shown_charging(CHARGE_CHARGING, 50, false));
+    CHECK(battery_shown_charging(CHARGE_FULL, 92, false));
+    CHECK(battery_shown_charging(CHARGE_FULL, BATTERY_CHARGING_MAX_PERCENT, false));
+    CHECK(!battery_shown_charging(CHARGE_FULL, BATTERY_FULL_PERCENT, false));
+    CHECK(!battery_shown_charging(CHARGE_FULL, 95, true));
+    CHECK(!battery_shown_charging(CHARGE_CHARGING, 50, true));
+    CHECK(!battery_shown_charging(CHARGE_ON_BATTERY, 50, false));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch),
+        TEST_CASE(shown_charging_stays_true_while_full_charge_ramps_to_100),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
         TEST_CASE(readings_scale_to_millivolts_through_the_divider),
         TEST_CASE(the_curve_runs_from_empty_to_full),

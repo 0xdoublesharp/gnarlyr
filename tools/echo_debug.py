@@ -188,6 +188,8 @@ class MacHost:
             if not transient_eject_failure(detail):
                 break
         whole = self.whole_disk(target) if target.startswith("/") else None
+        if target.startswith("/") and whole is None:
+            raise DebugError("eject_failed", eject_failure_message(target, detail))
         if target.startswith("/"):
             spotlight = "mds_stores" in detail or "/metadata.framework/" in detail.lower()
             self.diskutil(*(("unmount", "force", target) if spotlight else ("unmount", target)))

@@ -475,9 +475,25 @@ static void cover_flow_draws_readable_ink_on_its_dark_backdrop(void)
     }
 }
 
+static void single_stepping_after_fast_scroll_never_clobbers_the_section_letter(void)
+{
+    start_flow(fixture_library_open(&fixture));
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 100);
+    volume(KEY_VOLUME_UP, KEY_GESTURE_REPEAT, 100 + LIST_SECTION_JUMP_AFTER_MS);
+    volume(KEY_VOLUME_UP, KEY_GESTURE_REPEAT, 200 + LIST_SECTION_JUMP_AFTER_MS);
+    CHECK(flow.section > LIST_SECTION_BEFORE_LETTERS);
+    CHECK(flow.section_shown_until_ms != 0);
+    uint8_t letter = flow.section;
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 250 + LIST_SECTION_JUMP_AFTER_MS);
+    CHECK_EQUAL(letter, flow.section);
+    volume(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS, 300 + LIST_SECTION_JUMP_AFTER_MS);
+    CHECK_EQUAL(0u, flow.section_shown_until_ms);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(single_stepping_after_fast_scroll_never_clobbers_the_section_letter),
         TEST_CASE(preparing_cover_flow_does_not_walk_the_library_before_it_opens),
         TEST_CASE(albums_follow_their_album_artists),
         TEST_CASE(each_album_is_found_where_it_is_shown),

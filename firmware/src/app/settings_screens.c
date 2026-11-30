@@ -432,6 +432,9 @@ static void announce_always(SettingsContext *settings, PlugMode mode)
 static void ask_every_time(SettingsContext *settings)
 {
     uint8_t care = hal_power_battery_care();
+    if (care == PLUG_CARE_FULL_ONCE) {
+        care = PLUG_CARE_FULL;
+    }
     Settings next;
     settings_action_candidate(settings, &next);
     plug_mode_save(&next, PLUG_MODE_ASK);

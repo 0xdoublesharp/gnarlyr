@@ -186,6 +186,7 @@ void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms)
     }
     view->selected = target;
     view->selection_changed_ms = now_ms;
+    view->section_shown_until_ms = 0;
     keep_selection_visible(view);
 }
 

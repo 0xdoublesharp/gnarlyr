@@ -1026,12 +1026,29 @@ static void compact_status_bar_fits_portrait_titles_in_every_built_in_language(v
     i18n_detach();
 }
 
+static void ask_every_time_after_full_once_normalizes_care_and_marks_charge(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+    CHECK_EQUAL(PLUG_CARE_FULL_ONCE, fake_hal_battery_care_mode());
+    screen = usb_mode_on_its_last_row();
+    CHECK_EQUAL(PLUG_MODE_ASK, plug_chooser_mode(&screens.usb, screens.usb.list.selected));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 400).type);
+    CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
+    settings_screens_usb_modes(&screens, false);
+    CHECK(screens.usb.choices.marked != PLUG_NOT_MARKED);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, plug_chooser_mode(&screens.usb, screens.usb.choices.marked));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(pausing_in_portrait_relays_out_and_note_never_collides_with_header),
         TEST_CASE(long_note_in_landscape_stays_below_the_header),
         TEST_CASE(compact_status_bar_fits_portrait_titles_in_every_built_in_language),
+        TEST_CASE(ask_every_time_after_full_once_normalizes_care_and_marks_charge),
         TEST_CASE(the_prompt_offers_connect_to_computer_first_then_charge_usb_power_and_the_dac),
         TEST_CASE(the_highlighted_mode_explains_what_happens_to_the_music),
         TEST_CASE(every_choice_keeps_its_full_name_in_both_orientations),

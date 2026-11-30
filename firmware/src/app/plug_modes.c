@@ -33,9 +33,10 @@ static uint8_t row_of(const PlugChoices *choices, PlugMode mode)
 
 static PlugMode in_use(PlugState state)
 {
-    return state.care == PLUG_CARE_USB         ? PLUG_MODE_USB_POWER
-           : state.care == PLUG_CARE_FULL_ONCE ? PLUG_MODE_FULL_ONCE
-                                               : PLUG_MODE_CHARGE;
+    return state.care == PLUG_CARE_USB ? PLUG_MODE_USB_POWER
+           : state.care == PLUG_CARE_FULL_ONCE && state.saved == PLUG_MODE_CHARGE_80
+               ? PLUG_MODE_FULL_ONCE
+               : PLUG_MODE_CHARGE;
 }
 
 PlugChoices plug_modes_choices(PlugState state)

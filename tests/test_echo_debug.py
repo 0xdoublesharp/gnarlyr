@@ -654,6 +654,25 @@ class MacHostEjectTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "eject_failed")
         self.assertEqual(self.calls[-1], ["diskutil", "eject", "disk9"])
 
+    def test_a_volume_without_a_known_whole_disk_is_not_unmounted_or_treated_as_ejected(self):
+        card = "/Volumes/MUSIC"
+        unmounted = [False]
+
+        def fake_run(cmd):
+            if cmd[:2] == ["diskutil", "info"]:
+                return Result(1, stderr="Could not find disk for /Volumes/MUSIC")
+            if cmd[:2] == ["diskutil", "unmount"]:
+                unmounted[0] = True
+                return Result(0)
+            return Result(1, stderr="Volume MUSIC failed to eject: dissented by PID 4321 (Music Helper)")
+
+        with self.assertRaises(echo_debug.DebugError) as raised:
+            self.eject(card, fake_run, present=lambda target: not unmounted[0])
+        self.assertEqual(raised.exception.code, "eject_failed")
+        self.assertFalse(unmounted[0])
+        self.assertNotIn(["diskutil", "unmount", card], self.calls)
+        self.assertNotIn(["diskutil", "unmount", "force", card], self.calls)
+
     def test_a_stalled_disk_arbitration_request_times_out_and_says_so(self):
         card = "/Volumes/MUSIC"
 

@@ -279,9 +279,23 @@ static void sections_come_from_the_first_letter_of_a_sort_key(void)
     CHECK_EQUAL(LIST_SECTION_BEFORE_LETTERS, list_section_of_key(""));
 }
 
+static void single_stepping_after_fast_scroll_clears_the_section_badge(void)
+{
+    start(&SECTIONED, 0);
+    press_down();
+    repeat_down_at(LIST_SECTION_JUMP_AFTER_MS);
+    CHECK(view.section_shown_until_ms != 0);
+    CHECK(letter_box_drawn(now_ms));
+    now_ms += 100;
+    press_down();
+    CHECK_EQUAL(0u, view.section_shown_until_ms);
+    CHECK(!letter_box_drawn(now_ms));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(single_stepping_after_fast_scroll_clears_the_section_badge),
         TEST_CASE(holding_moves_one_row_at_a_time_at_first),
         TEST_CASE(acceleration_cannot_skip_a_one_row_section),
         TEST_CASE(reverse_acceleration_cannot_skip_a_one_row_section),

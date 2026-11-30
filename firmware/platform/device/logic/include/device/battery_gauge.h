@@ -80,6 +80,11 @@ ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
 
 uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
                               const ChargeTracker *tracker, ChargeState state);
+static inline bool battery_shown_charging(ChargeState state, uint8_t percent, bool disabled)
+{
+    return !disabled &&
+           (state == CHARGE_CHARGING || (state == CHARGE_FULL && percent < BATTERY_FULL_PERCENT));
+}
 
 typedef struct BatteryCareReading {
     bool usb_power;

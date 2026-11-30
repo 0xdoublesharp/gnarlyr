@@ -8136,6 +8136,23 @@ static void an_empty_battery_saves_a_report_named_for_it(void)
     CHECK_EQUAL(DEBUG_REPORT_LOW_BATTERY, fake_hal_saved_report(0));
 }
 
+static void unplugging_from_charge_mode_after_low_battery_is_not_an_empty_power_off(void)
+{
+    start_app();
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 0, .millivolts = 3400});
+    for (int count = 0; count < 12; count++) {
+        wait_ms(250);
+    }
+    fake_hal_set_battery(ON_USB);
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 50, .millivolts = 3850});
+    wait_ms(500);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(!fake_hal_power_off_empty());
+}
+
 static void returning_from_an_overlay_restores_settings_live_preview(void)
 {
     start_app_with_library();
@@ -10207,6 +10224,7 @@ int main(void)
         TEST_CASE(a_cable_start_into_charge_mode_saves_no_report),
         TEST_CASE(unplugging_in_charge_mode_saves_a_report_before_the_power_goes),
         TEST_CASE(an_empty_battery_saves_a_report_named_for_it),
+        TEST_CASE(unplugging_from_charge_mode_after_low_battery_is_not_an_empty_power_off),
         TEST_CASE(returning_from_an_overlay_restores_settings_live_preview),
         TEST_CASE(returning_from_an_overlay_restores_quick_settings_and_equalizer_previews),
         TEST_CASE(auto_off_names_its_report),

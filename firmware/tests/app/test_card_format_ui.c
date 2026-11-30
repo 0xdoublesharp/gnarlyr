@@ -338,9 +338,23 @@ static void eject_pauses_playback_and_releases_audio_before_unmount(void)
     CHECK(hal_card_info().ejected);
 }
 
+static void orientation_changes_after_binding_update_header_title_placement(void)
+{
+    open_settings(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    card_format_screen_bind(&confirmation, (CardFormatConfig){.player = &player, .theme = &theme});
+    CHECK(!confirmation.screen.untitled_header);
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    confirmation.screen.enter(&confirmation, 100);
+    CHECK(confirmation.screen.untitled_header);
+    default_theme_set_orientation(&theme, ORIENTATION_LANDSCAPE);
+    confirmation.screen.enter(&confirmation, 200);
+    CHECK(!confirmation.screen.untitled_header);
+}
+
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = {
+        TEST_CASE(orientation_changes_after_binding_update_header_title_placement),
         TEST_CASE(eject_pauses_playback_and_releases_audio_before_unmount),
         TEST_CASE(mounted_card_offers_eject_and_ejected_card_offers_mount),
         TEST_CASE(library_settings_offer_card_formatting_beside_the_other_card_actions),

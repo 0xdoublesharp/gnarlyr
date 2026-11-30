@@ -203,6 +203,7 @@ static void start(void *context, uint32_t now_ms)
     screen->phase = PHASE_WARNING;
     screen->erase = false;
     screen->screen.title = i18n_text(STR_CARD_FORMAT);
+    screen->screen.untitled_header = theme_is_portrait(screen->config.theme);
     if (allowed(screen)) {
         char size[16];
         StringBuilder number = string_builder_make(size, sizeof size);
