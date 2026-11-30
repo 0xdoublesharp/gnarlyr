@@ -489,6 +489,13 @@ static void receive_storage(UsbPort *port, uint32_t count)
     } else {
         read_fifo((uint32_t *)(void *)bytes, capacity / 4, count);
     }
+    if ((read_register(GINTSTS) & GINT_RX_LEVEL) != 0) {
+        uint32_t next = read_register(GRXSTSR);
+        uint32_t type = (next >> RX_STATUS_TYPE_SHIFT) & RX_STATUS_TYPE_MASK;
+        if (type == PACKET_OUT_DONE && (next & RX_STATUS_ENDPOINT_MASK) == BULK_ENDPOINT) {
+            (void)read_register(GRXSTSP);
+        }
+    }
     msc_receive(port->msc, bytes, count < capacity ? count : capacity);
 }
 
@@ -739,6 +746,7 @@ static void stream_burst(UsbPort *port)
         }
         if ((events & GINT_RX_LEVEL) != 0) {
             handle_receive(port);
+            events = read_register(GINTSTS);
         }
         if ((events & GINT_OUT_ENDPOINT) != 0) {
             handle_out_endpoints(port);
