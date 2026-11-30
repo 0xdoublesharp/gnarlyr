@@ -9,6 +9,7 @@ from echo_image_harness import (
     main,
     CHUNK_SECTORS,
     IDENTITY,
+    KEY_PRESS_DELAY_MS,
     SLOT_SECTORS,
     SPIN_POLLS_PER_REST,
     WAIT_REST_TOLERANCE_MS,
@@ -16,6 +17,8 @@ from echo_image_harness import (
     summary,
 )
 from echo_emulator.emmc import SLOT_2_AT_HALF_MIB
+
+LATE_WAIT_MS = 5
 
 
 class EchoImageTest(EchoImageHarness):
@@ -134,9 +137,11 @@ class EchoImageTest(EchoImageHarness):
         return [access[:3] if access[:3] == ("W", timing_lba, 1) else access
                 for access in session.card.accesses]
 
-    def test_a_key_wait_that_spins_ends_like_one_that_rests(self):
-        rested, rested_polls = self.refuse_an_update(True)
-        spun, spun_polls = self.refuse_an_update(False)
+    def assert_key_waits_match(self, rested_rests=True, late_ms=0):
+        rested, rested_polls, entered = self.refuse_an_update(rested_rests)
+        spun, spun_polls, spun_entered = self.refuse_an_update(
+            False, press_at_ms=entered + KEY_PRESS_DELAY_MS, late_ms=late_ms)
+        self.assertLessEqual(abs(entered - spun_entered), WAIT_REST_TOLERANCE_MS)
         self.assertGreater(len(rested_polls), 0)
         self.assertGreater(len(spun_polls), SPIN_POLLS_PER_REST * len(rested_polls))
         self.assertEqual(self.updater_accesses(rested), self.updater_accesses(spun))
@@ -145,7 +150,18 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(rested.machine.gpio_log[-1][1:6], spun.machine.gpio_log[-1][1:6])
         self.assertLessEqual(abs(rested.machine.milliseconds() - spun.machine.milliseconds()),
                              WAIT_REST_TOLERANCE_MS)
-        summary("spinning key wait", spun)
+        return spun
+
+    def test_a_key_wait_that_spins_ends_like_one_that_rests(self):
+        summary("spinning key wait", self.assert_key_waits_match())
+
+    def test_the_key_wait_comparison_catches_a_wait_that_does_not_rest(self):
+        with self.assertRaisesRegex(AssertionError, "not greater than"):
+            self.assert_key_waits_match(rested_rests=False)
+
+    def test_the_key_wait_comparison_catches_a_wait_that_ends_late(self):
+        with self.assertRaisesRegex(AssertionError, "not less than or equal to"):
+            self.assert_key_waits_match(late_ms=LATE_WAIT_MS)
 
     def test_an_update_file_is_installed_once_and_is_gone_afterwards(self):
         newer = self.newer_image()
