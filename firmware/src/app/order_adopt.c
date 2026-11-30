@@ -53,7 +53,7 @@ bool player_use_tape(Player *player, const TrackOrder *order, uint16_t position,
     player->from_up_next = false;
     player->has_track = true;
     player->loaded = false;
-    player->has_next = false;
+    player->pending.active = false;
     player->pause_timing = false;
     player->track = track;
     player->start_ms = identity.start_ms;

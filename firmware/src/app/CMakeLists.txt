@@ -23,6 +23,7 @@ add_library(echo_app STATIC
     store_file.c
     personal_tags.c
     player_jump.c
+    player_policy.c
     player_storage.c
     player_queue.c
     queue_edits.c

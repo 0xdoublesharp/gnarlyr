@@ -810,13 +810,13 @@ static void a_failed_queue_save_leaves_ram_disk_and_playback_unchanged(void)
     player_add_to_up_next(started, HELP);
     player_add_to_up_next(started, ARMY_OF_ME);
     uint32_t revision = started->up_next_revision;
-    uint32_t next_token = started->next_token;
+    uint32_t next_token = started->pending.token;
     int writes = fake_hal_write_count();
     fake_hal_audio_set_position(5000);
     fake_hal_fail_music_writes(true);
     CHECK_EQUAL(PLAYER_QUEUE_EDIT_SAVE_FAILED, edit_up_next(started, 0, UP_NEXT_REMOVE));
     CHECK_EQUAL(revision, started->up_next_revision);
-    CHECK_EQUAL(next_token, started->next_token);
+    CHECK_EQUAL(next_token, started->pending.token);
     CHECK_EQUAL(2, started->up_next.count);
     CHECK_EQUAL(HELP, started->up_next.tracks[0]);
     CHECK_EQUAL(writes, fake_hal_write_count());

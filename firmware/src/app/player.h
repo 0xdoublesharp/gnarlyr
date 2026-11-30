@@ -119,6 +119,15 @@ typedef struct PlayerQueueJob {
     bool resume;
 } PlayerQueueJob;
 
+typedef struct PendingTrack {
+    bool active;
+    uint16_t track;
+    uint32_t token;
+    uint32_t start_ms;
+    PlayQueueCursor cursor;
+    PlayerNextSource source;
+} PendingTrack;
+
 typedef struct Player {
     const Library *library;
     uint32_t fingerprint;
@@ -148,12 +157,7 @@ typedef struct Player {
     uint32_t start_ms;
     uint32_t token_counter;
     uint32_t current_token;
-    bool has_next;
-    uint16_t next_track;
-    uint32_t next_token;
-    uint32_t next_start_ms;
-    PlayQueueCursor next_cursor;
-    PlayerNextSource next_source;
+    PendingTrack pending;
     uint32_t last_save_ms;
     bool pause_timing;
     bool standby_held;

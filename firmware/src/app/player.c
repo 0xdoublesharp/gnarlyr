@@ -15,7 +15,6 @@
 #include "playback/mix_identity.h"
 #include "playback/resume_state.h"
 #include "playback/spoken.h"
-#include "playback/track_transition.h"
 
 typedef struct TrackAudio {
     char path[PLAYER_PATH_CAPACITY];
@@ -24,8 +23,8 @@ typedef struct TrackAudio {
 
 static uint32_t position_in_track(const Player *player, const HalAudioStatus *status)
 {
-    bool upcoming = player->has_next && status->token == player->next_token;
-    uint32_t start = upcoming ? player->next_start_ms : player->start_ms;
+    bool upcoming = player->pending.active && status->token == player->pending.token;
+    uint32_t start = upcoming ? player->pending.start_ms : player->start_ms;
     return status->position_ms > start ? status->position_ms - start : 0;
 }
 
@@ -36,51 +35,6 @@ static uint32_t current_position(const Player *player)
     }
     HalAudioStatus status = hal_audio_status();
     return position_in_track(player, &status);
-}
-
-static bool album_pair(const Player *player, uint16_t from, uint16_t to)
-{
-    LibraryTrack first;
-    LibraryTrack second;
-    return from != to && library_read_track(player->library, from, &first) &&
-           library_read_track(player->library, to, &second) && first.album != LIBRARY_NONE &&
-           track_transition_album_order(&first, &second);
-}
-
-static bool album_neighbor(const Player *player, PlayQueueCursor at, uint16_t track, int direction)
-{
-    PlayQueueCursor neighbor;
-    uint16_t other;
-    return play_queue_step(&player->queue, at, direction, false, &neighbor) &&
-           play_queue_track_at(&player->queue, neighbor, &other) &&
-           (direction > 0 ? album_pair(player, track, other) : album_pair(player, other, track));
-}
-
-static ReplayGainMode gain_mode(const Player *player, uint16_t track)
-{
-    ReplayGainMode mode = (ReplayGainMode)player->replay_gain_mode;
-    if (mode != REPLAY_GAIN_AUTO) {
-        return mode;
-    }
-    if (player->shuffle == SHUFFLE_SONGS) {
-        return REPLAY_GAIN_TRACK;
-    }
-    uint16_t previous = track == player->track ? player->previous_track : player->track;
-    if (player->has_track && album_pair(player, previous, track)) {
-        return REPLAY_GAIN_ALBUM;
-    }
-    PlayQueueCursor at = player->queue.cursor;
-    uint16_t queued;
-    if (!play_queue_track_at(&player->queue, at, &queued) || queued != track) {
-        at = player->next_cursor;
-        if (player->next_source != PLAYER_NEXT_FROM_QUEUE ||
-            !play_queue_track_at(&player->queue, at, &queued) || queued != track) {
-            return REPLAY_GAIN_TRACK;
-        }
-    }
-    return album_neighbor(player, at, track, 1) || album_neighbor(player, at, track, -1)
-               ? REPLAY_GAIN_ALBUM
-               : REPLAY_GAIN_TRACK;
 }
 
 static void refresh_gain(Player *player);
@@ -97,13 +51,14 @@ static bool track_audio(const Player *player, uint16_t track, TrackAudio *audio)
     StringBuilder builder = string_builder_make(audio->path, sizeof audio->path);
     string_builder_append_char(&builder, '/');
     string_builder_append(&builder, relative);
-    audio->track = (HalAudioTrack){
-        .path = audio->path,
-        .start_ms = record.start_ms,
-        .end_ms = record.end_ms,
-        .token = 0,
-        .replay_gain = library_replay_gain_for(player->library, track, gain_mode(player, track),
-                                               player->prevent_clipping)};
+    audio->track =
+        (HalAudioTrack){.path = audio->path,
+                        .start_ms = record.start_ms,
+                        .end_ms = record.end_ms,
+                        .token = 0,
+                        .replay_gain = library_replay_gain_for(
+                            player->library, track, player_policy_gain_mode(player, track),
+                            player->prevent_clipping)};
     return !builder.overflowed;
 }
 
@@ -116,7 +71,7 @@ __attribute__((noinline)) static void become_idle(Player *player)
 {
     player->state = PLAYER_IDLE;
     player->loaded = false;
-    player->has_next = false;
+    player->pending.active = false;
     player->paused_position_ms = 0;
 }
 
@@ -141,59 +96,24 @@ static bool current_track(const Player *player, uint16_t *track)
     return play_queue_current(&player->queue, track);
 }
 
-static bool upcoming_track(Player *player, PlayQueueCursor *cursor, uint16_t *track)
-{
-    if (player->cassette.active) {
-        player->next_source = PLAYER_NEXT_FROM_QUEUE;
-        return !player->cassette.flip && play_queue_upcoming(&player->queue, REPEAT_OFF, cursor) &&
-               cassette_contains(&player->cassette, cursor->position) &&
-               play_queue_track_at(&player->queue, *cursor, track);
-    }
-    if (player->repeat == REPEAT_ONE && player->from_up_next) {
-        player->next_source = PLAYER_NEXT_SAME_SONG;
-        *track = player->track;
-        return true;
-    }
-    if (player->repeat != REPEAT_ONE && up_next_first(&player->up_next, track)) {
-        player->next_source = PLAYER_NEXT_FROM_UP_NEXT;
-        return true;
-    }
-    player->next_source = PLAYER_NEXT_FROM_QUEUE;
-    return play_queue_upcoming(&player->queue, player->repeat, cursor) &&
-           play_queue_track_at(&player->queue, *cursor, track);
-}
-
-static uint32_t transition_ms(const Player *player, uint16_t next, const char *next_path)
-{
-    TransitionRequest request = {.fade = player->fade_transitions,
-                                 .tenths = player->transition_tenths,
-                                 .shuffle = player->shuffle,
-                                 .from = {.spoken = player->spoken},
-                                 .to = {.spoken = spoken_kind_of(next_path) != SPOKEN_NONE}};
-    if (!request.fade ||
-        !library_read_track(player->library, player->track, &request.from.record) ||
-        !library_read_track(player->library, next, &request.to.record)) {
-        return 0;
-    }
-    return track_transition_fade_ms(&request);
-}
-
 static bool prepare_next(Player *player, TrackAudio *audio)
 {
     PlayQueueCursor upcoming = player->queue.cursor;
     uint16_t track = 0;
-    player->has_next = !player->stop_after_track && player->ab_repeat != 2 &&
-                       upcoming_track(player, &upcoming, &track);
-    player->next_cursor = upcoming;
-    player->has_next = player->has_next && track_audio(player, track, audio);
-    if (!player->has_next) {
+    PlayerNextSource source = PLAYER_NEXT_FROM_QUEUE;
+    bool has_next = !player->stop_after_track && player->ab_repeat != 2 &&
+                    player_policy_upcoming(player, &upcoming, &track, &source);
+    player->pending.cursor = upcoming;
+    player->pending.source = source;
+    player->pending.active = has_next && track_audio(player, track, audio);
+    if (!player->pending.active) {
         return false;
     }
-    player->next_track = track;
-    player->next_token = new_token(player);
-    player->next_start_ms = audio->track.start_ms;
-    audio->track.token = player->next_token;
-    audio->track.fade_ms = transition_ms(player, track, audio->path);
+    player->pending.track = track;
+    player->pending.token = new_token(player);
+    player->pending.start_ms = audio->track.start_ms;
+    audio->track.token = player->pending.token;
+    audio->track.fade_ms = player_policy_transition_ms(player, track, audio->path);
     return true;
 }
 
@@ -620,7 +540,7 @@ void player_set_repeat(Player *player, RepeatMode repeat)
 
 static void take_next(Player *player)
 {
-    switch (player->next_source) {
+    switch (player->pending.source) {
     case PLAYER_NEXT_FROM_UP_NEXT:
         up_next_first(&player->up_next, &player->track);
         up_next_drop(&player->up_next, 1);
@@ -632,7 +552,7 @@ static void take_next(Player *player)
     case PLAYER_NEXT_FROM_QUEUE:
         break;
     }
-    play_queue_move_to(&player->queue, player->next_cursor);
+    play_queue_move_to(&player->queue, player->pending.cursor);
     play_queue_current(&player->queue, &player->track);
     player->from_up_next = false;
 }
@@ -649,9 +569,9 @@ static void advance_to_next(Player *player)
     player->ab_repeat = 0;
     player->previous_track = player->track;
     take_next_and_note(player);
-    player->current_token = player->next_token;
-    player->start_ms = player->next_start_ms;
-    player->has_next = false;
+    player->current_token = player->pending.token;
+    player->start_ms = player->pending.start_ms;
+    player->pending.active = false;
     player_requeue(player);
     player_save(player);
 }
@@ -668,7 +588,7 @@ static void finish_track(Player *player, bool failed)
         player->cassette.flip = true;
         player->state = PLAYER_PAUSED;
         player->loaded = false;
-        player->has_next = false;
+        player->pending.active = false;
         player->rewind_pause = RESUME_REWIND_NONE;
     } else {
         become_idle(player);
@@ -763,7 +683,7 @@ void player_release_output(Player *player)
     player->ab_repeat = 0;
     player_save(player);
     player->loaded = false;
-    player->has_next = false;
+    player->pending.active = false;
     if (player->state == PLAYER_PLAYING) {
         player->state = PLAYER_PAUSED;
         note_pause(player);
@@ -815,8 +735,8 @@ static void release_long_pause(Player *player, uint32_t now_ms)
 
 void player_catch_up(Player *player)
 {
-    if (player->loaded && player->has_next && !player_queue_busy(player) &&
-        hal_audio_status().token == player->next_token) {
+    if (player->loaded && player->pending.active && !player_queue_busy(player) &&
+        hal_audio_status().token == player->pending.token) {
         advance_to_next(player);
     }
 }
@@ -967,15 +887,17 @@ static void refresh_gain(Player *player)
     if (!player->loaded) {
         return;
     }
-    hal_audio_set_replay_gain(player->current_token,
-                              library_replay_gain_for(player->library, player->track,
-                                                      gain_mode(player, player->track),
-                                                      player->prevent_clipping));
-    if (player->has_next) {
-        hal_audio_set_replay_gain(player->next_token,
-                                  library_replay_gain_for(player->library, player->next_track,
-                                                          gain_mode(player, player->next_track),
-                                                          player->prevent_clipping));
+    hal_audio_set_replay_gain(
+        player->current_token,
+        library_replay_gain_for(player->library, player->track,
+                                player_policy_gain_mode(player, player->track),
+                                player->prevent_clipping));
+    if (player->pending.active) {
+        hal_audio_set_replay_gain(
+            player->pending.token,
+            library_replay_gain_for(player->library, player->pending.track,
+                                    player_policy_gain_mode(player, player->pending.track),
+                                    player->prevent_clipping));
     }
 }
 
