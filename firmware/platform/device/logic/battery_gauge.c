@@ -123,11 +123,10 @@ uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool us
         return percent;
     }
     int change = (int)percent - display->shown;
-    if (usb_power) {
-        if (change >= BATTERY_DISPLAY_STEP) {
-            display->shown = (uint8_t)(percent - BATTERY_DISPLAY_RISE_LAG);
-        }
-    } else if (change <= -BATTERY_DISPLAY_LOAD_STEP || change >= BATTERY_DISPLAY_LOAD_STEP) {
+    if (usb_power && change >= BATTERY_DISPLAY_STEP) {
+        display->shown = (uint8_t)(percent - BATTERY_DISPLAY_RISE_LAG);
+    } else if (change <= -(usb_power ? BATTERY_DISPLAY_REVERSE_STEP : BATTERY_DISPLAY_LOAD_STEP) ||
+               (!usb_power && change >= BATTERY_DISPLAY_LOAD_STEP)) {
         display->shown = percent;
     }
     return display->shown;

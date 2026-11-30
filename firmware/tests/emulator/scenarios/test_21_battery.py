@@ -24,6 +24,7 @@ FLICKER_PERIOD_MS = 1000
 CABLE_DROP_MS = 300
 CHARGE_SCREEN_LIMIT_MS = 15000
 FLICKER_RUN_MS = 12000
+READING_SETTLE_MS = 5000
 POLLS_PER_SECOND = 4
 
 
@@ -82,13 +83,17 @@ class EchoImageTest(EchoImageHarness):
         machine.hook_symbol("debug_loop_event", power_event)
         self.assertEqual("condition met",
                          machine.run(until=lambda: observed, until_ms=CHARGE_SCREEN_LIMIT_MS))
+
+        def blink_pin():
+            machine.charge_pin_low = machine.milliseconds() // (FLICKER_PERIOD_MS // 2) % 2 == 0
+            return False
+
+        machine.run(until=blink_pin, until_ms=machine.milliseconds() + READING_SETTLE_MS)
         start = machine.milliseconds()
 
         def drop_cable():
-            now_ms = machine.milliseconds()
-            machine.vbus = now_ms % FLICKER_PERIOD_MS >= CABLE_DROP_MS
-            machine.charge_pin_low = now_ms // (FLICKER_PERIOD_MS // 2) % 2 == 0
-            return False
+            machine.vbus = machine.milliseconds() % FLICKER_PERIOD_MS >= CABLE_DROP_MS
+            return blink_pin()
 
         machine.run(until=drop_cable, until_ms=start + FLICKER_RUN_MS)
         machine.vbus = True
@@ -97,8 +102,8 @@ class EchoImageTest(EchoImageHarness):
         during = [row for row in observed if row[0] >= start]
         self.assertGreaterEqual(len(during), FLICKER_RUN_MS // 1000 * POLLS_PER_SECOND - 2)
         self.assertEqual({(1, 1)}, {(charging, cable) for _, _, charging, cable in during})
-        shown = [percent for _, percent, _, _ in observed]
-        self.assertEqual(shown, sorted(shown), observed)
+        shown = [percent for _, percent, _, _ in during]
+        self.assertEqual(shown, sorted(shown), during)
         self.assert_healthy(session)
 
     def test_screen_off_sleep_reduces_core_0_timer_wakeups(self):

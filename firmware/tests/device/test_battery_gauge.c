@@ -157,16 +157,14 @@ static void on_battery_jitter_does_not_flap_the_shown_percent(void)
     }
 }
 
-static void on_usb_power_the_shown_percent_rises_and_never_falls(void)
+static void on_usb_power_the_shown_percent_rises_freely_and_falls_reluctantly(void)
 {
     BatteryDisplay display;
     battery_display_init(&display);
     battery_display_update(&display, 34, true);
     CHECK_EQUAL(35, battery_display_update(&display, 36, true));
     CHECK_EQUAL(35, battery_display_update(&display, 30, true));
-    CHECK_EQUAL(35, battery_display_update(&display, 25, true));
-    CHECK_EQUAL(35, battery_display_update(&display, 0, true));
-    CHECK_EQUAL(25, battery_display_update(&display, 25, false));
+    CHECK_EQUAL(25, battery_display_update(&display, 25, true));
 }
 
 static void plugging_in_does_not_drop_the_shown_percent(void)
@@ -675,7 +673,7 @@ int main(void)
         TEST_CASE(on_battery_the_shown_percent_moves_after_a_three_point_change),
         TEST_CASE(on_battery_the_shown_percent_recovers_after_a_load_ends),
         TEST_CASE(on_battery_jitter_does_not_flap_the_shown_percent),
-        TEST_CASE(on_usb_power_the_shown_percent_rises_and_never_falls),
+        TEST_CASE(on_usb_power_the_shown_percent_rises_freely_and_falls_reluctantly),
         TEST_CASE(plugging_in_does_not_drop_the_shown_percent),
         TEST_CASE(unplugging_does_not_raise_the_shown_percent),
         TEST_CASE(a_boot_below_3400_mv_on_battery_switches_off),
