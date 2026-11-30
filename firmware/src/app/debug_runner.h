@@ -80,7 +80,7 @@ extern const DebugCodeEntry DEBUG_CODE_ENTRY;
 #define DEBUG_CODE (&DEBUG_CODE_ENTRY)
 
 bool debug_runner_active(void);
-void debug_runner_step(uint32_t now_ms, DebugRunnerView view, const DebugAppHooks *app);
+void debug_runner_step(uint32_t now_ms, DebugRunnerView view, const DebugAppHooks *hooks);
 void debug_runner_key_pressed(void);
 bool debug_runner_next_key(HalKeyTransition *transition);
 void debug_runner_frame(DebugFrameSources sources);
@@ -96,11 +96,11 @@ static inline bool debug_runner_active(void)
 }
 
 static inline void debug_runner_step(uint32_t now_ms, DebugRunnerView view,
-                                     const DebugAppHooks *app)
+                                     const DebugAppHooks *hooks)
 {
     (void)now_ms;
     (void)view;
-    (void)app;
+    (void)hooks;
 }
 
 static inline void debug_runner_key_pressed(void)
