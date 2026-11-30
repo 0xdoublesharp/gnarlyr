@@ -304,8 +304,11 @@ _Static_assert((int)KEY_CHORD_PLAY == (int)BUTTON_CHORD_SKIP &&
 static uint8_t playback_chord(uint8_t chord)
 {
     uint8_t action = app.settings.settings.volume_chords[chord - KEY_CHORD_PLAY];
-    if (action == BUTTON_CHORD_DEFAULT || top_screen()->keys == SCREEN_KEYS_TEST) {
+    if (top_screen()->keys == SCREEN_KEYS_TEST) {
         return chord;
+    }
+    if (action == BUTTON_CHORD_DEFAULT) {
+        action = chord;
     }
     return action == BUTTON_CHORD_SEEK && !app.display_on ? KEY_CHORD_BACKGROUND_SEEK : action;
 }
@@ -339,7 +342,11 @@ static void follow_scrub(uint32_t now_ms)
     }
     bool shown = app.display_on && top_screen() == &now_playing->screen && !app.saying_goodbye &&
                  hal_power_cable() == scrub->cable;
-    bool cancelling = (app.raw_held & (1u << KEY_PLAY | 1u << KEY_BACK)) != 0;
+    unsigned cancel_keys = 1u << KEY_BACK;
+    if (app.chord.held != KEY_CHORD_PLAY) {
+        cancel_keys |= 1u << KEY_PLAY;
+    }
+    bool cancelling = (app.raw_held & cancel_keys) != 0;
     if (scrub->active && scrub->releasing && shown && !cancelling) {
         now_playing_scrub_commit(now_playing);
     }
@@ -818,6 +825,9 @@ _Static_assert(2 * KEY_VOLUME_UP == PLAYBACK_VOLUME_UP_TAP &&
                    2 * KEY_VOLUME_DOWN == PLAYBACK_VOLUME_DOWN_TAP &&
                    2 * KEY_PLAY == PLAYBACK_PLAY_TAP && 2 * KEY_MENU == PLAYBACK_MENU_TAP,
                "playback actions are ordered by key and gesture");
+
+_Static_assert(BUTTON_ACTION_REWIND == BUTTON_ACTION_SEEK_FORWARD + 1,
+               "seek forward and rewind actions are adjacent");
 
 static bool seek_action(ButtonAction action)
 {

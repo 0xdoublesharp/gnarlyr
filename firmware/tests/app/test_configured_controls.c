@@ -327,6 +327,54 @@ static void swapping_or_disabling_the_chords_changes_only_the_chord(void)
     }
 }
 
+static int begin_play_scrub(void)
+{
+    Settings settings = settings_defaults();
+    settings.volume_chords[0] = BUTTON_CHORD_SEEK;
+    start_with(settings);
+    int seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(40);
+    fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
+    for (int elapsed = 0; elapsed < 1600; elapsed += 40) {
+        wait_ms(40);
+    }
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+    return seeks;
+}
+
+static void keeping_the_play_seed_held_after_volume_commits_the_preview(void)
+{
+    int seeks = begin_play_scrub();
+    fake_hal_queue_transition(KEY_VOLUME_UP, false, now_ms);
+    for (int elapsed = 0; elapsed < 400; elapsed += 40) {
+        wait_ms(40);
+    }
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(40);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void back_or_a_fresh_play_press_cancels_a_play_seeded_preview(void)
+{
+    static const Key cancel_keys[] = {KEY_PLAY, KEY_BACK};
+    for (unsigned index = 0; index < TEST_CASE_COUNT(cancel_keys); index++) {
+        Key cancel = cancel_keys[index];
+        int seeks = begin_play_scrub();
+        fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+        fake_hal_queue_transition(KEY_VOLUME_UP, false, now_ms);
+        fake_hal_queue_transition(cancel, true, now_ms + 40);
+        wait_ms(80);
+        wait_ms(320);
+        fake_hal_queue_transition(cancel, false, now_ms);
+        wait_ms(40);
+        CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+        CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+        CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+    }
+}
+
 static void a_custom_volume_tap_keeps_the_play_chord_skip(void)
 {
     Settings settings = settings_defaults();
@@ -635,6 +683,8 @@ int main(void)
         TEST_CASE(reset_buttons_restores_the_live_controls_and_saved_defaults),
         TEST_CASE(a_volume_chord_repeats_like_the_rocker),
         TEST_CASE(swapping_or_disabling_the_chords_changes_only_the_chord),
+        TEST_CASE(keeping_the_play_seed_held_after_volume_commits_the_preview),
+        TEST_CASE(back_or_a_fresh_play_press_cancels_a_play_seeded_preview),
         TEST_CASE(a_custom_volume_tap_keeps_the_play_chord_skip),
         TEST_CASE(a_custom_play_tap_does_not_run_after_a_chord),
         TEST_CASE(a_mapped_a_b_repeat_sets_a_then_b_then_clears),

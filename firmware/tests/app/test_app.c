@@ -3374,18 +3374,17 @@ static void the_sleep_timer_wins_over_a_pending_menu_preview(void)
     CHECK_EQUAL(1, fake_hal_power_off_count());
 }
 
-static void a_menu_hold_with_the_screen_off_does_nothing(void)
+static void a_menu_hold_with_the_screen_off_rewinds_in_steps(void)
 {
     play_on_now_playing();
     tap(KEY_POWER);
     CHECK(!fake_hal_display_on());
-    fake_hal_audio_set_position(20000);
+    fake_hal_audio_set_position(40000);
     step();
-    ScrubHold hold = menu_scrub_held(KEY_VOLUME_UP, 10, 2600);
-    CHECK_EQUAL(0, hold.seeks_during + hold.seeks_after);
-    CHECK(!fake_hal_display_on());
-    menu_chord_tap(KEY_VOLUME_DOWN);
-    CHECK_EQUAL(10000, fake_hal_audio_last_seek());
+    ScrubHold hold = menu_scrub_held(KEY_VOLUME_DOWN, 10, 2600);
+    CHECK(hold.seeks_during > 1);
+    CHECK_EQUAL(0, hold.seeks_after);
+    CHECK_EQUAL(0, fake_hal_audio_last_seek());
     CHECK(!fake_hal_display_on());
 }
 
@@ -3663,7 +3662,9 @@ static void both_chords_work_the_same_with_the_screen_off(void)
     step();
     menu_chord_tap(KEY_VOLUME_UP);
     CHECK_EQUAL(10000, fake_hal_audio_last_seek());
-    CHECK_EQUAL(0, menu_scrub_held(KEY_VOLUME_UP, 35, 2600).seeks_after);
+    ScrubHold hold = menu_scrub_held(KEY_VOLUME_UP, 35, 2600);
+    CHECK(hold.seeks_during > 1);
+    CHECK_EQUAL(0, hold.seeks_after);
     CHECK(app_toast_text() == NULL);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
     tap(KEY_VOLUME_UP);
@@ -4179,7 +4180,7 @@ static void a_chord_hold_stops_seeking_once_power_wakes_a_list(void)
     CHECK(title_is("Sound"));
 }
 
-static void a_menu_hold_begun_in_the_dark_does_nothing_once_power_wakes_the_screen(void)
+static void a_menu_seek_begun_in_the_dark_keeps_stepping_on_now_playing(void)
 {
     start_app_with_library();
     play_first_album_track();
@@ -4191,9 +4192,14 @@ static void a_menu_hold_begun_in_the_dark_does_nothing_once_power_wakes_the_scre
     press_key(KEY_MENU);
     press_key(KEY_VOLUME_UP);
     wait_ms(1500);
+    CHECK(fake_hal_audio_seek_count() > seeks);
     tap(KEY_POWER);
     CHECK(fake_hal_display_on());
+    CHECK(title_is("Now Playing"));
+    seeks = fake_hal_audio_seek_count();
     wait_ms(1500);
+    CHECK(fake_hal_audio_seek_count() > seeks);
+    seeks = fake_hal_audio_seek_count();
     release_key(KEY_VOLUME_UP);
     release_key(KEY_MENU);
     CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
@@ -10024,12 +10030,12 @@ int main(void)
         TEST_CASE(a_menu_preview_keeps_the_screen_awake),
         TEST_CASE(a_usb_session_during_a_menu_preview_cancels_it),
         TEST_CASE(the_sleep_timer_wins_over_a_pending_menu_preview),
-        TEST_CASE(a_menu_hold_with_the_screen_off_does_nothing),
+        TEST_CASE(a_menu_hold_with_the_screen_off_rewinds_in_steps),
         TEST_CASE(a_menu_preview_ends_when_the_next_track_begins),
         TEST_CASE(a_menu_hold_let_go_before_the_long_press_moves_ten_seconds),
         TEST_CASE(a_menu_tap_as_the_next_track_begins_seeks_within_the_track_that_plays),
         TEST_CASE(holding_menu_and_tapping_volume_moves_ten_seconds_each_way),
-        TEST_CASE(a_menu_hold_begun_in_the_dark_does_nothing_once_power_wakes_the_screen),
+        TEST_CASE(a_menu_seek_begun_in_the_dark_keeps_stepping_on_now_playing),
         TEST_CASE(a_menu_scrub_while_paused_stays_paused_at_the_new_place),
         TEST_CASE(menu_held_long_around_a_volume_press_opens_neither_lyrics_nor_quick_settings),
         TEST_CASE(holding_menu_alone_opens_lyrics_when_it_is_let_go),
