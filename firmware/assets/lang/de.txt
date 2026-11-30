@@ -944,7 +944,7 @@ STR_AB_B_AFTER_A = B muss nach A liegen
 STR_CHARGE_DISABLED = Laden aus
 
 STR_PLUG_TITLE = Computer erkannt
-STR_PLUG_ASK = Nachfragen
+STR_PLUG_ASK = Fragen
 STR_PLUG_COMPUTER = Mit Computer verbinden
 STR_PLUG_CHARGE_PLAY = Laden & hören
 STR_PLUG_RUN_USB = Strom über USB

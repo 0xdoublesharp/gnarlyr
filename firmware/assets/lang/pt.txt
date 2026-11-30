@@ -945,7 +945,7 @@ STR_CHARGE_DISABLED = Carga desativada
 
 STR_PLUG_TITLE = Conexão ao PC
 STR_PLUG_ASK = Perguntar
-STR_PLUG_COMPUTER = Conectar ao computador
+STR_PLUG_COMPUTER = Conectar ao PC
 STR_PLUG_CHARGE_PLAY = Carregar e tocar
 STR_PLUG_RUN_USB = Alimentar via USB
 STR_PLUG_DAC = Áudio USB (DAC)
