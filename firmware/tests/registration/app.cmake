@@ -4,6 +4,12 @@ echo_add_unit_test(NAME test_library_store
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_library_rescan
+    SOURCES app/test_library_rescan.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+
 echo_add_unit_test(NAME test_language
     SOURCES app/test_language.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack

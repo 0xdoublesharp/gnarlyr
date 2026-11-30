@@ -39,6 +39,37 @@ static const RescanModuleEntry *rescan_code(void)
     return entry != NULL && entry->magic == RESCAN_MODULE_MAGIC ? entry : NULL;
 }
 
+static ScanResult reserve_error(HalReserveResult result)
+{
+    return result == HAL_RESERVE_NO_SPACE ? SCAN_NO_ROOM : SCAN_WRITE_FAILED;
+}
+
+static ScanResult ensure_library_capacity(uint32_t *capacity)
+{
+    *capacity = reserved_size_of(LIBRARY_STORE_PATH);
+    if (*capacity > 0) {
+        return SCAN_OK;
+    }
+    HalReserveResult reserved = hal_file_reserve(LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES);
+    if (reserved != HAL_RESERVE_CREATED && reserved != HAL_RESERVE_EXISTS) {
+        return reserve_error(reserved);
+    }
+    *capacity = reserved_size_of(LIBRARY_STORE_PATH);
+    return *capacity > 0 ? SCAN_OK : SCAN_WRITE_FAILED;
+}
+
+static ScanResult open_scratch(HalFile *scratch)
+{
+    if (hal_file_open(scratch, LIBRARY_SCRATCH_PATH)) {
+        return SCAN_OK;
+    }
+    HalReserveResult reserved = hal_file_reserve(LIBRARY_SCRATCH_PATH, SCRATCH_FILE_BYTES);
+    if (reserved != HAL_RESERVE_CREATED && reserved != HAL_RESERVE_EXISTS) {
+        return reserve_error(reserved);
+    }
+    return hal_file_open(scratch, LIBRARY_SCRATCH_PATH) ? SCAN_OK : SCAN_WRITE_FAILED;
+}
+
 RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops)
 {
     HalFile scratch;
@@ -47,12 +78,16 @@ RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops)
         outcome.result = SCAN_RESTART_NEEDED;
         return outcome;
     }
-    uint32_t capacity = reserved_size_of(LIBRARY_STORE_PATH);
     if (!music_root_exists()) {
         return outcome;
     }
-    if (capacity == 0 || !hal_file_open(&scratch, LIBRARY_SCRATCH_PATH)) {
-        outcome.result = SCAN_NO_ROOM;
+    uint32_t capacity = 0;
+    outcome.result = ensure_library_capacity(&capacity);
+    if (outcome.result != SCAN_OK) {
+        return outcome;
+    }
+    outcome.result = open_scratch(&scratch);
+    if (outcome.result != SCAN_OK) {
         return outcome;
     }
     const RescanModuleEntry *entry = rescan_code();
