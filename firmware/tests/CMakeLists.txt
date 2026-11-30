@@ -92,7 +92,7 @@ if(FSCK_MSDOS AND FSCK_EXFAT)
     set_tests_properties(formatted_cards_pass_fsck PROPERTIES RESOURCE_LOCK disk_images TIMEOUT 180)
     add_test(NAME created_cards_pass_fsck
         COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_card_images.py
-            ${ECHO_CREATED_CARDS} --expect 7
+            ${ECHO_CREATED_CARDS} --expect 13
     )
     set_tests_properties(created_cards_pass_fsck PROPERTIES
         FIXTURES_REQUIRED created_cards
