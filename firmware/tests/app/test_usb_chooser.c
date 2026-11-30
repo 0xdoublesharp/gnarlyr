@@ -869,8 +869,26 @@ static void report(const char *what, const char *text, bool fits)
     CHECK(fits);
 }
 
+static void the_title_fits_whole(const PlugChooser *chooser)
+{
+    const char *title = chooser->config.title;
+    if (chooser->screen.untitled_header) {
+        report("title", title,
+               fits_in_lines(theme.fonts.header, title,
+                             theme.metrics.screen_width - 2 * theme.metrics.padding, 2));
+        return;
+    }
+    StatusBarState bar = {.battery_known = true,
+                          .battery_percent = 100,
+                          .usb_power = true,
+                          .title_width = text_width(theme.fonts.header, title),
+                          .logo = true};
+    report("title", title, bar.title_width <= status_bar_title_area(&theme, &bar).width);
+}
+
 static void every_choice_fits(const PlugChooser *chooser)
 {
+    the_title_fits_whole(chooser);
     int lines = theme_is_portrait(&theme) ? 3 : 2;
     Rect line = plug_chooser_layout(chooser).line;
     for (int row = 0; row < chooser->choices.count; row++) {
