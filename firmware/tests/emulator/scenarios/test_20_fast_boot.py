@@ -35,6 +35,8 @@ SLOW_MUSIC_CHECK_MS = 3500
 COVERS_IDLE_MS = 3000
 PWM_DUTY = 0x08
 STALE_RUN_MS = 16000
+CHECKED_SWITCH_OFF_MS = 300
+SWITCH_OFF_LIMIT_MS = 15000
 SCAN_GUARD_SECTOR = 1
 SCAN_GUARD_MAGIC = b'DSSG'
 SCAN_GUARD_COVERS_BYTE = 7
@@ -239,6 +241,13 @@ class EchoImageTest(EchoImageHarness):
     def duties(self, machine):
         return [value for _, offset, value, *_ in machine.pwm_log if offset == PWM_DUTY]
 
+    def set_guard_covers_byte(self, session, value):
+        lba = session.file_sectors(STALE_SCAN_PATH)[SCAN_GUARD_SECTOR]
+        sector = bytearray(session.disk.read(lba, 1))
+        self.assertEqual(sector[:4], SCAN_GUARD_MAGIC)
+        sector[SCAN_GUARD_COVERS_BYTE] = value
+        session.disk.write(lba, bytes(sector))
+
     def guard_covers_byte(self, session):
         sector = session.disk.read(session.file_sectors(STALE_SCAN_PATH)[SCAN_GUARD_SECTOR], 1)
         self.assertEqual(sector[:4], SCAN_GUARD_MAGIC)
@@ -268,13 +277,37 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(stopped)
         self.assert_healthy(resumed)
 
+    def test_a_music_check_switched_off_before_the_cover_pass_is_not_repeated(self):
+        built = self.library_built()
+        self.mark_scan_from_older_build(built)
+        self.set_guard_covers_byte(built, 0)
+        checked = built.reboot()
+        machine = checked.machine
+        checks = machine.trace('music_walk_run')
+        covers = machine.trace('hal_system_borrow_scratch')
+        self.assertEqual('condition met', machine.run(until=lambda: checks, until_ms=STALE_RUN_MS))
+        machine.run(until_ms=machine.milliseconds() + CHECKED_SWITCH_OFF_MS)
+        machine.hold_power(machine.milliseconds(), POWER_HOLD_MS)
+        reason = machine.run(until_ms=machine.milliseconds() + SWITCH_OFF_LIMIT_MS)
+        while reason.startswith('firmware reached') and reason != 'firmware reached board_power_cut':
+            machine.continue_past_stop()
+            reason = machine.run(until_ms=machine.milliseconds() + SWITCH_OFF_LIMIT_MS)
+        self.assertEqual('firmware reached board_power_cut', reason)
+        self.assertEqual([], covers)
+        self.assertEqual(1, self.guard_covers_byte(checked))
+        resumed = checked.reboot()
+        checks = resumed.machine.trace('music_walk_run')
+        covers = resumed.machine.trace('hal_system_borrow_scratch')
+        resumed.machine.run(until_ms=STALE_RUN_MS)
+        self.assertEqual([], checks)
+        self.assertTrue(covers)
+        self.assertEqual(0, self.guard_covers_byte(resumed))
+        self.assertEqual([], checked.machine.faults)
+        self.assert_healthy(resumed)
+
     def test_a_slow_start_with_pending_covers_plays_the_start_before_the_cover_pass(self):
         built = self.library_built()
-        lba = built.file_sectors(STALE_SCAN_PATH)[SCAN_GUARD_SECTOR]
-        sector = bytearray(built.disk.read(lba, 1))
-        self.assertEqual(sector[:4], SCAN_GUARD_MAGIC)
-        sector[SCAN_GUARD_COVERS_BYTE] = 1
-        built.disk.write(lba, bytes(sector))
+        self.set_guard_covers_byte(built, 1)
         session = built.reboot()
         machine = session.machine
         slowed = self.slow_start(machine, SLOW_PASS_START_MS)
