@@ -283,6 +283,8 @@ set(ECHO_OVERLAY_IMPORTS
     font_pack_hold
     fat_reserve
     hal_file_grow
+    fat_mountable
+    fat_delete
     hal_file_reserve
     footer_hints_height
     footer_hints_draw
@@ -807,6 +809,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             hal_clock_set_wall=extension_hal_clock_set_wall
             hal_clock_restore_wall=extension_hal_clock_restore_wall
             hal_file_remove=extension_hal_file_remove
+            hal_system_probe=extension_hal_system_probe
+            hal_system_power_levels=extension_hal_system_power_levels
             theme_art_module_draw=extension_theme_art_module_draw
             standby_follow=extension_standby_follow
             standby_frame=extension_standby_frame
@@ -840,6 +844,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_engine_settle=audio_effects_module_settle
             hal_system_rtc_read=audio_effects_rtc_read
             hal_system_rtc_set=audio_effects_rtc_set
+            hal_system_probe=audio_effects_probe
+            hal_system_power_levels=audio_effects_power_levels
         )
     endif()
     if(module STREQUAL "source")
@@ -869,6 +875,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             fat_reserve=storage_reserve_run
             fat_grow=storage_reserve_grow
             fat_mount=storage_mount_run
+            fat_mountable_with=storage_mountable_run
+            fat_delete=storage_delete_run
         )
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})

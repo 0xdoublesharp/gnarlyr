@@ -18,3 +18,14 @@ PlayingStyleWork *playing_work_styles(void)
     }
     return styles;
 }
+
+UpNextRows *playing_work_up_next(void)
+{
+    UpNextRows *rows = &playing_module_work.as.up_next;
+    if (playing_module_work.owner != PLAYING_WORK_UP_NEXT) {
+        playing_module_work.owner = PLAYING_WORK_UP_NEXT;
+        rows->owner = NULL;
+        rows->count = 0;
+    }
+    return rows;
+}

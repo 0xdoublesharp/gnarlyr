@@ -4,6 +4,7 @@
 
 #include "core/i18n.h"
 #include "neon_art.h"
+#include "playing_work.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/icons.h"
@@ -107,22 +108,12 @@ static int count_queue_rows(const Player *player)
     return rows;
 }
 
-typedef struct UpNextRows {
-    const UpNextScreen *owner;
-    int first;
-    int count;
-    char labels[UP_NEXT_ROWS][UP_NEXT_LABEL_CAPACITY];
-    char details[UP_NEXT_ROWS][UP_NEXT_DETAIL_CAPACITY];
-} UpNextRows;
-
-static UpNextRows cache;
-
 static void count_rows(UpNextScreen *up_next)
 {
     const Player *player = up_next->config.player;
     up_next->added = player->up_next.count;
     up_next->count = player->has_track ? 1 + up_next->added + count_queue_rows(player) : 0;
-    cache.owner = NULL;
+    playing_work_up_next()->owner = NULL;
 }
 
 static bool track_at(const UpNextScreen *up_next, int index, QueueWalk *walk, uint16_t *track)
@@ -148,11 +139,11 @@ static const char *state_text(const Player *player)
     return player->state == PLAYER_PLAYING ? i18n_text(STR_PLAYING) : i18n_text(STR_PAUSED);
 }
 
-static void load_row(UpNextScreen *up_next, int row, int index, QueueWalk *walk)
+static void load_row(UpNextScreen *up_next, UpNextRows *cache, int row, int index, QueueWalk *walk)
 {
     const Library *library = up_next->config.library;
-    char *label = cache.labels[row];
-    char *detail = cache.details[row];
+    char *label = cache->labels[row];
+    char *detail = cache->details[row];
     label[0] = '\0';
     detail[0] = '\0';
     uint16_t track_index = 0;
@@ -170,27 +161,29 @@ static void load_row(UpNextScreen *up_next, int row, int index, QueueWalk *walk)
 
 static void refresh_rows(UpNextScreen *up_next)
 {
-    if (cache.owner == up_next && cache.first == up_next->list.top) {
+    UpNextRows *cache = playing_work_up_next();
+    if (cache->owner == up_next && cache->first == up_next->list.top) {
         return;
     }
     int top = up_next->list.top;
     int count = min_of(min_of(up_next->list.visible_rows, UP_NEXT_ROWS), up_next->count - top);
     QueueWalk walk = start_walk(up_next->config.player);
     for (int row = 0; row < count; row++) {
-        load_row(up_next, row, top + row, &walk);
+        load_row(up_next, cache, row, top + row, &walk);
     }
-    cache.owner = up_next;
-    cache.first = top;
-    cache.count = count;
+    cache->owner = up_next;
+    cache->first = top;
+    cache->count = count;
 }
 
 static const char *cached_text(const UpNextScreen *up_next, int index, bool detail)
 {
-    int row = index - cache.first;
-    if (cache.owner != up_next || row < 0 || row >= cache.count) {
+    UpNextRows *cache = playing_work_up_next();
+    int row = index - cache->first;
+    if (cache->owner != up_next || row < 0 || row >= cache->count) {
         return "";
     }
-    return detail ? cache.details[row] : cache.labels[row];
+    return detail ? cache->details[row] : cache->labels[row];
 }
 
 static bool only_playing(const UpNextScreen *up_next)
@@ -617,7 +610,7 @@ Screen *up_next_screen_init(UpNextScreen *up_next, UpNextConfig config)
     up_next->config = config;
     up_next->count = 0;
     up_next->added = 0;
-    cache.owner = NULL;
+    playing_work_up_next()->owner = NULL;
     up_next->now_ms = 0;
     up_next->returning = false;
     observe_player(up_next);

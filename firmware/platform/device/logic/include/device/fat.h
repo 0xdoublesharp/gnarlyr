@@ -108,6 +108,8 @@ typedef struct FatDirEntry {
 } FatDirEntry;
 
 bool fat_mount(FatVolume *volume, BlockDevice device);
+bool fat_mountable(BlockDevice device);
+bool fat_mountable_with(BlockDevice device, uint32_t *sector);
 uint32_t fat_exfat_utc_stamp(uint32_t timestamp, uint8_t utc_offset);
 bool fat_open_directory(FatVolume *volume, const char *path, FatDirCursor *cursor);
 void fat_lend_window(FatVolume *volume, uint32_t *window, uint32_t sectors);

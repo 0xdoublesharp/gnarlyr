@@ -12,6 +12,8 @@ typedef struct StorageReserveEntry {
     FatReserveResult (*reserve)(FatVolume *volume, const char *path, uint32_t size);
     FatReserveResult (*grow)(FatVolume *volume, const char *path, uint32_t size);
     bool (*mount)(FatVolume *volume, BlockDevice device);
+    bool (*mountable)(BlockDevice device, uint32_t *sector);
+    bool (*remove)(FatVolume *volume, const char *path);
 } StorageReserveEntry;
 
 extern const StorageReserveEntry RESERVE_MODULE_ENTRY;

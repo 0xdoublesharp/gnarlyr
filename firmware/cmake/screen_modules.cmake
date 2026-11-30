@@ -67,7 +67,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     platform/device/board/user_state_module.c
     platform/device/board/language_descriptor.c
     platform/device/board/user_state_fat.c
-    platform/device/logic/fat_delete.c
     platform/device/logic/fat_label.c
     platform/device/logic/slot_copy.c
     platform/device/logic/update_trial.c
@@ -98,7 +97,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/app/theme_art.c
     src/gfx/art_codec.c
     platform/device/board/file_remove.c
-    platform/device/logic/fat_delete.c
     platform/device/board/debug_rtc.c
     platform/device/logic/rtc_time.c
     platform/device/logic/rtc_registers.c
@@ -372,9 +370,11 @@ else()
         platform/device/logic/pc_profile_control.c
         src/app/debug_screenshot.c
         platform/device/board/debug_battery_trace.c
-        platform/device/board/debug_poke.c
         platform/device/board/debug_rtc_calls.c
         platform/device/board/debug_usb_power.c
+    )
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_extension
+        platform/device/board/debug_poke.c
     )
 endif()
 
@@ -429,6 +429,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_ape_wma
 set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/storage_reserve_entry.c
     platform/device/logic/fat_mount.c
+    platform/device/logic/fat_delete.c
     platform/device/logic/fat_reserve.c
     platform/device/logic/fat_create.c
     platform/device/logic/exfat_create.c

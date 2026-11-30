@@ -20,6 +20,11 @@ enum {
     EXFAT_MAXIMUM_CLUSTER_SHIFT = 16
 };
 
+static bool read_sector(BlockDevice device, uint32_t lba, uint32_t *sector)
+{
+    return device.read != NULL && device.read(device.context, lba, 1, sector);
+}
+
 static bool is_fat_boot_sector(const uint8_t *sector)
 {
     uint8_t per_cluster = sector[13];
@@ -55,19 +60,21 @@ static bool read_layout(FatVolume *volume, const uint8_t *boot, uint32_t start)
     if (clusters < FAT16_MINIMUM_CLUSTERS || (!fat32 && root_entries == 0)) {
         return false;
     }
-    volume->volume_start = start;
-    volume->root_sectors = root_sectors;
-    volume->fat_start = start + fat;
-    volume->fat_sectors = fat_size;
-    volume->fat_count = boot[16];
-    volume->root_start = start + root;
-    volume->data_start = start + used;
-    volume->cluster_shift = shift;
-    volume->cluster_count = clusters;
-    volume->root_cluster = fat_le32(boot + 44);
-    volume->type = fat32 ? FAT_TYPE_32 : FAT_TYPE_16;
-    uint32_t info = fat_le16(boot + 48);
-    volume->info_sector = fat32 && info != 0 && info != 0xFFFF ? start + info : 0;
+    if (volume != NULL) {
+        volume->volume_start = start;
+        volume->root_sectors = root_sectors;
+        volume->fat_start = start + fat;
+        volume->fat_sectors = fat_size;
+        volume->fat_count = boot[16];
+        volume->root_start = start + root;
+        volume->data_start = start + used;
+        volume->cluster_shift = shift;
+        volume->cluster_count = clusters;
+        volume->root_cluster = fat_le32(boot + 44);
+        volume->type = fat32 ? FAT_TYPE_32 : FAT_TYPE_16;
+        uint32_t info = fat_le16(boot + 48);
+        volume->info_sector = fat32 && info != 0 && info != 0xFFFF ? start + info : 0;
+    }
     return true;
 }
 
@@ -80,21 +87,23 @@ static bool read_exfat_layout(FatVolume *volume, const uint8_t *boot, uint32_t s
         root < FIRST_CLUSTER) {
         return false;
     }
-    volume->volume_start = start;
-    volume->type = FAT_TYPE_EXFAT;
-    volume->fat_start = start + fat_le32(boot + 80);
-    volume->fat_sectors = fat_le32(boot + 84);
-    volume->fat_count = boot[110];
-    volume->data_start = start + fat_le32(boot + 88);
-    volume->cluster_count = clusters;
-    volume->root_cluster = root;
-    volume->cluster_shift = shift;
+    if (volume != NULL) {
+        volume->volume_start = start;
+        volume->type = FAT_TYPE_EXFAT;
+        volume->fat_start = start + fat_le32(boot + 80);
+        volume->fat_sectors = fat_le32(boot + 84);
+        volume->fat_count = boot[110];
+        volume->data_start = start + fat_le32(boot + 88);
+        volume->cluster_count = clusters;
+        volume->root_cluster = root;
+        volume->cluster_shift = shift;
+    }
     return true;
 }
 
-static bool read_any_layout(FatVolume *volume, uint32_t start)
+static bool read_any_layout(FatVolume *volume, const uint32_t *sector, uint32_t start)
 {
-    const uint8_t *boot = (const uint8_t *)volume->cache;
+    const uint8_t *boot = (const uint8_t *)sector;
     if (fat_le16(boot + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
         return false;
     }
@@ -104,32 +113,41 @@ static bool read_any_layout(FatVolume *volume, uint32_t start)
     return is_fat_boot_sector(boot) && read_layout(volume, boot, start);
 }
 
-static bool mount_partition(FatVolume *volume, uint32_t start)
+static bool mount_partition(BlockDevice device, uint32_t *sector, FatVolume *volume, uint32_t start)
 {
-    return start != 0 && fat_read_sector(volume, start) && read_any_layout(volume, start);
+    return start != 0 && read_sector(device, start, sector) &&
+           read_any_layout(volume, sector, start);
 }
 
-static bool scan_gpt(FatVolume *volume, uint32_t lba, uint32_t size, uint32_t total)
+static bool scan_gpt(BlockDevice device, uint32_t *sector, FatVolume *volume, uint32_t lba,
+                     uint32_t size, uint32_t total)
 {
     static const uint8_t BASIC_DATA[] = {0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
                                          0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7};
+    uint32_t loaded = UINT32_MAX;
     for (uint32_t offset = 0; offset < total; offset += size) {
-        if (!fat_read_sector(volume, lba + offset / FAT_SECTOR_SIZE)) {
-            return false;
+        uint32_t sector_lba = lba + offset / FAT_SECTOR_SIZE;
+        if (sector_lba != loaded) {
+            if (!read_sector(device, sector_lba, sector)) {
+                return false;
+            }
+            loaded = sector_lba;
         }
-        const uint8_t *entry = (const uint8_t *)volume->cache + offset % FAT_SECTOR_SIZE;
-        if (memcmp(entry, BASIC_DATA, sizeof BASIC_DATA) == 0 && fat_le32(entry + 36) == 0 &&
-            mount_partition(volume, fat_le32(entry + 32))) {
-            return true;
+        const uint8_t *entry = (const uint8_t *)sector + offset % FAT_SECTOR_SIZE;
+        if (memcmp(entry, BASIC_DATA, sizeof BASIC_DATA) == 0 && fat_le32(entry + 36) == 0) {
+            loaded = UINT32_MAX;
+            if (mount_partition(device, sector, volume, fat_le32(entry + 32))) {
+                return true;
+            }
         }
     }
     return false;
 }
 
-static bool mount_gpt(FatVolume *volume)
+static bool mount_gpt(BlockDevice device, uint32_t *sector, FatVolume *volume)
 {
-    const uint8_t *header = (const uint8_t *)volume->cache;
-    if (!fat_read_sector(volume, 1) || memcmp(header, "EFI PART", 8) != 0 ||
+    const uint8_t *header = (const uint8_t *)sector;
+    if (!read_sector(device, 1, sector) || memcmp(header, "EFI PART", 8) != 0 ||
         fat_le32(header + 76) != 0) {
         return false;
     }
@@ -140,25 +158,24 @@ static bool mount_gpt(FatVolume *volume)
     uint32_t total = count * size;
     return size >= GPT_MIN_ENTRY_BYTES && size <= FAT_SECTOR_SIZE && (size & (size - 1)) == 0 &&
            count != 0 && lba >= 2 && lba <= UINT32_MAX - (total - 1) / FAT_SECTOR_SIZE &&
-           scan_gpt(volume, lba, size, total);
+           scan_gpt(device, sector, volume, lba, size, total);
 }
 
-bool fat_mount(FatVolume *volume, BlockDevice device)
+static bool mount_into(BlockDevice device, uint32_t *sector, FatVolume *volume)
 {
-    *volume = (FatVolume){.device = device};
-    if (!fat_read_sector(volume, 0)) {
+    if (!read_sector(device, 0, sector)) {
         return false;
     }
-    if (read_any_layout(volume, 0)) {
+    if (read_any_layout(volume, sector, 0)) {
         return true;
     }
-    const uint8_t *sector = (const uint8_t *)volume->cache;
-    if (fat_le16(sector + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
+    const uint8_t *bytes = (const uint8_t *)sector;
+    if (fat_le16(bytes + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
         return false;
     }
     uint32_t starts[MBR_ENTRIES];
     bool protective_gpt = false;
-    const uint8_t *entry = sector + PARTITION_ENTRY;
+    const uint8_t *entry = bytes + PARTITION_ENTRY;
     for (uint32_t index = 0; index < MBR_ENTRIES; index++, entry += MBR_ENTRY_BYTES) {
         uint8_t type = entry[4];
         protective_gpt |= type == MBR_PROTECTIVE_GPT;
@@ -166,13 +183,32 @@ bool fat_mount(FatVolume *volume, BlockDevice device)
                             ? fat_le32(entry + 8)
                             : 0;
     }
-    if (protective_gpt && mount_gpt(volume)) {
+    if (protective_gpt && mount_gpt(device, sector, volume)) {
         return true;
     }
     for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
-        if (mount_partition(volume, starts[index])) {
+        if (mount_partition(device, sector, volume, starts[index])) {
             return true;
         }
     }
     return false;
 }
+
+bool fat_mount(FatVolume *volume, BlockDevice device)
+{
+    *volume = (FatVolume){.device = device};
+    return mount_into(device, volume->cache, volume);
+}
+
+bool fat_mountable_with(BlockDevice device, uint32_t *sector)
+{
+    return mount_into(device, sector, NULL);
+}
+
+#ifndef ECHO_DEVICE_MODULE
+bool fat_mountable(BlockDevice device)
+{
+    uint32_t sector[FAT_SECTOR_SIZE / 4];
+    return fat_mountable_with(device, sector);
+}
+#endif
