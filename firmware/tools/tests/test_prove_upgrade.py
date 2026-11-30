@@ -211,7 +211,7 @@ class BrokenRuleTests(unittest.TestCase):
     def test_a_build_that_counts_every_backlight_as_lit_fails_the_dark_checks(self):
         def lit(machine):
             machine.hook_symbol("board_main", lambda: machine.uc.mem_write(
-                machine.symbols["pwm_period"], struct.pack("<I", POWER_LEFT_ON)))
+                machine.symbols["faded_in"], struct.pack("<B", POWER_LEFT_ON)))
 
         with self.broken(lit):
             with self.assertRaisesRegex(ValueError, "A dark start switched off with Power lost its count"):

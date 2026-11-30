@@ -614,6 +614,17 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, attempt))
         self.assert_rolled_back_from(session, newer)
 
+    def test_trial_starts_whose_fade_in_never_finishes_count_past_twenty_seconds(self):
+        newer = self.newer_image()
+        session = self.install_on_trial(newer)
+        session = self.start(session, newer)
+        machine = session.machine
+        machine.stub_symbol("board_display_service", lambda machine: 0)
+        self.assertEqual(machine.run(until_ms=DARK_LONG_MS), "time limit")
+        self.assertGreater(len(session.panel.lit_sweeps()), 0)
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 1))
+
     def test_a_trial_start_whose_screen_timed_out_still_settles(self):
         from echo_emulator.fat_volume import Fat32Volume
         from echo_image_harness import settings_file
