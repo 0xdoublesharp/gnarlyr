@@ -947,9 +947,91 @@ static void every_choice_fits_in_every_built_in_language(void)
     CHECK_EQUAL(7, languages);
 }
 
+static void pausing_in_portrait_relays_out_and_note_never_collides_with_header(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        start(ON_A_CABLE);
+        use_theme(0, ORIENTATION_PORTRAIT, size);
+        Screen *screen = open_at(PLUG_PLACE_PROMPT);
+        int before = plug_chooser_layout(&screens.usb).art.height;
+        press(screen, KEY_VOLUME_UP, 100);
+        CHECK(screens.usb.paused);
+        CHECK(screen->header_status == NULL);
+        PlugChooserLayout layout = plug_chooser_layout(&screens.usb);
+        CHECK(layout.art.height >= before);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        text_spy_reset();
+        screen->draw(screen->context, &canvas);
+        for (int index = 0; index < text_spy_count(); index++) {
+            const TextSpyEntry *entry = text_spy_entry(index);
+            if (entry->font == theme.fonts.small) {
+                CHECK(entry->baseline >= theme.metrics.header_height);
+            }
+        }
+    }
+}
+
+static void long_note_in_landscape_stays_below_the_header(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=') + 1;
+        uint32_t size = test_pack_load(path, pack, sizeof pack);
+        CHECK(size > 0);
+        for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+            for (int mode = PLUG_MODE_COMPUTER; mode < PLUG_SAVED_MODE_COUNT; mode++) {
+                start_in(ON_A_CABLE, pack, size);
+                use_theme(0, ORIENTATION_LANDSCAPE, text);
+                const PlugChooser *chooser = open_in(PLUG_PLACE_SWITCH, (PlugMode)mode);
+                PlugChooserLayout layout = plug_chooser_layout(chooser);
+                Canvas canvas = canvas_make(
+                    pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+                text_spy_reset();
+                chooser->screen.draw(chooser->screen.context, &canvas);
+                for (int index = 0; index < text_spy_count(); index++) {
+                    const TextSpyEntry *drawn = text_spy_entry(index);
+                    if (drawn->font == theme.fonts.small) {
+                        CHECK(drawn->baseline >= layout.art.y);
+                    }
+                }
+            }
+        }
+    }
+    i18n_detach();
+}
+
+static void compact_status_bar_fits_portrait_titles_in_every_built_in_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=') + 1;
+        uint32_t size = test_pack_load(path, pack, sizeof pack);
+        CHECK(size > 0);
+        for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+            for (int place = PLUG_PLACE_SWITCH; place <= PLUG_PLACE_SETTINGS; place++) {
+                start_in(ON_A_CABLE, pack, size);
+                use_theme(0, ORIENTATION_PORTRAIT, text);
+                CHECK_EQUAL(status_bar_battery_area(&theme).width,
+                            status_bar_battery_width(&theme));
+                default_theme_set_status_bar(&theme, true);
+                CHECK_EQUAL(status_bar_battery_area(&theme).width,
+                            status_bar_battery_width(&theme));
+                the_title_fits_whole(open_in(place, PLUG_MODE_ASK));
+            }
+        }
+    }
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(pausing_in_portrait_relays_out_and_note_never_collides_with_header),
+        TEST_CASE(long_note_in_landscape_stays_below_the_header),
+        TEST_CASE(compact_status_bar_fits_portrait_titles_in_every_built_in_language),
         TEST_CASE(the_prompt_offers_connect_to_computer_first_then_charge_usb_power_and_the_dac),
         TEST_CASE(the_highlighted_mode_explains_what_happens_to_the_music),
         TEST_CASE(every_choice_keeps_its_full_name_in_both_orientations),

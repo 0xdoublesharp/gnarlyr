@@ -20,8 +20,7 @@ enum {
     TURNED_WIDE = 13,
     TURNED_TALL = 8,
     STROKE_SHARE = 4,
-    BALANCE_STEP = 4,
-    BATTERY_VISIBLE_WIDTH = 29
+    BALANCE_STEP = 4
 };
 
 static const char CHECK_MARK[] = "\xE2\x9C\x93";
@@ -146,7 +145,7 @@ static bool title_in_body(const PlugChooser *chooser)
         return theme_is_portrait(theme);
     }
     int pad = theme->metrics.padding;
-    int room = theme->metrics.screen_width - 4 * pad - BATTERY_VISIBLE_WIDTH -
+    int room = theme->metrics.screen_width - 4 * pad - status_bar_battery_width(theme) -
                theme->metrics.status_icon_size;
     return text_width(theme->fonts.header, chooser->config.title) > room;
 }
@@ -400,6 +399,9 @@ static void pause_countdown(PlugChooser *chooser)
     chooser->paused = true;
     chooser->redraw = true;
     chooser->screen.header_status = paused_in_header(chooser) ? i18n_text(STR_PLUG_PAUSED) : NULL;
+    if (chooser->screen.header_status == NULL) {
+        lay_out(chooser);
+    }
 }
 
 static ScreenAction choose_row(PlugChooser *chooser, int index, bool always)
@@ -604,8 +606,12 @@ static void draw_body(const PlugChooser *chooser, Canvas *canvas)
         int pad = theme->metrics.padding;
         Rect words = {art.x - pad / 2, 0, art.width + pad, 0};
         words.height = label_wrap_count(theme->fonts.small, note, words.width) * small_line(theme);
-        art.height -= words.height + pad / 2;
-        words.y = art.y + art.height + pad / 2;
+        if (words.height > art.height) {
+            words.height = art.height;
+        }
+        int taken = words.height + pad / 2;
+        words.y = art.y + art.height - words.height;
+        art.height = taken < art.height ? art.height - taken : 0;
         label_draw_paragraph(canvas,
                              (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                              (Label){words, note});
