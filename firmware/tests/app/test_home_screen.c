@@ -209,7 +209,7 @@ static void the_editor_omits_now_playing_and_marks_the_default_hidden_items(void
 {
     settings.settings = settings_defaults();
     build();
-    HomeEditor *editor = &screens.modules.settings.home_editor;
+    HomeEditor *editor = &screens.modules.settings.settings.home_editor;
     Screen *screen = home_editor_init(editor, (HomeEditorConfig){.settings = &settings.settings,
                                                                  .items = APP_HOME_ITEMS,
                                                                  .theme = &BOARD_THEME});
@@ -522,8 +522,9 @@ static void a_failed_reorder_leaves_the_editor_and_home_on_the_saved_order(void)
     build();
     CHECK(settings_store_save(&settings));
     CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
-    HomeEditor *editor = &screens.modules.settings.home_editor;
-    Screen *screen = &editor->screen;
+    MenuItem item = screens.modules.settings.settings.items[SETTINGS_HOME_ITEM];
+    Screen *screen = item.select(item.context).target;
+    HomeEditor *editor = screen->context;
     screen->enter(editor, START_MS);
     list_view_select(&editor->list, HOME_EDITOR_ITEM_COUNT - 1, START_MS);
     CHECK_EQUAL(SETTINGS, editor->order[editor->list.selected]);

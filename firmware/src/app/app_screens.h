@@ -158,7 +158,6 @@ typedef struct FormatModuleScreens {
 typedef struct SettingsModuleScreens {
     SettingsScreens settings;
     BluetoothScreen bluetooth;
-    HomeEditor home_editor;
 } SettingsModuleScreens;
 
 typedef struct ProfileModuleScreens {

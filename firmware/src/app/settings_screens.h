@@ -8,6 +8,7 @@
 #include "equalizer_presets.h"
 #include "headphone_editor.h"
 #include "hidden_tracks.h"
+#include "home_editor.h"
 #include "language.h"
 #include "language_picker.h"
 #include "player.h"
@@ -137,7 +138,6 @@ struct SettingsScreens {
         MenuItem status_items[SETTINGS_STATUS_COUNT];
         MenuItem backup_items[USER_STATE_BACKUPS];
     };
-    UserStateList backups;
     union {
         ChoiceScreen choice;
         SetClockScreen clock;
@@ -145,13 +145,18 @@ struct SettingsScreens {
         PlugChooser plug;
         LanguagePicker language;
     };
-    ButtonSettings buttons;
-    HeadphoneEditor headphones;
+    union {
+        UserStateList backups;
+        ButtonSettings buttons;
+        HeadphoneEditor headphones;
+        HomeEditor home_editor;
+    };
 #ifndef ECHO_DEVICE_OVERLAYS
     LanguageList languages;
 #endif
     const char *safe_volume_options[SETTINGS_SAFE_VOLUME_OPTIONS];
     PlugChooser usb;
+    bool has_backups;
     bool card_needs_format;
     uint32_t missing_names;
     Screen *about;

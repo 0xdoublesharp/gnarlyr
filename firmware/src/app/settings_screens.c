@@ -1167,18 +1167,33 @@ static bool headphones_shown(const void *context)
     return screens->context.headphones != NULL;
 }
 
+static ScreenAction open_headphones(void *context)
+{
+    SettingsScreens *screens = context;
+    SettingsContext *settings = &screens->context;
+    if (settings->headphones == NULL) {
+        return screen_action_none();
+    }
+    HeadphoneEditorConfig config = {settings->headphones, settings->player, settings->store,
+                                    screens->theme, settings->toast};
+    return screen_action_push(headphone_editor_init(&screens->headphones, config));
+}
+
+static ScreenAction open_buttons(void *context)
+{
+    SettingsScreens *screens = context;
+    ButtonSettingsConfig buttons = {.settings = &screens->context.store->settings,
+                                    .theme = screens->theme,
+                                    .changed = buttons_changed,
+                                    .context = &screens->context};
+    return screen_action_push(button_settings_init(&screens->buttons, buttons));
+}
+
 static void bind_headphones(SettingsScreens *screens)
 {
-    SettingsContext *context = &screens->context;
-    Screen *target = NULL;
-    if (context->headphones != NULL) {
-        HeadphoneEditorConfig config = {context->headphones, context->player, context->store,
-                                        screens->theme, context->toast};
-        target = headphone_editor_init(&screens->headphones, config);
-    }
     screens->items[SETTINGS_HEADPHONES_ITEM] = (MenuItem){.label = i18n_text(STR_HEADPHONES),
-                                                          .select = menu_open_screen,
-                                                          .context = target,
+                                                          .select = open_headphones,
+                                                          .context = screens,
                                                           .opens = true,
                                                           .shown = headphones_shown,
                                                           .shown_context = screens};
@@ -1355,7 +1370,7 @@ static void bind_choice_rows(SettingsScreens *screens)
     screens->items[SETTINGS_STANDBY_TIMEOUT_ITEM].shown = standby_timeout_shown;
 }
 
-static void bind_groups(SettingsScreens *screens, Screen *buttons)
+static void bind_groups(SettingsScreens *screens)
 {
     for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
         screens->groups[group] = (MenuItem){.label = i18n_text(GROUP_TITLES[group]),
@@ -1367,8 +1382,8 @@ static void bind_groups(SettingsScreens *screens, Screen *buttons)
     screens->groups[SETTINGS_GROUP_LANGUAGE].select = open_language;
     screens->groups[SETTINGS_GROUP_LANGUAGE].context = screens;
     screens->groups[SETTINGS_GROUP_LANGUAGE].value = describe_current_language;
-    screens->groups[SETTINGS_GROUP_BUTTONS].select = menu_open_screen;
-    screens->groups[SETTINGS_GROUP_BUTTONS].context = buttons;
+    screens->groups[SETTINGS_GROUP_BUTTONS].select = open_buttons;
+    screens->groups[SETTINGS_GROUP_BUTTONS].context = screens;
     screens->groups[SETTINGS_GROUP_ABOUT].select = open_about;
     screens->groups[SETTINGS_GROUP_ABOUT].context = screens;
 }
@@ -1439,14 +1454,10 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
     screens->choice_preview = STRING_COUNT;
     screens->preview = (SettingsPreview){.choice = STRING_COUNT};
     screens->preview_settings = settings_preview_shown;
-    ButtonSettingsConfig buttons = {.settings = &screens->context.store->settings,
-                                    .theme = theme,
-                                    .changed = buttons_changed,
-                                    .context = &screens->context};
-    Screen *controls = button_settings_init(&screens->buttons, buttons);
     bind_choice_rows(screens);
     bind_special_rows(screens);
-    bind_groups(screens, controls);
+    (void)open_buttons(screens);
+    bind_groups(screens);
     MenuConfig menu = {.title = i18n_text(STR_SETTINGS),
                        .items = screens->groups,
                        .item_count = SETTINGS_GROUP_COUNT,
