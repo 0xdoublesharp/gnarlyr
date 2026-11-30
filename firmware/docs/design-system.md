@@ -226,7 +226,7 @@ Decision labels (prompt choices, dialog rows) and safety text never reach step 3
 
 ## Portrait
 
-- **Title.** It moves into the body when it doesn't fit beside the countdown and status icons. Prompts centre it, and ordinary screens set it left. The header keeps the disc, the countdown and the battery.
+- **Title.** On prompts, confirms and choosers (the plug-in prompt, USB mode, When plugged in, card format) and Now Playing, a title that doesn't fit beside the countdown and status icons moves into the body, wrapped onto up to two lines. Prompts centre it, and ordinary screens set it left. The header keeps the disc, the countdown and the battery. On other screens a title too wide for the portrait header (about 131 px beside the disc and battery, less with the Bluetooth or lock icon) starts with an ellipsis and scrolls after the 1.2 s pause; a cut title that never scrolls is a bug.
 - **Art.** It gets its own band under the title, 120–132 px wide, or 100 px when four wrapped choices need the room.
 - **Rows.** They wrap to two lines instead of switching to short names, and a wrapped action may take up to three lines. Values that don't fit drop under the label at 16 px.
 - **Hidden choices.** The place and a chevron ("1 of 4") go under the list. The focused choice's explanation sits between that cue and the hold footer.
