@@ -16,11 +16,15 @@ SOURCE = ROOT / "firmware"
 SCRATCH = Path("/Volumes/Scratch/SnowskyEcho")
 ARM_DEFAULT = SCRATCH / "tools/arm-15.3-expanded/Payload/bin"
 VENV_DEFAULT = SCRATCH / "tools" / f"{IDENTITY['name'].lower()}-python314"
-BUILD_NAME = (
-    ROOT.parent.name
-    if (ROOT / ".git").is_file() and any(parent.name == "worktrees" for parent in ROOT.parents)
-    else (ROOT.name if (ROOT / ".git").is_file() else SCRATCH.name)
-)
+def build_name(root):
+    if not (root / ".git").is_file():
+        return SCRATCH.name
+    if root.name == IDENTITY["name"].lower() and any(parent.name == "worktrees" for parent in root.parents):
+        return root.parent.name
+    return root.name
+
+
+BUILD_NAME = build_name(ROOT)
 GROUPS = {
     "host": "^(test_|cover_decode_matches_pillow$)",
     "smoke": "^(test_player|test_settings|test_up_next|test_session_journal|"
