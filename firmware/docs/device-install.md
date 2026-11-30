@@ -13,6 +13,10 @@ From FiiO's firmware (2.0.0):
 
 After this first install, the companion app can copy music, change settings, load languages and prepare later firmware updates. Gnarlyr Companion offers **Find my Echo** to detect the player's drives and supports verified in-app eject on macOS. Manual drive selection and eject are also available. Ordinary USB copying also remains available.
 
+### From Podium or other custom firmware
+
+Go to FiiO's 2.0.0 first. Podium's updater (`updater_check` in Podium 4.5.9) accepts only images branded `PODIUM` and FiiO's 39,845,892-byte Echo image; it deletes anything else it finds under an update name and shows "ECHOECHO.IMG isn't a valid image for this player". Podium's FAQ gives the same route ("Another custom firmware: go to FiiO's first"): copy FiiO's unchanged `ECHOV200.IMG` to the top level of internal storage with no other image there, eject with the cable in, wait for "FiiO firmware installed", then unplug and switch off and on. Then install Gnarlyr as above. This project has not tried the route from Podium on a player; it follows Podium's source and FAQ. Podium's settings are not carried over.
+
 ### Briefly shows Updating, then returns to FiiO
 
 Use a fresh copy of the image. On macOS, the helper below makes the copy in one contiguous allocation, checks its checksum before and after remounting, and ejects both drives:
