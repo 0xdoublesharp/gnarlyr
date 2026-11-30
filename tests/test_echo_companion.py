@@ -113,7 +113,7 @@ class CompanionSettings(VolumeCase):
         expected = bytearray(before)
         expected[24] = 2
         self.assertEqual(self.path.read_bytes(), checked(expected))
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertIn("set Text size=Large\n", self.sent[0])
         self.assertEqual(len(self.sent), 1)
 
@@ -255,7 +255,7 @@ class CompanionSettings(VolumeCase):
         tool, host = self.tool(self.change(26, 1))
         tool.volume = self.root
         self.assertEqual(tool.settings_set("orientation", "portrait")["value"], "portrait")
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
 
     def test_the_existing_debug_write_guard_stays_narrow(self):
         tool, _ = self.tool()

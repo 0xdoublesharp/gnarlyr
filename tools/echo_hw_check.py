@@ -660,7 +660,7 @@ def stream_to_dac(rate, amplitude, connect_timeout, stream_timeout, bits=0):
     return {"ok": False, "returncode": result.returncode, "detail": result.stdout.strip()}
 
 
-def wait_for_settled_luns(tool, expect_card=False, settle_seconds=6.0):
+def wait_for_settled_luns(tool, expect_card=False, settle_seconds=echo_debug.CARD_SETTLE_SECONDS):
     """Wait until any attached SD LUN finishes mounting on macOS before ejecting."""
     found = tool.locate()
     usb = found.get("usb")

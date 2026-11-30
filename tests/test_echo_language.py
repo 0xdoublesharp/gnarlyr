@@ -199,7 +199,7 @@ class LanguageCommands(VolumeCase):
         self.assertEqual((self.lang / "fr.pack").read_bytes(), pack())
         self.assertIsNone(result["backup_file"])
         self.assertEqual(result["selected"], "fr")
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertEqual(self.sent, ["build " + BUILD + "\nset Language=Francais\nwait 250\nreconnect\n"])
         self.assertFalse((self.lang / "fr.pack.part").exists())
 
@@ -210,7 +210,7 @@ class LanguageCommands(VolumeCase):
                 tool.volume = self.root
                 result = tool.language_install(self.pack, select=select)
                 self.assertTrue(result["run"]["waited"])
-                self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+                self.assertEqual(host.ejected, [str(self.card), str(self.root)])
                 self.assertEqual(result["selected"], "fr" if select else "en")
 
     def test_macos_metadata_files_do_not_block_language_management(self):
@@ -411,7 +411,7 @@ class LanguageCommands(VolumeCase):
         self.assertEqual((self.lang / "fr.pack.bak").read_bytes(), old)
         self.assertEqual((self.lang / "fr.pack").read_bytes(), pack())
         self.assertEqual((self.lang / "de.pack").read_bytes(), other)
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertIn("set Language=Francais\n", self.sent[0])
 
     def damaged_body(self, code, checksum=True):
@@ -432,7 +432,7 @@ class LanguageCommands(VolumeCase):
                 self.assertEqual(tool.language_install(self.pack, select=True)["selected"], "fr")
                 self.assertEqual((self.lang / "fr.pack.bak").read_bytes(), old)
                 self.assertEqual((self.lang / "fr.pack").read_bytes(), pack())
-                self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+                self.assertEqual(host.ejected, [str(self.card), str(self.root)])
 
     def test_an_unrelated_current_catalogue_damaged_body_remains_a_hard_error(self):
         damaged = self.damaged_body("de")
@@ -592,7 +592,7 @@ class LanguageCommands(VolumeCase):
         self.assertEqual(tool.language_list()["selected"], "fr")
         self.assertEqual(tool.language_select("en")["selected"], "en")
         self.assertIn("set Langue=English\n", self.sent[0])
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         data = path.read_bytes()
         self.assertEqual((data[4], data[5], data[53], data[58:74]), (1, 5, 0, F_BLOCK))
         self.assertEqual(struct.unpack_from("<h", data, 49)[0], -480)

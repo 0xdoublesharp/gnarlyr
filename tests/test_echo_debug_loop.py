@@ -118,6 +118,63 @@ class PlayerHost(FakeHost):
             self.away_polls = 0
 
 
+class CardRepairHost(PlayerHost):
+    """A player whose card macOS is still checking: its medium is listed as disk9 with no mount point
+    for the first polls, or for good when the check never ends."""
+
+    def __init__(self, case, act=None, unmounted_polls=None):
+        super().__init__(case, act)
+        self.unmounted_polls = unmounted_polls
+        self.polls = 0
+
+    def connected_tree(self):
+        self.polls += 1
+        card = medium("SD card", "MUSIC", self.case.card, 32 << 30)
+        card["bsd_name"] = "disk9"
+        if self.unmounted_polls is None or self.polls <= self.unmounted_polls:
+            card["volumes"][0]["mount_point"] = None
+        return usb_tree(player([medium("Internal storage", "ECHO", self.case.root), card]))
+
+
+class StuckSessionHost(PlayerHost):
+    """A player that stays in its USB session after the eject, with the card still mounted."""
+
+    def __init__(self, case):
+        super().__init__(case, leaves=False)
+        self.stuck = False
+
+    def usb_tree(self):
+        if self.stuck:
+            card = medium("SD card", "MUSIC", self.case.card, 32 << 30)
+            card["bsd_name"] = "disk9"
+            return usb_tree(player([card]))
+        return self.connected_tree()
+
+    def eject(self, mount_point):
+        super().eject(mount_point)
+        self.stuck = True
+
+
+class QuickReturnHost(PlayerHost):
+    """A player that leaves and comes back between two polls: its absence is never seen, only its
+    internal drive ejected and then mounted again."""
+
+    def eject(self, mount_point):
+        FakeHost.eject(self, mount_point)
+        if len(self.ejected) == 2:
+            self.away_polls = 0
+
+    def usb_tree(self):
+        if self.away_polls is None:
+            return self.connected_tree()
+        self.away_polls += 1
+        if self.away_polls > 1:
+            self.away_polls = None
+            self.act()
+            return self.connected_tree()
+        return usb_tree(player([medium("SD card", "MUSIC", self.case.card, 32 << 30)]))
+
+
 class LoopCase(VolumeCase):
     def setUp(self):
         super().setUp()
@@ -177,7 +234,7 @@ class SendingTheTime(LoopCase):
         host = PlayerHost(self)
         result = self.tool(host).install(self.image)
         self.assertEqual((self.root / TIME_PATH).read_bytes(), echo_debug.time_file_bytes(NOVEMBER_2026, -480))
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertTrue(result["ok"])
 
     def test_set_time_sends_the_time_and_ejects_both_drives(self):
@@ -185,7 +242,7 @@ class SendingTheTime(LoopCase):
         result = self.tool(host).set_time()
         self.assertEqual((result["utc"], result["offset_minutes"]), (NOVEMBER_2026, -480))
         self.assertEqual(result["time_file"], str((self.root / TIME_PATH).resolve()))
-        self.assertEqual(result["ejected"], [str(self.root), str(self.card)])
+        self.assertEqual(result["ejected"], [str(self.card), str(self.root)])
         self.assertEqual(self.files(self.root), [DEBUG + "/report0.txt", TIME_PATH])
 
     def test_set_time_refuses_a_bad_computer_clock_before_writing_or_ejecting(self):
@@ -201,7 +258,7 @@ class SendingTheTime(LoopCase):
         self.assertTrue(tool.install(self.image)["ok"])
         self.assertFalse((self.root / TIME_PATH).exists())
         self.assertIn("time_skipped", tool.sent_time)
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
 
     def test_with_a_named_volume_set_time_writes_the_file_without_ejecting(self):
         tool = echo_debug.Tool(volume=self.root, wall=lambda: (NOVEMBER_2026, 60))
@@ -219,7 +276,7 @@ class Installing(LoopCase):
         self.assertEqual(result["sha256"], hashlib.sha256(image()).hexdigest())
         self.assertEqual((result["bytes"], result["image_build"]), (len(image()), IMAGE_BUILD))
         self.assertEqual(result["update_file"], str(copy))
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertEqual((result["restart_requested"], result["waited"]), (False, False))
 
     def test_nothing_else_is_written_and_the_card_is_not_touched(self):
@@ -346,7 +403,7 @@ class Running(LoopCase):
         result = self.tool(host).run(self.script)
         self.assertEqual(self.sent, "build 1051212\n" + SCRIPT)
         self.assertEqual(result["sent"], self.sent)
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertTrue(result["waited"])
         script = result["script"]
         self.assertEqual(script["state"], "finished")
@@ -473,6 +530,50 @@ class Running(LoopCase):
         before = {path: path.read_bytes() for path in self.card.rglob("*") if path.is_file()}
         self.tool(self.player_runs()).run(self.script)
         self.assertEqual({path: path.read_bytes() for path in self.card.rglob("*") if path.is_file()}, before)
+
+
+class EjectingTheCard(LoopCase):
+    def runs(self):
+        def act():
+            sent = (self.debug / "run.txt").read_text(encoding="utf-8")
+            (self.debug / "run.txt").unlink()
+            self.write_report(script_report(sent))
+
+        return act
+
+    def test_a_card_still_being_checked_is_waited_for_then_ejected_before_the_internal_drive(self):
+        host = CardRepairHost(self, self.runs(), unmounted_polls=8)
+        result = self.tool(host).run(self.script)
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
+        self.assertEqual(result["ejected"], [str(self.card), str(self.root)])
+        self.assertEqual(result["script"]["state"], "finished")
+
+    def test_a_card_that_never_mounts_is_ejected_by_its_disk_after_the_settle_limit(self):
+        host = CardRepairHost(self, self.runs())
+        result = self.tool(host).run(self.script)
+        self.assertEqual(host.ejected, ["disk9", str(self.root)])
+        self.assertTrue(result["waited"])
+        self.assertGreaterEqual(self.clock.now, echo_debug.CARD_SETTLE_SECONDS)
+
+    def test_a_mounted_card_is_ejected_without_waiting(self):
+        host = CardRepairHost(self, self.runs(), unmounted_polls=0)
+        self.tool(host).run(self.script)
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
+        self.assertLess(self.clock.now, echo_debug.POLL_SECONDS * 8)
+
+    def test_a_player_still_in_its_session_is_reported_quickly_with_what_macos_still_has(self):
+        host = StuckSessionHost(self)
+        with self.assertRaises(echo_debug.DebugError) as raised:
+            self.tool(host).run(self.script)
+        self.assertEqual(raised.exception.code, "player_still_connected")
+        self.assertIn("SD card (disk9, mounted at " + str(self.card), raised.exception.message)
+        self.assertLess(self.clock.now, echo_debug.STILL_CONNECTED_SECONDS + 2)
+
+    def test_a_return_faster_than_the_polls_still_counts_as_the_player_coming_back(self):
+        host = QuickReturnHost(self, self.runs())
+        result = self.tool(host).run(self.script)
+        self.assertEqual(result["script"]["state"], "finished")
+        self.assertLess(self.clock.now, echo_debug.STILL_CONNECTED_SECONDS)
 
 
 class Screenshots(LoopCase):

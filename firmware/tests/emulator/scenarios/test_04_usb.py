@@ -62,6 +62,8 @@ CARD_SETTLE_SLACK_MS = 150
 CARD_LATER_MS = 2000
 DETECT_GLITCH_MS = 20
 LISTEN_TIMEOUT_MS = 15000
+CARD_LEFT_MOUNTED_MS = 15000
+HOST_POLL_MS = 1000
 EP_STALL = 1 << 21
 EP_CLEAR_NAK = 1 << 26
 
@@ -660,6 +662,48 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=start + 1000)
         self.assertEqual(media, [])
         self.assertNotIn(string_id("STR_USB_NO_CARD"), [text for _, text in notes])
+        self.assert_healthy(session)
+
+    def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
+        from echo_emulator.emmc import SdCard, SparseDisk
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.usb_storage_host import ScsiHost
+        session = self.session(vbus=True)
+        machine = session.machine
+        disk = SparseDisk(1024 * 1024)
+        Fat32Volume(fsinfo=True).write_to(disk, 0)
+        machine.card_present = True
+        machine.sd_controller.card = SdCard(disk, machine)
+        machine.host_stays = True
+        host = StorageHost(machine)
+        machine.usb.host = host
+        machine.note("usb_activity_start")
+        machine.note("usb_session_storage_changed")
+        keys = machine.trace("usb_leave_key")
+        removed = machine.trace("msc_remove_media")
+        session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        host.enumerate()
+        self.assertEqual(machine.run(until=host.configured,
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assertEqual(machine.run(until=lambda: "usb_activity_start" in machine.reached,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        scsi = ScsiHost(machine, host)
+        self.assertTrue(scsi.until_ready(0))
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+        self.assertEqual(scsi.eject(0)[0], 0)
+        ejected = machine.milliseconds()
+        while machine.milliseconds() - ejected < CARD_LEFT_MOUNTED_MS:
+            machine.run(until_ms=machine.milliseconds() + HOST_POLL_MS)
+            self.assertNotIn("usb_session_storage_changed", machine.reached)
+            self.assertEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
+            self.assertNotEqual(scsi.test_unit_ready(0)[0], 0)
+            scsi.request_sense(0)
+        self.assertEqual((keys, removed), ([], []))
+        self.assertEqual(scsi.eject(CARD_LUN)[0], 0)
+        self.assertEqual(machine.run(until=lambda: "usb_session_storage_changed" in machine.reached,
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
         self.assert_healthy(session)
 
 
