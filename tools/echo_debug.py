@@ -192,7 +192,7 @@ class MacHost:
             spotlight = "mds_stores" in detail or "/metadata.framework/" in detail.lower()
             self.diskutil(*(("unmount", "force", target) if spotlight else ("unmount", target)))
         code, last = self.diskutil("eject", whole or target)
-        if code == 0 or not self.present(target):
+        if code == 0 or not self.present(whole or target):
             return
         raise DebugError("eject_failed", eject_failure_message(target, last or detail))
 
@@ -287,8 +287,8 @@ def internal_volume(player, volume_name):
     internal = [medium for medium in media if INTERNAL_MEDIUM.lower() in medium.get("_name", "").lower()]
     if len(internal) != 1:
         names = ", ".join(medium.get("_name", "?") for medium in media) or "none"
-        stuck = (" (internal storage was ejected but the player is still in its USB session: eject the "
-                 "remaining drive or reconnect the cable)") if media and all(
+        stuck = (" (internal storage may have been ejected while the player is still in its USB session: "
+                 "eject the remaining drive or reconnect the cable)") if media and all(
             CARD_MEDIUM.lower() in medium.get("_name", "").lower() for medium in media) else ""
         raise DebugError("internal_drive_not_identified",
                          f"expected one drive named {INTERNAL_MEDIUM!r} on the player, found: {names}{stuck}")
@@ -905,15 +905,16 @@ class Tool:
         return True
 
     def wait_for_leave(self):
-        """Wait until the player leaves USB after the eject. True once it is gone; False when it is
-        already back, listed again with its internal drive mounted after it was seen ejected. A player
-        still listed without its internal drive is still in its session, which is reported quickly with
-        the drives macOS still has."""
+        """Wait until the player leaves USB after the eject. True once it is gone, or listed without a
+        mounted drive, as macOS can keep a stale entry for a player that left; False when it is already
+        back, listed again with its internal drive mounted after it was seen ejected. A player still
+        listed with a mounted drive but no internal drive is still in its session, which is reported
+        quickly with the drives macOS still has."""
         start = self.clock()
         internal_ejected = False
         while True:
             players = self.listed_players()
-            if players == []:
+            if players == [] or (players and not has_mounted_volume(players[0])):
                 return True
             waited = self.clock() - start
             if players:
@@ -924,7 +925,7 @@ class Tool:
                 if not mounted and waited >= STILL_CONNECTED_SECONDS:
                     raise DebugError("player_still_connected",
                                      f"the player is still in its USB session {waited:.0f} s after the eject; "
-                                     f"macOS still has: {'; '.join(loaded_media(players[0])) or 'no drives'}")
+                                     f"macOS still has: {'; '.join(loaded_media(players[0]))}")
             if waited >= LEAVE_TIMEOUT:
                 loaded = "; ".join(loaded_media(players[0])) if players else "unknown: the USB list failed"
                 raise DebugError("player_did_not_leave",

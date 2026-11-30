@@ -175,6 +175,23 @@ class QuickReturnHost(PlayerHost):
         return usb_tree(player([medium("SD card", "MUSIC", self.case.card, 32 << 30)]))
 
 
+class StaleEntryHost(PlayerHost):
+    """A player that leaves while macOS keeps a stale entry for it, with its internal drive listed
+    but not mounted, until the player comes back."""
+
+    def usb_tree(self):
+        if self.away_polls is None:
+            return self.connected_tree()
+        self.away_polls += 1
+        if self.away_polls > 60:
+            self.away_polls = None
+            self.act()
+            return self.connected_tree()
+        ghost = medium("Internal storage", "ECHO", self.case.root)
+        ghost["volumes"][0]["mount_point"] = None
+        return usb_tree(player([ghost]))
+
+
 class LoopCase(VolumeCase):
     def setUp(self):
         super().setUp()
@@ -568,6 +585,12 @@ class EjectingTheCard(LoopCase):
         self.assertEqual(raised.exception.code, "player_still_connected")
         self.assertIn("SD card (disk9, mounted at " + str(self.card), raised.exception.message)
         self.assertLess(self.clock.now, echo_debug.STILL_CONNECTED_SECONDS + 2)
+
+    def test_a_stale_entry_left_by_a_player_that_left_is_not_taken_for_an_open_session(self):
+        host = StaleEntryHost(self, self.runs())
+        result = self.tool(host).run(self.script)
+        self.assertEqual(result["script"]["state"], "finished")
+        self.assertGreater(self.clock.now, echo_debug.STILL_CONNECTED_SECONDS)
 
     def test_a_return_faster_than_the_polls_still_counts_as_the_player_coming_back(self):
         host = QuickReturnHost(self, self.runs())
