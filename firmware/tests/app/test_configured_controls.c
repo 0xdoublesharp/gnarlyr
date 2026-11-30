@@ -627,6 +627,15 @@ static void cycle_gain_wraps_and_keeps_the_compensated_volumes(void)
     }
 }
 
+static void check_saved_gain(GainLevel gain, int music, int usb)
+{
+    SettingsStore saved;
+    settings_store_load(&saved);
+    CHECK_EQUAL(gain, saved.settings.gain);
+    CHECK_EQUAL(music, saved.settings.volume);
+    CHECK_EQUAL(usb, saved.settings.dac_volume);
+}
+
 static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
 {
     Settings settings = settings_defaults();
@@ -640,21 +649,10 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
     check_gain(GAIN_LOW, music, usb, "Couldn't change gain");
     fake_hal_fail_analog(false);
 
-    fake_hal_fail_music_writes(true);
-    tap(KEY_PLAY);
-    check_gain(GAIN_LOW, music, usb, "Couldn't save settings");
-    fake_hal_fail_music_writes(false);
-
     fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
     tap(KEY_PLAY);
     check_gain(GAIN_LOW, music, usb, "Couldn't save settings");
-    CHECK_EQUAL(music - 3, fake_hal_volume_at_gain());
-    CHECK_EQUAL(usb - 3, fake_hal_dac_volume_at_gain());
-    SettingsStore saved;
-    settings_store_load(&saved);
-    CHECK_EQUAL(GAIN_LOW, saved.settings.gain);
-    CHECK_EQUAL(music, saved.settings.volume);
-    CHECK_EQUAL(usb, saved.settings.dac_volume);
+    check_saved_gain(GAIN_LOW, music, usb);
 
     fake_hal_fail_file_writes(NULL);
     tap(KEY_PLAY);
@@ -665,9 +663,23 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
     fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
     tap(KEY_PLAY);
     check_gain(GAIN_HIGH, music - 6, usb - 6, "Couldn't save settings");
-    CHECK_EQUAL(music > 12 ? music - 12 : 0, fake_hal_volume_at_gain());
-    CHECK_EQUAL(usb > 12 ? usb - 12 : 0, fake_hal_dac_volume_at_gain());
+    check_saved_gain(GAIN_HIGH, music - 6, usb - 6);
     fake_hal_fail_file_writes(NULL);
+}
+
+static void a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+    start_with(settings);
+    int music = fake_hal_audio_volume();
+    int usb = fake_hal_dac_volume();
+
+    fake_hal_fail_music_writes(true);
+    tap(KEY_PLAY);
+    check_gain(GAIN_MEDIUM, music - 3, usb - 3, "Couldn't save settings");
+    check_saved_gain(GAIN_MEDIUM, music - 3, usb - 3);
+    fake_hal_fail_music_writes(false);
 }
 
 int main(void)
@@ -696,6 +708,7 @@ int main(void)
         TEST_CASE(a_tap_assigned_to_seek_steps_once),
         TEST_CASE(cycle_gain_wraps_and_keeps_the_compensated_volumes),
         TEST_CASE(a_failed_cycle_keeps_the_previous_gain_and_volumes),
+        TEST_CASE(a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

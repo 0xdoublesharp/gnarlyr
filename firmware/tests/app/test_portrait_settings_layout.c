@@ -574,6 +574,7 @@ static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(const cha
     store.settings.headset_hold_volume = true;
     hal_input_set_headset_hold_volume(true);
     CHECK(settings_store_save(&store));
+    CHECK(settings_store_save_buttons(&store, &store.settings));
     fake_hal_fail_internal_writes(failing_path);
 
     const MenuItem *reset = &grouped.buttons.items[BUTTON_ROW_RESET];
