@@ -529,6 +529,8 @@ void list_view_draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, i
     int inset = theme->metrics.scrollbar_inset;
     Rect track = {area.x + area.width - inset - theme->metrics.scrollbar_width, area.y + inset,
                   theme->metrics.scrollbar_width, area.height - 2 * inset};
+    canvas_fill_rect(canvas, track,
+                     color_between(theme->colors.background, theme->colors.scrollbar_thumb, 1, 2));
     int thumb_height = max_of(MIN_THUMB_HEIGHT, track.height * (count - hidden) / count);
     int thumb_top =
         track.y + (track.height - thumb_height) * min_of(view->top, hidden) / max_of(1, hidden);

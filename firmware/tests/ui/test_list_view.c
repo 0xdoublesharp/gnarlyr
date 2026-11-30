@@ -229,15 +229,139 @@ static void the_focus_is_a_lifted_fill_with_a_three_pixel_accent_bar(void)
     CHECK(ui_test_area_has_only(&canvas, flat, lifted));
 }
 
-static void the_scrollbar_thumb_sits_inset_without_a_track(void)
+enum {
+    TALL_LIST = 100,
+    BAR_X = TEST_SCREEN_WIDTH - 1 - 2,
+    TRACK_TOP = 1,
+    TRACK_END = TALL_LIST - 1
+};
+
+static const Rect TALL_AREA = {0, 0, TEST_SCREEN_WIDTH, TALL_LIST};
+static Color tall_pixels[TEST_SCREEN_WIDTH * TALL_LIST];
+
+static Color track_color(void)
+{
+    return color_between(TEST_THEME.colors.background, TEST_THEME.colors.scrollbar_thumb, 1, 2);
+}
+
+static Canvas scrollbar_at(int count, int top)
+{
+    ListView view = list_of(count);
+    view.top = top;
+    Canvas canvas = canvas_make(tall_pixels, TALL_AREA);
+    canvas_clear(&canvas, TEST_THEME.colors.background);
+    list_view_draw_scrollbar(&view, &canvas, TALL_AREA, count - view.visible_rows);
+    return canvas;
+}
+
+static int first_in_column(const Canvas *canvas, Color color)
+{
+    for (int y = 0; y < TALL_LIST; y++) {
+        if (canvas_pixel_at(canvas, BAR_X, y) == color) {
+            return y;
+        }
+    }
+    return -1;
+}
+
+static int count_in_column(const Canvas *canvas, Color color)
+{
+    int count = 0;
+    for (int y = 0; y < TALL_LIST; y++) {
+        count += canvas_pixel_at(canvas, BAR_X, y) == color ? 1 : 0;
+    }
+    return count;
+}
+
+static void the_test_bar_geometry_follows_the_theme_metrics(void)
+{
+    const ThemeMetrics *metrics = &TEST_THEME.metrics;
+    CHECK_EQUAL(TEST_SCREEN_WIDTH - metrics->scrollbar_inset - metrics->scrollbar_width, BAR_X);
+    CHECK_EQUAL(metrics->scrollbar_inset, TRACK_TOP);
+    CHECK_EQUAL(TALL_LIST - metrics->scrollbar_inset, TRACK_END);
+}
+
+static void the_scrollbar_track_and_thumb_sit_inside_the_inset(void)
 {
     Rect content = theme_content_area(&TEST_THEME);
     ListView long_list = list_of(10);
     Canvas canvas = ui_test_canvas();
     list_view_draw(&long_list, &canvas, content, 100);
-    Rect edge = {TEST_SCREEN_WIDTH - TEST_THEME.metrics.scrollbar_inset, content.y,
-                 TEST_THEME.metrics.scrollbar_inset, content.height};
+    int inset = TEST_THEME.metrics.scrollbar_inset;
+    Rect edge = {TEST_SCREEN_WIDTH - inset, content.y, inset, content.height};
     CHECK(ui_test_area_has_only(&canvas, edge, TEST_THEME.colors.background));
+    Rect track_end = {BAR_X, content.y + content.height - inset - 1, 1, 1};
+    CHECK(ui_test_area_has_only(&canvas, track_end, track_color()));
+}
+
+static void the_scrollbar_track_runs_the_height_of_the_list_behind_the_thumb(void)
+{
+    for (int top = 0; top <= 7; top += 7) {
+        Canvas canvas = scrollbar_at(10, top);
+        CHECK_EQUAL(TRACK_END - TRACK_TOP,
+                    count_in_column(&canvas, track_color()) +
+                        count_in_column(&canvas, TEST_THEME.colors.scrollbar_thumb));
+        CHECK_EQUAL(TEST_THEME.colors.background, canvas_pixel_at(&canvas, BAR_X, TRACK_TOP - 1));
+        CHECK_EQUAL(TEST_THEME.colors.background, canvas_pixel_at(&canvas, BAR_X, TRACK_END));
+    }
+}
+
+static void a_list_at_its_top_shows_track_only_below_the_thumb(void)
+{
+    Canvas canvas = scrollbar_at(10, 0);
+    CHECK_EQUAL(TRACK_TOP, first_in_column(&canvas, TEST_THEME.colors.scrollbar_thumb));
+    CHECK_EQUAL(track_color(), canvas_pixel_at(&canvas, BAR_X, TRACK_END - 1));
+}
+
+static void a_list_in_its_middle_shows_track_on_both_sides_of_the_thumb(void)
+{
+    Canvas canvas = scrollbar_at(10, 3);
+    CHECK_EQUAL(track_color(), canvas_pixel_at(&canvas, BAR_X, TRACK_TOP));
+    CHECK_EQUAL(track_color(), canvas_pixel_at(&canvas, BAR_X, TRACK_END - 1));
+}
+
+static void a_list_at_its_bottom_shows_track_only_above_the_thumb(void)
+{
+    Canvas canvas = scrollbar_at(10, 7);
+    CHECK_EQUAL(track_color(), canvas_pixel_at(&canvas, BAR_X, TRACK_TOP));
+    CHECK_EQUAL(TEST_THEME.colors.scrollbar_thumb, canvas_pixel_at(&canvas, BAR_X, TRACK_END - 1));
+}
+
+static void the_thumb_length_is_the_share_of_rows_shown(void)
+{
+    Canvas canvas = scrollbar_at(10, 0);
+    CHECK_EQUAL((TRACK_END - TRACK_TOP) * 3 / 10,
+                count_in_column(&canvas, TEST_THEME.colors.scrollbar_thumb));
+}
+
+static void the_thumb_moves_from_the_track_top_to_its_bottom(void)
+{
+    Color thumb = TEST_THEME.colors.scrollbar_thumb;
+    int length = (TRACK_END - TRACK_TOP) * 3 / 10;
+    Canvas canvas = scrollbar_at(10, 7);
+    CHECK_EQUAL(TRACK_END - length, first_in_column(&canvas, thumb));
+    canvas = scrollbar_at(10, 3);
+    CHECK_EQUAL(TRACK_TOP + (TRACK_END - TRACK_TOP - length) * 3 / 7,
+                first_in_column(&canvas, thumb));
+}
+
+static void a_very_long_list_keeps_a_visible_thumb(void)
+{
+    Canvas canvas = scrollbar_at(10000, 0);
+    CHECK(count_in_column(&canvas, TEST_THEME.colors.scrollbar_thumb) >=
+          2 * TEST_THEME.metrics.scrollbar_width);
+}
+
+static void a_list_that_fits_draws_no_scrollbar(void)
+{
+    ListView view = list_of(10);
+    list_view_fit_rows(&view, TALL_LIST / TEST_ROW_HEIGHT);
+    Canvas canvas = canvas_make(tall_pixels, TALL_AREA);
+    canvas_clear(&canvas, TEST_THEME.colors.background);
+    list_view_draw(&view, &canvas, TALL_AREA, 100);
+    Rect gutter = {BAR_X - 1, 0, TEST_SCREEN_WIDTH - BAR_X + 1, TALL_LIST};
+    CHECK(!ui_test_area_has_color(&canvas, gutter, track_color()));
+    CHECK(!ui_test_area_has_color(&canvas, gutter, TEST_THEME.colors.scrollbar_thumb));
 }
 
 static void a_row_that_opens_something_shows_a_chevron(void)
@@ -655,7 +779,16 @@ int main(void)
         TEST_CASE(the_selected_row_is_highlighted),
         TEST_CASE(the_scrollbar_appears_only_when_items_overflow),
         TEST_CASE(the_focus_is_a_lifted_fill_with_a_three_pixel_accent_bar),
-        TEST_CASE(the_scrollbar_thumb_sits_inset_without_a_track),
+        TEST_CASE(the_test_bar_geometry_follows_the_theme_metrics),
+        TEST_CASE(the_scrollbar_track_and_thumb_sit_inside_the_inset),
+        TEST_CASE(the_scrollbar_track_runs_the_height_of_the_list_behind_the_thumb),
+        TEST_CASE(a_list_at_its_top_shows_track_only_below_the_thumb),
+        TEST_CASE(a_list_in_its_middle_shows_track_on_both_sides_of_the_thumb),
+        TEST_CASE(a_list_at_its_bottom_shows_track_only_above_the_thumb),
+        TEST_CASE(the_thumb_length_is_the_share_of_rows_shown),
+        TEST_CASE(the_thumb_moves_from_the_track_top_to_its_bottom),
+        TEST_CASE(a_very_long_list_keeps_a_visible_thumb),
+        TEST_CASE(a_list_that_fits_draws_no_scrollbar),
         TEST_CASE(a_row_that_opens_something_shows_a_chevron),
         TEST_CASE(a_detail_is_drawn_in_the_secondary_color_at_the_right),
         TEST_CASE(a_long_detail_stops_at_its_maximum_width),
