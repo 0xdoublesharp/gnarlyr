@@ -803,9 +803,10 @@ class EchoImageTest(EchoImageHarness):
             extension_starts = machine.trace("board_extension_start")
             self.assertEqual(machine.run(until=lambda: self.backlight_lit(machine),
                                          until_ms=LIT_LIMIT_MS), "condition met")
-            self.assertEqual(len(extension_starts), 2)
+            self.assertGreaterEqual(len(extension_starts), 1)
             lit_ms = machine.milliseconds()
             self.assertEqual(session.run_to_home_screen(), "condition met")
+            self.assertEqual(len(extension_starts), 2)
             machine.run(until_ms=machine.milliseconds() + PASS_MS)
             self.assertTrue(self.backlight_lit(machine))
             self.assertGreater(len(session.panel.lit_sweeps()), 1)

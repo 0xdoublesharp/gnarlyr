@@ -26,6 +26,7 @@ PROMPT_DAC_ROW = 3
 MODES_ASK_ROWS_BELOW_CHARGE = 3
 SAFE_MILLIVOLTS = 3999
 PIN_SETTLE_MS = 3000
+UNPLUG_HOLD_MS = 2200
 
 
 class EchoImageTest(EchoImageHarness):
@@ -78,6 +79,7 @@ class EchoImageTest(EchoImageHarness):
             self.assertNotIn(name, machine.reached)
         machine.vbus = False
         self.pins_become(machine, (0, 0))
+        machine.run(until_ms=machine.milliseconds() + UNPLUG_HOLD_MS)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: len(asked) == 2,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),

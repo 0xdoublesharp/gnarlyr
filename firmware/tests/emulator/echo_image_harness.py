@@ -548,8 +548,6 @@ class EchoImageHarness(unittest.TestCase):
         machine.note("updater_check")
         polls = machine.trace("board_input_take_key_press")
         session.run_to_first_frame()
-        if not rest_in_waits:
-            machine.stub_symbol("board_profile_wait", lambda _: None)
         waits = []
 
         def waiting():
@@ -558,6 +556,8 @@ class EchoImageHarness(unittest.TestCase):
             if len(waits) > 1:
                 machine.stop("reached board_wait_for_key")
                 return
+            if not rest_in_waits:
+                machine.stub_symbol("board_profile_wait", lambda _: None)
             at = press_at_ms if press_at_ms is not None else waits[0] + KEY_PRESS_DELAY_MS
             machine.press_key(PLAY_KEY_ADC, delay_ms=at - waits[0])
             if late_ms:
