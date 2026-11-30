@@ -136,6 +136,7 @@ add_library(echo_device_logic STATIC
     equalizer.c
     equalizer_design.c
     exfat.c
+    exfat_bitmap.c
     exfat_list.c
     exfat_create.c
     fat.c
@@ -148,6 +149,7 @@ add_library(echo_device_logic STATIC
     fat_names.c
     fat_utf8.c
     fat_reserve.c
+    storage_reserve_entry.c
     alac_accel.c
     ape_accel.c
     flac_accel.c
@@ -221,11 +223,8 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     core1_control.c
     dac_eq.c
     dac_sequence.c
-    exfat_create.c
-    fat_create.c
     fat_layout.c
     fat_names.c
-    fat_reserve.c
     headset_dips.c
     headset_monitor.c
     headset_remote.c
