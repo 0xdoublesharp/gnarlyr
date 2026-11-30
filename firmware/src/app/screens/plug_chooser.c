@@ -20,7 +20,8 @@ enum {
     TURNED_WIDE = 13,
     TURNED_TALL = 8,
     STROKE_SHARE = 4,
-    BALANCE_STEP = 4
+    BALANCE_STEP = 4,
+    BATTERY_VISIBLE_WIDTH = 29
 };
 
 static const char CHECK_MARK[] = "\xE2\x9C\x93";
@@ -140,7 +141,14 @@ static int small_line(const Theme *theme)
 
 static bool title_in_body(const PlugChooser *chooser)
 {
-    return chooser->timed && theme_is_portrait(chooser->config.theme);
+    const Theme *theme = chooser->config.theme;
+    if (!theme_is_portrait(theme) || chooser->timed) {
+        return theme_is_portrait(theme);
+    }
+    int pad = theme->metrics.padding;
+    int room = theme->metrics.screen_width - 4 * pad - BATTERY_VISIBLE_WIDTH -
+               theme->metrics.status_icon_size;
+    return text_width(theme->fonts.header, chooser->config.title) > room;
 }
 
 static bool paused_in_header(const PlugChooser *chooser)
