@@ -17,6 +17,8 @@ from echo_emulator.power import DecoderLoad, PowerMeter
 
 CHARGE_PORT = 2
 CHARGE_PIN = 3
+DEBUG_EVENT_POWER = 10
+POWER_EVENT_CHARGE_PIN = 2
 LOW_CHARGE_ADC = 768
 FLICKER_PERIOD_MS = 1000
 CABLE_DROP_MS = 300
@@ -57,22 +59,13 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_low_battery_charge_keeps_a_steady_bolt_through_a_blinking_pin_and_cable_dropouts(self):
-        from unicorn.arm_const import UC_ARM_REG_R0
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         session = self.session(vbus_at_start=True)
         machine = session.machine
         machine.host_absent = True
         machine.power_key_released_at_ms = 0
         machine.adc_battery_value = LOW_CHARGE_ADC
-        original = machine.external_pin_levels
-
-        def pins(port):
-            value = original(port)
-            if port == CHARGE_PORT and machine.milliseconds() // (FLICKER_PERIOD_MS // 2) % 2 == 0:
-                value &= ~(1 << CHARGE_PIN)
-            return value
-
-        machine.external_pin_levels = pins
-        machine.note("hal_power_off")
+        pin_levels = set()
         observed = []
 
         def observe():
@@ -81,17 +74,26 @@ class EchoImageTest(EchoImageHarness):
                              battery >> 24 & 1))
 
         machine.hook_symbol("charge_art_observe", observe)
+
+        def power_event():
+            if machine.reg(UC_ARM_REG_R0) == DEBUG_EVENT_POWER:
+                pin_levels.add(bool(machine.reg(UC_ARM_REG_R1) & POWER_EVENT_CHARGE_PIN))
+
+        machine.hook_symbol("debug_loop_event", power_event)
         self.assertEqual("condition met",
                          machine.run(until=lambda: observed, until_ms=CHARGE_SCREEN_LIMIT_MS))
         start = machine.milliseconds()
 
         def drop_cable():
-            machine.vbus = machine.milliseconds() % FLICKER_PERIOD_MS >= CABLE_DROP_MS
+            now_ms = machine.milliseconds()
+            machine.vbus = now_ms % FLICKER_PERIOD_MS >= CABLE_DROP_MS
+            machine.charge_pin_low = now_ms // (FLICKER_PERIOD_MS // 2) % 2 == 0
             return False
 
         machine.run(until=drop_cable, until_ms=start + FLICKER_RUN_MS)
         machine.vbus = True
-        self.assertNotIn("hal_power_off", machine.reached)
+        self.assertEqual([], machine.panics)
+        self.assertEqual({False, True}, pin_levels)
         during = [row for row in observed if row[0] >= start]
         self.assertGreaterEqual(len(during), FLICKER_RUN_MS // 1000 * POLLS_PER_SECOND - 2)
         self.assertEqual({(1, 1)}, {(charging, cable) for _, _, charging, cable in during})

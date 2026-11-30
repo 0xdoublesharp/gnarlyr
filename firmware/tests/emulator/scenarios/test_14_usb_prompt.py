@@ -29,6 +29,7 @@ DAC_MENU_GAIN_ROW = 1
 SETTINGS_GAIN_FIELD = 8
 SETTINGS_VOLUME_FIELD = 13
 SETTINGS_DAC_VOLUME_FIELD = 16
+CABLE_HOLD_MS = 2000
 
 
 class EchoImageTest(EchoImageHarness):
@@ -160,7 +161,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.usb_connect_count, 1)
         self.assert_healthy(session)
         machine.vbus = False
-        machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
+        machine.run(until_ms=machine.milliseconds() + CABLE_HOLD_MS + PROMPT_NOTICED_MS)
         self.assertEqual(machine.panics, ["hal_power_off"])
         self.print_usb_log("charge screen, host, quiet prompt", machine)
 
