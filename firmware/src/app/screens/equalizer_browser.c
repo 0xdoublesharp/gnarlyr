@@ -105,52 +105,18 @@ static void update(void *context, uint32_t now_ms)
     refresh(browser);
 }
 
-static void draw_options(Canvas *canvas, const EqualizerBrowser *browser, Rect area)
-{
-    const ChoiceScreen *choice = &browser->choice;
-    const Theme *theme = choice->config.theme;
-    int height = theme->metrics.row_height;
-    int pad = theme->metrics.padding / 2;
-    int count = choice->model.count(choice);
-    int current = choice->config.current(choice->config.context);
-    for (int row = 0; row < choice->list.visible_rows; row++) {
-        int index = choice->list.top + row;
-        if (index >= count) {
-            break;
-        }
-        Rect bounds = {area.x, area.y + row * height, area.width, height};
-        bool selected = index == choice->list.selected;
-        if (selected) {
-            canvas_fill_rect(canvas, bounds, theme->colors.header_background);
-            canvas_fill_rect(
-                canvas, (Rect){bounds.x, bounds.y, theme->metrics.scrollbar_inset, bounds.height},
-                theme->colors.accent);
-        }
-        if (index == current) {
-            int edge = theme->metrics.scrollbar_width;
-            canvas_fill_rect(
-                canvas,
-                (Rect){bounds.x + bounds.width - edge, bounds.y + (height - edge) / 2, edge, edge},
-                theme->colors.success);
-        }
-        Rect text = {bounds.x + pad, bounds.y, bounds.width - 2 * pad, height};
-        label_draw(canvas,
-                   (TextStyle){theme->fonts.body,
-                               selected ? theme->colors.text : theme->colors.text_secondary, false},
-                   (Label){text, choice->model.label(choice, index)});
-    }
-}
-
 static void draw(void *context, Canvas *canvas)
 {
-    const EqualizerBrowser *browser = context;
+    EqualizerBrowser *browser = context;
     const Theme *theme = browser->config.choice.theme;
     EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
+    ListView *list = &browser->choice.list;
+    list_view_fit_rows(list, list_view_rows_in(list, layout.list.height));
     canvas_fill_rect(canvas,
                      (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
                      theme->colors.background);
     header_draw(canvas, theme, browser->choice.screen.title);
-    draw_options(canvas, browser, layout.list);
+    list_view_draw(list, canvas, layout.list, browser->choice.now_ms);
     const char *name = browser->choice.model.label(&browser->choice, browser->choice.list.selected);
     const Font *font = text_width(theme->fonts.title, name) <= layout.primary.width
                            ? theme->fonts.title
@@ -181,9 +147,7 @@ Screen *equalizer_browser_init(EqualizerBrowser *browser, EqualizerBrowserConfig
     screen->update = update;
     screen->draw = draw;
     screen->paints_every_pixel = true;
+    browser->choice.model.wraps = false;
     enter(browser, 0);
-    EqualizerPlotLayout layout = equalizer_plot_layout(config.choice.theme, (FooterHints){0}, true);
-    list_view_fit_rows(&browser->choice.list,
-                       layout.list.height / config.choice.theme->metrics.row_height);
     return screen;
 }

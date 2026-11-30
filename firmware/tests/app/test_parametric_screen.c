@@ -1,6 +1,7 @@
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
+#include "screen_snapshot.h"
 #include "screens/equalizer_plot.h"
 #include "screens/parametric_screen.h"
 
@@ -131,6 +132,56 @@ static void every_native_layout_draws_the_editor_and_graph(void)
             editor.screen.draw(&editor, &canvas);
             CHECK(editor.list.visible_rows > 0);
             CHECK(canvas_pixel_at(&canvas, 0, 0) != 0);
+        }
+    }
+}
+
+static bool scroll_thumb_drawn(const Canvas *canvas, const Theme *theme, Rect area)
+{
+    int x = area.x + area.width - theme->metrics.scrollbar_inset -
+            theme->metrics.scrollbar_width / 2 - 1;
+    for (int y = area.y; y < area.y + area.height; y++) {
+        if (canvas_pixel_at(canvas, x, y) == theme->colors.scrollbar_thumb) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar(void)
+{
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        start();
+        Theme theme = BOARD_THEME;
+        default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+        default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+        settings.parametric =
+            (ParametricEq){.count = 6,
+                           .filters = {{105, 70, -23, PARAMETRIC_LOW_SHELF, true},
+                                       {250, 70, 10, PARAMETRIC_PEAK, true},
+                                       {500, 70, 10, PARAMETRIC_PEAK, true},
+                                       {1000, 140, 62, PARAMETRIC_PEAK, true},
+                                       {4000, 70, 10, PARAMETRIC_PEAK, true},
+                                       {8000, 70, -10, PARAMETRIC_HIGH_SHELF, true}}};
+        ParametricScreenConfig config = editor.config;
+        config.theme = &theme;
+        parametric_screen_init(&editor, config);
+        editor.screen.enter(&editor, 0);
+        Rect area = equalizer_plot_layout(&theme, parametric_screen_hints(false), true).list;
+        int count = editor.model.count(&editor);
+        for (int step = 0; step <= count; step++) {
+            Canvas canvas = canvas_make(
+                pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            editor.screen.draw(&editor, &canvas);
+            CHECK(editor.list.visible_rows > 0 && editor.list.visible_rows < count);
+            CHECK(editor.list.visible_rows * list_view_row_height(&editor.list) <= area.height);
+            CHECK(editor.list.top <= editor.list.selected);
+            CHECK(editor.list.selected < editor.list.top + editor.list.visible_rows);
+            CHECK(scroll_thumb_drawn(&canvas, &theme, area));
+            if (step == 0) {
+                screen_snapshot_write(&canvas, "eq-parametric", layout);
+            }
+            key(KEY_VOLUME_UP);
         }
     }
 }
@@ -348,6 +399,7 @@ int main(void)
         TEST_CASE(every_native_layout_draws_the_editor_and_graph),
         TEST_CASE(adjusting_keeps_the_full_preamp_caption_visible_in_every_layout),
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
+        TEST_CASE(the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
