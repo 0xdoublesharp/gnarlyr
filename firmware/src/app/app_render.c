@@ -1,0 +1,724 @@
+#include "app_state.h"
+
+#include "core/clock_face.h"
+#include "core/deadline.h"
+#include "core/hash.h"
+#include "core/i18n.h"
+#include "core/seam.h"
+#include "core/string_builder.h"
+#include "debug_runner.h"
+#include "default_theme.h"
+#include "draw_profile.h"
+#include "frame_overlay.h"
+#include "gfx/text.h"
+#include "hal/audio.h"
+#include "hal/bluetooth.h"
+#include "hal/clock.h"
+#include "hal/display.h"
+#include "hal/power.h"
+#include "hal/system.h"
+#include "modules/modules.h"
+#include "screens/charge_screen.h"
+#include "ui/brand_mark.h"
+#include "ui/header.h"
+#include "ui/label.h"
+#include "wall_time.h"
+
+static const FadeTiming SPLASH_TIMINGS[] = {{.fade_ms = 300, .hold_ms = 200, .rising = true},
+                                            {.fade_ms = WIRE_BOOT_OPEN_MS, .rising = true}};
+static const FadeTiming GOODBYE_TIMINGS[] = {{.fade_ms = 600, .hold_ms = 400, .rising = false},
+                                             {.fade_ms = WIRE_BOOT_CLOSE_MS, .rising = false}};
+static _Alignas(uint32_t) Color strip_pixels[HAL_DISPLAY_WIDTH * BOARD_STRIP_HEIGHT];
+static uint32_t row_hashes[HAL_DISPLAY_LONG_SIDE];
+Theme notice_theme;
+
+typedef struct UsbStatusFrame {
+    AppUsbStatus status;
+    HalBattery battery;
+} UsbStatusFrame;
+
+typedef enum ViewChange {
+    VIEW_STILL,
+    VIEW_TIME,
+    VIEW_FULL
+} ViewChange;
+
+void app_apply_orientation(Orientation orientation)
+{
+    app.shown_orientation = orientation;
+    default_theme_set_orientation(&app.theme, orientation);
+    notice_theme = NOTICE_THEME;
+    default_theme_set_orientation(&notice_theme, orientation);
+    hal_display_set_rotation((HalDisplayRotation)orientation);
+    frame_diff_init(&app.frame_diff, row_hashes, app.theme.metrics.screen_height);
+}
+
+const Theme *app_board_theme(void)
+{
+    return hal_system_restart_pending() ? &notice_theme : &app.theme;
+}
+
+const Theme *app_theme(void)
+{
+    return app_board_theme();
+}
+
+bool app_fade_running(void)
+{
+    return app.saying_goodbye || !fade_finished(&app.splash, app.now_ms);
+}
+
+bool app_slide_running(void)
+{
+    return app.slide.active && !slide_finished(&app.slide, app.now_ms);
+}
+
+void app_start_fade(Fade *fade, const FadeTiming *timings, bool wire)
+{
+    const ScreenModuleEntry *entry = NULL;
+    if (wire && app.settings.settings.startup_animation) {
+        ScreenModule module = screen_modules_of(&app.screens, app_top_screen());
+        entry = screen_modules_use(&app.screens, module == SCREEN_MODULE_PLAYING
+                                                     ? module
+                                                     : screen_modules_playing(&app.screens));
+    }
+    app.wire_fade = entry != NULL;
+    app.wire_magic = entry != NULL ? entry->magic : 0;
+    fade_start(fade, app.now_ms, timings[app.wire_fade]);
+}
+
+void app_start_goodbye_fade(bool wire)
+{
+    app_start_fade(&app.goodbye, GOODBYE_TIMINGS, wire);
+}
+
+static bool draw_wire_fade(Canvas *canvas, const Fade *fade, const char *text)
+{
+    const PlayingModuleEntry *entry = hal_system_loaded_module();
+    if (!app.wire_fade || entry == NULL || entry->module.magic != app.wire_magic) {
+        return false;
+    }
+    entry->wire_boot(canvas, app_board_theme(), fade, text);
+    return true;
+}
+
+static void draw_fade(Canvas *canvas, const Fade *fade, const char *text, bool art)
+{
+    if (draw_wire_fade(canvas, fade, text)) {
+        return;
+    }
+    const Theme *theme = app_board_theme();
+    Rect screen = app_whole_screen();
+    uint8_t alpha = fade_alpha(fade, app.now_ms);
+    Color background = theme->colors.background;
+    TextStyle style = {.font = theme->fonts.title,
+                       .color = color_blend(background, theme->colors.text, alpha)};
+    Rect area = screen;
+    bool painted = art && theme_art_draw(theme, canvas, THEME_ART_SPLASH, screen);
+    if (!painted) {
+        canvas_fill_rect(canvas, screen, background);
+    }
+    if (art && !painted) {
+        SplashStack stack = board_splash_stack(theme, screen);
+        brand_mark_draw(canvas, (BrandMark){stack.mark, background,
+                                            (uint8_t)(alpha * UINT8_MAX / FADE_OPAQUE),
+                                            brand_mark_needs_tile(background)});
+        area = stack.label;
+    }
+    label_draw(canvas, style,
+               (Label){.area = label_centered_area(style.font, area, text), .text = text});
+}
+
+static bool draw_running_fade(Canvas *canvas)
+{
+    if (app.saying_goodbye) {
+        draw_fade(canvas, &app.goodbye, i18n_text(app.goodbye_text), false);
+        return true;
+    }
+    if (!fade_finished(&app.splash, app.now_ms)) {
+        draw_fade(canvas, &app.splash, board_splash_text(app_board_theme()), true);
+        return true;
+    }
+    return false;
+}
+
+static void draw_shifted(Screen *screen, Canvas *canvas, int x, Rect area)
+{
+    Canvas shifted = canvas_shifted(canvas, x, area);
+    if (!rect_is_empty(shifted.clip)) {
+        screen->draw(screen->context, &shifted);
+    }
+}
+
+static const Screen *shown_header_screen(const Screen *top)
+{
+    if (!app_slide_running() || slide_shows_arriving_title(&app.slide, app.now_ms)) {
+        return top;
+    }
+    return app.leaving;
+}
+
+static const char *header_title_of(const Screen *screen)
+{
+    return screen->untitled_header ? NULL : screen->title;
+}
+
+static void draw_slide(Canvas *canvas, Screen *arriving)
+{
+    Screen *leaving = app.leaving;
+    const Theme *theme = app_board_theme();
+    bool whole = arriving->full_screen || leaving->full_screen;
+    Rect area = whole ? app_whole_screen() : theme_content_area(theme);
+    int width = app.theme.metrics.screen_width;
+    draw_shifted(leaving, canvas, slide_leaving_x(&app.slide, app.now_ms, width), area);
+    draw_shifted(arriving, canvas, slide_arriving_x(&app.slide, app.now_ms, width), area);
+    if (!whole) {
+        header_draw(canvas, theme, header_title_of(shown_header_screen(arriving)));
+    }
+}
+
+static StatusBarState shown_status_bar(const AppState *state, const Screen *screen)
+{
+    StatusBarState bar = state->status_bar;
+    const Screen *titled = shown_header_screen(screen);
+    const char *title = header_title_of(titled);
+    if (title != NULL) {
+        bar.title_width = titled->header_title_width != 0
+                              ? titled->header_title_width
+                              : text_width(app_board_theme()->fonts.header, title);
+    }
+    if (screen == &app.screens.now_playing.screen) {
+        bar.playback = STATUS_PLAYBACK_NONE;
+    }
+    bar.hides_charging = screen->hides_charging;
+    if (screen->header_status != NULL) {
+        bar.position = screen->header_status;
+    }
+    bar.logo = true;
+    return bar;
+}
+
+static void publish_header_room(uint32_t now_ms)
+{
+    Screen *screen = app_top_screen();
+    Theme *theme = hal_system_restart_pending() ? &notice_theme : &app.theme;
+    StatusBarState bar = shown_status_bar(&app, screen);
+    Rect area = status_bar_title_area(theme, &bar);
+    area.height -= 1;
+    int shift = 0;
+    if (!app_slide_running() && !screen->full_screen && bar.title_width > area.width) {
+        shift = marquee_offset_in(theme->marquee, bar.title_width, area,
+                                  now_ms - app.power.last_activity_ms);
+    }
+    theme->header_room =
+        (HeaderRoom){(int16_t)area.x, (int16_t)(area.x + area.width), (int16_t)shift};
+}
+
+void app_draw_frame(void *context, Canvas *canvas)
+{
+    const AppState *state = context;
+    if (draw_running_fade(canvas)) {
+        return;
+    }
+    Screen *screen = screen_stack_top(&state->stack);
+    if (app_slide_running()) {
+        draw_slide(canvas, screen);
+    } else {
+        screen->draw(screen->context, canvas);
+    }
+    if (!screen->full_screen && canvas->clip.y < app_board_theme()->metrics.header_height) {
+        status_bar_draw(canvas, app_board_theme(), shown_status_bar(state, screen));
+    }
+    toast_draw(&state->toast, canvas, app_board_theme());
+#ifdef ECHO_DEBUG_LOOP
+    if (state->options.show_frame_time) {
+        FrameBreakdown breakdown = {
+            .total_us = frame_stats_average_us(&state->frame_stats),
+            .update_us = frame_stats_average_us(&state->update_stats),
+            .draw_us = frame_stats_average_us(&state->draw_stats),
+            .send_us = frame_stats_average_us(&state->send_stats),
+        };
+        frame_overlay_draw(canvas, app_board_theme(), breakdown, hal_audio_stats());
+    }
+#endif
+}
+
+static void write_to_display(void *context, Rect area, const Color *pixels)
+{
+    (void)context;
+    Rect changed;
+    uint32_t audio_started_us = hal_clock_microseconds();
+    hal_audio_service();
+    hal_bluetooth_service();
+    uint32_t hash_started_us = hal_clock_microseconds();
+    draw_profile_add(DRAW_PART_AUDIO, hash_started_us - audio_started_us);
+    bool any_changed = frame_diff_changed(&app.frame_diff, area, pixels, &changed);
+    draw_profile_add(DRAW_PART_HASH, hal_clock_microseconds() - hash_started_us);
+    if (!any_changed) {
+        return;
+    }
+    app.frame_sent = true;
+    const Color *first_row = pixels + (size_t)(changed.y - area.y) * (size_t)area.width;
+    uint32_t started_us = hal_clock_microseconds();
+    hal_display_write(changed.x, changed.y, changed.width, changed.height, first_row);
+    app.send_us += hal_clock_microseconds() - started_us;
+}
+
+static StatusPlayback playback_of(PlayerState state)
+{
+    switch (state) {
+    case PLAYER_PLAYING:
+        return STATUS_PLAYBACK_PLAYING;
+    case PLAYER_PAUSED:
+        return STATUS_PLAYBACK_PAUSED;
+    case PLAYER_IDLE:
+        return STATUS_PLAYBACK_NONE;
+    }
+    return STATUS_PLAYBACK_NONE;
+}
+
+static StatusBluetooth bluetooth_of(const BluetoothLink *link)
+{
+    if (!link->saved.enabled) {
+        return STATUS_BLUETOOTH_OFF;
+    }
+    return link->connected ? STATUS_BLUETOOTH_CONNECTED : STATUS_BLUETOOTH_ON;
+}
+
+static const char *battery_text(HalBattery battery)
+{
+    if (!app.settings.settings.battery_percent) {
+        return NULL;
+    }
+    const BatteryEstimate *estimate = &app.settings.battery;
+    status_bar_battery_text(app_board_theme(), app.battery_text,
+                            (StatusBatteryText){.percent = battery.percent,
+                                                .minutes = estimate->show_time && !battery.usb_power
+                                                               ? estimate->shown_minutes
+                                                               : 0,
+                                                .hours = estimate->shown_hours});
+    return app.battery_text;
+}
+
+static const char *clock_text(void)
+{
+    WallNow now = wall_time_now();
+    if (!now.known) {
+        return NULL;
+    }
+    StringBuilder builder = string_builder_make(app.clock_text, sizeof app.clock_text);
+    clock_face_text(&builder, clock_face(now.local_s, wall_time_24h(&app.settings.settings)));
+    return app.clock_text;
+}
+
+static StatusBarState current_status_bar(void)
+{
+    HalBattery battery = hal_power_battery();
+    PlayerStatus status = player_status(&app.player);
+    uint8_t items = app.settings.settings.status_items;
+    StringBuilder volume = string_builder_make(app.volume_text, sizeof app.volume_text);
+    string_builder_append_unsigned(&volume, status.volume);
+    StringBuilder position = string_builder_make(app.position_text, sizeof app.position_text);
+    status_bar_position_text(&position,
+                             (StatusQueuePosition){status.place.number, status.place.total, NULL});
+    return (StatusBarState){
+        .playback = (uint8_t)playback_of(status.state),
+        .bluetooth = (uint8_t)bluetooth_of(&app.bluetooth),
+        .battery_known = battery.known,
+        .battery_percent = battery.percent,
+        .usb_power = battery.usb_power,
+        .charging = battery.charging,
+        .charging_off = battery.charge_disabled,
+        .locked = app.lock.locked,
+        .shuffle = (uint8_t)status.shuffle,
+        .percent = battery_text(battery),
+        .clock = clock_text(),
+        .volume = (items & SETTINGS_STATUS_VOLUME) != 0 ? app.volume_text : NULL,
+        .position = (items & SETTINGS_STATUS_POSITION) != 0 && status.place.total > 0
+                        ? app.position_text
+                        : NULL,
+        .repeat = (items & SETTINGS_STATUS_REPEAT) != 0 ? (uint8_t)status.repeat : 0,
+        .segmented = (items & SETTINGS_STATUS_SEGMENTED) != 0,
+    };
+}
+
+static StripRenderer frame_renderer(Rect area, bool drawer_paints_everything)
+{
+    return (StripRenderer){
+        .strip_pixels = strip_pixels,
+        .area = area,
+        .strip_height = (int)(sizeof strip_pixels / sizeof strip_pixels[0]) / area.width,
+        .background = BOARD_THEME.colors.background,
+        .drawer_paints_everything = drawer_paints_everything,
+    };
+}
+
+void app_render(FrameDrawer drawer, bool drawer_paints_everything)
+{
+    StripRenderer renderer = frame_renderer(app_whole_screen(), drawer_paints_everything);
+    FrameSink sink = {.write = write_to_display, .context = NULL};
+    for (int band = 0; band <= MARQUEE_BAND_COUNT; band++) {
+        bool full = band == MARQUEE_BAND_COUNT;
+        if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
+            if (!full) {
+                renderer.area.y = app.bands[band].y;
+                renderer.area.height = app.bands[band].height;
+            }
+            strip_renderer_render(&renderer, drawer, sink);
+        }
+    }
+    hal_display_present();
+}
+
+static void send_motion(void *context, Rect area, const Color *pixels)
+{
+    (void)context;
+    hal_audio_service();
+    hal_bluetooth_service();
+    hal_display_write(area.x, area.y, area.width, area.height, pixels);
+}
+
+static void render_area(Rect area, FrameDrawer drawer)
+{
+    StripRenderer renderer = frame_renderer(area, false);
+    strip_renderer_render(&renderer, drawer, (FrameSink){.write = send_motion, .context = NULL});
+    hal_display_present();
+}
+
+static bool same_area(Rect first, Rect second)
+{
+    return first.x == second.x && first.y == second.y && first.width == second.width &&
+           first.height == second.height;
+}
+
+static void mask_motion(const void *owner)
+{
+    Rect area = wire_motion_shown(&app.motion, owner) ? app.motion.area : (Rect){0, 0, 0, 0};
+    if (!same_area(area, app.frame_diff.masked)) {
+        frame_diff_mask(&app.frame_diff, area);
+        app.render_wanted = true;
+    }
+}
+
+void app_compose_toast(void)
+{
+    uint32_t shown = app.toast.visible ? app.toast.until_ms | 1u : 0;
+    if (shown != app.toast_composed) {
+        app.toast_composed = shown;
+        frame_diff_mask(&app.frame_diff, app.frame_diff.masked);
+    }
+}
+
+void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t now_ms)
+{
+    NowPlayingScreen *playing = &app.screens.now_playing;
+    if (owner == &playing->screen &&
+        settings_now_playing_style(&app.settings.settings) != NOW_PLAYING_COVER &&
+        app_now_playing_owned() && playing->config.cassette_animate != NULL) {
+        app.render_wanted |= playing->config.cassette_animate(playing, &app.frame_diff, visible);
+        return;
+    }
+    bool due = visible && app.motion.owner == owner && wire_motion_due(&app.motion, now_ms);
+    if (due) {
+        wire_motion_tick(&app.motion, now_ms);
+    }
+    mask_motion(visible ? owner : NULL);
+    if (!due) {
+        return;
+    }
+    if (rect_is_empty(app.motion.area)) {
+        app.render_wanted = true;
+    } else {
+        render_area(app.motion.area, drawer);
+    }
+}
+
+static void render_frame(void)
+{
+    uint32_t started_us = hal_clock_microseconds();
+    app.send_us = 0;
+    app.status_bar = current_status_bar();
+    publish_header_room(app.now_ms);
+    bool screen_paints =
+        app_top_screen()->paints_every_pixel && !app_fade_running() && !app_slide_running();
+    app_render((FrameDrawer){.draw = app_draw_frame, .context = &app}, screen_paints);
+    uint32_t render_us = hal_clock_microseconds() - started_us;
+    frame_stats_record(&app.send_stats, app.send_us);
+    frame_stats_record(&app.draw_stats, render_us - app.send_us);
+    draw_profile_finish_frame();
+}
+
+static void draw_notice(void *context, Canvas *canvas)
+{
+    Screen *screen = context;
+    screen->draw(screen->context, canvas);
+}
+
+void app_animate_notice(void)
+{
+    FrameDrawer drawer = {.draw = draw_notice, .context = &app.notice.screen};
+    app_animate(drawer, &app.notice, app.display_on, hal_clock_milliseconds());
+}
+
+void app_show_working_notice(StringId title, const char *message, WireShape shape)
+{
+    wire_motion_run(&app.motion, &app.notice, shape, hal_clock_milliseconds());
+    app_show_notice(i18n_text(title), message);
+}
+
+void app_frame_debug_screenshot(DebugScreenshot *shot)
+{
+    app_top_owned(app.now_ms);
+    shot->renderer = frame_renderer(app_whole_screen(), false);
+    shot->drawer = (FrameDrawer){.draw = app_draw_frame, .context = &app};
+    app.status_bar = current_status_bar();
+}
+
+static uint32_t view_stamp(uint32_t *position)
+{
+    PlayerStatus status = player_status(&app.player);
+    HalBattery battery = hal_power_battery();
+    WallNow wall = wall_time_now();
+    const NowPlayingScreen *now_playing = &app.screens.now_playing;
+    uint32_t since = app.now_ms - now_playing->feedback_started_ms;
+    const uint32_t values[] = {
+        (uint32_t)status.state,
+        status.has_track,
+        status.track,
+        status.duration_ms,
+        status.volume,
+        (uint32_t)status.shuffle,
+        (uint32_t)status.repeat,
+        status.ab_repeat,
+        status.place.number,
+        status.place.total,
+        app.settings.settings.status_items | (uint32_t)app.settings.settings.battery_percent << 8,
+        battery.known,
+        battery.percent | (uint32_t)app.settings.battery.shown_minutes << 8 |
+            (uint32_t)app.settings.battery.shown_hours << 24,
+        battery.charging,
+        battery.charge_disabled,
+        battery.usb_power,
+        (uint32_t)bluetooth_of(&app.bluetooth),
+        app.lock.locked,
+        app.toast.visible,
+        app.toast.until_ms,
+        app.themes.active,
+        (uint32_t)now_playing->feedback << 3 | (uint32_t)(since < NOW_PLAYING_BADGE_MS) << 2 |
+            (uint32_t)(since < NOW_PLAYING_VOLUME_FEEDBACK_MS) << 1 |
+            (!deadline_elapsed(app.now_ms, now_playing->repeat_feedback_ms, NOW_PLAYING_BADGE_MS)),
+        wall.known ? wall.local_s / APP_VIEW_STAMP_MINUTE_S : 0,
+    };
+    *position = status.position_ms / APP_VIEW_STAMP_POSITION_MS;
+    return hash_update(HASH_START, values, sizeof values);
+}
+
+__attribute__((noinline)) static ViewChange view_changed(uint32_t now_ms)
+{
+    if (app.view_stamp_known &&
+        !deadline_elapsed(now_ms, app.view_checked_ms, APP_VIEW_STAMP_CHECK_MS)) {
+        return VIEW_STILL;
+    }
+    uint32_t position;
+    uint32_t stamp = view_stamp(&position);
+    ViewChange change = VIEW_STILL;
+    if (app.view_stamp_known) {
+        if (stamp != app.view_stamp) {
+            change = VIEW_FULL;
+        } else if (position != app.view_position && app.bands[MARQUEE_BAND_TIME].height > 0) {
+            change = VIEW_TIME;
+        }
+    }
+    app.view_position = position;
+    app.view_stamp_known = true;
+    app.view_stamp = stamp;
+    app.view_checked_ms = now_ms;
+    return change;
+}
+
+static bool marquee_step_reached(uint32_t now_ms)
+{
+    if (!app.marquee_due || !deadline_reached(now_ms, app.marquee_due_ms)) {
+        return false;
+    }
+    app.marquee_due = false;
+    return true;
+}
+
+static void follow_marquees(uint32_t now_ms)
+{
+    uint32_t wait_ms = marquee_watch_wait_ms();
+    app.marquee_due = wait_ms != MARQUEE_STILL;
+    app.marquee_due_ms = now_ms + wait_ms;
+    for (int band = 0; band < MARQUEE_BAND_COUNT; band++) {
+        app.bands[band] = marquee_watch_band((MarqueeBand)band);
+    }
+}
+
+static uint8_t bands_for(bool stepped, bool timed)
+{
+    if (stepped && app.bands[MARQUEE_BAND_TEXT].height <= 0) {
+        return 0;
+    }
+    return (uint8_t)(stepped << MARQUEE_BAND_TEXT | timed << MARQUEE_BAND_TIME |
+                     timed << MARQUEE_BAND_TAPE);
+}
+
+static bool playback_view_rests(void)
+{
+    const Screen *screen = app_top_screen();
+    const AppScreens *screens = &app.screens;
+    const SettingsScreens *settings = &screens->modules.settings.settings;
+    return (uintptr_t)screen - (uintptr_t)&screens->browse < sizeof screens->browse ||
+           (screen == &screens->home.screen && !screens->home_art.cycling) ||
+           screen == &screens->music.screen || screen == &settings->menu.screen ||
+           screen == &settings->group_menu.screen ||
+           (screen == &screens->modules.views.mixtapes.screen && !app_mixtape_busy());
+}
+
+void app_render_when_due(uint32_t now_ms, uint32_t started_us)
+{
+    if (!app.display_on) {
+        return;
+    }
+    if (app.screens.now_playing.scrub.active) {
+        app.pacer.fast_frames = 0;
+    }
+    ViewChange change = view_changed(now_ms);
+    bool stepped = marquee_step_reached(now_ms);
+    bool urgent =
+        app.render_urgent || app.light_after_frame || app_fade_running() || app_slide_running();
+    bool quiet = !app.render_wanted && !urgent && app.pacer.fast_frames == 0;
+    uint8_t mask = quiet && change != VIEW_FULL ? bands_for(stepped, change == VIEW_TIME) : 0;
+    app.render_wanted |= change != VIEW_STILL || stepped;
+    if (!frame_pacer_due(&app.pacer, now_ms, urgent || app.render_wanted) ||
+        (quiet && !app.render_wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
+         app.player.state == PLAYER_PLAYING && playback_view_rests())) {
+        return;
+    }
+    app.render_urgent = false;
+    app.render_wanted = false;
+    frame_stats_record(&app.update_stats, hal_clock_microseconds() - started_us);
+    app.frame_sent = false;
+    app.band_mask = app_top_owned(now_ms) ? mask : 0;
+    marquee_watch_start();
+    render_frame();
+    app.band_mask = 0;
+    NowPlayingScreen *now_playing = &app.screens.now_playing;
+    if (now_playing->scrub.active && app_top_screen() == &now_playing->screen) {
+        now_playing->scrub.shown_ms = now_playing->scrub.target_ms;
+    }
+    follow_marquees(now_ms);
+    frame_pacer_done(&app.pacer, now_ms, app.frame_sent, urgent);
+    app_light_after_first_frame();
+    frame_stats_record(&app.frame_stats, hal_clock_microseconds() - started_us);
+    debug_runner_frame(
+        (DebugFrameSources){&app.frame_stats, &app.update_stats, &app.draw_stats, &app.send_stats});
+}
+
+bool app_theme_pack_active(void)
+{
+    return app.themes.active;
+}
+
+static void draw_usb_status(void *context, Canvas *canvas)
+{
+    const UsbStatusFrame *frame = context;
+    AppUsbRenderer draw = app.usb_renderer;
+    if (draw == NULL) {
+        draw = usb_screen_draw_fallback;
+    }
+    draw(canvas, app_board_theme(), frame->battery, frame->status);
+}
+
+CORE_SEAM void app_set_usb_renderer(AppUsbRenderer renderer)
+{
+    app.usb_renderer = renderer;
+}
+
+CORE_SEAM void app_show_usb_status(AppUsbStatus status)
+{
+    UsbStatusFrame frame = {.status = status, .battery = hal_power_battery()};
+    if (!app.display_on) {
+        app_set_display(true);
+    }
+    bool themed = app.themes.active;
+    app_render((FrameDrawer){.draw = draw_usb_status, .context = &frame}, false);
+    if (themed && !app.themes.active) {
+        app_render((FrameDrawer){.draw = draw_usb_status, .context = &frame}, false);
+    }
+    app_light_after_first_frame();
+}
+
+CORE_SEAM void app_show_usb_area(AppUsbStatus status, Rect area)
+{
+    UsbStatusFrame frame = {.status = status, .battery = hal_power_battery()};
+    render_area(area, (FrameDrawer){.draw = draw_usb_status, .context = &frame});
+    frame_diff_mask(&app.frame_diff, area);
+    frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});
+}
+
+CORE_SEAM void app_show_notice(const char *title, const char *message)
+{
+    bool working = app.motion.running && app.motion.owner == &app.notice;
+    if (working) {
+        wire_motion_tick(&app.motion, hal_clock_milliseconds());
+    }
+    StringBuilder copy = string_builder_make(app.notice_message, sizeof app.notice_message);
+    string_builder_append(&copy, message != NULL ? message : "");
+    MessageConfig config = {.title = title,
+                            .message = app.notice_message,
+                            .theme = &notice_theme,
+                            .motion = working ? &app.motion : NULL};
+    Screen *screen = message_screen_init(&app.notice, config);
+    if (!app.display_on) {
+        app_set_display(true);
+    }
+    app_render((FrameDrawer){.draw = draw_notice, .context = screen}, false);
+    app_light_after_first_frame();
+}
+
+CORE_SEAM void app_show_splash(void)
+{
+    app.now_ms = hal_clock_milliseconds();
+    app.power.last_activity_ms = app.now_ms;
+    app_start_fade(&app.splash, SPLASH_TIMINGS, app.light_after_frame && !app.charging);
+}
+
+void app_draw_start(void)
+{
+    if (app.charging) {
+        app_light_charge_screen();
+        app_charge_step(hal_clock_milliseconds());
+    } else {
+        app_render_when_due(hal_clock_milliseconds(), hal_clock_microseconds());
+    }
+}
+
+const FrameStats *app_frame_stats(void)
+{
+    return &app.frame_stats;
+}
+
+DebugFrameSources app_debug_frame_sources(void)
+{
+    return (DebugFrameSources){&app.frame_stats, &app.update_stats, &app.draw_stats,
+                               &app.send_stats};
+}
+
+uint16_t app_status_items(void)
+{
+    StatusBarState bar = shown_status_bar(&app, app_top_screen());
+    return status_bar_items(app_board_theme(), &bar);
+}
+
+Rect app_status_item_area(uint16_t item)
+{
+    StatusBarState bar = shown_status_bar(&app, app_top_screen());
+    return status_bar_item_area(app_board_theme(), &bar, item);
+}
+
+Rect app_header_title_area(void)
+{
+    return header_title_bounds(app_board_theme());
+}

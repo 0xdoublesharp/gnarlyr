@@ -1,6 +1,9 @@
 add_library(echo_app STATIC
     ab_repeat.c
     app.c
+    app_input.c
+    app_power.c
+    app_render.c
     standby.c
     cassette_art.c
     modules/listening_module.c

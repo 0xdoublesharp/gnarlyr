@@ -485,3 +485,29 @@ int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path
     }
     return 0;
 }
+
+static Screen *take_slot(Screen **slot)
+{
+    Screen *destination = *slot;
+    *slot = NULL;
+    return destination;
+}
+
+Screen *app_screens_take_destination(AppScreens *screens, const Screen *top)
+{
+    if ((screens->bound_modules & (1u << SCREEN_MODULE_VIEWS)) != 0 &&
+        screens->modules.views.mixtapes.destination != NULL) {
+        return take_slot(&screens->modules.views.mixtapes.destination);
+    }
+    MomentsScreen *moments = &screens->modules.listening.moments;
+    if (top == &moments->screen && moments->destination != NULL) {
+        return take_slot(&moments->destination);
+    }
+    if (top == &screens->now_playing.screen && screens->now_playing.destination != NULL) {
+        return take_slot(&screens->now_playing.destination);
+    }
+    if (screens->shortcut_destination != NULL) {
+        return take_slot(&screens->shortcut_destination);
+    }
+    return NULL;
+}
