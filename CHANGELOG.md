@@ -2,7 +2,7 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
-## [1.0.0-beta.6] - Unreleased
+## [1.0.0-beta.6] - 2026-11-30
 
 Full diff in [PR #74](https://github.com/0xdoublesharp/gnarlyr/pull/74).
 
@@ -95,6 +95,7 @@ Alpha for end-to-end Companion testing. See the [alpha.2 release notes].
 
 - Published the first alpha for testing Companion’s first-install and update workflows on the full-size ECHO. The release included both firmware images, matching source, and checksums.
 
+[1.0.0-beta.6]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.5...v1.0.0-beta.6
 [1.0.0-beta.5]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.4...v1.0.0-beta.5
 [1.0.0-beta.4]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.3...v1.0.0-beta.4
 [1.0.0-beta.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.2...v1.0.0-beta.3

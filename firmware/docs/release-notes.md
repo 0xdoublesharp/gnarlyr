@@ -2,7 +2,7 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
-## 1.0.0-beta.6 (unreleased)
+## 1.0.0-beta.6 (public beta)
 
 Full diff in [PR #74](https://github.com/0xdoublesharp/gnarlyr/pull/74).
 
