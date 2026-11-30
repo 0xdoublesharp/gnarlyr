@@ -542,11 +542,13 @@ static void a_new_build_backs_up_what_the_previous_build_left(void)
 
 static int busy_calls;
 static bool listed_before_busy;
+static bool busy_restoring;
 
-static void fake_busy(void *context)
+static void fake_busy(void *context, bool restoring)
 {
     (void)context;
     busy_calls++;
+    busy_restoring = restoring;
     listed_before_busy = find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) != NULL;
 }
 
@@ -568,8 +570,22 @@ static void a_build_change_announces_its_work_before_the_backup(void)
     settings_file("", 1);
     CHECK(user_state_run(&io, "build-two", true));
     CHECK_EQUAL(1, busy_calls);
+    CHECK(!busy_restoring);
     CHECK(!listed_before_busy);
     CHECK(find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) != NULL);
+}
+
+static void a_restore_request_announces_a_restore(void)
+{
+    reset();
+    UserStateIo io = announcing_io();
+    settings_file("", 1);
+    CHECK(user_state_backup(&IO, "build-one"));
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-one", 1, mark->bytes);
+    CHECK(user_state_run(&io, "build-one", false));
+    CHECK_EQUAL(1, busy_calls);
+    CHECK(busy_restoring);
 }
 
 static void a_run_with_nothing_to_copy_announces_nothing(void)
@@ -694,6 +710,7 @@ int main(void)
         TEST_CASE(a_first_run_only_writes_the_mark),
         TEST_CASE(a_build_change_announces_its_work_before_the_backup),
         TEST_CASE(a_run_with_nothing_to_copy_announces_nothing),
+        TEST_CASE(a_restore_request_announces_a_restore),
         TEST_CASE(a_failed_backup_keeps_the_previous_build_mark_for_a_retry),
         TEST_CASE(a_pass_without_a_new_build_or_a_request_touches_nothing),
         TEST_CASE(a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark),

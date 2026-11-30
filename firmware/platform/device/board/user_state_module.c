@@ -39,11 +39,14 @@ static void attach_saved_language(void)
     (void)language_load(code);
 }
 
-static void show_saving(void *context)
+static void show_saving(void *context, bool restoring)
 {
     (void)context;
-    attach_saved_language();
-    app_show_notice(i18n_text(STR_UPDATE), i18n_text(STR_UPDATE_SAVING_SETTINGS));
+    if (!i18n_attached()) {
+        attach_saved_language();
+    }
+    app_show_notice(i18n_text(restoring ? STR_RESTORE_BACKUP : STR_UPDATE),
+                    i18n_text(restoring ? STR_RESTORING_SETTINGS : STR_UPDATE_SAVING_SETTINGS));
 }
 
 CORE_SEAM bool user_state_module_settle(UsbShared *shared)

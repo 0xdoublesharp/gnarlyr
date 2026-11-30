@@ -5403,13 +5403,16 @@ static void a_new_firmware_refreshes_artwork_without_rescanning_tracks(void)
     step();
     CHECK(fake_hal_dir_open_count() > walks_before);
     CHECK_EQUAL(scans_before, fake_hal_scratch_borrow_count());
-    CHECK(music_check_firmware_is_new());
+    CHECK(!music_check_firmware_is_new());
+    CHECK(music_check_covers_pending());
+    int walks_checked = fake_hal_dir_open_count();
     restart_app();
     step();
     wait_ms(3000);
     CHECK(fake_hal_covers_writes() > covers_before);
-    CHECK(!music_check_firmware_is_new());
+    CHECK(!music_check_covers_pending());
     int walks_after = fake_hal_dir_open_count();
+    CHECK_EQUAL(walks_checked, walks_after);
     restart_app();
     step();
     CHECK_EQUAL(walks_after, fake_hal_dir_open_count());

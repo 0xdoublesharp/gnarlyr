@@ -61,7 +61,7 @@ typedef struct UserStateIo {
     void *context;
     uint8_t *buffer;
     uint32_t buffer_bytes;
-    void (*busy)(void *context);
+    void (*busy)(void *context, bool restoring);
 } UserStateIo;
 
 typedef struct UserStateList {
