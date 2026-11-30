@@ -124,6 +124,38 @@ static void a_full_queue_drops_new_transitions(void)
     check_empty(&scanner);
 }
 
+static void a_dropped_release_when_the_queue_is_full_is_replayed_when_the_queue_drains(void)
+{
+    KeyScanner scanner = armed_scanner();
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY - 1; index++) {
+        settle(&scanner, (index % 2 == 0) ? PLAY : 0, 100 + index * 20);
+    }
+    settle(&scanner, PLAY | POWER, 500);
+    settle(&scanner, 0, 1000);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    check_next(&scanner, KEY_PLAY, false, 1005);
+    check_next(&scanner, KEY_POWER, false, 1005);
+    check_empty(&scanner);
+}
+
+static void a_dropped_press_when_the_queue_is_full_does_not_emit_a_spurious_release(void)
+{
+    KeyScanner scanner = armed_scanner();
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        settle(&scanner, (index % 2 == 0) ? PLAY : 0, 100 + index * 20);
+    }
+    settle(&scanner, 1u << KEY_MENU, 1000);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    settle(&scanner, 0, 1100);
+    check_empty(&scanner);
+}
+
 static void a_reading_passing_through_another_key_on_release_is_not_a_press(void)
 {
     KeyScanner scanner = armed_scanner();
@@ -255,6 +287,8 @@ int main(void)
         TEST_CASE(power_held_from_switch_on_is_ignored_until_released),
         TEST_CASE(ladder_keys_work_while_the_switch_on_power_press_is_held),
         TEST_CASE(a_full_queue_drops_new_transitions),
+        TEST_CASE(a_dropped_release_when_the_queue_is_full_is_replayed_when_the_queue_drains),
+        TEST_CASE(a_dropped_press_when_the_queue_is_full_does_not_emit_a_spurious_release),
         TEST_CASE(the_owners_play_then_vol_down_is_a_play_release_and_vol_down_press_at_once),
         TEST_CASE(an_idle_reading_between_play_and_volume_releases_play_first),
         TEST_CASE(a_play_press_under_a_held_volume_key_is_invisible),

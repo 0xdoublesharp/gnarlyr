@@ -170,12 +170,12 @@ bool hal_input_next_transition(HalKeyTransition *transition)
 
 bool hal_input_waiting(void)
 {
-    return scanner.count != 0;
+    return key_scanner_pending(&scanner);
 }
 
 bool board_input_pending(void)
 {
-    return scanner.count != 0 || headset.remote.count != 0;
+    return key_scanner_pending(&scanner) || headset.remote.count != 0;
 }
 
 bool hal_input_next_headset_command(HalHeadsetCommand *command)

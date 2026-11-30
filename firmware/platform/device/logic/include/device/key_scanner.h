@@ -15,12 +15,19 @@ typedef struct KeyScanner {
     uint8_t last_sample;
     uint8_t run;
     uint8_t stable;
+    uint8_t reported;
     bool power_armed;
     uint8_t head;
     uint8_t count;
+    uint32_t last_time_ms;
     HalKeyTransition queue[KEY_SCANNER_QUEUE_CAPACITY];
 } KeyScanner;
 
 void key_scanner_init(KeyScanner *scanner);
 void key_scanner_sample(KeyScanner *scanner, uint8_t pressed_mask, uint32_t time_ms);
 bool key_scanner_next(KeyScanner *scanner, HalKeyTransition *transition);
+
+static inline bool key_scanner_pending(const KeyScanner *scanner)
+{
+    return scanner->count != 0 || (scanner->reported & ~scanner->stable) != 0;
+}
