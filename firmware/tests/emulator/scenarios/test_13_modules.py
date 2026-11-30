@@ -9,7 +9,9 @@ from echo_image_harness import (
     EchoImageHarness,
     main,
     HEIGHT,
+    HOME_LISTENING_WITH_TRACK_ROW,
     HOME_MIXTAPES_BEFORE_SETTINGS_WITH_TRACK,
+    IDENTITY,
     KEY_BACK,
     KEY_MENU,
     KEY_NEXT,
@@ -23,6 +25,7 @@ from echo_image_harness import (
     SETTINGS_REPEAT_FIELD,
     PLAYBACK_REPEAT_ROW,
     SETTINGS_PLAYBACK_GROUP,
+    STATS_MOMENTS_ROW,
     STEP_GAP_WITH_A_MODULE_MS,
     WIDTH,
     english,
@@ -424,6 +427,48 @@ class EchoImageTest(EchoImageHarness):
         self.press(machine, image_tests.KEY_PLAY)
         _, settings = self.module(machine, "settings")
         self.assertTrue(settings.loaded(machine))
+        self.assert_healthy(session)
+
+    def test_reserve_uses_slot_2_when_slot_1_is_damaged(self):
+        session = self.session()
+        reserve_number, _ = self.module(session.machine, "reserve")
+        session.change_module("slot_1", reserve_number, 600, lambda byte: byte ^ 0xFF)
+        session.run_to_home_screen()
+        session.machine.run(until_ms=session.machine.milliseconds() + 500)
+        self.assertTrue(session.module_reads("slot_1", reserve_number))
+        self.assertTrue(session.module_reads("slot_2", reserve_number))
+        self.assert_healthy(session)
+
+    def test_reserve_during_playback_restores_the_loaded_audio_dsp_module(self):
+        from echo_emulator.fat_reader import FatReader
+        rig = self.playback_rig()
+        self.wait_for_initial_music_scan(rig)
+        machine, session = rig.machine, rig.session
+        reserve_number, _ = self.module(machine, "reserve")
+        _, source = self.module(machine, "source")
+        rig.open_songs()
+        mark = rig.play_song(1)
+        rig.run_for(1000)
+        audible = rig.first_audio_after(mark)
+        self.assertIsNotNone(audible)
+        self.assertTrue(source.loaded(machine))
+        reads_before = len(session.module_reads("slot_1", reserve_number))
+        rig.press("back", hold=1300)
+        rig.press_many("next", HOME_LISTENING_WITH_TRACK_ROW)
+        rig.press("play")
+        rig.press_many("next", STATS_MOMENTS_ROW)
+        rig.press("play")
+        rig.press("play")
+        reader = FatReader(session.disk, session.layout["volume_start"])
+        path = "/" + IDENTITY.data_directory + "/moments.bin"
+        machine.run(until=lambda: reader.exists(path) and reader.read(path)[:4] == b"DSMO",
+                    until_ms=machine.milliseconds() + 6000)
+        self.assertEqual(b"DSMO", reader.read(path)[:4])
+        self.assertGreater(len(session.module_reads("slot_1", reserve_number)), reads_before)
+        self.assertTrue(source.loaded(machine))
+        rig.run_for(1000)
+        self.assertEqual(rig.audio.underruns(audible), [])
+        self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
 
 
