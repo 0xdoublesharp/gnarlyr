@@ -276,13 +276,16 @@ static void scrolling_the_equalizer_list_previews_each_preset_without_saving(voi
     for (int preset = EQUALIZER_RETRO; preset < EQUALIZER_CUSTOM; preset++) {
         CHECK_EQUAL(SCREEN_ACTION_NONE, press_values(KEY_VOLUME_UP).type);
         CHECK(heard(preset));
+        CHECK(fake_hal_audio_equalizer().preview);
         CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
         CHECK_EQUAL(writes, fake_hal_write_count());
     }
     CHECK_EQUAL(SCREEN_ACTION_NONE, press_values(KEY_VOLUME_DOWN).type);
     CHECK(heard(EQUALIZER_CUSTOM - 2));
+    CHECK(fake_hal_audio_equalizer().preview);
     CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_BACK).type);
     CHECK(heard(EQUALIZER_OFF));
+    CHECK(!fake_hal_audio_equalizer().preview);
     CHECK_EQUAL(writes, fake_hal_write_count());
     SettingsStore restored;
     settings_store_load(&restored);
@@ -297,8 +300,10 @@ static void play_keeps_and_saves_the_previewed_equalizer(void)
         press_values(KEY_VOLUME_UP);
     }
     CHECK(heard(EQUALIZER_POP));
+    CHECK(fake_hal_audio_equalizer().preview);
     CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_PLAY).type);
     CHECK(heard(EQUALIZER_POP));
+    CHECK(!fake_hal_audio_equalizer().preview);
     CHECK_EQUAL(EQUALIZER_POP, settings.settings.equalizer);
     SettingsStore restored;
     settings_store_load(&restored);

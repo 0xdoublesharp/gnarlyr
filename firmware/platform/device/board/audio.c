@@ -511,8 +511,8 @@ CORE_COLD static void apply_equalizer(void)
 {
     eq_pending = false;
     DacEqProgram program;
-    bool hardware = !path_dop && !board_bluetooth_routed() && engine.equalizing &&
-                    board_audio_encode_eq(&equalizer, path_rate, &program);
+    bool hardware = !engine.equalizer_curve.preview && !path_dop && !board_bluetooth_routed() &&
+                    engine.equalizing && board_audio_encode_eq(&equalizer, path_rate, &program);
     if (engine.equalizing && !hardware) {
         (void)ensure_audio_clock();
     }

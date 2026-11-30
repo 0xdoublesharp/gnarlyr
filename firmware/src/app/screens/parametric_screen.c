@@ -129,7 +129,8 @@ static void preview(ParametricScreen *editor)
 {
     response(editor);
     if (editor->config.preview != NULL) {
-        SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
+        SettingsEqualizerCurve curve = {
+            .is_parametric = true, .preview = true, .parametric = editor->working};
         editor->config.preview(editor->config.context, &curve);
     }
     editor->previewing = true;

@@ -1294,6 +1294,23 @@ static void changing_the_bands_starts_the_filter_from_silence(void)
     CHECK_EQUAL(0, equalizer.history[0][0].y1);
 }
 
+static void ending_preview_on_the_same_curve_requests_apply_without_clearing_history(void)
+{
+    HalAudioEqualizer preview = POP;
+    preview.preview = true;
+    start_equalized_engine(&preview);
+    CHECK(play_file("lpc_16_44k_stereo", 0, 1));
+    pump_until_full(0);
+    EqualizerHistory before = equalizer.history[0][1];
+    CHECK(before.x1 != 0 || before.y1 != 0);
+    CHECK(!audio_engine_set_equalizer(&engine, &preview));
+    CHECK(audio_engine_set_equalizer(&engine, &POP));
+    CHECK(!engine.equalizer_curve.preview);
+    CHECK_EQUAL(before.x1, equalizer.history[0][1].x1);
+    CHECK_EQUAL(before.y2, equalizer.history[0][1].y2);
+    CHECK(!audio_engine_set_equalizer(&engine, &POP));
+}
+
 static void replacing_a_buffered_next_song_keeps_the_current_position(void)
 {
     start_engine();
@@ -1771,6 +1788,7 @@ int main(void)
         TEST_CASE(equalizer_off_leaves_twenty_four_bit_samples_bit_identical),
         TEST_CASE(an_equalizer_shapes_sixteen_and_twenty_four_bit_audio),
         TEST_CASE(hardware_equalizer_bypasses_the_software_equalizer_at_192_khz),
+        TEST_CASE(ending_preview_on_the_same_curve_requests_apply_without_clearing_history),
         TEST_CASE(the_current_path_is_the_track_being_played),
         TEST_CASE(pumping_before_the_first_track_leaves_the_engine_stopped),
         TEST_CASE(a_source_that_is_not_ready_leaves_the_ring_alone),

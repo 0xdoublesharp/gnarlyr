@@ -46,14 +46,19 @@ static void preview(EqualizerBrowser *browser, int option)
     if (browser->preview_index == option) {
         return;
     }
+    bool initial = browser->preview_index < 0 && !browser->previewing &&
+                   browser->choice.config.current != NULL &&
+                   option == browser->choice.config.current(browser->choice.config.context);
     browser->preview_index = option;
     SettingsEqualizerCurve curve;
     browser->valid = selected_curve(browser, option, &curve);
-    if (browser->config.preview != NULL) {
-        browser->config.preview(browser->config.choice.context,
-                                browser->valid ? &curve : &browser->committed);
-        browser->previewing = true;
+    if (initial || browser->config.preview == NULL) {
+        return;
     }
+    SettingsEqualizerCurve audition = browser->valid ? curve : browser->committed;
+    audition.preview = true;
+    browser->config.preview(browser->config.choice.context, &audition);
+    browser->previewing = true;
 }
 
 static void refresh(EqualizerBrowser *browser)
@@ -79,10 +84,16 @@ ScreenAction equalizer_browser_key(EqualizerBrowser *browser, ChoiceScreen *choi
                                    uint32_t now_ms)
 {
     NavigationIntent intent = navigation_from_key(event).intent;
-    if (intent == NAVIGATION_SELECT || intent == NAVIGATION_BACK || intent == NAVIGATION_HOME) {
+    if (intent == NAVIGATION_BACK || intent == NAVIGATION_HOME) {
         equalizer_browser_leave(browser);
     }
     ScreenAction action = browser->choose_key(choice, event, now_ms);
+    if (intent == NAVIGATION_SELECT) {
+        if (action.type != SCREEN_ACTION_NONE) {
+            browser->previewing = false;
+        }
+        return action;
+    }
     if (action.type == SCREEN_ACTION_NONE) {
         preview(browser, choice->list.selected);
     }

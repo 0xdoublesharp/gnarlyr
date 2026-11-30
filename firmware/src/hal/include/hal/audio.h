@@ -164,6 +164,7 @@ typedef struct HalAudioEqualizer {
     uint8_t band_count;
     uint16_t pre_gain;
     bool is_parametric;
+    bool preview;
     ParametricEq parametric;
 } HalAudioEqualizer;
 

@@ -245,6 +245,7 @@ typedef struct SettingsEqualizerCurve {
     uint8_t band_count;
     uint16_t pre_gain;
     bool is_parametric;
+    bool preview;
     ParametricEq parametric;
 } SettingsEqualizerCurve;
 
