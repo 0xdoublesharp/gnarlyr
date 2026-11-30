@@ -81,6 +81,18 @@ echo_add_unit_test(NAME test_pseudo_language
 target_compile_definitions(test_pseudo_language PRIVATE ECHO_PSEUDO_PACK="${ECHO_PSEUDO_PACK}")
 add_dependencies(test_pseudo_language echo_test_language_packs)
 set_tests_properties(test_pseudo_language PROPERTIES COST 1000)
+add_executable(test_language_titles app/test_pseudo_language.c app/fake_hal.c support/text_spy.c)
+target_link_libraries(test_language_titles PRIVATE echo_check echo_options echo_app
+    echo_library_fixtures echo_test_pack echo_device_logic)
+target_include_directories(test_language_titles PRIVATE ${PROJECT_SOURCE_DIR}/src/app
+    ${PROJECT_SOURCE_DIR}/src/gfx)
+target_compile_definitions(test_language_titles PRIVATE ECHO_PSEUDO_PACK="${ECHO_PSEUDO_PACK}"
+    ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_language_titles echo_test_official_packs)
+foreach(code IN LISTS ECHO_OFFICIAL_LANGUAGES)
+    add_test(NAME test_language_titles_${code} COMMAND test_language_titles ${code})
+    set_tests_properties(test_language_titles_${code} PROPERTIES COST 200)
+endforeach()
 
 echo_add_unit_test(NAME test_equalizer_browser
     SOURCES app/test_equalizer_browser.c app/fake_hal.c support/screen_snapshot.c
