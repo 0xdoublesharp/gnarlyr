@@ -336,6 +336,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     settings_encode(&written, bytes);
     bytes[5] |= 0xC0;
     bytes[25] = 0x5A;
+    bytes[27] = APPEARANCE_THEME_COUNT;
     bytes[38] |= 0xE0;
     bytes[53] = 0xA5;
     bytes[58] |= 0xE0;
@@ -344,11 +345,21 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     bytes[73] = 0x99;
     hash_store(bytes + 54, hash_update(HASH_START, bytes, 54));
     hash_store(bytes + 74, hash_update(HASH_START, bytes + 58, 16));
+    uint8_t buttons[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode(&written, buttons);
+    buttons[6] |= 0x80;
+    buttons[7] = 0x33;
+    buttons[8] = BUTTON_ACTION_COUNT;
+    buttons[27] = 0x66;
+    hash_store(buttons + 28, hash_update(HASH_START, buttons, 28));
     fake_hal_reset();
     CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    CHECK(hal_internal_file_write(SETTINGS_BUTTONS_PATH, buttons, sizeof buttons));
     settings_store_load(&settings);
     CHECK_EQUAL(31, settings.settings.volume);
+    CHECK_EQUAL(APPEARANCE_NEON_NOIR, settings.settings.appearance);
     settings.settings.brightness = BRIGHT;
+    settings.settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_UP_NEXT;
     CHECK(settings_store_save(&settings));
     uint32_t size = 0;
     const uint8_t *saved = fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size);
@@ -356,12 +367,20 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     CHECK_EQUAL(BRIGHT, saved[6]);
     CHECK_EQUAL(0xC0, saved[5] & 0xC0);
     CHECK_EQUAL(0x5A, saved[25]);
+    CHECK_EQUAL(APPEARANCE_THEME_COUNT, saved[27]);
     CHECK_EQUAL(0xE0, saved[38] & 0xE0);
     CHECK_EQUAL(0xA5, saved[53]);
     CHECK_EQUAL(0xE0, saved[58] & 0xE0);
     CHECK_EQUAL(0xF8, saved[59] & 0xF8);
     CHECK_EQUAL(0x77, saved[61]);
     CHECK_EQUAL(0x99, saved[73]);
+    const uint8_t *saved_buttons = fake_hal_internal_file_bytes(SETTINGS_BUTTONS_PATH, &size);
+    CHECK_EQUAL(SETTINGS_BUTTONS_FILE_SIZE, size);
+    CHECK_EQUAL(0x80, saved_buttons[6] & 0x80);
+    CHECK_EQUAL(0x33, saved_buttons[7]);
+    CHECK_EQUAL(BUTTON_ACTION_COUNT, saved_buttons[8]);
+    CHECK_EQUAL(BUTTON_ACTION_UP_NEXT, saved_buttons[8 + PLAYBACK_PLAY_HOLD]);
+    CHECK_EQUAL(0x66, saved_buttons[27]);
 }
 
 static void a_corrupted_settings_file_falls_back_to_the_defaults(void)

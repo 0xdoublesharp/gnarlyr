@@ -271,6 +271,8 @@ extern const StringId SETTINGS_SPEED_LABELS[SETTINGS_SPEED_COUNT];
 ButtonAction settings_default_button_action(PlaybackButton button);
 ButtonAction settings_button_action(const Settings *settings, PlaybackButton button);
 void settings_buttons_encode(const Settings *settings, uint8_t *bytes);
+void settings_buttons_encode_preserving(const Settings *settings, const uint8_t *base,
+                                        uint8_t *bytes);
 bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *settings);
 
 NowPlayingStyle settings_now_playing_style(const Settings *settings);

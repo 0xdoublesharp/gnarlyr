@@ -207,15 +207,19 @@ class CompanionSettings(VolumeCase):
             tool.settings_set("text_size", "large")
         self.assert_no_write(host)
 
-    def test_invalid_existing_values_are_refused_before_a_firmware_default_reset(self):
+    def test_unknown_existing_values_fall_back_per_field_and_preserve_untouched_bytes(self):
         data = bytearray(self.path.read_bytes())
         data[6] = 0
+        data[27] = 5
         self.path.write_bytes(checked(data))
-        tool, host = self.tool()
-        with self.assertRaises(echo_debug.DebugError) as refused:
-            tool.settings_set("text_size", "large")
-        self.assertEqual(refused.exception.code, "settings_invalid")
-        self.assert_no_write(host)
+        tool, _ = self.tool(self.change(24, 2))
+        listed = {item["key"]: item["value"] for item in tool.settings_list()["settings"]}
+        self.assertEqual(listed["brightness"], "7")
+        result = tool.settings_set("text_size", "large")
+        self.assertTrue(result["ok"] and result["changed"] and result["verified"])
+        saved = self.path.read_bytes()
+        self.assertEqual(saved[6], 0)
+        self.assertEqual(saved[27], 5)
 
     def test_unknown_or_dirty_build_is_refused_before_writes(self):
         for build in (self.build + "+", "f" * 40):

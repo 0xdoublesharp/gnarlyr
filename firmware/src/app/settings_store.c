@@ -67,7 +67,8 @@ void settings_store_reload(SettingsStore *store)
 CORE_COLD bool settings_store_save_buttons(SettingsStore *store, const Settings *settings)
 {
     uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
-    settings_buttons_encode(settings, bytes);
+    settings_buttons_encode_preserving(
+        settings, store->has_saved_buttons ? store->saved_buttons : NULL, bytes);
     if (store->has_saved_buttons && same_bytes(bytes, store->saved_buttons, sizeof bytes)) {
         return true;
     }
