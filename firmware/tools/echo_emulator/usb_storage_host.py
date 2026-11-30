@@ -335,6 +335,11 @@ class ScsiHost:
         self.host.send(command_block(self.tag, 0, False, lun, bytes(6)))
         return self.status()
 
+    def eject(self, lun):
+        self.tag += 1
+        self.host.send(command_block(self.tag, 0, False, lun, bytes([0x1B, 0, 0, 0, 0x02, 0])))
+        return self.status()
+
     def until_ready(self, lun, tries=4):
         for _ in range(tries):
             if self.test_unit_ready(lun)[0] == 0:
