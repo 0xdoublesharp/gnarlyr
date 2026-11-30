@@ -2,20 +2,49 @@
 
 #include <stddef.h>
 
+#include "app/app.h"
 #include "board.h"
 #include "core/drive_path.h"
+#include "core/i18n.h"
 #include "core/seam.h"
 #include "device/slot_copy.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "internal_volume.h"
+#include "language.h"
+#include "language_source.h"
 #include "overlay.h"
+#include "settings_store.h"
 #include "storage_reset.h"
 #include "usb_session.h"
 #include "user_state_fat.h"
 
 #define USER_STATE_BUFFER_BASE                                                                     \
     (OVERLAY_WINDOW_BASE + OVERLAY_WINDOW_BYTES - SLOT_COPY_BUFFER_WORDS * 4)
+
+static void attach_saved_language(void)
+{
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    Settings saved;
+    LanguageSource custom;
+    const char *code = "";
+    if (hal_internal_file_read(SETTINGS_STORE_PATH, bytes, sizeof bytes) &&
+        settings_decode(bytes, sizeof bytes, &saved)) {
+        code = saved.language;
+    }
+    if (language_source_open(code, &custom)) {
+        hal_file_close(&custom.file);
+        code = "";
+    }
+    (void)language_load(code);
+}
+
+static void show_saving(void *context)
+{
+    (void)context;
+    attach_saved_language();
+    app_show_notice(i18n_text(STR_UPDATE), i18n_text(STR_UPDATE_SAVING_SETTINGS));
+}
 
 CORE_SEAM bool user_state_module_settle(UsbShared *shared)
 {
@@ -25,6 +54,7 @@ CORE_SEAM bool user_state_module_settle(UsbShared *shared)
     UserStateDisk disk = {internal, music};
     UserStateIo io = user_state_fat_io(&disk, (uint8_t *)(uintptr_t)USER_STATE_BUFFER_BASE,
                                        SLOT_COPY_BUFFER_WORDS * 4);
+    io.busy = show_saving;
     if (internal == NULL || !user_state_run(&io, hal_system_version(), changed)) {
         return false;
     }

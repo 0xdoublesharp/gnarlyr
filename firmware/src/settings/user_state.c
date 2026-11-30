@@ -396,6 +396,9 @@ bool user_state_run(const UserStateIo *io, const char *build, bool changed)
         user_state_settle(io);
         return true;
     }
+    if (io->busy != NULL && (request != 0 || (known && previous[0] != '\0'))) {
+        io->busy(io->context);
+    }
     if (request == 0 && known && previous[0] != '\0' && !user_state_backup(io, previous)) {
         return false;
     }

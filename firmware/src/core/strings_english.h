@@ -403,6 +403,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_UPDATE_NOT_INSTALLED] = "Update not installed",
     [STR_UPDATE_REFUSED] = "{0} isn't a valid update",
     [STR_UPDATE_BACKUP] = "Saving this version as the backup",
+    [STR_UPDATE_SAVING_SETTINGS] = "Saving your settings…",
     [STR_UPDATE_ROLLED_BACK] = "Update rolled back",
     [STR_UPDATE_ROLLED_BACK_HINT] = "The update didn't start. The old version is back.",
     [STR_THEME] = "Theme",
