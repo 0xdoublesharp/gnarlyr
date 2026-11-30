@@ -159,6 +159,10 @@ static void follow_plateau(ChargeTracker *tracker, ChargeReading reading)
 ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
 {
     if (!reading.usb_power) {
+        if (tracker->usb_power &&
+            !deadline_elapsed(reading.now_ms, tracker->checked_ms, CHARGE_CABLE_HOLD_MS)) {
+            return tracker->full ? CHARGE_FULL : CHARGE_CHARGING;
+        }
         charge_tracker_init(tracker);
         return CHARGE_ON_BATTERY;
     }
@@ -205,7 +209,7 @@ uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge
         percent = percent < BATTERY_CHARGING_MAX_PERCENT || !charging
                       ? percent
                       : BATTERY_CHARGING_MAX_PERCENT;
-        return battery_display_update(display, (uint8_t)percent, tracker->usb_power);
+        return battery_display_update(display, (uint8_t)percent, charging);
     }
     percent += 1 + (now_ms - tracker->high_since_ms) / BATTERY_FULL_STEP_MS;
     percent = percent < BATTERY_FULL_PERCENT ? percent : BATTERY_FULL_PERCENT;

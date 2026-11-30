@@ -211,6 +211,7 @@ class Machine:
         self.host_ejected = False
         self.cable_bit_dies_with_usb = False
         self._cable_bit_dead = False
+        self._charge_pin_low = False
         self.usb_answer = USB_ANSWER_FILE_TRANSFER
         self.entries = {}
         self._entered = None
@@ -290,6 +291,17 @@ class Machine:
             self._native_header.vbus = 1 if value else 0
         else:
             self._vbus = bool(value)
+
+    @property
+    def charge_pin_low(self):
+        return bool(self._native_header.charge_pin_low) if self._native_header is not None else self._charge_pin_low
+
+    @charge_pin_low.setter
+    def charge_pin_low(self, value):
+        if self._native_header is not None:
+            self._native_header.charge_pin_low = 1 if value else 0
+        else:
+            self._charge_pin_low = bool(value)
 
     @property
     def cable_bit_dead(self):
@@ -537,7 +549,7 @@ class Machine:
     def external_pin_levels(self, port):
         levels = 0
         if port == CHARGE_PORT:
-            levels |= 1 << CHARGE_PIN
+            levels |= 0 if self.charge_pin_low else 1 << CHARGE_PIN
             if self.power_key_pressed_at_ms <= self.milliseconds() < self.power_key_released_at_ms:
                 levels |= 1 << POWER_KEY_PIN
         if port == CARD_DETECT_PORT and not self.card_present:

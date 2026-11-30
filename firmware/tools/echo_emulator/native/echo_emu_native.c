@@ -197,7 +197,8 @@ typedef struct {
     uint8_t vbus;
     uint8_t cable_bit_dead;
     uint8_t wdog_running;
-    uint8_t pad0[2];
+    uint8_t charge_pin_low;
+    uint8_t pad0;
     uint32_t wdog_top;
     uint32_t adc_key_value;
     uint32_t adc_battery_value;
@@ -1093,7 +1094,7 @@ static uint32_t external_pin_levels(const EmuCore0 *c, uint32_t port)
 {
     uint32_t levels = 0u;
     if (port == EMU_CHARGE_PORT) {
-        levels |= (1u << EMU_CHARGE_PIN);
+        levels |= c->h.charge_pin_low ? 0u : (1u << EMU_CHARGE_PIN);
         int64_t ms = core0_milliseconds(c);
         if (c->h.power_key_pressed_at_ms <= ms && ms < c->h.power_key_released_at_ms) {
             levels |= (1u << EMU_POWER_KEY_PIN);

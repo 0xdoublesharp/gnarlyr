@@ -231,16 +231,21 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     headset_remote.c
     jack_sense.c
     key_ladder.c
+    key_scanner.c
     loader_request.c
     mp3_signature.c
     mp4_signature.c
     panel.c
     panic_text.c
+    pc_profile.c
     pll.c
+    power_history.c
     sd_card.c
+    stall_watch.c
     start_record.c
     storage_mount.c
     usb_plug.c
+    vop.c
     wall_clock.c
     watchdog.c
     wide_divide.c
@@ -273,14 +278,11 @@ if(CMAKE_CROSSCOMPILING)
         flac_source_open.c
         image_crc.c
         key_ladder_model.c
-        key_scanner.c
         m4a_stream.c
         mp3_probe.c
         mp4_demux.c
         msc.c
-        power_history.c
         slot_copy.c
-        stall_watch.c
         stream_drift.c
         time_file.c
         tick_clock.c
@@ -299,7 +301,6 @@ if(CMAKE_CROSSCOMPILING)
         usb_leave.c
         usb_level.c
         volume_space.c
-        vop.c
         wav_source.c
         PROPERTIES COMPILE_OPTIONS -Os
     )

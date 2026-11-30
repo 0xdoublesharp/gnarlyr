@@ -38,6 +38,8 @@ from echo_image_harness import (
 )
 
 MASKROM_REQUEST = b"MASKROM REQ\n"
+CHARGE_WATCH_SCRIPT = (Path(__file__).resolve().parents[4] / "tools" / "debug-scripts" /
+                       "low-battery-charge-watch.txt")
 APPLE_DOUBLE = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        ".ljust(4096, b"\0")
 USB_CONNECT_STORAGE_FLAGS = 0x14
 SLOW_EMMC_STARTS = 6
@@ -258,6 +260,28 @@ class EchoImageTest(EchoImageHarness):
         print("\n[probe script]")
         for probe in probes:
             print("  %s" % probe)
+
+    def test_the_low_battery_charge_watch_script_runs_every_probe(self):
+        text = CHARGE_WATCH_SCRIPT.read_text()
+        session, machine = self.ejecting_session(self.debug_volume(run_txt=text.encode("ascii")))
+        self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+        self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
+        self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
+        report = self.read_report(session)
+        self.assertEqual(report["values"]["script.state"], "finished")
+        lines = text.splitlines()
+        self.assertEqual([line["status"] for line in report["script"]["lines"]], ["ok"] * len(lines))
+        probes = report["script"]["probes"]
+        self.assertEqual([probe["command"] for probe in probes],
+                         [line for line in lines if line.split()[0] in ("peek", "watch")])
+        self.assertEqual({probe["cable"] for probe in probes}, {1})
+        peeks = [probe for probe in probes if probe["command"].startswith("peek")]
+        self.assertEqual({probe["before"] & 1 for probe in peeks if "0x5003" in probe["command"]}, {1})
+        self.assertEqual({probe["before"] >> 14 & 1 for probe in peeks if "0x4016" in probe["command"]},
+                         {1})
+        times = [probe["ms"] for probe in probes]
+        self.assertEqual(times, sorted(times))
+        self.assert_healthy(session)
 
     def test_watch_and_frame_rate_lines_sample_registers_and_set_the_panel_refresh(self):
         lines = ["watch 0x50030050 0x00000020", "watch 0x60070024 0xffffffff",

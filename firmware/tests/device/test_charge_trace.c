@@ -9,7 +9,19 @@ enum {
     FLICKER_END_MINUTE = 181,
     LONGEST_FLAT_MINUTES = 4,
     LARGEST_MINUTE_STEP = 3,
-    TOPPED_PERCENT = BATTERY_CHARGING_MAX_PERCENT - BATTERY_DISPLAY_RISE_LAG
+    TOPPED_PERCENT = BATTERY_CHARGING_MAX_PERCENT - BATTERY_DISPLAY_RISE_LAG,
+    FLICKER_EMPTY_MILLIVOLTS = 3460,
+    FLICKER_CHARGE_LIFT_MILLIVOLTS = 180,
+    FLICKER_LOAD_SAG_MILLIVOLTS = 40,
+    FLICKER_MS_PER_MILLIVOLT = 4000,
+    FLICKER_PLUGGED_MS = 1000,
+    FLICKER_DROPS_FROM_MS = 8000,
+    FLICKER_PERIOD_MS = 1000,
+    FLICKER_DROP_MS = 400,
+    FLICKER_TICK_MS = 50,
+    FLICKER_READING_MS = 200,
+    FLICKER_POLL_MS = 250,
+    FLICKER_RUN_MS = 1200000
 };
 
 typedef struct TraceMinute {
@@ -53,19 +65,19 @@ static uint16_t raw_for(uint32_t millivolts)
 static uint8_t replay_second(Replay *replay, const TraceMinute *row, uint32_t millivolts,
                              uint32_t now_ms)
 {
-    bool usb_power = row->vbus != 0;
-    if (usb_power != replay->usb_power) {
-        battery_gauge_restart(&replay->gauge);
-    }
-    replay->usb_power = usb_power;
     battery_gauge_add(&replay->gauge, raw_for(millivolts));
     bool high = row->pin != 0;
     ChargeState state = charge_tracker_update(
         &replay->tracker,
-        (ChargeReading){.usb_power = usb_power,
+        (ChargeReading){.usb_power = row->vbus != 0,
                         .status_high = high,
                         .millivolts = battery_gauge_recent_millivolts(&replay->gauge),
                         .now_ms = now_ms});
+    bool usb_power = state != CHARGE_ON_BATTERY;
+    if (usb_power != replay->usb_power) {
+        battery_gauge_restart(&replay->gauge);
+    }
+    replay->usb_power = usb_power;
     return battery_shown_percent(&replay->display, &replay->gauge, &replay->tracker, state);
 }
 
@@ -140,6 +152,108 @@ static void a_real_charge_ends_at_100_within_a_minute_of_the_pin(void)
     CHECK_EQUAL(BATTERY_FULL_PERCENT, replay.shown[TRACE_MINUTES - 2]);
 }
 
+typedef struct Flicker {
+    BatteryGauge gauge;
+    ChargeTracker tracker;
+    BatteryDisplay display;
+    bool usb_power;
+    uint32_t cell_millivolts;
+    uint32_t noise;
+} Flicker;
+
+typedef struct FlickerPoll {
+    bool usb_power;
+    bool charging;
+    uint8_t percent;
+} FlickerPoll;
+
+static bool cable_in_at(uint32_t now_ms)
+{
+    return now_ms >= FLICKER_PLUGGED_MS &&
+           (now_ms < FLICKER_DROPS_FROM_MS || now_ms % FLICKER_PERIOD_MS >= FLICKER_DROP_MS);
+}
+
+static void flicker_read(Flicker *flicker, uint32_t now_ms)
+{
+    flicker->noise = flicker->noise * 1103515245u + 12345u;
+    uint32_t wobble = flicker->noise >> 16 & 0x1F;
+    uint32_t rail = cable_in_at(now_ms) ? flicker->cell_millivolts + FLICKER_CHARGE_LIFT_MILLIVOLTS
+                                        : flicker->cell_millivolts - FLICKER_LOAD_SAG_MILLIVOLTS;
+    battery_gauge_add(&flicker->gauge, raw_for(rail + wobble - 0x10));
+}
+
+static FlickerPoll flicker_poll(Flicker *flicker, uint32_t now_ms)
+{
+    BatteryGauge gauge = flicker->gauge;
+    bool high = now_ms / (FLICKER_PERIOD_MS / 2) % 2 != 0;
+    ChargeState state = charge_tracker_update(
+        &flicker->tracker, (ChargeReading){.usb_power = cable_in_at(now_ms),
+                                           .status_high = high,
+                                           .millivolts = battery_gauge_recent_millivolts(&gauge),
+                                           .now_ms = now_ms});
+    bool usb_power = state != CHARGE_ON_BATTERY;
+    if (usb_power != flicker->usb_power) {
+        battery_gauge_restart(&flicker->gauge);
+        battery_gauge_restart(&gauge);
+    }
+    flicker->usb_power = usb_power;
+    uint8_t percent = battery_shown_percent(&flicker->display, &gauge, &flicker->tracker, state);
+    return (FlickerPoll){usb_power, state == CHARGE_CHARGING, percent};
+}
+
+static void flicker_start(Flicker *flicker)
+{
+    *flicker = (Flicker){.cell_millivolts = FLICKER_EMPTY_MILLIVOLTS, .noise = 1};
+    battery_gauge_init(&flicker->gauge);
+    charge_tracker_init(&flicker->tracker);
+    battery_display_init(&flicker->display);
+}
+
+static void a_charge_from_empty_through_a_blinking_pin_and_cable_dropouts_holds_steady(void)
+{
+    Flicker flicker;
+    flicker_start(&flicker);
+    uint8_t highest = 0;
+    for (uint32_t now_ms = 0; now_ms < FLICKER_RUN_MS; now_ms += FLICKER_TICK_MS) {
+        flicker.cell_millivolts = FLICKER_EMPTY_MILLIVOLTS + now_ms / FLICKER_MS_PER_MILLIVOLT;
+        if (now_ms % FLICKER_READING_MS == 0) {
+            flicker_read(&flicker, now_ms);
+        }
+        if (now_ms % FLICKER_POLL_MS != 0 || now_ms < FLICKER_PLUGGED_MS) {
+            continue;
+        }
+        FlickerPoll poll = flicker_poll(&flicker, now_ms);
+        CHECK(poll.usb_power);
+        CHECK(poll.charging);
+        CHECK(poll.percent >= highest);
+        highest = poll.percent;
+    }
+    CHECK(highest > 0);
+}
+
+static void a_real_unplug_after_the_flicker_is_on_battery_within_the_hold(void)
+{
+    Flicker flicker;
+    flicker_start(&flicker);
+    uint32_t now_ms = 0;
+    for (; now_ms < FLICKER_RUN_MS; now_ms += FLICKER_TICK_MS) {
+        if (now_ms % FLICKER_READING_MS == 0) {
+            flicker_read(&flicker, now_ms);
+        }
+        if (now_ms % FLICKER_POLL_MS == 0 && now_ms >= FLICKER_PLUGGED_MS) {
+            flicker_poll(&flicker, now_ms);
+        }
+    }
+    uint32_t unplugged_ms = now_ms;
+    while (charge_tracker_update(&flicker.tracker, (ChargeReading){.now_ms = now_ms}) !=
+               CHARGE_ON_BATTERY &&
+           now_ms < unplugged_ms + 2 * CHARGE_CABLE_HOLD_MS) {
+        now_ms += FLICKER_POLL_MS;
+    }
+    CHECK(!flicker.tracker.usb_power);
+    CHECK(now_ms - unplugged_ms <= CHARGE_CABLE_HOLD_MS);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -147,6 +261,8 @@ int main(void)
         TEST_CASE(a_real_charge_never_jumps_more_than_a_few_points_a_minute),
         TEST_CASE(the_charge_pin_flicker_mid_charge_is_not_a_finished_charge),
         TEST_CASE(a_real_charge_ends_at_100_within_a_minute_of_the_pin),
+        TEST_CASE(a_charge_from_empty_through_a_blinking_pin_and_cable_dropouts_holds_steady),
+        TEST_CASE(a_real_unplug_after_the_flicker_is_on_battery_within_the_hold),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

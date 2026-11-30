@@ -15,6 +15,19 @@ from echo_emulator.bluetooth import Headphones
 from echo_emulator.power import DecoderLoad, PowerMeter
 
 
+CHARGE_PORT = 2
+CHARGE_PIN = 3
+DEBUG_EVENT_POWER = 10
+POWER_EVENT_CHARGE_PIN = 2
+LOW_CHARGE_ADC = 768
+FLICKER_PERIOD_MS = 1000
+CABLE_DROP_MS = 300
+CHARGE_SCREEN_LIMIT_MS = 15000
+FLICKER_RUN_MS = 12000
+READING_SETTLE_MS = 5000
+POLLS_PER_SECOND = 4
+
+
 class EchoImageTest(EchoImageHarness):
     def test_a_soak_saves_minute_power_samples_in_the_preallocated_trace(self):
         text = "build %s\nsupply off\nscreen off\nsoak 3\nreconnect\n" % self.build_tag()
@@ -44,6 +57,53 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=machine.milliseconds() + 2000)
         self.assertEqual("low_battery", self.read_report(session)["values"]["report.reason"])
         self.assertEqual((1, 1), self.usb_supply_pins(machine))
+        self.assert_healthy(session)
+
+    def test_a_low_battery_charge_keeps_a_steady_bolt_through_a_blinking_pin_and_cable_dropouts(self):
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
+        session = self.session(vbus_at_start=True)
+        machine = session.machine
+        machine.host_absent = True
+        machine.power_key_released_at_ms = 0
+        machine.adc_battery_value = LOW_CHARGE_ADC
+        pin_levels = set()
+        observed = []
+
+        def observe():
+            battery = machine.reg(UC_ARM_REG_R0)
+            observed.append((machine.milliseconds(), battery >> 8 & 0xFF, battery >> 16 & 1,
+                             battery >> 24 & 1))
+
+        machine.hook_symbol("charge_art_observe", observe)
+
+        def power_event():
+            if machine.reg(UC_ARM_REG_R0) == DEBUG_EVENT_POWER:
+                pin_levels.add(bool(machine.reg(UC_ARM_REG_R1) & POWER_EVENT_CHARGE_PIN))
+
+        machine.hook_symbol("debug_loop_event", power_event)
+        self.assertEqual("condition met",
+                         machine.run(until=lambda: observed, until_ms=CHARGE_SCREEN_LIMIT_MS))
+
+        def blink_pin():
+            machine.charge_pin_low = machine.milliseconds() // (FLICKER_PERIOD_MS // 2) % 2 == 0
+            return False
+
+        machine.run(until=blink_pin, until_ms=machine.milliseconds() + READING_SETTLE_MS)
+        start = machine.milliseconds()
+
+        def drop_cable():
+            machine.vbus = machine.milliseconds() % FLICKER_PERIOD_MS >= CABLE_DROP_MS
+            return blink_pin()
+
+        machine.run(until=drop_cable, until_ms=start + FLICKER_RUN_MS)
+        machine.vbus = True
+        self.assertEqual([], machine.panics)
+        self.assertEqual({False, True}, pin_levels)
+        during = [row for row in observed if row[0] >= start]
+        self.assertGreaterEqual(len(during), FLICKER_RUN_MS // 1000 * POLLS_PER_SECOND - 2)
+        self.assertEqual({(1, 1)}, {(charging, cable) for _, _, charging, cable in during})
+        shown = [percent for _, percent, _, _ in during]
+        self.assertEqual(shown, sorted(shown), during)
         self.assert_healthy(session)
 
     def test_screen_off_sleep_reduces_core_0_timer_wakeups(self):
