@@ -3,6 +3,7 @@ add_executable(echo_device
     board/audio_dsp.c
     board/audio_effects.c
     board/audio_process.c
+    board/audio_source.c
     board/bluetooth.c
     board/clock.c
     board/clock_switch.c
@@ -470,6 +471,7 @@ if(CMAKE_CROSSCOMPILING)
         board/audio_dsp.c
         board/audio_effects.c
         board/audio_process.c
+        board/audio_source.c
         board/bluetooth.c
         board/clock.c
         board/clock_switch.c
