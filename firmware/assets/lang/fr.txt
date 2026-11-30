@@ -421,6 +421,7 @@ STR_UPDATE_NOT_INSTALLED = Mise à jour non installée
 STR_UPDATE_REFUSED = {0} n'est pas une mise à jour valide
 STR_UPDATE_BACKUP = Sauvegarde de cette version
 STR_UPDATE_SAVING_SETTINGS = Sauvegarde de vos réglages…
+STR_RESTORING_SETTINGS = Restauration de vos réglages…
 STR_UPDATE_ROLLED_BACK = Mise à jour annulée
 STR_UPDATE_ROLLED_BACK_HINT = Le démarrage a échoué. L'ancienne version a été restaurée.
 
