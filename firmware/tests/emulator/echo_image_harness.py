@@ -44,6 +44,8 @@ SCAN_RECORD_POLL_MS = 100
 FAT_READS_PER_SECOND_LIMIT = 40
 SPIN_POLLS_PER_REST = 10
 WAIT_REST_TOLERANCE_MS = 1
+KEY_PRESS_DELAY_MS = 20
+CLOCK_MILLISECONDS_OFFSET = 12
 DATA_READS_PER_SECOND_MINIMUM = 250
 WIDTH = 480
 HEIGHT = 222
@@ -537,19 +539,41 @@ class EchoImageHarness(unittest.TestCase):
         self.assert_healthy(session)
         summary("refused " + update[0], session)
 
-    def refuse_an_update(self, rest_in_waits):
+    def refuse_an_update(self, rest_in_waits, press_at_ms=None, late_ms=0):
+        from echo_emulator.machine import PLAY_KEY_ADC
         mini = self.session_module.with_brand(self.image, "EchoPod")
         session = self.session(files=[("ECHOV497.IMG", mini, None)], vbus=True,
                                rest_in_waits=rest_in_waits)
-        session.machine.note("updater_check")
-        polls = session.machine.trace("board_input_take_key_press")
+        machine = session.machine
+        machine.note("updater_check")
+        polls = machine.trace("board_input_take_key_press")
         session.run_to_first_frame()
         if not rest_in_waits:
-            session.machine.stub_symbol("board_profile_wait", lambda _: None)
-        self.assertEqual(session.run_until_waiting_for_key(presses=1),
+            machine.stub_symbol("board_profile_wait", lambda _: None)
+        waits = []
+
+        def waiting():
+            waits.append(machine.milliseconds())
+            machine.reached["board_wait_for_key"] = len(waits)
+            if len(waits) > 1:
+                machine.stop("reached board_wait_for_key")
+                return
+            at = press_at_ms if press_at_ms is not None else waits[0] + KEY_PRESS_DELAY_MS
+            machine.press_key(PLAY_KEY_ADC, delay_ms=at - waits[0])
+            if late_ms:
+                machine.at_ms(at, lambda: self.advance_clock(machine, late_ms))
+
+        machine.hook_symbol("board_wait_for_key", waiting)
+        self.assertEqual(machine.run(until_ms=self.session_module.FRAME_LIMIT_MS),
                          "reached board_wait_for_key")
         self.assert_healthy(session)
-        return session, polls
+        return session, polls, waits[0]
+
+    def advance_clock(self, machine, milliseconds):
+        machine.jump_cycles += milliseconds * machine.core_hz // 1000
+        counted = machine.symbols["clock"] + CLOCK_MILLISECONDS_OFFSET
+        now = struct.unpack("<I", machine.read_memory(counted, 4))[0]
+        machine.uc.mem_write(counted, struct.pack("<I", now + milliseconds))
 
     def boot_until_waiting_for_key(self, session):
         session.machine.note("trial_module_install")

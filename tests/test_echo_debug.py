@@ -367,6 +367,12 @@ class FindingThePlayer(VolumeCase):
         self.assert_refused(self.host(medium("SD card", "ECHO", self.card, 3 * GIB)),
                             "internal_drive_not_identified")
 
+    def test_a_player_showing_only_its_card_is_explained_as_a_session_still_open(self):
+        tool = echo_debug.Tool(self.host(medium("SD card", "MUSIC", self.card, 32 * GIB)))
+        with self.assertRaises(echo_debug.DebugError) as raised:
+            tool.locate()
+        self.assertIn("still in its USB session", raised.exception.message)
+
     def test_a_drive_the_tool_cannot_name_is_refused(self):
         self.assert_refused(self.host(medium("Mass Storage", "ECHO", self.root)),
                             "internal_drive_not_identified")
@@ -573,21 +579,32 @@ class IdentitySourceTests(unittest.TestCase):
         self.assertIs(identity.parse, echo_debug.parse_identity)
 
 
+class Result:
+    def __init__(self, returncode, stdout="", stderr=""):
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
 class MacHostEjectTests(unittest.TestCase):
+    def eject(self, target, fake_run, present=lambda target: True):
+        self.calls = []
+
+        def run(cmd, **kwargs):
+            self.assertGreater(kwargs.get("timeout", 0), 0)
+            self.calls.append(cmd)
+            return fake_run(cmd)
+
+        with patch.object(echo_debug.subprocess, "run", side_effect=run), \
+             patch.object(echo_debug.time, "sleep", return_value=None), \
+             patch.object(echo_debug.MacHost, "present", side_effect=lambda _self, target: present(target),
+                          autospec=True):
+            echo_debug.MacHost().eject(target)
+
     def test_eject_retries_transient_dissenter_and_falls_back_for_spotlight(self):
-        from unittest import mock
-
-        class Result:
-            def __init__(self, returncode, stdout="", stderr=""):
-                self.returncode = returncode
-                self.stdout = stdout
-                self.stderr = stderr
-
         volume = f"/Volumes/{echo_debug.IDENTITY['name']}"
-        calls = []
 
-        def fake_run(cmd, **_kwargs):
-            calls.append(cmd)
+        def fake_run(cmd):
             if cmd[:2] == ["diskutil", "eject"] and cmd[2] == volume:
                 return Result(1, stderr="Volume failed to eject: dissented by PID 99 (mds_stores)")
             if cmd[:2] == ["diskutil", "info"]:
@@ -598,13 +615,91 @@ class MacHostEjectTests(unittest.TestCase):
                 return Result(0)
             return Result(1, stderr="unexpected")
 
-        with mock.patch.object(echo_debug.subprocess, "run", side_effect=fake_run), \
-             mock.patch.object(echo_debug.time, "sleep", return_value=None):
-            echo_debug.MacHost().eject(volume)
+        self.eject(volume, fake_run)
+        self.assertEqual(self.calls.count(["diskutil", "eject", volume]), 1 + len(echo_debug.EJECT_RETRY_SECONDS))
+        self.assertIn(["diskutil", "unmount", "force", volume], self.calls)
+        self.assertEqual(self.calls[-1], ["diskutil", "eject", "disk8"])
 
-        self.assertEqual(calls.count(["diskutil", "eject", volume]), 4)
-        self.assertIn(["diskutil", "unmount", "force", volume], calls)
-        self.assertEqual(calls[-1], ["diskutil", "eject", "disk8"])
+    def test_another_app_holding_the_card_is_unmounted_gently_and_named_when_it_still_refuses(self):
+        card = "/Volumes/MUSIC"
+        refusal = "Volume MUSIC on disk9s1 failed to unmount: dissented by PID 4321 (Music Helper)"
+
+        def fake_run(cmd):
+            if cmd[:2] == ["diskutil", "info"]:
+                return Result(0, stdout="   Part of Whole: disk9\n")
+            return Result(1, stderr=refusal)
+
+        with self.assertRaises(echo_debug.DebugError) as raised:
+            self.eject(card, fake_run)
+        self.assertEqual(raised.exception.code, "eject_failed")
+        self.assertIn("process 4321 (Music Helper) is using it", raised.exception.message)
+        self.assertIn(["diskutil", "unmount", card], self.calls)
+        self.assertNotIn(["diskutil", "unmount", "force", card], self.calls)
+        self.assertEqual(self.calls[-1], ["diskutil", "eject", "disk9"])
+
+    def test_an_unmount_without_the_whole_disk_eject_is_still_a_failure(self):
+        card = "/Volumes/MUSIC"
+        unmounted = [False]
+
+        def fake_run(cmd):
+            if cmd[:2] == ["diskutil", "info"]:
+                return Result(0, stdout="   Part of Whole: disk9\n")
+            if cmd[:2] == ["diskutil", "unmount"]:
+                unmounted[0] = True
+                return Result(0)
+            return Result(1, stderr="Disk disk9 failed to eject: dissented by PID 0 (kernel)")
+
+        with self.assertRaises(echo_debug.DebugError) as raised:
+            self.eject(card, fake_run, present=lambda target: target == "disk9" or not unmounted[0])
+        self.assertEqual(raised.exception.code, "eject_failed")
+        self.assertEqual(self.calls[-1], ["diskutil", "eject", "disk9"])
+
+    def test_a_stalled_disk_arbitration_request_times_out_and_says_so(self):
+        card = "/Volumes/MUSIC"
+
+        def fake_run(cmd):
+            if cmd[:2] == ["diskutil", "info"]:
+                return Result(0, stdout="   Part of Whole: disk9\n")
+            raise subprocess.TimeoutExpired(cmd, echo_debug.DISKUTIL_TIMEOUT)
+
+        with self.assertRaises(echo_debug.DebugError) as raised:
+            self.eject(card, fake_run)
+        self.assertEqual(raised.exception.code, "eject_failed")
+        self.assertIn("Disk Arbitration is stalled", raised.exception.message)
+
+    def test_a_drive_ejected_elsewhere_during_a_retry_counts_as_ejected(self):
+        card = "/Volumes/MUSIC"
+        mounted = [True]
+
+        def fake_run(cmd):
+            mounted[0] = False
+            return Result(1, stderr="Unable to find disk for /Volumes/MUSIC")
+
+        self.eject(card, fake_run, present=lambda target: mounted[0])
+        self.assertEqual(self.calls, [["diskutil", "eject", card]])
+
+    def test_a_card_disk_without_a_mounted_volume_is_ejected_by_its_name(self):
+        self.eject("disk9", lambda cmd: Result(0))
+        self.assertEqual(self.calls, [["diskutil", "eject", "disk9"]])
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_a_disk_image_or_another_usb_drive_with_a_player_volume_name_is_never_the_player(self):
+        root = Path("/Volumes") / echo_debug.IDENTITY["name"]
+        other = {"_name": "STOCK-TEST", "vendor_id": "0x05ac", "product_id": "0x1234",
+                 "Media": [medium("Internal storage", echo_debug.IDENTITY["name"], root)]}
+        tool = echo_debug.Tool(FakeHost(usb_tree(other)))
+        self.assertEqual(tool.locate()["connected"], False)
+
+    def test_the_card_medium_is_described_by_its_disk_even_before_it_mounts(self):
+        card = medium("SD card", "MUSIC", "/Volumes/MUSIC", 32 * GIB)
+        card["bsd_name"] = "disk9"
+        card["volumes"][0]["mount_point"] = None
+        internal = medium("Internal storage", echo_debug.IDENTITY["name"], "/Volumes/ECHO")
+        tool = echo_debug.Tool(FakeHost(usb_tree(player([internal, card]))))
+        usb = tool.discover()["usb"]
+        self.assertEqual(usb["card_media"], [{"bsd_name": "disk9", "mount_points": []}])
+        self.assertEqual(echo_debug.card_targets(usb), ["disk9"])
 
 
 if __name__ == "__main__":

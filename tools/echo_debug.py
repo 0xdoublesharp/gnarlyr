@@ -73,6 +73,13 @@ SCREENSHOT_MAGIC = b"DSSH"
 SCREENSHOT_SIDE = 480
 DEFAULT_TIMEOUT = 420.0
 LEAVE_TIMEOUT = 60.0
+STILL_CONNECTED_SECONDS = 15.0
+CARD_SETTLE_SECONDS = 30.0
+DISKUTIL_TIMEOUT = 90.0
+EJECT_RETRY_SECONDS = (0.5, 1.0, 2.0, 4.0)
+TRANSIENT_EJECT_WORDS = ("dissented", "could not be unmounted", "couldn't be unmounted", "busy", "in use",
+                         "did not finish")
+DISSENTER = re.compile(r"(?:dissented by|in use by)\s+(?:pid|process)\s+(\d+)(?:\s*\(([^)]*)\))?", re.I)
 USB_LISTING_TIMEOUT = 12.0
 POLL_SECONDS = 0.5
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -139,36 +146,77 @@ class MacHost:
         import echo_first_install
         return echo_first_install.MacInstallIO()
 
-    def eject(self, mount_point):
-        last_detail = ""
-        for attempt in range(4):
-            result = subprocess.run(["diskutil", "eject", str(mount_point)], check=False,
-                                    capture_output=True, text=True)
-            if result.returncode == 0:
+    def diskutil(self, *arguments):
+        """Run diskutil with a time limit; a stalled Disk Arbitration request comes back as a failure."""
+        try:
+            result = subprocess.run(["diskutil", *arguments], check=False, capture_output=True, text=True,
+                                    timeout=DISKUTIL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return 1, (f"diskutil {' '.join(arguments)} did not finish within {DISKUTIL_TIMEOUT:.0f} s: "
+                       "Disk Arbitration is stalled")
+        return result.returncode, result.stderr.strip() or result.stdout.strip()
+
+    def present(self, target):
+        """Whether a mount point is still mounted, or a whole disk still attached."""
+        target = str(target)
+        return os.path.ismount(target) if target.startswith("/") else Path("/dev", target).exists()
+
+    def whole_disk(self, target):
+        try:
+            info = subprocess.run(["diskutil", "info", str(target)], check=False, capture_output=True,
+                                  text=True, timeout=DISKUTIL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            return None
+        for line in info.stdout.splitlines():
+            if "Part of Whole:" in line:
+                return line.split(":", 1)[1].strip() or None
+        return None
+
+    def eject(self, target):
+        """Eject one drive, retrying with backoff while macOS is still using it, then unmount it and
+        eject its whole disk. A failure names the process macOS reports as holding the drive."""
+        target = str(target)
+        detail = ""
+        for delay in (0.0, *EJECT_RETRY_SECONDS):
+            if delay:
+                time.sleep(delay)
+            if not self.present(target):
                 return
-            last_detail = result.stderr.strip() or result.stdout.strip()
-            lowered = last_detail.lower()
-            transient = any(tok in lowered for tok in ("dissented", "could not be unmounted", "busy"))
-            if not transient:
+            code, detail = self.diskutil("eject", target)
+            if code == 0 or not self.present(target):
+                return
+            if not transient_eject_failure(detail):
                 break
-            time.sleep(0.5)
-        if "mds_stores" in last_detail or "/metadata.framework/" in last_detail.lower():
-            info = subprocess.run(["diskutil", "info", str(mount_point)], check=False,
-                                  capture_output=True, text=True)
-            parent = None
-            for line in info.stdout.splitlines():
-                if "Part of Whole:" in line:
-                    parent = line.split(":", 1)[1].strip()
-                    break
-            subprocess.run(["diskutil", "unmount", "force", str(mount_point)], check=False,
-                           capture_output=True, text=True)
-            target = parent or str(mount_point)
-            result = subprocess.run(["diskutil", "eject", target], check=False,
-                                    capture_output=True, text=True)
-            if result.returncode == 0:
-                return
-            last_detail = result.stderr.strip() or result.stdout.strip()
-        raise DebugError("eject_failed", last_detail)
+        whole = self.whole_disk(target) if target.startswith("/") else None
+        if target.startswith("/"):
+            spotlight = "mds_stores" in detail or "/metadata.framework/" in detail.lower()
+            self.diskutil(*(("unmount", "force", target) if spotlight else ("unmount", target)))
+        code, last = self.diskutil("eject", whole or target)
+        if code == 0 or not self.present(whole or target):
+            return
+        raise DebugError("eject_failed", eject_failure_message(target, last or detail))
+
+
+def transient_eject_failure(detail):
+    lowered = detail.lower()
+    return any(word in lowered for word in TRANSIENT_EJECT_WORDS)
+
+
+def eject_dissenter(detail):
+    """The process macOS names as holding a drive, from diskutil's failure text."""
+    match = DISSENTER.search(detail)
+    if not match:
+        return None
+    return {"pid": int(match.group(1)), "process": (match.group(2) or "").strip() or None}
+
+
+def eject_failure_message(target, detail):
+    message = f"{target} could not be ejected: {detail or 'diskutil gave no reason'}"
+    holder = eject_dissenter(detail)
+    if holder:
+        message += (f". macOS reports process {holder['pid']} ({holder['process'] or 'unnamed'}) is using it: "
+                    "quit that app or eject the drive in Finder, then try again")
+    return message
 
 
 def number(text):
@@ -239,8 +287,11 @@ def internal_volume(player, volume_name):
     internal = [medium for medium in media if INTERNAL_MEDIUM.lower() in medium.get("_name", "").lower()]
     if len(internal) != 1:
         names = ", ".join(medium.get("_name", "?") for medium in media) or "none"
+        stuck = (" (internal storage may have been ejected while the player is still in its USB session: "
+                 "eject the remaining drive or reconnect the cable)") if media and all(
+            CARD_MEDIUM.lower() in medium.get("_name", "").lower() for medium in media) else ""
         raise DebugError("internal_drive_not_identified",
-                         f"expected one drive named {INTERNAL_MEDIUM!r} on the player, found: {names}")
+                         f"expected one drive named {INTERNAL_MEDIUM!r} on the player, found: {names}{stuck}")
     volumes = [volume for volume in medium_volumes(internal[0]) if volume["mount_point"]]
     if len(volumes) != 1:
         raise DebugError("internal_drive_not_mounted",
@@ -265,6 +316,32 @@ def card_volumes(player):
 def has_card_medium(player):
     return any(CARD_MEDIUM.lower() in medium.get("_name", "").lower()
                for medium in player.get("Media", []))
+
+
+def card_media(player):
+    """Every card medium on the player: its whole disk and the mount points of its volumes, which are
+    empty while macOS is still checking or mounting the card."""
+    return [{"bsd_name": medium.get("bsd_name"),
+             "mount_points": [volume["mount_point"] for volume in medium_volumes(medium) if volume["mount_point"]]}
+            for medium in player.get("Media", []) if CARD_MEDIUM.lower() in medium.get("_name", "").lower()]
+
+
+def card_targets(usb):
+    """What to eject for the card: its mounted volumes, or its whole disk while none is mounted."""
+    targets = []
+    for medium in usb.get("card_media", []):
+        targets += medium["mount_points"] or ([medium["bsd_name"]] if medium["bsd_name"] else [])
+    return targets or [volume["mount_point"] for volume in usb.get("card_volumes", [])]
+
+
+def loaded_media(player):
+    """The player's drives macOS still has, for an error that says why the session has not ended."""
+    loaded = []
+    for medium in player.get("Media", []):
+        mounts = [volume["mount_point"] for volume in medium_volumes(medium) if volume["mount_point"]]
+        where = f"mounted at {', '.join(mounts)}" if mounts else "attached, not mounted"
+        loaded.append(f"{medium.get('_name', '?')} ({medium.get('bsd_name') or 'no disk'}, {where})")
+    return loaded
 
 
 def parse_value(text):
@@ -657,7 +734,7 @@ class Tool:
         volume = internal_volume(player, self.volume_name)
         usb = {"name": player.get("_name"), "serial": player.get("serial_num"),
                "internal": volume, "card_volumes": card_volumes(player),
-               "has_card_medium": has_card_medium(player)}
+               "has_card_medium": has_card_medium(player), "card_media": card_media(player)}
         return {"connected": True, "source": "usb", "volume": volume["mount_point"], "usb": usb}
 
     def locate(self):
@@ -779,20 +856,45 @@ class Tool:
 
     def eject(self, found):
         """Send the time and eject every drive of the player so that it ends the session; nothing
-        with --volume."""
+        with --volume. The card goes first, once macOS has finished checking and mounting it, so a
+        session that ends early never leaves it mounted, and the internal drive last."""
         if found["source"] != "usb":
             return []
         self.send_time(Path(found["volume"]), required=False)
-        mounts = [found["volume"]] + [volume["mount_point"] for volume in found["usb"]["card_volumes"]]
-        for mount in mounts:
-            self.host.eject(mount)
-        return mounts
+        found = self.settle_card(found)
+        targets = card_targets(found["usb"]) + [found["volume"]]
+        for target in targets:
+            self.host.eject(target)
+        return targets
+
+    def settle_card(self, found, seconds=CARD_SETTLE_SECONDS):
+        """Wait, up to a limit, until every card medium has a mounted volume: macOS repairs a card
+        that left a session uncleanly before mounting it, and a card skipped then keeps the session open."""
+        deadline = self.clock() + seconds
+        while any(not medium["mount_points"] for medium in found["usb"].get("card_media", [])):
+            if self.clock() >= deadline:
+                break
+            self.sleep(POLL_SECONDS)
+            try:
+                latest = self.discover()
+            except DebugError:
+                continue
+            if latest["connected"]:
+                found = latest
+        return found
 
     def poll(self):
         try:
             return self.locate()
         except DebugError:
             return {"connected": False}
+
+    def listed_players(self):
+        """The player entries in the USB tree, or None when the tree could not be read."""
+        try:
+            return find_players(self.host.usb_tree())
+        except DebugError:
+            return None
 
     def wait_until(self, connected, seconds):
         deadline = self.clock() + seconds
@@ -802,10 +904,38 @@ class Tool:
             self.sleep(POLL_SECONDS)
         return True
 
+    def wait_for_leave(self):
+        """Wait until the player leaves USB after the eject. True once it is gone, or listed without a
+        mounted drive, as macOS can keep a stale entry for a player that left; False when it is already
+        back, listed again with its internal drive mounted after it was seen ejected. A player still
+        listed with a mounted drive but no internal drive is still in its session, which is reported
+        quickly with the drives macOS still has."""
+        start = self.clock()
+        internal_ejected = False
+        while True:
+            players = self.listed_players()
+            if players == [] or (players and not has_mounted_volume(players[0])):
+                return True
+            waited = self.clock() - start
+            if players:
+                mounted = has_mounted_internal(players[0])
+                if mounted and internal_ejected:
+                    return False
+                internal_ejected = internal_ejected or not mounted
+                if not mounted and waited >= STILL_CONNECTED_SECONDS:
+                    raise DebugError("player_still_connected",
+                                     f"the player is still in its USB session {waited:.0f} s after the eject; "
+                                     f"macOS still has: {'; '.join(loaded_media(players[0]))}")
+            if waited >= LEAVE_TIMEOUT:
+                loaded = "; ".join(loaded_media(players[0])) if players else "unknown: the USB list failed"
+                raise DebugError("player_did_not_leave",
+                                 f"the player was still on USB a minute after the eject; macOS still has: {loaded}")
+            self.sleep(POLL_SECONDS)
+
     def wait_for_return(self, timeout):
         """Wait for the player to leave USB after the eject and to come back by itself."""
-        if not self.wait_until(False, LEAVE_TIMEOUT):
-            raise DebugError("player_did_not_leave", "the player was still on USB a minute after the eject")
+        if not self.wait_for_leave():
+            return
         if not self.wait_until(True, timeout):
             raise DebugError("player_did_not_return",
                              f"the player did not come back on USB within {timeout:.0f} s")
