@@ -117,6 +117,40 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(fresh.fat().read(path), current.fat().read(path))
         self.assert_only_the_user_volume_changed(fresh)
 
+    def test_refreshing_languages_leaves_loaded_audio_processing_intact(self):
+        from unicorn import UC_HOOK_MEM_WRITE
+        from unicorn.arm_const import UC_ARM_REG_LR
+        session = self.session()
+        machine = session.machine
+        _, process = self.module(machine, "process")
+        writes, refreshed, active = [], [], [None]
+
+        def returned():
+            if active[0] is not None:
+                machine.uc.hook_del(active[0])
+                active[0] = None
+                refreshed.append(machine.milliseconds())
+
+        def entered():
+            if active[0] is None:
+                active[0] = machine.uc.hook_add(
+                    UC_HOOK_MEM_WRITE,
+                    lambda _uc, _t, address, _s, _v, _d: writes.append(address),
+                    begin=process.base,
+                    end=process.base + make_image.PROCESS_MODULE_CAPACITY - 1)
+                machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, returned)
+
+        machine.hook_symbol("user_state_module_languages", entered)
+        session.run_to_home_screen()
+        if not refreshed:
+            self.assertEqual(
+                machine.run(until=lambda: refreshed, until_ms=machine.milliseconds() + 4000),
+                "condition met")
+        self.assertTrue(refreshed)
+        self.assertEqual(writes, [])
+        self.assertGreater(len(session.fat().read(f"/{IDENTITY.data_directory}/languages.bin")), 0)
+        self.assert_healthy(session)
+
     def test_a_damaged_module_segment_in_slot_1_is_replaced_by_the_copy_in_slot_2(self):
         session, machine = self.started_session(
             prepare=lambda session: session.damage_language_segment("slot_1", SETTINGS_SEGMENT))

@@ -7,6 +7,7 @@
 #include "core/drive_path.h"
 #include "core/i18n.h"
 #include "core/seam.h"
+#include "device/audio_process.h"
 #include "device/slot_copy.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -21,6 +22,11 @@
 
 #define USER_STATE_BUFFER_BASE                                                                     \
     (OVERLAY_WINDOW_BASE + OVERLAY_WINDOW_BYTES - SLOT_COPY_BUFFER_WORDS * 4)
+#define LANGUAGE_BUFFER_BYTES (AUDIO_PROCESS_BASE - USER_STATE_BUFFER_BASE)
+
+_Static_assert(USER_STATE_BUFFER_BASE + LANGUAGE_BUFFER_BYTES <= AUDIO_PROCESS_BASE,
+               "language refresh stays below the audio processing slot");
+_Static_assert(LANGUAGE_BUFFER_BYTES >= 512, "language refresh holds a sector");
 
 static void attach_saved_language(void)
 {
@@ -65,14 +71,14 @@ CORE_SEAM bool user_state_module_settle(UsbShared *shared)
     return true;
 }
 
-void user_state_module_languages(void)
+CORE_SEAM void user_state_module_languages(void)
 {
     const char *root = DRIVE_PATH_INTERNAL_ROOT;
     FatVolume *internal = board_route_volume(&root);
     if (internal != NULL) {
         UserStateDisk disk = {internal, NULL};
         UserStateIo io = user_state_fat_io(&disk, (uint8_t *)(uintptr_t)USER_STATE_BUFFER_BASE,
-                                           SLOT_COPY_BUFFER_WORDS * 4);
+                                           LANGUAGE_BUFFER_BYTES);
         language_descriptor_refresh(&io, hal_system_version());
     }
 }
