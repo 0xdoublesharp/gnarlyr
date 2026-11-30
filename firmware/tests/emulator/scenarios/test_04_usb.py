@@ -558,6 +558,38 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         self.assert_healthy(session)
 
+    def test_usb_storage_header_catches_a_battery_change_made_as_the_session_starts(self):
+        from unicorn.arm_const import UC_ARM_REG_LR
+        session = self.session(vbus=True)
+        machine = session.machine
+        machine.host_stays = True
+        machine.stub_symbol("msc_finished", lambda machine: 0)
+        display = machine.symbols["board_power_display"]
+        areas = machine.trace("app_show_usb_area")
+        draws, poked = [], []
+
+        def poke():
+            if not poked:
+                shown = machine.read_memory(display + 1, 1)[0]
+                machine.uc.mem_write(display + 1, bytes([shown + 5]))
+                poked.append(len(areas))
+
+        def drawn():
+            draws.append(machine.milliseconds())
+            if len(draws) == 2:
+                machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, poke)
+
+        machine.hook_symbol("app_show_usb_status", drawn)
+        session.run_to_first_frame()
+        self.assertEqual(
+            machine.run(until=lambda: poked, until_ms=machine.milliseconds() + 4000),
+            "condition met")
+        self.assertEqual(
+            machine.run(until=lambda: len(areas) > poked[0],
+                        until_ms=machine.milliseconds() + 2500),
+            "condition met")
+        self.assert_healthy(session)
+
     def test_a_card_not_ready_at_connect_appears_on_the_screen_and_to_the_host_once_it_answers(self):
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
         from echo_emulator.emmc import SdCard, SparseDisk

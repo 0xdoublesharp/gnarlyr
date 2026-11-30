@@ -20,6 +20,7 @@
 #include "hal/input.h"
 #include "hal/system.h"
 #include "screens/usb_scene.h"
+#include "screens/usb_screen_parts.h"
 #include "sd.h"
 #include "usb.h"
 #include "usb_card.h"
@@ -465,21 +466,30 @@ bool usb_session_present(UsbShared *state, UsbForced *connection, uint32_t comma
                                                            .now_ms = hal_clock_milliseconds()});
 }
 
-static void refresh(UsbErrors *shown, HalBattery *shown_battery)
+static void show_battery(HalBattery *shown_battery)
 {
     HalBattery battery = hal_power_battery();
+    if (!app_usb_battery_changed(*shown_battery, battery)) {
+        return;
+    }
+    *shown_battery = battery;
+    const Theme *theme = app_theme();
+    app_show_usb_area(storage_status(),
+                      (Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
+}
+
+static void refresh(UsbErrors *shown, HalBattery *shown_battery)
+{
     UsbErrors errors = current_errors();
     uint32_t written = usb_activity_written_kib(&activity);
     if (errors.reads != shown->reads || errors.writes != shown->writes) {
         show_counters(&msc.stats);
-    } else if (app_usb_battery_changed(*shown_battery, battery)) {
-        scene->written_kib = written;
-        show_storage_state();
+        *shown_battery = hal_power_battery();
     } else {
         scene->written_kib = written;
+        show_battery(shown_battery);
     }
     *shown = errors;
-    *shown_battery = battery;
 }
 
 static UsbSessionEnd ended(UsbLeaveState state)
@@ -734,8 +744,8 @@ static void watch_session(SessionWatch *watch, uint32_t now)
 static UsbSessionEnd serve(void)
 {
     uint32_t start = hal_clock_milliseconds();
-    SessionWatch watch = {current_errors(), hal_power_battery(), start, start - FOLLOW_MS,
-                          USB_LEAVE_SERVING};
+    SessionWatch watch = {current_errors(), (HalBattery){0}, start, start, USB_LEAVE_SERVING};
+    show_battery(&watch.battery);
     uint32_t commands_seen = msc.stats.commands;
     while (usb_session_present(shared, &forced, msc.stats.commands)) {
         uint32_t now = hal_clock_milliseconds();
