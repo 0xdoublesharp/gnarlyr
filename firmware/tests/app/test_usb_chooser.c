@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -828,6 +829,106 @@ static void the_hold_hint_shows_only_where_holding_play_saves_the_answer(void)
     CHECK(!hint_drawn(answer));
 }
 
+static bool fits_in_lines(const Font *font, const char *text, int width, int lines)
+{
+    char part[TEXT_SPY_TEXT];
+    const char *cursor = text;
+    for (int line = 0; line < lines; line++) {
+        size_t length = label_wrap_line(font, cursor, width);
+        length = length < sizeof part - 1 ? length : sizeof part - 1;
+        memcpy(part, cursor, length);
+        part[length] = '\0';
+        if (text_width(font, part) > width) {
+            return false;
+        }
+        cursor += length;
+        while (*cursor == ' ' || *cursor == '\n') {
+            cursor++;
+        }
+        if (*cursor == '\0') {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int label_room(const PlugChooser *chooser)
+{
+    int pad = theme.metrics.padding;
+    int gap = pad - LIST_VIEW_ICON_MIN_GAP;
+    return chooser->row_width - 2 * pad - LIST_VIEW_ICON_BOX -
+           (gap > LIST_VIEW_ICON_MIN_GAP ? gap : LIST_VIEW_ICON_MIN_GAP);
+}
+
+static void report(const char *what, const char *text, bool fits)
+{
+    if (!fits) {
+        printf("  %s cut: \"%s\" (%s, size %d)\n", what, text,
+               theme_is_portrait(&theme) ? "portrait" : "landscape", (int)theme.metrics.row_height);
+    }
+    CHECK(fits);
+}
+
+static void every_choice_fits(const PlugChooser *chooser)
+{
+    int lines = theme_is_portrait(&theme) ? 3 : 2;
+    Rect line = plug_chooser_layout(chooser).line;
+    for (int row = 0; row < chooser->choices.count; row++) {
+        const char *label = chooser->model.label(chooser->model.context, row);
+        report("row", label,
+               fits_in_lines(theme.fonts.title, label, label_room(chooser),
+                             LIST_VIEW_MAX_WRAPPED_LINES));
+        PlugLine scratch;
+        const char *text = plug_chooser_row_line(chooser, row, &scratch);
+        report("line", text, fits_in_lines(theme.fonts.small, text, line.width, lines));
+    }
+    PlugLine scratch;
+    const char *note = plug_chooser_note(chooser, &scratch);
+    if (note != NULL) {
+        Rect art = plug_chooser_layout(chooser).art;
+        report("note", note,
+               fits_in_lines(theme.fonts.small, note, art.width + theme.metrics.padding, 4));
+    }
+}
+
+static const PlugChooser *open_in(int place, PlugMode saved)
+{
+    if (saved != PLUG_MODE_ASK) {
+        save_always(saved);
+    }
+    open_at(place);
+    return chooser_at(place);
+}
+
+static void every_choice_fits_in_every_built_in_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    static const PlugMode SAVED[] = {PLUG_MODE_ASK, PLUG_MODE_DAC, PLUG_MODE_CHARGE_80,
+                                     PLUG_MODE_ASK};
+    static const int PLACE[] = {PLUG_PLACE_PROMPT, PLUG_PLACE_SWITCH, PLUG_PLACE_SWITCH,
+                                PLUG_PLACE_SETTINGS};
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    int languages = 0;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=') + 1;
+        uint32_t size = test_pack_load(path, pack, sizeof pack);
+        CHECK(size > 0);
+        printf("  %.*s\n", (int)(path - entry - 1), entry);
+        for (int turn = 0; turn < 2; turn++) {
+            for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+                for (size_t place = 0; place < sizeof PLACE / sizeof PLACE[0]; place++) {
+                    start_in(ON_A_CABLE, pack, size);
+                    use_theme(0, turn, text);
+                    every_choice_fits(open_in(PLACE[place], SAVED[place]));
+                }
+            }
+        }
+        languages++;
+    }
+    i18n_detach();
+    CHECK_EQUAL(7, languages);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -863,6 +964,7 @@ int main(void)
         TEST_CASE(charge_and_play_puts_the_limit_back_after_a_full_charge_this_time),
         TEST_CASE(the_saved_answer_shows_under_the_art_at_every_size),
         TEST_CASE(the_hold_hint_shows_only_where_holding_play_saves_the_answer),
+        TEST_CASE(every_choice_fits_in_every_built_in_language),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
