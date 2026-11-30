@@ -23,8 +23,7 @@ enum {
     CLEAR_ROWS = 1,
     PWM_GATE = 0x90,
     PWM_RESET = 0x17,
-    PWM_RESET_MS = 1,
-    RAMP_PWM_PERCENT_MAX = 99
+    PWM_RESET_MS = 1
 };
 
 static const GpioPin BACKLIGHT = {2, 4};
@@ -144,25 +143,20 @@ CORE_COLD static void start_fade_in(void)
     run_pwm(backlight_pwm(board_pclk_hz(), backlight_ramp_percent(0, 0)));
 }
 
-void board_display_follow_ramp(void)
-{
-    if (ramping && pwm_running) {
-        uint32_t elapsed_ms = hal_clock_milliseconds() - ramp_started_ms;
-        uint32_t percent = backlight_ramp_percent(backlight_percent(brightness), elapsed_ms);
-        percent = percent < RAMP_PWM_PERCENT_MAX ? percent : RAMP_PWM_PERCENT_MAX;
-        register_write(PWM_DUTY, backlight_duty(pwm_period, percent));
-    }
-}
-
 void board_display_service(void)
 {
     board_debug_power_poll();
-    if (ramping &&
-        (hal_clock_milliseconds() - ramp_started_ms >= BACKLIGHT_RAMP_MS || !pwm_running)) {
+    if (!ramping) {
+        return;
+    }
+    uint32_t elapsed_ms = hal_clock_milliseconds() - ramp_started_ms;
+    if (elapsed_ms >= BACKLIGHT_RAMP_MS || !pwm_running) {
         ramping = false;
         apply_backlight();
+        return;
     }
-    board_display_follow_ramp();
+    uint32_t percent = backlight_ramp_percent(backlight_percent(brightness), elapsed_ms);
+    register_write(PWM_DUTY, backlight_duty(pwm_period, percent));
 }
 
 CORE_COLD void board_backlight_off(void)

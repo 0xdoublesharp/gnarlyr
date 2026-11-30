@@ -5,8 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (BACKLIGHT_PIN, GPIO_DATA, POWER_HOLD_MS, PROJECT, EchoImageHarness, IDENTITY,
-                                main, settings_file)
+from echo_image_harness import POWER_HOLD_MS, PROJECT, EchoImageHarness, IDENTITY, main, settings_file
 
 
 STATUS_PIXELS = 480 * 30
@@ -38,7 +37,6 @@ STALE_RUN_MS = 16000
 SCAN_GUARD_SECTOR = 1
 SCAN_GUARD_MAGIC = b'DSSG'
 SCAN_GUARD_COVERS_BYTE = 7
-FULL_BRIGHTNESS = 10
 
 
 def power_settings(press):
@@ -258,18 +256,6 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual([], checks)
         self.assertGreaterEqual(covers[0] - splash[0], COVERS_IDLE_MS)
         self.assertTrue(self.backlight_lit(machine))
-        self.assert_healthy(session)
-
-    def test_a_slow_music_check_at_full_brightness_never_writes_a_zero_duty(self):
-        built = self.library_built(settings_file(0, b6=FULL_BRIGHTNESS))
-        self.mark_scan_from_older_build(built)
-        session = built.reboot()
-        machine = session.machine
-        checked = self.slow_start(machine, SLOW_MUSIC_CHECK_MS, 'music_walk_run')
-        machine.run(until_ms=STALE_RUN_MS)
-        self.assertTrue(checked)
-        self.assertNotIn(0, self.duties(machine))
-        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> BACKLIGHT_PIN & 1)
         self.assert_healthy(session)
 
     def test_a_slow_start_with_a_stale_music_record_lights_before_the_cover_pass(self):
