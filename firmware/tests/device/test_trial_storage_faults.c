@@ -10,6 +10,8 @@
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "language.h"
+#include "language_source.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -22,7 +24,9 @@
 enum {
     SLOT_1 = 16,
     SLOT_2 = 16384,
-    MIRROR = 0x44C000 / FAT_SECTOR_SIZE
+    MIRROR = 0x44C000 / FAT_SECTOR_SIZE,
+    LOW_MILLIVOLTS = 3600,
+    CHARGED_MILLIVOLTS = 3700
 };
 
 typedef enum Fault {
@@ -51,6 +55,7 @@ static struct {
     uint32_t restarts;
     uint32_t settles;
     bool settled_change;
+    bool unplugged;
     uint8_t bytes[UPDATE_TRIAL_FILE_BYTES];
 } card;
 
@@ -275,6 +280,39 @@ void board_display_service(void)
 {
 }
 
+const char SETTINGS_STORE_PATH[] = "/settings.bin";
+
+bool hal_internal_file_read(const char *path, void *bytes, uint32_t length)
+{
+    (void)path;
+    (void)bytes;
+    (void)length;
+    return false;
+}
+
+void hal_file_close(HalFile *file)
+{
+    (void)file;
+}
+
+bool language_source_open(const char *code, LanguageSource *source)
+{
+    (void)code;
+    (void)source;
+    return false;
+}
+
+bool language_load(const char *code)
+{
+    (void)code;
+    return true;
+}
+
+bool usb_vbus_present(void)
+{
+    return !card.unplugged;
+}
+
 void board_wait_for_key(void)
 {
 }
@@ -341,11 +379,11 @@ static void boot_retries_a_transient_storage_failure(void)
     static const Fault FAULTS[] = {MOUNT, FIND_RECORD, READ_RECORD, WRITE_RECORD};
     for (size_t index = 0; index < TEST_CASE_COUNT(FAULTS); index++) {
         start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, FAULTS[index]);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        CHECK(!TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, CHARGED_MILLIVOLTS));
         CHECK(card.injected);
         CHECK(!shared.trial.running);
         expect_record(UPDATE_TRIAL_RUNNING, 1);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        CHECK(!TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, CHARGED_MILLIVOLTS));
         CHECK(shared.trial.running);
         CHECK_EQUAL(USB_SETTLE_CHANGED, shared.trial.settle);
         expect_record(UPDATE_TRIAL_RUNNING, 2);
@@ -358,15 +396,29 @@ static void rollback_retries_a_transient_storage_failure(void)
                                    SLOT_MIRROR, COPY_SLOT,   WRITE_RECORD};
     for (size_t index = 0; index < TEST_CASE_COUNT(FAULTS); index++) {
         start((UpdateTrial){UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT}, FAULTS[index]);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        CHECK(!TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, CHARGED_MILLIVOLTS));
         CHECK(card.injected);
         CHECK_EQUAL(0, card.restarts);
         expect_record(UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT);
-        TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+        CHECK(!TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, CHARGED_MILLIVOLTS));
         CHECK_EQUAL(1, card.restarts);
         CHECK_EQUAL(1, card.revisions[0]);
         expect_record(UPDATE_TRIAL_ROLLED_BACK, 0);
     }
+}
+
+static void rollback_waits_for_a_battery_that_can_take_the_copy(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT}, NO_FAULT);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, LOW_MILLIVOLTS));
+    CHECK_EQUAL(0, card.copies);
+    CHECK_EQUAL(0, card.restarts);
+    CHECK_EQUAL(2, card.revisions[0]);
+    expect_record(UPDATE_TRIAL_RUNNING, UPDATE_TRIAL_LIMIT);
+    CHECK(!TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, CHARGED_MILLIVOLTS));
+    CHECK_EQUAL(1, card.restarts);
+    CHECK_EQUAL(1, card.revisions[0]);
+    expect_record(UPDATE_TRIAL_ROLLED_BACK, 0);
 }
 
 static void promotion_retries_a_transient_storage_failure(void)
@@ -387,6 +439,25 @@ static void promotion_retries_a_transient_storage_failure(void)
         CHECK_EQUAL(2, card.revisions[1]);
         expect_record(UPDATE_TRIAL_NONE, 0);
     }
+}
+
+static void promotion_waits_for_a_cable(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, NO_FAULT);
+    shared.trial.running = true;
+    shared.last_session.end = HAL_USB_END_EJECTED;
+    shared.last_session.internal_write_ok = true;
+    card.unplugged = true;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK(shared.trial.running);
+    CHECK_EQUAL(1, card.revisions[1]);
+    CHECK_EQUAL(0, card.copies);
+    expect_record(UPDATE_TRIAL_RUNNING, 1);
+    card.unplugged = false;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK(!shared.trial.running && !shared.trial.promoting);
+    CHECK_EQUAL(2, card.revisions[1]);
+    expect_record(UPDATE_TRIAL_NONE, 0);
 }
 
 static void promotion_can_resume_after_its_final_record_write_fails(void)
@@ -414,7 +485,7 @@ static void failed_cleanup_keeps_a_terminal_record(void)
     CHECK(TRIAL_BOOT_MODULE_ENTRY.settle(&shared));
     CHECK(card.injected && card.present && card.settled_change);
     expect_record(UPDATE_TRIAL_NONE, 0);
-    TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer);
+    CHECK(!TRIAL_BOOT_MODULE_ENTRY.start(&shared, buffer, CHARGED_MILLIVOLTS));
     CHECK(!card.present);
 }
 
@@ -440,8 +511,10 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(boot_retries_a_transient_storage_failure),
         TEST_CASE(rollback_retries_a_transient_storage_failure),
+        TEST_CASE(rollback_waits_for_a_battery_that_can_take_the_copy),
         TEST_CASE(promotion_retries_a_transient_storage_failure),
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
+        TEST_CASE(promotion_waits_for_a_cable),
         TEST_CASE(failed_settle_keeps_work_pending),
         TEST_CASE(failed_cleanup_keeps_a_terminal_record),
     };

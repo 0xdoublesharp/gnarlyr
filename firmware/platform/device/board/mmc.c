@@ -129,7 +129,7 @@ static uint32_t source_field(const MmcHost *host)
     return value >> (host_index(host) * EMMC_FIELD_SHIFT) & MMC_CRU_FIELD_MASK;
 }
 
-static void set_source(const MmcHost *host, uint32_t field)
+__attribute__((noinline)) static void set_source(const MmcHost *host, uint32_t field)
 {
     cru_write(CRU_MMC_DIVIDERS, ((MMC_CRU_FIELD_MASK << 16) | field)
                                     << (host_index(host) * EMMC_FIELD_SHIFT));

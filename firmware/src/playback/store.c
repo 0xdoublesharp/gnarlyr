@@ -49,7 +49,7 @@ bool store_newer(uint32_t candidate, uint32_t previous)
     return distance != 0 && distance < UINT32_C(0x80000000);
 }
 
-bool store_blocking(StoreLoad load)
+__attribute__((noinline)) bool store_blocking(StoreLoad load)
 {
     return load == STORE_UNREADABLE || load == STORE_UNSUPPORTED;
 }
@@ -178,7 +178,7 @@ StoreScan store_scan_begin(void)
     return (StoreScan){.position = 0, .hash = HASH_START};
 }
 
-uint32_t store_scan_chunk(const StoreScan *scan, uint32_t bytes)
+__attribute__((noinline)) uint32_t store_scan_chunk(const StoreScan *scan, uint32_t bytes)
 {
     uint32_t left = bytes - scan->position;
     return left < STORE_BLOCK_BYTES ? left : STORE_BLOCK_BYTES;

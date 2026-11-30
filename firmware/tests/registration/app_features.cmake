@@ -48,6 +48,8 @@ echo_add_unit_test(NAME test_usb_chooser
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
         ${CMAKE_CURRENT_SOURCE_DIR}/support
 )
+target_compile_definitions(test_usb_chooser PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_usb_chooser echo_test_official_packs)
 
 echo_add_unit_test(NAME test_portrait_settings_layout
     SOURCES app/test_portrait_settings_layout.c app/fake_hal.c

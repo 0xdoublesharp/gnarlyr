@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -16,7 +17,8 @@
 enum {
     PROMPT_MS = 15000,
     LARGEST_SIDE = 480,
-    PLACES = 3
+    PLACES = 4,
+    ALWAYS_PLACE = 3
 };
 
 static Color pixels[LARGEST_SIDE * LARGEST_SIDE];
@@ -72,6 +74,12 @@ static bool mark(int row)
     return screens.usb.choices.marked == row;
 }
 
+static const char *shown_line(void)
+{
+    static PlugLine scratch;
+    return plug_chooser_line(&screens.usb, &scratch);
+}
+
 static ScreenAction key(Screen *screen, Key pressed, KeyGesture gesture, uint32_t now_ms)
 {
     return screen->handle_key(screen->context, (KeyEvent){.key = pressed, .gesture = gesture},
@@ -100,11 +108,9 @@ static void the_prompt_offers_connect_to_computer_first_then_charge_usb_power_an
 static void the_highlighted_mode_explains_what_happens_to_the_music(void)
 {
     Screen *screen = open_chooser(true);
-    CHECK(strcmp("Music drives, firmware updates, companion app.",
-                 plug_chooser_line(&screens.usb)) == 0);
+    CHECK(strcmp("Music drives, firmware updates, companion app.", shown_line()) == 0);
     press(screen, KEY_VOLUME_UP, 100);
-    CHECK(strcmp("Charges the battery while you keep listening.",
-                 plug_chooser_line(&screens.usb)) == 0);
+    CHECK(strcmp("Charges the battery while you keep listening.", shown_line()) == 0);
 }
 
 static void the_prompt_counts_down_to_charging(void)
@@ -240,8 +246,19 @@ static void use_theme(int appearance, int orientation, int size)
     default_theme_set_orientation(&theme, (Orientation)orientation);
 }
 
+static void save_always(PlugMode mode)
+{
+    Settings next = store.settings;
+    plug_mode_save(&next, mode);
+    CHECK(settings_store_publish(&store, &next));
+}
+
 static Screen *open_at(int place)
 {
+    if (place == ALWAYS_PLACE) {
+        save_always(PLUG_MODE_CHARGE_80);
+        place = PLUG_PLACE_SWITCH;
+    }
     if (place == PLUG_PLACE_SETTINGS) {
         int index = 0;
         while (index + 1 < SETTINGS_ITEM_COUNT &&
@@ -263,14 +280,162 @@ static const PlugChooser *chooser_at(int place)
     return place == PLUG_PLACE_SETTINGS ? &screens.plug : &screens.usb;
 }
 
+static void always_from_the_prompt(PlugMode mode)
+{
+    Screen *screen = settings_screens_usb_modes(&screens, true);
+    screen->enter(screen->context, 0);
+    while (plug_chooser_mode(&screens.usb, screens.usb.list.selected) != mode) {
+        press(screen, KEY_VOLUME_UP, 100);
+    }
+    CHECK_EQUAL(SCREEN_ACTION_POP, key(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, 200).type);
+}
+
+static Screen *usb_mode_on_its_last_row(void)
+{
+    Screen *screen = settings_screens_usb_modes(&screens, false);
+    screen->enter(screen->context, 0);
+    list_view_select(&screens.usb.list, screens.usb.choices.count - 1, 0);
+    return screen;
+}
+
+static PlugMode saved_after_a_restart(void)
+{
+    SettingsStore restored;
+    settings_store_load(&restored);
+    return plug_mode_saved(&restored.settings);
+}
+
+static void usb_mode_offers_ask_every_time_after_an_always_answer(void)
+{
+    start(ON_A_CABLE);
+    always_from_the_prompt(PLUG_MODE_DAC);
+    CHECK_EQUAL(PLUG_MODE_DAC, saved_after_a_restart());
+    int requests = fake_hal_usb_mode_requests();
+    Screen *screen = usb_mode_on_its_last_row();
+    CHECK_EQUAL(5, screens.usb.choices.count);
+    CHECK(strcmp("Ask every time", label(4)) == 0);
+    CHECK(strcmp("Instead of Always: USB audio (DAC)", shown_line()) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+    CHECK_EQUAL(PLUG_MODE_ASK, plug_mode_saved(&store.settings));
+    CHECK_EQUAL(PLUG_MODE_ASK, saved_after_a_restart());
+    CHECK_EQUAL(HAL_USB_ANSWER_ASK, fake_hal_usb_answer());
+    CHECK_EQUAL(requests, fake_hal_usb_mode_requests());
+    CHECK(strcmp("Will ask when plugged in", toast.text) == 0);
+    settings_screens_usb_modes(&screens, false);
+    CHECK_EQUAL(4, screens.usb.choices.count);
+}
+
+static void asking_again_keeps_this_plug_in_on_usb_power(void)
+{
+    start(ON_A_CABLE);
+    always_from_the_prompt(PLUG_MODE_USB_POWER);
+    CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
+    Screen *screen = usb_mode_on_its_last_row();
+    CHECK(strcmp("Instead of Always: Run from USB power", shown_line()) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_POP, key(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, 300).type);
+    CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
+    CHECK_EQUAL(PLUG_MODE_ASK, saved_after_a_restart());
+}
+
+static Screen *when_plugged_in(void)
+{
+    return open_at(PLUG_PLACE_SETTINGS);
+}
+
+static void when_plugged_in_ask_undoes_an_always_answer(void)
+{
+    start(ON_A_CABLE);
+    always_from_the_prompt(PLUG_MODE_COMPUTER);
+    CHECK_EQUAL(PLUG_MODE_COMPUTER, saved_after_a_restart());
+    Screen *screen = when_plugged_in();
+    CHECK_EQUAL(PLUG_MODE_COMPUTER, plug_chooser_mode(&screens.plug, screens.plug.list.selected));
+    press(screen, KEY_VOLUME_DOWN, 300);
+    CHECK_EQUAL(PLUG_MODE_ASK, plug_chooser_mode(&screens.plug, screens.plug.list.selected));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 400).type);
+    CHECK_EQUAL(PLUG_MODE_ASK, saved_after_a_restart());
+    CHECK_EQUAL(HAL_USB_ANSWER_ASK, fake_hal_usb_answer());
+}
+
+static void save_battery_care(void)
+{
+    Screen *screen = when_plugged_in();
+    press(screen, KEY_VOLUME_DOWN, 10);
+    press(screen, KEY_PLAY, 20);
+    CHECK_EQUAL(PLUG_CARE_80, fake_hal_battery_care_mode());
+}
+
+static void ask_every_time_names_a_saved_battery_care(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    usb_mode_on_its_last_row();
+    CHECK(strcmp("Instead of Always: Battery care (80%)", shown_line()) == 0);
+}
+
+static void battery_care_keeps_its_limit_when_usb_mode_chooses_charge_and_play(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = settings_screens_usb_modes(&screens, false);
+    screen->enter(screen->context, 0);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, plug_chooser_mode(&screens.usb, screens.usb.list.selected));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+    CHECK_EQUAL(PLUG_CARE_80, fake_hal_battery_care_mode());
+    CHECK_EQUAL(PLUG_MODE_CHARGE_80, saved_after_a_restart());
+}
+
+static Screen *usb_mode_on(PlugMode mode)
+{
+    Screen *screen = settings_screens_usb_modes(&screens, false);
+    screen->enter(screen->context, 0);
+    while (plug_chooser_mode(&screens.usb, screens.usb.list.selected) != mode) {
+        press(screen, KEY_VOLUME_UP, 100);
+    }
+    return screen;
+}
+
+static void charge_to_100_this_time_lifts_the_limit_until_the_next_plug_in(void)
+{
+    for (int gesture = 0; gesture < 2; gesture++) {
+        start(ON_A_CABLE);
+        save_battery_care();
+        Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);
+        CHECK(strcmp("Charge to 100% this time", label(screens.usb.list.selected)) == 0);
+        CHECK(strcmp("Lifts the 80% limit until you unplug.", shown_line()) == 0);
+        KeyGesture play = gesture == 0 ? KEY_GESTURE_PRESS : KEY_GESTURE_LONG_PRESS;
+        CHECK_EQUAL(SCREEN_ACTION_POP, key(screen, KEY_PLAY, play, 300).type);
+        CHECK_EQUAL(PLUG_CARE_FULL_ONCE, fake_hal_battery_care_mode());
+        CHECK_EQUAL(HAL_USB_MODE_PLAYER, fake_hal_requested_usb_mode());
+        CHECK(strcmp("Charging to 100% until unplugged", toast.text) == 0);
+        CHECK_EQUAL(PLUG_MODE_CHARGE_80, saved_after_a_restart());
+        screen = settings_screens_usb_modes(&screens, false);
+        CHECK_EQUAL(PLUG_MODE_FULL_ONCE,
+                    plug_chooser_mode(&screens.usb, screens.usb.choices.cursor));
+        fake_hal_set_battery((HalBattery){.known = true, .percent = 80, .millivolts = 4000});
+        fake_hal_set_battery(ON_A_CABLE);
+        CHECK_EQUAL(PLUG_CARE_80, fake_hal_battery_care_mode());
+    }
+}
+
+static void charge_and_play_puts_the_limit_back_after_a_full_charge_this_time(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);
+    press(screen, KEY_PLAY, 300);
+    screen = usb_mode_on(PLUG_MODE_CHARGE);
+    press(screen, KEY_PLAY, 400);
+    CHECK_EQUAL(PLUG_CARE_80, fake_hal_battery_care_mode());
+}
+
 static void every_line_fits_its_rows(const PlugChooser *chooser)
 {
     PlugChooserLayout computed = plug_chooser_layout(chooser);
     const PlugChooserLayout *layout = &computed;
     int rows = theme_is_portrait(&theme) ? 3 : 2;
     for (int row = 0; row < chooser->choices.count; row++) {
-        PlugMode mode = plug_chooser_mode(chooser, row);
-        const char *line = i18n_text(plug_mode_line(mode, ON_A_CABLE));
+        PlugLine scratch;
+        const char *line = plug_chooser_row_line(chooser, row, &scratch);
         CHECK(label_wrap_count(theme.fonts.small, line, layout->line.width) <= rows);
         CHECK(chooser->heights[row] >= theme.metrics.row_height);
     }
@@ -322,7 +487,8 @@ static void draw_variant(Screen *screen, const char *name, int variant)
 
 static void every_chooser_draws_at_every_theme_size_and_orientation(void)
 {
-    static const char *const NAMES[PLACES] = {"plug-prompt", "plug-usb-mode", "plug-settings"};
+    static const char *const NAMES[PLACES] = {"plug-prompt", "plug-usb-mode", "plug-settings",
+                                              "plug-usb-mode-always"};
     for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
         for (int orientation = 0; orientation < 2; orientation++) {
             for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
@@ -368,7 +534,7 @@ static void each_mode_has_its_own_figure(void)
     use_theme(APPEARANCE_NEON_NOIR, ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
     Screen *screen = open_at(PLUG_PLACE_SETTINGS);
     press(screen, KEY_VOLUME_UP, 10);
-    for (int row = 0; row < PLUG_MODE_COUNT; row++) {
+    for (int row = 0; row < PLUG_SAVED_MODE_COUNT; row++) {
         list_view_select(&screens.plug.list, row, 0);
         draw_variant(screen, "plug-figure", row);
     }
@@ -381,7 +547,7 @@ static void a_low_battery_shows_why_usb_power_charges_first(void)
     screen->enter(screen->context, 0);
     press(screen, KEY_VOLUME_UP, 100);
     press(screen, KEY_VOLUME_UP, 150);
-    CHECK(strcmp("Battery low: charges first", plug_chooser_line(&screens.usb)) == 0);
+    CHECK(strcmp("Battery low: charges first", shown_line()) == 0);
     draw_variant(screen, "plug-low-battery", 0);
 }
 
@@ -596,9 +762,293 @@ static void the_paused_prompt_says_so_in_every_language_and_layout(void)
     CHECK(landscape_body > 0);
 }
 
+static void the_saved_answer_shows_under_the_art_at_every_size(void)
+{
+    for (int turn = 0; turn < 2; turn++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start(ON_A_CABLE);
+            use_theme(0, turn == 0 ? ORIENTATION_LANDSCAPE : ORIENTATION_PORTRAIT, size);
+            always_from_the_prompt(PLUG_MODE_DAC);
+            Screen *screen = settings_screens_usb_modes(&screens, false);
+            screen->enter(screen->context, 0);
+            PlugLine scratch;
+            const char *note = plug_chooser_note(&screens.usb, &scratch);
+            CHECK(note != NULL && strcmp("Always: USB audio (DAC)", note) == 0);
+            Rect art = plug_chooser_layout(&screens.usb).art;
+            int height =
+                label_wrap_count(theme.fonts.small, note, art.width + theme.metrics.padding) *
+                font_line_height(theme.fonts.small);
+            int left = art.height - height - theme.metrics.padding / 2;
+            int least = turn == 0 ? font_line_height(theme.fonts.small) : theme.metrics.row_height;
+            if (left < least) {
+                CHECK_EQUAL(turn * 10 + size, left);
+            }
+            Canvas canvas = canvas_make(
+                pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            text_spy_reset();
+            screen->draw(screen->context, &canvas);
+            CHECK(drawn_in_the_body(note));
+            CHECK(plug_chooser_note(&screens.plug, &scratch) == NULL);
+        }
+    }
+    start(ON_A_CABLE);
+    settings_screens_usb_modes(&screens, false);
+    PlugLine scratch;
+    CHECK(plug_chooser_note(&screens.usb, &scratch) == NULL);
+}
+
+static bool hint_drawn(Screen *screen)
+{
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    text_spy_reset();
+    screen->draw(screen->context, &canvas);
+    return drawn_in_the_body(i18n_text(STR_HINT_ALWAYS));
+}
+
+static void the_hold_hint_shows_only_where_holding_play_saves_the_answer(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = settings_screens_usb_modes(&screens, false);
+    screen->enter(screen->context, 0);
+    for (int row = 0; row < screens.usb.choices.count; row++) {
+        list_view_select(&screens.usb.list, row, 0);
+        PlugMode mode = plug_chooser_mode(&screens.usb, row);
+        bool saves = mode != PLUG_MODE_ASK && mode != PLUG_MODE_FULL_ONCE;
+        CHECK_EQUAL(saves, plug_chooser_hold_saves(&screens.usb));
+        CHECK_EQUAL(saves, hint_drawn(screen));
+    }
+    CHECK_EQUAL(6, screens.usb.choices.count);
+    Screen *prompt = settings_screens_usb_modes(&screens, true);
+    prompt->enter(prompt->context, 0);
+    CHECK(plug_chooser_hold_saves(&screens.usb));
+    CHECK(hint_drawn(prompt));
+    Screen *answer = open_at(PLUG_PLACE_SETTINGS);
+    CHECK(!plug_chooser_hold_saves(&screens.plug));
+    CHECK(!hint_drawn(answer));
+}
+
+static bool fits_in_lines(const Font *font, const char *text, int width, int lines)
+{
+    char part[TEXT_SPY_TEXT];
+    const char *cursor = text;
+    for (int line = 0; line < lines; line++) {
+        size_t length = label_wrap_line(font, cursor, width);
+        length = length < sizeof part - 1 ? length : sizeof part - 1;
+        memcpy(part, cursor, length);
+        part[length] = '\0';
+        if (text_width(font, part) > width) {
+            return false;
+        }
+        cursor += length;
+        while (*cursor == ' ' || *cursor == '\n') {
+            cursor++;
+        }
+        if (*cursor == '\0') {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int label_room(const PlugChooser *chooser)
+{
+    int pad = theme.metrics.padding;
+    int gap = pad - LIST_VIEW_ICON_MIN_GAP;
+    return chooser->row_width - 2 * pad - LIST_VIEW_ICON_BOX -
+           (gap > LIST_VIEW_ICON_MIN_GAP ? gap : LIST_VIEW_ICON_MIN_GAP);
+}
+
+static void report(const char *what, const char *text, bool fits)
+{
+    if (!fits) {
+        printf("  %s cut: \"%s\" (%s, size %d)\n", what, text,
+               theme_is_portrait(&theme) ? "portrait" : "landscape", (int)theme.metrics.row_height);
+    }
+    CHECK(fits);
+}
+
+static void the_title_fits_whole(const PlugChooser *chooser)
+{
+    const char *title = chooser->config.title;
+    if (chooser->screen.untitled_header) {
+        report("title", title,
+               fits_in_lines(theme.fonts.header, title,
+                             theme.metrics.screen_width - 2 * theme.metrics.padding, 2));
+        return;
+    }
+    StatusBarState bar = {.battery_known = true,
+                          .battery_percent = 100,
+                          .usb_power = true,
+                          .title_width = text_width(theme.fonts.header, title),
+                          .logo = true};
+    report("title", title, bar.title_width <= status_bar_title_area(&theme, &bar).width);
+}
+
+static void every_choice_fits(const PlugChooser *chooser)
+{
+    the_title_fits_whole(chooser);
+    int lines = theme_is_portrait(&theme) ? 3 : 2;
+    Rect line = plug_chooser_layout(chooser).line;
+    for (int row = 0; row < chooser->choices.count; row++) {
+        const char *label = chooser->model.label(chooser->model.context, row);
+        report("row", label,
+               fits_in_lines(theme.fonts.title, label, label_room(chooser),
+                             LIST_VIEW_MAX_WRAPPED_LINES));
+        PlugLine scratch;
+        const char *text = plug_chooser_row_line(chooser, row, &scratch);
+        report("line", text, fits_in_lines(theme.fonts.small, text, line.width, lines));
+    }
+    PlugLine scratch;
+    const char *note = plug_chooser_note(chooser, &scratch);
+    if (note != NULL) {
+        Rect art = plug_chooser_layout(chooser).art;
+        report("note", note,
+               fits_in_lines(theme.fonts.small, note, art.width + theme.metrics.padding, 4));
+    }
+}
+
+static const PlugChooser *open_in(int place, PlugMode saved)
+{
+    if (saved != PLUG_MODE_ASK) {
+        save_always(saved);
+    }
+    open_at(place);
+    return chooser_at(place);
+}
+
+static void every_choice_fits_in_every_built_in_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    static const PlugMode SAVED[] = {PLUG_MODE_ASK, PLUG_MODE_DAC, PLUG_MODE_CHARGE_80,
+                                     PLUG_MODE_ASK};
+    static const int PLACE[] = {PLUG_PLACE_PROMPT, PLUG_PLACE_SWITCH, PLUG_PLACE_SWITCH,
+                                PLUG_PLACE_SETTINGS};
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    int languages = 0;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=') + 1;
+        uint32_t size = test_pack_load(path, pack, sizeof pack);
+        CHECK(size > 0);
+        printf("  %.*s\n", (int)(path - entry - 1), entry);
+        for (int turn = 0; turn < 2; turn++) {
+            for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+                for (size_t place = 0; place < sizeof PLACE / sizeof PLACE[0]; place++) {
+                    start_in(ON_A_CABLE, pack, size);
+                    use_theme(0, turn, text);
+                    every_choice_fits(open_in(PLACE[place], SAVED[place]));
+                }
+            }
+        }
+        languages++;
+    }
+    i18n_detach();
+    CHECK_EQUAL(7, languages);
+}
+
+static void pausing_in_portrait_relays_out_and_note_never_collides_with_header(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        start(ON_A_CABLE);
+        use_theme(0, ORIENTATION_PORTRAIT, size);
+        Screen *screen = open_at(PLUG_PLACE_PROMPT);
+        int before = plug_chooser_layout(&screens.usb).art.height;
+        press(screen, KEY_VOLUME_UP, 100);
+        CHECK(screens.usb.paused);
+        CHECK(screen->header_status == NULL);
+        PlugChooserLayout layout = plug_chooser_layout(&screens.usb);
+        CHECK(layout.art.height >= before);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        text_spy_reset();
+        screen->draw(screen->context, &canvas);
+        for (int index = 0; index < text_spy_count(); index++) {
+            const TextSpyEntry *entry = text_spy_entry(index);
+            if (entry->font == theme.fonts.small) {
+                CHECK(entry->baseline >= theme.metrics.header_height);
+            }
+        }
+    }
+}
+
+static void long_note_in_landscape_stays_below_the_header(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=') + 1;
+        uint32_t size = test_pack_load(path, pack, sizeof pack);
+        CHECK(size > 0);
+        for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+            for (int mode = PLUG_MODE_COMPUTER; mode < PLUG_SAVED_MODE_COUNT; mode++) {
+                start_in(ON_A_CABLE, pack, size);
+                use_theme(0, ORIENTATION_LANDSCAPE, text);
+                const PlugChooser *chooser = open_in(PLUG_PLACE_SWITCH, (PlugMode)mode);
+                PlugChooserLayout layout = plug_chooser_layout(chooser);
+                Canvas canvas = canvas_make(
+                    pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+                text_spy_reset();
+                chooser->screen.draw(chooser->screen.context, &canvas);
+                for (int index = 0; index < text_spy_count(); index++) {
+                    const TextSpyEntry *drawn = text_spy_entry(index);
+                    if (drawn->font == theme.fonts.small) {
+                        CHECK(drawn->baseline >= layout.art.y);
+                    }
+                }
+            }
+        }
+    }
+    i18n_detach();
+}
+
+static void compact_status_bar_fits_portrait_titles_in_every_built_in_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=') + 1;
+        uint32_t size = test_pack_load(path, pack, sizeof pack);
+        CHECK(size > 0);
+        for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+            for (int place = PLUG_PLACE_SWITCH; place <= PLUG_PLACE_SETTINGS; place++) {
+                start_in(ON_A_CABLE, pack, size);
+                use_theme(0, ORIENTATION_PORTRAIT, text);
+                CHECK_EQUAL(status_bar_battery_area(&theme).width,
+                            status_bar_battery_width(&theme));
+                default_theme_set_status_bar(&theme, true);
+                CHECK_EQUAL(status_bar_battery_area(&theme).width,
+                            status_bar_battery_width(&theme));
+                the_title_fits_whole(open_in(place, PLUG_MODE_ASK));
+            }
+        }
+    }
+    i18n_detach();
+}
+
+static void ask_every_time_after_full_once_normalizes_care_and_marks_charge(void)
+{
+    start(ON_A_CABLE);
+    save_battery_care();
+    Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+    CHECK_EQUAL(PLUG_CARE_FULL_ONCE, fake_hal_battery_care_mode());
+    screen = usb_mode_on_its_last_row();
+    CHECK_EQUAL(PLUG_MODE_ASK, plug_chooser_mode(&screens.usb, screens.usb.list.selected));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 400).type);
+    CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
+    settings_screens_usb_modes(&screens, false);
+    CHECK(screens.usb.choices.marked != PLUG_NOT_MARKED);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, plug_chooser_mode(&screens.usb, screens.usb.choices.marked));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(pausing_in_portrait_relays_out_and_note_never_collides_with_header),
+        TEST_CASE(long_note_in_landscape_stays_below_the_header),
+        TEST_CASE(compact_status_bar_fits_portrait_titles_in_every_built_in_language),
+        TEST_CASE(ask_every_time_after_full_once_normalizes_care_and_marks_charge),
         TEST_CASE(the_prompt_offers_connect_to_computer_first_then_charge_usb_power_and_the_dac),
         TEST_CASE(the_highlighted_mode_explains_what_happens_to_the_music),
         TEST_CASE(every_choice_keeps_its_full_name_in_both_orientations),
@@ -622,6 +1072,16 @@ int main(void)
         TEST_CASE(every_chooser_draws_at_every_theme_size_and_orientation),
         TEST_CASE(each_mode_has_its_own_figure),
         TEST_CASE(battery_care_can_be_selected_and_persists_at_every_size),
+        TEST_CASE(usb_mode_offers_ask_every_time_after_an_always_answer),
+        TEST_CASE(asking_again_keeps_this_plug_in_on_usb_power),
+        TEST_CASE(when_plugged_in_ask_undoes_an_always_answer),
+        TEST_CASE(ask_every_time_names_a_saved_battery_care),
+        TEST_CASE(battery_care_keeps_its_limit_when_usb_mode_chooses_charge_and_play),
+        TEST_CASE(charge_to_100_this_time_lifts_the_limit_until_the_next_plug_in),
+        TEST_CASE(charge_and_play_puts_the_limit_back_after_a_full_charge_this_time),
+        TEST_CASE(the_saved_answer_shows_under_the_art_at_every_size),
+        TEST_CASE(the_hold_hint_shows_only_where_holding_play_saves_the_answer),
+        TEST_CASE(every_choice_fits_in_every_built_in_language),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

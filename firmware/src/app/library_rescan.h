@@ -4,6 +4,11 @@
 
 #include "app/rescan_module.h"
 
+enum {
+    LIBRARY_FILE_BYTES = 4 * 1024 * 1024,
+    SCRATCH_FILE_BYTES = 24 * 1024 * 1024
+};
+
 extern const char LIBRARY_SCRATCH_PATH[];
 extern const char RESCAN_TIMES_PATH[];
 

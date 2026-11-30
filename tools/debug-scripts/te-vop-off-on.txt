@@ -1,0 +1,8 @@
+build any
+watch 0x60070020 0xFFFFFFFF
+watch 0x60070024 0xFFFFFFFF
+tearing off
+watch 0x60070020 0xFFFFFFFF
+watch 0x60070024 0xFFFFFFFF
+tearing on
+reconnect

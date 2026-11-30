@@ -124,9 +124,11 @@ typedef struct FakeHal {
     int present_count;
     bool display_on;
     uint8_t brightness;
+    int brightness_writes;
     HalBattery battery;
     bool charging_host;
     int power_off_count;
+    bool power_off_empty;
     HalAudioState audio_state_at_power_off;
     uint32_t now_ms;
     uint32_t now_us;
@@ -213,6 +215,8 @@ typedef struct FakeHal {
     int scratch_outstanding;
     int presents_at_power_on;
     bool refuse_clock_switch;
+    bool coasting;
+    bool drew_coasting;
     int test_tone_count;
     int loop_bench_count;
     int core1_test_count;
@@ -377,7 +381,12 @@ bool hal_system_set_clock_mhz(uint32_t mhz)
 
 void hal_system_coast(bool coast)
 {
-    (void)coast;
+    fake.coasting = coast;
+}
+
+bool fake_hal_drew_coasting(void)
+{
+    return fake.drew_coasting;
 }
 
 static void copy_path(char *target, const char *source);
@@ -472,6 +481,7 @@ void hal_display_write(int x, int y, int width, int height, const uint16_t *pixe
         }
     }
     fake.pixels_written += (long)width * height;
+    fake.drew_coasting |= fake.coasting;
     FakeDisplayWrites *writes = &fake.writes;
     FakeArea area = {x, y, width, height};
     if (writes->count == 0) {
@@ -521,6 +531,7 @@ int fake_hal_presents_at_power_on(void)
 void hal_display_set_brightness(uint8_t level)
 {
     fake.brightness = level;
+    fake.brightness_writes++;
 }
 
 bool fake_hal_display_on(void)
@@ -531,6 +542,11 @@ bool fake_hal_display_on(void)
 uint8_t fake_hal_display_brightness(void)
 {
     return fake.brightness;
+}
+
+int fake_hal_brightness_writes(void)
+{
+    return fake.brightness_writes;
 }
 
 void fake_hal_set_battery(HalBattery battery)
@@ -546,8 +562,9 @@ HalBattery hal_power_battery(void)
     return fake.battery;
 }
 
-void hal_power_off(void)
+void hal_power_off(bool battery_empty)
 {
+    fake.power_off_empty = battery_empty;
     uint32_t reason = debug_loop_take_shutdown();
     if (reason != DEBUG_REPORT_NONE) {
         hal_system_save_report(reason);
@@ -564,6 +581,11 @@ int fake_hal_audio_state_at_power_off(void)
 int fake_hal_power_off_count(void)
 {
     return fake.power_off_count;
+}
+
+bool fake_hal_power_off_empty(void)
+{
+    return fake.power_off_empty;
 }
 
 void fake_hal_queue_headset_command(HalHeadsetCommand command)

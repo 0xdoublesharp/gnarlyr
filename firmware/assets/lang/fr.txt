@@ -420,6 +420,8 @@ STR_UPDATE_RESTARTING = Redémarrage…
 STR_UPDATE_NOT_INSTALLED = Mise à jour non installée
 STR_UPDATE_REFUSED = {0} n'est pas une mise à jour valide
 STR_UPDATE_BACKUP = Sauvegarde de cette version
+STR_UPDATE_SAVING_SETTINGS = Sauvegarde de vos réglages…
+STR_RESTORING_SETTINGS = Restauration de vos réglages…
 STR_UPDATE_ROLLED_BACK = Mise à jour annulée
 STR_UPDATE_ROLLED_BACK_HINT = Le démarrage a échoué. L'ancienne version a été restaurée.
 
@@ -945,9 +947,9 @@ STR_CHARGE_DISABLED = Charge désactivée
 
 STR_PLUG_TITLE = Connexion au PC
 STR_PLUG_ASK = Demander
-STR_PLUG_COMPUTER = Connecter à l'ordinateur
+STR_PLUG_COMPUTER = Connecter à un ordinateur
 STR_PLUG_CHARGE_PLAY = Charger et écouter
-STR_PLUG_RUN_USB = Alimentation par USB
+STR_PLUG_RUN_USB = Alimenter par USB
 STR_PLUG_DAC = Audio USB (DAC)
 STR_PLUG_DAC_SHORT = Audio USB
 STR_PLUG_ASK_LINE = Choisissez au branchement
@@ -959,6 +961,13 @@ STR_PLUG_LOW_LINE = Batterie faible : charge d'abord
 STR_PLUG_COUNTDOWN = Charge dans {0} s
 STR_PLUG_ALWAYS = Toujours : {0}
 STR_PLUG_PAUSED = Charge auto en pause
+STR_PLUG_ASK_AGAIN = Demander à chaque fois
+STR_PLUG_ASK_AGAIN_LINE = Au lieu de Toujours : {0}
+STR_PLUG_ASKS = Demandera au branchement
+STR_PLUG_FULL_ONCE = Charger à 100 % cette fois
+STR_PLUG_FULL_ONCE_LINE = Lève la limite de 80 % jusqu'au débranchement.
+STR_PLUG_FULL_ONCE_DONE = Charge à 100 % jusqu'au débranchement
+STR_CHARGE_TO_FULL = Charge jusqu'à 100 %
 STR_USB_STORAGE = Stockage USB
 STR_USB_TRANSFER_STATS = Stats de transfert
 

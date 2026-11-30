@@ -3,9 +3,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-void board_trial_boot(void);
+bool board_trial_boot(uint32_t charge);
 void board_trial_report(void);
 void board_trial_settle(void);
+void board_trial_end(void);
 void board_trial_fail(void);
 bool board_trial_running(void);
 void board_trial_session_starting(void);

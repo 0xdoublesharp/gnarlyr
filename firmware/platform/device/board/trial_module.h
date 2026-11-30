@@ -23,7 +23,7 @@ struct CardStartScan;
 
 typedef struct TrialBootModuleEntry {
     uint32_t magic;
-    void (*start)(struct UsbShared *shared, uint32_t *buffer);
+    bool (*start)(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
     void (*session_end)(struct UsbShared *shared, uint32_t *buffer, const uint32_t *running);
     bool (*settle)(struct UsbShared *shared);
     void (*headphones_load)(struct HeadphoneStore *store);
@@ -47,7 +47,8 @@ typedef struct TrialInstall {
 extern const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY;
 
 bool trial_module_install(const TrialInstall *install, bool both);
-void trial_boot_module_start(struct UsbShared *shared, uint32_t *buffer);
+bool trial_boot_module_unpowered(void);
+bool trial_boot_module_start(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
 void trial_boot_module_session_end(struct UsbShared *shared, uint32_t *buffer,
                                    const uint32_t *running);
 bool user_state_module_settle(struct UsbShared *shared);

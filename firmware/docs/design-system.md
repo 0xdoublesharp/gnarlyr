@@ -14,6 +14,7 @@ This is the adopted design for Gnarlyr's screens. New and changed screens follow
   - **Two-line rows, option A first.** A list decides once, on entry and from a width test, whether its rows are two-line, so all its rows stay the same height. True per-row heights (option B) are not the first step.
   - **Three-line rows.** Wrapped rows stop at two lines, so a portrait label that needs three (P04 in German) is cut with an ellipsis. A row whose value drops under its label keeps the label on one line.
   - **Menu in pickers and Hold Back on confirmations.** The [button table](#button-behaviour-by-context) records the proposed behavior for these controls.
+- Beta.6 ([issue #51](https://github.com/0xdoublesharp/gnarlyr/issues/51)): the scrollbar gained a full-height track behind the thumb, so a list that continues shows it at every text size and in both orientations. The sheets show the earlier thumb-only bar. See [Scrollbar](#rows-and-focus).
 
 ![Interaction system sheet](design/S00-system.png)
 
@@ -43,10 +44,10 @@ The typeface is Inter, at 16 px regular and at 18, 22 and 26 px regular or semib
 All sizes are in px.
 
 - **Padding:** 12 px.
-- **Scrollbar:** a 4 px thumb inside the list viewport.
+- **Scrollbar:** a 4 px track and thumb inside the list viewport, inset 2 px from its edges.
 - **Key chip:** a 20 px box.
 - **Footer line:** 24 px. A stacked portrait footer is 48 px.
-- **Compact status bar:** 22 px.
+- **Compact status bar:** 22 px. Its title is 18 px semibold, because the 22 px face's descenders don't fit in its 21 px band. The charge screen keeps the 22 px header.
 - **Battery:** today's 26 × 16 body plus a 3 × 8 nub, 29 × 16 visible. It ends at the 12 px padding and is the same size in every header, at every text size and in portrait.
 - **Secondary text at Large:** stays 16 px.
 
@@ -60,6 +61,8 @@ All sizes are in px.
   - charging;
   - battery.
 - Status icons are 14 px.
+- Status text (volume, queue position, clock, percentage) sits on the title's baseline in the secondary header tone. Adjacent text items stand a full padding apart, and the first item after the title stands two paddings from it.
+- The Compact battery's percentage sits on the same baseline as the other status text, with a clear row between it and both its outline and its fill; the charging bolt ends above the fill.
 - The header never shows ▶. Now Playing shows the play state beside the elapsed time.
 - The battery never leaves the header.
 - The countdown text uses the header-text colour. Only the draining rule under the header uses the accent.
@@ -100,7 +103,14 @@ Values, notes and chevrons stay regular. Fit is measured with the semibold face.
 - Silhouettes stay distinct at their size: the Mixtapes cassette and the Recap graph must not look alike.
 - No icon is thinner than today's.
 
-**Scrollbar.** The thumb sits inside the list viewport and ends above any notice band.
+**Scrollbar.** Every list drawn by the shared list code (`list_view`) whose rows don't all fit shows one; a list that fits shows none. The equalizer preset browser and the parametric editor draw their rows with `list_view_draw` in the list area of `equalizer_plot_layout`, fitting the visible rows to that area on every draw, so they show the same bar and keep the highlighted row in view.
+
+- The track runs the full height of the list viewport and ends above any notice band, so the bar is visible wherever the thumb is. The thumb's length is the share of rows on screen, and its place on the track is the place of the first row shown: track below the thumb means rows below, track above it means rows above.
+- It never costs a row; the rows give up only the bar's own 6 px.
+- The track is the thumb colour mixed halfway into the background, so it follows every theme and pack without a new colour.
+- Contrast, computed with the WCAG formula from the firmware palettes of Graphite, Neon Noir, Sunset, Sea Glass, Classic and the dead-channel and vice-86 packs: track 1.6–3.9:1 against the background, thumb 1.9–3.2:1 against the track and 3.1–12.7:1 against the background. Graphite is the lowest. A pack's list artwork can lower these.
+- Prompts keep their place cue as well ("2 of 5" with a chevron; see [More](#dialogs-and-feedback)).
+- Considered and not adopted: a peek of the next row, which would cost a row because the landscape list height divides evenly into Small and Medium rows; an edge fade, which adds per-pixel blending to every frame of a slide; and arrows at the track's ends, which cost more resident code than the device build could spare.
 
 **Fallbacks.**
 
@@ -216,7 +226,7 @@ Decision labels (prompt choices, dialog rows) and safety text never reach step 3
 
 ## Portrait
 
-- **Title.** It moves into the body when it doesn't fit beside the countdown and status icons. Prompts centre it, and ordinary screens set it left. The header keeps the disc, the countdown and the battery.
+- **Title.** On prompts, confirms and choosers (the plug-in prompt, USB mode, When plugged in, card format) and Now Playing, a title that doesn't fit beside the countdown and status icons moves into the body, wrapped onto up to two lines. Prompts centre it, and ordinary screens set it left. The header keeps the disc, the countdown and the battery. On other screens a title too wide for the portrait header (about 131 px beside the disc and battery, less with the Bluetooth or lock icon) starts with an ellipsis and scrolls after the 1.2 s pause; a cut title that never scrolls is a bug.
 - **Art.** It gets its own band under the title, 120–132 px wide, or 100 px when four wrapped choices need the room.
 - **Rows.** They wrap to two lines instead of switching to short names, and a wrapped action may take up to three lines. Values that don't fit drop under the label at 16 px.
 - **Hidden choices.** The place and a chevron ("1 of 4") go under the list. The focused choice's explanation sits between that cue and the hold footer.
@@ -292,11 +302,11 @@ Screens use colour roles only, so Graphite, Neon Noir, Sunset, Sea Glass, Classi
 | divider | `divider` | Rules between areas and before destructive rows |
 | danger | `danger` | Destructive rows and their focus bar |
 | alt | `accent_alt` | Notes and notice dots |
-| thumb | `scrollbar_thumb` | Scrollbar |
+| thumb | `scrollbar_thumb` | Scrollbar thumb; mixed halfway into bg for its track |
 | success (not a mockup stylesheet role; the terrain drawing uses it directly) | `success` | Terrain write half |
 | header text | `header_text` | Header title, countdown, key chips |
 | grid | none | Grid depth lines |
-| header text, secondary | none | Header status text, chip outlines, footer verbs |
+| header text, secondary | `header_text` blended over `header_background` at `THEME_HEADER_SECONDARY_ALPHA` | Header status text, chip outlines, footer verbs |
 
 - In the mockups, the selection fill for every theme is `selection_background` mixed 10 % toward `selection_top`.
 - Classic's header is dark, so its header text, countdown and key chips use the header-text roles.
@@ -322,7 +332,7 @@ Each screen is on the contact sheet for its language, labelled with the ID below
 
 | ID | Screen | State shown and rules it demonstrates |
 |---|---|---|
-| L01 | Settings | Grouped categories with icons. Language is fourth, About last, and the thumb shows more rows below. No footer. |
+| L01 | Settings | Grouped categories with icons. Language is fourth, About last, and the scrollbar shows more rows below. No footer. |
 | L02 | Language | Korean (ko) focused as a needs-fonts row, with a drawable fallback name and the next-step notice |
 | L03 | Plug-in prompt | Countdown running and Connect to computer focused. The art follows the focused choice, the explanation is below the rows, and the footer reads Hold Play Always do this. |
 | L05 | Artists, several scripts | Latin with Vietnamese, Greek, Cyrillic, Korean and Japanese names. This depends on the built-in fonts and extra.font. |

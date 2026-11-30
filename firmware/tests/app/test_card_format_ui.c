@@ -9,6 +9,8 @@
 #include "fake_hal.h"
 #include "screens/card_format_screen.h"
 #include "settings_screens.h"
+#include "test_pack.h"
+#include "ui/status_bar.h"
 
 static SettingsScreens screens;
 static SettingsStore store;
@@ -173,6 +175,95 @@ static void charger_power_allows_formatting_and_failures_are_reported(void)
     CHECK(strstr(confirmation.message, "Format") != NULL);
 }
 
+static bool fits_in_lines(const Font *font, const char *text, int width, int lines)
+{
+    char part[256];
+    const char *cursor = text;
+    for (int line = 0; line < lines; line++) {
+        size_t length = label_wrap_line(font, cursor, width);
+        length = length < sizeof part - 1 ? length : sizeof part - 1;
+        memcpy(part, cursor, length);
+        part[length] = '\0';
+        if (text_width(font, part) > width) {
+            return false;
+        }
+        cursor += length;
+        while (*cursor == ' ' || *cursor == '\n') {
+            cursor++;
+        }
+        if (*cursor == '\0') {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void attach(const uint8_t *pack, uint32_t size)
+{
+    CHECK(i18n_attach(pack, size));
+    uint32_t segment = test_pack_segment_of(STR_CARD_FORMAT_CONFIRM);
+    I18nSegment row = test_pack_segment(pack, segment);
+    CHECK(segment == 0 || i18n_attach_segment(segment, pack + row.offset, &row));
+}
+
+static int header_room(void)
+{
+    StatusBarState bar = {
+        .battery_known = true, .battery_percent = 80, .logo = true, .title_width = 1000};
+    return status_bar_title_area(&theme, &bar).width - 1;
+}
+
+static void the_title_fits_whole(StringId id)
+{
+    const char *title = i18n_text(id);
+    int pad = theme.metrics.padding;
+    int width = theme.metrics.screen_width - 2 * pad;
+    bool fits = confirmation.screen.untitled_header
+                    ? fits_in_lines(theme.fonts.header, title, width, 2)
+                    : text_width(theme.fonts.header, title) <= header_room();
+    if (!fits) {
+        printf("  \"%s\" is cut (%s, size %d)\n", title,
+               theme_is_portrait(&theme) ? "portrait" : "landscape", (int)theme.metrics.text_size);
+    }
+    CHECK(fits);
+    int above = confirmation.screen.untitled_header
+                    ? label_wrap_count(theme.fonts.header, title, width) *
+                              font_line_height(theme.fonts.header) +
+                          pad + pad / 2
+                    : pad;
+    CHECK(label_wrap_count(theme.fonts.small, confirmation.message, width) *
+                  font_line_height(theme.fonts.small) +
+              above <=
+          theme_content_area(&theme).height - 2 * theme.metrics.row_height);
+}
+
+static void the_titles_are_never_cut_in_any_built_in_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    int languages = 0;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        uint32_t size = test_pack_load(strchr(entry, '=') + 1, pack, sizeof pack);
+        CHECK(size > 0);
+        for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+            for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+                open_settings((TextSize)text, (Orientation)orientation);
+                attach(pack, size);
+                card_format_screen_init(&confirmation,
+                                        (CardFormatConfig){.player = &player, .theme = &theme});
+                CHECK_EQUAL(orientation != ORIENTATION_LANDSCAPE,
+                            confirmation.screen.untitled_header);
+                the_title_fits_whole(STR_CARD_FORMAT);
+                press(KEY_PLAY);
+                the_title_fits_whole(STR_CARD_FORMAT_CONFIRM);
+            }
+        }
+        languages++;
+    }
+    i18n_detach();
+    CHECK_EQUAL(7, languages);
+}
+
 static bool captures(const char *directory)
 {
     static Color pixels[480 * 480];
@@ -247,9 +338,23 @@ static void eject_pauses_playback_and_releases_audio_before_unmount(void)
     CHECK(hal_card_info().ejected);
 }
 
+static void orientation_changes_after_binding_update_header_title_placement(void)
+{
+    open_settings(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    card_format_screen_bind(&confirmation, (CardFormatConfig){.player = &player, .theme = &theme});
+    CHECK(!confirmation.screen.untitled_header);
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    confirmation.screen.enter(&confirmation, 100);
+    CHECK(confirmation.screen.untitled_header);
+    default_theme_set_orientation(&theme, ORIENTATION_LANDSCAPE);
+    confirmation.screen.enter(&confirmation, 200);
+    CHECK(!confirmation.screen.untitled_header);
+}
+
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = {
+        TEST_CASE(orientation_changes_after_binding_update_header_title_placement),
         TEST_CASE(eject_pauses_playback_and_releases_audio_before_unmount),
         TEST_CASE(mounted_card_offers_eject_and_ejected_card_offers_mount),
         TEST_CASE(library_settings_offer_card_formatting_beside_the_other_card_actions),
@@ -259,6 +364,7 @@ int main(int argc, char **argv)
         TEST_CASE(playback_usb_low_and_unknown_battery_and_a_missing_card_block_erasure),
         TEST_CASE(the_final_confirmation_rechecks_card_identity_and_safety),
         TEST_CASE(charger_power_allows_formatting_and_failures_are_reported),
+        TEST_CASE(the_titles_are_never_cut_in_any_built_in_language),
     };
     int result = test_run_all(cases, TEST_CASE_COUNT(cases));
     if (argc == 3 && strcmp(argv[1], "--captures") == 0) {

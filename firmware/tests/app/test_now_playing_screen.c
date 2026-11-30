@@ -696,6 +696,69 @@ static void queue_position_yields_to_long_times_in_portrait(void)
     CHECK_EQUAL(portrait, rows_drawn_at(1800000000u, 1000).times);
 }
 
+static Color place_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+
+static int place_gap(uint32_t position_ms)
+{
+    NowPlayingFrame frame = now_playing_frame(&playback_theme, false);
+    int width = playback_theme.metrics.screen_width;
+    rows_drawn_at(position_ms, 1000);
+    memcpy(place_pixels, playback_pixels, sizeof place_pixels);
+    uint16_t total = playback_view.status.place.total;
+    playback_view.status.place.total = 0;
+    rows_drawn_at(position_ms, 1000);
+    playback_view.status.place.total = total;
+    int left = width;
+    int right = -1;
+    for (int y = frame.times.y; y < frame.times.y + frame.times.height; y++) {
+        for (int x = 0; x < width; x++) {
+            if (place_pixels[y * width + x] != playback_pixels[y * width + x]) {
+                left = x < left ? x : left;
+                right = x > right ? x : right;
+            }
+        }
+    }
+    if (right < 0) {
+        return -1;
+    }
+    int gap = width;
+    Color background = playback_theme.colors.background;
+    for (int y = frame.times.y; y < frame.times.y + frame.times.height; y++) {
+        for (int x = 0; x < width; x++) {
+            if (playback_pixels[y * width + x] != background) {
+                int distance = x < left ? left - x - 1 : x > right ? x - right - 1 : 0;
+                gap = distance < gap ? distance : gap;
+            }
+        }
+    }
+    return gap;
+}
+
+static void the_queue_position_keeps_a_padding_from_the_times(void)
+{
+    static const uint32_t DURATIONS[] = {60000u, 600000u, 3600000u, 36000000u, 360000000u};
+    static const uint16_t TOTALS[] = {9, 12, 88, 99, 123, 888, 999, 1234, 8888, 9999, 12345, 65535};
+    int shown = 0;
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start_passive_view();
+            default_theme_set_text_size(&playback_theme, (TextSize)size);
+            default_theme_set_orientation(&playback_theme, (Orientation)orientation);
+            for (int length = 0; length < 5; length++) {
+                for (int count = 0; count < 12; count++) {
+                    playback_view.status.duration_ms = DURATIONS[length];
+                    playback_view.status.place =
+                        (PlayQueuePlace){.number = TOTALS[count], .total = TOTALS[count]};
+                    int gap = place_gap(DURATIONS[length] / 3);
+                    shown += gap >= 0;
+                    CHECK(gap < 0 || gap >= playback_theme.metrics.padding - 2);
+                }
+            }
+        }
+    }
+    CHECK(shown > 0);
+}
+
 static void volume_and_preview_temporarily_hide_the_queue_position(void)
 {
     start_preview_view(ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
@@ -991,6 +1054,7 @@ int main(void)
         TEST_CASE(the_preview_wins_over_the_volume_bar),
         TEST_CASE(queue_position_yields_to_long_times_in_portrait),
         TEST_CASE(volume_and_preview_temporarily_hide_the_queue_position),
+        TEST_CASE(the_queue_position_keeps_a_padding_from_the_times),
         TEST_CASE(tape_and_a_b_status_keep_the_playback_modes_visible),
         TEST_CASE(lyrics_cue_yields_to_the_global_menu_hold_action),
         TEST_CASE(the_preview_is_drawn_in_every_text_size_and_orientation),

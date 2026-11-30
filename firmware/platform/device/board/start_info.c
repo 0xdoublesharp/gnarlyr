@@ -39,7 +39,7 @@ void board_start_record_power_off(void)
     start_record_power_off(&record);
 }
 
-void board_start_record_step(HalStartStep step)
+__attribute__((noinline)) void board_start_record_step(HalStartStep step)
 {
     start_record_step_begin(&record, step);
 }

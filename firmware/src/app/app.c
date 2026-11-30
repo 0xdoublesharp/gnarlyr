@@ -490,10 +490,15 @@ static void read_input(void)
     settle_crossing(hal_clock_milliseconds());
 }
 
+static bool slide_running(void);
+
 static void use_wanted_clock(void)
 {
     bool standby = app.power.standby_active;
-    uint32_t wanted = !standby && app.display_on ? SCREEN_ON_CLOCK_MHZ : IDLE_CLOCK_MHZ;
+    bool moving = slide_running() ||
+                  (app.pacer.changed_run == FRAME_PACER_ANIMATION_FRAMES && !fade_running());
+    uint32_t lit = moving ? WORK_CLOCK_MHZ : SCREEN_ON_CLOCK_MHZ;
+    uint32_t wanted = !standby && app.display_on ? lit : IDLE_CLOCK_MHZ;
     if (hal_system_clock_mhz() != wanted && (standby || hal_audio_status().idle)) {
         hal_system_set_clock_mhz(wanted);
     }
@@ -591,6 +596,15 @@ static const Settings *preview_settings(void)
             return screens->preview_settings(screens, true);
         }
     }
+    QuickSettingsScreen *quick = &app.screens.modules.equalizer.quick_settings;
+    if (quick->values_title == STR_BRIGHTNESS && top_screen() == &quick->values.screen) {
+        uint8_t level = (uint8_t)(quick->values.list.selected + SETTINGS_BRIGHTNESS_MIN);
+        uint8_t shown = quick->previewed != 0 ? quick->previewed : app.settings.settings.brightness;
+        if (level != shown) {
+            quick->previewed = level;
+            hal_display_set_brightness(level);
+        }
+    }
     return &app.settings.settings;
 }
 
@@ -638,28 +652,29 @@ static void power_off_now(void)
     hal_audio_pause();
     set_display(false);
     app.powered_off = true;
-    hal_power_off();
+    hal_power_off(app.goodbye_text == STR_BATTERY_LOW);
 }
 
-static void light_charge_screen(uint32_t now_ms)
+static void light_charge_screen(void)
 {
-    app.charge_lit_until_ms = now_ms + CHARGE_LIT_MS;
+    app.charge_lit_until_ms = hal_clock_milliseconds() + CHARGE_LIT_MS;
     app.render_wanted = true;
     if (!app.display_on) {
         set_display(true);
     }
 }
 
-static void start_charging(uint32_t now_ms)
+static void start_charging(void)
 {
     if (player_status(&app.player).state == PLAYER_PLAYING) {
         player_toggle_pause(&app.player);
     }
     player_release_output(&app.player);
     bluetooth_link_sleep(&app.bluetooth);
+    app.goodbye_text = STR_GOODBYE;
     app.charging = true;
     app.charge_battery = hal_power_battery();
-    light_charge_screen(now_ms);
+    light_charge_screen();
     debug_loop_save_report();
 }
 
@@ -726,15 +741,15 @@ static void stop_charging(uint32_t now_ms)
     if (!app.display_on) {
         set_display(true);
     }
-    app_show_splash();
     app.charging = false;
+    app_show_splash();
 }
 
 static void finish_shut_down(void)
 {
     app.saying_goodbye = false;
     if (hal_power_battery().usb_power) {
-        start_charging(app.now_ms);
+        start_charging();
         return;
     }
     power_off_now();
@@ -961,7 +976,8 @@ static bool apply_action(ScreenAction action, uint32_t now_ms)
     EqualizerUi *equalizer = &app.screens.modules.equalizer;
     bool eq_screen = top_screen() == &equalizer->browser.choice.screen ||
                      top_screen() == &equalizer->graphic.screen ||
-                     top_screen() == &equalizer->parametric.screen;
+                     top_screen() == &equalizer->parametric.screen ||
+                     top_screen() == &equalizer->quick_settings.values.screen;
     if ((top_screen() == &app.screens.modules.settings.settings.choice.screen || eq_screen) &&
         (action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT ||
          (next != NULL && next != top_screen()))) {
@@ -1156,6 +1172,7 @@ static void dispatch_key_events(uint32_t now_ms)
 {
     KeyEvent event;
     while (!app.powered_off && key_tracker_next_event(&app.keys, &event)) {
+        hal_system_coast(false);
         app.render_urgent |=
             event.gesture != KEY_GESTURE_REPEAT || !app.screens.now_playing.scrub.active;
         debug_loop_key(event);
@@ -1457,6 +1474,7 @@ static void draw_frame(void *context, Canvas *canvas)
         status_bar_draw(canvas, board_theme(), shown_status_bar(state, screen));
     }
     toast_draw(&state->toast, canvas, board_theme());
+#ifdef ECHO_DEBUG_LOOP
     if (state->options.show_frame_time) {
         FrameBreakdown breakdown = {
             .total_us = frame_stats_average_us(&state->frame_stats),
@@ -1466,6 +1484,7 @@ static void draw_frame(void *context, Canvas *canvas)
         };
         frame_overlay_draw(canvas, board_theme(), breakdown, hal_audio_stats());
     }
+#endif
 }
 
 static void write_to_display(void *context, Rect area, const Color *pixels)
@@ -1857,12 +1876,13 @@ CORE_COLD static void start_app(bool power_on)
     app.startup_pending = power_on;
     app.prepare_index = 0;
     app.prepare_report = (CardFilesReport){0};
+    app.theme = BOARD_THEME;
+    apply_orientation(app.settings.settings.orientation);
     (void)hal_system_settle_user_state(false);
     settings_store_reload(&app.settings);
     language_load(app.settings.settings.language);
     app.headphones_chosen = 0;
     headphone_store_load(&app.headphones);
-    app.theme = BOARD_THEME;
     theme_runtime_close(&app.themes);
     app.themes = (ThemeRuntime){.file = {.handle = -1}};
     start_playback(power_on);
@@ -1884,7 +1904,7 @@ CORE_COLD static void start_app(bool power_on)
     note_listeners();
     app.volume_lowered = false;
     if (hal_power_take_usb_start()) {
-        start_charging(now_ms);
+        start_charging();
     } else if (power_on) {
         lower_start_volume(PLAYER_OUTPUT_WIRED);
     }
@@ -2039,7 +2059,7 @@ CORE_COLD static void run_rescan(void)
         bool charging = app.charging;
         start_app(false);
         if (charging) {
-            start_charging(hal_clock_milliseconds());
+            start_charging();
         }
         app.covers_pending = true;
         app.covers_album = 0;
@@ -2188,13 +2208,13 @@ CORE_SEAM void app_ask_usb_mode(void)
     open_usb_chooser(true);
 }
 
-static void resume_charging(uint32_t now_ms, bool lit)
+static void resume_charging(bool lit)
 {
     app.usb_chooser_charging = false;
     app.charging = true;
     app.charge_battery = hal_power_battery();
     if (lit) {
-        light_charge_screen(now_ms);
+        light_charge_screen();
     } else {
         set_display(false);
     }
@@ -2220,7 +2240,7 @@ static void follow_usb_chooser(uint32_t now_ms)
     }
     app.usb_chooser = NULL;
     if (app.usb_chooser_charging) {
-        resume_charging(now_ms, !lapsed);
+        resume_charging(!lapsed);
     }
 }
 
@@ -2235,7 +2255,7 @@ static void follow_charge_keys(uint32_t now_ms)
         } else if (event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS) {
             app_open_usb_modes();
         } else {
-            light_charge_screen(now_ms);
+            light_charge_screen();
         }
     }
 }
@@ -2478,6 +2498,7 @@ CORE_SEAM void app_step(void)
                     hal_clock_milliseconds());
             }
             app.rescan_manual = false;
+            app.power.last_activity_ms = hal_clock_milliseconds();
         }
         if (app.rescan_flags != 0) {
             run_rescan();
@@ -2564,8 +2585,10 @@ CORE_SEAM void app_step(void)
     toast_update(&app.toast, now_ms);
     explain_lowered_volume(now_ms);
     top_owned(now_ms);
-    follow_appearance();
-    update_screen(now_ms);
+    if (!app.saying_goodbye) {
+        follow_appearance();
+        update_screen(now_ms);
+    }
     follow_usb_chooser(now_ms);
     commit_dac_headphones();
     service_discovery(now_ms);
@@ -2760,12 +2783,14 @@ CORE_SEAM void app_show_notice(const char *title, const char *message)
 CORE_SEAM void app_show_splash(void)
 {
     app.now_ms = hal_clock_milliseconds();
+    app.power.last_activity_ms = app.now_ms;
     start_fade(&app.splash, SPLASH_TIMINGS, app.light_after_frame && !app.charging);
 }
 
 void app_draw_start(void)
 {
     if (app.charging) {
+        light_charge_screen();
         charge_step(hal_clock_milliseconds());
     } else {
         render_when_due(hal_clock_milliseconds(), hal_clock_microseconds());
@@ -2777,7 +2802,7 @@ void app_wake(void)
     uint32_t now_ms = hal_clock_milliseconds();
     power_policy_wake(&app.power, now_ms);
     if (app.charging) {
-        light_charge_screen(now_ms);
+        light_charge_screen();
     }
 }
 

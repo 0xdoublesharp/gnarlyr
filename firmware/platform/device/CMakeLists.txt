@@ -34,6 +34,7 @@ add_executable(echo_device
     board/watchdog.c
     board/startup.c
     board/storage.c
+    board/storage_reserve.c
     board/system.c
     board/trial.c
     board/update_request.c
@@ -280,6 +281,7 @@ set(ECHO_OVERLAY_IMPORTS
     canvas_clipped
     font_find_glyph
     font_pack_hold
+    fat_reserve
     hal_file_reserve
     footer_hints_height
     footer_hints_draw
@@ -476,6 +478,7 @@ if(CMAKE_CROSSCOMPILING)
         board/emmc.c
         board/sd.c
         board/storage.c
+        board/storage_reserve.c
         board/usb.c
         board/debug_battery_trace.c
         board/debug_poke.c
@@ -727,7 +730,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -857,6 +860,12 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             core1_open_dsd=audio_dsd_open
             dsd_stream_read=audio_dsd_read
+        )
+    endif()
+    if(module STREQUAL "reserve")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            fat_reserve=storage_reserve_run
         )
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})

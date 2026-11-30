@@ -44,10 +44,20 @@ static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
                                         STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
 
+static EqualizerBrowser *browser_of(const void *settings)
+{
+    return ((const SettingsContext *)settings)->equalizer->context;
+}
+
 static const ChoiceConfig *browser_choice(const void *settings)
 {
-    const EqualizerBrowser *browser = ((const SettingsContext *)settings)->equalizer->context;
-    return &browser->choice.config;
+    return &browser_of(settings)->choice.config;
+}
+
+static ScreenAction equalizer_key(void *context, KeyEvent event, uint32_t now_ms)
+{
+    ChoiceScreen *values = context;
+    return equalizer_browser_key(browser_of(values->config.context), values, event, now_ms);
 }
 
 static int equalizer_current(const void *settings)
@@ -225,6 +235,7 @@ static bool opens(const void *context, int index)
 static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
 {
     panel->values_row = (uint8_t)(row - ROWS);
+    panel->values_title = (uint16_t)row->title;
     ChoiceConfig config = {.title = i18n_text(row->title),
                            .options =
                                row->labels != NULL ? row->labels(&panel->config.settings) : NULL,
@@ -234,7 +245,12 @@ static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
                            .choose = row->choose,
                            .context = &panel->config.settings,
                            .theme = panel->config.theme};
-    return choice_screen_init(&panel->values, config);
+    Screen *screen = choice_screen_init(&panel->values, config);
+    if (row->choose == equalizer_choose) {
+        equalizer_browser_begin(browser_of(config.context));
+        screen->handle_key = equalizer_key;
+    }
+    return screen;
 }
 
 void quick_settings_screen_refit(QuickSettingsScreen *panel)

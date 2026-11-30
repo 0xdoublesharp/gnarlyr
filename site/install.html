@@ -63,7 +63,7 @@
     </article>
     <article class="download-card" id="manual-download">
       <h3>Download Firmware v1.0.0-beta.5 directly</h3>
-      <p>Use <code>ECHOECHO.img</code> for a first install from FiiO firmware or to update an ECHO already running Gnarlyr. Check the image against <code>SHA256SUMS</code> before copying it.</p>
+      <p>Use <code>ECHOECHO.img</code> for a first install from FiiO firmware or to update an ECHO already running Gnarlyr. On Podium or other custom firmware, <a href="#from-custom-firmware">install FiiO firmware first</a>. Check the image against <code>SHA256SUMS</code> before copying it.</p>
       <div class="download-actions">
         <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0-beta.5/ECHOECHO.img">Download firmware <span aria-hidden="true">↓</span></a>
         <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0-beta.5/SHA256SUMS">SHA256SUMS ↓</a>
@@ -93,7 +93,15 @@
 <li><strong>Copy.</strong> Connect the player and put <code>ECHOECHO.img</code> at the top of its internal drive, outside any folders.</li>
 <li><strong>Eject and restart.</strong> Eject every player drive, unplug the cable, and fully turn the ECHO off and on with Power. Leave it powered while it installs.</li>
 <li><strong>Check the version.</strong> After Gnarlyr starts, open Settings → About. Wait for the first library scan to finish before reconnecting USB.</li>
-</ol><p><a class="text-link" href="#return-to-stock">Return to FiiO firmware →</a></p></section>
+</ol>
+<h3 id="from-custom-firmware">Coming from Podium or other custom firmware</h3>
+<p>Podium’s updater installs only Podium and FiiO’s own firmware. It deletes Gnarlyr’s file and shows “ECHOECHO.IMG isn’t a valid image for this player.” Go through FiiO’s firmware first:</p>
+<ol class="sequence">
+<li><strong>Install FiiO 2.0.0.</strong> Get the <a href="https://fiio.com/newsinfo/1151351.html">FiiO 2.0.0 firmware for the full-size ECHO</a>, copy the unchanged <code>ECHOV200.IMG</code> to the top of the internal drive, and delete any other <code>.IMG</code> file there. Eject, keep USB connected until “FiiO firmware installed,” then unplug and turn the ECHO off and on.</li>
+<li><strong>Install Gnarlyr.</strong> Once FiiO’s firmware starts, follow the steps above.</li>
+</ol>
+<p>Your music stays on the player. Podium’s settings don’t carry over.</p>
+<p><a class="text-link" href="#return-to-stock">Return to FiiO firmware →</a></p></section>
 <section class="doc-section" id="setup" aria-labelledby="setup-title"><h2 id="setup-title">Add your music</h2><ol class="sequence">
 <li><strong>Choose storage.</strong> Use a FAT32 or exFAT microSD card, internal storage, or both together. With a card inserted, the library includes both drives. Use Settings → Library → Eject card before removing a mounted card. Settings → About → Music shows Card + internal or Internal. Standard internal storage is named Gnarlyr; a card formatted on the player is named GnarlySD.</li>
 <li><strong>Connect and copy.</strong> Plug into the computer and choose Connect to computer, or open Home → USB mode → Connect to computer. Copy music to the active drive in any folder layout.</li>
@@ -115,7 +123,7 @@
 </ol>
 <p>If the ECHO won’t start or expose its drives, <a href="recovery.html#stock">use recovery mode to restore FiiO’s firmware →</a></p>
 </section>
-<section class="doc-section" id="recovery" aria-labelledby="recovery-title"><h2 id="recovery-title">Installation troubleshooting</h2><ul class="detail-list"><li><strong>Update rolled back:</strong> the new version didn't start properly, so the player restored the previous version.</li><li><strong>Update not recognized:</strong> check the filename, internal-storage location, and that it is the only update image.</li><li><strong>Report a problem</strong> <a href="https://github.com/0xdoublesharp/gnarlyr/issues">Open an issue ↗</a> with the version from Settings → About, what you did, and what happened. Connect the player once more, then attach the report files from the hidden <code>.gnarlyr/debug</code> folder on its internal drive.</li><li><strong>Player hangs during a trial:</strong> hold Power for 10 seconds to restart it.</li><li><strong>Player will not start:</strong> use <a href="recovery.html">the ECHO recovery guide</a>. The guide covers the paperclip method and the Power and Vol+ shortcut, including which steps have been checked on the player.</li><li><strong>Older custom firmware:</strong> follow the <a href="build.html#migration">matching migration procedure</a> before updating.</li></ul><p id="build"><span id="developer"></span><span id="build-help"></span><a href="docs.html">Player guide</a> · <a href="hardware.html">ECHO hardware</a> · <a href="build.html">Developer tools</a></p></section>
+<section class="doc-section" id="recovery" aria-labelledby="recovery-title"><h2 id="recovery-title">Installation troubleshooting</h2><ul class="detail-list"><li><strong>Update rolled back:</strong> the new version didn't start properly, so the player restored the previous version.</li><li><strong>Update not recognized:</strong> check the filename, internal-storage location, and that it is the only update image.</li><li><strong>Report a problem</strong> <a href="https://github.com/0xdoublesharp/gnarlyr/issues">Open an issue ↗</a> with the version from Settings → About, what you did, and what happened. Connect the player once more, then attach the report files from the hidden <code>.gnarlyr/debug</code> folder on its internal drive.</li><li><strong>Player hangs during a trial:</strong> hold Power for 10 seconds to restart it.</li><li><strong>Player will not start:</strong> use <a href="recovery.html">the ECHO recovery guide</a>. The guide covers the paperclip method and the Power and Vol+ shortcut, including which steps have been checked on the player.</li><li><strong>“Isn’t a valid image for this player” on Podium or other custom firmware:</strong> <a href="#from-custom-firmware">install FiiO firmware first</a>, then Gnarlyr.</li></ul><p id="build"><span id="developer"></span><span id="build-help"></span><a href="docs.html">Player guide</a> · <a href="hardware.html">ECHO hardware</a> · <a href="build.html">Developer tools</a></p></section>
 </div></div>
 </main>
 <footer class="wrap">

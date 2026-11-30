@@ -257,6 +257,13 @@ static void wait_ms(uint32_t duration_ms)
     step();
 }
 
+static void settle_motion(void)
+{
+    for (int frame = 0; frame < 2 * FRAME_PACER_FAST_FRAMES; frame++) {
+        wait_ms(FRAME_PACER_IDLE_MS);
+    }
+}
+
 static void restart_app(void)
 {
     now_ms += 10;
@@ -1761,6 +1768,105 @@ static void leaving_or_stopping_a_brightness_preview_restores_the_saved_level(vo
     CHECK_EQUAL(settings_defaults().brightness, store.settings.brightness);
 }
 
+static void preview_brighter_in_quick_settings(bool settings_bound)
+{
+    start_app_with_library();
+    play_first_album_track();
+    if (settings_bound) {
+        hold_back();
+        open_setting(SETTINGS_BRIGHTNESS_INDEX);
+        CHECK(title_is("Brightness"));
+        tap(KEY_MENU);
+        CHECK(title_is("Now Playing"));
+    }
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(4);
+    tap(KEY_PLAY);
+    CHECK(title_is("Brightness"));
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(settings_defaults().brightness + 1, fake_hal_display_brightness());
+    SettingsStore store;
+    settings_store_load(&store);
+    CHECK_EQUAL(settings_defaults().brightness, store.settings.brightness);
+}
+
+static void quick_settings_brightness_previews_and_back_restores_it(void)
+{
+    for (int bound = 0; bound < 2; bound++) {
+        preview_brighter_in_quick_settings(bound != 0);
+        int writes = fake_hal_brightness_writes();
+        for (int frame = 0; frame < 5; frame++) {
+            wait_ms(40);
+        }
+        CHECK_EQUAL(writes, fake_hal_brightness_writes());
+        CHECK_EQUAL(settings_defaults().brightness + 1, fake_hal_display_brightness());
+        int loads = fake_hal_module_loads();
+        tap(KEY_BACK);
+        CHECK(title_is("Quick Settings"));
+        CHECK_EQUAL(settings_defaults().brightness, fake_hal_display_brightness());
+        CHECK_EQUAL(loads, fake_hal_module_loads());
+    }
+}
+
+static void play_keeps_a_quick_settings_brightness_only_once_it_is_saved(void)
+{
+    preview_brighter_in_quick_settings(false);
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    CHECK(toast_is(i18n_text(STR_SETTINGS_NOT_SAVED)));
+    CHECK_EQUAL(settings_defaults().brightness, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(false);
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(settings_defaults().brightness + 1, fake_hal_display_brightness());
+    restart_app();
+    CHECK_EQUAL(settings_defaults().brightness + 1, fake_hal_display_brightness());
+}
+
+static void every_way_out_of_a_quick_settings_brightness_preview_restores_the_level(void)
+{
+    uint8_t saved = settings_defaults().brightness;
+    preview_brighter_in_quick_settings(false);
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(true);
+    hold_back();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(false);
+    app_stop();
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(false);
+    hold_power();
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    wait_ms(100);
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(false);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_POWER);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(false);
+    fake_hal_load_usb_overlay();
+    hold_back();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    preview_brighter_in_quick_settings(false);
+    fake_hal_evict_module();
+    fake_hal_break_module(SCREEN_MODULE_EQUALIZER, true);
+    step();
+    CHECK(!title_is("Brightness"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    fake_hal_break_module(SCREEN_MODULE_EQUALIZER, false);
+    SettingsStore store;
+    settings_store_load(&store);
+    CHECK_EQUAL(saved, store.settings.brightness);
+}
+
 static void gain_waits_for_play_and_output_previews_without_restarting_music(void)
 {
     start_app_with_library();
@@ -1926,6 +2032,95 @@ static void home_and_shutdown_discard_uncommitted_equalizer_previews(void)
     SettingsStore store;
     settings_store_load(&store);
     CHECK_EQUAL(EQUALIZER_OFF, store.settings.equalizer);
+}
+
+static void preview_pop_from_quick_settings(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(5);
+    tap(KEY_PLAY);
+    CHECK(title_is("Equalizer"));
+    move_down(EQUALIZER_POP);
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    CHECK_EQUAL(8, fake_hal_audio_equalizer().gain_half_db[0]);
+    SettingsStore store;
+    settings_store_load(&store);
+    CHECK_EQUAL(EQUALIZER_OFF, store.settings.equalizer);
+}
+
+static void quick_settings_equalizer_previews_end_like_the_settings_ones(void)
+{
+    preview_pop_from_quick_settings();
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    preview_pop_from_quick_settings();
+    hold_back();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    preview_pop_from_quick_settings();
+    app_stop();
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    preview_pop_from_quick_settings();
+    hold_power();
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    preview_pop_from_quick_settings();
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(EQUALIZER_POP, saved.equalizer);
+}
+
+static void open_quick_equalizer_over_the_settings_browser(int presets)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.long_press_action = 1;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    wait_ms(SPLASH_MS);
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    move_down(presets);
+    hold(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(5);
+    tap(KEY_PLAY);
+    CHECK(title_is("Equalizer"));
+}
+
+static void the_quick_settings_list_ends_a_browser_preview_beneath_it(void)
+{
+    open_quick_equalizer_over_the_settings_browser(EQUALIZER_POP);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    hold_back();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+}
+
+static void the_browser_beneath_restores_a_preset_kept_in_quick_settings(void)
+{
+    open_quick_equalizer_over_the_settings_browser(0);
+    move_down(EQUALIZER_POP);
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    tap(KEY_BACK);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    HalAudioEqualizer next = fake_hal_audio_equalizer();
+    CHECK(next.band_count != 3 || next.gain_half_db[0] != 8);
+    tap(KEY_BACK);
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    CHECK_EQUAL(8, fake_hal_audio_equalizer().gain_half_db[0]);
 }
 
 static void custom_eq_adjusts_a_band_with_the_volume_keys(void)
@@ -4315,6 +4510,40 @@ static void going_back_slides_the_screen_out_to_the_right(void)
     CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
 }
 
+static void a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+    CHECK_EQUAL(200, hal_system_clock_mhz());
+    wait_ms(SLIDE_DURATION_MS / 2);
+    CHECK_EQUAL(200, hal_system_clock_mhz());
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+}
+
+static void a_repeat_frame_after_a_coasted_pass_draws_without_the_coast(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
+    step();
+    for (int frame = 0; frame < FRAME_PACER_FAST_FRAMES; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    hal_system_coast(true);
+    int drawn = fake_hal_present_count();
+    wait_ms(FRAME_PACER_REST_MS);
+    CHECK(fake_hal_present_count() > drawn);
+    CHECK(!fake_hal_drew_coasting());
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
+    step();
+}
+
 static void waking_draws_a_frame_before_the_backlight_comes_on(void)
 {
     start_app_with_library();
@@ -4354,6 +4583,7 @@ static void an_idle_lit_screen_lowers_the_clock_after_audio_releases(void)
     tap(KEY_PLAY);
     wait_ms(1000);
     wait_ms(PLAYER_PAUSE_RELEASE_MS);
+    settle_motion();
     CHECK(fake_hal_display_on());
     CHECK_EQUAL(96, hal_system_clock_mhz());
 }
@@ -4844,6 +5074,18 @@ static void the_splash_ignores_keys_until_it_ends(void)
     CHECK(title_is("Music"));
 }
 
+static void the_start_animation_keeps_the_screen_clock(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    app_show_splash();
+    for (int frame = 0; frame < WIRE_BOOT_OPEN_MS / FRAME_PACER_ACTIVE_MS; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+        CHECK_EQUAL(96, hal_system_clock_mhz());
+    }
+}
+
 static void start_with_the_animation_off(void)
 {
     start_app();
@@ -5161,13 +5403,16 @@ static void a_new_firmware_refreshes_artwork_without_rescanning_tracks(void)
     step();
     CHECK(fake_hal_dir_open_count() > walks_before);
     CHECK_EQUAL(scans_before, fake_hal_scratch_borrow_count());
-    CHECK(music_check_firmware_is_new());
+    CHECK(!music_check_firmware_is_new());
+    CHECK(music_check_covers_pending());
+    int walks_checked = fake_hal_dir_open_count();
     restart_app();
     step();
     wait_ms(3000);
     CHECK(fake_hal_covers_writes() > covers_before);
-    CHECK(!music_check_firmware_is_new());
+    CHECK(!music_check_covers_pending());
     int walks_after = fake_hal_dir_open_count();
+    CHECK_EQUAL(walks_checked, walks_after);
     restart_app();
     step();
     CHECK_EQUAL(walks_after, fake_hal_dir_open_count());
@@ -6318,6 +6563,7 @@ static void an_empty_battery_saves_and_turns_the_player_off(void)
     CHECK(fake_hal_write_count() > writes);
     wait_ms(GOODBYE_MS);
     CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(fake_hal_power_off_empty());
 }
 
 static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
@@ -6327,6 +6573,7 @@ static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
     CHECK_EQUAL(0, fake_hal_power_off_count());
     wait_ms(WIRE_BOOT_CLOSE_MS);
     CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(!fake_hal_power_off_empty());
 }
 
 static void a_power_press_in_settings_keeps_the_plain_goodbye(void)
@@ -7424,6 +7671,7 @@ static void open_diagnostics_row(int index)
     move_down(HOME_SETTINGS_INDEX + (app_player_status().has_track ? 2 : 0));
     tap(KEY_PLAY);
     move_down(SETTINGS_ABOUT_INDEX);
+    settle_motion();
     tap(KEY_PLAY);
     move_down(index);
 }
@@ -7888,6 +8136,98 @@ static void an_empty_battery_saves_a_report_named_for_it(void)
     CHECK_EQUAL(DEBUG_REPORT_LOW_BATTERY, fake_hal_saved_report(0));
 }
 
+static void unplugging_from_charge_mode_after_low_battery_is_not_an_empty_power_off(void)
+{
+    start_app();
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 0, .millivolts = 3400});
+    for (int count = 0; count < 12; count++) {
+        wait_ms(250);
+    }
+    fake_hal_set_battery(ON_USB);
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 50, .millivolts = 3850});
+    wait_ms(500);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK(!fake_hal_power_off_empty());
+}
+
+static void returning_from_an_overlay_restores_settings_live_preview(void)
+{
+    start_app_with_library();
+    uint8_t saved = settings_defaults().brightness;
+    open_setting(SETTINGS_BRIGHTNESS_INDEX);
+    move_down(2);
+    CHECK_EQUAL(saved + 2, fake_hal_display_brightness());
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK(title_is("Brightness"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    move_down(1);
+    CHECK_EQUAL(saved + 1, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+}
+
+static void returning_from_an_overlay_restores_quick_settings_and_equalizer_previews(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    uint8_t saved = settings_defaults().brightness;
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(4);
+    tap(KEY_PLAY);
+    CHECK(title_is("Brightness"));
+    move_down(2);
+    CHECK_EQUAL(saved + 2, fake_hal_display_brightness());
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK(title_is("Brightness"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    move_down(1);
+    CHECK_EQUAL(saved + 1, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    CHECK(title_is("Quick Settings"));
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    tap(KEY_BACK);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+
+    hold_back();
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+}
+
 static void auto_off_names_its_report(void)
 {
     start_app();
@@ -8154,6 +8494,27 @@ static void peek_poke_and_gpio_lines_ask_the_board_and_keep_what_it_answers(void
     CHECK(run->probes[2].time_ms >= run->probes[0].time_ms);
     CHECK_EQUAL(DEBUG_LINE_OK, run->status[1]);
     CHECK_EQUAL(DEBUG_LINE_OK, run->status[3]);
+}
+
+static void watch_and_frame_rate_lines_ask_the_board_with_both_words(void)
+{
+    start_app();
+    fake_hal_set_probe_answer((HalProbe){true, 0, 0x00000200, 120});
+    const DebugScriptRun *run =
+        run_script("build any\nwatch 0x40160050 0xFFFFFFFF\nframe_rate 0xD0 0x10\n", 200);
+    CHECK_EQUAL(2, fake_hal_probe_count());
+    FakeProbeCall watch = fake_hal_probe_call(0);
+    FakeProbeCall rate = fake_hal_probe_call(1);
+    CHECK_EQUAL(HAL_PROBE_WATCH, watch.kind);
+    CHECK_EQUAL(0x40160050u, watch.first);
+    CHECK_EQUAL(0xFFFFFFFFu, watch.second);
+    CHECK_EQUAL(HAL_PROBE_PANEL, rate.kind);
+    CHECK_EQUAL(0x2B1u, rate.first);
+    CHECK_EQUAL(0x10D0u, rate.second);
+    CHECK_EQUAL(2, run->probe_count);
+    CHECK_EQUAL(0x00000200u, run->probes[0].before);
+    CHECK_EQUAL(120u, run->probes[0].after);
+    CHECK_EQUAL(DEBUG_LINE_OK, run->status[2]);
 }
 
 static void dac_lines_ask_the_board_for_one_register_of_both_chips(void)
@@ -8822,6 +9183,13 @@ static void menu_does_nothing_while_nothing_plays(void)
     CHECK(title_is("Home"));
 }
 
+static Color status_text_ink(void)
+{
+    const Theme *theme = expected_theme();
+    return color_blend(theme->colors.header_background, theme->colors.header_text,
+                       THEME_HEADER_SECONDARY_ALPHA);
+}
+
 static Rect left_of_battery(void)
 {
     Rect body = status_bar_battery_body(expected_theme());
@@ -8832,7 +9200,7 @@ static void battery_readout_choice_saves_all_three_modes(void)
 {
     start_app_with_library();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY});
-    Color ink = expected_theme()->colors.header_text;
+    Color ink = status_text_ink();
     open_setting(SETTINGS_STATUS_BAR_INDEX);
     CHECK(title_is("Status bar"));
     move_down(STATUS_BAR_BATTERY_PERCENT_INDEX);
@@ -8930,7 +9298,7 @@ static void the_status_bar_shows_the_set_time_and_nothing_without_one(void)
 {
     start_app_with_library();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY});
-    Color ink = expected_theme()->colors.header_text;
+    Color ink = status_text_ink();
     StatusBarState state = {
         .battery_known = true, .battery_percent = HALF_BATTERY, .clock = "09:41"};
     Rect clock = status_bar_clock_area(expected_theme(), state);
@@ -9289,6 +9657,32 @@ static void standby_keeps_the_queue_and_position_until_power_wakes(void)
     CHECK_EQUAL(0, fake_hal_power_off_count());
 }
 
+static void standby_restores_a_quick_settings_brightness_preview(void)
+{
+    start_app_with_library();
+    Settings chosen = settings_defaults();
+    chosen.standby_enabled = true;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&chosen, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    restart_app();
+    wait_ms(SPLASH_MS);
+    play_first_album_track();
+    tap(KEY_MENU);
+    move_down(4);
+    tap(KEY_PLAY);
+    CHECK(title_is("Brightness"));
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(chosen.brightness + 1, fake_hal_display_brightness());
+    wait_ms(DEFAULT_TIMEOUT_MS);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    CHECK_EQUAL(chosen.brightness, fake_hal_display_brightness());
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK_EQUAL(chosen.brightness, fake_hal_display_brightness());
+}
+
 static void standby_deadline_really_powers_off_instead_of_reentering(void)
 {
     start_app_with_library();
@@ -9507,6 +9901,10 @@ int main(void)
         TEST_CASE(brightness_previews_without_saving_and_back_restores_it),
         TEST_CASE(a_failed_brightness_save_restores_the_saved_level),
         TEST_CASE(leaving_or_stopping_a_brightness_preview_restores_the_saved_level),
+        TEST_CASE(quick_settings_brightness_previews_and_back_restores_it),
+        TEST_CASE(play_keeps_a_quick_settings_brightness_only_once_it_is_saved),
+        TEST_CASE(every_way_out_of_a_quick_settings_brightness_preview_restores_the_level),
+        TEST_CASE(standby_restores_a_quick_settings_brightness_preview),
         TEST_CASE(a_brightness_preview_is_restored_when_settings_cannot_come_back),
         TEST_CASE(a_brightness_preview_is_restored_through_settings_after_an_overlay),
         TEST_CASE(gain_waits_for_play_and_output_previews_without_restarting_music),
@@ -9527,6 +9925,9 @@ int main(void)
         TEST_CASE(stopping_during_an_equalizer_preview_keeps_the_committed_curve),
         TEST_CASE(leaving_an_equalizer_preview_restores_the_curve_without_interrupting_music),
         TEST_CASE(home_and_shutdown_discard_uncommitted_equalizer_previews),
+        TEST_CASE(quick_settings_equalizer_previews_end_like_the_settings_ones),
+        TEST_CASE(the_quick_settings_list_ends_a_browser_preview_beneath_it),
+        TEST_CASE(the_browser_beneath_restores_a_preset_kept_in_quick_settings),
         TEST_CASE(custom_eq_adjusts_a_band_with_the_volume_keys),
         TEST_CASE(custom_eq_stops_at_ten_decibels),
         TEST_CASE(custom_eq_back_discards_the_audible_draft_without_saving_it),
@@ -9635,6 +10036,8 @@ int main(void)
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
         TEST_CASE(a_new_screen_slides_in_from_the_right),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
+        TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),
+        TEST_CASE(a_repeat_frame_after_a_coasted_pass_draws_without_the_coast),
         TEST_CASE(waking_draws_a_frame_before_the_backlight_comes_on),
         TEST_CASE(the_clock_never_changes_with_the_screen_while_audio_is_up),
         TEST_CASE(with_the_screen_off_the_cpu_drops_to_the_crystal_once_audio_is_down),
@@ -9665,6 +10068,7 @@ int main(void)
         TEST_CASE(a_volume_hold_keeps_changing_the_volume),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
+        TEST_CASE(the_start_animation_keeps_the_screen_clock),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_start_flies_in_a_wireframe_and_hands_over_to_home_sooner),
         TEST_CASE(a_start_after_a_notice_keeps_the_plain_splash),
@@ -9820,6 +10224,9 @@ int main(void)
         TEST_CASE(a_cable_start_into_charge_mode_saves_no_report),
         TEST_CASE(unplugging_in_charge_mode_saves_a_report_before_the_power_goes),
         TEST_CASE(an_empty_battery_saves_a_report_named_for_it),
+        TEST_CASE(unplugging_from_charge_mode_after_low_battery_is_not_an_empty_power_off),
+        TEST_CASE(returning_from_an_overlay_restores_settings_live_preview),
+        TEST_CASE(returning_from_an_overlay_restores_quick_settings_and_equalizer_previews),
         TEST_CASE(auto_off_names_its_report),
         TEST_CASE(the_sleep_timer_names_its_report),
         TEST_CASE(a_script_presses_keys_as_the_buttons_would),
@@ -9839,6 +10246,7 @@ int main(void)
         TEST_CASE(profile_commands_switch_and_clear_the_profiler),
         TEST_CASE(usb_sense_commands_switch_the_experiment_without_hands),
         TEST_CASE(peek_poke_and_gpio_lines_ask_the_board_and_keep_what_it_answers),
+        TEST_CASE(watch_and_frame_rate_lines_ask_the_board_with_both_words),
         TEST_CASE(a_probe_the_board_refuses_is_reported_and_leaves_no_record),
         TEST_CASE(dac_lines_ask_the_board_for_one_register_of_both_chips),
         TEST_CASE(rtc_read_lines_keep_the_registers_and_a_bus_error_fails_the_line),

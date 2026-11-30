@@ -420,6 +420,8 @@ STR_UPDATE_RESTARTING = Reiniciando…
 STR_UPDATE_NOT_INSTALLED = Atualização não instalada
 STR_UPDATE_REFUSED = {0} não é uma atualização válida
 STR_UPDATE_BACKUP = Salvando backup desta versão
+STR_UPDATE_SAVING_SETTINGS = Salvando suas configurações…
+STR_RESTORING_SETTINGS = Restaurando suas configurações…
 STR_UPDATE_ROLLED_BACK = Atualização revertida
 STR_UPDATE_ROLLED_BACK_HINT = A atualização não iniciou. A versão anterior foi restaurada.
 
@@ -945,7 +947,7 @@ STR_CHARGE_DISABLED = Carga desativada
 
 STR_PLUG_TITLE = Conexão ao PC
 STR_PLUG_ASK = Perguntar
-STR_PLUG_COMPUTER = Conectar ao computador
+STR_PLUG_COMPUTER = Conectar ao PC
 STR_PLUG_CHARGE_PLAY = Carregar e tocar
 STR_PLUG_RUN_USB = Alimentar via USB
 STR_PLUG_DAC = Áudio USB (DAC)
@@ -959,6 +961,13 @@ STR_PLUG_LOW_LINE = Bateria fraca: carrega primeiro
 STR_PLUG_COUNTDOWN = Carrega em {0} s
 STR_PLUG_ALWAYS = Sempre: {0}
 STR_PLUG_PAUSED = Carga automática pausada
+STR_PLUG_ASK_AGAIN = Perguntar toda vez
+STR_PLUG_ASK_AGAIN_LINE = Em vez de Sempre: {0}
+STR_PLUG_ASKS = Vai perguntar ao conectar
+STR_PLUG_FULL_ONCE = Carregar até 100% desta vez
+STR_PLUG_FULL_ONCE_LINE = Remove o limite de 80% até desconectar.
+STR_PLUG_FULL_ONCE_DONE = Carregando até 100% até desconectar
+STR_CHARGE_TO_FULL = Carregando até 100%
 STR_USB_STORAGE = Armazenamento USB
 STR_USB_TRANSFER_STATS = Dados de transferência
 

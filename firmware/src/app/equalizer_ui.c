@@ -40,6 +40,7 @@ static bool save(EqualizerUi *ui, Settings *next)
     settings_capture(next, ui->player);
     if (!settings_store_publish(ui->store, next)) {
         toast_show(ui->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+        settings_store_apply_equalizer(&ui->store->settings);
         return false;
     }
     ui->store->equalizer_slot = (int8_t)active_slot(ui);
@@ -51,6 +52,7 @@ static bool publish(EqualizerUi *ui, const ParametricBank *bank, int slot)
 {
     if (!parametric_store_save(&ui->store->parametric, bank)) {
         message(ui, false, slot);
+        settings_store_apply_equalizer(&ui->store->settings);
         return false;
     }
     Settings next = ui->store->settings;
@@ -89,6 +91,7 @@ static void preview(void *context, const SettingsEqualizerCurve *curve)
     HalAudioEqualizer equalizer = {.band_count = curve->band_count,
                                    .pre_gain = curve->pre_gain,
                                    .is_parametric = curve->is_parametric,
+                                   .preview = curve->preview,
                                    .parametric = curve->parametric};
     for (int band = 0; band < curve->band_count; band++) {
         equalizer.band_hz[band] = curve->band_hz[band];
@@ -137,11 +140,13 @@ static void choose(void *context, int option)
 {
     EqualizerUi *ui = context;
     if (option == ui->presets->option_count - 1) {
+        settings_store_apply_equalizer(&ui->store->settings);
         return;
     }
     Settings next = ui->store->settings;
     if (!equalizer_presets_choose(ui->presets, option, &next)) {
         toast_show(ui->toast, i18n_text(STR_EQ_FILE_UNREADABLE), hal_clock_milliseconds());
+        settings_store_apply_equalizer(&ui->store->settings);
         return;
     }
     if (next.equalizer == EQUALIZER_PARAMETRIC) {

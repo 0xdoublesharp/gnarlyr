@@ -32,7 +32,7 @@ static bool name_valid(const char *name, size_t length)
     return true;
 }
 
-uint8_t fat_upper_ascii(char character)
+__attribute__((noinline)) uint8_t fat_upper_ascii(char character)
 {
     return (uint8_t)(character >= 'a' && character <= 'z' ? character - 'a' + 'A' : character);
 }
@@ -53,6 +53,29 @@ uint32_t fat_new_cleared_sectors(const FatVolume *volume, const FatNewEntry *ent
     return (cleared + FAT_SECTOR_SIZE - 1) / FAT_SECTOR_SIZE;
 }
 
+bool fat_clear_file_sectors(FatVolume *volume, const FatFile *file, uint32_t count)
+{
+    if (file->contiguous) {
+        return fat_clear_sectors(volume, fat_cluster_lba(volume, file->first_cluster), count);
+    }
+    FatFile cursor = *file;
+    cursor.cursor_index = 0;
+    cursor.cursor_cluster = 0;
+    uint32_t sector = 0;
+    while (sector < count) {
+        uint32_t lba = 0;
+        if (!fat_file_sector(volume, &cursor, sector, &lba)) {
+            return false;
+        }
+        uint32_t run = fat_run_length(volume, &cursor, sector, count - sector);
+        if (run == 0 || !fat_clear_sectors(volume, lba, run)) {
+            return false;
+        }
+        sector += run;
+    }
+    return true;
+}
+
 static size_t component_length(const char *path)
 {
     size_t length = 0;
@@ -62,8 +85,8 @@ static size_t component_length(const char *path)
     return length;
 }
 
-static FatReserveResult create(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
-                               FatFile *created)
+static FatReserveResult create(FatVolume *volume, FatParentDir *parent, const FatNewEntry *entry,
+                               FatCreatedEntry *created)
 {
     if (!name_valid(entry->name, entry->length)) {
         return FAT_RESERVE_FAILED;
@@ -71,26 +94,48 @@ static FatReserveResult create(FatVolume *volume, FatFile *parent, const FatNewE
     if (volume->type == FAT_TYPE_EXFAT) {
         return exfat_create_entry(volume, parent, entry, created);
     }
-    return fat_create_entry(volume, parent, entry, created);
+    return fat_create_entry(volume, &parent->file, entry, created);
 }
 
-static FatReserveResult step(FatVolume *volume, FatFile *directory, const FatNewEntry *entry)
+static void descend(FatParentDir *directory, const FatFile *child, uint32_t slot, uint32_t count)
 {
-    FatFile found;
+    FatFile container = directory->file;
+    container.cursor_index = 0;
+    container.cursor_cluster = 0;
+    FatFile next = *child;
+    next.cursor_index = 0;
+    next.cursor_cluster = 0;
+    *directory = (FatParentDir){.file = next,
+                                .container = container,
+                                .entry_slot = slot,
+                                .entry_count = count,
+                                .has_container = true};
+}
+
+static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const FatNewEntry *entry)
+{
+    FatEntryLocation where;
     bool last = !entry->directory;
-    if (!fat_find_entry(volume, directory, entry->name, entry->length, &found)) {
-        FatReserveResult result = create(volume, directory, entry, &found);
-        if (result != FAT_RESERVE_CREATED || last) {
-            return result;
+    if (fat_locate_entry(volume, &directory->file, entry->name, entry->length, &where)) {
+        if (last) {
+            return FAT_RESERVE_EXISTS;
         }
-    } else if (last) {
+        if (!where.directory) {
+            return FAT_RESERVE_FAILED;
+        }
+        FatFile found = {.first_cluster = where.first_cluster,
+                         .size = where.length,
+                         .directory = true,
+                         .contiguous = where.contiguous};
+        descend(directory, &found, where.index, where.count);
         return FAT_RESERVE_EXISTS;
-    } else if (!found.directory) {
-        return FAT_RESERVE_FAILED;
     }
-    found.cursor_index = 0;
-    found.cursor_cluster = 0;
-    *directory = found;
+    FatCreatedEntry created = {.slot = 0};
+    FatReserveResult result = create(volume, directory, entry, &created);
+    if (result != FAT_RESERVE_CREATED || last) {
+        return result;
+    }
+    descend(directory, &created.file, created.slot, created.count);
     return FAT_RESERVE_EXISTS;
 }
 
@@ -100,7 +145,7 @@ FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
     if (size == 0 || volume->device.write == NULL) {
         return FAT_RESERVE_FAILED;
     }
-    FatFile directory = fat_root_directory(volume);
+    FatParentDir directory = {.file = fat_root_directory(volume), .has_container = false};
     while (*path == '/') {
         path++;
     }

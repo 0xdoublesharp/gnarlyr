@@ -120,8 +120,13 @@ CORE_COLD void audio_engine_set_effects(AudioEngine *engine, HalAudioEffects eff
 
 CORE_COLD bool audio_engine_set_equalizer(AudioEngine *engine, const HalAudioEqualizer *curve)
 {
+    bool preview_changed = engine->equalizer_curve.preview != curve->preview;
     if (same_curve(&engine->equalizer_curve, curve)) {
-        return false;
+        if (!preview_changed) {
+            return false;
+        }
+        engine->equalizer_curve.preview = curve->preview;
+        return true;
     }
     HalAudioEqualizer before = engine->equalizer_curve;
     engine->equalizer_curve = *curve;

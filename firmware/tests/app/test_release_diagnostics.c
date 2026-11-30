@@ -54,6 +54,16 @@ static void the_release_menu_has_no_tests_that_act_on_the_hardware(void)
     }
 }
 
+static void the_release_menu_leaves_the_developer_options_off(void)
+{
+    const MenuConfig *menu = built();
+    CHECK(!has_row(menu, "Frame time"));
+    CHECK(!has_row(menu, "Power taps"));
+    for (int index = 0; index < menu->item_count; index++) {
+        CHECK(menu->items[index].context != &options);
+    }
+}
+
 static void every_value_row_reads_without_a_selection(void)
 {
     const MenuConfig *menu = built();
@@ -73,6 +83,7 @@ int main(void)
         TEST_CASE(release_about_belongs_to_the_format_module),
         TEST_CASE(the_release_menu_keeps_only_the_safe_rows),
         TEST_CASE(the_release_menu_has_no_tests_that_act_on_the_hardware),
+        TEST_CASE(the_release_menu_leaves_the_developer_options_off),
         TEST_CASE(every_value_row_reads_without_a_selection),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

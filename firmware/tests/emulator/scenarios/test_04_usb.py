@@ -62,6 +62,8 @@ CARD_SETTLE_SLACK_MS = 150
 CARD_LATER_MS = 2000
 DETECT_GLITCH_MS = 20
 LISTEN_TIMEOUT_MS = 15000
+CARD_LEFT_MOUNTED_MS = 15000
+HOST_POLL_MS = 1000
 EP_STALL = 1 << 21
 EP_CLEAR_NAK = 1 << 26
 
@@ -556,6 +558,38 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         self.assert_healthy(session)
 
+    def test_usb_storage_header_catches_a_battery_change_made_as_the_session_starts(self):
+        from unicorn.arm_const import UC_ARM_REG_LR
+        session = self.session(vbus=True)
+        machine = session.machine
+        machine.host_stays = True
+        machine.stub_symbol("msc_finished", lambda machine: 0)
+        display = machine.symbols["board_power_display"]
+        areas = machine.trace("app_show_usb_area")
+        draws, poked = [], []
+
+        def poke():
+            if not poked:
+                shown = machine.read_memory(display + 1, 1)[0]
+                machine.uc.mem_write(display + 1, bytes([shown + 5]))
+                poked.append(len(areas))
+
+        def drawn():
+            draws.append(machine.milliseconds())
+            if len(draws) == 2:
+                machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, poke)
+
+        machine.hook_symbol("app_show_usb_status", drawn)
+        session.run_to_first_frame()
+        self.assertEqual(
+            machine.run(until=lambda: poked, until_ms=machine.milliseconds() + 4000),
+            "condition met")
+        self.assertEqual(
+            machine.run(until=lambda: len(areas) > poked[0],
+                        until_ms=machine.milliseconds() + 2500),
+            "condition met")
+        self.assert_healthy(session)
+
     def test_a_card_not_ready_at_connect_appears_on_the_screen_and_to_the_host_once_it_answers(self):
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
         from echo_emulator.emmc import SdCard, SparseDisk
@@ -660,6 +694,89 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=start + 1000)
         self.assertEqual(media, [])
         self.assertNotIn(string_id("STR_USB_NO_CARD"), [text for _, text in notes])
+        self.assert_healthy(session)
+
+    def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
+        from echo_emulator.emmc import SdCard, SparseDisk
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.usb_storage_host import ScsiHost
+        session = self.session(vbus=True)
+        machine = session.machine
+        disk = SparseDisk(1024 * 1024)
+        Fat32Volume(fsinfo=True).write_to(disk, 0)
+        machine.card_present = True
+        machine.sd_controller.card = SdCard(disk, machine)
+        machine.host_stays = True
+        host = StorageHost(machine)
+        machine.usb.host = host
+        machine.note("usb_activity_start")
+        machine.note("usb_session_storage_changed")
+        keys = machine.trace("usb_leave_key")
+        removed = machine.trace("msc_remove_media")
+        session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        host.enumerate()
+        self.assertEqual(machine.run(until=host.configured,
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assertEqual(machine.run(until=lambda: "usb_activity_start" in machine.reached,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        scsi = ScsiHost(machine, host)
+        self.assertTrue(scsi.until_ready(0))
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+        self.assertEqual(scsi.eject(0)[0], 0)
+        ejected = machine.milliseconds()
+        while machine.milliseconds() - ejected < CARD_LEFT_MOUNTED_MS:
+            machine.run(until_ms=machine.milliseconds() + HOST_POLL_MS)
+            self.assertNotIn("usb_session_storage_changed", machine.reached)
+            self.assertEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
+            self.assertNotEqual(scsi.test_unit_ready(0)[0], 0)
+            scsi.request_sense(0)
+        self.assertEqual((keys, removed), ([], []))
+        self.assertEqual(scsi.eject(CARD_LUN)[0], 0)
+        self.assertEqual(machine.run(until=lambda: "usb_session_storage_changed" in machine.reached,
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assert_healthy(session)
+
+    def test_a_charger_that_drops_vbus_at_phy_power_up_backs_off_and_recovers(self):
+        session = self.session()
+        machine = session.machine
+        machine.note("usb_session_storage_changed")
+        machine.answer_waits_for_key(4)
+        machine.host_absent = True
+        listens = []
+        hiccup = [True]
+
+        def on_listen():
+            now = machine.milliseconds()
+            listens.append(now)
+            if hiccup[0]:
+                machine.at_ms(now + 50, lambda: setattr(machine, "vbus", False))
+                machine.at_ms(now + 250, lambda: setattr(machine, "vbus", True))
+
+        machine.hook_symbol("usb_session_listen", on_listen)
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+        machine.vbus = True
+        machine.run(until_ms=machine.milliseconds() + 15000)
+        self.assertEqual(len(listens), 3, listens)
+        self.assertGreaterEqual(listens[1] - listens[0], 2 * CABLE_STEADY_MS)
+        self.assertGreaterEqual(listens[2] - listens[1], 4 * CABLE_STEADY_MS)
+        hiccup[0] = False
+        machine.host_arrives()
+        for _ in range(HOME_USB_MODE_ROW):
+            self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_PLAY)
+        self.press(machine, KEY_PREVIOUS)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 400)
+        replug_ms = machine.milliseconds()
+        before = len(listens)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: len(listens) > before,
+                                     until_ms=replug_ms + 2 * CABLE_STEADY_MS), "condition met")
+        self.assertLess(listens[-1], replug_ms + CABLE_STEADY_MS + CABLE_NOTICED_LIMIT_MS)
         self.assert_healthy(session)
 
 

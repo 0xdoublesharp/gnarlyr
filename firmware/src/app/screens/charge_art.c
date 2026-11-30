@@ -3,7 +3,10 @@
 
 #include "core/i18n.h"
 #include "core/utf8.h"
+#include "default_theme.h"
+#include "hal/power.h"
 #include "home_art.h"
+#include "plug_modes.h"
 #include "ui/brand_mark.h"
 #include "ui/icons.h"
 #include "ui/label.h"
@@ -130,7 +133,10 @@ static ChargeScreenLayout landscape_layout(const Theme *theme, ChargeScreenLayou
 static Theme charging_theme(const Theme *theme)
 {
     Theme charging = *theme;
-    charging.metrics.header_height = font_line_height(theme->fonts.header) + 2;
+    if (theme->status_bar_compact) {
+        charging.fonts.header = BOARD_THEME.fonts.header;
+    }
+    charging.metrics.header_height = font_line_height(charging.fonts.header) + 2;
     if (theme_is_portrait(theme)) {
         charging.metrics.header_height += font_line_height(theme->fonts.small);
     }
@@ -189,6 +195,8 @@ static void draw_header(const ChargeArt *art)
     } else {
         title.width = text_width(theme->fonts.small, text);
         title.x += name.width - title.width;
+        title.y +=
+            label_baseline(theme->fonts.header, name) - label_baseline(theme->fonts.small, name);
     }
     Color ink = theme->colors.header_text;
     if (!theme_is_portrait(theme)) {
@@ -362,19 +370,31 @@ static Color state_color(const ChargeArt *art)
     return colors->text_secondary;
 }
 
+static void state_text(HalBattery battery, char *text, size_t capacity)
+{
+    if (battery.charging && hal_power_battery_care() == PLUG_CARE_FULL_ONCE) {
+        StringBuilder builder = string_builder_make(text, capacity);
+        string_builder_append(&builder, i18n_text(STR_CHARGE_TO_FULL));
+        return;
+    }
+    charge_screen_text(battery, text, capacity);
+}
+
 static void draw_state(const ChargeArt *art)
 {
     char text[TEXT_CAPACITY];
-    charge_screen_text(art->battery, text, sizeof text);
+    state_text(art->battery, text, sizeof text);
+    IconId sign = sign_of(art->battery);
+    bool signed_state = flowing(art->battery) || sign == ICON_PLUG;
+    int height = font_line_height(art->theme->fonts.small);
+    int reserve = signed_state ? art->theme->metrics.padding + 2 * icon_width(sign, height) : 0;
     const Font *font = art->theme->fonts.title;
-    if (text_width(font, text) > art->layout.status.width) {
+    if (text_width(font, text) + reserve > art->layout.status.width) {
         font = art->theme->fonts.small;
     }
     draw_label(art, art->layout.status, (TextStyle){font, state_color(art), false}, text);
-    IconId sign = sign_of(art->battery);
-    if (flowing(art->battery) || sign == ICON_PLUG) {
+    if (signed_state) {
         Rect area = art->layout.status;
-        int height = font_line_height(art->theme->fonts.small);
         area.x += (area.width + text_width(font, text)) / 2 + art->theme->metrics.padding / 2;
         area.y += (area.height - height) / 2;
         area.width = icon_width(sign, height);

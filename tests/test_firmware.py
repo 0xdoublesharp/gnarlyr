@@ -281,6 +281,15 @@ class FuzzCommandTests(unittest.TestCase):
                 firmware.configure("fuzz", {"PATH": "/toolchain/bin"}, Path("/python"))
         self.assertIn("-DCMAKE_C_COMPILER=/toolchain/bin/clang", run.call_args.args[0])
 
+    def test_build_name_isolates_both_project_and_multi_repo_worktrees(self):
+        project_wt = Path("/tmp/worktrees") / firmware.IDENTITY["name"].lower() / "beta6-fixes"
+        multi_wt = Path("/tmp/worktrees/workspace/t3-abc") / firmware.IDENTITY["name"].lower()
+        with mock.patch.object(Path, "is_file", return_value=True):
+            self.assertEqual(firmware.build_name(project_wt), "beta6-fixes")
+            self.assertEqual(firmware.build_name(multi_wt), "t3-abc")
+        with mock.patch.object(Path, "is_file", return_value=False):
+            self.assertEqual(firmware.build_name(multi_wt), firmware.SCRATCH.name)
+
 
 if __name__ == "__main__":
     unittest.main()

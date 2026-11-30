@@ -142,6 +142,122 @@ class HookTests(unittest.TestCase):
         self.assertEqual(session.call_args.kwargs["module_elfs"], modules)
 
 
+class TrialRuleTests(unittest.TestCase):
+    def test_the_trial_rules_are_proved_only_when_the_new_usb_code_has_them(self):
+        directory = Path("candidate")
+        with mock.patch("echo_emulator.machine.load_symbols",
+                        return_value={"usb_session_close_trial": 0x3080000}) as symbols:
+            self.assertTrue(prove_upgrade.has_trial_rules(directory))
+        symbols.assert_called_once_with(directory / "platform/device/echo_usb_overlay.elf")
+        with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
+            self.assertFalse(prove_upgrade.has_trial_rules(directory))
+
+    def test_the_promotion_check_runs_only_when_a_new_module_has_the_guard(self):
+        directory = Path("candidate")
+        modules = [directory / "platform/device/echo_module_trial.elf"]
+        with mock.patch.object(prove_upgrade.image_artifacts, "module_elfs", return_value=modules):
+            with mock.patch("echo_emulator.machine.load_symbols",
+                            return_value={"trial_boot_module_unpowered": 0x3090000}):
+                self.assertTrue(prove_upgrade.has_promotion_guard(directory))
+            with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
+                self.assertFalse(prove_upgrade.has_promotion_guard(directory))
+
+    def test_a_switch_off_after_the_settle_is_rejected(self):
+        machine = SimpleNamespace(power_key_released_at_ms=None, now=prove_upgrade.SETTLE_MS)
+        machine.milliseconds = lambda: machine.now
+        with mock.patch.object(prove_upgrade, "reach_power_cut"):
+            with self.assertRaisesRegex(ValueError, "after the settle"):
+                prove_upgrade.switch_off(SimpleNamespace(machine=machine))
+        self.assertEqual(machine.power_key_released_at_ms,
+                         prove_upgrade.SETTLE_MS + prove_upgrade.POWER_HOLD_MS)
+
+    def test_a_changed_record_on_a_low_battery_is_rejected(self):
+        session = SimpleNamespace(machine=SimpleNamespace(faults=[]))
+        with mock.patch.object(prove_upgrade, "trial_record",
+                               return_value=(prove_upgrade.TRIAL_RUNNING, 0)):
+            with self.assertRaisesRegex(ValueError, "low battery"):
+                prove_upgrade.record_after(session, prove_upgrade.TRIAL_LIMIT,
+                                           "A start on a low battery changed the trial record")
+
+
+POWER_LEFT_ON = 1
+EJECTED = 1
+FULL_CHARGE = 0xFFFFFFFF
+
+
+class BrokenRuleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        project = Path(__file__).resolve().parents[2]
+        cls.old, cls.new = (project / "build" / preset for preset in ("release", "device"))
+        if not all((directory / IDENTITY.update_file).is_file() for directory in (cls.old, cls.new)):
+            raise unittest.SkipTest("Build release and device images through firmware.py sizes first")
+        if not (prove_upgrade.has_trial_rules(cls.new) and prove_upgrade.has_promotion_guard(cls.new)):
+            raise unittest.SkipTest("The device image predates the trial rules")
+        cls.newer = (cls.new / IDENTITY.update_file).read_bytes()
+        cls.older = (cls.old / IDENTITY.update_file).read_bytes()
+        cls.state = prove_upgrade.install(cls.old, cls.newer)
+
+    def broken(self, breakage):
+        real = prove_upgrade.candidate_session
+
+        def made(*args, **kwargs):
+            session = real(*args, **kwargs)
+            breakage(session.machine)
+            return session
+
+        return mock.patch.object(prove_upgrade, "candidate_session", made)
+
+    def test_a_build_that_counts_every_backlight_as_lit_fails_the_dark_checks(self):
+        def lit(machine):
+            machine.hook_symbol("board_main", lambda: machine.uc.mem_write(
+                machine.symbols["faded_in"], struct.pack("<B", POWER_LEFT_ON)))
+
+        with self.broken(lit):
+            with self.assertRaisesRegex(ValueError, "A dark start switched off with Power lost its count"):
+                prove_upgrade.prove_switch_off(self.state, self.new)
+            with self.assertRaisesRegex(ValueError, "A dark start settled"):
+                prove_upgrade.prove_settle(self.state, self.new)
+
+    def test_a_build_that_keeps_an_ejected_session_s_count_fails(self):
+        with self.broken(lambda machine: machine.stub_symbol("usb_session_close_trial",
+                                                             lambda machine: None)):
+            with self.assertRaisesRegex(ValueError, "An ejected session kept its count"):
+                prove_upgrade.prove_sessions(self.state, self.new)
+
+    def test_a_build_that_gives_back_a_pulled_session_s_count_fails(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        def ejected(machine):
+            machine.hook_symbol("usb_session_close_trial",
+                                lambda: machine.write_register(UC_ARM_REG_R0, EJECTED))
+
+        with self.broken(ejected):
+            with self.assertRaisesRegex(ValueError, "pulling the cable was not counted"):
+                prove_upgrade.prove_sessions(self.state, self.new)
+
+    def test_a_build_that_rolls_back_on_a_low_battery_fails(self):
+        from unicorn.arm_const import UC_ARM_REG_R2
+
+        def charged(machine):
+            machine.hook_symbol("trial_boot_module_start",
+                                lambda: machine.write_register(UC_ARM_REG_R2, FULL_CHARGE))
+
+        with self.broken(charged):
+            with self.assertRaisesRegex(ValueError, "A rollback ran on a low battery"):
+                prove_upgrade.prove_rollback(self.state, self.old, self.new, self.older)
+
+    def test_a_build_that_promotes_without_the_cable_fails(self):
+        with self.broken(lambda machine: machine.stub_symbol("trial_boot_module_unpowered",
+                                                             lambda machine: 0)):
+            with self.assertRaisesRegex(ValueError, "A promotion ran without the cable"):
+                prove_upgrade.prove_promotion_waits(self.state, self.new)
+
+    def test_the_unbroken_build_passes_every_rule_check(self):
+        self.assertTrue(prove_upgrade.prove_trial_rules(self.state, self.new))
+        self.assertTrue(prove_upgrade.prove_promotion_waits(self.state, self.new))
+
+
 class BuiltImageTests(unittest.TestCase):
     def test_exact_release_to_device_upgrade_uses_separate_symbol_sets(self):
         project = Path(__file__).resolve().parents[2]
@@ -151,6 +267,11 @@ class BuiltImageTests(unittest.TestCase):
         result = prove_upgrade.prove(old, new)
         self.assertTrue(result["ok"])
         self.assertTrue(result["new_image_booted"])
+        if result["mode"] == "trial" and prove_upgrade.has_trial_rules(new):
+            self.assertTrue(result["trial_rules"])
+            self.assertTrue(result["rollback_waits_for_power"])
+        if result["mode"] == "trial" and prove_upgrade.has_promotion_guard(new):
+            self.assertTrue(result["promotion_waits_for_cable"])
 
 
 if __name__ == "__main__":

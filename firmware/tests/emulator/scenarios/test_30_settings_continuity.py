@@ -83,6 +83,11 @@ class EchoImageTest(EchoImageHarness):
         data = self.read(session, "backup/list.bin")
         self.assertEqual(backup_list(builds, newest), data[:len(backup_list(builds, newest))])
 
+    def run_past_continuity(self, session):
+        splash = session.machine.trace("app_show_splash")
+        return session.machine.run(until=lambda: bool(splash),
+                                   until_ms=self.session_module.FRAME_LIMIT_MS)
+
     def open_backup_picker(self, rig):
         for key in ("previous", "play", "previous", "previous", "play", "previous", "previous", "play"):
             rig.press(key)
@@ -99,7 +104,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertIsNone(self.read(session, "backup/list.bin"))
         trial = session.reboot(image=newer)
         trial.machine.note("user_state_module_settle")
-        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(self.run_past_continuity(trial), "condition met")
         self.assert_healthy(trial)
         self.assertEqual(trial.machine.reached["user_state_module_settle"], 1)
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 1))
@@ -121,7 +126,7 @@ class EchoImageTest(EchoImageHarness):
                                      ("trial.bin", running_trial())])
         session = self.session(volume=volume)
         session.machine.note("user_state_module_settle")
-        self.assertEqual(session.run_to_first_frame(), "condition met")
+        self.assertEqual(self.run_past_continuity(session), "condition met")
         self.assert_healthy(session)
         self.assertEqual(session.machine.reached["user_state_module_settle"], 1)
         self.assertEqual(self.read(session, "newer/settings.bin"), newer_settings)
@@ -140,8 +145,10 @@ class EchoImageTest(EchoImageHarness):
             folders=["backup", "backup/1"])
         session = self.session(volume=volume)
         session.machine.note("user_state_module_settle")
-        self.assertEqual(session.run_to_first_frame(), "condition met")
+        notices = session.machine.collect_notices()
+        self.assertEqual(self.run_past_continuity(session), "condition met")
         self.assert_healthy(session)
+        self.assertEqual(notices[0], (english("STR_RESTORE_BACKUP"), english("STR_RESTORING_SETTINGS")))
         self.assertEqual(self.read(session, "settings.bin"), saved)
         self.assertEqual(self.read(session, "continuity.bin"), mark(build_of(self.image)))
         self.assertIsNone(self.read(session, "backup/2/settings.bin"))
@@ -160,8 +167,11 @@ class EchoImageTest(EchoImageHarness):
                   volume=volume, module_elfs=self.module_elfs)
         toasts = self.collect_toasts(rig.machine)
         self.open_backup_picker(rig)
+        notices = rig.machine.collect_notices()
         rig.press("play")
         self.assertEqual(0, rig.machine.watchdog_resets)
+        self.assertIn((english("STR_RESTORE_BACKUP"), english("STR_RESTORING_SETTINGS")), notices)
+        self.assertNotIn((english("STR_UPDATE"), english("STR_UPDATE_SAVING_SETTINGS")), notices)
         self.assertEqual(saved, self.read(rig.session, "settings.bin"))
         self.assertEqual(buttons, self.read(rig.session, "buttons.bin"))
         self.assertEqual(english("STR_SETTINGS_RESTORED"), toasts[-1])

@@ -28,6 +28,17 @@ static int item_section(const void *context, int index)
     return index / ROWS_PER_SECTION;
 }
 
+static int lookups;
+
+static int counted_section(const void *context, int index)
+{
+    (void)context;
+    lookups++;
+    return index / ROWS_PER_SECTION;
+}
+
+static const ListModel COUNTED = {
+    .context = NULL, .count = item_count, .label = item_label, .section = counted_section};
 static const ListModel SECTIONED = {
     .context = NULL, .count = item_count, .label = item_label, .section = item_section};
 static const ListModel PLAIN = {.context = NULL, .count = item_count, .label = item_label};
@@ -230,6 +241,19 @@ static void the_section_shows_while_scrolling_fast_and_then_fades(void)
     CHECK(!letter_box_drawn(now_ms + LIST_SECTION_SHOWN_MS));
 }
 
+static void drawing_the_letter_looks_up_no_section(void)
+{
+    start(&COUNTED, 0);
+    press_down();
+    repeat_down_at(LIST_SECTION_JUMP_AFTER_MS);
+    CHECK_EQUAL(10, view.selected);
+    lookups = 0;
+    CHECK(letter_box_drawn(now_ms));
+    CHECK(letter_box_drawn(now_ms));
+    CHECK_EQUAL(0, lookups);
+    CHECK_EQUAL(1, view.section);
+}
+
 static void a_list_without_sections_shows_no_letter(void)
 {
     start(&PLAIN, 0);
@@ -255,9 +279,23 @@ static void sections_come_from_the_first_letter_of_a_sort_key(void)
     CHECK_EQUAL(LIST_SECTION_BEFORE_LETTERS, list_section_of_key(""));
 }
 
+static void single_stepping_after_fast_scroll_clears_the_section_badge(void)
+{
+    start(&SECTIONED, 0);
+    press_down();
+    repeat_down_at(LIST_SECTION_JUMP_AFTER_MS);
+    CHECK(view.section_shown_until_ms != 0);
+    CHECK(letter_box_drawn(now_ms));
+    now_ms += 100;
+    press_down();
+    CHECK_EQUAL(0u, view.section_shown_until_ms);
+    CHECK(!letter_box_drawn(now_ms));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(single_stepping_after_fast_scroll_clears_the_section_badge),
         TEST_CASE(holding_moves_one_row_at_a_time_at_first),
         TEST_CASE(acceleration_cannot_skip_a_one_row_section),
         TEST_CASE(reverse_acceleration_cannot_skip_a_one_row_section),
@@ -271,6 +309,7 @@ int main(void)
         TEST_CASE(fast_scrolling_stops_at_the_end),
         TEST_CASE(a_new_press_starts_slow_again),
         TEST_CASE(the_section_shows_while_scrolling_fast_and_then_fades),
+        TEST_CASE(drawing_the_letter_looks_up_no_section),
         TEST_CASE(a_list_without_sections_shows_no_letter),
         TEST_CASE(section_labels_are_letters_or_a_hash),
         TEST_CASE(sections_come_from_the_first_letter_of_a_sort_key),

@@ -225,6 +225,82 @@ void settings_encode(const Settings *settings, uint8_t *bytes)
     record_seal(bytes + SECOND_FIELD, EXTENSION_SIZE);
 }
 
+static const uint8_t PRESERVE_FIELDS[][4] = {
+    {BRIGHTNESS_FIELD, SETTINGS_BRIGHTNESS_MIN, SETTINGS_BRIGHTNESS_MAX, DEFAULT_BRIGHTNESS},
+    {TIMEOUT_FIELD, 0, SCREEN_TIMEOUT_OPTION_COUNT - 1, DEFAULT_TIMEOUT_OPTION},
+    {GAIN_FIELD, 0, GAIN_LEVEL_COUNT - 1, GAIN_LOW},
+    {OUTPUT_FIELD, 0, OUTPUT_JACK_COUNT - 1, OUTPUT_AUTO},
+    {START_FIELD, 0, START_SCREEN_COUNT - 1, START_MAIN_MENU},
+    {SHUFFLE_FIELD, 0, SHUFFLE_MODE_COUNT - 1, SHUFFLE_OFF},
+    {REPEAT_FIELD, 0, REPEAT_MODE_COUNT - 1, REPEAT_OFF},
+    {VOLUME_FIELD, 0, SETTINGS_VOLUME_MAX, DEFAULT_VOLUME},
+    {AUTO_OFF_FIELD, 0, AUTO_OFF_OPTION_COUNT - 1, DEFAULT_AUTO_OFF_OPTION},
+    {USB_MODE_FIELD, 0, USB_MODE_COUNT - 1, USB_MODE_STORAGE},
+    {DAC_VOLUME_FIELD, 0, SETTINGS_VOLUME_MAX, SETTINGS_DEFAULT_DAC_VOLUME},
+    {ACCENT_FIELD, 0, ACCENT_COLOR_COUNT - 1, ACCENT_BLUE},
+    {EQUALIZER_FIELD, 0, EQUALIZER_PRESET_COUNT - 1, EQUALIZER_OFF},
+    {TEXT_SIZE_FIELD, 0, TEXT_SIZE_COUNT - 1, TEXT_SIZE_MEDIUM},
+    {ORIENTATION_FIELD, 0, ORIENTATION_COUNT - 1, ORIENTATION_LANDSCAPE},
+    {APPEARANCE_FIELD, 0, APPEARANCE_THEME_COUNT - 1, APPEARANCE_NEON_NOIR},
+    {EXTENSION_FIELD + SAFE_LEVEL_BYTE, 0, SETTINGS_VOLUME_MAX, SETTINGS_DEFAULT_SAFE_START_VOLUME},
+    {EXTENSION_FIELD + TRANSITION_BYTE, SETTINGS_TRANSITION_TENTHS_MIN,
+     SETTINGS_TRANSITION_TENTHS_MAX, SETTINGS_DEFAULT_TRANSITION_TENTHS},
+    {SECOND_FIELD + BLUETOOTH_VOLUME_BYTE, 0, SETTINGS_VOLUME_MAX,
+     SETTINGS_DEFAULT_BLUETOOTH_VOLUME},
+};
+
+static void preserve_bits(uint8_t *out, uint8_t saved, uint8_t shift, uint8_t mask, uint8_t count,
+                          uint8_t fallback)
+{
+    uint8_t raw = (uint8_t)((saved >> shift) & mask);
+    uint8_t current = (uint8_t)((*out >> shift) & mask);
+    if (raw >= count && current == fallback) {
+        *out = (uint8_t)((*out & (uint8_t)~(mask << shift)) | (raw << shift));
+    }
+}
+
+void settings_encode_preserving(const Settings *settings, const uint8_t *base, uint8_t *bytes)
+{
+    settings_encode(settings, bytes);
+    if (base == NULL) {
+        return;
+    }
+    for (unsigned index = 0; index < sizeof PRESERVE_FIELDS / sizeof PRESERVE_FIELDS[0]; index++) {
+        uint8_t offset = PRESERVE_FIELDS[index][0];
+        uint8_t saved = base[offset];
+        if ((saved < PRESERVE_FIELDS[index][1] || saved > PRESERVE_FIELDS[index][2]) &&
+            bytes[offset] == PRESERVE_FIELDS[index][3]) {
+            bytes[offset] = saved;
+        }
+    }
+    if ((uint8_t)(SETTINGS_SPEED_NORMAL + (int8_t)base[EXTENSION_FIELD + SPEED_BYTE]) >=
+            SETTINGS_SPEED_COUNT &&
+        bytes[EXTENSION_FIELD + SPEED_BYTE] == 0) {
+        bytes[EXTENSION_FIELD + SPEED_BYTE] = base[EXTENSION_FIELD + SPEED_BYTE];
+    }
+    preserve_bits(bytes + EXTENSION_FIELD + COMFORT_BYTE, base[EXTENSION_FIELD + COMFORT_BYTE],
+                  TRANSITION_SHIFT, TRANSITION_MASK, TRACK_TRANSITION_COUNT, TRACK_TRANSITION_OFF);
+    preserve_bits(bytes + EXTENSION_FIELD + DAC_FILTER_BYTE,
+                  base[EXTENSION_FIELD + DAC_FILTER_BYTE], 0, DAC_FILTER_MASK, DAC_FILTER_COUNT,
+                  DAC_FILTER_FAST_LOW_LATENCY);
+    preserve_bits(bytes + SECOND_FIELD + PANEL_BYTE, base[SECOND_FIELD + PANEL_BYTE], 2,
+                  PANEL_STANDBY_OPTION_MASK, 3, 1);
+    bytes[VERSION_FIELD + 1] |= (uint8_t)(base[VERSION_FIELD + 1] & RESERVED_FLAGS_MASK);
+    bytes[RETIRED_SKIP_FIELD] = base[RETIRED_SKIP_FIELD];
+    bytes[EXTENSION_FIELD + COMFORT_BYTE] |=
+        (uint8_t)(base[EXTENSION_FIELD + COMFORT_BYTE] & COMFORT_RESERVED);
+    bytes[EXTENSION_FIELD + EXTENSION_RESERVED_BYTE] =
+        base[EXTENSION_FIELD + EXTENSION_RESERVED_BYTE];
+    record_seal(bytes, EXTENSION_CHECKSUM_FIELD);
+    bytes[SECOND_FIELD + PANEL_BYTE] |= (uint8_t)(base[SECOND_FIELD + PANEL_BYTE] & PANEL_RESERVED);
+    bytes[SECOND_FIELD + LONG_PRESS_BYTE] |=
+        (uint8_t)(base[SECOND_FIELD + LONG_PRESS_BYTE] & (uint8_t)~LONG_PRESS_MASK);
+    for (int index = SECOND_RESERVED_BYTE; index < EXTENSION_SIZE; index++) {
+        bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
+    }
+    record_seal(bytes + SECOND_FIELD, EXTENSION_SIZE);
+}
+
 bool settings_file_newer(const uint8_t *bytes, uint32_t length)
 {
     return length > VERSION_FIELD && hash_load(bytes) == MAGIC_WORD &&
@@ -257,6 +333,27 @@ void settings_buttons_encode(const Settings *settings, uint8_t *bytes)
     bytes[BUTTONS_FLAGS_FIELD] = settings->headset_hold_volume ? HEADSET_HOLD_VOLUME_BIT : 0;
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         bytes[8 + index] = (uint8_t)settings_button_action(settings, (PlaybackButton)index);
+    }
+    record_seal(bytes, 28);
+}
+
+void settings_buttons_encode_preserving(const Settings *settings, const uint8_t *base,
+                                        uint8_t *bytes)
+{
+    settings_buttons_encode(settings, bytes);
+    if (base == NULL) {
+        return;
+    }
+    bytes[BUTTONS_FLAGS_FIELD] |=
+        (uint8_t)(base[BUTTONS_FLAGS_FIELD] & (uint8_t)~HEADSET_HOLD_VOLUME_BIT);
+    bytes[7] = base[7];
+    for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
+        if (base[8 + index] >= BUTTON_ACTION_COUNT && bytes[8 + index] == BUTTON_ACTION_DEFAULT) {
+            bytes[8 + index] = base[8 + index];
+        }
+    }
+    for (int index = 8 + PLAYBACK_BUTTON_COUNT; index < 28; index++) {
+        bytes[index] = base[index];
     }
     record_seal(bytes, 28);
 }

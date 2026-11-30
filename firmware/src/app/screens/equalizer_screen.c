@@ -95,6 +95,7 @@ static void change_gain(EqualizerScreen *equalizer, int step)
     refresh_text(equalizer);
     if (equalizer->config.preview != NULL) {
         SettingsEqualizerCurve curve = settings_equalizer_curve(settings);
+        curve.preview = true;
         equalizer->config.preview(equalizer->config.context, &curve);
         equalizer->previewing = true;
     }

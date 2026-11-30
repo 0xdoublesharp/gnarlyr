@@ -93,7 +93,7 @@ bool hal_system_settle_user_state(bool requested)
     if (!requested) {
         return true;
     }
-    UserStateIo io = {file_size,   file_read, file_create, file_write,
-                      file_remove, NULL,      buffer,      sizeof buffer};
+    UserStateIo io = {file_size, file_read, file_create,   file_write, file_remove,
+                      NULL,      buffer,    sizeof buffer, NULL};
     return user_state_run(&io, hal_system_version(), false);
 }

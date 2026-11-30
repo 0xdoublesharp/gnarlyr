@@ -390,9 +390,7 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album)
     }
     guard.covers_pending = outcome.cover_result == SCAN_STOPPED ? 1 : 0;
     end_guard();
-    if (outcome.cover_result != SCAN_STOPPED) {
-        note_firmware();
-    }
+    note_firmware();
     return outcome;
 }
 

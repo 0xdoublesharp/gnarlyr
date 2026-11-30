@@ -44,7 +44,7 @@ static void save(SpokenStore *store, uint32_t now_ms)
     store->last_save_ms = now_ms;
 }
 
-static void put(SpokenStore *store, Bookmark bookmark, uint32_t now_ms)
+__attribute__((noinline)) static void put(SpokenStore *store, Bookmark bookmark, uint32_t now_ms)
 {
     bookmarks_put(&store->bookmarks, bookmark);
     store->dirty = true;

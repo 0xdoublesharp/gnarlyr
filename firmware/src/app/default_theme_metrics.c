@@ -152,6 +152,7 @@ void default_theme_set_orientation(Theme *theme, Orientation orientation)
 void default_theme_set_status_bar(Theme *theme, bool compact)
 {
     theme->status_bar_compact = compact;
+    theme->fonts.header = TEXT_SIZES[compact ? TEXT_SIZE_SMALL : TEXT_SIZE_MEDIUM].title;
     theme->metrics.status_icon_size = compact ? 10 : 14;
     theme->metrics.row_height =
         TEXT_SIZES[theme->metrics.text_size].row_height -

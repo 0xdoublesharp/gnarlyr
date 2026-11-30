@@ -3,6 +3,7 @@
 #include "fake_hal.h"
 #include "hal/display.h"
 #include "screens/meter_now_playing.h"
+#include "screens/sunset_art.h"
 #include "screens/sunset_scene.h"
 
 static Theme theme;
@@ -200,6 +201,37 @@ static void the_floor_pulse_jumps_up_and_falls_one_step_a_tick(void)
     CHECK(sunset_scene_pulse(0, 190) < SUNSET_PULSE_STEPS - 1);
 }
 
+static Color whole_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+static Color row_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+
+static void the_spectrum_draws_the_same_whole_or_one_row_at_a_time(void)
+{
+    for (int orientation = 0; orientation < 2; orientation++) {
+        SunsetScene scene = scene_for(orientation, TEXT_SIZE_MEDIUM);
+        MeterState meter = {.pulse = 2};
+        for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
+            meter.bars[band] = (uint8_t)(band * 17);
+            meter.caps[band] = (uint8_t)(band * 17 + 20);
+        }
+        SunsetArt art = sunset_art_make(&theme, scene.stage, &meter, false);
+        Rect screen = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+        Canvas whole = canvas_make(whole_pixels, screen);
+        sunset_art_draw(&art, &whole);
+        Canvas rows = canvas_make(row_pixels, screen);
+        for (int y = 0; y < screen.height; y++) {
+            Canvas row = canvas_clipped(&rows, (Rect){0, y, screen.width, 1});
+            sunset_art_draw(&art, &row);
+        }
+        int differences = 0;
+        for (int y = scene.stage.y; y < scene.stage.y + scene.stage.height; y++) {
+            for (int x = scene.stage.x; x < scene.stage.x + scene.stage.width; x++) {
+                differences += canvas_pixel_at(&whole, x, y) != canvas_pixel_at(&rows, x, y);
+            }
+        }
+        CHECK_EQUAL(0, differences);
+    }
+}
+
 static void scene_uses_overrides_and_keeps_the_defaults_for_missing_targets(void)
 {
     theme = BOARD_THEME;
@@ -248,6 +280,7 @@ static void scene_uses_overrides_and_keeps_the_defaults_for_missing_targets(void
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(the_spectrum_draws_the_same_whole_or_one_row_at_a_time),
         TEST_CASE(the_sun_sits_on_the_horizon_inside_the_stage_at_every_size_and_orientation),
         TEST_CASE(the_meter_bed_holds_two_rows_of_segments_inside_the_stage),
         TEST_CASE(the_ridge_rises_from_the_horizon_across_the_stage),

@@ -67,7 +67,8 @@ void settings_store_reload(SettingsStore *store)
 CORE_COLD bool settings_store_save_buttons(SettingsStore *store, const Settings *settings)
 {
     uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
-    settings_buttons_encode(settings, bytes);
+    settings_buttons_encode_preserving(
+        settings, store->has_saved_buttons ? store->saved_buttons : NULL, bytes);
     if (store->has_saved_buttons && same_bytes(bytes, store->saved_buttons, sizeof bytes)) {
         return true;
     }
@@ -87,7 +88,7 @@ static bool write_values(SettingsStore *store, const Settings *settings)
     bool kept = store->unread ||
                 (!store->has_saved && hal_internal_file_read(SETTINGS_STORE_PATH, bytes, 5) &&
                  settings_file_newer(bytes, 5));
-    settings_encode(settings, bytes);
+    settings_encode_preserving(settings, store->has_saved ? store->saved : NULL, bytes);
     if (kept || ((!store->has_saved || !same_bytes(bytes, store->saved, sizeof bytes)) &&
                  !hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes))) {
         store->values_failed = true;

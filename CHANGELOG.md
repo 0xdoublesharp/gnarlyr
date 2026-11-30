@@ -2,6 +2,17 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.0-beta.6] - 2026-11-30
+
+Full diff in [PR #74](https://github.com/0xdoublesharp/gnarlyr/pull/74).
+
+- **Startup, trial updates, and backup notices.** Normal power cycles and ejected USB sessions no longer trigger a trial rollback. Startup lights the screen while checking music and while saving or restoring settings, and rollbacks wait for at least 20% charge or a cable. ([#36](https://github.com/0xdoublesharp/gnarlyr/issues/36), [#54](https://github.com/0xdoublesharp/gnarlyr/issues/54))
+- **Charging and USB power.** Battery percentage rises smoothly in 1% steps to 100%, ignores brief cable dropouts so the charging bolt stays steady, and updates live in USB DAC and USB storage headers. Added **Charge to 100% this time** when Battery care (80%) is on and **Ask every time** to clear a saved "Always" plug-in choice. ([#42](https://github.com/0xdoublesharp/gnarlyr/issues/42), [#43](https://github.com/0xdoublesharp/gnarlyr/issues/43), [#48](https://github.com/0xdoublesharp/gnarlyr/issues/48), [#77](https://github.com/0xdoublesharp/gnarlyr/issues/77), [#80](https://github.com/0xdoublesharp/gnarlyr/issues/80))
+- **Live previews and Equalizer.** Quick Settings previews Equalizer presets and Brightness as you scroll and restores your saved value if you back out, including after USB prompts and overlays. Live EQ preview runs in software so browsing presets no longer pauses playback, and the preset and parametric lists use the shared scrollable list layout. ([#47](https://github.com/0xdoublesharp/gnarlyr/issues/47), [#50](https://github.com/0xdoublesharp/gnarlyr/issues/50), [#58](https://github.com/0xdoublesharp/gnarlyr/issues/58), [#81](https://github.com/0xdoublesharp/gnarlyr/issues/81))
+- **Layout, scrolling, and motion.** Long lists show a full-height scrollbar track, portrait titles wrap or scroll cleanly, USB mode choices fit in all seven built-in languages, status bar spacing is tidied up, and page slides and Cover Flow run faster while idle. ([#37](https://github.com/0xdoublesharp/gnarlyr/issues/37), [#38](https://github.com/0xdoublesharp/gnarlyr/issues/38), [#51](https://github.com/0xdoublesharp/gnarlyr/issues/51), [#55](https://github.com/0xdoublesharp/gnarlyr/issues/55), [#59](https://github.com/0xdoublesharp/gnarlyr/issues/59), [#82](https://github.com/0xdoublesharp/gnarlyr/issues/82))
+- **Storage, library rescans, and hardening.** FAT and exFAT writes grow full directories and fall back to fragmented allocation when contiguous space runs out. Library rescans recreate missing database files and report `"No room for library"` when full. V1 settings and button tables preserve unknown fields for forward compatibility, key-input handling is hardened against queue overflow and ISR races, and a language-pack memory overlap during audio processing is fixed. ([#79](https://github.com/0xdoublesharp/gnarlyr/issues/79), [#83](https://github.com/0xdoublesharp/gnarlyr/issues/83), [#84](https://github.com/0xdoublesharp/gnarlyr/issues/84))
+- **Install guide and tools.** Made the installation guide clearer for players switching from other custom firmware, and updated `echo_debug.py` to wait for macOS card checks and eject microSD before internal storage. ([#52](https://github.com/0xdoublesharp/gnarlyr/issues/52), [#75](https://github.com/0xdoublesharp/gnarlyr/issues/75))
+
 ## [1.0.0-beta.5] - 2026-11-28
 
 - **Forgetting Bluetooth headphones.** Forgotten headphones can no longer reconnect automatically. Forgetting the active Bluetooth headphones pauses playback. [Issue #16](https://github.com/0xdoublesharp/gnarlyr/issues/16).
@@ -84,6 +95,7 @@ Alpha for end-to-end Companion testing. See the [alpha.2 release notes].
 
 - Published the first alpha for testing Companion’s first-install and update workflows on the full-size ECHO. The release included both firmware images, matching source, and checksums.
 
+[1.0.0-beta.6]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.5...v1.0.0-beta.6
 [1.0.0-beta.5]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.4...v1.0.0-beta.5
 [1.0.0-beta.4]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.3...v1.0.0-beta.4
 [1.0.0-beta.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.2...v1.0.0-beta.3

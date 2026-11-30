@@ -25,7 +25,7 @@ typedef struct HalPowerHold {
 HalPowerHold hal_power_boot_hold(void);
 bool hal_power_take_usb_start(void);
 bool hal_power_cable(void);
-void hal_power_off(void);
+void hal_power_off(bool battery_empty);
 
 bool hal_power_usb_host(void);
 void hal_power_set_battery_care(uint8_t mode);

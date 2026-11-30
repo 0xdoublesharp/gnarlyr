@@ -389,8 +389,15 @@ bool user_state_run(const UserStateIo *io, const char *build, bool changed)
     uint8_t request = known ? user_state_mark_request(mark) : 0;
     char previous[USER_STATE_BUILD_BYTES + 1];
     mark_build(mark, previous);
-    if (request == 0 && (!changed || (known && same_build(previous, build)))) {
+    if (request == 0 && !changed) {
         return true;
+    }
+    if (request == 0 && known && same_build(previous, build)) {
+        user_state_settle(io);
+        return true;
+    }
+    if (io->busy != NULL && (request != 0 || (known && previous[0] != '\0'))) {
+        io->busy(io->context, request != 0);
     }
     if (request == 0 && known && previous[0] != '\0' && !user_state_backup(io, previous)) {
         return false;

@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
+
 enum {
     STEP_END = 0xFF,
     SLEEP_OUT_DELAY_MS = 120,
@@ -14,6 +16,11 @@ enum {
     COMMAND_ROWS = 0x2B,
     COMMAND_WRITE = 0x2C,
     COMMAND_MEMORY_ACCESS = 0x36,
+    COMMAND_SET = 0xF0,
+    COMMAND_SET_OPEN_FIRST = 0xC3,
+    COMMAND_SET_OPEN_SECOND = 0x96,
+    COMMAND_SET_CLOSE_FIRST = 0x3C,
+    COMMAND_SET_CLOSE_SECOND = 0x69,
     PORTRAIT_BASE = PANEL_ECHO_MADCTL & ~PANEL_MADCTL_SWAP
 };
 
@@ -93,4 +100,23 @@ void panel_begin_write(const PanelBus *bus, PanelWindow window)
     send_range(bus, COMMAND_COLUMNS, column, column + window.width - 1);
     send_range(bus, COMMAND_ROWS, row, row + window.height - 1);
     bus->command(bus->context, COMMAND_WRITE);
+}
+
+static void use_command_set(const PanelBus *bus, uint8_t first, uint8_t second)
+{
+    bus->command(bus->context, COMMAND_SET);
+    bus->data(bus->context, first);
+    bus->command(bus->context, COMMAND_SET);
+    bus->data(bus->context, second);
+}
+
+CORE_COLD void panel_send_command(const PanelBus *bus, uint32_t command, uint32_t parameters)
+{
+    use_command_set(bus, COMMAND_SET_OPEN_FIRST, COMMAND_SET_OPEN_SECOND);
+    bus->command(bus->context, (uint8_t)command);
+    for (uint32_t count = command >> PANEL_PARAMETER_COUNT_SHIFT; count > 0; count--) {
+        bus->data(bus->context, (uint8_t)parameters);
+        parameters >>= 8;
+    }
+    use_command_set(bus, COMMAND_SET_CLOSE_FIRST, COMMAND_SET_CLOSE_SECOND);
 }

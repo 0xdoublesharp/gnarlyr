@@ -83,8 +83,6 @@ const Settings *settings_preview_shown(SettingsScreens *screens, bool active)
     shown = screens->context.store->settings;
     if (active) {
         settings_preview_apply(&shown, next);
-    } else {
-        screens->choice_preview = STRING_COUNT;
     }
     return &shown;
 }

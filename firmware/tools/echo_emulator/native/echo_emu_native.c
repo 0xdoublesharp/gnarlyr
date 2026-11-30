@@ -156,6 +156,8 @@ struct EmuPanel {
     uint8_t pixel_mode;
     uint32_t dmac_regs[1024];
     uint64_t dmac_pushed_pixels;
+    uint64_t dmac_busy_until;
+    uint32_t push_ns_per_pixel;
     EmuGroup *groups;
     uint32_t group_count;
     uint32_t group_cap;
@@ -195,7 +197,8 @@ typedef struct {
     uint8_t vbus;
     uint8_t cable_bit_dead;
     uint8_t wdog_running;
-    uint8_t pad0[2];
+    uint8_t charge_pin_low;
+    uint8_t pad0;
     uint32_t wdog_top;
     uint32_t adc_key_value;
     uint32_t adc_battery_value;
@@ -845,6 +848,8 @@ static void vop_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, uint64
     }
 }
 
+static void dmac_push_pixels(EmuPanel *p);
+
 static void dmac_push_block(EmuPanel *p, uint32_t source, uint32_t words)
 {
     if (words == 0u || words > UINT32_MAX / 4u) {
@@ -873,6 +878,18 @@ static void dmac_push_block(EmuPanel *p, uint32_t source, uint32_t words)
 }
 
 static void dmac_push(EmuPanel *p)
+{
+    uint64_t before = p->dmac_pushed_pixels;
+    dmac_push_pixels(p);
+    EmuCore0 *c = p->core0;
+    if (c != NULL && p->push_ns_per_pixel != 0u) {
+        uint64_t hz = c->h.core_hz ? c->h.core_hz : 24000000ULL;
+        uint64_t pixels = p->dmac_pushed_pixels - before;
+        p->dmac_busy_until = core0_cycles(c) + pixels * p->push_ns_per_pixel * hz / 1000000000ULL;
+    }
+}
+
+static void dmac_push_pixels(EmuPanel *p)
 {
     uint32_t item = p->dmac_regs[0x10u >> 2];
     if (item == 0u) {
@@ -909,6 +926,10 @@ static uint64_t dmac_mmio_read(uc_engine *uc, uint64_t offset, unsigned size, vo
         word = 0x44571110u;
     } else if ((base >> 2) < 1024u) {
         word = p->dmac_regs[base >> 2];
+    }
+    if (base == EMU_DMAC_CHANNEL_ENABLE && p->core0 != NULL &&
+        core0_cycles(p->core0) < p->dmac_busy_until) {
+        word |= EMU_DMAC_PUSH_BIT;
     }
     unsigned shift = (unsigned)(offset & 3u) * 8u;
     return (word >> shift) & subword_mask(size);
@@ -1073,7 +1094,7 @@ static uint32_t external_pin_levels(const EmuCore0 *c, uint32_t port)
 {
     uint32_t levels = 0u;
     if (port == EMU_CHARGE_PORT) {
-        levels |= (1u << EMU_CHARGE_PIN);
+        levels |= c->h.charge_pin_low ? 0u : (1u << EMU_CHARGE_PIN);
         int64_t ms = core0_milliseconds(c);
         if (c->h.power_key_pressed_at_ms <= ms && ms < c->h.power_key_released_at_ms) {
             levels |= (1u << EMU_POWER_KEY_PIN);
@@ -1850,6 +1871,12 @@ void emu_panel_get_bounds(const EmuPanel *p, int32_t *c0, int32_t *c1, int32_t *
 uint64_t emu_panel_dmac_pushed(const EmuPanel *p)
 {
     return p->dmac_pushed_pixels;
+}
+
+void emu_panel_set_push_ns(EmuPanel *p, uint32_t ns_per_pixel)
+{
+    p->push_ns_per_pixel = ns_per_pixel;
+    p->dmac_busy_until = 0u;
 }
 
 uint32_t emu_panel_vop_pixel_mode(const EmuPanel *p)

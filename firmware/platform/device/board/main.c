@@ -269,9 +269,9 @@ static void draw_empty_notice(void *context, Canvas *canvas)
     message_draw(canvas, &NOTICE_THEME, content, "Charge the player to turn it on");
 }
 
-CORE_COLD static void switch_off_when_empty(uint32_t boot_millivolts)
+CORE_COLD static void switch_off_when_empty(bool too_low)
 {
-    if (!battery_boot_cutoff(boot_millivolts, usb_vbus_present())) {
+    if (!too_low) {
         return;
     }
     Color strip[HAL_DISPLAY_WIDTH];
@@ -283,7 +283,7 @@ CORE_COLD static void switch_off_when_empty(uint32_t boot_millivolts)
                           (FrameSink){.write = write_empty_strip});
     board_backlight_full();
     board_delay_ms(EMPTY_NOTICE_MS);
-    hal_power_off();
+    hal_power_off(true);
 }
 
 static void explain_missing_text(void)
@@ -416,18 +416,18 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_watchdog_start();
     uint16_t boot_reading = board_battery_boot_reading();
     board_debug_battery_reading(boot_reading);
-    uint32_t boot_millivolts = battery_millivolts(boot_reading);
+    uint32_t boot_charge = usb_vbus_present() ? UINT32_MAX : battery_millivolts(boot_reading);
     board_input_start();
     board_display_start();
     debug_loop_boot(DEBUG_BOOT_DISPLAY);
     emmc_reset_controller();
     sd_reset_controller();
     update_check_loader_request();
-    board_trial_boot();
+    bool switch_off = board_trial_boot(boot_charge);
     board_glyphs_start();
     debug_loop_boot(DEBUG_BOOT_GLYPHS);
     board_jack_poll();
-    switch_off_when_empty(boot_millivolts);
+    switch_off_when_empty(switch_off);
     app_start();
     update_check_loader_request();
     debug_loop_boot(DEBUG_BOOT_APP);

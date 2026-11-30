@@ -420,6 +420,8 @@ STR_UPDATE_RESTARTING = Reiniciando…
 STR_UPDATE_NOT_INSTALLED = Actualización no instalada
 STR_UPDATE_REFUSED = {0} no es una actualización válida
 STR_UPDATE_BACKUP = Guardando copia de esta versión
+STR_UPDATE_SAVING_SETTINGS = Guardando tus ajustes…
+STR_RESTORING_SETTINGS = Restaurando tus ajustes…
 STR_UPDATE_ROLLED_BACK = Actualización revertida
 STR_UPDATE_ROLLED_BACK_HINT = No arrancó la actualización. Se restauró la versión anterior.
 
@@ -959,6 +961,13 @@ STR_PLUG_LOW_LINE = Batería baja: primero se carga
 STR_PLUG_COUNTDOWN = Carga en {0} s
 STR_PLUG_ALWAYS = Siempre: {0}
 STR_PLUG_PAUSED = Carga automática en pausa
+STR_PLUG_ASK_AGAIN = Preguntar cada vez
+STR_PLUG_ASK_AGAIN_LINE = En lugar de Siempre: {0}
+STR_PLUG_ASKS = Preguntará al conectar
+STR_PLUG_FULL_ONCE = Cargar al 100% esta vez
+STR_PLUG_FULL_ONCE_LINE = Quita el límite del 80% hasta que desconectes.
+STR_PLUG_FULL_ONCE_DONE = Cargando al 100% hasta desconectar
+STR_CHARGE_TO_FULL = Cargando al 100%
 STR_USB_STORAGE = Almacenamiento USB
 STR_USB_TRANSFER_STATS = Datos de transferencia
 
