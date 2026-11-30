@@ -8136,6 +8136,81 @@ static void an_empty_battery_saves_a_report_named_for_it(void)
     CHECK_EQUAL(DEBUG_REPORT_LOW_BATTERY, fake_hal_saved_report(0));
 }
 
+static void returning_from_an_overlay_restores_settings_live_preview(void)
+{
+    start_app_with_library();
+    uint8_t saved = settings_defaults().brightness;
+    open_setting(SETTINGS_BRIGHTNESS_INDEX);
+    move_down(2);
+    CHECK_EQUAL(saved + 2, fake_hal_display_brightness());
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK(title_is("Brightness"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    move_down(1);
+    CHECK_EQUAL(saved + 1, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+}
+
+static void returning_from_an_overlay_restores_quick_settings_and_equalizer_previews(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    uint8_t saved = settings_defaults().brightness;
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(4);
+    tap(KEY_PLAY);
+    CHECK(title_is("Brightness"));
+    move_down(2);
+    CHECK_EQUAL(saved + 2, fake_hal_display_brightness());
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK(title_is("Brightness"));
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    move_down(1);
+    CHECK_EQUAL(saved + 1, fake_hal_display_brightness());
+    tap(KEY_BACK);
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    CHECK(title_is("Quick Settings"));
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    tap(KEY_BACK);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+
+    hold_back();
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    app_ask_usb_mode();
+    step();
+    CHECK(title_is("Computer found"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Equalizer"));
+    move_down(1);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+}
+
 static void auto_off_names_its_report(void)
 {
     start_app();
@@ -10132,6 +10207,8 @@ int main(void)
         TEST_CASE(a_cable_start_into_charge_mode_saves_no_report),
         TEST_CASE(unplugging_in_charge_mode_saves_a_report_before_the_power_goes),
         TEST_CASE(an_empty_battery_saves_a_report_named_for_it),
+        TEST_CASE(returning_from_an_overlay_restores_settings_live_preview),
+        TEST_CASE(returning_from_an_overlay_restores_quick_settings_and_equalizer_previews),
         TEST_CASE(auto_off_names_its_report),
         TEST_CASE(the_sleep_timer_names_its_report),
         TEST_CASE(a_script_presses_keys_as_the_buttons_would),

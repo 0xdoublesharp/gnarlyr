@@ -2584,8 +2584,10 @@ CORE_SEAM void app_step(void)
     toast_update(&app.toast, now_ms);
     explain_lowered_volume(now_ms);
     top_owned(now_ms);
-    follow_appearance();
-    update_screen(now_ms);
+    if (!app.saying_goodbye) {
+        follow_appearance();
+        update_screen(now_ms);
+    }
     follow_usb_chooser(now_ms);
     commit_dac_headphones();
     service_discovery(now_ms);

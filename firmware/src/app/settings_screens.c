@@ -628,6 +628,7 @@ static ScreenAction choose_battery_time(void *context)
 {
     static const StringId OPTIONS[] = {STR_BATTERY_KEEP, STR_BATTERY_RESET_ESTIMATE};
     SettingsScreens *screens = context;
+    screens->choice_preview = STRING_COUNT;
     ChoiceConfig config = {.title = i18n_text(STR_BATTERY_TIME),
                            .option_ids = OPTIONS,
                            .option_count = 2,
