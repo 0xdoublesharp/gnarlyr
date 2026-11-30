@@ -33,7 +33,7 @@ On the first start with a microSD card in the player, Gnarlyr builds its library
 
 Home starts with **Music**, **Mixtapes**, **Recap**, **Clock**, **USB mode** and **Settings**, in that order. While a track is loaded, playing or paused, **Now Playing** appears at the top of Home; the row disappears when no track is loaded. The artwork caption shows the track title when space allows. Press Play there to return to Now Playing. From any list, Menu opens Now Playing while a track is loaded; on Now Playing, Menu opens Quick Settings, which has Up Next.
 
-When a list has more rows than fit on the screen, a scroll bar runs down its right edge: the brighter part shows where you are in the list and how much of it is on screen, and the dimmer track above or below it means there are more rows that way. A list that fits has no bar. The equalizer preset list and the parametric editor don't have one yet.
+When a list has more rows than fit on the screen, a scroll bar runs down its right edge: the thumb, the stronger part, shows where you are in the list and how much of it is on screen, and the fainter track above or below it means there are more rows that way. A list that fits has no bar. The equalizer preset list and the parametric editor don't have one yet.
 
 Audiobooks, Podcasts and Up Next are hidden on Home by default. Audiobooks and Podcasts are available at the end of Music when their shelves exist. Settings → Display & text → Home screen can show them on Home too.
 

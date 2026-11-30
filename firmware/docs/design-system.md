@@ -110,7 +110,7 @@ Values, notes and chevrons stay regular. Fit is measured with the semibold face.
 - The track is the thumb colour mixed halfway into the background, so it follows every theme and pack without a new colour.
 - Contrast, computed with the WCAG formula from the firmware palettes of Graphite, Neon Noir, Sunset, Sea Glass, Classic and the dead-channel and vice-86 packs: track 1.6–3.9:1 against the background, thumb 1.9–3.2:1 against the track and 3.1–12.7:1 against the background. Graphite is the lowest. A pack's list artwork can lower these.
 - Prompts keep their place cue as well ("2 of 5" with a chevron; see [More](#dialogs-and-feedback)).
-- Considered and not adopted: a peek of the next row, which would cost a row because the landscape list height divides evenly into Small and Medium rows; an edge fade, which adds per-pixel blending to every frame of a slide; and arrows at the track's ends, which measured about 180 B more resident code than the device build has to spare.
+- Considered and not adopted: a peek of the next row, which would cost a row because the landscape list height divides evenly into Small and Medium rows; an edge fade, which adds per-pixel blending to every frame of a slide; and arrows at the track's ends, which cost more resident code than the device build could spare.
 
 **Fallbacks.**
 
