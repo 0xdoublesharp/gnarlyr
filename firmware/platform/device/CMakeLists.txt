@@ -10,6 +10,7 @@ add_executable(echo_device
     board/core1.c
     board/cru.c
     board/dac.c
+    board/dac_i2c.c
     board/dmac.c
     board/display.c
     board/emmc.c
@@ -478,6 +479,7 @@ if(CMAKE_CROSSCOMPILING)
         board/cru.c
         board/core1.c
         board/dac.c
+        board/dac_i2c.c
         board/display.c
         board/dmac.c
         board/emmc.c
