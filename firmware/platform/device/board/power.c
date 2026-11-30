@@ -79,7 +79,9 @@ void board_power_usb_supply_follow(bool cable)
     if (usb_supply_known && usb_supply_on == flags) {
         return;
     }
-    charge_tracker_init(&charge);
+    if ((usb_supply_on & flags & 2u) != 0) {
+        charge_tracker_init(&charge);
+    }
     usb_supply_known = true;
     usb_supply_on = flags;
     usb_supply_pins_set(flags);
@@ -132,22 +134,24 @@ static bool charge_status_high(void)
 
 HalBattery hal_power_battery(void)
 {
-    bool usb_power = usb_vbus_present() && !board_debug_usb_supply_held_off();
-    uint8_t source = usb_power ? USB_SOURCE_CABLE : USB_SOURCE_BATTERY;
-    if (usb_last != 0 && usb_last != source) {
-        board_battery_restart();
-    }
-    usb_last = source;
+    bool cable = usb_vbus_present() && !board_debug_usb_supply_held_off();
     BatteryGauge gauge = board_battery_gauge();
     board_power_usb_supply_follow(usb_supply_requested);
-    bool disabled = usb_power && usb_supply_known && (usb_supply_on & 1u) == 0;
     bool status_high = charge_status_high();
     uint32_t recent = battery_gauge_recent_millivolts(&gauge);
     uint32_t now_ms = hal_clock_milliseconds();
-    ChargeState state = charge_tracker_update(&charge, (ChargeReading){.usb_power = usb_power,
+    ChargeState state = charge_tracker_update(&charge, (ChargeReading){.usb_power = cable,
                                                                        .status_high = status_high,
                                                                        .millivolts = recent,
                                                                        .now_ms = now_ms});
+    bool usb_power = state != CHARGE_ON_BATTERY;
+    uint8_t source = usb_power ? USB_SOURCE_CABLE : USB_SOURCE_BATTERY;
+    if (usb_last != 0 && usb_last != source) {
+        board_battery_restart();
+        battery_gauge_restart(&gauge);
+    }
+    usb_last = source;
+    bool disabled = usb_power && (usb_supply_on & 3u) == 2u;
     bool charging = !disabled && state == CHARGE_CHARGING;
     if (!battery_gauge_known(&gauge)) {
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};

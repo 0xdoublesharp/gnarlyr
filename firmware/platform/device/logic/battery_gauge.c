@@ -123,10 +123,11 @@ uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool us
         return percent;
     }
     int change = (int)percent - display->shown;
-    if (usb_power && change >= BATTERY_DISPLAY_STEP) {
-        display->shown = (uint8_t)(percent - BATTERY_DISPLAY_RISE_LAG);
-    } else if (change <= -(usb_power ? BATTERY_DISPLAY_REVERSE_STEP : BATTERY_DISPLAY_LOAD_STEP) ||
-               (!usb_power && change >= BATTERY_DISPLAY_LOAD_STEP)) {
+    if (usb_power) {
+        if (change >= BATTERY_DISPLAY_STEP) {
+            display->shown = (uint8_t)(percent - BATTERY_DISPLAY_RISE_LAG);
+        }
+    } else if (change <= -BATTERY_DISPLAY_LOAD_STEP || change >= BATTERY_DISPLAY_LOAD_STEP) {
         display->shown = percent;
     }
     return display->shown;
@@ -156,6 +157,10 @@ static void follow_plateau(ChargeTracker *tracker, ChargeReading reading)
 ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
 {
     if (!reading.usb_power) {
+        if (tracker->usb_power &&
+            !deadline_elapsed(reading.now_ms, tracker->checked_ms, CHARGE_CABLE_HOLD_MS)) {
+            return tracker->full ? CHARGE_FULL : CHARGE_CHARGING;
+        }
         charge_tracker_init(tracker);
         return CHARGE_ON_BATTERY;
     }
