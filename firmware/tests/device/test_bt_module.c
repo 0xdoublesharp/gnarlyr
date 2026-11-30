@@ -1068,6 +1068,36 @@ static void a_pause_report_while_the_stream_is_off_is_not_answered(void)
     CHECK(!poll(START_MS + 700 + BT_MODULE_SILENCE_MS, &frame));
 }
 
+static void unknown_letter_reports_are_logged_without_breaking_following_frames(void)
+{
+    power_on_ready();
+    uint8_t before = module.status.link.event_count;
+    receive_text("CUCA", START_MS + 400);
+    settle(START_MS + 400);
+    const HalBluetoothLink *link = &module.status.link;
+    CHECK_EQUAL(before + 2, link->event_count);
+    CHECK_EQUAL('?', link->events[before][0]);
+    CHECK_EQUAL('U', link->events[before][1]);
+    CHECK_EQUAL('A', link->events[before + 1][0]);
+    CHECK_EQUAL('.', link->events[before + 1][1]);
+    CHECK_EQUAL(1, module.status.remote.previouses);
+}
+
+static void power_off_clears_session_state_without_dropping_known_devices(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    bt_module_receive(&module, 'C', CONNECT_MS + 10);
+    uint32_t saved_event_ms = module.last_event_ms;
+    bt_module_power_off(&module);
+    CHECK_EQUAL(HAL_BLUETOOTH_OFF, module.status.state);
+    CHECK_EQUAL(2u, module.status.device_count);
+    CHECK_EQUAL(0u, module.session.chunk_length);
+    CHECK(!module.session.answered);
+    CHECK_EQUAL(saved_event_ms, module.last_event_ms);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1146,6 +1176,8 @@ int main(void)
         TEST_CASE(a_pause_report_after_a_new_stream_start_restarts_it_again),
         TEST_CASE(a_pause_report_once_the_stream_has_settled_is_left_to_the_player),
         TEST_CASE(a_pause_report_while_the_stream_is_off_is_not_answered),
+        TEST_CASE(unknown_letter_reports_are_logged_without_breaking_following_frames),
+        TEST_CASE(power_off_clears_session_state_without_dropping_known_devices),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

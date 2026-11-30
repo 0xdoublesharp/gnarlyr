@@ -28,8 +28,7 @@ typedef struct BtModuleFrame {
     uint8_t length;
 } BtModuleFrame;
 
-typedef struct BtModule {
-    HalBluetoothStatus status;
+typedef struct BtModuleSession {
     uint8_t chunk[BT_MODULE_CHUNK_CAPACITY];
     uint8_t chunk_length;
     uint32_t last_byte_ms;
@@ -47,6 +46,11 @@ typedef struct BtModule {
     bool stream_restarted;
     uint32_t query_paused_ms;
     uint32_t stream_changed_ms;
+} BtModuleSession;
+
+typedef struct BtModule {
+    HalBluetoothStatus status;
+    BtModuleSession session;
     uint32_t last_event_ms;
 } BtModule;
 
