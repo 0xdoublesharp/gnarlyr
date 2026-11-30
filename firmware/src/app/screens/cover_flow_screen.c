@@ -342,6 +342,7 @@ static void move_target(CoverFlowScreen *flow, Navigation navigation)
     flow->target = scroll.selected;
     flow->scroll_started_ms = scroll.scroll_started_ms;
     flow->section_shown_until_ms = scroll.section_shown_until_ms;
+    flow->section = scroll.section;
 }
 
 static ScreenAction play_random(CoverFlowScreen *flow)
@@ -588,7 +589,7 @@ static void draw_section(const CoverFlowScreen *flow, Canvas *canvas)
     int padding = theme->metrics.padding;
     int height = font_line_height(theme->fonts.title);
     Rect badge = {padding, padding, height + 2 * padding, height + padding};
-    const char *letter = list_section_label(scroll_section(flow, flow->target));
+    const char *letter = list_section_label(flow->section);
     canvas_fill_rect(canvas, badge, theme->colors.selection_background);
     label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.selection_text, false},
                (Label){label_centered_area(theme->fonts.title, badge, letter), letter});

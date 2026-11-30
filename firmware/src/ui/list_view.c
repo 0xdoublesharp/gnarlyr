@@ -256,6 +256,7 @@ CORE_SEAM void list_view_keep_scrolling(ListView *view, int direction, uint32_t 
             target = boundary;
         }
         list_view_select(view, target, now_ms);
+        view->section = (uint8_t)view->model->section(view->model->context, view->selected);
     } else {
         view->section_shown_until_ms = 0;
         list_view_move(view, direction * step, false, now_ms);
@@ -570,8 +571,7 @@ static void draw_section(const ListView *view, Canvas *canvas, Rect area, uint32
     canvas_fill_rect(canvas, inner, theme->colors.header_background);
     TextStyle style = {.font = theme->fonts.title, .color = theme->colors.header_text};
     int scale = max_of(1, side / (font_line_height(style.font) + 4));
-    const char *label =
-        list_section_label(view->model->section(view->model->context, view->selected));
+    const char *label = list_section_label(view->section);
     text_draw_glyph_scaled(canvas, style, inner, (uint32_t)(unsigned char)label[0], scale);
 }
 

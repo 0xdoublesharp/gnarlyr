@@ -25,6 +25,9 @@ COVER_FLOW_START_FRAMES = 3
 COVER_FLOW_STEPS = 4
 COVER_FLOW_STEP_MS = 800
 COVER_FLOW_ONE = 256
+LIBRARY_READS = ("library_read_album", "library_read_group", "library_read_string")
+COVER_FLOW_HELD_READS = 900
+SONG_LIST_HELD_READS = 300
 
 
 def cover_records(tracks):
@@ -294,6 +297,43 @@ class EchoImageTest(EchoImageHarness):
         result["reads"] = len(held)
         self.report("cover flow covers hold", result)
         self.assertEqual([], self.reads_in_motion(watch, held), result)
+        self.assert_healthy(rig.session)
+
+    def watch_library_reads(self, machine):
+        reads = []
+        for name in LIBRARY_READS:
+            machine.hook_symbol(name, lambda: reads.append(machine.microseconds()))
+        return reads
+
+    def held_reads(self, rig, watch, reads, name):
+        machine = rig.machine
+        start = machine.milliseconds() + 20
+        machine.press_key(KEY_NEXT, delay_ms=20, hold_ms=COVER_FLOW_HOLD_MS)
+        rig.run_for(COVER_FLOW_HOLD_MS + 1000)
+        end = start + COVER_FLOW_HOLD_MS
+        result = summary(watch.since(start, end), lambda frame: frame["offset"])
+        result["update_us"] = [stats[0] for stats in result["stats_us"]]
+        result["library_reads"] = len([stamp for stamp in reads if start * 1000 <= stamp <= end * 1000])
+        self.report(name, result)
+        return result
+
+    def test_a_held_cover_flow_draws_its_letter_without_reading_the_library(self):
+        rig, watch = self.motion_rig(covers=True)
+        reads = self.watch_library_reads(rig.machine)
+        self.open_cover_flow(rig)
+        result = self.held_reads(rig, watch, reads, "cover flow hold reads")
+        self.assertLessEqual(result["library_reads"], COVER_FLOW_HELD_READS, result)
+        self.assert_healthy(rig.session)
+
+    def test_a_held_song_list_draws_its_letter_without_reading_the_library(self):
+        rig, watch = self.motion_rig()
+        reads = self.watch_library_reads(rig.machine)
+        rig.press("play")
+        rig.press_many("next", MUSIC_ALL_SONGS_ROW)
+        rig.press("play")
+        rig.settle(1000)
+        result = self.held_reads(rig, watch, reads, "song list hold reads")
+        self.assertLessEqual(result["library_reads"], SONG_LIST_HELD_READS, result)
         self.assert_healthy(rig.session)
 
     def test_cover_flow_moves_at_the_full_clock_after_its_first_frames(self):
