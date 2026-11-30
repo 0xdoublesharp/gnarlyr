@@ -103,7 +103,7 @@ Values, notes and chevrons stay regular. Fit is measured with the semibold face.
 - Silhouettes stay distinct at their size: the Mixtapes cassette and the Recap graph must not look alike.
 - No icon is thinner than today's.
 
-**Scrollbar.** Every list drawn by the shared list code (`list_view`) whose rows don't all fit shows one; a list that fits shows none. The equalizer preset browser and the parametric editor draw their own rows and have no bar yet.
+**Scrollbar.** Every list drawn by the shared list code (`list_view`) whose rows don't all fit shows one; a list that fits shows none. The equalizer preset browser and the parametric editor draw their rows with `list_view_draw` in the list area of `equalizer_plot_layout`, fitting the visible rows to that area on every draw, so they show the same bar and keep the highlighted row in view.
 
 - The track runs the full height of the list viewport and ends above any notice band, so the bar is visible wherever the thumb is. The thumb's length is the share of rows on screen, and its place on the track is the place of the first row shown: track below the thumb means rows below, track above it means rows above.
 - It never costs a row; the rows give up only the bar's own 6 px.

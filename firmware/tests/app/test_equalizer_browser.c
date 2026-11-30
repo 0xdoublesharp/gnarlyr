@@ -5,7 +5,9 @@
 #include "fake_hal.h"
 #include "hal/display.h"
 #include "hal/storage.h"
+#include "screen_snapshot.h"
 #include "screens/equalizer_browser.h"
+#include "screens/equalizer_plot.h"
 
 static Settings settings;
 static EqualizerPresets presets;
@@ -14,6 +16,7 @@ static SettingsEqualizerCurve audition;
 static int previews;
 static int commits;
 static Color pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+static Theme theme;
 
 static int current(const void *context)
 {
@@ -46,6 +49,7 @@ static void reset(void)
     i18n_detach();
     settings = settings_defaults();
     settings.equalizer = EQUALIZER_POP;
+    theme = BOARD_THEME;
     previews = 0;
     commits = 0;
 }
@@ -59,7 +63,7 @@ static void open_browser(void)
                                                                .option_count = presets.option_count,
                                                                .current = current,
                                                                .choose = choose,
-                                                               .theme = &BOARD_THEME},
+                                                               .theme = &theme},
                                                     .settings = &settings,
                                                     .presets = &presets,
                                                     .preview = preview});
@@ -223,6 +227,49 @@ static void a_reload_rebuilds_the_names_count_and_selection_without_auditioning(
     CHECK_EQUAL(0, commits);
 }
 
+static bool scroll_thumb_drawn(const Canvas *canvas, Rect area)
+{
+    int x =
+        area.x + area.width - theme.metrics.scrollbar_inset - theme.metrics.scrollbar_width / 2 - 1;
+    for (int y = area.y; y < area.y + area.height; y++) {
+        if (canvas_pixel_at(canvas, x, y) == theme.colors.scrollbar_thumb) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void the_list_stays_in_its_area_keeps_focus_and_shows_the_scroll_bar(void)
+{
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        reset();
+        fake_hal_add_eq_file("warm.txt", "GraphicEQ: 20 2; 20000 2\n");
+        fake_hal_add_eq_file("bright.txt", "GraphicEQ: 20 -2; 20000 4\n");
+        default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+        default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+        open_browser();
+        browser.choice.screen.enter(&browser, 1000);
+        Rect area = equalizer_plot_layout(&theme, (FooterHints){0}, true).list;
+        const ListView *list = &browser.choice.list;
+        int count = browser.choice.model.count(&browser.choice);
+        for (int step = 0; step <= count; step++) {
+            Canvas canvas = canvas_make(
+                pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            browser.choice.screen.draw(&browser, &canvas);
+            CHECK(list->visible_rows > 0 && list->visible_rows < count);
+            CHECK(list->visible_rows * list_view_row_height(list) <= area.height);
+            CHECK(list->top <= list->selected);
+            CHECK(list->selected < list->top + list->visible_rows);
+            CHECK(scroll_thumb_drawn(&canvas, area));
+            if (step == 0) {
+                screen_snapshot_write(&canvas, "eq-browser", layout);
+            }
+            browser.choice.screen.handle_key(
+                &browser, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 1000);
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -233,6 +280,7 @@ int main(void)
         TEST_CASE(file_errors_and_parametric_files_are_distinguished),
         TEST_CASE(invalid_options_and_failed_slot_writes_change_nothing),
         TEST_CASE(a_reload_rebuilds_the_names_count_and_selection_without_auditioning),
+        TEST_CASE(the_list_stays_in_its_area_keeps_focus_and_shows_the_scroll_bar),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
