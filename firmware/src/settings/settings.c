@@ -225,6 +225,28 @@ void settings_encode(const Settings *settings, uint8_t *bytes)
     record_seal(bytes + SECOND_FIELD, EXTENSION_SIZE);
 }
 
+void settings_encode_preserving(const Settings *settings, const uint8_t *base, uint8_t *bytes)
+{
+    settings_encode(settings, bytes);
+    if (base == NULL) {
+        return;
+    }
+    bytes[VERSION_FIELD + 1] |= (uint8_t)(base[VERSION_FIELD + 1] & RESERVED_FLAGS_MASK);
+    bytes[RETIRED_SKIP_FIELD] = base[RETIRED_SKIP_FIELD];
+    bytes[EXTENSION_FIELD + COMFORT_BYTE] |=
+        (uint8_t)(base[EXTENSION_FIELD + COMFORT_BYTE] & COMFORT_RESERVED);
+    bytes[EXTENSION_FIELD + EXTENSION_RESERVED_BYTE] =
+        base[EXTENSION_FIELD + EXTENSION_RESERVED_BYTE];
+    record_seal(bytes, EXTENSION_CHECKSUM_FIELD);
+    bytes[SECOND_FIELD + PANEL_BYTE] |= (uint8_t)(base[SECOND_FIELD + PANEL_BYTE] & PANEL_RESERVED);
+    bytes[SECOND_FIELD + LONG_PRESS_BYTE] |=
+        (uint8_t)(base[SECOND_FIELD + LONG_PRESS_BYTE] & (uint8_t)~LONG_PRESS_MASK);
+    for (int index = SECOND_RESERVED_BYTE; index < EXTENSION_SIZE; index++) {
+        bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
+    }
+    record_seal(bytes + SECOND_FIELD, EXTENSION_SIZE);
+}
+
 bool settings_file_newer(const uint8_t *bytes, uint32_t length)
 {
     return length > VERSION_FIELD && hash_load(bytes) == MAGIC_WORD &&

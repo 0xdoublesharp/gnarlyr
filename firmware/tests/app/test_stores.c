@@ -328,6 +328,42 @@ static void an_unread_settings_store_never_overwrites_the_saved_files(void)
     CHECK_EQUAL(BRIGHT, settings.settings.brightness);
 }
 
+static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void)
+{
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    Settings written = settings_defaults();
+    written.volume = 31;
+    settings_encode(&written, bytes);
+    bytes[5] |= 0xC0;
+    bytes[25] = 0x5A;
+    bytes[38] |= 0xE0;
+    bytes[53] = 0xA5;
+    bytes[58] |= 0xE0;
+    bytes[59] |= 0xF8;
+    bytes[61] = 0x77;
+    bytes[73] = 0x99;
+    hash_store(bytes + 54, hash_update(HASH_START, bytes, 54));
+    hash_store(bytes + 74, hash_update(HASH_START, bytes + 58, 16));
+    fake_hal_reset();
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    settings_store_load(&settings);
+    CHECK_EQUAL(31, settings.settings.volume);
+    settings.settings.brightness = BRIGHT;
+    CHECK(settings_store_save(&settings));
+    uint32_t size = 0;
+    const uint8_t *saved = fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size);
+    CHECK_EQUAL(SETTINGS_FILE_SIZE, size);
+    CHECK_EQUAL(BRIGHT, saved[6]);
+    CHECK_EQUAL(0xC0, saved[5] & 0xC0);
+    CHECK_EQUAL(0x5A, saved[25]);
+    CHECK_EQUAL(0xE0, saved[38] & 0xE0);
+    CHECK_EQUAL(0xA5, saved[53]);
+    CHECK_EQUAL(0xE0, saved[58] & 0xE0);
+    CHECK_EQUAL(0xF8, saved[59] & 0xF8);
+    CHECK_EQUAL(0x77, saved[61]);
+    CHECK_EQUAL(0x99, saved[73]);
+}
+
 static void a_corrupted_settings_file_falls_back_to_the_defaults(void)
 {
     static const uint8_t garbage[SETTINGS_FILE_SIZE] = {'D', 'S', 'S', 'T', 9};
@@ -858,6 +894,7 @@ int main(void)
         TEST_CASE(a_later_settings_version_gives_the_defaults_and_is_never_overwritten),
         TEST_CASE(a_settings_file_of_version_zero_is_replaced_by_the_defaults),
         TEST_CASE(a_shorter_newer_settings_file_is_never_overwritten),
+        TEST_CASE(reserved_future_bits_and_bytes_survive_store_load_edit_and_save),
         TEST_CASE(a_corrupted_settings_file_falls_back_to_the_defaults),
         TEST_CASE(an_unread_settings_store_never_overwrites_the_saved_files),
         TEST_CASE(hardware_settings_reach_the_hal),

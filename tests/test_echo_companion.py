@@ -472,20 +472,30 @@ class CompanionSettings(VolumeCase):
                 data[offset] ^= 1
                 self.refused_before_writes(bytes(data))
 
-    def test_unallocated_or_out_of_range_second_block_bits_are_refused_before_writes(self):
+    def test_reserved_second_block_bits_and_future_values_are_accepted_and_preserved(self):
         for offset, value in ((58, 0x10), (58, 0x80), (58, 0x0C), (58, 0x0F), (59, 0x08), (59, 0x80),
                               (60, 61), (60, 255), (66, 0x40), (73, 0x80)):
             with self.subTest(offset=offset, value=value):
                 data = bytearray(saved_settings())
                 data[offset] = value
-                self.refused_before_writes(checked(data))
+                self.path.write_bytes(checked(data))
+                tool, _ = self.tool(self.change(24, 2))
+                result = tool.settings_set("text_size", "large")
+                self.assertTrue(result["ok"] and result["changed"] and result["verified"])
+                self.assertEqual(self.path.read_bytes()[offset], value)
+                (self.debug / "run.txt").unlink(missing_ok=True)
 
-    def test_a_nonzero_last_extension_byte_is_refused_before_writes(self):
+    def test_a_nonzero_last_extension_byte_is_accepted_and_preserved(self):
         for value in (1, 15, 16, 0x80):
             with self.subTest(value=value):
                 data = bytearray(saved_settings())
                 data[53] = value
-                self.refused_before_writes(checked(data))
+                self.path.write_bytes(checked(data))
+                tool, _ = self.tool(self.change(24, 2))
+                result = tool.settings_set("text_size", "large")
+                self.assertTrue(result["ok"] and result["changed"] and result["verified"])
+                self.assertEqual(self.path.read_bytes()[53], value)
+                (self.debug / "run.txt").unlink(missing_ok=True)
 
     def test_a_short_settings_file_is_refused_before_writes(self):
         for length in (42, 58, 74, 77):
@@ -523,14 +533,19 @@ class CompanionSettings(VolumeCase):
                 self.assertEqual(self.path.read_bytes()[49:51], bytes(2))
                 (self.debug / "run.txt").unlink(missing_ok=True)
 
-    def test_extension_values_the_firmware_rejects_are_refused_before_writes(self):
+    def test_future_extension_values_are_accepted_and_preserved(self):
         cases = ((38, 0x18), (38, 0x20), (39, 61), (40, 4), (40, 61), (41, 7), (41, 0xFD), (42, 0x00),
                  (46, 0x18), (47, 0x08), (48, 0x02), (50, 4), (52, 0x05), (53, 0x80))
         for offset, value in cases:
             with self.subTest(offset=offset, value=value):
                 data = bytearray(saved_settings())
                 data[offset] = value
-                self.refused_before_writes(checked(data))
+                self.path.write_bytes(checked(data))
+                tool, _ = self.tool(self.change(24, 2))
+                result = tool.settings_set("text_size", "large")
+                self.assertTrue(result["ok"] and result["changed"] and result["verified"])
+                self.assertEqual(self.path.read_bytes()[offset], value)
+                (self.debug / "run.txt").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
