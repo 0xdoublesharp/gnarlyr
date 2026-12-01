@@ -716,7 +716,7 @@ static HalAudioCodec codec_of(AudioCodec codec)
         [AUDIO_CODEC_ALAC] = HAL_AUDIO_CODEC_ALAC, [AUDIO_CODEC_VORBIS] = HAL_AUDIO_CODEC_VORBIS,
         [AUDIO_CODEC_OPUS] = HAL_AUDIO_CODEC_OPUS, [AUDIO_CODEC_DSD] = HAL_AUDIO_CODEC_DSD,
         [AUDIO_CODEC_AIFF] = HAL_AUDIO_CODEC_AIFF, [AUDIO_CODEC_APE] = HAL_AUDIO_CODEC_APE,
-        [AUDIO_CODEC_WMA] = HAL_AUDIO_CODEC_WMA,
+        [AUDIO_CODEC_WMA] = HAL_AUDIO_CODEC_WMA,   [AUDIO_CODEC_QOA] = HAL_AUDIO_CODEC_QOA,
     };
     return (size_t)codec < sizeof CODECS / sizeof CODECS[0] ? (HalAudioCodec)CODECS[codec]
                                                             : HAL_AUDIO_CODEC_FLAC;

@@ -16,6 +16,7 @@ import dsd_metadata
 import library_index
 import replay_gain
 import tag_skim
+from qoa_fixture import qoa_file
 
 
 class MetadataBoundaryTest(unittest.TestCase):
@@ -122,6 +123,32 @@ class MetadataBoundaryTest(unittest.TestCase):
             self.assertEqual("APE title", track.title)
             self.assertGreater(track.replay_gain[0], 0)
             self.assertEqual(before, path.read_bytes())
+
+    def test_qoa_uses_filename_and_bounded_duration_metadata(self):
+        self.assertIn(".qoa", library_index.AUDIO_SUFFIXES)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            album = root / "Demo Album"
+            album.mkdir()
+            song = album / "02 - Example.QOA"
+            payload = qoa_file(2, 44100, 5120 + 31)
+            song.write_bytes(payload)
+            track = library_index.read_track(root, song)
+            self.assertEqual((track.title, track.album, track.number, track.duration_ms),
+                             ("Example", "Demo Album", 2, 117))
+            song.write_bytes(qoa_file(1, 48000, 31))
+            self.assertEqual(31 / 48000, library_index.qoa_duration(song))
+
+            def replace(offset, value):
+                return payload[:offset] + value + payload[offset + len(value):]
+
+            for damaged in (payload[:15], payload[:-1], replace(0, b"bad!"),
+                            replace(4, bytes(4)), replace(8, b"\x03"),
+                            replace(9, bytes(3)), replace(12, b"\0\x01"),
+                            replace(14, b"\0\x10"), replace(8 + 4136, b"\x01")):
+                with self.subTest(header=damaged[:16]):
+                    song.write_bytes(damaged)
+                    self.assertEqual(0, library_index.qoa_duration(song))
 
     def test_cover_metadata_and_decoder_rejections(self):
         from mutagen.apev2 import APEv2, APEBinaryValue

@@ -27,6 +27,7 @@ typedef enum SourceKind {
     SOURCE_DSD = CORE1_PROGRAM_DSD,
     SOURCE_APE = CORE1_PROGRAM_APE,
     SOURCE_WMA = CORE1_PROGRAM_WMA,
+    SOURCE_QOA = CORE1_PROGRAM_QOA,
     SOURCE_WAV,
     SOURCE_UNKNOWN
 } SourceKind;
@@ -37,7 +38,8 @@ _Static_assert((int)CORE1_FORMAT_FLAC == (int)SOURCE_FLAC &&
                    (int)CORE1_FORMAT_OPUS == (int)SOURCE_OPUS &&
                    (int)CORE1_FORMAT_DSD == (int)SOURCE_DSD &&
                    (int)CORE1_FORMAT_APE == (int)SOURCE_APE &&
-                   (int)CORE1_FORMAT_WMA == (int)SOURCE_WMA,
+                   (int)CORE1_FORMAT_WMA == (int)SOURCE_WMA &&
+                   (int)CORE1_FORMAT_QOA == (int)SOURCE_QOA,
                "each core 1 source kind names its program and its opener");
 
 typedef struct AudioSourceState {
@@ -124,7 +126,7 @@ CORE_COLD static SourceKind kind_of(const char *path)
     } DIRECT[] = {
         {{'f', 'L', 'a', 'C'}, SOURCE_FLAC}, {{'D', 'S', 'D', ' '}, SOURCE_DSD},
         {{'F', 'R', 'M', '8'}, SOURCE_DSD},  {{0x30, 0x26, 0xB2, 0x75}, SOURCE_WMA},
-        {{'M', 'A', 'C', ' '}, SOURCE_APE},
+        {{'M', 'A', 'C', ' '}, SOURCE_APE},  {{'q', 'o', 'a', 'f'}, SOURCE_QOA},
     };
     FlacInput input;
     close_preopened();

@@ -107,6 +107,7 @@ static uint32_t program_offset(Core1Program program)
         [CORE1_PROGRAM_M4A] = M4A_PROGRAM_OFFSET,   [CORE1_PROGRAM_VORBIS] = VORBIS_PROGRAM_OFFSET,
         [CORE1_PROGRAM_OPUS] = OPUS_PROGRAM_OFFSET, [CORE1_PROGRAM_DSD] = DSD_PROGRAM_OFFSET,
         [CORE1_PROGRAM_APE] = APE_PROGRAM_OFFSET,   [CORE1_PROGRAM_WMA] = WMA_PROGRAM_OFFSET,
+        [CORE1_PROGRAM_QOA] = FLAC_PROGRAM_OFFSET,
     };
     return OFFSETS[program];
 }
@@ -145,7 +146,9 @@ static Core1Result start_loaded_program(Core1Program program)
 {
     Core1Result result = place_program(program);
     if (result == CORE1_OK) {
-        register_write(CORE1_SHARED_COMMAND, CORE1_COMMAND_STREAM);
+        uint32_t command =
+            program == CORE1_PROGRAM_QOA ? CORE1_COMMAND_QOA_STREAM : CORE1_COMMAND_STREAM;
+        register_write(CORE1_SHARED_COMMAND, command);
         register_write(CORE1_SHARED_ACCEL_CLASSES, accel_classes);
         result = core1_run(&BUS, REPLY_TIMEOUT_MS);
     }

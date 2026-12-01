@@ -1,6 +1,7 @@
 set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve)
 set(ECHO_SCREEN_MODULE_SHARED_SOURCES
-    src/codec/flac.c src/codec/flac_bits.c platform/device/logic/dac_eq.c
+    src/codec/flac.c src/codec/flac_bits.c src/codec/qoa_header.c
+    platform/device/logic/dac_eq.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_process
     src/core/parametric.c
@@ -29,10 +30,12 @@ set(ECHO_SCREEN_MODULE_SOURCES_source
     platform/device/logic/audio_source_entry.c
     platform/device/logic/core1_open_flac.c
     platform/device/logic/core1_open_mp3.c
+    platform/device/logic/core1_open_qoa.c
     platform/device/logic/mp3_probe.c
     platform/device/logic/flac_source_open.c
     src/codec/flac.c
     src/codec/flac_bits.c
+    src/codec/qoa_header.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_dsp
     platform/device/logic/aiff_format.c

@@ -608,6 +608,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_CODEC_DSD] = "DSD",
     [STR_CODEC_AIFF] = "AIFF",
     [STR_CODEC_WMA] = "WMA",
+    [STR_CODEC_QOA] = "QOA",
     [STR_WMA_UNSUPPORTED] = "Only WMA Standard (v1/v2) plays",
     [STR_CODEC_APE] = "APE",
     [STR_APE_UNSUPPORTED] = "APE rate or compression isn't supported",

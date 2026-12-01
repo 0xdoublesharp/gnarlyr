@@ -68,6 +68,8 @@ const char *now_playing_codec_name(HalAudioCodec codec)
         return i18n_text(STR_CODEC_DSD);
     case HAL_AUDIO_CODEC_WMA:
         return i18n_text(STR_CODEC_WMA);
+    case HAL_AUDIO_CODEC_QOA:
+        return i18n_text(STR_CODEC_QOA);
     case HAL_AUDIO_CODEC_APE:
         return i18n_text(STR_CODEC_APE);
     case HAL_AUDIO_CODEC_OPUS:
