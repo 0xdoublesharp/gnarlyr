@@ -41,7 +41,8 @@ enum {
 };
 
 enum {
-    SKIP_TOAST_CAPACITY = 32
+    SKIP_TOAST_CAPACITY = 32,
+    SCRUB_PREVIEW_STEP_MS = 100
 };
 
 static const char SEPARATOR[] = " \xC2\xB7 ";
@@ -570,7 +571,7 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
     }
     if (wrap) {
         label_draw_paragraph(flow->canvas, style, label);
-    } else if (still) {
+    } else if (still || previewing(flow->screen)) {
         label_draw(flow->canvas, style, label);
     } else {
         draw_scrolling(flow->screen, flow->canvas, label, style);
@@ -698,7 +699,7 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     bool volume = !preview && showing(now_playing, NOW_PLAYING_FEEDBACK_VOLUME);
     if (preview) {
         right = i18n_text(STR_SCRUB_PREVIEW);
-        marquee_watch(MARQUEE_STEP_MS);
+        marquee_watch(SCRUB_PREVIEW_STEP_MS);
     } else if (volume) {
         left = i18n_text(STR_VOLUME);
         StringBuilder level = string_builder_make(remaining, sizeof remaining);

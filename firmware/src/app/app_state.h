@@ -138,6 +138,7 @@ typedef struct AppState {
     Rect bands[MARQUEE_BAND_COUNT];
     bool marquee_due;
     uint8_t band_mask;
+    uint8_t wanted_bands;
     bool frame_sent;
     Fade splash;
     Fade goodbye;

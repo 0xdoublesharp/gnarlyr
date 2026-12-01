@@ -443,7 +443,7 @@ uint32_t app_pass_interval_ms(void)
         return 20;
     }
     bool visual = app.display_on && (app.pacer.fast_frames > 0 || app.render_urgent ||
-                                     app.render_wanted || app.charging);
+                                     app.render_wanted || app.wanted_bands != 0 || app.charging);
     bool busy = visual || app_fade_running() || app_slide_running() || app.prepare_pending ||
                 app.rescan_flags != 0 || app.music_check_requested || app.rescan_manual;
     if (busy) {

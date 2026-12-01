@@ -160,7 +160,16 @@ static const Screen *shown_header_screen(const Screen *top)
 
 static const char *header_title_of(const Screen *screen)
 {
-    return screen->untitled_header ? NULL : screen->title;
+    if (screen->untitled_header) {
+        return NULL;
+    }
+    const Theme *theme = app_board_theme();
+    if (screen == &app.screens.now_playing.screen && theme_is_portrait(theme) &&
+        screen->title != NULL &&
+        text_width(theme->fonts.header, screen->title) > header_title_bounds(theme).width) {
+        return NULL;
+    }
+    return screen->title;
 }
 
 static void draw_slide(Canvas *canvas, Screen *arriving)
@@ -353,17 +362,43 @@ static StripRenderer frame_renderer(Rect area, bool drawer_paints_everything)
     };
 }
 
+static void write_subrect_to_display(void *context, Rect area, const Color *pixels)
+{
+    (void)context;
+    uint32_t audio_started_us = hal_clock_microseconds();
+    hal_audio_service();
+    hal_bluetooth_service();
+    draw_profile_add(DRAW_PART_AUDIO, hal_clock_microseconds() - audio_started_us);
+    frame_diff_forget_rows(&app.frame_diff, area);
+    app.frame_sent = true;
+    uint32_t started_us = hal_clock_microseconds();
+    hal_display_write(area.x, area.y, area.width, area.height, pixels);
+    app.send_us += hal_clock_microseconds() - started_us;
+}
+
 void app_render(FrameDrawer drawer, bool drawer_paints_everything)
 {
-    StripRenderer renderer = frame_renderer(app_whole_screen(), drawer_paints_everything);
-    FrameSink sink = {.write = write_to_display, .context = NULL};
+    Rect screen = app_whole_screen();
     for (int band = 0; band <= MARQUEE_BAND_COUNT; band++) {
         bool full = band == MARQUEE_BAND_COUNT;
         if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
+            Rect area = screen;
+            FrameSink sink = {.write = write_to_display, .context = NULL};
             if (!full) {
-                renderer.area.y = app.bands[band].y;
-                renderer.area.height = app.bands[band].height;
+                if (band == MARQUEE_BAND_TEXT) {
+                    area = rect_intersection(screen, app.bands[band]);
+                    if (rect_is_empty(area)) {
+                        continue;
+                    }
+                    if (area.x > screen.x || area.width < screen.width) {
+                        sink.write = write_subrect_to_display;
+                    }
+                } else {
+                    area.y = app.bands[band].y;
+                    area.height = app.bands[band].height;
+                }
             }
+            StripRenderer renderer = frame_renderer(area, drawer_paints_everything);
             strip_renderer_render(&renderer, drawer, sink);
         }
     }
@@ -513,9 +548,9 @@ static uint32_t view_stamp(uint32_t *position)
     return hash_update(HASH_START, values, sizeof values);
 }
 
-__attribute__((noinline)) static ViewChange view_changed(uint32_t now_ms)
+__attribute__((noinline)) static ViewChange view_changed(uint32_t now_ms, bool force)
 {
-    if (app.view_stamp_known &&
+    if (!force && app.view_stamp_known &&
         !deadline_elapsed(now_ms, app.view_checked_ms, APP_VIEW_STAMP_CHECK_MS)) {
         return VIEW_STILL;
     }
@@ -545,13 +580,17 @@ static bool marquee_step_reached(uint32_t now_ms)
     return true;
 }
 
-static void follow_marquees(uint32_t now_ms)
+static void follow_marquees(uint32_t now_ms, uint8_t rendered_mask)
 {
-    uint32_t wait_ms = marquee_watch_wait_ms();
-    app.marquee_due = wait_ms != MARQUEE_STILL;
-    app.marquee_due_ms = now_ms + wait_ms;
+    if (rendered_mask == 0 || (rendered_mask & 1u << MARQUEE_BAND_TEXT) != 0) {
+        uint32_t wait_ms = marquee_watch_wait_ms();
+        app.marquee_due = wait_ms != MARQUEE_STILL;
+        app.marquee_due_ms = now_ms + wait_ms;
+    }
     for (int band = 0; band < MARQUEE_BAND_COUNT; band++) {
-        app.bands[band] = marquee_watch_band((MarqueeBand)band);
+        if (rendered_mask == 0 || (rendered_mask & 1u << band) != 0) {
+            app.bands[band] = marquee_watch_band((MarqueeBand)band);
+        }
     }
 }
 
@@ -584,23 +623,35 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     if (app.screens.now_playing.scrub.active) {
         app.pacer.fast_frames = 0;
     }
-    ViewChange change = view_changed(now_ms);
     bool stepped = marquee_step_reached(now_ms);
+    ViewChange change = view_changed(now_ms, stepped);
     bool urgent =
         app.render_urgent || app.light_after_frame || app_fade_running() || app_slide_running();
+    if (change == VIEW_FULL) {
+        app.render_wanted = true;
+    } else if (change == VIEW_TIME || stepped) {
+        uint8_t bands = bands_for(stepped, change == VIEW_TIME);
+        if (bands == 0) {
+            app.render_wanted = true;
+        } else {
+            app.wanted_bands |= bands;
+        }
+    }
+    bool wanted = app.render_wanted || app.wanted_bands != 0;
     bool quiet = !app.render_wanted && !urgent && app.pacer.fast_frames == 0;
-    uint8_t mask = quiet && change != VIEW_FULL ? bands_for(stepped, change == VIEW_TIME) : 0;
-    app.render_wanted |= change != VIEW_STILL || stepped;
-    if (!frame_pacer_due(&app.pacer, now_ms, urgent || app.render_wanted) ||
-        (quiet && !app.render_wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
+    if (!frame_pacer_due(&app.pacer, now_ms, urgent || wanted) ||
+        (quiet && !wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
          app.player.state == PLAYER_PLAYING && playback_view_rests())) {
         return;
     }
+    uint8_t mask = quiet ? app.wanted_bands : 0;
     app.render_urgent = false;
     app.render_wanted = false;
+    app.wanted_bands = 0;
     frame_stats_record(&app.update_stats, hal_clock_microseconds() - started_us);
     app.frame_sent = false;
-    app.band_mask = app_top_owned(now_ms) ? mask : 0;
+    uint8_t rendered = app_top_owned(now_ms) ? mask : 0;
+    app.band_mask = rendered;
     marquee_watch_start();
     render_frame();
     app.band_mask = 0;
@@ -608,7 +659,7 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     if (now_playing->scrub.active && app_top_screen() == &now_playing->screen) {
         now_playing->scrub.shown_ms = now_playing->scrub.target_ms;
     }
-    follow_marquees(now_ms);
+    follow_marquees(now_ms, rendered);
     frame_pacer_done(&app.pacer, now_ms, app.frame_sent, urgent);
     app_light_after_first_frame();
     frame_stats_record(&app.frame_stats, hal_clock_microseconds() - started_us);

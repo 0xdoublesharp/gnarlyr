@@ -499,7 +499,11 @@ static void draw_frame_view(void *context, Canvas *canvas)
 static void copy_rows(void *context, Rect area, const Color *pixels)
 {
     Color *frame = context;
-    memcpy(frame + area.y * area.width, pixels, (size_t)(area.width * area.height) * sizeof(Color));
+    int stride = playback_theme.metrics.screen_width;
+    for (int row = 0; row < area.height; row++) {
+        memcpy(frame + (area.y + row) * stride + area.x, pixels + row * area.width,
+               (size_t)area.width * sizeof(Color));
+    }
 }
 
 static void render_rows(Color *frame, Rect area)
@@ -557,7 +561,10 @@ static void check_band_case(BandCase band, bool art)
     marquee_watch_start();
     for (int at = 0; at < MARQUEE_BAND_COUNT; at++) {
         if ((band.bands & 1u << at) && rows[at].height > 0) {
-            render_rows(band_frame, (Rect){0, rows[at].y, screen.width, rows[at].height});
+            Rect patch = at == MARQUEE_BAND_TEXT
+                             ? rect_intersection(screen, rows[at])
+                             : (Rect){0, rows[at].y, screen.width, rows[at].height};
+            render_rows(band_frame, patch);
         }
     }
     size_t bytes = (size_t)(screen.width * screen.height) * sizeof(Color);

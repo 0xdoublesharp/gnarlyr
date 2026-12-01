@@ -8,6 +8,8 @@ enum {
 
 static uint32_t soonest_wait_ms;
 static bool watching;
+static int band_left[MARQUEE_BAND_COUNT];
+static int band_right[MARQUEE_BAND_COUNT];
 static int band_top[MARQUEE_BAND_COUNT];
 static int band_bottom[MARQUEE_BAND_COUNT];
 
@@ -83,10 +85,13 @@ int marquee_offset(MarqueeTiming timing, int text_width, int view_width, uint32_
 
 __attribute__((noinline)) void marquee_watch_area(MarqueeBand band, Rect area)
 {
-    if (area.height <= 0) {
+    if (area.width <= 0 || area.height <= 0) {
         return;
     }
     bool first = band_bottom[band] == band_top[band];
+    band_left[band] = first || area.x < band_left[band] ? area.x : band_left[band];
+    int right = area.x + area.width;
+    band_right[band] = first || right > band_right[band] ? right : band_right[band];
     band_top[band] = first || area.y < band_top[band] ? area.y : band_top[band];
     int bottom = area.y + area.height;
     band_bottom[band] = first || bottom > band_bottom[band] ? bottom : band_bottom[band];
@@ -106,5 +111,6 @@ int marquee_offset_in(MarqueeTiming timing, int text_width, Rect area, uint32_t 
 Rect marquee_watch_band(MarqueeBand band)
 {
     int height = band_bottom[band] - band_top[band];
-    return (Rect){0, band_top[band], height > 0 ? 1 : 0, height};
+    int width = height > 0 ? band_right[band] - band_left[band] : 0;
+    return (Rect){band_left[band], band_top[band], width, height};
 }

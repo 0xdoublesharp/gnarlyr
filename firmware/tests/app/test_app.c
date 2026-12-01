@@ -764,6 +764,46 @@ static void a_battery_change_on_a_marquee_step_redraws_the_whole_screen(void)
     CHECK(first < header);
 }
 
+static void a_second_tick_on_now_playing_keeps_the_marquee_stepping_on_time(void)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.orientation = ORIENTATION_PORTRAIT;
+    store.settings.text_size = TEXT_SIZE_LARGE;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    play_track_with_a_scrolling_album_name();
+    for (int count = 0; count < 30; count++) {
+        wait_ms(100);
+    }
+    int header = expected_theme()->metrics.header_height;
+    int marquee = first_written_row_after(MARQUEE_STEP_MS);
+    CHECK(marquee > header);
+    uint32_t position_ms = 500;
+    uint32_t last_text_ms = now_ms;
+    uint32_t worst_gap_ms = 0;
+    int text_steps = 0;
+    for (int tick = 0; tick < 120; tick++) {
+        position_ms += 10;
+        fake_hal_audio_set_position(position_ms);
+        fake_hal_forget_display_writes();
+        wait_ms(10);
+        FakeDisplayWrites writes = fake_hal_display_writes();
+        if (writes.count > 0) {
+            CHECK(writes.first.y >= header);
+            if (writes.first.y == marquee) {
+                uint32_t gap = now_ms - last_text_ms;
+                worst_gap_ms = gap > worst_gap_ms ? gap : worst_gap_ms;
+                last_text_ms = now_ms;
+                text_steps++;
+            }
+        }
+    }
+    CHECK(text_steps >= 20);
+    CHECK(worst_gap_ms <= MARQUEE_STEP_MS + FRAME_PACER_ACTIVE_MS);
+}
+
 static void open_portrait_setting(int index)
 {
     choose_orientation(ORIENTATION_PORTRAIT);
@@ -9863,6 +9903,7 @@ int main(void)
         TEST_CASE(album_rows_show_a_chevron_and_track_rows_do_not),
         TEST_CASE(an_artist_leads_to_their_albums),
         TEST_CASE(a_battery_change_on_a_marquee_step_redraws_the_whole_screen),
+        TEST_CASE(a_second_tick_on_now_playing_keeps_the_marquee_stepping_on_time),
         TEST_CASE(a_title_too_long_for_its_room_scrolls_only_in_the_header_once_idle),
         TEST_CASE(a_title_that_fits_never_wakes_the_screen),
         TEST_CASE(a_screen_the_gate_leaves_is_replaced_by_a_whole_frame),
