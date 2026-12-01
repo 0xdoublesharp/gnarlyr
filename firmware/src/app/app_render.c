@@ -142,12 +142,70 @@ static bool draw_running_fade(Canvas *canvas)
     return false;
 }
 
-static void draw_shifted(Screen *screen, Canvas *canvas, int x, Rect area)
+CORE_SEAM void draw_shifted(Screen *screen, Canvas *canvas, int x, Rect area)
 {
     Canvas shifted = canvas_shifted(canvas, x, area);
     if (!rect_is_empty(shifted.clip)) {
         screen->draw(screen->context, &shifted);
     }
+}
+
+static void draw_vertical(Screen *screen, Canvas *canvas, int y, Rect area)
+{
+    Canvas shifted = canvas_clipped(canvas, area);
+    shifted.bounds.y -= y;
+    shifted.clip.y -= y;
+    shifted.clip = rect_intersection(shifted.clip, area);
+    if (!rect_is_empty(shifted.clip)) {
+        screen->draw(screen->context, &shifted);
+    }
+}
+
+static void draw_clipped(Screen *screen, Canvas *canvas, Rect area)
+{
+    Canvas frame = canvas_clipped(canvas, area);
+    if (!rect_is_empty(frame.clip)) {
+        screen->draw(screen->context, &frame);
+    }
+}
+
+static void draw_wipe(Screen *leaving, Screen *arriving, Canvas *canvas, Rect area)
+{
+    int reveal = slide_progress(&app.slide, app.now_ms, area.height);
+    Rect top = {area.x, area.y, area.width, reveal};
+    draw_clipped(arriving, canvas, top);
+    area.y += reveal;
+    area.height -= reveal;
+    draw_clipped(leaving, canvas, area);
+}
+
+static void fade_pixels(Canvas frame, Color background, uint8_t opacity)
+{
+    Rect clip = frame.clip;
+    int stride = frame.bounds.width;
+    Color *row = frame.pixels + (clip.y - frame.bounds.y) * stride + clip.x - frame.bounds.x;
+    for (int y = 0; y < clip.height; y++, row += stride) {
+        for (int x = 0; x < clip.width; x++) {
+            row[x] = color_blend(background, row[x], opacity);
+        }
+    }
+}
+
+static void draw_page_fade(Screen *leaving, Screen *arriving, Canvas frame, Color background)
+{
+    if (rect_is_empty(frame.clip)) {
+        return;
+    }
+    int phase = slide_progress(&app.slide, app.now_ms, COLOR_ALPHA_OPAQUE * 2);
+    if (phase == COLOR_ALPHA_OPAQUE) {
+        canvas_clear(&frame, background);
+        return;
+    }
+    bool second_half = phase > COLOR_ALPHA_OPAQUE;
+    Screen *screen = second_half ? arriving : leaving;
+    screen->draw(screen->context, &frame);
+    int opacity = second_half ? phase - COLOR_ALPHA_OPAQUE : COLOR_ALPHA_OPAQUE - phase;
+    fade_pixels(frame, background, (uint8_t)opacity);
 }
 
 static const Screen *shown_header_screen(const Screen *top)
@@ -179,8 +237,23 @@ static void draw_slide(Canvas *canvas, Screen *arriving)
     bool whole = arriving->full_screen || leaving->full_screen;
     Rect area = whole ? app_whole_screen() : theme_content_area(theme);
     int width = app.theme.metrics.screen_width;
-    draw_shifted(leaving, canvas, slide_leaving_x(&app.slide, app.now_ms, width), area);
-    draw_shifted(arriving, canvas, slide_arriving_x(&app.slide, app.now_ms, width), area);
+    switch (app.settings.settings.screen_transition) {
+    case SCREEN_TRANSITION_VERTICAL:
+        draw_vertical(leaving, canvas, slide_leaving_x(&app.slide, app.now_ms, area.height), area);
+        draw_vertical(arriving, canvas, slide_arriving_x(&app.slide, app.now_ms, area.height),
+                      area);
+        break;
+    case SCREEN_TRANSITION_WIPE:
+        draw_wipe(leaving, arriving, canvas, area);
+        break;
+    case SCREEN_TRANSITION_FADE:
+        draw_page_fade(leaving, arriving, canvas_clipped(canvas, area), theme->colors.background);
+        break;
+    default:
+        draw_shifted(leaving, canvas, slide_leaving_x(&app.slide, app.now_ms, width), area);
+        draw_shifted(arriving, canvas, slide_arriving_x(&app.slide, app.now_ms, width), area);
+        break;
+    }
     if (!whole) {
         header_draw(canvas, theme, header_title_of(shown_header_screen(arriving)));
     }

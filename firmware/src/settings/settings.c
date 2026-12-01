@@ -180,6 +180,7 @@ static void encode_second(const Settings *settings, uint8_t *second)
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
                                         : (uint8_t)SETTINGS_VOLUME_MAX;
+    second[SCREEN_TRANSITION_BYTE] = settings->screen_transition & SCREEN_TRANSITION_MASK;
 }
 
 static void encode_values(const Settings *settings, uint8_t *bytes)
@@ -286,6 +287,9 @@ void settings_encode_preserving(const Settings *settings, const uint8_t *base, u
                   DAC_FILTER_FAST_LOW_LATENCY);
     preserve_bits(bytes + SECOND_FIELD + PANEL_BYTE, base[SECOND_FIELD + PANEL_BYTE], 2,
                   PANEL_STANDBY_OPTION_MASK, 3, 1);
+    preserve_bits(bytes + SECOND_FIELD + SCREEN_TRANSITION_BYTE,
+                  base[SECOND_FIELD + SCREEN_TRANSITION_BYTE], 0, SCREEN_TRANSITION_MASK,
+                  SCREEN_TRANSITION_COUNT, SCREEN_TRANSITION_HORIZONTAL);
     bytes[VERSION_FIELD + 1] |= (uint8_t)(base[VERSION_FIELD + 1] & RESERVED_FLAGS_MASK);
     bytes[RETIRED_SKIP_FIELD] = base[RETIRED_SKIP_FIELD];
     bytes[EXTENSION_FIELD + COMFORT_BYTE] |=
@@ -296,6 +300,8 @@ void settings_encode_preserving(const Settings *settings, const uint8_t *base, u
     bytes[SECOND_FIELD + PANEL_BYTE] |= (uint8_t)(base[SECOND_FIELD + PANEL_BYTE] & PANEL_RESERVED);
     bytes[SECOND_FIELD + LONG_PRESS_BYTE] |=
         (uint8_t)(base[SECOND_FIELD + LONG_PRESS_BYTE] & (uint8_t)~LONG_PRESS_MASK);
+    bytes[SECOND_FIELD + SCREEN_TRANSITION_BYTE] |=
+        (uint8_t)(base[SECOND_FIELD + SCREEN_TRANSITION_BYTE] & ~SCREEN_TRANSITION_MASK);
     for (int index = SECOND_RESERVED_BYTE; index < EXTENSION_SIZE; index++) {
         bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
     }

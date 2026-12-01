@@ -193,6 +193,7 @@ bool app_apply_action(ScreenAction action, uint32_t now_ms);
 void app_show_now_playing(uint32_t now_ms);
 void app_combo_screenshot(void);
 void app_start_slide(Screen *leaving, int depth_before, uint32_t now_ms);
+void draw_shifted(Screen *screen, Canvas *canvas, int x, Rect area);
 
 void app_read_input(void);
 void app_read_headset(void);

@@ -267,6 +267,8 @@ Tap Menu on Now Playing for **Quick Settings**. Vol+ moves to the next row and V
 
 Holding Back returns to Home by default. To keep opening a screen such as Cover Flow, select it under **Settings → Display & text → Start screen**, then set **Hold Back** to **Start screen**. A short Back press still goes to the previous screen.
 
+**Settings → Display & text → Screen transition** offers left/right slides, up/down slides, a top-to-bottom wipe, a fade through the theme background, and Off. Left/right is the default. The **Transitions** setting under Playback controls audio between tracks.
+
 When Bluetooth is on, its row appears below Up Next. Press Play to disconnect your headphones or reconnect the last pair. After a manual disconnect, the headphones stay disconnected until you reconnect them.
 
 Rows with two or three values change in place: ▶ on Shuffle or Repeat steps to the next value at once, and ▶ on A–B repeat sets A, then B, then clears. Rows with more values show › and open a list of all of them: Sleep timer, Brightness, Equalizer, Headphones, Speed and Now Playing. The list starts on the current value, which is ticked. Vol+ and Vol− move, ▶ chooses and returns to Quick Settings with the row showing the new value, and Back returns without changing anything. Equalizer and Brightness preview the highlighted value as you move, as they do in Settings, without saving it: Equalizer plays each preset and Brightness sets the screen to each level. ▶ keeps the highlighted value; Back, Menu, leaving the list, standby or switching off puts back the one you had. The other lists don't preview: the value applies when you press ▶.

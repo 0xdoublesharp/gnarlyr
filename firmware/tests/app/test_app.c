@@ -99,6 +99,7 @@ enum {
     SETTINGS_CLIPPING_INDEX = 7,
     SETTINGS_START_INDEX = 40,
     SETTINGS_HOLD_BACK_INDEX = 2 * SETTINGS_GROUP_ROWS + 12,
+    SETTINGS_SCREEN_TRANSITION_INDEX = SETTINGS_HOLD_BACK_INDEX + 1,
     SETTINGS_RESCAN_INDEX = 112,
     SETTINGS_USB_MODE_INDEX = 81,
     SETTINGS_THEME_INDEX = 34,
@@ -7303,6 +7304,18 @@ static void hold_back_can_return_to_the_selected_start_screen(void)
     CHECK(title_is("Cover Flow"));
 }
 
+static void the_screen_transition_choice_saves_off(void)
+{
+    start_app_with_library();
+    open_setting(SETTINGS_SCREEN_TRANSITION_INDEX);
+    CHECK(title_is("Screen transition"));
+    move_down(SCREEN_TRANSITION_OFF);
+    tap(KEY_PLAY);
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(SCREEN_TRANSITION_OFF, settings.screen_transition);
+}
+
 static void settle(void)
 {
     for (int count = 0; count < SETTLE_STEPS; count++) {
@@ -10296,6 +10309,7 @@ int main(void)
         TEST_CASE(the_start_screen_setting_opens_albums),
         TEST_CASE(the_start_screen_setting_opens_now_playing),
         TEST_CASE(hold_back_can_return_to_the_selected_start_screen),
+        TEST_CASE(the_screen_transition_choice_saves_off),
         TEST_CASE(the_header_shows_the_play_state_and_battery),
         TEST_CASE(now_playing_leaves_the_play_state_to_its_time_row),
         TEST_CASE(every_portrait_screen_has_one_header_line_led_by_the_logo),

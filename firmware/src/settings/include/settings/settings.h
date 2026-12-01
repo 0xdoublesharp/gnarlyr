@@ -143,6 +143,15 @@ typedef enum TrackTransition {
     TRACK_TRANSITION_CROSSFADE
 } TrackTransition;
 
+typedef enum ScreenTransition {
+    SCREEN_TRANSITION_HORIZONTAL,
+    SCREEN_TRANSITION_VERTICAL,
+    SCREEN_TRANSITION_WIPE,
+    SCREEN_TRANSITION_FADE,
+    SCREEN_TRANSITION_OFF,
+    SCREEN_TRANSITION_COUNT
+} ScreenTransition;
+
 enum {
     GAIN_LEVEL_COUNT = GAIN_MEDIUM + 1,
     DAC_FILTER_COUNT = DAC_FILTER_NON_OVERSAMPLING + 1,
@@ -243,6 +252,7 @@ typedef struct Settings {
     uint8_t standby_power_off_option;
     bool startup_animation;
     bool hold_back_opens_start;
+    uint8_t screen_transition;
     uint8_t long_press_action;
     uint8_t crossfeed;
     bool skip_silence;

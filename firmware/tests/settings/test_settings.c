@@ -1412,6 +1412,25 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK(!reloaded.hold_back_opens_start);
 }
 
+static void screen_transitions_round_trip_through_the_v1_settings_record(void)
+{
+    Settings current = settings_defaults();
+    CHECK_EQUAL(SCREEN_TRANSITION_HORIZONTAL, current.screen_transition);
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    stored[SECOND_FIELD + 3] = 0xB0;
+    rewrite_checksum(stored);
+    for (uint8_t mode = 0; mode < SCREEN_TRANSITION_COUNT; mode++) {
+        current.screen_transition = mode;
+        uint8_t next[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, next);
+        Settings decoded;
+        CHECK(settings_decode(next, sizeof next, &decoded));
+        CHECK_EQUAL(mode, decoded.screen_transition);
+        CHECK_EQUAL(0xB0, next[SECOND_FIELD + 3] & 0xF8);
+    }
+}
+
 static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(void)
 {
     Settings original = custom_settings();
@@ -1692,6 +1711,7 @@ int main(void)
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
+        TEST_CASE(screen_transitions_round_trip_through_the_v1_settings_record),
         TEST_CASE(settings_encode_preserving_keeps_untouched_future_enums_and_buttons),
         TEST_CASE(the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six),
         TEST_CASE(bluetooth_safe_start_caps_only_above_level_fifty_six),

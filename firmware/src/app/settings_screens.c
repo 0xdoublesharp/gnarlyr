@@ -68,6 +68,9 @@ static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
 static const StringId HOLD_BACK_OPTIONS[] = {STR_START_MAIN_MENU, STR_START_SCREEN};
+static const StringId SCREEN_TRANSITION_OPTIONS[SCREEN_TRANSITION_COUNT] = {
+    STR_SCREEN_SLIDE_HORIZONTAL, STR_SCREEN_SLIDE_VERTICAL, STR_SCREEN_WIPE, STR_SCREEN_FADE,
+    STR_OFF};
 static const StringId USB_ANSWER_OPTIONS[PLUG_SAVED_MODE_COUNT] = {
     STR_PLUG_ASK,     STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY,
     STR_PLUG_RUN_USB, STR_PLUG_DAC,      STR_PLUG_CARE_80};
@@ -441,6 +444,19 @@ static void choose_hold_back(void *context, int index)
     Settings next;
     settings_action_candidate(context, &next);
     next.hold_back_opens_start = index != 0;
+    settings_action_publish(context, &next);
+}
+
+static int current_screen_transition(const void *context)
+{
+    return settings_of(context)->screen_transition;
+}
+
+static void choose_screen_transition(void *context, int index)
+{
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.screen_transition = (uint8_t)index;
     settings_action_publish(context, &next);
 }
 
@@ -1023,6 +1039,9 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                            NULL},
     [SETTINGS_HOLD_BACK_CHOICE] = {STR_CHIP_HOLD_BACK, HOLD_BACK_OPTIONS, 2, current_hold_back,
                                    choose_hold_back, NULL, NULL},
+    [SETTINGS_SCREEN_TRANSITION_CHOICE] = {STR_SCREEN_TRANSITION, SCREEN_TRANSITION_OPTIONS,
+                                           SCREEN_TRANSITION_COUNT, current_screen_transition,
+                                           choose_screen_transition, NULL, NULL},
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1317,6 +1336,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     ROW_SPECIAL,
     SETTINGS_STANDBY_CHOICE + 2,
     SETTINGS_HOLD_BACK_CHOICE,
+    SETTINGS_SCREEN_TRANSITION_CHOICE,
     3,
     SETTINGS_STANDBY_CHOICE,
     SETTINGS_STANDBY_CHOICE + 1,

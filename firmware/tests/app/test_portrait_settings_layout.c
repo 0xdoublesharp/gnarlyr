@@ -706,6 +706,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_PREVENT_CLIPPING,
                                     STR_START_SCREEN,
                                     STR_CHIP_HOLD_BACK,
+                                    STR_SCREEN_TRANSITION,
                                     STR_RESCAN_LIBRARY,
                                     STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,

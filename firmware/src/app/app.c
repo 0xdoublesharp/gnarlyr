@@ -202,13 +202,14 @@ static bool modules_agree(const Screen *first, const Screen *second)
     return one == SCREEN_MODULE_NONE || other == SCREEN_MODULE_NONE || one == other;
 }
 
-void app_start_slide(Screen *leaving, int depth_before, uint32_t now_ms)
+CORE_SEAM void app_start_slide(Screen *leaving, int depth_before, uint32_t now_ms)
 {
     if (app_top_screen() == leaving) {
         return;
     }
     app.slide.active = false;
-    if (!modules_agree(leaving, app_top_screen())) {
+    if (app.settings.settings.screen_transition == SCREEN_TRANSITION_OFF ||
+        !modules_agree(leaving, app_top_screen())) {
         return;
     }
     bool deeper = screen_stack_depth(&app.stack) > depth_before;

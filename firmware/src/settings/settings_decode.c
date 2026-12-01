@@ -203,6 +203,9 @@ static void read_second(const uint8_t *second, Settings *settings)
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);
+    settings->screen_transition =
+        pick_bounded(second[SCREEN_TRANSITION_BYTE] & SCREEN_TRANSITION_MASK,
+                     SCREEN_TRANSITION_COUNT, SCREEN_TRANSITION_HORIZONTAL);
 }
 
 static bool decode_current(const uint8_t *bytes, uint32_t length, Settings *settings);
