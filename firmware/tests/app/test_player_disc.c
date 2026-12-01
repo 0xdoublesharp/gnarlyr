@@ -1,9 +1,11 @@
 #include <string.h>
 
 #include "check.h"
+#include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "player.h"
+#include "screens/discman_now_playing.h"
 
 static FixtureLibrary fixture;
 static Player player;
@@ -93,6 +95,28 @@ static void dao_and_repeat_keep_the_standard_next_track_handoff(void)
     CHECK(fake_hal_audio_queued_path() != NULL);
 }
 
+static void the_discman_rotor_stops_while_a_pregap_is_paused(void)
+{
+    start_disc(false, false, true);
+    fake_hal_audio_finish_track();
+    player_toggle_pause(&player);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(player_disc_status(&player).in_pregap);
+    NowPlayingScreen screen = {.config = {.theme = &BOARD_THEME, .player = &player},
+                               .status = player_status(&player),
+                               .now_ms = 800};
+    FrameDiff diff = {0};
+    long before = fake_hal_pixels_written();
+    discman_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(0, fake_hal_pixels_written() - before);
+
+    player_toggle_pause(&player);
+    screen.status = player_status(&player);
+    screen.now_ms += 80;
+    discman_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(44 * 44, fake_hal_pixels_written() - before);
+}
+
 static void intro_advances_at_ten_seconds_and_play_can_stay_on_current_track(void)
 {
     start_disc(false, true, false);
@@ -180,6 +204,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(disc_pregap_is_two_seconds_and_manual_skip_is_immediate),
+        TEST_CASE(the_discman_rotor_stops_while_a_pregap_is_paused),
         TEST_CASE(dao_and_repeat_keep_the_standard_next_track_handoff),
         TEST_CASE(intro_advances_at_ten_seconds_and_play_can_stay_on_current_track),
         TEST_CASE(shuffled_disc_persists_track_numbers_and_all_timer_modes),

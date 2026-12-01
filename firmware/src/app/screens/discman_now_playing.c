@@ -245,15 +245,16 @@ static void send_motion(void *context, Rect area, const Color *pixels)
 
 CORE_SEAM bool discman_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
 {
-    DiscPlayback disc = player_disc_status(screen->config.player);
-    bool playing =
-        visible && disc.active && (screen->status.state == PLAYER_PLAYING || disc.in_pregap);
-    Rect hub = hub_of(layout_of(screen->config.theme).disc);
-    Rect mask = playing ? hub : (Rect){0};
+    DiscPlayback disc = visible ? player_disc_status(screen->config.player) : (DiscPlayback){0};
+    bool playing = disc.active && screen->status.state == PLAYER_PLAYING;
+    Rect mask = playing ? hub_of(layout_of(screen->config.theme).disc) : (Rect){0};
     bool changed = mask.width != diff->masked.width || mask.height != diff->masked.height ||
                    mask.x != diff->masked.x || mask.y != diff->masked.y;
     if (changed) {
         frame_diff_mask(diff, mask);
+    }
+    if (!visible) {
+        return false;
     }
     uint32_t hud = (seconds(disc) << 8) | (hal_audio_stats().buffered_ms / BUFFER_STEP_MS & 255u);
     changed |= screen->disc_hud != hud;
@@ -261,9 +262,9 @@ CORE_SEAM bool discman_now_playing_animate(NowPlayingScreen *screen, FrameDiff *
     uint32_t frame = screen->now_ms / ROTATION_MS;
     if (playing && frame != screen->reel_frame) {
         screen->reel_frame = frame;
-        neon_art_render(hub, screen->config.theme->colors.background,
+        neon_art_render(mask, screen->config.theme->colors.background,
                         (FrameDrawer){draw_motion, screen}, (FrameSink){send_motion, NULL});
         hal_display_present();
     }
-    return changed && visible;
+    return changed;
 }

@@ -92,7 +92,8 @@ static int speed_count(const void *settings)
 
 static int disc_time_count(const void *settings)
 {
-    return ((const SettingsContext *)settings)->player->disc.minutes == 0 ? 0 : 4;
+    const Player *player = ((const SettingsContext *)settings)->player;
+    return player != NULL && player->disc.minutes != 0 ? 4 : 0;
 }
 
 static int disc_time_current(const void *settings)
