@@ -32,7 +32,7 @@ class Catalogue(unittest.TestCase):
     def test_the_tool_lists_the_same_files_as_the_firmware(self):
         source = (ROOT / "firmware" / "src" / "settings" / "user_state.c").read_text(encoding="utf-8")
         table = source[source.index("static const UserStateKind FILES[]"):source.index("static const UserStateKind TAPE")]
-        firmware = re.findall(r'"([a-z_\-]+\.bin)", USER_STATE_(INTERNAL|MUSIC)', table)
+        firmware = re.findall(r'"([a-z_\-]+\.bin)",\s*USER_STATE_(INTERNAL|MUSIC)', table)
         tool = [(name, volume) for name, volume in echo_continuity.catalogue() if name not in echo_continuity.TAPE_FILES]
         self.assertEqual([(name, volume.lower()) for name, volume in firmware], tool)
         self.assertIn("USER_STATE_TAPES = %d" % echo_continuity.TAPES,
