@@ -6,7 +6,7 @@ from unicorn.arm_const import UC_ARM_REG_PC
 
 from . import direct
 from .core1 import CONTROL, RING, SAMPLES, SHARED_PLL_MHZ, Core1
-from .core1_bridge import CONTROL_BYTES, RING_BYTES, SAMPLE_BYTES
+from .core1_bridge import CONTROL_BYTES, CORE1_QOA, RING_BYTES, SAMPLE_BYTES
 from .machine import load_symbols
 
 
@@ -47,7 +47,7 @@ VOP_GATE_BIT = 0x7F % 16
 
 
 PROGRAMS = {0: "core1", 1: "core1_mp3", 2: "core1_m4a", 3: "core1_vorbis", 4: "core1_opus",
-            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma"}
+            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma", CORE1_QOA: "core1"}
 SYSTICK_CTRL = 0xE000E010
 SYSTICK_RELOAD = 0xE000E014
 SYSTICK_CURRENT = 0xE000E018
@@ -246,7 +246,7 @@ class DecoderLoad:
             result[hdr.clock_mhz[index]] = hdr.clock_us[index]
         return result
 
-    def start(self, program):
+    def start(self, program, command):
         if self.active and program == self.program:
             return 1
         self._detach_native()
@@ -267,7 +267,7 @@ class DecoderLoad:
         self._awake = False
         self.copied = None
         self.watch()
-        self.active = self.core.boot()
+        self.active = self.core.boot(command)
         self.next_wake_us = self.time_us
         return int(self.active)
 
