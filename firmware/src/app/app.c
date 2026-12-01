@@ -734,6 +734,11 @@ void app_release_audio(void)
     player_release_output(&app.player);
 }
 
+uint8_t app_usb_brightness(void)
+{
+    return app.settings.settings.brightness;
+}
+
 void app_bluetooth_off(void)
 {
     bluetooth_link_power_off(&app.bluetooth);

@@ -203,6 +203,7 @@ add_library(echo_device_logic STATIC
     usb_audio_hid.c
     usb_audio_sink.c
     usb_device.c
+    usb_preview.c
     usb_fallback.c
     usb_forced.c
     usb_leave.c
@@ -254,6 +255,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     start_record.c
     storage_mount.c
     usb_plug.c
+    usb_preview.c
     vop.c
     wall_clock.c
     watchdog.c

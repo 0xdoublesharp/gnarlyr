@@ -165,6 +165,11 @@ From completely off, keep Power held until the player starts. Firmware latches p
 
 **Settings → Connections → When plugged in** offers **Ask** (the default), **Connect to computer**, **Charge & play**, **Run from USB power**, **USB audio (DAC)**, and **Battery care (80%)**. The saved answer has a check mark. [Battery care](#battery-care-80) controls charging while the cable is connected.
 
+While the Echo is in USB storage mode, use **Your Echo → Display → Preview on
+Echo** in Gnarlyr Companion to try a brightness level on the screen. **Stop
+preview** or **Discard** restores the original brightness. Choose **Save
+changes** and safely eject the player to keep the new level.
+
 ## Switching USB modes
 
 The same chooser, titled **USB mode**, opens from Home → USB mode, Settings → Connections → USB mode, Menu on the charge screen, and after you leave Connect to computer or USB audio (DAC). It lists Connect to computer, Charge & play, Run from USB power (while a cable is in) and USB audio (DAC), each with its line. While a cable is in, Charge & play or Run from USB power, whichever is in effect, has a check mark and starts highlighted. A choice made here lasts until you unplug; hold Play to keep it for every plug-in. While an answer is saved this way, or in Settings → Connections → When plugged in, the saved answer shows under the picture, for example "Always: USB audio (DAC)", and the list ends with **Ask every time**, whose line names it again ("Instead of Always: USB audio (DAC)"). Choosing it forgets the saved answer, so the player asks again at the next plug-in; it says "Will ask when plugged in" and leaves the current mode as it is until you unplug. With Battery care (80%) saved and a cable in, Charge & play keeps the 80% limit, and **Charge to 100% this time** follows it (see [Battery care](#battery-care-80)). There is no countdown here. From the charge screen, leaving the chooser in any way returns to the charge screen.

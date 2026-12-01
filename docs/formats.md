@@ -179,6 +179,34 @@ These files use the two-bank 512-byte block of [playback-store.md](../firmware/d
 
 `resume.bin` and `upnext.bin` from earlier builds are no longer read or created; the session journal holds that state.
 
+## Live brightness over USB
+
+In USB storage mode the full-size Echo exposes an unnumbered four-byte HID
+Feature report on interface 1, with usage page `0xff5a` and usage `0x01`.
+Use class requests `GET_REPORT` (`0xa1/0x01`) and `SET_REPORT`
+(`0x21/0x09`) with `wValue=0x0300`, `wIndex=1` and `wLength=4`.
+The report has no interrupt data. The storage interface is still interface 0.
+
+Read the report to get `[1, 0x10 | appliedBrightness, token, appliedSequence]`.
+Token zero means there is no active preview. An inactive session reports
+sequence zero. Brightness is an integer from 1 to 10.
+
+| Write | Bytes |
+| --- | --- |
+| Begin | `[1, nonzero token, 0, 0]` |
+| Adjust brightness | `[2, active token, increasing sequence, brightness]` |
+| End and restore | `[3, active token, 0, 0]` |
+| Keep alive | `[4, active token, 0, 0]` |
+
+Begin is rejected while a session is active or while brightness is still
+returning to its original value. Sequences start at 1 and may reach 255.
+Poll the read report until both brightness and applied sequence match the
+adjustment. During a storage transfer these can lag behind an accepted
+write. Disconnect, internal drive eject, USB reset or five seconds without
+an accepted request ends the preview and restores the original brightness.
+The preview changes the backlight only. To save brightness, write
+`settings.bin` through Companion's settings save and safely eject the player.
+
 ## Settings continuity
 
 After the beta, an update must keep people's settings and data, a downgrade must not lose what a newer build wrote, and the settings must have a backup that can be restored. The mechanism is in place before the first layout change, so that change only adds a conversion step.

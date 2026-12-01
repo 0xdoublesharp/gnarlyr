@@ -260,6 +260,14 @@ set(ECHO_OVERLAY_IMPORTS
     hal_bluetooth_status
     app_standby
     app_release_audio
+    app_usb_brightness
+    hal_display_set_brightness
+    usb_preview_init
+    usb_preview_request
+    usb_preview_expire
+    usb_preview_cancel
+    usb_preview_report
+    usb_preview_apply
     COVER_CACHE_PATH
     LIBRARY_SCRATCH_PATH
     LIBRARY_STORE_PATH
@@ -350,6 +358,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_short_name_text
     fat_trimmed_length
     exfat_file_from_set
+    exfat_find_entry
     exfat_read_names
     exfat_read_set
     hal_file_close
