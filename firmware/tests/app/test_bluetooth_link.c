@@ -766,6 +766,29 @@ static void choosing_another_device_switches_to_it(void)
     CHECK(strcmp("Speaker", fake_hal_bluetooth_connect_target()->name) == 0);
 }
 
+static void an_incoming_link_cannot_undo_a_manual_disconnect(void)
+{
+    fresh();
+    save(true, &BUDS);
+    start();
+    connect_to(&BUDS);
+    step(START_MS + 100);
+    bluetooth_link_choose(&link, 0, START_MS + 200);
+    ready();
+    step(START_MS + 300);
+    connect_to(&BUDS);
+    step(START_MS + 400);
+    CHECK_EQUAL(2, fake_hal_bluetooth_disconnect_count());
+    CHECK(!link.connected);
+    bluetooth_link_power_off(&link);
+    bluetooth_link_resume(&link, &toast, START_MS + 500);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(bluetooth_link_reconnect(&link, START_MS + 600));
+    ready();
+    step(START_MS + 700);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+}
+
 static void searching_disconnects_and_scans_without_reconnecting(void)
 {
     fresh();
@@ -1536,6 +1559,7 @@ int main(void)
         TEST_CASE(after_pair_new_device_remembered_headphones_only_show_as_nearby),
         TEST_CASE(devices_are_remembered_most_recent_first),
         TEST_CASE(choosing_the_connected_device_disconnects_and_stays_off),
+        TEST_CASE(an_incoming_link_cannot_undo_a_manual_disconnect),
         TEST_CASE(choosing_another_device_switches_to_it),
         TEST_CASE(searching_disconnects_and_scans_without_reconnecting),
         TEST_CASE(a_store_of_another_version_loads_nothing),

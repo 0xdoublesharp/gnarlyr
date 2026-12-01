@@ -70,60 +70,14 @@ void bluetooth_link_browse(BluetoothLink *link, bool browsing, uint32_t now_ms)
     link->unlinked_ms = now_ms;
 }
 
-bool bluetooth_link_reconnect(BluetoothLink *link, uint32_t now_ms)
-{
-    if (!link->saved.enabled || !link->dozing) {
-        return false;
-    }
-    hal_bluetooth_forget_found();
-    bluetooth_link_wake(link, now_ms);
-    return true;
-}
-
-static bool busy(void)
-{
-    HalBluetoothState state = hal_bluetooth_status()->state;
-    return state == HAL_BLUETOOTH_CONNECTED || state == HAL_BLUETOOTH_CONNECTING;
-}
-
-static void aim_at(BluetoothLink *link, const HalBluetoothDevice *device, uint32_t now_ms)
-{
-    link->held = false;
-    link->forgetting = false;
-    link->search_now = false;
-    link->target = *device;
-    link->has_target = true;
-    link->retried_ms = now_ms - BLUETOOTH_LINK_RETRY_MS;
-    if (busy() || link->paired_seen) {
-        hal_bluetooth_disconnect();
-        link->paired_seen = false;
-        link->retried_ms += BLUETOOTH_LINK_RESET_MS;
-    }
-}
-
-void bluetooth_link_choose(BluetoothLink *link, int index, uint32_t now_ms)
-{
-    if (index < 0 || index >= link->saved.count) {
-        return;
-    }
-    const HalBluetoothDevice *device = &link->saved.devices[index];
-    if (link->connected && bluetooth_link_same_address(&link->linked, device)) {
-        hal_bluetooth_disconnect();
-        link->held = true;
-        link->has_target = false;
-        return;
-    }
-    aim_at(link, device, now_ms);
-}
-
 void bluetooth_link_pair(BluetoothLink *link, const HalBluetoothDevice *device, uint32_t now_ms)
 {
-    aim_at(link, device, now_ms);
+    bluetooth_link_aim_at(link, device, now_ms);
 }
 
 void bluetooth_link_search(BluetoothLink *link, uint32_t now_ms)
 {
-    if (busy() || link->paired_seen) {
+    if (bluetooth_link_busy() || link->paired_seen) {
         hal_bluetooth_disconnect();
         link->paired_seen = false;
     }
@@ -144,7 +98,7 @@ void bluetooth_link_forget(BluetoothLink *link, Player *player, int index, uint3
     bool target = bluetooth_link_same_address(&link->target, device);
     bool aimed = target && (link->attempting || link->has_target);
     announce_forgotten(link, device, now_ms);
-    if (linked || (aimed && (busy() || link->paired_seen))) {
+    if (linked || (aimed && (bluetooth_link_busy() || link->paired_seen))) {
         hal_bluetooth_disconnect();
         link->forgetting = linked;
         link->paired_seen = false;

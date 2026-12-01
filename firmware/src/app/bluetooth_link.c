@@ -67,10 +67,59 @@ void bluetooth_link_start(BluetoothLink *link, Toast *toast, uint32_t now_ms)
 
 void bluetooth_link_resume(BluetoothLink *link, Toast *toast, uint32_t now_ms)
 {
+    if (link->toast == toast && link->saved.enabled && link->dozing && link->held) {
+        return;
+    }
     bool talking = hal_bluetooth_status()->state >= HAL_BLUETOOTH_READY;
     if (link->toast != toast || !link->saved.enabled || link->dozing || !talking) {
         bluetooth_link_start(link, toast, now_ms);
     }
+}
+
+bool bluetooth_link_reconnect(BluetoothLink *link, uint32_t now_ms)
+{
+    if (!link->saved.enabled || !link->dozing) {
+        return false;
+    }
+    hal_bluetooth_forget_found();
+    bluetooth_link_wake(link, now_ms);
+    return true;
+}
+
+bool bluetooth_link_busy(void)
+{
+    HalBluetoothState state = hal_bluetooth_status()->state;
+    return state == HAL_BLUETOOTH_CONNECTED || state == HAL_BLUETOOTH_CONNECTING;
+}
+
+void bluetooth_link_aim_at(BluetoothLink *link, const HalBluetoothDevice *device, uint32_t now_ms)
+{
+    link->held = false;
+    link->forgetting = false;
+    link->search_now = false;
+    link->target = *device;
+    link->has_target = true;
+    link->retried_ms = now_ms - BLUETOOTH_LINK_RETRY_MS;
+    if (bluetooth_link_busy() || link->paired_seen) {
+        hal_bluetooth_disconnect();
+        link->paired_seen = false;
+        link->retried_ms += BLUETOOTH_LINK_RESET_MS;
+    }
+}
+
+void bluetooth_link_choose(BluetoothLink *link, int index, uint32_t now_ms)
+{
+    if (index < 0 || index >= link->saved.count) {
+        return;
+    }
+    const HalBluetoothDevice *device = &link->saved.devices[index];
+    if (link->connected && bluetooth_link_same_address(&link->linked, device)) {
+        hal_bluetooth_disconnect();
+        link->held = true;
+        link->has_target = false;
+        return;
+    }
+    bluetooth_link_aim_at(link, device, now_ms);
 }
 
 __attribute__((noinline)) void bluetooth_link_sleep(BluetoothLink *link)
@@ -139,7 +188,7 @@ CORE_COLD __attribute__((noinline)) static void
 accept_connection(BluetoothLink *link, const HalBluetoothStatus *status, uint32_t now_ms)
 {
     int known = bluetooth_link_find_known(link, &status->connected);
-    if (known < 0 && !matches_target(link, &status->connected)) {
+    if (link->held || (known < 0 && !matches_target(link, &status->connected))) {
         hal_bluetooth_disconnect();
         link->forgetting = true;
         return;
@@ -246,7 +295,7 @@ static int found_known(const BluetoothLink *link, const HalBluetoothStatus *stat
 static bool connect_found(BluetoothLink *link, const HalBluetoothStatus *status, uint32_t now_ms)
 {
     int found = found_known(link, status);
-    if (found < 0 || link->held || link->scan_tried) {
+    if (found < 0 || link->held || link->has_target || link->scan_tried) {
         return false;
     }
     link->scan_tried = true;

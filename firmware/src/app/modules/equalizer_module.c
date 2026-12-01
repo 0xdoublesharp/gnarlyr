@@ -17,7 +17,8 @@ static void bind(AppScreens *screens)
                                               .toast = context->toast},
                                  .theme = context->theme,
                                  .lyrics = &screens->modules.views.lyrics.screen,
-                                 .up_next = &screens->modules.playing.up_next.screen};
+                                 .up_next = &screens->modules.playing.up_next.screen,
+                                 .bluetooth = context->bluetooth};
     quick_settings_screen_init(&own->quick_settings, quick);
     rebuilt = true;
 }

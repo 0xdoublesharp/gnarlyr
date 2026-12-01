@@ -34,6 +34,7 @@ STR_HINT_VIEW_STATS = Ver dados
 STR_HINT_MORE_STATS = Mais dados
 STR_HINT_OVERVIEW = Visão geral
 STR_HINT_DISCONNECT = Desconectar
+STR_HINT_RECONNECT = Reconectar
 STR_HINT_LEAVE = Sair
 STR_HINT_RETURN = Voltar
 

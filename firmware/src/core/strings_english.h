@@ -35,6 +35,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_HINT_MORE_STATS] = "More stats",
     [STR_HINT_OVERVIEW] = "Overview",
     [STR_HINT_DISCONNECT] = "Disconnect",
+    [STR_HINT_RECONNECT] = "Reconnect",
     [STR_HINT_LEAVE] = "Leave",
     [STR_HINT_RETURN] = "Return",
     [STR_MUSIC] = "Music",
