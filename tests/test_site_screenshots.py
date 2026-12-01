@@ -55,6 +55,14 @@ class ScreenshotConfigTests(unittest.TestCase):
             with self.subTest(keys=keys, frames=frames), self.assertRaises(ValueError):
                 self.config([{"name": "home", "file": "home.png", "expected_title": "Home", "keys": keys, "frames": frames}])
 
+    def test_animation_frames_must_fit_the_simulator_capture(self):
+        scene = {"name": "home", "file": "home.png", "expected_title": "Home", "animation_frames": 15}
+        self.assertEqual(self.config([scene])["screens"], [scene])
+        for invalid in ({"animation_frames": 1}, {"animation_frames": 31},
+                        {"frames": 19999}, {"native_snapshot": "home-0.ppm"}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.config([{**scene, **invalid}])
+
     def test_native_and_theme_sources_cannot_escape_the_capture_inputs(self):
         for field, value in (("native_snapshot", "../outside.ppm"),
                              ("native_snapshot", "/outside.ppm"),

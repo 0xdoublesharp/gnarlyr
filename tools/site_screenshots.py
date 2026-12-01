@@ -19,6 +19,8 @@ SCRATCH = Path("/Volumes/Scratch/SnowskyEcho")
 DEFAULT_CONFIG = ROOT / "tools/site_screenshots.json"
 KEY = re.compile(r"(?:(?:play|menu)\+)?(?:up|down|play|menu|back|power)(?::(?:long|held))?\Z")
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+ANIMATION_FRAME_STEP = 5
+ANIMATION_FRAME_MS = ANIMATION_FRAME_STEP * 16
 
 
 def bounded(value, minimum, maximum, label):
@@ -65,7 +67,11 @@ def load_config(path):
                     not isinstance(value, str) or not value.strip() or any(c in value for c in "\n\r\0")
                     for key, value in strings.items()):
                 raise ValueError(f"Invalid language strings for {name}")
-        bounded(case.get("frames", defaults.get("frames", 900)), 100, 20000, "frames")
+        frames = bounded(case.get("frames", defaults.get("frames", 900)), 100, 20000, "frames")
+        if "animation_frames" in case:
+            count = bounded(case["animation_frames"], 2, 30, "animation frames")
+            if native is not None or frames + (count - 1) * ANIMATION_FRAME_STEP > 20000:
+                raise ValueError(f"Invalid animation for {name}")
         if not isinstance(case.get("expected_title"), str) or not case["expected_title"].strip():
             raise ValueError(f"Expected screen title is required for {name}")
     return config
@@ -136,7 +142,10 @@ def create_demo(config, work, env, source_root=ROOT):
         duration = bounded(track.get("seconds", 30), 5, 120, "demo duration")
         signal = "anullsrc=r=44100:cl=stereo"
         if demo.get("audio_source") == "tone":
-            signal = "aevalsrc=0.18*sin(2*PI*220*t)+0.08*sin(2*PI*880*t)|0.16*sin(2*PI*330*t)+0.07*sin(2*PI*1320*t):s=44100"
+            signal = (
+                "aevalsrc=0.18*(1+0.7*sin(2*PI*1.3*t))*sin(2*PI*220*t)+0.08*sin(2*PI*880*t)"
+                "|0.16*(1+0.7*sin(2*PI*1.7*t))*sin(2*PI*330*t)+0.07*sin(2*PI*1320*t):s=44100"
+            )
         command = ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", signal]
         if track.get("cover"):
             command += ["-i", track["cover"], "-map", "0:a", "-map", "1:v", "-c:v", "copy", "-disposition:v", "attached_pic"]
@@ -180,21 +189,23 @@ def create_demo(config, work, env, source_root=ROOT):
     return card, library
 
 
-def prepare_language(case, system, work, env, source_root=ROOT):
-    language = case.get("language")
-    if language is None:
-        return
+def prepare_language(case, internal, system, work, env, source_root):
+    language = case["language"]
     source = work / (case["name"] + "-language")
     source.mkdir()
     shutil.copyfile(source_root / "firmware/assets/lang/en.txt", source / "en.txt")
     code = language["code"]
     (source / (code + ".txt")).write_text("\n".join(
         key + " = " + value for key, value in language["strings"].items()) + "\n", encoding="utf-8")
-    output = system / "lang"
-    output.mkdir()
+    output = internal / IDENTITY["data_directory"] / "lang"
+    output.mkdir(parents=True)
+    pack = output / (code + ".pack")
     run([source_root / "firmware/.venv/bin/python", source_root / "firmware/tools/lang_pack.py",
-         "--languages", source, "--pack", code, "--output", output / (code + ".pack")],
+         "--languages", source, "--pack", code, "--output", pack],
         work / (case["name"] + "-language.log"), env)
+    # Older source checkouts resolve language packs through the system directory.
+    (system / "lang").mkdir()
+    shutil.copyfile(pack, system / "lang" / pack.name)
 
 
 def render_case(case, context):
@@ -210,7 +221,6 @@ def render_case(case, context):
     if (work / "covers.bin").is_file():
         shutil.copyfile(work / "covers.bin", system / "covers.bin")
     source_root = context.get("source_root", ROOT)
-    prepare_language(case, system, work, env, source_root)
     card = context["card"]
     if case.get("theme_example"):
         examples = (source_root / "examples/themes").resolve()
@@ -227,14 +237,17 @@ def render_case(case, context):
     bmp = work / (case["name"] + ".bmp")
     command = [context["simulator"], "--headless", "--frames", str(case.get("frames", context["defaults"].get("frames", 900))),
                "--battery", str(context["defaults"].get("battery", 80)), "--card", card, "--system-dir", system, "--screenshot", bmp]
-    if case.get("combined_library"):
+    if case.get("combined_library") or case.get("language"):
         internal = work / (case["name"] + "-internal")
         internal.mkdir()
+        command += ["--internal", internal]
+    if case.get("language"):
+        prepare_language(case, internal, system, work, env, source_root)
+    if case.get("combined_library"):
         shutil.copyfile(next(card.glob("*/*.flac")), internal / "Sample.flac")
         run([source_root / "firmware/.venv/bin/python", source_root / "firmware/tools/library_index.py",
              "--music", card, "--internal", internal, "--output", system / "library.db"],
             work / (case["name"] + "-index.log"), env)
-        command += ["--internal", internal]
     if case.get("keys"):
         command += ["--keys", ",".join(case["keys"])]
     result = run(command, work / (case["name"] + ".log"), env)
@@ -253,6 +266,25 @@ def render_case(case, context):
     if list(size) != case.get("size", [480, 222]):
         raise ValueError(f"Unexpected dimensions for {case['name']}: {size}")
     return data
+
+
+def render_animation(case, context, first_frame):
+    work, env = context["work"], context["env"]
+    name = case["name"]
+    directory = work / (name + "-frames")
+    directory.mkdir()
+    (directory / "00.png").write_bytes(first_frame)
+    start = case.get("frames", context["defaults"].get("frames", 900))
+    for index in range(1, case["animation_frames"]):
+        frame = {**case, "name": f"{name}-{index:02d}",
+                 "frames": start + index * ANIMATION_FRAME_STEP}
+        (directory / f"{index:02d}.png").write_bytes(render_case(frame, context))
+    gif = work / (name + ".gif")
+    run(["ffmpeg", "-v", "error", "-framerate", f"1000/{ANIMATION_FRAME_MS}",
+         "-i", directory / "%02d.png", "-filter_complex",
+         "split[frames][colors];[colors]palettegen[palette];[frames][palette]paletteuse",
+         "-loop", "0", gif], work / (name + "-animation.log"), env)
+    return gif.read_bytes()
 
 
 def publish_screens(rendered, output):
@@ -319,7 +351,12 @@ def main():
             raise ValueError("Build the simulator first, or pass --simulator")
         card, library = create_demo(config, work, env, source_root)
         context = {"work": work, "env": env, "source_root": source_root, "simulator": simulator.resolve(), "card": card, "library": library, "defaults": config.get("defaults", {}), "native": native}
-        rendered = {case["file"]: render_case(case, context) for case in screens}
+        rendered = {}
+        for case in screens:
+            image = render_case(case, context)
+            rendered[case["file"]] = image
+            if "animation_frames" in case:
+                rendered[case["name"] + ".gif"] = render_animation(case, context, image)
         publish_screens(rendered, args.output)
         print(json.dumps({"output": str(args.output.resolve()), "screens": [{"file": name, "sha256": hashlib.sha256(data).hexdigest()} for name, data in rendered.items()], "work": str(work) if args.keep_work else None}))
         if not args.keep_work:
