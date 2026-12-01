@@ -2,10 +2,10 @@
 
 DiscPlayback player_disc_status(const Player *player)
 {
-    const DiscState *disc = &player->disc;
-    if (disc->minutes == 0) {
+    if (player == NULL || player->disc.minutes == 0) {
         return (DiscPlayback){0};
     }
+    const DiscState *disc = &player->disc;
     HalAudioStatus audio = player->loaded ? hal_audio_status() : (HalAudioStatus){0};
     bool upcoming =
         player->pending.active && (audio.pregap_ms != 0 || audio.token == player->pending.token);
