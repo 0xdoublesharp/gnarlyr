@@ -114,6 +114,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_SHUFFLE] = "Shuffle",
     [STR_REPEAT] = "Repeat",
     [STR_BLUETOOTH] = "Bluetooth",
+    [STR_PREFERRED_OUTPUT] = "Preferred output",
     [STR_SLEEP_TIMER] = "Sleep timer",
     [STR_AUTO_OFF] = "Auto off",
     [STR_SCREEN_TIMEOUT] = "Screen timeout",

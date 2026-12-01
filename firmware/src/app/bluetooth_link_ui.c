@@ -110,7 +110,8 @@ void bluetooth_link_forget(BluetoothLink *link, Player *player, int index, uint3
     }
     if (linked) {
         link->connected = false;
-        if (link->streamed && player != NULL && player->state == PLAYER_PLAYING) {
+        if (link->streamed && player != NULL && player->state == PLAYER_PLAYING &&
+            !bluetooth_link_has_wired_fallback(link)) {
             player_toggle_pause(player);
             link->player_state = (uint8_t)player->state;
         }

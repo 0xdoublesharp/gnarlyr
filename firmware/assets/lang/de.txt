@@ -119,6 +119,7 @@ STR_UP_NEXT_BADGE = Nächster
 STR_SHUFFLE = Zufall
 STR_REPEAT = Wiederholen
 STR_BLUETOOTH = Bluetooth
+STR_PREFERRED_OUTPUT = Bevorzugte Ausgabe
 STR_SLEEP_TIMER = Sleep-Timer
 STR_AUTO_OFF = Auto-Aus
 STR_SCREEN_TIMEOUT = Bildschirm aus

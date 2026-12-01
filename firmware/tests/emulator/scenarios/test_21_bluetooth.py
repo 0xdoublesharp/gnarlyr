@@ -29,13 +29,14 @@ ACODEC_MUX = 0x40090200
 I2S_CKR = 0x08
 
 
-def bluetooth_store(on_bluetooth, saved=True):
+def bluetooth_store(on_bluetooth, saved=True, prefer_bluetooth=False):
     device = BUDS_ADDRESS + BUDS.encode("ascii").ljust(32, b"\0")
     if not saved:
         device = bytes(DEVICE_BYTES)
     record = b"BT\x01\x01" + bytes([1 if saved else 0]) + device
     record += bytes(DEVICE_BYTES * (DEVICE_COUNT - 1))
     record += b"\x01" if on_bluetooth else b"\x00"
+    record += b"\xB1" if prefer_bluetooth else b"\x00"
     return record.ljust(STORE_BYTES, b"\0")
 
 
@@ -45,13 +46,13 @@ def said(pattern, name=BUDS):
 
 class EchoImageTest(EchoImageHarness):
     def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False,
-                      volume=None, saved=True):
+                      volume=None, saved=True, prefer_bluetooth=False):
         from echo_emulator.bluetooth import Headphones
         from echo_emulator.playback import Rig, ALBUM_COUNT
         from echo_emulator.real_volume import real_volume
         volume = volume if volume is not None else real_volume(playable=True, album_count=ALBUM_COUNT)
         volume.add_directory(IDENTITY.data_directory)
-        volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth, saved), None,
+        volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth, saved, prefer_bluetooth), None,
                         IDENTITY.data_directory)
         toasts = []
 
@@ -453,6 +454,24 @@ class EchoImageTest(EchoImageHarness):
         self.run_until(rig, lambda: not module.streaming, WAIT_MS)
         self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
         self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        self.assert_healthy(rig.session)
+
+    def test_preferred_bluetooth_uses_wired_fallback_after_link_loss(self):
+        from echo_emulator.devices import GPIO_DATA
+
+        rig, module, _ = self.bluetooth_rig(prefer_bluetooth=True)
+        machine = rig.machine
+        machine.balanced_plugged = True
+        self.wait_for_initial_music_scan(rig)
+        self.run_until(rig, lambda: module.connected, RETRY_MS + 4000)
+        rig.open_songs()
+        rig.play_song(1)
+        self.run_until(rig, lambda: module.streaming, WAIT_MS)
+        self.assertEqual(0, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 14 & 1)
+        module.walk_away()
+        self.run_until(rig, lambda: machine.gpio[2].regs.get(GPIO_DATA, 0) >> 14 & 1, WAIT_MS)
+        self.run_until(rig, lambda: not machine.read_memory(machine.symbols["guarded"], 1)[0], 2000)
+        self.assertTrue(self.playing(rig))
         self.assert_healthy(rig.session)
 
     def test_bluetooth_stream_and_pause_resume_through_real_cs43198_and_dmac(self):

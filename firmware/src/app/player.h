@@ -172,6 +172,7 @@ typedef struct Player {
     bool hold_pause;
     uint8_t ab_repeat;
     bool spoken;
+    bool prefer_bluetooth;
     PlayerResume resume;
 } Player;
 
@@ -189,7 +190,7 @@ void player_skip(Player *player, int direction);
 void player_seek(Player *player, uint32_t position_ms);
 bool player_seek_on(Player *player, uint32_t token, uint32_t position_ms);
 uint32_t player_token(const Player *player);
-PlayerOutput player_output(void);
+PlayerOutput player_output(const Player *player);
 uint8_t player_volume(const Player *player, PlayerOutput output);
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level);
 void player_change_volume(Player *player, int delta);

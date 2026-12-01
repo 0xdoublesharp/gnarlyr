@@ -472,10 +472,10 @@ void player_seek(Player *player, uint32_t position_ms)
     }
 }
 
-PlayerOutput player_output(void)
+PlayerOutput player_output(const Player *player)
 {
     bool bluetooth = hal_bluetooth_status()->state == HAL_BLUETOOTH_CONNECTED &&
-                     hal_audio_jack() == HAL_AUDIO_JACK_NONE;
+                     (player->prefer_bluetooth || hal_audio_jack() == HAL_AUDIO_JACK_NONE);
     return bluetooth ? PLAYER_OUTPUT_BLUETOOTH : PLAYER_OUTPUT_WIRED;
 }
 
@@ -498,7 +498,7 @@ void player_set_volume(Player *player, PlayerOutput output, uint8_t level)
 
 void player_change_volume(Player *player, int delta)
 {
-    PlayerOutput output = player_output();
+    PlayerOutput output = player_output(player);
     int level = player_volume(player, output) + delta;
     level = level < 0 ? 0 : level > HAL_AUDIO_VOLUME_MAX ? HAL_AUDIO_VOLUME_MAX : level;
     player_set_volume(player, output, (uint8_t)level);
@@ -819,7 +819,7 @@ static PlayerStatus status_at(const Player *player, uint32_t position_ms)
         .track = player->track,
         .position_ms = position_ms,
         .duration_ms = known ? record.duration_ms : 0,
-        .volume = player_volume(player, player_output()),
+        .volume = player_volume(player, player_output(player)),
         .wired_volume = player->volume,
         .bluetooth_volume = player->bluetooth_volume,
         .shuffle = player->shuffle,

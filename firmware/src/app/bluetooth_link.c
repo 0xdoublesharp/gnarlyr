@@ -218,7 +218,8 @@ static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *sta
         accept_connection(link, status, now_ms);
     } else if (!connected && link->connected) {
         link->connected = false;
-        if (link->streamed && player->state == PLAYER_PLAYING) {
+        if (link->streamed && player->state == PLAYER_PLAYING &&
+            !bluetooth_link_has_wired_fallback(link)) {
             toggle(link, player);
         }
         link->streamed = false;
@@ -392,7 +393,7 @@ static void follow_remote(BluetoothLink *link, const HalBluetoothStatus *status,
 
 static void follow_player(BluetoothLink *link, const Player *player, uint32_t now_ms)
 {
-    if (player->state != PLAYER_PLAYING) {
+    if (player->state != PLAYER_PLAYING || link->saved.prefer_bluetooth) {
         link->wired = false;
     } else if (hal_audio_jack() != HAL_AUDIO_JACK_NONE) {
         link->wired = true;
@@ -481,6 +482,7 @@ static void follow_link(BluetoothLink *link, Player *player, uint32_t now_ms)
 
 void bluetooth_link_step(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
+    player->prefer_bluetooth = link->saved.prefer_bluetooth;
     if (!link->saved.enabled) {
         return;
     }

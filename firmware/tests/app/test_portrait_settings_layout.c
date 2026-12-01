@@ -462,6 +462,7 @@ static void open_grouped(void)
     static BluetoothScreen bluetooth;
     open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
     player_init(&player, &library);
+    bluetooth_link_start(&link, &toast, 0);
     bluetooth_screen_init(&bluetooth, &link, &theme);
     SettingsContext context = {.store = &store,
                                .player = &player,
@@ -514,7 +515,7 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
     BatteryEstimate battery = store.battery;
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
         const SettingChoice *choice = &SETTINGS_CHOOSE_TABLES.choices[index];
-        if (choice->title == STR_SLEEP_TIMER) {
+        if (choice->title == STR_SLEEP_TIMER || choice->title == STR_PREFERRED_OUTPUT) {
             continue;
         }
         context->toast->visible = false;
@@ -536,6 +537,25 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
         CHECK_EQUAL(HAL_USB_MODE_STORAGE, fake_hal_usb_mode());
         CHECK_EQUAL(0, fake_hal_usb_mode_requests());
     }
+}
+
+static void preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written(void)
+{
+    open_grouped();
+    DebugSpan title = span_of(i18n_text(STR_PREFERRED_OUTPUT));
+    BluetoothLink *link = grouped.context.bluetooth->link;
+    CHECK(!link->saved.prefer_bluetooth);
+    CHECK(choose_setting(&grouped, title, span_of(i18n_text(STR_BLUETOOTH))));
+    CHECK(link->saved.prefer_bluetooth);
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK(saved.prefer_bluetooth);
+    fake_hal_fail_file_writes(BLUETOOTH_STORE_PATH);
+    CHECK(choose_setting(&grouped, title, span_of(i18n_text(STR_RECAP_WIRED))));
+    CHECK(link->saved.prefer_bluetooth);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    bluetooth_store_load(&saved);
+    CHECK(saved.prefer_bluetooth);
 }
 
 static void a_failed_button_action_write_keeps_the_previous_mapping(void)
@@ -686,6 +706,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_PREVENT_CLIPPING,
                                     STR_START_SCREEN,
                                     STR_RESCAN_LIBRARY,
+                                    STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,
                                     STR_USB_MODE,
                                     STR_THEME,
@@ -810,6 +831,7 @@ int main(void)
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
+        TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),
         TEST_CASE(a_failed_button_action_write_keeps_the_previous_mapping),
         TEST_CASE(a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged),
         TEST_CASE(a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved),

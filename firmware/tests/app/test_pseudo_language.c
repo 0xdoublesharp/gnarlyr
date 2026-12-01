@@ -646,6 +646,7 @@ static void walk_settings_choices(void)
         {GROUP_CONNECTIONS, CONNECTIONS_BLUETOOTH_ROW, STR_BLUETOOTH},
         {GROUP_CONNECTIONS, 1, STR_USB_MODE},
         {GROUP_CONNECTIONS, 2, STR_USB_ANSWER},
+        {GROUP_CONNECTIONS, 3, STR_PREFERRED_OUTPUT},
         {GROUP_BUTTONS, 0, STR_SETTINGS_BUTTONS},
     };
     for (size_t index = 0; index < sizeof PLACES / sizeof PLACES[0]; index++) {

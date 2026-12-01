@@ -63,6 +63,7 @@ static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {STR_OUTPUT_AUTO, STR_
                                                            STR_JACK_44};
 static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {STR_OUTPUT_FOLLOWS, STR_OUTPUT_USING_35,
                                                             STR_OUTPUT_USING_44};
+static const StringId PREFERRED_OUTPUT_OPTIONS[] = {STR_RECAP_WIRED, STR_BLUETOOTH};
 static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
@@ -79,6 +80,31 @@ static const StringId BATTERY_READOUT_OPTIONS[] = {STR_OFF, STR_BATTERY_READOUT_
 static const StringId STATUS_LAYOUT_OPTIONS[] = {STR_STATUS_STANDARD, STR_STATUS_COMPACT};
 
 static const StringId BATTERY_STYLE_OPTIONS[] = {STR_BATTERY_SOLID, STR_BATTERY_SEGMENTED};
+
+static int current_preferred_output(const void *context)
+{
+    const SettingsContext *settings = context;
+    return settings->bluetooth != NULL && settings->bluetooth->link->saved.prefer_bluetooth;
+}
+
+static void choose_preferred_output(void *context, int index)
+{
+    SettingsContext *settings = context;
+    if (settings->bluetooth == NULL) {
+        return;
+    }
+    BluetoothLink *link = settings->bluetooth->link;
+    BluetoothSaved next = link->saved;
+    next.prefer_bluetooth = index != 0;
+    if (next.prefer_bluetooth == link->saved.prefer_bluetooth) {
+        return;
+    }
+    if (bluetooth_store_save(&next)) {
+        link->saved.prefer_bluetooth = next.prefer_bluetooth;
+    } else {
+        toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+    }
+}
 
 static const Settings *settings_of(const void *context)
 {
@@ -978,6 +1004,9 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [SETTINGS_NOW_PLAYING_CHOICE] = {STR_NOW_PLAYING_STYLE, NOW_PLAYING_OPTIONS, 4,
                                      settings_action_current_now_playing,
                                      settings_action_choose_now_playing, NULL, NULL},
+    [SETTINGS_OUTPUT_PREFERENCE_CHOICE] = {STR_PREFERRED_OUTPUT, PREFERRED_OUTPUT_OPTIONS, 2,
+                                           current_preferred_output, choose_preferred_output, NULL,
+                                           NULL},
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1279,6 +1308,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     ROW_SPECIAL,
     18,
     26,
+    SETTINGS_OUTPUT_PREFERENCE_CHOICE,
     ROW_SPECIAL,
     ROW_SPECIAL,
     ROW_SPECIAL,

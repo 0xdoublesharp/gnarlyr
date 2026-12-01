@@ -336,7 +336,7 @@ static void bluetooth_and_wired_keep_separate_volume_levels(void)
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
-    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME, player_status(started).volume);
     player_change_volume(started, 2);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME + 2, player_status(started).volume);
@@ -344,12 +344,12 @@ static void bluetooth_and_wired_keep_separate_volume_levels(void)
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, player_status(started).wired_volume);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, player_status(started).volume);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
-    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output(started));
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
-    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, player_status(started).volume);
     player_change_volume(started, -1);
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 2, fake_hal_audio_volume());

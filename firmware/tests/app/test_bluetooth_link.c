@@ -431,6 +431,53 @@ static void the_buds_wait_for_the_next_play_after_headphones(void)
     CHECK(fake_hal_bluetooth()->streaming);
 }
 
+static void bluetooth_preference_routes_and_falls_back_without_pausing(void)
+{
+    const HalAudioJack jacks[] = {HAL_AUDIO_JACK_SINGLE_ENDED, HAL_AUDIO_JACK_BALANCED};
+    for (int jack = 0; jack < 2; jack++) {
+        fresh();
+        BluetoothSaved saved = {
+            .enabled = true, .prefer_bluetooth = true, .count = 1, .devices = {BUDS}};
+        bluetooth_store_save(&saved);
+        CHECK(stored().prefer_bluetooth);
+        start();
+        connect_to(&BUDS);
+        fake_hal_audio_set_jack(jacks[jack]);
+        play();
+        step(START_MS + 100);
+        CHECK(fake_hal_bluetooth()->streaming);
+        uint8_t wired_volume = player.volume;
+        uint8_t bluetooth_volume = player.bluetooth_volume;
+        player_change_volume(&player, 1);
+        CHECK_EQUAL(wired_volume, player.volume);
+        CHECK_EQUAL(bluetooth_volume + 1, player.bluetooth_volume);
+        ready();
+        step(START_MS + 200);
+        CHECK_EQUAL(PLAYER_PLAYING, player.state);
+        CHECK_EQUAL(wired_volume, player_status(&player).volume);
+    }
+}
+
+static void a_v1_bluetooth_record_without_preference_keeps_wired_priority(void)
+{
+    enum {
+        OLD_RECORD_BYTES = 6 +
+            BLUETOOTH_STORE_DEVICES * (HAL_BLUETOOTH_ADDRESS_SIZE + HAL_BLUETOOTH_NAME_CAPACITY)
+    };
+    fresh();
+    save(true, &BUDS);
+    uint32_t size;
+    const uint8_t *data = fake_hal_file_bytes(BLUETOOTH_STORE_PATH, &size);
+    CHECK(data != NULL && size >= OLD_RECORD_BYTES);
+    uint8_t record[OLD_RECORD_BYTES];
+    memcpy(record, data, sizeof record);
+    CHECK(hal_file_write(BLUETOOTH_STORE_PATH, record, sizeof record));
+    BluetoothSaved saved = stored();
+    CHECK(saved.enabled);
+    CHECK_EQUAL(1, saved.count);
+    CHECK(!saved.prefer_bluetooth);
+}
+
 static void the_buds_pause_and_resume_playback(void)
 {
     fresh();
@@ -1540,6 +1587,8 @@ int main(void)
         TEST_CASE(playing_with_nothing_plugged_in_streams),
         TEST_CASE(headphones_take_the_sound_back),
         TEST_CASE(the_buds_wait_for_the_next_play_after_headphones),
+        TEST_CASE(bluetooth_preference_routes_and_falls_back_without_pausing),
+        TEST_CASE(a_v1_bluetooth_record_without_preference_keeps_wired_priority),
         TEST_CASE(the_buds_pause_and_resume_playback),
         TEST_CASE(the_buds_resume_a_pause_that_went_to_standby_at_its_place),
         TEST_CASE(the_buds_resume_a_player_pause_from_standby),
