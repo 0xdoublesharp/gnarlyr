@@ -186,6 +186,7 @@ void app_explain_missing_screen(uint32_t now_ms);
 void app_cycle_gain(void);
 void app_screen_changed(void);
 void app_go_home(uint32_t now_ms);
+void app_hold_back(uint32_t now_ms);
 void app_settle_screens(uint32_t now_ms);
 bool app_top_owned(uint32_t now_ms);
 bool app_apply_action(ScreenAction action, uint32_t now_ms);

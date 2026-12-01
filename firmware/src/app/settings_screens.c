@@ -67,6 +67,7 @@ static const StringId PREFERRED_OUTPUT_OPTIONS[] = {STR_RECAP_WIRED, STR_BLUETOO
 static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
+static const StringId HOLD_BACK_OPTIONS[] = {STR_START_MAIN_MENU, STR_START_SCREEN};
 static const StringId USB_ANSWER_OPTIONS[PLUG_SAVED_MODE_COUNT] = {
     STR_PLUG_ASK,     STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY,
     STR_PLUG_RUN_USB, STR_PLUG_DAC,      STR_PLUG_CARE_80};
@@ -428,6 +429,19 @@ static int current_equalizer(const void *context)
 static int current_start(const void *context)
 {
     return (int)settings_of(context)->start_screen;
+}
+
+static int current_hold_back(const void *context)
+{
+    return settings_of(context)->hold_back_opens_start;
+}
+
+static void choose_hold_back(void *context, int index)
+{
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.hold_back_opens_start = index != 0;
+    settings_action_publish(context, &next);
 }
 
 static void choose_start(void *context, int index)
@@ -1007,6 +1021,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [SETTINGS_OUTPUT_PREFERENCE_CHOICE] = {STR_PREFERRED_OUTPUT, PREFERRED_OUTPUT_OPTIONS, 2,
                                            current_preferred_output, choose_preferred_output, NULL,
                                            NULL},
+    [SETTINGS_HOLD_BACK_CHOICE] = {STR_CHIP_HOLD_BACK, HOLD_BACK_OPTIONS, 2, current_hold_back,
+                                   choose_hold_back, NULL, NULL},
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1300,6 +1316,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     5,
     ROW_SPECIAL,
     SETTINGS_STANDBY_CHOICE + 2,
+    SETTINGS_HOLD_BACK_CHOICE,
     3,
     SETTINGS_STANDBY_CHOICE,
     SETTINGS_STANDBY_CHOICE + 1,

@@ -398,6 +398,15 @@ static void open_start_screen(uint32_t start, uint32_t now_ms)
     }
 }
 
+CORE_COLD void app_hold_back(uint32_t now_ms)
+{
+    app_go_home(now_ms);
+    if (app.settings.settings.hold_back_opens_start) {
+        open_start_screen(app.settings.settings.start_screen, now_ms);
+        app_screen_changed();
+    }
+}
+
 CORE_COLD static void build_screens(uint32_t now_ms)
 {
     static const AppScreensContext INITIAL_CONTEXT = {

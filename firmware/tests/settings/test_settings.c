@@ -1389,7 +1389,9 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK(settings_decode(base, sizeof base, &decoded));
     CHECK_EQUAL(original.brightness, decoded.brightness);
     CHECK_EQUAL(original.volume, decoded.volume);
+    CHECK(decoded.hold_back_opens_start);
     decoded.brightness = 9;
+    decoded.hold_back_opens_start = false;
 
     uint8_t saved[SETTINGS_FILE_SIZE];
     settings_encode_preserving(&decoded, base, saved);
@@ -1398,7 +1400,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK_EQUAL(0x5A, saved[RETIRED_SKIP_FIELD]);
     CHECK_EQUAL(0xE0, saved[EXTENSION_FIELD] & 0xE0);
     CHECK_EQUAL(0xA5, saved[EXTENSION_FIELD + 15]);
-    CHECK_EQUAL(0xE0, saved[SECOND_FIELD] & 0xE0);
+    CHECK_EQUAL(0xC0, saved[SECOND_FIELD] & 0xE0);
     CHECK_EQUAL(0xF8, saved[SECOND_FIELD + 1] & 0xF8);
     for (int offset = 3; offset < SECOND_SIZE; offset++) {
         CHECK_EQUAL(0x30 + offset, saved[SECOND_FIELD + offset]);
@@ -1407,6 +1409,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK(settings_decode(saved, sizeof saved, &reloaded));
     CHECK_EQUAL(9, reloaded.brightness);
     CHECK_EQUAL(42, reloaded.volume);
+    CHECK(!reloaded.hold_back_opens_start);
 }
 
 static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(void)

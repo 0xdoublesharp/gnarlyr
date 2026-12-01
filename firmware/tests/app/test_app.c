@@ -98,6 +98,7 @@ enum {
     SETTINGS_REPLAY_GAIN_INDEX = 6,
     SETTINGS_CLIPPING_INDEX = 7,
     SETTINGS_START_INDEX = 40,
+    SETTINGS_HOLD_BACK_INDEX = 2 * SETTINGS_GROUP_ROWS + 12,
     SETTINGS_RESCAN_INDEX = 112,
     SETTINGS_USB_MODE_INDEX = 81,
     SETTINGS_THEME_INDEX = 34,
@@ -7275,6 +7276,33 @@ static void the_start_screen_setting_opens_now_playing(void)
     CHECK_EQUAL(2, app_screen_depth());
 }
 
+static void hold_back_can_return_to_the_selected_start_screen(void)
+{
+    start_app_with_library();
+    open_setting(SETTINGS_START_INDEX);
+    CHECK(title_is("Start screen"));
+    move_down(START_COVER_FLOW);
+    tap(KEY_PLAY);
+    restart_app();
+    CHECK(title_is("Cover Flow"));
+    hold_back();
+    CHECK(title_is("Home"));
+    open_setting(SETTINGS_HOLD_BACK_INDEX);
+    CHECK(title_is("Hold Back"));
+    move_down(1);
+    tap(KEY_PLAY);
+    hold_back();
+    CHECK(title_is("Cover Flow"));
+    tap(KEY_BACK);
+    CHECK(title_is("Music"));
+    restart_app();
+    CHECK(title_is("Cover Flow"));
+    tap(KEY_BACK);
+    CHECK(title_is("Music"));
+    hold_back();
+    CHECK(title_is("Cover Flow"));
+}
+
 static void settle(void)
 {
     for (int count = 0; count < SETTLE_STEPS; count++) {
@@ -10267,6 +10295,7 @@ int main(void)
         TEST_CASE(playlists_open_from_the_music_menu),
         TEST_CASE(the_start_screen_setting_opens_albums),
         TEST_CASE(the_start_screen_setting_opens_now_playing),
+        TEST_CASE(hold_back_can_return_to_the_selected_start_screen),
         TEST_CASE(the_header_shows_the_play_state_and_battery),
         TEST_CASE(now_playing_leaves_the_play_state_to_its_time_row),
         TEST_CASE(every_portrait_screen_has_one_header_line_led_by_the_logo),

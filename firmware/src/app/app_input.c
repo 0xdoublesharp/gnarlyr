@@ -514,7 +514,7 @@ void app_dispatch_key_events(uint32_t now_ms)
             app_shut_down(STR_GOODBYE);
         } else if (event.key == KEY_BACK && event.gesture == KEY_GESTURE_LONG_PRESS) {
             wake_navigation();
-            app_go_home(now_ms);
+            app_hold_back(now_ms);
         } else if (!event.chord &&
                    (configured_menu_hold(event) || mapped_playback(event, now_ms))) {
             continue;

@@ -263,7 +263,9 @@ In Cover Flow (Music → Cover Flow), the tile before the first album, with a sh
 
 ## Quick Settings
 
-Tap Menu on Now Playing for **Quick Settings**. Vol+ moves to the next row and Vol− to the previous row. Back closes the panel and hold Back goes Home. Menu returns to Now Playing.
+Tap Menu on Now Playing for **Quick Settings**. Vol+ moves to the next row and Vol− to the previous row. Back closes the panel. Menu returns to Now Playing.
+
+Holding Back returns to Home by default. To keep opening a screen such as Cover Flow, select it under **Settings → Display & text → Start screen**, then set **Hold Back** to **Start screen**. A short Back press still goes to the previous screen.
 
 When Bluetooth is on, its row appears below Up Next. Press Play to disconnect your headphones or reconnect the last pair. After a manual disconnect, the headphones stay disconnected until you reconnect them.
 

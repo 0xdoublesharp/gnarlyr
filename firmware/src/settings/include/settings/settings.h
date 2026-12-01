@@ -242,6 +242,7 @@ typedef struct Settings {
     bool standby_enabled;
     uint8_t standby_power_off_option;
     bool startup_animation;
+    bool hold_back_opens_start;
     uint8_t long_press_action;
     uint8_t crossfeed;
     bool skip_silence;

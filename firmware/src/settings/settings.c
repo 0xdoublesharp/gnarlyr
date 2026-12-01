@@ -174,7 +174,8 @@ static void encode_second(const Settings *settings, uint8_t *second)
 {
     second[PANEL_BYTE] = (uint8_t)(settings->status_bar_compact | settings->standby_enabled << 1 |
                                    settings->standby_power_off_option << 2 |
-                                   (settings->startup_animation ? 0 : PANEL_PLAIN_START));
+                                   (settings->startup_animation ? 0 : PANEL_PLAIN_START) |
+                                   (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0));
     second[LONG_PRESS_BYTE] = settings->long_press_action & LONG_PRESS_MASK;
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
