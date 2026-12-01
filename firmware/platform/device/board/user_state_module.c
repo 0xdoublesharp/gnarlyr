@@ -4,6 +4,7 @@
 
 #include "app/app.h"
 #include "board.h"
+#include "button_caps.h"
 #include "core/drive_path.h"
 #include "core/i18n.h"
 #include "core/seam.h"
@@ -79,6 +80,8 @@ CORE_SEAM void user_state_module_languages(void)
         UserStateDisk disk = {internal, NULL};
         UserStateIo io = user_state_fat_io(&disk, (uint8_t *)(uintptr_t)USER_STATE_BUFFER_BASE,
                                            LANGUAGE_BUFFER_BYTES);
-        language_descriptor_refresh(&io, hal_system_version());
+        const char *build = hal_system_version();
+        button_caps_refresh(&io, build);
+        language_descriptor_refresh(&io, build);
     }
 }

@@ -20,7 +20,13 @@ enum {
 
 static const UserStateKind FILES[] = {
     {"settings.bin", USER_STATE_INTERNAL, {'D', 'S', 'S', 'T'}, 4, 4, 1, SETTINGS_FORMAT_VERSION},
-    {"buttons.bin", USER_STATE_INTERNAL, {'D', 'S', 'B', 'T'}, 4, 4, 1, 1},
+    {"buttons.bin",
+     USER_STATE_INTERNAL,
+     {'D', 'S', 'B', 'T'},
+     4,
+     4,
+     1,
+     SETTINGS_BUTTONS_FORMAT_VERSION},
     STORE_FILE("headphones.bin", USER_STATE_INTERNAL, 'D', 'S', 'H', 'F'),
     STORE_FILE("parametric.bin", USER_STATE_INTERNAL, 'P', 'E', 'Q', 'F'),
     STORE_FILE("theme.bin", USER_STATE_INTERNAL, 'D', 'S', 'T', 'S'),

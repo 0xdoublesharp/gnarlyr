@@ -9,7 +9,7 @@ void settings_buttons_encode(const Settings *settings, uint8_t *bytes)
     for (int index = 0; index < SETTINGS_BUTTONS_FILE_SIZE; index++) {
         bytes[index] = index < 4 ? magic[index] : 0;
     }
-    bytes[4] = 1;
+    bytes[4] = SETTINGS_BUTTONS_FORMAT_VERSION;
     bytes[5] = PLAYBACK_BUTTON_COUNT;
     bytes[BUTTONS_FLAGS_FIELD] = settings->headset_hold_volume ? HEADSET_HOLD_VOLUME_BIT : 0;
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {

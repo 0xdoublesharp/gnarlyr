@@ -103,6 +103,36 @@ descriptor. The release assets `en.pack` and `language-catalog.json` provide
 the English reference pack, string layout, and glyph coverage for offline
 validation.
 
+## Button capabilities
+
+Firmware generates `/.gnarlyr/button_caps.bin` on the internal drive during
+startup storage preparation. It refreshes a missing or different record and
+keeps a byte-identical record on subsequent boots. The file describes the
+running firmware's defaults and allowed assignments for `buttons.bin`.
+
+| Bytes | Field |
+|---|---|
+| 0–3 | Magic `DSBC` |
+| 4 | Capability format version, 1 |
+| 5 | Native `DSBT` format version, 1 |
+| 6 | Native button file size, 32 bytes |
+| 7 | Control count, 11 |
+| 8–31 | ASCII build from `hal_system_version()`, zero-padded to 24 bytes |
+| 32–75 | Eleven four-byte control rows in ID order |
+| 76–79 | FNV-1a checksum of bytes 0–75, u32 little-endian |
+
+Each row contains the control ID, its encoded default, and a little-endian u16
+mask. Bit N allows action N. IDs 0–7 are Vol+ tap, Vol+ hold, Vol− tap, Vol− hold,
+Play tap, Play hold, Menu tap, and Menu hold. IDs 8 and 9 are Play + Vol and
+Menu + Vol. ID 10 is the inline headset volume hold mode, where 0 skips tracks
+and 1 repeats volume. The rows use the action values of the native button
+file, including value 0 for Default on button and chord rows.
+
+The build must fit the continuity record's 16-byte name field. Editors should
+verify the entire capability record and match its build to the installed
+build before editing. Firmware regenerates the descriptor independently of
+user-state backup and restore, which preserve `buttons.bin`.
+
 ## Theme packs: `.gnarlyr/themes/*.gtheme`
 
 Magic `DSTP`, version 2, a 512-byte header, 24-byte image descriptors, an optional style table and indexed or lossless images, with an IEEE CRC-32 at byte 12. The selection file `/.gnarlyr/theme.bin` is a pair of `DSTS` version 1 store records. Full layout: [theme-format.md](theme-format.md).

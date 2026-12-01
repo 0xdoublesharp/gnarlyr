@@ -249,8 +249,8 @@ static bool decode_current(const uint8_t *bytes, uint32_t length, Settings *sett
 bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *settings)
 {
     if (length != SETTINGS_BUTTONS_FILE_SIZE || bytes[0] != 'D' || bytes[1] != 'S' ||
-        bytes[2] != 'B' || bytes[3] != 'T' || bytes[4] != 1 || bytes[5] != PLAYBACK_BUTTON_COUNT ||
-        !record_sealed(bytes, 28)) {
+        bytes[2] != 'B' || bytes[3] != 'T' || bytes[4] != SETTINGS_BUTTONS_FORMAT_VERSION ||
+        bytes[5] != PLAYBACK_BUTTON_COUNT || !record_sealed(bytes, 28)) {
         return false;
     }
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {

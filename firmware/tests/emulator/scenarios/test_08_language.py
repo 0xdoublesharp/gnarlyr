@@ -117,6 +117,40 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(fresh.fat().read(path), current.fat().read(path))
         self.assert_only_the_user_volume_changed(fresh)
 
+    def test_button_capabilities_are_refreshed_from_the_running_image(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.session import repack
+        tag = "ca912345"
+
+        def set_tag(data, base):
+            start = base + make_image.BUILD_TAG_OFFSET
+            data[start:start + make_image.TEXT_FIELD_SIZE] = make_image.text_field(tag, "build tag")
+
+        image = repack(self.image, set_tag)
+        folder = IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(folder)
+        mark_build = f"{IDENTITY.version}-{tag}".encode("ascii")
+        mark = struct.pack("<I4B16s", lang_pack.fnv(mark_build), 1, 0, 0, 0, mark_build)
+        volume.add_file("continuity.bin", mark, directory=folder)
+        volume.add_file("button_caps.bin", b"stale descriptor", directory=folder)
+        card = self.with_card()
+        session, _ = self.started_session(
+            image=image, volume=volume, prepare=lambda session: card.insert(session.machine))
+        path = f"/{folder}/button_caps.bin"
+        record = session.fat().read(path)
+        self.assertFalse(card.fat().exists(path))
+        self.assertEqual(len(record), 80)
+        self.assertEqual(struct.unpack_from("<4s4B24s", record),
+                         (b"DSBC", 1, 1, 32, 11, mark_build.ljust(24, b"\0")))
+        self.assertEqual(record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
+        expected = [(control, 0, mask) for control, mask in
+                    enumerate([0x1FFF] * 8 + [0x001F] * 2 + [0x0003])]
+        self.assertEqual(list(struct.iter_unpack("<BBH", record[32:76])), expected)
+        self.assertEqual(struct.unpack_from("<I", record, 76)[0], lang_pack.fnv(record[:76]))
+        self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
     def test_refreshing_languages_leaves_loaded_audio_processing_intact(self):
         from unicorn import UC_HOOK_MEM_WRITE
         from unicorn.arm_const import UC_ARM_REG_LR

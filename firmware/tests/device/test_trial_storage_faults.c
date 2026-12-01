@@ -3,6 +3,7 @@
 #include "app/app.h"
 #include "bluetooth_store.h"
 #include "board.h"
+#include "button_caps.h"
 #include "card_files.h"
 #include "check.h"
 #include "device/slot_copy.h"
@@ -250,6 +251,12 @@ FatVolume *board_route_volume(const char **path)
 }
 
 void language_descriptor_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
+void button_caps_refresh(const UserStateIo *io, const char *build)
 {
     (void)io;
     (void)build;
