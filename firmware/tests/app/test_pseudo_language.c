@@ -562,13 +562,14 @@ static void walk_now_playing(void)
     tap(KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
-    down(QUICK_BRIGHTNESS_ROW);
+    int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;
+    down(brightness_row);
     tap(KEY_PLAY);
     show_titled("Quick Settings brightness", STR_BRIGHTNESS);
     down(1);
     show("another Quick Settings brightness");
     back(1);
-    up(QUICK_BRIGHTNESS_ROW);
+    up(brightness_row);
     tap(KEY_PLAY);
     show_titled("Up Next", STR_UP_NEXT);
 }
