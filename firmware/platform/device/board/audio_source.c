@@ -48,6 +48,7 @@ typedef struct AudioSourceState {
     uint32_t read_us_pending;
     SourceKind kind;
     bool unknown_format;
+    bool preopened;
 } AudioSourceState;
 
 static AudioSourceState source;
@@ -64,7 +65,9 @@ static bool read_file(void *context, uint32_t offset, void *buffer, uint32_t len
 static bool open_file(void *context, const char *path, FlacInput *input)
 {
     (void)context;
-    if (!hal_file_open(&source.file, path)) {
+    if (source.preopened) {
+        source.preopened = false;
+    } else if (!hal_file_open(&source.file, path)) {
         return false;
     }
     *input = (FlacInput){.read = read_file, .context = &source.file, .size = source.file.size};
@@ -74,7 +77,15 @@ static bool open_file(void *context, const char *path, FlacInput *input)
 CORE_COLD static void close_file(void *context)
 {
     (void)context;
+    source.preopened = false;
     hal_file_close(&source.file);
+}
+
+CORE_COLD static void close_preopened(void)
+{
+    if (source.preopened) {
+        close_file(NULL);
+    }
 }
 
 static bool same_bytes(const uint8_t *first, const uint8_t *second)
@@ -116,13 +127,14 @@ CORE_COLD static SourceKind kind_of(const char *path)
         {{'M', 'A', 'C', ' '}, SOURCE_APE},
     };
     FlacInput input;
+    close_preopened();
     if (!open_file(NULL, path, &input)) {
         return SOURCE_FLAC;
     }
     uint8_t magic[SNIFF_BYTES];
     bool read = input.size >= SNIFF_BYTES && input.read(input.context, 0, magic, sizeof magic);
     bool flac = !read || id3_flac(input, magic);
-    close_file(NULL);
+    source.preopened = true;
     if (flac) {
         return SOURCE_FLAC;
     }
@@ -165,6 +177,7 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
     source.unknown_format = source.kind == SOURCE_UNKNOWN;
     source.core1.unsupported = false;
     if (source.unknown_format || !board_audio_process_prepare()) {
+        close_preopened();
         return false;
     }
     if (source.kind == SOURCE_WAV) {
@@ -180,11 +193,14 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
         board_audio_set_using_core1(started);
         source.core1.clock_mhz = hal_system_clock_mhz();
         if (!started) {
+            close_preopened();
             return false;
         }
     }
     AudioSource active = chosen_source();
-    return active.open(active.context, path, start_ms, track);
+    bool opened = active.open(active.context, path, start_ms, track);
+    close_preopened();
+    return opened;
 }
 
 static AudioFrameResult next_chosen(void *context, AudioFrame *frame)

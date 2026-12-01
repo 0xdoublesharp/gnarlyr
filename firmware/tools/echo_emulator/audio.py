@@ -113,6 +113,7 @@ class AudioPath:
         machine.hook_symbol("board_core1_start_stream", self.note_program)
         for name in ("core1_power_up", "core1_hold", "core1_prepare"):
             machine.stub_symbol(name, lambda machine: 0)
+        machine.stub_symbol("core1_warm_reset", self.stop_core1)
         machine.stub_symbol("core1_run", self.start_core1)
         machine.stub_symbol("core1_stop", self.stop_core1)
         machine.hook_symbol("dac_set_muted", self.note_mute)

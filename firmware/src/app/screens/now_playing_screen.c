@@ -389,6 +389,8 @@ static void load_track_cover(CoverCache *cache, uint16_t track)
                          (cache->full_state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));
 }
 
+static bool styled(const NowPlayingScreen *now_playing);
+
 static void update(void *context, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
@@ -402,7 +404,8 @@ static void update(void *context, uint32_t now_ms)
         now_playing->flip_prompted = true;
         now_playing->destination = now_playing->config.flip;
     }
-    if (now_playing->config.covers != NULL && now_playing->status.has_track) {
+    if (now_playing->config.covers != NULL && now_playing->status.has_track &&
+        !styled(now_playing)) {
         if (now_playing->album_index == LIBRARY_NONE) {
             load_track_cover(now_playing->config.covers, now_playing->text_track);
         } else {

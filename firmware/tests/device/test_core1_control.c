@@ -303,6 +303,23 @@ static void stop_reports_a_domain_that_stays_on(void)
     CHECK_EQUAL(CORE1_NO_STOP, core1_stop(&BUS));
 }
 
+static void warm_reset_resets_clocks_and_peripherals_without_delays_or_power_cycling(void)
+{
+    reset_fake();
+    fake.pmu_power = 0;
+    core1_warm_reset(&BUS, 200, 2);
+    CHECK_EQUAL(0u, fake.pmu_power);
+    CHECK_EQUAL(1u, fake.now_ms);
+    static const Op expected[] = {
+        {true, CORE1_RUN_RESET, 0x00040004u}, {true, 0x401800C8u, 0x00070007u},
+        {true, 0x401800C4u, 0x40004000u},     {true, GRF_SPEED, 0xC0000000u},
+        {true, 0x40180014u, 0xF7001000u},     {true, 0x401800C4u, 0x40000000u},
+        {true, 0x401800C8u, 0x00070000u},     {true, MAILBOX_B2A_STATUS, 0xFu},
+        {true, MAILBOX_B2A_ENABLE, 0xFu},
+    };
+    CHECK(writes_in_order(expected, (int)(sizeof expected / sizeof expected[0])));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -320,6 +337,7 @@ int main(void)
         TEST_CASE(stop_holds_core_1_and_powers_the_domain_down),
         TEST_CASE(park_holds_core_1_and_stops_its_clocks_without_touching_the_domain_power),
         TEST_CASE(stop_reports_a_domain_that_stays_on),
+        TEST_CASE(warm_reset_resets_clocks_and_peripherals_without_delays_or_power_cycling),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

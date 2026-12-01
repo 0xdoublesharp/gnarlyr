@@ -56,7 +56,7 @@ NAMED = re.compile(r"\bSTR_[A-Z0-9_]+\b")
 RUN_BASE = re.compile(r"\b(STR_[A-Z0-9_]+)\s*\+")
 CMAKE_LIST = re.compile(r"\b(?:set|list)\(\s*(?:APPEND\s+)?(ECHO_SCREEN_MODULE\w*)\s+([^)]*)\)")
 CMAKE_VARIABLE = re.compile(r"\$\{(\w+)\}")
-MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*,")
+MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*(?:,|(?=\s*\}))")
 LIST_PREFIX = "ECHO_SCREEN_MODULE_SOURCES_"
 SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES")
 
