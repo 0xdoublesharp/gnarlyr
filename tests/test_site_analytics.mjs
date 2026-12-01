@@ -547,7 +547,7 @@ test('the language builder reports downloaded packs and verified official import
   await new Promise((resolve) => setImmediate(resolve));
   expectEvents(session, [downloadEvent], '/languages.html');
 
-  digest = Buffer.from('863a013cd3f066d7d0fe98bb8477bb71c3a5fc5a48b46731c8531b922d5c197d', 'hex');
+  digest = Buffer.from('ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e', 'hex');
   await fields.get('pack-file').emit('change', { target: { files: [file] } });
   fields.get('edit-pack').emit('click');
   await new Promise((resolve) => setImmediate(resolve));
