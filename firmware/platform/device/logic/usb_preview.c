@@ -1,6 +1,7 @@
 #include "device/usb_preview.h"
 
 #include "core/deadline.h"
+#include "core/seam.h"
 
 enum {
     VERSION = 1,
@@ -85,7 +86,7 @@ void usb_preview_report(const UsbPreview *preview, uint8_t report[USB_PREVIEW_RE
     report[3] = preview->token != 0 ? preview->applied_sequence : 0;
 }
 
-uint8_t usb_preview_apply(UsbPreview *preview)
+CORE_SEAM uint8_t usb_preview_apply(UsbPreview *preview)
 {
     preview->applied_sequence = preview->accepted_sequence;
     if (preview->applied == preview->desired) {

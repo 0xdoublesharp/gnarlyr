@@ -792,7 +792,8 @@ static UsbSessionEnd serve(void)
         board_display_service();
         watch_speed(now);
         UsbSessionEnd end = ended(watch.state);
-        if (port->device.preview.baseline != 0) {
+        const UsbPreview *preview = &port->device.preview;
+        if (preview->token != 0 || preview->applied != preview->baseline) {
             follow_preview(end == USB_SESSION_NO_HOST && watch.state == USB_LEAVE_SERVING,
                            hal_clock_milliseconds());
         }

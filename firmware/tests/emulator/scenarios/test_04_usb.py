@@ -211,6 +211,11 @@ class EchoImageTest(EchoImageHarness):
         self.assert_preview(machine, host, PREVIEW_BASELINE)
         self.assert_brightness(machine, 46)
         self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+        polls = machine.trace("usb_poll")
+        applications = machine.trace("usb_preview_apply")
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(polls) >= 32, until_ms=machine.milliseconds() + 500))
+        self.assertEqual(0, len(applications), f"Preview applied during {len(polls)} idle polls")
         self.assert_healthy(session)
 
     def test_storage_usb_preview_expires_and_rolls_back_on_unplug(self):
