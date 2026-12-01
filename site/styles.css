@@ -1779,6 +1779,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-table [data-score="unknown"] { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--line) 8px 9px); }
 .comparison-page .comparison-table details { margin: 0; border: 0; background: none; }
 .comparison-table summary { min-height: 44px; display: flex; align-items: baseline; gap: 6px; padding: 10px 9px; font-size: inherit; cursor: pointer; }
+.comparison-unknown { display: flex; align-items: baseline; gap: 6px; padding: 10px 9px; }
 .comparison-table summary::after { position: static; flex: none; content: "+"; margin-left: auto; color: var(--muted); font: inherit; }
 .comparison-table details[open] > summary::after { content: "−"; }
 .comparison-table summary:focus-visible { outline-offset: -3px; }
@@ -1792,6 +1793,18 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-page .comparison-reference { padding: 10px 0; }
 .comparison-reference summary { cursor: pointer; }
 
+@media (min-width: 1001px) {
+  .comparison-frame.comparison-wide { overflow-x: auto; }
+  .comparison-wide .comparison-table { min-width: calc(12rem + 8rem * var(--comparison-columns, 17)); }
+  .comparison-wide .comparison-table thead th:first-child { width: 12rem; left: 0; }
+  .comparison-wide .comparison-table th[scope="row"] {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--surface);
+  }
+}
+
 @media (max-width: 1000px) {
   .comparison-table, .comparison-table tbody { display: block; }
   .comparison-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1803,6 +1816,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .comparison-player-name { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; font-weight: 700; }
   .comparison-table [data-player="gnarlyr"] .comparison-player-name { color: var(--mint); }
   .comparison-table td summary { padding: 5px 0; }
+  .comparison-unknown { padding: 5px 0; }
   .comparison-table td details p { padding-inline: 0; }
 }
 
