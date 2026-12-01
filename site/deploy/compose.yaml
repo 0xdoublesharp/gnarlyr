@@ -1,7 +1,7 @@
 # Content publication changes /site/current; nginx remains running.
 services:
   web:
-    image: nginxinc/nginx-unprivileged:1.28.2-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
+    image: ghcr.io/nginx/nginx-unprivileged:1.31.10-alpine@sha256:2f67b750ab262c5821e067286dd0dc1adaee0ee8418fbe4956e751ac614b668a
     user: '101:101'
     entrypoint: [nginx]
     command: [-c, /etc/gnarlyr/nginx.conf, -g, 'daemon off;']
