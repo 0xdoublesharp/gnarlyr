@@ -35,13 +35,14 @@ static uint32_t force_start(const UsbLeave *leave)
 static void serving(UsbLeave *leave, UsbLeaveNow now)
 {
     if (held_for(leave, leave->pressed_ms, USB_LEAVE_HOLD_MS, now.now_ms)) {
-        enter(leave, now.quiet ? USB_LEAVE_REMOVING : USB_LEAVE_WAITING, now.now_ms);
+        enter(leave, now.quiet && !now.mounted ? USB_LEAVE_REMOVING : USB_LEAVE_WAITING,
+              now.now_ms);
     }
 }
 
 static void waiting(UsbLeave *leave, UsbLeaveNow now)
 {
-    if (now.quiet) {
+    if (now.quiet && !now.mounted) {
         enter(leave, USB_LEAVE_REMOVING, now.now_ms);
     } else if (held_for(leave, force_start(leave), USB_LEAVE_FORCE_MS, now.now_ms)) {
         enter(leave, USB_LEAVE_FORCED, now.now_ms);

@@ -340,14 +340,18 @@ static bool scene_follow(UsbLeaveState state, uint32_t now_ms)
 {
     uint8_t previous_state = scene->state;
     bool previous_holding = scene->holding;
+    bool previous_eject = scene->waiting_for_eject;
     bool previous_speed = scene->high_speed;
     bool previous_fallback = scene->fell_back;
     scene->state = traffic_state(state, now_ms);
     scene->holding = usb_leave_holding(&leave);
+    scene->waiting_for_eject = state == USB_LEAVE_WAITING && msc_left_mounted(&msc) != 0;
+    scene->nudge = scene->nudge && traffic(scene->state);
     scene->high_speed = port->device.speed == USB_SPEED_HIGH;
     scene->fell_back = shared->high_speed_failed;
     bool changed = !same_layout(previous_state, scene->state) ||
                    (previous_holding != scene->holding && scene->state == USB_SCENE_WAITING) ||
+                   previous_eject != scene->waiting_for_eject ||
                    previous_speed != scene->high_speed || previous_fallback != scene->fell_back;
     for (uint8_t lun = 0; lun < USB_SCENE_DRIVES; lun++) {
         UsbSceneDrive *drive = &scene->drives[lun];
@@ -448,7 +452,8 @@ static UsbLeaveState follow_leave(uint32_t now_ms)
     usb_activity_follow(&activity, stats, now_ms);
     UsbLeaveNow now = {.now_ms = now_ms,
                        .quiet = usb_activity_quiet(&activity, now_ms),
-                       .refused = stats->writes_after_eject != refused_before};
+                       .refused = stats->writes_after_eject != refused_before,
+                       .mounted = msc_left_mounted(&msc) != 0};
     UsbLeaveState before = (UsbLeaveState)leave.state;
     UsbLeaveState state = usb_leave_step(&leave, now);
     if (before != USB_LEAVE_REMOVING && state == USB_LEAVE_REMOVING) {
@@ -494,14 +499,11 @@ static void refresh(UsbErrors *shown, HalBattery *shown_battery)
 
 static UsbSessionEnd ended(UsbLeaveState state)
 {
-    if (state == USB_LEAVE_FORCED) {
-        return USB_SESSION_STOPPED;
-    }
     if (state == USB_LEAVE_EJECTED || msc_finished(&msc)) {
         finish_last_reply();
         return USB_SESSION_EJECTED;
     }
-    return USB_SESSION_NO_HOST;
+    return state == USB_LEAVE_FORCED ? USB_SESSION_STOPPED : USB_SESSION_NO_HOST;
 }
 
 static bool drives_changed(const MscStats *stats)

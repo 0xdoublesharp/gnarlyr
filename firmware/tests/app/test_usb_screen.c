@@ -37,7 +37,7 @@ enum {
     DAC_RATE = 44100,
     STORAGE_DETAIL_PAGES = 2,
     DAC_DETAIL_PAGES = 2,
-    VARIANTS = 26,
+    VARIANTS = 27,
     CARD_256_GB_SECTORS = 500000000,
     CARD_LONG_FREE_SECTORS = 461718750,
     CARD_SHORT_FREE_SECTORS = 2343750
@@ -244,6 +244,10 @@ static int variants(Variant *list)
         list[count++] = (Variant){storage_status(STORAGE[index].detail),
                                   storage_scene(STORAGE[index].state), STORAGE[index].name};
     }
+    UsbScene waiting = storage_scene(USB_SCENE_WAITING);
+    waiting.waiting_for_eject = true;
+    waiting.drives[0].state = USB_SCENE_DRIVE_EJECTED;
+    list[count++] = (Variant){storage_status(STR_USB_KEEP_HOLDING), waiting, "storage-eject-first"};
     list[count] = list[1];
     list[count].scene.drives[1].state = USB_SCENE_DRIVE_EJECTED;
     list[count++].name = "storage-card-ejected";
@@ -346,6 +350,10 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
         if (overview || !traffic) {
             CHECK(saw(i18n_text(traffic ? STR_USB_STAT_INTERNAL : STR_POWER_INTERNAL)));
         }
+    }
+    if (scene->waiting_for_eject) {
+        CHECK(saw_start(i18n_text(STR_USB_EJECT_FIRST)));
+        CHECK(saw(i18n_text(STR_USB_CARD)));
     }
     if (variant->scene.state == USB_SCENE_DAC_PLAYING && variant->scene.menu == NULL && overview) {
         CHECK(saw(i18n_text(STR_PLAYING)));

@@ -326,6 +326,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_USB_STATE_READING] = "Reading...",
     [STR_USB_STATE_WRITING] = "Copying...",
     [STR_USB_STATE_WAITING] = "Still writing...",
+    [STR_USB_EJECT_FIRST] = "Eject on computer",
     [STR_USB_STATE_LEAVING] = "Disconnecting...",
     [STR_USB_STOPPED] = "Disconnected too soon",
     [STR_USB_WAITING_HINT] = "Hold Back 3 s to stop now",

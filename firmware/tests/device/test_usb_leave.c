@@ -24,6 +24,31 @@ static void holding_back_while_the_host_is_quiet_removes_the_media(void)
     CHECK_EQUAL(USB_LEAVE_REMOVING, step(1000 + USB_LEAVE_HOLD_MS, true));
 }
 
+static void an_idle_mounted_drive_requires_the_full_forced_hold(void)
+{
+    leave = (UsbLeave){0};
+    usb_leave_key(&leave, true, 0);
+    UsbLeaveNow now = {.now_ms = USB_LEAVE_HOLD_MS, .quiet = true, .mounted = true};
+    CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
+    now.now_ms += USB_LEAVE_FORCE_MS - 1;
+    CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
+    now.now_ms++;
+    CHECK_EQUAL(USB_LEAVE_FORCED, usb_leave_step(&leave, now));
+}
+
+static void releasing_back_leaves_mounted_drives_available_for_host_eject(void)
+{
+    leave = (UsbLeave){0};
+    usb_leave_key(&leave, true, 0);
+    UsbLeaveNow now = {.now_ms = USB_LEAVE_HOLD_MS, .quiet = true, .mounted = true};
+    CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
+    usb_leave_key(&leave, false, now.now_ms + 1);
+    now.now_ms += USB_LEAVE_FORCE_MS + 100;
+    CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
+    now.mounted = false;
+    CHECK_EQUAL(USB_LEAVE_REMOVING, usb_leave_step(&leave, now));
+}
+
 static void after_the_grace_period_the_session_ends_as_an_eject(void)
 {
     leave = (UsbLeave){0};
@@ -115,6 +140,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_short_press_of_back_keeps_serving),
         TEST_CASE(holding_back_while_the_host_is_quiet_removes_the_media),
+        TEST_CASE(an_idle_mounted_drive_requires_the_full_forced_hold),
+        TEST_CASE(releasing_back_leaves_mounted_drives_available_for_host_eject),
         TEST_CASE(after_the_grace_period_the_session_ends_as_an_eject),
         TEST_CASE(a_host_that_keeps_reading_cannot_hold_the_grace_period_open),
         TEST_CASE(holding_back_while_the_host_writes_waits_for_it_to_finish),

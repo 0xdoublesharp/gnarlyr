@@ -31,7 +31,6 @@ from echo_image_harness import (
     echo_debug,
     make_image,
     LEAVE_FORCE_HOLD_MS,
-    LEAVE_GRACE_MS,
     LEAVE_HOLD_MS,
     KEY_MENU,
     KEY_NEXT,
@@ -434,32 +433,31 @@ class EchoImageTest(EchoImageHarness):
                                           for row in profile["functions"][:5])))
 
 
-    def test_holding_back_on_a_quiet_host_removes_the_media_and_ends_like_an_eject(self):
+    def test_quiet_mounted_storage_requires_a_forced_hold(self):
         session, machine, _, applied, removed = self.staying_storage_session(quiet=True)
-        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.answer_waits_for_key(4)
+        pressed = self.hold_back(machine, LEAVE_FORCE_HOLD_MS)
+        machine.run(until_ms=pressed + 3000)
+        self.assertEqual(removed, [])
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
         self.assertEqual(self.session_ended(machine), "condition met")
-        ended = machine.milliseconds()
-        self.assertEqual(len(removed), 1)
-        self.assertGreaterEqual(removed[0] - pressed, 1000 - CLOCK_SLACK_MS)
-        self.assertGreaterEqual(ended - removed[0], LEAVE_GRACE_MS - CLOCK_SLACK_MS)
-        self.assertEqual(applied, [1])
-        self.assertNotIn("board_wait_for_key", machine.reached)
+        self.assertGreaterEqual(machine.milliseconds() - pressed, 4000 - CLOCK_SLACK_MS)
+        self.assertEqual(removed, [])
+        self.assertEqual(applied, [0])
+        self.assertIn("board_wait_for_key", machine.reached)
         self.assert_healthy(session)
-        print("\n[player-side disconnect] media removed %d ms after Back, session ended %d ms "
-              "later" % (removed[0] - pressed, ended - removed[0]))
 
-    def test_a_disconnect_while_the_computer_writes_waits_for_it_to_finish(self):
+    def test_a_short_hold_keeps_mounted_storage_available_after_writes_stop(self):
         session, machine, state, applied, removed = self.staying_storage_session(quiet=False)
         self.hold_back(machine, LEAVE_HOLD_MS)
         machine.run(until_ms=machine.milliseconds() + 3000)
         self.assertEqual(removed, [])
         self.assertNotIn("usb_session_storage_changed", machine.reached)
-        quiet_at = machine.milliseconds()
         state["quiet"] = True
-        self.assertEqual(self.session_ended(machine), "condition met")
-        self.assertEqual(len(removed), 1)
-        self.assertLess(removed[0] - quiet_at, 50)
-        self.assertEqual(applied, [1])
+        machine.run(until_ms=machine.milliseconds() + 3000)
+        self.assertEqual(removed, [])
+        self.assertEqual(applied, [])
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
         self.assertNotIn("board_wait_for_key", machine.reached)
         self.assert_healthy(session)
 
@@ -733,6 +731,11 @@ class EchoImageTest(EchoImageHarness):
             self.assertNotEqual(scsi.test_unit_ready(0)[0], 0)
             scsi.request_sense(0)
         self.assertEqual((keys, removed), ([], []))
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=pressed + LEAVE_HOLD_MS + 500)
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
+        self.assertEqual(removed, [])
+        self.assertEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
         self.assertEqual(scsi.eject(CARD_LUN)[0], 0)
         self.assertEqual(machine.run(until=lambda: "usb_session_storage_changed" in machine.reached,
                                      until_ms=machine.milliseconds() + 2000), "condition met")

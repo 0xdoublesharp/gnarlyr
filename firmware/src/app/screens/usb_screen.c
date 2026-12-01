@@ -484,6 +484,9 @@ static void draw_cassette(const UsbPainter *painter)
 
 static StringId state_text(const UsbScene *scene)
 {
+    if (scene->waiting_for_eject) {
+        return STR_USB_EJECT_FIRST;
+    }
     static const StringId TEXTS[] = {
         [USB_SCENE_STARTING] = STR_POWER_CONNECTING,
         [USB_SCENE_CONNECTED] = STR_USB_STATE_CONNECTED,
@@ -503,7 +506,7 @@ int usb_screen_draw_state(const UsbPainter *painter, const char *text)
     const Theme *theme = painter->theme;
     const UsbScene *scene = painter->scene;
     Rect area = painter->layout.state;
-    const Font *font = theme->fonts.title;
+    const Font *font = scene->waiting_for_eject ? theme->fonts.small : theme->fonts.title;
     int line = font_line_height(font);
     int lamp = larger(4, line / LAMP_DIVISOR);
     int indent = lamp + theme->metrics.padding / 2;
