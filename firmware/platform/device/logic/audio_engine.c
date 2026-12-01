@@ -988,12 +988,15 @@ AudioEngineStatus audio_engine_status(const AudioEngine *engine)
         }
         consumed = engine->pregap_start;
     }
-    uint64_t input = (uint64_t)(consumed - segment->start + segment->skipped) * segment->speed;
+    uint32_t frames = consumed - segment->start + segment->skipped;
+    uint64_t input = (uint64_t)frames * segment->speed;
     uint32_t rate = segment->track.stream.sample_rate;
-    uint32_t sample =
-        segment->base_sample +
-        (segment->rate == 0 ? 0
-                            : (uint32_t)(input * rate / ((uint64_t)segment->rate * UNITY_SPEED)));
+    uint32_t sample = segment->base_sample;
+    if (segment->rate != 0) {
+        sample += segment->rate == rate && segment->speed == UNITY_SPEED
+                      ? frames
+                      : (uint32_t)(input * rate / ((uint64_t)segment->rate * UNITY_SPEED));
+    }
     if (engine->repeat_state == 2 && sample >= engine->repeat_a) {
         sample =
             engine->repeat_a + (sample - engine->repeat_a) % (engine->repeat_b - engine->repeat_a);
