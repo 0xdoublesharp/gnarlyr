@@ -13,14 +13,19 @@ enum {
     ROW_BYTES = 4,
     CONTROL_COUNT = PLAYBACK_BUTTON_COUNT + 3,
     SEAL_AT = ROWS_AT + ROW_BYTES * CONTROL_COUNT,
-    CAPS_BYTES = SEAL_AT + RECORD_SEAL_BYTES
+    CAPS_BYTES = SEAL_AT + RECORD_SEAL_BYTES,
+    DISC_SEAL_AT = 28,
+    DISC_CAPS_BYTES = DISC_SEAL_AT + RECORD_SEAL_BYTES
 };
 
 _Static_assert(CAPS_BYTES == 80, "button capabilities version 1 is 80 bytes");
+_Static_assert(DISC_CAPS_BYTES == 32, "disc capabilities version 1 is 32 bytes");
+_Static_assert(USER_STATE_BUILD_BYTES == 16, "disc capability build occupies 16 bytes");
 _Static_assert(USER_STATE_BUILD_BYTES <= ROWS_AT - BUILD_AT, "build fits the capability record");
 _Static_assert(BUTTON_ACTION_COUNT <= 16 && BUTTON_CHORD_COUNT <= 16, "action masks fit u16");
 
 static const UserStatePlace PLACE = {USER_STATE_INTERNAL, USER_STATE_FOLDER "button_caps.bin"};
+static const UserStatePlace DISC_PLACE = {USER_STATE_INTERNAL, USER_STATE_FOLDER "disc_caps.bin"};
 
 static bool digit(char ch)
 {
@@ -105,6 +110,20 @@ static void encode_controls(uint8_t *record)
     encode_row(record, CONTROL_COUNT - 1, defaults.headset_hold_volume, 2);
 }
 
+static void refresh(const UserStateIo *io, const UserStatePlace *place, uint8_t *bytes,
+                    uint32_t length)
+{
+    record_seal(bytes, length - RECORD_SEAL_BYTES);
+    bool sized = io->size(io->context, place) == length;
+    UserStateChunk current = {0, io->buffer, length};
+    if (sized && io->read(io->context, place, current) && memcmp(io->buffer, bytes, length) == 0) {
+        return;
+    }
+    if (sized || io->create(io->context, place, length)) {
+        (void)io->write(io->context, place, (UserStateChunk){0, bytes, length});
+    }
+}
+
 void button_caps_refresh(const UserStateIo *io, const char *build)
 {
     uint32_t length = build_length(build);
@@ -121,14 +140,16 @@ void button_caps_refresh(const UserStateIo *io, const char *build)
                                  CONTROL_COUNT};
     memcpy(bytes + BUILD_AT, build, length);
     encode_controls(bytes);
-    record_seal(bytes, SEAL_AT);
-    bool sized = io->size(io->context, &PLACE) == sizeof bytes;
-    UserStateChunk current = {0, io->buffer, sizeof bytes};
-    if (sized && io->read(io->context, &PLACE, current) &&
-        memcmp(io->buffer, bytes, sizeof bytes) == 0) {
+    refresh(io, &PLACE, bytes, sizeof bytes);
+}
+
+void disc_caps_refresh(const UserStateIo *io, const char *build)
+{
+    uint32_t length = build_length(build);
+    if (length == 0 || io->buffer_bytes < DISC_CAPS_BYTES) {
         return;
     }
-    if (sized || io->create(io->context, &PLACE, sizeof bytes)) {
-        (void)io->write(io->context, &PLACE, (UserStateChunk){0, bytes, sizeof bytes});
-    }
+    uint8_t bytes[DISC_CAPS_BYTES] = {'D', 'S', 'C', 'P', 1, 3, 99, 3};
+    memcpy(bytes + BUILD_AT, build, length);
+    refresh(io, &DISC_PLACE, bytes, sizeof bytes);
 }

@@ -3,6 +3,10 @@
 
 static void bind(AppScreens *screens)
 {
+    const AppScreensContext *context = &screens->context;
+    lyrics_screen_init(
+        &screens->modules.format.lyrics,
+        (LyricsScreenConfig){context->player, &context->store->library, context->theme});
     CardFormatConfig config = {.player = screens->context.player,
                                .theme = screens->context.theme,
                                .notice = app_show_notice,

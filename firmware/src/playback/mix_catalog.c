@@ -15,15 +15,18 @@ enum {
 };
 
 static const StoreKind KIND = {.magic = {'D', 'S', 'M', 'C'}, .version = 1};
+static const StoreKind DISC_KIND = {.magic = {'D', 'S', 'C', 'D'}, .version = 1};
 
 typedef struct Request {
-    const StoreFile *file;
+    const MixCatalog *catalog;
     const uint32_t *older_than;
 } Request;
 
-static StoreSlot slot_of(const StoreFile *file, uint8_t bank)
+static StoreSlot slot_of(const MixCatalog *catalog, uint8_t bank)
 {
-    return (StoreSlot){.file = file, .kind = &KIND, .offset = (uint32_t)bank * MIX_BANK_BYTES};
+    return (StoreSlot){.file = &catalog->file,
+                       .kind = catalog->disc ? &DISC_KIND : &KIND,
+                       .offset = (uint32_t)bank * MIX_BANK_BYTES};
 }
 
 static bool file_valid(const StoreFile *file)
@@ -53,11 +56,20 @@ static bool size_valid(const MixEntry *entry)
     return entry->bytes >= count * MIX_RECORD_MIN && entry->bytes <= count * MIX_RECORD_MAX;
 }
 
-static bool entry_valid(const MixEntry *entry)
+static bool entry_valid(const MixEntry *entry, bool disc)
 {
     if (!entry->active) {
         return entry->name[0] == 0 && entry->count == 0 && entry->bytes == 0 &&
-               entry->file_bank == 0 && entry->side_minutes == 0 && entry->side_a_count == 0;
+               entry->file_bank == 0 && entry->side_minutes == 0 && entry->side_a_count == 0 &&
+               entry->flags == 0;
+    }
+    if (!name_valid(entry->name) || entry->file_bank > 1 || !size_valid(entry)) {
+        return false;
+    }
+    if (disc) {
+        return entry->side_a_count == 0 && (entry->flags & ~MIX_DISC_FLAGS) == 0 &&
+               entry->count != 0 && entry->count <= MIX_DISC_TRACKS &&
+               (entry->side_minutes == 74 || entry->side_minutes == 80);
     }
     bool sides = entry->side_minutes == 0
                      ? entry->side_a_count == 0
@@ -65,7 +77,7 @@ static bool entry_valid(const MixEntry *entry)
                            entry->side_a_count <= entry->count &&
                            entry->side_a_count <= CASSETTE_SIDE_CAPACITY &&
                            entry->count - entry->side_a_count <= CASSETTE_SIDE_CAPACITY;
-    return name_valid(entry->name) && entry->file_bank <= 1 && size_valid(entry) && sides;
+    return sides && entry->flags == 0;
 }
 
 static void encode_entry(const MixEntry *entry, uint8_t *bytes)
@@ -83,9 +95,10 @@ static void encode_entry(const MixEntry *entry, uint8_t *bytes)
     store_put32(bytes + BYTES_FIELD, entry->bytes);
     store_put16(bytes + RESERVED_FIELD, entry->side_a_count);
     bytes[RESERVED_FIELD + 2] = entry->side_minutes;
+    bytes[RESERVED_FIELD + 3] = entry->flags;
 }
 
-static bool decode_entry(const uint8_t *bytes, MixEntry *entry)
+static bool decode_entry(const uint8_t *bytes, MixEntry *entry, bool disc)
 {
     *entry = (MixEntry){.generation = store_get32(bytes + GENERATION_FIELD),
                         .bytes = store_get32(bytes + BYTES_FIELD),
@@ -93,11 +106,12 @@ static bool decode_entry(const uint8_t *bytes, MixEntry *entry)
                         .file_bank = bytes[BANK_FIELD],
                         .active = bytes[ACTIVE_FIELD] == 1,
                         .side_a_count = store_get16(bytes + RESERVED_FIELD),
-                        .side_minutes = bytes[RESERVED_FIELD + 2]};
+                        .side_minutes = bytes[RESERVED_FIELD + 2],
+                        .flags = bytes[RESERVED_FIELD + 3]};
     for (int index = 0; index < MIX_NAME_BYTES; index++) {
         entry->name[index] = (char)bytes[index];
     }
-    return bytes[ACTIVE_FIELD] <= 1 && bytes[RESERVED_FIELD + 3] == 0 && entry_valid(entry);
+    return bytes[ACTIVE_FIELD] <= 1 && entry_valid(entry, disc);
 }
 
 static uint32_t payload_offset(uint8_t bank, uint32_t position)
@@ -105,20 +119,20 @@ static uint32_t payload_offset(uint8_t bank, uint32_t position)
     return (uint32_t)bank * MIX_BANK_BYTES + STORE_BLOCK_BYTES + position;
 }
 
-static StoreLoad read_entry(const StoreFile *file, uint8_t bank, uint16_t slot, MixEntry *entry)
+static StoreLoad read_entry(const MixCatalog *catalog, uint8_t bank, uint16_t slot, MixEntry *entry)
 {
     uint8_t bytes[MIX_ENTRY_BYTES];
     uint32_t offset = payload_offset(bank, (uint32_t)slot * MIX_ENTRY_BYTES);
-    if (!store_file_read(file, offset, bytes, sizeof bytes)) {
+    if (!store_file_read(&catalog->file, offset, bytes, sizeof bytes)) {
         return STORE_UNREADABLE;
     }
-    return decode_entry(bytes, entry) ? STORE_READY : STORE_CORRUPT;
+    return decode_entry(bytes, entry, catalog->disc) ? STORE_READY : STORE_CORRUPT;
 }
 
-static StoreLoad check_hash(const StoreFile *file, uint8_t bank, const StoreHeader *header)
+static StoreLoad check_hash(const MixCatalog *catalog, uint8_t bank, const StoreHeader *header)
 {
     uint8_t block[STORE_BLOCK_BYTES];
-    StoreSlot slot = slot_of(file, bank);
+    StoreSlot slot = slot_of(catalog, bank);
     StoreScan scan = store_scan_begin();
     while (scan.position < header->bytes) {
         if (!store_scan_next(&slot, &scan, header->bytes, block)) {
@@ -137,19 +151,19 @@ static StoreLoad check_bank(void *context, uint8_t bank, const StoreHeader *head
     if (header->count != MIX_CATALOG_SLOTS || header->bytes != MIX_PAYLOAD_BYTES) {
         return STORE_CORRUPT;
     }
-    StoreLoad load = check_hash(request->file, bank, header);
+    StoreLoad load = check_hash(request->catalog, bank, header);
     for (uint16_t slot = 0; slot < MIX_CATALOG_SLOTS && load == STORE_READY; slot++) {
         MixEntry entry;
-        load = read_entry(request->file, bank, slot, &entry);
+        load = read_entry(request->catalog, bank, slot, &entry);
     }
     return load;
 }
 
 static StoreLoad select_bank(MixCatalog *catalog, const uint32_t *older_than)
 {
-    Request request = {.file = &catalog->file, .older_than = older_than};
+    Request request = {.catalog = catalog, .older_than = older_than};
     StorePair pair = {.file = &catalog->file,
-                      .kind = &KIND,
+                      .kind = catalog->disc ? &DISC_KIND : &KIND,
                       .bank_bytes = MIX_BANK_BYTES,
                       .check = check_bank,
                       .context = &request};
@@ -163,12 +177,22 @@ static StoreLoad select_bank(MixCatalog *catalog, const uint32_t *older_than)
     return load;
 }
 
-StoreLoad mix_catalog_open(MixCatalog *catalog, StoreFile file)
+static StoreLoad open_catalog(MixCatalog *catalog, StoreFile file, bool disc)
 {
-    *catalog = (MixCatalog){.file = file};
+    *catalog = (MixCatalog){.file = file, .disc = disc};
     StoreLoad load = file_valid(&file) ? select_bank(catalog, NULL) : STORE_UNREADABLE;
     catalog->needs_reload = store_blocking(load) || load == STORE_CORRUPT;
     return load;
+}
+
+StoreLoad mix_catalog_open(MixCatalog *catalog, StoreFile file)
+{
+    return open_catalog(catalog, file, false);
+}
+
+StoreLoad mix_catalog_open_disc(MixCatalog *catalog, StoreFile file)
+{
+    return open_catalog(catalog, file, true);
 }
 
 StoreLoad mix_catalog_previous(MixCatalog *catalog)
@@ -191,20 +215,20 @@ bool mix_catalog_read(const MixCatalog *catalog, uint16_t slot, MixEntry *entry)
         *entry = (MixEntry){0};
         return true;
     }
-    return read_entry(&catalog->file, catalog->bank, slot, entry) == STORE_READY;
+    return read_entry(catalog, catalog->bank, slot, entry) == STORE_READY;
 }
 
 static StoreLoad load_active(const MixCatalog *catalog, StoreHeader *header)
 {
     uint8_t block[STORE_BLOCK_BYTES];
-    StoreSlot slot = slot_of(&catalog->file, catalog->bank);
+    StoreSlot slot = slot_of(catalog, catalog->bank);
     return store_load(&slot, block, header);
 }
 
 static bool active_intact(const MixCatalog *catalog)
 {
     StoreHeader header;
-    Request request = {.file = &catalog->file};
+    Request request = {.catalog = catalog};
     return load_active(catalog, &header) == STORE_READY &&
            header.generation == catalog->generation &&
            check_bank(&request, catalog->bank, &header) == STORE_READY;
@@ -219,7 +243,7 @@ static bool editable(const MixCatalog *catalog, uint32_t revision)
 bool mix_catalog_begin(MixCatalogJob *job, MixCatalog *catalog, uint32_t revision, MixPatch patch)
 {
     if (!editable(catalog, revision) || patch.slot >= MIX_CATALOG_SLOTS ||
-        !entry_valid(&patch.entry)) {
+        !entry_valid(&patch.entry, catalog->disc)) {
         return false;
     }
     if (catalog->valid && !active_intact(catalog)) {
@@ -266,7 +290,7 @@ StoreResult mix_catalog_step(MixCatalogJob *job)
         return job->write.result;
     }
     MixCatalog *catalog = job->catalog;
-    StoreSlot slot = slot_of(&catalog->file, job->bank);
+    StoreSlot slot = slot_of(catalog, job->bank);
     StoreResult result = store_write_step(&job->write, &slot, (StoreFill){fill_entries, job});
     if (result == STORE_WORKING) {
         return result;

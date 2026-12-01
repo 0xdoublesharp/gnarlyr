@@ -485,7 +485,8 @@ __attribute__((noinline)) static AudioEngineTrack engine_track(const HalAudioTra
                               .end_ms = track->end_ms,
                               .token = track->token,
                               .replay_gain = track->replay_gain,
-                              .fade_ms = track->fade_ms};
+                              .fade_ms = track->fade_ms,
+                              .pregap = track->pregap};
 }
 
 CORE_SEAM CORE_COLD bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms,
@@ -767,6 +768,7 @@ HalAudioStatus hal_audio_status(void)
     return (HalAudioStatus){.state = state_of(status.state),
                             .token = status.token,
                             .position_ms = status.position_ms,
+                            .pregap_ms = (uint16_t)status.pregap_ms,
                             .failed = status.failed,
                             .idle = output_idle(),
                             .format = format_of(status.track)};

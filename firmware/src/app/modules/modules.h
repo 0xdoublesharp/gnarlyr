@@ -19,6 +19,9 @@ typedef struct PlayingModuleEntry {
     Screen *(*artist_strip)(AppScreens *screens, BrowseScreen *browse, BrowseQuery albums);
     bool (*only_album)(const BrowseScreen *browse, BrowseQuery albums, BrowseQuery *album);
     Screen *(*song_actions)(BrowsePool *pool, uint16_t track, const char *name, uint32_t now_ms);
+    void (*update_browse_rows)(BrowseScreen *browse, bool entering);
+    void (*draw_browse_rows)(const BrowseScreen *browse, Canvas *canvas);
+    ScreenAction (*play_browse_item)(BrowseScreen *browse, int index, BrowseItem item);
 } PlayingModuleEntry;
 
 typedef struct ViewsModuleEntry {

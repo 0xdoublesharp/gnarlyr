@@ -8,6 +8,7 @@
 #include "hal/audio.h"
 #include "library/library.h"
 #include "library/library_browse.h"
+#include "playback/mix_catalog.h"
 #include "playback/play_queue.h"
 #include "playback/resume_rewind.h"
 #include "playback/up_next.h"
@@ -134,6 +135,8 @@ typedef struct Player {
     PlayQueue queue;
     PlayerStorage storage;
     CassetteState cassette;
+    DiscState disc;
+    uint32_t disc_ends[DISC_TRACK_CAPACITY];
     PlayerQueueJob editing;
     UpNext up_next;
     uint32_t up_next_revision;
@@ -182,6 +185,11 @@ bool player_play_from(Player *player, PlayerListStart start);
 bool player_use_order(Player *player, const TrackOrder *order, uint16_t position);
 bool player_use_tape(Player *player, const TrackOrder *order, uint16_t position,
                      const CassetteState *cassette);
+bool player_use_disc(Player *player, const TrackOrder *order, const MixEntry *entry, uint16_t slot,
+                     bool shuffle, bool intro);
+DiscPlayback player_disc_status(const Player *player);
+void player_disc_cycle_time(Player *player);
+bool player_disc_continue(Player *player);
 void player_set_resume(Player *player, PlayerResume resume);
 void player_set_rewind(Player *player, bool on);
 void player_jump(Player *player, int32_t delta_ms);

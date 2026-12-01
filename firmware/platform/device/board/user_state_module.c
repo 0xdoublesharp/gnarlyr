@@ -82,6 +82,7 @@ CORE_SEAM void user_state_module_languages(void)
                                            LANGUAGE_BUFFER_BYTES);
         const char *build = hal_system_version();
         button_caps_refresh(&io, build);
+        disc_caps_refresh(&io, build);
         language_descriptor_refresh(&io, build);
     }
 }

@@ -12,11 +12,12 @@ from pathlib import Path
 
 INTERNAL_FILES = ("settings.bin", "buttons.bin", "headphones.bin", "parametric.bin", "theme.bin",
                   "discovery.bin", "eq_slots.bin", "battery_model.bin")
-MUSIC_FILES = ("bluetooth.bin", "session.bin", "order.bin", "mixes.bin", "moments.bin", "listens.bin",
+MUSIC_FILES = ("bluetooth.bin", "session.bin", "order.bin", "mixes.bin", "discs.bin", "moments.bin", "listens.bin",
                "recap.bin", "track_keys.bin", "favorites.bin", "bookmarks.bin", "tags-a.bin", "tags-b.bin",
                "favorite_added.bin", "hidden.bin")
 TAPES = 32
 TAPE_FILES = tuple(f"mix{number:02d}{side}.bin" for number in range(TAPES) for side in "ab")
+DISC_FILES = tuple(f"cd{number:02d}{side}.bin" for number in range(TAPES) for side in "ab")
 MARK_FILE = "continuity.bin"
 MARK_VERSION = 1
 MARK_BYTES = 24
@@ -33,7 +34,7 @@ NO_SLOT = 0xFF
 def catalogue():
     """Every user-state file name with the volume it lives on: internal or music."""
     return ([(name, "internal") for name in INTERNAL_FILES] +
-            [(name, "music") for name in MUSIC_FILES + TAPE_FILES])
+            [(name, "music") for name in MUSIC_FILES + TAPE_FILES + DISC_FILES])
 
 
 def decode_list(data, fnv1a):

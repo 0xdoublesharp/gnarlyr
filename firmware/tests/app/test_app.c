@@ -1189,6 +1189,8 @@ static void holding_back_from_mixtape_name_reaches_home(void)
     CHECK(title_is("Mixtapes"));
     move_down(1);
     tap(KEY_PLAY);
+    CHECK(title_is("Mix format"));
+    tap(KEY_PLAY);
     CHECK(title_is("Mixtape name"));
     hold_back();
     CHECK(title_is("Home"));

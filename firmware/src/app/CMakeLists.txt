@@ -19,6 +19,7 @@ add_library(echo_app STATIC
     discovery_playback.c
     order_publish.c
     order_adopt.c
+    disc_playback_view.c
     path_file.c
     store_file.c
     personal_tags.c
@@ -63,6 +64,7 @@ add_library(echo_app STATIC
     board_layout.c
     board_cover_layout.c
     browse_screen.c
+    browse_view.c
     song_actions.c
     browse_sections.c
     cover_cache.c
@@ -106,6 +108,7 @@ add_library(echo_app STATIC
     modules/views_module.c
     modules/playing_module.c
     modules/stage_module.c
+    screens/discman_now_playing.c
     modules/format_module.c
     artist_album.c
     player.c

@@ -117,7 +117,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(fresh.fat().read(path), current.fat().read(path))
         self.assert_only_the_user_volume_changed(fresh)
 
-    def test_button_capabilities_are_refreshed_from_the_running_image(self):
+    def test_button_and_disc_capabilities_are_refreshed_from_the_running_image(self):
         from echo_emulator.fat_volume import Fat32Volume
         from echo_emulator.session import repack
         tag = "ca912345"
@@ -134,6 +134,7 @@ class EchoImageTest(EchoImageHarness):
         mark = struct.pack("<I4B16s", lang_pack.fnv(mark_build), 1, 0, 0, 0, mark_build)
         volume.add_file("continuity.bin", mark, directory=folder)
         volume.add_file("button_caps.bin", b"stale descriptor", directory=folder)
+        volume.add_file("disc_caps.bin", b"stale descriptor", directory=folder)
         card = self.with_card()
         session, _ = self.started_session(
             image=image, volume=volume, prepare=lambda session: card.insert(session.machine))
@@ -148,6 +149,14 @@ class EchoImageTest(EchoImageHarness):
                     enumerate([0x1FFF] * 8 + [0x001F] * 2 + [0x0003])]
         self.assertEqual(list(struct.iter_unpack("<BBH", record[32:76])), expected)
         self.assertEqual(struct.unpack_from("<I", record, 76)[0], lang_pack.fnv(record[:76]))
+        disc_path = f"/{folder}/disc_caps.bin"
+        disc_record = session.fat().read(disc_path)
+        self.assertFalse(card.fat().exists(disc_path))
+        self.assertEqual(len(disc_record), 32)
+        self.assertEqual(struct.unpack("<4s4B16s4sI", disc_record),
+                         (b"DSCP", 1, 3, 99, 3, mark_build.ljust(16, b"\0"),
+                          bytes(4), lang_pack.fnv(disc_record[:28])))
+        self.assertEqual(disc_record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 

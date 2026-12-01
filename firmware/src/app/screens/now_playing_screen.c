@@ -434,7 +434,8 @@ static NowPlayingStyle style_of(const NowPlayingScreen *now_playing)
 
 static bool styled(const NowPlayingScreen *now_playing)
 {
-    return style_of(now_playing) != NOW_PLAYING_COVER && now_playing->config.cassette_draw != NULL;
+    return now_playing->config.cassette_draw != NULL &&
+           (now_playing->config.disc_view || style_of(now_playing) != NOW_PLAYING_COVER);
 }
 
 static bool staged(const NowPlayingScreen *now_playing)
@@ -861,6 +862,10 @@ static void draw(void *context, Canvas *canvas)
     header_draw(canvas, theme, lift > 0 ? NULL : i18n_text(STR_NOW_PLAYING));
     if (!now_playing->status.has_track) {
         message_draw(canvas, theme, content, i18n_text(STR_NOTHING_PLAYING));
+        return;
+    }
+    if (now_playing->config.disc_view) {
+        now_playing->config.cassette_draw(now_playing, canvas);
         return;
     }
     NowPlayingFrame frame = now_playing_frame(theme, styled(now_playing));

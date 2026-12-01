@@ -99,6 +99,7 @@ typedef struct HalAudioStatus {
     HalAudioState state;
     uint32_t token;
     uint32_t position_ms;
+    uint16_t pregap_ms;
     bool failed;
     bool idle;
     HalAudioFormat format;
@@ -157,6 +158,7 @@ typedef struct HalAudioTrack {
     uint32_t token;
     uint32_t replay_gain;
     uint32_t fade_ms;
+    bool pregap;
 } HalAudioTrack;
 
 typedef struct HalAudioEqualizer {

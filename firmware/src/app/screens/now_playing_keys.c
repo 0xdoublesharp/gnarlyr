@@ -118,7 +118,9 @@ void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand
     uint32_t seek = (uint32_t)command - NOW_PLAYING_SEEK_FORWARD;
     switch (command) {
     case NOW_PLAYING_TOGGLE_PAUSE:
-        player_toggle_pause(player);
+        if (!player_disc_continue(player)) {
+            player_toggle_pause(player);
+        }
         return;
     case NOW_PLAYING_NEXT:
     case NOW_PLAYING_PREVIOUS:

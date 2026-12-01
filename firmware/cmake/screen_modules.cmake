@@ -110,6 +110,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/ui/wire_motion.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_playing
+    src/app/browse_view.c
     src/app/screens/now_playing_screen.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
@@ -140,11 +141,14 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
 )
 set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/board_cover_layout.c
+    src/app/browse_view.c
     src/app/screens/now_playing_screen.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/stage_module.c
     src/app/screens/meter_now_playing.c
+    src/app/screens/discman_now_playing.c
+    src/app/disc_playback_view.c
     src/app/screens/sunset_scene.c
     src/app/screens/sunset_art.c
     src/app/screens/neon_art.c
@@ -221,8 +225,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/screens/charge_rate.c
     src/app/screens/charge_art.c
     src/app/screens/charge_level_text.c
-    src/app/screens/lyrics_screen.c
-    src/library/lyrics.c
     src/app/mixtape_store.c
     src/app/order_adopt.c
     src/app/mixtape_ui.c
@@ -297,6 +299,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
 )
 set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/modules/format_module.c
+    src/app/screens/lyrics_screen.c
+    src/library/lyrics.c
     src/app/screens/card_format_screen.c
     platform/device/board/card_format.c
     platform/device/board/card_info.c

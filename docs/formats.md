@@ -147,6 +147,7 @@ These files use the two-bank 512-byte block of [playback-store.md](../firmware/d
 | `order.bin` | `DSTO` |
 | `listens.bin` | `DSLL` |
 | `mixes.bin` and the saved mixtapes | `DSMC`, `DSMT` |
+| `discs.bin` and the saved MixCDs | `DSCD`, `DSMT` |
 | `moments.bin` | `DSMO` |
 | `track_keys.bin` | `DSTK` |
 | `recap.bin` | `DSRC` |
@@ -178,6 +179,34 @@ These files use the two-bank 512-byte block of [playback-store.md](../firmware/d
 | `tagcache.bin` | `DST` then version byte 1 | disposable tag cache for incremental rescans: 8 MiB in two 4 MiB banks behind one 16-byte header (version word, sequence, length, checksum) at the start of the file; [library-format.md](../firmware/docs/library-format.md), Building on the device |
 
 `resume.bin` and `upnext.bin` from earlier builds are no longer read or created; the session journal holds that state.
+
+## MixCDs
+
+On the music drive, `/.gnarlyr/discs.bin` uses two 3,072-byte `DSCD` version 1
+banks with 32 slots of 80 bytes each. Its track files are
+`cd00a.bin` through `cd31b.bin` and use the `DSMT` version 1 layout, including
+path and cue boundaries. The catalogue publishes each slot after verifying
+its track file. Names and identity fields occupy bytes 0–75. Bytes 76–77 are zero. An
+active slot has one to 99 tracks, capacity 74 or 80 at byte 78, and finalized
+and two-second pregap flags at bits 0 and 1 of byte 79. Pregaps count toward
+capacity between tracks. The cassette catalogue and track filenames are
+independent, so older players can still use them during a downgrade.
+
+`/.gnarlyr/disc_caps.bin` on internal storage is a generated 32-byte `DSCP`
+record. Bytes 4–7 are 1 (version), 3 (74- and 80-minute support), 99 (maximum
+tracks) and 3 (supported flags). Bytes 8–23 carry the running build name,
+zero-padded. Bytes 24–27 are zero and bytes 28–31 store the FNV-1a of bytes
+0–27. Companion checks the build before making a disc change. Backups include
+`discs.bin` and the 64 disc track files. The firmware regenerates capabilities
+from the running build.
+
+The base `DSSJ` v1 session stores the physical order position. A marker in
+the byte after the queue kind signals a disc extension after the 280-byte
+payload. The extension starts with version, slot, track count, capacity,
+playback flags and timer, then the u16 logical position, the u32 disc
+generation and 64-byte title. The trailing FNV-1a covers the block from the
+header through this title and binds both positions to the same saved session.
+Earlier readers use the physical position in the saved track order.
 
 ## Live brightness over USB
 

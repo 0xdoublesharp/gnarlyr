@@ -27,7 +27,8 @@ ReplayGainMode player_policy_gain_mode(const Player *player, uint16_t track)
     if (mode != REPLAY_GAIN_AUTO) {
         return mode;
     }
-    if (player->shuffle == SHUFFLE_SONGS) {
+    if ((player->disc.minutes == 0 ? player->shuffle : player->queue.plan.shuffle) ==
+        SHUFFLE_SONGS) {
         return REPLAY_GAIN_TRACK;
     }
     uint16_t previous = track == player->track ? player->previous_track : player->track;
@@ -67,13 +68,14 @@ bool player_policy_upcoming(const Player *player, PlayQueueCursor *cursor, uint1
         return true;
     }
     *source = PLAYER_NEXT_FROM_QUEUE;
-    return play_queue_upcoming(&player->queue, player->repeat, cursor) &&
+    RepeatMode repeat = (player->disc.flags & DISC_PLAY_INTRO) != 0 ? REPEAT_OFF : player->repeat;
+    return play_queue_upcoming(&player->queue, repeat, cursor) &&
            play_queue_track_at(&player->queue, *cursor, track);
 }
 
 uint32_t player_policy_transition_ms(const Player *player, uint16_t next, const char *next_path)
 {
-    TransitionRequest request = {.fade = player->fade_transitions,
+    TransitionRequest request = {.fade = player->fade_transitions && player->disc.minutes == 0,
                                  .tenths = player->transition_tenths,
                                  .shuffle = player->shuffle,
                                  .from = {.spoken = player->spoken},

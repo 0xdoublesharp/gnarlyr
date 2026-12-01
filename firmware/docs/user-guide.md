@@ -637,17 +637,35 @@ Open Up Next and hold Play on a song for its actions. Move it earlier or later, 
 
 ## Mixtapes
 
-Home → Mixtapes saves a queue as a named list. Save queue captures the current sequence; New mixtape starts an empty one. While naming, the volume buttons choose a character, Play adds it, Menu erases it and holding Play saves the name. A mixtape's actions play it, load it into Up Next for editing, replace its contents, rename it or delete it. Songs are matched by their paths and cue boundaries after a rescan.
+Home → Mixtapes saves a queue as a named list. Save queue captures the current sequence. **New mix** lets you start a playlist, cassette or MixCD. While naming, the volume buttons choose a character, Play adds it, Menu erases it and holding Play saves the name. A mixtape's actions play it, load it into Up Next for editing, replace its contents, rename it or delete it. Songs are matched by their paths and cue boundaries after a rescan.
 
 ## Side A/B tapes
 
-Home → Mixtapes → **New two-sided mixtape** makes a C60 or C90 cassette: 30 or 45 minutes per side, with up to 64 songs on each side. Choose a length and name it with the usual naming controls.
+Under **New mix**, choose a C60 or C90 cassette for 30 or 45 minutes per side, with up to 64 songs on each side. Name it with the usual naming controls.
 
 Hold Play on a song in a Music list, choose **Add to mixtape**, choose your cassette and then **Side A** or **Side B**. Songs join the end of that side. Add at least one song to each side before playing. A side that is full refuses another song and keeps what you already saved.
 
 Open the tape for **Resume mixtape**, **Play Side A** or **Play Side B**. Resume mixtape carries on where the tape stopped while it is still the loaded queue; otherwise it starts Side A from the beginning. It plays in the saved order. Side A stops at its end and shows a cassette and offers to flip to Side B; press Play to flip, or Back to stay stopped. Side B stops at its end too; Play rewinds the tape to Side A. Repeat does not cross a side boundary. The player remembers the side, song and exact position across restarts, including a side waiting to be flipped.
 
 Rename and Delete work as for other mixtapes. To play a different queue, select another song or mixtape. Ordinary single-sided mixtapes keep their existing actions. A song that is hidden or no longer on the card is skipped when the tape plays (the player says "Some songs unavailable") and stays on the tape for when it is back. A side holding such a song takes no new songs until it is back; the other side still does. A tape with a side that has no song left says "Songs unavailable".
+
+## MixCDs
+
+Under **New mix**, choose **CD-R 74** or **CD-R 80**. The current song becomes
+track one. You can also start a disc from **Add to mixtape** on a song in Music.
+Each disc holds up to 99 tracks. Choose gapless
+Disc-At-Once playback or a two-second pause between tracks. The pause counts
+toward the selected disc's time limit. Finalizing locks the track list and
+gap option. Duplicate the disc to make an editable copy.
+
+Open the disc to play in order, shuffle, or scan the first ten seconds of
+each track. Intro Scan skips the pauses between previews. Press Play to
+keep listening to the current track and resume the disc's normal gap setting.
+Next and Previous skip immediately. The CD display shows the disc's track
+numbers, play modes and how much audio is buffered. In Quick Settings,
+**Time display** cycles through track elapsed, track remaining, disc elapsed
+and disc remaining. The countdown shows the time until the next track
+during a pregap.
 
 ## Status bar
 

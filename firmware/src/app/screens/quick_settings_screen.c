@@ -44,6 +44,8 @@ static const char *const BRIGHTNESS_OPTIONS[] = {"1", "2", "3", "4", "5", "6", "
 static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
                                         STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
+static const StringId DISC_TIME_VALUES[] = {STR_DISC_TRACK_ELAPSED, STR_DISC_TRACK_REMAINING,
+                                            STR_DISC_ELAPSED, STR_DISC_REMAINING};
 
 static EqualizerBrowser *browser_of(const void *settings)
 {
@@ -86,6 +88,27 @@ static const char *const *equalizer_labels(const SettingsContext *settings)
 static int speed_count(const void *settings)
 {
     return settings_action_speed_available(settings) ? SETTINGS_SPEED_COUNT : 0;
+}
+
+static int disc_time_count(const void *settings)
+{
+    return ((const SettingsContext *)settings)->player->disc.minutes == 0 ? 0 : 4;
+}
+
+static int disc_time_current(const void *settings)
+{
+    return ((const SettingsContext *)settings)->player->disc.timer;
+}
+
+static void disc_time_choose(void *settings, int index)
+{
+    (void)index;
+    player_disc_cycle_time(((SettingsContext *)settings)->player);
+}
+
+static int shuffle_count(const void *settings)
+{
+    return disc_time_count(settings) == 0 ? SHUFFLE_MODE_COUNT : 0;
 }
 
 static int headphone_current(const void *settings)
@@ -161,7 +184,7 @@ static const QuickRow ROWS[] = {
     {STR_UP_NEXT, STR_UP_NEXT, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, up_next), NULL, NULL,
      NULL, NULL, NULL},
     {.label = STR_BLUETOOTH, .kind = QUICK_BLUETOOTH},
-    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, SHUFFLE_VALUES, NULL,
+    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, SHUFFLE_VALUES, shuffle_count,
      settings_action_current_shuffle, NULL, settings_action_choose_shuffle},
     {STR_REPEAT, STR_REPEAT, QUICK_CYCLE, REPEAT_MODE_COUNT, 0, REPEAT_VALUES, NULL,
      settings_action_current_repeat, NULL, settings_action_choose_repeat},
@@ -180,6 +203,8 @@ static const QuickRow ROWS[] = {
     {STR_LYRICS, STR_LYRICS, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, lyrics), NULL, NULL, NULL,
      NULL, NULL},
     {STR_AB_LOOP, STR_AB_LOOP, QUICK_ACTION, 3, 0, AB_VALUES, NULL, ab_current, NULL, ab_step},
+    {STR_DISC_TIME, STR_DISC_TIME, QUICK_CYCLE, 4, 0, DISC_TIME_VALUES, disc_time_count,
+     disc_time_current, NULL, disc_time_choose},
     {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, 4, 0, STYLE_VALUES, NULL,
      settings_action_current_now_playing, NULL, settings_action_choose_now_playing},
 };

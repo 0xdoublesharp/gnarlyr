@@ -436,7 +436,7 @@ Screen *app_screens_init(AppScreens *screens, AppScreensContext context)
                                     .toast = context.toast,
                                     .quick_settings =
                                         &screens->modules.equalizer.quick_settings.screen,
-                                    .lyrics = &screens->modules.views.lyrics.screen,
+                                    .lyrics = &screens->modules.format.lyrics.screen,
                                     .flip = &screens->modules.views.cassette_flip.screen};
     screens->context = context;
     screens->bound_modules = 0;

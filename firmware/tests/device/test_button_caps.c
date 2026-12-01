@@ -13,6 +13,7 @@ enum {
 
 typedef struct FakeFile {
     uint32_t size;
+    uint32_t expected_bytes;
     uint8_t bytes[BYTES];
     unsigned reads;
     unsigned writes;
@@ -26,16 +27,23 @@ static uint32_t file_size(void *context, const UserStatePlace *place)
 {
     FakeFile *file = context;
     CHECK_EQUAL(USER_STATE_INTERNAL, place->volume);
-    CHECK(strcmp(place->path, USER_STATE_FOLDER "button_caps.bin") == 0);
+    const char *path = file->expected_bytes == 0 ? USER_STATE_FOLDER "button_caps.bin"
+                                                 : USER_STATE_FOLDER "disc_caps.bin";
+    CHECK(strcmp(place->path, path) == 0);
     return file->size;
+}
+
+static uint32_t expected_bytes(const FakeFile *file)
+{
+    return file->expected_bytes != 0 ? file->expected_bytes : BYTES;
 }
 
 static bool file_read(void *context, const UserStatePlace *place, UserStateChunk chunk)
 {
     FakeFile *file = context;
     CHECK_EQUAL(0, chunk.offset);
-    CHECK_EQUAL(BYTES, file_size(context, place));
-    CHECK_EQUAL(BYTES, chunk.length);
+    CHECK_EQUAL(expected_bytes(file), file_size(context, place));
+    CHECK_EQUAL(expected_bytes(file), chunk.length);
     file->reads++;
     memcpy(chunk.bytes, file->bytes, chunk.length);
     return !file->read_failed;
@@ -45,7 +53,7 @@ static bool file_create(void *context, const UserStatePlace *place, uint32_t siz
 {
     FakeFile *file = context;
     (void)file_size(context, place);
-    CHECK_EQUAL(BYTES, size);
+    CHECK_EQUAL(expected_bytes(file), size);
     file->creates++;
     if (file->create_failed) {
         return false;
@@ -58,8 +66,8 @@ static bool file_write(void *context, const UserStatePlace *place, UserStateChun
 {
     FakeFile *file = context;
     CHECK_EQUAL(0, chunk.offset);
-    CHECK_EQUAL(BYTES, file_size(context, place));
-    CHECK_EQUAL(BYTES, chunk.length);
+    CHECK_EQUAL(expected_bytes(file), file_size(context, place));
+    CHECK_EQUAL(expected_bytes(file), chunk.length);
     file->writes++;
     if (file->write_failed) {
         return false;
@@ -81,10 +89,10 @@ static UserStateIo file_io(FakeFile *file, uint8_t *scratch)
     };
 }
 
-static uint32_t fnv(const uint8_t *bytes)
+static uint32_t fnv(const uint8_t *bytes, uint32_t length)
 {
     uint32_t hash = 2166136261u;
-    for (uint32_t at = 0; at < CHECKSUM_AT; at++) {
+    for (uint32_t at = 0; at < length; at++) {
         hash = (hash ^ bytes[at]) * 16777619u;
     }
     return hash;
@@ -110,7 +118,7 @@ static void publishes_current_controls_and_defaults(void)
         CHECK_EQUAL(expected, row[1]);
         CHECK_EQUAL(control < 8 ? 0x1FFF : control < 10 ? 0x001F : 0x0003, bytes_le16(row + 2));
     }
-    CHECK_EQUAL(fnv(file.bytes), bytes_le32(file.bytes + CHECKSUM_AT));
+    CHECK_EQUAL(fnv(file.bytes, CHECKSUM_AT), bytes_le32(file.bytes + CHECKSUM_AT));
 }
 
 static void preserves_current_files_and_repairs_stale_or_damaged_files(void)
@@ -131,7 +139,7 @@ static void preserves_current_files_and_repairs_stale_or_damaged_files(void)
     file.bytes[75] ^= 1;
     button_caps_refresh(&io, "1.1.0-rc.2");
     CHECK_EQUAL(3, file.writes);
-    CHECK_EQUAL(fnv(file.bytes), bytes_le32(file.bytes + CHECKSUM_AT));
+    CHECK_EQUAL(fnv(file.bytes, CHECKSUM_AT), bytes_le32(file.bytes + CHECKSUM_AT));
 }
 
 static void skips_invalid_builds_and_recovers_from_failed_io(void)
@@ -163,7 +171,35 @@ static void skips_invalid_builds_and_recovers_from_failed_io(void)
     file.read_failed = true;
     button_caps_refresh(&io, "1.1.0");
     CHECK_EQUAL(2, file.writes);
-    CHECK_EQUAL(fnv(file.bytes), bytes_le32(file.bytes + CHECKSUM_AT));
+    CHECK_EQUAL(fnv(file.bytes, CHECKSUM_AT), bytes_le32(file.bytes + CHECKSUM_AT));
+}
+
+static void publishes_disc_capabilities_only_for_an_exact_installed_build(void)
+{
+    FakeFile file = {.size = 12, .expected_bytes = 32};
+    uint8_t scratch[BYTES];
+    UserStateIo io = file_io(&file, scratch);
+    disc_caps_refresh(&io, "1.1.0-dirtybuild0");
+    disc_caps_refresh(&io, "1.1.0+");
+    CHECK_EQUAL(0, file.creates);
+    disc_caps_refresh(&io, "1.1.0-1234567890");
+    CHECK_EQUAL(1, file.creates);
+    CHECK_EQUAL(1, file.writes);
+    CHECK_EQUAL(32, file.size);
+    const uint8_t tag[28] = "DSCP\1\3c\3"
+                            "1.1.0-1234567890";
+    CHECK(memcmp(file.bytes, tag, sizeof tag) == 0);
+    CHECK_EQUAL(fnv(file.bytes, 28), bytes_le32(file.bytes + 28));
+    disc_caps_refresh(&io, "1.1.0-1234567890");
+    CHECK_EQUAL(1, file.writes);
+    disc_caps_refresh(&io, "1.1.0");
+    CHECK_EQUAL(2, file.writes);
+    CHECK(memcmp(file.bytes + 8, "1.1.0\0\0\0\0\0\0\0\0\0\0\0", 16) == 0);
+    file.bytes[24] = 1;
+    disc_caps_refresh(&io, "1.1.0");
+    CHECK_EQUAL(3, file.writes);
+    CHECK_EQUAL(0, file.bytes[24]);
+    CHECK_EQUAL(fnv(file.bytes, 28), bytes_le32(file.bytes + 28));
 }
 
 static void generated_descriptor_stays_out_of_user_state(void)
@@ -172,6 +208,7 @@ static void generated_descriptor_stays_out_of_user_state(void)
         char name[USER_STATE_NAME_CAPACITY];
         const UserStateKind kind = user_state_kind(at, name);
         CHECK(strcmp(kind.name, "button_caps.bin") != 0);
+        CHECK(strcmp(kind.name, "disc_caps.bin") != 0);
     }
 }
 
@@ -181,6 +218,7 @@ int main(void)
         TEST_CASE(publishes_current_controls_and_defaults),
         TEST_CASE(preserves_current_files_and_repairs_stale_or_damaged_files),
         TEST_CASE(skips_invalid_builds_and_recovers_from_failed_io),
+        TEST_CASE(publishes_disc_capabilities_only_for_an_exact_installed_build),
         TEST_CASE(generated_descriptor_stays_out_of_user_state),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

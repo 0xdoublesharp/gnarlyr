@@ -142,13 +142,13 @@ typedef struct ViewsModuleScreens {
     CassetteFlipScreen cassette_flip;
     ClockScreen clock;
     CalendarScreen calendar;
-    LyricsScreen lyrics;
     ThemePicker themes;
     TrackQuestion delete_question;
 } ViewsModuleScreens;
 
 typedef struct FormatModuleScreens {
     CardFormatScreen card;
+    LyricsScreen lyrics;
 #ifdef ECHO_DEBUG_LOOP
     KeyTestScreen key_test;
 #endif

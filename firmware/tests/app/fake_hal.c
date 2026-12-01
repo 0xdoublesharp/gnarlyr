@@ -19,6 +19,7 @@
 #include "hal/power.h"
 #include "hal/storage.h"
 #include "module_guard.h"
+#include "playback/disc.h"
 #include "playback/track_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,7 @@ typedef struct FakeAudio {
     uint32_t queued_replay_gain;
     uint16_t speed;
     uint32_t queued_fade_ms;
+    bool queued_pregap;
     uint32_t play_fade_ms;
     uint32_t sleep_remaining_ms;
     uint8_t repeat_state;
@@ -789,12 +791,23 @@ void fake_hal_audio_finish_track(void)
         fake.audio.status.state = HAL_AUDIO_STOPPED;
         return;
     }
+    if (fake.audio.queued_pregap) {
+        fake.audio.queued_pregap = false;
+        fake.audio.status.pregap_ms = DISC_PREGAP_MS;
+        return;
+    }
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.token = fake.audio.queued_token;
     fake.audio.replay_gain = fake.audio.queued_replay_gain;
     fake.audio.status.position_ms = fake.audio.queued_start_ms;
     fake.audio.play_end_ms = fake.audio.queued_end_ms;
     copy_path(fake.audio.playing_path, fake.audio.queued_path);
     fake.audio.has_queued = false;
+}
+
+void fake_hal_audio_set_pregap_ms(uint16_t remaining_ms)
+{
+    fake.audio.status.pregap_ms = remaining_ms;
 }
 
 void fake_hal_audio_refuse_repeat_b(bool refuse)
@@ -894,6 +907,8 @@ bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAud
 void hal_audio_queue_next(const HalAudioTrack *track)
 {
     fake.audio.has_queued = track != NULL;
+    fake.audio.queued_pregap = track != NULL && track->pregap;
+    fake.audio.status.pregap_ms = 0;
     if (track != NULL) {
         copy_path(fake.audio.queued_path, track->path);
         fake.audio.queued_token = track->token;
@@ -913,6 +928,7 @@ void hal_audio_release(void)
 {
     fake.audio.release_count++;
     fake.audio.status.state = HAL_AUDIO_STOPPED;
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.idle = true;
 }
 
@@ -927,6 +943,7 @@ void hal_audio_seek(uint32_t position_ms)
     fake.audio.last_seek_ms = position_ms;
     fake.audio.last_seek_token = fake.audio.status.token;
     fake.audio.status.position_ms = position_ms;
+    fake.audio.status.pregap_ms = 0;
 }
 
 void hal_audio_set_volume(uint8_t level)
