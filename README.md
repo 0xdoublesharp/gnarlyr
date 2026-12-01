@@ -41,11 +41,11 @@ Find Gnarlyr Companion and firmware on [GitHub Releases](https://github.com/0xdo
 
 ### Gnarlyr Companion
 
-Open [Companion 1.0.0-beta.5](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-beta.5) and choose the installer for macOS (Apple Silicon), Windows (x64), or Linux (x86_64). Verify the download against `SHA256SUMS` in the same release. Use [Gnarlyr Companion](https://gnarlyr.com/companion.html) to install or update firmware, copy music, build mixtapes, manage themes and fonts, and install custom language packs.
+Open [Companion 1.0.0-beta.6](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-beta.6) and choose the installer for macOS (Apple Silicon), Windows (x64), or Linux (x86_64). Verify the download against `SHA256SUMS` in the same release. Use [Gnarlyr Companion](https://gnarlyr.com/companion.html) to install or update firmware, copy music, build mixtapes, manage themes and fonts, and install custom language packs.
 
 ### Gnarlyr firmware
 
-Open [firmware v1.0.0-beta.5](https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.0-beta.5). Download `ECHOECHO.img` for a first install or an update. The release also includes matching source and `SHA256SUMS`. Browse theme packs in the [Theme Gallery](https://gnarlyr.com/themes.html). Verify your downloads and follow the [installation guide](https://gnarlyr.com/install.html).
+Open [firmware v1.0.0-beta.6](https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.0-beta.6). Download `ECHOECHO.img` for a first install or an update. The release also includes matching source and `SHA256SUMS`. Browse theme packs in the [Theme Gallery](https://gnarlyr.com/themes.html). Verify your downloads and follow the [installation guide](https://gnarlyr.com/install.html).
 
 Choose from seven built-in languages in Settings → Language. You can add custom packs to internal storage with Companion or build your own with the [language-pack builder](https://gnarlyr.com/languages.html).
 
