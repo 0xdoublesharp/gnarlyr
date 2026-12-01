@@ -429,6 +429,8 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_jack_poll();
     switch_off_when_empty(switch_off);
     app_start();
+    uint32_t boot_done_clock_mhz = hal_system_clock_mhz();
+    hal_system_set_clock_mhz(START_CLOCK_MHZ);
     update_check_loader_request();
     debug_loop_boot(DEBUG_BOOT_APP);
     explain_missing_text();
@@ -450,6 +452,7 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     cru_stop_unused_clocks();
     board_debug_after_start();
     board_stall_pause(false);
+    hal_system_set_clock_mhz(boot_done_clock_mhz);
     uint32_t card_generation = sd_generation();
     for (;;) {
         uint32_t pass_started_ms = hal_clock_milliseconds();
