@@ -1703,7 +1703,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-hardware .comparison-price { color: var(--mint); font-family: var(--mono); margin-bottom: 10px; }
 .comparison-buy { margin-top: 15px; }
 .comparison-buy .button { min-height: 40px; padding: 8px 14px; font-size: 14px; }
-.comparison-buy .text-link + .text-link { margin-left: 12px; }
+.comparison-buy .comparison-sources { margin-top: 10px; }
 .comparison-restore { margin-top: 25px; padding-left: 18px; border-left: 2px solid var(--line-cyan); }
 .comparison-restore h3 { margin: 0 0 5px; }
 .comparison-restore p { max-width: 70ch; color: var(--muted); }
