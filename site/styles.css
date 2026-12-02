@@ -1804,8 +1804,9 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-reference summary { cursor: pointer; }
 
 @media (min-width: 1001px) {
-  .comparison-frame.comparison-wide { overflow-x: auto; }
+  .comparison-frame.comparison-wide { max-height: min(70vh, 42rem); overflow: auto; }
   .comparison-wide .comparison-table { min-width: calc(12rem + 8rem * var(--comparison-columns, 17)); }
+  .comparison-wide .comparison-table thead th { top: 0; }
   .comparison-wide .comparison-table thead th:first-child { width: 12rem; left: 0; }
   .comparison-wide .comparison-table th[scope="row"] {
     position: sticky;
