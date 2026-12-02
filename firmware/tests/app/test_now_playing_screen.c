@@ -894,14 +894,37 @@ static void scrubbing_an_unknown_length_says_so(void)
 
 static CoverCache artwork_cache;
 
-static void artwork_has_a_larger_primary_surface_in_every_text_size_and_orientation(void)
+static void load_artwork(void)
 {
-    Color artwork = COLOR_RGB(240, 160, 40);
     for (size_t index = 0; index < COVER_FULL_PIXELS; index++) {
-        artwork_cache.full[index] = artwork;
+        artwork_cache.full[index] = COLOR_RGB(240, 160, 40);
     }
+    artwork_cache.full[0] = COLOR_RGB(0, 0, 0);
+    artwork_cache.full[1] = COLOR_RGB(255, 0, 0);
+    artwork_cache.full[COVER_FULL_SIZE] = COLOR_RGB(0, 255, 0);
+    artwork_cache.full[COVER_FULL_SIZE + 1] = COLOR_RGB(0, 0, 255);
+    artwork_cache.full[COVER_FULL_SIZE - 1] = COLOR_RGB(255, 255, 0);
+    artwork_cache.full[COVER_FULL_PIXELS - COVER_FULL_SIZE] = COLOR_RGB(255, 0, 255);
+    artwork_cache.full[COVER_FULL_PIXELS - 1] = COLOR_RGB(0, 255, 255);
     artwork_cache.full_state = COVER_LOADED;
-    for (int orientation = 0; orientation < 2; orientation++) {
+}
+
+static void check_artwork_corners(const Canvas *canvas, Rect art)
+{
+    int right = art.x + art.width - 1;
+    int bottom = art.y + art.height - 1;
+    CHECK_EQUAL(art.width, art.height);
+    CHECK_EQUAL(COLOR_RGB(0, 0, 0), canvas_pixel_at(canvas, art.x, art.y));
+    CHECK_EQUAL(COLOR_RGB(255, 255, 0), canvas_pixel_at(canvas, right, art.y));
+    CHECK_EQUAL(COLOR_RGB(255, 0, 255), canvas_pixel_at(canvas, art.x, bottom));
+    CHECK_EQUAL(COLOR_RGB(0, 255, 255), canvas_pixel_at(canvas, right, bottom));
+}
+
+static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
+{
+    load_artwork();
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
+         orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             start_passive_view();
             default_theme_set_text_size(&playback_theme, (TextSize)size);
@@ -913,10 +936,15 @@ static void artwork_has_a_larger_primary_surface_in_every_text_size_and_orientat
                                                     playback_theme.metrics.screen_height});
             playback_view.screen.draw(&playback_view, &canvas);
             Rect art = now_playing_frame(&playback_theme, false).art;
-            CHECK(art.width >= COVER_FULL_SIZE);
-            int x = art.x + art.width - 4;
-            int y = art.y + art.height / 2;
-            CHECK_EQUAL(artwork, playback_pixels[y * playback_theme.metrics.screen_width + x]);
+            check_artwork_corners(&canvas, art);
+            Color interior = COLOR_RGB(0, 0, 255);
+            if (orientation == ORIENTATION_PORTRAIT) {
+                CHECK(art.width > COVER_FULL_SIZE);
+                interior = size == TEXT_SIZE_LARGE ? COLOR_RGB(56, 56, 80) : COLOR_RGB(48, 56, 32);
+            } else {
+                CHECK_EQUAL(COVER_FULL_SIZE, art.width);
+            }
+            CHECK_EQUAL(interior, canvas_pixel_at(&canvas, art.x + 1, art.y + 1));
         }
     }
 }
@@ -1023,7 +1051,7 @@ int main(void)
         TEST_CASE(now_playing_keeps_the_status_band_on_its_header_palette),
         TEST_CASE(classic_status_icons_keep_their_header_background),
         TEST_CASE(ab_hints_fit_every_text_size_and_orientation),
-        TEST_CASE(artwork_has_a_larger_primary_surface_in_every_text_size_and_orientation),
+        TEST_CASE(artwork_stays_square_and_blends_both_axes_only_when_enlarged),
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),

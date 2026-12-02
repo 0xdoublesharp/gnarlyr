@@ -498,7 +498,8 @@ static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, bool
                    neon_art_ink(theme, theme->colors.accent));
 }
 
-static void draw_cover(const NowPlayingScreen *now_playing, Canvas *canvas, bool artwork, Rect art)
+__attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_playing,
+                                                 Canvas *canvas, bool artwork, Rect art)
 {
     Image cover;
     const Theme *theme = now_playing->config.theme;
@@ -510,9 +511,10 @@ static void draw_cover(const NowPlayingScreen *now_playing, Canvas *canvas, bool
     canvas_fill_rect(canvas, (Rect){art.x - ART_SPINE, art.y, ART_SPINE, art.height},
                      theme->colors.accent_alt);
     if (current_cover(now_playing, &cover)) {
-        image_draw_quad(
-            canvas, cover,
-            (Quad){art.x, art.width, art.y, art.height, art.y + ART_SPINE, art.height - ART_SPINE});
+        Quad square = {art.x, art.width, art.y, art.height, art.y, art.height};
+        void (*draw_art)(Canvas *, Image, Quad, QuadLight) =
+            art.width > COVER_FULL_SIZE ? image_draw_quad_smooth : image_draw_quad_lit;
+        draw_art(canvas, cover, square, (QuadLight){COLOR_LIGHT_FULL, COLOR_LIGHT_FULL});
         return;
     }
     canvas_fill_rect(canvas, art, theme->colors.backdrop_top);

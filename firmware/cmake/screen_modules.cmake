@@ -149,6 +149,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/screens/wire_boot.c
     src/gfx/wireframe.c
     src/app/screens/playing_work.c
+    src/gfx/image_quad.c
     src/core/audio_visual.c
     src/library/sort_initial.c
     src/library/sort_key.c
