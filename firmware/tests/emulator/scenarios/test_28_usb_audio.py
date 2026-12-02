@@ -114,7 +114,12 @@ class EchoImageTest(EchoImageHarness):
         measured_us = machine.microseconds()
         sink_instructions = self.sink_instructions
         meter_before = len(self.meter_draws)
+        feedback_before = len(host.feedback_times)
         machine.run(until_ms=start + 1300)
+        feedback_times = host.feedback_times[feedback_before:]
+        self.assertEqual(host.feedback_interval_us, 1000)
+        self.assertGreater(len(feedback_times), 1000)
+        self.assertEqual({second - first for first, second in zip(feedback_times, feedback_times[1:])}, {1000})
         host.pause_until = machine.microseconds() + 1000000
         self.assertEqual(machine.run(until=lambda: self.write_complete and not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
@@ -247,6 +252,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(audio.rate, 48000)
         self.assertGreater(len(host.expected), 4800)
         self.assertEqual(host.feedback, [])
+        self.assertIsNone(host.feedback_interval_us)
         self.assert_healthy(session)
 
     def test_usb_audio_full_speed_drains_before_replaying_stale_frames(self):

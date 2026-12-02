@@ -280,6 +280,7 @@ static void stream_with_clock_error(uint32_t rate, uint8_t width, int32_t ppm)
     usb_audio_sink_set_asynchronous(&sink, true);
     usb_audio_sink_start(&sink, rate, width, false);
     uint64_t host_phase = 0;
+    uint32_t feedback = 0;
     uint32_t played_tick = 0;
     uint32_t consumed = 0;
     uint8_t packet[200];
@@ -288,7 +289,10 @@ static void stream_with_clock_error(uint32_t rate, uint8_t width, int32_t ppm)
             consumed = (uint32_t)((uint64_t)(tick - played_tick) * rate *
                                   (uint32_t)(1000000 + ppm) / UINT64_C(8000000000));
         }
-        host_phase += usb_audio_sink_feedback(&sink, consumed, (uint16_t)(tick & 0x3FFF));
+        if (tick % 8 == 0) {
+            feedback = usb_audio_sink_feedback(&sink, consumed, (uint16_t)(tick & 0x3FFF));
+        }
+        host_phase += feedback;
         uint32_t frames = (uint32_t)(host_phase >> 16);
         host_phase &= 0xFFFF;
         CHECK(frames * width * 2 <= sizeof packet);
