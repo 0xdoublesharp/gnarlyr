@@ -474,8 +474,12 @@ static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool alwa
         Settings next;
         settings_action_candidate(settings, &next);
         plug_settings(&next, mode, always);
-        if (!publish_hardware(settings, &next) && (always || !prompt)) {
+        bool published = publish_hardware(settings, &next);
+        if (!published && (always || !prompt)) {
             return;
+        }
+        if (published && connects) {
+            hal_power_use_battery_care(next.battery_care);
         }
     }
     if (connects) {
@@ -506,7 +510,9 @@ static void choose_saved_plug_mode(void *context, PlugMode mode, bool always)
     settings_action_candidate(context, &next);
     (void)always;
     plug_mode_save(&next, mode);
-    publish_hardware(context, &next);
+    if (publish_hardware(context, &next)) {
+        hal_power_use_battery_care(next.battery_care);
+    }
 }
 
 static int current_usb_mode(const void *context)

@@ -11,6 +11,7 @@ from echo_image_harness import (
     IDENTITY,
     KEY_NEXT,
     KEY_PLAY,
+    SETTINGS_DISPLAY_GROUP,
     STARTUP_WORK_MS,
     fnv1a,
 )
@@ -124,17 +125,47 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
 
-    def battery_care_session(self):
+    def battery_care_session(self, care=CARE_80):
         from echo_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 5, shuffle=0))
         answer = settings[USB_CONNECT_BYTE] & ~USB_CONNECT_MASK
         settings[USB_CONNECT_BYTE] = answer | USB_CONNECT_CHARGE
-        settings[CARE_BYTE] = CARE_80
+        settings[CARE_BYTE] = care
         struct.pack_into("<I", settings, 54, fnv1a(settings[:54]))
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", bytes(settings), directory=IDENTITY.data_directory)
         return self.session(volume=volume, usb_answer=None)
+
+    def test_saving_brightness_keeps_the_temporary_usb_power_choice(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        session = self.battery_care_session(care=0)
+        machine = session.machine
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+
+        def battery_gauge(machine):
+            reading = [ABOVE_CARE_LIMIT_MILLIVOLTS] * 8 + [0] * 56 + [8, 8]
+            machine.uc.mem_write(machine.reg(UC_ARM_REG_R0), struct.pack("<66I", *reading))
+
+        machine.stub_symbol("board_battery_gauge", battery_gauge)
+        machine.vbus = True
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (1, 1),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        self.call_firmware(machine, "hal_power_use_battery_care", 2)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (0, 1),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+
+        machine.note("settings_store_apply_hardware")
+        self.open_settings(machine)
+        for key in (KEY_NEXT,) * SETTINGS_DISPLAY_GROUP + (KEY_PLAY, KEY_PLAY, KEY_NEXT, KEY_PLAY):
+            self.press(machine, key)
+        self.assertEqual(1, machine.reached.get("settings_store_apply_hardware"))
+        self.assertEqual((0, 1), self.usb_supply_pins(machine))
+        self.assert_healthy(session)
 
     def test_charge_to_100_this_time_lifts_battery_care_until_the_cable_comes_out(self):
         session = self.battery_care_session()

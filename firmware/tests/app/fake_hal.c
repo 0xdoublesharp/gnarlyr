@@ -2471,8 +2471,10 @@ uint8_t hal_audio_repeat_mark(bool clear)
 
 void hal_power_set_battery_care(uint8_t mode)
 {
-    fake.battery_care_saved = mode;
-    fake.battery_care_mode = mode;
+    if (mode != fake.battery_care_saved) {
+        fake.battery_care_saved = mode;
+        fake.battery_care_mode = mode;
+    }
 }
 
 void hal_power_use_battery_care(uint8_t mode)
