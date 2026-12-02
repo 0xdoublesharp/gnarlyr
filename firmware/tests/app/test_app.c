@@ -9336,6 +9336,28 @@ static void date_and_time_opens_next_to_clock_format(void)
     CHECK(title_is("Date & time"));
 }
 
+static void menu_moves_between_date_and_time_fields_with_a_track_loaded(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    CHECK(app_player_status().has_track);
+    fake_hal_set_wall(1767225600u, 0);
+    fake_hal_set_rtc_answer((HalRtcRead){.status = HAL_RTC_OK});
+    open_setting(SETTINGS_DATE_TIME_INDEX);
+    CHECK(title_is("Date & time"));
+    for (int field = 0; field < 4; field++) {
+        tap(KEY_MENU);
+    }
+    CHECK(title_is("Date & time"));
+    tap(KEY_VOLUME_UP);
+    hold(KEY_MENU);
+    tap(KEY_VOLUME_UP);
+    tap(KEY_PLAY);
+    CHECK(title_is("Display & text"));
+    CHECK_EQUAL(1767229260u, fake_hal_rtc_written());
+}
+
 static void saving_date_and_time_refreshes_the_status_bar_without_restarting(void)
 {
     start_app_with_library();
@@ -9894,6 +9916,7 @@ int main(void)
         TEST_CASE(the_battery_estimate_refreshes_both_status_bar_layouts_at_the_same_percent),
         TEST_CASE(the_status_bar_shows_the_set_time_and_nothing_without_one),
         TEST_CASE(date_and_time_opens_next_to_clock_format),
+        TEST_CASE(menu_moves_between_date_and_time_fields_with_a_track_loaded),
         TEST_CASE(saving_date_and_time_refreshes_the_status_bar_without_restarting),
         TEST_CASE(the_clock_format_choice_is_saved_and_about_stays_last),
         TEST_CASE(a_calendar_month_title_keeps_its_room_before_the_status_clock),
