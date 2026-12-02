@@ -82,6 +82,32 @@ class ThemeToolTests(unittest.TestCase):
             self.save(folder)
             self.assertEqual(257, theme_pack.check(theme_pack.build(folder))["assets"][0]["slot"])
 
+    def test_large_artwork_is_cropped_to_the_display_and_label_without_stretching(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            image = Image.new("RGB", (1000, 1000))
+            image.paste((255, 255, 255), (350, 350, 650, 650))
+            image.save(folder / "art.png")
+            variants = (("home", "landscape", 480, 222),
+                        ("splash", "portrait", 222, 480),
+                        ("cassette_label", "any", 160, 48))
+            self.manifest["assets"] = [
+                {"slot": slot, "orientation": orientation, "file": "art.png", "codec": "lossless"}
+                for slot, orientation, _, _ in variants
+            ]
+            self.save(folder)
+            pack = theme_pack.build(folder)
+            for (_, orientation, width, height), asset in zip(variants, theme_pack.check(pack)["assets"]):
+                with self.subTest(orientation=orientation):
+                    self.assertEqual((width, height), (asset["width"], asset["height"]))
+                    start = asset["offset"]
+                    rows = theme_pack.art_codec.decode(pack[start:start + asset["bytes"]], width, height,
+                                                       [[0] * width for _ in range(height)])
+                    self.assertEqual(0, rows[0][0])
+                    x = width // (5 if orientation == "portrait" else 2)
+                    y = height // (5 if orientation == "landscape" else 2)
+                    self.assertEqual(65535, rows[y][x])
+
     def test_each_image_chooses_its_codec_and_only_icons_keep_transparency(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = self.folder(directory)
@@ -266,7 +292,7 @@ class ThemeToolTests(unittest.TestCase):
             for data in (good[:-1], good + b"\0", good[:452] + b"!" + good[453:], b"\0" * (2097152 + 1)):
                 with self.assertRaises(ValueError):
                     theme_pack.check(data)
-            Image.new("RGB", (481, 222)).save(folder / "big.png")
+            Image.new("RGB", (4097, 1)).save(folder / "big.png")
             self.manifest["assets"] = [{"slot": "home", "file": "big.png", "orientation": "landscape"}]
             self.save(folder)
             with self.assertRaises(ValueError):
