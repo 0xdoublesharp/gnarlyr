@@ -520,6 +520,9 @@ static FatReserveResult append_clusters(FatVolume *volume, const FatEntryLocatio
 FatReserveResult exfat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,
                                   uint32_t size)
 {
+    if (where->index % ENTRIES_PER_SECTOR == ENTRIES_PER_SECTOR - 1) {
+        return FAT_RESERVE_FAILED;
+    }
     FatTail tail;
     if (!fat_find_tail(volume, where, &tail)) {
         return FAT_RESERVE_FAILED;

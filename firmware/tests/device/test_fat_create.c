@@ -1067,6 +1067,32 @@ static void growth_failures_preserve_the_old_index_and_music(void)
     check_growth_faults("exfat_mbr");
 }
 
+static void exfat_growth_refuses_a_split_directory_entry_before_allocating(void)
+{
+    static const char path[] = "/split/library.db";
+    Card *card = mounted("exfat_mbr");
+    for (uint32_t index = 0; index < 5; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "/split/s%u.bin", index);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, name, SECTOR_SIZE));
+    }
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, path, SMALL_SIZE));
+    write_pattern_file(card, path, 81);
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/split", &cursor));
+    uint8_t entries[64];
+    CHECK(fat_read(&card->volume, &cursor.directory, SECTOR_SIZE - 32, entries, sizeof entries));
+    CHECK_EQUAL(0x85, entries[0]);
+    CHECK_EQUAL(0xC0, entries[32]);
+    uint32_t writes = card->sparse.write_calls;
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_grow(&card->volume, path, 2 * SMALL_SIZE));
+    CHECK_EQUAL(writes, card->sparse.write_calls);
+    remount(card);
+    check_pattern_file(card, path, 81, SMALL_SIZE);
+    check_pattern_file(card, INTRO_PATH, 4, 9000);
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1094,6 +1120,7 @@ int main(void)
         TEST_CASE(exfat_falls_back_to_fragmented_clusters_without_corrupting_neighbors),
         TEST_CASE(truly_full_volumes_return_no_space_without_mutating_tables),
         TEST_CASE(growth_failures_preserve_the_old_index_and_music),
+        TEST_CASE(exfat_growth_refuses_a_split_directory_entry_before_allocating),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
