@@ -44,6 +44,8 @@ static void waiting(UsbLeave *leave, UsbLeaveNow now)
 {
     if (now.quiet && !now.mounted) {
         enter(leave, USB_LEAVE_REMOVING, now.now_ms);
+    } else if (now.mounted && !leave->holding) {
+        enter(leave, USB_LEAVE_SERVING, now.now_ms);
     } else if (held_for(leave, force_start(leave), USB_LEAVE_FORCE_MS, now.now_ms)) {
         enter(leave, USB_LEAVE_FORCED, now.now_ms);
     }

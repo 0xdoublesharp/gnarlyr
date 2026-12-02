@@ -448,8 +448,20 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_short_hold_keeps_mounted_storage_available_after_writes_stop(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
         session, machine, state, applied, removed = self.staying_storage_session(quiet=False)
-        self.hold_back(machine, LEAVE_HOLD_MS)
+        shown = []
+        machine.hook_symbol("i18n_text", lambda: shown.append(machine.reg(UC_ARM_REG_R0)))
+        warning = string_id("STR_USB_EJECT_FIRST")
+        connected = string_id("STR_USB_STATE_CONNECTED")
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        released = pressed + LEAVE_HOLD_MS
+        self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released),
+                         "condition met", "Holding Back should show the eject warning")
+        shown.clear()
+        self.assertEqual(machine.run(until=lambda: connected in shown, until_ms=released + 500),
+                         "condition met", "Releasing Back should restore the USB screen")
         machine.run(until_ms=machine.milliseconds() + 3000)
         self.assertEqual(removed, [])
         self.assertNotIn("usb_session_storage_changed", machine.reached)
