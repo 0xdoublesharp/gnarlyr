@@ -2,23 +2,26 @@
 
 #include "core/deadline.h"
 
+static void enter(UsbLeave *leave, UsbLeaveState state, uint32_t now_ms)
+{
+    leave->state = (uint8_t)state;
+    leave->since_ms = now_ms;
+}
+
 void usb_leave_key(UsbLeave *leave, bool pressed, uint32_t now_ms)
 {
-    leave->holding = pressed;
     if (pressed) {
         leave->pressed_ms = now_ms;
+    } else if (leave->holding && leave->state == USB_LEAVE_WAITING &&
+               !deadline_elapsed(now_ms, leave->pressed_ms, USB_LEAVE_HOLD_MS)) {
+        enter(leave, USB_LEAVE_SERVING, now_ms);
     }
+    leave->holding = pressed;
 }
 
 bool usb_leave_holding(const UsbLeave *leave)
 {
     return leave->holding;
-}
-
-static void enter(UsbLeave *leave, UsbLeaveState state, uint32_t now_ms)
-{
-    leave->state = (uint8_t)state;
-    leave->since_ms = now_ms;
 }
 
 static bool held_for(const UsbLeave *leave, uint32_t from_ms, uint32_t span_ms, uint32_t now_ms)
@@ -44,8 +47,6 @@ static void waiting(UsbLeave *leave, UsbLeaveNow now)
 {
     if (now.quiet && !now.mounted) {
         enter(leave, USB_LEAVE_REMOVING, now.now_ms);
-    } else if (now.mounted && !leave->holding) {
-        enter(leave, USB_LEAVE_SERVING, now.now_ms);
     } else if (held_for(leave, force_start(leave), USB_LEAVE_FORCE_MS, now.now_ms)) {
         enter(leave, USB_LEAVE_FORCED, now.now_ms);
     }

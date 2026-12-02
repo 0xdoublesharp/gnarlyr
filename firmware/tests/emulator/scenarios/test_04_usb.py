@@ -451,8 +451,8 @@ class EchoImageTest(EchoImageHarness):
         from unicorn.arm_const import UC_ARM_REG_R0
 
         session, machine, state, applied, removed = self.staying_storage_session(quiet=False)
-        shown = []
-        machine.hook_symbol("i18n_text", lambda: shown.append(machine.reg(UC_ARM_REG_R0)))
+        shown = set()
+        machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
         warning = string_id("STR_USB_EJECT_FIRST")
         connected = string_id("STR_USB_STATE_CONNECTED")
         pressed = self.hold_back(machine, LEAVE_HOLD_MS)
@@ -460,11 +460,17 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released),
                          "condition met", "Holding Back should show the eject warning")
         shown.clear()
-        self.assertEqual(machine.run(until=lambda: connected in shown, until_ms=released + 500),
-                         "condition met", "Releasing Back should restore the USB screen")
-        machine.run(until_ms=machine.milliseconds() + 3000)
+        self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released + 500),
+                         "condition met", "Releasing Back should leave the warning on screen")
+        machine.run(until_ms=released + 3000)
+        self.assertIn(string_id("STR_USB_WAITING_HINT"), shown)
+        self.assertNotIn(connected, shown)
         self.assertEqual(removed, [])
         self.assertNotIn("usb_session_storage_changed", machine.reached)
+        tapped = self.hold_back(machine, BACK_TAP_MS)
+        self.assertEqual(machine.run(until=lambda: connected in shown,
+                                     until_ms=tapped + BACK_TAP_MS + 500),
+                         "condition met", "Tapping Back should restore the USB screen")
         state["quiet"] = True
         machine.run(until_ms=machine.milliseconds() + 3000)
         self.assertEqual(removed, [])
