@@ -1790,6 +1790,14 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-score { flex: none; min-width: 1ch; font: 700 14px var(--mono); color: var(--paper); }
 .comparison-table sup { margin-left: 2px; color: var(--peach); }
 .comparison-sources { font-size: 12px; }
+.comparison-price-link {
+  display: inline-block;
+  min-height: 24px;
+  margin: 0 9px 8px;
+  padding-block: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .comparison-page .comparison-reference { padding: 10px 0; }
 .comparison-reference summary { cursor: pointer; }
 
@@ -1818,6 +1826,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .comparison-table td summary { padding: 5px 0; }
   .comparison-unknown { padding: 5px 0; }
   .comparison-table td details p { padding-inline: 0; }
+  .comparison-price-link { margin: 0; }
 }
 
 @media (max-width: 600px) {
