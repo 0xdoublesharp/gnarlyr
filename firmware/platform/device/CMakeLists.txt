@@ -282,6 +282,7 @@ set(ECHO_OVERLAY_IMPORTS
     font_find_glyph
     font_pack_hold
     fat_reserve
+    hal_file_grow
     hal_file_reserve
     footer_hints_height
     footer_hints_draw
@@ -866,6 +867,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
         target_compile_definitions(${module_target}_objects PRIVATE
             fat_reserve=storage_reserve_run
+            fat_grow=storage_reserve_grow
         )
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})

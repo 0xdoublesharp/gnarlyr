@@ -1,6 +1,7 @@
 #include "sim_storage.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -244,6 +245,23 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     bool sized = ftruncate(fileno(handle), (off_t)size) == 0;
     sized = fclose(handle) == 0 && sized;
     return sized ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
+HalReserveResult hal_file_grow(const char *path, uint32_t size)
+{
+    char resolved[PATH_CAPACITY];
+    struct stat existing;
+    if (!sim_storage_host_path(path, resolved, sizeof resolved) || stat(resolved, &existing) != 0 ||
+        !S_ISREG(existing.st_mode)) {
+        return HAL_RESERVE_FAILED;
+    }
+    if (existing.st_size >= (off_t)size) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (truncate(resolved, (off_t)size) == 0) {
+        return HAL_RESERVE_CREATED;
+    }
+    return errno == ENOSPC ? HAL_RESERVE_NO_SPACE : HAL_RESERVE_FAILED;
 }
 
 bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)

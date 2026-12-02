@@ -1,3 +1,4 @@
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,7 @@ enum {
 
 static const char INTRO_PATH[] =
     "/Music/Sigur R\xc3\xb3s/\xc3\x81g\xc3\xa6tis byrjun/01 Intro.flac";
+static const char EXISTING_INDEX[] = "/.existing/library.db";
 
 typedef struct Card {
     SparseCard sparse;
@@ -63,6 +65,20 @@ static void check_fixture_files(Card *card)
     check_pattern_file(card, INTRO_PATH, 4, 9000);
 }
 
+static uint32_t check_original_index(Card *card)
+{
+    FatFile file;
+    uint8_t bytes[3000];
+    CHECK(fat_open(&card->volume, EXISTING_INDEX, &file));
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    uint32_t mismatches = 0;
+    for (uint32_t index = 0; index < sizeof bytes; index++) {
+        mismatches += bytes[index] != pattern_byte(1, index);
+    }
+    CHECK_EQUAL(0, mismatches);
+    return file.size;
+}
+
 static void check_cleared_file(Card *card, const char *path, uint32_t size)
 {
     FatFile file;
@@ -104,6 +120,17 @@ static void check_write_at_end(Card *card, const char *path)
     uint8_t bytes[sizeof written];
     CHECK(fat_read(&card->volume, &file, file.size - sizeof bytes, bytes, sizeof bytes));
     CHECK(memcmp(bytes, written, sizeof bytes) == 0);
+}
+
+static void grow_into_fragmented_space(Card *card)
+{
+    uint32_t size = 3000 + 4 * ((uint32_t)SECTOR_SIZE << card->volume.cluster_shift);
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_grow(&card->volume, EXISTING_INDEX, size));
+    remount(card);
+    CHECK_EQUAL(size, check_original_index(card));
+    check_write_at_end(card, EXISTING_INDEX);
+    CHECK_EQUAL(size, check_original_index(card));
+    check_pattern_file(card, INTRO_PATH, 4, 9000);
 }
 
 static bool listed(Card *card, const char *folder, const char *name)
@@ -419,6 +446,26 @@ static uint32_t fat32_entry_of(Card *card, uint32_t cluster)
 {
     uint32_t lba = card->volume.fat_start + cluster / 128;
     return read_le32(sector_at(card, lba) + (cluster % 128) * 4) & 0x0FFFFFFFu;
+}
+
+static void check_grown_fat32_mirrors(Card *card)
+{
+    if (card->volume.type != FAT_TYPE_32) {
+        return;
+    }
+    FatFile file;
+    CHECK(fat_open(&card->volume, EXISTING_INDEX, &file));
+    uint32_t cluster = file.first_cluster;
+    uint32_t clusters = (file.size + cluster_bytes_of(card) - 1) / cluster_bytes_of(card);
+    for (uint32_t index = 0; index < clusters; index++) {
+        uint32_t primary = fat32_entry_of(card, cluster);
+        for (uint32_t copy = 1; copy < card->volume.fat_count; copy++) {
+            uint32_t lba = card->volume.fat_start + copy * card->volume.fat_sectors + cluster / 128;
+            uint32_t mirror = read_le32(sector_at(card, lba) + (cluster % 128) * 4) & 0x0FFFFFFFu;
+            CHECK_EQUAL(primary, mirror);
+        }
+        cluster = primary;
+    }
 }
 
 static uint32_t exfat_entry_of(Card *card, uint32_t cluster)
@@ -797,7 +844,6 @@ static void fat32_falls_back_to_fragmented_clusters_without_corrupting_neighbors
         snprintf(path, sizeof path, "/.existing/s%02u.bin", index);
         check_pattern_file(card, path, index + 40, cluster_bytes);
     }
-    save_card(card, "fat32_fragmented");
     CHECK(fat_delete(&card->volume, "/.existing/frag.bin"));
     CHECK_EQUAL(8u, count_free_clusters(card));
     remount(card);
@@ -808,6 +854,8 @@ static void fat32_falls_back_to_fragmented_clusters_without_corrupting_neighbors
         snprintf(path, sizeof path, "/.existing/s%02u.bin", index);
         check_pattern_file(card, path, index + 40, cluster_bytes);
     }
+    grow_into_fragmented_space(card);
+    save_card(card, "fat32_fragmented");
     sparse_card_free(&card->sparse);
 }
 
@@ -847,11 +895,12 @@ static void exfat_falls_back_to_fragmented_clusters_without_corrupting_neighbors
         snprintf(path, sizeof path, "/.existing/s%02u.bin", index);
         check_pattern_file(card, path, index + 60, cluster_bytes);
     }
-    save_card(card, "exfat_fragmented");
     CHECK(fat_delete(&card->volume, "/.existing/frag.bin"));
     CHECK_EQUAL(8u, count_free_clusters(card));
     remount(card);
     CHECK(!fat_open(&card->volume, "/.existing/frag.bin", &frag));
+    grow_into_fragmented_space(card);
+    save_card(card, "exfat_fragmented");
     sparse_card_free(&card->sparse);
 
     Card *tiny = mounted_small_exfat(32);
@@ -940,6 +989,84 @@ static void truly_full_volumes_return_no_space_without_mutating_tables(void)
     sparse_card_free(&tiny->sparse);
 }
 
+typedef struct GrowthFault {
+    BlockDevice media;
+    jmp_buf cut;
+    uint32_t operation;
+    uint32_t fail_at;
+    bool interrupted;
+} GrowthFault;
+
+static GrowthFault fault;
+
+static bool fault_read(void *context, uint32_t lba, uint32_t count, void *bytes)
+{
+    GrowthFault *io = context;
+    return io->media.read(io->media.context, lba, count, bytes);
+}
+
+static bool fault_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    GrowthFault *io = context;
+    if (++io->operation == io->fail_at) {
+        if (io->interrupted) {
+            longjmp(io->cut, 1);
+        }
+        return false;
+    }
+    return io->media.write(io->media.context, lba, count, bytes);
+}
+
+static void fail_growth_at(const char *name, uint32_t operation, bool interrupted)
+{
+    Card *card = mounted(name);
+    uint32_t size = 3000 + 4 * cluster_bytes_of(card);
+    fault.media = card->volume.device;
+    fault.operation = 0;
+    fault.fail_at = operation;
+    fault.interrupted = interrupted;
+    card->volume.device = (BlockDevice){fault_read, &fault, fault_write};
+    if (setjmp(fault.cut) == 0) {
+        CHECK_EQUAL(FAT_RESERVE_FAILED, fat_grow(&card->volume, EXISTING_INDEX, size));
+        CHECK(!interrupted);
+    }
+    CHECK(fault.operation >= operation);
+    remount(card);
+    CHECK_EQUAL(3000, check_original_index(card));
+    check_pattern_file(card, INTRO_PATH, 4, 9000);
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_grow(&card->volume, EXISTING_INDEX, size));
+    remount(card);
+    CHECK_EQUAL(size, check_original_index(card));
+    check_grown_fat32_mirrors(card);
+    check_write_at_end(card, EXISTING_INDEX);
+    check_pattern_file(card, INTRO_PATH, 4, 9000);
+    sparse_card_free(&card->sparse);
+}
+
+static void check_growth_faults(const char *name)
+{
+    Card *card = mounted(name);
+    CHECK_EQUAL(FAT_RESERVE_NO_SPACE, fat_grow(&card->volume, EXISTING_INDEX, 120u * 1024 * 1024));
+    CHECK_EQUAL(0, card->sparse.write_calls);
+    CHECK_EQUAL(3000, check_original_index(card));
+    uint32_t size = 3000 + 4 * cluster_bytes_of(card);
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_grow(&card->volume, EXISTING_INDEX, size));
+    uint32_t operations = card->sparse.write_calls;
+    CHECK(operations >= 3);
+    sparse_card_free(&card->sparse);
+    for (uint32_t operation = 1; operation <= operations; operation++) {
+        fail_growth_at(name, operation, false);
+        fail_growth_at(name, operation, true);
+    }
+    printf("%s: write failure and interruption at each of %u growth writes\n", name, operations);
+}
+
+static void growth_failures_preserve_the_old_index_and_music(void)
+{
+    check_growth_faults("fat32_mbr");
+    check_growth_faults("exfat_mbr");
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -966,6 +1093,7 @@ int main(void)
         TEST_CASE(fat32_falls_back_to_fragmented_clusters_without_corrupting_neighbors),
         TEST_CASE(exfat_falls_back_to_fragmented_clusters_without_corrupting_neighbors),
         TEST_CASE(truly_full_volumes_return_no_space_without_mutating_tables),
+        TEST_CASE(growth_failures_preserve_the_old_index_and_music),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

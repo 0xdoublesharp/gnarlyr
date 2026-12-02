@@ -37,10 +37,41 @@ __attribute__((noinline)) uint8_t fat_upper_ascii(char character)
     return (uint8_t)(character >= 'a' && character <= 'z' ? character - 'a' + 'A' : character);
 }
 
-uint32_t fat_new_cluster_count(const FatVolume *volume, const FatNewEntry *entry)
+uint32_t fat_size_clusters(const FatVolume *volume, uint32_t size)
 {
     uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
-    return entry->directory ? 1u : (entry->size - 1u) / cluster_bytes + 1u;
+    return (size - 1u) / cluster_bytes + 1u;
+}
+
+uint32_t fat_new_cluster_count(const FatVolume *volume, const FatNewEntry *entry)
+{
+    return entry->directory ? 1u : fat_size_clusters(volume, entry->size);
+}
+
+bool fat_find_tail(FatVolume *volume, const FatEntryLocation *where, FatTail *tail)
+{
+    uint32_t clusters = fat_size_clusters(volume, where->length);
+    uint32_t first = where->first_cluster;
+    if (first < 2 || first - 2 >= volume->cluster_count) {
+        return false;
+    }
+    if (where->contiguous) {
+        *tail = (FatTail){.last = first + clusters - 1, .count = clusters};
+        return clusters <= volume->cluster_count - (first - 2);
+    }
+    uint32_t cluster = first;
+    uint32_t eoc = volume->type == FAT_TYPE_EXFAT ? 0xFFFFFFFFu
+                   : volume->type == FAT_TYPE_32  ? 0x0FFFFFF8u
+                                                  : 0xFFF8u;
+    for (uint32_t count = 1; count <= volume->cluster_count; count++) {
+        uint32_t next = 0;
+        if (!fat_next_cluster(volume, cluster, &next)) {
+            *tail = (FatTail){.last = cluster, .count = count};
+            return next >= eoc && count >= clusters;
+        }
+        cluster = next;
+    }
+    return false;
 }
 
 uint32_t fat_new_cleared_sectors(const FatVolume *volume, const FatNewEntry *entry)
@@ -112,13 +143,28 @@ static void descend(FatParentDir *directory, const FatFile *child, uint32_t slot
                                 .has_container = true};
 }
 
-static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const FatNewEntry *entry)
+static FatReserveResult grow_file(FatVolume *volume, FatFile *directory,
+                                  const FatEntryLocation *where, uint32_t size)
+{
+    if (where->directory || where->length == 0 || where->valid_length > where->length) {
+        return FAT_RESERVE_FAILED;
+    }
+    if (size <= where->valid_length) {
+        return FAT_RESERVE_EXISTS;
+    }
+    return volume->type == FAT_TYPE_EXFAT ? exfat_grow_entry(volume, directory, where, size)
+                                          : fat_grow_entry(volume, directory, where, size);
+}
+
+static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const FatNewEntry *entry,
+                             bool grow)
 {
     FatEntryLocation where;
     bool last = !entry->directory;
     if (fat_locate_entry(volume, &directory->file, entry->name, entry->length, &where)) {
         if (last) {
-            return FAT_RESERVE_EXISTS;
+            return grow ? grow_file(volume, &directory->file, &where, entry->size)
+                        : FAT_RESERVE_EXISTS;
         }
         if (!where.directory) {
             return FAT_RESERVE_FAILED;
@@ -130,6 +176,9 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
         descend(directory, &found, where.index, where.count);
         return FAT_RESERVE_EXISTS;
     }
+    if (grow) {
+        return FAT_RESERVE_FAILED;
+    }
     FatCreatedEntry created = {.slot = 0};
     FatReserveResult result = create(volume, directory, entry, &created);
     if (result != FAT_RESERVE_CREATED || last) {
@@ -139,7 +188,7 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
     return FAT_RESERVE_EXISTS;
 }
 
-FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
+static FatReserveResult reserve(FatVolume *volume, const char *path, uint32_t size, bool grow)
 {
     volume->parent_valid = false;
     if (size == 0 || volume->device.write == NULL) {
@@ -156,11 +205,21 @@ FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
             rest++;
         }
         FatNewEntry entry = {path, length, *rest != '\0', size};
-        FatReserveResult result = step(volume, &directory, &entry);
+        FatReserveResult result = step(volume, &directory, &entry, grow);
         if (!entry.directory || result != FAT_RESERVE_EXISTS) {
             return result;
         }
         path = rest;
     }
     return FAT_RESERVE_FAILED;
+}
+
+FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
+{
+    return reserve(volume, path, size, false);
+}
+
+FatReserveResult fat_grow(FatVolume *volume, const char *path, uint32_t size)
+{
+    return reserve(volume, path, size, true);
 }

@@ -322,6 +322,7 @@ STR_SCAN_FOLDER_TOO_BIG = Trop de fichiers dans ce dossier
 STR_SCAN_PATH_TOO_LONG = Chemin du dossier trop long
 STR_SCAN_WRITE_FAILED = Bibliothèque non enregistrée
 STR_SCAN_NO_ROOM = Pas de place pour la bibliothèque
+STR_SCAN_SCRATCH_NO_ROOM = Pas de place pour les fichiers d’analyse
 STR_SCAN_NO_CODE = Analyse indisponible. Réinstallez la mise à jour.
 STR_RESTART_TO_FINISH = Redémarrez pour terminer
 STR_SCREEN_MISSING = Écran manquant. Réinstallez la mise à jour.

@@ -41,8 +41,11 @@ typedef enum BuilderResult {
     BUILDER_OUT_OF_MEMORY,
     BUILDER_TOO_MANY,
     BUILDER_WRITE_FAILED,
+    BUILDER_NO_SCRATCH,
     BUILDER_NO_ROOM
 } BuilderResult;
+
+typedef BuilderResult (*BuilderEnsureCapacity)(void *context, uint32_t size);
 
 #define BUILDER_ANY_START UINT32_MAX
 
@@ -64,6 +67,7 @@ typedef struct LibraryBuilder {
 void library_builder_init(LibraryBuilder *builder, void *memory, uint32_t size,
                           BuilderScratch scratch);
 void library_builder_watch(LibraryBuilder *builder, BuilderProgress progress);
+void library_builder_allow_growth(LibraryBuilder *builder, BuilderEnsureCapacity ensure);
 void library_builder_expect_playlists(LibraryBuilder *builder, uint32_t count);
 BuilderResult library_builder_add_track(LibraryBuilder *builder, const BuilderTrack *track);
 BuilderResult library_builder_prepare(LibraryBuilder *builder);

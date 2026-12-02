@@ -2011,6 +2011,21 @@ int fake_hal_reserve_count(void)
     return fake.reserve_count;
 }
 
+HalReserveResult hal_file_grow(const char *path, uint32_t size)
+{
+    FakeFile *file = fake_file(path);
+    if (file == NULL) {
+        return HAL_RESERVE_FAILED;
+    }
+    if (file->size >= size) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (fake.reserve_result == HAL_RESERVE_CREATED) {
+        file->size = size;
+    }
+    return fake.reserve_result;
+}
+
 uint32_t fake_hal_reserved_size(const char *path)
 {
     for (int index = 0; index < fake.reserve_count && index < FILE_CAPACITY; index++) {

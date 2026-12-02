@@ -11,6 +11,9 @@ from echo_image_harness import (
     IDENTITY,
     PROJECT,
     SCAN_RECORD_POLL_MS,
+    KEY_NEXT,
+    KEY_PLAY,
+    MUSIC_ALL_SONGS_ROW,
     summary,
 )
 
@@ -40,6 +43,33 @@ SECTOR = 512
 TRACK_BUDGET_US = 500
 COST_ALBUMS = 4
 COST_TRACKS = 10
+GROWTH_TRACKS = 48
+GROWTH_ALBUM = "A collection of recordings from a long weekend"
+
+
+def growth_name(number):
+    return f"{number:02} - A song from the live radio sessions.flac"
+
+
+def growth_volume():
+    import library_index
+    from echo_emulator.fat_volume import Fat32Volume
+    from echo_emulator.flac_image import FlacImage
+
+    volume = Fat32Volume()
+    volume.add_directory(GROWTH_ALBUM)
+    sample = FlacImage(240)
+    for number in range(1, GROWTH_TRACKS + 1):
+        volume.add_file(growth_name(number), directory=GROWTH_ALBUM, source=sample)
+    track = library_index.TrackInfo(
+        path=f"{GROWTH_ALBUM}/{growth_name(1)}", title="First song", artist="Artist",
+        album_artist="Artist", album=GROWTH_ALBUM, genre="Rock", year=2000, disc=1,
+        number=1, duration_ms=3000)
+    old = library_index.encode_library(library_index.build_library([track]))
+    volume.add_directory(IDENTITY.data_directory)
+    volume.add_file("library.db", old, 4096, IDENTITY.data_directory)
+    volume.add_file("scan.bin", guard_record(1, 1), None, IDENTITY.data_directory)
+    return volume
 
 
 def guard_mark(path, size, phase):
@@ -231,6 +261,40 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.built_library_tracks(second), 3)
         self.assertEqual(self.recorded_version(second), current)
         self.assert_healthy(second)
+
+    def test_rescan_grows_a_readable_index_and_plays_from_it_after_restart(self):
+        from echo_emulator.audio import AudioPath
+
+        slot = self.with_card(volume=growth_volume())
+        first = self.session()
+        slot.insert(first.machine)
+        before = slot.fat().read(LIBRARY_PATH)
+        self.assertEqual(4096, len(before))
+        self.assertEqual(1, word(before, 12))
+        self.scan_to_the_end(first)
+        grown = slot.fat().read(LIBRARY_PATH)
+        self.assertGreater(len(grown), len(before))
+        self.assertEqual(GROWTH_TRACKS, word(grown, 12))
+        self.covers_to_the_end(first)
+        self.assertEqual(b"DSS2", slot.fat().read(SCAN_PATH)[:4])
+        self.assert_healthy(first)
+
+        second = first.reboot()
+        machine = second.machine
+        slot.insert(machine)
+        audio = AudioPath(machine)
+        machine.note("hal_system_return_scratch")
+        self.assertEqual("condition met", second.run_to_first_frame())
+        self.assertEqual("condition met", second.run_to_home_screen())
+        self.assertEqual(grown, slot.fat().read(LIBRARY_PATH))
+        for key in [KEY_PLAY] + [KEY_NEXT] * MUSIC_ALL_SONGS_ROW + [KEY_PLAY, KEY_NEXT, KEY_PLAY]:
+            self.press(machine, key)
+        reason = machine.run(until=lambda: bool(audio.audible),
+                             until_ms=machine.milliseconds() + 2000)
+        self.assertEqual("condition met", reason)
+        self.assertNotIn("hal_system_return_scratch", machine.reached)
+        self.assert_healthy(second)
+        print(f"\n[FAT32 growth] {GROWTH_TRACKS} tracks, {len(before)} to {len(grown)} bytes")
 
     def test_a_cover_that_faults_is_skipped_and_reported_on_the_next_start(self):
         cover = "/ALBUM1/COVER.PNG"

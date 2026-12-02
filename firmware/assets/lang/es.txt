@@ -322,6 +322,7 @@ STR_SCAN_FOLDER_TOO_BIG = Demasiados archivos en la carpeta
 STR_SCAN_PATH_TOO_LONG = Ruta de carpeta demasiado larga
 STR_SCAN_WRITE_FAILED = No se guardó la biblioteca
 STR_SCAN_NO_ROOM = Sin espacio para la biblioteca
+STR_SCAN_SCRATCH_NO_ROOM = Sin espacio para archivos de escaneo
 STR_SCAN_NO_CODE = Escaneo no disponible. Reinstala la actualización.
 STR_RESTART_TO_FINISH = Reinicia para completar la actualización
 STR_SCREEN_MISSING = Falta la pantalla. Reinstala la actualización.

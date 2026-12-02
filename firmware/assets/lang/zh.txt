@@ -322,6 +322,7 @@ STR_SCAN_FOLDER_TOO_BIG = 文件夹中文件过多
 STR_SCAN_PATH_TOO_LONG = 文件夹路径过长
 STR_SCAN_WRITE_FAILED = 无法写入音乐库
 STR_SCAN_NO_ROOM = 没有空间保存音乐库
+STR_SCAN_SCRATCH_NO_ROOM = 没有空间保存扫描文件
 STR_SCAN_NO_CODE = 缺少扫描功能。请重新安装更新。
 STR_RESTART_TO_FINISH = 重启以完成更新
 STR_SCREEN_MISSING = 缺少界面。请重新安装更新。

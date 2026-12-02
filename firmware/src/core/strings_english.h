@@ -311,6 +311,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_SCAN_PATH_TOO_LONG] = "Folder path too long",
     [STR_SCAN_WRITE_FAILED] = "Couldn't write library",
     [STR_SCAN_NO_ROOM] = "No room for library",
+    [STR_SCAN_SCRATCH_NO_ROOM] = "No room for scan files",
     [STR_SCAN_NO_CODE] = "Rescan missing: reinstall update",
     [STR_RESTART_TO_FINISH] = "Restart to finish the update",
     [STR_SCREEN_MISSING] = "Screen missing: reinstall update",

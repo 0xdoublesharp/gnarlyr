@@ -118,6 +118,7 @@ bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, u
 bool fat_write(FatVolume *volume, FatFile *file, uint32_t offset, const void *bytes,
                uint32_t length);
 FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size);
+FatReserveResult fat_grow(FatVolume *volume, const char *path, uint32_t size);
 bool fat_delete(FatVolume *volume, const char *path);
 bool fat_file_sector(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t *lba);
 

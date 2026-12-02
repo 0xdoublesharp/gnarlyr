@@ -66,7 +66,7 @@ static void missing_library_and_scratch_files_are_both_reserved_on_demand(void)
     CHECK_EQUAL(1, fake_hal_rescan_loads());
 }
 
-static void no_space_when_reserving_library_or_scratch_reports_no_room(void)
+static void no_space_distinguishes_the_library_from_the_scratch_file(void)
 {
     fake_hal_reset();
     fake_hal_set_empty_card(true);
@@ -81,8 +81,8 @@ static void no_space_when_reserving_library_or_scratch_reports_no_room(void)
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
     outcome = library_rescan_run(empty_progress(), 0);
-    CHECK_EQUAL(SCAN_NO_ROOM, outcome.result);
-    check_message(outcome, "No room for library");
+    CHECK_EQUAL(SCAN_SCRATCH_NO_ROOM, outcome.result);
+    check_message(outcome, "No room for scan files");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
 }
 
@@ -130,7 +130,7 @@ int main(void)
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_scratch_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_library_and_scratch_files_are_both_reserved_on_demand),
-        TEST_CASE(no_space_when_reserving_library_or_scratch_reports_no_room),
+        TEST_CASE(no_space_distinguishes_the_library_from_the_scratch_file),
         TEST_CASE(write_failure_when_reserving_library_or_scratch_reports_write_failed),
         TEST_CASE(unreadable_file_after_reserve_reports_write_failed),
     };

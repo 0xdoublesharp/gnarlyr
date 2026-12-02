@@ -322,6 +322,7 @@ STR_SCAN_FOLDER_TOO_BIG = Arquivos demais na pasta
 STR_SCAN_PATH_TOO_LONG = Caminho da pasta muito longo
 STR_SCAN_WRITE_FAILED = Biblioteca não salva
 STR_SCAN_NO_ROOM = Sem espaço para a biblioteca
+STR_SCAN_SCRATCH_NO_ROOM = Sem espaço para os arquivos de varredura
 STR_SCAN_NO_CODE = Scanner indisponível. Reinstale a atualização.
 STR_RESTART_TO_FINISH = Reinicie para concluir a atualização
 STR_SCREEN_MISSING = Tela ausente. Reinstale a atualização.

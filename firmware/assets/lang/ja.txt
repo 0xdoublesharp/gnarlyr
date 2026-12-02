@@ -322,6 +322,7 @@ STR_SCAN_FOLDER_TOO_BIG = フォルダ内のファイルが多すぎます
 STR_SCAN_PATH_TOO_LONG = フォルダのパスが長すぎます
 STR_SCAN_WRITE_FAILED = ライブラリを書き込めません
 STR_SCAN_NO_ROOM = 保存領域の空き不足
+STR_SCAN_SCRATCH_NO_ROOM = スキャン用の空き容量不足
 STR_SCAN_NO_CODE = スキャン機能なし。更新を再インストール。
 STR_RESTART_TO_FINISH = 再起動して更新を完了
 STR_SCREEN_MISSING = 画面なし。更新を再インストール。

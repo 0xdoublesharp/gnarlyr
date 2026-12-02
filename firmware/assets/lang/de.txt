@@ -322,6 +322,7 @@ STR_SCAN_FOLDER_TOO_BIG = Zu viele Dateien im Ordner
 STR_SCAN_PATH_TOO_LONG = Ordnerpfad zu lang
 STR_SCAN_WRITE_FAILED = Mediathek nicht gespeichert
 STR_SCAN_NO_ROOM = Kein Platz für Mediathek
+STR_SCAN_SCRATCH_NO_ROOM = Kein Platz für Scan-Dateien
 STR_SCAN_NO_CODE = Scan fehlt. Update neu installieren.
 STR_RESTART_TO_FINISH = Neustart schließt Update ab
 STR_SCREEN_MISSING = Ansicht fehlt. Update neu installieren.
