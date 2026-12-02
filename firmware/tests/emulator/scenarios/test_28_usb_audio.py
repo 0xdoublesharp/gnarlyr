@@ -48,11 +48,12 @@ def dac_fields(data, rate):
 
 
 class EchoImageTest(EchoImageHarness):
-    def dac_session(self, rate, width=4, high=True, volume=None):
+    def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0):
         session, machine, asked = self.asked_session(volume=volume, checkpoint=self.install_audio_path)
         machine.host_stays = True
         audio = machine.audio
         host = UsbAudioHost(machine, rate, width, high)
+        host.feedback_phase_us = feedback_phase_us
         host.vary_levels = True
         host.enumerate()
         self.serviced = machine.trace("usb_audio_hid_tick")
@@ -542,6 +543,26 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assertTrue(audio.running)
         self.assert_healthy(session)
+
+    def test_usb_audio_feedback_recovers_after_missed_polls_at_both_parities(self):
+        for phase_us in (0, 125):
+            with self.subTest(phase_us=phase_us):
+                session, audio, host = self.dac_session(48000, feedback_phase_us=phase_us)
+                machine = session.machine
+                machine.run(until_ms=machine.milliseconds() + 20)
+                self.assertGreater(len(host.feedback_times), 10)
+                self.assertEqual({time % 1000 for time in host.feedback_times}, {phase_us})
+                last_received = host.feedback_times[-1]
+                before = len(host.feedback_times)
+                host.drop_feedback_polls = 3
+                self.assertEqual(machine.run(until=lambda: len(host.feedback_times) >= before + 2,
+                                             until_ms=machine.milliseconds() + 20), "condition met")
+                self.assertEqual(host.drop_feedback_polls, 0)
+                self.assertEqual(host.feedback_times[before:before + 2],
+                                 [last_received + 4000, last_received + 5000])
+                self.assertTrue(audio.running)
+                self.assert_stream_clean(audio, host)
+                self.assert_healthy(session)
 
     def test_usb_audio_switches_sample_rates_and_bit_depths_cleanly(self):
         session, audio, host = self.dac_session(48000, 3, True)

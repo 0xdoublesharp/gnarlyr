@@ -24,6 +24,8 @@ class UsbAudioHost:
         self.feedback = []
         self.feedback_times = []
         self.feedback_interval_us = None
+        self.feedback_phase_us = 0
+        self.drop_feedback_polls = 0
         self.feedback_value = (rate << 16) // 8000
         self.accumulator = 0
         self.sequence = 0
@@ -158,16 +160,26 @@ class UsbAudioHost:
         self.control.clear()
         self.next_request = self.machine.microseconds() + 250
 
+    def poll_feedback(self, frame_us):
+        if frame_us % self.feedback_interval_us != self.feedback_phase_us:
+            return False
+        if self.drop_feedback_polls:
+            self.drop_feedback_polls -= 1
+            return False
+        self.feedback_value = int.from_bytes(self.tx[1][:4], "little")
+        self.feedback.append(self.feedback_value)
+        self.feedback_times.append(frame_us)
+        return True
+
     def transactions(self):
         now = self.machine.microseconds()
         for endpoint, due in list(self.in_due.items()):
             if due <= now:
+                if endpoint == 1 and not self.poll_feedback(due):
+                    self.trigger_incomplete_iso_in()
+                    continue
                 self.core.regs[0x900 + endpoint * 0x20] &= ~(1 << 31)
                 self.core.regs[0x908 + endpoint * 0x20] = 1
-                if endpoint == 1:
-                    self.feedback_value = int.from_bytes(self.tx[endpoint][:4], "little")
-                    self.feedback.append(self.feedback_value)
-                    self.feedback_times.append(due)
                 del self.in_due[endpoint]
         if self.registered and now >= self.next_request and self.pending is None and not self.rx:
             if self.requests and self.core.regs.get(0xB00, 0) & (1 << 31):
@@ -363,9 +375,10 @@ class UsbAudioHost:
                 if endpoint > 0:
                     now = self.machine.microseconds()
                     if endpoint == 1:
-                        period = self.feedback_interval_us
-                        assert period is not None and length == 4
-                        due = (now // period + 1) * period
+                        assert self.feedback_interval_us is not None and length == 4
+                        parity = (self.core.regs[0x920] >> 16) & 1
+                        next_frame = now // 125 + 1
+                        due = (next_frame + ((next_frame ^ parity) & 1)) * 125
                     else:
                         due = now + 8000
                     self.core.regs[0x900 + endpoint * 0x20] |= 1 << 31
