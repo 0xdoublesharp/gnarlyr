@@ -201,7 +201,9 @@ class PublishedLanguageTests(unittest.TestCase):
                               [cell["attrs"]["data-player"] for cell in cells])
         for link in links:
             self.assertIs(link["parent"]["parent"], row)
+        hardware = next(node for node in doc.nodes if node["attrs"].get("id") == "hardware-prices")
         cards = {node["attrs"]["href"] for node in doc.nodes if node["tag"] == "a"
+                 and hardware["inside"] <= node["start"] < hardware["stop"]
                  and "retailer-cta" in node["attrs"].get("class", "").split()}
         self.assertEqual({link["attrs"]["href"] for link in links}, cards)
 
