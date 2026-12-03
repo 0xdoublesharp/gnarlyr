@@ -387,6 +387,8 @@ static void disabled_charging_is_shown_even_when_the_usb_rail_reads_full(void)
     char text[64];
     HalBattery battery = {
         .known = true, .usb_power = true, .percent = 100, .charge_disabled = true};
+    charge_screen_level_text(battery, text, sizeof text);
+    CHECK(strcmp(text, i18n_text(STR_USB)) == 0);
     charge_screen_text(battery, text, sizeof text);
     CHECK(strcmp(text, i18n_text(STR_CHARGE_DISABLED)) == 0);
     HalBattery before = battery;
@@ -402,7 +404,13 @@ static void disabled_charging_is_shown_even_when_the_usb_rail_reads_full(void)
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             charge_screen_draw_at(&canvas, &theme, battery, 0);
-            screen_snapshot_write(&canvas, "battery-care", orientation * TEXT_SIZE_COUNT + size);
+            uint32_t full_rail = frame_hash(&theme);
+            HalBattery settled = battery;
+            settled.percent = 77;
+            CHECK(!app_usb_battery_changed(battery, settled));
+            charge_screen_draw_at(&canvas, &theme, settled, 0);
+            CHECK_EQUAL(full_rail, frame_hash(&theme));
+            screen_snapshot_write(&canvas, "charge-usb-only", orientation * TEXT_SIZE_COUNT + size);
         }
     }
 }

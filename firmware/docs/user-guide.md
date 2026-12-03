@@ -171,7 +171,7 @@ The same chooser, titled **USB mode**, opens from Home â†’ USB mode, Settings â†
 
 To leave Connect to computer, eject both drives on the computer or hold Back on the player (see [Copying music over USB](#copying-music-over-usb)), then wait for USB mode. The player keeps the track, position and queue for your return. From USB audio (DAC), hold Back for a second and release it to return to USB mode, or use the DAC menu.
 
-While the player runs from USB power, the battery in the status bar and on the charge screen shows a plug instead of the bolt, and the charge screen says "Charging off".
+While USB powers the player with charging off, the status bar shows a plug in place of the battery level. The charge screen shows "USB" and "Charging off".
 
 ## Using the player as a USB DAC
 

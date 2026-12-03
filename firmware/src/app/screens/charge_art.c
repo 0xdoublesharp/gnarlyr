@@ -68,7 +68,7 @@ static bool flowing(HalBattery battery)
 
 static bool full(HalBattery battery)
 {
-    return battery.known && shown_percent(battery) == FULL_PERCENT;
+    return battery.known && !battery.charge_disabled && shown_percent(battery) == FULL_PERCENT;
 }
 
 static int glow_at(HalBattery battery, uint32_t now_ms)
@@ -323,6 +323,11 @@ static IconId sign_of(HalBattery battery)
 
 static void draw_battery(const ChargeArt *art)
 {
+    if (art->battery.charge_disabled) {
+        Color color = art->theme->colors.accent;
+        icon_draw(art->canvas, ICON_PLUG, art->layout.battery, (IconInk){color, color});
+        return;
+    }
     BatteryShape shape = battery_shape(art);
     draw_body(art, &shape);
     draw_charge(art, &shape);
@@ -352,7 +357,7 @@ static void draw_percent(const ChargeArt *art)
 {
     char text[TEXT_CAPACITY];
     charge_screen_level_text(art->battery, text, sizeof text);
-    if (art->battery.known) {
+    if (art->battery.known || art->battery.charge_disabled) {
         draw_scaled(art, art->layout.percent, text);
         return;
     }

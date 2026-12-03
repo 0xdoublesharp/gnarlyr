@@ -1531,7 +1531,7 @@ static StatusBluetooth bluetooth_of(const BluetoothLink *link)
 
 static const char *battery_text(HalBattery battery)
 {
-    if (!app.settings.settings.battery_percent) {
+    if (battery.charge_disabled || !app.settings.settings.battery_percent) {
         return NULL;
     }
     const BatteryEstimate *estimate = &app.settings.battery;
@@ -1568,7 +1568,7 @@ static StatusBarState current_status_bar(void)
     return (StatusBarState){
         .playback = (uint8_t)playback_of(status.state),
         .bluetooth = (uint8_t)bluetooth_of(&app.bluetooth),
-        .battery_known = battery.known,
+        .battery_known = battery.known || battery.charge_disabled,
         .battery_percent = battery.percent,
         .usb_power = battery.usb_power,
         .charging = battery.charging,

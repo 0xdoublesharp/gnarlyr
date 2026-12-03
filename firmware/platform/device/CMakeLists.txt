@@ -277,6 +277,7 @@ set(ECHO_OVERLAY_IMPORTS
     charge_screen_usb_title
     brand_mark_draw
     canvas_fill_rect
+    canvas_outline_rect
     canvas_fill_gradient
     canvas_clipped
     font_find_glyph
@@ -670,6 +671,7 @@ if(NOT ECHO_RELEASE)
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
+        ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
         board/usb_figure.c
         PROPERTIES COMPILE_OPTIONS -Os)
     if(ECHO_USB_SCREEN_CAPTURES)
