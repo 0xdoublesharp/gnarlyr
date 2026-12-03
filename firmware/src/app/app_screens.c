@@ -416,7 +416,6 @@ static void build_home(AppScreens *screens, AppScreensContext context)
                                  .min_height = BOARD_LAYOUT.home_art_min_height,
                                  .context = &screens->home_art}};
     menu_screen_init(&screens->home, home);
-    screens->home_art.list = &screens->home.list;
     screen_modules_prepare_home(screens);
     screens->home.list.background = THEME_ART_HOME;
 }
