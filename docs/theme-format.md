@@ -160,7 +160,7 @@ Icon IDs are the explicit ordinal values of [`../firmware/src/ui/include/ui/icon
 
 Home item icons and status icons use these replacements when their destination box fits the native image. A larger box places the image at its top left; a smaller box retains the vector icon. A transparent icon is drawn over what is already there. Other screen icons keep their built-in drawing. Status battery outline/fill and the bolt's charging halo remain palette-driven.
 
-The cassette label is drawn at its native size at the lower right of the label panel, above the reel window and behind the track text. Use a quiet background where the text may overlap the image. The label panel uses the theme's `backdrop_top` colour when the image is absent or unreadable.
+Landscape Cassette fills the screen above the playback controls. The label appears at its native size above the reels, beside the track text. In portrait it is centred on the cassette, with track text below the shell. Transparent parts of the artwork show the theme's `backdrop_top` colour. When the image is absent or unreadable, the player draws a ruled label with an accent stripe.
 
 Background coordinates are screen coordinates, including during clipped redraws and slides. Home paints the list portion with its Home background; the cover-art side panel retains its cover, caption and base drawing. Now Playing paints its content behind album art, labels and progress. Lists paint their content behind selection and text. The title/status band keeps its solid palette background. Splash art appears beneath the normal splash text. Keep imagery under text quiet: the tool warns about palette contrast, but does not assess arbitrary artwork.
 

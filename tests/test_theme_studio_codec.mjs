@@ -358,33 +358,94 @@ test('preview cover art uses the right-hand artwork crop and retains the missing
   assert.deepEqual(placeholder.pixels, renderEcho({ ...theme, assets: [] }, { ...options, albumArt: undefined, missingCover: true }).pixels);
 });
 
-test('Cassette keeps the right-aligned label clear of track metadata', async () => {
+test('Cassette shows the backdrop through its shell with opaque labels and visible tape transfer', async () => {
   const { renderEcho } = await import(new URL('echo-renderer.js', studio));
   const { textRun } = await import(new URL('echo-font.js', studio));
+  const { blend565, rgb565 } = await import(new URL('art-codec.js', studio));
+  const { ROLES } = await codec();
   assert.equal(textRun('Late Night Signals', { x: 0, y: 0, width: 90, height: 28 }, 22, true, 'left', true).text, 'Late N…');
   const art = asset('cassette_label', 160, 48, { orientation: 'any' });
   art.pixels.fill(0xffff);
-  const base = { ...theme, assets: [art] };
+  const backdrop = asset('now_playing', 480, 222, { orientation: 'any' });
+  backdrop.pixels.fill(0xf800);
+  const base = { ...theme, assets: [art, backdrop], style: [{ kind: 'now_playing', target: 'align', value: 1 }] };
+  const color = (role) => base.palette[ROLES.indexOf(role)];
+  const well = blend565(color('background'), color('header_background'), 10);
+  const tapeEdge = rgb565(201, 145, 93);
+  const tapeBody = rgb565(128, 78, 49);
+  const flange = blend565(well, color('header_text'), 3);
+  const paper = blend565(color('backdrop_top'), color('header_text'), 10);
   for (const orientation of ['landscape', 'portrait']) {
     for (const textSize of ['small', 'medium', 'large']) {
       const frame = renderEcho(base, { screen: 'now_playing', mode: 'cassette', orientation, textSize,
         artist: 'The Night Drive Tour Ensemble' });
-      const x = frame.width - 12 - 10 - art.width;
-      const firstPixel = frame.pixels.indexOf(0xffff);
-      assert.ok(firstPixel >= 0);
-      const y = Math.floor(firstPixel / frame.width);
-      if (orientation === 'landscape') assert.equal(y, 64);
+      const portrait = orientation === 'portrait';
+      const [x, y] = portrait ? [31, 89] : [290, 17];
+      const face = portrait ? blend565(color('header_background'), color('header_top'), 8)
+        : blend565(color('background'), color('header_top'), 3);
+      const behindFace = ((0xf800 & 0xe79c) >> 2) + face - ((face & 0xe79c) >> 2);
+      const [shellX, shellY] = portrait ? [22, 108] : [19, 30];
+      assert.equal(frame.pixels[shellY * frame.width + shellX], behindFace);
+      assert.notEqual(behindFace, face);
+      assert.equal(frame.labels.some(({ value }) => value === 'Now Playing'), portrait);
+      if (!portrait) {
+        const edge = frame.pixels[20 * frame.width + 6];
+        assert.notEqual(edge, base.palette[0]);
+        assert.equal(edge, frame.pixels[20 * frame.width + 473]);
+        assert.equal(frame.pixels[29 * frame.width + 1], base.palette[0]);
+        assert.equal(frame.pixels[30 * frame.width + 1], 0xf800);
+      }
       for (let row = y; row < y + art.height; row++) {
         assert.ok(frame.pixels.subarray(row * frame.width + x, row * frame.width + x + art.width)
           .every((pixel) => pixel === 0xffff), `${orientation}, ${textSize}: label artwork is unobstructed`);
       }
-      const [title, artist, album] = frame.labels.filter(({ value }) =>
-        ['Late Night Signals', 'The Night Drive Tour Ensemble', 'After Hours'].includes(value));
-      assert.ok(title && artist);
-      if (orientation === 'portrait' || textSize !== 'large') assert.ok(album);
-      for (const label of [title, artist, album].filter(Boolean)) {
-        assert.ok(label.x + label.width <= x || label.y + label.height <= y,
-          `${orientation}, ${textSize}: ${label.value} is clear of the artwork`);
+      const [leftHub, rightHub, reelY] = portrait ? [70, 152, 170] : [138, 342, 120];
+      const tapeY = reelY + 24;
+      for (let row = tapeY - 1; row <= tapeY + 1; row++) {
+        const start = row * frame.width + leftHub + 28;
+        const end = row * frame.width + rightHub - 27;
+        const tape = row === tapeY ? tapeEdge : tapeBody;
+        assert.ok(frame.pixels.subarray(start, end).every((pixel) => pixel === tape),
+          `${orientation}, ${textSize}: tape spans the bottom of the window`);
+      }
+      const center = (leftHub + rightHub) >> 1;
+      assert.equal(frame.pixels[reelY * frame.width + center], well);
+      assert.equal(frame.pixels[(reelY + 22) * frame.width + leftHub + 14], tapeEdge);
+      assert.equal(frame.pixels[(reelY + 20) * frame.width + rightHub - 14], tapeEdge);
+      const packY = (reelY - 18) * frame.width;
+      const rimY = (reelY - 20) * frame.width;
+      assert.equal(frame.pixels[packY + leftHub], tapeBody);
+      assert.equal(frame.pixels[rimY + leftHub], tapeEdge);
+      assert.equal(frame.pixels[packY + rightHub], flange);
+      if (textSize === 'medium') {
+        const options = { screen: 'now_playing', mode: 'cassette', orientation, textSize };
+        for (const [progress, upper, middle] of [
+          [.01, [tapeBody, flange], [tapeBody, flange]],
+          [.5, [flange, flange], [tapeBody, tapeBody]],
+          [.99, [flange, tapeBody], [flange, tapeBody]],
+        ]) {
+          const winding = renderEcho(base, { ...options, progress });
+          const sample = (offset) => [leftHub, rightHub].map((hub) =>
+            winding.pixels[(reelY - offset) * frame.width + hub]);
+          assert.deepEqual(sample(21), upper, `${orientation} at ${progress}: outer windings`);
+          assert.deepEqual(sample(15), middle, `${orientation} at ${progress}: inner windings`);
+        }
+        const blank = renderEcho({ ...base, assets: [backdrop] }, options);
+        assert.equal(blank.pixels[y * frame.width + x], paper);
+        const transparent = { ...art, alpha: new Uint8Array(art.alpha.length) };
+        const themed = renderEcho({ ...base, assets: [transparent, backdrop] }, options);
+        assert.equal(themed.pixels[y * frame.width + x], color('backdrop_top'));
+      }
+      const names = ['Late Night Signals', 'The Night Drive Tour Ensemble', 'After Hours'];
+      const format = 'FLAC · 96 kHz · 24 bit';
+      assert.equal(frame.labels.some(({ value }) => value === format), portrait);
+      for (const value of portrait ? [...names, format] : names) {
+        const label = frame.labels.find((entry) => entry.value === value);
+        assert.ok(label, `${orientation}, ${textSize}: ${value} is visible`);
+        assert.equal(label.x, portrait ? 12 : 26);
+        assert.ok(label.x + label.width <= x || label.y >= y + art.height,
+          `${orientation}, ${textSize}: ${value} is clear of the artwork`);
+        if (!portrait) assert.ok(label.y + label.height <= 90);
       }
     }
   }

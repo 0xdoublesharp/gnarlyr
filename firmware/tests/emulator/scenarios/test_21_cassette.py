@@ -35,19 +35,23 @@ class EchoImageTest(EchoImageHarness):
                    volume=volume, module_elfs=self.module_elfs)
 
     def measure_cassette(self, converted):
+        from echo_emulator.panel import FIRST_VISIBLE_ROW
+
         rig = self.cassette_rig(converted)
         machine = rig.machine
         idle = self.idle_counter(machine)
         rig.open_songs()
         started = rig.play_song(1)
         self.assertIsNotNone(rig.first_audio_after(started))
-        _, playing = self.module(machine, "playing")
-        self.assertTrue(playing.loaded(machine))
+        _, stage = self.module(machine, "stage")
+        self.assertTrue(stage.loaded(machine))
         since = machine.cycles()
         animated = self.busy_percent(rig, idle, 3000)
+        reel_starts = ((110, 165), (314, 369))
         windows = [window for window in machine.panel.windows
-                   if window.cycles >= since and window.width == 38]
-        frames = len(windows) // 4
+                   if window.cycles >= since and window.columns in reel_starts and
+                   window.rows[0] == 92 + FIRST_VISIBLE_ROW]
+        frames = len(windows) // 2
         self.assertGreaterEqual(frames, 35)
         self.assertLessEqual(frames, 39)
         machine.stub_symbol("cassette_now_playing_animate", lambda machine: 0)
@@ -55,7 +59,7 @@ class EchoImageTest(EchoImageHarness):
         since = machine.cycles()
         still = self.busy_percent(rig, idle, 3000)
         self.assertEqual([], [window for window in machine.panel.windows
-                              if window.cycles >= since and window.width == 38])
+                              if window.cycles >= since and window.columns in reel_starts])
         self.assertLess(animated - still, 5)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)

@@ -213,7 +213,7 @@ class EchoImageTest(EchoImageHarness):
         stage, _ = self.module(machine, "stage")
         playing, _ = self.module(machine, "playing")
         settings, _ = self.module(machine, "settings")
-        expected = [settings, stage, playing, stage, playing, stage, settings, playing, settings,
+        expected = [settings, stage, playing, stage, playing, stage, settings, stage, settings,
                     stage]
         self.assertEqual([(number, True) for number in expected], loads[-len(expected):])
         self.assertIn("3 " + english("STR_ALBUMS")[:7], screens)
@@ -261,20 +261,18 @@ class EchoImageTest(EchoImageHarness):
         rig, watch, audible = self.playing_rig(COVER)
         machine = rig.machine
         stage, stage_overlay = self.module(machine, "stage")
-        playing, playing_overlay = self.module(machine, "playing")
         equalizer, _ = self.module(machine, "equalizer")
         mark = machine.milliseconds()
         first = len(watch.loads())
         latencies = {}
-        for style, presses, overlay in ((VU, 2, stage_overlay), (SPECTRUM, 1, stage_overlay),
-                                        (CASSETTE, 2, playing_overlay)):
+        for style, presses in ((VU, 2), (SPECTRUM, 1), (CASSETTE, 2)):
             latencies[style] = self.switch_in_quick_settings(rig, watch, presses, style == VU)
             self.assertEqual(style, self.saved_style(rig))
-            self.assertTrue(overlay.loaded(machine))
+            self.assertTrue(stage_overlay.loaded(machine))
         loads = watch.loads()[first:]
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
                          [(equalizer, True), (stage, True), (equalizer, True), (stage, True),
-                          (equalizer, True), (playing, True)])
+                          (equalizer, True), (stage, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         self.assertLessEqual(max(latencies.values()), MODULE_LOAD_LIMIT_MS)
         self.assertEqual([], rig.audio.underruns(audible))
@@ -292,7 +290,7 @@ class EchoImageTest(EchoImageHarness):
                                            for call in loads],
                                  "longest_gap_ms": rig.longest_gap(mark)}))
 
-    def test_a_meter_style_chosen_in_quick_settings_without_an_intact_stage_shows_cover(self):
+    def test_a_stage_style_chosen_in_quick_settings_without_an_intact_stage_shows_cover(self):
         rig, watch, audible = self.playing_rig(COVER)
         session, machine = rig.session, rig.machine
         number, _ = self.module(machine, "stage")
@@ -302,10 +300,10 @@ class EchoImageTest(EchoImageHarness):
             session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         toasts = self.collect_toasts(machine)
         first = len(watch.loads())
-        self.switch_in_quick_settings(rig, watch, 2, True)
-        self.assertEqual(VU, self.saved_style(rig))
+        self.switch_in_quick_settings(rig, watch, 1, True)
+        self.assertEqual(CASSETTE, self.saved_style(rig))
         self.switch_in_quick_settings(rig, watch, 1, False)
-        self.assertEqual(SPECTRUM, self.saved_style(rig))
+        self.assertEqual(VU, self.saved_style(rig))
         self.assertTrue(playing.loaded(machine))
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()[first:]],
                          [(equalizer, True), (number, False), (playing_number, True),

@@ -24,23 +24,24 @@ static void tape_area_moves_between_empty_and_full_without_overflow(void)
 
 static void labels_and_reels_fit_all_sizes_and_orientations(void)
 {
-    for (int orientation = 0; orientation < 2; orientation++) {
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = BOARD_THEME;
             default_theme_set_text_size(&theme, (TextSize)size);
             default_theme_set_orientation(&theme, (Orientation)orientation);
             CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
+            NowPlayingFrame frame = now_playing_frame(&theme, true);
             CHECK(layout.body.width > 160);
-            CHECK(layout.body.y >= theme.metrics.header_height);
-            CHECK(layout.body.y + layout.body.height < now_playing_frame(&theme, true).progress.y);
-            for (int line = 0; line < 3; line++) {
-                if (line == 2 && rect_is_empty(layout.label[line])) {
-                    continue;
-                }
-                CHECK(layout.label[line].width > 100);
-                CHECK(layout.label[line].y >= layout.body.y);
-                CHECK(layout.label[line].y + layout.label[line].height <= layout.reels[0].y);
+            if (orientation == ORIENTATION_LANDSCAPE) {
+                CHECK_EQUAL(theme.metrics.screen_width - theme.metrics.padding, layout.body.width);
+                CHECK(layout.body.y < theme.metrics.header_height);
+            } else {
+                CHECK_EQUAL(frame.art.width, layout.body.width);
+                CHECK(layout.body.y >= theme.metrics.header_height);
+                CHECK(rect_is_empty(rect_intersection(layout.body, frame.column)));
             }
+            CHECK_EQUAL(56, layout.reels[0].width);
+            CHECK(layout.body.y + layout.body.height < frame.progress.y);
             CHECK(rect_is_empty(rect_intersection(layout.reels[0], layout.reels[1])));
         }
     }
@@ -94,16 +95,23 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Canvas canvas = start_view(orientation, size);
+            CHECK_EQUAL(orientation == ORIENTATION_LANDSCAPE, screen.screen.full_screen);
+            canvas_clear(&canvas, theme.colors.background);
             cassette_now_playing_draw(&screen, &canvas);
             memcpy(before, pixels, sizeof pixels);
             theme.draw_art = draw_label_art;
             label_art = (Rect){0};
             art_fails = false;
+            canvas_clear(&canvas, theme.colors.background);
             cassette_now_playing_draw(&screen, &canvas);
             CHECK_EQUAL(160, label_art.width);
             CHECK_EQUAL(48, label_art.height);
             CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
             CHECK(inside(layout.body, label_art.x, label_art.y));
+            int expected_x = orientation == ORIENTATION_LANDSCAPE
+                                 ? layout.body.x + layout.body.width - 24 - label_art.width
+                                 : layout.body.x + (layout.body.width - label_art.width) / 2;
+            CHECK_EQUAL(expected_x, label_art.x);
             CHECK(label_art.y + label_art.height <= layout.window.y - 2);
             CHECK_EQUAL(theme.colors.danger,
                         canvas_pixel_at(&canvas, label_art.x + 159, label_art.y + 47));
@@ -116,9 +124,37 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
                 }
             }
             art_fails = true;
+            canvas_clear(&canvas, theme.colors.background);
             cassette_now_playing_draw(&screen, &canvas);
             CHECK(memcmp(before, pixels, sizeof pixels) == 0);
         }
+    }
+}
+
+static bool draw_cassette_backdrop(const Theme *active, Canvas *canvas, int slot, Rect area)
+{
+    if (slot != THEME_ART_NOW_PLAYING) {
+        return false;
+    }
+    canvas_fill_rect(canvas, area, active->colors.success);
+    return true;
+}
+
+static void the_shell_tints_the_backdrop_and_the_reel_window_stays_opaque(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        Canvas canvas = start_view(orientation, TEXT_SIZE_MEDIUM);
+        CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
+        Point shell = {layout.body.x + 5, layout.body.y + 40};
+        Point window = {layout.window.x + layout.window.width / 2, layout.window.y + 8};
+        screen.screen.draw(&screen, &canvas);
+        Color plain = canvas_pixel_at(&canvas, shell.x, shell.y);
+        Color well = canvas_pixel_at(&canvas, window.x, window.y);
+        theme.draw_art = draw_cassette_backdrop;
+        screen.screen.draw(&screen, &canvas);
+        Color tinted = canvas_pixel_at(&canvas, shell.x, shell.y);
+        CHECK(tinted != plain && tinted != theme.colors.success);
+        CHECK_EQUAL(well, canvas_pixel_at(&canvas, window.x, window.y));
     }
 }
 
@@ -143,17 +179,45 @@ static void reel_frames_change_only_the_two_reel_rectangles(void)
     }
 }
 
+static void tape_runs_below_the_hubs_and_the_wound_pack_has_a_rim(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        Canvas canvas = start_view(orientation, TEXT_SIZE_MEDIUM);
+        screen.reel_position_ms = 5000;
+        screen.screen.draw(&screen, &canvas);
+        CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
+        Rect left = layout.reels[0];
+        Rect right = layout.reels[1];
+        int center_y = left.y + left.height / 2;
+        int center_x = left.x + left.width / 2;
+        int middle = (left.x + left.width + right.x) / 2;
+        int path_y = center_y + 24;
+        Color tape = canvas_pixel_at(&canvas, middle, path_y);
+        Color oxide = canvas_pixel_at(&canvas, middle, path_y - 1);
+        Color well = canvas_pixel_at(&canvas, middle, center_y);
+        CHECK(tape != well && oxide != well && tape != oxide);
+        CHECK_EQUAL(tape, canvas_pixel_at(&canvas, right.x, path_y));
+        CHECK_EQUAL(tape, canvas_pixel_at(&canvas, center_x, center_y - 22));
+        CHECK_EQUAL(oxide, canvas_pixel_at(&canvas, center_x, center_y - 18));
+        screen.reel_position_ms = 15000;
+        screen.screen.draw(&screen, &canvas);
+        CHECK(oxide != canvas_pixel_at(&canvas, center_x, center_y - 18));
+        CHECK_EQUAL(oxide, canvas_pixel_at(&canvas, right.x + right.width / 2, center_y - 18));
+    }
+}
+
 static void long_labels_truncate_at_a_complete_character_with_an_ellipsis(void)
 {
-    for (int orientation = 0; orientation < 2; orientation++) {
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Canvas canvas = start_view(orientation, size);
             text_spy_reset();
-            cassette_now_playing_draw(&screen, &canvas);
+            screen.screen.draw(&screen, &canvas);
             int truncated = 0;
-            int shown = rect_is_empty(cassette_now_playing_layout(&theme).label[2]) ? 2 : 3;
+            bool saw_ellipsis = false;
             for (int index = 0; index < text_spy_count(); index++) {
                 const TextSpyEntry *entry = text_spy_entry(index);
+                saw_ellipsis |= strcmp(entry->shown, "…") == 0;
                 if (strcmp(entry->rest, screen.title) == 0 ||
                     strcmp(entry->rest, screen.artist) == 0 ||
                     strcmp(entry->rest, screen.album) == 0) {
@@ -162,7 +226,8 @@ static void long_labels_truncate_at_a_complete_character_with_an_ellipsis(void)
                     truncated++;
                 }
             }
-            CHECK_EQUAL(shown, truncated);
+            CHECK_EQUAL(3, truncated);
+            CHECK(saw_ellipsis);
         }
     }
 }
@@ -205,28 +270,36 @@ static void paused_reels_ignore_elapsed_wall_time(void)
     CHECK(memcmp(before, pixels, sizeof pixels) == 0);
 }
 
-static void classic_footer_uses_the_themes_legible_secondary_ink(void)
+static void fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header(void)
 {
     Canvas canvas = start_view(0, TEXT_SIZE_MEDIUM);
-    screen.tape_side = 1;
     default_theme_set_appearance(&theme, APPEARANCE_CLASSIC);
-    cassette_now_playing_draw(&screen, &canvas);
-    Rect body = cassette_now_playing_layout(&theme).body;
+    text_spy_reset();
+    screen.screen.draw(&screen, &canvas);
+    Rect column = cassette_landscape_metadata(cassette_landscape_body(&theme));
     int ink = 0;
-    for (int y = body.y + body.height - 20; y < body.y + body.height - 2; y++) {
-        for (int x = body.x + 12; x < body.x + 52; x++) {
-            ink += canvas_pixel_at(&canvas, x, y) == theme.colors.text_secondary ? 1 : 0;
+    for (int y = column.y; y < column.y + column.height; y++) {
+        for (int x = column.x; x < column.x + column.width; x++) {
+            ink += canvas_pixel_at(&canvas, x, y) == theme.colors.text ? 1 : 0;
         }
     }
     CHECK(ink > 10);
+    for (int index = 0; index < text_spy_count(); index++) {
+        CHECK(strcmp(text_spy_entry(index)->rest, "Now Playing") != 0);
+    }
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
+    now_playing_screen_attach(&screen);
+    CHECK(!screen.screen.full_screen);
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(pack_label_art_fits_and_a_failed_draw_restores_the_plain_label),
-        TEST_CASE(classic_footer_uses_the_themes_legible_secondary_ink),
+        TEST_CASE(the_shell_tints_the_backdrop_and_the_reel_window_stays_opaque),
+        TEST_CASE(fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header),
         TEST_CASE(reel_frames_change_only_the_two_reel_rectangles),
+        TEST_CASE(tape_runs_below_the_hubs_and_the_wound_pack_has_a_rim),
         TEST_CASE(long_labels_truncate_at_a_complete_character_with_an_ellipsis),
         TEST_CASE(motion_is_capped_and_stops_when_paused_hidden_or_seeking),
         TEST_CASE(paused_reels_ignore_elapsed_wall_time),
