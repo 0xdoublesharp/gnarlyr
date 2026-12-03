@@ -1703,7 +1703,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-hardware .comparison-price { color: var(--mint); font-family: var(--mono); margin-bottom: 10px; }
 .comparison-buy { margin-top: 15px; }
 .comparison-buy .button { min-height: 40px; padding: 8px 14px; font-size: 14px; }
-.comparison-buy .text-link + .text-link { margin-left: 12px; }
+.comparison-buy .comparison-sources { margin-top: 10px; }
 .comparison-restore { margin-top: 25px; padding-left: 18px; border-left: 2px solid var(--line-cyan); }
 .comparison-restore h3 { margin: 0 0 5px; }
 .comparison-restore p { max-width: 70ch; color: var(--muted); }
@@ -1788,14 +1788,37 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-table details p { padding: 0 9px 9px; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 .comparison-table th details p { padding-left: 0; }
 .comparison-score { flex: none; min-width: 1ch; font: 700 14px var(--mono); color: var(--paper); }
+.comparison-no {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--coral) 13%, transparent);
+  color: var(--coral);
+  font: 700 1rem/1 var(--sans);
+  vertical-align: middle;
+}
 .comparison-table sup { margin-left: 2px; color: var(--peach); }
 .comparison-sources { font-size: 12px; }
+.comparison-price-link {
+  max-width: calc(100% - 18px);
+  min-height: 28px;
+  margin: 0 9px 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
 .comparison-page .comparison-reference { padding: 10px 0; }
 .comparison-reference summary { cursor: pointer; }
 
 @media (min-width: 1001px) {
-  .comparison-frame.comparison-wide { overflow-x: auto; }
+  .comparison-frame.comparison-wide { max-height: min(70vh, 42rem); overflow: auto; }
   .comparison-wide .comparison-table { min-width: calc(12rem + 8rem * var(--comparison-columns, 17)); }
+  .comparison-wide .comparison-table thead th { top: 0; }
   .comparison-wide .comparison-table thead th:first-child { width: 12rem; left: 0; }
   .comparison-wide .comparison-table th[scope="row"] {
     position: sticky;
@@ -1818,6 +1841,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .comparison-table td summary { padding: 5px 0; }
   .comparison-unknown { padding: 5px 0; }
   .comparison-table td details p { padding-inline: 0; }
+  .comparison-price-link { max-width: 100%; margin: 0; }
 }
 
 @media (max-width: 600px) {

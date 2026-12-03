@@ -1,60 +1,49 @@
 #include "cassette_now_playing.h"
 
-#include "core/i18n.h"
 #include "core/seam.h"
 #include "gfx/strip_renderer.h"
 #include "hal/audio.h"
 #include "hal/bluetooth.h"
 #include "hal/display.h"
-#include "home_art.h"
 #include "neon_art.h"
-#include "ui/icons.h"
-#include "ui/label.h"
 
 enum {
     PHASE_STEPS = 16,
     SPOKES = 3,
     SINE_SCALE = 16,
     LABEL_WIDTH = 160,
-    LABEL_HEIGHT = 48
+    LABEL_HEIGHT = 48,
+    REEL_SIZE = 56,
+    TAPE_PATH_OFFSET = 24,
+    RGB565_QUARTER_MASK = 0xe79c
 };
 
 static const int8_t SINE[PHASE_STEPS] = {0, 6,  11,  15,  16,  15,  11,  6,
                                          0, -6, -11, -15, -16, -15, -11, -6};
+static const NeonInk TAPE_INK = {.bright = COLOR_RGB(201, 145, 93), .halo = COLOR_RGB(128, 78, 49)};
 
 CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
 {
     bool portrait = theme_is_portrait(theme);
-    int padding = theme->metrics.padding;
-    Rect body = portrait ? now_playing_frame(theme, true).art
-                         : (Rect){padding, 34, theme->metrics.screen_width - padding * 2, 130};
-    int left = body.x + 18;
-    int width = body.width - 36;
-    int top = body.y + 6;
-    int title = font_line_height(theme->fonts.title);
-    int artist = font_line_height(theme->fonts.body);
-    int small = font_line_height(theme->fonts.small);
-    int reel_size = portrait ? 48 : 38;
-    int reel_y = portrait ? body.y + body.height * 4 / 7 : body.y + body.height - 46;
-    int gap = portrait ? 28 : 100;
-    int center = body.x + body.width / 2;
-    Rect first = {center - gap / 2 - reel_size, reel_y, reel_size, reel_size};
-    Rect second = {center + gap / 2, reel_y, reel_size, reel_size};
-    CassetteNowPlayingLayout layout = {.body = body,
-                                       .label = {{left, top, width, title},
-                                                 {left, top + title, width, artist},
-                                                 {left, top + title + artist, width, small}},
-                                       .reels = {first, second},
-                                       .window = {first.x - 6, first.y - 2,
-                                                  second.x + second.width - first.x + 12,
-                                                  reel_size + 4}};
-    for (int line = 0; line < 3; line++) {
-        Rect *label = &layout.label[line];
-        if (label->y + label->height > layout.window.y - 2) {
-            *label = (Rect){0};
-        }
+    Rect body = cassette_landscape_body(theme);
+    if (portrait) {
+        body = now_playing_frame(theme, true).art;
+        body.y += (body.height - 144) / 2;
+        body.height = 144;
     }
-    return layout;
+    int reel_y = body.y + (portrait ? 64 : 88);
+    int gap = portrait ? 26 : 148;
+    int center = body.x + body.width / 2;
+    Rect first = {center - gap / 2 - REEL_SIZE, reel_y, REEL_SIZE, REEL_SIZE};
+    Rect second = {center + gap / 2, reel_y, REEL_SIZE, REEL_SIZE};
+    int label_right = body.x + body.width - 24;
+    return (CassetteNowPlayingLayout){
+        .body = body,
+        .label = {portrait ? center - LABEL_WIDTH / 2 : label_right - LABEL_WIDTH,
+                  body.y + (portrait ? 11 : 13), LABEL_WIDTH, LABEL_HEIGHT},
+        .reels = {first, second},
+        .window = {first.x - 5, first.y - 2, 2 * REEL_SIZE + gap + 10, REEL_SIZE + 4},
+    };
 }
 
 int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int maximum)
@@ -74,9 +63,20 @@ int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int 
     return radius;
 }
 
-static void disc(Canvas *canvas, Rect area, Color color)
+static void disc(Canvas *canvas, Point center, int radius, Color color)
 {
-    icon_draw(canvas, ICON_DISC, area, (IconInk){color, color});
+    int reach = radius;
+    for (int row = 0; row <= radius; row++) {
+        while (reach * reach + row * row > radius * radius) {
+            reach--;
+        }
+        Rect span = {center.x - reach, center.y + row, reach * 2 + 1, 1};
+        canvas_fill_rect(canvas, span, color);
+        if (row != 0) {
+            span.y = center.y - row;
+            canvas_fill_rect(canvas, span, color);
+        }
+    }
 }
 
 static uint32_t tape_position(const NowPlayingScreen *screen)
@@ -85,34 +85,43 @@ static uint32_t tape_position(const NowPlayingScreen *screen)
                                                   : screen->status.position_ms;
 }
 
-static void ring(Canvas *canvas, Rect area, const Theme *theme, Color color)
+static Color window_ink(const ThemeColors *colors)
 {
-    int radius = area.width / 2 - 2;
-    Point center = {area.x + area.width / 2, area.y + area.height / 2};
-    for (int step = 0; step < PHASE_STEPS; step++) {
-        int next = (step + 1) % PHASE_STEPS;
-        Point from = {center.x + SINE[step] * radius / SINE_SCALE,
-                      center.y + SINE[(step + 4) % PHASE_STEPS] * radius / SINE_SCALE};
-        Point to = {center.x + SINE[next] * radius / SINE_SCALE,
-                    center.y + SINE[(next + 4) % PHASE_STEPS] * radius / SINE_SCALE};
-        neon_art_line(canvas, from, to, neon_art_ink(theme, color));
+    return color_blend(colors->background, colors->header_background, 10);
+}
+
+static void draw_teeth(Canvas *canvas, Point center, int radius, uint32_t position, Color ink)
+{
+    int phase = (int)(position / 60 % PHASE_STEPS);
+    for (int spoke = 0; spoke < SPOKES; spoke++) {
+        int angle = (phase + spoke * PHASE_STEPS / SPOKES) % PHASE_STEPS;
+        Point tooth = {
+            center.x + SINE[angle] * radius / SINE_SCALE,
+            center.y + SINE[(angle + PHASE_STEPS / 4) % PHASE_STEPS] * radius / SINE_SCALE,
+        };
+        disc(canvas, tooth, 2, ink);
     }
 }
 
-static void hub(Canvas *canvas, Rect reel, const NowPlayingScreen *screen)
+static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen, int pack)
 {
     const Theme *theme = screen->config.theme;
-    int cx = reel.x + reel.width / 2;
-    int cy = reel.y + reel.height / 2;
-    int phase = (int)(tape_position(screen) / 60 % PHASE_STEPS);
-    for (int spoke = 0; spoke < SPOKES; spoke++) {
-        int angle = (phase + spoke * PHASE_STEPS / SPOKES) % PHASE_STEPS;
-        int radius = reel.width / 2 - 5;
-        Point end = {cx + SINE[angle] * radius / SINE_SCALE,
-                     cy + SINE[(angle + PHASE_STEPS / 4) % PHASE_STEPS] * radius / SINE_SCALE};
-        neon_art_line(canvas, (Point){cx, cy}, end, neon_art_ink(theme, theme->colors.accent));
-    }
-    disc(canvas, (Rect){cx - 2, cy - 2, 4, 4}, theme->colors.text);
+    const ThemeColors *colors = &theme->colors;
+    Color well = window_ink(colors);
+    Color hub = color_blend(well, colors->header_text, 11);
+    int half = REEL_SIZE / 2;
+    Point center = {reel.x + half, reel.y + half};
+    canvas_fill_rect(canvas, reel, well);
+    disc(canvas, center, half - 2, color_blend(well, colors->header_text, 3));
+    int end = center.x < theme->metrics.screen_width / 2 ? reel.x + REEL_SIZE : reel.x;
+    neon_art_line(canvas, (Point){center.x, center.y + pack - 1},
+                  (Point){end, center.y + TAPE_PATH_OFFSET}, TAPE_INK);
+    disc(canvas, center, pack, TAPE_INK.bright);
+    disc(canvas, center, pack - 2, TAPE_INK.halo);
+    disc(canvas, center, half / 2 - 3, hub);
+    int radius = half / 2 - 6;
+    disc(canvas, center, radius, well);
+    draw_teeth(canvas, center, radius, tape_position(screen), hub);
 }
 
 static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas)
@@ -121,66 +130,112 @@ static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas)
     CassetteNowPlayingLayout layout = cassette_now_playing_layout(theme);
     uint32_t position = tape_position(screen);
     uint32_t duration = screen->status.duration_ms;
-    if (position > duration) {
-        position = duration;
-    }
+    position = position > duration ? duration : position;
     for (int index = 0; index < 2; index++) {
         Rect reel = layout.reels[index];
         if (rect_is_empty(rect_intersection(canvas->clip, reel))) {
             continue;
         }
         Canvas clipped = canvas_clipped(canvas, reel);
-        canvas_fill_rect(&clipped, reel, theme->colors.backdrop_top);
         int radius = cassette_now_playing_radius(index == 0 ? duration - position : position,
-                                                 duration, reel.width / 2);
-        Rect pack = {reel.x + reel.width / 2 - radius, reel.y + reel.height / 2 - radius,
-                     radius * 2, radius * 2};
-        ring(&clipped, reel, theme, theme->colors.accent_alt);
-        ring(&clipped, pack, theme, theme->colors.text_tertiary);
-        hub(&clipped, reel, screen);
+                                                 duration, REEL_SIZE / 2 - 3);
+        draw_reel(&clipped, reel, screen, radius);
     }
 }
 
-static void label_line(Canvas *canvas, Label label, TextStyle style)
+static Rect inset(Rect area, int pixels)
 {
-    if (!rect_is_empty(label.area)) {
-        label_draw(canvas, style, label);
+    return (Rect){area.x + pixels, area.y + pixels, area.width - pixels * 2,
+                  area.height - pixels * 2};
+}
+
+static void cut_rect(Canvas *canvas, Rect area, Color ink)
+{
+    canvas_fill_rect(canvas, (Rect){area.x + 2, area.y, area.width - 4, area.height}, ink);
+    canvas_fill_rect(canvas, (Rect){area.x, area.y + 2, area.width, area.height - 4}, ink);
+}
+
+static void tint_shell(Canvas *canvas, Rect area, Color face)
+{
+    Rect visible = rect_intersection(canvas->clip, area);
+    if (rect_is_empty(visible)) {
+        return;
     }
+    int stride = canvas->bounds.width;
+    int column = visible.x - canvas->bounds.x;
+    Color tint = face - ((face & RGB565_QUARTER_MASK) >> 2);
+    for (int y = visible.y; y < visible.y + visible.height; y++) {
+        Color *row = canvas->pixels + (y - canvas->bounds.y) * stride + column;
+        for (int x = 0; x < visible.width; x++) {
+            row[x] = tint + ((row[x] & RGB565_QUARTER_MASK) >> 2);
+        }
+    }
+}
+
+static void draw_decal(Canvas *canvas, Rect area, const Theme *theme)
+{
+    const ThemeColors *colors = &theme->colors;
+    canvas_fill_rect(canvas, area, colors->backdrop_top);
+    if (theme_art_draw(theme, canvas, THEME_ART_CASSETTE_LABEL, area)) {
+        return;
+    }
+    Color paper = color_blend(colors->backdrop_top, colors->header_text, 10);
+    canvas_fill_rect(canvas, area, paper);
+    int stripe = area.y + area.height - 7;
+    canvas_fill_rect(canvas, (Rect){area.x, stripe, area.width, 7},
+                     color_blend(paper, colors->accent, 8));
+    Color rule = color_blend(paper, colors->backdrop_top, 5);
+    canvas_fill_rect(canvas, (Rect){area.x + 12, area.y + 24, area.width - 24, 1}, rule);
+}
+
+static void draw_window(Canvas *canvas, CassetteNowPlayingLayout layout, const ThemeColors *colors,
+                        Color trim)
+{
+    Color well = window_ink(colors);
+    cut_rect(canvas, layout.window, trim);
+    cut_rect(canvas, inset(layout.window, 1), well);
+    Rect left = layout.reels[0];
+    int y = left.y + REEL_SIZE / 2 + TAPE_PATH_OFFSET;
+    neon_art_line(canvas, (Point){left.x + REEL_SIZE, y}, (Point){layout.reels[1].x - 1, y},
+                  TAPE_INK);
+}
+
+static void draw_head(Canvas *canvas, Rect body, const ThemeColors *colors)
+{
+    int center = body.x + body.width / 2;
+    int bottom = body.y + body.height;
+    Color well = window_ink(colors);
+    Color plate = color_blend(well, colors->accent_alt, 3);
+    for (int row = 0; row < 16; row++) {
+        int reach = body.width / 8 + row;
+        canvas_fill_rect(canvas, (Rect){center - reach, bottom - 20 + row, 2 * reach, 1}, plate);
+    }
+    int hole = body.width / 10;
+    disc(canvas, (Point){center - hole, bottom - 8}, 3, well);
+    disc(canvas, (Point){center + hole, bottom - 8}, 3, well);
 }
 
 static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout, const Theme *theme)
 {
+    const ThemeColors *colors = &theme->colors;
+    Color edge = color_blend(colors->header_top, colors->header_text, 4);
+    Color trim = color_blend(colors->header_top, colors->accent_alt, 3);
     Rect body = layout.body;
-    home_art_draw_backdrop(canvas, body, theme);
-    int label_bottom = layout.window.y - 2;
-    canvas_fill_rect(canvas,
-                     (Rect){body.x + 4, body.y + 4, body.width - 8, label_bottom - body.y - 4},
-                     theme->colors.backdrop_top);
-    if (theme->draw_art != NULL && label_bottom >= body.y + 6 + LABEL_HEIGHT) {
-        Rect art = {body.x + body.width - 10 - LABEL_WIDTH, label_bottom - 2 - LABEL_HEIGHT,
-                    LABEL_WIDTH, LABEL_HEIGHT};
-        if (!theme_art_draw(theme, canvas, THEME_ART_CASSETTE_LABEL, art)) {
-            canvas_fill_rect(canvas, art, theme->colors.backdrop_top);
-        }
-    }
-    Rect rim = {body.x + 2, body.y + 2, body.width - 4, body.height - 4};
-    neon_art_frame(canvas, rim, neon_art_ink(theme, theme->colors.accent_alt));
-    neon_art_line(canvas, (Point){body.x + 10, label_bottom},
-                  (Point){body.x + body.width - 10, label_bottom},
-                  neon_art_ink(theme, theme->colors.accent));
-    canvas_fill_rect(canvas, layout.window, theme->colors.backdrop_top);
-    neon_art_frame(canvas, layout.window, neon_art_ink(theme, theme->colors.accent));
-    int y = body.y + body.height - 18;
-    Point left = {body.x + body.width / 4, y};
-    Point right = {body.x + body.width * 3 / 4, y};
-    NeonInk ink = neon_art_ink(theme, theme->colors.accent_alt);
-    neon_art_line(canvas, left, right, ink);
-    neon_art_line(canvas, left, (Point){left.x - 8, y + 14}, ink);
-    neon_art_line(canvas, right, (Point){right.x + 8, y + 14}, ink);
+    Color face = theme_is_portrait(theme)
+                     ? color_blend(colors->header_background, colors->header_top, 8)
+                     : color_blend(colors->background, colors->header_top, 3);
+    tint_shell(canvas, inset(body, 2), face);
+    neon_art_frame(canvas, inset(body, 1), (NeonInk){edge, trim});
+    canvas_fill_rect(canvas, inset(layout.label, -2), trim);
+    draw_decal(canvas, layout.label, theme);
+    draw_head(canvas, body, colors);
+    draw_window(canvas, layout, colors, trim);
+    Color well = window_ink(colors);
     for (int corner = 0; corner < 4; corner++) {
-        int x = body.x + ((corner & 1) != 0 ? body.width - 8 : 4);
-        int sy = body.y + ((corner & 2) != 0 ? body.height - 8 : 4);
-        disc(canvas, (Rect){x, sy, 4, 4}, theme->colors.accent_alt);
+        int x = body.x + ((corner & 1) != 0 ? body.width - 10 : 9);
+        int y = body.y + ((corner & 2) != 0 ? body.height - 11 : 10);
+        disc(canvas, (Point){x, y}, 3, well);
+        canvas_fill_rect(canvas, (Rect){x - 1, y, 3, 1}, edge);
     }
 }
 
@@ -192,21 +247,6 @@ void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
         return;
     }
     draw_shell(canvas, layout, theme);
-    label_line(canvas, (Label){layout.label[0], screen->title},
-               (TextStyle){theme->fonts.title, theme->colors.text, false});
-    label_line(canvas, (Label){layout.label[1], screen->artist},
-               (TextStyle){theme->fonts.body, theme->colors.accent, false});
-    label_line(canvas, (Label){layout.label[2], screen->album},
-               (TextStyle){theme->fonts.small, theme->colors.text_secondary, false});
-    int y = layout.body.y + layout.body.height - 20;
-    TextStyle footer = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
-    if (screen->tape_side == 1 || screen->tape_side == 2) {
-        label_draw(canvas, footer,
-                   (Label){{layout.body.x + 12, y, 40, 18}, i18n_text(STR_CASSETTE_C60)});
-        StringId side = screen->tape_side == 1 ? STR_CASSETTE_SIDE_A : STR_CASSETTE_SIDE_B;
-        label_draw(canvas, footer,
-                   (Label){{layout.body.x + layout.body.width - 30, y, 18, 18}, i18n_text(side)});
-    }
     draw_reels(screen, canvas);
 }
 

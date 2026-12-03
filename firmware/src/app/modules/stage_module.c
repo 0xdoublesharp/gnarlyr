@@ -1,14 +1,21 @@
 #include "artist_album.h"
 #include "browse_sections.h"
 #include "modules/modules.h"
+#include "screens/cassette_now_playing.h"
 #include "screens/meter_now_playing.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
-    bool meter = settings_now_playing_style(now_playing->config.settings) >= NOW_PLAYING_VU;
+    NowPlayingStyle style = settings_now_playing_style(now_playing->config.settings);
+    if (style == NOW_PLAYING_CASSETTE) {
+        now_playing->config.cassette_draw = cassette_now_playing_draw;
+        now_playing->config.cassette_animate = cassette_now_playing_animate;
+    } else {
+        now_playing->config.cassette_draw = style >= NOW_PLAYING_VU ? meter_now_playing_draw : NULL;
+        now_playing->config.cassette_animate =
+            style >= NOW_PLAYING_VU ? meter_now_playing_animate : NULL;
+    }
     now_playing_screen_attach(now_playing);
-    now_playing->config.cassette_draw = meter ? meter_now_playing_draw : NULL;
-    now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
 }
 
 static void bind(AppScreens *screens)
