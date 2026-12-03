@@ -22,6 +22,26 @@ enum {
     MINF = 0x6D696E66,
     STBL = 0x7374626C,
     STSD = 0x73747364,
+    TKHD = 0x746B6864,
+    MVEX = 0x6D766578,
+    TREX = 0x74726578,
+    MOOF = 0x6D6F6F66,
+    TRAF = 0x74726166,
+    TFHD = 0x74666864,
+    TFDT = 0x74666474,
+    TRUN = 0x7472756E,
+    TFHD_BASE = 0x000001,
+    TFHD_DESCRIPTION = 0x000002,
+    TFHD_DURATION = 0x000008,
+    TFHD_SIZE = 0x000010,
+    TFHD_SAMPLE_FLAGS = 0x000020,
+    TFHD_MOOF_BASE = 0x020000,
+    TRUN_DATA_OFFSET = 0x000001,
+    TRUN_FIRST_FLAGS = 0x000004,
+    TRUN_DURATION = 0x000100,
+    TRUN_SIZE = 0x000200,
+    TRUN_SAMPLE_FLAGS = 0x000400,
+    FRAGMENT_TABLE_BYTES = 128,
     STTS = 0x73747473,
     STSC = 0x73747363,
     STSZ = 0x7374737A,
@@ -64,6 +84,18 @@ enum {
     GAPLESS_NAME_BYTES = 8,
     MAX_DEPTH = 2
 };
+
+#ifdef ECHO_MP4_FRAGMENT_ONLY
+#define MP4_READ_FLAT 0
+#else
+#define MP4_READ_FLAT 1
+#endif
+
+#ifdef ECHO_MP4_FLAT_ONLY
+#define MP4_READ_FRAGMENTED 0
+#else
+#define MP4_READ_FRAGMENTED 1
+#endif
 
 static const char GAPLESS_NAME[] = "iTunSMPB";
 static const uint32_t MOOV_PATH = MOOV;
@@ -353,7 +385,7 @@ static bool read_codec(FlacInput input, const Mp4Box *stsd, Mp4Track *track)
     if (entry.type == MP4A) {
         return read_aac(input, &entry, track);
     }
-    if (entry.type == ALAC) {
+    if (MP4_READ_FLAT && entry.type == ALAC) {
         return read_alac(input, &entry, track);
     }
     track->unsupported = true;
@@ -588,6 +620,299 @@ static void read_edits(FlacInput input, const Mp4Box *moov, const Mp4Box *trak, 
     track->valid_samples = valid < available ? valid : available;
 }
 
+static bool track_defaults(FlacInput input, const Mp4Box *trak, const Mp4Box *mvex,
+                           Mp4FragmentDefaults *defaults)
+{
+    Mp4Box tkhd;
+    uint32_t version;
+    if (!find_box(input, trak, 0, TKHD, &tkhd) || !read_word(input, tkhd.body, &version) ||
+        version >> 24 > 1) {
+        return false;
+    }
+    uint32_t id_at = version >> 24 == 0 ? 12 : 20;
+    if (tkhd.end - tkhd.body < id_at + 4 ||
+        !read_word(input, tkhd.body + id_at, &defaults->track_id) || defaults->track_id == 0) {
+        return false;
+    }
+    Mp4Box trex;
+    uint32_t skip = 0;
+    while (find_box(input, mvex, skip, TREX, &trex)) {
+        uint8_t bytes[24];
+        if (trex.end - trex.body != sizeof bytes ||
+            !read_bytes(input, trex.body, bytes, sizeof bytes) || bytes_be32(bytes) != 0) {
+            return false;
+        }
+        if (bytes_be32(bytes + 4) == defaults->track_id) {
+            defaults->duration = bytes_be32(bytes + 12);
+            defaults->size = bytes_be32(bytes + 16);
+            return bytes_be32(bytes + 8) == 1;
+        }
+        skip = trex.end - mvex->body;
+    }
+    return false;
+}
+
+static bool fragment_header(FlacInput input, const Mp4Box *box, const Mp4FragmentDefaults *defaults,
+                            Mp4FragmentRun *run)
+{
+    uint8_t bytes[32];
+    uint32_t length = box->end - box->body;
+    if (length < 8 || length > sizeof bytes || !read_bytes(input, box->body, bytes, length)) {
+        return false;
+    }
+    uint32_t flags = bytes_be32(bytes);
+    const uint32_t known = TFHD_BASE | TFHD_DESCRIPTION | TFHD_DURATION | TFHD_SIZE |
+                           TFHD_SAMPLE_FLAGS | TFHD_MOOF_BASE;
+    if ((flags & ~known) ||
+        (flags & (TFHD_BASE | TFHD_MOOF_BASE)) == (TFHD_BASE | TFHD_MOOF_BASE)) {
+        return false;
+    }
+    uint32_t expected = 8u + 8u * ((flags & TFHD_BASE) != 0) +
+                        4u * ((flags & TFHD_DESCRIPTION) != 0) +
+                        4u * ((flags & TFHD_DURATION) != 0) + 4u * ((flags & TFHD_SIZE) != 0) +
+                        4u * ((flags & TFHD_SAMPLE_FLAGS) != 0);
+    if (length != expected) {
+        return false;
+    }
+    uint32_t at = 8;
+    if (flags & TFHD_BASE) {
+        if (bytes_be32(bytes + at) != 0) {
+            return false;
+        }
+        run->offset = bytes_be32(bytes + at + 4);
+        at += 8;
+    }
+    if (flags & TFHD_DESCRIPTION) {
+        if (bytes_be32(bytes + at) != 1) {
+            return false;
+        }
+        at += 4;
+    }
+    run->duration = flags & TFHD_DURATION ? bytes_be32(bytes + at) : defaults->duration;
+    at += 4u * ((flags & TFHD_DURATION) != 0);
+    run->size = flags & TFHD_SIZE ? bytes_be32(bytes + at) : defaults->size;
+    return true;
+}
+
+static bool fragment_table(FlacInput input, const Mp4Box *box, Mp4FragmentRun *run)
+{
+    uint8_t bytes[12];
+    if (box->end - box->body < sizeof bytes || !read_bytes(input, box->body, bytes, sizeof bytes)) {
+        return false;
+    }
+    uint32_t flags = bytes_be32(bytes) & 0xFFFFFF;
+    const uint32_t known =
+        TRUN_DATA_OFFSET | TRUN_FIRST_FLAGS | TRUN_DURATION | TRUN_SIZE | TRUN_SAMPLE_FLAGS;
+    if (bytes[0] > 1 || (flags & ~known) || !(flags & TRUN_DATA_OFFSET)) {
+        return false;
+    }
+    uint32_t delta = bytes_be32(bytes + 8);
+    if (delta > INT32_MAX || delta > UINT32_MAX - run->offset) {
+        return false;
+    }
+    run->offset += delta;
+    run->count = bytes_be32(bytes + 4);
+    run->durations = (flags & TRUN_DURATION) != 0;
+    run->sizes = (flags & TRUN_SIZE) != 0;
+    run->stride = (uint8_t)(4 * (run->durations + run->sizes + ((flags & TRUN_SAMPLE_FLAGS) != 0)));
+    uint32_t header = sizeof bytes + 4u * ((flags & TRUN_FIRST_FLAGS) != 0);
+    if (box->end - box->body < header) {
+        return false;
+    }
+    run->table = box->body + header;
+    return run->count != 0 && (!run->stride || run->count <= (box->end - run->table) / run->stride);
+}
+
+static bool fragment_time(FlacInput input, const Mp4Box *traf, const uint64_t *expected)
+{
+    Mp4Box box;
+    uint8_t time[12];
+    if (!expected || !find_box(input, traf, 0, TFDT, &box)) {
+        return true;
+    }
+    const uint32_t length = box.end - box.body;
+    if ((length != 8 && length != 12) || !read_bytes(input, box.body, time, length)) {
+        return false;
+    }
+    if (length == 8) {
+        return bytes_be32(time) == 0 && bytes_be32(time + 4) == *expected;
+    }
+    return bytes_be32(time) == 0x01000000 && big_wide(time + 4) == *expected;
+}
+
+typedef enum Mp4FragmentResult {
+    MP4_FRAGMENT_END,
+    MP4_FRAGMENT_READY,
+    MP4_FRAGMENT_INVALID
+} Mp4FragmentResult;
+
+static Mp4FragmentResult fragment_run(FlacInput input, const Mp4FragmentDefaults *defaults,
+                                      Mp4FragmentRun *run, const uint64_t *time)
+{
+    while (run->next < input.size) {
+        Mp4Box moof;
+        if (!read_box(input, run->next, input.size, &moof)) {
+            return MP4_FRAGMENT_INVALID;
+        }
+        if (moof.type != MOOF) {
+            run->next = moof.end;
+            continue;
+        }
+        Mp4Box traf;
+        uint32_t skip = 0;
+        while (find_box(input, &moof, skip, TRAF, &traf)) {
+            Mp4Box header;
+            Mp4Box table;
+            Mp4Box extra;
+            uint32_t id;
+            if (!find_box(input, &traf, 0, TFHD, &header) || header.end - header.body < 8 ||
+                !read_word(input, header.body + 4, &id)) {
+                return MP4_FRAGMENT_INVALID;
+            }
+            if (id != defaults->track_id) {
+                skip = traf.end - moof.body;
+                continue;
+            }
+            uint32_t flags;
+            if (!read_word(input, header.body, &flags) ||
+                (skip && !(flags & (TFHD_BASE | TFHD_MOOF_BASE)))) {
+                return MP4_FRAGMENT_INVALID;
+            }
+            run->start = moof.body - BOX_HEADER;
+            run->offset = run->start;
+            Mp4Box mdat;
+            if (!fragment_header(input, &header, defaults, run) ||
+                !find_box(input, &traf, 0, TRUN, &table) ||
+                find_box(input, &traf, table.end - traf.body, TRUN, &extra) ||
+                !fragment_table(input, &table, run) || !fragment_time(input, &traf, time) ||
+                !read_box(input, moof.end, input.size, &mdat) || mdat.type != MDAT ||
+                run->offset < mdat.body || run->offset >= mdat.end) {
+                return MP4_FRAGMENT_INVALID;
+            }
+            run->end = mdat.end;
+            run->next = mdat.end;
+            return MP4_FRAGMENT_READY;
+        }
+        run->next = moof.end;
+    }
+    return MP4_FRAGMENT_END;
+}
+
+static uint32_t fragment_packet_size(const Mp4FragmentRun *run, const uint8_t *entry)
+{
+    return run->sizes ? bytes_be32(entry + 4 * run->durations) : run->size;
+}
+
+static bool fragment_span(FlacInput input, const Mp4FragmentRun *run, uint32_t count,
+                          uint32_t *offset)
+{
+    if (!run->sizes) {
+        if (!run->size || count > (run->end - *offset) / run->size) {
+            return false;
+        }
+        *offset += count * run->size;
+        return true;
+    }
+    uint8_t entries[FRAGMENT_TABLE_BYTES];
+    uint32_t at = run->table;
+    while (count) {
+        uint32_t batch = sizeof entries / run->stride;
+        batch = count < batch ? count : batch;
+        if (!read_bytes(input, at, entries, batch * run->stride)) {
+            return false;
+        }
+        for (uint32_t i = 0; i < batch; i++) {
+            uint32_t size = fragment_packet_size(run, entries + i * run->stride);
+            if (!size || size > run->end - *offset) {
+                return false;
+            }
+            *offset += size;
+        }
+        count -= batch;
+        at += batch * run->stride;
+    }
+    return true;
+}
+
+static bool fragment_duration(FlacInput input, const Mp4FragmentRun *run, uint32_t frame,
+                              uint32_t *last)
+{
+    if (!run->durations) {
+        *last = run->duration;
+        return *last && *last <= frame && (*last == frame || run->count == 1);
+    }
+    uint8_t entries[FRAGMENT_TABLE_BYTES];
+    uint32_t count = run->count;
+    uint32_t at = run->table;
+    while (count) {
+        uint32_t batch = sizeof entries / run->stride;
+        batch = count < batch ? count : batch;
+        if (!read_bytes(input, at, entries, batch * run->stride)) {
+            return false;
+        }
+        for (uint32_t i = 0; i < batch; i++) {
+            *last = bytes_be32(entries + i * run->stride);
+            if (*last != frame && (!*last || *last > frame || count != i + 1)) {
+                return false;
+            }
+        }
+        count -= batch;
+        at += batch * run->stride;
+    }
+    return true;
+}
+
+static void fragment_checkpoint(Mp4Track *track, uint32_t offset, uint32_t number, uint32_t *step)
+{
+    if (number & (*step - 1)) {
+        return;
+    }
+    if (track->checkpoint_count == MP4_FRAGMENT_CHECKPOINTS) {
+        track->checkpoint_count /= 2;
+        for (uint32_t i = 1; i < track->checkpoint_count; i++) {
+            track->checkpoints[i] = track->checkpoints[2 * i];
+        }
+        *step *= 2;
+    }
+    track->checkpoints[track->checkpoint_count++] =
+        (Mp4FragmentPoint){.offset = offset, .packet = track->sample_count};
+}
+
+static bool read_fragments(FlacInput input, const Mp4Box *mvex, const Mp4Box *trak, Mp4Track *track,
+                           uint32_t scale, uint32_t start)
+{
+    uint64_t ticks = (uint64_t)track->frame_samples * scale;
+    if (track->codec != MP4_CODEC_AAC || scale == 0 || ticks % track->sample_rate ||
+        ticks / track->sample_rate > UINT32_MAX ||
+        !track_defaults(input, trak, mvex, &track->defaults)) {
+        return false;
+    }
+    uint32_t frame = (uint32_t)(ticks / track->sample_rate);
+    uint32_t last = frame;
+    uint32_t number = 0;
+    uint32_t step = 1;
+    uint64_t time = 0;
+    Mp4FragmentRun run = {.next = start};
+    Mp4FragmentResult result;
+    while ((result = fragment_run(input, &track->defaults, &run, &time)) == MP4_FRAGMENT_READY) {
+        if (last != frame || run.count > UINT32_MAX / track->frame_samples - track->sample_count ||
+            !fragment_duration(input, &run, frame, &last)) {
+            return false;
+        }
+        uint32_t end = run.offset;
+        if (!fragment_span(input, &run, run.count, &end) ||
+            end - run.offset > UINT32_MAX - track->audio_bytes) {
+            return false;
+        }
+        fragment_checkpoint(track, run.start, number++, &step);
+        track->sample_count += run.count;
+        track->audio_bytes += end - run.offset;
+        time += (uint64_t)(run.count - 1) * frame + last;
+    }
+    return result == MP4_FRAGMENT_END && track->sample_count != 0 &&
+           sample_units(time, scale, track->sample_rate, &track->total_samples);
+}
+
 bool mp4_probe(FlacInput input, Mp4Track *track)
 {
     static const uint32_t TABLE_PATH[2] = {MINF, STBL};
@@ -605,16 +930,31 @@ bool mp4_probe(FlacInput input, Mp4Track *track)
     Mp4Box media_header;
     if ((scale == 0 && find_box(input, &mdia, 0, MDHD, &media_header)) ||
         !find_path(input, &stbl, TABLE_PATH, 2) || !collect_tables(input, &stbl, &tables) ||
-        !read_codec(input, &tables.box[0], track) || !read_tables(input, &tables, track) ||
-        !read_timing(input, &tables.box[1], track, scale)) {
+        !read_codec(input, &tables.box[0], track)) {
         return false;
+    }
+    Mp4Box mvex;
+    const Mp4Box *sizes = &tables.box[TABLE_SIZES];
+    uint32_t count;
+    track->fragmented = sizes->end - sizes->body >= 12 &&
+                        read_word(input, sizes->body + 8, &count) && count == 0 &&
+                        find_box(input, &moov, 0, MVEX, &mvex);
+    if (track->fragmented) {
+        if (!MP4_READ_FRAGMENTED || !read_fragments(input, &mvex, &trak, track, scale, moov.end)) {
+            return false;
+        }
+    } else {
+        if (!MP4_READ_FLAT || !read_tables(input, &tables, track) ||
+            !read_timing(input, &tables.box[1], track, scale)) {
+            return false;
+        }
+        Mp4Box root = {.end = input.size};
+        Mp4Box mdat;
+        track->audio_bytes = find_box(input, &root, 0, MDAT, &mdat) ? mdat.end - mdat.body : 0;
     }
     track->valid_samples = track->total_samples;
     read_edits(input, &moov, &trak, track);
     read_gapless(input, &moov, track);
-    Mp4Box root = {.body = 0, .end = input.size};
-    Mp4Box mdat;
-    track->audio_bytes = find_box(input, &root, 0, MDAT, &mdat) ? mdat.end - mdat.body : 0;
     return true;
 }
 
@@ -720,8 +1060,42 @@ static bool sample_fits(FlacInput input, const Mp4Track *track, uint32_t offset,
     return size <= UINT32_MAX - offset && (track->audio_bytes == 0 || inside);
 }
 
+static bool fragment_seek(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track,
+                          uint32_t sample)
+{
+    if (sample >= track->sample_count || !track->checkpoint_count) {
+        return false;
+    }
+    uint32_t point = track->checkpoint_count - 1;
+    while (track->checkpoints[point].packet > sample && point) {
+        point--;
+    }
+    Mp4FragmentPoint checkpoint = track->checkpoints[point];
+    *cursor = (Mp4Cursor){.sample = checkpoint.packet, .fragment.run.next = checkpoint.offset};
+    for (;;) {
+        if (fragment_run(input, &track->defaults, &cursor->fragment.run, NULL) !=
+            MP4_FRAGMENT_READY) {
+            return false;
+        }
+        uint32_t into = sample - cursor->sample;
+        if (into < cursor->fragment.run.count) {
+            cursor->in_chunk = into;
+            cursor->sample = sample;
+            cursor->offset = cursor->fragment.run.offset;
+            return fragment_span(input, &cursor->fragment.run, into, &cursor->offset);
+        }
+        cursor->sample += cursor->fragment.run.count;
+    }
+}
+
 bool mp4_cursor_seek(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track, uint32_t sample)
 {
+    if (MP4_READ_FRAGMENTED && track->fragmented) {
+        return fragment_seek(cursor, input, track, sample);
+    }
+    if (!MP4_READ_FLAT) {
+        return false;
+    }
     if (sample >= track->sample_count || !find_run(cursor, input, track, sample) ||
         !chunk_offset(input, track, cursor->chunk, &cursor->offset)) {
         return false;
@@ -752,9 +1126,70 @@ static bool next_chunk(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track
     return chunk_offset(input, track, cursor->chunk, &cursor->offset);
 }
 
+static bool fragment_peek_size(Mp4Cursor *cursor, FlacInput input, uint32_t *size)
+{
+    const Mp4FragmentRun *run = &cursor->fragment.run;
+    uint32_t packet = cursor->in_chunk;
+    if (!run->sizes) {
+        *size = run->size;
+        return true;
+    }
+    if (packet - cursor->window_first >= cursor->window_count) {
+        uint8_t entries[FRAGMENT_TABLE_BYTES];
+        uint32_t limit = sizeof entries / run->stride;
+        uint32_t count = run->count - packet;
+        count = count < limit ? count : limit;
+        uint32_t offset = run->table + packet * run->stride;
+        if (!read_bytes(input, offset, entries, count * run->stride)) {
+            return false;
+        }
+        for (uint32_t i = 0; i < count; i++) {
+            cursor->fragment.window[i] = fragment_packet_size(run, entries + i * run->stride);
+        }
+        cursor->window_first = packet;
+        cursor->window_count = count;
+    }
+    *size = cursor->fragment.window[packet - cursor->window_first];
+    return true;
+}
+
+static bool fragment_next(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track, uint32_t *size)
+{
+    Mp4FragmentRun *run = &cursor->fragment.run;
+    if (cursor->in_chunk == run->count) {
+        if (fragment_run(input, &track->defaults, run, NULL) != MP4_FRAGMENT_READY) {
+            return false;
+        }
+        cursor->offset = run->offset;
+        cursor->in_chunk = 0;
+        cursor->window_count = 0;
+    }
+    if (!fragment_peek_size(cursor, input, size)) {
+        return false;
+    }
+    cursor->in_chunk++;
+    return *size != 0 && *size <= run->end - cursor->offset;
+}
+
 bool mp4_cursor_next(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track, uint32_t *offset,
                      uint32_t *size)
 {
+    if (MP4_READ_FRAGMENTED && track->fragmented) {
+        if (cursor->failed || cursor->sample >= track->sample_count) {
+            return false;
+        }
+        if (!fragment_next(cursor, input, track, size)) {
+            cursor->failed = true;
+            return false;
+        }
+        *offset = cursor->offset;
+        cursor->offset += *size;
+        cursor->sample++;
+        return true;
+    }
+    if (!MP4_READ_FLAT) {
+        return false;
+    }
     uint32_t sample_size;
     if (cursor->failed || cursor->sample >= track->sample_count) {
         return false;

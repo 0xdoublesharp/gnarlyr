@@ -584,6 +584,43 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(control[7], 0)
         self.assert_healthy(rig.session)
 
+    def test_fragmented_m4b_plays_from_a_chapter_on_both_arm_cores(self):
+        from echo_emulator.core1_bridge import CORE1_M4A, Core1Bridge
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        volume = Fat32Volume()
+        volume.add_directory("Audiobooks")
+        fixture = PROJECT / "tests/fixtures/m4b_fragmented.m4b"
+        volume.add_file("Fragmented Book.m4b", fixture.read_bytes(), directory="Audiobooks")
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        bridge = Core1Bridge(rig.audio, {CORE1_M4A: self.elf.with_name("core1_m4a.bin").read_bytes()})
+        machine = rig.machine
+        requested = []
+        def note_track():
+            track = machine.reg(UC_ARM_REG_R0)
+            requested.append(struct.unpack("<II", machine.read_memory(track + 4, 8)))
+
+        machine.hook_symbol("hal_audio_play", note_track)
+        rig.press("play")
+        rig.press("previous")
+        rig.press("play")
+        rig.press("play", hold=1000)
+        rig.press("next")
+        frames = self.capture_played(rig, 4096)
+        started = rig.press("play")
+        self.assertEqual("condition met", machine.run(
+            until=lambda: rig.first_audio_after(started) is not None and len(frames) >= 4096,
+            until_ms=machine.milliseconds() + 2000))
+        self.assertEqual((400, 700), requested[0])
+        self.assertTrue(any(any(frame) for frame in frames))
+        self.assertEqual([CORE1_M4A], bridge.started)
+        _, fragments = self.module(machine, "m4a_fragment")
+        self.assertTrue(fragments.loaded(machine))
+        self.assert_healthy(rig.session)
+
     def test_unavailable_flac_core_refuses_the_track_without_starting_output(self):
         rig = self.playback_rig()
         rig.machine.stub_symbol("board_core1_start_stream", lambda machine: 0)

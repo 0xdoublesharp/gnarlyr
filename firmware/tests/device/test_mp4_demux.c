@@ -1603,9 +1603,73 @@ static void cursor_table_addresses_are_checked_before_they_are_read(void)
     CHECK(!mp4_cursor_next(&cursor, input, &track, &offset, &size));
 }
 
+static void fragmented_aac_packets_match_regular_mp4_during_walk_and_seek(void)
+{
+    M4aFile regular;
+    M4aFile fragmented;
+    Mp4Track flat;
+    Mp4Track fragments;
+    bool normal = probe_file("m4b_real/Audiobooks/Real Book.m4b", &regular, &flat);
+    bool detected = probe_file("m4b_fragmented.m4b", &fragmented, &fragments);
+    CHECK(normal);
+    CHECK(detected);
+    if (normal && detected) {
+        FlacInput flat_input = m4a_file_input(&regular);
+        FlacInput fragment_input = m4a_file_input(&fragmented);
+        CHECK_EQUAL(flat.sample_count, fragments.sample_count);
+        CHECK_EQUAL(flat.sample_rate, fragments.sample_rate);
+        CHECK_EQUAL(flat.frame_samples, fragments.frame_samples);
+        Mp4Cursor cursor;
+        Mp4Cursor fragment_cursor;
+        CHECK(mp4_cursor_seek(&cursor, flat_input, &flat, 0));
+        CHECK(mp4_cursor_seek(&fragment_cursor, fragment_input, &fragments, 0));
+        for (uint32_t packet = 0; packet < flat.sample_count; packet++) {
+            uint32_t flat_offset = 0;
+            uint32_t flat_size = 0;
+            uint32_t offset = 0;
+            uint32_t size = 0;
+            CHECK(mp4_cursor_next(&cursor, flat_input, &flat, &flat_offset, &flat_size));
+            CHECK(mp4_cursor_next(&fragment_cursor, fragment_input, &fragments, &offset, &size));
+            CHECK_EQUAL(flat_size, size);
+            CHECK(memcmp(regular.bytes + flat_offset, fragmented.bytes + offset, size) == 0);
+            Mp4Cursor seek;
+            uint32_t seek_offset = 0;
+            uint32_t seek_size = 0;
+            CHECK(mp4_cursor_seek(&seek, fragment_input, &fragments, packet));
+            CHECK(mp4_cursor_next(&seek, fragment_input, &fragments, &seek_offset, &seek_size));
+            CHECK_EQUAL(offset, seek_offset);
+            CHECK_EQUAL(size, seek_size);
+        }
+    }
+    m4a_file_free(&regular);
+    m4a_file_free(&fragmented);
+}
+
+static void damaged_fragment_runs_cannot_claim_packets_outside_their_media_data(void)
+{
+    M4aFile file = m4a_file_load("m4b_fragmented.m4b");
+    CHECK(file.size != 0);
+    for (uint32_t at = 4; at + 16 < file.size; at++) {
+        if (memcmp(file.bytes + at, "trun", 4) != 0) {
+            continue;
+        }
+        Mp4Track track;
+        M4aFile truncated = {.bytes = file.bytes, .size = at - 1};
+        CHECK(!mp4_probe(m4a_file_input(&truncated), &track));
+        memset(file.bytes + at + 12, 0xFF, 4);
+        CHECK(!mp4_probe(m4a_file_input(&file), &track));
+        m4a_file_free(&file);
+        return;
+    }
+    CHECK(false);
+    m4a_file_free(&file);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(fragmented_aac_packets_match_regular_mp4_during_walk_and_seek),
+        TEST_CASE(damaged_fragment_runs_cannot_claim_packets_outside_their_media_data),
         TEST_CASE(an_aac_file_with_moov_first_reports_its_format_and_gapless_info),
         TEST_CASE(an_aac_file_with_moov_last_uses_its_edit_list),
         TEST_CASE(a_malformed_gapless_tag_falls_back_to_the_edit_list),

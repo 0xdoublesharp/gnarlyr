@@ -10,9 +10,9 @@
 #include "overlay.h"
 
 enum {
-    ROUTE_NUMBER = 0x0F,
-    ROUTE_SECOND = 0x10,
-    ROUTE_OPEN_SHIFT = 4
+    ROUTE_NUMBER = 0x1F,
+    ROUTE_SECOND = 0x20,
+    ROUTE_OPEN_SHIFT = 5
 };
 
 static const uint8_t ROUTES[] = {
@@ -37,7 +37,7 @@ static const AudioDspEntry *dsp(void)
     return (const AudioDspEntry *)entry();
 }
 
-static CORE_COLD bool load(uint32_t number)
+CORE_COLD __attribute__((noinline)) bool board_audio_dsp_load(uint32_t number)
 {
     const BoardOverlay overlay = {.image_offset = 0,
                                   .magic = AUDIO_MODULE_MAGIC(number),
@@ -49,10 +49,11 @@ static CORE_COLD bool load(uint32_t number)
 
 CORE_COLD bool board_audio_dsp_prepare(void)
 {
-    uint32_t magic = entry()->magic;
-    bool keep =
-        magic == AUDIO_APE_WMA_MAGIC || magic == AUDIO_DSD_MAGIC || magic == AUDIO_OGG_MAGIC;
-    return load(keep ? magic >> 24 : AUDIO_DSP_NUMBER);
+    const uint32_t resampling = (1u << AUDIO_APE_WMA_NUMBER) | (1u << AUDIO_DSD_NUMBER) |
+                                (1u << AUDIO_OGG_NUMBER) | (1u << AUDIO_M4A_FRAGMENT_NUMBER);
+    uint32_t number = board_overlay_dsp_module() & ROUTE_NUMBER;
+    bool keep = (resampling >> number) & 1u;
+    return board_audio_dsp_load(keep ? number : AUDIO_DSP_NUMBER);
 }
 
 uint32_t board_audio_dsp_render(AudioResample *resample, uint32_t *words, uint32_t frames)
@@ -62,14 +63,26 @@ uint32_t board_audio_dsp_render(AudioResample *resample, uint32_t *words, uint32
 
 CORE_COLD bool core1_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
-    uint32_t route = ROUTES[((const Core1Source *)context)->format];
-    return load(route & ROUTE_NUMBER) &&
-           entry()->open[route >> ROUTE_OPEN_SHIFT](context, path, start_ms, track);
+    Core1Source *source = context;
+    uint32_t route = ROUTES[source->format];
+    for (;;) {
+        source->module_route = (uint8_t)route;
+        if (!board_audio_dsp_load(route & ROUTE_NUMBER)) {
+            return false;
+        }
+        if (entry()->open[route >> ROUTE_OPEN_SHIFT](context, path, start_ms, track)) {
+            return true;
+        }
+        if (route != AUDIO_DSP_NUMBER || !source->fragmented_m4a) {
+            return false;
+        }
+        route = AUDIO_M4A_FRAGMENT_NUMBER;
+    }
 }
 
 bool core1_module_read(const Core1Source *source, void *buffer, uint32_t length)
 {
-    uint32_t route = ROUTES[source->format];
+    uint32_t route = source->module_route;
     return entry()->magic == AUDIO_MODULE_MAGIC(route & ROUTE_NUMBER) &&
            entry()->read[route >> ROUTE_OPEN_SHIFT](source->input.context, source->written, buffer,
                                                     length);
@@ -87,5 +100,5 @@ bool core1_ogg_read(void *context, uint32_t offset, void *buffer, uint32_t lengt
 
 CORE_SEAM bool aiff_probe(FlacInput input, WavFormat *format)
 {
-    return load(AUDIO_DSP_NUMBER) && dsp()->aiff(input, format);
+    return board_audio_dsp_load(AUDIO_DSP_NUMBER) && dsp()->aiff(input, format);
 }

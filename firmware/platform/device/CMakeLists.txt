@@ -554,7 +554,7 @@ if(CMAKE_CROSSCOMPILING)
     if(NOT ECHO_RELEASE)
         set_source_files_properties(board/debug_report_file.c board/debug_session.c
             board/panic.c board/usb_report.c
-            PROPERTIES COMPILE_OPTIONS "-Os;-fno-inline-functions-called-once")
+            PROPERTIES COMPILE_OPTIONS "-Oz;-fno-inline-functions-called-once")
     endif()
 endif()
 target_link_libraries(echo_device PRIVATE echo_app echo_device_logic echo_options echo_lto)
@@ -750,7 +750,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -785,6 +785,15 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             aiff_probe=audio_dsp_aiff
             core1_open_m4a=audio_dsp_open_m4a
             m4a_stream_read=audio_dsp_read_m4a
+            ECHO_MP4_FLAT_ONLY
+        )
+    endif()
+    if(module STREQUAL "m4a_fragment")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            ECHO_MP4_FRAGMENT_ONLY
+            core1_open_m4a=audio_fragment_open_m4a
+            m4a_stream_read=audio_fragment_read_m4a
         )
     endif()
     if(module STREQUAL "process")

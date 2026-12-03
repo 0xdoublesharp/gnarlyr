@@ -118,6 +118,8 @@ The canonical `GNARLYR` identity has been installed through the two-hop file-cop
 
 ## Audiobook chapters (.m4b)
 
+- **Fragmented AAC-LC books:** The firmware reads standalone files with one audio run per audio fragment and a continuous timeline starting at zero. Nero chapter lists in the movie header are supported. Chapter text stored only in fragments falls back to whole-book playback.
+
 - Chapters are checked in tests on synthetic files and one ffmpeg-made `.m4b`, not with Libation or Audible files. Gapless continuation from one chapter into the next is checked as one decoder stream, not by ear.
 - **Only `.m4b` files are split.** Chapters in `.m4a` and other files are ignored.
 - **M4B books appear on Audiobooks wherever they are stored.** Named audiobook roots keep their author/title hierarchy; books elsewhere appear directly on the shelf. Chaptered files appear once and whole-file books retain independent bookmarks. Rescan or rerun echo-sync to update an existing library. Selecting a folder containing book chapters resumes that book at any depth; holding ▶ opens the chapters. Separate chapter files and chaptered `.m4b` files use the same action. Native button journeys cover nested paths; this flow still needs a check on the player.

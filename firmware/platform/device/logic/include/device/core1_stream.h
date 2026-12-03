@@ -163,6 +163,8 @@ typedef struct Core1Source {
     bool file_open;
     bool refilling;
     bool unsupported;
+    bool fragmented_m4a;
+    uint8_t module_route;
     uint8_t format;
 } Core1Source;
 

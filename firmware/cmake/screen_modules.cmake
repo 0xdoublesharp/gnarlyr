@@ -1,4 +1,11 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment)
+set(ECHO_SCREEN_MODULE_M4A_SOURCES
+    platform/device/logic/audio_interpolate.c
+    platform/device/logic/audio_dsp_entry.c
+    platform/device/logic/core1_m4a_source.c
+    platform/device/logic/m4a_stream.c
+    platform/device/logic/mp4_demux.c
+)
 set(ECHO_SCREEN_MODULE_SHARED_SOURCES
     src/codec/flac.c src/codec/flac_bits.c src/codec/qoa_header.c
     platform/device/logic/dac_eq.c
@@ -39,12 +46,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_source
 )
 set(ECHO_SCREEN_MODULE_SOURCES_dsp
     platform/device/logic/aiff_format.c
-    platform/device/logic/audio_interpolate.c
-    platform/device/logic/audio_dsp_entry.c
-    platform/device/logic/core1_m4a_source.c
-    platform/device/logic/m4a_stream.c
-    platform/device/logic/mp4_demux.c
+    ${ECHO_SCREEN_MODULE_M4A_SOURCES}
 )
+set(ECHO_SCREEN_MODULE_SOURCES_m4a_fragment ${ECHO_SCREEN_MODULE_M4A_SOURCES})
 set(ECHO_SCREEN_MODULE_SOURCES_dsd
     platform/device/logic/audio_dsd_entry.c
     platform/device/logic/audio_interpolate.c
