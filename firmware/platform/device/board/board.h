@@ -33,6 +33,7 @@ void board_display_after_clock_change(void);
 void board_display_service(void);
 void board_backlight_off(void);
 void board_backlight_full(void);
+bool board_backlight_pwm_running(void);
 bool board_display_lit(void);
 bool board_display_shown(void);
 void board_display_clear(void);

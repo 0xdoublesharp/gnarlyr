@@ -35,6 +35,7 @@ from echo_image_harness import (
 from echo_emulator.devices import CMD_UPDATE_CLOCK_ONLY, MMC_CMD
 from echo_emulator.emmc import CRU_MMC_DIVIDERS, CRYSTAL_SOURCE
 from echo_emulator.fat_volume import Fat32Volume
+from echo_emulator.real_volume import real_volume
 
 
 CLOCK_PROGRAM_REGISTERS = (0x00, 0x04, 0x08, 0x10)
@@ -247,10 +248,17 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(written[:len(parked)], parked)
         self.assert_healthy(session)
 
-    def test_a_resting_screen_coasts_at_24_mhz_and_a_key_returns_to_96_mhz(self):
-        session = self.session()
+    def home_at_brightness(self, level):
+        volume = real_volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b6=level), directory=IDENTITY.data_directory)
+        session = self.session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        return session
+
+    def test_a_resting_screen_at_full_brightness_coasts_at_24_mhz_and_a_key_returns_to_96_mhz(self):
+        session = self.home_at_brightness(10)
         machine = session.machine
-        session.run_to_home_screen()
         machine.run(until=lambda: machine.coast_log and machine.coast_log[-1][1] == 4,
                     until_ms=machine.milliseconds() + 5000)
         self.assertEqual(machine.coast_log[-1][1], 4)
@@ -265,6 +273,21 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(len(machine.panel.groups), frames)
         self.assertEqual(machine.coast_log[-1][1], 1)
         self.assertEqual(machine.core_hz, 96_000_000)
+        self.assert_healthy(session)
+
+    def test_home_navigation_keeps_the_backlight_clock_steady_at_brightness_two(self):
+        session = self.home_at_brightness(2)
+        machine = session.machine
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+        clock = machine.pclk_hz()
+        coast = len(machine.coast_log)
+        windows = len(machine.panel.groups)
+        for _ in range(3):
+            self.press(machine, KEY_NEXT)
+        self.assertGreater(len(machine.panel.groups), windows)
+        self.assertEqual(machine.coast_log[coast:], [])
+        self.assertEqual(clock, 48_000_000)
+        self.assertEqual(machine.pclk_hz(), clock)
         self.assert_healthy(session)
 
     def test_backlight_runs_at_25_to_26_khz_and_only_after_the_first_frame(self):
@@ -286,7 +309,6 @@ class EchoImageTest(EchoImageHarness):
 
     def test_starting_playback_at_brightness_one_keeps_the_backlight_pwm_running(self):
         from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
         volume = real_volume(playable=True, album_count=ALBUM_COUNT)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, b6=1), directory=IDENTITY.data_directory)
