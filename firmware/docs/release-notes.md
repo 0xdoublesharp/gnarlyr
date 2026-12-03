@@ -2,6 +2,11 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.0-rc.2 (release candidate)
+
+- **Home.** The scrollbar shows when more menu items are available. The artwork panel shows the cover, title, and artist. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112)
+- **Music browsing.** Back returns to the same list and selection when you close **View options** without applying a change. [#111](https://github.com/0xdoublesharp/gnarlyr/issues/111)
+
 ## 1.0.0-rc.1 (release candidate)
 
 - **Eject from the Echo.** With [Companion 1.0.0-rc.1](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-rc.1) open on macOS, hold Back for about a second. The player shows **Disconnecting…** while the Mac ejects the microSD card and then internal storage. If the drives are still mounted after 15 seconds, it shows **Eject on computer**. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
