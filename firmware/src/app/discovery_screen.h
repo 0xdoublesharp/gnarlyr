@@ -46,12 +46,24 @@ typedef struct DiscoveryScreenConfig {
     WireMotion *motion;
 } DiscoveryScreenConfig;
 
+typedef struct DiscoveryFilterSelection {
+    uint32_t required_tags;
+    uint32_t duration_min_ms;
+    uint32_t duration_max_ms;
+    uint16_t artist;
+    uint16_t album;
+    uint16_t genre;
+    uint16_t year_min;
+    uint16_t year_max;
+} DiscoveryFilterSelection;
+
 typedef struct DiscoveryScreen {
     Screen screen;
     DiscoveryScreenConfig config;
     ListModel model;
     ListView list;
     LibraryViewConfig query;
+    DiscoveryFilterSelection filters_before;
     DiscoveryText editor;
     Screen *destination;
     DiscoveryRequest request;
@@ -74,6 +86,7 @@ typedef struct DiscoveryScreen {
     bool shuffle_albums;
     bool initialized;
     bool info_external;
+    bool options_external;
     bool editor_external;
 } DiscoveryScreen;
 

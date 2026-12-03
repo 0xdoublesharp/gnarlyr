@@ -565,14 +565,58 @@ static void finishing_tag_loading_applies_the_new_filters_without_publishing_old
     CHECK_EQUAL(0, discovery_screen_order(&discovery).count);
 }
 
-static void open_filters(void)
+static void pick_filters_from_options(void)
 {
-    explore();
-    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
     key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
     key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
     key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK_EQUAL(DISCOVERY_FILTERS, discovery.mode);
+}
+
+static void open_filters(void)
+{
+    explore();
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    pick_filters_from_options();
+}
+
+static void untouched_browse_options_pop_without_starting_a_search(void)
+{
+    start();
+    discovery_screen_options(&discovery, browse_root_query(BROWSE_ALL_SONGS));
+    CHECK_EQUAL(DISCOVERY_OPTIONS, discovery.mode);
+    CHECK_EQUAL(LIBRARY_VIEW_IDLE, discovery_screen_state(&discovery));
+    tick();
+    CHECK_EQUAL(LIBRARY_VIEW_IDLE, discovery_screen_state(&discovery));
+    CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
+}
+
+static void browse_filters_search_only_when_the_selection_changes(void)
+{
+    start();
+    discovery_screen_options(&discovery, browse_root_query(BROWSE_ALL_SONGS));
+    pick_filters_from_options();
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_OPTIONS, discovery.mode);
+    CHECK_EQUAL(LIBRARY_VIEW_IDLE, discovery_screen_state(&discovery));
+
+    pick_filters_from_options();
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_FILTERS, discovery.mode);
+    CHECK_EQUAL(0, discovery.query.artist);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+    complete();
+    CHECK_EQUAL(LIBRARY_VIEW_READY, discovery_screen_state(&discovery));
+    uint16_t count = discovery_screen_order(&discovery).count;
+    CHECK(count > 0);
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
+    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+    CHECK_EQUAL(LIBRARY_VIEW_READY, discovery_screen_state(&discovery));
+    CHECK_EQUAL(count, discovery_screen_order(&discovery).count);
 }
 
 static void artist_album_and_genre_filters_can_be_selected_and_cleared(void)
@@ -1228,6 +1272,8 @@ int main(void)
         TEST_CASE(tag_creation_rename_and_deletion_update_the_list),
         TEST_CASE(personal_tag_filters_only_keep_assigned_tracks),
         TEST_CASE(result_actions_expose_the_selected_tracks_information),
+        TEST_CASE(untouched_browse_options_pop_without_starting_a_search),
+        TEST_CASE(browse_filters_search_only_when_the_selection_changes),
         TEST_CASE(artist_album_and_genre_filters_can_be_selected_and_cleared),
         TEST_CASE(year_and_duration_filters_apply_numeric_entries),
         TEST_CASE(every_sort_choice_and_direction_survives_a_rebuild),
