@@ -627,10 +627,19 @@ class EchoImageTest(EchoImageHarness):
             machine.run(until_ms=machine.milliseconds() + 80)
         self.assertEqual(machine.run(until=lambda: not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
-        host.trigger_bus_reset(leave_endpoints_enabled=True)
-        host.enumerate()
+        reset_during_feedback = False
+
+        def reset_once():
+            nonlocal reset_during_feedback
+            if not reset_during_feedback:
+                reset_during_feedback = True
+                host.trigger_bus_reset(leave_endpoints_enabled=True)
+                host.enumerate()
+
+        machine.hook_symbol("usb_audio_sink_feedback", reset_once)
         self.assertEqual(machine.run(until=lambda: not audio.running,
                                      until_ms=machine.milliseconds() + 200), "condition met")
+        self.assertTrue(reset_during_feedback)
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 1500), "condition met")
         expected_after_reset = len(host.expected)
