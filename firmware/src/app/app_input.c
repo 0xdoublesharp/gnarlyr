@@ -384,12 +384,16 @@ void app_use_screen_key_behaviors(void)
     app.chord.allowed = !app.charging && chords;
 }
 
-static bool opens_now_playing(KeyEvent event)
+static bool opens_now_playing(const Screen *screen, KeyEvent event)
 {
-    return event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS &&
-           player_status(&app.player).has_track &&
-           app_top_screen() != &app.screens.now_playing.screen &&
-           app_top_screen()->keys == SCREEN_KEYS_SHARED;
+    if (event.gesture != KEY_GESTURE_PRESS) {
+        return false;
+    }
+    if (event.key == KEY_BACK) {
+        return screen == &app.screens.home.screen && app.player.state == PLAYER_PLAYING;
+    }
+    return event.key == KEY_MENU && app.player.has_track &&
+           screen != &app.screens.now_playing.screen && screen->keys == SCREEN_KEYS_SHARED;
 }
 
 static ScreenAction now_playing_action(void)
@@ -407,7 +411,7 @@ static void dispatch_to_screen(KeyEvent event, uint32_t now_ms)
     }
     Screen *screen = app_top_screen();
     int depth_before = screen_stack_depth(&app.stack);
-    ScreenAction action = opens_now_playing(event)
+    ScreenAction action = opens_now_playing(screen, event)
                               ? now_playing_action()
                               : screen->handle_key(screen->context, event, now_ms);
     if (app_apply_action(action, now_ms)) {

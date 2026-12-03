@@ -9269,6 +9269,35 @@ static void menu_opens_now_playing_from_anywhere_while_playing(void)
     CHECK_EQUAL(depth + 1, app_screen_depth());
 }
 
+static void back_from_home_opens_now_playing_during_playback(void)
+{
+    start_app_with_library();
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
+
+    play_first_album_track();
+    hold_back();
+    CHECK(title_is("Home"));
+    hold_back();
+    CHECK(title_is("Home"));
+
+    int plays = fake_hal_audio_play_count();
+    tap(KEY_BACK);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(2, app_screen_depth());
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
+}
+
 static void menu_does_nothing_while_nothing_plays(void)
 {
     start_app_with_library();
@@ -9973,6 +10002,7 @@ int main(void)
         TEST_CASE(play_on_the_playing_track_opens_now_playing_without_restarting),
         TEST_CASE(play_on_another_track_starts_it),
         TEST_CASE(menu_opens_now_playing_from_anywhere_while_playing),
+        TEST_CASE(back_from_home_opens_now_playing_during_playback),
         TEST_CASE(idling_in_the_menus_stays_put_while_playing),
         TEST_CASE(waking_the_screen_shows_now_playing_while_playing),
         TEST_CASE(waking_while_paused_keeps_the_screen),
