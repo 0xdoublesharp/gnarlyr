@@ -39,8 +39,7 @@ __attribute__((noinline)) uint8_t fat_upper_ascii(char character)
 
 uint32_t fat_size_clusters(const FatVolume *volume, uint32_t size)
 {
-    uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
-    return (size - 1u) / cluster_bytes + 1u;
+    return ((size - 1u) >> volume->cluster_shift) / FAT_SECTOR_SIZE + 1u;
 }
 
 uint32_t fat_new_cluster_count(const FatVolume *volume, const FatNewEntry *entry)
@@ -72,6 +71,22 @@ bool fat_find_tail(FatVolume *volume, const FatEntryLocation *where, FatTail *ta
         cluster = next;
     }
     return false;
+}
+
+bool fat_last_linked_cluster(FatVolume *volume, uint32_t first, uint32_t count, uint32_t *last)
+{
+    uint32_t cluster = first;
+    for (uint32_t step = 1; step < count; step++) {
+        if (!fat_next_cluster(volume, cluster, &cluster)) {
+            return false;
+        }
+    }
+    uint32_t next = 0;
+    if (fat_next_cluster(volume, cluster, &next) || !volume->fat_sector_valid) {
+        return false;
+    }
+    *last = cluster;
+    return true;
 }
 
 uint32_t fat_new_cleared_sectors(const FatVolume *volume, const FatNewEntry *entry)

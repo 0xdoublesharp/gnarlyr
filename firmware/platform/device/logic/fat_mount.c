@@ -32,15 +32,6 @@ static bool is_fat_boot_sector(const uint8_t *sector)
            per_cluster != 0 && (per_cluster & (per_cluster - 1)) == 0 && sector[16] != 0;
 }
 
-static uint32_t log2_of(uint32_t value)
-{
-    uint32_t shift = 0;
-    while ((1u << shift) < value) {
-        shift++;
-    }
-    return shift;
-}
-
 static bool read_layout(FatVolume *volume, const uint8_t *boot, uint32_t start)
 {
     uint32_t total = fat_le16(boot + 19) != 0 ? fat_le16(boot + 19) : fat_le32(boot + 32);
@@ -54,7 +45,7 @@ static bool read_layout(FatVolume *volume, const uint8_t *boot, uint32_t start)
     if (total <= used) {
         return false;
     }
-    uint32_t shift = log2_of(boot[13]);
+    uint32_t shift = (uint32_t)__builtin_ctz((unsigned)boot[13]);
     uint32_t clusters = (total - used) >> shift;
     bool fat32 = clusters >= FAT32_MINIMUM_CLUSTERS;
     if (clusters < FAT16_MINIMUM_CLUSTERS || (!fat32 && root_entries == 0)) {

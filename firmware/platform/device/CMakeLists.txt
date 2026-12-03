@@ -583,6 +583,7 @@ add_executable(echo_rescan_overlay
     logic/exfat_list.c
     logic/fat_utf8.c
 )
+target_compile_options(echo_rescan_overlay PRIVATE -Os)
 target_include_directories(echo_rescan_overlay PRIVATE
     board
     logic
@@ -885,6 +886,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endif()
     if(module STREQUAL "reserve")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
             fat_reserve=storage_reserve_empty_run
             fat_reserve_request=storage_reserve_run
@@ -913,6 +915,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         -Wl,--allow-multiple-definition
         -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${module_target}.map
     )
+    if(module STREQUAL "reserve")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+    endif()
     list(APPEND ECHO_MODULE_TARGETS ${module_target})
     list(APPEND ECHO_MODULE_OBJECT_TARGETS ${module_target}_objects)
     list(APPEND ECHO_MODULE_IMPORT_ARGUMENTS
