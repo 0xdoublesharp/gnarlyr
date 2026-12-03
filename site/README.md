@@ -146,7 +146,7 @@ The renderer needs `rsvg-convert` from librsvg and Scratch mounted. Final images
 
 ## Purchase links
 
-Product links point directly to the Snowsky ECHO listing at `https://www.amazon.com/dp/B0GK61Y1FD?tag=doublesharp-20`. The listing’s model is ECHO with a 2.39-inch display; keep the purchase link specific to that model. Home, Install, and Hardware have dedicated purchase sections. Features links to the Hardware purchase section. The Install and Hardware footers link back to their purchase sections, and other guides use the shared footer retailer buttons.
+Product links point directly to the Snowsky ECHO listing at `https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20`. The listing’s model is ECHO with a 2.39-inch display; keep the purchase link specific to that model. Home, Install, and Hardware have dedicated purchase sections. Features links to the Hardware purchase section. The Install and Hardware footers link back to their purchase sections, and other guides use the shared footer retailer buttons.
 
 Each page includes one short Amazon Associates disclosure beside its purchase buttons. The interface avoids repeated affiliate labels. Links retain `rel="sponsored nofollow"`, and the copy explains that firmware is installed separately. There are no redirect scripts, embedded retailer widgets, or copied retailer images. The Comparison page shows dated USD price references from sources other than Amazon and links to retailers for current pricing and availability.
 
