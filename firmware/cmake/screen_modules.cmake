@@ -119,7 +119,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/playing_module.c
-    src/app/screens/cassette_now_playing.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
     src/gfx/wireframe.c
@@ -150,6 +149,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/stage_module.c
+    src/app/screens/cassette_now_playing.c
     src/app/screens/meter_now_playing.c
     src/app/screens/discman_now_playing.c
     src/app/disc_playback_view.c
