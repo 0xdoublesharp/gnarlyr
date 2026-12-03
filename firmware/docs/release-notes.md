@@ -2,6 +2,16 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.0-rc.1 (release candidate)
+
+- **Eject from the Echo.** With [Companion 1.0.0-rc.1](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-rc.1) open on macOS, hold Back for about a second. The player waits for the Mac to eject the microSD card and then internal storage. If it is still waiting after 15 seconds, the connected USB storage screen returns. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **USB power.** A temporary **Run from USB power** choice survives unrelated settings changes. The plug icon replaces the battery percentage while USB power is running the player with charging off. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
+- **Large libraries.** A rescan on the player can expand the library index. It keeps the previous index when there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
+- **Artwork.** Now Playing scales covers smoothly and keeps them square. Theme artwork is fitted to the Echo display, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
+- **Controls and USB DAC.** Menu advances in the date and time editor. USB DAC feedback now polls at 1 ms. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
+
+This build is for the full-size SNOWSKY ECHO. Verify the image against `SHA256SUMS` and follow the [ECHO installation guide](https://gnarlyr.com/install.html).
+
 ## 1.0.0-beta.6 (public beta)
 
 Full diff in [PR #74](https://github.com/0xdoublesharp/gnarlyr/pull/74).

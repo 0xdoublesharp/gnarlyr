@@ -39,7 +39,7 @@ CORE_SEAM bool usb_session_listen(bool storage)
         shared.report = (UsbReport){.internal_ready = emmc_start(&shared.internal)};
         shared.high_speed_failed = false;
     }
-    shared.link = (UsbLink){.high_speed_allowed = true};
+    shared.link = (UsbLink){.high_speed_allowed = true, .eject_status = storage};
     usb_power_up();
     if (storage) {
         shared.report.after_power_up = usb_probe();

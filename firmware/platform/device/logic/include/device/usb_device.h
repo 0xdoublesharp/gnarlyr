@@ -9,6 +9,10 @@ enum {
     USB_PACKET_SIZE = 64,
     USB_HIGH_SPEED_PACKET_SIZE = 512,
     USB_CONFIGURATION_LENGTH = 32,
+    USB_EJECT_CONFIGURATION_LENGTH = 57,
+    USB_EJECT_ENDPOINT = 0x82,
+    USB_EJECT_INTERFACE = 1,
+    USB_EJECT_REPORT_BYTES = 4,
     USB_SERIAL_CAPACITY = 16
 };
 
@@ -57,7 +61,9 @@ typedef struct UsbDevice {
     bool high_speed_allowed;
     UsbSpeed speed;
     const uint8_t *product;
-    uint8_t configuration_reply[USB_CONFIGURATION_LENGTH];
+    uint8_t configuration_reply[USB_EJECT_CONFIGURATION_LENGTH];
+    bool eject_status;
+    uint8_t eject_request;
 } UsbDevice;
 
 UsbSetup usb_setup_parse(const uint8_t packet[8]);

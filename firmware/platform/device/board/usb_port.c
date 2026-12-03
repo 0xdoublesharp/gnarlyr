@@ -13,8 +13,7 @@ enum {
     ENDPOINT_STATUS = 0x82,
     ENDPOINT_FEATURE = 0x02,
     GET_STATUS = 0,
-    SET_FEATURE = 3,
-    DAC_HID_IN = 0x82
+    SET_FEATURE = 3
 };
 
 static void arm_setup(void)
@@ -245,6 +244,12 @@ static void activate_bulk_endpoints(const UsbPort *port)
     write_register(in_control(BULK_ENDPOINT), port->bulk_packet | tx_fifo | EP_BULK_ACTIVE);
     write_register(out_control(BULK_ENDPOINT), port->bulk_packet | EP_BULK_ACTIVE);
     set_bits(DAINTMSK, DAINT_EP1);
+    if (port->device.eject_status) {
+        uint32_t fifo_number = port->link.dedicated_fifos ? 2u : 1u;
+        write_register(in_control(2), USB_EJECT_REPORT_BYTES | EP_INTERRUPT_ACTIVE |
+                                          (fifo_number << EP_TX_FIFO_SHIFT));
+        set_bits(DAINTMSK, 1u << 2);
+    }
     set_bits(DCTL, DCTL_CLEAR_GLOBAL_IN_NAK);
     arm_bulk_out(port);
 }
@@ -312,6 +317,9 @@ static void configure_endpoints(UsbPort *port, bool configured)
     if (port->audio != NULL) {
         disable_endpoint(NULL, 2);
     } else {
+        if (port->device.eject_status) {
+            write_register(in_control(2), EP_IDLE_CONTROL);
+        }
         reset_storage(port);
     }
 }
@@ -388,15 +396,18 @@ static void trace_setup(UsbPort *port, UsbSetup setup, UsbReplyKind kind)
 
 static bool valid_control_target(const UsbPort *port, UsbSetup setup)
 {
+    bool eject_status = port->device.eject_status;
+    bool hid = port->audio != NULL || eject_status;
     if (setup.request_type == ENDPOINT_FEATURE) {
-        return port->configured && (setup.index == DAC_HID_IN) == (port->audio != NULL);
+        return port->configured && (setup.index == USB_EJECT_ENDPOINT ? hid : port->audio == NULL);
     }
     if (setup.request == GET_STATUS && setup.request_type == ENDPOINT_STATUS) {
         return (setup.index & 0x0Fu) == 0 ||
-               (port->configured && (setup.index != DAC_HID_IN || port->audio != NULL));
+               (port->configured && (setup.index != USB_EJECT_ENDPOINT || hid));
     }
     return setup.request_type != INTERFACE_STATUS || setup.request != GET_STATUS ||
-           (port->configured && (setup.index == 0 || port->audio != NULL));
+           (port->configured && (setup.index == 0 || port->audio != NULL ||
+                                 (eject_status && setup.index == USB_EJECT_INTERFACE)));
 }
 
 static void process_setup(UsbPort *port)

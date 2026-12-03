@@ -2,6 +2,14 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.0-rc.1] - Unreleased
+
+- **Safe USB eject from the player.** Hold Back to ask Companion on macOS to eject the card and internal drive. The Echo waits up to 15 seconds and returns to USB mode after both drives are safely ejected. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **USB power and battery display.** Saving an unrelated setting keeps the temporary **Run from USB power** choice. While charging is off, the plug icon replaces the battery percentage. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
+- **Large music libraries.** The on-player rescan grows the library index when it needs more space and preserves the previous index if it cannot grow the file. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
+- **Covers and themes.** Now Playing draws square covers and smooths enlarged artwork. Theme artwork is fitted to the screen, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
+- **Date and time and USB DAC.** Menu advances in the date and time editor. USB DAC feedback uses a 1 ms polling interval. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
+
 ## [1.0.0-beta.6] - 2026-11-30
 
 Full diff in [PR #74](https://github.com/0xdoublesharp/gnarlyr/pull/74).

@@ -243,6 +243,8 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     stall_watch.c
     start_record.c
     storage_mount.c
+    usb_device.c
+    usb_leave.c
     usb_plug.c
     vop.c
     wall_clock.c
@@ -293,11 +295,9 @@ if(CMAKE_CROSSCOMPILING)
         usb_audio.c
         usb_audio_descriptors.c
         usb_audio_hid.c
-        usb_device.c
         usb_fallback.c
         usb_fifo.c
         usb_forced.c
-        usb_leave.c
         usb_level.c
         volume_space.c
         wav_source.c

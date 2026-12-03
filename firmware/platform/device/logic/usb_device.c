@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/bytes.h"
+#include "core/seam.h"
 
 enum {
     TYPE_STANDARD_DEVICE_IN = 0x80,
@@ -14,6 +15,7 @@ enum {
     TYPE_CLASS_INTERFACE_IN = 0xA1,
     TYPE_CLASS_INTERFACE_OUT = 0x21,
     REQUEST_GET_STATUS = 0,
+    REQUEST_GET_REPORT = 1,
     REQUEST_CLEAR_FEATURE = 1,
     REQUEST_SET_FEATURE = 3,
     REQUEST_SET_ADDRESS = 5,
@@ -29,10 +31,18 @@ enum {
     DESCRIPTOR_STRING = 3,
     DESCRIPTOR_DEVICE_QUALIFIER = 6,
     DESCRIPTOR_OTHER_SPEED_CONFIGURATION = 7,
+    DESCRIPTOR_HID = 0x21,
+    DESCRIPTOR_HID_REPORT = 0x22,
     CONFIGURATION_TYPE_OFFSET = 1,
+    CONFIGURATION_LENGTH_OFFSET = 2,
+    CONFIGURATION_INTERFACES_OFFSET = 4,
     BULK_IN_PACKET_OFFSET = 22,
     BULK_OUT_PACKET_OFFSET = 29,
     FEATURE_ENDPOINT_HALT = 0,
+    EJECT_FEATURE_REPORT = 0x0300,
+    EJECT_HID_OFFSET = 9,
+    EJECT_HID_BYTES = 9,
+    EJECT_HS_INTERVAL = 7,
     ENGLISH_LANGID = 0x0409,
     STRING_SERIAL = 3,
     PRODUCT_BYTES = 2 + 2 * (sizeof FIRMWARE_USB_NAME - 1),
@@ -78,6 +88,43 @@ static const uint8_t CONFIGURATION_DESCRIPTOR[] = {
     0,
     0,
 };
+
+static const uint8_t EJECT_REPORT[] = {
+    0x06, 0x5A, 0xFF, 0x09, 1,    0xA1, 1,    0x15,
+    0,    0x26, 0xFF, 0,    0x75, 8,    0x95, USB_EJECT_REPORT_BYTES,
+    0x09, 2,    0xB1, 2,    0xC0,
+};
+
+static const uint8_t EJECT_INTERFACE[] = {
+    9,
+    4,
+    USB_EJECT_INTERFACE,
+    0,
+    1,
+    3,
+    0,
+    0,
+    0,
+    EJECT_HID_BYTES,
+    DESCRIPTOR_HID,
+    0x11,
+    1,
+    0,
+    1,
+    DESCRIPTOR_HID_REPORT,
+    sizeof EJECT_REPORT,
+    0,
+    7,
+    5,
+    USB_EJECT_ENDPOINT,
+    3,
+    USB_EJECT_REPORT_BYTES,
+    0,
+    8,
+};
+
+_Static_assert(USB_CONFIGURATION_LENGTH + sizeof EJECT_INTERFACE == USB_EJECT_CONFIGURATION_LENGTH,
+               "the storage HID descriptors fit the reply");
 
 static const uint8_t DEVICE_QUALIFIER[] = {10, 6, 0x00, 0x02, 0x00, 0x00, 0x00, USB_PACKET_SIZE,
                                            1,  0};
@@ -167,7 +214,19 @@ static UsbReply configuration(UsbDevice *device, uint8_t type, UsbSpeed speed, U
     reply[CONFIGURATION_TYPE_OFFSET] = type;
     bytes_put_le16(reply + BULK_IN_PACKET_OFFSET, packet_size(speed));
     bytes_put_le16(reply + BULK_OUT_PACKET_OFFSET, packet_size(speed));
-    return data(reply, sizeof CONFIGURATION_DESCRIPTOR, setup.length);
+    uint16_t length = sizeof CONFIGURATION_DESCRIPTOR;
+    if (device->eject_status) {
+        for (size_t index = 0; index < sizeof EJECT_INTERFACE; index++) {
+            reply[length + index] = EJECT_INTERFACE[index];
+        }
+        length += sizeof EJECT_INTERFACE;
+        if (speed == USB_SPEED_HIGH) {
+            reply[length - 1] = EJECT_HS_INTERVAL;
+        }
+        reply[CONFIGURATION_LENGTH_OFFSET] = (uint8_t)length;
+        reply[CONFIGURATION_INTERFACES_OFFSET] = 2;
+    }
+    return data(reply, length, setup.length);
 }
 
 static UsbSpeed other_speed(UsbSpeed speed)
@@ -230,6 +289,31 @@ static bool halt_endpoint(uint16_t index)
     return index == USB_ENDPOINT_BULK_IN || index == USB_ENDPOINT_BULK_OUT || index == 0x82;
 }
 
+static bool eject_status_interface(const UsbDevice *device, UsbSetup setup)
+{
+    return device->eject_status && setup.index == USB_EJECT_INTERFACE;
+}
+
+static UsbReply eject_status_descriptor(UsbDevice *device, UsbSetup setup)
+{
+    if (!eject_status_interface(device, setup)) {
+        return stall();
+    }
+    if (setup.value == DESCRIPTOR_HID << 8) {
+        return data(EJECT_INTERFACE + EJECT_HID_OFFSET, EJECT_HID_BYTES, setup.length);
+    }
+    if (setup.value == DESCRIPTOR_HID_REPORT << 8) {
+        return data(EJECT_REPORT, sizeof EJECT_REPORT, setup.length);
+    }
+    return stall();
+}
+
+static bool eject_status_report(const UsbDevice *device, UsbSetup setup)
+{
+    return device->configuration == 1 && eject_status_interface(device, setup) &&
+           setup.value == EJECT_FEATURE_REPORT && setup.length == USB_EJECT_REPORT_BYTES;
+}
+
 static bool status_target(UsbSetup setup)
 {
     if (setup.request_type == TYPE_STANDARD_ENDPOINT_IN) {
@@ -243,14 +327,18 @@ static UsbReply standard_in(UsbDevice *device, UsbSetup setup)
 {
     switch (setup.request) {
     case REQUEST_GET_DESCRIPTOR:
-        return setup.request_type == TYPE_STANDARD_DEVICE_IN ? descriptor(device, setup) : stall();
+        return setup.request_type == TYPE_STANDARD_DEVICE_IN ? descriptor(device, setup)
+               : setup.request_type == TYPE_STANDARD_INTERFACE_IN
+                   ? eject_status_descriptor(device, setup)
+                   : stall();
     case REQUEST_GET_CONFIGURATION:
         return setup.request_type == TYPE_STANDARD_DEVICE_IN && setup.index == 0 &&
                        setup.value == 0 && setup.length == 1
                    ? one_byte(device, device->configuration, setup)
                    : stall();
     case REQUEST_GET_INTERFACE:
-        return setup.request_type == TYPE_STANDARD_INTERFACE_IN && setup.index == 0 &&
+        return setup.request_type == TYPE_STANDARD_INTERFACE_IN &&
+                       (setup.index == 0 || eject_status_interface(device, setup)) &&
                        setup.value == 0 && setup.length == 1
                    ? one_byte(device, 0, setup)
                    : stall();
@@ -279,7 +367,8 @@ static UsbReply standard_out(UsbDevice *device, UsbSetup setup)
                    ? set_configuration(device, setup.value)
                    : stall();
     case REQUEST_SET_INTERFACE:
-        return setup.request_type == TYPE_STANDARD_INTERFACE_OUT && setup.index == 0 &&
+        return setup.request_type == TYPE_STANDARD_INTERFACE_OUT &&
+                       (setup.index == 0 || eject_status_interface(device, setup)) &&
                        setup.value == 0
                    ? status(USB_ACTION_NONE, 0)
                    : stall();
@@ -296,7 +385,7 @@ static UsbReply standard_out(UsbDevice *device, UsbSetup setup)
     }
 }
 
-UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
+CORE_SEAM UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
 {
     switch (setup.request_type) {
     case TYPE_STANDARD_DEVICE_IN:
@@ -308,6 +397,13 @@ UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
     case TYPE_STANDARD_ENDPOINT_OUT:
         return standard_out(device, setup);
     case TYPE_CLASS_INTERFACE_IN:
+        if (setup.request == REQUEST_GET_REPORT && eject_status_report(device, setup)) {
+            device->scratch[0] = device->eject_request == 0 ? 1 : 2;
+            device->scratch[1] = 0;
+            device->scratch[2] = 0;
+            device->scratch[3] = device->eject_request;
+            return data(device->scratch, USB_EJECT_REPORT_BYTES, setup.length);
+        }
         return setup.request == REQUEST_MSC_GET_MAX_LUN && setup.value == 0 && setup.index == 0 &&
                        setup.length == 1 && device->lun_count != 0
                    ? one_byte(device, (uint8_t)(device->lun_count - 1), setup)

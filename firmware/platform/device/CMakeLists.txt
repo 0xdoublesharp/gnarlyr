@@ -313,6 +313,15 @@ set(ECHO_OVERLAY_IMPORTS
     board_wait_for_key
     board_wait_for_power_hold
     board_wall_time_set
+    usb_activity_start
+    usb_activity_follow
+    usb_activity_now
+    usb_activity_quiet
+    usb_activity_written_kib
+    usb_fallback_start
+    usb_fallback_enumerated
+    usb_fallback_due
+    usb_forced_connected
     emmc_read
     emmc_start
     emmc_volume_read
