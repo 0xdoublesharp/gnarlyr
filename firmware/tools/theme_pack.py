@@ -34,7 +34,8 @@ STYLE_TARGETS = {
     1: {"horizon": (0, 40, 75), "sun_radius": (1, 15, 35), "slats": (2, 0, 8),
         "floor_lines": (3, 3, 10), "rays": (4, 0, 16), "pulse": (5, 0, 1)},
     3: {"time": (0, 40, 500)},
-    4: {"align": (1 - 1, 0, 1), "progress_height": (1, 4, 8)},
+    4: {"align": (1 - 1, 0, 1), "progress_height": (1, 4, 8),
+        "fullscreen_cassette": (2, 1, 1)},
 }
 ROLES = ("background", "text", "text_secondary", "text_tertiary", "selection_background",
          "selection_top", "selection_shine", "selection_text", "header_background",
@@ -42,6 +43,13 @@ ROLES = ("background", "text", "text_secondary", "text_tertiary", "selection_bac
          "chevron", "accent", "accent_alt", "backdrop_top", "backdrop_bottom")
 BASES = ("graphite", "neon", "sunset", "glass", "classic")
 SLOTS = {"home": 1, "now_playing": 2, "list": 3, "splash": 4, "cassette_label": 5}
+SLOTS["cassette_shell"] = 6
+SLOTS.update({
+    f"cassette_reel_{side}_{frame:02d}": 7 + side * 12 + frame
+    for side in range(2)
+    for frame in range(12)
+})
+SLOTS.update({f"cassette_smooth_{frame:02d}": 31 + frame for frame in range(48)})
 ICON_NAMES = re.findall(r"^    ICON_([A-Z_]+)[,\n]", (
     ROOT / "firmware/src/ui/include/ui/icons.h").read_text(), re.MULTILINE)
 SLOTS.update({"icon_" + name.lower(): 256 + index for index, name in enumerate(ICON_NAMES)
@@ -96,7 +104,7 @@ def dimensions(slot, orientation, size, width, height, flags=0):
             return
     elif slot == 5 and size == 255 and (width, height) == (160, 48):
         return
-    elif slot in (1, 2, 3, 4) and size == 255:
+    elif (slot in (1, 2, 3, 4) or 6 <= slot <= 78) and size == 255:
         if flags == TILE and width <= 64 and height <= 64:
             return
         if not flags and orientation < 2 and (width, height) == ((480, 222) if orientation == 0 else (222, 480)):
@@ -248,6 +256,8 @@ def lossless_now_playing(slot, codec):
 def descriptor_check(asset):
     dimensions(asset["slot"], asset["orientation"], asset["text_size"], asset["width"],
                asset["height"], asset["flags"])
+    if 6 <= asset["slot"] <= 78 and asset["codec"] != art_codec.INDEXED:
+        raise ValueError("cassette artwork must be indexed")
     alpha_allowed = is_icon(asset["slot"])
     limit = asset["entries"] if asset["codec"] == art_codec.INDEXED else 1
     if asset["alpha"] > (limit if alpha_allowed else 0):
@@ -327,6 +337,11 @@ def check(data, verify_key=None, *, installed=False):
         info["assets"].append(asset)
     if next_offset != end:
         raise ValueError("unreferenced payload")
+    if (4, 2) in styles:
+        legacy = all((slot, 0, 255) in seen for slot in range(6, 31))
+        smooth = (6, 0, 255) in seen and all((slot, 0, 255) in seen for slot in range(31, 79))
+        if not (legacy or smooth):
+            raise ValueError("fullscreen cassette requires a shell and a complete reel sequence")
     info["signature"] = "unsigned"
     if sig_bytes:
         block = data[end:]
@@ -347,7 +362,7 @@ def check(data, verify_key=None, *, installed=False):
     if any("fallback" in asset for asset in info["assets"]):
         info["warnings"].append("now_playing: the player uses the theme background colour in place "
                                 "of lossless artwork")
-    unused_styles = [pair for pair in styles if pair[0] == STYLE_KINDS["now_playing"]]
+    unused_styles = [pair for pair in styles if pair[0] == STYLE_KINDS["now_playing"] and pair[1] != 2]
     if unused_styles:
         info["warnings"].append("style: " + ", ".join(style_names(unused_styles)) +
                                 " are checked and kept but not yet applied by the firmware")

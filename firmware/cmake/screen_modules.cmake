@@ -137,6 +137,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_stage
+    src/app/screens/cassette_now_playing.c
     src/app/board_cover_layout.c
     src/app/screens/now_playing_screen.c
     src/core/format_bitrate.c

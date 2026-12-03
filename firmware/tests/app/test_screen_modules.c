@@ -221,17 +221,17 @@ static const PlayingModuleEntry *attach_now_playing(NowPlayingStyle style)
     return entry;
 }
 
-static void cassette_now_playing_requires_playing_and_reattaches_after_other_modules(void)
+static void cassette_now_playing_uses_stage_and_reattaches_after_other_modules(void)
 {
     reset();
     screens.now_playing.config.settings = &settings.settings;
     CHECK(attach_now_playing(NOW_PLAYING_CASSETTE) != NULL);
-    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK(screens.now_playing.config.cassette_draw == cassette_now_playing_draw);
     CHECK(screens.now_playing.config.cassette_animate == cassette_now_playing_animate);
     CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
     CHECK(attach_now_playing(NOW_PLAYING_CASSETTE) != NULL);
-    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK(attach_now_playing(NOW_PLAYING_COVER) != NULL);
     CHECK(screens.now_playing.config.cassette_draw == NULL);
     CHECK(screens.now_playing.config.cassette_animate == NULL);
@@ -247,7 +247,9 @@ static void meter_styles_draw_now_playing_and_lists_from_the_stage_module(void)
         settings_set_now_playing_style(&settings.settings, (NowPlayingStyle)style);
         ScreenModule expected =
             style >= NOW_PLAYING_VU ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
-        CHECK_EQUAL(expected, screen_modules_of(&screens, &screens.now_playing.screen));
+        ScreenModule now_playing =
+            style >= NOW_PLAYING_CASSETTE ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+        CHECK_EQUAL(now_playing, screen_modules_of(&screens, &screens.now_playing.screen));
         CHECK_EQUAL(expected, screen_modules_of(&screens, list));
         CHECK_EQUAL(expected, screen_modules_playing(&screens));
         CHECK_EQUAL(SCREEN_MODULE_PLAYING, screen_modules_of(&screens, &views->cover_flow.screen));
@@ -266,7 +268,7 @@ static void each_playing_module_attaches_its_own_now_playing_hooks(void)
     CHECK(screens.now_playing.config.cassette_draw == meter_now_playing_draw);
     CHECK(screens.now_playing.config.cassette_animate == meter_now_playing_animate);
     CHECK(screens.now_playing.screen.draw != NULL);
-    CHECK(attach_now_playing(NOW_PLAYING_CASSETTE) == &PLAYING_MODULE_ENTRY);
+    CHECK(attach_now_playing(NOW_PLAYING_CASSETTE) == &STAGE_MODULE_ENTRY);
     CHECK(screens.now_playing.config.cassette_draw == cassette_now_playing_draw);
     CHECK(attach_now_playing(NOW_PLAYING_SPECTRUM) == &STAGE_MODULE_ENTRY);
     CHECK(screens.now_playing.config.cassette_draw == meter_now_playing_draw);
@@ -276,7 +278,7 @@ static void each_playing_module_attaches_its_own_now_playing_hooks(void)
     CHECK(attach_now_playing(NOW_PLAYING_VU) == &STAGE_MODULE_ENTRY);
     CHECK(screen_modules_use(&screens, SCREEN_MODULE_PLAYING) != NULL);
     CHECK_EQUAL(3, screens.modules.playing.cover_flow.target);
-    CHECK_EQUAL(6, fake_hal_module_loads());
+    CHECK_EQUAL(4, fake_hal_module_loads());
 }
 
 static void the_resident_fallback_drops_every_style_hook(void)
@@ -317,7 +319,7 @@ int main(void)
         TEST_CASE(each_playing_module_attaches_its_own_now_playing_hooks),
         TEST_CASE(a_damaged_stage_module_hands_meter_styles_to_playing_and_is_not_retried),
         TEST_CASE(the_resident_fallback_drops_every_style_hook),
-        TEST_CASE(cassette_now_playing_requires_playing_and_reattaches_after_other_modules),
+        TEST_CASE(cassette_now_playing_uses_stage_and_reattaches_after_other_modules),
         TEST_CASE(screens_outside_every_module_belong_to_none),
         TEST_CASE(a_screen_belongs_to_the_module_whose_memory_holds_it),
         TEST_CASE(screens_a_module_builds_for_itself_belong_to_it_too),

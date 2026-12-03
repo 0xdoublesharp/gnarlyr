@@ -24,19 +24,24 @@ static const ModuleSpan SPANS[SCREEN_MODULE_COUNT] = {
                                 sizeof(SettingsModuleScreens)},
 };
 
-ScreenModule screen_modules_playing(const AppScreens *screens)
+static ScreenModule playing_module(const AppScreens *screens, NowPlayingStyle minimum)
 {
     const SettingsStore *store = screens->context.settings;
-    bool meter = store != NULL && settings_now_playing_style(&store->settings) >= NOW_PLAYING_VU;
-    return meter && !screens->stage_missing ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+    bool stage = store != NULL && settings_now_playing_style(&store->settings) >= minimum;
+    return stage && !screens->stage_missing ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+}
+
+ScreenModule screen_modules_playing(const AppScreens *screens)
+{
+    return playing_module(screens, NOW_PLAYING_VU);
 }
 
 ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)
 {
     uintptr_t at = (uintptr_t)screen - (uintptr_t)screens;
-    if (at - offsetof(AppScreens, browse) < sizeof(BrowsePool) ||
-        screen == &screens->now_playing.screen) {
-        return screen_modules_playing(screens);
+    bool now_playing = screen == &screens->now_playing.screen;
+    if (now_playing || at - offsetof(AppScreens, browse) < sizeof(BrowsePool)) {
+        return playing_module(screens, now_playing ? NOW_PLAYING_CASSETTE : NOW_PLAYING_VU);
     }
     if (at - offsetof(AppScreens, modules.format) < sizeof(FormatModuleScreens)) {
         return SCREEN_MODULE_FORMAT;
@@ -141,10 +146,7 @@ const ScreenModuleEntry *screen_modules_use(AppScreens *screens, ScreenModule mo
         return NULL;
     }
     uint32_t bound = 1u << module;
-    if (entry->use_language((uint32_t)module)) {
-        screens->bound_modules &= ~bound;
-    }
-    if ((screens->bound_modules & bound) == 0) {
+    if (entry->use_language((uint32_t)module) || (screens->bound_modules & bound) == 0) {
         screens->bound_modules |= bound;
         entry->bind(screens);
     }

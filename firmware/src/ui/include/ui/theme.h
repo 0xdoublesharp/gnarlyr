@@ -15,6 +15,13 @@ enum {
     THEME_ART_LIST = 3,
     THEME_ART_SPLASH = 4,
     THEME_ART_CASSETTE_LABEL = 5,
+    THEME_ART_CASSETTE_SHELL = 6,
+    THEME_ART_CASSETTE_REEL_FIRST = 7,
+    THEME_ART_CASSETTE_REEL_FRAMES = 12,
+    THEME_ART_CASSETTE_REEL_LAST = 30,
+    THEME_ART_CASSETTE_SMOOTH_FIRST = 31,
+    THEME_ART_CASSETTE_SMOOTH_FRAMES = 48,
+    THEME_ART_CASSETTE_SMOOTH_LAST = 78,
     THEME_ART_ICON = 256,
     THEME_HEADER_SECONDARY_ALPHA = 10
 };
@@ -90,6 +97,7 @@ typedef struct ThemeVisualStyle {
     uint16_t wait_frame_ms;
     uint16_t scene_mask;
     uint8_t scene[THEME_SCENE_TARGETS];
+    bool cassette_fullscreen;
 } ThemeVisualStyle;
 
 typedef struct Theme {
@@ -111,6 +119,12 @@ Rect theme_header_area(const Theme *theme);
 Rect theme_content_area(const Theme *theme);
 int theme_visible_rows(const Theme *theme);
 bool theme_is_portrait(const Theme *theme);
+
+static inline bool theme_cassette_fullscreen(const Theme *theme)
+{
+    return theme->visual_style != 0 && theme->visual_style->cassette_fullscreen &&
+           !theme_is_portrait(theme);
+}
 Color theme_selection_fill(const Theme *theme);
 bool theme_art_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);
 void theme_background_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);

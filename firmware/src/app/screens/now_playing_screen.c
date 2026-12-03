@@ -627,7 +627,7 @@ static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rec
     draw_format(&flow);
 }
 
-static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, Rect bar)
+static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, Rect bar, Color progress_color)
 {
     const Theme *theme = now_playing->config.theme;
     bool preview = previewing(now_playing);
@@ -635,7 +635,7 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
     int filled = volume ? now_playing_volume_width(now_playing->status.volume, bar.width)
                         : now_playing_progress_width(shown_position(now_playing),
                                                      now_playing->status.duration_ms, bar.width);
-    Color fill = volume ? theme->colors.accent_alt : theme->colors.accent;
+    Color fill = volume ? theme->colors.accent_alt : progress_color;
     watch_position(now_playing, MARQUEE_BAND_TIME,
                    (Rect){bar.x, bar.y - 3, bar.width, bar.height + 6});
     canvas_fill_rect(canvas, bar, theme->colors.divider);
@@ -835,7 +835,7 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
             (Rect){frame.progress.x, frame.progress.y - TRANSPORT_RULE, frame.progress.width, 1},
             theme->colors.divider);
     }
-    draw_progress(now_playing, canvas, frame.progress);
+    draw_progress(now_playing, canvas, frame.progress, theme->colors.accent);
     draw_times(now_playing, canvas, frame.times);
     draw_cue(now_playing, canvas, frame.cue);
 }
@@ -844,6 +844,26 @@ static void draw(void *context, Canvas *canvas)
 {
     const NowPlayingScreen *now_playing = context;
     const Theme *theme = now_playing->config.theme;
+#ifndef ECHO_CASSETTE_FALLBACK
+    if (theme_cassette_fullscreen(theme) && now_playing->status.has_track &&
+        styled(now_playing) && !staged(now_playing)) {
+        now_playing->config.cassette_draw(now_playing, canvas);
+        Rect title = header_title_bounds(theme);
+        title.y = 4;
+        title.height = 20;
+        char name[NOW_PLAYING_TEXT_CAPACITY * 2 + sizeof SEPARATOR];
+        StringBuilder builder = string_builder_make(name, sizeof name);
+        join(&builder, now_playing->title);
+        join(&builder, now_playing->artist);
+        marquee_watch_area(MARQUEE_BAND_TEXT, title);
+        draw_scrolling(now_playing, canvas, (Label){title, name},
+                       (TextStyle){theme->fonts.small, theme->colors.text, false});
+        draw_progress(now_playing, canvas, (Rect){14, 175, 452, 3}, theme->colors.selection_top);
+        draw_times(now_playing, canvas, (Rect){14, 180, 452, 20});
+        draw_badge(now_playing, canvas, (Rect){0, 0, 480, 222});
+        return;
+    }
+#endif
     Rect content = theme_content_area(theme);
     bool artwork = theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
     if (!artwork) {

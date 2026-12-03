@@ -854,7 +854,7 @@ static bool now_playing_ready(void)
         return true;
     }
     const PlayingModuleEntry *entry = (const PlayingModuleEntry *)screen_modules_use(
-        &app.screens, screen_modules_playing(&app.screens));
+        &app.screens, screen_modules_of(&app.screens, &app.screens.now_playing.screen));
     if (entry != NULL) {
         entry->now_playing_attach(&app.screens.now_playing);
         app.now_playing_magic = entry->module.magic;

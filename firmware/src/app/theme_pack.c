@@ -185,12 +185,16 @@ static bool slot_valid(const ThemeAsset *asset)
         return icon_valid(asset);
     }
     if (asset->text_size != THEME_PACK_ANY || asset->slot < THEME_ART_HOME ||
-        asset->slot > THEME_ART_CASSETTE_LABEL ||
+        asset->slot > THEME_ART_CASSETTE_SMOOTH_LAST ||
         (asset->flags != 0 && asset->slot != THEME_ART_LIST)) {
         return false;
     }
     if (asset->slot == THEME_ART_CASSETTE_LABEL) {
         return asset->width == 160 && asset->height == 48;
+    }
+    if (asset->slot >= THEME_ART_CASSETTE_SHELL &&
+        asset->codec != ART_CODEC_INDEXED) {
+        return false;
     }
     if (asset->flags == THEME_PACK_TILE) {
         return asset->width <= 64 && asset->height <= 64;
@@ -242,6 +246,9 @@ static bool key_taken(const ThemePack *pack, unsigned count, ThemeAssetKey key)
 static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *layout)
 {
     uint32_t next = layout->payload;
+    unsigned cassette_assets = 0;
+    unsigned smooth_assets = 0;
+    bool shell = false;
     for (unsigned at = 0; at < layout->count; at++) {
         ThemeAsset asset;
         if (!read_asset(source, at, &asset) || asset.offset != next ||
@@ -255,9 +262,21 @@ static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *
         bool refused = asset.slot == THEME_ART_NOW_PLAYING && asset.codec == ART_CODEC_LOSSLESS;
         key.slot = refused ? THEME_PACK_HIDDEN : key.slot;
         pack->assets[at] = key;
+        if (key.slot >= THEME_ART_CASSETTE_SHELL &&
+            key.slot <= THEME_ART_CASSETTE_REEL_LAST && key.orientation == 0) {
+            cassette_assets++;
+            shell |= key.slot == THEME_ART_CASSETTE_SHELL;
+        }
+        if (key.slot >= THEME_ART_CASSETTE_SMOOTH_FIRST &&
+            key.slot <= THEME_ART_CASSETTE_SMOOTH_LAST && key.orientation == 0) {
+            smooth_assets++;
+        }
         next += asset.bytes;
     }
-    return next == layout->end;
+    return next == layout->end &&
+           (!pack->visual_style.cassette_fullscreen ||
+            cassette_assets == THEME_ART_CASSETTE_REEL_LAST - THEME_ART_CASSETTE_SHELL + 1 ||
+            (shell && smooth_assets == THEME_ART_CASSETTE_SMOOTH_FRAMES));
 }
 
 static bool style_entry_valid(uint8_t kind, uint8_t target, uint32_t value)
@@ -272,7 +291,8 @@ static bool style_entry_valid(uint8_t kind, uint8_t target, uint32_t value)
         return target == 0 && value >= 40 && value <= 500;
     }
     return kind == 4 && ((target == 0 && value <= 1) ||
-                         (target == 1 && (value == 4 || value == 6 || value == 8)));
+                         (target == 1 && (value == 4 || value == 6 || value == 8)) ||
+                         (target == 2 && value == 1));
 }
 
 static bool read_style(ThemeVisualStyle *style, ByteSource source, uint32_t offset, uint32_t length)
@@ -298,6 +318,8 @@ static bool read_style(ThemeVisualStyle *style, ByteSource source, uint32_t offs
             style->scene_mask |= (uint16_t)(1u << target);
         } else if (kind == 3) {
             style->wait_frame_ms = value;
+        } else if (kind == 4 && target == 2) {
+            style->cassette_fullscreen = true;
         }
     }
     return true;

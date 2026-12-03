@@ -83,7 +83,9 @@ static bool art_fails;
 
 static bool draw_label_art(const Theme *active, Canvas *canvas, int slot, Rect area)
 {
-    CHECK_EQUAL(THEME_ART_CASSETTE_LABEL, slot);
+    if (slot != THEME_ART_CASSETTE_LABEL) {
+        return false;
+    }
     label_art = area;
     canvas_fill_rect(canvas, area, active->colors.danger);
     return !art_fails;

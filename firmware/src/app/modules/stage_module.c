@@ -2,13 +2,20 @@
 #include "browse_sections.h"
 #include "modules/modules.h"
 #include "screens/meter_now_playing.h"
+#include "screens/cassette_now_playing.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
-    bool meter = settings_now_playing_style(now_playing->config.settings) >= NOW_PLAYING_VU;
+    NowPlayingStyle style = settings_now_playing_style(now_playing->config.settings);
     now_playing_screen_attach(now_playing);
-    now_playing->config.cassette_draw = meter ? meter_now_playing_draw : NULL;
-    now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
+    if (style == NOW_PLAYING_CASSETTE) {
+        now_playing->config.cassette_draw = cassette_now_playing_draw;
+        now_playing->config.cassette_animate = cassette_now_playing_animate;
+    } else {
+        bool meter = style >= NOW_PLAYING_VU;
+        now_playing->config.cassette_draw = meter ? meter_now_playing_draw : NULL;
+        now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
+    }
 }
 
 static void bind(AppScreens *screens)
