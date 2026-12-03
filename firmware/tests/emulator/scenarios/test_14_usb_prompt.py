@@ -5,8 +5,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import (
     EchoImageHarness,
+    IDENTITY,
     english,
     main,
+    settings_file,
     BACKLIGHT_PIN,
     CABLE_STEADY_MS,
     CHARGER_MS,
@@ -22,6 +24,7 @@ from echo_image_harness import (
     LEAVE_HOLD_MS,
     SETTINGS_PATH,
 )
+from echo_emulator.real_volume import real_volume
 
 MEDIUM_GAIN_RISE_LEVELS = 3
 HIGH_GAIN_RISE_LEVELS = 6
@@ -84,6 +87,28 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         self.print_usb_log("asked, then connect to computer", machine)
+
+    def test_scrolling_the_plug_in_chooser_keeps_the_backlight_clock_steady(self):
+        volume = real_volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b6=3), directory=IDENTITY.data_directory)
+        session, machine, asked = self.asked_session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
+        clock = machine.pclk_hz()
+        coast = len(machine.coast_log)
+        frames = len(machine.panel.groups)
+        for _ in range(3):
+            self.press(machine, KEY_NEXT)
+        self.assertGreater(len(machine.panel.groups), frames)
+        self.assertEqual(machine.coast_log[coast:], [])
+        self.assertEqual(clock, 48_000_000)
+        self.assertEqual(machine.pclk_hz(), clock)
+        self.assert_healthy(session)
 
     def test_charging_source_forgets_a_host_before_a_later_wall_charger(self):
         session, machine, asked = self.asked_session()
