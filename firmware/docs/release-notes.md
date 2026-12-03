@@ -8,6 +8,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 - **USB power.** A temporary **Run from USB power** choice survives unrelated settings changes. The plug icon replaces the battery percentage while USB power is running the player with charging off. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
 - **Large libraries.** A rescan on the player can expand the library index. It keeps the previous index when there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
 - **Artwork.** Now Playing scales covers smoothly and keeps them square. Theme artwork is fitted to the Echo display, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
+- **Backlight.** The screen stays steady at low brightness when scrolling through menus, including the USB chooser.
 - **Controls and USB DAC.** Menu advances in the date and time editor. USB DAC feedback now polls at 1 ms. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
 
 This build is for the full-size SNOWSKY ECHO. Verify the image against `SHA256SUMS` and follow the [ECHO installation guide](https://gnarlyr.com/install.html).
