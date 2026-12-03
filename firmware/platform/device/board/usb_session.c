@@ -478,7 +478,7 @@ bool usb_session_present(UsbShared *state, UsbForced *connection, uint32_t comma
 static void show_battery(HalBattery *shown_battery)
 {
     HalBattery battery = hal_power_battery();
-    if (!app_usb_battery_changed(*shown_battery, battery)) {
+    if (!app_usb_battery_changed(shown_battery, &battery)) {
         return;
     }
     *shown_battery = battery;

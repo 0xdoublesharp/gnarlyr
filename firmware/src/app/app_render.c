@@ -33,7 +33,7 @@ static uint32_t row_hashes[HAL_DISPLAY_LONG_SIDE];
 Theme notice_theme;
 
 typedef struct UsbStatusFrame {
-    AppUsbStatus status;
+    const AppUsbStatus *status;
     HalBattery battery;
 } UsbStatusFrame;
 
@@ -369,7 +369,7 @@ static StatusBluetooth bluetooth_of(const BluetoothLink *link)
 
 static const char *battery_text(HalBattery battery)
 {
-    if (!app.settings.settings.battery_percent) {
+    if (battery.charge_disabled || !app.settings.settings.battery_percent) {
         return NULL;
     }
     const BatteryEstimate *estimate = &app.settings.battery;
@@ -398,11 +398,19 @@ static StatusBarState current_status_bar(void)
     HalBattery battery = hal_power_battery();
     PlayerStatus status = player_status(&app.player);
     uint8_t items = app.settings.settings.status_items;
-    StringBuilder volume = string_builder_make(app.volume_text, sizeof app.volume_text);
-    string_builder_append_unsigned(&volume, status.volume);
-    StringBuilder position = string_builder_make(app.position_text, sizeof app.position_text);
-    status_bar_position_text(&position,
-                             (StatusQueuePosition){status.place.number, status.place.total, NULL});
+    const char *volume = NULL;
+    if ((items & SETTINGS_STATUS_VOLUME) != 0) {
+        StringBuilder text = string_builder_make(app.volume_text, sizeof app.volume_text);
+        string_builder_append_unsigned(&text, status.volume);
+        volume = app.volume_text;
+    }
+    const char *position = NULL;
+    if ((items & SETTINGS_STATUS_POSITION) != 0 && status.place.total > 0) {
+        StringBuilder text = string_builder_make(app.position_text, sizeof app.position_text);
+        status_bar_position_text(
+            &text, (StatusQueuePosition){status.place.number, status.place.total, NULL});
+        position = app.position_text;
+    }
     return (StatusBarState){
         .playback = (uint8_t)playback_of(status.state),
         .bluetooth = (uint8_t)bluetooth_of(&app.bluetooth),
@@ -415,10 +423,8 @@ static StatusBarState current_status_bar(void)
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
         .clock = clock_text(),
-        .volume = (items & SETTINGS_STATUS_VOLUME) != 0 ? app.volume_text : NULL,
-        .position = (items & SETTINGS_STATUS_POSITION) != 0 && status.place.total > 0
-                        ? app.position_text
-                        : NULL,
+        .volume = volume,
+        .position = position,
         .repeat = (items & SETTINGS_STATUS_REPEAT) != 0 ? (uint8_t)status.repeat : 0,
         .segmented = (items & SETTINGS_STATUS_SEGMENTED) != 0,
     };
@@ -753,7 +759,7 @@ static void draw_usb_status(void *context, Canvas *canvas)
     if (draw == NULL) {
         draw = usb_screen_draw_fallback;
     }
-    draw(canvas, app_board_theme(), frame->battery, frame->status);
+    draw(canvas, app_board_theme(), frame->battery, *frame->status);
 }
 
 CORE_SEAM void app_set_usb_renderer(AppUsbRenderer renderer)
@@ -763,7 +769,7 @@ CORE_SEAM void app_set_usb_renderer(AppUsbRenderer renderer)
 
 CORE_SEAM void app_show_usb_status(AppUsbStatus status)
 {
-    UsbStatusFrame frame = {.status = status, .battery = hal_power_battery()};
+    UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
     if (!app.display_on) {
         app_set_display(true);
     }
@@ -777,7 +783,7 @@ CORE_SEAM void app_show_usb_status(AppUsbStatus status)
 
 CORE_SEAM void app_show_usb_area(AppUsbStatus status, Rect area)
 {
-    UsbStatusFrame frame = {.status = status, .battery = hal_power_battery()};
+    UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
     render_area(area, (FrameDrawer){.draw = draw_usb_status, .context = &frame});
     frame_diff_mask(&app.frame_diff, area);
     frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});

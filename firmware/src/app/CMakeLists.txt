@@ -186,6 +186,9 @@ else()
         ${echo_usb_overlay_app_sources})
 endif()
 target_include_directories(echo_app PUBLIC include PRIVATE .)
+if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(app_power.c app_render.c PROPERTIES COMPILE_OPTIONS -Oz)
+endif()
 target_link_libraries(echo_app
     PUBLIC echo_core echo_gfx echo_ui echo_fonts echo_library echo_playback echo_settings echo_hal
     PRIVATE echo_options echo_compact echo_lto

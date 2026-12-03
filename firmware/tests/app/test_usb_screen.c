@@ -401,6 +401,37 @@ static void the_usb_header_leads_the_title_with_the_mark_in_all_six_layouts(void
 
 static Color reference_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
 
+static void usb_power_views_hide_the_rail_level(void)
+{
+    static const AppUsbView views[] = {APP_USB_STORAGE, APP_USB_DAC, APP_USB_POWER};
+    UsbScene storage = storage_scene(USB_SCENE_CONNECTED);
+    UsbScene dac = dac_scene(USB_SCENE_DAC_PLAYING);
+    const UsbScene *scenes[] = {&storage, &dac, NULL};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(0, orientation, size);
+            Canvas canvas = canvas_for(&theme);
+            size_t bytes =
+                (size_t)canvas.bounds.width * (size_t)canvas.bounds.height * sizeof *pixels;
+            for (int view = 0; view < 3; view++) {
+                AppUsbStatus status = {.view = views[view], .scene = scenes[view]};
+                HalBattery battery = {
+                    .known = true, .percent = 77, .usb_power = true, .charge_disabled = true};
+                usb_screen_draw(&canvas, &theme, battery, status);
+                memcpy(reference_pixels, pixels, bytes);
+                battery.percent = 85;
+                text_spy_reset();
+                usb_screen_draw(&canvas, &theme, battery, status);
+                CHECK(saw(i18n_text(STR_USB)));
+                CHECK(!saw("85%"));
+                CHECK(memcmp(reference_pixels, pixels, bytes) == 0);
+                screen_snapshot_write(&canvas, "usb-only",
+                                      (orientation * TEXT_SIZE_COUNT + size) * 3 + view);
+            }
+        }
+    }
+}
+
 static void the_landscape_battery_level_sits_on_the_title_baseline(void)
 {
     HalBattery battery = {.known = true, .percent = 64};
@@ -1937,6 +1968,7 @@ int main(void)
         TEST_CASE(dac_rows_match_the_overview_in_each_layout),
         TEST_CASE(every_usb_state_fits_every_theme_size_and_orientation),
         TEST_CASE(the_landscape_battery_level_sits_on_the_title_baseline),
+        TEST_CASE(usb_power_views_hide_the_rail_level),
 #ifdef ECHO_TEST_GLYPHS
         TEST_CASE(storage_scenes_draw_only_held_glyphs_while_the_drive_is_shared),
         TEST_CASE(a_chinese_menu_draws_all_storage_pages_from_held_glyphs),

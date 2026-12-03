@@ -9358,6 +9358,31 @@ static void battery_readout_choice_saves_all_three_modes(void)
     CHECK(!chosen.battery_percent);
 }
 
+static void the_battery_percentage_returns_after_leaving_usb_power(void)
+{
+    start_app_with_library();
+    SettingsStore saved;
+    settings_store_load(&saved);
+    saved.settings.battery_percent = true;
+    CHECK(settings_store_save(&saved));
+    app_reset_for_test();
+    restart_app();
+
+    HalBattery unplugged = {.known = true, .percent = 79, .millivolts = 3964};
+    fake_hal_set_battery(unplugged);
+    wait_ms(500);
+    CHECK((app_status_items() & STATUS_BAR_PERCENT) != 0);
+
+    HalBattery battery = {.known = true, .percent = 85, .usb_power = true, .charge_disabled = true};
+    fake_hal_set_battery(battery);
+    wait_ms(500);
+    CHECK((app_status_items() & STATUS_BAR_PERCENT) == 0);
+
+    fake_hal_set_battery(unplugged);
+    wait_ms(500);
+    CHECK((app_status_items() & STATUS_BAR_PERCENT) != 0);
+}
+
 static void check_time_left_label(const char *label, bool compact)
 {
     static Color pixels[FULL_FRAME_PIXELS];
@@ -10037,6 +10062,7 @@ int main(void)
         TEST_CASE(normalization_previews_current_and_queued_audio_and_back_restores_it),
         TEST_CASE(clipping_toggles_inline_and_updates_current_and_queued_audio),
         TEST_CASE(battery_readout_choice_saves_all_three_modes),
+        TEST_CASE(the_battery_percentage_returns_after_leaving_usb_power),
         TEST_CASE(the_battery_estimate_refreshes_both_status_bar_layouts_at_the_same_percent),
         TEST_CASE(the_status_bar_shows_the_set_time_and_nothing_without_one),
         TEST_CASE(date_and_time_opens_next_to_clock_format),

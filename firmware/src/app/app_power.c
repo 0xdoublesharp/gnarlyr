@@ -400,7 +400,7 @@ void app_charge_step(uint32_t now_ms)
     if (deadline_reached(now_ms, app.battery_check_ms)) {
         app.battery_check_ms = now_ms + APP_BATTERY_CHECK_MS;
         HalBattery battery = hal_power_battery();
-        app.render_wanted |= app_usb_battery_changed(app.charge_battery, battery);
+        app.render_wanted |= app_usb_battery_changed(&app.charge_battery, &battery);
         app.charge_battery = battery;
         follow_battery(battery, now_ms);
         const ViewsModuleEntry *entry =
