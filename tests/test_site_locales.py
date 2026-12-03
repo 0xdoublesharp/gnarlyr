@@ -190,6 +190,31 @@ class PublishedLanguageTests(unittest.TestCase):
                     self.assertEqual(link["attrs"].get("aria-current"),
                                      "page" if link["attrs"]["href"] == f"/{path}" else None)
 
+    def test_comparison_price_links_reuse_the_hardware_offers(self):
+        doc = self.pages["comparison.html"]
+        links = [node for node in doc.nodes if node["tag"] == "a"
+                 and "comparison-price-link" in node["attrs"].get("class", "").split()]
+        self.assertTrue(links, "The price row should have visible retailer links")
+        row = next(node for node in doc.nodes if node["attrs"].get("id") == "player-price-row")
+        cells = [node for node in doc.nodes if node["tag"] == "td" and node["parent"] is row]
+        self.assertCountEqual([link["parent"]["attrs"].get("data-player") for link in links],
+                              [cell["attrs"]["data-player"] for cell in cells])
+        for link in links:
+            self.assertIs(link["parent"]["parent"], row)
+        hardware = next(node for node in doc.nodes if node["attrs"].get("id") == "hardware-prices")
+        cards = {node["attrs"]["href"] for node in doc.nodes if node["tag"] == "a"
+                 and hardware["inside"] <= node["start"] < hardware["stop"]
+                 and "retailer-cta" in node["attrs"].get("class", "").split()}
+        self.assertEqual({link["attrs"]["href"] for link in links}, cards)
+
+        disclosure = next(node for node in doc.nodes if node["attrs"].get("id") == "price-affiliate-disclosure")
+        self.assertIs(disclosure["parent"]["parent"], row)
+        for link in links:
+            attrs = link["attrs"]
+            if urlsplit(attrs["href"]).hostname == "www.amazon.com":
+                self.assertEqual(set(attrs["rel"].split()), {"sponsored", "nofollow"})
+                self.assertEqual(attrs["aria-describedby"], disclosure["attrs"]["id"])
+
     def test_language_picker_uses_plain_names_on_guides(self):
         doc = self.pages["comparison.html"]
         links = [node for node in doc.nodes if node["tag"] == "a" and "hreflang" in node["attrs"]]
