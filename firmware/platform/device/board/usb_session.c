@@ -863,6 +863,7 @@ static UsbSessionEnd run(void)
         usb_screen_capture(storage_status(), scene, CAPTURE_STORAGE, CAPTURE_STORAGE_SLOT);
     }
     remember_session(end);
+    shared->ejected_by_player = end == USB_SESSION_EJECTED && leave.state != USB_LEAVE_SERVING;
     shared->show_modes = end == USB_SESSION_EJECTED || end == USB_SESSION_STOPPED;
     return end;
 }

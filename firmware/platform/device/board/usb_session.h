@@ -67,6 +67,7 @@ typedef struct UsbShared {
     bool clock_chip_pending;
     bool clock_offset_pending;
     bool dac_test;
+    bool ejected_by_player;
     int16_t clock_offset;
 } UsbShared;
 
