@@ -31,7 +31,7 @@ PUBLIC_FILES = (
     "styles.css", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
     "themes.html", "languages.html", "language-catalog.js", "language-packs.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html",
-    "studio/art-codec.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
+    "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
     "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
     "studio/palette.js", "studio/png.js", "studio/studio.css", "studio/studio.js", "studio/theme-link.js",
 )

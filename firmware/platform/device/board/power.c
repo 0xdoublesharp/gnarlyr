@@ -112,8 +112,10 @@ __attribute__((noinline)) CORE_COLD void board_power_usb_supply_follow(bool cabl
 
 void hal_power_set_battery_care(uint8_t mode)
 {
-    supply.care_saved = mode;
-    supply.care = mode;
+    if (mode != supply.care_saved) {
+        supply.care_saved = mode;
+        supply.care = mode;
+    }
 }
 
 void hal_power_use_battery_care(uint8_t mode)

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
 #include "device/audio_engine.h"
 #include "device/core1_heap.h"
 #include "device/core1_m4a.h"
@@ -11,6 +12,7 @@
 
 #define AAC_ALBUM "m4a_music/Aac Artist/Aac Album/"
 #define ALAC_ALBUM "m4a_music/Alac Artist/Alac Album/"
+#define HE_AAC_BOOK "he-aac/chaptered.m4b"
 
 enum {
     FULL_RING_BYTES = 128 * 1024,
@@ -19,7 +21,8 @@ enum {
     ENGINE_FRAMES = 8192,
     AAC_TOLERANCE = 3 << 8,
     MAX_PCM_FRAMES = 60000,
-    CAPTURE_FRAMES = 100000
+    CAPTURE_FRAMES = 100000,
+    HE_AAC_CHAPTER_MS = 365
 };
 
 typedef struct Expect {
@@ -64,6 +67,25 @@ static bool open_file(void *context, const char *path, FlacInput *input)
     opened = m4a_file_load(path);
     *input = m4a_file_input(&opened);
     return opened.size > 0;
+}
+
+static bool halve_media_ticks(const char *type, uint32_t offset, uint32_t expected)
+{
+    for (uint32_t at = 4; at + offset + 4 <= opened.size; at++) {
+        uint8_t *word = opened.bytes + at + offset;
+        if (memcmp(opened.bytes + at, type, 4) == 0 && bytes_be32(word) == expected) {
+            bytes_put_be32(word, expected / 2);
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool open_file_with_core_clock(void *context, const char *path, FlacInput *input)
+{
+    return open_file(context, path, input) && halve_media_ticks("mdhd", 16, 44100) &&
+           halve_media_ticks("mdhd", 20, 18 * 2048) && halve_media_ticks("stts", 16, 2048) &&
+           halve_media_ticks("elst", 16, 4224);
 }
 
 static void close_file(void *context)
@@ -254,6 +276,17 @@ static uint32_t drain_into(int32_t (*out)[2], uint32_t at)
     return produced;
 }
 
+static uint32_t drain_to_end(void)
+{
+    uint32_t taken = 0;
+    for (int round = 0; round < MAX_ROUNDS && engine.state != AUDIO_ENGINE_STOPPED; round++) {
+        core1_stream_step(&stream);
+        audio_engine_pump(&engine, taken);
+        taken = drain_into(captured, taken);
+    }
+    return taken;
+}
+
 static uint32_t play_to_end(const char *path, const char *next_path, uint32_t start_ms)
 {
     start_with_budget(FILL_BUDGET);
@@ -269,13 +302,53 @@ static uint32_t play_to_end(const char *path, const char *next_path, uint32_t st
         AudioEngineTrack next = {.path = next_path, .start_ms = 0, .end_ms = 0, .token = 2};
         audio_engine_queue_next(&engine, &next);
     }
-    uint32_t taken = 0;
-    for (int round = 0; round < MAX_ROUNDS && engine.state != AUDIO_ENGINE_STOPPED; round++) {
-        core1_stream_step(&stream);
-        audio_engine_pump(&engine, taken);
-        taken = drain_into(captured, taken);
+    return drain_to_end();
+}
+
+static bool start_he_aac_book(bool core_clock)
+{
+    start_with_budget(FILL_BUDGET);
+    if (core_clock) {
+        source.flac.files.open = open_file_with_core_clock;
     }
-    return taken;
+    audio_engine_init(&engine, (AudioEngineConfig){.source = interface,
+                                                   .ring = engine_ring,
+                                                   .ring_words = (uint32_t)(sizeof engine_ring / 4),
+                                                   .resample_render = audio_resample_render});
+    return audio_engine_play(&engine, &(AudioEngineTrack){.path = HE_AAC_BOOK, .token = 1}, 0);
+}
+
+static void he_aac_duration_position_and_chapter_seek_use_the_media_clock(void)
+{
+    for (int core_clock = 0; core_clock <= 1; core_clock++) {
+        bool started = start_he_aac_book(core_clock != 0);
+        CHECK(started);
+        if (!started) {
+            continue;
+        }
+        AudioEngineStatus status = audio_engine_status(&engine);
+        CHECK_EQUAL(22050u, status.track.stream.sample_rate);
+        CHECK_EQUAL(15435u, status.track.stream.total_samples);
+        CHECK_EQUAL(2112u, source.lead_trim);
+        CHECK_EQUAL(44100u, audio_engine_rate(&engine));
+        for (int round = 0; engine.produced < 4410 && round < MAX_ROUNDS; round++) {
+            core1_stream_step(&stream);
+            audio_engine_pump(&engine, 0);
+        }
+        CHECK(engine.produced >= 4410);
+        audio_engine_observe(&engine, 4410);
+        status = audio_engine_status(&engine);
+        CHECK_EQUAL(100u, status.position_ms);
+        CHECK_EQUAL(2205u, status.position_samples);
+        CHECK(audio_engine_seek(&engine, HE_AAC_CHAPTER_MS));
+        status = audio_engine_status(&engine);
+        CHECK_EQUAL(365u, status.position_ms);
+        CHECK_EQUAL(8048u, status.position_samples);
+        CHECK_EQUAL(8192u, control.first_sample);
+        CHECK_EQUAL(2u * (15435u - 8048u), drain_to_end());
+        CHECK(!engine.failed);
+        CHECK(captured[100][0] != captured[100][1]);
+    }
 }
 
 static void the_engine_plays_an_aac_file_to_its_exact_gapless_length(void)
@@ -376,6 +449,7 @@ int main(void)
         TEST_CASE(opening_reports_the_codec_and_length),
         TEST_CASE(files_that_are_not_mp4_do_not_start_core_1),
         TEST_CASE(the_engine_plays_an_aac_file_to_its_exact_gapless_length),
+        TEST_CASE(he_aac_duration_position_and_chapter_seek_use_the_media_clock),
         TEST_CASE(the_engine_resumes_an_alac_file_from_a_position),
         TEST_CASE(consecutive_m4a_tracks_play_without_a_gap),
     };

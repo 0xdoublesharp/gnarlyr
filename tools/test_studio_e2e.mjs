@@ -180,22 +180,32 @@ export async function studioExports(
 		await tab(page, "Artwork");
 		const artwork = await page.evaluate(() => {
 			const canvas = document.createElement("canvas");
-			[canvas.width, canvas.height] = [480, 222];
+			[canvas.width, canvas.height] = [1000, 1000];
 			const ctx = canvas.getContext("2d");
 			ctx.fillStyle = "#102030";
-			ctx.fillRect(0, 0, 480, 222);
+			ctx.fillRect(0, 0, 1000, 1000);
 			ctx.fillStyle = "#aa5544";
-			ctx.fillRect(30, 30, 40, 40);
+			ctx.fillRect(350, 350, 300, 300);
 			return canvas.toDataURL().split(",")[1];
 		});
-		await page
-			.locator("#art-file")
-			.setInputFiles({
+		const variants = [["landscape", 480, 222]];
+		if (full) variants.push(["portrait", 222, 480]);
+		for (const [orientation, width, height] of variants) {
+			await page.locator("#art-orientation").selectOption(orientation);
+			await page.locator("#art-file").setInputFiles({
 				name: "home.png",
 				mimeType: "image/png",
 				buffer: Buffer.from(artwork, "base64"),
 			});
-		await page.getByText("Artwork added.", { exact: true }).waitFor();
+			await page.locator("#asset-list")
+				.getByText(new RegExp(`^Home · ${orientation} · indexed · ${width} × ${height}`))
+				.waitFor({ state: "attached" });
+			await page.waitForFunction(
+				([w, h]) => document.querySelector("#echo").width === w &&
+					document.querySelector("#echo").height === h,
+				[width, height],
+			);
+		}
 		await tab(page, "Icons");
 		const icon = await canvas(page, "#icon-grid");
 		await page.locator("#icon-grid").press("ArrowRight");
@@ -283,10 +293,18 @@ export async function studioExports(
 		const decoded = decodeTheme(await readFile(pack));
 		assert.equal(decoded.name, name);
 		assert.deepEqual(state(decoded), expected);
-		assert.deepEqual(decoded.assets.map(({ slot }) => slot).sort(), [
-			"home",
+		assert.deepEqual(decoded.assets.map(({ slot }) => slot), [
+			...variants.map(() => "home"),
 			"icon_music",
 		]);
+		for (const [index, [orientation, width, height]] of variants.entries()) {
+			const image = decoded.assets[index];
+			assert.deepEqual([image.orientation, image.width, image.height], [orientation, width, height]);
+			const x = Math.floor(width / (orientation === "portrait" ? 5 : 2));
+			const y = Math.floor(height / (orientation === "landscape" ? 5 : 2));
+			assert.equal(image.pixels[y * width + x], fromHex("#aa5544"));
+			assert.equal(image.pixels[0], fromHex("#102030"));
+		}
 		assert.deepEqual(
 			state(decodeThemeLink(new URLSearchParams(fragment.slice(1)).get("p"))),
 			expected,

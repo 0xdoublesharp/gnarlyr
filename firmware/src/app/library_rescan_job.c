@@ -220,14 +220,27 @@ static bool write_handle(void *context, uint32_t offset, const void *bytes, uint
     return written;
 }
 
-static bool write_library(void *context, uint32_t offset, const void *bytes, uint32_t length)
+static BuilderResult ensure_library(void *context, uint32_t size)
 {
-    (void)context;
+    HalFile *library = context;
+    if (!hal_file_open(library, LIBRARY_STORE_PATH)) {
+        return BUILDER_WRITE_FAILED;
+    }
+    if (library->size >= size) {
+        return BUILDER_OK;
+    }
+    hal_file_close(library);
     hal_system_keep_alive();
     uint32_t since = hal_clock_microseconds();
-    bool written = hal_file_write_at(LIBRARY_STORE_PATH, offset, bytes, length);
+    HalReserveResult grown = hal_file_grow(LIBRARY_STORE_PATH, size);
     spend(TIME_WRITE, since);
-    return written;
+    if (grown == HAL_RESERVE_NO_SPACE) {
+        return BUILDER_NO_ROOM;
+    }
+    return grown != HAL_RESERVE_FAILED && hal_file_open(library, LIBRARY_STORE_PATH) &&
+                   library->size >= size
+               ? BUILDER_OK
+               : BUILDER_WRITE_FAILED;
 }
 
 static void report(void *context, uint32_t files, uint32_t tracks)
@@ -316,6 +329,7 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     stops &= ~SCAN_FULL_REQUEST;
     start_guard(stops);
     rescan_files.scratch = scratch;
+    rescan_files.library.handle = -1;
     rescan_files.progress = progress;
     rescan_files.combined = hal_file_combined();
     uint32_t size = 0;
@@ -332,14 +346,16 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         .listing = listing,
         .listing_size = listing_size,
         .scratch = {read_handle, write_handle, &rescan_files.scratch, rescan_files.scratch.size},
-        .sink = {write_library, NULL},
+        .sink = {write_handle, &rescan_files.library},
         .capacity = capacity,
+        .ensure_capacity = ensure_library,
         .progress = {report, &rescan_files, report_phase},
         .filter = {hidden_scan_skips, &hidden, on_card},
         .tag_cache = open_tag_cache(&cache),
         .full = full || stops != 0 || guard.next_skip != 0,
     };
     run_passes(&job, &outcome);
+    hal_file_close(&rescan_files.library);
     hal_file_close(&cache);
     if (outcome.result == SCAN_OK) {
         hidden_scan_forget_runtime();

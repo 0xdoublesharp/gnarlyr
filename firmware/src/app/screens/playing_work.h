@@ -5,6 +5,7 @@
 
 #include "core/audio_visual.h"
 #include "gfx/canvas.h"
+#include "screens/up_next_screen.h"
 #include "settings/settings.h"
 
 enum {
@@ -15,8 +16,17 @@ enum {
 typedef enum PlayingWorkOwner {
     PLAYING_WORK_NONE,
     PLAYING_WORK_SHUFFLE,
-    PLAYING_WORK_STYLES
+    PLAYING_WORK_STYLES,
+    PLAYING_WORK_UP_NEXT
 } PlayingWorkOwner;
+
+typedef struct UpNextRows {
+    const UpNextScreen *owner;
+    int first;
+    int count;
+    char labels[UP_NEXT_ROWS][UP_NEXT_LABEL_CAPACITY];
+    char details[UP_NEXT_ROWS][UP_NEXT_DETAIL_CAPACITY];
+} UpNextRows;
 
 typedef struct MeterState {
     AudioVisualNeedle needles[2];
@@ -49,6 +59,7 @@ typedef struct PlayingModuleWork {
     union {
         Color shuffle[PLAYING_SHUFFLE_SIZE * PLAYING_SHUFFLE_SIZE];
         PlayingStyleWork styles;
+        UpNextRows up_next;
     } as;
 } PlayingModuleWork;
 
@@ -56,3 +67,4 @@ extern PlayingModuleWork playing_module_work;
 
 bool playing_work_claim_shuffle(void);
 PlayingStyleWork *playing_work_styles(void);
+UpNextRows *playing_work_up_next(void);

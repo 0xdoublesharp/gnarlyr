@@ -91,7 +91,8 @@ typedef enum Core1Program {
     CORE1_PROGRAM_OPUS,
     CORE1_PROGRAM_DSD,
     CORE1_PROGRAM_APE,
-    CORE1_PROGRAM_WMA
+    CORE1_PROGRAM_WMA,
+    CORE1_PROGRAM_QOA
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);

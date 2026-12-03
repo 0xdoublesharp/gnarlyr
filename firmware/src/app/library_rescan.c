@@ -12,17 +12,6 @@ static const char MUSIC_ROOT[] = "/";
 const char LIBRARY_SCRATCH_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/build.tmp";
 const char RESCAN_TIMES_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/rescan_times.bin";
 
-static uint32_t reserved_size_of(const char *path)
-{
-    HalFile file;
-    if (!hal_file_open(&file, path)) {
-        return 0;
-    }
-    uint32_t size = file.size;
-    hal_file_close(&file);
-    return size;
-}
-
 static bool music_root_exists(void)
 {
     HalDir dir;
@@ -39,23 +28,19 @@ static const RescanModuleEntry *rescan_code(void)
     return entry != NULL && entry->magic == RESCAN_MODULE_MAGIC ? entry : NULL;
 }
 
-static ScanResult reserve_error(HalReserveResult result)
+static ScanResult library_capacity(uint32_t *capacity)
 {
-    return result == HAL_RESERVE_NO_SPACE ? SCAN_NO_ROOM : SCAN_WRITE_FAILED;
-}
-
-static ScanResult ensure_library_capacity(uint32_t *capacity)
-{
-    *capacity = reserved_size_of(LIBRARY_STORE_PATH);
-    if (*capacity > 0) {
-        return SCAN_OK;
+    HalFile library;
+    if (!hal_file_open(&library, LIBRARY_STORE_PATH)) {
+        HalReserveResult reserved = hal_file_reserve(LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES);
+        if (reserved != HAL_RESERVE_CREATED && reserved != HAL_RESERVE_EXISTS) {
+            return reserved == HAL_RESERVE_NO_SPACE ? SCAN_NO_ROOM : SCAN_WRITE_FAILED;
+        }
+        (void)hal_file_open(&library, LIBRARY_STORE_PATH);
     }
-    HalReserveResult reserved = hal_file_reserve(LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES);
-    if (reserved != HAL_RESERVE_CREATED && reserved != HAL_RESERVE_EXISTS) {
-        return reserve_error(reserved);
-    }
-    *capacity = reserved_size_of(LIBRARY_STORE_PATH);
-    return *capacity > 0 ? SCAN_OK : SCAN_WRITE_FAILED;
+    *capacity = library.size;
+    hal_file_close(&library);
+    return *capacity != 0 ? SCAN_OK : SCAN_WRITE_FAILED;
 }
 
 static ScanResult open_scratch(HalFile *scratch)
@@ -65,7 +50,7 @@ static ScanResult open_scratch(HalFile *scratch)
     }
     HalReserveResult reserved = hal_file_reserve(LIBRARY_SCRATCH_PATH, SCRATCH_FILE_BYTES);
     if (reserved != HAL_RESERVE_CREATED && reserved != HAL_RESERVE_EXISTS) {
-        return reserve_error(reserved);
+        return reserved == HAL_RESERVE_NO_SPACE ? SCAN_SCRATCH_NO_ROOM : SCAN_WRITE_FAILED;
     }
     return hal_file_open(scratch, LIBRARY_SCRATCH_PATH) ? SCAN_OK : SCAN_WRITE_FAILED;
 }
@@ -82,7 +67,7 @@ RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops)
         return outcome;
     }
     uint32_t capacity = 0;
-    outcome.result = ensure_library_capacity(&capacity);
+    outcome.result = library_capacity(&capacity);
     if (outcome.result != SCAN_OK) {
         return outcome;
     }
@@ -117,6 +102,7 @@ static const StringId ERROR_TEXT[] = {
     [SCAN_OUT_OF_MEMORY] = STR_SCAN_NO_MEMORY,
     [SCAN_TOO_MANY] = STR_SCAN_TOO_MANY,
     [SCAN_NO_SCRATCH] = STR_SCAN_NO_SCRATCH,
+    [SCAN_SCRATCH_NO_ROOM] = STR_SCAN_SCRATCH_NO_ROOM,
     [SCAN_FOLDER_TOO_BIG] = STR_SCAN_FOLDER_TOO_BIG,
     [SCAN_PATH_TOO_LONG] = STR_SCAN_PATH_TOO_LONG,
     [SCAN_WRITE_FAILED] = STR_SCAN_WRITE_FAILED,

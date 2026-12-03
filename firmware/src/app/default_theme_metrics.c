@@ -57,7 +57,7 @@ const Theme ECHO_THEME = {
             .status_icon_size = 14,
             .text_size = TEXT_SIZE_MEDIUM,
         },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 56, .gap_px = 40},
+    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
 const Theme ECHO_NOTICE_THEME = {
@@ -84,7 +84,7 @@ const Theme ECHO_NOTICE_THEME = {
             .status_icon_size = 14,
             .text_size = TEXT_SIZE_MEDIUM,
         },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 56, .gap_px = 40},
+    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
 typedef struct ThemeAccent {

@@ -795,10 +795,11 @@ BuilderResult builder_encode(BuilderState *state, Prepared *prepared, ByteSink s
     uint64_t end = layout.end;
     if (state->gain_present) {
         end += LIBRARY_GAIN_HEADER_SIZE + (uint64_t)state->track_count * LIBRARY_GAIN_RECORD_SIZE;
-    } else if (capacity >= end && capacity - end >= 4) {
+    } else if ((capacity >= end && capacity - end >= 4) ||
+               (state->ensure_capacity != NULL && capacity < end)) {
         end += 4;
     }
-    if (end > UINT32_MAX || (capacity != 0 && end > capacity)) {
+    if (end > UINT32_MAX || (capacity != 0 && end > capacity && state->ensure_capacity == NULL)) {
         return BUILDER_NO_ROOM;
     }
     uint32_t tracks = state->track_count;
@@ -806,6 +807,12 @@ BuilderResult builder_encode(BuilderState *state, Prepared *prepared, ByteSink s
                          tracks * (tracks < 8192 ? 40u : 44u) / 100u);
     if (!open_writer(&encode)) {
         return BUILDER_OUT_OF_MEMORY;
+    }
+    if (state->ensure_capacity != NULL) {
+        BuilderResult ready = state->ensure_capacity(sink.context, (uint32_t)end);
+        if (ready != BUILDER_OK) {
+            return ready;
+        }
     }
     if (!write_records(&encode, &layout)) {
         return BUILDER_WRITE_FAILED;

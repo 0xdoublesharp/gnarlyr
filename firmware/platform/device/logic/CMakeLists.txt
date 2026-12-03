@@ -118,11 +118,13 @@ add_library(echo_device_logic STATIC
     core1_open.c
     core1_open_mp3.c
     core1_open_flac.c
+    core1_open_qoa.c
     core1_mp3.c
     core1_ogg.c
     core1_ogg_source.c
     core1_opus.c
     core1_opus_source.c
+    core1_qoa.c
     core1_stream.c
     core1_vorbis.c
     core1_vorbis_source.c
@@ -146,6 +148,7 @@ add_library(echo_device_logic STATIC
     fat_extents.c
     fat_label.c
     fat_layout.c
+    fat_mount.c
     fat_names.c
     fat_utf8.c
     fat_reserve.c
@@ -202,6 +205,7 @@ add_library(echo_device_logic STATIC
     usb_audio_hid.c
     usb_audio_sink.c
     usb_device.c
+    usb_preview.c
     usb_fallback.c
     usb_forced.c
     usb_leave.c
@@ -217,12 +221,21 @@ add_library(echo_device_logic STATIC
     wide_divide.c
 )
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES
+    audio_engine.c
+    audio_math.c
     backlight.c
+    block_read.c
     board_pins.c
     bt_module.c
+    card_write.c
     core1_control.c
     dac_eq.c
     dac_sequence.c
+    dma_loop.c
+    emmc_layout.c
+    exfat.c
+    fat.c
+    fat_extents.c
     fat_layout.c
     fat_names.c
     headset_dips.c
@@ -244,6 +257,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     start_record.c
     storage_mount.c
     usb_plug.c
+    usb_preview.c
     vop.c
     wall_clock.c
     watchdog.c
@@ -253,26 +267,18 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES ${ECHO_DEVICE_LOGIC_LTO_SOURCES} PARENT_SCOPE)
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
-        audio_engine.c
-        audio_math.c
         audio_resample.c
         battery_gauge.c
-        block_read.c
         bt_module.c
-        card_write.c
         clock_governor.c
         core1_m4a_source.c
         core1_open_flac.c
         core1_open_mp3.c
+        core1_open_qoa.c
         core1_pace.c
         debug_report.c
-        dma_loop.c
-        emmc_layout.c
         equalizer_design.c
-        exfat.c
-        fat.c
         fat_delete.c
-        fat_extents.c
         flac_source.c
         flac_source_open.c
         image_crc.c

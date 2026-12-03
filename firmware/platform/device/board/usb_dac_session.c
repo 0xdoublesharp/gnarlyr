@@ -732,7 +732,7 @@ static void show_battery(AppUsbStatus status)
 {
     HalBattery battery = hal_power_battery();
     serve_audio_usb();
-    if (!app_usb_battery_changed(shown_battery, battery)) {
+    if (!app_usb_battery_changed(&shown_battery, &battery)) {
         return;
     }
     shown_battery = battery;

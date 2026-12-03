@@ -587,18 +587,27 @@ static uint32_t ring_room(const Msc *msc)
 
 static void feed_card(Msc *msc)
 {
-    uint32_t position = msc->ring_out % ring_capacity(msc);
-    uint32_t ready = (msc->ring_in - msc->ring_out) & ~3u;
-    uint32_t contiguous = ring_capacity(msc) - position;
-    uint32_t count = ready < contiguous ? ready : contiguous;
-    if (count == 0 || msc->stream_failed) {
-        return;
-    }
+    uint32_t capacity = ring_capacity(msc);
+    uint32_t budget = 4u * MSC_SECTOR_SIZE;
     const MscLun *lun = &msc->luns[msc->lun];
-    uint32_t accepted = 0;
-    uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
-    msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &accepted);
-    msc->ring_out += accepted * 4;
+    while (budget > 0 && !msc->stream_failed) {
+        uint32_t position = msc->ring_out % capacity;
+        uint32_t ready = (msc->ring_in - msc->ring_out) & ~3u;
+        uint32_t contiguous = capacity - position;
+        uint32_t count = smallest(ready, contiguous, budget);
+        if (count == 0) {
+            return;
+        }
+        uint32_t accepted = 0;
+        uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
+        msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &accepted);
+        if (accepted == 0) {
+            return;
+        }
+        uint32_t bytes = accepted * 4;
+        msc->ring_out += bytes;
+        budget -= bytes;
+    }
 }
 
 static void fetch_card(Msc *msc)
@@ -746,7 +755,6 @@ static uint32_t store_stream_data(Msc *msc, const uint8_t *bytes, uint32_t count
     }
     if (!msc->stream_failed) {
         store_in_ring(msc, bytes, stored);
-        feed_card(msc);
     }
     uint32_t taken =
         count < msc->valid_bytes - msc->transferred ? count : msc->valid_bytes - msc->transferred;

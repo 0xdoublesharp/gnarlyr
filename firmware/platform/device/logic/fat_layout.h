@@ -11,6 +11,7 @@ typedef struct FatEntryLocation {
     uint32_t count;
     uint32_t first_cluster;
     uint32_t length;
+    uint32_t valid_length;
     bool directory;
     bool contiguous;
 } FatEntryLocation;

@@ -107,6 +107,7 @@ static uint32_t program_offset(Core1Program program)
         [CORE1_PROGRAM_M4A] = M4A_PROGRAM_OFFSET,   [CORE1_PROGRAM_VORBIS] = VORBIS_PROGRAM_OFFSET,
         [CORE1_PROGRAM_OPUS] = OPUS_PROGRAM_OFFSET, [CORE1_PROGRAM_DSD] = DSD_PROGRAM_OFFSET,
         [CORE1_PROGRAM_APE] = APE_PROGRAM_OFFSET,   [CORE1_PROGRAM_WMA] = WMA_PROGRAM_OFFSET,
+        [CORE1_PROGRAM_QOA] = FLAC_PROGRAM_OFFSET,
     };
     return OFFSETS[program];
 }
@@ -141,33 +142,61 @@ static Core1Result place_program(Core1Program program)
     return result == CORE1_OK ? result : place_program_copy(info.layout.slot_2 + sector);
 }
 
+static Core1Result start_loaded_program(Core1Program program)
+{
+    Core1Result result = place_program(program);
+    if (result == CORE1_OK) {
+        uint32_t command =
+            program == CORE1_PROGRAM_QOA ? CORE1_COMMAND_QOA_STREAM : CORE1_COMMAND_STREAM;
+        register_write(CORE1_SHARED_COMMAND, command);
+        register_write(CORE1_SHARED_ACCEL_CLASSES, accel_classes);
+        result = core1_run(&BUS, REPLY_TIMEOUT_MS);
+    }
+    return result;
+}
+
 CORE_SEAM bool board_core1_start_stream(Core1Program program)
 {
     if (streaming && streaming_program == program) {
         return true;
     }
-    board_core1_stop();
-    if (program == CORE1_PROGRAM_FLAC && !accel_known && hal_system_clock_mhz() >= LOWEST_PLL_MHZ) {
-        (void)run_accel_test();
+    bool warm = streaming && !(program == CORE1_PROGRAM_FLAC && !accel_known);
+    if (!warm) {
+        board_core1_stop();
+        if (program == CORE1_PROGRAM_FLAC && !accel_known &&
+            hal_system_clock_mhz() >= LOWEST_PLL_MHZ) {
+            (void)run_accel_test();
+        }
     }
     uint32_t pll_mhz = hal_system_clock_mhz();
     if (pll_mhz < LOWEST_PLL_MHZ) {
+        if (warm) {
+            board_core1_stop();
+        }
         return false;
     }
     board_start_record_step(HAL_START_STEP_CORE1_START);
     uint32_t divider = core1_divider_for(pll_mhz);
-    Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
-    if (result == CORE1_OK) {
-        result = place_program(program);
+    Core1Result result = CORE1_NO_REPLY;
+    if (warm) {
+        core1_warm_reset(&BUS, pll_mhz, divider);
+        result = start_loaded_program(program);
+        if (result != CORE1_OK) {
+            core1_stop(&BUS);
+            streaming = false;
+            warm = false;
+        }
     }
-    if (result == CORE1_OK) {
-        register_write(CORE1_SHARED_COMMAND, CORE1_COMMAND_STREAM);
-        register_write(CORE1_SHARED_ACCEL_CLASSES, accel_classes);
-        result = core1_run(&BUS, REPLY_TIMEOUT_MS);
+    if (!warm) {
+        result = core1_power_up(&BUS, pll_mhz, divider);
+        if (result == CORE1_OK) {
+            result = start_loaded_program(program);
+        }
     }
     board_start_record_step_done();
     if (result != CORE1_OK) {
         core1_stop(&BUS);
+        streaming = false;
         return false;
     }
     streaming = true;

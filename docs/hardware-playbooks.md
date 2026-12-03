@@ -32,12 +32,21 @@ python3 tools/echo_hw_check.py playbook dac --rates 44100,48000,96000,192000 --b
 
 Add `--build <sha7>` to pin and verify the installed commit, or `--json` for machine-readable output.
 
+For the QOA check, generate the eight-second stereo clip in Scratch and add
+it to the `Beta Checks` fixture album during the approved test setup.
+
+```sh
+fixture_dir=/Volumes/Scratch/SnowskyEcho/tmp/qoa-playbook
+mkdir -p "$fixture_dir"
+PYTHONPATH=firmware/tools python3 -B -c 'from pathlib import Path; import sys; from qoa_fixture import qoa_file; Path(sys.argv[1]).write_bytes(qoa_file(2, 44100, 44100 * 8 + 31))' "$fixture_dir/20 QOA 44.1k stereo.qoa"
+```
+
 ## Playbook matrix
 
 | Playbook | What it drives on real silicon | Pass criteria & captured metrics |
 |---|---|---|
 | `storage` | Uncached (`F_NOCACHE`) 8 MiB sequential + 4 × 256 KiB burst write/read/SHA-256 on internal `/.gnarlyr/debug/`, then full temp + AppleDouble cleanup | 100% SHA-256 match, write/read MB/s, firmware `usb.timing` (`receive_ms`, `card_ms`, `ui_ms`, `fast`, `fallbacks`) |
-| `codecs` | Active playback matrix across SD `Batch 4 Checks`, `Codec Checks`, and `Beta Checks` (WAV 8/44/96k, FLAC 44/96k small blocks/192k 24-bit, MP3 CBR/VBR, AAC-LC 44/16k, ALAC 44k/24, Vorbis 44/48k, Opus/Ogg Opus, AIFF, WMA v2, APE, DSD64, 44.1→48k transition, screen-off audio, damaged-FLAC recovery) | Every playable track `audio=1`, `blocks>0`, 0 underruns/output_underruns, 0 faults, Core 0 / Core 1 %, `buffered_ms`, `read_max_us`, `handoff_max_us` |
+| `codecs` | Active playback matrix across SD `Batch 4 Checks`, `Codec Checks`, and `Beta Checks` (WAV 8/44/96k, FLAC 44/96k small blocks/192k 24-bit, MP3 CBR/VBR, AAC-LC 44/16k, ALAC 44k/24, Vorbis 44/48k, Opus/Ogg Opus, AIFF, WMA v2, APE, DSD64, QOA 44.1k stereo, 44.1→48k transition, screen-off audio, damaged-FLAC recovery) | Every playable track `audio=1`, `blocks>0`, 0 underruns/output_underruns, 0 faults, Core 0 / Core 1 %, `buffered_ms`, `read_max_us`, `handoff_max_us` |
 | `settings` | Active 96 kHz / 24-bit FLAC playback while sweeping DSP (`Equalizer`, `Crossfeed`, `ReplayGain`, `Prevent clipping`, `Skip silence`, `Speech boost`), DAC hardware (`Gain`, `DAC filter`, `Playback speed`), Now Playing styles (`Cover`, `Cassette`, `VU meters`, `Spectrum`), layout (`Portrait`, `Text size`), worst-case full stack, and `screen off`, then restores the owner's original `settings.bin` values | Every `set` line `ok`, `audio=1`, 0 underruns, 0 faults, per-setting CPU/frame/buffer impact table, exact owner settings restored |
 | `ui` | Home → RTC read → Cover Flow (`down × 3`, `up × 1`) → screenshots (`home`, `coverflow`) with 1 kHz PC profiler and two `measure 2000` windows | All script lines `ok`, `script.state=finished`, `rtc=ok`, 0 faults, `frame_avg_us`/`frame_worst_us`, VOP `send_avg_us`, `core0_busy_%`, top CPU functions |
 | `playback` | Now Playing screen-on (`measure 3000`) → `screen off` (`measure 3000`) → `screen on` → restore pause + Home with 1 kHz PC profiler | All script lines `ok`, 0 underruns, 0 faults, Core 0 / Core 1 busy %, `buffered_ms`, `read_max_us`, `handoff_max_us`, screen-on vs screen-off comparison, top CPU functions |

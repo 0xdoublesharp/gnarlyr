@@ -284,23 +284,70 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
     }
     CHECK(strcmp(i18n_text(STR_BUTTON_SKIP_TRACK), menu->model.detail(menu, BUTTON_ROW_SKIP)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SEEK), menu->model.detail(menu, BUTTON_ROW_SEEK)) == 0);
-    CHECK(!menu->model.opens(menu, BUTTON_ROW_SKIP));
+    CHECK(menu->model.opens(menu, BUTTON_ROW_SKIP));
+    CHECK(menu->model.opens(menu, BUTTON_ROW_SEEK));
     CHECK_EQUAL(LIST_ROW_SECTION, menu->model.role(menu, BUTTON_ROW_EVERY_SCREEN));
     CHECK(strcmp(i18n_text(STR_BUTTON_SCREEN_ACTION), menu->model.detail(menu, BUTTON_ROW_LONG)) ==
           0);
 }
 
-static void the_chord_rows_only_explain_and_sections_are_skipped(void)
+static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
 {
     open_default_buttons(TEXT_SIZE_MEDIUM);
     MenuScreen *menu = &buttons.menu;
     list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
-    CHECK_EQUAL(SCREEN_ACTION_NONE, menu->screen.handle_key(menu, play, 0).type);
+    for (int index = 0; index < 2; index++) {
+        int row = BUTTON_ROW_SKIP + index;
+        list_view_select(&menu->list, row, 0);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, menu->screen.handle_key(menu, play, 0).type);
+        const ChoiceConfig *choice = &buttons.choice.config;
+        CHECK_EQUAL(BUTTON_CHORD_COUNT, choice->option_count);
+        CHECK_EQUAL(STR_BUTTON_DEFAULT, choice->option_ids[BUTTON_CHORD_DEFAULT]);
+        CHECK_EQUAL(STR_BUTTON_SKIP_TRACKS, choice->option_ids[BUTTON_CHORD_SKIP]);
+        CHECK_EQUAL(STR_BUTTON_SEEK, choice->option_ids[BUTTON_CHORD_SEEK]);
+        CHECK_EQUAL(STR_VOLUME, choice->option_ids[BUTTON_CHORD_VOLUME]);
+        CHECK_EQUAL(STR_OFF, choice->option_ids[BUTTON_CHORD_OFF]);
+        CHECK_EQUAL(BUTTON_CHORD_DEFAULT, choice->current(choice->context));
+        choice->choose(choice->context, BUTTON_CHORD_COUNT);
+        CHECK_EQUAL(BUTTON_CHORD_DEFAULT, choice->current(choice->context));
+        choice->choose(choice->context, BUTTON_CHORD_VOLUME);
+        CHECK_EQUAL(BUTTON_CHORD_VOLUME, store.settings.volume_chords[index]);
+        CHECK(strcmp("Volume \xC2\xB7 Custom", menu->model.detail(menu, row)) == 0);
+    }
+    list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
     menu->screen.handle_key(menu, next, 0);
     menu->screen.handle_key(menu, next, 0);
     CHECK_EQUAL(BUTTON_ROW_LONG, menu->list.selected);
+}
+
+static void a_playback_row_offers_seek_forward_and_rewind(void)
+{
+    open_default_buttons(TEXT_SIZE_MEDIUM);
+    const MenuItem *row = &buttons.items[BUTTON_ROW_FIRST + PLAYBACK_VOLUME_UP_HOLD];
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, row->select(row->context).type);
+    const ChoiceConfig *choice = &buttons.choice.config;
+    CHECK_EQUAL(STR_BUTTON_SEEK_FORWARD, choice->option_ids[BUTTON_ACTION_SEEK_FORWARD]);
+    CHECK_EQUAL(STR_BUTTON_REWIND, choice->option_ids[BUTTON_ACTION_REWIND]);
+    choice->choose(choice->context, BUTTON_ACTION_SEEK_FORWARD);
+    CHECK_EQUAL(BUTTON_ACTION_SEEK_FORWARD, choice->current(choice->context));
+    CHECK(strcmp("Seek forward \xC2\xB7 Custom", row->value(row->context)) == 0);
+    choice->choose(choice->context, BUTTON_ACTION_REWIND);
+    CHECK_EQUAL(BUTTON_ACTION_REWIND, choice->current(choice->context));
+    CHECK(strcmp("Rewind \xC2\xB7 Custom", row->value(row->context)) == 0);
+}
+
+static void a_playback_row_offers_cycle_gain(void)
+{
+    open_default_buttons(TEXT_SIZE_MEDIUM);
+    const MenuItem *row = &buttons.items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_TAP];
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, row->select(row->context).type);
+    const ChoiceConfig *choice = &buttons.choice.config;
+    CHECK_EQUAL(STR_BUTTON_CYCLE_GAIN, choice->option_ids[BUTTON_ACTION_CYCLE_GAIN]);
+    choice->choose(choice->context, BUTTON_ACTION_CYCLE_GAIN);
+    CHECK_EQUAL(BUTTON_ACTION_CYCLE_GAIN, choice->current(choice->context));
+    CHECK(strcmp("Cycle gain \xC2\xB7 Custom", row->value(row->context)) == 0);
 }
 
 static void control_choices_validate_names_and_report_each_change(void)
@@ -415,6 +462,7 @@ static void open_grouped(void)
     static BluetoothScreen bluetooth;
     open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
     player_init(&player, &library);
+    bluetooth_link_start(&link, &toast, 0);
     bluetooth_screen_init(&bluetooth, &link, &theme);
     SettingsContext context = {.store = &store,
                                .player = &player,
@@ -467,7 +515,7 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
     BatteryEstimate battery = store.battery;
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
         const SettingChoice *choice = &SETTINGS_CHOOSE_TABLES.choices[index];
-        if (choice->title == STR_SLEEP_TIMER) {
+        if (choice->title == STR_SLEEP_TIMER || choice->title == STR_PREFERRED_OUTPUT) {
             continue;
         }
         context->toast->visible = false;
@@ -489,6 +537,25 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
         CHECK_EQUAL(HAL_USB_MODE_STORAGE, fake_hal_usb_mode());
         CHECK_EQUAL(0, fake_hal_usb_mode_requests());
     }
+}
+
+static void preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written(void)
+{
+    open_grouped();
+    DebugSpan title = span_of(i18n_text(STR_PREFERRED_OUTPUT));
+    BluetoothLink *link = grouped.context.bluetooth->link;
+    CHECK(!link->saved.prefer_bluetooth);
+    CHECK(choose_setting(&grouped, title, span_of(i18n_text(STR_BLUETOOTH))));
+    CHECK(link->saved.prefer_bluetooth);
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK(saved.prefer_bluetooth);
+    fake_hal_fail_file_writes(BLUETOOTH_STORE_PATH);
+    CHECK(choose_setting(&grouped, title, span_of(i18n_text(STR_RECAP_WIRED))));
+    CHECK(link->saved.prefer_bluetooth);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    bluetooth_store_load(&saved);
+    CHECK(saved.prefer_bluetooth);
 }
 
 static void a_failed_button_action_write_keeps_the_previous_mapping(void)
@@ -527,6 +594,7 @@ static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(const cha
     store.settings.headset_hold_volume = true;
     hal_input_set_headset_hold_volume(true);
     CHECK(settings_store_save(&store));
+    CHECK(settings_store_save_buttons(&store, &store.settings));
     fake_hal_fail_internal_writes(failing_path);
 
     const MenuItem *reset = &grouped.buttons.items[BUTTON_ROW_RESET];
@@ -637,7 +705,10 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_REPLAY_GAIN,
                                     STR_PREVENT_CLIPPING,
                                     STR_START_SCREEN,
+                                    STR_CHIP_HOLD_BACK,
+                                    STR_SCREEN_TRANSITION,
                                     STR_RESCAN_LIBRARY,
+                                    STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,
                                     STR_USB_MODE,
                                     STR_THEME,
@@ -762,6 +833,7 @@ int main(void)
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
+        TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),
         TEST_CASE(a_failed_button_action_write_keeps_the_previous_mapping),
         TEST_CASE(a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged),
         TEST_CASE(a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved),
@@ -773,8 +845,10 @@ int main(void)
         TEST_CASE(every_control_label_and_value_is_shown_whole_in_portrait),
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
-        TEST_CASE(the_chord_rows_only_explain_and_sections_are_skipped),
+        TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),
+        TEST_CASE(a_playback_row_offers_seek_forward_and_rewind),
+        TEST_CASE(a_playback_row_offers_cycle_gain),
         TEST_CASE(control_choices_validate_names_and_report_each_change),
         TEST_CASE(control_menu_recovers_invalid_values_and_bounds_choice_callbacks),
         TEST_CASE(debug_choices_handle_dynamic_options_and_reject_unknown_text),

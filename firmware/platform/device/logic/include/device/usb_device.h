@@ -3,12 +3,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "device/usb_preview.h"
+
 enum {
     USB_ENDPOINT_BULK_IN = 0x81,
     USB_ENDPOINT_BULK_OUT = 0x01,
     USB_PACKET_SIZE = 64,
     USB_HIGH_SPEED_PACKET_SIZE = 512,
     USB_CONFIGURATION_LENGTH = 32,
+    USB_PREVIEW_CONFIGURATION_LENGTH = 57,
+    USB_PREVIEW_ENDPOINT = 0x82,
+    USB_PREVIEW_INTERFACE = 1,
     USB_SERIAL_CAPACITY = 16
 };
 
@@ -57,12 +62,15 @@ typedef struct UsbDevice {
     bool high_speed_allowed;
     UsbSpeed speed;
     const uint8_t *product;
-    uint8_t configuration_reply[USB_CONFIGURATION_LENGTH];
+    uint8_t configuration_reply[USB_PREVIEW_CONFIGURATION_LENGTH];
+    UsbPreview preview;
 } UsbDevice;
 
 UsbSetup usb_setup_parse(const uint8_t packet[8]);
 void usb_device_init(UsbDevice *device, const char *serial, uint8_t lun_count);
 UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup);
+UsbReply usb_device_receive(UsbDevice *device, UsbSetup setup, const uint8_t *bytes,
+                            uint16_t length, uint32_t now);
 void usb_device_allow_high_speed(UsbDevice *device, bool allowed);
 void usb_device_set_speed(UsbDevice *device, UsbSpeed speed);
 uint16_t usb_device_bulk_packet_size(const UsbDevice *device);

@@ -139,6 +139,50 @@ function asset(slot, width, height, options = {}) {
   return { slot, width, height, orientation: 'landscape', text_size: 'any', codec: 'indexed', pixels, alpha, ...metadata };
 }
 
+test('Studio downsamples fine texture before encoding native landscape artwork', async () => {
+  const { readManifestAssets } = await import(new URL('asset-io.js', studio));
+  const { encodePng } = await import(new URL('png.js', studio));
+  const source = asset('home', 960, 444);
+  source.pixels = Uint16Array.from(source.pixels, (_, i) =>
+    (Math.floor(i / source.width) + i % source.width) % 2 ? 0xffff : 0);
+  const file = await encodePng(source);
+  const [image] = await readManifestAssets({
+    assets: [{ file: 'photo.png', slot: 'home', orientation: 'landscape', codec: 'lossless' }],
+  }, async () => file);
+  assert.deepEqual([image.width, image.height], [480, 222]);
+  const { encodeTheme, decodeTheme } = await codec();
+  const [decoded] = decodeTheme(encodeTheme({ ...theme, assets: [image] }).bytes).assets;
+  const middle = decoded.pixels[111 * 480 + 240];
+  const { channels } = await import(new URL('art-codec.js', studio));
+  const [red, green, blue] = channels(middle);
+  assert.ok(red >= 15 && red <= 16 && green >= 31 && green <= 32 && blue >= 15 && blue <= 16,
+    'alternating pixels average to mid-grey');
+});
+
+test('artwork upload smooths enlargement and preserves the pixels of native art and tiles', async () => {
+  const { artworkPixels } = await import(new URL('asset-io.js', studio));
+  const { encodePng } = await import(new URL('png.js', studio));
+  const source = asset('cassette_label', 2, 1);
+  source.pixels.set([0xf800, 0x001f]);
+  const small = await encodePng(source);
+  const label = await artworkPixels(small, { slot: 'cassette_label', orientation: 'any' });
+  assert.deepEqual([label.width, label.height], [160, 48]);
+  assert.equal(label.pixels[24 * 160], 0xf800);
+  assert.equal(label.pixels[24 * 160 + 159], 0x001f);
+  const center = label.pixels[24 * 160 + 80];
+  assert.ok(center >>> 11 > 0 && (center & 31) > 0, 'red and blue blend through the center');
+  const exact = await artworkPixels(await encodePng(label), { slot: 'cassette_label', orientation: 'any' });
+  assert.deepEqual(exact, label);
+  const tile = await artworkPixels(small, { slot: 'list', orientation: 'any', tile: true });
+  assert.deepEqual([tile.width, tile.height, tile.tile], [2, 1, true]);
+  assert.deepEqual(tile.pixels, source.pixels);
+  const oversized = await encodePng(asset('home', 4097, 1));
+  await assert.rejects(artworkPixels(oversized, { slot: 'home', orientation: 'landscape' }), /dimensions/);
+  source.alpha[0] = 0;
+  const transparent = await encodePng(source);
+  await assert.rejects(artworkPixels(transparent, { slot: 'cassette_label', orientation: 'any' }), /solid background/);
+});
+
 const styles = [
   { kind: 'scene', target: 'horizon', value: 75 },
   { kind: 'scene', target: 'sun_radius', value: 35 },

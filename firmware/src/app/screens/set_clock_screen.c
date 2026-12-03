@@ -205,6 +205,7 @@ Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config)
     editor->screen = (Screen){.title = i18n_text(STR_SET_CLOCK),
                               .context = editor,
                               .hold_volume_keys = true,
+                              .keys = SCREEN_KEYS_ALL,
                               .enter = enter,
                               .handle_key = handle_key,
                               .draw = draw};

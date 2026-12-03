@@ -255,6 +255,35 @@ static bool is_sun(Color color, int size)
 
 static Color header_pixels[HEADER_CAPTURE_PIXELS];
 
+static void usb_power_shows_a_plug_independent_of_the_rail_level(void)
+{
+    static Color reference[HEADER_CAPTURE_PIXELS];
+    for (int compact = 0; compact < 2; compact++) {
+        for (int orientation = 0; orientation < 2; orientation++) {
+            for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+                Theme theme = theme_for(orientation, size, compact != 0);
+                Rect area = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+                Canvas canvas = canvas_make(header_pixels, area);
+                StatusBarState state = {.battery_known = true,
+                                        .battery_percent = 77,
+                                        .usb_power = true,
+                                        .charging_off = true,
+                                        .segmented = compact != 0};
+                size_t bytes = (size_t)area.width * (size_t)area.height * sizeof *header_pixels;
+                canvas_fill_rect(&canvas, area, theme.colors.header_background);
+                status_bar_draw(&canvas, &theme, state);
+                memcpy(reference, header_pixels, bytes);
+                state.battery_percent = 85;
+                canvas_fill_rect(&canvas, area, theme.colors.header_background);
+                status_bar_draw(&canvas, &theme, state);
+                CHECK(memcmp(reference, header_pixels, bytes) == 0);
+                screen_snapshot_write(&canvas, "status-usb-only",
+                                      (compact * 2 + orientation) * TEXT_SIZE_COUNT + size);
+            }
+        }
+    }
+}
+
 static void the_logo_is_drawn_once_at_the_left_of_the_header(void)
 {
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
@@ -811,6 +840,7 @@ static void the_reported_header_draws_in_every_layout(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(usb_power_shows_a_plug_independent_of_the_rail_level),
         TEST_CASE(the_reported_header_draws_in_every_layout),
         TEST_CASE(status_text_sits_on_the_title_baseline),
         TEST_CASE(the_header_title_keeps_its_accents_and_descenders),

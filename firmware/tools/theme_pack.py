@@ -48,6 +48,8 @@ SLOTS.update({"icon_" + name.lower(): 256 + index for index, name in enumerate(I
               if name not in ("NONE", "COUNT")})
 ORIENTATIONS = {"landscape": 0, "portrait": 1, "any": 2}
 TEXT_SIZES = {"small": 0, "medium": 1, "large": 2, "any": 255}
+PANEL_SIZES = {0: (480, 222), 1: (222, 480)}
+LABEL_SIZE = (160, 48)
 
 
 def rgb565(value):
@@ -94,12 +96,12 @@ def dimensions(slot, orientation, size, width, height, flags=0):
     if is_icon(slot):
         if (width, height) == icon_box(slot) and not flags:
             return
-    elif slot == 5 and size == 255 and (width, height) == (160, 48):
+    elif slot == 5 and size == 255 and (width, height) == LABEL_SIZE:
         return
     elif slot in (1, 2, 3, 4) and size == 255:
         if flags == TILE and width <= 64 and height <= 64:
             return
-        if not flags and orientation < 2 and (width, height) == ((480, 222) if orientation == 0 else (222, 480)):
+        if not flags and (width, height) == PANEL_SIZES.get(orientation):
             return
     raise ValueError(f"wrong dimensions for slot {slot}: {width}x{height}")
 
@@ -365,22 +367,47 @@ def psnr(reference, decoded):
     return 99.0 if total == 0 else round(10 * math.log10(255 ** 2 * count / total), 2)
 
 
-def encode_asset(path, slot, settings):
-    with Image.open(path) as image:
-        rows = art_codec.image_rows(image)
-        translucent = any(alpha < 255 for row in rows for *_, alpha in row)
-        if translucent and not is_icon(slot):
-            raise ValueError(f"{path.name}: only icons may be transparent; composite it first")
-        codec = CODECS[settings["codec"]]
-        pixels = art_codec.prepared(image, codec, settings["dither"])
-        data = art_codec.payload(pixels, codec)
-        reference = [[color for color, _ in row] for row in art_codec.reduced(rows)]
-        decoded = art_codec.decode(data, image.width, image.height,
-                                   [[0] * image.width for _ in range(image.height)])
-        report = {"file": path.name, "codec": settings["codec"], "bytes": len(data),
-                  "ratio": round(image.width * image.height * 2 / len(data), 2),
-                  "psnr_db": psnr(reference, decoded)}
-        return image.width, image.height, data, report
+def fit_artwork(image, target):
+    width, height = target
+    scale = min(image.width / width, image.height / height)
+    left = max(0, (image.width - width * scale) / 2)
+    top = max(0, (image.height - height * scale) / 2)
+    crop = (left, top, image.width - left, image.height - top)
+    method = Image.Resampling.LANCZOS if scale > 1 else Image.Resampling.BILINEAR
+    return image.convert("RGB").resize(target, method, box=crop)
+
+
+def read_asset(path, variant):
+    slot, orientation, size = variant
+    with Image.open(path) as source:
+        if max(source.size) > 4096 or source.width * source.height > 8 * 1024 * 1024:
+            raise ValueError(f"{path.name}: source image exceeds the artwork size limit")
+        flags = TILE if slot == 3 and max(source.size) <= 64 else 0
+        target = source.size
+        if slot == 5:
+            target = LABEL_SIZE
+        elif slot in (1, 2, 3, 4) and not flags:
+            target = PANEL_SIZES.get(orientation, source.size)
+        dimensions(slot, orientation, size, *target, flags)
+        image = source.convert("RGBA")
+    if not is_icon(slot) and image.getchannel("A").getextrema()[0] != 255:
+        raise ValueError(f"{path.name}: only icons may be transparent; composite it first")
+    return (image if image.size == target else fit_artwork(image, target)), flags
+
+
+def encode_asset(path, variant, settings):
+    image, flags = read_asset(path, variant)
+    rows = art_codec.image_rows(image)
+    codec = CODECS[settings["codec"]]
+    pixels = art_codec.prepared(image, codec, settings["dither"])
+    data = art_codec.payload(pixels, codec)
+    reference = [[color for color, _ in row] for row in art_codec.reduced(rows)]
+    decoded = art_codec.decode(data, image.width, image.height,
+                               [[0] * image.width for _ in range(image.height)])
+    report = {"file": path.name, "codec": settings["codec"], "bytes": len(data),
+              "ratio": round(image.width * image.height * 2 / len(data), 2),
+              "psnr_db": psnr(reference, decoded)}
+    return image.width, image.height, flags, data, report
 
 
 def asset_settings(asset, manifest):
@@ -430,14 +457,10 @@ def build(folder, sign_key=None, report=None):
         slot = SLOTS[asset["slot"]]
         orientation = ORIENTATIONS[asset.get("orientation", "any")]
         size = TEXT_SIZES[asset.get("text_size", "any")]
-        with Image.open(path) as image:
-            width, height = image.size
-        flags = TILE if slot == 3 and width <= 64 and height <= 64 else 0
-        dimensions(slot, orientation, size, width, height, flags)
         settings = asset_settings(asset, manifest)
         if lossless_now_playing(slot, CODECS[settings["codec"]]):
             raise ValueError(f"{asset['file']}: {NOW_PLAYING_LOSSLESS}")
-        width, height, payload, stats = encode_asset(path, slot, settings)
+        width, height, flags, payload, stats = encode_asset(path, (slot, orientation, size), settings)
         struct.pack_into("<HBBHHIIBBBBBbbB", data, HEADER_BYTES + index * DESCRIPTOR_BYTES, slot,
                          orientation, size, width, height, len(data), len(payload), payload[0],
                          payload[1], payload[2], flags, 0, 0, 0, 1)

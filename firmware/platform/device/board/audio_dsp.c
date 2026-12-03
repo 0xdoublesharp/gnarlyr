@@ -24,6 +24,7 @@ static const uint8_t ROUTES[] = {
     [CORE1_FORMAT_DSD] = AUDIO_DSD_NUMBER,
     [CORE1_FORMAT_APE] = AUDIO_APE_WMA_NUMBER,
     [CORE1_FORMAT_WMA] = AUDIO_APE_WMA_NUMBER | ROUTE_SECOND,
+    [CORE1_FORMAT_QOA] = AUDIO_SOURCE_NUMBER,
 };
 
 static const AudioModuleEntry *entry(void)

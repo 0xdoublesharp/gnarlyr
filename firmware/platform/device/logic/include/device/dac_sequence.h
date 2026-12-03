@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "core/dac_identity.h"
+#include "device/audio_math.h"
 #include "hal/audio.h"
 
 enum {
@@ -47,6 +48,13 @@ typedef struct DacAnalog {
     uint8_t filter;
 } DacAnalog;
 
+typedef struct DacPcmReclock {
+    const AudioRate *rate;
+    bool (*set_clock)(const AudioRate *rate);
+    uint8_t filter;
+    bool wideband;
+} DacPcmReclock;
+
 static inline uint8_t dac_gain_register(uint8_t gain)
 {
     return gain == HAL_AUDIO_GAIN_HIGH     ? DAC_GAIN_HIGH_VALUE
@@ -59,6 +67,7 @@ enum {
     DAC_ANALOG_UNKNOWN = DAC_ANALOG_FILTERS,
     DAC_LEFT_ADDRESS = 0x60,
     DAC_RIGHT_ADDRESS = 0x66,
+    DAC_RATE_192K = 6,
     DAC_VOLUME_LEVELS = 60,
     DAC_VOLUME_MUTED = 0xFF
 };
@@ -67,6 +76,7 @@ void dac_power_pins(const DacBus *bus);
 void dac_read_identity(const DacBus *bus, DacIdentity *chips);
 bool dac_probe(const DacBus *bus);
 DacResult dac_configure(const DacBus *bus, uint8_t rate_byte, DacAnalog analog);
+bool dac_reclock_pcm(const DacBus *bus, DacPcmReclock next);
 bool dac_apply_analog(const DacBus *bus, DacAnalog before, DacAnalog after);
 void dac_output_on(const DacBus *bus, uint8_t volume);
 void dac_output_off(const DacBus *bus, bool equalizing);

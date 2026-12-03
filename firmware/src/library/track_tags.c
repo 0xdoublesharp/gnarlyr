@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "codec/qoa.h"
 #include "core/seam.h"
 #include "tags_internal.h"
 
@@ -15,7 +16,7 @@ static const FormatName FORMATS[] = {
     {"m4a", TAG_FORMAT_MP4},   {"m4b", TAG_FORMAT_MP4},   {"wav", TAG_FORMAT_WAV},
     {"wma", TAG_FORMAT_WMA},   {"ape", TAG_FORMAT_APE},   {"dsf", TAG_FORMAT_DSF},
     {"dff", TAG_FORMAT_DFF},   {"opus", TAG_FORMAT_OGG},  {"aiff", TAG_FORMAT_AIFF},
-    {"aif", TAG_FORMAT_AIFF},  {"aifc", TAG_FORMAT_AIFF},
+    {"aif", TAG_FORMAT_AIFF},  {"aifc", TAG_FORMAT_AIFF}, {"qoa", TAG_FORMAT_QOA},
 };
 
 static char lower(char character)
@@ -243,6 +244,28 @@ void tag_offer_picture(TagReader *reader, TagPicture picture)
     }
 }
 
+static bool tags_read_qoa(TagReader *reader)
+{
+    uint8_t header[QOA_HEADER_BYTES];
+    QoaInfo info;
+    if (!tag_read(reader, 0, header, sizeof header) ||
+        !qoa_probe(header, sizeof header, reader->size, &info)) {
+        return false;
+    }
+    if (info.total_samples > QOA_FRAME_SAMPLES) {
+        uint8_t tail[QOA_FRAME_HEADER_BYTES];
+        uint32_t samples = (info.total_samples - 1) % QOA_FRAME_SAMPLES + 1;
+        uint32_t bytes = qoa_frame_bytes(info.channels, samples);
+        if (!tag_read(reader, reader->size - bytes, tail, sizeof tail) ||
+            bytes_be32(tail) != bytes_be32(header + QOA_FILE_HEADER_BYTES) ||
+            bytes_be16(tail + 4) != samples || bytes_be16(tail + 6) != bytes) {
+            return false;
+        }
+    }
+    tag_set_duration(reader, info.total_samples, info.sample_rate);
+    return true;
+}
+
 static bool read_format(TagReader *reader, TagFormat format)
 {
     switch (format) {
@@ -266,6 +289,8 @@ static bool read_format(TagReader *reader, TagFormat format)
         return tags_read_dsf(reader);
     case TAG_FORMAT_DFF:
         return tags_read_dff(reader);
+    case TAG_FORMAT_QOA:
+        return tags_read_qoa(reader);
     case TAG_FORMAT_UNKNOWN:
         return false;
     }

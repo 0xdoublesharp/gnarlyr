@@ -132,16 +132,14 @@ static void set_entry(const FatVolume *volume, uint8_t *sector, uint32_t within,
 static bool write_fat_copies(FatVolume *volume, uint32_t sector_index)
 {
     uint32_t lba = volume->fat_start + sector_index;
-    if (!fat_commit_sector(volume, lba)) {
-        return false;
-    }
     for (uint32_t copy = 1; copy < volume->fat_count; copy++) {
         if (!volume->device.write(volume->device.context, lba + copy * volume->fat_sectors, 1,
                                   fat_cached_sector(volume))) {
+            volume->cache_count = 0;
             return false;
         }
     }
-    return true;
+    return fat_commit_sector(volume, lba);
 }
 
 static bool write_single_fat_entry(FatVolume *volume, uint32_t cluster, uint32_t value)
@@ -560,10 +558,10 @@ static bool write_dot_entries(FatVolume *volume, const FatFile *created, uint32_
                             sizeof bytes);
 }
 
-static bool write_contents(FatVolume *volume, const FatNewEntry *entry, const FatFile *created,
+static bool write_contents(FatVolume *volume, const FatNewEntry *entry, FatFile *created,
                            const FatFile *parent)
 {
-    if (!fat_clear_file_sectors(volume, created, fat_new_cleared_sectors(volume, entry))) {
+    if (!fat_prepare_contents(volume, created, entry)) {
         return false;
     }
     return !entry->directory || write_dot_entries(volume, created, parent_cluster(volume, parent));
@@ -611,30 +609,12 @@ static bool allocate_fragmented(FatVolume *volume, uint32_t clusters, uint32_t *
     return fat_info_record(volume, volume->allocation_hint, clusters, false);
 }
 
-static bool find_last_cluster(FatVolume *volume, const FatFile *parent, uint32_t existing_entries,
-                              uint32_t *last)
-{
-    uint32_t per_cluster = (1u << volume->cluster_shift) * ENTRIES_PER_SECTOR;
-    uint32_t count = existing_entries / per_cluster;
-    uint32_t cluster = parent->first_cluster;
-    for (uint32_t step = 1; step < count; step++) {
-        if (!fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
-    }
-    uint32_t next = 0;
-    if (fat_next_cluster(volume, cluster, &next) || !volume->fat_sector_valid) {
-        return false;
-    }
-    *last = cluster;
-    return true;
-}
-
 static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
                                        uint32_t existing_entries)
 {
+    uint32_t count = (existing_entries >> volume->cluster_shift) / ENTRIES_PER_SECTOR;
     uint32_t last = 0;
-    if (!find_last_cluster(volume, parent, existing_entries, &last)) {
+    if (!fat_last_linked_cluster(volume, parent->first_cluster, count, &last)) {
         return FAT_RESERVE_FAILED;
     }
     uint32_t added = 0;
@@ -676,6 +656,34 @@ static FatReserveResult allocate_clusters(FatVolume *volume, uint32_t clusters, 
         return result;
     }
     return allocate_fragmented(volume, clusters, first) ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
+}
+
+FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,
+                                uint32_t size)
+{
+    FatTail tail;
+    if (!fat_find_tail(volume, where, &tail)) {
+        return FAT_RESERVE_FAILED;
+    }
+    uint32_t needed = fat_size_clusters(volume, size);
+    if (needed > tail.count) {
+        uint32_t first = 0;
+        FatReserveResult result = allocate_clusters(volume, needed - tail.count, &first);
+        if (result != FAT_RESERVE_CREATED) {
+            return result;
+        }
+        if (!write_single_fat_entry(volume, tail.last, first)) {
+            (void)write_single_fat_entry(volume, tail.last, end_of_chain_value(volume));
+            return FAT_RESERVE_FAILED;
+        }
+    }
+    uint32_t lba = 0;
+    uint32_t offset = (where->index + where->count - 1) * ENTRY_SIZE + 28;
+    uint8_t length[4];
+    bytes_put_le32(length, size);
+    bool written = fat_file_sector(volume, parent, offset / FAT_SECTOR_SIZE, &lba) &&
+                   fat_update_bytes(volume, lba, offset % FAT_SECTOR_SIZE, length, sizeof length);
+    return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }
 
 FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,

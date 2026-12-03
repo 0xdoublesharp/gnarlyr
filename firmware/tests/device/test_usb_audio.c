@@ -278,11 +278,10 @@ static void standard_requests_reach_the_usb_device(void)
     CHECK_EQUAL(USB_REPLY_DATA, usb_audio_setup(&audio, setup(0x80, 6, 0x0302, 0, 64)).kind);
 }
 
-static void high_speed_offers_three_asynchronous_formats_and_a_clock_source(void)
+static void check_high_speed_configuration(UsbReply reply, uint8_t descriptor_type)
 {
-    UsbAudio audio = ready_audio();
-    usb_device_set_speed(&device, USB_SPEED_HIGH);
-    UsbReply reply = usb_audio_setup(&audio, setup(0x80, 6, 0x0200, 0, 1024));
+    CHECK_EQUAL(USB_REPLY_DATA, reply.kind);
+    CHECK_EQUAL(descriptor_type, reply.data[1]);
     CHECK_EQUAL(3, reply.data[4]);
     CHECK_EQUAL(reply.length, reply.data[2] | reply.data[3] << 8);
     int formats = 0;
@@ -306,15 +305,26 @@ static void high_speed_offers_three_asynchronous_formats_and_a_clock_source(void
             CHECK_EQUAL(1, part[6]);
             CHECK_EQUAL(25 * 2 * (formats + 1), part[4] | part[5] << 8);
         }
-        if (part[1] == 5 && part[3] == 0x11) {
+        if (part[1] == 5 && part[2] == 0x81) {
             feedbacks++;
-            CHECK_EQUAL(4, part[4]);
+            CHECK_EQUAL(7, part[0]);
+            CHECK_EQUAL(0x11, part[3]);
+            CHECK_EQUAL(4, part[4] | part[5] << 8);
+            CHECK_EQUAL(4, part[6]);
         }
         offset += part[0];
     }
     CHECK_EQUAL(3, formats);
     CHECK_EQUAL(3, feedbacks);
     CHECK_EQUAL(1, clocks);
+}
+
+static void high_speed_offers_three_asynchronous_formats_and_a_clock_source(void)
+{
+    UsbAudio audio = ready_audio();
+    check_high_speed_configuration(usb_audio_setup(&audio, setup(0x80, 6, 0x0700, 0, 1024)), 7);
+    usb_device_set_speed(&device, USB_SPEED_HIGH);
+    check_high_speed_configuration(usb_audio_setup(&audio, setup(0x80, 6, 0x0200, 0, 1024)), 2);
 }
 
 static void the_high_speed_clock_lists_and_accepts_all_six_rates(void)

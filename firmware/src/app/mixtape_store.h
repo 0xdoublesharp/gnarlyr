@@ -12,7 +12,10 @@ typedef struct MixtapeFile {
 typedef enum MixtapeOperation {
     MIXTAPE_SAVE,
     MIXTAPE_RENAME,
-    MIXTAPE_DELETE
+    MIXTAPE_DELETE,
+    MIXTAPE_FINALIZE,
+    MIXTAPE_DISC_GAP,
+    MIXTAPE_DUPLICATE
 } MixtapeOperation;
 
 typedef struct MixtapeChange {
@@ -22,12 +25,18 @@ typedef struct MixtapeChange {
     MixSource source;
     uint16_t side_a_count;
     uint8_t side_minutes;
+    uint8_t flags;
 } MixtapeChange;
 
-typedef struct MixtapeStore {
-    PathFile catalog_file;
-    MixtapeFile data_file;
+typedef struct MixtapeRoot {
+    PathFile file;
     MixCatalog catalog;
+    StoreLoad load;
+} MixtapeRoot;
+
+typedef struct MixtapeStore {
+    MixtapeRoot roots[2];
+    MixtapeFile data_file;
     MixEntry entry;
     MixTape tape;
     MixMeasure measured;
@@ -39,7 +48,6 @@ typedef struct MixtapeStore {
     uint16_t slot;
     uint8_t stage;
     bool recovered;
-    StoreLoad load;
     StoreResult result;
 } MixtapeStore;
 

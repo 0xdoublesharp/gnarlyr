@@ -1992,6 +1992,28 @@ static void id3_skip_stops_at_the_file_end_and_on_empty_mp3_headers(void)
     CHECK_EQUAL(0u, skip_in(bytes, 9, false));
 }
 
+static void qoa_duration_comes_from_the_static_sample_count(void)
+{
+    enum {
+        TAIL = 8 + 4136,
+        FILE_BYTES = TAIL + 72
+    };
+    uint8_t bytes[FILE_BYTES] = {'q',        'o', 'a',  'f',  0,    0,  0x14, 0x1F,
+                                 2,          0,   0xAC, 0x44, 0x14, 0,  0x10, 0x28,
+                                 [TAIL] = 2, 0,   0xAC, 0x44, 0,    31, 0,    72};
+    MemorySource memory = {.bytes = bytes, .size = sizeof bytes};
+    ByteSource input = memory_source(&memory);
+    TrackTags tags;
+    CHECK_EQUAL(TAG_FORMAT_QOA, track_tags_format_for_name("track.QOA"));
+    CHECK(track_tags_read_index(input, sizeof bytes, TAG_FORMAT_QOA, &tags));
+    CHECK_EQUAL(117u, tags.duration_ms);
+    CHECK_EQUAL('\0', tags.text[TAG_TITLE][0]);
+    CHECK_EQUAL(TAG_PICTURE_NONE, tags.picture.kind);
+    CHECK(!track_tags_read(input, sizeof bytes - 1, TAG_FORMAT_QOA, &tags));
+    bytes[TAIL + 3] ^= 1;
+    CHECK(!track_tags_read(input, sizeof bytes, TAG_FORMAT_QOA, &tags));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -2013,6 +2035,7 @@ int main(void)
         TEST_CASE(an_opus_last_page_starting_across_a_read_boundary_is_still_found),
         TEST_CASE(a_chain_whose_last_page_has_another_serial_keeps_the_first_links_duration),
         TEST_CASE(an_untagged_flac_has_empty_fields_and_its_duration),
+        TEST_CASE(qoa_duration_comes_from_the_static_sample_count),
         TEST_CASE(formats_come_from_the_extension_in_any_case),
         TEST_CASE(a_truncated_file_fails_cleanly),
         TEST_CASE(damaged_files_never_read_outside_the_file),

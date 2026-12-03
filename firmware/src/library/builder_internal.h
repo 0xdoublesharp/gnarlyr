@@ -202,6 +202,7 @@ typedef struct Prepared {
 } Prepared;
 
 typedef struct BuilderState {
+    BuilderEnsureCapacity ensure_capacity;
     Arena arena;
     Store store;
     BuilderResult error;

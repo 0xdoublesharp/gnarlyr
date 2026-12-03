@@ -1,11 +1,11 @@
 import { hexColor } from './art-codec.js';
 import { decodePng } from './png.js';
-import { download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
+import { artworkPixels, download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
 import { StudioAudio } from './audio.js';
 import { fetchCatalog, fetchThemeSource } from './catalog.js';
 import { loadTextSize } from './echo-font.js';
 import { HOME_ROWS, LIST_ROWS, MODES, paintEcho, renderEcho, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './echo-renderer.js';
-import { ART_SLOTS, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
+import { ART_SLOTS, artworkSize, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
   newThemeId, ROLES, STYLES, validateMetadata } from './gtheme-codec.js';
 import { autoPalette, builtinPalette, fromHex, photoColors } from './palette.js';
 import { decodeThemeLink, encodeThemeLink, themeDeepLink } from './theme-link.js';
@@ -391,16 +391,10 @@ function syncArt(loadVariant = true) {
     byId('art-tile').checked = Boolean(existing.tile);
   }
   const current = artForm();
-  const dims = current.tile ? '1–64 px in each direction' : slot === 'cassette_label' ? '160 × 48 px' :
-    current.orientation === 'portrait' ? '222 × 480 px' : '480 × 222 px';
-  byId('art-guidance').textContent = dims + (slot === 'now_playing' ? ' · Indexed only for continuous redraw during playback.' : '');
+  const dims = current.tile ? '1–64 px in each direction.' :
+    artworkSize(slot, current.orientation).join(' × ') + ' px. PNGs are center-cropped to fit.';
+  byId('art-guidance').textContent = dims + (slot === 'now_playing' ? ' Indexed only for continuous redraw during playback.' : '');
   byId('remove-art').disabled = !existing;
-}
-
-function allowedArt({ slot, tile, orientation }, width, height) {
-  if (tile) return width <= 64 && height <= 64;
-  if (slot === 'cassette_label') return width === 160 && height === 48;
-  return orientation === 'portrait' ? width === 222 && height === 480 : width === 480 && height === 222;
 }
 
 function showAsset(target) {
@@ -412,7 +406,7 @@ function showAsset(target) {
 async function addArt(file) {
   const current = artForm();
   const token = ++fileOperation;
-  const pixels = await decodePng(file, allowedArt.bind(null, current), true);
+  const pixels = await artworkPixels(file, current);
   if (token !== fileOperation) return;
   const art = { ...current, ...pixels };
   const next = replaceAsset(art);

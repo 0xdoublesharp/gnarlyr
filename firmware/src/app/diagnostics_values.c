@@ -78,7 +78,9 @@ void diagnostics_busy_text(const LoadWindow *window, char *text, size_t capacity
 void diagnostics_battery_text(HalBattery battery, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
-    if (!battery.known) {
+    if (battery.charge_disabled) {
+        string_builder_append(&builder, i18n_text(STR_CHARGE_DISABLED));
+    } else if (!battery.known) {
         string_builder_append(&builder, i18n_text(STR_ABOUT_NO_READING));
     } else if (battery.usb_power) {
         i18n_format_counts(&builder, battery.charging ? STR_ABOUT_CHARGING : STR_ABOUT_FULL,

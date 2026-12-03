@@ -367,6 +367,8 @@ ScanResult scan_builder_result(BuilderResult result)
         return SCAN_TOO_MANY;
     case BUILDER_WRITE_FAILED:
         return SCAN_WRITE_FAILED;
+    case BUILDER_NO_SCRATCH:
+        return SCAN_SCRATCH_NO_ROOM;
     case BUILDER_NO_ROOM:
         return SCAN_NO_ROOM;
     }
@@ -839,6 +841,7 @@ ScanResult library_scan(const ScanJob *job, ScanStats *stats)
     state->hidden = 0;
     library_builder_watch(&state->builder,
                           (BuilderProgress){job->progress.phase, job->progress.context});
+    library_builder_allow_growth(&state->builder, job->ensure_capacity);
     scan_truncate_path(state, 1);
     state->levels[0].place = (ScanPlace){.flags = 0};
     if (state->tag_cache != NULL) {

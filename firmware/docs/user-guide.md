@@ -33,7 +33,7 @@ On the first start with a microSD card in the player, Gnarlyr builds its library
 
 ## Home
 
-Home starts with **Music**, **Mixtapes**, **Recap**, **Clock**, **USB mode** and **Settings**, in that order. While a track is loaded, playing or paused, **Now Playing** appears at the top of Home; the row disappears when no track is loaded. The artwork caption shows the track title when space allows. Press Play there to return to Now Playing. From any list, Menu opens Now Playing while a track is loaded; on Now Playing, Menu opens Quick Settings, which has Up Next.
+Home starts with **Music**, **Mixtapes**, **Recap**, **Clock**, **USB mode** and **Settings**, in that order. While a track is loaded, playing or paused, **Now Playing** appears at the top of Home; the row disappears when no track is loaded. The artwork caption shows the track title when space allows. Press Play there to return to Now Playing. During playback, tap Back anywhere on Home to open Now Playing. From any list, Menu opens Now Playing while a track is loaded; on Now Playing, Menu opens Quick Settings, which has Up Next.
 
 When a list has more rows than fit on the screen, a scroll bar runs down its right edge: the thumb, the stronger part, shows where you are in the list and how much of it is on screen, and the fainter track above or below it means there are more rows that way. A list that fits has no bar. The equalizer preset list and the parametric editor don't have one yet.
 
@@ -61,6 +61,7 @@ Settings opens on nine groups, each with an icon: **Sound** (output, gain, equal
 - **DSD:** DSF and uncompressed DFF accept mono or stereo DSD64 and DSD128, and mono DSD256. Stereo DSD256, multichannel DSD, and DST-compressed DFF are refused. Local mono or stereo DSD64 uses wired DoP64 at 176.4 kHz when digital gain and effective ReplayGain are at unity, headphone trim and balance are neutral, speed is Normal, and EQ, Crossfeed, Skip silence, and Speech boost are off. No sleep fade can be active, and no track fade can be queued. Otherwise, supported DSD converts to 88.2 kHz PCM. ARM emulator tests cover DoP64 and the switch back to PCM. Player checks are pending. ID3 tags and artwork appear in the library, and DFF's DIIN artist and title fill missing ID3 fields. See [DSD playback](dsd.md).
 - **Monkey's Audio (APE):** APE files accept 16/24-bit mono or stereo. Fast accepts up to 192 kHz. Normal accepts up to 192 kHz mono or 96 kHz stereo. High accepts up to 96 kHz mono or 48 kHz stereo. Extra High and Insane compression are refused. APEv2 tags and embedded covers appear in the library.
 - **WMA:** Use WMA Standard v1/v2, mono or stereo, at 8, 11.025, 12, 16, 22.05, 24, 32, 44.1 or 48 kHz. ASF tags and `WM/Picture` covers are read with the library. WMA Pro, Lossless, Voice and encrypted files are refused. WMA songs can have a short gap between them, because the player doesn't trim WMA encoder padding.
+- **QOA:** Quite OK Audio (`.qoa`) accepts files with a declared sample count, one or two channels, and a fixed sample rate. The library derives the duration from the sample count and uses the filename and folders for titles and albums.
 
 ## Format a card
 
@@ -133,7 +134,7 @@ Depeche Mode/Violator/
 2. Copy music to either drive. With a readable microSD card inserted, one library combines the music on the card and internal storage.
 3. Disconnect in one of two ways:
    - **Eject on the computer.** Eject both drives (Finder's eject button, or `diskutil eject`). The player shows **USB mode**.
-   - **Hold Back on the player** for a second. If the computer hasn't written anything for 3 seconds, the player tells it the drives are gone, shows "Disconnecting..." for 2 seconds and then **USB mode**, just as after an eject. If the computer is still writing, the player shows "Still writing..." and disconnects as soon as it stops. To disconnect at once anyway, keep holding Back for 3 more seconds; recent changes may be lost, and the player says so ("Disconnected too soon").
+   - **Hold Back on the player** for a second. If either drive is still mounted, the player asks you to eject it on the computer and keeps the connection open. The warning stays visible when you release Back. Tap Back to return to the USB screen. Keep holding Back for 3 more seconds to force a disconnect. Recent changes may be lost, and the player shows "Disconnected too soon".
 4. The player then shows "Checking for changes" with a turning disc while it compares the music with its last scan. When music changed, the player rebuilds its library by itself, then finds the new covers while it is idle. The rebuild reuses the tags it saved for songs that haven't changed and reads only new or changed files (CUE albums and chaptered books are read again), so adding a few albums is quick. Copying other files doesn't trigger a rebuild. Settings → Library → Rescan library always rebuilds the library and reads every file's tags again; use it after editing tags in a way that left a file's size and date unchanged. If the player restarts during a rebuild, it tries again at the next start and leaves out the file it stopped on; after three stops in a row it builds the library without covers.
 
 If you unplug the cable before either, recent changes may be lost, and the player warns you ("Unplugged too soon").
@@ -165,13 +166,18 @@ From completely off, keep Power held until the player starts. Firmware latches p
 
 **Settings → Connections → When plugged in** offers **Ask** (the default), **Connect to computer**, **Charge & play**, **Run from USB power**, **USB audio (DAC)**, and **Battery care (80%)**. The saved answer has a check mark. [Battery care](#battery-care-80) controls charging while the cable is connected.
 
+While the Echo is in USB storage mode, use **Your Echo → Display → Preview on
+Echo** in Gnarlyr Companion to try a brightness level on the screen. **Stop
+preview** or **Discard** restores the original brightness. Choose **Save
+changes** and safely eject the player to keep the new level.
+
 ## Switching USB modes
 
 The same chooser, titled **USB mode**, opens from Home → USB mode, Settings → Connections → USB mode, Menu on the charge screen, and after you leave Connect to computer or USB audio (DAC). It lists Connect to computer, Charge & play, Run from USB power (while a cable is in) and USB audio (DAC), each with its line. While a cable is in, Charge & play or Run from USB power, whichever is in effect, has a check mark and starts highlighted. A choice made here lasts until you unplug; hold Play to keep it for every plug-in. While an answer is saved this way, or in Settings → Connections → When plugged in, the saved answer shows under the picture, for example "Always: USB audio (DAC)", and the list ends with **Ask every time**, whose line names it again ("Instead of Always: USB audio (DAC)"). Choosing it forgets the saved answer, so the player asks again at the next plug-in; it says "Will ask when plugged in" and leaves the current mode as it is until you unplug. With Battery care (80%) saved and a cable in, Charge & play keeps the 80% limit, and **Charge to 100% this time** follows it (see [Battery care](#battery-care-80)). There is no countdown here. From the charge screen, leaving the chooser in any way returns to the charge screen.
 
 To leave Connect to computer, eject both drives on the computer or hold Back on the player (see [Copying music over USB](#copying-music-over-usb)), then wait for USB mode. The player keeps the track, position and queue for your return. From USB audio (DAC), hold Back for a second and release it to return to USB mode, or use the DAC menu.
 
-While the player runs from USB power, the battery in the status bar and on the charge screen shows a plug instead of the bolt, and the charge screen says "Charging off".
+While USB powers the player with charging off, the status bar shows a plug in place of the battery level. The charge screen shows "USB" and "Charging off".
 
 ## Using the player as a USB DAC
 
@@ -253,7 +259,7 @@ On Now Playing, press ▶ first and keep it held, then press the volume button (
 
 **Wired headphones with buttons** (3.5 mm jack, from any screen, screen on or off): the middle button pauses and resumes, press it twice for the next track and three times for the previous one; + and − change the volume, hold + for the next track and − for the previous one.
 
-With the screen off the same Now Playing gestures work without lighting the screen: ▶‖ pauses and resumes, vol± changes the volume, holding ▶ while pressing vol± skips, and holding Menu while tapping vol± moves 10 s. Holding Menu and holding a volume button does nothing with the screen off, not even when you let go, because there is no preview to show where it would land.
+With the screen off the default Now Playing gestures work without lighting the screen: ▶‖ pauses and resumes, vol± changes the volume, holding ▶ while pressing vol± skips, and holding Menu while tapping vol± moves 10 s. Hold the volume button while holding Menu to keep moving in 10-second steps.
 
 After 30 seconds paused, the player switches its sound output off to save battery. Play then takes a moment longer to start and fades in from where you paused; Bluetooth headphones stay connected.
 
@@ -263,7 +269,13 @@ In Cover Flow (Music → Cover Flow), the tile before the first album, with a sh
 
 ## Quick Settings
 
-Tap Menu on Now Playing for **Quick Settings**. Vol+ moves to the next row and Vol− to the previous row. Back closes the panel and hold Back goes Home. Menu returns to Now Playing.
+Tap Menu on Now Playing for **Quick Settings**. Vol+ moves to the next row and Vol− to the previous row. Back closes the panel. Menu returns to Now Playing.
+
+Holding Back returns to Home by default. To keep opening a screen such as Cover Flow, select it under **Settings → Display & text → Start screen**, then set **Hold Back** to **Start screen**. A short Back press still goes to the previous screen.
+
+**Settings → Display & text → Screen transition** offers left/right slides, up/down slides, a top-to-bottom wipe, a fade through the theme background, and Off. Left/right is the default. The **Transitions** setting under Playback controls audio between tracks.
+
+When Bluetooth is on, its row appears below Up Next. Press Play to disconnect your headphones or reconnect the last pair. After a manual disconnect, the headphones stay disconnected until you reconnect them.
 
 Rows with two or three values change in place: ▶ on Shuffle or Repeat steps to the next value at once, and ▶ on A–B repeat sets A, then B, then clears. Rows with more values show › and open a list of all of them: Sleep timer, Brightness, Equalizer, Headphones, Speed and Now Playing. The list starts on the current value, which is ticked. Vol+ and Vol− move, ▶ chooses and returns to Quick Settings with the row showing the new value, and Back returns without changing anything. Equalizer and Brightness preview the highlighted value as you move, as they do in Settings, without saving it: Equalizer plays each preset and Brightness sets the screen to each level. ▶ keeps the highlighted value; Back, Menu, leaving the list, standby or switching off puts back the one you had. The other lists don't preview: the value applies when you press ▶.
 
@@ -323,9 +335,9 @@ On Now Playing and with the screen off, the volume buttons only change the volum
 
 To move through the song, hold Menu first, then use Vol+ to go forward or Vol− to go back. A tap of the volume button (shorter than about 0.6 s) moves 10 s as soon as you let go of it. Holding it longer starts a preview: the music keeps playing where it was, while the elapsed time and the progress bar glide to a new place, with Preview at the right of the time row and a taller cursor on the bar. The preview moves at a speed set by the length of the song, chapter or CUE track: about a tenth of it per second, so a whole song takes about 10 seconds, and about a third of it per second once the volume button has been held for about 2 seconds, so a whole song takes about 3 seconds. The speed is at most 1 minute per second, and 10 minutes per second after the first 2 seconds, so long files stay easy to follow: an hour-long mix takes about a minute at first and about 6 seconds once it speeds up, and a 10-hour audiobook about 10 minutes and 1 minute. Use taps for the last few seconds. Letting go of the volume button jumps once to the place shown; a paused song stays paused there. The preview and the taps stop at the start and 1 second before the end, so you hear the end rather than skipping to the next song; inside that last second, moving forward leaves the position alone. Audiobooks and podcasts move the same way. When the player doesn't know a song's length, it shows "Length unknown" and leaves the position where it is. While an A–B loop is repeating, it shows "A-B repeat is on" and doesn't move; a lone A mark stays set. Letting go of Menu afterwards opens neither Quick Settings nor Lyrics.
 
-To cancel a preview, press ▶ and keep it held while you let go of the volume button, and for at least a quarter of a second after; Back works the same way if you have already let go of Menu. A shorter ▶ looks to the player like your thumb sliding past ▶ on its way off the volume button, so the jump still happens. The position stays where it was, and that press does nothing else until you have let go of every button. The player can't see ▶ or Back while a volume button is held (and can't see Back while Menu is held), so it decides when the volume button comes up. A Power press cancels at once, then does what Power normally does. The preview is also dropped when the next song starts, the screen goes dark, Now Playing is replaced by another screen, a USB cable is plugged in or pulled out, a computer connection takes over, or the sleep timer runs out. With the screen off a tap still moves 10 s, but a hold does nothing. If the Now Playing screen is in its reduced form (shown when its full form can't be loaded), taps work and holds do nothing.
+To cancel a preview, press ▶ and keep it held while you let go of the volume button, and for at least a quarter of a second after. If you started the preview with ▶ held, you can keep holding it as the jump happens. Back cancels the preview the same way once you've let go of the chord key. A shorter ▶ looks to the player like your thumb sliding past ▶ on its way off the volume button, so the jump still happens. The position stays where it was, and that press does nothing else until you have let go of every button. The player can't see ▶ or Back while a volume button is held (and can't see Back while Menu is held), so it decides when the volume button comes up. A Power press cancels at once, then does what Power normally does. The preview is also dropped when the next song starts, the screen goes dark, Now Playing is replaced by another screen, a USB cable is plugged in or pulled out, a computer connection takes over, or the sleep timer runs out. With the screen off, the Seek chord moves 10 s on a tap and repeats in 10-second steps while held. This applies to the default Menu + Vol chord too. If the Now Playing screen is in its reduced form (shown when its full form can't be loaded), taps work and holds do nothing.
 
-Order matters: press ▶ or Menu first. The player reads ▶, Menu and the volume buttons on one line, and the volume buttons win, so a ▶ or Menu press while a volume button is already held can't be seen; it counts from the moment the volume button is let go. On Now Playing and with the screen off, holding ▶ or Menu alone counts as a hold when you let go, not while you are still holding, so a volume button pressed during a long hold still skips or moves through the song. Letting go of Menu while the volume button is still held can't be seen either; the preview jumps when the volume button comes up. Holding Menu alone opens Lyrics when you let go. In lists and menus the buttons work as before.
+Order matters: press ▶ or Menu first. The player reads ▶, Menu and the volume buttons on one line, and the volume buttons win, so a ▶ or Menu press while a volume button is already held can't be seen; it counts from the moment the volume button is let go. With their default actions, holding ▶ or Menu alone on Now Playing or with the screen off counts as a hold when you let go. That leaves time to press a volume button and start a chord. Letting go of Menu while the volume button is still held can't be seen either; the preview jumps when the volume button comes up. Holding Menu alone opens Lyrics when you let go. In lists and menus the buttons work as before.
 
 The Skip songs setting is gone: these gestures replace the hold, double-click and Play-click choices. Settings saved by earlier builds still load.
 
@@ -488,23 +500,23 @@ Recordings above 48 kHz always play at normal speed.
 
 ## Bluetooth headphones
 
-Settings → Connections → Bluetooth shows whether Bluetooth is on and which headphones are connected. Open it to turn Bluetooth on or off, connect, switch or pair headphones. The screen lists your headphones (the player remembers up to six, most recent first) with their state, a **Pair new device** row, and a hint for the selected row at the bottom.
+Settings → Connections → Bluetooth shows whether Bluetooth is on and which headphones are connected. Open it to turn Bluetooth on or off, connect, switch or pair headphones. Under **Saved** the screen lists your headphones (the player remembers up to six, most recent first) with their state, then a **Pair new device** row, and under **Nearby** the devices a search found that aren't saved yet. A hint for the selected row sits at the bottom. A device that doesn't send a name shows as the end of its address followed by "(unnamed)", such as "A4:3B (unnamed)", so two of them can be told apart. Turning Bluetooth off, or starting a new search, clears the Nearby list.
 
 **Pair new headphones:**
 
 1. Put the headphones in pairing mode.
-2. Select **Pair new device** and press ▶. The player searches and lists what it finds below that row.
+2. Select **Pair new device** and press ▶. The player searches and lists what it finds under **Nearby**.
 3. Select your headphones and press ▶. The row says "Connecting…", then the player shows "Connected to …".
 
-**Every day:** with Bluetooth on, the player connects to your most recent headphones by itself when it starts and whenever they come back in range. If a connection stalls, it resets and tries again within about 15 seconds. To switch to other remembered headphones, select them and press ▶. To disconnect, select the connected headphones and press ▶: they stay disconnected until you press ▶ on them again or restart the player. To forget headphones, hold ▶ on them.
+**Every day:** with Bluetooth on, the player connects to your most recent headphones by itself when it starts and whenever they come back in range. If a connection stalls, it resets and tries again within about 15 seconds. To switch to other remembered headphones, select them and press ▶. To disconnect, select the connected headphones and press ▶: they stay disconnected until you press ▶ on them again or restart the player. To forget headphones, hold ▶ on them: the player says "Forgot …" and removes them from the list. Forgotten headphones that try to connect again by themselves are turned away; to use them again, pair them with **Pair new device**.
 
-Music plays through the headphones whenever nothing is plugged into either jack.
+**Settings → Connections → Preferred output** chooses which headphones play when both are available. **Wired** is the default. **Bluetooth** keeps using the connected Bluetooth headphones even with a plug in either jack. When Bluetooth disconnects, playback continues through a wired jack the player already detected. The player checks for a newly inserted plug when playback pauses or Bluetooth disconnects.
 
-Bluetooth has its own volume, separate from the wired one. While Bluetooth headphones are connected and nothing is plugged into a jack, the volume keys and the volume on screen are the Bluetooth volume; otherwise they're the wired volume. Each stays where you left it, also after a restart. The Bluetooth volume starts at 56. Step 60 targets FiiO's Bluetooth loudness ceiling across the Gain settings, and headphone profiles don't limit or trim it. With Safe start volume on (Settings → Playback), the player lowers a Bluetooth volume above 56 to 56 each time headphones connect. If you updated from an earlier beta, your saved Bluetooth volume may still be 50, the earlier default, 10 steps below the top: raise it while connected. The player can't set your headphones' own volume, and headphone volume buttons that rely on a phone to set the volume, such as on the Soundcore P40i, do nothing on the player. To switch to wired headphones, pause, plug them in and press play: while music is going to Bluetooth the player can't see the jack. After you unplug, the next play goes back to Bluetooth.
+Bluetooth has its own volume, separate from the wired one. The volume keys and the volume on screen follow the chosen output. Each stays where you left it, also after a restart. The Bluetooth volume starts at 56. Step 60 targets FiiO's Bluetooth loudness ceiling across the Gain settings, and headphone profiles don't limit or trim it. With Safe start volume on (Settings → Playback), the player lowers a Bluetooth volume above 56 to 56 each time headphones connect. If you updated from an earlier beta, your saved Bluetooth volume may still be 50, the earlier default, 10 steps below the top: raise it while connected. The player can't set your headphones' own volume, and headphone volume buttons that rely on a phone to set the volume, such as on the Soundcore P40i, do nothing on the player. With **Wired** preferred, pause, plug in wired headphones, and press Play to switch. After you unplug, the next play goes back to Bluetooth.
 
-The headphones' controls work: pause, play and next/previous track, and taking them out of your ears pauses if they have in-ear detection. If they disconnect, for example when you walk out of range, playback pauses. When they come back, the player reconnects but stays paused: press ▶ to carry on.
+The headphones' controls work: pause, play and next/previous track, and taking them out of your ears pauses if they have in-ear detection. If they disconnect and no wired output is available, playback pauses. After they reconnect, press ▶ to resume if playback paused.
 
-With nothing connected for 30 seconds, Bluetooth switches itself off to save battery. You don't need to turn it back on: if music last played through Bluetooth, pressing ▶ wakes Bluetooth and shows "Connecting to …" with your most recent headphones' name; music starts as soon as they connect. The same happens when you turn the player on and press ▶ before your headphones have reconnected. If they don't connect within 10 seconds, the player stays paused and says so; press ▶ to try again, or plug headphones into a jack and the music plays there. Nothing plays out loud while it waits. The Bluetooth screen shows "Off to save battery · Play: reconnect" while Bluetooth is switched off this way; press ▶ there to reconnect.
+With nothing connected for 30 seconds, Bluetooth switches itself off to save battery. You don't need to turn it back on: if music last played through Bluetooth, pressing ▶ wakes Bluetooth and shows "Connecting to …" with your most recent headphones' name; music starts as soon as they connect. The same happens when you turn the player on and press ▶ before your headphones have reconnected. If they don't connect within 10 seconds, the player stays paused and says so; press ▶ to try again, or plug headphones into a jack and the music plays there. Nothing plays out loud while it waits. The Bluetooth screen shows "Off to save battery · Play: reconnect" while Bluetooth is switched off this way; press ▶ there to reconnect. On saved headphones the hint stays "Play connects · hold Play forgets": ▶ wakes Bluetooth and connects them, and holding ▶ forgets them.
 
 If a speaker or headphones stay silent when they connect while music is playing, the player starts their stream again once by itself; you shouldn't need to press play on the speaker. The Bluetooth icon near the battery is bright when connected and dim when enabled without a connection, even while the Bluetooth module rests to save power.
 
@@ -599,7 +611,9 @@ Browse the Theme Gallery under **Themes → Gallery** in Gnarlyr Companion, or m
 
 ## Changing the buttons
 
-Settings → Buttons assigns tap and hold actions independently for Vol+, Vol−, Play and Menu during playback. Its rows sit under two labels. Now Playing lists Vol+ tap, Vol+ hold, Vol− tap, Vol− hold, Play tap, Play hold, Menu tap and Menu hold, each with the action it performs now: by default Raise volume, Keep raising volume, Lower volume, Keep lowering volume, Play or pause, No action, Quick Settings and Lyrics. A row you have changed shows the new action followed by Custom, such as "Next track · Custom". Two rows that only explain follow: Hold Play + Vol skips a track and Hold Menu + Vol seeks. Every screen lists Menu hold everywhere and Headset Vol hold. In a button's list, Default keeps the normal action; Off ignores that action. A-B repeat sets the A–B marks (see [A–B repeat](#ab-repeat)). A hold counts after about 0.6 s; on Now Playing and with the screen off, a ▶ or Menu hold runs when you let go. Holding ▶ and then pressing a volume button always skips, and holding Menu and then pressing a volume button always moves through the song, whatever the volume button's own assignment; letting go of ▶ or Menu afterwards doesn't run its own tap or hold action. Reset buttons restores the normal actions. List navigation stays the same.
+Settings → Buttons assigns tap and hold actions independently for Vol+, Vol−, Play and Menu during playback. Its rows sit under two labels. Now Playing lists Vol+ tap, Vol+ hold, Vol− tap, Vol− hold, Play tap, Play hold, Menu tap and Menu hold, each with the action it performs now: by default Raise volume, Keep raising volume, Lower volume, Keep lowering volume, Play or pause, No action, Quick Settings and Lyrics. A row you have changed shows the new action followed by Custom, such as "Next track · Custom". Hold Play + Vol and Hold Menu + Vol each offer Default, Skip tracks, Seek, Volume and Off. The Play chord skips tracks by default and the Menu chord seeks. Every screen lists Menu hold everywhere and Headset Vol hold. In a button's list, Default keeps the normal action; Off ignores that action. A-B repeat sets the A–B marks (see [A–B repeat](#ab-repeat)). Seek forward and Rewind move 10 seconds at a time on Now Playing and with the screen off. A tap assignment moves once. A hold assignment starts about 0.6 s after you press the button and keeps seeking until you let go. Other ▶ and Menu hold assignments run on release in these two contexts. Chords use their own assignment on Now Playing and with the screen off. Vol+ goes forward or raises the volume and Vol− goes back or lowers it. Hold the volume button to keep adjusting volume or to seek farther. Letting go of ▶ or Menu after a chord leaves its separate tap and hold actions untouched. Reset buttons restores the normal actions. List navigation stays the same.
+
+**Cycle gain** switches from Low to Medium to High and back to Low. Each increase lowers the wired music and USB DAC volume settings by 3 dB before the gain rises. Returning to Low keeps those volumes. On Now Playing, a toast confirms the saved level or reports a change the player could not apply or save.
 
 Hold Power first, then press Vol+ for the next track or Vol− for the previous one, including while the keys are locked. With the cable in, Power and Vol+ is kept for recovery mode and doesn't skip. Release both keys before another shortcut. These shortcuts consume the Power gesture; holding Power alone retains its usual power-off action. Hold Play and Power to lock or unlock the buttons (see [Button lock](#button-lock)). With the cable in a computer, don't keep Power and Vol+ held: after 3 seconds the screen goes black and the player restarts into its recovery mode ([`device-recovery.md`](device-recovery.md)); unplug and press RST to leave it.
 
@@ -623,17 +637,37 @@ Open Up Next and hold Play on a song for its actions. Move it earlier or later, 
 
 ## Mixtapes
 
-Home → Mixtapes saves a queue as a named list. Save queue captures the current sequence; New mixtape starts an empty one. While naming, the volume buttons choose a character, Play adds it, Menu erases it and holding Play saves the name. A mixtape's actions play it, load it into Up Next for editing, replace its contents, rename it or delete it. Songs are matched by their paths and cue boundaries after a rescan.
+Home → Mixtapes saves a queue as a named list. Save queue captures the current sequence. **New mix** lets you start a playlist, cassette or MixCD. While naming, the volume buttons choose a character, Play adds it, Menu erases it and holding Play saves the name. A mixtape's actions play it, load it into Up Next for editing, replace its contents, rename it or delete it. Songs are matched by their paths and cue boundaries after a rescan.
+
+Open a saved plain mix and choose **Save as .m3u8** to create a playlist in the top folder of the drive that holds its tracks. The file keeps their order and repeats. Rescan the library to see it under Music → Playlists. Choose tracks from one drive per mix. If a playlist with that name already exists, rename the mix to save a separate file.
 
 ## Side A/B tapes
 
-Home → Mixtapes → **New two-sided mixtape** makes a C60 or C90 cassette: 30 or 45 minutes per side, with up to 64 songs on each side. Choose a length and name it with the usual naming controls.
+Under **New mix**, choose a C60 or C90 cassette for 30 or 45 minutes per side, with up to 64 songs on each side. Name it with the usual naming controls.
 
 Hold Play on a song in a Music list, choose **Add to mixtape**, choose your cassette and then **Side A** or **Side B**. Songs join the end of that side. Add at least one song to each side before playing. A side that is full refuses another song and keeps what you already saved.
 
 Open the tape for **Resume mixtape**, **Play Side A** or **Play Side B**. Resume mixtape carries on where the tape stopped while it is still the loaded queue; otherwise it starts Side A from the beginning. It plays in the saved order. Side A stops at its end and shows a cassette and offers to flip to Side B; press Play to flip, or Back to stay stopped. Side B stops at its end too; Play rewinds the tape to Side A. Repeat does not cross a side boundary. The player remembers the side, song and exact position across restarts, including a side waiting to be flipped.
 
 Rename and Delete work as for other mixtapes. To play a different queue, select another song or mixtape. Ordinary single-sided mixtapes keep their existing actions. A song that is hidden or no longer on the card is skipped when the tape plays (the player says "Some songs unavailable") and stays on the tape for when it is back. A side holding such a song takes no new songs until it is back; the other side still does. A tape with a side that has no song left says "Songs unavailable".
+
+## MixCDs
+
+Under **New mix**, choose **CD-R 74** or **CD-R 80**. The current song becomes
+track one. You can also start a disc from **Add to mixtape** on a song in Music.
+Each disc holds up to 99 tracks. Choose gapless
+Disc-At-Once playback or a two-second pause between tracks. The pause counts
+toward the selected disc's time limit. Finalizing locks the track list and
+gap option. Duplicate the disc to make an editable copy.
+
+Open the disc to play in order, shuffle, or scan the first ten seconds of
+each track. Intro Scan skips the pauses between previews. Press Play to
+keep listening to the current track and resume the disc's normal gap setting.
+Next and Previous skip immediately. The CD display shows the disc's track
+numbers, play modes and how much audio is buffered. In Quick Settings,
+**Time display** cycles through track elapsed, track remaining, disc elapsed
+and disc remaining. The countdown shows the time until the next track
+during a pregap.
 
 ## Status bar
 

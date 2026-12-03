@@ -14,12 +14,14 @@ enum {
     TYPE_CLASS_INTERFACE_IN = 0xA1,
     TYPE_CLASS_INTERFACE_OUT = 0x21,
     REQUEST_GET_STATUS = 0,
+    REQUEST_GET_REPORT = 1,
     REQUEST_CLEAR_FEATURE = 1,
     REQUEST_SET_FEATURE = 3,
     REQUEST_SET_ADDRESS = 5,
     REQUEST_GET_DESCRIPTOR = 6,
     REQUEST_GET_CONFIGURATION = 8,
     REQUEST_SET_CONFIGURATION = 9,
+    REQUEST_SET_REPORT = 9,
     REQUEST_GET_INTERFACE = 10,
     REQUEST_SET_INTERFACE = 11,
     REQUEST_MSC_GET_MAX_LUN = 0xFE,
@@ -29,10 +31,18 @@ enum {
     DESCRIPTOR_STRING = 3,
     DESCRIPTOR_DEVICE_QUALIFIER = 6,
     DESCRIPTOR_OTHER_SPEED_CONFIGURATION = 7,
+    DESCRIPTOR_HID = 0x21,
+    DESCRIPTOR_HID_REPORT = 0x22,
     CONFIGURATION_TYPE_OFFSET = 1,
+    CONFIGURATION_LENGTH_OFFSET = 2,
+    CONFIGURATION_INTERFACES_OFFSET = 4,
     BULK_IN_PACKET_OFFSET = 22,
     BULK_OUT_PACKET_OFFSET = 29,
     FEATURE_ENDPOINT_HALT = 0,
+    PREVIEW_FEATURE_REPORT = 0x0300,
+    PREVIEW_HID_OFFSET = 9,
+    PREVIEW_HID_BYTES = 9,
+    PREVIEW_HS_INTERVAL = 7,
     ENGLISH_LANGID = 0x0409,
     STRING_SERIAL = 3,
     PRODUCT_BYTES = 2 + 2 * (sizeof FIRMWARE_USB_NAME - 1),
@@ -78,6 +88,44 @@ static const uint8_t CONFIGURATION_DESCRIPTOR[] = {
     0,
     0,
 };
+
+static const uint8_t PREVIEW_REPORT[] = {
+    0x06, 0x5A, 0xFF, 0x09, 1,    0xA1, 1,    0x15,
+    0,    0x26, 0xFF, 0,    0x75, 8,    0x95, USB_PREVIEW_REPORT_BYTES,
+    0x09, 2,    0xB1, 2,    0xC0,
+};
+
+static const uint8_t PREVIEW_INTERFACE[] = {
+    9,
+    4,
+    USB_PREVIEW_INTERFACE,
+    0,
+    1,
+    3,
+    0,
+    0,
+    0,
+    PREVIEW_HID_BYTES,
+    DESCRIPTOR_HID,
+    0x11,
+    1,
+    0,
+    1,
+    DESCRIPTOR_HID_REPORT,
+    sizeof PREVIEW_REPORT,
+    0,
+    7,
+    5,
+    USB_PREVIEW_ENDPOINT,
+    3,
+    USB_PREVIEW_REPORT_BYTES,
+    0,
+    8,
+};
+
+_Static_assert(USB_CONFIGURATION_LENGTH + sizeof PREVIEW_INTERFACE ==
+                   USB_PREVIEW_CONFIGURATION_LENGTH,
+               "the storage preview descriptors fit the reply");
 
 static const uint8_t DEVICE_QUALIFIER[] = {10, 6, 0x00, 0x02, 0x00, 0x00, 0x00, USB_PACKET_SIZE,
                                            1,  0};
@@ -167,7 +215,19 @@ static UsbReply configuration(UsbDevice *device, uint8_t type, UsbSpeed speed, U
     reply[CONFIGURATION_TYPE_OFFSET] = type;
     bytes_put_le16(reply + BULK_IN_PACKET_OFFSET, packet_size(speed));
     bytes_put_le16(reply + BULK_OUT_PACKET_OFFSET, packet_size(speed));
-    return data(reply, sizeof CONFIGURATION_DESCRIPTOR, setup.length);
+    uint16_t length = sizeof CONFIGURATION_DESCRIPTOR;
+    if (device->preview.baseline != 0) {
+        for (size_t index = 0; index < sizeof PREVIEW_INTERFACE; index++) {
+            reply[length + index] = PREVIEW_INTERFACE[index];
+        }
+        length += sizeof PREVIEW_INTERFACE;
+        if (speed == USB_SPEED_HIGH) {
+            reply[length - 1] = PREVIEW_HS_INTERVAL;
+        }
+        reply[CONFIGURATION_LENGTH_OFFSET] = (uint8_t)length;
+        reply[CONFIGURATION_INTERFACES_OFFSET] = 2;
+    }
+    return data(reply, length, setup.length);
 }
 
 static UsbSpeed other_speed(UsbSpeed speed)
@@ -222,12 +282,38 @@ static UsbReply set_configuration(UsbDevice *device, uint16_t value)
         return stall();
     }
     device->configuration = (uint8_t)value;
+    usb_preview_cancel(&device->preview);
     return status(USB_ACTION_CONFIGURE, value);
 }
 
 static bool halt_endpoint(uint16_t index)
 {
     return index == USB_ENDPOINT_BULK_IN || index == USB_ENDPOINT_BULK_OUT || index == 0x82;
+}
+
+static bool preview_interface(const UsbDevice *device, UsbSetup setup)
+{
+    return device->preview.baseline != 0 && setup.index == USB_PREVIEW_INTERFACE;
+}
+
+static UsbReply preview_descriptor(UsbDevice *device, UsbSetup setup)
+{
+    if (!preview_interface(device, setup)) {
+        return stall();
+    }
+    if (setup.value == DESCRIPTOR_HID << 8) {
+        return data(PREVIEW_INTERFACE + PREVIEW_HID_OFFSET, PREVIEW_HID_BYTES, setup.length);
+    }
+    if (setup.value == DESCRIPTOR_HID_REPORT << 8) {
+        return data(PREVIEW_REPORT, sizeof PREVIEW_REPORT, setup.length);
+    }
+    return stall();
+}
+
+static bool preview_report(const UsbDevice *device, UsbSetup setup)
+{
+    return device->configuration == 1 && preview_interface(device, setup) &&
+           setup.value == PREVIEW_FEATURE_REPORT && setup.length == USB_PREVIEW_REPORT_BYTES;
 }
 
 static bool status_target(UsbSetup setup)
@@ -243,15 +329,19 @@ static UsbReply standard_in(UsbDevice *device, UsbSetup setup)
 {
     switch (setup.request) {
     case REQUEST_GET_DESCRIPTOR:
-        return setup.request_type == TYPE_STANDARD_DEVICE_IN ? descriptor(device, setup) : stall();
+        return setup.request_type == TYPE_STANDARD_DEVICE_IN ? descriptor(device, setup)
+               : setup.request_type == TYPE_STANDARD_INTERFACE_IN
+                   ? preview_descriptor(device, setup)
+                   : stall();
     case REQUEST_GET_CONFIGURATION:
         return setup.request_type == TYPE_STANDARD_DEVICE_IN && setup.index == 0 &&
                        setup.value == 0 && setup.length == 1
                    ? one_byte(device, device->configuration, setup)
                    : stall();
     case REQUEST_GET_INTERFACE:
-        return setup.request_type == TYPE_STANDARD_INTERFACE_IN && setup.index == 0 &&
-                       setup.value == 0 && setup.length == 1
+        return setup.request_type == TYPE_STANDARD_INTERFACE_IN &&
+                       (setup.index == 0 || preview_interface(device, setup)) && setup.value == 0 &&
+                       setup.length == 1
                    ? one_byte(device, 0, setup)
                    : stall();
     case REQUEST_GET_STATUS:
@@ -279,8 +369,8 @@ static UsbReply standard_out(UsbDevice *device, UsbSetup setup)
                    ? set_configuration(device, setup.value)
                    : stall();
     case REQUEST_SET_INTERFACE:
-        return setup.request_type == TYPE_STANDARD_INTERFACE_OUT && setup.index == 0 &&
-                       setup.value == 0
+        return setup.request_type == TYPE_STANDARD_INTERFACE_OUT &&
+                       (setup.index == 0 || preview_interface(device, setup)) && setup.value == 0
                    ? status(USB_ACTION_NONE, 0)
                    : stall();
     case REQUEST_CLEAR_FEATURE:
@@ -308,11 +398,18 @@ UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
     case TYPE_STANDARD_ENDPOINT_OUT:
         return standard_out(device, setup);
     case TYPE_CLASS_INTERFACE_IN:
+        if (setup.request == REQUEST_GET_REPORT && preview_report(device, setup)) {
+            usb_preview_report(&device->preview, device->scratch);
+            return data(device->scratch, USB_PREVIEW_REPORT_BYTES, setup.length);
+        }
         return setup.request == REQUEST_MSC_GET_MAX_LUN && setup.value == 0 && setup.index == 0 &&
                        setup.length == 1 && device->lun_count != 0
                    ? one_byte(device, (uint8_t)(device->lun_count - 1), setup)
                    : stall();
     case TYPE_CLASS_INTERFACE_OUT:
+        if (setup.request == REQUEST_SET_REPORT && preview_report(device, setup)) {
+            return (UsbReply){.kind = USB_REPLY_RECEIVE, .length = USB_PREVIEW_REPORT_BYTES};
+        }
         return setup.request == REQUEST_MSC_RESET && setup.value == 0 && setup.index == 0 &&
                        setup.length == 0 && device->lun_count != 0
                    ? status(USB_ACTION_MSC_RESET, 0)
@@ -320,6 +417,16 @@ UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
     default:
         return stall();
     }
+}
+
+UsbReply usb_device_receive(UsbDevice *device, UsbSetup setup, const uint8_t *bytes,
+                            uint16_t length, uint32_t now)
+{
+    bool accepted = setup.request_type == TYPE_CLASS_INTERFACE_OUT &&
+                    setup.request == REQUEST_SET_REPORT && preview_report(device, setup) &&
+                    length == USB_PREVIEW_REPORT_BYTES &&
+                    usb_preview_request(&device->preview, bytes, now);
+    return accepted ? status(USB_ACTION_NONE, 0) : stall();
 }
 
 void usb_device_allow_high_speed(UsbDevice *device, bool allowed)

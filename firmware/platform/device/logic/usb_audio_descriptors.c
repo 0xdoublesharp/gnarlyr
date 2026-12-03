@@ -46,7 +46,7 @@ static const uint8_t FULL_CONFIGURATION[] = {
 #define STREAM_FORMAT(alt, width, packet)                                                          \
     9, 4, 1, alt, 2, 1, 2, 0x20, 0, 16, 0x24, 1, 1, 0, 1, 1, 0, 0, 0, 2, 3, 0, 0, 0, 0, 6, 0x24,   \
         2, 1, width, width * 8, 7, 5, 0x01, 0x05, packet, 0, 1, 8, 0x25, 1, 0, 0, 0, 0, 0, 7, 5,   \
-        0x81, 0x11, 4, 0, 1
+        0x81, 0x11, 4, 0, 4
 
 static const uint8_t HIGH_CONFIGURATION[] = {9,
                                              2,
