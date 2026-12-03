@@ -145,9 +145,14 @@ class EchoImageTest(EchoImageHarness):
         machine = rig.machine
         rig.open_songs()
         started = rig.play_song(1)
+        self.assertTrue(self.backlight_lit(machine))
+        coast = len(machine.coast_log)
+        machine.power_key_released_at_ms = machine.milliseconds() + 150
         self.assertEqual("condition met", machine.run(
-            until=lambda: rig.audio.rate == 32000 and machine.coast_log[-1][1] == 2,
+            until=lambda: len(machine.coast_log) > coast and machine.coast_log[-1][1] == 2,
             until_ms=machine.milliseconds() + 5000))
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertEqual(32000, rig.audio.rate)
         rig.run_for(1500)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)
@@ -169,8 +174,11 @@ class EchoImageTest(EchoImageHarness):
         rig.play_song(1)
         rig.run_for(500)
         self.assertEqual(32000, rig.audio.rate)
+        self.assertTrue(self.backlight_lit(machine))
         playing_since = machine.milliseconds()
+        machine.power_key_released_at_ms = playing_since + 150
         rig.run_for(2000)
+        self.assertFalse(self.backlight_lit(machine))
         self.assertEqual([], [entry for entry in machine.coast_log
                               if entry[0] >= playing_since and entry[1] == 2])
         self.assertEqual(200_000_000, machine.core_hz)
