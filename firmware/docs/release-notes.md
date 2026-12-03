@@ -4,7 +4,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.0-rc.1 (release candidate)
 
-- **Eject from the Echo.** With [Companion 1.0.0-rc.1](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-rc.1) open on macOS, hold Back for about a second. The player waits for the Mac to eject the microSD card and then internal storage. If it is still waiting after 15 seconds, the connected USB storage screen returns. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **Eject from the Echo.** With [Companion 1.0.0-rc.1](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-rc.1) open on macOS, hold Back for about a second. The player shows **Disconnecting…** while the Mac ejects the microSD card and then internal storage. If the drives are still mounted after 15 seconds, it shows **Eject on computer**. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
 - **USB power.** A temporary **Run from USB power** choice survives unrelated settings changes. The plug icon replaces the battery percentage while USB power is running the player with charging off. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
 - **Large libraries.** A rescan on the player can expand the library index. It keeps the previous index when there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
 - **Artwork.** Now Playing scales covers smoothly and keeps them square. Theme artwork is fitted to the Echo display, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)

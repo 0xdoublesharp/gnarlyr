@@ -354,6 +354,9 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
     if (scene->waiting_for_eject) {
         CHECK(saw_start(i18n_text(STR_USB_EJECT_FIRST)));
         CHECK(saw(i18n_text(STR_USB_CARD)));
+    } else if (scene->state == USB_SCENE_WAITING) {
+        CHECK(saw_start(i18n_text(STR_USB_STATE_LEAVING)));
+        CHECK(!saw_start(i18n_text(STR_USB_EJECT_FIRST)));
     }
     if (variant->scene.state == USB_SCENE_DAC_PLAYING && variant->scene.menu == NULL && overview) {
         CHECK(saw(i18n_text(STR_PLAYING)));

@@ -434,6 +434,8 @@ class EchoImageTest(EchoImageHarness):
 
 
     def test_player_eject_times_out_and_retries_until_both_drives_are_ejected(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
         from echo_emulator.emmc import SdCard, SparseDisk
         from echo_emulator.fat_volume import Fat32Volume
         from echo_emulator.usb_storage_host import ScsiHost
@@ -463,15 +465,28 @@ class EchoImageTest(EchoImageHarness):
                                       bytes((kind, 0, 0, request)))
 
         status(1)
+        shown = set()
+        machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
+        disconnecting = string_id("STR_USB_STATE_LEAVING")
+        eject_on_computer = string_id("STR_USB_EJECT_FIRST")
         pressed = self.hold_back(machine, LEAVE_FORCE_HOLD_MS)
         machine.run(until_ms=pressed + LEAVE_FORCE_HOLD_MS + 300)
         status(2, 1)
+        self.assertIn(disconnecting, shown)
+        self.assertNotIn(eject_on_computer, shown)
         self.assertTrue(scsi.until_ready(CARD_LUN))
         machine.run(until_ms=pressed + LEAVE_HOLD_MS + CARD_LEFT_MOUNTED_MS + 300)
         status(1)
+        self.assertIn(eject_on_computer, shown)
         self.assertTrue(scsi.until_ready(0))
         self.assertTrue(scsi.until_ready(CARD_LUN))
         self.assertNotIn("usb_session_storage_changed", machine.reached)
+
+        shown.clear()
+        tapped = self.hold_back(machine, BACK_TAP_MS)
+        machine.run(until_ms=tapped + BACK_TAP_MS + 300)
+        self.assertIn(string_id("STR_USB_STATE_CONNECTED"), shown)
+        status(1)
 
         pressed = self.hold_back(machine, LEAVE_HOLD_MS)
         machine.run(until_ms=pressed + LEAVE_HOLD_MS + 300)
@@ -497,17 +512,18 @@ class EchoImageTest(EchoImageHarness):
         session, machine, state, applied, removed = self.staying_storage_session(quiet=False)
         shown = set()
         machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
-        warning = string_id("STR_USB_EJECT_FIRST")
+        disconnecting = string_id("STR_USB_STATE_LEAVING")
         connected = string_id("STR_USB_STATE_CONNECTED")
         pressed = self.hold_back(machine, LEAVE_HOLD_MS)
         released = pressed + LEAVE_HOLD_MS
-        self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released),
-                         "condition met", "Holding Back should show the eject warning")
+        self.assertEqual(machine.run(until=lambda: disconnecting in shown, until_ms=released + 300),
+                         "condition met", "Holding Back should show that it is disconnecting")
         shown.clear()
-        self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released + 500),
-                         "condition met", "Releasing Back should leave the warning on screen")
+        self.assertEqual(machine.run(until=lambda: disconnecting in shown, until_ms=released + 600),
+                         "condition met", "Releasing Back should leave the eject attempt on screen")
         machine.run(until_ms=released + 3000)
         self.assertIn(string_id("STR_USB_WAITING_HINT"), shown)
+        self.assertNotIn(string_id("STR_USB_EJECT_FIRST"), shown)
         self.assertNotIn(connected, shown)
         self.assertEqual(removed, [])
         self.assertNotIn("usb_session_storage_changed", machine.reached)

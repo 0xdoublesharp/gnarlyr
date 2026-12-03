@@ -36,12 +36,16 @@ static void the_first_hold_times_out_and_leaves_mounted_drives_connected(void)
     now.now_ms = USB_LEAVE_HOLD_MS + USB_LEAVE_WAIT_MS - 1;
     CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
     now.now_ms++;
-    CHECK_EQUAL(USB_LEAVE_SERVING, usb_leave_step(&leave, now));
+    CHECK_EQUAL(USB_LEAVE_TIMED_OUT, usb_leave_step(&leave, now));
+    usb_leave_key(&leave, false, now.now_ms);
     now.now_ms += USB_LEAVE_HOLD_MS;
+    CHECK_EQUAL(USB_LEAVE_TIMED_OUT, usb_leave_step(&leave, now));
+    usb_leave_key(&leave, true, now.now_ms);
+    usb_leave_key(&leave, false, ++now.now_ms);
     CHECK_EQUAL(USB_LEAVE_SERVING, usb_leave_step(&leave, now));
 }
 
-static void tapping_back_dismisses_the_mounted_drive_warning(void)
+static void tapping_back_cancels_the_eject_request(void)
 {
     leave = (UsbLeave){0};
     usb_leave_key(&leave, true, 0);
@@ -146,7 +150,7 @@ int main(void)
         TEST_CASE(a_short_press_of_back_keeps_serving),
         TEST_CASE(holding_back_while_the_host_is_quiet_removes_the_media),
         TEST_CASE(the_first_hold_times_out_and_leaves_mounted_drives_connected),
-        TEST_CASE(tapping_back_dismisses_the_mounted_drive_warning),
+        TEST_CASE(tapping_back_cancels_the_eject_request),
         TEST_CASE(after_the_grace_period_the_session_ends_as_an_eject),
         TEST_CASE(a_host_that_keeps_reading_cannot_hold_the_grace_period_open),
         TEST_CASE(holding_back_while_the_host_writes_waits_for_it_to_finish),

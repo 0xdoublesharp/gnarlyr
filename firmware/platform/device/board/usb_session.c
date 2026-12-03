@@ -314,7 +314,7 @@ static uint8_t drive_state(uint8_t lun)
 
 static uint8_t traffic_state(UsbLeaveState state, uint32_t now_ms)
 {
-    if (state == USB_LEAVE_WAITING) {
+    if (state == USB_LEAVE_WAITING || state == USB_LEAVE_TIMED_OUT) {
         return USB_SCENE_WAITING;
     }
     if (state != USB_LEAVE_SERVING) {
@@ -346,7 +346,7 @@ static bool scene_follow(UsbLeaveState state, uint32_t now_ms)
     bool previous_fallback = scene->fell_back;
     scene->state = traffic_state(state, now_ms);
     scene->holding = usb_leave_forcing(&leave);
-    scene->waiting_for_eject = state == USB_LEAVE_WAITING && msc_left_mounted(&msc) != 0;
+    scene->waiting_for_eject = state == USB_LEAVE_TIMED_OUT;
     scene->nudge = scene->nudge && traffic(scene->state);
     scene->high_speed = port->device.speed == USB_SPEED_HIGH;
     scene->fell_back = shared->high_speed_failed;

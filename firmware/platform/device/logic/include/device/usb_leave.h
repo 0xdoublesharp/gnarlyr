@@ -13,6 +13,7 @@ enum {
 typedef enum UsbLeaveState {
     USB_LEAVE_SERVING,
     USB_LEAVE_WAITING,
+    USB_LEAVE_TIMED_OUT,
     USB_LEAVE_REMOVING,
     USB_LEAVE_EJECTED,
     USB_LEAVE_FORCED

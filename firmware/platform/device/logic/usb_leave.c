@@ -12,6 +12,9 @@ static void enter(UsbLeave *leave, UsbLeaveState state, uint32_t now_ms)
 CORE_SEAM void usb_leave_key(UsbLeave *leave, bool pressed, uint32_t now_ms)
 {
     if (pressed) {
+        if (leave->state == USB_LEAVE_TIMED_OUT) {
+            enter(leave, USB_LEAVE_SERVING, now_ms);
+        }
         leave->pressed_ms = now_ms;
     } else if (leave->holding && leave->state == USB_LEAVE_WAITING &&
                !deadline_elapsed(now_ms, leave->pressed_ms, USB_LEAVE_HOLD_MS)) {
@@ -50,7 +53,7 @@ static void waiting(UsbLeave *leave, UsbLeaveNow now)
         enter(leave, USB_LEAVE_REMOVING, now.now_ms);
     } else if (deadline_elapsed(now.now_ms, leave->since_ms, USB_LEAVE_WAIT_MS)) {
         leave->holding = false;
-        enter(leave, USB_LEAVE_SERVING, now.now_ms);
+        enter(leave, USB_LEAVE_TIMED_OUT, now.now_ms);
     } else if (usb_leave_forcing(leave) &&
                deadline_elapsed(now.now_ms, leave->pressed_ms, USB_LEAVE_FORCE_MS)) {
         enter(leave, USB_LEAVE_FORCED, now.now_ms);
