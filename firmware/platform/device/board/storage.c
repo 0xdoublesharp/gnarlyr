@@ -182,8 +182,8 @@ static HalReserveResult reserve_result(FatReserveResult result)
     return HAL_RESERVE_FAILED;
 }
 
-CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path, uint32_t size,
-                                             bool grow)
+CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path,
+                                             const FatReserveRequest *request)
 {
     if (target == NULL) {
         return HAL_RESERVE_FAILED;
@@ -191,22 +191,28 @@ CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path
     card_device = target->device;
     target->device.read = read_and_beat;
     board_start_record_step(HAL_START_STEP_CARD_WRITE);
-    FatReserveResult result = grow ? fat_grow(target, path, size) : fat_reserve(target, path, size);
+    FatReserveResult result = fat_reserve_request(target, path, request);
     board_start_record_step_done();
     target->device = card_device;
     return reserve_result(result);
 }
 
-CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+CORE_COLD HalReserveResult hal_file_publish(const char *path, uint32_t size,
+                                            const FileSource *source)
 {
     FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, size, false);
+    return reserve_in(target, path, &(FatReserveRequest){.size = size, .source = source});
 }
 
 CORE_COLD HalReserveResult hal_file_grow(const char *path, uint32_t size)
 {
     FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, size, true);
+    return reserve_in(target, path, &(FatReserveRequest){.size = size, .grow = true});
+}
+
+CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+{
+    return hal_file_publish(path, size, NULL);
 }
 
 CORE_COLD bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
@@ -230,7 +236,7 @@ CORE_COLD bool hal_internal_file_write_at(const char *path, uint32_t offset, con
 
 CORE_COLD HalReserveResult hal_internal_file_reserve(const char *path, uint32_t size)
 {
-    return reserve_in(player_volume(), path, size, false);
+    return reserve_in(player_volume(), path, &(FatReserveRequest){.size = size});
 }
 
 CORE_SEAM CORE_COLD void storage_reset(void)

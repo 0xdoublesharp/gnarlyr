@@ -14,8 +14,8 @@
 
 static const char CHARACTERS[] =
     " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!&()";
-static const StringId ACTIONS[] = {STR_PLAY, STR_EDIT_IN_UP_NEXT, STR_REPLACE_QUEUE, STR_RENAME,
-                                   STR_DELETE};
+static const StringId ACTIONS[] = {STR_PLAY,   STR_EDIT_IN_UP_NEXT, STR_REPLACE_QUEUE,
+                                   STR_RENAME, STR_DELETE,          STR_SAVE_M3U8};
 static const StringId FORMATS[] = {STR_MIX_PLAIN, STR_TAPE_C60, STR_TAPE_C90, STR_DISC_CD74,
                                    STR_DISC_CD80};
 static const StringId FORMAT_DETAILS[] = {STR_MIX_PLAIN, STR_TAPE_30, STR_TAPE_45, STR_DISC_TIME74,
@@ -55,7 +55,7 @@ static int row_count(const void *context)
     case MIXTAPE_FORMAT:
         return ui->adding ? 4 : 5;
     case MIXTAPE_ACTIONS:
-        return mix_is_disc(ui->slot) ? (finalized(ui) ? 6 : 7) : 5;
+        return mix_is_disc(ui->slot) ? (finalized(ui) ? 6 : 7) : ui->side_minutes == 0 ? 6 : 5;
     default:
         return ui->count + (ui->mode == MIXTAPE_PICK ? 1 : 2);
     }
@@ -274,6 +274,7 @@ static void load_mix(MixtapeUi *ui, uint8_t purpose, bool playback)
     ui->purpose = purpose;
     ui->loading = playback;
     if (!mixtape_ui_load(ui)) {
+        ui->purpose = MIX_DISC_PLAY;
         mixtape_ui_message(ui,
                            i18n_text(ui->adding ? STR_TAPE_ADD_FAILED : STR_MIXTAPE_OPEN_FAILED));
     }
@@ -348,6 +349,8 @@ static ScreenAction select_action(MixtapeUi *ui, int index)
     } else if (index == 3) {
         ui->renaming = true;
         enter_mode(ui, MIXTAPE_NAME);
+    } else if (index == 5) {
+        load_mix(ui, MIX_EXPORT_PLAYLIST, false);
     } else {
         enter_mode(ui, MIXTAPE_CONFIRM_DELETE);
     }
@@ -620,13 +623,14 @@ static void draw(void *context, Canvas *canvas)
     const MixtapeUi *ui = context;
     if (mixtape_ui_busy(ui)) {
         MessageScreen message;
-        Screen *screen = message_screen_init(
-            &message,
-            (MessageConfig){.title = ui->stage >= MIXTAPE_OPEN ? i18n_text(STR_OPENING_MIXTAPE)
-                                                               : i18n_text(STR_SAVING_MIXTAPE),
-                            .message = i18n_text(STR_BACK_CANCELS),
-                            .theme = ui->config.theme,
-                            .motion = ui->config.motion});
+        StringId title = ui->purpose == MIX_EXPORT_PLAYLIST ? STR_SAVING_PLAYLIST
+                         : ui->stage >= MIXTAPE_OPEN        ? STR_OPENING_MIXTAPE
+                                                            : STR_SAVING_MIXTAPE;
+        Screen *screen =
+            message_screen_init(&message, (MessageConfig){.title = i18n_text(title),
+                                                          .message = i18n_text(STR_BACK_CANCELS),
+                                                          .theme = ui->config.theme,
+                                                          .motion = ui->config.motion});
         screen->draw(screen->context, canvas);
         return;
     }

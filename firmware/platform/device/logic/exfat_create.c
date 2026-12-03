@@ -581,8 +581,7 @@ FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
     created->count = count;
     uint8_t entries[MAXIMUM_SET_ENTRIES * ENTRY_SIZE];
     build_set(entries, entry, &created->file, length);
-    bool written =
-        fat_clear_file_sectors(volume, &created->file, fat_new_cleared_sectors(volume, entry)) &&
-        write_set(volume, &parent->file, slot.slot, entries, count);
+    bool written = fat_prepare_contents(volume, &created->file, entry) &&
+                   write_set(volume, &parent->file, slot.slot, entries, count);
     return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }

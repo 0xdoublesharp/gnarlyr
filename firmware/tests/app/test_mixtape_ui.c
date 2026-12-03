@@ -6,6 +6,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "gfx/text.h"
+#include "library/playlist_reader.h"
 #include "mixtape_ui.h"
 #include "mixtape_ui_private.h"
 
@@ -108,6 +109,117 @@ static void saved_mixtapes_load_as_editable_queues_and_resume_after_restart(void
     CHECK_EQUAL(0, player.track);
     CHECK_EQUAL(2, player.queue.count);
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
+}
+
+static void a_saved_mix_can_create_a_playlist_without_replacing_the_current_queue(void)
+{
+    save_album();
+    open_ui();
+    choose(2);
+    CHECK_EQUAL(6, ui.model.count(ui.model.context));
+    choose(5);
+    finish();
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes("/Mixtape 1.m3u8", &size);
+    CHECK(bytes != NULL && size > 8 && memcmp(bytes, "#EXTM3U\n", 8) == 0);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
+}
+
+static bool export_identity(void *context, uint16_t index, MixIdentity *identity)
+{
+    *identity = ((MixIdentity *)context)[index];
+    return true;
+}
+
+static void open_export_fixture(const char *name, MixIdentity *tracks, uint16_t count)
+{
+    reset();
+    MixtapeChange change = {
+        .operation = MIXTAPE_SAVE, .name = name, .source = {export_identity, tracks, count}};
+    CHECK(mixtape_store_change(&ui.store, change));
+    StoreResult result;
+    do {
+        result = mixtape_store_step(&ui.store);
+    } while (result == STORE_WORKING);
+    CHECK_EQUAL(STORE_DONE, result);
+    open_ui();
+    choose(2);
+}
+
+static bool read_playlist(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    return hal_file_read(*(HalFile *)context, offset, bytes, length);
+}
+
+static void playlist_export_keeps_unicode_order_repeats_and_cue_starts(void)
+{
+    const MixIdentity phrase[] = {{.path = "Music/Caf\xc3\xa9.flac", .end_ms = 1200},
+                                  {.path = "#Encore.flac", .start_ms = 400},
+                                  {.path = "Music/Caf\xc3\xa9.flac", .start_ms = 1200}};
+    MixIdentity tracks[18];
+    for (int index = 0; index < 18; index++) {
+        tracks[index] = phrase[index % 3];
+    }
+    open_export_fixture("Evening", tracks, 18);
+    choose(5);
+    finish();
+    CHECK(strcmp(toast.text, "Playlist saved") == 0);
+    HalFile file;
+    CHECK(hal_file_open(&file, "/Evening.m3u8"));
+    CHECK(file.size > PLAYLIST_CHUNK);
+    PlaylistReader reader;
+    CHECK(playlist_reader_open(&reader, (ByteSource){read_playlist, &file}, file.size));
+    for (int index = 0; index < 18; index++) {
+        char entry[PLAYLIST_ENTRY_CAPACITY];
+        CHECK(playlist_reader_next(&reader, entry, sizeof entry));
+        CHECK(strncmp(entry, "./", 2) == 0);
+        CHECK(strcmp(entry + 2, tracks[index].path) == 0);
+        CHECK_EQUAL(tracks[index].start_ms, reader.start_ms);
+    }
+    char last[PLAYLIST_ENTRY_CAPACITY];
+    CHECK(!playlist_reader_next(&reader, last, sizeof last));
+    hal_file_close(&file);
+}
+
+static void playlist_export_routes_internal_paths_and_refuses_mixed_drives(void)
+{
+    MixIdentity tracks[] = {{.path = "\"/Music/Echo.flac"}, {.path = "Music/Card.flac"}};
+    open_export_fixture("Internal", tracks, 1);
+    fake_hal_set_combined(true);
+    choose(5);
+    finish();
+    static const char expected[] = "#EXTM3U\n./Music/Echo.flac\n";
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes("/\"/Internal.m3u8", &size);
+    CHECK(bytes != NULL && size == sizeof expected - 1 && memcmp(bytes, expected, size) == 0);
+    open_export_fixture("Both", tracks, 2);
+    fake_hal_set_combined(true);
+    choose(5);
+    finish();
+    CHECK(strcmp(toast.text, "Mix uses both drives") == 0);
+    CHECK(fake_hal_file_bytes("/\"/Both.m3u8", &size) == NULL);
+    CHECK(fake_hal_file_bytes("/Both.m3u8", &size) == NULL);
+}
+
+static void playlist_export_preserves_existing_files_and_reports_write_failure(void)
+{
+    MixIdentity track = {.path = "Music/Track.flac"};
+    static const uint8_t existing[] = "#EXTM3U\n./Other.flac\n";
+    open_export_fixture("Existing", &track, 1);
+    fake_hal_add_file("/Existing.m3u8", existing, sizeof existing - 1);
+    choose(5);
+    finish();
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes("/Existing.m3u8", &size);
+    CHECK(bytes != NULL && size == sizeof existing - 1 && memcmp(bytes, existing, size) == 0);
+    CHECK(strcmp(toast.text, "Playlist file exists") == 0);
+    open_export_fixture("Failed", &track, 1);
+    fake_hal_fail_file_writes("/Failed.m3u8");
+    choose(5);
+    finish();
+    CHECK(strcmp(toast.text, "Couldn't save playlist") == 0);
+    CHECK(fake_hal_file_bytes("/Failed.m3u8", &size) == NULL);
 }
 
 static void edit_opens_up_next_and_keeps_the_new_queue_paused(void)
@@ -651,6 +763,10 @@ int main(void)
         TEST_CASE(invalid_slots_and_busy_stores_refuse_new_work),
         TEST_CASE(a_long_name_keeps_its_tail_visible_without_cutting_a_character),
         TEST_CASE(saved_mixtapes_load_as_editable_queues_and_resume_after_restart),
+        TEST_CASE(a_saved_mix_can_create_a_playlist_without_replacing_the_current_queue),
+        TEST_CASE(playlist_export_keeps_unicode_order_repeats_and_cue_starts),
+        TEST_CASE(playlist_export_routes_internal_paths_and_refuses_mixed_drives),
+        TEST_CASE(playlist_export_preserves_existing_files_and_reports_write_failure),
         TEST_CASE(edit_opens_up_next_and_keeps_the_new_queue_paused),
         TEST_CASE(a_failed_root_commit_preserves_the_old_queue_and_releases_scratch),
         TEST_CASE(cancelling_a_load_resumes_the_old_track_at_its_position),

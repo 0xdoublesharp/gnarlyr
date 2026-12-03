@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mixtape_export.h"
 #include "mixtape_store.h"
 #include "playback/mix_resolve.h"
 #include "player.h"
@@ -25,6 +26,7 @@ typedef struct MixtapeUi {
     Screen screen;
     MixtapeUiConfig config;
     MixtapeStore store;
+    MixtapeExport playlist;
     MixResolve resolver;
     TrackOrder pending;
     TrackOrderJob writer;

@@ -296,6 +296,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_mountable
     fat_delete
     hal_file_reserve
+    hal_file_publish
     footer_hints_height
     footer_hints_draw
     label_draw
@@ -885,8 +886,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(module STREQUAL "reserve")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
         target_compile_definitions(${module_target}_objects PRIVATE
-            fat_reserve=storage_reserve_run
-            fat_grow=storage_reserve_grow
+            fat_reserve=storage_reserve_empty_run
+            fat_reserve_request=storage_reserve_run
             fat_mount=storage_mount_run
             fat_mountable_with=storage_mountable_run
             fat_delete=storage_delete_run

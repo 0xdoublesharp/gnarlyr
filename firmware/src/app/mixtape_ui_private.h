@@ -19,14 +19,16 @@ enum {
     MIX_DISC_INTRO_PLAY,
     MIX_DISC_BURN,
     MIX_DISC_COPY,
-    MIX_DISC_EDIT_GAPS
+    MIX_DISC_EDIT_GAPS,
+    MIX_EXPORT_PLAYLIST
 };
 enum {
     MIXTAPE_SNAPSHOT = 1,
     MIXTAPE_STORE,
     MIXTAPE_OPEN,
     MIXTAPE_RESOLVE,
-    MIXTAPE_COPY
+    MIXTAPE_COPY,
+    MIXTAPE_EXPORT
 };
 
 Screen *mixtape_ui_add(MixtapeUi *ui, uint16_t track);

@@ -226,6 +226,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/screens/charge_art.c
     src/app/screens/charge_level_text.c
     src/app/mixtape_store.c
+    src/app/mixtape_export.c
     src/app/order_adopt.c
     src/app/mixtape_ui.c
     src/app/cassette_ui.c

@@ -12,6 +12,7 @@ typedef struct FatNewEntry {
     size_t length;
     bool directory;
     uint32_t size;
+    const FileSource *source;
 } FatNewEntry;
 
 typedef struct FatParentDir {
@@ -44,6 +45,8 @@ uint32_t fat_size_clusters(const FatVolume *volume, uint32_t size);
 bool fat_find_tail(FatVolume *volume, const FatEntryLocation *where, FatTail *tail);
 uint32_t fat_new_cleared_sectors(const FatVolume *volume, const FatNewEntry *entry);
 bool fat_clear_file_sectors(FatVolume *volume, const FatFile *file, uint32_t count);
+bool fat_prepare_contents(FatVolume *volume, FatFile *file, const FatNewEntry *entry);
+bool fat_release_clusters(FatVolume *volume, const FatFile *file);
 uint8_t fat_upper_ascii(char character);
 FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
                                   FatCreatedEntry *created);

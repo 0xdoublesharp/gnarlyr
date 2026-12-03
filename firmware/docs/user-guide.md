@@ -639,6 +639,8 @@ Open Up Next and hold Play on a song for its actions. Move it earlier or later, 
 
 Home → Mixtapes saves a queue as a named list. Save queue captures the current sequence. **New mix** lets you start a playlist, cassette or MixCD. While naming, the volume buttons choose a character, Play adds it, Menu erases it and holding Play saves the name. A mixtape's actions play it, load it into Up Next for editing, replace its contents, rename it or delete it. Songs are matched by their paths and cue boundaries after a rescan.
 
+Open a saved plain mix and choose **Save as .m3u8** to create a playlist in the top folder of the drive that holds its tracks. The file keeps their order and repeats. Rescan the library to see it under Music → Playlists. Choose tracks from one drive per mix. If a playlist with that name already exists, rename the mix to save a separate file.
+
 ## Side A/B tapes
 
 Under **New mix**, choose a C60 or C90 cassette for 30 or 45 minutes per side, with up to 64 songs on each side. Name it with the usual naming controls.

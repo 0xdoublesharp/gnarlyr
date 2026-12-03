@@ -44,6 +44,9 @@ static void finish(MixtapeUi *ui, const char *message)
     ui->destination = NULL;
     return_scratch(ui);
     ui->stage = 0;
+    if (ui->purpose == MIX_EXPORT_PLAYLIST) {
+        ui->purpose = MIX_DISC_PLAY;
+    }
     if (ui->appending) {
         ui->adding = false;
         ui->appending = false;
@@ -199,6 +202,11 @@ static void open_tape(MixtapeUi *ui)
 {
     StoreResult result = mixtape_store_step(&ui->store);
     if (result == STORE_DONE) {
+        if (ui->purpose == MIX_EXPORT_PLAYLIST) {
+            mixtape_export_begin(&ui->playlist, &ui->store.tape);
+            ui->stage = MIXTAPE_EXPORT;
+            return;
+        }
         if (mix_is_disc(ui->slot) && ui->purpose == MIX_DISC_COPY) {
             duplicate(ui);
             return;
@@ -404,6 +412,14 @@ void mixtape_ui_step(MixtapeUi *ui, uint32_t now_ms)
         case MIXTAPE_COPY:
             copy_queue(ui);
             break;
+        case MIXTAPE_EXPORT: {
+            StringId message = mixtape_export_step(&ui->playlist, ui->name);
+            if (message != STRING_COUNT) {
+                ui->now_ms = hal_clock_milliseconds();
+                finish(ui, i18n_text(message));
+            }
+            break;
+        }
         }
         if (deadline_elapsed(hal_clock_microseconds(), started, 8000)) {
             break;

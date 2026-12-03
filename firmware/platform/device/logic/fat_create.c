@@ -558,10 +558,10 @@ static bool write_dot_entries(FatVolume *volume, const FatFile *created, uint32_
                             sizeof bytes);
 }
 
-static bool write_contents(FatVolume *volume, const FatNewEntry *entry, const FatFile *created,
+static bool write_contents(FatVolume *volume, const FatNewEntry *entry, FatFile *created,
                            const FatFile *parent)
 {
-    if (!fat_clear_file_sectors(volume, created, fat_new_cleared_sectors(volume, entry))) {
+    if (!fat_prepare_contents(volume, created, entry)) {
         return false;
     }
     return !entry->directory || write_dot_entries(volume, created, parent_cluster(volume, parent));

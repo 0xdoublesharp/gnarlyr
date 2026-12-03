@@ -2028,6 +2028,31 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     return fake.reserve_result;
 }
 
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    static uint8_t contents[STORE_CAPACITY];
+    if (fake_file(path) != NULL) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (fake.reserve_result != HAL_RESERVE_CREATED) {
+        return fake.reserve_result;
+    }
+    if (fake.fail_music_writes || size > sizeof contents ||
+        (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0)) {
+        return HAL_RESERVE_FAILED;
+    }
+    for (uint32_t offset = 0; offset < size;) {
+        uint32_t count = size - offset;
+        count = count < 512u ? count : 512u;
+        if (!source->read(source->context, contents + offset, count)) {
+            return HAL_RESERVE_FAILED;
+        }
+        offset += count;
+    }
+    fake_hal_add_file(path, contents, size);
+    return store_for(fake_file(path)) != NULL ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
 int fake_hal_reserve_count(void)
 {
     return fake.reserve_count;
