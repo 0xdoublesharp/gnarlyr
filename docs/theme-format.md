@@ -162,6 +162,25 @@ Home item icons and status icons use these replacements when their destination b
 
 Landscape Cassette fills the screen above the playback controls. The label appears at its native size above the reels, beside the track text. In portrait it is centred on the cassette, with track text below the shell. Transparent parts of the artwork show the theme's `backdrop_top` colour. When the image is absent or unreadable, the player draws a ruled label with an accent stripe.
 
+### Experimental full-screen cassette artwork
+
+The trial firmware supports a landscape-only cassette shell and two interchangeable reel sequences.
+A source manifest opts in with the style entry
+`{"kind":"now_playing","target":"fullscreen_cassette","value":1}`.
+Supply these opaque indexed assets with the landscape orientation and any text size.
+
+| Slots | Name | Native size | Position |
+|---|---|---|---|
+| 6 | `cassette_shell` | 480×222 | Full screen |
+| 7–18 | `cassette_reel_0_00` through `cassette_reel_0_11` | 124×124 | x76, y28 |
+| 19–30 | `cassette_reel_1_00` through `cassette_reel_1_11` | 124×124 | x282, y28 |
+
+Include all 25 assets and keep the complete pack within 2 MiB. Leave the top 28 rows legible for the
+track caption and the area below both reels for playback controls. The left reel advances every
+160 ms of playback and the right every 240 ms. Portrait uses the built-in cassette renderer.
+Build this experimental pack with the Python theme builder in the trial branch.
+
+
 Background coordinates are screen coordinates, including during clipped redraws and slides. Home paints the list portion with its Home background; the cover-art side panel retains its cover, caption and base drawing. Now Playing paints its content behind album art, labels and progress. Lists paint their content behind selection and text. The title/status band keeps its solid palette background. Splash art appears beneath the normal splash text. Keep imagery under text quiet: the tool warns about palette contrast, but does not assess arbitrary artwork.
 
 ## Image encodings

@@ -851,6 +851,22 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
     draw_cue(now_playing, canvas, frame.cue);
 }
 
+static void draw_cassette_caption(const NowPlayingScreen *now_playing, Canvas *canvas)
+{
+    const Theme *theme = now_playing->config.theme;
+    int padding = theme->metrics.padding;
+    Rect area = {padding, 1, theme->metrics.screen_width - 2 * padding, 26};
+    if (!touches(canvas, area)) {
+        return;
+    }
+    char name[NOW_PLAYING_TEXT_CAPACITY * 2 + sizeof SEPARATOR];
+    StringBuilder builder = string_builder_make(name, sizeof name);
+    join(&builder, now_playing->title);
+    join(&builder, now_playing->artist);
+    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text, false},
+               (Label){area, name});
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     const NowPlayingScreen *now_playing = context;
@@ -860,7 +876,8 @@ static void draw(void *context, Canvas *canvas)
     if (full) {
         canvas_clear(canvas, theme->colors.background);
     }
-    bool artwork = theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
+    bool packed = full && now_playing->status.has_track && cassette_now_playing_has_art(theme);
+    bool artwork = !packed && theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
     if (!artwork && !full) {
         canvas_fill_rect(canvas, content, theme->colors.background);
     }
@@ -892,7 +909,9 @@ static void draw(void *context, Canvas *canvas)
     if (lift > 0) {
         draw_title(theme, canvas, lift);
     }
-    if (touches(canvas, frame.column)) {
+    if (packed && cassette_now_playing_has_art(theme)) {
+        draw_cassette_caption(now_playing, canvas);
+    } else if (touches(canvas, frame.column)) {
         draw_column(now_playing, canvas, frame.column);
     }
     draw_badge(now_playing, canvas, frame.art);

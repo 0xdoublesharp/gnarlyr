@@ -63,6 +63,9 @@ static bool size_fits(const uint8_t *bytes, uint16_t slot)
     if (slot == THEME_ART_CASSETTE_LABEL) {
         return width == 160 && height == 48;
     }
+    if (theme_art_is_cassette_reel(slot)) {
+        return width == THEME_CASSETTE_REEL_SIZE && height == THEME_CASSETTE_REEL_SIZE;
+    }
     return bytes[2] < THEME_PACK_EITHER && width == (portrait ? 222u : 480u) &&
            height == (portrait ? 480u : 222u);
 }
@@ -73,7 +76,8 @@ static bool descriptor_kept(const ThemeRuntime *runtime, int index, const uint8_
     uint16_t slot = (uint16_t)(bytes[0] | bytes[1] << 8);
     bool indexed = bytes[16] == ART_CODEC_INDEXED && bytes[18] <= bytes[17] + 1u;
     bool lossless = bytes[16] == ART_CODEC_LOSSLESS && bytes[17] == 0 && bytes[18] <= 1 &&
-                    slot != THEME_ART_NOW_PLAYING;
+                    slot != THEME_ART_NOW_PLAYING && slot != THEME_ART_CASSETTE_SHELL &&
+                    !theme_art_is_cassette_reel(slot);
     return slot == key->slot && bytes[2] == key->orientation && bytes[3] == key->text_size &&
            (indexed || lossless) && (bytes[18] == 0 || slot >= THEME_ART_ICON) && bytes[23] == 1 &&
            size_fits(bytes, slot);
@@ -218,6 +222,13 @@ static bool draw_asset(const ArtJob *job, Canvas *canvas, Rect clip, Point origi
     return true;
 }
 
+static bool fail_art(ThemeRuntime *runtime)
+{
+    runtime->pack.visual_style.scene_mask &= (uint16_t)~THEME_STYLE_CASSETTE_FULLSCREEN;
+    theme_runtime_close(runtime);
+    return false;
+}
+
 bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
 {
     ThemeRuntime *runtime = context;
@@ -228,11 +239,11 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
         return false;
     }
     if (!describe(runtime, index)) {
-        theme_runtime_close(runtime);
-        return false;
+        return fail_art(runtime);
     }
     const ThemeArtCache *asset = &runtime->art;
-    bool placed = request.slot >= THEME_ART_ICON || request.slot == THEME_ART_CASSETTE_LABEL;
+    bool placed = request.slot >= THEME_ART_ICON || request.slot == THEME_ART_CASSETTE_LABEL ||
+                  theme_art_is_cassette_reel(request.slot);
     if (placed && (request.area.width < asset->width || request.area.height < asset->height)) {
         return false;
     }
@@ -243,14 +254,12 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
         return true;
     }
     if (!load_palette(runtime, &palette, window.bytes)) {
-        theme_runtime_close(runtime);
-        return false;
+        return fail_art(runtime);
     }
     ArtJob job = {runtime, asset, &palette, &window};
     Point origin = placed ? (Point){area.x, area.y} : (Point){0, 0};
     if (!draw_asset(&job, canvas, clip, origin)) {
-        theme_runtime_close(runtime);
-        return false;
+        return fail_art(runtime);
     }
     return true;
 }

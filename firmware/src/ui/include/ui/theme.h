@@ -15,6 +15,12 @@ enum {
     THEME_ART_LIST = 3,
     THEME_ART_SPLASH = 4,
     THEME_ART_CASSETTE_LABEL = 5,
+    THEME_ART_CASSETTE_SHELL = 6,
+    THEME_ART_CASSETTE_REEL_FIRST = 7,
+    THEME_ART_CASSETTE_REEL_FRAMES = 12,
+    THEME_ART_CASSETTE_REEL_LAST = THEME_ART_CASSETTE_REEL_FIRST +
+        2 * THEME_ART_CASSETTE_REEL_FRAMES - 1,
+    THEME_CASSETTE_REEL_SIZE = 124,
     THEME_ART_ICON = 256,
     THEME_HEADER_SECONDARY_ALPHA = 10
 };
@@ -86,6 +92,10 @@ typedef enum ThemeSceneTarget {
     THEME_SCENE_TARGETS
 } ThemeSceneTarget;
 
+enum {
+    THEME_STYLE_CASSETTE_FULLSCREEN = 1u << 8
+};
+
 typedef struct ThemeVisualStyle {
     uint16_t wait_frame_ms;
     uint16_t scene_mask;
@@ -111,6 +121,12 @@ Rect theme_header_area(const Theme *theme);
 Rect theme_content_area(const Theme *theme);
 int theme_visible_rows(const Theme *theme);
 bool theme_is_portrait(const Theme *theme);
+
+static inline bool theme_art_is_cassette_reel(int slot)
+{
+    return slot >= THEME_ART_CASSETTE_REEL_FIRST && slot <= THEME_ART_CASSETTE_REEL_LAST;
+}
+
 Color theme_selection_fill(const Theme *theme);
 bool theme_art_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);
 void theme_background_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);

@@ -21,6 +21,12 @@ enum {
 static const int8_t SINE[PHASE_STEPS] = {0, 6,  11,  15,  16,  15,  11,  6,
                                          0, -6, -11, -15, -16, -15, -11, -6};
 static const NeonInk TAPE_INK = {.bright = COLOR_RGB(201, 145, 93), .halo = COLOR_RGB(128, 78, 49)};
+static const CassetteNowPlayingLayout PACKED_LAYOUT = {
+    .body = {0, 0, 480, 222},
+    .reels = {{76, 28, THEME_CASSETTE_REEL_SIZE, THEME_CASSETTE_REEL_SIZE},
+              {282, 28, THEME_CASSETTE_REEL_SIZE, THEME_CASSETTE_REEL_SIZE}},
+    .window = {76, 28, 330, THEME_CASSETTE_REEL_SIZE},
+};
 
 CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
 {
@@ -109,11 +115,11 @@ static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen,
     const ThemeColors *colors = &theme->colors;
     Color well = window_ink(colors);
     Color hub = color_blend(well, colors->header_text, 11);
-    int half = REEL_SIZE / 2;
+    int half = reel.width / 2;
     Point center = {reel.x + half, reel.y + half};
     canvas_fill_rect(canvas, reel, well);
     disc(canvas, center, half - 2, color_blend(well, colors->header_text, 3));
-    int end = center.x < theme->metrics.screen_width / 2 ? reel.x + REEL_SIZE : reel.x;
+    int end = center.x < theme->metrics.screen_width / 2 ? reel.x + reel.width : reel.x;
     neon_art_line(canvas, (Point){center.x, center.y + pack - 1},
                   (Point){end, center.y + TAPE_PATH_OFFSET}, TAPE_INK);
     disc(canvas, center, pack, TAPE_INK.bright);
@@ -124,21 +130,30 @@ static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen,
     draw_teeth(canvas, center, radius, tape_position(screen), hub);
 }
 
-static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas)
+static int reel_slot(uint32_t position, int index)
 {
-    const Theme *theme = screen->config.theme;
-    CassetteNowPlayingLayout layout = cassette_now_playing_layout(theme);
-    uint32_t position = tape_position(screen);
+    uint32_t phase = position / (index == 0 ? 160u : 240u) % THEME_ART_CASSETTE_REEL_FRAMES;
+    return THEME_ART_CASSETTE_REEL_FIRST + index * THEME_ART_CASSETTE_REEL_FRAMES + (int)phase;
+}
+
+static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
+                       const CassetteNowPlayingLayout *layout, bool packed)
+{
+    uint32_t played = tape_position(screen);
     uint32_t duration = screen->status.duration_ms;
-    position = position > duration ? duration : position;
+    uint32_t position = played > duration ? duration : played;
     for (int index = 0; index < 2; index++) {
-        Rect reel = layout.reels[index];
-        if (rect_is_empty(rect_intersection(canvas->clip, reel))) {
+        Rect reel = layout->reels[index];
+        Canvas clipped = canvas_clipped(canvas, reel);
+        if (rect_is_empty(clipped.clip)) {
             continue;
         }
-        Canvas clipped = canvas_clipped(canvas, reel);
+        if (packed &&
+            theme_art_draw(screen->config.theme, &clipped, reel_slot(played, index), reel)) {
+            continue;
+        }
         int radius = cassette_now_playing_radius(index == 0 ? duration - position : position,
-                                                 duration, REEL_SIZE / 2 - 3);
+                                                 duration, reel.width / 2 - 3);
         draw_reel(&clipped, reel, screen, radius);
     }
 }
@@ -242,17 +257,33 @@ static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout, const Th
 void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
 {
     const Theme *theme = screen->config.theme;
+    if (cassette_now_playing_has_art(theme)) {
+        if (theme_art_draw(theme, canvas, THEME_ART_CASSETTE_SHELL, PACKED_LAYOUT.body)) {
+            draw_reels(screen, canvas, &PACKED_LAYOUT, true);
+            if (cassette_now_playing_has_art(theme)) {
+                return;
+            }
+        }
+        canvas_clear(canvas, theme->colors.background);
+    }
     CassetteNowPlayingLayout layout = cassette_now_playing_layout(theme);
     if (rect_is_empty(rect_intersection(canvas->clip, layout.body))) {
         return;
     }
     draw_shell(canvas, layout, theme);
-    draw_reels(screen, canvas);
+    draw_reels(screen, canvas, &layout, false);
 }
+
+typedef struct CassetteMotion {
+    const NowPlayingScreen *screen;
+    const CassetteNowPlayingLayout *layout;
+    bool packed;
+} CassetteMotion;
 
 static void draw_motion(void *context, Canvas *canvas)
 {
-    draw_reels(context, canvas);
+    const CassetteMotion *motion = context;
+    draw_reels(motion->screen, canvas, motion->layout, motion->packed);
 }
 
 static void send_reels(void *context, Rect area, const Color *pixels)
@@ -268,7 +299,9 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     bool playing = visible && screen->status.has_track && screen->status.state == PLAYER_PLAYING &&
                    !now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms,
                                                  screen->now_ms);
-    CassetteNowPlayingLayout layout = cassette_now_playing_layout(screen->config.theme);
+    const Theme *theme = screen->config.theme;
+    bool packed = cassette_now_playing_has_art(theme);
+    CassetteNowPlayingLayout layout = packed ? PACKED_LAYOUT : cassette_now_playing_layout(theme);
     Rect mask = playing ? layout.window : (Rect){0};
     bool changed = mask.x != diff->masked.x || mask.y != diff->masked.y ||
                    mask.width != diff->masked.width || mask.height != diff->masked.height;
@@ -279,13 +312,22 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     if (!playing || frame == screen->reel_frame) {
         return changed;
     }
+    uint32_t previous = screen->reel_position_ms;
     screen->reel_frame = frame;
     screen->reel_position_ms = screen->status.position_ms;
+    CassetteMotion motion = {screen, &layout, packed};
+    bool painted = false;
     for (int index = 0; index < 2; index++) {
-        Rect reel = layout.reels[index];
-        neon_art_render(reel, screen->config.theme->colors.background,
-                        (FrameDrawer){draw_motion, screen}, (FrameSink){send_reels, NULL});
+        if (packed && !changed &&
+            reel_slot(previous, index) == reel_slot(screen->reel_position_ms, index)) {
+            continue;
+        }
+        neon_art_render(layout.reels[index], theme->colors.background,
+                        (FrameDrawer){draw_motion, &motion}, (FrameSink){send_reels, NULL});
+        painted = true;
     }
-    hal_display_present();
+    if (painted) {
+        hal_display_present();
+    }
     return changed;
 }

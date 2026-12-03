@@ -292,9 +292,89 @@ static void fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header(voi
     CHECK(!screen.screen.full_screen);
 }
 
+static Color reel_art(int slot)
+{
+    return (Color)(0x1863 + slot);
+}
+
+static bool draw_pack_art(const Theme *active, Canvas *canvas, int slot, Rect area)
+{
+    if (slot == THEME_ART_CASSETTE_SHELL) {
+        canvas_fill_rect(canvas, area, active->colors.danger);
+        return true;
+    }
+    if (!theme_art_is_cassette_reel(slot)) {
+        return false;
+    }
+    canvas_fill_rect(canvas, area, reel_art(slot));
+    return true;
+}
+
+static void landscape_pack_uses_its_shell_and_independent_reel_frames(void)
+{
+    const ThemeVisualStyle style = {.scene_mask = THEME_STYLE_CASSETTE_FULLSCREEN};
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Canvas canvas = start_view(ORIENTATION_LANDSCAPE, size);
+        theme.visual_style = &style;
+        theme.draw_art = draw_pack_art;
+        screen.status.state = PLAYER_PAUSED;
+        screen.status.position_ms = 160;
+        screen.screen.draw(&screen, &canvas);
+        CHECK_EQUAL(theme.colors.danger, canvas_pixel_at(&canvas, 0, 0));
+        CHECK_EQUAL(reel_art(THEME_ART_CASSETTE_REEL_FIRST + 1), canvas_pixel_at(&canvas, 100, 48));
+        CHECK_EQUAL(reel_art(THEME_ART_CASSETTE_REEL_FIRST + THEME_ART_CASSETTE_REEL_FRAMES),
+                    canvas_pixel_at(&canvas, 300, 48));
+        screen.status.position_ms = 240;
+        screen.screen.draw(&screen, &canvas);
+        CHECK_EQUAL(reel_art(THEME_ART_CASSETTE_REEL_FIRST + 1), canvas_pixel_at(&canvas, 100, 48));
+        CHECK_EQUAL(reel_art(THEME_ART_CASSETTE_REEL_FIRST + THEME_ART_CASSETTE_REEL_FRAMES + 1),
+                    canvas_pixel_at(&canvas, 300, 48));
+    }
+}
+
+static void packed_motion_paints_only_the_reel_that_advanced(void)
+{
+    const ThemeVisualStyle style = {.scene_mask = THEME_STYLE_CASSETTE_FULLSCREEN};
+    start_view(ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
+    theme.visual_style = &style;
+    theme.draw_art = draw_pack_art;
+    uint32_t hashes[222];
+    FrameDiff diff;
+    frame_diff_init(&diff, hashes, 222);
+    const int reel_pixels = THEME_CASSETTE_REEL_SIZE * THEME_CASSETTE_REEL_SIZE;
+    CHECK(cassette_now_playing_animate(&screen, &diff, true));
+    CHECK_EQUAL(2 * reel_pixels, fake_hal_pixels_written());
+    screen.now_ms = screen.status.position_ms = 80;
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(2 * reel_pixels, fake_hal_pixels_written());
+    screen.now_ms = screen.status.position_ms = 160;
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(3 * reel_pixels, fake_hal_pixels_written());
+    screen.now_ms = screen.status.position_ms = 240;
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(4 * reel_pixels, fake_hal_pixels_written());
+}
+
+static void portrait_and_missing_art_use_the_builtin_cassette(void)
+{
+    const ThemeVisualStyle style = {.scene_mask = THEME_STYLE_CASSETTE_FULLSCREEN};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        Canvas canvas = start_view(orientation, TEXT_SIZE_MEDIUM);
+        theme.draw_art = orientation == ORIENTATION_LANDSCAPE ? NULL : draw_pack_art;
+        screen.screen.draw(&screen, &canvas);
+        memcpy(before, pixels, sizeof pixels);
+        theme.visual_style = &style;
+        screen.screen.draw(&screen, &canvas);
+        CHECK(memcmp(before, pixels, sizeof pixels) == 0);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(landscape_pack_uses_its_shell_and_independent_reel_frames),
+        TEST_CASE(packed_motion_paints_only_the_reel_that_advanced),
+        TEST_CASE(portrait_and_missing_art_use_the_builtin_cassette),
         TEST_CASE(pack_label_art_fits_and_a_failed_draw_restores_the_plain_label),
         TEST_CASE(the_shell_tints_the_backdrop_and_the_reel_window_stays_opaque),
         TEST_CASE(fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header),
