@@ -464,11 +464,11 @@ int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path
     case START_MAIN_MENU:
         return 0;
     case START_NOW_PLAYING:
+        if (!player_has_track(screens->context.player)) {
+            return 0;
+        }
         list_view_select(&screens->home.list,
-                         player_status(screens->context.player).has_track
-                             ? app_screens_home_position(screens, &screens->now_playing.screen)
-                             : 0,
-                         0);
+                         app_screens_home_position(screens, &screens->now_playing.screen), 0);
         path[0] = &screens->now_playing.screen;
         return 1;
     case START_ALBUMS:

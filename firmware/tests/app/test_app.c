@@ -7635,11 +7635,23 @@ static void the_start_screen_setting_opens_albums(void)
     CHECK(title_is("Home"));
 }
 
-static void the_start_screen_setting_opens_now_playing(void)
+static void the_now_playing_start_screen_requires_a_loaded_track(void)
 {
     start_with(START_NOW_PLAYING);
+    CHECK(!app_player_status().has_track);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(1, app_screen_depth());
+
+    play_first_album_track();
+    tap(KEY_PLAY);
+    app_stop();
+    restart_app();
+    CHECK(app_player_status().has_track);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(2, app_screen_depth());
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
 }
 
 static void settle(void)
@@ -10721,7 +10733,7 @@ int main(void)
         TEST_CASE(a_toast_disappears_after_a_while),
         TEST_CASE(playlists_open_from_the_music_menu),
         TEST_CASE(the_start_screen_setting_opens_albums),
-        TEST_CASE(the_start_screen_setting_opens_now_playing),
+        TEST_CASE(the_now_playing_start_screen_requires_a_loaded_track),
         TEST_CASE(the_header_shows_the_play_state_and_battery),
         TEST_CASE(now_playing_leaves_the_play_state_to_its_time_row),
         TEST_CASE(every_portrait_screen_has_one_header_line_led_by_the_logo),
