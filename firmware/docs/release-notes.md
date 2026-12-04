@@ -2,6 +2,19 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.0
+
+The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these changes since beta.6.
+
+- **Home and Music.** The Home scrollbar shows when more menu items are available, and the artwork panel shows the current cover, title, and artist. Back returns to the same music list and selection when you close **View options** without applying a change. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112), [#111](https://github.com/0xdoublesharp/gnarlyr/issues/111)
+- **Eject from the Echo.** With Gnarlyr Companion 1.0.0-rc.1 open on macOS, hold Back for about a second. The Echo shows **Disconnecting…** while Companion ejects the microSD card and then internal storage. It shows **Eject on computer** if the drives are still mounted after 15 seconds. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **USB power.** **Run from USB power** stays active when you save an unrelated setting. A plug icon replaces the battery percentage while USB powers the player with charging off. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
+- **Large libraries.** A rescan on the player grows the library index as needed. The previous index stays available if there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
+- **Artwork and brightness.** Now Playing keeps covers square and smooths them when enlarged. Theme artwork fits the Echo display, and the Cassette view has been refined. The backlight stays steady when scrolling at low brightness. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
+- **Date and time and USB DAC.** Menu advances in the date and time editor. USB DAC feedback uses a 1 ms polling interval. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
+
+Verify the image against `SHA256SUMS` before installing. [ECHO installation guide](https://gnarlyr.com/install.html)
+
 ## 1.0.0-rc.2 (release candidate)
 
 - **Home.** The scrollbar shows when more menu items are available. The artwork panel shows the cover, title, and artist. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112)

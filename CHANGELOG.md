@@ -2,6 +2,12 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.0] - Unreleased
+
+- **Home and music browsing.** Home uses the scrollbar to show menu overflow. Closing **View options** without applying a change keeps the current music list and selection. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112), [#111](https://github.com/0xdoublesharp/gnarlyr/issues/111)
+- **USB eject and power.** Hold Back in USB storage mode to ask Companion on macOS to eject both drives. The plug icon replaces the battery percentage when USB powers the player with charging off. Saving an unrelated setting keeps the current **Run from USB power** choice. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57), [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
+- **Library, display, and controls.** On-player rescans can grow the library index. Covers and theme artwork scale to the display, the backlight stays steady at low brightness, and Menu advances in the date and time editor. USB DAC feedback uses a 1 ms polling interval. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95), [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96), [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
+
 ## [1.0.0-rc.2] - Unreleased
 
 - **Home.** The scrollbar shows when more menu items are available. The artwork panel shows the cover, title, and artist. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112)
