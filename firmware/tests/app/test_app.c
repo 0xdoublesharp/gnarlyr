@@ -1023,15 +1023,20 @@ static void a_list_does_not_redraw_when_only_the_playback_second_changes(void)
     CHECK_EQUAL(frames + 2, app_frame_stats()->recorded);
 }
 
-static void holding_menu_on_a_browse_list_opens_its_view_options(void)
+static void dismissing_view_options_keeps_the_browse_list_and_selection(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ARTISTS_INDEX);
+    move_down(1);
+    int depth = app_screen_depth();
     hold(KEY_MENU);
     CHECK(title_is("View options"));
     CHECK_EQUAL(SCREEN_MODULE_LIBRARY, (int)fake_hal_loaded_module());
     tap(KEY_BACK);
-    CHECK(!title_is("Now Playing"));
+    CHECK(title_is("Artists"));
+    CHECK_EQUAL(depth, app_screen_depth());
+    tap(KEY_PLAY);
+    CHECK(title_is("This Won't Be The Last Time"));
 }
 
 static void holding_an_artist_offers_whole_album_playback(void)
@@ -9889,7 +9894,7 @@ int main(void)
         TEST_CASE(back_returns_to_the_previous_list),
         TEST_CASE(folders_can_be_browsed_down_to_an_album),
         TEST_CASE(without_a_library_the_lists_explain_what_is_missing),
-        TEST_CASE(holding_menu_on_a_browse_list_opens_its_view_options),
+        TEST_CASE(dismissing_view_options_keeps_the_browse_list_and_selection),
         TEST_CASE(holding_an_artist_offers_whole_album_playback),
         TEST_CASE(repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth),
         TEST_CASE(playback_speed_cycles_in_quick_settings_and_is_saved),

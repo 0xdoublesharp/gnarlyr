@@ -150,6 +150,51 @@ static void selected_now_playing_fits_one_row_in_large_portrait(void)
     screen_snapshot_write(&canvas, "home-large-portrait", 0);
 }
 
+static void scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still(void)
+{
+    static Color top_pixels[480 * 222];
+    static Color bottom_pixels[480 * 222];
+    settings.settings = settings_defaults();
+    build();
+    MenuScreen *home = &screens.home;
+    player.has_track = true;
+    home->screen.enter(home, START_MS);
+    cover_cache_open(&covers, &store.library);
+    home->screen.update(home, START_MS);
+    CHECK(home->config.panel.draw != NULL);
+    CHECK(home_rows() > home->list.visible_rows);
+
+    const Theme *theme = home->config.theme;
+    Rect display = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};
+    Rect list = theme_content_area(theme);
+    int art_left = list.x + list.width - home->config.panel.width;
+    int inset = theme->metrics.scrollbar_inset;
+    int bar_x = art_left - inset - 1;
+    int bar_top = list.y + inset;
+    int bar_bottom = list.y + list.height - inset - 1;
+    Color thumb = theme->colors.scrollbar_thumb;
+    Color track = color_between(theme->colors.background, thumb, 1, 2);
+
+    Canvas top = canvas_make(top_pixels, display);
+    home->screen.draw(home, &top);
+    CHECK_EQUAL(thumb, canvas_pixel_at(&top, bar_x, bar_top));
+    CHECK_EQUAL(track, canvas_pixel_at(&top, bar_x, bar_bottom));
+
+    list_view_select(&home->list, home_rows() - 1, START_MS);
+    Canvas bottom = canvas_make(bottom_pixels, display);
+    home->screen.draw(home, &bottom);
+    CHECK_EQUAL(track, canvas_pixel_at(&bottom, bar_x, bar_top));
+    CHECK_EQUAL(thumb, canvas_pixel_at(&bottom, bar_x, bar_bottom));
+
+    bool artwork_is_still = true;
+    for (int y = list.y; y < list.y + list.height; y++) {
+        int first = y * display.width + art_left;
+        artwork_is_still &= memcmp(top_pixels + first, bottom_pixels + first,
+                                   (size_t)home->config.panel.width * sizeof(Color)) == 0;
+    }
+    CHECK(artwork_is_still);
+}
+
 static void now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen(void)
 {
     static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -657,6 +702,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(the_default_home_shows_playback_destinations_only_with_a_track),
         TEST_CASE(selected_now_playing_fits_one_row_in_large_portrait),
+        TEST_CASE(scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still),
         TEST_CASE(now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen),
         TEST_CASE(spoken_shelves_are_reachable_from_music_when_present),
         TEST_CASE(music_opens_on_albums_and_places_search_after_tags),

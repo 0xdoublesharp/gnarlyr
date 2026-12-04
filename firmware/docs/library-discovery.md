@@ -16,7 +16,8 @@ Results show the query or scope, a track count, artist context and an indicator 
 | Editor | Play / Menu | Add a character / erase the last character |
 | Editor | Hold Play | Submit the search or save the value |
 | Editor | Back | Discard the edit |
-| Filters | Back | Apply the filters and return to results |
+| View options | Back | Return to the list and selection |
+| Filters | Back | Apply changed filters and show results, or return to View options |
 | Any discovery screen | Hold Back | Return Home |
 
 List traversal follows the selected orientation. Search and tag editors use a character wheel with lowercase letters, digits, space, hyphen and underscore; numeric editors offer digits. Search text holds up to 63 UTF-8 bytes. The wheel itself enters ASCII characters.

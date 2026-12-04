@@ -623,6 +623,7 @@ static void remember_selection(DiscoveryScreen *screen)
 
 static void results(DiscoveryScreen *screen, bool rebuild)
 {
+    screen->options_external = false;
     show_mode(screen, DISCOVERY_RESULTS);
     if (rebuild) {
         begin_view(screen);
@@ -724,6 +725,33 @@ static void choose_picker(DiscoveryScreen *screen, int index)
     show_mode(screen, DISCOVERY_FILTERS);
 }
 
+static void open_filters(DiscoveryScreen *screen)
+{
+    const LibraryViewConfig *query = &screen->query;
+    screen->filters_before = (DiscoveryFilterSelection){
+        .required_tags = screen->required_tags,
+        .duration_min_ms = query->duration_min_ms,
+        .duration_max_ms = query->duration_max_ms,
+        .artist = query->artist,
+        .album = query->album,
+        .genre = query->genre,
+        .year_min = query->year_min,
+        .year_max = query->year_max,
+    };
+    show_mode(screen, DISCOVERY_FILTERS);
+}
+
+static bool filters_changed(const DiscoveryScreen *screen)
+{
+    const LibraryViewConfig *query = &screen->query;
+    const DiscoveryFilterSelection *before = &screen->filters_before;
+    return screen->required_tags != before->required_tags || query->artist != before->artist ||
+           query->album != before->album || query->genre != before->genre ||
+           query->year_min != before->year_min || query->year_max != before->year_max ||
+           query->duration_min_ms != before->duration_min_ms ||
+           query->duration_max_ms != before->duration_max_ms;
+}
+
 static void choose_options(DiscoveryScreen *screen, int index)
 {
     if (index == 0) {
@@ -731,7 +759,7 @@ static void choose_options(DiscoveryScreen *screen, int index)
     } else if (index == 1) {
         show_mode(screen, DISCOVERY_SORT);
     } else if (index == 2) {
-        show_mode(screen, DISCOVERY_FILTERS);
+        open_filters(screen);
     } else {
         if (index == 3) {
             BrowseQuery source = screen->query.source;
@@ -917,8 +945,12 @@ static ScreenAction back(DiscoveryScreen *screen)
         show_mode(screen, (DiscoveryMode)screen->previous_mode);
     } else if (screen->mode == DISCOVERY_INFO && screen->info_external) {
         return screen_action_pop();
-    } else if (screen->mode == DISCOVERY_INFO || screen->mode == DISCOVERY_ACTIONS ||
-               screen->mode == DISCOVERY_OPTIONS) {
+    } else if (screen->mode == DISCOVERY_OPTIONS) {
+        if (screen->options_external) {
+            return screen_action_pop();
+        }
+        results(screen, work.view.state == LIBRARY_VIEW_IDLE && !work.pending_search);
+    } else if (screen->mode == DISCOVERY_INFO || screen->mode == DISCOVERY_ACTIONS) {
         results(screen, work.view.state != LIBRARY_VIEW_READY);
     } else if (screen->mode == DISCOVERY_TAGS && screen->info_track == LIBRARY_NONE) {
         return screen_action_pop();
@@ -932,7 +964,11 @@ static ScreenAction back(DiscoveryScreen *screen)
             show_mode(screen, (DiscoveryMode)screen->previous_mode);
         }
     } else if (screen->mode == DISCOVERY_FILTERS) {
-        results(screen, true);
+        if (filters_changed(screen)) {
+            results(screen, true);
+        } else {
+            show_mode(screen, DISCOVERY_OPTIONS);
+        }
     } else if (screen->mode == DISCOVERY_TAG_ACTIONS || screen->mode == DISCOVERY_TAG_DELETE) {
         show_mode(screen, DISCOVERY_TAGS);
     } else if (screen->mode == DISCOVERY_TAG_FILTER || screen->mode == DISCOVERY_PICKER) {
@@ -1328,14 +1364,20 @@ void discovery_screen_reload(DiscoveryScreen *screen)
     }
 }
 
-Screen *discovery_screen_open(DiscoveryScreen *screen, BrowseQuery source, bool edit_search)
+static void open_scope(DiscoveryScreen *screen, BrowseQuery source)
 {
     ensure_work(screen);
     screen->query.source = source;
     screen->info_external = false;
+    screen->options_external = false;
     screen->auto_play = false;
     screen->request = DISCOVERY_REQUEST_NONE;
     screen->destination = NULL;
+}
+
+Screen *discovery_screen_open(DiscoveryScreen *screen, BrowseQuery source, bool edit_search)
+{
+    open_scope(screen, source);
     show_mode(screen, DISCOVERY_RESULTS);
     if (edit_search) {
         begin_editor(screen, EDIT_QUERY, screen->query.text);
@@ -1361,7 +1403,11 @@ Screen *discovery_screen_albums(DiscoveryScreen *screen, BrowseQuery source)
 
 Screen *discovery_screen_options(DiscoveryScreen *screen, BrowseQuery source)
 {
-    discovery_screen_open(screen, source, false);
+    discovery_screen_cancel(screen);
+    open_scope(screen, source);
+    work.view.state = LIBRARY_VIEW_IDLE;
+    work.pref_failed = false;
+    screen->options_external = true;
     show_mode(screen, DISCOVERY_OPTIONS);
     return &screen->screen;
 }
