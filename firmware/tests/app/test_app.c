@@ -9901,6 +9901,54 @@ static void standby_keeps_the_queue_and_position_until_power_wakes(void)
     CHECK_EQUAL(0, fake_hal_power_off_count());
 }
 
+static void end_the_sleep_at_the_end_of_the_track(void)
+{
+    hold_back();
+    open_setting(SETTINGS_SLEEP_INDEX);
+    move_down(7);
+    tap(KEY_PLAY);
+    CHECK(fake_hal_audio_queued_path() == NULL);
+}
+
+static void songs_follow_each_other_again_after_an_end_of_track_sleep_on_usb_power(void)
+{
+    start_app_with_library();
+    fake_hal_set_battery(ON_USB);
+    play_first_album_track();
+    end_the_sleep_at_the_end_of_the_track();
+    fake_hal_audio_finish_track();
+    step();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    hold_power();
+    CHECK(!app_charging());
+    wait_ms(SPLASH_MS);
+    hold_back();
+    move_up(HOME_SETTINGS_INDEX + 2);
+    play_first_album_track();
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(fake_hal_audio_queued_path() != NULL);
+}
+
+static void songs_follow_each_other_again_when_standby_ends_an_end_of_track_sleep(void)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.standby_enabled = true;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    play_first_album_track();
+    end_the_sleep_at_the_end_of_the_track();
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    headset(HAL_HEADSET_TOGGLE_PAUSE);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(fake_hal_audio_queued_path() != NULL);
+}
+
 static void standby_restores_a_quick_settings_brightness_preview(void)
 {
     start_app_with_library();
@@ -10151,6 +10199,8 @@ int main(void)
         TEST_CASE(play_keeps_a_quick_settings_brightness_only_once_it_is_saved),
         TEST_CASE(every_way_out_of_a_quick_settings_brightness_preview_restores_the_level),
         TEST_CASE(standby_restores_a_quick_settings_brightness_preview),
+        TEST_CASE(songs_follow_each_other_again_after_an_end_of_track_sleep_on_usb_power),
+        TEST_CASE(songs_follow_each_other_again_when_standby_ends_an_end_of_track_sleep),
         TEST_CASE(a_brightness_preview_is_restored_when_settings_cannot_come_back),
         TEST_CASE(a_brightness_preview_is_restored_through_settings_after_an_overlay),
         TEST_CASE(gain_waits_for_play_and_output_previews_without_restarting_music),

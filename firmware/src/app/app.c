@@ -1298,6 +1298,9 @@ static void update_power(uint32_t now_ms)
         return;
     }
     standby_follow(&app.standby, &app.power, &app.settings.settings);
+    if (!app.power.sleep_timer_active) {
+        player_set_stop_after_track(&app.player, false);
+    }
     Screen *visible = app.power.display_on ? top_screen() : NULL;
     follow_bluetooth_browsing(visible, now_ms);
     if (app.power.display_on == app.display_on) {

@@ -127,6 +127,23 @@ static void turning_to_a_side_that_starts_with_a_hidden_song_plays_the_one_after
     fixture.library.hidden = NULL;
 }
 
+static void stopping_after_a_song_leaves_the_tape_on_its_side_and_lets_the_player_sleep(void)
+{
+    start();
+    player.cassette.split = 2;
+    player_set_stop_after_track(&player, true);
+    fake_hal_audio_finish_track();
+    player_update(&player, 100);
+    CHECK(!player.cassette.flip);
+    CHECK_EQUAL(PLAYER_IDLE, player.state);
+    CHECK(player_save(&player));
+    player_set_stop_after_track(&player, false);
+    player_toggle_pause(&player);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK_EQUAL(0, player.cassette.side);
+    CHECK_EQUAL(1, player.next_track);
+}
+
 static uint32_t spoken_position(void *context, uint16_t track)
 {
     (void)context;
@@ -163,6 +180,7 @@ int main(void)
         TEST_CASE(side_b_ends_finitely_even_with_repeat_all),
         TEST_CASE(a_hidden_song_on_a_side_is_passed_over_without_ending_the_side),
         TEST_CASE(turning_to_a_side_that_starts_with_a_hidden_song_plays_the_one_after_it),
+        TEST_CASE(stopping_after_a_song_leaves_the_tape_on_its_side_and_lets_the_player_sleep),
         TEST_CASE(flipping_and_cold_resume_at_zero_do_not_apply_spoken_bookmarks),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

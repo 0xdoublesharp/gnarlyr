@@ -676,7 +676,7 @@ static void finish_track(Player *player, bool failed)
         skip_holding_pause(player, 1, player->repeat != REPEAT_OFF)) {
         return;
     }
-    if (player->cassette.active) {
+    if (player->cassette.active && !player->stop_after_track) {
         player->paused_position_ms = current_position(player);
         player->cassette.flip = true;
         player->state = PLAYER_PAUSED;
