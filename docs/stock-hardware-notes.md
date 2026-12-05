@@ -116,7 +116,7 @@ The unmute (GPIO2.1 low) comes from the jack handler after a 60-tick debounce. A
 - Wired level 120 is 0 dB; Bluetooth tops out at −5 dB.
 - The route flag comes from GPIO2.8 with a 60-tick debounce (module 33 `0x0308de1e`).
 
-Gnarlyr has 60 steps of 1 dB from 0 dB down to −59 dB, the same on both jacks (`dac_volume_value` in `dac_sequence.c`). Up to 1.0.0-rc.2 it attenuated 4.4 mm by another 5 dB, which stock doesn't do: its two wired rows are the same from level 6 up.
+Gnarlyr has 60 steps of 1 dB from 0 dB down to −59 dB, the same on both jacks (`dac_volume_value` in `dac_sequence.c`). Up to 1.0.0-rc.1 it attenuated 4.4 mm by another 5 dB, which stock doesn't do: its two wired rows are the same from level 6 up.
 
 ## Bluetooth module
 
