@@ -1318,6 +1318,7 @@ static ScreenAction open_group(void *context)
 static ScreenAction open_language(void *context)
 {
     SettingsScreens *screens = context;
+    screens->choice_preview = STRING_COUNT;
     list_languages(screens);
     LanguagePickerConfig config = {.languages = screens->context.languages,
                                    .choose = choose_language,

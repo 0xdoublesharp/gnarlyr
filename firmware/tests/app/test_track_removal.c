@@ -694,6 +694,42 @@ static void the_hidden_list_names_each_file_and_play_shows_it_again(void)
     CHECK(!row.shown(row.shown_context));
 }
 
+static const MenuItem *brightness_row(const SettingsScreens *screens)
+{
+    for (int item = 0; item < SETTINGS_ITEM_COUNT; item++) {
+        const char *label = screens->items[item].label;
+        if (label != NULL && strcmp(label, i18n_text(STR_BRIGHTNESS)) == 0) {
+            return &screens->items[item];
+        }
+    }
+    return NULL;
+}
+
+static void the_hidden_list_changes_no_setting_while_it_is_open(void)
+{
+    static SettingsScreens screens;
+    static SettingsStore settings;
+    static LanguageList languages;
+    start();
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ARMY_OF_ME));
+    settings.settings = settings_defaults();
+    SettingsContext context = {.store = &settings,
+                               .player = &player,
+                               .toast = &toast,
+                               .library = &store,
+                               .languages = &languages,
+                               .theme = &theme};
+    (void)settings_screens_init(&screens, context, &theme);
+    const MenuItem *brightness = brightness_row(&screens);
+    const MenuItem *others[] = {&screens.items[SETTINGS_HIDDEN_ITEM],
+                                &screens.groups[SETTINGS_GROUP_LANGUAGE]};
+    for (int other = 0; other < 2; other++) {
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, brightness->select(brightness->context).type);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, others[other]->select(others[other]->context).type);
+        CHECK_EQUAL(STRING_COUNT, screens.choice_preview);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -727,6 +763,7 @@ int main(void)
         TEST_CASE(delete_file_is_the_last_action_in_the_danger_role_after_a_divider),
         TEST_CASE(track_actions_and_the_delete_question_fit_all_six_layouts),
         TEST_CASE(the_hidden_list_names_each_file_and_play_shows_it_again),
+        TEST_CASE(the_hidden_list_changes_no_setting_while_it_is_open),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

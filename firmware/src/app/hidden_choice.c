@@ -84,6 +84,7 @@ static Screen *list_hidden(void *context, int index)
 static ScreenAction open_hidden(void *context)
 {
     SettingsScreens *screens = context;
+    screens->choice_preview = STRING_COUNT;
     Screen *screen = list_hidden(screens, 0);
     if (screen == NULL) {
         toast_show(screens->context.toast, i18n_text(STR_NO_HIDDEN_TRACKS),
