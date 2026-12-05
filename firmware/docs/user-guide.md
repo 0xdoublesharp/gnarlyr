@@ -62,7 +62,7 @@ Settings opens on nine groups, each with an icon: **Sound** (output, gain, equal
 - **Monkey's Audio (APE):** APE files accept 16/24-bit mono or stereo. Fast accepts up to 192 kHz. Normal accepts up to 192 kHz mono or 96 kHz stereo. High accepts up to 96 kHz mono or 48 kHz stereo. Extra High and Insane compression are refused. APEv2 tags and embedded covers appear in the library.
 - **Long files:** a single file can be up to 27 hours long at 44.1 kHz, or 24 hours 51 minutes at 48 kHz. Longer files say "Couldn't read track"; split such a book into several files.
 - **FLAC:** blocks of up to 16,384 samples play, so files from ffmpeg do too, including loud 24-bit music at 176.4 or 192 kHz whose blocks compress to more than 64 KB. Emulator tests cover those at 192 kHz; player checks are pending.
-- **WMA:** Use WMA Standard v1/v2, mono or stereo, at 8, 11.025, 12, 16, 22.05, 24, 32, 44.1 or 48 kHz. ASF tags and `WM/Picture` covers are read with the library. WMA Pro, Lossless, Voice and encrypted files are refused. WMA songs can have a short gap between them, because the player doesn't trim WMA encoder padding.
+- **WMA:** Use WMA Standard v1/v2, mono or stereo, at 8, 11.025, 12, 16, 22.05, 24, 32, 44.1 or 48 kHz. ASF tags and `WM/Picture` covers are read with the library. Audio packets of up to 16 KB play; files with larger packets are refused. WMA Pro, Lossless, Voice and encrypted files are refused. WMA songs can have a short gap between them, because the player doesn't trim WMA encoder padding.
 
 ## Format a card
 
