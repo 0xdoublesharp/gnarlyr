@@ -10,6 +10,7 @@ const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').re
 const columns = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
 const players = [...columns.matchAll(/data-player="([a-z0-9]+)">([^<]+)</g)].map(([, id, name]) => ({ id, name: decode(name) }));
 const playerName = new Map(players.map(({ id, name }) => [id, name]));
+const own = JSON.parse(readFileSync(new URL('../firmware/identity.json', import.meta.url), 'utf8')).name.toLowerCase();
 
 function optionsOf(id) {
   const select = html.match(new RegExp(`<select id="${id}">(.*?)</select>`, 's'))[1];
@@ -286,7 +287,7 @@ function snapshot(view) {
 
 test('the page markup still offers the presets, priorities and setups these links name', () => {
   assert.ok(players.length > 8);
-  for (const id of ['gnarlyr', 'stock', 'podium', 'hiby', 'tangara', 'y1rock', 'f20']) assert.ok(playerName.has(id), id);
+  for (const id of [own, 'stock', 'podium', 'hiby', 'tangara', 'y1rock', 'f20']) assert.ok(playerName.has(id), id);
   assert.deepEqual(optionsOf('format-players'), presets);
   for (const value of ['firmware', 'echo', 'rockbox', 'all']) assert.ok(presets.some((option) => option.value === value), value);
   assert.equal(priorities[0].value, 'even');
@@ -318,9 +319,9 @@ test('each change replaces the address with a readable link and keeps the fragme
   view.choose('comparison-players', 'echo');
   assert.equal(view.writes.length, 1, 'An unchanged view does not write the address again');
   view.toggle('hiby');
-  assert.equal(view.address(), '?ref=maker&show=gnarlyr,stock,podium,hiby#codecs');
+  assert.equal(view.address(), `?ref=maker&show=${own},stock,podium,hiby#codecs`);
   view.choose('comparison-priority', 'audio');
-  assert.equal(view.address(), '?ref=maker&show=gnarlyr,stock,podium,hiby&weight=audio#codecs');
+  assert.equal(view.address(), `?ref=maker&show=${own},stock,podium,hiby&weight=audio#codecs`);
   view.toggle('hiby', 1);
   assert.equal(view.address(), '?ref=maker&compare=echo&weight=audio#codecs');
   view.location.hash = '#feature-matrix';
@@ -353,7 +354,7 @@ test('a shared link restores the same view before the first render', () => {
   }
 
   const preset = load('?compare=rockbox');
-  assert.deepEqual(preset.visible(), ['gnarlyr', 'y1rock', 'f20']);
+  assert.deepEqual(preset.visible(), [own, 'y1rock', 'f20']);
   assert.deepEqual(snapshot(preset).selects, ['rockbox', 'rockbox', 'even']);
   assert.deepEqual(load('?compare=all').visible(), players.map(({ id }) => id));
 
@@ -370,7 +371,7 @@ test('a shared link restores the same view before the first render', () => {
 test('unknown or invalid values fall back to each control default', () => {
   const defaults = snapshot(load(''));
   for (const query of ['?compare=constructor', '?compare=__proto__', '?compare=toString', '?compare=custom',
-    '?compare=', '?compare=Echo', '?show=gnarlyr', '?show=gnarlyr,missing', '?show=__proto__,constructor',
+    '?compare=', '?compare=Echo', `?show=${own}`, `?show=${own},missing`, '?show=__proto__,constructor',
     '?weight=interface', '?weight=__proto__', '?weight=', '?player=echo-mini']) {
     const view = load(query + '#codecs', { restoredWeight: 'audio' });
     assert.deepEqual(snapshot(view), defaults, query);
@@ -379,15 +380,15 @@ test('unknown or invalid values fall back to each control default', () => {
   }
 
   const weight = load('?compare=echo&weight=bogus');
-  assert.deepEqual(weight.visible(), ['gnarlyr', 'stock', 'podium']);
+  assert.deepEqual(weight.visible(), [own, 'stock', 'podium']);
   assert.equal(weight.value('comparison-priority'), 'even');
   const preset = load('?compare=bogus&weight=session');
   assert.deepEqual(preset.visible(), defaults.visible[0]);
   assert.equal(preset.value('comparison-priority'), 'session');
-  const partial = load('?show=gnarlyr,missing,stock');
-  assert.deepEqual(partial.visible(), ['gnarlyr', 'stock']);
+  const partial = load(`?show=${own},missing,stock`);
+  assert.deepEqual(partial.visible(), [own, 'stock']);
   assert.equal(partial.value('comparison-players'), 'custom');
-  assert.deepEqual(load('?compare=echo&show=missing').visible(), ['gnarlyr', 'stock', 'podium']);
+  assert.deepEqual(load('?compare=echo&show=missing').visible(), [own, 'stock', 'podium']);
 });
 
 test('a custom list wins over a preset and later writes use the canonical form', () => {
@@ -396,7 +397,7 @@ test('a custom list wins over a preset and later writes use the canonical form',
   both.choose('comparison-priority', 'audio');
   assert.equal(both.address(), '?player=echo-mini&show=hiby,tangara&weight=audio');
 
-  const named = load('?show=podium,stock,gnarlyr&weight=bogus');
+  const named = load(`?show=podium,stock,${own}&weight=bogus`);
   assert.equal(named.value('comparison-players'), 'echo');
   named.choose('comparison-priority', 'library');
   assert.equal(named.address(), '?compare=echo&weight=library');
@@ -420,7 +421,7 @@ test('Copy link copies the current address and resets when the view changes', as
   view.toggle('hiby');
   assert.deepEqual(view.copyState(), idle, 'A new view clears the old confirmation');
   await view.copyLink();
-  assert.equal(view.clipboard.writes.at(-1), pageUrl + '?ref=maker&show=gnarlyr,stock,podium,hiby#codecs');
+  assert.equal(view.clipboard.writes.at(-1), pageUrl + `?ref=maker&show=${own},stock,podium,hiby#codecs`);
   assert.equal(view.writes.length, 2, 'Copying does not change the address');
 });
 
