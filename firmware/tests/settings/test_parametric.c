@@ -207,6 +207,28 @@ static void a_ten_filter_correction_plays_as_loud_as_it_can_without_clipping(voi
     }
 }
 
+static void a_curve_that_only_cuts_gives_up_no_level_it_could_keep(void)
+{
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
+    static const ParametricEq cuts[] = {
+        {.count = 1, .filters = {{6000, 70, -60, PARAMETRIC_HIGH_SHELF, true}}},
+        {.count = 1, .filters = {{105, 70, -120, PARAMETRIC_LOW_SHELF, true}}},
+        {.count = 1, .filters = {{3000, 140, -60, PARAMETRIC_PEAK, true}}},
+        {.count = 3,
+         .filters = {{250, 80, -30, PARAMETRIC_PEAK, true},
+                     {3500, 200, -50, PARAMETRIC_PEAK, true},
+                     {9000, 70, -40, PARAMETRIC_HIGH_SHELF, true}}},
+    };
+    for (size_t curve = 0; curve < sizeof cuts / sizeof cuts[0]; curve++) {
+        for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+            double level = 20 * log10(parametric_pre_gain(&cuts[curve], rates[r]) / 32768.0);
+            double safe = loudest_safe_db(&cuts[curve], rates[r]);
+            CHECK(level <= safe + 0.1);
+            CHECK(level >= safe - 0.5);
+        }
+    }
+}
+
 static bool parse(const char *text, ParametricEq *eq, ParametricImport *parser)
 {
     parametric_import_start(parser);
@@ -342,6 +364,7 @@ int main(void)
         TEST_CASE(autoeq_filters_preserve_parameters_and_skip_off_entries),
         TEST_CASE(headroom_bounds_the_response_and_impulse_at_every_rate),
         TEST_CASE(a_ten_filter_correction_plays_as_loud_as_it_can_without_clipping),
+        TEST_CASE(a_curve_that_only_cuts_gives_up_no_level_it_could_keep),
         TEST_CASE(malformed_filters_never_publish_a_partial_curve),
         TEST_CASE(aliases_comments_and_line_limits_are_explicit),
         TEST_CASE(a_requested_preamp_above_zero_db_is_refused),

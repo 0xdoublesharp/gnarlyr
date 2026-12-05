@@ -42,7 +42,6 @@ uint16_t parametric_pre_gain(const ParametricEq *eq, uint32_t rate)
         }
     }
     int peak = 0;
-    int trough = 0;
     uint64_t frequency = UINT64_C(20) << 16;
     for (int point = 0; point < 512 + eq->count + 2; point++) {
         uint32_t hz = point < 512                ? (uint32_t)(frequency >> 16)
@@ -52,12 +51,9 @@ uint16_t parametric_pre_gain(const ParametricEq *eq, uint32_t rate)
         hz = hz > rate / 2 ? rate / 2 : hz;
         int db = parametric_cascade_response(sections, count, hz, rate);
         peak = db > peak ? db : peak;
-        trough = db < trough ? db : trough;
         frequency = frequency * 66429 >> 16;
     }
-    int margin = count == 0 ? 0 : 20 - trough * 35 / 100;
-    int allowed = -(peak > margin ? peak : margin);
-    allowed = eq->preamp < allowed ? eq->preamp : allowed;
+    int allowed = eq->preamp < -peak ? eq->preamp : -peak;
     uint64_t grid = (uint64_t)parametric_amplitude(allowed) * 32768 >> PARAMETRIC_BITS;
     uint16_t safe = parametric_cascade_pre_gain(sections, count, rate);
     return (uint16_t)(safe < grid ? safe : grid);
