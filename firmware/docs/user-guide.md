@@ -573,9 +573,9 @@ Copy FiiO's file to the player, the same way you installed Gnarlyr. Maskrom is f
 
 **Through the updater**
 
-1. Download FiiO's V2.0.0 firmware for the Echo, [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip), and unzip it. The image is `ECHOV200.IMG`. FiiO's download page now lists V3.0.0 first, but Gnarlyr refuses V3.0.0's `ECHOV300.IMG` and deletes it. Once FiiO's V2.0.0 runs, you can update to V3.0.0 as FiiO describes.
+1. Download FiiO's firmware for the Echo and unzip it: [ECHO V3.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip), which FiiO's download page lists first, holds `ECHOV300.IMG`, and [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) holds `ECHOV200.IMG`. Either one works.
 2. Delete any `GNARLYR.IMG` or `ECHOECHO.IMG` from internal storage if it's still there; the updater picks those before FiiO's file.
-3. Copy FiiO's `ECHOV200.IMG` to the top level of internal storage, unchanged. It is a 39,845,892-byte file.
+3. Copy FiiO's image to the top level of internal storage, unchanged: `ECHOV300.IMG` is a 38,797,316-byte file, `ECHOV200.IMG` a 39,845,892-byte file. Copy only one of them.
 4. Eject both drives. The player checks the file (this takes a while) and shows "Installing FiiO firmware", then "FiiO firmware installed".
 5. Unplug, take the microSD card out, hold Power to turn the player off, and switch it on. Podium's documentation says FiiO's firmware then installs the same file once more at its first start.
 
@@ -585,7 +585,7 @@ Follow [`device-recovery.md`](device-recovery.md). It writes FiiO's image into b
 
 ## If something goes wrong
 
-- **"Update not installed" with "… isn't a valid update":** for an update, rebuild the image and copy it again. For going back to FiiO, check that the file is FiiO's V2.0.0 Echo image (`ECHOV200.IMG`), unchanged (its hash matches the one in FiiO's zip). V3.0.0's `ECHOV300.IMG` is refused this way and deleted. Gnarlyr only installs its own images and FiiO's; to switch to another custom firmware, go back to FiiO's first.
+- **"Update not installed" with "… isn't a valid update":** for an update, rebuild the image and copy it again. For going back to FiiO, check that the file is FiiO's 3.0.0 or 2.0.0 Echo image (`ECHOV300.IMG` or `ECHOV200.IMG`), unchanged (its hash matches the one in FiiO's zip). Gnarlyr only installs its own images and FiiO's; to switch to another custom firmware, go back to FiiO's first.
 - **"Update failed":** copy the file again and retry before turning the player off.
 - **"USB missing: reinstall update" or "Restart to finish the update":** see Known trade-offs in [`known-issues.md`](known-issues.md).
 - **"Update rolled back":** the new version didn't start properly, and the player went back to the version it had before. Report it with the Firmware line from Settings → About.

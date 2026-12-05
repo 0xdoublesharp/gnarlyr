@@ -54,7 +54,7 @@ File-copy updates have run on the owner's player, including the transition to th
 What the updater does:
 
 - It reads `GNARLYR.IMG`, then `ECHOECHO.IMG`, then `ECHOV498.IMG` down to `ECHOV100.IMG`, and installs the first one it finds. It decides what a file is from its contents, never its name: a Gnarlyr image under `ECHOECHO.IMG` installs as a Gnarlyr update, on trial, and FiiO's image under any of these names installs as FiiO's firmware.
-- It accepts only images with the `GNARLYR` brand and FiiO's own Echo image (39,845,892 bytes). It refuses Podium, EchoPod, Echo Mini and every other image.
+- It accepts only images with the `GNARLYR` brand and FiiO's own Echo images: 3.0.0 (38,797,316 bytes) and 2.0.0 (39,845,892 bytes). It refuses Podium, EchoPod, Echo Mini and every other image.
 - It checks the image's shape, rows, entry vector, header copy and CRC before writing, and skips an image that is already in slot 1.
 - It writes a Gnarlyr image into slot 1 only and reads every chunk back. Slot 2 keeps the build that was running, the known-good build.
 - It deletes the file after a successful install, when the file is not a valid image and when it is already installed.
@@ -91,7 +91,9 @@ The updater that runs is the one already installed. A build without trial update
 
 ## Going back to FiiO's firmware
 
-The same idea in reverse: copy FiiO's `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. It knows only V2.0.0: `updater_check` (`platform/device/logic/updater.c`) refuses any other size, so V3.0.0's 38,797,316-byte `ECHOV300.IMG` is deleted with "… isn't a valid update". FiiO's V2.0.0 zip is still served at https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip. The user guide has the steps ("Going back to FiiO's firmware").
+The same idea in reverse: copy FiiO's `ECHOV300.IMG` or `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. `updater_check` (`platform/device/logic/updater.c`) knows each image by its size and fw size together: 3.0.0 is 38,797,316 bytes with fw size `0x024CC000`, 2.0.0 is 39,845,892 bytes with `0x025CC000`. Any other size, or a fw size that belongs to the other version, is deleted with "… isn't a valid update". FiiO's zips are at https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip and https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip. The user guide has the steps ("Going back to FiiO's firmware").
+
+Gnarlyr writes both slots where its layout finds them, slot 2 first. On the full-size Echo slot 2 is at half of the IDB's firmware area, sector 81920 (40 MiB). The position 3.0.0's fw size gives, the fw size plus `0x104000` rounded down to a MiB, is 37 MiB. FiiO's slot check (2.0.0 `0x0307FBC0`, 3.0.0 `0x0307FEA4`, the same code) starts there and steps a MiB at a time to the first header, so 3.0.0 finds slot 2 at 40 MiB. FiiO's installer (module 8; 2.0.0 `0x0307F79C`, 3.0.0 `0x0307FA6C`, the same code) writes slot 2 at the larger of the current slot 2 and that position, so a later `ECHOECHO.IMG` install over 3.0.0 also writes slot 2 at 40 MiB, where Gnarlyr's own search falls back.
 
 ## Recovery: install through maskrom
 

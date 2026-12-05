@@ -109,8 +109,7 @@ The canonical `GNARLYR` identity has been installed through the two-hop file-cop
 - **The Echo Mini isn't supported.** The updater refuses its firmware.
 - **Gnarlyr can't be installed from Podium directly.** Podium's updater takes only Podium images and FiiO's Echo image; it deletes Gnarlyr's file and shows "ECHOECHO.IMG isn't a valid image for this player". Install FiiO's 2.0.0 first, then Gnarlyr ([`device-install.md`](device-install.md), From Podium or other custom firmware). Not yet tried from Podium on a player by this project.
 - **Other custom firmware can't be installed from Gnarlyr.** Its updater takes only its own images and FiiO's Echo image; it refuses Podium and EchoPod images. To switch, go back to FiiO's firmware first.
-- **Going back to FiiO's firmware through the updater** writes both slots. Keep a maskrom path ready ([`device-recovery.md`](device-recovery.md)).
-- **Going back to FiiO takes V2.0.0 only.** The updater refuses and deletes FiiO's V3.0.0 image (`ECHOV300.IMG`, 38,797,316 bytes), which FiiO's download page now lists first. Install V2.0.0 (`ECHOV200.IMG`), then update to V3.0.0 as FiiO describes if you want it.
+- **Going back to FiiO's firmware through the updater** takes FiiO's 3.0.0 image (`ECHOV300.IMG`) or its 2.0.0 image (`ECHOV200.IMG`) and writes both slots. Keep a maskrom path ready ([`device-recovery.md`](device-recovery.md)).
 
 ## Portrait mode
 
