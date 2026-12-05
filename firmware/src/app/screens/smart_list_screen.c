@@ -70,6 +70,15 @@ static uint16_t shown_count(const SmartListScreen *screen)
     return screen->status == STATUS_READY ? cache_of(screen)->count : 0;
 }
 
+static uint32_t hidden_stamp(const LibraryHidden *hidden)
+{
+    uint32_t stamp = 0;
+    for (uint16_t index = 0; hidden != NULL && index < hidden->count; index++) {
+        stamp = stamp * 31 + hidden->tracks[index] + 1;
+    }
+    return stamp;
+}
+
 static SmartListStamp current_stamp(const SmartListScreen *screen)
 {
     const LibraryExtraPlaylist *extra = library_of(screen)->extra;
@@ -78,6 +87,7 @@ static SmartListStamp current_stamp(const SmartListScreen *screen)
                             .keys = work->keys.generation,
                             .binding = work->keys.binding,
                             .favorites = favorites != NULL ? favorites->revision : 0,
+                            .hidden = hidden_stamp(library_of(screen)->hidden),
                             .extra = extra != NULL ? extra->count : 0};
 }
 
@@ -85,7 +95,7 @@ static bool same_stamp(SmartListStamp first, SmartListStamp second)
 {
     return first.log == second.log && first.keys == second.keys &&
            first.binding == second.binding && first.favorites == second.favorites &&
-           first.extra == second.extra;
+           first.hidden == second.hidden && first.extra == second.extra;
 }
 
 static void fail(SmartListScreen *screen)

@@ -243,6 +243,28 @@ static void a_list_is_kept_until_a_play_is_logged(void)
     CHECK_EQUAL(3, smart.caches[SMART_LIST_RECENTLY_PLAYED].tracks[0]);
 }
 
+static void a_hidden_song_leaves_the_list_and_comes_back_when_shown(void)
+{
+    start();
+    LibraryHidden hidden = {.count = 0};
+    fixture.library.hidden = &hidden;
+    add_play(1);
+    add_play(3);
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(2, rows());
+    hidden = (LibraryHidden){.count = 1, .tracks = {3}};
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(1, rows());
+    hidden.tracks[0] = 1;
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(1, rows());
+    CHECK_EQUAL(3, smart.caches[SMART_LIST_RECENTLY_PLAYED].tracks[0]);
+    hidden.count = 0;
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(2, rows());
+    fixture.library.hidden = NULL;
+}
+
 static void a_favorite_change_refreshes_old_favorites(void)
 {
     start();
@@ -480,6 +502,7 @@ int main(void)
         TEST_CASE(each_list_has_its_own_empty_state),
         TEST_CASE(the_first_list_checks_the_library_and_says_so),
         TEST_CASE(a_list_is_kept_until_a_play_is_logged),
+        TEST_CASE(a_hidden_song_leaves_the_list_and_comes_back_when_shown),
         TEST_CASE(a_favorite_change_refreshes_old_favorites),
         TEST_CASE(old_favorites_lists_long_unplayed_favorites_first),
         TEST_CASE(songs_new_after_a_library_change_are_recently_added),
