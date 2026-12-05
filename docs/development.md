@@ -99,6 +99,8 @@ The ARM emulator builds a native C accelerator, `firmware/tools/echo_emulator/na
 
 Scenarios can boot once and reuse the state: `Session.snapshot()` and `Rig.snapshot()` capture the machine in memory, and `restore()` puts it back before the next case. The heavy small-block feed sweeps are split into separate tests, and their generated audio is cached under `fixture_cache` beside the device image.
 
+The font recipe tests keep the coverage of their test recipe in `firmware/build/test_cache`, which saves about 27 s in each of `tools_unit_tests` and `font_recipe_tests`. An entry is keyed by the recipe, every file under `assets/fonts`, the tool sources and the Python, Pillow, FreeType, fontTools, raqm, FriBidi and HarfBuzz versions, and carries a checksum. A missing, stale or damaged entry is computed again, and the directory keeps the four newest entries.
+
 ## Build or run the simulator
 
 ```sh
