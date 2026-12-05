@@ -10,7 +10,8 @@ Results show the query or scope, a track count, artist context and an indicator 
 |---|---|---|
 | Results | Volume keys | Move through songs; hold to scroll |
 | Results | Play | Play from the selected result |
-| Results | Menu | Open view options |
+| Results | Hold Menu | Open view options |
+| Results | Menu | Open Now Playing while a song is loaded |
 | Results | Hold Play | Open Track info, My tags, Play next and Add to Up Next |
 | Text or number editor | Volume keys | Choose a character |
 | Editor | Play / Menu | Add a character / erase the last character |
@@ -22,7 +23,7 @@ Results show the query or scope, a track count, artist context and an indicator 
 
 List traversal follows the selected orientation. Search and tag editors use a character wheel with lowercase letters, digits, space, hyphen and underscore; numeric editors offer digits. Search text holds up to 63 UTF-8 bytes. The wheel itself enters ASCII characters.
 
-Back cancels a running search or pending queue preparation. Another Back leaves the cancelled results. A cancelled search, no matches and a read/write failure have different messages. Menu reopens the options from an empty result.
+Back cancels a running search or pending queue preparation. Another Back leaves the cancelled results. A cancelled search, no matches and a read/write failure have different messages. Hold Menu to reopen the options from an empty result.
 
 ## Query and order
 

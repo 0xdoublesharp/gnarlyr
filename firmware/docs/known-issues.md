@@ -154,6 +154,10 @@ The canonical `GNARLYR` identity has been installed through the two-hop file-cop
 - **Library size:** the library file is 4 MB and the format holds 65,535 tracks. The builder is tested on a computer with 20,000 tracks. A larger library may stop with an error when the file is full. Podium's documentation reports 6,558 tracks and over 1,600 albums on a player.
 - **Album art:** the covers file has room for 2,673 albums. Past that, the remaining albums show without art.
 - **Folders opens five levels of folders** (`Music/Genre/Artist/Album/CD1`), one less on internal storage while a card is in. ▶ on a deeper folder does nothing. Hold ▶ on the folder above it to play what's inside; the other lists hold those songs too.
+- **Two-sided mixtapes can't be changed while they are loaded.** Play next and Edit Up Next say “Queue changed; try again”, but trying again doesn't help. Play something else first.
+- **Export plays stops when you leave it** with Menu or hold Back before it has finished, and the `/.scrobbler.log` on the card is incomplete. Export again to replace it. Back deletes the incomplete file.
+- **Play all on a genre** resets the sorting and filters you chose for the song lists.
+- **Track info opened from Now Playing** closes the search results the song was played from.
 - **Cover Flow** orders albums by album artist, then year, not by album title like the Albums list.
 - **Spoken-word classification:** top-level `Audiobooks`, `Audiobook`, `Podcasts` and `Podcast` folders classify their contents; `.m4b` files elsewhere are audiobooks too. Other files under similarly named nested folders remain music. An author with music too appears under Artists with the music only. Genre tags alone do not classify a file as spoken word. Music search covers the music partition; shelf-wide spoken-word search is not yet available.
 
