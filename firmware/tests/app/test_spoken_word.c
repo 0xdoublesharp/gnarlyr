@@ -30,6 +30,7 @@ static bool path_is(const char *actual, const char *expected)
 static void start(void)
 {
     fake_hal_reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_reserve(SPOKEN_STORE_PATH, BOOKMARKS_FILE_CAPACITY));
     player_init(&player, library);
     spoken_store_load(&store, library);
     player_set_resume(&player, spoken_store_resume(&store));
