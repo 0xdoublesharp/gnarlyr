@@ -140,7 +140,8 @@ the player. DSD and Vorbis measurements are recorded in
 [budget](opus.md) is two million cycles per 20 ms.
 
 APE and WMA follow the same rule. The WMA program keeps 100 MHz: its highest
-measured fixture costs 464,403 instructions per 20 ms. The APE program installs
+measured fixture, 352.8 kbit/s stereo with 16 KiB packets, costs 478,166
+instructions per 20 ms. The APE program installs
 `request_clock` and, after validating its stream header, requests 200 MHz for
 Fast stereo above 96 kHz and Normal stereo above 48 kHz; the opener admits those
 streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at
