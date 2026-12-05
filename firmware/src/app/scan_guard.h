@@ -57,6 +57,8 @@ _Static_assert(SCAN_GUARD_BYTES == 32, "record layout");
 void scan_guard_begin(ScanGuard *guard, uint32_t stops);
 uint32_t scan_guard_mark(const char *path, uint32_t size, bool covers);
 ScanGuardStep scan_guard_open(ScanGuard *guard, uint32_t mark);
+void scan_guard_close(ScanGuard *guard);
+void scan_guard_forget_skips(ScanGuard *guard);
 
 static inline bool scan_guard_covers_allowed(const ScanGuard *guard)
 {

@@ -142,16 +142,19 @@ static void read_guard(void)
     }
 }
 
-static void start_guard(uint32_t stops)
+static void start_guard(uint32_t stops, bool full)
 {
     read_guard();
     scan_guard_begin(&guard, stops);
+    if (full) {
+        scan_guard_forget_skips(&guard);
+    }
     save_guard();
 }
 
-static void end_guard(void)
+static void end_guard(bool retry)
 {
-    guard.running = 0;
+    guard.running = retry ? 1 : 0;
     save_guard();
     hal_file_close(&guard_file);
 }
@@ -208,6 +211,7 @@ static void close_file(void *context)
 {
     RescanFiles *files = context;
     hal_file_close(&files->file);
+    scan_guard_close(&guard);
 }
 
 static bool write_handle(void *context, uint32_t offset, const void *bytes, uint32_t length)
@@ -254,6 +258,9 @@ static void report_phase(void *context, uint32_t phase, uint32_t percent)
 {
     RescanFiles *rescan = context;
     hal_system_keep_alive();
+    if (percent == 0) {
+        save_guard();
+    }
     rescan->progress.phase(phase, percent);
 }
 
@@ -327,7 +334,7 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     RescanOutcome outcome = {.result = SCAN_NO_MUSIC_ROOT, .cover_result = SCAN_OK};
     bool full = (stops & SCAN_FULL_REQUEST) != 0;
     stops &= ~SCAN_FULL_REQUEST;
-    start_guard(stops);
+    start_guard(stops, full);
     rescan_files.scratch = scratch;
     rescan_files.library.handle = -1;
     rescan_files.progress = progress;
@@ -361,7 +368,7 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         hidden_scan_forget_runtime();
         missing_fonts_record(memory, size, app_theme()->fonts.body);
     }
-    end_guard();
+    end_guard(outcome.result == SCAN_WRITE_FAILED);
     hal_file_close(&rescan_files.scratch);
     return outcome;
 }
@@ -405,7 +412,7 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album)
             scan_guard_covers_allowed(&guard) ? build_covers(&job, &outcome.covers) : SCAN_NO_ROOM;
     }
     guard.covers_pending = outcome.cover_result == SCAN_STOPPED ? 1 : 0;
-    end_guard();
+    end_guard(false);
     note_firmware();
     return outcome;
 }

@@ -106,3 +106,16 @@ ScanGuardStep scan_guard_open(ScanGuard *guard, uint32_t mark)
     guard->mark = mark;
     return SCAN_GUARD_SAVE;
 }
+
+void scan_guard_close(ScanGuard *guard)
+{
+    guard->mark = 0;
+}
+
+void scan_guard_forget_skips(ScanGuard *guard)
+{
+    guard->next_skip = 0;
+    for (int index = 0; index < SCAN_GUARD_SKIPS; index++) {
+        guard->skips[index] = 0;
+    }
+}
