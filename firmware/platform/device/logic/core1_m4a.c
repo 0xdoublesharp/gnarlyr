@@ -97,7 +97,8 @@ static bool decode_packet(Core1M4a *m4a, uint32_t size, Core1Block *block)
         block->samples = m4a->aac->samples;
         return true;
     }
-    if (alac_decode_packet(m4a->alac, m4a->packet, size) != ALAC_OK) {
+    AlacResult result = alac_decode_packet(m4a->alac, m4a->packet, size);
+    if (result != ALAC_OK && result != ALAC_END) {
         return false;
     }
     block->channels[0] = alac_channel(m4a->alac, 0);
