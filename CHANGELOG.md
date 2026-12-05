@@ -45,6 +45,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Dense high-resolution FLAC.** FLAC files with frames over half of core 1's 64 KB input, such as poorly compressing 96 kHz files from ffmpeg, no longer stop partway through.
 - **Going back to FiiO.** The guide and website now link FiiO's 2.0.0 firmware directly. FiiO's page lists 3.0.0 first, and Gnarlyr refuses and deletes the 3.0.0 image.
 - **New headphone profiles.** A profile you haven't saved yet starts with the current **Settings → Sound → Crossfeed** choice. It kept the choice from when you first opened Settings until the next start.
+- **Play all on a genre.** Playing a genre no longer resets the sort order, search text and filters you chose for the song lists.
 
 ## [1.0.0-rc.2] - Unreleased
 

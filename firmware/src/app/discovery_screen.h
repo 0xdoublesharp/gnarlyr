@@ -83,6 +83,7 @@ typedef struct DiscoveryScreen {
     char scope_title_text[96];
     bool scope_favorites;
     bool auto_play;
+    bool group_play;
     bool shuffle_albums;
     bool initialized;
     bool info_external;
@@ -95,6 +96,7 @@ void discovery_screen_reload(DiscoveryScreen *screen);
 Screen *discovery_screen_open(DiscoveryScreen *screen, BrowseQuery source, bool edit_search);
 Screen *discovery_screen_options(DiscoveryScreen *screen, BrowseQuery source);
 Screen *discovery_screen_albums(DiscoveryScreen *screen, BrowseQuery source);
+void discovery_screen_restore_preferences(DiscoveryScreen *screen);
 Screen *discovery_screen_info(DiscoveryScreen *screen, uint16_t track);
 Screen *discovery_screen_tags(DiscoveryScreen *screen, uint16_t track);
 TrackOrderSource discovery_screen_order(DiscoveryScreen *screen);

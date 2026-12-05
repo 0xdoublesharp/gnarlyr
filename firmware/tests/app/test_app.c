@@ -78,6 +78,8 @@ enum {
     MUSIC_ARTISTS_INDEX = 1,
     MUSIC_ALBUMS_INDEX = 0,
     MUSIC_FOLDERS_INDEX = 4,
+    MUSIC_ALL_SONGS_INDEX = 7,
+    MUSIC_GENRES_INDEX = 9,
     BJORK_POSITION = 3,
     HOME_SETTINGS_INDEX = 5,
     HOME_NOW_PLAYING_INDEX = 0,
@@ -1084,6 +1086,68 @@ static void holding_an_artist_offers_whole_album_playback(void)
     }
     CHECK_EQUAL(expected, status.place.total);
     CHECK_EQUAL(PLAYER_PLAYING, status.state);
+}
+
+enum {
+    SAVED_VIEW_BYTES = 112
+};
+
+static void read_saved_view(uint8_t *bytes, uint32_t length)
+{
+    CHECK(hal_internal_file_read("/" FIRMWARE_DATA_DIRECTORY "/discovery.bin", bytes, length));
+}
+
+static uint8_t saved_view_sort(void)
+{
+    uint8_t bytes[8] = {0};
+    read_saved_view(bytes, sizeof bytes);
+    return bytes[5];
+}
+
+static void choose_view_sort(int row)
+{
+    hold(KEY_MENU);
+    CHECK(title_is("View options"));
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Sort by"));
+    move_down(row);
+    tap(KEY_PLAY);
+}
+
+static void back_until(const char *title)
+{
+    for (int press = 0; press < 6 && !title_is(title); press++) {
+        tap(KEY_BACK);
+        wait_ms(SLIDE_DURATION_MS);
+    }
+    CHECK(title_is(title));
+}
+
+static void playing_a_genre_keeps_the_sort_chosen_for_songs(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    choose_view_sort(LIBRARY_VIEW_SORT_TITLE);
+    CHECK_EQUAL(LIBRARY_VIEW_SORT_TITLE, saved_view_sort());
+    uint8_t chosen[SAVED_VIEW_BYTES] = {0};
+    read_saved_view(chosen, sizeof chosen);
+    back_until("Music");
+    move_down(MUSIC_GENRES_INDEX - MUSIC_ALL_SONGS_INDEX);
+    tap(KEY_PLAY);
+    hold(KEY_PLAY);
+    for (int pass = 0; pass < 3000 && !title_is("Now Playing"); pass++) {
+        wait_ms(4);
+    }
+    CHECK(title_is("Now Playing"));
+    uint8_t after[SAVED_VIEW_BYTES] = {0};
+    read_saved_view(after, sizeof after);
+    CHECK(memcmp(chosen, after, sizeof chosen) == 0);
+    back_until("Music");
+    move_up(MUSIC_GENRES_INDEX - MUSIC_ALL_SONGS_INDEX);
+    tap(KEY_PLAY);
+    choose_view_sort(6);
+    CHECK_EQUAL(LIBRARY_VIEW_SORT_TITLE, saved_view_sort());
 }
 
 static void repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth(void)
@@ -10188,6 +10252,7 @@ int main(void)
         TEST_CASE(without_a_library_the_lists_explain_what_is_missing),
         TEST_CASE(dismissing_view_options_keeps_the_browse_list_and_selection),
         TEST_CASE(holding_an_artist_offers_whole_album_playback),
+        TEST_CASE(playing_a_genre_keeps_the_sort_chosen_for_songs),
         TEST_CASE(repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth),
         TEST_CASE(playback_speed_cycles_in_quick_settings_and_is_saved),
         TEST_CASE(queue_actions_and_menu_shortcuts_reuse_now_playing_before_home),

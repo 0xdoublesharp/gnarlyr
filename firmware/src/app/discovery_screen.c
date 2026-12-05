@@ -182,7 +182,8 @@ static void begin_view(DiscoveryScreen *screen)
                                    : NULL;
         screen->query.context = screen;
         library_view_begin(&work.view, screen->config.library, &screen->query, scratch_for(screen));
-        work.pref_failed = !discovery_preferences_save(screen, work.tag_store);
+        work.pref_failed =
+            !screen->group_play && !discovery_preferences_save(screen, work.tag_store);
     }
 }
 
@@ -633,6 +634,12 @@ static void results(DiscoveryScreen *screen, bool rebuild)
     }
 }
 
+static void apply_choice(DiscoveryScreen *screen)
+{
+    screen->group_play = false;
+    results(screen, true);
+}
+
 static void begin_editor(DiscoveryScreen *screen, uint8_t kind, const char *text)
 {
     screen->previous_mode = screen->mode;
@@ -769,7 +776,7 @@ static void choose_options(DiscoveryScreen *screen, int index)
         } else {
             screen->query.text[0] = 0;
         }
-        results(screen, true);
+        apply_choice(screen);
     }
 }
 
@@ -845,7 +852,7 @@ static void choose_row(DiscoveryScreen *screen, int index)
         } else {
             screen->query.sort = (LibraryViewSort)index;
         }
-        results(screen, true);
+        apply_choice(screen);
         break;
     case DISCOVERY_FILTERS:
         choose_filter(screen, index);
@@ -897,7 +904,7 @@ static void finish_editor(DiscoveryScreen *screen)
 {
     if (screen->edit_kind == EDIT_QUERY) {
         copy_text(screen->query.text, sizeof screen->query.text, screen->editor.text);
-        results(screen, true);
+        apply_choice(screen);
         return;
     }
     if (screen->edit_kind >= EDIT_TAG_CREATE) {
@@ -968,7 +975,7 @@ static ScreenAction back(DiscoveryScreen *screen)
         }
     } else if (screen->mode == DISCOVERY_FILTERS) {
         if (filters_changed(screen)) {
-            results(screen, true);
+            apply_choice(screen);
         } else {
             show_mode(screen, DISCOVERY_OPTIONS);
         }
@@ -1416,6 +1423,15 @@ Screen *discovery_screen_options(DiscoveryScreen *screen, BrowseQuery source)
     screen->options_external = true;
     show_mode(screen, DISCOVERY_OPTIONS);
     return &screen->screen;
+}
+
+void discovery_screen_restore_preferences(DiscoveryScreen *screen)
+{
+    if (screen->group_play) {
+        screen->group_play = false;
+        ensure_work(screen);
+        discovery_preferences_load(screen, work.tag_store);
+    }
 }
 
 Screen *discovery_screen_info(DiscoveryScreen *screen, uint16_t track)

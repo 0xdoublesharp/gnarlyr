@@ -51,6 +51,7 @@ The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these 
 - **Dense high-resolution FLAC.** Some high-resolution FLAC files with very large frames, such as 96 kHz files made with ffmpeg that compress poorly, no longer stop partway through.
 - **Going back to FiiO takes FiiO's 2.0.0.** FiiO's firmware page now lists 3.0.0 first, but Gnarlyr refuses and deletes the 3.0.0 image (`ECHOV300.IMG`). Use [FiiO's 2.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip), then update to 3.0.0 as FiiO describes if you want it.
 - **New headphone profiles.** A profile you haven't saved yet now starts with the current **Settings → Sound → Crossfeed** choice. Earlier builds took the choice from when you first opened Settings, so a Crossfeed change made after that reached new profiles only after a restart.
+- **Play all on a genre.** Holding ▶ on a genre no longer resets the sort order, search text and filters you chose for the song lists. Earlier builds saved the genre's plain list over them, so **Sort by** showed **Original order** again.
 
 Verify the image against `SHA256SUMS` before installing. [ECHO installation guide](https://gnarlyr.com/install.html)
 
