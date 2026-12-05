@@ -1822,6 +1822,16 @@ static void change_language(uint32_t now_ms)
     }
 }
 
+CORE_COLD static void load_unread_stores(void)
+{
+    if (app.favorites.unread) {
+        favorites_store_load(&app.favorites, &app.library.library);
+    }
+    if (app.spoken.unread) {
+        spoken_store_load(&app.spoken, &app.library.library);
+    }
+}
+
 CORE_COLD static void report_card_files(CardFilesReport files, uint32_t now_ms)
 {
     if (files.headphones_created && app.headphones.load == STORE_UNREADABLE) {
@@ -1835,6 +1845,7 @@ CORE_COLD static void report_card_files(CardFilesReport files, uint32_t now_ms)
         toast_show(&app.toast, i18n_text(STR_STORAGE_FULL), now_ms);
         debug_loop_event(DEBUG_EVENT_STORAGE, DEBUG_STORAGE_FULL);
     }
+    load_unread_stores();
     CardStartScan scan =
         card_files_start_scan(files.library_created, app.library.available, app.library_rebuilt);
     if (scan.checked) {

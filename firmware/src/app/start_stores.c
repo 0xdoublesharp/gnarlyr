@@ -6,7 +6,7 @@ static StoreLoad read_file(const char *path, uint8_t *bytes, uint32_t capacity, 
 {
     HalFile file;
     if (!hal_file_open(&file, path)) {
-        return STORE_EMPTY;
+        return STORE_UNREADABLE;
     }
     *length = file.size < capacity ? file.size : capacity;
     bool read = hal_file_read(file, 0, bytes, *length);
