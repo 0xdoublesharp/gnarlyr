@@ -156,6 +156,15 @@ static void follow_plateau(ChargeTracker *tracker, ChargeReading reading)
     }
 }
 
+static bool charge_near_full(const ChargeTracker *tracker, ChargeReading reading)
+{
+    bool idle = !tracker->pin_low_seen && tracker->plateau_millivolts == 0 &&
+                reading.millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS &&
+                deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
+    return idle || tracker->plateau_millivolts >= CHARGE_FULL_CELL_MILLIVOLTS ||
+           tracker->topping_since_ms != 0;
+}
+
 ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
 {
     if (!reading.usb_power) {
@@ -176,9 +185,7 @@ ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
     tracker->pin_low_seen |= !reading.status_high;
     follow_plateau(tracker, reading);
     bool settled = deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_SETTLE_MS);
-    bool near_full = tracker->plateau_millivolts >= CHARGE_FULL_CELL_MILLIVOLTS ||
-                     tracker->topping_since_ms != 0;
-    bool looks_full = settled && near_full &&
+    bool looks_full = settled && charge_near_full(tracker, reading) &&
                       (reading.status_high || reading.millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS);
     if (!looks_full) {
         tracker->high_seen = false;
