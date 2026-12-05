@@ -112,6 +112,13 @@ static StoreLoad read_path(const Library *library, uint32_t offset, char *path)
     return terminated(path, size) ? STORE_READY : STORE_CORRUPT;
 }
 
+StoreLoad mix_identity_of(const Library *library, const LibraryTrack *record, MixIdentity *identity)
+{
+    *identity = (MixIdentity){.start_ms = record->start_ms, .end_ms = record->end_ms};
+    StoreLoad load = read_path(library, record->path, identity->path);
+    return load == STORE_READY && mix_identity_size(identity) == 0 ? STORE_CORRUPT : load;
+}
+
 StoreLoad mix_identity_read(const Library *library, uint16_t track, MixIdentity *identity)
 {
     LibraryTrack record;
@@ -119,13 +126,8 @@ StoreLoad mix_identity_read(const Library *library, uint16_t track, MixIdentity 
     if (track >= library_count(library, LIBRARY_TRACKS)) {
         return STORE_CORRUPT;
     }
-    if (!library_read_track(library, track, &record)) {
-        return STORE_UNREADABLE;
-    }
-    StoreLoad load = read_path(library, record.path, identity->path);
-    identity->start_ms = record.start_ms;
-    identity->end_ms = record.end_ms;
-    return load == STORE_READY && mix_identity_size(identity) == 0 ? STORE_CORRUPT : load;
+    return library_read_track(library, track, &record) ? mix_identity_of(library, &record, identity)
+                                                       : STORE_UNREADABLE;
 }
 
 bool mix_identity_equal(const MixIdentity *first, const MixIdentity *second)

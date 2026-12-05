@@ -188,6 +188,28 @@ static bool saw_start(StringId id)
     return false;
 }
 
+static bool read_slowly(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    fake_hal_set_milliseconds(++clock_ms);
+    return memory_source(context).read(context, offset, buffer, length);
+}
+
+static void names_from_a_slow_card_never_hold_up_an_update(void)
+{
+    start(true, now_utc(), 60);
+    select_row(RECAP_ROW);
+    select_row(LISTENING_ALL_TIME);
+    fixture.library.source.read = read_slowly;
+    uint32_t longest = 0;
+    for (int step = 0; step < TICK_LIMIT && recap_cards_count(&screen) == 0; step++) {
+        uint32_t before = clock_ms;
+        tick_by(0);
+        longest = clock_ms - before > longest ? clock_ms - before : longest;
+    }
+    CHECK_EQUAL(FULL_DECK, recap_cards_count(&screen));
+    CHECK(longest < 30);
+}
+
 static void the_recap_row_offers_four_periods(void)
 {
     start(true, now_utc(), 60);
@@ -508,6 +530,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_recap_row_offers_four_periods),
+        TEST_CASE(names_from_a_slow_card_never_hold_up_an_update),
         TEST_CASE(the_cards_page_with_the_volume_keys_and_stop_at_the_ends),
         TEST_CASE(the_title_card_flourish_runs_once_for_a_second_then_holds_still),
         TEST_CASE(the_clock_offset_puts_a_late_play_and_now_in_the_next_month),

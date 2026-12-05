@@ -278,14 +278,25 @@ static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t ind
     }
 }
 
-static void name_all(const ListeningScreen *screen)
+static void name_next(const ListeningScreen *screen)
 {
-    for (uint8_t group = 0; group < LISTENING_RECAP_GROUPS; group++) {
-        for (uint8_t index = 0; index < recap()->counts[group]; index++) {
-            name_entry(screen, group, index);
-        }
+    if (work->entry < recap()->counts[work->group]) {
+        name_entry(screen, work->group, work->entry++);
+        return;
     }
-    work->stage = STAGE_COVERS;
+    work->entry = 0;
+    if (++work->group == LISTENING_RECAP_GROUPS) {
+        work->stage = STAGE_COVERS;
+    }
+}
+
+static void name_entries(const ListeningScreen *screen)
+{
+    uint32_t started_ms = hal_clock_milliseconds();
+    while (work->stage == STAGE_NAMING &&
+           !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS)) {
+        name_next(screen);
+    }
 }
 
 static void load_cover(void)
@@ -309,7 +320,7 @@ void recap_cards_update(ListeningScreen *screen, uint32_t now_ms)
     if (work->stage == STAGE_WORKING) {
         compute(screen);
     } else if (work->stage == STAGE_NAMING) {
-        name_all(screen);
+        name_entries(screen);
     } else if (work->stage == STAGE_COVERS) {
         load_cover();
     }

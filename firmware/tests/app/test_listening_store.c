@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -7,7 +8,24 @@
 #include "listening_fixture.h"
 #include "listening_store.h"
 
+enum {
+    BIG_SONGS = 5000,
+    BIG_TRACK_BYTES = 32,
+    BIG_PATH_BYTES = 48,
+    BIG_STRINGS = BIG_SONGS * BIG_TRACK_BYTES,
+    CARD_WINDOW_BYTES = 4096,
+    ADDED_SONGS = 12
+};
+
+typedef struct BigLibrary {
+    uint8_t bytes[BIG_SONGS * (BIG_TRACK_BYTES + BIG_PATH_BYTES)];
+    Library library;
+    uint32_t window;
+    int card_reads;
+} BigLibrary;
+
 static FixtureLibrary fixture;
+static BigLibrary big;
 static ListeningDisk disk;
 static ListeningStore store;
 static Player player;
@@ -224,6 +242,71 @@ static void export_lookup_finds_a_track_by_key_when_a_rebuild_moved_it(void)
     ListeningText text;
     CHECK(listening_store_text(&store, &identity, &text));
     CHECK(strcmp(expected.title, text.title) == 0);
+}
+
+static bool read_big(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    BigLibrary *source = context;
+    if (offset > sizeof source->bytes || length > sizeof source->bytes - offset) {
+        return false;
+    }
+    if (offset < source->window || offset + length > source->window + CARD_WINDOW_BYTES) {
+        source->window = offset;
+        source->card_reads++;
+    }
+    memcpy(buffer, source->bytes + offset, length);
+    return true;
+}
+
+static void open_big_library(void)
+{
+    reset();
+    memset(&big, 0, sizeof big);
+    for (uint32_t song = 0; song < BIG_SONGS; song++) {
+        uint32_t path = song * BIG_PATH_BYTES;
+        store_put32(big.bytes + song * BIG_TRACK_BYTES, path);
+        store_put32(big.bytes + song * BIG_TRACK_BYTES + 4, path);
+        snprintf((char *)big.bytes + BIG_STRINGS + path, BIG_PATH_BYTES,
+                 "Music/Artist/Album/%05u.flac", (unsigned)song);
+    }
+    big.library.source = (ByteSource){read_big, &big};
+    big.library.sections[LIBRARY_TRACKS] =
+        (LibrarySectionInfo){.count = BIG_SONGS, .record_size = BIG_TRACK_BYTES};
+    big.library.sections[LIBRARY_STRINGS] = (LibrarySectionInfo){
+        .offset = BIG_STRINGS, .count = BIG_SONGS * BIG_PATH_BYTES, .record_size = 1};
+    big.window = UINT32_MAX;
+    store.library = &big.library;
+}
+
+static int card_reads_to_find(ListeningTrack track, bool found)
+{
+    ListeningText text;
+    big.card_reads = 0;
+    CHECK(listening_store_text(&store, &track, &text) == found);
+    return big.card_reads;
+}
+
+static void songs_moved_by_added_music_are_found_near_their_old_place(void)
+{
+    open_big_library();
+    for (uint16_t song = 100; song < BIG_SONGS; song += 700) {
+        ListeningTrack moved;
+        CHECK_EQUAL(STORE_READY, listening_track_read(&big.library, song, &moved));
+        moved.index = (uint16_t)(song - ADDED_SONGS);
+        CHECK(card_reads_to_find(moved, true) < 20);
+        moved.index = (uint16_t)(song + ADDED_SONGS);
+        CHECK(card_reads_to_find(moved, true) < 20);
+    }
+}
+
+static void a_search_for_a_deleted_song_reads_in_order_and_keeps_the_player_alive(void)
+{
+    fake_hal_reset();
+    open_big_library();
+    ListeningTrack gone = {.key = 1, .index = BIG_SONGS / 2};
+    CHECK(card_reads_to_find(gone, false) < BIG_SONGS / 4);
+    CHECK(fake_hal_keep_alive_count() > BIG_SONGS / 64);
+    CHECK(fake_hal_audio_service_count() > BIG_SONGS / 64);
 }
 
 static void start_real_playback(void)
@@ -570,6 +653,8 @@ int main(void)
         TEST_CASE(an_uncertain_commit_is_reloaded_before_a_retry),
         TEST_CASE(export_lookup_rejects_an_identity_that_now_names_another_track),
         TEST_CASE(export_lookup_finds_a_track_by_key_when_a_rebuild_moved_it),
+        TEST_CASE(songs_moved_by_added_music_are_found_near_their_old_place),
+        TEST_CASE(a_search_for_a_deleted_song_reads_in_order_and_keeps_the_player_alive),
         TEST_CASE(incomplete_or_idle_observations_do_not_start_history),
         TEST_CASE(every_lossless_codec_is_classified_as_lossless),
     };

@@ -71,7 +71,7 @@ A play with sequence number `s` is in slot `s mod 4,096`. The first play has seq
 | 60 | `u32` | FNV-1a of bytes 0–59 |
 
 - The keys identify a track, its album and its artist across rescans. The track key is the hash of the identity mixtapes use (`mix_identity_hash`: path, start and end, `mixtapes.md`). The album key is `library_album_key`, which favorites and covers use. The artist key is the FNV-1a hash of the track artist's name, cut at 255 bytes. `listening_track_read` reads all three for a track of the open library.
-- The library index is a hint for finding the track again without a search. Whoever uses it compares the key.
+- The library index is a hint for finding the track again without a search. Whoever uses it compares the key. After a rescan has moved the track, `listening_store_text` starts at the index plus the last move it found and looks in both directions from there, 16 tracks at a time (their records, then their paths), so the card is read in order. A track that is gone costs one pass over the library. The search feeds the stall watch and the audio, and Recap names its entries for 12 ms per update.
 - The clock and the offset come from the caller; the layer never reads a clock. The app takes them from `hal_clock_wall` when the play starts (`architecture.md`, Wall clock), so a play has a clock only while the player's time is known; any other play has 0, and so does every play from a version 1 log, whatever bytes 36 to 51 hold. A record with an unknown bit set in byte 49 is damaged.
 - `listening_format_class` gives the class: lossy; lossless up to 48 kHz and 16 bits; high resolution for lossless above either.
 

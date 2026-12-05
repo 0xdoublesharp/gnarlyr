@@ -19,6 +19,8 @@ typedef struct MixIdentity {
     uint32_t end_ms;
 } MixIdentity;
 
+StoreLoad mix_identity_of(const Library *library, const LibraryTrack *record,
+                          MixIdentity *identity);
 StoreLoad mix_identity_read(const Library *library, uint16_t track, MixIdentity *identity);
 bool mix_identity_equal(const MixIdentity *first, const MixIdentity *second);
 uint16_t mix_identity_size(const MixIdentity *identity);
