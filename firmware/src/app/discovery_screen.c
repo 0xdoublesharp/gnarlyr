@@ -787,7 +787,9 @@ static void queue_selected(DiscoveryScreen *screen, bool next)
                     : result == PLAYER_UP_NEXT_WORKING ? STR_PREPARING_STORAGE
                     : result == PLAYER_UP_NEXT_FULL    ? STR_UP_NEXT_FULL
                                                        : STR_QUEUE_SAVE_FAILED;
-    show_mode(screen, DISCOVERY_RESULTS);
+    if (screen->mode != DISCOVERY_INFO || !screen->info_external) {
+        show_mode(screen, DISCOVERY_RESULTS);
+    }
     toast_show(&work.toast, i18n_text(text), screen->now_ms);
 }
 
@@ -829,6 +831,7 @@ static void choose_row(DiscoveryScreen *screen, int index)
         break;
     case DISCOVERY_RESULTS:
         if (work.view.state == LIBRARY_VIEW_READY && work.view.count != 0 && !busy_view()) {
+            remember_selection(screen);
             screen->play_position = (uint16_t)index;
             screen->request = DISCOVERY_REQUEST_PLAY;
         }
@@ -1320,6 +1323,9 @@ static void draw(void *context, Canvas *canvas)
         draw_working(screen, canvas, area, i18n_text(STR_LOADING_TAGS));
     } else {
         list_view_draw(&screen->list, canvas, area, screen->now_ms);
+    }
+    if (screen->mode == DISCOVERY_INFO) {
+        toast_draw(&work.toast, canvas, theme);
     }
 }
 
