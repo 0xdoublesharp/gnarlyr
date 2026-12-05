@@ -188,7 +188,7 @@ static void choose(ListeningScreen *screen)
     }
 }
 
-static void cancel_export(const ListeningScreen *screen)
+void listening_screen_cancel_export(const ListeningScreen *screen)
 {
     if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
         work->export_stage == EXPORT_WRITE) {
@@ -298,7 +298,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     }
     Navigation navigation = navigation_from_key(event);
     if (navigation.intent == NAVIGATION_HOME || navigation.intent == NAVIGATION_BACK) {
-        cancel_export(screen);
+        listening_screen_cancel_export(screen);
     }
     if (navigation.intent == NAVIGATION_HOME) {
         return screen_action_pop_to_root();

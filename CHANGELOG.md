@@ -47,6 +47,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **New headphone profiles.** A profile you haven't saved yet starts with the current **Settings → Sound → Crossfeed** choice. It kept the choice from when you first opened Settings until the next start.
 - **Play all on a genre.** Playing a genre no longer resets the sort order, search text and filters you chose for the song lists.
 - **Track info from Now Playing.** Back from Track info returns to the song's actions and then Now Playing, instead of closing the search results the song was played from.
+- **Leaving Export plays.** Menu or a long Back while Export plays is writing deletes the incomplete `/.scrobbler.log`, as Back does.
 
 ## [1.0.0-rc.2] - Unreleased
 

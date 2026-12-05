@@ -38,6 +38,7 @@
 #include "music_record.h"
 #include "path_file.h"
 #include "playback/listening_log.h"
+#include "playback/listening_track.h"
 #include "playback/spoken.h"
 #include "plug_modes.h"
 #include "scan_guard.h"
@@ -86,6 +87,8 @@ enum {
     HOME_NOW_PLAYING_INDEX = 0,
     HOME_UP_NEXT_INDEX = 3,
     LISTENING_EXPORT_INDEX = 4,
+    HOME_RECAP_INDEX = 2,
+    HOME_RECAP_PLAYING_INDEX = 4,
     SETTINGS_REPEAT_INDEX = 17,
     SETTINGS_SLEEP_INDEX = 18,
     SETTINGS_TRANSITIONS_INDEX = 20,
@@ -1016,6 +1019,76 @@ static void listening_records_count_cold_boots_and_survive_a_storage_restart(voi
     restart_app();
     record_a_listen();
     check_listening_boot(1, 2);
+}
+
+static void add_listening_plays(uint32_t count)
+{
+    static FixtureLibrary reference;
+    fixture_library_open(&reference);
+    PathFile file = {LISTENING_LOG_PATH, LISTENING_LOG_FILE_BYTES};
+    CHECK(path_file_prepare(&file, LISTENING_LOG_FILE_BYTES));
+    ListeningLog log;
+    StoreLoad load = listening_log_open(&log, (ListeningLogConfig){path_file_store(&file), true});
+    CHECK(load == STORE_READY || load == STORE_EMPTY);
+    ListeningTrack track;
+    CHECK_EQUAL(STORE_READY, listening_track_read(&reference.library, 0, &track));
+    ListeningPlay play = {.track = track,
+                          .length_ms = 60000,
+                          .listened_ms = 60000,
+                          .end_ms = 60000,
+                          .end = LISTENING_FINISHED,
+                          .output = LISTENING_OUTPUT_SINGLE_ENDED,
+                          .format = LISTENING_FORMAT_LOSSLESS};
+    for (uint32_t index = 0; index < count; index++) {
+        CHECK_EQUAL(STORE_DONE, listening_log_append(&log, &play));
+    }
+}
+
+static bool export_file_exists(void)
+{
+    HalFile file;
+    if (!hal_file_open(&file, "/.scrobbler.log")) {
+        return false;
+    }
+    hal_file_close(&file);
+    return true;
+}
+
+static void start_writing_an_export(int recap_row)
+{
+    move_down(recap_row);
+    tap(KEY_PLAY);
+    move_down(LISTENING_EXPORT_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Export plays"));
+    for (int pass = 0; pass < 400 && !export_file_exists(); pass++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    wait_ms(FRAME_PACER_ACTIVE_MS);
+    CHECK(export_file_exists());
+}
+
+static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file(void)
+{
+    for (int menu = 0; menu < 2; menu++) {
+        start_app_with_library();
+        app_stop();
+        add_listening_plays(LISTENING_LOG_CAPACITY / 2);
+        restart_app();
+        if (menu) {
+            play_first_album_track();
+            hold_back();
+        }
+        start_writing_an_export(menu ? HOME_RECAP_PLAYING_INDEX : HOME_RECAP_INDEX);
+        if (menu) {
+            tap(KEY_MENU);
+            CHECK(title_is("Now Playing"));
+        } else {
+            hold_back();
+            CHECK(title_is("Home"));
+        }
+        CHECK(!export_file_exists());
+    }
 }
 
 static void a_list_does_not_redraw_when_only_the_playback_second_changes(void)
@@ -10252,6 +10325,7 @@ int main(void)
         TEST_CASE(listening_records_count_cold_boots_and_survive_a_storage_restart),
         TEST_CASE(a_storage_session_mid_slide_ends_the_slide_before_the_restart_draws),
         TEST_CASE(exporting_without_plays_settles_at_once_and_keeps_one_back),
+        TEST_CASE(leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file),
         TEST_CASE(a_long_back_returns_home_from_deep_screens),
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(the_frame_overlay_splits_the_frame_time),

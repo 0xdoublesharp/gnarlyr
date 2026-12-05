@@ -588,6 +588,19 @@ static void cancel_discovery(void)
     }
 }
 
+static void cancel_export(void)
+{
+    if ((app.screens.bound_modules & (1u << SCREEN_MODULE_LISTENING)) == 0 ||
+        top_screen() != &app.screens.modules.listening.listening.screen) {
+        return;
+    }
+    const ListeningModuleEntry *module =
+        (const ListeningModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_LISTENING);
+    if (module != NULL) {
+        module->cancel(&app.screens);
+    }
+}
+
 static const Settings *preview_settings(void)
 {
     if ((app.screens.bound_modules & (1u << SCREEN_MODULE_SETTINGS)) != 0) {
@@ -612,6 +625,7 @@ static void cancel_edits(void)
 {
     screen_modules_cancel_previews(&app.screens);
     cancel_discovery();
+    cancel_export();
     if (mixtape_busy()) {
         const ViewsModuleEntry *module =
             (const ViewsModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_VIEWS);
@@ -987,6 +1001,9 @@ static bool apply_action(ScreenAction action, uint32_t now_ms)
         next != NULL ? screen_modules_of(&app.screens, next) : SCREEN_MODULE_NONE;
     if (mixtape_busy() && next_module != SCREEN_MODULE_NONE && next_module != SCREEN_MODULE_VIEWS) {
         cancel_edits();
+    }
+    if (next_module != SCREEN_MODULE_NONE && next_module != SCREEN_MODULE_LISTENING) {
+        cancel_export();
     }
     if (discovery_is_top() &&
         ((next != NULL && next != &app.screens.modules.library.discovery.screen) ||
