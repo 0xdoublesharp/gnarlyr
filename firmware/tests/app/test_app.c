@@ -104,7 +104,10 @@ enum {
     SETTINGS_STATUS_BAR_INDEX = 38,
     STATUS_BAR_BATTERY_PERCENT_INDEX = 3,
     SETTINGS_USB_ANSWER_INDEX = 82,
-    GAIN_RISE_STEPS = 6,
+    MEDIUM_GAIN_STEPS = HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
+    HIGH_GAIN_STEPS = HAL_AUDIO_HIGH_ABOVE_LOW_DB,
+    MUSIC_LEVEL = 30,
+    DAC_LEVEL = 35,
     USB_PROMPT_MS = 15000,
     CHARGE_LIT_MS = 5000,
     MUSIC_COVER_FLOW_INDEX = 5,
@@ -1490,6 +1493,66 @@ static void brightness_is_applied_and_saved(void)
     CHECK_EQUAL(settings_defaults().brightness + 1, settings.brightness);
 }
 
+typedef struct GainMove {
+    GainLevel from;
+    GainLevel to;
+    int steps;
+} GainMove;
+
+static const GainMove GAIN_MOVES[] = {
+    {GAIN_LOW, GAIN_MEDIUM, MEDIUM_GAIN_STEPS},
+    {GAIN_MEDIUM, GAIN_HIGH, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS},
+    {GAIN_LOW, GAIN_HIGH, HIGH_GAIN_STEPS},
+};
+
+static void start_app_with_levels(GainLevel gain, int music, int dac)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.gain = gain;
+    store.settings.volume = (uint8_t)music;
+    store.settings.dac_volume = (uint8_t)dac;
+    store.settings.safe_start_volume = false;
+    CHECK(settings_store_save(&store));
+    restart_app();
+}
+
+static void check_levels(GainLevel gain, int music, int dac)
+{
+    CHECK_EQUAL(gain, fake_hal_audio_gain());
+    CHECK_EQUAL(music, fake_hal_audio_volume());
+    CHECK_EQUAL(music, app_player_status().volume);
+    CHECK_EQUAL(dac, fake_hal_dac_volume());
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(gain, saved.gain);
+    CHECK_EQUAL(music, saved.volume);
+    CHECK_EQUAL(dac, saved.dac_volume);
+}
+
+static int gain_row(GainLevel gain)
+{
+    return gain == GAIN_LOW ? 0 : gain == GAIN_MEDIUM ? 1 : 2;
+}
+
+static void choose_gain(GainLevel from, GainLevel to)
+{
+    move_down(gain_row(to) - gain_row(from));
+    move_up(gain_row(from) - gain_row(to));
+    tap(KEY_PLAY);
+}
+
+static void check_level_events(const FakeLevelEvent *expected, int count)
+{
+    CHECK_EQUAL(count, fake_hal_level_event_count());
+    for (int index = 0; index < count; index++) {
+        FakeLevelEvent event = fake_hal_level_event(index);
+        CHECK_EQUAL(expected[index].call, event.call);
+        CHECK_EQUAL(expected[index].value, event.value);
+    }
+}
+
 static void medium_gain_is_applied_and_saved(void)
 {
     start_app_with_library();
@@ -1498,48 +1561,86 @@ static void medium_gain_is_applied_and_saved(void)
     move_down(1);
     tap(KEY_PLAY);
     CHECK_EQUAL(HAL_AUDIO_GAIN_MEDIUM, fake_hal_audio_gain());
-    CHECK_EQUAL(previous - GAIN_RISE_STEPS / 2, fake_hal_volume_at_gain());
+    CHECK_EQUAL(previous - MEDIUM_GAIN_STEPS, fake_hal_volume_at_gain());
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(GAIN_MEDIUM, settings.gain);
 }
 
-static void choosing_high_gain_lowers_both_volumes_before_the_gain_rises(void)
+static void each_gain_change_moves_both_volumes_by_its_steps_and_back(void)
 {
-    start_app_with_library();
-    uint8_t volume = fake_hal_audio_volume();
-    CHECK(volume > GAIN_RISE_STEPS);
-    open_setting(SETTINGS_GAIN_INDEX);
-    move_down(2);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, fake_hal_volume_at_gain());
-    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS, fake_hal_dac_volume_at_gain());
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, app_player_status().volume);
-    Settings settings;
-    CHECK(saved_settings(&settings));
-    CHECK_EQUAL(GAIN_HIGH, settings.gain);
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, settings.volume);
-    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS, settings.dac_volume);
+    for (size_t index = 0; index < sizeof GAIN_MOVES / sizeof GAIN_MOVES[0]; index++) {
+        GainMove move = GAIN_MOVES[index];
+        start_app_with_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        open_setting(SETTINGS_GAIN_INDEX);
+        choose_gain(move.from, move.to);
+        check_levels(move.to, MUSIC_LEVEL - move.steps, DAC_LEVEL - move.steps);
+        tap(KEY_PLAY);
+        choose_gain(move.to, move.from);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+    }
 }
 
-static void choosing_low_gain_or_the_same_gain_keeps_the_volume(void)
+static void a_higher_gain_is_applied_only_after_both_volumes_are_lowered(void)
 {
-    start_app_with_library();
+    start_app_with_levels(GAIN_LOW, MUSIC_LEVEL, DAC_LEVEL);
     open_setting(SETTINGS_GAIN_INDEX);
-    move_down(2);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_LOW, GAIN_HIGH);
+    const FakeLevelEvent EXPECTED[] = {
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_DAC, DAC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_GAIN, HAL_AUDIO_GAIN_HIGH},
+    };
+    check_level_events(EXPECTED, sizeof EXPECTED / sizeof EXPECTED[0]);
+}
+
+static void both_volumes_rise_only_after_a_lower_gain_is_applied(void)
+{
+    start_app_with_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    const FakeLevelEvent EXPECTED[] = {
+        {FAKE_LEVEL_GAIN, HAL_AUDIO_GAIN_LOW},
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL + HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_DAC, DAC_LEVEL + HIGH_GAIN_STEPS},
+    };
+    check_level_events(EXPECTED, sizeof EXPECTED / sizeof EXPECTED[0]);
+}
+
+static void choosing_the_same_gain_touches_neither_volume(void)
+{
+    start_app_with_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_HIGH, GAIN_HIGH);
+    const FakeLevelEvent EXPECTED[] = {{FAKE_LEVEL_GAIN, HAL_AUDIO_GAIN_HIGH}};
+    check_level_events(EXPECTED, 1);
+    check_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+}
+
+static void muted_volumes_stay_muted_through_every_gain(void)
+{
+    start_app_with_levels(GAIN_LOW, 0, 0);
+    open_setting(SETTINGS_GAIN_INDEX);
+    choose_gain(GAIN_LOW, GAIN_HIGH);
+    check_levels(GAIN_HIGH, 0, 0);
     tap(KEY_PLAY);
-    uint8_t volume = fake_hal_audio_volume();
+    choose_gain(GAIN_HIGH, GAIN_MEDIUM);
+    check_levels(GAIN_MEDIUM, 0, 0);
     tap(KEY_PLAY);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
-    tap(KEY_PLAY);
-    move_up(2);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
-    CHECK_EQUAL(volume, app_player_status().volume);
+    choose_gain(GAIN_MEDIUM, GAIN_LOW);
+    check_levels(GAIN_LOW, 0, 0);
+}
+
+static void a_lower_gain_stops_raising_at_full_volume(void)
+{
+    start_app_with_levels(GAIN_HIGH, HAL_AUDIO_VOLUME_MAX - 1, HAL_AUDIO_VOLUME_MAX);
+    open_setting(SETTINGS_GAIN_INDEX);
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    check_levels(GAIN_LOW, HAL_AUDIO_VOLUME_MAX, HAL_AUDIO_VOLUME_MAX);
 }
 
 static void high_gain_lowers_from_the_headphone_ceiling(void)
@@ -1549,53 +1650,104 @@ static void high_gain_lowers_from_the_headphone_ceiling(void)
     move_down(2);
     hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
     tap(KEY_PLAY);
-    CHECK_EQUAL(10 - GAIN_RISE_STEPS, fake_hal_volume_at_gain());
-    CHECK_EQUAL(10 - GAIN_RISE_STEPS, fake_hal_dac_volume_at_gain());
-    CHECK_EQUAL(10 - GAIN_RISE_STEPS, app_player_status().volume);
+    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, fake_hal_volume_at_gain());
+    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, fake_hal_dac_volume_at_gain());
+    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, app_player_status().volume);
+}
+
+static void a_lower_gain_stops_raising_at_the_headphone_ceiling(void)
+{
+    start_app_with_levels(GAIN_HIGH, 9, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    check_levels(GAIN_LOW, 10, 10);
+}
+
+static void leave_dac_mode(GainLevel gain, int volume)
+{
+    AppDacSettings dac = app_dac_settings();
+    CHECK(hal_audio_set_gain((HalAudioGain)gain));
+    hal_system_set_dac_volume((uint8_t)volume);
+    dac.volume = (uint8_t)volume;
+    dac.gain = (uint8_t)gain;
+    app_remember_dac(dac);
+    app_step();
+}
+
+static void a_dac_session_moves_the_music_volume_by_its_net_gain_change(void)
+{
+    for (size_t index = 0; index < sizeof GAIN_MOVES / sizeof GAIN_MOVES[0]; index++) {
+        GainMove move = GAIN_MOVES[index];
+        start_app_with_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        leave_dac_mode(move.to, DAC_LEVEL - move.steps);
+        check_levels(move.to, MUSIC_LEVEL - move.steps, DAC_LEVEL - move.steps);
+        leave_dac_mode(move.from, DAC_LEVEL);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        leave_dac_mode(move.from, DAC_LEVEL + 1);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL + 1);
+    }
+}
+
+static void a_dac_session_raises_the_music_volume_only_within_its_limits(void)
+{
+    start_app_with_levels(GAIN_HIGH, 0, DAC_LEVEL);
+    leave_dac_mode(GAIN_LOW, DAC_LEVEL);
+    check_levels(GAIN_LOW, 0, DAC_LEVEL);
+    start_app_with_levels(GAIN_HIGH, HAL_AUDIO_VOLUME_MAX - 1, DAC_LEVEL);
+    leave_dac_mode(GAIN_LOW, DAC_LEVEL);
+    check_levels(GAIN_LOW, HAL_AUDIO_VOLUME_MAX, DAC_LEVEL);
+    start_app_with_levels(GAIN_HIGH, 9, DAC_LEVEL);
+    hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
+    leave_dac_mode(GAIN_LOW, 10);
+    check_levels(GAIN_LOW, 10, 10);
 }
 
 static void high_gain_chosen_in_dac_mode_lowers_the_music_volume_before_it_is_saved(void)
 {
     start_app_with_library();
     uint8_t volume = app_player_status().volume;
-    CHECK(volume > GAIN_RISE_STEPS);
+    CHECK(volume > HIGH_GAIN_STEPS);
     AppDacSettings dac = app_dac_settings();
-    dac.volume = SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS;
+    dac.volume = SETTINGS_DEFAULT_DAC_VOLUME - HIGH_GAIN_STEPS;
     dac.gain = GAIN_HIGH;
     app_remember_dac(dac);
     app_step();
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, app_player_status().volume);
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, fake_hal_audio_volume());
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, app_player_status().volume);
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, fake_hal_audio_volume());
     Settings saved;
     CHECK(saved_settings(&saved));
     CHECK_EQUAL(GAIN_HIGH, saved.gain);
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, saved.volume);
-    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS, saved.dac_volume);
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, saved.volume);
+    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - HIGH_GAIN_STEPS, saved.dac_volume);
     app_remember_dac(app_dac_settings());
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, app_player_status().volume);
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, app_player_status().volume);
 }
 
-static void high_gain_from_dac_mode_lowers_the_wired_volume_while_bluetooth_is_the_output(void)
+static void a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output(void)
 {
     start_app_with_library();
     uint8_t wired = app_player_status().volume;
-    CHECK(wired > GAIN_RISE_STEPS);
+    CHECK(wired > HIGH_GAIN_STEPS);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     uint8_t bluetooth = app_player_status().volume;
-    AppDacSettings dac = app_dac_settings();
-    dac.gain = GAIN_HIGH;
-    app_remember_dac(dac);
     Settings saved;
+    leave_dac_mode(GAIN_HIGH, DAC_LEVEL);
     CHECK(saved_settings(&saved));
+    CHECK_EQUAL(wired - HIGH_GAIN_STEPS, saved.volume);
     CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
+    leave_dac_mode(GAIN_LOW, DAC_LEVEL);
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(wired, saved.volume);
+    CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
+    CHECK_EQUAL(bluetooth, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(wired - GAIN_RISE_STEPS, app_player_status().volume);
-    CHECK_EQUAL(wired - GAIN_RISE_STEPS, saved.volume);
+    CHECK_EQUAL(wired, app_player_status().volume);
 }
 
-static void choosing_high_gain_lowers_the_wired_volume_while_bluetooth_is_the_output(void)
+static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(void)
 {
     start_app_with_library();
     uint8_t wired = app_player_status().volume;
@@ -1603,14 +1755,18 @@ static void choosing_high_gain_lowers_the_wired_volume_while_bluetooth_is_the_ou
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     CHECK_EQUAL(56, app_player_status().volume);
     open_setting(SETTINGS_GAIN_INDEX);
-    move_down(2);
-    tap(KEY_PLAY);
+    choose_gain(GAIN_LOW, GAIN_HIGH);
     CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
+    CHECK_EQUAL(56, app_player_status().volume);
+    CHECK_EQUAL(56, fake_hal_audio_bluetooth_volume());
+    CHECK_EQUAL(wired - HIGH_GAIN_STEPS, fake_hal_audio_volume());
+    tap(KEY_PLAY);
+    choose_gain(GAIN_HIGH, GAIN_LOW);
     CHECK_EQUAL(56, app_player_status().volume);
     CHECK_EQUAL(56, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(wired - GAIN_RISE_STEPS, app_player_status().volume);
+    CHECK_EQUAL(wired, app_player_status().volume);
 }
 
 static void a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes(void)
@@ -1632,6 +1788,42 @@ static void a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes(void)
     SettingsStore store;
     settings_store_load(&store);
     CHECK_EQUAL(GAIN_LOW, store.settings.gain);
+}
+
+static void a_refused_higher_gain_puts_back_the_lowered_volumes(void)
+{
+    start_app_with_levels(GAIN_LOW, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_fail_analog(true);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_LOW, GAIN_HIGH);
+    CHECK(toast_is("Couldn't change gain"));
+    const FakeLevelEvent EXPECTED[] = {
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_DAC, DAC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_REFUSED_GAIN, HAL_AUDIO_GAIN_HIGH},
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL},
+        {FAKE_LEVEL_DAC, DAC_LEVEL},
+    };
+    check_level_events(EXPECTED, sizeof EXPECTED / sizeof EXPECTED[0]);
+    check_levels(GAIN_LOW, MUSIC_LEVEL, DAC_LEVEL);
+}
+
+static void a_refused_lower_gain_never_raises_the_volumes(void)
+{
+    start_app_with_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_fail_analog(true);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    CHECK(toast_is("Couldn't change gain"));
+    const FakeLevelEvent EXPECTED[] = {{FAKE_LEVEL_REFUSED_GAIN, HAL_AUDIO_GAIN_LOW}};
+    check_level_events(EXPECTED, 1);
+    check_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    fake_hal_fail_analog(false);
+    tap(KEY_PLAY);
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    check_levels(GAIN_LOW, MUSIC_LEVEL + HIGH_GAIN_STEPS, DAC_LEVEL + HIGH_GAIN_STEPS);
 }
 
 static void a_gain_the_player_cannot_apply_is_reported_and_not_saved(void)
@@ -9963,13 +10155,22 @@ int main(void)
         TEST_CASE(a_brightness_preview_is_restored_through_settings_after_an_overlay),
         TEST_CASE(gain_waits_for_play_and_output_previews_without_restarting_music),
         TEST_CASE(medium_gain_is_applied_and_saved),
-        TEST_CASE(choosing_high_gain_lowers_both_volumes_before_the_gain_rises),
-        TEST_CASE(choosing_low_gain_or_the_same_gain_keeps_the_volume),
+        TEST_CASE(each_gain_change_moves_both_volumes_by_its_steps_and_back),
+        TEST_CASE(a_higher_gain_is_applied_only_after_both_volumes_are_lowered),
+        TEST_CASE(both_volumes_rise_only_after_a_lower_gain_is_applied),
+        TEST_CASE(choosing_the_same_gain_touches_neither_volume),
+        TEST_CASE(muted_volumes_stay_muted_through_every_gain),
+        TEST_CASE(a_lower_gain_stops_raising_at_full_volume),
         TEST_CASE(high_gain_lowers_from_the_headphone_ceiling),
+        TEST_CASE(a_lower_gain_stops_raising_at_the_headphone_ceiling),
+        TEST_CASE(a_dac_session_moves_the_music_volume_by_its_net_gain_change),
+        TEST_CASE(a_dac_session_raises_the_music_volume_only_within_its_limits),
         TEST_CASE(high_gain_chosen_in_dac_mode_lowers_the_music_volume_before_it_is_saved),
-        TEST_CASE(high_gain_from_dac_mode_lowers_the_wired_volume_while_bluetooth_is_the_output),
-        TEST_CASE(choosing_high_gain_lowers_the_wired_volume_while_bluetooth_is_the_output),
+        TEST_CASE(a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output),
+        TEST_CASE(a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output),
         TEST_CASE(a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes),
+        TEST_CASE(a_refused_higher_gain_puts_back_the_lowered_volumes),
+        TEST_CASE(a_refused_lower_gain_never_raises_the_volumes),
         TEST_CASE(a_gain_the_player_cannot_apply_is_reported_and_not_saved),
         TEST_CASE(a_dac_filter_the_player_cannot_apply_is_reported_and_not_saved),
         TEST_CASE(the_dac_filter_applies_on_play_saves_and_returns_after_a_restart),

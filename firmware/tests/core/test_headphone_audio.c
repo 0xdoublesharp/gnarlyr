@@ -32,18 +32,72 @@ static void balance_and_ceiling_changes_cannot_raise_either_channel(void)
     CHECK_EQUAL(0, headphone_audio_switch_volume(muted, headphone_audio_defaults(), 60));
 }
 
-static void a_gain_rise_lowers_the_audible_level_by_the_rise_within_the_ceiling(void)
+static HeadphoneAudio capped_at(int ceiling)
+{
+    return (HeadphoneAudio){
+        .left = REPLAY_GAIN_UNITY, .right = REPLAY_GAIN_UNITY, .ceiling = (uint8_t)ceiling};
+}
+
+static void the_volume_moves_against_the_gain_by_any_step(void)
 {
     HeadphoneAudio open = headphone_audio_defaults();
-    HeadphoneAudio capped = {.left = REPLAY_GAIN_UNITY, .right = REPLAY_GAIN_UNITY, .ceiling = 20};
-    CHECK_EQUAL(24, headphone_audio_rise_volume(open, 30, 6));
-    CHECK_EQUAL(54, headphone_audio_rise_volume(open, 60, 6));
-    CHECK_EQUAL(14, headphone_audio_rise_volume(capped, 40, 6));
-    CHECK_EQUAL(14, headphone_audio_rise_volume(capped, 20, 6));
-    CHECK_EQUAL(0, headphone_audio_rise_volume(open, 6, 6));
-    CHECK_EQUAL(0, headphone_audio_rise_volume(open, 2, 6));
-    CHECK_EQUAL(0, headphone_audio_rise_volume(open, 0, 6));
-    CHECK_EQUAL(30, headphone_audio_rise_volume(open, 30, 0));
+    CHECK_EQUAL(28, headphone_audio_follow_gain(open, 30, 2));
+    CHECK_EQUAL(29, headphone_audio_follow_gain(open, 30, 1));
+    CHECK_EQUAL(27, headphone_audio_follow_gain(open, 30, 3));
+    CHECK_EQUAL(24, headphone_audio_follow_gain(open, 30, 6));
+    CHECK_EQUAL(30, headphone_audio_follow_gain(open, 28, -2));
+    CHECK_EQUAL(30, headphone_audio_follow_gain(open, 29, -1));
+    CHECK_EQUAL(30, headphone_audio_follow_gain(open, 27, -3));
+    CHECK_EQUAL(30, headphone_audio_follow_gain(open, 24, -6));
+}
+
+static void two_gains_with_the_same_output_keep_the_audible_volume(void)
+{
+    for (int level = 0; level <= HEADPHONE_AUDIO_VOLUME_MAX; level++) {
+        CHECK_EQUAL(level,
+                    headphone_audio_follow_gain(headphone_audio_defaults(), (uint8_t)level, 0));
+        CHECK_EQUAL(level < 20 ? level : 20,
+                    headphone_audio_follow_gain(capped_at(20), (uint8_t)level, 0));
+    }
+}
+
+static void a_muted_volume_stays_muted_when_the_gain_changes(void)
+{
+    for (int change = -6; change <= 6; change++) {
+        CHECK_EQUAL(0, headphone_audio_follow_gain(headphone_audio_defaults(), 0, change));
+        CHECK_EQUAL(0, headphone_audio_follow_gain(capped_at(0), 30, change));
+    }
+}
+
+static void a_gain_change_stays_between_mute_and_the_ceiling(void)
+{
+    HeadphoneAudio open = headphone_audio_defaults();
+    CHECK_EQUAL(0, headphone_audio_follow_gain(open, 6, 6));
+    CHECK_EQUAL(0, headphone_audio_follow_gain(open, 2, 3));
+    CHECK_EQUAL(57, headphone_audio_follow_gain(open, 60, 3));
+    CHECK_EQUAL(60, headphone_audio_follow_gain(open, 57, -3));
+    CHECK_EQUAL(60, headphone_audio_follow_gain(open, 58, -3));
+    CHECK_EQUAL(60, headphone_audio_follow_gain(open, 60, -6));
+    CHECK_EQUAL(14, headphone_audio_follow_gain(capped_at(20), 40, 6));
+    CHECK_EQUAL(17, headphone_audio_follow_gain(capped_at(20), 20, 3));
+    CHECK_EQUAL(20, headphone_audio_follow_gain(capped_at(20), 17, -3));
+    CHECK_EQUAL(20, headphone_audio_follow_gain(capped_at(20), 18, -3));
+    CHECK_EQUAL(20, headphone_audio_follow_gain(capped_at(20), 40, -3));
+}
+
+static void a_gain_round_trip_ends_where_it_began_unless_it_hit_a_limit(void)
+{
+    HeadphoneAudio open = headphone_audio_defaults();
+    for (int step = 0; step <= 6; step++) {
+        int top = HEADPHONE_AUDIO_VOLUME_MAX - step;
+        for (int level = 0; level <= HEADPHONE_AUDIO_VOLUME_MAX; level++) {
+            uint8_t lowered = headphone_audio_follow_gain(open, (uint8_t)level, step);
+            uint8_t raised = headphone_audio_follow_gain(open, (uint8_t)level, -step);
+            CHECK_EQUAL(level > step ? level : 0,
+                        headphone_audio_follow_gain(open, lowered, -step));
+            CHECK_EQUAL(level < top ? level : top, headphone_audio_follow_gain(open, raised, step));
+        }
+    }
 }
 
 static void clipping_never_occurs_before_combined_attenuation(void)
@@ -92,7 +146,11 @@ int main(void)
     const TestCase cases[] = {
         TEST_CASE(switching_to_less_trim_lowers_volume_before_the_gain_changes),
         TEST_CASE(balance_and_ceiling_changes_cannot_raise_either_channel),
-        TEST_CASE(a_gain_rise_lowers_the_audible_level_by_the_rise_within_the_ceiling),
+        TEST_CASE(the_volume_moves_against_the_gain_by_any_step),
+        TEST_CASE(two_gains_with_the_same_output_keep_the_audible_volume),
+        TEST_CASE(a_muted_volume_stays_muted_when_the_gain_changes),
+        TEST_CASE(a_gain_change_stays_between_mute_and_the_ceiling),
+        TEST_CASE(a_gain_round_trip_ends_where_it_began_unless_it_hit_a_limit),
         TEST_CASE(clipping_never_occurs_before_combined_attenuation),
         TEST_CASE(low_bit_scaling_matches_wide_division_at_both_clipping_boundaries),
         TEST_CASE(a_right_channel_increase_alone_requires_attenuation),

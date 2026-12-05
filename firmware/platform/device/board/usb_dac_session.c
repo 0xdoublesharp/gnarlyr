@@ -552,20 +552,22 @@ static void switch_headphones(void)
 
 static void set_gain(uint8_t gain)
 {
-    uint8_t volume = shared->dac_volume;
-    uint8_t rise = hal_audio_gain_rise_db((HalAudioGain)settings.gain, (HalAudioGain)gain);
-    if (rise != 0) {
-        set_volume(headphone_audio_rise_volume(hal_audio_headphones(), volume, rise));
+    int change_db = hal_audio_gain_change_db((HalAudioGain)settings.gain, (HalAudioGain)gain);
+    uint8_t before = shared->dac_volume;
+    uint8_t after = headphone_audio_follow_gain(hal_audio_headphones(), before, change_db);
+    if (after < before) {
+        set_volume(after);
     }
-    if (!hal_audio_set_gain((HalAudioGain)gain)) {
-        if (rise != 0) {
-            set_volume(volume);
-        }
+    if (hal_audio_set_gain((HalAudioGain)gain)) {
+        settings.gain = gain;
+    } else {
         menu.settings.gain = settings.gain;
         gain_refused = true;
-        return;
+        after = before;
     }
-    settings.gain = gain;
+    if (after != shared->dac_volume) {
+        set_volume(after);
+    }
 }
 
 static void apply_choice(UsbDacAction action)
@@ -609,6 +611,9 @@ static void show_menu_update(UsbDacAction action, int old_selected, int old_top,
     }
     if (old_selected != menu.view.selected || action != USB_DAC_ACTION_REDRAW) {
         show_menu_row(&status, theme, &layout, menu.view.selected);
+    }
+    if (action == USB_DAC_ACTION_GAIN || action == USB_DAC_ACTION_HEADPHONES) {
+        show_menu_row(&status, theme, &layout, USB_DAC_ROW_VOLUME);
     }
     if (old_adjusting != menu.adjusting) {
         show_band_from(&status, theme,

@@ -996,13 +996,36 @@ static void volume_levels_map_onto_the_pcm_volume_scale(void)
     CHECK_EQUAL(0x00, dac_volume_value(80, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
 }
 
-static void the_balanced_curve_sits_ten_units_lower(void)
+static void the_balanced_curve_matches_the_single_ended_one(void)
 {
-    CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x80, dac_volume_value(1, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x6A, dac_volume_value(12, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x0C, dac_volume_value(59, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x0A, dac_volume_value(60, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
+    static const HalAudioGain GAINS[] = {HAL_AUDIO_GAIN_LOW, HAL_AUDIO_GAIN_MEDIUM,
+                                         HAL_AUDIO_GAIN_HIGH};
+    for (size_t index = 0; index < sizeof GAINS / sizeof GAINS[0]; index++) {
+        for (int level = 0; level <= UINT8_MAX; level++) {
+            CHECK_EQUAL(dac_volume_value((uint8_t)level, DAC_CURVE_SINGLE_ENDED, GAINS[index]),
+                        dac_volume_value((uint8_t)level, DAC_CURVE_BALANCED, GAINS[index]));
+        }
+    }
+}
+
+static void the_echo_plays_medium_two_and_high_three_decibels_above_low(void)
+{
+    static const struct {
+        HalAudioGain gain;
+        uint8_t value;
+        int above_low;
+    } LEVELS[] = {
+        {HAL_AUDIO_GAIN_LOW, 0x20, 0},
+        {HAL_AUDIO_GAIN_MEDIUM, 0x30, 2},
+        {HAL_AUDIO_GAIN_HIGH, 0x31, 3},
+    };
+    for (size_t from = 0; from < sizeof LEVELS / sizeof LEVELS[0]; from++) {
+        CHECK_EQUAL(LEVELS[from].value, dac_gain_register((uint8_t)LEVELS[from].gain));
+        for (size_t to = 0; to < sizeof LEVELS / sizeof LEVELS[0]; to++) {
+            CHECK_EQUAL(LEVELS[to].above_low - LEVELS[from].above_low,
+                        hal_audio_gain_change_db(LEVELS[from].gain, LEVELS[to].gain));
+        }
+    }
 }
 
 static void the_bluetooth_curve_compensates_for_each_dac_gain(void)
@@ -1165,7 +1188,8 @@ int main(void)
         TEST_CASE(a_gain_timeout_never_writes_gain_or_releases_the_outputs),
         TEST_CASE(the_gain_setting_writes_the_headphone_gain_register),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),
-        TEST_CASE(the_balanced_curve_sits_ten_units_lower),
+        TEST_CASE(the_balanced_curve_matches_the_single_ended_one),
+        TEST_CASE(the_echo_plays_medium_two_and_high_three_decibels_above_low),
         TEST_CASE(the_bluetooth_curve_compensates_for_each_dac_gain),
         TEST_CASE(a_volume_ramp_moves_six_units_a_step_and_lands_on_the_target),
     };

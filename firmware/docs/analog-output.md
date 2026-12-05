@@ -15,7 +15,7 @@ The register values and ordering follow CS43198 DS1156F2 sections 5.5–5.7 and 
 On each jack, start at low volume and compare silence and a quiet continuous track:
 
 1. Cold start and start playback; listen for a DC thump.
-2. Switch Low to High and back during playback, then while paused.
+2. Switch Low to High and back during playback, then while paused. The volume number drops by three and comes back, and the loudness stays about the same.
 3. Pause briefly and resume; repeat after at least 35 seconds for standby.
 4. Change tracks and seek forward/backward, including between sample rates.
 5. Switch outputs and plug/unplug; check for clicks and stale audio bursts.
@@ -23,9 +23,19 @@ On each jack, start at low volume and compare silence and a quiet continuous tra
 
 ## Level evidence
 
-[CS43198 DS1156F2](https://statics.cirrus.com/pubs/proDatasheet/CS43198_DS1156F2.pdf), section 7.5.1, defines OUT_FS `00` and `01` as reserved, `10` as 1.41 Vrms and `11` as 1.73 Vrms. Thus `0x20` is the lowest documented valid OUT_FS code. `0x31` selects `11` plus +1dB_EN, which gives 2 Vrms with HV_EN set. The configured Class H value `0x1f` at `0x0b0000` sets HV_EN (bit 1). The expected High/Low voltage ratio is `2 / 1.41 = 1.418`, approximately `20 log10(2 / 1.41) = 3.04 dB`, before downstream amplification and identical digital attenuation. This is a datasheet expectation, not a measurement at either jack.
+[CS43198 DS1156F2](https://statics.cirrus.com/pubs/proDatasheet/CS43198_DS1156F2.pdf), section 7.5.1, defines OUT_FS `00` and `01` as reserved, `10` as 1.41 Vrms and `11` as 1.73 Vrms. Thus `0x20` is the lowest documented valid OUT_FS code. `0x31` selects `11` plus +1dB_EN, which gives 2 Vrms with HV_EN set. The configured Class H value `0x1f` at `0x0b0000` sets HV_EN (bit 1). From these voltages Medium (`0x30`) is about 1.8 dB above Low and High about 3.0 dB, before downstream amplification and with identical digital attenuation. One volume level is 1 dB, so the ECHO's steps above Low are 2 levels for Medium and 3 for High, and a gain change moves the volume by the difference ([`architecture.md`](architecture.md), Gain and DAC filter). These are datasheet expectations; the measurements below cover only Low and High.
 
-The [stock hardware notes](../../docs/stock-hardware-notes.md#audio-path) record Low `0x10` and High `0x31`. Stock Low selects reserved OUT_FS code `01`, so its output level remains unmeasured. Gnarlyr's Medium `0x30` selects the documented 1.73 Vrms setting.
+On 2026-12-04 a microphone at one earcup compared the owner's player under both firmwares, with a 1 kHz tone at the same relative volume:
+
+| Comparison | Jack | Result |
+|---|---|---|
+| Stock 2.0.0 Low against stock High | 3.5 mm and 4.4 mm | 6.1 dB quieter on both |
+| Gnarlyr High against Gnarlyr Low | 4.4 mm | 3.2 dB louder |
+| Gnarlyr High against stock High, with the 5 dB cut Gnarlyr then applied on 4.4 mm | 4.4 mm | 5.2 dB quieter |
+
+The [stock hardware notes](../../docs/stock-hardware-notes.md#audio-path) record Low `0x10` and High `0x31`. Stock Low selects reserved OUT_FS code `01`. At 6.1 dB below High's 2 Vrms it is about 1.0 Vrms, below Gnarlyr's Low.
+
+Stock's volume code applies no extra cut on 4.4 mm from level 6 of 120 up. Gnarlyr's 5 dB cut has been removed, so both jacks use one volume curve. No player has run a build with this change yet, so the 4.4 mm level and the loudness across gain changes still need a check.
 
 ## Transition checks and diagnostics
 

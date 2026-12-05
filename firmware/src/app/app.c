@@ -2117,12 +2117,12 @@ void app_remember_dac(AppDacSettings settings)
         hal_audio_set_headphones(app.headphones.active);
         app.headphones_chosen = (uint8_t)(settings.headphones + 1);
     }
-    uint8_t rise = hal_audio_gain_rise_db((HalAudioGain)app.settings.settings.gain,
-                                          (HalAudioGain)settings.gain);
-    if (rise != 0) {
-        uint8_t wired = app.player.volume;
-        player_set_volume(&app.player, PLAYER_OUTPUT_WIRED,
-                          wired > rise ? (uint8_t)(wired - rise) : 0);
+    int change_db = hal_audio_gain_change_db((HalAudioGain)app.settings.settings.gain,
+                                             (HalAudioGain)settings.gain);
+    if (change_db != 0) {
+        player_set_volume(
+            &app.player, PLAYER_OUTPUT_WIRED,
+            headphone_audio_follow_gain(hal_audio_headphones(), app.player.volume, change_db));
         (void)player_save(&app.player);
         capture_settings();
     }

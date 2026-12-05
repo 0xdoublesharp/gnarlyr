@@ -53,7 +53,7 @@ class EchoImageTest(EchoImageHarness):
             self.call_firmware(machine, "hal_audio_set_output", output)
             values = [value for _, value in rig.audio.volumes[before:]]
             self.assertIn(DAC_MUTED, values)
-            self.assertLess(values[-1], DAC_MUTED)
+            self.assertEqual(target, values[-1])
         self.call_firmware(machine, "dac_path_guard", 1)
         self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
         self.call_firmware(machine, "dac_path_guard", 0)
@@ -69,7 +69,7 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
             if plugged:
                 self.call_firmware(machine, "dac_path_guard", 0)
-                self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
+                self.assertEqual(target, rig.audio.volumes[-1][1])
         self.assert_healthy(rig.session)
 
     def test_m4b_files_outside_named_folders_are_on_the_audiobook_shelf(self):

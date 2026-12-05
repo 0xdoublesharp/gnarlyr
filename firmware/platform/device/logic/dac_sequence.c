@@ -39,7 +39,7 @@ enum {
 #define SERIAL_RATE 0x01000Bu
 
 enum {
-    BALANCED_ATTENUATION_VALUE = 10,
+    BLUETOOTH_LOW_TOP_VALUE = 4,
     VOLUME_UNITS_PER_STEP = 2,
     RAMP_STEP = 6
 };
@@ -48,9 +48,11 @@ static const uint8_t CHIPS[CHIP_COUNT] = {DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS};
 static const uint32_t IDENTITY_MAPS[DAC_IDENTITY_BYTES] = {0x010000, 0x010001, 0x010002, 0x010004,
                                                            0x010005};
 static const uint8_t BLUETOOTH_TOP_VALUES[] = {
-    [HAL_AUDIO_GAIN_LOW] = 4,
-    [HAL_AUDIO_GAIN_MEDIUM] = 8,
-    [HAL_AUDIO_GAIN_HIGH] = 10,
+    [HAL_AUDIO_GAIN_LOW] = BLUETOOTH_LOW_TOP_VALUE,
+    [HAL_AUDIO_GAIN_MEDIUM] =
+        BLUETOOTH_LOW_TOP_VALUE + VOLUME_UNITS_PER_STEP * HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
+    [HAL_AUDIO_GAIN_HIGH] =
+        BLUETOOTH_LOW_TOP_VALUE + VOLUME_UNITS_PER_STEP * HAL_AUDIO_HIGH_ABOVE_LOW_DB,
 };
 static const uint8_t CHANNEL_VALUES[CHIP_COUNT] = {0x07, 0x0F};
 
@@ -464,7 +466,7 @@ uint8_t dac_volume_value(uint8_t level, DacCurve curve, HalAudioGain gain)
         return DAC_VOLUME_MUTED;
     }
     uint32_t capped = level < DAC_VOLUME_LEVELS ? level : DAC_VOLUME_LEVELS;
-    uint8_t top = curve == DAC_CURVE_BALANCED ? BALANCED_ATTENUATION_VALUE : 0;
+    uint8_t top = 0;
     if (curve == DAC_CURVE_BLUETOOTH) {
         top =
             BLUETOOTH_TOP_VALUES[(unsigned)gain < sizeof BLUETOOTH_TOP_VALUES ? gain

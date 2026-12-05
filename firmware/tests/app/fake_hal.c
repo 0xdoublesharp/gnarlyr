@@ -29,6 +29,7 @@ enum {
     TRANSITION_CAPACITY = 16,
     FILE_CAPACITY = 64,
     PROBE_CALL_CAPACITY = 32,
+    LEVEL_EVENT_CAPACITY = 16,
     WRITTEN_CAPACITY = 4096,
     PATH_CAPACITY = 260,
     INTERNAL_CAPACITY = 14,
@@ -67,6 +68,8 @@ typedef struct FakeAudio {
     bool analog_fails;
     uint8_t volume_at_gain;
     uint8_t dac_volume_at_gain;
+    FakeLevelEvent level_events[LEVEL_EVENT_CAPACITY];
+    int level_event_count;
     HalAudioOutput output;
     HalAudioEqualizer equalizer;
     HalAudioEffects effects;
@@ -929,9 +932,33 @@ void hal_audio_seek(uint32_t position_ms)
     fake.audio.status.position_ms = position_ms;
 }
 
+static void record_level(FakeLevelCall call, int value)
+{
+    if (fake.audio.level_event_count < LEVEL_EVENT_CAPACITY) {
+        fake.audio.level_events[fake.audio.level_event_count] = (FakeLevelEvent){call, value};
+    }
+    fake.audio.level_event_count++;
+}
+
+void fake_hal_forget_level_events(void)
+{
+    fake.audio.level_event_count = 0;
+}
+
+int fake_hal_level_event_count(void)
+{
+    return fake.audio.level_event_count;
+}
+
+FakeLevelEvent fake_hal_level_event(int index)
+{
+    return fake.audio.level_events[index];
+}
+
 void hal_audio_set_volume(uint8_t level)
 {
     fake.audio.volume = headphone_audio_limit(fake.audio.headphones, level);
+    record_level(FAKE_LEVEL_MUSIC, fake.audio.volume);
 }
 
 void hal_audio_set_bluetooth_volume(uint8_t level)
@@ -958,8 +985,10 @@ void fake_hal_fail_analog(bool fails)
 bool hal_audio_set_gain(HalAudioGain gain)
 {
     if (fake.audio.analog_fails) {
+        record_level(FAKE_LEVEL_REFUSED_GAIN, (int)gain);
         return false;
     }
+    record_level(FAKE_LEVEL_GAIN, (int)gain);
     fake.audio.gain = gain;
     fake.audio.volume_at_gain = fake.audio.volume;
     fake.audio.dac_volume_at_gain = fake.dac_volume;
@@ -1258,6 +1287,7 @@ int fake_hal_usb_mode(void)
 void hal_system_set_dac_volume(uint8_t level)
 {
     fake.dac_volume = level;
+    record_level(FAKE_LEVEL_DAC, level);
 }
 
 int fake_hal_dac_volume(void)

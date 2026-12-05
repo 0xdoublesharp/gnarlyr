@@ -12,9 +12,8 @@ from echo_image_harness import (
 
 SOUND_GAIN_ROW = 2
 SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF = 7
-HIGH_GAIN_RISE_LEVELS = 6
+HIGH_GAIN_STEPS = 3
 DAC_UNITS_PER_LEVEL = 2
-HIGH_GAIN_RISE_UNITS = HIGH_GAIN_RISE_LEVELS * DAC_UNITS_PER_LEVEL
 VOLUME_LEVELS = 60
 SETTINGS_VOLUME_FIELD = 13
 SETTINGS_GAIN_FIELD = 8
@@ -52,9 +51,8 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("next", 2)
         rig.press("play")
-        self.assertEqual(1, len(gains), gains)
-        self.assertEqual(1, gains[-1][0])
-        self.assertGreaterEqual(gains[-1][1], before + HIGH_GAIN_RISE_UNITS, (before, gains))
+        lowered = before + HIGH_GAIN_STEPS * DAC_UNITS_PER_LEVEL
+        self.assertEqual([(1, lowered)], gains, before)
         rig.press_many("next", SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF - SOUND_GAIN_ROW)
         rig.press("play")
         rig.press_many("next", NON_OVERSAMPLING)
@@ -65,7 +63,17 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(1, saved[SETTINGS_GAIN_FIELD])
         self.assertEqual(NON_OVERSAMPLING, saved[SETTINGS_FILTER_FIELD])
         level_before = VOLUME_LEVELS - before // DAC_UNITS_PER_LEVEL
-        self.assertEqual(level_before - HIGH_GAIN_RISE_LEVELS, saved[SETTINGS_VOLUME_FIELD])
+        self.assertEqual(level_before - HIGH_GAIN_STEPS, saved[SETTINGS_VOLUME_FIELD])
+        rig.press_many("previous", SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF - SOUND_GAIN_ROW)
+        rig.press("play")
+        rig.press_many("previous", 2)
+        rig.press("play")
+        rig.run_for(500)
+        self.assertEqual([(1, lowered), (0, lowered)], gains)
+        self.assertEqual(before, target_volume())
+        saved = session.fat().read(SETTINGS_PATH)
+        self.assertEqual(0, saved[SETTINGS_GAIN_FIELD])
+        self.assertEqual(level_before, saved[SETTINGS_VOLUME_FIELD])
         self.assertEqual(rig.audio.underruns(audible), [])
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertEqual(len(starts), 1)
@@ -160,6 +168,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(rig.audio.underruns(audible), [])
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertEqual(0, real_dmac.bad_disables)
+        level = session.fat().read(SETTINGS_PATH)[SETTINGS_VOLUME_FIELD]
         rig.press_many("previous", SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF - SOUND_GAIN_ROW)
         dac_bus.fail_register = DAC_GAIN_REGISTER
         rig.audio.dac_events.clear()
@@ -170,6 +179,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("unmute", rig.audio.dac_events[rig.audio.dac_events.index("apply"):])
         saved = session.fat().read(SETTINGS_PATH)
         self.assertEqual(1, saved[SETTINGS_GAIN_FIELD])
+        self.assertEqual(level, saved[SETTINGS_VOLUME_FIELD])
         dac_bus.fail_register = None
         rig.audio.dac_events.clear()
         rig.press("menu")
