@@ -1106,7 +1106,7 @@ static void speed_shot(const Theme *theme, AppUsbStatus status, UsbScene *scene,
     Canvas canvas = canvas_for(theme);
     text_spy_reset();
     usb_screen_draw(&canvas, theme, (HalBattery){.known = true, .percent = 64}, status);
-    screen_snapshot_write(&canvas, "speed", shot);
+    screen_snapshot_write(&canvas, "usb-speed", shot);
 }
 
 static double channel_light(int value, int top)
