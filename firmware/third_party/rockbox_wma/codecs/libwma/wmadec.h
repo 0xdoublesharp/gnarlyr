@@ -154,7 +154,7 @@ typedef struct WMADecodeContext
     uint8_t last_superframe[MAX_CODED_SUPERFRAME_SIZE + 4] MEM_ALIGN_ATTR; /* padding added */
     int last_bitoffset;
     int last_superframe_len;
-    const fixed32 *noise_table;
+    uint32_t noise_seed;
     int noise_index;
     fixed32 noise_mult; /* XXX: suppress that and integrate it in the noise array */
     /* lsp_to_curve tables */
@@ -179,4 +179,5 @@ int wma_decode_superframe_init(WMADecodeContext* s,
                                const uint8_t *buf, int buf_size);
 int wma_decode_superframe_frame(WMADecodeContext* s,
                                 const uint8_t *buf, int buf_size);
+fixed32 wma_next_noise(WMADecodeContext* s);
 #endif

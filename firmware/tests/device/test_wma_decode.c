@@ -102,6 +102,22 @@ static void a_packet_without_frames_after_a_seek_is_skipped_like_a_missing_packe
     CHECK(missing_samples > 0);
 }
 
+static void noise_repeats_the_8192_values_of_the_table_it_replaced(void)
+{
+    memset(&state, 0, sizeof state);
+    uint32_t hash = 2166136261u;
+    int64_t sum = 0;
+    for (uint32_t index = 0; index < 8192; index++) {
+        fixed32 value = wma_next_noise(&state.value);
+        hash = (hash ^ (uint32_t)value) * 16777619u;
+        sum += value;
+    }
+    CHECK_EQUAL(0x523da0f3u, hash);
+    CHECK_EQUAL(2232782, sum);
+    CHECK_EQUAL(5, wma_next_noise(&state.value));
+    CHECK_EQUAL(-1490, wma_next_noise(&state.value));
+}
+
 static void bounded_mutations_do_not_escape_packet_or_context_storage(void)
 {
     load_records("wma/v2stereo.wma");
@@ -141,6 +157,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(bounded_mutations_do_not_escape_packet_or_context_storage),
         TEST_CASE(a_packet_without_frames_after_a_seek_is_skipped_like_a_missing_packet),
+        TEST_CASE(noise_repeats_the_8192_values_of_the_table_it_replaced),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

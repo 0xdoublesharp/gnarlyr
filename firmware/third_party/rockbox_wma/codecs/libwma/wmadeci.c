@@ -45,9 +45,9 @@ static fixed32 frame_out_buf[MAX_CHANNELS][BLOCK_MAX_SIZE * 2] WMA_WORKSPACE MEM
 static uint16_t *runtabarray[2];
 static uint16_t *levtabarray[2];         
 
-static uint16_t runtab_big[1336] WMA_WORKSPACE MEM_ALIGN_ATTR;
+static uint16_t runtab_big[1336] WMA_CODE_RAM MEM_ALIGN_ATTR;
 static uint16_t runtab_small[1072] MEM_ALIGN_ATTR;
-static uint16_t levtab_big[1336] WMA_WORKSPACE MEM_ALIGN_ATTR;
+static uint16_t levtab_big[1336] WMA_CODE_RAM MEM_ALIGN_ATTR;
 static uint16_t levtab_small[1072] MEM_ALIGN_ATTR;
 
 #define VLCBUF1SIZE 4598
@@ -61,7 +61,7 @@ static VLC_TYPE vlcbuf1[VLCBUF1SIZE][2] IBSS_ATTR_WMA_XL_IRAM MEM_ALIGN_ATTR;
 static VLC_TYPE vlcbuf2[VLCBUF2SIZE][2] MEM_ALIGN_ATTR;
 /* This buffer gets reused for lsp tables */
 static VLC_TYPE vlcbuf3[VLCBUF3SIZE][2] MEM_ALIGN_ATTR;
-static VLC_TYPE vlcbuf4[VLCBUF4SIZE][2] WMA_WORKSPACE MEM_ALIGN_ATTR;
+static VLC_TYPE vlcbuf4[VLCBUF4SIZE][2] WMA_CODE_RAM MEM_ALIGN_ATTR;
 
 
 
@@ -166,6 +166,15 @@ static void init_coef_vlc(VLC *vlc,
     }
     *prun_table = run_table;
     *plevel_table = level_table;
+}
+
+fixed32 wma_next_noise(WMADecodeContext* s)
+{
+    if (s->noise_index == 0)
+        s->noise_seed = 1;
+    s->noise_seed = s->noise_seed * 314159u + 1u;
+    s->noise_index = (s->noise_index + 1) & (NOISE_TAB_SIZE - 1);
+    return (fixed32)(((int64_t)(int32_t)s->noise_seed * 1190510518 + ((int64_t)1 << 45)) >> 46);
 }
 
 int wma_decode_init(WMADecodeContext* s, asf_waveformatex_t *wfx)
@@ -469,23 +478,6 @@ int wma_decode_init(WMADecodeContext* s, asf_waveformatex_t *wfx)
     {
         /* LSP values are simply 2x the EXP values */
         s->noise_mult = s->use_exp_vlc ? 0x51f : 0xa3d;
-        s->noise_table = noisetable_exp;
-#if 0
-/*TODO:  Rockbox has a dither function.  Consider using it for noise coding*/
-
-/* We use a lookup table computered in advance, so no need to do this*/
-        {
-            unsigned int seed;
-            fixed32 norm;
-            seed = 1;
-            norm = 0;   // PJJ: near as makes any diff to 0!
-            for (i=0;i<NOISE_TAB_SIZE;++i)
-            {
-                seed = seed * 314159 + 1;
-                s->noise_table[i] = itofix32((int)seed) * norm;
-            }
-        }
-#endif
 
          s->hgain_vlc.table = vlcbuf4;
          s->hgain_vlc.table_allocated = VLCBUF4SIZE;
@@ -1132,9 +1124,8 @@ static int wma_decode_block(WMADecodeContext *s)
                 /* very low freqs : noise */
                 for(i = 0;i < s->coefs_start; ++i)
                 {
-                    *coefs++ = fixmul32( (fixmul32((s->noise_table[s->noise_index] * (s->use_exp_vlc ? 1 : 2)),
+                    *coefs++ = fixmul32( (fixmul32((wma_next_noise(s) * (s->use_exp_vlc ? 1 : 2)),
                             exponents[i<<bsize>>esize])>>4),(fixed32)(mult1>>16)) >>2;
-                    s->noise_index = (s->noise_index + 1) & (NOISE_TAB_SIZE - 1);
                 }
 
                 n1 = s->exponent_high_sizes[bsize];
@@ -1189,8 +1180,7 @@ static int wma_decode_block(WMADecodeContext *s)
 
                         for(i = 0;i < n; ++i)
                         {
-                            noise = (s->noise_table[s->noise_index] * (s->use_exp_vlc ? 1 : 2));
-                            s->noise_index = (s->noise_index + 1) & (NOISE_TAB_SIZE - 1);
+                            noise = (wma_next_noise(s) * (s->use_exp_vlc ? 1 : 2));
                             *coefs++ = fixmul32((fixmul32(exponents[i<<bsize>>esize],noise)>>4),
                                     gain) >>2;
 
@@ -1202,8 +1192,7 @@ static int wma_decode_block(WMADecodeContext *s)
                         /* coded values + small noise */
                         for(i = 0;i < n; ++i)
                         {
-                            noise = (s->noise_table[s->noise_index] * (s->use_exp_vlc ? 1 : 2));
-                            s->noise_index = (s->noise_index + 1) & (NOISE_TAB_SIZE - 1);
+                            noise = (wma_next_noise(s) * (s->use_exp_vlc ? 1 : 2));
 
                            /*don't forget to renormalize the noise*/
                            temp1 = (((int32_t)*coefs1++)<<16) + (noise>>4);
@@ -1220,9 +1209,7 @@ static int wma_decode_block(WMADecodeContext *s)
                 for (i = 0; i < n; ++i)
                 {
                     /*renormalize the noise product and then reduce to 14.18 precison*/
-                    *coefs++ = fixmul32((s->noise_table[s->noise_index] * (s->use_exp_vlc ? 1 : 2)),mult2) >>6;
-
-                    s->noise_index = (s->noise_index + 1) & (NOISE_TAB_SIZE - 1);
+                    *coefs++ = fixmul32((wma_next_noise(s) * (s->use_exp_vlc ? 1 : 2)),mult2) >>6;
                 }
             }
             else

@@ -414,10 +414,17 @@ def core1_rows(path, text, preset):
             Budget(preset, f"{name} static RAM", sections.get(".bss", 0) + sections.get(".data", 0),
                    static_limit, BUDGET_FLOORS[preset]["core1"])]
     if name == "core1_wma":
-        rows.append(Budget(preset, "core1_wma workspace", sections.get(".workspace", 0),
-                           memory_regions(text)["CORE1_WORK"][1],
-                           BUDGET_FLOORS[preset]["core1"]))
+        rows += core1_wma_rows(text, sections, preset)
     return rows
+
+
+def core1_wma_rows(text, sections, preset):
+    regions = memory_regions(text)
+    floor = BUDGET_FLOORS[preset]["core1"]
+    code = sections[".text"] + sections.get(".code_ram", 0)
+    return [Budget(preset, "core1_wma workspace", sections.get(".workspace", 0),
+                   regions["CORE1_WORK"][1], floor),
+            Budget(preset, "core1_wma code RAM", code, regions["CORE1_CODE"][1], floor)]
 
 
 def check_budget_inputs(directory, device, modules):
