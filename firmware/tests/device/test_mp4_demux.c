@@ -923,6 +923,37 @@ static void sixty_four_bit_chunk_offsets_work_like_narrow_ones(void)
     check_synthetic_layout(true);
 }
 
+static void insert_wide_media(Builder *builder, uint64_t size, uint32_t bytes)
+{
+    static const uint32_t AT = 12;
+    Builder media = {.length = 0};
+    put_word(&media, 1);
+    put_type(&media, "mdat");
+    put_wide(&media, size);
+    media.length += bytes;
+    memmove(builder->bytes + AT + media.length, builder->bytes + AT, builder->length - AT);
+    memcpy(builder->bytes + AT, media.bytes, media.length);
+    builder->length += media.length;
+}
+
+static void a_media_box_with_a_64_bit_size_is_stepped_over(void)
+{
+    static const struct {
+        uint64_t size;
+        bool accepted;
+    } cases[] = {
+        {16 + 300, true}, {15, false}, {0, false}, {16 + 4000, false}, {1ull << 32, false}};
+    for (uint32_t variant = 0; variant < sizeof cases / sizeof cases[0]; variant++) {
+        static Builder builder;
+        build_synthetic(&builder, false);
+        insert_wide_media(&builder, cases[variant].size, 300);
+        FlacInput input = {.read = read_builder, .context = &builder, .size = builder.length};
+        Mp4Track track;
+        CHECK_EQUAL(cases[variant].accepted, mp4_probe(input, &track));
+        CHECK(!cases[variant].accepted || track.audio_bytes == 300);
+    }
+}
+
 static uint32_t find_box_type(const Builder *builder, const char *name)
 {
     for (uint32_t index = 4; index + 16 < builder->length; index++) {
@@ -966,11 +997,8 @@ static void aac_descriptors_must_identify_a_supported_audio_stream(void)
         uint8_t object;
         uint8_t stream;
         bool accepted;
-    } cases[] = {{0x40, 0x15, true},
-                 {0x67, 0x15, true},
-                 {0x6b, 0x15, false},
-                 {0x40, 0x11, false},
-                 {0x40, 0x14, false}};
+    } cases[] = {{0x40, 0x15, true}, {0x67, 0x15, true},  {0x6b, 0x15, false},
+                 {0x40, 0x14, true}, {0x40, 0x11, false}, {0x40, 0x10, false}};
     for (uint32_t variant = 0; variant < sizeof cases / sizeof cases[0]; variant++) {
         static Builder builder;
         build_synthetic(&builder, false);
@@ -1469,6 +1497,7 @@ int main(void)
         TEST_CASE(malformed_and_non_linear_edits_do_not_guess_a_trim),
         TEST_CASE(chunk_runs_with_different_sample_counts_are_walked_and_seeked_exactly),
         TEST_CASE(sixty_four_bit_chunk_offsets_work_like_narrow_ones),
+        TEST_CASE(a_media_box_with_a_64_bit_size_is_stepped_over),
         TEST_CASE(fixed_size_samples_seek_across_chunk_runs),
         TEST_CASE(malformed_chunk_tables_never_locate_a_sample),
         TEST_CASE(overflowing_sample_offsets_are_rejected),

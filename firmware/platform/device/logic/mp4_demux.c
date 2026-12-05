@@ -7,6 +7,7 @@
 
 enum {
     BOX_HEADER = 8,
+    WIDE_HEADER = 16,
     FULL_BOX = 4,
     FTYP = 0x66747970,
     MOOV = 0x6D6F6F76,
@@ -49,6 +50,8 @@ enum {
     TAG_ES = 3,
     TAG_DECODER = 4,
     TAG_CONFIG = 5,
+    AUDIO_STREAM = 0x14,
+    STREAM_TYPE_BITS = 0xFC,
     AAC_LC = 2,
     AAC_PLAIN_CONFIG = 2,
     AAC_SBR = 5,
@@ -90,6 +93,12 @@ static bool read_word(FlacInput input, uint32_t offset, uint32_t *value)
     return true;
 }
 
+static bool read_wide_size(FlacInput input, uint32_t at, uint32_t *size)
+{
+    uint32_t high;
+    return read_word(input, at, &high) && high == 0 && read_word(input, at + 4, size);
+}
+
 static bool read_box(FlacInput input, uint32_t at, uint32_t limit, Mp4Box *box)
 {
     uint8_t header[BOX_HEADER];
@@ -97,11 +106,13 @@ static bool read_box(FlacInput input, uint32_t at, uint32_t limit, Mp4Box *box)
         return false;
     }
     uint32_t size = bytes_be32(header);
+    uint32_t start = size == 1 ? WIDE_HEADER : BOX_HEADER;
     size = size == 0 ? limit - at : size;
-    if (size < BOX_HEADER || size > limit - at) {
+    if ((size == 1 && !read_wide_size(input, at + BOX_HEADER, &size)) || size < start ||
+        size > limit - at) {
         return false;
     }
-    *box = (Mp4Box){.body = at + BOX_HEADER, .end = at + size, .type = bytes_be32(header + 4)};
+    *box = (Mp4Box){.body = at + start, .end = at + size, .type = bytes_be32(header + 4)};
     return true;
 }
 
@@ -204,7 +215,8 @@ static bool read_config(FlacInput input, const Mp4Box *esds, Mp4Track *track)
             if (tag == TAG_DECODER) {
                 uint8_t kind[2];
                 if (!read_bytes(input, at, kind, sizeof kind) ||
-                    (kind[0] != 0x40 && kind[0] != 0x67) || (kind[1] & 0xfdu) != 0x15) {
+                    (kind[0] != 0x40 && kind[0] != 0x67) ||
+                    (kind[1] & STREAM_TYPE_BITS) != AUDIO_STREAM) {
                     return false;
                 }
             }
