@@ -767,6 +767,7 @@ STR_TAPE_30 = 每面 30 分钟
 STR_TAPE_45 = 每面 45 分钟
 STR_TAPE_LENGTH = 混音带时长
 STR_TAPE_NEEDS_SIDES = 请先为两面添加曲目
+STR_TAPE_QUEUE_LOCKED = 双面混音带不支持此操作
 STR_CARD_FORMAT = 格式化存储卡
 STR_CARD_FORMAT_WARNING = 存储卡: {0} GB ({1})\n将清除所有数据。
 STR_CARD_FORMAT_NEXT = 播放: 继续\n返回: 取消

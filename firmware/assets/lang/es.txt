@@ -767,6 +767,7 @@ STR_TAPE_30 = 30 min por cara
 STR_TAPE_45 = 45 min por cara
 STR_TAPE_LENGTH = Duración de mixtape
 STR_TAPE_NEEDS_SIDES = Añade pistas a ambas caras
+STR_TAPE_QUEUE_LOCKED = No disponible en mixtapes de dos caras
 STR_CARD_FORMAT = Formatear tarjeta
 STR_CARD_FORMAT_WARNING = Tarjeta: {0} GB ({1})\nBorra todos los datos.
 STR_CARD_FORMAT_NEXT = Play: continuar\nAtrás: cancelar

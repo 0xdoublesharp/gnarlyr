@@ -218,12 +218,12 @@ echo_add_unit_test(NAME test_headphone_editor
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 echo_add_unit_test(NAME test_browse_screen
-    SOURCES app/test_browse_screen.c app/fake_hal.c
+    SOURCES app/test_browse_screen.c app/fake_hal.c app/tape_fixture.c
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_up_next_screen
-    SOURCES app/test_up_next_screen.c app/fake_hal.c
+    SOURCES app/test_up_next_screen.c app/fake_hal.c app/tape_fixture.c
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )

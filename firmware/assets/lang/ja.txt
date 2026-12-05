@@ -767,6 +767,7 @@ STR_TAPE_30 = 片面30分
 STR_TAPE_45 = 片面45分
 STR_TAPE_LENGTH = ミックステープの長さ
 STR_TAPE_NEEDS_SIDES = 先に両面に曲を追加してください
+STR_TAPE_QUEUE_LOCKED = 両面ミックステープでは使用できません
 STR_CARD_FORMAT = カードを初期化
 STR_CARD_FORMAT_WARNING = カード: {0} GB ({1})\n全データを消去します。
 STR_CARD_FORMAT_NEXT = 再生: 続ける\n戻る: キャンセル

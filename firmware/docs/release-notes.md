@@ -54,6 +54,7 @@ The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these 
 - **Play all on a genre.** Holding ▶ on a genre no longer resets the sort order, search text and filters you chose for the song lists. Earlier builds saved the genre's plain list over them, so **Sort by** showed **Original order** again.
 - **Track info from Now Playing.** After you play a song from search results, Back from its Track info on Now Playing goes to the song's actions, then Now Playing, and then the results. It used to close all of them and land on Music.
 - **Leaving Export plays.** Pressing Menu or holding Back while **Export plays** is writing `/.scrobbler.log` now deletes the incomplete file, as Back already did. Earlier builds left the file at its full size with only its first part written.
+- **Two-sided mixtapes and Up Next.** The queue of a loaded two-sided mixtape still can't be changed, and **Play next**, **Add to Up Next** and the **Edit Up Next** actions now say “Not available for two-sided mixtapes”. Earlier builds said “Queue changed; try again”, or “Couldn't save queue” in Track info, and trying again didn't help.
 
 Verify the image against `SHA256SUMS` before installing. [ECHO installation guide](https://gnarlyr.com/install.html)
 

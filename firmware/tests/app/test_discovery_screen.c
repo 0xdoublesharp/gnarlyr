@@ -13,6 +13,7 @@
 #include "screen_snapshot.h"
 #include "settings/settings.h"
 #include "spoken_library.h"
+#include "tape_fixture.h"
 #include "ui/footer_hints.h"
 #include "ui/toast.h"
 
@@ -966,6 +967,23 @@ static void play_next_on_a_songs_track_info_stays_there_and_says_so(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
+static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    start();
+    Player player;
+    player_init(&player, &fixture.library);
+    tape_fixture_load(&player);
+    discovery.config.player = &player;
+    discovery_screen_info(&discovery, 1);
+    tick();
+    for (int row = 1; row < discovery.model.count(&discovery); row++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
+    check_toast_on(DISCOVERY_INFO, STR_TAPE_QUEUE_LOCKED);
+}
+
 static void search_progress_cancel_failure_and_results_draw_distinct_states(void)
 {
     static Color previous[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
@@ -1327,6 +1345,7 @@ int main(void)
         TEST_CASE(cancelling_a_stored_order_write_allows_a_later_retry),
         TEST_CASE(a_failed_order_write_keeps_the_current_track_playing),
         TEST_CASE(play_next_on_a_songs_track_info_stays_there_and_says_so),
+        TEST_CASE(play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
         TEST_CASE(search_progress_cancel_failure_and_results_draw_distinct_states),
         TEST_CASE(active_filters_change_the_results_summary),
         TEST_CASE(track_actions_enqueue_without_interrupting_current_playback),

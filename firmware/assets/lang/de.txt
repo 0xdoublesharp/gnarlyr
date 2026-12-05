@@ -767,6 +767,7 @@ STR_TAPE_30 = 30 Min. je Seite
 STR_TAPE_45 = 45 Min. je Seite
 STR_TAPE_LENGTH = Mixtape-Dauer
 STR_TAPE_NEEDS_SIDES = Erst beide Seiten füllen
+STR_TAPE_QUEUE_LOCKED = Bei beidseitigen Mixtapes nicht verfügbar
 STR_CARD_FORMAT = Karte formatieren
 STR_CARD_FORMAT_WARNING = Karte: {0} GB ({1})\nLöscht alle Daten.
 STR_CARD_FORMAT_NEXT = Play: weiter\nZurück: abbrechen
