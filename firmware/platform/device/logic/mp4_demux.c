@@ -339,29 +339,62 @@ static uint32_t time_scale(FlacInput input, const Mp4Box *parent, uint32_t type)
                                                                                            : 0;
 }
 
-static bool read_timing(FlacInput input, const Mp4Box *stts, Mp4Track *track, uint32_t scale)
-{
+typedef struct TimeTable {
+    uint32_t at;
     uint32_t entries;
+    uint32_t scale;
+} TimeTable;
+
+static bool count_frames(FlacInput input, TimeTable table, Mp4Track *track)
+{
+    uint32_t delta;
+    uint32_t last;
+    uint64_t samples = (uint64_t)track->sample_count * track->frame_samples;
+    if (samples == 0 || samples > UINT32_MAX ||
+        !read_word(input, table.at + 8 * table.entries - 4, &delta) || delta == 0 ||
+        !sample_units(delta, table.scale, track->sample_rate, &last)) {
+        return false;
+    }
+    uint32_t short_by = last < track->frame_samples ? track->frame_samples - last : 0;
+    track->total_samples = (uint32_t)samples - short_by;
+    track->frames_counted = true;
+    return true;
+}
+
+static bool add_up_timing(FlacInput input, TimeTable table, Mp4Track *track)
+{
     uint32_t count;
     uint32_t delta;
     uint64_t duration = 0;
     uint32_t samples_left = track->sample_count;
-    if (stts->end - stts->body < 8 || !read_word(input, stts->body + 4, &entries) || entries == 0 ||
-        entries > STTS_SCAN_LIMIT || entries > (stts->end - stts->body - 8) / 8) {
-        return false;
-    }
-    scale = scale == 0 ? track->sample_rate : scale;
-    for (uint32_t index = 0; index < entries; index++) {
-        if (!read_word(input, stts->body + 8 + 8 * index, &count) ||
-            !read_word(input, stts->body + 12 + 8 * index, &delta) || delta == 0 ||
+    for (uint32_t index = 0; index < table.entries; index++) {
+        if (!read_word(input, table.at + 8 * index, &count) ||
+            !read_word(input, table.at + 8 * index + 4, &delta) || delta == 0 ||
             count > samples_left || duration > UINT64_MAX - (uint64_t)count * delta) {
             return false;
         }
         duration += (uint64_t)count * delta;
         samples_left -= count;
     }
-    return samples_left == 0 && track->frame_samples != 0 &&
-           sample_units(duration, scale, track->sample_rate, &track->total_samples);
+    return samples_left == 0 &&
+           sample_units(duration, table.scale, track->sample_rate, &track->total_samples);
+}
+
+static bool read_timing(FlacInput input, const Mp4Box *stts, Mp4Track *track, uint32_t scale)
+{
+    uint32_t entries;
+    if (stts->end - stts->body < 8 || !read_word(input, stts->body + 4, &entries) || entries == 0 ||
+        entries > (stts->end - stts->body - 8) / 8 || track->frame_samples == 0) {
+        return false;
+    }
+    TimeTable table = {
+        .at = stts->body + 8, .entries = entries, .scale = scale == 0 ? track->sample_rate : scale};
+    if (entries <= STTS_SCAN_LIMIT && !add_up_timing(input, table, track)) {
+        return false;
+    }
+    uint64_t frames_hold = (uint64_t)track->sample_count * track->frame_samples;
+    bool short_of_frames = (uint64_t)track->total_samples + track->frame_samples < frames_hold;
+    return (entries <= STTS_SCAN_LIMIT && !short_of_frames) || count_frames(input, table, track);
 }
 
 typedef struct Mp4Tables {
@@ -537,7 +570,7 @@ static void read_edits(FlacInput input, const Mp4Box *moov, const Mp4Box *trak, 
     }
     track->delay = delay;
     uint32_t available = track->total_samples - delay;
-    track->valid_samples = valid < available ? valid : available;
+    track->valid_samples = valid < available && !track->frames_counted ? valid : available;
 }
 
 bool mp4_probe(FlacInput input, Mp4Track *track)

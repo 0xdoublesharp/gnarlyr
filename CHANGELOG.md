@@ -26,6 +26,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Podcast places.** A partly heard episode carries on at its place when the one before it ends. It used to start over and lose the place.
 - **Apple Lossless song ends.** Apple Lossless songs that fill their last block exactly end cleanly instead of as damaged files.
 - **AIFF files from Apple's tools.** AIFF files whose last chunk has no padding byte now play.
+- **Joined audiobooks.** M4A and M4B files with long or irregular timing tables, such as books joined from many parts, open and play to the end.
 - **Bluetooth pairing.** Choosing saved headphones during a search connects those headphones, even when another saved device is in range. **Pair new device** now searches once each time you press ▶ on it, instead of restarting Bluetooth and searching again for as long as the screen is open.
 - **Home and music browsing.** Home uses the scrollbar to show menu overflow. Closing **View options** without applying a change keeps the current music list and selection. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112), [#111](https://github.com/0xdoublesharp/gnarlyr/issues/111)
 - **USB eject and power.** Hold Back in USB storage mode to ask Companion on macOS to eject both drives. The plug icon replaces the battery percentage when USB powers the player with charging off. Saving an unrelated setting keeps the current **Run from USB power** choice. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57), [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
