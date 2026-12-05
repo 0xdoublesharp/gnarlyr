@@ -1162,6 +1162,25 @@ static void queue_actions_and_menu_shortcuts_reuse_now_playing_before_home(void)
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
 }
 
+static void menu_on_up_next_opens_now_playing_from_home_and_quick_settings(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    move_down(HOME_UP_NEXT_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(11);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+}
+
 static void holding_back_from_mixtape_name_reaches_home(void)
 {
     start_app_with_library();
@@ -10172,6 +10191,7 @@ int main(void)
         TEST_CASE(repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth),
         TEST_CASE(playback_speed_cycles_in_quick_settings_and_is_saved),
         TEST_CASE(queue_actions_and_menu_shortcuts_reuse_now_playing_before_home),
+        TEST_CASE(menu_on_up_next_opens_now_playing_from_home_and_quick_settings),
         TEST_CASE(holding_back_from_mixtape_name_reaches_home),
         TEST_CASE(holding_back_from_a_busy_mixtape_save_reaches_home),
         TEST_CASE(a_slow_mixtape_save_animates_only_its_square_then_the_screen_rests),
