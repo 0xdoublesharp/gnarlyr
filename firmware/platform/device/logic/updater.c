@@ -29,7 +29,10 @@ enum {
     CHUNK_COUNT = FW_END / UPDATER_CHUNK_BYTES,
     BRAND_OFFSET = 0x10,
     BRAND_BYTES = 8,
-    ECHO_STOCK_FW_SIZE = 0x025CC000,
+    ECHO_V200_IMAGE_SIZE = 39845892,
+    ECHO_V200_FW_SIZE = 0x025CC000,
+    ECHO_V300_IMAGE_SIZE = 38797316,
+    ECHO_V300_FW_SIZE = 0x024CC000,
     CRC_BYTES = 4,
     MARKER_LENGTH = 11,
     MARKER_CARRY = MARKER_LENGTH - 1
@@ -251,10 +254,19 @@ static bool crc_is_valid(const UpdateFile *file, uint32_t fw_end, ModelScan *sca
            crc == bytes_le32((const uint8_t *)&stored);
 }
 
-static bool stock_fw_size_fits(uint32_t fw_size, uint32_t fw_end)
+_Static_assert(ECHO_V200_FW_SIZE % SECTOR_BYTES == 0 &&
+                   ECHO_V200_FW_SIZE <= ECHO_V200_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the 2.0.0 header copy lies inside its image");
+_Static_assert(ECHO_V300_FW_SIZE % SECTOR_BYTES == 0 &&
+                   ECHO_V300_FW_SIZE <= ECHO_V300_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the 3.0.0 header copy lies inside its image");
+
+static uint32_t stock_fw_size(uint32_t image_size)
 {
-    return fw_size == ECHO_STOCK_FW_SIZE && fw_size >= HEADER_BYTES &&
-           fw_size % SECTOR_BYTES == 0 && fw_size <= fw_end - HEADER_BYTES;
+    if (image_size == ECHO_V200_IMAGE_SIZE) {
+        return ECHO_V200_FW_SIZE;
+    }
+    return image_size == ECHO_V300_IMAGE_SIZE ? ECHO_V300_FW_SIZE : 0;
 }
 
 static bool stock_markers_match(const ModelScan *scan)
@@ -263,14 +275,13 @@ static bool stock_markers_match(const ModelScan *scan)
 }
 
 static UpdateCheck stock_check(const UpdateFile *file, const UpdateStorage *storage,
-                               const uint32_t *header)
+                               const uint32_t *header, uint32_t fw_size)
 {
     const uint8_t *bytes = (const uint8_t *)header;
-    uint32_t fw_size = bytes_le32(bytes + FW_SIZE_OFFSET);
     uint32_t fw_end = file->size - CRC_BYTES;
     ModelScan scan = {.carried = false, .eight_gb = false, .small_model = false, .echo = false};
     bool valid = fw_end / SECTOR_BYTES <= storage->slot_sectors &&
-                 stock_fw_size_fits(fw_size, fw_end) &&
+                 bytes_le32(bytes + FW_SIZE_OFFSET) == fw_size &&
                  has_text(bytes + MAGIC_OFFSET, MAGIC, sizeof MAGIC) &&
                  has_text(bytes + BRAND_OFFSET, STOCK_BRAND, sizeof STOCK_BRAND) &&
                  header_copy_matches(file, header, fw_size) && crc_is_valid(file, fw_end, &scan);
@@ -284,13 +295,13 @@ static bool brand_matches(const uint8_t *header)
 
 CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage *storage)
 {
-    bool stock = file->size == UPDATER_ECHO_STOCK_IMAGE_SIZE;
-    if (source_chunk == NULL || (file->size != UPDATER_IMAGE_SIZE && !stock) ||
+    uint32_t stock_fw = stock_fw_size(file->size);
+    if (source_chunk == NULL || (file->size != UPDATER_IMAGE_SIZE && stock_fw == 0) ||
         !file->read(file->context, 0, prefix, PREFIX_BYTES)) {
         return UPDATE_INVALID;
     }
-    if (stock) {
-        return stock_check(file, storage, prefix);
+    if (stock_fw != 0) {
+        return stock_check(file, storage, prefix, stock_fw);
     }
     const uint8_t *bytes = (const uint8_t *)prefix;
     if (!brand_matches(bytes) || !header_is_valid(bytes, storage) ||
