@@ -136,7 +136,7 @@ Depeche Mode/Violator/
    - **Hold Back on the player** for about a second, then release. The player shows **Disconnecting…** while it asks Gnarlyr Companion on macOS to safely eject the drives. It returns to **USB mode** once all drives are ejected. After 15 seconds it shows **Eject on computer** if the drives are still mounted. Tap Back at any time to return to the storage screen.
 4. The player then shows "Checking for changes" with a turning disc while it compares the music with its last scan. When music changed, the player rebuilds its library by itself, then finds the new covers while it is idle. The rebuild reuses the tags it saved for songs that haven't changed and reads only new or changed files (CUE albums and chaptered books are read again), so adding a few albums is quick. Copying other files doesn't trigger a rebuild. Settings → Library → Rescan library always rebuilds the library and reads every file's tags again; use it after editing tags in a way that left a file's size and date unchanged. If the player restarts during a rebuild, it tries again at the next start and leaves out the file it stopped on; after three stops in a row it builds the library without covers.
 
-If you unplug the cable before either, recent changes may be lost, and the player warns you ("Unplugged too soon").
+If you unplug the cable before either, recent changes may be lost, and the player warns you ("Unplugged too soon"). The warning closes when you press a button, or by itself after a minute.
 
 While **Disconnecting…** is visible, you can press and hold Back a second time for 3 seconds to force a disconnect. The player shows "Disconnected too soon", and recent changes may be lost.
 

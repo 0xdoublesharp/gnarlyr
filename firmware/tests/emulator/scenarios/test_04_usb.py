@@ -63,6 +63,8 @@ DETECT_GLITCH_MS = 20
 LISTEN_TIMEOUT_MS = 15000
 CARD_LEFT_MOUNTED_MS = 15000
 HOST_POLL_MS = 1000
+WARNING_MS = 60000
+SCREEN_TIMEOUT_LIMIT_MS = 35000
 EP_STALL = 1 << 21
 EP_CLEAR_NAK = 1 << 26
 
@@ -312,6 +314,23 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(session.fat().list("/" + IDENTITY.data_directory + "/debug"),
                          ["report0.txt"])
         self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
+    def test_an_unplug_warning_nobody_answers_closes_after_a_minute_and_the_screen_turns_off(self):
+        session = self.session(vbus=True)
+        machine = session.machine
+        warned = machine.trace("board_wait_for_key")
+        closed = machine.trace("usb_session_storage_changed")
+        session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: closed, until_ms=WARNING_MS + 30000),
+                         "condition met")
+        self.assertEqual(len(warned), 1)
+        self.assertGreaterEqual(closed[0] - warned[0], WARNING_MS - CLOCK_SLACK_MS)
+        self.assertLess(closed[0] - warned[0], WARNING_MS + 1000)
+        asleep = machine.symbols["panel_asleep"]
+        self.assertEqual(machine.run(until=lambda: machine.read_memory(asleep, 1)[0] == 1,
+                                     until_ms=machine.milliseconds() + SCREEN_TIMEOUT_LIMIT_MS),
+                         "condition met")
         self.assert_healthy(session)
 
     def test_a_cable_must_hold_for_a_second_before_usb_is_powered_up(self):
