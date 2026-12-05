@@ -319,6 +319,50 @@ static void deleting_a_queued_track_takes_it_out_of_the_queue(void)
     CHECK_EQUAL(PLAYER_IDLE, player_status(&player).state);
 }
 
+static void finish_song(void)
+{
+    fake_hal_audio_finish_track();
+    player_update(&player, 100);
+}
+
+static void shuffle_albums_passes_over_a_hidden_song(void)
+{
+    start();
+    player_set_shuffle(&player, SHUFFLE_ALBUMS, SEED);
+    CHECK(player_play_list(&player, album(BACK_IN_BLACK), 0, SEED));
+    CHECK_EQUAL(SHOOT_TO_THRILL, player.next_track);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), SHOOT_TO_THRILL));
+    uint16_t next = player.next_track;
+    CHECK(player.has_next);
+    CHECK(next != SHOOT_TO_THRILL);
+    finish_song();
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+    CHECK_EQUAL(next, player_status(&player).track);
+}
+
+static void an_edited_queue_passes_over_hidden_songs_and_ends_after_the_last(void)
+{
+    start();
+    CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(&player));
+    for (int step = 0; step < 200 && player_queue_busy(&player); step++) {
+        player_update(&player, 10);
+    }
+    CHECK(player.queue.stored_order != NULL);
+    uint16_t ahead[4];
+    CHECK(track_order_read(player.queue.stored_order, 1, 4, ahead));
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ahead[0]));
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ahead[1]));
+    finish_song();
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+    CHECK_EQUAL(ahead[2], player_status(&player).track);
+    while (player.has_next) {
+        finish_song();
+    }
+    finish_song();
+    CHECK_EQUAL(PLAYER_IDLE, player_status(&player).state);
+}
+
 static void a_file_that_cannot_be_removed_stays_listed(void)
 {
     start();
@@ -585,6 +629,8 @@ int main(void)
         TEST_CASE(deleting_an_internal_file_moves_the_internal_music_generation),
         TEST_CASE(deleting_a_card_file_keeps_the_internal_music_generation),
         TEST_CASE(deleting_from_the_internal_only_library_moves_the_internal_music_generation),
+        TEST_CASE(shuffle_albums_passes_over_a_hidden_song),
+        TEST_CASE(an_edited_queue_passes_over_hidden_songs_and_ends_after_the_last),
         TEST_CASE(a_file_that_cannot_be_removed_stays_listed),
         TEST_CASE(part_of_a_cue_file_is_not_deleted),
         TEST_CASE(deleting_after_twelve_removals_since_the_rescan_asks_for_a_rescan),

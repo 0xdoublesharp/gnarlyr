@@ -4,6 +4,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "player.h"
+#include "player_private.h"
 
 static FixtureLibrary fixture;
 static Player player;
@@ -93,6 +94,39 @@ static void side_b_ends_finitely_even_with_repeat_all(void)
     CHECK_EQUAL(2, player.track);
 }
 
+static void a_hidden_song_on_a_side_is_passed_over_without_ending_the_side(void)
+{
+    start();
+    LibraryHidden hidden = {.count = 1, .tracks = {1}};
+    player.cassette.split = 3;
+    fixture.library.hidden = &hidden;
+    player_requeue(&player);
+    CHECK_EQUAL(2, player.next_track);
+    fake_hal_audio_finish_track();
+    player_update(&player, 100);
+    CHECK(!player.cassette.flip);
+    CHECK_EQUAL(2, player.track);
+    fake_hal_audio_finish_track();
+    player_update(&player, 200);
+    CHECK(player.cassette.flip);
+    fixture.library.hidden = NULL;
+}
+
+static void turning_to_a_side_that_starts_with_a_hidden_song_plays_the_one_after_it(void)
+{
+    start();
+    LibraryHidden hidden = {.count = 1, .tracks = {1}};
+    fixture.library.hidden = &hidden;
+    fake_hal_audio_finish_track();
+    player_update(&player, 100);
+    CHECK(player.cassette.flip);
+    player_toggle_pause(&player);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK_EQUAL(1, player.cassette.side);
+    CHECK_EQUAL(2, player.track);
+    fixture.library.hidden = NULL;
+}
+
 static uint32_t spoken_position(void *context, uint16_t track)
 {
     (void)context;
@@ -127,6 +161,8 @@ int main(void)
         TEST_CASE(side_a_never_prefetches_side_b_and_requires_a_flip),
         TEST_CASE(side_b_resumes_its_entry_and_exact_position_after_restart),
         TEST_CASE(side_b_ends_finitely_even_with_repeat_all),
+        TEST_CASE(a_hidden_song_on_a_side_is_passed_over_without_ending_the_side),
+        TEST_CASE(turning_to_a_side_that_starts_with_a_hidden_song_plays_the_one_after_it),
         TEST_CASE(flipping_and_cold_resume_at_zero_do_not_apply_spoken_bookmarks),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
