@@ -358,7 +358,7 @@ Settings → Sound → Headphones keeps four profiles. **Active profile** choose
 - **Trim:** reduce the level from 0 to −12 dB in 0.5 dB steps.
 - **Balance:** move left or right in 1% steps. Balance reduces the opposite channel and never boosts either one.
 - **Volume ceiling:** limit the volume to a step from 0 to 60; 0 mutes it.
-- **Crossfeed:** Off, Low, Medium or High (see Crossfeed below). It doesn't follow Settings → Sound → Crossfeed, so check it when you set up a profile.
+- **Crossfeed:** Off, Low, Medium or High (see Crossfeed below). A new profile starts with the Settings → Sound → Crossfeed choice.
 
 Press ▶ to save a value; Back cancels the choice. The selected profile, names and values are kept on internal storage across restarts and card changes. Trim, balance and the ceiling apply to music and USB DAC output. Music and USB DAC keep their separate volume levels.
 

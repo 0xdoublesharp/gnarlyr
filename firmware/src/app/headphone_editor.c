@@ -186,9 +186,10 @@ static void change_view(HeadphoneEditor *editor, uint8_t mode, int selection)
     list_view_select(&editor->list, selection < 0 ? 0 : selection, editor->now_ms);
 }
 
-static bool save(HeadphoneEditor *editor, const HeadphoneProfiles *candidate)
+static bool save(HeadphoneEditor *editor, HeadphoneProfiles *candidate)
 {
     uint8_t before = editor->config.player->volume;
+    candidate->count = HEADPHONE_PROFILE_LIMIT;
     bool saved = headphone_store_commit(editor->config.store, candidate, editor->config.player,
                                         editor->config.settings);
     StringBuilder text = string_builder_make(editor->message, sizeof editor->message);
@@ -266,10 +267,19 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return list_navigation_handle(&editor->list, event, now_ms, selection);
 }
 
+static void show_new_profiles(const HeadphoneEditor *editor)
+{
+    HeadphoneProfiles *profiles = &editor->config.store->profiles;
+    uint8_t saved = profiles->count;
+    headphone_store_fill_slots(profiles, editor->config.settings->settings.crossfeed);
+    profiles->count = saved;
+}
+
 static void enter(void *context, uint32_t now_ms)
 {
     HeadphoneEditor *editor = context;
     editor->now_ms = now_ms;
+    show_new_profiles(editor);
     list_view_fit(&editor->list);
 }
 
@@ -289,7 +299,7 @@ static void draw(void *context, Canvas *canvas)
 Screen *headphone_editor_init(HeadphoneEditor *editor, HeadphoneEditorConfig config)
 {
     *editor = (HeadphoneEditor){.config = config};
-    headphone_store_fill_slots(&config.store->profiles, config.settings->settings.crossfeed);
+    show_new_profiles(editor);
     editor->label_text = editor->label;
     editor->detail_text = editor->detail;
     editor->model = (ListModel){.context = editor,
