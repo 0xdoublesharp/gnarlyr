@@ -1093,6 +1093,34 @@ static void exfat_growth_refuses_a_split_directory_entry_before_allocating(void)
     sparse_card_free(&card->sparse);
 }
 
+static void leave_a_cut_set_after_the_end(Card *card, const char *folder)
+{
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, folder, &cursor));
+    uint32_t lba = 0;
+    CHECK(fat_file_sector(&card->volume, &cursor.directory, 0, &lba));
+    uint8_t *entries = sector_at(card, lba);
+    CHECK_EQUAL(0x85, entries[0]);
+    CHECK_EQUAL(0x00, entries[3 * 32]);
+    memcpy(entries + 4 * 32, entries + 32, 2 * 32);
+}
+
+static void exfat_entries_left_after_the_end_marker_do_not_hide_new_files(void)
+{
+    Card *card = mounted("exfat_mbr");
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/cut/first.bin", SECTOR_SIZE));
+    leave_a_cut_set_after_the_end(card, "/cut");
+    remount(card);
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/cut/second.bin", SMALL_SIZE));
+    write_pattern_file(card, "/cut/second.bin", 7);
+    remount(card);
+    check_pattern_file(card, "/cut/second.bin", 7, SMALL_SIZE);
+    FatFile first;
+    CHECK(fat_open(&card->volume, "/cut/first.bin", &first));
+    check_fixture_files(card);
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1121,6 +1149,7 @@ int main(void)
         TEST_CASE(truly_full_volumes_return_no_space_without_mutating_tables),
         TEST_CASE(growth_failures_preserve_the_old_index_and_music),
         TEST_CASE(exfat_growth_refuses_a_split_directory_entry_before_allocating),
+        TEST_CASE(exfat_entries_left_after_the_end_marker_do_not_hide_new_files),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

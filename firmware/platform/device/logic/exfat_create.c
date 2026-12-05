@@ -207,6 +207,7 @@ static FatReserveResult find_free_entries(FatVolume *volume, FatFile *parent, ui
                                           SlotSearch *out)
 {
     uint32_t run = 0;
+    bool ended = false;
     for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
         const uint8_t *entry = fat_read_entry(volume, parent, index);
         if (entry == NULL) {
@@ -218,7 +219,8 @@ static FatReserveResult find_free_entries(FatVolume *volume, FatFile *parent, ui
             *out = (SlotSearch){.slot = index - run, .existing_entries = index, .needs_grow = true};
             return FAT_RESERVE_CREATED;
         }
-        run = (entry[0] & ENTRY_IN_USE) == 0 ? run + 1 : 0;
+        ended = ended || entry[0] == ENTRY_END;
+        run = ended || (entry[0] & ENTRY_IN_USE) == 0 ? run + 1 : 0;
         if (run == needed) {
             *out = (SlotSearch){.slot = index + 1 - needed, .needs_grow = false};
             return FAT_RESERVE_CREATED;
