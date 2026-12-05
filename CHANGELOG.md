@@ -23,7 +23,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Menu on Up Next.** Menu now opens Now Playing from Up Next however you opened it, instead of only closing the list.
 - **Track info and sorted lists.** **Play next** in Track info no longer ends on “Couldn't read music”, and Back from a song played in a sorted or searched list returns to that song.
 - **Shuffle in smart lists.** Smart lists follow **Shuffle** when it's on **Songs**. They always played in the order shown.
-- **Podcast places.** A partly heard episode carries on at its place when the one before it ends. It used to start over and lose the place.
+- **Podcast places.** A partly heard episode carries on at its place when the one before it ends, also when you left it within five seconds of moving in it. It used to start over and lose the place.
 - **Apple Lossless song ends.** Apple Lossless songs that fill their last block exactly end cleanly instead of as damaged files.
 - **AIFF files from Apple's tools.** AIFF files whose last chunk has no padding byte now show in the library and play.
 - **Joined audiobooks.** M4A and M4B files with long or irregular timing tables, such as books joined from many parts, open and play to the end.

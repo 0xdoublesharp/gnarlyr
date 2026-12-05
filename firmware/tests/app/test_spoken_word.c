@@ -11,6 +11,7 @@
 
 enum {
     SEED = 11,
+    EARLY_MS = 60000,
     MIDWAY_MS = 123000,
     NEAR_END_MS = SPOKEN_EPISODE_MS - 5000
 };
@@ -204,6 +205,22 @@ static void an_episode_that_follows_by_itself_carries_on_at_its_saved_place(void
     Bookmark found;
     CHECK(spoken_store_track(&store, spoken_library_track(library, SPOKEN_EPISODE_B_PATH), &found));
     CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
+static void an_episode_left_just_after_a_jump_carries_on_from_the_jump(void)
+{
+    start();
+    play(SPOKEN_EPISODE_B_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(EARLY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS + 1000);
+    play(SPOKEN_EPISODE_A_PATH, true);
+    follow(SPOKEN_PUT_INTERVAL_MS + 2000);
+    end_of_track(SPOKEN_PUT_INTERVAL_MS + 3000);
+    CHECK(path_is(fake_hal_audio_playing_path(), SPOKEN_EPISODE_B_PATH));
+    CHECK_EQUAL(MIDWAY_MS, player_status(&player).position_ms);
 }
 
 static void the_chapter_after_a_chapter_heard_again_starts_at_its_beginning(void)
@@ -964,6 +981,7 @@ int main(void)
         TEST_CASE(the_bookmark_is_saved_to_the_card),
         TEST_CASE(a_finished_episode_is_marked_played),
         TEST_CASE(an_episode_that_follows_by_itself_carries_on_at_its_saved_place),
+        TEST_CASE(an_episode_left_just_after_a_jump_carries_on_from_the_jump),
         TEST_CASE(the_chapter_after_a_chapter_heard_again_starts_at_its_beginning),
         TEST_CASE(a_played_episode_starts_from_the_top),
         TEST_CASE(the_music_lists_leave_out_spoken_word),
