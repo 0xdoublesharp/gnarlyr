@@ -129,10 +129,10 @@ static Core1DecodeResult decode_frame(Core1Wma *wma, Core1Block *block)
             if (result != CORE1_DECODED) {
                 return result;
             }
-            if (decoder->nb_frames < 0 || decoder->nb_frames > 16) {
+            if (decoder->nb_frames > 16) {
                 return CORE1_FAILED;
             }
-            if (decoder->nb_frames == 0) {
+            if (decoder->nb_frames <= 0) {
                 continue;
             }
         }
