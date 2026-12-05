@@ -31,6 +31,7 @@ typedef struct Mp3Decoder {
     uint32_t buffered;
     bool refill;
     bool guarded;
+    bool found_frame;
 } Mp3Decoder;
 
 void mp3_decoder_start(Mp3Decoder *decoder, FlacInput source);

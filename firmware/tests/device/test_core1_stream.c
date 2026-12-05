@@ -12,7 +12,9 @@ enum {
     BIG_RING_BYTES = 64 * 1024,
     SMALL_RING_BYTES = 24 * 1024,
     FILL_BUDGET = 4096,
-    MAX_ROUNDS = 100000
+    MAX_ROUNDS = 100000,
+    ID3_HEADER_BYTES = 10,
+    COVER_BYTES = 3 * SMALL_RING_BYTES
 };
 
 typedef struct Fixture {
@@ -34,7 +36,10 @@ static Core1Source source;
 static Core1Stream stream;
 static AudioSource interface;
 static Fixture opened;
+static Fixture joined;
 static int close_count;
+
+static const char JOINED_NAME[] = "joined";
 
 static Fixture load(const char *name, const char *extension)
 {
@@ -74,7 +79,8 @@ static bool open_file(void *context, const char *path, FlacInput *input)
 {
     (void)context;
     free(opened.bytes);
-    opened = load(path, "flac");
+    opened = strcmp(path, JOINED_NAME) == 0 ? joined : load(path, "flac");
+    joined = strcmp(path, JOINED_NAME) == 0 ? (Fixture){NULL, 0} : joined;
     *input = (FlacInput){.read = read_fixture, .context = &opened, .size = opened.size};
     return opened.size > 0;
 }
@@ -318,6 +324,57 @@ static void an_mp3_streams_through_core_1_like_its_decoder(void)
     CHECK(mp3_streams_like_the_decoder("mp3/vbr_48k_mono", SMALL_RING_BYTES));
     CHECK(mp3_streams_like_the_decoder("mp3/cbr_192_48k_stereo_bare", SMALL_RING_BYTES));
     CHECK(mp3_streams_like_the_decoder("mp3/mpeg2_22k_stereo", SMALL_RING_BYTES));
+}
+
+static Fixture join_over_a_cover(const char *first, const char *second)
+{
+    Fixture one = load(first, "mp3");
+    Fixture two = load(second, "mp3");
+    uint32_t size = one.size + COVER_BYTES + two.size;
+    Fixture whole = {calloc(size, 1), size};
+    memcpy(whole.bytes, one.bytes, one.size);
+    uint8_t *tag = whole.bytes + one.size;
+    uint32_t body = COVER_BYTES - ID3_HEADER_BYTES;
+    memcpy(tag, "ID3\x04\x00\x00", 6);
+    for (int index = 0; index < 4; index++) {
+        tag[6 + index] = (uint8_t)((body >> (21 - 7 * index)) & 0x7F);
+    }
+    memcpy(tag + COVER_BYTES, two.bytes, two.size);
+    free(one.bytes);
+    free(two.bytes);
+    return whole;
+}
+
+static uint32_t samples_to_the_end(const char *first, const char *second)
+{
+    start_with(SMALL_RING_BYTES, true);
+    joined = join_over_a_cover(first, second);
+    AudioTrackInfo info;
+    uint32_t count = 0;
+    AudioFrame frame;
+    AudioFrameResult result = AUDIO_FRAME_ERROR;
+    if (interface.open(interface.context, JOINED_NAME, 0, &info)) {
+        while ((result = next_frame(&frame)) == AUDIO_FRAME_READY) {
+            count += frame.samples;
+            interface.release(interface.context);
+        }
+        interface.close(interface.context);
+    }
+    return result == AUDIO_FRAME_END ? count : 0;
+}
+
+static uint32_t decoded_samples(const char *name)
+{
+    Mp3Stream probe;
+    return reference_samples(name, 0, mp3_reference, 0, &probe);
+}
+
+static void an_mp3_joined_over_a_cover_larger_than_the_ring_plays_to_the_end(void)
+{
+    const char *bare = "mp3/cbr_192_48k_stereo_bare";
+    const char *tagged = "mp3/cbr_128_44k_stereo_tagged";
+    CHECK_EQUAL(2 * decoded_samples(bare), samples_to_the_end(bare, bare));
+    CHECK(samples_to_the_end(tagged, tagged) > decoded_samples(tagged));
 }
 
 static uint32_t stream_left(const char *name, uint32_t *rate)
@@ -825,6 +882,7 @@ int main(void)
         TEST_CASE(closing_idles_core_1_and_closes_the_file),
         TEST_CASE(a_missing_track_does_not_start_core_1),
         TEST_CASE(an_mp3_streams_through_core_1_like_its_decoder),
+        TEST_CASE(an_mp3_joined_over_a_cover_larger_than_the_ring_plays_to_the_end),
         TEST_CASE(a_trimmed_mp3_lines_up_with_the_sound_it_was_made_from),
         TEST_CASE(a_trimmed_mp3_starts_at_its_first_real_sample),
         TEST_CASE(a_trimmed_mp3_opened_part_way_counts_real_samples),

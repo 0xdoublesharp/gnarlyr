@@ -28,7 +28,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **AIFF files from Apple's tools.** AIFF files whose last chunk has no padding byte now show in the library and play.
 - **Joined audiobooks.** M4A and M4B files with long or irregular timing tables, such as books joined from many parts, open and play to the end.
 - **Large covers in Opus and Ogg Vorbis.** Opus and Ogg Vorbis songs with large covers open without reading the whole cover, so the song before them no longer repeats its end.
-- **Joined MP3s.** MP3s joined from several files show their whole length and resume and seek past the first part.
+- **Joined MP3s.** MP3s joined from several files play through every part, also parts with covers, and resume and seek past the first part. Their whole length shows, a little too long when the parts carry large covers.
 - **MP3s over 27 hours.** MP3s too long for the player's sample count are refused instead of opening with a wrong length.
 - **exFAT cards after a power cut.** A power cut or failed write while the player creates a file on an exFAT card no longer hides that folder's new files for good; space stops running out at every start.
 - **Interrupted library scans.** An interrupted scan skips only the file it was reading, not the last audiobook, CUE sheet, playlist or cover it had finished; Rescan library empties the skip list; a scan that couldn't write the library runs again at the next start (three times at most).
