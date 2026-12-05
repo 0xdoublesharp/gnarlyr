@@ -103,5 +103,6 @@ bool listening_store_text(void *context, const ListeningTrack *track, ListeningT
         read &= library_read_string(store->library, artist.name, text->artist, sizeof text->artist);
     }
     text->number = record.number;
+    text->album_index = record.album;
     return read;
 }

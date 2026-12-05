@@ -35,6 +35,7 @@ static WireMotion motion;
 static Toast toast;
 static bool scanning;
 static uint32_t clock_ms;
+static uint16_t moved_by;
 static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
 
 static uint32_t day_of(uint16_t year, uint8_t month, uint8_t day)
@@ -51,6 +52,7 @@ static void add_play(uint16_t index, uint32_t clock_s, int16_t offset, uint32_t 
 {
     ListeningTrack track;
     CHECK_EQUAL(STORE_READY, listening_track_read(&fixture.library, index, &track));
+    track.index = (uint16_t)((index + moved_by) % FIXTURE_TRACKS);
     ListeningPlay play = {.track = track,
                           .length_ms = 240000,
                           .listened_ms = listened_ms,
@@ -314,6 +316,22 @@ static void a_period_without_plays_and_an_unset_clock_explain_themselves(void)
     CHECK(recap_cards_count(&screen) > 0);
 }
 
+static void top_albums_keep_their_covers_after_a_rescan_moved_their_songs(void)
+{
+    uint16_t albums[LISTENING_RECAP_TOP];
+    start(true, now_utc(), 60);
+    open_period(LISTENING_THIS_YEAR);
+    memcpy(albums, recap_work()->albums, sizeof albums);
+    moved_by = 1;
+    start(true, now_utc(), 60);
+    moved_by = 0;
+    open_period(LISTENING_THIS_YEAR);
+    CHECK(recap_work()->job.recap.counts[1] > 1);
+    for (uint8_t index = 0; index < recap_work()->job.recap.counts[1]; index++) {
+        CHECK_EQUAL(albums[index], recap_work()->albums[index]);
+    }
+}
+
 static void a_second_opening_reads_the_saved_recap_until_a_play_is_logged(void)
 {
     start(true, now_utc(), 60);
@@ -535,6 +553,7 @@ int main(void)
         TEST_CASE(the_title_card_flourish_runs_once_for_a_second_then_holds_still),
         TEST_CASE(the_clock_offset_puts_a_late_play_and_now_in_the_next_month),
         TEST_CASE(a_period_without_plays_and_an_unset_clock_explain_themselves),
+        TEST_CASE(top_albums_keep_their_covers_after_a_rescan_moved_their_songs),
         TEST_CASE(a_second_opening_reads_the_saved_recap_until_a_play_is_logged),
         TEST_CASE(a_recap_rebuilds_after_another_screen_reuses_the_work_buffer),
         TEST_CASE(sparse_recap_data_hides_only_the_empty_cards),

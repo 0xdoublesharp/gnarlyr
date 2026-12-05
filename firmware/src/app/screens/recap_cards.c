@@ -252,13 +252,6 @@ static void copy_text(char *target, const char *source)
     target[utf8_complete_length(target, index)] = '\0';
 }
 
-static uint16_t album_index(const ListeningScreen *screen, const ListeningTrack *track)
-{
-    LibraryTrack record;
-    return library_read_track(screen->store->library, track->index, &record) ? record.album
-                                                                             : NO_ALBUM;
-}
-
 static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t index)
 {
     const ListeningRecapEntry *entry = &recap()->top[group][index];
@@ -274,7 +267,7 @@ static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t ind
         copy_text(work->artists[group - 1][index], found ? text.artist : "");
     }
     if (kind == LISTENING_BY_ALBUM) {
-        work->albums[index] = found ? album_index(screen, &entry->track) : NO_ALBUM;
+        work->albums[index] = found ? text.album_index : NO_ALBUM;
     }
 }
 
