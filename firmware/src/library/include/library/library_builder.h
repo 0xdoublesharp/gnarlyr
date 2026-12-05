@@ -5,6 +5,10 @@
 
 #include "core/replay_gain.h"
 
+enum {
+    BUILDER_MAX_PLAYLISTS = 1024
+};
+
 typedef struct BuilderTrack {
     const char *path;
     const char *title;
