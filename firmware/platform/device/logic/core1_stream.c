@@ -407,6 +407,7 @@ CORE_COLD void core1_source_init(Core1Source *source, StreamRegion region, FlacF
 CORE_COLD void core1_source_stop(Core1Source *source)
 {
     source->refilling = false;
+    source->refill_level = 0;
     if (source->streaming) {
         source->region.control->generation = 0;
         source->streaming = false;
@@ -450,7 +451,7 @@ CORE_SEAM void core1_source_fill(Core1Source *source)
     core1_observe();
     uint32_t unread = source->written > released ? source->written - released : 0;
     if (!source->refilling && control->acked_generation == source->generation &&
-        unread > source->region.ring_bytes / 2) {
+        unread > source->region.ring_bytes / 2 && unread > source->refill_level) {
         return;
     }
     uint32_t limit = core1_smaller(released, source->end_offset);

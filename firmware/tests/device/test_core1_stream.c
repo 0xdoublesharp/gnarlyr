@@ -4,11 +4,15 @@
 #include <string.h>
 
 #include "check.h"
+#include "device/core1_control.h"
 #include "device/core1_mp3.h"
 #include "device/core1_stream.h"
 #include "device/mp3_probe.h"
 
+#define AS_ENCODED UINT32_MAX
+
 enum {
+    LARGEST_FRAME_OFFSET = 15,
     BIG_RING_BYTES = 64 * 1024,
     SMALL_RING_BYTES = 24 * 1024,
     FILL_BUDGET = 4096,
@@ -39,6 +43,7 @@ static Core1Stream stream;
 static AudioSource interface;
 static Fixture opened;
 static Fixture joined;
+static uint32_t declared_frame_bytes = AS_ENCODED;
 static int close_count;
 
 static const char JOINED_NAME[] = "joined";
@@ -83,6 +88,11 @@ static bool open_file(void *context, const char *path, FlacInput *input)
     free(opened.bytes);
     opened = strcmp(path, JOINED_NAME) == 0 ? joined : load(path, "flac");
     joined = strcmp(path, JOINED_NAME) == 0 ? (Fixture){NULL, 0} : joined;
+    if (opened.size > 0 && declared_frame_bytes != AS_ENCODED) {
+        opened.bytes[LARGEST_FRAME_OFFSET] = (uint8_t)(declared_frame_bytes >> 16);
+        opened.bytes[LARGEST_FRAME_OFFSET + 1] = (uint8_t)(declared_frame_bytes >> 8);
+        opened.bytes[LARGEST_FRAME_OFFSET + 2] = (uint8_t)declared_frame_bytes;
+    }
     *input = (FlacInput){.read = read_fixture, .context = &opened, .size = opened.size};
     return opened.size > 0;
 }
@@ -598,6 +608,58 @@ static void a_full_input_ring_waits_for_half_a_ring_then_refills_in_bounded_burs
     opened = (Fixture){0};
 }
 
+static uint32_t written_after_a_fill(uint32_t refill_level, uint32_t unread)
+{
+    start(BIG_RING_BYTES);
+    free(opened.bytes);
+    opened = (Fixture){.bytes = calloc(BIG_RING_BYTES * 2, 1), .size = BIG_RING_BYTES * 2};
+    CHECK(opened.bytes != NULL);
+    source.input = (FlacInput){read_fixture, &opened, BIG_RING_BYTES * 2};
+    source.streaming = true;
+    source.refill_level = refill_level;
+    source.generation = control.acked_generation = 1;
+    source.written = control.written = BIG_RING_BYTES;
+    source.end_offset = BIG_RING_BYTES * 2;
+    control.released = BIG_RING_BYTES - unread;
+    core1_source_fill(&source);
+    source.streaming = false;
+    free(opened.bytes);
+    opened = (Fixture){0};
+    return source.written - BIG_RING_BYTES;
+}
+
+static void the_input_is_refilled_once_no_more_than_its_refill_level_is_unread(void)
+{
+    uint32_t level = BIG_RING_BYTES * 3 / 4;
+    CHECK_EQUAL(0, written_after_a_fill(level, level + 1));
+    CHECK_EQUAL(FILL_BUDGET, written_after_a_fill(level, level));
+    CHECK_EQUAL(0, written_after_a_fill(0, BIG_RING_BYTES / 2 + 1));
+}
+
+static uint32_t refill_level_for(const char *name, uint32_t frame_bytes, uint32_t start_ms)
+{
+    start(BIG_RING_BYTES);
+    declared_frame_bytes = frame_bytes;
+    AudioTrackInfo track;
+    CHECK(interface.open(interface.context, name, start_ms, &track));
+    declared_frame_bytes = AS_ENCODED;
+    uint32_t level = source.refill_level;
+    interface.close(interface.context);
+    CHECK_EQUAL(0, source.refill_level);
+    return level;
+}
+
+static void flac_input_is_refilled_before_its_largest_frame_and_one_read_may_not_fit(void)
+{
+    uint32_t frame_bytes = BIG_RING_BYTES / 2;
+    uint32_t second_block_ms = 190;
+    CHECK_EQUAL(frame_bytes + FLAC_BUFFER_BYTES, refill_level_for("big_blocks_16", frame_bytes, 0));
+    CHECK_EQUAL(frame_bytes + FLAC_BUFFER_BYTES,
+                refill_level_for("big_blocks_16", frame_bytes, second_block_ms));
+    CHECK_EQUAL(CORE1_FLAC_LARGE_RING_BYTES, refill_level_for("big_blocks_16", 0, 0));
+    CHECK_EQUAL(0, refill_level_for("lpc_24_96k_stereo", 0, 0));
+}
+
 typedef struct FakeDecoder {
     uint32_t next;
     uint32_t block;
@@ -986,6 +1048,8 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_full_input_ring_waits_for_half_a_ring_then_refills_in_bounded_bursts),
+        TEST_CASE(the_input_is_refilled_once_no_more_than_its_refill_level_is_unread),
+        TEST_CASE(flac_input_is_refilled_before_its_largest_frame_and_one_read_may_not_fit),
         TEST_CASE(a_released_cursor_past_written_still_refills_without_underflow),
         TEST_CASE(a_24_bit_96k_track_streams_through_core_1_exactly),
         TEST_CASE(a_16_bit_track_streams_through_core_1_exactly),

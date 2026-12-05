@@ -96,7 +96,7 @@ static FlacResult read_streaminfo(FlacBits *bits, FlacInfo *info, uint32_t max_b
     info->min_block = (uint16_t)flac_bits_read(bits, 16);
     info->max_block = (uint16_t)flac_bits_read(bits, 16);
     uint32_t min_frame = flac_bits_read(bits, 24);
-    uint32_t max_frame = flac_bits_read(bits, 24);
+    info->max_frame_bytes = flac_bits_read(bits, 24);
     info->sample_rate = flac_bits_read(bits, 20);
     info->channels = (uint8_t)(flac_bits_read(bits, 3) + 1);
     info->bits_per_sample = (uint8_t)(flac_bits_read(bits, 5) + 1);
@@ -107,7 +107,8 @@ static FlacResult read_streaminfo(FlacBits *bits, FlacInfo *info, uint32_t max_b
     }
     if (bits->failed || info->sample_rate == 0 || info->min_block < 16 ||
         info->max_block < info->min_block ||
-        (min_frame != 0 && max_frame != 0 && max_frame < min_frame) || info->bits_per_sample < 4) {
+        (info->max_frame_bytes != 0 && info->max_frame_bytes < min_frame) ||
+        info->bits_per_sample < 4) {
         return FLAC_ERROR;
     }
     bool supported = high == 0 && info->max_block <= max_block &&

@@ -151,6 +151,7 @@ typedef struct Core1Source {
     uint32_t fill_budget;
     uint32_t ring_capacity;
     uint32_t clock_mhz;
+    uint32_t refill_level;
     M4aStream *m4a;
     ApeStream *ape;
     AsfStream *asf;

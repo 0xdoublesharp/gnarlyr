@@ -29,8 +29,10 @@ FADED = "0.063*min(1,12.5*min(mod(t,2),2-mod(t,2)))*sin(2*PI*mod(t,2)*%s)"
 SWEEP = FADED % "(440+450*mod(t,2))"
 LEFT = FADED % "if(lt(mod(t,4),2),440,220+450*mod(t,2))"
 RIGHT = "gte(mod(t,4),2)*" + SWEEP
+NOISE = "0.0012*if(mod(floor(n/8192),2),4,1)*(%s2*random(0)-1)"
 EASY_THEN_BUSY = (192000, LEFT + "|" + RIGHT)
 STEADY = (192000, SWEEP + "|" + SWEEP)
+UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)+")
 WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
 
 
@@ -99,6 +101,9 @@ class EchoImageTest(EchoImageHarness):
     about as long as a player measured. Core 1 and the card keep the emulator's prices, and the
     cores never slow each other down. EASY_THEN_BUSY has the shape of a file that ran dry on a
     player: one channel plays alone until core 1 has lowered its clock, then both get busy.
+    UNDER_THEN_OVER_HALF_THE_INPUT alternates FLAC frames just under and just over half of core 1's
+    input ring. Each channel's expression keeps its own random state, so the right channel draws two
+    numbers a sample to differ from the left.
     """
 
     def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0):
@@ -166,6 +171,9 @@ class EchoImageTest(EchoImageHarness):
         self.assertLessEqual(result["core0_passes_per_s"], PASSES_PER_S_LIMIT, result)
         full_clock_ms = result["core0_clock_ms"].get("200000000", 0)
         self.assertLessEqual(full_clock_ms, FULL_CLOCK_LIMIT_MS, result)
+
+    def test_flac_frames_that_need_over_half_the_input_ring_keep_playing(self):
+        self.measure(self.start(flac(8192), UNDER_THEN_OVER_HALF_THE_INPUT), dark=False)
 
 
 if __name__ == "__main__":
