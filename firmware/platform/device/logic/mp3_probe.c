@@ -178,6 +178,11 @@ static bool encoder_tagged(const uint8_t *bytes)
     return same_tag(bytes, "LAME", 4) || same_tag(bytes, "Lavc", 4) || same_tag(bytes, "Lavf", 4);
 }
 
+static uint32_t saturated(uint64_t samples)
+{
+    return samples < UINT32_MAX ? (uint32_t)samples : UINT32_MAX;
+}
+
 static uint32_t past_tags(FlacInput input, uint32_t at, uint32_t end)
 {
     uint8_t bytes[TAG_HEADER_BYTES];
@@ -207,8 +212,7 @@ static bool joined_after(FlacInput input, uint32_t frame, uint32_t counted, uint
 
 static void time_as_joined(uint32_t whole, uint32_t counted, Mp3Stream *stream)
 {
-    uint64_t samples = (uint64_t)stream->total_samples * whole / counted;
-    stream->total_samples = samples < UINT32_MAX ? (uint32_t)samples : UINT32_MAX;
+    stream->total_samples = saturated((uint64_t)stream->total_samples * whole / counted);
     stream->has_toc = false;
     stream->tail_trim = 0;
 }
@@ -244,7 +248,7 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         if ((flags & XING_FRAMES_FLAG) == 0) {
             return false;
         }
-        stream->total_samples = bytes_be32(bytes + field) * header->samples;
+        stream->total_samples = saturated((uint64_t)bytes_be32(bytes + field) * header->samples);
         field += 4;
         uint32_t counted = 0;
         if ((flags & XING_BYTES_FLAG) != 0 && field + 4 <= length) {
@@ -272,7 +276,8 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         return true;
     }
     if (same_tag(bytes + VBRI_OFFSET, "VBRI", 4)) {
-        stream->total_samples = bytes_be32(bytes + VBRI_OFFSET + 14) * header->samples;
+        stream->total_samples =
+            saturated((uint64_t)bytes_be32(bytes + VBRI_OFFSET + 14) * header->samples);
         return true;
     }
     return false;
@@ -297,11 +302,11 @@ bool mp3_probe(FlacInput input, Mp3Stream *stream)
                           .audio_end = end};
     if (read_info(input, frame, &header, end, stream)) {
         stream->audio_start = frame + header.length;
-        return true;
+    } else {
+        uint64_t bits = (uint64_t)(end - frame) * BITS_PER_BYTE * header.rate;
+        stream->total_samples = saturated(bits / (header.kbps * KILO));
     }
-    uint64_t bits = (uint64_t)(end - frame) * BITS_PER_BYTE * header.rate;
-    stream->total_samples = (uint32_t)(bits / (header.kbps * KILO));
-    return true;
+    return stream->total_samples != UINT32_MAX;
 }
 
 uint32_t mp3_playable_samples(const Mp3Stream *stream)

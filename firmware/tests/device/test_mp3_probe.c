@@ -80,6 +80,29 @@ static void mp3s_joined_end_to_end_are_timed_and_sought_as_one_file(void)
     CHECK(middle < stream.audio_start + bytes / 2 + 1024);
 }
 
+static bool read_repeated(void *context, uint32_t offset, void *destination, uint32_t length)
+{
+    (void)context;
+    uint8_t *bytes = destination;
+    for (uint32_t index = 0; index < length; index++) {
+        bytes[index] = fixture.bytes[(offset + index) % fixture.size];
+    }
+    return true;
+}
+
+static void files_too_long_to_count_in_samples_are_refused(void)
+{
+    Mp3Stream stream;
+    load("cbr_128_44k_stereo_tagged");
+    static const uint8_t FRAMES[] = {0x00, 0x3D, 0x09, 0x00};
+    memcpy(fixture.bytes + 108, FRAMES, sizeof FRAMES);
+    CHECK(!mp3_probe((FlacInput){read_fixture, NULL, fixture.size}, &stream));
+    load("cbr_192_48k_stereo_bare");
+    CHECK(!mp3_probe((FlacInput){read_repeated, NULL, 3000000000u}, &stream));
+    CHECK(mp3_probe((FlacInput){read_repeated, NULL, 1000000000u}, &stream));
+    CHECK_EQUAL(2000000000u, stream.total_samples);
+}
+
 static void a_short_tail_after_the_counted_bytes_keeps_the_header(void)
 {
     Mp3Stream stream;
@@ -319,6 +342,7 @@ int main(void)
         TEST_CASE(a_variable_rate_file_takes_its_length_from_the_xing_header),
         TEST_CASE(mp3s_joined_end_to_end_are_timed_and_sought_as_one_file),
         TEST_CASE(a_short_tail_after_the_counted_bytes_keeps_the_header),
+        TEST_CASE(files_too_long_to_count_in_samples_are_refused),
         TEST_CASE(mpeg_2_frames_hold_576_samples),
         TEST_CASE(seeking_a_constant_rate_file_is_proportional),
         TEST_CASE(seeking_with_a_table_follows_it),
