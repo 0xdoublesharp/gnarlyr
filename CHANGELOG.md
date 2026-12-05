@@ -47,6 +47,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **192 kHz with the equalizer or crossfeed.** In emulator runs, 192 kHz tracks keep playing with an equalizer preset, crossfeed, or a custom curve of up to eight filters, with the screen on or off. Longer curves can still fall behind.
 - **Dense high-resolution FLAC.** FLAC files with frames over half of core 1's 64 KB input, such as poorly compressing 96 kHz files from ffmpeg, no longer stop partway through.
 - **Going back to FiiO.** The guide and website now link FiiO's 2.0.0 firmware directly. FiiO's page lists 3.0.0 first, and Gnarlyr refuses and deletes the 3.0.0 image.
+- **Shareable comparisons.** The website's comparison page keeps the chosen setups and weighting in its address, so a copied link opens the same view. A Copy link button sits beside the controls.
 - **New headphone profiles.** A profile you haven't saved yet starts with the current **Settings → Sound → Crossfeed** choice. It kept the choice from when you first opened Settings until the next start.
 - **Play all on a genre.** Playing a genre no longer resets the sort order, search text and filters you chose for the song lists.
 - **Track info from Now Playing.** Back from Track info returns to the song's actions and then Now Playing, instead of closing the search results the song was played from.
@@ -97,6 +98,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **192 kHz with the equalizer or crossfeed.** In emulator runs, 192 kHz tracks keep playing with an equalizer preset, crossfeed, or a custom curve of up to eight filters, with the screen on or off. Longer curves can still fall behind.
 - **Dense high-resolution FLAC.** FLAC files with frames over half of core 1's 64 KB input, such as poorly compressing 96 kHz files from ffmpeg, no longer stop partway through.
 - **Going back to FiiO.** The guide and website now link FiiO's 2.0.0 firmware directly. FiiO's page lists 3.0.0 first, and Gnarlyr refuses and deletes the 3.0.0 image.
+- **Shareable comparisons.** The website's comparison page keeps the chosen setups and weighting in its address, so a copied link opens the same view. A Copy link button sits beside the controls.
 - **New headphone profiles.** A profile you haven't saved yet starts with the current **Settings → Sound → Crossfeed** choice. It kept the choice from when you first opened Settings until the next start.
 - **Play all on a genre.** Playing a genre no longer resets the sort order, search text and filters you chose for the song lists.
 - **Track info from Now Playing.** Back from Track info returns to the song's actions and then Now Playing, instead of closing the search results the song was played from.
