@@ -39,6 +39,8 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Volume ramps.** Volume steps, pauses, and skips use the DACs' plain ramp of about 1 dB per millisecond, as FiiO's firmware does. Earlier builds also waited for the music to cross zero, which can hold a change up when it's mostly bass. The difference hasn't been measured.
 - **DAC calibration.** Each DAC plays one channel, and now loads its own model's calibration for that. Earlier builds loaded the values for a similar chip, the CS43131, as FiiO's firmware does. Distortion may be slightly lower; that hasn't been measured.
 - **DAC clock.** The DACs use the setting for their 22.5792 MHz crystal at every sample rate. Earlier builds used the 24.576 MHz setting for 32, 48, 96 and 192 kHz music. At 192 kHz, files always use software EQ and USB DAC streams play without EQ.
+- **192 kHz with the equalizer or crossfeed.** In emulator runs, 192 kHz tracks keep playing with an equalizer preset, crossfeed, or a custom curve of up to eight filters, with the screen on or off. Longer curves can still fall behind.
+- **Dense high-resolution FLAC.** FLAC files with frames over half of core 1's 64 KB input, such as poorly compressing 96 kHz files from ffmpeg, no longer stop partway through.
 
 ## [1.0.0-rc.2] - Unreleased
 
