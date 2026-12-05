@@ -80,6 +80,7 @@ enum {
     MUSIC_FOLDERS_INDEX = 4,
     MUSIC_ALL_SONGS_INDEX = 7,
     MUSIC_GENRES_INDEX = 9,
+    MUSIC_SEARCH_INDEX = 11,
     BJORK_POSITION = 3,
     HOME_SETTINGS_INDEX = 5,
     HOME_NOW_PLAYING_INDEX = 0,
@@ -1356,6 +1357,35 @@ static void a_song_actions_menu_opens_its_metadata_and_personal_tags(void)
     move_down(4);
     tap(KEY_PLAY);
     CHECK(title_is("My tags"));
+}
+
+static void track_info_opened_over_search_results_goes_back_to_the_song_then_now_playing(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_SEARCH_INDEX);
+    hold(KEY_PLAY);
+    for (int pass = 0; pass < 100; pass++) {
+        wait_ms(10);
+    }
+    CHECK(title_is("Results"));
+    tap(KEY_PLAY);
+    for (int pass = 0; pass < 3000 && !title_is("Now Playing"); pass++) {
+        wait_ms(4);
+    }
+    CHECK(title_is("Now Playing"));
+    hold(KEY_PLAY);
+    char song[64];
+    snprintf(song, sizeof song, "%s", app_screen_title());
+    CHECK(!title_is("Now Playing"));
+    move_down(3);
+    tap(KEY_PLAY);
+    CHECK(title_is("Track info"));
+    tap(KEY_BACK);
+    CHECK(title_is(song));
+    tap(KEY_BACK);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    CHECK(title_is("Results"));
 }
 
 static void selecting_a_track_plays_it_and_shows_now_playing(void)
@@ -10262,6 +10292,7 @@ int main(void)
         TEST_CASE(a_slow_mixtape_save_animates_only_its_square_then_the_screen_rests),
         TEST_CASE(a_quick_mixtape_save_never_shows_its_motion),
         TEST_CASE(a_song_actions_menu_opens_its_metadata_and_personal_tags),
+        TEST_CASE(track_info_opened_over_search_results_goes_back_to_the_song_then_now_playing),
         TEST_CASE(selecting_a_track_plays_it_and_shows_now_playing),
         TEST_CASE(selecting_the_paused_album_track_resumes_it),
         TEST_CASE(play_on_the_playing_track_opens_now_playing_without_restarting),

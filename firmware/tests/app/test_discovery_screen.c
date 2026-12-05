@@ -379,6 +379,16 @@ static void metadata_rows_expose_fields_and_a_full_width_path(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
+static void results_under_track_info_opened_from_elsewhere_come_back_when_it_is_left(void)
+{
+    start();
+    explore();
+    CHECK(discovery_screen_info(&discovery, 0) != &discovery.screen);
+    CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
+    discovery.screen.enter(&discovery, ++clock_ms);
+    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+}
+
 static void the_path_of_an_internal_song_is_shown_without_the_drive_marker(void)
 {
     start();
@@ -1349,6 +1359,7 @@ int main(void)
         TEST_CASE(personal_tag_filters_are_intersected_with_the_source_scope),
         TEST_CASE(a_view_save_failure_keeps_the_options_hint_and_results_available),
         TEST_CASE(metadata_rows_expose_fields_and_a_full_width_path),
+        TEST_CASE(results_under_track_info_opened_from_elsewhere_come_back_when_it_is_left),
         TEST_CASE(the_path_of_an_internal_song_is_shown_without_the_drive_marker),
         TEST_CASE(personal_tag_management_does_not_assign_a_nonexistent_track),
         TEST_CASE(reinitializing_the_same_screen_discards_the_previous_volume_work),

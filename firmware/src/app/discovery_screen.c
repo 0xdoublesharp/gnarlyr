@@ -239,6 +239,7 @@ static void fit(DiscoveryScreen *screen)
 {
     list_view_fit_rows(&screen->list, list_view_rows_in(&screen->list, list_area(screen).height));
     screen->screen.fast_list = screen->model.count(screen) > screen->list.visible_rows;
+    screen->info_screen.fast_list = screen->screen.fast_list;
 }
 
 static void show_mode(DiscoveryScreen *screen, DiscoveryMode mode)
@@ -252,6 +253,7 @@ static void show_mode(DiscoveryScreen *screen, DiscoveryMode mode)
                                    screen->config.scope_title != NULL
                                ? screen->config.scope_title
                                : i18n_text(mode_title(screen));
+    screen->info_screen.title = screen->screen.title;
     work.first = -1;
     work.cached_mode = -1;
     list_view_init(&screen->list, &screen->model, screen->config.theme, screen->now_ms);
@@ -664,6 +666,18 @@ static void open_info(DiscoveryScreen *screen, uint16_t track)
     prepare_info(screen);
 }
 
+static void leave_info(DiscoveryScreen *screen)
+{
+    screen->info_external = false;
+    screen->info_track = screen->return_track;
+    if (screen->return_mode == DISCOVERY_RESULTS) {
+        results(screen, false);
+    } else {
+        show_mode(screen, (DiscoveryMode)screen->return_mode);
+        prepare_info(screen);
+    }
+}
+
 static void open_tags(DiscoveryScreen *screen)
 {
     work.mask_known = screen->info_track == LIBRARY_NONE;
@@ -954,6 +968,7 @@ static ScreenAction back(DiscoveryScreen *screen)
         }
         show_mode(screen, (DiscoveryMode)screen->previous_mode);
     } else if (screen->mode == DISCOVERY_INFO && screen->info_external) {
+        leave_info(screen);
         return screen_action_pop();
     } else if (screen->mode == DISCOVERY_OPTIONS) {
         if (screen->options_external) {
@@ -1194,6 +1209,15 @@ static void enter(void *context, uint32_t now_ms)
     refresh_rows(screen);
 }
 
+static void enter_results(void *context, uint32_t now_ms)
+{
+    DiscoveryScreen *screen = context;
+    if (screen->info_external) {
+        leave_info(screen);
+    }
+    enter(context, now_ms);
+}
+
 static void draw_line(Canvas *canvas, const Theme *theme, Rect area, const char *text, bool small)
 {
     TextStyle style = {.font = small ? theme->fonts.small : theme->fonts.body,
@@ -1360,6 +1384,8 @@ Screen *discovery_screen_init(DiscoveryScreen *screen, DiscoveryScreenConfig con
                               .handle_key = handle_key,
                               .update = update,
                               .draw = draw};
+    screen->info_screen = screen->screen;
+    screen->screen.enter = enter_results;
     ensure_work(screen);
     screen->initialized = true;
     show_mode(screen, DISCOVERY_RESULTS);
@@ -1404,12 +1430,8 @@ Screen *discovery_screen_open(DiscoveryScreen *screen, BrowseQuery source, bool 
 
 Screen *discovery_screen_albums(DiscoveryScreen *screen, BrowseQuery source)
 {
-    ensure_work(screen);
     discovery_screen_cancel(screen);
-    screen->query.source = source;
-    screen->auto_play = false;
-    screen->request = DISCOVERY_REQUEST_NONE;
-    screen->destination = NULL;
+    open_scope(screen, source);
     show_mode(screen, DISCOVERY_GROUP_ACTIONS);
     return &screen->screen;
 }
@@ -1437,16 +1459,20 @@ void discovery_screen_restore_preferences(DiscoveryScreen *screen)
 Screen *discovery_screen_info(DiscoveryScreen *screen, uint16_t track)
 {
     ensure_work(screen);
+    if (!screen->info_external) {
+        screen->return_mode = screen->mode;
+        screen->return_track = screen->info_track;
+    }
     screen->info_external = true;
     open_info(screen, track);
-    return &screen->screen;
+    return &screen->info_screen;
 }
 
 Screen *discovery_screen_tags(DiscoveryScreen *screen, uint16_t track)
 {
     discovery_screen_info(screen, track);
     open_tags(screen);
-    return &screen->screen;
+    return &screen->info_screen;
 }
 
 TrackOrderSource discovery_screen_order(DiscoveryScreen *screen)

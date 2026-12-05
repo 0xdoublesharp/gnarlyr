@@ -59,6 +59,7 @@ typedef struct DiscoveryFilterSelection {
 
 typedef struct DiscoveryScreen {
     Screen screen;
+    Screen info_screen;
     DiscoveryScreenConfig config;
     ListModel model;
     ListView list;
@@ -73,8 +74,10 @@ typedef struct DiscoveryScreen {
     uint16_t play_position;
     uint16_t selected_track;
     uint16_t info_track;
+    uint16_t return_track;
     uint8_t mode;
     uint8_t previous_mode;
+    uint8_t return_mode;
     uint8_t edit_kind;
     uint8_t picker_kind;
     uint8_t tag;
