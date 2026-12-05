@@ -91,7 +91,7 @@ The updater that runs is the one already installed. A build without trial update
 
 ## Going back to FiiO's firmware
 
-The same idea in reverse: copy FiiO's `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. The user guide has the steps ("Going back to FiiO's firmware").
+The same idea in reverse: copy FiiO's `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. It knows only V2.0.0: `updater_check` (`platform/device/logic/updater.c`) refuses any other size, so V3.0.0's 38,797,316-byte `ECHOV300.IMG` is deleted with "… isn't a valid update". FiiO's V2.0.0 zip is still served at https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip. The user guide has the steps ("Going back to FiiO's firmware").
 
 ## Recovery: install through maskrom
 
