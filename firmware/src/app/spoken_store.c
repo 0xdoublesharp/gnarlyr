@@ -27,7 +27,7 @@ void spoken_store_load(SpokenStore *store, const Library *library)
     store->last_put_ms = 0;
     store->last_save_ms = 0;
     StoreLoad load = spoken_store_read(&store->bookmarks);
-    store->unread = load == STORE_UNSUPPORTED;
+    store->unread = store_blocking(load);
     if (load != STORE_READY) {
         bookmarks_clear(&store->bookmarks);
     }

@@ -794,6 +794,27 @@ static void an_unread_bookmark_store_never_rewrites_the_file(void)
     CHECK(fake_hal_file_bytes(SPOKEN_STORE_PATH, &size) == NULL);
 }
 
+static void bookmarks_that_cannot_be_read_stay_on_the_card(void)
+{
+    start();
+    play(SPOKEN_CHAPTER_TWO_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    player_toggle_pause(&player);
+    follow(1000);
+    fake_hal_fail_file_reads(SPOKEN_STORE_PATH);
+    spoken_store_load(&store, library);
+    fake_hal_fail_file_reads(NULL);
+    play(SPOKEN_EPISODE_A_PATH, true);
+    follow(2000);
+    follow(2000 + SPOKEN_SAVE_INTERVAL_MS);
+    spoken_store_load(&store, library);
+    Bookmark found;
+    CHECK(
+        spoken_store_track(&store, spoken_library_track(library, SPOKEN_CHAPTER_TWO_PATH), &found));
+    CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
 static void invalid_and_nonspoken_tracks_never_start_following(void)
 {
     start();
@@ -890,6 +911,7 @@ int main(void)
         TEST_CASE(malformed_short_bookmark_files_start_empty),
         TEST_CASE(periodic_and_explicit_flushes_write_active_progress),
         TEST_CASE(an_unread_bookmark_store_never_rewrites_the_file),
+        TEST_CASE(bookmarks_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(invalid_and_nonspoken_tracks_never_start_following),
         TEST_CASE(a_saved_track_key_finds_its_chapter_after_the_number_changes),
         TEST_CASE(descriptions_handle_invalid_zero_and_finished_rows),

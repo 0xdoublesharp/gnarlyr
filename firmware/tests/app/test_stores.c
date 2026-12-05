@@ -461,6 +461,21 @@ static void an_unread_favorites_store_never_rewrites_the_file(void)
     CHECK(fake_hal_file_bytes(FAVORITES_STORE_PATH, &size) == NULL);
 }
 
+static void favorites_that_cannot_be_read_stay_on_the_card(void)
+{
+    fake_hal_reset();
+    Library *library = fixture_library_open(&fixture);
+    favorites_store_load(&favorites, library);
+    favorites_store_toggle_album(&favorites, CHOSEN_ALBUM);
+    fake_hal_fail_file_reads(FAVORITES_STORE_PATH);
+    favorites_store_load(&favorites, library);
+    fake_hal_fail_file_reads(NULL);
+    CHECK(!favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
+    CHECK(!favorites_store_toggle_album(&favorites, OTHER_ALBUM).saved);
+    favorites_store_load(&favorites, library);
+    CHECK(favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
+}
+
 static void favorites_are_loaded_again(void)
 {
     fake_hal_reset();
@@ -919,6 +934,7 @@ int main(void)
         TEST_CASE(hardware_settings_reach_the_hal),
         TEST_CASE(toggling_an_album_adds_it_and_saves),
         TEST_CASE(an_unread_favorites_store_never_rewrites_the_file),
+        TEST_CASE(favorites_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(favorites_are_loaded_again),
         TEST_CASE(adding_a_song_creates_the_playlist_with_a_header),
         TEST_CASE(an_internal_song_goes_to_the_favorite_tracks_file_of_internal_storage),

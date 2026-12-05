@@ -10,7 +10,7 @@ void favorites_store_load(FavoritesStore *store, const Library *library)
     store->library = library;
     store->revision++;
     StoreLoad load = favorites_store_read(&store->favorites);
-    store->unread = load == STORE_UNSUPPORTED;
+    store->unread = store_blocking(load);
     if (load != STORE_READY) {
         favorites_clear(&store->favorites);
     }
