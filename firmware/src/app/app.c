@@ -669,6 +669,7 @@ static void start_charging(void)
     if (player_status(&app.player).state == PLAYER_PLAYING) {
         player_toggle_pause(&app.player);
     }
+    power_policy_cancel_sleep_timer(&app.power);
     player_release_output(&app.player);
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;

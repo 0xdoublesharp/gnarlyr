@@ -6219,6 +6219,23 @@ static void the_sleep_timer_turns_the_player_off(void)
 static const HalBattery ON_USB = {
     .known = true, .percent = 64, .millivolts = 3900, .usb_power = true, .charging = true};
 
+static void switching_off_on_usb_power_ends_the_sleep_timer(void)
+{
+    start_app_with_library();
+    fake_hal_set_battery(ON_USB);
+    open_setting(SETTINGS_SLEEP_INDEX);
+    move_down(1);
+    tap(KEY_PLAY);
+    hold_power();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    wait_ms(2 * FIFTEEN_MINUTES_MS);
+    hold_power();
+    wait_ms(SPLASH_MS);
+    wait_ms(GOODBYE_MS);
+    CHECK(!app_charging());
+}
+
 static void switching_off_on_usb_power_shows_the_charge_screen(void)
 {
     start_app_with_library();
@@ -10453,6 +10470,7 @@ int main(void)
         TEST_CASE(a_full_card_says_it_is_full),
         TEST_CASE(an_empty_battery_saves_and_turns_the_player_off),
         TEST_CASE(an_empty_battery_on_usb_power_keeps_playing),
+        TEST_CASE(switching_off_on_usb_power_ends_the_sleep_timer),
         TEST_CASE(switching_off_on_usb_power_shows_the_charge_screen),
         TEST_CASE(power_and_volume_up_held_for_the_loader_neither_switch_off_nor_skip),
         TEST_CASE(a_brushed_volume_up_leaves_a_held_power_switching_off),

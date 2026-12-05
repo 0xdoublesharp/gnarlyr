@@ -10,7 +10,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Ogg Vorbis and Opus files.** Songs start without reading the whole file first. A file of an hour or so could stop the player with a STALL screen.
 - **M4A files from Apple's apps.** AAC files encoded on current versions of macOS, and M4A files exported by Apple's apps, now play.
 - **Hidden and deleted songs.** Shuffle Albums, edited queues, and mixtapes go on past a song you've hidden or deleted instead of stopping there.
-- **End of track sleep timer.** Music no longer goes on stopping after every song once the timer has ended on USB power or standby has cancelled it. The timer also turns the player off on two-sided mixtapes, instead of asking you to flip the tape.
+- **End of track sleep timer.** Music no longer goes on stopping after every song once the timer has ended on USB power or standby has cancelled it. The timer also turns the player off on two-sided mixtapes, instead of asking you to flip the tape. Switching the player off on USB power ends a running timer, so it no longer goes off again after you switch it back on.
 - **Messages that wait for a button.** “Unplugged too soon” and similar messages close after a minute instead of keeping the screen lit until the battery is empty.
 - **Cards with many playlist files.** The library is now built with all your music even when there are more playlists than fit. It used to stop with “Too many tracks” or “Folder has too many files”.
 - **Failed microSD reads.** A read that fails is tried again at a lower speed. One failed read could leave the card's music out until the next start, or replace your favorite albums or audiobook positions with an empty list.
