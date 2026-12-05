@@ -25,7 +25,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Shuffle in smart lists.** Smart lists follow **Shuffle** when it's on **Songs**. They always played in the order shown.
 - **Podcast places.** A partly heard episode carries on at its place when the one before it ends. It used to start over and lose the place.
 - **Apple Lossless song ends.** Apple Lossless songs that fill their last block exactly end cleanly instead of as damaged files.
-- **AIFF files from Apple's tools.** AIFF files whose last chunk has no padding byte now play.
+- **AIFF files from Apple's tools.** AIFF files whose last chunk has no padding byte now show in the library and play.
 - **Joined audiobooks.** M4A and M4B files with long or irregular timing tables, such as books joined from many parts, open and play to the end.
 - **Large covers in Opus and Ogg Vorbis.** Opus and Ogg Vorbis songs with large covers open without reading the whole cover, so the song before them no longer repeats its end.
 - **Joined MP3s.** MP3s joined from several files show their whole length and resume and seek past the first part.

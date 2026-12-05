@@ -1530,6 +1530,26 @@ static bool read_tag_bytes(uint8_t *bytes, uint32_t size, TagFormat format, Trac
     return track_tags_read(memory_source(&source), size, format, tags);
 }
 
+static void an_aiff_whose_odd_last_chunk_has_no_padding_is_listed(void)
+{
+    uint8_t bytes[64] = {0};
+    memcpy(bytes, "FORM", 4);
+    mp4_put32(bytes + 4, 55);
+    memcpy(bytes + 8, "AIFFCOMM", 8);
+    mp4_put32(bytes + 16, 18);
+    bytes[21] = 1;
+    mp4_put32(bytes + 22, 3);
+    bytes[27] = 24;
+    static const uint8_t RATE[] = {0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0};
+    memcpy(bytes + 28, RATE, sizeof RATE);
+    memcpy(bytes + 38, "SSND", 4);
+    mp4_put32(bytes + 42, 17);
+    TrackTags tags;
+    CHECK(read_tag_bytes(bytes, 63, TAG_FORMAT_AIFF, &tags));
+    mp4_put32(bytes + 4, 56);
+    CHECK(read_tag_bytes(bytes, 64, TAG_FORMAT_AIFF, &tags));
+}
+
 static void aiff_metadata_rejects_malformed_headers_chunks_and_rates(void)
 {
     uint8_t bytes[40] = {0};
@@ -1558,9 +1578,6 @@ static void aiff_metadata_rejects_malformed_headers_chunks_and_rates(void)
     CHECK(!read_tag_bytes(bytes, 38, TAG_FORMAT_AIFF, &tags));
     mp4_put32(bytes + 4, 31);
     CHECK(!read_tag_bytes(bytes, 38, TAG_FORMAT_AIFF, &tags));
-    mp4_put32(bytes + 4, 31);
-    mp4_put32(bytes + 16, 19);
-    CHECK(!read_tag_bytes(bytes, 39, TAG_FORMAT_AIFF, &tags));
     mp4_put32(bytes + 4, 30);
     mp4_put32(bytes + 16, 18);
 
@@ -2015,6 +2032,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(aiff_id3_metadata_and_art_are_read),
         TEST_CASE(aiff_metadata_rejects_malformed_headers_chunks_and_rates),
+        TEST_CASE(an_aiff_whose_odd_last_chunk_has_no_padding_is_listed),
         TEST_CASE(wav_metadata_accepts_the_lowercase_id3_chunk_name),
         TEST_CASE(dff_properties_set_duration_and_bound_subchunks),
         TEST_CASE(dff_diin_artist_and_title_are_read_with_chunk_bounds),
