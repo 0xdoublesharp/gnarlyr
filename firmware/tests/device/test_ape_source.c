@@ -35,7 +35,7 @@ static void close_file(void *context)
 static void setup(void)
 {
     memset(&control, 0, sizeof control);
-    StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL};
+    StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
     core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused,
                       4096);
     source.ape = &adapter;
@@ -178,7 +178,7 @@ static void trailing_slack_at_frame_end_never_releases_past_written(void)
     file = m4a_file_load("ape/seek16.ape");
     CHECK(file.size > 0);
     memset(&control, 0, sizeof control);
-    StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL};
+    StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
     core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused, 64);
     source.ape = &adapter;
     core1_stream_init(&stream, region, core1_ape_decoder(&decoder, snapshot, region));
