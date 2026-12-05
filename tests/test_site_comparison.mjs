@@ -18,6 +18,7 @@ function optionsOf(id) {
 
 const presets = optionsOf('comparison-players');
 const priorities = optionsOf('comparison-priority');
+const copyAction = html.match(/id="comparison-copy-link" aria-label="([^"]+)"/)?.[1];
 
 // The page script reads only these DOM features, so a small stand-in keeps the test dependency-free.
 class FakeElement {
@@ -72,6 +73,9 @@ class FakeElement {
   }
 
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attribute(name); }
+  focus() { this.focused = true; }
+  select() { this.selected = true; }
 
   attribute(name) {
     if (name === 'id') return this.id || null;
@@ -84,7 +88,7 @@ class FakeElement {
   }
 
   dispatch(type) {
-    for (const listener of this.listeners.get(type) ?? []) listener({ type, target: this, currentTarget: this });
+    return Promise.all((this.listeners.get(type) ?? []).map((listener) => listener({ type, target: this, currentTarget: this })));
   }
 
   matchesCompound(compound) {
@@ -182,7 +186,9 @@ function matrix(label, rows) {
   ]);
 }
 
-function load(address, { restoredWeight } = {}) {
+const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push(text); return Promise.resolve(); } });
+
+function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
   // Browsers can restore a form value on reload before the page script runs.
   if (restoredWeight) priority.value = restoredWeight;
@@ -191,6 +197,13 @@ function load(address, { restoredWeight } = {}) {
       element('div', { class: 'comparison-controls', hidden: '' }, [
         element('label', { for: 'comparison-players' }, ['Compare ', new FakeSelect('comparison-players', presets)]),
         element('label', { for: 'comparison-priority' }, ['Weight by ', priority]),
+        element('div', { class: 'comparison-share' }, [
+          element('button', { class: 'copy-button', type: 'button', id: 'comparison-copy-link', 'aria-label': copyAction }, [
+            element('span', {}, ['Copy link']),
+          ]),
+          element('input', { class: 'comparison-link', id: 'comparison-link', type: 'url', readonly: '', hidden: '' }),
+          element('p', { class: 'copy-status', id: 'comparison-copy-link-status', role: 'status', 'aria-live': 'polite' }),
+        ]),
       ]),
       element('div', { class: 'comparison-ranking', hidden: '' }, [
         element('ol'), element('p', { class: 'comparison-score-summary' }),
@@ -218,7 +231,13 @@ function load(address, { restoredWeight } = {}) {
       location.href = new URL(url, location.href).href;
     },
   };
-  runInNewContext(source, { document, location, history, Option: FakeOption, URL, URLSearchParams });
+  const timers = [];
+  const setTimeout = (callback, delay) => timers.push({ callback, delay, cleared: false });
+  const clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].cleared = true; };
+  const navigator = clipboard ? { clipboard } : {};
+  runInNewContext(source, {
+    document, location, history, navigator, setTimeout, clearTimeout, Option: FakeOption, URL, URLSearchParams,
+  });
 
   const byId = (id) => root.querySelector('#' + id);
   const pickers = () => root.querySelectorAll('.comparison-picker');
@@ -226,6 +245,16 @@ function load(address, { restoredWeight } = {}) {
     location,
     history,
     writes,
+    clipboard,
+    timers,
+    byId,
+    copyState: () => ({
+      label: byId('comparison-copy-link').textContent,
+      action: byId('comparison-copy-link').getAttribute('aria-label'),
+      status: byId('comparison-copy-link-status').textContent,
+      field: byId('comparison-link').hidden ? null : byId('comparison-link').value,
+    }),
+    copyLink: () => byId('comparison-copy-link').dispatch('click'),
     address: () => location.href.slice(pageUrl.length),
     value: (id) => byId(id).value,
     visible: (index = 0) => root.querySelectorAll('.comparison-table')[index]
@@ -261,6 +290,10 @@ test('the page markup still offers the presets, priorities and setups these link
   assert.deepEqual(optionsOf('format-players'), presets);
   for (const value of ['firmware', 'echo', 'rockbox', 'all']) assert.ok(presets.some((option) => option.value === value), value);
   assert.equal(priorities[0].value, 'even');
+  assert.equal(copyAction, 'Copy link to this comparison');
+  assert.match(html, /<button class="copy-button" type="button" id="comparison-copy-link"[^>]*><svg [^>]*aria-hidden="true">.*?<\/svg><span>Copy link<\/span><\/button>/);
+  assert.match(html, /<input class="comparison-link" id="comparison-link" type="url" aria-label="[^"]+" readonly hidden>/);
+  assert.match(html, /<p class="copy-status" id="comparison-copy-link-status" role="status" aria-live="polite"><\/p>/);
   for (const { group } of scoredRows) assert.ok(priorities.some((option) => option.value === group), group);
 });
 
@@ -367,4 +400,43 @@ test('a custom list wins over a preset and later writes use the canonical form',
   assert.equal(named.value('comparison-players'), 'echo');
   named.choose('comparison-priority', 'library');
   assert.equal(named.address(), '?compare=echo&weight=library');
+});
+
+test('Copy link copies the current address and resets when the view changes', async () => {
+  const view = load('?ref=maker#codecs');
+  view.choose('comparison-players', 'echo');
+  await view.copyLink();
+  assert.deepEqual(view.clipboard.writes, [pageUrl + '?ref=maker&compare=echo#codecs']);
+  assert.deepEqual(view.copyState(), {
+    label: 'Copied', action: 'Copied link to this comparison. Copy again.', status: 'Copied link to this comparison.', field: null,
+  });
+  const reset = view.timers.at(-1);
+  assert.equal(reset.delay, 2500);
+  reset.callback();
+  const idle = { label: 'Copy link', action: copyAction, status: '', field: null };
+  assert.deepEqual(view.copyState(), idle);
+
+  await view.copyLink();
+  view.toggle('hiby');
+  assert.deepEqual(view.copyState(), idle, 'A new view clears the old confirmation');
+  await view.copyLink();
+  assert.equal(view.clipboard.writes.at(-1), pageUrl + '?ref=maker&show=gnarlyr,stock,podium,hiby#codecs');
+  assert.equal(view.writes.length, 2, 'Copying does not change the address');
+});
+
+test('without clipboard access the link is shown and selected for copying', async () => {
+  const refusing = { writeText: () => Promise.reject(new Error('Denied')) };
+  for (const clipboard of [null, refusing]) {
+    const view = load('?compare=rockbox&weight=audio', { clipboard });
+    await view.copyLink();
+    const field = view.byId('comparison-link');
+    assert.deepEqual(view.copyState(), {
+      label: 'Copy link', action: copyAction, status: 'The link is selected. Copy it to share.',
+      field: pageUrl + '?compare=rockbox&weight=audio',
+    });
+    assert.ok(field.focused && field.selected);
+    assert.equal(view.timers.at(-1).delay, 8000);
+    view.choose('comparison-priority', 'library');
+    assert.deepEqual(view.copyState(), { label: 'Copy link', action: copyAction, status: '', field: null });
+  }
 });

@@ -143,9 +143,45 @@
     summary.textContent = `${shared.length} of ${rows.length} scored features have a rating for every setup in this view.`;
   }
 
+  const copyLink = document.querySelector('#comparison-copy-link');
+  const copyLabel = copyLink.querySelector('span');
+  const copyText = copyLabel.textContent;
+  const copyAction = copyLink.getAttribute('aria-label');
+  const linkField = document.querySelector('#comparison-link');
+  const linkStatus = document.querySelector('#comparison-copy-link-status');
+  let copyReset;
+
+  function resetCopy() {
+    clearTimeout(copyReset);
+    copyLabel.textContent = copyText;
+    copyLink.setAttribute('aria-label', copyAction);
+    linkStatus.textContent = '';
+  }
+
+  copyLink.addEventListener('click', async () => {
+    resetCopy();
+    linkField.value = location.href;
+    try {
+      await navigator.clipboard.writeText(linkField.value);
+      linkField.hidden = true;
+      copyLabel.textContent = 'Copied';
+      copyLink.setAttribute('aria-label', copyAction.replace(/^Copy /, 'Copied ') + '. Copy again.');
+      linkStatus.textContent = copyAction.replace(/^Copy /, 'Copied ') + '.';
+    } catch {
+      linkField.hidden = false;
+      linkField.focus();
+      linkField.select();
+      linkStatus.textContent = 'The link is selected. Copy it to share.';
+    }
+    copyReset = setTimeout(resetCopy, linkField.hidden ? 2500 : 8000);
+  });
+
   function update() {
     render();
     writeAddress();
+    // A copied or selected link no longer matches the new view.
+    linkField.hidden = true;
+    resetCopy();
   }
 
   for (const select of [playerSelect, formatSelect]) {
