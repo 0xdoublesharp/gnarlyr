@@ -15,6 +15,7 @@ The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these 
 - **Large libraries.** A rescan on the player grows the library index as needed. The previous index stays available if there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
 - **Artwork and brightness.** Now Playing keeps covers square and smooths them when enlarged. Theme artwork fits the Echo display, and the Cassette view has been refined. The backlight stays steady when scrolling at low brightness. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
 - **Date and time and USB DAC.** Menu advances in the date and time editor. USB DAC feedback uses a 1 ms polling interval. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
+- **DAC calibration.** Each of the two CS43198 DACs plays one channel, and now loads its own model's calibration for that. Earlier builds loaded the values for a similar chip, the CS43131, as FiiO's firmware does. Distortion may be slightly lower; that hasn't been measured.
 - **DAC clock.** The DACs use the setting for their 22.5792 MHz crystal at every sample rate, as FiiO's firmware does. Earlier builds told them 24.576 MHz for 32, 48, 96 and 192 kHz music. The DACs' own EQ needs that other clock at 192 kHz, so 192 kHz files always use software EQ and 192 kHz USB DAC streams play without EQ.
 
 Verify the image against `SHA256SUMS` before installing. [ECHO installation guide](https://gnarlyr.com/install.html)

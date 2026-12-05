@@ -351,10 +351,10 @@ static bool next_mono_table(void)
 {
     static const uint8_t OFFSETS[6] = {0x09, 0x0A, 0x0B, 0x0C, 0x0F, 0x10};
     static const uint8_t VALUES[4][6] = {
-        {0x2F, 0xB4, 0x25, 0x80, 0x55, 0xFA},
-        {0x2F, 0xB4, 0x25, 0x80, 0x4E, 0xFD},
+        {0x2F, 0xB4, 0x25, 0x80, 0x09, 0xFB},
+        {0x2F, 0xB4, 0x25, 0x80, 0x93, 0xFD},
         {0x2F, 0xB4, 0x25, 0x80, 0x7C, 0xFD},
-        {0x2F, 0xB4, 0x25, 0x80, 0x52, 0xFE},
+        {0x2F, 0xB4, 0x25, 0x80, 0x41, 0xFE},
     };
     for (int group = 0; group < 4; group++) {
         for (int item = 0; item < 6; item++) {
@@ -422,6 +422,23 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
+}
+
+static uint8_t last_write(uint8_t address, uint32_t map);
+
+static void mono_mode_negates_the_chips_own_channel_b_calibration(void)
+{
+    static const uint16_t FACTORY_THIRD_ORDER[4] = {0x04F7, 0x026D, 0x0284, 0x01BF};
+    static const uint8_t CHIPS[2] = {LEFT, RIGHT};
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    for (uint32_t group = 0; group < 4; group++) {
+        uint32_t map = 0x18000Fu + group * 0x10u;
+        for (int chip = 0; chip < 2; chip++) {
+            int written = last_write(CHIPS[chip], map) | last_write(CHIPS[chip], map + 1) << 8;
+            CHECK_EQUAL(0x10000 - FACTORY_THIRD_ORDER[group], written);
+        }
+    }
 }
 
 static void both_chips_reporting_not_ready_stops_the_sequence(void)
@@ -603,8 +620,6 @@ static void setting_the_volume_writes_pcm_volume_a_on_both_chips(void)
     CHECK(next_both(0x090002, 0x30));
     CHECK_EQUAL(cursor, fake.count);
 }
-
-static uint8_t last_write(uint8_t address, uint32_t map);
 
 static void dop64_configures_and_clears_the_dsd_path_with_the_port_down(void)
 {
@@ -1166,6 +1181,7 @@ int main(void)
         TEST_CASE(start_up_writes_pins_and_waits_are_unchanged_by_identification),
         TEST_CASE(the_reference_start_up_itself_reads_no_identity_register),
         TEST_CASE(the_register_sequence_follows_the_facts),
+        TEST_CASE(mono_mode_negates_the_chips_own_channel_b_calibration),
         TEST_CASE(both_chips_reporting_not_ready_stops_the_sequence),
         TEST_CASE(one_chip_reporting_not_ready_carries_on),
         TEST_CASE(a_silent_bus_reports_no_reply),
