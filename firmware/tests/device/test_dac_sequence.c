@@ -392,7 +392,7 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK(next_both(0x090000, 0x02));
     CHECK(next_both(0x090001, 0xFF));
     CHECK(next_both(0x090002, 0xFF));
-    CHECK(next_both(0x090003, 0xFC));
+    CHECK(next_both(0x090003, 0xEC));
     CHECK(next_both(0x090004, 0x00));
     CHECK(next_mono_table());
     CHECK(next_both(0x0B0000, 0x1F));
@@ -861,7 +861,7 @@ static bool next_pcm_muted_for_150_ms(void)
 
 static bool next_pcm_unmuted(void)
 {
-    return next_both(0x090003, 0xFC);
+    return next_both(0x090003, 0xEC);
 }
 
 static void a_gain_change_powers_the_outputs_down_around_the_register_write(void)
@@ -900,6 +900,20 @@ static void a_gain_change_powers_the_outputs_down_around_the_register_write(void
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
+}
+
+static void volume_changes_never_wait_for_a_zero_crossing(void)
+{
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    CHECK_EQUAL(0x20, last_write(LEFT, 0x090003) & 0x30);
+    bus = playing_bus(0, 0);
+    DacAnalog low = {.gain = HAL_AUDIO_GAIN_LOW};
+    DacAnalog high = {.gain = HAL_AUDIO_GAIN_HIGH};
+    CHECK(dac_apply_analog(&bus, low, high));
+    CHECK_EQUAL(0x20, last_write(LEFT, 0x090003) & 0x30);
+    CHECK(dac_apply_analog(&bus, high, (DacAnalog){.gain = high.gain, .filter = 1}));
+    CHECK_EQUAL(0x20, last_write(RIGHT, 0x090003) & 0x30);
 }
 
 static void the_gain_setting_writes_the_headphone_gain_register(void)
@@ -1210,6 +1224,7 @@ int main(void)
         TEST_CASE(an_unknown_chip_state_rewrites_gain_and_filter),
         TEST_CASE(a_silent_bus_fails_a_gain_change),
         TEST_CASE(a_gain_timeout_never_writes_gain_or_releases_the_outputs),
+        TEST_CASE(volume_changes_never_wait_for_a_zero_crossing),
         TEST_CASE(the_gain_setting_writes_the_headphone_gain_register),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),
         TEST_CASE(the_balanced_curve_matches_the_single_ended_one),

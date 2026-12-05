@@ -17,6 +17,8 @@ enum {
     SYSTEM_CLOCK_CRYSTAL = DAC_CRYSTAL_HZ == DAC_MCLK_22_5792_MHZ ? 0x04 : 0x00,
     RATE_192K = 6,
     PCM_WIDEBAND = 0x04,
+    PCM_SOFT_RAMP = 0xEC,
+    PCM_SOFT_MUTE = 0xEF,
     PCM_NOS_FILTER = 4,
     SERIAL_PORT_BIT = 0x40,
     HEADPHONE_BIT = 0x10,
@@ -68,7 +70,7 @@ static const uint8_t FILTER_VALUES[DAC_ANALOG_FILTERS] = {0x02, 0x42, 0x82, 0xC2
 static const uint32_t BEFORE_MONO[] = {
     WRITE(PCM_VOLUME_B, DAC_VOLUME_MUTED),
     WRITE(PCM_VOLUME_A, DAC_VOLUME_MUTED),
-    WRITE(0x090003, 0xFC),
+    WRITE(PCM_MUTE, PCM_SOFT_RAMP),
     WRITE(0x090004, 0x00),
 };
 
@@ -116,7 +118,7 @@ static const uint32_t POWER_DOWN_PRE[] = {
     WRITE(0x010010, 0x99),
     WRITE(0x080046, 0x21),
     WRITE(0x010010, 0x00),
-    WRITE(0x090003, 0xEF),
+    WRITE(PCM_MUTE, PCM_SOFT_MUTE),
 };
 
 static const uint32_t POWER_DOWN_POST[] = {
@@ -127,7 +129,7 @@ static const uint32_t POWER_DOWN_POST[] = {
 
 static const uint32_t ANALOG_POST[] = {
     WRITE(0x0F0010, 0x87),
-    WRITE(PCM_MUTE, 0xFC),
+    WRITE(PCM_MUTE, PCM_SOFT_RAMP),
 };
 
 typedef struct PinStep {
@@ -431,11 +433,11 @@ CORE_COLD static bool change_analog(const DacBus *bus, DacAnalog after, uint8_t 
 
 CORE_COLD static bool change_filter(const DacBus *bus, uint8_t filter)
 {
-    if (!write_both(bus, PCM_MUTE, 0xEF)) {
+    if (!write_both(bus, PCM_MUTE, PCM_SOFT_MUTE)) {
         return false;
     }
     wait_ms(bus, 150);
-    return write_both(bus, PCM_FILTER, filter) && write_both(bus, PCM_MUTE, 0xFC);
+    return write_both(bus, PCM_FILTER, filter) && write_both(bus, PCM_MUTE, PCM_SOFT_RAMP);
 }
 
 CORE_SEAM CORE_COLD bool dac_apply_analog(const DacBus *bus, DacAnalog before, DacAnalog after)
