@@ -39,8 +39,10 @@ static void start_flac(void *context, FlacInput input, FlacInfo info, uint32_t f
     } else {
         flac_set_sample_buffers(flac->decoder, NULL, NULL, 0);
     }
-    if (flac->ring_bytes != NULL) {
-        *flac->ring_bytes = large ? CORE1_FLAC_LARGE_RING_BYTES : flac->full_ring_bytes;
+    if (flac->stream != NULL) {
+        flac->stream->region.ring_bytes =
+            large ? CORE1_FLAC_LARGE_RING_BYTES : flac->full_ring_bytes;
+        flac->stream->streams_frames = large;
     }
     flac_start(flac->decoder, input, info);
 }
@@ -101,12 +103,12 @@ Core1Decoder core1_flac_decoder(Core1Flac *flac, FlacDecoder *decoder)
 }
 
 void core1_flac_set_large_buffers(Core1Flac *flac, int32_t *left, int32_t *right,
-                                  uint32_t *ring_bytes, uint32_t full_ring_bytes)
+                                  Core1Stream *stream)
 {
     flac->large_channels[0] = left;
     flac->large_channels[1] = right;
-    flac->ring_bytes = ring_bytes;
-    flac->full_ring_bytes = full_ring_bytes;
+    flac->stream = stream;
+    flac->full_ring_bytes = stream->region.ring_bytes;
 }
 
 void core1_stream_init(Core1Stream *stream, StreamRegion region, Core1Decoder decoder)
@@ -134,14 +136,41 @@ static void copy_from_ring(const StreamRegion *region, uint32_t position, uint8_
     }
 }
 
+static void follow_hurry(Core1Stream *stream);
+
+static bool input_pending(const Core1Stream *stream, uint32_t end)
+{
+    volatile const StreamControl *control = stream->region.control;
+    return control->generation == stream->generation && end > control->written &&
+           control->written < stream->end_offset;
+}
+
+static void release_and_wait(Core1Stream *stream, uint32_t position, uint32_t end)
+{
+    volatile StreamControl *control = stream->region.control;
+    if (!stream->streams_frames || stream->region.wait_input == NULL ||
+        control->generation != stream->generation) {
+        return;
+    }
+    if (position > control->released) {
+        core1_publish();
+        control->released = position;
+    }
+    while (input_pending(stream, end)) {
+        follow_hurry(stream);
+        stream->region.wait_input(stream);
+    }
+}
+
 static bool read_ring(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     Core1Stream *stream = context;
     volatile StreamControl *control = stream->region.control;
+    uint32_t position = stream->start_offset + offset;
+    release_and_wait(stream, position, position + length);
     if (control->generation != stream->generation) {
         return false;
     }
-    uint32_t position = stream->start_offset + offset;
     if (position + length > control->written) {
         if (control->written - control->released < stream->region.ring_bytes &&
             control->written < stream->end_offset) {
@@ -204,6 +233,7 @@ static void adopt(Core1Stream *stream, uint32_t generation)
     stream->finished = false;
     stream->starved = false;
     stream->holding = false;
+    stream->streams_frames = false;
     FlacInput input = {
         .read = read_ring, .context = stream, .size = stream->end_offset - stream->start_offset};
     stream->decoder.start(stream->decoder.context, input, info, control->first_sample,

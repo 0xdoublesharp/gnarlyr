@@ -23,6 +23,8 @@ FULL_CLOCK_LIMIT_MS = 60
 PASSES_PER_S_LIMIT = 42
 CORE_0_CYCLES_PER_INSTRUCTION = 2.66
 BLOCK_FIRST_OFFSET = 8
+LARGEST_FRAME_OFFSET = 15
+LARGE_BLOCK_INPUT_BYTES = 64 * 1024
 JAZZ = 5
 CROSSFEED_HIGH = 3
 FADED = "0.063*min(1,12.5*min(mod(t,2),2-mod(t,2)))*sin(2*PI*mod(t,2)*%s)"
@@ -33,6 +35,8 @@ NOISE = "0.0012*if(mod(floor(n/8192),2),4,1)*(%s2*random(0)-1)"
 EASY_THEN_BUSY = (192000, LEFT + "|" + RIGHT)
 STEADY = (192000, SWEEP + "|" + SWEEP)
 UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)+")
+LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
+OVER_THE_WHOLE_INPUT = (192000, LOUD_NOISE % (440, "") + "|" + LOUD_NOISE % (550, "0*random(0)+"))
 WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
 
 
@@ -49,6 +53,10 @@ def encode(media, sound):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-map_metadata",
                         "-1", "-fflags", "+bitexact"] + codec + [str(path)], check=True)
         return name, path.read_bytes()
+
+
+def largest_frame(data):
+    return int.from_bytes(data[LARGEST_FRAME_OFFSET:LARGEST_FRAME_OFFSET + 3], "big")
 
 
 def price_core_0(machine):
@@ -103,12 +111,15 @@ class EchoImageTest(EchoImageHarness):
     player: one channel plays alone until core 1 has lowered its clock, then both get busy.
     UNDER_THEN_OVER_HALF_THE_INPUT alternates FLAC frames just under and just over half of core 1's
     input ring. Each channel's expression keeps its own random state, so the right channel draws two
-    numbers a sample to differ from the left.
+    numbers a sample to differ from the left. OVER_THE_WHOLE_INPUT is a 192 kHz 24-bit FLAC with
+    16,384-frame blocks whose frames are all larger than the 64 KB input core 1 has for such blocks,
+    except the shorter last one, so core 1 reads each frame while core 0 is still writing it.
     """
 
     def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0):
         volume = Fat32Volume()
-        volume.add_file(*encode(media, sound))
+        self.encoded = encode(media, sound)
+        volume.add_file(*self.encoded)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, 4096, b18=preset),
                         directory=IDENTITY.data_directory)
@@ -174,6 +185,17 @@ class EchoImageTest(EchoImageHarness):
 
     def test_flac_frames_that_need_over_half_the_input_ring_keep_playing(self):
         self.measure(self.start(flac(8192), UNDER_THEN_OVER_HALF_THE_INPUT), dark=False)
+
+    def frames_over_the_whole_input(self):
+        rig = self.start(flac(16384), OVER_THE_WHOLE_INPUT)
+        self.assertGreater(largest_frame(self.encoded[1]), LARGE_BLOCK_INPUT_BYTES)
+        return rig
+
+    def test_192_khz_flac_frames_larger_than_core_1s_input_keep_playing_with_the_screen_off(self):
+        self.measure(self.frames_over_the_whole_input(), dark=True)
+
+    def test_192_khz_flac_frames_larger_than_core_1s_input_keep_playing_with_the_screen_on(self):
+        self.measure(self.frames_over_the_whole_input(), dark=False)
 
 
 if __name__ == "__main__":

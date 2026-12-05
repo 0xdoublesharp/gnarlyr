@@ -20,13 +20,39 @@ enum {
     LONGEST_REST_ROUNDS = 200,
     MAX_ROUNDS = 100000,
     ID3_HEADER_BYTES = 10,
-    COVER_BYTES = 3 * SMALL_RING_BYTES
+    COVER_BYTES = 3 * SMALL_RING_BYTES,
+    WIDE_RATE = 192000,
+    WIDE_FRAMES = 3,
+    WIDE_SAMPLE_BITS = 24,
+    WIDE_SAMPLE_BYTES = 3,
+    WIDE_HEADER_BYTES = 42,
+    WIDE_FRAME_BYTES = 6 + FLAC_MAX_CHANNELS * (1 + FLAC_MAX_LARGE_BLOCK * WIDE_SAMPLE_BYTES) + 2,
+    WIDE_CUT_BYTES = WIDE_HEADER_BYTES + WIDE_FRAME_BYTES + WIDE_FRAME_BYTES / 2,
+    WIDE_START_MS = 100,
+    WIDE_SAMPLE_MASK = 0xFFFFFF,
+    WIDE_SAMPLE_OFFSET = 0x800000,
+    FLAC_MAGIC = 0x664C6143,
+    LAST_STREAMINFO = 0x80,
+    STREAMINFO_BYTES = 34,
+    STREAMINFO_MD5_BITS = 128,
+    FRAME_SYNC_BITS = 0xFFF8,
+    WIDE_SIZE_AND_RATE = 0xE3,
+    WIDE_CHANNELS_AND_BITS = 0x1C,
+    VERBATIM_SUBFRAME = 0x02
 };
+
+static const char WIDE_NAME[] = "wide_frames";
+static const char WIDE_CUT_NAME[] = "wide_frames_cut";
 
 typedef struct Fixture {
     uint8_t *bytes;
     uint32_t size;
 } Fixture;
+
+typedef struct BitWriter {
+    uint8_t *bytes;
+    uint32_t bit;
+} BitWriter;
 
 static StreamControl control;
 static int32_t samples[STREAM_SLOTS][FLAC_MAX_CHANNELS][FLAC_MAX_BLOCK];
@@ -45,6 +71,8 @@ static Fixture opened;
 static Fixture joined;
 static uint32_t declared_frame_bytes = AS_ENCODED;
 static int close_count;
+static int waits;
+static bool reopen_while_waiting;
 
 static const char JOINED_NAME[] = "joined";
 
@@ -82,11 +110,107 @@ static bool read_fixture(void *context, uint32_t offset, void *destination, uint
     return true;
 }
 
+static int32_t wide_sample(uint32_t index, uint32_t channel)
+{
+    uint32_t mixed = (index * FLAC_MAX_CHANNELS + channel + 1u) * 2654435761u;
+    mixed ^= mixed >> 15;
+    mixed *= 2246822519u;
+    mixed ^= mixed >> 13;
+    return (int32_t)(mixed & WIDE_SAMPLE_MASK) - WIDE_SAMPLE_OFFSET;
+}
+
+static void put_bits(BitWriter *writer, uint32_t value, uint32_t count)
+{
+    for (uint32_t index = count; index > 0; index--) {
+        if ((value >> (index - 1) & 1u) != 0) {
+            writer->bytes[writer->bit / 8] |= (uint8_t)(0x80u >> (writer->bit % 8));
+        }
+        writer->bit++;
+    }
+}
+
+static uint8_t frame_crc8(const uint8_t *bytes, uint32_t length)
+{
+    uint32_t crc = 0;
+    for (uint32_t index = 0; index < length; index++) {
+        crc ^= bytes[index];
+        for (uint32_t bit = 0; bit < 8; bit++) {
+            crc = (uint8_t)((crc & 0x80u) != 0 ? (crc << 1) ^ 0x07u : crc << 1);
+        }
+    }
+    return (uint8_t)crc;
+}
+
+static uint16_t frame_crc16(const uint8_t *bytes, uint32_t length)
+{
+    uint32_t crc = 0;
+    for (uint32_t index = 0; index < length; index++) {
+        crc ^= (uint32_t)bytes[index] << 8;
+        for (uint32_t bit = 0; bit < 8; bit++) {
+            crc = (uint16_t)((crc & 0x8000u) != 0 ? (crc << 1) ^ 0x8005u : crc << 1);
+        }
+    }
+    return (uint16_t)crc;
+}
+
+static void put_wide_frame(BitWriter *writer, uint32_t frame)
+{
+    uint32_t start = writer->bit / 8;
+    put_bits(writer, FRAME_SYNC_BITS, 16);
+    put_bits(writer, WIDE_SIZE_AND_RATE, 8);
+    put_bits(writer, WIDE_CHANNELS_AND_BITS, 8);
+    put_bits(writer, frame, 8);
+    put_bits(writer, frame_crc8(writer->bytes + start, writer->bit / 8 - start), 8);
+    for (uint32_t channel = 0; channel < FLAC_MAX_CHANNELS; channel++) {
+        put_bits(writer, VERBATIM_SUBFRAME, 8);
+        for (uint32_t index = 0; index < FLAC_MAX_LARGE_BLOCK; index++) {
+            int32_t value = wide_sample(frame * FLAC_MAX_LARGE_BLOCK + index, channel);
+            put_bits(writer, (uint32_t)value & WIDE_SAMPLE_MASK, WIDE_SAMPLE_BITS);
+        }
+    }
+    put_bits(writer, frame_crc16(writer->bytes + start, writer->bit / 8 - start), 16);
+}
+
+static Fixture wide_frames(uint32_t size_limit)
+{
+    uint32_t size = WIDE_HEADER_BYTES + WIDE_FRAMES * WIDE_FRAME_BYTES;
+    Fixture fixture = {calloc(size, 1), size < size_limit ? size : size_limit};
+    BitWriter writer = {fixture.bytes, 0};
+    put_bits(&writer, FLAC_MAGIC, 32);
+    put_bits(&writer, LAST_STREAMINFO, 8);
+    put_bits(&writer, STREAMINFO_BYTES, 24);
+    put_bits(&writer, FLAC_MAX_LARGE_BLOCK, 16);
+    put_bits(&writer, FLAC_MAX_LARGE_BLOCK, 16);
+    put_bits(&writer, WIDE_FRAME_BYTES, 24);
+    put_bits(&writer, WIDE_FRAME_BYTES, 24);
+    put_bits(&writer, WIDE_RATE, 20);
+    put_bits(&writer, FLAC_MAX_CHANNELS - 1, 3);
+    put_bits(&writer, WIDE_SAMPLE_BITS - 1, 5);
+    put_bits(&writer, 0, 4);
+    put_bits(&writer, WIDE_FRAMES * FLAC_MAX_LARGE_BLOCK, 32);
+    writer.bit += STREAMINFO_MD5_BITS;
+    for (uint32_t frame = 0; frame < WIDE_FRAMES; frame++) {
+        put_wide_frame(&writer, frame);
+    }
+    return fixture;
+}
+
+static Fixture open_fixture(const char *path)
+{
+    if (strcmp(path, WIDE_NAME) == 0) {
+        return wide_frames(UINT32_MAX);
+    }
+    if (strcmp(path, WIDE_CUT_NAME) == 0) {
+        return wide_frames(WIDE_CUT_BYTES);
+    }
+    return load(path, "flac");
+}
+
 static bool open_file(void *context, const char *path, FlacInput *input)
 {
     (void)context;
     free(opened.bytes);
-    opened = strcmp(path, JOINED_NAME) == 0 ? joined : load(path, "flac");
+    opened = strcmp(path, JOINED_NAME) == 0 ? joined : open_fixture(path);
     joined = strcmp(path, JOINED_NAME) == 0 ? (Fixture){NULL, 0} : joined;
     if (opened.size > 0 && declared_frame_bytes != AS_ENCODED) {
         opened.bytes[LARGEST_FRAME_OFFSET] = (uint8_t)(declared_frame_bytes >> 16);
@@ -103,13 +227,30 @@ static void close_file(void *context)
     close_count++;
 }
 
+static void wait_for_core_0(const Core1Stream *waiting)
+{
+    (void)waiting;
+    waits++;
+    if (reopen_while_waiting) {
+        reopen_while_waiting = false;
+        AudioTrackInfo track;
+        CHECK(interface.open(interface.context, WIDE_NAME, WIDE_START_MS, &track));
+    }
+    core1_source_fill(&source);
+}
+
 static void start_with(uint32_t ring_bytes, bool mp3)
 {
     memset(&control, 0, sizeof control);
     memset(ring, 0, sizeof ring);
     close_count = 0;
-    StreamRegion region = {
-        .control = &control, .samples = samples, .ring = ring, .ring_bytes = ring_bytes};
+    waits = 0;
+    reopen_while_waiting = false;
+    StreamRegion region = {.control = &control,
+                           .samples = samples,
+                           .ring = ring,
+                           .ring_bytes = ring_bytes,
+                           .wait_input = wait_for_core_0};
     core1_source_init(&source, region,
                       (FlacFileOpener){.open = open_file, .close = close_file, .context = NULL},
                       &core0_decoder, FILL_BUDGET);
@@ -942,8 +1083,7 @@ static void start_decoding_ahead(void)
     static int32_t large_left[FLAC_MAX_LARGE_BLOCK];
     static int32_t large_right[FLAC_MAX_LARGE_BLOCK];
     start(BIG_RING_BYTES);
-    core1_flac_set_large_buffers(&core1_flac, large_left, large_right, &stream.region.ring_bytes,
-                                 BIG_RING_BYTES);
+    core1_flac_set_large_buffers(&core1_flac, large_left, large_right, &stream);
     stream.decode_ahead = core1_flac_decode_ahead;
 }
 
@@ -967,6 +1107,78 @@ static void run_core_1_until_it_rests(void)
 static bool decoded_past_the_slots(void)
 {
     return control.start_offset + flac_position(&core1_decoder) > control.released;
+}
+
+static bool wide_frame_matches(const AudioFrame *frame)
+{
+    for (uint32_t index = 0; index < frame->samples; index++) {
+        uint32_t sample = frame->first_sample + index;
+        if (frame->left[index] != wide_sample(sample, 0) ||
+            frame->right[index] != wide_sample(sample, 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static uint32_t stream_wide(uint32_t first_sample, AudioFrameResult *result)
+{
+    uint32_t next_sample = first_sample;
+    AudioFrame frame;
+    while ((*result = next_frame(&frame)) == AUDIO_FRAME_READY) {
+        if (frame.first_sample != next_sample || frame.bits != WIDE_SAMPLE_BITS ||
+            !wide_frame_matches(&frame)) {
+            return 0;
+        }
+        next_sample += frame.samples;
+        interface.release(interface.context);
+    }
+    return next_sample;
+}
+
+static void a_frame_bigger_than_the_input_ring_streams_through_it_exactly(void)
+{
+    start_decoding_ahead();
+    AudioTrackInfo track;
+    CHECK(interface.open(interface.context, WIDE_NAME, 0, &track));
+    CHECK(WIDE_FRAME_BYTES > source.region.ring_bytes);
+    AudioFrameResult result;
+    CHECK_EQUAL((uint32_t)(WIDE_FRAMES * FLAC_MAX_LARGE_BLOCK), stream_wide(0, &result));
+    CHECK_EQUAL(AUDIO_FRAME_END, result);
+    CHECK(waits > 0);
+    interface.close(interface.context);
+}
+
+static void a_cut_off_frame_bigger_than_the_ring_ends_with_an_error_instead_of_waiting(void)
+{
+    start_decoding_ahead();
+    AudioTrackInfo track;
+    CHECK(interface.open(interface.context, WIDE_CUT_NAME, 0, &track));
+    AudioFrameResult result;
+    CHECK_EQUAL((uint32_t)FLAC_MAX_LARGE_BLOCK, stream_wide(0, &result));
+    CHECK_EQUAL(AUDIO_FRAME_ERROR, result);
+    interface.close(interface.context);
+}
+
+static void reopening_while_core_1_waits_inside_a_frame_starts_the_new_stream(void)
+{
+    start_decoding_ahead();
+    AudioTrackInfo track;
+    CHECK(interface.open(interface.context, WIDE_NAME, 0, &track));
+    reopen_while_waiting = true;
+    AudioFrameResult result;
+    CHECK_EQUAL((uint32_t)(WIDE_FRAMES * FLAC_MAX_LARGE_BLOCK),
+                stream_wide(FLAC_MAX_LARGE_BLOCK, &result));
+    CHECK_EQUAL(AUDIO_FRAME_END, result);
+    CHECK(!reopen_while_waiting);
+    interface.close(interface.context);
+}
+
+static void small_block_streams_never_wait_inside_a_frame(void)
+{
+    CHECK(streams_exactly("lpc_24_96k_stereo", 2, SMALL_RING_BYTES));
+    CHECK(control.released > SMALL_RING_BYTES);
+    CHECK_EQUAL(0, waits);
 }
 
 static void the_next_large_block_is_decoded_while_core_0_holds_both_slots(void)
@@ -1086,6 +1298,10 @@ int main(void)
         TEST_CASE(a_large_block_still_arriving_is_decoded_ahead_once_it_is_complete),
         TEST_CASE(a_broken_large_block_ends_the_track_after_the_blocks_before_it),
         TEST_CASE(blocks_that_fit_a_slot_are_not_decoded_ahead),
+        TEST_CASE(a_frame_bigger_than_the_input_ring_streams_through_it_exactly),
+        TEST_CASE(a_cut_off_frame_bigger_than_the_ring_ends_with_an_error_instead_of_waiting),
+        TEST_CASE(reopening_while_core_1_waits_inside_a_frame_starts_the_new_stream),
+        TEST_CASE(small_block_streams_never_wait_inside_a_frame),
         TEST_CASE(the_input_ring_lasts_as_long_as_the_stream_takes_to_read_it),
     };
     int failures = test_run_all(cases, TEST_CASE_COUNT(cases));
