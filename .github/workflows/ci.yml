@@ -39,8 +39,8 @@ jobs:
           if [ -n "$label" ]; then echo "ECHO_BUILD_TAG=$label" >> "$GITHUB_ENV"; fi
       - name: Check public host tools and website
         run: python3 -m unittest discover -s tests
-      - name: Check website analytics and Theme Studio
-        run: node --test tests/test_site_analytics.mjs tests/test_theme_studio_codec.mjs
+      - name: Check website analytics, comparison links, and Theme Studio
+        run: node --test tests/test_site_analytics.mjs tests/test_site_comparison.mjs tests/test_theme_studio_codec.mjs
       - name: Build the public website search index
         run: python3 tools/publish_site.py --check
       - name: Check firmware host tools before ARM scenarios
