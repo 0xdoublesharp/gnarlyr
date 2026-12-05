@@ -182,7 +182,7 @@ void hidden_tracks_replan(Player *player, uint16_t anchor)
     if (!player->has_track) {
         return;
     }
-    if (player->queue.stored_order == NULL) {
+    if (player->queue.stored_order == NULL && player->queue.count != 0) {
         PlayQueuePlan plan = player->queue.plan;
         plan.anchor_track = anchor;
         (void)play_queue_build(&player->queue, player->library, plan);

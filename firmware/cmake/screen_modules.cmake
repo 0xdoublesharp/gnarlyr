@@ -241,6 +241,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/library/sort_initial.c
     src/library/sort_fold_table.c
     src/app/hidden_tracks.c
+    src/app/player_jump.c
     src/app/track_removal.c
     src/ui/confirm_screen.c
 )
