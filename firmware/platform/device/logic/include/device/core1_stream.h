@@ -96,10 +96,12 @@ typedef struct Core1Flac {
 Core1Decoder core1_flac_decoder(Core1Flac *flac, FlacDecoder *decoder);
 void core1_flac_set_large_buffers(Core1Flac *flac, int32_t *left, int32_t *right,
                                   uint32_t *ring_bytes, uint32_t full_ring_bytes);
+bool core1_flac_decode_ahead(void *context);
 
 typedef struct Core1Stream {
     StreamRegion region;
     Core1Decoder decoder;
+    bool (*decode_ahead)(void *context);
     Core1Block held;
     Core1DecodeResult held_result;
     uint32_t channels;

@@ -21,6 +21,7 @@ enum {
     MILLISECONDS_PER_SECOND = 1000,
     STEP_GAIN_Q16 = 58409,
     COASTING_CONVERSION_RATE = 32000,
+    COASTING_PROCESSING_RATE = 48000,
     UNITY_SPEED = 100,
     MILLISECONDS_PER_SPEED_PERCENT = MILLISECONDS_PER_SECOND / UNITY_SPEED
 };
@@ -526,10 +527,15 @@ static bool at_limit(const AudioEngine *engine)
            engine->frame.first_sample + engine->pending_offset >= engine->decode_limit;
 }
 
+static bool equalizes_in_software(const AudioEngine *engine)
+{
+    return engine->equalizing && !engine->hw_equalizing;
+}
+
 static void equalize(AudioEngine *engine, uint32_t first)
 {
     uint32_t frames = engine->produced - first;
-    if (!engine->equalizing || engine->hw_equalizing || frames == 0) {
+    if (!equalizes_in_software(engine) || frames == 0) {
         return;
     }
     uint32_t start = first % audio_engine_ring_frames(engine);
@@ -912,6 +918,16 @@ bool audio_engine_needs_full_clock(const AudioEngine *engine)
     return engine->stretching ||
            (engine->resample.factor > 1 &&
             (engine->resample.stereo || engine->output_rate > COASTING_CONVERSION_RATE));
+}
+
+bool audio_engine_processes_high_rate(const AudioEngine *engine)
+{
+    HalAudioEffects effects = engine->effects.settings;
+    bool crossfeeds = effects.crossfeed != 0 && engine->decode_track.stream.channels > 1;
+    return engine->state == AUDIO_ENGINE_PLAYING && !engine->output_dop &&
+           engine->output_rate > COASTING_PROCESSING_RATE &&
+           (equalizes_in_software(engine) || crossfeeds || effects.skip_silence ||
+            effects.speech_boost);
 }
 
 uint32_t audio_engine_rate(const AudioEngine *engine)

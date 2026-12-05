@@ -1,0 +1,172 @@
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from echo_image_harness import EchoImageHarness, IDENTITY, main, settings_file
+from echo_emulator.fat_volume import Fat32Volume
+from echo_emulator.playback import Rig
+from echo_emulator.power import DecoderLoad, PowerMeter
+from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R1
+
+SECONDS = 12
+SETTLE_MS = 1000
+MEASURE_MS = 6000
+TAP_MS = 120
+READY_EARLY_MS = 5
+PROCESSED_SHARE_PERCENT = 95
+FULL_CLOCK_LIMIT_MS = 60
+PASSES_PER_S_LIMIT = 42
+CORE_0_CYCLES_PER_INSTRUCTION = 2.66
+BLOCK_FIRST_OFFSET = 8
+JAZZ = 5
+CROSSFEED_HIGH = 3
+FADED = "0.063*min(1,12.5*min(mod(t,2),2-mod(t,2)))*sin(2*PI*mod(t,2)*%s)"
+SWEEP = FADED % "(440+450*mod(t,2))"
+LEFT = FADED % "if(lt(mod(t,4),2),440,220+450*mod(t,2))"
+RIGHT = "gte(mod(t,4),2)*" + SWEEP
+EASY_THEN_BUSY = (192000, LEFT + "|" + RIGHT)
+STEADY = (192000, SWEEP + "|" + SWEEP)
+WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
+
+
+def flac(block_frames):
+    return ("05 High rate.flac", ["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample",
+                                  "24", "-frame_size", str(block_frames)])
+
+
+def encode(media, sound):
+    name, codec = media
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / name
+        source = "aevalsrc='%s':s=%d:d=%d" % (sound[1], sound[0], SECONDS)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-map_metadata",
+                        "-1", "-fflags", "+bitexact"] + codec + [str(path)], check=True)
+        return name, path.read_bytes()
+
+
+def price_core_0(machine):
+    original = machine.step_slice
+
+    def step():
+        instructions = machine.next_slice_length()
+        original()
+        machine.jump_cycles += int(instructions * (CORE_0_CYCLES_PER_INSTRUCTION - 1))
+
+    machine.step_slice = step
+
+
+class ProcessedBlocks:
+    """Each block of audio core 0 finished: when, how long before its turn at the output, and how
+    long it plays, in milliseconds."""
+
+    def __init__(self, rig):
+        self.audio, self.machine = rig.audio, rig.machine
+        self.returns = set()
+        self.block = (0, 0)
+        self.finished = []
+        self.machine.hook_symbol("audio_effects_run", self.begin)
+
+    def begin(self):
+        address = self.machine.reg(UC_ARM_REG_R1) + BLOCK_FIRST_OFFSET
+        self.block = struct.unpack("<2I", self.machine.read_memory(address, 8))
+        back = self.machine.reg(UC_ARM_REG_LR) & ~1
+        if back not in self.returns:
+            self.returns.add(back)
+            self.machine.add_address_hook(back, self.finish)
+
+    def finish(self):
+        first, frames = self.block
+        if self.audio.running and frames:
+            rate = self.audio.rate
+            played = self.audio.elapsed_us(self.machine) * rate // 1000000
+            self.finished.append((self.machine.milliseconds(), (first - played) * 1000 / rate,
+                                  frames * 1000 / rate))
+
+    def since(self, since_ms):
+        return [block[1:] for block in self.finished if block[0] >= since_ms]
+
+
+class EchoImageTest(EchoImageHarness):
+    """High-rate playback with core 0 charged about what its code costs on a player.
+
+    The emulator runs one instruction per cycle, so it has time to spare that a player lacks. Here
+    core 0 pays CORE_0_CYCLES_PER_INSTRUCTION, the price at which the equalizer and the screen take
+    about as long as a player measured. Core 1 and the card keep the emulator's prices, and the
+    cores never slow each other down. EASY_THEN_BUSY has the shape of a file that ran dry on a
+    player: one channel plays alone until core 1 has lowered its clock, then both get busy.
+    """
+
+    def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0):
+        volume = Fat32Volume()
+        volume.add_file(*encode(media, sound))
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, 4096, b18=preset),
+                        directory=IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
+                  module_elfs=self.module_elfs)
+        if media is not WAV:
+            DecoderLoad(rig.audio, self.elf.parent)
+        rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
+        price_core_0(rig.machine)
+        self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(SETTLE_MS)
+        self.assertEqual(sound[0], rig.audio.rate)
+        return rig
+
+    def measure(self, rig, dark):
+        machine = rig.machine
+        if dark:
+            machine.hold_power(machine.milliseconds() + 20, TAP_MS)
+        rig.run_for(SETTLE_MS)
+        first_ms = machine.milliseconds()
+        result = self.meter.measure(rig, rig.session.card, MEASURE_MS)
+        blocks = self.blocks.since(first_ms)
+        early = [one for one, _ in blocks]
+        result.update(processed_ms=round(sum(length for _, length in blocks)),
+                      late_blocks=len([one for one in early if one < 0]),
+                      least_early_ms=round(min(early, default=0), 1))
+        print(json.dumps({key: result[key] for key in (
+            "panel_asleep", "processed_ms", "late_blocks", "least_early_ms", "underruns",
+            "output_underruns", "core0_busy_percent", "core0_passes_per_s", "core0_clock_ms",
+            "core1_busy_percent", "core1_clock_ms")}))
+        self.assertEqual(dark, result["panel_asleep"], result)
+        self.assertGreaterEqual(result["processed_ms"], MEASURE_MS * PROCESSED_SHARE_PERCENT / 100,
+                                result)
+        self.assertEqual(0, result["underruns"], result)
+        self.assertEqual(0, result["output_underruns"], result)
+        self.assert_healthy(rig.session)
+        return result
+
+    def assert_ready_early(self, rig, dark):
+        result = self.measure(rig, dark)
+        self.assertEqual(0, result["late_blocks"], result)
+        self.assertGreaterEqual(result["least_early_ms"], READY_EARLY_MS, result)
+
+    def test_equalized_192_khz_flac_is_ready_in_time_with_the_screen_off(self):
+        self.assert_ready_early(self.start(flac(16384), preset=JAZZ), dark=True)
+
+    def test_equalized_192_khz_flac_is_ready_in_time_with_the_screen_on(self):
+        self.assert_ready_early(self.start(flac(16384), preset=JAZZ), dark=False)
+
+    def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
+        self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)
+
+    def test_equalized_192_khz_wav_is_ready_in_time_with_the_screen_on(self):
+        self.assert_ready_early(self.start(WAV, preset=JAZZ), dark=False)
+
+    def test_unprocessed_192_khz_flac_keeps_its_rests_and_low_clocks_with_the_screen_off(self):
+        result = self.measure(self.start(flac(4096), STEADY), dark=True)
+        self.assertLessEqual(result["core0_passes_per_s"], PASSES_PER_S_LIMIT, result)
+        full_clock_ms = result["core0_clock_ms"].get("200000000", 0)
+        self.assertLessEqual(full_clock_ms, FULL_CLOCK_LIMIT_MS, result)
+
+
+if __name__ == "__main__":
+    sys.exit(main(EchoImageTest))

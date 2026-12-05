@@ -205,6 +205,7 @@ AudioEngineStats audio_engine_stats(const AudioEngine *engine);
 bool audio_engine_wants_rate(const AudioEngine *engine, uint32_t *rate);
 void audio_engine_restart(AudioEngine *engine);
 bool audio_engine_needs_full_clock(const AudioEngine *engine);
+bool audio_engine_processes_high_rate(const AudioEngine *engine);
 bool audio_engine_dop_allowed(const AudioEngine *engine, bool wired, uint32_t replay_gain);
 void audio_engine_clear_words(uint32_t *words, uint32_t frames, uint32_t first, bool dop);
 uint32_t audio_engine_rate(const AudioEngine *engine);

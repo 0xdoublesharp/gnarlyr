@@ -175,6 +175,7 @@ void core1_main(void)
     core1_flac_set_large_buffers(&flac, (int32_t *)(uintptr_t)CORE1_FLAC_LARGE_CH0,
                                  (int32_t *)(uintptr_t)CORE1_FLAC_LARGE_CH1,
                                  &stream.region.ring_bytes, CORE1_STREAM_RING_BYTES);
+    stream.decode_ahead = core1_flac_decode_ahead;
     core1_idle_start();
     core1_serve(&stream);
 }

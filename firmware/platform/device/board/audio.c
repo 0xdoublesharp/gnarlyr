@@ -116,6 +116,8 @@ static uint32_t position_before_clock_change;
 static AudioEngine engine;
 _Static_assert(offsetof(AudioEngine, produced) == 48, "the emulator follows the audio ring cursor");
 _Static_assert(offsetof(AudioEngine, state) == 44, "the emulator follows the engine state");
+_Static_assert(offsetof(AudioEffectsBlock, first) == 8 && offsetof(AudioEffectsBlock, frames) == 12,
+               "the emulator follows each processed block");
 _Static_assert(RING_FRAMES % 2 == 0, "DoP markers alternate across the DMA ring wrap");
 _Static_assert((STRETCH_WORDS + BLOCK_WORDS - 1) / BLOCK_WORDS == STRETCH_BLOCKS,
                "the stretched ring keeps its five DMA items");
@@ -171,8 +173,20 @@ static uint32_t larger(uint32_t a, uint32_t b)
     return a > b ? a : b;
 }
 
+static void keep_up_with_processing(uint32_t consumed_frames)
+{
+    if (!audio_engine_processes_high_rate(&engine)) {
+        return;
+    }
+    hal_system_coast(false);
+    if (using_core1 && (int32_t)audio_engine_buffered(&engine, consumed_frames) < RING_FRAMES / 2) {
+        core1_source_hurry(&core1_source);
+    }
+}
+
 static void pump(uint32_t consumed_frames)
 {
+    keep_up_with_processing(consumed_frames);
     uint32_t frames = audio_engine_stats(&engine).frames;
     uint32_t decode_started_us = hal_clock_microseconds();
     if (using_core1) {
@@ -1156,8 +1170,15 @@ bool board_audio_converting(void)
 
 bool board_audio_running_low(void)
 {
+    uint32_t enough =
+        audio_engine_processes_high_rate(&engine) ? RING_FRAMES * 3 / 4 : RING_FRAMES / 2;
     return engine_ready && transferring && !tone_active &&
-           audio_engine_buffered(&engine, consumed) < RING_FRAMES / 2;
+           audio_engine_buffered(&engine, consumed) < enough;
+}
+
+static uint32_t catch_up_interval_ms(void)
+{
+    return audio_engine_processes_high_rate(&engine) && board_audio_running_low() ? 1 : 0;
 }
 
 static uint32_t handoff_ms(void)
@@ -1204,7 +1225,7 @@ uint32_t board_audio_plan_rest(bool dark)
     rest_ms = 0;
     if (!dark || !transferring || tone_active || stream_service != NULL || rate == 0) {
         dark_clock_hold = false;
-        return 0;
+        return catch_up_interval_ms();
     }
     bool light = light_stream(rate);
     bool low = board_audio_running_low();
@@ -1212,7 +1233,7 @@ uint32_t board_audio_plan_rest(bool dark)
         dark_clock_hold = true;
         (void)ensure_audio_clock();
         if (board_bluetooth_powered()) {
-            return 0;
+            return catch_up_interval_ms();
         }
         rest_ms = 1;
         return rest_ms;

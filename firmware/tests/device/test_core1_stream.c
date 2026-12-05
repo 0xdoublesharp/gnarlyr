@@ -12,6 +12,8 @@ enum {
     BIG_RING_BYTES = 64 * 1024,
     SMALL_RING_BYTES = 24 * 1024,
     FILL_BUDGET = 4096,
+    SLOW_FILL_BUDGET = 512,
+    LONGEST_REST_ROUNDS = 200,
     MAX_ROUNDS = 100000,
     ID3_HEADER_BYTES = 10,
     COVER_BYTES = 3 * SMALL_RING_BYTES
@@ -153,24 +155,30 @@ static bool frame_matches(const Fixture *pcm, const AudioFrame *frame, int chann
     return true;
 }
 
-static bool streams_exactly(const char *name, int channels, uint32_t ring_bytes)
+static bool plays_exactly(const char *name, int channels, const AudioTrackInfo *info)
 {
-    start(ring_bytes);
     Fixture pcm = load(name, "pcm");
-    AudioTrackInfo info;
-    bool ok = pcm.size > 0 && interface.open(interface.context, name, 0, &info);
+    bool ok = pcm.size > 0;
     uint32_t next_sample = 0;
     AudioFrame frame;
     AudioFrameResult result = AUDIO_FRAME_READY;
     while (ok && (result = next_frame(&frame)) == AUDIO_FRAME_READY) {
         ok = frame.first_sample == next_sample && frame_matches(&pcm, &frame, channels) &&
-             frame.bits == info.stream.bits_per_sample;
+             frame.bits == info->stream.bits_per_sample;
         next_sample += frame.samples;
         interface.release(interface.context);
     }
-    ok = ok && result == AUDIO_FRAME_END && next_sample == info.stream.total_samples;
-    interface.close(interface.context);
     free(pcm.bytes);
+    return ok && result == AUDIO_FRAME_END && next_sample == info->stream.total_samples;
+}
+
+static bool streams_exactly(const char *name, int channels, uint32_t ring_bytes)
+{
+    start(ring_bytes);
+    AudioTrackInfo info;
+    bool ok =
+        interface.open(interface.context, name, 0, &info) && plays_exactly(name, channels, &info);
+    interface.close(interface.context);
     return ok;
 }
 
@@ -772,6 +780,32 @@ static void a_jump_written_in_place_hands_over_the_gathered_slot_with_its_own_po
     CHECK(slot_counts_up(0));
 }
 
+static int aheads;
+
+static bool count_ahead(void *context)
+{
+    (void)context;
+    aheads++;
+    return false;
+}
+
+static void nothing_is_decoded_ahead_over_a_block_held_for_the_next_slot(void)
+{
+    start_fake(512, 100);
+    stream.decode_ahead = count_ahead;
+    aheads = 0;
+    fake.jump_at = 3 * 512;
+    step_until_full(0);
+    step_until_full(1);
+    CHECK(!core1_stream_step(&stream));
+    CHECK_EQUAL(0, aheads);
+    control.slots[0].state = STREAM_SLOT_EMPTY;
+    CHECK(core1_stream_step(&stream));
+    step_until_full(0);
+    CHECK(!core1_stream_step(&stream));
+    CHECK_EQUAL(1, aheads);
+}
+
 static void the_end_after_a_gathered_slot_waits_for_a_free_slot(void)
 {
     start_fake(512, 3);
@@ -841,16 +875,96 @@ static void a_full_hand_off_holds_at_least_the_bound_core_0_rests_on(void)
     CHECK_EQUAL((uint32_t)FLAC_MAX_BLOCK, core1_stream_handoff_frames(16384, 16384, false));
 }
 
-static void large_block_flac_streams_across_multiple_slots(void)
+static void start_decoding_ahead(void)
 {
     static int32_t large_left[FLAC_MAX_LARGE_BLOCK];
     static int32_t large_right[FLAC_MAX_LARGE_BLOCK];
     start(BIG_RING_BYTES);
     core1_flac_set_large_buffers(&core1_flac, large_left, large_right, &stream.region.ring_bytes,
                                  BIG_RING_BYTES);
+    stream.decode_ahead = core1_flac_decode_ahead;
+}
+
+static void open_large_blocks(AudioTrackInfo *track)
+{
+    start_decoding_ahead();
+    CHECK(interface.open(interface.context, "big_blocks_16", 0, track));
+    CHECK(track->stream.max_block > FLAC_MAX_BLOCK);
+}
+
+static void run_core_1_until_it_rests(void)
+{
+    for (int rests = 0; rests < LONGEST_REST_ROUNDS; rests++) {
+        core1_source_fill(&source);
+        if (core1_stream_step(&stream)) {
+            rests = 0;
+        }
+    }
+}
+
+static bool decoded_past_the_slots(void)
+{
+    return control.start_offset + flac_position(&core1_decoder) > control.released;
+}
+
+static void the_next_large_block_is_decoded_while_core_0_holds_both_slots(void)
+{
     AudioTrackInfo track;
-    CHECK(interface.open(interface.context, "big_blocks_16", 0, &track));
-    CHECK(track.stream.max_block > FLAC_MAX_BLOCK);
+    open_large_blocks(&track);
+    run_core_1_until_it_rests();
+    CHECK(core1_stream_waiting_for_room(&stream));
+    CHECK(decoded_past_the_slots());
+    CHECK(plays_exactly("big_blocks_16", 2, &track));
+    interface.close(interface.context);
+}
+
+static void a_large_block_still_arriving_is_decoded_ahead_once_it_is_complete(void)
+{
+    AudioTrackInfo track;
+    open_large_blocks(&track);
+    source.fill_budget = SLOW_FILL_BUDGET;
+    run_core_1_until_it_rests();
+    CHECK(decoded_past_the_slots());
+    CHECK(plays_exactly("big_blocks_16", 2, &track));
+    interface.close(interface.context);
+}
+
+static void a_broken_large_block_ends_the_track_after_the_blocks_before_it(void)
+{
+    AudioTrackInfo track;
+    open_large_blocks(&track);
+    run_core_1_until_it_rests();
+    uint32_t second_block = control.released;
+    open_large_blocks(&track);
+    opened.bytes[second_block] = 0;
+    run_core_1_until_it_rests();
+    uint32_t played = 0;
+    AudioFrame frame;
+    AudioFrameResult result;
+    while ((result = next_frame(&frame)) == AUDIO_FRAME_READY) {
+        played += frame.samples;
+        interface.release(interface.context);
+    }
+    CHECK_EQUAL(AUDIO_FRAME_ERROR, result);
+    CHECK_EQUAL(track.stream.max_block, played);
+    interface.close(interface.context);
+}
+
+static void blocks_that_fit_a_slot_are_not_decoded_ahead(void)
+{
+    start_decoding_ahead();
+    AudioTrackInfo track;
+    CHECK(interface.open(interface.context, "constant_and_noise", 0, &track));
+    run_core_1_until_it_rests();
+    CHECK(core1_stream_waiting_for_room(&stream));
+    CHECK(!decoded_past_the_slots());
+    interface.close(interface.context);
+}
+
+static void large_block_flac_streams_across_multiple_slots(void)
+{
+    AudioTrackInfo track;
+    open_large_blocks(&track);
     uint32_t total = 0;
     uint32_t handoffs = 0;
     AudioFrame frame;
@@ -899,10 +1013,15 @@ int main(void)
         TEST_CASE(a_gathering_slot_is_handed_over_once_core_0_empties_the_other),
         TEST_CASE(a_block_that_does_not_follow_starts_the_next_hand_off),
         TEST_CASE(a_jump_written_in_place_hands_over_the_gathered_slot_with_its_own_positions),
+        TEST_CASE(nothing_is_decoded_ahead_over_a_block_held_for_the_next_slot),
         TEST_CASE(the_end_after_a_gathered_slot_waits_for_a_free_slot),
         TEST_CASE(large_blocks_keep_one_block_per_hand_off),
         TEST_CASE(a_full_hand_off_holds_at_least_the_bound_core_0_rests_on),
         TEST_CASE(large_block_flac_streams_across_multiple_slots),
+        TEST_CASE(the_next_large_block_is_decoded_while_core_0_holds_both_slots),
+        TEST_CASE(a_large_block_still_arriving_is_decoded_ahead_once_it_is_complete),
+        TEST_CASE(a_broken_large_block_ends_the_track_after_the_blocks_before_it),
+        TEST_CASE(blocks_that_fit_a_slot_are_not_decoded_ahead),
         TEST_CASE(the_input_ring_lasts_as_long_as_the_stream_takes_to_read_it),
     };
     int failures = test_run_all(cases, TEST_CASE_COUNT(cases));

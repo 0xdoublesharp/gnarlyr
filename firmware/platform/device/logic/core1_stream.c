@@ -45,27 +45,41 @@ static void start_flac(void *context, FlacInput input, FlacInfo info, uint32_t f
     flac_start(flac->decoder, input, info);
 }
 
+static Core1DecodeResult stage_flac(Core1Flac *flac)
+{
+    FlacDecoder *decoder = flac->decoder;
+    uint32_t frame_start = flac_position(decoder);
+    FlacResult result = flac_decode_frame(decoder);
+    if (result == FLAC_OK && !*flac->starved) {
+        flac->staged = decoder->block_samples;
+        flac->taken = 0;
+        flac->staged_first = decoder->frame_first_sample;
+        flac->staged_position = flac_position(decoder);
+        return CORE1_DECODED;
+    }
+    flac_rewind(decoder, frame_start);
+    if (*flac->starved) {
+        return CORE1_STARVED;
+    }
+    return result == FLAC_END ? CORE1_FINISHED : CORE1_FAILED;
+}
+
+bool core1_flac_decode_ahead(void *context)
+{
+    Core1Flac *flac = context;
+    return flac->staged > FLAC_MAX_BLOCK && flac->taken == flac->staged &&
+           stage_flac(flac) == CORE1_DECODED;
+}
+
 static Core1DecodeResult decode_flac(void *context, Core1Block *block)
 {
     Core1Flac *flac = context;
     FlacDecoder *decoder = flac->decoder;
     if (flac->taken == flac->staged) {
-        uint32_t frame_start = flac_position(decoder);
-        FlacResult result = flac_decode_frame(decoder);
-        if (*flac->starved) {
-            flac_rewind(decoder, frame_start);
-            return CORE1_STARVED;
+        Core1DecodeResult result = stage_flac(flac);
+        if (result != CORE1_DECODED) {
+            return result;
         }
-        if (result == FLAC_END) {
-            return CORE1_FINISHED;
-        }
-        if (result != FLAC_OK) {
-            return CORE1_FAILED;
-        }
-        flac->staged = decoder->block_samples;
-        flac->taken = 0;
-        flac->staged_first = decoder->frame_first_sample;
-        flac->staged_position = flac_position(decoder);
     }
     uint32_t remaining = flac->staged - flac->taken;
     uint32_t count = core1_smaller(remaining, block->room);
@@ -317,6 +331,13 @@ static bool decode_next(Core1Stream *stream)
     return true;
 }
 
+static bool decode_ahead(Core1Stream *stream)
+{
+    stream->starved = false;
+    return !stream->holding && stream->decode_ahead != NULL &&
+           stream->decode_ahead(stream->decoder.context);
+}
+
 static void follow_hurry(Core1Stream *stream)
 {
     uint32_t hurry = stream->region.control->hurry;
@@ -347,7 +368,7 @@ bool core1_stream_step(Core1Stream *stream)
         return false;
     }
     if (control->slots[stream->slot].state != STREAM_SLOT_EMPTY) {
-        return false;
+        return decode_ahead(stream);
     }
     if (stream->holding) {
         stream->holding = false;

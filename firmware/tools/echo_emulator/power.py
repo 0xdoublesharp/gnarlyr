@@ -6,7 +6,7 @@ from unicorn.arm_const import UC_ARM_REG_PC
 
 from . import direct
 from .core1 import CONTROL, RING, SAMPLES, SHARED_PLL_MHZ, Core1
-from .core1_bridge import CONTROL_BYTES, RING_BYTES, SAMPLE_BYTES
+from .core1_bridge import CONTROL_BYTES, RING_BYTES, SAMPLE_BYTES, input_bytes
 from .machine import load_symbols
 
 
@@ -431,12 +431,13 @@ class DecoderLoad:
         generation, written = struct.unpack_from("<I", control, 0)[0], \
             struct.unpack_from("<I", control, WRITTEN_OFFSET)[0]
         core.uc.mem_write(CONTROL, control)
+        ring_bytes = input_bytes(self.ring_bytes, control)
         start = self.copied[1] if self.copied and self.copied[0] == generation else None
-        if start is None or written < start or written - start >= self.ring_bytes:
-            core.uc.mem_write(RING, machine.read_memory(RING, self.ring_bytes))
+        if start is None or written < start or written - start >= ring_bytes:
+            core.uc.mem_write(RING, machine.read_memory(RING, ring_bytes))
         elif written > start:
-            offset = start % self.ring_bytes
-            first = min(written - start, self.ring_bytes - offset)
+            offset = start % ring_bytes
+            first = min(written - start, ring_bytes - offset)
             core.uc.mem_write(RING + offset, machine.read_memory(RING + offset, first))
             if written - start > first:
                 core.uc.mem_write(RING, machine.read_memory(RING, written - start - first))

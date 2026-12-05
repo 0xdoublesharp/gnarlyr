@@ -25,7 +25,10 @@
 #define EMU_CORE1_SAMPLE_BYTES (EMU_CORE1_RING - EMU_CORE1_SAMPLES)
 #define EMU_CORE1_SHARED_CYCLES 0x0102005Cu
 #define EMU_CORE1_SHARED_PLL_MHZ 0x01020060u
+#define EMU_CORE1_MAX_BLOCK_OFFSET 20u
 #define EMU_CORE1_WRITTEN_OFFSET 40u
+#define EMU_CORE1_SLOT_FRAMES 4608u
+#define EMU_CORE1_LARGE_BLOCK_RING_BYTES 0x10000u
 #define EMU_CORE1_SCB_BASE 0xE0000000u
 #define EMU_CORE1_SCB_SIZE 0x100000u
 #define EMU_CORE1_PERIPH_BASE 0x40000000u
@@ -2005,8 +2008,7 @@ EmuCore1 *emu_core1_create(uc_engine *uc, void *shared_ram_ptr)
     uint32_t rw = UC_PROT_READ | UC_PROT_WRITE;
     uint32_t private_size = c1->is_shared ? EMU_CORE1_SHARED_OFFSET : EMU_CORE1_RAM_SIZE;
     const EmuMapping regions[] = {
-        {EMU_CORE1_CODE_BASE, EMU_CORE1_CODE_SIZE, UC_PROT_READ | UC_PROT_EXEC, c1->code_buf, NULL,
-         NULL},
+        {EMU_CORE1_CODE_BASE, EMU_CORE1_CODE_SIZE, UC_PROT_ALL, c1->code_buf, NULL, NULL},
         {EMU_CORE1_RAM_BASE, private_size, rw, c1->priv_ram_buf, NULL, NULL},
         {EMU_CORE1_SCB_BASE, EMU_CORE1_SCB_SIZE, rw, c1->scb_buf, NULL, NULL},
         {EMU_CORE1_PERIPH_BASE, EMU_CORE1_PERIPH_SIZE, rw, c1->periph_buf, NULL, NULL},
@@ -2410,15 +2412,23 @@ void emu_decoder_publish(EmuDecoder *d)
     d->stored_mask[1] = 0ULL;
 }
 
+static uint32_t decoder_input_bytes(const EmuDecoder *d, const uint8_t *control)
+{
+    int large = read_u32_le(control + EMU_CORE1_MAX_BLOCK_OFFSET) > EMU_CORE1_SLOT_FRAMES;
+    return large && d->h.ring_bytes > EMU_CORE1_LARGE_BLOCK_RING_BYTES
+               ? EMU_CORE1_LARGE_BLOCK_RING_BYTES
+               : d->h.ring_bytes;
+}
+
 void emu_decoder_copy_input(EmuDecoder *d)
 {
     uint8_t *c1_shared = d->core1->shared_ram_buf;
     uint32_t ctrl_off = EMU_CORE1_CONTROL - EMU_CORE1_SHARED_BASE;
     uint32_t ring_off = EMU_CORE1_RING - EMU_CORE1_SHARED_BASE;
-    uint32_t ring_bytes = d->h.ring_bytes;
     if (d->host_core1_ram != NULL) {
         const uint8_t *host_shared = d->host_core1_ram + EMU_CORE1_SHARED_OFFSET;
         memcpy(c1_shared + ctrl_off, host_shared + ctrl_off, EMU_CORE1_CONTROL_BYTES);
+        uint32_t ring_bytes = decoder_input_bytes(d, c1_shared + ctrl_off);
         uint32_t gen = read_u32_le(c1_shared + ctrl_off);
         uint32_t written = read_u32_le(c1_shared + ctrl_off + EMU_CORE1_WRITTEN_OFFSET);
         int has_start = (d->h.has_copied && d->h.copied_gen == gen);
@@ -2439,6 +2449,7 @@ void emu_decoder_copy_input(EmuDecoder *d)
         d->h.copied_written = written;
     } else if (d->host_uc != NULL) {
         uc_mem_read(d->host_uc, EMU_CORE1_CONTROL, c1_shared + ctrl_off, EMU_CORE1_CONTROL_BYTES);
+        uint32_t ring_bytes = decoder_input_bytes(d, c1_shared + ctrl_off);
         uint32_t gen = read_u32_le(c1_shared + ctrl_off);
         uint32_t written = read_u32_le(c1_shared + ctrl_off + EMU_CORE1_WRITTEN_OFFSET);
         int has_start = (d->h.has_copied && d->h.copied_gen == gen);
