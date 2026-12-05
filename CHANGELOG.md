@@ -8,6 +8,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Home and music browsing.** Home uses the scrollbar to show menu overflow. Closing **View options** without applying a change keeps the current music list and selection. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112), [#111](https://github.com/0xdoublesharp/gnarlyr/issues/111)
 - **USB eject and power.** Hold Back in USB storage mode to ask Companion on macOS to eject both drives. The plug icon replaces the battery percentage when USB powers the player with charging off. Saving an unrelated setting keeps the current **Run from USB power** choice. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57), [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
 - **Library, display, and controls.** On-player rescans can grow the library index. Covers and theme artwork scale to the display, the backlight stays steady at low brightness, and Menu advances in the date and time editor. USB DAC feedback uses a 1 ms polling interval. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95), [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96), [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
+- **DAC clock.** The DACs use the setting for their 22.5792 MHz crystal at every sample rate. Earlier builds used the 24.576 MHz setting for 32, 48, 96 and 192 kHz music. At 192 kHz, files always use software EQ and USB DAC streams play without EQ.
 
 ## [1.0.0-rc.2] - Unreleased
 

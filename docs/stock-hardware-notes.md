@@ -100,6 +100,7 @@ The unmute (GPIO2.1 low) comes from the jack handler after a 60-tick debounce. A
 
 **Clocks and DMA:**
 - The sample-rate byte (`0x030610d2`) and the ACODEC PLL rows (tables `0x0306f130`, `0x0306f1c0`, `0x0306f250`) match `audio_math.c:17-25` and `board/dac.c:288-302`, except 32 kHz. Stock takes 32 kHz from its 8 kHz family (8.192 MHz MCLK); Gnarlyr takes it from the 48 kHz family (12.288 MHz).
+- Stock writes the DACs' clock register `010006` = `04` (22.5792 MHz, straight from the crystal) once, in the init table (`0x03051736`, literal at `0x03051ac4`). The sample-rate routine writes `05000A`, `05000B` and `01000B` only. Gnarlyr keeps the same value at every rate (`SYSTEM_CLOCK_CRYSTAL`); see [DAC clock](../firmware/docs/hardware.md#board-details).
 - Stock caches the last row and skips reprogramming when it hasn't changed.
 - Both use DMAC channel 5 with CFG `0x840`/`0x1007` and control `0x00909124` to `0x40030024`. Stock re-arms per block from the completion interrupt (`0x030660fa`); Gnarlyr runs a circular linked list (`dma_loop.c:4`, `0x18909124`).
 

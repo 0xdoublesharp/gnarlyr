@@ -14,7 +14,7 @@ enum {
     POWER_DOWN_LIMIT_MS = 200,
     POWER_CONTROL_MAP = 0x020000,
     SYSTEM_CLOCK_MAP = 0x010006,
-    MCLK_44K_FAMILY = 0x04,
+    SYSTEM_CLOCK_CRYSTAL = DAC_CRYSTAL_HZ == DAC_MCLK_22_5792_MHZ ? 0x04 : 0x00,
     RATE_192K = 6,
     PCM_WIDEBAND = 0x04,
     PCM_NOS_FILTER = 4,
@@ -95,9 +95,7 @@ static const uint32_t AFTER_MONO[] = {
     WRITE(0x0D0001, 0x00),
     WRITE(0x0F0010, 0x87),
     WRITE(0x0F0011, 0x07),
-};
-
-static const uint32_t AFTER_CLOCK[] = {
+    WRITE(SYSTEM_CLOCK_MAP, SYSTEM_CLOCK_CRYSTAL),
     WRITE(0x01000D, 0x02),
     WRITE(0x010010, 0x99),
     WRITE(0x180000, 0x45),
@@ -332,9 +330,7 @@ CORE_COLD static bool set_up_blocks(const DacBus *bus, DacAnalog analog, uint8_t
     }
     wait_ms(bus, 80);
     return write_both(bus, HEADPHONE_GAIN, dac_gain_register(analog.gain)) &&
-           write_all(bus, AFTER_MONO, sizeof AFTER_MONO / sizeof AFTER_MONO[0]) &&
-           write_both(bus, SYSTEM_CLOCK_MAP, rate_byte & 1u ? MCLK_44K_FAMILY : 0) &&
-           write_all(bus, AFTER_CLOCK, sizeof AFTER_CLOCK / sizeof AFTER_CLOCK[0]);
+           write_all(bus, AFTER_MONO, sizeof AFTER_MONO / sizeof AFTER_MONO[0]);
 }
 
 CORE_COLD bool dac_sequence_power_up(const DacBus *bus)

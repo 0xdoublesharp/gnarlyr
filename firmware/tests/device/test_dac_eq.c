@@ -140,13 +140,13 @@ static void excessive_dc_gain_error_falls_back(void)
 
 static void only_compatible_echo_rates_allow_hardware_eq(void)
 {
-    const uint32_t supported[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
+    const uint32_t supported[] = {32000, 44100, 48000, 88200, 96000, 176400};
     Equalizer eq = {.section_count = 1, .sections = {{.b0 = SOFTWARE_SCALE}}};
     DacEqProgram out;
     for (size_t i = 0; i < sizeof supported / sizeof supported[0]; i++) {
         CHECK(dac_eq_from_equalizer(&eq, supported[i], &out));
     }
-    const uint32_t unavailable[] = {0, 16000, 384000};
+    const uint32_t unavailable[] = {0, 16000, 192000, 384000};
     for (size_t i = 0; i < sizeof unavailable / sizeof unavailable[0]; i++) {
         CHECK(!dac_eq_from_equalizer(&eq, unavailable[i], &out));
         CHECK(!out.enabled);
@@ -159,7 +159,7 @@ static void high_rate_pcm_can_offload_three_designed_biquads(void)
                                .gain_half_db = {8, -6, -4},
                                .band_count = 3,
                                .pre_gain = HAL_AUDIO_UNITY_PRE_GAIN * 3 / 4};
-    const uint32_t rates[] = {176400, 192000};
+    const uint32_t rates[] = {96000, 176400};
     for (size_t index = 0; index < sizeof rates / sizeof rates[0]; index++) {
         Equalizer eq;
         DacEqProgram out;

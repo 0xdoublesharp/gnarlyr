@@ -747,14 +747,21 @@ static void start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_
     }
 }
 
-static void start_up_selects_the_clock_family_and_wideband_filter(void)
+static void start_up_sets_the_crystal_clock_at_every_rate(void)
 {
-    const uint8_t clocks[] = {0, 4, 0, 4, 0, 4, 0};
-    for (uint8_t rate = 0; rate < sizeof clocks; rate++) {
+    for (uint8_t rate = 0; rate <= 6; rate++) {
         DacBus bus = fresh_bus();
         CHECK_EQUAL(DAC_READY, dac_configure(&bus, rate, STOCK_START));
-        CHECK_EQUAL(clocks[rate], last_write(LEFT, 0x010006));
-        CHECK_EQUAL(clocks[rate], last_write(RIGHT, 0x010006));
+        CHECK_EQUAL(0x04, last_write(LEFT, 0x010006));
+        CHECK_EQUAL(0x04, last_write(RIGHT, 0x010006));
+    }
+}
+
+static void start_up_selects_the_wideband_filter_at_192_khz(void)
+{
+    for (uint8_t rate = 0; rate <= 6; rate++) {
+        DacBus bus = fresh_bus();
+        CHECK_EQUAL(DAC_READY, dac_configure(&bus, rate, STOCK_START));
         CHECK_EQUAL(rate == 6 ? 0x06 : 0x02, last_write(LEFT, 0x090000));
         CHECK_EQUAL(rate == 6 ? 0x06 : 0x02, last_write(RIGHT, 0x090000));
     }
@@ -1173,7 +1180,8 @@ int main(void)
         TEST_CASE(setting_independent_volumes_writes_each_chip),
         TEST_CASE(dop64_configures_and_clears_the_dsd_path_with_the_port_down),
         TEST_CASE(start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_down),
-        TEST_CASE(start_up_selects_the_clock_family_and_wideband_filter),
+        TEST_CASE(start_up_sets_the_crystal_clock_at_every_rate),
+        TEST_CASE(start_up_selects_the_wideband_filter_at_192_khz),
         TEST_CASE(hardware_eq_and_wideband_switch_with_both_outputs_powered_down),
         TEST_CASE(failed_hardware_eq_restores_both_chips_to_wideband_pcm),
         TEST_CASE(wideband_filter_switching_via_nos_powers_the_outputs_down),

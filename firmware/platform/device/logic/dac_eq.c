@@ -83,11 +83,16 @@ static bool encode_section(const EqualizerSection *section, int section_count, u
     return true;
 }
 
+static bool crystal_runs_filters_at(uint32_t sample_rate)
+{
+    return sample_rate != WIDEBAND_RATE || DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ;
+}
+
 CORE_COLD bool dac_eq_from_equalizer(const Equalizer *eq, uint32_t sample_rate, DacEqProgram *out)
 {
     *out = (DacEqProgram){0};
     if (!eq || eq->section_count < 1 || eq->section_count > SOS_COUNT ||
-        !audio_clock_rate(sample_rate)) {
+        !audio_clock_rate(sample_rate) || !crystal_runs_filters_at(sample_rate)) {
         return false;
     }
     for (int index = 0; index < eq->section_count; index++) {
