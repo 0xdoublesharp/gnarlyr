@@ -181,6 +181,44 @@ static void a_finished_episode_is_marked_played(void)
     CHECK(bookmark_finished(found));
 }
 
+static void end_of_track(uint32_t now_ms)
+{
+    fake_hal_audio_finish_track();
+    player_update(&player, now_ms);
+    follow(now_ms);
+}
+
+static void an_episode_that_follows_by_itself_carries_on_at_its_saved_place(void)
+{
+    start();
+    play(SPOKEN_EPISODE_B_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS);
+    play(SPOKEN_EPISODE_A_PATH, true);
+    follow(SPOKEN_PUT_INTERVAL_MS + 1000);
+    end_of_track(SPOKEN_PUT_INTERVAL_MS + 2000);
+    CHECK(path_is(fake_hal_audio_playing_path(), SPOKEN_EPISODE_B_PATH));
+    CHECK_EQUAL(MIDWAY_MS, player_status(&player).position_ms);
+    Bookmark found;
+    CHECK(spoken_store_track(&store, spoken_library_track(library, SPOKEN_EPISODE_B_PATH), &found));
+    CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
+static void the_chapter_after_a_chapter_heard_again_starts_at_its_beginning(void)
+{
+    start();
+    play(SPOKEN_CHAPTER_TWO_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS);
+    play(SPOKEN_CHAPTER_ONE_PATH, true);
+    follow(SPOKEN_PUT_INTERVAL_MS + 1000);
+    end_of_track(SPOKEN_PUT_INTERVAL_MS + 2000);
+    CHECK(path_is(fake_hal_audio_playing_path(), SPOKEN_CHAPTER_TWO_PATH));
+    CHECK_EQUAL(0, player_status(&player).position_ms);
+}
+
 static void a_played_episode_starts_from_the_top(void)
 {
     start();
@@ -831,7 +869,7 @@ static void invalid_and_nonspoken_tracks_never_start_following(void)
     CHECK(!spoken_store_track(&store, UINT16_MAX, &bookmark));
     CHECK(!spoken_store_book(&store, UINT16_MAX, &bookmark));
     PlayerResume resume = spoken_store_resume(&store);
-    CHECK_EQUAL(0, resume.position_for(resume.context, UINT16_MAX));
+    CHECK_EQUAL(0, resume.position_for(resume.context, UINT16_MAX, UINT16_MAX));
 }
 
 static void a_saved_track_key_finds_its_chapter_after_the_number_changes(void)
@@ -924,6 +962,8 @@ int main(void)
         TEST_CASE(a_chapter_resumes_where_it_stopped),
         TEST_CASE(the_bookmark_is_saved_to_the_card),
         TEST_CASE(a_finished_episode_is_marked_played),
+        TEST_CASE(an_episode_that_follows_by_itself_carries_on_at_its_saved_place),
+        TEST_CASE(the_chapter_after_a_chapter_heard_again_starts_at_its_beginning),
         TEST_CASE(a_played_episode_starts_from_the_top),
         TEST_CASE(the_music_lists_leave_out_spoken_word),
         TEST_CASE(the_audiobook_shelf_lists_books),

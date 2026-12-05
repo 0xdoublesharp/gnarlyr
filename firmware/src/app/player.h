@@ -87,7 +87,7 @@ typedef struct PlayerStatus {
 } PlayerStatus;
 
 typedef struct PlayerResume {
-    uint32_t (*position_for)(void *context, uint16_t track);
+    uint32_t (*position_for)(void *context, uint16_t track, uint16_t after);
     void *context;
 } PlayerResume;
 

@@ -187,6 +187,13 @@ static bool track_after(const Player *player, PlayQueueCursor *cursor, uint16_t 
            play_queue_track_at(&player->queue, *cursor, track);
 }
 
+static uint32_t saved_place(const Player *player, uint16_t track, uint16_t after)
+{
+    return player->resume.position_for != NULL
+               ? player->resume.position_for(player->resume.context, track, after)
+               : 0;
+}
+
 static bool prepare_next(Player *player, TrackAudio *audio)
 {
     PlayQueueCursor upcoming = player->queue.cursor;
@@ -205,6 +212,9 @@ static bool prepare_next(Player *player, TrackAudio *audio)
     player->next_track = track;
     player->next_token = new_token(player);
     player->next_start_ms = audio->track.start_ms;
+    if (!player->cassette.active && spoken_kind_of(audio->path) != SPOKEN_NONE) {
+        audio->track.start_ms += saved_place(player, track, player->track);
+    }
     audio->track.token = player->next_token;
     audio->track.fade_ms = transition_ms(player, track, audio->path);
     return true;
@@ -229,10 +239,7 @@ void player_note_spoken(Player *player, uint16_t track)
 
 static uint32_t resume_point(const Player *player, uint16_t track, uint32_t start_ms)
 {
-    if (start_ms != 0 || !player->spoken || player->resume.position_for == NULL) {
-        return start_ms;
-    }
-    return player->resume.position_for(player->resume.context, track);
+    return start_ms == 0 && player->spoken ? saved_place(player, track, LIBRARY_NONE) : start_ms;
 }
 
 static bool start_track(Player *player, uint32_t start_ms, bool from_bookmark)

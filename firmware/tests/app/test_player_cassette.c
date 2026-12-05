@@ -144,10 +144,11 @@ static void stopping_after_a_song_leaves_the_tape_on_its_side_and_lets_the_playe
     CHECK_EQUAL(1, player.next_track);
 }
 
-static uint32_t spoken_position(void *context, uint16_t track)
+static uint32_t spoken_position(void *context, uint16_t track, uint16_t after)
 {
     (void)context;
     (void)track;
+    (void)after;
     return 12345;
 }
 

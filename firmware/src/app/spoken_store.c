@@ -148,10 +148,18 @@ bool spoken_store_track(const SpokenStore *store, uint16_t track, Bookmark *book
            bookmark->track_key == spoken_part_key(path, record.start_ms);
 }
 
-static uint32_t resume_position(void *context, uint16_t track)
+static uint32_t book_key(const SpokenStore *store, uint16_t track)
+{
+    LibraryTrack record;
+    char path[PLAYER_PATH_CAPACITY];
+    return track_path(store->library, track, &record, path) ? spoken_record_key(path, &record) : 0;
+}
+
+static uint32_t resume_position(void *context, uint16_t track, uint16_t after)
 {
     Bookmark bookmark;
-    if (!spoken_store_track(context, track, &bookmark) || bookmark_finished(bookmark)) {
+    if (!spoken_store_track(context, track, &bookmark) || bookmark_finished(bookmark) ||
+        bookmark.key == book_key(context, after)) {
         return 0;
     }
     return bookmark.position_ms;
