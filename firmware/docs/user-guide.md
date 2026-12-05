@@ -96,7 +96,7 @@ Music → Search finds songs across their metadata and paths. View options combi
 
 ## Smart lists
 
-Music → Smart Lists has five lists that build themselves from what you play and add. Each holds up to 100 songs and works like the other song lists: ▶ plays the list from the selected song (Shuffle applies as usual), and holding ▶ offers Play Next, Add to Up Next and the other song actions. These lists count plays and library updates, not dates, so they work whether or not the clock is set:
+Music → Smart Lists has five lists that build themselves from what you play and add. Each holds up to 100 songs and works like the other song lists: ▶ plays the list from the selected song (with Shuffle on Songs, the others follow in a mixed order), and holding ▶ offers Play Next, Add to Up Next and the other song actions. These lists count plays and library updates, not dates, so they work whether or not the clock is set:
 
 - **Recently Added**: songs that are new to the library, newest first. The first time you open a smart list, the player notes the songs already there; songs that appear after a later rescan or library build show up here, those from the latest change first.
 - **Recently Played**: the songs you played last, each once, newest first.
