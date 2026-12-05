@@ -428,7 +428,7 @@ static void equalizer_off_leaves_the_samples_alone(void)
 
 static void parametric_boosts_cuts_shelves_and_transients_stay_below_the_clamp(void)
 {
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     static const ParametricEq curves[] = {
         {.count = 3,
          .filters = {{20, 1000, 120, PARAMETRIC_PEAK, true},
@@ -479,7 +479,7 @@ static void parametric_preamp_works_without_filters_and_nyquist_filters_are_inac
 
 static void sound_shaping_extremes_do_not_clip_full_scale_music_or_transients(void)
 {
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     for (int mask = 0; mask < 128; mask += 127) {
         SoundShaping shape = {.active = true};
         for (int slider = 0; slider < SOUND_SHAPING_COUNT; slider++) {
@@ -510,7 +510,7 @@ static void sound_shaping_extremes_do_not_clip_full_scale_music_or_transients(vo
 static void tight_headroom_survives_the_worst_sign_pattern_of_each_cascade_prefix(void)
 {
     static double impulse[4096];
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     for (int bright = 0; bright < 2; bright++) {
         SoundShaping shape = {.positions = {2}, .active = true};
         shape.positions[1] = (int8_t)bright;

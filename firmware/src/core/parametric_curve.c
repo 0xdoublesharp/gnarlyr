@@ -30,7 +30,7 @@ int16_t parametric_response(const ParametricEq *eq, uint32_t hz, uint32_t rate)
 
 uint16_t parametric_pre_gain(const ParametricEq *eq, uint32_t rate)
 {
-    if (!parametric_valid(eq) || rate == 0 || rate > 96000) {
+    if (!parametric_valid(eq) || rate == 0 || rate > PARAMETRIC_MAX_RATE) {
         return 0;
     }
     ParametricSection sections[PARAMETRIC_FILTERS];
@@ -59,6 +59,6 @@ uint16_t parametric_pre_gain(const ParametricEq *eq, uint32_t rate)
     int allowed = -(peak > margin ? peak : margin);
     allowed = eq->preamp < allowed ? eq->preamp : allowed;
     uint64_t grid = (uint64_t)parametric_amplitude(allowed) * 32768 >> PARAMETRIC_BITS;
-    uint16_t safe = parametric_cascade_pre_gain(sections, count);
+    uint16_t safe = parametric_cascade_pre_gain(sections, count, rate);
     return (uint16_t)(safe < grid ? safe : grid);
 }

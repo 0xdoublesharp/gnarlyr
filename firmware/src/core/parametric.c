@@ -102,8 +102,8 @@ static ParametricSection shelf(const ParametricFilter *filter, int64_t a, int64_
 
 bool parametric_design(ParametricSection *section, const ParametricFilter *filter, uint32_t rate)
 {
-    if (!parametric_filter_valid(filter) || !filter->enabled || rate == 0 || rate > 96000 ||
-        2u * filter->hz >= rate) {
+    if (!parametric_filter_valid(filter) || !filter->enabled || rate == 0 ||
+        rate > PARAMETRIC_MAX_RATE || 2u * filter->hz >= rate) {
         return false;
     }
     int64_t angle = 2 * PI * filter->hz / rate;
