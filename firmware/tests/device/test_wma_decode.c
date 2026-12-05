@@ -8,6 +8,7 @@
 static uint8_t records[65536];
 static uint8_t original[65536];
 static uint32_t record_bytes;
+static uint32_t original_bytes;
 static Core1Wma decoder;
 static struct {
     uint32_t before[4];
@@ -30,10 +31,10 @@ static bool read_records(void *context, uint32_t offset, void *out, uint32_t len
     return true;
 }
 
-static void load_records(void)
+static void load_records(const char *path)
 {
     static AsfStream stream;
-    M4aFile file = m4a_file_load("wma/v2stereo.wma");
+    M4aFile file = m4a_file_load(path);
     AsfTrack track;
     CHECK(asf_track_probe(m4a_file_input(&file), &track));
     CHECK(asf_stream_start(&stream, m4a_file_input(&file), &track));
@@ -44,12 +45,66 @@ static void load_records(void)
         record_bytes += 37;
     }
     memcpy(original, records, record_bytes);
+    original_bytes = record_bytes;
     m4a_file_free(&file);
+}
+
+static uint32_t record_length(const uint8_t *at)
+{
+    return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24;
+}
+
+static void keep_records_from(uint32_t at)
+{
+    memcpy(records, original, WMA_CONFIG_BYTES);
+    memcpy(records + WMA_CONFIG_BYTES, original + at, original_bytes - at);
+    record_bytes = WMA_CONFIG_BYTES + original_bytes - at;
+}
+
+static uint32_t decode_all(uint32_t *checksum)
+{
+    Core1Decoder codec = core1_wma_decoder(&decoder, &state.value, packet.bytes, (StreamRegion){0});
+    bool starved = false;
+    codec.start(codec.context, (FlacInput){read_records, NULL, record_bytes}, (FlacInfo){0}, 0,
+                &starved);
+    uint32_t samples = 0;
+    Core1Block pcm;
+    Core1DecodeResult result;
+    while ((result = codec.decode(codec.context, &pcm)) == CORE1_DECODED) {
+        CHECK_EQUAL(samples, pcm.first_sample);
+        for (uint32_t index = 0; index < pcm.samples; index++) {
+            *checksum = (*checksum ^ (uint32_t)pcm.channels[0][index]) * 16777619u;
+            *checksum = (*checksum ^ (uint32_t)pcm.channels[1][index]) * 16777619u;
+        }
+        samples += pcm.samples;
+    }
+    CHECK_EQUAL(CORE1_FINISHED, result);
+    return samples;
+}
+
+static void a_packet_without_frames_after_a_seek_is_skipped_like_a_missing_packet(void)
+{
+    load_records("wma/v2ms128.wma");
+    uint32_t second = WMA_CONFIG_BYTES + 4 + record_length(original + WMA_CONFIG_BYTES);
+    uint32_t third = second + 4 + record_length(original + second);
+    CHECK(third < original_bytes);
+    if (third >= original_bytes) {
+        return;
+    }
+    keep_records_from(third);
+    uint32_t missing = 2166136261u;
+    uint32_t missing_samples = decode_all(&missing);
+    keep_records_from(second);
+    records[WMA_CONFIG_BYTES + 4] &= 0xF0;
+    uint32_t empty = 2166136261u;
+    CHECK_EQUAL(missing_samples, decode_all(&empty));
+    CHECK_EQUAL(missing, empty);
+    CHECK(missing_samples > 0);
 }
 
 static void bounded_mutations_do_not_escape_packet_or_context_storage(void)
 {
-    load_records();
+    load_records("wma/v2stereo.wma");
     uint32_t random = 0x573131u;
     for (uint32_t trial = 0; trial < 256; trial++) {
         memcpy(records, original, record_bytes);
@@ -85,6 +140,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(bounded_mutations_do_not_escape_packet_or_context_storage),
+        TEST_CASE(a_packet_without_frames_after_a_seek_is_skipped_like_a_missing_packet),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

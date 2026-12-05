@@ -264,6 +264,63 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual([], rig.audio.audible)
         self.assert_healthy(rig.session)
 
+    def decoded_runs(self, machine):
+        from echo_emulator.core1 import CONTROL, CONTROL_SLOTS, SLOT_BYTES, SLOT_FULL
+        runs = {}
+
+        def note():
+            for slot in range(2):
+                state, generation, result, first, count = struct.unpack(
+                    "<5I", machine.read_memory(CONTROL + CONTROL_SLOTS + SLOT_BYTES * slot, 20))
+                if state == SLOT_FULL:
+                    runs.setdefault(generation, set()).add((first, count, result))
+
+        machine.hook_symbol("core1_source_fill", note)
+        return runs
+
+    def finished_run(self, blocks):
+        from echo_emulator.core1 import RESULT_END, RESULT_READY
+        ready = sorted(block for block in blocks if block[2] == RESULT_READY)
+        self.assertEqual({(0, 0, RESULT_END)}, blocks - set(ready))
+        for (first, count, _), (following, _, _) in zip(ready, ready[1:]):
+            self.assertLessEqual(count, 2048)
+            self.assertEqual(first + count, following)
+        return ready[0][0], ready[-1][0] + ready[-1][1]
+
+    def test_wma_with_eight_frames_per_packet_plays_to_the_end_from_a_seek_and_from_the_start(self):
+        from echo_emulator.core1 import RESULT_END
+        from echo_emulator.core1_bridge import CORE1_WMA, Core1Bridge
+        from unicorn.arm_const import UC_ARM_REG_R1
+        fixture = (PROJECT / "tests/fixtures/wma/v2ms128.wma").read_bytes()
+        rig = self.playback_rig(files=(("01 Seek.wma", fixture), ("02 Start.wma", fixture)))
+        bridge = Core1Bridge(rig.audio, {CORE1_WMA: self.elf.with_name("core1_wma.bin").read_bytes()})
+        machine = rig.machine
+        plays = []
+
+        def seek_the_first_play():
+            if not plays:
+                machine.uc.reg_write(UC_ARM_REG_R1, 1600)
+            plays.append(machine.milliseconds())
+
+        machine.hook_symbol("hal_audio_play", seek_the_first_play)
+        runs = self.decoded_runs(machine)
+        toasts = self.collect_toasts(machine)
+        rig.open_songs()
+        started = rig.play_song(1)
+        limit = machine.milliseconds() + 12000
+        quiet = 0
+        while quiet < 2 and machine.milliseconds() < limit:
+            rig.run_for(500)
+            quiet = quiet + 1 if not rig.audio.running else 0
+        self.assertNotIn("Couldn't read track", toasts)
+        self.assertIsNotNone(rig.first_audio_after(started))
+        self.assertEqual({CORE1_WMA}, set(bridge.started))
+        finished = [self.finished_run(blocks) for _, blocks in sorted(runs.items())
+                    if (0, 0, RESULT_END) in blocks]
+        self.assertEqual([(18432, 88064), (0, 88064)], finished)
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
+
     def test_an_m4a_probe_without_its_audio_module_reports_nothing_unsupported(self):
         from echo_emulator.core1_bridge import CORE1_M4A, Core1Bridge
         from echo_emulator.fat_volume import Fat32Volume

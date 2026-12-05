@@ -43,14 +43,14 @@ static void setup(void)
     closes = 0;
 }
 
-static void decode_at(uint32_t start_ms)
+static void decode_at(uint32_t start_ms, uint32_t total_samples)
 {
     AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_WMA);
     AudioTrackInfo track;
     CHECK(audio.open(audio.context, "seek.wma", start_ms, &track));
     CHECK_EQUAL(AUDIO_CODEC_WMA, track.codec);
     CHECK_EQUAL(44100, track.stream.sample_rate);
-    CHECK_EQUAL(88064, track.stream.total_samples);
+    CHECK_EQUAL(total_samples, track.stream.total_samples);
     uint32_t position = (uint32_t)((uint64_t)start_ms * 44100 / 1000);
     AudioFrameResult result = AUDIO_FRAME_WAIT;
     for (uint32_t step = 0; step < 10000; step++) {
@@ -80,11 +80,30 @@ static void real_ring_streaming_and_seek_pre_roll_keep_exact_positions_and_lengt
     file = m4a_file_load("wma/v2seek.wma");
     CHECK(file.size > 0);
     setup();
-    decode_at(0);
-    decode_at(1300);
-    decode_at(700);
+    decode_at(0, 88064);
+    decode_at(1300, 88064);
+    decode_at(700, 88064);
     CHECK_EQUAL(3, closes);
     m4a_file_free(&file);
+}
+
+static void microsoft_packets_stream_through_the_real_ring_with_exact_positions_and_lengths(void)
+{
+    static const struct {
+        const char *path;
+        uint32_t samples;
+        uint32_t seeks[3];
+    } cases[] = {{"wma/v2ms128.wma", 88064, {0, 1600, 1900}}, {"wma/v2mslimit.wma", 20480, {0}}};
+    for (uint32_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        file = m4a_file_load(cases[index].path);
+        CHECK(file.size > 0);
+        setup();
+        decode_at(0, cases[index].samples);
+        for (uint32_t seek = 1; seek < 3 && cases[index].seeks[seek] != 0; seek++) {
+            decode_at(cases[index].seeks[seek], cases[index].samples);
+        }
+        m4a_file_free(&file);
+    }
 }
 
 static void a_storage_failure_is_not_reported_as_clean_end(void)
@@ -144,6 +163,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(queued_tracks_add_no_gap_or_extra_output_frames),
         TEST_CASE(real_ring_streaming_and_seek_pre_roll_keep_exact_positions_and_lengths),
+        TEST_CASE(microsoft_packets_stream_through_the_real_ring_with_exact_positions_and_lengths),
         TEST_CASE(a_storage_failure_is_not_reported_as_clean_end),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

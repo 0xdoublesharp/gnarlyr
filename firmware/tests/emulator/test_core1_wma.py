@@ -10,9 +10,13 @@ TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
 
 from echo_emulator.core1 import decode_stream, RESULT_READY, RESULT_END
+from echo_emulator.core1_bridge import CORE1_WMA, RING_BYTES
 
 TRACKS = (("v1mono", 16000, 1, 12), ("v2stereo", 48000, 2, 2), ("v2seek", 44100, 2, 2),
-          ("v2fragment", 44100, 2, 2), ("v1compressed", 16000, 1, 12))
+          ("v2fragment", 44100, 2, 2), ("v1compressed", 16000, 1, 12), ("v2ms128", 44100, 2, 2),
+          ("v2mslimit", 44100, 2, 2))
+NATIVE_SEEKS = {"v2seek": (0, 700, 1300, 1900), "v2ms128": (0, 1300, 1600, 1900)}
+ARM_SEEKS = {"v2seek": (0, 1300), "v2ms128": (0, 1900)}
 
 
 def reference(path):
@@ -39,7 +43,7 @@ def native(tool, fixtures):
     for name, rate, channels, tolerance in TRACKS:
         fixture = fixtures / f"{name}.wma"
         expected = reference(fixture)
-        for milliseconds in ((0, 700, 1300, 1900) if name == "v2seek" else (0,)):
+        for milliseconds in NATIVE_SEEKS.get(name, (0,)):
             decoded = subprocess.check_output([str(tool), str(fixture), str(milliseconds)])
             values = array.array("i", decoded)
             first = milliseconds * rate // 1000 * channels
@@ -71,10 +75,11 @@ def arm(program, tool, fixtures):
     for name, rate, channels, tolerance in TRACKS:
         fixture = fixtures / f"{name}.wma"
         expected = reference(fixture)
-        for milliseconds in ((0, 1300) if name == "v2seek" else (0,)):
+        for milliseconds in ARM_SEEKS.get(name, (0,)):
             info, stream = records(tool, fixture, milliseconds)
             _, bits, _, samples, first, target = info
-            blocks = decode_stream(program, stream, channels, bits, first, ring_bytes=8192)
+            blocks = decode_stream(program, stream, channels, bits, first,
+                                   ring_bytes=RING_BYTES[CORE1_WMA])
             values = array.array("i")
             position = first
             for result, start, count, pcm, instructions in blocks:
