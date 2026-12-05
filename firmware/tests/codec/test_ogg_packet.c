@@ -6,14 +6,16 @@
 #include "core/bytes.h"
 
 enum {
-    FILE_CAPACITY = 131072,
-    PACKET_CAPACITY = 65536
+    FILE_CAPACITY = 4 * 65536,
+    PACKET_CAPACITY = 65536,
+    FULL_PAGE_BODY = 255 * 255
 };
 
 typedef struct File {
     uint8_t data[FILE_CAPACITY];
     uint32_t size;
     uint32_t fail_at;
+    uint32_t bytes_read;
     bool failing;
 } File;
 
@@ -73,6 +75,7 @@ static bool read_file(void *context, uint32_t offset, void *buffer, uint32_t len
         return false;
     }
     memcpy(buffer, source->data + offset, length);
+    source->bytes_read += length;
     return true;
 }
 
@@ -420,7 +423,7 @@ static void prefixes_skip_large_metadata_without_narrowing_the_packet_limit(void
     CHECK_EQUAL(OGG_PACKET_END, next(&stream, &packet));
 }
 
-static void skipped_packets_still_check_every_page_and_can_retry_late_read_failures(void)
+static void skipped_packets_check_their_first_and_last_pages_and_can_retry_late_read_failures(void)
 {
     long_packet();
     static const uint32_t FAILURES[] = {0, 26, 200, 60000, 65310, 65592};
@@ -445,6 +448,27 @@ static void skipped_packets_still_check_every_page_and_can_retry_late_read_failu
     CHECK_EQUAL(OGG_PACKET_INVALID, ogg_packets_prefix(&stream, output, 7, &packet));
     CHECK(memcmp(&stream, &before, sizeof stream) == 0);
     CHECK_EQUAL(99, packet.bytes);
+}
+
+static void a_skipped_packet_reads_only_the_headers_of_the_pages_inside_it(void)
+{
+    reset();
+    uint8_t laces[255];
+    memset(laces, 255, sizeof laces);
+    page(2, 0, laces, sizeof laces);
+    uint32_t inside = page(1, 1, laces, sizeof laces);
+    page(1, 2, laces, sizeof laces);
+    static const uint8_t END[] = {255, 7, 2};
+    page(5, 3, END, sizeof END);
+    file.data[inside + 1000] ^= 1;
+    OggPackets stream = reader();
+    OggPacket packet = {0};
+    CHECK_EQUAL(OGG_PACKET_READY, ogg_packets_prefix(&stream, output, 7, &packet));
+    CHECK_EQUAL(3 * FULL_PAGE_BODY + 255 + 7, packet.bytes);
+    CHECK(file.bytes_read < FULL_PAGE_BODY + 4096);
+    CHECK_EQUAL(OGG_PACKET_READY, next(&stream, &packet));
+    CHECK_EQUAL(2, packet.bytes);
+    CHECK(packet.last);
 }
 
 static void a_zero_length_prefix_discards_only_one_complete_checked_packet(void)
@@ -564,7 +588,9 @@ int main(void)
         TEST_CASE(resume_discards_an_orphan_continuation_and_preserves_following_packets),
         TEST_CASE(page_probe_search_and_resume_preserve_outputs_after_failed_reads),
         TEST_CASE(prefixes_skip_large_metadata_without_narrowing_the_packet_limit),
-        TEST_CASE(skipped_packets_still_check_every_page_and_can_retry_late_read_failures),
+        TEST_CASE(
+            skipped_packets_check_their_first_and_last_pages_and_can_retry_late_read_failures),
+        TEST_CASE(a_skipped_packet_reads_only_the_headers_of_the_pages_inside_it),
         TEST_CASE(a_zero_length_prefix_discards_only_one_complete_checked_packet),
         TEST_CASE(a_real_vorbis_file_preserves_its_headers_and_final_sample_position),
         TEST_CASE(an_input_without_a_read_callback_is_invalid),
