@@ -39,6 +39,7 @@ from echo_emulator.real_volume import real_volume
 
 
 CLOCK_PROGRAM_REGISTERS = (0x00, 0x04, 0x08, 0x10)
+CABLE_HOLD_MS = 2000
 
 
 class EchoImageTest(EchoImageHarness):
@@ -232,8 +233,27 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.usb_supply_pins(machine), (1, 1))
         machine.vbus = False
         machine.run(until_ms=machine.milliseconds() + 200)
-        self.assertEqual(self.usb_supply_pins(machine), (0, 0))
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assertEqual(self.run_until_supply(machine, (0, 0), CABLE_HOLD_MS + 500), "condition met")
         self.assertEqual(machine.usb_log, [])
+        self.assert_healthy(session)
+
+    def test_a_cable_dropout_shorter_than_the_hold_leaves_the_usb_supply_pins_on(self):
+        session = self.session()
+        machine = session.machine
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+        machine.vbus = True
+        machine.run(until_ms=machine.milliseconds() + 200)
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        machine.vbus = False
+        changed = machine.run(until=lambda: self.usb_supply_pins(machine) != (1, 1),
+                              until_ms=machine.milliseconds() + CABLE_HOLD_MS - 1000)
+        self.assertEqual(changed, "time limit")
+        machine.vbus = True
+        changed = machine.run(until=lambda: self.usb_supply_pins(machine) != (1, 1),
+                              until_ms=machine.milliseconds() + 800)
+        self.assertEqual(changed, "time limit")
         self.assert_healthy(session)
 
     def test_before_the_main_loop_core_1_is_parked_and_unused_clocks_are_stopped(self):

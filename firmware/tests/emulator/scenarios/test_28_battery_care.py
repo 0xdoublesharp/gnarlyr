@@ -101,7 +101,7 @@ class EchoImageTest(EchoImageHarness):
         readings.clear()
         machine.vbus = False
         machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
-        self.assertEqual(pins(), (False, False))
+        self.assertEqual(pins(), (True, False))
         self.assertTrue(readings)
         self.assertTrue(all(usb and disabled and not charging
                             for _, _, charging, usb, disabled, _ in readings), readings)
@@ -199,10 +199,11 @@ class EchoImageTest(EchoImageHarness):
             self.press(machine, key)
         pins_become((True, True))
         machine.vbus = False
-        pins_become((False, False))
         machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
+        self.assertEqual(pins(), (True, True))
         machine.vbus = True
-        pins_become((True, True))
+        machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
+        self.assertEqual(pins(), (True, True))
         machine.vbus = False
         pins_become((False, False))
         machine.run(until_ms=machine.milliseconds() + UNPLUG_HOLD_MS)
