@@ -945,6 +945,21 @@ static void folders_can_be_browsed_down_to_an_album(void)
     CHECK_EQUAL(5, app_screen_depth());
 }
 
+static void a_song_played_from_folders_leaves_room_for_every_list_over_now_playing(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_FOLDERS_INDEX);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_MENU);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    hold(KEY_PLAY);
+    CHECK(title_is("Edit Up Next"));
+}
+
 static void without_a_library_the_lists_explain_what_is_missing(void)
 {
     start_app();
@@ -10133,6 +10148,7 @@ int main(void)
         TEST_CASE(an_artist_strip_starts_at_the_playing_album),
         TEST_CASE(back_returns_to_the_previous_list),
         TEST_CASE(folders_can_be_browsed_down_to_an_album),
+        TEST_CASE(a_song_played_from_folders_leaves_room_for_every_list_over_now_playing),
         TEST_CASE(without_a_library_the_lists_explain_what_is_missing),
         TEST_CASE(dismissing_view_options_keeps_the_browse_list_and_selection),
         TEST_CASE(holding_an_artist_offers_whole_album_playback),
