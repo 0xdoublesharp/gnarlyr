@@ -124,6 +124,24 @@ static void every_tagged_format_reads_its_fields_duration_and_cover(void)
     }
 }
 
+static void mp3s_joined_end_to_end_take_the_length_of_the_whole_file(void)
+{
+    Fixture fixture;
+    CHECK(load(&fixture, "id3v24.mp3"));
+    uint32_t part = fixture.size;
+    uint8_t *joined = realloc(fixture.bytes, (size_t)part * 6);
+    CHECK(joined != NULL);
+    for (uint32_t index = 1; index < 6; index++) {
+        memcpy(joined + index * part, joined, part);
+    }
+    MemorySource memory = {.bytes = joined, .size = part * 6};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), memory.size, TAG_FORMAT_MP3, &tags));
+    CHECK(tags.duration_ms > 5u * 1045u);
+    CHECK(tags.duration_ms < 7u * 1045u);
+    free(joined);
+}
+
 static void an_mp3_with_only_id3v1_and_no_xing_header_still_reads(void)
 {
     static TrackTags tags;
@@ -2009,6 +2027,7 @@ int main(void)
         TEST_CASE(ogg_duration_requires_a_complete_eos_of_the_selected_serial),
         TEST_CASE(every_tagged_format_reads_its_fields_duration_and_cover),
         TEST_CASE(an_mp3_with_only_id3v1_and_no_xing_header_still_reads),
+        TEST_CASE(mp3s_joined_end_to_end_take_the_length_of_the_whole_file),
         TEST_CASE(an_opus_duration_comes_from_its_last_page_without_walking_the_art),
         TEST_CASE(an_opus_last_page_starting_across_a_read_boundary_is_still_found),
         TEST_CASE(a_chain_whose_last_page_has_another_serial_keeps_the_first_links_duration),
