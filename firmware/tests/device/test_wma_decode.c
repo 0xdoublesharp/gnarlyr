@@ -54,11 +54,17 @@ static uint32_t record_length(const uint8_t *at)
     return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24;
 }
 
-static void keep_records_from(uint32_t at)
+static void keep_records(uint32_t from, uint32_t to)
 {
     memcpy(records, original, WMA_CONFIG_BYTES);
-    memcpy(records + WMA_CONFIG_BYTES, original + at, original_bytes - at);
-    record_bytes = WMA_CONFIG_BYTES + original_bytes - at;
+    memcpy(records + WMA_CONFIG_BYTES, original + from, to - from);
+    memset(records + WMA_CONFIG_BYTES + to - from, 0, 4);
+    record_bytes = WMA_CONFIG_BYTES + to - from + 4;
+}
+
+static void keep_records_from(uint32_t at)
+{
+    keep_records(at, original_bytes);
 }
 
 static uint32_t decode_all(uint32_t *checksum)
@@ -118,38 +124,108 @@ static void noise_repeats_the_8192_values_of_the_table_it_replaced(void)
     CHECK_EQUAL(-1490, wma_next_noise(&state.value));
 }
 
-static void bounded_mutations_do_not_escape_packet_or_context_storage(void)
+static void check_canaries(void)
 {
-    load_records("wma/v2stereo.wma");
+    for (uint32_t index = 0; index < 4; index++) {
+        CHECK_EQUAL(0x5A5A5A5A, state.before[index]);
+        CHECK_EQUAL(0x5A5A5A5A, state.after[index]);
+        CHECK_EQUAL(0x5A5A5A5A, packet.before[index]);
+        CHECK_EQUAL(0x5A5A5A5A, packet.after[index]);
+    }
+}
+
+static void decode_inside_storage(void)
+{
+    memset(&state, 0x5A, sizeof state);
+    memset(&packet, 0x5A, sizeof packet);
+    Core1Decoder codec = core1_wma_decoder(&decoder, &state.value, packet.bytes, (StreamRegion){0});
+    bool starved = false;
+    codec.start(codec.context, (FlacInput){read_records, NULL, record_bytes}, (FlacInfo){0}, 0,
+                &starved);
+    Core1DecodeResult result = CORE1_DECODED;
+    for (uint32_t block = 0; block < 64 && result == CORE1_DECODED; block++) {
+        Core1Block pcm;
+        result = codec.decode(codec.context, &pcm);
+        CHECK(result != CORE1_DECODED || pcm.samples <= 2048);
+    }
+    CHECK(result != CORE1_DECODED);
+    check_canaries();
+}
+
+static void mutate_and_decode(const char *path, uint32_t trials)
+{
+    load_records(path);
     uint32_t random = 0x573131u;
-    for (uint32_t trial = 0; trial < 256; trial++) {
-        memcpy(records, original, record_bytes);
+    for (uint32_t trial = 0; trial < trials; trial++) {
+        memcpy(records, original, original_bytes);
+        record_bytes = original_bytes;
         random = random * 1664525u + 1013904223u;
         uint32_t at = WMA_CONFIG_BYTES + random % (record_bytes - WMA_CONFIG_BYTES);
         records[at] ^= (uint8_t)(1u << (trial % 8));
-        memset(&state, 0x5A, sizeof state);
-        memset(&packet, 0x5A, sizeof packet);
-        Core1Decoder codec =
-            core1_wma_decoder(&decoder, &state.value, packet.bytes, (StreamRegion){0});
-        bool starved = false;
-        codec.start(codec.context, (FlacInput){read_records, NULL, record_bytes}, (FlacInfo){0}, 0,
-                    &starved);
-        Core1DecodeResult result = CORE1_DECODED;
-        for (uint32_t block = 0; block < 64 && result == CORE1_DECODED; block++) {
-            Core1Block pcm;
-            result = codec.decode(codec.context, &pcm);
-            if (result == CORE1_DECODED) {
-                CHECK(pcm.samples <= 2048);
+        decode_inside_storage();
+    }
+}
+
+static void bounded_mutations_do_not_escape_packet_or_context_storage(void)
+{
+    mutate_and_decode("wma/v2stereo.wma", 256);
+    mutate_and_decode("wma/v2ms128.wma", 64);
+    mutate_and_decode("wma/v2mslimit.wma", 32);
+}
+
+static void set_superframe_header(uint8_t *at, uint32_t count, uint32_t offset, uint32_t width)
+{
+    at[0] = (uint8_t)((at[0] & 0xF0u) | count);
+    for (uint32_t bit = 0; bit < width; bit++) {
+        uint32_t index = 8 + bit;
+        uint8_t mask = (uint8_t)(0x80u >> (index % 8));
+        bool set = ((offset >> (width - 1 - bit)) & 1u) != 0;
+        at[index / 8] = (uint8_t)(set ? at[index / 8] | mask : at[index / 8] & ~mask);
+    }
+}
+
+static void sweep_packet(uint32_t previous, uint32_t at, uint32_t end, uint32_t width)
+{
+    uint32_t largest = (1u << width) - 1;
+    uint32_t bits = record_length(original + at) * 8;
+    const uint32_t offsets[] = {0, 1, bits - 1, bits + 8, largest};
+    static const uint8_t counts[] = {0, 1, 8, 15};
+    for (uint32_t from = at;; from = previous) {
+        for (uint32_t count = 0; count < sizeof counts; count++) {
+            for (uint32_t index = 0; index < sizeof offsets / sizeof offsets[0]; index++) {
+                keep_records(from, end);
+                uint32_t offset = offsets[index] < largest ? offsets[index] : largest;
+                set_superframe_header(records + WMA_CONFIG_BYTES + at - from + 4, counts[count],
+                                      offset, width);
+                decode_inside_storage();
             }
         }
-        CHECK(result != CORE1_DECODED);
-        for (uint32_t index = 0; index < 4; index++) {
-            CHECK_EQUAL(0x5A5A5A5A, state.before[index]);
-            CHECK_EQUAL(0x5A5A5A5A, state.after[index]);
-            CHECK_EQUAL(0x5A5A5A5A, packet.before[index]);
-            CHECK_EQUAL(0x5A5A5A5A, packet.after[index]);
+        if (from == previous) {
+            return;
         }
     }
+}
+
+static void sweep_file(const char *path)
+{
+    load_records(path);
+    keep_records_from(WMA_CONFIG_BYTES);
+    decode_inside_storage();
+    uint32_t width = (uint32_t)state.value.byte_offset_bits + 3;
+    uint32_t previous = WMA_CONFIG_BYTES;
+    for (uint32_t at = WMA_CONFIG_BYTES; record_length(original + at) != 0;) {
+        uint32_t next = at + 4 + record_length(original + at);
+        uint32_t after = record_length(original + next);
+        sweep_packet(previous, at, after != 0 ? next + 4 + after : next, width);
+        previous = at;
+        at = next;
+    }
+}
+
+static void every_frame_count_and_bit_offset_stays_inside_storage(void)
+{
+    sweep_file("wma/v2ms128.wma");
+    sweep_file("wma/v2mslimit.wma");
 }
 
 int main(void)
@@ -158,6 +234,7 @@ int main(void)
         TEST_CASE(bounded_mutations_do_not_escape_packet_or_context_storage),
         TEST_CASE(a_packet_without_frames_after_a_seek_is_skipped_like_a_missing_packet),
         TEST_CASE(noise_repeats_the_8192_values_of_the_table_it_replaced),
+        TEST_CASE(every_frame_count_and_bit_offset_stays_inside_storage),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
