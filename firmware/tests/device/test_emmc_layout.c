@@ -6,7 +6,11 @@
 
 enum {
     TOTAL_SECTORS = 15269888,
-    RECHORD_SYSTEM_MIB = 0x44
+    RECHORD_SYSTEM_MIB = 0x44,
+    ECHO_SYSTEM_MIB = 0x50,
+    ECHO_HALF = 0x14000,
+    ECHO_VOLUME = 0x2000 + 2 * ECHO_HALF,
+    V300_FW_SIZE = 0x024CC000
 };
 
 static void write_idb(FakeDisk *disk, int copy, uint16_t system_mib)
@@ -318,6 +322,36 @@ static void a_slot_1_of_our_size_searches_below_slot_2_and_falls_back_to_half(vo
     CHECK_EQUAL(0x2000 + 0x13000, layout.slot_2);
 }
 
+static void prepare_echo_area(FakeDisk *disk, uint32_t slot_1_fw_size)
+{
+    fake_disk_init(disk, TOTAL_SECTORS);
+    write_idb(disk, 0, ECHO_SYSTEM_MIB);
+    write_firmware_header(disk, 0x2000, slot_1_fw_size, true);
+    write_firmware_header(disk, 0x2000 + ECHO_HALF, slot_1_fw_size, true);
+    write_fat_boot_sector(disk, ECHO_VOLUME);
+}
+
+static void a_stock_3_0_0_slot_1_searches_on_to_slot_2_at_half_an_80_mib_area(void)
+{
+    static FakeDisk disk;
+    prepare_echo_area(&disk, V300_FW_SIZE);
+    EmmcLayout layout;
+    CHECK(read_searching(&disk, &layout));
+    CHECK_EQUAL(0x2000 + ECHO_HALF, layout.slot_2);
+    CHECK_EQUAL(ECHO_HALF, layout.slot_sectors);
+}
+
+static void our_slot_1_over_stale_stock_3_0_0_keeps_slot_2_at_half_the_area(void)
+{
+    static FakeDisk disk;
+    prepare_echo_area(&disk, 0x44C000);
+    write_firmware_header(&disk, 0x2000, V300_FW_SIZE, true);
+    write_firmware_header(&disk, 0x2000, 0x44C000, true);
+    EmmcLayout layout;
+    CHECK(read_searching(&disk, &layout));
+    CHECK_EQUAL(0x2000 + ECHO_HALF, layout.slot_2);
+}
+
 static void a_header_whose_copy_is_missing_is_not_used(void)
 {
     static FakeDisk disk;
@@ -398,6 +432,8 @@ int main(void)
         TEST_CASE(the_search_takes_the_first_header_it_meets),
         TEST_CASE(without_a_header_the_search_falls_back_to_half_the_firmware_area),
         TEST_CASE(a_slot_1_of_our_size_searches_below_slot_2_and_falls_back_to_half),
+        TEST_CASE(a_stock_3_0_0_slot_1_searches_on_to_slot_2_at_half_an_80_mib_area),
+        TEST_CASE(our_slot_1_over_stale_stock_3_0_0_keeps_slot_2_at_half_the_area),
         TEST_CASE(a_header_whose_copy_is_missing_is_not_used),
         TEST_CASE(a_header_past_half_the_firmware_area_is_not_used),
         TEST_CASE(an_invalid_slot_1_falls_back_to_half_the_firmware_area),
