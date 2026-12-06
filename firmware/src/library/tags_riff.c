@@ -213,9 +213,10 @@ bool tags_read_aiff(TagReader *reader)
             common = true;
         } else if (same(bytes, "ID3 ")) {
             uint32_t tag_size = 0;
-            TagReader chunk = *reader;
-            chunk.size = body + length;
-            tags_read_id3v2(&chunk, body, &tag_size);
+            uint32_t saved_size = reader->size;
+            reader->size = body + length;
+            tags_read_id3v2(reader, body, &tag_size);
+            reader->size = saved_size;
         }
         uint32_t step = length + (length & 1u);
         cursor = step > end - body ? end : body + step;

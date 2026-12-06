@@ -1530,6 +1530,61 @@ static bool read_tag_bytes(uint8_t *bytes, uint32_t size, TagFormat format, Trac
     return track_tags_read(memory_source(&source), size, format, tags);
 }
 
+static uint32_t write_aiff_id3_chunk(uint8_t *at, const uint8_t *frames, uint32_t frames_len)
+{
+    uint32_t tag_len = 10 + frames_len;
+    memcpy(at, "ID3 ", 4);
+    mp4_put32(at + 4, tag_len);
+    memcpy(at + 8, "ID3", 3);
+    at[11] = 3;
+    at[12] = 0;
+    at[13] = 0;
+    at[14] = (uint8_t)((frames_len >> 21) & 0x7fu);
+    at[15] = (uint8_t)((frames_len >> 14) & 0x7fu);
+    at[16] = (uint8_t)((frames_len >> 7) & 0x7fu);
+    at[17] = (uint8_t)(frames_len & 0x7fu);
+    memcpy(at + 18, frames, frames_len);
+    return 8 + tag_len + (tag_len & 1u);
+}
+
+static void aiff_id3_preserves_replay_gain_and_picture_rank_across_chunks(void)
+{
+    static const uint8_t chunk1_frames[] = {
+        'T', 'I', 'T', '2', 0,   0,   0,   6,   0,   0,   0,   'F', 'i', 'r',  's',  't',  'T',
+        'X', 'X', 'X', 0,   0,   0,   31,  0,   0,   0,   'R', 'E', 'P', 'L',  'A',  'Y',  'G',
+        'A', 'I', 'N', '_', 'T', 'R', 'A', 'C', 'K', '_', 'G', 'A', 'I', 'N',  0,    '-',  '4',
+        '.', '5', '0', ' ', 'd', 'B', 'A', 'P', 'I', 'C', 0,   0,   0,   18,   0,    0,    0,
+        'i', 'm', 'a', 'g', 'e', '/', 'j', 'p', 'e', 'g', 0,   3,   0,   0xff, 0xd8, 0xff, 0xd9,
+    };
+    static const uint8_t chunk2_frames[] = {
+        'T', 'I', 'T', '2', 0,   0,   0,   7,   0, 0,  0, 'S',  'e',  'c',  'o',
+        'n', 'd', 'A', 'P', 'I', 'C', 0,   0,   0, 18, 0, 0,    0,    'i',  'm',
+        'a', 'g', 'e', '/', 'j', 'p', 'e', 'g', 0, 0,  0, 0xff, 0xd8, 0xff, 0xd9,
+    };
+    uint8_t bytes[256] = {0};
+    memcpy(bytes, "FORM", 4);
+    memcpy(bytes + 8, "AIFFCOMM", 8);
+    mp4_put32(bytes + 16, 18);
+    bytes[21] = 2;
+    mp4_put32(bytes + 22, 44100);
+    bytes[27] = 16;
+    static const uint8_t RATE[] = {0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0};
+    memcpy(bytes + 28, RATE, sizeof RATE);
+    uint32_t at = 38;
+    uint32_t first_chunk = at;
+    at += write_aiff_id3_chunk(bytes + at, chunk1_frames, sizeof chunk1_frames);
+    at += write_aiff_id3_chunk(bytes + at, chunk2_frames, sizeof chunk2_frames);
+    mp4_put32(bytes + 4, at - 8);
+    TrackTags tags;
+    CHECK(read_tag_bytes(bytes, at, TAG_FORMAT_AIFF, &tags));
+    CHECK_EQUAL(0, strcmp("First", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(replay_gain_amplitude(-450), tags.replay_gain.track);
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK(tags.picture.front);
+    CHECK_EQUAL(first_chunk + 18 + sizeof chunk1_frames - 4, tags.picture.offset);
+    CHECK_EQUAL(4u, tags.picture.length);
+}
+
 static void an_aiff_whose_odd_last_chunk_has_no_padding_is_listed(void)
 {
     uint8_t bytes[64] = {0};
@@ -2158,6 +2213,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(aiff_id3_metadata_and_art_are_read),
+        TEST_CASE(aiff_id3_preserves_replay_gain_and_picture_rank_across_chunks),
         TEST_CASE(id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover),
         TEST_CASE(aiff_metadata_rejects_malformed_headers_chunks_and_rates),
         TEST_CASE(an_aiff_whose_odd_last_chunk_has_no_padding_is_listed),

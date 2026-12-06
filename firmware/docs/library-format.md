@@ -237,6 +237,6 @@ echo-sync (`encode_stamped`) writes this layout for the card's `covers.bin` size
 
 For a multi-track `Unknown Album` group, the exporter uses only each file’s own embedded picture. For other albums it selects art in this order:
 1. the first usable embedded picture in album track order: each track's front cover (picture type 3), or its first embedded picture of any type (FLAC PICTURE blocks, ID3 APIC, MP4 `covr`, APE and WMA pictures, Ogg and Opus `METADATA_BLOCK_PICTURE` comments)
-2. when there is none, or it is not a picture the player decodes (a PNG, or a baseline, extended or progressive 8-bit JPEG with 1, 3 or 4 components) or Pillow can't open it, `cover`, `folder`, `front` or `albumart` (`.jpg`, `.jpeg` or `.png`, any case) in a folder holding its tracks
+2. when there is none, or it is not a picture the player decodes (a PNG, or a baseline, extended or progressive 8-bit JPEG with 1, 3 or 4 components) or Pillow can't open it, `cover`, `folder`, `front`, `albumart`, `album` or `artwork` (`.jpg`, `.jpeg` or `.png`, any case) in a folder holding its tracks
 
 A JPEG's EXIF orientation is applied. The image is cropped to a centered square and resized with Lanczos filtering, separately for each size. Albums without art are left out and listed when the export finishes; the device draws an initials cover for them.

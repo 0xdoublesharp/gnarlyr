@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
+#include "core/hash.h"
 #include "library/cover_build.h"
 #include "library/covers.h"
 #include "library/library.h"
@@ -616,13 +618,52 @@ static void folder_art_names_are_case_insensitive_and_follow_documented_priority
     CardFile *delta = find_file("/Delta/cover.png");
     CHECK(delta != NULL);
     snprintf(delta->path, sizeof delta->path, "/Delta/AlbumArt.PNG");
+    add_album("Epsilon", RED);
+    CardFile *epsilon = find_file("/Epsilon/cover.png");
+    CHECK(epsilon != NULL);
+    snprintf(epsilon->path, sizeof epsilon->path, "/Epsilon/Album.PNG");
+    uint8_t *artwork_blue = card.pngs[card.png_count++];
+    add_file("/Epsilon/artwork.png", artwork_blue, make_png(artwork_blue, BLUE));
+    add_album("Zeta", GREEN);
+    CardFile *zeta = find_file("/Zeta/cover.png");
+    CHECK(zeta != NULL);
+    snprintf(zeta->path, sizeof zeta->path, "/Zeta/Artwork.PNG");
     CHECK_EQUAL(SCAN_OK, rescan(false, &stats));
-    CHECK_EQUAL(4u, stats.covers);
+    CHECK_EQUAL(6u, stats.covers);
     CHECK_EQUAL(0u, stats.missing);
     CHECK_EQUAL(BLUE.pixel, cover_pixel("Alpha"));
     CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
     CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
     CHECK_EQUAL(WHITE.pixel, cover_pixel("Delta"));
+    CHECK_EQUAL(RED.pixel, cover_pixel("Epsilon"));
+    CHECK_EQUAL(GREEN.pixel, cover_pixel("Zeta"));
+}
+
+static void old_generation_stamps_are_decoded_again(void)
+{
+    CoverStats stats;
+    reset();
+    add_album("Alpha", RED);
+    CHECK_EQUAL(SCAN_OK, rescan(false, &stats));
+    CardFile *art = find_file("/Alpha/cover.png");
+    CHECK(art != NULL);
+    uint8_t numbers[12];
+    bytes_put_le32(numbers, art->size);
+    bytes_put_le32(numbers + 4, art->modified);
+    bytes_put_le32(numbers + 8, 2);
+    uint32_t legacy = hash_update(hash_update(HASH_START, art->path, (uint32_t)strlen(art->path)),
+                                  numbers, sizeof numbers);
+    uint32_t stamps_start = bytes_le32(covers_file.bytes + 12);
+    uint32_t record_at = bytes_le32(covers_file.bytes + COVERS_HEADER_SIZE + 4);
+    bytes_put_le32(covers_file.bytes + stamps_start, legacy);
+    memset(covers_file.bytes + record_at, 0, COVER_RECORD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(1u, stats.covers);
+    CHECK_EQUAL(0u, stats.reused);
+    CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(1u, stats.covers);
+    CHECK_EQUAL(1u, stats.reused);
 }
 
 static void a_file_without_stamps_is_built_again(void)
@@ -1020,6 +1061,7 @@ int main(void)
         TEST_CASE(an_album_without_art_loses_its_cover),
         TEST_CASE(limited_cover_space_preserves_what_fits_and_reports_the_rest),
         TEST_CASE(a_file_without_stamps_is_built_again),
+        TEST_CASE(old_generation_stamps_are_decoded_again),
         TEST_CASE(folder_art_names_are_case_insensitive_and_follow_documented_priority),
         TEST_CASE(a_damaged_index_is_ignored),
         TEST_CASE(invalid_or_duplicate_record_offsets_discard_the_previous_index),
