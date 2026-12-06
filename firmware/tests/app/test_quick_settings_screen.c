@@ -431,7 +431,7 @@ static void brightness_persists_and_updates_the_display(void)
     open_values(BRIGHTNESS_ROW);
     CHECK_EQUAL(settings.settings.brightness - SETTINGS_BRIGHTNESS_MIN, panel.values.list.selected);
     CHECK(value_label_is(0, "1"));
-    CHECK(value_label_is(SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN, "10"));
+    CHECK(value_label_is(SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN, "100"));
     CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_BACK).type);
     pick(BRIGHTNESS_ROW, SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN);
     CHECK_EQUAL(SETTINGS_BRIGHTNESS_MAX, fake_hal_display_brightness());

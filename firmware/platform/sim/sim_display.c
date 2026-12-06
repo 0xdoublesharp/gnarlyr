@@ -6,8 +6,7 @@
 
 enum {
     BITS_PER_PIXEL = 16,
-    FULL_INTENSITY = 255,
-    DIMMEST_LEVEL_OFFSET = 2
+    FULL_INTENSITY = 255
 };
 
 typedef struct SimDisplay {
@@ -133,8 +132,7 @@ void hal_display_set_rotation(HalDisplayRotation rotation)
 
 static Uint8 brightness_intensity(uint8_t level)
 {
-    int span = HAL_DISPLAY_BRIGHTNESS_MAX + DIMMEST_LEVEL_OFFSET;
-    return (Uint8)(FULL_INTENSITY * (level + DIMMEST_LEVEL_OFFSET) / span);
+    return (Uint8)(FULL_INTENSITY * level / HAL_DISPLAY_BRIGHTNESS_MAX);
 }
 
 static void show_panel(void)

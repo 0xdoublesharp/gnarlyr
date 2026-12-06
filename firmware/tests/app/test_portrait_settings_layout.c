@@ -401,6 +401,8 @@ static void debug_choices_handle_dynamic_options_and_reject_unknown_text(void)
     CHECK(!choose_setting(&screens, span_of("Not a setting"), span_of(i18n_text(STR_ON))));
     CHECK_EQUAL(brightness, store.settings.brightness);
     CHECK_EQUAL(status_items, store.settings.status_items);
+    CHECK(choose_setting(&screens, span_of(i18n_text(STR_BRIGHTNESS)), span_of("100")));
+    CHECK_EQUAL(100u, store.settings.brightness);
 }
 
 static SettingsScreens grouped;

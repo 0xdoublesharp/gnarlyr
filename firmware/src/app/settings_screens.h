@@ -97,6 +97,7 @@ typedef struct SettingsContext {
     EqualizerPresets *presets;
     LanguageList *languages;
     char message[SETTINGS_MESSAGE_CAPACITY];
+    char brightness_text[4];
 } SettingsContext;
 
 typedef struct SettingsScreens SettingsScreens;

@@ -39,7 +39,6 @@ static char slot_names[HEADPHONE_PROFILE_LIMIT][HEADPHONE_PROFILE_NAME_BYTES];
 
 static const StringId SHUFFLE_VALUES[] = {STR_OFF, STR_SHUFFLE_SONGS, STR_SHUFFLE_ALBUMS};
 static const StringId REPEAT_VALUES[] = {STR_OFF, STR_REPEAT_MODE_ONE, STR_REPEAT_MODE_ALL};
-static const char *const BRIGHTNESS_OPTIONS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
                                         STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
@@ -139,10 +138,13 @@ static int brightness_current(const void *context)
     return settings->store->settings.brightness - SETTINGS_BRIGHTNESS_MIN;
 }
 
-static const char *const *brightness_options(const SettingsContext *settings)
+static const char *brightness_label(const void *context, int index)
 {
-    (void)settings;
-    return BRIGHTNESS_OPTIONS;
+    SettingsContext *settings = (SettingsContext *)context;
+    StringBuilder builder = string_builder_make(settings->brightness_text,
+                                                sizeof settings->brightness_text);
+    string_builder_append_unsigned(&builder, (uint32_t)(index + SETTINGS_BRIGHTNESS_MIN));
+    return settings->brightness_text;
 }
 
 static void brightness_choose(void *context, int index)
@@ -167,8 +169,8 @@ static const QuickRow ROWS[] = {
      SETTINGS_ACTION_SLEEP_LABELS, NULL, settings_action_current_sleep, NULL,
      settings_action_choose_sleep},
     {STR_BRIGHTNESS, STR_BRIGHTNESS, QUICK_SUBMENU,
-     sizeof BRIGHTNESS_OPTIONS / sizeof BRIGHTNESS_OPTIONS[0], 0, NULL, NULL, brightness_current,
-     brightness_options, brightness_choose},
+     SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN + 1, 0, NULL, NULL, brightness_current,
+     NULL, brightness_choose},
     {STR_EQUALIZER, STR_EQUALIZER, QUICK_SUBMENU, 0, 0, NULL, equalizer_count, equalizer_current,
      equalizer_labels, equalizer_choose},
     {STR_HEADPHONES, STR_HEADPHONES, QUICK_SUBMENU, HEADPHONE_PROFILE_LIMIT + 1, 0, NULL, NULL,
@@ -222,6 +224,9 @@ static const char *detail(const void *context, int index)
         return NULL;
     }
     int current = row->current(&panel->config.settings);
+    if (row->title == STR_BRIGHTNESS) {
+        return brightness_label(&panel->config.settings, current);
+    }
     return row->values != NULL ? i18n_text(row->values[current])
                                : row->labels(&panel->config.settings)[current];
 }
@@ -243,6 +248,7 @@ static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
                            .option_count = value_count(panel, row),
                            .current = row->current,
                            .choose = row->choose,
+                           .label = row->title == STR_BRIGHTNESS ? brightness_label : NULL,
                            .context = &panel->config.settings,
                            .theme = panel->config.theme};
     Screen *screen = choice_screen_init(&panel->values, config);

@@ -16,6 +16,7 @@ typedef struct ChoiceConfig {
     void (*choose)(void *context, int index);
     Screen *(*open)(void *context, int index);
     const char *(*detail)(const void *context, int index);
+    const char *(*label)(const void *context, int index);
     void *context;
     const Theme *theme;
 } ChoiceConfig;

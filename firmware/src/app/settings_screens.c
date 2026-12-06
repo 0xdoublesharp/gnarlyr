@@ -39,8 +39,6 @@ static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
     STR_MINUTES_2,  STR_MINUTES_5,  STR_NEVER};
 static const StringId CLOCK_FORMAT_OPTIONS[] = {STR_CLOCK_12H, STR_CLOCK_24H};
 static const StringId POWER_ON_OPTIONS[] = {STR_POWER_ON_HOLD, STR_POWER_ON_PRESS};
-static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {"1", "2", "3", "4", "5",
-                                                                       "6", "7", "8", "9", "10"};
 static const StringId ACCENT_OPTIONS[ACCENT_COLOR_COUNT] = {
     STR_COLOR_BLUE, STR_COLOR_RED,    STR_COLOR_ORANGE, STR_COLOR_GREEN,
     STR_COLOR_TEAL, STR_COLOR_PURPLE, STR_COLOR_PINK,   STR_COLOR_GRAPHITE};
@@ -179,14 +177,22 @@ static void choose_brightness(void *context, int index)
 
 static const char *describe_brightness(const void *context, int current)
 {
-    (void)context;
-    return BRIGHTNESS_OPTIONS[current];
+    SettingsContext *settings = (SettingsContext *)context;
+    StringBuilder builder = string_builder_make(settings->brightness_text,
+                                                sizeof settings->brightness_text);
+    string_builder_append_unsigned(&builder, (uint32_t)(current + SETTINGS_BRIGHTNESS_MIN));
+    return settings->brightness_text;
+}
+
+static const char *brightness_label(const void *context, int index)
+{
+    return describe_brightness(context, index);
 }
 
 static void extend_brightness(SettingsScreens *screens, ChoiceConfig *config)
 {
     (void)screens;
-    config->options = BRIGHTNESS_OPTIONS;
+    config->label = brightness_label;
     config->option_ids = NULL;
 }
 

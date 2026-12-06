@@ -4,13 +4,18 @@
 
 static int option_named(SettingsScreens *screens, const SettingChoice *choice, DebugSpan option)
 {
-    ChoiceConfig config = {.option_ids = choice->options, .option_count = choice->option_count};
+    ChoiceConfig config = {.option_ids = choice->options,
+                            .option_count = choice->option_count,
+                            .context = &screens->context};
     if (choice->options == NULL) {
         choice->extend(screens, &config);
     }
     for (int index = 0; index < config.option_count; index++) {
-        const char *text =
-            config.option_ids != NULL ? i18n_text(config.option_ids[index]) : config.options[index];
+        const char *text = config.option_ids != NULL
+                               ? i18n_text(config.option_ids[index])
+                               : config.label != NULL
+                                     ? config.label(config.context, index)
+                                     : config.options[index];
         if (debug_span_matches(option, text)) {
             return index;
         }
