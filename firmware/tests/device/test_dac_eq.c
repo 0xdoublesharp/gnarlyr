@@ -426,6 +426,15 @@ static void a_failed_program_attempt_disables_both_chips(void)
     }
 }
 
+static void filters_near_nyquist_that_distort_at_dac_resolution_fall_back(void)
+{
+    const ParametricFilter filter = {15994, 71, 60, PARAMETRIC_PEAK, true};
+    Equalizer eq = design_filters(&filter, 1, 32000);
+    DacEqProgram out = {.enabled = true};
+    CHECK(!dac_eq_from_equalizer(&eq, 32000, &out));
+    CHECK(!out.enabled);
+}
+
 static void wideband_requires_192_khz_an_oversampling_filter_and_hardware_eq_off(void)
 {
     const uint32_t rates[] = {0, 32000, 44100, 48000, 88200, 96000, 176400, 192000, 384000};
@@ -457,6 +466,7 @@ int main(void)
         TEST_CASE(program_writes_every_coefficient_before_enabling_both_chips),
         TEST_CASE(disable_clears_both_controls_on_both_chips),
         TEST_CASE(a_failed_program_attempt_disables_both_chips),
+        TEST_CASE(filters_near_nyquist_that_distort_at_dac_resolution_fall_back),
         TEST_CASE(wideband_requires_192_khz_an_oversampling_filter_and_hardware_eq_off),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

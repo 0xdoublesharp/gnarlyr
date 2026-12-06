@@ -39,13 +39,18 @@ static int32_t absolute(int32_t value)
 __attribute__((noinline)) static bool polynomial_matches(const int32_t *exact,
                                                          const int32_t *rounded)
 {
-    int32_t level = rounded[0] + rounded[1] + rounded[2];
-    int32_t width = rounded[0] - rounded[2];
-    int32_t error = level * COEFFICIENT_STEP - exact[0] - exact[1] - exact[2];
-    error = absolute(error * ERROR_DIVISOR / COEFFICIENT_STEP);
-    level = absolute(level);
-    return error <= level &&
-           (int64_t)(error * error) * DAC_COEFFICIENT_ONE <= (int64_t)width * width * level;
+    for (int32_t sign = -1; sign <= 1; sign += 2) {
+        int32_t level = rounded[0] + sign * rounded[1] + rounded[2];
+        int32_t width = rounded[0] - rounded[2];
+        int32_t error = level * COEFFICIENT_STEP - exact[0] - sign * exact[1] - exact[2];
+        error = absolute(error * ERROR_DIVISOR / COEFFICIENT_STEP);
+        level = absolute(level);
+        if (error > level ||
+            (int64_t)(error * error) * DAC_COEFFICIENT_ONE > (int64_t)width * width * level) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static bool encode_section(const EqualizerSection *section, uint8_t *bytes)

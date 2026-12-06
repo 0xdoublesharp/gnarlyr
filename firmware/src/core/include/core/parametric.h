@@ -54,6 +54,8 @@ int16_t parametric_decibels(uint64_t power);
 uint64_t parametric_power(const ParametricSection *section, uint32_t hz, uint32_t rate);
 
 uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int count, uint32_t rate);
+uint16_t parametric_sections_pre_gain(const ParametricEq *eq, const ParametricSection *sections,
+                                      int count, uint32_t rate);
 int16_t parametric_response(const ParametricEq *eq, uint32_t hz, uint32_t rate);
 uint16_t parametric_pre_gain(const ParametricEq *eq, uint32_t rate);
 

@@ -697,6 +697,43 @@ static void converted_speech_skips_at_the_output_rate(void)
     CHECK_EQUAL(0, audio_engine_stats(&engine).underruns);
 }
 
+static void changing_equalizer_without_software_eq_keeps_pending_skip_marks(void)
+{
+    Equalizer eq = {0};
+    spoken = (SpokenSource){0};
+    AudioSource source = {spoken_open, spoken_next, spoken_release, spoken_close, &spoken};
+    audio_engine_init(&engine, (AudioEngineConfig){.source = source,
+                                                   .ring = engine_ring,
+                                                   .ring_words = 2 * ENGINE_RING,
+                                                   .equalizer = &eq,
+                                                   .resample_render = audio_resample_render});
+    audio_engine_set_volume(&engine, AUDIO_ENGINE_VOLUME_MAX);
+    audio_engine_set_effects(&engine,
+                             (HalAudioEffects){.skip_silence = true, .speech_boost = true});
+    AudioEngineTrack track = {.path = "spoken", .token = 1};
+    CHECK(audio_engine_play(&engine, &track, 0));
+    uint32_t consumed = 0;
+    while (engine.effects.skip.marks == 0 && consumed < 4 * RATE) {
+        for (int round = 0; round < 32; round++) {
+            audio_engine_pump(&engine, consumed);
+        }
+        if (engine.effects.skip.marks > 0) {
+            break;
+        }
+        consumed += CHUNK;
+    }
+    CHECK(engine.effects.skip.marks > 0);
+    AudioSkipMark saved_mark = engine.effects.skip.mark[0];
+    uint32_t saved_gain = engine.effects.boost.gain;
+    HalAudioEqualizer curve = {
+        .band_hz = {1000}, .gain_half_db = {4}, .band_count = 1, .pre_gain = 24000};
+    CHECK(audio_engine_set_equalizer(&engine, &curve));
+    CHECK(engine.effects.skip.marks > 0);
+    CHECK_EQUAL(saved_mark.at, engine.effects.skip.mark[0].at);
+    CHECK_EQUAL(saved_mark.frames, engine.effects.skip.mark[0].frames);
+    CHECK_EQUAL(saved_gain, engine.effects.boost.gain);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -720,6 +757,7 @@ int main(void)
         TEST_CASE(a_chapter_boundary_inside_a_pause_keeps_both_parts_exact),
         TEST_CASE(a_seek_after_a_skip_lands_on_the_reported_position),
         TEST_CASE(converted_speech_skips_at_the_output_rate),
+        TEST_CASE(changing_equalizer_without_software_eq_keeps_pending_skip_marks),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

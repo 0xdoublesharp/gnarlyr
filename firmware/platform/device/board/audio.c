@@ -519,7 +519,8 @@ CORE_COLD static void apply_equalizer(void)
     eq_pending = false;
     DacEqProgram program;
     bool hardware = !engine.equalizer_curve.preview && !path_dop && !board_bluetooth_routed() &&
-                    engine.equalizing && board_audio_encode_eq(&equalizer, path_rate, &program);
+                    (!transferring || engine.hw_equalizing) && engine.equalizing &&
+                    board_audio_encode_eq(&equalizer, path_rate, &program);
     if (engine.equalizing && !hardware) {
         (void)ensure_audio_clock();
     }
@@ -1279,7 +1280,10 @@ CORE_COLD bool board_audio_prepare_usb_eq(DacEqProgram *programs)
     if ((!curve->is_parametric && curve->band_count == 0) || !board_audio_process_prepare()) {
         return false;
     }
-    for (int index = 0; index < USB_AUDIO_RATE_COUNT; index++) {
+    int count =
+        DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ ? USB_AUDIO_RATE_COUNT : USB_AUDIO_RATE_COUNT - 1;
+    programs[USB_AUDIO_RATE_COUNT - 1].enabled = false;
+    for (int index = 0; index < count; index++) {
         uint32_t rate = USB_AUDIO_RATES[index];
         (void)equalizer_design(&equalizer, curve, rate);
         (void)board_audio_encode_eq(&equalizer, rate, &programs[index]);

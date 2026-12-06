@@ -131,7 +131,8 @@ static bool coefficients_match(uint16_t hz, int8_t gain_half_db, uint32_t rate)
 
 static void coefficients_follow_the_peaking_formula_at_every_rate(void)
 {
-    static const uint16_t bands[] = {31, 62, 63, 100, 125, 250, 500, 1000, 2000, 3150, 4000, 8000};
+    static const uint16_t bands[] = {31,   62,   63,   100,  125,  250,  500,
+                                     1000, 2000, 3150, 4000, 8000, 16000};
     static const int8_t gains[] = {-20, -6, 2, 12, 20, -19, 1, 3, 13};
     for (int rate = 0; rate < RATE_COUNT; rate++) {
         for (size_t band = 0; band < sizeof bands / sizeof bands[0]; band++) {
@@ -144,7 +145,7 @@ static void coefficients_follow_the_peaking_formula_at_every_rate(void)
 
 static void band_centres_get_their_gain_at_every_rate(void)
 {
-    static const uint16_t bands[] = {100, 1000, 10000};
+    static const uint16_t bands[] = {100, 1000, 10000, 16000};
     static const int8_t gains[] = {-10, 6};
     for (int rate = 0; rate < RATE_COUNT; rate++) {
         for (size_t band = 0; band < sizeof bands / sizeof bands[0]; band++) {
@@ -235,17 +236,18 @@ static void custom_curves_with_their_pre_attenuation_never_clip_a_full_scale_sin
     }
 }
 
-static void ten_bands_become_sections_for_every_band_below_a_quarter_of_the_rate(void)
+static void ten_bands_become_sections_for_every_band_below_two_fifths_of_the_rate(void)
 {
-    static const int sections[RATE_COUNT] = {9, 9, 10};
+    static const uint32_t rates[] = {32000, 44100, 48000, 96000};
+    static const int sections[] = {9, 10, 10, 10};
     HalAudioEqualizer curve = {.band_count = SETTINGS_EQUALIZER_BANDS,
                                .pre_gain = HAL_AUDIO_UNITY_PRE_GAIN};
     for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
         curve.band_hz[band] = SETTINGS_EQUALIZER_BAND_HZ[band];
         curve.gain_half_db[band] = 1;
     }
-    for (int rate = 0; rate < RATE_COUNT; rate++) {
-        CHECK(equalizer_design(&equalizer, &curve, RATES[rate]));
+    for (size_t rate = 0; rate < sizeof rates / sizeof rates[0]; rate++) {
+        CHECK(equalizer_design(&equalizer, &curve, rates[rate]));
         CHECK_EQUAL(sections[rate], equalizer.section_count);
     }
 }
@@ -409,13 +411,28 @@ static void a_gain_change_keeps_the_filter_history_and_does_not_click(void)
     static const int8_t first[SETTINGS_EQUALIZER_BANDS] = {0, 0, 0, 0, 6, 8};
     static const int8_t second[SETTINGS_EQUALIZER_BANDS] = {0, 0, 0, 0, 6, 10};
     static const int8_t added[SETTINGS_EQUALIZER_BANDS] = {0, 0, 0, 0, 6, 10, 0, 0, 2};
+    static const int8_t added_first[SETTINGS_EQUALIZER_BANDS] = {2, 0, 0, 0, 6, 8};
     HalAudioEqualizer one = custom_curve(first);
     HalAudioEqualizer louder = custom_curve(second);
     HalAudioEqualizer more = custom_curve(added);
+    HalAudioEqualizer low_added = custom_curve(added_first);
     int32_t natural = (int32_t)((double)TEST_AMPLITUDE * 2.0 * PI * 1000.0 / 48000.0 * 1.8);
     CHECK(largest_step_after(&one, &louder, true) < natural);
     CHECK(largest_step_after(&one, &more, true) < natural);
+    CHECK(largest_step_after(&one, &low_added, true) < natural);
+    CHECK(largest_step_after(&low_added, &one, true) < natural);
     CHECK(largest_step_after(&one, &louder, false) > natural);
+
+    HalAudioEqualizer peq_a = {.is_parametric = true,
+                               .parametric = {.count = 2,
+                                              .filters = {{300, 70, 20, PARAMETRIC_PEAK, true},
+                                                          {1000, 120, 40, PARAMETRIC_PEAK, true}}}};
+    HalAudioEqualizer peq_b = {.is_parametric = true,
+                               .parametric = {.count = 2,
+                                              .filters = {{300, 70, 20, PARAMETRIC_PEAK, true},
+                                                          {1000, 120, 50, PARAMETRIC_PEAK, true}}}};
+    CHECK(largest_step_after(&peq_a, &peq_b, true) < natural);
+    CHECK(largest_step_after(&peq_a, &peq_b, false) > natural);
 }
 
 static void equalizer_off_leaves_the_samples_alone(void)
@@ -655,7 +672,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_flat_curve_leaves_the_equalizer_off),
         TEST_CASE(rates_through_192_khz_have_coefficients),
-        TEST_CASE(ten_bands_become_sections_for_every_band_below_a_quarter_of_the_rate),
+        TEST_CASE(ten_bands_become_sections_for_every_band_below_two_fifths_of_the_rate),
         TEST_CASE(half_decibel_boosts_measure_half_decibels_at_the_band_centres),
         TEST_CASE(the_lowest_band_is_exact_at_96_khz),
         TEST_CASE(coefficients_follow_the_peaking_formula_at_every_rate),

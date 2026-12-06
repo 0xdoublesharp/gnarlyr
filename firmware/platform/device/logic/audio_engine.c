@@ -91,9 +91,11 @@ CORE_COLD void audio_engine_set_volume(AudioEngine *engine, uint8_t level)
     set_track_gain(engine, engine->track_gain);
 }
 
-static CORE_COLD void design_equalizer(AudioEngine *engine)
+static CORE_COLD void design_equalizer(AudioEngine *engine, bool reset_effects)
 {
-    audio_effects_design(&engine->effects, engine->output_rate);
+    if (reset_effects) {
+        audio_effects_design(&engine->effects, engine->output_rate);
+    }
     engine->equalizing =
         engine->config.equalizer != NULL &&
         equalizer_design(engine->config.equalizer, &engine->equalizer_curve, engine->output_rate);
@@ -101,9 +103,11 @@ static CORE_COLD void design_equalizer(AudioEngine *engine)
 
 static bool same_curve(const HalAudioEqualizer *first, const HalAudioEqualizer *second)
 {
-    if (first->is_parametric != second->is_parametric ||
-        (first->is_parametric && !parametric_same(&first->parametric, &second->parametric))) {
+    if (first->is_parametric != second->is_parametric) {
         return false;
+    }
+    if (first->is_parametric) {
+        return parametric_same(&first->parametric, &second->parametric);
     }
     bool same = first->band_count == second->band_count && first->pre_gain == second->pre_gain;
     for (int band = 0; same && band < first->band_count && band < HAL_AUDIO_EQUALIZER_BANDS;
@@ -137,7 +141,7 @@ CORE_COLD bool audio_engine_set_equalizer(AudioEngine *engine, const HalAudioEqu
             (EqualizerChange){.before = &before, .after = &engine->equalizer_curve},
             engine->output_rate);
     } else {
-        design_equalizer(engine);
+        design_equalizer(engine, false);
     }
     return true;
 }
@@ -288,7 +292,7 @@ static CORE_COLD bool begin_track(AudioEngine *engine, const AudioEngineTrack *t
     audio_resample_start(&engine->resample, engine->decode_rate);
     engine->output_rate = audio_resample_rate(engine->decode_rate);
     start_stretch(engine);
-    design_equalizer(engine);
+    design_equalizer(engine, true);
     push_segment(engine, track->path, track->token, 0, start_ms);
     engine->state = AUDIO_ENGINE_PLAYING;
     return true;
@@ -909,7 +913,7 @@ CORE_COLD void audio_engine_restart(AudioEngine *engine)
     reset_positions(engine);
     engine->output_rate = audio_resample_rate(engine->decode_rate);
     start_stretch(engine);
-    design_equalizer(engine);
+    design_equalizer(engine, true);
     push_segment(engine, engine->next_path, engine->next_token, 0, engine->next_start_ms);
 }
 

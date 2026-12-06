@@ -7,7 +7,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, fnv1a, main, settings_file
+from echo_image_harness import (
+    EchoImageHarness,
+    IDENTITY,
+    SOUND_EQUALIZER_ROW,
+    fnv1a,
+    main,
+    settings_file,
+)
 from echo_emulator.fat_volume import Fat32Volume
 from echo_emulator.playback import Rig
 from echo_emulator.power import DecoderLoad, PowerMeter
@@ -209,6 +216,35 @@ class EchoImageTest(EchoImageHarness):
     def test_ten_band_custom_192_khz_flac_is_ready_in_time_with_the_screen_on(self):
         rig = self.start(flac(16384), preset=CUSTOM, gains=CUSTOM_TEN_BAND)
         self.assert_ready_early(rig, dark=False)
+
+    def test_parametric_retune_during_192_khz_flac_stays_underrun_free(self):
+        rig = self.start(flac(16384), preset=PARAMETRIC, parametric=self.parametric_eight_band())
+        machine, session = rig.machine, rig.session
+        first_ms = machine.milliseconds()
+        rig.press_many("back", 3)
+        rig.press("previous")
+        rig.press("play")
+        rig.press("play")
+        rig.press_many("next", SOUND_EQUALIZER_ROW)
+        rig.press("play")
+        rig.press("previous")
+        rig.press("play")
+        for slider in range(3):
+            rig.press("play")
+            rig.press("next")
+            rig.press("play")
+            if slider < 2:
+                rig.press("next")
+        rig.run_for(1500)
+        blocks = self.blocks.since(first_ms)
+        early = [one for one, _ in blocks]
+        late_blocks = len([one for one in early if one < 0])
+        self.assertGreater(len(blocks), 10)
+        self.assertEqual(0, late_blocks, early)
+        self.assertEqual([], rig.audio.underruns())
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertEqual(0, machine.watchdog_resets)
+        self.assert_healthy(session)
 
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)

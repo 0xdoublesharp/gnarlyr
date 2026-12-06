@@ -357,6 +357,39 @@ static void cascade_response_sums_filters_and_preamp_never_raises_the_safe_limit
     CHECK(abs((int)parametric_pre_gain(&eq, 44100) - (int)lround(pow(10, -6.2 / 20) * 32768)) <= 1);
 }
 
+static void narrow_low_frequency_filters_stay_below_full_scale_at_high_rates(void)
+{
+    static const ParametricFilter cases[] = {
+        {20, 1000, -60, PARAMETRIC_PEAK, true},
+        {20, 1000, -120, PARAMETRIC_PEAK, true},
+        {20, 1000, 120, PARAMETRIC_PEAK, true},
+        {20, 300, 10, PARAMETRIC_LOW_SHELF, true},
+    };
+    for (size_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        ParametricEq eq = {.count = 1, .filters = {cases[index]}};
+        ParametricSection k;
+        CHECK(parametric_design(&k, &cases[index], 192000));
+        double unit = (double)(1 << PARAMETRIC_BITS);
+        double h1 = 0;
+        double h2 = 0;
+        double norm = 0;
+        for (int n = 0; n < 400000; n++) {
+            double h = (n == 0   ? k.b0
+                        : n == 1 ? k.b1
+                        : n == 2 ? k.b2
+                                 : 0) /
+                           unit +
+                       k.a1 / unit * h1 + k.a2 / unit * h2;
+            norm += fabs(h);
+            h2 = h1;
+            h1 = h;
+        }
+        uint16_t pre = parametric_pre_gain(&eq, 192000);
+        CHECK(pre > 0);
+        CHECK(pre / 32768.0 * norm < 1.0);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -370,6 +403,7 @@ int main(void)
         TEST_CASE(a_requested_preamp_above_zero_db_is_refused),
         TEST_CASE(the_ten_strongest_filters_are_kept_and_reported),
         TEST_CASE(cascade_response_sums_filters_and_preamp_never_raises_the_safe_limit),
+        TEST_CASE(narrow_low_frequency_filters_stay_below_full_scale_at_high_rates),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
