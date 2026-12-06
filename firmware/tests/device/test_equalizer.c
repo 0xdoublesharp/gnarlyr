@@ -556,6 +556,100 @@ static void tight_headroom_survives_the_worst_sign_pattern_of_each_cascade_prefi
     }
 }
 
+static int32_t reference_clamp(int32_t value)
+{
+    return value > FULL_SCALE ? FULL_SCALE : value < -FULL_SCALE - 1 ? -FULL_SCALE - 1 : value;
+}
+
+static void reference_run(Equalizer *state, uint32_t *buffer, uint32_t frames)
+{
+    const uint32_t mask = (UINT32_C(1) << EQUALIZER_COEFFICIENT_BITS) - 1u;
+    for (int section = 0; section < state->section_count; section++) {
+        EqualizerSection k = state->sections[section];
+        for (int channel = 0; channel < EQUALIZER_CHANNELS; channel++) {
+            EqualizerHistory h = state->history[channel][section];
+            for (uint32_t frame = 0; frame < frames; frame++) {
+                uint32_t index = frame * EQUALIZER_CHANNELS + (uint32_t)channel;
+                int32_t x0 = (int32_t)buffer[index] >> 8;
+                int64_t sum = (int64_t)h.error + (int64_t)k.b0 * x0 + (int64_t)k.b1 * h.x1 +
+                              (int64_t)k.b2 * h.x2 + (int64_t)k.a1 * h.y1 + (int64_t)k.a2 * h.y2;
+                h.error = (uint32_t)sum & mask;
+                int32_t y0 = reference_clamp((int32_t)(sum >> EQUALIZER_COEFFICIENT_BITS));
+                buffer[index] = (uint32_t)y0 << 8;
+                h.x2 = h.x1;
+                h.x1 = x0;
+                h.y2 = h.y1;
+                h.y1 = y0;
+            }
+            state->history[channel][section] = h;
+        }
+    }
+}
+
+static void check_matches_reference(const HalAudioEqualizer *curve, uint32_t rate)
+{
+    static uint32_t expected[2 * 2048];
+    static const uint32_t chunks[] = {1, 2, 3, 7, 16, 17, 255, 512, 1235};
+    Equalizer reference;
+    CHECK(equalizer_design(&equalizer, curve, rate));
+    CHECK(equalizer_design(&reference, curve, rate));
+    uint32_t seed = 0x12345678u;
+    for (uint32_t index = 0; index < 2 * 2048; index++) {
+        seed = seed * 1664525u + 1013904223u;
+        int32_t sample = (int32_t)seed >> 10;
+        words[index] = (uint32_t)sample << 8;
+        expected[index] = words[index];
+    }
+    uint32_t offset = 0;
+    for (size_t chunk = 0; chunk < sizeof chunks / sizeof chunks[0]; chunk++) {
+        equalizer_run(&equalizer, words + 2 * offset, chunks[chunk]);
+        reference_run(&reference, expected + 2 * offset, chunks[chunk]);
+        offset += chunks[chunk];
+    }
+    for (uint32_t index = 0; index < 2 * offset; index++) {
+        CHECK_EQUAL(expected[index], words[index]);
+    }
+    for (int channel = 0; channel < EQUALIZER_CHANNELS; channel++) {
+        for (int section = 0; section < equalizer.section_count; section++) {
+            CHECK_EQUAL(reference.history[channel][section].x1,
+                        equalizer.history[channel][section].x1);
+            CHECK_EQUAL(reference.history[channel][section].x2,
+                        equalizer.history[channel][section].x2);
+            CHECK_EQUAL(reference.history[channel][section].y1,
+                        equalizer.history[channel][section].y1);
+            CHECK_EQUAL(reference.history[channel][section].y2,
+                        equalizer.history[channel][section].y2);
+            CHECK_EQUAL(reference.history[channel][section].error,
+                        equalizer.history[channel][section].error);
+        }
+    }
+}
+
+static void optimized_sections_match_direct_form_bit_for_bit(void)
+{
+    static const int8_t ten_band[SETTINGS_EQUALIZER_BANDS] = {6, -4, 5, -3, 6, -4, 5, -3, 6, -4};
+    HalAudioEqualizer custom = custom_curve(ten_band);
+    HalAudioEqualizer autoeq = {
+        .is_parametric = true,
+        .parametric = {.count = 8,
+                       .preamp = -48,
+                       .filters = {{105, 70, 45, PARAMETRIC_LOW_SHELF, true},
+                                   {210, 110, -22, PARAMETRIC_PEAK, true},
+                                   {650, 140, 14, PARAMETRIC_PEAK, true},
+                                   {1800, 180, 28, PARAMETRIC_PEAK, true},
+                                   {3200, 240, -35, PARAMETRIC_PEAK, true},
+                                   {5800, 320, -42, PARAMETRIC_PEAK, true},
+                                   {8500, 200, 20, PARAMETRIC_PEAK, true},
+                                   {10000, 70, -15, PARAMETRIC_HIGH_SHELF, true}}},
+    };
+    HalAudioEqualizer single = one_band(1000, 6);
+    check_matches_reference(&custom, 44100);
+    check_matches_reference(&custom, 192000);
+    check_matches_reference(&autoeq, 48000);
+    check_matches_reference(&autoeq, 192000);
+    check_matches_reference(&single, 192000);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -580,6 +674,7 @@ int main(void)
         TEST_CASE(tight_headroom_survives_the_worst_sign_pattern_of_each_cascade_prefix),
         TEST_CASE(parametric_boosts_cuts_shelves_and_transients_stay_below_the_clamp),
         TEST_CASE(parametric_preamp_works_without_filters_and_nyquist_filters_are_inactive),
+        TEST_CASE(optimized_sections_match_direct_form_bit_for_bit),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

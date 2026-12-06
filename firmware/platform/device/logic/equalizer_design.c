@@ -61,11 +61,21 @@ static int32_t normalized(int64_t value, int64_t scale, int64_t a0)
 
 static EqualizerSection section_of(Peaking filter, int64_t pre_gain)
 {
-    return (EqualizerSection){.b0 = normalized(filter.b0, pre_gain, filter.a0),
+    int32_t b0 = normalized(filter.b0, pre_gain, filter.a0);
+    int32_t a1 = normalized(-filter.a1, HAL_AUDIO_UNITY_PRE_GAIN, filter.a0);
+    int32_t a2 = normalized(-filter.a2, HAL_AUDIO_UNITY_PRE_GAIN, filter.a0);
+    if (pre_gain == HAL_AUDIO_UNITY_PRE_GAIN) {
+        return (EqualizerSection){.b0 = b0,
+                                  .b1 = -a1,
+                                  .b2 = (INT32_C(1) << EQUALIZER_COEFFICIENT_BITS) - b0 - a2,
+                                  .a1 = a1,
+                                  .a2 = a2};
+    }
+    return (EqualizerSection){.b0 = b0,
                               .b1 = normalized(filter.b1, pre_gain, filter.a0),
                               .b2 = normalized(filter.b2, pre_gain, filter.a0),
-                              .a1 = normalized(-filter.a1, HAL_AUDIO_UNITY_PRE_GAIN, filter.a0),
-                              .a2 = normalized(-filter.a2, HAL_AUDIO_UNITY_PRE_GAIN, filter.a0)};
+                              .a1 = a1,
+                              .a2 = a2};
 }
 
 static bool band_usable(const HalAudioEqualizer *curve, int band, uint32_t rate)

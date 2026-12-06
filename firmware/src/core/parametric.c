@@ -115,10 +115,10 @@ bool parametric_design(ParametricSection *section, const ParametricFilter *filte
         *section = shelf(filter, a, cosine, 2 * multiply(root, alpha));
     } else {
         int64_t a0 = UNIT + alpha * UNIT / a;
-        *section = (ParametricSection){
-            normalized(UNIT + multiply(alpha, a), a0), normalized(-2 * cosine, a0),
-            normalized(UNIT - multiply(alpha, a), a0), normalized(2 * cosine, a0),
-            normalized(-(UNIT - alpha * UNIT / a), a0)};
+        int32_t b0 = normalized(UNIT + multiply(alpha, a), a0);
+        int32_t a1 = normalized(2 * cosine, a0);
+        int32_t a2 = normalized(-(UNIT - alpha * UNIT / a), a0);
+        *section = (ParametricSection){b0, -a1, (int32_t)UNIT - b0 - a2, a1, a2};
     }
     return true;
 }

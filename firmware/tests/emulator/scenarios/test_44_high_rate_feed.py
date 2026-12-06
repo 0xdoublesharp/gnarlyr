@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, main, settings_file
+from echo_image_harness import EchoImageHarness, IDENTITY, fnv1a, main, settings_file
 from echo_emulator.fat_volume import Fat32Volume
 from echo_emulator.playback import Rig
 from echo_emulator.power import DecoderLoad, PowerMeter
@@ -26,7 +26,21 @@ BLOCK_FIRST_OFFSET = 8
 LARGEST_FRAME_OFFSET = 15
 LARGE_BLOCK_INPUT_BYTES = 64 * 1024
 JAZZ = 5
+CUSTOM = 7
+PARAMETRIC = 8
 CROSSFEED_HIGH = 3
+CUSTOM_TEN_BAND = (26, 14, 24, 16, 26, 14, 24, 16, 26, 14)
+AUTOEQ_EIGHT_BAND = (
+    (105, 70, 45, 1, 1),
+    (210, 110, -22, 0, 1),
+    (650, 140, 14, 0, 1),
+    (1800, 180, 28, 0, 1),
+    (3200, 240, -35, 0, 1),
+    (5800, 320, -42, 0, 1),
+    (8500, 200, 20, 0, 1),
+    (10000, 70, -15, 2, 1),
+)
+AUTOEQ_PREAMP_TENTHS = -48
 FADED = "0.063*min(1,12.5*min(mod(t,2),2-mod(t,2)))*sin(2*PI*mod(t,2)*%s)"
 SWEEP = FADED % "(440+450*mod(t,2))"
 LEFT = FADED % "if(lt(mod(t,4),2),440,220+450*mod(t,2))"
@@ -116,13 +130,30 @@ class EchoImageTest(EchoImageHarness):
     except the shorter last one, so core 1 reads each frame while core 0 is still writing it.
     """
 
-    def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0):
+    def parametric_eight_band(self):
+        record = bytearray(84)
+        struct.pack_into("<BBh", record, 0, len(AUTOEQ_EIGHT_BAND), 0, AUTOEQ_PREAMP_TENTHS)
+        for index, entry in enumerate(AUTOEQ_EIGHT_BAND):
+            struct.pack_into("<HHhBB", record, 4 + 8 * index, *entry)
+        payload = bytes((1, 0, 0, 0)) + record + record + bytes(7 * 84) + bytes(9 * 9)
+        header = struct.pack("<4sHHIIII", b"PEQF", 1, 0, 1, len(payload), fnv1a(payload), 0)
+        header += struct.pack("<I", fnv1a(header))
+        return header + bytes(512 - len(header)) + payload + bytes(3072 - 512 - len(payload))
+
+    def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0, gains=None,
+              parametric=None):
         volume = Fat32Volume()
         self.encoded = encode(media, sound)
         volume.add_file(*self.encoded)
         volume.add_directory(IDENTITY.data_directory)
-        volume.add_file("settings.bin", settings_file(0, 4096, b18=preset),
+        fields = {"b18": preset}
+        if gains is not None:
+            for index, value in enumerate(gains):
+                fields["b%d" % (28 + index)] = value
+        volume.add_file("settings.bin", settings_file(0, 4096, **fields),
                         directory=IDENTITY.data_directory)
+        if parametric is not None:
+            volume.add_file("parametric.bin", parametric, directory=IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
                   module_elfs=self.module_elfs)
         if media is not WAV:
@@ -170,6 +201,14 @@ class EchoImageTest(EchoImageHarness):
 
     def test_equalized_192_khz_flac_is_ready_in_time_with_the_screen_on(self):
         self.assert_ready_early(self.start(flac(16384), preset=JAZZ), dark=False)
+
+    def test_eight_band_parametric_192_khz_flac_is_ready_in_time_with_the_screen_on(self):
+        rig = self.start(flac(16384), preset=PARAMETRIC, parametric=self.parametric_eight_band())
+        self.assert_ready_early(rig, dark=False)
+
+    def test_ten_band_custom_192_khz_flac_is_ready_in_time_with_the_screen_on(self):
+        rig = self.start(flac(16384), preset=CUSTOM, gains=CUSTOM_TEN_BAND)
+        self.assert_ready_early(rig, dark=False)
 
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)
