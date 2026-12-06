@@ -96,6 +96,9 @@ enum {
     I2S_CLEAR_MS = 2,
     ACODEC_SETTLE_MS = 5,
     FADE_STEP_US = 2000,
+    MUTE_SETTLE_US = 3000,
+    UNMUTE_SETTLE_US = 1000,
+    ANALOG_SETTLE_US = 6000,
     FADE_IN_FLOOR = 80,
     VOLUME_RETRY_MS = 250,
     SOC_AUDIO_STOP_GATES = 6
@@ -532,7 +535,11 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
 CORE_COLD static void stop_audio_path(void)
 {
     uint32_t started = hal_clock_microseconds();
+    bool was_up = dac_up;
     dac_up = false;
+    if (was_up) {
+        register_write(I2S_XFER, 1);
+    }
     dac_output_off(&BUS, eq_result != DAC_EQ_OFF);
     board_dac_diagnostics.stop_us = hal_clock_microseconds() - started;
     reset_chip_volume();
@@ -575,7 +582,7 @@ void dac_path_set_fade_service(void (*service)(void))
     fade_service = service;
 }
 
-static void wait_serving(uint32_t microseconds)
+__attribute__((noinline)) static void wait_serving(uint32_t microseconds)
 {
     uint32_t start = hal_clock_microseconds();
     do {
@@ -636,6 +643,7 @@ CORE_COLD void dac_path_set_muted(bool mute)
     output_blocked = false;
     if (mute) {
         fade_to(DAC_VOLUME_MUTED);
+        wait_serving(MUTE_SETTLE_US);
         dac_set_muted(&BUS, true, DAC_VOLUME_MUTED);
         return;
     }
@@ -663,6 +671,7 @@ CORE_COLD void dac_path_set_muted(bool mute)
         }
         dac_set_pin(NULL, DAC_PIN_MUTE, false);
     }
+    wait_serving(UNMUTE_SETTLE_US);
     fade_to(target);
 }
 
@@ -671,12 +680,6 @@ CORE_COLD void dac_path_stream_quiet(void)
     muted = true;
     reset_chip_volume();
     dac_set_muted(&BUS, true, DAC_VOLUME_MUTED);
-}
-
-CORE_COLD void dac_path_fade_out(void)
-{
-    muted = true;
-    fade_to(DAC_VOLUME_MUTED);
 }
 
 CORE_COLD static void apply_live_volume(uint8_t value)
@@ -730,6 +733,7 @@ CORE_COLD static bool set_analog(DacAnalog next, void (*refresh_volume)(void))
         refresh_volume();
     }
     if (live && !was_muted) {
+        wait_serving(ANALOG_SETTLE_US);
         dac_path_set_muted(false);
     }
     return true;

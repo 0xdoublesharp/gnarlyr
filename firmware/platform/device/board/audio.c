@@ -475,35 +475,28 @@ static void sample_output_underrun(void)
     }
 }
 
-static void end_transfer(bool restarting)
+static void quiet_transfer(bool keep_clock)
 {
     if (!transferring) {
         return;
     }
-    if (restarting) {
-        dac_path_fade_out();
-    } else {
-        dac_path_set_muted(true);
-    }
+    dac_path_set_muted(true);
     sample_output_underrun();
-    dac_path_stop_transfer();
+    if (!keep_clock) {
+        dac_path_stop_transfer();
+    }
     dmac_stop();
     transferring = false;
 }
 
 static void stop_transfer(void)
 {
-    end_transfer(false);
-}
-
-static void restart_transfer(void)
-{
-    end_transfer(true);
+    quiet_transfer(false);
 }
 
 CORE_COLD static void stop_path(void)
 {
-    stop_transfer();
+    quiet_transfer(path_up || dac_path_is_up());
     if (path_up || dac_path_is_up()) {
         dac_path_stop();
         path_up = false;
@@ -664,7 +657,7 @@ CORE_SEAM CORE_COLD bool hal_audio_play(const HalAudioTrack *track, uint32_t off
     ensure_engine();
     ensure_audio_clock();
     stop_tone();
-    restart_transfer();
+    stop_transfer();
     AudioEngineTrack request = engine_track(track);
     if (!audio_engine_play(&engine, &request, offset_ms)) {
         return false;
@@ -732,7 +725,7 @@ CORE_COLD void hal_audio_resume(void)
 CORE_COLD static void seek_at_audio_clock(uint32_t position_ms, bool paused)
 {
     uint32_t token = engine.segments[0].token;
-    restart_transfer();
+    stop_transfer();
     restart_output(audio_engine_seek_on(&engine, token, position_ms), paused);
 }
 
@@ -963,7 +956,7 @@ static void change_rate(void)
         return;
     }
     bool paused = engine.state == AUDIO_ENGINE_PAUSED;
-    restart_transfer();
+    stop_transfer();
     audio_engine_restart(&engine);
     restart_output(true, paused);
 }
@@ -1411,7 +1404,7 @@ CORE_SEAM CORE_COLD bool board_audio_bluetooth_start(void)
         return false;
     }
     uint32_t position = hal_audio_status().position_ms;
-    restart_transfer();
+    stop_transfer();
     eq_pending = true;
     clear_ring();
     if (!audio_engine_seek(&engine, position)) {
