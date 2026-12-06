@@ -105,6 +105,7 @@ enum {
     SETTINGS_CLIPPING_INDEX = 7,
     SETTINGS_START_INDEX = 40,
     SETTINGS_RESCAN_INDEX = 112,
+    SETTINGS_BUILD_COVERS_INDEX = 113,
     SETTINGS_USB_MODE_INDEX = 81,
     SETTINGS_THEME_INDEX = 34,
     SETTINGS_STATUS_BAR_INDEX = 38,
@@ -6374,6 +6375,53 @@ static void a_rescan_rebuilds_the_covers_file_once_the_player_is_idle(void)
     CHECK(fake_hal_covers_writes() > 0);
 }
 
+static void settings_build_covers_runs_on_demand_and_reports_ready(void)
+{
+    start_app_with_library();
+    int before = fake_hal_covers_writes();
+    open_setting(SETTINGS_BUILD_COVERS_INDEX);
+    step();
+    CHECK(fake_hal_covers_writes() > before);
+    CHECK(app_toast_text() != NULL);
+    CHECK(app_toast_text() != NULL && strncmp(app_toast_text(), "Covers ready:", 13) == 0);
+}
+
+static void background_covers_run_on_dark_charge_screen_and_in_standby(void)
+{
+    start_app_with_library();
+    const uint8_t pending[8] = {'D', 'S', 'S', 'G', 0, 1, 0, 1};
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, pending, sizeof pending));
+    Settings chosen = settings_defaults();
+    chosen.standby_enabled = true;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&chosen, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    restart_app();
+    step();
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    int covers = fake_hal_covers_writes();
+    now_ms += 4000;
+    step();
+    CHECK(fake_hal_covers_writes() > covers);
+    CHECK_EQUAL(0, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, pending, sizeof pending));
+    fake_hal_set_cable(true);
+    fake_hal_set_battery((HalBattery){
+        .known = true, .percent = 64, .millivolts = 3900, .usb_power = true, .charging = true});
+    restart_app();
+    step();
+    hold_power();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    int charge_covers = fake_hal_covers_writes();
+    wait_ms(DEFAULT_TIMEOUT_MS + 4000);
+    CHECK(!fake_hal_display_on());
+    CHECK(fake_hal_covers_writes() > charge_covers);
+    CHECK_EQUAL(0, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+}
+
 static void a_rescan_keeps_the_stall_watch_fed(void)
 {
     start_app_with_library();
@@ -7278,7 +7326,8 @@ static void check_now_playing_shows(const StyleSwitches *switches)
     CHECK(title_is("Now Playing"));
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(style, settings_now_playing_style(&settings));
-    CHECK_EQUAL(style == NOW_PLAYING_COVER ? SCREEN_MODULE_PLAYING : SCREEN_MODULE_STAGE,
+    CHECK_EQUAL(settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
+                                                       : SCREEN_MODULE_PLAYING,
                 (int)fake_hal_loaded_module());
     CHECK(!text_shown("C60"));
     CHECK_EQUAL(style == NOW_PLAYING_VU, text_shown("R"));
@@ -7302,7 +7351,8 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
     }
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing style"));
-    move_down(((int)style - (int)switches->shown + 4) % 4);
+    move_down(((int)style - (int)switches->shown + NOW_PLAYING_STYLE_COUNT) %
+              NOW_PLAYING_STYLE_COUNT);
     tap(KEY_PLAY);
     switches->shown = style;
     wait_ms(100);
@@ -7324,8 +7374,8 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
 static void switch_every_style_pair(void)
 {
     StyleSwitches switches = style_switches_begin();
-    for (int from = 0; from < 4; from++) {
-        for (int to = 0; to < 4; to++) {
+    for (int from = 0; from < NOW_PLAYING_STYLE_COUNT; from++) {
+        for (int to = 0; to < NOW_PLAYING_STYLE_COUNT; to++) {
             if (from == to) {
                 continue;
             }
@@ -10626,6 +10676,8 @@ int main(void)
         TEST_CASE(a_rescan_of_an_empty_card_writes_an_empty_library),
         TEST_CASE(a_rescan_keeps_the_stall_watch_fed),
         TEST_CASE(a_rescan_rebuilds_the_covers_file_once_the_player_is_idle),
+        TEST_CASE(settings_build_covers_runs_on_demand_and_reports_ready),
+        TEST_CASE(background_covers_run_on_dark_charge_screen_and_in_standby),
         TEST_CASE(background_covers_wait_while_music_plays_or_is_briefly_paused),
         TEST_CASE(a_requested_rescan_of_unchanged_music_says_the_library_is_up_to_date),
         TEST_CASE(a_requested_rescan_after_a_cut_short_scan_rebuilds_the_library),

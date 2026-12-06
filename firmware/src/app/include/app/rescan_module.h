@@ -24,7 +24,8 @@ typedef struct RescanModuleEntry {
     uint32_t magic;
     RescanOutcome (*run)(uint32_t capacity, HalFile scratch, RescanProgress progress,
                          uint32_t stops);
-    RescanOutcome (*covers)(uint32_t stops, uint32_t first_album);
+    RescanOutcome (*covers)(uint32_t stops, uint32_t first_album,
+                            void (*progress)(uint32_t done, uint32_t total));
 } RescanModuleEntry;
 
 extern const RescanModuleEntry RESCAN_MODULE_ENTRY;

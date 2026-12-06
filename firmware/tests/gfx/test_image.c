@@ -390,6 +390,51 @@ static void a_reflection_stays_inside_the_clip(void)
     CHECK_EQUAL(0x3000, canvas_pixel_at(&canvas, 3, 4));
 }
 
+static void bicubic_cover_preserves_solids_corners_and_matches_clipped_strips(void)
+{
+    Color solid[16];
+    for (int index = 0; index < 16; index++) {
+        solid[index] = COLOR_RGB(140, 92, 204);
+    }
+    Image flat_image = {.pixels = solid, .width = 4, .height = 4};
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    image_draw_cover_bicubic(&canvas, flat_image, (Rect){1, 1, 12, 8});
+    for (int y = 1; y < 9; y++) {
+        for (int x = 1; x < 13; x++) {
+            CHECK_EQUAL(solid[0], canvas_pixel_at(&canvas, x, y));
+        }
+    }
+    Color pattern[16] = {
+        COLOR_RGB(255, 0, 0),     COLOR_RGB(200, 40, 0),   COLOR_RGB(40, 200, 0),
+        COLOR_RGB(0, 255, 0),     COLOR_RGB(180, 0, 60),   COLOR_RGB(120, 120, 120),
+        COLOR_RGB(80, 160, 80),   COLOR_RGB(0, 180, 120),  COLOR_RGB(60, 0, 180),
+        COLOR_RGB(90, 90, 200),   COLOR_RGB(40, 120, 220), COLOR_RGB(0, 80, 255),
+        COLOR_RGB(0, 0, 255),     COLOR_RGB(80, 0, 220),   COLOR_RGB(160, 80, 200),
+        COLOR_RGB(255, 255, 255),
+    };
+    Image grid = {.pixels = pattern, .width = 4, .height = 4};
+    Canvas full = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    image_draw_cover_bicubic(&full, grid, (Rect){0, 0, WIDTH, HEIGHT});
+    CHECK_EQUAL(pattern[0], canvas_pixel_at(&full, 0, 0));
+    CHECK_EQUAL(pattern[3], canvas_pixel_at(&full, WIDTH - 1, 0));
+    CHECK_EQUAL(pattern[12], canvas_pixel_at(&full, 0, HEIGHT - 1));
+    CHECK_EQUAL(pattern[15], canvas_pixel_at(&full, WIDTH - 1, HEIGHT - 1));
+    Color reference[WIDTH * HEIGHT];
+    for (int index = 0; index < WIDTH * HEIGHT; index++) {
+        reference[index] = pixels[index];
+    }
+    for (int strip_y = 0; strip_y < HEIGHT; strip_y += 3) {
+        int strip_h = strip_y + 3 <= HEIGHT ? 3 : HEIGHT - strip_y;
+        Canvas strip = make_canvas((Rect){0, strip_y, WIDTH, strip_h});
+        image_draw_cover_bicubic(&strip, grid, (Rect){0, 0, WIDTH, HEIGHT});
+        for (int y = strip_y; y < strip_y + strip_h; y++) {
+            for (int x = 0; x < WIDTH; x++) {
+                CHECK_EQUAL(reference[y * WIDTH + x], canvas_pixel_at(&strip, x, y));
+            }
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -401,6 +446,7 @@ int main(void)
         TEST_CASE(smooth_scaling_preserves_native_pixels_and_handles_empty_quads),
         TEST_CASE(smooth_scaling_blends_rows_and_applies_light),
         TEST_CASE(clipped_smooth_perspective_matches_the_full_render),
+        TEST_CASE(bicubic_cover_preserves_solids_corners_and_matches_clipped_strips),
         TEST_CASE(every_pixel_comes_from_its_source_pixel),
         TEST_CASE(drawing_stays_inside_the_clip),
         TEST_CASE(a_quad_can_be_filled_with_a_color),

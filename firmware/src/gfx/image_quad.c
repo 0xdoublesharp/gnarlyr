@@ -170,6 +170,102 @@ void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad, QuadLight li
     }
 }
 
+static void cubic_weights(int fraction, int weights[4])
+{
+    int square = (fraction * fraction + SMOOTH_ONE / 2) >> SMOOTH_SHIFT;
+    int cube = (square * fraction + SMOOTH_ONE / 2) >> SMOOTH_SHIFT;
+    weights[0] = (-fraction + 2 * square - cube) >> 1;
+    weights[2] = (fraction + 4 * square - 3 * cube) >> 1;
+    weights[3] = (-square + cube) >> 1;
+    weights[1] = SMOOTH_ONE - weights[0] - weights[2] - weights[3];
+}
+
+static int clamp_channel(int value, int limit)
+{
+    return value < 0 ? 0 : value > limit ? limit : value;
+}
+
+static void cubic_row_sample(const Image *image, int row, const int xs[4], const int wx[4],
+                             int16_t out[3])
+{
+    const Color *line = image->pixels + row * image->width;
+    int red = 0;
+    int green = 0;
+    int blue = 0;
+    for (int tap = 0; tap < 4; tap++) {
+        Color sample = line[xs[tap]];
+        int weight = wx[tap];
+        red += weight * (int)((sample >> 11) & 31u);
+        green += weight * (int)((sample >> 5) & 63u);
+        blue += weight * (int)(sample & 31u);
+    }
+    out[0] = (int16_t)((red + 8) >> 4);
+    out[1] = (int16_t)((green + 8) >> 4);
+    out[2] = (int16_t)((blue + 8) >> 4);
+}
+
+static void draw_cubic_column(Canvas *canvas, const Image *image, Rect area, Rect visible, int x)
+{
+    int sx = smooth_coordinate(x - area.x, image->width, area.width);
+    int ix = sx >> SMOOTH_SHIFT;
+    int last_x = image->width - 1;
+    int xs[4] = {image_max(ix - 1, 0), ix, image_min(ix + 1, last_x), image_min(ix + 2, last_x)};
+    int wx[4];
+    cubic_weights(sx & SMOOTH_MASK, wx);
+    int cached_y[4] = {-1, -1, -1, -1};
+    int16_t cached_rgb[4][3];
+    int last_y = image->height - 1;
+    int stride = canvas->bounds.width;
+    Color *target = image_pixel_address(canvas, x, visible.y);
+    for (int y = visible.y; y < visible.y + visible.height; y++) {
+        int sy = smooth_coordinate(y - area.y, image->height, area.height);
+        int iy = sy >> SMOOTH_SHIFT;
+        int ys[4] = {image_max(iy - 1, 0), iy, image_min(iy + 1, last_y),
+                     image_min(iy + 2, last_y)};
+        int wy[4];
+        cubic_weights(sy & SMOOTH_MASK, wy);
+        int red = 0;
+        int green = 0;
+        int blue = 0;
+        for (int tap = 0; tap < 4; tap++) {
+            int row = ys[tap];
+            int slot = row & 3;
+            if (cached_y[slot] != row) {
+                cubic_row_sample(image, row, xs, wx, cached_rgb[slot]);
+                cached_y[slot] = row;
+            }
+            int weight = wy[tap];
+            red += weight * cached_rgb[slot][0];
+            green += weight * cached_rgb[slot][1];
+            blue += weight * cached_rgb[slot][2];
+        }
+        int r = clamp_channel((red + 2048) >> 12, 31);
+        int g = clamp_channel((green + 2048) >> 12, 63);
+        int b = clamp_channel((blue + 2048) >> 12, 31);
+        *target = (Color)(r << 11 | g << 5 | b);
+        target += stride;
+    }
+}
+
+void image_draw_cover_bicubic(Canvas *canvas, Image image, Rect area)
+{
+    if (image.width <= 0 || image.height <= 0 || area.width <= 0 || area.height <= 0) {
+        return;
+    }
+    if (area.width == image.width && area.height == image.height) {
+        Quad native = {area.x, area.width, area.y, area.height, area.y, area.height};
+        image_draw_quad(canvas, image, native);
+        return;
+    }
+    Rect visible = rect_intersection(canvas->clip, area);
+    if (rect_is_empty(visible)) {
+        return;
+    }
+    for (int x = visible.x; x < visible.x + visible.width; x++) {
+        draw_cubic_column(canvas, &image, area, visible, x);
+    }
+}
+
 void image_fill_quad(Canvas *canvas, Quad quad, Color color)
 {
     int first = 0;

@@ -53,6 +53,7 @@ typedef struct RescanFiles {
     HalFile covers;
     HalFile scratch;
     RescanProgress progress;
+    void (*cover_progress)(uint32_t done, uint32_t total);
     uint32_t first_album;
     bool combined;
     bool at_root;
@@ -269,7 +270,16 @@ static bool cable_at_start;
 static bool covers_interrupted(void *context)
 {
     (void)context;
-    return hal_input_waiting() || (!cable_at_start && hal_power_cable());
+    return hal_input_waiting() || hal_power_cable() != cable_at_start;
+}
+
+static void report_cover(void *context, uint32_t done, uint32_t total)
+{
+    const RescanFiles *files = context;
+    hal_system_keep_alive();
+    if (files->cover_progress != NULL) {
+        files->cover_progress(done, total);
+    }
 }
 
 static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats *stats)
@@ -286,6 +296,7 @@ static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats
         .capacity = files->covers.size,
         .memory = scan->memory,
         .size = scan->size,
+        .progress = {report_cover, files},
         .stop = {covers_interrupted, NULL},
         .first_album = files->first_album,
     };
@@ -391,7 +402,8 @@ static void note_firmware(void)
     }
 }
 
-static RescanOutcome covers_run(uint32_t stops, uint32_t first_album)
+static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
+                                void (*progress)(uint32_t done, uint32_t total))
 {
     RescanOutcome outcome = {.result = SCAN_OK, .cover_result = SCAN_NO_SCRATCH};
     read_guard();
@@ -399,6 +411,8 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album)
     scan_guard_begin(&guard, known ? guard.attempts - 1u : stops);
     save_guard();
     rescan_files.first_album = first_album;
+    rescan_files.cover_progress = progress;
+    rescan_files.combined = false;
     cable_at_start = hal_power_cable();
     uint32_t size = 0;
     ScanJob job = {

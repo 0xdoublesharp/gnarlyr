@@ -30,7 +30,8 @@ enum {
 };
 
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
-                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
+                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM,
+                                        STR_NOW_PLAYING_EDGE_TO_EDGE};
 static const int SUBMENU_ROWS[] = {SLEEP_ROW,      BRIGHTNESS_ROW, EQUALIZER_ROW,
                                    HEADPHONES_ROW, SPEED_ROW,      STYLE_ROW};
 static const char *const SUBMENU_NAMES[] = {"sleep",      "brightness", "equalizer",
@@ -198,9 +199,9 @@ static void a_submenu_marks_and_highlights_the_current_value_on_entry(void)
     settings_action_choose_now_playing(&panel.config.settings, NOW_PLAYING_VU);
     open_values(STYLE_ROW);
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING_STYLE), panel.values.screen.title) == 0);
-    CHECK_EQUAL(4, panel.values.model.count(&panel.values));
+    CHECK_EQUAL(NOW_PLAYING_STYLE_COUNT, panel.values.model.count(&panel.values));
     CHECK_EQUAL(NOW_PLAYING_VU, panel.values.list.selected);
-    for (int value = 0; value < 4; value++) {
+    for (int value = 0; value < NOW_PLAYING_STYLE_COUNT; value++) {
         CHECK(value_label_is(value, i18n_text(STYLE_VALUES[value])));
         CHECK_EQUAL(value == NOW_PLAYING_VU,
                     panel.values.model.detail(&panel.values, value) != NULL);
@@ -588,8 +589,9 @@ static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));
     static const NowPlayingStyle order[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
-                                            NOW_PLAYING_CASSETTE, NOW_PLAYING_COVER};
-    for (int step = 0; step < 4; step++) {
+                                            NOW_PLAYING_EDGE_TO_EDGE, NOW_PLAYING_CASSETTE,
+                                            NOW_PLAYING_COVER};
+    for (int step = 0; step < NOW_PLAYING_STYLE_COUNT; step++) {
         pick(STYLE_ROW, (int)order[step]);
         CHECK_EQUAL(order[step], settings_now_playing_style(&settings.settings));
         CHECK_EQUAL(order[step], saved_style());

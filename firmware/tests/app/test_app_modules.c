@@ -480,10 +480,14 @@ static void quick_settings_swaps_the_now_playing_module_once_per_close(void)
     CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK_EQUAL(loads + 4, fake_hal_module_loads());
+    cycle_style_in_quick_settings(1, false);
+    CHECK_EQUAL(NOW_PLAYING_EDGE_TO_EDGE, saved_style());
+    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(loads + 6, fake_hal_module_loads());
     cycle_style_in_quick_settings(2, false);
     CHECK_EQUAL(NOW_PLAYING_CASSETTE, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 6, fake_hal_module_loads());
+    CHECK_EQUAL(loads + 8, fake_hal_module_loads());
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
 }
 

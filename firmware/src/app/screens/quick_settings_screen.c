@@ -42,7 +42,8 @@ static const StringId REPEAT_VALUES[] = {STR_OFF, STR_REPEAT_MODE_ONE, STR_REPEA
 static const char *const BRIGHTNESS_OPTIONS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
-                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
+                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM,
+                                        STR_NOW_PLAYING_EDGE_TO_EDGE};
 
 static EqualizerBrowser *browser_of(const void *settings)
 {
@@ -178,8 +179,9 @@ static const QuickRow ROWS[] = {
     {STR_LYRICS, STR_LYRICS, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, lyrics), NULL, NULL, NULL,
      NULL, NULL},
     {STR_AB_LOOP, STR_AB_LOOP, QUICK_ACTION, 3, 0, AB_VALUES, NULL, ab_current, NULL, ab_step},
-    {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, 4, 0, STYLE_VALUES, NULL,
-     settings_action_current_now_playing, NULL, settings_action_choose_now_playing},
+    {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0,
+     STYLE_VALUES, NULL, settings_action_current_now_playing, NULL,
+     settings_action_choose_now_playing},
 };
 
 enum {

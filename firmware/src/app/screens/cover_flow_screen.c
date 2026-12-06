@@ -525,7 +525,7 @@ static void draw_cover(const CoverFlowScreen *flow, Canvas *canvas, int position
     Image image;
     if (cover_image(flow, position, &image)) {
         uint32_t started_us = hal_clock_microseconds();
-        if (is_random(flow, position)) {
+        if (is_random(flow, position) || (relative == 0 && quad.width > image.width)) {
             image_draw_quad_smooth(canvas, image, quad, light);
         } else {
             image_draw_quad_lit(canvas, image, quad, light);

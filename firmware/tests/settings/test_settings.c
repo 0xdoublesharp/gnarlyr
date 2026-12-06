@@ -1308,7 +1308,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     base[RETIRED_SKIP_FIELD] = 0x5A;
     base[EXTENSION_FIELD] |= 0xE0;
     base[EXTENSION_FIELD + 15] = 0xA5;
-    base[SECOND_FIELD] |= 0xE0;
+    base[SECOND_FIELD] |= 0xA0;
     base[SECOND_FIELD + 1] |= 0xF8;
     for (int offset = 3; offset < SECOND_SIZE; offset++) {
         base[SECOND_FIELD + offset] = (uint8_t)(0x30 + offset);
@@ -1328,7 +1328,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK_EQUAL(0x5A, saved[RETIRED_SKIP_FIELD]);
     CHECK_EQUAL(0xE0, saved[EXTENSION_FIELD] & 0xE0);
     CHECK_EQUAL(0xA5, saved[EXTENSION_FIELD + 15]);
-    CHECK_EQUAL(0xE0, saved[SECOND_FIELD] & 0xE0);
+    CHECK_EQUAL(0xA0, saved[SECOND_FIELD] & 0xA0);
     CHECK_EQUAL(0xF8, saved[SECOND_FIELD + 1] & 0xF8);
     for (int offset = 3; offset < SECOND_SIZE; offset++) {
         CHECK_EQUAL(0x30 + offset, saved[SECOND_FIELD + offset]);
@@ -1441,6 +1441,7 @@ static void all_four_styles_use_only_their_two_allocated_bits(void)
         settings_encode(&settings, bytes);
         CHECK_EQUAL(0x95 | ((style & 1) << 5), bytes[EXTENSION_FIELD + 13]);
         CHECK_EQUAL((style >> 1) << 7, bytes[EXTENSION_FIELD + 14]);
+        CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
         Settings decoded;
         CHECK(settings_decode(bytes, sizeof bytes, &decoded));
         CHECK_EQUAL(style, settings_now_playing_style(&decoded));
@@ -1448,7 +1449,34 @@ static void all_four_styles_use_only_their_two_allocated_bits(void)
         settings_encode(&decoded, bytes);
         CHECK_EQUAL(0x95, bytes[EXTENSION_FIELD + 13]);
         CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 14]);
+        CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
     }
+}
+
+static void edge_to_edge_now_playing_style_round_trips_and_keeps_older_bits_clear(void)
+{
+    Settings settings = settings_defaults();
+    settings.status_items = 0x95;
+    settings.power_on_flags = 0x10;
+    settings.speech_boost = true;
+    settings_set_now_playing_style(&settings, NOW_PLAYING_EDGE_TO_EDGE);
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    CHECK_EQUAL(0x95, bytes[EXTENSION_FIELD + 13]);
+    CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 14]);
+    CHECK_EQUAL(0x40, bytes[SECOND_FIELD] & 0x40);
+    Settings decoded;
+    CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+    CHECK_EQUAL(NOW_PLAYING_EDGE_TO_EDGE, settings_now_playing_style(&decoded));
+    CHECK(!settings_now_playing_uses_stage(NOW_PLAYING_COVER));
+    CHECK(!settings_now_playing_uses_stage(NOW_PLAYING_EDGE_TO_EDGE));
+    CHECK(settings_now_playing_uses_stage(NOW_PLAYING_CASSETTE));
+    CHECK(settings_now_playing_uses_stage(NOW_PLAYING_VU));
+    CHECK(settings_now_playing_uses_stage(NOW_PLAYING_SPECTRUM));
+    settings_set_now_playing_style(&decoded, NOW_PLAYING_VU);
+    settings_encode(&decoded, bytes);
+    CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
+    CHECK_EQUAL(0x80, bytes[EXTENSION_FIELD + 14]);
 }
 
 static void battery_care_owns_only_e14_bits_three_and_four(void)
@@ -1665,6 +1693,7 @@ int main(void)
         TEST_CASE(safe_start_volume_lowers_a_louder_volume_to_its_level),
         TEST_CASE(safe_start_volume_never_raises_the_volume),
         TEST_CASE(safe_start_volume_off_keeps_the_volume),
+        TEST_CASE(edge_to_edge_now_playing_style_round_trips_and_keeps_older_bits_clear),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

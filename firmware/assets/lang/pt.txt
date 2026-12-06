@@ -155,6 +155,11 @@ STR_POWER_ON = Ligar
 STR_POWER_ON_HOLD = Segurar
 STR_POWER_ON_PRESS = Pressionar
 STR_RESCAN_LIBRARY = Atualizar biblioteca
+STR_BUILD_COVERS = Criar capas
+STR_BUILDING_COVERS = Criando capas
+STR_COVERS_PROGRESS = {0} de {1} álbuns
+STR_COVERS_BUILT = Capas prontas: {0}
+STR_COVERS_PAUSED = Criação pausada
 STR_ABOUT = Sobre
 
 STR_SHUFFLE_SONGS = Faixas
@@ -863,6 +868,7 @@ STR_CASSETTE_SIDE_B = B
 
 STR_NOW_PLAYING_VU = Medidores VU
 STR_NOW_PLAYING_SPECTRUM = Espectro
+STR_NOW_PLAYING_EDGE_TO_EDGE = Borda a borda
 STR_METER_LEFT = L
 STR_METER_RIGHT = R
 STR_SET_CLOCK = Data e hora
