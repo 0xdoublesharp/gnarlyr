@@ -235,11 +235,31 @@ void tag_offer(TagReader *reader, TagField field, const uint8_t *text, uint32_t 
     }
 }
 
+static bool picture_decodable(const TagReader *reader, TagPicture picture)
+{
+    if (picture.kind == TAG_PICTURE_BASE64_FLAC_BLOCK) {
+        return true;
+    }
+    if (picture.kind == TAG_PICTURE_NONE || picture.length < 2) {
+        return false;
+    }
+    uint8_t head[2];
+    if (!tag_read(reader, picture.offset, head, sizeof head)) {
+        return false;
+    }
+    return (head[0] == 0xFF && head[1] == 0xD8) || (head[0] == 0x89 && head[1] == 'P');
+}
+
 void tag_offer_picture(TagReader *reader, TagPicture picture)
 {
-    TagPicture *current = &reader->tags->picture;
-    if (current->kind == TAG_PICTURE_NONE || (picture.front && !current->front)) {
-        *current = picture;
+    if (picture.kind == TAG_PICTURE_NONE || picture.length == 0) {
+        return;
+    }
+    uint8_t rank =
+        (uint8_t)((picture_decodable(reader, picture) ? 2u : 0u) + (picture.front ? 1u : 0u) + 1u);
+    if (rank > reader->picture_rank) {
+        reader->tags->picture = picture;
+        reader->picture_rank = rank;
     }
 }
 

@@ -114,7 +114,8 @@
             __CPROVER_requires(reader->source.context == NULL && FORMAL_TAGS_GOOD(reader))         \
                 __CPROVER_requires(__CPROVER_is_fresh(tag_size, sizeof(uint32_t)))                 \
                     __CPROVER_assigns(*tag_size, reader->source, reader->unsync, reader->present,  \
-                                      reader->replay_gain, __CPROVER_object_whole(reader->tags))   \
+                                      reader->replay_gain, reader->picture_rank,                   \
+                                      __CPROVER_object_whole(reader->tags))                        \
                         __CPROVER_ensures(reader->source.read == formal_card_read &&               \
                                           reader->unsync == NULL) FORMAL_TAG_READER_KEPT(reader)
 

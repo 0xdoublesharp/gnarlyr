@@ -1195,8 +1195,11 @@
           "read_picture_frame",
           "offer_picture_frame",
           "read_through",
+          "picture_signature_at",
+          "mime_is_link",
           "tag_unsync_start",
-          "tag_offer_picture"
+          "tag_offer_picture",
+          "picture_decodable"
         ],
         "unwind": 2,
         "timeout": 1200,
@@ -1363,6 +1366,7 @@
         "targets": [
           "read_frames",
           "frame_size_of",
+          "v24_boundary_rank",
           "usable_frame",
           "bytes_synchsafe",
           "synchsafe_bytes"
@@ -1804,6 +1808,7 @@
         "enforce": "tags_read_flac",
         "replace": [
           "tags_skip_id3v2",
+          "tags_read_id3v2",
           "tag_read",
           "tags_read_vorbis_comment",
           "read_flac_picture",

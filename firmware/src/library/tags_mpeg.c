@@ -222,8 +222,13 @@ static uint64_t joined_samples(const TagReader *reader, const MpegFrame *frame)
 
 bool tags_read_mp3(TagReader *reader)
 {
+    uint32_t offset = 0;
     uint32_t tag_size = 0;
-    tags_read_id3v2(reader, 0, &tag_size);
+    for (int headers = 0; headers < 8 && offset < reader->size &&
+                          tags_read_id3v2(reader, offset, &tag_size) && tag_size > 0;
+         headers++) {
+        offset += tag_size;
+    }
     tags_read_apev2(reader);
     tags_read_id3v1(reader);
     MpegFrame frame;

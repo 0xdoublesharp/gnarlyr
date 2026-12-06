@@ -15,7 +15,8 @@
     __CPROVER_requires(__CPROVER_is_fresh(atom, sizeof(Mp4Atom)) && FORMAL_MP4_ATOM(atom, reader))
 
 #define FORMAL_MP4_FRAME(reader)                                                                   \
-    (reader)->present, (reader)->replay_gain, __CPROVER_object_whole((reader)->tags)
+    (reader)->present, (reader)->replay_gain, (reader)->picture_rank,                              \
+        __CPROVER_object_whole((reader)->tags)
 
 #define FORMAL_CONTRACT_tags_mp4_read_atom                                                         \
     FORMAL_MP4_READER(reader)                                                                      \

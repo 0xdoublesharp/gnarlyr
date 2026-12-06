@@ -48,7 +48,8 @@
                       FORMAL_SOURCE_BY_CONTEXT(reader))
 
 #define FORMAL_TAG_READER_FRAME(reader)                                                            \
-    (reader)->present, (reader)->replay_gain, __CPROVER_object_whole((reader)->tags),              \
+    (reader)->present, (reader)->replay_gain, (reader)->picture_rank,                              \
+        __CPROVER_object_whole((reader)->tags),                                                    \
         __CPROVER_object_upto((reader)->source.context, sizeof(TagUnsync))
 
 #define FORMAL_TAG_READER_KEPT(reader)                                                             \
