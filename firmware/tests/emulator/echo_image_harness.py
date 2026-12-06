@@ -655,6 +655,7 @@ class EchoImageHarness(unittest.TestCase):
 
     def install_audio_path(self, session):
         from echo_emulator.audio import AudioPath
+        session.machine.balanced_plugged = True
         AudioPath(session.machine)
 
     def dac_session(self, volume=None):

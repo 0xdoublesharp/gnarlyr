@@ -58,7 +58,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
         self.call_firmware(machine, "dac_path_guard", 0)
         self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
-        for plugged in (True, False):
+        for plugged in (False, True):
             machine.balanced_plugged = plugged
             self.assertEqual(0, self.call_firmware(machine, "board_jack_poll"))
             self.assertEqual(1, self.call_firmware(machine, "board_jack_settling"))
@@ -66,10 +66,37 @@ class EchoImageTest(EchoImageHarness):
             for sample in range(6):
                 self.assertEqual(int(sample == 5), self.call_firmware(machine, "board_jack_poll"))
                 self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
-            self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
             if plugged:
+                for _ in range(23):
+                    self.assertEqual(1, self.call_firmware(machine, "board_jack_settling"))
+                    self.assertEqual(0, self.call_firmware(machine, "board_jack_poll"))
+                    self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
+                self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
                 self.call_firmware(machine, "dac_path_guard", 0)
                 self.assertEqual(target, rig.audio.volumes[-1][1])
+            else:
+                self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
+        self.assert_healthy(rig.session)
+
+    def test_unplugged_boot_stays_muted_and_insertion_holds_guard_until_seated(self):
+        from echo_image_harness import GPIO_DATA
+        rig = self.playback_rig(prepare=lambda machine: setattr(machine, "balanced_plugged", False))
+        machine = rig.machine
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(200)
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        self.assertTrue(all(value == DAC_MUTED for _, value in rig.audio.volumes), rig.audio.volumes)
+        machine.balanced_plugged = True
+        rig.run_for(150)
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        rig.run_for(250)
+        self.assertEqual(0, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        self.assertEqual(0, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
         self.assert_healthy(rig.session)
 
     def test_m4b_files_outside_named_folders_are_on_the_audiobook_shelf(self):
