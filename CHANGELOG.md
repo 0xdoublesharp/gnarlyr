@@ -58,7 +58,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Leaving Export plays.** Menu or a long Back while Export plays is writing deletes the incomplete `/.scrobbler.log`, as Back does.
 - **Two-sided mixtapes and Up Next.** While a two-sided mixtape is loaded, **Play next**, **Add to Up Next** and **Edit Up Next** say “Not available for two-sided mixtapes” instead of “Queue changed; try again”, or “Couldn't save queue” in Track info.
 
-## [1.0.0-rc.2] - Unreleased
+## [1.0.0-rc.2] - 2026-12-07
 
 - **4.4 mm volume and gain.** The 4.4 mm jack is now 5 dB louder at the same volume number, so turn the volume down before your first listen on it. The same goes for 3.5 mm if **Output** was set to 4.4 mm. Safe start volume and headphone ceilings also allow 5 dB more. Switching gain now keeps the loudness about the same in both directions: the music and USB DAC volumes go down when the gain goes up, and come back up when it goes down. The USB DAC menu shows the new volume right away.
 - **Parametric EQ and Sound shaping level.** Music now plays about as loud as the sound allows without clipping. Earlier builds lowered it much more than needed when several filters were on, and were silent at 176.4 and 192 kHz. A typical AutoEQ profile is about 5 dB louder at 44.1 kHz at the same volume number and some are far more, so turn the volume down before your first listen.
@@ -113,7 +113,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Leaving Export plays.** Menu or a long Back while Export plays is writing deletes the incomplete `/.scrobbler.log`, as Back does.
 - **Two-sided mixtapes and Up Next.** While a two-sided mixtape is loaded, **Play next**, **Add to Up Next** and **Edit Up Next** say “Not available for two-sided mixtapes” instead of “Queue changed; try again”, or “Couldn't save queue” in Track info.
 
-## [1.0.0-rc.1] - Unreleased
+## [1.0.0-rc.1] - 2026-12-03
 
 - **Safe USB eject from the player.** Hold Back to ask Companion on macOS to eject the card and internal drive. The Echo waits up to 15 seconds and returns to USB mode after both drives are safely ejected. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
 - **USB power and battery display.** Saving an unrelated setting keeps the temporary **Run from USB power** choice. While charging is off, the plug icon replaces the battery percentage. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
