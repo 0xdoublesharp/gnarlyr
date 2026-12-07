@@ -158,6 +158,22 @@ static void queued_tracks_add_no_gap_or_extra_output_frames(void)
     m4a_file_free(&file);
 }
 
+static void large_packets_set_refill_level_above_half_ring(void)
+{
+    file = m4a_file_load("wma/v2mslimit.wma");
+    CHECK(file.size > 0);
+    setup();
+    source.fill_budget = WMA_RING_BYTES;
+    AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_WMA);
+    AudioTrackInfo track;
+    CHECK(audio.open(audio.context, "limit.wma", 0, &track));
+    CHECK(source.refill_level > WMA_RING_BYTES / 2);
+    CHECK_EQUAL(16388u, source.refill_level);
+    audio.close(audio.context);
+    decode_at(0, 20480);
+    m4a_file_free(&file);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -165,6 +181,7 @@ int main(void)
         TEST_CASE(real_ring_streaming_and_seek_pre_roll_keep_exact_positions_and_lengths),
         TEST_CASE(microsoft_packets_stream_through_the_real_ring_with_exact_positions_and_lengths),
         TEST_CASE(a_storage_failure_is_not_reported_as_clean_end),
+        TEST_CASE(large_packets_set_refill_level_above_half_ring),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

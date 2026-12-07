@@ -126,16 +126,30 @@ void core1_stream_clock(StreamRegion region, uint32_t mhz)
     }
 }
 
+static void copy_bytes(uint8_t *out, const volatile uint8_t *source, uint32_t length)
+{
+    const uint8_t *in = (const uint8_t *)(uintptr_t)source;
+    uint32_t index = 0;
+    while (index + sizeof(uint32_t) <= length) {
+        uint32_t word;
+        __builtin_memcpy(&word, in + index, sizeof word);
+        __builtin_memcpy(out + index, &word, sizeof word);
+        index += sizeof word;
+    }
+    while (index < length) {
+        out[index] = in[index];
+        index++;
+    }
+}
+
 static void copy_from_ring(const StreamRegion *region, uint32_t position, uint8_t *out,
                            uint32_t length)
 {
     uint32_t first = position % region->ring_bytes;
     uint32_t part = core1_smaller(length, region->ring_bytes - first);
-    for (uint32_t index = 0; index < part; index++) {
-        out[index] = region->ring[first + index];
-    }
-    for (uint32_t index = part; index < length; index++) {
-        out[index] = region->ring[index - part];
+    copy_bytes(out, region->ring + first, part);
+    if (part < length) {
+        copy_bytes(out + part, region->ring, length - part);
     }
 }
 

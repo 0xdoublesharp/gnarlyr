@@ -111,7 +111,7 @@ static void start_with_budget(uint32_t budget)
                       (FlacFileOpener){.open = open_file, .close = close_file, .context = NULL},
                       &unused_decoder, budget);
     region.ring_bytes = M4A_RING_BYTES;
-    core1_stream_init(&stream, region, core1_m4a_decoder(&core1_m4a));
+    core1_stream_init(&stream, region, core1_m4a_decoder(&core1_m4a, region));
     source.m4a = &m4a;
     interface = core1_source_interface(&source, CORE1_FORMAT_M4A);
 }
@@ -369,7 +369,7 @@ static void truncated_virtual_records_fail_instead_of_waiting_forever(void)
     for (uint32_t length = 0; length <= sizeof bytes; length++) {
         M4aFile file = {.bytes = bytes, .size = length};
         Core1M4a context;
-        Core1Decoder decoder = core1_m4a_decoder(&context);
+        Core1Decoder decoder = core1_m4a_decoder(&context, (StreamRegion){0});
         core1_heap_init(heap, sizeof heap);
         decoder.start(decoder.context, m4a_file_input(&file), (FlacInfo){0}, 0, NULL);
         Core1Block block = {0};
@@ -406,6 +406,50 @@ static void the_aac_decoder_rejects_short_frames(void)
     CHECK(!aac_decoder_start(&decoder, short_frame, sizeof short_frame));
 }
 
+static uint32_t requested_clock_mhz;
+
+static void record_requested_clock(uint32_t mhz)
+{
+    requested_clock_mhz = mhz;
+}
+
+static void high_rate_m4a_requests_200_mhz_while_48k_keeps_100_mhz(void)
+{
+    Core1M4a context;
+    Core1Decoder decoder =
+        core1_m4a_decoder(&context, (StreamRegion){.request_clock = record_requested_clock});
+    core1_heap_init(heap, sizeof heap);
+
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 48000}, 0, NULL);
+    CHECK_EQUAL(100u, requested_clock_mhz);
+
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 96000}, 0, NULL);
+    CHECK_EQUAL(200u, requested_clock_mhz);
+
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 192000}, 0, NULL);
+    CHECK_EQUAL(200u, requested_clock_mhz);
+}
+
+static void m4a_releases_fetched_packet_before_decoding(void)
+{
+    uint8_t bytes[] = {
+        3, 0, 0, 0, MP4_CODEC_AAC, 0x12, 0x10, 4, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+    };
+    M4aFile file = {.bytes = bytes, .size = sizeof bytes};
+    StreamControl local = {.generation = 7, .start_offset = 100};
+    Core1M4a context;
+    Core1Decoder decoder = core1_m4a_decoder(&context, (StreamRegion){.control = &local});
+    core1_heap_init(heap, sizeof heap);
+    decoder.start(decoder.context, m4a_file_input(&file), (FlacInfo){.sample_rate = 44100}, 0,
+                  NULL);
+    Core1Block block = {0};
+    CHECK_EQUAL(CORE1_FAILED, decoder.decode(decoder.context, &block));
+    CHECK_EQUAL(100u + sizeof bytes, local.released);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -413,6 +457,8 @@ int main(void)
         TEST_CASE(the_aac_decoder_rejects_missing_audio_specific_config),
         TEST_CASE(the_aac_decoder_rejects_a_truncated_core_coder_dependency),
         TEST_CASE(the_aac_decoder_rejects_short_frames),
+        TEST_CASE(high_rate_m4a_requests_200_mhz_while_48k_keeps_100_mhz),
+        TEST_CASE(m4a_releases_fetched_packet_before_decoding),
         TEST_CASE(an_aac_file_streams_through_core_1_like_the_reference_decoder),
         TEST_CASE(an_alac_file_streams_through_core_1_bit_exactly),
         TEST_CASE(a_slow_feed_starves_core_1_without_losing_samples),

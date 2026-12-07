@@ -40,7 +40,7 @@ static Core1DecodeResult decode_with_accel(void *context, Core1Block *block)
 
 static Core1Decoder configure_decoder(StreamRegion region)
 {
-    Core1Decoder decoder = core1_m4a_decoder(&m4a);
+    Core1Decoder decoder = core1_m4a_decoder(&m4a, region);
     alac_accel_start(&accel, &ACCEL_BUS, region.samples[0][1], region.samples[0][0]);
     AlacLpcHook hook = alac_accel_hook(&accel);
     if (hook.restore != NULL) {
@@ -62,6 +62,7 @@ void core1_main(void)
         return;
     }
     StreamRegion region = core1_region_m4a();
+    region.request_clock = core1_request_clock;
     core1_stream_init(&stream, region, configure_decoder(region));
     core1_idle_start();
     core1_serve(&stream);
