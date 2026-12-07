@@ -639,6 +639,9 @@ static void copy_until_limit(AudioEngine *engine)
             consume_input(engine, frames);
         }
     }
+    if (engine->pending_frames == 0) {
+        release_frame(engine);
+    }
     process_block(engine, first, false);
 }
 
@@ -688,9 +691,6 @@ static void copy_pending(AudioEngine *engine)
     while (crossing) {
         copy_until_limit(engine);
         crossing = at_limit(engine) && end_segment(engine);
-    }
-    if (engine->pending_frames == 0) {
-        release_frame(engine);
     }
 }
 

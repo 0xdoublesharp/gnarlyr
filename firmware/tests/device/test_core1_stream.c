@@ -1256,6 +1256,31 @@ static void large_block_flac_streams_across_multiple_slots(void)
     interface.close(interface.context);
 }
 
+static uint32_t requested_clock_mhz;
+
+static void record_requested_clock(uint32_t mhz)
+{
+    requested_clock_mhz = mhz;
+}
+
+static void high_rate_flac_requests_200_mhz_while_96k_keeps_100_mhz(void)
+{
+    start_decoding_ahead();
+    stream.region.request_clock = record_requested_clock;
+    requested_clock_mhz = 0;
+    AudioTrackInfo track;
+    CHECK(interface.open(interface.context, WIDE_NAME, 0, &track));
+    CHECK(core1_stream_step(&stream));
+    CHECK_EQUAL(200u, requested_clock_mhz);
+    interface.close(interface.context);
+
+    requested_clock_mhz = 0;
+    CHECK(interface.open(interface.context, "lpc_24_96k_stereo", 0, &track));
+    CHECK(core1_stream_step(&stream));
+    CHECK_EQUAL(100u, requested_clock_mhz);
+    interface.close(interface.context);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1303,6 +1328,7 @@ int main(void)
         TEST_CASE(reopening_while_core_1_waits_inside_a_frame_starts_the_new_stream),
         TEST_CASE(small_block_streams_never_wait_inside_a_frame),
         TEST_CASE(the_input_ring_lasts_as_long_as_the_stream_takes_to_read_it),
+        TEST_CASE(high_rate_flac_requests_200_mhz_while_96k_keeps_100_mhz),
     };
     int failures = test_run_all(cases, TEST_CASE_COUNT(cases));
     free(opened.bytes);

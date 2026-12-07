@@ -175,9 +175,12 @@ static uint32_t larger(uint32_t a, uint32_t b)
     return a > b ? a : b;
 }
 
-static void pump(uint32_t consumed_frames)
+static void update_consumed(void);
+
+static void pump(void)
 {
-    bool low = (int32_t)(engine.produced - consumed_frames) < RING_FRAMES / 2;
+    update_consumed();
+    bool low = (int32_t)(engine.produced - consumed) < RING_FRAMES / 2;
     if (audio_engine_processes_high_rate(&engine)) {
         hal_system_coast(false);
     }
@@ -195,8 +198,14 @@ static void pump(uint32_t consumed_frames)
     }
     uint32_t pumps = rest_ms != 0 || low ? RESTING_PUMPS : 1;
     for (uint32_t pump_index = 0; pump_index < pumps; pump_index++) {
+        if (pump_index > 0) {
+            update_consumed();
+        }
         uint32_t produced = engine.produced;
-        audio_engine_pump(&engine, consumed_frames);
+        audio_engine_pump(&engine, consumed);
+        if (using_core1) {
+            core1_source_fill(&core1_source);
+        }
         if (engine.produced == produced) {
             break;
         }
@@ -457,8 +466,7 @@ static void serve_fade(void)
     if (stream_service != NULL) {
         stream_service();
     } else if (engine_ready && transferring && !tone_active) {
-        update_consumed();
-        pump(consumed);
+        pump();
     }
 }
 
@@ -615,9 +623,10 @@ CORE_COLD static bool start_output(bool audible)
     uint32_t started_ms = hal_clock_milliseconds();
     uint32_t prefill = rate / PREFILL_DIVISOR;
     prefill = prefill < RING_FRAMES * 3 / 4 ? prefill : RING_FRAMES * 3 / 4;
+    consumed = 0;
     while (engine.produced < prefill && !engine.rate_pending &&
            hal_clock_milliseconds() - started_ms < PREFILL_TIMEOUT_MS) {
-        pump(0);
+        pump();
     }
     ensure_output_on();
     hal_audio_reset_stats();
@@ -1043,8 +1052,7 @@ void hal_audio_service(void)
         if (engine.output_dop) {
             recheck_dop();
         }
-        update_consumed();
-        pump(consumed);
+        pump();
         change_rate();
     }
     if (transferring || path_up || using_core1 || dac_path_is_up()) {

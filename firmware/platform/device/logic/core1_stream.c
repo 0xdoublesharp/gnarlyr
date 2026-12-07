@@ -43,6 +43,9 @@ static void start_flac(void *context, FlacInput input, FlacInfo info, uint32_t f
         flac->stream->region.ring_bytes =
             large ? CORE1_FLAC_LARGE_RING_BYTES : flac->full_ring_bytes;
         flac->stream->streams_frames = large;
+        if (info.sample_rate > 96000) {
+            core1_stream_clock(flac->stream->region, 200);
+        }
     }
     flac_start(flac->decoder, input, info);
 }
