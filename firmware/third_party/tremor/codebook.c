@@ -124,38 +124,58 @@ static int _make_words(char *l,long n,ogg_uint32_t *r,long quantvals,
 		       codebook *b, oggpack_buffer *opb,int maptype){
   long i,j,count=0;
   long top=0;
+  long max_nodes=b->used_entries>1?b->used_entries-1:1;
   ogg_uint32_t marker[33];
+
+  if(b->used_entries==0){
+    if(n<2)r[0]=0x80000000;
+    return 0;
+  }
+
+  if(b->used_entries==1){
+    for(i=0;i<n;i++)
+      if(l[i] && l[i]!=1)return -1;
+  }
 
   if(n<2){
     r[0]=0x80000000;
+    r[1]=0;
   }else{
     memset(marker,0,sizeof(marker));
     
     for(i=0;i<n;i++){
       long length=l[i];
       if(length){
-	ogg_uint32_t entry=marker[length];
+	ogg_uint32_t entry;
 	long chase=0;
+	if(length<1 || length>32)return -1;
+	entry=marker[length];
 	if(count && !entry)return -1; /* overpopulated tree! */
 	
 	/* chase the tree as far as it's already populated, fill in past */
 	for(j=0;j<length-1;j++){
 	  int bit=(entry>>(length-j-1))&1;
 	  if(chase>=top){ 
+	    if(top>=max_nodes)return -1;
 	    top++;
 	    r[chase*2]=top;
 	    r[chase*2+1]=0;
 	  }else
-	    if(!r[chase*2+bit])
+	    if(!r[chase*2+bit]){
+	      if(top>=max_nodes)return -1;
 	      r[chase*2+bit]=top;
+	    }
 	  chase=r[chase*2+bit];
+	  if(chase>=max_nodes)return -1;
 	}
 	{	
 	  int bit=(entry>>(length-j-1))&1;
 	  if(chase>=top){ 
+	    if(top>=max_nodes)return -1;
 	    top++;
 	    r[chase*2+1]=0;
 	  }
+	  if(chase>=max_nodes)return -1;
 	  r[chase*2+bit]= decpack(i,count++,quantvals,b,opb,maptype) | 
 	    0x80000000;
 	}
@@ -180,6 +200,12 @@ static int _make_words(char *l,long n,ogg_uint32_t *r,long quantvals,
 	  }else
 	    break;
       }
+    }
+
+    if(b->used_entries>1){
+      if(top!=max_nodes)return -1;
+      for(j=1;j<33;j++)
+	if(marker[j])return -1;
     }
   }
   

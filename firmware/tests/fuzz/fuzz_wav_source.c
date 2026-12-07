@@ -68,7 +68,7 @@ static void exercise(MemoryFile *file, uint32_t start_ms)
         fuzz_require(file->closes == 1);
         return;
     }
-    fuzz_require(track.codec == AUDIO_CODEC_WAV);
+    fuzz_require(track.codec == AUDIO_CODEC_WAV || track.codec == AUDIO_CODEC_AIFF);
     fuzz_require(track.stream.channels >= 1 && track.stream.channels <= 2);
     fuzz_require(track.stream.bits_per_sample == 8 || track.stream.bits_per_sample == 16 ||
                  track.stream.bits_per_sample == 24 || track.stream.bits_per_sample == 32);

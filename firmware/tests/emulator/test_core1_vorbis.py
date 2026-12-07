@@ -141,7 +141,12 @@ class Core1VorbisTest(unittest.TestCase):
             struct.pack_into("<I", stream, 16 + 12, rate)
             machine, blocks = decode(self.program, bytes(stream), 2)
             self.assertEqual(core1.RESULT_END, blocks[-1][0])
-            expected = set() if rate <= 96000 else {core1.CLOCK_100_MHZ, core1.CLOCK_200_MHZ}
+            demanding = rate > 96000
+            expected = {core1.CLOCK_100_MHZ, core1.CLOCK_200_MHZ} if demanding else set()
+            self.assertEqual(demanding, core1.CLOCK_200_MHZ in machine.clock_writes)
+            self.assertLessEqual(set(machine.clock_writes), expected)
+            for _ in range(10):
+                machine.run_slice()
             self.assertEqual(expected, set(machine.clock_writes))
             machine.set_control("generation", 0)
             for _ in range(10):
