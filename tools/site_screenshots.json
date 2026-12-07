@@ -1232,6 +1232,7 @@
         "up",
         "play",
         "down",
+        "down",
         "play",
         "back"
       ],
@@ -1263,6 +1264,7 @@
         "menu",
         "up",
         "play",
+        "down",
         "down",
         "down",
         "play",
