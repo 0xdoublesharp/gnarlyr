@@ -7339,6 +7339,11 @@ static void check_now_playing_shows(const StyleSwitches *switches)
     CHECK_EQUAL(switches->releases, fake_hal_audio_release_count());
 }
 
+static int style_menu_index(NowPlayingStyle style)
+{
+    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
+}
+
 static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingStyle style)
 {
     tap(KEY_MENU);
@@ -7351,8 +7356,9 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
     }
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing style"));
-    move_down(((int)style - (int)switches->shown + NOW_PLAYING_STYLE_COUNT) %
-              NOW_PLAYING_STYLE_COUNT);
+    move_down(
+        (style_menu_index(style) - style_menu_index(switches->shown) + NOW_PLAYING_STYLE_COUNT) %
+        NOW_PLAYING_STYLE_COUNT);
     tap(KEY_PLAY);
     switches->shown = style;
     wait_ms(100);

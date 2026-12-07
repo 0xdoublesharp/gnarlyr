@@ -539,7 +539,11 @@ static void a_rate_change_plays_silence_while_the_output_runs_past_the_last_samp
         audio_engine_pump(&engine, consumed);
         CHECK(engine.rate_pending);
         CHECK(output_reads_silence(consumed, 8));
+        uint32_t rate = 0;
+        CHECK(audio_engine_wants_rate(&engine, &rate));
+        CHECK_EQUAL(96000u, rate);
     }
+    CHECK_EQUAL(0u, audio_engine_stats(&engine).underruns);
 }
 
 static void a_starved_source_plays_silence_instead_of_the_previous_ring_lap(void)
@@ -1015,7 +1019,7 @@ static void low_rate_filter_tail_drains_before_the_next_output_clock_is_requeste
     uint32_t rate = 0;
     CHECK(audio_engine_wants_rate(&engine, &rate));
     CHECK_EQUAL(96000, rate);
-    CHECK_EQUAL(reference.frames, engine.produced);
+    CHECK_EQUAL(reference.frames, engine.end_at);
     CHECK_EQUAL(44100, audio_engine_rate(&engine));
     audio_engine_restart(&engine);
     CHECK_EQUAL(96000, audio_engine_rate(&engine));

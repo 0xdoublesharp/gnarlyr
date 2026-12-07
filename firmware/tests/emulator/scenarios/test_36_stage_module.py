@@ -268,10 +268,10 @@ class EchoImageTest(EchoImageHarness):
         first = len(watch.loads())
         latencies = {}
         for style, presses, overlay in (
-            (VU, 2, stage_overlay),
+            (VU, 3, stage_overlay),
             (SPECTRUM, 1, stage_overlay),
-            (EDGE_TO_EDGE, 1, playing_overlay),
-            (CASSETTE, 2, stage_overlay),
+            (EDGE_TO_EDGE, 2, playing_overlay),
+            (CASSETTE, 1, stage_overlay),
         ):
             latencies[style] = self.switch_in_quick_settings(rig, watch, presses, style == VU)
             self.assertEqual(style, self.saved_style(rig))
@@ -307,7 +307,7 @@ class EchoImageTest(EchoImageHarness):
             session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         toasts = self.collect_toasts(machine)
         first = len(watch.loads())
-        self.switch_in_quick_settings(rig, watch, 1, True)
+        self.switch_in_quick_settings(rig, watch, 2, True)
         self.assertEqual(CASSETTE, self.saved_style(rig))
         self.switch_in_quick_settings(rig, watch, 1, False)
         self.assertEqual(VU, self.saved_style(rig))

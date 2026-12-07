@@ -239,6 +239,50 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
 
+    def test_automatic_rate_change_keeps_hardware_eq_muted_and_has_zero_underruns(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.playback import Rig
+        from echo_image_harness import GPIO_DATA, IDENTITY, settings_file
+        volume = Fat32Volume()
+        volume.add_file("01 Alpha.wav", self.tagged_wav("Alpha", "Rates", 44100, 10, 4000))
+        volume.add_file("02 Beta.wav", self.tagged_wav("Beta", "Rates", 48000, 10, 4000))
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, 4096, b18=7, b35=28),
+                        directory=IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
+                  module_elfs=self.module_elfs)
+        machine, session = rig.machine, rig.session
+        eq_mutes = []
+        stop_transfers = machine.trace("dac_path_stop_transfer")
+        machine.hook_symbol(
+            "dac_path_set_equalizer",
+            lambda: eq_mutes.append((rig.audio.rate, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)),
+        )
+        rig.open_songs()
+        mark = rig.play_song(1)
+        self.assertEqual(
+            "condition met",
+            machine.run(until=lambda: rig.first_audio_after(mark) is not None,
+                        until_ms=machine.milliseconds() + 2000),
+        )
+        audible = rig.first_audio_after(mark)
+        self.assertIsNotNone(audible)
+        self.assertEqual(44100, rig.audio.rate)
+        self.assertEqual(
+            "condition met",
+            machine.run(until=lambda: rig.audio.running and rig.audio.rate == 48000,
+                        until_ms=machine.milliseconds() + 4000),
+        )
+        rig.run_for(200)
+        self.assertGreaterEqual(len(eq_mutes), 2, eq_mutes)
+        self.assertTrue(all(mute == 1 for _, mute in eq_mutes), eq_mutes)
+        self.assertEqual([], stop_transfers)
+        self.assertEqual([], rig.audio.underruns(audible))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertEqual(0, rig.audio.real_dmac.bad_disables)
+        self.assertEqual(machine.watchdog_resets, 0)
+        self.assert_healthy(session)
+
 
 if __name__ == "__main__":
     sys.exit(main(EchoImageTest))

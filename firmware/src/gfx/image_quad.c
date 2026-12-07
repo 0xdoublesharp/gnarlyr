@@ -185,38 +185,66 @@ static int clamp_channel(int value, int limit)
     return value < 0 ? 0 : value > limit ? limit : value;
 }
 
-static void cubic_row_sample(const Image *image, int row, const int xs[4], const int wx[4],
-                             int16_t out[3])
+enum {
+    CUBIC_TILE = 32
+};
+
+typedef struct CubicColumn {
+    int16_t x[4];
+    int16_t w[4];
+} CubicColumn;
+
+typedef struct CubicRgb {
+    int16_t r;
+    int16_t g;
+    int16_t b;
+} CubicRgb;
+
+static void fill_cubic_row(const Image *image, int row, int count, const CubicColumn *cols,
+                           CubicRgb *out)
 {
     const Color *line = image->pixels + row * image->width;
-    int red = 0;
-    int green = 0;
-    int blue = 0;
-    for (int tap = 0; tap < 4; tap++) {
-        Color sample = line[xs[tap]];
-        int weight = wx[tap];
-        red += weight * (int)((sample >> 11) & 31u);
-        green += weight * (int)((sample >> 5) & 63u);
-        blue += weight * (int)(sample & 31u);
+    for (int col = 0; col < count; col++) {
+        const CubicColumn *tap = &cols[col];
+        Color s0 = line[tap->x[0]];
+        Color s1 = line[tap->x[1]];
+        Color s2 = line[tap->x[2]];
+        Color s3 = line[tap->x[3]];
+        int w0 = tap->w[0];
+        int w1 = tap->w[1];
+        int w2 = tap->w[2];
+        int w3 = tap->w[3];
+        int red = w0 * (int)(s0 >> 11) + w1 * (int)(s1 >> 11) + w2 * (int)(s2 >> 11) +
+                  w3 * (int)(s3 >> 11);
+        int green = w0 * (int)((s0 >> 5) & 63u) + w1 * (int)((s1 >> 5) & 63u) +
+                    w2 * (int)((s2 >> 5) & 63u) + w3 * (int)((s3 >> 5) & 63u);
+        int blue = w0 * (int)(s0 & 31u) + w1 * (int)(s1 & 31u) + w2 * (int)(s2 & 31u) +
+                   w3 * (int)(s3 & 31u);
+        out[col] = (CubicRgb){(int16_t)((red + 8) >> 4), (int16_t)((green + 8) >> 4),
+                              (int16_t)((blue + 8) >> 4)};
     }
-    out[0] = (int16_t)((red + 8) >> 4);
-    out[1] = (int16_t)((green + 8) >> 4);
-    out[2] = (int16_t)((blue + 8) >> 4);
 }
 
-static void draw_cubic_column(Canvas *canvas, const Image *image, Rect area, Rect visible, int x)
+static void draw_cubic_tile(Canvas *canvas, const Image *image, Rect area, Rect visible, int tile_x,
+                            int count)
 {
-    int sx = smooth_coordinate(x - area.x, image->width, area.width);
-    int ix = sx >> SMOOTH_SHIFT;
     int last_x = image->width - 1;
-    int xs[4] = {image_max(ix - 1, 0), ix, image_min(ix + 1, last_x), image_min(ix + 2, last_x)};
-    int wx[4];
-    cubic_weights(sx & SMOOTH_MASK, wx);
-    int cached_y[4] = {-1, -1, -1, -1};
-    int16_t cached_rgb[4][3];
     int last_y = image->height - 1;
+    CubicColumn cols[CUBIC_TILE];
+    for (int col = 0; col < count; col++) {
+        int sx = smooth_coordinate(tile_x + col - area.x, image->width, area.width);
+        int ix = sx >> SMOOTH_SHIFT;
+        int w[4];
+        cubic_weights(sx & SMOOTH_MASK, w);
+        cols[col] = (CubicColumn){
+            .x = {(int16_t)image_max(ix - 1, 0), (int16_t)ix, (int16_t)image_min(ix + 1, last_x),
+                  (int16_t)image_min(ix + 2, last_x)},
+            .w = {(int16_t)w[0], (int16_t)w[1], (int16_t)w[2], (int16_t)w[3]}};
+    }
+    int cached_y[4] = {-1, -1, -1, -1};
+    CubicRgb cached_rgb[4][CUBIC_TILE];
     int stride = canvas->bounds.width;
-    Color *target = image_pixel_address(canvas, x, visible.y);
+    Color *row_target = image_pixel_address(canvas, tile_x, visible.y);
     for (int y = visible.y; y < visible.y + visible.height; y++) {
         int sy = smooth_coordinate(y - area.y, image->height, area.height);
         int iy = sy >> SMOOTH_SHIFT;
@@ -224,26 +252,32 @@ static void draw_cubic_column(Canvas *canvas, const Image *image, Rect area, Rec
                      image_min(iy + 2, last_y)};
         int wy[4];
         cubic_weights(sy & SMOOTH_MASK, wy);
-        int red = 0;
-        int green = 0;
-        int blue = 0;
         for (int tap = 0; tap < 4; tap++) {
             int row = ys[tap];
             int slot = row & 3;
             if (cached_y[slot] != row) {
-                cubic_row_sample(image, row, xs, wx, cached_rgb[slot]);
+                fill_cubic_row(image, row, count, cols, cached_rgb[slot]);
                 cached_y[slot] = row;
             }
-            int weight = wy[tap];
-            red += weight * cached_rgb[slot][0];
-            green += weight * cached_rgb[slot][1];
-            blue += weight * cached_rgb[slot][2];
         }
-        int r = clamp_channel((red + 2048) >> 12, 31);
-        int g = clamp_channel((green + 2048) >> 12, 63);
-        int b = clamp_channel((blue + 2048) >> 12, 31);
-        *target = (Color)(r << 11 | g << 5 | b);
-        target += stride;
+        const CubicRgb *r0 = cached_rgb[ys[0] & 3];
+        const CubicRgb *r1 = cached_rgb[ys[1] & 3];
+        const CubicRgb *r2 = cached_rgb[ys[2] & 3];
+        const CubicRgb *r3 = cached_rgb[ys[3] & 3];
+        int w0 = wy[0];
+        int w1 = wy[1];
+        int w2 = wy[2];
+        int w3 = wy[3];
+        for (int col = 0; col < count; col++) {
+            int red = w0 * r0[col].r + w1 * r1[col].r + w2 * r2[col].r + w3 * r3[col].r;
+            int green = w0 * r0[col].g + w1 * r1[col].g + w2 * r2[col].g + w3 * r3[col].g;
+            int blue = w0 * r0[col].b + w1 * r1[col].b + w2 * r2[col].b + w3 * r3[col].b;
+            int r = clamp_channel((red + 2048) >> 12, 31);
+            int g = clamp_channel((green + 2048) >> 12, 63);
+            int b = clamp_channel((blue + 2048) >> 12, 31);
+            row_target[col] = (Color)(r << 11 | g << 5 | b);
+        }
+        row_target += stride;
     }
 }
 
@@ -261,8 +295,9 @@ void image_draw_cover_bicubic(Canvas *canvas, Image image, Rect area)
     if (rect_is_empty(visible)) {
         return;
     }
-    for (int x = visible.x; x < visible.x + visible.width; x++) {
-        draw_cubic_column(canvas, &image, area, visible, x);
+    int visible_right = visible.x + visible.width;
+    for (int x = visible.x; x < visible_right; x += CUBIC_TILE) {
+        draw_cubic_tile(canvas, &image, area, visible, x, image_min(CUBIC_TILE, visible_right - x));
     }
 }
 
