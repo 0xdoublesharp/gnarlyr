@@ -11,9 +11,9 @@ static void attach(NowPlayingScreen *now_playing)
         now_playing->config.cassette_draw = cassette_now_playing_draw;
         now_playing->config.cassette_animate = cassette_now_playing_animate;
     } else {
-        now_playing->config.cassette_draw = style >= NOW_PLAYING_VU ? meter_now_playing_draw : NULL;
-        now_playing->config.cassette_animate =
-            style >= NOW_PLAYING_VU ? meter_now_playing_animate : NULL;
+        bool meter = style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM;
+        now_playing->config.cassette_draw = meter ? meter_now_playing_draw : NULL;
+        now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
     }
     now_playing_screen_attach(now_playing);
 }

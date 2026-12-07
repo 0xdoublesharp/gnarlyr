@@ -36,6 +36,7 @@ enum {
     EXPORT_FAILED,
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
+    NAMES_BUDGET_MS = 12,
     CLEAR_EXPORT = 1,
     CLEAR_NOW = 2,
     PERCENT = 100,
@@ -187,7 +188,7 @@ static void choose(ListeningScreen *screen)
     }
 }
 
-static void cancel_export(const ListeningScreen *screen)
+void listening_screen_cancel_export(const ListeningScreen *screen)
 {
     if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
         work->export_stage == EXPORT_WRITE) {
@@ -297,7 +298,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     }
     Navigation navigation = navigation_from_key(event);
     if (navigation.intent == NAVIGATION_HOME || navigation.intent == NAVIGATION_BACK) {
-        cancel_export(screen);
+        listening_screen_cancel_export(screen);
     }
     if (navigation.intent == NAVIGATION_HOME) {
         return screen_action_pop_to_root();
@@ -327,22 +328,31 @@ static void copy_name(char *target, const char *source)
     target[utf8_complete_length(target, index)] = '\0';
 }
 
+static void name_row(const ListeningScreen *screen, uint8_t index)
+{
+    ListeningText text;
+    const ListeningRanked *rank = &work->top.top[index];
+    bool found = listening_store_text(screen->store, &rank->track, &text);
+    const char *name = !found                                 ? i18n_text(STR_HISTORY_UNAVAILABLE)
+                       : screen->group == LISTENING_BY_ARTIST ? text.artist
+                       : screen->group == LISTENING_BY_ALBUM  ? text.album
+                                                              : text.title;
+    copy_name(work->names[index], name);
+    listening_screen_format_time(work->times[index], LISTENING_VALUE_BYTES,
+                                 rank->tally.listened_ms);
+}
+
 static void name_top(ListeningScreen *screen)
 {
-    for (uint8_t index = 0; index < work->top.count; index++) {
-        ListeningText text;
-        const ListeningRanked *rank = &work->top.top[index];
-        bool found = listening_store_text(screen->store, &rank->track, &text);
-        const char *name = !found ? i18n_text(STR_HISTORY_UNAVAILABLE)
-                           : screen->group == LISTENING_BY_ARTIST ? text.artist
-                           : screen->group == LISTENING_BY_ALBUM  ? text.album
-                                                                  : text.title;
-        copy_name(work->names[index], name);
-        listening_screen_format_time(work->times[index], LISTENING_VALUE_BYTES,
-                                     rank->tally.listened_ms);
+    uint32_t started_ms = hal_clock_milliseconds();
+    while (work->rows_named < work->top.count &&
+           !deadline_elapsed(hal_clock_milliseconds(), started_ms, NAMES_BUDGET_MS)) {
+        name_row(screen, work->rows_named++);
     }
-    work->named = true;
-    list_view_fit(&screen->list);
+    work->named = work->rows_named == work->top.count;
+    if (work->named) {
+        list_view_fit(&screen->list);
+    }
 }
 
 static void fail_export(StringId reason)

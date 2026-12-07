@@ -52,6 +52,7 @@ static void bind(AppScreens *screens)
         .power = context->power,
         .toast = context->toast,
         .rescan_requested = context->rescan_requested,
+        .covers_requested = context->covers_requested,
         .language_requested = context->language_requested,
         .library = context->store,
         .bluetooth = &own->bluetooth,

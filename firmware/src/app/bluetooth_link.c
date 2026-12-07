@@ -245,8 +245,11 @@ static int found_known(const BluetoothLink *link, const HalBluetoothStatus *stat
 
 static bool connect_found(BluetoothLink *link, const HalBluetoothStatus *status, uint32_t now_ms)
 {
+    if (link->held || link->has_target || link->scan_tried) {
+        return false;
+    }
     int found = found_known(link, status);
-    if (found < 0 || link->held || link->scan_tried) {
+    if (found < 0) {
         return false;
     }
     link->scan_tried = true;
@@ -282,7 +285,13 @@ static void find_device(BluetoothLink *link, const HalBluetoothStatus *status, u
         return;
     }
     if (status->state == HAL_BLUETOOTH_SCANNING) {
-        connect_found(link, status, now_ms);
+        if (link->has_target &&
+            deadline_elapsed(now_ms, link->retried_ms, BLUETOOTH_LINK_RETRY_MS)) {
+            link->scan_tried = true;
+            attempt(link, &link->target, now_ms);
+        } else {
+            connect_found(link, status, now_ms);
+        }
         return;
     }
     if (status->state != HAL_BLUETOOTH_READY || wait_for_link(link, status, now_ms)) {
@@ -300,7 +309,7 @@ static void find_device(BluetoothLink *link, const HalBluetoothStatus *status, u
     bool due = deadline_elapsed(now_ms, link->retried_ms, BLUETOOTH_LINK_RETRY_MS);
     if (device != NULL && due && (link->has_target || !link->browsing || link->searched)) {
         attempt(link, device, now_ms);
-    } else if (link->browsing && (!link->searched || device == NULL)) {
+    } else if (link->browsing && !link->held && (!link->searched || device == NULL)) {
         start_scan(link, now_ms);
     }
 }

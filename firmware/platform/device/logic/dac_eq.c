@@ -15,84 +15,86 @@ enum {
     SOS_COUNT = 3,
     WIDEBAND_RATE = 192000,
     NOS_FILTER_INDEX = 4,
-    DAC_COEFFICIENT_ONE = 1 << 15,
+    DAC_COEFFICIENT_BITS = 15,
+    DAC_COEFFICIENT_ONE = 1 << DAC_COEFFICIENT_BITS,
     SOFTWARE_COEFFICIENT_ONE = 1 << EQUALIZER_COEFFICIENT_BITS,
-    COEFFICIENT_STEP = SOFTWARE_COEFFICIENT_ONE / DAC_COEFFICIENT_ONE,
+    COEFFICIENT_SHIFT = EQUALIZER_COEFFICIENT_BITS - DAC_COEFFICIENT_BITS,
+    COEFFICIENT_STEP = 1 << COEFFICIENT_SHIFT,
     COEFFICIENT_MIN = -2 * SOFTWARE_COEFFICIENT_ONE,
     COEFFICIENT_MAX = 2 * SOFTWARE_COEFFICIENT_ONE - COEFFICIENT_STEP,
-    DC_GAIN_ERROR_DIVISOR = 88,
-    B0 = 0,
-    B1,
-    B2,
+    ERROR_DIVISOR = 88,
+    A0 = 3,
     A1,
     A2,
-    SOS_COEFFICIENTS,
+    TERMS,
     COEFFICIENT_BYTES = 3,
-    SOS_BYTES = SOS_COEFFICIENTS * COEFFICIENT_BYTES
+    SOS_BYTES = (TERMS - 1) * COEFFICIENT_BYTES
 };
 
-static bool dc_gain_matches(const int32_t *source, const int32_t *encoded, int section_count)
+static int32_t absolute(int32_t value)
 {
-    int32_t source_denominator = SOFTWARE_COEFFICIENT_ONE + source[A1] + source[A2];
-    int32_t encoded_denominator = DAC_COEFFICIENT_ONE + encoded[A1] + encoded[A2];
-    int64_t expected = (int64_t)(source[B0] + source[B1] + source[B2]) * encoded_denominator;
-    int64_t actual = (int64_t)(encoded[B0] + encoded[B1] + encoded[B2]) * source_denominator;
-    int64_t error = actual - expected;
-    if (error < 0) {
-        error = -error;
-    }
-    if (expected < 0) {
-        expected = -expected;
-    }
-    return error * (DC_GAIN_ERROR_DIVISOR * section_count) <= expected;
+    return value < 0 ? -value : value;
 }
 
-static bool encode_section(const EqualizerSection *section, int section_count, uint8_t *bytes)
+__attribute__((noinline)) static bool polynomial_matches(const int32_t *exact,
+                                                         const int32_t *rounded)
 {
-    int32_t source[SOS_COEFFICIENTS] = {section->b0, section->b1, section->b2, section->a1,
-                                        section->a2};
-    int32_t encoded[SOS_COEFFICIENTS];
-    for (int index = 0; index < SOS_COEFFICIENTS; index++) {
-        int32_t value = source[index];
-        if (index >= A1) {
-            if (value < -COEFFICIENT_MAX || value > -COEFFICIENT_MIN) {
-                return false;
-            }
-            source[index] = value = -value;
+    for (int32_t sign = -1; sign <= 1; sign += 2) {
+        int32_t level = rounded[0] + sign * rounded[1] + rounded[2];
+        int32_t width = rounded[0] - rounded[2];
+        int32_t error = level * COEFFICIENT_STEP - exact[0] - sign * exact[1] - exact[2];
+        error = absolute(error * ERROR_DIVISOR / COEFFICIENT_STEP);
+        level = absolute(level);
+        if (error > level ||
+            (int64_t)(error * error) * DAC_COEFFICIENT_ONE > (int64_t)width * width * level) {
+            return false;
         }
+    }
+    return true;
+}
+
+static bool encode_section(const EqualizerSection *section, uint8_t *bytes)
+{
+    const int32_t exact[TERMS] = {section->b0,
+                                  section->b1,
+                                  section->b2,
+                                  SOFTWARE_COEFFICIENT_ONE,
+                                  (int32_t)(0u - (uint32_t)section->a1),
+                                  (int32_t)(0u - (uint32_t)section->a2)};
+    int32_t rounded[TERMS];
+    for (int index = 0; index < TERMS; index++) {
+        int32_t value = exact[index];
         if (value < COEFFICIENT_MIN || value > COEFFICIENT_MAX) {
             return false;
         }
-        int32_t half = COEFFICIENT_STEP / 2;
-        encoded[index] = (value + (value < 0 ? -half : half)) / COEFFICIENT_STEP;
+        rounded[index] = (value + COEFFICIENT_STEP / 2 - (value < 0)) >> COEFFICIENT_SHIFT;
+        if (index != A0) {
+            uint32_t bits = (uint32_t)rounded[index];
+            bytes[0] = (uint8_t)bits;
+            bytes[1] = (uint8_t)(bits >> 8);
+            bytes[2] = (uint8_t)((bits >> 16) & 1u);
+            bytes += COEFFICIENT_BYTES;
+        }
     }
+    int32_t pole_limit = DAC_COEFFICIENT_ONE + rounded[A2];
+    return rounded[A2] < DAC_COEFFICIENT_ONE && absolute(rounded[A1]) < pole_limit &&
+           polynomial_matches(exact, rounded) && polynomial_matches(exact + A0, rounded + A0);
+}
 
-    int32_t pole_limit = DAC_COEFFICIENT_ONE + encoded[A2];
-    if (encoded[A2] >= DAC_COEFFICIENT_ONE || encoded[A1] <= -pole_limit ||
-        encoded[A1] >= pole_limit || !dc_gain_matches(source, encoded, section_count)) {
-        return false;
-    }
-
-    for (int index = 0; index < SOS_COEFFICIENTS; index++) {
-        uint32_t bits = (uint32_t)encoded[index];
-        bytes[0] = (uint8_t)bits;
-        bytes[1] = (uint8_t)(bits >> 8);
-        bytes[2] = (uint8_t)((bits >> 16) & 1u);
-        bytes += COEFFICIENT_BYTES;
-    }
-    return true;
+static bool crystal_runs_filters_at(uint32_t sample_rate)
+{
+    return sample_rate != WIDEBAND_RATE || DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ;
 }
 
 CORE_COLD bool dac_eq_from_equalizer(const Equalizer *eq, uint32_t sample_rate, DacEqProgram *out)
 {
     *out = (DacEqProgram){0};
     if (!eq || eq->section_count < 1 || eq->section_count > SOS_COUNT ||
-        !audio_clock_rate(sample_rate)) {
+        !audio_clock_rate(sample_rate) || !crystal_runs_filters_at(sample_rate)) {
         return false;
     }
     for (int index = 0; index < eq->section_count; index++) {
-        if (!encode_section(&eq->sections[index], eq->section_count,
-                            out->coeffs + index * SOS_BYTES)) {
+        if (!encode_section(&eq->sections[index], out->coeffs + index * SOS_BYTES)) {
             return false;
         }
     }

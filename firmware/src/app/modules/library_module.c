@@ -28,6 +28,7 @@ static void reload(AppScreens *screens)
 
 static void clear_scope(DiscoveryScreen *screen)
 {
+    discovery_screen_restore_preferences(screen);
     screen->config.scope_accept = NULL;
     screen->config.scope_context = NULL;
     screen->config.scope_title = NULL;
@@ -152,6 +153,7 @@ static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, bool play_
         name_scope(screen, title);
         screen->query = library_view_defaults();
         screen->required_tags = 0;
+        screen->group_play = true;
     } else {
         name_scope(screen, browse->title);
         if (chosen && selected.kind == BROWSE_ITEM_TRACK) {

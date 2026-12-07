@@ -15,6 +15,7 @@ typedef struct SmartListStamp {
     uint32_t keys;
     uint32_t binding;
     uint32_t favorites;
+    uint32_t hidden;
     uint16_t extra;
 } SmartListStamp;
 

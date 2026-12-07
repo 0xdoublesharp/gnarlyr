@@ -30,7 +30,8 @@ enum {
     SCANS_PER_HEADSET_READING = 4,
     SCANS_PER_WATCHED_KEY_READING = 4,
     WATCHED_SCANS = 400,
-    BOOT_READING_WAIT_MS = 2
+    BOOT_READING_WAIT_MS = 2,
+    UNANSWERED_NOTICE_MS = 60000
 };
 
 static uint16_t key_adc;
@@ -228,9 +229,11 @@ CORE_SEAM CORE_COLD void board_wait_for_key(void)
     HalKeyTransition transition;
     while (hal_input_next_transition(&transition)) {
     }
+    uint32_t since_ms = hal_clock_milliseconds();
     for (;;) {
         board_display_service();
-        if (board_input_take_key_press()) {
+        if (board_input_take_key_press() ||
+            deadline_elapsed(hal_clock_milliseconds(), since_ms, UNANSWERED_NOTICE_MS)) {
             return;
         }
         if (!hal_input_waiting()) {

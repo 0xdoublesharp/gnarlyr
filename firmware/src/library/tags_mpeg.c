@@ -11,7 +11,8 @@ enum {
     XING_FRAMES = 0x1,
     XING_BYTES = 0x2,
     VBRI_OFFSET = 36,
-    VBRI_SIZE = 26
+    VBRI_SIZE = 26,
+    JOINED_MIN_BYTES = 65536
 };
 
 static const uint16_t BITRATES[5][15] = {
@@ -36,6 +37,7 @@ typedef struct MpegFrame {
     bool sketchy;
     bool has_length;
     uint64_t samples;
+    uint32_t counted;
 } MpegFrame;
 
 static uint32_t bitrate_row(uint32_t version, uint32_t layer)
@@ -67,6 +69,10 @@ static bool xing_length(const TagReader *reader, const MpegFrame *frame, uint32_
     if ((flags & XING_FRAMES) != 0) {
         result->has_length = true;
         result->samples = (uint64_t)frame_size * frames;
+    }
+    if ((flags & XING_FRAMES) != 0 && (flags & XING_BYTES) != 0 &&
+        tag_read(reader, offset + 12, xing + 8, 4)) {
+        result->counted = bytes_be32(xing + 8);
     }
     return true;
 }
@@ -123,7 +129,8 @@ static bool parse_frame(const TagReader *reader, uint32_t offset, MpegFrame *fra
                        .bitrate = bitrate,
                        .sample_rate = sample_rate,
                        .sketchy = true,
-                       .has_length = false};
+                       .has_length = false,
+                       .counted = 0};
     *frame = plain;
     if (layer == 3 &&
         !xing_length(reader, &plain, offset + xing_offset(version, mode), frame_size, frame)) {
@@ -201,10 +208,27 @@ static bool find_first_frame(const TagReader *reader, uint32_t start, MpegFrame 
     return search.have_chosen;
 }
 
+static uint64_t joined_samples(const TagReader *reader, const MpegFrame *frame)
+{
+    MpegFrame next;
+    uint32_t audio = reader->size - frame->offset;
+    if (frame->counted == 0 || frame->counted >= audio ||
+        audio - frame->counted < JOINED_MIN_BYTES ||
+        !find_first_frame(reader, frame->offset + frame->counted, &next)) {
+        return frame->samples;
+    }
+    return frame->samples * audio / frame->counted;
+}
+
 bool tags_read_mp3(TagReader *reader)
 {
+    uint32_t offset = 0;
     uint32_t tag_size = 0;
-    tags_read_id3v2(reader, 0, &tag_size);
+    for (int headers = 0; headers < 8 && offset < reader->size &&
+                          tags_read_id3v2(reader, offset, &tag_size) && tag_size > 0;
+         headers++) {
+        offset += tag_size;
+    }
     tags_read_apev2(reader);
     tags_read_id3v1(reader);
     MpegFrame frame;
@@ -212,7 +236,7 @@ bool tags_read_mp3(TagReader *reader)
         return false;
     }
     if (frame.has_length) {
-        tag_set_duration(reader, frame.samples, frame.sample_rate);
+        tag_set_duration(reader, joined_samples(reader, &frame), frame.sample_rate);
     } else {
         tag_set_bit_duration(reader, reader->size - frame.offset, 1, frame.bitrate);
     }

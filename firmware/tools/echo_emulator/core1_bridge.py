@@ -1,4 +1,6 @@
-from .core1 import CONTROL, RING, SAMPLES, SHARED_PLL_MHZ, SLICE, Core1
+import struct
+
+from .core1 import BLOCK, CONTROL, OFFSETS, RING, SAMPLES, SHARED_PLL_MHZ, SLICE, Core1
 
 CONTROL_BYTES = 128
 CORE1_FLAC = 0
@@ -10,10 +12,17 @@ CORE1_DSD = 5
 CORE1_APE = 6
 CORE1_WMA = 7
 RING_BYTES = {CORE1_FLAC: 0x20000, CORE1_MP3: 0x10000, CORE1_M4A: 0x10000, CORE1_VORBIS: 0x10000,
-              CORE1_OPUS: 40960, CORE1_DSD: 32768, CORE1_APE: 65536, CORE1_WMA: 8192}
+              CORE1_OPUS: 40960, CORE1_DSD: 32768, CORE1_APE: 65536, CORE1_WMA: 20480}
+LARGE_BLOCK_RING_BYTES = 0x10000
 SAMPLE_BYTES = RING - SAMPLES
 DECODER_OWNED = ((44, 48), (96, 24))
 SLICES_PER_FILL = 32
+
+
+def input_bytes(ring_bytes, control):
+    """Core 1 decodes FLAC blocks larger than a slot into the upper half of the input memory."""
+    largest = struct.unpack_from("<I", control, OFFSETS["max_block"])[0]
+    return min(ring_bytes, LARGE_BLOCK_RING_BYTES) if largest > BLOCK else ring_bytes
 
 
 class Core1Bridge:
@@ -56,9 +65,10 @@ class Core1Bridge:
             if due:
                 core.run_budget(due * SLICE)
             return
-        core.uc.mem_write(CONTROL, machine.read_memory(CONTROL, CONTROL_BYTES))
+        control = machine.read_memory(CONTROL, CONTROL_BYTES)
+        core.uc.mem_write(CONTROL, control)
         core.uc.mem_write(SHARED_PLL_MHZ, machine.read_memory(SHARED_PLL_MHZ, 4))
-        core.uc.mem_write(RING, machine.read_memory(RING, self.ring_bytes))
+        core.uc.mem_write(RING, machine.read_memory(RING, input_bytes(self.ring_bytes, control)))
         if due:
             core.run_budget(due * SLICE)
         machine.uc.mem_write(SAMPLES, bytes(core.uc.mem_read(SAMPLES, SAMPLE_BYTES)))

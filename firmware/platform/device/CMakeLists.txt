@@ -336,6 +336,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_audio_service
     hal_audio_headphones
     headphone_audio_limit
+    headphone_audio_follow_gain
     headphone_audio_defaults
     headphone_audio_sample
     hal_audio_set_volume

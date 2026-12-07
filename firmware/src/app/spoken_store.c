@@ -27,7 +27,7 @@ void spoken_store_load(SpokenStore *store, const Library *library)
     store->last_put_ms = 0;
     store->last_save_ms = 0;
     StoreLoad load = spoken_store_read(&store->bookmarks);
-    store->unread = load == STORE_UNSUPPORTED;
+    store->unread = store_blocking(load);
     if (load != STORE_READY) {
         bookmarks_clear(&store->bookmarks);
     }
@@ -51,11 +51,15 @@ __attribute__((noinline)) static void put(SpokenStore *store, Bookmark bookmark,
     store->last_put_ms = now_ms;
 }
 
+static bool follow_finished(const SpokenFollow *follow)
+{
+    return follow->finishes && spoken_near_end(follow->bookmark.position_ms, follow->duration_ms);
+}
+
 static void leave(SpokenStore *store, uint32_t now_ms)
 {
     Bookmark bookmark = store->follow.bookmark;
-    if (store->follow.finishes &&
-        spoken_near_end(bookmark.position_ms, store->follow.duration_ms)) {
+    if (follow_finished(&store->follow)) {
         bookmark.flags = BOOKMARK_FINISHED;
         bookmark.position_ms = 0;
     }
@@ -148,10 +152,28 @@ bool spoken_store_track(const SpokenStore *store, uint16_t track, Bookmark *book
            bookmark->track_key == spoken_part_key(path, record.start_ms);
 }
 
-static uint32_t resume_position(void *context, uint16_t track)
+static uint32_t book_key(const SpokenStore *store, uint16_t track)
 {
+    LibraryTrack record;
+    char path[PLAYER_PATH_CAPACITY];
+    return track_path(store->library, track, &record, path) ? spoken_record_key(path, &record) : 0;
+}
+
+static bool still_following(const SpokenStore *store, uint16_t track, uint16_t after)
+{
+    return store->follow.active && store->follow.track == track && after != LIBRARY_NONE &&
+           store->follow.bookmark.key != book_key(store, after);
+}
+
+static uint32_t resume_position(void *context, uint16_t track, uint16_t after)
+{
+    const SpokenStore *store = context;
+    if (still_following(store, track, after)) {
+        return follow_finished(&store->follow) ? 0 : store->follow.bookmark.position_ms;
+    }
     Bookmark bookmark;
-    if (!spoken_store_track(context, track, &bookmark) || bookmark_finished(bookmark)) {
+    if (!spoken_store_track(context, track, &bookmark) || bookmark_finished(bookmark) ||
+        bookmark.key == book_key(context, after)) {
         return 0;
     }
     return bookmark.position_ms;

@@ -482,8 +482,7 @@ class Dmac(RegisterFile):
             source, _, item, _, words = struct.unpack("<5I", self.machine.read_memory(item, 20))
             blocks.append((source, words))
         for source, words in blocks:
-            self.machine.panel.pixels(
-                struct.unpack("<%dH" % (2 * words), self.machine.read_memory(source, 4 * words)))
+            self.machine.panel.pixel_bytes(self.machine.read_memory(source, 4 * words), 2 * words)
             self._pushed_pixels += 2 * words
 
 

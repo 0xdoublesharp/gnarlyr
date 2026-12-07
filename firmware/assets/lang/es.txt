@@ -155,6 +155,11 @@ STR_POWER_ON = Encendido
 STR_POWER_ON_HOLD = Mantener
 STR_POWER_ON_PRESS = Pulsar
 STR_RESCAN_LIBRARY = Actualizar biblioteca
+STR_BUILD_COVERS = Crear portadas
+STR_BUILDING_COVERS = Creando portadas
+STR_COVERS_PROGRESS = {0} de {1} álbumes
+STR_COVERS_BUILT = Portadas listas: {0}
+STR_COVERS_PAUSED = Creación en pausa
 STR_ABOUT = Información
 
 STR_SHUFFLE_SONGS = Canciones
@@ -767,6 +772,7 @@ STR_TAPE_30 = 30 min por cara
 STR_TAPE_45 = 45 min por cara
 STR_TAPE_LENGTH = Duración de mixtape
 STR_TAPE_NEEDS_SIDES = Añade pistas a ambas caras
+STR_TAPE_QUEUE_LOCKED = No disponible en mixtapes de dos caras
 STR_CARD_FORMAT = Formatear tarjeta
 STR_CARD_FORMAT_WARNING = Tarjeta: {0} GB ({1})\nBorra todos los datos.
 STR_CARD_FORMAT_NEXT = Play: continuar\nAtrás: cancelar
@@ -862,6 +868,7 @@ STR_CASSETTE_SIDE_B = B
 
 STR_NOW_PLAYING_VU = Medidores VU
 STR_NOW_PLAYING_SPECTRUM = Espectro
+STR_NOW_PLAYING_EDGE_TO_EDGE = Portada (completa)
 STR_METER_LEFT = L
 STR_METER_RIGHT = R
 STR_SET_CLOCK = Fecha y hora

@@ -12,7 +12,6 @@ void dac_path_set_fade_service(void (*service)(void));
 void dac_path_output_on(void);
 void dac_path_set_muted(bool mute);
 void dac_path_stream_quiet(void);
-void dac_path_fade_out(void);
 void dac_path_set_volume(uint8_t value, uint8_t left, uint8_t right);
 uint8_t dac_overflow_flags(void);
 void dac_path_service(void);

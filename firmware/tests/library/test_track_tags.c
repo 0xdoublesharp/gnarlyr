@@ -124,6 +124,24 @@ static void every_tagged_format_reads_its_fields_duration_and_cover(void)
     }
 }
 
+static void mp3s_joined_end_to_end_take_the_length_of_the_whole_file(void)
+{
+    Fixture fixture;
+    CHECK(load(&fixture, "id3v24.mp3"));
+    uint32_t part = fixture.size;
+    uint8_t *joined = realloc(fixture.bytes, (size_t)part * 6);
+    CHECK(joined != NULL);
+    for (uint32_t index = 1; index < 6; index++) {
+        memcpy(joined + index * part, joined, part);
+    }
+    MemorySource memory = {.bytes = joined, .size = part * 6};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), memory.size, TAG_FORMAT_MP3, &tags));
+    CHECK(tags.duration_ms > 5u * 1045u);
+    CHECK(tags.duration_ms < 7u * 1045u);
+    free(joined);
+}
+
 static void an_mp3_with_only_id3v1_and_no_xing_header_still_reads(void)
 {
     static TrackTags tags;
@@ -1512,6 +1530,81 @@ static bool read_tag_bytes(uint8_t *bytes, uint32_t size, TagFormat format, Trac
     return track_tags_read(memory_source(&source), size, format, tags);
 }
 
+static uint32_t write_aiff_id3_chunk(uint8_t *at, const uint8_t *frames, uint32_t frames_len)
+{
+    uint32_t tag_len = 10 + frames_len;
+    memcpy(at, "ID3 ", 4);
+    mp4_put32(at + 4, tag_len);
+    memcpy(at + 8, "ID3", 3);
+    at[11] = 3;
+    at[12] = 0;
+    at[13] = 0;
+    at[14] = (uint8_t)((frames_len >> 21) & 0x7fu);
+    at[15] = (uint8_t)((frames_len >> 14) & 0x7fu);
+    at[16] = (uint8_t)((frames_len >> 7) & 0x7fu);
+    at[17] = (uint8_t)(frames_len & 0x7fu);
+    memcpy(at + 18, frames, frames_len);
+    return 8 + tag_len + (tag_len & 1u);
+}
+
+static void aiff_id3_preserves_replay_gain_and_picture_rank_across_chunks(void)
+{
+    static const uint8_t chunk1_frames[] = {
+        'T', 'I', 'T', '2', 0,   0,   0,   6,   0,   0,   0,   'F', 'i', 'r',  's',  't',  'T',
+        'X', 'X', 'X', 0,   0,   0,   31,  0,   0,   0,   'R', 'E', 'P', 'L',  'A',  'Y',  'G',
+        'A', 'I', 'N', '_', 'T', 'R', 'A', 'C', 'K', '_', 'G', 'A', 'I', 'N',  0,    '-',  '4',
+        '.', '5', '0', ' ', 'd', 'B', 'A', 'P', 'I', 'C', 0,   0,   0,   18,   0,    0,    0,
+        'i', 'm', 'a', 'g', 'e', '/', 'j', 'p', 'e', 'g', 0,   3,   0,   0xff, 0xd8, 0xff, 0xd9,
+    };
+    static const uint8_t chunk2_frames[] = {
+        'T', 'I', 'T', '2', 0,   0,   0,   7,   0, 0,  0, 'S',  'e',  'c',  'o',
+        'n', 'd', 'A', 'P', 'I', 'C', 0,   0,   0, 18, 0, 0,    0,    'i',  'm',
+        'a', 'g', 'e', '/', 'j', 'p', 'e', 'g', 0, 0,  0, 0xff, 0xd8, 0xff, 0xd9,
+    };
+    uint8_t bytes[256] = {0};
+    memcpy(bytes, "FORM", 4);
+    memcpy(bytes + 8, "AIFFCOMM", 8);
+    mp4_put32(bytes + 16, 18);
+    bytes[21] = 2;
+    mp4_put32(bytes + 22, 44100);
+    bytes[27] = 16;
+    static const uint8_t RATE[] = {0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0};
+    memcpy(bytes + 28, RATE, sizeof RATE);
+    uint32_t at = 38;
+    uint32_t first_chunk = at;
+    at += write_aiff_id3_chunk(bytes + at, chunk1_frames, sizeof chunk1_frames);
+    at += write_aiff_id3_chunk(bytes + at, chunk2_frames, sizeof chunk2_frames);
+    mp4_put32(bytes + 4, at - 8);
+    TrackTags tags;
+    CHECK(read_tag_bytes(bytes, at, TAG_FORMAT_AIFF, &tags));
+    CHECK_EQUAL(0, strcmp("First", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(replay_gain_amplitude(-450), tags.replay_gain.track);
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK(tags.picture.front);
+    CHECK_EQUAL(first_chunk + 18 + sizeof chunk1_frames - 4, tags.picture.offset);
+    CHECK_EQUAL(4u, tags.picture.length);
+}
+
+static void an_aiff_whose_odd_last_chunk_has_no_padding_is_listed(void)
+{
+    uint8_t bytes[64] = {0};
+    memcpy(bytes, "FORM", 4);
+    mp4_put32(bytes + 4, 55);
+    memcpy(bytes + 8, "AIFFCOMM", 8);
+    mp4_put32(bytes + 16, 18);
+    bytes[21] = 1;
+    mp4_put32(bytes + 22, 3);
+    bytes[27] = 24;
+    static const uint8_t RATE[] = {0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0};
+    memcpy(bytes + 28, RATE, sizeof RATE);
+    memcpy(bytes + 38, "SSND", 4);
+    mp4_put32(bytes + 42, 17);
+    TrackTags tags;
+    CHECK(read_tag_bytes(bytes, 63, TAG_FORMAT_AIFF, &tags));
+    mp4_put32(bytes + 4, 56);
+    CHECK(read_tag_bytes(bytes, 64, TAG_FORMAT_AIFF, &tags));
+}
+
 static void aiff_metadata_rejects_malformed_headers_chunks_and_rates(void)
 {
     uint8_t bytes[40] = {0};
@@ -1540,9 +1633,6 @@ static void aiff_metadata_rejects_malformed_headers_chunks_and_rates(void)
     CHECK(!read_tag_bytes(bytes, 38, TAG_FORMAT_AIFF, &tags));
     mp4_put32(bytes + 4, 31);
     CHECK(!read_tag_bytes(bytes, 38, TAG_FORMAT_AIFF, &tags));
-    mp4_put32(bytes + 4, 31);
-    mp4_put32(bytes + 16, 19);
-    CHECK(!read_tag_bytes(bytes, 39, TAG_FORMAT_AIFF, &tags));
     mp4_put32(bytes + 4, 30);
     mp4_put32(bytes + 16, 18);
 
@@ -1992,11 +2082,141 @@ static void id3_skip_stops_at_the_file_end_and_on_empty_mp3_headers(void)
     CHECK_EQUAL(0u, skip_in(bytes, 9, false));
 }
 
+static void put_be32_at(uint8_t *bytes, uint32_t value)
+{
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+static void id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover(void)
+{
+    Fixture audio;
+    CHECK(load(&audio, "id3v1_no_xing.mp3"));
+    uint32_t jpeg_size = 20000;
+    uint32_t apic_body = 14 + jpeg_size;
+    uint32_t title_frame = 10 + 5;
+    uint32_t tag_body = 10 + apic_body + title_frame;
+    uint32_t total = 10 + tag_body + audio.size;
+    uint8_t *bytes = calloc(total, 1);
+    CHECK(bytes != NULL);
+    put_id3_header(bytes, tag_body);
+    memcpy(bytes + 10, "APIC", 4);
+    put_be32_at(bytes + 14, apic_body);
+    static const uint8_t apic_head[14] = {0,   'i', 'm', 'a', 'g', 'e', '/',
+                                          'j', 'p', 'e', 'g', 0,   3,   0};
+    memcpy(bytes + 20, apic_head, sizeof apic_head);
+    bytes[20 + 14] = 0xFF;
+    bytes[20 + 15] = 0xD8;
+    bytes[20 + apic_body - 2] = 0xFF;
+    bytes[20 + apic_body - 1] = 0xD9;
+    uint32_t next = 20 + apic_body;
+    memcpy(bytes + next, "TIT2", 4);
+    put_synchsafe(bytes + next + 4, 5);
+    bytes[next + 10] = 0;
+    memcpy(bytes + next + 11, "Demo", 4);
+    memcpy(bytes + 10 + tag_body, audio.bytes, audio.size);
+    MemorySource memory = {.bytes = bytes, .size = total};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), total, TAG_FORMAT_MP3, &tags));
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK(tags.picture.front);
+    CHECK_EQUAL(jpeg_size, tags.picture.length);
+    CHECK_EQUAL(20u + 14u, tags.picture.offset);
+    CHECK_EQUAL(0, strcmp("Demo", tags.text[TAG_TITLE]));
+    free(bytes);
+
+    static const uint8_t utf16_short_desc[] = {1,   'i', 'm', 'a', 'g', 'e',  '/',  'j',  'p',
+                                               'e', 'g', 0,   3,   0,   0xFF, 0xD8, 0xFF, 0xD9};
+    CHECK(read_id3_frame(3, 0, "APIC", utf16_short_desc, sizeof utf16_short_desc, &tags));
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK(tags.picture.front);
+    CHECK_EQUAL(4u, tags.picture.length);
+
+    uint32_t url_len = 12;
+    uint32_t webp_len = 18;
+    uint32_t jpg_len = 18;
+    uint32_t multi_body = (10 + url_len) + (10 + webp_len) + (10 + jpg_len);
+    uint32_t multi_total = 10 + multi_body + audio.size;
+    uint8_t *multi = calloc(multi_total, 1);
+    CHECK(multi != NULL);
+    put_id3_header(multi, multi_body);
+    uint32_t at = 10;
+    memcpy(multi + at, "APIC", 4);
+    put_synchsafe(multi + at + 4, url_len);
+    static const uint8_t url_apic[] = {0, '-', '-', '>', 0, 3, 0, 'h', 't', 't', 'p', 's'};
+    memcpy(multi + at + 10, url_apic, sizeof url_apic);
+    at += 10 + url_len;
+    memcpy(multi + at, "APIC", 4);
+    put_synchsafe(multi + at + 4, webp_len);
+    static const uint8_t webp_apic[] = {0,   'i', 'm', 'a', 'g', 'e', '/', 'w', 'e',
+                                        'b', 'p', 0,   3,   0,   'R', 'I', 'F', 'F'};
+    memcpy(multi + at + 10, webp_apic, sizeof webp_apic);
+    at += 10 + webp_len;
+    memcpy(multi + at, "APIC", 4);
+    put_synchsafe(multi + at + 4, jpg_len);
+    static const uint8_t jpg_apic[] = {0,   'i', 'm', 'a', 'g', 'e',  '/',  'j',  'p',
+                                       'e', 'g', 0,   0,   0,   0xFF, 0xD8, 0xFF, 0xD9};
+    memcpy(multi + at + 10, jpg_apic, sizeof jpg_apic);
+    memcpy(multi + 10 + multi_body, audio.bytes, audio.size);
+    MemorySource multi_mem = {.bytes = multi, .size = multi_total};
+    CHECK(track_tags_read(memory_source(&multi_mem), multi_total, TAG_FORMAT_MP3, &tags));
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK_EQUAL(4u, tags.picture.length);
+    CHECK_EQUAL(at + 10 + 14, tags.picture.offset);
+    free(multi);
+
+    uint32_t first_tag = 10 + 15;
+    uint32_t second_tag = 10 + 10 + jpg_len;
+    uint32_t stacked_total = first_tag + second_tag + audio.size;
+    uint8_t *stacked = calloc(stacked_total, 1);
+    CHECK(stacked != NULL);
+    put_id3_header(stacked, 15);
+    memcpy(stacked + 10, "TIT2", 4);
+    put_synchsafe(stacked + 14, 5);
+    memcpy(stacked + 21, "TwoH", 4);
+    put_id3_header(stacked + first_tag, 10 + jpg_len);
+    memcpy(stacked + first_tag + 10, "APIC", 4);
+    put_synchsafe(stacked + first_tag + 14, jpg_len);
+    memcpy(stacked + first_tag + 20, jpg_apic, sizeof jpg_apic);
+    memcpy(stacked + first_tag + second_tag, audio.bytes, audio.size);
+    MemorySource stacked_mem = {.bytes = stacked, .size = stacked_total};
+    CHECK(track_tags_read(memory_source(&stacked_mem), stacked_total, TAG_FORMAT_MP3, &tags));
+    CHECK_EQUAL(0, strcmp("TwoH", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK_EQUAL(4u, tags.picture.length);
+    free(stacked);
+    free(audio.bytes);
+
+    Fixture flac;
+    CHECK(load(&flac, "untagged.flac"));
+    uint32_t id3_len = 10 + 10 + jpg_len;
+    uint32_t flac_total = id3_len + flac.size;
+    uint8_t *flac_with_id3 = calloc(flac_total, 1);
+    CHECK(flac_with_id3 != NULL);
+    put_id3_header(flac_with_id3, 10 + jpg_len);
+    memcpy(flac_with_id3 + 10, "APIC", 4);
+    put_synchsafe(flac_with_id3 + 14, jpg_len);
+    memcpy(flac_with_id3 + 20, jpg_apic, sizeof jpg_apic);
+    memcpy(flac_with_id3 + id3_len, flac.bytes, flac.size);
+    MemorySource flac_mem = {.bytes = flac_with_id3, .size = flac_total};
+    CHECK(track_tags_read(memory_source(&flac_mem), flac_total, TAG_FORMAT_FLAC, &tags));
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    CHECK_EQUAL(4u, tags.picture.length);
+    CHECK_EQUAL(20u + 14u, tags.picture.offset);
+    free(flac_with_id3);
+    free(flac.bytes);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(aiff_id3_metadata_and_art_are_read),
+        TEST_CASE(aiff_id3_preserves_replay_gain_and_picture_rank_across_chunks),
+        TEST_CASE(id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover),
         TEST_CASE(aiff_metadata_rejects_malformed_headers_chunks_and_rates),
+        TEST_CASE(an_aiff_whose_odd_last_chunk_has_no_padding_is_listed),
         TEST_CASE(wav_metadata_accepts_the_lowercase_id3_chunk_name),
         TEST_CASE(dff_properties_set_duration_and_bound_subchunks),
         TEST_CASE(dff_diin_artist_and_title_are_read_with_chunk_bounds),
@@ -2009,6 +2229,7 @@ int main(void)
         TEST_CASE(ogg_duration_requires_a_complete_eos_of_the_selected_serial),
         TEST_CASE(every_tagged_format_reads_its_fields_duration_and_cover),
         TEST_CASE(an_mp3_with_only_id3v1_and_no_xing_header_still_reads),
+        TEST_CASE(mp3s_joined_end_to_end_take_the_length_of_the_whole_file),
         TEST_CASE(an_opus_duration_comes_from_its_last_page_without_walking_the_art),
         TEST_CASE(an_opus_last_page_starting_across_a_read_boundary_is_still_found),
         TEST_CASE(a_chain_whose_last_page_has_another_serial_keeps_the_first_links_duration),

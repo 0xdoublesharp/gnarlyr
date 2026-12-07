@@ -1109,6 +1109,51 @@ static void playlist_extensions_are_case_insensitive_and_exact(void)
     CHECK_EQUAL(4u, library_count(&library, LIBRARY_PLAYLISTS));
 }
 
+static uint32_t scanned_playlists(Output *output)
+{
+    Library library;
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&library, (ByteSource){output_read, output}, output->length));
+    return library_count(&library, LIBRARY_PLAYLISTS);
+}
+
+static void playlists_past_the_library_limit_are_left_out(void)
+{
+    static Output output;
+    start_tree();
+    char path[TREE_PATH];
+    for (uint32_t index = 0; index < 1100; index++) {
+        snprintf(path, sizeof path, "/Artist %03u/%u/01.mp3", index / 4, index % 4);
+        tree_add(path);
+        snprintf(path, sizeof path, "/Artist %03u/%u/all.m3u", index / 4, index % 4);
+        tree_add(path);
+    }
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, scan_tree(96 * 1024, &output, &stats));
+    CHECK_EQUAL(1100u, stats.tracks);
+    CHECK_EQUAL(1024u, scanned_playlists(&output));
+}
+
+static void playlists_give_way_to_the_folders_they_leave_no_room_to_list(void)
+{
+    static Output output;
+    start_tree();
+    char path[TREE_PATH];
+    for (uint32_t index = 0; index < 1500; index++) {
+        static const char FOLDER[] = "Artist Name %04u - Album Title %04u (2004) [FLAC]";
+        char folder[TREE_PATH];
+        snprintf(folder, sizeof folder, FOLDER, index, index);
+        snprintf(path, sizeof path, "/%s/01 - Song.mp3", folder);
+        tree_add(path);
+        snprintf(path, sizeof path, "/%s/Every song of the album.m3u", folder);
+        tree_add(path);
+    }
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, scan_tree(96 * 1024, &output, &stats));
+    CHECK_EQUAL(1500u, stats.tracks);
+    CHECK(scanned_playlists(&output) > 100);
+}
+
 typedef struct CueCheck {
     uint32_t count;
     uint32_t starts[4];
@@ -1501,6 +1546,8 @@ int main(int argc, char **argv)
         TEST_CASE(a_big_folder_nested_in_big_folders_is_read_in_batches),
         TEST_CASE(batches_build_the_same_library_as_one_whole_read),
         TEST_CASE(playlist_extensions_are_case_insensitive_and_exact),
+        TEST_CASE(playlists_past_the_library_limit_are_left_out),
+        TEST_CASE(playlists_give_way_to_the_folders_they_leave_no_room_to_list),
         TEST_CASE(subfolders_are_opened_from_the_place_their_listing_gave),
         TEST_CASE(a_cue_sheet_beside_thousands_of_folders_still_claims_its_audio),
         TEST_CASE(a_cue_sheet_below_a_folder_of_thousands_of_folders_still_claims_its_audio),

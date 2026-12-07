@@ -53,12 +53,12 @@ class EchoImageTest(EchoImageHarness):
             self.call_firmware(machine, "hal_audio_set_output", output)
             values = [value for _, value in rig.audio.volumes[before:]]
             self.assertIn(DAC_MUTED, values)
-            self.assertLess(values[-1], DAC_MUTED)
+            self.assertEqual(target, values[-1])
         self.call_firmware(machine, "dac_path_guard", 1)
         self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
         self.call_firmware(machine, "dac_path_guard", 0)
         self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
-        for plugged in (True, False):
+        for plugged in (False, True):
             machine.balanced_plugged = plugged
             self.assertEqual(0, self.call_firmware(machine, "board_jack_poll"))
             self.assertEqual(1, self.call_firmware(machine, "board_jack_settling"))
@@ -66,10 +66,37 @@ class EchoImageTest(EchoImageHarness):
             for sample in range(6):
                 self.assertEqual(int(sample == 5), self.call_firmware(machine, "board_jack_poll"))
                 self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
-            self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
             if plugged:
+                for _ in range(23):
+                    self.assertEqual(1, self.call_firmware(machine, "board_jack_settling"))
+                    self.assertEqual(0, self.call_firmware(machine, "board_jack_poll"))
+                    self.assertEqual(DAC_MUTED, rig.audio.volumes[-1][1])
+                self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
                 self.call_firmware(machine, "dac_path_guard", 0)
-                self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
+                self.assertEqual(target, rig.audio.volumes[-1][1])
+            else:
+                self.assertEqual(0, self.call_firmware(machine, "board_jack_settling"))
+        self.assert_healthy(rig.session)
+
+    def test_unplugged_boot_stays_muted_and_insertion_holds_guard_until_seated(self):
+        from echo_image_harness import GPIO_DATA
+        rig = self.playback_rig(prepare=lambda machine: setattr(machine, "balanced_plugged", False))
+        machine = rig.machine
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(200)
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        self.assertTrue(all(value == DAC_MUTED for _, value in rig.audio.volumes), rig.audio.volumes)
+        machine.balanced_plugged = True
+        rig.run_for(150)
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        rig.run_for(250)
+        self.assertEqual(0, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        self.assertEqual(0, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
         self.assert_healthy(rig.session)
 
     def test_m4b_files_outside_named_folders_are_on_the_audiobook_shelf(self):
@@ -262,6 +289,64 @@ class EchoImageTest(EchoImageHarness):
         self.assertIn("Couldn't read track", toasts)
         self.assertNotIn("Only WMA Standard (v1/v2) plays", toasts)
         self.assertEqual([], rig.audio.audible)
+        self.assert_healthy(rig.session)
+
+    def decoded_runs(self, machine):
+        from echo_emulator.core1 import CONTROL, CONTROL_SLOTS, SLOT_BYTES, SLOT_FULL
+        runs = {}
+
+        def note():
+            for slot in range(2):
+                state, generation, result, first, count = struct.unpack(
+                    "<5I", machine.read_memory(CONTROL + CONTROL_SLOTS + SLOT_BYTES * slot, 20))
+                if state == SLOT_FULL:
+                    runs.setdefault(generation, set()).add((first, count, result))
+
+        machine.hook_symbol("core1_source_fill", note)
+        return runs
+
+    def finished_run(self, blocks):
+        from echo_emulator.core1 import BLOCK, RESULT_END, RESULT_READY
+        ready = sorted(block for block in blocks if block[2] == RESULT_READY)
+        self.assertEqual({(0, 0, RESULT_END)}, blocks - set(ready))
+        for (first, count, _), (following, _, _) in zip(ready, ready[1:]):
+            self.assertGreater(count, 0)
+            self.assertLessEqual(count, BLOCK)
+            self.assertEqual(first + count, following)
+        return ready[0][0], ready[-1][0] + ready[-1][1]
+
+    def test_wma_with_eight_frames_per_packet_plays_to_the_end_from_a_seek_and_from_the_start(self):
+        from echo_emulator.core1 import RESULT_END
+        from echo_emulator.core1_bridge import CORE1_WMA, Core1Bridge
+        from unicorn.arm_const import UC_ARM_REG_R1
+        fixture = (PROJECT / "tests/fixtures/wma/v2ms128.wma").read_bytes()
+        rig = self.playback_rig(files=(("01 Seek.wma", fixture), ("02 Start.wma", fixture)))
+        bridge = Core1Bridge(rig.audio, {CORE1_WMA: self.elf.with_name("core1_wma.bin").read_bytes()})
+        machine = rig.machine
+        plays = []
+
+        def seek_the_first_play():
+            if not plays:
+                machine.uc.reg_write(UC_ARM_REG_R1, 1600)
+            plays.append(machine.milliseconds())
+
+        machine.hook_symbol("hal_audio_play", seek_the_first_play)
+        runs = self.decoded_runs(machine)
+        toasts = self.collect_toasts(machine)
+        rig.open_songs()
+        started = rig.play_song(1)
+        limit = machine.milliseconds() + 12000
+        quiet = 0
+        while quiet < 2 and machine.milliseconds() < limit:
+            rig.run_for(500)
+            quiet = quiet + 1 if not rig.audio.running else 0
+        self.assertNotIn("Couldn't read track", toasts)
+        self.assertIsNotNone(rig.first_audio_after(started))
+        self.assertEqual({CORE1_WMA}, set(bridge.started))
+        finished = [self.finished_run(blocks) for _, blocks in sorted(runs.items())
+                    if (0, 0, RESULT_END) in blocks]
+        self.assertEqual([(18432, 88064), (0, 88064)], finished)
+        self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 
     def test_an_m4a_probe_without_its_audio_module_reports_nothing_unsupported(self):
@@ -861,7 +946,7 @@ class EchoImageTest(EchoImageHarness):
         from echo_emulator.dac_hardware import RealCs43198Bus
         from echo_emulator.devices import GPIO_DATA, RegisterFile
         from echo_emulator.machine import PAGE, TRAMPOLINE
-        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK
+        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
         session = self.session()
         session.run_to_first_frame()
         session.run_to_home_screen()
@@ -879,11 +964,13 @@ class EchoImageTest(EchoImageHarness):
         returned = TRAMPOLINE + 0x904
         machine.add_address_hook(returned, lambda: machine.stop("dac API returned"))
 
-        def invoke(symbol):
+        def invoke(symbol, r0=None):
             self.assertEqual("condition met", machine.run(
                 until=lambda: machine.exception_depth == 0 and machine.reg(UC_ARM_REG_PRIMASK) == 0,
                 until_ms=machine.milliseconds() + 2000))
             context = machine.uc.context_save()
+            if r0 is not None:
+                machine.uc.reg_write(UC_ARM_REG_R0, r0)
             machine.uc.reg_write(UC_ARM_REG_LR, returned | 1)
             machine.uc.reg_write(UC_ARM_REG_PC, machine.symbols[symbol] | 1)
             self.assertEqual("dac API returned", machine.run(until_ms=machine.milliseconds() + 2000))
@@ -892,8 +979,12 @@ class EchoImageTest(EchoImageHarness):
         machine.uc.mem_write(machine.symbols["guarded"], b"\x01")
         invoke("dac_path_output_on")
         self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        invoke("dac_path_set_muted", 0)
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
         machine.uc.mem_write(machine.symbols["guarded"], b"\x00")
         invoke("dac_path_output_on")
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        invoke("dac_path_set_muted", 0)
         self.assertEqual(0, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
         invoke("dac_path_stop")
         self.assertEqual(0, acodec.regs[0x200] & (1 << 2))

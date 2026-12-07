@@ -252,13 +252,6 @@ static void copy_text(char *target, const char *source)
     target[utf8_complete_length(target, index)] = '\0';
 }
 
-static uint16_t album_index(const ListeningScreen *screen, const ListeningTrack *track)
-{
-    LibraryTrack record;
-    return library_read_track(screen->store->library, track->index, &record) ? record.album
-                                                                             : NO_ALBUM;
-}
-
 static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t index)
 {
     const ListeningRecapEntry *entry = &recap()->top[group][index];
@@ -274,18 +267,29 @@ static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t ind
         copy_text(work->artists[group - 1][index], found ? text.artist : "");
     }
     if (kind == LISTENING_BY_ALBUM) {
-        work->albums[index] = found ? album_index(screen, &entry->track) : NO_ALBUM;
+        work->albums[index] = found ? text.album_index : NO_ALBUM;
     }
 }
 
-static void name_all(const ListeningScreen *screen)
+static void name_next(const ListeningScreen *screen)
 {
-    for (uint8_t group = 0; group < LISTENING_RECAP_GROUPS; group++) {
-        for (uint8_t index = 0; index < recap()->counts[group]; index++) {
-            name_entry(screen, group, index);
-        }
+    if (work->entry < recap()->counts[work->group]) {
+        name_entry(screen, work->group, work->entry++);
+        return;
     }
-    work->stage = STAGE_COVERS;
+    work->entry = 0;
+    if (++work->group == LISTENING_RECAP_GROUPS) {
+        work->stage = STAGE_COVERS;
+    }
+}
+
+static void name_entries(const ListeningScreen *screen)
+{
+    uint32_t started_ms = hal_clock_milliseconds();
+    while (work->stage == STAGE_NAMING &&
+           !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS)) {
+        name_next(screen);
+    }
 }
 
 static void load_cover(void)
@@ -309,7 +313,7 @@ void recap_cards_update(ListeningScreen *screen, uint32_t now_ms)
     if (work->stage == STAGE_WORKING) {
         compute(screen);
     } else if (work->stage == STAGE_NAMING) {
-        name_all(screen);
+        name_entries(screen);
     } else if (work->stage == STAGE_COVERS) {
         load_cover();
     }

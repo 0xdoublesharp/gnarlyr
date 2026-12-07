@@ -73,31 +73,39 @@ class OverlayUses(unittest.TestCase):
         code = b"\x00\xbf" + branch_link(OVERLAY_BASE + 2, MAIN_FUNCTION & ~1)
         overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())
         self.assertEqual(["fat_le16"],
-                         check.overlay_uses(overlay, {MAIN_FUNCTION & ~1: "fat_le16"}))
+                         check.overlay_uses(overlay, {MAIN_FUNCTION: "fat_le16"}))
 
     def test_a_function_address_in_a_literal_pool_is_a_use(self):
         code = b"\x00\xbf\x00\xbf" + struct.pack("<I", MAIN_FUNCTION)
         overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())
         self.assertEqual(["fat_le16"],
-                         check.overlay_uses(overlay, {MAIN_FUNCTION & ~1: "fat_le16"}))
+                         check.overlay_uses(overlay, {MAIN_FUNCTION: "fat_le16"}))
+
+    def test_a_constant_equal_to_a_functions_address_without_the_thumb_bit_is_not_a_use(self):
+        code = b"\x00\xbf\x00\xbf" + struct.pack("<I", MAIN_FUNCTION & ~1)
+        overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())
+        main = check.Elf((section(""), section(".code", b"\x00" * 4)),
+                         (symbol("backlight_percent", 1, value=MAIN_FUNCTION),))
+        addresses = check.main_addresses(main, {"backlight_percent"})
+        self.assertEqual([], check.overlay_uses(overlay, addresses))
 
     def test_a_use_of_an_exported_symbol_is_allowed(self):
         code = branch_link(OVERLAY_BASE, MAIN_FUNCTION & ~1)
         overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())
-        addresses = {MAIN_FUNCTION & ~1: "fat_le16"}
+        addresses = {MAIN_FUNCTION: "fat_le16"}
         self.assertEqual([], check.hidden_uses(overlay, addresses, {"fat_le16"}))
 
     def test_a_use_of_a_symbol_no_import_list_exports_is_reported(self):
         code = branch_link(OVERLAY_BASE, MAIN_FUNCTION & ~1)
         overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())
-        addresses = {MAIN_FUNCTION & ~1: "sd_card_address"}
+        addresses = {MAIN_FUNCTION: "sd_card_address"}
         self.assertEqual(["sd_card_address"],
                          check.hidden_uses(overlay, addresses, {"sd_card_rca_argument"}))
 
     def test_an_overlay_with_its_own_copy_uses_nothing_of_the_main_program(self):
         code = branch_link(OVERLAY_BASE, OVERLAY_BASE + 0x40)
         overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())
-        self.assertEqual([], check.overlay_uses(overlay, {MAIN_FUNCTION & ~1: "fat_le16"}))
+        self.assertEqual([], check.overlay_uses(overlay, {MAIN_FUNCTION: "fat_le16"}))
 
     def test_only_the_objects_global_definitions_are_looked_up_in_the_main_program(self):
         elf = check.Elf((section(""), section(".text.f", b"\x00" * 4)),
@@ -106,7 +114,7 @@ class OverlayUses(unittest.TestCase):
         main = check.Elf((section(""), section(".code", b"\x00" * 4)),
                          (symbol("fat_le16", 1, value=MAIN_FUNCTION),
                           symbol("helper", 1, value=MAIN_FUNCTION + 8)))
-        self.assertEqual({MAIN_FUNCTION & ~1: "fat_le16"},
+        self.assertEqual({MAIN_FUNCTION: "fat_le16"},
                          check.main_addresses(main, check.defined_names(elf)))
 
 

@@ -30,6 +30,7 @@ void mp3_decoder_start(Mp3Decoder *decoder, FlacInput source)
     decoder->buffered = 0;
     decoder->refill = true;
     decoder->guarded = false;
+    decoder->found_frame = false;
     mad_stream_buffer(&decoder->stream, decoder->input, 0);
 }
 
@@ -72,6 +73,7 @@ static Mp3Result refill(Mp3Decoder *decoder)
     }
     mad_stream_buffer(&decoder->stream, decoder->input, decoder->buffered);
     decoder->refill = false;
+    decoder->found_frame = false;
     return MP3_DECODED;
 }
 
@@ -97,6 +99,12 @@ static void convert(Mp3Decoder *decoder)
     }
 }
 
+static Mp3Result passed_over(Mp3Decoder *decoder)
+{
+    decoder->synth.pcm.length = 0;
+    return MP3_DECODED;
+}
+
 Mp3Result mp3_decode(Mp3Decoder *decoder)
 {
     for (;;) {
@@ -106,19 +114,20 @@ Mp3Result mp3_decode(Mp3Decoder *decoder)
                 return filled;
             }
         }
-        if (mad_frame_decode(&decoder->frame, &decoder->stream) == -1) {
-            if (decoder->stream.error == MAD_ERROR_BUFLEN) {
-                decoder->refill = true;
-                continue;
+        if (mad_frame_decode(&decoder->frame, &decoder->stream) == 0) {
+            decoder->found_frame = true;
+            mad_synth_frame(&decoder->synth, &decoder->frame);
+            convert(decoder);
+            return MP3_DECODED;
+        }
+        if (decoder->stream.error == MAD_ERROR_BUFLEN) {
+            decoder->refill = true;
+            if (!decoder->found_frame) {
+                return passed_over(decoder);
             }
-            if (MAD_RECOVERABLE(decoder->stream.error)) {
-                continue;
-            }
+        } else if (!MAD_RECOVERABLE(decoder->stream.error)) {
             return MP3_FAILED;
         }
-        mad_synth_frame(&decoder->synth, &decoder->frame);
-        convert(decoder);
-        return MP3_DECODED;
     }
 }
 

@@ -140,13 +140,13 @@ static void excessive_dc_gain_error_falls_back(void)
 
 static void only_compatible_echo_rates_allow_hardware_eq(void)
 {
-    const uint32_t supported[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
+    const uint32_t supported[] = {32000, 44100, 48000, 88200, 96000, 176400};
     Equalizer eq = {.section_count = 1, .sections = {{.b0 = SOFTWARE_SCALE}}};
     DacEqProgram out;
     for (size_t i = 0; i < sizeof supported / sizeof supported[0]; i++) {
         CHECK(dac_eq_from_equalizer(&eq, supported[i], &out));
     }
-    const uint32_t unavailable[] = {0, 16000, 384000};
+    const uint32_t unavailable[] = {0, 16000, 192000, 384000};
     for (size_t i = 0; i < sizeof unavailable / sizeof unavailable[0]; i++) {
         CHECK(!dac_eq_from_equalizer(&eq, unavailable[i], &out));
         CHECK(!out.enabled);
@@ -159,7 +159,7 @@ static void high_rate_pcm_can_offload_three_designed_biquads(void)
                                .gain_half_db = {8, -6, -4},
                                .band_count = 3,
                                .pre_gain = HAL_AUDIO_UNITY_PRE_GAIN * 3 / 4};
-    const uint32_t rates[] = {176400, 192000};
+    const uint32_t rates[] = {96000, 176400};
     for (size_t index = 0; index < sizeof rates / sizeof rates[0]; index++) {
         Equalizer eq;
         DacEqProgram out;
@@ -226,6 +226,112 @@ static void quantized_response_matches_the_software_cascade(void)
                 hardware *= hardware_magnitude(out.coeffs + band * 15, radians);
             }
             CHECK(fabs(20 * log10(hardware / software)) < 0.1);
+        }
+    }
+}
+
+static double cascade_difference(const Equalizer *eq, const DacEqProgram *program, double radians)
+{
+    double ratio = 1;
+    for (int index = 0; index < eq->section_count; index++) {
+        ratio *= hardware_magnitude(program->coeffs + index * 15, radians) /
+                 software_magnitude(&eq->sections[index], radians);
+    }
+    return fabs(20 * log10(ratio));
+}
+
+static double worst_difference(const Equalizer *eq, const DacEqProgram *program, uint32_t rate)
+{
+    double worst = 0;
+    for (double hz = 20; hz < 20000; hz *= 1.04) {
+        worst = fmax(worst, cascade_difference(eq, program, 2 * PI * hz / rate));
+    }
+    return worst;
+}
+
+static Equalizer design_filters(const ParametricFilter *filter, int count, uint32_t rate)
+{
+    Equalizer eq = {0};
+    HalAudioEqualizer curve = {.is_parametric = true,
+                               .pre_gain = HAL_AUDIO_UNITY_PRE_GAIN,
+                               .parametric = {.count = (uint8_t)count}};
+    for (int index = 0; index < count; index++) {
+        curve.parametric.filters[index] = *filter;
+        curve.parametric.filters[index].hz = (uint16_t)(filter->hz << index);
+    }
+    CHECK(equalizer_design(&eq, &curve, rate));
+    return eq;
+}
+
+static void filters_too_low_for_the_dac_coefficients_fall_back(void)
+{
+    static const struct {
+        uint32_t rate;
+        ParametricFilter filter;
+    } filters[] = {
+        {44100, {45, 50, -80, PARAMETRIC_PEAK, true}},
+        {44100, {60, 200, 80, PARAMETRIC_LOW_SHELF, true}},
+        {48000, {45, 100, 50, PARAMETRIC_PEAK, true}},
+        {48000, {70, 200, -80, PARAMETRIC_HIGH_SHELF, true}},
+        {88200, {32, 50, 80, PARAMETRIC_LOW_SHELF, true}},
+        {96000, {90, 100, 50, PARAMETRIC_PEAK, true}},
+        {176400, {45, 50, 40, PARAMETRIC_LOW_SHELF, true}},
+    };
+    for (size_t i = 0; i < sizeof filters / sizeof filters[0]; i++) {
+        Equalizer eq = design_filters(&filters[i].filter, 1, filters[i].rate);
+        DacEqProgram out;
+        CHECK(!dac_eq_from_equalizer(&eq, filters[i].rate, &out));
+        CHECK(!out.enabled);
+    }
+}
+
+static int accepted_curves_match_the_software(uint8_t type, uint16_t hz, uint32_t rate)
+{
+    static const uint16_t qs[] = {30, 70, 141, 300, 1000};
+    static const int16_t gains[] = {-120, -50, -10, 30, 90, 120};
+    int accepted = 0;
+    for (int index = 0; index < 3 * 5 * 6; index++) {
+        const ParametricFilter filter = {hz, qs[index / 3 % 5], gains[index / 15], type, true};
+        Equalizer eq = design_filters(&filter, 1 + index % 3, rate);
+        DacEqProgram out;
+        if (dac_eq_from_equalizer(&eq, rate, &out)) {
+            CHECK(worst_difference(&eq, &out, rate) < 0.25);
+            accepted++;
+        }
+    }
+    return accepted;
+}
+
+static void every_curve_the_dac_accepts_sounds_like_the_software_one(void)
+{
+    static const uint32_t rates[] = {44100, 48000, 96000, 176400};
+    static const uint16_t frequencies[] = {30, 45, 60, 125, 200, 315, 500, 1000, 3000};
+    int accepted = 0;
+    for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        for (size_t f = 0; f < sizeof frequencies / sizeof frequencies[0]; f++) {
+            for (uint8_t type = PARAMETRIC_PEAK; type <= PARAMETRIC_HIGH_SHELF; type++) {
+                accepted += accepted_curves_match_the_software(type, frequencies[f], rates[r]);
+            }
+        }
+    }
+    CHECK(accepted > 1400);
+}
+
+static void graphic_bands_from_1_khz_run_on_the_dac_at_44_1_and_48_khz(void)
+{
+    static const uint16_t bands[] = {1000, 2000, 4000, 8000};
+    for (int index = 0; index < 4 * 41; index++) {
+        int gain = index % 41 - 20;
+        double pre_gain = HAL_AUDIO_UNITY_PRE_GAIN * pow(10, -(gain > 0 ? gain : 0) / 40.0);
+        const HalAudioEqualizer curve = {.band_hz = {bands[index / 41]},
+                                         .gain_half_db = {(int8_t)gain},
+                                         .band_count = 1,
+                                         .pre_gain = (uint16_t)pre_gain};
+        for (uint32_t rate = 44100; gain != 0 && rate <= 48000; rate += 3900) {
+            Equalizer eq = {0};
+            DacEqProgram out;
+            CHECK(equalizer_design(&eq, &curve, rate));
+            CHECK(dac_eq_from_equalizer(&eq, rate, &out));
         }
     }
 }
@@ -320,6 +426,15 @@ static void a_failed_program_attempt_disables_both_chips(void)
     }
 }
 
+static void filters_near_nyquist_that_distort_at_dac_resolution_fall_back(void)
+{
+    const ParametricFilter filter = {15994, 71, 60, PARAMETRIC_PEAK, true};
+    Equalizer eq = design_filters(&filter, 1, 32000);
+    DacEqProgram out = {.enabled = true};
+    CHECK(!dac_eq_from_equalizer(&eq, 32000, &out));
+    CHECK(!out.enabled);
+}
+
 static void wideband_requires_192_khz_an_oversampling_filter_and_hardware_eq_off(void)
 {
     const uint32_t rates[] = {0, 32000, 44100, 48000, 88200, 96000, 176400, 192000, 384000};
@@ -345,9 +460,13 @@ int main(void)
         TEST_CASE(high_rate_pcm_can_offload_three_designed_biquads),
         TEST_CASE(the_bass_preset_can_fall_back_at_the_dac_coefficient_resolution),
         TEST_CASE(quantized_response_matches_the_software_cascade),
+        TEST_CASE(filters_too_low_for_the_dac_coefficients_fall_back),
+        TEST_CASE(every_curve_the_dac_accepts_sounds_like_the_software_one),
+        TEST_CASE(graphic_bands_from_1_khz_run_on_the_dac_at_44_1_and_48_khz),
         TEST_CASE(program_writes_every_coefficient_before_enabling_both_chips),
         TEST_CASE(disable_clears_both_controls_on_both_chips),
         TEST_CASE(a_failed_program_attempt_disables_both_chips),
+        TEST_CASE(filters_near_nyquist_that_distort_at_dac_resolution_fall_back),
         TEST_CASE(wideband_requires_192_khz_an_oversampling_filter_and_hardware_eq_off),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

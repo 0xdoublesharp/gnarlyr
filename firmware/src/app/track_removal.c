@@ -28,16 +28,39 @@ bool track_removal_path_allowed(const char *path)
     return !start;
 }
 
-static void leave_track(Player *player, uint16_t track, bool stop)
+static bool load_song_before(Player *player)
 {
-    PlayerStatus status = player_status(player);
-    if (!status.has_track || status.track != track) {
+    PlayQueueCursor before = player->queue.cursor;
+    bool found = player->from_up_next || play_queue_neighbor(&player->queue, -1, false, &before);
+    player->state = PLAYER_PAUSED;
+    return found && player_jump_to_queue(player, before);
+}
+
+static void unload(Player *player)
+{
+    player->queue = (PlayQueue){.library = player->library};
+    player->cassette = (CassetteState){0};
+    player->from_up_next = false;
+    player->has_track = false;
+    player->state = PLAYER_IDLE;
+}
+
+static void leave_track(Player *player, uint16_t track)
+{
+    player_catch_up(player);
+    if (!player->has_track || player->track != track || player->cassette.flip) {
         return;
     }
+    player->state = player->state == PLAYER_PLAYING ? PLAYER_PLAYING : PLAYER_PAUSED;
+    player->spoken = false;
     player_skip(player, 1);
-    if (stop && player_status(player).track == track) {
-        player_release_output(player);
-        hal_audio_release();
+    if (player->track != track) {
+        return;
+    }
+    player_release_output(player);
+    hal_audio_release();
+    if (!load_song_before(player)) {
+        unload(player);
     }
 }
 
@@ -54,14 +77,14 @@ static void drop_up_next(Player *player, uint16_t track)
     up_next->count = kept;
 }
 
-static HiddenResult publish(HiddenTracks tracks, HiddenTracksHead *head, uint16_t track, bool stop)
+static HiddenResult publish(HiddenTracks tracks, HiddenTracksHead *head, uint16_t track)
 {
     Player *player = tracks.player;
     if (!library_hidden(&tracks.store->library, track) &&
         tracks.store->hidden.count >= LIBRARY_HIDDEN_CAPACITY) {
         return HIDDEN_RESCAN_FIRST;
     }
-    leave_track(player, track, stop);
+    leave_track(player, track);
     uint16_t anchor = hidden_tracks_anchor(player);
     hidden_tracks_exclude(tracks, track);
     if (!hidden_tracks_save(tracks, head)) {
@@ -88,7 +111,7 @@ HiddenResult track_removal_hide(HiddenTracks tracks, uint16_t track)
         return HIDDEN_FAILED;
     }
     head.records++;
-    return publish(tracks, &head, track, false);
+    return publish(tracks, &head, track);
 }
 
 static bool deletable(const MixIdentity *identity)
@@ -120,7 +143,7 @@ HiddenResult track_removal_delete(HiddenTracks tracks, uint16_t track)
     StringBuilder builder = string_builder_make(path, sizeof path);
     string_builder_append_char(&builder, '/');
     string_builder_append(&builder, identity.path);
-    result = publish(tracks, &head, track, true);
+    result = publish(tracks, &head, track);
     if (result == HIDDEN_DONE && !hal_file_remove(path)) {
         uint16_t anchor = hidden_tracks_anchor(tracks.player);
         hidden_tracks_include(tracks, track);

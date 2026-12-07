@@ -38,6 +38,7 @@
 #include "music_record.h"
 #include "path_file.h"
 #include "playback/listening_log.h"
+#include "playback/listening_track.h"
 #include "playback/spoken.h"
 #include "plug_modes.h"
 #include "scan_guard.h"
@@ -78,11 +79,16 @@ enum {
     MUSIC_ARTISTS_INDEX = 1,
     MUSIC_ALBUMS_INDEX = 0,
     MUSIC_FOLDERS_INDEX = 4,
+    MUSIC_ALL_SONGS_INDEX = 7,
+    MUSIC_GENRES_INDEX = 9,
+    MUSIC_SEARCH_INDEX = 11,
     BJORK_POSITION = 3,
     HOME_SETTINGS_INDEX = 5,
     HOME_NOW_PLAYING_INDEX = 0,
     HOME_UP_NEXT_INDEX = 3,
     LISTENING_EXPORT_INDEX = 4,
+    HOME_RECAP_INDEX = 2,
+    HOME_RECAP_PLAYING_INDEX = 4,
     SETTINGS_REPEAT_INDEX = 17,
     SETTINGS_SLEEP_INDEX = 18,
     SETTINGS_TRANSITIONS_INDEX = 20,
@@ -99,12 +105,16 @@ enum {
     SETTINGS_CLIPPING_INDEX = 7,
     SETTINGS_START_INDEX = 40,
     SETTINGS_RESCAN_INDEX = 112,
+    SETTINGS_BUILD_COVERS_INDEX = 113,
     SETTINGS_USB_MODE_INDEX = 81,
     SETTINGS_THEME_INDEX = 34,
     SETTINGS_STATUS_BAR_INDEX = 38,
     STATUS_BAR_BATTERY_PERCENT_INDEX = 3,
     SETTINGS_USB_ANSWER_INDEX = 82,
-    GAIN_RISE_STEPS = 6,
+    MEDIUM_GAIN_STEPS = HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
+    HIGH_GAIN_STEPS = HAL_AUDIO_HIGH_ABOVE_LOW_DB,
+    MUSIC_LEVEL = 30,
+    DAC_LEVEL = 35,
     USB_PROMPT_MS = 15000,
     CHARGE_LIT_MS = 5000,
     MUSIC_COVER_FLOW_INDEX = 5,
@@ -942,6 +952,21 @@ static void folders_can_be_browsed_down_to_an_album(void)
     CHECK_EQUAL(5, app_screen_depth());
 }
 
+static void a_song_played_from_folders_leaves_room_for_every_list_over_now_playing(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_FOLDERS_INDEX);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_MENU);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    hold(KEY_PLAY);
+    CHECK(title_is("Edit Up Next"));
+}
+
 static void without_a_library_the_lists_explain_what_is_missing(void)
 {
     start_app();
@@ -995,6 +1020,76 @@ static void listening_records_count_cold_boots_and_survive_a_storage_restart(voi
     restart_app();
     record_a_listen();
     check_listening_boot(1, 2);
+}
+
+static void add_listening_plays(uint32_t count)
+{
+    static FixtureLibrary reference;
+    fixture_library_open(&reference);
+    PathFile file = {LISTENING_LOG_PATH, LISTENING_LOG_FILE_BYTES};
+    CHECK(path_file_prepare(&file, LISTENING_LOG_FILE_BYTES));
+    ListeningLog log;
+    StoreLoad load = listening_log_open(&log, (ListeningLogConfig){path_file_store(&file), true});
+    CHECK(load == STORE_READY || load == STORE_EMPTY);
+    ListeningTrack track;
+    CHECK_EQUAL(STORE_READY, listening_track_read(&reference.library, 0, &track));
+    ListeningPlay play = {.track = track,
+                          .length_ms = 60000,
+                          .listened_ms = 60000,
+                          .end_ms = 60000,
+                          .end = LISTENING_FINISHED,
+                          .output = LISTENING_OUTPUT_SINGLE_ENDED,
+                          .format = LISTENING_FORMAT_LOSSLESS};
+    for (uint32_t index = 0; index < count; index++) {
+        CHECK_EQUAL(STORE_DONE, listening_log_append(&log, &play));
+    }
+}
+
+static bool export_file_exists(void)
+{
+    HalFile file;
+    if (!hal_file_open(&file, "/.scrobbler.log")) {
+        return false;
+    }
+    hal_file_close(&file);
+    return true;
+}
+
+static void start_writing_an_export(int recap_row)
+{
+    move_down(recap_row);
+    tap(KEY_PLAY);
+    move_down(LISTENING_EXPORT_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Export plays"));
+    for (int pass = 0; pass < 400 && !export_file_exists(); pass++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    wait_ms(FRAME_PACER_ACTIVE_MS);
+    CHECK(export_file_exists());
+}
+
+static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file(void)
+{
+    for (int menu = 0; menu < 2; menu++) {
+        start_app_with_library();
+        app_stop();
+        add_listening_plays(LISTENING_LOG_CAPACITY / 2);
+        restart_app();
+        if (menu) {
+            play_first_album_track();
+            hold_back();
+        }
+        start_writing_an_export(menu ? HOME_RECAP_PLAYING_INDEX : HOME_RECAP_INDEX);
+        if (menu) {
+            tap(KEY_MENU);
+            CHECK(title_is("Now Playing"));
+        } else {
+            hold_back();
+            CHECK(title_is("Home"));
+        }
+        CHECK(!export_file_exists());
+    }
 }
 
 static void a_list_does_not_redraw_when_only_the_playback_second_changes(void)
@@ -1066,6 +1161,68 @@ static void holding_an_artist_offers_whole_album_playback(void)
     }
     CHECK_EQUAL(expected, status.place.total);
     CHECK_EQUAL(PLAYER_PLAYING, status.state);
+}
+
+enum {
+    SAVED_VIEW_BYTES = 112
+};
+
+static void read_saved_view(uint8_t *bytes, uint32_t length)
+{
+    CHECK(hal_internal_file_read("/" FIRMWARE_DATA_DIRECTORY "/discovery.bin", bytes, length));
+}
+
+static uint8_t saved_view_sort(void)
+{
+    uint8_t bytes[8] = {0};
+    read_saved_view(bytes, sizeof bytes);
+    return bytes[5];
+}
+
+static void choose_view_sort(int row)
+{
+    hold(KEY_MENU);
+    CHECK(title_is("View options"));
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Sort by"));
+    move_down(row);
+    tap(KEY_PLAY);
+}
+
+static void back_until(const char *title)
+{
+    for (int press = 0; press < 6 && !title_is(title); press++) {
+        tap(KEY_BACK);
+        wait_ms(SLIDE_DURATION_MS);
+    }
+    CHECK(title_is(title));
+}
+
+static void playing_a_genre_keeps_the_sort_chosen_for_songs(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    choose_view_sort(LIBRARY_VIEW_SORT_TITLE);
+    CHECK_EQUAL(LIBRARY_VIEW_SORT_TITLE, saved_view_sort());
+    uint8_t chosen[SAVED_VIEW_BYTES] = {0};
+    read_saved_view(chosen, sizeof chosen);
+    back_until("Music");
+    move_down(MUSIC_GENRES_INDEX - MUSIC_ALL_SONGS_INDEX);
+    tap(KEY_PLAY);
+    hold(KEY_PLAY);
+    for (int pass = 0; pass < 3000 && !title_is("Now Playing"); pass++) {
+        wait_ms(4);
+    }
+    CHECK(title_is("Now Playing"));
+    uint8_t after[SAVED_VIEW_BYTES] = {0};
+    read_saved_view(after, sizeof after);
+    CHECK(memcmp(chosen, after, sizeof chosen) == 0);
+    back_until("Music");
+    move_up(MUSIC_GENRES_INDEX - MUSIC_ALL_SONGS_INDEX);
+    tap(KEY_PLAY);
+    choose_view_sort(6);
+    CHECK_EQUAL(LIBRARY_VIEW_SORT_TITLE, saved_view_sort());
 }
 
 static void repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth(void)
@@ -1142,6 +1299,25 @@ static void queue_actions_and_menu_shortcuts_reuse_now_playing_before_home(void)
     CHECK(title_is("Home"));
     CHECK_EQUAL(1, app_screen_depth());
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
+}
+
+static void menu_on_up_next_opens_now_playing_from_home_and_quick_settings(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    move_down(HOME_UP_NEXT_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(11);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    tap(KEY_MENU);
+    CHECK(title_is("Now Playing"));
 }
 
 static void holding_back_from_mixtape_name_reaches_home(void)
@@ -1255,6 +1431,35 @@ static void a_song_actions_menu_opens_its_metadata_and_personal_tags(void)
     move_down(4);
     tap(KEY_PLAY);
     CHECK(title_is("My tags"));
+}
+
+static void track_info_opened_over_search_results_goes_back_to_the_song_then_now_playing(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_SEARCH_INDEX);
+    hold(KEY_PLAY);
+    for (int pass = 0; pass < 100; pass++) {
+        wait_ms(10);
+    }
+    CHECK(title_is("Results"));
+    tap(KEY_PLAY);
+    for (int pass = 0; pass < 3000 && !title_is("Now Playing"); pass++) {
+        wait_ms(4);
+    }
+    CHECK(title_is("Now Playing"));
+    hold(KEY_PLAY);
+    char song[64];
+    snprintf(song, sizeof song, "%s", app_screen_title());
+    CHECK(!title_is("Now Playing"));
+    move_down(3);
+    tap(KEY_PLAY);
+    CHECK(title_is("Track info"));
+    tap(KEY_BACK);
+    CHECK(title_is(song));
+    tap(KEY_BACK);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    CHECK(title_is("Results"));
 }
 
 static void selecting_a_track_plays_it_and_shows_now_playing(void)
@@ -1490,6 +1695,66 @@ static void brightness_is_applied_and_saved(void)
     CHECK_EQUAL(settings_defaults().brightness + 1, settings.brightness);
 }
 
+typedef struct GainMove {
+    GainLevel from;
+    GainLevel to;
+    int steps;
+} GainMove;
+
+static const GainMove GAIN_MOVES[] = {
+    {GAIN_LOW, GAIN_MEDIUM, MEDIUM_GAIN_STEPS},
+    {GAIN_MEDIUM, GAIN_HIGH, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS},
+    {GAIN_LOW, GAIN_HIGH, HIGH_GAIN_STEPS},
+};
+
+static void start_app_with_levels(GainLevel gain, int music, int dac)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.gain = gain;
+    store.settings.volume = (uint8_t)music;
+    store.settings.dac_volume = (uint8_t)dac;
+    store.settings.safe_start_volume = false;
+    CHECK(settings_store_save(&store));
+    restart_app();
+}
+
+static void check_levels(GainLevel gain, int music, int dac)
+{
+    CHECK_EQUAL(gain, fake_hal_audio_gain());
+    CHECK_EQUAL(music, fake_hal_audio_volume());
+    CHECK_EQUAL(music, app_player_status().volume);
+    CHECK_EQUAL(dac, fake_hal_dac_volume());
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(gain, saved.gain);
+    CHECK_EQUAL(music, saved.volume);
+    CHECK_EQUAL(dac, saved.dac_volume);
+}
+
+static int gain_row(GainLevel gain)
+{
+    return gain == GAIN_LOW ? 0 : gain == GAIN_MEDIUM ? 1 : 2;
+}
+
+static void choose_gain(GainLevel from, GainLevel to)
+{
+    move_down(gain_row(to) - gain_row(from));
+    move_up(gain_row(from) - gain_row(to));
+    tap(KEY_PLAY);
+}
+
+static void check_level_events(const FakeLevelEvent *expected, int count)
+{
+    CHECK_EQUAL(count, fake_hal_level_event_count());
+    for (int index = 0; index < count; index++) {
+        FakeLevelEvent event = fake_hal_level_event(index);
+        CHECK_EQUAL(expected[index].call, event.call);
+        CHECK_EQUAL(expected[index].value, event.value);
+    }
+}
+
 static void medium_gain_is_applied_and_saved(void)
 {
     start_app_with_library();
@@ -1498,48 +1763,86 @@ static void medium_gain_is_applied_and_saved(void)
     move_down(1);
     tap(KEY_PLAY);
     CHECK_EQUAL(HAL_AUDIO_GAIN_MEDIUM, fake_hal_audio_gain());
-    CHECK_EQUAL(previous - GAIN_RISE_STEPS / 2, fake_hal_volume_at_gain());
+    CHECK_EQUAL(previous - MEDIUM_GAIN_STEPS, fake_hal_volume_at_gain());
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(GAIN_MEDIUM, settings.gain);
 }
 
-static void choosing_high_gain_lowers_both_volumes_before_the_gain_rises(void)
+static void each_gain_change_moves_both_volumes_by_its_steps_and_back(void)
 {
-    start_app_with_library();
-    uint8_t volume = fake_hal_audio_volume();
-    CHECK(volume > GAIN_RISE_STEPS);
-    open_setting(SETTINGS_GAIN_INDEX);
-    move_down(2);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, fake_hal_volume_at_gain());
-    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS, fake_hal_dac_volume_at_gain());
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, app_player_status().volume);
-    Settings settings;
-    CHECK(saved_settings(&settings));
-    CHECK_EQUAL(GAIN_HIGH, settings.gain);
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, settings.volume);
-    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS, settings.dac_volume);
+    for (size_t index = 0; index < sizeof GAIN_MOVES / sizeof GAIN_MOVES[0]; index++) {
+        GainMove move = GAIN_MOVES[index];
+        start_app_with_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        open_setting(SETTINGS_GAIN_INDEX);
+        choose_gain(move.from, move.to);
+        check_levels(move.to, MUSIC_LEVEL - move.steps, DAC_LEVEL - move.steps);
+        tap(KEY_PLAY);
+        choose_gain(move.to, move.from);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+    }
 }
 
-static void choosing_low_gain_or_the_same_gain_keeps_the_volume(void)
+static void a_higher_gain_is_applied_only_after_both_volumes_are_lowered(void)
 {
-    start_app_with_library();
+    start_app_with_levels(GAIN_LOW, MUSIC_LEVEL, DAC_LEVEL);
     open_setting(SETTINGS_GAIN_INDEX);
-    move_down(2);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_LOW, GAIN_HIGH);
+    const FakeLevelEvent EXPECTED[] = {
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_DAC, DAC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_GAIN, HAL_AUDIO_GAIN_HIGH},
+    };
+    check_level_events(EXPECTED, sizeof EXPECTED / sizeof EXPECTED[0]);
+}
+
+static void both_volumes_rise_only_after_a_lower_gain_is_applied(void)
+{
+    start_app_with_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    const FakeLevelEvent EXPECTED[] = {
+        {FAKE_LEVEL_GAIN, HAL_AUDIO_GAIN_LOW},
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL + HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_DAC, DAC_LEVEL + HIGH_GAIN_STEPS},
+    };
+    check_level_events(EXPECTED, sizeof EXPECTED / sizeof EXPECTED[0]);
+}
+
+static void choosing_the_same_gain_touches_neither_volume(void)
+{
+    start_app_with_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_HIGH, GAIN_HIGH);
+    const FakeLevelEvent EXPECTED[] = {{FAKE_LEVEL_GAIN, HAL_AUDIO_GAIN_HIGH}};
+    check_level_events(EXPECTED, 1);
+    check_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+}
+
+static void muted_volumes_stay_muted_through_every_gain(void)
+{
+    start_app_with_levels(GAIN_LOW, 0, 0);
+    open_setting(SETTINGS_GAIN_INDEX);
+    choose_gain(GAIN_LOW, GAIN_HIGH);
+    check_levels(GAIN_HIGH, 0, 0);
     tap(KEY_PLAY);
-    uint8_t volume = fake_hal_audio_volume();
+    choose_gain(GAIN_HIGH, GAIN_MEDIUM);
+    check_levels(GAIN_MEDIUM, 0, 0);
     tap(KEY_PLAY);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
-    tap(KEY_PLAY);
-    move_up(2);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
-    CHECK_EQUAL(volume, app_player_status().volume);
+    choose_gain(GAIN_MEDIUM, GAIN_LOW);
+    check_levels(GAIN_LOW, 0, 0);
+}
+
+static void a_lower_gain_stops_raising_at_full_volume(void)
+{
+    start_app_with_levels(GAIN_HIGH, HAL_AUDIO_VOLUME_MAX - 1, HAL_AUDIO_VOLUME_MAX);
+    open_setting(SETTINGS_GAIN_INDEX);
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    check_levels(GAIN_LOW, HAL_AUDIO_VOLUME_MAX, HAL_AUDIO_VOLUME_MAX);
 }
 
 static void high_gain_lowers_from_the_headphone_ceiling(void)
@@ -1549,53 +1852,104 @@ static void high_gain_lowers_from_the_headphone_ceiling(void)
     move_down(2);
     hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
     tap(KEY_PLAY);
-    CHECK_EQUAL(10 - GAIN_RISE_STEPS, fake_hal_volume_at_gain());
-    CHECK_EQUAL(10 - GAIN_RISE_STEPS, fake_hal_dac_volume_at_gain());
-    CHECK_EQUAL(10 - GAIN_RISE_STEPS, app_player_status().volume);
+    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, fake_hal_volume_at_gain());
+    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, fake_hal_dac_volume_at_gain());
+    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, app_player_status().volume);
+}
+
+static void a_lower_gain_stops_raising_at_the_headphone_ceiling(void)
+{
+    start_app_with_levels(GAIN_HIGH, 9, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    check_levels(GAIN_LOW, 10, 10);
+}
+
+static void leave_dac_mode(GainLevel gain, int volume)
+{
+    AppDacSettings dac = app_dac_settings();
+    CHECK(hal_audio_set_gain((HalAudioGain)gain));
+    hal_system_set_dac_volume((uint8_t)volume);
+    dac.volume = (uint8_t)volume;
+    dac.gain = (uint8_t)gain;
+    app_remember_dac(dac);
+    app_step();
+}
+
+static void a_dac_session_moves_the_music_volume_by_its_net_gain_change(void)
+{
+    for (size_t index = 0; index < sizeof GAIN_MOVES / sizeof GAIN_MOVES[0]; index++) {
+        GainMove move = GAIN_MOVES[index];
+        start_app_with_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        leave_dac_mode(move.to, DAC_LEVEL - move.steps);
+        check_levels(move.to, MUSIC_LEVEL - move.steps, DAC_LEVEL - move.steps);
+        leave_dac_mode(move.from, DAC_LEVEL);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL);
+        leave_dac_mode(move.from, DAC_LEVEL + 1);
+        check_levels(move.from, MUSIC_LEVEL, DAC_LEVEL + 1);
+    }
+}
+
+static void a_dac_session_raises_the_music_volume_only_within_its_limits(void)
+{
+    start_app_with_levels(GAIN_HIGH, 0, DAC_LEVEL);
+    leave_dac_mode(GAIN_LOW, DAC_LEVEL);
+    check_levels(GAIN_LOW, 0, DAC_LEVEL);
+    start_app_with_levels(GAIN_HIGH, HAL_AUDIO_VOLUME_MAX - 1, DAC_LEVEL);
+    leave_dac_mode(GAIN_LOW, DAC_LEVEL);
+    check_levels(GAIN_LOW, HAL_AUDIO_VOLUME_MAX, DAC_LEVEL);
+    start_app_with_levels(GAIN_HIGH, 9, DAC_LEVEL);
+    hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
+    leave_dac_mode(GAIN_LOW, 10);
+    check_levels(GAIN_LOW, 10, 10);
 }
 
 static void high_gain_chosen_in_dac_mode_lowers_the_music_volume_before_it_is_saved(void)
 {
     start_app_with_library();
     uint8_t volume = app_player_status().volume;
-    CHECK(volume > GAIN_RISE_STEPS);
+    CHECK(volume > HIGH_GAIN_STEPS);
     AppDacSettings dac = app_dac_settings();
-    dac.volume = SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS;
+    dac.volume = SETTINGS_DEFAULT_DAC_VOLUME - HIGH_GAIN_STEPS;
     dac.gain = GAIN_HIGH;
     app_remember_dac(dac);
     app_step();
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, app_player_status().volume);
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, fake_hal_audio_volume());
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, app_player_status().volume);
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, fake_hal_audio_volume());
     Settings saved;
     CHECK(saved_settings(&saved));
     CHECK_EQUAL(GAIN_HIGH, saved.gain);
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, saved.volume);
-    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - GAIN_RISE_STEPS, saved.dac_volume);
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, saved.volume);
+    CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - HIGH_GAIN_STEPS, saved.dac_volume);
     app_remember_dac(app_dac_settings());
-    CHECK_EQUAL(volume - GAIN_RISE_STEPS, app_player_status().volume);
+    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, app_player_status().volume);
 }
 
-static void high_gain_from_dac_mode_lowers_the_wired_volume_while_bluetooth_is_the_output(void)
+static void a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output(void)
 {
     start_app_with_library();
     uint8_t wired = app_player_status().volume;
-    CHECK(wired > GAIN_RISE_STEPS);
+    CHECK(wired > HIGH_GAIN_STEPS);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     uint8_t bluetooth = app_player_status().volume;
-    AppDacSettings dac = app_dac_settings();
-    dac.gain = GAIN_HIGH;
-    app_remember_dac(dac);
     Settings saved;
+    leave_dac_mode(GAIN_HIGH, DAC_LEVEL);
     CHECK(saved_settings(&saved));
+    CHECK_EQUAL(wired - HIGH_GAIN_STEPS, saved.volume);
     CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
+    leave_dac_mode(GAIN_LOW, DAC_LEVEL);
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(wired, saved.volume);
+    CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
+    CHECK_EQUAL(bluetooth, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(wired - GAIN_RISE_STEPS, app_player_status().volume);
-    CHECK_EQUAL(wired - GAIN_RISE_STEPS, saved.volume);
+    CHECK_EQUAL(wired, app_player_status().volume);
 }
 
-static void choosing_high_gain_lowers_the_wired_volume_while_bluetooth_is_the_output(void)
+static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(void)
 {
     start_app_with_library();
     uint8_t wired = app_player_status().volume;
@@ -1603,14 +1957,18 @@ static void choosing_high_gain_lowers_the_wired_volume_while_bluetooth_is_the_ou
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     CHECK_EQUAL(56, app_player_status().volume);
     open_setting(SETTINGS_GAIN_INDEX);
-    move_down(2);
-    tap(KEY_PLAY);
+    choose_gain(GAIN_LOW, GAIN_HIGH);
     CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
+    CHECK_EQUAL(56, app_player_status().volume);
+    CHECK_EQUAL(56, fake_hal_audio_bluetooth_volume());
+    CHECK_EQUAL(wired - HIGH_GAIN_STEPS, fake_hal_audio_volume());
+    tap(KEY_PLAY);
+    choose_gain(GAIN_HIGH, GAIN_LOW);
     CHECK_EQUAL(56, app_player_status().volume);
     CHECK_EQUAL(56, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(wired - GAIN_RISE_STEPS, app_player_status().volume);
+    CHECK_EQUAL(wired, app_player_status().volume);
 }
 
 static void a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes(void)
@@ -1632,6 +1990,42 @@ static void a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes(void)
     SettingsStore store;
     settings_store_load(&store);
     CHECK_EQUAL(GAIN_LOW, store.settings.gain);
+}
+
+static void a_refused_higher_gain_puts_back_the_lowered_volumes(void)
+{
+    start_app_with_levels(GAIN_LOW, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_fail_analog(true);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_LOW, GAIN_HIGH);
+    CHECK(toast_is("Couldn't change gain"));
+    const FakeLevelEvent EXPECTED[] = {
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_DAC, DAC_LEVEL - HIGH_GAIN_STEPS},
+        {FAKE_LEVEL_REFUSED_GAIN, HAL_AUDIO_GAIN_HIGH},
+        {FAKE_LEVEL_MUSIC, MUSIC_LEVEL},
+        {FAKE_LEVEL_DAC, DAC_LEVEL},
+    };
+    check_level_events(EXPECTED, sizeof EXPECTED / sizeof EXPECTED[0]);
+    check_levels(GAIN_LOW, MUSIC_LEVEL, DAC_LEVEL);
+}
+
+static void a_refused_lower_gain_never_raises_the_volumes(void)
+{
+    start_app_with_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    open_setting(SETTINGS_GAIN_INDEX);
+    fake_hal_fail_analog(true);
+    fake_hal_forget_level_events();
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    CHECK(toast_is("Couldn't change gain"));
+    const FakeLevelEvent EXPECTED[] = {{FAKE_LEVEL_REFUSED_GAIN, HAL_AUDIO_GAIN_LOW}};
+    check_level_events(EXPECTED, 1);
+    check_levels(GAIN_HIGH, MUSIC_LEVEL, DAC_LEVEL);
+    fake_hal_fail_analog(false);
+    tap(KEY_PLAY);
+    choose_gain(GAIN_HIGH, GAIN_LOW);
+    check_levels(GAIN_LOW, MUSIC_LEVEL + HIGH_GAIN_STEPS, DAC_LEVEL + HIGH_GAIN_STEPS);
 }
 
 static void a_gain_the_player_cannot_apply_is_reported_and_not_saved(void)
@@ -5981,6 +6375,53 @@ static void a_rescan_rebuilds_the_covers_file_once_the_player_is_idle(void)
     CHECK(fake_hal_covers_writes() > 0);
 }
 
+static void settings_build_covers_runs_on_demand_and_reports_ready(void)
+{
+    start_app_with_library();
+    int before = fake_hal_covers_writes();
+    open_setting(SETTINGS_BUILD_COVERS_INDEX);
+    step();
+    CHECK(fake_hal_covers_writes() > before);
+    CHECK(app_toast_text() != NULL);
+    CHECK(app_toast_text() != NULL && strncmp(app_toast_text(), "Covers ready:", 13) == 0);
+}
+
+static void background_covers_run_on_dark_charge_screen_and_in_standby(void)
+{
+    start_app_with_library();
+    const uint8_t pending[8] = {'D', 'S', 'S', 'G', 0, 1, 0, 1};
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, pending, sizeof pending));
+    Settings chosen = settings_defaults();
+    chosen.standby_enabled = true;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&chosen, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    restart_app();
+    step();
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    int covers = fake_hal_covers_writes();
+    now_ms += 4000;
+    step();
+    CHECK(fake_hal_covers_writes() > covers);
+    CHECK_EQUAL(0, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, pending, sizeof pending));
+    fake_hal_set_cable(true);
+    fake_hal_set_battery((HalBattery){
+        .known = true, .percent = 64, .millivolts = 3900, .usb_power = true, .charging = true});
+    restart_app();
+    step();
+    hold_power();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    int charge_covers = fake_hal_covers_writes();
+    wait_ms(DEFAULT_TIMEOUT_MS + 4000);
+    CHECK(!fake_hal_display_on());
+    CHECK(fake_hal_covers_writes() > charge_covers);
+    CHECK_EQUAL(0, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+}
+
 static void a_rescan_keeps_the_stall_watch_fed(void)
 {
     start_app_with_library();
@@ -6011,6 +6452,23 @@ static void the_sleep_timer_turns_the_player_off(void)
 
 static const HalBattery ON_USB = {
     .known = true, .percent = 64, .millivolts = 3900, .usb_power = true, .charging = true};
+
+static void switching_off_on_usb_power_ends_the_sleep_timer(void)
+{
+    start_app_with_library();
+    fake_hal_set_battery(ON_USB);
+    open_setting(SETTINGS_SLEEP_INDEX);
+    move_down(1);
+    tap(KEY_PLAY);
+    hold_power();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    wait_ms(2 * FIFTEEN_MINUTES_MS);
+    hold_power();
+    wait_ms(SPLASH_MS);
+    wait_ms(GOODBYE_MS);
+    CHECK(!app_charging());
+}
 
 static void switching_off_on_usb_power_shows_the_charge_screen(void)
 {
@@ -6868,7 +7326,8 @@ static void check_now_playing_shows(const StyleSwitches *switches)
     CHECK(title_is("Now Playing"));
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(style, settings_now_playing_style(&settings));
-    CHECK_EQUAL(style == NOW_PLAYING_COVER ? SCREEN_MODULE_PLAYING : SCREEN_MODULE_STAGE,
+    CHECK_EQUAL(settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
+                                                       : SCREEN_MODULE_PLAYING,
                 (int)fake_hal_loaded_module());
     CHECK(!text_shown("C60"));
     CHECK_EQUAL(style == NOW_PLAYING_VU, text_shown("R"));
@@ -6878,6 +7337,11 @@ static void check_now_playing_shows(const StyleSwitches *switches)
     CHECK_EQUAL(switches->track, status.track);
     CHECK_EQUAL(switches->plays, fake_hal_audio_play_count());
     CHECK_EQUAL(switches->releases, fake_hal_audio_release_count());
+}
+
+static int style_menu_index(NowPlayingStyle style)
+{
+    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
 }
 
 static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingStyle style)
@@ -6892,7 +7356,9 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
     }
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing style"));
-    move_down(((int)style - (int)switches->shown + 4) % 4);
+    move_down(
+        (style_menu_index(style) - style_menu_index(switches->shown) + NOW_PLAYING_STYLE_COUNT) %
+        NOW_PLAYING_STYLE_COUNT);
     tap(KEY_PLAY);
     switches->shown = style;
     wait_ms(100);
@@ -6914,8 +7380,8 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
 static void switch_every_style_pair(void)
 {
     StyleSwitches switches = style_switches_begin();
-    for (int from = 0; from < 4; from++) {
-        for (int to = 0; to < 4; to++) {
+    for (int from = 0; from < NOW_PLAYING_STYLE_COUNT; from++) {
+        for (int to = 0; to < NOW_PLAYING_STYLE_COUNT; to++) {
             if (from == to) {
                 continue;
             }
@@ -7225,11 +7691,23 @@ static void the_start_screen_setting_opens_albums(void)
     CHECK(title_is("Home"));
 }
 
-static void the_start_screen_setting_opens_now_playing(void)
+static void the_now_playing_start_screen_requires_a_loaded_track(void)
 {
     start_with(START_NOW_PLAYING);
+    CHECK(!app_player_status().has_track);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(1, app_screen_depth());
+
+    play_first_album_track();
+    tap(KEY_PLAY);
+    app_stop();
+    restart_app();
+    CHECK(app_player_status().has_track);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(2, app_screen_depth());
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
 }
 
 static void settle(void)
@@ -9709,6 +10187,54 @@ static void standby_keeps_the_queue_and_position_until_power_wakes(void)
     CHECK_EQUAL(0, fake_hal_power_off_count());
 }
 
+static void end_the_sleep_at_the_end_of_the_track(void)
+{
+    hold_back();
+    open_setting(SETTINGS_SLEEP_INDEX);
+    move_down(7);
+    tap(KEY_PLAY);
+    CHECK(fake_hal_audio_queued_path() == NULL);
+}
+
+static void songs_follow_each_other_again_after_an_end_of_track_sleep_on_usb_power(void)
+{
+    start_app_with_library();
+    fake_hal_set_battery(ON_USB);
+    play_first_album_track();
+    end_the_sleep_at_the_end_of_the_track();
+    fake_hal_audio_finish_track();
+    step();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    hold_power();
+    CHECK(!app_charging());
+    wait_ms(SPLASH_MS);
+    hold_back();
+    move_up(HOME_SETTINGS_INDEX + 2);
+    play_first_album_track();
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(fake_hal_audio_queued_path() != NULL);
+}
+
+static void songs_follow_each_other_again_when_standby_ends_an_end_of_track_sleep(void)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.standby_enabled = true;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    play_first_album_track();
+    end_the_sleep_at_the_end_of_the_track();
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    headset(HAL_HEADSET_TOGGLE_PAUSE);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(fake_hal_audio_queued_path() != NULL);
+}
+
 static void standby_restores_a_quick_settings_brightness_preview(void)
 {
     start_app_with_library();
@@ -9867,6 +10393,7 @@ int main(void)
         TEST_CASE(listening_records_count_cold_boots_and_survive_a_storage_restart),
         TEST_CASE(a_storage_session_mid_slide_ends_the_slide_before_the_restart_draws),
         TEST_CASE(exporting_without_plays_settles_at_once_and_keeps_one_back),
+        TEST_CASE(leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file),
         TEST_CASE(a_long_back_returns_home_from_deep_screens),
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(the_frame_overlay_splits_the_frame_time),
@@ -9893,17 +10420,21 @@ int main(void)
         TEST_CASE(an_artist_strip_starts_at_the_playing_album),
         TEST_CASE(back_returns_to_the_previous_list),
         TEST_CASE(folders_can_be_browsed_down_to_an_album),
+        TEST_CASE(a_song_played_from_folders_leaves_room_for_every_list_over_now_playing),
         TEST_CASE(without_a_library_the_lists_explain_what_is_missing),
         TEST_CASE(dismissing_view_options_keeps_the_browse_list_and_selection),
         TEST_CASE(holding_an_artist_offers_whole_album_playback),
+        TEST_CASE(playing_a_genre_keeps_the_sort_chosen_for_songs),
         TEST_CASE(repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth),
         TEST_CASE(playback_speed_cycles_in_quick_settings_and_is_saved),
         TEST_CASE(queue_actions_and_menu_shortcuts_reuse_now_playing_before_home),
+        TEST_CASE(menu_on_up_next_opens_now_playing_from_home_and_quick_settings),
         TEST_CASE(holding_back_from_mixtape_name_reaches_home),
         TEST_CASE(holding_back_from_a_busy_mixtape_save_reaches_home),
         TEST_CASE(a_slow_mixtape_save_animates_only_its_square_then_the_screen_rests),
         TEST_CASE(a_quick_mixtape_save_never_shows_its_motion),
         TEST_CASE(a_song_actions_menu_opens_its_metadata_and_personal_tags),
+        TEST_CASE(track_info_opened_over_search_results_goes_back_to_the_song_then_now_playing),
         TEST_CASE(selecting_a_track_plays_it_and_shows_now_playing),
         TEST_CASE(selecting_the_paused_album_track_resumes_it),
         TEST_CASE(play_on_the_playing_track_opens_now_playing_without_restarting),
@@ -9959,17 +10490,28 @@ int main(void)
         TEST_CASE(play_keeps_a_quick_settings_brightness_only_once_it_is_saved),
         TEST_CASE(every_way_out_of_a_quick_settings_brightness_preview_restores_the_level),
         TEST_CASE(standby_restores_a_quick_settings_brightness_preview),
+        TEST_CASE(songs_follow_each_other_again_after_an_end_of_track_sleep_on_usb_power),
+        TEST_CASE(songs_follow_each_other_again_when_standby_ends_an_end_of_track_sleep),
         TEST_CASE(a_brightness_preview_is_restored_when_settings_cannot_come_back),
         TEST_CASE(a_brightness_preview_is_restored_through_settings_after_an_overlay),
         TEST_CASE(gain_waits_for_play_and_output_previews_without_restarting_music),
         TEST_CASE(medium_gain_is_applied_and_saved),
-        TEST_CASE(choosing_high_gain_lowers_both_volumes_before_the_gain_rises),
-        TEST_CASE(choosing_low_gain_or_the_same_gain_keeps_the_volume),
+        TEST_CASE(each_gain_change_moves_both_volumes_by_its_steps_and_back),
+        TEST_CASE(a_higher_gain_is_applied_only_after_both_volumes_are_lowered),
+        TEST_CASE(both_volumes_rise_only_after_a_lower_gain_is_applied),
+        TEST_CASE(choosing_the_same_gain_touches_neither_volume),
+        TEST_CASE(muted_volumes_stay_muted_through_every_gain),
+        TEST_CASE(a_lower_gain_stops_raising_at_full_volume),
         TEST_CASE(high_gain_lowers_from_the_headphone_ceiling),
+        TEST_CASE(a_lower_gain_stops_raising_at_the_headphone_ceiling),
+        TEST_CASE(a_dac_session_moves_the_music_volume_by_its_net_gain_change),
+        TEST_CASE(a_dac_session_raises_the_music_volume_only_within_its_limits),
         TEST_CASE(high_gain_chosen_in_dac_mode_lowers_the_music_volume_before_it_is_saved),
-        TEST_CASE(high_gain_from_dac_mode_lowers_the_wired_volume_while_bluetooth_is_the_output),
-        TEST_CASE(choosing_high_gain_lowers_the_wired_volume_while_bluetooth_is_the_output),
+        TEST_CASE(a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output),
+        TEST_CASE(a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output),
         TEST_CASE(a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes),
+        TEST_CASE(a_refused_higher_gain_puts_back_the_lowered_volumes),
+        TEST_CASE(a_refused_lower_gain_never_raises_the_volumes),
         TEST_CASE(a_gain_the_player_cannot_apply_is_reported_and_not_saved),
         TEST_CASE(a_dac_filter_the_player_cannot_apply_is_reported_and_not_saved),
         TEST_CASE(the_dac_filter_applies_on_play_saves_and_returns_after_a_restart),
@@ -10140,6 +10682,8 @@ int main(void)
         TEST_CASE(a_rescan_of_an_empty_card_writes_an_empty_library),
         TEST_CASE(a_rescan_keeps_the_stall_watch_fed),
         TEST_CASE(a_rescan_rebuilds_the_covers_file_once_the_player_is_idle),
+        TEST_CASE(settings_build_covers_runs_on_demand_and_reports_ready),
+        TEST_CASE(background_covers_run_on_dark_charge_screen_and_in_standby),
         TEST_CASE(background_covers_wait_while_music_plays_or_is_briefly_paused),
         TEST_CASE(a_requested_rescan_of_unchanged_music_says_the_library_is_up_to_date),
         TEST_CASE(a_requested_rescan_after_a_cut_short_scan_rebuilds_the_library),
@@ -10186,6 +10730,7 @@ int main(void)
         TEST_CASE(a_full_card_says_it_is_full),
         TEST_CASE(an_empty_battery_saves_and_turns_the_player_off),
         TEST_CASE(an_empty_battery_on_usb_power_keeps_playing),
+        TEST_CASE(switching_off_on_usb_power_ends_the_sleep_timer),
         TEST_CASE(switching_off_on_usb_power_shows_the_charge_screen),
         TEST_CASE(power_and_volume_up_held_for_the_loader_neither_switch_off_nor_skip),
         TEST_CASE(a_brushed_volume_up_leaves_a_held_power_switching_off),
@@ -10246,7 +10791,7 @@ int main(void)
         TEST_CASE(a_toast_disappears_after_a_while),
         TEST_CASE(playlists_open_from_the_music_menu),
         TEST_CASE(the_start_screen_setting_opens_albums),
-        TEST_CASE(the_start_screen_setting_opens_now_playing),
+        TEST_CASE(the_now_playing_start_screen_requires_a_loaded_track),
         TEST_CASE(the_header_shows_the_play_state_and_battery),
         TEST_CASE(now_playing_leaves_the_play_state_to_its_time_row),
         TEST_CASE(every_portrait_screen_has_one_header_line_led_by_the_logo),

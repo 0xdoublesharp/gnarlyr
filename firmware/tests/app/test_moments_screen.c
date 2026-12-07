@@ -137,10 +137,11 @@ static void every_visible_moment_has_a_label_in_small_portrait(void)
     }
 }
 
-static uint32_t spoken_position(void *context, uint16_t track)
+static uint32_t spoken_position(void *context, uint16_t track, uint16_t after)
 {
     (void)context;
     (void)track;
+    (void)after;
     return 12345;
 }
 

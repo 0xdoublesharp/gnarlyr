@@ -674,7 +674,11 @@ static void pump_audio_in(UsbPort *port)
     uint16_t tick = (uint16_t)((read_register(DSTS) >> 8) & 0x3FFF);
     if (streaming(port) && usb_audio_asynchronous(port->audio) && port->feedback != NULL &&
         (read_register(in_control(1)) & EP_ENABLE) == 0) {
-        send_periodic(port, 1, port->feedback(tick), 4, true);
+        uint32_t value = port->feedback(tick);
+        if ((read_register(GINTSTS) & GINT_USB_RESET) != 0) {
+            return;
+        }
+        send_periodic(port, 1, value, 4, true);
     }
     uint16_t usage = 0;
     uint32_t now = hal_clock_milliseconds();

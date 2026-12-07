@@ -96,6 +96,10 @@ enum {
     I2S_CLEAR_MS = 2,
     ACODEC_SETTLE_MS = 5,
     FADE_STEP_US = 2000,
+    MUTE_SETTLE_US = 3000,
+    TRANSFER_SETTLE_US = 10000,
+    UNMUTE_SETTLE_US = 1000,
+    ANALOG_SETTLE_US = 6000,
     FADE_IN_FLOOR = 80,
     VOLUME_RETRY_MS = 250,
     SOC_AUDIO_STOP_GATES = 6
@@ -126,6 +130,7 @@ static DacAnalog chip_analog;
 static bool muted;
 static bool guarded;
 static bool output_blocked;
+static bool transfer_settling;
 static bool wideband_rate;
 static bool wideband;
 static DacEqResult eq_result;
@@ -532,7 +537,11 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
 CORE_COLD static void stop_audio_path(void)
 {
     uint32_t started = hal_clock_microseconds();
+    bool was_up = dac_up;
     dac_up = false;
+    if (was_up) {
+        register_write(I2S_XFER, 1);
+    }
     dac_output_off(&BUS, eq_result != DAC_EQ_OFF);
     board_dac_diagnostics.stop_us = hal_clock_microseconds() - started;
     reset_chip_volume();
@@ -575,7 +584,7 @@ void dac_path_set_fade_service(void (*service)(void))
     fade_service = service;
 }
 
-static void wait_serving(uint32_t microseconds)
+__attribute__((noinline)) CORE_COLD static void wait_serving(uint32_t microseconds)
 {
     uint32_t start = hal_clock_microseconds();
     do {
@@ -635,12 +644,18 @@ CORE_COLD void dac_path_set_muted(bool mute)
     muted = mute || eq_result == DAC_EQ_FAILED;
     output_blocked = false;
     if (mute) {
+        transfer_settling = false;
         fade_to(DAC_VOLUME_MUTED);
+        wait_serving(MUTE_SETTLE_US);
         dac_set_muted(&BUS, true, DAC_VOLUME_MUTED);
         return;
     }
     if (muted || guarded || (chip_analog.filter == DAC_ANALOG_UNKNOWN && !apply_analog(analog))) {
         return;
+    }
+    if (transfer_settling) {
+        transfer_settling = false;
+        wait_serving(TRANSFER_SETTLE_US);
     }
     uint8_t target = current_volume();
     uint8_t start = target < DAC_VOLUME_MUTED - FADE_IN_FLOOR ? (uint8_t)(target + FADE_IN_FLOOR)
@@ -663,6 +678,7 @@ CORE_COLD void dac_path_set_muted(bool mute)
         }
         dac_set_pin(NULL, DAC_PIN_MUTE, false);
     }
+    wait_serving(UNMUTE_SETTLE_US);
     fade_to(target);
 }
 
@@ -671,12 +687,6 @@ CORE_COLD void dac_path_stream_quiet(void)
     muted = true;
     reset_chip_volume();
     dac_set_muted(&BUS, true, DAC_VOLUME_MUTED);
-}
-
-CORE_COLD void dac_path_fade_out(void)
-{
-    muted = true;
-    fade_to(DAC_VOLUME_MUTED);
 }
 
 CORE_COLD static void apply_live_volume(uint8_t value)
@@ -730,6 +740,7 @@ CORE_COLD static bool set_analog(DacAnalog next, void (*refresh_volume)(void))
         refresh_volume();
     }
     if (live && !was_muted) {
+        wait_serving(ANALOG_SETTLE_US);
         dac_path_set_muted(false);
     }
     return true;
@@ -775,10 +786,11 @@ CORE_SEAM bool dac_path_take_underrun(void)
     return true;
 }
 
-CORE_SEAM void dac_path_start_transfer(void)
+CORE_SEAM CORE_COLD void dac_path_start_transfer(void)
 {
     register_write(I2S_DMACR, I2S_DMA_TX);
     register_write(I2S_XFER, 1);
+    transfer_settling = true;
 }
 
 CORE_SEAM void dac_path_stop_transfer(void)

@@ -155,6 +155,11 @@ STR_POWER_ON = Allumage
 STR_POWER_ON_HOLD = Maintenir
 STR_POWER_ON_PRESS = Appuyer
 STR_RESCAN_LIBRARY = Actualiser la bibliothèque
+STR_BUILD_COVERS = Créer les pochettes
+STR_BUILDING_COVERS = Création des pochettes
+STR_COVERS_PROGRESS = {0} sur {1} albums
+STR_COVERS_BUILT = Pochettes prêtes : {0}
+STR_COVERS_PAUSED = Création en pause
 STR_ABOUT = À propos
 
 STR_SHUFFLE_SONGS = Titres
@@ -767,6 +772,7 @@ STR_TAPE_30 = 30 min par face
 STR_TAPE_45 = 45 min par face
 STR_TAPE_LENGTH = Durée de la mixtape
 STR_TAPE_NEEDS_SIDES = Garnissez les deux faces
+STR_TAPE_QUEUE_LOCKED = Indisponible pour les mixtapes à deux faces
 STR_CARD_FORMAT = Formater la carte
 STR_CARD_FORMAT_WARNING = Carte : {0} Go ({1})\nEfface toutes les données.
 STR_CARD_FORMAT_NEXT = Lecture : continuer\nRetour : annuler
@@ -862,6 +868,7 @@ STR_CASSETTE_SIDE_B = B
 
 STR_NOW_PLAYING_VU = VU-mètres
 STR_NOW_PLAYING_SPECTRUM = Spectre
+STR_NOW_PLAYING_EDGE_TO_EDGE = Pochette (plein)
 STR_METER_LEFT = L
 STR_METER_RIGHT = R
 STR_SET_CLOCK = Date et heure

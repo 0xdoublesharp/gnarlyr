@@ -9,6 +9,7 @@
 #include "listening_fixture.h"
 #include "screen_snapshot.h"
 #include "screens/listening_screen.h"
+#include "screens/listening_work.h"
 #include "text_spy.h"
 
 static FixtureLibrary fixture;
@@ -306,6 +307,31 @@ static void every_top_group_resolves_names_without_starting_playback(void)
         CHECK_EQUAL(group + 1, screen.list.selected);
         CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     }
+}
+
+static bool read_slowly(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    fake_hal_set_milliseconds(++clock_ms);
+    return memory_source(context).read(context, offset, buffer, length);
+}
+
+static void names_from_a_slow_card_never_hold_up_an_update(void)
+{
+    start(true);
+    for (uint16_t track = 1; track < FIXTURE_TRACKS; track++) {
+        add_play(track, true);
+    }
+    choose(3);
+    fixture.library.source.read = read_slowly;
+    uint32_t longest = 0;
+    for (int step = 0; step < 1000 && !listening_module_work.as.listening.named; step++) {
+        uint32_t before = clock_ms;
+        tick();
+        longest = clock_ms - before > longest ? clock_ms - before : longest;
+    }
+    CHECK_EQUAL(FIXTURE_TRACKS, screen.model.count(&screen));
+    CHECK(screen.model.label(&screen, FIXTURE_TRACKS - 1)[0] != '\0');
+    CHECK(longest < 30);
 }
 
 static void empty_history_and_unknown_track_identities_are_distinct(void)
@@ -842,6 +868,7 @@ int main(void)
         TEST_CASE(failed_or_cancelled_export_first_preserves_history),
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),
         TEST_CASE(every_top_group_resolves_names_without_starting_playback),
+        TEST_CASE(names_from_a_slow_card_never_hold_up_an_update),
         TEST_CASE(empty_history_and_unknown_track_identities_are_distinct),
         TEST_CASE(a_history_read_error_is_visible_and_a_fresh_job_can_recover),
         TEST_CASE(an_empty_history_says_there_is_nothing_to_export_and_writes_no_file),

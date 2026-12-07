@@ -24,6 +24,9 @@ WRITE_TIME = 22
 SETTLE_MS = 300
 CONFIGURE_LIMIT_MS = 2000
 AFTER_SESSION_MS = 6000
+READ_COMMANDS = (17, 18)
+INT_DATA_CRC = 1 << 7
+FAILING_WORD = 64
 TRACK = PROJECT / "tests" / "fixtures" / "mp3" / "cbr_128_44k_stereo_tagged.mp3"
 
 
@@ -92,6 +95,26 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn(b'"/CARDSONG.MP3', library)
         self.assertEqual(session.read_file("INSIDE.MP3", len(track)), track)
         self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
+    def test_a_card_whose_first_read_fails_once_still_gives_its_music(self):
+        from echo_emulator.bench import LIBRARY_PATH
+        slot = self.with_card(files=[("CARDSONG.MP3", TRACK.read_bytes(), None)])
+        session = self.session()
+        machine = session.machine
+        card = slot.insert(machine)
+        read_blocks = card.read_blocks
+
+        def fail_the_first_read(index, argument, count):
+            if not card.reads and index in READ_COMMANDS:
+                machine.sd_controller.inject_fifo_read_error(FAILING_WORD, INT_DATA_CRC)
+            return read_blocks(index, argument, count)
+
+        card.read_blocks = fail_the_first_read
+        machine.stop_at("hal_system_return_scratch")
+        reason = machine.run(until_ms=self.session_module.FRAME_LIMIT_MS)
+        self.assertEqual(reason, "reached hal_system_return_scratch")
+        self.assertIn(b"CARDSONG.MP3", slot.fat().read(LIBRARY_PATH) or b"")
         self.assert_healthy(session)
 
     def test_a_cold_start_with_nothing_changed_checks_no_music(self):

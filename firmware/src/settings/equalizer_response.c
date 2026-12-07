@@ -10,7 +10,8 @@ enum {
     RANGE_STEP_TENTH_DB = 50,
     KNOWN_BANDS = 15,
     REFERENCE_RATE = 44100,
-    LOWEST_RATE_PER_HZ = 4
+    BAND_LIMIT_NUMERATOR = 2,
+    BAND_LIMIT_DENOMINATOR = 5
 };
 
 static const uint16_t GRID_HZ[EQUALIZER_RESPONSE_POINTS] = {
@@ -82,7 +83,8 @@ bool equalizer_response_make(EqualizerResponse *response, const SettingsEqualize
         int count = 0;
         for (int index = 0; index < curve->parametric.count && index < PARAMETRIC_FILTERS;
              index++) {
-            if (parametric_design(&sections[count], &curve->parametric.filters[index],
+            if (curve->parametric.filters[index].gain != 0 &&
+                parametric_design(&sections[count], &curve->parametric.filters[index],
                                   REFERENCE_RATE)) {
                 count++;
             }
@@ -115,7 +117,8 @@ bool equalizer_response_make(EqualizerResponse *response, const SettingsEqualize
             response->range_tenth_db =
                 range > response->range_tenth_db ? (int16_t)range : response->range_tenth_db;
         }
-        uint64_t gain = parametric_pre_gain(&curve->parametric, REFERENCE_RATE);
+        uint64_t gain =
+            parametric_sections_pre_gain(&curve->parametric, sections, count, REFERENCE_RATE);
         response->preamp_tenth_db = parametric_decibels(gain * gain >> 10);
         response->muted = gain == 0;
         return true;
@@ -126,9 +129,10 @@ bool equalizer_response_make(EqualizerResponse *response, const SettingsEqualize
     }
     int8_t active_gains[SETTINGS_EQUALIZER_BANDS];
     for (int band = 0; band < curve->band_count; band++) {
-        active_gains[band] = curve->band_hz[band] < REFERENCE_RATE / LOWEST_RATE_PER_HZ
-                                 ? curve->gain_half_db[band]
-                                 : 0;
+        active_gains[band] =
+            curve->band_hz[band] * BAND_LIMIT_DENOMINATOR < REFERENCE_RATE * BAND_LIMIT_NUMERATOR
+                ? curve->gain_half_db[band]
+                : 0;
     }
     *response = (EqualizerResponse){.range_tenth_db = MIN_RANGE_TENTH_DB};
     for (int point = 0; point < EQUALIZER_RESPONSE_POINTS; point++) {

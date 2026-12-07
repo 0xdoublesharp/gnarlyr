@@ -7,6 +7,7 @@
 #include "battery_model.h"
 #include "bluetooth_store.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "core/string_builder.h"
 #include "cover_cache.h"
 #include "equalizer_presets.h"
@@ -99,6 +100,20 @@ bool card_files_missing(size_t index)
     return false;
 }
 
+CORE_COLD static HalReserveResult reserve_covers(const char *path)
+{
+    static const uint32_t SIZES[] = {COVERS_FILE_BYTES, 32 * 1024 * 1024, 16 * 1024 * 1024,
+                                     8 * 1024 * 1024, 4 * 1024 * 1024};
+    HalReserveResult result = HAL_RESERVE_NO_SPACE;
+    for (size_t index = 0; index < sizeof SIZES / sizeof SIZES[0]; index++) {
+        result = hal_file_reserve(path, SIZES[index]);
+        if (result != HAL_RESERVE_NO_SPACE) {
+            return result;
+        }
+    }
+    return result;
+}
+
 void card_files_reserve(CardFilesReport *report, size_t index)
 {
     if (index >= card_files_count()) {
@@ -106,7 +121,9 @@ void card_files_reserve(CardFilesReport *report, size_t index)
     }
     const CardFile *file = &CARD_FILES[index];
     HalReserveResult result = file->internal ? hal_internal_file_reserve(file->path, file->size)
-                                             : hal_file_reserve(file->path, file->size);
+                              : file->path == COVER_CACHE_PATH
+                                  ? reserve_covers(file->path)
+                                  : hal_file_reserve(file->path, file->size);
     report->card_full |= result == HAL_RESERVE_NO_SPACE;
     report->library_created |=
         result == HAL_RESERVE_CREATED && CARD_FILES[index].path == LIBRARY_STORE_PATH;

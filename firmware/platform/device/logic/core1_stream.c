@@ -39,10 +39,41 @@ static void start_flac(void *context, FlacInput input, FlacInfo info, uint32_t f
     } else {
         flac_set_sample_buffers(flac->decoder, NULL, NULL, 0);
     }
-    if (flac->ring_bytes != NULL) {
-        *flac->ring_bytes = large ? CORE1_FLAC_LARGE_RING_BYTES : flac->full_ring_bytes;
+    if (flac->stream != NULL) {
+        flac->stream->region.ring_bytes =
+            large ? CORE1_FLAC_LARGE_RING_BYTES : flac->full_ring_bytes;
+        flac->stream->streams_frames = large;
+        if (info.sample_rate > 96000) {
+            core1_stream_clock(flac->stream->region, 200);
+        }
     }
     flac_start(flac->decoder, input, info);
+}
+
+static Core1DecodeResult stage_flac(Core1Flac *flac)
+{
+    FlacDecoder *decoder = flac->decoder;
+    uint32_t frame_start = flac_position(decoder);
+    FlacResult result = flac_decode_frame(decoder);
+    if (result == FLAC_OK && !*flac->starved) {
+        flac->staged = decoder->block_samples;
+        flac->taken = 0;
+        flac->staged_first = decoder->frame_first_sample;
+        flac->staged_position = flac_position(decoder);
+        return CORE1_DECODED;
+    }
+    flac_rewind(decoder, frame_start);
+    if (*flac->starved) {
+        return CORE1_STARVED;
+    }
+    return result == FLAC_END ? CORE1_FINISHED : CORE1_FAILED;
+}
+
+bool core1_flac_decode_ahead(void *context)
+{
+    Core1Flac *flac = context;
+    return flac->staged > FLAC_MAX_BLOCK && flac->taken == flac->staged &&
+           stage_flac(flac) == CORE1_DECODED;
 }
 
 static Core1DecodeResult decode_flac(void *context, Core1Block *block)
@@ -50,22 +81,10 @@ static Core1DecodeResult decode_flac(void *context, Core1Block *block)
     Core1Flac *flac = context;
     FlacDecoder *decoder = flac->decoder;
     if (flac->taken == flac->staged) {
-        uint32_t frame_start = flac_position(decoder);
-        FlacResult result = flac_decode_frame(decoder);
-        if (*flac->starved) {
-            flac_rewind(decoder, frame_start);
-            return CORE1_STARVED;
+        Core1DecodeResult result = stage_flac(flac);
+        if (result != CORE1_DECODED) {
+            return result;
         }
-        if (result == FLAC_END) {
-            return CORE1_FINISHED;
-        }
-        if (result != FLAC_OK) {
-            return CORE1_FAILED;
-        }
-        flac->staged = decoder->block_samples;
-        flac->taken = 0;
-        flac->staged_first = decoder->frame_first_sample;
-        flac->staged_position = flac_position(decoder);
     }
     uint32_t remaining = flac->staged - flac->taken;
     uint32_t count = core1_smaller(remaining, block->room);
@@ -87,12 +106,12 @@ Core1Decoder core1_flac_decoder(Core1Flac *flac, FlacDecoder *decoder)
 }
 
 void core1_flac_set_large_buffers(Core1Flac *flac, int32_t *left, int32_t *right,
-                                  uint32_t *ring_bytes, uint32_t full_ring_bytes)
+                                  Core1Stream *stream)
 {
     flac->large_channels[0] = left;
     flac->large_channels[1] = right;
-    flac->ring_bytes = ring_bytes;
-    flac->full_ring_bytes = full_ring_bytes;
+    flac->stream = stream;
+    flac->full_ring_bytes = stream->region.ring_bytes;
 }
 
 void core1_stream_init(Core1Stream *stream, StreamRegion region, Core1Decoder decoder)
@@ -107,16 +126,56 @@ void core1_stream_clock(StreamRegion region, uint32_t mhz)
     }
 }
 
+static void copy_bytes(uint8_t *out, const volatile uint8_t *source, uint32_t length)
+{
+    const uint8_t *in = (const uint8_t *)(uintptr_t)source;
+    uint32_t index = 0;
+    while (index + sizeof(uint32_t) <= length) {
+        uint32_t word;
+        __builtin_memcpy(&word, in + index, sizeof word);
+        __builtin_memcpy(out + index, &word, sizeof word);
+        index += sizeof word;
+    }
+    while (index < length) {
+        out[index] = in[index];
+        index++;
+    }
+}
+
 static void copy_from_ring(const StreamRegion *region, uint32_t position, uint8_t *out,
                            uint32_t length)
 {
     uint32_t first = position % region->ring_bytes;
     uint32_t part = core1_smaller(length, region->ring_bytes - first);
-    for (uint32_t index = 0; index < part; index++) {
-        out[index] = region->ring[first + index];
+    copy_bytes(out, region->ring + first, part);
+    if (part < length) {
+        copy_bytes(out + part, region->ring, length - part);
     }
-    for (uint32_t index = part; index < length; index++) {
-        out[index] = region->ring[index - part];
+}
+
+static void follow_hurry(Core1Stream *stream);
+
+static bool input_pending(const Core1Stream *stream, uint32_t end)
+{
+    volatile const StreamControl *control = stream->region.control;
+    return control->generation == stream->generation && end > control->written &&
+           control->written < stream->end_offset;
+}
+
+static void release_and_wait(Core1Stream *stream, uint32_t position, uint32_t end)
+{
+    volatile StreamControl *control = stream->region.control;
+    if (!stream->streams_frames || stream->region.wait_input == NULL ||
+        control->generation != stream->generation) {
+        return;
+    }
+    if (position > control->released) {
+        core1_publish();
+        control->released = position;
+    }
+    while (input_pending(stream, end)) {
+        follow_hurry(stream);
+        stream->region.wait_input(stream);
     }
 }
 
@@ -124,10 +183,11 @@ static bool read_ring(void *context, uint32_t offset, void *buffer, uint32_t len
 {
     Core1Stream *stream = context;
     volatile StreamControl *control = stream->region.control;
+    uint32_t position = stream->start_offset + offset;
+    release_and_wait(stream, position, position + length);
     if (control->generation != stream->generation) {
         return false;
     }
-    uint32_t position = stream->start_offset + offset;
     if (position + length > control->written) {
         if (control->written - control->released < stream->region.ring_bytes &&
             control->written < stream->end_offset) {
@@ -190,6 +250,7 @@ static void adopt(Core1Stream *stream, uint32_t generation)
     stream->finished = false;
     stream->starved = false;
     stream->holding = false;
+    stream->streams_frames = false;
     FlacInput input = {
         .read = read_ring, .context = stream, .size = stream->end_offset - stream->start_offset};
     stream->decoder.start(stream->decoder.context, input, info, control->first_sample,
@@ -317,6 +378,13 @@ static bool decode_next(Core1Stream *stream)
     return true;
 }
 
+static bool decode_ahead(Core1Stream *stream)
+{
+    stream->starved = false;
+    return !stream->holding && stream->decode_ahead != NULL &&
+           stream->decode_ahead(stream->decoder.context);
+}
+
 static void follow_hurry(Core1Stream *stream)
 {
     uint32_t hurry = stream->region.control->hurry;
@@ -347,7 +415,7 @@ bool core1_stream_step(Core1Stream *stream)
         return false;
     }
     if (control->slots[stream->slot].state != STREAM_SLOT_EMPTY) {
-        return false;
+        return decode_ahead(stream);
     }
     if (stream->holding) {
         stream->holding = false;
@@ -386,6 +454,7 @@ CORE_COLD void core1_source_init(Core1Source *source, StreamRegion region, FlacF
 CORE_COLD void core1_source_stop(Core1Source *source)
 {
     source->refilling = false;
+    source->refill_level = 0;
     if (source->streaming) {
         source->region.control->generation = 0;
         source->streaming = false;
@@ -429,7 +498,7 @@ CORE_SEAM void core1_source_fill(Core1Source *source)
     core1_observe();
     uint32_t unread = source->written > released ? source->written - released : 0;
     if (!source->refilling && control->acked_generation == source->generation &&
-        unread > source->region.ring_bytes / 2) {
+        unread > source->region.ring_bytes / 2 && unread > source->refill_level) {
         return;
     }
     uint32_t limit = core1_smaller(released, source->end_offset);

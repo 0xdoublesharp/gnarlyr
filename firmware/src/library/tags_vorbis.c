@@ -196,19 +196,33 @@ static void read_streaminfo(TagReader *reader, const uint8_t *info)
 static void read_flac_picture(TagReader *reader, uint32_t offset, uint32_t end)
 {
     uint8_t word[4];
-    if (!tag_read(reader, offset, word, 4)) {
+    if (offset + 4 > end || !tag_read(reader, offset, word, 4)) {
         return;
     }
     bool front = bytes_be32(word) == FRONT_COVER;
     uint32_t cursor = offset + 4;
     for (int skipped = 0; skipped < 2; skipped++) {
-        if (!tag_read(reader, cursor, word, 4)) {
+        if (cursor + 4 > end || !tag_read(reader, cursor, word, 4)) {
             return;
         }
-        cursor += 4 + bytes_be32(word);
+        uint32_t text_length = bytes_be32(word);
+        if (text_length > end - cursor - 4) {
+            return;
+        }
+        if (skipped == 0 && text_length == 3) {
+            uint8_t mime[3];
+            if (tag_read(reader, cursor + 4, mime, sizeof mime) && mime[0] == '-' &&
+                mime[1] == '-' && mime[2] == '>') {
+                return;
+            }
+        }
+        cursor += 4 + text_length;
+    }
+    if (cursor + 20 > end) {
+        return;
     }
     cursor += 16;
-    if (cursor > end - 4 || !tag_read(reader, cursor, word, 4)) {
+    if (!tag_read(reader, cursor, word, 4)) {
         return;
     }
     uint32_t length = bytes_be32(word);
@@ -222,7 +236,8 @@ static void read_flac_picture(TagReader *reader, uint32_t offset, uint32_t end)
 
 bool tags_read_flac(TagReader *reader)
 {
-    uint32_t offset = tags_skip_id3v2(reader, false);
+    uint32_t id3_end = tags_skip_id3v2(reader, false);
+    uint32_t offset = id3_end;
     uint8_t header[34];
     if (!tag_read(reader, offset, header, 4) || !tag_same_text((const char *)header, 4, "fLaC")) {
         return false;
@@ -248,6 +263,10 @@ bool tags_read_flac(TagReader *reader)
             read_flac_picture(reader, body, body + length);
         }
         offset = body + length;
+    }
+    if (found_info && last && id3_end > 0) {
+        uint32_t tag_size = 0;
+        tags_read_id3v2(reader, 0, &tag_size);
     }
     return found_info && last;
 }

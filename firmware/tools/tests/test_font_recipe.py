@@ -14,6 +14,10 @@ import urllib.error
 from pathlib import Path
 from unittest import mock
 
+import fontTools
+import PIL
+from PIL import features
+
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
@@ -31,6 +35,8 @@ CATALOGUE = lang_pack.read_catalogue()
 SEGMENTS = lang_pack.read_segments(CATALOGUE)
 TEXT_ID = next(name for name, _ in CATALOGUE if name != lang_pack.NAME_ID)
 TEST_RECIPE = None
+COVERAGE_CACHE = TOOLS.parent / "build" / "test_cache"
+COVERAGE_CACHE_FILES = 4
 
 
 def reader_limit():
@@ -45,13 +51,73 @@ def subset_source(stem, weight):
             "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "font_number": 0}
 
 
+def coverage_key(recipe):
+    digest = hashlib.sha256(json.dumps(recipe, sort_keys=True).encode("utf-8"))
+    for path in sorted([*FONTS.rglob("*"), *TOOLS.glob("*.py")]):
+        if path.is_file():
+            digest.update(path.relative_to(TOOLS.parent).as_posix().encode("utf-8"))
+            digest.update(hashlib.sha256(path.read_bytes()).digest())
+    versions = [sys.version, unicodedata.unidata_version, PIL.__version__, fontTools.version,
+                *(features.version(name) for name in ("freetype2", "raqm", "fribidi", "harfbuzz"))]
+    digest.update(json.dumps(versions).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def coverage_digest(coverage):
+    return hashlib.sha256(json.dumps(coverage, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def stored_coverage(path, key):
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict) or entry.get("key") != key:
+        return None
+    if entry.get("sha256") != coverage_digest(entry.get("coverage")):
+        return None
+    return entry["coverage"]
+
+
+def store_coverage(path, key, coverage):
+    entry = {"key": key, "coverage": coverage, "sha256": coverage_digest(coverage)}
+    try:
+        path.parent.mkdir(exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(prefix=".font_coverage-", suffix=".tmp", dir=path.parent)
+    except OSError:
+        return
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(entry, handle)
+        os.replace(temp_path, path)
+        stored = sorted(path.parent.glob("font_coverage-*.json"), key=lambda item: item.stat().st_mtime,
+                        reverse=True)
+        for stale in stored[COVERAGE_CACHE_FILES:]:
+            stale.unlink(missing_ok=True)
+    except OSError:
+        temp_path.unlink(missing_ok=True)
+
+
+def fixture_coverage(recipe):
+    if not COVERAGE_CACHE.parent.is_dir():
+        return font_recipe.compute_coverage(recipe, font_recipe.Options(NOTO))
+    key = coverage_key(recipe)
+    path = COVERAGE_CACHE / f"font_coverage-{key[:32]}.json"
+    coverage = stored_coverage(path, key)
+    if coverage is None:
+        coverage = font_recipe.compute_coverage(recipe, font_recipe.Options(NOTO))
+        store_coverage(path, key, coverage)
+    return coverage
+
+
 def test_recipe():
     global TEST_RECIPE
     if TEST_RECIPE is None:
         recipe = json.loads(font_recipe.RECIPE.read_text(encoding="utf-8"))
         recipe["sources"] = {style: {weight: subset_source(stem, weight) for weight in font_recipe.WEIGHTS}
                              for style, stem in STEMS.items()}
-        recipe["coverage"] = font_recipe.compute_coverage(recipe, font_recipe.Options(NOTO))
+        recipe["coverage"] = fixture_coverage(recipe)
         TEST_RECIPE = font_recipe.check_recipe(recipe)
     return json.loads(json.dumps(TEST_RECIPE))
 

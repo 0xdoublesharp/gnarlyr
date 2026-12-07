@@ -58,7 +58,7 @@ static Core1DecodeResult decode_trimmed(Core1Mp3 *mp3, Core1Block *block)
     mp3->emitted = 0;
     while (mp3->count <= mp3->tail_samples) {
         Core1DecodeResult result = decode_pcm(mp3, block);
-        if (result != CORE1_DECODED) {
+        if (result != CORE1_DECODED || block->samples == 0) {
             return result;
         }
         retain_frame(mp3, block);

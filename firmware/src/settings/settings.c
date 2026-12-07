@@ -174,7 +174,8 @@ static void encode_second(const Settings *settings, uint8_t *second)
 {
     second[PANEL_BYTE] = (uint8_t)(settings->status_bar_compact | settings->standby_enabled << 1 |
                                    settings->standby_power_off_option << 2 |
-                                   (settings->startup_animation ? 0 : PANEL_PLAIN_START));
+                                   (settings->startup_animation ? 0 : PANEL_PLAIN_START) |
+                                   (settings->style_flags & PANEL_STYLE_BIT));
     second[LONG_PRESS_BYTE] = settings->long_press_action & LONG_PRESS_MASK;
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
@@ -372,14 +373,16 @@ const StringId SETTINGS_SPEED_LABELS[SETTINGS_SPEED_COUNT] = {
 
 NowPlayingStyle settings_now_playing_style(const Settings *settings)
 {
-    return (NowPlayingStyle)(((settings->status_items & CASSETTE_BIT) >> 5) |
-                             ((settings->style_flags & STYLE_HIGH_BIT) >> 6));
+    unsigned value = ((settings->status_items & CASSETTE_BIT) >> 5) |
+                     ((settings->style_flags & STYLE_HIGH_BIT) >> 6) |
+                     ((settings->style_flags & PANEL_STYLE_BIT) >> 4);
+    return value < NOW_PLAYING_STYLE_COUNT ? (NowPlayingStyle)value : NOW_PLAYING_COVER;
 }
 
 void settings_set_now_playing_style(Settings *settings, NowPlayingStyle style)
 {
-    unsigned value = (unsigned)style <= NOW_PLAYING_SPECTRUM ? (unsigned)style : 0;
+    unsigned value = (unsigned)style < NOW_PLAYING_STYLE_COUNT ? (unsigned)style : 0;
     settings->status_items =
         (uint8_t)((settings->status_items & (uint8_t)~CASSETTE_BIT) | ((value & 1) << 5));
-    settings->style_flags = (uint8_t)((value >> 1) << 7);
+    settings->style_flags = (uint8_t)((((value >> 1) & 1) << 7) | (((value >> 2) & 1) << 6));
 }

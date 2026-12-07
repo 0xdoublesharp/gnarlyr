@@ -21,6 +21,7 @@ enum {
     MILLISECONDS_PER_SECOND = 1000,
     STEP_GAIN_Q16 = 58409,
     COASTING_CONVERSION_RATE = 32000,
+    COASTING_PROCESSING_RATE = 48000,
     UNITY_SPEED = 100,
     MILLISECONDS_PER_SPEED_PERCENT = MILLISECONDS_PER_SECOND / UNITY_SPEED
 };
@@ -90,9 +91,11 @@ CORE_COLD void audio_engine_set_volume(AudioEngine *engine, uint8_t level)
     set_track_gain(engine, engine->track_gain);
 }
 
-static CORE_COLD void design_equalizer(AudioEngine *engine)
+static CORE_COLD void design_equalizer(AudioEngine *engine, bool reset_effects)
 {
-    audio_effects_design(&engine->effects, engine->output_rate);
+    if (reset_effects) {
+        audio_effects_design(&engine->effects, engine->output_rate);
+    }
     engine->equalizing =
         engine->config.equalizer != NULL &&
         equalizer_design(engine->config.equalizer, &engine->equalizer_curve, engine->output_rate);
@@ -100,9 +103,11 @@ static CORE_COLD void design_equalizer(AudioEngine *engine)
 
 static bool same_curve(const HalAudioEqualizer *first, const HalAudioEqualizer *second)
 {
-    if (first->is_parametric != second->is_parametric ||
-        (first->is_parametric && !parametric_same(&first->parametric, &second->parametric))) {
+    if (first->is_parametric != second->is_parametric) {
         return false;
+    }
+    if (first->is_parametric) {
+        return parametric_same(&first->parametric, &second->parametric);
     }
     bool same = first->band_count == second->band_count && first->pre_gain == second->pre_gain;
     for (int band = 0; same && band < first->band_count && band < HAL_AUDIO_EQUALIZER_BANDS;
@@ -136,7 +141,7 @@ CORE_COLD bool audio_engine_set_equalizer(AudioEngine *engine, const HalAudioEqu
             (EqualizerChange){.before = &before, .after = &engine->equalizer_curve},
             engine->output_rate);
     } else {
-        design_equalizer(engine);
+        design_equalizer(engine, false);
     }
     return true;
 }
@@ -287,7 +292,7 @@ static CORE_COLD bool begin_track(AudioEngine *engine, const AudioEngineTrack *t
     audio_resample_start(&engine->resample, engine->decode_rate);
     engine->output_rate = audio_resample_rate(engine->decode_rate);
     start_stretch(engine);
-    design_equalizer(engine);
+    design_equalizer(engine, true);
     push_segment(engine, track->path, track->token, 0, start_ms);
     engine->state = AUDIO_ENGINE_PLAYING;
     return true;
@@ -372,20 +377,21 @@ CORE_COLD bool audio_engine_seek(AudioEngine *engine, uint32_t position_ms)
     return true;
 }
 
-CORE_SEAM bool audio_engine_seek_on(AudioEngine *engine, uint32_t token, uint32_t position_ms)
+CORE_SEAM CORE_COLD bool audio_engine_seek_on(AudioEngine *engine, uint32_t token,
+                                              uint32_t position_ms)
 {
     AudioEngineStatus status = audio_engine_status(engine);
     return audio_engine_seek(engine, status.token == token ? position_ms : status.position_ms);
 }
 
-void audio_engine_pause(AudioEngine *engine)
+CORE_COLD void audio_engine_pause(AudioEngine *engine)
 {
     if (engine->state == AUDIO_ENGINE_PLAYING) {
         engine->state = AUDIO_ENGINE_PAUSED;
     }
 }
 
-void audio_engine_resume(AudioEngine *engine)
+CORE_COLD void audio_engine_resume(AudioEngine *engine)
 {
     if (engine->state == AUDIO_ENGINE_PAUSED) {
         engine->state = AUDIO_ENGINE_PLAYING;
@@ -526,10 +532,15 @@ static bool at_limit(const AudioEngine *engine)
            engine->frame.first_sample + engine->pending_offset >= engine->decode_limit;
 }
 
+static bool equalizes_in_software(const AudioEngine *engine)
+{
+    return engine->equalizing && !engine->hw_equalizing;
+}
+
 static void equalize(AudioEngine *engine, uint32_t first)
 {
     uint32_t frames = engine->produced - first;
-    if (!engine->equalizing || engine->hw_equalizing || frames == 0) {
+    if (!equalizes_in_software(engine) || frames == 0) {
         return;
     }
     uint32_t start = first % audio_engine_ring_frames(engine);
@@ -628,6 +639,9 @@ static void copy_until_limit(AudioEngine *engine)
             consume_input(engine, frames);
         }
     }
+    if (engine->pending_frames == 0) {
+        release_frame(engine);
+    }
     process_block(engine, first, false);
 }
 
@@ -641,9 +655,9 @@ static void fill_silence(AudioEngine *engine)
     }
 }
 
-static void finish_decoding(AudioEngine *engine);
+static CORE_COLD void finish_decoding(AudioEngine *engine);
 
-static bool continues_in_stream(const AudioEngine *engine)
+static CORE_COLD bool continues_in_stream(const AudioEngine *engine)
 {
     return engine->has_next && engine->segment_count > 0 &&
            engine->next_start_ms == engine->decode_end_ms &&
@@ -652,7 +666,7 @@ static bool continues_in_stream(const AudioEngine *engine)
                                   engine->next_path);
 }
 
-static bool end_segment(AudioEngine *engine)
+static CORE_COLD bool end_segment(AudioEngine *engine)
 {
     if (!continues_in_stream(engine)) {
         release_frame(engine);
@@ -678,9 +692,6 @@ static void copy_pending(AudioEngine *engine)
         copy_until_limit(engine);
         crossing = at_limit(engine) && end_segment(engine);
     }
-    if (engine->pending_frames == 0) {
-        release_frame(engine);
-    }
 }
 
 static void end_output(AudioEngine *engine)
@@ -689,7 +700,7 @@ static void end_output(AudioEngine *engine)
     engine->end_at = engine->produced;
 }
 
-static bool open_following(AudioEngine *engine)
+static CORE_COLD bool open_following(AudioEngine *engine)
 {
     close_file(engine);
     if (engine->repeat_state == 2) {
@@ -717,7 +728,7 @@ static bool open_following(AudioEngine *engine)
     return true;
 }
 
-static bool prepare_tail(AudioEngine *engine)
+static CORE_COLD bool prepare_tail(AudioEngine *engine)
 {
     if (engine->resample.factor <= 1 || engine->config.prepare_resample == NULL ||
         engine->config.prepare_resample()) {
@@ -730,7 +741,7 @@ static bool prepare_tail(AudioEngine *engine)
     return false;
 }
 
-static bool begin_drain(AudioEngine *engine)
+static CORE_COLD bool begin_drain(AudioEngine *engine)
 {
     uint32_t previous_rate = engine->decode_rate;
     if (open_following(engine) && engine->decode_rate == previous_rate &&
@@ -750,7 +761,7 @@ static bool begin_drain(AudioEngine *engine)
     return true;
 }
 
-static bool drain_tail(AudioEngine *engine)
+static CORE_COLD bool drain_tail(AudioEngine *engine)
 {
     if (engine->stretching) {
         audio_engine_stage_stretch(engine, NULL, 0);
@@ -766,7 +777,7 @@ static bool drain_tail(AudioEngine *engine)
     return audio_resample_pending(&engine->resample) == 0;
 }
 
-static void finish_decoding(AudioEngine *engine)
+static CORE_COLD void finish_decoding(AudioEngine *engine)
 {
     if (!engine->draining && !begin_drain(engine)) {
         return;
@@ -785,6 +796,7 @@ static void finish_decoding(AudioEngine *engine)
     engine->draining = false;
     if (audio_resample_rate(engine->decode_rate) != engine->output_rate ||
         engine->decode_track.dop != engine->output_dop) {
+        engine->end_at = engine->produced;
         engine->rate_pending = true;
         return;
     }
@@ -843,7 +855,7 @@ static void drop_finished_segments(AudioEngine *engine)
 
 static bool unfinished_audio(const AudioEngine *engine)
 {
-    return engine->decoding || (engine->draining && !engine->ended);
+    return !engine->rate_pending && (engine->decoding || (engine->draining && !engine->ended));
 }
 
 void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
@@ -869,25 +881,24 @@ void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
 void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
 {
     audio_engine_observe(engine, consumed);
-    if (engine->rate_pending) {
-        return;
-    }
-    copy_pending(engine);
-    if (engine->pending_frames == 0 && unfinished_audio(engine) &&
-        audio_engine_free_space(engine) > 0) {
-        decode_one(engine);
-        if (!engine->rate_pending) {
-            copy_pending(engine);
+    if (!engine->rate_pending) {
+        copy_pending(engine);
+        if (engine->pending_frames == 0 && unfinished_audio(engine) &&
+            audio_engine_free_space(engine) > 0) {
+            decode_one(engine);
+            if (!engine->rate_pending) {
+                copy_pending(engine);
+            }
         }
     }
-    if (!engine->decoding) {
+    if (!engine->decoding || engine->rate_pending) {
         fill_silence(engine);
     }
 }
 
 bool audio_engine_wants_rate(const AudioEngine *engine, uint32_t *rate)
 {
-    if (!engine->rate_pending || (int32_t)(engine->consumed - engine->produced) < 0) {
+    if (!engine->rate_pending || (int32_t)(engine->consumed - engine->end_at) < 0) {
         return false;
     }
     *rate = audio_resample_rate(engine->decode_rate);
@@ -903,7 +914,7 @@ CORE_COLD void audio_engine_restart(AudioEngine *engine)
     reset_positions(engine);
     engine->output_rate = audio_resample_rate(engine->decode_rate);
     start_stretch(engine);
-    design_equalizer(engine);
+    design_equalizer(engine, true);
     push_segment(engine, engine->next_path, engine->next_token, 0, engine->next_start_ms);
 }
 
@@ -912,6 +923,16 @@ bool audio_engine_needs_full_clock(const AudioEngine *engine)
     return engine->stretching ||
            (engine->resample.factor > 1 &&
             (engine->resample.stereo || engine->output_rate > COASTING_CONVERSION_RATE));
+}
+
+bool audio_engine_processes_high_rate(const AudioEngine *engine)
+{
+    HalAudioEffects effects = engine->effects.settings;
+    bool crossfeeds = effects.crossfeed != 0 && engine->decode_track.stream.channels > 1;
+    return engine->state == AUDIO_ENGINE_PLAYING && !engine->output_dop &&
+           engine->output_rate > COASTING_PROCESSING_RATE &&
+           (equalizes_in_software(engine) || crossfeeds || effects.skip_silence ||
+            effects.speech_boost);
 }
 
 uint32_t audio_engine_rate(const AudioEngine *engine)

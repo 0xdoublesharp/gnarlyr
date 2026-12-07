@@ -309,13 +309,25 @@ static void put_sample_description(Builder *builder)
     end_box(builder, stsd);
 }
 
-static void put_timing_and_sizes(Builder *builder, uint32_t ticks, uint32_t frames)
+static void put_timing_and_sizes(Builder *builder, uint32_t ticks, uint32_t frames,
+                                 const uint32_t *timing)
 {
     uint32_t stts = begin_box(builder, "stts");
     put_word(builder, 0);
-    put_word(builder, 1);
-    put_word(builder, frames);
-    put_word(builder, ticks);
+    if (timing == NULL) {
+        put_word(builder, 1);
+        put_word(builder, frames);
+        put_word(builder, ticks);
+    } else {
+        uint32_t entries = 0;
+        while (timing[2 * entries] != 0) {
+            entries++;
+        }
+        put_word(builder, entries);
+        for (uint32_t index = 0; index < 2 * entries; index++) {
+            put_word(builder, timing[index]);
+        }
+    }
     end_box(builder, stts);
     uint32_t stsz = begin_box(builder, "stsz");
     put_word(builder, 0);
@@ -363,6 +375,7 @@ typedef struct EditSpec {
     uint32_t rate;
     uint32_t entries;
     uint32_t frames;
+    const uint32_t *timing;
     bool wide_headers;
     bool truncated;
     bool video_first;
@@ -460,7 +473,8 @@ static void build_with_edit(Builder *builder, bool wide, const EditSpec *edit)
     put_sample_description(builder);
     uint32_t scale = edit != NULL && edit->media_scale != 0 ? edit->media_scale : 44100;
     uint32_t frames = edit != NULL && edit->frames != 0 ? edit->frames : SYNTHETIC_SAMPLES;
-    put_timing_and_sizes(builder, (uint32_t)((uint64_t)1024 * scale / 44100), frames);
+    put_timing_and_sizes(builder, (uint32_t)((uint64_t)1024 * scale / 44100), frames,
+                         edit != NULL ? edit->timing : NULL);
     put_chunks(builder, wide, frames);
     end_box(builder, stbl);
     end_box(builder, minf);
@@ -792,6 +806,57 @@ static void version_one_edits_and_headers_keep_wide_durations(void)
     CHECK_EQUAL(102400u, track.total_samples);
 }
 
+static EditSpec timed_edit(const uint32_t *timing)
+{
+    EditSpec edit = simple_edit();
+    edit.media_scale = 44100;
+    edit.media_time = 1024;
+    edit.timing = timing;
+    edit.frames = 0;
+    for (uint32_t index = 0; timing[index] != 0; index += 2) {
+        edit.frames += timing[index];
+    }
+    return edit;
+}
+
+static void a_time_table_too_long_to_add_up_counts_the_frames(void)
+{
+    static uint32_t timing[2 * 100 + 1];
+    for (uint32_t index = 0; index < 100; index++) {
+        timing[2 * index] = 1;
+        timing[2 * index + 1] = index == 99 ? 300 : 1024;
+    }
+    EditSpec edit = timed_edit(timing);
+    Mp4Track track = probe_edit(&edit);
+    CHECK_EQUAL(99u * 1024u + 300u, track.total_samples);
+}
+
+static const uint32_t JOINED[] = {5, 1024, 1, 100, 5, 1024, 1, 100, 1, 1024, 0};
+
+static void a_time_table_that_adds_up_to_less_than_its_frames_counts_them(void)
+{
+    EditSpec edit = timed_edit(JOINED);
+    Mp4Track track = probe_edit(&edit);
+    CHECK_EQUAL(13u * 1024u, track.total_samples);
+}
+
+static void counted_frames_play_to_the_end_whatever_the_edit_says(void)
+{
+    EditSpec edit = timed_edit(JOINED);
+    Mp4Track track = probe_edit(&edit);
+    CHECK_EQUAL(1024u, track.delay);
+    CHECK_EQUAL(12u * 1024u, track.valid_samples);
+}
+
+static void a_short_last_frame_alone_keeps_the_edit(void)
+{
+    static const uint32_t TIMING[] = {12, 1024, 1, 300, 0};
+    EditSpec edit = timed_edit(TIMING);
+    Mp4Track track = probe_edit(&edit);
+    CHECK_EQUAL(12u * 1024u + 300u, track.total_samples);
+    CHECK_EQUAL(4410u, track.valid_samples);
+}
+
 static void an_unrelated_tracks_edit_never_trims_the_audio(void)
 {
     EditSpec edit = simple_edit();
@@ -923,6 +988,37 @@ static void sixty_four_bit_chunk_offsets_work_like_narrow_ones(void)
     check_synthetic_layout(true);
 }
 
+static void insert_wide_media(Builder *builder, uint64_t size, uint32_t bytes)
+{
+    static const uint32_t AT = 12;
+    Builder media = {.length = 0};
+    put_word(&media, 1);
+    put_type(&media, "mdat");
+    put_wide(&media, size);
+    media.length += bytes;
+    memmove(builder->bytes + AT + media.length, builder->bytes + AT, builder->length - AT);
+    memcpy(builder->bytes + AT, media.bytes, media.length);
+    builder->length += media.length;
+}
+
+static void a_media_box_with_a_64_bit_size_is_stepped_over(void)
+{
+    static const struct {
+        uint64_t size;
+        bool accepted;
+    } cases[] = {
+        {16 + 300, true}, {15, false}, {0, false}, {16 + 4000, false}, {1ull << 32, false}};
+    for (uint32_t variant = 0; variant < sizeof cases / sizeof cases[0]; variant++) {
+        static Builder builder;
+        build_synthetic(&builder, false);
+        insert_wide_media(&builder, cases[variant].size, 300);
+        FlacInput input = {.read = read_builder, .context = &builder, .size = builder.length};
+        Mp4Track track;
+        CHECK_EQUAL(cases[variant].accepted, mp4_probe(input, &track));
+        CHECK(!cases[variant].accepted || track.audio_bytes == 300);
+    }
+}
+
 static uint32_t find_box_type(const Builder *builder, const char *name)
 {
     for (uint32_t index = 4; index + 16 < builder->length; index++) {
@@ -966,11 +1062,8 @@ static void aac_descriptors_must_identify_a_supported_audio_stream(void)
         uint8_t object;
         uint8_t stream;
         bool accepted;
-    } cases[] = {{0x40, 0x15, true},
-                 {0x67, 0x15, true},
-                 {0x6b, 0x15, false},
-                 {0x40, 0x11, false},
-                 {0x40, 0x14, false}};
+    } cases[] = {{0x40, 0x15, true}, {0x67, 0x15, true},  {0x6b, 0x15, false},
+                 {0x40, 0x14, true}, {0x40, 0x11, false}, {0x40, 0x10, false}};
     for (uint32_t variant = 0; variant < sizeof cases / sizeof cases[0]; variant++) {
         static Builder builder;
         build_synthetic(&builder, false);
@@ -1466,9 +1559,14 @@ int main(void)
         TEST_CASE(a_rounded_edit_duration_is_clamped_to_available_audio),
         TEST_CASE(version_one_edits_and_headers_keep_wide_durations),
         TEST_CASE(an_unrelated_tracks_edit_never_trims_the_audio),
+        TEST_CASE(a_time_table_too_long_to_add_up_counts_the_frames),
+        TEST_CASE(a_time_table_that_adds_up_to_less_than_its_frames_counts_them),
+        TEST_CASE(counted_frames_play_to_the_end_whatever_the_edit_says),
+        TEST_CASE(a_short_last_frame_alone_keeps_the_edit),
         TEST_CASE(malformed_and_non_linear_edits_do_not_guess_a_trim),
         TEST_CASE(chunk_runs_with_different_sample_counts_are_walked_and_seeked_exactly),
         TEST_CASE(sixty_four_bit_chunk_offsets_work_like_narrow_ones),
+        TEST_CASE(a_media_box_with_a_64_bit_size_is_stepped_over),
         TEST_CASE(fixed_size_samples_seek_across_chunk_runs),
         TEST_CASE(malformed_chunk_tables_never_locate_a_sample),
         TEST_CASE(overflowing_sample_offsets_are_rejected),

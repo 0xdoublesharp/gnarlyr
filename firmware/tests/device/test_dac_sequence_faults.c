@@ -59,7 +59,7 @@ static bool write_register(void *context, uint8_t address, uint32_t map, uint8_t
     if (nak(dac)) {
         return false;
     }
-    dac->pcm_unmutes += map == PCM_MUTE && value == 0xFC;
+    dac->pcm_unmutes += map == PCM_MUTE && value == 0xEC;
     uint8_t *reg = register_at(dac, address, map);
     if (reg != NULL) {
         *reg = value;
@@ -180,7 +180,7 @@ static void check_completed(FakeDac *dac, Operation op)
         both(dac, GAIN, op == GAIN_APPLY ? DAC_GAIN_HIGH_VALUE : DAC_GAIN_LOW_VALUE);
         both(dac, FILTER, 0xC2);
         both(dac, POWER, 0xA6);
-        both(dac, PCM_MUTE, 0xFC);
+        both(dac, PCM_MUTE, 0xEC);
         CHECK(dac->pins[DAC_PIN_MUTE]);
         break;
     case START_OUTPUT:

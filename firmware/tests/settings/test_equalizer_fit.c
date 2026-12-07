@@ -162,6 +162,13 @@ static void a_dense_autoeq_line_follows_a_slope(void)
     CHECK(gains[5] >= 4 && gains[5] <= 6);
 }
 
+static void adjacent_points_sharing_a_log_bucket_interpolate_linearly(void)
+{
+    int8_t gains[SETTINGS_EQUALIZER_BANDS];
+    CHECK(fit_text("1999 -2\n2001 6\n", gains));
+    CHECK_EQUAL(4, gains[6]);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -178,6 +185,7 @@ int main(void)
         TEST_CASE(frequencies_outside_the_audio_range_are_ignored),
         TEST_CASE(text_fed_in_pieces_gives_the_same_curve),
         TEST_CASE(a_dense_autoeq_line_follows_a_slope),
+        TEST_CASE(adjacent_points_sharing_a_log_bucket_interpolate_linearly),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

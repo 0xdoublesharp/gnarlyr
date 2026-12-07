@@ -163,6 +163,14 @@ class ArtSearchTest(unittest.TestCase):
         self.assertLess(red, 16)
         self.assertGreater(blue, 240)
 
+    def test_album_and_artwork_folder_names_follow_priority(self):
+        (self.album / "artwork.png").write_bytes(image_bytes((0, 0, 255)))
+        self.assertEqual((0, 0, 255), self.found_color())
+        (self.album / "Album.png").write_bytes(image_bytes((0, 255, 0)))
+        self.assertEqual((0, 255, 0), self.found_color())
+        (self.album / "albumart.png").write_bytes(image_bytes((255, 0, 0)))
+        self.assertEqual((255, 0, 0), self.found_color())
+
     def test_an_album_without_art_has_none(self):
         self.assertIsNone(self.found_color())
 

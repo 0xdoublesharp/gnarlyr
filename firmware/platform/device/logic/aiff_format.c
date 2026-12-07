@@ -90,7 +90,7 @@ bool aiff_probe(FlacInput input, WavFormat *format)
         }
         uint32_t step = length + (length & 1u);
         if (step > end - body) {
-            return false;
+            break;
         }
         cursor = body + step;
     }

@@ -48,6 +48,8 @@ typedef struct StreamControl {
     uint32_t hurry;
 } StreamControl;
 
+struct Core1Stream;
+
 typedef struct StreamRegion {
     volatile StreamControl *control;
     int32_t (*samples)[FLAC_MAX_CHANNELS][FLAC_MAX_BLOCK];
@@ -55,6 +57,7 @@ typedef struct StreamRegion {
     uint32_t ring_bytes;
     void (*request_clock)(uint32_t mhz);
     void (*hurry_clock)(void);
+    void (*wait_input)(const struct Core1Stream *stream);
 } StreamRegion;
 
 typedef enum Core1DecodeResult {
@@ -85,7 +88,7 @@ typedef struct Core1Flac {
     FlacDecoder *decoder;
     const bool *starved;
     int32_t *large_channels[FLAC_MAX_CHANNELS];
-    uint32_t *ring_bytes;
+    struct Core1Stream *stream;
     uint32_t full_ring_bytes;
     uint32_t staged;
     uint32_t taken;
@@ -95,11 +98,13 @@ typedef struct Core1Flac {
 
 Core1Decoder core1_flac_decoder(Core1Flac *flac, FlacDecoder *decoder);
 void core1_flac_set_large_buffers(Core1Flac *flac, int32_t *left, int32_t *right,
-                                  uint32_t *ring_bytes, uint32_t full_ring_bytes);
+                                  struct Core1Stream *stream);
+bool core1_flac_decode_ahead(void *context);
 
 typedef struct Core1Stream {
     StreamRegion region;
     Core1Decoder decoder;
+    bool (*decode_ahead)(void *context);
     Core1Block held;
     Core1DecodeResult held_result;
     uint32_t channels;
@@ -114,6 +119,7 @@ typedef struct Core1Stream {
     bool finished;
     bool starved;
     bool holding;
+    bool streams_frames;
 } Core1Stream;
 
 void core1_stream_init(Core1Stream *stream, StreamRegion region, Core1Decoder decoder);
@@ -149,6 +155,7 @@ typedef struct Core1Source {
     uint32_t fill_budget;
     uint32_t ring_capacity;
     uint32_t clock_mhz;
+    uint32_t refill_level;
     M4aStream *m4a;
     ApeStream *ape;
     AsfStream *asf;

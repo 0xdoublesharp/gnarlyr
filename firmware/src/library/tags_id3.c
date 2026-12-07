@@ -303,11 +303,32 @@ static uint32_t skip_value(const TagReader *reader, uint32_t offset, uint32_t en
     return end;
 }
 
+static bool picture_signature_at(const TagReader *reader, uint32_t offset, uint32_t end)
+{
+    uint8_t head[2];
+    if (offset + 2 > end || !tag_read(reader, offset, head, sizeof head)) {
+        return false;
+    }
+    return (head[0] == 0xFF && head[1] == 0xD8) || (head[0] == 0x89 && head[1] == 'P');
+}
+
+static bool mime_is_link(const TagReader *reader, uint32_t offset, uint32_t end)
+{
+    uint8_t mime[4];
+    if (offset + 4 > end || !tag_read(reader, offset, mime, sizeof mime)) {
+        return false;
+    }
+    return mime[0] == '-' && mime[1] == '-' && mime[2] == '>' && mime[3] == 0;
+}
+
 static void offer_picture_frame(TagReader *reader, const Frame *frame, bool old_style)
 {
     uint8_t head[1];
     uint32_t end = frame->offset + frame->length;
     if (!tag_read(reader, frame->offset, head, 1)) {
+        return;
+    }
+    if (!old_style && mime_is_link(reader, frame->offset + 1, end)) {
         return;
     }
     uint32_t width = terminator_width(head[0]);
@@ -316,7 +337,15 @@ static void offer_picture_frame(TagReader *reader, const Frame *frame, bool old_
     if (cursor >= end || !tag_read(reader, cursor, type, 1)) {
         return;
     }
-    cursor = skip_value(reader, cursor + 1, end, width);
+    uint32_t desc_start = cursor + 1;
+    cursor = skip_value(reader, desc_start, end, width);
+    if (width == 2 && !picture_signature_at(reader, cursor, end) && desc_start + 3 <= end) {
+        uint8_t zero = 1;
+        if (tag_read(reader, desc_start, &zero, 1) && zero == 0 &&
+            picture_signature_at(reader, desc_start + 1, end)) {
+            cursor = desc_start + 1;
+        }
+    }
     const TagUnsync *view = reader->unsync;
     if (cursor < end) {
         tag_offer_picture(reader,
@@ -405,15 +434,49 @@ static void read_frame(TagReader *reader, const Frame *frame, Id3Tag *tag)
     }
 }
 
-static uint32_t frame_size_of(const Id3Tag *tag, const uint8_t *header)
+static uint8_t v24_boundary_rank(const TagReader *reader, const Id3Tag *tag, uint32_t offset)
+{
+    if (offset == tag->end) {
+        return 2;
+    }
+    if (offset > tag->end) {
+        return 0;
+    }
+    uint8_t next[4];
+    uint32_t wanted = tag->end - offset < 4 ? tag->end - offset : 4;
+    if (!tag_read(reader, offset, next, wanted)) {
+        return 0;
+    }
+    bool zero = true;
+    bool id = wanted == 4 && tag->end - offset >= 10;
+    for (uint32_t index = 0; index < wanted; index++) {
+        zero &= next[index] == 0;
+        bool upper = next[index] >= 'A' && next[index] <= 'Z';
+        bool digit = next[index] >= '0' && next[index] <= '9';
+        id &= upper || digit;
+    }
+    if (id) {
+        return 2;
+    }
+    return zero ? 1 : 0;
+}
+
+static uint32_t frame_size_of(const TagReader *reader, const Id3Tag *tag, const uint8_t *header,
+                              uint32_t data)
 {
     if (tag->version == 2) {
         return (uint32_t)header[3] << 16 | (uint32_t)header[4] << 8 | header[5];
     }
-    if (tag->version == 4 && synchsafe_bytes(header + 4)) {
-        return bytes_synchsafe(header + 4);
+    uint32_t raw = bytes_be32(header + 4);
+    if (tag->version != 4 || !synchsafe_bytes(header + 4)) {
+        return raw;
     }
-    return bytes_be32(header + 4);
+    uint32_t sync = bytes_synchsafe(header + 4);
+    if (sync != raw && raw <= tag->end - data &&
+        v24_boundary_rank(reader, tag, data + raw) > v24_boundary_rank(reader, tag, data + sync)) {
+        return raw;
+    }
+    return sync;
 }
 
 static bool usable_frame(const Id3Tag *tag, const uint8_t *header, Frame *frame)
@@ -443,8 +506,8 @@ static void read_frames(TagReader *reader, Id3Tag *tag, uint32_t cursor)
         if (header[0] == 0) {
             return;
         }
-        uint32_t size = frame_size_of(tag, header);
         uint32_t data = cursor + header_size;
+        uint32_t size = frame_size_of(reader, tag, header, data);
         if (size > tag->end - data) {
             return;
         }

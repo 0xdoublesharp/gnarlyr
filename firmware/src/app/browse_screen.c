@@ -377,6 +377,8 @@ static StringId up_next_message(PlayerUpNextResult result, bool next)
         return STR_QUEUE_SAVE_FAILED;
     case PLAYER_UP_NEXT_CHANGED:
         return STR_QUEUE_CHANGED;
+    case PLAYER_UP_NEXT_TAPE:
+        return STR_TAPE_QUEUE_LOCKED;
     case PLAYER_UP_NEXT_WORKING:
         return STR_PREPARING_STORAGE;
     case PLAYER_UP_NEXT_FAILED:

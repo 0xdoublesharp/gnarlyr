@@ -323,7 +323,8 @@ static ScreenAction edit_queue(void *context)
         return screen_action_none();
     }
     if (result != PLAYER_QUEUE_EDITED && result != PLAYER_QUEUE_EDIT_WORKING) {
-        show_message(up_next, i18n_text(STR_QUEUE_CHANGED));
+        show_message(up_next, i18n_text(result == PLAYER_QUEUE_EDIT_TAPE ? STR_TAPE_QUEUE_LOCKED
+                                                                         : STR_QUEUE_CHANGED));
     } else {
         select_after_edit(up_next, entry->edit);
     }

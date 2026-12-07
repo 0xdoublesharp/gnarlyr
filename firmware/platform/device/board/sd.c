@@ -207,6 +207,13 @@ bool sd_read(void *context, uint32_t lba, uint32_t count, void *buffer)
                            sd_card_rca_argument(&card), buffer);
 }
 
+static bool read_with_retry(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    return sd_read(context, lba, count, buffer) ||
+           (sd_present() && ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_TRANSFER) &&
+            sd_read(context, lba, count, buffer));
+}
+
 static bool start_card(void)
 {
     start_card_detect();
@@ -232,7 +239,7 @@ static bool start_card(void)
 
 CORE_COLD bool sd_start(BlockDevice *device)
 {
-    *device = (BlockDevice){sd_read, NULL, sd_write};
+    *device = (BlockDevice){read_with_retry, NULL, sd_write};
     sd_present();
     if (!presence.present || presence.ejected) {
         return false;

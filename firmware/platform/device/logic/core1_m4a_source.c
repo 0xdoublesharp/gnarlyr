@@ -35,6 +35,9 @@ static bool begin_m4a(Core1Source *source, const Mp4Track *mp4, uint32_t packet)
     source->bits_per_sample = mp4->codec == MP4_CODEC_AAC ? MP3_OUTPUT_BITS : mp4->bits;
     source->channels = mp4->channels;
     source->region.ring_bytes = core1_smaller(source->ring_capacity, M4A_RING_BYTES);
+    source->refill_level = mp4->codec == MP4_CODEC_ALAC && mp4->sample_rate > 48000
+                               ? source->region.ring_bytes * 3 / 4
+                               : 0;
     return true;
 }
 

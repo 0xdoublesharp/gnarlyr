@@ -330,18 +330,18 @@ static void wrong_serial_bad_eos_and_unrepresentable_granules_are_refused(void)
     }
 }
 
-static void distant_seeks_read_a_bounded_fraction_of_a_large_file(void)
+static bool build_large_file(void)
 {
-    if (!load("seek44")) {
-        return;
-    }
     OggPage page;
-    CHECK_EQUAL(OGG_PACKET_READY, ogg_page_read(input(), 4311, &page));
+    if (!load("seek44") || ogg_page_read(input(), 4311, &page) != OGG_PACKET_READY) {
+        CHECK(false);
+        return false;
+    }
     uint32_t page_size = page.next - page.offset;
     uint32_t first = page.offset;
     CHECK(first + 200 * page_size <= sizeof data);
     if (first + 200 * page_size > sizeof data) {
-        return;
+        return false;
     }
     for (uint32_t index = 0; index < 200; index++) {
         uint32_t at = first + index * page_size;
@@ -356,6 +356,28 @@ static void distant_seeks_read_a_bounded_fraction_of_a_large_file(void)
         repair(&changed);
     }
     file_size = first + 200 * page_size;
+    return true;
+}
+
+static void opening_a_large_file_reads_only_its_headers_and_its_last_pages(void)
+{
+    if (!build_large_file()) {
+        return;
+    }
+    OggTrack track;
+    read_bytes = 0;
+    CHECK(vorbis_track_probe(input(), &track));
+    CHECK_EQUAL(200 * 47808, track.samples);
+    CHECK_EQUAL(file_size, track.stream_end);
+    CHECK(read_bytes < file_size / 8);
+}
+
+static void distant_seeks_read_a_bounded_fraction_of_a_large_file(void)
+{
+    if (!build_large_file()) {
+        return;
+    }
+    OggPage page;
     OggTrack track;
     CHECK(vorbis_track_probe(input(), &track));
     CHECK_EQUAL(200 * 47808, track.samples);
@@ -510,24 +532,32 @@ static void chained_and_multiplexed_files_play_and_seek_only_the_first_vorbis_li
     memset(data + original, 0, 3 * 65307);
     file_size += 3 * 65307;
     compare_loaded_seek("stereo44", 5000);
-    CHECK(load("stereo44"));
-    original = file_size;
+}
+
+static void a_chain_that_reuses_one_serial_plays_its_first_link_from_the_start(void)
+{
+    if (!load("stereo44")) {
+        return;
+    }
+    uint32_t original = file_size;
     for (uint32_t index = 1; index < 50; index++) {
         memcpy(data + index * original, data, original);
     }
     file_size = 50 * original;
-    compare_loaded_seek("stereo44", 5000);
+    compare_loaded_seek("stereo44", 0);
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(chained_and_multiplexed_files_play_and_seek_only_the_first_vorbis_link),
+        TEST_CASE(a_chain_that_reuses_one_serial_plays_its_first_link_from_the_start),
         TEST_CASE(cropped_first_pages_match_the_independent_reference_before_and_after_seeking),
         TEST_CASE(header_only_prefill_stops_before_audio_and_origin_failure_keeps_the_track_intact),
         TEST_CASE(nonzero_origins_keep_duration_samples_and_seek_positions_on_the_same_timeline),
         TEST_CASE(mode_snapshots_require_a_ready_decoder_and_preserve_the_output_on_failure),
         TEST_CASE(an_empty_timestamp_page_does_not_replace_the_decodable_seek_anchor),
+        TEST_CASE(opening_a_large_file_reads_only_its_headers_and_its_last_pages),
         TEST_CASE(distant_seeks_read_a_bounded_fraction_of_a_large_file),
         TEST_CASE(the_probe_reports_decoded_format_and_exact_final_sample_count),
         TEST_CASE(stereo_seeks_match_reference_samples_at_pages_and_the_trimmed_endpoint),

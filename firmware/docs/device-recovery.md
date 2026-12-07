@@ -8,7 +8,7 @@ The procedure follows ReChord's Linux debrick guide, the livetrack.club debrick 
 
 ## What you need
 
-- FiiO's firmware for the full-size Echo (`ECHOV200.IMG` for V2.0.0), from FiiO's official firmware page.
+- FiiO's V2.0.0 firmware for the full-size Echo (`ECHOV200.IMG`), from [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip). FiiO's firmware page now lists V3.0.0 first; the sizes and checks below are for V2.0.0.
 - A data USB cable (not charge-only), plugged into a port on the computer itself, not a hub.
 - A paperclip for the RST hole.
 - The patched `rkdeveloptool` (below). Never use any other `rkdeveloptool` binary: the upstream tool doesn't know this device.

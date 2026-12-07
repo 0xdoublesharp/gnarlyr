@@ -115,14 +115,18 @@ void settings_action_choose_replay_gain(void *context, int index)
 
 int settings_action_current_now_playing(const void *context)
 {
-    return (int)settings_now_playing_style(settings_of(context));
+    NowPlayingStyle style = settings_now_playing_style(settings_of(context));
+    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
 }
 
 void settings_action_choose_now_playing(void *context, int index)
 {
     Settings next;
     settings_action_candidate(context, &next);
-    settings_set_now_playing_style(&next, (NowPlayingStyle)index);
+    NowPlayingStyle style = index == 0   ? NOW_PLAYING_COVER
+                            : index == 1 ? NOW_PLAYING_EDGE_TO_EDGE
+                                         : (NowPlayingStyle)(index - 1);
+    settings_set_now_playing_style(&next, style);
     settings_action_publish(context, &next);
 }
 

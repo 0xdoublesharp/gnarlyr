@@ -13,7 +13,7 @@
 enum {
     ALIGNMENT = 8,
     MAX_FOLDERS = 16,
-    STEM_COUNT = 4,
+    STEM_COUNT = 6,
     SUFFIX_COUNT = 3,
     MATCH_CAPACITY = 16,
     FULL_BYTES = COVER_FULL_PIXELS * 2,
@@ -23,13 +23,14 @@ enum {
     STAMP_BYTES = 4,
     SLOT_BYTES = COVERS_ENTRY_SIZE + STAMP_BYTES + COVER_BUILD_RECORD_BYTES,
     STAMP_NUMBERS = 3,
-    ART_EMBEDDED = 1,
-    ART_FILE = 2,
+    ART_EMBEDDED = 3,
+    ART_FILE = 4,
     BITS_PER_BYTE = 8,
     NO_FOLDER = 0x10000
 };
 
-static const char *const STEMS[STEM_COUNT] = {"cover", "folder", "front", "albumart"};
+static const char *const STEMS[STEM_COUNT] = {"cover",    "folder", "front",
+                                              "albumart", "album",  "artwork"};
 static const char *const SUFFIXES[SUFFIX_COUNT] = {".jpg", ".jpeg", ".png"};
 
 typedef struct CoverEntry {

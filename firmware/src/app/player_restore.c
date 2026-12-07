@@ -17,6 +17,9 @@ static bool rebuild_queue(Player *player, const ResumeState *state)
 static bool restore_session_queue(Player *player, const SessionState *session)
 {
     const ResumeState *state = &session->resume;
+    if (!session->cassette.active && library_hidden(player->library, state->track)) {
+        return false;
+    }
     if (session->queue_kind == SESSION_QUEUE_EMPTY) {
         player->queue = (PlayQueue){.library = player->library};
         return true;

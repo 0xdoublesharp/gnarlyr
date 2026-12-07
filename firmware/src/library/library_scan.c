@@ -17,7 +17,8 @@ enum {
     NO_RESUME = 0xFFFF,
     MINIMUM_BATCH = 2,
     ENTRY_OVERHEAD = 8,
-    PLACE_BYTES = sizeof(ScanPlace)
+    PLACE_BYTES = sizeof(ScanPlace),
+    PLAYLIST_ROOM = 4 * 1024
 };
 
 typedef struct Listing {
@@ -256,20 +257,20 @@ static ScanResult add_to_batch(ScanState *state, Batch *batch)
 static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Level *level,
                              uint32_t start, bool resume)
 {
+    Batch batch = {.start = start + RESUME_BYTES,
+                   .end = start + (state->playlist_floor - start) / 2,
+                   .count = 0,
+                   .cut = false};
+    if (batch.end < batch.start + 2 * (RESUME_BYTES + ENTRY_OVERHEAD)) {
+        return SCAN_FOLDER_TOO_BIG;
+    }
     uint8_t *header = state->listing + start;
     if (!resume) {
         header[0] = (uint8_t)NO_RESUME;
         header[1] = (uint8_t)(NO_RESUME >> 8);
     }
     bool has_after = (uint32_t)(header[0] | header[1] << 8) != NO_RESUME;
-    Batch batch = {.start = start + RESUME_BYTES,
-                   .end = start + (state->playlist_floor - start) / 2,
-                   .count = 0,
-                   .cut = false,
-                   .after = has_after ? (const char *)header + 2 : NULL};
-    if (batch.end < batch.start + 2 * (RESUME_BYTES + ENTRY_OVERHEAD)) {
-        return SCAN_FOLDER_TOO_BIG;
-    }
+    batch.after = has_after ? (const char *)header + 2 : NULL;
     if (!files->open_dir(files->context, state->path, &level->place)) {
         return SCAN_NO_MUSIC_ROOT;
     }
@@ -290,6 +291,33 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     return index_listing(state, batch.start, batch.count, level);
 }
 
+static uint32_t record_length(const ScanState *state, uint32_t offset)
+{
+    uint32_t length = (uint32_t)state->listing[offset] | (uint32_t)state->listing[offset + 1] << 8;
+    return align4(length + 1 + 4);
+}
+
+static bool drop_newest_playlists(ScanState *state)
+{
+    uint32_t floor = state->playlist_floor;
+    while (state->playlist_count > 0 && state->playlist_floor - floor < PLAYLIST_ROOM) {
+        state->playlist_floor += record_length(state, state->playlist_floor);
+        state->playlist_count--;
+    }
+    state->playlist_limit = state->playlist_count;
+    return state->playlist_floor != floor;
+}
+
+static ScanResult read_batch_in_room(ScanState *state, const ScanFileSystem *files, Level *level,
+                                     uint32_t start, bool resume)
+{
+    ScanResult result = read_batch(state, files, level, start, resume);
+    while (result == SCAN_FOLDER_TOO_BIG && drop_newest_playlists(state)) {
+        result = read_batch(state, files, level, start, resume);
+    }
+    return result;
+}
+
 static ScanResult read_entries(ScanState *state, const ScanFileSystem *files, Level *level,
                                uint32_t pass)
 {
@@ -303,7 +331,7 @@ static ScanResult read_entries(ScanState *state, const ScanFileSystem *files, Le
     if (result != SCAN_OK || fits) {
         return result;
     }
-    return read_batch(state, files, level, start, false);
+    return read_batch_in_room(state, files, level, start, false);
 }
 
 static ScanResult read_following_batch(ScanState *state, const ScanFileSystem *files, Level *level)
@@ -317,7 +345,7 @@ static ScanResult read_following_batch(ScanState *state, const ScanFileSystem *f
     }
     state->listing[level->start] = (uint8_t)length;
     state->listing[level->start + 1] = (uint8_t)(length >> 8);
-    return read_batch(state, files, level, level->start, true);
+    return read_batch_in_room(state, files, level, level->start, true);
 }
 
 static ScanResult read_listing(ScanState *state, const ScanFileSystem *files, Level *level,
@@ -477,13 +505,14 @@ static bool is_playlist_name(const char *name)
     return (m3u || m3u8) && dot[count + 1] == '\0';
 }
 
-static ScanResult note_playlist(ScanState *state, const char *name)
+static void note_playlist(ScanState *state, const char *name)
 {
     uint32_t parent = state->path_length;
     uint32_t length = parent + scan_text_length(name);
     uint32_t need = align4(length + 1 + 4);
-    if (need > state->playlist_floor - align4(state->listing_used)) {
-        return SCAN_FOLDER_TOO_BIG;
+    if (state->playlist_count >= state->playlist_limit ||
+        need > state->playlist_floor - align4(state->listing_used)) {
+        return;
     }
     state->playlist_floor -= need;
     uint8_t *record = state->listing + state->playlist_floor;
@@ -499,7 +528,6 @@ static ScanResult note_playlist(ScanState *state, const char *name)
     }
     record[4 + length] = 0;
     state->playlist_count++;
-    return SCAN_OK;
 }
 
 static uint32_t first_placed(const ScanState *state)
@@ -556,7 +584,8 @@ static ScanResult visit_entry(ScanState *state, const ScanJob *job, ScanStats *s
     const char *name = scan_entry_name(state, offset);
     bool directory = entry_is_directory(state, offset);
     if (!directory && is_playlist_name(name)) {
-        return note_playlist(state, name);
+        note_playlist(state, name);
+        return SCAN_OK;
     }
     bool cue = !directory && scan_is_cue_name(name);
     if (!directory && skipped_file(state, offset, cue)) {
@@ -654,6 +683,7 @@ static bool split_memory(ScanState **state, const ScanJob *job)
     (*state)->listing_used = 0;
     (*state)->playlist_floor = listing;
     (*state)->playlist_count = 0;
+    (*state)->playlist_limit = BUILDER_MAX_PLAYLISTS;
     uint32_t end = size & ~(ALIGNMENT - 1u);
     (*state)->tag_cache =
         cache_size != 0 ? (ScanTagCache *)(void *)(memory + end - cache_size) : NULL;
@@ -717,12 +747,6 @@ static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint
     }
     job->files.close_file(job->files.context);
     return result;
-}
-
-static uint32_t record_length(const ScanState *state, uint32_t offset)
-{
-    uint32_t length = (uint32_t)state->listing[offset] | (uint32_t)state->listing[offset + 1] << 8;
-    return align4(length + 1 + 4);
 }
 
 static uint32_t noted_playlist(const ScanState *state, uint32_t index)

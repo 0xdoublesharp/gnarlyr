@@ -539,7 +539,11 @@ static void a_rate_change_plays_silence_while_the_output_runs_past_the_last_samp
         audio_engine_pump(&engine, consumed);
         CHECK(engine.rate_pending);
         CHECK(output_reads_silence(consumed, 8));
+        uint32_t rate = 0;
+        CHECK(audio_engine_wants_rate(&engine, &rate));
+        CHECK_EQUAL(96000u, rate);
     }
+    CHECK_EQUAL(0u, audio_engine_stats(&engine).underruns);
 }
 
 static void a_starved_source_plays_silence_instead_of_the_previous_ring_lap(void)
@@ -1015,7 +1019,7 @@ static void low_rate_filter_tail_drains_before_the_next_output_clock_is_requeste
     uint32_t rate = 0;
     CHECK(audio_engine_wants_rate(&engine, &rate));
     CHECK_EQUAL(96000, rate);
-    CHECK_EQUAL(reference.frames, engine.produced);
+    CHECK_EQUAL(reference.frames, engine.end_at);
     CHECK_EQUAL(44100, audio_engine_rate(&engine));
     audio_engine_restart(&engine);
     CHECK_EQUAL(96000, audio_engine_rate(&engine));
@@ -1263,6 +1267,49 @@ static void hardware_equalizer_bypasses_the_software_equalizer_at_192_khz(void)
     pump_until_full(0);
     CHECK(frame_is(0, 1, -1, 16));
     CHECK(frame_is(15, 16, -16, 16));
+}
+
+static bool processes_high_rate(uint32_t rate, const HalAudioEqualizer *curve,
+                                HalAudioEffects effects)
+{
+    start_scripted_engine(0, 1);
+    scripted.rate = rate;
+    engine.config.equalizer = &equalizer;
+    audio_engine_set_equalizer(&engine, curve);
+    audio_engine_set_effects(&engine, effects);
+    CHECK(play_file("scripted", 0, 1));
+    return audio_engine_processes_high_rate(&engine);
+}
+
+static void only_software_processing_above_48_khz_is_high_rate_processing(void)
+{
+    static const HalAudioEffects NONE = {0};
+    static const HalAudioEffects EACH[] = {
+        {.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}};
+    CHECK(processes_high_rate(192000, &POP, NONE));
+    CHECK(processes_high_rate(88200, &POP, NONE));
+    CHECK(!processes_high_rate(192000, &FLAT, NONE));
+    CHECK(!processes_high_rate(48000, &POP, NONE));
+    for (size_t index = 0; index < sizeof EACH / sizeof EACH[0]; index++) {
+        CHECK(processes_high_rate(192000, &FLAT, EACH[index]));
+        CHECK(!processes_high_rate(48000, &FLAT, EACH[index]));
+    }
+}
+
+static void audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing(void)
+{
+    CHECK(processes_high_rate(192000, &POP, (HalAudioEffects){0}));
+    engine.hw_equalizing = true;
+    CHECK(!audio_engine_processes_high_rate(&engine));
+    CHECK(processes_high_rate(192000, &POP, (HalAudioEffects){0}));
+    engine.output_dop = true;
+    CHECK(!audio_engine_processes_high_rate(&engine));
+    CHECK(processes_high_rate(192000, &POP, (HalAudioEffects){0}));
+    audio_engine_pause(&engine);
+    CHECK(!audio_engine_processes_high_rate(&engine));
+    CHECK(processes_high_rate(192000, &FLAT, (HalAudioEffects){.crossfeed = 1}));
+    engine.decode_track.stream.channels = 1;
+    CHECK(!audio_engine_processes_high_rate(&engine));
 }
 
 static void changing_only_the_gains_keeps_the_filter_history(void)
@@ -1788,6 +1835,8 @@ int main(void)
         TEST_CASE(equalizer_off_leaves_twenty_four_bit_samples_bit_identical),
         TEST_CASE(an_equalizer_shapes_sixteen_and_twenty_four_bit_audio),
         TEST_CASE(hardware_equalizer_bypasses_the_software_equalizer_at_192_khz),
+        TEST_CASE(only_software_processing_above_48_khz_is_high_rate_processing),
+        TEST_CASE(audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing),
         TEST_CASE(ending_preview_on_the_same_curve_requests_apply_without_clearing_history),
         TEST_CASE(the_current_path_is_the_track_being_played),
         TEST_CASE(pumping_before_the_first_track_leaves_the_engine_stopped),

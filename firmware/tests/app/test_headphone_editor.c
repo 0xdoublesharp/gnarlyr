@@ -110,6 +110,19 @@ static void new_profiles_start_with_the_default_crossfeed(void)
     CHECK_EQUAL(3, store.profiles.slots[1].crossfeed);
 }
 
+static void a_new_profile_takes_the_crossfeed_chosen_after_settings_opened(void)
+{
+    start(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    settings.settings.crossfeed = 3;
+    editor.screen.enter(&editor, 100);
+    select_row(2);
+    CHECK(strcmp(i18n_text(STR_CROSSFEED_HIGH), editor.model.detail(&editor, 5)) == 0);
+    select_row(0);
+    headphone_store_load(&store);
+    CHECK_EQUAL(1, store.profiles.current);
+    CHECK_EQUAL(3, store.profiles.slots[1].crossfeed);
+}
+
 static void every_orientation_and_text_size_draws_the_editor_and_choice_bounds(void)
 {
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
@@ -158,6 +171,7 @@ int main(void)
         TEST_CASE(profiles_can_be_selected_and_edited_without_leaving_the_screen),
         TEST_CASE(back_cancels_an_edit_and_the_editor_reopens_the_saved_choice),
         TEST_CASE(new_profiles_start_with_the_default_crossfeed),
+        TEST_CASE(a_new_profile_takes_the_crossfeed_chosen_after_settings_opened),
         TEST_CASE(no_trim_reads_0_db_and_each_cut_shows_its_half_decibel),
         TEST_CASE(every_orientation_and_text_size_draws_the_editor_and_choice_bounds),
     };

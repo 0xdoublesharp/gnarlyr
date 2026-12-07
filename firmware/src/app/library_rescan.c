@@ -86,12 +86,13 @@ RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops)
     return outcome;
 }
 
-RescanOutcome library_rescan_covers(uint32_t first_album)
+RescanOutcome library_rescan_covers(uint32_t first_album,
+                                    void (*progress)(uint32_t done, uint32_t total))
 {
     RescanOutcome outcome = {.result = SCAN_OK, .cover_result = SCAN_NO_CODE};
     const RescanModuleEntry *entry = hal_system_restart_pending() ? NULL : rescan_code();
     if (entry != NULL) {
-        outcome = entry->covers(0, first_album);
+        outcome = entry->covers(0, first_album, progress);
         hal_system_return_scratch();
     }
     return outcome;

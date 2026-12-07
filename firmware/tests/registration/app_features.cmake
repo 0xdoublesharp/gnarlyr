@@ -10,13 +10,19 @@ echo_add_unit_test(NAME test_theme_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
-foreach(feature_test cassette_ui moments_screen player_cassette mixtape_store mixtape_ui personal_tags discovery_screen discovery_preferences)
+foreach(feature_test cassette_ui moments_screen player_cassette mixtape_store mixtape_ui personal_tags discovery_preferences)
     echo_add_unit_test(NAME test_${feature_test}
         SOURCES app/test_${feature_test}.c app/fake_hal.c support/screen_snapshot.c
         LIBRARIES echo_app echo_library_fixtures
         PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
     )
 endforeach()
+
+echo_add_unit_test(NAME test_discovery_screen
+    SOURCES app/test_discovery_screen.c app/fake_hal.c app/tape_fixture.c support/screen_snapshot.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
 
 echo_add_unit_test(NAME test_listening_store
     SOURCES app/test_listening_store.c playback/listening_fixture.c app/fake_hal.c

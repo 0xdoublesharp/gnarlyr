@@ -97,7 +97,7 @@
 <h3 id="from-custom-firmware">Coming from Podium or other custom firmware</h3>
 <p>Podium’s updater installs only Podium and FiiO’s own firmware. It deletes Gnarlyr’s file and shows “ECHOECHO.IMG isn’t a valid image for this player.” Go through FiiO’s firmware first:</p>
 <ol class="sequence">
-<li><strong>Install FiiO 2.0.0.</strong> Get the <a href="https://fiio.com/newsinfo/1151351.html">FiiO 2.0.0 firmware for the full-size ECHO</a>, copy the unchanged <code>ECHOV200.IMG</code> to the top of the internal drive, and delete any other <code>.IMG</code> file there. Eject, keep USB connected until “FiiO firmware installed,” then unplug and turn the ECHO off and on.</li>
+<li><strong>Install FiiO 2.0.0.</strong> Get the <a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip">FiiO 2.0.0 firmware for the full-size ECHO</a>, copy the unchanged <code>ECHOV200.IMG</code> to the top of the internal drive, and delete any other <code>.IMG</code> file there. Eject, keep USB connected until “FiiO firmware installed,” then unplug and turn the ECHO off and on.</li>
 <li><strong>Install Gnarlyr.</strong> Once FiiO’s firmware starts, follow the steps above.</li>
 </ol>
 <p>Your music stays on the player. Podium’s settings don’t carry over.</p>
@@ -115,10 +115,10 @@
 </ol><p id="usb">The updater removes the image after a successful install and keeps the previous firmware during the trial. If the new version starts without its text or exhausts its trial attempts, the player restores the backup and shows “Update rolled back.” Check Settings → About before trying another image.</p><details><summary>Check the copied file on macOS</summary><div class="answer"><div class="command" role="group" aria-labelledby="verify-command-title"><div class="command-header"><h3 id="verify-command-title">Check the image’s SHA-256</h3><button class="copy-button" type="button" data-copy="verify-command" aria-label="Copy verification command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div><pre><code id="verify-command"><span class="cmd">shasum -a 256 &quot;/<wbr>Volumes/<wbr>YOUR_ECHO/<wbr>ECHOECHO.img&quot;</span></code></pre><p class="copy-status" id="verify-command-status" role="status" aria-live="polite"></p></div><p>Replace <code>YOUR_ECHO</code> with the internal drive’s actual name, usually <code>Gnarlyr</code>, and compare the result with the image’s supplied checksum. On macOS, <code>cp -X</code> avoids extra metadata files; remove any <code>._ECHOECHO.img</code> file beside the image.</p></div></details></section>
 <section class="doc-section" id="return-to-stock" aria-labelledby="return-to-stock-title">
 <h2 id="return-to-stock-title">Return to FiiO firmware</h2>
-<p class="intro">A working ECHO running Gnarlyr can return to stock with one file, <code>ECHOV200.IMG</code>.</p>
+<p class="intro">A working ECHO running Gnarlyr can return to stock with one file, FiiO’s <code>ECHOV300.IMG</code> or <code>ECHOV200.IMG</code>.</p>
 <ol class="sequence">
-<li><strong>Download and unzip.</strong> Get the <a href="https://fiio.com/newsinfo/1151351.html">FiiO 2.0.0 firmware for the full-size ECHO</a>.</li>
-<li><strong>Copy to internal storage.</strong> In Connect to computer mode, copy the unchanged <code>ECHOV200.IMG</code> to the top level of the internal drive. Remove any earlier <code>GNARLYR.IMG</code> or <code>ECHOECHO.IMG</code> from that drive so the updater picks FiiO’s file.</li>
+<li><strong>Download and unzip.</strong> Get the <a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip">FiiO 3.0.0 firmware for the full-size ECHO</a>, which FiiO’s page lists first, or the <a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip">2.0.0 firmware</a>. Either one works.</li>
+<li><strong>Copy to internal storage.</strong> In Connect to computer mode, copy the unchanged <code>ECHOV300.IMG</code> or <code>ECHOV200.IMG</code>, only one of them, to the top level of the internal drive. Remove any earlier <code>GNARLYR.IMG</code> or <code>ECHOECHO.IMG</code> from that drive so the updater picks FiiO’s file.</li>
 <li><strong>Eject and wait.</strong> Eject every player drive and keep USB connected until you see “FiiO firmware installed.” Unplug, remove the microSD card, then turn the ECHO off and on.</li>
 </ol>
 <p>If the ECHO won’t start or expose its drives, <a href="recovery.html#stock">use recovery mode to restore FiiO’s firmware →</a></p>

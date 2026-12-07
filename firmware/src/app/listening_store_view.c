@@ -1,5 +1,19 @@
 #include "listening_store.h"
 
+#include "hal/audio.h"
+#include "hal/system.h"
+#include "playback/mix_identity.h"
+
+enum {
+    BATCH = 16
+};
+
+typedef struct KeySearch {
+    const Library *library;
+    uint32_t key;
+    uint32_t count;
+} KeySearch;
+
 ListeningTotals listening_store_totals(const ListeningStore *store)
 {
     ListeningTotals totals = store->log.root.counters.totals;
@@ -8,26 +22,67 @@ ListeningTotals listening_store_totals(const ListeningStore *store)
     return totals;
 }
 
-static bool holds_key(const Library *library, uint32_t index, uint32_t key)
+static bool holds_key(const Library *library, const LibraryTrack *record, uint32_t key)
 {
-    ListeningTrack current;
-    return listening_track_read(library, (uint16_t)index, &current) == STORE_READY &&
-           current.key == key;
+    MixIdentity identity;
+    return mix_identity_of(library, record, &identity) == STORE_READY &&
+           mix_identity_hash(&identity) == key;
 }
 
-static bool track_with_key(const Library *library, const ListeningTrack *track, uint32_t *index)
+static bool search_batch(const KeySearch *search, uint32_t batch, uint32_t *index)
 {
-    if (holds_key(library, track->index, track->key)) {
-        *index = track->index;
-        return true;
+    LibraryTrack records[BATCH];
+    uint32_t first = batch * BATCH;
+    uint32_t count = search->count - first < BATCH ? search->count - first : BATCH;
+    for (uint32_t at = 0; at < count; at++) {
+        if (!library_read_track(search->library, first + at, &records[at])) {
+            return false;
+        }
     }
-    uint32_t count = library_count(library, LIBRARY_TRACKS);
-    for (*index = 0; *index < count; (*index)++) {
-        if (holds_key(library, *index, track->key)) {
+    for (uint32_t at = 0; at < count; at++) {
+        if (holds_key(search->library, &records[at], search->key)) {
+            *index = first + at;
             return true;
         }
     }
     return false;
+}
+
+static bool search_outward(const KeySearch *search, uint32_t start, uint32_t *index)
+{
+    uint32_t batches = (search->count + BATCH - 1) / BATCH;
+    uint32_t home = start / BATCH;
+    for (uint32_t away = 0; away < batches; away++) {
+        hal_system_keep_alive();
+        hal_audio_service();
+        if ((home + away < batches && search_batch(search, home + away, index)) ||
+            (away != 0 && away <= home && search_batch(search, home - away, index))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool search_library(const Library *library, const ListeningTrack *track, uint32_t *index)
+{
+    static int32_t shift;
+    KeySearch search = {library, track->key, library_count(library, LIBRARY_TRACKS)};
+    int32_t last = (int32_t)search.count - 1;
+    int32_t start = track->index + shift;
+    start = start < last ? start : last;
+    if (!search_outward(&search, start > 0 ? (uint32_t)start : 0, index)) {
+        return false;
+    }
+    shift = (int32_t)*index - track->index;
+    return true;
+}
+
+static bool find_track(const Library *library, const ListeningTrack *track, LibraryTrack *record)
+{
+    uint32_t index = 0;
+    return (library_read_track(library, track->index, record) &&
+            holds_key(library, record, track->key)) ||
+           (search_library(library, track, &index) && library_read_track(library, index, record));
 }
 
 bool listening_store_text(void *context, const ListeningTrack *track, ListeningText *text)
@@ -36,10 +91,8 @@ bool listening_store_text(void *context, const ListeningTrack *track, ListeningT
     LibraryTrack record;
     LibraryAlbum album;
     LibraryGroup artist;
-    uint32_t index = 0;
     *text = (ListeningText){0};
-    if (!track_with_key(store->library, track, &index) ||
-        !library_read_track(store->library, (uint16_t)index, &record)) {
+    if (!find_track(store->library, track, &record)) {
         return false;
     }
     bool read = library_read_string(store->library, record.title, text->title, sizeof text->title);
@@ -50,5 +103,6 @@ bool listening_store_text(void *context, const ListeningTrack *track, ListeningT
         read &= library_read_string(store->library, artist.name, text->artist, sizeof text->artist);
     }
     text->number = record.number;
+    text->album_index = record.album;
     return read;
 }

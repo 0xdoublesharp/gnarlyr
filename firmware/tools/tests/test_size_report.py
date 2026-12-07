@@ -124,6 +124,22 @@ NM = """03050110 00000200 T app_step\tD:/Projects/firmware/src/app/app.c:200
 """
 
 
+CORE1_WMA_MAP = """Memory Configuration
+
+Name             Origin             Length             Attributes
+CORE1_CODE       0x00000000         0x00020000         xrw
+CORE1_WORK       0x01045000         0x0001b000         rw
+CORE1_DATA       0x01021000         0x0000c000         rw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+.text           0x00000000    0x15000
+.code_ram       0x00015000     0x5d58
+.bss            0x01021000     0x9730
+.workspace      0x01045000    0x1a4c8
+"""
+
 class ParseMapTest(unittest.TestCase):
     def test_lists_every_placed_input_section_with_its_output(self):
         pieces = size_report.parse_map(MAP)
@@ -389,6 +405,11 @@ Linker script and memory map
              "core1": 1024, "language": 1024},
         )
         self.assertTrue(all(floor > 0 for floor in floors.values()))
+
+    def test_the_wma_core_counts_its_code_ram_buffers_with_its_code(self):
+        rows = size_report.core1_rows(Path("echo_core1_wma.map"), CORE1_WMA_MAP, "release")
+        code = next(row for row in rows if row.name == "core1_wma code RAM")
+        self.assertEqual((0x15000 + 0x5d58, 0x20000), (code.used, code.limit))
 
     def test_a_build_summary_with_an_incomplete_build_fails(self):
         import contextlib

@@ -175,6 +175,22 @@ int fake_hal_audio_gain(void);
 int fake_hal_audio_filter(void);
 uint8_t fake_hal_volume_at_gain(void);
 uint8_t fake_hal_dac_volume_at_gain(void);
+
+typedef enum FakeLevelCall {
+    FAKE_LEVEL_MUSIC,
+    FAKE_LEVEL_DAC,
+    FAKE_LEVEL_GAIN,
+    FAKE_LEVEL_REFUSED_GAIN
+} FakeLevelCall;
+
+typedef struct FakeLevelEvent {
+    FakeLevelCall call;
+    int value;
+} FakeLevelEvent;
+
+void fake_hal_forget_level_events(void);
+int fake_hal_level_event_count(void);
+FakeLevelEvent fake_hal_level_event(int index);
 int fake_hal_audio_output(void);
 HalAudioEqualizer fake_hal_audio_equalizer(void);
 HalAudioEffects fake_hal_audio_effects(void);

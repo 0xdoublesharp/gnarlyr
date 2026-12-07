@@ -3,7 +3,8 @@
 Core 1 starts at 100 MHz while audio holds the PLL at 200 MHz. Its programs may
 select PLL / 1 for 200 MHz decode work or PLL / 4 for 50 MHz DoP64 transport.
 For PCM conversion, DSD64 mono uses 100 MHz, and DSD64 stereo, DSD128, and mono
-DSD256 use 200 MHz. Vorbis above 96 kHz uses 200 MHz. APE
+DSD256 use 200 MHz. FLAC and Vorbis above 96 kHz use 200 MHz. M4A (ALAC and AAC)
+above 48 kHz uses 200 MHz. APE
 Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. Other
 programs retain 100 MHz. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
 are one, two, and four million cycles, respectively. During light screen-off playback core 0 lowers the PLL to
@@ -59,11 +60,12 @@ there until audio/core 1 shut down, except during light screen-off playback
 startup. Every program serves its stream through `core1_serve`, which installs
 `StreamRegion.request_clock` and `StreamRegion.hurry_clock`; the stream resets the
 request to 100 MHz on adoption or cancellation, so a seek or a track change within
-the same program starts at 100 MHz whatever the clock was before. The DSD, Vorbis
+the same program starts at 100 MHz whatever the clock was before. The DSD, M4A, Vorbis
 and APE programs also install the request in their decoders' own regions. After
 validating its transport header, [`core1_dsd.c`](../platform/device/logic/core1_dsd.c#L114)
-requests 50 MHz for DoP64 or 100 or 200 MHz for PCM conversion. Vorbis and APE
-request 200 MHz where needed after validating their setup or stream header.
+requests 50 MHz for DoP64 or 100 or 200 MHz for PCM conversion. FLAC above 96 kHz,
+M4A above 48 kHz, and Vorbis and APE where needed request 200 MHz after validating
+their stream or setup header.
 Requests never depend on untrusted filename extensions.
 
 Within that ceiling a clock governor (`core1_pace`, `ClockGovernorLimits`) measures
@@ -140,7 +142,8 @@ the player. DSD and Vorbis measurements are recorded in
 [budget](opus.md) is two million cycles per 20 ms.
 
 APE and WMA follow the same rule. The WMA program keeps 100 MHz: its highest
-measured fixture costs 464,403 instructions per 20 ms. The APE program installs
+measured fixture, 352.8 kbit/s stereo with 16 KiB packets, costs 478,166
+instructions per 20 ms. The APE program installs
 `request_clock` and, after validating its stream header, requests 200 MHz for
 Fast stereo above 96 kHz and Normal stereo above 48 kHz; the opener admits those
 streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at

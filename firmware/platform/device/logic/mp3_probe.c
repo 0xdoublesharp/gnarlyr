@@ -9,6 +9,7 @@ enum {
     APE_FOOTER_BYTES = 32,
     APE_HEADER_FLAG = 0x80,
     SCAN_LIMIT = 65536,
+    JOINED_MIN_BYTES = 65536,
     SCAN_WINDOW = 256,
     HEADER_BYTES = 4,
     INFO_BYTES = 192,
@@ -177,6 +178,45 @@ static bool encoder_tagged(const uint8_t *bytes)
     return same_tag(bytes, "LAME", 4) || same_tag(bytes, "Lavc", 4) || same_tag(bytes, "Lavf", 4);
 }
 
+static uint32_t saturated(uint64_t samples)
+{
+    return samples < UINT32_MAX ? (uint32_t)samples : UINT32_MAX;
+}
+
+static uint32_t past_tags(FlacInput input, uint32_t at, uint32_t end)
+{
+    uint8_t bytes[TAG_HEADER_BYTES];
+    if (end - at >= ID3V1_BYTES && input.read(input.context, at, bytes, 3) &&
+        same_tag(bytes, "TAG", 3)) {
+        at += ID3V1_BYTES;
+    }
+    if (end - at >= TAG_HEADER_BYTES && input.read(input.context, at, bytes, sizeof bytes) &&
+        same_tag(bytes, "ID3", 3)) {
+        uint32_t footer = (bytes[5] & TAG_FOOTER_FLAG) != 0 ? TAG_FOOTER_BYTES : 0;
+        uint64_t next = (uint64_t)at + TAG_HEADER_BYTES + bytes_synchsafe(bytes + 6) + footer;
+        at = next < end ? (uint32_t)next : end;
+    }
+    return at;
+}
+
+static bool joined_after(FlacInput input, uint32_t frame, uint32_t counted, uint32_t end)
+{
+    uint32_t next;
+    Header header;
+    if (counted == 0 || counted >= end - frame) {
+        return false;
+    }
+    uint32_t start = past_tags(input, frame + counted, end);
+    return end - start >= JOINED_MIN_BYTES && find_frame(input, start, end, &next, &header);
+}
+
+static void time_as_joined(uint32_t whole, uint32_t counted, Mp3Stream *stream)
+{
+    stream->total_samples = saturated((uint64_t)stream->total_samples * whole / counted);
+    stream->has_toc = false;
+    stream->tail_trim = 0;
+}
+
 static void read_gapless(const uint8_t *bytes, uint32_t field, uint32_t length, Mp3Stream *stream)
 {
     if (field + LAME_TAG_BYTES > length || !encoder_tagged(bytes + field)) {
@@ -208,8 +248,12 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         if ((flags & XING_FRAMES_FLAG) == 0) {
             return false;
         }
-        stream->total_samples = bytes_be32(bytes + field) * header->samples;
+        stream->total_samples = saturated((uint64_t)bytes_be32(bytes + field) * header->samples);
         field += 4;
+        uint32_t counted = 0;
+        if ((flags & XING_BYTES_FLAG) != 0 && field + 4 <= length) {
+            counted = bytes_be32(bytes + field);
+        }
         if ((flags & XING_BYTES_FLAG) != 0) {
             field += 4;
         }
@@ -226,10 +270,14 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
             field += 4;
         }
         read_gapless(bytes, field, length, stream);
+        if (joined_after(input, frame, counted, end)) {
+            time_as_joined(end - frame, counted, stream);
+        }
         return true;
     }
     if (same_tag(bytes + VBRI_OFFSET, "VBRI", 4)) {
-        stream->total_samples = bytes_be32(bytes + VBRI_OFFSET + 14) * header->samples;
+        stream->total_samples =
+            saturated((uint64_t)bytes_be32(bytes + VBRI_OFFSET + 14) * header->samples);
         return true;
     }
     return false;
@@ -254,11 +302,11 @@ bool mp3_probe(FlacInput input, Mp3Stream *stream)
                           .audio_end = end};
     if (read_info(input, frame, &header, end, stream)) {
         stream->audio_start = frame + header.length;
-        return true;
+    } else {
+        uint64_t bits = (uint64_t)(end - frame) * BITS_PER_BYTE * header.rate;
+        stream->total_samples = saturated(bits / (header.kbps * KILO));
     }
-    uint64_t bits = (uint64_t)(end - frame) * BITS_PER_BYTE * header.rate;
-    stream->total_samples = (uint32_t)(bits / (header.kbps * KILO));
-    return true;
+    return stream->total_samples != UINT32_MAX;
 }
 
 uint32_t mp3_playable_samples(const Mp3Stream *stream)

@@ -36,6 +36,7 @@ typedef struct Mp4Track {
     uint32_t run_count;
     bool wide_offsets;
     bool unsupported;
+    bool frames_counted;
 } Mp4Track;
 
 typedef struct Mp4Cursor {

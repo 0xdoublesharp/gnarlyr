@@ -783,6 +783,47 @@ static void searching_disconnects_and_scans_without_reconnecting(void)
     CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
 }
 
+static void a_manual_search_does_not_restart_the_radio_when_the_scan_finishes(void)
+{
+    fresh();
+    save(true, &BUDS);
+    start();
+    bluetooth_link_browse(&link, true, START_MS);
+    bluetooth_link_search(&link, START_MS);
+    ready();
+    step(START_MS + 100);
+    CHECK_EQUAL(1, fake_hal_bluetooth_scan_count());
+
+    ready();
+    step(START_MS + 200);
+    step(START_MS + 200 + BLUETOOTH_LINK_RESTART_MS);
+    CHECK_EQUAL(1, fake_hal_bluetooth_scan_count());
+    CHECK(!bluetooth_link_searching(&link));
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+
+    bluetooth_link_choose(&link, 0, START_MS + 1000);
+    ready();
+    step(START_MS + 1000);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+}
+
+static void a_reconnect_takes_priority_over_an_ongoing_scan(void)
+{
+    fresh();
+    BluetoothSaved saved = {.enabled = true, .count = 2, .devices = {BUDS, SPEAKER}};
+    bluetooth_store_save(&saved);
+    start();
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_SCANNING;
+    fake_hal_bluetooth()->devices[0] = SPEAKER;
+    fake_hal_bluetooth()->device_count = 1;
+    fake_hal_bluetooth()->found_now = 1;
+
+    bluetooth_link_choose(&link, 0, START_MS + 100);
+    step(START_MS + 100);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    CHECK(strcmp("Buds", fake_hal_bluetooth_connect_target()->name) == 0);
+}
+
 static void a_store_of_another_version_loads_nothing(void)
 {
     fresh();
@@ -1435,6 +1476,8 @@ int main(void)
         TEST_CASE(choosing_the_connected_device_disconnects_and_stays_off),
         TEST_CASE(choosing_another_device_switches_to_it),
         TEST_CASE(searching_disconnects_and_scans_without_reconnecting),
+        TEST_CASE(a_manual_search_does_not_restart_the_radio_when_the_scan_finishes),
+        TEST_CASE(a_reconnect_takes_priority_over_an_ongoing_scan),
         TEST_CASE(a_store_of_another_version_loads_nothing),
         TEST_CASE(forgetting_disconnects_and_clears_the_device),
         TEST_CASE(a_forgotten_device_cannot_reconnect_until_paired_again),

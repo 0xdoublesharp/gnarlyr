@@ -79,6 +79,8 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
     }
     if (cable) {
         state->care_seen_ms = now_ms;
+    } else if (state->care_cable && !expired && !board_debug_usb_supply_held_off()) {
+        return;
     }
     bool charging = battery_care_charge(
         !state->care_paused,

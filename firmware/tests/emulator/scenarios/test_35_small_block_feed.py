@@ -363,12 +363,22 @@ class EchoImageTest(EchoImageHarness):
 
     def call_clock_change(self, machine, mhz):
         from echo_emulator.machine import TRAMPOLINE
-        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
         returned = TRAMPOLINE + 0x904
-        machine.run(until=lambda: machine.exception_depth == 0,
-                    until_ms=machine.milliseconds() + CLOCK_CALL_LIMIT_MS)
+        waiting = [True]
+
+        def ready():
+            if waiting[0]:
+                waiting[0] = False
+                machine.stop("clock change ready")
+
+        machine.hook_symbol("app_step", ready)
+        stopped = machine.run(until_ms=machine.milliseconds() + CLOCK_CALL_LIMIT_MS)
+        self.assertEqual("clock change ready", stopped)
         self.assertEqual(0, machine.exception_depth)
-        machine.add_address_hook(returned, lambda: machine.stop("clock change returned"))
+        self.assertEqual(0, machine.reg(UC_ARM_REG_PRIMASK))
+        if returned not in machine.entries:
+            machine.add_address_hook(returned, lambda: machine.stop("clock change returned"))
         context = machine.uc.context_save()
         machine.uc.reg_write(UC_ARM_REG_R0, mhz)
         machine.uc.reg_write(UC_ARM_REG_LR, returned | 1)
@@ -376,6 +386,7 @@ class EchoImageTest(EchoImageHarness):
         stopped = machine.run(until_ms=machine.milliseconds() + CLOCK_CALL_LIMIT_MS)
         switched = machine.reg(UC_ARM_REG_R0)
         machine.uc.context_restore(context)
+        machine.continue_past_stop()
         self.assertEqual("clock change returned", stopped)
         return switched
 

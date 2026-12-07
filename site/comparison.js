@@ -17,7 +17,9 @@
   };
   // The view a visitor sees first. Keep it to a named preset of five setups or fewer.
   const defaultPreset = 'firmware';
+  const defaultWeight = 'even';
   const minimumPlayers = 2;
+  const weights = [...prioritySelect.options].map(option => option.value);
   const names = new Map([...table.querySelectorAll('thead [data-player]')].map(heading => [
     heading.dataset.player, heading.firstChild.textContent,
   ]));
@@ -36,6 +38,34 @@
       members.length === players.size && members.every(player => players.has(player)));
     return match ? match[0] : 'custom';
   };
+
+  // Shared links keep the view in the query string: compare names a preset, show lists other
+  // selections in table order, and weight names a priority. The default view has none of them.
+  function readAddress() {
+    const query = new URLSearchParams(location.search);
+    const shown = new Set((query.get('show') ?? '').split(/[\s,]+/).filter(player => names.has(player)));
+    const preset = query.get('compare');
+    if (shown.size >= minimumPlayers) selected = shown;
+    else if (preset === 'all') selected = new Set(allPlayers);
+    else if (Object.hasOwn(groups, preset)) selected = new Set(groups[preset]);
+    const weight = query.get('weight');
+    prioritySelect.value = weights.includes(weight) ? weight : defaultWeight;
+  }
+
+  function writeAddress() {
+    const url = new URL(location.href);
+    const query = url.searchParams;
+    const preset = presetFor(selected);
+    for (const key of ['compare', 'show', 'weight']) query.delete(key);
+    if (preset === 'custom') query.set('show', allPlayers.filter(player => selected.has(player)).join(','));
+    else if (preset !== defaultPreset) query.set('compare', preset);
+    if (prioritySelect.value !== defaultWeight) query.set('weight', prioritySelect.value);
+    url.search = query.toString().replaceAll('%2C', ',');
+    if (url.href === location.href) return;
+    try {
+      history.replaceState(history.state, '', url);
+    } catch { /* The view still changes if the browser declines to update the address. */ }
+  }
 
   const checkboxes = [];
   for (const [index, controls] of [...document.querySelectorAll('.comparison-controls')].entries()) {
@@ -113,20 +143,62 @@
     summary.textContent = `${shared.length} of ${rows.length} scored features have a rating for every setup in this view.`;
   }
 
+  const copyLink = document.querySelector('#comparison-copy-link');
+  const copyLabel = copyLink.querySelector('span');
+  const copyText = copyLabel.textContent;
+  const copyAction = copyLink.getAttribute('aria-label');
+  const linkField = document.querySelector('#comparison-link');
+  const linkStatus = document.querySelector('#comparison-copy-link-status');
+  let copyReset;
+
+  function resetCopy() {
+    clearTimeout(copyReset);
+    copyLabel.textContent = copyText;
+    copyLink.setAttribute('aria-label', copyAction);
+    linkStatus.textContent = '';
+  }
+
+  copyLink.addEventListener('click', async () => {
+    resetCopy();
+    linkField.value = location.href;
+    try {
+      await navigator.clipboard.writeText(linkField.value);
+      linkField.hidden = true;
+      copyLabel.textContent = 'Copied';
+      copyLink.setAttribute('aria-label', copyAction.replace(/^Copy /, 'Copied ') + '. Copy again.');
+      linkStatus.textContent = copyAction.replace(/^Copy /, 'Copied ') + '.';
+    } catch {
+      linkField.hidden = false;
+      linkField.focus();
+      linkField.select();
+      linkStatus.textContent = 'The link is selected. Copy it to share.';
+    }
+    copyReset = setTimeout(resetCopy, linkField.hidden ? 2500 : 8000);
+  });
+
+  function update() {
+    render();
+    writeAddress();
+    // A copied or selected link no longer matches the new view.
+    linkField.hidden = true;
+    resetCopy();
+  }
+
   for (const select of [playerSelect, formatSelect]) {
     select.addEventListener('change', () => {
       selected = new Set(groups[select.value] ?? allPlayers);
-      render();
+      update();
     });
   }
   for (const input of checkboxes) {
     input.addEventListener('change', () => {
       if (input.checked) selected.add(input.value);
       else if (selected.size > minimumPlayers) selected.delete(input.value);
-      render();
+      update();
     });
   }
-  prioritySelect.addEventListener('change', render);
+  prioritySelect.addEventListener('change', update);
+  readAddress();
   render();
   for (const controls of document.querySelectorAll('.comparison-controls')) controls.hidden = false;
   ranking.hidden = false;

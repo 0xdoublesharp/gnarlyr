@@ -351,10 +351,10 @@ static bool next_mono_table(void)
 {
     static const uint8_t OFFSETS[6] = {0x09, 0x0A, 0x0B, 0x0C, 0x0F, 0x10};
     static const uint8_t VALUES[4][6] = {
-        {0x2F, 0xB4, 0x25, 0x80, 0x55, 0xFA},
-        {0x2F, 0xB4, 0x25, 0x80, 0x4E, 0xFD},
+        {0x2F, 0xB4, 0x25, 0x80, 0x09, 0xFB},
+        {0x2F, 0xB4, 0x25, 0x80, 0x93, 0xFD},
         {0x2F, 0xB4, 0x25, 0x80, 0x7C, 0xFD},
-        {0x2F, 0xB4, 0x25, 0x80, 0x52, 0xFE},
+        {0x2F, 0xB4, 0x25, 0x80, 0x41, 0xFE},
     };
     for (int group = 0; group < 4; group++) {
         for (int item = 0; item < 6; item++) {
@@ -392,7 +392,7 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK(next_both(0x090000, 0x02));
     CHECK(next_both(0x090001, 0xFF));
     CHECK(next_both(0x090002, 0xFF));
-    CHECK(next_both(0x090003, 0xFC));
+    CHECK(next_both(0x090003, 0xEC));
     CHECK(next_both(0x090004, 0x00));
     CHECK(next_mono_table());
     CHECK(next_both(0x0B0000, 0x1F));
@@ -422,6 +422,23 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
+}
+
+static uint8_t last_write(uint8_t address, uint32_t map);
+
+static void mono_mode_negates_the_chips_own_channel_b_calibration(void)
+{
+    static const uint16_t FACTORY_THIRD_ORDER[4] = {0x04F7, 0x026D, 0x0284, 0x01BF};
+    static const uint8_t CHIPS[2] = {LEFT, RIGHT};
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    for (uint32_t group = 0; group < 4; group++) {
+        uint32_t map = 0x18000Fu + group * 0x10u;
+        for (int chip = 0; chip < 2; chip++) {
+            int written = last_write(CHIPS[chip], map) | last_write(CHIPS[chip], map + 1) << 8;
+            CHECK_EQUAL(0x10000 - FACTORY_THIRD_ORDER[group], written);
+        }
+    }
 }
 
 static void both_chips_reporting_not_ready_stops_the_sequence(void)
@@ -490,6 +507,17 @@ static void output_on_unmutes_and_restores_the_channel_values(void)
     CHECK(next_both(0x090002, 0x5E));
     CHECK(next_delay_ms(10));
     CHECK(next_pin(DAC_PIN_MUTE, false));
+    CHECK_EQUAL(cursor, fake.count);
+    bus = fresh_bus();
+    cursor = 0;
+    dac_output_on(&bus, DAC_VOLUME_MUTED);
+    CHECK(next_pin(DAC_PIN_ENABLE_A, true));
+    CHECK(next_pin(DAC_PIN_MUTE, true));
+    CHECK(next_pin(DAC_PIN_AMP, true));
+    CHECK(next_one(LEFT, 0x05000A, 0x07) && next_one(LEFT, 0x05000B, 0x07));
+    CHECK(next_one(RIGHT, 0x05000A, 0x0F) && next_one(RIGHT, 0x05000B, 0x0F));
+    CHECK(next_both(0x090002, DAC_VOLUME_MUTED));
+    CHECK(next_delay_ms(10));
     CHECK_EQUAL(cursor, fake.count);
 }
 
@@ -603,8 +631,6 @@ static void setting_the_volume_writes_pcm_volume_a_on_both_chips(void)
     CHECK(next_both(0x090002, 0x30));
     CHECK_EQUAL(cursor, fake.count);
 }
-
-static uint8_t last_write(uint8_t address, uint32_t map);
 
 static void dop64_configures_and_clears_the_dsd_path_with_the_port_down(void)
 {
@@ -747,14 +773,21 @@ static void start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_
     }
 }
 
-static void start_up_selects_the_clock_family_and_wideband_filter(void)
+static void start_up_sets_the_crystal_clock_at_every_rate(void)
 {
-    const uint8_t clocks[] = {0, 4, 0, 4, 0, 4, 0};
-    for (uint8_t rate = 0; rate < sizeof clocks; rate++) {
+    for (uint8_t rate = 0; rate <= 6; rate++) {
         DacBus bus = fresh_bus();
         CHECK_EQUAL(DAC_READY, dac_configure(&bus, rate, STOCK_START));
-        CHECK_EQUAL(clocks[rate], last_write(LEFT, 0x010006));
-        CHECK_EQUAL(clocks[rate], last_write(RIGHT, 0x010006));
+        CHECK_EQUAL(0x04, last_write(LEFT, 0x010006));
+        CHECK_EQUAL(0x04, last_write(RIGHT, 0x010006));
+    }
+}
+
+static void start_up_selects_the_wideband_filter_at_192_khz(void)
+{
+    for (uint8_t rate = 0; rate <= 6; rate++) {
+        DacBus bus = fresh_bus();
+        CHECK_EQUAL(DAC_READY, dac_configure(&bus, rate, STOCK_START));
         CHECK_EQUAL(rate == 6 ? 0x06 : 0x02, last_write(LEFT, 0x090000));
         CHECK_EQUAL(rate == 6 ? 0x06 : 0x02, last_write(RIGHT, 0x090000));
     }
@@ -839,7 +872,7 @@ static bool next_pcm_muted_for_150_ms(void)
 
 static bool next_pcm_unmuted(void)
 {
-    return next_both(0x090003, 0xFC);
+    return next_both(0x090003, 0xEC);
 }
 
 static void a_gain_change_powers_the_outputs_down_around_the_register_write(void)
@@ -878,6 +911,20 @@ static void a_gain_change_powers_the_outputs_down_around_the_register_write(void
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
+}
+
+static void volume_changes_never_wait_for_a_zero_crossing(void)
+{
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    CHECK_EQUAL(0x20, last_write(LEFT, 0x090003) & 0x30);
+    bus = playing_bus(0, 0);
+    DacAnalog low = {.gain = HAL_AUDIO_GAIN_LOW};
+    DacAnalog high = {.gain = HAL_AUDIO_GAIN_HIGH};
+    CHECK(dac_apply_analog(&bus, low, high));
+    CHECK_EQUAL(0x20, last_write(LEFT, 0x090003) & 0x30);
+    CHECK(dac_apply_analog(&bus, high, (DacAnalog){.gain = high.gain, .filter = 1}));
+    CHECK_EQUAL(0x20, last_write(RIGHT, 0x090003) & 0x30);
 }
 
 static void the_gain_setting_writes_the_headphone_gain_register(void)
@@ -996,13 +1043,36 @@ static void volume_levels_map_onto_the_pcm_volume_scale(void)
     CHECK_EQUAL(0x00, dac_volume_value(80, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
 }
 
-static void the_balanced_curve_sits_ten_units_lower(void)
+static void the_balanced_curve_matches_the_single_ended_one(void)
 {
-    CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x80, dac_volume_value(1, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x6A, dac_volume_value(12, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x0C, dac_volume_value(59, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
-    CHECK_EQUAL(0x0A, dac_volume_value(60, DAC_CURVE_BALANCED, HAL_AUDIO_GAIN_MEDIUM));
+    static const HalAudioGain GAINS[] = {HAL_AUDIO_GAIN_LOW, HAL_AUDIO_GAIN_MEDIUM,
+                                         HAL_AUDIO_GAIN_HIGH};
+    for (size_t index = 0; index < sizeof GAINS / sizeof GAINS[0]; index++) {
+        for (int level = 0; level <= UINT8_MAX; level++) {
+            CHECK_EQUAL(dac_volume_value((uint8_t)level, DAC_CURVE_SINGLE_ENDED, GAINS[index]),
+                        dac_volume_value((uint8_t)level, DAC_CURVE_BALANCED, GAINS[index]));
+        }
+    }
+}
+
+static void the_echo_plays_medium_two_and_high_three_decibels_above_low(void)
+{
+    static const struct {
+        HalAudioGain gain;
+        uint8_t value;
+        int above_low;
+    } LEVELS[] = {
+        {HAL_AUDIO_GAIN_LOW, 0x20, 0},
+        {HAL_AUDIO_GAIN_MEDIUM, 0x30, 2},
+        {HAL_AUDIO_GAIN_HIGH, 0x31, 3},
+    };
+    for (size_t from = 0; from < sizeof LEVELS / sizeof LEVELS[0]; from++) {
+        CHECK_EQUAL(LEVELS[from].value, dac_gain_register((uint8_t)LEVELS[from].gain));
+        for (size_t to = 0; to < sizeof LEVELS / sizeof LEVELS[0]; to++) {
+            CHECK_EQUAL(LEVELS[to].above_low - LEVELS[from].above_low,
+                        hal_audio_gain_change_db(LEVELS[from].gain, LEVELS[to].gain));
+        }
+    }
 }
 
 static void the_bluetooth_curve_compensates_for_each_dac_gain(void)
@@ -1136,6 +1206,7 @@ int main(void)
         TEST_CASE(start_up_writes_pins_and_waits_are_unchanged_by_identification),
         TEST_CASE(the_reference_start_up_itself_reads_no_identity_register),
         TEST_CASE(the_register_sequence_follows_the_facts),
+        TEST_CASE(mono_mode_negates_the_chips_own_channel_b_calibration),
         TEST_CASE(both_chips_reporting_not_ready_stops_the_sequence),
         TEST_CASE(one_chip_reporting_not_ready_carries_on),
         TEST_CASE(a_silent_bus_reports_no_reply),
@@ -1150,7 +1221,8 @@ int main(void)
         TEST_CASE(setting_independent_volumes_writes_each_chip),
         TEST_CASE(dop64_configures_and_clears_the_dsd_path_with_the_port_down),
         TEST_CASE(start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_down),
-        TEST_CASE(start_up_selects_the_clock_family_and_wideband_filter),
+        TEST_CASE(start_up_sets_the_crystal_clock_at_every_rate),
+        TEST_CASE(start_up_selects_the_wideband_filter_at_192_khz),
         TEST_CASE(hardware_eq_and_wideband_switch_with_both_outputs_powered_down),
         TEST_CASE(failed_hardware_eq_restores_both_chips_to_wideband_pcm),
         TEST_CASE(wideband_filter_switching_via_nos_powers_the_outputs_down),
@@ -1163,9 +1235,11 @@ int main(void)
         TEST_CASE(an_unknown_chip_state_rewrites_gain_and_filter),
         TEST_CASE(a_silent_bus_fails_a_gain_change),
         TEST_CASE(a_gain_timeout_never_writes_gain_or_releases_the_outputs),
+        TEST_CASE(volume_changes_never_wait_for_a_zero_crossing),
         TEST_CASE(the_gain_setting_writes_the_headphone_gain_register),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),
-        TEST_CASE(the_balanced_curve_sits_ten_units_lower),
+        TEST_CASE(the_balanced_curve_matches_the_single_ended_one),
+        TEST_CASE(the_echo_plays_medium_two_and_high_three_decibels_above_low),
         TEST_CASE(the_bluetooth_curve_compensates_for_each_dac_gain),
         TEST_CASE(a_volume_ramp_moves_six_units_a_step_and_lands_on_the_target),
     };

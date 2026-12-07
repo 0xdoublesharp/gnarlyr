@@ -13,5 +13,6 @@ extern const char LIBRARY_SCRATCH_PATH[];
 extern const char RESCAN_TIMES_PATH[];
 
 RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops);
-RescanOutcome library_rescan_covers(uint32_t first_album);
+RescanOutcome library_rescan_covers(uint32_t first_album,
+                                    void (*progress)(uint32_t done, uint32_t total));
 const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t capacity);

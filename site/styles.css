@@ -1722,6 +1722,20 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   font: inherit;
 }
 .comparison-controls select:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
+.comparison-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.comparison-share .copy-status:not(:empty) { margin-top: 0; }
+.comparison-link {
+  flex: 1 1 22rem;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--paper);
+  font: 13px var(--mono);
+}
+.comparison-link:focus-visible { outline: 2px solid var(--mint); outline-offset: 4px; }
 .comparison-picker { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 0; margin: 0; border: 0; }
 .comparison-picker legend { float: left; margin-right: 4px; padding: 0; color: var(--muted); font-size: 14px; }
 .comparison-controls .comparison-picker label {

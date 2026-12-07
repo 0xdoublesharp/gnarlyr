@@ -4,6 +4,7 @@
 #include "fake_hal.h"
 #include "library_rescan.h"
 #include "library_store.h"
+#include "music_check.h"
 
 static void ignore_tracks(uint32_t files, uint32_t tracks)
 {
@@ -124,6 +125,21 @@ static void unreadable_file_after_reserve_reports_write_failed(void)
     check_message(outcome, "Couldn't write library");
 }
 
+static void a_scan_that_could_not_write_the_library_runs_again_at_the_next_start(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_fail_file_writes(LIBRARY_STORE_PATH);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, library_rescan_run(empty_progress(), 0).result);
+    CHECK_EQUAL(1u, music_check_interrupted_scans());
+    fake_hal_fail_file_writes(NULL);
+    CHECK_EQUAL(SCAN_OK, library_rescan_run(empty_progress(), 1).result);
+    CHECK_EQUAL(0u, music_check_interrupted_scans());
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -133,6 +149,7 @@ int main(void)
         TEST_CASE(no_space_distinguishes_the_library_from_the_scratch_file),
         TEST_CASE(write_failure_when_reserving_library_or_scratch_reports_write_failed),
         TEST_CASE(unreadable_file_after_reserve_reports_write_failed),
+        TEST_CASE(a_scan_that_could_not_write_the_library_runs_again_at_the_next_start),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

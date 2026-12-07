@@ -124,7 +124,8 @@ def defined_names(elf):
 
 
 def main_addresses(main, names):
-    return {symbol.value & ~1: symbol.name for symbol in main.symbols
+    return {symbol.value | 1 if symbol.kind == STT_FUNC else symbol.value: symbol.name
+            for symbol in main.symbols
             if symbol.name in names and symbol.kind in (STT_OBJECT, STT_FUNC)
             and SHN_UNDEF < symbol.section < SHN_LORESERVE}
 
@@ -144,12 +145,11 @@ def references(section):
     found = set()
     content = section.content
     for offset in range(0, len(content) - 3, 2):
-        word = struct.unpack_from("<I", content, offset)[0]
-        found.add(word & ~1)
+        found.add(struct.unpack_from("<I", content, offset)[0])
         first, second = struct.unpack_from("<HH", content, offset)
         target = branch_target(section.address + offset, first, second)
         if target is not None:
-            found.add(target)
+            found.add(target | 1)
     return found
 
 

@@ -262,6 +262,87 @@ static void deleting_the_playing_track_moves_on_and_removes_the_file(void)
     CHECK_EQUAL(0, hidden_records());
 }
 
+static void start_spoken(SpokenLibrary *spoken)
+{
+    (void)spoken_library_open(spoken);
+    fake_hal_reset();
+    fake_hal_add_file("/" FIRMWARE_DATA_DIRECTORY "/library.db", spoken->bytes, spoken->size);
+    open_store();
+}
+
+static void hiding_the_playing_episode_plays_the_next_one(void)
+{
+    SpokenLibrary spoken;
+    start_spoken(&spoken);
+    uint16_t episode = spoken_library_track(&store.library, SPOKEN_EPISODE_A_PATH);
+    LibraryTrack record;
+    CHECK(library_read_track(&store.library, episode, &record));
+    CHECK(player_play_list(&player, album(record.album), 0, SEED));
+    CHECK_EQUAL(episode, player_status(&player).track);
+    player_seek(&player, SPOKEN_EPISODE_MS / 2);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), episode));
+    CHECK_EQUAL(spoken_library_track(&store.library, SPOKEN_EPISODE_B_PATH),
+                player_status(&player).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+    spoken_library_close(&spoken);
+}
+
+static void removing_the_last_song_of_a_list_waits_on_the_one_before_it(void)
+{
+    start();
+    fake_hal_add_file(SHOOT_TO_THRILL_PATH, NULL, 100);
+    CHECK(player_play_list(&player, album(BACK_IN_BLACK), 1, SEED));
+    CHECK_EQUAL(SHOOT_TO_THRILL, player_status(&player).track);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_delete(tracks(), SHOOT_TO_THRILL));
+    CHECK_EQUAL(HELLS_BELLS, player_status(&player).track);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(&player).state);
+    CHECK_EQUAL(1, player_status(&player).place.total);
+    player_toggle_pause(&player);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+    CHECK(strcmp(HELLS_BELLS_PATH, fake_hal_audio_playing_path()) == 0);
+}
+
+static void removing_a_song_that_has_ended_starts_no_other_song(void)
+{
+    start();
+    CHECK(player_play_list(&player, album(BACK_IN_BLACK), 1, SEED));
+    fake_hal_audio_finish_track();
+    player_update(&player, 100);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(&player).state);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), SHOOT_TO_THRILL));
+    CHECK_EQUAL(HELLS_BELLS, player_status(&player).track);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(&player).state);
+}
+
+static void removing_the_only_song_of_a_list_leaves_nothing_to_play(void)
+{
+    start();
+    fake_hal_add_file(HELLS_BELLS_PATH, NULL, 100);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), SHOOT_TO_THRILL));
+    CHECK(player_play_list(&player, album(BACK_IN_BLACK), 0, SEED));
+    CHECK_EQUAL(1, player_status(&player).place.total);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_delete(tracks(), HELLS_BELLS));
+    CHECK(!player_status(&player).has_track);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(&player).state);
+    open_store();
+    CHECK(!player_restore(&player, true));
+    CHECK(!player_status(&player).has_track);
+    CHECK_EQUAL(PLAYER_UP_NEXT_STARTED, player_play_next(&player, HELP));
+    CHECK_EQUAL(HELP, player_status(&player).track);
+}
+
+static void hiding_a_song_leaves_a_song_played_without_a_list_alone(void)
+{
+    start();
+    CHECK_EQUAL(PLAYER_UP_NEXT_STARTED, player_play_next(&player, HELLS_BELLS));
+    PlayQueuePlace place = player_status(&player).place;
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), HELP));
+    CHECK_EQUAL(HELLS_BELLS, player_status(&player).track);
+    CHECK_EQUAL(place.total, player_status(&player).place.total);
+    player_skip(&player, 1);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+}
+
 static void deleting_an_internal_file_moves_the_internal_music_generation(void)
 {
     SpokenLibrary internal;
@@ -316,6 +397,50 @@ static void deleting_a_queued_track_takes_it_out_of_the_queue(void)
     CHECK_EQUAL(1, player_status(&player).place.total);
     fake_hal_audio_finish_track();
     player_update(&player, 100);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(&player).state);
+}
+
+static void finish_song(void)
+{
+    fake_hal_audio_finish_track();
+    player_update(&player, 100);
+}
+
+static void shuffle_albums_passes_over_a_hidden_song(void)
+{
+    start();
+    player_set_shuffle(&player, SHUFFLE_ALBUMS, SEED);
+    CHECK(player_play_list(&player, album(BACK_IN_BLACK), 0, SEED));
+    CHECK_EQUAL(SHOOT_TO_THRILL, player.next_track);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), SHOOT_TO_THRILL));
+    uint16_t next = player.next_track;
+    CHECK(player.has_next);
+    CHECK(next != SHOOT_TO_THRILL);
+    finish_song();
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+    CHECK_EQUAL(next, player_status(&player).track);
+}
+
+static void an_edited_queue_passes_over_hidden_songs_and_ends_after_the_last(void)
+{
+    start();
+    CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(&player));
+    for (int step = 0; step < 200 && player_queue_busy(&player); step++) {
+        player_update(&player, 10);
+    }
+    CHECK(player.queue.stored_order != NULL);
+    uint16_t ahead[4];
+    CHECK(track_order_read(player.queue.stored_order, 1, 4, ahead));
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ahead[0]));
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ahead[1]));
+    finish_song();
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
+    CHECK_EQUAL(ahead[2], player_status(&player).track);
+    while (player.has_next) {
+        finish_song();
+    }
+    finish_song();
     CHECK_EQUAL(PLAYER_IDLE, player_status(&player).state);
 }
 
@@ -569,6 +694,42 @@ static void the_hidden_list_names_each_file_and_play_shows_it_again(void)
     CHECK(!row.shown(row.shown_context));
 }
 
+static const MenuItem *brightness_row(const SettingsScreens *screens)
+{
+    for (int item = 0; item < SETTINGS_ITEM_COUNT; item++) {
+        const char *label = screens->items[item].label;
+        if (label != NULL && strcmp(label, i18n_text(STR_BRIGHTNESS)) == 0) {
+            return &screens->items[item];
+        }
+    }
+    return NULL;
+}
+
+static void the_hidden_list_changes_no_setting_while_it_is_open(void)
+{
+    static SettingsScreens screens;
+    static SettingsStore settings;
+    static LanguageList languages;
+    start();
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ARMY_OF_ME));
+    settings.settings = settings_defaults();
+    SettingsContext context = {.store = &settings,
+                               .player = &player,
+                               .toast = &toast,
+                               .library = &store,
+                               .languages = &languages,
+                               .theme = &theme};
+    (void)settings_screens_init(&screens, context, &theme);
+    const MenuItem *brightness = brightness_row(&screens);
+    const MenuItem *others[] = {&screens.items[SETTINGS_HIDDEN_ITEM],
+                                &screens.groups[SETTINGS_GROUP_LANGUAGE]};
+    for (int other = 0; other < 2; other++) {
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, brightness->select(brightness->context).type);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, others[other]->select(others[other]->context).type);
+        CHECK_EQUAL(STRING_COUNT, screens.choice_preview);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -581,10 +742,17 @@ int main(void)
         TEST_CASE(unhide_reports_record_and_file_update_failures),
         TEST_CASE(showing_a_track_hidden_since_the_last_rescan_lists_it_again),
         TEST_CASE(deleting_the_playing_track_moves_on_and_removes_the_file),
+        TEST_CASE(hiding_the_playing_episode_plays_the_next_one),
+        TEST_CASE(removing_the_last_song_of_a_list_waits_on_the_one_before_it),
+        TEST_CASE(removing_a_song_that_has_ended_starts_no_other_song),
+        TEST_CASE(removing_the_only_song_of_a_list_leaves_nothing_to_play),
+        TEST_CASE(hiding_a_song_leaves_a_song_played_without_a_list_alone),
         TEST_CASE(deleting_a_queued_track_takes_it_out_of_the_queue),
         TEST_CASE(deleting_an_internal_file_moves_the_internal_music_generation),
         TEST_CASE(deleting_a_card_file_keeps_the_internal_music_generation),
         TEST_CASE(deleting_from_the_internal_only_library_moves_the_internal_music_generation),
+        TEST_CASE(shuffle_albums_passes_over_a_hidden_song),
+        TEST_CASE(an_edited_queue_passes_over_hidden_songs_and_ends_after_the_last),
         TEST_CASE(a_file_that_cannot_be_removed_stays_listed),
         TEST_CASE(part_of_a_cue_file_is_not_deleted),
         TEST_CASE(deleting_after_twelve_removals_since_the_rescan_asks_for_a_rescan),
@@ -595,6 +763,7 @@ int main(void)
         TEST_CASE(delete_file_is_the_last_action_in_the_danger_role_after_a_divider),
         TEST_CASE(track_actions_and_the_delete_question_fit_all_six_layouts),
         TEST_CASE(the_hidden_list_names_each_file_and_play_shows_it_again),
+        TEST_CASE(the_hidden_list_changes_no_setting_while_it_is_open),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

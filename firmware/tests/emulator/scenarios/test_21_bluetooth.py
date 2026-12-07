@@ -46,6 +46,7 @@ class EchoImageTest(EchoImageHarness):
         toasts = []
 
         def prepare(machine):
+            machine.balanced_plugged = False
             module = machine.bluetooth
             module.headphones = Headphones(BUDS_ADDRESS, BUDS)
             module.in_range = in_range
@@ -259,8 +260,11 @@ class EchoImageTest(EchoImageHarness):
         rig, module, toasts = self.bluetooth_rig(on_bluetooth=True, in_range=False)
         self.wait_for_initial_music_scan(rig)
         machine = rig.machine
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
         machine.balanced_plugged = True
-        rig.run_for(200)
+        rig.run_for(150)
+        self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
+        rig.run_for(250)
         self.assertEqual(0, machine.read_memory(machine.symbols["guarded"], 1)[0])
         machine.balanced_plugged = False
         rig.run_for(200)
@@ -272,6 +276,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(before, len(rig.audio.volumes))
         module.come_back()
         self.run_until(rig, lambda: module.streaming, RETRY_MS + 4000)
+        self.run_until(rig, lambda: rig.audio.volumes and rig.audio.volumes[-1][1] < DAC_MUTED, 500)
         self.assertEqual(0, machine.read_memory(machine.symbols["guarded"], 1)[0])
         self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
         rig.press("play")

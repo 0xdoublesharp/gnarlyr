@@ -29,8 +29,13 @@ enum {
     ROWS
 };
 
-static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
-                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
+static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
+                                        STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
+                                        STR_NOW_PLAYING_SPECTRUM};
+static int style_row_for(NowPlayingStyle style)
+{
+    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
+}
 static const int SUBMENU_ROWS[] = {SLEEP_ROW,      BRIGHTNESS_ROW, EQUALIZER_ROW,
                                    HEADPHONES_ROW, SPEED_ROW,      STYLE_ROW};
 static const char *const SUBMENU_NAMES[] = {"sleep",      "brightness", "equalizer",
@@ -198,9 +203,9 @@ static void a_submenu_marks_and_highlights_the_current_value_on_entry(void)
     settings_action_choose_now_playing(&panel.config.settings, NOW_PLAYING_VU);
     open_values(STYLE_ROW);
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING_STYLE), panel.values.screen.title) == 0);
-    CHECK_EQUAL(4, panel.values.model.count(&panel.values));
+    CHECK_EQUAL(NOW_PLAYING_STYLE_COUNT, panel.values.model.count(&panel.values));
     CHECK_EQUAL(NOW_PLAYING_VU, panel.values.list.selected);
-    for (int value = 0; value < 4; value++) {
+    for (int value = 0; value < NOW_PLAYING_STYLE_COUNT; value++) {
         CHECK(value_label_is(value, i18n_text(STYLE_VALUES[value])));
         CHECK_EQUAL(value == NOW_PLAYING_VU,
                     panel.values.model.detail(&panel.values, value) != NULL);
@@ -588,12 +593,14 @@ static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));
     static const NowPlayingStyle order[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
-                                            NOW_PLAYING_CASSETTE, NOW_PLAYING_COVER};
-    for (int step = 0; step < 4; step++) {
-        pick(STYLE_ROW, (int)order[step]);
+                                            NOW_PLAYING_EDGE_TO_EDGE, NOW_PLAYING_CASSETTE,
+                                            NOW_PLAYING_COVER};
+    for (int step = 0; step < NOW_PLAYING_STYLE_COUNT; step++) {
+        int index = style_row_for(order[step]);
+        pick(STYLE_ROW, index);
         CHECK_EQUAL(order[step], settings_now_playing_style(&settings.settings));
         CHECK_EQUAL(order[step], saved_style());
-        CHECK(row_detail_is(STYLE_ROW, STYLE_VALUES[order[step]]));
+        CHECK(row_detail_is(STYLE_ROW, STYLE_VALUES[index]));
     }
     CHECK_EQUAL(SHUFFLE_OFF, player.shuffle);
     CHECK_EQUAL('\0', toast.text[0]);
@@ -603,15 +610,15 @@ static void the_style_follows_the_settings_choice_both_ways(void)
 {
     start();
     SettingsContext other = panel.config.settings;
-    settings_action_choose_now_playing(&other, NOW_PLAYING_VU);
+    settings_action_choose_now_playing(&other, style_row_for(NOW_PLAYING_VU));
     CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_VU));
-    pick(STYLE_ROW, NOW_PLAYING_SPECTRUM);
-    CHECK_EQUAL(NOW_PLAYING_SPECTRUM, settings_action_current_now_playing(&other));
-    settings_action_choose_now_playing(&other, NOW_PLAYING_CASSETTE);
+    pick(STYLE_ROW, style_row_for(NOW_PLAYING_SPECTRUM));
+    CHECK_EQUAL(style_row_for(NOW_PLAYING_SPECTRUM), settings_action_current_now_playing(&other));
+    settings_action_choose_now_playing(&other, style_row_for(NOW_PLAYING_CASSETTE));
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_CASSETTE));
     open_values(STYLE_ROW);
-    CHECK_EQUAL(NOW_PLAYING_CASSETTE, panel.values.list.selected);
+    CHECK_EQUAL(style_row_for(NOW_PLAYING_CASSETTE), panel.values.list.selected);
 }
 
 static void a_failed_style_save_keeps_the_stored_style(void)
@@ -708,7 +715,7 @@ static void the_style_row_fits_every_text_size_and_orientation(void)
     start();
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
-            for (int style = 0; style < 4; style++) {
+            for (int style = 0; style < NOW_PLAYING_STYLE_COUNT; style++) {
                 set_layout(orientation, size);
                 panel.screen.enter(&panel, 100);
                 settings_set_now_playing_style(&settings.settings, (NowPlayingStyle)style);
@@ -717,9 +724,10 @@ static void the_style_row_fits_every_text_size_and_orientation(void)
                 text_spy_reset();
                 panel.screen.draw(&panel, &canvas);
                 CHECK(shown_whole(i18n_text(STR_NOW_PLAYING)));
-                CHECK(shown_whole(i18n_text(STYLE_VALUES[style])));
-                screen_snapshot_write(&canvas, "quick-settings-style",
-                                      (orientation * TEXT_SIZE_COUNT + size) * 4 + style);
+                CHECK(shown_whole(i18n_text(STYLE_VALUES[style_row_for((NowPlayingStyle)style)])));
+                screen_snapshot_write(
+                    &canvas, "quick-settings-style",
+                    (orientation * TEXT_SIZE_COUNT + size) * NOW_PLAYING_STYLE_COUNT + style);
             }
         }
     }

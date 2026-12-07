@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
 #include "device/audio_engine.h"
 #include "device/core1_heap.h"
 #include "device/core1_m4a.h"
@@ -19,7 +20,8 @@ enum {
     ENGINE_FRAMES = 8192,
     AAC_TOLERANCE = 3 << 8,
     MAX_PCM_FRAMES = 60000,
-    CAPTURE_FRAMES = 100000
+    CAPTURE_FRAMES = 100000,
+    ALAC_PACKET_FRAMES = 4096
 };
 
 typedef struct Expect {
@@ -56,12 +58,37 @@ static uint32_t engine_ring[2 * ENGINE_FRAMES];
 static AudioEngine engine;
 static int32_t reference[MAX_PCM_FRAMES][2];
 static int32_t captured[CAPTURE_FRAMES][2];
+static const char *closed_empty;
+
+static uint32_t box_contents(const M4aFile *file, const char *type)
+{
+    for (uint32_t at = 4; at + 4 <= file->size; at++) {
+        if (memcmp(file->bytes + at, type, 4) == 0) {
+            return at + 4;
+        }
+    }
+    return 0;
+}
+
+static void empty_the_last_packet(const M4aFile *file)
+{
+    static const uint8_t EMPTY[] = {0x00, 0x00, 0x12, 0x00, 0x00, 0x00, 0x01, 0xC0};
+    uint32_t sizes = box_contents(file, "stsz");
+    uint32_t count = bytes_be32(file->bytes + sizes + 8);
+    uint32_t last = bytes_be32(file->bytes + sizes + 12 + 4 * (count - 1));
+    uint32_t audio = box_contents(file, "mdat");
+    uint32_t end = audio + bytes_be32(file->bytes + audio - 8) - 8;
+    memcpy(file->bytes + end - last, EMPTY, sizeof EMPTY);
+}
 
 static bool open_file(void *context, const char *path, FlacInput *input)
 {
     (void)context;
     m4a_file_free(&opened);
     opened = m4a_file_load(path);
+    if (opened.size > 0 && closed_empty != NULL && strcmp(path, closed_empty) == 0) {
+        empty_the_last_packet(&opened);
+    }
     *input = m4a_file_input(&opened);
     return opened.size > 0;
 }
@@ -84,7 +111,7 @@ static void start_with_budget(uint32_t budget)
                       (FlacFileOpener){.open = open_file, .close = close_file, .context = NULL},
                       &unused_decoder, budget);
     region.ring_bytes = M4A_RING_BYTES;
-    core1_stream_init(&stream, region, core1_m4a_decoder(&core1_m4a));
+    core1_stream_init(&stream, region, core1_m4a_decoder(&core1_m4a, region));
     source.m4a = &m4a;
     interface = core1_source_interface(&source, CORE1_FORMAT_M4A);
 }
@@ -318,13 +345,31 @@ static void consecutive_m4a_tracks_play_without_a_gap(void)
     CHECK(ok);
 }
 
+static void a_closing_packet_without_samples_ends_an_alac_file(void)
+{
+    static int32_t other[MAX_PCM_FRAMES][2];
+    uint32_t first = load_reference(&SINGLE, reference) / ALAC_PACKET_FRAMES * ALAC_PACKET_FRAMES;
+    uint32_t second = load_reference(&LOSSLESS, other);
+    closed_empty = SINGLE.path;
+    CHECK_EQUAL(first + second, play_to_end(SINGLE.path, LOSSLESS.path, 0));
+    closed_empty = NULL;
+    bool ok = true;
+    for (uint32_t index = 0; ok && index < first; index++) {
+        ok = captured[index][0] >> 8 == reference[index][0];
+    }
+    for (uint32_t index = 0; ok && index < second; index++) {
+        ok = captured[first + index][0] >> 8 == other[index][0];
+    }
+    CHECK(ok);
+}
+
 static void truncated_virtual_records_fail_instead_of_waiting_forever(void)
 {
     uint8_t bytes[] = {4, 0, 0, 0, 1, 2};
     for (uint32_t length = 0; length <= sizeof bytes; length++) {
         M4aFile file = {.bytes = bytes, .size = length};
         Core1M4a context;
-        Core1Decoder decoder = core1_m4a_decoder(&context);
+        Core1Decoder decoder = core1_m4a_decoder(&context, (StreamRegion){0});
         core1_heap_init(heap, sizeof heap);
         decoder.start(decoder.context, m4a_file_input(&file), (FlacInfo){0}, 0, NULL);
         Core1Block block = {0};
@@ -361,6 +406,50 @@ static void the_aac_decoder_rejects_short_frames(void)
     CHECK(!aac_decoder_start(&decoder, short_frame, sizeof short_frame));
 }
 
+static uint32_t requested_clock_mhz;
+
+static void record_requested_clock(uint32_t mhz)
+{
+    requested_clock_mhz = mhz;
+}
+
+static void high_rate_m4a_requests_200_mhz_while_48k_keeps_100_mhz(void)
+{
+    Core1M4a context;
+    Core1Decoder decoder =
+        core1_m4a_decoder(&context, (StreamRegion){.request_clock = record_requested_clock});
+    core1_heap_init(heap, sizeof heap);
+
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 48000}, 0, NULL);
+    CHECK_EQUAL(100u, requested_clock_mhz);
+
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 96000}, 0, NULL);
+    CHECK_EQUAL(200u, requested_clock_mhz);
+
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 192000}, 0, NULL);
+    CHECK_EQUAL(200u, requested_clock_mhz);
+}
+
+static void m4a_releases_fetched_packet_before_decoding(void)
+{
+    uint8_t bytes[] = {
+        3, 0, 0, 0, MP4_CODEC_AAC, 0x12, 0x10, 4, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF,
+    };
+    M4aFile file = {.bytes = bytes, .size = sizeof bytes};
+    StreamControl local = {.generation = 7, .start_offset = 100};
+    Core1M4a context;
+    Core1Decoder decoder = core1_m4a_decoder(&context, (StreamRegion){.control = &local});
+    core1_heap_init(heap, sizeof heap);
+    decoder.start(decoder.context, m4a_file_input(&file), (FlacInfo){.sample_rate = 44100}, 0,
+                  NULL);
+    Core1Block block = {0};
+    CHECK_EQUAL(CORE1_FAILED, decoder.decode(decoder.context, &block));
+    CHECK_EQUAL(100u + sizeof bytes, local.released);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -368,6 +457,8 @@ int main(void)
         TEST_CASE(the_aac_decoder_rejects_missing_audio_specific_config),
         TEST_CASE(the_aac_decoder_rejects_a_truncated_core_coder_dependency),
         TEST_CASE(the_aac_decoder_rejects_short_frames),
+        TEST_CASE(high_rate_m4a_requests_200_mhz_while_48k_keeps_100_mhz),
+        TEST_CASE(m4a_releases_fetched_packet_before_decoding),
         TEST_CASE(an_aac_file_streams_through_core_1_like_the_reference_decoder),
         TEST_CASE(an_alac_file_streams_through_core_1_bit_exactly),
         TEST_CASE(a_slow_feed_starves_core_1_without_losing_samples),
@@ -378,6 +469,7 @@ int main(void)
         TEST_CASE(the_engine_plays_an_aac_file_to_its_exact_gapless_length),
         TEST_CASE(the_engine_resumes_an_alac_file_from_a_position),
         TEST_CASE(consecutive_m4a_tracks_play_without_a_gap),
+        TEST_CASE(a_closing_packet_without_samples_ends_an_alac_file),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -655,10 +655,11 @@ class EchoImageHarness(unittest.TestCase):
 
     def install_audio_path(self, session):
         from echo_emulator.audio import AudioPath
+        session.machine.balanced_plugged = True
         AudioPath(session.machine)
 
-    def dac_session(self):
-        session = self.session(usb_answer=None, checkpoint=self.install_audio_path)
+    def dac_session(self, volume=None):
+        session = self.session(volume=volume, usb_answer=None, checkpoint=self.install_audio_path)
         machine = session.machine
         machine.host_stays = True
         for name in ("usb_dac_session", "usb_storage_session", "board_audio_stream_open"):

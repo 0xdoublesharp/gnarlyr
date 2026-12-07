@@ -102,7 +102,7 @@ For a review build, use a task-owned Scratch directory:
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 tools/site_locales.py render --output /Volumes/Scratch/SnowskyEcho/reports/site-i18n/public
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tools python3 -m unittest discover -s tests -p 'test_*site*.py'
-node --test tests/test_site_analytics.mjs tests/test_theme_studio_codec.mjs
+node --test tests/test_site_analytics.mjs tests/test_site_comparison.mjs tests/test_theme_studio_codec.mjs
 ```
 
 The normal publisher builds language pages in memory, so translated HTML and
@@ -150,7 +150,7 @@ Product links point directly to the Snowsky ECHO listing at `https://www.amazon.
 
 Each page includes one short Amazon Associates disclosure beside its purchase buttons. The interface avoids repeated affiliate labels. Links retain `rel="sponsored nofollow"`, and the copy explains that firmware is installed separately. There are no redirect scripts, embedded retailer widgets, or copied retailer images. The Comparison page shows dated USD price references from sources other than Amazon and links to retailers for current pricing and availability.
 
-Home links to `firmware.html#over-stock` and `hardware.html#unlocked`, which link to the full comparison in `comparison.html`. The price, firmware, and capability tables are present in the HTML. JavaScript shows a preset group or any chosen setups (at least two) and calculates shared-row rankings. The default view is the `defaultPreset` constant in `comparison.js`: Gnarlyr, FiiO ECHO stock, Podium, and EchoPod. The comparison uses FiiO ECHO 2.0.0: M3U playlists, song favorites, EQ, gain, five DAC filters, Bluetooth and USB DAC mode are existing stock capabilities. Hardware copy describes firmware controls and mechanisms; it makes no measured battery-life, analog-quality or output-power improvement claim.
+Home links to `firmware.html#over-stock` and `hardware.html#unlocked`, which link to the full comparison in `comparison.html`. The price, firmware, and capability tables are present in the HTML. JavaScript shows a preset group or any chosen setups (at least two) and calculates shared-row rankings. The default view is the `defaultPreset` constant in `comparison.js`: Gnarlyr, FiiO ECHO stock, Podium, EchoPod, and RECHO. The address bar keeps the current view so it can be shared: `compare` holds a Compare preset, `show` lists any other selection by `data-player` ID in table order, and `weight` holds a Weight by priority. The default view has no parameters. Unknown values fall back to the default, and other parameters and fragments such as `#codecs` are kept. Shared links depend on these names, the preset values and the column IDs, so keep them stable. The comparison uses FiiO ECHO 2.0.0: M3U playlists, song favorites, EQ, gain, five DAC filters, Bluetooth and USB DAC mode are existing stock capabilities. Hardware copy describes firmware controls and mechanisms; it makes no measured battery-life, analog-quality or output-power improvement claim.
 
 Homepage screenshots reuse the simulator PNGs and looping GIFs under `site/assets/screens/`. The surrounding player shapes are CSS illustrations. All visible features describe completed capabilities; plans and unfinished integrations stay outside the public feature copy.
 

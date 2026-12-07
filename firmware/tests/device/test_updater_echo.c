@@ -14,17 +14,35 @@ enum {
     STOCK_SIZE = 39845892,
     STOCK_FW_SIZE = 0x025CC000,
     STOCK_LENGTH = 0x2600000,
+    V300_SIZE = 38797316,
+    V300_FW_SIZE = 0x024CC000,
+    V300_LENGTH = 0x2500000,
+    MINI_SIZE = 0x2000004,
     SLOT_1 = 16,
     SLOT_SECTORS = 0x2600000 / 512,
     SLOT_2 = SLOT_1 + SLOT_SECTORS,
-    STORAGE_SECTORS = SLOT_2 + SLOT_SECTORS,
+    ECHO_SLOT_SECTORS = 0x14000,
+    ECHO_SLOT_2 = SLOT_1 + ECHO_SLOT_SECTORS,
+    STORAGE_SECTORS = ECHO_SLOT_2 + ECHO_SLOT_SECTORS,
     CHUNK_BYTES = 8192,
     PAYLOAD_END = 0x5000,
     CODE_OFFSET = 0xD68,
     CODE_SIZE = PAYLOAD_END - CODE_OFFSET - 8,
     MARKER_LENGTH = 11,
-    BRAND_BYTES = 8
+    BRAND_BYTES = 8,
+    ECHO_MARKER_AT = 0x54000,
+    V300_NAMES_AT = 0x595AD,
+    V300_MODULE_1_NAMES_AT = 0x5B923,
+    STALE_BYTE = 0x5A
 };
+
+typedef struct StockShape {
+    uint32_t size;
+    uint32_t fw_size;
+} StockShape;
+
+static const StockShape V200 = {STOCK_SIZE, STOCK_FW_SIZE};
+static const StockShape V300 = {V300_SIZE, V300_FW_SIZE};
 
 #define RESET_HANDLER 0x03050101u
 
@@ -34,6 +52,8 @@ static uint8_t *sectors;
 static uint8_t *bytes;
 static uint32_t size;
 static uint32_t writes_below_slot_1;
+static uint32_t writes;
+static uint32_t first_write;
 static uint32_t last_done;
 static uint32_t last_total;
 
@@ -78,28 +98,46 @@ static uint8_t *own_image(const char *brand)
     return image;
 }
 
-static void seal_stock(uint8_t *image)
+static void seal(uint8_t *image, StockShape shape)
 {
-    memcpy(image + STOCK_FW_SIZE, image, 512);
-    put_le32(image + STOCK_LENGTH, image_crc_update(0, image, STOCK_LENGTH));
+    uint32_t length = shape.size - 4;
+    if (shape.fw_size <= length - 512) {
+        memcpy(image + shape.fw_size, image, 512);
+    }
+    put_le32(image + length, image_crc_update(0, image, length));
 }
 
-static uint8_t *echo_stock_image(const char *marker, uint32_t marker_at)
+static uint8_t *stock_image(StockShape shape, const char *marker, uint32_t marker_at)
 {
-    uint8_t *image = calloc(STOCK_SIZE, 1);
+    uint8_t *image = calloc(shape.size, 1);
     for (uint32_t index = 0; index < 0x1F4; index++) {
         image[index] = (uint8_t)(index * 3 + 7);
     }
     memcpy(image + 0x10, "Rockchip", 8);
-    put_le32(image + 0x1F4, STOCK_FW_SIZE);
+    put_le32(image + 0x1F4, shape.fw_size);
     memcpy(image + 0x1F8, "RKnanoFW", 8);
-    for (uint32_t index = 0x200; index < STOCK_FW_SIZE; index += 4093) {
+    for (uint32_t index = 0x200; index < shape.fw_size && index < shape.size - 4; index += 4093) {
         image[index] = (uint8_t)(index >> 4);
     }
     if (marker != NULL) {
         memcpy(image + marker_at, marker, MARKER_LENGTH);
     }
-    seal_stock(image);
+    seal(image, shape);
+    return image;
+}
+
+static uint8_t *echo_stock_image(const char *marker, uint32_t marker_at)
+{
+    return stock_image(V200, marker, marker_at);
+}
+
+static uint8_t *v300_image(void)
+{
+    static const char names[] = "ECHOV100IMG\0ECHOECHOIMG";
+    uint8_t *image = stock_image(V300, NULL, 0);
+    memcpy(image + V300_NAMES_AT, names, sizeof names);
+    memcpy(image + V300_MODULE_1_NAMES_AT, names, sizeof names);
+    seal(image, V300);
     return image;
 }
 
@@ -120,6 +158,8 @@ static bool storage_write(void *context, uint32_t lba, uint32_t count, const voi
         return false;
     }
     writes_below_slot_1 += lba < SLOT_1 ? 1 : 0;
+    first_write = writes == 0 ? lba : first_write;
+    writes++;
     memcpy(sectors + (size_t)lba * 512, buffer, (size_t)count * 512);
     return true;
 }
@@ -149,6 +189,8 @@ static void load(uint8_t *image, uint32_t image_size)
     bytes = image;
     size = image_size;
     writes_below_slot_1 = 0;
+    writes = 0;
+    first_write = UINT32_MAX;
     last_done = 0;
     last_total = 0;
 }
@@ -204,7 +246,12 @@ static void a_damaged_image_with_our_brand_is_invalid(void)
 
 static void a_stock_echo_image_is_recognised_as_stock(void)
 {
-    CHECK_EQUAL(UPDATE_STOCK, check_echo_stock(echo_stock_image("ECHOV100IMG", 0x54000)));
+    CHECK_EQUAL(UPDATE_STOCK, check_echo_stock(echo_stock_image("ECHOV100IMG", ECHO_MARKER_AT)));
+}
+
+static void a_stock_echo_3_0_0_image_is_recognised_as_stock(void)
+{
+    CHECK_EQUAL(UPDATE_STOCK, check_on(v300_image(), V300_SIZE));
 }
 
 static void a_stock_echo_marker_across_two_reads_is_found(void)
@@ -227,57 +274,110 @@ static void a_stock_mini_image_is_refused(void)
     CHECK_EQUAL(UPDATE_INVALID, check_on(image, 0x2000004));
 }
 
+static void stock_mini_5_0_0_images_are_refused(void)
+{
+    CHECK_EQUAL(UPDATE_INVALID, check_on(stock_image((StockShape){MINI_SIZE, 0x01FD0000},
+                                                     "MINIV100IMG", ECHO_MARKER_AT),
+                                         MINI_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID, check_on(stock_image((StockShape){MINI_SIZE, 0x01FD4000},
+                                                     "HIFIEC00IMG", ECHO_MARKER_AT),
+                                         MINI_SIZE));
+}
+
+static void a_stock_echo_image_is_known_only_by_its_own_size_and_fw_size(void)
+{
+    const StockShape crossed[] = {{STOCK_SIZE, V300_FW_SIZE},
+                                  {V300_SIZE, STOCK_FW_SIZE},
+                                  {V300_SIZE + 512, V300_FW_SIZE},
+                                  {V300_SIZE - 512, V300_FW_SIZE}};
+    for (size_t index = 0; index < sizeof crossed / sizeof crossed[0]; index++) {
+        uint8_t *image = stock_image(crossed[index], "ECHOV100IMG", ECHO_MARKER_AT);
+        CHECK_EQUAL(UPDATE_INVALID, check_on(image, crossed[index].size));
+    }
+}
+
+static void refuse_missing_or_mini_markers(StockShape shape)
+{
+    CHECK_EQUAL(UPDATE_INVALID, check_on(stock_image(shape, NULL, 0), shape.size));
+    uint8_t *image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    memcpy(image + 0x80000, "HIFIEC00IMG", MARKER_LENGTH);
+    seal(image, shape);
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+    image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    memcpy(image + 0x80000, "MINIV100IMG", MARKER_LENGTH);
+    seal(image, shape);
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+}
+
 static void stock_echo_images_without_the_marker_or_with_a_mini_marker_are_invalid(void)
 {
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(echo_stock_image(NULL, 0)));
-    uint8_t *image = echo_stock_image("ECHOV100IMG", 0x54000);
-    memcpy(image + 0x80000, "HIFIEC00IMG", MARKER_LENGTH);
-    seal_stock(image);
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
-    image = echo_stock_image("ECHOV100IMG", 0x54000);
-    memcpy(image + 0x80000, "MINIV100IMG", MARKER_LENGTH);
-    seal_stock(image);
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
+    refuse_missing_or_mini_markers(V200);
+}
+
+static void stock_echo_3_0_0_images_without_the_marker_or_with_a_mini_marker_are_invalid(void)
+{
+    refuse_missing_or_mini_markers(V300);
+}
+
+static void refuse_wrong_shapes(StockShape shape)
+{
+    uint8_t *image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    put_le32(image + 0x1F4, shape.fw_size - 0x2000);
+    seal(image, shape);
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+    image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    memset(image + 0x10, 0, 8);
+    memcpy(image + 0x10, FIRMWARE_ID, sizeof FIRMWARE_ID - 1);
+    seal(image, shape);
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+    image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    image[0x100000] ^= 1;
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+    image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    image[shape.fw_size + 5] ^= 1;
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+    image = stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT);
+    image[0x1F8] = 'X';
+    seal(image, shape);
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, shape.size));
+    CHECK_EQUAL(UPDATE_INVALID,
+                check_on(stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT), shape.size - 4));
 }
 
 static void stock_echo_images_with_the_wrong_shape_are_invalid(void)
 {
-    uint8_t *image = echo_stock_image("ECHOV100IMG", 0x54000);
-    put_le32(image + 0x1F4, STOCK_FW_SIZE - 0x2000);
-    seal_stock(image);
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
-    image = echo_stock_image("ECHOV100IMG", 0x54000);
-    memset(image + 0x10, 0, 8);
-    memcpy(image + 0x10, FIRMWARE_ID, sizeof FIRMWARE_ID - 1);
-    seal_stock(image);
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
-    image = echo_stock_image("ECHOV100IMG", 0x54000);
-    image[0x100000] ^= 1;
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
-    image = echo_stock_image("ECHOV100IMG", 0x54000);
-    image[STOCK_FW_SIZE + 5] ^= 1;
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
-    image = echo_stock_image("ECHOV100IMG", 0x54000);
-    image[0x1F8] = 'X';
-    seal_stock(image);
-    CHECK_EQUAL(UPDATE_INVALID, check_echo_stock(image));
-    CHECK_EQUAL(UPDATE_INVALID, check_on(echo_stock_image("ECHOV100IMG", 0x54000), STOCK_SIZE - 4));
+    refuse_wrong_shapes(V200);
+}
+
+static void stock_echo_3_0_0_images_with_the_wrong_shape_are_invalid(void)
+{
+    refuse_wrong_shapes(V300);
+}
+
+static void need_a_slot_it_fits(StockShape shape)
+{
+    uint32_t length = (shape.size - 4) / 512;
+    load(stock_image(shape, "ECHOV100IMG", ECHO_MARKER_AT), shape.size);
+    UpdateStorage storage = {storage_read, storage_write, NULL, SLOT_1, SLOT_2, length - 1};
+    UpdateFile file = {file_read, size, NULL};
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&file, &storage));
+    storage.slot_sectors = length;
+    CHECK_EQUAL(UPDATE_STOCK, updater_check(&file, &storage));
 }
 
 static void a_stock_echo_image_needs_a_slot_it_fits(void)
 {
-    load(echo_stock_image("ECHOV100IMG", 0x54000), STOCK_SIZE);
-    UpdateStorage storage = {storage_read, storage_write, NULL,
-                             SLOT_1,       SLOT_2,        STOCK_LENGTH / 512 - 1};
-    UpdateFile file = {file_read, size, NULL};
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&file, &storage));
-    storage.slot_sectors = STOCK_LENGTH / 512;
-    CHECK_EQUAL(UPDATE_STOCK, updater_check(&file, &storage));
+    need_a_slot_it_fits(V200);
+}
+
+static void a_stock_echo_3_0_0_image_needs_a_slot_it_fits(void)
+{
+    need_a_slot_it_fits(V300);
 }
 
 static void installing_a_stock_echo_image_fills_both_slots_with_every_byte_slot_2_first(void)
 {
-    uint8_t *image = echo_stock_image("ECHOV100IMG", 0x54000);
+    uint8_t *image = echo_stock_image("ECHOV100IMG", ECHO_MARKER_AT);
     load(image, STOCK_SIZE);
     UpdateStorage storage = {storage_read, storage_write, NULL, SLOT_1, SLOT_2, SLOT_SECTORS};
     UpdateFile file = {file_read, size, NULL};
@@ -287,6 +387,46 @@ static void installing_a_stock_echo_image_fills_both_slots_with_every_byte_slot_
     CHECK_EQUAL(0, writes_below_slot_1);
     CHECK_EQUAL(last_total, last_done);
     CHECK_EQUAL(2 * (STOCK_LENGTH / CHUNK_BYTES), last_total);
+}
+
+static bool all_bytes_are(const uint8_t *at, size_t length, uint8_t value)
+{
+    for (size_t index = 0; index < length; index++) {
+        if (at[index] != value) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void run_our_image_from_both_echo_slots(void)
+{
+    uint8_t *own = own_image(FIRMWARE_ID);
+    memcpy(sectors + (size_t)SLOT_1 * 512, own, FW_END);
+    memcpy(sectors + (size_t)ECHO_SLOT_2 * 512, own, FW_END);
+    memset(sectors + (size_t)SLOT_1 * 512 + V300_LENGTH, STALE_BYTE,
+           (size_t)ECHO_SLOT_SECTORS * 512 - V300_LENGTH);
+    free(own);
+}
+
+static void going_back_to_stock_3_0_0_fills_both_slots_where_they_are_slot_2_first(void)
+{
+    uint8_t *image = v300_image();
+    load(image, V300_SIZE);
+    run_our_image_from_both_echo_slots();
+    UpdateStorage storage = {storage_read, storage_write, NULL,
+                             SLOT_1,       ECHO_SLOT_2,   ECHO_SLOT_SECTORS};
+    UpdateFile file = {file_read, size, NULL};
+    CHECK_EQUAL(UPDATE_STOCK, updater_check(&file, &storage));
+    CHECK(updater_install(&file, &storage, (UpdateProgress){report, NULL}, install_buffer));
+    CHECK_EQUAL(ECHO_SLOT_2, first_write);
+    CHECK(memcmp(sectors + (size_t)ECHO_SLOT_2 * 512, image, V300_LENGTH) == 0);
+    CHECK(memcmp(sectors + (size_t)SLOT_1 * 512, image, V300_LENGTH) == 0);
+    CHECK(all_bytes_are(sectors + (size_t)SLOT_1 * 512 + V300_LENGTH,
+                        (size_t)ECHO_SLOT_SECTORS * 512 - V300_LENGTH, STALE_BYTE));
+    CHECK_EQUAL(0, writes_below_slot_1);
+    CHECK_EQUAL(last_total, last_done);
+    CHECK_EQUAL(2 * (V300_LENGTH / CHUNK_BYTES), last_total);
 }
 
 static void installing_an_image_with_our_brand_fills_both_slots(void)
@@ -311,12 +451,19 @@ int main(void)
         TEST_CASE(a_brand_that_only_resembles_ours_is_refused),
         TEST_CASE(a_damaged_image_with_our_brand_is_invalid),
         TEST_CASE(a_stock_echo_image_is_recognised_as_stock),
+        TEST_CASE(a_stock_echo_3_0_0_image_is_recognised_as_stock),
         TEST_CASE(a_stock_echo_marker_across_two_reads_is_found),
         TEST_CASE(a_stock_mini_image_is_refused),
+        TEST_CASE(stock_mini_5_0_0_images_are_refused),
+        TEST_CASE(a_stock_echo_image_is_known_only_by_its_own_size_and_fw_size),
         TEST_CASE(stock_echo_images_without_the_marker_or_with_a_mini_marker_are_invalid),
+        TEST_CASE(stock_echo_3_0_0_images_without_the_marker_or_with_a_mini_marker_are_invalid),
         TEST_CASE(stock_echo_images_with_the_wrong_shape_are_invalid),
+        TEST_CASE(stock_echo_3_0_0_images_with_the_wrong_shape_are_invalid),
         TEST_CASE(a_stock_echo_image_needs_a_slot_it_fits),
+        TEST_CASE(a_stock_echo_3_0_0_image_needs_a_slot_it_fits),
         TEST_CASE(installing_a_stock_echo_image_fills_both_slots_with_every_byte_slot_2_first),
+        TEST_CASE(going_back_to_stock_3_0_0_fills_both_slots_where_they_are_slot_2_first),
         TEST_CASE(installing_an_image_with_our_brand_fills_both_slots),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

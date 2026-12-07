@@ -4,22 +4,35 @@
 
 #include "core/bytes.h"
 #include "device/core1_heap.h"
+#include "device/core1_source_private.h"
 #include "device/mp4_demux.h"
+
+static void release_input(const Core1M4a *m4a)
+{
+    volatile StreamControl *control = m4a->region.control;
+    if (control != NULL && control->generation == m4a->generation) {
+        core1_publish();
+        control->released = control->start_offset + m4a->position;
+    }
+}
 
 static void start_m4a(void *context, FlacInput input, FlacInfo info, uint32_t first_sample,
                       const bool *starved)
 {
     Core1M4a *m4a = context;
-    (void)info;
     (void)starved;
     core1_heap_reset();
     m4a->source = input;
+    m4a->generation = m4a->region.control == NULL ? 0 : m4a->region.control->generation;
     m4a->position = 0;
     m4a->next_sample = first_sample;
     m4a->codec = 0;
     m4a->alac = NULL;
     m4a->aac = NULL;
     m4a->packet = NULL;
+    if (info.sample_rate > 48000) {
+        core1_stream_clock(m4a->region, 200);
+    }
 }
 
 static Core1DecodeResult fetch(Core1M4a *m4a, uint8_t *destination, uint32_t capacity,
@@ -79,6 +92,7 @@ static Core1DecodeResult configure(Core1M4a *m4a)
         return fetched == CORE1_FINISHED ? CORE1_FAILED : fetched;
     }
     m4a->position += M4A_RECORD_HEADER_BYTES + size;
+    release_input(m4a);
     m4a->codec = record[0];
     bool started = m4a->codec == MP4_CODEC_AAC    ? start_aac(m4a, record + 1, size - 1)
                    : m4a->codec == MP4_CODEC_ALAC ? start_alac(m4a, record + 1, size - 1)
@@ -97,7 +111,8 @@ static bool decode_packet(Core1M4a *m4a, uint32_t size, Core1Block *block)
         block->samples = m4a->aac->samples;
         return true;
     }
-    if (alac_decode_packet(m4a->alac, m4a->packet, size) != ALAC_OK) {
+    AlacResult result = alac_decode_packet(m4a->alac, m4a->packet, size);
+    if (result != ALAC_OK && result != ALAC_END) {
         return false;
     }
     block->channels[0] = alac_channel(m4a->alac, 0);
@@ -120,18 +135,19 @@ static Core1DecodeResult decode_m4a(void *context, Core1Block *block)
     if (fetched != CORE1_DECODED) {
         return fetched;
     }
+    m4a->position += M4A_RECORD_HEADER_BYTES + size;
+    release_input(m4a);
     if (!decode_packet(m4a, size, block)) {
         return CORE1_FAILED;
     }
-    m4a->position += M4A_RECORD_HEADER_BYTES + size;
     block->first_sample = m4a->next_sample;
     block->position = m4a->position;
     m4a->next_sample += block->samples;
     return CORE1_DECODED;
 }
 
-Core1Decoder core1_m4a_decoder(Core1M4a *m4a)
+Core1Decoder core1_m4a_decoder(Core1M4a *m4a, StreamRegion region)
 {
-    *m4a = (Core1M4a){0};
+    *m4a = (Core1M4a){.region = region};
     return (Core1Decoder){start_m4a, decode_m4a, m4a, false};
 }

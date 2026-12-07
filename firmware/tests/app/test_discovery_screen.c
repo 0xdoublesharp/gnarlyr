@@ -13,6 +13,7 @@
 #include "screen_snapshot.h"
 #include "settings/settings.h"
 #include "spoken_library.h"
+#include "tape_fixture.h"
 #include "ui/footer_hints.h"
 #include "ui/toast.h"
 
@@ -377,6 +378,16 @@ static void metadata_rows_expose_fields_and_a_full_width_path(void)
     tick();
     CHECK(strstr(discovery.model.label(&discovery, 8), i18n_text(STR_FILE_PATH)) != NULL);
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
+}
+
+static void results_under_track_info_opened_from_elsewhere_come_back_when_it_is_left(void)
+{
+    start();
+    explore();
+    CHECK(discovery_screen_info(&discovery, 0) != &discovery.screen);
+    CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
+    discovery.screen.enter(&discovery, ++clock_ms);
+    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
 }
 
 static void the_path_of_an_internal_song_is_shown_without_the_drive_marker(void)
@@ -811,7 +822,7 @@ static void draw_current_screen(void)
     discovery.screen.draw(&discovery, &canvas);
 }
 
-static void check_results_toast(StringId message)
+static void check_toast_on(DiscoveryMode mode, StringId message)
 {
     Toast toast = {0};
     toast_show(&toast, i18n_text(message), clock_ms);
@@ -825,7 +836,12 @@ static void check_results_toast(StringId message)
     tick();
     draw_current_screen();
     CHECK(!matches_expected_pixels(area));
-    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+    CHECK_EQUAL(mode, discovery.mode);
+}
+
+static void check_results_toast(StringId message)
+{
+    check_toast_on(DISCOVERY_RESULTS, message);
 }
 
 static void track_actions_can_start_playback_and_return_to_results(void)
@@ -927,6 +943,45 @@ static void track_actions_enqueue_without_interrupting_current_playback(void)
         CHECK_EQUAL(expected, player.up_next.tracks[0]);
         check_results_toast(action == 0 ? STR_PLAYING_NEXT : STR_ADDED_TO_UP_NEXT);
     }
+}
+
+static void play_next_on_a_songs_track_info_stays_there_and_says_so(void)
+{
+    start();
+    Player player;
+    player_init(&player, &fixture.library);
+    BrowseQuery single = {
+        .kind = BROWSE_SINGLE_TRACK, .group = LIBRARY_ARTISTS, .artist = LIBRARY_NONE};
+    CHECK(player_play_list(&player, single, 0, 7));
+    discovery.config.player = &player;
+    discovery_screen_info(&discovery, 1);
+    tick();
+    for (int row = 1; row < discovery.model.count(&discovery); row++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
+    CHECK_EQUAL(1, player.up_next.count);
+    CHECK_EQUAL(1, player.up_next.tracks[0]);
+    check_toast_on(DISCOVERY_INFO, STR_PLAYING_NEXT);
+    CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
+}
+
+static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    start();
+    Player player;
+    player_init(&player, &fixture.library);
+    tape_fixture_load(&player);
+    discovery.config.player = &player;
+    discovery_screen_info(&discovery, 1);
+    tick();
+    for (int row = 1; row < discovery.model.count(&discovery); row++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
+    check_toast_on(DISCOVERY_INFO, STR_TAPE_QUEUE_LOCKED);
 }
 
 static void search_progress_cancel_failure_and_results_draw_distinct_states(void)
@@ -1130,6 +1185,31 @@ static void playing_a_discovery_result_starts_the_selected_track(void)
     CHECK(fake_hal_audio_play_count() > 0);
 }
 
+static void the_highlight_is_on_the_played_result_when_the_list_is_built_again(void)
+{
+    start();
+    fake_hal_add_file(PLAYER_SESSION_PATH, NULL, 4096);
+    player_init(&playback_player, &fixture.library);
+    player_restore(&playback_player, true);
+    discovery.config.player = &playback_player;
+    explore();
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(0, discovery.list.selected);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    for (uint32_t step = 0; step < 10000 && discovery.request != DISCOVERY_REQUEST_NONE; step++) {
+        discovery_playback_step(&discovery, step);
+    }
+    static DiscoveryScreen other;
+    discovery_screen_init(&other, discovery.config);
+    discovery_screen_reload(&discovery);
+    complete();
+    tick();
+    CHECK_EQUAL(2, discovery.list.selected);
+}
+
 static void cancelling_a_stored_order_write_allows_a_later_retry(void)
 {
     start();
@@ -1261,8 +1341,11 @@ int main(void)
         TEST_CASE(autoplay_waits_for_a_search_and_stops_if_it_is_cancelled),
         TEST_CASE(cancelling_a_play_request_clears_it_without_starting_audio),
         TEST_CASE(playing_a_discovery_result_starts_the_selected_track),
+        TEST_CASE(the_highlight_is_on_the_played_result_when_the_list_is_built_again),
         TEST_CASE(cancelling_a_stored_order_write_allows_a_later_retry),
         TEST_CASE(a_failed_order_write_keeps_the_current_track_playing),
+        TEST_CASE(play_next_on_a_songs_track_info_stays_there_and_says_so),
+        TEST_CASE(play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
         TEST_CASE(search_progress_cancel_failure_and_results_draw_distinct_states),
         TEST_CASE(active_filters_change_the_results_summary),
         TEST_CASE(track_actions_enqueue_without_interrupting_current_playback),
@@ -1295,6 +1378,7 @@ int main(void)
         TEST_CASE(personal_tag_filters_are_intersected_with_the_source_scope),
         TEST_CASE(a_view_save_failure_keeps_the_options_hint_and_results_available),
         TEST_CASE(metadata_rows_expose_fields_and_a_full_width_path),
+        TEST_CASE(results_under_track_info_opened_from_elsewhere_come_back_when_it_is_left),
         TEST_CASE(the_path_of_an_internal_song_is_shown_without_the_drive_marker),
         TEST_CASE(personal_tag_management_does_not_assign_a_nonexistent_track),
         TEST_CASE(reinitializing_the_same_screen_discards_the_previous_volume_work),

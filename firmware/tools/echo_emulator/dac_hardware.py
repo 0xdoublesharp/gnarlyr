@@ -186,9 +186,9 @@ class RealDmac(RegisterFile):
         total = 0
         item = self.items
         for _ in range(64):
-            words = struct.unpack_from("<I", self.machine.read_memory(item, ITEM_BYTES), ITEM_WORDS)[0]
-            total += words
-            item = struct.unpack_from("<I", self.machine.read_memory(item, ITEM_BYTES), ITEM_NEXT)[0]
+            data = self.machine.read_memory(item, ITEM_BYTES)
+            total += struct.unpack_from("<I", data, ITEM_WORDS)[0]
+            item = struct.unpack_from("<I", data, ITEM_NEXT)[0]
             if item == self.items:
                 break
         return total

@@ -45,6 +45,7 @@ bool core1_open_wma(void *context, const char *path, uint32_t start_ms, AudioTra
     uint32_t target = desired < wma.samples ? (uint32_t)desired : wma.samples;
     source->input = (FlacInput){.context = source->asf, .size = WMA_VIRTUAL_END};
     source->region.ring_bytes = WMA_RING_BYTES;
+    source->refill_level = (uint32_t)wma.block_align + 4u;
     source->start_offset = 0;
     source->end_offset = WMA_VIRTUAL_END;
     source->written = 0;

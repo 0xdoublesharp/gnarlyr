@@ -45,6 +45,7 @@ typedef struct ScanState {
     uint32_t listing_used;
     uint32_t playlist_floor;
     uint32_t playlist_count;
+    uint32_t playlist_limit;
     bool placing;
     ScanTagCache *tag_cache;
     PlaylistReader playlist;

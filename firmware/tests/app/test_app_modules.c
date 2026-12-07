@@ -472,7 +472,7 @@ static void quick_settings_swaps_the_now_playing_module_once_per_close(void)
     start_app_with_style(NOW_PLAYING_COVER);
     play_from_cover_flow();
     int loads = fake_hal_module_loads();
-    cycle_style_in_quick_settings(2, true);
+    cycle_style_in_quick_settings(3, true);
     CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK_EQUAL(loads + 2, fake_hal_module_loads());
@@ -481,9 +481,13 @@ static void quick_settings_swaps_the_now_playing_module_once_per_close(void)
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK_EQUAL(loads + 4, fake_hal_module_loads());
     cycle_style_in_quick_settings(2, false);
+    CHECK_EQUAL(NOW_PLAYING_EDGE_TO_EDGE, saved_style());
+    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(loads + 6, fake_hal_module_loads());
+    cycle_style_in_quick_settings(1, false);
     CHECK_EQUAL(NOW_PLAYING_CASSETTE, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 6, fake_hal_module_loads());
+    CHECK_EQUAL(loads + 8, fake_hal_module_loads());
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
 }
 
@@ -492,7 +496,7 @@ static void a_meter_style_chosen_in_quick_settings_without_an_intact_stage_shows
     start_app_with_style(NOW_PLAYING_COVER);
     play_from_cover_flow();
     fake_hal_break_module(SCREEN_MODULE_STAGE, true);
-    cycle_style_in_quick_settings(2, true);
+    cycle_style_in_quick_settings(3, true);
     CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
     CHECK_EQUAL(1, fake_hal_module_refusals());

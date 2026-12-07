@@ -198,6 +198,25 @@ static void skips_outlast_a_finished_scan(void)
     CHECK_EQUAL(SCAN_GUARD_SKIP, open_path(SHEET, false));
 }
 
+static void a_file_read_to_the_end_is_not_skipped_after_a_later_stop(void)
+{
+    fresh();
+    open_path(SHEET, false);
+    scan_guard_close(&guard);
+    start(1);
+    CHECK(open_path(SHEET, false) != SCAN_GUARD_SKIP);
+}
+
+static void rescan_library_reads_skipped_files_again(void)
+{
+    fresh();
+    open_path(SHEET, false);
+    start(1);
+    scan_guard_forget_skips(&guard);
+    CHECK(open_path(SHEET, false) != SCAN_GUARD_SKIP);
+    CHECK_EQUAL(0, guard.next_skip);
+}
+
 static void a_scan_stopped_before_any_file_skips_nothing(void)
 {
     fresh();
@@ -251,6 +270,8 @@ int main(void)
         TEST_CASE(covers_are_dropped_once_three_scans_in_a_row_stopped),
         TEST_CASE(the_skip_list_keeps_the_latest_files),
         TEST_CASE(skips_outlast_a_finished_scan),
+        TEST_CASE(a_file_read_to_the_end_is_not_skipped_after_a_later_stop),
+        TEST_CASE(rescan_library_reads_skipped_files_again),
         TEST_CASE(a_scan_stopped_before_any_file_skips_nothing),
         TEST_CASE(a_skip_reports_the_file_and_the_phase_it_stopped_in),
         TEST_CASE(marks_differ_by_path_and_size),
