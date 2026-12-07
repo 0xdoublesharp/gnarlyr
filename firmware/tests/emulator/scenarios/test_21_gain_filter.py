@@ -202,19 +202,25 @@ class EchoImageTest(EchoImageHarness):
             ("02 Beta.wav", self.tagged_wav("Beta", "Rates", 48000, 20, 4000)),
         ))
         machine, session = rig.machine, rig.session
+        mute_at_start = []
         mute_at_stop = []
         xfer_at_off = []
         unmute_volumes = []
-        in_rate_switch = []
+        in_power_down = [False]
+        def check_start_transfer():
+            mute_at_start.append(machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
         def check_stop_transfer():
             mute_at_stop.append(machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
         def check_power_down_read():
-            if in_rate_switch:
+            if in_power_down[0]:
                 xfer_at_off.append(rig.audio.i2s.regs.get(0x1C, 0))
         def check_set_muted():
             if machine.reg(UC_ARM_REG_R1) == 0:
                 regs = [chips.get(0x090002) for chips in rig.audio.dac_bus.chips.values()]
                 unmute_volumes.append((regs, machine.reg(UC_ARM_REG_R2)))
+        machine.hook_symbol("dac_path_stop", lambda: in_power_down.__setitem__(0, True))
+        machine.hook_symbol("dac_path_start", lambda: in_power_down.__setitem__(0, False))
+        machine.hook_symbol("dac_path_start_transfer", check_start_transfer)
         machine.hook_symbol("dac_path_stop_transfer", check_stop_transfer)
         machine.hook_symbol("dac_read", check_power_down_read)
         machine.hook_symbol("dac_set_muted", check_set_muted)
@@ -225,14 +231,18 @@ class EchoImageTest(EchoImageHarness):
         self.assertTrue(unmute_volumes)
         self.assertTrue(all(regs == [DAC_MUTED, DAC_MUTED] and start >= 80
                             for regs, start in unmute_volumes), unmute_volumes)
-        in_rate_switch.append(True)
         rig.press("back")
         rig.press("next")
         rig.press("play")
+        self.assertEqual("condition met", machine.run(
+            until=lambda: rig.audio.running and rig.audio.rate == 48000 and len(unmute_volumes) >= 2,
+            until_ms=machine.milliseconds() + 2000))
         self.assertEqual(48000, rig.audio.rate)
+        self.assertEqual([1, 1], mute_at_start)
         self.assertEqual([1], mute_at_stop)
         self.assertTrue(xfer_at_off)
         self.assertTrue(all(value == 1 for value in xfer_at_off), xfer_at_off)
+        self.assertGreaterEqual(len(unmute_volumes), 2, unmute_volumes)
         self.assertTrue(all(regs == [DAC_MUTED, DAC_MUTED] and start >= 80
                             for regs, start in unmute_volumes), unmute_volumes)
         self.assertEqual(0, rig.audio.real_dmac.bad_disables)

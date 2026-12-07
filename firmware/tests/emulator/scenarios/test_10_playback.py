@@ -306,11 +306,12 @@ class EchoImageTest(EchoImageHarness):
         return runs
 
     def finished_run(self, blocks):
-        from echo_emulator.core1 import RESULT_END, RESULT_READY
+        from echo_emulator.core1 import BLOCK, RESULT_END, RESULT_READY
         ready = sorted(block for block in blocks if block[2] == RESULT_READY)
         self.assertEqual({(0, 0, RESULT_END)}, blocks - set(ready))
         for (first, count, _), (following, _, _) in zip(ready, ready[1:]):
-            self.assertLessEqual(count, 2048)
+            self.assertGreater(count, 0)
+            self.assertLessEqual(count, BLOCK)
             self.assertEqual(first + count, following)
         return ready[0][0], ready[-1][0] + ready[-1][1]
 
@@ -945,7 +946,7 @@ class EchoImageTest(EchoImageHarness):
         from echo_emulator.dac_hardware import RealCs43198Bus
         from echo_emulator.devices import GPIO_DATA, RegisterFile
         from echo_emulator.machine import PAGE, TRAMPOLINE
-        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK
+        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
         session = self.session()
         session.run_to_first_frame()
         session.run_to_home_screen()
@@ -963,11 +964,13 @@ class EchoImageTest(EchoImageHarness):
         returned = TRAMPOLINE + 0x904
         machine.add_address_hook(returned, lambda: machine.stop("dac API returned"))
 
-        def invoke(symbol):
+        def invoke(symbol, r0=None):
             self.assertEqual("condition met", machine.run(
                 until=lambda: machine.exception_depth == 0 and machine.reg(UC_ARM_REG_PRIMASK) == 0,
                 until_ms=machine.milliseconds() + 2000))
             context = machine.uc.context_save()
+            if r0 is not None:
+                machine.uc.reg_write(UC_ARM_REG_R0, r0)
             machine.uc.reg_write(UC_ARM_REG_LR, returned | 1)
             machine.uc.reg_write(UC_ARM_REG_PC, machine.symbols[symbol] | 1)
             self.assertEqual("dac API returned", machine.run(until_ms=machine.milliseconds() + 2000))
@@ -976,8 +979,12 @@ class EchoImageTest(EchoImageHarness):
         machine.uc.mem_write(machine.symbols["guarded"], b"\x01")
         invoke("dac_path_output_on")
         self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        invoke("dac_path_set_muted", 0)
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
         machine.uc.mem_write(machine.symbols["guarded"], b"\x00")
         invoke("dac_path_output_on")
+        self.assertEqual(1, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
+        invoke("dac_path_set_muted", 0)
         self.assertEqual(0, machine.gpio[2].regs.get(GPIO_DATA, 0) >> 1 & 1)
         invoke("dac_path_stop")
         self.assertEqual(0, acodec.regs[0x200] & (1 << 2))

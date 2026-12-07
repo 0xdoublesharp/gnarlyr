@@ -276,6 +276,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(before, len(rig.audio.volumes))
         module.come_back()
         self.run_until(rig, lambda: module.streaming, RETRY_MS + 4000)
+        self.run_until(rig, lambda: rig.audio.volumes and rig.audio.volumes[-1][1] < DAC_MUTED, 500)
         self.assertEqual(0, machine.read_memory(machine.symbols["guarded"], 1)[0])
         self.assertLess(rig.audio.volumes[-1][1], DAC_MUTED)
         rig.press("play")

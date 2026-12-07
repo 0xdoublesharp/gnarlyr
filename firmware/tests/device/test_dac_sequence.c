@@ -508,6 +508,17 @@ static void output_on_unmutes_and_restores_the_channel_values(void)
     CHECK(next_delay_ms(10));
     CHECK(next_pin(DAC_PIN_MUTE, false));
     CHECK_EQUAL(cursor, fake.count);
+    bus = fresh_bus();
+    cursor = 0;
+    dac_output_on(&bus, DAC_VOLUME_MUTED);
+    CHECK(next_pin(DAC_PIN_ENABLE_A, true));
+    CHECK(next_pin(DAC_PIN_MUTE, true));
+    CHECK(next_pin(DAC_PIN_AMP, true));
+    CHECK(next_one(LEFT, 0x05000A, 0x07) && next_one(LEFT, 0x05000B, 0x07));
+    CHECK(next_one(RIGHT, 0x05000A, 0x0F) && next_one(RIGHT, 0x05000B, 0x0F));
+    CHECK(next_both(0x090002, DAC_VOLUME_MUTED));
+    CHECK(next_delay_ms(10));
+    CHECK_EQUAL(cursor, fake.count);
 }
 
 static DacBus playing_bus(uint8_t left_done_after, uint8_t right_done_after)

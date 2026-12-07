@@ -473,7 +473,7 @@ uint8_t dac_volume_value(uint8_t level, DacCurve curve, HalAudioGain gain)
     return (uint8_t)(top + VOLUME_UNITS_PER_STEP * (DAC_VOLUME_LEVELS - capped));
 }
 
-CORE_SEAM void dac_output_on(const DacBus *bus, uint8_t volume)
+CORE_SEAM CORE_COLD void dac_output_on(const DacBus *bus, uint8_t volume)
 {
     run_pin_steps(bus, OUTPUT_ON_PINS, sizeof OUTPUT_ON_PINS / sizeof OUTPUT_ON_PINS[0]);
     if ((!dop_mode(bus) && !write_channel_values_with_retry(bus)) ||
@@ -481,7 +481,9 @@ CORE_SEAM void dac_output_on(const DacBus *bus, uint8_t volume)
         return;
     }
     wait_ms(bus, 10);
-    set_pin(bus, DAC_PIN_MUTE, false);
+    if (volume != DAC_VOLUME_MUTED) {
+        set_pin(bus, DAC_PIN_MUTE, false);
+    }
 }
 
 CORE_COLD static bool wait_for_power_down(const DacBus *bus)
@@ -539,7 +541,7 @@ CORE_COLD void dac_output_off(const DacBus *bus, bool equalizing)
                   sizeof OUTPUT_OFF_POST_PINS / sizeof OUTPUT_OFF_POST_PINS[0]);
 }
 
-CORE_SEAM void dac_set_muted(const DacBus *bus, bool muted, uint8_t volume)
+CORE_SEAM CORE_COLD void dac_set_muted(const DacBus *bus, bool muted, uint8_t volume)
 {
     if (muted) {
         set_pin(bus, DAC_PIN_MUTE, true);
