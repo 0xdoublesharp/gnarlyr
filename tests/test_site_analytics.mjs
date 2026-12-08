@@ -560,6 +560,16 @@ test('the language builder reports downloaded packs and verified official import
     ['language_builder', { action: 'load-starter', code: 'es' }],
   ], '/languages.html');
 
+  digest = Buffer.from('f81b54b28f6a482134aab2e23db4b3ff7a0fcd0cd6ceb6747f0ee47442ad8ba1', 'hex');
+  await fields.get('pack-file').emit('change', { target: { files: [file] } });
+  fields.get('edit-pack').emit('click');
+  await new Promise((resolve) => setImmediate(resolve));
+  expectEvents(session, [
+    downloadEvent,
+    ['language_builder', { action: 'load-starter', code: 'es' }],
+    ['language_builder', { action: 'load-starter', code: 'es' }],
+  ], '/languages.html');
+
   fields.get('language-code').value = 'pl';
   fields.get('language-name').value = 'Polski';
   fields.get('translation-text').value = 'STR_CHIP_VOL = Głośność';
