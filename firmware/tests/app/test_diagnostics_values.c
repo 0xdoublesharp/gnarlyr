@@ -45,6 +45,9 @@ static void the_battery_row_shows_millivolts_and_the_charger_state(void)
     battery.charging = false;
     diagnostics_battery_text(battery, text, sizeof text);
     CHECK(text_is("3803 mV full", text));
+    battery.charge_disabled = true;
+    diagnostics_battery_text(battery, text, sizeof text);
+    CHECK(text_is("Charging off", text));
 }
 
 static void a_jack_row_shows_the_live_level_and_how_the_rom_left_the_pin(void)

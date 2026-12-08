@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "audio_settings.h"
 #include "modules/modules.h"
 #include "settings_actions.h"
 
@@ -9,32 +10,36 @@
 #include "hal/clock.h"
 #include "language_source.h"
 
-static bool home_changed(void *context)
+static bool home_changed(void *context, Settings *next)
 {
     AppScreens *screens = context;
-    SettingsStore *store = screens->context.settings;
-    settings_capture(&store->settings, screens->context.player);
-    bool saved = settings_store_save(store);
-    if (!saved) {
-        toast_show(screens->context.toast, i18n_text(STR_SETTINGS_NOT_SAVED),
-                   hal_clock_milliseconds());
+    SettingsContext *settings = &screens->modules.settings.settings.context;
+    settings_capture(next, settings->player);
+    if (!settings_action_publish(settings, next)) {
+        return false;
     }
     app_screens_arrange_home(screens);
-    return saved;
+    return true;
 }
 
-static void bind_home_editor(AppScreens *screens)
+static ScreenAction open_home_editor(void *context)
 {
-    SettingsModuleScreens *own = &screens->modules.settings;
+    AppScreens *screens = context;
+    SettingsScreens *settings = &screens->modules.settings.settings;
     HomeEditorConfig config = {.settings = &screens->context.settings->settings,
                                .items = APP_HOME_ITEMS,
                                .theme = screens->context.theme,
                                .toast = screens->context.toast,
                                .changed = home_changed,
                                .context = screens};
-    Screen *editor = home_editor_init(&own->home_editor, config);
-    own->settings.items[SETTINGS_HOME_ITEM].select = menu_open_screen;
-    own->settings.items[SETTINGS_HOME_ITEM].context = editor;
+    return screen_action_push(home_editor_init(&settings->home_editor, config));
+}
+
+static void bind_home_editor(AppScreens *screens)
+{
+    SettingsModuleScreens *own = &screens->modules.settings;
+    own->settings.items[SETTINGS_HOME_ITEM].select = open_home_editor;
+    own->settings.items[SETTINGS_HOME_ITEM].context = screens;
 }
 
 static void bind(AppScreens *screens)
@@ -60,6 +65,7 @@ static void bind(AppScreens *screens)
         .theme = context->styled_theme,
     };
     bluetooth_screen_init(&own->bluetooth, context->bluetooth, context->theme);
+    own->bluetooth.player = context->player;
     settings_screens_init(&own->settings, settings, context->theme);
     own->settings.about = &app_screens_about(screens)->diagnostics.screen;
     for (int at = 0; at < SETTINGS_ITEM_COUNT; at++) {
@@ -138,4 +144,5 @@ const SettingsModuleEntry SETTINGS_MODULE_ENTRY = {
 #endif
     .dac_headphones = headphone_store_choose_for_dac,
     .file_sound = language_source_file_sound,
+    .cycle_gain = audio_settings_cycle_gain,
 };

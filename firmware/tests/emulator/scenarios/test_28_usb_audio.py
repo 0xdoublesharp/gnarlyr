@@ -31,6 +31,9 @@ OVERVIEW_ROWS_MIN_Y = 65
 MAX_OVERVIEW_ROW_BANDS = 240
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
+BATTERY_CHANGED_RAW = 860
+BATTERY_POKE_POINTS = 5
+HOST_SILENT_US = 1 << 62
 
 
 def dac_fields(data, rate):
@@ -45,11 +48,12 @@ def dac_fields(data, rate):
 
 
 class EchoImageTest(EchoImageHarness):
-    def dac_session(self, rate, width=4, high=True, volume=None):
+    def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0):
         session, machine, asked = self.asked_session(volume=volume, checkpoint=self.install_audio_path)
         machine.host_stays = True
         audio = machine.audio
         host = UsbAudioHost(machine, rate, width, high)
+        host.feedback_phase_us = feedback_phase_us
         host.vary_levels = True
         host.enumerate()
         self.serviced = machine.trace("usb_audio_hid_tick")
@@ -111,7 +115,12 @@ class EchoImageTest(EchoImageHarness):
         measured_us = machine.microseconds()
         sink_instructions = self.sink_instructions
         meter_before = len(self.meter_draws)
+        feedback_before = len(host.feedback_times)
         machine.run(until_ms=start + 1300)
+        feedback_times = host.feedback_times[feedback_before:]
+        self.assertEqual(host.feedback_interval_us, 1000)
+        self.assertGreater(len(feedback_times), 1000)
+        self.assertEqual({second - first for first, second in zip(feedback_times, feedback_times[1:])}, {1000})
         host.pause_until = machine.microseconds() + 1000000
         self.assertEqual(machine.run(until=lambda: self.write_complete and not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
@@ -244,6 +253,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(audio.rate, 48000)
         self.assertGreater(len(host.expected), 4800)
         self.assertEqual(host.feedback, [])
+        self.assertIsNone(host.feedback_interval_us)
         self.assert_healthy(session)
 
     def test_usb_audio_full_speed_drains_before_replaying_stale_frames(self):
@@ -379,6 +389,64 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(audio.started_us, started)
         self.assert_healthy(session)
 
+    def test_usb_audio_battery_change_redraws_only_the_header_while_streaming(self):
+        session, audio, host = self.dac_session(192000)
+        machine = session.machine
+        bands = self.watch_overview(machine)
+        full_redraws = machine.trace("app_show_usb_status")
+        machine.run(until_ms=machine.milliseconds() + 1100)
+        self.assertEqual([band for band in bands if band[1] == 0], [])
+        drawn = len(bands)
+        redrawn = len(full_redraws)
+        machine.adc_battery_value = BATTERY_CHANGED_RAW
+        self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[drawn:]),
+                                     until_ms=machine.milliseconds() + 6000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 200)
+        header = [band for band in bands[drawn:] if band[1] < OVERVIEW_ROWS_MIN_Y]
+        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in header), header)
+        self.assertEqual(len(full_redraws), redrawn)
+        print(f"\n[USB DAC battery] header {len(header)} bands, "
+              f"maximum USB poll gap {self.max_poll_gap_us} us")
+        self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def test_usb_audio_header_catches_a_battery_change_made_as_the_session_starts(self):
+        from unicorn.arm_const import UC_ARM_REG_LR
+        session, machine, asked = self.asked_session(checkpoint=self.install_audio_path)
+        machine.host_stays = True
+        host = UsbAudioHost(machine, 48000, 4, True)
+        host.pause_until = HOST_SILENT_US
+        host.enumerate()
+        bands = self.watch_overview(machine)
+        display = machine.symbols["board_power_display"]
+        draws, poked = [], []
+
+        def poke():
+            if not poked:
+                shown = machine.read_memory(display + 1, 1)[0]
+                machine.uc.mem_write(display + 1, bytes([shown + BATTERY_POKE_POINTS]))
+                poked.append(len(bands))
+
+        def drawn():
+            draws.append(machine.milliseconds())
+            if len(draws) == 2:
+                machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, poke)
+
+        machine.hook_symbol("app_show_usb_status", drawn)
+        session.run_to_home_screen()
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        for key in (KEY_NEXT, KEY_NEXT, KEY_NEXT, KEY_PLAY):
+            self.press(machine, key)
+        self.assertEqual(machine.run(until=lambda: poked, until_ms=machine.milliseconds() + 3000),
+                         "condition met")
+        self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[poked[0]:]),
+                                     until_ms=machine.milliseconds() + 2500), "condition met")
+        self.assert_healthy(session)
+
     def test_usb_audio_control_payloads_and_menu_keys_survive_live_meter_rendering(self):
         session, audio, host = self.dac_session(96000)
         machine = session.machine
@@ -475,6 +543,26 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assertTrue(audio.running)
         self.assert_healthy(session)
+
+    def test_usb_audio_feedback_recovers_after_missed_polls_at_both_parities(self):
+        for phase_us in (0, 125):
+            with self.subTest(phase_us=phase_us):
+                session, audio, host = self.dac_session(48000, feedback_phase_us=phase_us)
+                machine = session.machine
+                machine.run(until_ms=machine.milliseconds() + 20)
+                self.assertGreater(len(host.feedback_times), 10)
+                self.assertEqual({time % 1000 for time in host.feedback_times}, {phase_us})
+                last_received = host.feedback_times[-1]
+                before = len(host.feedback_times)
+                host.drop_feedback_polls = 3
+                self.assertEqual(machine.run(until=lambda: len(host.feedback_times) >= before + 2,
+                                             until_ms=machine.milliseconds() + 20), "condition met")
+                self.assertEqual(host.drop_feedback_polls, 0)
+                self.assertEqual(host.feedback_times[before:before + 2],
+                                 [last_received + 4000, last_received + 5000])
+                self.assertTrue(audio.running)
+                self.assert_stream_clean(audio, host)
+                self.assert_healthy(session)
 
     def test_usb_audio_switches_sample_rates_and_bit_depths_cleanly(self):
         session, audio, host = self.dac_session(48000, 3, True)

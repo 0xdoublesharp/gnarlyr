@@ -17,9 +17,11 @@
 #include "emmc.h"
 #include "extra_font.h"
 #include "hal/clock.h"
+#include "hal/display.h"
 #include "hal/input.h"
 #include "hal/system.h"
 #include "screens/usb_scene.h"
+#include "screens/usb_screen_parts.h"
 #include "sd.h"
 #include "usb.h"
 #include "usb_card.h"
@@ -31,7 +33,7 @@ enum {
     COUNTER_REFRESH_MS = 1000,
     COUNTER_TEXT_CAPACITY = 48,
     SERIAL_DIGITS = 8,
-    INTERNAL_LUN = 0,
+    INTERNAL_LUN = USB_STORAGE_INTERNAL_LUN,
     CARD_LUN = 1,
     LUN_COUNT = 2,
     WRITE_BUFFER_SECTORS = 56,
@@ -126,6 +128,9 @@ static void prepare_port(void)
     *port = (UsbPort){.link = shared->link, .msc = &msc, .bulk_packet = USB_PACKET_SIZE};
     usb_device_init(&port->device, serial, LUN_COUNT);
     usb_device_allow_high_speed(&port->device, port->link.high_speed_allowed);
+    if (port->link.preview) {
+        usb_preview_init(&port->device.preview, app_usb_brightness());
+    }
 }
 
 static bool timed_read(void *context, uint32_t lba, uint32_t count, void *buffer)
@@ -339,14 +344,18 @@ static bool scene_follow(UsbLeaveState state, uint32_t now_ms)
 {
     uint8_t previous_state = scene->state;
     bool previous_holding = scene->holding;
+    bool previous_eject = scene->waiting_for_eject;
     bool previous_speed = scene->high_speed;
     bool previous_fallback = scene->fell_back;
     scene->state = traffic_state(state, now_ms);
     scene->holding = usb_leave_holding(&leave);
+    scene->waiting_for_eject = state == USB_LEAVE_WAITING && msc_left_mounted(&msc) != 0;
+    scene->nudge = scene->nudge && traffic(scene->state);
     scene->high_speed = port->device.speed == USB_SPEED_HIGH;
     scene->fell_back = shared->high_speed_failed;
     bool changed = !same_layout(previous_state, scene->state) ||
                    (previous_holding != scene->holding && scene->state == USB_SCENE_WAITING) ||
+                   previous_eject != scene->waiting_for_eject ||
                    previous_speed != scene->high_speed || previous_fallback != scene->fell_back;
     for (uint8_t lun = 0; lun < USB_SCENE_DRIVES; lun++) {
         UsbSceneDrive *drive = &scene->drives[lun];
@@ -447,7 +456,8 @@ static UsbLeaveState follow_leave(uint32_t now_ms)
     usb_activity_follow(&activity, stats, now_ms);
     UsbLeaveNow now = {.now_ms = now_ms,
                        .quiet = usb_activity_quiet(&activity, now_ms),
-                       .refused = stats->writes_after_eject != refused_before};
+                       .refused = stats->writes_after_eject != refused_before,
+                       .mounted = msc_left_mounted(&msc) != 0};
     UsbLeaveState before = (UsbLeaveState)leave.state;
     UsbLeaveState state = usb_leave_step(&leave, now);
     if (before != USB_LEAVE_REMOVING && state == USB_LEAVE_REMOVING) {
@@ -465,33 +475,39 @@ bool usb_session_present(UsbShared *state, UsbForced *connection, uint32_t comma
                                                            .now_ms = hal_clock_milliseconds()});
 }
 
-static void refresh(UsbErrors *shown, HalBattery *shown_battery)
+static void show_battery(HalBattery *shown_battery)
 {
     HalBattery battery = hal_power_battery();
+    if (!app_usb_battery_changed(shown_battery, &battery)) {
+        return;
+    }
+    *shown_battery = battery;
+    const Theme *theme = app_theme();
+    app_show_usb_area(storage_status(),
+                      (Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
+}
+
+static void refresh(UsbErrors *shown, HalBattery *shown_battery)
+{
     UsbErrors errors = current_errors();
     uint32_t written = usb_activity_written_kib(&activity);
     if (errors.reads != shown->reads || errors.writes != shown->writes) {
         show_counters(&msc.stats);
-    } else if (app_usb_battery_changed(*shown_battery, battery)) {
-        scene->written_kib = written;
-        show_storage_state();
+        *shown_battery = hal_power_battery();
     } else {
         scene->written_kib = written;
+        show_battery(shown_battery);
     }
     *shown = errors;
-    *shown_battery = battery;
 }
 
 static UsbSessionEnd ended(UsbLeaveState state)
 {
-    if (state == USB_LEAVE_FORCED) {
-        return USB_SESSION_STOPPED;
-    }
     if (state == USB_LEAVE_EJECTED || msc_finished(&msc)) {
         finish_last_reply();
         return USB_SESSION_EJECTED;
     }
-    return USB_SESSION_NO_HOST;
+    return state == USB_LEAVE_FORCED ? USB_SESSION_STOPPED : USB_SESSION_NO_HOST;
 }
 
 static bool drives_changed(const MscStats *stats)
@@ -731,11 +747,32 @@ static void watch_session(SessionWatch *watch, uint32_t now)
     step_motion(now);
 }
 
+static void apply_preview(void)
+{
+    uint8_t level = usb_preview_apply(&port->device.preview);
+    if (level != 0) {
+        hal_display_set_brightness(level);
+    }
+}
+
+static void follow_preview(bool serving, uint32_t now)
+{
+    UsbPreview *preview = &port->device.preview;
+    if (serving && !msc_ejected(&msc, INTERNAL_LUN)) {
+        usb_preview_expire(preview, now);
+    } else {
+        usb_preview_cancel(preview);
+    }
+    if (msc.phase == MSC_PHASE_COMMAND && !port->in_busy) {
+        apply_preview();
+    }
+}
+
 static UsbSessionEnd serve(void)
 {
     uint32_t start = hal_clock_milliseconds();
-    SessionWatch watch = {current_errors(), hal_power_battery(), start, start - FOLLOW_MS,
-                          USB_LEAVE_SERVING};
+    SessionWatch watch = {current_errors(), (HalBattery){0}, start, start, USB_LEAVE_SERVING};
+    show_battery(&watch.battery);
     uint32_t commands_seen = msc.stats.commands;
     while (usb_session_present(shared, &forced, msc.stats.commands)) {
         uint32_t now = hal_clock_milliseconds();
@@ -755,6 +792,11 @@ static UsbSessionEnd serve(void)
         board_display_service();
         watch_speed(now);
         UsbSessionEnd end = ended(watch.state);
+        const UsbPreview *preview = &port->device.preview;
+        if (preview->token != 0 || preview->applied != preview->baseline) {
+            follow_preview(end == USB_SESSION_NO_HOST && watch.state == USB_LEAVE_SERVING,
+                           hal_clock_milliseconds());
+        }
         if (end != USB_SESSION_NO_HOST) {
             return end;
         }
@@ -845,6 +887,8 @@ static UsbSessionEnd run(void)
         usb_card_speed_down();
     }
     usb_session_stop_listening();
+    usb_preview_cancel(&port->device.preview);
+    apply_preview();
     if (end == USB_SESSION_EJECTED && traffic(scene->state)) {
         usb_screen_capture(storage_status(), scene, CAPTURE_STORAGE, CAPTURE_STORAGE_SLOT);
     }
@@ -868,6 +912,13 @@ static void warn(uint8_t state, StringId advice)
                                        .detail = i18n_text(advice),
                                        .scene = scene});
     board_wait_for_key();
+}
+
+CORE_SEAM void usb_session_close_trial(UsbSessionEnd end)
+{
+    UsbTrial *trial = &shared->trial;
+    trial->charged = trial->counted && end == USB_SESSION_EJECTED;
+    trial->session_due = trial->charged;
 }
 
 static bool left_early(UsbSessionEnd end)
@@ -894,6 +945,7 @@ CORE_SEAM bool usb_storage_session(UsbShared *state)
     if (finished) {
         update_after_usb(shared);
     }
+    usb_session_close_trial(end);
     bool script_taken = end == USB_SESSION_EJECTED && debug_script_take();
     bool changed = usb_session_storage_changed();
     shared->trial.settle |= changed ? USB_SETTLE_ASKED : 0;

@@ -140,6 +140,12 @@ export function assetKey({ slot, orientation, text_size: size }) {
   return [slot, orientation, size].join('/');
 }
 
+export function artworkSize(slot, orientation) {
+  if (slot === 'cassette_label') return [160, 48];
+  if (orientation === 'landscape') return [480, 222];
+  if (orientation === 'portrait') return [222, 480];
+}
+
 function assetLayout(asset) {
   const { slot, orientation, text_size: size, tile, codec, width, height } = asset;
   const id = slots.get(slot);
@@ -153,8 +159,10 @@ function assetLayout(asset) {
   let valid;
   if (tile) valid = slot === 'list' && width >= 1 && height >= 1 && width <= 64 && height <= 64;
   else if (icon) valid = width === icon.width && height === icon.height;
-  else if (slot === 'cassette_label') valid = width === 160 && height === 48;
-  else valid = (o === 0 && width === 480 && height === 222) || (o === 1 && width === 222 && height === 480);
+  else {
+    const dimensions = artworkSize(slot, orientation);
+    valid = dimensions && width === dimensions[0] && height === dimensions[1];
+  }
   if (!valid || !Number.isInteger(width) || !Number.isInteger(height) || (!icon && t !== 3)) {
     throw new Error(`Wrong dimensions or variant for ${slot}: ${width}×${height}`);
   }

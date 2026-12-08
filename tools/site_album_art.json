@@ -14,144 +14,103 @@
       "sha256": "fd56146177c6d8f0d84077495a88d06408b815e6b7070508bb17b78302b21968"
     },
     {
-      "artist": "Cedar & Sky",
-      "title": "Long Way Home",
+      "artist": "Alex Moon",
+      "title": "Bass Coast Sunrise 2024",
+      "year": "2024",
       "tracks": [
-        "First Light",
-        "The Long Way"
+        "Bass Coast Sunrise 2024"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1519681393784-d120267933ba",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "23a1929780fde6d42167f536f9cb744d0398b3ea8b443cd25569394f2faafee4"
+      "artwork_file": "site/assets/artwork/bass-coast-sunrise.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Bass Coast Sunrise 2024",
+      "sha256": "123583c041cef62968c01ec924e41e17fcba85abb177670d63457f3d5772f896"
     },
     {
-      "artist": "The Night Shift",
-      "title": "After Hours",
+      "artist": "Pacaya",
+      "title": "A Delicate Dare",
+      "year": "2020",
       "tracks": [
-        "Night Drive",
-        "Last Train"
+        "A Delicate Dare"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "024674a68ba0a7e253e118f43a6472a2c009454c90ab014f2130e299d07cc792"
+      "artwork_file": "site/assets/artwork/a-delicate-dare.jpg",
+      "source": "Embedded cover selected from the owner’s music library for A Delicate Dare",
+      "sha256": "a71e0225354b7c3658b0a29a02b60ab8a20a4385c8f7f50ed7cb998767a62352"
     },
     {
-      "artist": "Mira Sol",
-      "title": "Slow Mornings",
+      "artist": "Peter Power",
+      "title": "Solace Bliss",
+      "year": "2022",
       "tracks": [
-        "Soft Focus",
-        "Open Window"
+        "Solace Bliss"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1500534623283-312aade485b7",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "eccaa5efb10bd1d9d43a7ee09b764cb5fb10b789b9e1eea13c231174408a3a66"
+      "artwork_file": "site/assets/artwork/solace-bliss.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Solace Bliss",
+      "sha256": "1d763217462ac6700d80a6274d705bb9367def2204b91b43a71acfb82aa21031"
     },
     {
-      "artist": "Studio North",
-      "title": "Side Streets",
+      "artist": "Random Rab",
+      "title": "Fragments of Twilight",
+      "year": "2018",
       "tracks": [
-        "Around the Corner",
-        "City Lights"
+        "Fragments of Twilight"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1469474968028-56623f02e42e",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "ef7c6119f480430fcef98f1b52053059f0bbb41e11b56ee83d67ee8512ef4cc3"
+      "artwork_file": "site/assets/artwork/fragments-of-twilight.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Fragments of Twilight",
+      "sha256": "589e143534a27f6417483fa2268a3376a5f46a53b710aa11d7d55a437b9af29e"
     },
     {
-      "artist": "June Atlas",
-      "title": "Open Water",
+      "artist": "SkiiTour",
+      "title": "Bluebird Bliss Vol. 9",
+      "year": "2016",
       "tracks": [
-        "Tide Lines",
-        "Far Shore"
+        "Bluebird Bliss Vol. 9"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1470770841072-f978cf4d019e",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "45d6a31e2dd13600ac43d992e947ba2667d7b91bc81a30c4471f40f8295ba467"
+      "artwork_file": "site/assets/artwork/bluebird-bliss.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Bluebird Bliss Vol. 9",
+      "sha256": "2c31fd24dc7b5927c163c20c3c76b2ec15cf046aaa4353e326a8bab052fac44a"
     },
     {
-      "artist": "Paper Planes",
-      "title": "Weekend Tapes",
+      "artist": "Sw00se",
+      "title": "Motion Dazzle",
+      "year": "2024",
       "tracks": [
-        "Saturday",
-        "One More Song"
+        "Motion Dazzle"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "6bd349829eb847ee0afb5a08b6f095d2f21e4a1498f4347d8e853b280f592614"
+      "artwork_file": "site/assets/artwork/motion-dazzle.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Motion Dazzle",
+      "sha256": "6e4e05ba810b5cb9e9078dd5a24e94abc7a316b8b6c91c100f03268474aaf90c"
     },
     {
-      "artist": "Luma Field",
-      "title": "Static Bloom",
-      "tracks": [
-        "Signals",
-        "Soft Edges"
-      ],
+      "artist": "Tones",
+      "title": "Basecamp (2026)",
       "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1441974231531-c6227db76b6e",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "b22f1d2ac3fcffd740575f52a12e0881ed733d88a27a95aca587b02f3a4ace5c"
+      "tracks": [
+        "Basecamp (2026)"
+      ],
+      "artwork_file": "site/assets/artwork/basecamp.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Basecamp (2026)",
+      "sha256": "7a850598563b9e2bb811fc876627d0e6884336468aa91ab191cf3333ad696c97"
     },
     {
-      "artist": "Coastline",
-      "title": "Quiet Hours",
+      "artist": "WesBeanz",
+      "title": "Palm Breezy",
+      "year": "2021",
       "tracks": [
-        "The Harbor",
-        "Dusk"
+        "Palm Breezy"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1501785888041-af3ef285b470",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "c159d780b4bafdcb0beeb65fa1931080862367109e7c5eb37b1209f3734f3856"
+      "artwork_file": "site/assets/artwork/palm-breezy.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Palm Breezy",
+      "sha256": "f82921984a5b8274aa6a8901f90f498f0775460e2364c13f278a04d9a45afa5e"
     },
     {
-      "artist": "Violet Arc",
-      "title": "Neon Weather",
+      "artist": "Pacaya",
+      "title": "Laguna Lúcida",
+      "year": "2020",
       "tracks": [
-        "Rain Lines",
-        "Streetlight"
+        "Laguna Lúcida"
       ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1475924156734-496f6cac6ec1?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1475924156734-496f6cac6ec1",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "a23bac71e20c830a5cc1ef5ff32f056838aad1969c20ad11bf1391c83833de08"
-    },
-    {
-      "artist": "Cedar & Sky",
-      "title": "Daybreak",
-      "tracks": [
-        "Night Drive",
-        "Soft Focus"
-      ],
-      "year": "2026",
-      "artwork": "https://images.unsplash.com/photo-1447752875215-b2761acb3c5d?auto=format&fit=crop&w=600&h=600&q=85&fm=jpg",
-      "source": "https://images.unsplash.com/photo-1447752875215-b2761acb3c5d",
-      "license": "Unsplash License",
-      "license_url": "https://unsplash.com/license",
-      "sha256": "c0dbfac0fe90797a0c215418ee3453a0fdc29408bbc33a87659298104136e11f"
+      "artwork_file": "site/assets/artwork/laguna-lucida.jpg",
+      "source": "Embedded cover selected from the owner’s music library for Laguna Lúcida",
+      "sha256": "8f2513f069433430cb9d43585bb8b662a2d07287b73b5f326ca55f856a7fbb3e"
     }
   ]
 }

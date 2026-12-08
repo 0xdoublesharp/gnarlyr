@@ -94,6 +94,13 @@ typedef struct StatusBatteryLook {
 
 Rect status_bar_battery_body(const Theme *theme);
 Rect status_bar_battery_area(const Theme *theme);
+static inline int status_bar_battery_width(const Theme *theme)
+{
+    int height = theme->status_bar_compact ? 20 : theme->metrics.status_icon_size + 2;
+    int width = theme->status_bar_compact ? 68 : height * 13 / 8;
+    int nub = height / 5 > 0 ? height / 5 : 1;
+    return width + nub;
+}
 int status_bar_battery_fill_width(uint8_t percent, int inner_width);
 int status_bar_left_end(const Theme *theme, StatusBarState state);
 Rect status_bar_clock_area(const Theme *theme, StatusBarState state);

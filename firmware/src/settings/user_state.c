@@ -8,7 +8,7 @@
 
 enum {
     TAPE_DIGIT_AT = 3,
-    TAPE_SIDE_AT = 5,
+    DISC_DIGIT_AT = 2,
     MARK_VERSION = 1,
     MARK_VERSION_AT = USER_STATE_MARK_VERSION_AT,
     MARK_REQUEST_AT = USER_STATE_MARK_REQUEST_AT,
@@ -20,7 +20,13 @@ enum {
 
 static const UserStateKind FILES[] = {
     {"settings.bin", USER_STATE_INTERNAL, {'D', 'S', 'S', 'T'}, 4, 4, 1, SETTINGS_FORMAT_VERSION},
-    {"buttons.bin", USER_STATE_INTERNAL, {'D', 'S', 'B', 'T'}, 4, 4, 1, 1},
+    {"buttons.bin",
+     USER_STATE_INTERNAL,
+     {'D', 'S', 'B', 'T'},
+     4,
+     4,
+     1,
+     SETTINGS_BUTTONS_FORMAT_VERSION},
     STORE_FILE("headphones.bin", USER_STATE_INTERNAL, 'D', 'S', 'H', 'F'),
     STORE_FILE("parametric.bin", USER_STATE_INTERNAL, 'P', 'E', 'Q', 'F'),
     STORE_FILE("theme.bin", USER_STATE_INTERNAL, 'D', 'S', 'T', 'S'),
@@ -31,6 +37,7 @@ static const UserStateKind FILES[] = {
     STORE_FILE("session.bin", USER_STATE_MUSIC, 'D', 'S', 'S', 'J'),
     STORE_FILE("order.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'O'),
     STORE_FILE("mixes.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'C'),
+    STORE_FILE("discs.bin", USER_STATE_MUSIC, 'D', 'S', 'C', 'D'),
     STORE_FILE("moments.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'O'),
     STORE_FILE("listens.bin", USER_STATE_MUSIC, 'D', 'S', 'L', 'L'),
     STORE_FILE("recap.bin", USER_STATE_MUSIC, 'D', 'S', 'R', 'C'),
@@ -44,14 +51,16 @@ static const UserStateKind FILES[] = {
 };
 
 static const UserStateKind TAPE = STORE_FILE("mix00a.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'T');
+static const UserStateKind DISC = STORE_FILE("cd00a.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'T');
 
 enum {
-    FILE_COUNT = sizeof FILES / sizeof FILES[0]
+    FILE_COUNT = sizeof FILES / sizeof FILES[0],
+    TAPE_FILE_COUNT = 2 * USER_STATE_TAPES
 };
 
 uint32_t user_state_count(void)
 {
-    return FILE_COUNT + 2 * USER_STATE_TAPES;
+    return FILE_COUNT + 2 * TAPE_FILE_COUNT;
 }
 
 static void copy_text(char *target, const char *source)
@@ -70,11 +79,14 @@ UserStateKind user_state_kind(uint32_t index, char *name)
         return FILES[index];
     }
     uint32_t tape = index - FILE_COUNT;
-    copy_text(name, TAPE.name);
-    name[TAPE_DIGIT_AT] = (char)('0' + tape / 2 / 10);
-    name[TAPE_DIGIT_AT + 1] = (char)('0' + tape / 2 % 10);
-    name[TAPE_SIDE_AT] = (char)('a' + tape % 2);
-    return TAPE;
+    const UserStateKind *kind = tape < TAPE_FILE_COUNT ? &TAPE : &DISC;
+    uint32_t digit = tape < TAPE_FILE_COUNT ? TAPE_DIGIT_AT : DISC_DIGIT_AT;
+    uint32_t bank = tape % TAPE_FILE_COUNT;
+    copy_text(name, kind->name);
+    name[digit] = (char)('0' + bank / 2 / 10);
+    name[digit + 1] = (char)('0' + bank / 2 % 10);
+    name[digit + 2] = (char)('a' + bank % 2);
+    return *kind;
 }
 
 static bool same_bytes(const uint8_t *first, const uint8_t *second, uint32_t length)
@@ -389,8 +401,15 @@ bool user_state_run(const UserStateIo *io, const char *build, bool changed)
     uint8_t request = known ? user_state_mark_request(mark) : 0;
     char previous[USER_STATE_BUILD_BYTES + 1];
     mark_build(mark, previous);
-    if (request == 0 && (!changed || (known && same_build(previous, build)))) {
+    if (request == 0 && !changed) {
         return true;
+    }
+    if (request == 0 && known && same_build(previous, build)) {
+        user_state_settle(io);
+        return true;
+    }
+    if (io->busy != NULL && (request != 0 || (known && previous[0] != '\0'))) {
+        io->busy(io->context, request != 0);
     }
     if (request == 0 && known && previous[0] != '\0' && !user_state_backup(io, previous)) {
         return false;

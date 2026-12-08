@@ -28,6 +28,7 @@ void settings_store_load(SettingsStore *store);
 void settings_store_reload(SettingsStore *store);
 void settings_store_read(SettingsStore *store);
 bool settings_store_save(SettingsStore *store);
+bool settings_store_save_buttons(SettingsStore *store, const Settings *settings);
 bool settings_store_set_clock_offset(SettingsStore *store, int16_t offset);
 void settings_capture(Settings *settings, const Player *player);
 bool settings_store_publish(SettingsStore *store, const Settings *next);

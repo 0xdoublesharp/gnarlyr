@@ -25,11 +25,11 @@ typedef struct HomeItem {
 } HomeItem;
 
 typedef struct HomeEditorConfig {
-    Settings *settings;
+    const Settings *settings;
     const HomeItem *items;
     const Theme *theme;
     Toast *toast;
-    bool (*changed)(void *context);
+    bool (*changed)(void *context, Settings *next);
     void *context;
 } HomeEditorConfig;
 

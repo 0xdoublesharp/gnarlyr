@@ -32,7 +32,7 @@ static BuilderResult outcome(const BuilderState *state)
         return BUILDER_WRITE_FAILED;
     }
     if (state->store.failed) {
-        return BUILDER_NO_ROOM;
+        return BUILDER_NO_SCRATCH;
     }
     if (state->arena.failed) {
         return BUILDER_OUT_OF_MEMORY;
@@ -175,6 +175,14 @@ void library_builder_watch(LibraryBuilder *builder, BuilderProgress progress)
     BuilderState *state = state_of(builder);
     if (state != NULL) {
         state->store.progress.watcher = progress;
+    }
+}
+
+void library_builder_allow_growth(LibraryBuilder *builder, BuilderEnsureCapacity ensure)
+{
+    BuilderState *state = state_of(builder);
+    if (state != NULL) {
+        state->ensure_capacity = ensure;
     }
 }
 

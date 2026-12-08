@@ -48,6 +48,7 @@ typedef struct UsbTrial {
     bool promoting;
     bool rolled_back;
     uint8_t settle;
+    bool counted;
 } UsbTrial;
 
 typedef struct UsbShared {
@@ -97,6 +98,7 @@ UsbShared *usb_session_shared(void);
 
 bool usb_storage_session(UsbShared *shared);
 bool usb_session_storage_changed(void);
+void usb_session_close_trial(UsbSessionEnd end);
 enum {
     USB_SESSION_BUFFER_BYTES = 56 * 512
 };

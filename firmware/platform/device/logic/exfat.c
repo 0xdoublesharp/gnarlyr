@@ -70,6 +70,7 @@ static void note_location(FatEntryLocation *where, uint32_t index, const EntrySe
                                     .count = 1u + set->secondaries,
                                     .first_cluster = set->first_cluster,
                                     .length = set->data_low,
+                                    .valid_length = set->valid_low,
                                     .directory = set->directory,
                                     .contiguous = set->contiguous};
     }

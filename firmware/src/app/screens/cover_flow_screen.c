@@ -254,11 +254,11 @@ static bool load_nearest_half(CoverFlowScreen *flow)
 
 static void load_covers(CoverFlowScreen *flow)
 {
-    if (flow->count == 0 || load_nearest_half(flow)) {
+    bool settled = flow->position == (int32_t)flow->target * COVER_FLOW_ONE;
+    if (flow->count == 0 || !settled || load_nearest_half(flow)) {
         return;
     }
-    if (!is_random(flow, flow->target) &&
-        flow->position == (int32_t)flow->target * COVER_FLOW_ONE) {
+    if (!is_random(flow, flow->target)) {
         cover_cache_load_full(flow->config.covers, album_of(flow, flow->target));
     }
 }
@@ -331,7 +331,8 @@ static void move_target(CoverFlowScreen *flow, Navigation navigation)
                        .selected = flow->target,
                        .visible_rows = 1,
                        .scroll_started_ms = flow->scroll_started_ms,
-                       .section_shown_until_ms = flow->section_shown_until_ms};
+                       .section_shown_until_ms = flow->section_shown_until_ms,
+                       .section = flow->section};
     int direction = navigation.intent == NAVIGATION_NEXT ? 1 : -1;
     if (navigation.repeated) {
         list_view_keep_scrolling(&scroll, direction, flow->now_ms);
@@ -342,6 +343,7 @@ static void move_target(CoverFlowScreen *flow, Navigation navigation)
     flow->target = scroll.selected;
     flow->scroll_started_ms = scroll.scroll_started_ms;
     flow->section_shown_until_ms = scroll.section_shown_until_ms;
+    flow->section = scroll.section;
 }
 
 static ScreenAction play_random(CoverFlowScreen *flow)
@@ -588,7 +590,7 @@ static void draw_section(const CoverFlowScreen *flow, Canvas *canvas)
     int padding = theme->metrics.padding;
     int height = font_line_height(theme->fonts.title);
     Rect badge = {padding, padding, height + 2 * padding, height + padding};
-    const char *letter = list_section_label(scroll_section(flow, flow->target));
+    const char *letter = list_section_label(flow->section);
     canvas_fill_rect(canvas, badge, theme->colors.selection_background);
     label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.selection_text, false},
                (Label){label_centered_area(theme->fonts.title, badge, letter), letter});

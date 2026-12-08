@@ -8,6 +8,7 @@ typedef struct SimPower {
     bool off_requested;
     bool usb_host;
     uint8_t care;
+    uint8_t care_saved;
 } SimPower;
 
 enum {
@@ -40,8 +41,9 @@ HalBattery hal_power_battery(void)
     return power.battery;
 }
 
-void hal_power_off(void)
+void hal_power_off(bool battery_empty)
 {
+    (void)battery_empty;
     power.off_requested = true;
 }
 
@@ -77,7 +79,10 @@ uint8_t hal_power_battery_care(void)
 
 void hal_power_set_battery_care(uint8_t mode)
 {
-    hal_power_use_battery_care(mode);
+    if (mode != power.care_saved) {
+        power.care_saved = mode;
+        hal_power_use_battery_care(mode);
+    }
 }
 
 void hal_power_use_battery_care(uint8_t mode)

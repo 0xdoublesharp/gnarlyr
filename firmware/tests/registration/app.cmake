@@ -4,6 +4,12 @@ echo_add_unit_test(NAME test_library_store
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_library_rescan
+    SOURCES app/test_library_rescan.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+
 echo_add_unit_test(NAME test_language
     SOURCES app/test_language.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
@@ -35,9 +41,11 @@ echo_add_unit_test(NAME test_app_modules
 )
 echo_add_unit_test(NAME test_card_format_ui
     SOURCES app/test_card_format_ui.c app/fake_hal.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+target_compile_definitions(test_card_format_ui PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_card_format_ui echo_test_official_packs)
 echo_add_unit_test(NAME test_settings_backup
     SOURCES app/test_settings_backup.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures
@@ -79,9 +87,21 @@ echo_add_unit_test(NAME test_pseudo_language
 target_compile_definitions(test_pseudo_language PRIVATE ECHO_PSEUDO_PACK="${ECHO_PSEUDO_PACK}")
 add_dependencies(test_pseudo_language echo_test_language_packs)
 set_tests_properties(test_pseudo_language PROPERTIES COST 1000)
+add_executable(test_language_titles app/test_pseudo_language.c app/fake_hal.c support/text_spy.c)
+target_link_libraries(test_language_titles PRIVATE echo_check echo_options echo_app
+    echo_library_fixtures echo_test_pack echo_device_logic)
+target_include_directories(test_language_titles PRIVATE ${PROJECT_SOURCE_DIR}/src/app
+    ${PROJECT_SOURCE_DIR}/src/gfx)
+target_compile_definitions(test_language_titles PRIVATE ECHO_PSEUDO_PACK="${ECHO_PSEUDO_PACK}"
+    ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_language_titles echo_test_official_packs)
+foreach(code IN LISTS ECHO_OFFICIAL_LANGUAGES)
+    add_test(NAME test_language_titles_${code} COMMAND test_language_titles ${code})
+    set_tests_properties(test_language_titles_${code} PROPERTIES COST 200)
+endforeach()
 
 echo_add_unit_test(NAME test_equalizer_browser
-    SOURCES app/test_equalizer_browser.c app/fake_hal.c
+    SOURCES app/test_equalizer_browser.c app/fake_hal.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
@@ -252,7 +272,7 @@ echo_add_unit_test(NAME test_bluetooth_link
 )
 echo_add_unit_test(NAME test_bluetooth_screen
     SOURCES app/test_bluetooth_screen.c app/fake_hal.c
-    LIBRARIES echo_app echo_library_scan
+    LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
@@ -270,7 +290,7 @@ echo_add_unit_test(NAME test_quick_settings_screen
 )
 
 echo_add_unit_test(NAME test_parametric_screen
-    SOURCES app/test_parametric_screen.c app/fake_hal.c
+    SOURCES app/test_parametric_screen.c app/fake_hal.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_scan
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
@@ -318,6 +338,10 @@ if(TARGET echo_sim_glyphs)
     target_link_libraries(sunset_disc_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
         echo_sim_glyphs echo_check echo_options m)
     target_include_directories(sunset_disc_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    add_executable(bluetooth_screen_captures app/bluetooth_screen_captures.c app/fake_hal.c)
+    target_link_libraries(bluetooth_screen_captures PRIVATE echo_app echo_library_fixtures
+        echo_device_logic echo_sim_glyphs echo_check echo_options)
+    target_include_directories(bluetooth_screen_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 endif()
 
 echo_add_unit_test(NAME test_sunset_scene

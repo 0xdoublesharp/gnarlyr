@@ -10,6 +10,19 @@ echo_add_language_pack(${ECHO_TEST_LANGUAGE} ECHO_PSEUDO_PACK)
 list(GET ECHO_LANGUAGE_PACK_FILES 0 ECHO_ENGLISH_PACK)
 add_custom_target(echo_test_language_packs DEPENDS ${ECHO_PSEUDO_PACK})
 add_dependencies(echo_test_language_packs echo_language_packs)
+set(ECHO_OFFICIAL_PACKS "")
+set(echo_official_pack_files "")
+foreach(code IN LISTS ECHO_OFFICIAL_LANGUAGES)
+    if(code IN_LIST ECHO_LANGUAGES)
+        set(pack ${CMAKE_BINARY_DIR}/lang/${code}.pack)
+    else()
+        echo_add_language_pack(${code} pack)
+        list(APPEND echo_official_pack_files ${pack})
+    endif()
+    string(APPEND ECHO_OFFICIAL_PACKS "${code}=${pack}|")
+endforeach()
+add_custom_target(echo_test_official_packs DEPENDS ${echo_official_pack_files})
+add_dependencies(echo_test_official_packs echo_language_packs)
 
 function(echo_add_unit_test)
     cmake_parse_arguments(TEST "" "NAME" "SOURCES;LIBRARIES;PRIVATE_INCLUDES" ${ARGN})
@@ -79,7 +92,7 @@ if(FSCK_MSDOS AND FSCK_EXFAT)
     set_tests_properties(formatted_cards_pass_fsck PROPERTIES RESOURCE_LOCK disk_images TIMEOUT 180)
     add_test(NAME created_cards_pass_fsck
         COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_card_images.py
-            ${ECHO_CREATED_CARDS} --expect 7
+            ${ECHO_CREATED_CARDS} --expect 13
     )
     set_tests_properties(created_cards_pass_fsck PROPERTIES
         FIXTURES_REQUIRED created_cards

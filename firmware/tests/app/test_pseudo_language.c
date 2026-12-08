@@ -3,6 +3,7 @@
 
 #include "app/app.h"
 #include "app_internal.h"
+#include "bluetooth_store.h"
 #include "card_files.h"
 #include "check.h"
 #include "fake_hal.h"
@@ -19,6 +20,10 @@ enum {
     KEY_HOLD_MS = 50,
     FRAME_MS = 120,
     SETTLE_FRAMES = 4,
+    HEADER_BAND = 30,
+    SCROLL_START_MS = 1500,
+    SHOWN_ANYWAY = 1000,
+    LOCK_TOAST_MS = 3000,
     HOME_MIXTAPES_ROW = 1,
     HOME_LISTENING_ROW = 2,
     HOME_USB_ROW = 3,
@@ -95,6 +100,10 @@ static bool engineering_values;
 static TextSize variant_size;
 static Orientation variant_orientation;
 static bool variant_clock_24h = true;
+static bool headers_only;
+static bool bluetooth_on;
+static int scrolled_titles;
+static const char *language = "qps";
 
 static void add_player_files(bool with_library)
 {
@@ -126,6 +135,9 @@ static void start(TextSize size, Orientation orientation, bool with_library)
     fake_hal_add_language_pack(0, english, english_size);
     (void)hal_internal_file_write(SETTINGS_STORE_PATH, saved, sizeof saved);
     add_player_files(with_library);
+    if (bluetooth_on) {
+        bluetooth_store_save(&(BluetoothSaved){.enabled = true});
+    }
     now_ms = START_MS;
     portrait = orientation != ORIENTATION_LANDSCAPE;
     fake_hal_set_milliseconds(now_ms);
@@ -274,8 +286,94 @@ static void check_entry(const char *screen, const TextSpyEntry *entry)
     texts_from_the_pack += strchr(entry->shown, '[') != NULL ? 1 : 0;
 }
 
+static const char *cut_title(void)
+{
+    for (int index = 0; index < text_spy_cut_count(); index++) {
+        if (text_spy_cut(index)->baseline < HEADER_BAND) {
+            return text_spy_cut(index)->text;
+        }
+    }
+    return NULL;
+}
+
+static bool header_drawn(void)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (text_spy_entry(index)->baseline < HEADER_BAND) {
+            return true;
+        }
+    }
+    return false;
+}
+
+typedef struct TitleState {
+    bool drawn;
+    bool cut;
+    bool whole;
+    char text[TEXT_SPY_TEXT];
+} TitleState;
+
+static void follow_title(TitleState *title)
+{
+    if (header_drawn()) {
+        const char *cut = cut_title();
+        title->drawn = true;
+        title->cut = cut != NULL;
+        title->whole |= cut == NULL;
+        snprintf(title->text, sizeof title->text, "%s", cut != NULL ? cut : "");
+    }
+}
+
+static void title_frames(TitleState *title, int count)
+{
+    for (int frame = 0; frame < count; frame++) {
+        text_spy_reset();
+        frames(1);
+        follow_title(title);
+    }
+}
+
+static void repaint_and_wait(TitleState *title)
+{
+    tap(KEY_POWER);
+    text_spy_reset();
+    tap(KEY_POWER);
+    frames(1);
+    *title = (TitleState){.drawn = text_spy_count() > 0, .cut = cut_title() != NULL};
+    title->whole = title->drawn && !title->cut;
+    title_frames(title, SCROLL_START_MS / FRAME_MS + 1);
+}
+
+static int check_headers(const char *screen)
+{
+    TitleState title = {.drawn = false};
+    follow_title(&title);
+    title_frames(&title, SETTLE_FRAMES);
+    if (title.cut) {
+        char shown[TEXT_SPY_TEXT];
+        snprintf(shown, sizeof shown, "%s", title.text);
+        title = (TitleState){.drawn = false};
+        title_frames(&title, SCROLL_START_MS / FRAME_MS + 1);
+        if (!title.drawn) {
+            repaint_and_wait(&title);
+        }
+        bool scrolls = title.whole;
+        if (!scrolls) {
+            printf("  %s, %s, %s: the title \"%s\" is cut and does not scroll\n", language, variant,
+                   screen, shown);
+        }
+        CHECK(scrolls);
+        scrolled_titles += scrolls ? 1 : 0;
+    }
+    text_spy_reset();
+    return SHOWN_ANYWAY;
+}
+
 static int show(const char *screen)
 {
+    if (headers_only) {
+        return check_headers(screen);
+    }
     frames(SETTLE_FRAMES);
     int before = texts_from_the_pack;
     for (int index = 0; index < text_spy_count(); index++) {
@@ -316,7 +414,7 @@ static void show_toast(const char *screen, StringId text)
         printf("  %s, %s: the toast is \"%s\"\n", variant, screen, toast != NULL ? toast : "");
     }
     CHECK(shown);
-    CHECK(toast != NULL && toast[0] == '[');
+    CHECK(headers_only || (toast != NULL && toast[0] == '['));
     CHECK(show(screen) > 0);
 }
 
@@ -464,13 +562,14 @@ static void walk_now_playing(void)
     tap(KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
-    down(QUICK_BRIGHTNESS_ROW);
+    int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;
+    down(brightness_row);
     tap(KEY_PLAY);
     show_titled("Quick Settings brightness", STR_BRIGHTNESS);
     down(1);
     show("another Quick Settings brightness");
     back(1);
-    up(QUICK_BRIGHTNESS_ROW);
+    up(brightness_row);
     tap(KEY_PLAY);
     show_titled("Up Next", STR_UP_NEXT);
 }
@@ -542,12 +641,15 @@ static void walk_settings_choices(void)
         {GROUP_DISPLAY, 6, STR_STATUS_BAR},
         {GROUP_DISPLAY, 8, STR_START_SCREEN},
         {GROUP_DISPLAY, 10, STR_SET_CLOCK},
+        {GROUP_DISPLAY, 12, STR_CHIP_HOLD_BACK},
+        {GROUP_DISPLAY, 13, STR_SCREEN_TRANSITION},
         {GROUP_LANGUAGE, 0, STR_LANGUAGE},
         {GROUP_POWER, 0, STR_AUTO_OFF},
         {GROUP_POWER, POWER_BATTERY_TIME_ROW, STR_BATTERY_TIME},
         {GROUP_CONNECTIONS, CONNECTIONS_BLUETOOTH_ROW, STR_BLUETOOTH},
         {GROUP_CONNECTIONS, 1, STR_USB_MODE},
         {GROUP_CONNECTIONS, 2, STR_USB_ANSWER},
+        {GROUP_CONNECTIONS, 3, STR_PREFERRED_OUTPUT},
         {GROUP_BUTTONS, 0, STR_SETTINGS_BUTTONS},
     };
     for (size_t index = 0; index < sizeof PLACES / sizeof PLACES[0]; index++) {
@@ -1105,9 +1207,89 @@ static void an_english_literal_would_be_caught(void)
     CHECK(bracket_balance(second_line.rest) < 0);
 }
 
-int main(void)
+#ifdef ECHO_OFFICIAL_PACKS
+static const char *only_language;
+
+static void hold_play_and_power(void)
+{
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    fake_hal_queue_transition(KEY_POWER, true, now_ms + 40);
+    for (int index = 0; index < 24; index++) {
+        now_ms += 50;
+        fake_hal_set_milliseconds(now_ms);
+        app_step();
+    }
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    fake_hal_queue_transition(KEY_POWER, false, now_ms + 20);
+    now_ms += 30;
+    fake_hal_set_milliseconds(now_ms);
+    app_step();
+}
+
+static void a_locked_long_title_still_scrolls(void)
+{
+    variant = "portrait, locked";
+    variant_orientation = ORIENTATION_PORTRAIT;
+    begin();
+    open_setting(GROUP_POWER, 0);
+    hold_play_and_power();
+    frames(LOCK_TOAST_MS / FRAME_MS);
+    TitleState title = {.drawn = false};
+    title_frames(&title, SCROLL_START_MS / FRAME_MS + 1);
+    bool scrolls = !title.drawn || title.whole;
+    if (!scrolls) {
+        printf("  %s, %s: the title is cut and does not scroll\n", language, variant);
+    }
+    CHECK(scrolls);
+    scrolled_titles += title.drawn && title.whole ? 1 : 0;
+}
+
+static void long_titles_scroll_in_every_built_in_language(void)
+{
+    static const Orientation TURNS[] = {ORIENTATION_LANDSCAPE, ORIENTATION_PORTRAIT};
+    static const char *const NAMES[] = {"landscape, Bluetooth on", "portrait, Bluetooth on"};
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    int languages = 0;
+    headers_only = true;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        char *path = strchr(entry, '=');
+        *path++ = '\0';
+        if (only_language != NULL && strcmp(only_language, entry) != 0) {
+            continue;
+        }
+        language = entry;
+        pseudo_size = test_pack_load(path, pseudo, sizeof pseudo);
+        CHECK(pseudo_size > 0);
+        variant_size = TEXT_SIZE_MEDIUM;
+        bluetooth_on = true;
+        for (int turn = 0; turn < 2; turn++) {
+            variant = NAMES[turn];
+            variant_orientation = TURNS[turn];
+            walk_everything();
+        }
+        bluetooth_on = false;
+        bool in_english = strcmp(language, "en") == 0;
+        CHECK(!in_english || scrolled_titles > 0);
+        scrolled_titles = 0;
+        a_locked_long_title_still_scrolls();
+        CHECK(!in_english || scrolled_titles == 1);
+        languages++;
+    }
+    CHECK_EQUAL(only_language != NULL ? 1 : 7, languages);
+}
+#endif
+
+int main(int argc, char **argv)
 {
     english_size = test_pack_build(english, (TestPackLanguage){"en", "English", NULL});
+#ifdef ECHO_OFFICIAL_PACKS
+    only_language = argc > 1 ? argv[1] : NULL;
+    static const TestCase titles[] = {TEST_CASE(long_titles_scroll_in_every_built_in_language)};
+    return test_run_all(titles, TEST_CASE_COUNT(titles));
+#else
+    (void)argc;
+    (void)argv;
+#endif
     pseudo_size = test_pack_load(ECHO_PSEUDO_PACK, pseudo, sizeof pseudo);
     static const TestCase cases[] = {
         TEST_CASE(an_english_literal_would_be_caught),

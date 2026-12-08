@@ -54,6 +54,7 @@ typedef enum ScanResult {
     SCAN_NO_CODE,
     SCAN_RESTART_NEEDED,
     SCAN_NO_SCRATCH,
+    SCAN_SCRATCH_NO_ROOM,
     SCAN_STOPPED
 } ScanResult;
 
@@ -79,6 +80,7 @@ typedef struct ScanJob {
     BuilderScratch scratch;
     ByteSink sink;
     uint32_t capacity;
+    BuilderEnsureCapacity ensure_capacity;
     ScanProgress progress;
     ScanTrackFilter filter;
     BuilderScratch tag_cache;

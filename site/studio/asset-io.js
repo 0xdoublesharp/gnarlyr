@@ -1,6 +1,31 @@
 import { hexColor } from './art-codec.js';
-import { encodePng } from './png.js';
-import { crc32, ROLES } from './gtheme-codec.js';
+import { decodeArtworkPng, decodePng, encodePng } from './png.js';
+import { artworkSize, crc32, ICONS, ROLES } from './gtheme-codec.js';
+
+export async function artworkPixels(file, { slot, orientation, tile }) {
+  const size = artworkSize(slot, orientation);
+  const image = await decodeArtworkPng(file, (width, height) => {
+    const small = width <= 64 && height <= 64;
+    if (tile ?? (slot === 'list' && small)) return small ? [width, height] : undefined;
+    return size;
+  });
+  return { ...image, tile: slot === 'list' && image.width <= 64 && image.height <= 64 };
+}
+
+export async function readManifestAssets(manifest, loadPng) {
+  const assets = [];
+  for (const {
+    file, slot, orientation = 'any', text_size = 'any', codec = manifest.codec ?? 'indexed',
+  } of manifest.assets) {
+    if (!/^[a-z0-9_-]+\.png$/i.test(file)) throw new Error('Invalid sample artwork path');
+    const png = await loadPng(file);
+    const pixels = Object.hasOwn(ICONS, slot)
+      ? { ...await decodePng(png, () => true, false), tile: false }
+      : await artworkPixels(png, { slot, orientation });
+    assets.push({ ...pixels, slot, orientation, text_size, codec });
+  }
+  return assets;
+}
 
 function surface(width, height) {
   const canvas = document.createElement('canvas');

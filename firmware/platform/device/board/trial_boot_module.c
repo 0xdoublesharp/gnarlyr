@@ -7,6 +7,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "device/battery_gauge.h"
 #include "device/slot_copy.h"
 #include "favorites_store.h"
 #include "headphone_store.h"
@@ -92,27 +93,10 @@ static void roll_back(const TrialDisk *disk, uint32_t *buffer)
     }
 }
 
-CORE_SEAM void trial_boot_module_start(UsbShared *shared, uint32_t *buffer)
+static void take_step(FatVolume *volume, UsbShared *shared, UpdateTrial trial, UpdateTrialStep step)
 {
-    TrialDisk disk;
-    if (!trial_record_open(&disk)) {
-        return;
-    }
-    UpdateTrial trial;
-    if (!record_read(disk.volume, &trial)) {
-        return;
-    }
-    if (trial.state == UPDATE_TRIAL_NONE) {
-        fat_delete(disk.volume, UPDATE_TRIAL_PATH);
-        return;
-    }
-    UpdateTrialStep step = update_trial_boot(&trial);
-    if (step == UPDATE_TRIAL_STEP_ROLL_BACK) {
-        roll_back(&disk, buffer);
-        return;
-    }
     bool rolled_back = step == UPDATE_TRIAL_STEP_REPORT;
-    if (!rolled_back && !record_write(disk.volume, trial)) {
+    if (!rolled_back && !record_write(volume, trial)) {
         return;
     }
     shared->trial.running = trial.state == UPDATE_TRIAL_RUNNING;
@@ -120,6 +104,29 @@ CORE_SEAM void trial_boot_module_start(UsbShared *shared, uint32_t *buffer)
     shared->trial.rolled_back = rolled_back;
     shared->trial.settle = shared->trial.running ? USB_SETTLE_CHANGED : 0;
     shared->trial.settle |= rolled_back ? USB_SETTLE_CHANGED | USB_SETTLE_ROLLED_BACK : 0;
+}
+
+CORE_SEAM bool trial_boot_module_start(UsbShared *shared, uint32_t *buffer, uint32_t charge)
+{
+    TrialDisk disk;
+    UpdateTrial trial;
+    if (!trial_record_open(&disk) || !record_read(disk.volume, &trial)) {
+        return false;
+    }
+    if (trial.state == UPDATE_TRIAL_NONE) {
+        fat_delete(disk.volume, UPDATE_TRIAL_PATH);
+        return false;
+    }
+    UpdateTrialStep step = update_trial_boot(&trial);
+    if (step != UPDATE_TRIAL_STEP_ROLL_BACK) {
+        take_step(disk.volume, shared, trial, step);
+        return false;
+    }
+    if (battery_percent_for(charge) < UPDATE_TRIAL_COPY_PERCENT) {
+        return true;
+    }
+    roll_back(&disk, buffer);
+    return false;
 }
 
 static bool settle(UsbShared *shared)
@@ -201,6 +208,8 @@ static bool end_trial(FatVolume *volume, UsbShared *shared)
     }
     shared->trial.running = false;
     shared->trial.promoting = false;
+    shared->trial.charged = false;
+    shared->trial.session_due = false;
     return true;
 }
 
@@ -217,10 +226,15 @@ static bool promote(const TrialDisk *disk, UsbShared *shared, uint32_t *buffer)
            end_trial(disk->volume, shared);
 }
 
+CORE_SEAM bool trial_boot_module_unpowered(void)
+{
+    return !usb_vbus_present();
+}
+
 void trial_boot_module_session_end(UsbShared *shared, uint32_t *buffer, const uint32_t *running)
 {
     TrialDisk disk;
-    if (!trial_record_open(&disk)) {
+    if (trial_boot_module_unpowered() || !trial_record_open(&disk)) {
         return;
     }
     UpdateTrialPromotion step = promotion(&disk, shared, buffer, running);

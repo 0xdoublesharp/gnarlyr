@@ -2,13 +2,15 @@
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS NewImages, MaxCuts, MaxCopies, RomFallsBack, SectorAtomic, AllowBothRequest,
-          WritesFail, OwnerMayDeleteUpdate, FixPromotion, FixBothOrder, FixRecordAfterPass
+          WritesFail, OwnerMayDeleteUpdate, FixPromotion, FixBothOrder, FixRecordAfterPass,
+          FixSameBuildSettle
 
 ASSUME NewImages # {} /\ "G" \notin NewImages
 ASSUME MaxCuts \in Nat /\ MaxCopies \in Nat
 ASSUME RomFallsBack \in BOOLEAN /\ SectorAtomic \in BOOLEAN /\ AllowBothRequest \in BOOLEAN
 ASSUME WritesFail \in BOOLEAN /\ OwnerMayDeleteUpdate \in BOOLEAN
 ASSUME FixPromotion \in BOOLEAN /\ FixBothOrder \in BOOLEAN /\ FixRecordAfterPass \in BOOLEAN
+ASSUME FixSameBuildSettle \in BOOLEAN
 
 Images == {"G"} \cup NewImages
 Limit == 3
@@ -19,21 +21,22 @@ Missing == [by |-> "MISSING", fmt |-> 0]
 Torn == [by |-> "TORN", fmt |-> 0]
 Absent == [by |-> "NONE", fmt |-> 0]
 Fresh == [att |-> 0, charged |-> FALSE, due |-> FALSE, trial |-> FALSE, promoting |-> FALSE,
-          settle |-> FALSE, rolledback |-> FALSE]
+          settle |-> FALSE, rolledback |-> FALSE, battery |-> "ok", counted |-> FALSE,
+          ejected |-> FALSE, flashed |-> FALSE, unplugged |-> FALSE]
 
 VARIABLES
     slot, rec, file, both,
     live, newer, bk, newest, mark,
     pc, run, m, sess, bks, cp,
     cuts, copies,
-    fmt, broken,
+    fmt, broken, dark,
     ownerBoth, fallbackBoth, preTrial
 
 disk == <<slot, rec, file, both>>
 store == <<live, newer, bk, newest, mark>>
 cpu == <<pc, run, m, sess, bks, cp>>
 env == <<cuts, copies>>
-fixed == <<fmt, broken>>
+fixed == <<fmt, broken, dark>>
 ghost == <<ownerBoth, fallbackBoth, preTrial>>
 vars == <<disk, store, cpu, env, fixed, ghost>>
 
@@ -62,6 +65,7 @@ Init ==
     /\ cuts = 0 /\ copies = 0
     /\ fmt \in {f \in [Images -> {1, 2}] : f["G"] = 1}
     /\ broken \in {b \in [Images -> BOOLEAN] : ~b["G"]}
+    /\ dark \in {d \in [Images -> BOOLEAN] : ~d["G"]}
     /\ ownerBoth = FALSE /\ fallbackBoth = FALSE /\ preTrial = Absent
 
 Goto(next) == pc' = next
@@ -107,28 +111,35 @@ PowerOn ==
          ELSE IF RomFallsBack /\ Valid(2)
            THEN /\ run' = [slot |-> 2, img |-> slot[2].hdr] /\ Goto("count")
            ELSE /\ Goto("dead") /\ UNCHANGED run
-    /\ m' = Fresh /\ sess' = FALSE
-    /\ UNCHANGED <<disk, store, bks, cp, env, fixed, ghost>>
+    /\ \E battery \in IF cuts < MaxCuts THEN {"ok", "short", "empty"} ELSE {"ok"} :
+          /\ m' = [Fresh EXCEPT !.battery = battery]
+          /\ cuts' = IF battery = "ok" THEN cuts ELSE cuts + 1
+    /\ sess' = FALSE
+    /\ UNCHANGED <<disk, store, bks, cp, copies, fixed, ghost>>
+
+Stopped == m.battery = "empty" \/ (m.battery = "short" /\ rec.st = "RUNNING" /\ rec.att >= Limit)
 
 Count ==
     /\ pc = "count"
-    /\ CASE rec.st = "RUNNING" /\ rec.att < Limit ->
+    /\ CASE Stopped ->
+              /\ Goto("off") /\ UNCHANGED <<rec, m, cp>>
+         [] ~Stopped /\ rec.st = "RUNNING" /\ rec.att < Limit ->
               /\ rec' = [rec EXCEPT !.att = rec.att + 1]
               /\ m' = [m EXCEPT !.att = rec.att + 1, !.charged = TRUE, !.due = TRUE,
                                 !.trial = TRUE, !.settle = TRUE]
               /\ Goto("pass") /\ UNCHANGED cp
-         [] rec.st = "ROLLED_BACK" ->
+         [] ~Stopped /\ rec.st = "ROLLED_BACK" ->
               /\ rec' = IF FixRecordAfterPass THEN rec ELSE NoRecord
               /\ m' = [m EXCEPT !.rolledback = TRUE, !.settle = TRUE]
               /\ Goto("pass") /\ UNCHANGED cp
-         [] rec.st = "RUNNING" /\ rec.att >= Limit /\ Valid(2) ->
+         [] ~Stopped /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ Valid(2) ->
               /\ StartCopy(1, slot[2].hdr, slot[2].ovl, "rb_mark", "pass")
               /\ UNCHANGED <<rec, m>>
-         [] rec.st = "RUNNING" /\ rec.att >= Limit /\ ~Valid(2) ->
+         [] ~Stopped /\ rec.st = "RUNNING" /\ rec.att >= Limit /\ ~Valid(2) ->
               /\ rec' = NoRecord /\ Goto("pass") /\ UNCHANGED <<m, cp>>
-         [] rec.st = "PROMOTING" ->
+         [] ~Stopped /\ rec.st = "PROMOTING" ->
               /\ m' = [m EXCEPT !.promoting = TRUE] /\ Goto("pass") /\ UNCHANGED <<rec, cp>>
-         [] rec.st = "NONE" ->
+         [] ~Stopped /\ rec.st = "NONE" ->
               /\ Goto("pass") /\ UNCHANGED <<rec, m, cp>>
     /\ UNCHANGED <<slot, file, both, store, run, sess, bks, env, fixed, ghost>>
 
@@ -147,7 +158,9 @@ AfterPass == IF FixRecordAfterPass /\ rec.st = "ROLLED_BACK" THEN "rb_clear" ELS
 
 Pass ==
     /\ pc = "pass"
-    /\ CASE ~m.settle \/ mark = run.img -> Goto(AfterPass) /\ UNCHANGED <<bks, preTrial>>
+    /\ CASE ~m.settle -> Goto(AfterPass) /\ UNCHANGED <<bks, preTrial>>
+         [] m.settle /\ mark = run.img ->
+              Goto(IF FixSameBuildSettle THEN "settle" ELSE AfterPass) /\ UNCHANGED <<bks, preTrial>>
          [] m.settle /\ mark = NoImage -> Goto("mark") /\ UNCHANGED <<bks, preTrial>>
          [] OTHER -> /\ bks' = BackupSlot(mark) /\ Goto("bk_clear")
                      /\ preTrial' = IF m.trial THEN live ELSE preTrial
@@ -207,15 +220,15 @@ WriteMark ==
 Crash ==
     /\ pc = "app"
     /\ broken[run.img]
-    /\ \/ /\ m.charged /\ rec' = [st |-> "RUNNING", att |-> Limit]
+    /\ \/ /\ m.charged /\ rec.st = "RUNNING" /\ rec' = [st |-> "RUNNING", att |-> Limit]
        \/ UNCHANGED rec
     /\ Goto("off")
     /\ UNCHANGED <<slot, file, both, store, run, m, sess, bks, cp, env, fixed, ghost>>
 
 Settle ==
     /\ pc = "app"
-    /\ Good(run.img) /\ m.charged
-    /\ rec' = [st |-> "RUNNING", att |-> m.att - 1]
+    /\ Good(run.img) /\ ~dark[run.img] /\ m.charged
+    /\ rec' = IF rec.st = "RUNNING" THEN [st |-> "RUNNING", att |-> m.att - 1] ELSE rec
     /\ m' = [m EXCEPT !.charged = FALSE]
     /\ UNCHANGED <<slot, file, both, store, pc, run, sess, bks, cp, env, fixed, ghost>>
 
@@ -246,18 +259,24 @@ FileChoices ==
 
 BothChoices == IF AllowBothRequest THEN BOOLEAN ELSE {both}
 
-SessionWith(f, b, c) ==
+SessionWith(f, b, c, e) ==
     /\ pc = "app"
     /\ Good(run.img)
-    /\ rec' = IF m.due THEN [st |-> "RUNNING", att |-> IF m.charged THEN m.att + 1 ELSE m.att] ELSE rec
-    /\ m' = [m EXCEPT !.due = FALSE, !.charged = FALSE, !.rolledback = FALSE]
+    /\ c => e
+    /\ rec' = IF m.due /\ rec.st = "RUNNING"
+                THEN [st |-> "RUNNING", att |-> IF m.charged THEN m.att + 1 ELSE m.att]
+                ELSE rec
+    /\ m' = [m EXCEPT !.due = FALSE, !.charged = FALSE, !.rolledback = FALSE, !.counted = m.due,
+                      !.ejected = e]
     /\ file' = f /\ both' = b /\ sess' = c
     /\ copies' = IF f # file /\ f \in Images THEN copies + 1 ELSE copies
     /\ Goto("updater")
     /\ UNCHANGED <<slot, store, run, bks, cp, cuts, fixed, ghost>>
 
-Session == \E f \in FileChoices, b \in BothChoices, c \in BOOLEAN : SessionWith(f, b, c)
-ConfirmSession == SessionWith(file, both, TRUE)
+Session == \E f \in FileChoices, b \in BothChoices, c \in BOOLEAN, e \in BOOLEAN : SessionWith(f, b, c, e)
+ConfirmSession == SessionWith(file, both, TRUE, TRUE)
+
+Flashing == file # NoImage /\ ~(Valid(1) /\ slot[1].hdr = file)
 
 Updater ==
     /\ pc = "updater"
@@ -274,7 +293,8 @@ Updater ==
               /\ UNCHANGED file
          [] OTHER ->
               Goto("t_rec") /\ UNCHANGED <<file, cp, ownerBoth, fallbackBoth>>
-    /\ UNCHANGED <<slot, rec, both, store, run, m, sess, bks, env, fixed, preTrial>>
+    /\ m' = IF Flashing THEN [m EXCEPT !.flashed = TRUE] ELSE m
+    /\ UNCHANGED <<slot, rec, both, store, run, sess, bks, env, fixed, preTrial>>
 
 UpdaterSlot1 ==
     /\ pc = "u_slot1"
@@ -320,11 +340,18 @@ PromotionDue == PromotionAsked /\ RunningFromSlot1 /\ (FixPromotion => Valid(1))
 
 PromotionCleared == FixPromotion /\ PromotionAsked /\ ~Valid(1)
 
+GivenBack == m.counted /\ m.ejected /\ ~m.flashed
+
 SessionEnd ==
     /\ pc = "sessend"
-    /\ Goto(IF PromotionCleared THEN "p_clear" ELSE IF PromotionDue THEN "p_rec" ELSE "app")
+    /\ \E late \in IF cuts < MaxCuts THEN BOOLEAN ELSE {FALSE} :
+          /\ Goto(IF late THEN "app"
+                  ELSE IF PromotionCleared THEN "p_clear" ELSE IF PromotionDue THEN "p_rec" ELSE "app")
+          /\ cuts' = IF late THEN cuts + 1 ELSE cuts
+          /\ m' = [m EXCEPT !.charged = GivenBack, !.due = GivenBack, !.counted = FALSE,
+                            !.unplugged = late]
     /\ sess' = FALSE
-    /\ UNCHANGED <<disk, store, run, m, bks, cp, env, fixed, ghost>>
+    /\ UNCHANGED <<disk, store, run, bks, cp, copies, fixed, ghost>>
 
 PromoteRecord ==
     /\ pc = "p_rec"
@@ -335,14 +362,14 @@ PromoteRecord ==
 PromoteDelete ==
     /\ pc = "p_del"
     /\ rec' = NoRecord
-    /\ m' = [m EXCEPT !.trial = FALSE, !.promoting = FALSE]
+    /\ m' = [m EXCEPT !.trial = FALSE, !.promoting = FALSE, !.charged = FALSE, !.due = FALSE]
     /\ Goto("app")
     /\ UNCHANGED <<slot, file, both, store, run, sess, bks, cp, env, fixed, ghost>>
 
 PromoteClear ==
     /\ pc = "p_clear"
     /\ rec' = NoRecord
-    /\ m' = [m EXCEPT !.trial = FALSE, !.promoting = FALSE]
+    /\ m' = [m EXCEPT !.trial = FALSE, !.promoting = FALSE, !.charged = FALSE, !.due = FALSE]
     /\ Goto("app")
     /\ UNCHANGED <<slot, file, both, store, run, sess, bks, cp, env, fixed, ghost>>
 
@@ -412,7 +439,13 @@ RestoredBuildCanSave ==
 
 RollbackPassDone == pc = "app" => rec.st # "ROLLED_BACK"
 
+NoPromotionUnplugged == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "p_del") => ~m.unplugged
+
+NoRollbackOnEmpty == (pc \in {"cp_erase", "cp_body", "cp_head"} /\ cp.ok = "rb_mark") => m.battery = "ok"
+
 RollbackWitness == ~AfterRollback
+PostponeWitness == ~(pc = "off" /\ m.battery = "short" /\ rec.st = "RUNNING" /\ rec.att >= Limit)
+GivenBackWitness == ~(pc = "app" /\ m.trial /\ m.ejected /\ m.charged)
 PromotionWitness == ~(pc = "p_del")
 ClearWitness == ~(pc = "p_clear")
 =============================================================================

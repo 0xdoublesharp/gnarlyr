@@ -131,7 +131,8 @@ typedef enum Core1Format {
     CORE1_FORMAT_OPUS,
     CORE1_FORMAT_DSD,
     CORE1_FORMAT_APE,
-    CORE1_FORMAT_WMA
+    CORE1_FORMAT_WMA,
+    CORE1_FORMAT_QOA = 8
 } Core1Format;
 
 typedef struct Core1Source {
@@ -162,6 +163,8 @@ typedef struct Core1Source {
     bool file_open;
     bool refilling;
     bool unsupported;
+    bool fragmented_m4a;
+    uint8_t module_route;
     uint8_t format;
 } Core1Source;
 

@@ -10,6 +10,7 @@
 #include "hal/system.h"
 
 enum {
+    USB_STORAGE_INTERNAL_LUN = 0,
     USB_PORT_PACKET_BYTES = (int)USB_AUDIO_MAX_PACKET > (int)USB_HIGH_SPEED_PACKET_SIZE
         ? USB_AUDIO_MAX_PACKET
         : USB_HIGH_SPEED_PACKET_SIZE,
@@ -37,6 +38,7 @@ typedef struct UsbLink {
     UsbConnectStep step;
     bool high_speed_allowed;
     bool dedicated_fifos;
+    bool preview;
 } UsbLink;
 
 _Static_assert(USB_PORT_PACKET_BYTES >= 512, "a bulk IN chunk fits the packet buffer");

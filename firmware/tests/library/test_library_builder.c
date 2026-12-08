@@ -25,6 +25,8 @@ typedef struct Output {
     int writes;
     int calls;
     int fail_write;
+    BuilderResult ensure_result;
+    uint32_t ensured_size;
 } Output;
 
 typedef struct Scratch {
@@ -540,7 +542,7 @@ static void a_scratch_file_too_small_says_there_is_no_room(void)
         result = built.result;
         free(built.output.bytes);
     }
-    CHECK_EQUAL(BUILDER_NO_ROOM, result);
+    CHECK_EQUAL(BUILDER_NO_SCRATCH, result);
     random_library_free(&library);
 }
 
@@ -629,6 +631,35 @@ static void a_library_bigger_than_its_room_writes_nothing(void)
     CHECK_EQUAL(BUILDER_NO_ROOM,
                 library_builder_finish(&builder, (ByteSink){write_output, &output}, 1000, &length));
     CHECK_EQUAL(0, output.writes);
+    free(output.bytes);
+}
+
+static BuilderResult decline_growth(void *context, uint32_t size)
+{
+    Output *output = context;
+    CHECK_EQUAL(0, output->calls);
+    output->ensured_size = size;
+    return output->ensure_result;
+}
+
+static void a_failed_capacity_request_leaves_the_previous_header_readable(void)
+{
+    LibraryBuilder builder;
+    start(&builder);
+    add_fixture_tracks(&builder);
+    library_builder_allow_growth(&builder, decline_growth);
+    Output output = fresh_output();
+    memcpy(output.bytes, "DSDB", 4);
+    uint32_t length = 0;
+    ByteSink sink = {write_output, &output};
+    output.ensure_result = BUILDER_NO_ROOM;
+    CHECK_EQUAL(BUILDER_NO_ROOM, library_builder_finish(&builder, sink, 1000, &length));
+    CHECK(output.ensured_size > 1000);
+    output.ensure_result = BUILDER_WRITE_FAILED;
+    CHECK_EQUAL(BUILDER_WRITE_FAILED, library_builder_finish(&builder, sink, 1000, &length));
+    CHECK_EQUAL(0, output.calls);
+    CHECK_EQUAL(0, length);
+    CHECK(memcmp(output.bytes, "DSDB", 4) == 0);
     free(output.bytes);
 }
 
@@ -1126,6 +1157,7 @@ int main(void)
         TEST_CASE(intermediate_memory_limits_are_bounded_and_never_publish_partial_databases),
         TEST_CASE(the_65536th_track_is_too_many),
         TEST_CASE(a_library_bigger_than_its_room_writes_nothing),
+        TEST_CASE(a_failed_capacity_request_leaves_the_previous_header_readable),
         TEST_CASE(an_empty_library_still_writes_a_valid_header),
         TEST_CASE(a_featured_artist_stays_with_the_album),
         TEST_CASE(a_tie_goes_to_the_artist_first_in_order),

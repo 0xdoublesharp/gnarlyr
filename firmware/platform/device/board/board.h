@@ -34,6 +34,7 @@ void board_display_service(void);
 void board_backlight_off(void);
 void board_backlight_full(void);
 bool board_display_lit(void);
+bool board_display_shown(void);
 void board_display_clear(void);
 void board_input_start(void);
 uint8_t board_input_held(void);
@@ -90,7 +91,8 @@ typedef enum Core1Program {
     CORE1_PROGRAM_OPUS,
     CORE1_PROGRAM_DSD,
     CORE1_PROGRAM_APE,
-    CORE1_PROGRAM_WMA
+    CORE1_PROGRAM_WMA,
+    CORE1_PROGRAM_QOA
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);

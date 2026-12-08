@@ -26,9 +26,9 @@ compute run --class moderate --where auto --sync . \
   --artifacts site/assets/screens -- python3 tools/site_screenshots.py
 ```
 
-The script builds `echo_sim` through `tools/firmware.py` and honors `COMPUTE_JOBS` for build parallelism. It creates synthetic FLAC sample music and a chaptered M4B on Scratch, indexes them with the firmware's library tool, and navigates the simulator. Final PNGs go to `site/assets/screens/`. Builds, demo files, and intermediate BMPs stay on Scratch. A successful run removes its temporary workspace. A failed run prints the path for inspection. The captures illustrate the interface using sample data. For device checks, see the [hardware playbooks](../docs/hardware-playbooks.md).
+The script builds `echo_sim` through `tools/firmware.py` and honors `COMPUTE_JOBS` for build parallelism. It creates synthetic FLAC sample music and a chaptered M4B on Scratch, indexes them with the firmware's library tool, and navigates the simulator. Final PNGs and the three animated Now Playing GIFs go to `site/assets/screens/`. Builds, demo files, and intermediate BMPs stay on Scratch. A successful run removes its temporary workspace. A failed run prints the path for inspection. The captures illustrate the interface using sample data. For device checks, see the [hardware playbooks](../docs/hardware-playbooks.md).
 
-Configure the sample music and chapter names, battery level, frame count, key sequences, expected titles and image dimensions in `tools/site_screenshots.json`. The `{firmware_name}` token follows `firmware/identity.json`, so screen titles track the configured firmware name. Every capture starts with its own clean settings and library state. A screenshot is accepted only when the simulator reports the expected screen title and the image has the expected size. All selected scenes must render before existing product images are replaced. `demo.audio_source` chooses silence or a synthetic stereo tone; the tone gives the VU and Spectrum views real sample levels without using third-party music. `theme_example` builds a named folder from the selected source’s examples/themes into an isolated sample card. `native_snapshot` selects an exact PPM emitted by the existing test_usb_screen native renderer; the script builds/runs that renderer for USB scenes, converts pixels directly and checks dimensions. Native USB captures use sample session values and are labeled that way in Docs. Their source test verifies the rendered state; simulator scenes retain their expected-title check.
+Configure the sample music and chapter names, battery level, frame count, key sequences, expected titles and image dimensions in `tools/site_screenshots.json`. The `{firmware_name}` token follows `firmware/identity.json`, so screen titles track the configured firmware name. Every capture starts with its own clean settings and library state. A scene with `animation_frames` also writes a looping GIF from the same capture recipe, sampling every 80 ms. A screenshot is accepted only when the simulator reports the expected screen title and the image has the expected size. All selected scenes must render before existing product images are replaced. `demo.audio_source` chooses silence or a synthetic stereo tone; the tone gives the VU and Spectrum views real sample levels without using third-party music. `theme_example` builds a named folder from the selected source’s examples/themes into an isolated sample card. `native_snapshot` selects an exact PPM emitted by the existing test_usb_screen native renderer; the script builds/runs that renderer for USB scenes, converts pixels directly and checks dimensions. Native USB captures use sample session values and are labeled that way in Docs. Their source test verifies the rendered state; simulator scenes retain their expected-title check.
 
 ```sh
 python3 tools/site_screenshots.py --list
@@ -114,7 +114,20 @@ Use the review build above to preview Studio. The publisher bundles its modules,
 
 The gallery and Studio load the same GitHub catalog as Companion. If GitHub is unavailable, they use the published site's copy. Relative preview and download paths are resolved against the catalog that supplied them.
 
-Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. Include the folder in the publisher so Studio can also load it from the published copy.
+Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. The publisher stages the source and the PNGs it references.
+
+For each new Gallery listing, add its first listing date, categories, and searchable tags to `studio/gallery-filters.js`. The color filter reads the 20 RGB565 palette roles from the theme manifest. Listings with an unavailable manifest use their catalog swatches.
+
+Gallery cards show the cover, palette swatches, and install and download links. Clicking the cover opens details and a live device preview. The preview uses a square crop of the theme's startup illustration as sample album artwork when available.
+
+The site can host a theme download at
+`https://gnarlyr.com/studio/packs/<id>-<version>.gtheme`. Set the download URL,
+preview, UUID, version, licence and SHA-256 in the catalog. The publisher builds
+the pack with the same encoder as Studio and checks the digest before staging
+it. Given a stale digest, `python3 tools/publish_site.py --check` prints the
+expected value. Increase the manifest and catalog version when revising a
+published pack. Publish the new site pack before the GitHub catalog advertises
+its URL so Companion can download it.
 
 ## Link preview images
 
@@ -122,7 +135,7 @@ Pages with an Open Graph URL use a 1200 × 630 PNG card for Open Graph and Twitt
 
 The brand kit uses its downloadable wide banner as its social card. The `artwork` field points to a finished 1200 × 630 PNG in `site/assets/brand/`.
 
-Regenerate images and metadata after changing that copy or the Sunset Disc artwork:
+Regenerate images and metadata after changing their copy, screenshots, or the Sunset Disc artwork.
 
 ```sh
 python3 tools/site_social.py
@@ -139,7 +152,7 @@ Each page includes one short Amazon Associates disclosure beside its purchase bu
 
 Home links to `firmware.html#over-stock` and `hardware.html#unlocked`, which link to the full comparison in `comparison.html`. The price, firmware, and capability tables are present in the HTML. JavaScript shows a preset group or any chosen setups (at least two) and calculates shared-row rankings. The default view is the `defaultPreset` constant in `comparison.js`: Gnarlyr, FiiO ECHO stock, Podium, and EchoPod. The comparison uses FiiO ECHO 2.0.0: M3U playlists, song favorites, EQ, gain, five DAC filters, Bluetooth and USB DAC mode are existing stock capabilities. Hardware copy describes firmware controls and mechanisms; it makes no measured battery-life, analog-quality or output-power improvement claim.
 
-Homepage screenshots reuse the original simulator PNGs under `site/assets/screens/`. The surrounding player shapes are CSS illustrations. All visible features describe completed capabilities; plans and unfinished integrations stay outside the public feature copy.
+Homepage screenshots reuse the simulator PNGs and looping GIFs under `site/assets/screens/`. The surrounding player shapes are CSS illustrations. All visible features describe completed capabilities; plans and unfinished integrations stay outside the public feature copy.
 
 When changing a product or affiliate link, update every placement and verify the destination model and capacity.
 
@@ -180,9 +193,9 @@ The Companion page, screenshots, and social card are public. Shared navigation, 
 node tools/site_companion_screenshots.mjs --source-root /path/to/gnarlyr-desktop
 ```
 
-Without `--source-root`, the script uses `../gnarlyr-desktop` beside this checkout.
+Without `--source-root`, the script uses `../gnarlyr-desktop` beside this checkout. Use a Companion checkout that matches the version documented on the website. Repeat `--only` to select individual views.
 
-Requires Node 24+, ffmpeg and the companion’s installed dependencies. `tools/site_companion_screenshots.json` configures the viewport, sample artwork, and fourteen views, including the Theme Gallery, an individual theme preview, and a Spanish interface. The script rebuilds the app and drives the Electron interface with isolated Scratch user data. It confirms that sync preview changes no files, settings stay unchanged, and no firmware is staged. It renders all requested views before replacing any public images. `--no-build` reuses an existing build and `--config` selects a different capture configuration. The capture checks for 1 GiB of working space before building and while creating sample albums. Use `--output` under the project's Scratch directory to review the captures before replacing the site assets. After updating the images, run `python3 tools/site_social.py` to refresh the Companion and Recovery link previews.
+Requires Node 24+, ffmpeg and the companion’s installed dependencies. `tools/site_companion_screenshots.json` configures the viewport, sample artwork, and fourteen views, including the Theme Gallery, an individual theme preview, and a Spanish interface. The script rebuilds the app and drives the Electron interface with isolated Scratch user data. It confirms that sync preview changes no files, settings stay unchanged, and no firmware is staged. It renders all requested views before replacing any public images. `--no-build` reuses an existing build and `--config` selects a different capture configuration. The capture checks for 1 GiB of working space before building and while creating sample albums. Use `--output` under the project's Scratch directory to review the captures before replacing the site assets. After updating the images, run `python3 tools/site_social.py` to refresh the affected link previews.
 
 The desktop app is developed in the private `gnarlyr-desktop` repository. The public page previews the beta. Add versioned [release assets](https://github.com/0xdoublesharp/gnarlyr/releases) when installers are ready. See the [desktop publishing requirements](../docs/downloads.md#desktop) for signing and distribution terms.
 
@@ -207,4 +220,4 @@ Run `node --test tests/test_site_analytics.mjs` to check the routes, event paylo
 
 ## Album artwork in screenshots
 
-Both capture tools feature **Bodhi McBoatface — Priceless 2023**, using the owner-selected embedded artwork in `site/assets/artwork/priceless-2023.jpg`. The catalog records that choice and pins the original bytes by SHA-256. Other albums are demonstration metadata paired with royalty-free photographs under the [Unsplash License](https://unsplash.com/license). Source and license links are kept with each entry in `tools/site_album_art.json`. `tools/site_album_art.py` reads local product artwork or caches downloaded JPEGs on Scratch and refuses changed bytes. The capture tools embed these images in generated FLACs; no third-party audio is downloaded or distributed. Keep generated music and temporary captures on Scratch; product artwork and finished screenshots belong in `site/assets/`.
+The firmware and Companion capture scripts share the selected covers in `tools/site_album_art.json`. To change the selection, extract the embedded JPEG from a library track into `site/assets/artwork/` and record its display metadata, source, and SHA-256 in the catalog. Both scripts validate the pinned bytes and embed the covers in synthetic FLACs on Scratch, so reruns can use the same art without accessing the music library. The site ships the cover images and finished captures. Audio stays local.

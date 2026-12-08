@@ -12,18 +12,29 @@ enum {
 static const StoreKind KIND = {.magic = {'D', 'S', 'M', 'T'}, .version = 1};
 
 static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/mix00a.bin";
+static const char DISC_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/cd00a.bin";
 
 _Static_assert(sizeof PATH <= MIX_TAPE_PATH_BYTES, "a tape path fits its buffer");
 
+static bool data_path(uint16_t slot, uint8_t bank, char *path, const char *pattern, size_t size)
+{
+    for (size_t index = 0; index < size; index++) {
+        path[index] = pattern[index];
+    }
+    path[size - SLOT_TENS_FROM_END] = (char)('0' + slot / 10 % 10);
+    path[size - SLOT_UNITS_FROM_END] = (char)('0' + slot % 10);
+    path[size - BANK_FROM_END] = bank == 0 ? 'a' : 'b';
+    return slot < MIX_CATALOG_SLOTS && bank < MIX_TAPE_BANKS;
+}
+
 bool mix_tape_path(uint16_t slot, uint8_t bank, char *path)
 {
-    for (size_t index = 0; index < sizeof PATH; index++) {
-        path[index] = PATH[index];
-    }
-    path[sizeof PATH - SLOT_TENS_FROM_END] = (char)('0' + slot / 10 % 10);
-    path[sizeof PATH - SLOT_UNITS_FROM_END] = (char)('0' + slot % 10);
-    path[sizeof PATH - BANK_FROM_END] = bank == 0 ? 'a' : 'b';
-    return slot < MIX_CATALOG_SLOTS && bank < MIX_TAPE_BANKS;
+    return data_path(slot, bank, path, PATH, sizeof PATH);
+}
+
+bool mix_disc_path(uint16_t slot, uint8_t bank, char *path)
+{
+    return data_path(slot, bank, path, DISC_PATH, sizeof DISC_PATH);
 }
 
 static StoreSlot slot_of(const StoreFile *file)

@@ -5,12 +5,13 @@
 #include "app/extension.h"
 #include "audio_effects.h"
 #include "board.h"
+#include "core/seam.h"
 #include "hal/system.h"
 #include "overlay.h"
 
 static const ExtensionModuleHead *extension;
 
-void board_extension_start(void)
+CORE_SEAM void board_extension_start(void)
 {
     if (extension != NULL) {
         return;

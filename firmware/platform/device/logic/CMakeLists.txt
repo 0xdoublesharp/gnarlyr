@@ -118,11 +118,13 @@ add_library(echo_device_logic STATIC
     core1_open.c
     core1_open_mp3.c
     core1_open_flac.c
+    core1_open_qoa.c
     core1_mp3.c
     core1_ogg.c
     core1_ogg_source.c
     core1_opus.c
     core1_opus_source.c
+    core1_qoa.c
     core1_stream.c
     core1_vorbis.c
     core1_vorbis_source.c
@@ -136,6 +138,7 @@ add_library(echo_device_logic STATIC
     equalizer.c
     equalizer_design.c
     exfat.c
+    exfat_bitmap.c
     exfat_list.c
     exfat_create.c
     fat.c
@@ -145,9 +148,11 @@ add_library(echo_device_logic STATIC
     fat_extents.c
     fat_label.c
     fat_layout.c
+    fat_mount.c
     fat_names.c
     fat_utf8.c
     fat_reserve.c
+    storage_reserve_entry.c
     alac_accel.c
     ape_accel.c
     flac_accel.c
@@ -200,6 +205,7 @@ add_library(echo_device_logic STATIC
     usb_audio_hid.c
     usb_audio_sink.c
     usb_device.c
+    usb_preview.c
     usb_fallback.c
     usb_forced.c
     usb_leave.c
@@ -215,32 +221,44 @@ add_library(echo_device_logic STATIC
     wide_divide.c
 )
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES
+    audio_engine.c
+    audio_math.c
     backlight.c
+    block_read.c
     board_pins.c
     bt_module.c
+    card_write.c
     core1_control.c
     dac_eq.c
     dac_sequence.c
-    exfat_create.c
-    fat_create.c
+    dma_loop.c
+    emmc_layout.c
+    exfat.c
+    fat.c
+    fat_extents.c
     fat_layout.c
     fat_names.c
-    fat_reserve.c
     headset_dips.c
     headset_monitor.c
     headset_remote.c
     jack_sense.c
     key_ladder.c
+    key_scanner.c
     loader_request.c
     mp3_signature.c
     mp4_signature.c
     panel.c
     panic_text.c
+    pc_profile.c
     pll.c
+    power_history.c
     sd_card.c
+    stall_watch.c
     start_record.c
     storage_mount.c
     usb_plug.c
+    usb_preview.c
+    vop.c
     wall_clock.c
     watchdog.c
     wide_divide.c
@@ -249,38 +267,27 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES ${ECHO_DEVICE_LOGIC_LTO_SOURCES} PARENT_SCOPE)
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
-        audio_engine.c
-        audio_math.c
         audio_resample.c
         battery_gauge.c
-        block_read.c
         bt_module.c
-        card_write.c
         clock_governor.c
         core1_m4a_source.c
         core1_open_flac.c
         core1_open_mp3.c
+        core1_open_qoa.c
         core1_pace.c
         debug_report.c
-        dma_loop.c
-        emmc_layout.c
         equalizer_design.c
-        exfat.c
-        fat.c
         fat_delete.c
-        fat_extents.c
         flac_source.c
         flac_source_open.c
         image_crc.c
         key_ladder_model.c
-        key_scanner.c
         m4a_stream.c
         mp3_probe.c
         mp4_demux.c
         msc.c
-        power_history.c
         slot_copy.c
-        stall_watch.c
         stream_drift.c
         time_file.c
         tick_clock.c
@@ -299,7 +306,6 @@ if(CMAKE_CROSSCOMPILING)
         usb_leave.c
         usb_level.c
         volume_space.c
-        vop.c
         wav_source.c
         PROPERTIES COMPILE_OPTIONS -Os
     )

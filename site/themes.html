@@ -18,8 +18,8 @@
   <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
-<meta property="og:image" content="https://gnarlyr.com/assets/social/themes-a02f79c30c0e.png">
-<meta property="og:image:secure_url" content="https://gnarlyr.com/assets/social/themes-a02f79c30c0e.png">
+<meta property="og:image" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
+<meta property="og:image:secure_url" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -27,7 +27,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Snowsky ECHO themes for Gnarlyr">
 <meta name="twitter:description" content="See Pocket Scope, Desktop 98, and Vice 86, then build, preview, and install a theme with your own colors, artwork, and icons.">
-<meta name="twitter:image" content="https://gnarlyr.com/assets/social/themes-a02f79c30c0e.png">
+<meta name="twitter:image" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
 <meta name="twitter:image:alt" content="Make a theme for your ECHO. Now Playing with the Pocket Scope theme.">
 </head>
 <body>
@@ -74,14 +74,93 @@
     <div>
       <section class="doc-section" id="gallery" aria-labelledby="gallery-title">
         <h2 id="gallery-title">Theme gallery</h2>
-        <div class="language-field theme-gallery-search" id="theme-gallery-search" hidden>
-          <label for="theme-search">Search themes</label>
-          <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+        <div class="theme-gallery-search" id="theme-gallery-search" hidden>
+          <div class="theme-gallery-fields">
+            <div class="language-field">
+              <label for="theme-search">Search themes</label>
+              <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+            </div>
+            <div class="language-field" id="theme-category-field" hidden>
+              <label for="theme-category">Category</label>
+              <select id="theme-category" aria-controls="catalog-themes"><option value="">All categories</option></select>
+            </div>
+            <div class="language-field" id="theme-tag-field" hidden>
+              <label for="theme-tag">Tag</label>
+              <select id="theme-tag" aria-controls="catalog-themes"><option value="">All tags</option></select>
+            </div>
+            <div class="language-field">
+              <label for="theme-sort">Sort by</label>
+              <select id="theme-sort" aria-controls="catalog-themes">
+                <option value="catalog">Catalog order</option>
+                <option value="name-asc">Name · A to Z</option>
+                <option value="name-desc">Name · Z to A</option>
+                <option value="added-desc">Date added · Newest first</option>
+                <option value="added-asc">Date added · Oldest first</option>
+                <option value="creator-asc">Creator · A to Z</option>
+                <option value="creator-desc">Creator · Z to A</option>
+                <option value="colors-desc">Palette size · Most colors</option>
+                <option value="colors-asc">Palette size · Fewest colors</option>
+              </select>
+            </div>
+          </div>
+          <details class="theme-color-filter" id="theme-color-filter">
+            <summary>Palette colors<span id="theme-color-selection"></span></summary>
+            <p id="theme-color-help">Loading palette colors…</p>
+            <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Palette colors" aria-describedby="theme-color-help"></div>
+          </details>
+          <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
         </div>
         <p id="theme-gallery-status" role="status"></p>
         <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
         <div class="theme-gallery-grid" id="catalog-themes"></div>
         <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
+        <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
+          <div class="theme-preview-header">
+            <h2 id="theme-preview-title"></h2>
+            <form method="dialog">
+              <button class="button language-secondary" type="submit" autofocus>Close</button>
+            </form>
+          </div>
+          <p class="theme-preview-meta" id="theme-preview-meta"></p>
+          <p id="theme-preview-description" hidden></p>
+          <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
+          <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
+          <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
+          <div class="theme-preview-controls" id="theme-preview-controls">
+            <div>
+              <label for="theme-preview-screen">Screen</label>
+              <select id="theme-preview-screen">
+                <option value="home">Home</option>
+                <option value="list">Music</option>
+                <option value="now_playing" selected>Now Playing</option>
+                <option value="settings">Settings</option>
+                <option value="splash">Startup</option>
+              </select>
+            </div>
+            <div>
+              <label for="theme-preview-orientation">Orientation</label>
+              <select id="theme-preview-orientation">
+                <option value="landscape">Landscape</option>
+                <option value="portrait">Portrait</option>
+              </select>
+            </div>
+            <div id="theme-preview-playback" hidden>
+              <label for="theme-preview-mode">Playback view</label>
+              <select id="theme-preview-mode">
+                <option value="cover">Cover</option>
+                <option value="cassette">Cassette</option>
+                <option value="vu">VU meters</option>
+                <option value="spectrum">Spectrum</option>
+              </select>
+            </div>
+          </div>
+          <figure class="theme-preview-stage" id="theme-preview-stage" hidden>
+            <div class="screen-image"><canvas width="480" height="222" role="img"></canvas></div>
+            <figcaption>Theme Studio preview</figcaption>
+          </figure>
+          <p id="theme-preview-status" role="status"></p>
+          <button class="button language-secondary" id="theme-preview-retry" data-theme-action="preview-retry" type="button" hidden>Retry preview</button>
+        </dialog>
       </section>
 
       <section class="doc-section" id="examples" aria-labelledby="examples-title">
@@ -89,7 +168,7 @@
         <p class="intro">A theme pack can change every menu color, supply custom landscape and portrait backgrounds, tile list screens, and replace Home and status icons without changing your firmware.</p>
         <p>All three themes are original CC0-1.0 designs. Pocket Scope and Desktop 98 come bundled with <a href="companion.html#themes">Gnarlyr Companion</a>. <a href="#vice-86">Get the Vice 86 pack</a> below or build it from source. Source files for all three themes are in the <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">Gnarlyr repository ↗</a>. The screenshots show sample music in the Gnarlyr simulator.</p>
 
-        <article class="theme-showcase-block" id="pocket-scope" aria-labelledby="pocket-scope-title">
+        <article class="theme-showcase-block" id="pocket-scope" data-theme-id="pocket-scope" aria-labelledby="pocket-scope-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="pocket-scope-title">Pocket Scope</h3>
@@ -127,7 +206,7 @@
           </div>
         </article>
 
-        <article class="theme-showcase-block" id="desktop-98" aria-labelledby="desktop-98-title">
+        <article class="theme-showcase-block" id="desktop-98" data-theme-id="desktop-98" aria-labelledby="desktop-98-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="desktop-98-title">Desktop 98</h3>
@@ -165,7 +244,7 @@
           </div>
         </article>
 
-        <article class="theme-showcase-block" id="vice-86" aria-labelledby="vice-86-title">
+        <article class="theme-showcase-block" id="vice-86" data-theme-id="vice-86" aria-labelledby="vice-86-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="vice-86-title">Vice 86</h3>

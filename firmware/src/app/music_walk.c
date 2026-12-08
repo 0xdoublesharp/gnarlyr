@@ -3,15 +3,18 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "core/bytes.h"
 #include "core/deadline.h"
 #include "core/drive_path.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "core/string_builder.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "music_check.h"
 #include "music_record.h"
+#include "scan_guard.h"
 
 typedef struct MusicWalk {
     HalDir dirs[FINGERPRINT_MAX_DEPTH];
@@ -182,7 +185,17 @@ static void remember(const MusicRecord *current)
     }
 }
 
-bool music_walk_run(uint32_t files)
+static bool keep_covers_pending(void)
+{
+    static const uint8_t PENDING = 1;
+    uint8_t magic[sizeof(uint32_t)];
+    return music_check_read_at(SCAN_GUARD_OFFSET, magic, sizeof magic) &&
+           bytes_le32(magic) == SCAN_GUARD_MAGIC &&
+           hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET + SCAN_GUARD_COVERS_BYTE, &PENDING,
+                             sizeof PENDING);
+}
+
+CORE_SEAM bool music_walk_run(uint32_t files)
 {
     if (files == MUSIC_WALK_MANUAL) {
         return music_check_firmware_is_new() || !music_record_settled();
@@ -193,8 +206,10 @@ bool music_walk_run(uint32_t files)
     MusicRecord current =
         walk_drives(check ? MUSIC_WALK_CHECK : expected_entries(known, &stored, files));
     bool same = check && known && music_record_same_music(&stored, &current, walk.songs);
-    if (!check || (same && (stored.generation != current.generation ||
-                            stored.internal_state != current.internal_state))) {
+    bool upgraded = same && music_check_firmware_is_new() && keep_covers_pending();
+    if (!check || upgraded ||
+        (same && (stored.generation != current.generation ||
+                  stored.internal_state != current.internal_state))) {
         remember(&current);
     }
     return check && !same;

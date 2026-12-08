@@ -37,7 +37,7 @@ enum {
     DAC_RATE = 44100,
     STORAGE_DETAIL_PAGES = 2,
     DAC_DETAIL_PAGES = 2,
-    VARIANTS = 26,
+    VARIANTS = 27,
     CARD_256_GB_SECTORS = 500000000,
     CARD_LONG_FREE_SECTORS = 461718750,
     CARD_SHORT_FREE_SECTORS = 2343750
@@ -244,6 +244,10 @@ static int variants(Variant *list)
         list[count++] = (Variant){storage_status(STORAGE[index].detail),
                                   storage_scene(STORAGE[index].state), STORAGE[index].name};
     }
+    UsbScene waiting = storage_scene(USB_SCENE_WAITING);
+    waiting.waiting_for_eject = true;
+    waiting.drives[0].state = USB_SCENE_DRIVE_EJECTED;
+    list[count++] = (Variant){storage_status(STR_USB_KEEP_HOLDING), waiting, "storage-eject-first"};
     list[count] = list[1];
     list[count].scene.drives[1].state = USB_SCENE_DRIVE_EJECTED;
     list[count++].name = "storage-card-ejected";
@@ -347,6 +351,10 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
             CHECK(saw(i18n_text(traffic ? STR_USB_STAT_INTERNAL : STR_POWER_INTERNAL)));
         }
     }
+    if (scene->waiting_for_eject) {
+        CHECK(saw_start(i18n_text(STR_USB_EJECT_FIRST)));
+        CHECK(saw(i18n_text(STR_USB_CARD)));
+    }
     if (variant->scene.state == USB_SCENE_DAC_PLAYING && variant->scene.menu == NULL && overview) {
         CHECK(saw(i18n_text(STR_PLAYING)));
         CHECK(saw("44.1 kHz · 24-bit"));
@@ -391,6 +399,111 @@ static void the_usb_header_leads_the_title_with_the_mark_in_all_six_layouts(void
     }
 }
 
+static Color reference_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+
+static void usb_power_views_hide_the_rail_level(void)
+{
+    static const AppUsbView views[] = {APP_USB_STORAGE, APP_USB_DAC, APP_USB_POWER};
+    UsbScene storage = storage_scene(USB_SCENE_CONNECTED);
+    UsbScene dac = dac_scene(USB_SCENE_DAC_PLAYING);
+    const UsbScene *scenes[] = {&storage, &dac, NULL};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(0, orientation, size);
+            Canvas canvas = canvas_for(&theme);
+            size_t bytes =
+                (size_t)canvas.bounds.width * (size_t)canvas.bounds.height * sizeof *pixels;
+            for (int view = 0; view < 3; view++) {
+                AppUsbStatus status = {.view = views[view], .scene = scenes[view]};
+                HalBattery battery = {
+                    .known = true, .percent = 77, .usb_power = true, .charge_disabled = true};
+                usb_screen_draw(&canvas, &theme, battery, status);
+                memcpy(reference_pixels, pixels, bytes);
+                battery.percent = 85;
+                text_spy_reset();
+                usb_screen_draw(&canvas, &theme, battery, status);
+                CHECK(saw(i18n_text(STR_USB)));
+                CHECK(!saw("85%"));
+                CHECK(memcmp(reference_pixels, pixels, bytes) == 0);
+                screen_snapshot_write(&canvas, "usb-only",
+                                      (orientation * TEXT_SIZE_COUNT + size) * 3 + view);
+            }
+        }
+    }
+}
+
+static void the_landscape_battery_level_sits_on_the_title_baseline(void)
+{
+    HalBattery battery = {.known = true, .percent = 64};
+    for (int compact = 0; compact < 2; compact++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, size);
+            default_theme_set_status_bar(&theme, compact != 0);
+            UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
+            AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
+            status.scene = &scene;
+            Canvas canvas = canvas_for(&theme);
+            text_spy_reset();
+            usb_screen_draw(&canvas, &theme, battery, status);
+            Rect row = usb_screen_layout(&theme, status).header;
+            row.height -= 1;
+            char text[16];
+            charge_screen_level_text(battery, text, sizeof text);
+            int width = text_width(theme.fonts.small, text);
+            Rect band = {row.x + row.width - 26 - theme.metrics.padding / 2 - width, 0, width,
+                         row.height};
+            Canvas reference = canvas_make(reference_pixels, canvas.bounds);
+            canvas_fill_rect(&reference, band, theme.colors.header_background);
+            text_draw(&reference, (TextStyle){theme.fonts.small, theme.colors.header_text, false},
+                      (Point){band.x, label_baseline(theme.fonts.header, row)}, text);
+            int differences = 0;
+            for (int y = band.y; y < band.y + band.height; y++) {
+                for (int x = band.x; x < band.x + band.width; x++) {
+                    Color background = theme.colors.header_background;
+                    differences += (canvas_pixel_at(&canvas, x, y) != background) !=
+                                   (canvas_pixel_at(&reference, x, y) != background);
+                }
+            }
+            CHECK_EQUAL(0, differences);
+            Color state = usb_screen_tint(theme.colors.accent, theme.colors.header_text);
+            int lowest = -1;
+            for (int y = 0; y < row.height; y++) {
+                for (int x = theme.metrics.screen_width / 2; x < band.x; x++) {
+                    lowest = canvas_pixel_at(&canvas, x, y) == state ? y : lowest;
+                }
+            }
+            CHECK(saw(i18n_text(STR_USB_STATE_CONNECTED)));
+            CHECK_EQUAL(label_baseline(theme.fonts.header, row) - 1, lowest);
+        }
+    }
+}
+
+static void check_usb_variants(const Theme *theme, const Variant *list, int count, int shot)
+{
+    Canvas canvas = canvas_for(theme);
+    usb_dac_menu_open(
+        &menu,
+        (UsbDacMenuConfig){theme, (AppDacSettings){35, 0, 0, HEADPHONE_PROFILE_NONE, false}, NULL},
+        0);
+    for (int index = 0; index < count; index++) {
+        Variant variant = list[index];
+        AppUsbStatus status = variant.status;
+        status.scene = &variant.scene;
+        if (variant.scene.page >= usb_screen_pages(theme, status)) {
+            continue;
+        }
+        status = with_page_hint(theme, status, &variant.scene);
+        layout_holds_together(theme, status);
+        text_spy_reset();
+        usb_screen_draw(
+            &canvas, theme,
+            (HalBattery){.known = true, .percent = 64, .usb_power = true, .charging = true},
+            status);
+        check_texts(&variant, status);
+        screen_snapshot_write(&canvas, variant.name, shot + index);
+    }
+}
+
 static void every_usb_state_fits_every_theme_size_and_orientation(void)
 {
 #ifdef ECHO_TEST_GLYPHS
@@ -400,34 +513,16 @@ static void every_usb_state_fits_every_theme_size_and_orientation(void)
     int count = variants(list);
     CHECK(count <= VARIANTS);
     int shot = 0;
-    for (int appearance = 0; appearance < THEMES; appearance++) {
-        for (int orientation = 0; orientation < 2; orientation++) {
-            for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
-                Theme theme = theme_for(appearance, orientation, size);
-                Canvas canvas = canvas_for(&theme);
-                usb_dac_menu_open(
-                    &menu,
-                    (UsbDacMenuConfig){
-                        &theme, (AppDacSettings){35, 0, 0, HEADPHONE_PROFILE_NONE, false}, NULL},
-                    0);
-                for (int index = 0; index < count; index++) {
-                    AppUsbStatus status = list[index].status;
-                    status.scene = &list[index].scene;
-                    if (list[index].scene.page >= usb_screen_pages(&theme, status)) {
-                        continue;
-                    }
-                    status = with_page_hint(&theme, status, &list[index].scene);
-                    layout_holds_together(&theme, status);
-                    text_spy_reset();
-                    usb_screen_draw(
-                        &canvas, &theme,
-                        (HalBattery){
-                            .known = true, .percent = 64, .usb_power = true, .charging = true},
-                        status);
-                    check_texts(&list[index], status);
-                    screen_snapshot_write(&canvas, list[index].name, shot + index);
+    for (int compact = 0; compact < 2; compact++) {
+        for (int appearance = 0; appearance < (compact != 0 ? 1 : THEMES); appearance++) {
+            for (int orientation = 0; orientation < 2; orientation++) {
+                for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+                    Theme theme = theme_for(compact != 0 ? APPEARANCE_GRAPHITE : appearance,
+                                            orientation, size);
+                    default_theme_set_status_bar(&theme, compact != 0);
+                    check_usb_variants(&theme, list, count, shot);
+                    shot += 100;
                 }
-                shot += 100;
             }
         }
     }
@@ -1872,6 +1967,8 @@ int main(void)
         TEST_CASE(a_dirty_meter_redraw_matches_a_full_frame),
         TEST_CASE(dac_rows_match_the_overview_in_each_layout),
         TEST_CASE(every_usb_state_fits_every_theme_size_and_orientation),
+        TEST_CASE(the_landscape_battery_level_sits_on_the_title_baseline),
+        TEST_CASE(usb_power_views_hide_the_rail_level),
 #ifdef ECHO_TEST_GLYPHS
         TEST_CASE(storage_scenes_draw_only_held_glyphs_while_the_drive_is_shared),
         TEST_CASE(a_chinese_menu_draws_all_storage_pages_from_held_glyphs),

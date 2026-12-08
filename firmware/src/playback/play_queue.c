@@ -19,7 +19,8 @@ static bool anchor_in_list(const PlayQueue *queue)
     return queue->anchor_base < queue->base_count;
 }
 
-static bool source_track(const PlayQueue *queue, uint32_t position, uint16_t *track)
+__attribute__((noinline)) static bool source_track(const PlayQueue *queue, uint32_t position,
+                                                   uint16_t *track)
 {
     BrowseItem item;
     if (!browse_item(queue->library, queue->plan.source, position, &item) ||
@@ -198,7 +199,8 @@ bool play_queue_track_at(const PlayQueue *queue, PlayQueueCursor cursor, uint16_
         if (!cursor_valid(queue, cursor)) {
             return false;
         }
-        return track_order_read(queue->stored_order, cursor.position, 1, track);
+        return track_order_read(queue->stored_order,
+                                play_queue_order_position(queue, cursor.position), 1, track);
     }
     if (!shuffles_albums(queue)) {
         return cursor_valid(queue, cursor) && entry_at(queue, cursor.position, track);
@@ -277,7 +279,8 @@ bool play_queue_step(const PlayQueue *queue, PlayQueueCursor from, int direction
     return true;
 }
 
-bool play_queue_neighbor(const PlayQueue *queue, int direction, bool wrap, PlayQueueCursor *result)
+__attribute__((noinline)) bool play_queue_neighbor(const PlayQueue *queue, int direction, bool wrap,
+                                                   PlayQueueCursor *result)
 {
     return play_queue_step(queue, queue->cursor, direction, wrap, result);
 }
@@ -431,11 +434,13 @@ static bool read_albums(PlayQueueStream *stream, uint16_t first, uint16_t count,
 
 static bool read_entries(const PlayQueue *queue, uint16_t first, uint16_t count, uint16_t *tracks)
 {
-    if (queue->stored_order != NULL) {
+    if (queue->stored_order != NULL && !queue->permute_order) {
         return stored_current(queue) && track_order_read(queue->stored_order, first, count, tracks);
     }
     for (uint16_t index = 0; index < count; index++) {
-        if (!entry_at(queue, (uint16_t)(first + index), &tracks[index])) {
+        PlayQueueCursor cursor = {.position = (uint16_t)(first + index)};
+        if (queue->permute_order ? !play_queue_track_at(queue, cursor, &tracks[index])
+                                 : !entry_at(queue, cursor.position, &tracks[index])) {
             return false;
         }
     }

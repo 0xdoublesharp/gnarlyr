@@ -82,3 +82,15 @@ export async function fetchManifest(theme) {
   const manifest = await response.json();
   return { manifest: { ...manifest, palette: readPalette(manifest.palette) }, url };
 }
+
+export async function fetchThemeSource(theme) {
+  const [{ manifest, url }, { readManifestAssets }] = await Promise.all([
+    fetchManifest(theme), import('./asset-io.js'),
+  ]);
+  const assets = await readManifestAssets(manifest, async (file) => {
+    const response = await fetch(new URL(file, url), { credentials: 'omit', signal: AbortSignal.timeout?.(8000) });
+    if (!response.ok) throw new Error('Could not load ' + file + '.');
+    return response.blob();
+  });
+  return { ...manifest, assets };
+}

@@ -7,11 +7,13 @@
   const list = ranking.querySelector('ol');
   const summary = ranking.querySelector('.comparison-score-summary');
   const groups = {
-    firmware: ['gnarlyr', 'stock', 'podium', 'echopod'],
+    firmware: ['gnarlyr', 'stock', 'podium', 'echopod', 'recho'],
     echo: ['gnarlyr', 'stock', 'podium'],
-    mini: ['mini', 'echopod'],
-    rknano: ['gnarlyr', 'stock', 'podium', 'mini', 'echopod', 'nano', 'fosi', 'ap30'],
-    hardware: ['gnarlyr', 'mini', 'hiby', 'q2', 'fosi'],
+    mini: ['mini', 'echopod', 'recho'],
+    rknano: ['gnarlyr', 'stock', 'podium', 'mini', 'echopod', 'recho', 'nano', 'fosi', 'ap30'],
+    y1: ['y1', 'y1rock'],
+    rockbox: ['gnarlyr', 'y1rock', 'f20'],
+    hardware: ['gnarlyr', 'mini', 'hiby', 'q2', 'fosi', 'disc', 'y1', 'f20', 'pura', 'tangara'],
   };
   // The view a visitor sees first. Keep it to a named preset of five setups or fewer.
   const defaultPreset = 'firmware';
@@ -64,12 +66,17 @@
 
   function render() {
     const players = allPlayers.filter(player => selected.has(player));
+    const wide = players.length > 8;
     playerSelect.value = formatSelect.value = presetFor(selected);
     for (const input of checkboxes) {
       input.checked = selected.has(input.value);
       input.disabled = input.checked && players.length <= minimumPlayers;
     }
     for (const matrix of [table, formats]) {
+      const frame = matrix.closest('.comparison-frame');
+      frame.classList.toggle('comparison-wide', wide);
+      frame.tabIndex = wide ? 0 : -1;
+      matrix.style.setProperty('--comparison-columns', players.length);
       for (const cell of matrix.querySelectorAll('[data-player]')) {
         cell.hidden = !players.includes(cell.dataset.player);
       }

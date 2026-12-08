@@ -3,12 +3,14 @@ add_executable(echo_device
     board/audio_dsp.c
     board/audio_effects.c
     board/audio_process.c
+    board/audio_source.c
     board/bluetooth.c
     board/clock.c
     board/clock_switch.c
     board/core1.c
     board/cru.c
     board/dac.c
+    board/dac_i2c.c
     board/dmac.c
     board/display.c
     board/emmc.c
@@ -34,6 +36,7 @@ add_executable(echo_device
     board/watchdog.c
     board/startup.c
     board/storage.c
+    board/storage_reserve.c
     board/system.c
     board/trial.c
     board/update_request.c
@@ -257,6 +260,14 @@ set(ECHO_OVERLAY_IMPORTS
     hal_bluetooth_status
     app_standby
     app_release_audio
+    app_usb_brightness
+    hal_display_set_brightness
+    usb_preview_init
+    usb_preview_request
+    usb_preview_expire
+    usb_preview_cancel
+    usb_preview_report
+    usb_preview_apply
     COVER_CACHE_PATH
     LIBRARY_SCRATCH_PATH
     LIBRARY_STORE_PATH
@@ -276,11 +287,17 @@ set(ECHO_OVERLAY_IMPORTS
     charge_screen_usb_title
     brand_mark_draw
     canvas_fill_rect
+    canvas_outline_rect
     canvas_fill_gradient
     canvas_clipped
     font_find_glyph
     font_pack_hold
+    fat_reserve
+    hal_file_grow
+    fat_mountable
+    fat_delete
     hal_file_reserve
+    hal_file_publish
     footer_hints_height
     footer_hints_draw
     label_draw
@@ -343,6 +360,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_short_name_text
     fat_trimmed_length
     exfat_file_from_set
+    exfat_find_entry
     exfat_read_names
     exfat_read_set
     hal_file_close
@@ -465,17 +483,20 @@ if(CMAKE_CROSSCOMPILING)
         board/audio_dsp.c
         board/audio_effects.c
         board/audio_process.c
+        board/audio_source.c
         board/bluetooth.c
         board/clock.c
         board/clock_switch.c
         board/cru.c
         board/core1.c
         board/dac.c
+        board/dac_i2c.c
         board/display.c
         board/dmac.c
         board/emmc.c
         board/sd.c
         board/storage.c
+        board/storage_reserve.c
         board/usb.c
         board/debug_battery_trace.c
         board/debug_poke.c
@@ -533,7 +554,7 @@ if(CMAKE_CROSSCOMPILING)
     if(NOT ECHO_RELEASE)
         set_source_files_properties(board/debug_report_file.c board/debug_session.c
             board/panic.c board/usb_report.c
-            PROPERTIES COMPILE_OPTIONS "-Os;-fno-inline-functions-called-once")
+            PROPERTIES COMPILE_OPTIONS "-Oz;-fno-inline-functions-called-once")
     endif()
 endif()
 target_link_libraries(echo_device PRIVATE echo_app echo_device_logic echo_options echo_lto)
@@ -563,6 +584,7 @@ add_executable(echo_rescan_overlay
     logic/exfat_list.c
     logic/fat_utf8.c
 )
+target_compile_options(echo_rescan_overlay PRIVATE -Os)
 target_include_directories(echo_rescan_overlay PRIVATE
     board
     logic
@@ -666,6 +688,7 @@ if(NOT ECHO_RELEASE)
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
+        ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
         board/usb_figure.c
         PROPERTIES COMPILE_OPTIONS -Os)
     if(ECHO_USB_SCREEN_CAPTURES)
@@ -727,7 +750,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -762,6 +785,15 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             aiff_probe=audio_dsp_aiff
             core1_open_m4a=audio_dsp_open_m4a
             m4a_stream_read=audio_dsp_read_m4a
+            ECHO_MP4_FLAT_ONLY
+        )
+    endif()
+    if(module STREQUAL "m4a_fragment")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            ECHO_MP4_FRAGMENT_ONLY
+            core1_open_m4a=audio_fragment_open_m4a
+            m4a_stream_read=audio_fragment_read_m4a
         )
     endif()
     if(module STREQUAL "process")
@@ -803,6 +835,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             hal_clock_set_wall=extension_hal_clock_set_wall
             hal_clock_restore_wall=extension_hal_clock_restore_wall
             hal_file_remove=extension_hal_file_remove
+            hal_system_probe=extension_hal_system_probe
+            hal_system_power_levels=extension_hal_system_power_levels
             theme_art_module_draw=extension_theme_art_module_draw
             standby_follow=extension_standby_follow
             standby_frame=extension_standby_frame
@@ -836,6 +870,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_engine_settle=audio_effects_module_settle
             hal_system_rtc_read=audio_effects_rtc_read
             hal_system_rtc_set=audio_effects_rtc_set
+            hal_system_probe=audio_effects_probe
+            hal_system_power_levels=audio_effects_power_levels
         )
     endif()
     if(module STREQUAL "source")
@@ -859,6 +895,17 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             dsd_stream_read=audio_dsd_read
         )
     endif()
+    if(module STREQUAL "reserve")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            fat_reserve=storage_reserve_empty_run
+            fat_reserve_request=storage_reserve_run
+            fat_mount=storage_mount_run
+            fat_mountable_with=storage_mountable_run
+            fat_delete=storage_delete_run
+        )
+    endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
     if(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
@@ -879,6 +926,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         -Wl,--allow-multiple-definition
         -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${module_target}.map
     )
+    if(module STREQUAL "reserve")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+    endif()
     list(APPEND ECHO_MODULE_TARGETS ${module_target})
     list(APPEND ECHO_MODULE_OBJECT_TARGETS ${module_target}_objects)
     list(APPEND ECHO_MODULE_IMPORT_ARGUMENTS

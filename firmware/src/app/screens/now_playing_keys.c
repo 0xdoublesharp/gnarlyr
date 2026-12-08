@@ -40,14 +40,17 @@ uint32_t now_playing_scrub_target(uint32_t position_ms, uint32_t duration_ms, in
 static NowPlayingCommand chord_command_for(KeyEvent event)
 {
     uint32_t back = event.key == KEY_VOLUME_UP ? 0u : 1u;
-    if (event.chord == KEY_CHORD_MENU) {
-        return (NowPlayingCommand)((uint32_t)NOW_PLAYING_SEEK_FORWARD + back * 3u +
-                                   (uint32_t)event.gesture);
+    if (event.chord == KEY_CHORD_MENU || event.chord == KEY_CHORD_BACKGROUND_SEEK) {
+        uint32_t gesture = event.chord == KEY_CHORD_MENU ? (uint32_t)event.gesture : 0u;
+        return (NowPlayingCommand)((uint32_t)NOW_PLAYING_SEEK_FORWARD + back * 3u + gesture);
     }
-    if (event.gesture == KEY_GESTURE_REPEAT) {
-        return NOW_PLAYING_NONE;
+    if (event.chord == KEY_CHORD_VOLUME) {
+        return (NowPlayingCommand)((uint32_t)NOW_PLAYING_VOLUME_UP + back);
     }
-    return (NowPlayingCommand)((uint32_t)NOW_PLAYING_NEXT + back);
+    if (event.chord == KEY_CHORD_PLAY && event.gesture != KEY_GESTURE_REPEAT) {
+        return (NowPlayingCommand)((uint32_t)NOW_PLAYING_NEXT + back);
+    }
+    return NOW_PLAYING_NONE;
 }
 
 NowPlayingCommand now_playing_command_for(KeyEvent event)
@@ -115,7 +118,9 @@ void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand
     uint32_t seek = (uint32_t)command - NOW_PLAYING_SEEK_FORWARD;
     switch (command) {
     case NOW_PLAYING_TOGGLE_PAUSE:
-        player_toggle_pause(player);
+        if (!player_disc_continue(player)) {
+            player_toggle_pause(player);
+        }
         return;
     case NOW_PLAYING_NEXT:
     case NOW_PLAYING_PREVIOUS:

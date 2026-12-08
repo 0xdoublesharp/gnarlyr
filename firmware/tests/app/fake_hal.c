@@ -19,6 +19,7 @@
 #include "hal/power.h"
 #include "hal/storage.h"
 #include "module_guard.h"
+#include "playback/disc.h"
 #include "playback/track_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +53,7 @@ typedef struct FakeAudio {
     uint32_t queued_replay_gain;
     uint16_t speed;
     uint32_t queued_fade_ms;
+    bool queued_pregap;
     uint32_t play_fade_ms;
     uint32_t sleep_remaining_ms;
     uint8_t repeat_state;
@@ -124,9 +126,11 @@ typedef struct FakeHal {
     int present_count;
     bool display_on;
     uint8_t brightness;
+    int brightness_writes;
     HalBattery battery;
     bool charging_host;
     int power_off_count;
+    bool power_off_empty;
     HalAudioState audio_state_at_power_off;
     uint32_t now_ms;
     uint32_t now_us;
@@ -213,6 +217,8 @@ typedef struct FakeHal {
     int scratch_outstanding;
     int presents_at_power_on;
     bool refuse_clock_switch;
+    bool coasting;
+    bool drew_coasting;
     int test_tone_count;
     int loop_bench_count;
     int core1_test_count;
@@ -377,7 +383,12 @@ bool hal_system_set_clock_mhz(uint32_t mhz)
 
 void hal_system_coast(bool coast)
 {
-    (void)coast;
+    fake.coasting = coast;
+}
+
+bool fake_hal_drew_coasting(void)
+{
+    return fake.drew_coasting;
 }
 
 static void copy_path(char *target, const char *source);
@@ -472,6 +483,7 @@ void hal_display_write(int x, int y, int width, int height, const uint16_t *pixe
         }
     }
     fake.pixels_written += (long)width * height;
+    fake.drew_coasting |= fake.coasting;
     FakeDisplayWrites *writes = &fake.writes;
     FakeArea area = {x, y, width, height};
     if (writes->count == 0) {
@@ -521,6 +533,7 @@ int fake_hal_presents_at_power_on(void)
 void hal_display_set_brightness(uint8_t level)
 {
     fake.brightness = level;
+    fake.brightness_writes++;
 }
 
 bool fake_hal_display_on(void)
@@ -531,6 +544,11 @@ bool fake_hal_display_on(void)
 uint8_t fake_hal_display_brightness(void)
 {
     return fake.brightness;
+}
+
+int fake_hal_brightness_writes(void)
+{
+    return fake.brightness_writes;
 }
 
 void fake_hal_set_battery(HalBattery battery)
@@ -546,8 +564,9 @@ HalBattery hal_power_battery(void)
     return fake.battery;
 }
 
-void hal_power_off(void)
+void hal_power_off(bool battery_empty)
 {
+    fake.power_off_empty = battery_empty;
     uint32_t reason = debug_loop_take_shutdown();
     if (reason != DEBUG_REPORT_NONE) {
         hal_system_save_report(reason);
@@ -564,6 +583,11 @@ int fake_hal_audio_state_at_power_off(void)
 int fake_hal_power_off_count(void)
 {
     return fake.power_off_count;
+}
+
+bool fake_hal_power_off_empty(void)
+{
+    return fake.power_off_empty;
 }
 
 void fake_hal_queue_headset_command(HalHeadsetCommand command)
@@ -767,12 +791,23 @@ void fake_hal_audio_finish_track(void)
         fake.audio.status.state = HAL_AUDIO_STOPPED;
         return;
     }
+    if (fake.audio.queued_pregap) {
+        fake.audio.queued_pregap = false;
+        fake.audio.status.pregap_ms = DISC_PREGAP_MS;
+        return;
+    }
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.token = fake.audio.queued_token;
     fake.audio.replay_gain = fake.audio.queued_replay_gain;
     fake.audio.status.position_ms = fake.audio.queued_start_ms;
     fake.audio.play_end_ms = fake.audio.queued_end_ms;
     copy_path(fake.audio.playing_path, fake.audio.queued_path);
     fake.audio.has_queued = false;
+}
+
+void fake_hal_audio_set_pregap_ms(uint16_t remaining_ms)
+{
+    fake.audio.status.pregap_ms = remaining_ms;
 }
 
 void fake_hal_audio_refuse_repeat_b(bool refuse)
@@ -872,6 +907,8 @@ bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAud
 void hal_audio_queue_next(const HalAudioTrack *track)
 {
     fake.audio.has_queued = track != NULL;
+    fake.audio.queued_pregap = track != NULL && track->pregap;
+    fake.audio.status.pregap_ms = 0;
     if (track != NULL) {
         copy_path(fake.audio.queued_path, track->path);
         fake.audio.queued_token = track->token;
@@ -891,6 +928,7 @@ void hal_audio_release(void)
 {
     fake.audio.release_count++;
     fake.audio.status.state = HAL_AUDIO_STOPPED;
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.idle = true;
 }
 
@@ -905,6 +943,7 @@ void hal_audio_seek(uint32_t position_ms)
     fake.audio.last_seek_ms = position_ms;
     fake.audio.last_seek_token = fake.audio.status.token;
     fake.audio.status.position_ms = position_ms;
+    fake.audio.status.pregap_ms = 0;
 }
 
 void hal_audio_set_volume(uint8_t level)
@@ -1605,6 +1644,11 @@ void hal_bluetooth_connect(const HalBluetoothDevice *device)
     fake.bluetooth_connected_to = *device;
 }
 
+void hal_bluetooth_forget_found(void)
+{
+    fake.bluetooth.device_count = 0;
+}
+
 void hal_bluetooth_disconnect(void)
 {
     fake.bluetooth_disconnect_count++;
@@ -1984,9 +2028,49 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     return fake.reserve_result;
 }
 
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    static uint8_t contents[STORE_CAPACITY];
+    if (fake_file(path) != NULL) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (fake.reserve_result != HAL_RESERVE_CREATED) {
+        return fake.reserve_result;
+    }
+    if (fake.fail_music_writes || size > sizeof contents ||
+        (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0)) {
+        return HAL_RESERVE_FAILED;
+    }
+    for (uint32_t offset = 0; offset < size;) {
+        uint32_t count = size - offset;
+        count = count < 512u ? count : 512u;
+        if (!source->read(source->context, contents + offset, count)) {
+            return HAL_RESERVE_FAILED;
+        }
+        offset += count;
+    }
+    fake_hal_add_file(path, contents, size);
+    return store_for(fake_file(path)) != NULL ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
 int fake_hal_reserve_count(void)
 {
     return fake.reserve_count;
+}
+
+HalReserveResult hal_file_grow(const char *path, uint32_t size)
+{
+    FakeFile *file = fake_file(path);
+    if (file == NULL) {
+        return HAL_RESERVE_FAILED;
+    }
+    if (file->size >= size) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (fake.reserve_result == HAL_RESERVE_CREATED) {
+        file->size = size;
+    }
+    return fake.reserve_result;
 }
 
 uint32_t fake_hal_reserved_size(const char *path)
@@ -2449,8 +2533,10 @@ uint8_t hal_audio_repeat_mark(bool clear)
 
 void hal_power_set_battery_care(uint8_t mode)
 {
-    fake.battery_care_saved = mode;
-    fake.battery_care_mode = mode;
+    if (mode != fake.battery_care_saved) {
+        fake.battery_care_saved = mode;
+        fake.battery_care_mode = mode;
+    }
 }
 
 void hal_power_use_battery_care(uint8_t mode)

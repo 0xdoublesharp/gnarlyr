@@ -199,6 +199,81 @@ static void choosing_file_transfer_after_asking_listens_again_on_the_same_cable(
     CHECK_EQUAL(USB_PLUG_START, at(40000 + USB_PLUG_STEADY_MS, true));
 }
 
+static uint32_t exhaust_rapid_drops(uint32_t now_ms)
+{
+    plug = (UsbPlug){.state = USB_PLUG_UNPLUGGED};
+    for (uint8_t drop = 0; drop < USB_PLUG_DROP_LIMIT; drop++) {
+        uint32_t settle_ms = (uint32_t)USB_PLUG_STEADY_MS << drop;
+        CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms, true));
+        CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + settle_ms - 1, true));
+        CHECK_EQUAL(USB_PLUG_START, at(now_ms + settle_ms, true));
+        usb_plug_started(&plug, true);
+        now_ms += settle_ms + 100;
+        CHECK_EQUAL(USB_PLUG_STOP, at(now_ms, false));
+        now_ms += 100;
+    }
+    return now_ms;
+}
+
+static void repeated_rapid_drops_while_listening_back_off_and_then_stop(void)
+{
+    uint32_t now_ms = exhaust_rapid_drops(0);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms, true));
+    CHECK_EQUAL(USB_PLUG_SERVED, plug.state);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 60000, true));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 60100, false));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 60400, true));
+    CHECK_EQUAL(USB_PLUG_SERVED, plug.state);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 90000, true));
+}
+
+static void a_real_unplug_after_rapid_drops_restores_the_normal_one_second_wait(void)
+{
+    uint32_t now_ms = exhaust_rapid_drops(1000);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms, true));
+    CHECK_EQUAL(USB_PLUG_SERVED, plug.state);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 100, false));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 100 + USB_PLUG_UNPLUG_RESET_MS, false));
+    uint32_t replug_ms = now_ms + 200 + USB_PLUG_UNPLUG_RESET_MS;
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(replug_ms, true));
+    CHECK_EQUAL(USB_PLUG_START, at(replug_ms + USB_PLUG_STEADY_MS, true));
+}
+
+static void retry_and_request_clear_the_rapid_drop_backoff_without_unplugging(void)
+{
+    uint32_t now_ms = exhaust_rapid_drops(0);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms, true));
+    CHECK_EQUAL(USB_PLUG_SERVED, plug.state);
+    usb_plug_retry(&plug);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 100, true));
+    CHECK_EQUAL(USB_PLUG_START, at(now_ms + 100 + USB_PLUG_STEADY_MS, true));
+
+    now_ms = exhaust_rapid_drops(0);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms, true));
+    CHECK_EQUAL(USB_PLUG_NOTHING, usb_plug_request(&plug, true));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(now_ms + 100, true));
+    CHECK_EQUAL(USB_PLUG_START, at(now_ms + 100 + USB_PLUG_STEADY_MS, true));
+}
+
+static void a_late_drop_or_served_session_keeps_a_quick_replug_at_one_second(void)
+{
+    listening_from(1000);
+    uint32_t late_drop_ms = 1000 + USB_PLUG_STEADY_MS + USB_PLUG_RAPID_DROP_MS;
+    CHECK_EQUAL(USB_PLUG_STOP, at(late_drop_ms, false));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(late_drop_ms + 100, true));
+    CHECK_EQUAL(USB_PLUG_START, at(late_drop_ms + 100 + USB_PLUG_STEADY_MS, true));
+
+    listening_from(1000);
+    CHECK_EQUAL(USB_PLUG_STOP, at(2100, false));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(2200, true));
+    CHECK_EQUAL(USB_PLUG_START, at(2200 + 2 * USB_PLUG_STEADY_MS, true));
+    usb_plug_started(&plug, true);
+    usb_plug_served(&plug);
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(5000, false));
+    CHECK_EQUAL(USB_PLUG_NOTHING, at(5100, true));
+    CHECK_EQUAL(USB_PLUG_START, at(5100 + USB_PLUG_STEADY_MS, true));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -222,6 +297,10 @@ int main(void)
         TEST_CASE(a_requested_connection_never_asks_and_always_listens),
         TEST_CASE(an_asked_insertion_is_not_asked_again_until_the_cable_is_replugged),
         TEST_CASE(choosing_file_transfer_after_asking_listens_again_on_the_same_cable),
+        TEST_CASE(repeated_rapid_drops_while_listening_back_off_and_then_stop),
+        TEST_CASE(a_real_unplug_after_rapid_drops_restores_the_normal_one_second_wait),
+        TEST_CASE(retry_and_request_clear_the_rapid_drop_backoff_without_unplugging),
+        TEST_CASE(a_late_drop_or_served_session_keeps_a_quick_replug_at_one_second),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -4,10 +4,22 @@ import re
 import echo_language
 
 ASCII_LOWER = echo_language.ASCII_LOWER
-BOUNDS = {6: (1, 10), 7: (0, 6), 8: (0, 2), 9: (0, 2), 10: (0, 6),
-          11: (0, 2), 12: (0, 2), 13: (0, 60), 14: (0, 3), 15: (0, 1),
-          16: (0, 60), 17: (0, 7), 18: (0, 8), 24: (0, 2), 25: (0, 2),
-          26: (0, 2), 27: (0, 4)}
+DEFAULTS = {
+    "text_size": "medium",
+    "orientation": "landscape",
+    "brightness": "7",
+    "screen_timeout": "30s",
+    "replay_gain": "off",
+    "prevent_clipping": "on",
+    "battery_care": "charge_to_full",
+    "when_plugged_in": "ask",
+    "clock_24h": "24h",
+    "status_volume": "off",
+    "status_repeat": "off",
+    "status_position": "off",
+    "battery_style": "solid",
+    "battery_percent": "off",
+}
 SPECS = (
     ("text_size", "STR_TEXT_SIZE", "TEXT_SIZE_OPTIONS", ("small", "medium", "large"),
      ("STR_SIZE_SMALL", "STR_SIZE_MEDIUM", "STR_SIZE_LARGE"), 24, 255, 0, 0),
@@ -109,7 +121,7 @@ class Layout:
                 return "charge_80"
             return PLUG_SAVED[(data[spec[5]] & spec[6]) >> spec[7]]
         index = ((data[spec[5]] & spec[6]) >> spec[7]) - spec[8]
-        return spec[3][index]
+        return spec[3][index] if 0 <= index < len(spec[3]) else DEFAULTS[spec[0]]
 
     def changed(self, spec, value, data):
         changed = bytearray(data)
@@ -149,10 +161,6 @@ class Manager:
         if not snapshot.settings_checksum_valid(data):
             self.error("settings_invalid", "the saved settings are not a version 1 settings file; "
                        "save settings on the player before companion control")
-        if (not snapshot.settings_valid(data) or
-                any(not low <= data[offset] <= high for offset, (low, high) in BOUNDS.items()) or
-                any(value > 40 for value in data[28:38])):
-            self.error("settings_invalid", "the saved settings contain values the firmware would reject")
         return data
 
     def texts(self, context):

@@ -1,6 +1,9 @@
 add_library(echo_app STATIC
     ab_repeat.c
     app.c
+    app_input.c
+    app_power.c
+    app_render.c
     standby.c
     cassette_art.c
     modules/listening_module.c
@@ -16,10 +19,12 @@ add_library(echo_app STATIC
     discovery_playback.c
     order_publish.c
     order_adopt.c
+    disc_playback_view.c
     path_file.c
     store_file.c
     personal_tags.c
     player_jump.c
+    player_policy.c
     player_storage.c
     player_queue.c
     queue_edits.c
@@ -29,10 +34,12 @@ add_library(echo_app STATIC
     hidden_choice.c
     settings_backup.c
     mixtape_store.c
+    mixtape_export.c
     mixtape_ui.c
     cassette_ui.c
     mixtape_screen.c
     button_settings.c
+    button_store.c
     home_editor.c
     theme_palette.c
     theme_pack.c
@@ -58,6 +65,7 @@ add_library(echo_app STATIC
     board_layout.c
     board_cover_layout.c
     browse_screen.c
+    browse_view.c
     song_actions.c
     browse_sections.c
     cover_cache.c
@@ -101,6 +109,7 @@ add_library(echo_app STATIC
     modules/views_module.c
     modules/playing_module.c
     modules/stage_module.c
+    screens/discman_now_playing.c
     modules/format_module.c
     artist_album.c
     player.c
@@ -177,6 +186,9 @@ else()
         ${echo_usb_overlay_app_sources})
 endif()
 target_include_directories(echo_app PUBLIC include PRIVATE .)
+if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(app_power.c app_render.c PROPERTIES COMPILE_OPTIONS -Oz)
+endif()
 target_link_libraries(echo_app
     PUBLIC echo_core echo_gfx echo_ui echo_fonts echo_library echo_playback echo_settings echo_hal
     PRIVATE echo_options echo_compact echo_lto

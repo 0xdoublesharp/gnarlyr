@@ -42,12 +42,6 @@ static const char *label(const void *context, int index)
     return editor->labels[index];
 }
 
-static const char *detail(const void *context, int index)
-{
-    const ParametricScreen *editor = context;
-    return editor->details[index];
-}
-
 static bool opens_filter(const void *context, int index)
 {
     const ParametricScreen *editor = context;
@@ -135,7 +129,8 @@ static void preview(ParametricScreen *editor)
 {
     response(editor);
     if (editor->config.preview != NULL) {
-        SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
+        SettingsEqualizerCurve curve = {
+            .is_parametric = true, .preview = true, .parametric = editor->working};
         editor->config.preview(editor->config.context, &curve);
     }
     editor->previewing = true;
@@ -270,37 +265,6 @@ static ScreenAction key(void *context, KeyEvent event, uint32_t now_ms)
     return screen_action_none();
 }
 
-static void draw_rows(ParametricScreen *editor, Canvas *canvas, Rect area)
-{
-    const Theme *theme = editor->config.theme;
-    for (int row = 0; row < editor->list.visible_rows && row + editor->list.top < rows(editor);
-         row++) {
-        int index = row + editor->list.top;
-        Rect bounds = {area.x, area.y + row * theme->metrics.row_height, area.width,
-                       theme->metrics.row_height};
-        if (index == editor->list.selected) {
-            canvas_fill_rect(canvas, bounds, theme->colors.header_background);
-            canvas_fill_rect(
-                canvas, (Rect){bounds.x, bounds.y, theme->metrics.scrollbar_inset, bounds.height},
-                theme->colors.accent);
-        }
-        bounds.x += theme->metrics.padding / 2;
-        bounds.width -= theme->metrics.padding;
-        if (editor->model.opens(editor, index)) {
-            int width = list_view_chevron_width(theme);
-            Rect box = {bounds.x + bounds.width - width, bounds.y, width, bounds.height};
-            Color color = theme->colors.chevron;
-            icon_draw(canvas, ICON_CHEVRON, box, (IconInk){color, color});
-            bounds.width -= width + theme->metrics.detail_gap;
-        }
-        const Font *font = text_width(theme->fonts.body, editor->labels[index]) <= bounds.width
-                               ? theme->fonts.body
-                               : theme->fonts.small;
-        label_draw(canvas, (TextStyle){font, theme->colors.text, false},
-                   (Label){bounds, editor->labels[index]});
-    }
-}
-
 static void summary(const ParametricScreen *editor, StringBuilder *builder)
 {
     int row = editor->list.selected;
@@ -362,7 +326,7 @@ static void draw(void *context, Canvas *canvas)
                      theme->colors.background);
     header_draw(canvas, theme, editor->screen.title);
     list_view_fit_rows(&editor->list, layout.list.height / theme->metrics.row_height);
-    draw_rows(editor, canvas, layout.list);
+    list_view_draw(&editor->list, canvas, layout.list, editor->now_ms);
     if (portrait) {
         int row = editor->list.selected;
         label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
@@ -421,8 +385,8 @@ Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig 
                                  .slot = config.slot,
                                  .labels = labels,
                                  .details = details};
-    editor->model = (ListModel){
-        .context = editor, .count = rows, .label = label, .detail = detail, .opens = opens_filter};
+    editor->model =
+        (ListModel){.context = editor, .count = rows, .label = label, .opens = opens_filter};
     list_view_init(&editor->list, &editor->model, config.theme, 0);
     editor->screen = (Screen){.title = i18n_text(STR_PEQ),
                               .context = editor,

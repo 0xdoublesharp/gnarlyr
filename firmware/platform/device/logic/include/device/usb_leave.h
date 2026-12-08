@@ -28,6 +28,7 @@ typedef struct UsbLeaveNow {
     uint32_t now_ms;
     bool quiet;
     bool refused;
+    bool mounted;
 } UsbLeaveNow;
 
 void usb_leave_key(UsbLeave *leave, bool pressed, uint32_t now_ms);

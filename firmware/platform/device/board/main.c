@@ -269,9 +269,9 @@ static void draw_empty_notice(void *context, Canvas *canvas)
     message_draw(canvas, &NOTICE_THEME, content, "Charge the player to turn it on");
 }
 
-CORE_COLD static void switch_off_when_empty(uint32_t boot_millivolts)
+CORE_COLD static void switch_off_when_empty(bool too_low)
 {
-    if (!battery_boot_cutoff(boot_millivolts, usb_vbus_present())) {
+    if (!too_low) {
         return;
     }
     Color strip[HAL_DISPLAY_WIDTH];
@@ -283,7 +283,7 @@ CORE_COLD static void switch_off_when_empty(uint32_t boot_millivolts)
                           (FrameSink){.write = write_empty_strip});
     board_backlight_full();
     board_delay_ms(EMPTY_NOTICE_MS);
-    hal_power_off();
+    hal_power_off(true);
 }
 
 static void explain_missing_text(void)
@@ -358,7 +358,7 @@ static uint32_t pass_interval_ms(void)
     return rest_ms != 0 ? rest_ms : interval_ms;
 }
 
-static void sleep_until_next_pass(void)
+static void sleep_until_next_pass(uint32_t pass_started_ms)
 {
     uint32_t interval_ms = pass_interval_ms();
     bool slow_tick =
@@ -369,7 +369,7 @@ static void sleep_until_next_pass(void)
     board_clock_sleep(slow_tick);
     govern_coast();
     hal_system_coast(interval_ms > 1 && !board_audio_converting());
-    uint32_t due_ms = hal_clock_milliseconds() + interval_ms;
+    uint32_t due_ms = pass_started_ms + interval_ms;
     do {
         sleep_until_interrupt();
     } while (usb_plug.state != USB_PLUG_LISTENING && !board_input_pending() &&
@@ -416,19 +416,21 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_watchdog_start();
     uint16_t boot_reading = board_battery_boot_reading();
     board_debug_battery_reading(boot_reading);
-    uint32_t boot_millivolts = battery_millivolts(boot_reading);
+    uint32_t boot_charge = usb_vbus_present() ? UINT32_MAX : battery_millivolts(boot_reading);
     board_input_start();
     board_display_start();
     debug_loop_boot(DEBUG_BOOT_DISPLAY);
     emmc_reset_controller();
     sd_reset_controller();
     update_check_loader_request();
-    board_trial_boot();
+    bool switch_off = board_trial_boot(boot_charge);
     board_glyphs_start();
     debug_loop_boot(DEBUG_BOOT_GLYPHS);
     board_jack_poll();
-    switch_off_when_empty(boot_millivolts);
+    switch_off_when_empty(switch_off);
     app_start();
+    uint32_t boot_done_clock_mhz = hal_system_clock_mhz();
+    hal_system_set_clock_mhz(START_CLOCK_MHZ);
     update_check_loader_request();
     debug_loop_boot(DEBUG_BOOT_APP);
     explain_missing_text();
@@ -450,8 +452,10 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     cru_stop_unused_clocks();
     board_debug_after_start();
     board_stall_pause(false);
+    hal_system_set_clock_mhz(boot_done_clock_mhz);
     uint32_t card_generation = sd_generation();
     for (;;) {
+        uint32_t pass_started_ms = hal_clock_milliseconds();
         board_stall_beat();
         follow_card(&card_generation);
         board_wall_time_keep();
@@ -459,6 +463,6 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
         board_trial_settle();
         board_display_service();
         check_usb();
-        sleep_until_next_pass();
+        sleep_until_next_pass(pass_started_ms);
     }
 }

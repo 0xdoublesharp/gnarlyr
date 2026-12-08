@@ -104,8 +104,8 @@ static bool fake_remove(void *context, const UserStatePlace *place)
     return file != NULL;
 }
 
-static const UserStateIo IO = {fake_size,   fake_read, fake_create, fake_write,
-                               fake_remove, NULL,      buffer,      BUFFER_BYTES};
+static const UserStateIo IO = {fake_size, fake_read, fake_create,  fake_write, fake_remove,
+                               NULL,      buffer,    BUFFER_BYTES, NULL};
 
 static void reset(void)
 {
@@ -184,9 +184,12 @@ static void the_catalogue_names_every_user_file_once(void)
         }
         CHECK(strcmp(names[index], "library.db") != 0);
         CHECK(strcmp(names[index], "covers.bin") != 0);
+        CHECK(strcmp(names[index], "disc_caps.bin") != 0);
     }
-    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES], "mix00a.bin"));
-    CHECK_EQUAL(0, strcmp(names[count - 1], "mix31b.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 4 * USER_STATE_TAPES], "mix00a.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES - 1], "mix31b.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES], "cd00a.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 1], "cd31b.bin"));
     char path[USER_STATE_PATH_CAPACITY];
     CHECK(user_state_path(path, "backup/2/", "favorite_added.bin"));
     CHECK_EQUAL(0, strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/backup/2/favorite_added.bin"));
@@ -540,6 +543,65 @@ static void a_new_build_backs_up_what_the_previous_build_left(void)
     CHECK_EQUAL(0, read_list().builds[1][0]);
 }
 
+static int busy_calls;
+static bool listed_before_busy;
+static bool busy_restoring;
+
+static void fake_busy(void *context, bool restoring)
+{
+    (void)context;
+    busy_calls++;
+    busy_restoring = restoring;
+    listed_before_busy = find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) != NULL;
+}
+
+static UserStateIo announcing_io(void)
+{
+    UserStateIo io = IO;
+    io.busy = fake_busy;
+    busy_calls = 0;
+    listed_before_busy = false;
+    return io;
+}
+
+static void a_build_change_announces_its_work_before_the_backup(void)
+{
+    reset();
+    UserStateIo io = announcing_io();
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-one", 0, mark->bytes);
+    settings_file("", 1);
+    CHECK(user_state_run(&io, "build-two", true));
+    CHECK_EQUAL(1, busy_calls);
+    CHECK(!busy_restoring);
+    CHECK(!listed_before_busy);
+    CHECK(find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) != NULL);
+}
+
+static void a_restore_request_announces_a_restore(void)
+{
+    reset();
+    UserStateIo io = announcing_io();
+    settings_file("", 1);
+    CHECK(user_state_backup(&IO, "build-one"));
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-one", 1, mark->bytes);
+    CHECK(user_state_run(&io, "build-one", false));
+    CHECK_EQUAL(1, busy_calls);
+    CHECK(busy_restoring);
+}
+
+static void a_run_with_nothing_to_copy_announces_nothing(void)
+{
+    reset();
+    UserStateIo io = announcing_io();
+    settings_file("", 1);
+    CHECK(user_state_run(&io, "build-one", true));
+    CHECK(user_state_run(&io, "build-one", true));
+    CHECK(user_state_run(&io, "build-one", false));
+    CHECK_EQUAL(0, busy_calls);
+}
+
 static void a_first_run_only_writes_the_mark(void)
 {
     reset();
@@ -580,6 +642,19 @@ static void a_pass_without_a_new_build_or_a_request_touches_nothing(void)
     CHECK_EQUAL(0, creates);
     CHECK(find_data(USER_STATE_INTERNAL, "", "settings.bin") != NULL);
     CHECK(find_data(USER_STATE_INTERNAL, "newer/", "settings.bin") == NULL);
+}
+
+static void a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark(void)
+{
+    reset();
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-restored", 0, mark->bytes);
+    settings_file("", 2);
+    FakeFile later = *find_data(USER_STATE_INTERNAL, "", "settings.bin");
+    CHECK(user_state_run(&IO, "build-restored", true));
+    CHECK(find_data(USER_STATE_INTERNAL, "", "settings.bin") == NULL);
+    CHECK(same_file(&later, find_data(USER_STATE_INTERNAL, "newer/", "settings.bin")));
+    CHECK(find(USER_STATE_INTERNAL, USER_STATE_LIST_PATH) == NULL);
 }
 
 static void a_continuity_pass_run_again_after_a_cut_changes_nothing(void)
@@ -636,8 +711,12 @@ int main(void)
         TEST_CASE(a_run_restores_on_request_settles_and_records_the_build),
         TEST_CASE(a_new_build_backs_up_what_the_previous_build_left),
         TEST_CASE(a_first_run_only_writes_the_mark),
+        TEST_CASE(a_build_change_announces_its_work_before_the_backup),
+        TEST_CASE(a_run_with_nothing_to_copy_announces_nothing),
+        TEST_CASE(a_restore_request_announces_a_restore),
         TEST_CASE(a_failed_backup_keeps_the_previous_build_mark_for_a_retry),
         TEST_CASE(a_pass_without_a_new_build_or_a_request_touches_nothing),
+        TEST_CASE(a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark),
         TEST_CASE(a_continuity_pass_run_again_after_a_cut_changes_nothing),
         TEST_CASE(a_bad_restore_request_reports_failure_and_is_cleared),
     };

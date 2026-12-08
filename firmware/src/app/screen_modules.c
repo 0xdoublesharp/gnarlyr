@@ -4,6 +4,7 @@
 
 #include "app_screens.h"
 #include "default_theme.h"
+#include "hal/display.h"
 #include "hal/system.h"
 #include "modules/modules.h"
 
@@ -27,7 +28,8 @@ ScreenModule screen_modules_playing(const AppScreens *screens)
 {
     const SettingsStore *store = screens->context.settings;
     bool meter = store != NULL && settings_now_playing_style(&store->settings) >= NOW_PLAYING_VU;
-    return meter && !screens->stage_missing ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+    bool disc = screens->context.player != NULL && screens->context.player->disc.minutes != 0;
+    return (disc || meter) && !screens->stage_missing ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
 }
 
 ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)
@@ -52,7 +54,6 @@ static void drop_settings_preview(AppScreens *screens, SettingsScreens *settings
 {
     const Settings *saved = &screens->context.settings->settings;
     settings->preview = (SettingsPreview){.choice = STRING_COUNT};
-    settings->choice_preview = STRING_COUNT;
     settings_store_apply_hardware(saved);
     player_set_replay_gain(screens->context.player, (ReplayGainMode)saved->replay_gain_mode,
                            saved->prevent_clipping);
@@ -73,14 +74,25 @@ static void cancel_settings_previews(AppScreens *screens)
     }
 }
 
+static void cancel_quick_preview(AppScreens *screens)
+{
+    QuickSettingsScreen *quick = &screens->modules.equalizer.quick_settings;
+    if (quick->previewed != 0) {
+        hal_display_set_brightness(screens->context.settings->settings.brightness);
+        quick->previewed = (uint8_t)(quick->values.list.selected + SETTINGS_BRIGHTNESS_MIN);
+    }
+}
+
 static void cancel_equalizer_previews(AppScreens *screens)
 {
+    cancel_quick_preview(screens);
     if ((screens->bound_modules & (1u << SCREEN_MODULE_EQUALIZER)) == 0) {
         return;
     }
     EqualizerUi *ui = &screens->modules.equalizer;
     bool previewing = ui->browser.previewing || ui->graphic.previewing || ui->parametric.previewing;
     ui->browser.previewing = false;
+    ui->browser.preview_index = -1;
     ui->graphic.previewing = false;
     ui->parametric.previewing = false;
     if (previewing) {

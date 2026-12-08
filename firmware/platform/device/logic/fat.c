@@ -124,6 +124,7 @@ static void note_location(const FatVolume *volume, FatEntryLocation *where,
                                 .count = index - first + 1,
                                 .first_cluster = file.first_cluster,
                                 .length = file.size,
+                                .valid_length = file.size,
                                 .directory = file.directory,
                                 .contiguous = false};
 }

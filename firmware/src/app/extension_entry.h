@@ -35,6 +35,8 @@ typedef struct ExtensionModuleEntry {
     HalRtcRead (*rtc_set)(uint32_t utc_s);
 #ifdef ECHO_DEBUG_LOOP
     HalRtcRead (*rtc_read)(void);
+    HalProbe (*probe)(HalProbeKind kind, uint32_t first, uint32_t second);
+    uint8_t (*power_levels)(void);
 #endif
 } ExtensionModuleEntry;
 

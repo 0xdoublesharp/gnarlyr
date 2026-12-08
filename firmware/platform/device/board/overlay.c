@@ -156,6 +156,11 @@ bool board_overlay_is_cached(const BoardOverlay *overlay)
     return cache_matches(overlay, audio_slot(overlay)) && header_size(overlay) != 0;
 }
 
+uint8_t board_overlay_dsp_module(void)
+{
+    return loaded_dsp;
+}
+
 CORE_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
 {
     bool intact = already_loaded(overlay) != 0;

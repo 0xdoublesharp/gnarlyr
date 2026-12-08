@@ -22,6 +22,10 @@ class UsbAudioHost:
         self.tx = {}
         self.hid = []
         self.feedback = []
+        self.feedback_times = []
+        self.feedback_interval_us = None
+        self.feedback_phase_us = 0
+        self.drop_feedback_polls = 0
         self.feedback_value = (rate << 16) // 8000
         self.accumulator = 0
         self.sequence = 0
@@ -64,6 +68,7 @@ class UsbAudioHost:
         self.pending = None
         self.control.clear()
         self.in_due.clear()
+        self.feedback_interval_us = None
         self.enabled = False
         self.next_packet = None
         self.registered = False
@@ -124,21 +129,55 @@ class UsbAudioHost:
             return
         self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | 1
 
+    def read_feedback_interval(self):
+        offset = 0
+        intervals = set()
+        while offset < len(self.control):
+            length, kind = self.control[offset:offset + 2]
+            assert 2 <= length <= len(self.control) - offset
+            if kind == 5 and length == 7 and self.control[offset + 2] == 0x81:
+                intervals.add(self.control[offset + 6])
+            offset += length
+        if self.high:
+            assert len(intervals) == 1
+            interval = intervals.pop()
+            assert 1 <= interval <= 16
+            self.feedback_interval_us = 125 << (interval - 1)
+        else:
+            assert not intervals
+
     def complete_request(self):
         if self.pending is None:
             return
         if self.pending[:2] == (0x01, 11):
             self.enabled = self.pending[2] != 0
             self.next_packet = None
+        if (self.pending[:3] == (0x80, 6, 0x0200) and len(self.control) >= 9
+                and struct.unpack_from("<H", self.control, 2)[0] == len(self.control)):
+            self.read_feedback_interval()
         self.responses.append((self.pending, bytes(self.control)))
         self.pending = None
         self.control.clear()
         self.next_request = self.machine.microseconds() + 250
 
+    def poll_feedback(self, frame_us):
+        if frame_us % self.feedback_interval_us != self.feedback_phase_us:
+            return False
+        if self.drop_feedback_polls:
+            self.drop_feedback_polls -= 1
+            return False
+        self.feedback_value = int.from_bytes(self.tx[1][:4], "little")
+        self.feedback.append(self.feedback_value)
+        self.feedback_times.append(frame_us)
+        return True
+
     def transactions(self):
         now = self.machine.microseconds()
         for endpoint, due in list(self.in_due.items()):
             if due <= now:
+                if endpoint == 1 and not self.poll_feedback(due):
+                    self.trigger_incomplete_iso_in()
+                    continue
                 self.core.regs[0x900 + endpoint * 0x20] &= ~(1 << 31)
                 self.core.regs[0x908 + endpoint * 0x20] = 1
                 del self.in_due[endpoint]
@@ -331,14 +370,19 @@ class UsbAudioHost:
                             self.enabled = self.pending[2] != 0
                             self.next_packet = None
                         self.complete_request()
-                elif endpoint == 1:
-                    self.feedback_value = int.from_bytes(payload, "little")
-                    self.feedback.append(self.feedback_value)
-                else:
+                elif endpoint == 2:
                     self.hid.append(int.from_bytes(payload, "little"))
                 if endpoint > 0:
+                    now = self.machine.microseconds()
+                    if endpoint == 1:
+                        assert self.feedback_interval_us is not None and length == 4
+                        parity = (self.core.regs[0x920] >> 16) & 1
+                        next_frame = now // 125 + 1
+                        due = (next_frame + ((next_frame ^ parity) & 1)) * 125
+                    else:
+                        due = now + 8000
                     self.core.regs[0x900 + endpoint * 0x20] |= 1 << 31
                     self.core.regs[0x908 + endpoint * 0x20] = 0
-                    self.in_due[endpoint] = self.machine.microseconds() + (125 if endpoint == 1 else 8000)
+                    self.in_due[endpoint] = due
             return
         self.original_write(offset, value)

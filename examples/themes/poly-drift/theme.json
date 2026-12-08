@@ -1,0 +1,148 @@
+{
+  "id": "d05dac35-c55e-5971-b15c-59236ec7a8a6",
+  "name": "Poly Drift",
+  "author": "Doublesharp originals",
+  "version": "1.2.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#141a37",
+    "text": "#f0effa",
+    "text_secondary": "#c2c2d1",
+    "text_tertiary": "#c2c2d1",
+    "selection_background": "#523579",
+    "selection_top": "#a2f1e1",
+    "selection_shine": "#64b2e5",
+    "selection_text": "#fff7e1",
+    "header_background": "#30284f",
+    "header_top": "#a2f1e1",
+    "header_text": "#fff3de",
+    "divider": "#444962",
+    "scrollbar_thumb": "#a2f1e1",
+    "danger": "#ffa68c",
+    "success": "#9be4bd",
+    "chevron": "#f0effa",
+    "accent": "#a2f1e1",
+    "accent_alt": "#64b2e5",
+    "backdrop_top": "#141a37",
+    "backdrop_bottom": "#294264"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 57
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 18
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 0
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 9
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 15
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

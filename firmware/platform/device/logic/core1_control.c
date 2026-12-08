@@ -43,7 +43,7 @@ typedef struct Write {
     uint32_t value;
 } Write;
 
-uint32_t core1_divider_for(uint32_t pll_mhz)
+__attribute__((noinline)) uint32_t core1_divider_for(uint32_t pll_mhz)
 {
     uint32_t divider = 1;
     while (divider < MAX_DIVIDER && pll_mhz / divider > MAX_CORE1_MHZ) {
@@ -105,6 +105,31 @@ CORE_SEAM Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint
     };
     write_all(bus, writes, sizeof writes / sizeof writes[0]);
     return CORE1_OK;
+}
+
+CORE_SEAM void core1_warm_reset(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider)
+{
+    bool fast = divider != 0 && pll_mhz / divider >= FAST_BUS_MHZ;
+    const Write assert_writes[] = {
+        {CRU_RESETS_30, CORE1_HOLD},
+        {CRU_RESETS_20, 0x00070007u},
+        {CRU_RESETS_10, 0x40004000u},
+        {GRF_SPEED, fast ? BUS_SPEED_FAST : BUS_SPEED_SLOW},
+        {CRU_CLOCK_SELECT, CORE1_CLOCK_SELECT | (divider - 1u) << CORE1_DIVIDER_SHIFT},
+    };
+    for (uint32_t index = 0; index < sizeof assert_writes / sizeof assert_writes[0]; index++) {
+        bus->write(bus->context, assert_writes[index].address, assert_writes[index].value);
+    }
+    (void)bus->read(bus->context, CRU_CLOCK_SELECT);
+    const Write release_writes[] = {
+        {CRU_RESETS_10, 0x40000000u},
+        {CRU_RESETS_20, 0x00070000u},
+        {MAILBOX_B2A_STATUS, MAILBOX_ALL_CHANNELS},
+        {MAILBOX_B2A_ENABLE, MAILBOX_ALL_CHANNELS},
+    };
+    for (uint32_t index = 0; index < sizeof release_writes / sizeof release_writes[0]; index++) {
+        bus->write(bus->context, release_writes[index].address, release_writes[index].value);
+    }
 }
 
 static uint32_t image_word(const uint8_t *image, uint32_t length, uint32_t offset)

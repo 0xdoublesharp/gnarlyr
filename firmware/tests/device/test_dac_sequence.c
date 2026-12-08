@@ -25,7 +25,8 @@ typedef enum OpKind {
     OP_WRITE,
     OP_READ,
     OP_PIN,
-    OP_DELAY
+    OP_DELAY,
+    OP_CLOCK
 } OpKind;
 
 typedef struct Op {
@@ -47,6 +48,7 @@ typedef struct FakeBus {
     int transfers;
     int fail_transfer;
     bool silent;
+    bool clock_stalled;
 } FakeBus;
 
 static FakeBus fake;
@@ -179,6 +181,19 @@ static bool next_release(uint8_t address, uint8_t before, uint8_t bit)
 {
     return next_is((Op){OP_DELAY, 0, 0, 100}) && next_is((Op){OP_READ, address, 0x020000, 0}) &&
            next_one(address, 0x020000, (uint8_t)(before & ~bit));
+}
+
+static void check_pcm_power_up(void)
+{
+    CHECK(next_both(0x010010, 0x99));
+    CHECK(next_both(0x080032, 0x20));
+    CHECK(next_release(LEFT, 0xF6, 0x40));
+    CHECK(next_release(RIGHT, 0xF6, 0x40));
+    CHECK(next_release(LEFT, 0xB6, 0x10));
+    CHECK(next_release(RIGHT, 0xB6, 0x10));
+    CHECK(next_delay_ms(12));
+    CHECK(next_both(0x080032, 0x00));
+    CHECK(next_both(0x010010, 0x00));
 }
 
 static void the_power_pins_pulse_reset_as_in_the_facts(void)
@@ -410,15 +425,7 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK(next_both(0x01000B, 0x01));
     CHECK(next_both(0x070004, 0x02));
     CHECK(next_both(0x070006, 0x00));
-    CHECK(next_both(0x010010, 0x99));
-    CHECK(next_both(0x080032, 0x20));
-    CHECK(next_release(LEFT, 0xF6, 0x40));
-    CHECK(next_release(RIGHT, 0xF6, 0x40));
-    CHECK(next_release(LEFT, 0xB6, 0x10));
-    CHECK(next_release(RIGHT, 0xB6, 0x10));
-    CHECK(next_delay_ms(12));
-    CHECK(next_both(0x080032, 0x00));
-    CHECK(next_both(0x010010, 0x00));
+    check_pcm_power_up();
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
@@ -527,11 +534,8 @@ static bool next_supplies_off(void)
            next_pin(DAC_PIN_RESET, true) && next_pin(DAC_PIN_ENABLE_B, false);
 }
 
-static void output_off_mutes_then_powers_the_outputs_down_before_the_serial_port(void)
+static void check_pcm_power_down(void)
 {
-    DacBus bus = playing_bus(0, 0);
-    dac_output_off(&bus, false);
-    CHECK(next_muted_output());
     CHECK(next_both(0x010010, 0x99));
     CHECK(next_both(0x080046, 0x21));
     CHECK(next_both(0x010010, 0x00));
@@ -547,6 +551,14 @@ static void output_off_mutes_then_powers_the_outputs_down_before_the_serial_port
     CHECK(next_both(0x010010, 0x99));
     CHECK(next_both(0x080046, 0x20));
     CHECK(next_both(0x010010, 0x00));
+}
+
+static void output_off_mutes_then_powers_the_outputs_down_before_the_serial_port(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    dac_output_off(&bus, false);
+    CHECK(next_muted_output());
+    check_pcm_power_down();
     CHECK(next_supplies_off());
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xF6, fake.power_control[0]);
@@ -764,6 +776,69 @@ static void start_up_selects_the_clock_family_and_wideband_filter(void)
     CHECK_EQUAL(0x22, last_write(RIGHT, 0x090000));
 }
 
+static bool set_fake_clock(const AudioRate *rate)
+{
+    record((Op){OP_CLOCK, 0, 0, rate->rate});
+    return !fake.clock_stalled;
+}
+
+static DacPcmReclock pcm_rate(uint32_t rate, bool wideband)
+{
+    return (DacPcmReclock){audio_clock_rate(rate), set_fake_clock, STOCK_START.filter, wideband};
+}
+
+static void check_rco_clock_change(void)
+{
+    CHECK(next_both(0x010006, 0x06));
+    CHECK(next_is((Op){OP_DELAY, 0, 0, 150}));
+    CHECK(next_is((Op){OP_CLOCK, 0, 0, 48000}));
+}
+
+static void reclocking_pcm_uses_rco_between_power_down_and_power_up(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    CHECK(dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+    check_pcm_power_down();
+    check_rco_clock_change();
+    CHECK(next_both(0x010006, 0x02));
+    CHECK(next_both(0x01000B, 2));
+    CHECK(next_both(0x0F0010, 0x87));
+    CHECK(next_both(0x090003, 0xFC));
+    CHECK(next_both(0x010006, 0));
+    CHECK(next_is((Op){OP_DELAY, 0, 0, 150}));
+    check_pcm_power_up();
+    CHECK_EQUAL(cursor, fake.count);
+    int transfers = fake.transfers;
+    for (int failure = 1; failure <= transfers; failure++) {
+        bus = playing_bus(0, 0);
+        fake.fail_transfer = failure;
+        CHECK(!dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+        CHECK_EQUAL(failure, fake.transfers);
+    }
+}
+
+static void reclocking_pcm_stops_before_rco_if_a_chip_does_not_finish_powering_down(void)
+{
+    DacBus bus = playing_bus(0, 255);
+    CHECK(!dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+    for (int index = 0; index < fake.count; index++) {
+        Op op = fake.ops[index];
+        CHECK(op.kind != OP_CLOCK && op.kind != OP_PIN && op.map != 0x010006);
+    }
+    CHECK_EQUAL(0xB6, fake.power_control[0]);
+    CHECK_EQUAL(0xB6, fake.power_control[1]);
+}
+
+static void reclocking_pcm_stays_on_rco_if_i2s_cannot_change_clocks(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    fake.clock_stalled = true;
+    CHECK(!dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+    check_pcm_power_down();
+    check_rco_clock_change();
+    CHECK_EQUAL(cursor, fake.count);
+}
+
 static void an_unknown_filter_starts_with_stock_default_filter(void)
 {
     DacBus bus = fresh_bus();
@@ -824,6 +899,34 @@ static void wideband_filter_switching_via_nos_powers_the_outputs_down(void)
     CHECK(dac_apply_analog(&bus, nos, STOCK_START));
     CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
     CHECK_EQUAL(0, analog_writes_while_powered_up);
+}
+
+static void reclocking_across_192k_switches_the_wideband_filter_without_power_pins(void)
+{
+    DacBus bus = counting_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 4, STOCK_START));
+    bool wideband = false;
+    bus.wideband = &wideband;
+    int first = fake.count;
+    CHECK(dac_reclock_pcm(&bus, pcm_rate(192000, true)));
+    CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0x06, last_write(RIGHT, 0x090000));
+    wideband = true;
+    CHECK(dac_reclock_pcm(&bus, pcm_rate(88200, false)));
+    CHECK_EQUAL(4, last_write(LEFT, 0x010006));
+    CHECK_EQUAL(4, last_write(RIGHT, 0x010006));
+    CHECK_EQUAL(0x02, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    for (int index = first; index < fake.count; index++) {
+        CHECK(fake.ops[index].kind != OP_PIN);
+    }
+    CHECK_EQUAL(0x02, last_write(RIGHT, 0x090000));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    CHECK_EQUAL(0xA6, fake.power_control[0]);
+    CHECK_EQUAL(0xA6, fake.power_control[1]);
+    for (int index = first; index < fake.count; index++) {
+        CHECK(fake.ops[index].kind != OP_PIN);
+    }
 }
 
 static bool next_read_modify_write(uint8_t address, uint8_t after)
@@ -1151,6 +1254,10 @@ int main(void)
         TEST_CASE(dop64_configures_and_clears_the_dsd_path_with_the_port_down),
         TEST_CASE(start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_down),
         TEST_CASE(start_up_selects_the_clock_family_and_wideband_filter),
+        TEST_CASE(reclocking_pcm_uses_rco_between_power_down_and_power_up),
+        TEST_CASE(reclocking_pcm_stops_before_rco_if_a_chip_does_not_finish_powering_down),
+        TEST_CASE(reclocking_pcm_stays_on_rco_if_i2s_cannot_change_clocks),
+        TEST_CASE(reclocking_across_192k_switches_the_wideband_filter_without_power_pins),
         TEST_CASE(hardware_eq_and_wideband_switch_with_both_outputs_powered_down),
         TEST_CASE(failed_hardware_eq_restores_both_chips_to_wideband_pcm),
         TEST_CASE(wideband_filter_switching_via_nos_powers_the_outputs_down),

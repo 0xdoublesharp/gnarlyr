@@ -22,6 +22,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_home_defaults_automatic_now_playing_and_hidden_editor_items(self):
         rig = self.playback_rig()
+        self.wait_for_initial_music_scan(rig)
         for string_id in ("STR_MUSIC", "STR_MIXTAPES", "STR_LISTENING", "STR_USB_MODE",
                           "STR_CLOCK", "STR_SETTINGS"):
             rig.press("play")

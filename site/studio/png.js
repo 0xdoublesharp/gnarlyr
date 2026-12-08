@@ -1,6 +1,7 @@
 // PNG pixels are read and written without Canvas premultiplication, which
 // would otherwise round the straight RGB channels of partially opaque icons.
 import { rgb565, rgb888 } from './art-codec.js';
+import { fitOpaqueArtwork } from './art-resample.js';
 import { crc32 } from './gtheme-codec.js';
 
 const signature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
@@ -121,7 +122,7 @@ function sampleReader(row, depth) {
   return (index) => (row[(index * depth) >> 3] >> (8 - depth - (index * depth & 7))) & mask;
 }
 
-function readRow(row, { w, x, y, dx, dy }, rowNumber, info, sources, pixels, alpha, opaque) {
+function readRow(row, { w, x, y, dx, dy }, rowNumber, info, sources, rgba, opaque) {
   const { type, depth, channels, width } = info;
   const { transparency, palette } = sources;
   const sample = sampleReader(row, depth);
@@ -151,25 +152,28 @@ function readRow(row, { w, x, y, dx, dy }, rowNumber, info, sources, pixels, alp
       else if (red === transparent[0] && green === transparent[1] && blue === transparent[2]) a = 0;
     }
     if (opaque && a !== 255) throw new Error('Composite this PNG onto a solid background before importing.');
-    const at = (y + rowNumber * dy) * width + x + column * dx;
-    alpha[at] = Math.floor((a * 15 + 127) / 255);
-    if (alpha[at]) pixels[at] = rgb565(r, g, b);
+    const at = ((y + rowNumber * dy) * width + x + column * dx) * 4;
+    rgba[at] = r;
+    rgba[at + 1] = g;
+    rgba[at + 2] = b;
+    rgba[at + 3] = a;
   }
 }
 
-export async function decodePng(file, dimensions, opaque) {
+async function readPng(file, targetSize, opaque, maxEdge) {
   if (!file.size || file.size > 8 * 1024 * 1024) throw new Error('Choose a PNG under 8 MiB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const info = header(bytes);
   const { type, width, height, depth, channels } = info;
-  if (!width || !height || width > 480 || height > 480 || !dimensions(width, height)) {
+  const target = targetSize(width, height);
+  if (!width || !height || width > maxEdge || height > maxEdge ||
+      width * height > 8 * 1024 * 1024 || !target) {
     throw new Error(`PNG dimensions ${width} × ${height} do not fit this slot.`);
   }
   const parts = chunks(bytes, type);
   const passes = passLayout(info);
   const data = await inflate(parts.data, passes.reduce((sum, { h, stride }) => sum + h * (stride + 1), 0));
-  const pixels = new Uint16Array(width * height);
-  const alpha = new Uint8Array(pixels.length);
+  const rgba = new Uint8Array(width * height * 4);
   const step = Math.max(1, Math.ceil(depth * channels / 8));
   let at = 0;
   for (const pass of passes) {
@@ -182,12 +186,31 @@ export async function decodePng(file, dimensions, opaque) {
       for (let k = 0; k < stride; k++) {
         row[k] += prediction(filter, row[k - step] ?? 0, previous[k], previous[k - step] ?? 0);
       }
-      readRow(row, pass, y, info, parts, pixels, alpha, opaque);
+      readRow(row, pass, y, info, parts, rgba, opaque);
       previous = row;
       at += stride;
     }
   }
+  return { width, height, rgba, target };
+}
+
+function reducedPixels({ width, height, rgba }) {
+  const pixels = new Uint16Array(width * height);
+  const alpha = new Uint8Array(pixels.length);
+  for (let i = 0, at = 0; i < pixels.length; i++, at += 4) {
+    alpha[i] = Math.floor((rgba[at + 3] * 15 + 127) / 255);
+    if (alpha[i]) pixels[i] = rgb565(rgba[at], rgba[at + 1], rgba[at + 2]);
+  }
   return { width, height, pixels, alpha };
+}
+
+export async function decodePng(file, dimensions, opaque) {
+  return reducedPixels(await readPng(file, (w, h) => dimensions(w, h) && [w, h], opaque, 480));
+}
+
+export async function decodeArtworkPng(file, targetSize) {
+  const image = await readPng(file, targetSize, true, 4096);
+  return reducedPixels(fitOpaqueArtwork(image, image.target));
 }
 
 function makeChunk(name, content) {

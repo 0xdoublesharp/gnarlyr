@@ -31,23 +31,36 @@ PUBLIC_FILES = (
     "styles.css", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
     "themes.html", "languages.html", "language-catalog.js", "language-packs.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html",
-    "studio/art-codec.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
-    "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery.js", "studio/gtheme-codec.js",
+    "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
+    "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
     "studio/palette.js", "studio/png.js", "studio/studio.css", "studio/studio.js", "studio/theme-link.js",
 )
 STUDIO_REDIRECT = "studio/index.html"
-STUDIO_EXAMPLES = ("pocket-scope", "desktop-98", "vice-86")
+PROJECT_DOMAIN = json.loads((ROOT / "firmware/identity.json").read_text())["name"].lower() + ".com"
+GALLERY_PACK_ORIGIN = f"https://{PROJECT_DOMAIN}/"
+GALLERY_PACK_DIRECTORY = "studio/packs/"
 STUDIO_FONT_FACES = ("inter_regular_16_latin1", *(f"inter_{weight}_{size}"
                      for size in (18, 22, 26) for weight in ("regular", "semibold")))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif", ".gif"}
 
 
-def studio_resources():
-    for example in STUDIO_EXAMPLES:
+def studio_resources(catalog):
+    for listing in catalog:
+        source = listing.get("source")
+        if not source:
+            continue
+        example = listing["id"]
+        if (not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", example)
+                or source != f"studio/examples/{example}/theme.json"):
+            raise SystemExit(f"Invalid gallery theme source: {source}")
         folder = ROOT / "examples/themes" / example
+        if folder.is_symlink():
+            raise SystemExit(f"Refusing symlink: {folder}")
         manifest_path = folder / "theme.json"
+        if manifest_path.is_symlink():
+            raise SystemExit(f"Refusing symlink: {manifest_path}")
         manifest = json.loads(manifest_path.read_text())
-        yield f"studio/examples/{example}/theme.json", manifest_path
+        yield source, manifest_path
         for name in sorted({entry["file"] for entry in manifest["assets"]}):
             if not re.fullmatch(r"[a-zA-Z0-9_-]+\.png", name):
                 raise SystemExit(f"Invalid public theme artwork filename: {name}")
@@ -56,6 +69,43 @@ def studio_resources():
     for face in STUDIO_FONT_FACES:
         yield f"studio/fonts/{face}.bin", fonts / f"{face}.bin"
     yield "studio/fonts/OFL.txt", ROOT / "firmware/assets/fonts/inter/OFL.txt"
+
+
+def studio_packs(files, catalog):
+    downloads = {}
+    prefix = GALLERY_PACK_ORIGIN + GALLERY_PACK_DIRECTORY
+    for listing in catalog:
+        if not listing.get("downloadUrl", "").startswith(prefix):
+            continue
+        slug = listing["id"]
+        if listing.get("source") not in files or listing.get("previewUrl") not in files:
+            raise SystemExit(f"Gallery theme needs a published source and preview: {slug}")
+        manifest = json.loads(files[listing["source"]])
+        version = manifest["version"]
+        path = f"{GALLERY_PACK_DIRECTORY}{slug}-{version}.gtheme"
+        if (listing["downloadUrl"] != GALLERY_PACK_ORIGIN + path
+                or listing.get("uuid") != manifest["id"]
+                or any(listing.get(field) != manifest[field] for field in ("name", "version", "licence"))):
+            raise SystemExit(f"Gallery listing does not match its theme manifest: {slug}")
+        if slug in downloads:
+            raise SystemExit(f"Duplicate gallery theme: {slug}")
+        downloads[slug] = (path, listing.get("sha256"))
+    if not downloads:
+        return
+    try:
+        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *downloads],
+                                check=True, stdout=subprocess.PIPE)
+    except FileNotFoundError as error:
+        raise SystemExit("Install Node.js to build the gallery downloads") from error
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"Gallery download build failed (exit {error.returncode})") from error
+    packs = json.loads(result.stdout)
+    for slug, (path, digest) in downloads.items():
+        data = base64.b64decode(packs[slug], validate=True)
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != digest:
+            raise SystemExit(f"Gallery SHA-256 for {slug} should be {actual}")
+        files[path] = data
 
 
 def studio_base_font():
@@ -106,7 +156,29 @@ def add_search(files):
                            .replace(b"</body>", SEARCH_MODAL + b"</body>", 1))
 
 
+def version_studio_modules(files):
+    modules = {name: data for name, data in files.items()
+               if name.startswith('studio/') and name.endswith('.js')}
+    # Give the full module graph one version so a changed dependency invalidates
+    # every import, including dynamic imports and imports shared by both pages.
+    version = b'?v=' + release_id(modules)[:12].encode()
+    imports = re.compile(rb"""(\b(?:from\s+|import\s*(?:\(\s*)?))(['"])(\./[a-z0-9-]+\.js)\2""")
+
+    def version_import(match):
+        prefix, quote, target = match.groups()
+        if 'studio/' + target[2:].decode() not in modules:
+            raise SystemExit('Studio import is outside the public file list: ' + target.decode())
+        return prefix + quote + target + version + quote
+
+    for name, data in modules.items():
+        files[name] = imports.sub(version_import, data)
+
+
 def public_files(*, search=False):
+    catalog_path = SITE / "themes-catalog.json"
+    if catalog_path.is_symlink():
+        raise SystemExit(f"Refusing symlink: {catalog_path}")
+    catalog = json.loads(catalog_path.read_bytes())["themes"]
     paths = [(name, SITE / name) for name in PUBLIC_FILES]
     assets = SITE / "assets"
     if assets.is_symlink():
@@ -123,7 +195,7 @@ def public_files(*, search=False):
             paths.append((relative, path))
     files = {}
     total = 0
-    for relative, path in (*paths, *studio_resources()):
+    for relative, path in (*paths, *studio_resources(catalog)):
         parts = Path(relative).parts
         if path.is_symlink() or not path.is_file():
             raise SystemExit(f"Expected a regular public file: {path}")
@@ -134,6 +206,7 @@ def public_files(*, search=False):
         if total > 64 * 1024 * 1024:
             raise SystemExit("Public site exceeds the 64 MiB publication limit")
         files[relative] = data
+    studio_packs(files, catalog)
     files["studio/fonts/inter_regular_16_core.bin"] = studio_base_font()
     if (SITE / "i18n/locales.json").is_file():
         spec = importlib.util.spec_from_file_location("site_locales", Path(__file__).with_name("site_locales.py"))
@@ -148,6 +221,7 @@ def public_files(*, search=False):
         if not SCRATCH.parent.is_mount():
             raise SystemExit("Mount /Volumes/Scratch before building website search")
         add_search(files)
+    version_studio_modules(files)
     assets = {name.encode(): name.encode() + b"?v=" + hashlib.sha256(data).hexdigest()[:12].encode()
               for name, data in files.items() if not name.endswith(".html")}
     def version_link(match):

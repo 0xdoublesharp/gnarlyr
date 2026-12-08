@@ -277,14 +277,14 @@
   const ready = byId("pack-ready");
   const download = byId("download-pack");
   const extraFontHelp = "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
-  // Official packs generated for v1.0.0-beta.4.
+  // Official packs published with v1.0.0-beta.6.
   const officialPacks = new Map([
-    ["de", "1fee99d12cb490408540e4f0d7b06ba9d06801d8993c4fdc7e685b5f347d619f"],
-    ["es", "863a013cd3f066d7d0fe98bb8477bb71c3a5fc5a48b46731c8531b922d5c197d"],
-    ["fr", "8d081cdc0875bdd1dfe4847cca5468b023413f4583d12f464ae18e095b7a5a7f"],
-    ["ja", "8507c586756e05570af5bdc75ff717e7f736ae6eb6f9e6aac03e11c277cb8d0c"],
-    ["pt", "55c83138aa15ecf0120b4c20c119145d9f622b21e4620be6fc3e37c3f263d2c2"],
-    ["zh", "91d43a978bbed5529526d7581a06c167b016b9ba1c67cedb3529477ef4769f90"],
+    ["de", "6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8"],
+    ["es", "ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e"],
+    ["fr", "4409aaa758ba7c7a295df39a1c83375a7c6c497cde97cbad73f474ccd63a58b1"],
+    ["ja", "50f63fd21429a49f5011d1d4fa63f5cc302d104a8b259af377290fde16ba52ef"],
+    ["pt", "e09ca3bb200c8a4848363138d0a8fb6478490886893f534d3793a0645e3d53ca"],
+    ["zh", "98ec6b6ddf5b6b19ff74db96833aecf70959b08b293f2a55aa326fbf393d95ee"],
   ]);
   let pending = null;
   let imported = null;

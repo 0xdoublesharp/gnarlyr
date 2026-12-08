@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mixtape_export.h"
 #include "mixtape_store.h"
 #include "playback/mix_resolve.h"
 #include "player.h"
@@ -25,6 +26,7 @@ typedef struct MixtapeUi {
     Screen screen;
     MixtapeUiConfig config;
     MixtapeStore store;
+    MixtapeExport playlist;
     MixResolve resolver;
     TrackOrder pending;
     TrackOrderJob writer;
@@ -35,17 +37,21 @@ typedef struct MixtapeUi {
     ListModel model;
     ListView list;
     char labels[MIXTAPE_VISIBLE_ROWS][MIX_NAME_BYTES];
+    uint8_t badges[MIXTAPE_VISIBLE_ROWS];
     char name[MIX_NAME_BYTES];
-    uint8_t slots[MIX_CATALOG_SLOTS];
+    uint8_t slots[MIX_SLOT_COUNT];
     uint32_t now_ms;
     uint16_t slot;
     uint16_t add_track;
     uint16_t side_a_count;
     uint8_t side_minutes;
+    uint8_t flags;
+    uint8_t purpose;
+    uint8_t target_slot;
     uint8_t selected_side;
     uint8_t count;
+    uint8_t total;
     uint8_t mode;
-    uint8_t parent_mode;
     uint8_t stage;
     uint8_t character;
     int rows_first;

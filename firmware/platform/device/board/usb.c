@@ -135,8 +135,15 @@ static UsbConnectStep reset_core(bool high_speed)
 static void size_fifos(UsbLink *link)
 {
     uint32_t depth = read_register(GHWCFG3) >> HWCFG3_DEPTH_SHIFT;
-    link->dedicated_fifos = (read_register(GHWCFG4) & HWCFG4_DEDICATED_FIFOS) != 0;
-    UsbFifoLayout layout = usb_fifo_storage(depth, link->dedicated_fifos);
+    uint32_t hardware = read_register(GHWCFG4);
+    link->dedicated_fifos = (hardware & HWCFG4_DEDICATED_FIFOS) != 0;
+    link->preview &= link->dedicated_fifos ? ((hardware >> HWCFG4_DEDICATED_IN_SHIFT) & 15u) >= 2
+                                           : (hardware & HWCFG4_PERIODIC_IN_MASK) != 0;
+    UsbFifoLayout layout = usb_fifo_storage_layout(depth, link->dedicated_fifos, link->preview);
+    if (!layout.fits && link->preview) {
+        link->preview = false;
+        layout = usb_fifo_storage(depth, link->dedicated_fifos);
+    }
     if (!layout.fits) {
         return;
     }
@@ -144,6 +151,9 @@ static void size_fifos(UsbLink *link)
     write_register(GNPTXFSIZ, layout.nptx);
     if (link->dedicated_fifos) {
         write_register(DIEPTXF1, layout.tx1);
+    }
+    if (link->preview) {
+        write_register(link->dedicated_fifos ? DIEPTXF2 : DIEPTXF1, layout.tx2);
     }
 }
 

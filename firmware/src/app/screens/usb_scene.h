@@ -99,6 +99,7 @@ typedef struct UsbScene {
     uint8_t state;
     uint8_t turn;
     bool holding;
+    bool waiting_for_eject;
     bool high_speed;
     bool fell_back;
     bool nudge;

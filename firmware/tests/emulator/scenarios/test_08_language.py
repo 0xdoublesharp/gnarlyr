@@ -117,6 +117,83 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(fresh.fat().read(path), current.fat().read(path))
         self.assert_only_the_user_volume_changed(fresh)
 
+    def test_button_and_disc_capabilities_are_refreshed_from_the_running_image(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.session import repack
+        tag = "ca912345"
+
+        def set_tag(data, base):
+            start = base + make_image.BUILD_TAG_OFFSET
+            data[start:start + make_image.TEXT_FIELD_SIZE] = make_image.text_field(tag, "build tag")
+
+        image = repack(self.image, set_tag)
+        folder = IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(folder)
+        mark_build = f"{IDENTITY.version}-{tag}".encode("ascii")
+        mark = struct.pack("<I4B16s", lang_pack.fnv(mark_build), 1, 0, 0, 0, mark_build)
+        volume.add_file("continuity.bin", mark, directory=folder)
+        volume.add_file("button_caps.bin", b"stale descriptor", directory=folder)
+        volume.add_file("disc_caps.bin", b"stale descriptor", directory=folder)
+        card = self.with_card()
+        session, _ = self.started_session(
+            image=image, volume=volume, prepare=lambda session: card.insert(session.machine))
+        path = f"/{folder}/button_caps.bin"
+        record = session.fat().read(path)
+        self.assertFalse(card.fat().exists(path))
+        self.assertEqual(len(record), 80)
+        self.assertEqual(struct.unpack_from("<4s4B24s", record),
+                         (b"DSBC", 1, 1, 32, 11, mark_build.ljust(24, b"\0")))
+        self.assertEqual(record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
+        expected = [(control, 0, mask) for control, mask in
+                    enumerate([0x1FFF] * 8 + [0x001F] * 2 + [0x0003])]
+        self.assertEqual(list(struct.iter_unpack("<BBH", record[32:76])), expected)
+        self.assertEqual(struct.unpack_from("<I", record, 76)[0], lang_pack.fnv(record[:76]))
+        disc_path = f"/{folder}/disc_caps.bin"
+        disc_record = session.fat().read(disc_path)
+        self.assertFalse(card.fat().exists(disc_path))
+        self.assertEqual(len(disc_record), 32)
+        self.assertEqual(struct.unpack("<4s4B16s4sI", disc_record),
+                         (b"DSCP", 1, 3, 99, 3, mark_build.ljust(16, b"\0"),
+                          bytes(4), lang_pack.fnv(disc_record[:28])))
+        self.assertEqual(disc_record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
+        self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
+    def test_refreshing_languages_leaves_loaded_audio_processing_intact(self):
+        from unicorn import UC_HOOK_MEM_WRITE
+        from unicorn.arm_const import UC_ARM_REG_LR
+        session = self.session()
+        machine = session.machine
+        _, process = self.module(machine, "process")
+        writes, refreshed, active = [], [], [None]
+
+        def returned():
+            if active[0] is not None:
+                machine.uc.hook_del(active[0])
+                active[0] = None
+                refreshed.append(machine.milliseconds())
+
+        def entered():
+            if active[0] is None:
+                active[0] = machine.uc.hook_add(
+                    UC_HOOK_MEM_WRITE,
+                    lambda _uc, _t, address, _s, _v, _d: writes.append(address),
+                    begin=process.base,
+                    end=process.base + make_image.PROCESS_MODULE_CAPACITY - 1)
+                machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, returned)
+
+        machine.hook_symbol("user_state_module_languages", entered)
+        session.run_to_home_screen()
+        if not refreshed:
+            self.assertEqual(
+                machine.run(until=lambda: refreshed, until_ms=machine.milliseconds() + 4000),
+                "condition met")
+        self.assertTrue(refreshed)
+        self.assertEqual(writes, [])
+        self.assertGreater(len(session.fat().read(f"/{IDENTITY.data_directory}/languages.bin")), 0)
+        self.assert_healthy(session)
+
     def test_a_damaged_module_segment_in_slot_1_is_replaced_by_the_copy_in_slot_2(self):
         session, machine = self.started_session(
             prepare=lambda session: session.damage_language_segment("slot_1", SETTINGS_SEGMENT))

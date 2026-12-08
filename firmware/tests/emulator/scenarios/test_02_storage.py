@@ -143,6 +143,53 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 
+    def test_a_full_root_directory_and_fragmented_space_boots_scans_and_opens_library(self):
+        from echo_emulator.fat_volume import END_OF_CHAIN, FAT_COUNT, RESERVED_SECTORS, Fat32Volume
+        track = (PROJECT / "tests" / "fixtures" / "mp3" /
+                 "cbr_128_44k_stereo_tagged.mp3").read_bytes()
+        volume = Fat32Volume(megabytes=300, sectors_per_cluster=8, fsinfo=True)
+        for index in range(127):
+            volume.add_file("R%03d.BIN" % index, b"")
+        volume.add_file("TRACK01.MP3", track)
+        volume.assign()
+        self.assertEqual(volume.directory_span(volume.root), 1)
+        self.assertEqual(volume.entry_count(volume.root), 128)
+
+        def fragment(session):
+            start = session.layout["volume_start"]
+            first_free = 2 + volume.used_clusters
+            step = 512
+            markers = range(first_free + step, volume.cluster_count + 2, step)
+            for cluster in markers:
+                sector_index = cluster // 128
+                within = (cluster % 128) * 4
+                for copy in range(FAT_COUNT):
+                    lba = start + RESERVED_SECTORS + copy * volume.fat_sectors + sector_index
+                    raw = bytearray(session.disk.read(lba, 1))
+                    struct.pack_into("<I", raw, within, END_OF_CHAIN)
+                    session.disk.write(lba, bytes(raw))
+
+        session = self.session(volume=volume, checkpoint=fragment)
+        machine = session.machine
+        machine.note("hal_system_return_scratch")
+        reason = machine.run(until=lambda: "hal_system_return_scratch" in machine.reached,
+                             until_ms=self.session_module.FRAME_LIMIT_MS)
+        self.assertEqual(reason, "condition met")
+        machine.run(until_ms=machine.milliseconds() + 1500)
+        self.assertEqual(self.built_library_tracks(session), 1)
+        reader = session.fat()
+        library_path = "/" + image_tests.IDENTITY.data_directory + "/library.db"
+        found = reader.find(library_path)
+        self.assertIsNotNone(found)
+        lib_chain = reader.chain(found[1])
+        self.assertTrue(any(second != first + 1 for first, second in zip(lib_chain, lib_chain[1:])))
+        self.assertGreaterEqual(len(reader.chain(volume.root.first)), 2)
+        self.press(machine, image_tests.KEY_PLAY)
+        self.press(machine, image_tests.KEY_PLAY)
+        self.assertEqual(session.read_file("TRACK01.MP3", len(track)), track)
+        self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
 
 
 if __name__ == "__main__":

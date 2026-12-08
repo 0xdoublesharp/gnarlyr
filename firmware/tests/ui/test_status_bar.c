@@ -93,6 +93,7 @@ static Theme panel_theme(void)
 {
     Theme theme = TEST_THEME;
     theme.fonts.small = &FONT_INTER_REGULAR_16;
+    theme.fonts.header = &FONT_INTER_SEMIBOLD_22;
     theme.metrics.screen_width = PANEL_WIDTH;
     theme.metrics.screen_height = PANEL_HEIGHT;
     theme.metrics.header_height = PANEL_HEIGHT;
@@ -148,6 +149,17 @@ static Color tinted(const Theme *theme, Color color)
     return color_between(color, theme->colors.header_text, 1, 3);
 }
 
+static Color secondary(const Theme *theme)
+{
+    return color_blend(theme->colors.header_background, theme->colors.header_text,
+                       THEME_HEADER_SECONDARY_ALPHA);
+}
+
+static Rect column_of(Rect area)
+{
+    return (Rect){area.x, 0, area.width, PANEL_HEIGHT - 1};
+}
+
 static void the_battery_ends_at_the_right_padding_and_fits_the_narrowest_status_band(void)
 {
     Theme theme = panel_theme();
@@ -179,7 +191,7 @@ static void the_icons_centre_on_the_battery_line_in_both_orientations(void)
     }
 }
 
-static void playing_bars_leave_bluetooth_and_lock_at_the_left(void)
+static void playing_bars_and_bluetooth_share_the_right_with_lock_at_the_left(void)
 {
     Theme theme = panel_theme();
     theme.metrics.screen_width = PANEL_WIDTH * 2;
@@ -187,8 +199,10 @@ static void playing_bars_leave_bluetooth_and_lock_at_the_left(void)
         .playback = STATUS_PLAYBACK_PLAYING, .bluetooth = STATUS_BLUETOOTH_ON, .locked = true};
     Rect bluetooth = status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH);
     Rect lock = status_bar_item_area(&theme, &state, STATUS_BAR_LOCK);
-    CHECK_EQUAL(PANEL_PADDING, bluetooth.x);
-    CHECK(status_bar_item_area(&theme, &state, STATUS_BAR_PLAYBACK).x > lock.x + lock.width);
+    Rect playback = status_bar_item_area(&theme, &state, STATUS_BAR_PLAYBACK);
+    CHECK_EQUAL(PANEL_PADDING, lock.x);
+    CHECK(playback.x > lock.x + lock.width);
+    CHECK_EQUAL(bluetooth.x, playback.x + playback.width + PANEL_PADDING / 2);
     state.bluetooth = STATUS_BLUETOOTH_OFF;
     CHECK_EQUAL(PANEL_PADDING, status_bar_item_area(&theme, &state, STATUS_BAR_LOCK).x);
     CHECK_EQUAL(PANEL_PADDING + lock.width, status_bar_left_end(&theme, state));
@@ -375,6 +389,25 @@ static void the_outline_stays_unbroken_around_the_bolt_while_charging_or_charged
     }
 }
 
+static void the_battery_leaves_what_lies_beneath_its_empty_part(void)
+{
+    static const Color MARKER = 0x07E0;
+    for (int compact = 0; compact < 2; compact++) {
+        Theme theme = panel_theme();
+        theme.status_bar_compact = compact != 0;
+        static Color pixels[PANEL_WIDTH * PANEL_HEIGHT];
+        Canvas canvas = canvas_make(pixels, (Rect){0, 0, PANEL_WIDTH, PANEL_HEIGHT});
+        canvas_fill_rect(&canvas, canvas.bounds, MARKER);
+        status_bar_draw(&canvas, &theme, battery_at(HALF_BATTERY, false));
+        Rect body = status_bar_battery_body(&theme);
+        Rect inner = inner_of(body);
+        Rect empty = {body.x + body.width - 4, inner.y, 1, inner.height};
+        CHECK(ui_test_area_has_only(&canvas, empty, MARKER));
+        CHECK(ui_test_area_has_only(&canvas, (Rect){body.x, body.y, 2, body.height},
+                                    theme.colors.header_text));
+    }
+}
+
 static void the_tip_stays_a_plain_nub_on_usb_power(void)
 {
     Theme theme = panel_theme();
@@ -410,7 +443,7 @@ static void a_shown_percentage_sits_left_of_the_battery_level_with_its_body(void
     Canvas canvas = draw_panel(&theme, state);
     Rect text = percent_area(&theme, "50%");
     Rect body = status_bar_battery_body(&theme);
-    CHECK(ui_test_area_has_color(&canvas, text, theme.colors.header_text));
+    CHECK(ui_test_area_has_color(&canvas, column_of(text), secondary(&theme)));
     Rect gap = {text.x + text.width, body.y, body.x - text.x - text.width, body.height};
     CHECK(ui_test_area_has_only(&canvas, gap, theme.colors.header_background));
     Rect above = {text.x, body.y - 2, text.width, 2};
@@ -423,11 +456,11 @@ static void a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power(v
     StatusBarState state = battery_at(LOW_BATTERY, false);
     state.percent = "10%";
     Canvas low = draw_panel(&theme, state);
-    Rect text = percent_area(&theme, "10%");
+    Rect text = column_of(percent_area(&theme, "10%"));
     CHECK(ui_test_area_has_color(&low, text, tinted(&theme, theme.colors.danger)));
     state.usb_power = true;
     Canvas powered = draw_panel(&theme, state);
-    CHECK(ui_test_area_has_color(&powered, text, theme.colors.header_text));
+    CHECK(ui_test_area_has_color(&powered, text, secondary(&theme)));
     CHECK(!ui_test_area_has_color(&powered, text, tinted(&theme, theme.colors.danger)));
 }
 
@@ -441,7 +474,7 @@ static void the_clock_is_hidden_unless_the_app_passes_it(void)
                                 theme.colors.header_background));
 }
 
-static void a_shown_clock_sits_left_of_the_battery_in_the_header_text(void)
+static void a_shown_clock_sits_left_of_the_battery_in_the_secondary_tone(void)
 {
     Theme theme = panel_theme();
     StatusBarState state = battery_at(HALF_BATTERY, false);
@@ -451,12 +484,14 @@ static void a_shown_clock_sits_left_of_the_battery_in_the_header_text(void)
     Rect body = status_bar_battery_body(&theme);
     CHECK(status_bar_clock_fits(&theme, state));
     CHECK(clock.x + clock.width + PANEL_PADDING / 2 == body.x);
-    CHECK(ui_test_area_has_color(&canvas, clock, theme.colors.header_text));
+    CHECK_EQUAL(clock.x, status_bar_item_area(&theme, &state, STATUS_BAR_CLOCK).x);
+    CHECK(ui_test_area_has_color(&canvas, column_of(clock), secondary(&theme)));
+    CHECK(!ui_test_area_has_color(&canvas, column_of(clock), theme.colors.header_text));
     Rect gap = {clock.x + clock.width, body.y, body.x - clock.x - clock.width, body.height};
     CHECK(ui_test_area_has_only(&canvas, gap, theme.colors.header_background));
 }
 
-static void a_shown_percentage_pushes_the_clock_further_left(void)
+static void a_shown_percentage_pushes_the_clock_a_full_padding_further_left(void)
 {
     Theme theme = panel_theme();
     StatusBarState state = battery_at(HALF_BATTERY, false);
@@ -464,8 +499,8 @@ static void a_shown_percentage_pushes_the_clock_further_left(void)
     Rect alone = status_bar_clock_area(&theme, state);
     state.percent = "50%";
     Rect pushed = status_bar_clock_area(&theme, state);
-    CHECK_EQUAL(alone.x - PANEL_PADDING / 2 - text_width(theme.fonts.small, "50%"), pushed.x);
-    CHECK(pushed.x + pushed.width <= percent_area(&theme, "50%").x);
+    CHECK_EQUAL(alone.x - PANEL_PADDING - text_width(theme.fonts.small, "50%"), pushed.x);
+    CHECK(pushed.x + pushed.width + PANEL_PADDING <= percent_area(&theme, "50%").x);
 }
 
 static void the_clock_outranks_a_play_icon_that_would_reach_it(void)
@@ -510,8 +545,7 @@ static void a_locked_player_shows_a_padlock(void)
     Rect body = {lock.x, lock.y + lock.height - 2, lock.width, 1};
     CHECK(ui_test_area_has_only(&locked, body, theme.colors.header_text));
     state.bluetooth = STATUS_BLUETOOTH_ON;
-    CHECK(status_bar_item_area(&theme, &state, STATUS_BAR_LOCK).x >
-          status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH).x);
+    CHECK(lock.x + lock.width <= status_bar_item_area(&theme, &state, STATUS_BAR_BLUETOOTH).x);
 }
 
 static void volume_draws_a_speaker_and_the_player_units_when_enabled(void)
@@ -529,7 +563,8 @@ static void a_queue_position_ends_at_the_right_group(void)
     Canvas canvas = draw_panel(&theme, state);
     Rect position = status_bar_item_area(&theme, &state, STATUS_BAR_POSITION);
     CHECK_EQUAL(PANEL_WIDTH - PANEL_PADDING / 2, position.x + position.width + PANEL_PADDING / 2);
-    CHECK(ui_test_area_has_color(&canvas, position, theme.colors.header_text));
+    CHECK(ui_test_area_has_color(&canvas, column_of(position), secondary(&theme)));
+    CHECK(!ui_test_area_has_color(&canvas, column_of(position), theme.colors.header_text));
 }
 
 static void a_segmented_battery_has_gaps_between_five_green_bars(void)
@@ -600,7 +635,7 @@ int main(void)
         TEST_CASE(a_screen_can_hide_the_charging_bolt),
         TEST_CASE(the_battery_ends_at_the_right_padding_and_fits_the_narrowest_status_band),
         TEST_CASE(the_icons_centre_on_the_battery_line_in_both_orientations),
-        TEST_CASE(playing_bars_leave_bluetooth_and_lock_at_the_left),
+        TEST_CASE(playing_bars_and_bluetooth_share_the_right_with_lock_at_the_left),
         TEST_CASE(the_battery_body_frames_the_icon_size_and_is_thirteen_eighths_as_wide),
         TEST_CASE(a_full_battery_keeps_a_two_pixel_outline_and_a_one_pixel_gap_before_the_fill),
         TEST_CASE(the_fill_follows_the_charge),
@@ -617,12 +652,13 @@ int main(void)
         TEST_CASE(a_charged_battery_shows_a_dark_bolt_on_its_full_fill),
         TEST_CASE(the_outline_stays_unbroken_around_the_bolt_while_charging_or_charged),
         TEST_CASE(the_tip_stays_a_plain_nub_on_usb_power),
+        TEST_CASE(the_battery_leaves_what_lies_beneath_its_empty_part),
         TEST_CASE(the_percentage_is_hidden_unless_the_app_passes_it),
         TEST_CASE(a_shown_percentage_sits_left_of_the_battery_level_with_its_body),
         TEST_CASE(a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power),
         TEST_CASE(the_clock_is_hidden_unless_the_app_passes_it),
-        TEST_CASE(a_shown_clock_sits_left_of_the_battery_in_the_header_text),
-        TEST_CASE(a_shown_percentage_pushes_the_clock_further_left),
+        TEST_CASE(a_shown_clock_sits_left_of_the_battery_in_the_secondary_tone),
+        TEST_CASE(a_shown_percentage_pushes_the_clock_a_full_padding_further_left),
         TEST_CASE(the_clock_outranks_a_play_icon_that_would_reach_it),
         TEST_CASE(without_a_battery_reading_the_clock_ends_at_the_right_padding),
         TEST_CASE(an_unknown_battery_draws_no_battery),

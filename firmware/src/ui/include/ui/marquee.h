@@ -5,7 +5,7 @@
 #include "gfx/rect.h"
 
 enum {
-    MARQUEE_STEP_MS = 100
+    MARQUEE_STEP_MS = 40
 };
 
 #define MARQUEE_STILL UINT32_MAX

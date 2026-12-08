@@ -427,6 +427,25 @@ class Dmac(RegisterFile):
         super().__init__()
         self.machine = machine
         self._pushed_pixels = 0
+        self.push_ns_per_pixel = 0
+        self.busy_until = 0
+
+    WAIT_FOR_EVENT = b"\x20\xbf"
+    PUSH_WAIT_SEARCH_BYTES = 0x400
+
+    def model_push_time(self, ns_per_pixel):
+        machine = self.machine
+        if ns_per_pixel and not self.push_ns_per_pixel:
+            start = machine.symbols["hal_display_write"]
+            code = machine.read_memory(start, self.PUSH_WAIT_SEARCH_BYTES)
+            for offset in range(0, len(code) - 1, 2):
+                if code[offset:offset + 2] == self.WAIT_FOR_EVENT:
+                    machine.skip_at(start + offset)
+        self.push_ns_per_pixel = ns_per_pixel
+        self.busy_until = 0
+        panel = getattr(self.machine, "panel", None)
+        if panel is not None and panel._native_ptr is not None:
+            panel._native_lib.emu_panel_set_push_ns(panel._native_ptr, ns_per_pixel)
 
     @property
     def pushed_pixels(self):
@@ -442,13 +461,19 @@ class Dmac(RegisterFile):
     def read_word(self, offset):
         if offset == self.COMP_TYPE:
             return 0x44571110
+        if offset == self.CHANNEL_ENABLE and self.machine.cycles() < self.busy_until:
+            return super().read_word(offset) | self.PUSH_BIT
         return super().read_word(offset)
 
     def write_word(self, offset, value):
         super().write_word(offset, value)
         if offset == self.CHANNEL_ENABLE and value & (self.PUSH_BIT << 8) and value & self.PUSH_BIT:
             super().write_word(offset, value & ~self.PUSH_BIT)
+            before = self._pushed_pixels
             self.push()
+            pixels = self._pushed_pixels - before
+            self.busy_until = (self.machine.cycles() +
+                               pixels * self.push_ns_per_pixel * self.machine.core_hz // 10 ** 9)
 
     def push(self):
         item = super().read_word(0x10)

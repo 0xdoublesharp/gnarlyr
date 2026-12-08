@@ -499,7 +499,11 @@ static void draw_frame_view(void *context, Canvas *canvas)
 static void copy_rows(void *context, Rect area, const Color *pixels)
 {
     Color *frame = context;
-    memcpy(frame + area.y * area.width, pixels, (size_t)(area.width * area.height) * sizeof(Color));
+    int stride = playback_theme.metrics.screen_width;
+    for (int row = 0; row < area.height; row++) {
+        memcpy(frame + (area.y + row) * stride + area.x, pixels + row * area.width,
+               (size_t)area.width * sizeof(Color));
+    }
 }
 
 static void render_rows(Color *frame, Rect area)
@@ -557,7 +561,10 @@ static void check_band_case(BandCase band, bool art)
     marquee_watch_start();
     for (int at = 0; at < MARQUEE_BAND_COUNT; at++) {
         if ((band.bands & 1u << at) && rows[at].height > 0) {
-            render_rows(band_frame, (Rect){0, rows[at].y, screen.width, rows[at].height});
+            Rect patch = at == MARQUEE_BAND_TEXT
+                             ? rect_intersection(screen, rows[at])
+                             : (Rect){0, rows[at].y, screen.width, rows[at].height};
+            render_rows(band_frame, patch);
         }
     }
     size_t bytes = (size_t)(screen.width * screen.height) * sizeof(Color);
@@ -696,6 +703,69 @@ static void queue_position_yields_to_long_times_in_portrait(void)
     CHECK_EQUAL(portrait, rows_drawn_at(1800000000u, 1000).times);
 }
 
+static Color place_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+
+static int place_gap(uint32_t position_ms)
+{
+    NowPlayingFrame frame = now_playing_frame(&playback_theme, false);
+    int width = playback_theme.metrics.screen_width;
+    rows_drawn_at(position_ms, 1000);
+    memcpy(place_pixels, playback_pixels, sizeof place_pixels);
+    uint16_t total = playback_view.status.place.total;
+    playback_view.status.place.total = 0;
+    rows_drawn_at(position_ms, 1000);
+    playback_view.status.place.total = total;
+    int left = width;
+    int right = -1;
+    for (int y = frame.times.y; y < frame.times.y + frame.times.height; y++) {
+        for (int x = 0; x < width; x++) {
+            if (place_pixels[y * width + x] != playback_pixels[y * width + x]) {
+                left = x < left ? x : left;
+                right = x > right ? x : right;
+            }
+        }
+    }
+    if (right < 0) {
+        return -1;
+    }
+    int gap = width;
+    Color background = playback_theme.colors.background;
+    for (int y = frame.times.y; y < frame.times.y + frame.times.height; y++) {
+        for (int x = 0; x < width; x++) {
+            if (playback_pixels[y * width + x] != background) {
+                int distance = x < left ? left - x - 1 : x > right ? x - right - 1 : 0;
+                gap = distance < gap ? distance : gap;
+            }
+        }
+    }
+    return gap;
+}
+
+static void the_queue_position_keeps_a_padding_from_the_times(void)
+{
+    static const uint32_t DURATIONS[] = {60000u, 600000u, 3600000u, 36000000u, 360000000u};
+    static const uint16_t TOTALS[] = {9, 12, 88, 99, 123, 888, 999, 1234, 8888, 9999, 12345, 65535};
+    int shown = 0;
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start_passive_view();
+            default_theme_set_text_size(&playback_theme, (TextSize)size);
+            default_theme_set_orientation(&playback_theme, (Orientation)orientation);
+            for (int length = 0; length < 5; length++) {
+                for (int count = 0; count < 12; count++) {
+                    playback_view.status.duration_ms = DURATIONS[length];
+                    playback_view.status.place =
+                        (PlayQueuePlace){.number = TOTALS[count], .total = TOTALS[count]};
+                    int gap = place_gap(DURATIONS[length] / 3);
+                    shown += gap >= 0;
+                    CHECK(gap < 0 || gap >= playback_theme.metrics.padding - 2);
+                }
+            }
+        }
+    }
+    CHECK(shown > 0);
+}
+
 static void volume_and_preview_temporarily_hide_the_queue_position(void)
 {
     start_preview_view(ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
@@ -831,14 +901,37 @@ static void scrubbing_an_unknown_length_says_so(void)
 
 static CoverCache artwork_cache;
 
-static void artwork_has_a_larger_primary_surface_in_every_text_size_and_orientation(void)
+static void load_artwork(void)
 {
-    Color artwork = COLOR_RGB(240, 160, 40);
     for (size_t index = 0; index < COVER_FULL_PIXELS; index++) {
-        artwork_cache.full[index] = artwork;
+        artwork_cache.full[index] = COLOR_RGB(240, 160, 40);
     }
+    artwork_cache.full[0] = COLOR_RGB(0, 0, 0);
+    artwork_cache.full[1] = COLOR_RGB(255, 0, 0);
+    artwork_cache.full[COVER_FULL_SIZE] = COLOR_RGB(0, 255, 0);
+    artwork_cache.full[COVER_FULL_SIZE + 1] = COLOR_RGB(0, 0, 255);
+    artwork_cache.full[COVER_FULL_SIZE - 1] = COLOR_RGB(255, 255, 0);
+    artwork_cache.full[COVER_FULL_PIXELS - COVER_FULL_SIZE] = COLOR_RGB(255, 0, 255);
+    artwork_cache.full[COVER_FULL_PIXELS - 1] = COLOR_RGB(0, 255, 255);
     artwork_cache.full_state = COVER_LOADED;
-    for (int orientation = 0; orientation < 2; orientation++) {
+}
+
+static void check_artwork_corners(const Canvas *canvas, Rect art)
+{
+    int right = art.x + art.width - 1;
+    int bottom = art.y + art.height - 1;
+    CHECK_EQUAL(art.width, art.height);
+    CHECK_EQUAL(COLOR_RGB(0, 0, 0), canvas_pixel_at(canvas, art.x, art.y));
+    CHECK_EQUAL(COLOR_RGB(255, 255, 0), canvas_pixel_at(canvas, right, art.y));
+    CHECK_EQUAL(COLOR_RGB(255, 0, 255), canvas_pixel_at(canvas, art.x, bottom));
+    CHECK_EQUAL(COLOR_RGB(0, 255, 255), canvas_pixel_at(canvas, right, bottom));
+}
+
+static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
+{
+    load_artwork();
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
+         orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             start_passive_view();
             default_theme_set_text_size(&playback_theme, (TextSize)size);
@@ -850,10 +943,15 @@ static void artwork_has_a_larger_primary_surface_in_every_text_size_and_orientat
                                                     playback_theme.metrics.screen_height});
             playback_view.screen.draw(&playback_view, &canvas);
             Rect art = now_playing_frame(&playback_theme, false).art;
-            CHECK(art.width >= COVER_FULL_SIZE);
-            int x = art.x + art.width - 4;
-            int y = art.y + art.height / 2;
-            CHECK_EQUAL(artwork, playback_pixels[y * playback_theme.metrics.screen_width + x]);
+            check_artwork_corners(&canvas, art);
+            Color interior = COLOR_RGB(0, 0, 255);
+            if (orientation == ORIENTATION_PORTRAIT) {
+                CHECK(art.width > COVER_FULL_SIZE);
+                interior = size == TEXT_SIZE_LARGE ? COLOR_RGB(56, 56, 80) : COLOR_RGB(48, 56, 32);
+            } else {
+                CHECK_EQUAL(COVER_FULL_SIZE, art.width);
+            }
+            CHECK_EQUAL(interior, canvas_pixel_at(&canvas, art.x + 1, art.y + 1));
         }
     }
 }
@@ -960,7 +1058,7 @@ int main(void)
         TEST_CASE(now_playing_keeps_the_status_band_on_its_header_palette),
         TEST_CASE(classic_status_icons_keep_their_header_background),
         TEST_CASE(ab_hints_fit_every_text_size_and_orientation),
-        TEST_CASE(artwork_has_a_larger_primary_surface_in_every_text_size_and_orientation),
+        TEST_CASE(artwork_stays_square_and_blends_both_axes_only_when_enlarged),
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),
@@ -991,6 +1089,7 @@ int main(void)
         TEST_CASE(the_preview_wins_over_the_volume_bar),
         TEST_CASE(queue_position_yields_to_long_times_in_portrait),
         TEST_CASE(volume_and_preview_temporarily_hide_the_queue_position),
+        TEST_CASE(the_queue_position_keeps_a_padding_from_the_times),
         TEST_CASE(tape_and_a_b_status_keep_the_playback_modes_visible),
         TEST_CASE(lyrics_cue_yields_to_the_global_menu_hold_action),
         TEST_CASE(the_preview_is_drawn_in_every_text_size_and_orientation),

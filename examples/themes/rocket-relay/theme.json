@@ -1,0 +1,148 @@
+{
+  "id": "34b472cd-30b7-5dc7-807d-a88e4eaca566",
+  "name": "Rocket Relay",
+  "author": "Doublesharp originals",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#f1e5c8",
+    "text": "#30251f",
+    "text_secondary": "#59392e",
+    "text_tertiary": "#59392e",
+    "selection_background": "#b23426",
+    "selection_top": "#b45c38",
+    "selection_shine": "#b45c38",
+    "selection_text": "#fbebd1",
+    "header_background": "#352924",
+    "header_top": "#a62d22",
+    "header_text": "#fbebd1",
+    "divider": "#b45c38",
+    "scrollbar_thumb": "#95261d",
+    "danger": "#95261d",
+    "success": "#69957a",
+    "chevron": "#59392e",
+    "accent": "#95261d",
+    "accent_alt": "#b45c38",
+    "backdrop_top": "#f1e5c8",
+    "backdrop_bottom": "#e8d2af"
+  },
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 57
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 23
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 0
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 8
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 15
+    }
+  ],
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

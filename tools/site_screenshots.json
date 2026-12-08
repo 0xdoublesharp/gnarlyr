@@ -7,36 +7,54 @@
   "demo": {
     "tracks": [
       {
-        "title": "Priceless 2023",
-        "artist": "Bodhi McBoatface",
-        "album": "Priceless 2023",
         "seconds": 30,
         "album_index": 0,
         "track_index": 0
       },
       {
-        "title": "First Light",
-        "artist": "Cedar & Sky",
-        "album": "Long Way Home",
         "seconds": 30,
         "album_index": 1,
         "track_index": 0
       },
       {
-        "title": "Night Drive",
-        "artist": "Cedar & Sky",
-        "album": "Daybreak",
         "seconds": 30,
-        "album_index": 10,
+        "album_index": 2,
         "track_index": 0
       },
       {
-        "title": "Soft Focus",
-        "artist": "Cedar & Sky",
-        "album": "Daybreak",
         "seconds": 30,
-        "album_index": 10,
-        "track_index": 1
+        "album_index": 3,
+        "track_index": 0
+      },
+      {
+        "seconds": 30,
+        "album_index": 4,
+        "track_index": 0
+      },
+      {
+        "seconds": 30,
+        "album_index": 5,
+        "track_index": 0
+      },
+      {
+        "seconds": 30,
+        "album_index": 6,
+        "track_index": 0
+      },
+      {
+        "seconds": 30,
+        "album_index": 7,
+        "track_index": 0
+      },
+      {
+        "seconds": 30,
+        "album_index": 8,
+        "track_index": 0
+      },
+      {
+        "seconds": 30,
+        "album_index": 9,
+        "track_index": 0
       }
     ],
     "lyrics": "[00:00.00]A new day begins\n[00:03.00]Take the long way home\n[00:10.00]One more song\n",
@@ -57,7 +75,8 @@
       "name": "home",
       "file": "home.png",
       "expected_title": "Home",
-      "keys": []
+      "keys": [],
+      "frames": 625
     },
     {
       "name": "cover-flow",
@@ -66,7 +85,14 @@
       "keys": [
         "play",
         "down",
-        "play"
+        "down",
+        "down",
+        "down",
+        "down",
+        "play",
+        "down",
+        "down",
+        "down"
       ]
     },
     {
@@ -75,8 +101,6 @@
       "expected_title": "Folders",
       "keys": [
         "play",
-        "down",
-        "down",
         "down",
         "down",
         "down",
@@ -91,6 +115,17 @@
       "expected_title": "Search",
       "keys": [
         "play",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
         "play"
       ]
     },
@@ -152,7 +187,6 @@
         "down",
         "play",
         "menu",
-        "up",
         "play"
       ]
     },
@@ -509,7 +543,8 @@
           "STR_CLOCK": "Reloj",
           "STR_LISTENING_STATS": "Estadísticas"
         }
-      }
+      },
+      "frames": 900
     },
     {
       "name": "home-fr",
@@ -542,7 +577,8 @@
           "STR_CLOCK": "Horloge",
           "STR_LISTENING_STATS": "Statistiques"
         }
-      }
+      },
+      "frames": 1175
     },
     {
       "name": "home-de",
@@ -575,7 +611,8 @@
           "STR_CLOCK": "Uhr",
           "STR_LISTENING_STATS": "Hörstatistik"
         }
-      }
+      },
+      "frames": 1450
     },
     {
       "name": "home-ru",
@@ -608,7 +645,8 @@
           "STR_CLOCK": "Часы",
           "STR_LISTENING_STATS": "Статистика"
         }
-      }
+      },
+      "frames": 1725
     },
     {
       "name": "tape-length",
@@ -643,13 +681,9 @@
         "down",
         "down",
         "down",
+        "down",
         "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
+        "up",
         "play",
         "play"
       ]
@@ -1094,12 +1128,12 @@
     {
       "name": "artist-albums",
       "file": "artist-albums.png",
-      "expected_title": "Cedar & Sky",
+      "expected_title": "Pacaya",
       "keys": [
         "play",
         "down",
-        "down",
         "play",
+        "down",
         "down",
         "play"
       ]
@@ -1184,113 +1218,93 @@
       "file": "now-playing-cassette.png",
       "expected_title": "Now Playing",
       "keys": [
+        "play",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "play",
+        "play",
+        "menu",
         "up",
         "play",
         "down",
-        "down",
         "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "play",
-        "down",
-        "play",
-        "back:long",
-        "down",
-        "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "play",
-        "down",
-        "down",
-        "play"
-      ]
+        "back"
+      ],
+      "frames": 420,
+      "animation_frames": 15
     },
     {
       "name": "now-playing-vu",
       "file": "now-playing-vu.png",
       "expected_title": "Now Playing",
       "keys": [
+        "play",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "play",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "play",
+        "menu",
         "up",
         "play",
         "down",
         "down",
         "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "play",
-        "down",
-        "down",
-        "play",
-        "back:long",
-        "down",
-        "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "play",
-        "down",
-        "down",
-        "play"
+        "back",
+        "down:held",
+        "down:held"
       ],
-      "frames": 1600
+      "frames": 1100,
+      "animation_frames": 30
     },
     {
       "name": "now-playing-spectrum",
       "file": "now-playing-spectrum.png",
       "expected_title": "Now Playing",
       "keys": [
+        "play",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "play",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "play",
+        "menu",
         "up",
         "play",
-        "down",
-        "down",
+        "up",
         "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "play",
-        "down",
-        "down",
-        "down",
-        "play",
-        "back:long",
-        "down",
-        "play",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "down",
-        "play",
-        "down",
-        "down",
-        "play"
+        "back",
+        "down:held",
+        "down:held"
       ],
-      "frames": 1600
+      "frames": 1100,
+      "animation_frames": 30
     },
     {
       "name": "theme-pocket-scope",
@@ -1311,7 +1325,8 @@
         "play",
         "back:long",
         "down"
-      ]
+      ],
+      "frames": 1450
     },
     {
       "name": "theme-pocket-scope-now-playing",
@@ -1341,6 +1356,10 @@
         "down",
         "down",
         "play",
+        "down",
+        "down",
+        "down",
+        "down",
         "down",
         "down",
         "play"
@@ -1385,7 +1404,8 @@
         "up",
         "up",
         "play",
-        "up",
+        "down",
+        "down",
         "play",
         "down",
         "play",
@@ -1395,7 +1415,8 @@
       "size": [
         222,
         480
-      ]
+      ],
+      "frames": 1450
     },
     {
       "name": "theme-picker-packs",
@@ -1434,7 +1455,8 @@
         "play",
         "back:long",
         "down"
-      ]
+      ],
+      "frames": 625
     },
     {
       "name": "theme-desktop-98-now-playing",
@@ -1464,8 +1486,6 @@
         "down",
         "down",
         "play",
-        "down",
-        "down",
         "play"
       ]
     },
@@ -1508,7 +1528,8 @@
         "up",
         "up",
         "play",
-        "up",
+        "down",
+        "down",
         "play",
         "down",
         "play",
@@ -1518,7 +1539,8 @@
       "size": [
         222,
         480
-      ]
+      ],
+      "frames": 625
     },
     {
       "name": "theme-vice-86",
@@ -1539,7 +1561,8 @@
         "play",
         "back:long",
         "down"
-      ]
+      ],
+      "frames": 1175
     },
     {
       "name": "theme-vice-86-now-playing",
@@ -1569,6 +1592,8 @@
         "down",
         "down",
         "play",
+        "down",
+        "down",
         "down",
         "down",
         "play"
@@ -1624,7 +1649,8 @@
       "size": [
         222,
         480
-      ]
+      ],
+      "frames": 1175
     },
     {
       "name": "usb-storage-overview",
@@ -1659,7 +1685,7 @@
     {
       "name": "track-actions",
       "file": "track-actions.png",
-      "expected_title": "First Light",
+      "expected_title": "A Delicate Dare",
       "keys": [
         "play",
         "down",
@@ -1690,6 +1716,11 @@
         "play",
         "down",
         "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
         "play",
         "back:long",
         "up",
@@ -1697,6 +1728,9 @@
         "down",
         "down",
         "play",
+        "down",
+        "down",
+        "down",
         "down",
         "play",
         "down",
@@ -1725,6 +1759,11 @@
         "play",
         "down",
         "down",
+        "down",
+        "down",
+        "down",
+        "down",
+        "down",
         "play",
         "back:long",
         "up",
@@ -1732,6 +1771,9 @@
         "down",
         "down",
         "play",
+        "down",
+        "down",
+        "down",
         "down",
         "play",
         "down",
@@ -1759,12 +1801,8 @@
         "down",
         "down",
         "play",
-        "down",
-        "down",
         "play",
         "menu",
-        "up",
-        "up",
         "up",
         "play"
       ]
@@ -1787,6 +1825,9 @@
         "down",
         "play",
         "menu",
+        "down",
+        "down",
+        "down",
         "down",
         "down",
         "down",

@@ -117,19 +117,32 @@ class EchoImageTest(EchoImageHarness):
         from echo_emulator.playback import Rig
         data, _ = signal(2822400, frames=88200)
         volume = Fat32Volume()
-        volume.add_file("Native.dff", dff(data, 2822400))
+        volume.add_file("A.wav", self.tagged_wav("A", "Album", 44100, 30, 4000))
+        volume.add_file("B.dff", dff(data, 2822400))
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=volume, module_elfs=self.module_elfs)
         program = self.elf.with_name("core1_dsd.bin").read_bytes()
         bridge = Core1Bridge(rig.audio, {CORE1_DSD: program}, instructions_per_us=100)
         effects = [0]
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: effects[0])
-        frames = self.capture_output(rig, 9000)
+        stops = rig.machine.trace("dac_path_stop")
         rig.open_songs()
-        started = rig.play_song(1)
+        rig.play_song(1)
+        self.assertEqual(44100, rig.audio.rate)
+        captures = []
+
+        def capture_dop():
+            if not captures:
+                captures.append(self.capture_output(rig, 9000))
+
+        rig.machine.hook_symbol("dac_path_start", capture_dop)
+        started = rig.skip("next")
         self.assertIsNotNone(rig.first_audio_after(started))
         rig.run_for(120)
         self.assertEqual(176400, rig.audio.rate)
+        self.assertEqual(1, len(stops))
+        self.assertEqual(1, len(captures))
+        frames = captures[0]
         self.assertEqual(9000, len(frames))
         order = bytes(int(f"{value:08b}"[::-1], 2) for value in range(256))
         for channel in (0, 1):
@@ -141,6 +154,7 @@ class EchoImageTest(EchoImageHarness):
         effects[0] = 1
         rig.run_for(600)
         self.assertEqual(88200, rig.audio.rate)
+        self.assertEqual(2, len(stops))
         self.assertEqual([CORE1_DSD], bridge.started)
         self.assert_healthy(rig.session)
 

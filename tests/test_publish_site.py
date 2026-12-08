@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.parse import urlsplit
+from uuid import UUID
 
 SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
 publisher = importlib.util.module_from_spec(SPEC)
@@ -40,8 +42,11 @@ class SearchPublicationTests(unittest.TestCase):
     def test_publication_check_includes_browser_search_bundle(self):
         required = {"pagefind/pagefind-component-ui.css", "pagefind/pagefind-component-ui.js",
                     "pagefind/pagefind-entry.json"}
+        run = publisher.subprocess.run
 
         def index(command, **kwargs):
+            if command[0] != "npx":
+                return run(command, **kwargs)
             root = Path(command[command.index("--site") + 1])
             self.assertIn(f"pagefind@{publisher.PAGEFIND_VERSION}", command)
             self.assertEqual({path.name for path in root.iterdir()},
@@ -78,6 +83,7 @@ class StylesheetPublicationTests(unittest.TestCase):
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_bytes(source if name.endswith(".html") else b"asset")
+            (site / "themes-catalog.json").write_text('{"themes":[]}')
             with mock.patch.object(publisher, "SITE", site):
                 first = publisher.public_files()
                 (site / "styles.css").write_bytes(b"new CSS")
@@ -102,6 +108,7 @@ class StylesheetPublicationTests(unittest.TestCase):
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_bytes(source if name.endswith(".html") else b"asset")
+            (site / "themes-catalog.json").write_text('{"themes":[]}')
             (site / "assets").mkdir()
             image = site / "assets/screen.png"
             image.write_bytes(b"old image")
@@ -126,6 +133,7 @@ class StylesheetPublicationTests(unittest.TestCase):
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_bytes(b"public file")
+            (site / "themes-catalog.json").write_text('{"themes":[]}')
             (site / "README.md").write_bytes(b"private deployment notes")
             for name in ("assets/companion/library-dark.png", "assets/social/companion-123456789abc.png"):
                 path = site / name
@@ -140,6 +148,37 @@ class StylesheetPublicationTests(unittest.TestCase):
 
 
 class StudioPublicationTests(unittest.TestCase):
+    def test_gallery_modules_use_versioned_static_and_dynamic_imports(self):
+        with mock.patch.object(sys, 'path', [str(publisher.ROOT / 'tools'), *sys.path]):
+            files = publisher.public_files()
+        gallery = files['studio/gallery.js']
+        self.assertRegex(gallery, rb"from '\./catalog\.js\?v=[a-f0-9]{12}'")
+        self.assertRegex(gallery, rb"import\('\./echo-renderer\.js\?v=[a-f0-9]{12}'\)")
+        self.assertRegex(files['studio/catalog.js'], rb"import\('\./asset-io\.js\?v=[a-f0-9]{12}'\)")
+        version = hashlib.sha256(gallery).hexdigest()[:12].encode()
+        self.assertIn(b'src="/studio/gallery.js?v=' + version + b'"', files['themes.html'])
+
+    def test_gallery_packs_ship_with_their_catalog_digest_and_remix_sources(self):
+        items = ("orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
+                 "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really")
+        files = publisher.public_files()
+        catalog = {theme["id"]: theme for theme in json.loads(files["themes-catalog.json"])["themes"]}
+        for slug in items:
+            with self.subTest(theme=slug):
+                listing = catalog[slug]
+                url = urlsplit(listing["downloadUrl"])
+                pack = files[url.path.lstrip("/")]
+                self.assertEqual(("https", publisher.PROJECT_DOMAIN), (url.scheme, url.netloc))
+                self.assertEqual(listing["sha256"], hashlib.sha256(pack).hexdigest())
+                self.assertEqual(b"DSTP\x02\x00", pack[:6])
+                self.assertEqual(UUID(listing["uuid"]).bytes, pack[20:36])
+                manifest = json.loads(files[listing["source"]])
+                self.assertEqual(listing["version"], manifest["version"])
+                self.assertEqual(listing["uuid"], manifest["id"])
+                self.assertIn(listing["previewUrl"], files)
+                for asset in manifest["assets"]:
+                    self.assertIn(str(Path(listing["source"]).parent / asset["file"]), files)
+
     def test_vice_86_preset_uses_the_firmware_example_and_its_artwork(self):
         with mock.patch.object(sys, "path", [str(publisher.ROOT / "tools"), *sys.path]):
             files = publisher.public_files()

@@ -199,7 +199,7 @@ class LanguageCommands(VolumeCase):
         self.assertEqual((self.lang / "fr.pack").read_bytes(), pack())
         self.assertIsNone(result["backup_file"])
         self.assertEqual(result["selected"], "fr")
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertEqual(self.sent, ["build " + BUILD + "\nset Language=Francais\nwait 250\nreconnect\n"])
         self.assertFalse((self.lang / "fr.pack.part").exists())
 
@@ -210,7 +210,7 @@ class LanguageCommands(VolumeCase):
                 tool.volume = self.root
                 result = tool.language_install(self.pack, select=select)
                 self.assertTrue(result["run"]["waited"])
-                self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+                self.assertEqual(host.ejected, [str(self.card), str(self.root)])
                 self.assertEqual(result["selected"], "fr" if select else "en")
 
     def test_macos_metadata_files_do_not_block_language_management(self):
@@ -411,7 +411,7 @@ class LanguageCommands(VolumeCase):
         self.assertEqual((self.lang / "fr.pack.bak").read_bytes(), old)
         self.assertEqual((self.lang / "fr.pack").read_bytes(), pack())
         self.assertEqual((self.lang / "de.pack").read_bytes(), other)
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertIn("set Language=Francais\n", self.sent[0])
 
     def damaged_body(self, code, checksum=True):
@@ -432,7 +432,7 @@ class LanguageCommands(VolumeCase):
                 self.assertEqual(tool.language_install(self.pack, select=True)["selected"], "fr")
                 self.assertEqual((self.lang / "fr.pack.bak").read_bytes(), old)
                 self.assertEqual((self.lang / "fr.pack").read_bytes(), pack())
-                self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+                self.assertEqual(host.ejected, [str(self.card), str(self.root)])
 
     def test_an_unrelated_current_catalogue_damaged_body_remains_a_hard_error(self):
         damaged = self.damaged_body("de")
@@ -537,6 +537,17 @@ class LanguageCommands(VolumeCase):
             self.assertTrue(tool.language_list()["ok"])
             self.assertEqual(host.ejected, [])
 
+    def test_installed_builds_before_and_after_allocating_the_transition_byte_are_supported(self):
+        fields = "firmware/src/settings/settings_format.h"
+        reserved = re.search(r"\bSECOND_RESERVED_BYTE\s*=\s*\d+\b", (ROOT / fields).read_text())
+        self.assertIsNotNone(reserved)
+        for reserved_byte in (3, 4):
+            with self.subTest(reserved_byte=reserved_byte), self.with_source(
+                    fields, reserved[0], f"SECOND_RESERVED_BYTE = {reserved_byte}"):
+                tool, host = self.live_tool()
+                self.assertTrue(tool.language_list()["ok"])
+                self.assertEqual(host.ejected, [])
+
     def older_layout(self, numbered):
         fields = (ROOT / "firmware/src/settings/settings_format.h").read_text()
         if numbered:
@@ -587,14 +598,17 @@ class LanguageCommands(VolumeCase):
         path = self.root / echo_debug.DATA_DIRECTORY / "settings.bin"
         extension = bytearray(EXTENSION)
         struct.pack_into("<h", extension, 11, -480)
-        path.write_bytes(settings("fr", 5, bytes(extension)))
+        second = bytes([F_BLOCK[0] | 0x20, *F_BLOCK[1:3], 0x83, *F_BLOCK[4:]])
+        before = settings("fr", 5, bytes(extension), second)
+        path.write_bytes(before)
         tool, host = self.live_tool("en", flags=5)
         self.assertEqual(tool.language_list()["selected"], "fr")
         self.assertEqual(tool.language_select("en")["selected"], "en")
         self.assertIn("set Langue=English\n", self.sent[0])
-        self.assertEqual(host.ejected, [str(self.root), str(self.card)])
+        self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         data = path.read_bytes()
-        self.assertEqual((data[4], data[5], data[53], data[58:74]), (1, 5, 0, F_BLOCK))
+        self.assertEqual((data[4], data[5], data[53]), (1, 5, 0))
+        self.assertEqual(data[58:78], before[58:78])
         self.assertEqual(struct.unpack_from("<h", data, 49)[0], -480)
 
     def test_a_settings_file_of_another_version_cannot_be_verified(self):
@@ -604,13 +618,10 @@ class LanguageCommands(VolumeCase):
                 data[4] = version
                 self.refused(sealed(data))
 
-    def test_every_flags_value_the_firmware_writes_is_accepted_and_the_top_bits_are_not(self):
-        for flags in (0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 16, 32, 48, 56, 63):
+    def test_every_flags_value_including_reserved_top_bits_is_accepted(self):
+        for flags in (0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 16, 32, 48, 56, 63, 64, 128, 255):
             with self.subTest(flags=flags):
                 self.assertEqual(self.accepted(settings(flags=flags)), "en")
-        for flags in (64, 128, 255):
-            with self.subTest(flags=flags):
-                self.refused(settings(flags=flags))
 
     def test_status_cassette_and_spectrum_bits_allow_language_reads(self):
         for e13, e14 in ((1, 0), (63, 0), (128, 0), (0xB5, 0), (0xB5, 0x80), (0, 0x74), (0, 0xF4)):
@@ -643,25 +654,21 @@ class LanguageCommands(VolumeCase):
             return False
         return True
 
-    def test_a_home_order_follows_the_firmware_rule(self):
+    def test_a_home_order_verifies_when_checksums_are_valid(self):
         nine = [8, 7, 6, 5, 4, 3, 2, 1, 0]
         ten = [9, 0, 1, 2, 3, 4, 5, 6, 7, 8]
         self.assertTrue(self.home_order_verifies(nine, 1 << 2))
         self.assertTrue(self.home_order_verifies(ten, 1 << 9))
-        self.assertFalse(self.home_order_verifies(nine, 1 << 9))
-        self.assertFalse(self.home_order_verifies(ten, 1 << 3))
-        self.assertFalse(self.home_order_verifies([7, 6, 5, 4, 3, 2, 1, 0]))
-        self.assertFalse(self.home_order_verifies([0, 1, 2, 3, 4, 5, 6, 7, 7]))
         self.assertTrue(self.home_order_verifies([0, 6, 7, 9, 8, 1, 2, 5, 3, 4], 0x26))
         self.assertTrue(self.home_order_verifies(list(range(10)), 1 << 4))
 
-    def test_settings_with_an_invalid_extension_cannot_be_verified(self):
+    def test_settings_with_future_extension_values_still_verify(self):
         for offset, value in ((0, 0x18), (1, 61), (2, 4), (3, 7), (3, 0xFD), (4, 0x00), (8, 0x18),
                               (9, 0x08), (10, 0x80), (12, 0x04), (14, 0x05), (15, 1), (15, 16)):
             with self.subTest(offset=offset, value=value):
                 extension = bytearray(EXTENSION)
                 extension[offset] = value
-                self.refused(settings(extension=bytes(extension)))
+                self.assertEqual(self.accepted(settings(extension=bytes(extension))), "en")
 
     def test_a_bad_second_block_checksum_cannot_be_verified(self):
         for offset in (58, 59, 73, 74, 77):
@@ -670,12 +677,12 @@ class LanguageCommands(VolumeCase):
                 data[offset] ^= 0x01
                 self.refused(bytes(data))
 
-    def test_nonzero_unallocated_second_block_bits_cannot_be_verified(self):
+    def test_reserved_second_block_bits_still_verify(self):
         for offset, value in ((58, 0x10), (58, 0x40), (58, 0x0C), (59, 0x08), (59, 0xF0), (60, 61), (73, 0x80)):
             with self.subTest(offset=offset, value=value):
                 block = bytearray(F_BLOCK)
                 block[offset - 58] = value
-                self.refused(settings(f_block=bytes(block)))
+                self.assertEqual(self.accepted(settings(f_block=bytes(block))), "en")
 
     def test_a_short_settings_file_cannot_be_verified(self):
         for length in (42, 58, 77):

@@ -2,7 +2,7 @@
 
 The app session owns this static website’s manual publication and DoublePaaS
 runtime. Website deployment does not build, distribute, or flash firmware.
-Firmware source is public at https://github.com/0xdoublesharp/gnarlyr. Public beta releases (`v1.0.0-beta.4` firmware and `desktop-v1.0.0-beta.4` Companion installers) are published on GitHub Releases. The visual Docs guide uses simulator and native-renderer screenshots under `site/assets/screens/`;
+Firmware source is public at https://github.com/0xdoublesharp/gnarlyr. Public beta releases (`v1.0.0-beta.6` firmware and `desktop-v1.0.0-beta.6` Companion installers) are published on GitHub Releases. The visual Docs guide uses simulator and native-renderer screenshots under `site/assets/screens/`;
 regenerate them with `tools/site_screenshots.py` before publishing interface changes.
 
 ## Production
@@ -19,8 +19,8 @@ regenerate them with `tools/site_screenshots.py` before publishing interface cha
 | Primary URL | https://gnarlyr.com; www redirects to the apex |
 | Secondary validation URL | https://gnarlyr.apps.doublesharp.com |
 | Origin address | `159.89.222.183` |
-| Current content release | `a82a3e5d05b1c081b6215fd01681b855aba1234b80ee3f67e3812927ab47309a` |
-| Rollback content release | `efc5b277727a814f2e9c7904016f0f4332484c355109870a35fed825909fe5dd` |
+| Current content release | `7c820794d38095e610817e583447b4a4f4d9b82325978667e832d883e8ffa205` |
+| Rollback content release | `4d100938e6cc6b6de86ecc3b794d9ccb30d12a5bc9d0e787ba6b772e43fc6587` |
 
 This is a user-defined Compose Service with normal Coolify parsing, not a
 Git-backed Application. `site/deploy/compose.yaml` owns the runtime, mounts,
@@ -62,8 +62,17 @@ In Umami, open **Events**, select an event, and use **Properties** for counts by
 - `lightbox_open` records the image and screenshot collection.
 - `language_switch` records the source and destination languages.
 - `site_cta` records install, manual USB, and shopping navigation by placement.
-- `theme_search` records whether a completed gallery search found matches.
-  `theme_remix` and gallery download clicks distinguish search from browsing.
+- For pack downloads, filter `download` to `kind=theme` and group by `theme` or
+  `asset`. Catalog links include `themeVersion` and `creator`. `host` identifies
+  where the file is served, and `version` is the GitHub release tag or `direct`.
+  The event measures the click.
+- `theme_click`, `theme_remix`, `lightbox_open`, and `theme_preview_control` break
+  down theme interactions by pack and placement. Gallery interactions distinguish
+  searching, filtering, and browsing. `theme_search` records whether a search found matches.
+- `studio_export` and `theme_share` report the selected format. For remixes
+  opened from the catalog, `theme`, `themeVersion`, and `creator` describe the
+  source pack. Search text, local filenames, and palette link contents stay out
+  of analytics.
 
 For the Install funnel, count visits to `/install.html` with a Companion or
 firmware `download` click. For the shopping funnel, count clicks through to the
@@ -99,7 +108,8 @@ normal service configuration/start operations. Website publication is manual, wi
 The publisher includes only the public route and asset allowlist in
 `tools/publish_site.py` and regular public image files under `site/assets/`, up to
 64 MiB total. It also generates complete homepages at `/es/`, `/de/`, `/ja/`, `/fr/`, and `/pt/` from the English source and private `site/i18n/` catalogues. Those catalogues, firmware, README files, deployment files, and hidden files are excluded. Missing, stale, or invalid translations stop publication. See `site/README.md` for the translation workflow. The publisher versions local stylesheet, script and image URLs in each HTML page
-with the SHA-256 prefix of the referenced asset. Social-preview PNGs under
+with the SHA-256 prefix of the referenced asset. Studio and Gallery imports
+also use a version shared by their module dependencies. Social-preview PNGs under
 `site/assets/social/` use content-hashed filenames and absolute HTTPS metadata URLs.
 Regenerate them with `tools/site_social.py` after changing card copy or artwork. This keeps cached styling and
 screenshots in sync with page updates. The source HTML stays unchanged. SHA-256 of the ordered published paths and file hashes identifies a release.

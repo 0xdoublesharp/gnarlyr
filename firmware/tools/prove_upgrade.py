@@ -16,6 +16,15 @@ TRIAL_MAGIC = b"DSUT"
 TRIAL_RUNNING = 1
 TRIAL_ROLLED_BACK = 3
 TRIAL_LIMIT = 3
+SETTLE_MS = 20000
+PASS_MS = 1000
+DARK_MS = 6000
+POWER_HOLD_MS = 2600
+SWITCH_OFF_MS = 8000
+POWER_CUT_MS = 5000
+SESSION_MS = 40000
+EMPTY_BATTERY_ADC = 600
+LOW_MARGIN_ADC = 717
 
 
 def require(condition, message):
@@ -127,6 +136,12 @@ def has_trial(directory):
     return trial_install_name(directory) is not None
 
 
+def has_trial_rules(directory):
+    from echo_emulator.machine import load_symbols
+
+    return "usb_session_close_trial" in load_symbols(directory / "platform/device/echo_usb_overlay.elf")
+
+
 def forked(session):
     return SimpleNamespace(disk=copy.deepcopy(session.disk), layout=session.layout,
                            volume=session.volume, machine=session.machine)
@@ -189,12 +204,141 @@ def prove_confirm(state, new, newer):
     return verify_single_slot(session, "slot_2", "slot_1", newer, newer)
 
 
+def has_promotion_guard(directory):
+    from echo_emulator.machine import load_symbols
+
+    return any("trial_boot_module_unpowered" in load_symbols(module)
+               for module in image_artifacts.module_elfs(directory))
+
+
+def trial_start(state, new, vbus=False):
+    return candidate_session(new, reuse=forked(state), vbus=vbus)
+
+
+def kept_dark(session):
+    session.machine.stub_symbol("hal_display_set_power", lambda machine: 0)
+    return session
+
+
+def no_faults(session):
+    require(not session.machine.faults, f"Emulator failure: {session.machine.faults}")
+
+
+def record_after(session, expected, message):
+    no_faults(session)
+    require(trial_record(session) == (TRIAL_RUNNING, expected), message)
+
+
+def reach_power_cut(session, limit_ms):
+    machine = session.machine
+    reason = machine.run(until_ms=limit_ms)
+    require(reason != "system reset requested", "Trial image restarted instead of switching off")
+    require(reason == "firmware reached hal_power_off", "Trial image did not switch off")
+    machine.continue_past_stop()
+    require(machine.run(until_ms=machine.milliseconds() + POWER_CUT_MS)
+            == "firmware reached board_power_cut", "Power was not cut")
+
+
+def switch_off(session):
+    machine = session.machine
+    machine.power_key_released_at_ms = machine.milliseconds() + POWER_HOLD_MS
+    reach_power_cut(session, machine.milliseconds() + SWITCH_OFF_MS)
+    require(machine.milliseconds() < SETTLE_MS, "Switch-off came after the settle")
+
+
+def prove_switch_off(state, new):
+    lit = trial_start(state, new)
+    require(lit.run_to_home_screen() == "condition met", "Trial image did not boot")
+    switch_off(lit)
+    record_after(lit, 0, "A lit start switched off with Power kept its count")
+    dark = kept_dark(trial_start(state, new))
+    dark.machine.run(until_ms=DARK_MS)
+    switch_off(dark)
+    record_after(dark, 1, "A dark start switched off with Power lost its count")
+
+
+def prove_settle(state, new):
+    lit = trial_start(state, new)
+    lit.machine.run(until_ms=SETTLE_MS + PASS_MS)
+    record_after(lit, 0, "A lit start did not settle")
+    dark = kept_dark(trial_start(state, new))
+    dark.machine.run(until_ms=SETTLE_MS + PASS_MS)
+    record_after(dark, 1, "A dark start settled")
+
+
+def finish_session(session):
+    machine = session.machine
+    require(session.run_through_update_check(machine.milliseconds() + SESSION_MS)
+            == "reached usb_session_storage_changed", "Trial USB session did not finish")
+    machine.vbus = False
+    machine.continue_past_stop()
+
+
+def prove_sessions(state, new):
+    ejected = trial_start(state, new, vbus=True)
+    ejected.machine.host_ejects()
+    require(ejected.run_to_first_frame() == "condition met", "Trial image did not boot")
+    finish_session(ejected)
+    ejected.machine.run(until_ms=max(SETTLE_MS, ejected.machine.milliseconds()) + PASS_MS)
+    record_after(ejected, 0, "An ejected session kept its count")
+    pulled = trial_start(state, new)
+    pulled.machine.run(until_ms=SETTLE_MS + PASS_MS)
+    record_after(pulled, 0, "A lit start did not settle")
+    pulled.machine.vbus = True
+    finish_session(pulled)
+    pulled.machine.run(until_ms=pulled.machine.milliseconds() + PASS_MS)
+    record_after(pulled, 1, "A session ended by pulling the cable was not counted")
+
+
+def prove_promotion_waits(state, new):
+    session = trial_start(state, new, vbus=True)
+    session.machine.host_ejects()
+    session.machine.stub_symbol("msc_write_proven", lambda machine: 1)
+    require(session.run_to_first_frame() == "condition met", "Trial image did not boot")
+    require(session.run_through_update_check() == "reached usb_session_storage_changed",
+            "Trial USB session did not finish")
+    session.machine.vbus = False
+    session.machine.continue_past_stop()
+    session.machine.run(until_ms=session.machine.milliseconds() + PASS_MS)
+    no_faults(session)
+    require(not verify_permitted(session), "A promotion ran without the cable")
+    require(trial_record(session) is not None and trial_record(session)[0] == TRIAL_RUNNING,
+            "A promotion without the cable changed the trial record")
+    return True
+
+
+def prove_trial_rules(state, new):
+    prove_switch_off(state, new)
+    prove_settle(state, new)
+    prove_sessions(state, new)
+    return True
+
+
+def prove_rollback_waits(session, new, adc):
+    waiting = candidate_session(new, reuse=session)
+    waiting.machine.adc_battery_value = adc
+    reason = waiting.machine.run(until_ms=SWITCH_OFF_MS)
+    require(not verify_permitted(waiting), "A rollback ran on a low battery")
+    require(reason == "firmware reached hal_power_off", "A start on a low battery did not switch off")
+    waiting.machine.continue_past_stop()
+    require(waiting.machine.run(until_ms=waiting.machine.milliseconds() + POWER_CUT_MS)
+            == "firmware reached board_power_cut", "Power was not cut")
+    no_faults(waiting)
+    require(not waiting.card.writes and not waiting.changed_sectors(),
+            "A start on a low battery wrote to storage")
+    record_after(waiting, TRIAL_LIMIT, "A start on a low battery changed the trial record")
+    return waiting
+
+
 def prove_rollback(state, old, new, older):
     session = forked(state)
     for attempt in range(1, TRIAL_LIMIT + 1):
         session = candidate_session(new, reuse=session)
         require(session.run_to_first_frame() == "condition met", "Trial image did not boot")
         require(trial_record(session) == (TRIAL_RUNNING, attempt), "Trial start was not counted")
+    if has_trial_rules(new):
+        for adc in (EMPTY_BATTERY_ADC, LOW_MARGIN_ADC):
+            session = prove_rollback_waits(session, new, adc)
     session = candidate_session(new, reuse=session)
     require(session.run_until_reset() == "system reset requested", "Trial was not rolled back")
     healthy(session)
@@ -234,6 +378,11 @@ def prove(old, new):
     if trial and has_trial(new):
         result["promotion_writes"] = prove_confirm(session, new, newer)
         result["rollback_writes"] = prove_rollback(session, old, new, older)
+        if has_trial_rules(new):
+            result["trial_rules"] = prove_trial_rules(session, new)
+            result["rollback_waits_for_power"] = True
+        if has_promotion_guard(new):
+            result["promotion_waits_for_cable"] = prove_promotion_waits(session, new)
     installed = candidate_session(new, reuse=session)
     require(installed.run_to_first_frame() == "condition met", "New image did not boot")
     require(len(installed.panel.lit_sweeps()) == 1, "New image did not draw its first frame")

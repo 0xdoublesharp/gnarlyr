@@ -153,17 +153,33 @@ static void draw_choice(CardFormatScreen *screen, Canvas *canvas, Rect area, boo
                (Label){area, i18n_text(erase ? STR_CARD_FORMAT_ERASE : STR_CARD_FORMAT_CANCEL)});
 }
 
+static int draw_title(CardFormatScreen *screen, Canvas *canvas, Rect area)
+{
+    const Theme *theme = screen->config.theme;
+    const char *title =
+        i18n_text(screen->phase == PHASE_CONFIRM ? STR_CARD_FORMAT_CONFIRM : STR_CARD_FORMAT);
+    if (!screen->screen.untitled_header) {
+        header_draw(canvas, theme, title);
+        return 0;
+    }
+    header_draw(canvas, theme, NULL);
+    int pad = theme->metrics.padding;
+    const Font *font = theme->fonts.header;
+    Rect words = {area.x + pad, area.y + pad, area.width - 2 * pad,
+                  label_wrap_count(font, title, area.width - 2 * pad) * font_line_height(font)};
+    label_draw_wrapped(canvas, (TextStyle){font, theme->colors.text, false}, (Label){words, title});
+    return words.height + pad / 2;
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     CardFormatScreen *screen = context;
     const Theme *theme = screen->config.theme;
-    header_draw(canvas, theme,
-                screen->phase == PHASE_CONFIRM ? i18n_text(STR_CARD_FORMAT_CONFIRM)
-                                               : i18n_text(STR_CARD_FORMAT));
     Rect area = theme_content_area(theme);
+    int above = draw_title(screen, canvas, area);
     int row = theme->metrics.row_height;
-    Rect text = {area.x + theme->metrics.padding, area.y + theme->metrics.padding,
-                 area.width - 2 * theme->metrics.padding, area.height - 2 * row};
+    Rect text = {area.x + theme->metrics.padding, area.y + theme->metrics.padding + above,
+                 area.width - 2 * theme->metrics.padding, area.height - 2 * row - above};
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     label_draw_wrapped(canvas, style, (Label){text, screen->message});
     Rect bottom = {area.x, area.y + area.height - 2 * row, area.width, row};
@@ -187,6 +203,7 @@ static void start(void *context, uint32_t now_ms)
     screen->phase = PHASE_WARNING;
     screen->erase = false;
     screen->screen.title = i18n_text(STR_CARD_FORMAT);
+    screen->screen.untitled_header = theme_is_portrait(screen->config.theme);
     if (allowed(screen)) {
         char size[16];
         StringBuilder number = string_builder_make(size, sizeof size);
@@ -211,6 +228,7 @@ void card_format_screen_bind(CardFormatScreen *screen, CardFormatConfig config)
                  .context = screen,
                  .keys = SCREEN_KEYS_ALL,
                  .stays_on_wake = true,
+                 .untitled_header = theme_is_portrait(config.theme),
                  .enter = start,
                  .handle_key = key,
                  .draw = draw};

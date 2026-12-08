@@ -78,6 +78,25 @@ bool music_record_settled(void)
     return settled;
 }
 
+const char MUSIC_CHECK_PATH[] = "/scan.bin";
+
+bool music_check_read_at(uint32_t offset, uint8_t *bytes, uint32_t length)
+{
+    (void)offset;
+    (void)bytes;
+    (void)length;
+    return false;
+}
+
+bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
+{
+    (void)path;
+    (void)offset;
+    (void)bytes;
+    (void)length;
+    return false;
+}
+
 bool hal_file_combined(void)
 {
     return combined;

@@ -170,12 +170,18 @@ bool hal_input_next_transition(HalKeyTransition *transition)
 
 bool hal_input_waiting(void)
 {
-    return scanner.count != 0;
+    uint32_t primask = irq_save();
+    bool waiting = key_scanner_pending(&scanner);
+    irq_restore(primask);
+    return waiting;
 }
 
 bool board_input_pending(void)
 {
-    return scanner.count != 0 || headset.remote.count != 0;
+    uint32_t primask = irq_save();
+    bool pending = key_scanner_pending(&scanner) || headset.remote.count != 0;
+    irq_restore(primask);
+    return pending;
 }
 
 bool hal_input_next_headset_command(HalHeadsetCommand *command)

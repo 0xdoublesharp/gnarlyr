@@ -8,6 +8,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "library_store.h"
+#include "screens/now_playing_screen.h"
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "settings_store.h"
@@ -190,6 +191,8 @@ static void reset_buttons_restores_the_live_controls_and_saved_defaults(void)
 {
     Settings settings = settings_defaults();
     settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_VOLUME_UP;
+    settings.volume_chords[0] = BUTTON_CHORD_VOLUME;
+    settings.volume_chords[1] = BUTTON_CHORD_OFF;
     start_with(settings);
     hold(KEY_BACK, 1000);
     tap(KEY_VOLUME_DOWN);
@@ -207,6 +210,8 @@ static void reset_buttons_restores_the_live_controls_and_saved_defaults(void)
     for (int button = 0; button < PLAYBACK_BUTTON_COUNT; button++) {
         CHECK_EQUAL(BUTTON_ACTION_DEFAULT, restored.settings.button_actions[button]);
     }
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, restored.settings.volume_chords[0]);
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, restored.settings.volume_chords[1]);
     tap(KEY_MENU);
     CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
     int volume = fake_hal_audio_volume();
@@ -222,6 +227,152 @@ static void chord_tap(Key volume)
     tap(volume);
     fake_hal_queue_transition(KEY_PLAY, false, now_ms);
     wait_ms(40);
+}
+
+static void a_volume_chord_repeats_like_the_rocker(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        Settings settings = settings_defaults();
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        int volume = fake_hal_audio_volume();
+        hold(KEY_VOLUME_UP, 1000);
+        int steps = fake_hal_audio_volume() - volume;
+        CHECK(steps > 2);
+
+        for (Key modifier = KEY_PLAY; modifier <= KEY_MENU; modifier++) {
+            settings.volume_chords[modifier - KEY_PLAY] = BUTTON_CHORD_VOLUME;
+            start_with(settings);
+            if (dark) {
+                tap(KEY_POWER);
+            }
+            volume = fake_hal_audio_volume();
+            fake_hal_queue_transition(modifier, true, now_ms);
+            wait_ms(40);
+            fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
+            wait_ms(40);
+            CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+            for (int elapsed = 40; elapsed < 1000; elapsed += 40) {
+                wait_ms(40);
+            }
+            fake_hal_queue_transition(KEY_VOLUME_UP, false, now_ms);
+            wait_ms(40);
+            CHECK_EQUAL(volume + steps, fake_hal_audio_volume());
+            hold(KEY_VOLUME_DOWN, 1000);
+            CHECK_EQUAL(volume, fake_hal_audio_volume());
+            fake_hal_queue_transition(modifier, false, now_ms);
+            wait_ms(40);
+            CHECK_EQUAL(!dark, fake_hal_display_on());
+            CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+            CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+        }
+    }
+}
+
+static void swapping_or_disabling_the_chords_changes_only_the_chord(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        Settings settings = settings_defaults();
+        settings.volume_chords[0] = BUTTON_CHORD_SEEK;
+        settings.volume_chords[1] = BUTTON_CHORD_SKIP;
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        int seeks = fake_hal_audio_seek_count();
+        uint16_t track = app_player_status().track;
+        chord_tap(KEY_VOLUME_UP);
+        CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+        CHECK_EQUAL(track, app_player_status().track);
+        fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+        wait_ms(40);
+        hold(KEY_VOLUME_UP, 1600);
+        fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+        wait_ms(40);
+        CHECK(fake_hal_audio_seek_count() > seeks + 1);
+        int plays = fake_hal_audio_play_count();
+        fake_hal_queue_transition(KEY_MENU, true, now_ms);
+        wait_ms(40);
+        hold(KEY_VOLUME_UP, 1600);
+        fake_hal_queue_transition(KEY_MENU, false, now_ms);
+        wait_ms(40);
+        CHECK_EQUAL(plays + 1, fake_hal_audio_play_count());
+        CHECK(app_player_status().track != track);
+        CHECK_EQUAL(!dark, fake_hal_display_on());
+
+        settings.volume_chords[0] = BUTTON_CHORD_OFF;
+        settings.volume_chords[1] = BUTTON_CHORD_OFF;
+        settings.button_actions[PLAYBACK_VOLUME_UP_TAP] = BUTTON_ACTION_PLAY_PAUSE;
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        track = app_player_status().track;
+        seeks = fake_hal_audio_seek_count();
+        chord_tap(KEY_VOLUME_UP);
+        fake_hal_queue_transition(KEY_MENU, true, now_ms);
+        wait_ms(40);
+        hold(KEY_VOLUME_UP, 1600);
+        fake_hal_queue_transition(KEY_MENU, false, now_ms);
+        wait_ms(40);
+        CHECK_EQUAL(track, app_player_status().track);
+        CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+        CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+        CHECK_EQUAL(!dark, fake_hal_display_on());
+        CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+        tap(KEY_VOLUME_UP);
+        CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    }
+}
+
+static int begin_play_scrub(void)
+{
+    Settings settings = settings_defaults();
+    settings.volume_chords[0] = BUTTON_CHORD_SEEK;
+    start_with(settings);
+    int seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(40);
+    fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
+    for (int elapsed = 0; elapsed < 1600; elapsed += 40) {
+        wait_ms(40);
+    }
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+    return seeks;
+}
+
+static void keeping_the_play_seed_held_after_volume_commits_the_preview(void)
+{
+    int seeks = begin_play_scrub();
+    fake_hal_queue_transition(KEY_VOLUME_UP, false, now_ms);
+    for (int elapsed = 0; elapsed < 400; elapsed += 40) {
+        wait_ms(40);
+    }
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(40);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void back_or_a_fresh_play_press_cancels_a_play_seeded_preview(void)
+{
+    static const Key cancel_keys[] = {KEY_PLAY, KEY_BACK};
+    for (unsigned index = 0; index < TEST_CASE_COUNT(cancel_keys); index++) {
+        Key cancel = cancel_keys[index];
+        int seeks = begin_play_scrub();
+        fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+        fake_hal_queue_transition(KEY_VOLUME_UP, false, now_ms);
+        fake_hal_queue_transition(cancel, true, now_ms + 40);
+        wait_ms(80);
+        wait_ms(320);
+        fake_hal_queue_transition(cancel, false, now_ms);
+        wait_ms(40);
+        CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+        CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+        CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+    }
 }
 
 static void a_custom_volume_tap_keeps_the_play_chord_skip(void)
@@ -373,6 +524,164 @@ static void a_play_hold_begun_on_a_list_follows_the_screen_going_dark(void)
     CHECK(!fake_hal_display_on());
 }
 
+static void seek_steps_while_held(Key key, int direction, bool dark)
+{
+    uint32_t origin = app_player_status().duration_ms / 2;
+    fake_hal_audio_set_position(origin);
+    wait_ms(40);
+    int seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(key, true, now_ms);
+    for (int elapsed = 0; elapsed < 1200; elapsed += 40) {
+        wait_ms(40);
+    }
+    CHECK(fake_hal_audio_seek_count() > seeks + 1);
+    CHECK(direction * ((int32_t)fake_hal_audio_last_seek() - (int32_t)origin) >
+          NOW_PLAYING_SEEK_TAP_MS);
+    seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(key, false, now_ms);
+    wait_ms(400);
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+    CHECK_EQUAL(!dark, fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void assigned_seek_holds_repeat_on_both_playback_contexts(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        Settings settings = settings_defaults();
+        settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = 10;
+        settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = 11;
+        settings.button_actions[PLAYBACK_PLAY_HOLD] = 10;
+        settings.button_actions[PLAYBACK_MENU_HOLD] = 11;
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        int volume = fake_hal_audio_volume();
+        seek_steps_while_held(KEY_VOLUME_UP, 1, dark != 0);
+        seek_steps_while_held(KEY_VOLUME_DOWN, -1, dark != 0);
+        seek_steps_while_held(KEY_PLAY, 1, dark != 0);
+        seek_steps_while_held(KEY_MENU, -1, dark != 0);
+        CHECK_EQUAL(volume, fake_hal_audio_volume());
+        CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+    }
+}
+
+static void a_tap_assigned_to_seek_steps_once(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 10;
+    start_with(settings);
+    int seeks = fake_hal_audio_seek_count();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(NOW_PLAYING_SEEK_TAP_MS, fake_hal_audio_last_seek());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void check_gain(GainLevel gain, int music, int usb, const char *message)
+{
+    CHECK_EQUAL((int)gain, fake_hal_audio_gain());
+    CHECK_EQUAL(music, fake_hal_audio_volume());
+    CHECK_EQUAL(usb, fake_hal_dac_volume());
+    const char *toast = app_toast_text();
+    CHECK(toast != NULL && strcmp(message, toast) == 0);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+}
+
+static void cycle_gain_wraps_and_keeps_the_compensated_volumes(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        Settings settings = settings_defaults();
+        settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+        settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = 12;
+        start_with(settings);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        int music = fake_hal_audio_volume();
+        int usb = fake_hal_dac_volume();
+        static const GainLevel gains[] = {GAIN_MEDIUM, GAIN_HIGH, GAIN_LOW};
+        static const char *const messages[] = {"Gain: Medium", "Gain: High", "Gain: Low"};
+        for (int step = 0; step < 3; step++) {
+            if (step < 2) {
+                music -= 3;
+                usb -= 3;
+            }
+            if (step == 1) {
+                hold(KEY_VOLUME_UP, 1000);
+            } else {
+                tap(KEY_PLAY);
+            }
+            check_gain(gains[step], music, usb, messages[step]);
+            CHECK_EQUAL(music, fake_hal_volume_at_gain());
+            CHECK_EQUAL(usb, fake_hal_dac_volume_at_gain());
+            CHECK_EQUAL(!dark, fake_hal_display_on());
+            SettingsStore saved;
+            settings_store_load(&saved);
+            CHECK_EQUAL(gains[step], saved.settings.gain);
+            CHECK_EQUAL(music, saved.settings.volume);
+            CHECK_EQUAL(usb, saved.settings.dac_volume);
+        }
+    }
+}
+
+static void check_saved_gain(GainLevel gain, int music, int usb)
+{
+    SettingsStore saved;
+    settings_store_load(&saved);
+    CHECK_EQUAL(gain, saved.settings.gain);
+    CHECK_EQUAL(music, saved.settings.volume);
+    CHECK_EQUAL(usb, saved.settings.dac_volume);
+}
+
+static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+    start_with(settings);
+    int music = fake_hal_audio_volume();
+    int usb = fake_hal_dac_volume();
+
+    fake_hal_fail_analog(true);
+    tap(KEY_PLAY);
+    check_gain(GAIN_LOW, music, usb, "Couldn't change gain");
+    fake_hal_fail_analog(false);
+
+    fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    check_gain(GAIN_LOW, music, usb, "Couldn't save settings");
+    check_saved_gain(GAIN_LOW, music, usb);
+
+    fake_hal_fail_file_writes(NULL);
+    tap(KEY_PLAY);
+    check_gain(GAIN_MEDIUM, music - 3, usb - 3, "Gain: Medium");
+    tap(KEY_PLAY);
+    check_gain(GAIN_HIGH, music - 6, usb - 6, "Gain: High");
+
+    fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
+    tap(KEY_PLAY);
+    check_gain(GAIN_HIGH, music - 6, usb - 6, "Couldn't save settings");
+    check_saved_gain(GAIN_HIGH, music - 6, usb - 6);
+    fake_hal_fail_file_writes(NULL);
+}
+
+static void a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+    start_with(settings);
+    int music = fake_hal_audio_volume();
+    int usb = fake_hal_dac_volume();
+
+    fake_hal_fail_music_writes(true);
+    tap(KEY_PLAY);
+    check_gain(GAIN_MEDIUM, music - 3, usb - 3, "Couldn't save settings");
+    check_saved_gain(GAIN_MEDIUM, music - 3, usb - 3);
+    fake_hal_fail_music_writes(false);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -384,6 +693,10 @@ int main(void)
         TEST_CASE(a_navigation_mapping_wakes_the_screen_and_opens_its_destination),
         TEST_CASE(a_home_mapping_wakes_the_screen_before_showing_home),
         TEST_CASE(reset_buttons_restores_the_live_controls_and_saved_defaults),
+        TEST_CASE(a_volume_chord_repeats_like_the_rocker),
+        TEST_CASE(swapping_or_disabling_the_chords_changes_only_the_chord),
+        TEST_CASE(keeping_the_play_seed_held_after_volume_commits_the_preview),
+        TEST_CASE(back_or_a_fresh_play_press_cancels_a_play_seeded_preview),
         TEST_CASE(a_custom_volume_tap_keeps_the_play_chord_skip),
         TEST_CASE(a_custom_play_tap_does_not_run_after_a_chord),
         TEST_CASE(a_mapped_a_b_repeat_sets_a_then_b_then_clears),
@@ -391,6 +704,11 @@ int main(void)
         TEST_CASE(a_mapped_a_b_refused_b_says_why),
         TEST_CASE(a_lone_a_mark_stays_through_a_scrub_and_a_loop_declines_it),
         TEST_CASE(a_play_hold_begun_on_a_list_follows_the_screen_going_dark),
+        TEST_CASE(assigned_seek_holds_repeat_on_both_playback_contexts),
+        TEST_CASE(a_tap_assigned_to_seek_steps_once),
+        TEST_CASE(cycle_gain_wraps_and_keeps_the_compensated_volumes),
+        TEST_CASE(a_failed_cycle_keeps_the_previous_gain_and_volumes),
+        TEST_CASE(a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

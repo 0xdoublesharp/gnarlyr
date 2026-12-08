@@ -1,11 +1,11 @@
 import { hexColor } from './art-codec.js';
 import { decodePng } from './png.js';
-import { download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
+import { artworkPixels, download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
 import { StudioAudio } from './audio.js';
-import { fetchCatalog, fetchManifest } from './catalog.js';
+import { fetchCatalog, fetchThemeSource } from './catalog.js';
 import { loadTextSize } from './echo-font.js';
 import { HOME_ROWS, LIST_ROWS, MODES, paintEcho, renderEcho, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './echo-renderer.js';
-import { ART_SLOTS, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
+import { ART_SLOTS, artworkSize, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
   newThemeId, ROLES, STYLES, validateMetadata } from './gtheme-codec.js';
 import { autoPalette, builtinPalette, fromHex, photoColors } from './palette.js';
 import { decodeThemeLink, encodeThemeLink, themeDeepLink } from './theme-link.js';
@@ -28,6 +28,7 @@ const initial = {
 };
 const past = [];
 const future = [];
+const catalogTheme = Symbol('catalog theme');
 let theme = initial;
 let view = { screen: 'home', mode: 'cover', orientation: 'landscape', textSize: 'medium', selection: 0 };
 let frame;
@@ -85,8 +86,10 @@ function validHandle(handle) {
   return handle.length >= 2 && handle.length <= 32 && !/[^a-z0-9_-]/i.test(handle) ? handle.toLowerCase() : '';
 }
 
-function event(name, format) {
-  document.dispatchEvent(new CustomEvent('gnarlyr:studio', { detail: { name, format } }));
+function event(name, format, subject = theme) {
+  document.dispatchEvent(new CustomEvent('gnarlyr:studio', {
+    detail: { name, format, ...subject[catalogTheme] },
+  }));
 }
 
 function commit(next, undoPoint = theme) {
@@ -343,17 +346,11 @@ async function galleryTheme(id, token) {
   const { themes } = await fetchCatalog();
   const record = themes.find((theme) => theme.id === id);
   if (!record) throw new Error('That theme is unavailable in the gallery.');
-  const { manifest, url } = await fetchManifest(record);
-  const assets = await Promise.all(manifest.assets.map(async ({ file, slot, orientation = 'any', text_size = 'any', codec = manifest.codec ?? 'indexed' }) => {
-    if (!/^[a-z0-9_-]+\.png$/i.test(file)) throw new Error('Invalid sample artwork path');
-    const response = await fetch(new URL(file, url));
-    if (!response.ok) throw new Error('Could not load ' + file + '.');
-    const pixels = await decodePng(await response.blob(), (w, h) => w <= 480 && h <= 480, !Object.hasOwn(ICONS, slot));
-    return { ...pixels, slot, orientation, text_size, codec, tile: slot === 'list' && pixels.width <= 64 && pixels.height <= 64 };
-  }));
+  const source = await fetchThemeSource(record);
   if (token !== fileOperation) return;
   const remix = `${record.name} (@${record.creator})`;
-  commit({ ...manifest, style: manifest.style ?? [], assets, id: newThemeId(), remixedFrom: remix, creator: '' });
+  commit({ ...source, style: source.style ?? [], id: newThemeId(), remixedFrom: remix, creator: '',
+    [catalogTheme]: { themeId: record.id, themeVersion: record.version, themeCreator: record.creator } });
   notice('Loaded ' + record.name + ' for remixing.');
 }
 
@@ -394,16 +391,10 @@ function syncArt(loadVariant = true) {
     byId('art-tile').checked = Boolean(existing.tile);
   }
   const current = artForm();
-  const dims = current.tile ? '1–64 px in each direction' : slot === 'cassette_label' ? '160 × 48 px' :
-    current.orientation === 'portrait' ? '222 × 480 px' : '480 × 222 px';
-  byId('art-guidance').textContent = dims + (slot === 'now_playing' ? ' · Indexed only for continuous redraw during playback.' : '');
+  const dims = current.tile ? '1–64 px in each direction.' :
+    artworkSize(slot, current.orientation).join(' × ') + ' px. PNGs are center-cropped to fit.';
+  byId('art-guidance').textContent = dims + (slot === 'now_playing' ? ' Indexed only for continuous redraw during playback.' : '');
   byId('remove-art').disabled = !existing;
-}
-
-function allowedArt({ slot, tile, orientation }, width, height) {
-  if (tile) return width <= 64 && height <= 64;
-  if (slot === 'cassette_label') return width === 160 && height === 48;
-  return orientation === 'portrait' ? width === 222 && height === 480 : width === 480 && height === 222;
 }
 
 function showAsset(target) {
@@ -415,7 +406,7 @@ function showAsset(target) {
 async function addArt(file) {
   const current = artForm();
   const token = ++fileOperation;
-  const pixels = await decodePng(file, allowedArt.bind(null, current), true);
+  const pixels = await artworkPixels(file, current);
   if (token !== fileOperation) return;
   const art = { ...current, ...pixels };
   const next = replaceAsset(art);
@@ -975,11 +966,13 @@ function initEvents() {
   }));
   on('download-source', 'click', action(async () => {
     mustPack();
+    const subject = theme;
     const name = fileStem();
-    download(await sourceZip(theme, name), name + '-source.zip');
-    event('studio_export', 'source');
+    download(await sourceZip(subject, name), name + '-source.zip');
+    event('studio_export', 'source', subject);
   }));
   on('copy-link', 'click', action(async () => {
+    const subject = theme;
     const link = shareURL();
     const field = byId('share-url');
     field.value = link;
@@ -992,15 +985,16 @@ function initEvents() {
       field.select();
       notice('The link is selected. Copy it to share.');
     }
-    event('theme_share', 'link');
+    event('theme_share', 'link', subject);
   }));
   on('social-card', 'click', action(async () => {
+    const subject = theme;
     const name = fileStem();
     const surface = create('canvas');
     const options = { ...currentStageOptions(), contrast: false };
     paintEcho(surface, renderEcho(previewTheme(), options));
-    download(await showcaseCard({ ...theme, creator: validCreator() }, surface, options.orientation), name + '-showcase.png');
-    event('studio_export', 'showcase');
+    download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation), name + '-showcase.png');
+    event('studio_export', 'showcase', subject);
   }));
   on('open-companion', 'click', () => event('theme_share', 'companion'));
   on('submit-gallery', 'click', action(async () => {

@@ -8,7 +8,7 @@
 typedef struct ButtonSettingsConfig {
     Settings *settings;
     const Theme *theme;
-    void (*changed)(void *context, bool defaults_restored);
+    void (*changed)(void *context, Settings *next, bool defaults_restored);
     void *context;
 } ButtonSettingsConfig;
 
@@ -38,7 +38,7 @@ typedef struct ButtonChoices {
 
 typedef struct ButtonEntry {
     ButtonSettings *owner;
-    PlaybackButton button;
+    int index;
 } ButtonEntry;
 
 struct ButtonSettings {
@@ -46,7 +46,7 @@ struct ButtonSettings {
     MenuScreen menu;
     ChoiceScreen choice;
     MenuItem items[BUTTON_ROW_COUNT];
-    ButtonEntry entries[PLAYBACK_BUTTON_COUNT];
+    ButtonEntry entries[PLAYBACK_BUTTON_COUNT + 2];
 };
 
 Screen *button_settings_init(ButtonSettings *buttons, ButtonSettingsConfig config);

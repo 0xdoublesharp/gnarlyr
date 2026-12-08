@@ -1,0 +1,138 @@
+#include <string.h>
+
+#include "check.h"
+#include "fake_hal.h"
+#include "library_rescan.h"
+#include "library_store.h"
+
+static void ignore_tracks(uint32_t files, uint32_t tracks)
+{
+    (void)files;
+    (void)tracks;
+}
+
+static void ignore_phase(uint32_t phase, uint32_t percent)
+{
+    (void)phase;
+    (void)percent;
+}
+
+static RescanProgress empty_progress(void)
+{
+    return (RescanProgress){.tracks = ignore_tracks, .phase = ignore_phase};
+}
+
+static void check_message(RescanOutcome outcome, const char *expected)
+{
+    char text[64];
+    CHECK(strcmp(expected, library_rescan_message(outcome, text, sizeof text)) == 0);
+}
+
+static void missing_library_file_is_reserved_on_demand_and_scan_succeeds(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_OK, outcome.result);
+    CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
+    CHECK_EQUAL(0u, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
+    CHECK_EQUAL(1, fake_hal_rescan_loads());
+}
+
+static void missing_scratch_file_is_reserved_on_demand_and_scan_succeeds(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_OK, outcome.result);
+    CHECK_EQUAL(0u, fake_hal_reserved_size(LIBRARY_STORE_PATH));
+    CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
+    CHECK_EQUAL(1, fake_hal_rescan_loads());
+}
+
+static void missing_library_and_scratch_files_are_both_reserved_on_demand(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_OK, outcome.result);
+    CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
+    CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
+    CHECK_EQUAL(1, fake_hal_rescan_loads());
+}
+
+static void no_space_distinguishes_the_library_from_the_scratch_file(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
+    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_NO_ROOM, outcome.result);
+    check_message(outcome, "No room for library");
+    CHECK_EQUAL(0, fake_hal_rescan_loads());
+
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
+    outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_SCRATCH_NO_ROOM, outcome.result);
+    check_message(outcome, "No room for scan files");
+    CHECK_EQUAL(0, fake_hal_rescan_loads());
+}
+
+static void write_failure_when_reserving_library_or_scratch_reports_write_failed(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
+    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
+    check_message(outcome, "Couldn't write library");
+    CHECK_EQUAL(0, fake_hal_rescan_loads());
+
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
+    outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
+    check_message(outcome, "Couldn't write library");
+    CHECK_EQUAL(0, fake_hal_rescan_loads());
+}
+
+static void unreadable_file_after_reserve_reports_write_failed(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
+    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
+    check_message(outcome, "Couldn't write library");
+
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
+    outcome = library_rescan_run(empty_progress(), 0);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
+    check_message(outcome, "Couldn't write library");
+}
+
+int main(void)
+{
+    static const TestCase cases[] = {
+        TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),
+        TEST_CASE(missing_scratch_file_is_reserved_on_demand_and_scan_succeeds),
+        TEST_CASE(missing_library_and_scratch_files_are_both_reserved_on_demand),
+        TEST_CASE(no_space_distinguishes_the_library_from_the_scratch_file),
+        TEST_CASE(write_failure_when_reserving_library_or_scratch_reports_write_failed),
+        TEST_CASE(unreadable_file_after_reserve_reports_write_failed),
+    };
+    return test_run_all(cases, TEST_CASE_COUNT(cases));
+}

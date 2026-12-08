@@ -87,8 +87,20 @@ typedef enum ButtonAction {
     BUTTON_ACTION_PREVIOUS,
     BUTTON_ACTION_VOLUME_UP,
     BUTTON_ACTION_VOLUME_DOWN,
-    BUTTON_ACTION_HOME
+    BUTTON_ACTION_HOME,
+    BUTTON_ACTION_SEEK_FORWARD,
+    BUTTON_ACTION_REWIND,
+    BUTTON_ACTION_CYCLE_GAIN
 } ButtonAction;
+
+typedef enum ButtonChordAction {
+    BUTTON_CHORD_DEFAULT,
+    BUTTON_CHORD_SKIP,
+    BUTTON_CHORD_SEEK,
+    BUTTON_CHORD_VOLUME,
+    BUTTON_CHORD_OFF,
+    BUTTON_CHORD_COUNT
+} ButtonChordAction;
 
 typedef enum PlaybackButton {
     PLAYBACK_VOLUME_UP_TAP,
@@ -131,12 +143,22 @@ typedef enum TrackTransition {
     TRACK_TRANSITION_CROSSFADE
 } TrackTransition;
 
+typedef enum ScreenTransition {
+    SCREEN_TRANSITION_HORIZONTAL,
+    SCREEN_TRANSITION_VERTICAL,
+    SCREEN_TRANSITION_WIPE,
+    SCREEN_TRANSITION_FADE,
+    SCREEN_TRANSITION_OFF,
+    SCREEN_TRANSITION_COUNT
+} ScreenTransition;
+
 enum {
     GAIN_LEVEL_COUNT = GAIN_MEDIUM + 1,
     DAC_FILTER_COUNT = DAC_FILTER_NON_OVERSAMPLING + 1,
     APPEARANCE_THEME_COUNT = APPEARANCE_CLASSIC + 1,
-    BUTTON_ACTION_COUNT = BUTTON_ACTION_HOME + 1,
+    BUTTON_ACTION_COUNT = BUTTON_ACTION_CYCLE_GAIN + 1,
     PLAYBACK_BUTTON_COUNT = PLAYBACK_MENU_HOLD + 1,
+    SETTINGS_BUTTONS_FORMAT_VERSION = 1,
     SETTINGS_BUTTONS_FILE_SIZE = 32,
     OUTPUT_JACK_COUNT = OUTPUT_BALANCED + 1,
     START_SCREEN_COUNT = START_COVER_FLOW + 1,
@@ -230,6 +252,8 @@ typedef struct Settings {
     bool standby_enabled;
     uint8_t standby_power_off_option;
     bool startup_animation;
+    bool hold_back_opens_start;
+    uint8_t screen_transition;
     uint8_t long_press_action;
     uint8_t crossfeed;
     bool skip_silence;
@@ -237,6 +261,7 @@ typedef struct Settings {
     uint8_t playback_speed;
     uint8_t style_flags;
     bool headset_hold_volume;
+    uint8_t volume_chords[2];
 } Settings;
 
 typedef struct SettingsEqualizerCurve {
@@ -245,6 +270,7 @@ typedef struct SettingsEqualizerCurve {
     uint8_t band_count;
     uint16_t pre_gain;
     bool is_parametric;
+    bool preview;
     ParametricEq parametric;
 } SettingsEqualizerCurve;
 
@@ -260,6 +286,7 @@ uint8_t settings_safe_start_volume(const Settings *settings, uint8_t volume);
 uint8_t settings_safe_start_bluetooth_volume(const Settings *settings, uint8_t volume);
 SettingsEqualizerCurve settings_equalizer_curve(const Settings *settings);
 void settings_encode(const Settings *settings, uint8_t *bytes);
+void settings_encode_preserving(const Settings *settings, const uint8_t *base, uint8_t *bytes);
 bool settings_decode(const uint8_t *bytes, uint32_t length, Settings *settings);
 bool settings_file_newer(const uint8_t *bytes, uint32_t length);
 bool settings_home_unpack(const uint8_t *packed, int item_count, uint8_t *order, uint16_t *hidden);
@@ -270,6 +297,8 @@ extern const StringId SETTINGS_SPEED_LABELS[SETTINGS_SPEED_COUNT];
 ButtonAction settings_default_button_action(PlaybackButton button);
 ButtonAction settings_button_action(const Settings *settings, PlaybackButton button);
 void settings_buttons_encode(const Settings *settings, uint8_t *bytes);
+void settings_buttons_encode_preserving(const Settings *settings, const uint8_t *base,
+                                        uint8_t *bytes);
 bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *settings);
 
 NowPlayingStyle settings_now_playing_style(const Settings *settings);

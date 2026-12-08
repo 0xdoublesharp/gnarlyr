@@ -125,12 +125,21 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     rendered.set(`${name}.png`, await page.screenshot({ scale: "css", animations: "disabled" }));
   };
-  const themesOnly = config.screens.every((name) => themeScreens.includes(name));
+  const needs = (...names) => names.some((name) => config.screens.includes(name));
   await page.getByRole("button", { name: "Add music folder" }).waitFor();
   await pick(music);
   await page.getByRole("button", { name: "Add music folder" }).click();
   await page.waitForFunction((count) => document.querySelectorAll(".album-card").length === count, config.albums.length);
-  if (!themesOnly) {
+  if (config.albums.every((album) => album.cover)) {
+    const covers = page.locator(".album-card img");
+    await covers.last().waitFor({ state: "attached" });
+    assert.equal(await covers.count(), config.albums.length);
+    await covers.evaluateAll((images) => Promise.all(images.map((image) => {
+      image.loading = "eager";
+      return image.decode();
+    })));
+  }
+  if (needs("library-dark", "library-light", "app-language", "sync-preview")) {
     await page.locator(".album-card").nth(0).click();
     await page.locator(".album-card").nth(1).click();
     await page.getByText("2 albums selected", { exact: true }).waitFor();
@@ -140,6 +149,7 @@ try {
     const albums = (label) => page.getByRole("button", { name: label, exact: true }).click();
     await page.locator(".companion-settings-nav").click();
     const language = page.getByRole("combobox", { name: "App language", exact: true });
+    await language.waitFor();
     assert.equal(await language.locator("option").count(), 14, "System preference and 13 bundled languages");
     await language.selectOption("es");
     await page.waitForFunction(() => document.documentElement.lang === "es");
@@ -159,31 +169,33 @@ try {
     await shot("library-light");
     await appearance("Dark", "dark");
     await pick(target);
-    await page.getByRole("button", { name: "Review copy" }).click();
+    await page.getByRole("button", { name: "Copy music", exact: true }).click();
     await page.getByRole("dialog").waitFor();
     await shot("sync-preview");
     assert.deepEqual(await readdir(target), [], "Preview must not copy files");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
-  await page.getByRole("button", { name: "Themes", exact: true }).click();
-  const themeStore = page.getByRole("region", { name: "Theme Gallery" });
-  // The online listing can paint before the included themes finish loading.
-  await page.locator('.theme-store[aria-busy="false"]').waitFor();
-  await themeStore.getByRole("heading", { name: "Vice 86", exact: true }).waitFor();
-  // Card artwork is decorative (alt=""), so it has no img role; wait for every thumbnail.
-  await page.waitForFunction(() => {
-    const images = [...document.querySelectorAll(".theme-store-grid .theme-card-screen img")];
-    return images.length >= 3 && images.every((image) => image.complete && image.naturalWidth > 0);
-  });
-  await themeStore.locator(".theme-card-screen img").evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
-  await shot("theme-store");
-  await themeStore.getByRole("button", { name: "Preview Pocket Scope", exact: true }).click();
-  const themePreview = page.getByRole("region", { name: "Theme preview" });
-  await themePreview.getByRole("heading", { name: "Pocket Scope", exact: true }).waitFor();
-  await themePreview.getByRole("img", { name: "RGB565 artwork" }).evaluate((image) => image.decode());
-  await shot("themes");
-  if (!themesOnly) {
+  if (needs(...themeScreens)) {
+    await page.getByRole("button", { name: "Themes", exact: true }).click();
+    const themeStore = page.getByRole("region", { name: "Theme Gallery" });
+    await page.locator('.theme-store[aria-busy="false"]').waitFor();
+    await themeStore.getByRole("heading", { name: "Vice 86", exact: true }).waitFor();
+    // Decorative thumbnails have no image role and may be lazy-loaded.
+    const thumbnails = themeStore.locator(".theme-card-screen img");
+    await thumbnails.nth(2).waitFor({ state: "attached" });
+    await thumbnails.evaluateAll((images) => Promise.all(images.map((image) => {
+      image.loading = "eager";
+      return image.decode();
+    })));
+    await shot("theme-store");
+    await themeStore.getByRole("button", { name: "Preview Pocket Scope", exact: true }).click();
+    const themePreview = page.getByRole("region", { name: "Theme preview" });
+    await themePreview.getByRole("heading", { name: "Pocket Scope", exact: true }).waitFor();
+    await themePreview.getByRole("img", { name: "RGB565 artwork" }).evaluate((image) => image.decode());
+    await shot("themes");
+  }
+  if (needs("first-install", "recovery", "player-settings", "firmware-review", "languages")) {
     stock = await stockFixture();
     await app.evaluate(installStockCommandMocks, { tree: stock.tree, info: stock.info });
     const version = "1.0.0-beta.1";
@@ -198,7 +210,6 @@ try {
       }] },
     });
     await page.getByRole("button", { name: "Your Echo", exact: true }).click();
-    // First installation opens a guided setup dialog.
     await page.getByRole("button", { name: `Installing ${identity.name} for the first time?` }).click();
     const firstInstall = page.locator('dialog[aria-labelledby="stock-wizard-title"]');
     await firstInstall.getByRole("button", { name: "Download and continue", exact: true }).waitFor();
@@ -216,7 +227,7 @@ try {
     await pick(device.image);
     await page.getByRole("button", { name: "Choose firmware image" }).click();
     await page.getByText("Build a1b2c3d", { exact: false }).waitFor();
-    await page.getByRole("button", { name: "Review firmware", exact: true }).click();
+    await page.getByRole("button", { name: "Install firmware", exact: true }).click();
     await page.getByRole("dialog").waitFor();
     await shot("firmware-review");
     await page.keyboard.press("Escape");
@@ -238,18 +249,22 @@ try {
     await shot("languages");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
-    await cp(music, card, { recursive: true });
+  }
+  if (needs("player-library", "player-library-review", "mixtapes")) await cp(music, card, { recursive: true });
+  if (needs("player-library", "player-library-review")) {
     await page.getByRole("button", { name: "Player library", exact: true }).click();
     await pick(card);
     await page.getByRole("button", { name: /^(Choose music drive|Change drive)$/ }).click();
-    await page.getByRole("button", { name: "Review preparation", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Prepare library", exact: true }).waitFor();
     await page.getByLabel("Preparation mode", { exact: true }).selectOption("full");
     await shot("player-library");
-    await page.getByRole("button", { name: "Review preparation", exact: true }).click();
-    await page.getByRole("dialog", { name: "Review preparation", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Prepare library", exact: true }).click();
+    await page.getByRole("dialog", { name: "Prepare player library", exact: true }).waitFor();
     await shot("player-library-review");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  if (needs("mixtapes")) {
     await page.getByRole("button", { name: "Mixtapes", exact: true }).click();
     await pick(card);
     await page.getByRole("button", { name: /^(Choose music drive|Change music drive)$/ }).first().click();

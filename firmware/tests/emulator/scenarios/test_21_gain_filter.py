@@ -4,12 +4,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import (
+    IDENTITY,
+    PLAYBACK_MENU_HOLD,
     EchoImageHarness,
+    buttons_file,
     english,
     main,
     SETTINGS_PATH,
 )
 
+BUTTON_ACTION_CYCLE_GAIN = 12
 SOUND_GAIN_ROW = 2
 SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF = 7
 HIGH_GAIN_RISE_LEVELS = 6
@@ -72,6 +76,50 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
+
+    def test_mapped_gain_cycle_reloads_now_playing_without_restarting_dma(self):
+        from echo_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        wav = self.tagged_wav("Gain", "Playback", 48000, 100, 1000)
+        volume = self.transition_volume([("Gain.wav", wav)], 0)
+        volume.add_file("buttons.bin",
+                        buttons_file({PLAYBACK_MENU_HOLD: BUTTON_ACTION_CYCLE_GAIN}),
+                        directory=IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        machine = rig.machine
+        toasts = self.collect_toasts(machine)
+        starts = machine.trace("dmac_start_loop")
+        gains = []
+
+        def target_volume():
+            return machine.read_memory(machine.symbols["volume_value"], 1)[0]
+
+        machine.hook_symbol("hal_audio_set_gain", lambda: gains.append(
+            (machine.reg(UC_ARM_REG_R0), target_volume())))
+        rig.open_songs()
+        mark = rig.play_song(1)
+        rig.run_for(400)
+        audible = rig.first_audio_after(mark)
+        self.assertIsNotNone(audible)
+        before = target_volume()
+        gains.clear()
+        rig.press("menu", hold=900)
+        rig.run_for(400)
+
+        self.assertEqual([(2, before + 3 * DAC_UNITS_PER_LEVEL)], gains)
+        self.assertEqual(english("STR_GAIN_CHANGED").replace("{0}", english("STR_GAIN_MEDIUM")),
+                         toasts[-1])
+        saved = rig.session.fat().read(SETTINGS_PATH)
+        self.assertEqual(2, saved[SETTINGS_GAIN_FIELD])
+        self.assertEqual(VOLUME_LEVELS - before // DAC_UNITS_PER_LEVEL - 3,
+                         saved[SETTINGS_VOLUME_FIELD])
+        self.assertEqual(1, len(starts))
+        self.assertEqual([], rig.audio.underruns(audible))
+        rig.press("play")
+        self.assertGreater(rig.audio.suspend_depth, 0)
+        self.assert_healthy(rig.session)
 
     def test_a_failed_gain_change_stays_muted_unsaved_and_rechecks_before_unmuting(self):
         from echo_emulator.dac_hardware import DAC_GAIN_REGISTER

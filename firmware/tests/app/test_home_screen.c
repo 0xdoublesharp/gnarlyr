@@ -209,7 +209,7 @@ static void the_editor_omits_now_playing_and_marks_the_default_hidden_items(void
 {
     settings.settings = settings_defaults();
     build();
-    HomeEditor *editor = &screens.modules.settings.home_editor;
+    HomeEditor *editor = &screens.modules.settings.settings.home_editor;
     Screen *screen = home_editor_init(editor, (HomeEditorConfig){.settings = &settings.settings,
                                                                  .items = APP_HOME_ITEMS,
                                                                  .theme = &BOARD_THEME});
@@ -515,6 +515,52 @@ static void holding_play_picks_an_item_up_and_volume_moves_it(void)
     CHECK(title_is(STR_SETTINGS));
 }
 
+static void a_failed_reorder_leaves_the_editor_and_home_on_the_saved_order(void)
+{
+    Settings defaults = settings_defaults();
+    settings = (SettingsStore){.settings = defaults};
+    build();
+    CHECK(settings_store_save(&settings));
+    CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
+    MenuItem item = screens.modules.settings.settings.items[SETTINGS_HOME_ITEM];
+    Screen *screen = item.select(item.context).target;
+    HomeEditor *editor = screen->context;
+    screen->enter(editor, START_MS);
+    list_view_select(&editor->list, HOME_EDITOR_ITEM_COUNT - 1, START_MS);
+    CHECK_EQUAL(SETTINGS, editor->order[editor->list.selected]);
+
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    screen->handle_key(editor, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS},
+                       START_MS);
+    for (int row = HOME_EDITOR_ITEM_COUNT - 1; row > 0; row--) {
+        screen->handle_key(editor, (KeyEvent){.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS},
+                           START_MS);
+    }
+    screen->handle_key(editor, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, START_MS);
+    CHECK(strcmp(toast.text, i18n_text(STR_SETTINGS_NOT_SAVED)) == 0);
+    Settings saved = saved_settings();
+    CHECK(memcmp(defaults.home_order, saved.home_order, sizeof saved.home_order) == 0);
+    CHECK(memcmp(defaults.home_order, settings.settings.home_order, sizeof saved.home_order) == 0);
+    CHECK_EQUAL(SETTINGS, editor->order[editor->list.selected]);
+    CHECK(home_row_is(0, MUSIC));
+}
+
+static void a_failed_visibility_toggle_keeps_the_saved_row_state(void)
+{
+    start_app();
+    open_editor_row(MIXTAPES);
+    for (int toggle = 0; toggle < 2; toggle++) {
+        uint16_t hidden = saved_settings().home_hidden;
+        fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+        tap(KEY_PLAY);
+        CHECK(toast_is(i18n_text(STR_SETTINGS_NOT_SAVED)));
+        CHECK_EQUAL(hidden, saved_settings().home_hidden);
+        fake_hal_fail_internal_writes(NULL);
+        tap(KEY_PLAY);
+        CHECK_EQUAL(hidden ^ (1u << MIXTAPES), saved_settings().home_hidden);
+    }
+}
+
 static void a_moved_order_survives_a_restart(void)
 {
     start_app();
@@ -629,6 +675,8 @@ int main(void)
         TEST_CASE(hiding_an_item_in_the_editor_takes_it_off_home_and_saves),
         TEST_CASE(a_hidden_item_offers_show_and_comes_back),
         TEST_CASE(holding_play_picks_an_item_up_and_volume_moves_it),
+        TEST_CASE(a_failed_reorder_leaves_the_editor_and_home_on_the_saved_order),
+        TEST_CASE(a_failed_visibility_toggle_keeps_the_saved_row_state),
         TEST_CASE(a_moved_order_survives_a_restart),
         TEST_CASE(back_cancels_a_move_and_keeps_the_saved_order),
         TEST_CASE(settings_stays_visible_when_play_is_pressed),

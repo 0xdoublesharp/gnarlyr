@@ -24,7 +24,7 @@ SETTINGS_SOURCE = {"VERSION_FIELD": 4, "BRIGHTNESS_FIELD": 6, "TIMEOUT_FIELD": 7
                    "STATUS_ITEMS_BYTE": 13, "SPEED_BYTE": 3, "STYLE_FLAGS_BYTE": 14, "DAC_FILTER_BYTE": 14,
                    "CROSSFEED_BYTE": 14, "CROSSFEED_SHIFT": 5, "CROSSFEED_MASK": 3, "BATTERY_CARE_BYTE": 14,
                    "BATTERY_CARE_SHIFT": 3, "BATTERY_CARE_MASK": 24, "RESERVED_COUNT": 2,
-                   "CLOCK_24H_BIT": 4, "BLUETOOTH_VOLUME_BYTE": 2, "SECOND_RESERVED_BYTE": 3}
+                   "CLOCK_24H_BIT": 4, "BLUETOOTH_VOLUME_BYTE": 2}
 SETTINGS_HEADER = {"SETTINGS_FILE_SIZE": SETTINGS_SIZE, "SETTINGS_VOLUME_MAX": 60,
                    "SETTINGS_TRANSITION_TENTHS_MIN": 5, "SETTINGS_TRANSITION_TENTHS_MAX": 60,
                    "SETTINGS_SPEED_COUNT": 9, "SETTINGS_SPEED_NORMAL": 2, "SETTINGS_HOME_FIRST_ITEM_COUNT": 9,
@@ -156,15 +156,7 @@ class Snapshot:
                 self.format.fnv(data[58:74]) == int.from_bytes(data[74:78], "little"))
 
     def settings_valid(self, data):
-        if not self.settings_checksum_valid(data) or data[5] & 0xC0:
-            return False
-        block, second = data[38:54], data[58:74]
-        offset = int.from_bytes(block[11:13], "little", signed=True)
-        step = block[3] - 256 if block[3] > 127 else block[3]
-        return (block[0] >> 3 < 3 and block[1] <= 60 and 5 <= block[2] <= 60 and -2 <= step <= 6 and
-                -720 <= offset <= 840 and self.home_valid(block) and block[14] & 7 < DAC_FILTERS and
-                block[14] >> 3 & 3 < 4 and block[15] == 0 and second[0] & 0xF0 == 0 and second[0] >> 2 < 3 and
-                second[1] & 0xF8 == 0 and second[2] <= 60 and not any(second[3:]))
+        return self.settings_checksum_valid(data)
 
     def settings_checksums(self, data):
         sealed = bytearray(data)

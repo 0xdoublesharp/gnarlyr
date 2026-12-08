@@ -57,7 +57,7 @@ const Theme ECHO_THEME = {
             .status_icon_size = 14,
             .text_size = TEXT_SIZE_MEDIUM,
         },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 56, .gap_px = 40},
+    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
 const Theme ECHO_NOTICE_THEME = {
@@ -84,7 +84,7 @@ const Theme ECHO_NOTICE_THEME = {
             .status_icon_size = 14,
             .text_size = TEXT_SIZE_MEDIUM,
         },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 56, .gap_px = 40},
+    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
 typedef struct ThemeAccent {
@@ -152,6 +152,7 @@ void default_theme_set_orientation(Theme *theme, Orientation orientation)
 void default_theme_set_status_bar(Theme *theme, bool compact)
 {
     theme->status_bar_compact = compact;
+    theme->fonts.header = TEXT_SIZES[compact ? TEXT_SIZE_SMALL : TEXT_SIZE_MEDIUM].title;
     theme->metrics.status_icon_size = compact ? 10 : 14;
     theme->metrics.row_height =
         TEXT_SIZES[theme->metrics.text_size].row_height -

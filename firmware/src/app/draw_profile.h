@@ -13,6 +13,23 @@ typedef enum DrawPart {
 } DrawPart;
 
 void draw_profile_reset(void);
+uint32_t draw_profile_average_us(DrawPart part);
+
+#ifdef ECHO_DEBUG_LOOP
+
 void draw_profile_add(DrawPart part, uint32_t microseconds);
 void draw_profile_finish_frame(void);
-uint32_t draw_profile_average_us(DrawPart part);
+
+#else
+
+static inline void draw_profile_add(DrawPart part, uint32_t microseconds)
+{
+    (void)part;
+    (void)microseconds;
+}
+
+static inline void draw_profile_finish_frame(void)
+{
+}
+
+#endif

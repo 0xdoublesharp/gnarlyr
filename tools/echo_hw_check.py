@@ -103,7 +103,7 @@ PLAYBOOK_NAMES = ("storage", "codecs", "settings", "ui", "playback", "rescan", "
 
 AUDIO_EXTENSIONS = {
     ".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".aiff", ".aif",
-    ".wma", ".ape", ".dsf", ".dff",
+    ".wma", ".ape", ".dsf", ".dff", ".qoa",
 }
 
 SETTINGS_LABELS = {
@@ -660,7 +660,7 @@ def stream_to_dac(rate, amplitude, connect_timeout, stream_timeout, bits=0):
     return {"ok": False, "returncode": result.returncode, "detail": result.stdout.strip()}
 
 
-def wait_for_settled_luns(tool, expect_card=False, settle_seconds=6.0):
+def wait_for_settled_luns(tool, expect_card=False, settle_seconds=echo_debug.CARD_SETTLE_SECONDS):
     """Wait until any attached SD LUN finishes mounting on macOS before ejecting."""
     found = tool.locate()
     usb = found.get("usb")
@@ -1020,6 +1020,9 @@ def build_codec_plan(catalog):
         ("16 WMA", "WMA v2 128k stereo", 700, 2000, False, True, (280, 345)),
         ("17 APE", "APE 16-bit stereo", 700, 1800, False, True, (255, 465)),
         ("19 DSD64", "DSD64 DSF 2.8MHz", 500, 1800, False, True, (40, 195)),
+    ])
+    add_batch("qoa_codec", "Beta Checks", [
+        ("20 QOA", "QOA 44.1k stereo", 700, 2000, False, True, None),
     ])
     return batches
 

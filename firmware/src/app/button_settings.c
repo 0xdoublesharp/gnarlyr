@@ -16,31 +16,42 @@ static const StringId SHOWN_ACTIONS[BUTTON_ACTION_COUNT] = {
     STR_BUTTON_RAISE_VOLUME,
     STR_BUTTON_LOWER_VOLUME,
     STR_BUTTON_HOME,
+    STR_BUTTON_SEEK_FORWARD,
+    STR_BUTTON_REWIND,
+    STR_BUTTON_CYCLE_GAIN,
 };
-static const StringId LABELS[PLAYBACK_BUTTON_COUNT] = {
+static const StringId CHORD_ACTIONS[BUTTON_CHORD_COUNT] = {
+    STR_BUTTON_DEFAULT, STR_BUTTON_SKIP_TRACKS, STR_BUTTON_SEEK, STR_VOLUME, STR_OFF,
+};
+
+static const StringId LABELS[] = {
     STR_BUTTON_VOL_UP_TAP,    STR_BUTTON_VOL_UP_HOLD, STR_BUTTON_VOL_DOWN_TAP,
     STR_BUTTON_VOL_DOWN_HOLD, STR_BUTTON_PLAY_TAP,    STR_BUTTON_PLAY_HOLD,
-    STR_BUTTON_MENU_TAP,      STR_BUTTON_MENU_HOLD,
+    STR_BUTTON_MENU_TAP,      STR_BUTTON_MENU_HOLD,   STR_BUTTON_HOLD_PLAY_VOL,
+    STR_BUTTON_HOLD_MENU_VOL,
 };
-static const StringId DEFAULT_ACTIONS[PLAYBACK_BUTTON_COUNT] = {
+static const StringId DEFAULT_ACTIONS[] = {
     STR_BUTTON_RAISE_VOLUME,  STR_BUTTON_KEEP_RAISING,
     STR_BUTTON_LOWER_VOLUME,  STR_BUTTON_KEEP_LOWERING,
     STR_BUTTON_PLAY_OR_PAUSE, STR_BUTTON_NO_ACTION,
     STR_QUICK_SETTINGS,       STR_LYRICS,
+    STR_BUTTON_SKIP_TRACK,    STR_BUTTON_SEEK,
 };
-static const IconId ICONS[PLAYBACK_BUTTON_COUNT] = {
-    ICON_SPEAKER, ICON_SPEAKER, ICON_SPEAKER,  ICON_SPEAKER,
-    ICON_PLAY,    ICON_PLAY,    ICON_KEY_MENU, ICON_KEY_MENU,
+static const IconId ICONS[] = {
+    ICON_SPEAKER, ICON_SPEAKER,  ICON_SPEAKER,  ICON_SPEAKER, ICON_PLAY,
+    ICON_PLAY,    ICON_KEY_MENU, ICON_KEY_MENU, ICON_PLAY,    ICON_KEY_MENU,
 };
 
 static const StringId SHOWN_LONG_ACTIONS[] = {
     STR_BUTTON_SCREEN_ACTION, STR_QUICK_SETTINGS, STR_UP_NEXT,
     STR_ADD_TO_TAPE,          STR_SHUFFLE,        STR_SLEEP_TIMER};
 
-static void notify_change(const ButtonSettings *buttons, bool defaults_restored)
+static void publish(const ButtonSettings *buttons, Settings *next, bool defaults_restored)
 {
     if (buttons->config.changed != NULL) {
-        buttons->config.changed(buttons->config.context, defaults_restored);
+        buttons->config.changed(buttons->config.context, next, defaults_restored);
+    } else {
+        *buttons->config.settings = *next;
     }
 }
 
@@ -56,8 +67,9 @@ static void long_choose(void *context, int action)
     if (action < 0 || action >= 6) {
         return;
     }
-    buttons->config.settings->long_press_action = (uint8_t)action;
-    notify_change(buttons, false);
+    Settings next = *buttons->config.settings;
+    next.long_press_action = (uint8_t)action;
+    publish(buttons, &next, false);
 }
 
 static const char *long_value(const void *context)
@@ -79,47 +91,64 @@ static ScreenAction long_open(void *context)
     return screen_action_push(choice_screen_init(&buttons->choice, choice));
 }
 
+static bool chord_entry(const ButtonEntry *entry)
+{
+    return entry->index >= PLAYBACK_BUTTON_COUNT;
+}
+
+static uint8_t *entry_action(const ButtonEntry *entry, Settings *settings)
+{
+    return chord_entry(entry) ? &settings->volume_chords[entry->index - PLAYBACK_BUTTON_COUNT]
+                              : &settings->button_actions[entry->index];
+}
+
 static int current(const void *context)
 {
     const ButtonEntry *entry = context;
-    return entry->owner->config.settings->button_actions[entry->button];
+    return *entry_action(entry, entry->owner->config.settings);
 }
 
-static bool customised(int action)
+static int action_count(const ButtonEntry *entry)
 {
-    return action > BUTTON_ACTION_DEFAULT && action < BUTTON_ACTION_COUNT;
+    return chord_entry(entry) ? BUTTON_CHORD_COUNT : BUTTON_ACTION_COUNT;
+}
+
+static const StringId *action_labels(const ButtonEntry *entry)
+{
+    return chord_entry(entry) ? CHORD_ACTIONS : SHOWN_ACTIONS;
 }
 
 static const char *value(const void *context)
 {
     const ButtonEntry *entry = context;
     int action = current(context);
-    if (!customised(action)) {
-        return i18n_text(DEFAULT_ACTIONS[entry->button]);
+    if (action == 0 || action >= action_count(entry)) {
+        return i18n_text(DEFAULT_ACTIONS[entry->index]);
     }
     static char shown[BUTTON_VALUE_BYTES];
     StringBuilder text = string_builder_make(shown, sizeof shown);
-    i18n_format_text(&text, STR_BUTTON_CUSTOM_VALUE, i18n_text(SHOWN_ACTIONS[action]));
+    i18n_format_text(&text, STR_BUTTON_CUSTOM_VALUE, i18n_text(action_labels(entry)[action]));
     return shown;
 }
 
 static void choose(void *context, int action)
 {
     ButtonEntry *entry = context;
-    if (action < 0 || action >= BUTTON_ACTION_COUNT) {
+    if (action < 0 || action >= action_count(entry)) {
         return;
     }
-    entry->owner->config.settings->button_actions[entry->button] = (uint8_t)action;
-    notify_change(entry->owner, false);
+    Settings next = *entry->owner->config.settings;
+    *entry_action(entry, &next) = (uint8_t)action;
+    publish(entry->owner, &next, false);
 }
 
 static ScreenAction open(void *context)
 {
     ButtonEntry *entry = context;
     ButtonSettings *buttons = entry->owner;
-    ChoiceConfig choice = {.title = i18n_text(LABELS[entry->button]),
-                           .option_ids = SHOWN_ACTIONS,
-                           .option_count = BUTTON_ACTION_COUNT,
+    ChoiceConfig choice = {.title = i18n_text(LABELS[entry->index]),
+                           .option_ids = action_labels(entry),
+                           .option_count = action_count(entry),
                            .current = current,
                            .choose = choose,
                            .context = entry,
@@ -137,35 +166,25 @@ static const char *headset_hold_value(const void *context)
 static ScreenAction toggle_headset_hold(void *context)
 {
     ButtonSettings *buttons = context;
-    Settings *settings = buttons->config.settings;
-    settings->headset_hold_volume = !settings->headset_hold_volume;
-    notify_change(buttons, false);
+    Settings next = *buttons->config.settings;
+    next.headset_hold_volume = !next.headset_hold_volume;
+    publish(buttons, &next, false);
     return screen_action_none();
 }
 
 static ScreenAction reset(void *context)
 {
     ButtonSettings *buttons = context;
+    Settings next = *buttons->config.settings;
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
-        buttons->config.settings->button_actions[index] =
-            (uint8_t)settings_default_button_action((PlaybackButton)index);
+        next.button_actions[index] = (uint8_t)settings_default_button_action((PlaybackButton)index);
     }
-    buttons->config.settings->long_press_action = 0;
-    buttons->config.settings->headset_hold_volume = false;
-    notify_change(buttons, true);
+    next.volume_chords[0] = BUTTON_CHORD_DEFAULT;
+    next.volume_chords[1] = BUTTON_CHORD_DEFAULT;
+    next.long_press_action = 0;
+    next.headset_hold_volume = false;
+    publish(buttons, &next, true);
     return screen_action_none();
-}
-
-static const char *skip_value(const void *context)
-{
-    (void)context;
-    return i18n_text(STR_BUTTON_SKIP_TRACK);
-}
-
-static const char *seek_value(const void *context)
-{
-    (void)context;
-    return i18n_text(STR_BUTTON_SEEK);
 }
 
 static MenuItem section(StringId label)
@@ -177,8 +196,8 @@ static void bind_rows(ButtonSettings *buttons)
 {
     MenuItem *items = buttons->items;
     items[0] = section(STR_NOW_PLAYING);
-    for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
-        buttons->entries[index] = (ButtonEntry){.owner = buttons, .button = (PlaybackButton)index};
+    for (int index = 0; index < PLAYBACK_BUTTON_COUNT + 2; index++) {
+        buttons->entries[index] = (ButtonEntry){.owner = buttons, .index = index};
         items[BUTTON_ROW_FIRST + index] = (MenuItem){.label = i18n_text(LABELS[index]),
                                                      .select = open,
                                                      .context = &buttons->entries[index],
@@ -186,10 +205,6 @@ static void bind_rows(ButtonSettings *buttons)
                                                      .opens = true,
                                                      .icon = (uint8_t)ICONS[index]};
     }
-    items[BUTTON_ROW_SKIP] = (MenuItem){
-        .label = i18n_text(STR_BUTTON_HOLD_PLAY_VOL), .value = skip_value, .icon = ICON_PLAY};
-    items[BUTTON_ROW_SEEK] = (MenuItem){
-        .label = i18n_text(STR_BUTTON_HOLD_MENU_VOL), .value = seek_value, .icon = ICON_KEY_MENU};
     items[BUTTON_ROW_EVERY_SCREEN] = section(STR_BUTTONS_EVERY_SCREEN);
     items[BUTTON_ROW_LONG] = (MenuItem){.label = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
                                         .select = long_open,
@@ -234,6 +249,9 @@ static const StringId ACTIONS[BUTTON_ACTION_COUNT] = {
     STR_BUTTON_VOLUME_UP,
     STR_BUTTON_VOLUME_DOWN,
     STR_BUTTON_HOME,
+    STR_BUTTON_SEEK_FORWARD,
+    STR_BUTTON_REWIND,
+    STR_BUTTON_CYCLE_GAIN,
 };
 static const StringId BUTTONS[PLAYBACK_BUTTON_COUNT] = {
     STR_BUTTON_VOLUME_UP_TAP,    STR_BUTTON_VOLUME_UP_HOLD, STR_BUTTON_VOLUME_DOWN_TAP,

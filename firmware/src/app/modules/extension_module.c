@@ -34,5 +34,7 @@ const ExtensionModuleEntry EXTENSION_MODULE_ENTRY = {
 #endif
 #ifdef ECHO_DEBUG_LOOP
     .rtc_read = hal_system_rtc_read,
+    .probe = hal_system_probe,
+    .power_levels = hal_system_power_levels,
 #endif
 };

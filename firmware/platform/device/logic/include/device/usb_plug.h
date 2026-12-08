@@ -25,11 +25,15 @@ typedef enum UsbPlugAnswer {
 
 enum {
     USB_PLUG_STEADY_MS = 1000,
-    USB_PLUG_LISTEN_TIMEOUT_MS = 15000
+    USB_PLUG_LISTEN_TIMEOUT_MS = 15000,
+    USB_PLUG_RAPID_DROP_MS = 2000,
+    USB_PLUG_UNPLUG_RESET_MS = 2000,
+    USB_PLUG_DROP_LIMIT = 3
 };
 
 typedef struct UsbPlug {
     UsbPlugState state;
+    uint8_t rapid_drops;
     uint32_t since_ms;
 } UsbPlug;
 

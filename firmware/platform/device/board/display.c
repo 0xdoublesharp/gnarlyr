@@ -20,11 +20,13 @@
 #define PWM_CONTROL_RUN 0x00010003u
 
 enum {
-    CLEAR_ROWS = 1,
+    CLEAR_ROWS = 4,
     PWM_GATE = 0x90,
     PWM_RESET = 0x17,
     PWM_RESET_MS = 1
 };
+_Static_assert(HAL_DISPLAY_WIDTH * CLEAR_ROWS * sizeof(uint16_t) <= sizeof board_scratch,
+               "display clear rows fit in board scratch");
 
 static const GpioPin BACKLIGHT = {2, 4};
 
@@ -35,6 +37,7 @@ static bool panel_asleep;
 static bool pwm_running;
 static uint32_t pwm_period;
 static bool ramping;
+static bool faded_in;
 static uint32_t ramp_started_ms;
 
 static void wake_panel(void)
@@ -124,6 +127,11 @@ bool board_display_lit(void)
     return backlight_on;
 }
 
+bool board_display_shown(void)
+{
+    return faded_in;
+}
+
 CORE_COLD void board_backlight_full(void)
 {
     ramping = false;
@@ -138,7 +146,7 @@ CORE_COLD static void start_fade_in(void)
     run_pwm(backlight_pwm(board_pclk_hz(), backlight_ramp_percent(0, 0)));
 }
 
-void board_display_service(void)
+CORE_SEAM void board_display_service(void)
 {
     board_debug_power_poll();
     if (!ramping) {
@@ -147,6 +155,7 @@ void board_display_service(void)
     uint32_t elapsed_ms = hal_clock_milliseconds() - ramp_started_ms;
     if (elapsed_ms >= BACKLIGHT_RAMP_MS || !pwm_running) {
         ramping = false;
+        faded_in = true;
         apply_backlight();
         return;
     }
@@ -210,7 +219,7 @@ uint32_t hal_display_push_fallbacks(void)
     return board_panel_push_fallbacks();
 }
 
-CORE_COLD void hal_display_set_power(bool on)
+CORE_SEAM CORE_COLD void hal_display_set_power(bool on)
 {
     board_start_record_step(on ? HAL_START_STEP_BACKLIGHT_ON : HAL_START_STEP_BACKLIGHT_OFF);
     bool was_on = backlight_on;

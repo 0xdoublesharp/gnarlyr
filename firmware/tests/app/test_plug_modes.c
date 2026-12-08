@@ -40,18 +40,58 @@ static void switching_later_highlights_and_marks_the_mode_in_use(void)
                                                          .saved = PLUG_MODE_CHARGE,
                                                          .care = PLUG_CARE_USB,
                                                          .battery = CHARGED});
-    CHECK_EQUAL(4, choices.count);
+    CHECK_EQUAL(5, choices.count);
     CHECK_EQUAL(PLUG_MODE_USB_POWER, choices.modes[choices.cursor]);
     CHECK_EQUAL(choices.cursor, choices.marked);
 }
 
 static void without_a_cable_usb_power_is_not_offered_and_nothing_is_marked(void)
 {
-    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_DAC};
+    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_DAC,
+                                        PLUG_MODE_ASK};
     PlugChoices choices = choices_at(PLUG_PLACE_SWITCH, PLUG_MODE_CHARGE, UNPLUGGED);
-    check_modes(choices, EXPECTED, 3);
+    check_modes(choices, EXPECTED, 4);
     CHECK_EQUAL(0, choices.cursor);
     CHECK_EQUAL(PLUG_NOT_MARKED, choices.marked);
+}
+
+static void an_always_answer_adds_ask_every_time_last_without_taking_focus(void)
+{
+    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
+                                        PLUG_MODE_DAC, PLUG_MODE_ASK};
+    for (int saved = PLUG_MODE_COMPUTER; saved < PLUG_MODE_CHARGE_80; saved++) {
+        for (int place = PLUG_PLACE_PROMPT; place <= PLUG_PLACE_SWITCH; place++) {
+            PlugChoices choices = choices_at((PlugPlace)place, (PlugMode)saved, CHARGED);
+            check_modes(choices, EXPECTED, 5);
+            CHECK(choices.modes[choices.cursor] != PLUG_MODE_ASK);
+            CHECK(choices.marked != 4);
+        }
+    }
+    PlugChoices asking = choices_at(PLUG_PLACE_SWITCH, PLUG_MODE_ASK, CHARGED);
+    check_modes(asking, EXPECTED, 4);
+}
+
+static void battery_care_offers_a_full_charge_this_time_while_a_cable_is_in(void)
+{
+    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER,  PLUG_MODE_CHARGE, PLUG_MODE_FULL_ONCE,
+                                        PLUG_MODE_USB_POWER, PLUG_MODE_DAC,    PLUG_MODE_ASK};
+    PlugState state = {.place = PLUG_PLACE_SWITCH,
+                       .saved = PLUG_MODE_CHARGE_80,
+                       .care = PLUG_CARE_80,
+                       .battery = CHARGED};
+    PlugChoices limited = plug_modes_choices(state);
+    check_modes(limited, EXPECTED, 6);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, limited.modes[limited.cursor]);
+    CHECK_EQUAL(limited.cursor, limited.marked);
+    state.care = PLUG_CARE_FULL_ONCE;
+    PlugChoices lifted = plug_modes_choices(state);
+    CHECK_EQUAL(PLUG_MODE_FULL_ONCE, lifted.modes[lifted.cursor]);
+    CHECK_EQUAL(lifted.cursor, lifted.marked);
+    static const PlugMode UNPLUGGED_MODES[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_DAC,
+                                               PLUG_MODE_ASK};
+    check_modes(choices_at(PLUG_PLACE_SWITCH, PLUG_MODE_CHARGE_80, UNPLUGGED), UNPLUGGED_MODES, 4);
+    PlugChoices settings = choices_at(PLUG_PLACE_SETTINGS, PLUG_MODE_CHARGE_80, CHARGED);
+    CHECK_EQUAL(PLUG_SAVED_MODE_COUNT, settings.count);
 }
 
 static void settings_offer_ask_and_every_mode_with_the_saved_one_marked(void)
@@ -85,9 +125,10 @@ static void every_mode_has_one_name_one_line_and_one_icon(void)
                                                        "Charge & play",
                                                        "Run from USB power",
                                                        "USB audio (DAC)",
-                                                       "Battery care (80%)"};
-    static const IconId ICONS[PLUG_MODE_COUNT] = {ICON_USB,  ICON_COMPUTER, ICON_BOLT,
-                                                  ICON_PLUG, ICON_SPEAKER,  ICON_BOLT};
+                                                       "Battery care (80%)",
+                                                       "Charge to 100% this time"};
+    static const IconId ICONS[PLUG_MODE_COUNT] = {ICON_USB,     ICON_COMPUTER, ICON_BOLT, ICON_PLUG,
+                                                  ICON_SPEAKER, ICON_BOLT,     ICON_BOLT};
     for (int mode = 0; mode < PLUG_MODE_COUNT; mode++) {
         CHECK(strcmp(NAMES[mode], i18n_text(plug_mode_name((PlugMode)mode))) == 0);
         CHECK_EQUAL(ICONS[mode], plug_mode_icon((PlugMode)mode));
@@ -97,7 +138,7 @@ static void every_mode_has_one_name_one_line_and_one_icon(void)
 
 static void the_saved_mode_round_trips_through_the_settings(void)
 {
-    for (int mode = 0; mode < PLUG_MODE_COUNT; mode++) {
+    for (int mode = 0; mode < PLUG_SAVED_MODE_COUNT; mode++) {
         Settings settings = settings_defaults();
         plug_mode_save(&settings, (PlugMode)mode);
         uint8_t bytes[SETTINGS_FILE_SIZE];
@@ -125,12 +166,26 @@ static void the_default_is_to_ask(void)
     CHECK_EQUAL(PLUG_MODE_ASK, plug_mode_saved(&settings));
 }
 
+static void full_once_care_without_saved_battery_care_marks_charge_and_play(void)
+{
+    PlugChoices choices = plug_modes_choices((PlugState){.place = PLUG_PLACE_SWITCH,
+                                                         .saved = PLUG_MODE_ASK,
+                                                         .care = PLUG_CARE_FULL_ONCE,
+                                                         .battery = CHARGED});
+    CHECK(choices.marked != PLUG_NOT_MARKED);
+    CHECK_EQUAL(PLUG_MODE_CHARGE, choices.modes[choices.marked]);
+    CHECK_EQUAL(choices.marked, choices.cursor);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(full_once_care_without_saved_battery_care_marks_charge_and_play),
         TEST_CASE(the_prompt_puts_connect_to_computer_first_and_highlights_it),
         TEST_CASE(switching_later_highlights_and_marks_the_mode_in_use),
         TEST_CASE(without_a_cable_usb_power_is_not_offered_and_nothing_is_marked),
+        TEST_CASE(an_always_answer_adds_ask_every_time_last_without_taking_focus),
+        TEST_CASE(battery_care_offers_a_full_charge_this_time_while_a_cable_is_in),
         TEST_CASE(settings_offer_ask_and_every_mode_with_the_saved_one_marked),
         TEST_CASE(a_low_battery_explains_that_usb_power_charges_first),
         TEST_CASE(every_mode_has_one_name_one_line_and_one_icon),

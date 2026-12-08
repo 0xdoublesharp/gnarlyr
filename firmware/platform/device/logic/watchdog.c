@@ -4,7 +4,7 @@ enum {
     TOP_BASE_BITS = 16
 };
 
-uint32_t watchdog_top_for(uint32_t pclk_hz)
+__attribute__((noinline)) uint32_t watchdog_top_for(uint32_t pclk_hz)
 {
     uint64_t wanted = (uint64_t)pclk_hz * WATCHDOG_MIN_SECONDS;
     for (uint32_t top = 0; top < WATCHDOG_TOP_MAX; top++) {

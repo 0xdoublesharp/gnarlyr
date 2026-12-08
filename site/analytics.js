@@ -77,6 +77,10 @@
     ['amazon/dp/b0h6p5hwqc', ['amazon', 'hidizs-ap30', 'amazon-hidizs-ap30']],
     ['amazon/dp/b0hcc3hngx', ['amazon', 'shanling-q2', 'amazon-shanling-q2']],
     ['amazon/dp/b0hhd6nkcf', ['amazon', 'fosi-dap-neo', 'amazon-fosi-dap-neo']],
+    ['amazon/dp/b0ghntdbr9', ['amazon', 'snowsky-disc', 'amazon-snowsky-disc']],
+    ['amazon/dp/b0gx9h3cpj', ['amazon', 'innioasis-y1', 'amazon-innioasis-y1']],
+    ['amazon/dp/b07vwk4fp3', ['amazon', 'surfans-f20', 'amazon-surfans-f20']],
+    ['amazon/dp/b0gysdp7kt', ['amazon', 'shanling-m0-pura', 'amazon-shanling-m0-pura']],
     ['aliexpress/e/_c3rytqbh', ['aliexpress', 'echo', 'pandag-store']],
     ['aliexpress/e/_c3l6aw9p', ['aliexpress', 'echo', 'stone-digital-store']],
     ['aliexpress/e/_c3vny3ex', ['aliexpress', 'echo', 'stars-3c-store']],
@@ -91,6 +95,8 @@
   const communityRepos = ['echopod', 'rechord', 'q2-pod'];
   const projectRepos = ['gnarlyr', 'gnarlyr-desktop'];
   const screenshotCollections = new Map([['screens', 'firmware'], ['companion', 'companion']]);
+  const themeActions = new Set(['details', 'preview', 'preview-retry', 'screenshots', 'companion', 'creator', 'creator-theme', 'remix-parent']);
+  const galleryModes = new Set(['search', 'filter', 'browse']);
   const isHost = (host, domain) => host === domain || host.endsWith('.' + domain);
   const assetName = (value) => /^[a-z0-9][a-z0-9._-]{0,199}$/i.test(value);
   const controlName = (value) => typeof value === 'string' && /^[a-z0-9-]{1,60}$/.test(value);
@@ -147,6 +153,36 @@
     return 'other';
   }
 
+  function themeFields({ themeId, themeVersion, themeCreator } = {}) {
+    if (typeof themeId !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u.test(themeId)) return {};
+    return {
+      theme: themeId,
+      ...(typeof themeVersion === 'string' && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/u.test(themeVersion) && { themeVersion }),
+      ...(validHandle(themeCreator) && { creator: themeCreator }),
+    };
+  }
+
+  function themeInteraction(element) {
+    if (page.url !== '/themes.html') return {};
+    const fields = themeFields(element.closest('[data-theme-id]')?.dataset);
+    const gallery = element.closest('#catalog-themes') || element.closest('#theme-preview');
+    const placement = gallery ? 'gallery' : element.closest('.theme-showcase-block') ? 'example' : 'creator-profile';
+    return {
+      ...fields,
+      ...(fields.theme && { placement }),
+      ...(gallery && { galleryMode: galleryModes.has(gallery.dataset.mode) ? gallery.dataset.mode : 'browse' }),
+    };
+  }
+
+  function trackThemeAction(element) {
+    const { themeAction: action } = element.dataset;
+    if (!themeActions.has(action)) return false;
+    const fields = themeInteraction(element);
+    if (!fields.theme) return false;
+    send('theme_click', { ...fields, action });
+    return true;
+  }
+
   function getRetailer(url) {
     if (isHost(url.hostname, 'amazon.com')) return 'amazon';
     if (isHost(url.hostname, 'aliexpress.com') || isHost(url.hostname, 'aliexpress.us')) return 'aliexpress';
@@ -182,10 +218,9 @@
       return;
     }
 
-    const gallery = page.url === '/themes.html' && link.closest('#catalog-themes');
-    const galleryMode = gallery && (gallery.dataset.mode === 'search' ? 'search' : 'browse');
-    if (galleryMode && sameOrigin && url.pathname === '/studio.html') {
-      send('theme_remix', { mode: galleryMode });
+    const { galleryMode, ...theme } = themeInteraction(link);
+    if ((galleryMode || theme.placement === 'example') && sameOrigin && url.pathname === '/studio.html') {
+      send('theme_remix', { ...theme, ...(galleryMode && { mode: galleryMode }) });
       return;
     }
 
@@ -219,14 +254,17 @@
     if (assetName(asset)) {
       const download = getDownload(url, asset);
       if (download) {
-        send('download', { ...download, placement: linkPlacement(link), ...(galleryMode && { galleryMode }) });
+        send('download', {
+          ...download, placement: linkPlacement(link), ...(galleryMode && { galleryMode }),
+          ...(theme.theme && download.kind === 'theme' && { ...theme, host: url.hostname }),
+        });
         return;
       }
       if (link.closest('a.screen-image, a.desktop-shot') && /\.(?:png|jpe?g|webp|avif|gif)$/i.test(asset)) {
-        if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        if (event.button === 0 && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
           const [, root, folder] = url.pathname.split('/');
-          const collection = root === 'assets' && screenshotCollections.get(folder);
-          send('lightbox_open', { image: asset, collection: collection || 'other' });
+          const collection = theme.theme ? 'themes' : root === 'assets' && screenshotCollections.get(folder);
+          send('lightbox_open', { image: asset, collection: collection || 'other', ...theme, ...(galleryMode && { galleryMode }) });
         }
         return;
       }
@@ -237,9 +275,14 @@
     }
   }
 
-  document.addEventListener('click', (event) => {
-    if (event.button !== 0) return;
-    const target = event.target;
+  function trackClick(event) {
+    const { target } = event;
+    const link = target?.closest?.('a[href]');
+    const isThemesPage = page.url === '/themes.html';
+    const middleClick = isThemesPage && event.button === 1 && link?.closest('[data-theme-id]');
+    if (event.button !== 0 && !middleClick) return;
+    const themeAction = isThemesPage && target?.closest?.('[data-theme-action]');
+    if (themeAction && trackThemeAction(themeAction)) return;
     const tab = target?.closest?.('[data-deck-tab]');
     if (tab) {
       const deck = tab.closest('[data-deck]')?.dataset.deck;
@@ -253,13 +296,14 @@
       if (controlName(button.dataset.copy)) send('command_copy', { target: button.dataset.copy });
       return;
     }
-    const link = target?.closest?.('a[href]');
     if (link) {
       try {
         trackLink(link, event);
       } catch { /* Malformed links must not interrupt a click. */ }
     }
-  }, { capture: true, passive: true });
+  }
+  document.addEventListener('click', trackClick, { capture: true, passive: true });
+  if (page.url === '/themes.html') document.addEventListener('auxclick', trackClick, { capture: true, passive: true });
 
   if (page.url === '/comparison.html') {
     document.addEventListener('change', ({ target }) => {
@@ -289,11 +333,24 @@
     ]);
     document.addEventListener('gnarlyr:studio', ({ detail }) => {
       const { name, format } = detail || {};
-      if (formats.get(name)?.has(format)) send(name, { format });
+      if (formats.get(name)?.has(format)) send(name, { format, ...themeFields(detail) });
     });
   }
 
   if (page.url === '/themes.html') {
+    const previewControls = new Map([
+      ['theme-preview-screen', ['screen', ['home', 'list', 'now_playing', 'settings', 'splash']]],
+      ['theme-preview-orientation', ['orientation', ['landscape', 'portrait']]],
+      ['theme-preview-mode', ['mode', ['cover', 'cassette', 'vu', 'spectrum']]],
+    ]);
+    document.addEventListener('change', ({ target }) => {
+      const entry = target?.tagName === 'SELECT' && previewControls.get(target.id);
+      if (!entry) return;
+      const [control, values] = entry;
+      if (!values.includes(target.value) || !target.closest('#theme-preview')) return;
+      const fields = themeInteraction(target);
+      if (fields.theme) send('theme_preview_control', { ...fields, control, value: target.value });
+    });
     document.addEventListener('gnarlyr:theme-gallery-search', ({ detail }) => {
       const results = detail?.results;
       if (results === 'found' || results === 'empty') send('theme_search', { results });

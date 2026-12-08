@@ -15,6 +15,7 @@ typedef enum PlugMode {
     PLUG_MODE_USB_POWER,
     PLUG_MODE_DAC,
     PLUG_MODE_CHARGE_80,
+    PLUG_MODE_FULL_ONCE,
     PLUG_MODE_COUNT
 } PlugMode;
 
@@ -26,10 +27,12 @@ typedef enum PlugPlace {
 
 enum {
     PLUG_CARE_FULL = 0,
+    PLUG_CARE_FULL_ONCE = 1,
     PLUG_CARE_USB = 2,
     PLUG_CARE_80 = 3,
     PLUG_SAFE_MILLIVOLTS = 3800,
-    PLUG_NOT_MARKED = 255
+    PLUG_NOT_MARKED = 255,
+    PLUG_SAVED_MODE_COUNT = PLUG_MODE_FULL_ONCE
 };
 
 typedef struct PlugState {

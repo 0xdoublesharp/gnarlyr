@@ -1,17 +1,21 @@
 #include "hal/power.h"
 #include "board.h"
+#include "core/deadline.h"
 #include "core/seam.h"
 #include "debug_probe.h"
 #include "gpio.h"
 #include "hal/clock.h"
 #include "registers.h"
+#include "trial.h"
 #include "usb.h"
 
 #define GRF_PORT2_LOW_PULL (GRF_BASE + 0x50u)
 #define POWER_KEY_PULL_OFF 0x00200000u
 
 enum {
-    DAC_DISCHARGE_MS = 1000
+    DAC_DISCHARGE_MS = 1000,
+    USB_SOURCE_BATTERY = 1,
+    USB_SOURCE_CABLE = 2
 };
 
 static const GpioPin POWER_KEY = {2, 5};
@@ -22,7 +26,7 @@ static bool charge_status_ready;
 static HalPowerHold boot_hold;
 static bool usb_start;
 
-void board_power_hold(void)
+CORE_COLD void board_power_hold(void)
 {
     boot_hold = (HalPowerHold){.function = (uint8_t)gpio_function(POWER_HOLD),
                                .output = gpio_is_output(POWER_HOLD),
@@ -38,15 +42,20 @@ void board_power_hold(void)
     usb_start = boot_hold.usb_power && !boot_hold.key_down && !held_by_key;
 }
 
-static bool usb_supply_known;
-static uint8_t usb_supply_on;
-static bool usb_supply_requested;
-static uint8_t battery_care;
-static uint8_t battery_care_saved;
-static bool battery_care_cable;
-static ChargeTracker charge;
+typedef struct PowerSupply {
+    bool known;
+    uint8_t on;
+    uint8_t care;
+    uint8_t care_saved;
+    bool care_cable;
+    bool care_paused;
+    uint32_t care_seen_ms;
+    ChargeTracker charge;
+} PowerSupply;
 
-static void usb_supply_pins_set(uint8_t flags)
+static PowerSupply supply;
+
+__attribute__((noinline)) CORE_COLD static void usb_supply_pins_set(uint8_t flags)
 {
     PinRef pins[BOARD_POWER_PAIR_PINS];
     uint32_t count = board_power_pair(pins);
@@ -57,45 +66,66 @@ static void usb_supply_pins_set(uint8_t flags)
     }
 }
 
-void board_power_usb_supply_follow(bool cable)
+__attribute__((noinline)) CORE_COLD static void
+usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
 {
-    if (cable != battery_care_cable) {
-        battery_care_cable = cable;
-        battery_care = battery_care_saved;
+    PowerSupply *state = &supply;
+    bool expired =
+        state->care_cable && deadline_elapsed(now_ms, state->care_seen_ms, CHARGE_CABLE_HOLD_MS);
+    if (cable ? (!state->care_cable || (state->on == 0 && expired)) : expired) {
+        state->care_cable = cable;
+        state->care_paused = false;
+        state->care = state->care_saved;
     }
-    usb_supply_requested = cable;
-    BatteryGauge gauge = board_battery_gauge();
-    bool was_charging = (usb_supply_on & 2u) == 0 || (usb_supply_on & 1u) != 0;
+    if (cable) {
+        state->care_seen_ms = now_ms;
+    }
     bool charging = battery_care_charge(
-        was_charging,
+        !state->care_paused,
         (BatteryCareReading){.usb_power = cable,
-                             .mode = battery_care,
-                             .known = gauge.count >= BATTERY_RECENT_READINGS,
-                             .millivolts = (uint16_t)battery_gauge_recent_millivolts(&gauge)});
+                             .mode = state->care,
+                             .known = gauge->count >= BATTERY_RECENT_READINGS,
+                             .millivolts = (uint16_t)battery_gauge_recent_millivolts(gauge)});
+    if (cable) {
+        state->care_paused = !charging;
+    }
     uint8_t flags = cable ? (uint8_t)(2u | (charging ? 1u : 0u)) : 0;
-    if (usb_supply_known && usb_supply_on == flags) {
+    if (state->known && state->on == flags) {
         return;
     }
-    charge_tracker_init(&charge);
-    usb_supply_known = true;
-    usb_supply_on = flags;
+    if ((state->on & flags & 2u) != 0) {
+        charge_tracker_init(&state->charge);
+        state->charge.usb_power = true;
+        state->charge.usb_since_ms = now_ms;
+        state->charge.checked_ms = now_ms;
+    }
+    state->known = true;
+    state->on = flags;
     usb_supply_pins_set(flags);
+}
+
+__attribute__((noinline)) CORE_COLD void board_power_usb_supply_follow(bool cable)
+{
+    BatteryGauge gauge = board_battery_gauge();
+    usb_supply_follow(cable, &gauge, hal_clock_milliseconds());
 }
 
 void hal_power_set_battery_care(uint8_t mode)
 {
-    battery_care_saved = mode;
-    battery_care = mode;
+    if (mode != supply.care_saved) {
+        supply.care_saved = mode;
+        supply.care = mode;
+    }
 }
 
 void hal_power_use_battery_care(uint8_t mode)
 {
-    battery_care = mode;
+    supply.care = mode;
 }
 
 uint8_t hal_power_battery_care(void)
 {
-    return battery_care;
+    return supply.care;
 }
 
 HalPowerHold hal_power_boot_hold(void)
@@ -115,10 +145,9 @@ bool hal_power_take_usb_start(void)
     return started;
 }
 BatteryDisplay board_power_display;
-static bool usb_seen;
-static bool usb_before;
+static uint8_t usb_last;
 
-static bool charge_status_high(void)
+CORE_COLD static bool charge_status_high(void)
 {
     if (!charge_status_ready) {
         gpio_mux(CHARGE_STATUS, GPIO_FUNCTION_GPIO);
@@ -128,50 +157,48 @@ static bool charge_status_high(void)
     return gpio_read(CHARGE_STATUS);
 }
 
-HalBattery hal_power_battery(void)
+CORE_COLD HalBattery hal_power_battery(void)
 {
-    bool usb_power = usb_vbus_present() && !board_debug_usb_supply_held_off();
-    if (usb_seen && usb_power != usb_before) {
-        board_battery_restart();
-    }
-    usb_seen = true;
-    usb_before = usb_power;
+    bool cable = usb_vbus_present() && !board_debug_usb_supply_held_off();
     BatteryGauge gauge = board_battery_gauge();
-    board_power_usb_supply_follow(usb_supply_requested);
-    bool disabled = usb_power && usb_supply_known && (usb_supply_on & 1u) == 0;
+    uint32_t now_ms = hal_clock_milliseconds();
+    usb_supply_follow(cable, &gauge, now_ms);
     bool status_high = charge_status_high();
-    ChargeState state = charge_tracker_update(
-        &charge, (ChargeReading){.usb_power = usb_power,
-                                 .status_high = status_high,
-                                 .millivolts = battery_gauge_recent_millivolts(&gauge),
-                                 .now_ms = hal_clock_milliseconds()});
+    uint32_t recent = battery_gauge_recent_millivolts(&gauge);
+    ChargeState state =
+        charge_tracker_update(&supply.charge, (ChargeReading){.usb_power = cable,
+                                                              .status_high = status_high,
+                                                              .millivolts = recent,
+                                                              .now_ms = now_ms});
+    bool usb_power = state != CHARGE_ON_BATTERY;
+    uint8_t source = usb_power ? USB_SOURCE_CABLE : USB_SOURCE_BATTERY;
+    if (usb_last != 0 && usb_last != source) {
+        board_battery_restart();
+        battery_gauge_restart(&gauge);
+    }
+    usb_last = source;
+    bool disabled = usb_power && supply.care_paused;
     bool charging = !disabled && state == CHARGE_CHARGING;
     if (!battery_gauge_known(&gauge)) {
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};
     }
-    uint8_t percent = BATTERY_FULL_PERCENT;
-    if (state == CHARGE_FULL && !disabled) {
-        battery_display_show_full(&board_power_display);
-    } else {
-        bool current_flowing = charging && !status_high;
-        percent = battery_display_update(&board_power_display,
-                                         battery_gauge_percent(&gauge, current_flowing), usb_power);
-    }
+    uint8_t percent = battery_shown_percent(&board_power_display, &gauge, &supply.charge,
+                                            disabled ? CHARGE_ON_BATTERY : state);
     return (HalBattery){.known = true,
                         .percent = percent,
                         .charge_disabled = disabled,
-                        .charging = charging,
+                        .charging = battery_shown_charging(state, percent, disabled),
                         .usb_power = usb_power,
-                        .millivolts = (uint16_t)battery_gauge_recent_millivolts(&gauge)};
+                        .millivolts = (uint16_t)recent};
 }
 
-BoardChargePin board_power_charge_pin(void)
+CORE_COLD BoardChargePin board_power_charge_pin(void)
 {
     return (BoardChargePin){.ready = charge_status_ready,
                             .high = charge_status_ready && gpio_read(CHARGE_STATUS)};
 }
 
-CORE_SEAM void board_power_cut(void)
+CORE_SEAM CORE_COLD void board_power_cut(void)
 {
     board_backlight_off();
     board_bluetooth_off();
@@ -185,18 +212,21 @@ CORE_SEAM void board_power_cut(void)
     }
 }
 
-bool board_power_key_down(void)
+__attribute__((noinline)) bool board_power_key_down(void)
 {
     return gpio_read(POWER_KEY);
 }
 
-CORE_SEAM void hal_power_off(void)
+CORE_SEAM CORE_COLD void hal_power_off(bool battery_empty)
 {
     board_stall_pause(true);
     board_audio_shut_down();
     board_debug_power_off();
     board_delay_ms(DAC_DISCHARGE_MS);
-    while (gpio_read(POWER_KEY)) {
+    while (board_power_key_down()) {
+    }
+    if (!battery_empty) {
+        board_trial_end();
     }
     board_power_cut();
 }

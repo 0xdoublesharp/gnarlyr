@@ -75,6 +75,7 @@ static void response(ParametricScreen *editor, bool audition)
     equalizer_response_make(editor->response, &curve);
     sound_shaping_screen_texts(editor);
     if (audition && editor->config.preview != NULL) {
+        curve.preview = true;
         editor->config.preview(editor->config.context, &curve);
         editor->previewing = true;
     }

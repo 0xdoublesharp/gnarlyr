@@ -198,6 +198,26 @@ static void sleeping_turns_the_display_off_before_sleeping_in_and_waits_5_ms(voi
     check_log(&recorder, expected, 3);
 }
 
+static void a_command_goes_between_opening_and_closing_the_second_command_set(void)
+{
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_send_command(&bus, 2u << PANEL_PARAMETER_COUNT_SHIFT | 0xB1, 0x10D0);
+    static const Entry expected[] = {C(0xF0), D(0xC3), C(0xF0), D(0x96), C(0xB1), D(0xD0),
+                                     D(0x10), C(0xF0), D(0x3C), C(0xF0), D(0x69)};
+    check_log(&recorder, expected, (int)(sizeof expected / sizeof expected[0]));
+}
+
+static void a_command_without_parameters_sends_none(void)
+{
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_send_command(&bus, 0x34, 0xFFFF);
+    static const Entry expected[] = {C(0xF0), D(0xC3), C(0xF0), D(0x96), C(0x34),
+                                     C(0xF0), D(0x3C), C(0xF0), D(0x69)};
+    check_log(&recorder, expected, (int)(sizeof expected / sizeof expected[0]));
+}
+
 static void waking_sleeps_out_waits_120_ms_then_turns_the_display_on(void)
 {
     static const Entry expected[] = {C(0x11), W(120), C(0x29)};
@@ -212,6 +232,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(sleeping_turns_the_display_off_before_sleeping_in_and_waits_5_ms),
         TEST_CASE(waking_sleeps_out_waits_120_ms_then_turns_the_display_on),
+        TEST_CASE(a_command_goes_between_opening_and_closing_the_second_command_set),
+        TEST_CASE(a_command_without_parameters_sends_none),
         TEST_CASE(the_st7796s_sends_its_init_stream),
         TEST_CASE(the_st7796s_init_sleeps_out_before_anything_else_and_waits_120_ms),
         TEST_CASE(an_echo_window_maps_visible_rows_to_panel_rows_from_49),
