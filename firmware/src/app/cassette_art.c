@@ -75,7 +75,7 @@ static void draw_label(Canvas *canvas, Rect area, const Theme *theme, const char
     TextStyle ink = {.font = theme->fonts.small, .color = theme->colors.selection_text};
     Rect line = {label.x + LABEL_INSET, area.y + TEXT_TOP, label.width - 2 * LABEL_INSET,
                  TEXT_HEIGHT};
-    label_draw(canvas, ink, (Label){label_centered_area(ink.font, line, text), text});
+    label_draw_wrapped(canvas, ink, (Label){line, text});
 }
 
 static void draw_head(Canvas *canvas, Rect area, const Theme *theme)

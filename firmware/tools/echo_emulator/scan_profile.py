@@ -39,6 +39,7 @@ PHASES = {
     "builder_rank": "builder rank",
     "builder_encode": "builder encode",
     "cover_image_decode": "decode",
+    "cover_image_decode_bands": "decode",
 }
 INPUT_OUTPUT = {
     "open_dir": "list",

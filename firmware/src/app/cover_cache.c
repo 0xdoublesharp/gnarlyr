@@ -11,6 +11,7 @@ static void clear_slots(CoverCache *cache)
         cache->halves[slot].state = COVER_EMPTY;
         cache->halves[slot].position = -1;
     }
+    cache->full_record = 0;
     cache->full_state = COVER_EMPTY;
 }
 
@@ -65,7 +66,12 @@ bool cover_cache_load_full(CoverCache *cache, uint16_t album)
         return false;
     }
     cache->full_album = album;
-    cache->full_state = cover_cache_read(cache, album, COVER_FULL, cache->full);
+    uint32_t record = 0;
+    uint32_t key = library_album_key(cache->library, album);
+    bool found = cache->available && covers_find(&cache->covers, key, &record) &&
+                 covers_read(&cache->covers, record, COVER_FULL, cache->full);
+    cache->full_record = found ? record : 0;
+    cache->full_state = found ? COVER_LOADED : COVER_MISSING;
     debug_loop_event(DEBUG_EVENT_COVER,
                      album | DEBUG_COVER_FULL |
                          (cache->full_state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));

@@ -59,10 +59,27 @@ static bool label_breaks_between(uint32_t previous, uint32_t next)
            !is_bracket(previous, 0) && previous != 0xFF08;
 }
 
-static LabelFit fit_until(const Font *font, const char *text, const char *end, int max_width)
+static size_t trim_cut(const char *text, size_t length)
+{
+    for (;;) {
+        while (length > 0 && text[length - 1] == ' ') {
+            length--;
+        }
+        if (length < 2 || text[length - 2] != ' ' ||
+            (text[length - 1] != '-' && text[length - 1] != '/' && text[length - 1] != ':')) {
+            return length;
+        }
+        length -= 2;
+    }
+}
+
+__attribute__((noinline)) static LabelFit fit_until(const Font *font, const char *text,
+                                                    const char *end, int max_width)
 {
     int ellipsis_width = advance_of(font, ELLIPSIS_CODEPOINT);
+    int limit = max_width - ellipsis_width;
     int used = 0;
+    int word_width = 0;
     const char *cursor = text;
     const char *cut = text;
     const char *word = NULL;
@@ -73,17 +90,20 @@ static LabelFit fit_until(const Font *font, const char *text, const char *end, i
         if (codepoint == 0) {
             break;
         }
-        if (before != text && used + ellipsis_width <= max_width &&
+        if (before != text && used <= limit &&
             (previous == ' ' || label_breaks_between(previous, codepoint))) {
             word = before;
+            word_width = used;
         }
         used += advance_of(font, codepoint);
-        if (used + ellipsis_width <= max_width) {
+        if (used <= limit) {
             cut = cursor;
         }
         if (used > max_width) {
-            cut = word != NULL ? word : cut;
-            return (LabelFit){.byte_count = (size_t)(cut - text), .ellipsis = true};
+            if (word != NULL && word_width * 3 >= limit * 2) {
+                cut = word;
+            }
+            return (LabelFit){.byte_count = trim_cut(text, (size_t)(cut - text)), .ellipsis = true};
         }
         previous = codepoint;
     }

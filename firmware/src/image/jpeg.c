@@ -297,6 +297,7 @@ static CoverImageResult read_frame(JpegDecoder *decoder, uint32_t length)
     if (!cover_grid_init(decoder->grid, decoder->width, decoder->height)) {
         return COVER_IMAGE_TOO_BIG;
     }
+    cover_grid_select_band(decoder->grid, decoder->orientation, decoder->band);
     if (count == INK_COMPONENTS &&
         !cover_grid_attach_black(decoder->grid,
                                  image_arena_take(decoder->arena, COVER_GRID_CELLS * 4))) {
@@ -710,6 +711,7 @@ CoverImageResult jpeg_decode(ImageReader *reader, ImageArena *arena, CoverImage 
     decoder->frame_seen = false;
     decoder->adobe = false;
     decoder->orientation = 1;
+    decoder->band = image->band.rows > 0 ? image->band : (CoverBand){0, COVER_GRID_BAND_ROWS};
     decoder->restart_interval = 0;
     decoder->scanned = 0;
     CoverImageResult result = read_markers(decoder);

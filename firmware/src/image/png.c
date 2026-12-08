@@ -298,7 +298,7 @@ static void emit_row(PngRows *rows)
     uint32_t y = (header->interlaced ? PASS_Y0[pass] : 0) +
                  rows->row * (header->interlaced ? PASS_DY[pass] : 1);
     CoverGrid *grid = rows->grid;
-    if (y < grid->start_y || y >= grid->start_y + grid->span) {
+    if (!cover_grid_touches(grid, (CoverRect){grid->start_x, y, grid->span, 1})) {
         return;
     }
     cover_grid_row_start(grid);
@@ -313,8 +313,7 @@ static void emit_row(PngRows *rows)
 
 static bool rows_past_crop(const PngRows *rows)
 {
-    const CoverGrid *grid = rows->grid;
-    return !rows->header.interlaced && rows->row >= grid->start_y + grid->span;
+    return !rows->header.interlaced && cover_grid_row_past(rows->grid, rows->row);
 }
 
 static bool next_row(PngRows *rows)
@@ -494,6 +493,10 @@ CoverImageResult png_decode(ImageReader *reader, ImageArena *arena, CoverImage *
     const PngHeader *header = &decoder->rows.header;
     if (result == COVER_IMAGE_OK && !cover_grid_init(image->grid, header->width, header->height)) {
         result = COVER_IMAGE_TOO_BIG;
+    }
+    if (result == COVER_IMAGE_OK) {
+        CoverBand band = image->band.rows > 0 ? image->band : (CoverBand){0, COVER_GRID_BAND_ROWS};
+        cover_grid_select_band(image->grid, 1, band);
     }
     if (result == COVER_IMAGE_OK) {
         result = find_data(decoder);

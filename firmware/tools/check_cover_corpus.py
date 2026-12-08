@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageOps
 import check_cover_decode
 import cover_export
 
-FULL = 112
+FULL = 222
 HALF = 56
 RECORD_BYTES = (FULL * FULL + HALF * HALF) * 2
 HEADER = struct.Struct("<4sHHHHI")

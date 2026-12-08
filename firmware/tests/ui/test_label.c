@@ -332,7 +332,21 @@ static void a_comma_mark_too_early_in_the_line_is_not_preferred(void)
 static void the_ellipsis_follows_the_last_whole_word_that_fits(void)
 {
     LabelFit fit = label_fit(&TINY_FONT, "AB AB", 15);
-    CHECK_EQUAL(3, fit.byte_count);
+    CHECK_EQUAL(2, fit.byte_count);
+    CHECK(fit.ellipsis);
+}
+
+static void the_ellipsis_keeps_filling_the_line_when_a_word_break_is_too_early(void)
+{
+    LabelFit fit = label_fit(&TINY_FONT, "A ABABABAB", 22);
+    CHECK_EQUAL(6, fit.byte_count);
+    CHECK(fit.ellipsis);
+}
+
+static void the_ellipsis_trims_a_trailing_separator_after_a_word(void)
+{
+    LabelFit fit = label_fit(&TINY_FONT, "AB - ABAB", 18);
+    CHECK_EQUAL(2, fit.byte_count);
     CHECK(fit.ellipsis);
 }
 
@@ -401,6 +415,8 @@ int main(void)
         TEST_CASE(a_line_prefers_to_end_after_a_comma_mark),
         TEST_CASE(a_comma_mark_too_early_in_the_line_is_not_preferred),
         TEST_CASE(the_ellipsis_follows_the_last_whole_word_that_fits),
+        TEST_CASE(the_ellipsis_keeps_filling_the_line_when_a_word_break_is_too_early),
+        TEST_CASE(the_ellipsis_trims_a_trailing_separator_after_a_word),
         TEST_CASE(cjk_text_is_cut_for_the_ellipsis_between_characters),
         TEST_CASE(a_fading_marquee_fades_its_cut_right_edge_but_keeps_the_first_letter),
         TEST_CASE(a_scrolled_fading_marquee_fades_both_edges),

@@ -68,6 +68,9 @@ static void pause_between_albums(FavoritesCollector collector, uint32_t album)
 uint16_t favorites_collect(const Favorites *favorites, const Library *library,
                            FavoritesCollector collector)
 {
+    if (favorites->count == 0) {
+        return 0;
+    }
     uint16_t found = 0;
     uint32_t album_count = library_count(library, LIBRARY_ALBUMS);
     for (uint32_t album = 0; album < album_count && found < collector.capacity; album++) {

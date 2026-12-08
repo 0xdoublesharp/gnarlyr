@@ -3,6 +3,7 @@
 #include "core/drive_path.h"
 #include "core/format.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "core/string_builder.h"
 #include "core/utf8.h"
 
@@ -74,6 +75,9 @@ static uint32_t walk_links(const Library *library, uint32_t first, uint32_t coun
 
 static uint32_t shown_links(const Library *library, uint32_t first, uint32_t count)
 {
+    if (!any_hidden(library)) {
+        return count;
+    }
     uint32_t left = UINT32_MAX;
     (void)walk_links(library, first, count, &left);
     return UINT32_MAX - left;
@@ -82,6 +86,9 @@ static uint32_t shown_links(const Library *library, uint32_t first, uint32_t cou
 static uint32_t link_position(const Library *library, uint32_t first, uint32_t count,
                               uint32_t position)
 {
+    if (!any_hidden(library)) {
+        return position < count ? position : count;
+    }
     return walk_links(library, first, count, &position);
 }
 
@@ -213,34 +220,45 @@ static bool tree_descend(const Library *library, uint16_t *current, uint32_t *po
     return false;
 }
 
-static bool tree_own_track(const Library *library, uint16_t index, uint32_t position,
-                           uint16_t *track)
+static bool scan_links(const Library *library, uint32_t first, uint32_t count, uint16_t folder,
+                       bool by_track, uint32_t needle, uint32_t *out)
 {
-    LibraryFolder folder;
+    uint32_t shown = 0;
     uint16_t sheet = 0;
-    if (!library_read_folder(library, index, &folder)) {
-        return false;
-    }
-    for (uint32_t link = 0; link < folder.track_count; link++) {
-        if (!library_read_index(library, LIBRARY_LINKS,
-                                folder.first_link + folder.subfolder_count + link, track)) {
+    for (uint32_t index = 0; index < count; index++) {
+        uint16_t track = 0;
+        if (!library_read_index(library, LIBRARY_LINKS, first + index, &track)) {
             return false;
         }
-        if (!library_hidden(library, *track) && !sheet_of(library, index, *track, &sheet) &&
-            position-- == 0) {
+        if (library_hidden(library, track) ||
+            (folder != LIBRARY_NONE && sheet_of(library, folder, track, &sheet))) {
+            continue;
+        }
+        if (by_track ? track == needle : shown == needle) {
+            *out = by_track ? shown : track;
             return true;
         }
+        shown++;
     }
     return false;
+}
+
+static bool scan_own_tracks(const Library *library, uint16_t index, bool by_track, uint32_t needle,
+                            uint32_t *out)
+{
+    LibraryFolder folder;
+    return library_read_folder(library, index, &folder) &&
+           scan_links(library, folder.first_link + folder.subfolder_count, folder.track_count,
+                      index, by_track, needle, out);
 }
 
 static bool tree_item(const Library *library, uint16_t subject, uint32_t position, BrowseItem *item)
 {
     uint16_t current = subject;
-    uint16_t track = 0;
+    uint32_t track = 0;
     for (int depth = 0; depth < TREE_DEPTH && tree_descend(library, &current, &position); depth++) {
     }
-    if (!tree_own_track(library, current, position, &track)) {
+    if (!scan_own_tracks(library, current, false, position, &track)) {
         return false;
     }
     *item = make_item(BROWSE_ITEM_TRACK, LIBRARY_ARTISTS, track);
@@ -375,6 +393,92 @@ static bool folder_item(const Library *library, uint32_t subject, uint32_t posit
     BrowseItemKind kind =
         position < folder.subfolder_count ? BROWSE_ITEM_FOLDER : BROWSE_ITEM_TRACK;
     return linked_item(library, folder.first_link + position, kind, item);
+}
+
+CORE_COLD static bool find_playlist_track(const Library *library, uint16_t subject, uint16_t target,
+                                          uint32_t *position)
+{
+    LibraryGroup group;
+    return library_read_group(library, LIBRARY_PLAYLISTS, subject, &group) &&
+           scan_links(library, group.first_link, group.link_count, LIBRARY_NONE, true, target,
+                      position);
+}
+
+CORE_COLD static bool find_tree_owner(const Library *library, uint16_t target, uint16_t *owner,
+                                      uint32_t *own_position)
+{
+    LibraryTrack info;
+    LibraryFolder holder;
+    if (library_hidden(library, target) || !library_read_track(library, target, &info) ||
+        !library_read_folder(library, info.folder, &holder)) {
+        return false;
+    }
+    for (uint32_t index = 0; index < holder.subfolder_count; index++) {
+        uint16_t child = 0;
+        if (library_read_index(library, LIBRARY_LINKS, holder.first_link + index, &child) &&
+            is_sheet(library, child) &&
+            scan_own_tracks(library, child, true, target, own_position)) {
+            *owner = child;
+            return true;
+        }
+    }
+    *owner = info.folder;
+    return scan_own_tracks(library, info.folder, true, target, own_position);
+}
+
+CORE_COLD static bool folder_prefix(const Library *library, uint16_t parent, uint16_t stop_child,
+                                    uint32_t *total)
+{
+    LibraryFolder folder;
+    if (!library_read_folder(library, parent, &folder)) {
+        return false;
+    }
+    for (uint32_t index = 0; index < folder.subfolder_count; index++) {
+        uint16_t child = 0;
+        if (!library_read_index(library, LIBRARY_LINKS, folder.first_link + index, &child)) {
+            return false;
+        }
+        if (child == stop_child) {
+            return true;
+        }
+        *total += tree_count(library, child);
+    }
+    return stop_child == LIBRARY_NONE;
+}
+
+CORE_COLD static bool find_tree_track(const Library *library, uint16_t root, uint16_t target,
+                                      uint32_t *position)
+{
+    uint16_t owner = 0;
+    uint32_t total = 0;
+    if (!find_tree_owner(library, target, &owner, &total) ||
+        !folder_prefix(library, owner, LIBRARY_NONE, &total)) {
+        return false;
+    }
+    uint16_t current = owner;
+    for (int depth = 0; current != root; depth++) {
+        LibraryFolder folder;
+        if (current == ROOT_FOLDER || depth >= TREE_DEPTH ||
+            !library_read_folder(library, current, &folder) ||
+            !folder_prefix(library, folder.parent, current, &total)) {
+            return false;
+        }
+        current = folder.parent;
+    }
+    *position = total;
+    return true;
+}
+
+CORE_COLD bool browse_find_track(const Library *library, BrowseQuery query, uint16_t track,
+                                 uint32_t *position)
+{
+    if (query.kind == BROWSE_PLAYLIST_TRACKS) {
+        return find_playlist_track(library, query.subject, track, position);
+    }
+    if (query.kind == BROWSE_FOLDER_TREE) {
+        return find_tree_track(library, query.subject, track, position);
+    }
+    return false;
 }
 
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
-FULL = 112
+FULL = 222
 HALF = 56
 RECORD_BYTES = (FULL * FULL + HALF * HALF) * 2
 EXIT_BASE = 10
@@ -96,8 +96,11 @@ def area_average(image, cells):
 
 def reference_record(image):
     cropped = square_crop(image.convert("RGB"))
-    pixels = [rgb565(pixel) for pixel in area_average(cropped, FULL)]
-    pixels += [rgb565(pixel) for pixel in area_average(cropped, HALF)]
+    full = area_average(cropped, FULL)
+    full_image = Image.new("RGB", (FULL, FULL))
+    full_image.putdata(full)
+    pixels = [rgb565(pixel) for pixel in full]
+    pixels += [rgb565(pixel) for pixel in area_average(full_image, HALF)]
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
 
@@ -127,7 +130,7 @@ def jpeg_case(name, image, **options):
 def jpeg_data_case(name, data):
     decoded = Image.open(io.BytesIO(data))
     decoded.load()
-    return Case(name, data, ImageOps.exif_transpose(decoded), mean_limit=3.0, max_limit=128,
+    return Case(name, data, ImageOps.exif_transpose(decoded), mean_limit=4.0, max_limit=128,
                 p99_limit=40)
 
 

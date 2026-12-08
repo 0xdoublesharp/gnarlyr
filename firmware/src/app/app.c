@@ -1618,29 +1618,38 @@ static StripRenderer frame_renderer(Rect area, bool drawer_paints_everything)
     };
 }
 
-static void render(FrameDrawer drawer, bool drawer_paints_everything)
-{
-    StripRenderer renderer = frame_renderer(whole_screen(), drawer_paints_everything);
-    FrameSink sink = {.write = write_to_display, .context = NULL};
-    for (int band = 0; band <= MARQUEE_BAND_COUNT; band++) {
-        bool full = band == MARQUEE_BAND_COUNT;
-        if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
-            if (!full) {
-                renderer.area.y = app.bands[band].y;
-                renderer.area.height = app.bands[band].height;
-            }
-            strip_renderer_render(&renderer, drawer, sink);
-        }
-    }
-    hal_display_present();
-}
-
 static void send_motion(void *context, Rect area, const Color *pixels)
 {
     (void)context;
     hal_audio_service();
     hal_bluetooth_service();
     hal_display_write(area.x, area.y, area.width, area.height, pixels);
+}
+
+static void render(FrameDrawer drawer, bool drawer_paints_everything)
+{
+    for (int band = 0; band <= MARQUEE_BAND_COUNT; band++) {
+        bool full = band == MARQUEE_BAND_COUNT;
+        if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
+            Rect area = full ? whole_screen() : app.bands[band];
+            bool direct =
+                !full && (area.x >= HAL_DISPLAY_SHORT_SIDE || area.y >= HAL_DISPLAY_SHORT_SIDE);
+            if (!full && !direct) {
+                area.x = 0;
+                area.width = whole_screen().width;
+            }
+            if (direct) {
+                for (int row = area.y < 0 ? 0 : area.y;
+                     row < area.y + area.height && row < HAL_DISPLAY_LONG_SIDE; row++) {
+                    row_hashes[row] = 0;
+                }
+            }
+            StripRenderer renderer = frame_renderer(area, !direct && drawer_paints_everything);
+            FrameSink sink = {.write = direct ? send_motion : write_to_display, .context = NULL};
+            strip_renderer_render(&renderer, drawer, sink);
+        }
+    }
+    hal_display_present();
 }
 
 static void render_area(Rect area, FrameDrawer drawer)
@@ -2048,8 +2057,7 @@ __attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t nu
 }
 
 CORE_COLD static RescanOutcome run_covers_pass(uint32_t first_album,
-                                               void (*progress)(uint32_t done, uint32_t total),
-                                               uint32_t now_ms)
+                                               void (*progress)(uint32_t done, uint32_t total))
 {
     if (app.player.loaded) {
         app_release_audio();
@@ -2065,6 +2073,10 @@ CORE_COLD static RescanOutcome run_covers_pass(uint32_t first_album,
     log_scan(stopped ? DEBUG_SCAN_COVERS_STOPPED : DEBUG_SCAN_COVERS_DONE,
              stopped ? app.covers_album : outcome.covers.covers);
     cover_cache_open(&app.covers, &app.library.library);
+    uint32_t now_ms = hal_clock_milliseconds();
+    if (stopped) {
+        app.power.last_activity_ms = now_ms;
+    }
     settle_screens(now_ms);
     app.render_wanted = true;
     return outcome;
@@ -2080,15 +2092,15 @@ static void continue_covers(uint32_t now_ms)
         hal_system_usb_connect_pending()) {
         return;
     }
-    (void)run_covers_pass(app.covers_album, NULL, now_ms);
+    (void)run_covers_pass(app.covers_album, NULL);
 }
 
 CORE_COLD static void run_covers_manual(void)
 {
     app.covers_requested = false;
     show_working_notice(STR_BUILDING_COVERS, i18n_text(STR_SCAN_STARTING), WIRE_SHAPE_DISC);
-    RescanOutcome outcome = run_covers_pass(app.covers_pending ? app.covers_album : 0,
-                                            show_cover_progress, hal_clock_milliseconds());
+    RescanOutcome outcome =
+        run_covers_pass(app.covers_pending ? app.covers_album : 0, show_cover_progress);
     char message[TOAST_TEXT_CAPACITY];
     const char *text = message;
     if (outcome.cover_result == SCAN_OK) {
@@ -2701,13 +2713,17 @@ static bool marquee_step_reached(uint32_t now_ms)
     return true;
 }
 
-static void follow_marquees(uint32_t now_ms)
+static void follow_marquees(uint32_t now_ms, uint8_t rendered)
 {
     uint32_t wait_ms = marquee_watch_wait_ms();
-    app.marquee_due = wait_ms != MARQUEE_STILL;
-    app.marquee_due_ms = now_ms + wait_ms;
+    if (rendered == 0 || (rendered >> MARQUEE_BAND_TEXT & 1u) != 0) {
+        app.marquee_due = wait_ms != MARQUEE_STILL;
+        app.marquee_due_ms = now_ms + wait_ms;
+    }
     for (int band = 0; band < MARQUEE_BAND_COUNT; band++) {
-        app.bands[band] = marquee_watch_band((MarqueeBand)band);
+        if (rendered == 0 || (rendered >> band & 1u) != 0) {
+            app.bands[band] = marquee_watch_band((MarqueeBand)band);
+        }
     }
 }
 
@@ -2729,12 +2745,13 @@ static bool playback_view_rests(void)
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
            screen == &screens->music.screen || screen == &settings->menu.screen ||
            screen == &settings->group_menu.screen ||
+           (screen == &screens->now_playing.screen && screen->full_screen) ||
            (screen == &screens->modules.views.mixtapes.screen && !mixtape_busy());
 }
 
 static void render_when_due(uint32_t now_ms, uint32_t started_us)
 {
-    if (!app.display_on) {
+    if (!app.display_on || !frame_pacer_due(&app.pacer, now_ms, true)) {
         return;
     }
     if (app.screens.now_playing.scrub.active) {
@@ -2746,16 +2763,18 @@ static void render_when_due(uint32_t now_ms, uint32_t started_us)
     bool quiet = !app.render_wanted && !urgent && app.pacer.fast_frames == 0;
     uint8_t mask = quiet && change != VIEW_FULL ? bands_for(stepped, change == VIEW_TIME) : 0;
     app.render_wanted |= change != VIEW_STILL || stepped;
-    if (!frame_pacer_due(&app.pacer, now_ms, urgent || app.render_wanted) ||
-        (quiet && !app.render_wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
-         app.player.state == PLAYER_PLAYING && playback_view_rests())) {
+    if (!urgent && !app.render_wanted &&
+        (!frame_pacer_due(&app.pacer, now_ms, false) ||
+         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
+          app.player.state == PLAYER_PLAYING && playback_view_rests()))) {
         return;
     }
     app.render_urgent = false;
     app.render_wanted = false;
     frame_stats_record(&app.update_stats, hal_clock_microseconds() - started_us);
     app.frame_sent = false;
-    app.band_mask = top_owned(now_ms) ? mask : 0;
+    uint8_t rendered = top_owned(now_ms) ? mask : 0;
+    app.band_mask = rendered;
     marquee_watch_start();
     render_frame();
     app.band_mask = 0;
@@ -2763,7 +2782,7 @@ static void render_when_due(uint32_t now_ms, uint32_t started_us)
     if (now_playing->scrub.active && top_screen() == &now_playing->screen) {
         now_playing->scrub.shown_ms = now_playing->scrub.target_ms;
     }
-    follow_marquees(now_ms);
+    follow_marquees(now_ms, rendered);
     frame_pacer_done(&app.pacer, now_ms, app.frame_sent, urgent);
     light_after_first_frame();
     frame_stats_record(&app.frame_stats, hal_clock_microseconds() - started_us);

@@ -502,6 +502,7 @@ if(CMAKE_CROSSCOMPILING)
         board/debug_usb_power.c
         board/extension.c
         board/glyphs.c
+        board/gpio.c
         board/high_ram.c
         board/input.c
         board/internal_volume.c
@@ -545,11 +546,6 @@ if(CMAKE_CROSSCOMPILING)
         TARGET_DIRECTORY echo_device_logic
         PROPERTIES COMPILE_OPTIONS -Os
     )
-    if(NOT ECHO_RELEASE)
-        set_source_files_properties(board/debug_report_file.c board/debug_session.c
-            board/panic.c board/usb_report.c
-            PROPERTIES COMPILE_OPTIONS "-Os;-fno-inline-functions-called-once")
-    endif()
 endif()
 target_link_libraries(echo_device PRIVATE echo_app echo_device_logic echo_options echo_lto)
 list(TRANSFORM ECHO_OVERLAY_IMPORTS PREPEND "-Wl,--require-defined=" OUTPUT_VARIABLE

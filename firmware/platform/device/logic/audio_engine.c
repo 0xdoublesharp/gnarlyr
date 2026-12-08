@@ -878,7 +878,7 @@ void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
     }
 }
 
-void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
+CORE_SEAM void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
 {
     audio_engine_observe(engine, consumed);
     if (!engine->rate_pending) {

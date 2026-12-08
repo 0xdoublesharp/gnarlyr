@@ -377,11 +377,13 @@ static void load_track_cover(CoverCache *cache, uint16_t track)
     uint32_t record;
     cache->full_album = LIBRARY_NONE;
     cache->full_track = track;
+    cache->full_record = 0;
     cache->full_state = COVER_MISSING;
     if (cache->available && library_read_track(cache->library, track, &row) &&
         library_read_string(cache->library, row.path, path, sizeof path) &&
         covers_find(&cache->covers, covers_track_key(path), &record) &&
         covers_read(&cache->covers, record, COVER_FULL, cache->full)) {
+        cache->full_record = record;
         cache->full_state = COVER_LOADED;
     }
     debug_loop_event(DEBUG_EVENT_COVER,
@@ -509,6 +511,43 @@ static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, bool
                    neon_art_ink(theme, theme->colors.accent));
 }
 
+enum {
+    LARGE_ROW_CHUNK = 4
+};
+
+static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
+{
+    Rect visible = rect_intersection(canvas->clip, art);
+    if (rect_is_empty(visible)) {
+        return true;
+    }
+    if (visible.x == art.x && visible.width == COVER_LARGE_SIZE && canvas->bounds.x == art.x &&
+        canvas->bounds.width == COVER_LARGE_SIZE) {
+        Color *target = canvas->pixels + (visible.y - canvas->bounds.y) * canvas->bounds.width;
+        return covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(visible.y - art.y),
+                                (uint32_t)visible.height, target);
+    }
+    Color rows[LARGE_ROW_CHUNK * COVER_LARGE_SIZE];
+    int end_y = visible.y + visible.height;
+    int offset_x = visible.x - art.x;
+    for (int y = visible.y; y < end_y; y += LARGE_ROW_CHUNK) {
+        int take = end_y - y < LARGE_ROW_CHUNK ? end_y - y : LARGE_ROW_CHUNK;
+        if (!covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(y - art.y),
+                              (uint32_t)take, rows)) {
+            return false;
+        }
+        for (int row = 0; row < take; row++) {
+            Color *target = canvas->pixels + (y + row - canvas->bounds.y) * canvas->bounds.width +
+                            (visible.x - canvas->bounds.x);
+            const Color *source = rows + row * COVER_LARGE_SIZE + offset_x;
+            for (int col = 0; col < visible.width; col++) {
+                target[col] = source[col];
+            }
+        }
+    }
+    return true;
+}
+
 __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_playing,
                                                  Canvas *canvas, bool artwork, Rect art)
 {
@@ -527,6 +566,12 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
     }
     if (current_cover(now_playing, &cover)) {
         if (bleed) {
+            const CoverCache *covers = now_playing->config.covers;
+            if (covers != NULL && covers->available &&
+                covers->covers.full_size == COVER_LARGE_SIZE && art.width == COVER_LARGE_SIZE &&
+                art.height == COVER_LARGE_SIZE && draw_large_cover(covers, canvas, art)) {
+                return;
+            }
             image_draw_cover_bicubic(canvas, cover, art);
             return;
         }

@@ -35,6 +35,7 @@ typedef struct CoverCache {
     CoverSlot halves[COVER_CACHE_SLOTS];
     uint16_t full_album;
     uint16_t full_track;
+    uint32_t full_record;
     CoverState full_state;
     Color full[COVER_FULL_PIXELS];
 } CoverCache;

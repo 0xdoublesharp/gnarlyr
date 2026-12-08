@@ -142,6 +142,31 @@ static void the_stored_bytes_stay_those_of_the_first_layout(void)
     CHECK_EQUAL(0xFEEDBEEFu, decoded.keys[1]);
 }
 
+typedef struct CountingSource {
+    ByteSource inner;
+    uint32_t reads;
+} CountingSource;
+
+static bool counting_read(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    CountingSource *source = context;
+    source->reads++;
+    return source->inner.read(source->inner.context, offset, buffer, length);
+}
+
+static void an_empty_favorites_list_reads_no_albums(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    CountingSource counter = {.inner = library->source, .reads = 0};
+    library->source = (ByteSource){counting_read, &counter};
+    uint16_t albums[FIXTURE_ALBUMS];
+    CHECK_EQUAL(
+        0, favorites_collect(empty_favorites(), library,
+                             (FavoritesCollector){.albums = albums, .capacity = FIXTURE_ALBUMS}));
+    CHECK_EQUAL(0u, counter.reads);
+    library->source = counter.inner;
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -155,6 +180,7 @@ int main(void)
         TEST_CASE(favorite_albums_are_collected_in_album_order),
         TEST_CASE(collecting_stops_at_the_capacity),
         TEST_CASE(albums_that_left_the_library_are_not_collected),
+        TEST_CASE(an_empty_favorites_list_reads_no_albums),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

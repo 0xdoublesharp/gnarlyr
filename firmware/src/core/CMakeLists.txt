@@ -39,6 +39,25 @@ add_library(echo_core STATIC
 )
 target_include_directories(echo_core PUBLIC include)
 target_link_libraries(echo_core PRIVATE echo_options echo_compact)
+if(CMAKE_CROSSCOMPILING)
+    set_source_files_properties(
+        battery_estimate.c
+        clock_face.c
+        debug_log.c
+        frame_pacer.c
+        frame_stats.c
+        headphone_audio.c
+        key_chord.c
+        key_crossing.c
+        key_lock.c
+        key_tracker.c
+        low_battery.c
+        parametric_model.c
+        permutation.c
+        power_policy.c
+        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
+    )
+endif()
 if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(echo_core PRIVATE ECHO_BUILTIN_ENGLISH)
 endif()
