@@ -167,6 +167,23 @@ class ToolCliBoundaryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             echo_sync.cached_album_sources(path)
 
+    def test_scan_guard_write_error_fonts_only_sync_and_identity_parse_object_check(self):
+        import identity
+        with self.assertRaisesRegex(ValueError, "object"):
+            identity.parse("[]")
+        folder = self.music / echo_sync.DATA_FOLDER
+        folder.mkdir()
+        scan = folder / echo_sync.SCAN_FILE.name
+        scan.write_bytes(bytes(echo_sync.SCAN_GUARD_OFFSET + echo_sync.SCAN_GUARD_BYTES))
+        with mock.patch.object(echo_sync, "write_all", side_effect=OSError(5, "disk error")):
+            with self.assertRaisesRegex(echo_sync.SyncError, "couldn't write"):
+                echo_sync.clear_scan_guard(scan, echo_sync.SyncOptions())
+        drive = echo_sync.MusicDrive(self.music, echo_sync.card_volume("fat"))
+        drives = echo_sync.MusicDrives(drive)
+        with mock.patch.object(echo_sync, "update_fonts") as fonts_update:
+            self.assertFalse(echo_sync.sync(drives, echo_sync.SyncOptions(library=False, covers=False, fonts=True)))
+            fonts_update.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
