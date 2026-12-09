@@ -290,6 +290,7 @@ if(CMAKE_CROSSCOMPILING)
         core1_open_flac.c
         core1_open_mp3.c
         core1_pace.c
+        core1_stream.c
         debug_report.c
         dma_loop.c
         emmc_layout.c

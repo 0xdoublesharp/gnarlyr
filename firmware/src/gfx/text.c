@@ -105,15 +105,72 @@ int text_digit_width(const Font *font)
     return widest;
 }
 
+typedef struct MarkState {
+    uint32_t base;
+    int prev_advance;
+    const char *cursor;
+    const char *end;
+    bool has_upper;
+} MarkState;
+
+static bool is_thai_tall(uint32_t codepoint)
+{
+    return codepoint - 0x0E1Bu <= 4u && (codepoint & 1u) != 0u;
+}
+
+static bool is_thai_upper(uint32_t codepoint)
+{
+    uint32_t bit = codepoint - 0x0E31u;
+    return bit < 32u && ((UINT32_C(0x10400079) >> bit) & 1u) != 0u;
+}
+
+static bool is_thai_tone(uint32_t codepoint)
+{
+    return codepoint - 0x0E48u <= 4u;
+}
+
+__attribute__((noinline)) static void adjust_mark(const Font *font, const Glyph *glyph, Point *at,
+                                                  MarkState *state)
+{
+    int ascent = font->ascent;
+    bool should_lift = false;
+    if (glyph->left >= 0 && state->prev_advance > 0) {
+        at->x -= ((state->prev_advance + glyph->width) >> 1) + glyph->left;
+        if (glyph->top > (ascent >> 1)) {
+            should_lift = state->has_upper;
+            state->has_upper = true;
+        }
+    } else {
+        bool upper = is_thai_upper(glyph->codepoint);
+        bool tone = is_thai_tone(glyph->codepoint);
+        if (!upper && !tone) {
+            return;
+        }
+        if (is_thai_tall(state->base)) {
+            at->x -= (ascent + 5) >> 3;
+        }
+        if (tone) {
+            should_lift = state->has_upper;
+            if (!should_lift && state->cursor < state->end) {
+                const char *peek = state->cursor;
+                should_lift = utf8_next(&peek) == 0x0E33u;
+            }
+        }
+        state->has_upper = state->has_upper || upper;
+    }
+    if (should_lift) {
+        at->y -= ascent >> 2;
+    }
+}
+
 int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
                             void (*service)(void))
 {
     int digit_width = style.tabular ? text_digit_width(style.font) : 0;
-    const char *cursor = span.start;
-    const char *end = span.start + span.byte_count;
+    MarkState marks = {0, 0, span.start, span.start + span.byte_count, false};
     unsigned drawn = 0;
-    while (cursor < end) {
-        uint32_t codepoint = utf8_next(&cursor);
+    while (marks.cursor < marks.end) {
+        uint32_t codepoint = utf8_next(&marks.cursor);
         if (codepoint == 0) {
             break;
         }
@@ -125,8 +182,18 @@ int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan
         int cell = style.tabular && digit ? digit_width : glyph->advance;
         if (glyph->codepoint != codepoint) {
             draw_missing_box(canvas, style.color, glyph, (Rect){pen.x, pen.y, cell, 0});
+            codepoint = 0;
         } else {
-            draw_glyph(canvas, style, glyph, (Point){pen.x + (cell - glyph->advance) / 2, pen.y});
+            Point at = {pen.x + (cell - glyph->advance) / 2, pen.y};
+            if (cell == 0) {
+                adjust_mark(style.font, glyph, &at, &marks);
+            }
+            draw_glyph(canvas, style, glyph, at);
+        }
+        if (cell != 0) {
+            marks.base = codepoint;
+            marks.prev_advance = cell;
+            marks.has_upper = false;
         }
         pen.x += cell;
         if (service != NULL && (++drawn & 3u) == 0u) {
@@ -160,17 +227,14 @@ static int level_at(const uint8_t *bitmap, const Glyph *glyph, int x, int y)
 
 static int source_position(int target, int scale)
 {
-    return ((2 * target + 1) * SUBPIXEL_ONE) / (2 * scale) - SUBPIXEL_ONE / 2;
+    return ((2 * target + 1) * (SUBPIXEL_ONE / 2)) / scale + SUBPIXEL_ONE / 2;
 }
 
-static uint8_t smoothed_level(const uint8_t *bitmap, const Glyph *glyph, int x, int y, int scale)
+static uint8_t smoothed_level(const uint8_t *bitmap, const Glyph *glyph, int source_x, int top,
+                              int down)
 {
-    int source_x = source_position(x, scale) + SUBPIXEL_ONE;
-    int source_y = source_position(y, scale) + SUBPIXEL_ONE;
     int left = (source_x >> SUBPIXEL_BITS) - 1;
-    int top = (source_y >> SUBPIXEL_BITS) - 1;
     int across = source_x & SUBPIXEL_MASK;
-    int down = source_y & SUBPIXEL_MASK;
     int upper = level_at(bitmap, glyph, left, top) * (SUBPIXEL_ONE - across) +
                 level_at(bitmap, glyph, left + 1, top) * across;
     int lower = level_at(bitmap, glyph, left, top + 1) * (SUBPIXEL_ONE - across) +
@@ -193,8 +257,12 @@ void text_draw_glyph_scaled(Canvas *canvas, TextStyle style, Rect box, uint32_t 
     Rect visible = rect_intersection(rect_intersection(area, box), canvas->clip);
     const uint8_t *bitmap = font_glyph_bitmap(style.font, glyph);
     for (int y = visible.y; y < visible.y + visible.height; y++) {
+        int source_y = source_position(y - area.y, scale);
+        int top = (source_y >> SUBPIXEL_BITS) - 1;
+        int down = source_y & SUBPIXEL_MASK;
         for (int x = visible.x; x < visible.x + visible.width; x++) {
-            uint8_t level = smoothed_level(bitmap, glyph, x - area.x, y - area.y, scale);
+            int source_x = source_position(x - area.x, scale);
+            uint8_t level = smoothed_level(bitmap, glyph, source_x, top, down);
             if (level > 0) {
                 canvas_blend_pixel(canvas, (Point){x, y}, style.color, level);
             }

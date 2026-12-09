@@ -117,6 +117,7 @@ def test_recipe():
         recipe = json.loads(font_recipe.RECIPE.read_text(encoding="utf-8"))
         recipe["sources"] = {style: {weight: subset_source(stem, weight) for weight in font_recipe.WEIGHTS}
                              for style, stem in STEMS.items()}
+        recipe["extras"] = []
         recipe["coverage"] = fixture_coverage(recipe)
         TEST_RECIPE = font_recipe.check_recipe(recipe)
     return json.loads(json.dumps(TEST_RECIPE))
@@ -215,14 +216,25 @@ class RecipeFileTest(unittest.TestCase):
                 self.assertEqual("bold" if cjk["file"].endswith("-Bold.otf") else "regular", face["weight"])
             self.assertEqual(reader_limit(), face["max_bitmap"])
 
-    def test_coverage_is_drawable_bmp_text_including_hangul_and_the_image_characters(self):
+    def test_coverage_is_drawable_bmp_text_including_hangul_thai_and_the_image_characters(self):
         coverage = font_recipe.range_set(self.recipe["coverage"])
         self.assertTrue(all(0 < codepoint <= 0xFFFF for codepoint in coverage))
         self.assertFalse(any(unicodedata.category(chr(codepoint)) in ("Cc", "Cs") for codepoint in coverage))
         self.assertLessEqual(set(range(0xAC00, 0xD7A4)), coverage)
+        self.assertLessEqual(set(range(0x0E01, 0x0E3B)) | set(range(0x0E3F, 0x0E5C)), coverage)
         for name in ("sc-characters.txt", "jp-characters.txt"):
             wanted = {int(line[2:], 16) for line in (NOTO / name).read_text(encoding="utf-8").split()}
             self.assertLessEqual(wanted, coverage, name)
+
+    def test_extra_script_sources_pin_distinct_regular_and_bold_fonts(self):
+        extras = self.recipe.get("extras", [])
+        self.assertTrue(any(entry["name"] == "thai" for entry in extras))
+        for entry in extras:
+            regular, bold = (entry[weight] for weight in font_recipe.WEIGHTS)
+            self.assertNotEqual(regular["sha256"], bold["sha256"])
+            for source in (regular, bold):
+                self.assertIn(entry["commit"], source["url"])
+                self.assertTrue(source["url"].endswith("/" + source["file"]))
 
     def test_coverage_never_claims_a_character_the_subset_faces_cannot_all_draw(self):
         coverage = font_recipe.range_set(test_recipe()["coverage"])
@@ -259,7 +271,13 @@ class RecipeFileTest(unittest.TestCase):
                        lambda recipe: recipe["styles"].pop("default"),
                        lambda recipe: recipe["faces"].pop(),
                        lambda recipe: recipe["coverage"].append([0x10000, 0x10001]),
-                       lambda recipe: recipe.update(coverage=[[5, 9], [10, 12]])):
+                       lambda recipe: recipe.update(coverage=[[5, 9], [10, 12]]),
+                       lambda recipe: recipe.update(extras="bad"),
+                       lambda recipe: recipe.update(extras=[{"name": "x"}]),
+                       lambda recipe: recipe.update(extras=[{
+                           "name": "x", "release": "1", "commit": "abc", "license": "OFL-1.1",
+                           "ranges": [], "regular": subset_source("sc", "regular"),
+                           "bold": subset_source("sc", "bold")}])):
             recipe = test_recipe()
             change(recipe)
             with self.assertRaises(font_recipe.RecipeError):
@@ -465,6 +483,26 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((0, 0, 0, 0, 16, b""), read[1][0x3000])
         self.assertEqual([None] * (glyph_pack.EXTRA_FACES - 2), read[2:])
         self.assertEqual(["zh"], languages)
+
+    def test_extra_script_characters_build_without_loading_cjk_sources(self):
+        recipe = test_recipe()
+        codepoint = ord("中")
+        recipe["extras"] = [{
+            "name": "sample", "release": "1", "commit": "abc", "license": "OFL-1.1",
+            "ranges": [[codepoint, codepoint]],
+            "regular": subset_source("jp", "regular"),
+            "bold": subset_source("jp", "bold"),
+        }]
+        recipe["sources"]["sc"]["regular"]["sha256"] = "0" * 64
+        recipe["sources"]["sc"]["bold"]["sha256"] = "0" * 64
+        setup = font_recipe.Setup(font_recipe.check_recipe(recipe), test_setup().drawable)
+        data, result = font_recipe.build(setup, {}, [chr(codepoint)], "zh", options())
+        self.assertEqual([codepoint], result.characters)
+        self.assertEqual([], result.unrenderable)
+        faces, _ = glyph_pack.read_extra_font(data)
+        self.assertEqual(glyph_pack.EXTRA_FACES, len(faces))
+        for face in faces:
+            self.assertEqual([codepoint], sorted(face))
 
     def test_nothing_is_built_when_the_built_in_fonts_draw_everything(self):
         data, result = self.build(["Plain Latin text, Привет"])

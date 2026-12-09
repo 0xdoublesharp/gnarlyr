@@ -93,19 +93,22 @@ __attribute__((noinline)) void marquee_watch_area(MarqueeBand band, Rect area)
         return;
     }
     MarqueeSpan *span = &bands[band];
-    bool first = span->bottom == span->top;
     int right = area.x + area.width;
     int bottom = area.y + area.height;
-    if (first || area.x < span->left) {
+    if (span->bottom == span->top) {
+        *span = (MarqueeSpan){(int16_t)area.x, (int16_t)right, (int16_t)area.y, (int16_t)bottom};
+        return;
+    }
+    if (area.x < span->left) {
         span->left = (int16_t)area.x;
     }
-    if (first || right > span->right) {
+    if (right > span->right) {
         span->right = (int16_t)right;
     }
-    if (first || area.y < span->top) {
+    if (area.y < span->top) {
         span->top = (int16_t)area.y;
     }
-    if (first || bottom > span->bottom) {
+    if (bottom > span->bottom) {
         span->bottom = (int16_t)bottom;
     }
 }

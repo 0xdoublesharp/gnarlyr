@@ -65,6 +65,7 @@ if(CMAKE_CROSSCOMPILING)
         block_cache.c
         covers.c
         favorites.c
+        library.c
         library_browse.c
         library_content.c
         library_gain.c

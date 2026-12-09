@@ -44,8 +44,11 @@ if(CMAKE_CROSSCOMPILING)
         battery_estimate.c
         clock_face.c
         debug_log.c
+        drive_path.c
+        format.c
         frame_pacer.c
         frame_stats.c
+        hash.c
         headphone_audio.c
         key_chord.c
         key_crossing.c
@@ -55,6 +58,10 @@ if(CMAKE_CROSSCOMPILING)
         parametric_model.c
         permutation.c
         power_policy.c
+        random.c
+        record.c
+        string_builder.c
+        utf8.c
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
     )
 endif()

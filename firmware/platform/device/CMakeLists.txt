@@ -510,6 +510,7 @@ if(CMAKE_CROSSCOMPILING)
         board/language.c
         board/language_descriptor.c
         board/loader_reboot.c
+        board/loop_bench.c
         board/main.c
         board/mmc.c
         board/overlay.c
@@ -517,6 +518,7 @@ if(CMAKE_CROSSCOMPILING)
         board/panic.c
         board/power.c
         board/profiler.c
+        board/scratch.c
         board/start_info.c
         board/system.c
         board/trial.c
