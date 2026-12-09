@@ -2,6 +2,8 @@
 
 Start each feature branch from the latest integration head agreed with the integration owner. Each worktree gets its own build directory, temporary directory and simulator state under `/Volumes/Scratch/SnowskyEcho`. The wrapper stops if Scratch is not mounted and keeps the shared compiler cache separate.
 
+Install the [firmware build prerequisites](../README.md#building-the-firmware), SDL2 development files, FFmpeg, and `clang-format`. Set `ECHO_VENV` to your Python 3.14 virtual environment and `ECHO_ARM_BIN` to the Arm toolchain’s `bin` directory. Run `python3 tools/firmware.py setup` from the repository root to check the tools and prepare the worktree.
+
 ## Feature to player loop
 
 1. Branch from the latest integration head and agree on files before editing. Keep the Settings top level to its nine groups in order, Language fourth and About last; a new setting goes into the group it belongs to.

@@ -493,7 +493,7 @@
             <h3 id="theme-cli-title">Build, check, and export previews</h3>
             <button class="copy-button" type="button" data-copy="theme-cli" aria-label="Copy theme build commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button>
           </div>
-          <pre><code id="theme-cli"><span class="cmd">python3 firmware/tools/theme_pack.py my-theme --output /Volumes/Scratch/SnowskyEcho/themes/my-theme.gtheme --preview /Volumes/Scratch/SnowskyEcho/themes/preview</span><span class="cmd">python3 firmware/tools/theme_pack.py --check /Volumes/Scratch/SnowskyEcho/themes/my-theme.gtheme</span></code></pre>
+          <pre><code id="theme-cli"><span class="cmd">mkdir -p .local/themes</span><span class="cmd">python3 firmware/tools/theme_pack.py my-theme --output .local/themes/my-theme.gtheme --preview .local/themes/preview</span><span class="cmd">python3 firmware/tools/theme_pack.py --check .local/themes/my-theme.gtheme</span></code></pre>
           <p class="copy-status" id="theme-cli-status" role="status" aria-live="polite"></p>
         </div>
         <p>Passing a directory to <code>--output</code> writes the canonical UUID filename automatically. The command prints JSON showing every asset’s codec, encoded size, compression ratio, PSNR quality, and any warnings.</p>

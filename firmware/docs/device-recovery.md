@@ -41,22 +41,24 @@ The emulator checks the timing, the restart request, the dark backlight at the r
 
 The upstream tool needs four changes for this device: a 5000 ms command timeout, 32 sectors per transfer, maskrom detection for USB ID `2207:262d`, and the chip version read from that device's `bcdDevice`. `../../tools/recovery/patch_rkdeveloptool.py` makes them on upstream revision `304f073752fd25c854e1bcf05d8e7f925b1f4e14`. It prints `ok: Echo changes applied`, and refuses a source it doesn't recognise or one that is already patched.
 
-### This repository, macOS
+### macOS with CMake
 
-From the repository root, with the Scratch volume mounted:
+Install the Xcode Command Line Tools (`xcode-select --install`) if needed, and make sure Git and Python 3 are on your PATH. With Homebrew, install the build dependencies with `brew install cmake libusb pkgconf`.
+
+Run these commands from the root of your Gnarlyr checkout:
 
 ```sh
-export TMPDIR=/Volumes/Scratch/SnowskyEcho/tmp/recovery-tool
-mkdir -p "$TMPDIR"
+recovery_build="$PWD/.local/build/recovery-tool"
 git clone https://github.com/rockchip-linux/rkdeveloptool.git .local/references/rkdeveloptool
 git -C .local/references/rkdeveloptool checkout --detach 304f073752fd25c854e1bcf05d8e7f925b1f4e14
 python3 tools/recovery/patch_rkdeveloptool.py .local/references/rkdeveloptool
-cmake -S tools/recovery -B /Volumes/Scratch/SnowskyEcho/build/recovery-tool \
+cmake -S tools/recovery -B "$recovery_build" \
   -DRKDEVELOPTOOL_SOURCE="$PWD/.local/references/rkdeveloptool" -DCMAKE_BUILD_TYPE=Release
-cmake --build /Volumes/Scratch/SnowskyEcho/build/recovery-tool -j4
+cmake --build "$recovery_build" --parallel 4
+export PATH="$recovery_build:$PATH"
 ```
 
-The CMake project in `../../tools/recovery` verifies the revision and the patched contents before it builds, uses the installed libusb, and installs nothing. The result is `rkdeveloptool-echo`, version 1.32, in that build folder. This is the tool that was used on the owner's player. Clone and patch once; do not patch a checkout a second time.
+CMake checks the pinned revision and the patch before building `rkdeveloptool-echo` version 1.32 in `.local/build/recovery-tool`. The last command adds it to PATH for the current terminal. In Gnarlyr Companion, select the executable from that build folder. To rebuild later, rerun the CMake commands using the existing patched checkout.
 
 ### Other computers
 

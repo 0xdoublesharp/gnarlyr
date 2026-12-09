@@ -66,32 +66,19 @@ The desktop companion has its own private [source repository](https://github.com
 
 ## Building the firmware
 
-From the repository root, check the prerequisites below and build the simulator or a firmware image.
+Install CMake and Python 3.14. For the simulator, install the SDL2 development files. For the device and release presets, put the Arm GNU Toolchain 15.3.rel2 (GCC 15.3.1) `bin` directory on PATH so CMake can find `arm-none-eabi-gcc`. On Apple silicon, check the Arm package against SHA-256 `779972fa545f738bfbba2ff0ae44d5ad7510b00cfb414702974844ba625412f3`, then unpack it with `pkgutil --expand-full`. [Download from Arm](https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-darwin-arm64-arm-none-eabi.pkg).
+
+From the repository root, set up the Python environment and build a release image:
 
 ```sh
-python3 tools/firmware.py setup
-python3 tools/firmware.py sim --card /path/to/music
-python3 tools/firmware.py build --preset device
-python3 tools/firmware.py build --preset release
+python3.14 -m venv .local/venv
+. .local/venv/bin/activate
+python -m pip install -r firmware/tools/requirements.txt
+cmake -S firmware --preset release -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python"
+cmake --build firmware/build/release --parallel 4
 ```
 
-The wrapper keeps build output in `/Volumes/Scratch/SnowskyEcho/build/` and separates builds, temporary files, and simulator state by Git worktree. These commands run on the computer without a connected player.
-
-Run a focused test while editing. The smoke group checks playback, settings, queues, the updater, ARM boot, and module fallback.
-
-```sh
-python3 tools/firmware.py test --regex '^test_player$'
-python3 tools/firmware.py test --group smoke
-python3 tools/firmware.py test --group host --list
-```
-
-`--group host` selects native unit tests. `--list` shows the selected tests, fixtures, and build targets without compiling. See the [development workflow](docs/development.md) for the complete suite, parallelism options, and device checks.
-
-### Prerequisites
-
-- CMake, SDL2 development files, FFmpeg, and `clang-format`.
-- Python 3.14 reproduces the checked-in Unicode sort tables. Install the packages in `firmware/tools/requirements.txt` into `/Volumes/Scratch/SnowskyEcho/tools/gnarlyr-python314`. Set `ECHO_VENV` to use a different Python 3.14 virtual environment.
-- Arm GNU Toolchain 15.3.rel2 (GCC 15.3.1) for `arm-none-eabi`, expected under `/Volumes/Scratch/SnowskyEcho/tools/arm-15.3-expanded/Payload/bin`. Set `ECHO_ARM_BIN` to use another location. Check the macOS arm64 package against SHA-256 `779972fa545f738bfbba2ff0ae44d5ad7510b00cfb414702974844ba625412f3`, then unpack it with `pkgutil --expand-full`. [Download from Arm](https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-darwin-arm64-arm-none-eabi.pkg).
+The image is `firmware/build/release/GNARLYR.IMG`. Use the `device` preset and its matching build directory for a developer image. See the [firmware README](firmware/README.md#build-and-test) for the simulator and focused tests, and the [development workflow](docs/development.md) for project integration checks.
 
 ## Contribute
 
