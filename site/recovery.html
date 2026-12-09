@@ -36,16 +36,396 @@
   </details>
   <a href="install.html" class="nav-cta">Install</a></nav>
 </header>
-<main id="main"><div class="page-intro wrap"><nav class="doc-breadcrumb" aria-label="Breadcrumb"><a href="docs.html">Docs</a><span aria-hidden="true">/</span><span>Recovery</span></nav><p class="eyebrow">Snowsky ECHO · macOS reference</p><h1 class="page-title">Recover a full-size ECHO</h1><p>Use recovery mode when a full-size ECHO won’t start or expose its drives. For first installation, updates, or a return to FiiO on a working player, <a href="install.html#first-install">copy the firmware file over USB</a>.</p><p>For a guided desktop workflow, see <a href="companion.html#recovery">Companion recovery</a>. It uses the same separately installed ECHO-patched tool.</p><p class="hardware-link">Snowsky ECHO: <a href="https://www.amazon.com/dp/B0GK61Y1FD?tag=doublesharp-20" rel="sponsored nofollow">see the player on Amazon ↗</a> or .</p></div><div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#prepare">Before you start</a></li><li><a href="#connect">Enter recovery mode</a></li><li><a href="#backup">Check &amp; back up</a></li><li><a href="#first-install">Reinstall Gnarlyr</a></li><li><a href="#stock">Restore FiiO</a></li><li><a href="#help">If a step fails</a></li></ol></nav><div><section class="doc-section" id="prepare" aria-labelledby="prepare-title"><h2 id="prepare-title">What you need</h2><p class="intro">Back up both firmware slots, then write and verify slot 2 before slot 1.</p><ul class="detail-list"><li>Charge the player and back up your music and personal files.</li><li>Have <code>ECHOECHO.img</code> or FiiO’s Snowsky ECHO image and its checksum ready. Developers can <a href="build.html#build">build from source</a>.</li><li>Use the patched <code>rkdeveloptool-echo</code>, a direct USB data cable, and a paperclip. <a href="build.html#recovery-tools">Build the macOS recovery tool →</a></li><li>Run these commands from a work folder outside the source repository, with <code>rkdeveloptool-echo</code> on your PATH. Keep the image, backups, and readbacks there.</li></ul><p class="callout">Use this procedure only for the Snowsky ECHO. Keep USB connected and the computer awake during writes. Stop if a check fails.</p></section>
-<section class="doc-section" id="connect" aria-labelledby="connect-title"><h2 id="connect-title">Enter recovery mode.</h2><p class="intro">In maskrom mode, the screen stays black.</p><ol class="sequence"><li>Unplug USB and press the recessed <strong>RST</strong> button with a paperclip.</li><li>Hold <strong>every button except Power</strong>: Play, Menu, Back, and the volume rocker.</li><li>Connect USB while holding the buttons. Release them after two to three seconds.</li></ol><p>If Gnarlyr still runs, connect USB and hold <strong>Power + Vol+</strong> for about 3 seconds until the screen goes black. You can also put <code>MASKROM.REQ</code>, containing <code>MASKROM REQ</code>, at the top of internal storage, then eject and restart.</p><p>Check the connection. Wait two seconds between commands.</p><pre><code><span class="cmd">rkdeveloptool-echo ld</span><span class="cmd">rkdeveloptool-echo td</span></code></pre><p>Continue only if <code>ld</code> shows <code>Maskrom</code> and device <code>2207:262d</code>, and <code>td</code> says <code>Test Device OK.</code></p></section>
-<section class="doc-section" id="backup" aria-labelledby="backup-title"><h2 id="backup-title">Check the connection and back up both slots</h2><p class="intro">Check both slot headers:</p><pre><code><span class="cmd">rkdeveloptool-echo rl 0 1 head1.bin</span><span class="cmd">rkdeveloptool-echo rl 81920 1 head2.bin</span><span class="cmd">xxd -s 0x1f8 -l 8 head1.bin</span><span class="cmd">xxd -s 0x1f8 -l 8 head2.bin</span></code></pre><p>Both must show <code>RKnanoFW</code> at offset <code>0x1F8</code>. Stop otherwise. Then make two backups:</p><pre><code><span class="cmd">rkdeveloptool-echo rl 0 163840 backup-a.bin</span><span class="cmd">rkdeveloptool-echo rl 0 163840 backup-b.bin</span><span class="cmd">cmp backup-a.bin backup-b.bin</span></code></pre><p><code>cmp</code> prints nothing when the files match. Keep both backups until the player starts and you have checked your saved state. Choose one route below.</p></section>
-<section class="doc-section" id="first-install" aria-labelledby="first-install-title"><h2 id="first-install-title">Reinstall Gnarlyr.</h2><p class="intro">Write the image’s first 5 MiB into each slot, matching the contents installed from <code>ECHOECHO.img</code> by FiiO’s updater.</p><p>After the checks and backup above, verify <code>ECHOECHO.img</code> against its supplied checksum and prepare the slot file:</p><pre><code><span class="cmd">shasum -a 256 ECHOECHO.img</span><span class="cmd">head -c 5242880 ECHOECHO.img &gt; slot.bin</span><span class="cmd">shasum -a 256 slot.bin</span></code></pre><h3>Write and check slot 2</h3><pre><code><span class="cmd">rkdeveloptool-echo wl 81920 slot.bin</span><span class="cmd">rkdeveloptool-echo rl 81920 10240 readback2.bin</span><span class="cmd">cmp slot.bin readback2.bin</span></code></pre><p>Continue only if the comparison prints nothing.</p><h3>Write and check slot 1</h3><pre><code><span class="cmd">rkdeveloptool-echo wl 0 slot.bin</span><span class="cmd">rkdeveloptool-echo rl 0 10240 readback1.bin</span><span class="cmd">cmp slot.bin readback1.bin</span></code></pre><p>After both full readbacks match, restart:</p><pre><code><span class="cmd">rkdeveloptool-echo rd</span></code></pre><p>Expect <code>Reset Device OK.</code> Check Settings → About, then let the library scan finish. <a href="install.html#setup">Continue with music setup →</a></p></section>
-<section class="doc-section" id="stock" aria-labelledby="stock-title"><h2 id="stock-title">Restore FiiO’s firmware.</h2><p class="intro">Use the complete official ECHO image for both slots. Follow this route instead of the Gnarlyr steps above.</p><p>After the checks and backup above, get the ECHO’s <code>ECHOV200.IMG</code> from <a href="https://fiio.com/newsinfo/1151351.html">FiiO’s firmware page</a>. The V2.0.0 image is 39,845,892 bytes and has this SHA-256:</p><pre><code>c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57</code></pre><p>Check its size and checksum before writing. If the normal internal drive is accessible, remove any pending update images before entering recovery so the restored player does not install one at startup.</p><h3>Write and check slot 2</h3><pre><code><span class="cmd">rkdeveloptool-echo wl 81920 ECHOV200.IMG</span><span class="cmd">rkdeveloptool-echo rl 81920 77825 readback2.bin</span><span class="cmd">head -c 39845892 readback2.bin | cmp - ECHOV200.IMG</span></code></pre><p>Continue only if the comparison prints nothing.</p><h3>Write and check slot 1</h3><pre><code><span class="cmd">rkdeveloptool-echo wl 0 ECHOV200.IMG</span><span class="cmd">rkdeveloptool-echo rl 0 77825 readback1.bin</span><span class="cmd">head -c 39845892 readback1.bin | cmp - ECHOV200.IMG</span></code></pre><p>When both readbacks match, restart:</p><pre><code><span class="cmd">rkdeveloptool-echo rd</span></code></pre><p>Check Settings → About in FiiO’s firmware. If the screen stays black after the reset, unplug USB, press RST, then press Power.</p></section>
-<section class="doc-section" id="help" aria-labelledby="help-title"><h2 id="help-title">Recovery troubleshooting</h2><p class="intro">Resolve the failure before writing the next slot or restarting.</p><ul class="detail-list"><li><strong>No device:</strong> repeat the button sequence using a data cable and direct computer port.</li><li><strong>Loader instead of Maskrom:</strong> check that you built the patched ECHO tool.</li><li><strong>A command hangs for about a minute:</strong> press Ctrl+C, unplug, press RST, enter maskrom again, and restart from the connection checks.</li><li><strong>A readback differs:</strong> write that slot again and compare it. Do not restart until both slots match.</li><li><strong>A write fails twice the same way:</strong> try another port, cable, or computer.</li></ul><p>Use only these commands. Do not run <code>db</code>, <code>ul</code>, <code>ef</code>, <code>wlx</code>, or another model’s tools or loaders. See <code>firmware/docs/device-install.md</code> and <code>firmware/docs/device-recovery.md</code> in the source checkout for details.</p><div class="route-links"><a class="text-link" href="docs.html">Back to Docs →</a><a class="text-link" href="install.html#update">Ordinary USB updates →</a></div></section></div></div></main>
+<main id="main"><div class="page-intro wrap"><nav class="doc-breadcrumb" aria-label="Breadcrumb"><a href="docs.html">Docs</a><span aria-hidden="true">/</span><span>Recovery</span></nav><p class="eyebrow">Snowsky ECHO · macOS, Linux, and Windows</p><h1 class="page-title">Recover a full-size ECHO</h1><p>Use this guide when a full-size ECHO will not turn on or show up as a USB drive. It uses maskrom, an emergency mode built into the ECHO’s chip that lets your computer write firmware directly over USB. If your ECHO still starts normally, <a href="install.html#first-install">copy the firmware file over USB instead</a>.</p><p>If you prefer a guided app, <a href="companion.html#recovery">Gnarlyr Companion</a> walks through recovery using the same patched tool. Pick your operating system tab once below and every command block on this page will switch to match.</p><p class="hardware-link">Snowsky ECHO: <a href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow">see the player on Amazon ↗</a>.</p></div><div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#prepare">Before you start</a></li><li><a href="#reference">What each command means</a></li><li><a href="#connect">Enter recovery mode</a></li><li><a href="#backup">Back up your player</a></li><li><a href="#first-install">Reinstall Gnarlyr</a></li><li><a href="#stock">Restore FiiO (3.0 or 2.0)</a></li><li><a href="#help">Troubleshooting</a></li></ol></nav><div>
+<section class="doc-section" id="prepare" aria-labelledby="prepare-title">
+  <h2 id="prepare-title">Before you start</h2>
+  <p class="intro">Your ECHO keeps two copies of its firmware: a main copy in Slot 1 and a backup copy in Slot 2. This guide backs up both slots first, then writes and verifies Slot 2 before touching Slot 1.</p>
+  <ul class="detail-list">
+    <li><strong>Full-size Snowsky ECHO only:</strong> charge the player first, and copy off any music or personal files if its USB drive still mounts.</li>
+    <li><strong>Your firmware file:</strong> download either Gnarlyr’s <code>ECHOECHO.img</code> or FiiO’s official <code>ECHOV300.IMG</code> or <code>ECHOV200.IMG</code>.</li>
+    <li><strong>The patched recovery tool:</strong> standard <code>rkdeveloptool</code> does not recognize the ECHO’s USB ID (<code>2207:262d</code>). Build the ECHO-patched tool first (<code>rkdeveloptool-echo</code> on macOS, <code>rkdeveloptool</code> on Linux, or <code>rkdeveloptool.exe</code> on Windows). <a href="build.html#recovery-tools">Build instructions for macOS, Linux, and Windows →</a></li>
+    <li><strong>A data USB cable and a paperclip:</strong> plug directly into a USB port on your computer, not a hub. Windows also needs a one-time WinUSB driver install with Zadig (shown below). Linux needs either <code>sudo</code> or a one-time udev rule.</li>
+    <li><strong>A clean work folder:</strong> open your terminal in an empty folder (with the recovery tool on your <code>PATH</code>) and keep your firmware file, backups, and readbacks there.</li>
+  </ul>
+  <p class="callout">Keep the USB cable plugged in and your computer awake during every write. If any check or comparison fails, stop and fix it before moving to the next step.</p>
+</section>
+
+<section class="doc-section" id="reference" aria-labelledby="reference-title">
+  <h2 id="reference-title">What each command and number means</h2>
+  <p class="intro">Recovery commands read and write fixed 512-byte blocks (called sectors) on the ECHO’s internal chip. Here is what every command and number in this guide does:</p>
+  <table class="data-table">
+    <thead><tr><th scope="col">Command or number</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>ld</code></th><td><strong>List devices.</strong> Checks whether your computer sees the ECHO over USB. Expect <code>Maskrom</code> with USB ID <code>2207:262d</code>. If it says <code>Loader</code>, you are using an unpatched tool.</td></tr>
+      <tr><th scope="row"><code>td</code></th><td><strong>Test device.</strong> Sends a quick test ping to make sure the ECHO responds before you read or write anything. Wait 2 seconds after <code>ld</code>; expect <code>Test Device OK.</code></td></tr>
+      <tr><th scope="row"><code>rl &lt;start&gt; &lt;count&gt; &lt;file&gt;</code></th><td><strong>Read from the ECHO.</strong> Copies <code>&lt;count&gt;</code> blocks (512 bytes each) starting at block <code>&lt;start&gt;</code> into <code>&lt;file&gt;</code> on your computer. Used to check headers, take backups, and verify writes.</td></tr>
+      <tr><th scope="row"><code>wl &lt;start&gt; &lt;file&gt;</code></th><td><strong>Write to the ECHO.</strong> Copies <code>&lt;file&gt;</code> onto the ECHO starting at block <code>&lt;start&gt;</code>. Writing Slot 2 before Slot 1 keeps a working backup if power or USB drops mid-write.</td></tr>
+      <tr><th scope="row"><code>rd</code></th><td><strong>Restart device.</strong> Reboots the ECHO out of recovery mode into the firmware you wrote. Only run this after both slots verify cleanly.</td></tr>
+      <tr><th scope="row"><code>0</code> and <code>81920</code></th><td><strong>Where Slot 1 and Slot 2 start.</strong> Block <code>0</code> is Slot 1 (main firmware). Block <code>81920</code> is Slot 2 (backup firmware, 40 MiB in). Never write to any other starting block.</td></tr>
+      <tr><th scope="row"><code>1</code> and <code>0x1F8</code></th><td><strong>Quick sanity check.</strong> Reading <code>1</code> block (512 bytes) from each slot lets you inspect offset <code>0x1F8</code> (byte 504), where every valid ECHO firmware stores the 8-letter label <code>RKnanoFW</code>.</td></tr>
+      <tr><th scope="row"><code>163840</code></th><td><strong>Full backup size.</strong> 163,840 blocks = 80 MiB, which covers both 40 MiB firmware slots in one file.</td></tr>
+      <tr><th scope="row"><code>10240</code> and <code>5242880</code></th><td><strong>Gnarlyr firmware size.</strong> Gnarlyr’s slot copy is exactly 5 MiB (<code>5,242,880</code> bytes = <code>10,240</code> blocks).</td></tr>
+      <tr><th scope="row"><code>75777</code> and <code>38797316</code></th><td><strong>FiiO 3.0.0 size.</strong> <code>ECHOV300.IMG</code> is <code>38,797,316</code> bytes (37 MiB plus 4 bytes). Because <code>rl</code> only reads whole 512-byte blocks, we read <code>75,777</code> blocks (<code>38,797,824</code> bytes) and compare only the first <code>38,797,316</code> bytes.</td></tr>
+      <tr><th scope="row"><code>77825</code> and <code>39845892</code></th><td><strong>FiiO 2.0.0 size.</strong> <code>ECHOV200.IMG</code> is <code>39,845,892</code> bytes (38 MiB plus 4 bytes), so we read <code>77,825</code> blocks (<code>39,846,400</code> bytes) and compare only the first <code>39,845,892</code> bytes.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="doc-section" id="connect" aria-labelledby="connect-title">
+  <h2 id="connect-title">Enter recovery mode</h2>
+  <p class="intro">In recovery mode, the ECHO’s screen stays completely black. That is normal.</p>
+  <ol class="sequence">
+    <li>Unplug USB, then press the tiny recessed <strong>RST</strong> hole with a paperclip to turn the player completely off. Do not press Power.</li>
+    <li>Hold down <strong>every button except Power</strong>: Play, Menu, Back, and both ends of the volume rocker.</li>
+    <li>While still holding those buttons, plug the USB cable straight into your computer. Let go after two to three seconds.</li>
+  </ol>
+  <p><strong>Shortcut if Gnarlyr still runs:</strong> plug in USB and hold <strong>Power + Vol+</strong> for about 3 seconds until the screen turns black. You can also place a plain text file named <code>MASKROM.REQ</code> containing <code>MASKROM REQ</code> at the top of internal storage, eject, and restart.</p>
+  <details id="linux-usb-setup"><summary>Linux one-time setup: USB permissions and autosuspend</summary><div class="answer">
+    <p>Linux blocks normal users from raw USB access by default. Either put <code>sudo</code> in front of each <code>rkdeveloptool</code> command, or install this one-time udev rule so your normal account can talk to the ECHO in recovery mode:</p>
+    <pre><code><span class="cmd">echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="262d", MODE="0666"' | sudo tee /etc/udev/rules.d/99-snowsky-echo-maskrom.rules</span><span class="cmd">sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</span></code></pre>
+    <p>Unplug and re-enter recovery mode after saving the rule. If <code>td</code> hangs on Linux, turn off USB power saving for this session (<code>echo -1 | sudo tee /sys/module/usbcore/parameters/autosuspend</code>) and try again.</p>
+  </div></details>
+  <details id="windows-zadig"><summary>Windows one-time setup: install the WinUSB driver with Zadig</summary><div class="answer">
+    <ol class="sequence">
+      <li>Put the ECHO into recovery mode. Windows will list <code>USB\VID_2207&amp;PID_262D</code> with no driver.</li>
+      <li>Download and run <a href="https://github.com/pbatard/libwdi/releases">Zadig</a> (signed by Akeo Consulting) and accept the administrator prompt.</li>
+      <li>Click <strong>Options → List All Devices</strong> and pick the entry whose USB ID reads <code>2207</code> <code>262D</code> (usually listed as “Unknown Device #1”). Double-check both numbers so you do not change another device’s driver.</li>
+      <li>Choose <strong>WinUSB</strong> as the target driver and click <strong>Install Driver</strong>. Normal USB drive mode uses a different ID and will keep working.</li>
+      <li>Before running <code>rkdeveloptool.exe</code> in PowerShell, make sure <code>C:\msys64\clang64\bin</code> and the folder containing <code>rkdeveloptool.exe</code> are on your <code>PATH</code>. If you prefer an MSYS2 CLANG64 terminal, you can run the Linux commands below instead.</li>
+    </ol>
+  </div></details>
+  <p>Check that your computer sees the ECHO and can talk to it:</p>
+  <div class="deck command-deck" data-deck="connect-os" data-deck-sync="os">
+    <div class="deck-tabs" role="tablist" aria-label="Operating system">
+      <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="macos">macOS</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="linux">Linux</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="windows">Windows PowerShell</button>
+    </div>
+    <div class="deck-stage">
+      <div class="deck-panel is-active" data-deck-panel="macos">
+        <div class="command" role="group" aria-labelledby="connect-macos-title">
+          <div class="command-header"><h3 id="connect-macos-title">Test the connection (macOS)</h3><button class="copy-button" type="button" data-copy="connect-macos" aria-label="Copy macOS connection check commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="connect-macos"><span class="cmd">rkdeveloptool-echo ld</span><span class="cmd">sleep 2</span><span class="cmd">rkdeveloptool-echo td</span></code></pre>
+          <p class="copy-status" id="connect-macos-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="deck-panel" data-deck-panel="linux" aria-hidden="true">
+        <div class="command" role="group" aria-labelledby="connect-linux-title">
+          <div class="command-header"><h3 id="connect-linux-title">Test the connection (Linux)</h3><button class="copy-button" type="button" data-copy="connect-linux" aria-label="Copy Linux connection check commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="connect-linux"><span class="cmd">rkdeveloptool ld</span><span class="cmd">sleep 2</span><span class="cmd">rkdeveloptool td</span></code></pre>
+          <p class="copy-status" id="connect-linux-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="deck-panel" data-deck-panel="windows" aria-hidden="true">
+        <div class="command" role="group" aria-labelledby="connect-windows-title">
+          <div class="command-header"><h3 id="connect-windows-title">Test the connection (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="connect-windows" aria-label="Copy Windows connection check commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="connect-windows"><span class="cmd-ps">rkdeveloptool.exe ld</span><span class="cmd-ps">Start-Sleep -Seconds 2</span><span class="cmd-ps">rkdeveloptool.exe td</span></code></pre>
+          <p class="copy-status" id="connect-windows-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="arg-list">
+    <li><code>ld</code> lists connected Rockchip devices. Continue only if it prints <code>Maskrom</code> for USB ID <code>2207:262d</code>.</li>
+    <li><code>sleep 2</code> (or <code>Start-Sleep -Seconds 2</code>) pauses two seconds so the USB link settles before testing.</li>
+    <li><code>td</code> sends a test handshake. Continue only if it prints <code>Test Device OK.</code></li>
+  </ul>
+</section>
+
+<section class="doc-section" id="backup" aria-labelledby="backup-title">
+  <h2 id="backup-title">Check the slots and make a backup</h2>
+  <p class="intro">Before changing anything on your ECHO, confirm you are reading valid firmware slots and save two matching backups of what is currently installed.</p>
+  <div class="deck command-deck" data-deck="backup-os" data-deck-sync="os">
+    <div class="deck-tabs" role="tablist" aria-label="Operating system">
+      <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="macos">macOS</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="linux">Linux</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="windows">Windows PowerShell</button>
+    </div>
+    <div class="deck-stage">
+      <div class="deck-panel is-active" data-deck-panel="macos">
+        <div class="command" role="group" aria-labelledby="backup-headers-macos-title">
+          <div class="command-header"><h3 id="backup-headers-macos-title">1. Check both slot labels (macOS)</h3><button class="copy-button" type="button" data-copy="backup-headers-macos" aria-label="Copy macOS header check commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="backup-headers-macos"><span class="cmd">rkdeveloptool-echo rl 0 1 head1.bin</span><span class="cmd">rkdeveloptool-echo rl 81920 1 head2.bin</span><span class="cmd">xxd -s 0x1f8 -l 8 head1.bin</span><span class="cmd">xxd -s 0x1f8 -l 8 head2.bin</span></code></pre>
+          <p class="copy-status" id="backup-headers-macos-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="command" role="group" aria-labelledby="backup-dump-macos-title">
+          <div class="command-header"><h3 id="backup-dump-macos-title">2. Save two full backups and confirm they match (macOS)</h3><button class="copy-button" type="button" data-copy="backup-dump-macos" aria-label="Copy macOS backup commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="backup-dump-macos"><span class="cmd">rkdeveloptool-echo rl 0 163840 backup-a.bin</span><span class="cmd">rkdeveloptool-echo rl 0 163840 backup-b.bin</span><span class="cmd">cmp backup-a.bin backup-b.bin</span></code></pre>
+          <p class="copy-status" id="backup-dump-macos-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="deck-panel" data-deck-panel="linux" aria-hidden="true">
+        <div class="command" role="group" aria-labelledby="backup-headers-linux-title">
+          <div class="command-header"><h3 id="backup-headers-linux-title">1. Check both slot labels (Linux)</h3><button class="copy-button" type="button" data-copy="backup-headers-linux" aria-label="Copy Linux header check commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="backup-headers-linux"><span class="cmd">rkdeveloptool rl 0 1 head1.bin</span><span class="cmd">rkdeveloptool rl 81920 1 head2.bin</span><span class="cmd">od -A x -t x1z -j 0x1f8 -N 8 head1.bin</span><span class="cmd">od -A x -t x1z -j 0x1f8 -N 8 head2.bin</span></code></pre>
+          <p class="copy-status" id="backup-headers-linux-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="command" role="group" aria-labelledby="backup-dump-linux-title">
+          <div class="command-header"><h3 id="backup-dump-linux-title">2. Save two full backups and confirm they match (Linux)</h3><button class="copy-button" type="button" data-copy="backup-dump-linux" aria-label="Copy Linux backup commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="backup-dump-linux"><span class="cmd">rkdeveloptool rl 0 163840 backup-a.bin</span><span class="cmd">rkdeveloptool rl 0 163840 backup-b.bin</span><span class="cmd">cmp backup-a.bin backup-b.bin</span></code></pre>
+          <p class="copy-status" id="backup-dump-linux-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="deck-panel" data-deck-panel="windows" aria-hidden="true">
+        <div class="command" role="group" aria-labelledby="backup-headers-windows-title">
+          <div class="command-header"><h3 id="backup-headers-windows-title">1. Check both slot labels (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="backup-headers-windows" aria-label="Copy Windows header check commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="backup-headers-windows"><span class="cmd-ps">rkdeveloptool.exe rl 0 1 head1.bin</span><span class="cmd-ps">rkdeveloptool.exe rl 81920 1 head2.bin</span><span class="cmd-ps">[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes(&quot;head1.bin&quot;), 0x1F8, 8)</span><span class="cmd-ps">[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes(&quot;head2.bin&quot;), 0x1F8, 8)</span></code></pre>
+          <p class="copy-status" id="backup-headers-windows-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="command" role="group" aria-labelledby="backup-dump-windows-title">
+          <div class="command-header"><h3 id="backup-dump-windows-title">2. Save two full backups and confirm they match (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="backup-dump-windows" aria-label="Copy Windows backup commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="backup-dump-windows"><span class="cmd-ps">rkdeveloptool.exe rl 0 163840 backup-a.bin</span><span class="cmd-ps">rkdeveloptool.exe rl 0 163840 backup-b.bin</span><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 backup-a.bin).Hash -eq (Get-FileHash -Algorithm SHA256 backup-b.bin).Hash</span></code></pre>
+          <p class="copy-status" id="backup-dump-windows-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="arg-list">
+    <li><code>rl 0 1 head1.bin</code> and <code>rl 81920 1 head2.bin</code> read the first 512-byte block of Slot 1 (block <code>0</code>) and Slot 2 (block <code>81920</code>).</li>
+    <li><code>xxd -s 0x1f8 -l 8</code> (macOS), <code>od -A x -t x1z -j 0x1f8 -N 8</code> (Linux), and <code>GetString(…, 0x1F8, 8)</code> (PowerShell) print the 8 bytes at offset <code>0x1F8</code>. Both should show <code>RKnanoFW</code>. If neither does, stop.</li>
+    <li><code>rl 0 163840 backup-a.bin</code> saves all 80 MiB of both firmware slots into a file. Reading it twice into <code>backup-a.bin</code> and <code>backup-b.bin</code> catches USB transfer errors.</li>
+    <li><code>cmp</code> stays silent when both backups are identical, and PowerShell prints <code>True</code>. Keep the backups until your ECHO starts cleanly, then choose one restore option below.</li>
+  </ul>
+</section>
+
+<section class="doc-section" id="first-install" aria-labelledby="first-install-title">
+  <h2 id="first-install-title">Option A: Reinstall Gnarlyr</h2>
+  <p class="intro">Write Gnarlyr’s 5 MiB firmware payload into Slot 2, verify it, then write and verify Slot 1.</p>
+  <div class="deck command-deck" data-deck="gnarlyr-os" data-deck-sync="os">
+    <div class="deck-tabs" role="tablist" aria-label="Operating system">
+      <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="macos">macOS</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="linux">Linux</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="windows">Windows PowerShell</button>
+    </div>
+    <div class="deck-stage">
+      <div class="deck-panel is-active" data-deck-panel="macos">
+        <div class="command" role="group" aria-labelledby="gnarlyr-prep-macos-title">
+          <div class="command-header"><h3 id="gnarlyr-prep-macos-title">1. Check the download and trim to 5 MiB (macOS)</h3><button class="copy-button" type="button" data-copy="gnarlyr-prep-macos" aria-label="Copy macOS Gnarlyr prepare commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="gnarlyr-prep-macos"><span class="cmd">shasum -a 256 ECHOECHO.img</span><span class="cmd">head -c 5242880 ECHOECHO.img &gt; slot.bin</span><span class="cmd">shasum -a 256 slot.bin</span></code></pre>
+          <p class="copy-status" id="gnarlyr-prep-macos-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="command" role="group" aria-labelledby="gnarlyr-write-macos-title">
+          <div class="command-header"><h3 id="gnarlyr-write-macos-title">2. Write and check Slot 2, then Slot 1, then restart (macOS)</h3><button class="copy-button" type="button" data-copy="gnarlyr-write-macos" aria-label="Copy macOS Gnarlyr write commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="gnarlyr-write-macos"><span class="cmd">rkdeveloptool-echo wl 81920 slot.bin</span><span class="cmd">rkdeveloptool-echo rl 81920 10240 readback2.bin</span><span class="cmd">cmp slot.bin readback2.bin</span><span class="cmd">rkdeveloptool-echo wl 0 slot.bin</span><span class="cmd">rkdeveloptool-echo rl 0 10240 readback1.bin</span><span class="cmd">cmp slot.bin readback1.bin</span><span class="cmd">rkdeveloptool-echo rd</span></code></pre>
+          <p class="copy-status" id="gnarlyr-write-macos-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="deck-panel" data-deck-panel="linux" aria-hidden="true">
+        <div class="command" role="group" aria-labelledby="gnarlyr-prep-linux-title">
+          <div class="command-header"><h3 id="gnarlyr-prep-linux-title">1. Check the download and trim to 5 MiB (Linux)</h3><button class="copy-button" type="button" data-copy="gnarlyr-prep-linux" aria-label="Copy Linux Gnarlyr prepare commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="gnarlyr-prep-linux"><span class="cmd">sha256sum ECHOECHO.img</span><span class="cmd">head -c 5242880 ECHOECHO.img &gt; slot.bin</span><span class="cmd">sha256sum slot.bin</span></code></pre>
+          <p class="copy-status" id="gnarlyr-prep-linux-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="command" role="group" aria-labelledby="gnarlyr-write-linux-title">
+          <div class="command-header"><h3 id="gnarlyr-write-linux-title">2. Write and check Slot 2, then Slot 1, then restart (Linux)</h3><button class="copy-button" type="button" data-copy="gnarlyr-write-linux" aria-label="Copy Linux Gnarlyr write commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="gnarlyr-write-linux"><span class="cmd">rkdeveloptool wl 81920 slot.bin</span><span class="cmd">rkdeveloptool rl 81920 10240 readback2.bin</span><span class="cmd">cmp slot.bin readback2.bin</span><span class="cmd">rkdeveloptool wl 0 slot.bin</span><span class="cmd">rkdeveloptool rl 0 10240 readback1.bin</span><span class="cmd">cmp slot.bin readback1.bin</span><span class="cmd">rkdeveloptool rd</span></code></pre>
+          <p class="copy-status" id="gnarlyr-write-linux-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="deck-panel" data-deck-panel="windows" aria-hidden="true">
+        <div class="command" role="group" aria-labelledby="gnarlyr-prep-windows-title">
+          <div class="command-header"><h3 id="gnarlyr-prep-windows-title">1. Check the download and trim to 5 MiB (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="gnarlyr-prep-windows" aria-label="Copy Windows Gnarlyr prepare commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="gnarlyr-prep-windows"><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 ECHOECHO.img).Hash.ToLower()</span><span class="cmd-ps">$b = [IO.File]::ReadAllBytes(&quot;ECHOECHO.img&quot;); [Array]::Resize([ref]$b, 5242880); [IO.File]::WriteAllBytes(&quot;slot.bin&quot;, $b)</span><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 slot.bin).Hash.ToLower()</span></code></pre>
+          <p class="copy-status" id="gnarlyr-prep-windows-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="command" role="group" aria-labelledby="gnarlyr-write-windows-title">
+          <div class="command-header"><h3 id="gnarlyr-write-windows-title">2. Write and check Slot 2, then Slot 1, then restart (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="gnarlyr-write-windows" aria-label="Copy Windows Gnarlyr write commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+          <pre><code id="gnarlyr-write-windows"><span class="cmd-ps">rkdeveloptool.exe wl 81920 slot.bin</span><span class="cmd-ps">rkdeveloptool.exe rl 81920 10240 readback2.bin</span><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 slot.bin).Hash -eq (Get-FileHash -Algorithm SHA256 readback2.bin).Hash</span><span class="cmd-ps">rkdeveloptool.exe wl 0 slot.bin</span><span class="cmd-ps">rkdeveloptool.exe rl 0 10240 readback1.bin</span><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 slot.bin).Hash -eq (Get-FileHash -Algorithm SHA256 readback1.bin).Hash</span><span class="cmd-ps">rkdeveloptool.exe rd</span></code></pre>
+          <p class="copy-status" id="gnarlyr-write-windows-status" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="arg-list">
+    <li><strong>Step 1 (<code>5242880</code>):</strong> checks the SHA-256 of <code>ECHOECHO.img</code> against the release’s <code>SHA256SUMS</code>, then removes the 4-byte checksum trailer to create <code>slot.bin</code> (exactly 5 MiB, matching what FiiO’s updater writes).</li>
+    <li><strong>Slot 2 (<code>81920</code>, <code>10240</code>):</strong> writes <code>slot.bin</code> to Slot 2 at block <code>81920</code>, then reads back all <code>10,240</code> blocks (5 MiB) into <code>readback2.bin</code> and compares. Stop if <code>cmp</code> prints anything or PowerShell prints <code>False</code>.</li>
+    <li><strong>Slot 1 (<code>0</code>, <code>10240</code>):</strong> writes and verifies Slot 1 at block <code>0</code> the same way.</li>
+    <li><strong>Restart (<code>rd</code>):</strong> reboots the ECHO into Gnarlyr (expect <code>Reset Device OK.</code>). Check Settings → About and let the library scan finish. <a href="install.html#setup">Continue with music setup →</a></li>
+  </ul>
+</section>
+
+<section class="doc-section" id="stock" aria-labelledby="stock-title">
+  <h2 id="stock-title">Option B: Restore FiiO’s firmware (V3.0.0 or V2.0.0)</h2>
+  <p class="intro">Write FiiO’s full official ECHO image into Slot 2, verify it, then write and verify Slot 1. Use this route instead of Option A.</p>
+  <p>Download and unzip FiiO’s official firmware for the full-size Snowsky ECHO. FiiO’s download page lists <strong>V3.0.0</strong> first; both V3.0.0 and V2.0.0 work in Slot 2 (<code>81920</code>) and Slot 1 (<code>0</code>). If your ECHO still starts Gnarlyr, <a href="install.html#return-to-stock">the one-file USB copy route</a> is much faster.</p>
+  <table class="data-table">
+    <thead><tr><th scope="col">FiiO release</th><th scope="col">Download and file</th><th scope="col">Exact size</th><th scope="col">Blocks to read back</th><th scope="col">SHA-256 fingerprint</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">FiiO V3.0.0 (current)</th><td><a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip">ECHO V3.0.0.zip ↗</a> · <code>ECHOV300.IMG</code></td><td><code>38,797,316</code> bytes</td><td><code>75777</code></td><td><code>823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0</code></td></tr>
+      <tr><th scope="row">FiiO V2.0.0</th><td><a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip">ECHO V2.0.0.zip ↗</a> · <code>ECHOV200.IMG</code></td><td><code>39,845,892</code> bytes</td><td><code>77825</code></td><td><code>c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57</code></td></tr>
+    </tbody>
+  </table>
+  <p>If your ECHO’s internal drive still mounts before you enter recovery mode, delete any <code>ECHOECHO.IMG</code>, <code>GNARLYR.IMG</code>, or <code>ECHOVnnn.IMG</code> file from the top folder so FiiO does not reinstall an older file on its first boot.</p>
+
+  <div class="deck command-deck" data-deck="stock-version">
+    <div class="deck-tabs" role="tablist" aria-label="FiiO stock firmware version">
+      <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="v300">FiiO V3.0.0 (ECHOV300.IMG)</button>
+      <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="v200">FiiO V2.0.0 (ECHOV200.IMG)</button>
+    </div>
+    <div class="deck-stage">
+      <div class="deck-panel is-active" data-deck-panel="v300">
+        <div class="deck command-deck" data-deck="stock-v300-os" data-deck-sync="os">
+          <div class="deck-tabs" role="tablist" aria-label="Operating system">
+            <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="macos">macOS</button>
+            <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="linux">Linux</button>
+            <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="windows">Windows PowerShell</button>
+          </div>
+          <div class="deck-stage">
+            <div class="deck-panel is-active" data-deck-panel="macos">
+              <div class="command" role="group" aria-labelledby="stock3-macos-check-title">
+                <div class="command-header"><h3 id="stock3-macos-check-title">1. Check <code>ECHOV300.IMG</code> size and fingerprint (macOS)</h3><button class="copy-button" type="button" data-copy="stock3-macos-check" aria-label="Copy macOS V3.0.0 checksum commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-macos-check"><span class="cmd">wc -c ECHOV300.IMG</span><span class="cmd">shasum -a 256 ECHOV300.IMG</span></code></pre>
+                <p class="copy-status" id="stock3-macos-check-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock3-macos-s2-title">
+                <div class="command-header"><h3 id="stock3-macos-s2-title">2. Write and verify Slot 2 (macOS)</h3><button class="copy-button" type="button" data-copy="stock3-macos-s2" aria-label="Copy macOS V3.0.0 slot 2 commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-macos-s2"><span class="cmd">rkdeveloptool-echo wl 81920 ECHOV300.IMG</span><span class="cmd">rkdeveloptool-echo rl 81920 75777 readback2.bin</span><span class="cmd">head -c 38797316 readback2.bin | cmp - ECHOV300.IMG</span></code></pre>
+                <p class="copy-status" id="stock3-macos-s2-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock3-macos-s1-title">
+                <div class="command-header"><h3 id="stock3-macos-s1-title">3. Write and verify Slot 1, then restart (macOS)</h3><button class="copy-button" type="button" data-copy="stock3-macos-s1" aria-label="Copy macOS V3.0.0 slot 1 commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-macos-s1"><span class="cmd">rkdeveloptool-echo wl 0 ECHOV300.IMG</span><span class="cmd">rkdeveloptool-echo rl 0 75777 readback1.bin</span><span class="cmd">head -c 38797316 readback1.bin | cmp - ECHOV300.IMG</span><span class="cmd">rkdeveloptool-echo rd</span></code></pre>
+                <p class="copy-status" id="stock3-macos-s1-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="deck-panel" data-deck-panel="linux" aria-hidden="true">
+              <div class="command" role="group" aria-labelledby="stock3-linux-check-title">
+                <div class="command-header"><h3 id="stock3-linux-check-title">1. Check <code>ECHOV300.IMG</code> size and fingerprint (Linux)</h3><button class="copy-button" type="button" data-copy="stock3-linux-check" aria-label="Copy Linux V3.0.0 checksum commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-linux-check"><span class="cmd">stat -c %s ECHOV300.IMG</span><span class="cmd">sha256sum ECHOV300.IMG</span></code></pre>
+                <p class="copy-status" id="stock3-linux-check-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock3-linux-s2-title">
+                <div class="command-header"><h3 id="stock3-linux-s2-title">2. Write and verify Slot 2 (Linux)</h3><button class="copy-button" type="button" data-copy="stock3-linux-s2" aria-label="Copy Linux V3.0.0 slot 2 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-linux-s2"><span class="cmd">rkdeveloptool wl 81920 ECHOV300.IMG</span><span class="cmd">rkdeveloptool rl 81920 75777 readback2.bin</span><span class="cmd">head -c 38797316 readback2.bin | cmp - ECHOV300.IMG</span></code></pre>
+                <p class="copy-status" id="stock3-linux-s2-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock3-linux-s1-title">
+                <div class="command-header"><h3 id="stock3-linux-s1-title">3. Write and verify Slot 1, then restart (Linux)</h3><button class="copy-button" type="button" data-copy="stock3-linux-s1" aria-label="Copy Linux V3.0.0 slot 1 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-linux-s1"><span class="cmd">rkdeveloptool wl 0 ECHOV300.IMG</span><span class="cmd">rkdeveloptool rl 0 75777 readback1.bin</span><span class="cmd">head -c 38797316 readback1.bin | cmp - ECHOV300.IMG</span><span class="cmd">rkdeveloptool rd</span></code></pre>
+                <p class="copy-status" id="stock3-linux-s1-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="deck-panel" data-deck-panel="windows" aria-hidden="true">
+              <div class="command" role="group" aria-labelledby="stock3-win-check-title">
+                <div class="command-header"><h3 id="stock3-win-check-title">1. Check <code>ECHOV300.IMG</code> size and fingerprint (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="stock3-win-check" aria-label="Copy Windows V3.0.0 checksum commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-win-check"><span class="cmd-ps">(Get-Item ECHOV300.IMG).Length</span><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash.ToLower()</span></code></pre>
+                <p class="copy-status" id="stock3-win-check-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock3-win-s2-title">
+                <div class="command-header"><h3 id="stock3-win-s2-title">2. Write and verify Slot 2 (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="stock3-win-s2" aria-label="Copy Windows V3.0.0 slot 2 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-win-s2"><span class="cmd-ps">rkdeveloptool.exe wl 81920 ECHOV300.IMG</span><span class="cmd-ps">rkdeveloptool.exe rl 81920 75777 readback2.bin</span><span class="cmd-ps">$rb2 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes(&quot;readback2.bin&quot;), 0, 38797316)) -replace '-','')</span><span class="cmd-ps">$rb2 -eq (Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash</span></code></pre>
+                <p class="copy-status" id="stock3-win-s2-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock3-win-s1-title">
+                <div class="command-header"><h3 id="stock3-win-s1-title">3. Write and verify Slot 1, then restart (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="stock3-win-s1" aria-label="Copy Windows V3.0.0 slot 1 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock3-win-s1"><span class="cmd-ps">rkdeveloptool.exe wl 0 ECHOV300.IMG</span><span class="cmd-ps">rkdeveloptool.exe rl 0 75777 readback1.bin</span><span class="cmd-ps">$rb1 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes(&quot;readback1.bin&quot;), 0, 38797316)) -replace '-','')</span><span class="cmd-ps">$rb1 -eq (Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash</span><span class="cmd-ps">rkdeveloptool.exe rd</span></code></pre>
+                <p class="copy-status" id="stock3-win-s1-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="arg-list">
+          <li><strong>Step 1:</strong> confirms your file is exactly <code>38,797,316</code> bytes and its SHA-256 matches <code>823d03d5…72919cb0</code> before writing anything.</li>
+          <li><strong><code>wl 81920 ECHOV300.IMG</code>:</strong> writes FiiO 3.0.0 into Slot 2 (starting at block <code>81920</code>, 40 MiB into storage).</li>
+          <li><strong><code>rl 81920 75777 readback2.bin</code>:</strong> reads back <code>75,777</code> blocks (<code>38,797,824</code> bytes, which includes 508 unused bytes at the end of the last block).</li>
+          <li><strong><code>head -c 38797316 … | cmp - ECHOV300.IMG</code> (or PowerShell’s <code>ComputeHash(…, 0, 38797316)</code>):</strong> checks only the exact <code>38,797,316</code> firmware bytes so those 508 trailing bytes do not cause a false mismatch. Move to Step 3 only if <code>cmp</code> prints nothing (or PowerShell prints <code>True</code>).</li>
+          <li><strong>Step 3 (<code>wl 0</code>, <code>rl 0 75777</code>, <code>rd</code>):</strong> writes and verifies Slot 1 at block <code>0</code>, then restarts your ECHO into FiiO V3.0.0.</li>
+        </ul>
+      </div>
+
+      <div class="deck-panel" data-deck-panel="v200" aria-hidden="true">
+        <div class="deck command-deck" data-deck="stock-v200-os" data-deck-sync="os">
+          <div class="deck-tabs" role="tablist" aria-label="Operating system">
+            <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="macos">macOS</button>
+            <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="linux">Linux</button>
+            <button class="deck-tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-deck-tab="windows">Windows PowerShell</button>
+          </div>
+          <div class="deck-stage">
+            <div class="deck-panel is-active" data-deck-panel="macos">
+              <div class="command" role="group" aria-labelledby="stock2-macos-check-title">
+                <div class="command-header"><h3 id="stock2-macos-check-title">1. Check <code>ECHOV200.IMG</code> size and fingerprint (macOS)</h3><button class="copy-button" type="button" data-copy="stock2-macos-check" aria-label="Copy macOS V2.0.0 checksum commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-macos-check"><span class="cmd">wc -c ECHOV200.IMG</span><span class="cmd">shasum -a 256 ECHOV200.IMG</span></code></pre>
+                <p class="copy-status" id="stock2-macos-check-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock2-macos-s2-title">
+                <div class="command-header"><h3 id="stock2-macos-s2-title">2. Write and verify Slot 2 (macOS)</h3><button class="copy-button" type="button" data-copy="stock2-macos-s2" aria-label="Copy macOS V2.0.0 slot 2 commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-macos-s2"><span class="cmd">rkdeveloptool-echo wl 81920 ECHOV200.IMG</span><span class="cmd">rkdeveloptool-echo rl 81920 77825 readback2.bin</span><span class="cmd">head -c 39845892 readback2.bin | cmp - ECHOV200.IMG</span></code></pre>
+                <p class="copy-status" id="stock2-macos-s2-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock2-macos-s1-title">
+                <div class="command-header"><h3 id="stock2-macos-s1-title">3. Write and verify Slot 1, then restart (macOS)</h3><button class="copy-button" type="button" data-copy="stock2-macos-s1" aria-label="Copy macOS V2.0.0 slot 1 commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-macos-s1"><span class="cmd">rkdeveloptool-echo wl 0 ECHOV200.IMG</span><span class="cmd">rkdeveloptool-echo rl 0 77825 readback1.bin</span><span class="cmd">head -c 39845892 readback1.bin | cmp - ECHOV200.IMG</span><span class="cmd">rkdeveloptool-echo rd</span></code></pre>
+                <p class="copy-status" id="stock2-macos-s1-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="deck-panel" data-deck-panel="linux" aria-hidden="true">
+              <div class="command" role="group" aria-labelledby="stock2-linux-check-title">
+                <div class="command-header"><h3 id="stock2-linux-check-title">1. Check <code>ECHOV200.IMG</code> size and fingerprint (Linux)</h3><button class="copy-button" type="button" data-copy="stock2-linux-check" aria-label="Copy Linux V2.0.0 checksum commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-linux-check"><span class="cmd">stat -c %s ECHOV200.IMG</span><span class="cmd">sha256sum ECHOV200.IMG</span></code></pre>
+                <p class="copy-status" id="stock2-linux-check-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock2-linux-s2-title">
+                <div class="command-header"><h3 id="stock2-linux-s2-title">2. Write and verify Slot 2 (Linux)</h3><button class="copy-button" type="button" data-copy="stock2-linux-s2" aria-label="Copy Linux V2.0.0 slot 2 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-linux-s2"><span class="cmd">rkdeveloptool wl 81920 ECHOV200.IMG</span><span class="cmd">rkdeveloptool rl 81920 77825 readback2.bin</span><span class="cmd">head -c 39845892 readback2.bin | cmp - ECHOV200.IMG</span></code></pre>
+                <p class="copy-status" id="stock2-linux-s2-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock2-linux-s1-title">
+                <div class="command-header"><h3 id="stock2-linux-s1-title">3. Write and verify Slot 1, then restart (Linux)</h3><button class="copy-button" type="button" data-copy="stock2-linux-s1" aria-label="Copy Linux V2.0.0 slot 1 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-linux-s1"><span class="cmd">rkdeveloptool wl 0 ECHOV200.IMG</span><span class="cmd">rkdeveloptool rl 0 77825 readback1.bin</span><span class="cmd">head -c 39845892 readback1.bin | cmp - ECHOV200.IMG</span><span class="cmd">rkdeveloptool rd</span></code></pre>
+                <p class="copy-status" id="stock2-linux-s1-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="deck-panel" data-deck-panel="windows" aria-hidden="true">
+              <div class="command" role="group" aria-labelledby="stock2-win-check-title">
+                <div class="command-header"><h3 id="stock2-win-check-title">1. Check <code>ECHOV200.IMG</code> size and fingerprint (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="stock2-win-check" aria-label="Copy Windows V2.0.0 checksum commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-win-check"><span class="cmd-ps">(Get-Item ECHOV200.IMG).Length</span><span class="cmd-ps">(Get-FileHash -Algorithm SHA256 ECHOV200.IMG).Hash.ToLower()</span></code></pre>
+                <p class="copy-status" id="stock2-win-check-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock2-win-s2-title">
+                <div class="command-header"><h3 id="stock2-win-s2-title">2. Write and verify Slot 2 (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="stock2-win-s2" aria-label="Copy Windows V2.0.0 slot 2 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-win-s2"><span class="cmd-ps">rkdeveloptool.exe wl 81920 ECHOV200.IMG</span><span class="cmd-ps">rkdeveloptool.exe rl 81920 77825 readback2.bin</span><span class="cmd-ps">$rb2 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes(&quot;readback2.bin&quot;), 0, 39845892)) -replace '-','')</span><span class="cmd-ps">$rb2 -eq (Get-FileHash -Algorithm SHA256 ECHOV200.IMG).Hash</span></code></pre>
+                <p class="copy-status" id="stock2-win-s2-status" role="status" aria-live="polite"></p>
+              </div>
+              <div class="command" role="group" aria-labelledby="stock2-win-s1-title">
+                <div class="command-header"><h3 id="stock2-win-s1-title">3. Write and verify Slot 1, then restart (Windows PowerShell)</h3><button class="copy-button" type="button" data-copy="stock2-win-s1" aria-label="Copy Windows V2.0.0 slot 1 commands" tabindex="-1"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+                <pre><code id="stock2-win-s1"><span class="cmd-ps">rkdeveloptool.exe wl 0 ECHOV200.IMG</span><span class="cmd-ps">rkdeveloptool.exe rl 0 77825 readback1.bin</span><span class="cmd-ps">$rb1 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes(&quot;readback1.bin&quot;), 0, 39845892)) -replace '-','')</span><span class="cmd-ps">$rb1 -eq (Get-FileHash -Algorithm SHA256 ECHOV200.IMG).Hash</span><span class="cmd-ps">rkdeveloptool.exe rd</span></code></pre>
+                <p class="copy-status" id="stock2-win-s1-status" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ul class="arg-list">
+          <li><strong>Step 1:</strong> confirms your file is exactly <code>39,845,892</code> bytes and its SHA-256 matches <code>c6a3b6c8…24f8d57</code> before writing anything.</li>
+          <li><strong><code>wl 81920 ECHOV200.IMG</code>:</strong> writes FiiO 2.0.0 into Slot 2 (starting at block <code>81920</code>, 40 MiB into storage).</li>
+          <li><strong><code>rl 81920 77825 readback2.bin</code>:</strong> reads back <code>77,825</code> blocks (<code>39,846,400</code> bytes, including 508 unused bytes in the last block).</li>
+          <li><strong><code>head -c 39845892 … | cmp - ECHOV200.IMG</code> (or PowerShell’s <code>ComputeHash(…, 0, 39845892)</code>):</strong> checks only the exact <code>39,845,892</code> firmware bytes. Move to Step 3 only if <code>cmp</code> prints nothing (or PowerShell prints <code>True</code>).</li>
+          <li><strong>Step 3 (<code>wl 0</code>, <code>rl 0 77825</code>, <code>rd</code>):</strong> writes and verifies Slot 1 at block <code>0</code>, then restarts your ECHO into FiiO V2.0.0.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <p>Once <code>rd</code> prints <code>Reset Device OK.</code>, check Settings → About in FiiO’s menu. If the screen stays dark, unplug USB, press RST, wait 10 seconds, then press Power. Windows users working inside an <strong>MSYS2 CLANG64</strong> shell can run the Linux commands above directly.</p>
+</section>
+
+<section class="doc-section" id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Troubleshooting</h2>
+  <p class="intro">Fix any error before writing the next slot or restarting the player.</p>
+  <ul class="detail-list">
+    <li><strong><code>ld</code> shows nothing:</strong> repeat the RST and button-hold sequence with a data cable plugged straight into your computer. On Windows, make sure <code>USB\VID_2207&amp;PID_262D</code> is bound to WinUSB in Zadig. On Linux, retry with <code>sudo</code> or install the udev rule above.</li>
+    <li><strong><code>ld</code> says <code>Loader</code> instead of <code>Maskrom</code>:</strong> you are running an unpatched version of <code>rkdeveloptool</code>. Rebuild it using <code>tools/recovery/patch_rkdeveloptool.py</code>.</li>
+    <li><strong>Missing DLL error on Windows:</strong> add <code>C:\msys64\clang64\bin</code> to your <code>PATH</code> or run inside the MSYS2 CLANG64 terminal.</li>
+    <li><strong>A command freezes for more than a minute:</strong> press Ctrl+C, unplug USB, press RST, enter recovery mode again, and start over from <code>ld</code>. On Linux, turn off USB autosuspend first.</li>
+    <li><strong>A readback does not match:</strong> write that same slot again and check it again. Never run <code>rd</code> until both slots match.</li>
+    <li><strong>A write fails twice the same way:</strong> switch to a different USB port, cable, or computer.</li>
+  </ul>
+  <p>Stick to the commands on this page. Do not run <code>db</code>, <code>ul</code>, <code>ef</code>, <code>wlx</code>, or tools meant for other players: <code>db</code> fails on this chip and can lock up the USB connection until you press RST. Full technical notes live in <code>firmware/docs/device-install.md</code> and <code>firmware/docs/device-recovery.md</code>.</p>
+  <div class="route-links"><a class="text-link" href="docs.html">Back to Docs →</a><a class="text-link" href="build.html#recovery-tools">Build the recovery tool →</a><a class="text-link" href="install.html#update">Ordinary USB updates →</a></div>
+</section>
+</div></div></main>
 <footer class="wrap">
 <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
 <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
-<div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=doublesharp-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
+<div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
 <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>
 <div class="footer-row"><span>GNARLYR.COM / Open-source ECHO firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
 <p>Gnarlyr by doublesharp. Built on Podium and EchoPod, with hardware research from ReChord.
