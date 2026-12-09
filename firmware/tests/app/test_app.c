@@ -4863,6 +4863,33 @@ static void in_the_flipped_portrait_the_top_volume_key_is_louder_on_now_playing(
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
 }
 
+static void in_the_flipped_portrait_the_top_volume_key_stays_louder_with_the_screen_off(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS);
+    choose_orientation(ORIENTATION_PORTRAIT_FLIPPED);
+    tap(KEY_MENU);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    uint8_t volume = fake_hal_audio_volume();
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    tap(KEY_POWER);
+    CHECK(fake_hal_display_on());
+    tap(KEY_BACK);
+    wait_ms(SLIDE_DURATION_MS);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+}
+
 static void in_portrait_the_volume_keys_keep_their_labels_on_now_playing(void)
 {
     start_app_with_library();
@@ -4876,6 +4903,22 @@ static void in_portrait_the_volume_keys_keep_their_labels_on_now_playing(void)
     uint8_t volume = fake_hal_audio_volume();
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+}
+
+static void in_portrait_the_volume_keys_keep_their_labels_with_the_screen_off(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS);
+    choose_orientation(ORIENTATION_PORTRAIT);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    uint8_t volume = fake_hal_audio_volume();
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
 
 static uint16_t scrollbar_probe(void)
@@ -10619,7 +10662,9 @@ int main(void)
         TEST_CASE(holding_play_and_tapping_volume_jumps_in_a_book),
         TEST_CASE(the_lock_toasts_fit_a_portrait_screen_in_large_text),
         TEST_CASE(in_portrait_the_volume_keys_keep_their_labels_on_now_playing),
+        TEST_CASE(in_portrait_the_volume_keys_keep_their_labels_with_the_screen_off),
         TEST_CASE(in_the_flipped_portrait_the_top_volume_key_is_louder_on_now_playing),
+        TEST_CASE(in_the_flipped_portrait_the_top_volume_key_stays_louder_with_the_screen_off),
         TEST_CASE(the_lock_works_with_the_screen_off),
         TEST_CASE(the_home_menu_fits_its_rows_to_the_new_size_when_shown_again),
         TEST_CASE(the_orientation_setting_is_saved),

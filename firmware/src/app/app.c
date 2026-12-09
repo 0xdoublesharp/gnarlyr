@@ -257,15 +257,16 @@ static void apply_orientation(Orientation orientation)
 
 static Key oriented_key(HalKeyTransition transition)
 {
+    bool *swapped = &app.rocker_swapped[transition.key];
     if (transition.pressed) {
+        const Screen *screen = top_screen();
         Orientation orientation = app.settings.settings.orientation;
-        bool changes_volume = top_screen()->hold_volume_keys;
-        app.rocker_swapped[transition.key] = app.display_on &&
-                                             top_screen()->keys != SCREEN_KEYS_TEST &&
-                                             (changes_volume ? rocker_volume_swapped_in(orientation)
-                                                             : rocker_swapped_in(orientation));
+        bool changes_volume = (bool)(!app.display_on | screen->hold_volume_keys);
+        *swapped = screen->keys != SCREEN_KEYS_TEST &&
+                   (changes_volume ? rocker_volume_swapped_in(orientation)
+                                   : rocker_swapped_in(orientation));
     }
-    return rocker_key(transition.key, app.rocker_swapped[transition.key]);
+    return rocker_key(transition.key, *swapped);
 }
 
 static void run_player_command(NowPlayingCommand command);
