@@ -27,13 +27,13 @@ static PowerKeyOutcome power_key(PowerPolicy *policy, KeyGesture gesture)
         return outcome(true, true, false);
     }
     if (gesture == KEY_GESTURE_PRESS) {
-        if (policy->standby_active) {
+        if (policy->standby_active || !policy->display_on) {
             policy->standby_active = false;
             policy->display_on = true;
         } else if (policy->standby_enabled) {
             enter_standby(policy, policy->last_activity_ms);
         } else {
-            policy->display_on = !policy->display_on;
+            policy->display_on = false;
         }
     }
     return outcome(true, false, false);
