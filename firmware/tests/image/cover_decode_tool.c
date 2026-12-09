@@ -56,7 +56,7 @@ static bool write_record(const char *path, const uint16_t *full, const uint16_t 
     if (file == NULL) {
         return false;
     }
-    bool written = fwrite(full, 2, COVER_GRID_CELLS, file) == COVER_GRID_CELLS &&
+    bool written = fwrite(full, 2, COVER_GRID_FULL_CELLS, file) == COVER_GRID_FULL_CELLS &&
                    fwrite(half, 2, COVER_GRID_HALF_CELLS, file) == COVER_GRID_HALF_CELLS;
     return fclose(file) == 0 && written;
 }
@@ -84,7 +84,7 @@ static void mutate(Memory *target, const Memory *original, uint32_t *state)
 
 static int fuzz(const char *path, uint32_t rounds, uint32_t seed)
 {
-    static uint16_t full[COVER_GRID_CELLS];
+    static uint16_t full[COVER_GRID_FULL_CELLS];
     static uint16_t half[COVER_GRID_HALF_CELLS];
     Memory original;
     if (!load(path, &original)) {
@@ -106,7 +106,7 @@ static int fuzz(const char *path, uint32_t rounds, uint32_t seed)
 
 int main(int argc, char **argv)
 {
-    static uint16_t full[COVER_GRID_CELLS];
+    static uint16_t full[COVER_GRID_FULL_CELLS];
     static uint16_t half[COVER_GRID_HALF_CELLS];
     if (argc == 5 && strcmp(argv[1], "--fuzz") == 0) {
         return fuzz(argv[2], (uint32_t)atoi(argv[3]), (uint32_t)atoi(argv[4]));

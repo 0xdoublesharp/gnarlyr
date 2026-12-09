@@ -32,7 +32,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
     static uint8_t scratch[SCRATCH_BYTES];
-    static uint16_t full[COVER_GRID_CELLS];
+    static uint16_t full[COVER_GRID_FULL_CELLS];
     static uint16_t half[COVER_GRID_HALF_CELLS];
     memset(scratch, 0, sizeof scratch);
     memset(full, 0, sizeof full);

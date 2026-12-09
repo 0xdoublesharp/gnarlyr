@@ -54,7 +54,7 @@ void audio_effects_design(AudioEffects *effects, uint32_t rate)
     }
 }
 
-uint32_t audio_effects_run(AudioEffects *effects, const AudioEffectsBlock *block)
+CORE_SEAM uint32_t audio_effects_run(AudioEffects *effects, const AudioEffectsBlock *block)
 {
     return ready ? entry()->effects_run(effects, block) : block->frames;
 }

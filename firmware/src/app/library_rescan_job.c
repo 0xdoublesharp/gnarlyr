@@ -282,11 +282,30 @@ static void report_cover(void *context, uint32_t done, uint32_t total)
     }
 }
 
+static void ensure_covers_room(RescanFiles *files)
+{
+    uint8_t header[32];
+    if (!hal_file_read(files->library, 0, header, sizeof header) || header[0] != 'D' ||
+        header[1] != 'S' || header[2] != 'D' || header[3] != 'B') {
+        return;
+    }
+    uint32_t albums = bytes_le32(header + 24);
+    uint64_t slot = (uint64_t)COVERS_ENTRY_SIZE + 4u + COVER_BUILD_RECORD_BYTES;
+    uint64_t needed = COVERS_HEADER_SIZE + (uint64_t)albums * slot;
+    if (needed <= files->covers.size || needed > 512ull * 1024ull * 1024ull) {
+        return;
+    }
+    hal_file_close(&files->covers);
+    (void)hal_file_grow(COVER_CACHE_PATH, (uint32_t)needed);
+    (void)hal_file_open(&files->covers, COVER_CACHE_PATH);
+}
+
 static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats *stats)
 {
     if (!hal_file_open(&files->library, LIBRARY_STORE_PATH)) {
         return SCAN_WRITE_FAILED;
     }
+    ensure_covers_room(files);
     CoverJob job = {
         .files = scan->files,
         .library = {read_handle, &files->library},

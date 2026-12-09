@@ -301,7 +301,8 @@ class ScanRun:
 
     def result(self):
         report = self.profiler.report()
-        decode = report["functions"].get("cover_image_decode", {})
+        decode = (report["functions"].get("cover_image_decode_bands")
+                  or report["functions"].get("cover_image_decode", {}))
         calls = decode.get("calls", 0)
         last = self.finished()
         return {

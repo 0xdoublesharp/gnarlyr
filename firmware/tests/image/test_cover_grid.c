@@ -11,7 +11,7 @@ enum {
     HALF = COVER_GRID_HALF
 };
 
-static uint16_t full[COVER_GRID_CELLS];
+static uint16_t full[COVER_GRID_FULL_CELLS];
 static uint16_t half[COVER_GRID_HALF_CELLS];
 
 static bool read_bytes(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -115,50 +115,79 @@ static void add_pixel(CoverGrid *grid, uint32_t x, uint32_t y, int32_t red, int3
     cover_grid_add_color(grid, (CoverRect){x, y, 1, 1}, values, 3);
 }
 
-static void a_uniform_image_renders_uniform_covers(void)
+typedef void (*FillGrid)(CoverGrid *grid, void *context);
+
+static void render_all_bands(uint32_t width, uint32_t height, uint32_t orientation,
+                             CoverColor color, FillGrid fill, void *context)
 {
-    CoverGrid *grid = new_grid(224, 224);
-    for (uint32_t y = 0; y < 224; y++) {
-        for (uint32_t x = 0; x < 224; x++) {
+    CoverGrid *grid = malloc(sizeof *grid);
+    CoverHalfFold fold = {{{0}}};
+    for (uint32_t first = 0; first < FULL; first += COVER_GRID_BAND_ROWS) {
+        uint32_t left = FULL - first;
+        CoverBand band = {first, left < COVER_GRID_BAND_ROWS ? left : COVER_GRID_BAND_ROWS};
+        CHECK(cover_grid_init(grid, width, height));
+        cover_grid_select_band(grid, orientation, band);
+        fill(grid, context);
+        cover_grid_render_band(grid, color, band, full + first * FULL);
+        cover_grid_fold_half(&fold, full + first * FULL, band, half);
+    }
+    free(grid);
+}
+
+static void fill_uniform(CoverGrid *grid, void *context)
+{
+    (void)context;
+    for (uint32_t y = 0; y < 222; y++) {
+        for (uint32_t x = 0; x < 222; x++) {
             add_pixel(grid, x, y, 100, 150, 200);
         }
     }
-    cover_grid_render(grid, COVER_COLOR_RGB, full, half);
+}
+
+static void a_uniform_image_renders_uniform_covers(void)
+{
+    render_all_bands(222, 222, 1, COVER_COLOR_RGB, fill_uniform, NULL);
     CHECK_EQUAL(rgb565(100, 150, 200), full[0]);
     CHECK_EQUAL(rgb565(100, 150, 200), full[FULL * FULL - 1]);
     CHECK_EQUAL(rgb565(100, 150, 200), half[HALF * 20 + 33]);
-    free(grid);
+}
+
+static void fill_crop(CoverGrid *grid, void *context)
+{
+    (void)context;
+    for (uint32_t y = 0; y < 222; y++) {
+        for (uint32_t x = 0; x < 334; x++) {
+            bool inside = x >= 56 && x < 278;
+            bool left = x < 167;
+            add_pixel(grid, x, y, inside && left ? 255 : 0, 0, inside && !left ? 255 : 0);
+        }
+    }
 }
 
 static void the_crop_keeps_the_centered_square(void)
 {
-    CoverGrid *grid = new_grid(336, 224);
-    for (uint32_t y = 0; y < 224; y++) {
-        for (uint32_t x = 0; x < 336; x++) {
-            bool inside = x >= 56 && x < 280;
-            bool left = x < 168;
-            add_pixel(grid, x, y, inside && left ? 255 : 0, 0, inside && !left ? 255 : 0);
-        }
-    }
-    cover_grid_render(grid, COVER_COLOR_RGB, full, half);
+    render_all_bands(334, 222, 1, COVER_COLOR_RGB, fill_crop, NULL);
     CHECK_EQUAL(rgb565(255, 0, 0), full[0]);
-    CHECK_EQUAL(rgb565(255, 0, 0), full[55]);
-    CHECK_EQUAL(rgb565(0, 0, 255), full[56]);
-    CHECK_EQUAL(rgb565(0, 0, 255), full[FULL * 111 + 111]);
+    CHECK_EQUAL(rgb565(255, 0, 0), full[110]);
+    CHECK_EQUAL(rgb565(0, 0, 255), full[111]);
+    CHECK_EQUAL(rgb565(0, 0, 255), full[FULL * 221 + 221]);
     CHECK_EQUAL(rgb565(255, 0, 0), half[27]);
     CHECK_EQUAL(rgb565(0, 0, 255), half[28]);
-    free(grid);
+}
+
+static void fill_three_per_cell(CoverGrid *grid, void *context)
+{
+    (void)context;
+    for (uint32_t y = 0; y < FULL * 3; y++) {
+        for (uint32_t x = 0; x < FULL * 3; x++) {
+            add_pixel(grid, x, y, (int32_t)(x * 3 % 256), (int32_t)(y % 7 * 30), 0);
+        }
+    }
 }
 
 static void three_pixels_per_cell_average_exactly(void)
 {
-    CoverGrid *grid = new_grid(336, 336);
-    for (uint32_t y = 0; y < 336; y++) {
-        for (uint32_t x = 0; x < 336; x++) {
-            add_pixel(grid, x, y, (int32_t)(x * 3 % 256), (int32_t)(y % 7 * 30), 0);
-        }
-    }
-    cover_grid_render(grid, COVER_COLOR_RGB, full, half);
+    render_all_bands(FULL * 3, FULL * 3, 1, COVER_COLOR_RGB, fill_three_per_cell, NULL);
     for (uint32_t cell = 0; cell < FULL; cell++) {
         uint32_t red = 0;
         for (uint32_t x = cell * 3; x < cell * 3 + 3; x++) {
@@ -171,7 +200,6 @@ static void three_pixels_per_cell_average_exactly(void)
         }
         CHECK_EQUAL(rgb565(expected, (green_sum * 2 + 3) / 6, 0), full[cell]);
     }
-    free(grid);
 }
 
 static double reference_cell(uint32_t span, uint32_t cell, const uint8_t *row)
@@ -187,6 +215,16 @@ static double reference_cell(uint32_t span, uint32_t cell, const uint8_t *row)
     return sum / (high - low);
 }
 
+static void fill_uneven(CoverGrid *grid, void *context)
+{
+    const uint8_t *row = context;
+    for (uint32_t y = 0; y < 250; y++) {
+        for (uint32_t x = 0; x < 250; x++) {
+            add_pixel(grid, x, y, row[x], row[x], row[x]);
+        }
+    }
+}
+
 static void an_uneven_ratio_matches_an_exact_area_average(void)
 {
     enum {
@@ -196,13 +234,7 @@ static void an_uneven_ratio_matches_an_exact_area_average(void)
     for (uint32_t x = 0; x < SPAN; x++) {
         row[x] = (uint8_t)(x * 37 % 256);
     }
-    CoverGrid *grid = new_grid(SPAN, SPAN);
-    for (uint32_t y = 0; y < SPAN; y++) {
-        for (uint32_t x = 0; x < SPAN; x++) {
-            add_pixel(grid, x, y, row[x], row[x], row[x]);
-        }
-    }
-    cover_grid_render(grid, COVER_COLOR_GRAY, full, half);
+    render_all_bands(SPAN, SPAN, 1, COVER_COLOR_GRAY, fill_uneven, row);
     uint32_t off = 0;
     for (uint32_t cell = 0; cell < FULL; cell++) {
         double expected = reference_cell(SPAN, cell, row);
@@ -210,27 +242,29 @@ static void an_uneven_ratio_matches_an_exact_area_average(void)
         off += got - expected > 6 || expected - got > 6;
     }
     CHECK_EQUAL(0, off);
-    free(grid);
 }
 
-static void a_small_image_is_scaled_up_by_repeating_pixels(void)
+static void fill_small(CoverGrid *grid, void *context)
 {
-    CoverGrid *grid = new_grid(56, 56);
+    (void)context;
     for (uint32_t y = 0; y < 56; y++) {
         for (uint32_t x = 0; x < 56; x++) {
             add_pixel(grid, x, y, (int32_t)(x * 4), (int32_t)(y * 4), 0);
         }
     }
-    cover_grid_render(grid, COVER_COLOR_RGB, full, half);
-    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * 40 + 20]);
-    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * 41 + 21]);
-    CHECK_EQUAL(rgb565(40, 80, 0), half[HALF * 20 + 10]);
-    free(grid);
 }
 
-static void half_resolution_chroma_converts_to_rgb(void)
+static void a_small_image_is_scaled_up_by_repeating_pixels(void)
 {
-    CoverGrid *grid = new_grid(64, 64);
+    render_all_bands(56, 56, 1, COVER_COLOR_RGB, fill_small, NULL);
+    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * 80 + 40]);
+    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * 81 + 41]);
+    CHECK_EQUAL(rgb565(40, 80, 0), half[HALF * 20 + 10]);
+}
+
+static void fill_chroma(CoverGrid *grid, void *context)
+{
+    (void)context;
     cover_grid_set_sampling(grid, 1, 2, 2);
     cover_grid_set_sampling(grid, 2, 2, 2);
     for (uint32_t y = 0; y < 64; y++) {
@@ -244,13 +278,16 @@ static void half_resolution_chroma_converts_to_rgb(void)
             cover_grid_add(grid, 2, (CoverRect){2 * x, 2 * y, 2, 2}, 255);
         }
     }
-    cover_grid_render(grid, COVER_COLOR_YCBCR, full, half);
-    uint16_t red = full[FULL * 60 + 70];
+}
+
+static void half_resolution_chroma_converts_to_rgb(void)
+{
+    render_all_bands(64, 64, 1, COVER_COLOR_YCBCR, fill_chroma, NULL);
+    uint16_t red = full[FULL * 120 + 140];
     CHECK((red >> 11) >= 30);
     CHECK((red >> 5 & 0x3F) <= 2);
     CHECK((red & 0x1F) <= 1);
     CHECK_EQUAL(red, half[HALF * 30 + 35]);
-    free(grid);
 }
 
 static void rectangles_outside_the_crop_do_not_touch_it(void)
@@ -259,35 +296,33 @@ static void rectangles_outside_the_crop_do_not_touch_it(void)
     CHECK(!cover_grid_touches(grid, (CoverRect){0, 0, 50, 200}));
     CHECK(cover_grid_touches(grid, (CoverRect){0, 0, 51, 1}));
     CHECK(!cover_grid_touches(grid, (CoverRect){250, 0, 8, 8}));
+    CHECK(!cover_grid_touches(grid, (CoverRect){249, 199, 8, 8}));
+    cover_grid_select_band(grid, 1, (CoverBand){168, 54});
     CHECK(cover_grid_touches(grid, (CoverRect){249, 199, 8, 8}));
     CHECK(!cover_grid_init(grid, 0, 10));
     CHECK(!cover_grid_init(grid, 20000, 10));
     free(grid);
 }
 
-static CoverGrid *quadrant_grid(void)
+static void fill_quadrant(CoverGrid *grid, void *context)
 {
-    CoverGrid *grid = new_grid(112, 112);
+    (void)context;
     for (uint32_t y = 0; y < 112; y++) {
         for (uint32_t x = 0; x < 112; x++) {
             add_pixel(grid, x, y, x < 56 && y < 56 ? 255 : 0, x >= 56 && y < 56 ? 255 : 0,
                       y >= 56 && x < 56 ? 255 : 0);
         }
     }
-    return grid;
 }
 
 static void exif_orientation_six_turns_the_cover_clockwise(void)
 {
-    CoverGrid *grid = quadrant_grid();
-    grid->orientation = 6;
-    cover_grid_render(grid, COVER_COLOR_RGB, full, half);
+    render_all_bands(112, 112, 6, COVER_COLOR_RGB, fill_quadrant, NULL);
     CHECK_EQUAL(rgb565(0, 0, 255), full[0]);
     CHECK_EQUAL(rgb565(255, 0, 0), full[FULL - 1]);
     CHECK_EQUAL(rgb565(0, 255, 0), full[FULL * FULL - 1]);
     CHECK_EQUAL(rgb565(0, 0, 0), full[FULL * (FULL - 1)]);
     CHECK_EQUAL(rgb565(255, 0, 0), half[HALF - 1]);
-    free(grid);
 }
 
 static void every_exif_orientation_puts_the_first_quadrant_where_pillow_does(void)
@@ -296,17 +331,17 @@ static void every_exif_orientation_puts_the_first_quadrant_where_pillow_does(voi
         0, 0,        FULL - 1,        FULL * FULL - 1,  FULL * (FULL - 1),
         0, FULL - 1, FULL * FULL - 1, FULL * (FULL - 1)};
     for (uint32_t orientation = 1; orientation <= 8; orientation++) {
-        CoverGrid *grid = quadrant_grid();
-        grid->orientation = orientation;
-        cover_grid_render(grid, COVER_COLOR_RGB, full, half);
+        render_all_bands(112, 112, orientation, COVER_COLOR_RGB, fill_quadrant, NULL);
         CHECK_EQUAL(rgb565(255, 0, 0), full[corners[orientation]]);
-        free(grid);
     }
 }
 
-static void fill_inks(CoverGrid *grid, int32_t *black, const int32_t *inks)
+static int32_t cmyk_black[COVER_GRID_CELLS];
+
+static void fill_inks_cb(CoverGrid *grid, void *context)
 {
-    CHECK(cover_grid_attach_black(grid, black));
+    const int32_t *inks = context;
+    CHECK(cover_grid_attach_black(grid, cmyk_black));
     for (uint32_t channel = 0; channel < 4; channel++) {
         cover_grid_add(grid, channel, (CoverRect){0, 0, 112, 112}, inks[channel]);
     }
@@ -360,27 +395,20 @@ static void sampled_blocks_sum_the_same_through_the_column_table(void)
 
 static void adobe_cmyk_multiplies_the_inverted_inks(void)
 {
-    static int32_t black[COVER_GRID_CELLS];
-    CoverGrid *grid = new_grid(112, 112);
-    fill_inks(grid, black, (const int32_t[]){255, 128, 0, 128});
-    cover_grid_render(grid, COVER_COLOR_CMYK_INVERTED, full, half);
+    int32_t inverted[4] = {255, 128, 0, 128};
+    render_all_bands(112, 112, 1, COVER_COLOR_CMYK_INVERTED, fill_inks_cb, inverted);
     CHECK_EQUAL(rgb565(128, 64, 0), full[FULL * 7 + 9]);
     CHECK_EQUAL(rgb565(128, 64, 0), half[HALF * 3 + 2]);
-    cover_grid_init(grid, 112, 112);
-    fill_inks(grid, black, (const int32_t[]){0, 127, 255, 127});
-    cover_grid_render(grid, COVER_COLOR_CMYK, full, half);
+    int32_t plain_inks[4] = {0, 127, 255, 127};
+    render_all_bands(112, 112, 1, COVER_COLOR_CMYK, fill_inks_cb, plain_inks);
     CHECK_EQUAL(rgb565(128, 64, 0), full[0]);
-    free(grid);
 }
 
 static void ycck_inverts_the_converted_colour_before_black(void)
 {
-    static int32_t black[COVER_GRID_CELLS];
-    CoverGrid *grid = new_grid(112, 112);
-    fill_inks(grid, black, (const int32_t[]){0, 128, 128, 255});
-    cover_grid_render(grid, COVER_COLOR_YCCK, full, half);
+    int32_t inks[4] = {0, 128, 128, 255};
+    render_all_bands(112, 112, 1, COVER_COLOR_YCCK, fill_inks_cb, inks);
     CHECK_EQUAL(rgb565(255, 255, 255), full[100]);
-    free(grid);
 }
 
 int main(void)

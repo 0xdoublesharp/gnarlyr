@@ -12,7 +12,7 @@ from fnv import fnv1a
 
 MAGIC = b"DSCV"
 VERSION = 1
-FULL_SIZE = 112
+FULL_SIZE = 222
 HALF_SIZE = 56
 HEADER = struct.Struct("<4sHHHHI")
 ENTRY = struct.Struct("<II")

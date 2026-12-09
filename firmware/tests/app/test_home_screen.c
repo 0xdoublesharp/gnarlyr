@@ -697,6 +697,45 @@ static void missing_cover_storage_does_not_walk_every_album(void)
     CHECK(fixture.memory.reads - before <= 8);
 }
 
+static void long_home_art_title_wraps_to_two_lines_above_artist(void)
+{
+    static FixtureLibrary fixture;
+    static Color pixels[140 * 192];
+    Library *library = fixture_library_open(&fixture);
+    LibraryStore library_store = {.library = *library, .available = true};
+    CoverCache cache = {.library = &library_store.library};
+    HomeArt art;
+    Player idle = {0};
+    home_art_init(&art, &cache, &library_store, &idle, &BOARD_THEME);
+    art.has_album = true;
+    art.metadata_known = true;
+    static const char TITLE[] = "SkiiTour - Bluetard Bliss Vol 1";
+    static const char ARTIST[] = "SkiiTour";
+    memcpy(art.title, TITLE, sizeof TITLE);
+    memcpy(art.artist, ARTIST, sizeof ARTIST);
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 140, 192});
+    home_art_draw(&art, &canvas, (Rect){0, 0, 140, 192});
+    int line = font_line_height(BOARD_THEME.fonts.small);
+    int top = 8 + COVER_FULL_SIZE + 6;
+    bool line1 = false;
+    bool line2 = false;
+    bool artist_line = false;
+    for (int x = 6; x < 134; x++) {
+        for (int y = top; y < top + line; y++) {
+            line1 |= canvas_pixel_at(&canvas, x, y) == BOARD_THEME.colors.text;
+        }
+        for (int y = top + line; y < top + 2 * line; y++) {
+            line2 |= canvas_pixel_at(&canvas, x, y) == BOARD_THEME.colors.text;
+        }
+        for (int y = top + 2 * line + 2; y < top + 3 * line + 2; y++) {
+            artist_line |= canvas_pixel_at(&canvas, x, y) == BOARD_THEME.colors.text_secondary;
+        }
+    }
+    CHECK(line1);
+    CHECK(line2);
+    CHECK(artist_line);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -709,6 +748,7 @@ int main(void)
         TEST_CASE(the_editor_omits_now_playing_and_marks_the_default_hidden_items),
         TEST_CASE(home_lists_the_saved_order_without_the_hidden_items),
         TEST_CASE(missing_cover_storage_does_not_walk_every_album),
+        TEST_CASE(long_home_art_title_wraps_to_two_lines_above_artist),
         TEST_CASE(now_playing_and_up_next_still_appear_only_with_a_track),
         TEST_CASE(a_shown_shelf_item_still_needs_its_shelf),
         TEST_CASE(settings_stays_on_home_even_when_the_mask_names_it),

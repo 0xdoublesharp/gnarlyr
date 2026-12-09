@@ -580,10 +580,36 @@ static void other_names_keep_their_own_label(void)
     CHECK(strcmp(label, "\"Quoted") == 0);
 }
 
+static void playlists_and_folders_index_directly_when_nothing_is_hidden(void)
+{
+    Library *library = open_fixture();
+    BrowseQuery playlists = browse_root_query(BROWSE_PLAYLISTS);
+    BrowseQuery road_trip = child_of(playlists, item_at(library, playlists, 0));
+    FaultSource counter = {.source = library->source};
+    library->source = (ByteSource){read_with_fault, &counter};
+    CHECK_EQUAL(3u, browse_count(library, road_trip));
+    CHECK_EQUAL(1u, counter.calls);
+    counter.calls = 0;
+    BrowseItem item;
+    CHECK(browse_item(library, road_trip, 2, &item));
+    CHECK_EQUAL(JOGA, item.index);
+    CHECK_EQUAL(2u, counter.calls);
+    counter.calls = 0;
+    BrowseQuery folder = folder_query(HOMOGENIC_FOLDER);
+    CHECK_EQUAL(2u, browse_count(library, folder));
+    CHECK_EQUAL(1u, counter.calls);
+    counter.calls = 0;
+    CHECK(browse_item(library, folder, 1, &item));
+    CHECK_EQUAL(JOGA, item.index);
+    CHECK_EQUAL(2u, counter.calls);
+    library->source = counter.source;
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_hidden_track_leaves_songs_folders_playlists_and_trees),
+        TEST_CASE(playlists_and_folders_index_directly_when_nothing_is_hidden),
         TEST_CASE(the_internal_storage_folder_is_named_for_people_and_listed_first),
         TEST_CASE(other_names_keep_their_own_label),
         TEST_CASE(a_hidden_cue_song_leaves_its_sheet_and_the_file_row),

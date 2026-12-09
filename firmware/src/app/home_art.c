@@ -9,7 +9,9 @@ enum {
     COVER_MARGIN_TOP = 8,
     CAPTION_ROOM = 62,
     SMALLEST_COVER = 64,
-    CAPTION_LINE_HEIGHT = 20
+    CAPTION_MARGIN = 6,
+    CAPTION_GAP = 6,
+    CAPTION_LINE_GAP = 2
 };
 
 static void update_metadata(HomeArt *art)
@@ -114,12 +116,19 @@ void home_art_update(void *context, uint32_t now_ms)
 static void draw_caption(const HomeArt *art, Canvas *canvas, Rect area)
 {
     const Theme *theme = art->theme;
-    const char *lines[2] = {art->title, art->artist};
-    Color inks[2] = {theme->colors.text, theme->colors.text_secondary};
-    for (int line = 0; line < 2; line++, area.y += CAPTION_LINE_HEIGHT) {
-        TextStyle style = {theme->fonts.small, inks[line], false};
-        label_draw(canvas, style,
-                   (Label){label_centered_area(style.font, area, lines[line]), lines[line]});
+    const Font *font = theme->fonts.small;
+    int line = font_line_height(font);
+    int title_lines = label_wrap_count(font, art->title, area.width) > 1 &&
+                              area.height >= 3 * line + CAPTION_LINE_GAP
+                          ? 2
+                          : 1;
+    int title_height = title_lines * line;
+    label_draw_wrapped(canvas, (TextStyle){font, theme->colors.text, false},
+                       (Label){{area.x, area.y, area.width, title_height}, art->title});
+    int artist_top = area.y + title_height + CAPTION_LINE_GAP;
+    if (artist_top + line <= area.y + area.height) {
+        label_draw_wrapped(canvas, (TextStyle){font, theme->colors.text_secondary, false},
+                           (Label){{area.x, artist_top, area.width, line}, art->artist});
     }
 }
 
@@ -151,6 +160,9 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
                   (IconInk){theme->colors.text_secondary, theme->colors.accent});
     }
     if (captions) {
-        draw_caption(art, canvas, (Rect){area.x + 10, top + size + 6, area.width - 20, 18});
+        int caption_top = top + size + CAPTION_GAP;
+        draw_caption(art, canvas,
+                     (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
+                            area.y + area.height - caption_top});
     }
 }

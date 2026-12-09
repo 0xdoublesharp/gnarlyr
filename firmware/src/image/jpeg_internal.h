@@ -85,6 +85,7 @@ typedef struct JpegDecoder {
     bool adobe;
     uint32_t transform;
     uint32_t orientation;
+    CoverBand band;
     uint32_t scanned;
     int32_t eob_run;
     int32_t coefficients[JPEG_BLOCK];

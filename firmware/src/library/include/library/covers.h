@@ -10,8 +10,10 @@
 enum {
     COVER_FULL_SIZE = 112,
     COVER_HALF_SIZE = 56,
+    COVER_LARGE_SIZE = 222,
     COVER_FULL_PIXELS = COVER_FULL_SIZE * COVER_FULL_SIZE,
     COVER_HALF_PIXELS = COVER_HALF_SIZE * COVER_HALF_SIZE,
+    COVER_LARGE_PIXELS = COVER_LARGE_SIZE * COVER_LARGE_SIZE,
     COVERS_VERSION = 1,
     COVERS_HEADER_SIZE = 16,
     COVERS_ENTRY_SIZE = 8
@@ -26,6 +28,7 @@ typedef struct Covers {
     ByteSource source;
     uint32_t size;
     uint32_t count;
+    uint16_t full_size;
 } Covers;
 
 static inline bool covers_tracks_separate(const char *album_title, uint16_t track_count)
@@ -50,3 +53,5 @@ static inline uint32_t covers_track_key(const char *path)
 bool covers_open(Covers *covers, ByteSource source, uint32_t size);
 bool covers_find(const Covers *covers, uint32_t key, uint32_t *record);
 bool covers_read(const Covers *covers, uint32_t record, CoverSize size, uint16_t *pixels);
+bool covers_read_rows(const Covers *covers, uint32_t record, uint32_t first_row, uint32_t row_count,
+                      uint16_t *pixels);

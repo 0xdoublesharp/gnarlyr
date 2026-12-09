@@ -39,6 +39,7 @@ STYLES = ("sc", "tc", "jp", "kr")
 WEIGHTS = ("regular", "bold")
 DEFAULT = "default"
 SOURCE_FIELDS = ("file", "url", "sha256", "size", "font_number")
+EXTRA_FIELDS = ("name", "release", "commit", "license", "ranges", "regular", "bold")
 FACE_FIELDS = ("name", "size", "weight", "max_bitmap")
 DATA_FOLDER = IDENTITY.data_directory
 FONTS_FOLDER = "fonts"
@@ -166,6 +167,36 @@ def check_source(source, where):
         raise RecipeError(f"{where} has an invalid field")
 
 
+def check_ranges(ranges, where):
+    if not isinstance(ranges, list) or any(
+            not isinstance(pair, list) or len(pair) != 2 or not 0 < pair[0] <= pair[1] <= MAX_CODEPOINT
+            for pair in ranges) or any(
+            ranges[index][1] + 1 >= ranges[index + 1][0] for index in range(len(ranges) - 1)):
+        raise RecipeError(f"{where} must be sorted, separate BMP ranges")
+
+
+def check_extras(extras):
+    if not isinstance(extras, list):
+        raise RecipeError("extras must be a list of font entries")
+    seen = set()
+    for index, entry in enumerate(extras):
+        where = f"extra {index}"
+        if not isinstance(entry, dict) or sorted(entry) != sorted(EXTRA_FIELDS):
+            raise RecipeError(f"{where} must have exactly {', '.join(EXTRA_FIELDS)}")
+        name = entry["name"]
+        if not isinstance(name, str) or not name or name in seen:
+            raise RecipeError(f"{where} needs a unique name")
+        seen.add(name)
+        for field_name in ("release", "commit", "license"):
+            if not isinstance(entry[field_name], str) or not entry[field_name]:
+                raise RecipeError(f"extra {name} has an invalid {field_name}")
+        if not entry["ranges"]:
+            raise RecipeError(f"extra {name} needs at least one range")
+        check_ranges(entry["ranges"], f"extra {name} ranges")
+        for weight in WEIGHTS:
+            check_source(entry[weight], f"extra {name} {weight}")
+
+
 def check_recipe(recipe):
     """Raises RecipeError unless recipe has the version 1 shape."""
     if recipe.get("version") != RECIPE_VERSION:
@@ -177,6 +208,8 @@ def check_recipe(recipe):
             raise RecipeError(f"the {style} sources need {', '.join(WEIGHTS)}")
         for weight in WEIGHTS:
             check_source(recipe["sources"][style][weight], f"source {style} {weight}")
+    if "extras" in recipe:
+        check_extras(recipe["extras"])
     styles = recipe.get("styles", {})
     if styles.get(DEFAULT) not in STYLES or any(value not in STYLES for value in styles.values()):
         raise RecipeError("every language must map to a known style, with a default")
@@ -184,10 +217,7 @@ def check_recipe(recipe):
     if len(faces) != glyph_pack.EXTRA_FACES or any(sorted(face) != sorted(FACE_FIELDS) or
                                                    face["weight"] not in WEIGHTS for face in faces):
         raise RecipeError(f"the recipe needs {glyph_pack.EXTRA_FACES} faces")
-    coverage = recipe.get("coverage", [])
-    if any(not 0 < first <= last <= MAX_CODEPOINT for first, last in coverage) or any(
-            coverage[index][1] + 1 >= coverage[index + 1][0] for index in range(len(coverage) - 1)):
-        raise RecipeError("coverage must be sorted, separate BMP ranges")
+    check_ranges(recipe.get("coverage", []), "coverage")
     return recipe
 
 
@@ -420,13 +450,36 @@ def noto_sources(recipe, style, options):
     return fallback
 
 
+def extra_sources(recipe, options):
+    loaders = []
+    for entry in recipe.get("extras", ()):
+        def make_loader(item):
+            @cache
+            def loader(weight):
+                source = item[weight]
+                return FontSource(font_file(source, options), source["font_number"])
+
+            return loader
+
+        loaders.append((range_set(entry["ranges"]), make_loader(entry)))
+    return tuple(loaders)
+
+
 def render_face(source, size, max_bitmap, characters):
     if not characters:
         return [], set()
     font = ImageFont.truetype(str(source.path), size, index=source.number)
+    basic = None
     glyphs, dropped = [], set()
     for codepoint in characters:
-        glyph = font_build.render_glyph(font, codepoint)
+        if unicodedata.category(chr(codepoint)) == "Mn":
+            if basic is None:
+                basic = ImageFont.truetype(str(source.path), size, index=source.number,
+                                           layout_engine=ImageFont.Layout.BASIC)
+            candidate = font_build.render_glyph(basic, codepoint)
+            glyph = candidate if candidate.advance == 0 else font_build.render_glyph(font, codepoint)
+        else:
+            glyph = font_build.render_glyph(font, codepoint)
         try:
             glyph_pack.check_glyph(glyph)
         except glyph_pack.PackError:
@@ -439,13 +492,22 @@ def render_face(source, size, max_bitmap, characters):
     return glyphs, dropped
 
 
-def render_extra_face(spec, base, fallback, characters):
+def render_extra_face(spec, base, fallback, characters, extras=()):
     inter, size = base
     preferred = characters & inter.cmap
     glyphs, dropped = render_face(inter, size, spec["max_bitmap"], preferred)
     remaining = (characters - preferred) | dropped
+    for ranges, loader in extras:
+        wanted = remaining & ranges
+        if not wanted:
+            continue
+        source = loader(spec["weight"])
+        supported = wanted & source.cmap
+        extra, lost = render_face(source, spec["size"], spec["max_bitmap"], supported)
+        glyphs += extra
+        remaining -= supported - lost
     if not remaining:
-        return glyphs, dropped
+        return glyphs, set()
     noto = fallback(spec["weight"])
     supported = remaining & noto.cmap
     extra, lost = render_face(noto, spec["size"], spec["max_bitmap"], supported)
@@ -455,10 +517,11 @@ def render_extra_face(spec, base, fallback, characters):
 def render(setup, style, characters, options):
     """The seven face blobs for characters, and the characters some face had to drop."""
     fallback = noto_sources(setup.recipe, style, options)
+    extras = extra_sources(setup.recipe, options)
     characters = set(characters)
     rendered, dropped = [], set()
     for spec, base in zip(setup.recipe["faces"], base_sources(), strict=True):
-        glyphs, lost = render_extra_face(spec, base, fallback, characters)
+        glyphs, lost = render_extra_face(spec, base, fallback, characters, extras)
         rendered.append(glyphs)
         dropped |= lost
     kept = characters - dropped
@@ -597,13 +660,16 @@ def compute_coverage(recipe, options):
     """Ranges every face of every style draws within its bitmap limit."""
     faces = list(zip(recipe["faces"], base_sources(), strict=True))
     styles = [noto_sources(recipe, style, options) for style in STYLES]
-    candidates = set.intersection(*(inter.cmap | fallback(spec["weight"]).cmap
+    extras = extra_sources(recipe, options)
+    extra_maps = {weight: set().union(*(ranges & loader(weight).cmap for ranges, loader in extras))
+                  for weight in WEIGHTS}
+    candidates = set.intersection(*(inter.cmap | extra_maps[spec["weight"]] | fallback(spec["weight"]).cmap
                                     for fallback in styles for spec, (inter, _) in faces))
     candidates = {codepoint for codepoint in candidates if 0 < codepoint <= MAX_CODEPOINT
                   and unicodedata.category(chr(codepoint)) not in NEVER_DRAWN}
     for fallback in styles:
         for spec, base in faces:
-            _, dropped = render_extra_face(spec, base, fallback, candidates)
+            _, dropped = render_extra_face(spec, base, fallback, candidates, extras)
             candidates -= dropped
     return ranges_of(candidates)
 

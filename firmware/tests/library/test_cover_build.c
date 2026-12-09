@@ -22,7 +22,8 @@ enum {
     COVERS_CAPACITY = 1024 * 1024,
     SCRATCH_SIZE = 16 * 1024 * 1024,
     RECORD_SLOT = 8 + 4 + COVER_BUILD_RECORD_BYTES,
-    COVER_RECORD_BYTES = (112 * 112 + 56 * 56) * 2
+    COVER_RECORD_BYTES = (222 * 222 + 56 * 56) * 2,
+    COVER_HALF_BYTES = 56 * 56 * 2
 };
 
 typedef struct Color {
@@ -203,7 +204,7 @@ static bool covers_write(void *context, uint32_t offset, const void *bytes, uint
 {
     write_calls++;
     if (write_calls == failing_write_call ||
-        (length == COVER_RECORD_BYTES && ++record_writes == failing_record)) {
+        (length == COVER_HALF_BYTES && ++record_writes == failing_record)) {
         return false;
     }
     return buffer_write(context, offset, bytes, length);
@@ -1031,28 +1032,122 @@ static void a_resumed_pass_starts_at_the_album_it_stopped_at(void)
     CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
 }
 
+static void stop_after_setup(uint32_t done)
+{
+    (void)done;
+    if (stop_after_checks == 0) {
+        stop_checks = 0;
+        stop_after_checks = 3;
+    }
+}
+
 static void a_pass_stopped_inside_a_decode_leaves_old_covers_in_place(void)
 {
     CoverStats stats;
     three_albums();
     CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
     replace_cover("Alpha", WHITE);
-    stop_after_checks = 3;
+    on_progress = stop_after_setup;
+    stop_after_checks = 0;
     stop_checks = 0;
     CHECK_EQUAL(SCAN_STOPPED, rescan(true, &stats));
     CHECK_EQUAL(3u, stats.covers);
     CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
     CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
+    on_progress = NULL;
     stop_after_checks = 0;
     CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
     CHECK_EQUAL(WHITE.pixel, cover_pixel("Alpha"));
     CHECK_EQUAL(2u, stats.reused);
 }
 
+static bool progress_seen;
+
+static void mark_progress(uint32_t done)
+{
+    (void)done;
+    progress_seen = true;
+}
+
+static void stopping_during_setup_preserves_existing_covers_and_resume_album(void)
+{
+    CoverStats stats;
+    static uint8_t snapshot[COVERS_CAPACITY];
+    three_albums();
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    replace_cover("Gamma", WHITE);
+    memcpy(snapshot, covers_file.bytes, COVERS_CAPACITY);
+    uint32_t setup_checks = 0;
+    for (uint32_t at = 1; at <= 40; at++) {
+        memcpy(covers_file.bytes, snapshot, COVERS_CAPACITY);
+        write_calls = 0;
+        progress_seen = false;
+        on_progress = mark_progress;
+        stop_checks = 0;
+        stop_after_checks = at;
+        first_album = 2;
+        ScanResult result = rescan(true, &stats);
+        CHECK_EQUAL(SCAN_STOPPED, result);
+        if (progress_seen) {
+            break;
+        }
+        setup_checks++;
+        CHECK_EQUAL(0u, write_calls);
+        CHECK_EQUAL(2u, stats.next_album);
+        CHECK(memcmp(snapshot, covers_file.bytes, COVERS_CAPACITY) == 0);
+        CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
+        CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
+        CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
+    }
+    CHECK(setup_checks >= 5);
+    on_progress = NULL;
+    stop_after_checks = 0;
+    first_album = 2;
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(3u, stats.covers);
+    CHECK_EQUAL(WHITE.pixel, cover_pixel("Gamma"));
+}
+
+static void source_count_does_not_scan_past_available_slots(void)
+{
+    CoverStats stats;
+    three_albums();
+    covers_capacity = COVERS_HEADER_SIZE + RECORD_SLOT;
+    stop_now = true;
+    first_album = 1;
+    write_calls = 0;
+    CHECK_EQUAL(SCAN_STOPPED, rescan(false, &stats));
+    CHECK_EQUAL(0u, write_calls);
+    CHECK_EQUAL(1u, stats.next_album);
+}
+
+static void a_legacy_112_covers_file_is_rebuilt_at_222(void)
+{
+    CoverStats stats;
+    three_albums();
+    CHECK_EQUAL(SCAN_OK, rescan(false, &stats));
+    memset(covers_file.bytes, 0, COVERS_CAPACITY);
+    memcpy(covers_file.bytes, "DSCV", 4);
+    bytes_put_le16(covers_file.bytes + 4, COVERS_VERSION);
+    bytes_put_le16(covers_file.bytes + 6, 0);
+    bytes_put_le16(covers_file.bytes + 8, COVER_FULL_SIZE);
+    bytes_put_le16(covers_file.bytes + 10, COVER_HALF_SIZE);
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(3u, stats.covers);
+    CHECK_EQUAL(0u, stats.reused);
+    Covers covers;
+    CHECK(covers_open(&covers, (ByteSource){buffer_read, &covers_file}, covers_capacity));
+    CHECK_EQUAL(COVER_LARGE_SIZE, covers.full_size);
+    CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
+    CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
+    CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_first_build_decodes_every_album),
+        TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_222),
         TEST_CASE(a_later_track_supplies_embedded_art),
         TEST_CASE(an_unchanged_card_reuses_every_cover),
         TEST_CASE(a_new_album_is_the_only_one_decoded),
@@ -1075,6 +1170,8 @@ int main(void)
         TEST_CASE(the_previous_covers_stay_readable_until_the_pass_ends),
         TEST_CASE(a_stopped_pass_keeps_its_finished_covers_for_the_next_pass),
         TEST_CASE(a_pass_stopped_inside_a_decode_leaves_old_covers_in_place),
+        TEST_CASE(stopping_during_setup_preserves_existing_covers_and_resume_album),
+        TEST_CASE(source_count_does_not_scan_past_available_slots),
         TEST_CASE(a_resumed_pass_starts_at_the_album_it_stopped_at),
         TEST_CASE(an_album_spread_over_many_folders_lists_a_bounded_number_of_them),
         TEST_CASE(albums_sharing_a_folder_list_it_once),

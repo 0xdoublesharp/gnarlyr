@@ -62,6 +62,21 @@ The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these 
 - **Track info from Now Playing.** After you play a song from search results, Back from its Track info on Now Playing goes to the song's actions, then Now Playing, and then the results. It used to close all of them and land on Music.
 - **Leaving Export plays.** Pressing Menu or holding Back while **Export plays** is writing `/.scrobbler.log` now deletes the incomplete file, as Back already did. Earlier builds left the file at its full size with only its first part written.
 - **Two-sided mixtapes and Up Next.** The queue of a loaded two-sided mixtape still can't be changed, and **Play next**, **Add to Up Next** and the **Edit Up Next** actions now say “Not available for two-sided mixtapes”. Earlier builds said “Queue changed; try again”, or “Couldn't save queue” in Track info, and trying again didn't help.
+- **Large-library menu responsiveness.** Background cover preparation now yields immediately when a button is pressed and skips extra cover-source scanning once the cache reaches its slot limit, preventing multi-second UI freezes on large libraries. Cold **Favorites** opens avoid scanning every album when empty and run in interruptible batches, and shuffling large folders no longer triggers a stall screen. [#117](https://github.com/0xdoublesharp/gnarlyr/issues/117)
+- **Native 222×222 Cover (Full) artwork.** Cover caches now store native 222×222 full-size artwork instead of upscaling 112×112 images, and Cover (Full) avoids redundant SD cover reads during marquee and playback ticks. [#119](https://github.com/0xdoublesharp/gnarlyr/issues/119)
+- **Long title layout and Home captions.** Home now wraps long captions cleanly across two centered lines with safer truncation, and cassette and list labels stay aligned across themes.
+- **Combining-mark and Thai script support.** Added combining-mark positioning and grapheme-safe wrapping for NFD accents and Thai vowels/tone marks, along with pinned Noto Sans Thai support in `recipe.json` for `extra.font`.
+
+Verify the image against `SHA256SUMS` before installing. [ECHO installation guide](https://gnarlyr.com/install.html)
+
+## 1.0.0-rc.3 (release candidate)
+
+Changes since 1.0.0-rc.2:
+
+- **Large-library menu responsiveness.** Background cover preparation yields immediately on button input and skips redundant album scans once the cover cache reaches its slot limit, fixing multi-second menu freezes on large libraries. Cold **Favorites** opens avoid scanning every album when empty and work in interruptible batches, and shuffling large folders no longer triggers a stall. [#117](https://github.com/0xdoublesharp/gnarlyr/issues/117)
+- **Native 222×222 Cover (Full) artwork.** Cover caches now store native 222×222 full-size artwork instead of upscaling 112×112 images, and Cover (Full) avoids redundant SD cover reads during marquee and playback ticks. [#119](https://github.com/0xdoublesharp/gnarlyr/issues/119)
+- **Long title layout and Home captions.** Home wraps long captions cleanly across two centered lines with safer truncation, and cassette and list labels stay aligned across themes.
+- **Combining-mark and Thai script support.** Added combining-mark positioning and grapheme-safe wrapping for NFD accents and Thai vowels/tone marks, along with pinned Noto Sans Thai support in `recipe.json` for `extra.font`. Pair with Gnarlyr Companion 1.0.0-rc.3 to install or update extra fonts directly from **Your Echo**.
 
 Verify the image against `SHA256SUMS` before installing. [ECHO installation guide](https://gnarlyr.com/install.html)
 

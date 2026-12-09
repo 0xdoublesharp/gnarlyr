@@ -69,6 +69,38 @@
       }
     }
   },
+  "extras": [
+    {
+      "name": "thai",
+      "release": "NotoSansThai-v2.002",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          3585,
+          3642
+        ],
+        [
+          3647,
+          3675
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansThai-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansThai/hinted/ttf/NotoSansThai-Regular.ttf",
+        "sha256": "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44",
+        "size": 37780,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansThai-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansThai/hinted/ttf/NotoSansThai-SemiBold.ttf",
+        "sha256": "d19ec702c2ddc26f74ccf934342147afd8bce43eb1435fa46a06ab93e368011b",
+        "size": 38520,
+        "font_number": 0
+      }
+    }
+  ],
   "styles": {
     "default": "sc",
     "ja": "jp",
@@ -157,7 +189,8 @@
     [1152, 1181],
     [1184, 1279],
     [1327, 1327],
-    [3647, 3647],
+    [3585, 3642],
+    [3647, 3675],
     [4352, 4607],
     [7424, 7424],
     [7437, 7437],

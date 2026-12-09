@@ -171,6 +171,75 @@ static void tabular_digits_take_the_widest_digit_and_sit_centred(void)
     CHECK_EQUAL(BACKGROUND, pixels[1 * WIDTH + 0]);
 }
 
+static const uint8_t MARK_BITMAP[] = {0xFF, 0xFF, 0xFF, 0xFF};
+
+static const Glyph MARK_GLYPHS[] = {
+    {'e', 0, 2, 2, 1, 8, 6},      {0x0301, 0, 2, 1, 2, 14, 0},  {0x0302, 0, 2, 1, 2, 14, 0},
+    {0x0E17, 0, 2, 2, 1, 10, 10}, {0x0E19, 0, 2, 2, 1, 10, 10}, {0x0E1B, 0, 2, 2, 1, 14, 10},
+    {0x0E33, 0, 2, 2, -4, 14, 8}, {0x0E35, 0, 2, 1, -6, 15, 0}, {0x0E48, 0, 1, 1, -4, 16, 0},
+    {0x0E49, 0, 1, 1, -4, 16, 0},
+};
+
+static const Font MARK_FONT = {
+    .glyphs = MARK_GLYPHS,
+    .bitmap = MARK_BITMAP,
+    .glyph_count = sizeof MARK_GLYPHS / sizeof MARK_GLYPHS[0],
+    .bitmap_size = sizeof MARK_BITMAP,
+    .ascent = 22,
+    .descent = 6,
+};
+
+enum {
+    MARK_WIDTH = 32,
+    MARK_HEIGHT = 28
+};
+
+static Color mark_pixels[MARK_WIDTH * MARK_HEIGHT];
+
+static Canvas blank_mark_canvas(void)
+{
+    Canvas canvas = canvas_make(mark_pixels, (Rect){0, 0, MARK_WIDTH, MARK_HEIGHT});
+    canvas_clear(&canvas, BACKGROUND);
+    return canvas;
+}
+
+static void positive_left_combining_marks_center_and_stack_over_the_base_glyph(void)
+{
+    Canvas canvas = blank_mark_canvas();
+    TextStyle style = {&MARK_FONT, INK, false};
+    CHECK_EQUAL(10, text_draw(&canvas, style, (Point){4, 22}, "e\xCC\x82\xCC\x81"));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 6, 8));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 6, 3));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 12, 8));
+}
+
+static void thai_tone_marks_lift_above_upper_vowels_and_sara_am(void)
+{
+    Canvas canvas = blank_mark_canvas();
+    TextStyle style = {&MARK_FONT, INK, false};
+    CHECK_EQUAL(14,
+                text_draw(&canvas, style, (Point){4, 22}, "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88"));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 8, 7));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 10, 1));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 10, 6));
+
+    canvas = blank_mark_canvas();
+    CHECK_EQUAL(22,
+                text_draw(&canvas, style, (Point){4, 22}, "\xE0\xB8\x99\xE0\xB9\x89\xE0\xB8\xB3"));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 10, 1));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 10, 6));
+}
+
+static void thai_upper_marks_shift_left_over_tall_consonants(void)
+{
+    Canvas canvas = blank_mark_canvas();
+    TextStyle style = {&MARK_FONT, INK, false};
+    text_draw(&canvas, style, (Point){4, 22}, "\xE0\xB8\x9B\xE0\xB8\xB5\xE0\xB9\x88");
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 5, 7));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 7, 1));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 10, 1));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -187,6 +256,9 @@ int main(void)
         TEST_CASE(a_span_stops_at_a_nul_inside_its_bytes),
         TEST_CASE(a_character_no_font_can_draw_is_an_outlined_box_halfway_to_the_background),
         TEST_CASE(a_question_mark_still_draws_its_own_glyph),
+        TEST_CASE(positive_left_combining_marks_center_and_stack_over_the_base_glyph),
+        TEST_CASE(thai_tone_marks_lift_above_upper_vowels_and_sara_am),
+        TEST_CASE(thai_upper_marks_shift_left_over_tall_consonants),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
