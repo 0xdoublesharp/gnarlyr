@@ -60,6 +60,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Large-library responsiveness.** Background cover preparation yields immediately on input, **Favorites** avoids full-library scans when empty and batches lookups, and shuffling large folders no longer stalls. [#117](https://github.com/0xdoublesharp/gnarlyr/issues/117)
 - **Native 222×222 Cover (Full) artwork.** Cover caches store native 222×222 full-size artwork and Cover (Full) skips redundant SD cover reads during marquee and playback ticks. [#119](https://github.com/0xdoublesharp/gnarlyr/issues/119)
 - **Long title layout and Thai / combining-mark rendering.** Centered two-line Home captions, cleaner long-title truncation, combining-mark positioning and cluster-safe wrapping for NFD accents and Thai, plus pinned Noto Sans Thai support in `recipe.json`.
+- **Waking a timed-out screen with Standby enabled.** Tapping Power after the screen timeout turns the display back on without entering Standby or stopping playback; tapping Power while the screen is lit enters Standby as before. [#128](https://github.com/0xdoublesharp/gnarlyr/issues/128)
 
 ## [1.0.0-rc.3] - 2026-12-08
 

@@ -308,7 +308,7 @@ After a few minutes of charging the screen adds an estimate: the gain in percent
 
 ## Standby
 
-Settings → Power & battery → Standby when switched off (off by default) changes what a tap of Power does. Instead of only turning the screen off, the player goes into standby: playback pauses, the sound output and Bluetooth switch off, and every button except Power is ignored. Tap Power again and the player is back at once, on the screen you left, with Bluetooth on again if it was on before. Auto off also goes into standby instead of switching off. After the time in Settings → Power & battery → Power off after (30 min, 2 h, the default, or 8 h) in standby, the player switches off. Holding Power for 2 seconds still switches it off straight away.
+Settings → Power & battery → Standby when switched off (off by default) changes what a tap of Power does while the screen is on. Instead of only turning the screen off, the player goes into standby: playback pauses, the sound output and Bluetooth switch off, and every button except Power is ignored. If the screen has already timed out while music is playing, tapping Power wakes the screen without interrupting playback; a second tap enters standby. Tap Power again and the player is back at once, on the screen you left, with Bluetooth on again if it was on before. Auto off also goes into standby instead of switching off. After the time in Settings → Power & battery → Power off after (30 min, 2 h, the default, or 8 h) in standby, the player switches off. Holding Power for 2 seconds still switches it off straight away.
 
 ## Start and stop animation
 

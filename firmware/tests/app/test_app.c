@@ -10168,6 +10168,11 @@ static void standby_keeps_the_queue_and_position_until_power_wakes(void)
     CHECK(!fake_hal_display_on());
     CHECK_EQUAL(200, hal_system_clock_mhz());
     tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK_EQUAL(releases, fake_hal_audio_release_count());
+    tap(KEY_POWER);
     CHECK(app_standby()->active);
     CHECK(!fake_hal_display_on());
     CHECK(!fake_hal_bluetooth_powered());
@@ -10252,7 +10257,6 @@ static void standby_restores_a_quick_settings_brightness_preview(void)
     CHECK(title_is("Brightness"));
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(chosen.brightness + 1, fake_hal_display_brightness());
-    wait_ms(DEFAULT_TIMEOUT_MS);
     tap(KEY_POWER);
     CHECK(app_standby()->active);
     CHECK_EQUAL(chosen.brightness, fake_hal_display_brightness());
