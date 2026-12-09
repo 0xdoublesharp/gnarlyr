@@ -27,7 +27,7 @@
     });
 
     function commandText(code) {
-      const lines = code.querySelectorAll('.cmd');
+      const lines = code.querySelectorAll('.cmd, .cmd-ps');
       return lines.length ? Array.from(lines, (line) => line.textContent).join('\n') : code.textContent;
     }
     document.querySelectorAll('[data-copy]').forEach((button) => {
@@ -80,11 +80,14 @@
     });
 
     /* Interactive screen & app preview decks */
+    const deckActivators = new Map();
     document.querySelectorAll('[data-deck]').forEach((deck) => {
-      const tabs = Array.from(deck.querySelectorAll('[role="tab"]'));
-      const panels = Array.from(deck.querySelectorAll('[data-deck-panel]'));
+      const tabs = Array.from(deck.querySelectorAll('[role="tab"]')).filter((el) => el.closest('[data-deck]') === deck);
+      const panels = Array.from(deck.querySelectorAll('[data-deck-panel]')).filter((el) => el.closest('[data-deck]') === deck);
       if (!tabs.length || !panels.length) return;
-      const activate = (key, moveFocus) => {
+      const syncGroup = deck.dataset.deckSync || '';
+      const activateLocal = (key, moveFocus) => {
+        if (!tabs.some((tab) => tab.dataset.deckTab === key)) return;
         tabs.forEach((tab) => {
           const selected = tab.dataset.deckTab === key;
           tab.setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -96,12 +99,25 @@
           panel.classList.toggle('is-active', active);
           panel.setAttribute('aria-hidden', active ? 'false' : 'true');
           panel.querySelectorAll('a, button').forEach((el) => {
+            if (el.closest('[data-deck]') !== deck) return;
             if (active) el.removeAttribute('tabindex');
             else el.setAttribute('tabindex', '-1');
           });
         });
         const themeHost = deck.closest('.theme-strip');
         if (themeHost) themeHost.dataset.activeTheme = key;
+      };
+      if (syncGroup) {
+        if (!deckActivators.has(syncGroup)) deckActivators.set(syncGroup, []);
+        deckActivators.get(syncGroup).push(activateLocal);
+      }
+      const activate = (key, moveFocus) => {
+        activateLocal(key, moveFocus);
+        if (syncGroup) {
+          deckActivators.get(syncGroup).forEach((fn) => {
+            if (fn !== activateLocal) fn(key, false);
+          });
+        }
       };
       tabs.forEach((tab, index) => {
         tab.addEventListener('click', () => activate(tab.dataset.deckTab, false));

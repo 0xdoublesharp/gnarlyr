@@ -8,7 +8,9 @@ The procedure follows ReChord's Linux debrick guide, the livetrack.club debrick 
 
 ## What you need
 
-- FiiO's V2.0.0 firmware for the full-size Echo (`ECHOV200.IMG`), from [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip). FiiO's firmware page now lists V3.0.0 first; the sizes and checks below are for V2.0.0.
+- FiiO's official firmware for the full-size Echo:
+  - **V3.0.0 (`ECHOV300.IMG`, current):** from [ECHO V3.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip) — `38,797,316` bytes (`75,777` sectors), SHA-256 `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0`.
+  - **V2.0.0 (`ECHOV200.IMG`):** from [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) — `39,845,892` bytes (`77,825` sectors), SHA-256 `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57`.
 - A data USB cable (not charge-only), plugged into a port on the computer itself, not a hub.
 - A paperclip for the RST hole.
 - The patched `rkdeveloptool` (below). Never use any other `rkdeveloptool` binary: the upstream tool doesn't know this device.
@@ -59,6 +61,25 @@ export PATH="$recovery_build:$PATH"
 ```
 
 CMake checks the pinned revision and the patch before building `rkdeveloptool-echo` version 1.32 in `.local/build/recovery-tool`. The last command adds it to PATH for the current terminal. In Gnarlyr Companion, select the executable from that build folder. To rebuild later, rerun the CMake commands using the existing patched checkout.
+
+### Linux
+
+Install Git, Python 3, autotools, and `libusb-1.0` headers (Debian/Ubuntu: `sudo apt install git python3 build-essential autoconf automake libtool pkg-config libusb-1.0-0-dev`; Fedora: `sudo dnf install git python3 gcc-c++ autoconf automake libtool pkgconf-pkg-config libusb1-devel`). From the root of your Gnarlyr checkout:
+
+```sh
+git clone https://github.com/rockchip-linux/rkdeveloptool.git .local/references/rkdeveloptool
+git -C .local/references/rkdeveloptool checkout --detach 304f073752fd25c854e1bcf05d8e7f925b1f4e14
+python3 tools/recovery/patch_rkdeveloptool.py .local/references/rkdeveloptool
+cd .local/references/rkdeveloptool && autoreconf -fi && ./configure && make -j"$(nproc)"
+export PATH="$PWD:$PATH"
+```
+
+This builds `rkdeveloptool`. Either prefix recovery commands with `sudo` or add a one-time udev rule for maskrom device `2207:262d`:
+
+```sh
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="262d", MODE="0666"' | sudo tee /etc/udev/rules.d/99-snowsky-echo-maskrom.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
 
 ### Other computers
 
@@ -131,11 +152,30 @@ cmp backup-a.bin backup-b.bin
 
 ## 4. Write FiiO's firmware
 
-FiiO's image goes into both firmware slots, at sector 81920 and at sector 0, whole and unchanged. Each write is read back and compared before the next step.
+FiiO's image goes into both firmware slots, Slot 2 first (sector `81920`, 40 MiB into storage) and then Slot 1 (sector `0`), whole and unchanged. Every write is read back and compared byte-for-byte before the next step.
 
-1. Check the image against the hash FiiO publishes (for V2.0.0 `ECHOV200.IMG`, `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57`). The full-size Echo's image is 39,845,892 bytes, which is 77,825 sectors with the last one partly used, so the comparison below takes only the image's bytes from each read-back.
+Command and argument summary:
 
-2. Write slot 2, read it back and compare the image's bytes. Go on only if `cmp` prints nothing:
+- `wl <start> <file>` writes `<file>` to the ECHO starting at 512-byte sector `<start>` (`81920` = Slot 2, `0` = Slot 1).
+- `rl <start> <sectors> <file>` reads `<sectors>` × 512 bytes back into `<file>`.
+- Because each FiiO image ends with a 4-byte CRC trailer past a whole MiB boundary, the last 512-byte sector holds 4 image bytes and 508 trailing bytes. Compare only the exact image byte length (`head -c <bytes> … | cmp - <image>` on macOS/Linux, or PowerShell's `ComputeHash(…, 0, <bytes>)`).
+- `rd` restarts the ECHO out of maskrom into the firmware you wrote.
+
+1. Check the image's exact byte size and SHA-256 before writing:
+   - **V3.0.0 (`ECHOV300.IMG`):** `38,797,316` bytes (`75,777` sectors), SHA-256 `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0`.
+   - **V2.0.0 (`ECHOV200.IMG`):** `39,845,892` bytes (`77,825` sectors), SHA-256 `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57`.
+
+2. Write Slot 2, read it back, and compare the image's exact bytes. Go on only if `cmp` prints nothing (or PowerShell prints `True`):
+
+   **macOS / Linux — V3.0.0 (`ECHOV300.IMG`)** (use `rkdeveloptool` instead of `rkdeveloptool-echo` on Linux):
+
+   ```sh
+   rkdeveloptool-echo wl 81920 ECHOV300.IMG
+   rkdeveloptool-echo rl 81920 75777 readback2.bin
+   head -c 38797316 readback2.bin | cmp - ECHOV300.IMG
+   ```
+
+   **macOS / Linux — V2.0.0 (`ECHOV200.IMG`):**
 
    ```sh
    rkdeveloptool-echo wl 81920 ECHOV200.IMG
@@ -143,12 +183,40 @@ FiiO's image goes into both firmware slots, at sector 81920 and at sector 0, who
    head -c 39845892 readback2.bin | cmp - ECHOV200.IMG
    ```
 
-3. Write slot 1 the same way:
+   **Windows PowerShell — V3.0.0 (`ECHOV300.IMG`)** (for V2.0.0 replace `ECHOV300.IMG`, `75777`, and `38797316` with `ECHOV200.IMG`, `77825`, and `39845892`):
+
+   ```powershell
+   rkdeveloptool.exe wl 81920 ECHOV300.IMG
+   rkdeveloptool.exe rl 81920 75777 readback2.bin
+   $rb2 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("readback2.bin"), 0, 38797316)) -replace '-','')
+   $rb2 -eq (Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash
+   ```
+
+3. Write Slot 1 the same way:
+
+   **macOS / Linux — V3.0.0 (`ECHOV300.IMG`):**
+
+   ```sh
+   rkdeveloptool-echo wl 0 ECHOV300.IMG
+   rkdeveloptool-echo rl 0 75777 readback1.bin
+   head -c 38797316 readback1.bin | cmp - ECHOV300.IMG
+   ```
+
+   **macOS / Linux — V2.0.0 (`ECHOV200.IMG`):**
 
    ```sh
    rkdeveloptool-echo wl 0 ECHOV200.IMG
    rkdeveloptool-echo rl 0 77825 readback1.bin
    head -c 39845892 readback1.bin | cmp - ECHOV200.IMG
+   ```
+
+   **Windows PowerShell — V3.0.0 (`ECHOV300.IMG`):**
+
+   ```powershell
+   rkdeveloptool.exe wl 0 ECHOV300.IMG
+   rkdeveloptool.exe rl 0 75777 readback1.bin
+   $rb1 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("readback1.bin"), 0, 38797316)) -replace '-','')
+   $rb1 -eq (Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash
    ```
 
 4. Restart the player:
