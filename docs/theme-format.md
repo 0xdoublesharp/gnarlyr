@@ -11,8 +11,9 @@ The firmware applies a pack's full palette, base theme, horizon flag, and header
 Put `theme.json` or `theme.toml` and PNG assets in one source folder. Build with Python 3 and Pillow:
 
 ```sh
-python3 firmware/tools/theme_pack.py examples/themes/pocket-scope --output /Volumes/Scratch/SnowskyEcho/pocket-scope.gtheme --preview /Volumes/Scratch/SnowskyEcho/pocket-scope-preview
-python3 firmware/tools/theme_pack.py --check /Volumes/Scratch/SnowskyEcho/pocket-scope.gtheme
+mkdir -p .local/themes
+python3 firmware/tools/theme_pack.py examples/themes/pocket-scope --output .local/themes/pocket-scope.gtheme --preview .local/themes/pocket-scope-preview
+python3 firmware/tools/theme_pack.py --check .local/themes/pocket-scope.gtheme
 ```
 
 The build prints each image's codec, size, compression ratio and PSNR against plain RGB565 conversion, and warns below 30 dB. `--preview DIR` decodes each image to a standalone PNG and shows transparent parts over a grey checkerboard. `--check` runs the same complete validation the player runs when it selects a pack, and refuses lossless Now Playing art as a new installation would.
@@ -237,8 +238,9 @@ Ed25519ph signs every preceding byte, including metadata, UUID, palette, descrip
 Signing/checking also require libsodium, loaded through Python's standard `ctypes` (`brew install libsodium` on macOS). A private-key input is a 32-byte seed, raw or 64 hex digits. Public-key inputs use the same raw/hex lengths:
 
 ```sh
-python3 firmware/tools/theme_pack.py examples/themes/pocket-scope --output /Volumes/Scratch/SnowskyEcho/signed.gtheme --sign-key /path/to/private-seed --public-key-out /Volumes/Scratch/SnowskyEcho/public.key
-python3 firmware/tools/theme_pack.py --check /Volumes/Scratch/SnowskyEcho/signed.gtheme --verify-key /Volumes/Scratch/SnowskyEcho/public.key
+mkdir -p .local/themes
+python3 firmware/tools/theme_pack.py examples/themes/pocket-scope --output .local/themes/signed.gtheme --sign-key /path/to/private-seed --public-key-out .local/themes/public.key
+python3 firmware/tools/theme_pack.py --check .local/themes/signed.gtheme --verify-key .local/themes/public.key
 ```
 
 Without a matching public key, `--check` reports `unknown-key` while checking all ordinary data. With a matching key it verifies the signature and fails on a forgery. Firmware verification uses pinned Monocypher 4.0.2 in the cold module, never resident code. `theme_trusted_keys.h` holds a build-time list of at most four key IDs/public keys; it ships empty until the owner provisions gallery keys. Thus this build does not award Verified badges. Adding keys requires a fresh size-budget check; unused verification code is discarded when there are no keys.

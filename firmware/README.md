@@ -33,14 +33,14 @@ The build, C source, and tools share [`identity.json`](identity.json) for the na
 
 ## Build and test
 
-Use the wrapper from the repository root. It checks the toolchain and keeps build output on the Scratch volume. See the [root README](../README.md#building-the-firmware) for prerequisites and the [development workflow](../docs/development.md) for test selection and integration.
+Follow the [root README](../README.md#building-the-firmware) to set up the Python environment and build an image. To build the simulator and run a focused native test, run these commands from the repository root with that environment active:
 
 ```sh
-python3 tools/firmware.py setup
-python3 tools/firmware.py build --preset device
-python3 tools/firmware.py build --preset release
-python3 tools/firmware.py test --regex '^test_player$'
-python3 tools/firmware.py sim --card /path/to/music
+cmake -S firmware --preset dev -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python"
+cmake --build firmware/build/dev --parallel 4 --target echo_sim test_player
+ctest --test-dir firmware/build/dev -R '^test_player$' --output-on-failure
+mkdir -p .local/sim-system
+firmware/build/dev/platform/sim/echo_sim --card /path/to/music --system-dir .local/sim-system
 ```
 
 | Preset | Output |
@@ -49,13 +49,11 @@ python3 tools/firmware.py sim --card /path/to/music
 | `device` | Cross-compiled `build/device/GNARLYR.IMG` with the developer rows in Settings → About |
 | `release` | `build/release/GNARLYR.IMG` with the short About menu |
 
-The wrapper links `firmware/build` to its build directory under `/Volumes/Scratch/SnowskyEcho/build/`. Each image build reports used and free space in the code window, static RAM, and overlays.
-
-With no selection, `test` runs the complete CTest suite. It includes native, simulator, Python, and ARM image checks, along with formatting, generated-file freshness, and the Cortex-M3 RAM audit.
+Each image build reports used and free space in the code window, static RAM, and overlays. See the [development workflow](../docs/development.md) for the full suite and integration checks.
 
 ## Simulator
 
-The simulator reads music from the card directory and writes the library, covers, and saved state to its system directory. The wrapper supplies a system directory on Scratch.
+The simulator reads music from the card directory and writes the library, covers, and saved state to its system directory.
 
 | Device button | Keyboard |
 |---|---|
