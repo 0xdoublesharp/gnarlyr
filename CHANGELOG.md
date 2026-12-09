@@ -61,6 +61,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Native 222×222 Cover (Full) artwork.** Cover caches store native 222×222 full-size artwork and Cover (Full) skips redundant SD cover reads during marquee and playback ticks. [#119](https://github.com/0xdoublesharp/gnarlyr/issues/119)
 - **Long title layout and Thai / combining-mark rendering.** Centered two-line Home captions, cleaner long-title truncation, combining-mark positioning and cluster-safe wrapping for NFD accents and Thai, plus pinned Noto Sans Thai support in `recipe.json`.
 - **Waking a timed-out screen with Standby enabled.** Tapping Power after the screen timeout turns the display back on without entering Standby or stopping playback; tapping Power while the screen is lit enters Standby as before. [#128](https://github.com/0xdoublesharp/gnarlyr/issues/128)
+- **Portrait, flipped volume buttons with the screen off.** In **Portrait, flipped**, the volume buttons keep the same up/down direction with the screen on or off instead of reversing when the display turns off. [#126](https://github.com/0xdoublesharp/gnarlyr/issues/126)
 
 ## [1.0.0-rc.3] - 2026-12-08
 
