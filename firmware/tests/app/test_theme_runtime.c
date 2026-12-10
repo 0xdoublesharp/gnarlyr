@@ -808,7 +808,6 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
     canvas_clear(&canvas, 0);
     ThemeArtRequest list_req = {.area = {0, 30, 480, 192}, .slot = THEME_ART_LIST};
 
-    // First draw of a small tile: descriptor + palette + 1 offsets read + 1 row read = 4 reads.
     int before = fake_hal_file_read_count();
     CHECK(theme_runtime_draw(&runtime, &canvas, list_req));
     CHECK_EQUAL(4, fake_hal_file_read_count() - before);
@@ -820,7 +819,6 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
         }
     }
 
-    // Drawing a custom icon must not evict the cached list background descriptor or palette.
     before = fake_hal_file_read_count();
     CHECK(theme_runtime_draw(&runtime, &canvas,
                              (ThemeArtRequest){.area = {16, 40, 20, 20},
@@ -834,8 +832,6 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
         }
     }
 
-    // Redrawing the cached 48x48 tile across full 222x480 portrait reuses the cached descriptor
-    // and palette and loads the whole tile once (1 offsets read + 1 row-data read = 2 reads).
     Canvas port = canvas_make(portrait, (Rect){0, 0, 222, 480});
     canvas_clear(&port, 0);
     before = fake_hal_file_read_count();
@@ -850,7 +846,6 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
         }
     }
 
-    // Clipped mid-tile horizontal offset matches full render pixel-for-pixel.
     canvas_clear(&canvas, 0);
     canvas.clip = (Rect){13, 47, 150, 70};
     CHECK(theme_runtime_draw(&runtime, &canvas, list_req));
@@ -867,7 +862,6 @@ static void large_lossless_tile_wraps_vertically_without_pixel_errors(void)
     static uint8_t pack[20480];
     static Color portrait[222 * 480];
     reset();
-    // 64x64 lossless tile (> 4608 bytes) exercises multi-window streaming + horizontal tile cache.
     static const ThemeFixtureArt tile = {THEME_ART_LIST, 2, 255, 64, 64, ART_CODEC_LOSSLESS, 1};
     pixel_mode = 1;
     uint32_t size = build(pack, sizeof pack, 10, &tile, 1);
