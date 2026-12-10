@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0d0c19"><meta name="description" content="Find the recovery instructions for your Snowsky ECHO, ECHO MINI, or Fosi Audio DAP Neo."><meta property="og:title" content="Player recovery | Gnarlyr"><meta property="og:description" content="Find the recovery instructions for your Snowsky ECHO, ECHO MINI, or Fosi Audio DAP Neo."><meta property="og:type" content="website"><meta property="og:url" content="https://gnarlyr.com/recovery.html"><link rel="canonical" href="https://gnarlyr.com/recovery.html"><link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="styles.css"><script src="players-config.js" defer></script><script src="site.js" defer></script><title>Player recovery | Gnarlyr</title>
-<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
+<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://gnarlyr.com/assets/social/recovery-3e32b63e9e79.png">
@@ -32,9 +32,9 @@
 <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
-    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a></div>
+    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
   </details>
-  <a href="install.html" class="nav-cta">Install</a></nav>
+  <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main">
 <div class="page-intro wrap" id="choose-player">
@@ -782,7 +782,7 @@ rkdeveloptool rd</span></code></pre>
 <section class="doc-section wrap model-guide" id="fosi-neo" aria-labelledby="fosi-neo-title" tabindex="-1">
   <h2 id="fosi-neo-title">Recover or restore a Fosi Audio DAP Neo</h2>
   <p class="intro">Download official stock firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and verify its size and SHA-256 before restoring.</p>
-  <p class="callout"><strong>Do not use ECHO recovery commands on a DAP Neo:</strong> Do not run <code>rkdeveloptool-echo</code> slot writes, loaders, or ECHO button sequences on a Fosi Audio DAP Neo (DAP Neo has no physical Menu or Back buttons on the chassis—only Front Rotary Wheel, Front Center, Side Vol+/−, and Side Power). Under Gnarlyr, <strong>Power + Side Vol+</strong> triggers Loader escape when connected to USB, but low-level maskrom recovery has not yet been verified on physical DAP Neo hardware. If a DAP Neo will not boot or expose its internal drive, contact <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a>.</p>
+  <p class="callout"><strong>Maintainer preview. Low-level recovery is unverified on DAP Neo hardware.</strong> Do not run <code>rkdeveloptool-echo</code> slot writes, loaders, or ECHO button sequences on a Fosi Audio DAP Neo (DAP Neo has no physical Menu or Back buttons on the chassis—only Front Rotary Wheel, Front Center, Side Vol+/−, and Side Power). Under Gnarlyr, <strong>Power + Side Vol+</strong> triggers Loader escape when connected to USB, for maintainers testing the board. If a DAP Neo will not boot or expose its internal drive, contact <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a>.</p>
   <h3 id="fosi-neo-stock-return">Return a working DAP Neo to stock firmware</h3>
   <ol class="sequence">
     <li><strong>Download and verify <code>DP3_V162.IMG</code>.</strong> Get the official firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and confirm its size (<code>13,631,492</code> bytes) and SHA-256 against the verified table below.</li>
@@ -810,7 +810,7 @@ rkdeveloptool rd</span></code></pre>
 </section>
 </main>
 <footer class="wrap">
-<nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
+<nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
 <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
 <div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
 <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>

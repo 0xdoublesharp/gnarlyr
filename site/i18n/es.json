@@ -373,9 +373,9 @@
       "translation": "Explora el hardware →"
     },
     "home.m086": {
-      "source": "Choose the Snowsky ECHO (the full-size model). Install Gnarlyr separately with the <a href=\"install.html\">installation guide</a>.",
-      "source_sha256": "9f781d37c7d7b3e7c8bb4bf6d52d05a067dd66849f940d4182e984751b296d07",
-      "translation": "Elige el Snowsky ECHO (el modelo de tamaño completo). Instala Gnarlyr por separado con la <a href=\"install.html\">guía de instalación</a>."
+      "source": "Choose the Snowsky ECHO (the full-size model). Install Gnarlyr separately with the <a href=\"install.html#echo\">installation guide</a>.",
+      "source_sha256": "a8c6ef6f23b55146eb624c6cefd0873e51df46cec82c81f3602f11e78d43c869",
+      "translation": "Elige el Snowsky ECHO (el modelo de tamaño completo). Instala Gnarlyr por separado con la <a href=\"install.html#echo\">guía de instalación</a>."
     },
     "home.m087": {
       "source": "As an Amazon Associate I earn from qualifying purchases.",
@@ -1006,6 +1006,26 @@
       "source": "DAP Neo hardware →",
       "source_sha256": "23fe31f004e533a6924735149c99a3b965aeb982f25b6802e369102589a7ffce",
       "translation": "Hardware del DAP Neo →"
+    },
+    "home.m183": {
+      "source": "Changelog",
+      "source_sha256": "ead07c84baac57a9542f388a07a2a5209456ce790b04251bc9bd7d179ea85cb1",
+      "translation": "Historial de cambios"
+    },
+    "home.m184": {
+      "source": "Changelog",
+      "source_sha256": "ead07c84baac57a9542f388a07a2a5209456ce790b04251bc9bd7d179ea85cb1",
+      "translation": "Historial de cambios"
+    },
+    "home.m185": {
+      "source": "Gnarlyr 1.0 (Stable) for ECHO",
+      "source_sha256": "6d7d546550e18f14934e226798a29fe86ecff77e11b098c32c12925cb7314466",
+      "translation": "Gnarlyr 1.0 (estable) para ECHO"
+    },
+    "home.m186": {
+      "source": "1.1-alpha (Multi-player Preview)",
+      "source_sha256": "412263c9fa5702714869d0cd7772e3717251a760a41fda550bb9a4a245312994",
+      "translation": "1.1-alpha (vista previa para varios reproductores)"
     }
   }
 }

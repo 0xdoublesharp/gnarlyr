@@ -30,8 +30,8 @@ PUBLIC_FILES = (
     "index.html", "companion.html", "firmware.html", "docs.html", "hardware.html", "recovery.html", "install.html", "build.html",
     "players.html",
     "styles.css", "players-config.js", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
-    "themes.html", "languages.html", "language-catalog.js", "language-packs.js",
-    "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html",
+    "themes.html", "languages.html", "language-catalog.js", "language-catalog-stable.js", "language-packs.js",
+    "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html", "changelog.html",
     "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
     "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
     "studio/palette.js", "studio/png.js", "studio/studio.css", "studio/studio.js", "studio/theme-link.js",
@@ -284,8 +284,10 @@ def main():
     parser.add_argument("--admin", type=Path, default=Path.home() / "Workspaces/DoublePaaS/scripts/admin.py")
     args = parser.parse_args()
     preview = args.preview.resolve() if args.preview else None
-    if preview is not None and (not preview.is_relative_to(SCRATCH) or preview.exists()):
-        parser.error("Preview output must be a new directory under /Volumes/Scratch/SnowskyEcho")
+    project_scratch = SCRATCH.with_name(PROJECT_DOMAIN.removesuffix(".com"))
+    if preview is not None and (preview.exists()
+                                or not any(preview.is_relative_to(root) for root in (project_scratch, SCRATCH))):
+        parser.error(f"Preview output must be a new directory under {project_scratch} or {SCRATCH}")
     from site_guide import check_guide
     try:
         check_guide(SITE, ROOT)

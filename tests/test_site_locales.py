@@ -128,6 +128,8 @@ class PublishedLanguageTests(unittest.TestCase):
             html = self.files[f"{code}/index.html"].decode()
             self.assertIn(messages["home.m010"]["translation"], html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/changelog.html">{messages["home.m183"]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/install.html#echo">{messages["home.m185"]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):
@@ -159,7 +161,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertFalse(any(url.endswith("/docs.html") and "/es/" in url for url in urls))
 
     def test_players_and_themes_are_top_level_and_docs_groups_guides(self):
-        guides = ["/docs.html", "/hardware.html", "/comparison.html"]
+        guides = ["/docs.html", "/hardware.html", "/comparison.html", "/changelog.html"]
         for path, doc in self.pages.items():
             with self.subTest(path=path):
                 nav = next(node for node in doc.nodes

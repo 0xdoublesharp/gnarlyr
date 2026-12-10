@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="players-config.js" defer></script>
   <script src="site.js" defer></script>
-  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
+  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
   <title>Players | Gnarlyr</title>
 </head>
 <body>
@@ -44,9 +44,9 @@
     <a href="themes.html">Themes</a>
     <details class="docs-menu">
       <summary>Docs</summary>
-      <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a></div>
+      <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
     </details>
-    <a href="install.html" class="nav-cta">Install</a>
+    <a href="install.html" class="nav-cta" data-player-route="install">Install</a>
   </nav>
 </header>
 <main id="main" class="wrap player-catalog">
@@ -66,7 +66,7 @@
     <article class="player-card download-card" id="echo" data-player-card="echo" aria-labelledby="echo-title">
       <header class="player-card-heading">
         <h2 id="echo-title">ECHO <span>Full-size player</span></h2>
-        <div class="release-badges" data-player-release-badges="echo"><span class="release-badge release-badge--rc" data-release-channel="rc">v1.0.0-rc.3 · Release Candidate</span></div>
+        <div class="release-badges" data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">v1.0.0 · Stable</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
         <div><dt>Internal storage</dt><dd>4 GB or 8 GB eMMC</dd></div>
@@ -84,7 +84,7 @@
     <article class="player-card download-card" id="echo-mini-512" data-player-card="echo-mini" aria-labelledby="echo-mini-512-title">
       <header class="player-card-heading">
         <h2 id="echo-mini-512-title">ECHO MINI <span>512 MB model</span></h2>
-        <div class="release-badges" data-player-release-badges="echo-mini-512"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Next: 1.1.0-alpha.1</span></div>
+        <div class="release-badges" data-player-release-badges="echo-mini-512"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
         <div><dt>Internal storage</dt><dd>512 MB SD NAND</dd></div>
@@ -102,7 +102,7 @@
     <article class="player-card download-card" id="echo-mini-8gb" data-player-card="echo-mini" aria-labelledby="echo-mini-8gb-title">
       <header class="player-card-heading">
         <h2 id="echo-mini-8gb-title">ECHO MINI <span>8 GB model</span></h2>
-        <div class="release-badges" data-player-release-badges="echo-mini-8gb"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Next: 1.1.0-alpha.1</span></div>
+        <div class="release-badges" data-player-release-badges="echo-mini-8gb"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
         <div><dt>Internal storage</dt><dd>8 GB eMMC</dd></div>
@@ -120,7 +120,7 @@
     <article class="player-card download-card" id="fosi-neo" data-player-card="fosi-neo" aria-labelledby="fosi-neo-title">
       <header class="player-card-heading">
         <h2 id="fosi-neo-title">Fosi Audio DAP Neo <span>Front rotary wheel + side Vol+/− · 3.5 mm SE</span></h2>
-        <div class="release-badges" data-player-release-badges="fosi-neo"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Next: 1.1.0-alpha.1</span></div>
+        <div class="release-badges" data-player-release-badges="fosi-neo"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
         <div><dt>Internal storage</dt><dd>Internal eMMC (<code>DAP Sys</code> → <code>GNR NEO</code>)</dd></div>
@@ -199,7 +199,7 @@
 </main>
 <footer class="wrap">
   <nav class="footer-nav" aria-label="More about Gnarlyr">
-    <a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="players.html" aria-current="page">Players</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a>
+    <a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="players.html" aria-current="page">Players</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a>
   </nav>
   <div class="footer-row">
     <span>GNARLYR.COM / Open-source player firmware</span>

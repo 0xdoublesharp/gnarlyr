@@ -271,24 +271,45 @@
   if (!form) return;
   const byId = id => document.getElementById(id);
   const codeInput = byId("language-code");
+  const firmware = byId("language-firmware");
   const nameInput = byId("language-name");
   const textInput = byId("translation-text");
   const error = byId("language-error");
   const ready = byId("pack-ready");
   const download = byId("download-pack");
   const extraFontHelp = "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
-  // Official pack hashes for v1.0.0-beta.6, v1.0.0-rc.2, and v1.0.0-rc.3.
+  // Official pack hashes from the Gnarlyr 1.0 release series.
   const officialPacks = new Map([
-    ["de", ["6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8", "8422c458beb64daaeeb9da37f6a0b72c055fe21c82937a868ff729068dde512d"]],
-    ["es", ["ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e", "f81b54b28f6a482134aab2e23db4b3ff7a0fcd0cd6ceb6747f0ee47442ad8ba1"]],
-    ["fr", ["4409aaa758ba7c7a295df39a1c83375a7c6c497cde97cbad73f474ccd63a58b1", "f8dece7ffcfaf00d96ed7ab82f5ff48207a9d9ce0fd8547d30d89ef15cd0c584"]],
-    ["ja", ["50f63fd21429a49f5011d1d4fa63f5cc302d104a8b259af377290fde16ba52ef", "7b82b68873c1b13761eb8132ad69684a30c38084b39bed292f65927e5b6c0edb"]],
-    ["pt", ["e09ca3bb200c8a4848363138d0a8fb6478490886893f534d3793a0645e3d53ca", "72bcca5745d12dfad70ac07efdd12f73cafeacb70275cabf5d7ec7ff2754f23f"]],
-    ["zh", ["98ec6b6ddf5b6b19ff74db96833aecf70959b08b293f2a55aa326fbf393d95ee", "c22c97fe317dfc8c0ddf60af0fe6717d549aae34809c1f5af4ee0c41ad1faae8"]],
+    ["de", ["6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8", "8422c458beb64daaeeb9da37f6a0b72c055fe21c82937a868ff729068dde512d", "f9085b64d8df509ad25535fb188398cff92381d40f68f2d31864be9d2d67f779", "1e89a90fe19d967d42cd0b4d8fa72d405c3bfe58ff49cc6e80f69b3e1586c214"]],
+    ["es", ["ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e", "f81b54b28f6a482134aab2e23db4b3ff7a0fcd0cd6ceb6747f0ee47442ad8ba1", "8a6ef0bd100f548a7a5131a2e0b6d91f95d8be37be077d140c45bbe238da2948", "080ac67487fecc021019f92866061e57030f69ee696a5b9b911514d5d1d3a647"]],
+    ["fr", ["4409aaa758ba7c7a295df39a1c83375a7c6c497cde97cbad73f474ccd63a58b1", "f8dece7ffcfaf00d96ed7ab82f5ff48207a9d9ce0fd8547d30d89ef15cd0c584", "8278548fd4795c5fffa196334bd4ba379caaaa47aec6f70bb638518620bdb4d2", "e5986edf65e3975709cad7e50736f973529e537b3fb748023919b29e0c721b7f"]],
+    ["ja", ["50f63fd21429a49f5011d1d4fa63f5cc302d104a8b259af377290fde16ba52ef", "7b82b68873c1b13761eb8132ad69684a30c38084b39bed292f65927e5b6c0edb", "b4de4e0b106a52de3a4dded629030085059e0cffb5fc03ca1186e3223fd087eb", "13c1bb4ba647c16d6a29b2a7b4aa8af6a60f16e07f8a8c2323c28333b86a68b9"]],
+    ["pt", ["e09ca3bb200c8a4848363138d0a8fb6478490886893f534d3793a0645e3d53ca", "72bcca5745d12dfad70ac07efdd12f73cafeacb70275cabf5d7ec7ff2754f23f", "fb9945597becf58752790021879e0354d92717e291920ad98445a0cc70e8dce7", "85b7e7fcc6cd0dcf52b8d919c8f3ed93514e1e547030e9b4c15f3bc6e939d446"]],
+    ["zh", ["98ec6b6ddf5b6b19ff74db96833aecf70959b08b293f2a55aa326fbf393d95ee", "c22c97fe317dfc8c0ddf60af0fe6717d549aae34809c1f5af4ee0c41ad1faae8", "d3eddeba0e324baee8c533c51e5d512667156cd57d25a0f8dd134c0f7d0b925e", "ccefd8bfeac481c7e14436db5bfba202cd9c65cd8737d5e75c103b2a42305ac0"]],
+    ["en", ["20f3312afc4ac5442338859a70c9da196339321258cfeafde5819a5ad1a5b46b"]],
+    ["id", ["79ddc69abd1a455eb27e6e44fc5cd4962416479f435d40f94b334411ef150079"]],
+    ["it", ["9ab3a0e5c1f84ac51e3c06e490610753e1e044263b10c978e048061809df1c75"]],
+    ["ko", ["355b8a743bfdabe3fe0c94c23e95e2ab32b57bcee5ac09dfc5f7a8da0317eb5a"]],
+    ["nl", ["627fb6ddc9297e03d2a2c7d21945c048994e7fe3361d9277ed1877a76e326366"]],
+    ["pl", ["9d5c56aa949eb79085fbf6c93c8a2875d3245236991b6718561b1fce272bf89a"]],
+    ["ru", ["485d9ff6b2593275179952b54fca8d60cc5a211e7309ff73dbe0ebdb46173e2a"]],
+    ["sw", ["23ea6a2ef0cbded1ab4a42c56110041887b89ce9de3f57564c07a0dcf8ff3f4d"]],
+    ["th", ["ea1f11a0784fb4ad11452d2145cbd1122d47455db7e6bef05f0766b40d633061"]],
+    ["tr", ["c6c7717c724c330d442c15691c05584b134d42867d6ba2bfb9921817272dc296"]],
+    ["uk", ["47c02578876554f0a2a909cef71b62b46e56acd040681a60c6199b12890aa60f"]],
+    ["vi", ["2f9a5d88a90632f419e1d54328d6f3356a8c1c19bed3c72d866df0f11fde2038"]],
+    ["zh-TW", ["8bf6622304acd1f93c0527d4e3d4ee9ca72f93a6620a70d6563e6c129f2ec0cf"]],
   ]);
   let pending = null;
   let imported = null;
   let reading = 0;
+
+  function selectedCatalogue() {
+    if (firmware?.value !== "stable") return catalogue();
+    const stable = globalThis.LANGUAGE_STABLE_CATALOGUE;
+    if (!stable) fail("The Stable language template could not load. Reload this page and try again.");
+    return catalogue(stable);
+  }
 
   function showError(message) {
     error.textContent = message;
@@ -341,14 +362,25 @@
   }
 
   form.addEventListener("input", invalidate);
+  firmware?.addEventListener("change", () => {
+    invalidate();
+    imported = null;
+    byId("pack-file").value = "";
+    byId("translation-file").value = "";
+    byId("inspection-result").hidden = true;
+    byId("inspection-status").textContent = "";
+    byId("edit-pack").disabled = true;
+    byId("translation-status").textContent = "";
+  });
   nameInput.addEventListener("input", () => {
-    const id = catalogue().name_id;
+    const id = selectedCatalogue().name_id;
     textInput.value = textInput.value.replace(new RegExp(`^${id}\\s*=.*$`, "m"), () => `${id} = ${nameInput.value}`);
   });
   textInput.addEventListener("input", () => {
     try {
-      const translations = parseTranslation(textInput.value);
-      if (translations[catalogue().name_id]) nameInput.value = translations[catalogue().name_id];
+      const info = selectedCatalogue();
+      const translations = parseTranslation(textInput.value, info);
+      if (translations[info.name_id]) nameInput.value = translations[info.name_id];
     } catch {
       return;
     }
@@ -357,8 +389,9 @@
     event.preventDefault();
     invalidate();
     try {
-      const bytes = buildPack(codeInput.value.trim(), nameInput.value.trim(), textInput.value);
-      const pack = inspectPack(bytes);
+      const info = selectedCatalogue();
+      const bytes = buildPack(codeInput.value.trim(), nameInput.value.trim(), textInput.value, info);
+      const pack = inspectPack(bytes, info);
       pending = {bytes, code: pack.code};
       byId("pack-summary").textContent = packSummary(pack) + (pack.needs_extra_font ? `. ${extraFontHelp}` : "");
       ready.hidden = false;
@@ -375,7 +408,7 @@
   });
   byId("download-template").addEventListener("click", () => {
     try {
-      saveFile("language-template.txt", templateText(), "text/plain;charset=utf-8");
+      saveFile("language-template.txt", templateText(selectedCatalogue()), "text/plain;charset=utf-8");
     } catch (problem) {
       showError(problem.message);
     }
@@ -388,9 +421,10 @@
       const bytes = await readFile(file, 262144);
       if (!bytes || version !== reading) return;
       const text = decode(bytes, "Translation file");
-      const translations = parseTranslation(text);
+      const info = selectedCatalogue();
+      const translations = parseTranslation(text, info);
       textInput.value = text;
-      if (translations[catalogue().name_id]) nameInput.value = translations[catalogue().name_id];
+      if (translations[info.name_id]) nameInput.value = translations[info.name_id];
       const suggested = file.name.replace(/\.txt$/i, "");
       if (!codeInput.value && /^[A-Za-z0-9-]{1,5}$/.test(suggested)) codeInput.value = suggested;
       byId("translation-status").textContent = `Imported ${file.name}. Review the language name and text, then build your pack.`;
@@ -407,9 +441,10 @@
     byId("edit-pack").disabled = true;
     status.textContent = "";
     try {
-      const bytes = await readFile(event.target.files[0], catalogue().file_limit);
+      const info = selectedCatalogue();
+      const bytes = await readFile(event.target.files[0], info.file_limit);
       if (!bytes || version !== reading) return;
-      const pack = inspectPack(bytes);
+      const pack = inspectPack(bytes, info);
       imported = {pack, bytes};
       byId("inspection-summary").textContent = packSummary(pack);
       status.textContent = pack.needs_extra_font ? extraFontHelp :
@@ -426,14 +461,14 @@
     invalidate();
     codeInput.value = pack.code;
     nameInput.value = pack.name;
-    textInput.value = catalogue().entries.map(entry => `${entry.id} = ${pack.texts[entry.id].replaceAll("\n", "\\n")}`).join("\n");
+    textInput.value = selectedCatalogue().entries.map(entry => `${entry.id} = ${pack.texts[entry.id].replaceAll("\n", "\\n")}`).join("\n");
     byId("translation-status").textContent = "Pack loaded into the editor. Your original file is unchanged.";
     form.scrollIntoView({behavior: "auto", block: "start"});
     textInput.focus({preventScroll: true});
     void trackOfficialStarter(pack.code, bytes);
   });
   try {
-    catalogue();
+    selectedCatalogue();
   } catch (problem) {
     form.querySelectorAll("button").forEach(button => { button.disabled = true; });
     showError(problem.message);

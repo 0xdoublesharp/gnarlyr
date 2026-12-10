@@ -14,7 +14,7 @@ const languageBuilderEvent = `${brand}:language-builder`;
 const studioEvent = `${brand}:studio`;
 const docsTitle = `${identity.name} Docs`;
 const websiteId = '7776169d-25f5-4420-bed8-810b4fbacdc7';
-const pages = ['index', 'firmware', 'docs', 'hardware', 'companion', 'install', 'build', 'recovery', 'languages', 'themes', 'comparison', 'studio', 'brand', 'players'];
+const pages = ['index', 'firmware', 'docs', 'hardware', 'companion', 'install', 'build', 'recovery', 'languages', 'themes', 'comparison', 'studio', 'brand', 'players', 'changelog'];
 const paths = ['/', ...pages.map((page) => `/${page}.html`)];
 
 function visit(overrides = {}) {
@@ -528,7 +528,7 @@ test('the language builder reports downloaded packs and verified official import
     createElement: () => ({ click() { downloads.push(this.download); }, remove() {} }),
     body: { append() {} },
   });
-  for (const script of ['language-catalog.js', 'language-packs.js']) {
+  for (const script of ['language-catalog-stable.js', 'language-catalog.js', 'language-packs.js']) {
     runInNewContext(readFileSync(new URL(`../site/${script}`, import.meta.url), 'utf8'), environment);
   }
 
@@ -581,6 +581,19 @@ test('the language builder reports downloaded packs and verified official import
   const polishFile = { size: polish.byteLength, arrayBuffer: async () => polish.buffer };
   await fields.get('pack-file').emit('change', { target: { files: [polishFile] } });
   assert.match(fields.get('inspection-status').textContent, extraFontHelp);
+  assert.equal(fields.get('edit-pack').disabled, false);
+
+  const firmware = fields.get('language-firmware');
+  firmware.value = 'stable';
+  firmware.emit('change');
+  assert.equal(fields.get('edit-pack').disabled, true);
+  assert.equal(fields.get('download-pack').disabled, true);
+  await fields.get('pack-file').emit('change', { target: { files: [polishFile] } });
+  assert.match(fields.get('inspection-status').textContent, /different firmware template/);
+
+  const stable = environment.LanguagePacks.buildPack('pl', 'Polski', '', environment.LANGUAGE_STABLE_CATALOGUE);
+  const stableFile = { size: stable.byteLength, arrayBuffer: async () => stable.buffer };
+  await fields.get('pack-file').emit('change', { target: { files: [stableFile] } });
   assert.equal(fields.get('edit-pack').disabled, false);
 });
 

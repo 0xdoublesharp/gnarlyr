@@ -30,6 +30,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.identity = json.loads((ROOT / "firmware/identity.json").read_text())
+        cls.brand = cls.identity["name"].lower()
         cls.neo = cls.identity["fosi_neo"]
         cls.guide_config = json.loads(GUIDE_CONFIG.read_text())
         cls.players_config = load_players_config(cls.identity)
@@ -258,7 +259,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
 
     def test_recovery_commands_remove_stale_readbacks_and_gate_slot1_and_restart(self):
         blocks = self._extract_recovery_blocks()
-        self.assertIn("gnarlyr-write-macos", blocks)
+        self.assertIn(f"{self.brand}-write-macos", blocks)
         self.assertIn("stock3-macos-s1", blocks)
         self.assertIn("stock3-win-s1", blocks)
         self.assertIn("stock2-win-s1", blocks)
@@ -344,8 +345,8 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         good_sums = f"{good_sha}  ECHOECHO.img\n".encode()
         bad_img = b"X" * 5242884
 
-        # Gnarlyr macOS & Linux write blocks:
-        for block_id, tool_name in (("gnarlyr-write-macos", "rkdeveloptool-echo"), ("gnarlyr-write-linux", "rkdeveloptool")):
+        # Firmware write blocks for macOS and Linux:
+        for block_id, tool_name in ((f"{self.brand}-write-macos", "rkdeveloptool-echo"), (f"{self.brand}-write-linux", "rkdeveloptool")):
             valid_files = {
                 "ECHOECHO.img": good_img,
                 "SHA256SUMS": good_sums,
@@ -511,8 +512,8 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         # PowerShell verification/write blocks must be fail-closed scriptblocks.
         for block_id in (
             "backup-dump-windows",
-            "gnarlyr-prep-windows",
-            "gnarlyr-write-windows",
+            f"{self.brand}-prep-windows",
+            f"{self.brand}-write-windows",
             "stock3-win-check",
             "stock3-win-s2",
             "stock3-win-s1",

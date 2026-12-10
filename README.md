@@ -1,6 +1,6 @@
 <p align="center"><img src="site/favicon.svg" width="80" alt="Gnarlyr"></p>
 <h1 align="center">Gnarlyr</h1>
-<p align="center"><strong>Your music. Your player.</strong><br>Open firmware for the full-size SNOWSKY (FiiO) ECHO.</p>
+<p align="center"><strong>Your music. Your player.</strong><br>Open firmware for portable music players.</p>
 <p align="center">
   <a href="https://github.com/0xdoublesharp/gnarlyr/actions/workflows/ci.yml"><img src="https://github.com/0xdoublesharp/gnarlyr/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/0xdoublesharp/gnarlyr/releases"><img src="https://img.shields.io/github/v/release/0xdoublesharp/gnarlyr?include_prereleases&amp;label=release&amp;color=65d6b4" alt="Latest release"></a>
@@ -12,7 +12,7 @@
 </p>
 <p align="center"><a href="https://gnarlyr.com">Website</a> · <a href="https://gnarlyr.com/docs.html">Player guide</a> · <a href="https://github.com/0xdoublesharp/gnarlyr/releases">Downloads</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="#support-gnarlyr">Support</a></p>
 
-Gnarlyr adds Cover Flow, an editable play queue, mixtapes, language packs, and sound controls to the full-size ECHO. The same portable C application runs on the player and in an SDL simulator. An ARM emulator tests the firmware image.
+Gnarlyr adds Cover Flow, an editable play queue, mixtapes, language packs, and sound controls to supported players. The same portable C application runs on the hardware and in an SDL simulator. An ARM emulator tests the firmware image.
 
 <table>
   <tr><td><img src="site/assets/screens/cover-flow.png" alt="Browse albums in Cover Flow" width="480"></td><td><img src="site/assets/screens/now-playing.png" alt="Gnarlyr Now Playing screen" width="480"></td></tr>
@@ -41,15 +41,15 @@ Find Gnarlyr Companion and firmware on [GitHub Releases](https://github.com/0xdo
 
 ### Gnarlyr Companion
 
-Open [Companion 1.0.0-beta.6](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-beta.6) and choose the installer for macOS (Apple Silicon), Windows (x64), or Linux (x86_64). Verify the download against `SHA256SUMS` in the same release. Use [Gnarlyr Companion](https://gnarlyr.com/companion.html) to install or update firmware, copy music, build mixtapes, manage themes and fonts, and install custom language packs.
+Open the [Companion download page](https://gnarlyr.com/companion.html#get) and choose the installer for macOS (Apple Silicon), Windows (x64), or Linux (x86_64). Verify the download against `SHA256SUMS` in the same release. Use [Gnarlyr Companion](https://gnarlyr.com/companion.html) to install or update firmware, copy music, build mixtapes, manage themes and fonts, and install custom language packs.
 
 ### Gnarlyr firmware
 
-Open [firmware v1.0.0-beta.6](https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.0-beta.6). Download `ECHOECHO.img` for a first install or an update. The release also includes matching source and `SHA256SUMS`. Browse theme packs in the [Theme Gallery](https://gnarlyr.com/themes.html). Verify your downloads and follow the [installation guide](https://gnarlyr.com/install.html).
+On Snowsky ECHO, download `ECHOECHO.img` from [Gnarlyr 1.0.0 (Stable)](https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.0) for a first install or update. The release also includes matching source and `SHA256SUMS`. Browse theme packs in the [Theme Gallery](https://gnarlyr.com/themes.html). Verify your downloads and follow the [installation guide](https://gnarlyr.com/install.html).
 
 Choose from seven built-in languages in Settings → Language. You can add custom packs to internal storage with Companion or build your own with the [language-pack builder](https://gnarlyr.com/languages.html).
 
-Gnarlyr supports the full-size ECHO with a 480 × 222 display. See the [download reference](docs/downloads.md) for asset details, and prepare the [recovery procedure for this model](firmware/docs/device-recovery.md) before a first install.
+The 1.1-alpha preview targets Snowsky ECHO, both ECHO MINI storage variants, and Fosi Audio DAP Neo. Check [player availability](https://gnarlyr.com/players.html) and the [recovery guide for your model](https://gnarlyr.com/recovery.html) before installing.
 
 ## Repository map
 

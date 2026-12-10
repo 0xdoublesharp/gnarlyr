@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0d0c19"><meta name="description" content="Explore Cover Flow, gapless playback, editable queues, mixtapes, headphone EQ, audiobook chapters, and trial updates for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo."><meta property="og:title" content="Gnarlyr firmware features"><meta property="og:description" content="Explore Cover Flow, gapless playback, editable queues, mixtapes, headphone EQ, audiobook chapters, and trial updates for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo."><meta property="og:type" content="website"><meta property="og:url" content="https://gnarlyr.com/firmware.html"><link rel="canonical" href="https://gnarlyr.com/firmware.html"><link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="styles.css"><script src="players-config.js" defer></script><script src="site.js" defer></script><title>Gnarlyr features</title>
-<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
+<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://gnarlyr.com/assets/social/features-4acf5f99d91c.png">
@@ -32,9 +32,9 @@
 <nav aria-label="Main navigation"><a href="firmware.html" aria-current="page">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
-    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a></div>
+    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
   </details>
-  <a href="install.html" class="nav-cta">Install</a></nav>
+  <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main"><div class="page-intro wrap">
 <p class="eyebrow">Firmware features
@@ -42,7 +42,7 @@
 <h1 class="page-title">Gnarlyr features
 </h1>
 <p>Browse albums in Cover Flow, edit Up Next, and save sound settings for each pair of headphones.
-</p><p>Screenshots below show the full-size ECHO. Choose your player to check board-specific display, DAC, controls, and setup links—or explore the <a href="docs.html?player=echo-mini">ECHO MINI</a> and <a href="docs.html?player=fosi-neo">Fosi Audio DAP Neo</a> player guides.</p>
+</p><p>Choose your player for its display, audio hardware, controls, and setup guide. Feature screenshots show the interface on ECHO.</p>
 <div class="player-switcher" data-player-switcher role="group" aria-label="Select your player">
   <span class="player-switcher-label">Your player</span>
   <div class="player-switcher-tabs">
@@ -53,17 +53,17 @@
 </div>
 <div class="player-summary" data-player-panel="echo">
   <p><strong>Snowsky ECHO:</strong> 480 × 222 display · dual CS43198 DACs (3.5 mm SE + 4.4 mm balanced) · 3-band hardware EQ &amp; DoP64 · 3.5 mm headset remote · USB power pair · <code>GNARLYR.IMG</code> / <code>ECHOECHO.img</code>.</p>
-  <p class="player-summary-release" data-player-release-summary="echo">Latest: v1.0.0-rc.3 (Release Candidate)</p>
+  <p class="player-summary-release" data-player-release-summary="echo">v1.0.0 (Stable) · 1.1-alpha (Early Preview)</p>
   <div class="route-links"><a class="text-link" href="install.html#echo">Install on ECHO →</a><a class="text-link" href="docs.html?player=echo">ECHO guide →</a><a class="text-link" href="hardware.html?player=echo#specs">ECHO hardware →</a></div>
 </div>
 <div class="player-summary" data-player-panel="echo-mini" hidden>
   <p><strong>Snowsky ECHO MINI (512 MB &amp; 8 GB):</strong> 320 × 170 display · dual CS43131 DACs (3.5 mm SE + 4.4 mm balanced) · software EQ &amp; DSD64-to-PCM · <code>GNRM512.IMG</code> (512 MB) or <code>GNRM8GB.IMG</code> (8 GB).</p>
-  <p class="player-summary-release" data-player-release-summary="echo-mini">Next planned preview: 1.1.0-alpha.1</p>
+  <p class="player-summary-release" data-player-release-summary="echo-mini">1.1-alpha (Early Preview)</p>
   <div class="route-links"><a class="text-link" href="install.html#echo-mini-512">512 MB setup →</a><a class="text-link" href="install.html#echo-mini-8gb">8 GB setup →</a><a class="text-link" href="docs.html?player=echo-mini">ECHO MINI guide →</a></div>
 </div>
 <div class="player-summary" data-player-panel="fosi-neo" hidden>
   <p><strong>Fosi Audio DAP Neo:</strong> 320 × 240 4:3 IPS display · single CS43198 stereo DAC (3.5 mm SE only, no 4.4 mm balanced jack) · front rotary wheel, Center button, Side Vol+/−, and Side Power (no physical Menu/Back buttons; uses wheel chords) · 3-band hardware EQ, 192 kHz wideband filter, DoP64, 3.5 mm inline headset remote, USB power pair · <code>GNRNEO.IMG</code> (<code>DAP Sys</code> → <code>GNR NEO</code>). Verified against stock <code>DP3_V162.IMG</code> &amp; Unicorn emulation; on-device check pending.</p>
-  <p class="player-summary-release" data-player-release-summary="fosi-neo">Next planned preview: 1.1.0-alpha.1</p>
+  <p class="player-summary-release" data-player-release-summary="fosi-neo">1.1-alpha (Early Preview)</p>
   <div class="route-links"><a class="text-link" href="install.html#fosi-neo">DAP Neo setup →</a><a class="text-link" href="docs.html?player=fosi-neo">DAP Neo guide →</a><a class="text-link" href="hardware.html?player=fosi-neo#fosi-neo-hardware">DAP Neo hardware →</a></div>
 </div>
 <div class="feature-facts" aria-label="At a glance"><span><strong>192 kHz</strong> hi-res PCM &amp; USB DAC</span><span><strong>32</strong> saved mixtapes</span><span><strong>10-band</strong> custom EQ</span><span><strong>4</strong> headphone profiles</span></div>
@@ -284,7 +284,7 @@
 </section></div></div>
 </main>
 <footer class="wrap">
-<nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html" aria-current="page">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
+<nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html" aria-current="page">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
 <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
 <div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
 <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>

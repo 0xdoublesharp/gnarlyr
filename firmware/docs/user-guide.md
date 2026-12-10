@@ -1,22 +1,21 @@
 # Gnarlyr user guide
 
-Use this guide to install Gnarlyr, copy music, and set up playback on the full-size SNOWSKY ECHO. Gnarlyr is independent firmware for this player. SNOWSKY, FiiO, and ECHO belong to their respective owners.
+Use this guide to set up music and playback in Gnarlyr. The installation steps and button labels below describe Snowsky ECHO. Use the [player-specific guide](https://gnarlyr.com/docs.html) for your model’s controls.
 
-Gnarlyr 1.0.0 is available as a series of public beta prereleases. See [known issues](known-issues.md) for checks completed on the player and those still pending.
-
-Gnarlyr comes with no warranty. Prepare the [maskrom recovery procedure](device-recovery.md) before installing. [Firmware license](../LICENSE).
+Gnarlyr comes with no warranty. Find the [recovery instructions for your model](https://gnarlyr.com/recovery.html) before installing. See [known issues](known-issues.md) and the [firmware license](../LICENSE).
 
 ## Which players
 
-- **Snowsky Echo (full size, 480 × 222 screen): the player this guide covers.** This project has the 4 GB model. Podium's author reports that Podium, which Gnarlyr is built on, also runs on the 8 GB model; this project has not tried one. FiiO's update file for this player is called `ECHOVnnn.IMG` (V2.0.0 is `ECHOV200.IMG`).
-- **Echo Mini: not released yet.** The 512 MB and 8 GB models each have their own Gnarlyr build; this project hasn't installed either on a Mini. Keep FiiO's firmware on a Mini until a Gnarlyr release lists its model. The ECHO build doesn't install Echo Mini images.
+- **Snowsky ECHO.** Use Gnarlyr 1.0.0 (Stable) for the 480 × 222 model. On-device testing used a 4 GB unit. FiiO names its stock update files `ECHOVnnn.IMG`.
+- **Snowsky ECHO MINI.** The 1.1-alpha preview has separate builds for [512 MB SD NAND](echo-mini-512.md) and [8 GB eMMC](echo-mini-unicorn.md). Check your built-in storage before choosing an image.
+- **Fosi Audio DAP Neo.** The [1.1-alpha preview target](fosi-dap-neo.md) uses a rotary wheel and its own images. Low-level recovery is a maintainer preview with physical verification pending.
 
 ## Before you install
 
 1. Copy anything you want to keep off the player's internal storage.
 2. Charge the battery.
 
-## Install
+## Install on ECHO
 
 1. Download `ECHOECHO.img` from [Gnarlyr Releases](https://github.com/0xdoublesharp/gnarlyr/releases) and check its SHA-256 against `SHA256SUMS` from the same release. If you're building from source, use the [source build instructions](device-install.md#first-install-copy-one-file).
 2. Connect the player, choose USB storage if asked, and copy `ECHOECHO.img` to the top level of its internal drive, outside any folders. Keep the downloaded filename.
@@ -27,7 +26,7 @@ Gnarlyr comes with no warranty. Prepare the [maskrom recovery procedure](device-
 
 If Updating appears briefly and the player returns to FiiO, follow [first-install troubleshooting](device-install.md#briefly-shows-updating-then-returns-to-fiio).
 
-Once Gnarlyr starts, copy music over USB or use the [desktop companion](https://gnarlyr.com/companion.html) to review music copies, supported settings, languages, and updates. Gnarlyr Companion offers **Find my Echo** to detect the player's drives and supports verified in-app eject on macOS. You can also select and eject the drives manually. For later firmware versions, follow [Updating Gnarlyr](#updating-gnarlyr).
+Once Gnarlyr starts, copy music over USB or use the [desktop companion](https://gnarlyr.com/companion.html) to review music copies, supported settings, languages, and updates. Gnarlyr Companion offers **Find my ECHO** to detect the player's drives and supports verified in-app eject on macOS. You can also select and eject the drives manually. For later firmware versions, follow [Updating Gnarlyr](#updating-gnarlyr).
 
 On the first start with a microSD card in the player, Gnarlyr builds its library. You can browse and play as soon as it says "Library: N tracks". Album covers build automatically on the dark charge screen, in standby, or after a 35-second pause (or on demand from **Settings → Library → Build album covers**): they appear one album at a time, a press of any key or starting a song pauses background work, and they carry on the next time the player sits idle, also after a restart. Albums without their cover yet show their initials. Wait for the library to finish before you plug the player into a computer.
 
@@ -593,7 +592,7 @@ Copy FiiO's file to the player, the same way you installed Gnarlyr. Maskrom is f
 
 **Through the updater**
 
-1. Download FiiO's firmware for the Echo and unzip it: [ECHO V3.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip), which FiiO's download page lists first, holds `ECHOV300.IMG`, and [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) holds `ECHOV200.IMG`. Either one works.
+1. Download FiiO's firmware for the ECHO and unzip it: [ECHO V3.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip), which FiiO's download page lists first, holds `ECHOV300.IMG`, and [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) holds `ECHOV200.IMG`. Either one works.
 2. Delete any `GNARLYR.IMG` or `ECHOECHO.IMG` from internal storage if it's still there; the updater picks those before FiiO's file.
 3. Copy FiiO's image to the top level of internal storage, unchanged: `ECHOV300.IMG` is a 38,797,316-byte file, `ECHOV200.IMG` a 39,845,892-byte file. Copy only one of them.
 4. Eject both drives. The player checks the file (this takes a while) and shows "Installing FiiO firmware", then "FiiO firmware installed".

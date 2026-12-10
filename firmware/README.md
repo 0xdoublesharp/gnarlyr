@@ -1,12 +1,12 @@
 # Gnarlyr
 
-Gnarlyr replaces FiiO's firmware on the full-size SNOWSKY ECHO (480 × 222 display). It is an independent project. SNOWSKY, FiiO, and ECHO belong to their respective owners.
+Gnarlyr is independent firmware for portable music players. The shared application runs in the desktop simulator and on each supported board profile.
 
-Version 1.0.0 is in development. The [known issues](docs/known-issues.md) record checks on the owner's 4 GB ECHO and the checks still needed for release.
+Gnarlyr 1.0.0 (Stable) is available for Snowsky ECHO. The 1.1-alpha preview adds targets for [ECHO MINI 512 MB](docs/echo-mini-512.md), [ECHO MINI 8 GB](docs/echo-mini-unicorn.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md). Check the [player guide](https://gnarlyr.com/players.html) for build availability and [known issues](docs/known-issues.md) for verification on the 4 GB ECHO.
 
 ## Where it comes from
 
-Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, open-source firmware for this player by another author. Podium is a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod), the firmware for the Echo Mini. The interface, the library, playback, the updater, the Echo port and the equalizer are their authors' work. [`UPSTREAM.md`](UPSTREAM.md) records the exact starting point and what has been ported since; [`CREDITS.md`](CREDITS.md) lists everyone whose work is used.
+Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, open-source firmware for this player by another author. Podium is a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod), the firmware for the ECHO MINI. The interface, the library, playback, the updater, the ECHO port and the equalizer are their authors' work. [`UPSTREAM.md`](UPSTREAM.md) records the exact starting point and what has been ported since; [`CREDITS.md`](CREDITS.md) lists everyone whose work is used.
 
 ## Firmware at a glance
 

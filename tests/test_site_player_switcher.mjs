@@ -537,17 +537,18 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
     },
   });
 
-  // Before GitHub refresh: static players-config.js fallback shows ECHO RC + upcoming 1.1.0-alpha.1 for MINI/DAP Neo
+  // The offline fallback shows ECHO Stable and the upcoming multi-player preview.
   const initialEcho = window[releasesApiName].get('echo');
   const initialNeo = window[releasesApiName].get('fosi-neo');
-  assert.equal(initialEcho.primary.tag, 'v1.0.0-rc.3');
-  assert.equal(initialEcho.primary.channel, 'rc');
+  assert.equal(initialEcho.primary.tag, 'v1.0.0');
+  assert.equal(initialEcho.primary.channel, 'stable');
   assert.equal(initialEcho.primary.stockInstallAssetName, 'ECHOECHO.img');
   assert.equal(initialEcho.preview, null);
   assert.equal(initialNeo.status, 'upcoming');
   assert.equal(initialNeo.upcoming.targetVersion, '1.1.0-alpha.1');
-  assert.equal(echoPreviewBox.hidden, true);
-  assert.match(neoSummary.textContent, /1\.1\.0-alpha\.1/);
+  assert.equal(echoPreviewBox.hidden, false);
+  assert.match(echoPreviewBox.collectText(), /1\.1-alpha \(Early Preview\)/);
+  assert.match(neoSummary.textContent, /1\.1-alpha \(Early Preview\)/);
 
   // Refresh from mocked GitHub Releases API
   await window[releasesApiName].refresh({
@@ -580,7 +581,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(mini512Rel.primary.assetName, mini512Image);
   assert.equal(mini512Rel.primary.stockInstallAssetName, mini512StockImage);
   assert.equal(mini512Rel.preview, null);
-  assert.match(mini512Badges.collectText(), /v1\.1\.0-alpha\.1 · Alpha/);
+  assert.match(mini512Badges.collectText(), /v1\.1\.0-alpha\.1 · Early Preview/);
   assert.ok(mini512Box.collectText().includes(`First install (${mini512StockImage})`));
 
   const mini8gbRel = window[releasesApiName].get('echo-mini-8gb');
@@ -594,10 +595,10 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(neoRel.primary.assetName, neoImage);
   assert.equal(neoRel.primary.stockInstallAssetName, neoStockImage);
   assert.equal(neoRel.primary.checksumUrl, `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS`);
-  assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1 · Alpha/);
+  assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1 · Early Preview/);
   assert.ok(neoBox.collectText().includes(`First install (${neoStockImage})`));
   assert.ok(neoBox.collectText().includes(`Download ${neoImage}`));
-  assert.equal(neoSummary.textContent, 'Latest: v1.1.0-alpha.1 (Alpha)');
+  assert.equal(neoSummary.textContent, 'Latest: v1.1.0-alpha.1 (Early Preview)');
 });
 
 test('untrusted external download URLs from GitHub API responses are rejected and replaced with canonical GitHub URLs', async () => {
@@ -1416,7 +1417,7 @@ test('install guide checksum steps and verify block track per-asset .sha256, SHA
   assert.equal(neoUpdateChecksum.hidden, true);
 });
 
-test('stock-only release does not displace an older usable Gnarlyr update (and vice versa) for Mini and Neo', async () => {
+test('stock-only release does not displace an older usable firmware update (and vice versa) for Mini and Neo', async () => {
   let mini512Box;
   let neoBox;
   let neoFirstChecksum;
@@ -1468,7 +1469,7 @@ test('stock-only release does not displace an older usable Gnarlyr update (and v
   const mini8gb = window[releasesApiName].get('echo-mini-8gb');
   const neo = window[releasesApiName].get('fosi-neo');
 
-  // Usable Gnarlyr updates from v1.1.0 are NOT displaced by stock-only v1.1.1
+  // Usable firmware updates from v1.1.0 are NOT displaced by stock-only v1.1.1
   assert.equal(mini512.update.primary.tag, 'v1.1.0');
   assert.equal(mini512.update.primary.assetName, mini512Image);
   assert.equal(mini512.firstInstall.primary.tag, 'v1.1.1');
@@ -1515,7 +1516,7 @@ test('stock-only release does not displace an older usable Gnarlyr update (and v
   assert.equal(neoFirstChecksum.hidden, false);
   assert.equal(neoUpdateChecksum.hidden, true);
 
-  // Stock-only release with NO Gnarlyr update anywhere never puts stock image in update slot
+  // Stock-only release with no firmware update anywhere never puts stock image in update slot
   await window[releasesApiName].refresh({ releases: [newerStockOnly] });
   const neoStockOnly = window[releasesApiName].get('fosi-neo');
   assert.equal(neoStockOnly.update.primary, null);
@@ -1690,7 +1691,7 @@ test('partial live GitHub feed verifies pinned first-install tag directly instea
         ok: true,
         json: async () => ({
           tag_name: pinnedTag,
-          prerelease: true,
+          prerelease: false,
           draft: false,
           html_url: `${repoReleases}/tag/${pinnedTag}`,
           assets: [
@@ -1732,7 +1733,7 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   const { window: winA } = bootSite({ href: `${siteOrigin}/install.html`, buildDom() {} });
   await winA[releasesApiName].refresh({
     force: true,
-    apiUrl: 'https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=1',
+    apiUrl: `https://api.github.com/repos/0x${maker}/${brand}/releases?per_page=1`,
     fetch: async (url) => {
       urlsA.push(url);
       if (url.includes('page=2')) {
@@ -1783,7 +1784,7 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   const pinnedTag = winB[releasesApiName].get('echo').primary.tag;
   await winB[releasesApiName].refresh({
     force: true,
-    apiUrl: 'https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=100',
+    apiUrl: `https://api.github.com/repos/0x${maker}/${brand}/releases?per_page=100`,
     fetch: async (url) => {
       urlsB.push(url);
       if (url.includes(`/tags/${encodeURIComponent(pinnedTag)}`)) {

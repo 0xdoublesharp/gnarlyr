@@ -61,7 +61,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "dac": "Dual CS43198 · 3.5 mm SE & 4.4 mm balanced",
       "controls": "5-button SARADC Ch 1 ladder + Power + 3.5 mm remote",
       "status": "supported",
-      "releaseTrack": "rc",
+      "releaseTrack": "stable",
       "routes": {
         "install": "install.html#echo",
         "docs": "docs.html?player=echo",
@@ -149,16 +149,21 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       ],
       "releases": {
         "stable": {
-          "tag": "v1.0.0-rc.3",
-          "channel": "rc",
+          "tag": "v1.0.0",
+          "channel": "stable",
           "assetName": "ECHOECHO.img",
           "stockInstallAssetName": "ECHOECHO.img",
           "checksumName": "SHA256SUMS",
-          "sha256": null
+          "sha256": "458473206f95d5fe421d074484f5b223923fe4b09b89e7246252ea072fe81637"
         },
         "prerelease": null
       },
-      "upcoming": null
+      "upcoming": {
+        "targetVersion": "1.1.0-alpha.1",
+        "channel": "alpha",
+        "label": "1.1-alpha (Early Preview)",
+        "summary": "The multi-player preview is available to build from source. Published downloads will appear here when available."
+      }
     },
     "echo-mini-512": {
       "id": "echo-mini-512",
@@ -188,8 +193,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "Next: 1.1.0-alpha.1",
-        "summary": "No published release yet. Builds from source today; queued for the 1.1.0-alpha.1 preview release."
+        "label": "1.1-alpha (Early Preview)",
+        "summary": "The preview is available to build from source. Published downloads will appear here when available."
       }
     },
     "echo-mini-8gb": {
@@ -220,8 +225,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "Next: 1.1.0-alpha.1",
-        "summary": "No published release yet. Builds from source today; queued for the 1.1.0-alpha.1 preview release."
+        "label": "1.1-alpha (Early Preview)",
+        "summary": "The preview is available to build from source. Published downloads will appear here when available."
       }
     },
     "fosi-neo": {
@@ -250,8 +255,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "Next: 1.1.0-alpha.1",
-        "summary": "No published release yet. Verified against DP3_V162.IMG and Unicorn emulation; physical hardware check pending for 1.1.0-alpha.1."
+        "label": "1.1-alpha (Early Preview)",
+        "summary": "The preview is available to build from source. Firmware checks cover stock image analysis and emulation. On-device verification is pending."
       }
     }
   }

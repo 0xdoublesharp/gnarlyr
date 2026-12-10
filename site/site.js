@@ -104,8 +104,8 @@
           stockAssetPatterns: ['^ECHOECHO\\.img$'],
           releases: {
             stable: {
-              tag: 'v1.0.0-rc.3',
-              channel: 'rc',
+              tag: 'v1.0.0',
+              channel: 'stable',
               assetName: 'ECHOECHO.img',
               stockInstallAssetName: 'ECHOECHO.img',
               checksumName: 'SHA256SUMS',
@@ -264,7 +264,7 @@
       stable: 'Stable',
       rc: 'Release Candidate',
       beta: 'Beta',
-      alpha: 'Alpha',
+      alpha: 'Early Preview',
       preview: 'Preview',
     };
 
@@ -719,7 +719,9 @@
         latest,
         update: updateTrack,
         firstInstall: firstInstallTrack,
-        upcoming: targetConfig.upcoming || null,
+        upcoming: targetConfig.upcoming && (!primary
+          || compareSemver(`v${targetConfig.upcoming.targetVersion}`, latest.tag) > 0)
+          ? targetConfig.upcoming : null,
       };
     }
 
@@ -775,6 +777,11 @@
               'data-release-channel': info.preview.channel,
             }, `Preview ${info.preview.tag}`),
           );
+        } else if (info.upcoming) {
+          container.append(createEl('span', {
+            class: 'release-badge release-badge--upcoming',
+            'data-release-channel': 'upcoming',
+          }, info.upcoming.label));
         }
       } else {
         const label = info.upcoming?.label || 'Source build';
@@ -792,10 +799,8 @@
       if (!profile) return '';
       const infos = (profile.targets || []).map((id) => resolvedReleases[id]).filter(Boolean);
       const available = infos.filter((info) => info.primary);
-      if (!available.length) {
-        const nextVersion = infos.find((info) => info.upcoming?.targetVersion)?.upcoming.targetVersion;
-        return nextVersion ? `Next planned preview: ${nextVersion}` : 'Source build available';
-      }
+      const upcoming = infos.find((info) => info.upcoming)?.upcoming;
+      if (!available.length) return upcoming?.label || 'Source build available';
       const bestPrimary = available
         .map((info) => info.primary)
         .sort((a, b) => compareSemver(b.parsed || b.tag, a.parsed || a.tag))[0];
@@ -804,7 +809,8 @@
         .filter(Boolean)
         .sort((a, b) => compareSemver(b.parsed || b.tag, a.parsed || a.tag))[0];
       let summary = `Latest: ${bestPrimary.tag} (${bestPrimary.channelLabel})`;
-      if (bestPreview) summary += ` · Preview: ${bestPreview.tag} (${bestPreview.channelLabel})`;
+      if (bestPreview) summary += ` · ${bestPreview.tag} (${bestPreview.channelLabel})`;
+      else if (upcoming) summary += ` · ${upcoming.label}`;
       return summary;
     }
 
@@ -907,8 +913,16 @@
       const firstPreview = info?.firstInstall?.preview || null;
       const anchor = updatePreview || firstPreview;
       if (!anchor) {
-        box.hidden = true;
+        const upcoming = info?.primary && info.upcoming;
+        box.hidden = !upcoming;
         clearChildren(box);
+        if (upcoming) {
+          box.append(
+            createEl('h3', {}, `${targetConfig.shortName} · ${upcoming.label}`),
+            createEl('p', {}, upcoming.summary),
+            createEl('a', { class: 'text-link', href: 'build.html' }, 'Build from source →'),
+          );
+        }
         return;
       }
       box.hidden = false;
@@ -2299,6 +2313,54 @@
         dialogLink.setAttribute('aria-label', img.alt || 'Open image');
         dialog.showModal();
       });
+    }
+
+    const changelogBar = document.querySelector('[data-changelog-filters]');
+    if (changelogBar) {
+      const buttons = Array.from(changelogBar.querySelectorAll('[data-changelog-filter]'));
+      const entries = Array.from(document.querySelectorAll('[data-changelog-kind]'));
+      const tocItems = Array.from(document.querySelectorAll('[data-changelog-toc]'));
+      const status = document.querySelector('[data-changelog-status]');
+      const valid = new Set(buttons.map((button) => button.dataset.changelogFilter));
+      const applyFilter = (kind, syncUrl) => {
+        const active = valid.has(kind) ? kind : 'all';
+        let shown = 0;
+        entries.forEach((entry) => {
+          const visible = active === 'all' || entry.dataset.changelogKind === active;
+          entry.hidden = !visible;
+          if (visible) shown += 1;
+        });
+        tocItems.forEach((item) => {
+          item.hidden = active !== 'all' && item.dataset.changelogToc !== active;
+        });
+        buttons.forEach((button) => {
+          button.setAttribute('aria-pressed', button.dataset.changelogFilter === active ? 'true' : 'false');
+        });
+        if (status) {
+          const label = active === 'firmware' ? 'firmware' : active === 'companion' ? 'Companion' : 'total';
+          status.textContent = `${shown} ${label} releases`;
+        }
+        if (syncUrl && history.replaceState) {
+          const url = new URL(location.href);
+          if (active === 'all') url.searchParams.delete('product');
+          else url.searchParams.set('product', active);
+          history.replaceState(null, '', url);
+        }
+      };
+      buttons.forEach((button) => {
+        button.addEventListener('click', () => applyFilter(button.dataset.changelogFilter, true));
+      });
+      const initial = new URLSearchParams(location.search).get('product') || 'all';
+      applyFilter(initial, false);
+      const revealHash = () => {
+        if (!location.hash) return;
+        let id;
+        try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+        const target = document.getElementById(id);
+        if (target && target.hidden) applyFilter('all', false);
+      };
+      window.addEventListener('hashchange', revealHash);
+      revealHash();
     }
 
     revealLinkedHelp();

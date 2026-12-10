@@ -16,7 +16,7 @@
   <script src="site.js" defer></script>
   <script type="module" src="studio/gallery.js"></script>
   <title>Themes for Gnarlyr</title>
-  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
+  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
@@ -41,9 +41,9 @@
   <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html" aria-current="page">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
-    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a></div>
+    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
   </details>
-  <a href="install.html" class="nav-cta">Install</a></nav>
+  <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main">
   <div class="page-intro wrap">
@@ -487,13 +487,13 @@
 
         <h3>Option A · Gnarlyr Companion (desktop)</h3>
         <figure class="desktop-figure">
-          <a class="desktop-shot" href="assets/companion/themes.png" aria-label="Open Gnarlyr Companion Themes workspace at full size"><img src="assets/companion/themes.png" width="1280" height="900" loading="lazy" decoding="async" alt="Gnarlyr Companion previewing Pocket Scope with an Echo screen preview and artwork slots"></a>
+          <a class="desktop-shot" href="assets/companion/themes.png" aria-label="Open Gnarlyr Companion Themes workspace at full size"><img src="assets/companion/themes.png" width="1280" height="900" loading="lazy" decoding="async" alt="Gnarlyr Companion previewing Pocket Scope with an player screen preview and artwork slots"></a>
           <figcaption>Gnarlyr Companion previewing Pocket Scope offline · select image to enlarge</figcaption>
         </figure>
         <ol class="sequence">
           <li><strong>Build from source.</strong> Open <strong>Themes → Build from source</strong>, choose your theme folder, and pick where to save the <code>.gtheme</code> pack.</li>
-          <li><strong>Inspect offline.</strong> Companion validates format v2 rules, flags low-contrast palette pairs or Now Playing codec errors, renders a live Echo screen preview, and lets you inspect every compiled RGB565 artwork slot and palette swatch.</li>
-          <li><strong>Install directly.</strong> Connect your ECHO in USB storage mode, choose <strong>Find my Echo → Review install → Install pack</strong>, then choose <strong>Eject Echo</strong>.</li>
+          <li><strong>Inspect offline.</strong> Companion validates format v2 rules, flags low-contrast palette pairs or Now Playing codec errors, renders a live player screen preview, and lets you inspect every compiled RGB565 artwork slot and palette swatch.</li>
+          <li><strong>Install directly.</strong> Connect your player in USB storage mode. In Companion, select the player, review the install, and install the pack. Then eject the player.</li>
         </ol>
 
         <h3>Option B · Command line (from source)</h3>
@@ -536,7 +536,7 @@
   </div>
 </main>
 <footer class="wrap">
-  <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html" aria-current="page">Themes</a><a href="languages.html">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
+  <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html" aria-current="page">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
   <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
   <div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
   <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>

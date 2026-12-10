@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0c19">
-  <meta name="description" content="Translate the full-size ECHO&#x27;s menus, check an existing pack, and install it over USB. Your files stay in your browser.">
+  <meta name="description" content="Translate your player’s menus, check an existing pack, and install it over USB. Your files stay in your browser.">
   <meta property="og:title" content="Build or check a Gnarlyr language pack">
-  <meta property="og:description" content="Translate the full-size ECHO&#x27;s menus, check an existing pack, and install it over USB. Your files stay in your browser.">
+  <meta property="og:description" content="Translate your player’s menus, check an existing pack, and install it over USB. Your files stay in your browser.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gnarlyr.com/languages.html">
   <link rel="canonical" href="https://gnarlyr.com/languages.html">
@@ -14,10 +14,11 @@
   <link rel="stylesheet" href="styles.css">
   <script src="players-config.js" defer></script>
   <script src="site.js" defer></script>
+  <script src="language-catalog-stable.js" defer></script>
   <script src="language-catalog.js" defer></script>
   <script src="language-packs.js" defer></script>
   <title>Languages — Gnarlyr</title>
-<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
+<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://gnarlyr.com/assets/social/languages-d3ff0ee1f4dd.png">
@@ -28,7 +29,7 @@
 <meta property="og:image:alt" content="Translate your ECHO. The Gnarlyr Home screen in Spanish.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Build or check a Gnarlyr language pack">
-<meta name="twitter:description" content="Translate the full-size ECHO&#x27;s menus, check an existing pack, and install it over USB. Your files stay in your browser.">
+<meta name="twitter:description" content="Translate your player’s menus, check an existing pack, and install it over USB. Your files stay in your browser.">
 <meta name="twitter:image" content="https://gnarlyr.com/assets/social/languages-d3ff0ee1f4dd.png">
 <meta name="twitter:image:alt" content="Translate your ECHO. The Gnarlyr Home screen in Spanish.">
 </head>
@@ -42,16 +43,64 @@
   <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
-    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a></div>
+    <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
   </details>
-  <a href="install.html" class="nav-cta">Install</a></nav>
+  <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main">
   <div class="page-intro wrap">
     <h1 class="page-title" id="official-packs">Seven languages built into Gnarlyr</h1>
     <p>On your player, open Settings → Language and choose English, Deutsch, Español, Français, 日本語, Português, or 简体中文. All seven are ready to use without extra downloads or fonts.</p>
+    <div class="actions">
+      <a class="button" href="#download-packs">Download v1.0.0 packs ↓</a>
+      <a class="button language-secondary" href="#build-title">Build a custom pack ↓</a>
+    </div>
   </div>
+  <section class="doc-section wrap language-downloads" id="download-packs" aria-labelledby="download-packs-title">
+    <p class="eyebrow">Firmware v1.0.0 · downloadable .pack files</p>
+    <h2 id="download-packs-title">Download additional language packs</h2>
+    <p class="intro">These downloads match Gnarlyr 1.0.0 (Stable) for ECHO. Copy a <code>.pack</code> file into <code>/.gnarlyr/lang/</code> on internal storage, or install it directly in <a href="companion.html#languages">Gnarlyr Companion</a>. Verify downloads against <a href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/SHA256SUMS">SHA256SUMS ↓</a>.</p>
+    <div class="download-grid">
+      <article class="download-card">
+        <p class="eyebrow">Built-in fonts · ready to copy</p>
+        <h3>Works with no extra font file</h3>
+        <p>Copy the <code>.pack</code> file into <code>/.gnarlyr/lang/</code> on internal storage, eject, and pick the language in <strong>Settings → Language</strong>.</p>
+        <div class="download-actions language-pack-grid">
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/id.pack">Bahasa Indonesia (id) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/it.pack">Italiano (it) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/nl.pack">Nederlands (nl) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/ru.pack">Русский (ru) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/sw.pack">Kiswahili (sw) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/uk.pack">Українська (uk) ↓</a>
+        </div>
+      </article>
+      <article class="download-card">
+        <p class="eyebrow">Requires extra.font</p>
+        <h3>Install with Companion Extra fonts</h3>
+        <p>Copy the <code>.pack</code> file into <code>/.gnarlyr/lang/</code>, then install <code>extra.font</code> from <strong>Extra fonts</strong> in <a href="companion.html#languages">Gnarlyr Companion</a> (or run <code>echo_sync.py</code>).</p>
+        <div class="download-actions language-pack-grid">
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/ko.pack">한국어 (ko) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/zh-TW.pack">繁體中文 (zh-TW) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/pl.pack">Polski (pl) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/tr.pack">Türkçe (tr) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/vi.pack">Tiếng Việt (vi) ↓</a>
+          <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.0/th.pack">ไทย (th) ↓</a>
+        </div>
+      </article>
+    </div>
+    <p>Looking for the seven built-in packs or the template catalog? All packs are attached to the <a href="https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.0">Gnarlyr v1.0.0 GitHub release ↗</a>.</p>
+  </section>
   <noscript><p class="wrap callout">Turn on JavaScript to build and check packs here. You can also build them from the source checkout with the <a href="build.html">developer tools</a>.</p></noscript>
+  <div class="wrap">
+    <div class="language-field language-firmware">
+      <label for="language-firmware">Firmware version for the builder and pack checker</label>
+      <select id="language-firmware" aria-describedby="language-firmware-help">
+        <option value="stable">1.0.0 (Stable)</option>
+        <option value="preview">1.1-alpha (Early Preview)</option>
+      </select>
+      <p id="language-firmware-help">Choose the version shown in Settings → About on your player.</p>
+    </div>
+  </div>
   <div class="language-tools wrap">
     <section class="language-panel" aria-labelledby="build-title">
       <h2 id="build-title">Build a language pack</h2>
@@ -93,6 +142,7 @@
         </div>
       </form>
     </section>
+
     <div class="language-side">
       <section class="language-panel" aria-labelledby="check-title">
         <h2 id="check-title">Check an existing pack</h2>
@@ -118,7 +168,7 @@
   <section class="doc-section wrap language-install" id="install-pack" aria-labelledby="install-title">
     <h2 id="install-title">Install a custom language pack</h2>
     <ol class="sequence">
-      <li><strong>Connect to the computer.</strong> Plug in the ECHO and choose Connect to computer (or Home → USB mode → Connect to computer).</li>
+      <li><strong>Connect to the computer.</strong> Plug in your player and choose Connect to computer (or Home → USB mode → Connect to computer).</li>
       <li><strong>Choose the drive.</strong> Use <code>/.gnarlyr/lang/</code> on internal storage.</li>
       <li><strong>Copy the pack.</strong> Create the folder if needed, then copy the <code>.pack</code> file into it. Keep its filename and save a copy of your translation text on your computer.</li>
       <li><strong>Safely eject the player's drives.</strong> Wait for the USB mode chooser, then select Charge &amp; play. There is no need to unplug or restart.</li>
@@ -129,7 +179,7 @@
 </main>
 
 <footer class="wrap">
-  <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html" aria-current="page">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
+  <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html" aria-current="page">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
   <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
 <div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
 <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>
