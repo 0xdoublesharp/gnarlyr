@@ -2,7 +2,7 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-10
 
 - **4.4 mm volume and gain.** The 4.4 mm jack is now 5 dB louder at the same volume number, so turn the volume down before your first listen on it. The same goes for 3.5 mm if **Output** was set to 4.4 mm. Safe start volume and headphone ceilings also allow 5 dB more. Switching gain now keeps the loudness about the same in both directions: the music and USB DAC volumes go down when the gain goes up, and come back up when it goes down. The USB DAC menu shows the new volume right away.
 - **Parametric EQ and Sound shaping level.** Music now plays about as loud as the sound allows without clipping. Earlier builds lowered it much more than needed when several filters were on, and were silent at 176.4 and 192 kHz. A typical AutoEQ profile is about 5 dB louder at 44.1 kHz at the same volume number and some are far more, so turn the volume down before your first listen.
@@ -62,6 +62,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 - **Long title layout and Thai / combining-mark rendering.** Centered two-line Home captions, cleaner long-title truncation, combining-mark positioning and cluster-safe wrapping for NFD accents and Thai, plus pinned Noto Sans Thai support in `recipe.json`.
 - **Waking a timed-out screen with Standby enabled.** Tapping Power after the screen timeout turns the display back on without entering Standby or stopping playback; tapping Power while the screen is lit enters Standby as before. [#128](https://github.com/0xdoublesharp/gnarlyr/issues/128)
 - **Portrait, flipped volume buttons with the screen off.** In **Portrait, flipped**, the volume buttons keep the same up/down direction with the screen on or off instead of reversing when the display turns off. [#126](https://github.com/0xdoublesharp/gnarlyr/issues/126)
+- **Run from USB power and Battery care (80%).** **Run from USB power** now cuts charging (`0/0`) and cycles brief slow-trickle holds (`1/0`) to keep the battery near its connected level (between ~20% and ~92%) instead of creeping to 100%, **Battery care (80%)** cuts to `0/0` at 80% and holds between ~75–80%, and **Settings → About → Battery** shows live millivolts alongside the state. [#125](https://github.com/0xdoublesharp/gnarlyr/issues/125)
 
 ## [1.0.0-rc.3] - 2026-12-08
 
@@ -225,6 +226,10 @@ Alpha for end-to-end Companion testing. See the [alpha.2 release notes].
 
 - Published the first alpha for testing Companion’s first-install and update workflows on the full-size ECHO. The release included both firmware images, matching source, and checksums.
 
+[1.0.0]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.3...v1.0.0
+[1.0.0-rc.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.2...v1.0.0-rc.3
+[1.0.0-rc.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.1...v1.0.0-rc.2
+[1.0.0-rc.1]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.6...v1.0.0-rc.1
 [1.0.0-beta.6]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.5...v1.0.0-beta.6
 [1.0.0-beta.5]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.4...v1.0.0-beta.5
 [1.0.0-beta.4]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-beta.3...v1.0.0-beta.4
