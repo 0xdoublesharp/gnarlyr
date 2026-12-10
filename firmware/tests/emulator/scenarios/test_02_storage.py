@@ -1,3 +1,4 @@
+import json
 import sys
 import struct
 from pathlib import Path
@@ -114,8 +115,9 @@ class EchoImageTest(EchoImageHarness):
         deadline = self.session_module.FRAME_LIMIT_MS
         while self.recorded_version(session) is None and machine.milliseconds() < deadline:
             machine.run(until_ms=machine.milliseconds() + SCAN_RECORD_POLL_MS)
+        version = json.loads((PROJECT / "identity.json").read_text())["version"]
         build_tag = self.image[0x30:0x38].rstrip(b"\0").decode("ascii")
-        self.assertEqual(self.recorded_version(session), "1.0.0-" + build_tag)
+        self.assertEqual(self.recorded_version(session), f"{version}-{build_tag}")
         self.assertGreaterEqual(self.recorded_entries(session), 1)
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()
                           if call["module"] == number], [(number, True)])

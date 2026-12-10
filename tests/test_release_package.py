@@ -231,8 +231,11 @@ class NotesTests(unittest.TestCase):
     def test_the_repository_notes_have_a_section_for_each_listed_release(self):
         headings = [line[3:].split()[0] for line in release.NOTES.read_text().splitlines()
                     if line.startswith("## ") and line[3:4].isdigit()]
+        self.assertIn(VERSION, headings)
+        self.assertTrue(release.notes("v" + VERSION).strip(), VERSION)
         for heading in headings:
-            self.assertTrue(release.notes("v" + heading).strip(), heading)
+            base = heading.split("-", 1)[0]
+            self.assertTrue(release.notes("v" + heading, version=base).strip(), heading)
 
 
 if __name__ == "__main__":

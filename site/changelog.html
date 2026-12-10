@@ -67,6 +67,8 @@
       <nav class="contents" aria-label="On this page">
         <p class="eyebrow">Releases</p>
         <ol>
+          <li data-changelog-toc="firmware"><a href="#firmware-1-0-1">Firmware 1.0.1</a></li>
+          <li data-changelog-toc="companion"><a href="#companion-1-0-1">Companion 1.0.1</a></li>
           <li data-changelog-toc="firmware"><a href="#firmware-1-0-0">Firmware 1.0.0</a></li>
           <li data-changelog-toc="companion"><a href="#companion-1-0-0-rc-3">Companion 1.0.0-rc.3</a></li>
           <li data-changelog-toc="firmware"><a href="#firmware-1-0-0-rc-3">Firmware 1.0.0-rc.3</a></li>
@@ -81,10 +83,46 @@
       </nav>
 
       <div>
-        <section class="doc-section changelog-entry" id="firmware-1-0-0" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-0-title">
+        <section class="doc-section changelog-entry" id="firmware-1-0-1" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-1-title">
           <div class="changelog-meta">
             <span class="changelog-badge changelog-badge--firmware">Firmware</span>
             <span class="changelog-channel changelog-channel--latest">Latest</span>
+            <time datetime="2026-12-10">2026-12-10</time>
+          </div>
+          <h2 id="firmware-1-0-1-title">Gnarlyr Firmware 1.0.1</h2>
+          <p class="intro">Patch release improving custom theme UI responsiveness and expanding downloadable language pack coverage to 18 non-English languages.</p>
+          <ul class="detail-list">
+            <li><strong>Faster custom theme UI rendering.</strong> Horizontally repeating list tiles now decode once per scanline instead of re-decoding on every tile wrap, row-offset read batches double to 64 rows with vertical tile reuse (cutting cached tiled redraws from ~30 flash reads to 2), custom icons no longer evict the active screen’s background cache, and per-draw 4.9 KB stack zero-fill is removed.</li>
+            <li><strong>12 new downloadable language packs and translation fixes.</strong> Adds downloadable <code>.pack</code> files for Indonesian, Italian, Dutch, Russian, Swahili, Ukrainian, Korean, Traditional Chinese, Polish, Turkish, Vietnamese, and Thai, plus wording, fit, and safety-warning fixes across all 18 non-English languages (including the 6 built-in translations).</li>
+          </ul>
+          <div class="download-meta">
+            <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.1">GitHub release &amp; checksums ↗</a>
+            <a class="text-link" href="install.html#get">Install Firmware 1.0.1 →</a>
+          </div>
+        </section>
+
+        <section class="doc-section changelog-entry" id="companion-1-0-1" data-changelog-kind="companion" aria-labelledby="companion-1-0-1-title">
+          <div class="changelog-meta">
+            <span class="changelog-badge changelog-badge--companion">Companion</span>
+            <span class="changelog-channel changelog-channel--latest">Latest</span>
+            <time datetime="2026-12-10">2026-12-10</time>
+          </div>
+          <h2 id="companion-1-0-1-title">Gnarlyr Companion 1.0.1</h2>
+          <p class="intro">First stable Companion release, adding official FiiO 3.0.0 stock-firmware support and automated public release notes.</p>
+          <ul class="detail-list">
+            <li><strong>FiiO 3.0.0 (<code>ECHOV300.IMG</code>) support.</strong> Accepts official FiiO 3.0.0 alongside FiiO 2.0.0 (<code>ECHOV200.IMG</code>) for Return to Stock and Maskrom Recovery while keeping Podium/custom-firmware return pinned to FiiO 2.0.0.</li>
+            <li><strong>Stable release matching Firmware 1.0.1.</strong> Includes Extra fonts on Your ECHO, Thai extra-font builds, 222×222 Cover (Full) sync, safer macOS ejects and auto-launch, and sanitized public GitHub release notes.</li>
+          </ul>
+          <div class="download-meta">
+            <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.1">GitHub release &amp; checksums ↗</a>
+            <a class="text-link" href="companion.html#get">Download Companion 1.0.1 →</a>
+          </div>
+        </section>
+
+        <section class="doc-section changelog-entry" id="firmware-1-0-0" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-0-title">
+          <div class="changelog-meta">
+            <span class="changelog-badge changelog-badge--firmware">Firmware</span>
+            <span class="changelog-channel">Stable</span>
             <time datetime="2026-12-10">2026-12-10</time>
           </div>
           <h2 id="firmware-1-0-0-title">Gnarlyr Firmware 1.0.0</h2>
