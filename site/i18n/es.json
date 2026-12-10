@@ -23,8 +23,8 @@
       "translation": "Gnarlyr | Firmware personalizado para reproductores de música"
     },
     "home.a004": {
-      "source": "Your ECHO with Gnarlyr. Now Playing with a spectrum visualizer.",
-      "source_sha256": "7cfc00706f447c9072a840f2b3a590a239d8c831c40c641fe75c924b11074d8c",
+      "source": "Your player, rewound. Now Playing with a spectrum visualizer.",
+      "source_sha256": "54ce545522c53319ea62655ba0b431f9f3df4a69bc3737c7cd03ec11e79f38d5",
       "translation": "Tu ECHO con Gnarlyr. Pantalla de reproducción con un visualizador de espectro."
     },
     "home.a005": {
@@ -38,8 +38,8 @@
       "translation": "Firmware de código abierto para reproductores portátiles. Explora portadas, edita la cola, guarda mixtapes y ajusta el sonido de tus auriculares."
     },
     "home.a007": {
-      "source": "Your ECHO with Gnarlyr. Now Playing with a spectrum visualizer.",
-      "source_sha256": "7cfc00706f447c9072a840f2b3a590a239d8c831c40c641fe75c924b11074d8c",
+      "source": "Your player, rewound. Now Playing with a spectrum visualizer.",
+      "source_sha256": "54ce545522c53319ea62655ba0b431f9f3df4a69bc3737c7cd03ec11e79f38d5",
       "translation": "Tu ECHO con Gnarlyr. Pantalla de reproducción con un visualizador de espectro."
     },
     "home.m002": {
@@ -293,8 +293,8 @@
       "translation": "<strong>Qué cambia respecto al firmware original →</strong><span>Colas editables, mezclas guardadas, libros con capítulos y controles personalizables.</span>"
     },
     "home.m069": {
-      "source": "<strong>ECHO hardware and controls →</strong><span>See the audio hardware, USB power modes, brightness controls, and clock.</span>",
-      "source_sha256": "1e77052ff2078a6eb6de111ee97d3a63f028faa6c219e708daed57d58f22eb9a",
+      "source": "<strong>Player hardware and controls →</strong><span>See the audio hardware, USB power modes, brightness controls, and clock.</span>",
+      "source_sha256": "f47b4fb229cb0b3fb980286289fc28d1eb493ea53733e84be46a445e2407bb1d",
       "translation": "<strong>Hardware y controles del ECHO →</strong><span>Consulta el hardware de audio, los modos de alimentación USB, el ajuste de brillo y el reloj.</span>"
     },
     "home.a018": {
@@ -843,8 +843,8 @@
       "translation": "<strong>Scrobbling sin conexión para Last.fm →</strong><span>Exporta .scrobbler.log desde Recap y envía el archivo desde tu ordenador. Si el reloj estaba ajustado al escuchar, las reproducciones llevan marcas de tiempo en UTC.</span>"
     },
     "home.m150": {
-      "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV300.IMG or ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
-      "source_sha256": "10af61d4c67f7cadccdb37c8220953640e75ca211f5fd94ac3d0dcfd20324569",
+      "source": "<strong>Return to stock firmware →</strong><span>Copy the stock firmware file to internal storage and eject the player’s drives.</span>",
+      "source_sha256": "6cef03146aa2d93f48c2da56db71df50af35be1f42aa8252baa4d50eb97f5491",
       "translation": "<strong>Volver al firmware de FiiO →</strong><span>Copia el archivo ECHOV300.IMG o ECHOV200.IMG en el almacenamiento interno y expulsa las unidades del reproductor. Solo necesitas ese archivo.</span>"
     },
     "home.m151": {

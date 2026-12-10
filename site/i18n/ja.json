@@ -23,8 +23,8 @@
       "translation": "Gnarlyr | 音楽プレーヤー向けカスタムファームウェア"
     },
     "home.a004": {
-      "source": "Your ECHO with Gnarlyr. Now Playing with a spectrum visualizer.",
-      "source_sha256": "7cfc00706f447c9072a840f2b3a590a239d8c831c40c641fe75c924b11074d8c",
+      "source": "Your player, rewound. Now Playing with a spectrum visualizer.",
+      "source_sha256": "54ce545522c53319ea62655ba0b431f9f3df4a69bc3737c7cd03ec11e79f38d5",
       "translation": "Gnarlyrを搭載したECHO。スペクトラムを表示した再生画面。"
     },
     "home.a005": {
@@ -38,8 +38,8 @@
       "translation": "ポータブル音楽プレーヤー向けのオープンソースファームウェア。アルバムのカバーを見ながら選曲し、再生キューの編集やミックステープの保存、ヘッドホンの音質調整ができます。"
     },
     "home.a007": {
-      "source": "Your ECHO with Gnarlyr. Now Playing with a spectrum visualizer.",
-      "source_sha256": "7cfc00706f447c9072a840f2b3a590a239d8c831c40c641fe75c924b11074d8c",
+      "source": "Your player, rewound. Now Playing with a spectrum visualizer.",
+      "source_sha256": "54ce545522c53319ea62655ba0b431f9f3df4a69bc3737c7cd03ec11e79f38d5",
       "translation": "Gnarlyrを搭載したECHO。スペクトラムを表示した再生画面。"
     },
     "home.m002": {
@@ -293,8 +293,8 @@
       "translation": "<strong>標準ファームウェアからの変更点 →</strong><span>編集できるキュー、保存したミックス、章付きの本、自分好みに設定できる操作。</span>"
     },
     "home.m069": {
-      "source": "<strong>ECHO hardware and controls →</strong><span>See the audio hardware, USB power modes, brightness controls, and clock.</span>",
-      "source_sha256": "1e77052ff2078a6eb6de111ee97d3a63f028faa6c219e708daed57d58f22eb9a",
+      "source": "<strong>Player hardware and controls →</strong><span>See the audio hardware, USB power modes, brightness controls, and clock.</span>",
+      "source_sha256": "f47b4fb229cb0b3fb980286289fc28d1eb493ea53733e84be46a445e2407bb1d",
       "translation": "<strong>ECHOのハードウェアと操作 →</strong><span>音声回路、USB給電モード、明るさ調整、時計を紹介します。</span>"
     },
     "home.a018": {
@@ -843,8 +843,8 @@
       "translation": "<strong>Last.fm向けのオフラインScrobble →</strong><span>Recapから.scrobbler.logを書き出し、パソコンから送信できます。時計を設定した状態で記録した再生履歴にはUTCのタイムスタンプが付きます。</span>"
     },
     "home.m150": {
-      "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV300.IMG or ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
-      "source_sha256": "10af61d4c67f7cadccdb37c8220953640e75ca211f5fd94ac3d0dcfd20324569",
+      "source": "<strong>Return to stock firmware →</strong><span>Copy the stock firmware file to internal storage and eject the player’s drives.</span>",
+      "source_sha256": "6cef03146aa2d93f48c2da56db71df50af35be1f42aa8252baa4d50eb97f5491",
       "translation": "<strong>FiiOの純正ファームウェアに戻す →</strong><span>必要なのはECHOV300.IMGまたはECHOV200.IMGの1ファイルです。内蔵ストレージにコピーし、プレーヤーのドライブを取り出します。</span>"
     },
     "home.m151": {
