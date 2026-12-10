@@ -1553,7 +1553,7 @@ static StatusBluetooth bluetooth_of(const BluetoothLink *link)
 
 static const char *battery_text(HalBattery battery)
 {
-    if (battery.charge_disabled || !app.settings.settings.battery_percent) {
+    if (!battery.known || !app.settings.settings.battery_percent) {
         return NULL;
     }
     const BatteryEstimate *estimate = &app.settings.battery;

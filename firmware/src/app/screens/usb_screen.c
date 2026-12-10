@@ -254,21 +254,19 @@ static void draw_battery_icon(const UsbPainter *painter, Rect body)
     }
     Rect fill = {body.x + 2, body.y + 2, body.width - 4, body.height - 4};
     fill.width = larger(1, fill.width * smaller(battery.percent, FULL_PERCENT) / FULL_PERCENT);
-    canvas_fill_rect(painter->canvas, fill, battery.usb_power ? colors->success : ink);
+    canvas_fill_rect(painter->canvas, fill,
+                     battery.usb_power && !battery.charge_disabled ? colors->success : ink);
 }
 
 static int draw_battery(const UsbPainter *painter, Rect row, int line, bool level)
 {
     const Theme *theme = painter->theme;
     int left = row.x + row.width;
-    bool usb_only = painter->battery.charge_disabled;
-    if (!usb_only) {
-        Rect body = {left - BATTERY_WIDTH - BATTERY_NUB, row.y + (row.height - BATTERY_HEIGHT) / 2,
-                     BATTERY_WIDTH, BATTERY_HEIGHT};
-        draw_battery_icon(painter, body);
-        left = body.x - theme->metrics.padding / 2;
-    }
-    if (level || usb_only) {
+    Rect body = {left - BATTERY_WIDTH - BATTERY_NUB, row.y + (row.height - BATTERY_HEIGHT) / 2,
+                 BATTERY_WIDTH, BATTERY_HEIGHT};
+    draw_battery_icon(painter, body);
+    left = body.x - theme->metrics.padding / 2;
+    if (level) {
         char text[USB_SCREEN_TEXT_CAPACITY];
         charge_screen_level_text(painter->battery, text, sizeof text);
         int width = text_width(theme->fonts.small, text);

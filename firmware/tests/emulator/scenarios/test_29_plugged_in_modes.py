@@ -74,11 +74,10 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
         for key in (KEY_NEXT, KEY_NEXT, KEY_PLAY):
             self.press(machine, key)
-        self.pins_become(machine, (0, 1))
+        self.pins_become(machine, (0, 0))
         for name in ("usb_storage_session", "usb_dac_session"):
             self.assertNotIn(name, machine.reached)
         machine.vbus = False
-        self.pins_become(machine, (0, 0))
         machine.run(until_ms=machine.milliseconds() + UNPLUG_HOLD_MS)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: len(asked) == 2,

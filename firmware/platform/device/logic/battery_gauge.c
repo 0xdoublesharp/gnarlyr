@@ -226,16 +226,38 @@ uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge
     return display->shown;
 }
 
-CORE_COLD bool battery_care_charge(bool charging, BatteryCareReading reading)
+CORE_COLD uint16_t battery_care_clamp_target(uint16_t millivolts)
+{
+    if (millivolts < BATTERY_CARE_USB_MIN_MV) {
+        return BATTERY_CARE_USB_MIN_MV;
+    }
+    return millivolts > BATTERY_CARE_USB_MAX_MV ? BATTERY_CARE_USB_MAX_MV : millivolts;
+}
+
+CORE_COLD BatteryCareSupply battery_care_supply(BatteryCareSupply current,
+                                                BatteryCareReading reading)
 {
     if (!reading.usb_power) {
-        return false;
+        return BATTERY_CARE_OFF;
     }
     uint8_t mode = reading.mode;
     if ((mode != 2 && mode != 3) || !reading.known) {
-        return true;
+        return BATTERY_CARE_FULL;
     }
-    uint16_t low = mode == 3 ? 3950 : 3600;
-    uint16_t high = mode == 3 ? 4050 : 3800;
-    return reading.millivolts < low ? true : reading.millivolts >= high ? false : charging;
+    bool care80 = mode == 3;
+    uint16_t target = care80 ? 4000 : battery_care_clamp_target(reading.target_mv);
+    uint16_t half = care80 ? 50 : BATTERY_CARE_HOLD_HALF_BAND_MV;
+    uint16_t mv = reading.millivolts;
+    if (mv < (care80 ? BATTERY_CARE_80_RESCUE_MV : BATTERY_CARE_USB_RESCUE_MV)) {
+        return BATTERY_CARE_FULL;
+    }
+    if (mv >= target + half) {
+        return BATTERY_CARE_OFF;
+    }
+    if (current == BATTERY_CARE_FULL) {
+        return mv >= (care80 ? BATTERY_CARE_80_HIGH_MV : BATTERY_CARE_USB_MIN_MV)
+                   ? BATTERY_CARE_OFF
+                   : BATTERY_CARE_FULL;
+    }
+    return mv < target - half ? BATTERY_CARE_SLOW : current;
 }

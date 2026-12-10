@@ -6,7 +6,7 @@
 void charge_screen_level_text(HalBattery battery, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
-    if (battery.known && !battery.charge_disabled) {
+    if (battery.known) {
         i18n_format_counts(&builder, STR_POWER_PERCENT,
                            battery.percent > 100 ? 100 : battery.percent, 0);
     } else {

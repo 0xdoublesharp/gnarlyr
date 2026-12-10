@@ -42,9 +42,9 @@ bool app_usb_battery_changed(HalBattery before, HalBattery after)
 {
     return before.known != after.known || before.charging != after.charging ||
            before.usb_power != after.usb_power || before.charge_disabled != after.charge_disabled ||
-           (after.known && !after.charge_disabled &&
-            (shown_percent(before) != shown_percent(after) ||
-             (!after.usb_power && before.millivolts != after.millivolts)));
+           (after.known && (shown_percent(before) != shown_percent(after) ||
+                            ((!after.usb_power || after.charge_disabled) &&
+                             before.millivolts != after.millivolts)));
 }
 
 static StringId usb_title(AppUsbView view)

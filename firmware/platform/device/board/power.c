@@ -48,7 +48,8 @@ typedef struct PowerSupply {
     uint8_t care;
     uint8_t care_saved;
     bool care_cable;
-    bool care_paused;
+    uint8_t care_supply;
+    uint16_t care_target_mv;
     uint32_t care_seen_ms;
     ChargeTracker charge;
 } PowerSupply;
@@ -74,7 +75,8 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
         state->care_cable && deadline_elapsed(now_ms, state->care_seen_ms, CHARGE_CABLE_HOLD_MS);
     if (cable ? (!state->care_cable || (state->on == 0 && expired)) : expired) {
         state->care_cable = cable;
-        state->care_paused = false;
+        state->care_supply = BATTERY_CARE_FULL;
+        state->care_target_mv = 0;
         state->care = state->care_saved;
     }
     if (cable) {
@@ -82,20 +84,27 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
     } else if (state->care_cable && !expired && !board_debug_usb_supply_held_off()) {
         return;
     }
-    bool charging = battery_care_charge(
-        !state->care_paused,
-        (BatteryCareReading){.usb_power = cable,
-                             .mode = state->care,
-                             .known = gauge->count >= BATTERY_RECENT_READINGS,
-                             .millivolts = (uint16_t)battery_gauge_recent_millivolts(gauge)});
-    if (cable) {
-        state->care_paused = !charging;
+    bool known = gauge->count >= BATTERY_RECENT_READINGS;
+    uint16_t recent_mv = (uint16_t)battery_gauge_recent_millivolts(gauge);
+    if (cable && state->care == 2 && state->care_target_mv == 0 && known) {
+        uint16_t rest = state->on == 7 && recent_mv > 50 ? (uint16_t)(recent_mv - 50) : recent_mv;
+        state->care_target_mv = battery_care_clamp_target(rest);
     }
-    uint8_t flags = cable ? (uint8_t)(2u | (charging ? 1u : 0u)) : 0;
+    BatteryCareSupply next =
+        battery_care_supply((BatteryCareSupply)state->care_supply,
+                            (BatteryCareReading){.usb_power = cable,
+                                                 .known = known,
+                                                 .millivolts = recent_mv,
+                                                 .target_mv = state->care_target_mv,
+                                                 .mode = state->care});
+    if (cable) {
+        state->care_supply = (uint8_t)next;
+    }
+    uint8_t flags = cable ? (uint8_t)(4u | (uint8_t)next) : 0u;
     if (state->known && state->on == flags) {
         return;
     }
-    if ((state->on & flags & 2u) != 0) {
+    if ((state->on & flags & 4u) != 0 && ((state->on | flags) & 1u) != 0) {
         charge_tracker_init(&state->charge);
         state->charge.usb_power = true;
         state->charge.usb_since_ms = now_ms;
@@ -103,7 +112,7 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
     }
     state->known = true;
     state->on = flags;
-    usb_supply_pins_set(flags);
+    usb_supply_pins_set(flags & 3u);
 }
 
 __attribute__((noinline)) CORE_COLD void board_power_usb_supply_follow(bool cable)
@@ -116,13 +125,17 @@ void hal_power_set_battery_care(uint8_t mode)
 {
     if (mode != supply.care_saved) {
         supply.care_saved = mode;
-        supply.care = mode;
+        hal_power_use_battery_care(mode);
     }
 }
 
 void hal_power_use_battery_care(uint8_t mode)
 {
-    supply.care = mode;
+    if (mode != supply.care) {
+        supply.care = mode;
+        supply.care_supply = BATTERY_CARE_FULL;
+        supply.care_target_mv = 0;
+    }
 }
 
 uint8_t hal_power_battery_care(void)
@@ -179,7 +192,7 @@ CORE_COLD HalBattery hal_power_battery(void)
         battery_gauge_restart(&gauge);
     }
     usb_last = source;
-    bool disabled = usb_power && supply.care_paused;
+    bool disabled = usb_power && supply.care_supply != BATTERY_CARE_FULL;
     bool charging = !disabled && state == CHARGE_CHARGING;
     if (!battery_gauge_known(&gauge)) {
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};

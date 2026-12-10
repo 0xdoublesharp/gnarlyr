@@ -594,7 +594,9 @@ static const char *battery_time_value(const void *context)
     const SettingsScreens *screens = context;
     HalBattery battery = hal_power_battery();
     if (battery.usb_power) {
-        return i18n_text(battery.charging ? STR_CHARGING : STR_POWER_USB);
+        return i18n_text(battery.charge_disabled ? STR_CHARGE_DISABLED
+                         : battery.charging      ? STR_CHARGING
+                                                 : STR_POWER_USB);
     }
     uint16_t minutes = screens->context.store->battery.shown_minutes;
     if (!battery.known || minutes == 0) {

@@ -664,33 +664,52 @@ static void a_high_pin_after_the_plateau_is_full(void)
 
 static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis(void)
 {
-    BatteryCareReading reading = {.usb_power = true, .mode = 2};
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_USB_MIN_MV, battery_care_clamp_target(3500));
+    CHECK_EQUAL(3900, battery_care_clamp_target(3900));
+    CHECK_EQUAL(BATTERY_CARE_USB_MAX_MV, battery_care_clamp_target(4150));
+
+    BatteryCareReading reading = {.usb_power = true, .mode = 2, .target_mv = 3900};
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.known = true;
-    reading.millivolts = 3500;
-    CHECK(battery_care_charge(false, reading));
-    reading.millivolts = 3700;
-    CHECK(battery_care_charge(true, reading));
-    CHECK(!battery_care_charge(false, reading));
     reading.millivolts = 3900;
-    CHECK(!battery_care_charge(true, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = 3860;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    reading.millivolts = 3859;
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3939;
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    reading.millivolts = 3940;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_SLOW, reading));
     reading.millivolts = 3599;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3750;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = 3800;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+
     reading.mode = 3;
     reading.millivolts = 3949;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3849;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_SLOW, reading));
     reading.millivolts = 3950;
-    CHECK(battery_care_charge(true, reading));
-    CHECK(!battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.millivolts = 4050;
-    CHECK(!battery_care_charge(true, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_SLOW, reading));
+
     reading.mode = 0;
     reading.millivolts = 4800;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.mode = 1;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.usb_power = false;
-    CHECK(!battery_care_charge(true, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
 }
 
 static void discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch(void)

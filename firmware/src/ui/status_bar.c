@@ -170,12 +170,6 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
 {
     StatusBatteryLook look = status_bar_battery_look(theme, *state);
     Rect body = status_bar_battery_body(theme);
-    if (state->charging_off) {
-        if (!state->hides_charging) {
-            draw_bolt(canvas, theme, body, look);
-        }
-        return;
-    }
     Rect fill = inset(body, border_of(body) + FILL_GAP);
     if (theme->status_bar_compact) {
         fill.y = body.y + body.height - 3;

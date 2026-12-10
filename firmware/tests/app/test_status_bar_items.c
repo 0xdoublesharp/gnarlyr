@@ -265,7 +265,7 @@ static void usb_power_shows_a_plug_independent_of_the_rail_level(void)
                 Rect area = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
                 Canvas canvas = canvas_make(header_pixels, area);
                 StatusBarState state = {.battery_known = true,
-                                        .battery_percent = 77,
+                                        .battery_percent = 40,
                                         .usb_power = true,
                                         .charging_off = true,
                                         .segmented = compact != 0};
@@ -276,7 +276,7 @@ static void usb_power_shows_a_plug_independent_of_the_rail_level(void)
                 state.battery_percent = 85;
                 canvas_fill_rect(&canvas, area, theme.colors.header_background);
                 status_bar_draw(&canvas, &theme, state);
-                CHECK(memcmp(reference, header_pixels, bytes) == 0);
+                CHECK(memcmp(reference, header_pixels, bytes) != 0);
                 screen_snapshot_write(&canvas, "status-usb-only",
                                       (compact * 2 + orientation) * TEXT_SIZE_COUNT + size);
             }
