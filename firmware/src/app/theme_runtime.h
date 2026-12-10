@@ -12,7 +12,7 @@ typedef struct ThemeArtwork {
     ThemeVisualStyle visual_style;
 } ThemeArtwork;
 
-typedef struct ThemeArtCache {
+typedef struct ThemeArtDesc {
     uint32_t offset;
     uint32_t bytes;
     uint32_t table;
@@ -22,6 +22,10 @@ typedef struct ThemeArtCache {
     uint8_t alpha;
     int8_t index;
     bool palette_ready;
+} ThemeArtDesc;
+
+typedef struct ThemeArtCache {
+    ThemeArtDesc desc;
     Color palette[256];
 } ThemeArtCache;
 

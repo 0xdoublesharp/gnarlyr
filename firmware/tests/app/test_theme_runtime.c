@@ -788,6 +788,107 @@ static void a_pack_changed_after_its_preview_is_not_saved(void)
     CHECK(!runtime.active);
 }
 
+static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(void)
+{
+    static uint8_t pack[16384];
+    static Color screen[480 * 222];
+    static Color portrait[222 * 480];
+    reset();
+    static const ThemeFixtureArt arts[] = {
+        {THEME_ART_LIST, 2, 255, 48, 48, ART_CODEC_INDEXED, 1},
+        {THEME_ART_ICON + 1, 2, 255, 20, 20, ART_CODEC_INDEXED, 0},
+    };
+    pixel_mode = 3;
+    uint32_t size = build(pack, sizeof pack, 9, arts, 2);
+    static const char path[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/perf.gtheme";
+    fake_hal_add_file(path, pack, size);
+    ThemeRuntime runtime = {0};
+    CHECK(theme_runtime_load(&runtime, "perf.gtheme"));
+    Canvas canvas = canvas_make(screen, (Rect){0, 0, 480, 222});
+    canvas_clear(&canvas, 0);
+    ThemeArtRequest list_req = {.area = {0, 30, 480, 192}, .slot = THEME_ART_LIST};
+
+    // First draw of a small tile: descriptor + palette + 1 offsets read + 1 row read = 4 reads.
+    int before = fake_hal_file_read_count();
+    CHECK(theme_runtime_draw(&runtime, &canvas, list_req));
+    CHECK_EQUAL(4, fake_hal_file_read_count() - before);
+    CHECK_EQUAL(0, runtime.art.desc.index);
+    CHECK(runtime.art.desc.palette_ready);
+    for (int y = 30; y < 222; y++) {
+        for (int x = 0; x < 480; x++) {
+            CHECK_EQUAL(fixture_pixel(x % 48, y % 48, 0), screen[y * 480 + x]);
+        }
+    }
+
+    // Drawing a custom icon must not evict the cached list background descriptor or palette.
+    before = fake_hal_file_read_count();
+    CHECK(theme_runtime_draw(&runtime, &canvas,
+                             (ThemeArtRequest){.area = {16, 40, 20, 20},
+                                               .slot = THEME_ART_ICON + 1}));
+    CHECK_EQUAL(4, fake_hal_file_read_count() - before);
+    CHECK_EQUAL(0, runtime.art.desc.index);
+    CHECK(runtime.art.desc.palette_ready);
+    for (int y = 0; y < 20; y++) {
+        for (int x = 0; x < 20; x++) {
+            CHECK_EQUAL(fixture_pixel(x, y, 1), screen[(40 + y) * 480 + (16 + x)]);
+        }
+    }
+
+    // Redrawing the cached 48x48 tile across full 222x480 portrait reuses the cached descriptor
+    // and palette and loads the whole tile once (1 offsets read + 1 row-data read = 2 reads).
+    Canvas port = canvas_make(portrait, (Rect){0, 0, 222, 480});
+    canvas_clear(&port, 0);
+    before = fake_hal_file_read_count();
+    CHECK(theme_runtime_draw(&runtime, &port,
+                             (ThemeArtRequest){.area = {0, 30, 222, 450},
+                                               .slot = THEME_ART_LIST,
+                                               .orientation = 1}));
+    CHECK_EQUAL(2, fake_hal_file_read_count() - before);
+    for (int y = 30; y < 480; y++) {
+        for (int x = 0; x < 222; x++) {
+            CHECK_EQUAL(fixture_pixel(x % 48, y % 48, 0), portrait[y * 222 + x]);
+        }
+    }
+
+    // Clipped mid-tile horizontal offset matches full render pixel-for-pixel.
+    canvas_clear(&canvas, 0);
+    canvas.clip = (Rect){13, 47, 150, 70};
+    CHECK(theme_runtime_draw(&runtime, &canvas, list_req));
+    for (int y = 47; y < 117; y++) {
+        for (int x = 13; x < 163; x++) {
+            CHECK_EQUAL(fixture_pixel(x % 48, y % 48, 0), screen[y * 480 + x]);
+        }
+    }
+    theme_runtime_close(&runtime);
+}
+
+static void large_lossless_tile_wraps_vertically_without_pixel_errors(void)
+{
+    static uint8_t pack[20480];
+    static Color portrait[222 * 480];
+    reset();
+    // 64x64 lossless tile (> 4608 bytes) exercises multi-window streaming + horizontal tile cache.
+    static const ThemeFixtureArt tile = {THEME_ART_LIST, 2, 255, 64, 64, ART_CODEC_LOSSLESS, 1};
+    pixel_mode = 1;
+    uint32_t size = build(pack, sizeof pack, 10, &tile, 1);
+    static const char path[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/bigtile.gtheme";
+    fake_hal_add_file(path, pack, size);
+    ThemeRuntime runtime = {0};
+    CHECK(theme_runtime_load(&runtime, "bigtile.gtheme"));
+    Canvas port = canvas_make(portrait, (Rect){0, 0, 222, 480});
+    canvas_clear(&port, 0);
+    CHECK(theme_runtime_draw(&runtime, &port,
+                             (ThemeArtRequest){.area = {0, 30, 222, 450},
+                                               .slot = THEME_ART_LIST,
+                                               .orientation = 1}));
+    for (int y = 30; y < 480; y++) {
+        for (int x = 0; x < 222; x++) {
+            CHECK_EQUAL(fixture_pixel(x % 64, y % 64, 0), portrait[y * 222 + x]);
+        }
+    }
+    theme_runtime_close(&runtime);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -815,6 +916,8 @@ int main(void)
         TEST_CASE(a_failed_load_preserves_the_previous_validated_pack),
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
+        TEST_CASE(small_tiles_and_icons_minimize_reads_and_preserve_background_cache),
+        TEST_CASE(large_lossless_tile_wraps_vertically_without_pixel_errors),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
