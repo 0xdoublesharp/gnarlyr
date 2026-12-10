@@ -71,6 +71,11 @@ class FakeElement {
       this.children.push(node);
     }
   }
+  after(node) {
+    const siblings = this.parentElement.children;
+    node.parentElement = this.parentElement;
+    siblings.splice(siblings.indexOf(this) + 1, 0, node);
+  }
   removeChild(node) {
     const idx = this.children.indexOf(node);
     if (idx >= 0) {
@@ -194,6 +199,7 @@ function bootSite({
   const url = new URL(href);
   const replacedUrls = [];
   const dispatched = [];
+  const navigations = [];
   const docListeners = new Map();
   const winListeners = new Map();
 
@@ -238,6 +244,7 @@ function bootSite({
     get search() { return url.search; },
     get hash() { return url.hash; },
     get pathname() { return url.pathname; },
+    assign(next) { navigations.push(new URL(next, url).href); },
   };
 
   const history = {
@@ -282,7 +289,7 @@ function bootSite({
     runInNewContext(configSource, env);
   }
   runInNewContext(source, env);
-  return { env, window, document, storage, session, replacedUrls, dispatched };
+  return { env, window, document, storage, session, replacedUrls, dispatched, navigations };
 }
 
 test('player switcher resolves ?player= aliases, updates panels/cards/links, and persists to localStorage', () => {
@@ -461,6 +468,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   let echoPreviewBox;
   let mini512Box;
   let mini8gbBox;
+  let mini8gbStockNotice;
   let neoBox;
   let neoSummary;
 
@@ -502,16 +510,16 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
         { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS` },
       ],
     },
-    // ECHO-only 1.0.0 stable release (does NOT include MINI or DAP Neo assets)
+    // ECHO-only 1.0.1 stable release (does NOT include MINI or DAP Neo assets)
     {
-      tag_name: 'v1.0.0',
+      tag_name: 'v1.0.1',
       prerelease: false,
       draft: false,
       published_at: '2026-12-09T00:00:00Z',
-      html_url: `${repoReleases}/tag/v1.0.0`,
+      html_url: `${repoReleases}/tag/v1.0.1`,
       assets: [
-        { name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.0/ECHOECHO.img` },
-        { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.0.0/SHA256SUMS` },
+        { name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.1/ECHOECHO.img` },
+        { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.0.1/SHA256SUMS` },
       ],
     },
   ];
@@ -531,9 +539,10 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
       echoPreviewBox = new FakeElement('article', { 'data-player-preview-box': 'echo', hidden: true });
       mini512Box = new FakeElement('article', { 'data-player-release-box': 'echo-mini-512' });
       mini8gbBox = new FakeElement('article', { 'data-player-release-box': 'echo-mini-8gb' });
+      mini8gbStockNotice = new FakeElement('p', { 'data-release-stock-notice': 'echo-mini-8gb' });
       neoBox = new FakeElement('article', { 'data-player-release-box': 'fosi-neo' });
       neoSummary = new FakeElement('p', { 'data-player-release-summary': 'fosi-neo' });
-      body.append(echoBadges, mini512Badges, neoBadges, echoBox, echoPreviewBox, mini512Box, mini8gbBox, neoBox, neoSummary);
+      body.append(echoBadges, mini512Badges, neoBadges, echoBox, echoPreviewBox, mini512Box, mini8gbBox, mini8gbStockNotice, neoBox, neoSummary);
     },
   });
 
@@ -559,19 +568,19 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
     }),
   });
 
-  // ECHO gets v1.0.0 (Stable) as primary AND v1.1.0-alpha.1 (Alpha) as preview (matching GNRECHO.IMG)
+  // ECHO gets v1.0.1 (Stable) as primary AND v1.1.0-alpha.1 (Alpha) as preview (matching GNRECHO.IMG)
   const echoRel = window[releasesApiName].get('echo');
-  assert.equal(echoRel.primary.tag, 'v1.0.0');
+  assert.equal(echoRel.primary.tag, 'v1.0.1');
   assert.equal(echoRel.primary.channel, 'stable');
   assert.equal(echoRel.primary.assetName, 'ECHOECHO.img');
   assert.equal(echoRel.preview.tag, 'v1.1.0-alpha.1');
   assert.equal(echoRel.preview.channel, 'alpha');
   assert.equal(echoRel.preview.assetName, 'GNRECHO.IMG');
-  assert.equal(echoHeading.textContent, 'Download Firmware v1.0.0 directly');
-  assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/v1.0.0/ECHOECHO.img`);
+  assert.equal(echoHeading.textContent, 'Download Firmware v1.0.1 directly');
+  assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/v1.0.1/ECHOECHO.img`);
   assert.equal(echoPreviewBox.hidden, false);
   assert.match(echoPreviewBox.collectText(), /Preview v1\.1\.0-alpha\.1/);
-  assert.match(echoBadges.collectText(), /v1\.0\.0 · Stable/);
+  assert.match(echoBadges.collectText(), /v1\.0\.1 · Stable/);
   assert.match(echoBadges.collectText(), /Preview v1\.1\.0-alpha\.1/);
 
   // ECHO MINI 512 MB, ECHO MINI 8 GB, and Fosi DAP Neo independently resolve v1.1.0-alpha.1 as primary!
@@ -588,6 +597,8 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(mini8gbRel.primary.tag, 'v1.1.0-alpha.1');
   assert.equal(mini8gbRel.primary.assetName, mini8gbImage);
   assert.ok(mini8gbBox.collectText().includes(`Download ${mini8gbImage}`));
+  assert.equal(mini8gbStockNotice.hidden, true);
+  assert.doesNotMatch(mini8gbStockNotice.collectText(), /ECHOECHO\.img/);
 
   const neoRel = window[releasesApiName].get('fosi-neo');
   assert.equal(neoRel.primary.tag, 'v1.1.0-alpha.1');
@@ -1820,4 +1831,35 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   assert.ok(urlsB.some((u) => u.includes(`/tags/${encodeURIComponent(pinnedTag)}`)), urlsB);
   assert.equal(winB[releasesApiName].get('echo').primary, null);
   assert.equal(winB[releasesApiName].get('echo').firstInstall.primary, null);
+});
+
+test('the global player bar persists selection, updates links, and switches player-scoped routes', () => {
+  const { window, document, storage, dispatched, navigations } = bootSite({
+    href: `${siteOrigin}/echo/comparison.html?compare=all&weight=audio#codecs`,
+    buildDom(body) {
+      body.setAttribute('data-default-player', 'echo');
+      body.append(new FakeElement('header', { class: 'header' }), new FakeElement('main'));
+    },
+  });
+  const bar = document.querySelector('.player-funnel');
+  assert.equal(bar.getAttribute('role'), 'region');
+  assert.equal(bar.getAttribute('aria-label'), 'Choose your player');
+  assert.equal(document.body.children[1], bar);
+  assert.match(bar.collectText(), /1.0.x Stable · 1.1-alpha Preview/);
+  const pills = bar.querySelectorAll('[data-player-choice]');
+  assert.equal(pills[0].getAttribute('aria-pressed'), 'true');
+  pills[2].click();
+  assert.equal(window[playerApiName].get(), 'fosi-neo');
+  assert.equal(pills[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(storage.get('gnarlyr.player'), 'fosi-neo');
+  assert.equal(storage.get('gnarlyr.playerTarget'), 'fosi-neo');
+  assert.equal(dispatched.at(-1).type, 'gnarlyr:playerchange');
+  assert.equal(dispatched.at(-1).detail.player, 'fosi-neo');
+  assert.equal(dispatched.at(-1).detail.target, 'fosi-neo');
+  assert.deepEqual(bar.querySelectorAll('a').map(link => link.getAttribute('href')), [
+    '/fosi-dap-neo/install.html#fosi-neo',
+    '/fosi-dap-neo/comparison.html',
+    '/fosi-dap-neo/docs.html',
+  ]);
+  assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/comparison.html?compare=all&weight=audio#codecs`]);
 });

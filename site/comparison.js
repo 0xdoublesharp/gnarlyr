@@ -2,6 +2,10 @@
   const [table, formats] = document.querySelectorAll('.comparison-table');
   const playerSelect = document.querySelector('#comparison-players');
   const formatSelect = document.querySelector('#format-players');
+  const deviceSelects = ['#comparison-gnarlyr-player', '#format-gnarlyr-player'].map(id => document.querySelector(id));
+  const playerApi = globalThis.gnarlyrPlayer;
+  const playerName = document.querySelector('[data-gnarlyr-player-name]');
+  const headings = [table, formats].map(matrix => matrix.querySelector('thead [data-player="gnarlyr"] small'));
   const prioritySelect = document.querySelector('#comparison-priority');
   const ranking = document.querySelector('.comparison-ranking');
   const list = ranking.querySelector('ol');
@@ -27,11 +31,125 @@
   const allPlayers = [...names.keys()];
   const rows = [...table.querySelectorAll('tbody tr')].filter(row => row.querySelector('[data-score]')).map(row => ({
     group: row.parentElement.dataset.group,
-    scores: new Map([...row.querySelectorAll('[data-score]')].filter(cell => cell.dataset.score !== 'unknown').map(cell => [
-      cell.dataset.player, Number(cell.dataset.score),
-    ])),
+    cells: new Map([...row.querySelectorAll('[data-score]')].filter(cell => cell.dataset.score !== 'unknown')
+      .map(cell => [cell.dataset.player, cell])),
   }));
   let selected = new Set(groups[defaultPreset]);
+  const devices = {
+    echo: { name: 'Snowsky ECHO', heading: 'ECHO · 1.0.x / 1.1-alpha', slug: 'echo', preset: 'echo' },
+    'echo-mini': {
+      name: 'Snowsky ECHO MINI', heading: 'ECHO MINI · 1.1-alpha', slug: 'echo-mini', preset: 'mini',
+      offer: ['B0FCRML8L5', 'Snowsky ECHO MINI, 8 GB'],
+      codecs: {
+        dsd: 'Uncompressed DSF/DFF. DSD64 plays as 88.2 kHz PCM on the dual CS43131 DACs.',
+        'usb-dac': 'USB DAC mode with PCM playback and software EQ on the dual CS43131 DACs.',
+      },
+      specs: {
+        price: ['$64.90 · 8 GB', 'The price is for the 8 GB eMMC model. A 512 MB model with SD NAND is also available.'],
+        install: ['USB copy (512 MB) · 1.1-alpha', 'On the 512 MB model, use MINIV898.IMG for a first install from FiiO firmware and GNRM512.IMG to update Gnarlyr. The 8 GB model uses GNRM8GB.IMG for updates.', 'install.html#echo-mini-512', 'ECHO MINI install guide'],
+        restore: ['Stock .IMG copy · maskrom recovery', 'Use FiiO’s stock image for your storage variant. USB maskrom recovery is documented for the 8 GB model.', 'recovery.html#echo-mini-8gb', 'ECHO MINI recovery guide', 4],
+        headphones: ['4 profiles · crossfeed · 3 gain levels · 5 DAC filters · safe start volume*', 'Dual CS43131 DACs serve the single-ended and balanced headphone jacks.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],
+        controls: ['8 tap/hold mappings · skip while locked · jumps & preview seek*', 'The five front buttons and Power key provide playback shortcuts and configurable tap and hold actions.', 'docs.html', 'ECHO MINI player guide', 4],
+        jacks: ['3.5 mm single-ended · 4.4 mm balanced', 'The ECHO MINI has both wired headphone outputs.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],
+      },
+    },
+    'fosi-neo': {
+      name: 'Fosi Audio DAP Neo', heading: 'Fosi DAP Neo · 1.1-alpha', slug: 'fosi-dap-neo', preset: 'neo',
+      offer: ['B0HHD6NKCF', 'Fosi Audio DAP Neo'],
+      codecs: {
+        dsd: 'Uncompressed DSF/DFF. DSD64 can use DoP64 through the 3.5 mm output when audio processing is bypassed.',
+        'usb-dac': 'USB DAC mode uses the single CS43198 DAC and the 3.5 mm single-ended output.',
+      },
+      specs: {
+        price: ['$79.99 · 16 GB card', 'The reference price includes a 16 GB microSD card.'],
+        install: ['USB copy · 1.1-alpha', 'Copy DP3_V898.IMG to DAP Sys for a first install from stock firmware. Use GNRNEO.IMG to update Gnarlyr.', 'install.html#fosi-neo', 'DAP Neo install guide'],
+        restore: ['Stock DP3_V*.IMG · maskrom (Vol+/Vol−/OK)', 'Use a stock DP3_V firmware image for a USB restore. The maskrom recovery sequence uses the side volume keys and the center OK button.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 3],
+        headphones: ['4 profiles · crossfeed · single-ended gain · 5 DAC filters · safe start volume*', 'The single CS43198 DAC serves the 3.5 mm headphone output.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 4],
+        controls: ['Rotary wheel + Center · Vol± skip while locked · inline remotes · jumps & preview seek*', 'Use the front rotary wheel and Center, side volume keys, and Power. The body has no dedicated Menu or Back buttons.', 'docs.html', 'DAP Neo player guide', 4],
+        jacks: ['3.5 mm single-ended only', 'The single CS43198 DAC feeds the 3.5 mm headphone jack.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 2],
+      },
+    },
+  };
+  const deviceCells = [...table.querySelectorAll('[data-gnarlyr-spec]')].map(cell => ({
+    cell,
+    original: [...cell.childNodes],
+    details: cell.querySelector('details'),
+    score: cell.dataset.score,
+  }));
+  const codecCells = [...formats.querySelectorAll('[data-gnarlyr-format]')].map(cell => ({
+    cell,
+    original: [...cell.childNodes],
+  }));
+  const retailer = table.querySelector('[data-gnarlyr-spec="price"] .comparison-price-link');
+  const originalOffer = retailer && ['href', 'aria-label'].map(attr => retailer.getAttribute(attr));
+  let device = 'echo';
+  let shareDevice = false;
+
+  function selectDevice(value) {
+    return playerApi?.normalize?.(value) || (Object.hasOwn(devices, value) ? value : null)
+      || Object.keys(devices).find(id => devices[id].slug === value);
+  }
+
+  function renderDevice() {
+    const profile = devices[device];
+    const displayName = playerApi?.getProfile?.(device)?.name || profile.name;
+    playerName.textContent = displayName;
+    for (const select of deviceSelects) select.value = device;
+    for (const heading of headings) heading.textContent = profile.heading;
+    for (const { cell, original, details, score } of deviceCells) {
+      const spec = profile.specs?.[cell.getAttribute('data-gnarlyr-spec')];
+      if (!spec) {
+        cell.replaceChildren(...original);
+        if (score !== undefined) cell.dataset.score = score;
+        continue;
+      }
+      const [label, description, path, source, points] = spec;
+      const content = document.createElement('details');
+      content.open = cell.querySelector('details').open;
+      const summary = document.createElement('summary');
+      if (points !== undefined) {
+        cell.dataset.score = String(points);
+        const badge = document.createElement('span');
+        badge.className = 'comparison-score';
+        badge.setAttribute('aria-label', `${points} out of 4`);
+        badge.textContent = String(points);
+        summary.append(badge);
+      }
+      const feature = document.createElement('span');
+      feature.textContent = label.endsWith('*') ? label.slice(0, -1) : label;
+      if (label.endsWith('*')) {
+        const footnote = document.createElement('sup');
+        footnote.textContent = '*';
+        feature.append(footnote);
+      }
+      summary.append(feature);
+      const copy = document.createElement('p');
+      copy.textContent = description;
+      content.append(summary, copy);
+      if (path) {
+        const sources = document.createElement('p');
+        sources.className = 'comparison-sources';
+        const link = document.createElement('a');
+        link.setAttribute('href', `/${profile.slug}/${path}`);
+        link.textContent = source;
+        sources.append(link);
+        content.append(sources);
+      }
+      cell.replaceChildren(...original.map(node => node === details ? content : node));
+    }
+    for (const { cell, original } of codecCells) {
+      const copy = profile.codecs?.[cell.getAttribute('data-gnarlyr-format')];
+      if (copy) cell.replaceChildren(original[0], copy);
+      else cell.replaceChildren(...original);
+    }
+    if (retailer) {
+      const [href, label] = profile.offer
+        ? [`https://www.amazon.com/dp/${profile.offer[0]}?tag=gnarlyr-20`, `Buy on Amazon (${profile.offer[1]})`]
+        : originalOffer;
+      retailer.setAttribute('href', href);
+      retailer.setAttribute('aria-label', label);
+    }
+  }
 
   const presetFor = players => {
     if (players.size === allPlayers.length) return 'all';
@@ -57,6 +175,7 @@
     const url = new URL(location.href);
     const query = url.searchParams;
     const preset = presetFor(selected);
+    if (shareDevice) query.set('player', device);
     for (const key of ['compare', 'show', 'weight']) query.delete(key);
     if (preset === 'custom') query.set('show', allPlayers.filter(player => selected.has(player)).join(','));
     else if (preset !== defaultPreset) query.set('compare', preset);
@@ -116,11 +235,11 @@
       }
     }
 
-    const shared = rows.filter(row => players.every(player => row.scores.has(player)));
+    const shared = rows.filter(row => players.every(player => row.cells.has(player)));
     const weights = shared.map(row => row.group === prioritySelect.value ? 3 : 1);
     const possible = weights.reduce((total, weight) => total + 4 * weight, 0);
     const results = players.map(player => {
-      const points = shared.reduce((total, row, i) => total + row.scores.get(player) * weights[i], 0);
+      const points = shared.reduce((total, row, i) => total + Number(row.cells.get(player).dataset.score) * weights[i], 0);
       return { player, score: possible ? Math.round(100 * points / possible) : 0 };
     }).sort((left, right) => right.score - left.score);
 
@@ -199,19 +318,39 @@
     });
   }
   prioritySelect.addEventListener('change', update);
-  readAddress();
   const query = new URLSearchParams(location.search);
-  let funnelApplied = false;
-  if (!query.has('compare') && !query.has('show')) {
-    const bodyPlayer = document.body?.dataset.defaultPlayer;
-    const stored = (() => { try { return localStorage.getItem('gnarlyr.player'); } catch { return null; } })();
-    const funnel = bodyPlayer || stored || null;
-    if (funnel === 'echo' && groups.echo) { selected = new Set(groups.echo); funnelApplied = true; }
-    else if (funnel === 'echo-mini' && groups.mini) { selected = new Set(groups.mini); funnelApplied = true; }
-    else if ((funnel === 'fosi-neo' || funnel === 'fosi-dap-neo') && groups.neo) { selected = new Set(groups.neo); funnelApplied = true; }
-  }
+  const routed = selectDevice(location.pathname.split('/')[1]);
+  let stored;
+  try { stored = selectDevice(localStorage.getItem('gnarlyr.player')); } catch { /* Storage is optional. */ }
+  const fromQuery = selectDevice(query.get('player'));
+  device = selectDevice(playerApi?.get?.()) || fromQuery || routed || stored || 'echo';
+  // Preserve explicit subsets and priorities when changing just the Gnarlyr hardware.
+  shareDevice = Boolean(fromQuery || (!routed && device !== 'echo'));
+  readAddress();
+  const funnelPreset = !query.has('compare') && !query.has('show') && (routed || (!fromQuery && stored));
+  if (funnelPreset) selected = new Set(groups[devices[device].preset]);
+  renderDevice();
   render();
-  if (funnelApplied) writeAddress();
+  if (funnelPreset && !routed) writeAddress();
+
+  function onDeviceChange(value) {
+    const next = selectDevice(value);
+    if (!next || !Object.hasOwn(devices, next)) return;
+    if (device !== next) {
+      device = next;
+      renderDevice();
+    }
+    shareDevice = true;
+    update();
+  }
+
+  for (const select of deviceSelects) {
+    select.addEventListener('change', () => {
+      if (playerApi) playerApi.set(select.value);
+      else onDeviceChange(select.value);
+    });
+  }
+  document.addEventListener('gnarlyr:playerchange', event => onDeviceChange(event.detail.player));
   for (const controls of document.querySelectorAll('.comparison-controls')) controls.hidden = false;
   ranking.hidden = false;
 })();

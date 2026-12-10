@@ -74,7 +74,7 @@
         },
         {
           id: 'fosi-neo',
-          slug: 'fosi-neo',
+          slug: 'fosi-dap-neo',
           name: 'Fosi Audio DAP Neo',
           shortName: 'DAP Neo',
           aliases: ['fosi-neo', 'fosi_neo', 'neo', 'dap-neo', 'fosi-dap-neo'],
@@ -921,7 +921,7 @@
           box.append(
             createEl('h3', {}, `${targetConfig.shortName} · ${upcoming.label}`),
             createEl('p', {}, upcoming.summary),
-            createEl('a', { class: 'text-link', href: 'build.html' }, 'Build from source →'),
+            createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build from source →'),
           );
         }
         return;
@@ -1333,13 +1333,13 @@
       const targetConfig = TARGET_MAP.get(targetId);
       const updateRec = info?.update?.primary || info?.primary || null;
       const firstRec = info?.firstInstall?.primary || null;
-      const expectedStockFile = targetConfig?.stockInstallFile || 'ECHOECHO.img';
+      const expectedStockFile = targetConfig?.stockInstallFile;
       const sameTrackRelease = Boolean(
         updateRec && firstRec && updateRec.tag === firstRec.tag &&
           updateRec.assetName && firstRec.assetName &&
           updateRec.assetName.toLowerCase() === firstRec.assetName.toLowerCase(),
       );
-      if (!updateRec || sameTrackRelease || (!firstRec && updateRec.stockInstallAssetName)) {
+      if (!updateRec || sameTrackRelease || (!firstRec && (!expectedStockFile || updateRec.stockInstallAssetName))) {
         el.hidden = true;
         return;
       }
@@ -1793,6 +1793,49 @@
     let activePlayer = DEFAULT_PLAYER;
     let activeTarget = normalizeTarget(DEFAULT_PLAYER) || DEFAULT_PLAYER;
 
+    const funnelPages = new Set(['index.html', 'firmware.html', 'install.html', 'comparison.html',
+      'docs.html', 'hardware.html', 'recovery.html']);
+    const [, routeSlug, routePage = ''] = (location.pathname || '').split('/');
+    const scopedRoute = [...PLAYER_MAP.values()].some(profile => profile.slug === routeSlug)
+      && (routePage === '' || funnelPages.has(routePage));
+
+    const funnelLinks = [];
+    let funnelBadge;
+    function injectPlayerFunnel() {
+      const header = document.querySelector('header.header');
+      if (!header) return;
+      const bar = createEl('div', {
+        class: 'player-funnel player-switcher wrap',
+        role: 'region',
+        'aria-label': 'Choose your player',
+        'data-player-switcher': 'auto',
+      });
+      funnelBadge = createEl('span', { class: 'player-funnel-release', role: 'status' });
+      const links = createEl('nav', { class: 'player-funnel-links', 'aria-label': 'Selected player links' });
+      for (const [page, label] of [['install.html', 'Install'], ['comparison.html', 'Compare'], ['docs.html', 'Guide']]) {
+        const link = createEl('a', { class: 'text-link' }, label);
+        funnelLinks.push({ link, page });
+        links.append(link);
+      }
+      bar.append(createEl('span', { class: 'player-switcher-label' }, 'Your player:'),
+        createEl('div', { class: 'player-switcher-tabs' }), funnelBadge, links);
+      header.after(bar);
+      document.documentElement.dataset.playerFunnel = 'true';
+      return bar;
+    }
+
+    const playerFunnel = injectPlayerFunnel();
+
+    function navigatePlayerRoute(profile) {
+      if (!scopedRoute || !profile || routeSlug === profile.slug) return;
+      const url = new URL(location.href);
+      url.pathname = `/${profile.slug}/${routePage === 'index.html' ? '' : routePage}`;
+      url.searchParams.delete('player');
+      if (modelGuides.length) url.hash = activeTarget;
+      else if (normalizePlayer(url.hash.slice(1))) url.hash = '';
+      location.assign(url.href);
+    }
+
     function hydrateAutoSwitchers() {
       if (typeof document.createElement !== 'function') return;
       document.querySelectorAll('[data-player-switcher="auto"]').forEach((switcher) => {
@@ -1836,6 +1879,9 @@
       if (typeof rawHref !== 'string' || !rawHref) return rawHref;
       if (rawHref.startsWith('/') || rawHref.startsWith('#') || rawHref.startsWith('?') || /^[a-z][a-z0-9+.-]*:/i.test(rawHref)) {
         return rawHref;
+      }
+      if (scopedRoute && funnelPages.has(rawHref.split(/[?#]/, 1)[0])) {
+        return `/${PLAYER_MAP.get(activePlayer).slug}/${rawHref}`;
       }
       if ((link && rootRelativeLinks.has(link)) || isNestedHttpPath()) {
         return `/${rawHref}`;
@@ -1958,6 +2004,18 @@
 
       const profile = PLAYER_MAP.get(activePlayer);
       if (profile) {
+        if (funnelBadge) {
+          const badge = profile.releaseBadge || '';
+          if (funnelBadge.textContent !== badge) funnelBadge.textContent = badge;
+          funnelBadge.hidden = !badge;
+        }
+        for (const { link, page } of funnelLinks) {
+          const hash = page === 'install.html' ? `#${activeTarget}` : '';
+          const href = /^https?:$/i.test(location.protocol || '')
+            ? `/${profile.slug}/${page}${hash}`
+            : `${page}?player=${activePlayer}${hash}`;
+          link.setAttribute('href', href);
+        }
         for (const link of playerRouteLinks) {
           const routeKey = link.dataset.playerRoute;
           let href = profile.routes?.[routeKey];
@@ -1987,9 +2045,9 @@
       }
 
       if (options.notify !== false) {
-        document.dispatchEvent(new CustomEvent('gnarlyr:player-change', {
-          detail: { player: activePlayer, target: activeTarget },
-        }));
+        const detail = { player: activePlayer, target: activeTarget };
+        document.dispatchEvent(new CustomEvent('gnarlyr:player-change', { detail }));
+        document.dispatchEvent(new CustomEvent('gnarlyr:playerchange', { detail }));
       }
       return activePlayer;
     }
@@ -2036,7 +2094,7 @@
           fromHash: false,
         };
       }
-      const bodyDefault = normalizePlayer(document.body?.dataset.defaultPlayer);
+      const bodyDefault = normalizePlayer(document.body?.dataset.defaultPlayer) || (scopedRoute && normalizePlayer(routeSlug));
       if (bodyDefault) {
         return {
           player: bodyDefault,
@@ -2072,11 +2130,13 @@
             event.preventDefault();
           }
           const isHome = document.body?.classList.contains('home');
+          const changesRoute = switcher === playerFunnel && scopedRoute && routeSlug !== PLAYER_MAP.get(choice).slug;
           applyPlayer(choice, {
             target: control.dataset.playerTarget || undefined,
             persist: true,
-            updateUrl: !isHome && !switcher.hasAttribute('data-player-no-url'),
+            updateUrl: !changesRoute && !isHome && !switcher.hasAttribute('data-player-no-url'),
           });
+          if (changesRoute) navigatePlayerRoute(PLAYER_MAP.get(choice));
         });
         control.addEventListener('keydown', (event) => {
           let next = -1;

@@ -7,6 +7,7 @@ releases remain available for rollback. Publishing does not restart nginx.
 import argparse
 import base64
 import hashlib
+from html import escape as html_escape
 import importlib.util
 import json
 import os
@@ -46,6 +47,9 @@ STUDIO_FONT_FACES = ("inter_regular_16_latin1", *(f"inter_{weight}_{size}"
                      for size in (18, 22, 26) for weight in ("regular", "semibold")))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif", ".gif"}
 
+PLAYER_FUNNEL_PAGES = (
+    "index.html", "firmware.html", "install.html", "comparison.html", "docs.html", "hardware.html", "recovery.html",
+)
 PLAYER_PATHS = (
     {
         "slug": "echo",
@@ -53,7 +57,6 @@ PLAYER_PATHS = (
         "name": "Snowsky ECHO",
         "title_suffix": "for Snowsky ECHO",
         "description": "Install Gnarlyr on a Snowsky ECHO. 480 × 222 display, dual CS43198 DACs, 3.5 mm SE and 4.4 mm balanced.",
-        "pages": ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"),
     },
     {
         "slug": "echo-mini",
@@ -61,7 +64,6 @@ PLAYER_PATHS = (
         "name": "Snowsky ECHO MINI",
         "title_suffix": "for Snowsky ECHO MINI",
         "description": "Install Gnarlyr on a Snowsky ECHO MINI. 320 × 170 display, dual CS43131 DACs, 512 MB and 8 GB models.",
-        "pages": ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"),
     },
     {
         "slug": "fosi-dap-neo",
@@ -69,7 +71,6 @@ PLAYER_PATHS = (
         "name": "Fosi Audio DAP Neo",
         "title_suffix": "for Fosi Audio DAP Neo",
         "description": "Install Gnarlyr on a Fosi Audio DAP Neo. 320 × 240 display, front rotary wheel, CS43198 DAC.",
-        "pages": ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"),
     },
 )
 
@@ -220,8 +221,8 @@ def version_studio_modules(files):
         files[name] = imports.sub(version_import, data)
 
 
-def _find_social_image(files, player_slug):
-    prefix = f"assets/social/{player_slug}-"
+def _find_social_image(files, card_name):
+    prefix = f"assets/social/{card_name}-"
     for name in sorted(files):
         if name.startswith(prefix) and name.endswith(".png"):
             rest = name[len(prefix):]
@@ -231,10 +232,8 @@ def _find_social_image(files, player_slug):
 
 
 def _rewrite_head(source, player, page_name, files):
-    from html import escape as html_escape
     brand = IDENTITY["name"]
     slug = player["slug"]
-    player_id = player["player_id"]
     player_name = player["name"]
     page_path = f"{slug}/{page_name}" if page_name != "index.html" else f"{slug}/"
     canonical = f"{SITE_ORIGIN}/{page_path}"
@@ -246,11 +245,11 @@ def _rewrite_head(source, player, page_name, files):
         title = f"{stem} — {player_name} | {brand}"
         og_title = f"{brand} {stem.lower()} {player['title_suffix']}"
     description = player["description"]
-    social_image = _find_social_image(files, slug)
-    if not social_image:
-        social_image = _find_social_image(files, "home")
+    player_image = _find_social_image(files, f"player-{slug}")
+    social_image = player_image or _find_social_image(files, "home")
     og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
-    og_image_alt = f"{og_title}."
+    og_image_alt = (f"Gnarlyr Now Playing spectrum visualizer on {player_name}." if player_image
+                    else "Gnarlyr Now Playing with the spectrum visualizer.")
 
     tags = []
     tags.append(f'<title>{html_escape(title)}</title>')
@@ -276,12 +275,29 @@ def _rewrite_head(source, player, page_name, files):
     return "\n".join(tags)
 
 
+def _rewrite_player_links(source, slug):
+    def rewrite(match):
+        attribute, quote, value = match.groups()
+        if value.startswith(("//", "#", "?")) or re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I):
+            return match[0]
+        path = re.split(r"[?#]", value, maxsplit=1)[0]
+        page = "index.html" if path == "/" else path.removeprefix("/").removeprefix("./")
+        if attribute == "href" and page in PLAYER_FUNNEL_PAGES:
+            tail = value[len(path):]
+            value = f"/{slug}/" + ("" if page == "index.html" else page) + tail
+        elif not value.startswith("/"):
+            value = "/" + value.removeprefix("./")
+        return f"{attribute}={quote}{value}{quote}"
+
+    return re.sub(r"""(?<![\w:-])(href|src)=(["'])([^"']+)\2""", rewrite, source)
+
+
 def generate_player_pages(files):
     generated = {}
     for player in PLAYER_PATHS:
         slug = player["slug"]
         player_id = player["player_id"]
-        for page_name in player["pages"]:
+        for page_name in PLAYER_FUNNEL_PAGES:
             source_name = page_name
             source_data = files.get(source_name)
             if source_data is None:
@@ -302,12 +318,7 @@ def generate_player_pages(files):
                 head = managed_re.sub("", head)
                 head = re.sub(r'\sdata-i18n(?:-attrs)?="[^"]*"', "", head)
                 source = head.rstrip() + "\n" + new_head_tags + "\n</head>" + body
-            # Rewrite relative asset references to root-relative for pages served from /slug/
-            source = re.sub(
-                r'((?:href|src)=["\'])(?!(?:[a-z][a-z0-9+.-]*:|//|#|/|\?))([^"\']+)(["\'])',
-                lambda m: m.group(1) + "/" + m.group(2) + m.group(3),
-                source,
-            )
+            source = _rewrite_player_links(source, slug)
             if "<body" in source:
                 source = re.sub(
                     r"(<body\b[^>]*?)(/?>)",
@@ -392,7 +403,7 @@ def add_player_paths(files):
     if b"</urlset>" in sitemap:
         player_urls = []
         for player in PLAYER_PATHS:
-            for page_name in player["pages"]:
+            for page_name in PLAYER_FUNNEL_PAGES:
                 path = f"{player['slug']}/" if page_name == "index.html" else f"{player['slug']}/{page_name}"
                 player_urls.append(f'  <url><loc>{SITE_ORIGIN}/{path}</loc></url>\n'.encode())
         sitemap = sitemap.replace(b"</urlset>", b"".join(player_urls) + b"</urlset>")

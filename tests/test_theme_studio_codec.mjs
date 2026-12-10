@@ -423,6 +423,22 @@ test('preview cover art uses the right-hand artwork crop and retains the missing
   assert.deepEqual(placeholder.pixels, renderEcho({ ...theme, assets: [] }, { ...options, albumArt: undefined, missingCover: true }).pixels);
 });
 
+test('Studio renders each device at its native size in both orientations', async () => {
+  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const configText = readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8');
+  const config = JSON.parse(configText.slice(configText.indexOf(' = {') + 3).trim().slice(0, -1));
+  for (const { id, screen } of config.players) {
+    for (const orientation of ['landscape', 'portrait']) {
+      const size = orientation === 'portrait' ? [screen.height, screen.width] : [screen.width, screen.height];
+      for (const mode of ['cover', 'cassette', 'vu', 'spectrum']) {
+        const frame = renderEcho(theme, { orientation, display: screen, screen: 'now_playing', mode });
+        assert.deepEqual([frame.width, frame.height], size, `${id} ${orientation} ${mode}`);
+        assert.equal(frame.pixels.length, size[0] * size[1]);
+      }
+    }
+  }
+});
+
 test('Cassette shows the backdrop through its shell with opaque labels and visible tape transfer', async () => {
   const { renderEcho } = await import(new URL('echo-renderer.js', studio));
   const { textRun } = await import(new URL('echo-font.js', studio));

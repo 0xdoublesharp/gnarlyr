@@ -238,7 +238,7 @@ function drawList(surface, theme, get, options, size, rowHeight, portrait) {
   const home = options.screen === 'home';
   const settings = options.screen === 'settings';
   const items = home ? HOME_ROWS : settings ? SETTINGS_ROWS : LIST_ROWS;
-  const wide = home && !portrait ? w - 140 : w;
+  const wide = home && !portrait ? w - Math.min(140, Math.floor(w / 3)) : w;
   const top = 30;
   const bottom = home && portrait ? top + Math.min(items.length, Math.floor((h - top - 128) / rowHeight)) * rowHeight : h;
   const art = get(home ? 'home' : 'list');
@@ -294,10 +294,12 @@ function drawList(surface, theme, get, options, size, rowHeight, portrait) {
       }
     }
     surface.role(x, y, portrait ? w : 1, portrait ? 1 : panelHeight, 'divider');
-    cover(surface, theme, x + ((panelWidth - 112) >> 1), y + 8, 112, options);
-    surface.label('Late Night Signals', x + 10, y + 126, panelWidth - 20, 18, 'text', 16,
+    const compact = portrait ? h < 480 : w < 480;
+    const coverSize = compact ? Math.min(112, panelWidth - 16, panelHeight - 52) : 112;
+    cover(surface, theme, x + ((panelWidth - coverSize) >> 1), y + 8, coverSize, options);
+    surface.label('Late Night Signals', x + 10, y + coverSize + 14, panelWidth - 20, 18, 'text', 16,
       { align: 'center', under: 'backdrop_top' });
-    surface.label('The Night Drive', x + 10, y + 146, panelWidth - 20, 18, 'text_secondary', 16,
+    surface.label('The Night Drive', x + 10, y + coverSize + 34, panelWidth - 20, 18, 'text_secondary', 16,
       { align: 'center', under: 'backdrop_top' });
   }
 }
@@ -514,7 +516,7 @@ function playingFrame(width, height, portrait, mode, large) {
   const place = (x, y, width, height) => ({ x, y, width, height });
   const staged = mode !== 'cover';
   if (portrait) {
-    const side = large && !staged ? 150 : 188;
+    const side = Math.min(large && !staged ? 150 : 188, width - 24, height - 204);
     return {
       art: place(staged ? 12 : (width - side) >> 1, 42, staged ? width - 24 : side, side),
       column: place(12, 56 + side, width - 24, height - 148 - side),
@@ -528,9 +530,11 @@ function playingFrame(width, height, portrait, mode, large) {
       bar: place(12, height - 54, width - 24, 3), time: height - 48,
     };
   }
-  const left = staged ? 260 : 144;
+  const stageWidth = Math.min(236, Math.floor((width - 36) * 0.55));
+  const coverSize = Math.min(112, height - 96);
+  const left = staged ? stageWidth + 24 : coverSize + 32;
   return {
-    art: staged ? place(12, 38, 236, 124) : place(16, 42, 112, 112),
+    art: staged ? place(12, 38, stageWidth, Math.min(124, height - 98)) : place(16, 42, coverSize, coverSize),
     column: place(left, 38, width - 12 - left, height - 96),
     bar: place(12, height - 54, width - 24, 3), time: height - 48,
   };
@@ -597,7 +601,8 @@ function drawPlaying(surface, theme, get, options, size, portrait) {
 export function renderEcho(theme, options = {}) {
   const { orientation = 'landscape', screen = 'home', mode = 'cover', textSize = 'medium', selection = 0, contrast = true } = options;
   const portrait = orientation === 'portrait';
-  const [width, height] = portrait ? [222, 480] : [480, 222];
+  const { width: nativeWidth = 480, height: nativeHeight = 222 } = options.display ?? {};
+  const [width, height] = portrait ? [nativeHeight, nativeWidth] : [nativeWidth, nativeHeight];
   const [size, rowHeight] = { small: [18, 24], medium: [22, 32], large: [26, 38] }[textSize];
   const surface = new Surface(width, height, theme.palette, contrast);
   const get = (slot) => selectAsset(theme.assets ?? [], slot, orientation, textSize);

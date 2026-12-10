@@ -788,6 +788,27 @@ footer p { margin-top: 12px; max-width: 760px; }
   border: 1px solid var(--line);
   background: var(--surface);
 }
+.player-funnel {
+  margin-block: 0 16px;
+  justify-content: flex-start;
+}
+:root[data-player-funnel] [data-player-funnel-alternate] { display: none; }
+.player-funnel-release {
+  color: var(--peach);
+  font: .75rem/1.45 var(--mono);
+}
+.player-funnel-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-inline-start: auto;
+  font-size: .85rem;
+}
+@media (max-width: 650px) {
+  .player-funnel .player-switcher-tabs { width: 100%; }
+  .player-funnel-links { margin-inline-start: 0; }
+}
 .player-switcher-label {
   font-size: 12px;
   font-weight: 600;
@@ -905,6 +926,8 @@ footer p { margin-top: 12px; max-width: 760px; }
   gap: 8px 12px;
 }
 .release-card-head h3 { margin: 0; font-size: 20px; color: var(--paper); }
+.companion-install-card { margin-top: 22px; }
+.firmware-download-tracks .release-preview-card { margin-top: 0; }
 .release-preview-card {
   margin-top: 16px;
   border-color: rgba(255, 210, 143, 0.36);
@@ -1883,16 +1906,12 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-page .feature { min-width: 0; }
 .comparison-page .feature h3 { margin: 0 0 9px; }
 .comparison-page .feature .text-link { display: inline-block; margin-top: 10px; }
-.comparison-options, .comparison-hardware { margin-top: 24px; }
+.comparison-hardware { margin-top: 24px; }
 .comparison-hardware { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .comparison-hardware .comparison-price { color: var(--mint); font-family: var(--mono); margin-bottom: 10px; }
 .comparison-buy { margin-top: 15px; }
 .comparison-buy .button { min-height: 40px; padding: 8px 14px; font-size: 14px; }
 .comparison-buy .comparison-sources { margin-top: 10px; }
-.comparison-restore { margin-top: 25px; padding-left: 18px; border-left: 2px solid var(--line-cyan); }
-.comparison-restore h3 { margin: 0 0 5px; }
-.comparison-restore p { max-width: 70ch; color: var(--muted); }
-.comparison-restore p + p { margin-top: 8px; }
 .comparison-controls { display: flex; flex-wrap: wrap; gap: 9px 18px; margin: 18px 0 12px; }
 .comparison-controls[hidden] { display: none; }
 .comparison-controls label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 14px; }

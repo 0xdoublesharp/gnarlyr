@@ -550,7 +550,7 @@ class PlayerPathTests(unittest.TestCase):
 
     def test_player_paths_are_generated_for_all_three_players(self):
         for slug in ("echo", "echo-mini", "fosi-dap-neo"):
-            for page in ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"):
+            for page in ("index.html", "firmware.html", "install.html", "comparison.html", "docs.html", "hardware.html", "recovery.html"):
                 path = f"{slug}/{page}"
                 with self.subTest(path=path):
                     self.assertIn(path, self.files)
@@ -581,12 +581,46 @@ class PlayerPathTests(unittest.TestCase):
                 self.assertRegex(html, r'src="/site\.js')
                 self.assertNotRegex(html, r'(?:href|src)="(?!https?:|//|#|/|\?)[a-z]')
 
+    def test_player_paths_preserve_funnel_links_and_serve_shared_pages_from_root(self):
+        for slug, player in (("echo", "echo"), ("echo-mini", "echo-mini"), ("fosi-dap-neo", "fosi-neo")):
+            with self.subTest(slug=slug):
+                page = self.files[f"{slug}/firmware.html"].decode()
+                for href in (f"/{slug}/", f"/{slug}/install.html", f"/{slug}/comparison.html",
+                             f"/{slug}/docs.html?player={player}", f"/{slug}/hardware.html",
+                             "/players.html", "/changelog.html", "/companion.html", "/themes.html"):
+                    self.assertTrue(f'href="{href}"' in page, href)
+                install = self.files[f"{slug}/install.html"].decode()
+                self.assertIn(f'href="/{slug}/hardware.html#shop"', install)
+                self.assertIn('href="/companion.html#get"', install)
+
+    def test_player_social_cards_are_distinct_and_match_preview_metadata(self):
+        from struct import unpack_from
+
+        images = set()
+        for slug, name in (("echo", "Snowsky ECHO"), ("echo-mini", "Snowsky ECHO MINI"),
+                           ("fosi-dap-neo", "Fosi Audio DAP Neo")):
+            for page in ("index.html", "install.html", "comparison.html"):
+                with self.subTest(slug=slug, page=page):
+                    html = self.files[f"{slug}/{page}"].decode()
+                    result = re.search(r'property="og:image" content="https://gnarlyr.com/(assets/social/player-'
+                                       + slug + r'-[0-9a-f]{12}\.png)"', html)
+                    self.assertIsNotNone(result)
+                    path = result.group(1)
+                    self.assertIn(f'name="twitter:image" content="https://gnarlyr.com/{path}"', html)
+                    self.assertRegex(html, rf'property="og:image:alt" content="[^"]*{name}[^"]*"')
+                    self.assertRegex(html, rf'name="twitter:image:alt" content="[^"]*{name}[^"]*"')
+                    png = self.files[path]
+                    self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(unpack_from(">II", png, 16), (1200, 630))
+                    images.add(path)
+        self.assertEqual(len(images), 3)
+
     def test_player_paths_appear_in_sitemap(self):
         sitemap = self.files["sitemap.xml"].decode()
         for slug in ("echo", "echo-mini", "fosi-dap-neo"):
-            with self.subTest(slug=slug):
-                self.assertIn(f"https://gnarlyr.com/{slug}/", sitemap)
-                self.assertIn(f"https://gnarlyr.com/{slug}/install.html", sitemap)
+            for page in ("", "firmware.html", "install.html", "comparison.html", "docs.html", "hardware.html", "recovery.html"):
+                with self.subTest(slug=slug, page=page):
+                    self.assertIn(f"<loc>https://gnarlyr.com/{slug}/{page}</loc>", sitemap)
 
     def test_echo_mini_8gb_stock_install_is_unverified(self):
         config = load_players_config(

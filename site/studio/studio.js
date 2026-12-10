@@ -15,6 +15,11 @@ const all = (selector) => Array.from(document.querySelectorAll(selector));
 const on = (id, kind, fn) => byId(id).addEventListener(kind, fn);
 const format = (number) => new Intl.NumberFormat('en-US').format(number);
 const titleCase = (name) => name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ');
+const playerApi = globalThis.gnarlyrPlayer;
+const previewProfiles = new Map(globalThis.GNARLYR_PLAYERS_CONFIG.players.map(profile => [profile.id, profile]));
+const studioDeviceKey = 'gnarlyr.studioDevice';
+let explicitDevice;
+let previewProfile;
 const orientations = ['landscape', 'portrait'];
 const textSizes = ['small', 'medium', 'large'];
 const fontSizes = { small: 18, medium: 22, large: 26 };
@@ -226,8 +231,15 @@ function setView(changes) {
   for (const [id, prop] of [['screen', 'screen'], ['orientation', 'orientation'], ['mode', 'mode'], ['text-size', 'textSize']]) {
     byId(id).value = view[prop];
   }
-  byId('echo-body').dataset.orientation = view.orientation;
-  byId('display-resolution').textContent = view.orientation === 'portrait' ? 'ECHO · 222 × 480' : 'ECHO · 480 × 222';
+  const body = byId('echo-body');
+  const { shortName, screen } = previewProfile;
+  const portrait = view.orientation === 'portrait';
+  const [width, height] = portrait ? [screen.height, screen.width] : [screen.width, screen.height];
+  body.dataset.orientation = view.orientation;
+  body.style.setProperty('--studio-display-width', `${width}px`);
+  byId('display-resolution').textContent = `${shortName} · ${width} × ${height}`;
+  byId('studio-player-mark').textContent = shortName;
+  byId('echo').setAttribute('aria-label', `${shortName} preview. Click a text or color region to select its palette role.`);
   if (view.textSize !== former.textSize) void fonts();
   updateCpu();
   schedulePaint();
@@ -250,7 +262,7 @@ function previewTheme() {
 }
 
 function currentStageOptions() {
-  return { ...view, ...lastVisual, title: view.title || audioTitle || undefined,
+  return { ...view, ...lastVisual, display: previewProfile.screen, title: view.title || audioTitle || undefined,
     format: audioFormat, artist: audioArtist, contrast: byId('contrast').checked,
     statusSlot: activePanel === 'icons' ? byId('icon-slot').value : undefined,
     volume: performance.now() < volumeUntil ? volume : undefined };
@@ -600,7 +612,7 @@ async function preflight() {
     const model = previewTheme();
     let hotspots = 0;
     const figures = cases.map(([label, options]) => {
-      const output = renderEcho(model, options);
+      const output = renderEcho(model, { ...options, display: previewProfile.screen });
       hotspots += output.labels.filter(({ low }) => low).length;
       const figure = create('figure');
       const canvas = create('canvas');
@@ -1033,7 +1045,33 @@ async function readLocation() {
   }
 }
 
+function setPreviewDevice(player = playerApi?.get?.()) {
+  previewProfile = previewProfiles.get(explicitDevice || player) || previewProfiles.get('echo');
+  setView({});
+}
+
 function init() {
+  const url = new URL(location.href);
+  let savedDevice;
+  try { savedDevice = localStorage.getItem(studioDeviceKey); } catch { /* Storage is optional. */ }
+  explicitDevice = [url.searchParams.get('device'), savedDevice]
+    .map(value => playerApi?.normalize(value) || value)
+    .find(value => previewProfiles.has(value));
+  const deviceOptions = [...previewProfiles.values()].map(profile => [profile.id, profile.name]);
+  options(byId('studio-device'), [['', 'Your player'], ...deviceOptions], explicitDevice || '');
+  on('studio-device', 'change', event => {
+    explicitDevice = event.target.value;
+    try { localStorage.setItem(studioDeviceKey, explicitDevice); } catch { /* Storage is optional. */ }
+    const current = new URL(location.href);
+    if (explicitDevice) current.searchParams.set('device', explicitDevice);
+    else current.searchParams.delete('device');
+    try { history.replaceState(history.state, '', current); } catch { /* File previews still work. */ }
+    setPreviewDevice();
+  });
+  document.addEventListener('gnarlyr:playerchange', event => {
+    if (!explicitDevice) setPreviewDevice(event.detail.player);
+  });
+
   options(byId('screen'), Object.entries(SCREENS), view.screen);
   options(byId('mode'), Object.entries(MODES), view.mode);
   options(byId('orientation'), orientations.map((name) => [name, titleCase(name)]), view.orientation);
@@ -1050,7 +1088,7 @@ function init() {
   initStyle();
   initEvents();
   sync();
-  setView(view);
+  setPreviewDevice();
   void fonts();
   void action(readLocation)();
   window.addEventListener('hashchange', action(readLocation));

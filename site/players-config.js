@@ -12,7 +12,8 @@
  *   player image assets matching `targets[id].assetPatterns` (e.g. ECHOECHO.img or
  *   GNRECHO.IMG, GNRM512.IMG, GNRM8GB.IMG, GNRNEO.IMG / DP3_V898.IMG) plus SHA256SUMS.
  *   site.js automatically fetches GitHub Releases, matches each player's assets, and
- *   surfaces Stable / Beta / Alpha channels independently per player.
+ *   surfaces the channels independently. Publish v1.0.1 as Stable for ECHO,
+ *   and v1.1.0-alpha.1 as a Prerelease for all four targets.
  *
  * Option B (Pinned in this config for instant offline/static fallback):
  *   Set `targets.<id>.releases.prerelease` (or `.stable`) to:
@@ -62,6 +63,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "controls": "5-button SARADC Ch 1 ladder + Power + 3.5 mm remote",
       "status": "supported",
       "releaseTrack": "stable",
+      "releaseBadge": "1.0.x Stable · 1.1-alpha Preview",
       "routes": {
         "install": "install.html#echo",
         "docs": "docs.html?player=echo",
@@ -89,6 +91,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "controls": "5-button SARADC Ch 1 ladder + Power",
       "status": "preview-ready",
       "releaseTrack": "alpha",
+      "releaseBadge": "1.1-alpha Preview",
       "routes": {
         "install": "install.html#echo-mini-512",
         "docs": "docs.html?player=echo-mini",
@@ -99,7 +102,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
     },
     {
       "id": "fosi-neo",
-      "slug": "fosi-neo",
+      "slug": "fosi-dap-neo",
       "name": "Fosi Audio DAP Neo",
       "shortName": "DAP Neo",
       "galleryName": "Fosi Audio DAP Neo",
@@ -116,6 +119,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "controls": "Front rotary wheel + Center button + Side Vol+/− + Side Power + 3.5 mm remote (no physical Menu/Back buttons)",
       "status": "preview-ready",
       "releaseTrack": "alpha",
+      "releaseBadge": "1.1-alpha Preview",
       "routes": {
         "install": "install.html#fosi-neo",
         "docs": "docs.html?player=fosi-neo",
@@ -257,7 +261,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
         "label": "1.1-alpha (Early Preview)",
-        "summary": "The preview is available to build from source. Firmware checks cover stock image analysis and emulation. On-device verification is pending."
+        "summary": "The preview is available to build from source. Check the release notes for installation and recovery instructions."
       }
     }
   }

@@ -191,11 +191,16 @@ const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push
 
 function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
+  const devices = ['echo', 'echo-mini', 'fosi-neo'].map(value => ({ value, label: value }));
+  const selectionListeners = new Map();
+  const playerChanges = [];
   // Browsers can restore a form value on reload before the page script runs.
   if (restoredWeight) priority.value = restoredWeight;
   const root = element('main', {}, [
     element('section', { id: 'feature-matrix' }, [
+      element('p', { class: 'intro' }, [element('strong', { 'data-gnarlyr-player-name': '' })]),
       element('div', { class: 'comparison-controls', hidden: '' }, [
+        new FakeSelect('comparison-gnarlyr-player', devices),
         element('label', { for: 'comparison-players' }, ['Compare ', new FakeSelect('comparison-players', presets)]),
         element('label', { for: 'comparison-priority' }, ['Weight by ', priority]),
         element('div', { class: 'comparison-share' }, [
@@ -213,12 +218,30 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
     ]),
     element('section', { id: 'codecs' }, [
       element('div', { class: 'comparison-controls', hidden: '' }, [
+        new FakeSelect('format-gnarlyr-player', devices),
         element('label', { for: 'format-players' }, ['Compare ', new FakeSelect('format-players', presets)]),
       ]),
       matrix('Codec comparison', [{}]),
     ]),
   ]);
+  if (address.includes('matrix-fixture')) {
+    const body = root.querySelector('tbody');
+    const gnarlyr = body.querySelector('td[data-player="gnarlyr"]');
+    const stock = body.querySelector('td[data-player="stock"]');
+    gnarlyr.dataset.score = stock.dataset.score = '4';
+    gnarlyr.dataset['gnarlyr-spec'] = 'jacks';
+    gnarlyr.replaceChildren(element('span'), element('details', {}, [element('summary', {}, ['3.5 mm single-ended · 4.4 mm balanced'])]));
+    const price = element('td', { 'data-player': 'gnarlyr', 'data-gnarlyr-spec': 'price' }, [
+      element('span'), element('details', {}, [element('summary', {}, ['4 GB $71.74 · 8 GB $73.63'])]),
+      element('a', { class: 'comparison-price-link', href: 'https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20' }),
+    ]);
+    body.append(element('tr', {}, [price]));
+    const dsd = root.querySelector('#codecs td[data-player="gnarlyr"]');
+    dsd.dataset['gnarlyr-format'] = 'dsd';
+    dsd.replaceChildren(element('span'), 'DoP64 over both wired jacks');
+  }
   const document = {
+    addEventListener: (event, handler) => selectionListeners.set(event, handler),
     querySelector: (selector) => root.querySelector(selector),
     querySelectorAll: (selector) => root.querySelectorAll(selector),
     createElement: (tag) => new FakeElement(tag),
@@ -238,6 +261,12 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
   const navigator = clipboard ? { clipboard } : {};
   runInNewContext(source, {
     document, location, history, navigator, setTimeout, clearTimeout, Option: FakeOption, URL, URLSearchParams,
+    gnarlyrPlayer: {
+      set(player) {
+        playerChanges.push(player);
+        selectionListeners.get('gnarlyr:playerchange')?.({ detail: { player } });
+      },
+    },
   });
 
   const byId = (id) => root.querySelector('#' + id);
@@ -249,6 +278,10 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
     clipboard,
     timers,
     byId,
+    playerChanges,
+    playerChange: player => selectionListeners.get('gnarlyr:playerchange')?.({ detail: { player } }),
+    query: selector => root.querySelector(selector),
+    queryAll: selector => root.querySelectorAll(selector),
     copyState: () => ({
       label: byId('comparison-copy-link').textContent,
       action: byId('comparison-copy-link').getAttribute('aria-label'),
@@ -440,4 +473,50 @@ test('without clipboard access the link is shown and selected for copying', asyn
     view.choose('comparison-priority', 'library');
     assert.deepEqual(view.copyState(), { label: 'Copy link', action: copyAction, status: '', field: null });
   }
+});
+
+test('Gnarlyr on updates both matrices, scored hardware, retailer links and the shared address', async () => {
+  const view = load('?matrix-fixture&compare=echo&weight=library');
+  const jacks = view.query('[data-gnarlyr-spec="jacks"]');
+  const price = view.query('[data-gnarlyr-spec="price"]');
+  const retailer = price.querySelector('a');
+  assert.equal(jacks.dataset.score, '4');
+  assert.equal(view.ranking()[0], 'Gnarlyr');
+  view.choose('comparison-gnarlyr-player', 'fosi-neo');
+  assert.deepEqual(view.playerChanges, ['fosi-neo']);
+  assert.equal(view.value('format-gnarlyr-player'), 'fosi-neo');
+  assert.match(view.query('#feature-matrix .intro').textContent, /Fosi Audio DAP Neo/);
+  assert.deepEqual(view.queryAll('thead [data-player="gnarlyr"] small').map(node => node.textContent), [
+    'Fosi DAP Neo · 1.1-alpha', 'Fosi DAP Neo · 1.1-alpha',
+  ]);
+  assert.match(view.query('[data-gnarlyr-format="dsd"]').textContent, /DoP64 through the 3.5 mm output/);
+  assert.equal(jacks.dataset.score, '2');
+  assert.match(jacks.querySelector('details summary').textContent, /3.5 mm single-ended only/);
+  assert.equal(jacks.querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
+  assert.equal(view.ranking()[0], 'FiiO ECHO');
+  assert.match(price.querySelector('details summary').textContent, /\$79.99 · 16 GB card/);
+  assert.equal(retailer.getAttribute('href'), 'https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20');
+  assert.equal(retailer.getAttribute('aria-label'), 'Buy on Amazon (Fosi Audio DAP Neo)');
+  assert.equal(view.location.searchParams.get('player'), 'fosi-neo');
+  assert.equal(view.location.searchParams.get('compare'), 'echo');
+  assert.equal(view.location.searchParams.get('weight'), 'library');
+  await view.copyLink();
+  assert.equal(view.clipboard.writes.at(-1), view.location.href);
+
+  view.playerChange('echo-mini');
+  assert.equal(view.value('comparison-gnarlyr-player'), 'echo-mini');
+  assert.equal(view.location.searchParams.get('player'), 'echo-mini');
+  assert.match(view.query('[data-gnarlyr-format="dsd"]').textContent, /88.2 kHz PCM/);
+  assert.equal(jacks.dataset.score, '4');
+  assert.match(price.querySelector('details summary').textContent, /\$64.90 · 8 GB/);
+  view.choose('format-gnarlyr-player', 'echo');
+  assert.equal(jacks.dataset.score, '4');
+  assert.equal(jacks.querySelector('details summary').textContent, '3.5 mm single-ended · 4.4 mm balanced');
+  assert.equal(view.value('comparison-gnarlyr-player'), 'echo');
+});
+
+test('the comparison selects the Gnarlyr model from player routes and shared URLs', () => {
+  assert.equal(load('/echo-mini/comparison.html').value('comparison-gnarlyr-player'), 'echo-mini');
+  assert.equal(load('/fosi-dap-neo/comparison.html').value('comparison-gnarlyr-player'), 'fosi-neo');
+  assert.equal(load('?player=fosi-neo').value('comparison-gnarlyr-player'), 'fosi-neo');
 });
