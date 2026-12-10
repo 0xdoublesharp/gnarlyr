@@ -820,9 +820,9 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
     }
 
     before = fake_hal_file_read_count();
-    CHECK(theme_runtime_draw(&runtime, &canvas,
-                             (ThemeArtRequest){.area = {16, 40, 20, 20},
-                                               .slot = THEME_ART_ICON + 1}));
+    CHECK(theme_runtime_draw(
+        &runtime, &canvas,
+        (ThemeArtRequest){.area = {16, 40, 20, 20}, .slot = THEME_ART_ICON + 1}));
     CHECK_EQUAL(4, fake_hal_file_read_count() - before);
     CHECK_EQUAL(0, runtime.art.desc.index);
     CHECK(runtime.art.desc.palette_ready);
@@ -835,10 +835,9 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
     Canvas port = canvas_make(portrait, (Rect){0, 0, 222, 480});
     canvas_clear(&port, 0);
     before = fake_hal_file_read_count();
-    CHECK(theme_runtime_draw(&runtime, &port,
-                             (ThemeArtRequest){.area = {0, 30, 222, 450},
-                                               .slot = THEME_ART_LIST,
-                                               .orientation = 1}));
+    CHECK(theme_runtime_draw(
+        &runtime, &port,
+        (ThemeArtRequest){.area = {0, 30, 222, 450}, .slot = THEME_ART_LIST, .orientation = 1}));
     CHECK_EQUAL(2, fake_hal_file_read_count() - before);
     for (int y = 30; y < 480; y++) {
         for (int x = 0; x < 222; x++) {
@@ -871,10 +870,9 @@ static void large_lossless_tile_wraps_vertically_without_pixel_errors(void)
     CHECK(theme_runtime_load(&runtime, "bigtile.gtheme"));
     Canvas port = canvas_make(portrait, (Rect){0, 0, 222, 480});
     canvas_clear(&port, 0);
-    CHECK(theme_runtime_draw(&runtime, &port,
-                             (ThemeArtRequest){.area = {0, 30, 222, 450},
-                                               .slot = THEME_ART_LIST,
-                                               .orientation = 1}));
+    CHECK(theme_runtime_draw(
+        &runtime, &port,
+        (ThemeArtRequest){.area = {0, 30, 222, 450}, .slot = THEME_ART_LIST, .orientation = 1}));
     for (int y = 30; y < 480; y++) {
         for (int x = 0; x < 222; x++) {
             CHECK_EQUAL(fixture_pixel(x % 64, y % 64, 0), portrait[y * 222 + x]);

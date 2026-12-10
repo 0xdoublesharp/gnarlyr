@@ -208,9 +208,8 @@ static bool draw_asset(const ArtJob *job, Canvas *canvas, Rect clip, Point origi
         return false;
     }
     Color tile[ART_TILE_MAX];
-    Color *pixels =
-        canvas->pixels + (clip.y - canvas->bounds.y) * canvas->bounds.width +
-        (clip.x - canvas->bounds.x);
+    Color *pixels = canvas->pixels + (clip.y - canvas->bounds.y) * canvas->bounds.width +
+                    (clip.x - canvas->bounds.x);
     for (int left = clip.height; left > 0; left--) {
         ArtSpan span = tiled ? (ArtSpan){tile, 0, width}
                              : (ArtSpan){pixels, first_from, first_from + clip.width};
