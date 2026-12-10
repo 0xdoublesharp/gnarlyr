@@ -1,6 +1,6 @@
 # Mixtapes
 
-A mixtape is a saved, named queue that outlives a rescan. `playback/mix_identity`, `mix_catalog`, `mix_tape` and `mix_resolve` store 32 of them with up to 65,535 entries each. Block format, generations and the writing steps are in `playback-store.md`.
+A mixtape is a saved, named queue that outlives a rescan. `playback/mix_identity`, `mix_catalog`, `mix_tape` and `mix_resolve` store 32 of them with up to 65,535 entries each. Block format, generations, and writing steps are in [the playback store](playback-store.md). See the [MixCD catalogue format](../../docs/formats.md#mixcds) for saved discs.
 
 ## Identity of an entry
 

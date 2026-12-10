@@ -1,14 +1,27 @@
 # Recovering a player through maskrom
 
-Use this procedure to restore FiiO's firmware over USB when a full-size SNOWSKY ECHO will not start or expose its drives. If the player still starts and its drives mount, use the [file-copy installation and update guide](device-install.md). Follow the [device approval rules](../../AGENTS.md) before entering maskrom or accessing the owner's player.
+## Choose your player
+
+Confirm the model and internal storage before choosing a recovery route. Follow the [device approval rules](../../AGENTS.md) before entering MaskROM or accessing the owner's player.
+
+| Player | Recovery route |
+|---|---|
+| **Snowsky ECHO (full-size)** | If Gnarlyr still starts and its drives mount, [restore FiiO's firmware by file copy](device-install.md#going-back-to-fiios-firmware). If it cannot start or expose its drives, use the [verified ECHO MaskROM procedure below](#snowsky-echo-full-size-only). |
+| **Snowsky ECHO MINI (512 MB)** | A running Gnarlyr build accepts FiiO's `MINIV400.IMG` as a [file-copy rollback](echo-mini-512.md#firmware-files-and-recovery). That page also describes the separate community Windows recovery package, whose contents were checked offline. Gnarlyr has yet to verify that low-level recovery on hardware. |
+| **Snowsky ECHO MINI (8 GB)** | [EchoPod tested its Rockusb recovery route](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) on an 8 GB unit. Internal storage may be wiped. Back it up while the drive still mounts. Gnarlyr has no stock file-copy rollback for this variant. See the [8 GB target notes](echo-mini-unicorn.md). |
+| **Fosi Audio DAP Neo** | **Gnarlyr's low-level MaskROM recovery is pending physical verification.** [NeoDial reports](https://github.com/BasilSkyWalk/NeoDial/blob/main/docs/going-back-to-stock.md) Rockusb entry with Vol+ + Vol− + OK and slots starting at sectors `0` and `30720`, each `26,624` sectors (13 MiB). See the [DAP Neo firmware and rollback notes](fosi-dap-neo.md#stock-firmware-files-and-rollback). |
+
+## Snowsky ECHO (full-size) only
+
+The button combination, patched tool, and raw sector offsets below apply only to the full-size ECHO. Use the model-specific route above for either ECHO MINI or the DAP Neo.
 
 Maskrom writes go straight to internal storage, below the file system. A wrong command can leave the player unable to start until a later write succeeds. Follow the steps exactly, and don't run any command not listed here.
 
-The procedure follows ReChord's Linux debrick guide, the livetrack.club debrick guide and Podium's recovery document. On the owner's Echo (full size, 4 GB) it has been used from macOS many times: to read and back up both firmware slots, to install builds of this project, to put a known-good Gnarlyr build back after broken test builds, and to write FiiO's V2.0.0 back. The paperclip and key combination of step 2, the USB ID `2207:262d` and the commands in steps 3 and 4 are the ones that were run.
+The procedure follows ReChord's Linux debrick guide, the livetrack.club debrick guide and Podium's recovery document. On the owner's ECHO (full size, 4 GB) it has been used from macOS many times: to read and back up both firmware slots, to install builds of this project, to put a known-good Gnarlyr build back after broken test builds, and to write FiiO's V2.0.0 back. The paperclip and key combination of step 2, the USB ID `2207:262d` and the commands in steps 3 and 4 are the ones that were run.
 
 ## What you need
 
-- FiiO's official firmware for the full-size Echo:
+- FiiO's official firmware for the full-size ECHO:
   - **V3.0.0 (`ECHOV300.IMG`, current):** from [ECHO V3.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip) — `38,797,316` bytes (`75,777` sectors), SHA-256 `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0`.
   - **V2.0.0 (`ECHOV200.IMG`):** from [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) — `39,845,892` bytes (`77,825` sectors), SHA-256 `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57`.
 - A data USB cable (not charge-only), plugged into a port on the computer itself, not a hub.
@@ -231,7 +244,7 @@ Command and argument summary:
 
 `wl` writes the image in small transfers and prints progress up to 100%. Don't unplug, and don't let the computer sleep, until it finishes.
 
-Podium's recovery document writes the image once, with `wl 0 ECHOV200.IMG` and no read-back, and reports that this brought FiiO's V2.0.0 back on its author's Echo. This project has not tried the single write.
+Podium's recovery document writes the image once, with `wl 0 ECHOV200.IMG` and no read-back, and reports that this brought FiiO's V2.0.0 back on its author's ECHO. This project has not tried the single write.
 
 Before you write, make sure no `ECHOVnnn.IMG`, `ECHOECHO.IMG` or `GNARLYR.IMG` file is left at the top level of internal storage if you can still see the drive. FiiO's firmware installs a file with one of its own names at its first start, and that would put the old image straight back.
 

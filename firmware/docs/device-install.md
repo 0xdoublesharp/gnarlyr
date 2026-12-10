@@ -1,6 +1,15 @@
 # Installing Gnarlyr
 
-To install Gnarlyr on the full-size SNOWSKY ECHO, copy the image to internal storage and let the player install it. Charge the battery, back up internal storage, and prepare [recovery for this model](device-recovery.md) first. For the owner's player, follow the [device approval rules](../../AGENTS.md).
+Choose the instructions for your player and confirm its [recovery route](device-recovery.md#choose-your-player) before installing. Charge the battery and back up internal storage. For the owner's player, follow the [device approval rules](../../AGENTS.md).
+
+| Player | First install and updates |
+|---|---|
+| **Snowsky ECHO (full-size)** | Stable 1.0.x. Use the file-copy instructions below. The raw MaskROM steps on this page are ECHO-only. |
+| **Snowsky ECHO MINI (512 MB)** | See the [512 MB developer target](echo-mini-512.md) for the `MINIV898.IMG` stock-facing build target, build-specific physical checks, and `MINIV400.IMG` stock rollback. |
+| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` is an [offline and emulator test image](echo-mini-unicorn.md). FiiO's stock updater expects `HIFIEC` filenames. This checkout defines no stock-install alias, and first install from stock is unverified. |
+| **Fosi Audio DAP Neo** | The [DAP Neo developer target](fosi-dap-neo.md#build-and-verify) builds `GNRNEO.IMG` for Gnarlyr-to-Gnarlyr updates and accepts official `DP3_V162.IMG` for stock rollback on a running player. The planned `DP3_V898.IMG` first-install alias still needs CMake wiring. **Gnarlyr's low-level MaskROM recovery has yet to be physically verified on hardware.** |
+
+The remaining instructions apply only to the full-size Snowsky ECHO.
 
 ## First install: copy one file
 
@@ -15,7 +24,7 @@ After this first install, the companion app can copy music, change settings, loa
 
 ### From Podium or other custom firmware
 
-Go to FiiO's 2.0.0 first. Podium's updater (`updater_check` in Podium 4.5.9) accepts only images branded `PODIUM` and FiiO's 39,845,892-byte Echo image; it deletes anything else it finds under an update name and shows "ECHOECHO.IMG isn't a valid image for this player". Podium's FAQ gives the same route ("Another custom firmware: go to FiiO's first"): copy FiiO's unchanged `ECHOV200.IMG` to the top level of internal storage with no other image there, eject with the cable in, wait for "FiiO firmware installed", then unplug and switch off and on. Then install Gnarlyr as above. This project has not tried the route from Podium on a player; it follows Podium's source and FAQ. Podium's settings are not carried over.
+Go to FiiO's 2.0.0 first. Podium's updater (`updater_check` in Podium 4.5.9) accepts only images branded `PODIUM` and FiiO's 39,845,892-byte ECHO image; it deletes anything else it finds under an update name and shows "ECHOECHO.IMG isn't a valid image for this player". Podium's FAQ gives the same route ("Another custom firmware: go to FiiO's first"): copy FiiO's unchanged `ECHOV200.IMG` to the top level of internal storage with no other image there, eject with the cable in, wait for "FiiO firmware installed", then unplug and switch off and on. Then install Gnarlyr as above. This project has not tried the route from Podium on a player; it follows Podium's source and FAQ. Podium's settings are not carried over.
 
 ### Briefly shows Updating, then returns to FiiO
 
@@ -54,7 +63,7 @@ File-copy updates have run on the owner's player, including the transition to th
 What the updater does:
 
 - It reads `GNARLYR.IMG`, then `ECHOECHO.IMG`, then `ECHOV498.IMG` down to `ECHOV100.IMG`, and installs the first one it finds. It decides what a file is from its contents, never its name: a Gnarlyr image under `ECHOECHO.IMG` installs as a Gnarlyr update, on trial, and FiiO's image under any of these names installs as FiiO's firmware.
-- It accepts only images with the `GNARLYR` brand and FiiO's own Echo images: 3.0.0 (38,797,316 bytes) and 2.0.0 (39,845,892 bytes). It refuses Podium, EchoPod, Echo Mini and every other image.
+- It accepts only images with the `GNARLYR` brand and FiiO's own ECHO images: 3.0.0 (38,797,316 bytes) and 2.0.0 (39,845,892 bytes). It refuses Podium, EchoPod, ECHO MINI and every other image.
 - It checks the image's shape, rows, entry vector, header copy and CRC before writing, and skips an image that is already in slot 1.
 - It writes a Gnarlyr image into slot 1 only and reads every chunk back. Slot 2 keeps the build that was running, the known-good build.
 - It deletes the file after a successful install, when the file is not a valid image and when it is already installed.
@@ -91,17 +100,17 @@ The updater that runs is the one already installed. A build without trial update
 
 ## Going back to FiiO's firmware
 
-The same idea in reverse: copy FiiO's `ECHOV300.IMG` or `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. `updater_check` (`platform/device/logic/updater.c`) knows each image by its size and fw size together: 3.0.0 is 38,797,316 bytes with fw size `0x024CC000`, 2.0.0 is 39,845,892 bytes with `0x025CC000`. Any other size, or a fw size that belongs to the other version, is deleted with "… isn't a valid update". FiiO's zips are at https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip and https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip. The user guide has the steps ("Going back to FiiO's firmware"). The Echo Mini builds take FiiO's image by other rules ([`echo-mini-512.md`](echo-mini-512.md), Firmware files and recovery).
+The same idea in reverse: copy FiiO's `ECHOV300.IMG` or `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. `updater_check` (`platform/device/logic/updater.c`) knows each image by its size and fw size together: 3.0.0 is 38,797,316 bytes with fw size `0x024CC000`, 2.0.0 is 39,845,892 bytes with `0x025CC000`. Any other size, or a fw size that belongs to the other version, is deleted with "… isn't a valid update". FiiO's zips are at https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip and https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip. The user guide has the steps ("Going back to FiiO's firmware"). For other players, see the [model-specific recovery selector](device-recovery.md#choose-your-player).
 
-Gnarlyr writes both slots where its layout finds them, slot 2 first. On the full-size Echo slot 2 is at half of the IDB's firmware area, sector 81920 (40 MiB). The position 3.0.0's fw size gives, the fw size plus `0x104000` rounded down to a MiB, is 37 MiB. FiiO's slot check (2.0.0 `0x0307FBC0`, 3.0.0 `0x0307FEA4`, the same code) starts there and steps a MiB at a time to the first header, so 3.0.0 finds slot 2 at 40 MiB. FiiO's installer (module 8; 2.0.0 `0x0307F79C`, 3.0.0 `0x0307FA6C`, the same code) writes slot 2 at the larger of the current slot 2 and that position, so a later `ECHOECHO.IMG` install over 3.0.0 also writes slot 2 at 40 MiB, where Gnarlyr's own search falls back.
+Gnarlyr writes both slots where its layout finds them, slot 2 first. On the full-size ECHO slot 2 is at half of the IDB's firmware area, sector 81920 (40 MiB). The position 3.0.0's fw size gives, the fw size plus `0x104000` rounded down to a MiB, is 37 MiB. FiiO's slot check (2.0.0 `0x0307FBC0`, 3.0.0 `0x0307FEA4`, the same code) starts there and steps a MiB at a time to the first header, so 3.0.0 finds slot 2 at 40 MiB. FiiO's installer (module 8; 2.0.0 `0x0307F79C`, 3.0.0 `0x0307FA6C`, the same code) writes slot 2 at the larger of the current slot 2 and that position, so a later `ECHOECHO.IMG` install over 3.0.0 also writes slot 2 at 40 MiB, where Gnarlyr's own search falls back.
 
 ## Recovery: install through maskrom
 
-For a player that no longer starts, or no longer shows its drives over USB. The maskrom steps below have been used on the owner's Echo (full size, 4 GB) from macOS several times: to install an early build based on Podium 4.5.5, to write FiiO's 2.0.0 back ([`device-recovery.md`](device-recovery.md)), and to put a known-good Gnarlyr build back after broken test builds.
+**Full-size Snowsky ECHO only.** For an ECHO that no longer starts or shows its drives over USB, the MaskROM steps below have been used on the owner's ECHO (full size, 4 GB) from macOS several times: to install an early build based on Podium 4.5.5, to write FiiO's 2.0.0 back ([`device-recovery.md`](device-recovery.md)), and to put a known-good Gnarlyr build back after broken test builds.
 
 Maskrom writes the image straight into both firmware slots, below the file system. A wrong command can leave the player unable to start until a later write succeeds. Run only the commands listed here.
 
-Each slot holds the image's first `0x500000` bytes (10,240 sectors of 512 bytes). On the full-size Echo the slots start at rockusb sector 0 and sector 81920 (40 MiB).
+Each slot holds the image's first `0x500000` bytes (10,240 sectors of 512 bytes). On the full-size ECHO the slots start at rockusb sector 0 and sector 81920 (40 MiB).
 
 `rkdeveloptool-echo` is the patched tool from [`device-recovery.md`](device-recovery.md), step 1. Keep the slot file, the backup and the read-backs in a work folder outside the repository.
 
@@ -191,7 +200,7 @@ Don't unplug, and don't let the computer sleep, during a write. If a command fai
 
 ## Timing a cold start
 
-Use an installed developer image with a verified build tag and the full-size Echo recovery route available. Installation is a separate approved action. Timing starts with the player completely powered off and the cable removed; leaving charge mode is a separate measurement.
+Use an installed developer image with a verified build tag and the full-size ECHO recovery route available. Installation is a separate approved action. Timing starts with the player completely powered off and the cable removed; leaving charge mode is a separate measurement.
 
 1. Keep the library and startup-screen choice fixed. Record the track count, output, Bluetooth choice, resume state and whether this is the first start after an update. A fresh or changed card may need a scan.
 2. Film the Power key and display together at 120 fps or faster. Hold Power from completely off. Count frames from the press to the first lit screen, then to Home or Now Playing accepting a key. Record the release too, so a required hold can be distinguished from screen delay.

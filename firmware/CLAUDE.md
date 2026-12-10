@@ -1,12 +1,12 @@
 # Gnarlyr
 
-Gnarlyr is firmware for the full-size Snowsky (FiiO) Echo player (480×222). It started from the Podium 4.5.9 source archive, which is a fork of EchoPod, the Echo Mini firmware (`UPSTREAM.md`, `CREDITS.md`). The same portable C app runs in the desktop simulator and the experimental Echo Mini board profiles. See `docs/echo-mini-512.md` and `docs/echo-mini-unicorn.md`.
+Gnarlyr is firmware for portable music players. The shared C application runs in the simulator and on the board profiles below. It started from Podium 4.5.9, a fork of EchoPod. See [upstream](UPSTREAM.md), [credits](CREDITS.md), and the [repository and device rules](../AGENTS.md).
 
-Gnarlyr 1.0.0 is not released. The repository and device rules are in `../AGENTS.md`.
+**1.0.x Stable** supports full-size Snowsky ECHO. **1.1.0-alpha Preview** targets ECHO, ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Check [physical verification by model](docs/known-issues.md#installing) before using a preview build on hardware.
 
 ## Identity
 
-`identity.json` is the single source for `name` ("Gnarlyr": the USB product name and the start-up splash), `short_name` ("Gnarlyr" too: the splash where the name is too wide; the Home screen is titled "Home"), `manufacturer` ("Doublesharp": the USB manufacturer name), `id` ("GNARLYR": the image brand, padded with zero bytes to its 8 bytes, and the USB storage vendor, padded with spaces to its 8 characters), the version, `data_directory` (`.gnarlyr`), `update_file` (`GNARLYR.IMG`) and `playlist_start_directive` (`GNARLYR-START`). The build, the C code and the tools read it. Never write a name, the identifier or the version anywhere else in code or tests; change the file. C reads the `FIRMWARE_*` definitions, the firmware's Python tools read `tools/identity.py`, and the root tools read `echo_debug.IDENTITY`, which that module reads too; `identity.parse` reads the file from another revision. The `no_identity_literals` test (`tools/check_identity_literals.py`) and the root test `tests/test_identity_literals.py` fail when a source file spells one of these names, or a former identifier listed in `former_ids`, outside `identity.json` and the generated fixtures. In documents, write Gnarlyr.
+[`identity.json`](identity.json) is the source for the name, manufacturer, version, data directory, playlist directive, and each board's image brand, USB descriptors, drive label, and update filename. C reads generated `FIRMWARE_*` definitions. The firmware's Python tools read `tools/identity.py`, and the root tools read `echo_debug.IDENTITY`. The `no_identity_literals` test and `tests/test_identity_literals.py` enforce use of those definitions. In documents, write Gnarlyr.
 
 The four-byte file markers beginning with `DS` remain maker format tags. Settings and library layouts are unchanged; the version-1 cassette catalogue and session layouts are described in `docs/mixtapes.md` and `docs/session-journal.md`. The canonical identifier, data folder, update filename and playlist directive now follow the Gnarlyr identity. Moving an installed developer build to these identifiers requires the prepared update/data transition; preserve its settings and saved music state before the first canonical boot.
 
@@ -38,14 +38,16 @@ python3 tools/firmware.py test --regex <test_name>  # one test
 python3 tools/firmware.py sim --card /path/to/music
 ```
 
-| Preset | Output |
-|---|---|
-| `dev` | Host build of the simulator and tests, under UndefinedBehaviorSanitizer |
-| `device` | Cross-compiled `build/device/GNARLYR.IMG` with the developer rows in Settings → About |
-| `release` | `build/release/GNARLYR.IMG` with the short About menu |
-| `mini-512-dev` | Host tests and Mini-resolution simulator |
-| `mini-512-device`, `mini-512-release` | Experimental 512 MB Mini developer and release-format images |
-| `mini-8gb-device` | Experimental 8 GB eMMC Mini image for Unicorn |
+The host presets are `dev`, `mini-512-dev`, and `fosi-neo-dev`. The ECHO `device` preset and the board-specific `*-device` presets enable developer reporting.
+
+| Board | Display (px) | Storage | Image presets | Build image |
+|---|---|---|---|---|
+| **Snowsky ECHO** | 480 × 222 | 4 or 8 GB eMMC | `device`, `release` | `GNARLYR.IMG` |
+| **Snowsky ECHO MINI (512 MB)** | 320 × 170 | 512 MB SD NAND | `mini-512-device`, `mini-512-release` | `GNRM512.IMG` |
+| **Snowsky ECHO MINI (8 GB)** | 320 × 170 | 8 GB eMMC | `mini-8gb-device` | `GNRM8GB.IMG` |
+| **Fosi Audio DAP Neo** | 320 × 240 | Internal system eMMC + microSD | `fosi-neo-device`, `fosi-neo-release` | `GNRNEO.IMG` |
+
+Board notes cover [ECHO](docs/hardware.md), [ECHO MINI 512 MB](docs/echo-mini-512.md), [ECHO MINI 8 GB](docs/echo-mini-unicorn.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md).
 
 `sccache` is used automatically when it is on PATH, with its shared cache at `/Volumes/Scratch/sccache`; set `ECHO_COMPILER_CACHE=0` to opt out. Host test executables are registered by area in `tests/registration/*.cmake`.
 
@@ -150,16 +152,16 @@ Exact commands are in `docs/architecture.md`, Generated code. Python 3.14 reprod
 
 - **Never access the player without the owner's approval for that action.** Each install, each maskrom session and each raw read or write needs its own approval; an earlier approval does not carry over. See `../AGENTS.md`. Building, the simulator and the emulator need no approval and never touch USB.
 - Writes to internal storage are restricted to the user volume and the two firmware slots (`platform/device/logic/emmc_layout`); never widen that.
-- A broken image can leave the player unable to start; recovery goes through maskrom (`docs/device-recovery.md`). Have the exact-model recovery ready before any install.
+- A broken image can leave the player unable to start. Prepare the [recovery route for the exact model](docs/device-recovery.md#choose-your-player) before any install. Gnarlyr has yet to physically verify the DAP Neo MaskROM recovery route.
 - Installing builds on a player: `docs/device-install.md`.
 
 ## Talking to the player
 
-Only after the owner approved it for this session.
+Only after the owner approved it for this session. **The commands, button combination, offsets, and USB details below apply to the full-size Snowsky ECHO only.** For both MINI variants and the DAP Neo, use the [model-specific recovery selector](docs/device-recovery.md#choose-your-player).
 
 - The owner enters maskrom: the RST hole, then every key except Power held while the USB cable goes in. A running Gnarlyr also reboots into maskrom when Power and vol+ are held for 3 s with the cable in a computer, or at the next start when `MASKROM.REQ` is on internal storage (`docs/device-recovery.md`). Ask, then wait.
 - `rkdeveloptool-echo` talks to maskrom (USB `2207:262d`): upstream rkdeveloptool patched by `../tools/recovery/patch_rkdeveloptool.py`. `docs/device-recovery.md` gives the build (the CMake project in `../tools/recovery`, output on Scratch). Two seconds after `ld` lists the device, `td` must print `Test Device OK.` before any `rl` or `wl`; `rd` restarts the player.
-- Firmware slots on the full-size Echo: sector 0 and 81920, 10240 sectors (the image's first 5 MiB) each. Write slot 2 first, read every write back and compare before the next write:
+- Firmware slots on the full-size ECHO: sector 0 and 81920, 10240 sectors (the image's first 5 MiB) each. Write slot 2 first, read every write back and compare before the next write:
 
   ```sh
   head -c 5242880 GNARLYR.IMG > slot.bin

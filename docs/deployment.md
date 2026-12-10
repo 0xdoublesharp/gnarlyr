@@ -1,9 +1,6 @@
 # Gnarlyr website deployment
 
-The app session owns this static website’s manual publication and DoublePaaS
-runtime. Website deployment does not build, distribute, or flash firmware.
-Firmware source is public at https://github.com/0xdoublesharp/gnarlyr. Public beta releases (`v1.0.0-beta.6` firmware and `desktop-v1.0.0-beta.6` Companion installers) are published on GitHub Releases. The visual Docs guide uses simulator and native-renderer screenshots under `site/assets/screens/`;
-regenerate them with `tools/site_screenshots.py` before publishing interface changes.
+The app session owns manual publication and the DoublePaaS runtime for this static website. Firmware and Companion are published separately on [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases). The website presents **1.0.x Stable** for Snowsky ECHO and the **1.1.0-alpha Preview** targets for ECHO, ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. See [downloads](downloads.md) for packaging and availability. The visual Docs guide uses simulator and native-renderer screenshots under `site/assets/screens/`. Regenerate them with `tools/site_screenshots.py` before publishing interface changes.
 
 ## Production
 

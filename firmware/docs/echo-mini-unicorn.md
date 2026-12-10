@@ -1,6 +1,8 @@
-# Echo Mini boot in Unicorn
+# ECHO MINI boot in Unicorn
 
-The Mini smoke tests run two compiled firmware profiles in the same Unicorn machine as the full-size Echo. The 512 MB target uses the existing SD NAND build. The 8 GB preset produces `GNRM8GB.IMG` for offline testing and uses the Mini board drivers with eMMC storage. Each image has its own identity.
+The ECHO MINI smoke tests run two compiled firmware profiles in the same Unicorn machine as the full-size ECHO. The 512 MB target uses the existing SD NAND build. The 8 GB preset produces `GNRM8GB.IMG` for offline testing and uses the ECHO MINI board drivers with eMMC storage. Each image has its own identity.
+
+**8 GB first install from stock is unverified.** The FiiO 8 GB stock updater expects `HIFIEC` filenames, and this checkout defines no 8 GB stock-install alias. Use `GNRM8GB.IMG` for offline and emulator testing. Gnarlyr's 8 GB updater has no stock file-copy rollback. [EchoPod's hardware-tested Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) can wipe internal storage. See the [recovery selector](device-recovery.md#choose-your-player).
 
 From the repository root, with the standard build prerequisites and Scratch mounted:
 
@@ -21,10 +23,10 @@ Each target also selects a synthetic 48 kHz stereo WAV file from a 205 MiB FAT32
 
 | Fixture | Internal media | Firmware area | Panel |
 |---|---|---|---|
-| Mini 512 MB | Nominal 512 MiB SD NAND, modeled as byte-addressed SD | Synthetic 68 MiB, two slots at half-area boundaries | GPIO byte bus, two ID responses |
-| Mini 8 GB | Nominal 8 GiB eMMC | 68 and 60 MiB cases, two slots at half-area boundaries, and a synthetic gap before FAT32 | Same GPIO bus and ID responses |
+| ECHO MINI 512 MB | Nominal 512 MiB SD NAND, modeled as byte-addressed SD | Synthetic 68 MiB, two slots at half-area boundaries | GPIO byte bus, two ID responses |
+| ECHO MINI 8 GB | Nominal 8 GiB eMMC | 68 and 60 MiB cases, two slots at half-area boundaries, and a synthetic gap before FAT32 | Same GPIO bus and ID responses |
 
-EchoPod 0.15.0 describes the 8 GB layout it checked on hardware. The RKnano ID block gives the firmware area size, followed by two firmware slots, a SAVE area, and the FAT32 user volume. One player reported 68 MiB and EchoPod documents the 60 MiB variation. Its Mini display driver uses GPIO0.16–23 for data, GPIO0.12/15/24/25 for bus controls, and GPIO2.15 for panel reset. ReChord independently uses the RKnanoD eMMC and CS43131 path. Podium commit `2885de1bd` also selected a GPIO panel and eMMC half-area placement for the Mini. [EchoPod hardware notes](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/hardware.md) · [EchoPod display driver](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/platform/device/board/display.c) · [ReChord source](https://github.com/brnomt/ReChord)
+EchoPod 0.15.0 describes the 8 GB layout it checked on hardware. The RKnano ID block gives the firmware area size, followed by two firmware slots, a SAVE area, and the FAT32 user volume. One player reported 68 MiB and EchoPod documents the 60 MiB variation. Its ECHO MINI display driver uses GPIO0.16–23 for data, GPIO0.12/15/24/25 for bus controls, and GPIO2.15 for panel reset. ReChord independently uses the RKnanoD eMMC and CS43131 path. Podium commit `2885de1bd` also selected a GPIO panel and eMMC half-area placement for the ECHO MINI. [EchoPod hardware notes](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/hardware.md) · [EchoPod display driver](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/platform/device/board/display.c) · [ReChord source](https://github.com/brnomt/ReChord)
 
 One physical 512 MB player exposed about 205 MiB as a mounted volume. The synthetic fixture exercises SD commands, slot discovery, and FAT32 access with its own volume size.
 

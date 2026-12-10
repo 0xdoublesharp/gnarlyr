@@ -68,7 +68,7 @@ The analog-click fix chooses Low `0x20` from the CS43198 DS1156F2 OUT_FS table (
 
 ## Playback and USB formats
 
-The full-size ECHO 2.0.0, ECHO Mini 8 GB 4.0.0 and ECHO Nano 2.0.0 images
+The full-size ECHO 2.0.0, ECHO MINI 8 GB 4.0.0 and ECHO Nano 2.0.0 images
 have identical code and initialized data in decoder modules 73–82. We checked
 the RKnano container CRC and module bounds and compared the module bytes
 directly. The app and menu code differ across models.
@@ -76,7 +76,7 @@ directly. The app and menu code differ across models.
 | Firmware | Official image | SHA-256 |
 | --- | --- | --- |
 | ECHO 2.0.0 | [ECHOV200.IMG](https://forum.fiio.com/note/showNoteContent.do?id=202602051101498161611&tid=17) | `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57` |
-| ECHO Mini 8 GB 4.0.0 | [HIFIEC40.IMG](https://forum.fiio.com/note/showNoteContent.do?id=202501210934383987154) | `651e8a3080c246c0fb7d3acea080a0507bf15fcf094bf3557b59866eb65f8197` |
+| ECHO MINI 8 GB 4.0.0 | [HIFIEC40.IMG](https://forum.fiio.com/note/showNoteContent.do?id=202501210934383987154) | `651e8a3080c246c0fb7d3acea080a0507bf15fcf094bf3557b59866eb65f8197` |
 | ECHO Nano 2.0.0 | [NANOV200.IMG](https://forum.fiio.com/note/showNoteContent.do?id=202605161533005115232) | `e60ddde7ceae9c83f95db7710f4633a31cf72295d4821128274718dec16ff993` |
 
 | Finding | Where to check in the firmware |
@@ -86,14 +86,14 @@ directly. The app and menu code differ across models.
 | Apple Lossless uses a separate decoder with a two-channel limit. Ogg uses Vorbis. | Module 79 contains the `alac` sample entry, decoder and channel-limit diagnostic. Module 77 contains the Vorbis decoder. |
 | WMA Standard v1/v2 decodes ASF audio with one or two channels through 48 kHz. | Module 74 reads the ASF format tag at `0x0100c3a4`. The startup validator at `0x0100e728` checks format tags `0x0160` and `0x0161`, along with rate and channel limits. |
 | The WMA playback path refuses WMA Pro, Lossless and Voice. | The same validator returns an error for `0x0162` and `0x0163` at `0x0100e7c4`–`0x0100e7d6`. WMA Voice is outside the accepted tag range. The caller checks for the error before starting the decoder. |
-| The music scanner recognizes both AAC and M4A. Its suffix list excludes M4B and Opus. An external CUE path invokes the album parser. | Three-character suffix tables in module 0 data start at `0x030046fe` on ECHO, `0x030046b6` on Mini and `0x03004906` on Nano. ECHO's scanner calls the module 38 CUE parser at `0x0307ef32`. All three images contain the CUE parser overlay. |
+| The music scanner recognizes both AAC and M4A. Its suffix list excludes M4B and Opus. An external CUE path invokes the album parser. | Three-character suffix tables in module 0 data start at `0x030046fe` on ECHO, `0x030046b6` on ECHO MINI and `0x03004906` on Nano. ECHO's scanner calls the module 38 CUE parser at `0x0307ef32`. All three images contain the CUE parser overlay. |
 | The shared DSF and DFF decoders convert DSD to PCM. | Modules 81 and 82 match the full-size [ECHO playback path](stock-hardware-notes.md#audio-path). |
 | USB DAC input advertises 48 kHz / 16-bit stereo. | Module 11 in all three images describes USB Audio Class 1 with a single PCM format and an isochronous OUT endpoint. The descriptor carries `80 bb 00` for 48,000 Hz, followed by endpoint `0x02` for host-to-player audio. |
 
 The format tables describe decoder limits where those limits are visible in
 the firmware. HE-AAC behavior in M4A and gapless transition timing still need
 playback checks. FiiO's [ECHO specifications](https://www.fiio.com/echo_parameters),
-[Mini specifications](https://www.fiio.com/echomini_parameters) and
+[ECHO MINI specifications](https://www.fiio.com/echomini_parameters) and
 [Nano specifications](https://www.fiio.com/ECHONANO_parameters) give the
 manufacturer's playback limits.
 

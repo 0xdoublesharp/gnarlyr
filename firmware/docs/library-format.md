@@ -100,7 +100,7 @@ The desktop chapter reader seeks past audio payloads and reads only bounded atom
 
 ## Files and tags
 
-The indexer lists every format stock plays, and Opus: `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a` and `.m4b` (AAC or ALAC), `.wav`, `.wma`, `.ape`, `.dsf` and `.dff`, skipping hidden files and folders (a name starting with `.`). Each field takes the first non-empty value, trimmed:
+The indexer recognises `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a` and `.m4b` (AAC or ALAC), `.wav`, `.aif`, `.aiff`, `.aifc`, `.wma`, `.ape`, `.dsf`, `.dff`, and `.qoa`, skipping hidden files and folders (a name starting with `.`). Each field takes the first non-empty value, trimmed:
 
 | Field | Vorbis comment (FLAC, Ogg Vorbis, OpusTags) | ID3 (MP3, WAV, DSF, DFF) | MP4 atom | APEv2 (any case) | ASF (WMA) |
 |---|---|---|---|---|---|

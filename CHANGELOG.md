@@ -1,6 +1,6 @@
 # Changelog
 
-Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
+Changes to Gnarlyr firmware, its website, and its tools. **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets ECHO, ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub’s UTC publication dates.
 
 ## [1.0.0] - 2026-12-10
 
@@ -127,7 +127,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 
 ## [1.0.0-rc.1] - 2026-12-03
 
-- **Safe USB eject from the player.** Hold Back to ask Companion on macOS to eject the card and internal drive. The Echo waits up to 15 seconds and returns to USB mode after both drives are safely ejected. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **Safe USB eject from the player.** Hold Back to ask Companion on macOS to eject the card and internal drive. The ECHO waits up to 15 seconds and returns to USB mode after both drives are safely ejected. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
 - **USB power and battery display.** Saving an unrelated setting keeps the temporary **Run from USB power** choice. While charging is off, the plug icon replaces the battery percentage. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
 - **Large music libraries.** The on-player rescan grows the library index when it needs more space and preserves the previous index if it cannot grow the file. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
 - **Covers and themes.** Now Playing draws square covers and smooths enlarged artwork. Theme artwork is fitted to the screen, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)

@@ -1,6 +1,6 @@
 # Real-hardware validation playbooks
 
-Use these playbooks to test a full-size SNOWSKY ECHO from macOS over USB storage and USB Audio 2.0. The playbooks exercise the connected player. Follow the [device approval rules](../AGENTS.md) before running them on the owner's unit.
+These playbooks and their recorded measurements cover the 4 GB full-size Snowsky ECHO on macOS over USB storage and USB Audio 2.0. See [verification by model](../firmware/docs/known-issues.md#installing) for the ECHO MINI variants and Fosi Audio DAP Neo. The playbooks exercise the connected player. Follow the [device approval rules](../AGENTS.md) before running them on the owner's unit.
 
 The checks use temporary files on internal storage and leave microSD music intact. Add `--save` to write JSON reports to `/Volumes/Scratch/SnowskyEcho/reports/hw-playbooks/`. [Playbook source](../tools/echo_hw_check.py).
 

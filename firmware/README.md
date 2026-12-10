@@ -2,7 +2,7 @@
 
 Gnarlyr is independent firmware for portable music players. The shared application runs in the desktop simulator and on each supported board profile.
 
-Gnarlyr 1.0.0 (Stable) is available for Snowsky ECHO. The 1.1-alpha preview adds targets for [ECHO MINI 512 MB](docs/echo-mini-512.md), [ECHO MINI 8 GB](docs/echo-mini-unicorn.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md). Check the [player guide](https://gnarlyr.com/players.html) for build availability and [known issues](docs/known-issues.md) for verification on the 4 GB ECHO.
+**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets ECHO, [ECHO MINI 512 MB](docs/echo-mini-512.md), [ECHO MINI 8 GB](docs/echo-mini-unicorn.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md). See [downloads](../docs/downloads.md) for availability and [known issues](docs/known-issues.md#installing) for physical verification by model.
 
 ## Where it comes from
 
@@ -23,8 +23,8 @@ The build, C source, and tools share [`identity.json`](identity.json) for the na
 | [`docs/user-guide.md`](docs/user-guide.md) | Using the player: music layout, buttons, settings, updating, going back to FiiO's firmware |
 | [`docs/known-issues.md`](docs/known-issues.md) | Safety, what is unproven on a player, limits |
 | [`docs/release-notes.md`](docs/release-notes.md) | Release notes and unreleased changes |
-| [`docs/device-install.md`](docs/device-install.md) | Installing by file copy, later updates, and maskrom for a player that won't start |
-| [`docs/device-recovery.md`](docs/device-recovery.md) | Writing FiiO's firmware back through maskrom |
+| [`docs/device-install.md`](docs/device-install.md) | Install status by model and full-size ECHO file-copy and MaskROM steps |
+| [`docs/device-recovery.md`](docs/device-recovery.md) | Model-specific rollback and full-size ECHO MaskROM recovery |
 | [`docs/architecture.md`](docs/architecture.md) | Layers, rules, device platform, tests |
 | [`docs/hardware.md`](docs/hardware.md) | The hardware the drivers talk to |
 | [`docs/library-format.md`](docs/library-format.md) | Library, covers, favorites and bookmark file formats |
@@ -43,11 +43,14 @@ mkdir -p .local/sim-system
 firmware/build/dev/platform/sim/echo_sim --card /path/to/music --system-dir .local/sim-system
 ```
 
-| Preset | Output |
-|---|---|
-| `dev` | Host build of the simulator and the tests, under UndefinedBehaviorSanitizer |
-| `device` | Cross-compiled `build/device/GNARLYR.IMG` with the developer rows in Settings → About |
-| `release` | `build/release/GNARLYR.IMG` with the short About menu |
+The `dev` preset builds the ECHO host simulator and tests under UndefinedBehaviorSanitizer. Board-specific host presets are also available for MINI 512 MB and DAP Neo. The `*-device` and ECHO `device` presets include the developer rows in Settings → About.
+
+| Board | Display (px) | Storage | Image presets | Build image |
+|---|---|---|---|---|
+| **Snowsky ECHO** | 480 × 222 | 4 or 8 GB eMMC | `device`, `release` | `GNARLYR.IMG` |
+| **Snowsky ECHO MINI (512 MB)** | 320 × 170 | 512 MB SD NAND | `mini-512-device`, `mini-512-release` | `GNRM512.IMG` |
+| **Snowsky ECHO MINI (8 GB)** | 320 × 170 | 8 GB eMMC | `mini-8gb-device` | `GNRM8GB.IMG` |
+| **Fosi Audio DAP Neo** | 320 × 240 | Internal system eMMC + microSD | `fosi-neo-device`, `fosi-neo-release` | `GNRNEO.IMG` |
 
 Each image build reports used and free space in the code window, static RAM, and overlays. See the [development workflow](../docs/development.md) for the full suite and integration checks.
 

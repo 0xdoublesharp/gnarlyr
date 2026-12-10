@@ -1,14 +1,17 @@
 # Gnarlyr user guide
 
-Use this guide to set up music and playback in Gnarlyr. The installation steps and button labels below describe Snowsky ECHO. Use the [player-specific guide](https://gnarlyr.com/docs.html) for your model’s controls.
+Use this guide to set up your music and playback in Gnarlyr. The button labels describe the ECHO controls. If your player has a wheel, use the [DAP Neo controls](#dap-neo-wheel-controls).
 
-Gnarlyr comes with no warranty. Find the [recovery instructions for your model](https://gnarlyr.com/recovery.html) before installing. See [known issues](known-issues.md) and the [firmware license](../LICENSE).
+Gnarlyr comes with no warranty. Review [known issues](known-issues.md) and find the [recovery route for your exact model](device-recovery.md#choose-your-player) before installing. See the [firmware license](../LICENSE).
 
 ## Which players
 
-- **Snowsky ECHO.** Use Gnarlyr 1.0.0 (Stable) for the 480 × 222 model. On-device testing used a 4 GB unit. FiiO names its stock update files `ECHOVnnn.IMG`.
-- **Snowsky ECHO MINI.** The 1.1-alpha preview has separate builds for [512 MB SD NAND](echo-mini-512.md) and [8 GB eMMC](echo-mini-unicorn.md). Check your built-in storage before choosing an image.
-- **Fosi Audio DAP Neo.** The [1.1-alpha preview target](fosi-dap-neo.md) uses a rotary wheel and its own images. Low-level recovery is a maintainer preview with physical verification pending.
+**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets these four boards:
+
+- **Snowsky ECHO.** The full-size 480 × 222 player uses the [ECHO file-copy installer](#install-on-echo). Physical checks used a 4 GB unit.
+- **Snowsky ECHO MINI (512 MB).** Identify the SD NAND variant and check the [512 MB developer target](echo-mini-512.md) for install and rollback details.
+- **Snowsky ECHO MINI (8 GB).** [The eMMC target](echo-mini-unicorn.md) has an emulator test image. First install from stock is unverified.
+- **Fosi Audio DAP Neo.** Check the [DAP Neo target](fosi-dap-neo.md) for its own image and controls. **Gnarlyr's low-level MaskROM recovery awaits physical verification.**
 
 ## Before you install
 
@@ -26,7 +29,7 @@ Gnarlyr comes with no warranty. Find the [recovery instructions for your model](
 
 If Updating appears briefly and the player returns to FiiO, follow [first-install troubleshooting](device-install.md#briefly-shows-updating-then-returns-to-fiio).
 
-Once Gnarlyr starts, copy music over USB or use the [desktop companion](https://gnarlyr.com/companion.html) to review music copies, supported settings, languages, and updates. Gnarlyr Companion offers **Find my ECHO** to detect the player's drives and supports verified in-app eject on macOS. You can also select and eject the drives manually. For later firmware versions, follow [Updating Gnarlyr](#updating-gnarlyr).
+Once Gnarlyr starts, copy music over USB or use the [desktop companion](https://gnarlyr.com/companion.html) to review music copies, supported settings, languages, and updates. Gnarlyr Companion offers **Find my Echo** to detect the player's drives and supports verified in-app eject on macOS. You can also select and eject the drives manually. For later firmware versions, follow [Updating Gnarlyr](#updating-gnarlyr).
 
 On the first start with a microSD card in the player, Gnarlyr builds its library. You can browse and play as soon as it says "Library: N tracks". Album covers build automatically on the dark charge screen, in standby, or after a 35-second pause (or on demand from **Settings → Library → Build album covers**): they appear one album at a time, a press of any key or starting a song pauses background work, and they carry on the next time the player sits idle, also after a restart. Albums without their cover yet show their initials. Wait for the library to finish before you plug the player into a computer.
 
@@ -59,7 +62,7 @@ Settings opens on nine groups, each with an icon: **Sound** (output, gain, equal
 ## File formats
 
 - **AIFF:** AIFF (`.aiff`, `.aif`) and uncompressed AIFF-C (`.aifc`, `NONE` or `sowt`) accept mono or stereo 16/24-bit music at standard rates from 8 to 192 kHz. Seeking and queued transitions follow the WAV rules. ID3 tags and embedded album art appear in the library. Compressed AIFF-C and floating point files cannot play.
-- **DSD:** DSF and uncompressed DFF accept mono or stereo DSD64 and DSD128, and mono DSD256. Stereo DSD256, multichannel DSD, and DST-compressed DFF are refused. Local mono or stereo DSD64 uses wired DoP64 at 176.4 kHz when digital gain and effective ReplayGain are at unity, headphone trim and balance are neutral, speed is Normal, and EQ, Crossfeed, Skip silence, and Speech boost are off. No sleep fade can be active, and no track fade can be queued. Otherwise, supported DSD converts to 88.2 kHz PCM. ARM emulator tests cover DoP64 and the switch back to PCM. Player checks are pending. ID3 tags and artwork appear in the library, and DFF's DIIN artist and title fill missing ID3 fields. See [DSD playback](dsd.md).
+- **DSD:** DSF and uncompressed DFF accept mono or stereo DSD64 and DSD128, and mono DSD256. Stereo DSD256, multichannel DSD, and DST-compressed DFF are refused. On ECHO and DAP Neo, local mono or stereo DSD64 uses wired DoP64 at 176.4 kHz when digital gain and effective ReplayGain are at unity, headphone trim and balance are neutral, speed is Normal, and EQ, Crossfeed, Skip silence, and Speech boost are off. No sleep fade can be active, and no track fade can be queued. Otherwise, supported DSD converts to 88.2 kHz PCM. ARM emulator tests cover DoP64 and the switch back to PCM. Player checks are pending. ID3 tags and artwork appear in the library, and DFF's DIIN artist and title fill missing ID3 fields. See [DSD playback](dsd.md).
 - **Monkey's Audio (APE):** APE files accept 16/24-bit mono or stereo. Fast accepts up to 192 kHz. Normal accepts up to 192 kHz mono or 96 kHz stereo. High accepts up to 96 kHz mono or 48 kHz stereo. Extra High and Insane compression are refused. APEv2 tags and embedded covers appear in the library.
 - **Long files:** a single file can be up to 27 hours long at 44.1 kHz, or 24 hours 51 minutes at 48 kHz. Longer files say "Couldn't read track"; split such a book into several files.
 - **FLAC:** blocks of up to 16,384 samples play, so files from ffmpeg do too, including loud 24-bit music at 176.4 or 192 kHz whose blocks compress to more than 64 KB. Emulator tests cover those at 192 kHz; player checks are pending.
@@ -168,24 +171,24 @@ On the charge screen (the player switched off on a cable) a computer wakes the s
 
 From completely off, keep Power held until the player starts. Firmware latches power immediately when it gains control. This setting cannot shorten any hold required by the boot ROM or power circuitry before that point.
 
-**Settings → Connections → When plugged in** offers **Ask** (the default), **Connect to computer**, **Charge & play**, **Run from USB power**, **USB audio (DAC)**, and **Battery care (80%)**. The saved answer has a check mark. [Battery care](#battery-care-80) controls charging while the cable is connected.
+**Settings → Connections → When plugged in** offers **Ask** (the default), **Connect to computer**, **Charge & play**, and **USB audio (DAC)**. ECHO and DAP Neo also offer **Run from USB power** and [**Battery care (80%)**](#battery-care-80) through their USB supply control. The saved answer has a check mark.
 
-While the Echo is in USB storage mode, use **Your Echo → Display → Preview on
+While the ECHO is in USB storage mode, use **Your Echo → Display → Preview on
 Echo** in Gnarlyr Companion to try a brightness level on the screen. **Stop
 preview** or **Discard** restores the original brightness. Choose **Save
 changes** and safely eject the player to keep the new level.
 
 ## Switching USB modes
 
-The same chooser, titled **USB mode**, opens from Home → USB mode, Settings → Connections → USB mode, Menu on the charge screen, and after you leave Connect to computer or USB audio (DAC). It lists Connect to computer, Charge & play, Run from USB power (while a cable is in) and USB audio (DAC), each with its line. While a cable is in, Charge & play or Run from USB power, whichever is in effect, has a check mark and starts highlighted. A choice made here lasts until you unplug; hold Play to keep it for every plug-in. While an answer is saved this way, or in Settings → Connections → When plugged in, the saved answer shows under the picture, for example "Always: USB audio (DAC)", and the list ends with **Ask every time**, whose line names it again ("Instead of Always: USB audio (DAC)"). Choosing it forgets the saved answer, so the player asks again at the next plug-in; it says "Will ask when plugged in" and leaves the current mode as it is until you unplug. With Battery care (80%) saved and a cable in, Charge & play keeps the 80% limit, and **Charge to 100% this time** follows it (see [Battery care](#battery-care-80)). There is no countdown here. From the charge screen, leaving the chooser in any way returns to the charge screen.
+The same chooser, titled **USB mode**, opens from Home → USB mode, Settings → Connections → USB mode, Menu on the charge screen, and after you leave Connect to computer or USB audio (DAC). It lists Connect to computer, Charge & play, and USB audio (DAC). ECHO and DAP Neo also show Run from USB power while a cable is in. While a cable is in, Charge & play or Run from USB power, whichever is in effect, has a check mark and starts highlighted. A choice made here lasts until you unplug; hold Play to keep it for every plug-in. While an answer is saved this way, or in Settings → Connections → When plugged in, the saved answer shows under the picture, for example "Always: USB audio (DAC)", and the list ends with **Ask every time**, whose line names it again ("Instead of Always: USB audio (DAC)"). Choosing it forgets the saved answer, so the player asks again at the next plug-in; it says "Will ask when plugged in" and leaves the current mode as it is until you unplug. With Battery care (80%) saved and a cable in, Charge & play keeps the 80% limit, and **Charge to 100% this time** follows it (see [Battery care](#battery-care-80)). There is no countdown here. From the charge screen, leaving the chooser in any way returns to the charge screen.
 
-To leave Connect to computer, eject both drives on the computer or hold Back on the player (see [Copying music over USB](#copying-music-over-usb)), then wait for USB mode. The player keeps the track, position and queue for your return. From USB audio (DAC), hold Back for a second and release it to return to USB mode, or use the DAC menu.
+To leave Connect to computer, eject both drives on the computer, hold Back on ECHO or ECHO MINI, or hold Side Vol− on DAP Neo (see [Copying music over USB](#copying-music-over-usb)), then wait for USB mode. The player keeps the track, position and queue for your return. From USB audio (DAC), hold Back for a second and release it, or use the DAC menu. On DAP Neo, hold Power and turn at least two detents in either direction while the DAC display is lit.
 
 While USB powers the player with charging off, the status bar shows a plug in place of the battery level. The charge screen shows "USB" and "Charging off".
 
 ## Using the player as a USB DAC
 
-In this mode the player is a sound card for your computer or phone: their audio plays through the player's headphone outputs.
+In this mode the player is a sound card for your computer or phone. Its audio plays through the player’s headphone jack. The steps use ECHO button labels. For the DAP Neo equivalents, see [wheel controls](#dap-neo-wheel-controls). Both MINI boards use PCM in USB DAC mode.
 
 1. Plug in the USB cable and choose **USB audio (DAC)** when the player asks (or, with the cable in, Home → USB mode → USB audio (DAC)).
 2. The player shows "USB audio (DAC)". It offers USB Audio Class 2.0 over a high-speed connection and Class 1.0 over full speed. Phones need an adapter that passes USB data.
@@ -206,7 +209,7 @@ The computer picks the format (macOS: Audio MIDI Setup; Windows: Sound settings 
 | High speed, UAC2 | 16, 24 or 32-bit | 44.1, 48, 88.2, 96, 176.4, 192 |
 | Full speed, UAC1 | 16 or 24-bit | 44.1, 48 |
 
-High-Speed UAC2 also accepts stereo DoP64 carried in a 176.4 kHz, 24- or 32-bit stream. Use a direct host output with DoP enabled and keep the player's headphone trim and balance neutral. DoP64 bypasses EQ. The ARM emulator covers switching between PCM and DoP64. Physical player and host checks are pending.
+On ECHO and DAP Neo, high-speed UAC2 also accepts stereo DoP64 carried in a 176.4 kHz, 24- or 32-bit stream. Use a direct host output with DoP enabled and keep the player's headphone trim and balance neutral. DoP64 bypasses EQ. The ARM emulator covers switching between PCM and DoP64. Physical player and host checks are pending.
 
 High-speed mode uses asynchronous feedback to follow the player’s audio clock, with a 5 ms device buffer target. Full-speed mode retains a 20 ms target and sample correction. Host buffering adds delay. To preserve PCM sample words, turn headphone profiles and EQ Off and use an exclusive/direct host output at the file’s own format with host processing disabled. Player and host volume still affect the analog result. Music on the player stops while it's a DAC. Choose Connect to computer in USB mode to copy music without removing the cable. A charger works the same in both modes.
 
@@ -265,7 +268,7 @@ The computer picks each album's cover the way the player does: the first picture
 
 On Now Playing, press ▶ first and keep it held, then press the volume button (see Changing songs).
 
-**Wired headphones with buttons** (3.5 mm jack, from any screen, screen on or off): the middle button pauses and resumes, press it twice for the next track and three times for the previous one; + and − change the volume, hold + for the next track and − for the previous one.
+**Wired headphones with buttons** (ECHO and DAP Neo, through the 3.5 mm jack, with the screen on or off): the middle button pauses and resumes, press it twice for the next track and three times for the previous one; + and − change the volume, hold + for the next track and − for the previous one.
 
 With the screen off the default Now Playing gestures work without lighting the screen: ▶‖ pauses and resumes, vol± changes the volume, holding ▶ while pressing vol± skips, and holding Menu while tapping vol± moves 10 s. Hold the volume button while holding Menu to keep moving in 10-second steps.
 
@@ -274,6 +277,21 @@ After 30 seconds paused, the player switches its sound output off to save batter
 Opening an artist in Music → Artists or Album artists shows their albums as covers, oldest first, with each album's title and year under the centre cover. Move with the volume buttons, press ▶ to open the album, hold ▶ to play or shuffle all of the artist's albums, and press Back to return to the list. An artist with one album opens it directly.
 
 In Cover Flow (Music → Cover Flow), the tile before the first album, with a shuffle mark for a cover, is **Random album**: press ▶ on it to play a random album from its first track. Hold a volume button to scroll faster; keep holding to jump between artist initials. A temporary letter badge shows the current section. Press ▶ to open the selected album, or hold ▶ to favorite it. An album without artwork gets a cover made from its initials, or its artist's when the title has none, in colours from the current theme.
+
+### DAP Neo wheel controls
+
+These mappings are implemented for the Fosi Audio DAP Neo. Physical hardware verification is pending.
+
+| Control | Action |
+|---|---|
+| Rotate the wheel | Scroll lists, change volume on Now Playing or the USB DAC overview, move the selection in the open DAC menu, or cycle statistics in USB storage. |
+| Tap or hold Center | Tap to select or play/pause. Hold for context actions or to open or close the USB DAC menu. |
+| Hold Center and turn clockwise (CW) | **Menu.** Opens Quick Settings on Now Playing, returns to Now Playing from a list when a track is loaded, opens the USB chooser from the charge screen, or toggles the USB DAC menu. |
+| Hold Center and turn counterclockwise (CCW) | **Back.** In USB DAC mode, closes the menu or changes the detail page. |
+| Hold Power and turn two wheel detents in either direction | Return from USB DAC to the USB mode chooser while the DAC display is lit. |
+| Hold Side Vol− | Request safe eject in USB storage mode. |
+
+Wheel input is ignored with the screen off or Key Lock active. The dark charge screen is the exception: turning the wheel wakes it. See [all DAP Neo controls](fosi-dap-neo.md#controls-and-wheel-ux).
 
 ## Quick Settings
 
@@ -302,7 +320,7 @@ Hold ▶ on an artist or album artist to open **Play all** and **Shuffle albums*
 
 ## Now Playing style
 
-Settings → Display & text → Now Playing style offers **Cover**, **Cover (Full)**, **Cassette**, **VU meters** and **Spectrum**. Cover is the default, and your choice stays after a restart. Cover (Full) displays a full-height 222×222 bicubic-scaled album cover in both landscape and portrait. To change it while listening, tap Menu on Now Playing, press ▶ on the Now Playing row of Quick Settings and choose a style; the new style appears when you close the panel. Both places change the same setting.
+Settings → Display & text → Now Playing style offers **Cover**, **Cover (Full)**, **Cassette**, **VU meters** and **Spectrum**. Cover is the default, and your choice stays after a restart. Cover (Full) displays a large bicubic-scaled album cover in either orientation. On **Cover** and **Cover (Full)**, album art supplies a pair of complementary accents, which can include amber. Gnarlyr adjusts both for contrast and uses the theme colours automatically when the art is missing or monochrome. To change it while listening, tap Menu on Now Playing, press ▶ on the Now Playing row of Quick Settings and choose a style; the new style appears when you close the panel. Both places change the same setting.
 
 Cassette puts the title, artist and album inside a neon wireframe shell above the theme's perspective floor. The left reel empties and the right reel fills as the track advances; the spokes turn during playback and stop when paused.
 
@@ -357,13 +375,13 @@ After a pause, ▶ picks up a little before where you stopped, so you don't lose
 
 ## Gain and DAC filter
 
-Settings → Sound → Gain offers Low (the default), Medium, and High for both jacks. Gnarlyr writes `0x20`, `0x30`, and `0x31` to the DACs, respectively. At the same volume number, the ECHO's Medium is about 2 dB louder than Low, and High about 3 dB louder.
+Settings → Sound → Gain offers Low (the default), Medium, and High. The ECHO's two CS43198 DACs use `0x20`, `0x30`, and `0x31` respectively. At the same volume number, ECHO Medium is about 2 dB louder than Low, and High about 3 dB louder. The [ECHO MINI uses different CS43131 levels](echo-mini-512.md#sound-levels), and the [DAP Neo uses its own single-DAC levels](fosi-dap-neo.md#hardware-map-verified-from-stock-dp3_v162img).
 
 The volume follows the gain so music stays about as loud. A higher gain lowers the music and USB DAC volumes before it takes effect, and a lower gain raises them afterward. On the ECHO, Low to Medium is two 1 dB steps, Medium to High is one, and Low to High is three. Going back to the first gain brings back the first volume, unless it reached 0 or was held at the top (60, or the active headphone ceiling) on the way. A volume of 0 stays at 0, and a volume above the ceiling counts as the ceiling. Bluetooth volume is unaffected.
 
 Gain in the USB DAC menu cycles from Low to Medium to High and back to Low and moves the DAC volume the same way. When you leave DAC mode, the wired music volume moves by the net change in gain.
 
-Settings → Sound → Output chooses the volume levels for the 3.5 mm or 4.4 mm jack, or follows the jack in use (Auto). Both jacks use the same levels, so it doesn't change the sound, and it can't send sound to one jack only.
+ECHO and both ECHO MINI variants offer 3.5 mm and 4.4 mm balanced jacks. Settings → Sound → Output chooses the volume levels for 3.5 mm, 4.4 mm, or Auto. On ECHO both jacks use the same levels and remain driven together. DAP Neo has a single 3.5 mm output, with Auto and 3.5 mm available.
 
 Settings → Sound → DAC filter chooses how the DAC smooths the sound: Fast, low latency (the default, as on FiiO's firmware), Fast, phase compensated, Slow, low latency, Slow, phase compensated, or Non-oversampling. Fast filters keep the treble flat almost to the top of the range and cut sharply above it; slow ones begin to roll off a little earlier and more gently. Low latency filters delay the sound less; phase compensated ones keep every frequency in step. Non-oversampling skips the smoothing and softens the highest treble a little at 44.1 and 48 kHz.
 
@@ -401,13 +419,13 @@ Every screen with a header has one header line: the Sunset Disc mark at the left
 
 ## Languages
 
-English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese are built in. Choose any of them from **Settings → Language**.
+English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese are built in. The [12 additional downloadable packs](../../docs/language-packs.md) bring the catalogue to 19 languages. **Settings → Language** holds 16 entries, so up to nine additional packs can appear at once alongside the seven built-ins. Use packs from the catalogue for your firmware release.
 
 - Settings → Language is always the fourth row of Settings, marked with a globe, even when only English is installed. It lists each language by its own name, with its name in the current menu language beside it ("Deutsch  German") and a ✓ on the one in use. Pick one and every screen changes at once; the player starts in it next time.
-- A language whose text needs characters the player's built-in fonts lack, such as Korean, needs the extra fonts file the companion app and the language tools write to the player. Until the player has it, the language is listed dimmed under a name the player can draw, such as "Korean (ko)", with "needs fonts" beside it. Press Play on it to see the next step: "Korean needs fonts. Connect to a computer to add them." It can't be chosen until then.
+- A language whose text needs characters the player's built-in fonts lack, such as Korean or Thai, needs the extra fonts file the companion app and the language tools write to the player. Until the player has it, the language is listed dimmed under a name the player can draw, such as "Korean (ko)", with "needs fonts" beside it. Press Play on it to see the next step: "Korean needs fonts. Connect to a computer to add them." It can't be chosen until then.
 - To add a language without reinstalling, copy its pack to the folder `.gnarlyr/lang` on the player’s internal drive. The file is named after the language's code, for example `de.pack`. The folder is hidden on most computers; create `lang` inside `.gnarlyr` if it isn't there. Eject, and the language is in Settings → Language.
 - A pack is made for the text of one firmware version. After an update that changes the player's text, an older pack no longer appears in Settings → Language and the player uses its built-in language. Get the pack made for the new version.
-- The built-in fonts draw English, the accented letters of western European languages and Cyrillic at every text size, and the Chinese and Japanese characters used by the official packs. Other Chinese, Japanese and Korean characters, in a language or in your music's names, come from the extra fonts file. Arabic, Hebrew, Thai and the Indic scripts are not drawn.
+- The built-in fonts draw English, the accented letters of western European languages and Cyrillic at every text size, and the Chinese and Japanese characters used by the official packs. Other Chinese, Japanese and Korean characters, in a language or in your music's names, come from the extra fonts file. The Thai pack requires `.gnarlyr/fonts/extra.font` on internal storage. Arabic, Hebrew, and Indic scripts remain outside the supported set.
 - After a library scan the player notes every character it can't draw in your library's song titles, albums, artists and genres (folder names don't count), in `.gnarlyr/fonts/missing.txt` on internal storage, so the computer can add them to the extra fonts file. While some are still missing, Settings → About says how many names need fonts: "2 names need fonts. Connect to a computer to add them."
 - To make a pack, open the [browser builder](../../site/languages.html), download its English template, and translate the entries. Choose a language code and its native name, then build and download the pack. Missing translations use English. The builder accepts characters in the firmware's extra-font recipe, including Polish and Korean. If it marks the pack as needing `extra.font`, use Companion or echo-sync to generate the file on the player's internal drive. See [language-pack tools](../../docs/language-packs.md) for checked USB installation and language selection from a computer.
 
@@ -440,7 +458,7 @@ Settings → Sound → Custom EQ edits ten bands: 31, 62, 125, 250 and 500 Hz, a
 
 Lines starting with `#` are comments. The points can be in any order and at any frequencies: each of the ten bands gets the gain interpolated between its two nearest points (by octave distance), or the nearest point's gain beyond the ends. Gains are rounded to 0.5 dB and limited to ±10 dB. A file without a usable frequency and gain says "Couldn't read EQ file" and changes nothing.
 
-The graph is a calculated 44.1 kHz filter response with a labeled decibel scale, not an audio spectrum or a measurement of the output. It shows the tone-shaping response before the separately displayed computed preamp value. The preamp caption is calculated from the displayed reference response. Custom calculates preamp compensation from the combined filter response, including overlapping boosts and cuts. A change is heard after about a third of a second. Local PCM EQ supports output rates up to 192 kHz. Compatible wired curves with up to three filters can run on the DACs at up to 176.4 kHz. The DACs are too coarse for most bass filters, so curves with those use software EQ, as do all other local PCM curves. USB DAC PCM uses compatible hardware curves only, so a curve with a bass filter usually has no effect there, and DoP64 bypasses EQ. Graphic bands at or above two-fifths of the music's sample rate do nothing (the 16 kHz band runs at 44.1 kHz and above and is idle at 32 kHz).
+The graph is a calculated 44.1 kHz filter response with a labeled decibel scale, not an audio spectrum or a measurement of the output. It shows the tone-shaping response before the separately displayed computed preamp value. The preamp caption is calculated from the displayed reference response. Custom calculates preamp compensation from the combined filter response, including overlapping boosts and cuts. A change is heard after about a third of a second. Local PCM EQ supports output rates up to 192 kHz. ECHO and DAP Neo can run compatible wired curves with up to three filters on their DACs at up to 176.4 kHz. Most bass filters and other ineligible curves use software EQ for local PCM. Both ECHO MINI variants use software EQ for local PCM. In USB DAC mode only compatible hardware EQ is available on ECHO and DAP Neo, and DoP64 bypasses EQ. Graphic bands at or above two-fifths of the music's sample rate do nothing (the 16 kHz band runs at 44.1 kHz and above and is idle at 32 kHz).
 
 ### Parametric EQ
 
@@ -564,11 +582,11 @@ Podcasts/
 - **Skip silence** (Settings → Playback → Skip silence) shortens long pauses in books and episodes. A pause that lasts more than a quarter of a second is cut to a quarter of a second, with a short fade, so speech carries on sooner. Pauses shorter than that play as recorded. Music isn't affected. Positions, bookmarks, chapters and the time shown on Now Playing stay in the recording's own time, so a book resumes exactly where it was even after skipped pauses.
 - **Speech boost** (Settings → Playback → Speech boost) evens out the volume of books and episodes: quiet voices are raised by up to 12 dB and loud passages are brought down, so you don't have to keep changing the volume. Room noise below the voices isn't raised, and the output never goes above full scale. Music isn't affected.
 - Change the speed for spoken word on Now Playing: tap Menu, then press Play on Speed in Quick Settings and choose a speed (see Playback speed). Positions, bookmarks and chapters still refer to the original recording.
-- **HE-AAC doesn't play.** An `.m4b` or `.m4a` that isn't AAC-LC or Apple Lossless (HE-AAC with SBR or PS, xHE-AAC) is refused with "Only AAC-LC and ALAC M4A play". Libation can download AAC-LC: in Libation's settings, leave "Request xHE-AAC Codec" off (Libation's FAQ says that makes it download AAC-LC); it keeps whatever codec Audible delivers and doesn't re-encode, so the files may still be HE-AAC for some titles. Libation names every non-MP3 file `.m4b`, whatever its codec.
+- **AAC variants.** Explicitly signalled HE-AACv1 plays its AAC-LC core without the SBR layer. HE-AACv2 (Parametric Stereo) and xHE-AAC are unsupported. See the [fragmented AAC-LC audiobook notes](known-issues.md#audiobook-chapters-m4b) for container limits. In Libation, leave "Request xHE-AAC Codec" off to request AAC-LC. Libation keeps the codec Audible supplies and uses `.m4b` for any non-MP3 download.
 
 ## Updating Gnarlyr
 
-Charge the battery first.
+These file-copy steps use the full-size ECHO image names. See [install and update status by model](device-install.md) for ECHO MINI or DAP Neo. Charge the battery first.
 
 1. Plug the player into the computer and choose **Connect to computer** (or Home → USB mode → Connect to computer). Copy the new `GNARLYR.IMG` or release `ECHOECHO.img` to the top level of internal storage. Check the copied file against the release checksum.
 2. Eject both drives. The player shows "Checking GNARLYR.IMG", then "Installing update" with a percentage. Don't unplug or turn it off.
@@ -588,7 +606,7 @@ To go back to a backup, open Settings → Library → Backups (shown once a back
 
 ## Going back to FiiO's firmware
 
-Copy FiiO's file to the player, the same way you installed Gnarlyr. Maskrom is for a player that doesn't start.
+On a full-size ECHO that still starts, copy FiiO's file to the player as described below. For either ECHO MINI or the DAP Neo, use the [model-specific recovery selector](device-recovery.md#choose-your-player).
 
 **Through the updater**
 
@@ -600,15 +618,15 @@ Copy FiiO's file to the player, the same way you installed Gnarlyr. Maskrom is f
 
 **Through maskrom**
 
-Follow [`device-recovery.md`](device-recovery.md). It writes FiiO's image into both firmware slots from a computer.
+On a full-size ECHO that will not start or expose its drives, use the [ECHO-only MaskROM steps](device-recovery.md#snowsky-echo-full-size-only) to restore FiiO's firmware.
 
 ## If something goes wrong
 
-- **"Update not installed" with "… isn't a valid update":** for an update, rebuild the image and copy it again. For going back to FiiO, check that the file is FiiO's 3.0.0 or 2.0.0 Echo image (`ECHOV300.IMG` or `ECHOV200.IMG`), unchanged (its hash matches the one in FiiO's zip). Gnarlyr only installs its own images and FiiO's; to switch to another custom firmware, go back to FiiO's first.
+- **"Update not installed" with "… isn't a valid update":** for an update, rebuild the image and copy it again. For going back to FiiO, check that the file is FiiO's 3.0.0 or 2.0.0 ECHO image (`ECHOV300.IMG` or `ECHOV200.IMG`), unchanged (its hash matches the one in FiiO's zip). Gnarlyr only installs its own images and FiiO's; to switch to another custom firmware, go back to FiiO's first.
 - **"Update failed":** copy the file again and retry before turning the player off.
 - **"USB missing: reinstall update" or "Restart to finish the update":** see Known trade-offs in [`known-issues.md`](known-issues.md).
 - **"Update rolled back":** the new version didn't start properly, and the player went back to the version it had before. Report it with the Firmware line from Settings → About.
-- **The player doesn't start at all.** Use the [maskrom recovery guide](device-recovery.md) to restore FiiO's firmware over USB with the patched `rkdeveloptool`. The guide also covers `MASKROM.REQ` and the Power and Vol+ shortcut for a player that still runs, along with the checks for each method.
+- **The player doesn't start at all.** Use the [recovery selector](device-recovery.md#choose-your-player) for your exact model. The raw button and sector steps in that guide apply only to the full-size ECHO.
 - **Noting a problem:** write down what you did, the FiiO version the player had before, and the Firmware line from Settings → About.
 
 ## Themes
@@ -627,11 +645,11 @@ Browse the Theme Gallery under **Themes → Gallery** in Gnarlyr Companion, or m
 
 ## Changing the buttons
 
-Settings → Buttons assigns tap and hold actions independently for Vol+, Vol−, Play and Menu during playback. Its rows sit under two labels. Now Playing lists Vol+ tap, Vol+ hold, Vol− tap, Vol− hold, Play tap, Play hold, Menu tap and Menu hold, each with the action it performs now: by default Raise volume, Keep raising volume, Lower volume, Keep lowering volume, Play or pause, No action, Quick Settings and Lyrics. Play hold says No action, but until you choose one it opens the song's actions. A row you have changed shows the new action followed by Custom, such as "Next track · Custom". Hold Play + Vol and Hold Menu + Vol each offer Default, Skip tracks, Seek, Volume and Off. The Play chord skips tracks by default and the Menu chord seeks. Every screen lists Menu hold everywhere and Headset Vol hold. In a button's list, Default keeps the normal action; Off ignores that action. A-B repeat sets the A–B marks (see [A–B repeat](#ab-repeat)). Seek forward and Rewind move 10 seconds at a time on Now Playing and with the screen off. A tap assignment moves once. A hold assignment starts about 0.6 s after you press the button and keeps seeking until you let go. Other ▶ and Menu hold assignments run on release in these two contexts. Chords use their own assignment on Now Playing and with the screen off. Vol+ goes forward or raises the volume and Vol− goes back or lowers it. Hold the volume button to keep adjusting volume or to seek farther. Letting go of ▶ or Menu after a chord leaves its separate tap and hold actions untouched. Reset buttons restores the normal actions. List navigation stays the same.
+Settings → Buttons assigns tap and hold actions independently for Vol+, Vol−, Play and Menu during playback. Its rows sit under two labels. Now Playing lists Vol+ tap, Vol+ hold, Vol− tap, Vol− hold, Play tap, Play hold, Menu tap and Menu hold, each with the action it performs now: by default Raise volume, Keep raising volume, Lower volume, Keep lowering volume, Play or pause, No action, Quick Settings and Lyrics. Play hold says No action, but until you choose one it opens the song's actions. A row you have changed shows the new action followed by Custom, such as "Next track · Custom". Hold Play + Vol and Hold Menu + Vol each offer Default, Skip tracks, Seek, Volume and Off. The Play chord skips tracks by default and the Menu chord seeks. Menu tap, Menu hold, Hold Menu + Vol, and Menu hold everywhere use a physical Menu button on ECHO and ECHO MINI. The DAP Neo uses its fixed wheel chords. Headset Vol hold requires inline headset buttons and is available on ECHO and DAP Neo. In a button's list, Default keeps the normal action; Off ignores that action. A-B repeat sets the A–B marks (see [A–B repeat](#ab-repeat)). Seek forward and Rewind move 10 seconds at a time on Now Playing and with the screen off. A tap assignment moves once. A hold assignment starts about 0.6 s after you press the button and keeps seeking until you let go. Other ▶ and Menu hold assignments run on release in these two contexts. Chords use their own assignment on Now Playing and with the screen off. Vol+ goes forward or raises the volume and Vol− goes back or lowers it. Hold the volume button to keep adjusting volume or to seek farther. Letting go of ▶ or Menu after a chord leaves its separate tap and hold actions untouched. Reset buttons restores the normal actions. List navigation stays the same.
 
-**Cycle gain** switches from Low to Medium to High and back to Low. Each increase lowers the wired music and USB DAC volume settings by 3 dB before the gain rises. Returning to Low keeps those volumes. On Now Playing, a toast confirms the saved level or reports a change the player could not apply or save.
+**Cycle gain** switches from Low to Medium to High and back to Low. Board-specific compensation adjusts wired music and USB DAC volumes in both directions. On ECHO, gain changes by +2 dB from Low to Medium, +1 dB from Medium to High, and −3 dB back to Low. The saved volumes move the opposite way within their limits. A volume of zero stays at zero. On Now Playing, a toast confirms the new gain or reports a change the player could not apply or save.
 
-Hold Power first, then press Vol+ for the next track or Vol− for the previous one, including while the keys are locked. With the cable in, Power and Vol+ is kept for recovery mode and doesn't skip. Release both keys before another shortcut. These shortcuts consume the Power gesture; holding Power alone retains its usual power-off action. Hold Play and Power to lock or unlock the buttons (see [Button lock](#button-lock)). With the cable in a computer, don't keep Power and Vol+ held: after 3 seconds the screen goes black and the player restarts into its recovery mode ([`device-recovery.md`](device-recovery.md)); unplug and press RST to leave it.
+Hold Power first, then press Vol+ for the next track or Vol− for the previous one, including while the keys are locked. With the cable in, Power and Vol+ is kept for recovery mode and doesn't skip. Release both keys before another shortcut. These shortcuts consume the Power gesture; holding Power alone retains its usual power-off action. Hold Play and Power to lock or unlock the buttons (see [Button lock](#button-lock)). On full-size ECHO, holding Power and Vol+ for three seconds with a computer connected requests the loader. Use the [ECHO-only MaskROM guide](device-recovery.md#snowsky-echo-full-size-only) for recovery.
 
 Settings → Buttons → Menu hold everywhere chooses Screen action, Quick Settings, Up Next, Add to mixtape, Shuffle, or Sleep timer. Screen action keeps the existing screen and playback button mappings. Shuffle toggles between off and songs; Sleep timer opens its duration choices. Text entry keeps its own gestures. Choose Screen action to restore each screen's Menu hold.
 
@@ -743,9 +761,13 @@ Marks use source samples, including inside CUE tracks and audiobook chapters. A 
 
 ## Run from USB power
 
+ECHO and DAP Neo implement USB supply control. The behavior and voltage thresholds below describe ECHO. Both ECHO MINI variants omit this mode.
+
 Choose **Run from USB power** when you plug in, in USB mode, or as Settings → Connections → When plugged in. Because the ECHO's hardware has no separate USB power path that bypasses the battery, Gnarlyr latches your battery's resting level when you enter this mode (clamped between 3.66 V and 4.12 V, about 20–92%) and cycles between charging completely off (`0/0`) above `target + 30 mV` and slow USB trickle (`1/0`) below `target - 30 mV`. That holds your battery right at the same charge percent without creeping up to 100%. Unknown readings or a voltage below 3.60 V switch to normal charging (`1/1`) until 3.66 V so the player can never run flat on a cable; the chooser says "Battery low: charges first" whenever the reading is unknown or below 3.66 V. It lasts until you unplug, unless it is your saved choice. While charging is held off, the status bar and charge screen show the plug icon without the battery percentage, and the charge screen says "Charging off" (Settings → About → Battery still shows live millivolts alongside "Charging off").
 
 ## Battery care (80%)
+
+This option uses USB supply control on ECHO and DAP Neo. The charging thresholds below describe ECHO.
 
 Choose **Settings → Connections → When plugged in → Battery care (80%)** to charge normally (`1/1`) up to 4.05 V (about 80%) and then cut charging off (`0/0`). While you keep listening, the player holds the battery between 3.95 V and 4.05 V (about 74–80%) using `0/0` (off) and `1/0` (slow USB hold), falling back to full charging only if heavy load pulls voltage below 3.85 V or if the reading is unavailable. While charging is held off, the status bar and charge screen show the plug icon and "Charging off", and Settings → About → Battery shows the live millivolts alongside "Charging off".
 

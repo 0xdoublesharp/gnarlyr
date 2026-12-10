@@ -289,7 +289,9 @@ Now Playing chords: hold Play + Vol skips a track; hold Menu + Vol seeks 10 s, a
 
 ## Themes
 
-Screens use colour roles only, so Graphite, Neon Noir, Sunset, Sea Glass, Classic and user theme packs all work. The mockup roles and the `ThemeColors` fields they correspond to:
+Screens use theme colour roles. The **Cover** and **Cover (Full)** Now Playing styles can override their primary and alternate accents with a complementary pair sampled from the cover palette, such as amber and blue. Both colours are clamped for contrast against the theme background. Missing or monochrome art uses the theme's `accent` and `accent_alt` automatically.
+
+The mockup roles map to these `ThemeColors` fields.
 
 | Mockup role | `ThemeColors` field | Use |
 |---|---|---|

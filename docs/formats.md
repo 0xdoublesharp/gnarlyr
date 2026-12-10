@@ -210,7 +210,7 @@ Earlier readers use the physical position in the saved track order.
 
 ## Live brightness over USB
 
-In USB storage mode the full-size Echo exposes an unnumbered four-byte HID
+In USB storage mode the full-size ECHO exposes an unnumbered four-byte HID
 Feature report on interface 1, with usage page `0xff5a` and usage `0x01`.
 Use class requests `GET_REPORT` (`0xa1/0x01`) and `SET_REPORT`
 (`0x21/0x09`) with `wValue=0x0300`, `wIndex=1` and `wLength=4`.

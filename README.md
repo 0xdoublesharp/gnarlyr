@@ -45,11 +45,15 @@ Open the [Companion download page](https://gnarlyr.com/companion.html#get) and c
 
 ### Gnarlyr firmware
 
-On Snowsky ECHO, download `ECHOECHO.img` from [Gnarlyr 1.0.0 (Stable)](https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.0) for a first install or update. The release also includes matching source and `SHA256SUMS`. Browse theme packs in the [Theme Gallery](https://gnarlyr.com/themes.html). Verify your downloads and follow the [installation guide](https://gnarlyr.com/install.html).
+**1.0.x Stable** is for the full-size [Snowsky ECHO](firmware/docs/hardware.md). For a first install, download `ECHOECHO.img` from the [stable release](https://github.com/0xdoublesharp/gnarlyr/releases/latest), verify it against the release's `SHA256SUMS`, and follow the [ECHO install steps](firmware/docs/device-install.md#first-install-copy-one-file).
 
-Choose from seven built-in languages in Settings → Language. You can add custom packs to internal storage with Companion or build your own with the [language-pack builder](https://gnarlyr.com/languages.html).
+**1.1.0-alpha Preview** targets all four boards below. Check the matching install instructions and [recovery route](firmware/docs/device-recovery.md#choose-your-player) before using a preview build.
 
-The 1.1-alpha preview targets Snowsky ECHO, both ECHO MINI storage variants, and Fosi Audio DAP Neo. Check [player availability](https://gnarlyr.com/players.html) and the [recovery guide for your model](https://gnarlyr.com/recovery.html) before installing.
+- [Snowsky ECHO MINI (512 MB)](firmware/docs/echo-mini-512.md)
+- [Snowsky ECHO MINI (8 GB)](firmware/docs/echo-mini-unicorn.md)
+- [Fosi Audio DAP Neo](firmware/docs/fosi-dap-neo.md)
+
+Choose from seven built-in languages in Settings → Language. Find matching [downloadable language packs](docs/language-packs.md) or build your own, and browse the [Theme Gallery](https://gnarlyr.com/themes.html).
 
 ## Repository map
 
@@ -68,7 +72,7 @@ The desktop companion has its own private [source repository](https://github.com
 
 Install CMake and Python 3.14. For the simulator, install the SDL2 development files. For the device and release presets, put the Arm GNU Toolchain 15.3.rel2 (GCC 15.3.1) `bin` directory on PATH so CMake can find `arm-none-eabi-gcc`. On Apple silicon, check the Arm package against SHA-256 `779972fa545f738bfbba2ff0ae44d5ad7510b00cfb414702974844ba625412f3`, then unpack it with `pkgutil --expand-full`. [Download from Arm](https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/15.3.rel2/arm-gnu-toolchain-15.3.rel2-darwin-arm64-arm-none-eabi.pkg).
 
-From the repository root, set up the Python environment and build a release image:
+From the repository root, set up the Python environment and build the full-size ECHO release image:
 
 ```sh
 python3.14 -m venv .local/venv
@@ -78,7 +82,16 @@ cmake -S firmware --preset release -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python
 cmake --build firmware/build/release --parallel 4
 ```
 
-The image is `firmware/build/release/GNARLYR.IMG`. Use the `device` preset and its matching build directory for a developer image. See the [firmware README](firmware/README.md#build-and-test) for the simulator and focused tests, and the [development workflow](docs/development.md) for project integration checks.
+Each image is under `firmware/build/<preset>/`. Choose the preset for your board.
+
+| Board | Display (px) | Storage | Image presets | Build image |
+|---|---|---|---|---|
+| **Snowsky ECHO** | 480 × 222 | 4 or 8 GB eMMC | `device`, `release` | `GNARLYR.IMG` |
+| **Snowsky ECHO MINI (512 MB)** | 320 × 170 | 512 MB SD NAND | `mini-512-device`, `mini-512-release` | `GNRM512.IMG` |
+| **Snowsky ECHO MINI (8 GB)** | 320 × 170 | 8 GB eMMC | `mini-8gb-device` | `GNRM8GB.IMG` |
+| **Fosi Audio DAP Neo** | 320 × 240 | Internal system eMMC + microSD | `fosi-neo-device`, `fosi-neo-release` | `GNRNEO.IMG` |
+
+See the [firmware README](firmware/README.md#build-and-test) for the simulator and focused tests, and the [development workflow](docs/development.md) for project integration checks.
 
 ## Contribute
 

@@ -1,6 +1,6 @@
 # Gnarlyr release notes
 
-Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
+Gnarlyr **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets ECHO, ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
 ## 1.0.0
 
@@ -40,12 +40,12 @@ The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these 
 - **Bluetooth pairing.** Choosing saved headphones during a search connects those headphones, even when another saved device is in range. **Pair new device** now searches once each time you press ▶ on it, instead of restarting Bluetooth and searching again for as long as the screen is open.
 - **Home and Music.** The Home scrollbar shows when more menu items are available, and the artwork panel shows the current cover, title, and artist. Back returns to the same music list and selection when you close **View options** without applying a change. [#112](https://github.com/0xdoublesharp/gnarlyr/issues/112), [#111](https://github.com/0xdoublesharp/gnarlyr/issues/111)
 - **Now Playing as the start screen.** With **Settings → Display & text → Start screen** on Now Playing, the player now starts on Home when no song is loaded. It opened an empty Now Playing screen. A song left paused when you switched off still opens Now Playing, and Back goes to Home.
-- **Eject from the Echo.** With Gnarlyr Companion 1.0.0-rc.1 open on macOS, hold Back for about a second. The Echo shows **Disconnecting…** while Companion ejects the microSD card and then internal storage. It shows **Eject on computer** if the drives are still mounted after 15 seconds. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **Eject from the ECHO.** With Gnarlyr Companion 1.0.0-rc.1 open on macOS, hold Back for about a second. The ECHO shows **Disconnecting…** while Companion ejects the microSD card and then internal storage. It shows **Eject on computer** if the drives are still mounted after 15 seconds. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
 - **USB power.** **Run from USB power** stays active when you save an unrelated setting. A plug icon replaces the battery percentage while USB powers the player with charging off. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
 - **Full battery on the charger.** A player started with the cable already in and the battery already charged now shows 100% after about two minutes. It used to stay at 99% with the charging bolt for as long as the cable was in.
 - **Brief cable dropouts.** The player keeps running from USB power and charging while the cable's power drops out for less than 2 seconds. Earlier builds switched both off at the first dropout.
 - **Large libraries.** A rescan on the player grows the library index as needed. The previous index stays available if there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
-- **Artwork and brightness.** Now Playing keeps covers square and smooths them when enlarged. Theme artwork fits the Echo display, and the Cassette view has been refined. The backlight stays steady when scrolling at low brightness. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
+- **Artwork and brightness.** Now Playing keeps covers square and smooths them when enlarged. Theme artwork fits the ECHO display, and the Cassette view has been refined. The backlight stays steady when scrolling at low brightness. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
 - **Date and time and USB DAC.** Menu advances in the date and time editor. USB DAC feedback uses a 1 ms polling interval. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
 - **Volume ramps.** Volume steps, pauses, and skips use the DACs' plain ramp of about 1 dB per millisecond, as FiiO's firmware does. Earlier builds also waited for the music to cross zero, which can hold a change up when it's mostly bass. The difference hasn't been measured.
 - **DAC calibration.** Each of the two CS43198 DACs plays one channel, and now loads its own model's calibration for that. Earlier builds loaded the values for a similar chip, the CS43131, as FiiO's firmware does. Distortion may be slightly lower; that hasn't been measured.
@@ -142,10 +142,10 @@ This build is for the full-size SNOWSKY ECHO. Verify the image against `SHA256SU
 
 ## 1.0.0-rc.1 (release candidate)
 
-- **Eject from the Echo.** With [Companion 1.0.0-rc.1](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-rc.1) open on macOS, hold Back for about a second. The player shows **Disconnecting…** while the Mac ejects the microSD card and then internal storage. If the drives are still mounted after 15 seconds, it shows **Eject on computer**. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
+- **Eject from the ECHO.** With [Companion 1.0.0-rc.1](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.0.0-rc.1) open on macOS, hold Back for about a second. The player shows **Disconnecting…** while the Mac ejects the microSD card and then internal storage. If the drives are still mounted after 15 seconds, it shows **Eject on computer**. [#57](https://github.com/0xdoublesharp/gnarlyr/issues/57)
 - **USB power.** A temporary **Run from USB power** choice survives unrelated settings changes. The plug icon replaces the battery percentage while USB power is running the player with charging off. [#91](https://github.com/0xdoublesharp/gnarlyr/issues/91)
 - **Large libraries.** A rescan on the player can expand the library index. It keeps the previous index when there is insufficient space to grow it. [#95](https://github.com/0xdoublesharp/gnarlyr/issues/95)
-- **Artwork.** Now Playing scales covers smoothly and keeps them square. Theme artwork is fitted to the Echo display, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
+- **Artwork.** Now Playing scales covers smoothly and keeps them square. Theme artwork is fitted to the ECHO display, and the Cassette playback view has been refined. [#96](https://github.com/0xdoublesharp/gnarlyr/issues/96)
 - **Backlight.** The screen stays steady at low brightness when scrolling through menus, including the USB chooser.
 - **Controls and USB DAC.** Menu advances in the date and time editor. USB DAC feedback now polls at 1 ms. [#94](https://github.com/0xdoublesharp/gnarlyr/issues/94)
 
