@@ -2,6 +2,12 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.1] - 2026-12-10
+
+- **Faster custom theme UI rendering.** Optimizes `.gtheme` artwork rendering with zero added static RAM: horizontally repeating list tiles are decoded once per scanline instead of 8–30+ times, read batches double to 64 rows with single-pass vertical tile reuse (cutting cached full-screen tiled redraws from ~30 flash reads to 2), custom icon draws no longer evict the active screen's cached background descriptor or palette, and per-draw 4.9 KB stack zero-initialization is removed.
+- **12 new downloadable language packs and translation refinements.** Adds downloadable `.pack` files for Indonesian (`id`), Italian (`it`), Dutch (`nl`), Russian (`ru`), Swahili (`sw`), Ukrainian (`uk`), Korean (`ko`), Traditional Chinese (`zh-TW`), Polish (`pl`), Turkish (`tr`), Vietnamese (`vi`), and Thai (`th`), alongside translation review refinements across all 18 non-English languages (including the 6 built-in translations).
+- **Website updates.** Adds a unified [public changelog](https://gnarlyr.com/changelog.html) for firmware and Companion releases and links downloadable themes and language packs directly from the install guide.
+
 ## [1.0.0] - 2026-12-10
 
 - **4.4 mm volume and gain.** The 4.4 mm jack is now 5 dB louder at the same volume number, so turn the volume down before your first listen on it. The same goes for 3.5 mm if **Output** was set to 4.4 mm. Safe start volume and headphone ceilings also allow 5 dB more. Switching gain now keeps the loudness about the same in both directions: the music and USB DAC volumes go down when the gain goes up, and come back up when it goes down. The USB DAC menu shows the new volume right away.
