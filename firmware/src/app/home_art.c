@@ -128,6 +128,11 @@ static void draw_caption(const HomeArt *art, Canvas *canvas, Rect area)
     bool two_line = label_wrap_count(font, art->title, area.width) > 1 &&
                     area.height >= 3 * line + CAPTION_LINE_GAP;
     int title_height = two_line ? 2 * line : line;
+    if (theme->horizon) {
+        Rect scrim = {area.x - CAPTION_MARGIN + 1, area.y - 2, area.width + 2 * CAPTION_MARGIN - 2,
+                      title_height + line + CAPTION_LINE_GAP + 4};
+        canvas_fill_rect(canvas, scrim, theme->colors.backdrop_bottom);
+    }
     const char *bottom_title = art->title;
     int bottom_top = area.y;
     if (two_line) {
@@ -165,7 +170,13 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     bool below = theme_is_portrait(theme);
     Rect divider =
         below ? (Rect){area.x, area.y, area.width, 1} : (Rect){area.x, area.y, 1, area.height};
-    int size = area.height - CAPTION_ROOM;
+    int caption_room = CAPTION_ROOM;
+    if (BOARD_DISPLAY_HEIGHT == 170 &&
+        area.height >= SMALLEST_COVER + CAPTION_ROOM + COVER_MARGIN_TOP + CAPTION_GAP &&
+        label_wrap_count(theme->fonts.small, art->title, area.width - 2 * CAPTION_MARGIN) > 1) {
+        caption_room += COVER_MARGIN_TOP + CAPTION_GAP;
+    }
+    int size = area.height - caption_room;
     bool captions = size >= SMALLEST_COVER;
     if (!captions) {
         size = area.height - (below ? 2 : 1) * COVER_MARGIN_TOP;
@@ -175,7 +186,7 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     int left = area.x + (area.width - size) / 2;
     int top = area.y + (below && !captions ? (area.height - size) / 2 : COVER_MARGIN_TOP);
     Rect sky = area;
-    int floor = 2 * (top + size + CAPTION_ROOM - COVER_MARGIN_TOP - area.y);
+    int floor = 2 * (top + size + caption_room - COVER_MARGIN_TOP - area.y);
     if (below && captions && floor > sky.height) {
         sky.height = floor;
     }

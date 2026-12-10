@@ -791,15 +791,22 @@ static uint32_t cue_hash(void)
     return rows_hash(cue.y, cue.height);
 }
 
-static void lyrics_cue_yields_to_the_global_menu_hold_action(void)
+static void shortcut_cue_respects_the_available_controls(void)
 {
     start_passive_view();
-    uint32_t no_lyrics = cue_hash();
-    Screen lyrics = {0};
-    playback_view.config.lyrics = &lyrics;
-    CHECK(no_lyrics != cue_hash());
+    uint32_t no_shortcut = cue_hash();
+    Screen shortcut = {0};
+#if BOARD_INPUT_HAS_WHEEL
+    playback_view.config.quick_settings = &shortcut;
+    CHECK(no_shortcut != cue_hash());
     playback_settings.long_press_action = 1;
-    CHECK_EQUAL(no_lyrics, cue_hash());
+    CHECK(no_shortcut != cue_hash());
+#else
+    playback_view.config.lyrics = &shortcut;
+    CHECK(no_shortcut != cue_hash());
+    playback_settings.long_press_action = 1;
+    CHECK_EQUAL(no_shortcut, cue_hash());
+#endif
 }
 
 static void tape_and_a_b_status_keep_the_playback_modes_visible(void)
@@ -996,6 +1003,26 @@ static bool drew_text(const char *text)
     return false;
 }
 
+static void full_cover_keeps_track_metadata_at_all_text_sizes(void)
+{
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
+         orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start_passive_view();
+            default_theme_set_text_size(&playback_theme, (TextSize)size);
+            default_theme_set_orientation(&playback_theme, (Orientation)orientation);
+            settings_set_now_playing_style(&playback_settings, NOW_PLAYING_EDGE_TO_EDGE);
+            now_playing_screen_attach(&playback_view);
+            strcpy(playback_view.title, "Long Song Title");
+            strcpy(playback_view.artist, "Artist");
+            text_spy_reset();
+            draw_passive_view(1000, 1000);
+            CHECK(drew_text("Long Song"));
+            CHECK(drew_text("Artist"));
+        }
+    }
+}
+
 static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
 {
     static Screen lyrics;
@@ -1004,6 +1031,7 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         default_theme_set_text_size(&playback_theme, (TextSize)size);
         default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
         playback_view.config.lyrics = &lyrics;
+        playback_view.config.quick_settings = &lyrics;
         playback_view.status.format = HI_RES_FLAC;
         playback_view.status.format.sample_rate = 44100;
         strcpy(playback_view.title, "Song");
@@ -1016,8 +1044,13 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         CHECK(drew_text("24-bit"));
         CHECK(drew_text("44.1 kHz"));
         CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
+#if BOARD_INPUT_HAS_WHEEL
+        CHECK(drew_text(i18n_text(STR_CHIP_CENTER_CW)));
+        CHECK(drew_text(i18n_text(STR_SETTINGS)));
+#else
         CHECK(drew_text(i18n_text(STR_CHIP_HOLD_MENU)));
         CHECK(drew_text(i18n_text(STR_LYRICS)) || drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
+#endif
     }
 }
 
@@ -1096,7 +1129,7 @@ static void ab_hints_fit_every_text_size_and_orientation(void)
     }
 }
 
-static void edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait(void)
+static void full_cover_keeps_square_art_and_the_accent_seam(void)
 {
     load_artwork();
     for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
@@ -1116,14 +1149,24 @@ static void edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait(void)
                 canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
                                                     playback_theme.metrics.screen_height});
             playback_view.screen.draw(&playback_view, &canvas);
-            Rect art = {0, 0, HAL_DISPLAY_SHORT_SIDE, HAL_DISPLAY_SHORT_SIDE};
+            int side = HAL_DISPLAY_SHORT_SIDE;
+#if BOARD_COMPACT_DISPLAY
+            side = orientation == ORIENTATION_LANDSCAPE
+                       ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150)
+                       : (HAL_DISPLAY_SHORT_SIDE == 240 ? 164 : 156);
+#endif
+            Rect art = orientation == ORIENTATION_LANDSCAPE
+                           ? (Rect){0, (HAL_DISPLAY_SHORT_SIDE - side) / 2, side, side}
+                           : (Rect){(HAL_DISPLAY_SHORT_SIDE - side) / 2, 0, side, side};
             check_artwork_corners(&canvas, art);
             if (orientation == ORIENTATION_LANDSCAPE) {
-                CHECK_EQUAL(playback_theme.colors.divider,
-                            canvas_pixel_at(&canvas, HAL_DISPLAY_SHORT_SIDE, 10));
+                CHECK_EQUAL(playback_theme.colors.accent, canvas_pixel_at(&canvas, side, 10));
+                CHECK_EQUAL(playback_theme.colors.accent_alt,
+                            canvas_pixel_at(&canvas, side + 1, 10));
             } else {
-                CHECK_EQUAL(playback_theme.colors.divider,
-                            canvas_pixel_at(&canvas, 10, HAL_DISPLAY_SHORT_SIDE));
+                CHECK_EQUAL(playback_theme.colors.accent, canvas_pixel_at(&canvas, 25, side));
+                CHECK_EQUAL(playback_theme.colors.accent_alt,
+                            canvas_pixel_at(&canvas, 25, side + 1));
             }
             screen_snapshot_write(&canvas, "edge-to-edge", orientation * TEXT_SIZE_COUNT + size);
             memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
@@ -1199,6 +1242,9 @@ static bool read_large_cover(void *context, uint32_t offset, void *buffer, uint3
 
 static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
 {
+    if ((int)HAL_DISPLAY_SHORT_SIDE != (int)COVER_LARGE_SIZE) {
+        return;
+    }
     uint32_t key = 0x12345678u;
     uint32_t record_at = COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE;
     memset(large_cover_file, 0, sizeof large_cover_file);
@@ -1275,9 +1321,10 @@ int main(void)
         TEST_CASE(classic_status_icons_keep_their_header_background),
         TEST_CASE(ab_hints_fit_every_text_size_and_orientation),
         TEST_CASE(artwork_stays_square_and_blends_both_axes_only_when_enlarged),
-        TEST_CASE(edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait),
+        TEST_CASE(full_cover_keeps_square_art_and_the_accent_seam),
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
         TEST_CASE(styled_now_playing_scrolls_long_titles_and_respects_everscroll_off),
+        TEST_CASE(full_cover_keeps_track_metadata_at_all_text_sizes),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),
@@ -1310,7 +1357,7 @@ int main(void)
         TEST_CASE(volume_and_preview_temporarily_hide_the_queue_position),
         TEST_CASE(the_queue_position_keeps_a_padding_from_the_times),
         TEST_CASE(tape_and_a_b_status_keep_the_playback_modes_visible),
-        TEST_CASE(lyrics_cue_yields_to_the_global_menu_hold_action),
+        TEST_CASE(shortcut_cue_respects_the_available_controls),
         TEST_CASE(the_preview_is_drawn_in_every_text_size_and_orientation),
         TEST_CASE(a_tap_moves_ten_seconds),
         TEST_CASE(a_held_scrub_crosses_a_three_minute_track_in_ten_seconds_then_three),

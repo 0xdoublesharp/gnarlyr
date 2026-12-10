@@ -395,6 +395,8 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
     if (row.role == LIST_ROW_NEEDS) {
         style =
             (TextStyle){.font = view->theme->fonts.small, .color = view->theme->colors.accent_alt};
+    } else if (row.role == LIST_ROW_ACTIVE) {
+        style.color = view->theme->colors.accent;
     }
     bool narrow = theme_is_portrait(view->theme);
     if (narrow) {
@@ -438,6 +440,9 @@ static void draw_detail_below(const ListView *view, Canvas *canvas, Row row, uin
     const ListModel *model = view->model;
     const Theme *theme = view->theme;
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
+    if (row.role == LIST_ROW_ACTIVE) {
+        style.color = theme->colors.accent;
+    }
     row.text.y = row.area.y + theme->metrics.row_height + DETAIL_LINE_GAP;
     row.text.height = font_line_height(style.font);
     row = draw_chevron(view, canvas, row);

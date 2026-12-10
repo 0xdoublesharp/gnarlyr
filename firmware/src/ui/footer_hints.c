@@ -59,7 +59,19 @@ static int max_of(int first, int second)
 
 const char *footer_hints_key_name(FooterKey key)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    static const uint16_t chips[] = {
+        [FOOTER_KEY_VOL] = STR_CHIP_WHEEL,
+        [FOOTER_KEY_PLAY] = STR_CHIP_CENTER,
+        [FOOTER_KEY_MENU] = STR_CHIP_CENTER_CW,
+        [FOOTER_KEY_BACK] = STR_CHIP_CENTER_CCW,
+        [FOOTER_KEY_HOLD_PLAY] = STR_CHIP_HOLD_CENTER,
+        [FOOTER_KEY_HOLD_BACK] = STR_CHIP_POWER_WHEEL,
+    };
+    return key == FOOTER_KEY_HOLD_MENU ? "" : i18n_text((StringId)chips[key]);
+#else
     return i18n_text((StringId)((int)STR_CHIP_VOL + (int)key));
+#endif
 }
 
 static void measure(const Font *font, const FooterHint *items, int padding, FooterPlan *plan)

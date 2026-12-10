@@ -474,7 +474,11 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
     if (badge != NULL) {
         Rect area = {row.x + row.width - padding - room + theme->metrics.detail_gap,
                      under ? artist.y : row.y + (title.height - line) / 2, room, line};
-        label_draw(canvas, small, (Label){area, badge});
+        TextStyle badge_style = small;
+        if (index == 0) {
+            badge_style.color = theme->colors.accent;
+        }
+        label_draw(canvas, badge_style, (Label){area, badge});
     }
     if (row.height > title.height) {
         Label label = {artist, up_next_screen_artist(up_next, index)};

@@ -13,6 +13,7 @@
 #include "core/string_builder.h"
 #include "fonts/fonts.h"
 #include "gfx/image.h"
+#include "hal/display.h"
 #include "hal/power.h"
 #include "home_art.h"
 #include "neon_art.h"
@@ -615,7 +616,9 @@ static void draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, 
 static void flow_skip(ColumnFlow *flow, int height)
 {
     const Theme *theme = flow->screen->config.theme;
-    int gap = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1 : LINE_GAP;
+    int gap = BOARD_COMPACT_DISPLAY && edge_to_edge(flow->screen) ? 0
+              : BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1
+                                                                  : LINE_GAP;
     flow->area.y += height + gap;
     flow->area.height -= height + gap;
 }
@@ -627,13 +630,12 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
         return;
     }
     int count = lines > 1 ? label_wrap_count(style.font, text, flow->area.width) : 1;
-    bool wrap = count > 1 && count <= lines;
-    Label label = {{flow->area.x, flow->area.y, flow->area.width, wrap ? line * count : line},
-                   text};
-    if (label.area.height > flow->area.height) {
-        flow->area.height = -1;
+    bool wrap = count > 1 && count <= lines && line * count <= flow->area.height;
+    if (line > flow->area.height) {
         return;
     }
+    Label label = {{flow->area.x, flow->area.y, flow->area.width, wrap ? line * count : line},
+                   text};
     if (wrap) {
         label_draw_paragraph(flow->canvas, style, label);
     } else if (previewing(flow->screen)) {
@@ -644,27 +646,49 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
     flow_skip(flow, label.area.height);
 }
 
+static bool text_same(const char *a, const char *b)
+{
+    while (*a != '\0' && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
 static void draw_names(ColumnFlow *flow)
 {
     const NowPlayingScreen *now_playing = flow->screen;
     const Theme *theme = now_playing->config.theme;
     bool portrait = theme_is_portrait(theme);
     bool cassette_full = now_playing->screen.full_screen && !edge_to_edge(now_playing);
-    bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full;
+    bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full &&
+                 !edge_to_edge(now_playing);
     bool cassette = styled(now_playing) && style_of(now_playing) == NOW_PLAYING_CASSETTE;
     const Font *album = large ? &FONT_INTER_REGULAR_22 : theme->fonts.small;
-    flow_text(flow, (TextStyle){theme->fonts.title, theme->colors.text, false}, now_playing->title,
-              portrait || edge_to_edge(now_playing) ? 2 : 1);
     const Font *artist = cassette_full ? theme->fonts.small : theme->fonts.body;
+    bool same_album =
+        edge_to_edge(now_playing) && text_same(now_playing->title, now_playing->album);
+    int wrapped_height =
+        2 * font_line_height(theme->fonts.title) + LINE_GAP + font_line_height(artist);
+    if (edge_to_edge(now_playing) && !same_album) {
+        wrapped_height += font_line_height(album);
+    }
+    int title_lines =
+        (portrait || edge_to_edge(now_playing)) && flow->area.height >= wrapped_height ? 2 : 1;
+    flow_text(flow, (TextStyle){theme->fonts.title, theme->colors.text, false}, now_playing->title,
+              title_lines);
     int reserve = flow->area.y + 2 * (font_line_height(artist) + LINE_GAP);
     flow_text(flow, (TextStyle){artist, theme->colors.accent, false}, now_playing->artist,
-              cassette ? 1 : 2);
+              cassette || (BOARD_COMPACT_DISPLAY && edge_to_edge(now_playing)) ? 1 : 2);
     int spare = reserve - flow->area.y;
     if (staged(now_playing) && !portrait && spare > 0 &&
         flow->area.height - spare >= font_line_height(album)) {
         flow_skip(flow, spare - LINE_GAP);
     }
-    flow_text(flow, (TextStyle){album, theme->colors.text_secondary, false}, now_playing->album, 1);
+    if (!same_album) {
+        flow_text(flow, (TextStyle){album, theme->colors.text_secondary, false}, now_playing->album,
+                  1);
+    }
 }
 
 static void draw_format(ColumnFlow *flow)
@@ -673,16 +697,20 @@ static void draw_format(ColumnFlow *flow)
     const Theme *theme = now_playing->config.theme;
     TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
     char text[STATUS_CAPACITY];
-    now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_ALL);
-    if (text_width(style.font, text) <= flow->area.width) {
-        flow_text(flow, style, text, 1);
-        return;
-    }
-    now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_STREAM);
-    if (text_width(style.font, text) > flow->area.width) {
-        HalAudioFormat format = now_playing->status.format;
-        flow_text(flow, style, now_playing_codec_name(format.codec), 1);
-        now_playing_stream_text(format, text, sizeof text);
+    if (edge_to_edge(now_playing) && now_playing->status.state != PLAYER_PAUSED) {
+        now_playing_stream_text(now_playing->status.format, text, sizeof text);
+    } else {
+        now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_ALL);
+        if (text_width(style.font, text) <= flow->area.width) {
+            flow_text(flow, style, text, 1);
+            return;
+        }
+        now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_STREAM);
+        if (text_width(style.font, text) > flow->area.width) {
+            HalAudioFormat format = now_playing->status.format;
+            flow_text(flow, style, now_playing_codec_name(format.codec), 1);
+            now_playing_stream_text(format, text, sizeof text);
+        }
     }
     flow_text(flow, style, text, 1);
     now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_BITRATE);
@@ -710,7 +738,8 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
     int filled = volume ? now_playing_volume_width(now_playing->status.volume, bar.width)
                         : now_playing_progress_width(shown_position(now_playing),
                                                      now_playing->status.duration_ms, bar.width);
-    Color fill = volume ? theme->colors.accent_alt : theme->colors.accent;
+    bool paused = bar.height == 4 && now_playing->status.state == PLAYER_PAUSED;
+    Color fill = volume || paused ? theme->colors.accent_alt : theme->colors.accent;
     watch_position(now_playing, MARQUEE_BAND_TIME,
                    (Rect){bar.x, bar.y - 3, bar.width, bar.height + 6});
     canvas_fill_rect(canvas, bar, theme->colors.divider);
@@ -785,9 +814,13 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     Rect icon = {area.x, area.y + (area.height - TRANSPORT_ICON) / 2, TRANSPORT_ICON,
                  TRANSPORT_ICON};
     IconId state = now_playing->status.state == PLAYER_PAUSED ? ICON_PAUSE : ICON_PLAY;
-    icon_draw(canvas, state, icon, (IconInk){theme->colors.accent, theme->colors.accent});
-    Rect text = {area.x + TRANSPORT_ICON + TRANSPORT_GAP, area.y,
-                 area.width - TRANSPORT_ICON - TRANSPORT_GAP, area.height};
+    Rect text = area;
+    if (!edge_to_edge(now_playing)) {
+        icon_draw(canvas, state, icon, (IconInk){theme->colors.accent, theme->colors.accent});
+        text.x += TRANSPORT_ICON + TRANSPORT_GAP;
+        text.width -= TRANSPORT_ICON + TRANSPORT_GAP;
+    }
+    text.width -= text_width(style.font, right) + TRANSPORT_GAP;
     label_draw(canvas, style, (Label){.area = text, .text = left});
     style.color = preview ? theme->colors.accent : style.color;
     draw_aligned(canvas, style, area, right, 2);
@@ -840,28 +873,37 @@ static void status_text(const NowPlayingScreen *now_playing, char *buffer, size_
     }
 }
 
-static bool lyrics_cued(const NowPlayingScreen *now_playing)
+static bool shortcut_cued(const NowPlayingScreen *now_playing)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    return now_playing->config.quick_settings != NULL;
+#else
     return now_playing->config.lyrics != NULL &&
            (now_playing->config.settings == NULL ||
             (now_playing->config.settings->long_press_action == 0 &&
              settings_button_action(now_playing->config.settings, PLAYBACK_MENU_HOLD) ==
                  BUTTON_ACTION_DEFAULT));
+#endif
 }
 
-static void draw_lyrics_cue(Canvas *canvas, const Theme *theme, Rect area)
+static void draw_shortcut_cue(Canvas *canvas, const Theme *theme, Rect area)
 {
     const Font *font = theme->fonts.small;
-    int width = text_width(font, footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) +
+#if BOARD_INPUT_HAS_WHEEL
+    FooterHint hint = {FOOTER_KEY_MENU, STR_QUICK_SETTINGS};
+    StringId compact = STR_SETTINGS;
+#else
+    FooterHint hint = {FOOTER_KEY_HOLD_MENU, STR_HINT_SHOW_LYRICS};
+    StringId compact = STR_LYRICS;
+#endif
+    int width = text_width(font, footer_hints_key_name((FooterKey)hint.key)) +
                 2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
-    StringId verb = text_width(font, i18n_text(STR_HINT_SHOW_LYRICS)) <= area.width - width
-                        ? STR_HINT_SHOW_LYRICS
-                        : STR_LYRICS;
-    if (theme_is_portrait(theme) && width + text_width(font, i18n_text(verb)) > area.width) {
-        area.x = FOOTER_CHIP_PADDING / 2;
-        area.width = theme->metrics.screen_width - 2 * area.x;
+    if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {
+        hint.verb = (uint16_t)compact;
     }
-    FooterHint hint = {FOOTER_KEY_HOLD_MENU, (uint16_t)verb};
+    if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {
+        return;
+    }
     footer_hints_draw_inline(
         canvas, theme, area,
         (FooterHints){.items = &hint, .count = 1, .align = FOOTER_ALIGN_START});
@@ -872,8 +914,8 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect a
     const Theme *theme = now_playing->config.theme;
     char modes[STATUS_CAPACITY];
     status_text(now_playing, modes, sizeof modes);
-    if (modes[0] == '\0' && lyrics_cued(now_playing)) {
-        draw_lyrics_cue(canvas, theme, area);
+    if (modes[0] == '\0' && shortcut_cued(now_playing)) {
+        draw_shortcut_cue(canvas, theme, area);
         return;
     }
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
@@ -954,23 +996,74 @@ static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
     int wide = theme->metrics.screen_width;
     int high = theme->metrics.screen_height;
     int padding = theme->metrics.padding;
-    int side = wide < high ? wide : high;
-    if (theme_is_portrait(theme)) {
-        int width = wide - 2 * padding;
-        int column = side + NOW_PLAYING_COLUMN_GAP;
-        return (NowPlayingFrame){{0, 0, side, side},
-                                 {padding, column, width, high - 92 - column},
-                                 {padding, high - 78, width, 3},
-                                 {padding, high - 70, width, 20},
-                                 {padding, high - 44, width, 44}};
+    bool portrait = theme_is_portrait(theme);
+    int side = HAL_DISPLAY_SHORT_SIDE;
+#if BOARD_COMPACT_DISPLAY
+    side = portrait ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 164 : 156)
+                    : (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150);
+#endif
+    Rect art = portrait ? (Rect){(wide - side) / 2, 0, side, side}
+                        : (Rect){0, (high - side) / 2, side, side};
+    int x = (portrait ? 0 : side) + padding;
+    int width = wide - x - padding;
+    int top = (portrait ? side : 0) + 24;
+    int progress = high - 46;
+    return (NowPlayingFrame){art,
+                             {x, top, width, progress - 4 - top},
+                             {x, progress, width, 4},
+                             {x, progress + 6, width, 20},
+                             {x, high - 20, width, 20}};
+}
+
+static void draw_full_stage(Canvas *canvas, const Theme *theme, Rect art)
+{
+    bool portrait = theme_is_portrait(theme);
+    int side = art.width;
+    Rect bay = {0, 0, portrait ? theme->metrics.screen_width : side,
+                portrait ? side : theme->metrics.screen_height};
+    if (!portrait && bay.height > side) {
+        canvas_fill_rect(canvas, bay, theme->colors.backdrop_bottom);
+    } else if (theme->horizon && (bay.width != side || bay.height != side)) {
+        home_art_draw_backdrop(canvas, bay, theme);
     }
-    int column = side + padding;
-    int width = wide - column - padding;
-    return (NowPlayingFrame){{0, 0, side, side},
-                             {column, padding + 2, width, high - 68 - padding},
-                             {column, high - 56, width, 3},
-                             {column, high - 48, width, 20},
-                             {column, high - 24, width, 22}};
+    Rect seam = portrait ? (Rect){0, side, bay.width, 1} : (Rect){side, 0, 1, bay.height};
+    canvas_fill_rect(canvas, seam, theme->colors.accent);
+    seam.x += !portrait;
+    seam.y += portrait;
+    canvas_fill_rect(canvas, seam, theme->colors.accent_alt);
+}
+
+static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas, Rect strip)
+{
+    const Theme *theme = now_playing->config.theme;
+    if (!touches(canvas, strip)) {
+        return;
+    }
+    bool paused = now_playing->status.state == PLAYER_PAUSED;
+    Color ink = paused ? theme->colors.accent_alt : theme->colors.accent;
+    const char *status =
+        paused ? i18n_text(STR_PAUSED) : now_playing_codec_name(now_playing->status.format.codec);
+    icon_draw(canvas, paused ? ICON_PAUSE : ICON_PLAY, (Rect){strip.x, strip.y + 4, 12, 12},
+              (IconInk){ink, ink});
+    HalBattery battery = hal_power_battery();
+    Rect gauge = {strip.x + strip.width - 25, strip.y + 5, 23, 10};
+    canvas_outline_rect(canvas, gauge, theme->colors.text_secondary);
+    canvas_fill_rect(canvas, (Rect){gauge.x + 23, gauge.y + 3, 2, 4}, theme->colors.text_secondary);
+    gauge = (Rect){gauge.x + 2, gauge.y + 2, battery.known ? battery.percent * 19 / 100 : 0, 6};
+    canvas_fill_rect(canvas, gauge, battery.charging ? theme->colors.success : ink);
+    if (status[0] == '\0') {
+        return;
+    }
+    Rect pill = {strip.x + 16, strip.y, strip.width - 47, strip.height};
+    const Font *font = theme->fonts.small;
+    int pill_width = text_width(font, status) + 8;
+    if (pill_width < pill.width) {
+        pill.width = pill_width;
+    }
+    canvas_fill_rect(canvas, pill, theme->colors.header_background);
+    pill.x += 4;
+    pill.width -= 8;
+    label_draw(canvas, (TextStyle){font, theme->colors.header_text, false}, (Label){pill, status});
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -1011,6 +1104,15 @@ static void draw(void *context, Canvas *canvas)
         frame.art = cassette_landscape_body(theme);
         frame.column = cassette_landscape_metadata(frame.art);
     }
+    if (bleed) {
+        draw_full_stage(canvas, theme, frame.art);
+        Rect strip = {frame.column.x, frame.column.y - 22, frame.column.width, 20};
+        draw_full_status(now_playing, canvas, strip);
+        if (!BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme)) {
+            canvas_fill_rect(canvas, (Rect){frame.column.x, strip.y - 1, frame.column.width, 1},
+                             theme->colors.accent);
+        }
+    }
     if (styled(now_playing)) {
         if (!staged(now_playing)) {
             watch_position(now_playing, MARQUEE_BAND_TIME, content);
@@ -1019,10 +1121,9 @@ static void draw(void *context, Canvas *canvas)
     } else if (touches(canvas, bleed ? frame.art : stage_of(theme, frame.art))) {
         draw_cover(now_playing, canvas, artwork, frame.art);
     }
-    if (bleed) {
-        Rect seam = theme_is_portrait(theme) ? (Rect){0, frame.art.height, frame.art.width, 1}
-                                             : (Rect){frame.art.width, 0, 1, frame.art.height};
-        canvas_fill_rect(canvas, seam, theme->colors.divider);
+    if (bleed && BOARD_COMPACT_DISPLAY) {
+        Rect trim = {frame.art.x - 1, frame.art.y - 1, frame.art.width + 2, frame.art.height + 2};
+        canvas_outline_rect(canvas, trim, theme->colors.accent);
     }
     if (lift > 0) {
         draw_title(theme, canvas, lift);

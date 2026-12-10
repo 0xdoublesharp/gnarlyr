@@ -40,7 +40,8 @@ typedef enum ListRowRole {
     LIST_ROW_NEEDS,
     LIST_ROW_SECTION,
     LIST_ROW_DANGER,
-    LIST_ROW_DANGER_DIVIDED
+    LIST_ROW_DANGER_DIVIDED,
+    LIST_ROW_ACTIVE
 } ListRowRole;
 
 typedef struct ListModel {

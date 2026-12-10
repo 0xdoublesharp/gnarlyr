@@ -225,12 +225,13 @@ static Rect list_area(const DiscoveryScreen *screen)
     Rect area = theme_content_area(screen->config.theme);
     if (screen->mode == DISCOVERY_RESULTS) {
         area.y += SUMMARY_HEIGHT;
-        area.height -=
-            SUMMARY_HEIGHT +
-            footer_hints_height(screen->config.theme,
-                                (FooterHints){.items = (const FooterHint[]){{FOOTER_KEY_HOLD_MENU,
-                                                                             STR_VIEW_OPTIONS}},
-                                              .count = 1});
+        area.height -= SUMMARY_HEIGHT;
+#if !BOARD_INPUT_HAS_WHEEL
+        area.height -= footer_hints_height(
+            screen->config.theme,
+            (FooterHints){.items = (const FooterHint[]){{FOOTER_KEY_HOLD_MENU, STR_VIEW_OPTIONS}},
+                          .count = 1});
+#endif
     }
     return area;
 }
@@ -1346,9 +1347,11 @@ static void draw(void *context, Canvas *canvas)
         } else {
             list_view_draw(&screen->list, canvas, list_area(screen), screen->now_ms);
         }
+#if !BOARD_INPUT_HAS_WHEEL
         const FooterHint hint[] = {{FOOTER_KEY_HOLD_MENU, STR_VIEW_OPTIONS}};
         FooterHints footer = {.items = hint, .count = 1, .align = FOOTER_ALIGN_START};
         footer_hints_draw(canvas, theme, footer_hints_area(theme, area, footer), footer);
+#endif
         toast_draw(&work.toast, canvas, theme);
         return;
     }

@@ -9,7 +9,7 @@
 #include "settings/settings.h"
 
 enum {
-    PLAYING_SHUFFLE_SIZE = 48,
+    PLAYING_SHUFFLE_SIZE = 36,
     PLAYING_NEON_PIXELS = 1024
 };
 

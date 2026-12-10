@@ -289,6 +289,16 @@ static bool opens(const void *context, int index)
     return kind == QUICK_SUBMENU || kind == QUICK_PUSH;
 }
 
+static ListRowRole role(const void *context, int index)
+{
+    const QuickSettingsScreen *panel = context;
+    const QuickRow *row = row_at(panel, index);
+    if (row->current != NULL && row->current(&panel->config.settings) != 0) {
+        return LIST_ROW_ACTIVE;
+    }
+    return LIST_ROW_PLAIN;
+}
+
 static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
 {
     panel->values_row = (uint8_t)(row - ROWS);
@@ -351,10 +361,11 @@ static ScreenAction select_row(void *context, int index)
 static const FooterHint PANEL_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
                                          {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
 static const FooterHints PANEL_FOOTER = {
-    .items = PANEL_HINTS, .count = 2, .align = FOOTER_ALIGN_END};
+    .items = PANEL_HINTS, .count = 2, .align = FOOTER_ALIGN_START};
 static const FooterHint OPEN_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_OPEN},
                                         {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
-static const FooterHints OPEN_FOOTER = {.items = OPEN_HINTS, .count = 2, .align = FOOTER_ALIGN_END};
+static const FooterHints OPEN_FOOTER = {
+    .items = OPEN_HINTS, .count = 2, .align = FOOTER_ALIGN_START};
 
 static Rect rows_area(const Theme *theme)
 {
@@ -416,6 +427,7 @@ Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConf
                                .label = label,
                                .detail = detail,
                                .opens = opens,
+                               .role = role,
                                .detail_below = true};
     panel->screen = (Screen){.title = i18n_text(STR_QUICK_SETTINGS),
                              .context = panel,
