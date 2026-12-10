@@ -37,12 +37,41 @@ PUBLIC_FILES = (
     "studio/palette.js", "studio/png.js", "studio/studio.css", "studio/studio.js", "studio/theme-link.js",
 )
 STUDIO_REDIRECT = "studio/index.html"
-PROJECT_DOMAIN = json.loads((ROOT / "firmware/identity.json").read_text())["name"].lower() + ".com"
+IDENTITY = json.loads((ROOT / "firmware/identity.json").read_text())
+PROJECT_DOMAIN = IDENTITY["name"].lower() + ".com"
+SITE_ORIGIN = f"https://{PROJECT_DOMAIN}"
 GALLERY_PACK_ORIGIN = f"https://{PROJECT_DOMAIN}/"
 GALLERY_PACK_DIRECTORY = "studio/packs/"
 STUDIO_FONT_FACES = ("inter_regular_16_latin1", *(f"inter_{weight}_{size}"
                      for size in (18, 22, 26) for weight in ("regular", "semibold")))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif", ".gif"}
+
+PLAYER_PATHS = (
+    {
+        "slug": "echo",
+        "player_id": "echo",
+        "name": "Snowsky ECHO",
+        "title_suffix": "for Snowsky ECHO",
+        "description": "Install Gnarlyr on a Snowsky ECHO. 480 × 222 display, dual CS43198 DACs, 3.5 mm SE and 4.4 mm balanced.",
+        "pages": ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"),
+    },
+    {
+        "slug": "echo-mini",
+        "player_id": "echo-mini",
+        "name": "Snowsky ECHO MINI",
+        "title_suffix": "for Snowsky ECHO MINI",
+        "description": "Install Gnarlyr on a Snowsky ECHO MINI. 320 × 170 display, dual CS43131 DACs, 512 MB and 8 GB models.",
+        "pages": ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"),
+    },
+    {
+        "slug": "fosi-dap-neo",
+        "player_id": "fosi-neo",
+        "name": "Fosi Audio DAP Neo",
+        "title_suffix": "for Fosi Audio DAP Neo",
+        "description": "Install Gnarlyr on a Fosi Audio DAP Neo. 320 × 240 display, front rotary wheel, CS43198 DAC.",
+        "pages": ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"),
+    },
+)
 
 
 def studio_resources(catalog):
@@ -191,6 +220,106 @@ def version_studio_modules(files):
         files[name] = imports.sub(version_import, data)
 
 
+def _find_social_image(files, player_slug):
+    prefix = f"assets/social/{player_slug}-"
+    for name in sorted(files):
+        if name.startswith(prefix) and name.endswith(".png"):
+            rest = name[len(prefix):]
+            if re.fullmatch(r"[0-9a-f]{12}\.png", rest):
+                return name
+    return None
+
+
+def _rewrite_head(source, player, page_name, files):
+    from html import escape as html_escape
+    brand = IDENTITY["name"]
+    slug = player["slug"]
+    player_id = player["player_id"]
+    player_name = player["name"]
+    page_path = f"{slug}/{page_name}" if page_name != "index.html" else f"{slug}/"
+    canonical = f"{SITE_ORIGIN}/{page_path}"
+    if page_name == "index.html":
+        title = f"{brand} {player['title_suffix']} | {brand}"
+        og_title = f"{brand} firmware {player['title_suffix']}"
+    else:
+        stem = page_name.replace(".html", "").replace("-", " ").title()
+        title = f"{stem} — {player_name} | {brand}"
+        og_title = f"{brand} {stem.lower()} {player['title_suffix']}"
+    description = player["description"]
+    social_image = _find_social_image(files, slug)
+    if not social_image:
+        social_image = _find_social_image(files, "home")
+    og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
+    og_image_alt = f"{og_title}."
+
+    tags = []
+    tags.append(f'<title>{html_escape(title)}</title>')
+    tags.append(f'<meta name="description" content="{html_escape(description, quote=True)}">')
+    tags.append(f'<link rel="canonical" href="{html_escape(canonical, quote=True)}">')
+    tags.append(f'<meta property="og:title" content="{html_escape(og_title, quote=True)}">')
+    tags.append(f'<meta property="og:description" content="{html_escape(description, quote=True)}">')
+    tags.append(f'<meta property="og:type" content="website">')
+    tags.append(f'<meta property="og:url" content="{html_escape(canonical, quote=True)}">')
+    tags.append(f'<meta property="og:site_name" content="{html_escape(brand, quote=True)}">')
+    tags.append(f'<meta property="og:locale" content="en_US">')
+    tags.append(f'<meta property="og:image" content="{html_escape(og_image_url, quote=True)}">')
+    tags.append(f'<meta property="og:image:secure_url" content="{html_escape(og_image_url, quote=True)}">')
+    tags.append(f'<meta property="og:image:type" content="image/png">')
+    tags.append(f'<meta property="og:image:width" content="1200">')
+    tags.append(f'<meta property="og:image:height" content="630">')
+    tags.append(f'<meta property="og:image:alt" content="{html_escape(og_image_alt, quote=True)}">')
+    tags.append(f'<meta name="twitter:card" content="summary_large_image">')
+    tags.append(f'<meta name="twitter:title" content="{html_escape(og_title, quote=True)}">')
+    tags.append(f'<meta name="twitter:description" content="{html_escape(description, quote=True)}">')
+    tags.append(f'<meta name="twitter:image" content="{html_escape(og_image_url, quote=True)}">')
+    tags.append(f'<meta name="twitter:image:alt" content="{html_escape(og_image_alt, quote=True)}">')
+    return "\n".join(tags)
+
+
+def generate_player_pages(files):
+    generated = {}
+    for player in PLAYER_PATHS:
+        slug = player["slug"]
+        player_id = player["player_id"]
+        for page_name in player["pages"]:
+            source_name = page_name
+            source_data = files.get(source_name)
+            if source_data is None:
+                continue
+            source = source_data.decode("utf-8", errors="replace")
+            new_head_tags = _rewrite_head(source, player, page_name, files)
+            if "</head>" in source:
+                managed_re = re.compile(
+                    r'<title\b[^>]*>.*?</title>\s*'
+                    r'|<link\s[^>]*rel="(?:canonical|alternate)"[^>]*>\s*'
+                    r'|<meta\s[^>]*(?:name="(?:description|twitter:[^"]*)"'
+                    r'|property="(?:og:[^"]*)"'
+                    r')[^>]*>\s*'
+                    r'|<script\s[^>]*type="application/ld\+json"[^>]*>.*?</script>\s*',
+                    re.I | re.S,
+                )
+                head, sep, body = source.partition("</head>")
+                head = managed_re.sub("", head)
+                head = re.sub(r'\sdata-i18n(?:-attrs)?="[^"]*"', "", head)
+                source = head.rstrip() + "\n" + new_head_tags + "\n</head>" + body
+            # Rewrite relative asset references to root-relative for pages served from /slug/
+            source = re.sub(
+                r'((?:href|src)=["\'])(?!(?:[a-z][a-z0-9+.-]*:|//|#|/|\?))([^"\']+)(["\'])',
+                lambda m: m.group(1) + "/" + m.group(2) + m.group(3),
+                source,
+            )
+            if "<body" in source:
+                source = re.sub(
+                    r"(<body\b[^>]*?)(/?>)",
+                    lambda m: m.group(1) + f' data-default-player="{player_id}"' + m.group(2),
+                    source,
+                    count=1,
+                )
+            out_path = f"{slug}/{page_name}" if page_name != "index.html" else f"{slug}/index.html"
+            generated[out_path] = source.encode("utf-8")
+    return generated
+
+
 def public_files(*, search=False):
     catalog_path = SITE / "themes-catalog.json"
     if catalog_path.is_symlink():
@@ -257,6 +386,20 @@ def public_files(*, search=False):
     return files
 
 
+def add_player_paths(files):
+    files.update(generate_player_pages(files))
+    sitemap = files.get("sitemap.xml", b"")
+    if b"</urlset>" in sitemap:
+        player_urls = []
+        for player in PLAYER_PATHS:
+            for page_name in player["pages"]:
+                path = f"{player['slug']}/" if page_name == "index.html" else f"{player['slug']}/{page_name}"
+                player_urls.append(f'  <url><loc>{SITE_ORIGIN}/{path}</loc></url>\n'.encode())
+        sitemap = sitemap.replace(b"</urlset>", b"".join(player_urls) + b"</urlset>")
+        files["sitemap.xml"] = sitemap
+    return files
+
+
 def publication_root():
     mounts = []
     for line in (SITE / "deploy/compose.yaml").read_text().splitlines():
@@ -294,6 +437,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     files = public_files(search=True)
+    add_player_paths(files)
     if preview is not None:
         preview.mkdir(parents=True)
         for name, data in files.items():

@@ -542,5 +542,82 @@ class FosiDapNeoSiteTests(unittest.TestCase):
                         self.assertGreater(idx_wl0, idx_rl2, block_id)
 
 
+class PlayerPathTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.files = publish_site.public_files()
+        publish_site.add_player_paths(cls.files)
+
+    def test_player_paths_are_generated_for_all_three_players(self):
+        for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+            for page in ("index.html", "install.html", "comparison.html", "recovery.html", "docs.html"):
+                path = f"{slug}/{page}"
+                with self.subTest(path=path):
+                    self.assertIn(path, self.files)
+                    html = self.files[path].decode()
+                    self.assertIn("</head>", html)
+                    self.assertIn("</body>", html)
+
+    def test_player_paths_have_static_og_and_twitter_tags(self):
+        for slug, player_id in (("echo", "echo"), ("echo-mini", "echo-mini"), ("fosi-dap-neo", "fosi-neo")):
+            html = self.files[f"{slug}/index.html"].decode()
+            with self.subTest(slug=slug):
+                self.assertIn('og:title', html)
+                self.assertIn('og:description', html)
+                self.assertIn('og:url', html)
+                self.assertIn('og:image', html)
+                self.assertIn('twitter:card', html)
+                self.assertIn('twitter:title', html)
+                self.assertIn('twitter:image', html)
+                self.assertIn(f'https://gnarlyr.com/{slug}/', html)
+                self.assertIn(f'data-default-player="{player_id}"', html)
+
+    def test_player_paths_use_root_relative_assets(self):
+        for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+            html = self.files[f"{slug}/install.html"].decode()
+            with self.subTest(slug=slug):
+                self.assertRegex(html, r'href="/styles\.css')
+                self.assertRegex(html, r'src="/players-config\.js')
+                self.assertRegex(html, r'src="/site\.js')
+                self.assertNotRegex(html, r'(?:href|src)="(?!https?:|//|#|/|\?)[a-z]')
+
+    def test_player_paths_appear_in_sitemap(self):
+        sitemap = self.files["sitemap.xml"].decode()
+        for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+            with self.subTest(slug=slug):
+                self.assertIn(f"https://gnarlyr.com/{slug}/", sitemap)
+                self.assertIn(f"https://gnarlyr.com/{slug}/install.html", sitemap)
+
+    def test_echo_mini_8gb_stock_install_is_unverified(self):
+        config = load_players_config(
+            json.loads((ROOT / "firmware/identity.json").read_text())
+        )
+        target = config["targets"]["echo-mini-8gb"]
+        self.assertIsNone(target["stockInstallFile"])
+        self.assertFalse(target["stockInstallVerified"])
+        self.assertEqual(target["stockAssetPatterns"], [])
+
+    def test_comparison_has_neo_preset_option(self):
+        html = (SITE / "comparison.html").read_text()
+        self.assertIn('<option value="neo">', html)
+
+
+class ComparisonPresetTests(unittest.TestCase):
+    def test_mini_preset_includes_gnarlyr(self):
+        source = (SITE / "comparison.js").read_text()
+        match = re.search(r"mini:\s*\[([^\]]+)\]", source)
+        self.assertIsNotNone(match)
+        members = [m.strip().strip("'\"") for m in match.group(1).split(",")]
+        self.assertIn("gnarlyr", members)
+
+    def test_neo_preset_exists_with_gnarlyr_and_fosi(self):
+        source = (SITE / "comparison.js").read_text()
+        match = re.search(r"neo:\s*\[([^\]]+)\]", source)
+        self.assertIsNotNone(match)
+        members = [m.strip().strip("'\"") for m in match.group(1).split(",")]
+        self.assertIn("gnarlyr", members)
+        self.assertIn("fosi", members)
+
+
 if __name__ == "__main__":
     unittest.main()

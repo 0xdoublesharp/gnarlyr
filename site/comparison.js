@@ -9,7 +9,8 @@
   const groups = {
     firmware: ['gnarlyr', 'stock', 'podium', 'echopod', 'recho'],
     echo: ['gnarlyr', 'stock', 'podium'],
-    mini: ['mini', 'echopod', 'recho'],
+    mini: ['gnarlyr', 'mini', 'echopod', 'recho'],
+    neo: ['gnarlyr', 'fosi', 'echopod', 'y1'],
     rknano: ['gnarlyr', 'stock', 'podium', 'mini', 'echopod', 'recho', 'nano', 'fosi', 'ap30'],
     y1: ['y1', 'y1rock'],
     rockbox: ['gnarlyr', 'y1rock', 'f20'],
@@ -199,7 +200,18 @@
   }
   prioritySelect.addEventListener('change', update);
   readAddress();
+  const query = new URLSearchParams(location.search);
+  let funnelApplied = false;
+  if (!query.has('compare') && !query.has('show')) {
+    const bodyPlayer = document.body?.dataset.defaultPlayer;
+    const stored = (() => { try { return localStorage.getItem('gnarlyr.player'); } catch { return null; } })();
+    const funnel = bodyPlayer || stored || null;
+    if (funnel === 'echo' && groups.echo) { selected = new Set(groups.echo); funnelApplied = true; }
+    else if (funnel === 'echo-mini' && groups.mini) { selected = new Set(groups.mini); funnelApplied = true; }
+    else if ((funnel === 'fosi-neo' || funnel === 'fosi-dap-neo') && groups.neo) { selected = new Set(groups.neo); funnelApplied = true; }
+  }
   render();
+  if (funnelApplied) writeAddress();
   for (const controls of document.querySelectorAll('.comparison-controls')) controls.hidden = false;
   ranking.hidden = false;
 })();

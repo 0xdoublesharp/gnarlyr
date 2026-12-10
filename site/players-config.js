@@ -138,6 +138,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "updateFiles": ["ECHOECHO.img", "GNARLYR.IMG", "GNRECHO.IMG"],
       "primaryAsset": "ECHOECHO.img",
       "stockInstallFile": "ECHOECHO.img",
+      "stockInstallVerified": true,
       "checksumFile": "SHA256SUMS",
       "assetPatterns": [
         "^ECHOECHO\\.img$",
@@ -177,6 +178,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "updateFiles": ["GNRM512.IMG", "GNRECHOMINI-512.IMG", "GNRECHOMINI.IMG"],
       "primaryAsset": "GNRM512.IMG",
       "stockInstallFile": "MINIV898.IMG",
+      "stockInstallVerified": true,
       "checksumFile": "SHA256SUMS",
       "assetPatterns": [
         "^GNRM512\\.IMG$",
@@ -208,16 +210,14 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "stockVolumeLabel": "ECHO MINI",
       "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
       "primaryAsset": "GNRM8GB.IMG",
-      "stockInstallFile": "GNRM8GB.IMG",
+      "stockInstallFile": null,
+      "stockInstallVerified": false,
       "checksumFile": "SHA256SUMS",
       "assetPatterns": [
         "^GNRM8GB\\.IMG$",
         "^GNRECHOMINI[-_]?8GB\\.IMG$"
       ],
-      "stockAssetPatterns": [
-        "^GNRM8GB\\.IMG$",
-        "^GNRECHOMINI[-_]?8GB\\.IMG$"
-      ],
+      "stockAssetPatterns": [],
       "releases": {
         "stable": null,
         "prerelease": null
@@ -241,6 +241,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "updateFiles": ["GNRNEO.IMG"],
       "primaryAsset": "GNRNEO.IMG",
       "stockInstallFile": "DP3_V898.IMG",
+      "stockInstallVerified": false,
       "checksumFile": "SHA256SUMS",
       "assetPatterns": [
         "^GNRNEO\\.IMG$"

@@ -134,10 +134,11 @@
           shortName: 'ECHO MINI 8 GB',
           aliases: ['echo-mini-8gb', 'gnrm8gb'],
           primaryAsset: 'GNRM8GB.IMG',
-          stockInstallFile: 'GNRM8GB.IMG',
+          stockInstallFile: null,
+          stockInstallVerified: false,
           checksumFile: 'SHA256SUMS',
           assetPatterns: ['^GNRM8GB\\.IMG$', '^GNRECHOMINI[-_]?8GB\\.IMG$'],
-          stockAssetPatterns: ['^GNRM8GB\\.IMG$', '^GNRECHOMINI[-_]?8GB\\.IMG$'],
+          stockAssetPatterns: [],
           releases: { stable: null, prerelease: null },
         },
         'fosi-neo': {
@@ -2031,6 +2032,15 @@
           player: fromHash,
           target: (explicitHashTarget && normalizePlayer(explicitHashTarget) === fromHash ? explicitHashTarget : null) ||
             (storedTarget && normalizePlayer(storedTarget) === fromHash ? storedTarget : normalizeTarget(fromHash)),
+          persist: true,
+          fromHash: false,
+        };
+      }
+      const bodyDefault = normalizePlayer(document.body?.dataset.defaultPlayer);
+      if (bodyDefault) {
+        return {
+          player: bodyDefault,
+          target: (storedTarget && normalizePlayer(storedTarget) === bodyDefault ? storedTarget : normalizeTarget(bodyDefault)),
           persist: true,
           fromHash: false,
         };
