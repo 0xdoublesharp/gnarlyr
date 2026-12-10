@@ -15,7 +15,6 @@
 #include "gfx/image.h"
 #include "hal/display.h"
 #include "hal/power.h"
-#include "home_art.h"
 #include "neon_art.h"
 #include "playback/spoken.h"
 #include "settings/settings.h"
@@ -114,8 +113,10 @@ void now_playing_format_text(const PlayerStatus *status, char *buffer, size_t ca
     HalAudioFormat format = status->format;
     StringBuilder builder = string_builder_make(buffer, capacity);
     char part[BITRATE_CAPACITY + RATE_CAPACITY];
-    if ((parts & NOW_PLAYING_FORMAT_STREAM) != 0) {
+    if ((parts & (NOW_PLAYING_FORMAT_STREAM | NOW_PLAYING_FORMAT_CODEC)) != 0) {
         join(&builder, now_playing_codec_name(format.codec));
+    }
+    if ((parts & NOW_PLAYING_FORMAT_STREAM) != 0) {
         now_playing_stream_text(format, part, sizeof part);
         join(&builder, part);
     }
@@ -370,11 +371,11 @@ static bool showing(const NowPlayingScreen *now_playing, NowPlayingFeedback feed
                                         now_playing->now_ms);
 }
 
-static void load_track_cover(CoverCache *cache, uint16_t track)
+static bool load_track_cover(CoverCache *cache, uint16_t track)
 {
     if (cache->full_state != COVER_EMPTY && cache->full_album == LIBRARY_NONE &&
         cache->full_track == track) {
-        return;
+        return false;
     }
     char path[PLAYER_PATH_CAPACITY];
     LibraryTrack row;
@@ -393,9 +394,135 @@ static void load_track_cover(CoverCache *cache, uint16_t track)
     debug_loop_event(DEBUG_EVENT_COVER,
                      DEBUG_COVER_FULL |
                          (cache->full_state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));
+    return true;
 }
 
 static bool styled(const NowPlayingScreen *now_playing);
+
+static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
+{
+    const CoverCache *covers = now_playing->config.covers;
+    return covers != NULL && now_playing->has_text &&
+           (now_playing->album_index != LIBRARY_NONE ||
+            covers->full_track == now_playing->text_track) &&
+           cover_cache_full(covers, now_playing->album_index, image) == COVER_LOADED;
+}
+
+#if !defined(ECHO_STAGE_MODULE)
+static int contrast_luminance(Color color)
+{
+    static const uint8_t LINEAR_SRGB[] = {
+        0,   0,   1,   1,   1,   2,   2,   3,   4,   5,   6,   7,   8,   9,   10,  12,
+        13,  15,  17,  19,  21,  23,  26,  28,  31,  33,  36,  39,  42,  46,  49,  53,
+        56,  60,  64,  69,  73,  78,  82,  87,  92,  97,  103, 108, 114, 119, 125, 132,
+        138, 145, 151, 158, 165, 172, 180, 187, 195, 203, 211, 220, 228, 237, 246, 255,
+    };
+    int red = (color >> 10 & 62) | color >> 15;
+    int green = color >> 5 & 63;
+    int blue = (color << 1 & 62) | (color >> 4 & 1);
+    return 13 +
+           ((54 * LINEAR_SRGB[red] + 183 * LINEAR_SRGB[green] + 19 * LINEAR_SRGB[blue] + 128) >> 8);
+}
+
+static Color contrast_accent(Color hue, int background)
+{
+    bool light = background >= 58;
+    int limit = light ? 4 * background / 21 : 23 * background / 4;
+    Color endpoint = light ? 0 : UINT16_MAX;
+    for (int step = 0; step < COLOR_ALPHA_OPAQUE; step++) {
+        Color ink = color_blend(hue, endpoint, (uint8_t)step);
+        int luminance = contrast_luminance(ink);
+        if (light ? luminance <= limit : luminance >= limit) {
+            return ink;
+        }
+    }
+    return endpoint;
+}
+
+__attribute__((noinline)) static unsigned cover_hue(const Image *cover)
+{
+    uint16_t weight[7] = {0};
+    unsigned width = (unsigned)cover->width;
+    unsigned height = (unsigned)cover->height;
+    for (unsigned y = 4; y <= 28; y += 3) {
+        const Color *row = cover->pixels + (height * y / 32) * width;
+        for (unsigned x = 4; x <= 28; x += 3) {
+            Color color = row[width * x / 32];
+            int red = color >> 11;
+            int green = color >> 6 & 31;
+            int blue = color & 31;
+            int high = red > green ? red : green;
+            int low = red < green ? red : green;
+            high = blue > high ? blue : high;
+            low = blue < low ? blue : low;
+            int chroma = high - low;
+            unsigned hue = (unsigned)((red >= green) * 4 + (green >= blue) * 2 + (blue > red));
+            if (chroma >= 5 && high >= 7 && low <= 24) {
+                weight[hue] += (uint16_t)chroma;
+            }
+        }
+    }
+    unsigned strongest = 0;
+    for (unsigned hue = 1; hue < 7; hue++) {
+        if (weight[hue] > weight[strongest]) {
+            strongest = hue;
+        }
+    }
+    return weight[strongest] >= 32 ? strongest : 0;
+}
+
+static void update_cover_accent(NowPlayingScreen *screen, bool reloaded)
+{
+    static const Color HUES[] = {
+        0,
+        COLOR_RGB(0, 128, 255),
+        COLOR_RGB(128, 255, 0),
+        COLOR_RGB(0, 255, 128),
+        COLOR_RGB(255, 0, 128),
+        COLOR_RGB(128, 0, 255),
+        COLOR_RGB(255, 128, 0),
+    };
+    const ThemeColors *colors = &screen->config.theme->colors;
+    Image cover;
+    if (!current_cover(screen, &cover)) {
+        screen->has_accent_cover = false;
+        return;
+    }
+    uint32_t record = screen->config.covers->full_record;
+    uint16_t track = screen->album_index == LIBRARY_NONE ? screen->text_track : 0;
+    if (!reloaded && screen->has_accent_cover && screen->accent_record == record &&
+        screen->accent_album == screen->album_index && screen->accent_track == track &&
+        screen->accent_background == colors->background &&
+        screen->accent_theme[0] == colors->accent &&
+        screen->accent_theme[1] == colors->accent_alt) {
+        return;
+    }
+    screen->has_accent_cover = true;
+    screen->accent_record = record;
+    screen->accent_album = screen->album_index;
+    screen->accent_track = track;
+    screen->accent_background = colors->background;
+    screen->accent_cover[0] = screen->accent_theme[0] = colors->accent;
+    screen->accent_cover[1] = screen->accent_theme[1] = colors->accent_alt;
+    unsigned hue = cover_hue(&cover);
+    if (hue != 0) {
+        int background = contrast_luminance(colors->background);
+        screen->accent_cover[0] = contrast_accent(HUES[hue], background);
+        screen->accent_cover[1] = contrast_accent(HUES[hue ^ 7u], background);
+    }
+}
+#endif
+
+static Color cover_accent(const NowPlayingScreen *screen, bool alternate)
+{
+    const ThemeColors *colors = &screen->config.theme->colors;
+#if !defined(ECHO_STAGE_MODULE)
+    if (screen->has_accent_cover) {
+        return screen->accent_cover[alternate];
+    }
+#endif
+    return alternate ? colors->accent_alt : colors->accent;
+}
 
 static void update(void *context, uint32_t now_ms)
 {
@@ -412,21 +539,20 @@ static void update(void *context, uint32_t now_ms)
     }
     if (now_playing->config.covers != NULL && now_playing->status.has_track &&
         !styled(now_playing)) {
+        bool reloaded;
         if (now_playing->album_index == LIBRARY_NONE) {
-            load_track_cover(now_playing->config.covers, now_playing->text_track);
+            reloaded = load_track_cover(now_playing->config.covers, now_playing->text_track);
         } else {
-            cover_cache_load_full(now_playing->config.covers, now_playing->album_index);
+            reloaded = cover_cache_load_full(now_playing->config.covers, now_playing->album_index);
         }
+#if !defined(ECHO_STAGE_MODULE)
+        update_cover_accent(now_playing, reloaded);
+    } else {
+        now_playing->has_accent_cover = false;
+#else
+        (void)reloaded;
+#endif
     }
-}
-
-static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
-{
-    const CoverCache *covers = now_playing->config.covers;
-    return covers != NULL && now_playing->has_text &&
-           (now_playing->album_index != LIBRARY_NONE ||
-            covers->full_track == now_playing->text_track) &&
-           cover_cache_full(covers, now_playing->album_index, image) == COVER_LOADED;
 }
 
 static NowPlayingStyle style_of(const NowPlayingScreen *now_playing)
@@ -496,12 +622,10 @@ static uint32_t shown_position(const NowPlayingScreen *now_playing)
                : status->position_ms;
 }
 
-static Rect stage_of(const Theme *theme, Rect art)
+static Rect cover_bounds(Rect art)
 {
-    int width = theme_is_portrait(theme) ? theme->metrics.screen_width
-                                         : art.x + art.width + theme->metrics.padding - ART_SPINE;
-    return (Rect){0, art.y - theme->metrics.padding, width,
-                  art.height + theme->metrics.padding + ART_SHADOW + 2};
+    return (Rect){art.x - ART_SHADOW, art.y - ART_SHADOW, art.width + 2 * ART_SHADOW,
+                  art.height + 2 * ART_SHADOW};
 }
 
 static bool touches(const Canvas *canvas, Rect area)
@@ -509,14 +633,12 @@ static bool touches(const Canvas *canvas, Rect area)
     return !rect_is_empty(rect_intersection(canvas->clip, area));
 }
 
-static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, bool artwork, Rect art)
+static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
 {
     const Theme *theme = now_playing->config.theme;
-    if (!artwork) {
-        home_art_draw_backdrop(canvas, stage_of(theme, art), theme);
-    }
-    neon_art_frame(canvas, (Rect){art.x - 4, art.y - 4, art.width + 8, art.height + 8},
-                   neon_art_ink(theme, theme->colors.accent));
+    Rect frame = {art.x - 4, art.y - 4, art.width + 8, art.height + 8};
+    canvas_fill_rect(canvas, frame, theme->colors.backdrop_bottom);
+    neon_art_frame(canvas, frame, neon_art_ink(theme, cover_accent(now_playing, false)));
 }
 
 enum {
@@ -557,20 +679,20 @@ static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
 }
 
 __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_playing,
-                                                 Canvas *canvas, bool artwork, Rect art)
+                                                 Canvas *canvas, Rect art)
 {
     Image cover;
     const Theme *theme = now_playing->config.theme;
     bool bleed = edge_to_edge(now_playing);
     if (!bleed) {
-        if (theme->horizon) {
-            draw_stage(now_playing, canvas, artwork, art);
+        if (theme->horizon || now_playing->has_accent_cover) {
+            draw_stage(now_playing, canvas, art);
         }
         canvas_fill_rect(canvas,
                          (Rect){art.x + ART_SHADOW, art.y + ART_SHADOW, art.width, art.height},
                          theme->colors.backdrop_bottom);
         canvas_fill_rect(canvas, (Rect){art.x - ART_SPINE, art.y, ART_SPINE, art.height},
-                         theme->colors.accent_alt);
+                         cover_accent(now_playing, true));
     }
     if (current_cover(now_playing, &cover)) {
         if (bleed) {
@@ -660,32 +782,28 @@ static void draw_names(ColumnFlow *flow)
     const NowPlayingScreen *now_playing = flow->screen;
     const Theme *theme = now_playing->config.theme;
     bool portrait = theme_is_portrait(theme);
-    bool cassette_full = now_playing->screen.full_screen && !edge_to_edge(now_playing);
-    bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full &&
-                 !edge_to_edge(now_playing);
+    bool bleed = edge_to_edge(now_playing);
+    bool cassette_full = now_playing->screen.full_screen && !bleed;
+    bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full && !bleed;
     bool cassette = styled(now_playing) && style_of(now_playing) == NOW_PLAYING_CASSETTE;
     const Font *album = large ? &FONT_INTER_REGULAR_22 : theme->fonts.small;
     const Font *artist = cassette_full ? theme->fonts.small : theme->fonts.body;
-    bool same_album =
-        edge_to_edge(now_playing) && text_same(now_playing->title, now_playing->album);
-    int wrapped_height =
-        2 * font_line_height(theme->fonts.title) + LINE_GAP + font_line_height(artist);
-    if (edge_to_edge(now_playing) && !same_album) {
-        wrapped_height += font_line_height(album);
+    bool show_album =
+        now_playing->album[0] != '\0' && !text_same(now_playing->title, now_playing->album);
+    int gap = BOARD_COMPACT_DISPLAY && bleed ? 0 : LINE_GAP;
+    int wrapped_height = 2 * font_line_height(theme->fonts.title) + gap + font_line_height(artist);
+    if (show_album) {
+        wrapped_height += (bleed ? 0 : gap) + font_line_height(album);
     }
-    int title_lines =
-        (portrait || edge_to_edge(now_playing)) && flow->area.height >= wrapped_height ? 2 : 1;
+    if (bleed && (!BOARD_COMPACT_DISPLAY || portrait)) {
+        wrapped_height += font_line_height(theme->fonts.small);
+    }
+    int title_lines = !cassette && flow->area.height >= wrapped_height ? 2 : 1;
     flow_text(flow, (TextStyle){theme->fonts.title, theme->colors.text, false}, now_playing->title,
               title_lines);
-    int reserve = flow->area.y + 2 * (font_line_height(artist) + LINE_GAP);
-    flow_text(flow, (TextStyle){artist, theme->colors.accent, false}, now_playing->artist,
-              cassette || (BOARD_COMPACT_DISPLAY && edge_to_edge(now_playing)) ? 1 : 2);
-    int spare = reserve - flow->area.y;
-    if (staged(now_playing) && !portrait && spare > 0 &&
-        flow->area.height - spare >= font_line_height(album)) {
-        flow_skip(flow, spare - LINE_GAP);
-    }
-    if (!same_album) {
+    flow_text(flow, (TextStyle){artist, cover_accent(now_playing, false), false},
+              now_playing->artist, cassette || (BOARD_COMPACT_DISPLAY && bleed) ? 1 : 2);
+    if (show_album) {
         flow_text(flow, (TextStyle){album, theme->colors.text_secondary, false}, now_playing->album,
                   1);
     }
@@ -697,23 +815,40 @@ static void draw_format(ColumnFlow *flow)
     const Theme *theme = now_playing->config.theme;
     TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
     char text[STATUS_CAPACITY];
-    if (edge_to_edge(now_playing) && now_playing->status.state != PLAYER_PAUSED) {
-        now_playing_stream_text(now_playing->status.format, text, sizeof text);
-    } else {
-        now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_ALL);
-        if (text_width(style.font, text) <= flow->area.width) {
-            flow_text(flow, style, text, 1);
-            return;
+    bool bleed = edge_to_edge(now_playing);
+    unsigned second = NOW_PLAYING_FORMAT_BITRATE;
+    bool stream_only = bleed && now_playing->status.state != PLAYER_PAUSED;
+    if (!stream_only) {
+        if (!bleed) {
+            now_playing_format_text(&now_playing->status, text, sizeof text,
+                                    NOW_PLAYING_FORMAT_ALL);
+            if (text_width(style.font, text) <= flow->area.width) {
+                flow_text(flow, style, text, 1);
+                return;
+            }
         }
         now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_STREAM);
-        if (text_width(style.font, text) > flow->area.width) {
-            HalAudioFormat format = now_playing->status.format;
-            flow_text(flow, style, now_playing_codec_name(format.codec), 1);
-            now_playing_stream_text(format, text, sizeof text);
+        stream_only = text_width(style.font, text) > flow->area.width;
+        if (stream_only) {
+            if (!bleed) {
+                flow_text(flow, style, now_playing_codec_name(now_playing->status.format.codec), 1);
+            } else {
+                second = NOW_PLAYING_FORMAT_BITRATE | NOW_PLAYING_FORMAT_CODEC;
+#if BOARD_COMPACT_DISPLAY
+                if (flow->area.height < 2 * font_line_height(style.font)) {
+                    now_playing_format_text(&now_playing->status, text, sizeof text, second);
+                    flow_text(flow, style, text, 1);
+                    return;
+                }
+#endif
+            }
         }
     }
+    if (stream_only) {
+        now_playing_stream_text(now_playing->status.format, text, sizeof text);
+    }
     flow_text(flow, style, text, 1);
-    now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_BITRATE);
+    now_playing_format_text(&now_playing->status, text, sizeof text, second);
     flow_text(flow, style, text, 1);
 }
 
@@ -726,6 +861,15 @@ static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rec
     ColumnFlow flow = {now_playing, canvas, column};
     draw_names(&flow);
     if (!now_playing->screen.full_screen || edge_to_edge(now_playing)) {
+        if (!BOARD_COMPACT_DISPLAY && edge_to_edge(now_playing) &&
+            theme_is_portrait(now_playing->config.theme)) {
+            flow_skip(&flow, 3);
+        }
+        if (BOARD_COMPACT_DISPLAY && edge_to_edge(now_playing) &&
+            !theme_is_portrait(now_playing->config.theme) &&
+            board_text_size(now_playing->config.theme) == TEXT_SIZE_LARGE) {
+            flow.area.height -= 8;
+        }
         draw_format(&flow);
     }
 }
@@ -738,12 +882,18 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
     int filled = volume ? now_playing_volume_width(now_playing->status.volume, bar.width)
                         : now_playing_progress_width(shown_position(now_playing),
                                                      now_playing->status.duration_ms, bar.width);
-    bool paused = bar.height == 4 && now_playing->status.state == PLAYER_PAUSED;
-    Color fill = volume || paused ? theme->colors.accent_alt : theme->colors.accent;
+    bool paused = now_playing->status.state == PLAYER_PAUSED && !styled(now_playing);
+    Color fill = cover_accent(now_playing, volume || paused);
     watch_position(now_playing, MARQUEE_BAND_TIME,
                    (Rect){bar.x, bar.y - 3, bar.width, bar.height + 6});
     canvas_fill_rect(canvas, bar, theme->colors.divider);
-    canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, bar.height}, fill);
+    if (bar.height == 4) {
+        canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, 2}, fill);
+        canvas_fill_rect(canvas, (Rect){bar.x, bar.y + 2, filled, 2},
+                         color_between(fill, theme->colors.header_background, 1, 3));
+    } else {
+        canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, bar.height}, fill);
+    }
     int reach = preview ? 3 : 2;
     int cursor = filled > 1 ? filled - 2 : 0;
     canvas_fill_rect(canvas, (Rect){bar.x + cursor, bar.y - reach, 2, bar.height + 2 * reach},
@@ -772,12 +922,16 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     }
     char place[TIME_CAPACITY * 2];
     StringBuilder builder = string_builder_make(place, sizeof place);
-    i18n_format_counts(&builder, STR_PLACE, now_playing->status.place.number,
-                       now_playing->status.place.total);
+    bool full = edge_to_edge(now_playing);
+    i18n_format_counts(&builder, full ? STR_COVER_FLOW_POSITION : STR_PLACE,
+                       now_playing->status.place.number, now_playing->status.place.total);
     int center = text_width(style.font, place);
     int offset = (area.width - center) / 2;
     int pad = now_playing->config.theme->metrics.padding;
-    int left_edge = TRANSPORT_ICON + TRANSPORT_GAP + pad + text_width(style.font, left);
+    int left_edge = pad + text_width(style.font, left);
+    if (!full) {
+        left_edge += TRANSPORT_ICON + TRANSPORT_GAP;
+    }
     int right_edge = area.width - pad - text_width(style.font, right);
     if (left_edge <= offset && offset + center <= right_edge) {
         label_draw(canvas, style,
@@ -816,7 +970,8 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     IconId state = now_playing->status.state == PLAYER_PAUSED ? ICON_PAUSE : ICON_PLAY;
     Rect text = area;
     if (!edge_to_edge(now_playing)) {
-        icon_draw(canvas, state, icon, (IconInk){theme->colors.accent, theme->colors.accent});
+        Color ink = cover_accent(now_playing, false);
+        icon_draw(canvas, state, icon, (IconInk){ink, ink});
         text.x += TRANSPORT_ICON + TRANSPORT_GAP;
         text.width -= TRANSPORT_ICON + TRANSPORT_GAP;
     }
@@ -961,10 +1116,10 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
 {
     const Theme *theme = now_playing->config.theme;
     if (theme_is_portrait(theme)) {
-        canvas_fill_rect(
-            canvas,
-            (Rect){frame.progress.x, frame.progress.y - TRANSPORT_RULE, frame.progress.width, 1},
-            theme->colors.divider);
+        int rule = edge_to_edge(now_playing) ? 6 : TRANSPORT_RULE;
+        canvas_fill_rect(canvas,
+                         (Rect){frame.progress.x, frame.progress.y - rule, frame.progress.width, 1},
+                         theme->colors.divider);
     }
     draw_progress(now_playing, canvas, frame.progress);
     draw_times(now_playing, canvas, frame.times);
@@ -999,38 +1154,50 @@ static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
     bool portrait = theme_is_portrait(theme);
     int side = HAL_DISPLAY_SHORT_SIDE;
 #if BOARD_COMPACT_DISPLAY
-    side = portrait ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 164 : 156)
+    side = portrait ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 164 : 152)
                     : (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150);
 #endif
     Rect art = portrait ? (Rect){(wide - side) / 2, 0, side, side}
                         : (Rect){0, (high - side) / 2, side, side};
     int x = (portrait ? 0 : side) + padding;
     int width = wide - x - padding;
-    int top = (portrait ? side : 0) + 24;
+    int top = (portrait ? side : 0) + (BOARD_COMPACT_DISPLAY && !portrait ? 24 : 26);
+    if (!BOARD_COMPACT_DISPLAY && portrait) {
+        top += 8;
+    }
     int progress = high - 46;
-    return (NowPlayingFrame){art,
-                             {x, top, width, progress - 4 - top},
-                             {x, progress, width, 4},
-                             {x, progress + 6, width, 20},
-                             {x, high - 20, width, 20}};
+    return (NowPlayingFrame){
+        art,
+        {x, top, width, progress - (!BOARD_COMPACT_DISPLAY && !portrait ? 2 : 4) - top},
+        {x, progress, width, 4},
+        {x, progress + 6, width, 20},
+        {x, high - 20, width, 20}};
 }
 
-static void draw_full_stage(Canvas *canvas, const Theme *theme, Rect art)
+static void draw_full_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
 {
+    const Theme *theme = now_playing->config.theme;
     bool portrait = theme_is_portrait(theme);
     int side = art.width;
     Rect bay = {0, 0, portrait ? theme->metrics.screen_width : side,
                 portrait ? side : theme->metrics.screen_height};
+    Color accent = cover_accent(now_playing, false);
+    Color alternate = cover_accent(now_playing, true);
+#if BOARD_COMPACT_DISPLAY
+    canvas_fill_rect(canvas, bay, theme->colors.backdrop_bottom);
     if (!portrait && bay.height > side) {
-        canvas_fill_rect(canvas, bay, theme->colors.backdrop_bottom);
-    } else if (theme->horizon && (bay.width != side || bay.height != side)) {
-        home_art_draw_backdrop(canvas, bay, theme);
+        canvas_fill_rect(canvas, (Rect){0, art.y - 1, side, 1}, accent);
+        canvas_fill_rect(canvas, (Rect){0, art.y + side, side, 1}, alternate);
+    } else if (portrait && bay.width > side) {
+        canvas_fill_rect(canvas, (Rect){art.x - 1, 0, 1, side}, accent);
+        canvas_fill_rect(canvas, (Rect){art.x + side, 0, 1, side}, alternate);
     }
+#endif
     Rect seam = portrait ? (Rect){0, side, bay.width, 1} : (Rect){side, 0, 1, bay.height};
-    canvas_fill_rect(canvas, seam, theme->colors.accent);
+    canvas_fill_rect(canvas, seam, accent);
     seam.x += !portrait;
     seam.y += portrait;
-    canvas_fill_rect(canvas, seam, theme->colors.accent_alt);
+    canvas_fill_rect(canvas, seam, alternate);
 }
 
 static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas, Rect strip)
@@ -1040,7 +1207,7 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
         return;
     }
     bool paused = now_playing->status.state == PLAYER_PAUSED;
-    Color ink = paused ? theme->colors.accent_alt : theme->colors.accent;
+    Color ink = cover_accent(now_playing, paused);
     const char *status =
         paused ? i18n_text(STR_PAUSED) : now_playing_codec_name(now_playing->status.format.codec);
     icon_draw(canvas, paused ? ICON_PAUSE : ICON_PLAY, (Rect){strip.x, strip.y + 4, 12, 12},
@@ -1050,19 +1217,20 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
     canvas_outline_rect(canvas, gauge, theme->colors.text_secondary);
     canvas_fill_rect(canvas, (Rect){gauge.x + 23, gauge.y + 3, 2, 4}, theme->colors.text_secondary);
     gauge = (Rect){gauge.x + 2, gauge.y + 2, battery.known ? battery.percent * 19 / 100 : 0, 6};
-    canvas_fill_rect(canvas, gauge, battery.charging ? theme->colors.success : ink);
+    canvas_fill_rect(canvas, gauge, battery.charging ? theme->colors.success : theme->colors.text);
     if (status[0] == '\0') {
         return;
     }
     Rect pill = {strip.x + 16, strip.y, strip.width - 47, strip.height};
     const Font *font = theme->fonts.small;
-    int pill_width = text_width(font, status) + 8;
+    int pill_width = text_width(font, status) + 10;
     if (pill_width < pill.width) {
         pill.width = pill_width;
     }
     canvas_fill_rect(canvas, pill, theme->colors.header_background);
-    pill.x += 4;
-    pill.width -= 8;
+    canvas_outline_rect(canvas, pill, ink);
+    pill.x += 5;
+    pill.width -= 10;
     label_draw(canvas, (TextStyle){font, theme->colors.header_text, false}, (Label){pill, status});
 }
 
@@ -1105,12 +1273,15 @@ static void draw(void *context, Canvas *canvas)
         frame.column = cassette_landscape_metadata(frame.art);
     }
     if (bleed) {
-        draw_full_stage(canvas, theme, frame.art);
+        draw_full_stage(now_playing, canvas, frame.art);
         Rect strip = {frame.column.x, frame.column.y - 22, frame.column.width, 20};
+        if (!BOARD_COMPACT_DISPLAY && theme_is_portrait(theme)) {
+            strip.y -= 8;
+        }
         draw_full_status(now_playing, canvas, strip);
         if (!BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme)) {
-            canvas_fill_rect(canvas, (Rect){frame.column.x, strip.y - 1, frame.column.width, 1},
-                             theme->colors.accent);
+            canvas_fill_rect(canvas, (Rect){frame.column.x, strip.y - 4, frame.column.width, 1},
+                             cover_accent(now_playing, now_playing->status.state == PLAYER_PAUSED));
         }
     }
     if (styled(now_playing)) {
@@ -1118,12 +1289,8 @@ static void draw(void *context, Canvas *canvas)
             watch_position(now_playing, MARQUEE_BAND_TIME, content);
         }
         now_playing->config.cassette_draw(now_playing, canvas);
-    } else if (touches(canvas, bleed ? frame.art : stage_of(theme, frame.art))) {
-        draw_cover(now_playing, canvas, artwork, frame.art);
-    }
-    if (bleed && BOARD_COMPACT_DISPLAY) {
-        Rect trim = {frame.art.x - 1, frame.art.y - 1, frame.art.width + 2, frame.art.height + 2};
-        canvas_outline_rect(canvas, trim, theme->colors.accent);
+    } else if (touches(canvas, bleed ? frame.art : cover_bounds(frame.art))) {
+        draw_cover(now_playing, canvas, frame.art);
     }
     if (lift > 0) {
         draw_title(theme, canvas, lift);
@@ -1139,6 +1306,7 @@ static void draw(void *context, Canvas *canvas)
 
 void now_playing_screen_bind(NowPlayingScreen *now_playing)
 {
+    now_playing->has_accent_cover = false;
     now_playing->screen.enter = enter;
     now_playing->screen.handle_key = handle_key;
     now_playing->screen.update = update;

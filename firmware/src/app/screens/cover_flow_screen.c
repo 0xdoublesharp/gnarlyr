@@ -578,7 +578,7 @@ static void draw_position(const CoverFlowScreen *flow, Canvas *canvas)
 {
     const Theme *theme = flow->config.theme;
     int wide = theme->metrics.screen_width;
-    int top = theme->metrics.screen_height - 20;
+    int top = theme->metrics.screen_height - 22;
     Rect area = {0, top, wide, 20};
     if (flow->text_position < flow->first || rect_is_empty(rect_intersection(canvas->clip, area))) {
         return;

@@ -454,8 +454,10 @@ static void speed_is_listed_only_while_playback_can_change_speed(void)
     start();
     CHECK(strcmp(panel.model.label(&panel, SPEED_ROW), i18n_text(STR_SPEED)) == 0);
     CHECK(row_detail_is(SPEED_ROW, STR_SPEED_100));
+    CHECK_EQUAL(LIST_ROW_PLAIN, panel.model.role(&panel, SPEED_ROW));
     pick(SPEED_ROW, SETTINGS_SPEED_NORMAL + 1);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL + 1, settings.settings.playback_speed);
+    CHECK_EQUAL(LIST_ROW_ACTIVE, panel.model.role(&panel, SPEED_ROW));
     CHECK(row_detail_is(SPEED_ROW, SETTINGS_SPEED_LABELS[SETTINGS_SPEED_NORMAL + 1]));
     SettingsStore restored;
     settings_store_load(&restored);

@@ -54,7 +54,8 @@ enum {
     NOW_PLAYING_BADGE_MS = 700,
     NOW_PLAYING_FORMAT_STREAM = 1,
     NOW_PLAYING_FORMAT_BITRATE = 2,
-    NOW_PLAYING_FORMAT_ALL = 3
+    NOW_PLAYING_FORMAT_ALL = 3,
+    NOW_PLAYING_FORMAT_CODEC = 4
 };
 
 typedef enum NowPlayingFeedback {
@@ -119,6 +120,13 @@ typedef struct NowPlayingScreen {
     char title[NOW_PLAYING_TEXT_CAPACITY];
     char artist[NOW_PLAYING_TEXT_CAPACITY];
     char album[NOW_PLAYING_TEXT_CAPACITY];
+    uint32_t accent_record;
+    uint16_t accent_album;
+    uint16_t accent_track;
+    Color accent_background;
+    Color accent_theme[2];
+    Color accent_cover[2];
+    bool has_accent_cover;
 } NowPlayingScreen;
 
 NowPlayingCommand now_playing_command_for(KeyEvent event);
