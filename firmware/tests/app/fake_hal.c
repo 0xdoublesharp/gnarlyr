@@ -146,6 +146,7 @@ typedef struct FakeHal {
     FakeFile files[FILE_CAPACITY];
     int file_count;
     int open_files;
+    int file_reads;
     bool fail_music_writes;
     const char *fail_file_writes;
     const char *damaged_writes;
@@ -719,6 +720,7 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
     if (offset > source->size || length > source->size - offset) {
         return false;
     }
+    fake.file_reads++;
     uint32_t stored = source->bytes == NULL ? 0 : source->stored;
     for (uint32_t index = 0; index < length; index++) {
         uint32_t position = offset + index;
@@ -738,6 +740,11 @@ void hal_file_close(HalFile *file)
 int fake_hal_open_files(void)
 {
     return fake.open_files;
+}
+
+int fake_hal_file_read_count(void)
+{
+    return fake.file_reads;
 }
 
 static void copy_path(char *target, const char *source)
