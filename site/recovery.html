@@ -395,9 +395,9 @@ rkdeveloptool rd</span></code></pre>
     </div>
   </div>
   <ul class="arg-list">
-    <li><strong>Step 1 (<code>5242880</code>):</strong> checks the SHA-256 of <code>ECHOECHO.img</code> against the release’s <code>SHA256SUMS</code>, then removes the 4-byte checksum trailer to create <code>slot.bin</code> (exactly 5 MiB, matching what FiiO’s updater writes).</li>
-    <li><strong>Slot 2 (<code>81920</code>, <code>10240</code>):</strong> removes any old readback files first, writes <code>slot.bin</code> to Slot 2 at block <code>81920</code>, then reads back all <code>10,240</code> blocks (5 MiB) into <code>readback2.bin</code> and compares. The chain stops automatically if a write, readback, or comparison fails so Slot 1 is never overwritten after a bad Slot 2 check.</li>
-    <li><strong>Slot 1 (<code>0</code>, <code>10240</code>):</strong> writes and verifies Slot 1 at block <code>0</code> the same way.</li>
+    <li><strong>Step 1 (<code>5242880</code>):</strong> checks that <code>ECHOECHO.img</code> is exactly <code>5,242,884</code> bytes and matches the release’s <code>SHA256SUMS</code>, then trims the 4-byte checksum trailer to create <code>slot.bin</code> (exactly 5 MiB, matching what FiiO’s updater writes).</li>
+    <li><strong>Slot 2 (<code>81920</code>, <code>10240</code>):</strong> stages verified copies of <code>ECHOECHO.img</code> and <code>slot.bin</code> inside a fresh per-run directory (<code>echo-write.…</code>), pins <code>slot.bin</code>’s SHA-256, writes the staged <code>slot.bin</code> to Slot 2 at block <code>81920</code>, and verifies the 5 MiB readback against that pinned digest. The chain stops automatically if verification fails so Slot 1 is never overwritten after a bad Slot 2 check.</li>
+    <li><strong>Slot 1 (<code>0</code>, <code>10240</code>):</strong> re-checks the staged <code>slot.bin</code> against the pinned digest, writes and reads back Slot 1 at block <code>0</code>, and verifies the readback against the same pinned digest.</li>
     <li><strong>Restart (<code>rd</code>):</strong> reboots the ECHO into Gnarlyr (expect <code>Reset Device OK.</code>). Check Settings → About and let the library scan finish. <a href="install.html#setup">Continue with music setup →</a></li>
   </ul>
 </section>
@@ -576,10 +576,8 @@ rkdeveloptool rd</span></code></pre>
         </div>
         <ul class="arg-list">
           <li><strong>Step 1:</strong> confirms your file is exactly <code>38,797,316</code> bytes and its SHA-256 matches <code>823d03d5…72919cb0</code> before writing anything.</li>
-          <li><strong><code>wl 81920 ECHOV300.IMG</code>:</strong> writes FiiO 3.0.0 into Slot 2 (starting at block <code>81920</code>, 40 MiB into storage).</li>
-          <li><strong><code>rl 81920 75777 readback2.bin</code>:</strong> reads back <code>75,777</code> blocks (<code>38,797,824</code> bytes, which includes 508 unused bytes at the end of the last block).</li>
-          <li><strong><code>head -c 38797316 … | cmp - ECHOV300.IMG</code> (or PowerShell’s <code>ComputeHash(…, 0, 38797316)</code>):</strong> checks only the exact <code>38,797,316</code> firmware bytes so those 508 trailing bytes do not cause a false mismatch. Move to Step 3 only if Step 2 succeeds with no error (PowerShell prints <code>Slot 2 verified OK</code>); Step 3 stops before <code>rd</code> if Slot 1 does not match.</li>
-          <li><strong>Step 3 (<code>wl 0</code>, <code>rl 0 75777</code>, <code>rd</code>):</strong> writes and verifies Slot 1 at block <code>0</code>, then restarts your ECHO into FiiO V3.0.0.</li>
+          <li><strong>Step 2 (<code>wl 81920</code>, <code>rl 81920 75777</code>):</strong> stages <code>ECHOV300.IMG</code> in a fresh per-run directory (<code>echo-stock.…</code>), verifies its exact size and pinned SHA-256, writes Slot 2 at block <code>81920</code> (40 MiB into storage), reads back <code>75,777</code> blocks (<code>38,797,824</code> bytes, including 508 trailing bytes in the last block), and verifies the first <code>38,797,316</code> bytes against the pinned SHA-256 (<code>823d03d5…72919cb0</code>).</li>
+          <li><strong>Step 3 (<code>rl 81920 75777</code>, <code>wl 0</code>, <code>rl 0 75777</code>, <code>rd</code>):</strong> stages and verifies <code>ECHOV300.IMG</code> in a fresh per-run directory, reads Slot 2 from the device and verifies its exact size and pinned SHA-256 before touching Slot 1, then writes and verifies Slot 1 at block <code>0</code> against the pinned SHA-256 before restarting into FiiO V3.0.0.</li>
         </ul>
       </div>
 
@@ -738,10 +736,8 @@ rkdeveloptool rd</span></code></pre>
         </div>
         <ul class="arg-list">
           <li><strong>Step 1:</strong> confirms your file is exactly <code>39,845,892</code> bytes and its SHA-256 matches <code>c6a3b6c8…24f8d57</code> before writing anything.</li>
-          <li><strong><code>wl 81920 ECHOV200.IMG</code>:</strong> writes FiiO 2.0.0 into Slot 2 (starting at block <code>81920</code>, 40 MiB into storage).</li>
-          <li><strong><code>rl 81920 77825 readback2.bin</code>:</strong> reads back <code>77,825</code> blocks (<code>39,846,400</code> bytes, including 508 unused bytes in the last block).</li>
-          <li><strong><code>head -c 39845892 … | cmp - ECHOV200.IMG</code> (or PowerShell’s <code>ComputeHash(…, 0, 39845892)</code>):</strong> checks only the exact <code>39,845,892</code> firmware bytes. Move to Step 3 only if Step 2 succeeds with no error (PowerShell prints <code>Slot 2 verified OK</code>); Step 3 stops before <code>rd</code> if Slot 1 does not match.</li>
-          <li><strong>Step 3 (<code>wl 0</code>, <code>rl 0 77825</code>, <code>rd</code>):</strong> writes and verifies Slot 1 at block <code>0</code>, then restarts your ECHO into FiiO V2.0.0.</li>
+          <li><strong>Step 2 (<code>wl 81920</code>, <code>rl 81920 77825</code>):</strong> stages <code>ECHOV200.IMG</code> in a fresh per-run directory (<code>echo-stock.…</code>), verifies its exact size and pinned SHA-256, writes Slot 2 at block <code>81920</code> (40 MiB into storage), reads back <code>77,825</code> blocks (<code>39,846,400</code> bytes, including 508 trailing bytes in the last block), and verifies the first <code>39,845,892</code> bytes against the pinned SHA-256 (<code>c6a3b6c8…24f8d57</code>).</li>
+          <li><strong>Step 3 (<code>rl 81920 77825</code>, <code>wl 0</code>, <code>rl 0 77825</code>, <code>rd</code>):</strong> stages and verifies <code>ECHOV200.IMG</code> in a fresh per-run directory, reads Slot 2 from the device and verifies its exact size and pinned SHA-256 before touching Slot 1, then writes and verifies Slot 1 at block <code>0</code> against the pinned SHA-256 before restarting into FiiO V2.0.0.</li>
         </ul>
       </div>
     </div>

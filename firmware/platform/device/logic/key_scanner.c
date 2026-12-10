@@ -11,12 +11,25 @@ void key_scanner_init(KeyScanner *scanner)
 
 static bool push(KeyScanner *scanner, HalKeyTransition transition)
 {
-    if (scanner->count == KEY_SCANNER_QUEUE_CAPACITY) {
+    if (scanner->count == KEY_SCANNER_QUEUE_CAPACITY ||
+        (transition.pressed && scanner->stale_count > KEY_SCANNER_STALE_CAPACITY - KEY_COUNT)) {
         return false;
     }
     uint32_t tail = (uint32_t)(scanner->head + scanner->count) % KEY_SCANNER_QUEUE_CAPACITY;
     scanner->queue[tail] = transition;
     scanner->count++;
+    return true;
+}
+
+static bool push_stale(KeyScanner *scanner, HalKeyTransition transition)
+{
+    if (scanner->stale_count == KEY_SCANNER_STALE_CAPACITY) {
+        return false;
+    }
+    uint32_t tail =
+        (uint32_t)(scanner->stale_head + scanner->stale_count) % KEY_SCANNER_STALE_CAPACITY;
+    scanner->stale[tail] = transition;
+    scanner->stale_count++;
     return true;
 }
 
@@ -38,16 +51,10 @@ static void emit_changes(KeyScanner *scanner, uint8_t mask, uint32_t time_ms)
         for (int key = 0; key < KEY_COUNT; key++) {
             uint8_t bit = (uint8_t)(1u << key);
             if ((changed & bit) != 0 && ((mask & bit) != 0) == pressed) {
-                if (push(scanner, (HalKeyTransition){.key = (Key)key,
-                                                     .pressed = pressed,
-                                                     .sequence = sequence,
-                                                     .time_ms = time_ms})) {
+                HalKeyTransition transition = {
+                    .key = (Key)key, .pressed = pressed, .sequence = sequence, .time_ms = time_ms};
+                if (push(scanner, transition) || (!pressed && push_stale(scanner, transition))) {
                     scanner->reported ^= bit;
-                } else if (!pressed && (scanner->stale_releases & bit) == 0) {
-                    scanner->stale_releases |= bit;
-                    scanner->stale_sequence[key] = sequence;
-                    scanner->stale_time_ms[key] = time_ms;
-                    scanner->reported &= (uint8_t)~bit;
                 }
             }
         }
@@ -66,42 +73,23 @@ void key_scanner_sample(KeyScanner *scanner, uint8_t pressed_mask, uint32_t time
     }
 }
 
-CORE_COLD static int next_stale_key(const KeyScanner *scanner)
+static bool stale_precedes_head(const KeyScanner *scanner)
 {
-    uint8_t stale = scanner->stale_releases;
-    if (stale == 0) {
-        if (scanner->count != 0) {
-            return -1;
-        }
-        stale = (uint8_t)(scanner->reported & ~scanner->stable);
-        if (stale == 0) {
-            return -1;
-        }
+    if (scanner->stale_count == 0) {
+        return false;
     }
-    int best = -1;
-    for (int key = 0; key < KEY_COUNT; key++) {
-        if ((stale & (uint8_t)(1u << key)) == 0) {
-            continue;
-        }
-        if (best < 0 ||
-            (int16_t)(uint16_t)(scanner->stale_sequence[key] - scanner->stale_sequence[best]) < 0) {
-            best = key;
-        }
+    if (scanner->count == 0) {
+        return true;
     }
-    if (best >= 0 && scanner->count != 0) {
-        uint16_t head = scanner->queue[scanner->head].sequence;
-        if ((int16_t)(uint16_t)(scanner->stale_sequence[best] - head) >= 0) {
-            return -1;
-        }
-    }
-    return best;
+    uint16_t stale_seq = scanner->stale[scanner->stale_head].sequence;
+    uint16_t head_seq = scanner->queue[scanner->head].sequence;
+    return (int16_t)(uint16_t)(stale_seq - head_seq) < 0;
 }
 
 CORE_COLD bool key_scanner_peek_sequence(const KeyScanner *scanner, uint16_t *sequence)
 {
-    int key = next_stale_key(scanner);
-    if (key >= 0) {
-        *sequence = scanner->stale_sequence[key];
+    if (stale_precedes_head(scanner)) {
+        *sequence = scanner->stale[scanner->stale_head].sequence;
         return true;
     }
     if (scanner->count == 0) {
@@ -113,18 +101,10 @@ CORE_COLD bool key_scanner_peek_sequence(const KeyScanner *scanner, uint16_t *se
 
 bool key_scanner_next(KeyScanner *scanner, HalKeyTransition *transition)
 {
-    int key = next_stale_key(scanner);
-    if (key >= 0) {
-        uint8_t bit = (uint8_t)(1u << key);
-        if ((scanner->stale_releases & bit) != 0) {
-            scanner->stale_releases &= (uint8_t)~bit;
-        } else {
-            scanner->reported &= (uint8_t)~bit;
-        }
-        *transition = (HalKeyTransition){.key = (Key)key,
-                                         .pressed = false,
-                                         .sequence = scanner->stale_sequence[key],
-                                         .time_ms = scanner->stale_time_ms[key]};
+    if (stale_precedes_head(scanner)) {
+        *transition = scanner->stale[scanner->stale_head];
+        scanner->stale_head = (uint8_t)((scanner->stale_head + 1) % KEY_SCANNER_STALE_CAPACITY);
+        scanner->stale_count--;
         return true;
     }
     if (scanner->count == 0) {

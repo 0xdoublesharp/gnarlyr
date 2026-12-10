@@ -422,6 +422,47 @@ static void a_repress_after_overflow_does_not_erase_the_pending_release(void)
     check_empty(&scanner);
 }
 
+static void a_second_overflow_release_keeps_its_own_sequence_and_time_even_if_repressed(void)
+{
+    KeyScanner scanner = armed_scanner();
+    scanner.sequence = (uint16_t)(UINT16_MAX - KEY_SCANNER_QUEUE_CAPACITY + 1u);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY - 1; index++) {
+        settle(&scanner, (index % 2 == 0) ? PLAY : 0, 100 + index * 20);
+    }
+    settle(&scanner, PLAY | POWER, 500);
+    CHECK_EQUAL(0u, scanner.sequence);
+    settle(&scanner, PLAY, 1000);
+    HalKeyTransition popped = {0};
+    CHECK(key_scanner_next(&scanner, &popped));
+    CHECK_EQUAL(1u, scanner.sequence);
+    settle(&scanner, PLAY | POWER, 1200);
+    CHECK_EQUAL(2u, scanner.sequence);
+    settle(&scanner, PLAY, 1900);
+    settle(&scanner, PLAY | POWER, 2100);
+    for (uint32_t index = 1; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        CHECK(key_scanner_next(&scanner, &popped));
+    }
+    HalKeyTransition first = {0};
+    CHECK(key_scanner_next(&scanner, &first));
+    CHECK_EQUAL(KEY_POWER, first.key);
+    CHECK(!first.pressed);
+    CHECK_EQUAL(0u, first.sequence);
+    CHECK_EQUAL(1005u, first.time_ms);
+    HalKeyTransition press = {0};
+    CHECK(key_scanner_next(&scanner, &press));
+    CHECK_EQUAL(KEY_POWER, press.key);
+    CHECK(press.pressed);
+    CHECK_EQUAL(1u, press.sequence);
+    CHECK_EQUAL(1215u, press.time_ms);
+    HalKeyTransition second = {0};
+    CHECK(key_scanner_next(&scanner, &second));
+    CHECK_EQUAL(KEY_POWER, second.key);
+    CHECK(!second.pressed);
+    CHECK_EQUAL(2u, second.sequence);
+    CHECK_EQUAL(1905u, second.time_ms);
+    check_empty(&scanner);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -448,6 +489,7 @@ int main(void)
         TEST_CASE(a_recovered_release_keeps_its_sequence_and_time_for_wheel_ordering),
         TEST_CASE(a_refill_after_overflow_keeps_pending_releases_ahead_of_newer_events),
         TEST_CASE(a_repress_after_overflow_does_not_erase_the_pending_release),
+        TEST_CASE(a_second_overflow_release_keeps_its_own_sequence_and_time_even_if_repressed),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

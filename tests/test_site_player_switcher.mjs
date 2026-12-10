@@ -1725,3 +1725,98 @@ test('partial live GitHub feed verifies pinned first-install tag directly instea
   assert.equal(echoInfo.firstInstall.primary.checksumName, 'SHA256SUMS');
   assert.ok(requestedUrls.some((u) => u.includes(`/tags/${encodeURIComponent(pinnedTag)}`)));
 });
+
+test('live pagination discovers unpinned targets on page 2, verifies pinned tags when absent, and honors removed assets', async () => {
+  // Case A: Full page 1 has ECHO only, page 2 has Fosi DAP Neo (which has no pinned tag).
+  const urlsA = [];
+  const { window: winA } = bootSite({ href: `${siteOrigin}/install.html`, buildDom() {} });
+  await winA[releasesApiName].refresh({
+    force: true,
+    apiUrl: 'https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=1',
+    fetch: async (url) => {
+      urlsA.push(url);
+      if (url.includes('page=2')) {
+        return {
+          ok: true,
+          json: async () => [
+            {
+              tag_name: 'v1.1.0-alpha.1',
+              prerelease: true,
+              draft: false,
+              html_url: `${repoReleases}/tag/v1.1.0-alpha.1`,
+              assets: [
+                { name: neoImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoImage}` },
+                { name: neoStockImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoStockImage}` },
+              ],
+            },
+          ],
+        };
+      }
+      if (url.includes('page=3')) {
+        return { ok: true, json: async () => [] };
+      }
+      return {
+        ok: true,
+        json: async () => [
+          {
+            tag_name: 'v1.0.0',
+            prerelease: false,
+            draft: false,
+            html_url: `${repoReleases}/tag/v1.0.0`,
+            assets: [
+              { name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.0/ECHOECHO.img` },
+              { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.0.0/SHA256SUMS` },
+            ],
+          },
+        ],
+      };
+    },
+  });
+  assert.ok(urlsA.some((u) => u.includes('page=2')), urlsA);
+  assert.equal(winA[releasesApiName].get('fosi-neo').update.primary.tag, 'v1.1.0-alpha.1');
+  assert.equal(winA[releasesApiName].get('fosi-neo').firstInstall.primary.assetName, neoStockImage);
+
+  // Case B: Successful feed with ONLY Neo still triggers pinned ECHO tag check (manifest doesn't suppress it),
+  // and if GitHub returns the pinned ECHO tag with only SHA256SUMS, removed ECHOECHO.img is NOT resurrected.
+  const urlsB = [];
+  const { window: winB } = bootSite({ href: `${siteOrigin}/install.html`, buildDom() {} });
+  const pinnedTag = winB[releasesApiName].get('echo').primary.tag;
+  await winB[releasesApiName].refresh({
+    force: true,
+    apiUrl: 'https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=100',
+    fetch: async (url) => {
+      urlsB.push(url);
+      if (url.includes(`/tags/${encodeURIComponent(pinnedTag)}`)) {
+        return {
+          ok: true,
+          json: async () => ({
+            tag_name: pinnedTag,
+            prerelease: true,
+            draft: false,
+            html_url: `${repoReleases}/tag/${pinnedTag}`,
+            assets: [
+              { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/${pinnedTag}/SHA256SUMS` },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => [
+          {
+            tag_name: 'v1.1.0-alpha.1',
+            prerelease: true,
+            draft: false,
+            html_url: `${repoReleases}/tag/v1.1.0-alpha.1`,
+            assets: [
+              { name: neoImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoImage}` },
+            ],
+          },
+        ],
+      };
+    },
+  });
+  assert.ok(urlsB.some((u) => u.includes(`/tags/${encodeURIComponent(pinnedTag)}`)), urlsB);
+  assert.equal(winB[releasesApiName].get('echo').primary, null);
+  assert.equal(winB[releasesApiName].get('echo').firstInstall.primary, null);
+});

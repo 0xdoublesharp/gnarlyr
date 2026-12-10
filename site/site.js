@@ -633,10 +633,11 @@
       return prepared;
     }
 
-    function resolveTargetFromPrepared(targetId, preparedReleases) {
+    function resolveTargetFromPrepared(targetId, preparedReleases, options = {}) {
       const targetConfig = TARGET_MAP.get(targetId);
       if (!targetConfig) return null;
       const base = releasesBaseUrl();
+      const allowManifestFallback = options.includeManifestFallback !== false;
 
       const liveUpdateCandidates = [];
       const liveFirstInstallCandidates = [];
@@ -690,7 +691,7 @@
 
       const updateCandidates = liveUpdateCandidates.slice();
       const firstInstallCandidates = liveFirstInstallCandidates.slice();
-      if (!updateCandidates.length && !firstInstallCandidates.length) {
+      if (allowManifestFallback && !updateCandidates.length && !firstInstallCandidates.length) {
         for (const entry of [targetConfig.releases?.stable, targetConfig.releases?.prerelease]) {
           const pair = buildConfigTrackRecords(targetConfig, entry);
           if (pair.update) updateCandidates.push(pair.update);
@@ -722,15 +723,15 @@
       };
     }
 
-    function resolveTargetReleases(targetId, githubReleases = []) {
-      return resolveTargetFromPrepared(targetId, prepareGithubReleases(githubReleases));
+    function resolveTargetReleases(targetId, githubReleases = [], options = {}) {
+      return resolveTargetFromPrepared(targetId, prepareGithubReleases(githubReleases), options);
     }
 
-    function resolveAllReleases(githubReleases = []) {
+    function resolveAllReleases(githubReleases = [], options = {}) {
       const prepared = prepareGithubReleases(githubReleases);
       const out = Object.create(null);
       for (const targetId of VALID_TARGETS) {
-        out[targetId] = resolveTargetFromPrepared(targetId, prepared);
+        out[targetId] = resolveTargetFromPrepared(targetId, prepared, options);
       }
       return out;
     }
@@ -1646,7 +1647,7 @@
       if (!options.force) {
         const cached = readSessionCache(RELEASES_CACHE_KEY);
         if (cached) {
-          resolvedReleases = resolveAllReleases(cached);
+          resolvedReleases = resolveAllReleases(cached, { includeManifestFallback: false });
           renderReleases();
           return resolvedReleases;
         }
@@ -1675,8 +1676,19 @@
           }))
           : [],
       });
+      const hasUnresolvedLiveTrack = (byTag) => {
+        const current = resolveAllReleases([...byTag.values()], { includeManifestFallback: false });
+        for (const targetId of VALID_TARGETS) {
+          const targetConfig = TARGET_MAP.get(targetId);
+          const info = current[targetId];
+          if (!targetConfig || !info) continue;
+          if (targetConfig.stockInstallFile && !info.firstInstall?.primary) return true;
+          if (targetConfig.primaryAsset && !info.update?.primary) return true;
+        }
+        return false;
+      };
       const missingPinnedTags = (byTag) => {
-        const current = resolveAllReleases([...byTag.values()]);
+        const current = resolveAllReleases([...byTag.values()], { includeManifestFallback: false });
         const tags = new Set();
         for (const targetId of VALID_TARGETS) {
           const targetConfig = TARGET_MAP.get(targetId);
@@ -1719,7 +1731,7 @@
         ingest(payload);
 
         let lastCount = payload.length;
-        for (let page = 2; page <= 3 && lastCount >= pageSize && missingPinnedTags(byTag).length > 0; page++) {
+        for (let page = 2; page <= 3 && lastCount >= pageSize && hasUnresolvedLiveTrack(byTag); page++) {
           try {
             const pageResp = await fetchImpl(buildPagedUrl(apiUrl, page), fetchHeaders);
             if (!pageResp || !pageResp.ok) break;
@@ -1747,7 +1759,7 @@
 
         const compact = [...byTag.values()];
         writeSessionCache(RELEASES_CACHE_KEY, compact);
-        resolvedReleases = resolveAllReleases(compact);
+        resolvedReleases = resolveAllReleases(compact, { includeManifestFallback: false });
         renderReleases();
         document.dispatchEvent(new CustomEvent('gnarlyr:releases-updated', {
           detail: { releases: resolvedReleases, source: 'github' },

@@ -432,6 +432,81 @@ class FosiDapNeoSiteTests(unittest.TestCase):
                 idx_wl0 = script_text.find("wl 0 ")
                 self.assertGreater(idx_rl2, -1, block_id)
                 self.assertGreater(idx_wl0, idx_rl2, block_id)
+                # Execute actual Slot 1 script with mocked size/hash tool for valid stock image
+                # and verify failed, short, and same-length corrupt Slot 2 readbacks all block wl 0 and rd.
+                def run_stock_s1_case(s2_case):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        tmp_path = Path(tmp)
+                        (tmp_path / img).write_bytes(b"VALID_STOCK_IMAGE")
+                        log_file = tmp_path / "calls.log"
+                        bin_dir = tmp_path / "bin"
+                        bin_dir.mkdir()
+                        tool = bin_dir / tool_name
+                        tool.write_text(
+                            "#!/bin/sh\n"
+                            f'echo "$@" >> "{log_file}"\n'
+                            'cmd="$1"; slot="$2"\n'
+                            'if [ "$cmd" = "rl" ]; then\n'
+                            '  out="$4"\n'
+                            f'  case "{s2_case}:$slot" in\n'
+                            '    fail_s2:81920) exit 1 ;;\n'
+                            '    short_s2:81920) printf "SHORT" > "$out"; exit 0 ;;\n'
+                            '    corrupt_s2:81920) printf "CORRUPT_S2_IMG123" > "$out"; exit 0 ;;\n'
+                            '    *) printf "VALID_STOCK_IMAGE" > "$out"; exit 0 ;;\n'
+                            '  esac\n'
+                            'fi\n'
+                            'exit 0\n'
+                        )
+                        tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+                        # Scale expected_size down to len("VALID_STOCK_IMAGE")=17 in shims to run fast without 38 MiB I/O
+                        wc_shim = bin_dir / "wc"
+                        wc_shim.write_text(
+                            "#!/bin/sh\n"
+                            'n=$(/usr/bin/wc -c | tr -d " ")\n'
+                            f'if [ "$n" -eq 17 ]; then echo {expected_size}; else echo "$n"; fi\n'
+                        )
+                        wc_shim.chmod(wc_shim.stat().st_mode | stat.S_IXUSR)
+                        stat_shim = bin_dir / "stat"
+                        stat_shim.write_text(
+                            "#!/bin/sh\n"
+                            'if [ "$1" = "-c" ] && [ "$2" = "%s" ]; then\n'
+                            '  n=$(/usr/bin/wc -c < "$3" | tr -d " ")\n'
+                            f'  if [ "$n" -eq 17 ]; then echo {expected_size}; else echo "$n"; fi\n'
+                            '  exit 0\n'
+                            'fi\n'
+                            'exec /usr/bin/stat "$@"\n'
+                        )
+                        stat_shim.chmod(stat_shim.stat().st_mode | stat.S_IXUSR)
+                        sha_script = (
+                            "#!/bin/sh\n"
+                            'read -r exp path\n'
+                            'content=$(cat "$path")\n'
+                            f'if [ "$exp" = "{expected_hash}" ] && [ "$content" = "VALID_STOCK_IMAGE" ]; then exit 0; fi\n'
+                            'exit 1\n'
+                        )
+                        for name in ("shasum", "sha256sum"):
+                            s = bin_dir / name
+                            s.write_text(sha_script)
+                            s.chmod(s.stat().st_mode | stat.S_IXUSR)
+                        env = dict(os.environ, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}")
+                        proc = subprocess.run(["sh", "-c", script_text], cwd=tmp, env=env, text=True, capture_output=True)
+                        calls = log_file.read_text().splitlines() if log_file.exists() else []
+                        return proc.returncode, calls
+
+                for s2_case in ("fail_s2", "short_s2", "corrupt_s2"):
+                    with self.subTest(block=block_id, case=s2_case):
+                        rc, calls = run_stock_s1_case(s2_case)
+                        self.assertNotEqual(rc, 0)
+                        self.assertTrue(any(c.startswith("rl 81920 ") for c in calls), calls)
+                        self.assertFalse(any(c.startswith("wl 0 ") for c in calls), calls)
+                        self.assertFalse(any(c == "rd" for c in calls), calls)
+
+                with self.subTest(block=block_id, case="valid_s2_allows_s1_and_rd"):
+                    rc, calls = run_stock_s1_case("ok")
+                    self.assertEqual(rc, 0, calls)
+                    self.assertTrue(any(c.startswith("rl 81920 ") for c in calls), calls)
+                    self.assertTrue(any(c.startswith("wl 0 ") for c in calls), calls)
+                    self.assertEqual(calls[-1], "rd", calls)
 
         # PowerShell verification/write blocks must be fail-closed scriptblocks.
         for block_id in (
