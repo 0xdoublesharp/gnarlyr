@@ -419,23 +419,15 @@ static void usb_power_views_hide_the_rail_level(void)
             for (int view = 0; view < 3; view++) {
                 AppUsbStatus status = {.view = views[view], .scene = scenes[view]};
                 HalBattery battery = {
-                    .known = true, .percent = 40, .usb_power = true, .charge_disabled = true};
+                    .known = true, .percent = 77, .usb_power = true, .charge_disabled = true};
                 usb_screen_draw(&canvas, &theme, battery, status);
                 memcpy(reference_pixels, pixels, bytes);
                 battery.percent = 85;
                 text_spy_reset();
                 usb_screen_draw(&canvas, &theme, battery, status);
-                if (!theme_is_portrait(&theme)) {
-                    CHECK(saw("85%"));
-                    CHECK(!saw(i18n_text(STR_USB)));
-                }
-                CHECK(memcmp(reference_pixels, pixels, bytes) != 0);
-                battery.known = false;
-                text_spy_reset();
-                usb_screen_draw(&canvas, &theme, battery, status);
-                if (!theme_is_portrait(&theme)) {
-                    CHECK(saw(i18n_text(STR_USB)));
-                }
+                CHECK(saw(i18n_text(STR_USB)));
+                CHECK(!saw("85%"));
+                CHECK(memcmp(reference_pixels, pixels, bytes) == 0);
                 screen_snapshot_write(&canvas, "usb-only",
                                       (orientation * TEXT_SIZE_COUNT + size) * 3 + view);
             }

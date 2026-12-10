@@ -13,17 +13,11 @@
 #include "registers.h"
 #include "usb_registers.h"
 
-typedef struct GrfWrite {
-    uint32_t offset;
-    uint32_t value;
-} GrfWrite;
-
-static const GrfWrite PHY_ON_FIRST[] = {
-    {0xB8, 0x00010000}, {0xB4, 0x000E0002}, {0x98, 0x00040004}, {0xB4, 0x00010000}};
-static const GrfWrite PHY_ON_SECOND[] = {
-    {0x88, 0x0C000C00}, {0x84, 0xE01F0003}, {0x8C, 0x001C0014}, {0x80, 0x00070004}};
-static const GrfWrite PHY_OFF[] = {
-    {0xB4, 0x00010001}, {0xB4, 0x000E0004}, {0xB8, 0x00010001}, {0x98, 0x00040000}};
+static const uint8_t PHY_OFFSETS[] = {0xB8, 0xB4, 0x98, 0xB4, 0x88, 0x84,
+                                      0x8C, 0x80, 0xB4, 0xB4, 0xB8, 0x98};
+static const uint32_t PHY_VALUES[] = {0x00010000, 0x000E0002, 0x00040004, 0x00010000,
+                                      0x0C000C00, 0xE01F0003, 0x001C0014, 0x00070004,
+                                      0x00010001, 0x000E0004, 0x00010001, 0x00040000};
 
 static HalUsbCore core_registers;
 static bool core_powered;
@@ -36,10 +30,10 @@ bool board_usb_core_powered(void)
 static const GpioPin AMP_ENABLE = {1, 4};
 static const GpioPin DAC_POWER = {2, 2};
 
-static void write_grf(const GrfWrite *writes, size_t count)
+__attribute__((noinline)) CORE_COLD static void write_grf(size_t start)
 {
-    for (size_t index = 0; index < count; index++) {
-        register_write(GRF_BASE + writes[index].offset, writes[index].value);
+    for (size_t index = 0; index < 4; index++) {
+        register_write(GRF_BASE + PHY_OFFSETS[start + index], PHY_VALUES[start + index]);
     }
 }
 
@@ -53,27 +47,34 @@ CORE_COLD void usb_silence_audio(void)
     PinRef mute_pin = board_dac_pin(DAC_PIN_MUTE);
     GpioPin audio_mute = {mute_pin.port, mute_pin.pin};
     cru_gate(GATE_GPIO1, true);
-    gpio_mux(AMP_ENABLE, GPIO_FUNCTION_GPIO);
-    gpio_mux(audio_mute, GPIO_FUNCTION_GPIO);
-    gpio_mux(DAC_POWER, GPIO_FUNCTION_GPIO);
-    gpio_output(AMP_ENABLE, false);
-    gpio_output(audio_mute, true);
-    gpio_output(DAC_POWER, false);
+    gpio_configure(AMP_ENABLE, 0);
+    gpio_configure(audio_mute, 1);
+    gpio_configure(DAC_POWER, 0);
+}
+
+__attribute__((noinline)) CORE_COLD static void usb_gates(bool on)
+{
+    cru_gate(GATE_USB_A, on);
+    cru_gate(GATE_USB_B, on);
+}
+
+__attribute__((noinline)) CORE_COLD static void usb_resets(bool assert)
+{
+    cru_reset(RESET_USB_B, assert);
+    cru_reset(RESET_USB_C, assert);
+    cru_reset(RESET_USB_A, assert);
 }
 
 CORE_SEAM CORE_COLD void usb_power_up(void)
 {
     core_powered = true;
     board_debug_usb_powered(true);
-    cru_gate(GATE_USB_A, true);
-    cru_gate(GATE_USB_B, true);
-    cru_reset(RESET_USB_B, false);
-    cru_reset(RESET_USB_C, false);
-    cru_reset(RESET_USB_A, false);
+    usb_gates(true);
+    usb_resets(false);
     board_delay_us(PHY_SETTLE_US);
-    write_grf(PHY_ON_FIRST, sizeof PHY_ON_FIRST / sizeof PHY_ON_FIRST[0]);
+    write_grf(0);
     board_delay_ms(PHY_READY_MS);
-    write_grf(PHY_ON_SECOND, sizeof PHY_ON_SECOND / sizeof PHY_ON_SECOND[0]);
+    write_grf(4);
 }
 
 CORE_SEAM CORE_COLD void usb_power_down(void)
@@ -83,12 +84,9 @@ CORE_SEAM CORE_COLD void usb_power_down(void)
     if (board_debug_usb_kept_on()) {
         return;
     }
-    write_grf(PHY_OFF, sizeof PHY_OFF / sizeof PHY_OFF[0]);
-    cru_reset(RESET_USB_B, true);
-    cru_reset(RESET_USB_C, true);
-    cru_reset(RESET_USB_A, true);
-    cru_gate(GATE_USB_A, false);
-    cru_gate(GATE_USB_B, false);
+    write_grf(8);
+    usb_resets(true);
+    usb_gates(false);
     core_powered = false;
     board_debug_usb_powered(false);
 }

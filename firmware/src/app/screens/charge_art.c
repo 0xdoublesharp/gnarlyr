@@ -323,7 +323,7 @@ static IconId sign_of(HalBattery battery)
 
 static void draw_battery(const ChargeArt *art)
 {
-    if (art->battery.charge_disabled && !art->battery.known) {
+    if (art->battery.charge_disabled) {
         Color color = art->theme->colors.accent;
         icon_draw(art->canvas, ICON_PLUG, art->layout.battery, (IconInk){color, color});
         return;

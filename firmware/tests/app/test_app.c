@@ -9780,11 +9780,6 @@ static void the_battery_percentage_returns_after_leaving_usb_power(void)
     HalBattery battery = {.known = true, .percent = 85, .usb_power = true, .charge_disabled = true};
     fake_hal_set_battery(battery);
     wait_ms(500);
-    CHECK((app_status_items() & STATUS_BAR_PERCENT) != 0);
-
-    battery.known = false;
-    fake_hal_set_battery(battery);
-    wait_ms(500);
     CHECK((app_status_items() & STATUS_BAR_PERCENT) == 0);
 
     fake_hal_set_battery(unplugged);

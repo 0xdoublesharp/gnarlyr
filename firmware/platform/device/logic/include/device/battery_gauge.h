@@ -90,9 +90,9 @@ static inline bool battery_shown_charging(ChargeState state, uint8_t percent, bo
 
 enum {
     BATTERY_CARE_USB_RESCUE_MV = 3600,
-    BATTERY_CARE_USB_MIN_MV = 3800,
-    BATTERY_CARE_USB_MAX_MV = 4000,
-    BATTERY_CARE_HOLD_HALF_BAND_MV = 40,
+    BATTERY_CARE_USB_MIN_MV = 3660,
+    BATTERY_CARE_USB_MAX_MV = 4120,
+    BATTERY_CARE_HOLD_HALF_BAND_MV = 30,
     BATTERY_CARE_80_RESCUE_MV = 3850,
     BATTERY_CARE_80_LOW_MV = 3950,
     BATTERY_CARE_80_HIGH_MV = 4050
@@ -112,5 +112,5 @@ typedef struct BatteryCareReading {
     uint8_t mode;
 } BatteryCareReading;
 
-uint16_t battery_care_clamp_target(uint16_t millivolts);
+uint16_t battery_care_clamp_target(int32_t millivolts);
 BatteryCareSupply battery_care_supply(BatteryCareSupply current, BatteryCareReading reading);
