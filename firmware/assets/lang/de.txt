@@ -31,7 +31,7 @@ STR_HINT_KEEP = Behalten
 STR_HINT_NEXT = Weiter
 STR_HINT_EJECT_CARD = Karte auswerfen
 STR_HINT_VIEW_STATS = Statistik
-STR_HINT_MORE_STATS = Mehr Statistik
+STR_HINT_MORE_STATS = Details
 STR_HINT_OVERVIEW = Übersicht
 STR_HINT_DISCONNECT = Trennen
 STR_HINT_LEAVE = Verlassen
@@ -719,8 +719,8 @@ STR_HOME_PLACED = {0} abgelegt
 STR_HOME_MOVE_CANCELLED = Verschieben abgebrochen
 STR_HOME_WAS_RESET = Startbildschirm zurückgesetzt
 
-STR_REWIND_ON_RESUME = Zurück bei Start
-STR_SAFE_START_VOLUME = Startlautstärke
+STR_REWIND_ON_RESUME = Rücksprung
+STR_SAFE_START_VOLUME = Max. Startpegel
 STR_VOLUME_LOWERED = Lautstärke auf {0} gesenkt
 
 STR_TRANSITIONS = Übergänge
@@ -921,7 +921,7 @@ STR_KEY_TEST_EVENT = {0} {1}
 STR_KEY_TEST_CHORD = {0} + {1} {2}
 STR_KEY_TEST_ENTRY = {0} ms · {1} · {2}
 STR_KEY_TEST_HINT = Ein/Aus: beenden
-STR_KEY_TEST_CAUTION = Mit PC-Kabel Ein/Aus und Vol+ 3 s halten, um die Wiederherstellung zu starten.
+STR_KEY_TEST_CAUTION = Ein/Aus + Vol+ 3 s mit PC-Kabel startet den Wiederherstellungsmodus.
 
 STR_MENU_LONG_ACTION = Menü halten
 STR_LONG_CURRENT = Standard
@@ -956,7 +956,7 @@ STR_CHARGE_DISABLED = Laden aus
 
 STR_PLUG_TITLE = Computer erkannt
 STR_PLUG_ASK = Fragen
-STR_PLUG_COMPUTER = Mit Computer verbinden
+STR_PLUG_COMPUTER = PC verbinden
 STR_PLUG_CHARGE_PLAY = Laden & hören
 STR_PLUG_RUN_USB = Strom über USB
 STR_PLUG_DAC = USB-Audio (DAC)
@@ -964,7 +964,7 @@ STR_PLUG_DAC_SHORT = USB-Audio
 STR_PLUG_ASK_LINE = Beim Anschließen wählen
 STR_PLUG_COMPUTER_LINE = Musiklaufwerke, Firmware-Updates und App.
 STR_PLUG_CHARGE_PLAY_LINE = Lädt den Akku beim Hören.
-STR_PLUG_RUN_USB_LINE = Hält den Akkustand per USB ohne Vollladen.
+STR_PLUG_RUN_USB_LINE = USB hält den Akkustand. Laden stoppt.
 STR_PLUG_DAC_LINE = Gibt Computerton auf dem Player aus.
 STR_PLUG_LOW_LINE = Akku fast leer: lädt zuerst
 STR_PLUG_COUNTDOWN = Laden in {0} s

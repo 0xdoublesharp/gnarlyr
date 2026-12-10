@@ -55,7 +55,10 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(TAG, plan["version"])
                 self.assertEqual("stable" if verb == "promote" else "nightly", plan["channel"])
                 self.assertEqual(verb == "promote", plan["deploy_site"])
-                self.assertEqual(7, sum(name.endswith(".pack") for name in plan["assets"]))
+                self.assertEqual(
+                    1 + len(package.language_codes(package.LANGUAGES)),
+                    sum(name.endswith(".pack") for name in plan["assets"]),
+                )
                 self.assertIn(package.LANGUAGE_CATALOG, plan["assets"])
                 self.assertEqual(3, sum(name.endswith(".gtheme") for name in plan["assets"]))
                 run.assert_not_called()
