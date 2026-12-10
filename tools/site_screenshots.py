@@ -12,6 +12,7 @@ import sys
 import tempfile
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from echo_debug import IDENTITY, png_bytes
 from site_album_art import albums as artwork_albums
 
