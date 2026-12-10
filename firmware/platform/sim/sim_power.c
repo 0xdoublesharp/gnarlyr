@@ -89,11 +89,14 @@ void hal_power_use_battery_care(uint8_t mode)
 {
     power.care = mode;
     HalBattery *battery = &power.battery;
-    bool charging =
-        battery_care_charge(true, (BatteryCareReading){.mode = mode,
-                                                       .usb_power = battery->usb_power,
-                                                       .known = battery->known,
-                                                       .millivolts = battery->millivolts});
+    BatteryCareSupply supply = battery_care_supply(
+        BATTERY_CARE_FULL,
+        (BatteryCareReading){.mode = mode,
+                             .usb_power = battery->usb_power,
+                             .known = battery->known,
+                             .millivolts = battery->millivolts,
+                             .target_mv = battery_care_clamp_target(battery->millivolts)});
+    bool charging = supply == BATTERY_CARE_FULL;
     battery->charging = charging;
     battery->charge_disabled = battery->usb_power && !charging;
 }
