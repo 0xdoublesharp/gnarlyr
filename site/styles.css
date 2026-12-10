@@ -932,6 +932,9 @@ footer p { margin-top: 12px; max-width: 760px; }
   .brand-kit .brand-asset-sizes { flex: none; width: 100%; min-width: 0; }
 }
 .language-official { margin: 0 auto 28px; }
+.language-downloads { padding-block: 32px 44px; }
+.language-downloads > .eyebrow { color: var(--mint); margin-bottom: 10px; }
+.language-pack-grid { gap: 10px; }
 .doc-section .command { margin-top: 24px; }
 .doc-section .command-header h3 { margin: 0; }
 .doc-section details { margin-top: 22px; }
