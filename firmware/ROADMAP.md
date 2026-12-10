@@ -1,6 +1,6 @@
 # Gnarlyr feature status
 
-Gnarlyr **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets ECHO, ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Use the [player guide](docs/user-guide.md) for features in the current source. [Known issues](docs/known-issues.md) records what has been checked on the player and where testing is still needed.
+**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Use the [player guide](docs/user-guide.md) for daily features and [known issues](docs/known-issues.md) for hardware verification status.
 
 | Area | Reference |
 | --- | --- |
@@ -11,4 +11,4 @@ Gnarlyr **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets 
 | USB storage and audio | [Copying music](docs/user-guide.md#copying-music-over-usb) and [USB DAC mode](docs/user-guide.md#using-the-player-as-a-usb-dac) |
 | Firmware updates | [Installation and updates](docs/device-install.md) and [recovery by model](docs/device-recovery.md#choose-your-player) |
 
-For changes grouped by build or feature, see the [release notes](docs/release-notes.md). The [development workflow](../docs/development.md#resource-checks-and-hardware-acceptance) covers preparation for player checks, and the [hardware playbooks](../docs/hardware-playbooks.md) describe the automated checks and the physical release checklist.
+For release history, see [release notes](docs/release-notes.md) and [CHANGELOG.md](../CHANGELOG.md). For device validation and release checklists, see [development.md](../docs/development.md#resource-checks-and-hardware-acceptance) and [hardware-playbooks.md](../docs/hardware-playbooks.md).
