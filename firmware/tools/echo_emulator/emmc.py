@@ -18,7 +18,6 @@ FIRMWARE_START = 0x2000
 SECTORS_PER_MIB = 0x800
 SLOT_2_OFFSET = 0x2800
 SLOT_2_AT_HALF_MIB = 2 * SLOT_2_OFFSET // SECTORS_PER_MIB
-SYSTEM_MIB = 96
 EXT_CSD_SECTOR_COUNT = 212
 READY_TRANSFER_STATUS = 0x900
 OCR_READY_SECTOR_MODE = 0xC0FF8080
@@ -342,21 +341,31 @@ def build_idb(system_mib):
     return bytes(block)
 
 
-def synthetic_emmc(machine, image, volume, system_mib=SYSTEM_MIB):
+def synthetic_storage(machine, image, volume, board, system_mib):
     firmware_end = FIRMWARE_START + system_mib * SECTORS_PER_MIB
-    disk = SparseDisk(firmware_end + volume.sector_count)
+    slot_2_offset = system_mib * SECTORS_PER_MIB // 2 if board.slot_2_half_area else SLOT_2_OFFSET
+    slot_2 = FIRMWARE_START + slot_2_offset
+    volume_start = firmware_end + board.user_gap_mib * SECTORS_PER_MIB
+    capacity = (board.capacity_mib * SECTORS_PER_MIB if board.capacity_mib is not None
+                else volume_start + volume.sector_count)
+    image_sectors = (len(image) + SECTOR - 1) // SECTOR
+    if board.slot_2_half_area and (image_sectors > slot_2_offset or image_sectors > firmware_end - slot_2):
+        raise ValueError("the image does not fit both emulated firmware slots")
+    if volume_start + volume.sector_count > capacity:
+        raise ValueError("the user volume does not fit the emulated storage profile")
+    disk = SparseDisk(capacity)
     for copy in range(IDB_COPIES):
         disk.write(IDB_FIRST + copy * IDB_STRIDE, build_idb(system_mib))
     disk.write(FIRMWARE_START, image)
-    disk.write(FIRMWARE_START + SLOT_2_OFFSET, image)
-    volume.write_to(disk, firmware_end)
+    disk.write(slot_2, image)
+    volume.write_to(disk, volume_start)
     layout = {
         "slot_1": FIRMWARE_START,
-        "slot_2": FIRMWARE_START + SLOT_2_OFFSET,
-        "volume_start": firmware_end,
+        "slot_2": slot_2,
+        "volume_start": volume_start,
         "volume_sectors": volume.sector_count,
     }
-    return EmmcCard(disk, machine), layout
+    return make_storage_card(board, disk, machine), layout
 
 
 class SdCard(EmmcCard):
@@ -420,3 +429,43 @@ class SdCard(EmmcCard):
             self.high_speed_timing = True
         self.switches = getattr(self, "switches", []) + [argument]
         return bytes(status)
+
+
+class SdNandCard(SdCard):
+    high_speed = True
+
+    def command(self, index, argument):
+        if self.stuck or index not in (1, 2, 9, 41):
+            return super().command(index, argument)
+        self.commands.append((self.machine.cycles(), index, argument))
+        if index == 1:
+            return None
+        if index == 2:
+            return self.cid()
+        if index == 41:
+            return (OCR_READY_SECTOR_MODE & ~HIGH_CAPACITY_REQUEST, 0, 0, 0)
+        count = self.disk.sector_count
+        multiplier = 6
+        units = count // (1 << (multiplier + 2))
+        csd = ((int(self.high_speed) << 94) | (9 << 80) | ((units - 1) << 62) |
+               (multiplier << 47) | (9 << 22))
+        return tuple((csd >> (32 * word)) & 0xFFFFFFFF for word in range(4))
+
+    def lba(self, address, count):
+        first, remainder = divmod(address, SECTOR)
+        if remainder or first + count > self.disk.sector_count:
+            raise ValueError(f"invalid SD NAND data address {address:#x} for {count} sectors")
+        return first
+
+    def read_blocks(self, index, argument, count):
+        if index in (17, 18):
+            argument = self.lba(argument, count)
+        return super().read_blocks(index, argument, count)
+
+    def write_blocks(self, argument, data):
+        return super().write_blocks(self.lba(argument, len(data) // SECTOR), data)
+
+
+def make_storage_card(board, disk, machine):
+    kind = SdNandCard if board.sd_nand else EmmcCard
+    return kind(disk, machine)

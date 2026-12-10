@@ -5,6 +5,7 @@
 #include "core/bytes.h"
 #include "core/seam.h"
 #include "device/image_crc.h"
+#include "hal/board_caps.h"
 
 enum {
     SECTOR_BYTES = 512,
@@ -33,6 +34,10 @@ enum {
     ECHO_V200_FW_SIZE = 0x025CC000,
     ECHO_V300_IMAGE_SIZE = 38797316,
     ECHO_V300_FW_SIZE = 0x024CC000,
+    MINI_512_STOCK_IMAGE_SIZE = 0x2000004,
+    MINI_512_STOCK_FW_SIZE = 0x01FCC000,
+    FOSI_NEO_STOCK_IMAGE_SIZE = 13631492,
+    FOSI_NEO_STOCK_FW_SIZE = 0x00CB8000,
     CRC_BYTES = 4,
     MARKER_LENGTH = 11,
     MARKER_CARRY = MARKER_LENGTH - 1
@@ -49,9 +54,13 @@ static const uint8_t EIGHT_GB_MARKER[MARKER_LENGTH] = {'H', 'I', 'F', 'I', 'E', 
                                                        '0', '0', 'I', 'M', 'G'};
 static const uint8_t ECHO_MARKER[MARKER_LENGTH] = {'E', 'C', 'H', 'O', 'V', '1',
                                                    '0', '0', 'I', 'M', 'G'};
-static const char OWN_BRAND[BRAND_BYTES + 1] = FIRMWARE_ID;
+static const char OWN_BRAND[BRAND_BYTES + 1] = FIRMWARE_IMAGE_ID;
 static const uint8_t SMALL_MODEL_MARKER[MARKER_LENGTH] = {'M', 'I', 'N', 'I', 'V', '1',
                                                           '0', '0', 'I', 'M', 'G'};
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+static const uint8_t NEO_MODEL_MARKER[MARKER_LENGTH] = {'D', 'P', '3', '_', 'V', '1',
+                                                        '0', '0', 'I', 'M', 'G'};
+#endif
 static const uint32_t ROW_2[4] = {0x03078CD0u, 0x03079DCCu, 4, 0};
 
 typedef struct ModelScan {
@@ -60,6 +69,9 @@ typedef struct ModelScan {
     bool eight_gb;
     bool small_model;
     bool echo;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    bool neo_model;
+#endif
 } ModelScan;
 
 static uint32_t *source_chunk;
@@ -215,6 +227,11 @@ static void find_markers(ModelScan *scan, const uint8_t *bytes, uint32_t length)
         } else if (bytes[index] == ECHO_MARKER[0] &&
                    has_text(bytes + index, ECHO_MARKER, MARKER_LENGTH)) {
             scan->echo = true;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+        } else if (bytes[index] == NEO_MODEL_MARKER[0] &&
+                   has_text(bytes + index, NEO_MODEL_MARKER, MARKER_LENGTH)) {
+            scan->neo_model = true;
+#endif
         }
     }
 }
@@ -260,18 +277,42 @@ _Static_assert(ECHO_V200_FW_SIZE % SECTOR_BYTES == 0 &&
 _Static_assert(ECHO_V300_FW_SIZE % SECTOR_BYTES == 0 &&
                    ECHO_V300_FW_SIZE <= ECHO_V300_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
                "the 3.0.0 header copy lies inside its image");
+_Static_assert(MINI_512_STOCK_FW_SIZE % SECTOR_BYTES == 0 &&
+                   MINI_512_STOCK_FW_SIZE <= MINI_512_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the Mini 512 header copy lies inside its image");
+_Static_assert(FOSI_NEO_STOCK_FW_SIZE % SECTOR_BYTES == 0 &&
+                   FOSI_NEO_STOCK_FW_SIZE <= FOSI_NEO_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the DAP Neo header copy lies inside its image");
 
 static uint32_t stock_fw_size(uint32_t image_size)
 {
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    return image_size == MINI_512_STOCK_IMAGE_SIZE ? MINI_512_STOCK_FW_SIZE : 0;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
+    (void)image_size;
+    return 0;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    return image_size == FOSI_NEO_STOCK_IMAGE_SIZE ? FOSI_NEO_STOCK_FW_SIZE : 0;
+#else
     if (image_size == ECHO_V200_IMAGE_SIZE) {
         return ECHO_V200_FW_SIZE;
     }
     return image_size == ECHO_V300_IMAGE_SIZE ? ECHO_V300_FW_SIZE : 0;
+#endif
 }
 
 static bool stock_markers_match(const ModelScan *scan)
 {
-    return scan->echo && !scan->eight_gb && !scan->small_model;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    return !scan->eight_gb && scan->small_model && !scan->echo;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    return !scan->eight_gb && scan->neo_model && !scan->echo && !scan->small_model;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+    return !scan->eight_gb && scan->echo && !scan->small_model;
+#else
+    (void)scan;
+    return false;
+#endif
 }
 
 static UpdateCheck stock_check(const UpdateFile *file, const UpdateStorage *storage,
@@ -279,7 +320,7 @@ static UpdateCheck stock_check(const UpdateFile *file, const UpdateStorage *stor
 {
     const uint8_t *bytes = (const uint8_t *)header;
     uint32_t fw_end = file->size - CRC_BYTES;
-    ModelScan scan = {.carried = false, .eight_gb = false, .small_model = false, .echo = false};
+    ModelScan scan = {0};
     bool valid = fw_end / SECTOR_BYTES <= storage->slot_sectors &&
                  bytes_le32(bytes + FW_SIZE_OFFSET) == fw_size &&
                  has_text(bytes + MAGIC_OFFSET, MAGIC, sizeof MAGIC) &&

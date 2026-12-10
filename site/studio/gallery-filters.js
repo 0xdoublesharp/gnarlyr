@@ -11,6 +11,27 @@ export const categories = {
   space: 'Space & sci-fi',
 };
 
+const defaultPlayers = {
+  echo: { name: 'ECHO', screen: '480x222' },
+  'echo-mini': { name: 'ECHO MINI', screen: '320x170' },
+  'fosi-neo': { name: 'Fosi Audio DAP Neo', screen: '320x240' },
+};
+
+export const players = Array.isArray(globalThis.GNARLYR_PLAYERS_CONFIG?.players)
+  ? Object.fromEntries(globalThis.GNARLYR_PLAYERS_CONFIG.players.map((entry) => [
+    entry.id,
+    {
+      name: entry.galleryName || entry.shortName || entry.name,
+      screen: `${entry.screen.width}x${entry.screen.height}`,
+    },
+  ]))
+  : defaultPlayers;
+
+export function playerFit(screens, player) {
+  if (!Array.isArray(screens) || !Object.hasOwn(players, player)) return undefined;
+  return screens.every((screen) => screen === players[player].screen) ? 'full' : 'shared';
+}
+
 // The website keeps browsing metadata alongside its filters. The shared v1 catalog
 // is also read by released Companion builds that check for unknown fields.
 const listings = {
@@ -63,8 +84,11 @@ export function uniqueColors(entries) {
     .map(({ hex }) => hex);
 }
 
-export function matchesFilters({ keywords, categoryIds, tags, colors }, { terms, category, tag, selectedColors }) {
-  return (!category || categoryIds.includes(category)) && (!tag || tags.includes(tag)) &&
+export function matchesFilters({ keywords, categoryIds, tags, colors, screens },
+  { terms, category, tag, selectedColors, player, fullArtwork }) {
+  const fit = playerFit(screens, player);
+  return (!player || (fit !== undefined && (!fullArtwork || fit === 'full'))) &&
+    (!category || categoryIds.includes(category)) && (!tag || tags.includes(tag)) &&
     terms.every((term) => keywords.includes(term)) && selectedColors.every((color) => colors.has(color));
 }
 

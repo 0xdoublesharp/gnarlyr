@@ -6,14 +6,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from echo_image_harness import (
     EchoImageHarness,
     CONFIG,
+    IDENTITY,
     main,
     make_image,
+    settings_file,
     struct,
     tempfile,
 )
 
 
 class EchoImageTest(EchoImageHarness):
+    def test_wired_dac_equalizer_is_reprogrammed_before_pcm_resumes_at_a_new_rate(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.playback import Rig
+
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, 4096, b18=7, b35=24, b27=1),
+                        directory=IDENTITY.data_directory)
+        for title, rate in (("A", 44100), ("B", 48000)):
+            volume.add_file(f"{title}.wav", self.tagged_wav(title, "Album", rate, 30, 4000))
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        programs = []
+
+        def record_program():
+            values = [(chip[0x01000B], chip.get(0x09000A, 0),
+                       bytes(chip.get(register, 0) for register in range(0x09000C, 0x09001B)))
+                      for chip in rig.audio.dac_bus.chips.values()]
+            self.assertEqual(values[0], values[1])
+            programs.append(values[0])
+
+        rig.machine.hook_symbol("dac_path_start_transfer", record_program)
+        stops = rig.machine.trace("dac_path_stop")
+        rig.open_songs()
+        rig.play_song(1)
+        rig.skip("next")
+        self.assertEqual([(1, 0xC0), (2, 0xC0)], [program[:2] for program in programs])
+        self.assertNotEqual(programs[0][2], programs[1][2])
+        self.assertEqual([], stops)
+        self.assert_healthy(rig.session)
+
     def latch_underrun_at(self, rig, symbol):
         injected = []
 

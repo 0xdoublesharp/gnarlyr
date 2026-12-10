@@ -64,9 +64,14 @@ static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {STR_OUTPUT_AUTO, STR_
                                                            STR_JACK_44};
 static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {STR_OUTPUT_FOLLOWS, STR_OUTPUT_USING_35,
                                                             STR_OUTPUT_USING_44};
+static const StringId PREFERRED_OUTPUT_OPTIONS[] = {STR_RECAP_WIRED, STR_BLUETOOTH};
 static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
+static const StringId HOLD_BACK_OPTIONS[] = {STR_START_MAIN_MENU, STR_START_SCREEN};
+static const StringId SCREEN_TRANSITION_OPTIONS[SCREEN_TRANSITION_COUNT] = {
+    STR_SCREEN_SLIDE_HORIZONTAL, STR_SCREEN_SLIDE_VERTICAL, STR_SCREEN_WIPE, STR_SCREEN_FADE,
+    STR_OFF};
 static const StringId USB_ANSWER_OPTIONS[PLUG_SAVED_MODE_COUNT] = {
     STR_PLUG_ASK,     STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY,
     STR_PLUG_RUN_USB, STR_PLUG_DAC,      STR_PLUG_CARE_80};
@@ -80,6 +85,31 @@ static const StringId BATTERY_READOUT_OPTIONS[] = {STR_OFF, STR_BATTERY_READOUT_
 static const StringId STATUS_LAYOUT_OPTIONS[] = {STR_STATUS_STANDARD, STR_STATUS_COMPACT};
 
 static const StringId BATTERY_STYLE_OPTIONS[] = {STR_BATTERY_SOLID, STR_BATTERY_SEGMENTED};
+
+static int current_preferred_output(const void *context)
+{
+    const SettingsContext *settings = context;
+    return settings->bluetooth != NULL && settings->bluetooth->link->saved.prefer_bluetooth;
+}
+
+static void choose_preferred_output(void *context, int index)
+{
+    SettingsContext *settings = context;
+    if (settings->bluetooth == NULL) {
+        return;
+    }
+    BluetoothLink *link = settings->bluetooth->link;
+    BluetoothSaved next = link->saved;
+    next.prefer_bluetooth = index != 0;
+    if (next.prefer_bluetooth == link->saved.prefer_bluetooth) {
+        return;
+    }
+    if (bluetooth_store_save(&next)) {
+        link->saved.prefer_bluetooth = next.prefer_bluetooth;
+    } else {
+        toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+    }
+}
 
 static const Settings *settings_of(const void *context)
 {
@@ -403,6 +433,32 @@ static int current_equalizer(const void *context)
 static int current_start(const void *context)
 {
     return (int)settings_of(context)->start_screen;
+}
+
+static int current_hold_back(const void *context)
+{
+    return settings_of(context)->hold_back_opens_start;
+}
+
+static void choose_hold_back(void *context, int index)
+{
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.hold_back_opens_start = index != 0;
+    settings_action_publish(context, &next);
+}
+
+static int current_screen_transition(const void *context)
+{
+    return settings_of(context)->screen_transition;
+}
+
+static void choose_screen_transition(void *context, int index)
+{
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.screen_transition = (uint8_t)index;
+    settings_action_publish(context, &next);
 }
 
 static void choose_start(void *context, int index)
@@ -911,6 +967,39 @@ static void choose_standby_timeout(void *context, int index)
 static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
                                            STR_STANDBY_HOURS_8};
 
+static int current_genre_view(const void *context)
+{
+    const SettingsContext *settings = context;
+    return settings->store->settings.genre_view_artists;
+}
+
+static void choose_genre_view(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next = settings->store->settings;
+    next.genre_view_artists = index != 0;
+    settings_action_publish(settings, &next);
+}
+
+static int current_everscroll(const void *context)
+{
+    return settings_of(context)->everscroll;
+}
+
+static void choose_everscroll(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next;
+    settings_action_candidate(context, &next);
+    next.everscroll = index != 0;
+    settings_action_publish(context, &next);
+    if (settings->theme != NULL) {
+        settings->theme->marquee.once = !settings->store->settings.everscroll;
+    }
+}
+
+static const StringId GENRE_VIEW_OPTIONS[] = {STR_ALBUMS, STR_ARTISTS};
+
 static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     {STR_SHUFFLE, SHUFFLE_OPTIONS, SHUFFLE_MODE_COUNT, settings_action_current_shuffle,
      settings_action_choose_shuffle, NULL, NULL},
@@ -935,8 +1024,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                   describe_language, extend_language},
     {STR_GAIN, GAIN_OPTIONS, GAIN_LEVEL_COUNT, current_gain, choose_gain, NULL, NULL},
     {STR_DAC_FILTER, FILTER_OPTIONS, DAC_FILTER_COUNT, current_filter, choose_filter, NULL, NULL},
-    {STR_OUTPUT, OUTPUT_OPTIONS, OUTPUT_JACK_COUNT, current_output, choose_output, describe_output,
-     NULL},
+    {STR_OUTPUT, OUTPUT_OPTIONS, OUTPUT_CHOICE_COUNT, current_output, choose_output,
+     describe_output, NULL},
     {STR_EQUALIZER, EQUALIZER_PRESET_NAMES, EQUALIZER_PRESET_COUNT, current_equalizer,
      choose_equalizer, describe_equalizer, NULL},
     {STR_REPLAY_GAIN, REPLAY_GAIN_OPTIONS, REPLAY_GAIN_MODE_COUNT,
@@ -981,6 +1070,18 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [SETTINGS_NOW_PLAYING_CHOICE] = {STR_NOW_PLAYING_STYLE, NOW_PLAYING_OPTIONS,
                                      NOW_PLAYING_STYLE_COUNT, settings_action_current_now_playing,
                                      settings_action_choose_now_playing, NULL, NULL},
+    [SETTINGS_OUTPUT_PREFERENCE_CHOICE] = {STR_PREFERRED_OUTPUT, PREFERRED_OUTPUT_OPTIONS, 2,
+                                           current_preferred_output, choose_preferred_output, NULL,
+                                           NULL},
+    [SETTINGS_HOLD_BACK_CHOICE] = {STR_CHIP_HOLD_BACK, HOLD_BACK_OPTIONS, 2, current_hold_back,
+                                   choose_hold_back, NULL, NULL},
+    [SETTINGS_SCREEN_TRANSITION_CHOICE] = {STR_SCREEN_TRANSITION, SCREEN_TRANSITION_OPTIONS,
+                                           SCREEN_TRANSITION_COUNT, current_screen_transition,
+                                           choose_screen_transition, NULL, NULL},
+    [SETTINGS_GENRE_VIEW_CHOICE] = {STR_GENRE_VIEW, GENRE_VIEW_OPTIONS, 2, current_genre_view,
+                                    choose_genre_view, NULL, NULL},
+    [SETTINGS_EVERSCROLL_CHOICE] = {STR_EVERSCROLL, OFF_ON_OPTIONS, 2, current_everscroll,
+                                    choose_everscroll, NULL, NULL},
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1179,18 +1280,33 @@ static bool headphones_shown(const void *context)
     return screens->context.headphones != NULL;
 }
 
+static ScreenAction open_headphones(void *context)
+{
+    SettingsScreens *screens = context;
+    SettingsContext *settings = &screens->context;
+    if (settings->headphones == NULL) {
+        return screen_action_none();
+    }
+    HeadphoneEditorConfig config = {settings->headphones, settings->player, settings->store,
+                                    screens->theme, settings->toast};
+    return screen_action_push(headphone_editor_init(&screens->headphones, config));
+}
+
+static ScreenAction open_buttons(void *context)
+{
+    SettingsScreens *screens = context;
+    ButtonSettingsConfig buttons = {.settings = &screens->context.store->settings,
+                                    .theme = screens->theme,
+                                    .changed = buttons_changed,
+                                    .context = &screens->context};
+    return screen_action_push(button_settings_init(&screens->buttons, buttons));
+}
+
 static void bind_headphones(SettingsScreens *screens)
 {
-    SettingsContext *context = &screens->context;
-    Screen *target = NULL;
-    if (context->headphones != NULL) {
-        HeadphoneEditorConfig config = {context->headphones, context->player, context->store,
-                                        screens->theme, context->toast};
-        target = headphone_editor_init(&screens->headphones, config);
-    }
     screens->items[SETTINGS_HEADPHONES_ITEM] = (MenuItem){.label = i18n_text(STR_HEADPHONES),
-                                                          .select = menu_open_screen,
-                                                          .context = target,
+                                                          .select = open_headphones,
+                                                          .context = screens,
                                                           .opens = true,
                                                           .shown = headphones_shown,
                                                           .shown_context = screens};
@@ -1268,6 +1384,9 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     5,
     ROW_SPECIAL,
     SETTINGS_STANDBY_CHOICE + 2,
+    SETTINGS_HOLD_BACK_CHOICE,
+    SETTINGS_SCREEN_TRANSITION_CHOICE,
+    SETTINGS_EVERSCROLL_CHOICE,
     3,
     SETTINGS_STANDBY_CHOICE,
     SETTINGS_STANDBY_CHOICE + 1,
@@ -1276,13 +1395,15 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     ROW_SPECIAL,
     18,
     26,
+    SETTINGS_OUTPUT_PREFERENCE_CHOICE,
     ROW_SPECIAL,
     ROW_SPECIAL,
     ROW_SPECIAL,
     ROW_SPECIAL,
     ROW_SPECIAL,
     ROW_SPECIAL,
-    ROW_SPECIAL,
+    [SETTINGS_GENRE_VIEW_ITEM] = SETTINGS_GENRE_VIEW_CHOICE,
+    [SETTINGS_FORMAT_ITEM] = ROW_SPECIAL,
 };
 
 static const uint8_t GROUP_FIRST[LIST_GROUPS + 1] = {
@@ -1369,7 +1490,7 @@ static void bind_choice_rows(SettingsScreens *screens)
     screens->items[SETTINGS_STANDBY_TIMEOUT_ITEM].shown = standby_timeout_shown;
 }
 
-static void bind_groups(SettingsScreens *screens, Screen *buttons)
+static void bind_groups(SettingsScreens *screens)
 {
     for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
         screens->groups[group] = (MenuItem){.label = i18n_text(GROUP_TITLES[group]),
@@ -1381,8 +1502,8 @@ static void bind_groups(SettingsScreens *screens, Screen *buttons)
     screens->groups[SETTINGS_GROUP_LANGUAGE].select = open_language;
     screens->groups[SETTINGS_GROUP_LANGUAGE].context = screens;
     screens->groups[SETTINGS_GROUP_LANGUAGE].value = describe_current_language;
-    screens->groups[SETTINGS_GROUP_BUTTONS].select = menu_open_screen;
-    screens->groups[SETTINGS_GROUP_BUTTONS].context = buttons;
+    screens->groups[SETTINGS_GROUP_BUTTONS].select = open_buttons;
+    screens->groups[SETTINGS_GROUP_BUTTONS].context = screens;
     screens->groups[SETTINGS_GROUP_ABOUT].select = open_about;
     screens->groups[SETTINGS_GROUP_ABOUT].context = screens;
 }
@@ -1456,14 +1577,10 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
     screens->choice_preview = STRING_COUNT;
     screens->preview = (SettingsPreview){.choice = STRING_COUNT};
     screens->preview_settings = settings_preview_shown;
-    ButtonSettingsConfig buttons = {.settings = &screens->context.store->settings,
-                                    .theme = theme,
-                                    .changed = buttons_changed,
-                                    .context = &screens->context};
-    Screen *controls = button_settings_init(&screens->buttons, buttons);
     bind_choice_rows(screens);
     bind_special_rows(screens);
-    bind_groups(screens, controls);
+    (void)open_buttons(screens);
+    bind_groups(screens);
     MenuConfig menu = {.title = i18n_text(STR_SETTINGS),
                        .items = screens->groups,
                        .item_count = SETTINGS_GROUP_COUNT,

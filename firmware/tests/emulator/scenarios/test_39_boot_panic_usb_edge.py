@@ -93,7 +93,7 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("next", 2)
         rig.press("play")
         self.assertTrue(waiting[0])
         self.assertIn(("Eject card", "Safe to remove card"), notices)

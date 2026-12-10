@@ -149,6 +149,7 @@ class EmuDecoderHeader(ctypes.Structure):
         ("clock_count", ctypes.c_uint32),
         ("clock_mhz", ctypes.c_uint32 * 16),
         ("clock_us", ctypes.c_double * 16),
+        ("large_block_ring_bytes", ctypes.c_uint32),
     ]
 
 
@@ -197,6 +198,8 @@ def _configure_signatures(lib):
     lib.emu_core0_create.restype = vp
     lib.emu_core0_destroy.argtypes = [vp]
     lib.emu_core0_destroy.restype = None
+    lib.emu_core0_set_gpio_input.argtypes = [vp, u32, u32]
+    lib.emu_core0_set_gpio_input.restype = None
     lib.emu_core0_header.argtypes = [vp]
     lib.emu_core0_header.restype = ctypes.POINTER(EmuCore0Header)
     lib.emu_core0_panel.argtypes = [vp]
@@ -240,6 +243,8 @@ def _configure_signatures(lib):
     lib.emu_mmc_load_fifo.argtypes = [vp, ctypes.POINTER(u32), u32]
     lib.emu_mmc_load_fifo.restype = None
 
+    lib.emu_panel_configure.argtypes = [vp, i32, i32, i32, i32]
+    lib.emu_panel_configure.restype = None
     lib.emu_panel_command.argtypes = [vp, u8]
     lib.emu_panel_command.restype = None
     lib.emu_panel_parameter.argtypes = [vp, u8]

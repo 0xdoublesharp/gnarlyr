@@ -11,6 +11,11 @@ echo_add_unit_test(NAME test_language_descriptor
     LIBRARIES echo_device_logic echo_settings echo_ui echo_playback echo_test_pack
     PRIVATE_INCLUDES ${BOARD} ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/app/include
 )
+echo_add_unit_test(NAME test_button_caps
+    SOURCES test_button_caps.c ${BOARD}/button_caps.c
+    LIBRARIES echo_settings
+    PRIVATE_INCLUDES ${BOARD}
+)
 echo_add_unit_test(NAME test_trial_storage_faults
     SOURCES test_trial_storage_faults.c
         ${BOARD}/trial_boot_module.c

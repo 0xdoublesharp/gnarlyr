@@ -10,7 +10,21 @@ typedef struct EmmcInfo {
     uint32_t sector_count;
     uint32_t serial;
     EmmcLayout layout;
+#if BOARD_STORAGE_SD_NAND
+    uint32_t rca;
+    uint8_t address_shift;
+#endif
 } EmmcInfo;
+
+static inline uint32_t emmc_address(const EmmcInfo *info, uint32_t lba)
+{
+#if BOARD_STORAGE_SD_NAND
+    return lba << info->address_shift;
+#else
+    (void)info;
+    return lba;
+#endif
+}
 
 bool emmc_start(EmmcInfo *info);
 bool emmc_ready(void);

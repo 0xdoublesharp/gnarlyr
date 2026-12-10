@@ -6,8 +6,10 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "player.h"
+#include "screens/playing_work.h"
 #include "screens/up_next_screen.h"
 #include "tape_fixture.h"
+#include "ui/marquee.h"
 
 enum {
     BACK_IN_BLACK = 0,
@@ -102,6 +104,22 @@ static void the_rows_show_the_artist_and_mark_the_next_song(void)
     CHECK(strcmp("Next", up_next_screen_badge(&up_next, 1)) == 0);
     CHECK(up_next_screen_badge(&up_next, 2) == NULL);
 }
+
+#if BOARD_COMPACT_DISPLAY
+static void the_mini_queue_fits_three_tracks_and_keeps_the_selected_artist(void)
+{
+    play_album_from(0);
+    player_add_to_up_next(&player, HELP);
+    player_add_to_up_next(&player, ARMY_OF_ME);
+    open_up_next();
+    CHECK(up_next.list.visible_rows >= 3);
+    press(KEY_VOLUME_UP);
+    press(KEY_VOLUME_UP);
+    CHECK_EQUAL(2, up_next.list.selected);
+    CHECK_EQUAL(0, up_next.list.top);
+    CHECK(row_is(2, "Army of Me", "Björk"));
+}
+#endif
 
 static Screen music;
 
@@ -373,10 +391,10 @@ static void playback_during_an_action_menu_rejects_the_stale_selection(void)
     CHECK(row_is(0, "Help!", "Playing"));
 }
 
-static void editing_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+static void check_editing_says(void (*load)(Player *player), StringId refusal)
 {
     play_album_from(0);
-    tape_fixture_load(&player);
+    load(&player);
     open_up_next();
     open_actions_on(1);
     int count = action_count();
@@ -385,9 +403,19 @@ static void editing_with_a_two_sided_mixtape_loaded_says_it_is_not_available(voi
         Screen *actions = open_actions_on(1);
         toast = (Toast){0};
         CHECK_EQUAL(SCREEN_ACTION_POP, choose_action(actions, action_label(row)).type);
-        CHECK(strcmp(i18n_text(STR_TAPE_QUEUE_LOCKED), toast.text) == 0);
+        CHECK(strcmp(i18n_text(refusal), toast.text) == 0);
         screen->enter(screen->context, 350);
     }
+}
+
+static void editing_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    check_editing_says(tape_fixture_load, STR_TAPE_QUEUE_LOCKED);
+}
+
+static void editing_with_a_cd_r_loaded_says_it_is_not_available(void)
+{
+    check_editing_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
 }
 
 static void playback_refreshes_rows_without_scrolling(void)
@@ -469,6 +497,35 @@ static void the_current_song_menu_can_snapshot_then_keep_only_the_current_song(v
     CHECK(strcmp("Keep current", action_label(0)) == 0);
 }
 
+static void selected_up_next_artist_scrolls_when_longer_than_its_row(void)
+{
+    static Color first[480 * 480];
+    static Color later[480 * 480];
+    play_album_from(0);
+    Theme theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    toast = (Toast){0};
+    screen = up_next_screen_init(&up_next, (UpNextConfig){.library = &fixture.library,
+                                                          .theme = &theme,
+                                                          .player = &player,
+                                                          .toast = &toast});
+    screen->enter(screen->context, 100);
+    strcpy(playing_work_up_next()->details[0],
+           "An Extraordinarily Long Artist Name For The Up Next Row");
+    Canvas canvas_a =
+        canvas_make(first, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    Canvas canvas_b =
+        canvas_make(later, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    up_next.now_ms = 100;
+    marquee_watch_start();
+    screen->draw(screen->context, &canvas_a);
+    CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
+    CHECK(!rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)));
+    up_next.now_ms = 3000;
+    screen->draw(screen->context, &canvas_b);
+    CHECK(memcmp(first, later, sizeof first) != 0);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -484,11 +541,16 @@ int main(void)
         TEST_CASE(a_failed_save_keeps_the_actions_open_for_retry),
         TEST_CASE(playback_during_an_action_menu_rejects_the_stale_selection),
         TEST_CASE(editing_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
+        TEST_CASE(editing_with_a_cd_r_loaded_says_it_is_not_available),
         TEST_CASE(playback_refreshes_rows_without_scrolling),
         TEST_CASE(backing_out_of_actions_preserves_the_selected_row),
         TEST_CASE(nothing_playing_shows_no_rows_and_draws),
         TEST_CASE(a_paused_song_says_so),
         TEST_CASE(the_rows_show_the_artist_and_mark_the_next_song),
+        TEST_CASE(selected_up_next_artist_scrolls_when_longer_than_its_row),
+#if BOARD_COMPACT_DISPLAY
+        TEST_CASE(the_mini_queue_fits_three_tracks_and_keeps_the_selected_artist),
+#endif
         TEST_CASE(a_lone_song_offers_to_add_tracks_from_music),
         TEST_CASE(added_songs_come_before_the_list),
         TEST_CASE(the_last_song_has_nothing_after_it),

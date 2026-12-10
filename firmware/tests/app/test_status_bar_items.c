@@ -360,7 +360,7 @@ static void compact_reclaims_space_and_keeps_the_combined_battery(void)
             CHECK(theme.metrics.header_height < height);
             CHECK(theme_visible_rows(&theme) >= rows);
             if (orientation != ORIENTATION_LANDSCAPE && size == TEXT_SIZE_LARGE) {
-                CHECK(theme_visible_rows(&theme) > rows);
+                CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, theme_visible_rows(&theme) > rows);
             }
             CHECK(theme.metrics.row_height >= font_line_height(theme.fonts.body));
             CHECK(theme.metrics.status_icon_size < 14);

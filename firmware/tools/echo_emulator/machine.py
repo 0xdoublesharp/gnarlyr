@@ -14,7 +14,8 @@ from unicorn.arm_const import (
     UC_CPU_ARM_CORTEX_M3)
 
 from . import devices, direct, native_accel
-from .panel import Panel
+from .panel import MiniPanel, Panel
+from .profiles import ECHO
 
 TOOLS_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS_DIRECTORY))
@@ -138,7 +139,7 @@ def module_overlays(image, module_elfs):
 
 class Machine:
     def __init__(self, image, elf_path, card=None, usb_overlay_elf=None, rest_in_waits=True,
-                 module_elfs=(), optional_hooks=()):
+                 module_elfs=(), optional_hooks=(), *, board=ECHO, panel_id=None):
         self.optional_hooks = optional_hooks
         self.image = image
         self.elf_path = elf_path
@@ -152,6 +153,7 @@ class Machine:
         for name, address in self.symbols.items():
             self.names.setdefault(address, name)
         self.card = card
+        self.board = board
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         self.uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M3)
         self.read_register = direct.RegisterReader(self.uc)
@@ -180,6 +182,10 @@ class Machine:
         self._power_key_released_at_ms = 300
         self._card_present = False
         self._balanced_plugged = False
+        self._single_ended_plugged = False
+        self._gpio_input = [0, 0, 0]
+        self._wheel_phase = 0
+        self._neo_select_pressed = False
         self.gpio_log = []
         self.grf_log = []
         self.pwm_log = []
@@ -194,7 +200,16 @@ class Machine:
         self.stop_reason = None
         self._exception_depth = 0
         self._pending_return = False
-        self.panel = Panel(self)
+        if self.board.panel_bus == "gpio8":
+            self.panel = MiniPanel(self, panel_id)
+        else:
+            self.panel = Panel(
+                self,
+                width=self.board.display_width,
+                height=self.board.display_height,
+                visible_column=self.board.visible_column,
+                visible_row=self.board.visible_row,
+            )
         self.generic_pages = {}
         self.usb_reset_ack = False
         self.scheduled = []
@@ -222,6 +237,8 @@ class Machine:
         self.build_memory()
         self.load_firmware()
         self.install_hooks()
+        if self.board.has_wheel:
+            self._sync_neo_gpio()
         self.watch_failures()
         if rest_in_waits:
             self.rest_at_idle_polls()
@@ -371,14 +388,71 @@ class Machine:
 
     @property
     def balanced_plugged(self):
-        return bool(self._native_header.balanced_plugged) if self._native_header is not None else self._balanced_plugged
+        if not self.board.has_balanced:
+            return False
+        if self._native_header is not None:
+            return bool(self._native_header.balanced_plugged) != self.board.balanced_active_low
+        return self._balanced_plugged
 
     @balanced_plugged.setter
     def balanced_plugged(self, value):
+        plugged = bool(value) and self.board.has_balanced
         if self._native_header is not None:
-            self._native_header.balanced_plugged = 1 if value else 0
+            self._native_header.balanced_plugged = int(plugged != self.board.balanced_active_low)
         else:
-            self._balanced_plugged = bool(value)
+            self._balanced_plugged = plugged
+
+    @property
+    def single_ended_plugged(self):
+        return self._single_ended_plugged
+
+    @single_ended_plugged.setter
+    def single_ended_plugged(self, value):
+        self._single_ended_plugged = bool(value)
+        levels = self._gpio_input[0] & ~(1 << 13)
+        if self._single_ended_plugged:
+            levels |= 1 << 13
+        self.set_gpio_input(0, levels)
+
+    def _sync_neo_gpio(self):
+        phases = ((0, 1), (1, 1), (1, 0), (0, 0))
+        pin_a, pin_b = phases[self._wheel_phase & 3]
+        levels = self._gpio_input[2] & ~((1 << 12) | (1 << 13) | (1 << 14))
+        if pin_a:
+            levels |= 1 << 12
+        if pin_b:
+            levels |= 1 << 13
+        if not self._neo_select_pressed:
+            levels |= 1 << 14
+        self.set_gpio_input(2, levels)
+
+    def press_neo_select(self, delay_ms=20, hold_ms=150):
+        start = self.milliseconds() + delay_ms
+
+        def down():
+            self._neo_select_pressed = True
+            self._sync_neo_gpio()
+
+        def up():
+            self._neo_select_pressed = False
+            self._sync_neo_gpio()
+
+        self.at_ms(start, down)
+        self.at_ms(start + hold_ms, up)
+        return start + hold_ms
+
+    def rotate_wheel(self, detents, delay_ms=10, step_ms=5):
+        direction = 1 if detents > 0 else -1
+        steps = abs(detents) * 4
+        at = self.milliseconds() + delay_ms
+
+        def advance():
+            self._wheel_phase = (self._wheel_phase + direction) & 3
+            self._sync_neo_gpio()
+
+        for index in range(steps):
+            self.at_ms(at + index * step_ms, advance)
+        return at + steps * step_ms
 
     @property
     def watchdog_kicks(self):
@@ -547,16 +621,24 @@ class Machine:
         self.clock_log.append((self.rate_mark_us // 1000, hz))
 
     def external_pin_levels(self, port):
-        levels = 0
+        levels = self._gpio_input[port]
         if port == CHARGE_PORT:
             levels |= 0 if self.charge_pin_low else 1 << CHARGE_PIN
             if self.power_key_pressed_at_ms <= self.milliseconds() < self.power_key_released_at_ms:
                 levels |= 1 << POWER_KEY_PIN
         if port == CARD_DETECT_PORT and not self.card_present:
             levels |= 1 << CARD_DETECT_PIN
-        if port == BALANCED_PORT and self.balanced_plugged:
+        if port == BALANCED_PORT and self.board.has_balanced and (
+                self.balanced_plugged != self.board.balanced_active_low):
             levels |= 1 << BALANCED_PIN
+        if port == 0 and self.board.panel_bus == "gpio8":
+            levels |= self.panel.input_levels
         return levels
+
+    def set_gpio_input(self, port, levels):
+        self._gpio_input[port] = levels
+        if self._native is not None:
+            self._native_lib.emu_core0_set_gpio_input(self._native, port, levels)
 
     def clock_changed(self):
         cru = self.cru.regs
@@ -698,7 +780,10 @@ class Machine:
                     (ctypes.c_uint8 * RAM_SIZE).from_address(ram_ptr)).cast("B")
                 self._core1_ram_view = memoryview(
                     (ctypes.c_uint8 * CORE1_RAM_SIZE).from_address(core1_ptr)).cast("B")
-                self.panel.attach_native(self._native_lib, self._native_lib.emu_core0_panel(native))
+                self.balanced_plugged = self._balanced_plugged
+                if self.board.panel_bus == "vop":
+                    self.panel.attach_native(self._native_lib,
+                                             self._native_lib.emu_core0_panel(native))
         if self._native is None:
             self.uc.mem_map(RAM_BASE, RAM_SIZE)
             self.uc.mem_map(CORE1_RAM_BASE, CORE1_RAM_SIZE)

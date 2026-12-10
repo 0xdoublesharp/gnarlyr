@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "gfx/text.h"
+#include "ui/marquee.h"
 
 typedef struct LabelFit {
     size_t byte_count;
@@ -33,4 +34,11 @@ void label_draw_wrapped(Canvas *canvas, TextStyle style, Label label);
 void label_draw_wrapped_serviced(Canvas *canvas, TextStyle style, Label label,
                                  void (*service)(void));
 void label_draw_paragraph(Canvas *canvas, TextStyle style, Label label);
+enum {
+    MARQUEE_DRAW_CENTERED = 1,
+    MARQUEE_DRAW_FADES = 2
+};
+
 void label_draw_scrolling(Canvas *canvas, TextStyle style, Label label, Marquee marquee);
+void label_draw_marquee(Canvas *canvas, TextStyle style, Label label, const MarqueeTiming *timing,
+                        uint32_t elapsed_ms, Color fade, uint8_t flags);

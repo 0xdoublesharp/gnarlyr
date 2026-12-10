@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import uuid
 
 from echo_debug import IDENTITY, png_bytes
 from site_album_art import albums as artwork_albums
@@ -29,11 +30,40 @@ def bounded(value, minimum, maximum, label):
     return value
 
 
-def load_config(path):
+def player_config(config, player):
+    profile = config.get("players", {}).get(player)
+    if not isinstance(profile, dict) or not NAME.fullmatch(player):
+        raise ValueError(f"Unknown screenshot player: {player}")
+    preset = profile.get("preset", "")
+    if not isinstance(preset, str) or not NAME.fullmatch(preset):
+        raise ValueError(f"Expected a build preset for {player}")
+    size = profile.get("size")
+    if not isinstance(size, list) or len(size) != 2 or any(type(n) is not int or not 1 <= n <= 1600 for n in size):
+        raise ValueError(f"Expected landscape screen dimensions for {player}")
+    overrides = profile.get("screens")
+    if not isinstance(overrides, dict) or not overrides:
+        raise ValueError(f"Expected a nonempty screen selection for {player}")
+    shared = {case["name"]: case for case in config["screens"]}
+    screens = []
+    for name, changes in overrides.items():
+        if not isinstance(changes, dict) or {"name", "file"} & changes.keys():
+            raise ValueError(f"Invalid screen overrides for {name}")
+        case = dict(shared.get(name, {}))
+        width, height = case.get("size", [480, 222])
+        case.pop("animation_frames", None)
+        case.pop("native_snapshot", None)
+        screens.append({**case, "name": name, "file": f"{name}.png",
+                        "size": size if width >= height else size[::-1], **changes})
+    return {**config, "screens": screens, "preset": preset}
+
+
+def load_config(path, player="echo"):
     text = Path(path).read_text().replace("{firmware_name}", json.dumps(IDENTITY["name"])[1:-1])
     config = json.loads(text)
     if config.get("version") != 1 or not isinstance(config.get("screens"), list) or not config["screens"]:
         raise ValueError("Expected version 1 and a nonempty screens list")
+    if player != "echo":
+        config = player_config(config, player)
     defaults = config.get("defaults", {})
     bounded(defaults.get("frames", 900), 100, 20000, "frames")
     bounded(defaults.get("battery", 80), 0, 100, "battery")
@@ -208,6 +238,20 @@ def prepare_language(case, internal, system, work, env, source_root):
     shutil.copyfile(pack, system / "lang" / pack.name)
 
 
+def saved_theme_id(path):
+    if not path.is_file():
+        return None
+    data = path.read_bytes()
+    if len(data) != 1024:
+        return None
+    records = []
+    for offset in (0, 512):
+        magic, version, count, generation, size = struct.unpack_from("<4sHHII", data, offset)
+        if (magic, version, count, size) == (b"DSTS", 1, 0, 17):
+            records.append((generation, data[offset + 28:offset + 44]))
+    return max(records)[1] if records else None
+
+
 def render_case(case, context):
     work, env = context["work"], context["env"]
     if case.get("native_snapshot"):
@@ -222,6 +266,7 @@ def render_case(case, context):
         shutil.copyfile(work / "covers.bin", system / "covers.bin")
     source_root = context.get("source_root", ROOT)
     card = context["card"]
+    theme_id = None
     if case.get("theme_example"):
         examples = (source_root / "examples/themes").resolve()
         example = (examples / case["theme_example"]).resolve()
@@ -231,9 +276,10 @@ def render_case(case, context):
         shutil.copytree(context["card"], card)
         packs = card / IDENTITY["data_directory"] / "themes"
         packs.mkdir(parents=True, exist_ok=True)
-        run([source_root / "firmware/.venv/bin/python", source_root / "firmware/tools/theme_pack.py",
-             example, "--output", packs / (case["theme_example"] + ".gtheme")],
-            work / (case["name"] + "-theme.log"), env)
+        built = run([source_root / "firmware/.venv/bin/python", source_root / "firmware/tools/theme_pack.py",
+                     example, "--output", packs / (case["theme_example"] + ".gtheme")],
+                    work / (case["name"] + "-theme.log"), env)
+        theme_id = uuid.UUID(json.loads(built)["id"]).bytes
     bmp = work / (case["name"] + ".bmp")
     command = [context["simulator"], "--headless", "--frames", str(case.get("frames", context["defaults"].get("frames", 900))),
                "--battery", str(context["defaults"].get("battery", 80)), "--card", card, "--system-dir", system, "--screenshot", bmp]
@@ -253,6 +299,8 @@ def render_case(case, context):
     result = run(command, work / (case["name"] + ".log"), env)
     if not any(line.startswith(case["expected_title"] + ":") for line in result.splitlines()):
         raise ValueError(f"{case['name']} did not reach {case['expected_title']!r}; inspect {work / (case['name'] + '.log')}")
+    if theme_id is not None and saved_theme_id(system / "theme.bin") != theme_id:
+        raise ValueError(f"{case['name']} did not save its configured theme")
     if case.get("language"):
         fields = source_root / "firmware/src/settings/settings_format.h"
         schema = (fields if fields.exists() else source_root / "firmware/src/settings/settings.c").read_text()
@@ -309,8 +357,9 @@ def publish_screens(rendered, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--player", default="echo", help="Player recipe from the screenshot configuration")
     parser.add_argument("--only", action="append", default=[], help="Screen name to render; repeat to select more")
-    parser.add_argument("--output", type=Path, default=ROOT / "site/assets/screens")
+    parser.add_argument("--output", type=Path, help="Output folder, defaults to this player's site assets")
     parser.add_argument("--source-root", type=Path, default=ROOT, help="Checkout containing the firmware to build and capture")
     parser.add_argument("--simulator", type=Path, help="Override the selected checkout's simulator binary")
     parser.add_argument("--no-build", action="store_true", help="Use an already-built simulator")
@@ -319,7 +368,7 @@ def main():
     args = parser.parse_args()
     work = None
     try:
-        config = load_config(args.config)
+        config = load_config(args.config, args.player)
         screens = [case for case in config["screens"] if not args.only or case["name"] in args.only]
         missing = set(args.only) - {case["name"] for case in screens}
         if missing:
@@ -332,20 +381,25 @@ def main():
         source_root = args.source_root.resolve()
         if not (source_root / "tools/firmware.py").is_file() or not (source_root / "firmware/identity.json").is_file():
             raise ValueError("Source root must contain tools/firmware.py and firmware/identity.json")
-        simulator = args.simulator or source_root / "firmware/build/dev/platform/sim/echo_sim"
+        preset = config.get("preset", "dev")
+        build = source_root / "firmware/build" / preset
+        output = args.output or ROOT / "site/assets/screens"
+        if args.output is None and args.player != "echo":
+            output /= args.player
+        simulator = args.simulator or build / "platform/sim/echo_sim"
         parent = SCRATCH / "tmp/site-screenshots"
         parent.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
         env = {**os.environ, "TMPDIR": str(work), "PYTHONDONTWRITEBYTECODE": "1"}
         jobs = str(bounded(int(env.get("COMPUTE_JOBS", "2")), 1, 16, "jobs"))
         if not args.no_build:
-            run([sys.executable, source_root / "tools/firmware.py", "build", "--preset", "dev", "--target", "echo_sim", "--jobs", jobs], work / "build.log", env)
+            run([sys.executable, source_root / "tools/firmware.py", "build", "--preset", preset, "--target", "echo_sim", "--jobs", jobs], work / "build.log", env)
         native = work / "native-screens"
         if any(case.get("native_snapshot") for case in screens):
             if not args.no_build:
-                run([sys.executable, source_root / "tools/firmware.py", "build", "--preset", "dev", "--target", "test_usb_screen", "--jobs", jobs], work / "native-build.log", env)
+                run([sys.executable, source_root / "tools/firmware.py", "build", "--preset", preset, "--target", "test_usb_screen", "--jobs", jobs], work / "native-build.log", env)
             native.mkdir()
-            run([source_root / "firmware/build/dev/tests/test_usb_screen"], work / "native-render.log",
+            run([build / "tests/test_usb_screen"], work / "native-render.log",
                 {**env, "ECHO_TEST_SCREENSHOTS": str(native)})
         if not simulator.is_file():
             raise ValueError("Build the simulator first, or pass --simulator")
@@ -357,8 +411,8 @@ def main():
             rendered[case["file"]] = image
             if "animation_frames" in case:
                 rendered[case["name"] + ".gif"] = render_animation(case, context, image)
-        publish_screens(rendered, args.output)
-        print(json.dumps({"output": str(args.output.resolve()), "screens": [{"file": name, "sha256": hashlib.sha256(data).hexdigest()} for name, data in rendered.items()], "work": str(work) if args.keep_work else None}))
+        publish_screens(rendered, output)
+        print(json.dumps({"output": str(output.resolve()), "screens": [{"file": name, "sha256": hashlib.sha256(data).hexdigest()} for name, data in rendered.items()], "work": str(work) if args.keep_work else None}))
         if not args.keep_work:
             shutil.rmtree(work)
         return 0

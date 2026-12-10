@@ -16,12 +16,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 static BrowseQuery query_at(uint8_t value)
 {
     static const BrowseQuery QUERIES[] = {
-        {BROWSE_ALL_SONGS, LIBRARY_ARTISTS, 0, LIBRARY_NONE},
-        {BROWSE_ALBUM_TRACKS, LIBRARY_ARTISTS, 0, LIBRARY_NONE},
-        {BROWSE_ALBUM_TRACKS, LIBRARY_ARTISTS, 3, LIBRARY_NONE},
-        {BROWSE_FOLDER, LIBRARY_ARTISTS, 2, LIBRARY_NONE},
-        {BROWSE_PLAYLIST_TRACKS, LIBRARY_ARTISTS, 0, LIBRARY_NONE},
-        {BROWSE_SINGLE_TRACK, LIBRARY_ARTISTS, 0, LIBRARY_NONE},
+        {.kind = BROWSE_ALL_SONGS, .group = LIBRARY_ARTISTS, .artist = LIBRARY_NONE},
+        {.kind = BROWSE_ALBUM_TRACKS, .group = LIBRARY_ARTISTS, .artist = LIBRARY_NONE},
+        {.kind = BROWSE_ALBUM_TRACKS,
+         .group = LIBRARY_ARTISTS,
+         .subject = 3,
+         .artist = LIBRARY_NONE},
+        {.kind = BROWSE_FOLDER, .group = LIBRARY_ARTISTS, .subject = 2, .artist = LIBRARY_NONE},
+        {.kind = BROWSE_PLAYLIST_TRACKS, .group = LIBRARY_ARTISTS, .artist = LIBRARY_NONE},
+        {.kind = BROWSE_SINGLE_TRACK, .group = LIBRARY_ARTISTS, .artist = LIBRARY_NONE},
     };
     return QUERIES[value % (sizeof QUERIES / sizeof QUERIES[0])];
 }

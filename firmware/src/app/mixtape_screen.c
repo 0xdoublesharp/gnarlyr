@@ -14,8 +14,13 @@
 
 static const char CHARACTERS[] =
     " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!&()";
-static const StringId ACTIONS[] = {STR_PLAY, STR_EDIT_IN_UP_NEXT, STR_REPLACE_QUEUE, STR_RENAME,
-                                   STR_DELETE};
+static const StringId ACTIONS[] = {STR_PLAY,   STR_EDIT_IN_UP_NEXT, STR_REPLACE_QUEUE,
+                                   STR_RENAME, STR_DELETE,          STR_SAVE_M3U8};
+static const StringId FORMATS[] = {STR_MIX_PLAIN, STR_TAPE_C60, STR_TAPE_C90, STR_DISC_CD74,
+                                   STR_DISC_CD80};
+static const StringId FORMAT_DETAILS[] = {STR_MIX_PLAIN, STR_TAPE_30, STR_TAPE_45, STR_DISC_TIME74,
+                                          STR_DISC_TIME80};
+static const uint8_t FORMAT_MINUTES[] = {0, 30, 45, 74, 80};
 
 static void name_copy(char *to, const char *from)
 {
@@ -23,26 +28,52 @@ static void name_copy(char *to, const char *from)
     string_builder_append(&builder, from);
 }
 
+static bool finalized(const MixtapeUi *ui)
+{
+    return (ui->flags & MIX_DISC_FINALIZED) != 0;
+}
+
+static StringId disc_action(const MixtapeUi *ui, int index)
+{
+    static const StringId draft[] = {STR_PLAY,      STR_DISC_SHUFFLE,  STR_DISC_INTRO,
+                                     STR_DISC_GAPS, STR_DISC_FINALIZE, STR_RENAME,
+                                     STR_DELETE};
+    static const StringId burned[] = {STR_PLAY,           STR_DISC_SHUFFLE, STR_DISC_INTRO,
+                                      STR_DISC_DUPLICATE, STR_RENAME,       STR_DELETE};
+    return finalized(ui) ? burned[index] : draft[index];
+}
+
 static int row_count(const void *context)
 {
     const MixtapeUi *ui = context;
-    if (ui->mode == MIXTAPE_LENGTH || ui->mode == MIXTAPE_SIDE ||
-        ui->mode == MIXTAPE_CONFIRM_DELETE) {
+    switch (ui->mode) {
+    case MIXTAPE_SIDE:
+    case MIXTAPE_DISC_GAPS:
+    case MIXTAPE_CONFIRM_DELETE:
+    case MIXTAPE_CONFIRM_FINALIZE:
         return 2;
+    case MIXTAPE_FORMAT:
+        return ui->adding ? 4 : 5;
+    case MIXTAPE_ACTIONS:
+        return mix_is_disc(ui->slot) ? (finalized(ui) ? 6 : 7) : ui->side_minutes == 0 ? 6 : 5;
+    default:
+        return ui->count + (ui->mode == MIXTAPE_PICK ? 1 : 2);
     }
-    return ui->mode == MIXTAPE_ACTIONS ? 5 : ui->count + (ui->mode == MIXTAPE_PICK ? 1 : 3);
 }
 
 static const char *row_label(const void *context, int index)
 {
     const MixtapeUi *ui = context;
-    if (ui->mode == MIXTAPE_LENGTH) {
-        return i18n_text(index == 0 ? STR_TAPE_C60 : STR_TAPE_C90);
+    if (ui->mode == MIXTAPE_FORMAT) {
+        return i18n_text(FORMATS[index + ui->adding]);
     }
     if (ui->mode == MIXTAPE_SIDE) {
         return i18n_text(index == 0 ? STR_SIDE_A : STR_SIDE_B);
     }
     if (ui->mode == MIXTAPE_ACTIONS) {
+        if (mix_is_disc(ui->slot)) {
+            return i18n_text(disc_action(ui, index));
+        }
         if (ui->side_minutes != 0 && index < 3) {
             static const StringId actions[] = {STR_RESUME_TAPE, STR_PLAY_SIDE_A, STR_PLAY_SIDE_B};
             return i18n_text(actions[index]);
@@ -52,12 +83,18 @@ static const char *row_label(const void *context, int index)
     if (ui->mode == MIXTAPE_CONFIRM_DELETE) {
         return index == 0 ? i18n_text(STR_KEEP_MIXTAPE) : i18n_text(STR_DELETE_MIXTAPE);
     }
+    if (ui->mode == MIXTAPE_CONFIRM_FINALIZE) {
+        return i18n_text(index == 0 ? STR_CANCEL : STR_DISC_FINALIZE);
+    }
+    if (ui->mode == MIXTAPE_DISC_GAPS) {
+        return i18n_text(index == 0 ? STR_DISC_GAPLESS : STR_DISC_PREGAP);
+    }
     int prefix = ui->mode == MIXTAPE_PICK ? 0 : 2;
-    if (index == ui->count + prefix) {
-        return i18n_text(STR_NEW_CASSETTE);
+    if (ui->mode == MIXTAPE_PICK && index == ui->count) {
+        return i18n_text(STR_MIX_NEW);
     }
     if (index < prefix) {
-        return index == 0 ? i18n_text(STR_SAVE_QUEUE) : i18n_text(STR_NEW_MIXTAPE);
+        return i18n_text(index == 0 ? STR_SAVE_QUEUE : STR_MIX_NEW);
     }
     int row = index - ui->rows_first;
     return row >= 0 && row < MIXTAPE_VISIBLE_ROWS ? ui->labels[row] : "";
@@ -79,7 +116,22 @@ static void fit_list(MixtapeUi *ui)
 static const char *row_detail(const void *context, int index)
 {
     const MixtapeUi *ui = context;
-    return ui->mode == MIXTAPE_LENGTH ? i18n_text(index == 0 ? STR_TAPE_30 : STR_TAPE_45) : NULL;
+    if (ui->mode == MIXTAPE_FORMAT) {
+        int format = index + ui->adding;
+        return format == 0 ? NULL : i18n_text(FORMAT_DETAILS[format]);
+    }
+    if (ui->mode != MIXTAPE_LIST && ui->mode != MIXTAPE_PICK) {
+        return NULL;
+    }
+    int row = index - ui->rows_first;
+    if (row >= 0 && row < MIXTAPE_VISIBLE_ROWS) {
+        for (unsigned format = 1; format < sizeof FORMAT_MINUTES; format++) {
+            if (FORMAT_MINUTES[format] == ui->badges[row]) {
+                return i18n_text(FORMATS[format]);
+            }
+        }
+    }
+    return NULL;
 }
 
 static void refresh_labels(MixtapeUi *ui)
@@ -91,10 +143,12 @@ static void refresh_labels(MixtapeUi *ui)
     for (int row = 0; row < MIXTAPE_VISIBLE_ROWS; row++) {
         int index = ui->rows_first + row - (ui->mode == MIXTAPE_PICK ? 0 : 2);
         ui->labels[row][0] = 0;
+        ui->badges[row] = 0;
         MixEntry entry;
         if (index >= 0 && index < ui->count &&
             mixtape_store_read(&ui->store, ui->slots[index], &entry)) {
             name_copy(ui->labels[row], entry.name);
+            ui->badges[row] = entry.side_minutes;
         }
     }
 }
@@ -103,11 +157,15 @@ void mixtape_ui_refresh(MixtapeUi *ui)
 {
     mixtape_store_init(&ui->store);
     ui->count = 0;
-    for (uint16_t slot = 0; slot < MIX_CATALOG_SLOTS; slot++) {
+    ui->total = 0;
+    for (uint16_t slot = 0; slot < MIX_SLOT_COUNT; slot++) {
         MixEntry entry;
-        if (mixtape_store_read(&ui->store, slot, &entry) && entry.active &&
-            (!ui->adding || entry.side_minutes != 0)) {
-            ui->slots[ui->count++] = (uint8_t)slot;
+        if (mixtape_store_read(&ui->store, slot, &entry) && entry.active) {
+            ui->total++;
+            if (!ui->adding ||
+                (entry.side_minutes != 0 && (entry.flags & MIX_DISC_FINALIZED) == 0)) {
+                ui->slots[ui->count++] = (uint8_t)slot;
+            }
         }
     }
     ui->rows_first = -1;
@@ -122,38 +180,84 @@ void mixtape_ui_refresh(MixtapeUi *ui)
 
 static void enter_mode(MixtapeUi *ui, uint8_t mode)
 {
-    ui->parent_mode =
-        mode == MIXTAPE_NAME || mode == MIXTAPE_CONFIRM_DELETE ? ui->mode : MIXTAPE_LIST;
     ui->mode = mode;
-    ui->screen.title = mode == MIXTAPE_LENGTH                           ? i18n_text(STR_TAPE_LENGTH)
+    ui->screen.title = mode == MIXTAPE_FORMAT                           ? i18n_text(STR_MIX_FORMAT)
                        : (mode == MIXTAPE_LIST || mode == MIXTAPE_PICK) ? i18n_text(STR_MIXTAPES)
-                       : mode == MIXTAPE_NAME ? i18n_text(STR_MIXTAPE_NAME)
-                                              : ui->name;
+                       : mode == MIXTAPE_NAME             ? i18n_text(STR_MIXTAPE_NAME)
+                       : mode == MIXTAPE_DISC_GAPS        ? i18n_text(STR_DISC_GAPS)
+                       : mode == MIXTAPE_CONFIRM_FINALIZE ? i18n_text(STR_DISC_FINALIZE_TITLE)
+                                                          : ui->name;
     ui->rows_first = -1;
     list_view_init(&ui->list, &ui->model, ui->config.theme, ui->now_ms);
     refresh_labels(ui);
     fit_list(ui);
 }
 
-static bool new_slot(MixtapeUi *ui)
+static uint16_t free_slot(MixtapeUi *ui, bool disc)
 {
-    for (uint16_t slot = 0; slot < MIX_CATALOG_SLOTS; slot++) {
+    if (ui->total >= MIX_CATALOG_SLOTS) {
+        mixtape_ui_message(ui, i18n_text(STR_MIXTAPES_FULL));
+        return MIX_SLOT_COUNT;
+    }
+    uint16_t first = disc ? MIX_DISC_SLOT_BASE : 0;
+    for (uint16_t slot = first; slot < first + MIX_CATALOG_SLOTS; slot++) {
         MixEntry entry;
         if (!mixtape_store_read(&ui->store, slot, &entry)) {
             break;
         }
         if (!entry.active) {
-            ui->slot = slot;
-            StringBuilder builder = string_builder_make(ui->name, sizeof ui->name);
-            string_builder_append(&builder, i18n_text(STR_MIXTAPE));
-            string_builder_append_char(&builder, ' ');
-            string_builder_append_unsigned(&builder, slot + 1u);
-            return true;
+            return slot;
         }
     }
-    mixtape_ui_message(ui, ui->count == MIX_CATALOG_SLOTS ? i18n_text(STR_MIXTAPES_FULL)
-                                                          : i18n_text(STR_MIXTAPES_READ_FAILED));
-    return false;
+    mixtape_ui_message(ui, i18n_text(STR_MIXTAPES_READ_FAILED));
+    return MIX_SLOT_COUNT;
+}
+
+static bool first_track(MixtapeUi *ui, uint8_t minutes)
+{
+    Player *player = ui->config.player;
+    if (!ui->adding) {
+        if (!player->has_track ||
+            mix_identity_read(player->library, player->track, &ui->add_identity) != STORE_READY) {
+            mixtape_ui_message(ui, i18n_text(STR_DISC_PICK_TRACK));
+            return false;
+        }
+        ui->add_track = player->track;
+    }
+    LibraryTrack track;
+    if (!library_read_track(player->library, ui->add_track, &track) || track.duration_ms == 0) {
+        mixtape_ui_message(ui, i18n_text(STR_DISC_UNKNOWN_DURATION));
+        return false;
+    }
+    if (track.duration_ms > (uint32_t)minutes * 60000u) {
+        mixtape_ui_message(ui, i18n_text(STR_DISC_FULL));
+        return false;
+    }
+    return true;
+}
+
+static bool new_slot(MixtapeUi *ui, int format)
+{
+    bool disc = format >= 3;
+    if (disc && !first_track(ui, FORMAT_MINUTES[format])) {
+        return false;
+    }
+    uint16_t slot = free_slot(ui, disc);
+    if (slot == MIX_SLOT_COUNT) {
+        return false;
+    }
+    ui->slot = slot;
+    ui->side_minutes = FORMAT_MINUTES[format];
+    ui->side_a_count = 0;
+    ui->selected_side = 0;
+    ui->flags = 0;
+    ui->purpose = MIX_DISC_PLAY;
+    ui->renaming = false;
+    StringBuilder builder = string_builder_make(ui->name, sizeof ui->name);
+    string_builder_append(&builder, i18n_text(disc ? FORMATS[format] : STR_MIXTAPE));
+    string_builder_append_char(&builder, ' ');
+    string_builder_append_unsigned(&builder, slot % MIX_CATALOG_SLOTS + 1u);
+    return true;
 }
 
 static bool start_save(MixtapeUi *ui)
@@ -165,8 +269,64 @@ static bool start_save(MixtapeUi *ui)
     return true;
 }
 
+static void load_mix(MixtapeUi *ui, uint8_t purpose, bool playback)
+{
+    ui->purpose = purpose;
+    ui->loading = playback;
+    if (!mixtape_ui_load(ui)) {
+        ui->purpose = MIX_DISC_PLAY;
+        mixtape_ui_message(ui,
+                           i18n_text(ui->adding ? STR_TAPE_ADD_FAILED : STR_MIXTAPE_OPEN_FAILED));
+    }
+}
+
+static void select_disc_action(MixtapeUi *ui, int index)
+{
+    StringId action = disc_action(ui, index);
+    switch (action) {
+    case STR_PLAY:
+    case STR_DISC_SHUFFLE:
+    case STR_DISC_INTRO:
+        load_mix(ui,
+                 (uint8_t)(action == STR_DISC_SHUFFLE ? MIX_DISC_SHUFFLE_PLAY
+                           : action == STR_DISC_INTRO ? MIX_DISC_INTRO_PLAY
+                                                      : MIX_DISC_PLAY),
+                 true);
+        break;
+    case STR_DISC_GAPS:
+        ui->purpose = MIX_DISC_EDIT_GAPS;
+        enter_mode(ui, MIXTAPE_DISC_GAPS);
+        list_view_select(&ui->list, (ui->flags & MIX_DISC_PREGAP) != 0, ui->now_ms);
+        break;
+    case STR_DISC_FINALIZE:
+        enter_mode(ui, MIXTAPE_CONFIRM_FINALIZE);
+        break;
+    case STR_DISC_DUPLICATE: {
+        uint16_t slot = free_slot(ui, true);
+        if (slot != MIX_SLOT_COUNT) {
+            ui->target_slot = (uint8_t)slot;
+            load_mix(ui, MIX_DISC_COPY, false);
+        }
+        break;
+    }
+    case STR_RENAME:
+        ui->renaming = true;
+        enter_mode(ui, MIXTAPE_NAME);
+        break;
+    case STR_DELETE:
+        enter_mode(ui, MIXTAPE_CONFIRM_DELETE);
+        break;
+    default:
+        break;
+    }
+}
+
 static ScreenAction select_action(MixtapeUi *ui, int index)
 {
+    if (mix_is_disc(ui->slot)) {
+        select_disc_action(ui, index);
+        return screen_action_none();
+    }
     if (ui->side_minutes != 0 && index < 3) {
         Player *player = ui->config.player;
         if (index == 0 && player->cassette.active && player->cassette.slot == ui->slot &&
@@ -177,18 +337,11 @@ static ScreenAction select_action(MixtapeUi *ui, int index)
             return screen_action_push(ui->config.now_playing);
         }
         ui->selected_side = index == 2 ? 1 : 0;
-        ui->loading = true;
-        if (!mixtape_ui_load(ui)) {
-            mixtape_ui_message(ui, i18n_text(STR_MIXTAPE_OPEN_FAILED));
-        }
+        load_mix(ui, MIX_DISC_PLAY, true);
         return screen_action_none();
     }
     if (index == 0 || index == 1) {
-        ui->loading = index == 0;
-        if (mixtape_ui_load(ui)) {
-            return screen_action_none();
-        }
-        mixtape_ui_message(ui, i18n_text(STR_MIXTAPE_OPEN_FAILED));
+        load_mix(ui, MIX_DISC_PLAY, index == 0);
     } else if (index == 2) {
         ui->save_queue = true;
         ui->renaming = false;
@@ -196,10 +349,35 @@ static ScreenAction select_action(MixtapeUi *ui, int index)
     } else if (index == 3) {
         ui->renaming = true;
         enter_mode(ui, MIXTAPE_NAME);
+    } else if (index == 5) {
+        load_mix(ui, MIX_EXPORT_PLAYLIST, false);
     } else {
         enter_mode(ui, MIXTAPE_CONFIRM_DELETE);
     }
     return screen_action_none();
+}
+
+static void select_mix(MixtapeUi *ui, int row)
+{
+    ui->slot = ui->slots[row];
+    MixEntry entry;
+    if (!mixtape_store_read(&ui->store, ui->slot, &entry)) {
+        return;
+    }
+    ui->store.entry = entry;
+    name_copy(ui->name, entry.name);
+    ui->side_minutes = entry.side_minutes;
+    ui->side_a_count = entry.side_a_count;
+    ui->flags = entry.flags;
+    ui->selected_side = 0;
+    ui->renaming = false;
+    ui->save_queue = false;
+    ui->purpose = MIX_DISC_PLAY;
+    if (ui->adding && mix_is_disc(ui->slot)) {
+        load_mix(ui, MIX_DISC_PLAY, false);
+    } else {
+        enter_mode(ui, ui->adding ? MIXTAPE_SIDE : MIXTAPE_ACTIONS);
+    }
 }
 
 static ScreenAction select_row(void *context, int index)
@@ -208,25 +386,33 @@ static ScreenAction select_row(void *context, int index)
     if (ui->mode == MIXTAPE_ACTIONS) {
         return select_action(ui, index);
     }
-    if (ui->mode == MIXTAPE_LENGTH) {
-        ui->side_minutes = index == 0 ? 30 : 45;
-        ui->side_a_count = 0;
+    if (ui->mode == MIXTAPE_FORMAT) {
+        int format = index + ui->adding;
         ui->save_queue = false;
-        ui->renaming = false;
-        enter_mode(ui, MIXTAPE_NAME);
+        if (new_slot(ui, format)) {
+            enter_mode(ui, mix_is_disc(ui->slot) ? MIXTAPE_DISC_GAPS : MIXTAPE_NAME);
+        }
         return screen_action_none();
     }
     if (ui->mode == MIXTAPE_SIDE) {
         ui->selected_side = (uint8_t)index;
-        if (!mixtape_ui_load(ui)) {
-            mixtape_ui_message(ui, i18n_text(STR_TAPE_ADD_FAILED));
+        load_mix(ui, MIX_DISC_PLAY, false);
+        return screen_action_none();
+    }
+    if (ui->mode == MIXTAPE_DISC_GAPS) {
+        ui->flags = index == 0 ? 0 : MIX_DISC_PREGAP;
+        if (ui->purpose == MIX_DISC_EDIT_GAPS) {
+            load_mix(ui, MIX_DISC_EDIT_GAPS, false);
+        } else {
+            enter_mode(ui, MIXTAPE_NAME);
         }
         return screen_action_none();
     }
-    int prefix = ui->mode == MIXTAPE_PICK ? 0 : 2;
-    if ((ui->mode == MIXTAPE_PICK || ui->mode == MIXTAPE_LIST) && index == ui->count + prefix) {
-        if (new_slot(ui)) {
-            enter_mode(ui, MIXTAPE_LENGTH);
+    if (ui->mode == MIXTAPE_CONFIRM_FINALIZE) {
+        if (index == 0) {
+            enter_mode(ui, MIXTAPE_ACTIONS);
+        } else {
+            load_mix(ui, MIX_DISC_BURN, false);
         }
         return screen_action_none();
     }
@@ -241,28 +427,18 @@ static ScreenAction select_row(void *context, int index)
         }
         return screen_action_none();
     }
-    if (index < prefix) {
-        if (index == 0 && !ui->config.player->has_track) {
+    bool picking = ui->mode == MIXTAPE_PICK;
+    if ((picking && index == ui->count) || (!picking && index == 1)) {
+        enter_mode(ui, MIXTAPE_FORMAT);
+    } else if (!picking && index == 0) {
+        if (!ui->config.player->has_track) {
             mixtape_ui_message(ui, i18n_text(STR_NOTHING_IS_PLAYING));
-        } else if (new_slot(ui)) {
-            ui->save_queue = index == 0;
-            ui->side_minutes = 0;
-            ui->side_a_count = 0;
-            ui->selected_side = 0;
-            ui->renaming = false;
+        } else if (new_slot(ui, 0)) {
+            ui->save_queue = true;
             enter_mode(ui, MIXTAPE_NAME);
         }
-    } else if (index < ui->count + prefix) {
-        MixEntry entry;
-        ui->slot = ui->slots[index - prefix];
-        if (mixtape_store_read(&ui->store, ui->slot, &entry)) {
-            ui->store.entry = entry;
-            name_copy(ui->name, entry.name);
-            ui->side_minutes = entry.side_minutes;
-            ui->side_a_count = entry.side_a_count;
-            ui->selected_side = 0;
-            enter_mode(ui, ui->adding ? MIXTAPE_SIDE : MIXTAPE_ACTIONS);
-        }
+    } else {
+        select_mix(ui, index - (picking ? 0 : 2));
     }
     return screen_action_none();
 }
@@ -297,17 +473,28 @@ static void edit_name(MixtapeUi *ui, KeyEvent event)
 
 static void back_to_parent(MixtapeUi *ui)
 {
-    uint8_t parent = ui->parent_mode;
-    if (ui->mode == MIXTAPE_NAME && parent == MIXTAPE_ACTIONS) {
+    uint8_t parent = ui->adding ? MIXTAPE_PICK : MIXTAPE_LIST;
+    if (ui->mode == MIXTAPE_NAME && ui->renaming) {
+        parent = MIXTAPE_ACTIONS;
+    } else if (ui->mode == MIXTAPE_NAME && !ui->save_queue) {
+        parent = mix_is_disc(ui->slot) ? MIXTAPE_DISC_GAPS : MIXTAPE_FORMAT;
+    } else if (ui->mode == MIXTAPE_DISC_GAPS) {
+        parent = ui->purpose == MIX_DISC_EDIT_GAPS ? MIXTAPE_ACTIONS : MIXTAPE_FORMAT;
+    } else if (ui->mode == MIXTAPE_CONFIRM_DELETE || ui->mode == MIXTAPE_CONFIRM_FINALIZE) {
+        parent = MIXTAPE_ACTIONS;
+    }
+    if (parent == MIXTAPE_ACTIONS) {
         MixEntry entry;
         if (mixtape_store_read(&ui->store, ui->slot, &entry)) {
             name_copy(ui->name, entry.name);
+            ui->flags = entry.flags;
         } else {
             parent = MIXTAPE_LIST;
             mixtape_ui_message(ui, i18n_text(STR_MIXTAPES_READ_FAILED));
         }
     }
-    enter_mode(ui, ui->adding && parent == MIXTAPE_LIST ? MIXTAPE_PICK : parent);
+    ui->purpose = MIX_DISC_PLAY;
+    enter_mode(ui, parent);
 }
 
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
@@ -436,13 +623,14 @@ static void draw(void *context, Canvas *canvas)
     const MixtapeUi *ui = context;
     if (mixtape_ui_busy(ui)) {
         MessageScreen message;
-        Screen *screen = message_screen_init(
-            &message,
-            (MessageConfig){.title = ui->stage >= MIXTAPE_OPEN ? i18n_text(STR_OPENING_MIXTAPE)
-                                                               : i18n_text(STR_SAVING_MIXTAPE),
-                            .message = i18n_text(STR_BACK_CANCELS),
-                            .theme = ui->config.theme,
-                            .motion = ui->config.motion});
+        StringId title = ui->purpose == MIX_EXPORT_PLAYLIST ? STR_SAVING_PLAYLIST
+                         : ui->stage >= MIXTAPE_OPEN        ? STR_OPENING_MIXTAPE
+                                                            : STR_SAVING_MIXTAPE;
+        Screen *screen =
+            message_screen_init(&message, (MessageConfig){.title = i18n_text(title),
+                                                          .message = i18n_text(STR_BACK_CANCELS),
+                                                          .theme = ui->config.theme,
+                                                          .motion = ui->config.motion});
         screen->draw(screen->context, canvas);
         return;
     }

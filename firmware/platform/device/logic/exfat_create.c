@@ -404,33 +404,11 @@ static bool update_entry_lengths(FatVolume *volume, FatParentDir *parent, uint32
     return publish_lengths(volume, parent, entries, old_entries);
 }
 
-static bool find_last_cluster(FatVolume *volume, const FatFile *parent, uint32_t existing_clusters,
-                              uint32_t *last)
-{
-    if (parent->contiguous) {
-        *last = parent->first_cluster + existing_clusters - 1;
-        return true;
-    }
-    uint32_t cluster = parent->first_cluster;
-    for (uint32_t step = 1; step < existing_clusters; step++) {
-        if (!fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
-    }
-    uint32_t next = 0;
-    if (fat_next_cluster(volume, cluster, &next) || !volume->fat_sector_valid) {
-        return false;
-    }
-    *last = cluster;
-    return true;
-}
-
 static FatReserveResult grow_directory(FatVolume *volume, FatParentDir *parent, FatFile *bitmap,
                                        uint32_t existing_entries)
 {
     uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
-    uint32_t existing_clusters =
-        existing_entries / ((1u << volume->cluster_shift) * ENTRIES_PER_SECTOR);
+    uint32_t existing_clusters = (existing_entries >> volume->cluster_shift) / ENTRIES_PER_SECTOR;
     if (!parent->has_container && parent->file.first_cluster != volume->root_cluster) {
         return FAT_RESERVE_FAILED;
     }
@@ -438,7 +416,8 @@ static FatReserveResult grow_directory(FatVolume *volume, FatParentDir *parent, 
         return FAT_RESERVE_FAILED;
     }
     uint32_t last = 0;
-    if (!find_last_cluster(volume, &parent->file, existing_clusters, &last)) {
+    if (!parent->file.contiguous &&
+        !fat_last_linked_cluster(volume, parent->file.first_cluster, existing_clusters, &last)) {
         return FAT_RESERVE_FAILED;
     }
     uint32_t added = 0;
@@ -583,8 +562,7 @@ FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
     created->count = count;
     uint8_t entries[MAXIMUM_SET_ENTRIES * ENTRY_SIZE];
     build_set(entries, entry, &created->file, length);
-    bool written =
-        fat_clear_file_sectors(volume, &created->file, fat_new_cleared_sectors(volume, entry)) &&
-        write_set(volume, &parent->file, slot.slot, entries, count);
+    bool written = fat_prepare_contents(volume, &created->file, entry) &&
+                   write_set(volume, &parent->file, slot.slot, entries, count);
     return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }

@@ -9,6 +9,7 @@
 #include "core/strings.h"
 #include "cover_cache.h"
 #include "gfx/frame_diff.h"
+#include "gfx/image.h"
 #include "library/library.h"
 #include "player.h"
 #include "settings/settings.h"
@@ -92,7 +93,9 @@ typedef struct NowPlayingConfig {
     Screen *lyrics;
     void (*cassette_draw)(const struct NowPlayingScreen *screen, Canvas *canvas);
     bool (*cassette_animate)(struct NowPlayingScreen *screen, FrameDiff *diff, bool visible);
+    void (*cover_draw)(Canvas *canvas, Image cover, Rect area, bool edge);
     Screen *flip;
+    bool disc_view;
 } NowPlayingConfig;
 
 typedef struct NowPlayingScreen {
@@ -109,6 +112,7 @@ typedef struct NowPlayingScreen {
     uint32_t now_ms;
     uint32_t reel_frame;
     uint32_t reel_position_ms;
+    uint32_t disc_hud;
     NowPlayingFeedback feedback;
     uint32_t feedback_started_ms;
     NowPlayingScrub scrub;
@@ -138,7 +142,9 @@ bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_
 int now_playing_volume_width(uint8_t volume, int width);
 Screen *now_playing_screen_init(NowPlayingScreen *now_playing, NowPlayingConfig config);
 void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig config);
+void now_playing_screen_bind(NowPlayingScreen *now_playing);
 void now_playing_screen_attach(NowPlayingScreen *now_playing);
+void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge);
 void now_playing_fallback_attach(NowPlayingScreen *now_playing);
 int now_playing_title_lift(const Theme *theme);
 NowPlayingFrame now_playing_frame(const Theme *theme, bool stage);

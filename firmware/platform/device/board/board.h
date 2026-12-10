@@ -56,6 +56,7 @@ typedef struct BoardImageTable {
 bool board_slot_table_row(uint32_t slot, const BoardImageTable *listing, uint32_t index,
                           uint32_t *row);
 void board_input_sample(uint32_t now_ms);
+void board_wheel_sample(uint32_t now_ms);
 bool board_input_pending(void);
 BatteryGauge board_battery_gauge(void);
 void board_battery_restart(void);
@@ -92,7 +93,8 @@ typedef enum Core1Program {
     CORE1_PROGRAM_OPUS,
     CORE1_PROGRAM_DSD,
     CORE1_PROGRAM_APE,
-    CORE1_PROGRAM_WMA
+    CORE1_PROGRAM_WMA,
+    CORE1_PROGRAM_QOA
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);

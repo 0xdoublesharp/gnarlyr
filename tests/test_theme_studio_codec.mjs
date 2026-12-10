@@ -61,6 +61,27 @@ test('Gallery sort reverses the requested field and keeps unknown dates last', a
   })) assert.equal(order(sort), expected, sort);
 });
 
+test('Gallery filters distinguish shared art from full themes for each player', async () => {
+  const { matchesFilters, playerFit } = await import(new URL('gallery-filters.js', studio));
+  const echo = ['480x222'];
+  const mini = ['320x170'];
+  const neo = ['320x240'];
+  assert.equal(playerFit(echo, 'echo'), 'full');
+  assert.equal(playerFit(echo, 'echo-mini'), 'shared');
+  assert.equal(playerFit(mini, 'echo-mini'), 'full');
+  assert.equal(playerFit([], 'echo-mini'), 'full');
+  assert.equal(playerFit(undefined, 'echo-mini'), undefined);
+  assert.equal(playerFit(echo, 'fosi-neo'), 'shared');
+  assert.equal(playerFit(neo, 'fosi-neo'), 'full');
+  assert.equal(playerFit([], 'fosi-neo'), 'full');
+  const entry = { keywords: 'phosphor', categoryIds: [], tags: [], colors: new Set(), screens: echo };
+  const filters = { terms: ['phosphor'], player: 'echo-mini', selectedColors: [] };
+  assert.equal(matchesFilters(entry, filters), true);
+  assert.equal(matchesFilters(entry, { ...filters, fullArtwork: true }), false);
+  assert.equal(matchesFilters({ ...entry, screens: mini }, { ...filters, fullArtwork: true }), true);
+  assert.equal(matchesFilters({ ...entry, screens: undefined }, filters), false);
+});
+
 test('the theme gallery uses the repository catalog, previews and Studio sources', async (t) => {
   const listing = { ...galleryListing, downloadUrl: 'themes/packs/new.gtheme' };
   const manifest = readFileSync(new URL(`../examples/themes/${listing.id}/theme.json`, import.meta.url), 'utf8');

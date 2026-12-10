@@ -129,3 +129,14 @@ const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t c
                        outcome.stats.tracks, 0);
     return text;
 }
+
+const char *library_rescan_covers_message(RescanOutcome outcome, char *text, uint32_t capacity)
+{
+    if (outcome.cover_result == SCAN_OK) {
+        StringBuilder builder = string_builder_make(text, capacity);
+        i18n_format_counts(&builder, STR_COVERS_BUILT, outcome.covers.covers, 0);
+        return text;
+    }
+    return outcome.cover_result == SCAN_STOPPED ? i18n_text(STR_COVERS_PAUSED)
+                                                : error_text(outcome.cover_result);
+}

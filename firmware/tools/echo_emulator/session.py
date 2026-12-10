@@ -2,10 +2,11 @@ import struct
 
 import make_image
 
-from .emmc import SYSTEM_MIB, EmmcCard, synthetic_emmc
+from .emmc import make_storage_card, synthetic_storage
 from .fat_reader import FatReader
 from .fat_volume import Fat32Volume, short_name
 from .machine import USB_ANSWER_FILE_TRANSFER, Machine
+from .profiles import ECHO
 from .snapshot import capture_session_snapshot, restore_session_snapshot
 
 LOADER_REQUEST_NAME = "MASKROM.REQ"
@@ -70,25 +71,30 @@ class Session:
     def __init__(self, image, elf_path, files=(), vbus_after_first_frame=False, volume=None,
                  vbus_at_start=False, reuse=None, usb_overlay_elf=None, rest_in_waits=True,
                  module_elfs=(), usb_answer=USB_ANSWER_FILE_TRANSFER, optional_hooks=(),
-                 system_mib=None):
+                 system_mib=None, board=ECHO, panel_id=None):
         self.image = image
         self.elf_path = elf_path
         self.usb_overlay_elf = usb_overlay_elf
         self.module_elfs = module_elfs
+        self.board = getattr(reuse, "board", board)
+        self.panel_id = getattr(reuse, "panel_id", panel_id)
+        system_mib = system_mib or self.board.system_mib
         if reuse is not None:
             volume = reuse.volume
-            card, self.layout = EmmcCard(reuse.disk, Clock()), reuse.layout
+            card = make_storage_card(self.board, reuse.disk, Clock())
+            self.layout = reuse.layout
         else:
             if volume is None:
-                volume = Fat32Volume()
+                volume_mib = self.board.volume_mib(system_mib)
+                volume = Fat32Volume() if volume_mib is None else Fat32Volume(megabytes=volume_mib)
                 for name, data, size in files:
                     volume.add_file(name, data, size)
-            card, self.layout = synthetic_emmc(Clock(), self.image, volume,
-                                                system_mib or SYSTEM_MIB)
+            card, self.layout = synthetic_storage(Clock(), self.image, volume, self.board,
+                                                   system_mib)
         self.card = card
         self.disk = card.disk
         self.machine = Machine(self.image, elf_path, card, usb_overlay_elf, rest_in_waits,
-                               module_elfs, optional_hooks)
+                               module_elfs, optional_hooks, board=self.board, panel_id=self.panel_id)
         if reuse is not None:
             self.machine.rtc_bus.registers[:] = reuse.machine.rtc_bus.registers
             self.machine.rtc_bus.present = reuse.machine.rtc_bus.present

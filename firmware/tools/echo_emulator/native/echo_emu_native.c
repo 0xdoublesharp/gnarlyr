@@ -28,7 +28,6 @@
 #define EMU_CORE1_MAX_BLOCK_OFFSET 20u
 #define EMU_CORE1_WRITTEN_OFFSET 40u
 #define EMU_CORE1_SLOT_FRAMES 4608u
-#define EMU_CORE1_LARGE_BLOCK_RING_BYTES 0x10000u
 #define EMU_CORE1_SCB_BASE 0xE0000000u
 #define EMU_CORE1_SCB_SIZE 0x100000u
 #define EMU_CORE1_PERIPH_BASE 0x40000000u
@@ -92,9 +91,8 @@
 #define EMU_RAMWR 0x2Cu
 #define EMU_PANEL_WIDTH 480
 #define EMU_PANEL_HEIGHT 222
-#define EMU_PANEL_PIXELS (EMU_PANEL_WIDTH * EMU_PANEL_HEIGHT)
+#define EMU_PANEL_MAX_PIXELS (480 * 320)
 #define EMU_FIRST_VISIBLE_ROW 49
-#define EMU_LAST_VISIBLE_ROW (EMU_FIRST_VISIBLE_ROW + EMU_PANEL_HEIGHT - 1)
 
 #define EMU_EXIT_TIME_LIMIT 1
 #define EMU_EXIT_SCHEDULED 2
@@ -141,8 +139,12 @@ typedef struct {
 
 struct EmuPanel {
     EmuCore0 *core0;
-    uint16_t frame[EMU_PANEL_PIXELS];
-    uint8_t painted[EMU_PANEL_PIXELS];
+    int32_t width;
+    int32_t height;
+    int32_t visible_col;
+    int32_t visible_row;
+    uint16_t frame[EMU_PANEL_MAX_PIXELS];
+    uint8_t painted[EMU_PANEL_MAX_PIXELS];
     uint64_t pixel_total;
     uint64_t out_of_range;
     int32_t col0;
@@ -245,6 +247,7 @@ struct EmuCore0 {
     uint32_t wdog_regs[1024];
     uint32_t gpio_regs[3][1024];
     uint8_t gpio_seen[3][2];
+    uint32_t gpio_input[3];
     EmuGpioCtx gpio_ctx[3];
     uint32_t grf_regs[1024];
     emu_gpio_write_cb_t gpio_write_cb;
@@ -303,6 +306,7 @@ typedef struct {
     uint32_t clock_count;
     uint32_t clock_mhz[16];
     double clock_us[16];
+    uint32_t large_block_ring_bytes;
 } EmuDecoderHeader;
 
 struct EmuDecoder {
@@ -604,21 +608,24 @@ static void core0_recompute_budget(EmuCore0 *c)
 
 static void panel_track_sweep(EmuPanel *p, const EmuWindow *w)
 {
-    int full_width = (w->c0 == 0 && w->c1 == EMU_PANEL_WIDTH - 1);
+    int32_t first_col = p->visible_col;
+    int32_t first_row = p->visible_row;
+    int32_t last_row = first_row + p->height - 1;
+    int full_width = (w->c0 == first_col && w->c1 == first_col + p->width - 1);
     if (full_width && w->r0 == p->sweep_next_row) {
         p->sweep_windows += 1;
         p->sweep_nonzero += w->nonzero;
         p->sweep_next_row = w->r1 + 1;
-    } else if (full_width && w->r0 == EMU_FIRST_VISIBLE_ROW) {
+    } else if (full_width && w->r0 == first_row) {
         p->sweep_windows = 1;
         p->sweep_nonzero = w->nonzero;
         p->sweep_next_row = w->r1 + 1;
     } else {
         p->sweep_windows = 0;
-        p->sweep_next_row = EMU_FIRST_VISIBLE_ROW;
+        p->sweep_next_row = first_row;
         return;
     }
-    if (p->sweep_next_row == EMU_LAST_VISIBLE_ROW + 1) {
+    if (p->sweep_next_row == last_row + 1) {
         if (p->sweep_count == p->sweep_cap) {
             uint32_t next_cap = p->sweep_cap ? p->sweep_cap * 2u : 32u;
             EmuSweep *buf = (EmuSweep *)realloc(p->sweeps, next_cap * sizeof(EmuSweep));
@@ -639,7 +646,7 @@ static void panel_track_sweep(EmuPanel *p, const EmuWindow *w)
         }
         p->sweep_windows = 0;
         p->sweep_nonzero = 0;
-        p->sweep_next_row = EMU_FIRST_VISIBLE_ROW;
+        p->sweep_next_row = first_row;
     }
 }
 
@@ -732,11 +739,11 @@ void emu_panel_pixel(EmuPanel *p, uint16_t value)
     }
     p->pixel_total++;
     if (width > 0) {
-        int64_t x = w->c0 + (p->position % width);
-        int64_t y = w->r0 + (p->position / width) - EMU_FIRST_VISIBLE_ROW;
+        int64_t x = w->c0 + (p->position % width) - p->visible_col;
+        int64_t y = w->r0 + (p->position / width) - p->visible_row;
         p->position++;
-        if (x >= 0 && x < EMU_PANEL_WIDTH && y >= 0 && y < EMU_PANEL_HEIGHT) {
-            int32_t idx = y * EMU_PANEL_WIDTH + x;
+        if (x >= 0 && x < p->width && y >= 0 && y < p->height) {
+            int32_t idx = (int32_t)y * p->width + (int32_t)x;
             p->frame[idx] = value;
             p->painted[idx] = 1u;
         } else {
@@ -788,15 +795,14 @@ void emu_panel_pixels(EmuPanel *p, const uint16_t *values, uint32_t len)
         if (count - done < span) {
             span = count - done;
         }
-        int64_t y = w->r0 + row - EMU_FIRST_VISIBLE_ROW;
-        int32_t x = w->c0 + col;
+        int64_t y = w->r0 + row - p->visible_row;
+        int32_t x = w->c0 + col - p->visible_col;
         int32_t first = x > 0 ? x : 0;
-        int32_t last =
-            (x + (int32_t)span < EMU_PANEL_WIDTH) ? (x + (int32_t)span) : EMU_PANEL_WIDTH;
-        if (y < 0 || y >= EMU_PANEL_HEIGHT || first >= last) {
+        int32_t last = (x + (int32_t)span < p->width) ? (x + (int32_t)span) : p->width;
+        if (y < 0 || y >= p->height || first >= last) {
             p->out_of_range += span;
         } else {
-            int32_t dst_start = y * EMU_PANEL_WIDTH + first;
+            int32_t dst_start = (int32_t)y * p->width + first;
             int32_t copy_len = last - first;
             memcpy(&p->frame[dst_start], &values[done + (uint32_t)(first - x)],
                    (size_t)copy_len * sizeof(uint16_t));
@@ -1095,7 +1101,7 @@ static void wdog_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, uint6
 
 static uint32_t external_pin_levels(const EmuCore0 *c, uint32_t port)
 {
-    uint32_t levels = 0u;
+    uint32_t levels = c->gpio_input[port];
     if (port == EMU_CHARGE_PORT) {
         levels |= c->h.charge_pin_low ? 0u : (1u << EMU_CHARGE_PIN);
         int64_t ms = core0_milliseconds(c);
@@ -1110,6 +1116,13 @@ static uint32_t external_pin_levels(const EmuCore0 *c, uint32_t port)
         levels |= (1u << EMU_BALANCED_PIN);
     }
     return levels;
+}
+
+void emu_core0_set_gpio_input(EmuCore0 *c, uint32_t port, uint32_t levels)
+{
+    if (port < 3u) {
+        c->gpio_input[port] = levels;
+    }
 }
 
 static uint64_t gpio_mmio_read(uc_engine *uc, uint64_t offset, unsigned size, void *ud)
@@ -1486,6 +1499,10 @@ EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_w
         return NULL;
     }
     c->panel->core0 = c;
+    c->panel->width = EMU_PANEL_WIDTH;
+    c->panel->height = EMU_PANEL_HEIGHT;
+    c->panel->visible_col = 0;
+    c->panel->visible_row = EMU_FIRST_VISIBLE_ROW;
     c->panel->active_window = -1;
     c->panel->sweep_next_row = EMU_FIRST_VISIBLE_ROW;
     uint32_t low_size = EMU_DATA_LOW_END - EMU_RAM_BASE;
@@ -1769,6 +1786,22 @@ uint32_t emu_generic_page_drain_touched(EmuGenericPage *gp, uint32_t *out_addrs,
     return count;
 }
 
+void emu_panel_configure(EmuPanel *p, int32_t width, int32_t height, int32_t visible_col,
+                         int32_t visible_row)
+{
+    if (p == NULL || width <= 0 || height <= 0 ||
+        (int64_t)width * (int64_t)height > EMU_PANEL_MAX_PIXELS) {
+        return;
+    }
+    p->width = width;
+    p->height = height;
+    p->visible_col = visible_col;
+    p->visible_row = visible_row;
+    p->sweep_windows = 0;
+    p->sweep_nonzero = 0;
+    p->sweep_next_row = visible_row;
+}
+
 uint16_t *emu_panel_frame_ptr(EmuPanel *p)
 {
     return p->frame;
@@ -1791,8 +1824,9 @@ uint64_t emu_panel_out_of_range(const EmuPanel *p)
 
 uint32_t emu_panel_painted_count(const EmuPanel *p)
 {
+    int32_t pixels = p->width * p->height;
     uint32_t total = 0u;
-    for (int i = 0; i < EMU_PANEL_PIXELS; i++) {
+    for (int32_t i = 0; i < pixels; i++) {
         total += p->painted[i];
     }
     return total;
@@ -1800,10 +1834,11 @@ uint32_t emu_panel_painted_count(const EmuPanel *p)
 
 uint32_t emu_panel_color_count(const EmuPanel *p)
 {
+    int32_t pixels = p->width * p->height;
     uint64_t seen[1024];
     memset(seen, 0, sizeof(seen));
     uint32_t count = 0u;
-    for (int i = 0; i < EMU_PANEL_PIXELS; i++) {
+    for (int32_t i = 0; i < pixels; i++) {
         uint16_t color = p->frame[i];
         uint64_t bit = 1ULL << (color & 63u);
         if ((seen[color >> 6] & bit) == 0ULL) {
@@ -2414,10 +2449,9 @@ void emu_decoder_publish(EmuDecoder *d)
 
 static uint32_t decoder_input_bytes(const EmuDecoder *d, const uint8_t *control)
 {
+    uint32_t limit = d->h.large_block_ring_bytes;
     int large = read_u32_le(control + EMU_CORE1_MAX_BLOCK_OFFSET) > EMU_CORE1_SLOT_FRAMES;
-    return large && d->h.ring_bytes > EMU_CORE1_LARGE_BLOCK_RING_BYTES
-               ? EMU_CORE1_LARGE_BLOCK_RING_BYTES
-               : d->h.ring_bytes;
+    return large && limit != 0 && d->h.ring_bytes > limit ? limit : d->h.ring_bytes;
 }
 
 void emu_decoder_copy_input(EmuDecoder *d)

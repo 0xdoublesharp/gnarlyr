@@ -28,7 +28,7 @@ static bool inside(Rect outer, Rect inner)
 
 static bool clear_of_the_sun(const SunsetScene *scene, Rect area, int margin)
 {
-    for (int y = area.y; y < area.y + area.height; y++) {
+    for (int y = area.y - margin; y < area.y + area.height + margin; y++) {
         int half = sunset_scene_half_width(scene, y);
         if (half < 0) {
             continue;
@@ -128,21 +128,30 @@ static void a_level_lights_segments_from_none_to_all(void)
     }
 }
 
-static void floor_lines_crowd_toward_the_horizon(void)
+static void check_floor_lines_crowd(const SunsetScene *scene)
 {
-    SunsetScene scene = scene_for(ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
-    Rect floor = sunset_scene_floor(&scene);
-    CHECK_EQUAL(scene.horizon, floor.y);
-    CHECK_EQUAL(scene.stage.y + scene.stage.height, floor.y + floor.height);
-    int previous = scene.horizon;
+    Rect floor = sunset_scene_floor(scene);
+    CHECK_EQUAL(scene->horizon, floor.y);
+    CHECK_EQUAL(scene->stage.y + scene->stage.height, floor.y + floor.height);
+    int previous = scene->horizon;
     int gap = 0;
     for (int line = 0; line < SUNSET_FLOOR_LINES; line++) {
-        int y = sunset_scene_floor_line(&scene, line);
+        int y = sunset_scene_floor_line(scene, line);
         CHECK(y > previous);
         CHECK(y - previous >= gap);
         CHECK(y < floor.y + floor.height);
         gap = y - previous;
         previous = y;
+    }
+}
+
+static void floor_lines_crowd_toward_the_horizon(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            SunsetScene scene = scene_for(orientation, size);
+            check_floor_lines_crowd(&scene);
+        }
     }
 }
 

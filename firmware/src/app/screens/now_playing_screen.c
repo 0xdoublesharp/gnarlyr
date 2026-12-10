@@ -42,7 +42,8 @@ enum {
 };
 
 enum {
-    SKIP_TOAST_CAPACITY = 32
+    SKIP_TOAST_CAPACITY = 32,
+    SCRUB_PREVIEW_STEP_MS = 100
 };
 
 static const char SEPARATOR[] = " \xC2\xB7 ";
@@ -68,6 +69,8 @@ const char *now_playing_codec_name(HalAudioCodec codec)
         return i18n_text(STR_CODEC_DSD);
     case HAL_AUDIO_CODEC_WMA:
         return i18n_text(STR_CODEC_WMA);
+    case HAL_AUDIO_CODEC_QOA:
+        return i18n_text(STR_CODEC_QOA);
     case HAL_AUDIO_CODEC_APE:
         return i18n_text(STR_CODEC_APE);
     case HAL_AUDIO_CODEC_OPUS:
@@ -391,6 +394,8 @@ static void load_track_cover(CoverCache *cache, uint16_t track)
                          (cache->full_state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));
 }
 
+static bool styled(const NowPlayingScreen *now_playing);
+
 static void update(void *context, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
@@ -404,7 +409,8 @@ static void update(void *context, uint32_t now_ms)
         now_playing->flip_prompted = true;
         now_playing->destination = now_playing->config.flip;
     }
-    if (now_playing->config.covers != NULL && now_playing->status.has_track) {
+    if (now_playing->config.covers != NULL && now_playing->status.has_track &&
+        !styled(now_playing)) {
         if (now_playing->album_index == LIBRARY_NONE) {
             load_track_cover(now_playing->config.covers, now_playing->text_track);
         } else {
@@ -436,8 +442,9 @@ static bool edge_to_edge(const NowPlayingScreen *now_playing)
 
 static bool styled(const NowPlayingScreen *now_playing)
 {
-    return settings_now_playing_uses_stage(style_of(now_playing)) &&
-           now_playing->config.cassette_draw != NULL;
+    return now_playing->config.cassette_draw != NULL &&
+           (now_playing->config.disc_view ||
+            settings_now_playing_uses_stage(style_of(now_playing)));
 }
 
 static bool staged(const NowPlayingScreen *now_playing)
@@ -572,22 +579,24 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
                 art.height == COVER_LARGE_SIZE && draw_large_cover(covers, canvas, art)) {
                 return;
             }
-            image_draw_cover_bicubic(canvas, cover, art);
+        }
+        if (now_playing->config.cover_draw != NULL) {
+            now_playing->config.cover_draw(canvas, cover, art, bleed);
             return;
         }
         Quad square = {art.x, art.width, art.y, art.height, art.y, art.height};
-        void (*draw_art)(Canvas *, Image, Quad, QuadLight) =
-            art.width > COVER_FULL_SIZE ? image_draw_quad_smooth : image_draw_quad_lit;
-        draw_art(canvas, cover, square, (QuadLight){COLOR_LIGHT_FULL, COLOR_LIGHT_FULL});
+        image_draw_quad(canvas, cover, square);
         return;
     }
     canvas_fill_rect(canvas, art, theme->colors.backdrop_top);
-    Rect tape = {art.x + (art.width - CASSETTE_WIDTH) / 2,
-                 art.y + (art.height - CASSETTE_HEIGHT) / 2, CASSETTE_WIDTH, CASSETTE_HEIGHT};
+    int width = art.width < CASSETTE_WIDTH ? art.width : CASSETTE_WIDTH;
+    int height = CASSETTE_HEIGHT * width / CASSETTE_WIDTH;
+    Rect tape = {art.x + (art.width - width) / 2, art.y + (art.height - height) / 2, width, height};
     watch_position(now_playing, MARQUEE_BAND_TAPE, tape);
-    cassette_art_draw(canvas, tape, theme,
-                      (CassetteTape){shown_position(now_playing), now_playing->status.duration_ms,
-                                     FIRMWARE_SHORT_NAME});
+    const char *label = width == CASSETTE_WIDTH ? FIRMWARE_SHORT_NAME : "";
+    cassette_art_draw(
+        canvas, tape, theme,
+        (CassetteTape){shown_position(now_playing), now_playing->status.duration_ms, label});
 }
 
 typedef struct ColumnFlow {
@@ -599,21 +608,16 @@ typedef struct ColumnFlow {
 static void draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, Label label,
                            TextStyle style)
 {
-    int width = text_width(style.font, label.text);
-    if (width <= label.area.width) {
-        label_draw(canvas, style, label);
-        return;
-    }
-    MarqueeTiming timing = now_playing->config.theme->marquee;
-    uint32_t elapsed = now_playing->now_ms - now_playing->text_changed_ms;
-    int offset = marquee_offset_in(timing, width, label.area, elapsed);
-    label_draw_scrolling(canvas, style, label, (Marquee){.offset = offset, .gap = timing.gap_px});
+    label_draw_marquee(canvas, style, label, &now_playing->config.theme->marquee,
+                       now_playing->now_ms - now_playing->text_changed_ms, 0, 0);
 }
 
 static void flow_skip(ColumnFlow *flow, int height)
 {
-    flow->area.y += height + LINE_GAP;
-    flow->area.height -= height + LINE_GAP;
+    const Theme *theme = flow->screen->config.theme;
+    int gap = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1 : LINE_GAP;
+    flow->area.y += height + gap;
+    flow->area.height -= height + gap;
 }
 
 static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int lines)
@@ -622,11 +626,9 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
     if (text[0] == '\0') {
         return;
     }
-    bool still = styled(flow->screen);
     int count = lines > 1 ? label_wrap_count(style.font, text, flow->area.width) : 1;
-    int shown = count < lines ? count : lines;
-    bool wrap = count > 1 && (count <= lines || still);
-    Label label = {{flow->area.x, flow->area.y, flow->area.width, wrap ? line * shown : line},
+    bool wrap = count > 1 && count <= lines;
+    Label label = {{flow->area.x, flow->area.y, flow->area.width, wrap ? line * count : line},
                    text};
     if (label.area.height > flow->area.height) {
         flow->area.height = -1;
@@ -634,7 +636,7 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
     }
     if (wrap) {
         label_draw_paragraph(flow->canvas, style, label);
-    } else if (still) {
+    } else if (previewing(flow->screen)) {
         label_draw(flow->canvas, style, label);
     } else {
         draw_scrolling(flow->screen, flow->canvas, label, style);
@@ -677,6 +679,11 @@ static void draw_format(ColumnFlow *flow)
         return;
     }
     now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_STREAM);
+    if (text_width(style.font, text) > flow->area.width) {
+        HalAudioFormat format = now_playing->status.format;
+        flow_text(flow, style, now_playing_codec_name(format.codec), 1);
+        now_playing_stream_text(format, text, sizeof text);
+    }
     flow_text(flow, style, text, 1);
     now_playing_format_text(&now_playing->status, text, sizeof text, NOW_PLAYING_FORMAT_BITRATE);
     flow_text(flow, style, text, 1);
@@ -684,6 +691,10 @@ static void draw_format(ColumnFlow *flow)
 
 static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rect column)
 {
+    if (BOARD_COMPACT_DISPLAY && styled(now_playing) && !staged(now_playing) &&
+        !theme_is_portrait(now_playing->config.theme)) {
+        return;
+    }
     ColumnFlow flow = {now_playing, canvas, column};
     draw_names(&flow);
     if (!now_playing->screen.full_screen || edge_to_edge(now_playing)) {
@@ -760,7 +771,7 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     bool volume = !preview && showing(now_playing, NOW_PLAYING_FEEDBACK_VOLUME);
     if (preview) {
         right = i18n_text(STR_SCRUB_PREVIEW);
-        marquee_watch(MARQUEE_STEP_MS);
+        marquee_watch(SCRUB_PREVIEW_STEP_MS);
     } else if (volume) {
         left = i18n_text(STR_VOLUME);
         StringBuilder level = string_builder_make(remaining, sizeof remaining);
@@ -829,10 +840,6 @@ static void status_text(const NowPlayingScreen *now_playing, char *buffer, size_
     }
 }
 
-static const FooterHint LYRICS_HINT[] = {{FOOTER_KEY_HOLD_MENU, STR_HINT_SHOW_LYRICS}};
-static const FooterHints LYRICS_CUE = {
-    .items = LYRICS_HINT, .count = 1, .align = FOOTER_ALIGN_START};
-
 static bool lyrics_cued(const NowPlayingScreen *now_playing)
 {
     return now_playing->config.lyrics != NULL &&
@@ -842,13 +849,31 @@ static bool lyrics_cued(const NowPlayingScreen *now_playing)
                  BUTTON_ACTION_DEFAULT));
 }
 
+static void draw_lyrics_cue(Canvas *canvas, const Theme *theme, Rect area)
+{
+    const Font *font = theme->fonts.small;
+    int width = text_width(font, footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) +
+                2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
+    StringId verb = text_width(font, i18n_text(STR_HINT_SHOW_LYRICS)) <= area.width - width
+                        ? STR_HINT_SHOW_LYRICS
+                        : STR_LYRICS;
+    if (theme_is_portrait(theme) && width + text_width(font, i18n_text(verb)) > area.width) {
+        area.x = FOOTER_CHIP_PADDING / 2;
+        area.width = theme->metrics.screen_width - 2 * area.x;
+    }
+    FooterHint hint = {FOOTER_KEY_HOLD_MENU, (uint16_t)verb};
+    footer_hints_draw_inline(
+        canvas, theme, area,
+        (FooterHints){.items = &hint, .count = 1, .align = FOOTER_ALIGN_START});
+}
+
 static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect area)
 {
     const Theme *theme = now_playing->config.theme;
     char modes[STATUS_CAPACITY];
     status_text(now_playing, modes, sizeof modes);
     if (modes[0] == '\0' && lyrics_cued(now_playing)) {
-        footer_hints_draw_inline(canvas, theme, area, LYRICS_CUE);
+        draw_lyrics_cue(canvas, theme, area);
         return;
     }
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
@@ -904,6 +929,26 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
     draw_cue(now_playing, canvas, frame.cue);
 }
 
+static void draw_cassette_caption(const NowPlayingScreen *now_playing, Canvas *canvas)
+{
+    const Theme *theme = now_playing->config.theme;
+    int padding = theme->metrics.padding;
+    Rect area = {padding, 1, theme->metrics.screen_width - 2 * padding, 26};
+    if (!touches(canvas, area)) {
+        return;
+    }
+    char name[NOW_PLAYING_TEXT_CAPACITY * 2 + sizeof SEPARATOR];
+    StringBuilder builder = string_builder_make(name, sizeof name);
+    join(&builder, now_playing->title);
+    join(&builder, now_playing->artist);
+    TextStyle style = {theme->fonts.small, theme->colors.text, false};
+    if (previewing(now_playing)) {
+        label_draw(canvas, style, (Label){area, name});
+    } else {
+        draw_scrolling(now_playing, canvas, (Label){area, name}, style);
+    }
+}
+
 static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
 {
     int wide = theme->metrics.screen_width;
@@ -934,11 +979,14 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = now_playing->config.theme;
     Rect content = theme_content_area(theme);
     bool full = now_playing->screen.full_screen;
-    bool bleed = edge_to_edge(now_playing);
+    bool bleed = !now_playing->config.disc_view && edge_to_edge(now_playing);
     if (full) {
         canvas_clear(canvas, theme->colors.background);
     }
-    bool artwork = !bleed && theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
+    bool packed =
+        full && !bleed && now_playing->status.has_track && cassette_now_playing_has_art(theme);
+    bool artwork =
+        !packed && !bleed && theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
     if (!artwork && !full) {
         canvas_fill_rect(canvas, content, theme->colors.background);
     }
@@ -951,6 +999,10 @@ static void draw(void *context, Canvas *canvas)
                      full ? (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height}
                           : content,
                      i18n_text(STR_NOTHING_PLAYING));
+        return;
+    }
+    if (now_playing->config.disc_view) {
+        now_playing->config.cassette_draw(now_playing, canvas);
         return;
     }
     NowPlayingFrame frame = bleed ? edge_to_edge_frame(theme)
@@ -975,14 +1027,16 @@ static void draw(void *context, Canvas *canvas)
     if (lift > 0) {
         draw_title(theme, canvas, lift);
     }
-    if (touches(canvas, frame.column)) {
+    if (packed && cassette_now_playing_has_art(theme)) {
+        draw_cassette_caption(now_playing, canvas);
+    } else if (touches(canvas, frame.column)) {
         draw_column(now_playing, canvas, frame.column);
     }
     draw_badge(now_playing, canvas, frame.art);
     draw_transport(now_playing, canvas, frame);
 }
 
-static void attach(NowPlayingScreen *now_playing)
+void now_playing_screen_bind(NowPlayingScreen *now_playing)
 {
     now_playing->screen.enter = enter;
     now_playing->screen.handle_key = handle_key;
@@ -990,20 +1044,15 @@ static void attach(NowPlayingScreen *now_playing)
     now_playing->screen.draw = draw;
     now_playing->screen.untitled_header = false;
     now_playing->screen.full_screen =
-        edge_to_edge(now_playing) || (style_of(now_playing) == NOW_PLAYING_CASSETTE &&
-                                      now_playing->config.cassette_draw != NULL &&
-                                      !theme_is_portrait(now_playing->config.theme));
+        !now_playing->config.disc_view &&
+        (edge_to_edge(now_playing) ||
+         (!BOARD_COMPACT_DISPLAY && style_of(now_playing) == NOW_PLAYING_CASSETTE &&
+          now_playing->config.cassette_draw != NULL &&
+          !theme_is_portrait(now_playing->config.theme)));
 }
 
 void now_playing_screen_attach(NowPlayingScreen *now_playing)
 {
-    attach(now_playing);
+    now_playing_screen_bind(now_playing);
     now_playing->screen.handle_key = handle_app_key;
-}
-
-Screen *now_playing_screen_init(NowPlayingScreen *now_playing, NowPlayingConfig config)
-{
-    now_playing_screen_setup(now_playing, config);
-    attach(now_playing);
-    return &now_playing->screen;
 }

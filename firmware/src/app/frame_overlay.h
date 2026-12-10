@@ -23,7 +23,7 @@ Rect frame_overlay_area(const Theme *theme);
 Color frame_overlay_background(void);
 void frame_overlay_format(FrameBreakdown breakdown, char *text, size_t capacity);
 void frame_overlay_format_parts(const uint32_t *parts_us, char *text, size_t capacity);
-void frame_overlay_format_audio(HalAudioStats stats, char *text, size_t capacity);
-void frame_overlay_format_block_times(HalAudioStats stats, char *text, size_t capacity);
+void frame_overlay_format_audio(const HalAudioStats *stats, char *text, size_t capacity);
+void frame_overlay_format_block_times(const HalAudioStats *stats, char *text, size_t capacity);
 void frame_overlay_draw(Canvas *canvas, const Theme *theme, FrameBreakdown breakdown,
-                        HalAudioStats stats);
+                        const HalAudioStats *stats);

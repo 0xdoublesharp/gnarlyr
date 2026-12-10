@@ -28,6 +28,8 @@ const ExtensionModuleEntry EXTENSION_MODULE_ENTRY = {
     .theme_draw = theme_art_module_draw,
     .clock_set = hal_clock_set_wall,
     .clock_restore = hal_clock_restore_wall,
+    .listening_log_append = listening_log_append,
+    .listening_log_note = listening_log_note,
 #ifdef ECHO_DEVICE_MODULE
     .forget_time_file = board_wall_time_delete_file,
     .rtc_set = hal_system_rtc_set,

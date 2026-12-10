@@ -130,7 +130,7 @@ DAC_PROMPT_KEYS = (KEY_NEXT, KEY_NEXT, KEY_NEXT, KEY_PLAY)
 DAC_MENU_HEADPHONES_ROW = 0
 DAC_MENU_GAIN_ROW = 1
 DAC_MENU_VOLUME_ROW = 3
-DAC_MENU_COMPUTER_ROW = 4
+DAC_MENU_COMPUTER_ROW = 5
 LEAVE_HOLD_MS = 1200
 LEAVE_FORCE_HOLD_MS = 4500
 LEAVE_GRACE_MS = 2000
@@ -399,7 +399,7 @@ class EchoImageHarness(unittest.TestCase):
 
     def call_firmware(self, machine, name, value=0):
         from echo_emulator.machine import TRAMPOLINE
-        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
+        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
 
         returned = TRAMPOLINE + 0x904
         if returned not in machine.entries:
@@ -408,6 +408,7 @@ class EchoImageHarness(unittest.TestCase):
         try:
             machine.uc.reg_write(UC_ARM_REG_R0, value)
             machine.uc.reg_write(UC_ARM_REG_LR, returned | 1)
+            machine.uc.reg_write(UC_ARM_REG_PRIMASK, 0)
             machine.uc.reg_write(UC_ARM_REG_PC, machine.symbols[name] | 1)
             self.assertEqual("returned", machine.run(until_ms=machine.milliseconds() + 3000))
             return machine.reg(UC_ARM_REG_R0)

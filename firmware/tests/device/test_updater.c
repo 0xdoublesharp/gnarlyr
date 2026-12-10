@@ -74,7 +74,7 @@ static uint8_t *valid_image(uint8_t seed)
     }
     put_le32(image + 0x1F4, FW_SIZE);
     memset(image + 0x10, 0, 8);
-    memcpy(image + 0x10, FIRMWARE_ID, sizeof FIRMWARE_ID - 1);
+    memcpy(image + 0x10, FIRMWARE_IMAGE_ID, sizeof FIRMWARE_IMAGE_ID - 1);
     memcpy(image + 0x1F8, "RKnanoFW", 8);
     put_le32(image + 0x80, PAYLOAD_END);
     for (uint32_t index = CODE_OFFSET; index < PAYLOAD_END; index++) {

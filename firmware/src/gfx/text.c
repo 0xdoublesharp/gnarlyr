@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
 #include "core/utf8.h"
 
 enum {
@@ -129,8 +130,8 @@ static bool is_thai_tone(uint32_t codepoint)
     return codepoint - 0x0E48u <= 4u;
 }
 
-__attribute__((noinline)) static void adjust_mark(const Font *font, const Glyph *glyph, Point *at,
-                                                  MarkState *state)
+CORE_COLD __attribute__((noinline)) static void adjust_mark(const Font *font, const Glyph *glyph,
+                                                            Point *at, MarkState *state)
 {
     int ascent = font->ascent;
     bool should_lift = false;
@@ -244,8 +245,8 @@ static uint8_t smoothed_level(const uint8_t *bitmap, const Glyph *glyph, int sou
     return (uint8_t)(sharpened < 0 ? 0 : sharpened > FULL_LEVEL ? FULL_LEVEL : sharpened);
 }
 
-void text_draw_glyph_scaled(Canvas *canvas, TextStyle style, Rect box, uint32_t codepoint,
-                            int scale)
+CORE_COLD void text_draw_glyph_scaled(Canvas *canvas, TextStyle style, Rect box, uint32_t codepoint,
+                                      int scale)
 {
     const Glyph *glyph = font_find_glyph(style.font, codepoint);
     if (glyph == NULL || scale < 1) {

@@ -1,5 +1,7 @@
 #include "device/sd_card.h"
 
+#include <stddef.h>
+
 #include "device/mmc_clock.h"
 
 #define VOLTAGE_WINDOW 0x00FF8000u
@@ -189,7 +191,8 @@ static bool switch_high_speed(const SdHost *host, const SdCard *card)
     uint32_t status[16];
     const uint8_t *bytes = (const uint8_t *)status;
     uint32_t response;
-    return host->switch_status(host->context, SD_CHECK_HIGH_SPEED, status) &&
+    return host->switch_status != NULL &&
+           host->switch_status(host->context, SD_CHECK_HIGH_SPEED, status) &&
            high_speed_status(bytes) &&
            host->switch_status(host->context, SD_SWITCH_HIGH_SPEED, status) &&
            high_speed_status(bytes) &&

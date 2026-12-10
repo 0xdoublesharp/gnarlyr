@@ -187,6 +187,50 @@ bool hal_file_write(const char *path, const void *bytes, uint32_t length)
     return written && replace_file(temporary, resolved);
 }
 
+static bool write_source(FILE *file, uint32_t size, const FileSource *source)
+{
+    uint8_t bytes[512];
+    while (size != 0) {
+        uint32_t count = size < sizeof bytes ? size : sizeof bytes;
+        if (!source->read(source->context, bytes, count) ||
+            fwrite(bytes, 1, count, file) != count) {
+            return false;
+        }
+        size -= count;
+    }
+    return true;
+}
+
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    char resolved[PATH_CAPACITY];
+    char temporary[PATH_CAPACITY];
+    struct stat existing;
+    if (size == 0 || !sim_storage_host_path(path, resolved, sizeof resolved)) {
+        return HAL_RESERVE_FAILED;
+    }
+    if (stat(resolved, &existing) == 0) {
+        return HAL_RESERVE_EXISTS;
+    }
+    int count = snprintf(temporary, sizeof temporary, "%s.tmp", resolved);
+    if (count <= 0 || (size_t)count >= sizeof temporary) {
+        return HAL_RESERVE_FAILED;
+    }
+    FILE *file = fopen(temporary, "wbx");
+    if (file == NULL) {
+        return HAL_RESERVE_FAILED;
+    }
+    bool written = write_source(file, size, source);
+    written = fclose(file) == 0 && written;
+#if defined(_WIN32)
+    bool published = written && rename(temporary, resolved) == 0;
+#else
+    bool published = written && link(temporary, resolved) == 0;
+#endif
+    (void)remove(temporary);
+    return published ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
 {
     char resolved[PATH_CAPACITY];

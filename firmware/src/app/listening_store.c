@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -61,7 +62,7 @@ static bool note_boot(ListeningStore *store)
     return !boot->pending;
 }
 
-void listening_store_load(ListeningStore *store, const Library *library)
+CORE_COLD void listening_store_load(ListeningStore *store, const Library *library)
 {
     *store = (ListeningStore){.library = library, .boot = store->boot};
     StoreFile file =
@@ -86,7 +87,7 @@ static bool reload_pending(ListeningStore *store)
     return store->log.root.next == store->pending_sequence || !store->waiting;
 }
 
-static void save_pending(ListeningStore *store, uint32_t now_ms)
+CORE_COLD static void save_pending(ListeningStore *store, uint32_t now_ms)
 {
     if (!store->waiting || (int32_t)(now_ms - store->retry_ms) < 0) {
         return;

@@ -11,6 +11,8 @@ class Identity:
     short_name: str
     usb_name: str
     usb_dac_name: str
+    volume_label: str
+    stock_volume_label: str
     manufacturer: str
     id: str
     version: str
@@ -18,6 +20,13 @@ class Identity:
     update_file: str
     playlist_start_directive: str
     former_ids: tuple
+    mini: dict | None = None
+    mini_8gb: dict | None = None
+    fosi_neo: dict | None = None
+
+    def board_profiles(self):
+        return tuple(profile for profile in (self.mini, self.mini_8gb, self.fosi_neo)
+                     if profile is not None)
 
 
 def parse(text):

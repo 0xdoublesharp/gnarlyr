@@ -9,6 +9,7 @@ typedef struct QuickSettingsConfig {
     const Theme *theme;
     Screen *lyrics;
     Screen *up_next;
+    BluetoothLink *bluetooth;
 } QuickSettingsConfig;
 
 typedef struct QuickSettingsScreen {

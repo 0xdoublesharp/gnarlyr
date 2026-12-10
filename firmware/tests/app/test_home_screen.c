@@ -128,9 +128,9 @@ static void the_default_home_shows_playback_destinations_only_with_a_track(void)
     CHECK(home_row_is(0, MUSIC));
 }
 
-static void selected_now_playing_fits_one_row_in_large_portrait(void)
+static void selected_now_playing_stays_readable_in_large_portrait(void)
 {
-    static Color pixels[222 * 480];
+    static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
     settings.settings = settings_defaults();
     build();
     default_theme_set_orientation(&styled, ORIENTATION_PORTRAIT);
@@ -142,10 +142,13 @@ static void selected_now_playing_fits_one_row_in_large_portrait(void)
     home->screen.enter(home, START_MS);
     list_view_select(&home->list, 0, START_MS);
     CHECK(selected_home_item_is(NOW_PLAYING));
-    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 222, 480});
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, styled.metrics.screen_width, styled.metrics.screen_height});
     marquee_watch_start();
     home->screen.draw(home, &canvas);
-    CHECK_EQUAL(LIST_LINES_ONE, home->list.lines);
+    if (!BOARD_COMPACT_DISPLAY) {
+        CHECK_EQUAL(LIST_LINES_ONE, home->list.lines);
+    }
     CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
     screen_snapshot_write(&canvas, "home-large-portrait", 0);
 }
@@ -193,6 +196,46 @@ static void scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still(void)
                                    (size_t)home->config.panel.width * sizeof(Color)) == 0;
     }
     CHECK(artwork_is_still);
+}
+
+static void portrait_home_cover_stays_below_the_menu(void)
+{
+    static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    Color cover_color = COLOR_RGB(240, 32, 128);
+    settings.settings = settings_defaults();
+    build();
+    default_theme_set_orientation(&styled, ORIENTATION_PORTRAIT);
+    MenuScreen *home = &screens.home;
+    home->config.theme = &styled;
+    home->list.theme = &styled;
+    screens.home_art.theme = &styled;
+    home->config.panel.draw = home_art_draw;
+    player.has_track = true;
+    covers.full_state = COVER_LOADED;
+    covers.full_album = screens.home_art.album;
+    screens.home_art.has_album = true;
+    for (int index = 0; index < COVER_FULL_PIXELS; index++) {
+        covers.full[index] = cover_color;
+    }
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, styled.metrics.screen_width, styled.metrics.screen_height});
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        default_theme_set_text_size(&styled, (TextSize)size);
+        home->screen.enter(home, START_MS);
+        home->screen.draw(home, &canvas);
+        int panel_start = styled.metrics.header_height +
+                          home->list.visible_rows * list_view_row_height(&home->list);
+        int cover_pixels = 0;
+        int x = canvas.bounds.width / 2;
+        for (int y = 0; y < canvas.bounds.height; y++) {
+            if (canvas_pixel_at(&canvas, x, y) == cover_color) {
+                CHECK(y >= panel_start);
+                cover_pixels++;
+            }
+        }
+        CHECK(cover_pixels >= 32);
+    }
+    covers.full_state = COVER_EMPTY;
 }
 
 static void now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen(void)
@@ -254,7 +297,7 @@ static void the_editor_omits_now_playing_and_marks_the_default_hidden_items(void
 {
     settings.settings = settings_defaults();
     build();
-    HomeEditor *editor = &screens.modules.settings.home_editor;
+    HomeEditor *editor = &screens.modules.settings.settings.home_editor;
     Screen *screen = home_editor_init(editor, (HomeEditorConfig){.settings = &settings.settings,
                                                                  .items = APP_HOME_ITEMS,
                                                                  .theme = &BOARD_THEME});
@@ -567,8 +610,9 @@ static void a_failed_reorder_leaves_the_editor_and_home_on_the_saved_order(void)
     build();
     CHECK(settings_store_save(&settings));
     CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
-    HomeEditor *editor = &screens.modules.settings.home_editor;
-    Screen *screen = &editor->screen;
+    MenuItem item = screens.modules.settings.settings.items[SETTINGS_HOME_ITEM];
+    Screen *screen = item.select(item.context).target;
+    HomeEditor *editor = screen->context;
     screen->enter(editor, START_MS);
     list_view_select(&editor->list, HOME_EDITOR_ITEM_COUNT - 1, START_MS);
     CHECK_EQUAL(SETTINGS, editor->order[editor->list.selected]);
@@ -697,6 +741,34 @@ static void missing_cover_storage_does_not_walk_every_album(void)
     CHECK(fixture.memory.reads - before <= 8);
 }
 
+static void long_home_art_caption_scrolls_when_needed(void)
+{
+    static Color first[480 * 222];
+    static Color later[480 * 222];
+    settings.settings = settings_defaults();
+    build();
+    HomeArt *art = &screens.home_art;
+    art->has_album = true;
+    art->metadata_known = true;
+    strcpy(art->title, "A Very Long Song Title For The Home Screen Art Panel Caption");
+    strcpy(art->artist, "Short Artist");
+    Rect area = {styled.metrics.screen_width - BOARD_LAYOUT.home_art_width,
+                 styled.metrics.header_height, BOARD_LAYOUT.home_art_width,
+                 styled.metrics.screen_height - styled.metrics.header_height};
+    Canvas canvas_a =
+        canvas_make(first, (Rect){0, 0, styled.metrics.screen_width, styled.metrics.screen_height});
+    Canvas canvas_b =
+        canvas_make(later, (Rect){0, 0, styled.metrics.screen_width, styled.metrics.screen_height});
+    home_art_update(art, 1000);
+    marquee_watch_start();
+    home_art_draw(art, &canvas_a, area);
+    CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
+    CHECK(!rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)));
+    home_art_update(art, 3500);
+    home_art_draw(art, &canvas_b, area);
+    CHECK(memcmp(first, later, sizeof first) != 0);
+}
+
 static void long_home_art_title_wraps_to_two_lines_above_artist(void)
 {
     static FixtureLibrary fixture;
@@ -740,8 +812,10 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_default_home_shows_playback_destinations_only_with_a_track),
-        TEST_CASE(selected_now_playing_fits_one_row_in_large_portrait),
+        TEST_CASE(selected_now_playing_stays_readable_in_large_portrait),
+        TEST_CASE(portrait_home_cover_stays_below_the_menu),
         TEST_CASE(scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still),
+        TEST_CASE(long_home_art_caption_scrolls_when_needed),
         TEST_CASE(now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen),
         TEST_CASE(spoken_shelves_are_reachable_from_music_when_present),
         TEST_CASE(music_opens_on_albums_and_places_search_after_tags),

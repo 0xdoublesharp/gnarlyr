@@ -1,6 +1,6 @@
 # Gnarlyr
 
-Gnarlyr is firmware for the full-size Snowsky (FiiO) Echo player (480×222). It started from the Podium 4.5.9 source archive, which is a fork of EchoPod, the Echo Mini firmware (`UPSTREAM.md`, `CREDITS.md`). The same portable C app runs in a desktop simulator and on the player. The Echo is the only board.
+Gnarlyr is firmware for the full-size Snowsky (FiiO) Echo player (480×222). It started from the Podium 4.5.9 source archive, which is a fork of EchoPod, the Echo Mini firmware (`UPSTREAM.md`, `CREDITS.md`). The same portable C app runs in the desktop simulator and the experimental Echo Mini board profiles. See `docs/echo-mini-512.md` and `docs/echo-mini-unicorn.md`.
 
 Gnarlyr 1.0.0 is not released. The repository and device rules are in `../AGENTS.md`.
 
@@ -43,6 +43,9 @@ python3 tools/firmware.py sim --card /path/to/music
 | `dev` | Host build of the simulator and tests, under UndefinedBehaviorSanitizer |
 | `device` | Cross-compiled `build/device/GNARLYR.IMG` with the developer rows in Settings → About |
 | `release` | `build/release/GNARLYR.IMG` with the short About menu |
+| `mini-512-dev` | Host tests and Mini-resolution simulator |
+| `mini-512-device`, `mini-512-release` | Experimental 512 MB Mini developer and release-format images |
+| `mini-8gb-device` | Experimental 8 GB eMMC Mini image for Unicorn |
 
 `sccache` is used automatically when it is on PATH, with its shared cache at `/Volumes/Scratch/sccache`; set `ECHO_COMPILER_CACHE=0` to opt out. Host test executables are registered by area in `tests/registration/*.cmake`.
 

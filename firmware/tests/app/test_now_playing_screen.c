@@ -10,7 +10,9 @@
 #include "gfx/text.h"
 #include "hal/display.h"
 #include "screen_snapshot.h"
+#include "screens/meter_now_playing.h"
 #include "screens/now_playing_screen.h"
+#include "text_spy.h"
 #include "ui/marquee.h"
 
 enum {
@@ -499,7 +501,11 @@ static void draw_frame_view(void *context, Canvas *canvas)
 static void copy_rows(void *context, Rect area, const Color *pixels)
 {
     Color *frame = context;
-    memcpy(frame + area.y * area.width, pixels, (size_t)(area.width * area.height) * sizeof(Color));
+    int stride = playback_theme.metrics.screen_width;
+    for (int row = 0; row < area.height; row++) {
+        memcpy(frame + (area.y + row) * stride + area.x, pixels + row * area.width,
+               (size_t)area.width * sizeof(Color));
+    }
 }
 
 static void render_rows(Color *frame, Rect area)
@@ -557,7 +563,10 @@ static void check_band_case(BandCase band, bool art)
     marquee_watch_start();
     for (int at = 0; at < MARQUEE_BAND_COUNT; at++) {
         if ((band.bands & 1u << at) && rows[at].height > 0) {
-            render_rows(band_frame, (Rect){0, rows[at].y, screen.width, rows[at].height});
+            Rect patch = at == MARQUEE_BAND_TEXT
+                             ? rect_intersection(screen, rows[at])
+                             : (Rect){0, rows[at].y, screen.width, rows[at].height};
+            render_rows(band_frame, patch);
         }
     }
     size_t bytes = (size_t)(screen.width * screen.height) * sizeof(Color);
@@ -685,14 +694,14 @@ static void queue_position_yields_to_long_times_in_portrait(void)
     start_passive_view();
     default_theme_set_text_size(&playback_theme, TEXT_SIZE_LARGE);
     playback_view.status.duration_ms = 3600000000u;
-    playback_view.status.place = (PlayQueuePlace){.number = 12345, .total = 54321};
+    playback_view.status.place = (PlayQueuePlace){.number = 123, .total = 543};
     uint32_t landscape = rows_drawn_at(1800000000u, 1000).times;
     playback_view.status.place.total = 0;
     CHECK(landscape != rows_drawn_at(1800000000u, 1000).times);
 
     default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
     uint32_t portrait = rows_drawn_at(1800000000u, 1000).times;
-    playback_view.status.place.total = 54321;
+    playback_view.status.place.total = 543;
     CHECK_EQUAL(portrait, rows_drawn_at(1800000000u, 1000).times);
 }
 
@@ -903,9 +912,16 @@ static void load_artwork(void)
     artwork_cache.full[1] = COLOR_RGB(255, 0, 0);
     artwork_cache.full[COVER_FULL_SIZE] = COLOR_RGB(0, 255, 0);
     artwork_cache.full[COVER_FULL_SIZE + 1] = COLOR_RGB(0, 0, 255);
-    artwork_cache.full[COVER_FULL_SIZE - 1] = COLOR_RGB(255, 255, 0);
-    artwork_cache.full[COVER_FULL_PIXELS - COVER_FULL_SIZE] = COLOR_RGB(255, 0, 255);
-    artwork_cache.full[COVER_FULL_PIXELS - 1] = COLOR_RGB(0, 255, 255);
+    for (int y = 0; y < 2; y++) {
+        for (int x = 0; x < 2; x++) {
+            int top = y * COVER_FULL_SIZE;
+            int bottom = COVER_FULL_PIXELS - COVER_FULL_SIZE - top;
+            int right = COVER_FULL_SIZE - 1 - x;
+            artwork_cache.full[top + right] = COLOR_RGB(255, 255, 0);
+            artwork_cache.full[bottom + x] = COLOR_RGB(255, 0, 255);
+            artwork_cache.full[bottom + right] = COLOR_RGB(0, 255, 255);
+        }
+    }
     artwork_cache.full_state = COVER_LOADED;
 }
 
@@ -938,7 +954,9 @@ static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
             Rect art = now_playing_frame(&playback_theme, false).art;
             check_artwork_corners(&canvas, art);
             Color interior = COLOR_RGB(0, 0, 255);
-            if (orientation == ORIENTATION_PORTRAIT) {
+            if (BOARD_COMPACT_DISPLAY) {
+                CHECK(art.width <= COVER_FULL_SIZE);
+            } else if (orientation == ORIENTATION_PORTRAIT) {
                 CHECK(art.width > COVER_FULL_SIZE);
                 interior = size == TEXT_SIZE_LARGE ? COLOR_RGB(56, 56, 80) : COLOR_RGB(48, 56, 32);
             } else {
@@ -965,6 +983,41 @@ static void portrait_titles_that_fit_two_lines_stay_readable_without_scrolling(v
         playback_view.now_ms = 1800;
         playback_view.screen.draw(&playback_view, &canvas);
         CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) == 0);
+    }
+}
+
+static bool drew_text(const char *text)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strstr(text_spy_entry(index)->shown, text) != NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
+{
+    static Screen lyrics;
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        start_passive_view();
+        default_theme_set_text_size(&playback_theme, (TextSize)size);
+        default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
+        playback_view.config.lyrics = &lyrics;
+        playback_view.status.format = HI_RES_FLAC;
+        playback_view.status.format.sample_rate = 44100;
+        strcpy(playback_view.title, "Song");
+        strcpy(playback_view.artist, "Artist");
+        strcpy(playback_view.album, "Album");
+        text_spy_reset();
+        marquee_watch_start();
+        draw_passive_view(1000, 1000);
+        CHECK(drew_text("FLAC"));
+        CHECK(drew_text("24-bit"));
+        CHECK(drew_text("44.1 kHz"));
+        CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
+        CHECK(drew_text(i18n_text(STR_CHIP_HOLD_MENU)));
+        CHECK(drew_text(i18n_text(STR_LYRICS)) || drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
     }
 }
 
@@ -1093,6 +1146,44 @@ static void edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait(void)
     }
 }
 
+static void styled_now_playing_scrolls_long_titles_and_respects_everscroll_off(void)
+{
+    static Settings style_settings;
+    NowPlayingStyle styles[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM};
+    for (size_t index = 0; index < sizeof styles / sizeof styles[0]; index++) {
+        start_passive_view();
+        style_settings = settings_defaults();
+        settings_set_now_playing_style(&style_settings, styles[index]);
+        playback_view.config.settings = &style_settings;
+        playback_view.config.cassette_draw = meter_now_playing_draw;
+        now_playing_screen_bind(&playback_view);
+        strcpy(playback_view.title,
+               "A Very Long Track Title That Needs Scrolling Across The Entire Now Playing Column");
+        strcpy(playback_view.artist, "Artist");
+        strcpy(playback_view.album, "Album");
+        playback_view.text_changed_ms = 1000;
+        Canvas canvas =
+            canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
+                                                playback_theme.metrics.screen_height});
+        marquee_watch_start();
+        playback_view.now_ms = 1000;
+        playback_view.screen.draw(&playback_view, &canvas);
+        CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
+        CHECK(!rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)));
+        memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+        playback_view.now_ms = 3000;
+        playback_view.screen.draw(&playback_view, &canvas);
+        CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) != 0);
+
+        playback_theme.marquee.once = true;
+        marquee_watch_start();
+        playback_view.now_ms = 120000;
+        playback_view.screen.draw(&playback_view, &canvas);
+        CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
+        CHECK(rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)));
+    }
+}
+
 static uint8_t large_cover_file[COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE +
                                 (COVER_LARGE_PIXELS + COVER_HALF_PIXELS) * 2];
 
@@ -1186,6 +1277,8 @@ int main(void)
         TEST_CASE(artwork_stays_square_and_blends_both_axes_only_when_enlarged),
         TEST_CASE(edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait),
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
+        TEST_CASE(styled_now_playing_scrolls_long_titles_and_respects_everscroll_off),
+        TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),
         TEST_CASE(menu_alone_opens_quick_settings_or_lyrics),

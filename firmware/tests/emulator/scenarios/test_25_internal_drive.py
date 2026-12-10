@@ -13,7 +13,6 @@ from echo_image_harness import (
 LUN_PRESENT_OFFSET = 17
 OCR_WAIT_MS = 1000
 BACKUP_BOOT_SECTOR = 6
-STOCK_LABEL = "ECHO"
 
 
 class EchoImageTest(EchoImageHarness):
@@ -76,10 +75,10 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_stock_echo_label_is_renamed_once_at_start_and_stays_renamed(self):
         from echo_emulator.fat_volume import Fat32Volume
-        volume = self.debug_volume(Fat32Volume(label=STOCK_LABEL))
+        volume = self.debug_volume(Fat32Volume(label=IDENTITY.stock_volume_label))
         session = self.session(volume=volume)
         session.run_to_first_frame()
-        renamed = IDENTITY.name.encode("ascii").ljust(11)
+        renamed = IDENTITY.volume_label.encode("ascii").ljust(11)
         self.assertEqual(self.labels(session, volume), (renamed,) * 3)
         self.assertTrue(self.label_writes(session, volume))
         again = session.reboot()

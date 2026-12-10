@@ -28,6 +28,7 @@ enum {
     MODE_RECAP,
     MENU_ROWS = 5,
     RECAP_ROW = 0,
+    TOTAL_CARDS = 3,
     STAT_GAP = 8,
     EXPORT_MEASURE,
     EXPORT_WRITE,
@@ -42,6 +43,11 @@ enum {
     PERCENT = 100,
     DETAIL_BYTES = 160
 };
+
+typedef struct ListeningTotalCard {
+    const char *label;
+    char value[LISTENING_VALUE_BYTES];
+} ListeningTotalCard;
 
 static ListeningWork *const work = &listening_module_work.as.listening;
 static Toast *toast;
@@ -497,43 +503,64 @@ static void update(void *context, uint32_t now_ms)
     hal_audio_service();
 }
 
-static void draw_label(Canvas *canvas, const Theme *theme, Rect area, const char *text, bool strong)
+static void read_totals(const ListeningStore *store, ListeningTotalCard *cards)
 {
-    const Font *font = strong ? theme->fonts.title : theme->fonts.small;
-    TextStyle style = {.font = font_line_height(font) <= area.height ? font : theme->fonts.small,
-                       .color = strong ? theme->colors.text : theme->colors.text_secondary};
-    label_draw(canvas, style, (Label){area, text});
+    ListeningTotals totals = listening_store_totals(store);
+    cards[0].label = i18n_text(STR_TOTAL_LISTENING);
+    cards[1].label = i18n_text(STR_LISTENING_PLAYS);
+    cards[2].label = i18n_text(STR_LISTENING_SKIPS);
+    listening_screen_format_time(cards[0].value, sizeof cards[0].value, totals.listened_ms);
+    StringBuilder plays = string_builder_make(cards[1].value, sizeof cards[1].value);
+    StringBuilder skips = string_builder_make(cards[2].value, sizeof cards[2].value);
+    string_builder_append_unsigned(&plays, totals.plays);
+    string_builder_append_unsigned(&skips, totals.skips);
 }
 
-static void draw_totals(ListeningScreen *screen, Canvas *canvas, Rect area)
+static int totals_width(const Theme *theme, const ListeningTotalCard *cards, int width)
 {
-    const Theme *theme = screen->theme;
-    ListeningTotals totals = listening_store_totals(screen->store);
+    int panel = width - width * 3 / 5;
+    int margins = 2 * theme->metrics.padding + 2 * (theme->metrics.padding / 2);
+    const Font *font = theme->fonts.small;
+    for (int index = 0; index < TOTAL_CARDS; index++) {
+        int label = text_width(font, cards[index].label) + margins;
+        int value = text_width(font, cards[index].value) + margins;
+        panel = label > panel ? label : panel;
+        panel = value > panel ? value : panel;
+    }
+    return panel > width / 2 ? width / 2 : panel;
+}
+
+static void draw_total(Canvas *canvas, const Theme *theme, Rect card,
+                       const ListeningTotalCard *total)
+{
+    int inset = theme->metrics.padding / 2;
+    int width = card.width - 2 * inset;
+    const Font *small = theme->fonts.small;
+    const Font *value = theme->fonts.title;
+    int line = font_line_height(small);
+    if (font_line_height(value) + line > card.height || text_width(value, total->value) > width) {
+        value = small;
+    }
+    int y = card.y + (card.height - line - font_line_height(value)) / 2;
+    canvas_fill_rect(canvas, card, theme->colors.header_background);
+    label_draw(canvas, (TextStyle){small, theme->colors.text_secondary, false},
+               (Label){{card.x + inset, y, width, line}, total->label});
+    label_draw(canvas, (TextStyle){value, theme->colors.text, false},
+               (Label){{card.x + inset, y + line, width, font_line_height(value)}, total->value});
+}
+
+static void draw_totals(Canvas *canvas, const Theme *theme, Rect area,
+                        const ListeningTotalCard *cards)
+{
     int padding = theme->metrics.padding;
-    int height = (area.height - 4 * STAT_GAP) / 3;
-    char value[LISTENING_VALUE_BYTES];
-    StringId labels[] = {STR_TOTAL_LISTENING, STR_LISTENING_PLAYS, STR_LISTENING_SKIPS};
-    for (int index = 0; index < 3; index++) {
-        Rect card = {area.x + padding, area.y + STAT_GAP + index * (height + STAT_GAP),
+    int minimum = 2 * font_line_height(theme->fonts.small);
+    int room = (area.height - TOTAL_CARDS * minimum) / (TOTAL_CARDS + 1);
+    int gap = room < 0 ? 0 : room < STAT_GAP ? room : STAT_GAP;
+    int height = (area.height - (TOTAL_CARDS + 1) * gap) / TOTAL_CARDS;
+    for (int index = 0; index < TOTAL_CARDS; index++) {
+        Rect card = {area.x + padding, area.y + gap + index * (height + gap),
                      area.width - 2 * padding, height};
-        canvas_fill_rect(canvas, card, theme->colors.header_background);
-        bool compact = height < 22 + font_line_height(theme->fonts.small);
-        draw_label(canvas, theme,
-                   compact ? (Rect){card.x + STAT_GAP, card.y, card.width / 2 - STAT_GAP, height}
-                           : (Rect){card.x + STAT_GAP, card.y + 3, card.width - 2 * STAT_GAP, 20},
-                   i18n_text(labels[index]), false);
-        if (index == 0) {
-            listening_screen_format_time(value, sizeof value, totals.listened_ms);
-        } else {
-            StringBuilder builder = string_builder_make(value, sizeof value);
-            string_builder_append_unsigned(&builder, index == 1 ? totals.plays : totals.skips);
-        }
-        draw_label(
-            canvas, theme,
-            compact
-                ? (Rect){card.x + card.width / 2, card.y, card.width / 2 - STAT_GAP, height}
-                : (Rect){card.x + STAT_GAP, card.y + 22, card.width - 2 * STAT_GAP, height - 22},
-            value, true);
+        draw_total(canvas, theme, card, &cards[index]);
     }
 }
 
@@ -548,17 +575,25 @@ static void draw_menu(ListeningScreen *screen, Canvas *canvas, Rect content)
     Rect footer = footer_hints_area(theme, content, OPTIONS_FOOTER);
     footer_hints_draw(canvas, theme, footer, OPTIONS_FOOTER);
     content.height -= footer.height;
+    ListeningTotalCard cards[TOTAL_CARDS];
+    read_totals(screen->store, cards);
     Rect rows = content;
-    rows.height = portrait ? theme->metrics.row_height * (MENU_ROWS + (screen->moments != NULL))
-                           : content.height;
-    rows.width = portrait ? content.width : content.width * 3 / 5;
+    int row_height = theme->metrics.row_height;
+    if (portrait) {
+        int room = content.height - 2 * TOTAL_CARDS * font_line_height(theme->fonts.small);
+        int shown = room / row_height;
+        int count = MENU_ROWS + (screen->moments != NULL);
+        rows.height = row_height * (shown < count ? shown : count);
+    } else {
+        rows.width -= totals_width(theme, cards, content.width);
+    }
     Rect panel =
         portrait
             ? (Rect){content.x, rows.y + rows.height, content.width, content.height - rows.height}
             : (Rect){rows.x + rows.width, content.y, content.width - rows.width, content.height};
-    list_view_fit_rows(&screen->list, rows.height / theme->metrics.row_height);
+    list_view_fit_rows(&screen->list, rows.height / row_height);
     list_view_draw(&screen->list, canvas, rows, screen->now_ms);
-    draw_totals(screen, canvas, panel);
+    draw_totals(canvas, theme, panel, cards);
 }
 
 static void write_saved(StringBuilder *builder)
@@ -664,7 +699,9 @@ static void draw(void *context, Canvas *canvas)
     } else if (screen->mode == MODE_MENU) {
         draw_menu(screen, canvas, content);
     } else if (screen->mode == MODE_TOTALS) {
-        draw_totals(screen, canvas, content);
+        ListeningTotalCard cards[TOTAL_CARDS];
+        read_totals(screen->store, cards);
+        draw_totals(canvas, theme, content, cards);
     } else if (screen->mode == MODE_EXPORT) {
         draw_export(screen, canvas, content);
     } else if (screen->mode != MODE_PERIODS && work->top.result == STORE_FAILED) {

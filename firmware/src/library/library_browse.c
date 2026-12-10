@@ -1,14 +1,8 @@
-#include "library/library_browse.h"
+#include "library_browse_internal.h"
 
-#include "core/drive_path.h"
-#include "core/format.h"
-#include "core/i18n.h"
 #include "core/seam.h"
-#include "core/string_builder.h"
-#include "core/utf8.h"
 
 enum {
-    PATH_CAPACITY = 256,
     ROOT_FOLDER = 0,
     TREE_DEPTH = 64
 };
@@ -43,8 +37,10 @@ static LibrarySection group_section_of(BrowseKind kind)
 
 BrowseQuery browse_root_query(BrowseKind kind)
 {
-    return (BrowseQuery){
-        .kind = kind, .group = group_section_of(kind), .subject = 0, .artist = LIBRARY_NONE};
+    return (BrowseQuery){.kind = kind,
+                         .group = (uint8_t)group_section_of(kind),
+                         .subject = 0,
+                         .artist = LIBRARY_NONE};
 }
 
 static bool any_hidden(const Library *library)
@@ -112,16 +108,18 @@ static uint32_t title_position(const Library *library, uint32_t position)
     return position;
 }
 
-static bool track_matches(const Library *library, BrowseQuery query, uint32_t track_index)
+bool browse_track_matches(const Library *library, BrowseQuery query, uint32_t track_index)
 {
     LibraryTrack track;
     if (library_hidden(library, track_index)) {
         return false;
     }
-    if (query.artist == LIBRARY_NONE) {
+    if (query.artist == LIBRARY_NONE && query.genre_plus_one == 0) {
         return true;
     }
-    return library_read_track(library, track_index, &track) && track.artist == query.artist;
+    return library_read_track(library, track_index, &track) &&
+           (query.artist == LIBRARY_NONE || track.artist == query.artist) &&
+           (query.genre_plus_one == 0 || track.genre + 1u == query.genre_plus_one);
 }
 
 static uint32_t group_link_count(const Library *library, BrowseQuery query)
@@ -130,9 +128,10 @@ static uint32_t group_link_count(const Library *library, BrowseQuery query)
     if (!library_read_group(library, query.group, query.subject, &group)) {
         return 0;
     }
-    return query.kind == BROWSE_PLAYLIST_TRACKS
-               ? shown_links(library, group.first_link, group.link_count)
-               : group.link_count;
+    if (query.kind == BROWSE_PLAYLIST_TRACKS) {
+        return shown_links(library, group.first_link, group.link_count);
+    }
+    return group.link_count;
 }
 
 static uint32_t album_track_count(const Library *library, BrowseQuery query)
@@ -144,19 +143,19 @@ static uint32_t album_track_count(const Library *library, BrowseQuery query)
     uint32_t count = 0;
     for (uint32_t track = album.first_track; track < album.first_track + album.track_count;
          track++) {
-        count += track_matches(library, query, track) ? 1 : 0;
+        count += browse_track_matches(library, query, track) ? 1 : 0;
     }
     return count;
 }
 
-static bool is_sheet(const Library *library, uint32_t index)
+bool browse_is_sheet(const Library *library, uint32_t index)
 {
     LibraryFolder folder;
     return library_read_folder(library, index, &folder) &&
            (folder.flags & LIBRARY_FOLDER_SHEET) != 0;
 }
 
-static bool track_of_folder(const Library *library, uint16_t folder, bool last, uint16_t *track)
+bool browse_track_of_folder(const Library *library, uint16_t folder, bool last, uint16_t *track)
 {
     LibraryFolder record;
     if (!library_read_folder(library, folder, &record) || record.track_count == 0) {
@@ -167,7 +166,7 @@ static bool track_of_folder(const Library *library, uint16_t folder, bool last, 
                               record.first_link + record.subfolder_count + position, track);
 }
 
-static bool sheet_of(const Library *library, uint16_t folder, uint16_t track, uint16_t *sheet)
+bool browse_sheet_of(const Library *library, uint16_t folder, uint16_t track, uint16_t *sheet)
 {
     LibraryFolder record;
     if (!library_read_folder(library, folder, &record)) {
@@ -177,8 +176,8 @@ static bool sheet_of(const Library *library, uint16_t folder, uint16_t track, ui
         uint16_t child = 0;
         uint16_t first = 0;
         if (library_read_index(library, LIBRARY_LINKS, record.first_link + index, &child) &&
-            is_sheet(library, child) && track_of_folder(library, child, false, &first) &&
-            first == track) {
+            browse_is_sheet(library, child) &&
+            browse_track_of_folder(library, child, false, &first) && first == track) {
             *sheet = child;
             return true;
         }
@@ -231,7 +230,7 @@ static bool scan_links(const Library *library, uint32_t first, uint32_t count, u
             return false;
         }
         if (library_hidden(library, track) ||
-            (folder != LIBRARY_NONE && sheet_of(library, folder, track, &sheet))) {
+            (folder != LIBRARY_NONE && browse_sheet_of(library, folder, track, &sheet))) {
             continue;
         }
         if (by_track ? track == needle : shown == needle) {
@@ -277,6 +276,11 @@ static uint32_t folder_item_count(const Library *library, uint32_t subject)
 
 uint32_t browse_count(const Library *library, BrowseQuery query)
 {
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (browse_genre_list(query)) {
+        return browse_genre_list_count(library, query, NULL);
+    }
+#endif
     switch (query.kind) {
     case BROWSE_ARTISTS:
         return library_music_count(library, LIBRARY_ARTISTS);
@@ -367,7 +371,7 @@ static bool album_track_item(const Library *library, BrowseQuery query, uint32_t
     uint32_t seen = 0;
     for (uint32_t track = album.first_track; track < album.first_track + album.track_count;
          track++) {
-        if (track_matches(library, query, track) && seen++ == position) {
+        if (browse_track_matches(library, query, track) && seen++ == position) {
             *item = make_item(BROWSE_ITEM_TRACK, LIBRARY_ARTISTS, track);
             return true;
         }
@@ -416,7 +420,7 @@ CORE_COLD static bool find_tree_owner(const Library *library, uint16_t target, u
     for (uint32_t index = 0; index < holder.subfolder_count; index++) {
         uint16_t child = 0;
         if (library_read_index(library, LIBRARY_LINKS, holder.first_link + index, &child) &&
-            is_sheet(library, child) &&
+            browse_is_sheet(library, child) &&
             scan_own_tracks(library, child, true, target, own_position)) {
             *owner = child;
             return true;
@@ -483,6 +487,11 @@ CORE_COLD bool browse_find_track(const Library *library, BrowseQuery query, uint
 
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item)
 {
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (browse_genre_list(query)) {
+        return browse_genre_list_item(library, query, position, item);
+    }
+#endif
     switch (query.kind) {
     case BROWSE_ARTISTS:
     case BROWSE_ALBUM_ARTISTS:
@@ -521,214 +530,39 @@ static uint16_t artist_filter(BrowseQuery parent)
 static BrowseQuery query_of(BrowseKind kind, LibrarySection group, uint16_t subject,
                             uint16_t artist)
 {
-    return (BrowseQuery){.kind = kind, .group = group, .subject = subject, .artist = artist};
+    return (BrowseQuery){
+        .kind = kind, .group = (uint8_t)group, .subject = subject, .artist = artist};
+}
+
+static BrowseQuery group_child(BrowseQuery parent, BrowseItem item)
+{
+    if (item.group == LIBRARY_GENRES && parent.group == LIBRARY_ARTISTS) {
+        BrowseQuery query = browse_root_query(BROWSE_ARTISTS);
+        query.genre_plus_one = item.index + 1u;
+        return query;
+    }
+    BrowseQuery query =
+        query_of(item.group == LIBRARY_PLAYLISTS ? BROWSE_PLAYLIST_TRACKS : BROWSE_GROUP_ALBUMS,
+                 item.group, item.index, LIBRARY_NONE);
+    query.genre_plus_one = parent.genre_plus_one;
+    return query;
 }
 
 bool browse_child(BrowseQuery parent, BrowseItem item, BrowseQuery *child)
 {
     switch (item.kind) {
     case BROWSE_ITEM_GROUP:
-        *child =
-            query_of(item.group == LIBRARY_PLAYLISTS ? BROWSE_PLAYLIST_TRACKS : BROWSE_GROUP_ALBUMS,
-                     item.group, item.index, LIBRARY_NONE);
+        *child = group_child(parent, item);
         return true;
     case BROWSE_ITEM_ALBUM:
         *child = query_of(BROWSE_ALBUM_TRACKS, LIBRARY_ARTISTS, item.index, artist_filter(parent));
+        child->genre_plus_one = parent.genre_plus_one;
         return true;
     case BROWSE_ITEM_FOLDER:
         *child = query_of(BROWSE_FOLDER, LIBRARY_ARTISTS, item.index, LIBRARY_NONE);
         return true;
     case BROWSE_ITEM_TRACK:
         return false;
-    }
-    return false;
-}
-
-static void copy_span(char *target, size_t capacity, const char *source, size_t length)
-{
-    size_t kept = length < capacity ? length : capacity - 1;
-    kept = utf8_complete_length(source, kept);
-    for (size_t index = 0; index < kept; index++) {
-        target[index] = source[index];
-    }
-    target[kept] = '\0';
-}
-
-static void copy_file_name(char *target, size_t capacity, const char *path)
-{
-    size_t start = 0;
-    size_t length = 0;
-    for (; path[length] != '\0'; length++) {
-        start = path[length] == '/' ? length + 1 : start;
-    }
-    copy_span(target, capacity, path + start, length - start);
-}
-
-static bool group_text(const Library *library, BrowseItem item, BrowseText text)
-{
-    LibraryGroup group;
-    return library_read_group(library, item.group, item.index, &group) &&
-           library_read_string(library, group.name, text.label, text.label_capacity);
-}
-
-static bool album_text(const Library *library, BrowseItem item, BrowseText text)
-{
-    LibraryAlbum album;
-    if (!library_read_album(library, item.index, &album)) {
-        return false;
-    }
-    if (album.year > 0) {
-        StringBuilder builder = string_builder_make(text.detail, text.detail_capacity);
-        string_builder_append_unsigned(&builder, album.year);
-    }
-    return library_read_string(library, album.title, text.label, text.label_capacity);
-}
-
-static bool track_label(const Library *library, BrowseQuery query, LibraryTrack track,
-                        BrowseText text)
-{
-    if (query.kind != BROWSE_FOLDER || is_sheet(library, query.subject)) {
-        return library_read_string(library, track.title, text.label, text.label_capacity);
-    }
-    char path[PATH_CAPACITY];
-    if (!library_read_string(library, track.path, path, sizeof path)) {
-        return false;
-    }
-    copy_file_name(text.label, text.label_capacity, path);
-    return true;
-}
-
-static uint32_t listed_length(const Library *library, BrowseQuery query, uint16_t index,
-                              LibraryTrack track)
-{
-    uint16_t sheet = 0;
-    uint16_t last = 0;
-    LibraryTrack final;
-    if (query.kind != BROWSE_FOLDER || (track.start_ms == 0 && track.end_ms == 0) ||
-        !sheet_of(library, query.subject, index, &sheet) ||
-        !track_of_folder(library, sheet, true, &last) ||
-        !library_read_track(library, last, &final)) {
-        return track.duration_ms;
-    }
-    return final.start_ms + final.duration_ms;
-}
-
-static bool track_text(const Library *library, BrowseQuery query, BrowseItem item, BrowseText text)
-{
-    LibraryTrack track;
-    if (!library_read_track(library, item.index, &track)) {
-        return false;
-    }
-    format_duration(listed_length(library, query, item.index, track), text.detail,
-                    text.detail_capacity);
-    return track_label(library, query, track, text);
-}
-
-static bool folder_text(const Library *library, BrowseItem item, BrowseText text)
-{
-    LibraryFolder folder;
-    return library_read_folder(library, item.index, &folder) &&
-           library_read_string(library, folder.name, text.label, text.label_capacity);
-}
-
-bool browse_item_text(const Library *library, BrowseQuery query, BrowseItem item, BrowseText text)
-{
-    text.label[0] = '\0';
-    text.detail[0] = '\0';
-    switch (item.kind) {
-    case BROWSE_ITEM_GROUP:
-        return group_text(library, item, text);
-    case BROWSE_ITEM_ALBUM:
-        return album_text(library, item, text);
-    case BROWSE_ITEM_TRACK:
-        return track_text(library, query, item, text);
-    case BROWSE_ITEM_FOLDER:
-        return folder_text(library, item, text);
-    }
-    return false;
-}
-
-static bool fixed_title(StringId title, char *buffer, size_t capacity)
-{
-    StringBuilder builder = string_builder_make(buffer, capacity);
-    string_builder_append(&builder, i18n_text(title));
-    return true;
-}
-
-void browse_drive_label(char *label, size_t capacity)
-{
-    if (label[0] == DRIVE_PATH_INTERNAL && label[1] == '\0') {
-        (void)fixed_title(STR_FOLDER_INTERNAL, label, capacity);
-    }
-}
-
-static bool folder_title(const Library *library, uint16_t index, char *buffer, size_t capacity)
-{
-    LibraryFolder folder;
-    if (!library_read_folder(library, index, &folder) ||
-        !library_read_string(library, folder.name, buffer, capacity)) {
-        return false;
-    }
-    browse_drive_label(buffer, capacity);
-    return true;
-}
-
-static bool subject_title(const Library *library, BrowseQuery query, char *buffer, size_t capacity)
-{
-    LibraryGroup group;
-    LibraryAlbum album;
-    LibraryTrack track;
-    switch (query.kind) {
-    case BROWSE_GROUP_ALBUMS:
-    case BROWSE_PLAYLIST_TRACKS:
-        return library_read_group(library, query.group, query.subject, &group) &&
-               library_read_string(library, group.name, buffer, capacity);
-    case BROWSE_ALBUM_TRACKS:
-        return library_read_album(library, query.subject, &album) &&
-               library_read_string(library, album.title, buffer, capacity);
-    case BROWSE_SINGLE_TRACK:
-        return library_read_track(library, query.subject, &track) &&
-               library_read_string(library, track.title, buffer, capacity);
-    case BROWSE_FOLDER:
-        return folder_title(library, query.subject, buffer, capacity);
-    case BROWSE_ARTISTS:
-    case BROWSE_ALBUM_ARTISTS:
-    case BROWSE_GENRES:
-    case BROWSE_ALBUMS:
-    case BROWSE_ALL_SONGS:
-    case BROWSE_PLAYLISTS:
-    case BROWSE_FOLDER_TREE:
-        return false;
-    }
-    return false;
-}
-
-bool browse_title(const Library *library, BrowseQuery query, char *buffer, size_t capacity)
-{
-    switch (query.kind) {
-    case BROWSE_ARTISTS:
-        return fixed_title(STR_ARTISTS, buffer, capacity);
-    case BROWSE_ALBUM_ARTISTS:
-        return fixed_title(STR_ALBUM_ARTISTS, buffer, capacity);
-    case BROWSE_GENRES:
-        return fixed_title(STR_GENRES, buffer, capacity);
-    case BROWSE_ALBUMS:
-        return fixed_title(STR_ALBUMS, buffer, capacity);
-    case BROWSE_ALL_SONGS:
-        return fixed_title(STR_ALL_SONGS, buffer, capacity);
-    case BROWSE_PLAYLISTS:
-        return fixed_title(STR_PLAYLISTS, buffer, capacity);
-    case BROWSE_FOLDER:
-        if (query.subject == ROOT_FOLDER) {
-            return fixed_title(STR_FOLDERS, buffer, capacity);
-        }
-        return subject_title(library, query, buffer, capacity);
-    case BROWSE_GROUP_ALBUMS:
-    case BROWSE_ALBUM_TRACKS:
-    case BROWSE_PLAYLIST_TRACKS:
-    case BROWSE_FOLDER_TREE:
-    case BROWSE_SINGLE_TRACK:
-        return subject_title(library, query, buffer, capacity);
     }
     return false;
 }
@@ -741,7 +575,7 @@ BrowseQuery browse_play_source(const Library *library, BrowseQuery query, uint32
     if (query.kind != BROWSE_FOLDER || !browse_item(library, query, *position, &item) ||
         item.kind != BROWSE_ITEM_TRACK || !library_read_track(library, item.index, &track) ||
         (track.start_ms == 0 && track.end_ms == 0) ||
-        !sheet_of(library, query.subject, item.index, &sheet)) {
+        !browse_sheet_of(library, query.subject, item.index, &sheet)) {
         return query;
     }
     *position = 0;

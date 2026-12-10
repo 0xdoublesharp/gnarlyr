@@ -311,10 +311,10 @@ static bool drop_newest_playlists(ScanState *state)
 static ScanResult read_batch_in_room(ScanState *state, const ScanFileSystem *files, Level *level,
                                      uint32_t start, bool resume)
 {
-    ScanResult result = read_batch(state, files, level, start, resume);
-    while (result == SCAN_FOLDER_TOO_BIG && drop_newest_playlists(state)) {
+    ScanResult result;
+    do {
         result = read_batch(state, files, level, start, resume);
-    }
+    } while (result == SCAN_FOLDER_TOO_BIG && drop_newest_playlists(state));
     return result;
 }
 
@@ -499,10 +499,8 @@ static bool is_playlist_name(const char *name)
     for (const char *cursor = dot + 1; *cursor != '\0' && count < 5; cursor++) {
         lower[count++] = (char)(*cursor >= 'A' && *cursor <= 'Z' ? *cursor - 'A' + 'a' : *cursor);
     }
-    bool m3u = count == 3 && lower[0] == 'm' && lower[1] == '3' && lower[2] == 'u';
-    bool m3u8 =
-        count == 4 && lower[0] == 'm' && lower[1] == '3' && lower[2] == 'u' && lower[3] == '8';
-    return (m3u || m3u8) && dot[count + 1] == '\0';
+    return lower[0] == 'm' && lower[1] == '3' && lower[2] == 'u' &&
+           (lower[3] == '\0' || (lower[3] == '8' && lower[4] == '\0'));
 }
 
 static void note_playlist(ScanState *state, const char *name)

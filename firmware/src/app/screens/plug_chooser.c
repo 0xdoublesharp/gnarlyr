@@ -16,6 +16,8 @@ enum {
     TITLE_ROWS = 2,
     ART_HALF_ROWS = 3,
     COLUMN_SHARE = 4,
+    MINI_COLUMN_PERCENT = 27,
+    FULL_PERCENT = 100,
     CUE_TEXT_CAPACITY = 24,
     TURNED_WIDE = 13,
     TURNED_TALL = 8,
@@ -184,7 +186,7 @@ static int row_height(const PlugChooser *chooser, int row, int width)
                (gap > LIST_VIEW_ICON_MIN_GAP ? gap : LIST_VIEW_ICON_MIN_GAP);
     const Font *font = theme->fonts.title;
     const char *label = row_label(chooser, row);
-    if (text_width(font, label) <= room) {
+    if (text_width(font, label) <= room || list_view_keeps_one_line(theme)) {
         return theme->metrics.row_height;
     }
     int lines = label_wrap_count(font, label, room);
@@ -240,11 +242,17 @@ static bool scrolls(const PlugChooser *chooser, int region)
     return total > region;
 }
 
+static int column_width(Rect body)
+{
+    return BOARD_COMPACT_DISPLAY ? body.width * MINI_COLUMN_PERCENT / FULL_PERCENT
+                                 : body.width / COLUMN_SHARE;
+}
+
 static void lay_out_wide(PlugChooser *chooser, Rect body)
 {
     const Theme *theme = chooser->config.theme;
     int pad = theme->metrics.padding;
-    int column = body.width / COLUMN_SHARE;
+    int column = column_width(body);
     Rect pane = {body.x + column + 1, body.y, body.width - column - 1, body.height};
     int room = pane.height - WIDE_LINE_ROWS * small_line(theme);
     int region = fit_rows(chooser, pane.width, (RowRoom){room, room});
@@ -332,7 +340,7 @@ static void derive_tall(const PlugChooser *chooser, Rect body, PlugChooserLayout
 static void derive_wide(const PlugChooser *chooser, Rect body, PlugChooserLayout *layout)
 {
     int pad = chooser->config.theme->metrics.padding;
-    int column = body.width / COLUMN_SHARE;
+    int column = column_width(body);
     Rect list = layout->list;
     layout->title = title_area(chooser, body);
     layout->column = body.x + column;

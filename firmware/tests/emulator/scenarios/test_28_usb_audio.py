@@ -9,6 +9,7 @@ from echo_image_harness import (
     KEY_PLAY, main, settings_file,
 )
 from usb_audio_host import UsbAudioHost
+from echo_emulator.devices import GINT_USB_RESET
 from echo_emulator.fat_volume import Fat32Volume
 from echo_emulator.dac_hardware import (
     DAC_GAIN_HIGH_VALUE,
@@ -36,6 +37,12 @@ HIGH_GAIN_STEPS = 3
 BATTERY_CHANGED_RAW = 860
 BATTERY_POKE_POINTS = 5
 HOST_SILENT_US = 1 << 62
+DAC_TIMEOUT_MS = 10000
+DAC_TIMEOUT_FIELD = 61
+DAC_TIMEOUT_BIT = 1 << 3
+FEEDBACK_ENDPOINT_CONTROL = 0x920
+FEEDBACK_ENDPOINT_FIFO = 0x2000
+ENDPOINT_ENABLED = 1 << 31
 
 
 def dac_fields(data, rate):
@@ -496,6 +503,82 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
+    def dac_timeout_volume(self, timeout, enabled=False):
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin",
+                        settings_file(0, b7=timeout, b61=DAC_TIMEOUT_BIT if enabled else 0),
+                        directory=IDENTITY.data_directory)
+        return volume
+
+    def tap_dac_power(self, machine, hold_ms=150):
+        start = machine.milliseconds()
+        machine.hold_power(start + 20, hold_ms)
+        machine.run(until_ms=start + hold_ms + 370)
+
+    def test_usb_audio_power_blanks_and_restores_the_dac_menu_during_playback(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        session, audio, host = self.dac_session(192000, volume=self.dac_timeout_volume(6, True))
+        machine = session.machine
+        started = audio.started_us
+        self.press(machine, KEY_MENU)
+        self.assertTrue(self.backlight_lit(machine))
+        self.tap_dac_power(machine)
+        self.assertFalse(self.backlight_lit(machine))
+        draws = len(self.meter_draws)
+        set_volume = []
+        machine.hook_symbol("hal_audio_set_volume",
+                            lambda: set_volume.append(machine.reg(UC_ARM_REG_R0)))
+        self.press(machine, KEY_VOLUME_UP)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(set_volume, [36])
+        self.assertEqual(host.hid, [0xCD, 0])
+        self.assertEqual(len(self.meter_draws), draws)
+        self.assertFalse(self.backlight_lit(machine))
+        self.tap_dac_power(machine, hold_ms=1100)
+        self.assertFalse(self.backlight_lit(machine))
+        self.tap_dac_power(machine)
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertGreater(len(self.meter_draws), draws)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(host.hid, [0xCD, 0])
+        self.assertTrue(audio.running)
+        self.assertEqual(audio.started_us, started)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def test_usb_audio_screen_timeout_is_opt_in_and_follows_button_activity(self):
+        session, audio, host = self.dac_session(48000, volume=self.dac_timeout_volume(0))
+        machine = session.machine
+        started = audio.started_us
+        machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS + 250)
+        self.assertTrue(self.backlight_lit(machine))
+        self.press(machine, KEY_MENU)
+        for _ in range(DAC_MENU_VOLUME_ROW + 1):
+            self.press(machine, KEY_VOLUME_UP)
+        self.press(machine, KEY_PLAY)
+        self.press(machine, KEY_MENU)
+        self.assertEqual(host.hid, [])
+        machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS - 2500)
+        self.press(machine, KEY_PLAY)
+        pressed = machine.milliseconds()
+        machine.run(until_ms=pressed + DAC_TIMEOUT_MS - 1000)
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertEqual(machine.run(until=lambda: not self.backlight_lit(machine),
+                                     until_ms=pressed + DAC_TIMEOUT_MS + 500), "condition met")
+        self.assertEqual(host.hid, [0xCD, 0])
+        self.assertTrue(audio.running)
+        self.assertEqual(audio.started_us, started)
+        self.assert_stream_clean(audio, host)
+        machine.vbus = False
+        self.assertEqual(machine.run(until=lambda: self.backlight_lit(machine) and not audio.running,
+                                     until_ms=machine.milliseconds() + 3000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 350)
+        path = "/" + IDENTITY.data_directory + "/settings.bin"
+        self.assertTrue(session.fat().read(path)[DAC_TIMEOUT_FIELD] & DAC_TIMEOUT_BIT)
+        self.assert_healthy(session)
+
     def assert_volume_hold(self, machine, volumes, key, step):
         volumes.clear()
         start = machine.milliseconds()
@@ -627,19 +710,32 @@ class EchoImageTest(EchoImageHarness):
             machine.run(until_ms=machine.milliseconds() + 80)
         self.assertEqual(machine.run(until=lambda: not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
-        reset_during_feedback = False
+        reset_requested = False
+        stale_feedback = False
 
-        def reset_once():
-            nonlocal reset_during_feedback
-            if not reset_during_feedback:
-                reset_during_feedback = True
+        def reset_at_feedback_endpoint(offset):
+            nonlocal reset_requested
+            value = host.read_word(offset)
+            if offset == FEEDBACK_ENDPOINT_CONTROL and not value & ENDPOINT_ENABLED:
+                reset_requested = True
+                host.core.read_word = host.read_word
                 host.trigger_bus_reset(leave_endpoints_enabled=True)
                 host.enumerate()
+            return value
 
-        machine.hook_symbol("usb_audio_sink_feedback", reset_once)
+        def track_feedback_during_reset(offset, value):
+            nonlocal stale_feedback
+            if offset == FEEDBACK_ENDPOINT_FIFO and host.core.interrupts & GINT_USB_RESET:
+                stale_feedback = True
+            host.write_word(offset, value)
+
+        host.core.read_word = reset_at_feedback_endpoint
+        host.core.write_word = track_feedback_during_reset
         self.assertEqual(machine.run(until=lambda: not audio.running,
                                      until_ms=machine.milliseconds() + 200), "condition met")
-        self.assertTrue(reset_during_feedback)
+        host.core.write_word = host.write_word
+        self.assertTrue(reset_requested)
+        self.assertFalse(stale_feedback, "queued stale feedback while a bus reset was pending")
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 1500), "condition met")
         expected_after_reset = len(host.expected)

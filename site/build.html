@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0d0c19"><meta name="description" content="Build a firmware image for the full-size ECHO, run checks, and use the developer USB and library tools."><meta property="og:title" content="Build Gnarlyr from source"><meta property="og:description" content="Build a firmware image for the full-size ECHO, run checks, and use the developer USB and library tools."><meta property="og:type" content="website"><meta property="og:url" content="https://gnarlyr.com/build.html"><link rel="canonical" href="https://gnarlyr.com/build.html"><link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="styles.css"><script src="site.js" defer></script><title>Build Gnarlyr from source</title>
-<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0d0c19"><meta name="description" content="Build Gnarlyr for the full-size ECHO, preview the ECHO MINI 512 MB developer target, and run checks."><meta property="og:title" content="Build Gnarlyr from source"><meta property="og:description" content="Build Gnarlyr for the full-size ECHO, preview the ECHO MINI 512 MB developer target, and run checks."><meta property="og:type" content="website"><meta property="og:url" content="https://gnarlyr.com/build.html"><link rel="canonical" href="https://gnarlyr.com/build.html"><link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="styles.css"><script src="players-config.js" defer></script><script src="site.js" defer></script><title>Build Gnarlyr from source</title>
+<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://gnarlyr.com/assets/social/developers-2e465cc01988.png">
@@ -12,7 +12,7 @@
 <meta property="og:image:alt" content="Build Gnarlyr from source. USB transfer diagnostics in Gnarlyr.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Build Gnarlyr from source">
-<meta name="twitter:description" content="Build a firmware image for the full-size ECHO, run checks, and use the developer USB and library tools.">
+<meta name="twitter:description" content="Build Gnarlyr for the full-size ECHO, preview the ECHO MINI 512 MB developer target, and run checks.">
 <meta name="twitter:image" content="https://gnarlyr.com/assets/social/developers-2e465cc01988.png">
 <meta name="twitter:image:alt" content="Build Gnarlyr from source. USB transfer diagnostics in Gnarlyr.">
 </head>
@@ -29,7 +29,7 @@
       <img class="brand-mark" src="assets/brand/sunset-disc.svg" width="32" height="32" alt="" aria-hidden="true">
       <span class="wordmark">GNARLYR<span class="brand-dot">.</span></span>
     </a>
-<nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
+<nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
     <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a></div>
@@ -37,8 +37,9 @@
   <a href="install.html" class="nav-cta">Install</a></nav>
 </header>
 <main id="main">
-<div class="page-intro wrap"><p class="eyebrow">Source builds · command-line tools</p><h1 class="page-title">Build Gnarlyr and command-line tools</h1><p>Most ECHO owners do not need this page: download ready-to-install firmware from the <a href="install.html">Install guide</a> or manage your player with <a href="companion.html">Gnarlyr Companion</a>. Use this page if you want to compile Gnarlyr from source, build a custom theme pack, index your music from a terminal, or build the maskrom recovery tool.</p></div>
+<div class="page-intro wrap"><p class="eyebrow">Source builds · command-line tools</p><h1 class="page-title">Build Gnarlyr from source</h1><p>Most owners do not need this page: download ready-to-install firmware for your <a href="players.html">player model</a> from the <a href="install.html">Install guide</a> or manage your player with <a href="companion.html">Gnarlyr Companion</a>. Use this page to compile Gnarlyr from source, build a custom theme pack, index your music from a terminal, or build the full-size ECHO maskrom recovery tool.</p></div>
 <div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#build">Build Gnarlyr from source</a></li>
+<li><a href="#echo-mini-512">ECHO MINI 512 MB build</a></li>
 <li><a href="#checks">Regenerate assets &amp; check sizes</a></li>
 <li><a href="#developer">Developer USB tools</a></li>
 <li><a href="#codecs">How files are checked</a></li>
@@ -79,13 +80,29 @@
 <p class="copy-status" id="hash-command-status" role="status" aria-live="polite"></p></div>
 <p>SHA-256 creates a unique fingerprint of <code>GNARLYR.IMG</code>. After copying the file to your ECHO, check its SHA-256 again to confirm the copy matches byte for byte.</p>
 </section>
+<section class="doc-section" id="echo-mini-512" aria-labelledby="echo-mini-512-title">
+<h2 id="echo-mini-512-title">Build for ECHO MINI 512 MB</h2>
+<p class="intro">The 512 MB ECHO MINI target uses SD NAND storage and a 320 × 170 display. From a checkout that includes the <code>mini-512</code> board profile, use the <a href="#build">same build prerequisites</a>.</p>
+<div class="command" role="group" aria-labelledby="mini-build-commands-title"><div class="command-header">
+<h3 id="mini-build-commands-title">Build and preview the Mini image</h3><button class="copy-button" type="button" data-copy="mini-build-commands" aria-label="Copy Mini build and simulator commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+<pre><code id="mini-build-commands"><span class="cmd">python3 tools/<wbr>firmware.py build --preset mini-512-device</span><span class="cmd">python3 tools/<wbr>firmware.py sim --preset mini-512-dev --card &quot;/path/to/music&quot;</span></code></pre>
+<p class="copy-status" id="mini-build-commands-status" role="status" aria-live="polite"></p></div>
+<p>The build writes <code>firmware/build/mini-512-device/GNRM512.IMG</code>. Set <code>--card</code> to a folder of music to preview menus and playback at the Mini’s resolution. Check the firmware’s size limits with <code>python3 tools/firmware.py sizes --preset mini-512-release</code>.</p>
+<p>The checkout’s <code>firmware/docs/echo-mini-512.md</code> records the board and test details. See <a href="#echo-mini-unicorn">Unicorn testing</a> or <a href="players.html#echo-mini-512">ECHO MINI 512 MB compatibility</a>.</p>
+</section>
+<section class="doc-section" id="echo-mini-unicorn" aria-labelledby="echo-mini-unicorn-title">
+<h2 id="echo-mini-unicorn-title">Test both ECHO Minis in Unicorn</h2>
+<p>The smoke tests boot the 512 MB SD NAND and 8 GB eMMC images, render Home, and open a menu with a simulated Play press.</p>
+<pre><code>python3 tools/<wbr>firmware.py test --preset mini-512-dev --regex 'mini_(512|8gb)_unicorn_boot'</code></pre>
+<p>For fixture details and single-image runs, see <code>firmware/docs/echo-mini-unicorn.md</code> in the checkout.</p>
+</section>
 
 <section class="doc-section" id="checks" aria-labelledby="checks-title"><h2 id="checks-title">Regenerate assets and check memory budgets</h2><p class="intro">Fonts, translations, and audio lookup tables are generated from source data. The ECHO has strict chip memory limits, so use these commands to keep generated files fresh and within budget.</p><ul class="detail-list"><li><strong>Regenerate assets:</strong> <code>python3 tools/firmware.py regen --jobs 2</code> rebuilds language headers, the browser language catalog, fonts, glyph packs, Unicode search tables, and audio tables.</li><li><strong>Check for stale files:</strong> <code>python3 tools/firmware.py regen --check --jobs 2</code> verifies that generated files match their sources without modifying anything.</li><li><strong>Check memory budgets:</strong> <code>python3 tools/firmware.py sizes --jobs 2</code> builds both release and developer images, prints how much memory each part uses, and fails if any code or RAM limit is exceeded.</li><li><strong>Inspect existing build sizes:</strong> <code>python3 tools/firmware.py sizes --existing --jobs 2</code> prints the last size table without rebuilding.</li></ul><p>Builds automatically use <code>sccache</code> when installed; set <code>ECHO_COMPILER_CACHE=0</code> to disable caching. Full contributor setup lives in <a href="https://github.com/0xdoublesharp/gnarlyr/blob/main/docs/development.md">docs/development.md</a>.</p></section>
 
 <section class="doc-section" id="developer" aria-labelledby="developer-title">
 <h2 id="developer-title">Developer USB tools</h2>
-<p class="intro">If you are testing firmware changes on your own ECHO, these helpers verify an upgrade in the ARM emulator, back up your settings, and install over USB.</p>
-<p>Connect your ECHO in <strong>Connect to computer</strong> mode and keep the <a href="recovery.html">recovery guide</a> handy before running developer installs.</p>
+<p class="intro">If you are testing firmware changes on your own full-size ECHO, these helpers verify an upgrade in the ARM emulator, back up your settings, and install over USB.</p>
+<p>Connect your ECHO in <strong>Connect to computer</strong> mode and keep the <a href="recovery.html#echo">recovery guide</a> handy before running developer installs.</p>
 <div class="command" role="group" aria-labelledby="developer-command-title"><div class="command-header"><h3 id="developer-command-title">1. Simulate the upgrade and back up settings (dry run)</h3><button class="copy-button" type="button" data-copy="developer-command" aria-label="Copy developer upgrade dry-run command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div><pre><code id="developer-command"><span class="cmd">python3 tools/<wbr>firmware.py install-device --dry-run --jobs 2</span></code></pre><p class="copy-status" id="developer-command-status" role="status" aria-live="polite"></p></div>
 <p><code>--dry-run</code> reads your player’s current build, compiles the new image, tests the exact upgrade path inside the ARM emulator, and saves a verified backup of your settings under <code>.local/device-backups/user-state/</code> without writing to the player.</p>
 <div class="command" role="group" aria-labelledby="developer-install-command-title"><div class="command-header"><h3 id="developer-install-command-title">2. Install the checked build</h3><button class="copy-button" type="button" data-copy="developer-install-command" aria-label="Copy approved developer upgrade command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div><pre><code id="developer-install-command"><span class="cmd">python3 tools/<wbr>firmware.py install-device --owner-approved --jobs 2</span></code></pre><p class="copy-status" id="developer-install-command-status" role="status" aria-live="polite"></p></div>
@@ -218,7 +235,7 @@
 
 <section class="doc-section" id="recovery" aria-labelledby="recovery-title">
 <h2 id="recovery-title">Restore the original FiiO firmware</h2>
-<p class="intro">You can reinstall FiiO’s official V3.0.0 or V2.0.0 firmware at any time, either through Gnarlyr’s updater on a working player or through maskrom recovery mode if the player will not start.</p>
+<p class="intro">You can reinstall FiiO’s official V3.0.0 or V2.0.0 firmware on the full-size ECHO at any time, either through Gnarlyr’s updater on a working player or through maskrom recovery mode if the player will not start.</p>
 <p>Download the full-size Snowsky ECHO zip from FiiO and verify the unzipped image’s exact byte size and SHA-256 fingerprint before writing it:</p>
 <table class="data-table">
   <thead><tr><th scope="col">FiiO release</th><th scope="col">Image file</th><th scope="col">Exact size</th><th scope="col">512-byte blocks</th><th scope="col">SHA-256 fingerprint</th></tr></thead>
@@ -238,7 +255,7 @@
 <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
 <div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
 <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>
-<div class="footer-row"><span>GNARLYR.COM / Open-source ECHO firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
+<div class="footer-row"><span>GNARLYR.COM / Open-source player firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
 <p>Gnarlyr by doublesharp. Built on Podium and EchoPod, with hardware research from ReChord.
 </p>
 </footer>

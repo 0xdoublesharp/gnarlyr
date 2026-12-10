@@ -40,6 +40,7 @@ static void unload(Player *player)
 {
     player->queue = (PlayQueue){.library = player->library};
     player->cassette = (CassetteState){0};
+    player->disc = (DiscState){0};
     player->from_up_next = false;
     player->has_track = false;
     player->state = PLAYER_IDLE;
@@ -210,14 +211,14 @@ static ConfirmConfig delete_question(const TrackRemoval *removal, const char *fi
 {
     const char *title = removal->actions != NULL ? removal->actions->title : "";
     bool once = names_only_the_file(title, file);
-    return (ConfirmConfig){.title = i18n_text(STR_DELETE_FILE_QUESTION),
-                           .subject = once ? file : title,
-                           .sections = {{NULL, once ? i18n_text(STR_DELETE_FILE_NOTE) : file},
-                                        {NULL, once ? NULL : i18n_text(STR_DELETE_FILE_NOTE)}},
-                           .choices = {i18n_text(STR_CANCEL), i18n_text(STR_DELETE_FILE)},
-                           .choice_count = 2,
-                           .first_danger = 1,
-                           .theme = removal->theme};
+    return (ConfirmConfig){
+        .title = i18n_text(STR_DELETE_FILE_QUESTION),
+        .subject = once ? file : title,
+        .sections = {{NULL, i18n_text(STR_DELETE_FILE_NOTE)}, {NULL, once ? NULL : file}},
+        .choices = {i18n_text(STR_CANCEL), i18n_text(STR_DELETE_FILE)},
+        .choice_count = 2,
+        .first_danger = 1,
+        .theme = removal->theme};
 }
 
 static Screen *ask_delete(const TrackRemoval *removal, uint16_t track)

@@ -184,9 +184,12 @@ static void the_catalogue_names_every_user_file_once(void)
         }
         CHECK(strcmp(names[index], "library.db") != 0);
         CHECK(strcmp(names[index], "covers.bin") != 0);
+        CHECK(strcmp(names[index], "disc_caps.bin") != 0);
     }
-    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES], "mix00a.bin"));
-    CHECK_EQUAL(0, strcmp(names[count - 1], "mix31b.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 4 * USER_STATE_TAPES], "mix00a.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES - 1], "mix31b.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES], "cd00a.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 1], "cd31b.bin"));
     char path[USER_STATE_PATH_CAPACITY];
     CHECK(user_state_path(path, "backup/2/", "favorite_added.bin"));
     CHECK_EQUAL(0, strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/backup/2/favorite_added.bin"));

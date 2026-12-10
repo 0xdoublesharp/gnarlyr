@@ -27,7 +27,7 @@ MAX_U32 = 0xFFFFFFFF
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"
 UNKNOWN_GENRE = "Unknown Genre"
-AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc"}
+AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc", ".qoa"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8"}
 CUE_SUFFIX = ".cue"
 CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3"}
@@ -295,7 +295,39 @@ def mp4_metadata(handle):
     return MetadataMP4(handle)
 
 
+def qoa_duration(path):
+    with path.open("rb", buffering=0) as handle:
+        header = handle.read(16)
+        if len(header) != 16:
+            return 0.0
+        magic, total, shape, first_samples, first_bytes = struct.unpack(">4sIIHH", header)
+        channels, rate = shape >> 24, shape & 0xFFFFFF
+        if magic != b"qoaf" or not total or channels not in (1, 2) or not rate:
+            return 0.0
+
+        def frame_bytes(samples):
+            return 8 + channels * (16 + 8 * ((samples + 19) // 20))
+
+        full_frames, tail_samples = divmod(total - 1, 5120)
+        tail_samples += 1
+        tail_offset = 8 + full_frames * frame_bytes(5120)
+        tail_bytes = frame_bytes(tail_samples)
+        if first_samples != min(total, 5120) or first_bytes != frame_bytes(first_samples):
+            return 0.0
+        if handle.seek(0, 2) != tail_offset + tail_bytes:
+            return 0.0
+        if full_frames:
+            handle.seek(tail_offset)
+            tail = handle.read(8)
+            if tail != struct.pack(">IHH", shape, tail_samples, tail_bytes):
+                return 0.0
+        return total / rate
+
+
 def read_track(root, path):
+    relative_path = nfc(path.relative_to(root).as_posix())
+    if path.suffix.lower() == ".qoa":
+        return track_from_tags(relative_path, {}, qoa_duration(path))
     from mutagen import File
     from tag_skim import open_skimming
     with open_skimming(path) as handle:
@@ -316,7 +348,7 @@ def read_track(root, path):
             for key, values in extra.items():
                 tags.setdefault(key, []).extend(nfc(value) for value in values)
     duration = audio.info.length if audio is not None else 0.0
-    return track_from_tags(nfc(path.relative_to(root).as_posix()), tags, duration)
+    return track_from_tags(relative_path, tags, duration)
 
 
 def parse_m3u(text):

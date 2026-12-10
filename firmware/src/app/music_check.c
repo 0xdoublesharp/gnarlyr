@@ -4,7 +4,6 @@
 #include <stdint.h>
 
 #include "core/bytes.h"
-#include "core/drive_path.h"
 #include "core/seam.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -48,12 +47,4 @@ CORE_COLD void music_check_bump_generation(void)
     uint8_t bytes[4] = {(uint8_t)next, (uint8_t)(next >> 8), (uint8_t)(next >> 16),
                         (uint8_t)(next >> 24)};
     (void)hal_internal_file_write_at(MUSIC_GENERATION_PATH, 0, bytes, sizeof bytes);
-}
-
-CORE_COLD void music_check_note_change(const char *path)
-{
-    if ((path[0] == DRIVE_PATH_INTERNAL && path[1] == '/') ||
-        hal_file_volume() == HAL_VOLUME_INTERNAL) {
-        music_check_bump_generation();
-    }
 }

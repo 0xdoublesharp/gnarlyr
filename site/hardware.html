@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" prefix="og: https://ogp.me/ns#">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0d0c19"><meta name="description" content="Explore the full-size ECHO&#x27;s DACs, processor, display, and USB power. See file transfer and USB audio results measured on the player."><meta property="og:title" content="SNOWSKY ECHO hardware guide"><meta property="og:description" content="Explore the full-size ECHO&#x27;s DACs, processor, display, and USB power. See file transfer and USB audio results measured on the player."><meta property="og:type" content="website"><meta property="og:url" content="https://gnarlyr.com/hardware.html"><link rel="canonical" href="https://gnarlyr.com/hardware.html"><link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="styles.css"><script src="site.js" defer></script><title>Snowsky ECHO hardware</title>
-<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html"></script>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0d0c19"><meta name="description" content="Explore hardware architecture for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo: Rockchip RKnanoD, CS43198/CS43131 DACs, displays, controls, and USB power."><meta property="og:title" content="Gnarlyr player hardware guide"><meta property="og:description" content="Explore hardware architecture for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo: Rockchip RKnanoD, CS43198/CS43131 DACs, displays, controls, and USB power."><meta property="og:type" content="website"><meta property="og:url" content="https://gnarlyr.com/hardware.html"><link rel="canonical" href="https://gnarlyr.com/hardware.html"><link rel="icon" type="image/svg+xml" href="favicon.svg"><link rel="stylesheet" href="styles.css"><script src="players-config.js" defer></script><script src="site.js" defer></script><title>Snowsky ECHO hardware</title>
+<script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://gnarlyr.com/assets/social/hardware-f4ff702354ee.png">
@@ -29,7 +29,7 @@
       <img class="brand-mark" src="assets/brand/sunset-disc.svg" width="32" height="32" alt="" aria-hidden="true">
       <span class="wordmark">GNARLYR<span class="brand-dot">.</span></span>
     </a>
-<nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
+<nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
     <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html" aria-current="page">Hardware</a><a href="comparison.html">Comparison</a></div>
@@ -37,13 +37,37 @@
   <a href="install.html" class="nav-cta">Install</a></nav>
 </header>
 <main id="main"><div class="page-intro wrap">
-<nav class="doc-breadcrumb" aria-label="Breadcrumb"><a href="docs.html">Docs</a><span aria-hidden="true">/</span><span>ECHO hardware</span></nav>
-<p class="eyebrow">Inside the ECHO
+<nav class="doc-breadcrumb" aria-label="Breadcrumb"><a href="docs.html">Docs</a><span aria-hidden="true">/</span><span>Hardware</span></nav>
+<p class="eyebrow">Inside the players
 </p>
-<h1 class="page-title">Snowsky ECHO hardware
+<h1 class="page-title">Player hardware reference
 </h1>
-<p>See what’s inside the full-size Snowsky ECHO, from its dual CS43198 DACs and Rockchip RKNanoD to its display controller, clock, and USB power circuits. This guide draws on FiiO’s specifications, component datasheets, stock firmware analysis, and tests on the player.
-</p><p class="hardware-link"><a href="#shop">Shop the Snowsky ECHO →</a>. Gnarlyr is installed separately.</p></div><div class="doc-layout wrap">
+<p>See what’s inside the Rockchip RKnanoD players Gnarlyr targets—from the full-size Snowsky ECHO’s dual CS43198 DACs and ECHO MINI’s dual CS43131 board profiles to the Fosi Audio DAP Neo’s 320 × 240 ST7789V display, single CS43198 stereo DAC, and rotary click wheel. This guide draws on manufacturer specifications, component datasheets, stock firmware analysis, emulation, and player measurements.
+</p>
+<div class="player-switcher" data-player-switcher role="group" aria-label="Select your player">
+  <span class="player-switcher-label">Your player</span>
+  <div class="player-switcher-tabs">
+    <button class="player-pill is-active" type="button" data-player-choice="echo" aria-pressed="true">Snowsky ECHO</button>
+    <button class="player-pill" type="button" data-player-choice="echo-mini" aria-pressed="false">Snowsky ECHO MINI</button>
+    <button class="player-pill" type="button" data-player-choice="fosi-neo" aria-pressed="false">Fosi Audio DAP Neo</button>
+  </div>
+</div>
+<div class="player-summary" data-player-panel="echo">
+  <p><strong>Snowsky ECHO (full-size):</strong> Rockchip RKnanoD · 480 × 222 ST7796S (VOP) · Dual CS43198 (<code>0x60</code>/<code>0x66</code>) · 3.5 mm SE + 4.4 mm balanced · 5-button ladder · 4/8 GB eMMC (<code>Gnarlyr</code>).</p>
+  <p class="player-summary-release" data-player-release-summary="echo">Latest: v1.0.0-rc.3 (Release Candidate)</p>
+  <div class="route-links"><a class="text-link" href="#specs">ECHO specs ↓</a><a class="text-link" href="install.html#echo">Install on ECHO →</a><a class="text-link" href="docs.html?player=echo">ECHO guide →</a></div>
+</div>
+<div class="player-summary" data-player-panel="echo-mini" hidden>
+  <p><strong>Snowsky ECHO MINI (512 MB &amp; 8 GB):</strong> Rockchip RKnanoD · 320 × 170 ST7789 (GPIO 8-bit) · Dual CS43131 · 3.5 mm SE + 4.4 mm balanced · 5-button ladder · 512 MB SD NAND (<code>GNR MINI512</code>) or 8 GB eMMC (<code>GNR MINI8G</code>).</p>
+  <p class="player-summary-release" data-player-release-summary="echo-mini">Next planned preview: 1.1.0-alpha.1</p>
+  <div class="route-links"><a class="text-link" href="#compatibility">Compare board profiles ↓</a><a class="text-link" href="install.html#echo-mini-512">512 MB install →</a><a class="text-link" href="install.html#echo-mini-8gb">8 GB install →</a><a class="text-link" href="docs.html?player=echo-mini">ECHO MINI guide →</a></div>
+</div>
+<div class="player-summary" data-player-panel="fosi-neo" hidden>
+  <p><strong>Fosi Audio DAP Neo:</strong> Rockchip RKnanoD · 320 × 240 ST7789V (VOP) · Single CS43198 stereo (<code>0x66</code>) · 3.5 mm SE only (no 4.4 mm) · Front rotary wheel + Center button + Side Vol+/− + Side Power (no physical Menu/Back buttons) · Internal eMMC (<code>DAP Sys</code> → <code>GNR NEO</code>) + microSD. Verified from stock <code>DP3_V162.IMG</code> &amp; Unicorn emulation; on-device check pending.</p>
+  <p class="player-summary-release" data-player-release-summary="fosi-neo">Next planned preview: 1.1.0-alpha.1</p>
+  <div class="route-links"><a class="text-link" href="#fosi-neo-hardware">DAP Neo pin &amp; peripheral table ↓</a><a class="text-link" href="install.html#fosi-neo">Install on DAP Neo →</a><a class="text-link" href="docs.html?player=fosi-neo">DAP Neo guide →</a></div>
+</div>
+<p class="hardware-link"><a href="#shop">Shop the Snowsky ECHO →</a>. Gnarlyr is installed separately.</p></div><div class="doc-layout wrap">
 <nav class="contents" aria-label="On this page">
 <p class="eyebrow">On this page
 </p>
@@ -61,6 +85,7 @@
 <li><a href="#usb-speed">USB transfer speeds</a></li>
 <li><a href="#memory">Storage, 1 MiB SRAM, and RTC</a>
 </li>
+<li><a href="#fosi-neo-hardware">Fosi Audio DAP Neo hardware</a></li>
 <li><a href="#potential-ports">Potential ports</a></li>
 <li><a href="#sources">Datasheets and references</a>
 </li>
@@ -68,14 +93,82 @@
 </ol>
 </nav><div>
 <section class="doc-section" id="compatibility" aria-labelledby="compatibility-title">
-<h2 id="compatibility-title">Which SNOWSKY ECHO works with Gnarlyr?</h2>
-<p class="intro">Gnarlyr is free, open-source firmware for the full-size SNOWSKY ECHO only. Check the model name on the box or retailer listing before buying or downloading firmware.</p>
+<h2 id="compatibility-title">Player compatibility &amp; shared RKnanoD core</h2>
+<p class="intro">All three Gnarlyr board profiles run on Rockchip RKnanoD with the same core memory layout (<code>load_base = 0x03050000</code>, <code>main_initial_sp = 0x03004000</code>) while isolating display, DAC, control, power, and storage differences per board. Check your model and storage size in the <a href="players.html">player compatibility guide</a> before choosing firmware.</p>
 <ul class="detail-list">
-<li><strong>SNOWSKY ECHO.</strong> The full-size ECHO has a 2.39-inch screen and comes with 4 GB or 8 GB of internal storage. We’ve tested Gnarlyr only on the 4 GB version. <a href="https://www.fiio.com/echo_parameters">FiiO ECHO specifications</a></li>
-<li><strong>SNOWSKY ECHO Mini.</strong> Use firmware made for the ECHO Mini. <a href="https://www.fiio.com/echomini_parameters">FiiO ECHO Mini specifications</a></li>
-<li><strong>SNOWSKY ECHO Nano.</strong> Use firmware made for the ECHO Nano. <a href="https://www.fiio.com/ECHONANO_parameters">FiiO ECHO Nano specifications</a></li>
+<li><strong>SNOWSKY ECHO.</strong> The full-size ECHO has a 2.39-inch 480 × 222 screen, dual CS43198 DACs, and 4 GB or 8 GB of internal eMMC. We’ve tested Gnarlyr on the 4 GB version; the ECHO measurements on this page are from that unit. <a href="https://www.fiio.com/echo_parameters">FiiO ECHO specifications ↗</a></li>
+<li><strong>SNOWSKY ECHO MINI.</strong> 320 × 170 GPIO display and dual CS43131 DACs. The <a href="players.html#echo-mini-512">512 MB model</a> uses SD NAND (<code>GNRM512.IMG</code>) and the <a href="players.html#echo-mini-8gb">8 GB model</a> uses eMMC (<code>GNRM8GB.IMG</code>). <a href="https://www.fiio.com/echomini_parameters">FiiO ECHO MINI specifications ↗</a></li>
+<li><strong>Fosi Audio DAP Neo.</strong> 2.0-inch 320 × 240 ST7789V display over VOP, single CS43198 stereo DAC (<code>0x66</code>), 3.5 mm single-ended output, and mechanical rotary click wheel. Built and verified against stock <code>DP3_V162.IMG</code> analysis and Unicorn emulation; physical on-device verification is pending. <a href="#fosi-neo-hardware">See full DAP Neo hardware reference ↓</a> · <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a></li>
+<li><strong>SNOWSKY ECHO Nano.</strong> Separate smaller-screen candidate; use firmware made for the ECHO Nano. <a href="https://www.fiio.com/ECHONANO_parameters">FiiO ECHO Nano specifications ↗</a></li>
 </ul>
-<p><a href="install.html">Install on a full-size ECHO</a> · <a href="comparison.html">Compare ECHO firmware</a> · <a href="#shop">Find a full-size ECHO</a></p>
+<table class="data-table">
+<caption>Shared RKnanoD core vs. per-player board differences</caption>
+<thead>
+<tr>
+  <th scope="col">Feature</th>
+  <th scope="col" data-player-col="echo">Snowsky ECHO</th>
+  <th scope="col" data-player-col="echo-mini">Snowsky ECHO MINI</th>
+  <th scope="col" data-player-col="fosi-neo">Fosi Audio DAP Neo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <th scope="row">SoC &amp; boot window</th>
+  <td data-player-col="echo">RKnanoD · <code>0x03050000</code> / SP <code>0x03004000</code></td>
+  <td data-player-col="echo-mini">RKnanoD · <code>0x03050000</code> / SP <code>0x03004000</code></td>
+  <td data-player-col="fosi-neo">RKnanoD · <code>0x03050000</code> / SP <code>0x03004000</code></td>
+</tr>
+<tr>
+  <th scope="row">Display &amp; bus</th>
+  <td data-player-col="echo">480 × 222 · ST7796S · VOP 8080 (49 px offset)</td>
+  <td data-player-col="echo-mini">320 × 170 · ST7789 · GPIO 8-bit</td>
+  <td data-player-col="fosi-neo">320 × 240 (4:3) · ST7789V · VOP 8080 (0 px offset)</td>
+</tr>
+<tr>
+  <th scope="row">Backlight PWM</th>
+  <td data-player-col="echo">25 kHz PWM on <code>GPIO2.4</code></td>
+  <td data-player-col="echo-mini">Board-specific Mini backlight</td>
+  <td data-player-col="fosi-neo">25 kHz PWM0 on <code>GPIO2.7</code></td>
+</tr>
+<tr>
+  <th scope="row">DAC &amp; I2C0 address</th>
+  <td data-player-col="echo">Dual CS43198 mono (<code>0x60</code>, <code>0x66</code>) + ext amp</td>
+  <td data-player-col="echo-mini">Dual CS43131 (integrated amp)</td>
+  <td data-player-col="fosi-neo">Single CS43198 stereo (<code>0x66</code>) + ext amp (<code>GPIO1.4</code>)</td>
+</tr>
+<tr>
+  <th scope="row">Headphone jacks</th>
+  <td data-player-col="echo">3.5 mm SE + 4.4 mm balanced</td>
+  <td data-player-col="echo-mini">3.5 mm SE + 4.4 mm balanced</td>
+  <td data-player-col="fosi-neo">3.5 mm SE only (<code>GPIO0.13</code> active-high; no 4.4 mm)</td>
+</tr>
+<tr>
+  <th scope="row">Hardware audio features</th>
+  <td data-player-col="echo">3-band HW EQ · 192 kHz wideband · DoP64 · 3.5 mm remote</td>
+  <td data-player-col="echo-mini">Software EQ · DSD64 as 88.2 kHz PCM</td>
+  <td data-player-col="fosi-neo">3-band HW EQ · 192 kHz wideband · DoP64 · 3.5 mm remote</td>
+</tr>
+<tr>
+  <th scope="row">Primary controls</th>
+  <td data-player-col="echo">5-button SARADC Ch1 ladder + Power</td>
+  <td data-player-col="echo-mini">5-button SARADC Ch1 ladder + Power</td>
+  <td data-player-col="fosi-neo">Front rotary wheel (<code>GPIO2.12</code>/<code>2.13</code>) + Center (<code>GPIO2.14</code>) + Side Vol+/− (SARADC Ch 1) + Side Power (<code>GPIO2.5</code>) + 3.5 mm remote (no physical Menu/Back)</td>
+</tr>
+<tr>
+  <th scope="row">Internal storage &amp; label</th>
+  <td data-player-col="echo">4 / 8 GB eMMC (<code>ECHO</code> → <code>Gnarlyr</code>)</td>
+  <td data-player-col="echo-mini">512 MB SD NAND (<code>GNR MINI512</code>) or 8 GB eMMC (<code>GNR MINI8G</code>)</td>
+  <td data-player-col="fosi-neo">Internal eMMC (<code>DAP Sys</code> → <code>GNR NEO</code>) + microSD (<code>GPIO0.11</code>)</td>
+</tr>
+<tr>
+  <th scope="row">Firmware files</th>
+  <td data-player-col="echo"><code>GNARLYR.IMG</code> / <code>ECHOECHO.img</code></td>
+  <td data-player-col="echo-mini"><code>GNRM512.IMG</code> (<code>MINIV898.IMG</code>) / <code>GNRM8GB.IMG</code></td>
+  <td data-player-col="fosi-neo"><code>GNRNEO.IMG</code> (stock: <code>DP3_V898.IMG</code>; return: <code>DP3_V162.IMG</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><a href="install.html#echo">Install on ECHO</a> · <a href="install.html#echo-mini-512">ECHO MINI setup</a> · <a href="install.html#fosi-neo">DAP Neo setup</a> · <a href="comparison.html">Compare firmware</a></p>
 </section>
 <section class="doc-section" id="specs" aria-labelledby="specs-title">
 <h2 id="specs-title">ECHO specifications.
@@ -134,7 +227,7 @@
 </tr>
 <tr><th scope="row">CS43198 silicon ratings (DS1156F2)</th><td>32-bit DAC rated at 130 dB dynamic range (A-wt), −115 dB THD+N, &gt;110 dB interchannel isolation per chip, and ~26–27 mW typical active power per chip on 1.8 V rails. Two-mode adaptive Class H charge-pump rails (<code>0x0B0000 = 0x1F</code> enables <code>HV_EN</code> and external <code>VCPFILT</code>) scale internal supplies with signal level.</td>
 </tr>
-<tr><th scope="row">Why an external amp exists</th><td>Unlike the CS43131 in the ECHO Mini (which integrates a low-impedance headphone amp), the CS43198 is a pure high-impedance driver rated into 600 Ω at up to 2.0 Vrms pseudo-differential. The ECHO adds an external headphone amplifier enabled by <code>GPIO1.4</code> to drive 32 Ω loads up to 260 mW/ch balanced.</td>
+<tr><th scope="row">Why an external amp exists</th><td>Unlike the CS43131 in the ECHO MINI (which integrates a low-impedance headphone amp), the CS43198 is a pure high-impedance driver rated into 600 Ω at up to 2.0 Vrms pseudo-differential. The ECHO adds an external headphone amplifier enabled by <code>GPIO1.4</code> to drive 32 Ω loads up to 260 mW/ch balanced.</td>
 </tr>
 <tr><th scope="row">Audio transport &amp; rate ceiling</th><td>I2S1 carries 24-bit samples in 32-bit stereo slots via DMA, clocked from the SoC’s internal ACODEC PLL (the SoC’s built-in analog DAC/ADC goes unused). Although each CS43198 accepts up to <strong>384 kHz / 32-bit PCM</strong>, the RKNanoD I2S interface caps out at <strong>192 kHz</strong>, setting the ECHO’s hardware PCM ceiling.</td>
 </tr>
@@ -287,7 +380,7 @@
 </summary><div class="answer">
 <ul class="detail-list">
 <li><strong>External headphone amplifier IC:</strong> Enabled by <code>GPIO1.4</code> and required by the CS43198’s 600 Ω driver rating, but the exact op-amp part number is not published by FiiO or readable over software buses.</li>
-<li><strong>Bluetooth radio module.</strong> Two unlabelled gold test points on the back of the full-size board sit behind the chip’s corner with its power and PB pins (8–11), not its USB pins (23–24, the opposite corner), so they are probably not the USB lines. Pin 9 (<code>LDO_IN</code>/<code>PB5</code>, the serial programming pin) is in that corner. A single test point above the chip is a closer USB candidate. None of these has been checked with a meter. An ECHO Mini teardown video shows a JieLi QFN chip beside a U.FL connector and pads labelled <code>5V</code>, <code>G</code>, <code>M</code>, and <code>P</code>. The photographed full-size board has no corresponding labelled test pads.
+<li><strong>Bluetooth radio module.</strong> Two unlabelled gold test points on the back of the full-size board sit behind the chip’s corner with its power and PB pins (8–11), not its USB pins (23–24, the opposite corner), so they are probably not the USB lines. Pin 9 (<code>LDO_IN</code>/<code>PB5</code>, the serial programming pin) is in that corner. A single test point above the chip is a closer USB candidate. None of these has been checked with a meter. An ECHO MINI teardown video shows a JieLi QFN chip beside a U.FL connector and pads labelled <code>5V</code>, <code>G</code>, <code>M</code>, and <code>P</code>. The photographed full-size board has no corresponding labelled test pads.
 <p>Using the ECHO as a Bluetooth DAC through the CS43198s would require custom JieLi firmware to forward received audio over UART1 to Gnarlyr. This is a research possibility.</p></li>
 <li><strong>Charger / power-path IC:</strong> Controlled by discrete GPIOs (<code>GPIO2.0</code>, <code>GPIO0.14</code>, <code>GPIO2.3</code>) with no I2C fuel gauge or current sensor; exact charger part number is unconfirmed.</li>
 <li><strong>Internal eMMC flash part:</strong> Not yet cataloged per storage variant, though Gnarlyr’s eMMC driver already reads <code>CID</code>, <code>CSD</code>, and <code>EXT_CSD</code> during initialization—making future software-only flash identification straightforward.</li>
@@ -295,15 +388,55 @@
 </div>
 </details>
 </section>
+<section class="doc-section" id="fosi-neo-hardware" aria-labelledby="fosi-neo-hardware-title">
+<p class="eyebrow">Fosi Audio DAP Neo board profile</p>
+<h2 id="fosi-neo-hardware-title">Fosi Audio DAP Neo hardware reference</h2>
+<p class="intro">The Fosi Audio DAP Neo pairs the same dual-core Rockchip RKnanoD processor used in the ECHO family with a 2.0-inch 320 × 240 IPS display, a single Cirrus Logic CS43198 stereo DAC, a 3.5 mm single-ended jack, and a mechanical rotary click wheel.</p>
+<p class="callout"><strong>Verification status:</strong> The hardware map, pin assignments, audio register setup, and image format below are verified from stock <code>DP3_V162.IMG</code> reverse-engineering and Unicorn emulation tests. Physical on-device hardware verification is pending.</p>
+<table class="data-table">
+<caption>Verified Fosi Audio DAP Neo peripherals, pins, and board profile (<code>fosi_neo</code>)</caption>
+<tbody>
+<tr><th scope="row">Processor &amp; memory map</th><td>Rockchip RKnanoD (dual ARM Cortex-M3), <code>RKnanoFW</code> image format (<code>Rockchip</code> / <code>RKnano SDK 1.0</code>), <code>load_base = 0x03050000</code>, <code>main_initial_sp = 0x03004000</code>.</td></tr>
+<tr><th scope="row">Display panel &amp; bus</th><td>2.0-inch IPS, <strong>320 × 240</strong> (4:3 landscape mounted above the rotary scroll wheel; <strong>240 × 320</strong> portrait). Sitronix <strong>ST7789V</strong> controller driven over VOP 8080 parallel bus (<code>GPIO0.15–25</code>), with <code>GPIO0.12</code> RD held high, <code>GPIO2.15</code> hardware reset, and zero column/row offset.</td></tr>
+<tr><th scope="row">Backlight</th><td>PWM0 on <code>GPIO2.7</code> at 25 kHz.</td></tr>
+<tr><th scope="row">DAC &amp; audio clock</th><td>Single Cirrus Logic <strong>CS43198</strong> DAC on I2C0 wire address <code>0x66</code> in stereo mode with a 22.5792 MHz crystal. Supports 3-band CS43198 hardware EQ, 192 kHz wideband filter, and DoP64.</td></tr>
+<tr><th scope="row">Headphone output &amp; mute</th><td><strong>3.5 mm single-ended only</strong> (no 4.4 mm balanced jack). Jack detect on <code>GPIO0.13</code> (active-high), external headphone amp enable on <code>GPIO1.4</code>, active-high mute on <code>GPIO2.8</code>.</td></tr>
+<tr><th scope="row">Inline headset remote</th><td>Standard 3-button resistive TRRS remote read on SARADC Ch2 through the 3.5 mm jack.</td></tr>
+<tr><th scope="row">Wheel &amp; buttons</th><td>Physical controls are only the <strong>Front Rotary Wheel</strong> quadrature encoder (<code>GPIO2.12</code> / <code>GPIO2.13</code>), active-low <strong>Front Center</strong> button (<code>GPIO2.14</code>), <strong>Side Volume +</strong> (SARADC Ch 1 <code>&lt; 50</code>), <strong>Side Volume −</strong> (SARADC Ch 1 <code>100..199</code>), active-high <strong>Side Power / Lock</strong> (<code>GPIO2.5</code>), and the <strong>3.5 mm headset inline remote</strong> (SARADC Ch 2). There are no physical Menu or Back buttons on the chassis.</td></tr>
+<tr><th scope="row">Gnarlyr wheel UX</th><td>Wheel CW/CCW scrolls (1:1 slow, 2x/4x accelerated on long lists) or adjusts volume on Now Playing / USB DAC (ignored while screen off or locked; drained on screen transitions). Center Tap = Select / Play-Pause; Center Hold = Context Actions (or USB DAC Settings menu in DAC mode); <strong>Center + Wheel CCW</strong> = Back everywhere; <strong>Center + Wheel CW</strong> = Quick Settings / Return to Now Playing; <strong>Power + Wheel CW/CCW</strong> = Rotary Seek on Now Playing (or Home in menus); Side Vol+/− = volume &amp; track skip chords (<code>Center + Vol+/−</code>, <code>Power + Vol+/−</code>); Power Tap = instant sleep/wake; <strong>Power + Center Hold</strong> = Key Lock; <strong>Power + Side Vol+</strong> = Loader escape.</td></tr>
+<tr><th scope="row">Storage</th><td>Internal eMMC (stock volume label <code>DAP Sys</code> → <code>GNR NEO</code> under Gnarlyr) plus microSD card slot with card detect on <code>GPIO0.11</code> (up to 256 GB, FAT32/exFAT).</td></tr>
+<tr><th scope="row">USB &amp; power pair</th><td>USB power control pair on <code>GPIO0.14</code> and <code>GPIO2.0</code> (supports Run from USB power and Battery care). USB MSC reports <code>Gnarlyr DAP Neo</code>; USB DAC reports <code>Gnarlyr DAP Neo DAC</code>.</td></tr>
+<tr><th scope="row">Firmware filenames</th><td>Gnarlyr updates use <code>GNRNEO.IMG</code>. Stock-facing installation uses <code>DP3_V898.IMG</code> (the stock updater watches <code>DP3_V100IMG</code> / <code>RKNANOFWIMG</code> on <code>DAP Sys</code>). Return to stock accepts official <code>DP3_V162.IMG</code>.</td></tr>
+</tbody>
+</table>
+<h3>Verified stock RKnanoFW images</h3>
+<p>Official Fosi Audio downloads are published at <a href="https://support.fosiaudio.com/products/dapneo">support.fosiaudio.com/products/dapneo ↗</a>. All three stock images analyzed below are <code>13,631,492</code> bytes with <code>RKnanoFW</code> headers (<code>Rockchip</code> / <code>RKnano SDK 1.0</code>).</p>
+<table class="data-table">
+<caption>Analyzed stock Fosi Audio DAP Neo firmware images</caption>
+<thead>
+<tr><th scope="col">Filename</th><th scope="col">Size</th><th scope="col">Rockchip CRC</th><th scope="col">SHA-256</th></tr>
+</thead>
+<tbody>
+<tr><th scope="row"><code>DP3_V162.IMG</code></th><td>13,631,492 bytes</td><td><code>0xc80b51c6</code></td><td><code>ff201296d01f485dc7379c2505b95c78451955d49a06e9e5418ce072fe877aa0</code></td></tr>
+<tr><th scope="row"><code>dp3_v155.img</code></th><td>13,631,492 bytes</td><td><code>0x9e13acbe</code></td><td><code>4713a2eb4b523d49ad003ac2df159c1c596339aef1a9a060e6ea6bbbf18e1332</code></td></tr>
+<tr><th scope="row"><code>dp3_v137.img</code></th><td>13,631,492 bytes</td><td><code>0x5cda4157</code></td><td><code>fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef</code></td></tr>
+</tbody>
+</table>
+<div class="route-links">
+  <a class="text-link" href="install.html#fosi-neo">Install &amp; update DAP Neo →</a>
+  <a class="text-link" href="recovery.html#fosi-neo">DAP Neo stock return &amp; recovery →</a>
+  <a class="text-link" href="docs.html?player=fosi-neo">DAP Neo player guide →</a>
+</div>
+</section>
 <section class="doc-section" id="potential-ports" aria-labelledby="potential-ports-title">
 <p class="eyebrow">Beyond the ECHO</p>
 <h2 id="potential-ports-title">Potential ports to other players</h2>
-<p class="intro">A port brings Gnarlyr to a different player. Similar chips give us a starting point, but each player needs its own screen, button, audio, and power support.</p>
-<p>Install Gnarlyr only on the Snowsky ECHO. The players below use their own firmware and are candidates for future investigation.</p>
+<p class="intro">Gnarlyr shares the music library, player interface, and decoders across board profiles. Each profile supplies the screen, controls, audio, power, and storage driver for a specific player.</p>
+<p>See <a href="players.html">player compatibility</a> for current build and release status. These hardware notes describe what could carry over to other models.</p>
 <div class="port-list">
 <article class="port-card">
-<p class="eyebrow">Close relative</p><h3>Snowsky ECHO Mini</h3>
-<dl><div><dt>Why look here?</dt><dd>Related Rockchip firmware and existing community work make the Mini a useful starting point. FiiO lists two CS43131 DACs and a 170 × 320 colour screen.</dd></div><div><dt>What needs adapting?</dt><dd>The DAC driver, display layout, controls, and board wiring. Storage variants need separate checks of their firmware layout and recovery procedure.</dd></div></dl>
+<p class="eyebrow">Mini board profile</p><h3>Snowsky ECHO MINI</h3>
+<dl><div><dt>What is shared?</dt><dd>The Mini’s Rockchip platform can use the same application and decoders. Its board profile handles the GPIO display and dual CS43131 DACs.</dd></div><div><dt>What varies by model?</dt><dd>The 512 MB and 8 GB models need different storage drivers, firmware images, and recovery procedures.</dd></div></dl>
 <p class="port-source"><a href="https://www.fiio.com/echomini_parameters">FiiO specifications ↗</a> · <a href="https://recho.atzkey.workers.dev/">Independent RECHO firmware ↗</a></p>
 </article>
 <article class="port-card">
@@ -329,6 +462,8 @@
 </p>
 <ul class="source-list">
 <li><a href="https://www.fiio.com/echo_parameters">FiiO’s Snowsky ECHO specifications ↗</a> and <a href="https://www.fiio.com/echo">product overview ↗</a>
+</li>
+<li><a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support and official firmware ↗</a>
 </li>
 <li><a href="https://statics.cirrus.com/pubs/proDatasheet/CS43198_DS1156F2.pdf">Cirrus Logic CS43198 datasheet (DS1156F2, PDF) ↗</a> and <a href="https://www.cirrus.com/products/cs43198">product page ↗</a>
 </li>
@@ -357,7 +492,7 @@
 <footer class="wrap">
 <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
 <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="#shop">Where to buy</a></p></div>
-<div class="footer-row"><span>GNARLYR.COM / Open-source ECHO firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
+<div class="footer-row"><span>GNARLYR.COM / Open-source player firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
 <p>Gnarlyr by doublesharp. Built on Podium and EchoPod, with hardware research from ReChord.
 </p>
 </footer>

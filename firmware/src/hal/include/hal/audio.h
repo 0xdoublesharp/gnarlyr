@@ -28,8 +28,8 @@ typedef enum HalAudioGain {
 } HalAudioGain;
 
 enum {
-    HAL_AUDIO_MEDIUM_ABOVE_LOW_DB = 2,
-    HAL_AUDIO_HIGH_ABOVE_LOW_DB = 3
+    HAL_AUDIO_MEDIUM_ABOVE_LOW_DB = BOARD_AUDIO_MEDIUM_ABOVE_LOW_DB,
+    HAL_AUDIO_HIGH_ABOVE_LOW_DB = BOARD_AUDIO_HIGH_ABOVE_LOW_DB
 };
 
 static inline int hal_audio_gain_change_db(HalAudioGain before, HalAudioGain after)
@@ -87,7 +87,8 @@ typedef enum HalAudioCodec {
     HAL_AUDIO_CODEC_DSD,
     HAL_AUDIO_CODEC_AIFF,
     HAL_AUDIO_CODEC_APE,
-    HAL_AUDIO_CODEC_WMA
+    HAL_AUDIO_CODEC_WMA,
+    HAL_AUDIO_CODEC_QOA
 } HalAudioCodec;
 
 typedef struct HalAudioFormat {
@@ -102,6 +103,7 @@ typedef struct HalAudioStatus {
     HalAudioState state;
     uint32_t token;
     uint32_t position_ms;
+    uint16_t pregap_ms;
     bool failed;
     bool idle;
     HalAudioFormat format;
@@ -160,6 +162,7 @@ typedef struct HalAudioTrack {
     uint32_t token;
     uint32_t replay_gain;
     uint32_t fade_ms;
+    bool pregap;
 } HalAudioTrack;
 
 typedef struct HalAudioEqualizer {

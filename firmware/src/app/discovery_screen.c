@@ -808,6 +808,7 @@ static void queue_selected(DiscoveryScreen *screen, bool next)
                     : result == PLAYER_UP_NEXT_WORKING ? STR_PREPARING_STORAGE
                     : result == PLAYER_UP_NEXT_FULL    ? STR_UP_NEXT_FULL
                     : result == PLAYER_UP_NEXT_TAPE    ? STR_TAPE_QUEUE_LOCKED
+                    : result == PLAYER_UP_NEXT_DISC    ? STR_DISC_QUEUE_LOCKED
                                                        : STR_QUEUE_SAVE_FAILED;
     if (screen->mode != DISCOVERY_INFO || !screen->info_external) {
         show_mode(screen, DISCOVERY_RESULTS);

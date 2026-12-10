@@ -7,6 +7,12 @@
 
 enum {
     MIX_CATALOG_SLOTS = 32,
+    MIX_DISC_SLOT_BASE = MIX_CATALOG_SLOTS,
+    MIX_SLOT_COUNT = MIX_DISC_SLOT_BASE + MIX_CATALOG_SLOTS,
+    MIX_DISC_TRACKS = 99,
+    MIX_DISC_FINALIZED = 1,
+    MIX_DISC_PREGAP = 2,
+    MIX_DISC_FLAGS = MIX_DISC_FINALIZED | MIX_DISC_PREGAP,
     MIX_NAME_BYTES = 64,
     MIX_ENTRY_BYTES = 80,
     MIX_PAYLOAD_BYTES = MIX_CATALOG_SLOTS * MIX_ENTRY_BYTES,
@@ -25,6 +31,7 @@ typedef struct MixEntry {
     bool active;
     uint16_t side_a_count;
     uint8_t side_minutes;
+    uint8_t flags;
 } MixEntry;
 
 typedef struct MixCatalog {
@@ -34,6 +41,7 @@ typedef struct MixCatalog {
     bool valid;
     bool busy;
     bool needs_reload;
+    bool disc;
 } MixCatalog;
 
 typedef struct MixPatch {
@@ -49,8 +57,14 @@ typedef struct MixCatalogJob {
 } MixCatalogJob;
 
 StoreLoad mix_catalog_open(MixCatalog *catalog, StoreFile file);
+StoreLoad mix_catalog_open_disc(MixCatalog *catalog, StoreFile file);
 StoreLoad mix_catalog_previous(MixCatalog *catalog);
 bool mix_catalog_read(const MixCatalog *catalog, uint16_t slot, MixEntry *entry);
 bool mix_catalog_begin(MixCatalogJob *job, MixCatalog *catalog, uint32_t revision, MixPatch patch);
 StoreResult mix_catalog_step(MixCatalogJob *job);
 void mix_catalog_abort(MixCatalogJob *job);
+
+static inline bool mix_is_disc(uint16_t slot)
+{
+    return slot >= MIX_DISC_SLOT_BASE && slot < MIX_SLOT_COUNT;
+}

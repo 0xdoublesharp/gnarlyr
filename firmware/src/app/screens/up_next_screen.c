@@ -4,11 +4,13 @@
 
 #include "core/i18n.h"
 #include "neon_art.h"
+#include "playing_work.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/icons.h"
 #include "ui/label.h"
 #include "ui/list_navigation.h"
+#include "ui/marquee.h"
 
 static const StringId EDIT_LABELS[UP_NEXT_EDIT_COUNT] = {
     STR_PLAY_NEXT, STR_MOVE_EARLIER, STR_MOVE_LATER, STR_REMOVE, STR_CLEAR_ADDED,
@@ -107,22 +109,12 @@ static int count_queue_rows(const Player *player)
     return rows;
 }
 
-typedef struct UpNextRows {
-    const UpNextScreen *owner;
-    int first;
-    int count;
-    char labels[UP_NEXT_ROWS][UP_NEXT_LABEL_CAPACITY];
-    char details[UP_NEXT_ROWS][UP_NEXT_DETAIL_CAPACITY];
-} UpNextRows;
-
-static UpNextRows cache;
-
 static void count_rows(UpNextScreen *up_next)
 {
     const Player *player = up_next->config.player;
     up_next->added = player->up_next.count;
     up_next->count = player->has_track ? 1 + up_next->added + count_queue_rows(player) : 0;
-    cache.owner = NULL;
+    playing_work_up_next()->owner = NULL;
 }
 
 static bool track_at(const UpNextScreen *up_next, int index, QueueWalk *walk, uint16_t *track)
@@ -148,11 +140,11 @@ static const char *state_text(const Player *player)
     return player->state == PLAYER_PLAYING ? i18n_text(STR_PLAYING) : i18n_text(STR_PAUSED);
 }
 
-static void load_row(UpNextScreen *up_next, int row, int index, QueueWalk *walk)
+static void load_row(UpNextScreen *up_next, UpNextRows *cache, int row, int index, QueueWalk *walk)
 {
     const Library *library = up_next->config.library;
-    char *label = cache.labels[row];
-    char *detail = cache.details[row];
+    char *label = cache->labels[row];
+    char *detail = cache->details[row];
     label[0] = '\0';
     detail[0] = '\0';
     uint16_t track_index = 0;
@@ -170,27 +162,29 @@ static void load_row(UpNextScreen *up_next, int row, int index, QueueWalk *walk)
 
 static void refresh_rows(UpNextScreen *up_next)
 {
-    if (cache.owner == up_next && cache.first == up_next->list.top) {
+    UpNextRows *cache = playing_work_up_next();
+    if (cache->owner == up_next && cache->first == up_next->list.top) {
         return;
     }
     int top = up_next->list.top;
     int count = min_of(min_of(up_next->list.visible_rows, UP_NEXT_ROWS), up_next->count - top);
     QueueWalk walk = start_walk(up_next->config.player);
     for (int row = 0; row < count; row++) {
-        load_row(up_next, row, top + row, &walk);
+        load_row(up_next, cache, row, top + row, &walk);
     }
-    cache.owner = up_next;
-    cache.first = top;
-    cache.count = count;
+    cache->owner = up_next;
+    cache->first = top;
+    cache->count = count;
 }
 
 static const char *cached_text(const UpNextScreen *up_next, int index, bool detail)
 {
-    int row = index - cache.first;
-    if (cache.owner != up_next || row < 0 || row >= cache.count) {
+    UpNextRows *cache = playing_work_up_next();
+    int row = index - cache->first;
+    if (cache->owner != up_next || row < 0 || row >= cache->count) {
         return "";
     }
-    return detail ? cache.details[row] : cache.labels[row];
+    return detail ? cache->details[row] : cache->labels[row];
 }
 
 static bool only_playing(const UpNextScreen *up_next)
@@ -302,6 +296,13 @@ static void select_after_edit(UpNextScreen *up_next, UpNextEdit edit)
     up_next->list.selected = selected;
 }
 
+static StringId refusal_text(PlayerQueueEditResult result)
+{
+    return result == PLAYER_QUEUE_EDIT_TAPE   ? STR_TAPE_QUEUE_LOCKED
+           : result == PLAYER_QUEUE_EDIT_DISC ? STR_DISC_QUEUE_LOCKED
+                                              : STR_QUEUE_CHANGED;
+}
+
 static ScreenAction edit_queue(void *context)
 {
     UpNextEntry *entry = context;
@@ -323,8 +324,7 @@ static ScreenAction edit_queue(void *context)
         return screen_action_none();
     }
     if (result != PLAYER_QUEUE_EDITED && result != PLAYER_QUEUE_EDIT_WORKING) {
-        show_message(up_next, i18n_text(result == PLAYER_QUEUE_EDIT_TAPE ? STR_TAPE_QUEUE_LOCKED
-                                                                         : STR_QUEUE_CHANGED));
+        show_message(up_next, i18n_text(refusal_text(result)));
     } else {
         select_after_edit(up_next, entry->edit);
     }
@@ -410,11 +410,21 @@ static int track_height(const Theme *theme)
     return theme->metrics.row_height + font_line_height(theme->fonts.small) + TRACK_GAP;
 }
 
+static bool compact_tracks(const Theme *theme)
+{
+    return BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme);
+}
+
 static void fit_rows(UpNextScreen *up_next)
 {
     const Theme *theme = up_next->config.theme;
-    int rows = rows_area(theme).height / track_height(theme);
-    list_view_fit_rows(&up_next->list, rows < UP_NEXT_ROWS ? rows : UP_NEXT_ROWS);
+    int room = rows_area(theme).height;
+    int height = track_height(theme);
+    if (compact_tracks(theme)) {
+        room -= height - theme->metrics.row_height;
+        height = theme->metrics.row_height;
+    }
+    list_view_fit_rows(&up_next->list, min_of(room / height, UP_NEXT_ROWS));
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -466,7 +476,16 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
                      under ? artist.y : row.y + (title.height - line) / 2, room, line};
         label_draw(canvas, small, (Label){area, badge});
     }
-    label_draw(canvas, small, (Label){artist, up_next_screen_artist(up_next, index)});
+    if (row.height > title.height) {
+        Label label = {artist, up_next_screen_artist(up_next, index)};
+        if (index == up_next->list.selected) {
+            label_draw_marquee(canvas, small, label, &theme->marquee,
+                               up_next->now_ms - up_next->list.selection_changed_ms,
+                               theme_selection_fill(theme), MARQUEE_DRAW_FADES);
+        } else {
+            label_draw(canvas, small, label);
+        }
+    }
 }
 
 static void draw_queue(Canvas *canvas, const Theme *theme, Rect area)
@@ -590,8 +609,10 @@ static void draw_rows(const UpNextScreen *up_next, Canvas *canvas, Rect area)
         if (index >= up_next->count) {
             break;
         }
-        draw_track(up_next, canvas, index,
-                   (Rect){area.x, area.y + position * height, area.width, height});
+        int row_height =
+            compact_tracks(theme) && index != list->selected ? theme->metrics.row_height : height;
+        draw_track(up_next, canvas, index, (Rect){area.x, area.y, area.width, row_height});
+        area.y += row_height;
     }
 }
 
@@ -609,8 +630,12 @@ static void draw(void *context, Canvas *canvas)
         return;
     }
     draw_rows(up_next, canvas, rows_area(theme));
-    footer_hints_draw(canvas, theme, footer_hints_area(theme, content, UP_NEXT_FOOTER),
-                      UP_NEXT_FOOTER);
+    FooterHints footer = UP_NEXT_FOOTER;
+    if (kind_of(up_next, up_next->list.selected) == ROW_ACTION ||
+        player_queue_busy(up_next->config.player)) {
+        footer.count = 1;
+    }
+    footer_hints_draw(canvas, theme, footer_hints_area(theme, content, footer), footer);
 }
 
 Screen *up_next_screen_init(UpNextScreen *up_next, UpNextConfig config)
@@ -618,7 +643,7 @@ Screen *up_next_screen_init(UpNextScreen *up_next, UpNextConfig config)
     up_next->config = config;
     up_next->count = 0;
     up_next->added = 0;
-    cache.owner = NULL;
+    playing_work_up_next()->owner = NULL;
     up_next->now_ms = 0;
     up_next->returning = false;
     observe_player(up_next);

@@ -105,6 +105,7 @@ add_library(echo_device_logic STATIC
     board_pins.c
     battery_gauge.c
     watchdog.c
+    wheel_encoder.c
     bt_module.c
     card_format.c
     card_write.c
@@ -118,11 +119,13 @@ add_library(echo_device_logic STATIC
     core1_open.c
     core1_open_mp3.c
     core1_open_flac.c
+    core1_open_qoa.c
     core1_mp3.c
     core1_ogg.c
     core1_ogg_source.c
     core1_opus.c
     core1_opus_source.c
+    core1_qoa.c
     core1_stream.c
     core1_vorbis.c
     core1_vorbis_source.c
@@ -146,6 +149,7 @@ add_library(echo_device_logic STATIC
     fat_extents.c
     fat_label.c
     fat_layout.c
+    fat_mount.c
     fat_names.c
     fat_utf8.c
     fat_reserve.c
@@ -202,6 +206,7 @@ add_library(echo_device_logic STATIC
     usb_audio_hid.c
     usb_audio_sink.c
     usb_device.c
+    usb_preview.c
     usb_fallback.c
     usb_forced.c
     usb_leave.c
@@ -229,6 +234,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     core1_control.c
     dac_eq.c
     dac_sequence.c
+    debug_report.c
     dma_loop.c
     emmc_layout.c
     exfat.c
@@ -240,6 +246,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     headset_dips.c
     headset_monitor.c
     headset_remote.c
+    image_crc.c
     jack_sense.c
     key_ladder.c
     key_ladder_model.c
@@ -247,6 +254,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     loader_request.c
     mp3_signature.c
     mp4_signature.c
+    msc.c
     panel.c
     panic_text.c
     pc_profile.c
@@ -261,44 +269,39 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     time_file.c
     update_names.c
     usb_activity.c
+    usb_audio_sink.c
     usb_device.c
     usb_fallback.c
     usb_forced.c
     usb_leave.c
     usb_level.c
     usb_plug.c
+    usb_preview.c
     volume_space.c
     vop.c
     wall_clock.c
     watchdog.c
     wav_source.c
+    wheel_encoder.c
     wide_divide.c
     workspace_loan.c
 )
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES ${ECHO_DEVICE_LOGIC_LTO_SOURCES} PARENT_SCOPE)
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
-        audio_engine.c
-        audio_math.c
         audio_resample.c
         battery_gauge.c
-        block_read.c
         bt_module.c
-        card_write.c
         clock_governor.c
         core1_m4a_source.c
         core1_open_flac.c
         core1_open_mp3.c
+        core1_open_qoa.c
         core1_pace.c
         core1_stream.c
         debug_report.c
-        dma_loop.c
-        emmc_layout.c
         equalizer_design.c
-        exfat.c
-        fat.c
         fat_delete.c
-        fat_extents.c
         flac_source.c
         flac_source_open.c
         image_crc.c

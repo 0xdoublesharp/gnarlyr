@@ -91,16 +91,105 @@ static ScreenAction press(Screen *screen, Key pressed, uint32_t now_ms)
     return key(screen, pressed, KEY_GESTURE_PRESS, now_ms);
 }
 
+static void use_theme(int appearance, int orientation, int size)
+{
+    theme = BOARD_THEME;
+    default_theme_set_appearance(&theme, (AppearanceTheme)appearance);
+    default_theme_set_text_size(&theme, (TextSize)size);
+    default_theme_set_orientation(&theme, (Orientation)orientation);
+}
+
+static void save_always(PlugMode mode)
+{
+    Settings next = store.settings;
+    plug_mode_save(&next, mode);
+    CHECK(settings_store_publish(&store, &next));
+}
+
+static Screen *open_at(int place)
+{
+    if (place == ALWAYS_PLACE) {
+        save_always(PLUG_MODE_CHARGE_80);
+        place = PLUG_PLACE_SWITCH;
+    }
+    if (place == PLUG_PLACE_SETTINGS) {
+        int index = 0;
+        while (index + 1 < SETTINGS_ITEM_COUNT &&
+               screens.items[index].label != i18n_text(STR_USB_ANSWER)) {
+            index++;
+        }
+        const MenuItem *item = &screens.items[index];
+        Screen *answer = item->select(item->context).target;
+        answer->enter(answer->context, 0);
+        return answer;
+    }
+    Screen *screen = settings_screens_usb_modes(&screens, place == PLUG_PLACE_PROMPT);
+    screen->enter(screen->context, 0);
+    return screen;
+}
+
+static const PlugChooser *chooser_at(int place)
+{
+    return place == PLUG_PLACE_SETTINGS ? &screens.plug : &screens.usb;
+}
+
+static bool player_offers(PlugMode mode)
+{
+    bool charge_control =
+        mode == PLUG_MODE_USB_POWER || mode == PLUG_MODE_CHARGE_80 || mode == PLUG_MODE_FULL_ONCE;
+    return BOARD_POWER_HAS_USB_SUPPLY_CONTROL || !charge_control;
+}
+
+static int offered_among(const PlugMode *modes, int count)
+{
+    int total = 0;
+    for (int index = 0; index < count; index++) {
+        total += player_offers(modes[index]) ? 1 : 0;
+    }
+    return total;
+}
+
+static bool the_player_lacks(PlugMode mode)
+{
+    if (player_offers(mode)) {
+        return false;
+    }
+    for (int place = 0; place < PLACES; place++) {
+        start(ON_A_CABLE);
+        open_at(place);
+        const PlugChooser *chooser = chooser_at(place);
+        CHECK(chooser->choices.count > 0);
+        for (int row = 0; row < chooser->choices.count; row++) {
+            CHECK(plug_chooser_mode(chooser, row) != mode);
+        }
+    }
+    return true;
+}
+
+static int prompt_rows_named(void)
+{
+    static const PlugMode MODES[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
+                                     PLUG_MODE_DAC};
+    static const char *const NAMES[] = {"Connect to computer", "Charge & play",
+                                        "Run from USB power", "USB audio (DAC)"};
+    int row = 0;
+    for (int index = 0; index < 4; index++) {
+        if (player_offers(MODES[index])) {
+            CHECK(strcmp(NAMES[index], label(row)) == 0);
+            row++;
+        }
+    }
+    return row;
+}
+
 static void the_prompt_offers_connect_to_computer_first_then_charge_usb_power_and_the_dac(void)
 {
     Screen *screen = open_chooser(true);
     CHECK(strcmp("Computer found", screen->title) == 0);
-    CHECK(strcmp("Connect to computer", label(0)) == 0);
-    CHECK(strcmp("Charge & play", label(1)) == 0);
-    CHECK(strcmp("Run from USB power", label(2)) == 0);
-    CHECK(strcmp("USB audio (DAC)", label(3)) == 0);
+    int rows = prompt_rows_named();
+    CHECK_EQUAL(rows, screens.usb.choices.count);
     CHECK_EQUAL(0, screens.usb.list.selected);
-    for (int row = 0; row < 4; row++) {
+    for (int row = 0; row < rows; row++) {
         CHECK(!mark(row));
     }
 }
@@ -142,6 +231,15 @@ static void the_countdown_shows_in_the_header_without_the_charging_bolt(void)
     CHECK(!modes->hides_charging);
 }
 
+static bool shows_paused(const Screen *screen)
+{
+    PlugLine scratch;
+    const char *header = screen->header_status;
+    const char *text = BOARD_COMPACT_DISPLAY ? plug_chooser_note(&screens.usb, &scratch) : header;
+    bool header_free = !BOARD_COMPACT_DISPLAY || header == NULL;
+    return header_free && text != NULL && strcmp("Auto-charge paused", text) == 0;
+}
+
 static void the_first_volume_press_pauses_auto_charge(void)
 {
     Screen *screen = open_chooser(true);
@@ -149,11 +247,11 @@ static void the_first_volume_press_pauses_auto_charge(void)
     press(screen, KEY_VOLUME_UP, 10000);
     CHECK(screens.usb.paused);
     CHECK(screens.usb.redraw);
-    CHECK(strcmp("Auto-charge paused", screen->header_status) == 0);
+    CHECK(shows_paused(screen));
     CHECK_EQUAL(1, screens.usb.list.selected);
     screen->update(screen->context, 600000);
     CHECK(!screens.usb.expired);
-    CHECK(strcmp("Auto-charge paused", screen->header_status) == 0);
+    CHECK(shows_paused(screen));
 }
 
 static void other_keys_leave_the_countdown_running(void)
@@ -176,6 +274,9 @@ static void one_press_of_play_connects_to_the_computer(void)
 
 static void play_on_usb_power_holds_charging_off_without_changing_the_saved_answer(void)
 {
+    if (the_player_lacks(PLUG_MODE_USB_POWER)) {
+        return;
+    }
     Screen *screen = open_chooser(true);
     press(screen, KEY_VOLUME_UP, 100);
     press(screen, KEY_VOLUME_UP, 150);
@@ -229,6 +330,9 @@ static void usb_mode_opened_by_hand_neither_counts_down_nor_lapses(void)
 
 static void usb_mode_marks_play_on_usb_power_while_charging_is_held_off(void)
 {
+    if (the_player_lacks(PLUG_MODE_USB_POWER)) {
+        return;
+    }
     start(ON_A_CABLE);
     hal_power_set_battery_care(PLUG_CARE_USB);
     Screen *screen = settings_screens_usb_modes(&screens, false);
@@ -238,55 +342,22 @@ static void usb_mode_marks_play_on_usb_power_while_charging_is_held_off(void)
     CHECK(!mark(1));
 }
 
-static void use_theme(int appearance, int orientation, int size)
+static bool select_mode(Screen *screen, PlugMode mode)
 {
-    theme = BOARD_THEME;
-    default_theme_set_appearance(&theme, (AppearanceTheme)appearance);
-    default_theme_set_text_size(&theme, (TextSize)size);
-    default_theme_set_orientation(&theme, (Orientation)orientation);
-}
-
-static void save_always(PlugMode mode)
-{
-    Settings next = store.settings;
-    plug_mode_save(&next, mode);
-    CHECK(settings_store_publish(&store, &next));
-}
-
-static Screen *open_at(int place)
-{
-    if (place == ALWAYS_PLACE) {
-        save_always(PLUG_MODE_CHARGE_80);
-        place = PLUG_PLACE_SWITCH;
-    }
-    if (place == PLUG_PLACE_SETTINGS) {
-        int index = 0;
-        while (index + 1 < SETTINGS_ITEM_COUNT &&
-               screens.items[index].label != i18n_text(STR_USB_ANSWER)) {
-            index++;
+    for (int step = 0; step < PLUG_MODE_COUNT; step++) {
+        if (plug_chooser_mode(&screens.usb, screens.usb.list.selected) == mode) {
+            return true;
         }
-        const MenuItem *item = &screens.items[index];
-        Screen *answer = item->select(item->context).target;
-        answer->enter(answer->context, 0);
-        return answer;
+        press(screen, KEY_VOLUME_UP, 100);
     }
-    Screen *screen = settings_screens_usb_modes(&screens, place == PLUG_PLACE_PROMPT);
-    screen->enter(screen->context, 0);
-    return screen;
-}
-
-static const PlugChooser *chooser_at(int place)
-{
-    return place == PLUG_PLACE_SETTINGS ? &screens.plug : &screens.usb;
+    return plug_chooser_mode(&screens.usb, screens.usb.list.selected) == mode;
 }
 
 static void always_from_the_prompt(PlugMode mode)
 {
     Screen *screen = settings_screens_usb_modes(&screens, true);
     screen->enter(screen->context, 0);
-    while (plug_chooser_mode(&screens.usb, screens.usb.list.selected) != mode) {
-        press(screen, KEY_VOLUME_UP, 100);
-    }
+    CHECK(select_mode(screen, mode));
     CHECK_EQUAL(SCREEN_ACTION_POP, key(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, 200).type);
 }
 
@@ -311,9 +382,11 @@ static void usb_mode_offers_ask_every_time_after_an_always_answer(void)
     always_from_the_prompt(PLUG_MODE_DAC);
     CHECK_EQUAL(PLUG_MODE_DAC, saved_after_a_restart());
     int requests = fake_hal_usb_mode_requests();
+    static const PlugMode SWITCH[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
+                                      PLUG_MODE_DAC, PLUG_MODE_ASK};
     Screen *screen = usb_mode_on_its_last_row();
-    CHECK_EQUAL(5, screens.usb.choices.count);
-    CHECK(strcmp("Ask every time", label(4)) == 0);
+    CHECK_EQUAL(offered_among(SWITCH, 5), screens.usb.choices.count);
+    CHECK(strcmp("Ask every time", label(screens.usb.choices.count - 1)) == 0);
     CHECK(strcmp("Instead of Always: USB audio (DAC)", shown_line()) == 0);
     CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
     CHECK_EQUAL(PLUG_MODE_ASK, plug_mode_saved(&store.settings));
@@ -322,11 +395,14 @@ static void usb_mode_offers_ask_every_time_after_an_always_answer(void)
     CHECK_EQUAL(requests, fake_hal_usb_mode_requests());
     CHECK(strcmp("Will ask when plugged in", toast.text) == 0);
     settings_screens_usb_modes(&screens, false);
-    CHECK_EQUAL(4, screens.usb.choices.count);
+    CHECK_EQUAL(offered_among(SWITCH, 4), screens.usb.choices.count);
 }
 
 static void asking_again_keeps_this_plug_in_on_usb_power(void)
 {
+    if (the_player_lacks(PLUG_MODE_USB_POWER)) {
+        return;
+    }
     start(ON_A_CABLE);
     always_from_the_prompt(PLUG_MODE_USB_POWER);
     CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
@@ -366,6 +442,9 @@ static void save_battery_care(void)
 
 static void ask_every_time_names_a_saved_battery_care(void)
 {
+    if (the_player_lacks(PLUG_MODE_CHARGE_80)) {
+        return;
+    }
     start(ON_A_CABLE);
     save_battery_care();
     usb_mode_on_its_last_row();
@@ -374,6 +453,9 @@ static void ask_every_time_names_a_saved_battery_care(void)
 
 static void battery_care_keeps_its_limit_when_usb_mode_chooses_charge_and_play(void)
 {
+    if (the_player_lacks(PLUG_MODE_CHARGE_80)) {
+        return;
+    }
     start(ON_A_CABLE);
     save_battery_care();
     Screen *screen = settings_screens_usb_modes(&screens, false);
@@ -388,14 +470,15 @@ static Screen *usb_mode_on(PlugMode mode)
 {
     Screen *screen = settings_screens_usb_modes(&screens, false);
     screen->enter(screen->context, 0);
-    while (plug_chooser_mode(&screens.usb, screens.usb.list.selected) != mode) {
-        press(screen, KEY_VOLUME_UP, 100);
-    }
+    CHECK(select_mode(screen, mode));
     return screen;
 }
 
 static void charge_to_100_this_time_lifts_the_limit_until_the_next_plug_in(void)
 {
+    if (the_player_lacks(PLUG_MODE_FULL_ONCE)) {
+        return;
+    }
     for (int gesture = 0; gesture < 2; gesture++) {
         start(ON_A_CABLE);
         save_battery_care();
@@ -419,6 +502,9 @@ static void charge_to_100_this_time_lifts_the_limit_until_the_next_plug_in(void)
 
 static void charge_and_play_puts_the_limit_back_after_a_full_charge_this_time(void)
 {
+    if (the_player_lacks(PLUG_MODE_FULL_ONCE)) {
+        return;
+    }
     start(ON_A_CABLE);
     save_battery_care();
     Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);
@@ -472,7 +558,7 @@ static void every_header_status_fits(const PlugChooser *chooser)
         return;
     }
     the_header_status_is_laid_out(chooser, chooser->countdown);
-    if (!chooser->screen.untitled_header) {
+    if (!BOARD_COMPACT_DISPLAY && !chooser->screen.untitled_header) {
         the_header_status_is_laid_out(chooser, i18n_text(STR_PLUG_PAUSED));
     }
 }
@@ -507,6 +593,9 @@ static void every_chooser_draws_at_every_theme_size_and_orientation(void)
 
 static void battery_care_can_be_selected_and_persists_at_every_size(void)
 {
+    if (the_player_lacks(PLUG_MODE_CHARGE_80)) {
+        return;
+    }
     for (int turn = 0; turn < 2; turn++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             start(ON_A_CABLE);
@@ -542,6 +631,9 @@ static void each_mode_has_its_own_figure(void)
 
 static void a_low_battery_shows_why_usb_power_charges_first(void)
 {
+    if (the_player_lacks(PLUG_MODE_USB_POWER)) {
+        return;
+    }
     start((HalBattery){.known = true, .percent = 9, .usb_power = true, .millivolts = 3620});
     Screen *screen = settings_screens_usb_modes(&screens, true);
     screen->enter(screen->context, 0);
@@ -590,16 +682,12 @@ static void every_chooser_fits_every_size_and_orientation(void)
 
 static void every_choice_keeps_its_full_name_in_both_orientations(void)
 {
-    static const char *const FULL[] = {"Connect to computer", "Charge & play", "Run from USB power",
-                                       "USB audio (DAC)"};
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         for (int turn = 0; turn < 2; turn++) {
             start(ON_A_CABLE);
             use_theme(0, turn == 0 ? ORIENTATION_LANDSCAPE : ORIENTATION_PORTRAIT, size);
             open_at(PLUG_PLACE_PROMPT);
-            for (int row = 0; row < 4; row++) {
-                CHECK(strcmp(FULL[row], label(row)) == 0);
-            }
+            CHECK_EQUAL(screens.usb.choices.count, prompt_rows_named());
         }
     }
 }
@@ -806,10 +894,21 @@ static bool hint_drawn(Screen *screen)
     return drawn_in_the_body(i18n_text(STR_HINT_ALWAYS));
 }
 
+static void save_a_charging_answer(void)
+{
+    if (player_offers(PLUG_MODE_CHARGE_80)) {
+        save_battery_care();
+    } else {
+        save_always(PLUG_MODE_CHARGE);
+    }
+}
+
 static void the_hold_hint_shows_only_where_holding_play_saves_the_answer(void)
 {
+    static const PlugMode SWITCH[] = {PLUG_MODE_COMPUTER,  PLUG_MODE_CHARGE, PLUG_MODE_FULL_ONCE,
+                                      PLUG_MODE_USB_POWER, PLUG_MODE_DAC,    PLUG_MODE_ASK};
     start(ON_A_CABLE);
-    save_battery_care();
+    save_a_charging_answer();
     Screen *screen = settings_screens_usb_modes(&screens, false);
     screen->enter(screen->context, 0);
     for (int row = 0; row < screens.usb.choices.count; row++) {
@@ -819,7 +918,7 @@ static void the_hold_hint_shows_only_where_holding_play_saves_the_answer(void)
         CHECK_EQUAL(saves, plug_chooser_hold_saves(&screens.usb));
         CHECK_EQUAL(saves, hint_drawn(screen));
     }
-    CHECK_EQUAL(6, screens.usb.choices.count);
+    CHECK_EQUAL(offered_among(SWITCH, 6), screens.usb.choices.count);
     Screen *prompt = settings_screens_usb_modes(&screens, true);
     prompt->enter(prompt->context, 0);
     CHECK(plug_chooser_hold_saves(&screens.usb));
@@ -972,6 +1071,11 @@ static void pausing_in_portrait_relays_out_and_note_never_collides_with_header(v
     }
 }
 
+static bool the_header_title(const TextSpyEntry *drawn, const PlugChooser *chooser)
+{
+    return drawn->font == theme.fonts.header && strcmp(drawn->shown, chooser->config.title) == 0;
+}
+
 static void long_note_in_landscape_stays_below_the_header(void)
 {
     static uint8_t pack[TEST_PACK_CAPACITY];
@@ -992,7 +1096,7 @@ static void long_note_in_landscape_stays_below_the_header(void)
                 chooser->screen.draw(chooser->screen.context, &canvas);
                 for (int index = 0; index < text_spy_count(); index++) {
                     const TextSpyEntry *drawn = text_spy_entry(index);
-                    if (drawn->font == theme.fonts.small) {
+                    if (drawn->font == theme.fonts.small && !the_header_title(drawn, chooser)) {
                         CHECK(drawn->baseline >= layout.art.y);
                     }
                 }
@@ -1028,6 +1132,9 @@ static void compact_status_bar_fits_portrait_titles_in_every_built_in_language(v
 
 static void ask_every_time_after_full_once_normalizes_care_and_marks_charge(void)
 {
+    if (the_player_lacks(PLUG_MODE_FULL_ONCE)) {
+        return;
+    }
     start(ON_A_CABLE);
     save_battery_care();
     Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);

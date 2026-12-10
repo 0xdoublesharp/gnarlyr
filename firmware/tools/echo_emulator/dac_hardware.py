@@ -74,11 +74,10 @@ class RealCs43198Bus(RegisterFile):
         super().__init__()
         self.machine = machine
         self.latency_us = latency_us
-        self.chips = {
-            DAC_LEFT_ADDRESS: {0x020000: 0xF6, 0x0F0000: 0x00},
-            DAC_RIGHT_ADDRESS: {0x020000: 0xF6, 0x0F0000: 0x00},
-        }
-        self.pointer = {DAC_LEFT_ADDRESS: 0, DAC_RIGHT_ADDRESS: 0}
+        addresses = (DAC_RIGHT_ADDRESS,) if machine.board.dac_chips == 1 else (
+            DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS)
+        self.chips = {addr: {0x020000: 0xF6, 0x0F0000: 0x00} for addr in addresses}
+        self.pointer = {addr: 0 for addr in addresses}
         self.pending_bits = 0
         self.ready_us = 0
         self.power_down_ready_us = {}

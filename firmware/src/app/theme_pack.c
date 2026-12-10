@@ -6,6 +6,7 @@
 #include "core/utf8.h"
 #include "gfx/art_codec.h"
 #include "hal/audio.h"
+#include "hal/display.h"
 #include "playback/store.h"
 #include "settings/settings.h"
 #include "theme_signature.h"
@@ -166,9 +167,11 @@ static bool codec_valid(const ThemeAsset *asset, const uint8_t *bytes, bool alph
 
 static bool full_screen(const ThemeAsset *asset)
 {
+    bool portrait = asset->orientation == 1;
+    uint16_t long_side = portrait ? asset->height : asset->width;
+    uint16_t short_side = portrait ? asset->width : asset->height;
     return asset->orientation < THEME_PACK_EITHER &&
-           asset->width == (asset->orientation == 0 ? 480 : 222) &&
-           asset->height == (asset->orientation == 0 ? 222 : 480);
+           ((long_side == 480 && short_side == 222) || (long_side == 320 && short_side == 170));
 }
 
 static bool icon_valid(const ThemeAsset *asset)
@@ -185,12 +188,20 @@ static bool slot_valid(const ThemeAsset *asset)
         return icon_valid(asset);
     }
     if (asset->text_size != THEME_PACK_ANY || asset->slot < THEME_ART_HOME ||
-        asset->slot > THEME_ART_CASSETTE_LABEL ||
+        asset->slot > THEME_ART_CASSETTE_REEL_LAST ||
         (asset->flags != 0 && asset->slot != THEME_ART_LIST)) {
         return false;
     }
     if (asset->slot == THEME_ART_CASSETTE_LABEL) {
         return asset->width == 160 && asset->height == 48;
+    }
+    if (asset->slot >= THEME_ART_CASSETTE_SHELL) {
+        return asset->orientation == 0 && asset->codec == ART_CODEC_INDEXED &&
+               (asset->slot == THEME_ART_CASSETTE_SHELL
+                    ? asset->width == THEME_CASSETTE_SHELL_WIDTH &&
+                          asset->height == THEME_CASSETTE_SHELL_HEIGHT
+                    : asset->width == THEME_CASSETTE_REEL_SIZE &&
+                          asset->height == THEME_CASSETTE_REEL_SIZE);
     }
     if (asset->flags == THEME_PACK_TILE) {
         return asset->width <= 64 && asset->height <= 64;
@@ -230,7 +241,7 @@ static bool key_taken(const ThemePack *pack, unsigned count, ThemeAssetKey key)
 {
     for (unsigned previous = 0; previous < count; previous++) {
         const ThemeAssetKey *other = &pack->assets[previous];
-        uint16_t slot = other->slot == THEME_PACK_HIDDEN ? THEME_ART_NOW_PLAYING : other->slot;
+        uint16_t slot = (uint16_t)(other->slot & ~THEME_PACK_HIDDEN);
         if (key.slot == slot && key.orientation == other->orientation &&
             key.text_size == other->text_size) {
             return true;
@@ -239,9 +250,20 @@ static bool key_taken(const ThemePack *pack, unsigned count, ThemeAssetKey key)
     return false;
 }
 
+static bool board_art_available(const ThemeAsset *asset)
+{
+    if (asset->slot > THEME_ART_SPLASH || asset->flags == THEME_PACK_TILE) {
+        return true;
+    }
+    bool portrait = asset->orientation == 1;
+    return asset->width == (portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE) &&
+           asset->height == (portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE);
+}
+
 static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *layout)
 {
     uint32_t next = layout->payload;
+    unsigned cassette_assets = 0;
     for (unsigned at = 0; at < layout->count; at++) {
         ThemeAsset asset;
         if (!read_asset(source, at, &asset) || asset.offset != next ||
@@ -253,11 +275,18 @@ static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *
             return false;
         }
         bool refused = asset.slot == THEME_ART_NOW_PLAYING && asset.codec == ART_CODEC_LOSSLESS;
-        key.slot = refused ? THEME_PACK_HIDDEN : key.slot;
+        if (refused || !board_art_available(&asset)) {
+            key.slot |= THEME_PACK_HIDDEN;
+        }
         pack->assets[at] = key;
+        cassette_assets +=
+            asset.slot == THEME_ART_CASSETTE_SHELL || theme_art_is_cassette_reel(asset.slot);
         next += asset.bytes;
     }
-    return next == layout->end;
+    unsigned expected = (pack->visual_style.scene_mask & THEME_STYLE_CASSETTE_FULLSCREEN) != 0
+                            ? 1 + 2 * THEME_ART_CASSETTE_REEL_FRAMES
+                            : 0;
+    return next == layout->end && cassette_assets == expected;
 }
 
 static bool style_entry_valid(uint8_t kind, uint8_t target, uint32_t value)
@@ -272,7 +301,8 @@ static bool style_entry_valid(uint8_t kind, uint8_t target, uint32_t value)
         return target == 0 && value >= 40 && value <= 500;
     }
     return kind == 4 && ((target == 0 && value <= 1) ||
-                         (target == 1 && (value == 4 || value == 6 || value == 8)));
+                         (target == 1 && (value == 4 || value == 6 || value == 8)) ||
+                         (target == 2 && value == 1));
 }
 
 static bool read_style(ThemeVisualStyle *style, ByteSource source, uint32_t offset, uint32_t length)
@@ -298,6 +328,8 @@ static bool read_style(ThemeVisualStyle *style, ByteSource source, uint32_t offs
             style->scene_mask |= (uint16_t)(1u << target);
         } else if (kind == 3) {
             style->wait_frame_ms = value;
+        } else if (kind == 4 && target == 2) {
+            style->scene_mask |= THEME_STYLE_CASSETTE_FULLSCREEN;
         }
     }
     return true;

@@ -5,9 +5,10 @@ Open `index.html` directly to preview the English site. The site is static HTML,
 | Page | What it covers |
 | --- | --- |
 | [Home](index.html), [Firmware](firmware.html), and [Comparison](comparison.html) | Gnarlyr's features and how they compare with stock firmware |
+| [Players](players.html) | Compatibility and firmware availability by player model and storage variant |
 | [Docs](docs.html), [Install](install.html), and [Recovery](recovery.html) | Using the player, installing and updating firmware, and recovering the full-size ECHO |
 | [Hardware](hardware.html) and [Build](build.html) | ECHO specifications, source builds, and developer tools |
-| [Companion](companion.html), [Languages](languages.html), and [Themes](themes.html) | The desktop beta, browser language builder, and theme packs |
+| [Companion](companion.html), [Languages](languages.html), and [Themes](themes.html) | The desktop app, browser language builder, and theme packs |
 | [Theme Studio](studio.html) | RGB565 palette, artwork, icon and pack editor |
 
 All pages share `styles.css` and `site.js`. The script copies commands and opens linked help sections. The installation steps and expandable help also work without JavaScript. The home page uses the Sunset Drive horizon and simulator captures of Now Playing.
@@ -15,6 +16,45 @@ All pages share `styles.css` and `site.js`. The script copies commands and opens
 Use the [deployment contract](../docs/deployment.md) to verify or publish a site change. The publisher includes the public files listed in `tools/publish_site.py`, generated locale pages, and images under `site/assets/`. Cloudflare adds its analytics beacon to served HTML.
 
 Link to [Gnarlyr Releases](https://github.com/0xdoublesharp/gnarlyr/releases) until real download assets are available. When adding a firmware download, use the actual release URL, version, and published SHA-256, and link the matching install and recovery instructions. `ECHOECHO.img` is the release filename for a first install and also works for later updates. Source builds produce `GNARLYR.IMG`. [Download reference](../docs/downloads.md).
+
+## Player compatibility, views, and per-player releases
+
+Player profiles, targets, routes, and release channels live in one manifest: [`players-config.js`](players-config.js) (`globalThis.GNARLYR_PLAYERS_CONFIG`), loaded before `site.js` on every public page and shared with Theme Gallery (`studio/gallery-filters.js`).
+
+### Per-player views
+
+Pages share one core layout and switch player-specific content declaratively via `site.js` (persisted in `?player=` and `localStorage`):
+
+- `data-player-switcher` (or `data-player-switcher="auto"` to generate pills from `players-config.js`) + `data-player-choice="<player>"` switches the active player across panels, cards, table columns, and links.
+- `data-player-panel="<scope>"`, `data-player-view="<scope>"`, and `data-player-only="<scope>"` show an element only when the active player or storage target matches any whitespace-separated token in `<scope>` (e.g. `echo`, `echo-mini`, `echo-mini-512`, `fosi-neo`).
+- `data-player-route="install|docs|hardware|recovery|themes"` and `data-player-field="<path>"` populate links and copy directly from `players-config.js`.
+- `docs.html` uses `data-player-guide`, `data-guide-player`, and `data-guide-model` (checked by `tools/site_guide.py`). `install.html` and `recovery.html` use `.model-guide[id]` sections per firmware target.
+
+### Shipping per-player releases (e.g. `v1.1.0-alpha.1`)
+
+Each target (`echo`, `echo-mini-512`, `echo-mini-8gb`, `fosi-neo`) resolves its `stable` and `prerelease` channels independently:
+
+1. **Automatic GitHub Releases resolution:** When a GitHub release or prerelease (such as `v1.1.0-alpha.1`) publishes assets matching a target's `assetPatterns` (`ECHOECHO.img` / `GNRECHO.IMG` / `GNARLYR.IMG`, `GNRM512.IMG` / `MINIV898.IMG`, `GNRM8GB.IMG`, `GNRNEO.IMG` / `DP3_V898.IMG`) plus `SHA256SUMS`, `site.js` caches and resolves per-target downloads and channel badges (`Stable`, `Beta`, `Alpha`) automatically. Targets without a `1.0.x` release surface their `1.1.0-alpha.1` preview as their primary download while ECHO can keep `1.0.x` as primary and show `1.1.0-alpha.1` as an opt-in preview card.
+2. **Pinned config updates (offline/static fallback):** Edit `targets.<id>.releases.stable` or `targets.<id>.releases.prerelease` in [`players-config.js`](players-config.js) to pin a tag, asset filename, optional stock-install filename, and SHA-256 directly.
+3. **Adding a 4th player:** Add its entry to `players[]` and `targets{}` in `players-config.js`, add its coverage entry in `tools/site_guide.json`, add a card in `players.html` and `#<target>` sections in `install.html` and `recovery.html`, and scope player-specific view blocks with `data-player-view` / `data-guide-model`.
+
+Use [the player catalog](players.html) to identify a model and its storage. Add one card per firmware target and use its fragment ID in the install and recovery selectors. Link the published image and checksum from the matching installation guide. Put source build and emulator instructions in the developer guide.
+
+Use ECHO and ECHO MINI in site copy. Describe normal use on product pages and put release-specific changes in the release notes.
+
+Keep common instructions in [the player guide](docs.html). The `player` query parameter selects the guide. Each player gets every shared topic. Use `data-guide-model` on the specific controls, instructions, and screenshots that differ. The two ECHO MINI storage variants share the guide and keep separate install and recovery instructions.
+
+The [guide coverage file](../tools/site_guide.json) lists the player guides, their firmware targets, the topics each guide covers, and the hardware-specific exceptions. When adding a player, add its catalog card, install and recovery anchors, guide picker link, and native screenshot recipe. Add a topic and a contents link together. A topic covers all players by default and can require a native screenshot for each of them.
+
+Mark the main explanation for each menu setting with its firmware label ID in `data-guide-setting`. A paragraph or reference row can cover more than one setting. The [guide check](../tools/site_guide.py) reads the main Settings, Buttons, and USB mode menus and checks that every supported label has an explanation visible in the right guides. It also checks guide links, topic coverage, and the capture recipe and image dimensions for each displayed screenshot. If you add another menu of settings, include its label table in the check. Publishing and CI run it automatically.
+
+Check the guide against a separate firmware checkout before combining the branches.
+
+```sh
+python3 -B tools/site_guide.py --firmware-root "$firmware_checkout"
+```
+
+Use `/docs.html` for the latest guide. When keeping an older series, archive its rendered guide and model screenshots together from the release tag, under a versioned path such as `/docs/1.x/`.
 
 ## Regenerate the Docs screenshots
 
@@ -27,6 +67,15 @@ compute run --class moderate --where auto --sync . \
 ```
 
 The script builds `echo_sim` through `tools/firmware.py` and honors `COMPUTE_JOBS` for build parallelism. It creates synthetic FLAC sample music and a chaptered M4B on Scratch, indexes them with the firmware's library tool, and navigates the simulator. Final PNGs and the three animated Now Playing GIFs go to `site/assets/screens/`. Builds, demo files, and intermediate BMPs stay on Scratch. A successful run removes its temporary workspace. A failed run prints the path for inspection. The captures illustrate the interface using sample data. For device checks, see the [hardware playbooks](../docs/hardware-playbooks.md).
+
+For ECHO MINI, set `mini_checkout` to a firmware checkout with the `mini-512-dev` preset. Both storage variants use the same screenshots.
+
+```sh
+compute run --class moderate --where local --sync . -- \
+  python3 tools/site_screenshots.py --player echo-mini --source-root "$mini_checkout"
+```
+
+The ECHO MINI recipe shares the demo library and uses ECHO key sequences where the menus match. The `players.echo-mini.screens` entries select the guide images and override routes where needed. The script writes native 320 × 170 and 170 × 320 PNGs to `site/assets/screens/echo-mini/`. The theme captures check the UUID saved by the player, and the connected USB views use the Mini renderer's synthetic storage fixture. Use `--list` to see the resolved recipes or `--only` to regenerate a single named screen.
 
 Configure the sample music and chapter names, battery level, frame count, key sequences, expected titles and image dimensions in `tools/site_screenshots.json`. The `{firmware_name}` token follows `firmware/identity.json`, so screen titles track the configured firmware name. Every capture starts with its own clean settings and library state. A scene with `animation_frames` also writes a looping GIF from the same capture recipe, sampling every 80 ms. A screenshot is accepted only when the simulator reports the expected screen title and the image has the expected size. All selected scenes must render before existing product images are replaced. `demo.audio_source` chooses silence or a synthetic stereo tone; the tone gives the VU and Spectrum views real sample levels without using third-party music. `theme_example` builds a named folder from the selected source’s examples/themes into an isolated sample card. `native_snapshot` selects an exact PPM emitted by the existing test_usb_screen native renderer; the script builds/runs that renderer for USB scenes, converts pixels directly and checks dimensions. Native USB captures use sample session values and are labeled that way in Docs. Their source test verifies the rendered state; simulator scenes retain their expected-title check.
 
@@ -113,6 +162,8 @@ copies of shared assets are not committed. The static runtime is unchanged.
 Use the review build above to preview Studio. The publisher bundles its modules, the Inter bitmap faces and the source folders behind the gallery presets. The code and fonts are served by the site. Imported artwork and audio are processed in the browser.
 
 The gallery and Studio load the same GitHub catalog as Companion. If GitHub is unavailable, they use the published site's copy. Relative preview and download paths are resolved against the catalog that supplied them.
+
+The publisher indexes each reproducible pack's full-screen artwork dimensions by its download checksum. The gallery uses that index to show which player can display the full theme and which can use its colors and shared artwork. This keeps compatibility tied to the shipped pack.
 
 Curators maintain creator profiles, remix lineage and optional aggregate counts in `themes-catalog.json`. The gallery shows counts once they are available. For a remixable theme, set `source` to `studio/examples/<id>/theme.json` and commit the manifest and artwork under `examples/themes/<id>/`. The publisher stages the source and the PNGs it references.
 

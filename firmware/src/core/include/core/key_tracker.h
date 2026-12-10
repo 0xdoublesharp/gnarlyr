@@ -27,6 +27,7 @@ typedef struct KeyEvent {
     KeyGesture gesture;
     uint8_t repeats;
     uint8_t chord;
+    bool wheel;
 } KeyEvent;
 
 typedef struct KeyTiming {
@@ -73,3 +74,10 @@ void key_tracker_follow_behavior(KeyTracker *tracker, Key key);
 void key_tracker_release_all(KeyTracker *tracker);
 void key_tracker_update(KeyTracker *tracker, uint32_t now_ms);
 bool key_tracker_next_event(KeyTracker *tracker, KeyEvent *event);
+bool key_tracker_push_wheel(KeyTracker *tracker, KeyEvent event);
+void key_tracker_drop_wheel(KeyTracker *tracker);
+
+static inline bool key_tracker_has_space(const KeyTracker *tracker, uint32_t slots)
+{
+    return KEY_TRACKER_QUEUE_CAPACITY - tracker->queue_length >= slots;
+}

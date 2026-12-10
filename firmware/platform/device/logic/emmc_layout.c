@@ -19,6 +19,7 @@ enum {
     HEADER_FW_SIZE = 0x1F4,
     HEADER_BYTES = 0x200,
     SEARCH_MARGIN = 0x104000,
+    MINI_SEARCH_MARGIN_SECTORS = 0x4000 / SECTOR_SIZE,
     SEARCH_TRIES = 20
 };
 
@@ -100,6 +101,59 @@ static bool searched_slot_2(const BlockDevice *device, uint32_t half, uint32_t *
     return false;
 }
 
+static bool bounded_header(const BlockDevice *device, uint32_t lba, uint32_t end, uint32_t *header,
+                           uint32_t *copy, uint32_t *image_sectors)
+{
+    if (lba >= end || !read_header(device, lba, header)) {
+        return false;
+    }
+    uint32_t size = bytes_le32((const uint8_t *)header + HEADER_FW_SIZE);
+    *image_sectors = size / SECTOR_SIZE;
+    return *image_sectors < end - lba && header_copy_matches(device, lba, header, copy);
+}
+
+static bool mini_slots(EmmcLayout *layout, const BlockDevice *device, uint32_t *scratch)
+{
+    uint32_t *first = scratch;
+    uint32_t *second = scratch + SECTOR_SIZE / 4;
+    uint32_t *copy = scratch + 2 * SECTOR_SIZE / 4;
+    uint32_t first_sectors = 0;
+    uint32_t second_sectors = 0;
+    if (!bounded_header(device, layout->slot_1, layout->firmware_end, first, copy,
+                        &first_sectors)) {
+        return false;
+    }
+    if (first_sectors < layout->slot_sectors &&
+        bounded_header(device, layout->slot_2, layout->firmware_end, second, copy,
+                       &second_sectors)) {
+        return true;
+    }
+    uint32_t floor = first_sectors + MINI_SEARCH_MARGIN_SECTORS;
+    uint32_t offset = (floor + SECTORS_PER_MIB - 1) & ~(uint32_t)(SECTORS_PER_MIB - 1);
+    uint32_t found = 0;
+    for (uint32_t attempt = 0; attempt < SEARCH_TRIES; ++attempt, offset += SECTORS_PER_MIB) {
+        uint32_t lba = layout->slot_1 + offset;
+        if (lba >= layout->firmware_end) {
+            break;
+        }
+        if (!bounded_header(device, lba, layout->firmware_end, second, copy, &second_sectors)) {
+            continue;
+        }
+        if (found != 0) {
+            return false;
+        }
+        found = lba;
+    }
+    if (found == 0) {
+        return false;
+    }
+    uint32_t gap = found - layout->slot_1;
+    uint32_t room = layout->firmware_end - found;
+    layout->slot_2 = found;
+    layout->slot_sectors = gap < room ? gap : room;
+    return true;
+}
+
 static bool is_volume_start(const uint8_t *sector)
 {
     if (bytes_le16(sector + SIGNATURE) != 0xAA55) {
@@ -162,6 +216,10 @@ bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32
         if (searched_slot_2(device, layout->slot_sectors, &found, read.scratch)) {
             layout->slot_2 = found;
         }
+    }
+    if (read.placement == EMMC_SLOT_2_MINI &&
+        (layout->firmware_end >= total_sectors || !mini_slots(layout, device, read.scratch))) {
+        return false;
     }
     if (!find_volume(device, layout->firmware_end, total_sectors, &layout->volume_start,
                      read.scratch)) {

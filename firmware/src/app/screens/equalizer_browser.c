@@ -5,6 +5,7 @@
 #include "equalizer_plot.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/marquee.h"
 #include "ui/navigation.h"
 
 static EqualizerResponse response_buffer;
@@ -132,7 +133,9 @@ static void draw(void *context, Canvas *canvas)
     const Font *font = text_width(theme->fonts.title, name) <= layout.primary.width
                            ? theme->fonts.title
                            : theme->fonts.small;
-    label_draw(canvas, (TextStyle){font, theme->colors.text, false}, (Label){layout.primary, name});
+    label_draw_marquee(canvas, (TextStyle){font, theme->colors.text, false},
+                       (Label){layout.primary, name}, &theme->marquee,
+                       browser->choice.now_ms - browser->choice.list.selection_changed_ms, 0, 0);
     if (browser->valid) {
         equalizer_plot_draw(
             canvas, theme, layout.plot,

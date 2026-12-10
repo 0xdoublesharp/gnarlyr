@@ -1,6 +1,5 @@
 from contextlib import redirect_stdout
 import hashlib
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -11,9 +10,9 @@ from unittest import mock
 from urllib.parse import urlsplit
 from uuid import UUID
 
-SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
-publisher = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(publisher)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+import publish_site as publisher
 
 
 class PublicationTargetTests(unittest.TestCase):
@@ -163,6 +162,8 @@ class StudioPublicationTests(unittest.TestCase):
                  "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really")
         files = publisher.public_files()
         catalog = {theme["id"]: theme for theme in json.loads(files["themes-catalog.json"])["themes"]}
+        screens = json.loads(files["studio/theme-compatibility.json"])
+        self.assertEqual(screens[catalog["vice-86"]["sha256"]], ["480x222"])
         for slug in items:
             with self.subTest(theme=slug):
                 listing = catalog[slug]
@@ -170,6 +171,7 @@ class StudioPublicationTests(unittest.TestCase):
                 pack = files[url.path.lstrip("/")]
                 self.assertEqual(("https", publisher.PROJECT_DOMAIN), (url.scheme, url.netloc))
                 self.assertEqual(listing["sha256"], hashlib.sha256(pack).hexdigest())
+                self.assertIn(listing["sha256"], screens)
                 self.assertEqual(b"DSTP\x02\x00", pack[:6])
                 self.assertEqual(UUID(listing["uuid"]).bytes, pack[20:36])
                 manifest = json.loads(files[listing["source"]])

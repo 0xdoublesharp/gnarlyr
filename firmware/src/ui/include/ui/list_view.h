@@ -26,7 +26,7 @@ typedef struct ListSections {
 } ListSections;
 
 enum {
-    LIST_VIEW_DETAIL_LINE_GAP = 2,
+    LIST_VIEW_DETAIL_LINE_GAP = BOARD_COMPACT_DISPLAY ? 1 : 2,
     LIST_LINES_ONE = 0,
     LIST_LINES_VALUE_UNDER = 1,
     LIST_LINES_WRAPPED = 2,
@@ -86,6 +86,11 @@ void list_view_select(ListView *view, int index, uint32_t now_ms);
 void list_view_draw(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms);
 
 int list_view_row_height(const ListView *view);
+static inline bool list_view_keeps_one_line(const Theme *theme)
+{
+    return BOARD_COMPACT_DISPLAY && theme->compact_lists && !theme_is_portrait(theme);
+}
+
 void list_view_measure(ListView *view, int width);
 int list_view_chevron_width(const Theme *theme);
 

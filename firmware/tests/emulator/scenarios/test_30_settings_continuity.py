@@ -89,8 +89,12 @@ class EchoImageTest(EchoImageHarness):
                                    until_ms=self.session_module.FRAME_LIMIT_MS)
 
     def open_backup_picker(self, rig):
-        for key in ("previous", "play", "previous", "previous", "play", "previous", "previous", "play"):
-            rig.press(key)
+        rig.press("previous")
+        rig.press("play")
+        rig.press_many("previous", 2)
+        rig.press("play")
+        rig.press_many("previous", 3)
+        rig.press("play")
 
     def test_an_update_backs_up_what_the_old_build_left_before_the_new_build_reads_it(self):
         old = build_of(self.image)

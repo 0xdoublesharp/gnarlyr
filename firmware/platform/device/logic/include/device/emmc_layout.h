@@ -16,7 +16,8 @@ typedef struct EmmcLayout {
 
 typedef enum EmmcSlot2 {
     EMMC_SLOT_2_HALF,
-    EMMC_SLOT_2_SEARCH
+    EMMC_SLOT_2_SEARCH,
+    EMMC_SLOT_2_MINI
 } EmmcSlot2;
 
 enum {

@@ -11,7 +11,20 @@ RAMWR = 0x2C
 WIDTH = 480
 HEIGHT = 222
 FIRST_VISIBLE_ROW = 49
-LAST_VISIBLE_ROW = FIRST_VISIBLE_ROW + HEIGHT - 1
+MINI_WIDTH = 320
+MINI_HEIGHT = 170
+MINI_VISIBLE_OFFSET = 35
+MINI_PANEL_ID_A = 0x00E80000
+MINI_PANEL_ID_B = 0x00850000
+MINI_DATA_SHIFT = 16
+MINI_DATA = 0xFF << MINI_DATA_SHIFT
+MINI_RD = 1 << 12
+MINI_CS = 1 << 15
+MINI_WR = 1 << 24
+MINI_DC = 1 << 25
+MINI_PANEL_PINS = MINI_DATA | MINI_RD | MINI_CS | MINI_WR | MINI_DC
+READ_ID = 0x04
+MADCTL = 0x36
 
 
 class Window:
@@ -44,8 +57,11 @@ class Sweep:
 
 
 class Panel:
-    def __init__(self, machine):
+    def __init__(self, machine, width=WIDTH, height=HEIGHT, visible_column=0,
+                 visible_row=FIRST_VISIBLE_ROW):
         self.machine = machine
+        self.width, self.height = width, height
+        self.visible_column, self.visible_row = visible_column, visible_row
         self._native_lib = None
         self._native_ptr = None
         self._groups = []
@@ -56,13 +72,13 @@ class Panel:
         self._current = None
         self.window = None
         self.position = 0
-        self._frame = [0] * (WIDTH * HEIGHT)
-        self._painted = bytearray(WIDTH * HEIGHT)
+        self._frame = [0] * (width * height)
+        self._painted = bytearray(width * height)
         self._pixel_total = 0
         self._out_of_range = 0
         self.sweep_windows = 0
         self.sweep_nonzero = 0
-        self.sweep_next_row = FIRST_VISIBLE_ROW
+        self.sweep_next_row = visible_row
         self._synced_param_len = 0
         self._frame_synced_total = -1
         self._painted_synced_total = -1
@@ -72,6 +88,7 @@ class Panel:
     def attach_native(self, lib, ptr):
         self._native_lib = lib
         self._native_ptr = ptr
+        lib.emu_panel_configure(ptr, self.width, self.height, self.visible_column, self.visible_row)
         self._frame_synced_total = -1
         self._painted_synced_total = -1
 
@@ -159,7 +176,7 @@ class Panel:
         lib, ptr = self._native_lib, self._native_ptr
         total = lib.emu_panel_pixel_total(ptr)
         if total != self._frame_synced_total:
-            raw = ctypes.string_at(lib.emu_panel_frame_ptr(ptr), WIDTH * HEIGHT * 2)
+            raw = ctypes.string_at(lib.emu_panel_frame_ptr(ptr), self.width * self.height * 2)
             values = array.array("H")
             values.frombytes(raw)
             self._frame = values.tolist()
@@ -173,7 +190,7 @@ class Panel:
         lib, ptr = self._native_lib, self._native_ptr
         total = lib.emu_panel_pixel_total(ptr)
         if total != self._painted_synced_total:
-            raw = ctypes.string_at(lib.emu_panel_painted_ptr(ptr), WIDTH * HEIGHT)
+            raw = ctypes.string_at(lib.emu_panel_painted_ptr(ptr), self.width * self.height)
             self._painted = bytearray(raw)
             self._painted_synced_total = total
         return self._painted
@@ -269,17 +286,18 @@ class Panel:
         while done < len(values):
             row, column = divmod(self.position, width)
             length = min(len(values) - done, width - column)
-            self.place_row(window.rows[0] + row - FIRST_VISIBLE_ROW,
-                           window.columns[0] + column, values[done:done + length])
+            self.place_row(window.rows[0] + row - self.visible_row,
+                           window.columns[0] + column - self.visible_column,
+                           values[done:done + length])
             self.position += length
             done += length
 
     def place_row(self, y, x, values):
-        first, last = max(x, 0), min(x + len(values), WIDTH)
-        if not 0 <= y < HEIGHT or first >= last:
+        first, last = max(x, 0), min(x + len(values), self.width)
+        if not 0 <= y < self.height or first >= last:
             self._out_of_range += len(values)
             return
-        start = y * WIDTH
+        start = y * self.width
         self._frame[start + first:start + last] = values[first - x:last - x]
         self._painted[start + first:start + last] = b"\x01" * (last - first)
         self._out_of_range += len(values) - (last - first)
@@ -294,12 +312,13 @@ class Panel:
         window.pixels += 1
         window.nonzero += 1 if value else 0
         self._pixel_total += 1
-        x = window.columns[0] + self.position % window.width
-        y = window.rows[0] + self.position // window.width - FIRST_VISIBLE_ROW
+        x = window.columns[0] + self.position % window.width - self.visible_column
+        y = window.rows[0] + self.position // window.width - self.visible_row
         self.position += 1
-        if 0 <= x < WIDTH and 0 <= y < HEIGHT:
-            self._frame[y * WIDTH + x] = value
-            self._painted[y * WIDTH + x] = 1
+        if 0 <= x < self.width and 0 <= y < self.height:
+            position = y * self.width + x
+            self._frame[position] = value
+            self._painted[position] = 1
         else:
             self._out_of_range += 1
         if window.complete:
@@ -307,25 +326,25 @@ class Panel:
             self.track_sweep(window)
 
     def track_sweep(self, window):
-        full_width = window.columns == (0, WIDTH - 1)
+        full_width = window.columns == (self.visible_column, self.visible_column + self.width - 1)
         if full_width and window.rows[0] == self.sweep_next_row:
             self.sweep_windows += 1
             self.sweep_nonzero += window.nonzero
             self.sweep_next_row = window.rows[1] + 1
-        elif full_width and window.rows[0] == FIRST_VISIBLE_ROW:
+        elif full_width and window.rows[0] == self.visible_row:
             self.sweep_windows = 1
             self.sweep_nonzero = window.nonzero
             self.sweep_next_row = window.rows[1] + 1
         else:
             self.sweep_windows = 0
-            self.sweep_next_row = FIRST_VISIBLE_ROW
+            self.sweep_next_row = self.visible_row
             return
-        if self.sweep_next_row == LAST_VISIBLE_ROW + 1:
+        if self.sweep_next_row == self.visible_row + self.height:
             self._sweeps.append(Sweep(self.machine.cycles(), self.sweep_windows, self.sweep_nonzero,
                                       len(self._groups)))
             self.sweep_windows = 0
             self.sweep_nonzero = 0
-            self.sweep_next_row = FIRST_VISIBLE_ROW
+            self.sweep_next_row = self.visible_row
 
     def init_commands(self):
         commands = []
@@ -350,3 +369,60 @@ class Panel:
             if self._native_lib.emu_panel_lit_sweep_count(self._native_ptr) == 0:
                 return []
         return [sweep for sweep in self.sweeps if sweep.nonzero > 0]
+
+
+class MiniPanel(Panel):
+    def __init__(self, machine, panel_id):
+        super().__init__(machine)
+        self.id = (MINI_PANEL_ID_A if panel_id is None else panel_id).to_bytes(4, "big")
+        self._id_position = 0
+        self._pixel_high = None
+        self.input_levels = 0
+        self._set_geometry(portrait=False)
+
+    def _set_geometry(self, portrait):
+        self.width, self.height = ((MINI_HEIGHT, MINI_WIDTH) if portrait
+                                   else (MINI_WIDTH, MINI_HEIGHT))
+        self.visible_column = MINI_VISIBLE_OFFSET if portrait else 0
+        self.visible_row = 0 if portrait else MINI_VISIBLE_OFFSET
+        self._frame = [0] * (self.width * self.height)
+        self._painted = bytearray(self.width * self.height)
+        self.sweep_windows = 0
+        self.sweep_nonzero = 0
+        self.sweep_next_row = self.visible_row
+
+    def write_bus(self, before, value, direction):
+        if value & MINI_CS:
+            return
+        if direction & MINI_DATA == MINI_DATA and ~before & value & MINI_WR:
+            self._write_byte((value & MINI_DATA) >> MINI_DATA_SHIFT, bool(value & MINI_DC))
+        elif not direction & MINI_DATA and (before ^ value) & MINI_RD:
+            self._read_strobe(bool(value & MINI_RD))
+
+    def _read_strobe(self, released):
+        byte = 0
+        if not released and self._current and self._current[0] == READ_ID:
+            if self._id_position < len(self.id):
+                byte = self.id[self._id_position]
+                self._id_position += 1
+        self.input_levels = byte << MINI_DATA_SHIFT
+        self.machine.set_gpio_input(0, self.input_levels)
+
+    def _write_byte(self, byte, data):
+        if not data:
+            self._pixel_high = None
+            if byte == READ_ID:
+                self._id_position = 0
+            self.command(byte)
+        elif self.window is not None:
+            if self._pixel_high is None:
+                self._pixel_high = byte
+            else:
+                self.pixel(self._pixel_high << 8 | byte)
+                self._pixel_high = None
+        elif self._current and self._current[0] != RAMWR:
+            self.parameter(byte)
+            if self._current[0] == MADCTL:
+                portrait = not bool(byte & 0x20)
+                if portrait != (self.width == MINI_HEIGHT):
+                    self._set_geometry(portrait)

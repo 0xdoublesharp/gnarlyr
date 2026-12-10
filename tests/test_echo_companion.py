@@ -477,8 +477,8 @@ class CompanionSettings(VolumeCase):
                 self.refused_before_writes(bytes(data))
 
     def test_reserved_second_block_bits_and_future_values_are_accepted_and_preserved(self):
-        for offset, value in ((58, 0x10), (58, 0x80), (58, 0x0C), (58, 0x0F), (59, 0x08), (59, 0x80),
-                              (60, 61), (60, 255), (66, 0x40), (73, 0x80)):
+        for offset, value in ((58, 0x10), (58, 0x27), (58, 0x80), (58, 0x0C), (58, 0x0F), (59, 0x08),
+                              (59, 0x80), (60, 61), (60, 255), (61, 3), (61, 0x83), (66, 0x40), (73, 0x80)):
             with self.subTest(offset=offset, value=value):
                 data = bytearray(saved_settings())
                 data[offset] = value

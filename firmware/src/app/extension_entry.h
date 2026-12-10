@@ -6,6 +6,7 @@
 #include "app/extension.h"
 #include "hal/clock.h"
 #include "hal/system.h"
+#include "playback/listening_log.h"
 #include "standby.h"
 #include "ui/screen.h"
 #include "ui/wire_figure.h"
@@ -32,6 +33,8 @@ typedef struct ExtensionModuleEntry {
     void (*forget_time_file)(void);
     bool (*clock_set)(HalWallTime time);
     bool (*clock_restore)(int16_t offset_minutes);
+    StoreResult (*listening_log_append)(ListeningLog *log, const ListeningPlay *play);
+    StoreResult (*listening_log_note)(ListeningLog *log, ListeningEvent event);
     HalRtcRead (*rtc_set)(uint32_t utc_s);
 #ifdef ECHO_DEBUG_LOOP
     HalRtcRead (*rtc_read)(void);

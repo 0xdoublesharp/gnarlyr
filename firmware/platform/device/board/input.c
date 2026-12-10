@@ -7,6 +7,9 @@
 #include "device/headset_monitor.h"
 #include "device/key_ladder.h"
 #include "device/key_scanner.h"
+#if BOARD_INPUT_HAS_WHEEL
+#include "device/wheel_encoder.h"
+#endif
 #include "gpio.h"
 #include "hal/clock.h"
 #include "irq.h"
@@ -24,6 +27,11 @@
 #define ADC_INTERRUPT_STATUS (1u << 6)
 
 static const GpioPin POWER_KEY = {2, 5};
+#if BOARD_INPUT_HAS_WHEEL
+static const GpioPin WHEEL_PIN_A = {2, 12};
+static const GpioPin WHEEL_PIN_B = {2, 13};
+static const GpioPin WHEEL_SELECT_KEY = {2, 14};
+#endif
 
 enum {
     SCANS_PER_BATTERY_READING = 200,
@@ -43,10 +51,25 @@ uint16_t hal_input_key_adc(void)
 
 bool hal_input_decode_key(uint16_t reading, Key *key)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    if (reading < 50u) {
+        *key = KEY_VOLUME_UP;
+        return true;
+    }
+    if (reading >= 100u && reading < 200u) {
+        *key = KEY_VOLUME_DOWN;
+        return true;
+    }
+    return false;
+#else
     return key_ladder_decode(reading, key);
+#endif
 }
 
 static KeyScanner scanner;
+#if BOARD_INPUT_HAS_WHEEL
+static WheelEncoder wheel;
+#endif
 static BatteryGauge gauge;
 static HeadsetMonitor headset;
 static uint32_t watched_scans;
@@ -64,9 +87,18 @@ static void start_conversion(uint32_t channel)
 
 static uint8_t pressed_keys(uint16_t reading)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    uint8_t mask = gpio_read(WHEEL_SELECT_KEY) ? 0u : (uint8_t)(1u << KEY_PLAY);
+    Key key;
+    if (hal_input_decode_key(reading, &key)) {
+        mask |= (uint8_t)(1u << key);
+    }
+    return gpio_read(POWER_KEY) ? (uint8_t)(mask | (1u << KEY_POWER)) : mask;
+#else
     uint8_t held = (uint8_t)(scanner.stable & ~(1u << KEY_POWER));
     uint8_t mask = key_ladder_held_mask(reading, held);
     return gpio_read(POWER_KEY) ? (uint8_t)(mask | (1u << KEY_POWER)) : mask;
+#endif
 }
 
 static void record_battery(void)
@@ -92,6 +124,14 @@ CORE_COLD void board_input_start(void)
 {
     gpio_mux(POWER_KEY, GPIO_FUNCTION_GPIO);
     gpio_input(POWER_KEY);
+#if BOARD_INPUT_HAS_WHEEL
+    static const GpioPin WHEEL_PINS[] = {WHEEL_PIN_A, WHEEL_PIN_B, WHEEL_SELECT_KEY};
+    for (uint32_t index = 0; index < sizeof WHEEL_PINS / sizeof WHEEL_PINS[0]; index++) {
+        gpio_mux(WHEEL_PINS[index], GPIO_FUNCTION_GPIO);
+        gpio_input(WHEEL_PINS[index]);
+    }
+    wheel_encoder_init(&wheel);
+#endif
     key_scanner_init(&scanner);
     battery_gauge_init(&gauge);
     headset_monitor_init(&headset);
@@ -129,11 +169,27 @@ static uint32_t next_channel(void)
     if (scans % SCANS_PER_BATTERY_READING == 0) {
         return ADC_BATTERY_CHANNEL;
     }
+    if (!BOARD_INPUT_HAS_HEADSET_REMOTE) {
+        return ADC_KEY_CHANNEL;
+    }
     if (watched_scans > 0) {
         watched_scans--;
         return scans % SCANS_PER_WATCHED_KEY_READING == 0 ? ADC_KEY_CHANNEL : ADC_HEADSET_CHANNEL;
     }
     return scans % SCANS_PER_HEADSET_READING == 0 ? ADC_HEADSET_CHANNEL : ADC_KEY_CHANNEL;
+}
+
+void board_wheel_sample(uint32_t now_ms)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    if (conversion_started) {
+        wheel.held = (uint8_t)(scanner.stable & (1u << KEY_PLAY | 1u << KEY_POWER));
+        wheel.sequence = scanner.sequence;
+        wheel_encoder_sample(&wheel, gpio_read(WHEEL_PIN_A), gpio_read(WHEEL_PIN_B), now_ms);
+    }
+#else
+    (void)now_ms;
+#endif
 }
 
 void board_input_sample(uint32_t now_ms)
@@ -161,7 +217,32 @@ CORE_SEAM BatteryGauge board_battery_gauge(void)
     return copy;
 }
 
-bool hal_input_next_transition(HalKeyTransition *transition)
+CORE_COLD HalInputKind hal_input_next_event(HalInputEvent *event)
+{
+    uint32_t primask = irq_save();
+    HalInputKind kind = HAL_INPUT_NONE;
+#if BOARD_INPUT_HAS_WHEEL
+    uint16_t key_sequence = 0;
+    bool has_key = key_scanner_peek_sequence(&scanner, &key_sequence);
+    if (wheel_encoder_next_before(&wheel, event != NULL ? &event->wheel : NULL, has_key,
+                                  key_sequence)) {
+        kind = HAL_INPUT_WHEEL;
+    } else
+#endif
+    {
+        HalKeyTransition transition;
+        if (key_scanner_next(&scanner, event != NULL ? &event->key : &transition)) {
+            kind = HAL_INPUT_KEY;
+        }
+    }
+    irq_restore(primask);
+    if (event != NULL) {
+        event->kind = kind;
+    }
+    return kind;
+}
+
+CORE_COLD bool hal_input_next_transition(HalKeyTransition *transition)
 {
     uint32_t primask = irq_save();
     bool found = key_scanner_next(&scanner, transition);
@@ -169,20 +250,39 @@ bool hal_input_next_transition(HalKeyTransition *transition)
     return found;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+CORE_COLD bool hal_input_next_wheel(HalWheelEvent *event)
+{
+    uint32_t primask = irq_save();
+    uint16_t key_sequence = 0;
+    bool has_key = key_scanner_peek_sequence(&scanner, &key_sequence);
+    bool found = wheel_encoder_next_before(&wheel, event, has_key, key_sequence);
+    irq_restore(primask);
+    return found;
+}
+
+CORE_COLD void hal_input_drop_wheel(void)
+{
+    uint32_t primask = irq_save();
+    wheel_encoder_clear_queue(&wheel);
+    irq_restore(primask);
+}
+#endif
+
 bool hal_input_waiting(void)
 {
     uint32_t primask = irq_save();
     bool waiting = key_scanner_pending(&scanner);
+#if BOARD_INPUT_HAS_WHEEL
+    waiting = waiting || wheel.count != 0;
+#endif
     irq_restore(primask);
     return waiting;
 }
 
 bool board_input_pending(void)
 {
-    uint32_t primask = irq_save();
-    bool pending = key_scanner_pending(&scanner) || headset.remote.count != 0;
-    irq_restore(primask);
-    return pending;
+    return hal_input_waiting() || headset.remote.count != 0;
 }
 
 bool hal_input_next_headset_command(HalHeadsetCommand *command)
@@ -220,14 +320,13 @@ CORE_SEAM CORE_COLD void board_wait_for_power_hold(uint32_t hold_ms)
 
 CORE_SEAM bool board_input_take_key_press(void)
 {
-    HalKeyTransition transition;
-    return hal_input_next_transition(&transition) && transition.pressed;
+    HalInputEvent input;
+    return hal_input_next_event(&input) == HAL_INPUT_KEY && input.key.pressed;
 }
 
 CORE_SEAM CORE_COLD void board_wait_for_key(void)
 {
-    HalKeyTransition transition;
-    while (hal_input_next_transition(&transition)) {
+    while (hal_input_next_event(NULL) != HAL_INPUT_NONE) {
     }
     uint32_t since_ms = hal_clock_milliseconds();
     for (;;) {

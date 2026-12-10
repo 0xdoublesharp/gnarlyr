@@ -1,11 +1,14 @@
 import { fetchCatalog, fetchManifest, fetchThemeSource } from './catalog.js';
-import { categories, listingDetails, matchesFilters, paletteColors, sortThemes, uniqueColors } from './gallery-filters.js';
+import { categories, listingDetails, matchesFilters, paletteColors, playerFit, players, sortThemes, uniqueColors } from './gallery-filters.js';
 import { encodeTheme } from './gtheme-codec.js';
 import { themeDeepLink } from './theme-link.js';
 
 const results = document.getElementById('catalog-themes');
 const profiles = document.getElementById('creator-profiles');
 const search = document.getElementById('theme-search');
+const player = document.getElementById('theme-player');
+const artwork = document.getElementById('theme-full-artwork');
+const artworkField = document.getElementById('theme-artwork-field');
 const category = document.getElementById('theme-category');
 const tag = document.getElementById('theme-tag');
 const sort = document.getElementById('theme-sort');
@@ -50,11 +53,13 @@ function append(parent, tag, text, attributes = {}) {
 
 function updateResults() {
   const terms = search.value.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
-  const filtered = Boolean(category.value || tag.value || selectedColors.size);
+  const filtered = Boolean(player.value || category.value || tag.value || selectedColors.size);
   results.dataset.mode = terms.length ? 'search' : filtered ? 'filter' : 'browse';
   clearFilters.hidden = !filtered && !terms.length;
+  artworkField.hidden = !player.value;
   colorSelection.textContent = selectedColors.size ? ` · ${selectedColors.size} selected` : '';
-  const filters = { terms, category: category.value, tag: tag.value, selectedColors: [...selectedColors] };
+  const filters = { terms, category: category.value, tag: tag.value, selectedColors: [...selectedColors],
+    player: player.value, fullArtwork: artwork.checked };
   let visible = 0;
   for (const entry of cards) {
     entry.card.hidden = !matchesFilters(entry, filters);
@@ -66,10 +71,11 @@ function updateResults() {
 }
 
 function resetFilters() {
-  search.value = category.value = tag.value = '';
+  search.value = category.value = tag.value = player.value = '';
+  artwork.checked = false;
   selectedColors.clear();
   for (const button of colorGrid.children) button.setAttribute('aria-pressed', 'false');
-  updateResults();
+  selectPlayer();
 }
 
 function fillOptions(select, items) {
@@ -179,7 +185,20 @@ async function loadPreview() {
   }
 }
 
-function openPreview(theme, creator, parent, example) {
+function showPlayerSupport(parent, screens) {
+  if (!Array.isArray(screens)) {
+    append(parent, 'p', 'Player compatibility is unspecified.', { class: 'theme-player-support' });
+    return;
+  }
+  const list = append(parent, 'ul', '', { class: 'theme-player-support', 'aria-label': 'Player compatibility' });
+  for (const [id, { name }] of Object.entries(players)) {
+    const item = append(list, 'li', '');
+    append(item, 'strong', name);
+    item.append(playerFit(screens, id) === 'full' ? ' · Full theme' : ' · Colors and shared art');
+  }
+}
+
+function openPreview(theme, creator, parent, example, screens) {
   if (currentPreview?.theme !== theme) currentPreview = { theme };
   Object.assign(previewDialog.dataset, themeDataset(theme), { mode: results.dataset.mode });
   previewTitle.textContent = theme.name;
@@ -195,6 +214,9 @@ function openPreview(theme, creator, parent, example) {
   if (counts.length) previewMeta.append(' · ' + counts.join(' · '));
   previewDescription.textContent = typeof theme.tagline === 'string' ? theme.tagline : '';
   previewDescription.hidden = !previewDescription.textContent;
+  const compatibility = document.getElementById('theme-preview-compatibility');
+  compatibility.replaceChildren();
+  showPlayerSupport(compatibility, screens);
   renderTags(previewTags, listingDetails(theme.id).tags);
   previewActions.replaceChildren();
   if (theme.downloadUrl) {
@@ -226,7 +248,7 @@ function appendPreviewLink(container, label, href, action) {
   return link;
 }
 
-function renderCard(theme, themes, creator) {
+function renderCard(theme, themes, creator, screens) {
   const card = append(results, 'article', '', { id: cardId(theme.id), class: 'download-card theme-gallery-card' });
   Object.assign(card.dataset, themeDataset(theme));
   const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
@@ -234,7 +256,7 @@ function renderCard(theme, themes, creator) {
     type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
     'aria-label': `Open ${theme.name}`, 'data-theme-action': 'details',
   });
-  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example));
+  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens));
   if (theme.previewUrl) {
     const image = append(open, 'img', '', {
       alt: '', width: 480, height: 222, loading: 'lazy', decoding: 'async',
@@ -252,6 +274,8 @@ function renderCard(theme, themes, creator) {
     }
   }
 
+  append(card, 'h3', theme.name);
+  showPlayerSupport(card, screens);
   const details = listingDetails(theme.id);
   if (theme.downloadUrl) {
     const actions = append(card, 'div', '', { class: 'theme-card-actions' });
@@ -275,7 +299,7 @@ function renderCard(theme, themes, creator) {
     ...details.categoryIds.map((id) => categories[id]), ...details.tags]
     .filter((value) => typeof value === 'string').join(' ').toLocaleLowerCase();
   const loadColors = async () => paletteColors((await loadManifest())?.manifest.palette, theme.swatches);
-  return { ...details, card, keywords, loadColors, colors: new Set(), id: theme.id,
+  return { ...details, card, keywords, loadColors, screens, colors: new Set(), id: theme.id,
     name: theme.name, creator: creator?.name ?? theme.creator };
 }
 
@@ -284,8 +308,14 @@ async function load() {
   retry.hidden = true;
   status.textContent = 'Loading themes…';
   let catalog;
+  let compatibility;
   try {
-    catalog = await fetchCatalog();
+    [catalog, compatibility] = await Promise.all([
+      fetchCatalog(),
+      fetch(new URL('theme-compatibility.json', import.meta.url), { cache: 'no-cache' })
+        .then((response) => response.ok ? response.json() : {})
+        .catch(() => ({})),
+    ]);
   } catch {
     status.textContent = 'The theme gallery is unavailable. You can still browse the examples below.';
     retry.hidden = false;
@@ -296,7 +326,7 @@ async function load() {
   const themes = new Map(catalog.themes.map((theme) => [theme.id, theme]));
   const creators = new Map(catalog.creators.map((creator) => [creator.handle, creator]));
   fromRepository = catalog.fromRepository;
-  cards = catalog.themes.map((theme) => renderCard(theme, themes, creators.get(theme.creator)));
+  cards = catalog.themes.map((theme) => renderCard(theme, themes, creators.get(theme.creator), compatibility?.[theme.sha256]));
   const categoryIds = new Set(cards.flatMap((entry) => entry.categoryIds));
   fillOptions(category, Object.entries(categories).filter(([id]) => categoryIds.has(id)));
   const tags = [...new Set(cards.flatMap((entry) => entry.tags))].sort((a, b) => a.localeCompare(b));
@@ -335,11 +365,29 @@ function revealLinkedTheme(event) {
   }
 }
 
+function selectPlayer() {
+  const url = new URL(location.href);
+  if (player.value) {
+    url.searchParams.set('player', player.value);
+    window.gnarlyrPlayer?.set(player.value, { persist: true, updateUrl: false });
+  } else {
+    url.searchParams.delete('player');
+  }
+  history.replaceState(history.state, '', url);
+  updateResults();
+}
+
+fillOptions(player, Object.entries(players).map(([id, { name }]) => [id, name]));
+const initialGalleryPlayer = new URLSearchParams(location.search).get('player') ?? '';
+player.value = (initialGalleryPlayer && window.gnarlyrPlayer?.normalize(initialGalleryPlayer)) || initialGalleryPlayer;
+if (!player.value) player.selectedIndex = 0;
 previewDialog.addEventListener('click', revealLinkedTheme);
 profiles.addEventListener('click', revealLinkedTheme);
 search.addEventListener('input', updateResults);
 category.addEventListener('change', updateResults);
 tag.addEventListener('change', updateResults);
+player.addEventListener('change', selectPlayer);
+artwork.addEventListener('change', updateResults);
 sort.addEventListener('change', applySort);
 colorFilter.addEventListener('toggle', () => { if (colorFilter.open) void loadPalettes(); });
 clearFilters.addEventListener('click', () => {

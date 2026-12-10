@@ -23,10 +23,16 @@ typedef enum BrowseKind {
 
 typedef struct BrowseQuery {
     BrowseKind kind;
-    LibrarySection group;
     uint16_t subject;
     uint16_t artist;
+    uint16_t genre_plus_one;
+    uint8_t group;
 } BrowseQuery;
+
+typedef struct BrowseArtistScan {
+    uint32_t next;
+    void (*service)(void);
+} BrowseArtistScan;
 
 typedef enum BrowseItemKind {
     BROWSE_ITEM_GROUP,
@@ -49,6 +55,18 @@ typedef struct BrowseText {
 } BrowseText;
 
 BrowseQuery browse_root_query(BrowseKind kind);
+static inline bool browse_genre_list(BrowseQuery query)
+{
+    return query.genre_plus_one != 0 &&
+           (query.kind == BROWSE_ARTISTS || query.kind == BROWSE_GROUP_ALBUMS);
+}
+
+bool browse_track_matches(const Library *library, BrowseQuery query, uint32_t track_index);
+bool browse_genre_artist_next(const Library *library, BrowseQuery query, BrowseArtistScan *scan,
+                              BrowseItem *item);
+uint32_t browse_genre_list_count(const Library *library, BrowseQuery query, void (*service)(void));
+bool browse_genre_list_item(const Library *library, BrowseQuery query, uint32_t position,
+                            BrowseItem *item);
 uint32_t browse_count(const Library *library, BrowseQuery query);
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item);
 bool browse_find_track(const Library *library, BrowseQuery query, uint16_t track,

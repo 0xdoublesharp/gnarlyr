@@ -11,6 +11,8 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
+from site_guide import CONFIG as GUIDE_CONFIG, firmware_settings, guide_errors
+
 SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
 publisher = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(publisher)
@@ -124,10 +126,7 @@ class PublishedLanguageTests(unittest.TestCase):
             messages = json.loads((publisher.SITE / f"i18n/{code}.json").read_text())["messages"]
             locales.validate_messages(english, messages, code)
             html = self.files[f"{code}/index.html"].decode()
-            compatibility_intro = messages["home.m010"]["translation"].replace(
-                'href="hardware.html#compatibility"', 'href="/hardware.html#compatibility"'
-            )
-            self.assertIn(compatibility_intro, html)
+            self.assertIn(messages["home.m010"]["translation"], html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
@@ -159,7 +158,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertNotIn(f"{self.config['origin']}/index.html", urls)
         self.assertFalse(any(url.endswith("/docs.html") and "/es/" in url for url in urls))
 
-    def test_themes_is_top_level_and_docs_groups_guides(self):
+    def test_players_and_themes_are_top_level_and_docs_groups_guides(self):
         guides = ["/docs.html", "/hardware.html", "/comparison.html"]
         for path, doc in self.pages.items():
             with self.subTest(path=path):
@@ -169,11 +168,12 @@ class PublishedLanguageTests(unittest.TestCase):
                     node["attrs"]["href"] if node["tag"] == "a" else node["tag"]
                     for node in doc.nodes if node["parent"] is nav
                 ]
-                self.assertEqual(top_items, ["/firmware.html", "/companion.html", "/themes.html", "details", "/install.html"])
-                theme_link = next(node for node in doc.nodes if node["parent"] is nav
-                                  and node["attrs"].get("href") == "/themes.html")
-                self.assertEqual(theme_link["attrs"].get("aria-current"),
-                                 "page" if path == "themes.html" else None)
+                self.assertEqual(top_items, ["/firmware.html", "/players.html", "/companion.html",
+                                             "/themes.html", "details", "/install.html"])
+                for target in ("players.html", "themes.html"):
+                    link = next(node for node in doc.nodes if node["parent"] is nav
+                                and node["attrs"].get("href") == f"/{target}")
+                    self.assertEqual(link["attrs"].get("aria-current"), "page" if path == target else None)
                 dropdowns = [node for node in doc.nodes
                              if node["tag"] == "details" and node["parent"] is nav]
                 self.assertEqual(len(dropdowns), 1)
@@ -189,6 +189,39 @@ class PublishedLanguageTests(unittest.TestCase):
                     self.assertLess(link["start"], dropdown["stop"])
                     self.assertEqual(link["attrs"].get("aria-current"),
                                      "page" if link["attrs"]["href"] == f"/{path}" else None)
+
+    def test_each_player_routes_to_its_own_install_and_recovery_guides(self):
+        doc = self.pages["players.html"]
+        cards = {node["attrs"]["id"]: node for node in doc.nodes
+                 if node["tag"] == "article" and "player-card" in node["attrs"].get("class", "").split()}
+        routes = {
+            "echo": "echo",
+            "echo-mini-512": "echo-mini",
+            "echo-mini-8gb": "echo-mini",
+            "fosi-neo": "fosi-neo",
+        }
+        self.assertEqual(set(cards), set(routes))
+        for model, guide in routes.items():
+            with self.subTest(model=model):
+                card = cards[model]
+                links = {node["attrs"]["href"] for node in doc.nodes if node["tag"] == "a"
+                         and card["inside"] <= node["start"] < card["stop"]}
+                expected = {f"/install.html#{model}", f"/recovery.html#{model}", f"/docs.html?player={guide}"}
+                self.assertTrue(expected <= links)
+                self.assertFalse(any("/releases/download/" in link for link in links))
+        for path in ("install.html", "recovery.html"):
+            page = self.pages[path]
+            self.assertEqual({node["attrs"]["id"] for node in page.nodes
+                              if "model-guide" in node["attrs"].get("class", "").split()}, set(cards))
+        install = self.pages["install.html"]
+        for model in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            section = next(node for node in install.nodes if node["attrs"].get("id") == model)
+            self.assertNotIn("ECHOECHO.img", install.source[section["inside"]:section["stop"]])
+
+    def test_published_player_guides_cover_the_firmware_menus(self):
+        config = json.loads(GUIDE_CONFIG.read_text())
+        errors = guide_errors(publisher.SITE, self.pages["docs.html"].source, config, firmware_settings(publisher.ROOT))
+        self.assertEqual(errors, [], "\n".join(errors))
 
     def test_comparison_price_links_reuse_the_hardware_offers(self):
         doc = self.pages["comparison.html"]
@@ -265,6 +298,36 @@ class PublishedLanguageTests(unittest.TestCase):
             scripts = [node["attrs"] for node in doc.nodes if node["tag"] == "script" and node["attrs"].get("src", "").startswith("/analytics.js?")]
             self.assertEqual(len(scripts), 1, path)
             self.assertEqual(set(scripts[0]["data-paths"].split(",")), expected, path)
+
+    def test_localized_homepages_keep_root_relative_install_and_docs_routes(self):
+        for code in ("es", "de", "ja", "fr", "pt"):
+            doc = self.pages[f"{code}/index.html"]
+            install_routes = [
+                node["attrs"] for node in doc.nodes
+                if node["tag"] == "a" and node["attrs"].get("data-player-route") == "install"
+            ]
+            self.assertGreaterEqual(len(install_routes), 2, code)
+            for attrs in install_routes:
+                self.assertEqual(attrs["href"], "/install.html", code)
+            docs_routes = [
+                node["attrs"] for node in doc.nodes
+                if node["tag"] == "a" and node["attrs"].get("data-player-route") == "docs"
+            ]
+            self.assertGreaterEqual(len(docs_routes), 1, code)
+            for attrs in docs_routes:
+                self.assertEqual(attrs["href"], "/docs.html", code)
+
+        # Any data-player-href-* attributes are also rewritten to root-relative URLs.
+        locale = next(item for item in self.config["locales"] if item["code"] == "es")
+        rendered = locales.render(
+            '<!doctype html><html lang="en"><head></head><body><header></header>'
+            '<a href="install.html" data-player-href-echo="install.html#echo" '
+            'data-player-href-fosi-neo="install.html#fosi-neo">Install</a></body></html>',
+            self.config, locale, "index.html",
+        )
+        self.assertIn('href="/install.html"', rendered)
+        self.assertIn('data-player-href-echo="/install.html#echo"', rendered)
+        self.assertIn('data-player-href-fosi-neo="/install.html#fosi-neo"', rendered)
 
 
 if __name__ == "__main__":

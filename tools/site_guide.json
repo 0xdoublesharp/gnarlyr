@@ -1,0 +1,45 @@
+{
+  "players": {
+    "echo": {"targets": ["echo"], "screen": [480, 222]},
+    "echo-mini": {"targets": ["echo-mini-512", "echo-mini-8gb"], "screen": [320, 170]},
+    "fosi-neo": {"targets": ["fosi-neo"], "screen": [320, 240], "screenshots": false}
+  },
+  "topics": {
+    "mini-guide": {"players": ["echo-mini"]},
+    "fosi-neo-guide": {"players": ["fosi-neo"]},
+    "basics": {"screenshots": true},
+    "portrait": {"screenshots": true},
+    "music": {"screenshots": true},
+    "playback": {"screenshots": true},
+    "headset-remote": {"players": ["echo", "fosi-neo"]},
+    "playing-styles": {"screenshots": true},
+    "playback-tools": {"screenshots": true},
+    "saved": {"screenshots": true},
+    "recap": {"screenshots": true},
+    "words": {"screenshots": true},
+    "sound": {"screenshots": true},
+    "audio-effects": {"screenshots": true},
+    "settings": {"screenshots": true},
+    "settings-backups": {},
+    "date-time": {"screenshots": true},
+    "personalize": {"screenshots": true},
+    "languages": {"screenshots": true},
+    "theme-packs": {"screenshots": true},
+    "usb": {"screenshots": true},
+    "power": {"screenshots": true},
+    "references": {}
+  },
+  "setting_players": {
+    "STR_BUTTON_HEADSET_VOL_HOLD": ["echo", "fosi-neo"],
+    "STR_PLUG_CARE_80": ["echo", "fosi-neo"],
+    "STR_PLUG_FULL_ONCE": ["echo", "fosi-neo"],
+    "STR_PLUG_RUN_USB": ["echo", "fosi-neo"]
+  },
+  "detail_players": {
+    "local-hardware-eq": ["echo", "fosi-neo"],
+    "local-dop64": ["echo", "fosi-neo"],
+    "local-dsd-pcm": ["echo-mini"],
+    "usb-dop64": ["echo", "fosi-neo"],
+    "usb-hardware-eq": ["echo", "fosi-neo"]
+  }
+}

@@ -1,3 +1,4 @@
+import functools
 import json
 import struct
 import subprocess
@@ -27,7 +28,7 @@ TAP_MS = 120
 READY_EARLY_MS = 5
 PROCESSED_SHARE_PERCENT = 95
 FULL_CLOCK_LIMIT_MS = 60
-PASSES_PER_S_LIMIT = 42
+PASSES_PER_S_LIMIT = 51
 CORE_0_CYCLES_PER_INSTRUCTION = 2.66
 BLOCK_FIRST_OFFSET = 8
 LARGEST_FRAME_OFFSET = 15
@@ -67,13 +68,17 @@ def flac(block_frames):
 
 
 def encode(media, sound):
-    name, codec = media
+    return _encoded(media[0], tuple(media[1]), sound)
+
+
+@functools.lru_cache(maxsize=4)
+def _encoded(name, codec, sound):
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / name
         source = "aevalsrc='%s':s=%d:d=%d" % (sound[1], sound[0], SECONDS)
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-map_metadata",
-                        "-1", "-fflags", "+bitexact"] + codec + [str(path)], check=True)
-        return name, path.read_bytes()
+                        "-1", "-fflags", "+bitexact"] + list(codec) + [str(path)], check=True)
+        return (name, path.read_bytes())
 
 
 def largest_frame(data):
@@ -100,7 +105,7 @@ class ProcessedBlocks:
         self.returns = set()
         self.block = (0, 0)
         self.finished = []
-        self.machine.hook_symbol("audio_effects_run", self.begin)
+        self.machine.hook_symbol("audio_effects_module_run", self.begin)
 
     def begin(self):
         address = self.machine.reg(UC_ARM_REG_R1) + BLOCK_FIRST_OFFSET

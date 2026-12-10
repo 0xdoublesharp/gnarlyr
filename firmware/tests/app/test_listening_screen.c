@@ -581,6 +581,11 @@ static void totals_and_top_lists_render_at_every_size_and_orientation(void)
             CHECK(saw(i18n_text(STR_TOTAL_LISTENING)));
             CHECK(saw(i18n_text(STR_LISTENING_PLAYS)));
             CHECK(saw(i18n_text(STR_LISTENING_SKIPS)));
+            char time[32];
+            listening_screen_format_time(time, sizeof time,
+                                         listening_store_totals(&store).listened_ms);
+            CHECK(saw(time));
+            CHECK(!saw_cut());
             screen_snapshot_write(&canvas, "listening-totals",
                                   orientation * TEXT_SIZE_COUNT + size);
             choose(1);
@@ -822,8 +827,8 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
             string_builder_append(&builder, text_spy_entry(index)->shown);
             string_builder_append_char(&builder, ' ');
         }
-        CHECK(strstr(shown, "export history.") != NULL);
-        CHECK(strstr(shown, "music files.") != NULL);
+        CHECK(strstr(shown, i18n_text(STR_HISTORY_CLEARS_TEXT)) != NULL);
+        CHECK(strstr(shown, i18n_text(STR_HISTORY_KEEPS_TEXT)) != NULL);
         screen_snapshot_write(&canvas, "clear-listening-confirm", variant);
         static const StringId CHOICES[] = {STR_CANCEL, STR_EXPORT_AND_CLEAR, STR_CLEAR_NOW};
         for (int choice = 0; choice < 3; choice++) {
@@ -834,6 +839,37 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
             screen_snapshot_write(&focused, "clear-listening-choice", variant * 3 + choice);
         }
     }
+}
+
+static void all_clear_actions_are_visible_at_the_default_size(void)
+{
+    start(true);
+    open_clear();
+    draw();
+    CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
+    CHECK(saw(i18n_text(STR_CANCEL)));
+    CHECK(saw(i18n_text(STR_EXPORT_AND_CLEAR)));
+    CHECK(saw(i18n_text(STR_CLEAR_NOW)));
+    CHECK(!saw(i18n_text(STR_HINT_CHOOSE)));
+}
+
+static void a_scrolling_clear_dialog_shows_how_to_reach_its_actions(void)
+{
+    start(true);
+    theme.metrics.screen_width = 320;
+    theme.metrics.screen_height = 140;
+    open_clear();
+    draw();
+    CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
+    CHECK(!saw(i18n_text(STR_CLEAR_NOW)));
+    CHECK(saw(i18n_text(STR_CHIP_VOL)));
+    CHECK(saw(i18n_text(STR_HINT_CHOOSE)));
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    draw();
+    CHECK(saw(i18n_text(STR_CLEAR_NOW)));
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(2, listening_store_totals(&store).plays);
 }
 
 static void holding_play_asks_to_clear_history_with_cancel_focused(void)
@@ -861,6 +897,8 @@ int main(void)
         TEST_CASE(a_pending_scan_refuses_clear_and_export_first),
         TEST_CASE(a_clear_with_unreadable_readback_can_be_retried_safely),
         TEST_CASE(confirmation_renders_whole_at_every_size_and_orientation),
+        TEST_CASE(all_clear_actions_are_visible_at_the_default_size),
+        TEST_CASE(a_scrolling_clear_dialog_shows_how_to_reach_its_actions),
         TEST_CASE(an_interrupted_clear_recovers_old_or_empty_history),
         TEST_CASE(clearing_discards_an_active_play_and_a_pending_retry),
         TEST_CASE(clearing_without_export_empties_totals_and_rankings),

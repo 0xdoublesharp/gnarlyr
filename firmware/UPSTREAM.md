@@ -37,6 +37,8 @@ Each was written for the Echo Mini after EchoPod 0.6.0 and brought across by che
 
 At `53873ba`, the overlay used a `0x18000`-byte window with two linker regions. The loader refused sizes above the window before doing arithmetic on them and zeroed the whole window after a failed load. The startup `MASKROM.REQ` check had moved to `board/update_request.c`, there were no language packs or resident tables yet, and the emulator also read the USB overlay's ELF.
 
+The [Echo Mini 512 MB target](docs/echo-mini-512.md) adapts the GPIO panel tables, DAC and jack wiring, and SD NAND initialization and shutdown from [EchoPod 0.15.0](https://github.com/BasilSkyWalk/echopod/releases/tag/v0.15.0). The reference includes [SD NAND support](https://github.com/BasilSkyWalk/echopod/commit/7aaef9e9d460e7f84f2a75da24f18d025fb9a208) and [stock file restore](https://github.com/BasilSkyWalk/echopod/commit/4ff244459d620849348e0114d4a2fec457dff880). Podium's `2885de1bd` is an earlier reference for building both boards from one source tree.
+
 ## Early changes after the restart
 
 These commits preceded the transition to Gnarlyr's canonical identity.

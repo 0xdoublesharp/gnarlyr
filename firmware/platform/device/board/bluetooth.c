@@ -358,6 +358,11 @@ const HalBluetoothStatus *hal_bluetooth_status(void)
     return &module.status;
 }
 
+CORE_COLD void hal_bluetooth_forget_found(void)
+{
+    module.status.device_count = 0;
+}
+
 CORE_COLD void hal_bluetooth_set_stream(bool on)
 {
     BtModuleFrame frame;

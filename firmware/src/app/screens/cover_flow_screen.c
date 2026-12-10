@@ -547,15 +547,8 @@ static void draw_cover(const CoverFlowScreen *flow, Canvas *canvas, int position
 
 static void draw_line(const CoverFlowScreen *flow, Canvas *canvas, Label label, TextStyle style)
 {
-    int width = text_width(style.font, label.text);
-    if (width <= label.area.width) {
-        label_draw(canvas, style,
-                   (Label){label_centered_area(style.font, label.area, label.text), label.text});
-        return;
-    }
-    MarqueeTiming timing = flow->config.theme->marquee;
-    int offset = marquee_offset_in(timing, width, label.area, flow->now_ms - flow->text_changed_ms);
-    label_draw_scrolling(canvas, style, label, (Marquee){.offset = offset, .gap = timing.gap_px});
+    label_draw_marquee(canvas, style, label, &flow->config.theme->marquee,
+                       flow->now_ms - flow->text_changed_ms, 0, MARQUEE_DRAW_CENTERED);
 }
 
 static Color backdrop_ink(Color ink, Color fallback)

@@ -588,7 +588,7 @@ static void a_dac_headphone_change_over_a_value_list_gives_the_slot_back_before_
     int loads = fake_hal_module_loads();
     AppDacSettings dac = app_dac_settings();
     dac.headphones = 0;
-    app_remember_dac(dac);
+    app_remember_dac(&dac);
     wait_ms(20);
     CHECK(title_is("Sleep timer"));
     CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());
@@ -628,7 +628,7 @@ static void a_dac_headphone_change_restores_the_saved_ceiling_when_settings_cann
 
     AppDacSettings dac = app_dac_settings();
     dac.headphones = 2;
-    app_remember_dac(dac);
+    app_remember_dac(&dac);
     CHECK_EQUAL(24, hal_audio_headphones().ceiling);
     wait_ms(20);
     CHECK_EQUAL(1, app_headphone_profiles()->current);

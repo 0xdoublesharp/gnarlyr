@@ -261,19 +261,23 @@ static void every_track_action_has_an_icon_and_the_file_rows_say_what_happens(vo
     MenuItem erase = pool.song_actions.items[count - 1];
     CHECK(strcmp(i18n_text(STR_KEEP_FILE), hide.value(hide.context)) == 0);
     CHECK(strcmp(i18n_text(STR_DELETE_FILE_ASK), erase.label) == 0);
-    CHECK(strcmp(i18n_text(STR_ERASE_FROM_STORAGE), erase.value(erase.context)) == 0);
+    if (BOARD_COMPACT_DISPLAY) {
+        CHECK(erase.value == NULL);
+    } else {
+        CHECK(strcmp(i18n_text(STR_ERASE_FROM_STORAGE), erase.value(erase.context)) == 0);
+    }
     CHECK_EQUAL(LIST_ROW_DANGER_DIVIDED, erase.role);
     CHECK_EQUAL(LIST_ROW_PLAIN, hide.role);
 }
 
-static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+static void check_queueing_says(void (*load)(Player *player), StringId refusal)
 {
     static Player player;
     static const StringId ACTIONS[] = {STR_PLAY_NEXT, STR_ADD_TO_UP_NEXT};
     Toast toast = {0};
     fake_hal_reset();
     player_init(&player, fixture_library_open(&fixture));
-    tape_fixture_load(&player);
+    load(&player);
     browse_pool_init(&pool, (BrowsePoolConfig){.library = &fixture.library,
                                                .theme = &BOARD_THEME,
                                                .player = &player,
@@ -282,8 +286,18 @@ static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_avail
         CHECK(browse_pool_song_actions(&pool, 2, "Song", 0) != NULL);
         MenuItem item = pool.song_actions.items[song_action_row(ACTIONS[action])];
         CHECK_EQUAL(SCREEN_ACTION_POP, item.select(item.context).type);
-        CHECK(strcmp(i18n_text(STR_TAPE_QUEUE_LOCKED), toast.text) == 0);
+        CHECK(strcmp(i18n_text(refusal), toast.text) == 0);
     }
+}
+
+static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    check_queueing_says(tape_fixture_load, STR_TAPE_QUEUE_LOCKED);
+}
+
+static void queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available(void)
+{
+    check_queueing_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
 }
 
 int main(void)
@@ -303,6 +317,7 @@ int main(void)
         TEST_CASE(the_favourite_playlist_row_needs_a_manage_handler),
         TEST_CASE(every_track_action_has_an_icon_and_the_file_rows_say_what_happens),
         TEST_CASE(queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
+        TEST_CASE(queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

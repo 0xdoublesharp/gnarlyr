@@ -113,8 +113,12 @@ CORE_COLD bool dac_eq_from_equalizer(const Equalizer *eq, uint32_t sample_rate, 
 
 __attribute__((noinline)) static bool write_pair(const DacBus *bus, uint32_t map, uint8_t value)
 {
+#if BOARD_DAC_CHIPS == 1
+    return bus->write(bus->context, DAC_RIGHT_ADDRESS, map, value);
+#else
     bool left = bus->write(bus->context, DAC_LEFT_ADDRESS, map, value);
     return bus->write(bus->context, DAC_RIGHT_ADDRESS, map, value) && left;
+#endif
 }
 
 __attribute__((noinline)) CORE_COLD bool dac_eq_disable(const DacBus *bus)

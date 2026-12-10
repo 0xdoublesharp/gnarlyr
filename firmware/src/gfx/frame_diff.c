@@ -30,7 +30,7 @@ static uint32_t pair_at(const Color *row)
     return pair;
 }
 
-static void forget_rows(FrameDiff *diff, Rect area)
+void frame_diff_forget_rows(FrameDiff *diff, Rect area)
 {
     int bottom = area.y + area.height < diff->rows ? area.y + area.height : diff->rows;
     for (int row = area.y < 0 ? 0 : area.y; row < bottom; row++) {
@@ -40,8 +40,8 @@ static void forget_rows(FrameDiff *diff, Rect area)
 
 void frame_diff_mask(FrameDiff *diff, Rect area)
 {
-    forget_rows(diff, diff->masked);
-    forget_rows(diff, area);
+    frame_diff_forget_rows(diff, diff->masked);
+    frame_diff_forget_rows(diff, area);
     diff->masked = area;
 }
 

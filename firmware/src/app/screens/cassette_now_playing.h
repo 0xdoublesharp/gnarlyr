@@ -1,7 +1,12 @@
 #pragma once
 
 #include "gfx/frame_diff.h"
+#include "hal/display.h"
 #include "now_playing_screen.h"
+
+#ifdef ECHO_DEVICE_MODULE
+#include "hal/system.h"
+#endif
 
 enum {
     CASSETTE_NOW_PLAYING_FRAME_MS = 80
@@ -10,9 +15,26 @@ enum {
 typedef struct CassetteNowPlayingLayout {
     Rect body;
     Rect label;
+    Rect label_area;
+    Rect text[3];
     Rect reels[2];
     Rect window;
 } CassetteNowPlayingLayout;
+
+static inline bool cassette_now_playing_has_art(const Theme *theme)
+{
+    if (HAL_DISPLAY_WIDTH != (int)THEME_CASSETTE_SHELL_WIDTH ||
+        HAL_DISPLAY_HEIGHT != (int)THEME_CASSETTE_SHELL_HEIGHT || theme->visual_style == 0 ||
+        (theme->visual_style->scene_mask & THEME_STYLE_CASSETTE_FULLSCREEN) == 0 ||
+        theme->draw_art == 0 || theme_is_portrait(theme)) {
+        return false;
+    }
+#ifdef ECHO_DEVICE_MODULE
+    return hal_system_extension_code() != 0;
+#else
+    return true;
+#endif
+}
 
 static inline Rect cassette_landscape_body(const Theme *theme)
 {

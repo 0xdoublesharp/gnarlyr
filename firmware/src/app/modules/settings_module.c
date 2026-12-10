@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "audio_settings.h"
 #include "modules/modules.h"
 #include "settings_actions.h"
 
@@ -21,18 +22,24 @@ static bool home_changed(void *context, Settings *next)
     return true;
 }
 
-static void bind_home_editor(AppScreens *screens)
+static ScreenAction open_home_editor(void *context)
 {
-    SettingsModuleScreens *own = &screens->modules.settings;
+    AppScreens *screens = context;
+    SettingsScreens *settings = &screens->modules.settings.settings;
     HomeEditorConfig config = {.settings = &screens->context.settings->settings,
                                .items = APP_HOME_ITEMS,
                                .theme = screens->context.theme,
                                .toast = screens->context.toast,
                                .changed = home_changed,
                                .context = screens};
-    Screen *editor = home_editor_init(&own->home_editor, config);
-    own->settings.items[SETTINGS_HOME_ITEM].select = menu_open_screen;
-    own->settings.items[SETTINGS_HOME_ITEM].context = editor;
+    return screen_action_push(home_editor_init(&settings->home_editor, config));
+}
+
+static void bind_home_editor(AppScreens *screens)
+{
+    SettingsModuleScreens *own = &screens->modules.settings;
+    own->settings.items[SETTINGS_HOME_ITEM].select = open_home_editor;
+    own->settings.items[SETTINGS_HOME_ITEM].context = screens;
 }
 
 static void bind(AppScreens *screens)
@@ -138,4 +145,5 @@ const SettingsModuleEntry SETTINGS_MODULE_ENTRY = {
 #endif
     .dac_headphones = headphone_store_choose_for_dac,
     .file_sound = language_source_file_sound,
+    .cycle_gain = audio_settings_cycle_gain,
 };

@@ -2,6 +2,7 @@
 
 #include "check.h"
 #include "device/dac_sequence.h"
+#include "hal/board_caps.h"
 
 enum {
     POWER = 0x020000,
@@ -38,6 +39,9 @@ typedef struct FakeDac {
 static uint8_t *register_at(FakeDac *dac, uint8_t address, uint32_t map)
 {
     CHECK(address == DAC_LEFT_ADDRESS || address == DAC_RIGHT_ADDRESS);
+#if BOARD_DAC_CHIPS == 1
+    CHECK(address != DAC_LEFT_ADDRESS);
+#endif
     for (size_t index = 0; index < TEST_CASE_COUNT(MAPS); index++) {
         if (MAPS[index] == map) {
             return &dac->registers[address == DAC_RIGHT_ADDRESS][index];
@@ -101,7 +105,9 @@ static DacBus bus_for(FakeDac *dac)
 
 static void both(FakeDac *dac, uint32_t map, uint8_t value)
 {
+#if BOARD_DAC_CHIPS > 1
     CHECK_EQUAL(value, *register_at(dac, DAC_LEFT_ADDRESS, map));
+#endif
     CHECK_EQUAL(value, *register_at(dac, DAC_RIGHT_ADDRESS, map));
 }
 
@@ -130,7 +136,8 @@ static FakeDac initial_state(Operation op)
         dac_set_muted(&bus, true, DAC_VOLUME_MUTED);
     }
     if (op == START_OUTPUT) {
-        *register_at(&dac, DAC_LEFT_ADDRESS, CHANNEL_A) = 0;
+        *register_at(&dac, BOARD_DAC_CHIPS > 1 ? DAC_LEFT_ADDRESS : DAC_RIGHT_ADDRESS, CHANNEL_A) =
+            0;
         *register_at(&dac, DAC_RIGHT_ADDRESS, CHANNEL_B) = 0;
     }
     dac.transactions = 0;
@@ -188,7 +195,8 @@ static void check_completed(FakeDac *dac, Operation op)
         both(dac, VOLUME, TARGET_VOLUME);
         CHECK(!dac->pins[DAC_PIN_MUTE]);
         if (op == START_OUTPUT) {
-            CHECK_EQUAL(0x07, *register_at(dac, DAC_LEFT_ADDRESS, CHANNEL_A));
+            uint8_t left = BOARD_DAC_CHIPS > 1 ? DAC_LEFT_ADDRESS : DAC_RIGHT_ADDRESS;
+            CHECK_EQUAL(0x07, *register_at(dac, left, CHANNEL_A));
             CHECK_EQUAL(0x0F, *register_at(dac, DAC_RIGHT_ADDRESS, CHANNEL_B));
         }
         break;
@@ -227,8 +235,9 @@ static void check_fault(FakeDac *dac, Operation op, bool ok)
     if ((op == START_OUTPUT || op == UNMUTE) && !dac->pins[DAC_PIN_MUTE]) {
         check_completed(dac, op);
     }
-    if (op == FILTER_APPLY && (*register_at(dac, DAC_LEFT_ADDRESS, FILTER) != 0xC2 ||
-                               *register_at(dac, DAC_RIGHT_ADDRESS, FILTER) != 0xC2)) {
+    if (op == FILTER_APPLY &&
+        ((BOARD_DAC_CHIPS > 1 && *register_at(dac, DAC_LEFT_ADDRESS, FILTER) != 0xC2) ||
+         *register_at(dac, DAC_RIGHT_ADDRESS, FILTER) != 0xC2)) {
         CHECK_EQUAL(0, dac->pcm_unmutes);
     }
 }

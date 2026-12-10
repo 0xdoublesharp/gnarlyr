@@ -43,9 +43,12 @@ CORE_COLD static void prepare_pins(void)
         return;
     }
     boot_state = (HalJackPins){.single_ended = prepare_pin(SINGLE_ENDED_PIN),
-                               .balanced = prepare_pin(BALANCED_PIN)};
-    register_write(GRF_PORT0_PULL, PORT0_JACK_PULL);
-    register_write(GRF_PORT2_PULL, PORT2_JACK_PULL);
+                               .balanced = BOARD_AUDIO_HAS_BALANCED ? prepare_pin(BALANCED_PIN)
+                                                                    : (HalJackPin){0}};
+    if (BOARD_JACK_HAS_PULLS) {
+        register_write(GRF_PORT0_PULL, PORT0_JACK_PULL);
+        register_write(GRF_PORT2_PULL, PORT2_JACK_PULL);
+    }
     pins_ready = true;
 }
 
@@ -61,7 +64,8 @@ CORE_SEAM CORE_COLD bool board_jack_poll(void)
     if (board_bluetooth_routed() || board_bluetooth_settling()) {
         return false;
     }
-    JackKind reading = board_jack_kind(gpio_read(SINGLE_ENDED_PIN), gpio_read(BALANCED_PIN));
+    bool balanced_high = BOARD_AUDIO_HAS_BALANCED && gpio_read(BALANCED_PIN);
+    JackKind reading = board_jack_kind(gpio_read(SINGLE_ENDED_PIN), balanced_high);
     if (reading == JACK_NONE || (sense.started && reading != sense.stable)) {
         dac_path_guard(true);
     }
@@ -70,8 +74,8 @@ CORE_SEAM CORE_COLD bool board_jack_poll(void)
 
 bool board_jack_headset_ready(void)
 {
-    return sense.started && sense.stable == JACK_SINGLE_ENDED && !board_bluetooth_routed() &&
-           !board_bluetooth_settling();
+    return BOARD_INPUT_HAS_HEADSET_REMOTE && sense.started && sense.stable == JACK_SINGLE_ENDED &&
+           !board_bluetooth_routed() && !board_bluetooth_settling();
 }
 
 HalAudioJack hal_audio_jack(void)

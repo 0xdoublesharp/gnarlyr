@@ -1,5 +1,6 @@
 #pragma once
 
+#include "equalizer_plot.h"
 #include "equalizer_screen.h"
 #include "settings/parametric_file.h"
 #include "ui/footer_hints.h"
@@ -45,6 +46,7 @@ typedef struct ParametricScreen {
 
 Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig config);
 FooterHints parametric_screen_hints(bool adjusting);
+EqualizerPlotLayout parametric_screen_layout(const ParametricScreen *editor);
 void parametric_screen_refit(ParametricScreen *editor);
 void sound_shaping_screen_enter(ParametricScreen *editor);
 ScreenAction sound_shaping_screen_key(ParametricScreen *editor, NavigationIntent intent);

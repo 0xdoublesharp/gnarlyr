@@ -134,6 +134,7 @@ typedef struct UsbScreenLayout {
     Rect lines;
     Rect meter;
     Rect detail;
+    int stats_bottom;
 } UsbScreenLayout;
 
 typedef struct UsbMeterDelta {

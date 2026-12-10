@@ -537,6 +537,17 @@ class LanguageCommands(VolumeCase):
             self.assertTrue(tool.language_list()["ok"])
             self.assertEqual(host.ejected, [])
 
+    def test_installed_builds_before_and_after_allocating_the_transition_byte_are_supported(self):
+        fields = "firmware/src/settings/settings_format.h"
+        reserved = re.search(r"\bSECOND_RESERVED_BYTE\s*=\s*\d+\b", (ROOT / fields).read_text())
+        self.assertIsNotNone(reserved)
+        for reserved_byte in (3, 4):
+            with self.subTest(reserved_byte=reserved_byte), self.with_source(
+                    fields, reserved[0], f"SECOND_RESERVED_BYTE = {reserved_byte}"):
+                tool, host = self.live_tool()
+                self.assertTrue(tool.language_list()["ok"])
+                self.assertEqual(host.ejected, [])
+
     def older_layout(self, numbered):
         fields = (ROOT / "firmware/src/settings/settings_format.h").read_text()
         if numbered:
@@ -587,14 +598,17 @@ class LanguageCommands(VolumeCase):
         path = self.root / echo_debug.DATA_DIRECTORY / "settings.bin"
         extension = bytearray(EXTENSION)
         struct.pack_into("<h", extension, 11, -480)
-        path.write_bytes(settings("fr", 5, bytes(extension)))
+        second = bytes([F_BLOCK[0] | 0x20, *F_BLOCK[1:3], 0x83, *F_BLOCK[4:]])
+        before = settings("fr", 5, bytes(extension), second)
+        path.write_bytes(before)
         tool, host = self.live_tool("en", flags=5)
         self.assertEqual(tool.language_list()["selected"], "fr")
         self.assertEqual(tool.language_select("en")["selected"], "en")
         self.assertIn("set Langue=English\n", self.sent[0])
         self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         data = path.read_bytes()
-        self.assertEqual((data[4], data[5], data[53], data[58:74]), (1, 5, 0, F_BLOCK))
+        self.assertEqual((data[4], data[5], data[53]), (1, 5, 0))
+        self.assertEqual(data[58:78], before[58:78])
         self.assertEqual(struct.unpack_from("<h", data, 49)[0], -480)
 
     def test_a_settings_file_of_another_version_cannot_be_verified(self):

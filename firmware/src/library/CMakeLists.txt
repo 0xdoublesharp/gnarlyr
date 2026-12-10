@@ -7,7 +7,9 @@ add_library(echo_library STATIC
     favorites_decode.c
     library.c
     library_browse.c
+    library_browse_text.c
     library_content.c
+    library_genre_browse.c
     library_gain.c
     library_view.c
     music_fingerprint.c
@@ -58,7 +60,7 @@ add_library(echo_library_scan STATIC
 target_include_directories(echo_library_scan PUBLIC include)
 target_link_libraries(echo_library_scan
     PUBLIC echo_core echo_image echo_library
-    PRIVATE echo_options
+    PRIVATE echo_options echo_codec
 )
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
@@ -71,7 +73,7 @@ if(CMAKE_CROSSCOMPILING)
         library_gain.c
         spoken_path.c
         TARGET_DIRECTORY echo_library
-        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
+        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects"
     )
     set_source_files_properties(
         builder_store.c

@@ -1,6 +1,83 @@
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/storage.h"
 #include "spoken_store.h"
+
+enum {
+    FAVORITE_NAME_CAPACITY = 32
+};
+
+static bool favorite_listed(const LibraryExtraPlaylist *extra, uint16_t track)
+{
+    for (uint16_t index = 0; index < extra->count; index++) {
+        if (extra->tracks[index] == track) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void favorite_list(LibraryExtraPlaylist *extra, uint16_t track)
+{
+    if (!favorite_listed(extra, track) && extra->count < LIBRARY_EXTRA_CAPACITY) {
+        extra->tracks[extra->count++] = track;
+    }
+}
+
+static bool same_text(const char *first, const char *second)
+{
+    uint32_t index = 0;
+    while (first[index] == second[index] && second[index] != '\0') {
+        index++;
+    }
+    return first[index] == second[index];
+}
+
+static bool copy_favorites_indexed(const Library *library, LibraryExtraPlaylist *extra)
+{
+    uint32_t count = library_count(library, LIBRARY_PLAYLISTS);
+    LibraryGroup group;
+    char name[FAVORITE_NAME_CAPACITY];
+    extra->playlist = (uint16_t)count;
+    for (uint32_t playlist = 0; playlist < count; playlist++) {
+        if (library_read_group(library, LIBRARY_PLAYLISTS, playlist, &group) &&
+            library_read_string(library, group.name, name, sizeof name) &&
+            same_text(name, extra->name)) {
+            extra->playlist = (uint16_t)playlist;
+            for (uint16_t link = 0; link < group.link_count; link++) {
+                uint16_t track = 0;
+                library_read_index(library, LIBRARY_LINKS, group.first_link + link, &track);
+                favorite_list(extra, track);
+            }
+            return group.link_count <= LIBRARY_EXTRA_CAPACITY;
+        }
+    }
+    return true;
+}
+
+bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra, uint16_t *indexed)
+{
+    FavoritePlaylistAdded added;
+    if (!copy_favorites_indexed(library, extra)) {
+        return false;
+    }
+    *indexed = extra->count;
+    HalFile file;
+    bool read = hal_file_open(&file, FAVORITE_ADDED_PATH);
+    if (read) {
+        read = file.size >= sizeof added && hal_file_read(file, 0, &added, sizeof added);
+        hal_file_close(&file);
+    }
+    if (read && added.fingerprint == library_fingerprint(library) &&
+        added.count <= LIBRARY_EXTRA_CAPACITY) {
+        for (uint16_t index = 0; index < added.count; index++) {
+            if (added.tracks[index] < library_count(library, LIBRARY_TRACKS)) {
+                favorite_list(extra, added.tracks[index]);
+            }
+        }
+    }
+    return true;
+}
 
 static StoreLoad read_file(const char *path, uint8_t *bytes, uint32_t capacity, uint32_t *length)
 {

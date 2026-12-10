@@ -62,7 +62,7 @@ enum {
     CONNECTIONS_BLUETOOTH_ROW = 0,
     LIBRARY_RESCAN_ROW = 0,
     LIBRARY_CARD_ACTION_ROW = 2,
-    LIBRARY_FORMAT_ROW = 3,
+    LIBRARY_GENRE_VIEW_ROW = 3,
     QUICK_BRIGHTNESS_ROW = 4,
     ABOUT_ROWS = 14,
     HOME_EDITOR_PODCASTS_ROW = 7,
@@ -82,8 +82,8 @@ static const char *const ABOUT_WORDS[] = {
 };
 
 static const char *const KNOWN_TEXTS[] = {
-    FIRMWARE_NAME,    FIRMWARE_SHORT_NAME, FIRMWARE_USB_DAC_NAME, "English", "test",
-    "OnePlus Buds 3", "Kitchen",
+    FIRMWARE_NAME, FIRMWARE_SHORT_NAME, FIRMWARE_USB_NAME, FIRMWARE_USB_DAC_NAME, "English",
+    "test",        "OnePlus Buds 3",    "Kitchen",
 };
 
 static const char STAR[] = "\xE2\x98\x85 ";
@@ -562,13 +562,14 @@ static void walk_now_playing(void)
     tap(KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
-    down(QUICK_BRIGHTNESS_ROW);
+    int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;
+    down(brightness_row);
     tap(KEY_PLAY);
     show_titled("Quick Settings brightness", STR_BRIGHTNESS);
     down(1);
     show("another Quick Settings brightness");
     back(1);
-    up(QUICK_BRIGHTNESS_ROW);
+    up(brightness_row);
     tap(KEY_PLAY);
     show_titled("Up Next", STR_UP_NEXT);
 }
@@ -640,12 +641,15 @@ static void walk_settings_choices(void)
         {GROUP_DISPLAY, 6, STR_STATUS_BAR},
         {GROUP_DISPLAY, 8, STR_START_SCREEN},
         {GROUP_DISPLAY, 10, STR_SET_CLOCK},
+        {GROUP_DISPLAY, 12, STR_CHIP_HOLD_BACK},
+        {GROUP_DISPLAY, 13, STR_SCREEN_TRANSITION},
         {GROUP_LANGUAGE, 0, STR_LANGUAGE},
         {GROUP_POWER, 0, STR_AUTO_OFF},
         {GROUP_POWER, POWER_BATTERY_TIME_ROW, STR_BATTERY_TIME},
         {GROUP_CONNECTIONS, CONNECTIONS_BLUETOOTH_ROW, STR_BLUETOOTH},
         {GROUP_CONNECTIONS, 1, STR_USB_MODE},
         {GROUP_CONNECTIONS, 2, STR_USB_ANSWER},
+        {GROUP_CONNECTIONS, 3, STR_PREFERRED_OUTPUT},
         {GROUP_BUTTONS, 0, STR_SETTINGS_BUTTONS},
     };
     for (size_t index = 0; index < sizeof PLACES / sizeof PLACES[0]; index++) {
@@ -880,7 +884,11 @@ static void walk_card_format(void)
     frames(SETTLE_FRAMES);
     CHECK(drew_text(STR_CARD_EJECT));
     show_titled("Library with a mounted card", STR_SETTINGS_LIBRARY);
-    down(LIBRARY_FORMAT_ROW - LIBRARY_CARD_ACTION_ROW);
+    down(LIBRARY_GENRE_VIEW_ROW - LIBRARY_CARD_ACTION_ROW);
+    tap(KEY_PLAY);
+    show_titled("Genre view", STR_GENRE_VIEW);
+    tap(KEY_BACK);
+    down(1);
     tap(KEY_PLAY);
     show_titled("the card format warning", STR_CARD_FORMAT);
     tap(KEY_PLAY);

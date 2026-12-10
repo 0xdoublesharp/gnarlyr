@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
+
 _Static_assert(offsetof(UsbAudioSink, stats) == sizeof(uint32_t *) + 5 * sizeof(uint32_t),
                "the emulator reads sink statistics before optional state");
 
@@ -200,8 +202,8 @@ static bool dop_allowed(const UsbAudioSink *sink)
     return sink->rate == DOP64_RATE && sink->asynchronous && sink->sample_bytes >= 3 && sink->unity;
 }
 
-void usb_audio_sink_write(UsbAudioSink *sink, const uint8_t *bytes, uint32_t length,
-                          uint32_t consumed)
+CORE_SEAM void usb_audio_sink_write(UsbAudioSink *sink, const uint8_t *bytes, uint32_t length,
+                                    uint32_t consumed)
 {
     uint32_t frames = sink->sample_bytes == 0 ? 0 : length / (2u * sink->sample_bytes);
     if (frames == 0 || sink->sample_bytes > 4 ||

@@ -4,6 +4,179 @@
     "frames": 900,
     "battery": 80
   },
+  "players": {
+    "echo-mini": {
+      "preset": "mini-512-dev",
+      "size": [320, 170],
+      "screens": {
+        "home": {},
+        "home-playing": {},
+        "home-portrait": {},
+        "usb-mode": {
+          "keys": ["down", "down", "down", "play"],
+          "frames": 470
+        },
+        "usb-storage-overview": {
+          "native_snapshot": "mini-usb-overview-1.ppm"
+        },
+        "usb-storage-details": {
+          "native_snapshot": "mini-usb-stats-1.ppm"
+        },
+        "settings": {},
+        "settings-display": {},
+        "settings-text-size": {
+          "expected_title": "Text size",
+          "keys": ["up", "play", "down", "down", "play", "down", "down", "down", "play"],
+          "frames": 400
+        },
+        "headphones": {
+          "keys": ["up", "play", "play", "down", "play"]
+        },
+        "headphone-profile": {
+          "keys": ["up", "play", "play", "down", "play", "down", "play"]
+        },
+        "dac-filter": {
+          "keys": ["up", "play", "play", "down", "down", "down", "down", "down", "down", "down", "play"]
+        },
+        "replay-gain": {
+          "keys": ["up", "play", "play", "down", "down", "down", "down", "down", "down", "play"]
+        },
+        "crossfeed": {
+          "keys": ["up", "play", "play", "down", "down", "down", "down", "down", "down", "down", "down", "play"]
+        },
+        "settings-audio": {},
+        "settings-parametric": {
+          "expected_title": "Sound",
+          "keys": ["up", "play", "play", "down", "down", "down", "down", "down"]
+        },
+        "settings-comfort": {
+          "keys": ["up", "play", "down", "play", "up"]
+        },
+        "settings-power": {},
+        "settings-connections": {},
+        "settings-system": {},
+        "status-bar": {},
+        "status-bar-more": {},
+        "controls": {},
+        "controls-more": {},
+        "home-editor": {
+          "keys": ["up", "play", "down", "down", "play", "down", "down", "down", "down", "down", "down", "down", "play"]
+        },
+        "home-es": {},
+        "home-fr": {},
+        "home-de": {},
+        "home-ru": {},
+        "when-plugged-in": {
+          "keys": ["up", "play", "down", "down", "down", "down", "down", "play", "down", "down", "play"]
+        },
+        "when-plugged-in-more": {
+          "keys": ["up", "play", "down", "down", "down", "down", "down", "play", "down", "down", "play", "up"]
+        },
+        "usb-mode-more": {
+          "keys": ["down", "down", "down", "play", "up"]
+        },
+        "usb-dac-overview": {
+          "native_snapshot": "dac-playing-718.ppm"
+        },
+        "usb-dac-details": {
+          "native_snapshot": "dac-details-721.ppm"
+        },
+        "bluetooth": {
+          "expected_title": "Bluetooth",
+          "keys": ["up", "play", "down", "down", "down", "down", "down", "play", "play"]
+        },
+        "cover-flow": {},
+        "search": {
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "play", "play"],
+          "frames": 530
+        },
+        "search-results": {
+          "expected_title": "Results",
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "play", "play", "play:long"],
+          "frames": 570
+        },
+        "combined-library": {},
+        "artist-albums": {},
+        "track-actions": {},
+        "track-delete-confirm": {
+          "expected_title": "Delete file?",
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "down", "play", "play:long", "up", "play"]
+        },
+        "smart-lists": {
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "play"],
+          "frames": 470
+        },
+        "now-playing": {
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "down", "play", "play"],
+          "frames": 389
+        },
+        "now-playing-portrait": {},
+        "up-next": {},
+        "scrub-preview": {},
+        "quick-settings": {},
+        "quick-settings-more": {},
+        "quick-settings-speed": {},
+        "quick-settings-style": {},
+        "now-playing-cassette": {},
+        "now-playing-vu": {},
+        "now-playing-spectrum": {},
+        "now-playing-style": {
+          "keys": ["up", "play", "down", "down", "play", "down", "down", "down", "down", "down", "play"],
+          "frames": 490
+        },
+        "playback-speed": {
+          "keys": ["up", "play", "down", "play", "down", "down", "down", "down", "down", "play"],
+          "frames": 500
+        },
+        "playback-speed-more": {
+          "keys": ["up", "play", "down", "play", "down", "down", "down", "down", "down", "play", "down", "down", "down", "down", "down", "down"],
+          "frames": 530
+        },
+        "sleep-timer": {
+          "keys": ["up", "play", "down", "play", "down", "down", "play"],
+          "frames": 470
+        },
+        "sleep-timer-more": {
+          "keys": ["up", "play", "down", "play", "down", "down", "play", "up"],
+          "frames": 470
+        },
+        "mixtapes": {
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "down", "play", "play", "back:long", "down", "down", "play", "play", "play:long"],
+          "frames": 630
+        },
+        "tape-length": {
+          "expected_title": "Mix format",
+          "keys": ["down", "play", "down", "play"],
+          "frames": 470
+        },
+        "moments": {},
+        "listening": {
+          "keys": ["play", "down", "down", "down", "down", "down", "down", "down", "play", "play", "menu+down:held", "back:long", "down", "down", "down", "down", "play"],
+          "frames": 890
+        },
+        "clear-history": {},
+        "recap": {
+          "keys": ["down", "down", "play", "play"],
+          "frames": 395
+        },
+        "audiobook-chapters": {},
+        "lyrics": {},
+        "date-time": {
+          "keys": ["up", "play", "down", "down", "play", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "play"],
+          "frames": 530
+        },
+        "theme-picker": {
+          "expected_title": "Theme",
+          "keys": ["up", "play", "down", "down", "play", "down", "down", "play"],
+          "frames": 420
+        },
+        "theme-pocket-scope": {},
+        "theme-pocket-scope-now-playing": {},
+        "theme-desktop-98": {},
+        "theme-desktop-98-now-playing": {}
+      }
+    }
+  },
   "demo": {
     "tracks": [
       {

@@ -217,8 +217,12 @@ if(ARM_GCC)
             --budget-bytes ${ECHO_APP_RAM_BUDGET_BYTES}
             ${target_audit_definitions}
     )
+    set(image_preset device)
+    if(NOT ECHO_BOARD STREQUAL "echo")
+        set(image_preset ${ECHO_BOARD}-device)
+    endif()
     add_test(NAME device_build
-        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=device
+        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=${image_preset}
             -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
     )
     set_tests_properties(device_build PROPERTIES
@@ -228,13 +232,56 @@ if(ARM_GCC)
     add_executable(check_device_image device/check_device_image.c)
     target_link_libraries(check_device_image PRIVATE echo_device_logic echo_options)
     add_test(NAME device_image_passes_the_updater_check
-        COMMAND check_device_image ${PROJECT_SOURCE_DIR}/build/device/${FIRMWARE_UPDATE_FILE}
+        COMMAND check_device_image ${PROJECT_SOURCE_DIR}/build/${image_preset}/${FIRMWARE_UPDATE_FILE}
     )
     set_tests_properties(device_image_passes_the_updater_check PROPERTIES
         FIXTURES_REQUIRED device_image
         SKIP_RETURN_CODE 77
     )
-    if(EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
+    if(ECHO_BOARD STREQUAL "mini-512" AND EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
+        include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
+        echo_emulator_timeout(mini_boot_timeout 300)
+        add_test(NAME mini_8gb_emulator_build
+            COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=mini-8gb-device
+                -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
+        )
+        set_tests_properties(mini_8gb_emulator_build PROPERTIES
+            FIXTURES_SETUP mini_8gb_image
+            RESOURCE_LOCK firmware_images
+        )
+        foreach(board IN ITEMS mini-512 mini-8gb)
+            string(REPLACE "-" "_" test_prefix "${board}")
+            set(image_fixture mini_8gb_image)
+            if(board STREQUAL "mini-512")
+                set(image_fixture device_image)
+            endif()
+            add_test(NAME ${test_prefix}_unicorn_boot
+                COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
+                    ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_mini_boot.py
+                    --board ${board} --build ${PROJECT_SOURCE_DIR}/build/${board}-device
+            )
+            set_tests_properties(${test_prefix}_unicorn_boot PROPERTIES
+                FIXTURES_REQUIRED ${image_fixture}
+                SKIP_RETURN_CODE 77
+                TIMEOUT ${mini_boot_timeout}
+            )
+        endforeach()
+    endif()
+    if(ECHO_BOARD STREQUAL "fosi-neo" AND EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
+        include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
+        echo_emulator_timeout(neo_boot_timeout 300)
+        add_test(NAME fosi_neo_unicorn_boot
+            COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
+                ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_boot.py
+                --build ${PROJECT_SOURCE_DIR}/build/fosi-neo-device
+        )
+        set_tests_properties(fosi_neo_unicorn_boot PROPERTIES
+            FIXTURES_REQUIRED device_image
+            SKIP_RETURN_CODE 77
+            TIMEOUT ${neo_boot_timeout}
+        )
+    endif()
+    if(ECHO_BOARD STREQUAL "echo" AND EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
         include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
         echo_emulator_timeout(echo_scenario_timeout 900)
         file(GLOB echo_image_scenarios CONFIGURE_DEPENDS

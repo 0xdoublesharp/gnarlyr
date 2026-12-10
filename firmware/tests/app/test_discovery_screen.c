@@ -967,12 +967,12 @@ static void play_next_on_a_songs_track_info_stays_there_and_says_so(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
-static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+static void check_track_info_play_next_says(void (*load)(Player *player), StringId refusal)
 {
     start();
     Player player;
     player_init(&player, &fixture.library);
-    tape_fixture_load(&player);
+    load(&player);
     discovery.config.player = &player;
     discovery_screen_info(&discovery, 1);
     tick();
@@ -981,7 +981,17 @@ static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_n
     }
     key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
-    check_toast_on(DISCOVERY_INFO, STR_TAPE_QUEUE_LOCKED);
+    check_toast_on(DISCOVERY_INFO, refusal);
+}
+
+static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    check_track_info_play_next_says(tape_fixture_load, STR_TAPE_QUEUE_LOCKED);
+}
+
+static void play_next_on_track_info_with_a_cd_r_loaded_says_it_is_not_available(void)
+{
+    check_track_info_play_next_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
 }
 
 static void search_progress_cancel_failure_and_results_draw_distinct_states(void)
@@ -1346,6 +1356,7 @@ int main(void)
         TEST_CASE(a_failed_order_write_keeps_the_current_track_playing),
         TEST_CASE(play_next_on_a_songs_track_info_stays_there_and_says_so),
         TEST_CASE(play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
+        TEST_CASE(play_next_on_track_info_with_a_cd_r_loaded_says_it_is_not_available),
         TEST_CASE(search_progress_cancel_failure_and_results_draw_distinct_states),
         TEST_CASE(active_filters_change_the_results_summary),
         TEST_CASE(track_actions_enqueue_without_interrupting_current_playback),

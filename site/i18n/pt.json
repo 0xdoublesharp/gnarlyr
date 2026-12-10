@@ -3,24 +3,24 @@
   "locale": "pt",
   "messages": {
     "home.a001": {
-      "source": "Open-source firmware for the full-size SNOWSKY ECHO. Browse album covers, edit Up Next, save mixtapes, and tune your headphones.",
-      "source_sha256": "5752fcd0a550ade1c6ef3d8a7d394898b30bee5ec65ee21303c40cb42ece56c1",
-      "translation": "Firmware de código aberto para o SNOWSKY ECHO de tamanho padrão. Explore capas, edite a fila, salve mixtapes e ajuste o som dos seus fones."
+      "source": "Open-source firmware for portable music players. Browse album covers, edit Up Next, save mixtapes, and tune your headphones.",
+      "source_sha256": "32689f3373805fbde3ebb90a0cc1aa43100e5d8c4dac85bac4f5de89927b8761",
+      "translation": "Firmware de código aberto para players portáteis. Navegue pelas capas, edite a fila, salve mixtapes e ajuste o som dos seus fones."
     },
     "home.a002": {
-      "source": "Gnarlyr for the full-size SNOWSKY ECHO",
-      "source_sha256": "c228d2a67ee86fcdabaaa96a1aaa61d32e1e208befddd72354879c6d845a0379",
-      "translation": "Gnarlyr para o SNOWSKY ECHO de tamanho padrão"
+      "source": "Gnarlyr firmware for portable music players",
+      "source_sha256": "398fb35534fdc2b5ed29999c294aac30c9558fdaad355d193ca7d178b053610d",
+      "translation": "Firmware Gnarlyr para players portáteis"
     },
     "home.a003": {
-      "source": "Open-source firmware for the full-size SNOWSKY ECHO. Browse album covers, edit Up Next, save mixtapes, and tune your headphones.",
-      "source_sha256": "5752fcd0a550ade1c6ef3d8a7d394898b30bee5ec65ee21303c40cb42ece56c1",
-      "translation": "Firmware de código aberto para o SNOWSKY ECHO de tamanho padrão. Explore capas, edite a fila, salve mixtapes e ajuste o som dos seus fones."
+      "source": "Open-source firmware for portable music players. Browse album covers, edit Up Next, save mixtapes, and tune your headphones.",
+      "source_sha256": "32689f3373805fbde3ebb90a0cc1aa43100e5d8c4dac85bac4f5de89927b8761",
+      "translation": "Firmware de código aberto para players portáteis. Navegue pelas capas, edite a fila, salve mixtapes e ajuste o som dos seus fones."
     },
     "home.m001": {
-      "source": "Gnarlyr | Custom firmware for Snowsky ECHO",
-      "source_sha256": "a77f789497cb33fa26e1890ffb38bc09ba3c86af38cecae6e025c3015e757bc9",
-      "translation": "Gnarlyr | Firmware personalizado para Snowsky ECHO"
+      "source": "Gnarlyr | Custom firmware for music players",
+      "source_sha256": "81ec553be3aa25beac145e0709bda8fa2e8e6f88fa1d8c226c302c81e9feacfe",
+      "translation": "Gnarlyr | Firmware personalizado para players de música"
     },
     "home.a004": {
       "source": "Your ECHO with Gnarlyr. Now Playing with a spectrum visualizer.",
@@ -28,14 +28,14 @@
       "translation": "Seu ECHO com Gnarlyr. Tela de reprodução com visualizador de espectro."
     },
     "home.a005": {
-      "source": "Gnarlyr for the full-size SNOWSKY ECHO",
-      "source_sha256": "c228d2a67ee86fcdabaaa96a1aaa61d32e1e208befddd72354879c6d845a0379",
-      "translation": "Gnarlyr para o SNOWSKY ECHO de tamanho padrão"
+      "source": "Gnarlyr firmware for portable music players",
+      "source_sha256": "398fb35534fdc2b5ed29999c294aac30c9558fdaad355d193ca7d178b053610d",
+      "translation": "Firmware Gnarlyr para players portáteis"
     },
     "home.a006": {
-      "source": "Open-source firmware for the full-size SNOWSKY ECHO. Browse album covers, edit Up Next, save mixtapes, and tune your headphones.",
-      "source_sha256": "5752fcd0a550ade1c6ef3d8a7d394898b30bee5ec65ee21303c40cb42ece56c1",
-      "translation": "Firmware de código aberto para o SNOWSKY ECHO de tamanho padrão. Explore capas, edite a fila, salve mixtapes e ajuste o som dos seus fones."
+      "source": "Open-source firmware for portable music players. Browse album covers, edit Up Next, save mixtapes, and tune your headphones.",
+      "source_sha256": "32689f3373805fbde3ebb90a0cc1aa43100e5d8c4dac85bac4f5de89927b8761",
+      "translation": "Firmware de código aberto para players portáteis. Navegue pelas capas, edite a fila, salve mixtapes e ajuste o som dos seus fones."
     },
     "home.a007": {
       "source": "Your ECHO with Gnarlyr. Now Playing with a spectrum visualizer.",
@@ -62,6 +62,11 @@
       "source_sha256": "5697d03daef4de9cf8db7cb11755f71358a32b4acca94909a9d449f71040d2dd",
       "translation": "Recursos"
     },
+    "home.m156": {
+      "source": "Players",
+      "source_sha256": "84e12ac655dd8d75dd440c2895926813e0a4420e136dc6e0708e365c0d09cb3a",
+      "translation": "Players"
+    },
     "home.m004": {
       "source": "Docs",
       "source_sha256": "7af023c43013b9a53fbff7dd4b5821588bba3319308878229740489152c43f6d",
@@ -83,19 +88,19 @@
       "translation": "Instalar"
     },
     "home.m008": {
-      "source": "<span class=\"status-dot\" aria-hidden=\"true\"></span> Custom firmware / SNOWSKY ECHO",
-      "source_sha256": "67ffe1e2ebda6be83ed550aa651e49472dd14eedf7b33b3c8b4d8c364f964d7c",
-      "translation": "<span class=\"status-dot\" aria-hidden=\"true\"></span> Firmware personalizado / SNOWSKY ECHO"
+      "source": "<span class=\"status-dot\" aria-hidden=\"true\"></span> Open-source firmware",
+      "source_sha256": "f005c4a1e7e79f87e146944bf96d8af69741781076ea7976252939531edd3dcc",
+      "translation": "<span class=\"status-dot\" aria-hidden=\"true\"></span> Firmware de código aberto"
     },
     "home.m009": {
-      "source": "<span>Your ECHO.</span><span class=\"gnarly\">Rewound.</span>",
-      "source_sha256": "d48122043035c480361d0084d12674a924304ef6e23ad6df0acfe82a9f9f10d9",
-      "translation": "<span>Seu ECHO.</span><span class=\"gnarly\">Rebobinado.</span>"
+      "source": "<span>Your player.</span><span class=\"gnarly\">Rewound.</span>",
+      "source_sha256": "41f110bf5e5faeccb0a0eb7b2c5aebe436bfe3f6c869232c4b37d6005f8d54b5",
+      "translation": "<span>Seu player.</span><span class=\"gnarly\">Rebobinado.</span>"
     },
     "home.m010": {
-      "source": "Gnarlyr is free, open-source firmware for the <a href=\"hardware.html#compatibility\">full-size SNOWSKY ECHO</a>. Browse albums by cover, rearrange your queue, and save mixtapes.",
-      "source_sha256": "57e6bd23013abb59d43651c2fd5eab53cea6e072904fb5f41bf30288145e455c",
-      "translation": "Gnarlyr é um firmware gratuito e de código aberto para o <a href=\"hardware.html#compatibility\">SNOWSKY ECHO de tamanho normal</a>. Navegue pelos álbuns pelas capas, reorganize a fila e salve mixtapes."
+      "source": "Browse albums by cover, rearrange your queue, save mixtapes, and tune the sound for your headphones.",
+      "source_sha256": "a4eaee5d33ec0151a092f7ad0c4370f518a407213d7a70140f49a75c01c63349",
+      "translation": "Explore álbuns pelas capas, reorganize a fila, salve mixtapes e ajuste o som para seus fones de ouvido."
     },
     "home.m011": {
       "source": "Install Gnarlyr <span aria-hidden=\"true\">→</span>",
@@ -108,9 +113,9 @@
       "translation": "Conhecer as telas ↓"
     },
     "home.m013": {
-      "source": "Need an ECHO? See the full-size player →",
-      "source_sha256": "93fb742a70b35e4173c2ba8442e9ecbbeca456867a6eeb465c2787f38bda9ee8",
-      "translation": "Ainda não tem um ECHO? Veja o modelo de tamanho normal →"
+      "source": "Find your player →",
+      "source_sha256": "d6b44445938d38d976bc9e5ea65ef84d60c936b462c9e1320e57920b5ec0ddb4",
+      "translation": "Encontre seu player →"
     },
     "home.a010": {
       "source": "Gnarlyr Now Playing screen showing song details and playback progress",
@@ -418,9 +423,9 @@
       "translation": "Gnarlyr Companion explorando uma biblioteca de álbuns de exemplo"
     },
     "home.m096": {
-      "source": "Desktop beta preview · sample music",
-      "source_sha256": "48fb86415a3da0b3a604411d4e8688a84a0d7132af6842ae7ed701ad41da44a4",
-      "translation": "Prévia do beta para computador · músicas de exemplo"
+      "source": "Sample music library",
+      "source_sha256": "a4de695a6b5158a674d563a5ea251ae457fdc7fbaac229144f45b9222322f6f6",
+      "translation": "Biblioteca musical de exemplo"
     },
     "home.m098": {
       "source": "Install Gnarlyr",
@@ -433,9 +438,9 @@
       "translation": "<span>01</span><div><h3>Faça backup dos arquivos</h3><p>Guarde uma cópia dos arquivos do armazenamento interno.</p></div>"
     },
     "home.m101": {
-      "source": "<span>02</span><div><h3>Install the firmware</h3><p>Copy the firmware file over USB and follow the guide to restart.</p></div>",
-      "source_sha256": "cd5c04c6c126e742d50d4d5a28d83ba7fbf2e4e26f424cc2e0cc992b834a1eff",
-      "translation": "<span>02</span><div><h3>Instale o firmware</h3><p>Copie o arquivo por USB e siga o guia para reiniciar.</p></div>"
+      "source": "<span>02</span><div><h3>Install the firmware</h3><p>Follow the installation guide for your player model.</p></div>",
+      "source_sha256": "d655a1ea5efe08d245cb41afbdd31527754b5a732efdece48c2728d0505f399d",
+      "translation": "<span>02</span><div><h3>Instale o firmware</h3><p>Siga o guia de instalação do seu modelo de player.</p></div>"
     },
     "home.m102": {
       "source": "<span>03</span><div><h3>Open your library</h3><p>Add music and let the player scan it.</p></div>",
@@ -498,9 +503,9 @@
       "translation": "Desenvolvedores"
     },
     "home.m113": {
-      "source": "GNARLYR.COM / Open-source ECHO firmware",
-      "source_sha256": "36c9408aa27d7f305028b12b0b2a549437a22d00a66bb0066113940ec25204c2",
-      "translation": "GNARLYR.COM / Firmware ECHO de código aberto"
+      "source": "GNARLYR.COM / Open-source player firmware",
+      "source_sha256": "4039c9215ef246aede676042aba89c71465c65993298fb2a0e3426276f8943a2",
+      "translation": "GNARLYR.COM / Firmware de código aberto para players de música"
     },
     "home.m114": {
       "source": "Source ↗",
@@ -866,6 +871,141 @@
       "source": "Themes",
       "source_sha256": "43ae3265b99f2f34e9079ca3e2241ca8729718d749b3eaa2a616628dc2d2f751",
       "translation": "Temas"
+    },
+    "home.a057": {
+      "source": "Select your player",
+      "source_sha256": "9e6b6e3828df5e6f71750769518e8f7d9c4d9522e8d3d0cff290ca0648e277b9",
+      "translation": "Selecione seu player"
+    },
+    "home.m157": {
+      "source": "Your player",
+      "source_sha256": "f4ac3304f6d7e2d89cb147b779be47975a1f3ef86a3c78e41d9b7dadc5265df0",
+      "translation": "Seu player"
+    },
+    "home.m158": {
+      "source": "Snowsky ECHO",
+      "source_sha256": "273e94225ce480ea4dcf8bc3abe42c2d2991703907093fdc873cb1be55ab1563",
+      "translation": "Snowsky ECHO"
+    },
+    "home.m159": {
+      "source": "Snowsky ECHO MINI",
+      "source_sha256": "f4326972c3b8418e1684913460ade6e6f8d420463804d145cc4c9641f694eb71",
+      "translation": "Snowsky ECHO MINI"
+    },
+    "home.m160": {
+      "source": "Fosi Audio DAP Neo",
+      "source_sha256": "f8764e4062bf9502de92676eefbd9f1f48667a0d8b18c3d34756aa9c879061c9",
+      "translation": "Fosi Audio DAP Neo"
+    },
+    "home.m161": {
+      "source": "Snowsky ECHO MINI",
+      "source_sha256": "f4326972c3b8418e1684913460ade6e6f8d420463804d145cc4c9641f694eb71",
+      "translation": "Snowsky ECHO MINI"
+    },
+    "home.m162": {
+      "source": "320 × 170 screen",
+      "source_sha256": "2a8a09ae24607fb1e491feeb154d5d88c1e1c48ab441be95bcbf25cfae511a57",
+      "translation": "Tela de 320 × 170"
+    },
+    "home.m163": {
+      "source": "Compact landscape and portrait layouts",
+      "source_sha256": "fa80935a7dbc63252ef19104494a94869a469a9237d83662d46941024bcaed14",
+      "translation": "Layouts compactos em paisagem e retrato"
+    },
+    "home.m164": {
+      "source": "Two headphone outputs",
+      "source_sha256": "a81c250b800fcb11d086df42570418af645dbe84c3b64b0e6125c5ddfb60b960",
+      "translation": "Duas saídas de fone"
+    },
+    "home.m165": {
+      "source": "3.5 mm and balanced 4.4 mm",
+      "source_sha256": "ab586f15450934b719cea7ee32c2981ade56ada7c4c28006f045f3edb34d3dde",
+      "translation": "3,5 mm e balanceada de 4,4 mm"
+    },
+    "home.m166": {
+      "source": "512 MB or 8 GB",
+      "source_sha256": "5b7aad8694b31d27b7ef19ac9d4f4ee417673ee6a12fb71232ad9d81c580263c",
+      "translation": "512 MB ou 8 GB"
+    },
+    "home.m167": {
+      "source": "Separate images for SD NAND and eMMC",
+      "source_sha256": "38b302cc49414b89bd6fe9f200e2afcc667296fb705caf97e7d73c10f1cdfb03",
+      "translation": "Imagens separadas para SD NAND e eMMC"
+    },
+    "home.m168": {
+      "source": "Dual CS43131 DACs",
+      "source_sha256": "c5093e1c645929c0debabc73667736b323392b3bca69e52b6127648df84e6d66",
+      "translation": "DACs duplos CS43131"
+    },
+    "home.m169": {
+      "source": "Software EQ and USB audio",
+      "source_sha256": "aa1f6f2ed550f4bcd64dfb3d9aba2ec3d75b55632734c65be444cb7e4d8e30e0",
+      "translation": "EQ por software e áudio USB"
+    },
+    "home.m170": {
+      "source": "ECHO MINI setup →",
+      "source_sha256": "eeef30a2c84aa74baf7e39da92eaf562a622e4027fb232e9cdc30fc563b902cd",
+      "translation": "Configurar ECHO MINI →"
+    },
+    "home.m171": {
+      "source": "ECHO MINI guide →",
+      "source_sha256": "1e18a29ce478d1c4fa78fd2f70387df278292e8c1a147a864ceaf06e970bf0a1",
+      "translation": "Guia do ECHO MINI →"
+    },
+    "home.m172": {
+      "source": "Fosi Audio DAP Neo",
+      "source_sha256": "f8764e4062bf9502de92676eefbd9f1f48667a0d8b18c3d34756aa9c879061c9",
+      "translation": "Fosi Audio DAP Neo"
+    },
+    "home.m173": {
+      "source": "2.0-inch 320 × 240 screen",
+      "source_sha256": "6d05f03b3019f2f240bfd5192e6a53600a8c9b6c5e54323f2f88c6ff227e328d",
+      "translation": "Tela de 2,0 polegadas 320 × 240"
+    },
+    "home.m174": {
+      "source": "4:3 IPS display above the rotary wheel",
+      "source_sha256": "76ea76624479c65e6f574b7b0049f81f58235b18880e1551d5c6b6df6dffdb93",
+      "translation": "Tela IPS 4:3 acima da roda giratória"
+    },
+    "home.m175": {
+      "source": "Single CS43198 DAC",
+      "source_sha256": "c4baa7698c9a9ee177894aa2d5cc1d22b0b7125bed7f87d39b06f4ed82ca137c",
+      "translation": "DAC CS43198 único"
+    },
+    "home.m176": {
+      "source": "3.5 mm single-ended, hardware EQ, and DoP64",
+      "source_sha256": "35d8af7b217a929194a23f837b0de10961ad560cde8e9df7668f1d073f7e2834",
+      "translation": "3,5 mm single-ended, EQ por hardware e DoP64"
+    },
+    "home.m177": {
+      "source": "Front rotary wheel",
+      "source_sha256": "fc24761ef01df8947175026f6f06df24daefd9df6455249784dde480cc19f673",
+      "translation": "Roda giratória frontal"
+    },
+    "home.m178": {
+      "source": "Wheel, Center, Side Vol+/−, and 3.5 mm remote",
+      "source_sha256": "866c35cf45b5b825b6003705992bc2b08956475da249645b73dd0b196ba1c7f2",
+      "translation": "Roda, botão central, Vol+/− laterais e controle de 3,5 mm"
+    },
+    "home.m179": {
+      "source": "Internal eMMC + microSD",
+      "source_sha256": "2e37ae0f63dd19e67715127673755101e490455451ba7f5e40a3a6d5f330ff2d",
+      "translation": "eMMC interno + microSD"
+    },
+    "home.m180": {
+      "source": "GNRNEO.IMG updates and USB DAC mode",
+      "source_sha256": "69384bec15bdba818b992a76693361466b63b636c67cd55063bcbb07825d9984",
+      "translation": "Atualizações GNRNEO.IMG e modo USB DAC"
+    },
+    "home.m181": {
+      "source": "DAP Neo setup →",
+      "source_sha256": "36e408cd0e54a685aa5cfca3487896bdcd4199976e8efa7ca94deb167341bb32",
+      "translation": "Configurar DAP Neo →"
+    },
+    "home.m182": {
+      "source": "DAP Neo hardware →",
+      "source_sha256": "23fe31f004e533a6924735149c99a3b965aeb982f25b6802e369102589a7ffce",
+      "translation": "Hardware do DAP Neo →"
     }
   }
 }

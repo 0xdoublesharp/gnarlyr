@@ -7,7 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import (
-    EchoImageHarness, IDENTITY, KEY_NEXT, MUSIC_ALL_SONGS_ROW, MUSIC_COVER_FLOW_ROW, main,
+    EchoImageHarness, IDENTITY, KEY_NEXT, MUSIC_ALL_SONGS_ROW, MUSIC_COVER_FLOW_ROW,
+    main, settings_file,
 )
 
 PLAYER_PUSH_NS_PER_PIXEL = 180
@@ -189,7 +190,7 @@ def summary(frames, offsets=None):
 
 
 class EchoImageTest(EchoImageHarness):
-    def motion_rig(self, covers=False):
+    def motion_rig(self, covers=False, transition=None):
         from echo_emulator.playback import Rig
         holder = {}
 
@@ -197,6 +198,9 @@ class EchoImageTest(EchoImageHarness):
             holder["watch"] = MotionWatch(machine)
 
         volume = library_volume(SONGS, IDENTITY.version + "-" + self.build_tag(), covers)
+        if transition is not None:
+            volume.add_file("settings.bin", settings_file(0, b61=transition), 4096,
+                            IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=volume, module_elfs=self.module_elfs, prepare=prepare)
         rig.machine.dmac.model_push_time(PLAYER_PUSH_NS_PER_PIXEL)
@@ -224,6 +228,34 @@ class EchoImageTest(EchoImageHarness):
         rig.settle(1000)
         self.assertEqual(SCREEN_MHZ * 1000000, rig.machine.pll_hz())
         self.assert_healthy(rig.session)
+
+    def test_screen_transitions_finish_on_the_same_content_and_measure_pushes(self):
+        settled = {}
+        for mode, name in ((4, "off"), (0, "horizontal"), (1, "vertical"), (2, "wipe"),
+                           (3, "fade")):
+            with self.subTest(mode=name):
+                rig, watch = self.motion_rig(transition=mode)
+                machine = rig.machine
+                starts = []
+                machine.hook_symbol("app_start_slide",
+                                    lambda: starts.append(machine.microseconds() / 1000))
+                for key in ("play", "back"):
+                    count = len(starts)
+                    rig.press(key)
+                    rig.settle(350)
+                    self.assertEqual(len(starts), count + 1)
+                    result = summary(watch.since(starts[-1], starts[-1] + 260))
+                    self.report(f"{name} {key}", result)
+                    if mode == 4:
+                        self.assertEqual(result["frames"], 1, result)
+                    else:
+                        self.assertGreater(result["frames"], 1, result)
+                    content = tuple(machine.panel.frame[480 * 48:])
+                    if key in settled:
+                        self.assertTrue(settled[key] == content, (name, key))
+                    else:
+                        settled[key] = content
+                self.assert_healthy(rig.session)
 
     def test_held_list_steps_come_evenly_and_never_at_the_coasting_clock(self):
         rig, watch = self.motion_rig()

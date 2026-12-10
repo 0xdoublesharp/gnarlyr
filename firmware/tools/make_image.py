@@ -38,7 +38,7 @@ EFFECTS_MODULE_NUMBER = 12
 EFFECTS_MODULE_BASE = 0x03092000
 EFFECTS_MODULE_CAPACITY = 0x2000
 AUDIO_MODULE_NUMBER = 5
-AUDIO_MODULE_NUMBERS = (5, 6, 10, 13, 14, 18)
+AUDIO_MODULE_NUMBERS = (5, 6, 10, 13, 14, 18, 19)
 AUDIO_MODULE_BASE = 0x03048000
 AUDIO_MODULE_CAPACITY = 0x2000
 EXTENSION_MODULE_NUMBER = 8
@@ -694,6 +694,7 @@ def parse_arguments(argv):
     parser = argparse.ArgumentParser(description="Pack a device build into a 5 MiB fw1 image")
     parser.add_argument("--version", type=parse_version, default=DEFAULT_VERSION,
                         help="major.minor.patch written to the header")
+    parser.add_argument("--image-id", default=IDENTITY.id, help="target image brand")
     parser.add_argument("--elf", type=Path, required=True,
                         help="device ELF with .code at 0x03050000 and .data at 0x03004000")
     parser.add_argument("--build-tag", help="defaults to ECHO_BUILD_TAG, else the short git commit, + when dirty")
@@ -750,7 +751,7 @@ def main(argv=None):
         if not language_packs:
             raise ImageError("an image needs at least one language pack (--language-pack)")
         modules = modules_from_elfs(main_elf, arguments.module)
-        image = build_image(firmware, IDENTITY.id, build_tag, date, overlay, core1_mp3,
+        image = build_image(firmware, arguments.image_id, build_tag, date, overlay, core1_mp3,
                             core1_flac, arguments.version, glyph_faces, core1_m4a, usb_overlay,
                             language_packs, modules, core1_vorbis, core1_opus, core1_dsd,
                             core1_ape, core1_wma)

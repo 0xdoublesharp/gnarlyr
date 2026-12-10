@@ -201,6 +201,8 @@ static void hints_follow_their_given_order(void)
     Color verb =
         color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
     CHECK(ui_test_area_has_color(&canvas, after_first, verb));
+    Point separator = {PADDING + first + gap / 2, area.y + LINE / 2};
+    CHECK_EQUAL(verb, canvas_pixel_at(&canvas, separator.x, separator.y));
 }
 
 static void an_inline_cue_draws_on_the_screen_without_a_band(void)

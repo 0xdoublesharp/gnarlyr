@@ -8,7 +8,8 @@ enum {
     CAPTION_CAPACITY = 64,
     LOG_BITS = 8,
     LOG_UNIT = 1 << LOG_BITS,
-    LOG_NORMAL_BITS = 16
+    LOG_NORMAL_BITS = 16,
+    MIDDLE_LABEL_ROOM = 180
 };
 
 static const char *const BAND_LABELS[SETTINGS_EQUALIZER_BANDS] = {
@@ -145,6 +146,28 @@ static void frequency_label(Canvas *canvas, const Theme *theme, Rect area, int b
                (Label){{x, area.y, width, area.height}, text});
 }
 
+static int low_label_y(Rect chart, int small)
+{
+    int y = chart.y + chart.height - small;
+    return BOARD_COMPACT_DISPLAY && y < chart.y + small ? chart.y + small : y;
+}
+
+static Rect frequency_row(const Theme *theme, Rect area, Rect chart)
+{
+    int small = font_line_height(theme->fonts.small);
+    Rect row = {chart.x, area.y + area.height - small, chart.width, small};
+    if (!BOARD_COMPACT_DISPLAY || chart.height < 2 * small) {
+        return row;
+    }
+    int ends = text_width(theme->fonts.small, BAND_LABELS[0]) + theme->metrics.padding / 2 +
+               text_width(theme->fonts.small, BAND_LABELS[SETTINGS_EQUALIZER_BANDS - 1]);
+    int grow = ends - row.width;
+    grow = grow < 0 ? 0 : grow > row.x - area.x ? row.x - area.x : grow;
+    row.x -= grow;
+    row.width += grow;
+    return row;
+}
+
 static void selected_band(Canvas *canvas, const Theme *theme, Rect area, EqualizerPlotView view)
 {
     if (view.selected_band < 0 || view.selected_band >= SETTINGS_EQUALIZER_BANDS) {
@@ -174,7 +197,7 @@ void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, Equalize
     Rect chart = {area.x + axis, area.y, area.width - axis, area.height - small};
     TextStyle scale = {theme->fonts.small, theme->colors.text_tertiary, false};
     label_draw(canvas, scale, (Label){{area.x, chart.y, axis, small}, high});
-    label_draw(canvas, scale, (Label){{area.x, chart.y + chart.height - small, axis, small}, low});
+    label_draw(canvas, scale, (Label){{area.x, low_label_y(chart, small), axis, small}, low});
     if (chart.height >= 3 * small) {
         char zero[NUMBER_CAPACITY];
         equalizer_plot_gain(zero, sizeof zero, 0);
@@ -194,9 +217,9 @@ void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, Equalize
                 response_point(chart, view.response, point), theme->colors.accent);
     }
     selected_band(&clipped, theme, chart, view);
-    Rect labels = {chart.x, area.y + area.height - small, chart.width, small};
+    Rect labels = frequency_row(theme, area, chart);
     frequency_label(canvas, theme, labels, 0);
-    if (labels.width >= 15 * theme->metrics.padding) {
+    if (labels.width >= MIDDLE_LABEL_ROOM) {
         frequency_label(canvas, theme, labels, 5);
     }
     frequency_label(canvas, theme, labels, 9);

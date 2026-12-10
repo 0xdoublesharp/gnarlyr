@@ -350,6 +350,8 @@ static bool filters_match(LibraryView *view, uint16_t id, const LibraryTrack *tr
         (config->genre != LIBRARY_NONE && config->genre != track->genre) ||
         (config->album != LIBRARY_NONE && config->album != track->album) ||
         (config->source.artist != LIBRARY_NONE && config->source.artist != track->artist) ||
+        (config->source.genre_plus_one != 0 &&
+         config->source.genre_plus_one != track->genre + 1u) ||
         track->duration_ms < config->duration_min_ms ||
         (config->duration_max_ms != 0 && track->duration_ms > config->duration_max_ms)) {
         return false;

@@ -1,0 +1,470 @@
+from html import unescape
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / "site"
+sys.path.insert(0, str(ROOT / "tools"))
+
+import publish_site
+from site_guide import CONFIG as GUIDE_CONFIG
+
+
+def load_players_config(identity):
+    global_name = f"{identity['name'].upper()}_PLAYERS_CONFIG"
+    source = (SITE / "players-config.js").read_text()
+    match = re.search(rf"globalThis\.{re.escape(global_name)}\s*=\s*(\{{.*\}});\s*$", source, re.S)
+    if not match:
+        raise AssertionError(f"site/players-config.js must assign a JSON object to globalThis.{global_name}")
+    return json.loads(match.group(1))
+
+
+class FosiDapNeoSiteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.identity = json.loads((ROOT / "firmware/identity.json").read_text())
+        cls.neo = cls.identity["fosi_neo"]
+        cls.guide_config = json.loads(GUIDE_CONFIG.read_text())
+        cls.players_config = load_players_config(cls.identity)
+        cls.pages = {
+            name: (SITE / name).read_text()
+            for name in (
+                "index.html",
+                "players.html",
+                "hardware.html",
+                "install.html",
+                "recovery.html",
+                "firmware.html",
+                "docs.html",
+            )
+        }
+
+    def test_players_config_is_single_source_of_truth_and_published(self):
+        self.assertIn("players-config.js", publish_site.PUBLIC_FILES)
+        config = self.players_config
+        self.assertEqual(config["defaultPlayer"], "echo")
+
+        config_players = {p["id"]: p for p in config["players"]}
+        self.assertEqual(set(config_players), set(self.guide_config["players"]))
+        for player_id, guide_profile in self.guide_config["players"].items():
+            with self.subTest(player=player_id):
+                entry = config_players[player_id]
+                self.assertEqual(entry["targets"], guide_profile["targets"])
+                self.assertEqual([entry["screen"]["width"], entry["screen"]["height"]], guide_profile["screen"])
+                for route_key in ("install", "docs", "hardware", "recovery", "themes"):
+                    self.assertIn(route_key, entry["routes"])
+
+        targets = config["targets"]
+        self.assertEqual(set(targets), {"echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"})
+        self.assertEqual(targets["echo"]["volumeLabel"], self.identity["volume_label"])
+        self.assertEqual(targets["echo-mini-512"]["volumeLabel"], self.identity["mini"]["volume_label"])
+        self.assertEqual(targets["echo-mini-512"]["primaryAsset"], self.identity["mini"]["update_file"])
+        self.assertEqual(targets["echo-mini-512"]["stockInstallFile"], self.identity["mini"]["stock_install_file"])
+        self.assertIn(self.identity["mini"]["id"].lower(), targets["echo-mini-512"]["aliases"])
+        self.assertEqual(targets["echo-mini-8gb"]["volumeLabel"], self.identity["mini_8gb"]["volume_label"])
+        self.assertEqual(targets["echo-mini-8gb"]["primaryAsset"], self.identity["mini_8gb"]["update_file"])
+        self.assertIn(self.identity["mini_8gb"]["id"].lower(), targets["echo-mini-8gb"]["aliases"])
+        self.assertEqual(targets["fosi-neo"]["volumeLabel"], self.neo["volume_label"])
+        self.assertEqual(targets["fosi-neo"]["stockVolumeLabel"], self.neo["stock_volume_label"])
+        self.assertEqual(targets["fosi-neo"]["primaryAsset"], self.neo["update_file"])
+        self.assertEqual(targets["fosi-neo"]["stockInstallFile"], self.neo["stock_install_file"])
+
+        # Every HTML page that loads site.js loads players-config.js before it.
+        for path in sorted(SITE.glob("*.html")):
+            html = path.read_text()
+            if 'src="site.js"' in html:
+                with self.subTest(page=path.name):
+                    self.assertIn('src="players-config.js"', html)
+                    self.assertLess(html.index('src="players-config.js"'), html.index('src="site.js"'))
+
+    def test_per_player_release_hooks_exist_for_every_target(self):
+        players_html = self.pages["players.html"]
+        install_html = self.pages["install.html"]
+        for target_id in ("echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            with self.subTest(target=target_id):
+                self.assertIn(f'data-player-release-badges="{target_id}"', players_html)
+                self.assertIn(f'data-player-release-pill="{target_id}"', install_html)
+                self.assertIn(f'data-player-release-box="{target_id}"', install_html)
+                self.assertIn(f'data-player-preview-box="{target_id}"', install_html)
+        self.assertIn("data-release-copy", install_html)
+        self.assertIn('data-release-update-asset="echo"', install_html)
+        self.assertIn('data-release-verify-command="echo"', install_html)
+        self.assertIn('data-release-stock-notice="echo"', install_html)
+        for page_name in ("firmware.html", "hardware.html"):
+            html = self.pages[page_name]
+            for player_id in ("echo", "echo-mini", "fosi-neo"):
+                self.assertIn(f'data-player-release-summary="{player_id}"', html)
+
+    def test_styles_scope_model_guide_target_and_enforce_hidden(self):
+        styles = (SITE / "styles.css").read_text()
+        # Once site.js initializes (data-selected-player), only .model-guide.is-active is visible.
+        self.assertIn(":root[data-selected-player] .model-guide:not(.is-active) { display: none; }", styles)
+        # No-JS :target fallback is strictly scoped to :root:not([data-selected-player]).
+        self.assertIn(
+            ":root:not([data-selected-player]) .model-guide:not(:target):not(:has(:target)):not(.is-active) { display: none; }",
+            styles,
+        )
+        self.assertNotIn("\n  .model-guide:not(:target)", styles)
+        # [hidden] must override display: inline-flex / flex on .text-link, checksum links, and preview cards.
+        self.assertIn("[hidden] { display: none !important; }", styles)
+        self.assertIn(".text-link[hidden], [data-release-checksum][hidden], .release-preview-card[hidden] { display: none; }", styles)
+
+    def test_all_primary_pages_expose_three_player_selection(self):
+        for name in ("index.html", "players.html", "hardware.html", "firmware.html"):
+            with self.subTest(page=name):
+                html = self.pages[name]
+                self.assertIn("data-player-switcher", html)
+                self.assertIn('data-player-choice="echo"', html)
+                self.assertIn('data-player-choice="echo-mini"', html)
+                self.assertIn('data-player-choice="fosi-neo"', html)
+        for name in ("install.html", "recovery.html"):
+            with self.subTest(page=name):
+                html = self.pages[name]
+                for target in ("echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+                    self.assertIn(f'href="#{target}"', html)
+                    self.assertIn(f'id="{target}"', html)
+        docs = self.pages["docs.html"]
+        for model in ("echo", "echo-mini", "fosi-neo"):
+            self.assertIn(f'data-guide-player="{model}"', docs)
+
+    def test_install_and_docs_match_fosi_neo_identity_constants(self):
+        install = self.pages["install.html"]
+        docs = self.pages["docs.html"]
+        players = self.pages["players.html"]
+        for expected in (
+            self.neo["update_file"],
+            self.neo["stock_install_file"],
+            self.neo["volume_label"],
+            self.neo["stock_volume_label"],
+            self.neo["usb_name"],
+            self.neo["usb_dac_name"],
+            "https://support.fosiaudio.com/products/dapneo",
+        ):
+            self.assertIn(expected, install)
+        for expected in (
+            self.neo["update_file"],
+            self.neo["volume_label"],
+            self.neo["stock_volume_label"],
+            self.neo["usb_dac_name"],
+        ):
+            self.assertIn(expected, docs)
+        self.assertIn(self.neo["update_file"], players)
+        self.assertIn(self.neo["volume_label"], players)
+
+    def test_hardware_and_recovery_list_verified_stock_images_and_pin_facts(self):
+        hardware = self.pages["hardware.html"]
+        recovery = self.pages["recovery.html"]
+        docs = self.pages["docs.html"]
+        install = self.pages["install.html"]
+
+        stock_images = (
+            ("DP3_V162.IMG", "0xc80b51c6", "ff201296d01f485dc7379c2505b95c78451955d49a06e9e5418ce072fe877aa0"),
+            ("dp3_v155.img", "0x9e13acbe", "4713a2eb4b523d49ad003ac2df159c1c596339aef1a9a060e6ea6bbbf18e1332"),
+            ("dp3_v137.img", "0x5cda4157", "fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef"),
+        )
+        for page_name, html in (("hardware.html", hardware), ("recovery.html", recovery)):
+            with self.subTest(page=page_name):
+                self.assertIn("https://support.fosiaudio.com/products/dapneo", html)
+                self.assertIn("13,631,492", html)
+                for filename, crc, sha in stock_images:
+                    self.assertIn(filename, html)
+                    self.assertIn(crc, html)
+                    self.assertIn(sha, html)
+
+        for detail in (
+            "0x03050000",
+            "0x03004000",
+            "320 × 240",
+            "ST7789V",
+            "GPIO0.12",
+            "GPIO2.15",
+            "GPIO2.7",
+            "CS43198",
+            "0x66",
+            "22.5792 MHz",
+            "GPIO0.13",
+            "GPIO1.4",
+            "GPIO2.8",
+            "GPIO2.12",
+            "GPIO2.13",
+            "GPIO2.14",
+            "GPIO2.5",
+            "GPIO0.11",
+            "GPIO0.14",
+            "GPIO2.0",
+            "no 4.4 mm balanced jack",
+        ):
+            self.assertIn(detail, hardware)
+
+        for detail in (
+            "Center + Wheel CCW",
+            "Center + Wheel CW",
+            "Power + Wheel",
+            "Power + Center Hold",
+            "Power + Side Vol+",
+            "USB DAC Settings",
+        ):
+            self.assertIn(detail, docs)
+
+        self.assertIn("Power + Side Vol+", install)
+        self.assertIn("Power + Side Vol+", recovery)
+        self.assertIn("Do not run <code>rkdeveloptool-echo</code>", recovery)
+
+    def test_players_config_separates_stock_install_from_update_patterns(self):
+        targets = self.players_config["targets"]
+        self.assertNotIn("^MINIV898\\.IMG$", targets["echo-mini-512"]["assetPatterns"])
+        self.assertIn("^MINIV898\\.IMG$", targets["echo-mini-512"]["stockAssetPatterns"])
+        self.assertNotIn("^DP3_V898\\.IMG$", targets["fosi-neo"]["assetPatterns"])
+        self.assertIn("^DP3_V898\\.IMG$", targets["fosi-neo"]["stockAssetPatterns"])
+
+    def test_install_checksum_hooks_exist_and_avoid_hardcoded_missing_checksums(self):
+        install = self.pages["install.html"]
+        for hook in (
+            'data-release-first-install-checksum="echo"',
+            'data-release-stock-asset="echo"',
+            'data-release-update-step-title="echo"',
+            'data-release-update-checksum="echo"',
+            'data-release-verify-block="echo"',
+            'data-release-update-checksum-file="echo"',
+            'data-release-any-checksum="fosi-neo"',
+            'data-release-first-install-step-title="fosi-neo"',
+            'data-release-first-install-checksum="fosi-neo"',
+            'data-release-stock-asset="fosi-neo"',
+            'data-release-update-asset="fosi-neo"',
+            'data-release-update-checksum="fosi-neo"',
+        ):
+            self.assertIn(hook, install)
+        neo_section = install.split('id="fosi-neo"', 1)[1]
+        self.assertNotIn("SHA256SUMS", neo_section)
+
+    def _extract_recovery_blocks(self):
+        recovery = self.pages["recovery.html"]
+        blocks = {}
+        for match in re.finditer(r'<code id="([^"]+)">(.*?)</code>', recovery, re.S):
+            block_id, body = match.groups()
+            spans = re.findall(r'<span class="(cmd(?:-ps)?)">(.*?)</span>', body, re.S)
+            self.assertTrue(spans, f"Expected .cmd/.cmd-ps spans in recovery block {block_id}")
+            kind = spans[0][0]
+            text = "\n".join(unescape(s[1]) for s in spans)
+            blocks[block_id] = (kind, text)
+        return blocks
+
+    def test_recovery_commands_remove_stale_readbacks_and_gate_slot1_and_restart(self):
+        blocks = self._extract_recovery_blocks()
+        self.assertIn("gnarlyr-write-macos", blocks)
+        self.assertIn("stock3-macos-s1", blocks)
+        self.assertIn("stock3-win-s1", blocks)
+        self.assertIn("stock2-win-s1", blocks)
+
+        # Every POSIX shell command block must pass sh -n syntax verification.
+        for block_id, (kind, script) in blocks.items():
+            if kind == "cmd":
+                with self.subTest(syntax=block_id):
+                    proc = subprocess.run(["sh", "-n"], input=script, text=True, capture_output=True)
+                    self.assertEqual(proc.returncode, 0, f"{block_id} failed sh -n: {proc.stderr}")
+
+        # Execute POSIX write/verify blocks with a mock rkdeveloptool to prove
+        # Slot 1 write and restart NEVER execute after a failure or stale readback.
+        def run_posix_scenario(block_id, tool_name, mode, files_to_create, stale_files=()):
+            _, script = blocks[block_id]
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp = Path(tmpdir)
+                bin_dir = tmp / "bin"
+                bin_dir.mkdir()
+                log_file = tmp / "calls.log"
+                for fname, data in files_to_create.items():
+                    (tmp / fname).write_bytes(data)
+                for fname, data in stale_files:
+                    (tmp / fname).write_bytes(data)
+                tool = bin_dir / tool_name
+                tool.write_text(
+                    "#!/bin/sh\n"
+                    f'echo "$@" >> "{log_file}"\n'
+                    'cmd="$1"\n'
+                    'slot="$2"\n'
+                    'if [ "$cmd" = "wl" ]; then\n'
+                    '  cp "$3" "flash_${slot}.bin"\n'
+                    f'  if [ "$slot" = "81920" ] && [ "{mode}" = "swap_local_after_s2" ]; then\n'
+                    '    printf "MUTATED_LOCAL_FILE" > slot.bin\n'
+                    '  fi\n'
+                    '  exit 0\n'
+                    'fi\n'
+                    'if [ "$cmd" = "rl" ]; then\n'
+                    '  out="$4"\n'
+                    f'  case "{mode}:$slot" in\n'
+                    '    fail_rl2:81920) exit 1 ;;\n'
+                    '    corrupt_rl2:81920) printf "BADDATA" > "$out"; exit 0 ;;\n'
+                    '    fail_rl1:0) exit 1 ;;\n'
+                    '    corrupt_rl1:0) printf "BADDATA" > "$out"; exit 0 ;;\n'
+                    '    short_backup:0) printf "SHORT" > "$out"; exit 0 ;;\n'
+                    '    fail_backup:0) exit 1 ;;\n'
+                    '    *)\n'
+                    '      if [ -f "flash_${slot}.bin" ]; then cp "flash_${slot}.bin" "$out"\n'
+                    '      elif [ -f slot.bin ]; then cp slot.bin "$out"\n'
+                    '      elif [ -f ECHOV300.IMG ]; then cp ECHOV300.IMG "$out"; printf "PAD" >> "$out"\n'
+                    '      elif [ -f ECHOV200.IMG ]; then cp ECHOV200.IMG "$out"; printf "PAD" >> "$out"\n'
+                    '      fi\n'
+                    '      exit 0 ;;\n'
+                    '  esac\n'
+                    'fi\n'
+                    'exit 0\n'
+                )
+                tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+                # Provide POSIX shims for GNU stat -c %s and sha256sum when running Linux blocks on macOS
+                if tool_name == "rkdeveloptool":
+                    stat_shim = bin_dir / "stat"
+                    stat_shim.write_text(
+                        "#!/bin/sh\n"
+                        'if [ "$1" = "-c" ] && [ "$2" = "%s" ]; then\n'
+                        '  wc -c < "$3" | tr -d " "\n'
+                        '  exit 0\n'
+                        'fi\n'
+                        'exec /usr/bin/stat "$@"\n'
+                    )
+                    stat_shim.chmod(stat_shim.stat().st_mode | stat.S_IXUSR)
+                    sha_shim = bin_dir / "sha256sum"
+                    sha_shim.write_text('#!/bin/sh\nexec shasum -a 256 "$@"\n')
+                    sha_shim.chmod(sha_shim.stat().st_mode | stat.S_IXUSR)
+                env = dict(os.environ, PATH=f"{bin_dir}:{os.environ.get('PATH', '')}")
+                proc = subprocess.run(["sh", "-c", script], cwd=tmp, env=env, text=True, capture_output=True)
+                calls = log_file.read_text().splitlines() if log_file.exists() else []
+                return proc.returncode, calls
+
+        import hashlib
+        good_slot = b"G" * 5242880
+        good_img = good_slot + b"CRC4"
+        good_sha = hashlib.sha256(good_img).hexdigest()
+        good_sums = f"{good_sha}  ECHOECHO.img\n".encode()
+        bad_img = b"X" * 5242884
+
+        # Gnarlyr macOS & Linux write blocks:
+        for block_id, tool_name in (("gnarlyr-write-macos", "rkdeveloptool-echo"), ("gnarlyr-write-linux", "rkdeveloptool")):
+            valid_files = {
+                "ECHOECHO.img": good_img,
+                "SHA256SUMS": good_sums,
+                "slot.bin": good_slot,
+            }
+            with self.subTest(block=block_id, case="bad_checksum_blocks_before_write"):
+                rc, calls = run_posix_scenario(
+                    block_id, tool_name, "ok",
+                    {"ECHOECHO.img": bad_img, "SHA256SUMS": good_sums, "slot.bin": b"X" * 5242880},
+                )
+                self.assertNotEqual(rc, 0)
+                self.assertEqual(calls, [])
+
+            with self.subTest(block=block_id, case="slot2_mismatch"):
+                rc, calls = run_posix_scenario(block_id, tool_name, "corrupt_rl2", valid_files)
+                self.assertNotEqual(rc, 0)
+                self.assertFalse(any(c.startswith("wl 0 ") for c in calls), calls)
+                self.assertFalse(any(c == "rd" for c in calls), calls)
+
+            with self.subTest(block=block_id, case="stale_readback2_with_failed_rl"):
+                rc, calls = run_posix_scenario(
+                    block_id, tool_name, "fail_rl2", valid_files,
+                    stale_files=[("readback2.bin", good_slot)],
+                )
+                self.assertNotEqual(rc, 0)
+                self.assertFalse(any(c.startswith("wl 0 ") for c in calls), calls)
+                self.assertFalse(any(c == "rd" for c in calls), calls)
+
+            with self.subTest(block=block_id, case="slot1_mismatch"):
+                rc, calls = run_posix_scenario(block_id, tool_name, "corrupt_rl1", valid_files)
+                self.assertNotEqual(rc, 0)
+                self.assertTrue(any(c.startswith("wl 0 ") for c in calls), calls)
+                self.assertFalse(any(c == "rd" for c in calls), calls)
+
+            with self.subTest(block=block_id, case="local_slot_mutation_cannot_poison_slot1"):
+                rc, calls = run_posix_scenario(block_id, tool_name, "swap_local_after_s2", valid_files)
+                self.assertEqual(rc, 0, calls)
+                self.assertEqual(len(calls), 5, calls)
+                self.assertEqual(calls[4], "rd")
+
+            with self.subTest(block=block_id, case="success"):
+                rc, calls = run_posix_scenario(block_id, tool_name, "ok", valid_files)
+                self.assertEqual(rc, 0)
+                self.assertEqual(len(calls), 5, calls)
+                self.assertTrue(calls[0].startswith("wl 81920 echo-write.") and calls[0].endswith("/slot.bin"), calls)
+                self.assertTrue(calls[1].startswith("rl 81920 10240 echo-write.") and calls[1].endswith("/readback2.bin"), calls)
+                self.assertTrue(calls[2].startswith("wl 0 echo-write.") and calls[2].endswith("/slot.bin"), calls)
+                self.assertTrue(calls[3].startswith("rl 0 10240 echo-write.") and calls[3].endswith("/readback1.bin"), calls)
+                self.assertEqual(calls[4], "rd")
+
+        # Backup blocks: preserve existing backups and reject truncated reads.
+        for block_id, tool_name in (("backup-dump-macos", "rkdeveloptool-echo"), ("backup-dump-linux", "rkdeveloptool")):
+            with self.subTest(block=block_id, case="rejects_truncated_backup"):
+                rc, _ = run_posix_scenario(block_id, tool_name, "short_backup", {"backup-a.bin": b"OLD_GOOD"})
+                self.assertNotEqual(rc, 0)
+            _, script_text = blocks[block_id]
+            self.assertNotIn("rm -f backup-a.bin", script_text)
+            self.assertIn("83886080", script_text)
+
+        # FiiO V3.0.0 & V2.0.0 macOS & Linux Slot 2 / Slot 1 blocks must refuse bad/oversized images BEFORE wl,
+        # stage into per-run dirs, verify against pinned digests (not mutable CWD), and Slot 1 must verify Slot 2 first.
+        for block_id, tool_name, img, expected_size, expected_hash in (
+            ("stock3-macos-s2", "rkdeveloptool-echo", "ECHOV300.IMG", "38797316", "823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0"),
+            ("stock3-macos-s1", "rkdeveloptool-echo", "ECHOV300.IMG", "38797316", "823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0"),
+            ("stock3-linux-s2", "rkdeveloptool", "ECHOV300.IMG", "38797316", "823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0"),
+            ("stock3-linux-s1", "rkdeveloptool", "ECHOV300.IMG", "38797316", "823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0"),
+            ("stock2-macos-s2", "rkdeveloptool-echo", "ECHOV200.IMG", "39845892", "c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57"),
+            ("stock2-macos-s1", "rkdeveloptool-echo", "ECHOV200.IMG", "39845892", "c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57"),
+            ("stock2-linux-s2", "rkdeveloptool", "ECHOV200.IMG", "39845892", "c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57"),
+            ("stock2-linux-s1", "rkdeveloptool", "ECHOV200.IMG", "39845892", "c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57"),
+        ):
+            with self.subTest(block=block_id, case="bad_stock_image_blocks_before_write"):
+                rc, calls = run_posix_scenario(block_id, tool_name, "ok", {img: b"BAD_STOCK_DATA"})
+                self.assertNotEqual(rc, 0)
+                self.assertEqual(calls, [])
+            _, script_text = blocks[block_id]
+            self.assertIn(expected_size, script_text)
+            self.assertIn(expected_hash, script_text)
+            self.assertIn("mktemp -d echo-stock.XXXXXX", script_text)
+            self.assertNotIn(f"cmp - {img}", script_text)
+            if block_id.endswith("-s1"):
+                # Must read Slot 2 (81920) and verify it BEFORE writing Slot 1 (wl 0)
+                idx_rl2 = script_text.find("rl 81920 ")
+                idx_wl0 = script_text.find("wl 0 ")
+                self.assertGreater(idx_rl2, -1, block_id)
+                self.assertGreater(idx_wl0, idx_rl2, block_id)
+
+        # PowerShell verification/write blocks must be fail-closed scriptblocks.
+        for block_id in (
+            "backup-dump-windows",
+            "gnarlyr-prep-windows",
+            "gnarlyr-write-windows",
+            "stock3-win-check",
+            "stock3-win-s2",
+            "stock3-win-s1",
+            "stock2-win-check",
+            "stock2-win-s2",
+            "stock2-win-s1",
+        ):
+            kind, ps_script = blocks[block_id]
+            with self.subTest(powershell=block_id):
+                self.assertEqual(kind, "cmd-ps")
+                self.assertTrue(ps_script.strip().startswith("& {"))
+                self.assertIn("$ErrorActionPreference = 'Stop'", ps_script)
+                self.assertIn("throw ", ps_script)
+                self.assertNotIn(" -eq ", ps_script)
+                if block_id == "backup-dump-windows":
+                    self.assertNotIn("Remove-Item", ps_script)
+                    self.assertIn("83886080", ps_script)
+                    self.assertIn("New-Item -ItemType Directory", ps_script)
+                elif block_id.endswith(("-s1", "-s2", "-write-windows")):
+                    self.assertIn("New-Item -ItemType Directory", ps_script)
+                    self.assertIn("$LASTEXITCODE -ne 0", ps_script)
+                    if block_id.endswith("-s1"):
+                        idx_rl2 = ps_script.find("rl 81920 ")
+                        idx_wl0 = ps_script.find("wl 0 ")
+                        self.assertGreater(idx_rl2, -1, block_id)
+                        self.assertGreater(idx_wl0, idx_rl2, block_id)
+
+
+if __name__ == "__main__":
+    unittest.main()

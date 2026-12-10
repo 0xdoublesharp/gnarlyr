@@ -6,6 +6,7 @@ enum {
     ELLIPSIS_CODEPOINT = 0x2026,
     HYPHEN = '-',
     FADE_STEPS = 15,
+    MARQUEE_INK_MARGIN = 8,
     CJK_MARKS = 0x30,
     FULL_WIDTH_FORMS = 0xFF,
     BRACKETS_FIRST = 0x3008,
@@ -140,7 +141,7 @@ Rect label_centered_area(const Font *font, Rect bounds, const char *text)
 void label_draw_serviced(Canvas *canvas, TextStyle style, Label label, void (*service)(void))
 {
     Canvas clipped = canvas_clipped(canvas, label.area);
-    if (rect_is_empty(clipped.clip)) {
+    if (rect_is_empty(clipped.clip) || label.text == NULL) {
         return;
     }
     LabelFit fit = label_fit(style.font, label.text, label.area.width);
@@ -328,7 +329,8 @@ static void fade_edges(Canvas *canvas, Rect area, Marquee marquee)
     }
 }
 
-void label_draw_scrolling(Canvas *canvas, TextStyle style, Label label, Marquee marquee)
+static void draw_scrolling_measured(Canvas *canvas, TextStyle style, Label label, int width,
+                                    Marquee marquee)
 {
     Canvas clipped = canvas_clipped(canvas, label.area);
     if (rect_is_empty(clipped.clip)) {
@@ -336,10 +338,47 @@ void label_draw_scrolling(Canvas *canvas, TextStyle style, Label label, Marquee 
     }
     int baseline = label_baseline(style.font, label.area);
     int start = label.area.x - marquee.offset;
-    int repeat_start = start + text_width(style.font, label.text) + marquee.gap;
-    text_draw(&clipped, style, (Point){start, baseline}, label.text);
-    text_draw(&clipped, style, (Point){repeat_start, baseline}, label.text);
+    int repeat_start = start + width + marquee.gap;
+    int clip_right = clipped.clip.x + clipped.clip.width;
+    if (start + width + MARQUEE_INK_MARGIN > clipped.clip.x) {
+        text_draw(&clipped, style, (Point){start, baseline}, label.text);
+    }
+    if (repeat_start - MARQUEE_INK_MARGIN < clip_right) {
+        text_draw(&clipped, style, (Point){repeat_start, baseline}, label.text);
+    }
     if (marquee.fades) {
         fade_edges(&clipped, label.area, marquee);
     }
+}
+
+void label_draw_scrolling(Canvas *canvas, TextStyle style, Label label, Marquee marquee)
+{
+    if (rect_is_empty(canvas_clipped(canvas, label.area).clip)) {
+        return;
+    }
+    draw_scrolling_measured(canvas, style, label, text_width(style.font, label.text), marquee);
+}
+
+void label_draw_marquee(Canvas *canvas, TextStyle style, Label label, const MarqueeTiming *timing,
+                        uint32_t elapsed_ms, Color fade, uint8_t flags)
+{
+    Canvas clipped = canvas_clipped(canvas, label.area);
+    if (rect_is_empty(clipped.clip)) {
+        return;
+    }
+    int width = text_width(style.font, label.text);
+    if (width <= label.area.width) {
+        if ((flags & MARQUEE_DRAW_CENTERED) != 0) {
+            label.area.x += (label.area.width - width) / 2;
+        }
+        text_draw(&clipped, style, (Point){label.area.x, label_baseline(style.font, label.area)},
+                  label.text);
+        return;
+    }
+    int offset = marquee_offset_in(*timing, width, label.area, elapsed_ms);
+    draw_scrolling_measured(canvas, style, label, width,
+                            (Marquee){.offset = offset,
+                                      .gap = timing->gap_px,
+                                      .fade = fade,
+                                      .fades = (flags & MARQUEE_DRAW_FADES) != 0});
 }

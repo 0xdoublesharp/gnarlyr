@@ -2,6 +2,8 @@
 
 #include <stdbool.h>
 
+#include "core/seam.h"
+
 enum {
     TIME_CONSTANT_MS = 70,
     MIN_UNITS_PER_MS = 1
@@ -120,7 +122,7 @@ static void insert_by_distance(int *albums, int count, int32_t position)
     albums[slot] = album;
 }
 
-int cover_flow_draw_order(int32_t position, int count, int *albums)
+CORE_SEAM int cover_flow_draw_order(int32_t position, int count, int *albums)
 {
     int center = (int)((position + COVER_FLOW_ONE / 2) / COVER_FLOW_ONE);
     int found = 0;

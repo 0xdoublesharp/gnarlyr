@@ -182,8 +182,8 @@ static void draw_hint_row(const FooterDraw *draw, Rect row, int first, int end)
             Rect mark = {row.x + FOOTER_HINT_GAP, row.y, plan->gap - 2 * FOOTER_HINT_GAP,
                          row.height};
             if (mark.x < right && mark.x + mark.width > clip.x) {
-                TextStyle dot = {draw->run->font, draw->run->ink.verb, false};
-                label_draw(draw->canvas, dot, (Label){mark, SEPARATOR});
+                Rect dot = {mark.x + mark.width / 2 - 1, mark.y + mark.height / 2 - 1, 2, 2};
+                canvas_fill_rect(draw->canvas, dot, draw->run->ink.verb);
                 footer_service(draw->hints.service);
             }
         }

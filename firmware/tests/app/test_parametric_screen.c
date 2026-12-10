@@ -167,12 +167,12 @@ static void the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar(void)
         config.theme = &theme;
         parametric_screen_init(&editor, config);
         editor.screen.enter(&editor, 0);
-        Rect area = equalizer_plot_layout(&theme, parametric_screen_hints(false), true).list;
         int count = editor.model.count(&editor);
         for (int step = 0; step <= count; step++) {
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             editor.screen.draw(&editor, &canvas);
+            Rect area = parametric_screen_layout(&editor).list;
             CHECK(editor.list.visible_rows > 0 && editor.list.visible_rows < count);
             CHECK(editor.list.visible_rows * list_view_row_height(&editor.list) <= area.height);
             CHECK(editor.list.top <= editor.list.selected);
@@ -208,8 +208,8 @@ static void adjusting_keeps_the_full_preamp_caption_visible_in_every_layout(void
             key(KEY_VOLUME_UP);
             key(KEY_VOLUME_UP);
             key(KEY_PLAY);
-            EqualizerPlotLayout layout =
-                equalizer_plot_layout(&theme, parametric_screen_hints(true), true);
+            EqualizerPlotLayout layout = parametric_screen_layout(&editor);
+            CHECK(layout.preamp.y + layout.preamp.height <= layout.hint.y);
             Canvas actual = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             for (int y = 0; y < theme.metrics.screen_height; y += 23) {
@@ -311,10 +311,9 @@ static void shaping_sliders_and_preamp_fit_both_themes_in_all_native_layouts(voi
                 editor.screen.draw(&editor, &canvas);
                 CHECK(editor.list.visible_rows > 0);
                 CHECK(editor.response->range_tenth_db >= 100);
-                EqualizerPlotLayout layout =
-                    equalizer_plot_layout(&theme, parametric_screen_hints(true), true);
+                EqualizerPlotLayout layout = parametric_screen_layout(&editor);
                 Rect graph = sound_shaping_screen_slider(&editor, &canvas, layout.plot);
-                CHECK(graph.height > font_line_height(theme.fonts.small));
+                CHECK(graph.height >= 2 * font_line_height(theme.fonts.small));
                 CHECK(graph.y + graph.height <= layout.preamp.y);
             }
         }

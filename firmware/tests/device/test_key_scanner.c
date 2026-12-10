@@ -271,6 +271,157 @@ static void stable_keys_stay_raw_so_the_recovery_escape_sees_vol_up_alone(void)
     CHECK_EQUAL(1u << KEY_VOLUME_UP, scanner.stable & ~POWER);
 }
 
+static void each_key_change_takes_the_next_sequence_number(void)
+{
+    KeyScanner scanner = armed_scanner();
+    uint16_t start = scanner.sequence;
+    settle(&scanner, PLAY | POWER, 100);
+    CHECK_EQUAL(start + 1, scanner.sequence);
+    CHECK_EQUAL(start, key_scanner_head(&scanner)->sequence);
+    HalKeyTransition first = {0};
+    HalKeyTransition second = {0};
+    CHECK(key_scanner_next(&scanner, &first));
+    CHECK(key_scanner_next(&scanner, &second));
+    CHECK_EQUAL(start, first.sequence);
+    CHECK_EQUAL(start, second.sequence);
+    CHECK(key_scanner_head(&scanner) == NULL);
+    settle(&scanner, PLAY, 200);
+    HalKeyTransition release = {0};
+    CHECK(key_scanner_next(&scanner, &release));
+    CHECK_EQUAL(KEY_POWER, release.key);
+    CHECK(!release.pressed);
+    CHECK_EQUAL(start + 1, release.sequence);
+    CHECK_EQUAL(start + 2, scanner.sequence);
+}
+
+static void a_recovered_release_keeps_its_sequence_and_time_for_wheel_ordering(void)
+{
+    KeyScanner scanner = armed_scanner();
+    scanner.sequence = (uint16_t)(UINT16_MAX - KEY_SCANNER_QUEUE_CAPACITY + 1u);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY - 1; index++) {
+        settle(&scanner, (index % 2 == 0) ? PLAY : 0, 100 + index * 20);
+    }
+    settle(&scanner, PLAY | POWER, 500);
+    uint16_t power_seq = scanner.sequence;
+    CHECK_EQUAL(0u, power_seq);
+    settle(&scanner, PLAY, 1000);
+    uint16_t play_seq = scanner.sequence;
+    CHECK_EQUAL(1u, play_seq);
+    settle(&scanner, 0, 1100);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    uint16_t peeked = 99u;
+    CHECK(key_scanner_peek_sequence(&scanner, &peeked));
+    CHECK_EQUAL(power_seq, peeked);
+    HalWheelEvent later_wheel = {.detents = 1, .sequence = play_seq};
+    CHECK(!hal_input_wheel_precedes_sequence(&later_wheel, true, peeked));
+    HalKeyTransition recovered = {0};
+    CHECK(key_scanner_next(&scanner, &recovered));
+    CHECK_EQUAL(KEY_POWER, recovered.key);
+    CHECK(!recovered.pressed);
+    CHECK_EQUAL(power_seq, recovered.sequence);
+    CHECK_EQUAL(1005u, recovered.time_ms);
+    CHECK(key_scanner_peek_sequence(&scanner, &peeked));
+    CHECK_EQUAL(play_seq, peeked);
+    CHECK(key_scanner_next(&scanner, &recovered));
+    CHECK_EQUAL(KEY_PLAY, recovered.key);
+    CHECK(!recovered.pressed);
+    CHECK_EQUAL(play_seq, recovered.sequence);
+    CHECK_EQUAL(1105u, recovered.time_ms);
+    CHECK(!key_scanner_peek_sequence(&scanner, &peeked));
+    check_empty(&scanner);
+}
+
+static void a_refill_after_overflow_keeps_pending_releases_ahead_of_newer_events(void)
+{
+    KeyScanner scanner = armed_scanner();
+    scanner.sequence = (uint16_t)(UINT16_MAX - KEY_SCANNER_QUEUE_CAPACITY + 1u);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY - 1; index++) {
+        settle(&scanner, (index % 2 == 0) ? PLAY : 0, 100 + index * 20);
+    }
+    settle(&scanner, PLAY | POWER, 500);
+    uint16_t power_seq = scanner.sequence;
+    CHECK_EQUAL(0u, power_seq);
+    settle(&scanner, PLAY, 1000);
+    uint16_t play_seq = scanner.sequence;
+    CHECK_EQUAL(1u, play_seq);
+    settle(&scanner, 0, 1100);
+    for (int index = 0; index < 3; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    uint16_t vol_seq = scanner.sequence;
+    CHECK_EQUAL(2u, vol_seq);
+    settle(&scanner, 1u << KEY_VOLUME_UP, 1200);
+    for (uint32_t index = 3; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    uint16_t peeked = 99u;
+    CHECK(key_scanner_peek_sequence(&scanner, &peeked));
+    CHECK_EQUAL(power_seq, peeked);
+    HalWheelEvent mid_wheel = {.detents = 1, .sequence = play_seq};
+    CHECK(!hal_input_wheel_precedes_sequence(&mid_wheel, true, peeked));
+    HalKeyTransition recovered = {0};
+    CHECK(key_scanner_next(&scanner, &recovered));
+    CHECK_EQUAL(KEY_POWER, recovered.key);
+    CHECK(!recovered.pressed);
+    CHECK_EQUAL(power_seq, recovered.sequence);
+    CHECK_EQUAL(1005u, recovered.time_ms);
+    CHECK(key_scanner_peek_sequence(&scanner, &peeked));
+    CHECK_EQUAL(play_seq, peeked);
+    CHECK(key_scanner_next(&scanner, &recovered));
+    CHECK_EQUAL(KEY_PLAY, recovered.key);
+    CHECK(!recovered.pressed);
+    CHECK_EQUAL(play_seq, recovered.sequence);
+    CHECK_EQUAL(1105u, recovered.time_ms);
+    CHECK(key_scanner_peek_sequence(&scanner, &peeked));
+    CHECK_EQUAL(vol_seq, peeked);
+    CHECK(key_scanner_next(&scanner, &recovered));
+    CHECK_EQUAL(KEY_VOLUME_UP, recovered.key);
+    CHECK(recovered.pressed);
+    CHECK_EQUAL(vol_seq, recovered.sequence);
+    check_empty(&scanner);
+}
+
+static void a_repress_after_overflow_does_not_erase_the_pending_release(void)
+{
+    KeyScanner scanner = armed_scanner();
+    scanner.sequence = (uint16_t)(UINT16_MAX - KEY_SCANNER_QUEUE_CAPACITY + 1u);
+    for (uint32_t index = 0; index < KEY_SCANNER_QUEUE_CAPACITY - 1; index++) {
+        settle(&scanner, (index % 2 == 0) ? PLAY : 0, 100 + index * 20);
+    }
+    settle(&scanner, PLAY | POWER, 500);
+    uint16_t release_seq = scanner.sequence;
+    CHECK_EQUAL(0u, release_seq);
+    settle(&scanner, PLAY, 1000);
+    for (int index = 0; index < 3; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    uint16_t repress_seq = scanner.sequence;
+    CHECK_EQUAL(1u, repress_seq);
+    settle(&scanner, PLAY | POWER, 1200);
+    for (uint32_t index = 3; index < KEY_SCANNER_QUEUE_CAPACITY; index++) {
+        HalKeyTransition transition = {0};
+        CHECK(key_scanner_next(&scanner, &transition));
+    }
+    HalKeyTransition first = {0};
+    CHECK(key_scanner_next(&scanner, &first));
+    CHECK_EQUAL(KEY_POWER, first.key);
+    CHECK(!first.pressed);
+    CHECK_EQUAL(release_seq, first.sequence);
+    CHECK_EQUAL(1005u, first.time_ms);
+    HalKeyTransition second = {0};
+    CHECK(key_scanner_next(&scanner, &second));
+    CHECK_EQUAL(KEY_POWER, second.key);
+    CHECK(second.pressed);
+    CHECK_EQUAL(repress_seq, second.sequence);
+    check_empty(&scanner);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -293,6 +444,10 @@ int main(void)
         TEST_CASE(an_idle_reading_between_play_and_volume_releases_play_first),
         TEST_CASE(a_play_press_under_a_held_volume_key_is_invisible),
         TEST_CASE(stable_keys_stay_raw_so_the_recovery_escape_sees_vol_up_alone),
+        TEST_CASE(each_key_change_takes_the_next_sequence_number),
+        TEST_CASE(a_recovered_release_keeps_its_sequence_and_time_for_wheel_ordering),
+        TEST_CASE(a_refill_after_overflow_keeps_pending_releases_ahead_of_newer_events),
+        TEST_CASE(a_repress_after_overflow_does_not_erase_the_pending_release),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

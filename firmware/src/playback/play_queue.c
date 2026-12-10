@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
 #include "library/library_content.h"
 
 enum {
@@ -85,7 +86,7 @@ static void finish_layout(PlayQueue *queue)
     queue->order = permutation_make(shuffled ? (uint32_t)queue->count - 1 : 0, queue->plan.seed);
 }
 
-static bool build_track_queue(PlayQueue *queue)
+CORE_COLD static bool build_track_queue(PlayQueue *queue)
 {
     uint32_t available = browse_count(queue->library, queue->plan.source);
     queue->first_track = first_track_position(queue, available);
@@ -97,7 +98,7 @@ static bool build_track_queue(PlayQueue *queue)
     return true;
 }
 
-static bool build_album_queue(PlayQueue *queue)
+CORE_COLD static bool build_album_queue(PlayQueue *queue)
 {
     LibraryTrack anchor;
     LibraryAlbum album;
@@ -208,7 +209,8 @@ bool play_queue_track_at(const PlayQueue *queue, PlayQueueCursor cursor, uint16_
         if (!cursor_valid(queue, cursor)) {
             return false;
         }
-        return track_order_read(queue->stored_order, cursor.position, 1, track);
+        return track_order_read(queue->stored_order,
+                                play_queue_order_position(queue, cursor.position), 1, track);
     }
     if (!shuffles_albums(queue)) {
         return cursor_valid(queue, cursor) && entry_at(queue, cursor.position, track);
@@ -442,11 +444,13 @@ static bool read_albums(PlayQueueStream *stream, uint16_t first, uint16_t count,
 
 static bool read_entries(const PlayQueue *queue, uint16_t first, uint16_t count, uint16_t *tracks)
 {
-    if (queue->stored_order != NULL) {
+    if (queue->stored_order != NULL && !queue->permute_order) {
         return stored_current(queue) && track_order_read(queue->stored_order, first, count, tracks);
     }
     for (uint16_t index = 0; index < count; index++) {
-        if (!entry_at(queue, (uint16_t)(first + index), &tracks[index])) {
+        PlayQueueCursor cursor = {.position = (uint16_t)(first + index)};
+        if (queue->permute_order ? !play_queue_track_at(queue, cursor, &tracks[index])
+                                 : !entry_at(queue, cursor.position, &tracks[index])) {
             return false;
         }
     }

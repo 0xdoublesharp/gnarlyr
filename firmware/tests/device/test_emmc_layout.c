@@ -416,6 +416,40 @@ static void a_corrupt_system_size_is_rejected(void)
     CHECK(!read_layout(&disk, &layout));
 }
 
+static bool read_mini(FakeDisk *disk, EmmcLayout *layout)
+{
+    BlockDevice device = fake_disk_device(disk);
+    static uint32_t scratch[EMMC_LAYOUT_SCRATCH_WORDS];
+    return emmc_layout_read_with(layout, &device, 0x100000,
+                                 (EmmcLayoutRead){EMMC_SLOT_2_MINI, scratch});
+}
+
+static void mini_writes_are_bounded_by_the_verified_slot_gap(void)
+{
+    static FakeDisk disk;
+    prepare_echo(&disk, 0x01FCC000);
+    write_firmware_header(&disk, 0x2000 + 0x10800, 0x01FCC000, true);
+    EmmcLayout layout;
+    CHECK(read_mini(&disk, &layout));
+    CHECK_EQUAL(0x12800, layout.slot_2);
+    CHECK_EQUAL(0x10800, layout.slot_sectors);
+    CHECK(!emmc_layout_allows_write(&layout, layout.slot_2 - 1, 2));
+    CHECK(emmc_layout_allows_write(&layout, layout.slot_2, layout.slot_sectors));
+    CHECK(!emmc_layout_allows_write(&layout, layout.slot_2, layout.slot_sectors + 1));
+}
+
+static void mini_refuses_unverified_or_ambiguous_secondary_slots(void)
+{
+    static FakeDisk disk;
+    prepare_echo(&disk, 0x01FCC000);
+    write_firmware_header(&disk, 0x2000 + 0x13000, 0x01FCC000, false);
+    EmmcLayout layout;
+    CHECK(!read_mini(&disk, &layout));
+    write_firmware_header(&disk, 0x2000 + 0x10800, 0x01FCC000, true);
+    write_firmware_header(&disk, 0x2000 + 0x11000, 0x01FCC000, true);
+    CHECK(!read_mini(&disk, &layout));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -439,6 +473,8 @@ int main(void)
         TEST_CASE(an_invalid_slot_1_falls_back_to_half_the_firmware_area),
         TEST_CASE(the_search_keeps_the_slot_length_and_the_write_fence),
         TEST_CASE(the_default_read_never_searches),
+        TEST_CASE(mini_writes_are_bounded_by_the_verified_slot_gap),
+        TEST_CASE(mini_refuses_unverified_or_ambiguous_secondary_slots),
         TEST_CASE(no_volume_within_the_scan_limit_fails),
         TEST_CASE(a_volume_is_never_accepted_inside_the_firmware_area),
         TEST_CASE(writes_inside_the_user_volume_are_allowed),

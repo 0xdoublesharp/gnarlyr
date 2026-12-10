@@ -1,5 +1,7 @@
 import struct
 
+from .panel import MINI_PANEL_PINS
+
 GPIO_DATA = 0x00
 GPIO_DIRECTION = 0x04
 GPIO_INPUT_LEVEL = 0x50
@@ -149,6 +151,10 @@ class Gpio(RegisterFile):
         before = self.regs.get(offset, 0)
         super().write_word(offset, value)
         if offset in (GPIO_DATA, GPIO_DIRECTION) and before != value:
+            if self.port == 0 and offset == GPIO_DATA and self.machine.board.panel_bus == "gpio8":
+                self.machine.panel.write_bus(before, value, self.regs.get(GPIO_DIRECTION, 0))
+                if not (before ^ value) & ~MINI_PANEL_PINS:
+                    return
             self.machine.gpio_log.append(
                 (self.machine.cycles(), self.port, offset, value,
                  self.regs.get(GPIO_DATA, 0), self.regs.get(GPIO_DIRECTION, 0),

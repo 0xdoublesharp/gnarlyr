@@ -48,6 +48,63 @@
       "cacheVariables": {
         "ECHO_RELEASE": "ON"
       }
+    },
+    {
+      "name": "mini-512-dev",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/mini-512-dev",
+      "cacheVariables": {
+        "ECHO_BOARD": "mini-512"
+      }
+    },
+    {
+      "name": "mini-512-device",
+      "inherits": "device",
+      "binaryDir": "${sourceDir}/build/mini-512-device",
+      "cacheVariables": {
+        "ECHO_BOARD": "mini-512"
+      }
+    },
+    {
+      "name": "mini-8gb-device",
+      "displayName": "Experimental Echo Mini 8 GB emulator image",
+      "inherits": "device",
+      "binaryDir": "${sourceDir}/build/mini-8gb-device",
+      "cacheVariables": {
+        "ECHO_BOARD": "mini-8gb"
+      }
+    },
+    {
+      "name": "mini-512-release",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/mini-512-release",
+      "cacheVariables": {
+        "ECHO_BOARD": "mini-512"
+      }
+    },
+    {
+      "name": "fosi-neo-dev",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/fosi-neo-dev",
+      "cacheVariables": {
+        "ECHO_BOARD": "fosi-neo"
+      }
+    },
+    {
+      "name": "fosi-neo-device",
+      "inherits": "device",
+      "binaryDir": "${sourceDir}/build/fosi-neo-device",
+      "cacheVariables": {
+        "ECHO_BOARD": "fosi-neo"
+      }
+    },
+    {
+      "name": "fosi-neo-release",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/fosi-neo-release",
+      "cacheVariables": {
+        "ECHO_BOARD": "fosi-neo"
+      }
     }
   ],
   "buildPresets": [
@@ -66,6 +123,34 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "mini-512-dev",
+      "configurePreset": "mini-512-dev"
+    },
+    {
+      "name": "mini-512-device",
+      "configurePreset": "mini-512-device"
+    },
+    {
+      "name": "mini-8gb-device",
+      "configurePreset": "mini-8gb-device"
+    },
+    {
+      "name": "mini-512-release",
+      "configurePreset": "mini-512-release"
+    },
+    {
+      "name": "fosi-neo-dev",
+      "configurePreset": "fosi-neo-dev"
+    },
+    {
+      "name": "fosi-neo-device",
+      "configurePreset": "fosi-neo-device"
+    },
+    {
+      "name": "fosi-neo-release",
+      "configurePreset": "fosi-neo-release"
     }
   ],
   "testPresets": [

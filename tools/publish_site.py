@@ -28,7 +28,8 @@ SEARCH_MODAL = (b'<pagefind-config bundle-path="/pagefind/"></pagefind-config>\n
                 b'<pagefind-modal></pagefind-modal>\n')
 PUBLIC_FILES = (
     "index.html", "companion.html", "firmware.html", "docs.html", "hardware.html", "recovery.html", "install.html", "build.html",
-    "styles.css", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
+    "players.html",
+    "styles.css", "players-config.js", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
     "themes.html", "languages.html", "language-catalog.js", "language-packs.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html",
     "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
@@ -73,39 +74,55 @@ def studio_resources(catalog):
 
 def studio_packs(files, catalog):
     downloads = {}
+    external = {}
     prefix = GALLERY_PACK_ORIGIN + GALLERY_PACK_DIRECTORY
     for listing in catalog:
-        if not listing.get("downloadUrl", "").startswith(prefix):
+        url = listing.get("downloadUrl", "")
+        digest = listing.get("sha256")
+        source = listing.get("source")
+        if not url.startswith(prefix):
+            if url and digest and source in files:
+                external[listing["id"]] = digest
             continue
         slug = listing["id"]
-        if listing.get("source") not in files or listing.get("previewUrl") not in files:
+        if source not in files or listing.get("previewUrl") not in files:
             raise SystemExit(f"Gallery theme needs a published source and preview: {slug}")
-        manifest = json.loads(files[listing["source"]])
+        manifest = json.loads(files[source])
         version = manifest["version"]
         path = f"{GALLERY_PACK_DIRECTORY}{slug}-{version}.gtheme"
-        if (listing["downloadUrl"] != GALLERY_PACK_ORIGIN + path
+        if (url != GALLERY_PACK_ORIGIN + path
                 or listing.get("uuid") != manifest["id"]
                 or any(listing.get(field) != manifest[field] for field in ("name", "version", "licence"))):
             raise SystemExit(f"Gallery listing does not match its theme manifest: {slug}")
         if slug in downloads:
             raise SystemExit(f"Duplicate gallery theme: {slug}")
-        downloads[slug] = (path, listing.get("sha256"))
-    if not downloads:
+        downloads[slug] = (path, digest)
+    if not downloads and not external:
         return
     try:
-        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *downloads],
+        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *downloads,
+                                 *(f"--optional={slug}" for slug in external)],
                                 check=True, stdout=subprocess.PIPE)
     except FileNotFoundError as error:
         raise SystemExit("Install Node.js to build the gallery downloads") from error
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"Gallery download build failed (exit {error.returncode})") from error
     packs = json.loads(result.stdout)
+    screens = {}
     for slug, (path, digest) in downloads.items():
-        data = base64.b64decode(packs[slug], validate=True)
+        pack = packs[slug]
+        data = base64.b64decode(pack["data"], validate=True)
         actual = hashlib.sha256(data).hexdigest()
         if actual != digest:
             raise SystemExit(f"Gallery SHA-256 for {slug} should be {actual}")
         files[path] = data
+        screens[actual] = pack["screens"]
+    for slug, digest in external.items():
+        if pack := packs.get(slug):
+            data = base64.b64decode(pack["data"], validate=True)
+            if hashlib.sha256(data).hexdigest() == digest:
+                screens[digest] = pack["screens"]
+    files["studio/theme-compatibility.json"] = json.dumps(screens, sort_keys=True).encode()
 
 
 def studio_base_font():
@@ -269,6 +286,11 @@ def main():
     preview = args.preview.resolve() if args.preview else None
     if preview is not None and (not preview.is_relative_to(SCRATCH) or preview.exists()):
         parser.error("Preview output must be a new directory under /Volumes/Scratch/SnowskyEcho")
+    from site_guide import check_guide
+    try:
+        check_guide(SITE, ROOT)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
     files = public_files(search=True)
     if preview is not None:
         preview.mkdir(parents=True)

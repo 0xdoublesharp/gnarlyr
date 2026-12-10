@@ -562,10 +562,10 @@ static bool write_dot_entries(FatVolume *volume, const FatFile *created, uint32_
                             sizeof bytes);
 }
 
-static bool write_contents(FatVolume *volume, const FatNewEntry *entry, const FatFile *created,
+static bool write_contents(FatVolume *volume, const FatNewEntry *entry, FatFile *created,
                            const FatFile *parent)
 {
-    if (!fat_clear_file_sectors(volume, created, fat_new_cleared_sectors(volume, entry))) {
+    if (!fat_prepare_contents(volume, created, entry)) {
         return false;
     }
     return !entry->directory || write_dot_entries(volume, created, parent_cluster(volume, parent));
@@ -613,30 +613,12 @@ static bool allocate_fragmented(FatVolume *volume, uint32_t clusters, uint32_t *
     return fat_info_record(volume, volume->allocation_hint, clusters, false);
 }
 
-static bool find_last_cluster(FatVolume *volume, const FatFile *parent, uint32_t existing_entries,
-                              uint32_t *last)
-{
-    uint32_t per_cluster = (1u << volume->cluster_shift) * ENTRIES_PER_SECTOR;
-    uint32_t count = existing_entries / per_cluster;
-    uint32_t cluster = parent->first_cluster;
-    for (uint32_t step = 1; step < count; step++) {
-        if (!fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
-    }
-    uint32_t next = 0;
-    if (fat_next_cluster(volume, cluster, &next) || !volume->fat_sector_valid) {
-        return false;
-    }
-    *last = cluster;
-    return true;
-}
-
 static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
                                        uint32_t existing_entries)
 {
+    uint32_t count = (existing_entries >> volume->cluster_shift) / ENTRIES_PER_SECTOR;
     uint32_t last = 0;
-    if (!find_last_cluster(volume, parent, existing_entries, &last)) {
+    if (!fat_last_linked_cluster(volume, parent->first_cluster, count, &last)) {
         return FAT_RESERVE_FAILED;
     }
     uint32_t added = 0;

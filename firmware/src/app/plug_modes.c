@@ -48,16 +48,19 @@ PlugChoices plug_modes_choices(PlugState state)
     }
     for (int index = 0; index < (int)sizeof SWITCH_ORDER; index++) {
         PlugMode mode = (PlugMode)SWITCH_ORDER[index];
-        if (mode != PLUG_MODE_USB_POWER || settings || state.battery.usb_power) {
+        if (mode != PLUG_MODE_USB_POWER ||
+            (BOARD_POWER_HAS_USB_SUPPLY_CONTROL && (settings || state.battery.usb_power))) {
             add(&choices, mode);
         }
-        if (mode == PLUG_MODE_CHARGE && !settings && state.saved == PLUG_MODE_CHARGE_80 &&
-            state.battery.usb_power) {
+        if (BOARD_POWER_HAS_USB_SUPPLY_CONTROL && mode == PLUG_MODE_CHARGE && !settings &&
+            state.saved == PLUG_MODE_CHARGE_80 && state.battery.usb_power) {
             add(&choices, PLUG_MODE_FULL_ONCE);
         }
     }
     if (settings) {
-        add(&choices, PLUG_MODE_CHARGE_80);
+        if (BOARD_POWER_HAS_USB_SUPPLY_CONTROL) {
+            add(&choices, PLUG_MODE_CHARGE_80);
+        }
     } else if (state.saved != PLUG_MODE_ASK) {
         add(&choices, PLUG_MODE_ASK);
     }
@@ -94,10 +97,10 @@ IconId plug_mode_icon(PlugMode mode)
 
 PlugMode plug_mode_saved(const Settings *settings)
 {
-    if (settings->battery_care == PLUG_CARE_USB) {
+    if (BOARD_POWER_HAS_USB_SUPPLY_CONTROL && settings->battery_care == PLUG_CARE_USB) {
         return PLUG_MODE_USB_POWER;
     }
-    return settings->battery_care == PLUG_CARE_80
+    return BOARD_POWER_HAS_USB_SUPPLY_CONTROL && settings->battery_care == PLUG_CARE_80
                ? PLUG_MODE_CHARGE_80
                : (PlugMode)SAVED_BY_ANSWER[settings->usb_connect];
 }

@@ -6,7 +6,9 @@ from unicorn.arm_const import UC_ARM_REG_PC
 
 from . import direct
 from .core1 import CONTROL, RING, SAMPLES, SHARED_PLL_MHZ, Core1
-from .core1_bridge import CONTROL_BYTES, RING_BYTES, SAMPLE_BYTES, input_bytes
+from .core1_bridge import (
+    CONTROL_BYTES, CORE1_QOA, RING_BYTES, SAMPLE_BYTES, input_bytes, large_block_bytes,
+)
 from .machine import load_symbols
 
 
@@ -47,7 +49,7 @@ VOP_GATE_BIT = 0x7F % 16
 
 
 PROGRAMS = {0: "core1", 1: "core1_mp3", 2: "core1_m4a", 3: "core1_vorbis", 4: "core1_opus",
-            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma"}
+            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma", CORE1_QOA: "core1"}
 SYSTICK_CTRL = 0xE000E010
 SYSTICK_RELOAD = 0xE000E014
 SYSTICK_CURRENT = 0xE000E018
@@ -246,7 +248,7 @@ class DecoderLoad:
             result[hdr.clock_mhz[index]] = hdr.clock_us[index]
         return result
 
-    def start(self, program):
+    def start(self, program, command):
         if self.active and program == self.program:
             return 1
         self._detach_native()
@@ -267,7 +269,7 @@ class DecoderLoad:
         self._awake = False
         self.copied = None
         self.watch()
-        self.active = self.core.boot()
+        self.active = self.core.boot(command)
         self.next_wake_us = self.time_us
         return int(self.active)
 
@@ -300,6 +302,7 @@ class DecoderLoad:
                 self._native_lib = lib
                 self._native = native
                 hdr = lib.emu_decoder_header(native).contents
+                hdr.large_block_ring_bytes = large_block_bytes(self.program)
                 hdr.instructions = self._instructions
                 hdr.wakes = self._wakes
                 hdr.busy_us = self._busy_us
@@ -431,7 +434,7 @@ class DecoderLoad:
         generation, written = struct.unpack_from("<I", control, 0)[0], \
             struct.unpack_from("<I", control, WRITTEN_OFFSET)[0]
         core.uc.mem_write(CONTROL, control)
-        ring_bytes = input_bytes(self.ring_bytes, control)
+        ring_bytes = input_bytes(self.program, self.ring_bytes, control)
         start = self.copied[1] if self.copied and self.copied[0] == generation else None
         if start is None or written < start or written - start >= ring_bytes:
             core.uc.mem_write(RING, machine.read_memory(RING, ring_bytes))

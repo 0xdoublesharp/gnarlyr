@@ -5,6 +5,7 @@
 
 #include "board_layout.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "diagnostics_values.h"
 #include "favorite_playlist.h"
 #include "hal/clock.h"
@@ -86,7 +87,12 @@ static Screen *browse_screen_for(BrowseEntry *entry)
     if (entry->shelf != SPOKEN_NONE) {
         return browse_pool_open_shelf(entry->pool, 0, entry->shelf);
     }
-    return browse_pool_open(entry->pool, 0, entry->query);
+    AppScreens *screens = entry->pool->config.tools_context;
+    BrowseQuery query = entry->query;
+    if (query.kind == BROWSE_GENRES && screens->context.settings->settings.genre_view_artists) {
+        query.group = LIBRARY_ARTISTS;
+    }
+    return browse_pool_open(entry->pool, 0, query);
 }
 
 static ScreenAction open_browse(void *context)
@@ -200,7 +206,8 @@ static ListSections browse_sections(const BrowseScreen *browse, int index)
 static Screen *browse_artist(void *context, BrowseScreen *browse, BrowseQuery albums)
 {
     BrowseQuery album = albums;
-    if (browse->query.kind != BROWSE_ARTISTS && browse->query.kind != BROWSE_ALBUM_ARTISTS) {
+    if (browse->query.genre_plus_one != 0 ||
+        (browse->query.kind != BROWSE_ARTISTS && browse->query.kind != BROWSE_ALBUM_ARTISTS)) {
         return NULL;
     }
     const PlayingModuleEntry *entry = browse_tools(browse);
@@ -370,7 +377,7 @@ static void home_catalog(AppScreens *screens, MenuItem *items)
     }
 }
 
-int app_screens_arrange_home_items(AppScreens *screens)
+CORE_COLD int app_screens_arrange_home_items(AppScreens *screens)
 {
     MenuItem items[HOME_ITEM_COUNT];
     home_catalog(screens, items);
@@ -420,7 +427,7 @@ static void build_home(AppScreens *screens, AppScreensContext context)
     screens->home.list.background = THEME_ART_HOME;
 }
 
-Screen *app_screens_init(AppScreens *screens, AppScreensContext context)
+CORE_COLD Screen *app_screens_init(AppScreens *screens, AppScreensContext context)
 {
     screens->shortcut_destination = NULL;
     const Theme *theme = context.theme;
@@ -435,7 +442,7 @@ Screen *app_screens_init(AppScreens *screens, AppScreensContext context)
                                     .toast = context.toast,
                                     .quick_settings =
                                         &screens->modules.equalizer.quick_settings.screen,
-                                    .lyrics = &screens->modules.views.lyrics.screen,
+                                    .lyrics = &screens->modules.format.lyrics.screen,
                                     .flip = &screens->modules.views.cassette_flip.screen};
     screens->context = context;
     screens->bound_modules = 0;
@@ -458,7 +465,7 @@ static int music_path(AppScreens *screens, int entry, Screen **path)
     return path[1] != NULL ? START_PATH_CAPACITY : 1;
 }
 
-int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path)
+CORE_COLD int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path)
 {
     switch (start) {
     case START_MAIN_MENU:
@@ -483,4 +490,30 @@ int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path
         return music_path(screens, MUSIC_COVER_FLOW_ENTRY, path);
     }
     return 0;
+}
+
+static Screen *take_slot(Screen **slot)
+{
+    Screen *destination = *slot;
+    *slot = NULL;
+    return destination;
+}
+
+Screen *app_screens_take_destination(AppScreens *screens, const Screen *top)
+{
+    if ((screens->bound_modules & (1u << SCREEN_MODULE_VIEWS)) != 0 &&
+        screens->modules.views.mixtapes.destination != NULL) {
+        return take_slot(&screens->modules.views.mixtapes.destination);
+    }
+    MomentsScreen *moments = &screens->modules.listening.moments;
+    if (top == &moments->screen && moments->destination != NULL) {
+        return take_slot(&moments->destination);
+    }
+    if (top == &screens->now_playing.screen && screens->now_playing.destination != NULL) {
+        return take_slot(&screens->now_playing.destination);
+    }
+    if (screens->shortcut_destination != NULL) {
+        return take_slot(&screens->shortcut_destination);
+    }
+    return NULL;
 }

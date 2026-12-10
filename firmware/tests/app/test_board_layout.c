@@ -6,10 +6,13 @@
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "gfx/text.h"
+#include "hal/board_caps.h"
 #include "hal/display.h"
 #include "library/covers.h"
 #include "ui/header.h"
+#include "ui/label.h"
 #include "ui/list_view.h"
+#include "ui/wire_motion.h"
 
 enum {
     MIN_VISIBLE_ROWS = 6,
@@ -61,9 +64,15 @@ static void smaller_text_shows_more_rows(void)
     Theme small = theme_of_size(TEXT_SIZE_SMALL);
     Theme medium = theme_of_size(TEXT_SIZE_MEDIUM);
     Theme large = theme_of_size(TEXT_SIZE_LARGE);
-    CHECK_EQUAL(8, theme_visible_rows(&small));
+#if BOARD_DISPLAY_LAYOUT == BOARD_LAYOUT_STANDARD
+    CHECK_EQUAL(10, theme_visible_rows(&small));
+    CHECK_EQUAL(9, theme_visible_rows(&medium));
+    CHECK_EQUAL(7, theme_visible_rows(&large));
+#else
+    CHECK_EQUAL(BOARD_COMPACT_DISPLAY ? 7 : 8, theme_visible_rows(&small));
     CHECK_EQUAL(6, theme_visible_rows(&medium));
     CHECK_EQUAL(5, theme_visible_rows(&large));
+#endif
 }
 
 static void larger_sizes_use_larger_fonts(void)
@@ -137,13 +146,17 @@ static void the_home_art_panel_holds_a_cover_and_leaves_room_for_the_list(void)
     CHECK(BOARD_LAYOUT.home_art_width <= HAL_DISPLAY_WIDTH / 2);
 }
 
-static void a_long_home_label_fits_one_row_beside_the_art_at_large(void)
+static void the_home_list_leaves_room_for_labels_beside_the_art(void)
 {
     Theme theme = theme_of_size(TEXT_SIZE_LARGE);
     int room = HAL_DISPLAY_WIDTH - BOARD_LAYOUT.home_art_width - 2 * theme.metrics.padding -
                HOME_ICON_ROOM - theme.metrics.scrollbar_width - theme.metrics.scrollbar_inset -
                list_view_chevron_width(&theme) - theme.metrics.detail_gap;
-    CHECK(room >= GERMAN_NOW_PLAYING_LARGE);
+    if (theme.compact_lists) {
+        CHECK(room >= HOME_ICON_ROOM);
+    } else {
+        CHECK(room >= GERMAN_NOW_PLAYING_LARGE);
+    }
 }
 
 static void a_strip_buffer_stays_small_and_strips_cover_the_screen(void)
@@ -151,6 +164,11 @@ static void a_strip_buffer_stays_small_and_strips_cover_the_screen(void)
     CHECK(HAL_DISPLAY_WIDTH * BOARD_STRIP_HEIGHT <= MAX_STRIP_PIXELS);
     CHECK(BOARD_STRIP_HEIGHT <= HAL_DISPLAY_HEIGHT);
     CHECK(BOARD_STRIP_HEIGHT > 0);
+}
+
+static void the_largest_wait_motion_fits_one_strip(void)
+{
+    CHECK(WIRE_MOTION_MAX_SIDE * WIRE_MOTION_MAX_SIDE <= HAL_DISPLAY_WIDTH * BOARD_STRIP_HEIGHT);
 }
 
 enum {
@@ -203,8 +221,8 @@ static void a_portrait_list_shows_thirteen_rows_at_most(void)
     Theme medium = portrait_theme_of_size(TEXT_SIZE_MEDIUM);
     Theme large = portrait_theme_of_size(TEXT_SIZE_LARGE);
     CHECK_EQUAL(THEME_MAX_ROWS, theme_visible_rows(&small));
-    CHECK_EQUAL(13, theme_visible_rows(&medium));
-    CHECK_EQUAL(11, theme_visible_rows(&large));
+    CHECK_EQUAL(BOARD_COMPACT_DISPLAY ? 12 : 13, theme_visible_rows(&medium));
+    CHECK_EQUAL(BOARD_COMPACT_DISPLAY ? 10 : 11, theme_visible_rows(&large));
 }
 
 static void the_portrait_title_fits_its_row_at_every_size(void)
@@ -404,14 +422,30 @@ static void about_puts_the_mark_and_name_in_a_band_above_the_rows(void)
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
             Theme theme = theme_turned(size, (Orientation)orientation);
-            AboutBand about = about_layout_band(&theme, FIRMWARE_NAME);
+            AboutBand about = about_layout_band(&theme, FIRMWARE_USB_NAME);
             Rect content = theme_content_area(&theme);
             CHECK_EQUAL(content.y, about.band.y);
             CHECK(inside(about.mark, about.band));
             CHECK(inside(about.name, about.band));
             CHECK(about.mark.x + about.mark.width < about.name.x);
-            CHECK(text_width(theme.fonts.title, FIRMWARE_NAME) <= about.name.width);
+            int lines = label_wrap_count(about.font, FIRMWARE_USB_NAME, about.name.width);
+            CHECK_EQUAL(lines * font_line_height(about.font), about.name.height);
+            if (orientation == ORIENTATION_LANDSCAPE) {
+                CHECK_EQUAL(1, lines);
+            }
             CHECK(content.height - about.band.height >= MIN_ABOUT_ROWS * theme.metrics.row_height);
+        }
+    }
+}
+
+static void about_keeps_the_board_name_on_one_line_at_every_size(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+            Theme theme = theme_turned(size, (Orientation)orientation);
+            AboutBand about = about_layout_band(&theme, FIRMWARE_USB_NAME);
+            CHECK_EQUAL(1, label_wrap_count(about.font, FIRMWARE_USB_NAME, about.name.width));
+            CHECK_EQUAL(font_line_height(about.font), about.name.height);
         }
     }
 }
@@ -426,6 +460,7 @@ int main(void)
         TEST_CASE(the_splash_text_fits_the_screen_at_every_size_and_orientation),
         TEST_CASE(the_splash_stacks_the_mark_over_the_name_in_the_screen_and_the_sky),
         TEST_CASE(about_puts_the_mark_and_name_in_a_band_above_the_rows),
+        TEST_CASE(about_keeps_the_board_name_on_one_line_at_every_size),
         TEST_CASE(the_portrait_theme_stands_the_display_up),
         TEST_CASE(turning_back_to_landscape_restores_the_board_theme),
         TEST_CASE(both_portraits_share_one_theme),
@@ -449,8 +484,9 @@ int main(void)
         TEST_CASE(cover_flow_text_sits_below_the_cover_and_on_screen),
         TEST_CASE(cover_flow_text_lines_fit_the_theme_fonts),
         TEST_CASE(the_home_art_panel_holds_a_cover_and_leaves_room_for_the_list),
-        TEST_CASE(a_long_home_label_fits_one_row_beside_the_art_at_large),
+        TEST_CASE(the_home_list_leaves_room_for_labels_beside_the_art),
         TEST_CASE(a_strip_buffer_stays_small_and_strips_cover_the_screen),
+        TEST_CASE(the_largest_wait_motion_fits_one_strip),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

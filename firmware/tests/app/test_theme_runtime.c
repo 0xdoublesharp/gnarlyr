@@ -6,6 +6,7 @@
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "gfx/art_codec.h"
+#include "hal/display.h"
 #include "hal/system.h"
 #include "modules/modules.h"
 #include "screens/listening_work.h"
@@ -201,8 +202,8 @@ static void full_images_stream_in_both_orientations_and_missing_art_uses_the_bas
     static Color strip[480 * 17];
     for (int portrait = 0; portrait < 2; portrait++) {
         reset();
-        int width = portrait ? 222 : 480;
-        int height = portrait ? 480 : 222;
+        int width = portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
+        int height = portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
         ThemeFixtureArt art = {THEME_ART_HOME,   (uint8_t)portrait,  255, (uint16_t)width,
                                (uint16_t)height, ART_CODEC_LOSSLESS, 0};
         pixel_mode = 1;
@@ -239,6 +240,37 @@ static void full_images_stream_in_both_orientations_and_missing_art_uses_the_bas
         CHECK(!theme_runtime_draw(&runtime, &canvas, request));
         theme_runtime_close(&runtime);
     }
+}
+
+static void foreign_screen_art_keeps_the_palette_and_shared_art(void)
+{
+    static uint8_t image[4096 + 480 * 222 * 2];
+    static Color pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+    static const ThemeFixtureArt art[] = {
+        {THEME_ART_HOME, 0, 255, HAL_DISPLAY_WIDTH == 480 ? 320 : 480,
+         HAL_DISPLAY_HEIGHT == 222 ? 170 : 222, ART_CODEC_LOSSLESS, 0},
+        {THEME_ART_LIST, 2, 255, 3, 2, ART_CODEC_LOSSLESS, 1},
+    };
+    reset();
+    uint32_t size = build(image, sizeof image, 3, art, 2);
+    static const char path[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/other.gtheme";
+    fake_hal_add_file(path, image, size);
+    ThemeRuntime runtime = {0};
+    CHECK(theme_runtime_load(&runtime, "other.gtheme"));
+    Rect area = {0, 0, HAL_DISPLAY_LONG_SIDE, HAL_DISPLAY_SHORT_SIDE};
+    Canvas canvas = canvas_make(pixels, area);
+    canvas_clear(&canvas, 1234);
+    CHECK(!theme_runtime_draw(&runtime, &canvas,
+                              (ThemeArtRequest){.area = area, .slot = THEME_ART_HOME}));
+    CHECK(runtime.active);
+    CHECK_EQUAL(1234, pixels[0]);
+    Theme theme = BOARD_THEME;
+    theme_runtime_apply(&runtime, &theme);
+    CHECK_EQUAL(runtime.pack.palette.colors.background, theme.colors.background);
+    CHECK(theme_runtime_draw(&runtime, &canvas,
+                             (ThemeArtRequest){.area = area, .slot = THEME_ART_LIST}));
+    CHECK_EQUAL(100, pixels[0]);
+    theme_runtime_close(&runtime);
 }
 
 static void a_lossless_now_playing_image_is_treated_as_absent_and_the_rest_applies(void)
@@ -298,21 +330,21 @@ typedef struct ChangedPack {
 
 static bool draw_slot(ChangedPack *pack, uint16_t slot, Color *pixels)
 {
-    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 480, 4});
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_LONG_SIDE, 4});
     canvas_clear(&canvas, 1234);
     poison_stack();
-    ThemeArtRequest request = {
-        .area = {0, 0, slot == THEME_ART_LIST ? 2 : 480, slot == THEME_ART_LIST ? 2 : 222},
-        .slot = slot};
+    ThemeArtRequest request = {.area = {0, 0, slot == THEME_ART_LIST ? 2 : HAL_DISPLAY_LONG_SIDE,
+                                        slot == THEME_ART_LIST ? 2 : HAL_DISPLAY_SHORT_SIDE},
+                               .slot = slot};
     return theme_runtime_draw(&pack->runtime, &canvas, request);
 }
 
 static void reload(ChangedPack *pack)
 {
     static uint8_t original[8192 + 480 * 222 * 2];
-    static const ThemeFixtureArt art[] = {
-        {THEME_ART_NOW_PLAYING, 0, 255, 480, 222, ART_CODEC_INDEXED, 0},
-        {THEME_ART_LIST, 2, 255, 2, 2, ART_CODEC_INDEXED, 1}};
+    static const ThemeFixtureArt art[] = {{THEME_ART_NOW_PLAYING, 0, 255, HAL_DISPLAY_LONG_SIDE,
+                                           HAL_DISPLAY_SHORT_SIDE, ART_CODEC_INDEXED, 0},
+                                          {THEME_ART_LIST, 2, 255, 2, 2, ART_CODEC_INDEXED, 1}};
     reset();
     pixel_mode = 3;
     pack->size = build(original, sizeof original, 3, art, 2);
@@ -797,6 +829,7 @@ int main(void)
         TEST_CASE(a_pack_applies_its_style_and_selects_the_cassette_label_orientation),
         TEST_CASE(strips_and_clipped_rectangles_match_a_full_render),
         TEST_CASE(full_images_stream_in_both_orientations_and_missing_art_uses_the_base),
+        TEST_CASE(foreign_screen_art_keeps_the_palette_and_shared_art),
         TEST_CASE(a_lossless_now_playing_image_is_treated_as_absent_and_the_rest_applies),
         TEST_CASE(art_changed_on_the_card_after_validation_never_reaches_the_screen),
         TEST_CASE(a_descriptor_or_header_changed_after_validation_fails_the_draw),

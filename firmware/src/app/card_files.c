@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "app/app.h"
+#include "app_state.h"
 #include "battery_model.h"
 #include "bluetooth_store.h"
 #include "core/i18n.h"
@@ -135,9 +135,13 @@ static void show_prepare_progress(size_t index)
 {
     char text[PREPARE_NOTICE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
-    i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1,
-                       (uint32_t)card_files_count());
-    app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
+    uint32_t total = (uint32_t)card_files_count();
+    i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1, total);
+    if (BOARD_COMPACT_DISPLAY) {
+        app_show_storage_notice(text, (uint32_t)index, total);
+    } else {
+        app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
+    }
 }
 
 bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *report, bool charging,

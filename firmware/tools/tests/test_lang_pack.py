@@ -488,7 +488,8 @@ class SegmentRuleTest(unittest.TestCase):
         self.assertEqual(sorted(name for name, _ in catalogue),
                          sorted(lang_pack.ordered_names(segments)))
         self.assertEqual(lang_pack.RESIDENT, segments[0][0])
-        self.assertEqual(sorted(numbers.values()), sorted(module for module, _ in segments[1:]))
+        self.assertIn("STR_PREPARING_FILE", segments[0][1])
+        self.assertLessEqual({module for module, _ in segments[1:]}, set(numbers.values()))
         for module, names in segments[1:]:
             for name in names:
                 with self.subTest(name=name):
@@ -518,6 +519,10 @@ class RealCatalogueTest(unittest.TestCase):
         import identity
         for name, text in lang_pack.read_catalogue():
             self.assertNotIn(identity.IDENTITY.short_name, text, name)
+
+    def test_module_numbers_reads_the_last_enum_member_without_a_trailing_comma(self):
+        source = "typedef enum ScreenModule { SCREEN_MODULE_NONE, SCREEN_MODULE_FORMAT = 17 } ScreenModule;"
+        self.assertEqual({"format": 17}, lang_pack.module_numbers(source))
 
     def test_the_committed_headers_match_the_catalogue(self):
         catalogue = lang_pack.read_catalogue()

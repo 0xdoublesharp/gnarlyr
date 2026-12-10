@@ -52,11 +52,12 @@ MODULE_NUMBERS = Path("src") / "app" / "screen_modules.h"
 SCANNED = ("src", "platform")
 GENERATED = {"strings.h", "strings_english.h"}
 RETAINING_CALLS = ("app_show_notice",)
+STARTUP_NOTICE_PATTERNS = {"STR_PREPARING_FILE"}
 NAMED = re.compile(r"\bSTR_[A-Z0-9_]+\b")
 RUN_BASE = re.compile(r"\b(STR_[A-Z0-9_]+)\s*\+")
 CMAKE_LIST = re.compile(r"\b(?:set|list)\(\s*(?:APPEND\s+)?(ECHO_SCREEN_MODULE\w*)\s+([^)]*)\)")
 CMAKE_VARIABLE = re.compile(r"\$\{(\w+)\}")
-MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*,")
+MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*(?:,|(?=\s*\}))")
 LIST_PREFIX = "ECHO_SCREEN_MODULE_SOURCES_"
 SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES")
 
@@ -220,7 +221,8 @@ def string_segments(catalogue, root=ROOT):
     lists = module_lists((root / MODULE_LISTS).read_text(encoding="utf-8"))
     numbers = module_numbers((root / MODULE_NUMBERS).read_text(encoding="utf-8"))
     named, retained, bases = source_names(root)
-    return string_segments_from(catalogue, named, retained, bases, source_owners(lists, numbers))
+    return string_segments_from(catalogue, named, retained | STARTUP_NOTICE_PATTERNS, bases,
+                                source_owners(lists, numbers))
 
 
 def segments_from_header(text, catalogue):

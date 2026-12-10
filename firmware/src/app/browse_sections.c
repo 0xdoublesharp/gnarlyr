@@ -95,6 +95,7 @@ ListSections browse_sections_range(const BrowseScreen *browse, int index)
     }
     switch (browse->query.kind) {
     case BROWSE_ARTISTS:
+        return (ListSections){0, browse->query.genre_plus_one == 0 ? (int)browse->count : 0};
     case BROWSE_ALBUM_ARTISTS:
     case BROWSE_ALBUMS:
     case BROWSE_ALL_SONGS:

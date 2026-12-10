@@ -143,13 +143,13 @@ typedef struct ViewsModuleScreens {
     CassetteFlipScreen cassette_flip;
     ClockScreen clock;
     CalendarScreen calendar;
-    LyricsScreen lyrics;
     ThemePicker themes;
     TrackQuestion delete_question;
 } ViewsModuleScreens;
 
 typedef struct FormatModuleScreens {
     CardFormatScreen card;
+    LyricsScreen lyrics;
 #ifdef ECHO_DEBUG_LOOP
     KeyTestScreen key_test;
 #endif
@@ -159,7 +159,6 @@ typedef struct FormatModuleScreens {
 typedef struct SettingsModuleScreens {
     SettingsScreens settings;
     BluetoothScreen bluetooth;
-    HomeEditor home_editor;
 } SettingsModuleScreens;
 
 typedef struct ProfileModuleScreens {
@@ -225,3 +224,4 @@ static inline AboutScreens *app_screens_about(AppScreens *screens)
 }
 int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path);
 ScreenAction app_screens_artist_keys(void *context, KeyEvent event, uint32_t now_ms);
+Screen *app_screens_take_destination(AppScreens *screens, const Screen *top);

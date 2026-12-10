@@ -227,7 +227,7 @@ function setView(changes) {
     byId(id).value = view[prop];
   }
   byId('echo-body').dataset.orientation = view.orientation;
-  byId('display-resolution').textContent = view.orientation === 'portrait' ? '222 × 480' : '480 × 222';
+  byId('display-resolution').textContent = view.orientation === 'portrait' ? 'ECHO · 222 × 480' : 'ECHO · 480 × 222';
   if (view.textSize !== former.textSize) void fonts();
   updateCpu();
   schedulePaint();

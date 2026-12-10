@@ -11,7 +11,7 @@ enum {
     PLAYLIST_BYTES = 32 * 1024,
     CHUNK_BYTES = 256,
     KEY_CAPACITY = PLAYER_PATH_CAPACITY + 32,
-    HEADER_BYTES = 8,
+    HEADER_BYTES = sizeof(PLAYLIST_HEADER) - 1,
     BLOCK_CAPACITY = HEADER_BYTES + KEY_CAPACITY + 2
 };
 
@@ -121,7 +121,7 @@ static FavoritePlaylistResult append(HalFile file, Block *block)
         return FAVORITE_PLAYLIST_PRESENT;
     }
     string_builder_append_char(&block->builder, '\n');
-    const char *head = contents.end == 0 ? "#EXTM3U\n" : "\n";
+    const char *head = contents.end == 0 ? PLAYLIST_HEADER : "\n";
     uint32_t head_length = contents.end == 0 ? HEADER_BYTES : 1;
     char *start = block->text + HEADER_BYTES - head_length;
     for (uint32_t index = 0; index < head_length; index++) {

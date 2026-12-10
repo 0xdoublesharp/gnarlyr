@@ -148,10 +148,10 @@ static bool release_fat_chain(FatVolume *volume, uint32_t first)
     return fat_info_record(volume, first, freed, true);
 }
 
-static bool release_exfat_runs(FatVolume *volume, FatFile *bitmap, const FatEntryLocation *where,
+static bool release_exfat_runs(FatVolume *volume, FatFile *bitmap, const FatFile *file,
                                uint32_t clusters)
 {
-    uint32_t cluster = where->first_cluster;
+    uint32_t cluster = file->first_cluster;
     uint32_t run_first = cluster;
     uint32_t run_length = 0;
     for (uint32_t index = 0; index < clusters; index++) {
@@ -173,29 +173,29 @@ static bool release_exfat_runs(FatVolume *volume, FatFile *bitmap, const FatEntr
     return exfat_mark_clusters(volume, bitmap, run_first, run_length, false);
 }
 
-static bool release_exfat(FatVolume *volume, const FatEntryLocation *where)
+static bool release_exfat(FatVolume *volume, const FatFile *file)
 {
     FatFile bitmap;
     uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
-    uint32_t clusters = where->length == 0 ? 0 : (where->length - 1) / cluster_bytes + 1;
+    uint32_t clusters = file->size == 0 ? 0 : (file->size - 1) / cluster_bytes + 1;
     if (clusters == 0) {
         return true;
     }
     if (!exfat_find_bitmap(volume, &bitmap)) {
         return false;
     }
-    if (where->contiguous) {
-        return exfat_mark_clusters(volume, &bitmap, where->first_cluster, clusters, false);
+    if (file->contiguous) {
+        return exfat_mark_clusters(volume, &bitmap, file->first_cluster, clusters, false);
     }
-    return release_exfat_runs(volume, &bitmap, where, clusters);
+    return release_exfat_runs(volume, &bitmap, file, clusters);
 }
 
-static bool release_clusters(FatVolume *volume, const FatEntryLocation *where)
+bool fat_release_clusters(FatVolume *volume, const FatFile *file)
 {
     if (volume->type == FAT_TYPE_EXFAT) {
-        return release_exfat(volume, where);
+        return release_exfat(volume, file);
     }
-    return where->first_cluster < FIRST_CLUSTER || release_fat_chain(volume, where->first_cluster);
+    return file->first_cluster < FIRST_CLUSTER || release_fat_chain(volume, file->first_cluster);
 }
 
 bool fat_delete(FatVolume *volume, const char *path)
@@ -206,5 +206,7 @@ bool fat_delete(FatVolume *volume, const char *path)
         return false;
     }
     volume->parent_valid = false;
-    return mark_entries(volume, &directory, &where) && release_clusters(volume, &where);
+    FatFile file = {
+        .first_cluster = where.first_cluster, .size = where.length, .contiguous = where.contiguous};
+    return mark_entries(volume, &directory, &where) && fat_release_clusters(volume, &file);
 }

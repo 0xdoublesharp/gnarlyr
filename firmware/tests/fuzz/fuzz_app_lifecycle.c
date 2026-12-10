@@ -381,7 +381,7 @@ static void dac_session(Cursor *cursor, uint8_t argument)
                 broken_modules, fake_hal_module_refusals());
     }
     if (memcmp(&settings, &before, sizeof settings) != 0) {
-        app_remember_dac(settings);
+        app_remember_dac(&settings);
     }
     app_set_usb_renderer(NULL);
     app_resume_after_usb();

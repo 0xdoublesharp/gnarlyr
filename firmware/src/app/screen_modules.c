@@ -29,7 +29,9 @@ ScreenModule screen_modules_playing(const AppScreens *screens)
     const SettingsStore *store = screens->context.settings;
     bool visual = store != NULL &&
                   settings_now_playing_uses_stage(settings_now_playing_style(&store->settings));
-    return visual && !screens->stage_missing ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+    bool disc = screens->context.player != NULL && screens->context.player->disc.minutes != 0;
+    return (disc || visual) && !screens->stage_missing ? SCREEN_MODULE_STAGE
+                                                       : SCREEN_MODULE_PLAYING;
 }
 
 ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)

@@ -4,10 +4,18 @@
 #include "hal/display.h"
 
 enum {
-    HEADER_HEIGHT = 30,
-    LANDSCAPE_HEADER_INSET = 84,
-    COMPACT_HEADER_HEIGHT = 22
+    HEADER_HEIGHT = BOARD_COMPACT_DISPLAY ? 22 : 30,
+    LANDSCAPE_HEADER_INSET = BOARD_COMPACT_DISPLAY ? 56 : 84,
+    COMPACT_HEADER_HEIGHT = BOARD_COMPACT_DISPLAY ? 20 : 22,
+    DEFAULT_ROW_HEIGHT = BOARD_COMPACT_DISPLAY ? 24 : 32,
+    DEFAULT_PADDING = BOARD_COMPACT_DISPLAY ? 8 : 12,
+    DEFAULT_DETAIL_GAP = BOARD_COMPACT_DISPLAY ? 6 : 10,
+    STATUS_ICON_SIZE = BOARD_COMPACT_DISPLAY ? 10 : 14
 };
+
+#define MEDIUM_TITLE (BOARD_COMPACT_DISPLAY ? &FONT_INTER_SEMIBOLD_18 : &FONT_INTER_SEMIBOLD_22)
+#define MEDIUM_BODY (BOARD_COMPACT_DISPLAY ? &FONT_INTER_REGULAR_18 : &FONT_INTER_REGULAR_22)
+#define HEADER_FONT (BOARD_COMPACT_DISPLAY ? &FONT_INTER_REGULAR_16 : MEDIUM_TITLE)
 
 #define THEME_COLORS                                                                               \
     {                                                                                              \
@@ -36,12 +44,13 @@ enum {
 const Theme ECHO_THEME = {
     .colors = THEME_COLORS,
     .appearance = APPEARANCE_THEME_COUNT,
+    .compact_lists = BOARD_COMPACT_DISPLAY,
     .fonts =
         {
-            .title = &FONT_INTER_SEMIBOLD_22,
-            .body = &FONT_INTER_REGULAR_22,
+            .title = MEDIUM_TITLE,
+            .body = MEDIUM_BODY,
             .small = &FONT_INTER_REGULAR_16,
-            .header = &FONT_INTER_SEMIBOLD_22,
+            .header = HEADER_FONT,
         },
     .metrics =
         {
@@ -49,15 +58,15 @@ const Theme ECHO_THEME = {
             .screen_height = HAL_DISPLAY_HEIGHT,
             .header_height = HEADER_HEIGHT,
             .header_inset = LANDSCAPE_HEADER_INSET,
-            .row_height = 32,
-            .padding = 12,
+            .row_height = DEFAULT_ROW_HEIGHT,
+            .padding = DEFAULT_PADDING,
             .scrollbar_width = 4,
             .scrollbar_inset = 2,
-            .detail_gap = 10,
-            .status_icon_size = 14,
+            .detail_gap = DEFAULT_DETAIL_GAP,
+            .status_icon_size = STATUS_ICON_SIZE,
             .text_size = TEXT_SIZE_MEDIUM,
         },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 56, .gap_px = 40},
+    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
 const Theme ECHO_NOTICE_THEME = {
@@ -76,15 +85,15 @@ const Theme ECHO_NOTICE_THEME = {
             .screen_height = HAL_DISPLAY_HEIGHT,
             .header_height = HEADER_HEIGHT,
             .header_inset = LANDSCAPE_HEADER_INSET,
-            .row_height = 32,
-            .padding = 12,
+            .row_height = DEFAULT_ROW_HEIGHT,
+            .padding = DEFAULT_PADDING,
             .scrollbar_width = 4,
             .scrollbar_inset = 2,
-            .detail_gap = 10,
-            .status_icon_size = 14,
+            .detail_gap = DEFAULT_DETAIL_GAP,
+            .status_icon_size = STATUS_ICON_SIZE,
             .text_size = TEXT_SIZE_MEDIUM,
         },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 56, .gap_px = 40},
+    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
 typedef struct ThemeAccent {
@@ -125,9 +134,15 @@ typedef struct ThemeTextSize {
 } ThemeTextSize;
 
 static const ThemeTextSize TEXT_SIZES[TEXT_SIZE_COUNT] = {
+#if BOARD_COMPACT_DISPLAY
+    {&FONT_INTER_REGULAR_16, &FONT_INTER_REGULAR_16, 21},
+    {MEDIUM_TITLE, MEDIUM_BODY, DEFAULT_ROW_HEIGHT},
+    {&FONT_INTER_SEMIBOLD_22, &FONT_INTER_REGULAR_22, 28},
+#else
     {&FONT_INTER_SEMIBOLD_18, &FONT_INTER_REGULAR_18, 24},
-    {&FONT_INTER_SEMIBOLD_22, &FONT_INTER_REGULAR_22, 32},
+    {MEDIUM_TITLE, MEDIUM_BODY, DEFAULT_ROW_HEIGHT},
     {&FONT_INTER_SEMIBOLD_26, &FONT_INTER_REGULAR_26, 38},
+#endif
 };
 
 void default_theme_set_text_size(Theme *theme, TextSize size)
@@ -152,10 +167,11 @@ void default_theme_set_orientation(Theme *theme, Orientation orientation)
 void default_theme_set_status_bar(Theme *theme, bool compact)
 {
     theme->status_bar_compact = compact;
-    theme->fonts.header = TEXT_SIZES[compact ? TEXT_SIZE_SMALL : TEXT_SIZE_MEDIUM].title;
-    theme->metrics.status_icon_size = compact ? 10 : 14;
+    theme->fonts.header = compact ? TEXT_SIZES[TEXT_SIZE_SMALL].title : HEADER_FONT;
+    theme->metrics.status_icon_size = compact ? 10 : STATUS_ICON_SIZE;
     theme->metrics.row_height =
         TEXT_SIZES[theme->metrics.text_size].row_height -
-        (compact ? (theme->metrics.text_size == TEXT_SIZE_SMALL ? 1 : 2) : 0);
+        (compact && !BOARD_COMPACT_DISPLAY ? (theme->metrics.text_size == TEXT_SIZE_SMALL ? 1 : 2)
+                                           : 0);
     theme->metrics.header_height = compact ? COMPACT_HEADER_HEIGHT : HEADER_HEIGHT;
 }

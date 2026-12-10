@@ -9,9 +9,11 @@
 #include "core/string_builder.h"
 #include "device/battery_gauge.h"
 #include "device/slot_copy.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "library_store.h"
 #include "overlay.h"
 #include "player.h"
 #include "screen_modules.h"
@@ -20,8 +22,6 @@
 #include "trial_module.h"
 #include "trial_record.h"
 #include "usb_session.h"
-
-#define STOCK_LABEL "ECHO"
 
 enum {
     MESSAGE_CAPACITY = 96,
@@ -252,7 +252,7 @@ static void rename_stock_label(void)
 {
     FatVolume *volume = internal_volume_mount();
     if (volume != NULL && !usb_session_shared()->reconnect.in_session) {
-        fat_fix_label(volume, FIRMWARE_NAME, STOCK_LABEL);
+        fat_fix_label(volume, FIRMWARE_VOLUME_LABEL, FIRMWARE_STOCK_VOLUME_LABEL);
     }
 }
 
@@ -277,9 +277,13 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       settle,
                                                       start_with_headphones,
                                                       settings_store_read,
+                                                      settings_store_restore_playback,
                                                       player_restore,
                                                       favorites_store_read,
+                                                      favorite_playlist_read,
                                                       spoken_store_read,
+                                                      listening_log_open,
+                                                      library_store_open,
                                                       bluetooth_store_load,
                                                       prepare_storage,
                                                       card_files_start_scan};

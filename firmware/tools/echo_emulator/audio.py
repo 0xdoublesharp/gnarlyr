@@ -3,6 +3,7 @@ import struct
 import make_image
 
 from . import direct
+from .core1 import COMMAND_QOA_STREAM, COMMAND_STREAM
 
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
@@ -87,10 +88,12 @@ class AudioPath:
             machine.map_device(self.i2s, 0x40030000, 0x1000)
             machine.map_device(RegisterFile(), 0x40090000, 0x1000)
             machine.hook_symbol("dac_path_start", self.note_rate)
+            machine.hook_symbol("dac_path_switch_rate", self.note_rate)
             machine.hook_symbol("dac_set_volume", self.note_volume)
             machine.hook_symbol("dac_apply_analog", lambda: self.dac_events.append("apply"))
         else:
             machine.stub_symbol("dac_path_start", self.start)
+            machine.stub_symbol("dac_path_switch_rate", self.switch_rate)
             machine.stub_symbol("dac_set_volume", self.set_volume)
             for name in SILENT_RETURNS:
                 machine.stub_symbol(name, lambda machine: None)
@@ -111,6 +114,7 @@ class AudioPath:
         machine.hook_symbol("board_core1_start_stream", self.note_program)
         for name in ("core1_power_up", "core1_hold", "core1_prepare"):
             machine.stub_symbol(name, lambda machine: 0)
+        machine.stub_symbol("core1_warm_reset", self.stop_core1)
         machine.stub_symbol("core1_run", self.start_core1)
         machine.stub_symbol("core1_stop", self.stop_core1)
         machine.hook_symbol("dac_set_muted", self.note_mute)
@@ -130,9 +134,9 @@ class AudioPath:
 
     def start_core1(self, machine):
         command = struct.unpack("<I", machine.read_memory(0x0102000C, 4))[0]
-        if command != 2:
+        if command not in (COMMAND_STREAM, COMMAND_QOA_STREAM):
             return 0
-        return 0 if self.core1 is not None and self.core1.start(self.requested_program) else 1
+        return 0 if self.core1 is not None and self.core1.start(self.requested_program, command) else 1
 
     def stop_core1(self, machine):
         if self.core1 is not None:
@@ -146,6 +150,10 @@ class AudioPath:
     def start(self, machine):
         self.rate = machine.reg(UC_ARM_REG_R0)
         return 0
+
+    def switch_rate(self, machine):
+        self.note_rate()
+        return 1
 
     def start_loop(self, machine):
         self.items = machine.reg(UC_ARM_REG_R0)

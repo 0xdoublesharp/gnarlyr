@@ -97,11 +97,16 @@ static int lines_needed(const ListView *view, int index, int room)
         width += list_view_chevron_width(theme) + theme->metrics.detail_gap;
     }
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
-    if (detail == NULL) {
-        return width > room ? LIST_LINES_WRAPPED : LIST_LINES_ONE;
+    if (detail != NULL) {
+        width += theme->metrics.detail_gap + text_width(theme->fonts.body, detail);
     }
-    width += theme->metrics.detail_gap + text_width(theme->fonts.body, detail);
-    return width > room ? LIST_LINES_VALUE_UNDER : LIST_LINES_ONE;
+    if (width <= room) {
+        return LIST_LINES_ONE;
+    }
+    if (detail != NULL) {
+        return LIST_LINES_VALUE_UNDER;
+    }
+    return list_view_keeps_one_line(theme) ? LIST_LINES_ONE : LIST_LINES_WRAPPED;
 }
 
 void list_view_measure(ListView *view, int width)
@@ -415,7 +420,20 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
     return row;
 }
 
-static void draw_detail_below(const ListView *view, Canvas *canvas, Row row)
+static void draw_row_text(const ListView *view, Canvas *canvas, TextStyle style, Rect area,
+                          const char *text, bool selected, uint32_t now_ms)
+{
+    Label label = {.area = area, .text = text};
+    if (!selected) {
+        label_draw(canvas, style, label);
+        return;
+    }
+    label_draw_marquee(canvas, style, label, &view->theme->marquee,
+                       now_ms - view->selection_changed_ms, theme_selection_fill(view->theme),
+                       MARQUEE_DRAW_FADES);
+}
+
+static void draw_detail_below(const ListView *view, Canvas *canvas, Row row, uint32_t now_ms)
 {
     const ListModel *model = view->model;
     const Theme *theme = view->theme;
@@ -425,7 +443,7 @@ static void draw_detail_below(const ListView *view, Canvas *canvas, Row row)
     row = draw_chevron(view, canvas, row);
     const char *detail = model->detail != NULL ? model->detail(model->context, row.index) : NULL;
     if (detail != NULL) {
-        label_draw(canvas, style, (Label){row.text, detail});
+        draw_row_text(view, canvas, style, row.text, detail, row.selected, now_ms);
     }
 }
 
@@ -460,22 +478,7 @@ static void draw_label(const ListView *view, Canvas *canvas, Row row, uint32_t n
         return;
     }
     const char *text = view->model->label(view->model->context, row.index);
-    TextStyle style = label_style(view, row);
-    Label label = {.area = row.text, .text = text};
-    int width = text_width(style.font, text);
-    MarqueeTiming timing = view->theme->marquee;
-    int offset = row.selected ? marquee_offset_in(timing, width, row.text,
-                                                  now_ms - view->selection_changed_ms)
-                              : 0;
-    if (!row.selected || width <= row.text.width) {
-        label_draw(canvas, style, label);
-        return;
-    }
-    label_draw_scrolling(canvas, style, label,
-                         (Marquee){.offset = offset,
-                                   .gap = timing.gap_px,
-                                   .fade = theme_selection_fill(view->theme),
-                                   .fades = true});
+    draw_row_text(view, canvas, label_style(view, row), row.text, text, row.selected, now_ms);
 }
 
 static void draw_section_label(const ListView *view, Canvas *canvas, Row row)
@@ -516,7 +519,7 @@ static void draw_row(const ListView *view, Canvas *canvas, Row row, uint32_t now
         draw_wrapped_label(view, canvas, draw_chevron(view, canvas, row));
     } else if (lines == LIST_LINES_VALUE_UNDER || details_below(view) ||
                row.area.height > list_view_row_height(view)) {
-        draw_detail_below(view, canvas, row);
+        draw_detail_below(view, canvas, row, now_ms);
         draw_label(view, canvas, row, now_ms);
     } else {
         draw_label(view, canvas, draw_detail(view, canvas, draw_chevron(view, canvas, row)),

@@ -22,6 +22,8 @@ typedef struct HomeArt {
     bool has_album;
     uint16_t album;
     uint32_t next_change_ms;
+    uint32_t now_ms;
+    uint32_t text_changed_ms;
     uint16_t shown_track;
     uint16_t shown_album;
     bool metadata_known;

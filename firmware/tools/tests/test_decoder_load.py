@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from echo_emulator.core1 import (
     CONTROL, CONTROL_SLOTS, OFFSETS, RAM_BASE, RAM_BYTES, RING, SHARED_PLL_MHZ, SLOT_BYTES, Core1,
 )
-from echo_emulator.core1_bridge import CORE1_FLAC, RING_BYTES as INPUT_BYTES
+from echo_emulator.core1_bridge import CORE1_FLAC, CORE1_QOA, RING_BYTES as INPUT_BYTES
 from echo_emulator.power import DecoderLoad
 
 RING_BYTES = 4096
@@ -18,6 +18,7 @@ SLOT_FULL = 1
 SLOT_EMPTY = 0
 WFI_ADDRESS = 0x0E
 STORE_R1_AT_R0 = 0x6001
+QOA_FRAME_SAMPLES = 5120
 
 
 def slot_state(index):
@@ -65,9 +66,11 @@ class Audio:
         self.core1 = None
 
 
-def decoder_load(machine, program=None, wfi=WFI_ADDRESS, ring_bytes=RING_BYTES):
+def decoder_load(machine, program=None, wfi=WFI_ADDRESS, stream=None):
+    ring_bytes = RING_BYTES if stream is None else INPUT_BYTES[stream]
     load = DecoderLoad(Audio(machine), Path("."))
     load.core = Core1(program or fill_slot_one_program(), ring_bytes)
+    load.program = stream
     load.ring_bytes = ring_bytes
     load.wfi = wfi
     load.mhz, load.reload, load.period_start = 100, 0, 0.0
@@ -142,7 +145,7 @@ class DecoderLoadTest(unittest.TestCase):
         machine.put(CONTROL + OFFSETS["generation"], 1)
         machine.put(CONTROL + OFFSETS["max_block"], 16384)
         machine.put(CONTROL + OFFSETS["written"], half - added // 2)
-        load = decoder_load(machine, ring_bytes=2 * half)
+        load = decoder_load(machine, stream=CORE1_FLAC)
         load.copy_input()
         load.core.uc.mem_write(RING + half, b"\x22" * half)
         machine.uc.mem_write(RING, b"\x11" * half)
@@ -150,6 +153,22 @@ class DecoderLoadTest(unittest.TestCase):
         load.copy_input()
         self.assertEqual(b"\x11" * (added // 2), bytes(load.core.uc.mem_read(RING, added // 2)))
         self.assertEqual(b"\x22" * half, bytes(load.core.uc.mem_read(RING + half, half)))
+
+    def test_qoa_frames_larger_than_a_slot_keep_the_whole_input_for_core_0(self):
+        half = INPUT_BYTES[CORE1_QOA] // 2
+        added = 0x200
+        machine = Machine()
+        machine.put(CONTROL + OFFSETS["generation"], 1)
+        machine.put(CONTROL + OFFSETS["max_block"], QOA_FRAME_SAMPLES)
+        machine.put(CONTROL + OFFSETS["written"], half - added // 2)
+        load = decoder_load(machine, stream=CORE1_QOA)
+        load.copy_input()
+        load.core.uc.mem_write(RING + half, b"\x22" * half)
+        machine.uc.mem_write(RING + half - added // 2, b"\x11" * added)
+        machine.put(CONTROL + OFFSETS["written"], half + added // 2)
+        load.copy_input()
+        copied = bytes(load.core.uc.mem_read(RING + half - added // 2, added))
+        self.assertEqual(b"\x11" * added, copied)
 
     def test_core_1_can_write_its_code_memory(self):
         core = Core1(fill_slot_one_program(), RING_BYTES)

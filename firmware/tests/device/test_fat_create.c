@@ -210,6 +210,52 @@ static void exfat_reserves_a_new_folder_and_files_that_read_back_cleared(void)
     check_reserve("exfat_mbr");
 }
 
+typedef struct PatternSource {
+    Card *card;
+    const char *path;
+    uint32_t offset;
+    uint32_t stop;
+} PatternSource;
+
+static bool read_new_file(void *context, void *bytes, uint32_t count)
+{
+    PatternSource *source = context;
+    FatFile file;
+    CHECK(!fat_open(&source->card->volume, source->path, &file));
+    if (source->offset >= source->stop) {
+        return false;
+    }
+    uint8_t *out = bytes;
+    for (uint32_t index = 0; index < count; index++) {
+        out[index] = pattern_byte(7, source->offset++);
+    }
+    return true;
+}
+
+static void a_new_file_is_listed_only_after_its_contents_are_written(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "fat16_superfloppy", "exfat_mbr"};
+    uint32_t length = 2 * SECTOR_SIZE + 7;
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        Card *card = mounted(fixtures[index]);
+        const char *path = "/Evening mix.m3u8";
+        PatternSource input = {.card = card, .path = path, .stop = SECTOR_SIZE};
+        FileSource source = {.read = read_new_file, .context = &input};
+        CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_source(&card->volume, path, length, &source));
+        remount(card);
+        CHECK(!listed(card, "/", path + 1));
+        input.offset = 0;
+        input.stop = length;
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_source(&card->volume, path, length, &source));
+        remount(card);
+        CHECK(listed(card, "/", path + 1));
+        check_pattern_file(card, path, 7, length);
+        CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_source(&card->volume, path, length, &source));
+        check_fixture_files(card);
+        sparse_card_free(&card->sparse);
+    }
+}
+
 static void reserving_an_existing_file_changes_nothing(void)
 {
     Card *card = mounted("exfat_mbr");
@@ -1127,6 +1173,7 @@ int main(void)
         TEST_CASE(fat32_reserves_a_new_folder_and_files_that_read_back_cleared),
         TEST_CASE(fat16_reserves_a_new_folder_and_files_that_read_back_cleared),
         TEST_CASE(exfat_reserves_a_new_folder_and_files_that_read_back_cleared),
+        TEST_CASE(a_new_file_is_listed_only_after_its_contents_are_written),
         TEST_CASE(reserving_an_existing_file_changes_nothing),
         TEST_CASE(a_reserve_beyond_the_free_space_fails_and_writes_nothing),
         TEST_CASE(names_the_card_cannot_hold_are_refused_without_writes),

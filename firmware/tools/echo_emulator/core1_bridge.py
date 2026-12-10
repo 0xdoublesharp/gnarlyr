@@ -11,18 +11,26 @@ CORE1_OPUS = 4
 CORE1_DSD = 5
 CORE1_APE = 6
 CORE1_WMA = 7
+CORE1_QOA = 8
 RING_BYTES = {CORE1_FLAC: 0x20000, CORE1_MP3: 0x10000, CORE1_M4A: 0x10000, CORE1_VORBIS: 0x10000,
-              CORE1_OPUS: 40960, CORE1_DSD: 32768, CORE1_APE: 65536, CORE1_WMA: 20480}
+              CORE1_OPUS: 40960, CORE1_DSD: 32768, CORE1_APE: 65536, CORE1_WMA: 20480,
+              CORE1_QOA: 0x20000}
 LARGE_BLOCK_RING_BYTES = 0x10000
 SAMPLE_BYTES = RING - SAMPLES
 DECODER_OWNED = ((44, 48), (96, 24))
 SLICES_PER_FILL = 32
 
 
-def input_bytes(ring_bytes, control):
+def large_block_bytes(program):
+    """Only the FLAC program keeps a block larger than a slot in the input memory's upper half."""
+    return LARGE_BLOCK_RING_BYTES if program == CORE1_FLAC else 0
+
+
+def input_bytes(program, ring_bytes, control):
     """Core 1 decodes FLAC blocks larger than a slot into the upper half of the input memory."""
     largest = struct.unpack_from("<I", control, OFFSETS["max_block"])[0]
-    return min(ring_bytes, LARGE_BLOCK_RING_BYTES) if largest > BLOCK else ring_bytes
+    limit = large_block_bytes(program)
+    return min(ring_bytes, limit) if limit and largest > BLOCK else ring_bytes
 
 
 class Core1Bridge:
@@ -32,6 +40,7 @@ class Core1Bridge:
         self.paced_us = 0
         self.owed = 0
         self.programs = programs
+        self.program = None
         self.ring_bytes = 0
         self.active = False
         self.core = None
@@ -41,14 +50,15 @@ class Core1Bridge:
         audio.core1 = self
         self.machine.hook_symbol("core1_source_fill", self.step)
 
-    def start(self, program):
+    def start(self, program, command):
         self.active = False
         if program not in self.programs:
             return 0
+        self.program = program
         self.ring_bytes = RING_BYTES[program]
         self.core = Core1(self.machine.read_memory(0x01000000, len(self.programs[program])),
                           self.ring_bytes, shared_with=self.machine)
-        self.active = self.core.boot()
+        self.active = self.core.boot(command)
         self.starts += int(self.active)
         if self.active:
             self.started.append(program)
@@ -68,7 +78,8 @@ class Core1Bridge:
         control = machine.read_memory(CONTROL, CONTROL_BYTES)
         core.uc.mem_write(CONTROL, control)
         core.uc.mem_write(SHARED_PLL_MHZ, machine.read_memory(SHARED_PLL_MHZ, 4))
-        core.uc.mem_write(RING, machine.read_memory(RING, input_bytes(self.ring_bytes, control)))
+        ring_bytes = input_bytes(self.program, self.ring_bytes, control)
+        core.uc.mem_write(RING, machine.read_memory(RING, ring_bytes))
         if due:
             core.run_budget(due * SLICE)
         machine.uc.mem_write(SAMPLES, bytes(core.uc.mem_read(SAMPLES, SAMPLE_BYTES)))

@@ -53,7 +53,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(init, expected_init(madctl))
         self.assertEqual(len(panel.sweeps), 2)
         clear, first = panel.sweeps
-        self.assertEqual((clear.windows, clear.nonzero), (HEIGHT, 0))
+        self.assertEqual((clear.windows, clear.nonzero), ((HEIGHT + 3) // 4, 0))
         self.assertEqual(first.windows, 10)
         self.assertEqual(first.nonzero, WIDTH * HEIGHT)
         self.assertEqual(panel.painted_pixels(), WIDTH * HEIGHT)
