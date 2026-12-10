@@ -15,6 +15,10 @@ Gnarlyr.com is hosted on DoublePaaS. Use the `deploy-doublepaas` skill and read
 the static site. Firmware builds and device installation remain separate from
 website publication.
 
+## Brand voice and copy
+
+- Follow [docs/brand-voice.md](docs/brand-voice.md) for all website copy, user guides, and release notes: concise, visual-first, evergreen, and free of internal test/emulator jargon. Keep player specs and release metadata in `site/players-config.js` rather than duplicating them across pages.
+
 ## Translation checks
 
 - When language-pack translation checks fail, local Ollama with `translategemma:27b` can suggest revised text. Preserve placeholders and pack validation, and review translations and display fit before release. Keep generated drafts on Scratch.
