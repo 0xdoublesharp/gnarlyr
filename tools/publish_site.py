@@ -7,7 +7,7 @@ releases remain available for rollback. Publishing does not restart nginx.
 import argparse
 import base64
 import hashlib
-from html import escape as html_escape
+from html import escape as html_escape, unescape as html_unescape
 import importlib.util
 import json
 import os
@@ -16,6 +16,7 @@ import re
 import struct
 import subprocess
 import tempfile
+from urllib.parse import parse_qs, unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,32 +48,23 @@ STUDIO_FONT_FACES = ("inter_regular_16_latin1", *(f"inter_{weight}_{size}"
                      for size in (18, 22, 26) for weight in ("regular", "semibold")))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif", ".gif"}
 
-PLAYER_FUNNEL_PAGES = (
-    "index.html", "firmware.html", "install.html", "comparison.html", "docs.html", "hardware.html", "recovery.html",
-)
-PLAYER_PATHS = (
-    {
-        "slug": "echo",
-        "player_id": "echo",
-        "name": "Snowsky ECHO",
-        "title_suffix": "for Snowsky ECHO",
-        "description": "Install Gnarlyr on a Snowsky ECHO. 480 × 222 display, dual CS43198 DACs, 3.5 mm SE and 4.4 mm balanced.",
-    },
-    {
-        "slug": "echo-mini",
-        "player_id": "echo-mini",
-        "name": "Snowsky ECHO MINI",
-        "title_suffix": "for Snowsky ECHO MINI",
-        "description": "Install Gnarlyr on a Snowsky ECHO MINI. 320 × 170 display, dual CS43131 DACs, 512 MB and 8 GB models.",
-    },
-    {
-        "slug": "fosi-dap-neo",
-        "player_id": "fosi-neo",
-        "name": "Fosi Audio DAP Neo",
-        "title_suffix": "for Fosi Audio DAP Neo",
-        "description": "Install Gnarlyr on a Fosi Audio DAP Neo. 320 × 240 display, front rotary wheel, CS43198 DAC.",
-    },
-)
+PLAYER_PAGE_METADATA = {
+    "index.html": ("{brand} for {player}", "Browse albums, build mixtapes, and tune your sound with {brand} on {player}."),
+    "firmware.html": ("{brand} features for {player}", "Explore Cover Flow, Up Next, and parametric EQ on {player} with {brand}."),
+    "install.html": ("Install {brand} on {player}", "Find the {brand} download and follow the first-install or update steps for {player}."),
+    "comparison.html": ("Compare {brand} on {player}", "Compare {brand} on {player} with stock and community firmware by features, formats, and price."),
+    "docs.html": ("{brand} user guide for {player}", "Learn the controls, find your music, and set up playback in {brand} on {player}."),
+    "hardware.html": ("{player} hardware guide | {brand}", "Check the display, controls, storage, and audio connections on {player}."),
+    "recovery.html": ("Recover {player} | {brand}", "Find the stock firmware restore and recovery options for {player}."),
+}
+PLAYER_FUNNEL_PAGES = tuple(PLAYER_PAGE_METADATA)
+
+
+def load_players_config(source):
+    match = re.search(r"\bglobalThis\.GNARLYR_PLAYERS_CONFIG\s*=\s*(\{.*\})\s*;\s*$", source.decode(), re.S)
+    if not match:
+        raise ValueError("players-config.js must assign a JSON object to globalThis.GNARLYR_PLAYERS_CONFIG")
+    return json.loads(match[1])
 
 
 def studio_resources(catalog):
@@ -222,29 +214,28 @@ def version_studio_modules(files):
 
 
 def _find_social_image(files, card_name):
-    prefix = f"assets/social/{card_name}-"
-    for name in sorted(files):
-        if name.startswith(prefix) and name.endswith(".png"):
-            rest = name[len(prefix):]
-            if re.fullmatch(r"[0-9a-f]{12}\.png", rest):
-                return name
-    return None
+    pattern = re.compile(rf"assets/social/{re.escape(card_name)}-[0-9a-f]{{12}}\.png")
+    candidates = [name for name in files if pattern.fullmatch(name)]
+    if len(candidates) <= 1:
+        return next(iter(candidates), None)
+    dated = [(path.stat().st_mtime_ns, name) for name in candidates if (path := SITE / name).is_file()]
+    if not dated:
+        return None
+    latest = max(stamp for stamp, _ in dated)
+    newest = [name for stamp, name in dated if stamp == latest]
+    return newest[0] if len(newest) == 1 else None
 
 
-def _rewrite_head(source, player, page_name, files):
+def _rewrite_head(player, page_name, files):
     brand = IDENTITY["name"]
     slug = player["slug"]
     player_name = player["name"]
     page_path = f"{slug}/{page_name}" if page_name != "index.html" else f"{slug}/"
     canonical = f"{SITE_ORIGIN}/{page_path}"
-    if page_name == "index.html":
-        title = f"{brand} {player['title_suffix']} | {brand}"
-        og_title = f"{brand} firmware {player['title_suffix']}"
-    else:
-        stem = page_name.replace(".html", "").replace("-", " ").title()
-        title = f"{stem} — {player_name} | {brand}"
-        og_title = f"{brand} {stem.lower()} {player['title_suffix']}"
-    description = player["description"]
+    title, description = (
+        template.format(brand=brand, player=player_name)
+        for template in PLAYER_PAGE_METADATA[page_name]
+    )
     player_image = _find_social_image(files, f"player-{slug}")
     social_image = player_image or _find_social_image(files, "home")
     og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
@@ -255,7 +246,7 @@ def _rewrite_head(source, player, page_name, files):
     tags.append(f'<title>{html_escape(title)}</title>')
     tags.append(f'<meta name="description" content="{html_escape(description, quote=True)}">')
     tags.append(f'<link rel="canonical" href="{html_escape(canonical, quote=True)}">')
-    tags.append(f'<meta property="og:title" content="{html_escape(og_title, quote=True)}">')
+    tags.append(f'<meta property="og:title" content="{html_escape(title, quote=True)}">')
     tags.append(f'<meta property="og:description" content="{html_escape(description, quote=True)}">')
     tags.append(f'<meta property="og:type" content="website">')
     tags.append(f'<meta property="og:url" content="{html_escape(canonical, quote=True)}">')
@@ -268,42 +259,79 @@ def _rewrite_head(source, player, page_name, files):
     tags.append(f'<meta property="og:image:height" content="630">')
     tags.append(f'<meta property="og:image:alt" content="{html_escape(og_image_alt, quote=True)}">')
     tags.append(f'<meta name="twitter:card" content="summary_large_image">')
-    tags.append(f'<meta name="twitter:title" content="{html_escape(og_title, quote=True)}">')
+    tags.append(f'<meta name="twitter:title" content="{html_escape(title, quote=True)}">')
     tags.append(f'<meta name="twitter:description" content="{html_escape(description, quote=True)}">')
     tags.append(f'<meta name="twitter:image" content="{html_escape(og_image_url, quote=True)}">')
     tags.append(f'<meta name="twitter:image:alt" content="{html_escape(og_image_alt, quote=True)}">')
     return "\n".join(tags)
 
 
-def _rewrite_player_links(source, slug):
-    def rewrite(match):
+def _player_link_targets(players, targets):
+    names = {}
+    routes = {}
+    for player in players:
+        slug = player["slug"]
+        for alias in (player["id"], slug, *player.get("aliases", [])):
+            names[alias] = slug
+        for route in (*player.get("routes", {}).values(), player.get("stockReturnRoute", "")):
+            url = urlsplit(route)
+            # A generic heading such as #specs is only player-specific with its query.
+            if url.fragment and (not url.query or url.fragment.startswith((player["id"] + "-", slug + "-"))):
+                routes[url.path, url.fragment] = slug
+    for target_id, target in targets.items():
+        slug = names[target["player"]]
+        for alias in (target_id, *target.get("aliases", [])):
+            names[alias] = slug
+        for page in ("install.html", "recovery.html"):
+            routes[page, target_id] = slug
+    return names, routes
+
+
+def _rewrite_player_links(source, slug, player_names, player_routes):
+    def rewrite(match, wordmark):
         attribute, quote, value = match.groups()
-        if value.startswith(("//", "#", "?")) or re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I):
+        if wordmark and attribute == "href" and value in ("index.html", "./index.html", "/index.html", "/"):
+            value = "/"
+        elif value.startswith(("//", "#", "?")) or re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I):
             return match[0]
-        path = re.split(r"[?#]", value, maxsplit=1)[0]
-        page = "index.html" if path == "/" else path.removeprefix("/").removeprefix("./")
-        if attribute == "href" and page in PLAYER_FUNNEL_PAGES:
-            tail = value[len(path):]
-            value = f"/{slug}/" + ("" if page == "index.html" else page) + tail
-        elif not value.startswith("/"):
-            value = "/" + value.removeprefix("./")
+        else:
+            url = urlsplit(html_unescape(value))
+            path = re.split(r"[?#]", value, maxsplit=1)[0]
+            page = path.removeprefix("/").removeprefix("./")
+            if attribute == "href" and page in PLAYER_FUNNEL_PAGES:
+                query_player = parse_qs(url.query).get("player", [""])[0].lower()
+                target_slug = player_routes.get((page, unquote(url.fragment))) or player_names.get(query_player) or slug
+                value = f"/{target_slug}/" + ("" if page == "index.html" else page) + value[len(path):]
+            elif not value.startswith("/"):
+                value = "/" + value.removeprefix("./")
         return f"{attribute}={quote}{value}{quote}"
 
-    return re.sub(r"""(?<![\w:-])(href|src)=(["'])([^"']+)\2""", rewrite, source)
+    attributes = re.compile(r"""(?<![\w:-])(href|src)=(["'])([^"']+)\2""")
+    classes = re.compile(r"""\sclass=(["'])(.*?)\1""")
+
+    def rewrite_tag(match):
+        tag = match[0]
+        class_attr = classes.search(tag) if tag.startswith("<a ") else None
+        wordmark = class_attr is not None and "brand" in class_attr[2].split()
+        return attributes.sub(lambda attr: rewrite(attr, wordmark), tag)
+
+    return re.sub(r"<[a-zA-Z][^>]*>", rewrite_tag, source)
 
 
 def generate_player_pages(files):
+    config = load_players_config(files["players-config.js"])
+    players = config["players"]
+    player_names, player_routes = _player_link_targets(players, config["targets"])
     generated = {}
-    for player in PLAYER_PATHS:
+    for player in players:
         slug = player["slug"]
-        player_id = player["player_id"]
+        player_id = player["id"]
         for page_name in PLAYER_FUNNEL_PAGES:
-            source_name = page_name
-            source_data = files.get(source_name)
+            source_data = files.get(page_name)
             if source_data is None:
                 continue
-            source = source_data.decode("utf-8", errors="replace")
-            new_head_tags = _rewrite_head(source, player, page_name, files)
+            source = source_data.decode("utf-8")
+            new_head_tags = _rewrite_head(player, page_name, files)
             if "</head>" in source:
                 managed_re = re.compile(
                     r'<title\b[^>]*>.*?</title>\s*'
@@ -314,20 +342,28 @@ def generate_player_pages(files):
                     r'|<script\s[^>]*type="application/ld\+json"[^>]*>.*?</script>\s*',
                     re.I | re.S,
                 )
-                head, sep, body = source.partition("</head>")
+                head, _, body = source.partition("</head>")
                 head = managed_re.sub("", head)
                 head = re.sub(r'\sdata-i18n(?:-attrs)?="[^"]*"', "", head)
                 source = head.rstrip() + "\n" + new_head_tags + "\n</head>" + body
-            source = _rewrite_player_links(source, slug)
-            if "<body" in source:
+            source = _rewrite_player_links(source, slug, player_names, player_routes)
+            source = re.sub(
+                r"<body\b[^>]*>",
+                lambda match: re.sub(r'\sdata-default-player="[^"]*"', "", match[0][:-1])
+                              + f' data-default-player="{html_escape(player_id, quote=True)}">',
+                source,
+                count=1,
+            )
+            if page_name == "index.html":
+                title = html_escape(f"{IDENTITY['name']} for {player['name']}")
                 source = re.sub(
-                    r"(<body\b[^>]*?)(/?>)",
-                    lambda m: m.group(1) + f' data-default-player="{player_id}"' + m.group(2),
+                    r'<h1\b([^>]*\bid="hero-title"[^>]*)>.*?</h1>',
+                    lambda match: "<h1" + re.sub(r'\sdata-i18n="[^"]*"', "", match[1]) + f">{title}</h1>",
                     source,
                     count=1,
+                    flags=re.S,
                 )
-            out_path = f"{slug}/{page_name}" if page_name != "index.html" else f"{slug}/index.html"
-            generated[out_path] = source.encode("utf-8")
+            generated[f"{slug}/{page_name}"] = source.encode("utf-8")
     return generated
 
 
@@ -398,16 +434,23 @@ def public_files(*, search=False):
 
 
 def add_player_paths(files):
-    files.update(generate_player_pages(files))
+    generated = generate_player_pages(files)
+    files.update(generated)
+    canonical_paths = ["/" + path.removesuffix("index.html") for path in generated]
+    analytics_paths = sorted(set(canonical_paths) | {"/" + path for path in generated})
+    analytics_script = re.compile(rb"""(<script\b[^>]*\bsrc=["'](?:/|\./)?analytics\.js(?:\?[^"']*)?["'][^>]*\bdata-paths=["'])([^"']*)(["'])""")
+
+    def extend_analytics_paths(match):
+        paths = dict.fromkeys([*match[2].split(b","), *(path.encode() for path in analytics_paths)])
+        return match[1] + b",".join(paths) + match[3]
+
+    for path, page in files.items():
+        if path.endswith(".html"):
+            files[path] = analytics_script.sub(extend_analytics_paths, page)
     sitemap = files.get("sitemap.xml", b"")
     if b"</urlset>" in sitemap:
-        player_urls = []
-        for player in PLAYER_PATHS:
-            for page_name in PLAYER_FUNNEL_PAGES:
-                path = f"{player['slug']}/" if page_name == "index.html" else f"{player['slug']}/{page_name}"
-                player_urls.append(f'  <url><loc>{SITE_ORIGIN}/{path}</loc></url>\n'.encode())
-        sitemap = sitemap.replace(b"</urlset>", b"".join(player_urls) + b"</urlset>")
-        files["sitemap.xml"] = sitemap
+        player_urls = "".join(f"  <url><loc>{SITE_ORIGIN}{path}</loc></url>\n" for path in canonical_paths)
+        files["sitemap.xml"] = sitemap.replace(b"</urlset>", player_urls.encode() + b"</urlset>")
     return files
 
 

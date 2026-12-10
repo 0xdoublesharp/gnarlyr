@@ -37,7 +37,7 @@
   <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main">
-<div class="page-intro wrap"><p class="eyebrow">Source builds · command-line tools</p><h1 class="page-title">Build Gnarlyr from source</h1><p>Most owners do not need this page: download ready-to-install firmware for your <a href="players.html">player model</a> from the <a href="install.html">Install guide</a> or manage your player with <a href="companion.html">Gnarlyr Companion</a>. Use this page to compile Gnarlyr from source, build a custom theme pack, index your music from a terminal, or build the Rockusb maskrom recovery tool.</p></div>
+<div class="page-intro wrap"><p class="eyebrow">Source builds · command-line tools</p><h1 class="page-title">Build Gnarlyr from source</h1><p>Most owners should use the <a href="install.html">Install guide</a> or <a href="companion.html">Companion</a>. This page covers source builds and command-line tools.</p></div>
 <div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#build">Build Gnarlyr from source</a></li>
 <li><a href="#echo-mini-512">ECHO MINI 512 MB build</a></li>
 <li><a href="#preview-targets">ECHO MINI 8 GB and DAP Neo builds</a></li>
@@ -57,7 +57,7 @@
 <li><a href="#trial-updates">Safe trial updates</a></li>
 <li><a href="#migration">Migrate older custom builds</a></li>
 <li><a href="#recovery-tools">Build the recovery tool</a></li>
-<li><a href="#recovery">Restore FiiO firmware (3.0 / 2.0)</a></li></ol></nav><div>
+</ol></nav><div>
 <section class="doc-section" id="build" aria-labelledby="build-title">
 <h2 id="build-title">Build Gnarlyr from source</h2>
 <p class="intro">Clone the <a href="https://github.com/0xdoublesharp/gnarlyr">Gnarlyr repository on GitHub</a>, then run these commands on macOS from the top folder of your checkout to compile a release firmware image.</p>
@@ -89,21 +89,20 @@
 <pre><code id="mini-build-commands"><span class="cmd">python3 tools/<wbr>firmware.py build --preset mini-512-device</span><span class="cmd">python3 tools/<wbr>firmware.py sim --preset mini-512-dev --card &quot;/path/to/music&quot;</span></code></pre>
 <p class="copy-status" id="mini-build-commands-status" role="status" aria-live="polite"></p></div>
 <p>The build writes <code>firmware/build/mini-512-device/GNRM512.IMG</code>. Set <code>--card</code> to a folder of music to preview menus and playback at the Mini’s resolution. Check the firmware’s size limits with <code>python3 tools/firmware.py sizes --preset mini-512-release</code>.</p>
-<p>The checkout’s <code>firmware/docs/echo-mini-512.md</code> records the board and test details. See <a href="#echo-mini-unicorn">Unicorn testing</a> or <a href="players.html#echo-mini-512">ECHO MINI 512 MB compatibility</a>.</p>
+<p>See <a href="#echo-mini-emulator">emulator tests</a> or <a href="players.html#echo-mini-512">ECHO MINI 512 MB compatibility</a>.</p>
 </section>
 <section class="doc-section" id="preview-targets" aria-labelledby="preview-targets-title">
 <h2 id="preview-targets-title">Build for ECHO MINI 8 GB or DAP Neo</h2>
 <p>Use a checkout that includes the 1.1-alpha board profiles and follow the <a href="#build">build prerequisites</a>.</p>
 <ul class="detail-list">
-<li><strong>ECHO MINI 8 GB eMMC.</strong> Run <code>python3 tools/firmware.py build --preset mini-8gb-device</code> to build <code>GNRM8GB.IMG</code>. See <a href="#echo-mini-unicorn">emulator checks</a> and the <a href="install.html#echo-mini-8gb">8 GB installation guide</a>.</li>
-<li><strong>Fosi Audio DAP Neo.</strong> Run <code>python3 tools/firmware.py build --preset fosi-neo-device</code> to build <code>GNRNEO.IMG</code>. See <code>firmware/docs/fosi-dap-neo.md</code> in your checkout for checks and the <a href="install.html#fosi-neo">DAP Neo installation guide</a> for model and image details.</li>
+<li><strong>ECHO MINI 8 GB eMMC.</strong> Run <code>python3 tools/firmware.py build --preset mini-8gb-device</code> to build <code>GNRM8GB.IMG</code>. See <a href="#echo-mini-emulator">emulator checks</a> and the <a href="install.html#echo-mini-8gb">8 GB installation guide</a>.</li>
+<li><strong>Fosi Audio DAP Neo.</strong> Run <code>python3 tools/firmware.py build --preset fosi-neo-device</code> to build <code>GNRNEO.IMG</code>. See the <a href="install.html#fosi-neo">DAP Neo installation guide</a>.</li>
 </ul>
 </section>
-<section class="doc-section" id="echo-mini-unicorn" aria-labelledby="echo-mini-unicorn-title">
-<h2 id="echo-mini-unicorn-title">Test both ECHO MINIs in Unicorn</h2>
+<section class="doc-section" id="echo-mini-emulator" aria-labelledby="echo-mini-emulator-title">
+<h2 id="echo-mini-emulator-title">Test both ECHO MINIs in the emulator</h2>
 <p>The smoke tests boot the 512 MB SD NAND and 8 GB eMMC images, render Home, and open a menu with a simulated Play press.</p>
 <pre><code>python3 tools/<wbr>firmware.py test --preset mini-512-dev --regex 'mini_(512|8gb)_unicorn_boot'</code></pre>
-<p>For fixture details and single-image runs, see <code>firmware/docs/echo-mini-unicorn.md</code> in the checkout.</p>
 </section>
 
 <section class="doc-section" id="checks" aria-labelledby="checks-title"><h2 id="checks-title">Regenerate assets and check memory budgets</h2><p class="intro">Fonts, translations, and audio lookup tables are generated from source data. The ECHO has strict chip memory limits, so use these commands to keep generated files fresh and within budget.</p><ul class="detail-list"><li><strong>Regenerate assets:</strong> <code>python3 tools/firmware.py regen --jobs 2</code> rebuilds language headers, the browser language catalog, fonts, glyph packs, Unicode search tables, and audio tables.</li><li><strong>Check for stale files:</strong> <code>python3 tools/firmware.py regen --check --jobs 2</code> verifies that generated files match their sources without modifying anything.</li><li><strong>Check memory budgets:</strong> <code>python3 tools/firmware.py sizes --jobs 2</code> builds both release and developer images, prints how much memory each part uses, and fails if any code or RAM limit is exceeded.</li><li><strong>Inspect existing build sizes:</strong> <code>python3 tools/firmware.py sizes --existing --jobs 2</code> prints the last size table without rebuilding.</li></ul><p>Builds automatically use <code>sccache</code> when installed; set <code>ECHO_COMPILER_CACHE=0</code> to disable caching. Full contributor setup lives in <a href="https://github.com/0xdoublesharp/gnarlyr/blob/main/docs/development.md">docs/development.md</a>.</p></section>
@@ -240,30 +239,13 @@
     </div>
   </div>
 </div>
-<p><a href="recovery.html">Continue with the step-by-step recovery guide →</a></p></section>
+<p><a href="recovery.html">Step-by-step recovery guide →</a> · <a href="recovery.html#stock">Restore FiiO firmware →</a></p></section>
 
-<section class="doc-section" id="recovery" aria-labelledby="recovery-title">
-<h2 id="recovery-title">Restore the original FiiO firmware</h2>
-<p class="intro">You can reinstall FiiO’s official V3.0.0 or V2.0.0 firmware on the full-size ECHO at any time, either through Gnarlyr’s updater on a working player or through maskrom recovery mode if the player will not start.</p>
-<p>Download the full-size Snowsky ECHO zip from FiiO and verify the unzipped image’s exact byte size and SHA-256 fingerprint before writing it:</p>
-<table class="data-table">
-  <thead><tr><th scope="col">FiiO release</th><th scope="col">Image file</th><th scope="col">Exact size</th><th scope="col">512-byte blocks</th><th scope="col">SHA-256 fingerprint</th></tr></thead>
-  <tbody>
-    <tr><th scope="row">FiiO ECHO V3.0.0 (current)</th><td><code>ECHOV300.IMG</code></td><td>38,797,316 bytes</td><td><code>75777</code></td><td><code>823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0</code></td></tr>
-    <tr><th scope="row">FiiO ECHO V2.0.0</th><td><code>ECHOV200.IMG</code></td><td>39,845,892 bytes</td><td><code>77825</code></td><td><code>c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57</code></td></tr>
-  </tbody>
-</table>
-<p><strong>If your ECHO still runs Gnarlyr:</strong> follow the <a href="install.html#return-to-stock">one-file return-to-FiiO guide</a>. Gnarlyr’s updater accepts both <code>ECHOV300.IMG</code> and <code>ECHOV200.IMG</code> directly from internal storage.</p>
-<p><strong>If your ECHO will not start:</strong> follow the <a href="recovery.html#stock">command-line maskrom restore guide for macOS, Linux, and Windows</a> (or <code>firmware/docs/device-recovery.md</code> in your checkout) to back up both slots, write Slot 2 (<code>81920</code>) and Slot 1 (<code>0</code>), and verify both readbacks before restarting. While Gnarlyr is running, holding Power + Vol+ for about 3 seconds with USB plugged in, or placing <code>MASKROM.REQ</code> on internal storage, enters recovery mode without a paperclip.</p>
-<div class="route-links"><a class="text-link" href="recovery.html#stock">Command-line maskrom restore guide →</a><a class="text-link" href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip">FiiO ECHO V3.0.0 firmware ↗</a><a class="text-link" href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip">FiiO ECHO V2.0.0 firmware ↗</a></div>
-</section>
 </div></div>
 </main>
 <footer class="wrap">
 <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html" aria-current="page">Developers</a><a href="brand.html">Brand kit</a></nav>
-<div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
-<div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
-<p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>
+<div class="footer-hardware" id="hardware"><p><a href="players.html">Compare players</a> · <a href="hardware.html#shop">Where to buy</a></p></div>
 <div class="footer-row"><span>GNARLYR.COM / Open-source player firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
 <p>Gnarlyr by doublesharp. Built on Podium and EchoPod, with hardware research from ReChord.
 </p>

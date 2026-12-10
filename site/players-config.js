@@ -60,17 +60,27 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "label": "480 × 222"
       },
       "dac": "Dual CS43198 · 3.5 mm SE & 4.4 mm balanced",
-      "controls": "5-button SARADC Ch 1 ladder + Power + 3.5 mm remote",
+      "controls": "Five front buttons, Power, and inline remotes",
       "status": "supported",
       "releaseTrack": "stable",
-      "releaseBadge": "1.0.x Stable · 1.1-alpha Preview",
       "routes": {
         "install": "install.html#echo",
         "docs": "docs.html?player=echo",
         "hardware": "hardware.html?player=echo#specs",
         "recovery": "recovery.html#echo",
         "themes": "themes.html?player=echo#gallery"
-      }
+      },
+      "media": {
+        "hero": "assets/screens/now-playing-spectrum.png",
+        "width": 480,
+        "height": 222,
+        "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO"
+      },
+      "shop": {
+        "url": "https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20",
+        "label": "Shop ECHO on Amazon"
+      },
+      "stockReturnRoute": "install.html#return-to-stock"
     },
     {
       "id": "echo-mini",
@@ -88,17 +98,27 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "label": "320 × 170"
       },
       "dac": "Dual CS43131 · 3.5 mm SE & 4.4 mm balanced",
-      "controls": "5-button SARADC Ch 1 ladder + Power",
+      "controls": "Five front buttons and Power",
       "status": "preview-ready",
       "releaseTrack": "alpha",
-      "releaseBadge": "1.1-alpha Preview",
       "routes": {
         "install": "install.html#echo-mini-512",
         "docs": "docs.html?player=echo-mini",
         "hardware": "hardware.html?player=echo-mini#compatibility",
         "recovery": "recovery.html#echo-mini-512",
         "themes": "themes.html?player=echo-mini#gallery"
-      }
+      },
+      "media": {
+        "hero": "assets/screens/echo-mini/now-playing-spectrum.png",
+        "width": 320,
+        "height": 170,
+        "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO MINI"
+      },
+      "shop": {
+        "url": "https://www.amazon.com/dp/B0FCRML8L5?tag=gnarlyr-20",
+        "label": "Shop ECHO MINI on Amazon"
+      },
+      "stockReturnRoute": "install.html#echo-mini-512"
     },
     {
       "id": "fosi-neo",
@@ -115,18 +135,28 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "height": 240,
         "label": "320 × 240"
       },
-      "dac": "Single CS43198 (0x66) · 3.5 mm SE only",
-      "controls": "Front rotary wheel + Center button + Side Vol+/− + Side Power + 3.5 mm remote (no physical Menu/Back buttons)",
+      "dac": "Single CS43198 · 3.5 mm SE only",
+      "controls": "Front rotary wheel, center button, side volume and Power buttons, and inline remotes",
       "status": "preview-ready",
       "releaseTrack": "alpha",
-      "releaseBadge": "1.1-alpha Preview",
       "routes": {
         "install": "install.html#fosi-neo",
         "docs": "docs.html?player=fosi-neo",
         "hardware": "hardware.html?player=fosi-neo#fosi-neo-hardware",
         "recovery": "recovery.html#fosi-neo",
         "themes": "themes.html?player=fosi-neo#gallery"
-      }
+      },
+      "media": {
+        "hero": "assets/screens/fosi-neo/now-playing-spectrum.png",
+        "width": 320,
+        "height": 240,
+        "alt": "Now Playing with the spectrum visualizer on Fosi Audio DAP Neo"
+      },
+      "shop": {
+        "url": "https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20",
+        "label": "Shop DAP Neo on Amazon"
+      },
+      "stockReturnRoute": "install.html#fosi-neo-return-to-stock"
     }
   ],
   "targets": {
@@ -166,8 +196,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "1.1-alpha (Early Preview)",
-        "summary": "The multi-player preview is available to build from source. Published downloads will appear here when available."
+        "label": "Early Preview",
+        "summary": "Build from source now. Downloads appear here when published."
       }
     },
     "echo-mini-512": {
@@ -199,8 +229,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "1.1-alpha (Early Preview)",
-        "summary": "The preview is available to build from source. Published downloads will appear here when available."
+        "label": "Early Preview",
+        "summary": "Build from source now. Downloads appear here when published."
       }
     },
     "echo-mini-8gb": {
@@ -229,8 +259,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "1.1-alpha (Early Preview)",
-        "summary": "The preview is available to build from source. Published downloads will appear here when available."
+        "label": "Early Preview",
+        "summary": "Build from source now. Downloads appear here when published."
       }
     },
     "fosi-neo": {
@@ -260,8 +290,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha.1",
         "channel": "alpha",
-        "label": "1.1-alpha (Early Preview)",
-        "summary": "The preview is available to build from source. Check the release notes for installation and recovery instructions."
+        "label": "Early Preview",
+        "summary": "Build from source now. Downloads appear here when published."
       }
     }
   }

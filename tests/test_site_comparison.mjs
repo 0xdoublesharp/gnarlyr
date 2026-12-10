@@ -4,6 +4,9 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../site/comparison.js', import.meta.url), 'utf8');
+const configContext = {};
+runInNewContext(readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8'), configContext);
+const profiles = new Map(configContext.GNARLYR_PLAYERS_CONFIG.players.map(player => [player.id, player]));
 const html = readFileSync(new URL('../site/comparison.html', import.meta.url), 'utf8');
 const pageUrl = html.match(/<link rel="canonical" href="([^"]+)">/)[1];
 const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
@@ -191,9 +194,10 @@ const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push
 
 function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
-  const devices = ['echo', 'echo-mini', 'fosi-neo'].map(value => ({ value, label: value }));
+  const devices = optionsOf('comparison-gnarlyr-player');
   const selectionListeners = new Map();
   const playerChanges = [];
+  const playerNavigation = [];
   // Browsers can restore a form value on reload before the page script runs.
   if (restoredWeight) priority.value = restoredWeight;
   const root = element('main', {}, [
@@ -218,7 +222,6 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
     ]),
     element('section', { id: 'codecs' }, [
       element('div', { class: 'comparison-controls', hidden: '' }, [
-        new FakeSelect('format-gnarlyr-player', devices),
         element('label', { for: 'format-players' }, ['Compare ', new FakeSelect('format-players', presets)]),
       ]),
       matrix('Codec comparison', [{}]),
@@ -236,6 +239,15 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
       element('a', { class: 'comparison-price-link', href: 'https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20' }),
     ]);
     body.append(element('tr', {}, [price]));
+    for (const [key, label, score] of [
+      ['battery', '80% charge target', undefined],
+      ['usb-dac', 'DoP64 · hardware EQ', '4'],
+      ['restore', 'USB restore', '4'],
+    ]) {
+      const cell = element('td', { 'data-player': 'gnarlyr', 'data-gnarlyr-spec': key, ...(score && { 'data-score': score }) },
+        [element('span'), element('details', {}, [element('summary', {}, [label])])]);
+      body.append(element('tr', {}, [cell]));
+    }
     const dsd = root.querySelector('#codecs td[data-player="gnarlyr"]');
     dsd.dataset['gnarlyr-format'] = 'dsd';
     dsd.replaceChildren(element('span'), 'DoP64 over both wired jacks');
@@ -262,9 +274,16 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
   runInNewContext(source, {
     document, location, history, navigator, setTimeout, clearTimeout, Option: FakeOption, URL, URLSearchParams,
     gnarlyrPlayer: {
-      set(player) {
+      getProfile: player => profiles.get(player),
+      set(player, { navigate } = {}) {
         playerChanges.push(player);
         selectionListeners.get('gnarlyr:playerchange')?.({ detail: { player } });
+        const url = new URL(location);
+        if (navigate && [...profiles.values()].some(profile => url.pathname.startsWith(`/${profile.slug}/`))) {
+          url.pathname = `/${profiles.get(player).slug}/comparison.html`;
+          url.searchParams.delete('player');
+          playerNavigation.push(url.href);
+        }
       },
     },
   });
@@ -279,6 +298,7 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
     timers,
     byId,
     playerChanges,
+    playerNavigation,
     playerChange: player => selectionListeners.get('gnarlyr:playerchange')?.({ detail: { player } }),
     query: selector => root.querySelector(selector),
     queryAll: selector => root.querySelectorAll(selector),
@@ -322,6 +342,9 @@ test('the page markup still offers the presets, priorities and setups these link
   assert.ok(players.length > 8);
   for (const id of [own, 'stock', 'podium', 'hiby', 'tangara', 'y1rock', 'f20']) assert.ok(playerName.has(id), id);
   assert.deepEqual(optionsOf('format-players'), presets);
+  assert.equal([...html.matchAll(/Gnarlyr on <select/g)].length, 1);
+  assert.match(html, /data-gnarlyr-spec="battery"/);
+  assert.match(html, /data-gnarlyr-spec="usb-dac"/);
   for (const value of ['firmware', 'echo', 'rockbox', 'all']) assert.ok(presets.some((option) => option.value === value), value);
   assert.equal(priorities[0].value, 'even');
   assert.equal(copyAction, 'Copy link to this comparison');
@@ -405,7 +428,7 @@ test('unknown or invalid values fall back to each control default', () => {
   const defaults = snapshot(load(''));
   for (const query of ['?compare=constructor', '?compare=__proto__', '?compare=toString', '?compare=custom',
     '?compare=', '?compare=Echo', `?show=${own}`, `?show=${own},missing`, '?show=__proto__,constructor',
-    '?weight=interface', '?weight=__proto__', '?weight=', '?player=echo-mini']) {
+    '?weight=interface', '?weight=__proto__', '?weight=', '?player=unknown']) {
     const view = load(query + '#codecs', { restoredWeight: 'audio' });
     assert.deepEqual(snapshot(view), defaults, query);
     assert.deepEqual(view.writes, [], query);
@@ -484,21 +507,23 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   assert.equal(view.ranking()[0], 'Gnarlyr');
   view.choose('comparison-gnarlyr-player', 'fosi-neo');
   assert.deepEqual(view.playerChanges, ['fosi-neo']);
-  assert.equal(view.value('format-gnarlyr-player'), 'fosi-neo');
+  assert.equal(view.value('format-players'), 'neo');
   assert.match(view.query('#feature-matrix .intro').textContent, /Fosi Audio DAP Neo/);
   assert.deepEqual(view.queryAll('thead [data-player="gnarlyr"] small').map(node => node.textContent), [
-    'Fosi DAP Neo · 1.1-alpha', 'Fosi DAP Neo · 1.1-alpha',
+    'DAP Neo', 'DAP Neo',
   ]);
   assert.match(view.query('[data-gnarlyr-format="dsd"]').textContent, /DoP64 through the 3.5 mm output/);
   assert.equal(jacks.dataset.score, '2');
   assert.match(jacks.querySelector('details summary').textContent, /3.5 mm single-ended only/);
   assert.equal(jacks.querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
-  assert.equal(view.ranking()[0], 'FiiO ECHO');
+  assert.deepEqual(view.visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
+  assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target.*USB-powered listening/);
+  assert.match(view.query('[data-gnarlyr-spec="restore"] summary').textContent, /Stock DP3_V162\.IMG copy/);
   assert.match(price.querySelector('details summary').textContent, /\$79.99 · 16 GB card/);
   assert.equal(retailer.getAttribute('href'), 'https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20');
   assert.equal(retailer.getAttribute('aria-label'), 'Buy on Amazon (Fosi Audio DAP Neo)');
   assert.equal(view.location.searchParams.get('player'), 'fosi-neo');
-  assert.equal(view.location.searchParams.get('compare'), 'echo');
+  assert.equal(view.location.searchParams.get('compare'), 'neo');
   assert.equal(view.location.searchParams.get('weight'), 'library');
   await view.copyLink();
   assert.equal(view.clipboard.writes.at(-1), view.location.href);
@@ -509,7 +534,16 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   assert.match(view.query('[data-gnarlyr-format="dsd"]').textContent, /88.2 kHz PCM/);
   assert.equal(jacks.dataset.score, '4');
   assert.match(price.querySelector('details summary').textContent, /\$64.90 · 8 GB/);
-  view.choose('format-gnarlyr-player', 'echo');
+  assert.equal(view.value('comparison-players'), 'mini');
+  assert.doesNotMatch(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80%|USB-powered/);
+  assert.match(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /DSD64 to PCM · software EQ/);
+  assert.doesNotMatch(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /DoP64|hardware EQ/);
+  const miniRestore = view.query('[data-gnarlyr-spec="restore"]');
+  assert.equal(miniRestore.dataset.score, '3');
+  assert.equal(miniRestore.querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#echo-mini-512');
+  view.choose('comparison-gnarlyr-player', 'echo');
+  assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target/);
+  assert.match(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /hardware EQ/);
   assert.equal(jacks.dataset.score, '4');
   assert.equal(jacks.querySelector('details summary').textContent, '3.5 mm single-ended · 4.4 mm balanced');
   assert.equal(view.value('comparison-gnarlyr-player'), 'echo');
@@ -519,4 +553,16 @@ test('the comparison selects the Gnarlyr model from player routes and shared URL
   assert.equal(load('/echo-mini/comparison.html').value('comparison-gnarlyr-player'), 'echo-mini');
   assert.equal(load('/fosi-dap-neo/comparison.html').value('comparison-gnarlyr-player'), 'fosi-neo');
   assert.equal(load('?player=fosi-neo').value('comparison-gnarlyr-player'), 'fosi-neo');
+});
+
+test('switching the primary select on a player route carries its new preset to the new player page', () => {
+  const view = load('/echo/comparison.html?compare=all&weight=audio#codecs');
+  view.choose('comparison-gnarlyr-player', 'fosi-neo');
+  assert.equal(view.playerNavigation.length, 1);
+  const next = new URL(view.playerNavigation[0]);
+  assert.equal(next.pathname, '/fosi-dap-neo/comparison.html');
+  assert.equal(next.searchParams.get('compare'), 'neo');
+  assert.equal(next.searchParams.get('weight'), 'audio');
+  assert.equal(next.hash, '#codecs');
+  assert.deepEqual(load(next.href).visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
 });

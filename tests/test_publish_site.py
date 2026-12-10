@@ -2,6 +2,7 @@ from contextlib import redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -35,6 +36,59 @@ class PublicationTargetTests(unittest.TestCase):
                      "/srv/hosted-data/example/../frontend", "/srv/hosted-data/example/runtime"):
             with self.subTest(path=path), self.assertRaises(SystemExit):
                 self.target(f"- {path}:/site:ro\n")
+
+
+class PlayerRoutePublicationTests(unittest.TestCase):
+    def test_routes_follow_the_published_players_config(self):
+        files = {
+            "players-config.js": b'/* manifest */ globalThis.GNARLYR_PLAYERS_CONFIG = '
+                                 b'{"players":[{"id":"test","slug":"test-player","name":"Test Player"}],"targets":{}};',
+            "index.html": b'<html><head></head><body><h1 id="hero-title">Base</h1></body></html>',
+        }
+        pages = publisher.generate_player_pages(files)
+        self.assertEqual(set(pages), {"test-player/index.html"})
+        self.assertIn(b"Gnarlyr for Test Player</h1>", pages["test-player/index.html"])
+
+
+    def test_route_links_respect_the_player_named_in_the_route(self):
+        files = {
+            "players-config.js": (publisher.SITE / "players-config.js").read_bytes(),
+            "index.html": b"""<head></head><body>
+                <a href='index.html' class='brand'>Wordmark</a>
+                <a href="index.html">Player home</a><a href="/">Site root</a>
+                <a href="./install.html#fosi-neo">Same player</a>
+                <a href="install.html#echo">Cross-player install</a>
+                <a href="install.html#return-to-stock">Cross-player stock return</a>
+                <a href="docs.html?player=echo-mini&amp;x=1#power">Cross-player docs</a>
+                <a href="hardware.html#specs">Same-player specs</a>
+                <a href="/echo-mini/recovery.html#echo-mini-8gb">Explicit route</a>
+                <a href="themes.html?player=fosi-neo">Shared page</a>
+            </body>""",
+        }
+        page = publisher.generate_player_pages(files)["fosi-dap-neo/index.html"]
+        for expected in (
+            b"href='/' class='brand'", b'href="/fosi-dap-neo/"', b'href="/"',
+            b'href="/fosi-dap-neo/install.html#fosi-neo"', b'href="/echo/install.html#echo"',
+            b'href="/echo/install.html#return-to-stock"', b'href="/echo-mini/docs.html?player=echo-mini&amp;x=1#power"',
+            b'href="/fosi-dap-neo/hardware.html#specs"', b'href="/echo-mini/recovery.html#echo-mini-8gb"',
+            b'href="/themes.html?player=fosi-neo"',
+        ):
+            self.assertIn(expected, page)
+
+    def test_social_image_uses_the_latest_render_instead_of_sorting_hashes(self):
+        scratch = Path("/Volumes/Scratch/SnowskyEcho/tmp")
+        self.assertTrue(Path("/Volumes/Scratch").is_mount())
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="site-card-test-", dir=scratch) as folder:
+            site = Path(folder)
+            older = "assets/social/player-echo-000000000000.png"
+            newer = "assets/social/player-echo-ffffffffffff.png"
+            (site / older).parent.mkdir(parents=True)
+            for name, stamp in ((older, 1), (newer, 2)):
+                (site / name).write_bytes(b"card")
+                os.utime(site / name, (stamp, stamp))
+            with mock.patch.object(publisher, "SITE", site):
+                self.assertEqual(publisher._find_social_image({older: b"", newer: b""}, "player-echo"), newer)
 
 
 class SearchPublicationTests(unittest.TestCase):

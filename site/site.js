@@ -32,129 +32,263 @@
     const RELEASES_CACHE_TTL_MS = 10 * 60 * 1000;
 
     const FALLBACK_PLAYERS_CONFIG = {
-      schemaVersion: 1,
-      repository: '0xdoublesharp/gnarlyr',
-      releasesUrl: 'https://github.com/0xdoublesharp/gnarlyr/releases',
-      githubApiReleasesUrl: 'https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=25',
-      defaultPlayer: 'echo',
-      players: [
+      "schemaVersion": 1,
+      "repository": "0xdoublesharp/gnarlyr",
+      "releasesUrl": "https://github.com/0xdoublesharp/gnarlyr/releases",
+      "githubApiReleasesUrl": "https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=100",
+      "defaultPlayer": "echo",
+      "players": [
         {
-          id: 'echo',
-          slug: 'echo',
-          name: 'Snowsky ECHO',
-          shortName: 'ECHO',
-          aliases: ['echo', 'gnrecho'],
-          defaultTarget: 'echo',
-          targets: ['echo'],
-          screen: { width: 480, height: 222, label: '480 × 222' },
-          routes: {
-            install: 'install.html#echo',
-            docs: 'docs.html?player=echo',
-            hardware: 'hardware.html?player=echo#specs',
-            recovery: 'recovery.html#echo',
-            themes: 'themes.html?player=echo#gallery',
+          "id": "echo",
+          "slug": "echo",
+          "name": "Snowsky ECHO",
+          "shortName": "ECHO",
+          "galleryName": "ECHO",
+          "subtitle": "Full-size player · 4 GB or 8 GB eMMC",
+          "aliases": ["echo", "gnrecho"],
+          "defaultTarget": "echo",
+          "targets": ["echo"],
+          "screen": {
+            "width": 480,
+            "height": 222,
+            "label": "480 × 222"
           },
+          "dac": "Dual CS43198 · 3.5 mm SE & 4.4 mm balanced",
+          "controls": "Five front buttons, Power, and inline remotes",
+          "status": "supported",
+          "releaseTrack": "stable",
+          "routes": {
+            "install": "install.html#echo",
+            "docs": "docs.html?player=echo",
+            "hardware": "hardware.html?player=echo#specs",
+            "recovery": "recovery.html#echo",
+            "themes": "themes.html?player=echo#gallery"
+          },
+          "media": {
+            "hero": "assets/screens/now-playing-spectrum.png",
+            "width": 480,
+            "height": 222,
+            "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO"
+          },
+          "shop": {
+            "url": "https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20",
+            "label": "Shop ECHO on Amazon"
+          },
+          "stockReturnRoute": "install.html#return-to-stock"
         },
         {
-          id: 'echo-mini',
-          slug: 'echo-mini',
-          name: 'Snowsky ECHO MINI',
-          shortName: 'ECHO MINI',
-          aliases: ['echo-mini', 'mini', 'echo-mini-512', 'echo-mini-8gb'],
-          defaultTarget: 'echo-mini-512',
-          targets: ['echo-mini-512', 'echo-mini-8gb'],
-          screen: { width: 320, height: 170, label: '320 × 170' },
-          routes: {
-            install: 'install.html#echo-mini-512',
-            docs: 'docs.html?player=echo-mini',
-            hardware: 'hardware.html?player=echo-mini#compatibility',
-            recovery: 'recovery.html#echo-mini-512',
-            themes: 'themes.html?player=echo-mini#gallery',
+          "id": "echo-mini",
+          "slug": "echo-mini",
+          "name": "Snowsky ECHO MINI",
+          "shortName": "ECHO MINI",
+          "galleryName": "ECHO MINI",
+          "subtitle": "512 MB SD NAND & 8 GB eMMC models",
+          "aliases": ["echo-mini", "mini", "echo-mini-512", "echo-mini-8gb", "gnrm512", "gnrm8gb"],
+          "defaultTarget": "echo-mini-512",
+          "targets": ["echo-mini-512", "echo-mini-8gb"],
+          "screen": {
+            "width": 320,
+            "height": 170,
+            "label": "320 × 170"
           },
+          "dac": "Dual CS43131 · 3.5 mm SE & 4.4 mm balanced",
+          "controls": "Five front buttons and Power",
+          "status": "preview-ready",
+          "releaseTrack": "alpha",
+          "routes": {
+            "install": "install.html#echo-mini-512",
+            "docs": "docs.html?player=echo-mini",
+            "hardware": "hardware.html?player=echo-mini#compatibility",
+            "recovery": "recovery.html#echo-mini-512",
+            "themes": "themes.html?player=echo-mini#gallery"
+          },
+          "media": {
+            "hero": "assets/screens/echo-mini/now-playing-spectrum.png",
+            "width": 320,
+            "height": 170,
+            "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO MINI"
+          },
+          "shop": {
+            "url": "https://www.amazon.com/dp/B0FCRML8L5?tag=gnarlyr-20",
+            "label": "Shop ECHO MINI on Amazon"
+          },
+          "stockReturnRoute": "install.html#echo-mini-512"
         },
         {
-          id: 'fosi-neo',
-          slug: 'fosi-dap-neo',
-          name: 'Fosi Audio DAP Neo',
-          shortName: 'DAP Neo',
-          aliases: ['fosi-neo', 'fosi_neo', 'neo', 'dap-neo', 'fosi-dap-neo'],
-          defaultTarget: 'fosi-neo',
-          targets: ['fosi-neo'],
-          screen: { width: 320, height: 240, label: '320 × 240' },
-          routes: {
-            install: 'install.html#fosi-neo',
-            docs: 'docs.html?player=fosi-neo',
-            hardware: 'hardware.html?player=fosi-neo#fosi-neo-hardware',
-            recovery: 'recovery.html#fosi-neo',
-            themes: 'themes.html?player=fosi-neo#gallery',
+          "id": "fosi-neo",
+          "slug": "fosi-dap-neo",
+          "name": "Fosi Audio DAP Neo",
+          "shortName": "DAP Neo",
+          "galleryName": "Fosi Audio DAP Neo",
+          "subtitle": "Front rotary wheel + side Vol+/− · 3.5 mm SE",
+          "aliases": ["fosi-neo", "fosi_neo", "neo", "dap-neo", "fosi-dap-neo", "gnrneo"],
+          "defaultTarget": "fosi-neo",
+          "targets": ["fosi-neo"],
+          "screen": {
+            "width": 320,
+            "height": 240,
+            "label": "320 × 240"
           },
-        },
+          "dac": "Single CS43198 · 3.5 mm SE only",
+          "controls": "Front rotary wheel, center button, side volume and Power buttons, and inline remotes",
+          "status": "preview-ready",
+          "releaseTrack": "alpha",
+          "routes": {
+            "install": "install.html#fosi-neo",
+            "docs": "docs.html?player=fosi-neo",
+            "hardware": "hardware.html?player=fosi-neo#fosi-neo-hardware",
+            "recovery": "recovery.html#fosi-neo",
+            "themes": "themes.html?player=fosi-neo#gallery"
+          },
+          "media": {
+            "hero": "assets/screens/fosi-neo/now-playing-spectrum.png",
+            "width": 320,
+            "height": 240,
+            "alt": "Now Playing with the spectrum visualizer on Fosi Audio DAP Neo"
+          },
+          "shop": {
+            "url": "https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20",
+            "label": "Shop DAP Neo on Amazon"
+          },
+          "stockReturnRoute": "install.html#fosi-neo-return-to-stock"
+        }
       ],
-      targets: {
-        echo: {
-          id: 'echo',
-          player: 'echo',
-          name: 'Snowsky ECHO',
-          shortName: 'ECHO',
-          aliases: ['echo', 'gnrecho'],
-          primaryAsset: 'ECHOECHO.img',
-          stockInstallFile: 'ECHOECHO.img',
-          checksumFile: 'SHA256SUMS',
-          assetPatterns: ['^ECHOECHO\\.img$', '^GNRECHO\\.IMG$', '^GNARLYR\\.IMG$'],
-          stockAssetPatterns: ['^ECHOECHO\\.img$'],
-          releases: {
-            stable: {
-              tag: 'v1.0.0',
-              channel: 'stable',
-              assetName: 'ECHOECHO.img',
-              stockInstallAssetName: 'ECHOECHO.img',
-              checksumName: 'SHA256SUMS',
-              sha256: null,
+      "targets": {
+        "echo": {
+          "id": "echo",
+          "player": "echo",
+          "name": "Snowsky ECHO",
+          "shortName": "ECHO",
+          "aliases": ["echo", "gnrecho"],
+          "storage": "4 GB or 8 GB eMMC",
+          "volumeLabel": "Gnarlyr",
+          "stockVolumeLabel": "ECHO",
+          "updateFiles": ["ECHOECHO.img", "GNARLYR.IMG", "GNRECHO.IMG"],
+          "primaryAsset": "ECHOECHO.img",
+          "stockInstallFile": "ECHOECHO.img",
+          "stockInstallVerified": true,
+          "checksumFile": "SHA256SUMS",
+          "assetPatterns": [
+            "^ECHOECHO\\.img$",
+            "^GNRECHO\\.IMG$",
+            "^GNARLYR\\.IMG$"
+          ],
+          "stockAssetPatterns": [
+            "^ECHOECHO\\.img$"
+          ],
+          "releases": {
+            "stable": {
+              "tag": "v1.0.0",
+              "channel": "stable",
+              "assetName": "ECHOECHO.img",
+              "stockInstallAssetName": "ECHOECHO.img",
+              "checksumName": "SHA256SUMS",
+              "sha256": "458473206f95d5fe421d074484f5b223923fe4b09b89e7246252ea072fe81637"
             },
-            prerelease: null,
+            "prerelease": null
           },
+          "upcoming": {
+            "targetVersion": "1.1.0-alpha.1",
+            "channel": "alpha",
+            "label": "Early Preview",
+            "summary": "Build from source now. Downloads appear here when published."
+          }
         },
-        'echo-mini-512': {
-          id: 'echo-mini-512',
-          player: 'echo-mini',
-          name: 'Snowsky ECHO MINI (512 MB)',
-          shortName: 'ECHO MINI 512 MB',
-          aliases: ['echo-mini-512', 'gnrm512', 'miniv898'],
-          primaryAsset: 'GNRM512.IMG',
-          stockInstallFile: 'MINIV898.IMG',
-          checksumFile: 'SHA256SUMS',
-          assetPatterns: ['^GNRM512\\.IMG$', '^GNRECHOMINI[-_]?512\\.IMG$', '^GNRECHOMINI\\.IMG$'],
-          stockAssetPatterns: ['^MINIV898\\.IMG$'],
-          releases: { stable: null, prerelease: null },
+        "echo-mini-512": {
+          "id": "echo-mini-512",
+          "player": "echo-mini",
+          "name": "Snowsky ECHO MINI (512 MB)",
+          "shortName": "ECHO MINI 512 MB",
+          "aliases": ["echo-mini-512", "gnrm512", "miniv898"],
+          "storage": "512 MB SD NAND",
+          "volumeLabel": "GNR MINI512",
+          "stockVolumeLabel": "ECHO MINI",
+          "updateFiles": ["GNRM512.IMG", "GNRECHOMINI-512.IMG", "GNRECHOMINI.IMG"],
+          "primaryAsset": "GNRM512.IMG",
+          "stockInstallFile": "MINIV898.IMG",
+          "stockInstallVerified": true,
+          "checksumFile": "SHA256SUMS",
+          "assetPatterns": [
+            "^GNRM512\\.IMG$",
+            "^GNRECHOMINI[-_]?512\\.IMG$",
+            "^GNRECHOMINI\\.IMG$"
+          ],
+          "stockAssetPatterns": [
+            "^MINIV898\\.IMG$"
+          ],
+          "releases": {
+            "stable": null,
+            "prerelease": null
+          },
+          "upcoming": {
+            "targetVersion": "1.1.0-alpha.1",
+            "channel": "alpha",
+            "label": "Early Preview",
+            "summary": "Build from source now. Downloads appear here when published."
+          }
         },
-        'echo-mini-8gb': {
-          id: 'echo-mini-8gb',
-          player: 'echo-mini',
-          name: 'Snowsky ECHO MINI (8 GB)',
-          shortName: 'ECHO MINI 8 GB',
-          aliases: ['echo-mini-8gb', 'gnrm8gb'],
-          primaryAsset: 'GNRM8GB.IMG',
-          stockInstallFile: null,
-          stockInstallVerified: false,
-          checksumFile: 'SHA256SUMS',
-          assetPatterns: ['^GNRM8GB\\.IMG$', '^GNRECHOMINI[-_]?8GB\\.IMG$'],
-          stockAssetPatterns: [],
-          releases: { stable: null, prerelease: null },
+        "echo-mini-8gb": {
+          "id": "echo-mini-8gb",
+          "player": "echo-mini",
+          "name": "Snowsky ECHO MINI (8 GB)",
+          "shortName": "ECHO MINI 8 GB",
+          "aliases": ["echo-mini-8gb", "gnrm8gb"],
+          "storage": "8 GB eMMC",
+          "volumeLabel": "GNR MINI8G",
+          "stockVolumeLabel": "ECHO MINI",
+          "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
+          "primaryAsset": "GNRM8GB.IMG",
+          "stockInstallFile": null,
+          "stockInstallVerified": false,
+          "checksumFile": "SHA256SUMS",
+          "assetPatterns": [
+            "^GNRM8GB\\.IMG$",
+            "^GNRECHOMINI[-_]?8GB\\.IMG$"
+          ],
+          "stockAssetPatterns": [],
+          "releases": {
+            "stable": null,
+            "prerelease": null
+          },
+          "upcoming": {
+            "targetVersion": "1.1.0-alpha.1",
+            "channel": "alpha",
+            "label": "Early Preview",
+            "summary": "Build from source now. Downloads appear here when published."
+          }
         },
-        'fosi-neo': {
-          id: 'fosi-neo',
-          player: 'fosi-neo',
-          name: 'Fosi Audio DAP Neo',
-          shortName: 'DAP Neo',
-          aliases: ['fosi-neo', 'fosi_neo', 'neo', 'dap-neo', 'fosi-dap-neo', 'gnrneo', 'dp3_v898'],
-          primaryAsset: 'GNRNEO.IMG',
-          stockInstallFile: 'DP3_V898.IMG',
-          checksumFile: 'SHA256SUMS',
-          assetPatterns: ['^GNRNEO\\.IMG$'],
-          stockAssetPatterns: ['^DP3_V898\\.IMG$'],
-          releases: { stable: null, prerelease: null },
-        },
-      },
+        "fosi-neo": {
+          "id": "fosi-neo",
+          "player": "fosi-neo",
+          "name": "Fosi Audio DAP Neo",
+          "shortName": "DAP Neo",
+          "aliases": ["fosi-neo", "fosi_neo", "neo", "dap-neo", "fosi-dap-neo", "gnrneo", "dp3_v898"],
+          "storage": "Internal eMMC",
+          "volumeLabel": "GNR NEO",
+          "stockVolumeLabel": "DAP Sys",
+          "updateFiles": ["GNRNEO.IMG"],
+          "primaryAsset": "GNRNEO.IMG",
+          "stockInstallFile": "DP3_V898.IMG",
+          "stockInstallVerified": false,
+          "checksumFile": "SHA256SUMS",
+          "assetPatterns": [
+            "^GNRNEO\\.IMG$"
+          ],
+          "stockAssetPatterns": [
+            "^DP3_V898\\.IMG$"
+          ],
+          "releases": {
+            "stable": null,
+            "prerelease": null
+          },
+          "upcoming": {
+            "targetVersion": "1.1.0-alpha.1",
+            "channel": "alpha",
+            "label": "Early Preview",
+            "summary": "Build from source now. Downloads appear here when published."
+          }
+        }
+      }
     };
 
     const PLAYERS_CONFIG = (typeof globalThis !== 'undefined' && globalThis.GNARLYR_PLAYERS_CONFIG)
@@ -761,6 +895,10 @@
       if (Array.isArray(el.children)) el.children.length = 0;
     }
 
+    function formatReleaseLabel(release) {
+      return `${release.tag} ${release.channel === 'stable' ? 'Stable' : 'Preview'}`;
+    }
+
     function renderReleaseBadgeRow(container, info) {
       if (!info || typeof document.createElement !== 'function') return;
       clearChildren(container);
@@ -769,14 +907,14 @@
           createEl('span', {
             class: `release-badge release-badge--${info.primary.channel}`,
             'data-release-channel': info.primary.channel,
-          }, `${info.primary.tag} · ${info.primary.channelLabel}`),
+          }, formatReleaseLabel(info.primary)),
         );
         if (info.preview) {
           container.append(
             createEl('span', {
               class: `release-badge release-badge--${info.preview.channel}`,
               'data-release-channel': info.preview.channel,
-            }, `Preview ${info.preview.tag}`),
+            }, formatReleaseLabel(info.preview)),
           );
         } else if (info.upcoming) {
           container.append(createEl('span', {
@@ -798,21 +936,14 @@
     function summarizePlayerRelease(playerId) {
       const profile = PLAYER_MAP.get(playerId);
       if (!profile) return '';
-      const infos = (profile.targets || []).map((id) => resolvedReleases[id]).filter(Boolean);
-      const available = infos.filter((info) => info.primary);
-      const upcoming = infos.find((info) => info.upcoming)?.upcoming;
-      if (!available.length) return upcoming?.label || 'Source build available';
-      const bestPrimary = available
-        .map((info) => info.primary)
-        .sort((a, b) => compareSemver(b.parsed || b.tag, a.parsed || a.tag))[0];
-      const bestPreview = available
-        .map((info) => info.preview)
-        .filter(Boolean)
-        .sort((a, b) => compareSemver(b.parsed || b.tag, a.parsed || a.tag))[0];
-      let summary = `Latest: ${bestPrimary.tag} (${bestPrimary.channelLabel})`;
-      if (bestPreview) summary += ` · ${bestPreview.tag} (${bestPreview.channelLabel})`;
-      else if (upcoming) summary += ` · ${upcoming.label}`;
-      return summary;
+      const infos = (profile.targets || []).map((id) => resolvedReleases?.[id]).filter(Boolean);
+      const releases = infos.flatMap(info => [info.primary, info.preview]).filter(Boolean);
+      releases.sort((a, b) => compareSemver(b.parsed || b.tag, a.parsed || a.tag));
+      const stable = releases.find(release => release.channel === 'stable');
+      const preview = releases.find(release => release.channel !== 'stable');
+      const upcoming = infos.find(info => info.upcoming)?.upcoming;
+      const labels = [stable && formatReleaseLabel(stable), preview ? formatReleaseLabel(preview) : upcoming?.label];
+      return labels.filter(Boolean).join(' · ') || 'Source build';
     }
 
     function appendTrackActionLinks(actions, updateRec, firstRec) {
@@ -918,8 +1049,13 @@
         box.hidden = !upcoming;
         clearChildren(box);
         if (upcoming) {
+          const head = createEl('div', { class: 'release-card-head' });
+          head.append(
+            createEl('span', { class: 'release-badge release-badge--upcoming' }, upcoming.label),
+            createEl('h3', {}, `${targetConfig.shortName} preview`),
+          );
           box.append(
-            createEl('h3', {}, `${targetConfig.shortName} · ${upcoming.label}`),
+            head,
             createEl('p', {}, upcoming.summary),
             createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build from source →'),
           );
@@ -935,8 +1071,8 @@
         ? `${updatePreview.tag} / ${firstPreview.tag}`
         : anchor.tag;
       head.append(
-        createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, anchor.channelLabel),
-        createEl('h3', {}, `Preview ${titleTag} for ${targetConfig.shortName}`),
+        createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, formatReleaseLabel(anchor)),
+        createEl('h3', {}, `Gnarlyr ${titleTag} for ${targetConfig.shortName}`),
       );
 
       let copyText;
@@ -944,24 +1080,24 @@
         copyText = describeSplitChecksums(
           firstPreview,
           updatePreview,
-          `Pre-release test builds (${firstPreview.assetName} from ${firstPreview.tag} for first install; ${updatePreview.assetName} from ${updatePreview.tag} for updates).`,
+          `Preview builds: ${firstPreview.assetName} (${firstPreview.tag}) for first install and ${updatePreview.assetName} (${updatePreview.tag}) for updates.`,
         );
       } else if (updatePreview && firstPreview && !sameAsset) {
         const hasSharedChecksum = Boolean(
           updatePreview.checksumUrl && firstPreview.checksumUrl && updatePreview.checksumShared && firstPreview.checksumShared,
         );
-        const prefix = `Pre-release test build (${firstPreview.assetName} for first install; ${updatePreview.assetName} for updates).`;
+        const prefix = `Preview build: ${firstPreview.assetName} for first install and ${updatePreview.assetName} for updates.`;
         copyText = hasSharedChecksum
           ? `${prefix} Verify both against ${updatePreview.checksumName || 'SHA256SUMS'} before copying to internal storage.`
           : describeSplitChecksums(firstPreview, updatePreview, prefix);
       } else if (!updatePreview && firstPreview) {
         copyText = firstPreview.checksumUrl
-          ? `Pre-release first-install build (${firstPreview.assetName}). Verify against ${firstPreview.checksumName} before copying to internal storage.`
-          : `Pre-release first-install build (${firstPreview.assetName}).`;
+          ? `Preview build for first install: ${firstPreview.assetName}. Check it against ${firstPreview.checksumName} before copying.`
+          : `Preview build for first install: ${firstPreview.assetName}.`;
       } else {
         copyText = updatePreview.checksumUrl
-          ? `Pre-release test build (${updatePreview.assetName}). Verify against ${updatePreview.checksumName} before copying to internal storage.`
-          : `Pre-release test build (${updatePreview.assetName}).`;
+          ? `Preview build: ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
+          : `Preview build: ${updatePreview.assetName}.`;
       }
       const copy = createEl('p', {}, copyText);
       const actions = createEl('div', { class: 'download-actions' });
@@ -969,12 +1105,12 @@
       const meta = createEl('div', { class: 'download-meta' });
       if (updatePreview && firstPreview && !sameRelease) {
         meta.append(
-          createEl('a', { class: 'text-link', href: firstPreview.releaseUrl }, `Preview ${firstPreview.tag} release notes ↗`),
-          createEl('a', { class: 'text-link', href: updatePreview.releaseUrl }, `Preview ${updatePreview.tag} release notes ↗`),
+          createEl('a', { class: 'text-link', href: firstPreview.releaseUrl }, `${formatReleaseLabel(firstPreview)} release notes ↗`),
+          createEl('a', { class: 'text-link', href: updatePreview.releaseUrl }, `${formatReleaseLabel(updatePreview)} release notes ↗`),
         );
       } else {
         meta.append(
-          createEl('a', { class: 'text-link', href: anchor.releaseUrl }, `Preview ${anchor.tag} release notes ↗`),
+          createEl('a', { class: 'text-link', href: anchor.releaseUrl }, `${formatReleaseLabel(anchor)} release notes ↗`),
         );
       }
       meta.append(createEl('a', { class: 'text-link', href: releasesBaseUrl() }, 'All GitHub Releases ↗'));
@@ -999,14 +1135,14 @@
 
         const badgeSlot = box.querySelector('[data-release-badge-slot]');
         if (badgeSlot) {
-          badgeSlot.textContent = anchor.channelLabel;
+          badgeSlot.textContent = formatReleaseLabel(anchor);
           badgeSlot.className = `release-badge release-badge--${anchor.channel}`;
         }
         const heading = box.querySelector('[data-release-heading]');
         if (heading) {
           heading.textContent = updateRec && firstRec && !sameRelease
-            ? `Download Firmware ${updateRec.tag} / ${firstRec.tag} directly`
-            : `Download Firmware ${anchor.tag} directly`;
+            ? `Gnarlyr ${updateRec.tag} / ${firstRec.tag}`
+            : `Gnarlyr ${anchor.tag}`;
         }
 
         if (typeof box.querySelectorAll === 'function') {
@@ -1172,11 +1308,10 @@
             }
           } else {
             copyEl.append(
-              createEl('span', {}, 'This release provides '),
               createEl('code', {}, updateRec.assetName),
-              createEl('span', {}, ' to update an ECHO already running Gnarlyr (no stock-install image is included in this release; first install from stock FiiO firmware requires a release containing '),
+              createEl('span', {}, ' updates a player already running Gnarlyr. For a first install, use a release with '),
               createEl('code', {}, expectedStockFile),
-              createEl('span', {}, ').'),
+              createEl('span', {}, '.'),
             );
             if (updateRec.checksumUrl) {
               copyEl.append(
@@ -1230,7 +1365,7 @@
           ? `${updateRec.tag} / ${firstRec.tag}`
           : anchor.tag;
         head.append(
-          createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, anchor.channelLabel),
+          createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, formatReleaseLabel(anchor)),
           createEl('h3', {}, `Download ${targetConfig.shortName} ${headingTag}`),
         );
         const targetVolume = targetConfig.volumeLabel || 'internal storage';
@@ -1257,7 +1392,7 @@
             intro += ` Verify ${firstRec.assetName} against ${firstRec.checksumName} before copying.`;
           }
         } else if (updateRec && !firstRec && targetConfig.stockInstallFile && targetConfig.stockInstallFile.toLowerCase() !== updateRec.assetName.toLowerCase()) {
-          intro = `Update-only image (${updateRec.assetName}) for a player already running Gnarlyr. First install from stock firmware requires a release containing ${targetConfig.stockInstallFile}.`;
+          intro = `${updateRec.assetName} updates a player already running Gnarlyr. For a first install, use a release with ${targetConfig.stockInstallFile}.`;
           if (updateRec.checksumUrl) {
             intro += ` Verify ${updateRec.assetName} against ${updateRec.checksumName} before copying to ${targetVolume}.`;
           }
@@ -1296,7 +1431,7 @@
         const copy = createEl(
           'p',
           {},
-          upcoming?.summary || `No prebuilt release published yet for ${targetConfig.shortName}. Check GitHub Releases or build from source.`,
+          upcoming?.summary || 'Build from source now. Downloads appear here when published.',
         );
         const meta = createEl('div', { class: 'download-meta' });
         meta.append(
@@ -1529,7 +1664,7 @@
         const info = resolvedReleases[targetId];
         if (!info) continue;
         const nextText = info.primary
-          ? `${info.primary.tag} · ${info.primary.channelLabel}`
+          ? formatReleaseLabel(info.primary)
           : (info.upcoming?.label || 'Source build');
         const nextChannel = info.primary ? info.primary.channel : 'upcoming';
         if (el.textContent !== nextText) el.textContent = nextText;
@@ -1664,6 +1799,9 @@
         if (cached) {
           resolvedReleases = resolveAllReleases(cached, { includeManifestFallback: false });
           renderReleases();
+          document.dispatchEvent(new CustomEvent('gnarlyr:releases-updated', {
+            detail: { releases: resolvedReleases, source: 'cache' },
+          }));
           return resolvedReleases;
         }
       }
@@ -1795,13 +1933,18 @@
 
     const funnelPages = new Set(['index.html', 'firmware.html', 'install.html', 'comparison.html',
       'docs.html', 'hardware.html', 'recovery.html']);
-    const [, routeSlug, routePage = ''] = (location.pathname || '').split('/');
-    const scopedRoute = [...PLAYER_MAP.values()].some(profile => profile.slug === routeSlug)
-      && (routePage === '' || funnelPages.has(routePage));
+    const pathParts = (location.pathname || '').split('/');
+    const [, routeSlug, routePage = '', ...routeRest] = pathParts;
+    const isFunnelPage = page => !page || page === 'players.html' || funnelPages.has(page);
+    const scopedRoute = !routeRest.length && isFunnelPage(routePage)
+      && [...PLAYER_MAP.values()].some(profile => profile.slug === routeSlug);
+    const onFunnelPage = location.protocol === 'file:' ? isFunnelPage(pathParts.at(-1))
+      : scopedRoute || (!routePage && !routeRest.length && isFunnelPage(routeSlug));
 
     const funnelLinks = [];
     let funnelBadge;
     function injectPlayerFunnel() {
+      if (!onFunnelPage || (document.documentElement.lang || '').toLowerCase() !== 'en') return;
       const header = document.querySelector('header.header');
       if (!header) return;
       const bar = createEl('div', {
@@ -1825,6 +1968,13 @@
     }
 
     const playerFunnel = injectPlayerFunnel();
+
+    function updateFunnelBadge() {
+      if (!funnelBadge) return;
+      const label = summarizePlayerRelease(activePlayer);
+      if (funnelBadge.textContent !== label) funnelBadge.textContent = label;
+    }
+    if (playerFunnel) document.addEventListener('gnarlyr:releases-updated', updateFunnelBadge);
 
     function navigatePlayerRoute(profile) {
       if (!scopedRoute || !profile || routeSlug === profile.slug) return;
@@ -1889,6 +2039,7 @@
       return rawHref;
     }
     const playerFieldSlots = [...document.querySelectorAll('[data-player-field]')];
+    const playerShopLinks = [...document.querySelectorAll('[data-player-shop]')];
     const playerPickerLinks = modelGuides.length ? [...document.querySelectorAll('.player-picker a[href^="#"]')] : [];
     const guideChoices = playerGuide ? [...playerGuide.querySelectorAll('[data-guide-player]')] : [];
     const guideDefaultModel = guideChoices[0]?.dataset.guidePlayer || DEFAULT_PLAYER;
@@ -2004,11 +2155,7 @@
 
       const profile = PLAYER_MAP.get(activePlayer);
       if (profile) {
-        if (funnelBadge) {
-          const badge = profile.releaseBadge || '';
-          if (funnelBadge.textContent !== badge) funnelBadge.textContent = badge;
-          funnelBadge.hidden = !badge;
-        }
+        updateFunnelBadge();
         for (const { link, page } of funnelLinks) {
           const hash = page === 'install.html' ? `#${activeTarget}` : '';
           const href = /^https?:$/i.test(location.protocol || '')
@@ -2018,7 +2165,7 @@
         }
         for (const link of playerRouteLinks) {
           const routeKey = link.dataset.playerRoute;
-          let href = profile.routes?.[routeKey];
+          let href = routeKey === 'stock-return' ? profile.stockReturnRoute : profile.routes?.[routeKey];
           if ((routeKey === 'install' || routeKey === 'recovery') && activeTarget) {
             href = `${routeKey}.html#${activeTarget}`;
           }
@@ -2027,7 +2174,20 @@
         }
         for (const slot of playerFieldSlots) {
           const value = resolvePlayerField(profile, slot.dataset.playerField);
-          if (value !== null && slot.textContent !== value) slot.textContent = value;
+          if (value === null) continue;
+          const attribute = slot.dataset.playerFieldAttr;
+          if (attribute) {
+            const next = attribute === 'src' || attribute === 'href' ? resolveSiteHref(value, slot) : value;
+            if (slot.getAttribute(attribute) !== next) slot.setAttribute(attribute, next);
+          } else if (slot.textContent !== value) {
+            slot.textContent = value;
+          }
+        }
+        if (profile.shop) {
+          for (const link of playerShopLinks) {
+            if (link.getAttribute('href') !== profile.shop.url) link.setAttribute('href', profile.shop.url);
+            if (link.textContent !== profile.shop.label) link.textContent = profile.shop.label;
+          }
         }
       }
 
@@ -2049,6 +2209,7 @@
         document.dispatchEvent(new CustomEvent('gnarlyr:player-change', { detail }));
         document.dispatchEvent(new CustomEvent('gnarlyr:playerchange', { detail }));
       }
+      if (options.navigate) navigatePlayerRoute(PLAYER_MAP.get(activePlayer));
       return activePlayer;
     }
 
@@ -2135,8 +2296,8 @@
             target: control.dataset.playerTarget || undefined,
             persist: true,
             updateUrl: !changesRoute && !isHome && !switcher.hasAttribute('data-player-no-url'),
+            navigate: changesRoute,
           });
-          if (changesRoute) navigatePlayerRoute(PLAYER_MAP.get(choice));
         });
         control.addEventListener('keydown', (event) => {
           let next = -1;
@@ -2190,9 +2351,11 @@
       notify: false,
     });
 
-    const cachedReleases = hasReleaseSlots ? readSessionCache(RELEASES_CACHE_KEY) : null;
+    const needsReleases = hasReleaseSlots || playerFunnel;
+    const cachedReleases = needsReleases ? readSessionCache(RELEASES_CACHE_KEY) : null;
     resolvedReleases = resolveAllReleases(cachedReleases || []);
-    if (hasReleaseSlots) {
+    updateFunnelBadge();
+    if (needsReleases) {
       renderReleases();
       if (!cachedReleases && typeof fetch === 'function' && /^https?:$/i.test(location.protocol || '')) {
         refreshReleases({ force: true });
@@ -2391,9 +2554,19 @@
       const entries = Array.from(document.querySelectorAll('[data-changelog-kind]'));
       const tocItems = Array.from(document.querySelectorAll('[data-changelog-toc]'));
       const status = document.querySelector('[data-changelog-status]');
+      const earlierBetas = document.getElementById('earlier-betas');
+      const earlierLink = document.querySelector('a[href="#earlier-betas"]');
+      const earlierEntries = earlierBetas ? [...earlierBetas.querySelectorAll('[data-changelog-kind]')] : [];
       const valid = new Set(buttons.map((button) => button.dataset.changelogFilter));
-      const applyFilter = (kind, syncUrl) => {
-        const active = valid.has(kind) ? kind : 'all';
+      let active;
+      const kindAtHash = () => {
+        if (!location.hash) return null;
+        let id;
+        try { id = decodeURIComponent(location.hash.slice(1)); } catch { return null; }
+        return document.getElementById(id)?.closest('[data-changelog-kind]')?.dataset.changelogKind;
+      };
+      const applyFilter = (kind, clearHiddenHash = false) => {
+        active = valid.has(kind) ? kind : 'all';
         let shown = 0;
         entries.forEach((entry) => {
           const visible = active === 'all' || entry.dataset.changelogKind === active;
@@ -2403,6 +2576,8 @@
         tocItems.forEach((item) => {
           item.hidden = active !== 'all' && item.dataset.changelogToc !== active;
         });
+        if (earlierBetas) earlierBetas.hidden = !earlierEntries.some(entry => !entry.hidden);
+        if (earlierLink && earlierBetas) (earlierLink.closest('li') || earlierLink).hidden = earlierBetas.hidden;
         buttons.forEach((button) => {
           button.setAttribute('aria-pressed', button.dataset.changelogFilter === active ? 'true' : 'false');
         });
@@ -2410,27 +2585,26 @@
           const label = active === 'firmware' ? 'firmware' : active === 'companion' ? 'Companion' : 'total';
           status.textContent = `${shown} ${label} releases`;
         }
-        if (syncUrl && history.replaceState) {
+        if (history.replaceState) {
           const url = new URL(location.href);
           if (active === 'all') url.searchParams.delete('product');
           else url.searchParams.set('product', active);
-          history.replaceState(null, '', url);
+          const hashKind = clearHiddenHash && kindAtHash();
+          if (hashKind && active !== 'all' && hashKind !== active) url.hash = '';
+          if (url.href !== location.href) history.replaceState(history.state, '', url);
         }
       };
       buttons.forEach((button) => {
         button.addEventListener('click', () => applyFilter(button.dataset.changelogFilter, true));
       });
-      const initial = new URLSearchParams(location.search).get('product') || 'all';
-      applyFilter(initial, false);
       const revealHash = () => {
-        if (!location.hash) return;
-        let id;
-        try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
-        const target = document.getElementById(id);
-        if (target && target.hidden) applyFilter('all', false);
+        const kind = kindAtHash();
+        if (kind && active !== 'all' && kind !== active) applyFilter(kind);
       };
+      const initial = new URLSearchParams(location.search).get('product') || 'all';
+      const hashKind = kindAtHash();
+      applyFilter(initial !== 'all' && hashKind ? hashKind : initial);
       window.addEventListener('hashchange', revealHash);
-      revealHash();
     }
 
     revealLinkedHelp();

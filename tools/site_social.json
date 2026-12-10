@@ -17,8 +17,8 @@
     {"page":"brand.html","name":"brand","title":["{firmware_name} brand kit"],"artwork":"assets/brand/{firmware_id_lower}-banner-wide.png","image_alt":"{firmware_name} Firmware + Companion wordmark beside a neon sunset and audio meters"}
   ],
   "playerCards": [
-    {"name":"player-echo","label":"Stable and early preview","title":["{firmware_name} for","Snowsky ECHO"],"description":["Explore Gnarlyr firmware, setup,","and controls for the full-size ECHO."],"image":"assets/screens/now-playing-spectrum.png"},
-    {"name":"player-echo-mini","label":"Early preview","title":["{firmware_name} for","ECHO MINI"],"description":["Explore Gnarlyr firmware and setup","for 512 MB and 8 GB players."],"image":"assets/screens/echo-mini/now-playing-spectrum.png"},
-    {"name":"player-fosi-dap-neo","label":"Early preview","title":["{firmware_name} for","Fosi DAP Neo"],"description":["Explore Gnarlyr firmware and setup","for the Fosi Audio DAP Neo."],"image":"assets/screens/fosi-neo/now-playing-spectrum.png"}
+    {"name":"player-echo","label":"Open-source firmware","title":["{firmware_name} for","Snowsky ECHO"],"description":["Flip through album covers, build mixtapes,","and tune your headphones."],"image":"assets/screens/now-playing-spectrum.png"},
+    {"name":"player-echo-mini","title_size":55,"label":"Open-source firmware","title":["{firmware_name} for","Snowsky ECHO MINI"],"description":["Browse albums and edit Up Next on","512 MB and 8 GB players."],"image":"assets/screens/echo-mini/now-playing-spectrum.png"},
+    {"name":"player-fosi-dap-neo","label":"Open-source firmware","title":["{firmware_name} for","Fosi Audio DAP Neo"],"description":["Browse albums with the rotary wheel,","build mixtapes, and tune your headphones."],"image":"assets/screens/fosi-neo/now-playing-spectrum.png"}
   ]
 }

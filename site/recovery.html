@@ -40,12 +40,12 @@
 <div class="page-intro wrap" id="choose-player">
   <nav class="doc-breadcrumb" aria-label="Breadcrumb"><a href="docs.html">Docs</a><span aria-hidden="true">/</span><span>Recovery</span></nav>
   <h1 class="page-title">Player recovery</h1>
-  <p>Choose your player to find the recovery instructions and firmware for your model. <a href="players.html">Compare player models →</a></p>
+  <p>Pick your player. <a href="players.html">Compare models →</a></p>
   <nav class="guide-links player-picker" aria-label="Choose your player">
     <a class="guide-link" href="#echo"><strong>ECHO →</strong><span>Full-size player · 4 GB or 8 GB eMMC</span></a>
     <a class="guide-link" href="#echo-mini-512"><strong>ECHO MINI (512 MB) →</strong><span>512 MB SD NAND</span></a>
     <a class="guide-link" href="#echo-mini-8gb"><strong>ECHO MINI (8 GB) →</strong><span>8 GB eMMC</span></a>
-    <a class="guide-link" href="#fosi-neo"><strong>Fosi Audio DAP Neo →</strong><span>Internal eMMC (DAP Sys → GNR NEO) · stock return &amp; support</span></a>
+    <a class="guide-link" href="#fosi-neo"><strong>Fosi Audio DAP Neo →</strong><span>Internal eMMC · stock return &amp; support</span></a>
   </nav>
 </div>
 <section class="doc-layout wrap model-guide" id="echo" aria-labelledby="prepare-title" tabindex="-1">
@@ -53,9 +53,8 @@
 <div>
 <section class="doc-section" id="prepare" aria-labelledby="prepare-title">
   <p class="eyebrow">Snowsky ECHO · macOS, Linux, and Windows</p>
-  <h2 id="prepare-title">Recover a full-size SNOWSKY ECHO</h2>
-  <p class="intro">Use this guide when a full-size ECHO will not turn on or show up as a USB drive. It uses maskrom, an emergency mode built into the ECHO’s chip that lets your computer write firmware directly over USB. If your ECHO still starts normally, <a href="install.html#echo">copy the firmware file over USB instead</a>.</p>
-  <p>If you prefer a guided app, <a href="companion.html#recovery">Gnarlyr Companion</a> walks through recovery using the same patched tool. Pick your operating system tab once below and every command block in this guide will switch to match.</p>
+  <h2 id="prepare-title">Recover a Snowsky ECHO</h2>
+  <p class="intro">Use this when an ECHO won’t start or mount as a drive. If it still boots, <a href="install.html#echo">copy firmware over USB instead</a>. Prefer an app? <a href="companion.html#recovery">Gnarlyr Companion</a> walks you through recovery. Pick your OS once; every command updates.</p>
   <h3>Before you start</h3>
   <p>Your ECHO keeps two copies of its firmware: a main copy in Slot 1 and a backup copy in Slot 2. This guide backs up both slots first, then writes and verifies Slot 2 before touching Slot 1.</p>
   <ul class="detail-list">
@@ -405,11 +404,11 @@ rkdeveloptool rd</span></code></pre>
 <section class="doc-section" id="stock" aria-labelledby="stock-title">
   <h2 id="stock-title">Option B: Restore FiiO’s firmware (V3.0.0 or V2.0.0)</h2>
   <p class="intro">Write FiiO’s full official ECHO image into Slot 2, verify it, then write and verify Slot 1. Use this route instead of Option A.</p>
-  <p>Download and unzip FiiO’s official firmware for the full-size Snowsky ECHO. FiiO’s download page lists <strong>V3.0.0</strong> first; both V3.0.0 and V2.0.0 work in Slot 2 (<code>81920</code>) and Slot 1 (<code>0</code>). If your ECHO still starts Gnarlyr, <a href="install.html#return-to-stock">the one-file USB copy route</a> is much faster.</p>
+  <p>Download and unzip FiiO’s official firmware for the full-size Snowsky ECHO. Either <strong>V3.0.0</strong> or <strong>V2.0.0</strong> works. If your ECHO still starts Gnarlyr, <a href="install.html#return-to-stock">the one-file USB copy route</a> is much faster.</p>
   <table class="data-table">
     <thead><tr><th scope="col">FiiO release</th><th scope="col">Download and file</th><th scope="col">Exact size</th><th scope="col">Blocks to read back</th><th scope="col">SHA-256 fingerprint</th></tr></thead>
     <tbody>
-      <tr><th scope="row">FiiO V3.0.0 (current)</th><td><a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip">ECHO V3.0.0.zip ↗</a> · <code>ECHOV300.IMG</code></td><td><code>38,797,316</code> bytes</td><td><code>75777</code></td><td><code>823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0</code></td></tr>
+      <tr><th scope="row">FiiO V3.0.0</th><td><a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip">ECHO V3.0.0.zip ↗</a> · <code>ECHOV300.IMG</code></td><td><code>38,797,316</code> bytes</td><td><code>75777</code></td><td><code>823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0</code></td></tr>
       <tr><th scope="row">FiiO V2.0.0</th><td><a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip">ECHO V2.0.0.zip ↗</a> · <code>ECHOV200.IMG</code></td><td><code>39,845,892</code> bytes</td><td><code>77825</code></td><td><code>c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57</code></td></tr>
     </tbody>
   </table>
@@ -750,20 +749,20 @@ rkdeveloptool rd</span></code></pre>
   <p class="intro">Fix any error before writing the next slot or restarting the player.</p>
   <ul class="detail-list">
     <li><strong><code>ld</code> shows nothing:</strong> repeat the RST and button-hold sequence with a data cable plugged straight into your computer. On Windows, make sure <code>USB\VID_2207&amp;PID_262D</code> is bound to WinUSB in Zadig. On Linux, retry with <code>sudo</code> or install the udev rule above.</li>
-    <li><strong><code>ld</code> says <code>Loader</code> instead of <code>Maskrom</code>:</strong> you are running an unpatched version of <code>rkdeveloptool</code>. Rebuild it using <code>tools/recovery/patch_rkdeveloptool.py</code>.</li>
+    <li><strong><code>ld</code> says <code>Loader</code> instead of <code>Maskrom</code>:</strong> you are running an unpatched version of <code>rkdeveloptool</code>. Rebuild it with the <a href="build.html#recovery-tools">recovery tool build steps</a>.</li>
     <li><strong>Missing DLL error on Windows:</strong> add <code>C:\msys64\clang64\bin</code> to your <code>PATH</code> or run inside the MSYS2 CLANG64 terminal.</li>
     <li><strong>A command freezes for more than a minute:</strong> press Ctrl+C, unplug USB, press RST, enter recovery mode again, and start over from <code>ld</code>. On Linux, turn off USB autosuspend first.</li>
     <li><strong>A readback does not match:</strong> write that same slot again and check it again. Never run <code>rd</code> until both slots match.</li>
     <li><strong>A write fails twice the same way:</strong> switch to a different USB port, cable, or computer.</li>
   </ul>
-  <p>Stick to the commands on this page. Do not run <code>db</code>, <code>ul</code>, <code>ef</code>, <code>wlx</code>, or tools meant for other players: <code>db</code> fails on this chip and can lock up the USB connection until you press RST. Full technical notes live in <code>firmware/docs/device-install.md</code> and <code>firmware/docs/device-recovery.md</code>.</p>
+  <p>Stick to the commands on this page. Do not run <code>db</code>, <code>ul</code>, <code>ef</code>, <code>wlx</code>, or tools meant for other players: <code>db</code> fails on this chip and can lock up the USB connection until you press RST.</p>
   <div class="route-links"><a class="text-link" href="docs.html">Back to Docs →</a><a class="text-link" href="build.html#recovery-tools">Build the recovery tool →</a><a class="text-link" href="install.html#update">Ordinary USB updates →</a></div>
 </section>
 </div>
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-512" aria-labelledby="echo-mini-512-title" tabindex="-1">
   <h2 id="echo-mini-512-title">Recover an ECHO MINI (512 MB)</h2>
-  <p class="intro">Use firmware and recovery instructions for the 512 MB SD NAND model. If your player won’t start, give FiiO support the model and built-in storage size.</p>
+  <p class="intro">Use FiiO’s firmware for the 512 MB model. If it won’t start, contact FiiO support with your storage size.</p>
   <div class="route-links">
     <a class="text-link" href="https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154">FiiO firmware for ECHO MINI ↗</a>
     <a class="text-link" href="install.html#echo-mini-512">Installation guide →</a>
@@ -772,7 +771,7 @@ rkdeveloptool rd</span></code></pre>
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-8gb" aria-labelledby="echo-mini-8gb-title" tabindex="-1">
   <h2 id="echo-mini-8gb-title">Recover an ECHO MINI (8 GB)</h2>
-  <p class="intro">Use firmware and recovery instructions for the 8 GB eMMC model. If your player won’t start, give FiiO support the model and built-in storage size.</p>
+  <p class="intro">Use FiiO’s firmware for the 8 GB model. If it won’t start, contact FiiO support with your storage size.</p>
   <div class="route-links">
     <a class="text-link" href="https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154">FiiO firmware for ECHO MINI ↗</a>
     <a class="text-link" href="install.html#echo-mini-8gb">Installation guide →</a>
@@ -781,17 +780,17 @@ rkdeveloptool rd</span></code></pre>
 </section>
 <section class="doc-section wrap model-guide" id="fosi-neo" aria-labelledby="fosi-neo-title" tabindex="-1">
   <h2 id="fosi-neo-title">Recover or restore a Fosi Audio DAP Neo</h2>
-  <p class="intro">Download official stock firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and verify its size and SHA-256 before restoring.</p>
-  <p class="callout"><strong>Maintainer preview. Low-level recovery is unverified on DAP Neo hardware.</strong> Do not run <code>rkdeveloptool-echo</code> slot writes, loaders, or ECHO button sequences on a Fosi Audio DAP Neo (DAP Neo has no physical Menu or Back buttons on the chassis—only Front Rotary Wheel, Front Center, Side Vol+/−, and Side Power). Under Gnarlyr, <strong>Power + Side Vol+</strong> triggers Loader escape when connected to USB, for maintainers testing the board. If a DAP Neo will not boot or expose its internal drive, contact <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a>.</p>
+  <p class="intro">Get official firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and check its size and SHA-256 before restoring.</p>
+  <p class="callout"><strong>Do not run <code>rkdeveloptool-echo</code> or the ECHO commands on this page with a DAP Neo.</strong> If it won’t start or show its drive, contact <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a>. Power + Side Vol+ with USB connected enters loader mode.</p>
   <h3 id="fosi-neo-stock-return">Return a working DAP Neo to stock firmware</h3>
   <ol class="sequence">
-    <li><strong>Download and verify <code>DP3_V162.IMG</code>.</strong> Get the official firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and confirm its size (<code>13,631,492</code> bytes) and SHA-256 against the verified table below.</li>
+    <li><strong>Download and verify <code>DP3_V162.IMG</code>.</strong> Get the official firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and confirm its size (<code>13,631,492</code> bytes) and SHA-256 against the table below.</li>
     <li><strong>Copy to internal storage.</strong> In Connect to computer mode, copy <code>DP3_V162.IMG</code> to the top level of the <code>GNR NEO</code> internal drive and delete any pending <code>GNRNEO.IMG</code> or <code>DP3_V898.IMG</code> file there.</li>
     <li><strong>Eject and wait.</strong> Eject every player drive and keep USB connected until the updater reports completion, then unplug and restart the player.</li>
   </ol>
-  <h3 id="fosi-neo-verified-images">Verified stock DAP Neo RKnanoFW images</h3>
+  <h3 id="fosi-neo-verified-images">DAP Neo firmware images</h3>
   <table class="data-table">
-    <caption>Official Fosi Audio DAP Neo stock images verified against <code>RKnanoFW</code> (<code>Rockchip</code> / <code>RKnano SDK 1.0</code>)</caption>
+    <caption>Official Fosi Audio DAP Neo firmware images</caption>
     <thead>
       <tr><th scope="col">Filename</th><th scope="col">Size</th><th scope="col">Rockchip CRC</th><th scope="col">SHA-256</th></tr>
     </thead>
@@ -811,9 +810,7 @@ rkdeveloptool rd</span></code></pre>
 </main>
 <footer class="wrap">
 <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
-<div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
-<div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
-<p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>
+<div class="footer-hardware" id="hardware"><p><a href="players.html">Compare players</a> · <a href="hardware.html#shop">Where to buy</a></p></div>
 <div class="footer-row"><span>GNARLYR.COM / Open-source player firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
 <p>Gnarlyr by doublesharp. Built on Podium and EchoPod, with hardware research from ReChord.
 </p>

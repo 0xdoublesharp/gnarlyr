@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0c19">
-  <meta name="description" content="Find the right Gnarlyr firmware for your model and internal storage. See availability for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo.">
+  <meta name="description" content="Find Gnarlyr firmware for your player.">
   <meta property="og:title" content="Gnarlyr player compatibility">
-  <meta property="og:description" content="Find the right Gnarlyr firmware for your model and internal storage. See availability for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo.">
+  <meta property="og:description" content="Find Gnarlyr firmware for your player.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gnarlyr.com/players.html">
                             <link rel="canonical" href="https://gnarlyr.com/players.html">
@@ -26,7 +26,7 @@
 <meta property="og:image:alt" content="Choose your Gnarlyr player. Now Playing with the spectrum visualizer on ECHO MINI.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Gnarlyr player compatibility">
-<meta name="twitter:description" content="Find the right Gnarlyr firmware for your model and internal storage. See availability for Snowsky ECHO, ECHO MINI, and Fosi Audio DAP Neo.">
+<meta name="twitter:description" content="Find Gnarlyr firmware for your player.">
 <meta name="twitter:image" content="https://gnarlyr.com/assets/social/players-20bb1a4512d6.png">
 <meta name="twitter:image:alt" content="Choose your Gnarlyr player. Now Playing with the spectrum visualizer on ECHO MINI.">
 </head>
@@ -52,7 +52,7 @@
 <main id="main" class="wrap player-catalog">
   <div class="page-intro">
     <h1 class="page-title">Choose your player</h1>
-    <p>Find the firmware, hardware details, and guides for your player. For the ECHO MINI, choose the version that matches its built-in storage.</p>
+    <p>Pick your player. For ECHO MINI, check whether yours is 512 MB or 8 GB.</p>
     <div class="player-switcher" data-player-switcher data-player-funnel-alternate role="group" aria-label="Select your player">
       <span class="player-switcher-label">Your player</span>
       <div class="player-switcher-tabs">
@@ -64,138 +64,76 @@
   </div>
   <div class="player-grid">
     <article class="player-card download-card" id="echo" data-player-card="echo" aria-labelledby="echo-title">
+      <figure class="player-card-screen"><img src="assets/screens/now-playing-spectrum.png" width="480" height="222" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Snowsky ECHO"></figure>
       <header class="player-card-heading">
-        <h2 id="echo-title">ECHO <span>Full-size player</span></h2>
+        <h2 id="echo-title"><a href="index.html?player=echo">ECHO</a> <span>Full-size player</span></h2>
         <div class="release-badges" data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">v1.0.0 · Stable</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
-        <div><dt>Internal storage</dt><dd>4 GB or 8 GB eMMC</dd></div>
-        <div><dt>USB drive</dt><dd>Gnarlyr</dd></div>
-        <div><dt>Display</dt><dd>480 × 222 pixels</dd></div>
-        <div><dt>DACs &amp; outputs</dt><dd>Dual CS43198 · 3.5 mm &amp; 4.4 mm</dd></div>
-        <div><dt>Controls</dt><dd>5-button ladder + Power</dd></div>
-        <div><dt>Update file</dt><dd><code>GNARLYR.IMG</code> / <code>ECHOECHO.img</code></dd></div>
+        <div><dt>Screen</dt><dd>2.39″ · 480 × 222</dd></div>
+        <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
+        <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
+        <div><dt>Storage</dt><dd>4 or 8 GB + microSD</dd></div>
       </dl>
       <div class="player-actions">
         <div class="download-actions"><a class="button" href="install.html#echo">Install Gnarlyr <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=echo">Player guide →</a><a class="text-link" href="hardware.html?player=echo#specs">Hardware →</a><a class="text-link" href="recovery.html#echo">Recovery →</a></div>
+        <div class="download-meta"><a class="text-link" href="docs.html?player=echo">Guide →</a><a class="text-link" href="hardware.html?player=echo#specs">Hardware →</a><a class="text-link" href="recovery.html#echo">Recovery →</a></div>
       </div>
     </article>
     <article class="player-card download-card" id="echo-mini-512" data-player-card="echo-mini" aria-labelledby="echo-mini-512-title">
+      <figure class="player-card-screen"><img src="assets/screens/echo-mini/now-playing-spectrum.png" width="320" height="170" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Snowsky ECHO MINI"></figure>
       <header class="player-card-heading">
-        <h2 id="echo-mini-512-title">ECHO MINI <span>512 MB model</span></h2>
+        <h2 id="echo-mini-512-title"><a href="index.html?player=echo-mini">ECHO MINI</a> <span>512 MB</span></h2>
         <div class="release-badges" data-player-release-badges="echo-mini-512"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
-        <div><dt>Internal storage</dt><dd>512 MB SD NAND</dd></div>
-        <div><dt>USB drive</dt><dd>GNR MINI512</dd></div>
-        <div><dt>Display</dt><dd>320 × 170 pixels</dd></div>
-        <div><dt>DACs &amp; outputs</dt><dd>Dual CS43131 · 3.5 mm &amp; 4.4 mm</dd></div>
-        <div><dt>Controls</dt><dd>5-button ladder + Power</dd></div>
-        <div><dt>Update file</dt><dd><code>GNRM512.IMG</code> (stock: <code>MINIV898.IMG</code>)</dd></div>
+        <div><dt>Screen</dt><dd>1.99″ · 320 × 170</dd></div>
+        <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
+        <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
+        <div><dt>Storage</dt><dd>512 MB + microSD</dd></div>
       </dl>
       <div class="player-actions">
         <div class="download-actions"><a class="button" href="install.html#echo-mini-512">Firmware and setup <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=echo-mini">Player guide →</a><a class="text-link" href="hardware.html?player=echo-mini#compatibility">Hardware →</a><a class="text-link" href="recovery.html#echo-mini-512">Recovery →</a></div>
+        <div class="download-meta"><a class="text-link" href="docs.html?player=echo-mini">Guide →</a><a class="text-link" href="hardware.html?player=echo-mini#compatibility">Hardware →</a><a class="text-link" href="recovery.html#echo-mini-512">Recovery →</a></div>
       </div>
     </article>
     <article class="player-card download-card" id="echo-mini-8gb" data-player-card="echo-mini" aria-labelledby="echo-mini-8gb-title">
+      <figure class="player-card-screen"><img src="assets/screens/echo-mini/now-playing-spectrum.png" width="320" height="170" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Snowsky ECHO MINI"></figure>
       <header class="player-card-heading">
-        <h2 id="echo-mini-8gb-title">ECHO MINI <span>8 GB model</span></h2>
+        <h2 id="echo-mini-8gb-title"><a href="index.html?player=echo-mini">ECHO MINI</a> <span>8 GB</span></h2>
         <div class="release-badges" data-player-release-badges="echo-mini-8gb"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
-        <div><dt>Internal storage</dt><dd>8 GB eMMC</dd></div>
-        <div><dt>USB drive</dt><dd>GNR MINI8G</dd></div>
-        <div><dt>Display</dt><dd>320 × 170 pixels</dd></div>
-        <div><dt>DACs &amp; outputs</dt><dd>Dual CS43131 · 3.5 mm &amp; 4.4 mm</dd></div>
-        <div><dt>Controls</dt><dd>5-button ladder + Power</dd></div>
-        <div><dt>Update file</dt><dd><code>GNRM8GB.IMG</code></dd></div>
+        <div><dt>Screen</dt><dd>1.99″ · 320 × 170</dd></div>
+        <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
+        <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
+        <div><dt>Storage</dt><dd>8 GB + microSD</dd></div>
       </dl>
       <div class="player-actions">
         <div class="download-actions"><a class="button" href="install.html#echo-mini-8gb">Firmware and setup <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=echo-mini">Player guide →</a><a class="text-link" href="hardware.html?player=echo-mini#compatibility">Hardware →</a><a class="text-link" href="recovery.html#echo-mini-8gb">Recovery →</a></div>
+        <div class="download-meta"><a class="text-link" href="docs.html?player=echo-mini">Guide →</a><a class="text-link" href="hardware.html?player=echo-mini#compatibility">Hardware →</a><a class="text-link" href="recovery.html#echo-mini-8gb">Recovery →</a></div>
       </div>
     </article>
     <article class="player-card download-card" id="fosi-neo" data-player-card="fosi-neo" aria-labelledby="fosi-neo-title">
+      <figure class="player-card-screen"><img src="assets/screens/fosi-neo/now-playing-spectrum.png" width="320" height="240" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Fosi Audio DAP Neo"></figure>
       <header class="player-card-heading">
-        <h2 id="fosi-neo-title">Fosi Audio DAP Neo <span>Front rotary wheel + side Vol+/− · 3.5 mm SE</span></h2>
+        <h2 id="fosi-neo-title"><a href="index.html?player=fosi-neo">DAP Neo</a> <span>Fosi Audio</span></h2>
         <div class="release-badges" data-player-release-badges="fosi-neo"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">1.1-alpha (Early Preview)</span></div>
       </header>
       <dl class="player-facts">
-        <div><dt>Internal storage</dt><dd>Internal eMMC (<code>DAP Sys</code> → <code>GNR NEO</code>)</dd></div>
-        <div><dt>USB drive</dt><dd>GNR NEO</dd></div>
-        <div><dt>Display</dt><dd>320 × 240 pixels (2.0″ IPS)</dd></div>
-        <div><dt>DAC &amp; output</dt><dd>Single CS43198 · 3.5 mm SE only</dd></div>
-        <div><dt>Controls</dt><dd>Front rotary wheel + Center + Side Vol+/− + Power (no physical Menu/Back)</dd></div>
-        <div><dt>Update file</dt><dd><code>GNRNEO.IMG</code> (stock: <code>DP3_V898.IMG</code>)</dd></div>
+        <div><dt>Screen</dt><dd>2.0″ · 320 × 240</dd></div>
+        <div><dt>Output</dt><dd>3.5 mm</dd></div>
+        <div><dt>Controls</dt><dd>Rotary wheel, side volume + Power</dd></div>
+        <div><dt>Storage</dt><dd>eMMC (<code>GNR NEO</code>) + microSD</dd></div>
+        <div><dt>Firmware</dt><dd><code>GNRNEO.IMG</code></dd></div>
       </dl>
       <div class="player-actions">
         <div class="download-actions"><a class="button" href="install.html#fosi-neo">Firmware and setup <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=fosi-neo">Player guide →</a><a class="text-link" href="hardware.html?player=fosi-neo#fosi-neo-hardware">Hardware →</a><a class="text-link" href="recovery.html#fosi-neo">Recovery →</a></div>
+        <div class="download-meta"><a class="text-link" href="docs.html?player=fosi-neo">Guide →</a><a class="text-link" href="hardware.html?player=fosi-neo#fosi-neo-hardware">Hardware →</a><a class="text-link" href="recovery.html#fosi-neo">Recovery →</a></div>
       </div>
     </article>
   </div>
-  <section class="doc-section player-compare-table" id="player-hardware-matrix" aria-labelledby="player-hardware-matrix-title">
-    <h2 id="player-hardware-matrix-title">Shared RKnanoD core, per-player hardware</h2>
-    <p class="intro">All three players share the dual-core Rockchip RKnanoD processor and Gnarlyr’s music library, decoders, and interface. Each board profile adapts the display, DAC, outputs, controls, and storage.</p>
-    <table class="data-table">
-      <caption>Hardware summary across supported board profiles</caption>
-      <thead>
-        <tr>
-          <th scope="col">Subsystem</th>
-          <th scope="col" data-player-col="echo">Snowsky ECHO</th>
-          <th scope="col" data-player-col="echo-mini">Snowsky ECHO MINI</th>
-          <th scope="col" data-player-col="fosi-neo">Fosi Audio DAP Neo</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Processor</th>
-          <td data-player-col="echo">Rockchip RKnanoD (dual Cortex-M3)</td>
-          <td data-player-col="echo-mini">Rockchip RKnanoD (dual Cortex-M3)</td>
-          <td data-player-col="fosi-neo">Rockchip RKnanoD (dual Cortex-M3)</td>
-        </tr>
-        <tr>
-          <th scope="row">Display</th>
-          <td data-player-col="echo">2.39″ IPS · 480 × 222 · ST7796S (VOP 8080)</td>
-          <td data-player-col="echo-mini">1.99″ IPS · 320 × 170 · ST7789 (GPIO 8-bit)</td>
-          <td data-player-col="fosi-neo">2.0″ IPS · 320 × 240 · ST7789V (VOP 8080)</td>
-        </tr>
-        <tr>
-          <th scope="row">DAC &amp; outputs</th>
-          <td data-player-col="echo">Dual CS43198 + ext amp · 3.5 mm SE &amp; 4.4 mm balanced</td>
-          <td data-player-col="echo-mini">Dual CS43131 · 3.5 mm SE &amp; 4.4 mm balanced</td>
-          <td data-player-col="fosi-neo">Single CS43198 (<code>0x66</code>) + ext amp · 3.5 mm SE only</td>
-        </tr>
-        <tr>
-          <th scope="row">Hardware EQ &amp; DoP64</th>
-          <td data-player-col="echo">3-band CS43198 HW EQ · 192 kHz wideband · DoP64</td>
-          <td data-player-col="echo-mini">Software EQ · DSD64 as 88.2 kHz PCM</td>
-          <td data-player-col="fosi-neo">3-band CS43198 HW EQ · 192 kHz wideband · DoP64</td>
-        </tr>
-        <tr>
-          <th scope="row">Controls</th>
-          <td data-player-col="echo">5-button SARADC Ch1 ladder + Power + 3.5 mm remote</td>
-          <td data-player-col="echo-mini">5-button SARADC Ch1 ladder + Power</td>
-          <td data-player-col="fosi-neo">Front rotary wheel + Center button + Side Vol+/− + Side Power + 3.5 mm remote (no physical Menu/Back buttons)</td>
-        </tr>
-        <tr>
-          <th scope="row">Storage &amp; drive name</th>
-          <td data-player-col="echo">4 / 8 GB eMMC (<code>Gnarlyr</code>) + microSD</td>
-          <td data-player-col="echo-mini">512 MB SD NAND (<code>GNR MINI512</code>) or 8 GB eMMC (<code>GNR MINI8G</code>) + microSD</td>
-          <td data-player-col="fosi-neo">Internal eMMC (<code>DAP Sys</code> → <code>GNR NEO</code>) + microSD (up to 256 GB)</td>
-        </tr>
-        <tr>
-          <th scope="row">Verification status</th>
-          <td data-player-col="echo">Tested on 4 GB ECHO hardware</td>
-          <td data-player-col="echo-mini">Board profiles &amp; emulator tests (storage-specific releases)</td>
-          <td data-player-col="fosi-neo">Verified against stock <code>DP3_V162.IMG</code> &amp; Unicorn emulation; on-device check pending</td>
-        </tr>
-      </tbody>
-    </table>
-    <p><a class="text-link" href="hardware.html#fosi-neo-hardware">Read the full Fosi Audio DAP Neo hardware reference →</a></p>
-  </section>
+  <p class="hardware-link"><a class="text-link" href="hardware.html">Compare full hardware specs →</a></p>
 </main>
 <footer class="wrap">
   <nav class="footer-nav" aria-label="More about Gnarlyr">

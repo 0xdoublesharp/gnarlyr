@@ -187,11 +187,13 @@ function bootSite({
   session = new Map(),
   throwStorage = false,
   loadConfig = true,
+  lang = 'en',
   customConfig = null,
   fetchImpl = undefined,
   buildDom,
 }) {
   const root = new FakeElement('html');
+  root.lang = lang;
   const body = new FakeElement('body');
   root.append(body);
   buildDom(body);
@@ -215,7 +217,11 @@ function bootSite({
       list.push(fn);
       docListeners.set(t, list);
     },
-    dispatchEvent: (evt) => { dispatched.push(evt); return true; },
+    dispatchEvent: (evt) => {
+      dispatched.push(evt);
+      for (const listener of docListeners.get(evt.type) || []) listener(evt);
+      return true;
+    },
   };
 
   const localStorage = throwStorage
@@ -289,7 +295,11 @@ function bootSite({
     runInNewContext(configSource, env);
   }
   runInNewContext(source, env);
-  return { env, window, document, storage, session, replacedUrls, dispatched, navigations };
+  function changeHash(hash) {
+    url.hash = hash;
+    for (const listener of winListeners.get('hashchange') || []) listener();
+  }
+  return { env, window, document, storage, session, replacedUrls, dispatched, navigations, changeHash };
 }
 
 test('player switcher resolves ?player= aliases, updates panels/cards/links, and persists to localStorage', () => {
@@ -556,8 +566,8 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(initialNeo.status, 'upcoming');
   assert.equal(initialNeo.upcoming.targetVersion, '1.1.0-alpha.1');
   assert.equal(echoPreviewBox.hidden, false);
-  assert.match(echoPreviewBox.collectText(), /1\.1-alpha \(Early Preview\)/);
-  assert.match(neoSummary.textContent, /1\.1-alpha \(Early Preview\)/);
+  assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'Early Preview');
+  assert.match(neoSummary.textContent, /Early Preview/);
 
   // Refresh from mocked GitHub Releases API
   await window[releasesApiName].refresh({
@@ -576,12 +586,13 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(echoRel.preview.tag, 'v1.1.0-alpha.1');
   assert.equal(echoRel.preview.channel, 'alpha');
   assert.equal(echoRel.preview.assetName, 'GNRECHO.IMG');
-  assert.equal(echoHeading.textContent, 'Download Firmware v1.0.1 directly');
+  assert.equal(echoHeading.textContent, 'Gnarlyr v1.0.1');
   assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/v1.0.1/ECHOECHO.img`);
   assert.equal(echoPreviewBox.hidden, false);
-  assert.match(echoPreviewBox.collectText(), /Preview v1\.1\.0-alpha\.1/);
-  assert.match(echoBadges.collectText(), /v1\.0\.1 · Stable/);
-  assert.match(echoBadges.collectText(), /Preview v1\.1\.0-alpha\.1/);
+  assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'v1.1.0-alpha.1 Preview');
+  assert.match(echoPreviewBox.collectText(), /Preview build: GNRECHO\.IMG\. Check it against SHA256SUMS before copying/);
+  assert.match(echoBadges.collectText(), /v1\.0\.1 Stable/);
+  assert.match(echoBadges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
 
   // ECHO MINI 512 MB, ECHO MINI 8 GB, and Fosi DAP Neo independently resolve v1.1.0-alpha.1 as primary!
   const mini512Rel = window[releasesApiName].get('echo-mini-512');
@@ -590,7 +601,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(mini512Rel.primary.assetName, mini512Image);
   assert.equal(mini512Rel.primary.stockInstallAssetName, mini512StockImage);
   assert.equal(mini512Rel.preview, null);
-  assert.match(mini512Badges.collectText(), /v1\.1\.0-alpha\.1 · Early Preview/);
+  assert.match(mini512Badges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
   assert.ok(mini512Box.collectText().includes(`First install (${mini512StockImage})`));
 
   const mini8gbRel = window[releasesApiName].get('echo-mini-8gb');
@@ -606,10 +617,10 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(neoRel.primary.assetName, neoImage);
   assert.equal(neoRel.primary.stockInstallAssetName, neoStockImage);
   assert.equal(neoRel.primary.checksumUrl, `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS`);
-  assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1 · Early Preview/);
+  assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
   assert.ok(neoBox.collectText().includes(`First install (${neoStockImage})`));
   assert.ok(neoBox.collectText().includes(`Download ${neoImage}`));
-  assert.equal(neoSummary.textContent, 'Latest: v1.1.0-alpha.1 (Early Preview)');
+  assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1 Preview');
 });
 
 test('untrusted external download URLs from GitHub API responses are rejected and replaced with canonical GitHub URLs', async () => {
@@ -793,7 +804,7 @@ test('ECHO hydrate card updates link, checksum visibility, button label, copy, u
     ],
   });
 
-  assert.equal(heading.textContent, 'Download Firmware v1.1.0 directly');
+  assert.equal(heading.textContent, 'Gnarlyr v1.1.0');
   assert.equal(downloadLink.getAttribute('href'), `${repoReleases}/download/v1.1.0/GNRECHO.IMG`);
   assert.match(downloadLink.collectText(), /GNRECHO\.IMG/);
   assert.match(downloadLink.collectText(), /update only/i);
@@ -802,8 +813,8 @@ test('ECHO hydrate card updates link, checksum visibility, button label, copy, u
   assert.equal(checksumLink.getAttribute('href'), null);
   assert.equal(notesLink.getAttribute('href'), `${repoReleases}/tag/v1.1.0`);
   assert.match(copy.collectText(), /GNRECHO\.IMG/);
-  assert.match(copy.collectText(), /no stock-install image/i);
-  assert.match(copy.collectText(), /requires a release containing\s+ECHOECHO\.img/i);
+  assert.match(copy.collectText(), /GNRECHO\.IMG\s+updates a player already running Gnarlyr/);
+  assert.match(copy.collectText(), /For a first install, use a release with\s+ECHOECHO\.img/);
   assert.doesNotMatch(copy.collectText(), /Use ECHOECHO\.img/i);
   assert.doesNotMatch(copy.collectText(), /SHA256SUMS/i);
   assert.equal(stockNotice.hidden, false);
@@ -1649,7 +1660,7 @@ test('hydrated full-size ECHO card and first-install notice expose independently
     ],
   });
 
-  assert.equal(heading.textContent, 'Download Firmware v1.1.0 / v1.0.0 directly');
+  assert.equal(heading.textContent, 'Gnarlyr v1.1.0 / v1.0.0');
   assert.equal(downloadLink.getAttribute('href'), `${repoReleases}/download/v1.1.0/GNRECHO.IMG`);
   assert.equal(checksumLink.getAttribute('href'), `${repoReleases}/download/v1.1.0/GNRECHO.IMG.sha256`);
   const extraLinks = actions.querySelectorAll('[data-release-extra]');
@@ -1833,7 +1844,7 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   assert.equal(winB[releasesApiName].get('echo').firstInstall.primary, null);
 });
 
-test('the global player bar persists selection, updates links, and switches player-scoped routes', () => {
+test('the global player bar persists selection, refreshes release labels, and switches player-scoped routes', async () => {
   const { window, document, storage, dispatched, navigations } = bootSite({
     href: `${siteOrigin}/echo/comparison.html?compare=all&weight=audio#codecs`,
     buildDom(body) {
@@ -1845,12 +1856,28 @@ test('the global player bar persists selection, updates links, and switches play
   assert.equal(bar.getAttribute('role'), 'region');
   assert.equal(bar.getAttribute('aria-label'), 'Choose your player');
   assert.equal(document.body.children[1], bar);
-  assert.match(bar.collectText(), /1.0.x Stable · 1.1-alpha Preview/);
+  assert.equal(bar.querySelector('.player-funnel-release').textContent, 'v1.0.0 Stable · Early Preview');
+  await window[releasesApiName].refresh({
+    releases: [
+      {
+        tag_name: 'v1.0.1',
+        prerelease: false,
+        assets: [{ name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.1/ECHOECHO.img` }],
+      },
+      {
+        tag_name: 'v1.1.0-alpha.1',
+        prerelease: true,
+        assets: [{ name: 'GNRNEO.IMG', browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/GNRNEO.IMG` }],
+      },
+    ],
+  });
+  assert.equal(bar.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
   const pills = bar.querySelectorAll('[data-player-choice]');
   assert.equal(pills[0].getAttribute('aria-pressed'), 'true');
   pills[2].click();
   assert.equal(window[playerApiName].get(), 'fosi-neo');
   assert.equal(pills[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(bar.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1 Preview');
   assert.equal(storage.get('gnarlyr.player'), 'fosi-neo');
   assert.equal(storage.get('gnarlyr.playerTarget'), 'fosi-neo');
   assert.equal(dispatched.at(-1).type, 'gnarlyr:playerchange');
@@ -1862,4 +1889,98 @@ test('the global player bar persists selection, updates links, and switches play
     '/fosi-dap-neo/docs.html',
   ]);
   assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/comparison.html?compare=all&weight=audio#codecs`]);
+});
+
+test('only English funnel pages get the global player bar', () => {
+  for (const [path, lang, expected] of [
+    ['/es/', 'es', false],
+    ['/index.html', 'es', false],
+    ['/build.html', 'en', false],
+    ['/themes.html', 'en', false],
+    ['/studio.html', 'en', false],
+    ['/languages.html', 'en', false],
+    ['/changelog.html', 'en', false],
+    ['/brand.html', 'en', false],
+    ['/players.html', 'en', true],
+    ['/fosi-dap-neo/', 'en', true],
+  ]) {
+    const { document } = bootSite({
+      href: siteOrigin + path,
+      lang,
+      buildDom(body) {
+        body.append(new FakeElement('header', { class: 'header' }),
+          new FakeElement('div', { 'data-player-switcher': '', 'data-player-funnel-alternate': '' }));
+      },
+    });
+    assert.equal(Boolean(document.querySelector('.player-funnel')), expected, path);
+    assert.equal(document.documentElement.dataset.playerFunnel, expected ? 'true' : undefined, path);
+  }
+});
+
+test('stock return, shop links, and screen attributes follow the active model', () => {
+  const { window, document, navigations } = bootSite({
+    href: `${siteOrigin}/echo/comparison.html#codecs`,
+    loadConfig: false,
+    buildDom(body) {
+      body.setAttribute('data-default-player', 'echo');
+      body.append(
+        new FakeElement('a', { 'data-player-route': 'stock-return', href: 'install.html#return-to-stock' }),
+        new FakeElement('a', { 'data-player-shop': '' }),
+        new FakeElement('img', { 'data-player-field': 'media.hero', 'data-player-field-attr': 'src' }),
+      );
+    },
+  });
+  const api = window[playerApiName];
+  const stock = document.querySelector('[data-player-route]');
+  const shop = document.querySelector('[data-player-shop]');
+  const image = document.querySelector('[data-player-field]');
+  assert.equal(stock.getAttribute('href'), '/echo/install.html#return-to-stock');
+  api.set('echo-mini-8gb');
+  assert.equal(stock.getAttribute('href'), '/echo-mini/install.html#echo-mini-512');
+  assert.equal(shop.textContent, 'Shop ECHO MINI on Amazon');
+  assert.equal(shop.getAttribute('href'), 'https://www.amazon.com/dp/B0FCRML8L5?tag=gnarlyr-20');
+  assert.equal(image.getAttribute('src'), '/assets/screens/echo-mini/now-playing-spectrum.png');
+  api.set('fosi-neo', { navigate: true });
+  assert.equal(stock.getAttribute('href'), '/fosi-dap-neo/install.html#fosi-neo-return-to-stock');
+  assert.equal(shop.getAttribute('href'), 'https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20');
+  assert.equal(image.getAttribute('src'), '/assets/screens/fosi-neo/now-playing-spectrum.png');
+  assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/comparison.html#codecs`]);
+});
+
+test('the changelog keeps the beta link, filtered entries, and product query in sync', () => {
+  const { document, window, changeHash } = bootSite({
+    href: `${siteOrigin}/changelog.html?product=firmware&ref=guide#companion-new`,
+    buildDom(body) {
+      const bar = new FakeElement('div', { 'data-changelog-filters': '' });
+      for (const kind of ['all', 'firmware', 'companion']) {
+        bar.append(new FakeElement('button', { 'data-changelog-filter': kind }));
+      }
+      const link = new FakeElement('a', { href: '#earlier-betas' });
+      const item = new FakeElement('li');
+      item.append(link);
+      const betas = new FakeElement('section', { id: 'earlier-betas' });
+      betas.append(new FakeElement('details', { id: 'firmware-beta', 'data-changelog-kind': 'firmware' }));
+      const companion = new FakeElement('section', { id: 'companion-new', 'data-changelog-kind': 'companion' });
+      body.append(bar, item, betas, companion);
+    },
+  });
+  const search = () => new URLSearchParams(window.location.search);
+  const earlier = document.getElementById('earlier-betas');
+  const betaLink = document.querySelector('a[href="#earlier-betas"]').closest('li');
+  assert.equal(search().get('product'), 'companion');
+  assert.equal(earlier.hidden, true);
+  assert.equal(betaLink.hidden, true);
+
+  changeHash('#firmware-beta');
+  assert.equal(search().get('product'), 'firmware');
+  assert.equal(search().get('ref'), 'guide');
+  assert.equal(earlier.hidden, false);
+  assert.equal(betaLink.hidden, false);
+
+  document.querySelector('[data-changelog-filter="companion"]').click();
+  assert.equal(window.location.hash, '');
+  assert.equal(search().get('product'), 'companion');
+  document.querySelector('[data-changelog-filter="all"]').click();
+  assert.equal(search().has('product'), false);
+  assert.equal(betaLink.hidden, false);
 });

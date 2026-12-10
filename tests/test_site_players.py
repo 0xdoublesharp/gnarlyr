@@ -1,5 +1,6 @@
 from html import unescape
 import json
+from html.parser import HTMLParser
 import os
 from pathlib import Path
 import re
@@ -50,6 +51,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
     def test_players_config_is_single_source_of_truth_and_published(self):
         self.assertIn("players-config.js", publish_site.PUBLIC_FILES)
         config = self.players_config
+        self.assertEqual(config, publish_site.load_players_config((SITE / "players-config.js").read_bytes()))
         self.assertEqual(config["defaultPlayer"], "echo")
 
         config_players = {p["id"]: p for p in config["players"]}
@@ -59,11 +61,25 @@ class FosiDapNeoSiteTests(unittest.TestCase):
                 entry = config_players[player_id]
                 self.assertEqual(entry["targets"], guide_profile["targets"])
                 self.assertEqual([entry["screen"]["width"], entry["screen"]["height"]], guide_profile["screen"])
+                media = entry["media"]
+                self.assertTrue((SITE / media["hero"]).is_file())
+                self.assertEqual([media["width"], media["height"]], guide_profile["screen"])
+                self.assertIn(entry["name"], media["alt"])
+                self.assertRegex(entry["shop"]["url"], r"^https://www\.amazon\.com/dp/[A-Z0-9]+\?tag=gnarlyr-20$")
+                self.assertIn(entry["shortName"], entry["shop"]["label"])
+                self.assertNotRegex(f'{entry["controls"]} {entry["dac"]}', r"SARADC|0x66")
                 for route_key in ("install", "docs", "hardware", "recovery", "themes"):
                     self.assertIn(route_key, entry["routes"])
 
         targets = config["targets"]
         self.assertEqual(set(targets), {"echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"})
+        self.assertEqual({target["upcoming"]["summary"] for target in targets.values()},
+                         {"Build from source now. Downloads appear here when published."})
+        self.assertEqual({player_id: entry["stockReturnRoute"] for player_id, entry in config_players.items()}, {
+            "echo": "install.html#return-to-stock",
+            "echo-mini": "install.html#echo-mini-512",
+            "fosi-neo": "install.html#fosi-neo-return-to-stock",
+        })
         self.assertEqual(targets["echo"]["volumeLabel"], self.identity["volume_label"])
         self.assertEqual(targets["echo-mini-512"]["volumeLabel"], self.identity["mini"]["volume_label"])
         self.assertEqual(targets["echo-mini-512"]["primaryAsset"], self.identity["mini"]["update_file"])
@@ -585,13 +601,58 @@ class PlayerPathTests(unittest.TestCase):
         for slug, player in (("echo", "echo"), ("echo-mini", "echo-mini"), ("fosi-dap-neo", "fosi-neo")):
             with self.subTest(slug=slug):
                 page = self.files[f"{slug}/firmware.html"].decode()
-                for href in (f"/{slug}/", f"/{slug}/install.html", f"/{slug}/comparison.html",
+                self.assertRegex(page, r'<a class="brand" href="/">|<a class="brand" href="/" ')
+                for href in (f"/{slug}/install.html", f"/{slug}/comparison.html",
                              f"/{slug}/docs.html?player={player}", f"/{slug}/hardware.html",
                              "/players.html", "/changelog.html", "/companion.html", "/themes.html"):
                     self.assertTrue(f'href="{href}"' in page, href)
                 install = self.files[f"{slug}/install.html"].decode()
                 self.assertIn(f'href="/{slug}/hardware.html#shop"', install)
                 self.assertIn('href="/companion.html#get"', install)
+
+    def test_player_route_metadata_and_analytics_are_specific_to_each_page(self):
+        class HeadMetadata(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.values = {}
+                self.analytics_paths = []
+
+            def handle_starttag(self, tag, attributes):
+                attrs = dict(attributes)
+                if tag == "meta" and ("name" in attrs or "property" in attrs):
+                    self.values[attrs.get("name") or attrs["property"]] = attrs.get("content")
+                if tag == "script" and "analytics.js" in attrs.get("src", ""):
+                    self.analytics_paths = attrs["data-paths"].split(",")
+
+        config = publish_site.load_players_config(self.files["players-config.js"])
+        expected_routes = {f"/{player['slug']}/{page.removesuffix('index.html')}"
+                           for player in config["players"] for page in publish_site.PLAYER_FUNNEL_PAGES}
+        titles, descriptions = set(), set()
+        for player in config["players"]:
+            for page in publish_site.PLAYER_FUNNEL_PAGES:
+                route = f"/{player['slug']}/{page}"
+                with self.subTest(route=route):
+                    html = self.files[route[1:]].decode()
+                    metadata = HeadMetadata()
+                    metadata.feed(html)
+                    title, = re.findall(r"<title>(.*?)</title>", html)
+                    description = metadata.values["description"]
+                    self.assertIn(player["name"], unescape(title))
+                    self.assertIn(player["name"], description)
+                    self.assertEqual(title.count("Gnarlyr"), 1)
+                    if page == "index.html":
+                        self.assertRegex(html, rf'<h1[^>]*>Gnarlyr for {player["name"]}</h1>')
+                    if page == "firmware.html":
+                        self.assertIn("features", title)
+                    self.assertEqual(metadata.values["og:description"], description)
+                    self.assertEqual(metadata.values["twitter:description"], description)
+                    self.assertTrue(expected_routes.issubset(metadata.analytics_paths))
+                    self.assertIn(route, metadata.analytics_paths)
+                    self.assertRegex(html, r'<a class="brand" href="/"(?: |>)')
+                    titles.add(title)
+                    descriptions.add(description)
+        self.assertEqual(len(titles), 21)
+        self.assertEqual(len(descriptions), 21)
 
     def test_player_social_cards_are_distinct_and_match_preview_metadata(self):
         from struct import unpack_from

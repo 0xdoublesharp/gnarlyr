@@ -286,6 +286,7 @@ h3 { margin-bottom: 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.0
   background: rgba(124, 237, 228, 0.08);
   color: var(--mint);
 }
+.home[data-default-player] #hero-title { font-size: clamp(35px, 5vw, 72px); text-wrap: balance; }
 .hero-copy { margin-top: 22px; max-width: 440px; color: var(--muted); font-size: 17px; line-height: 1.72; }
 .hero-hardware-link { margin-top: 12px; color: var(--muted); }
 .hero-highlights { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 22px 0 0; padding: 0; }
@@ -776,6 +777,42 @@ footer p { margin-top: 12px; max-width: 760px; }
 .player-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 18px; }
 .player-card-heading h2 { font-size: clamp(22px, 2.2vw, 28px); line-height: 1.2; letter-spacing: -0.025em; }
 .player-card-heading h2 span { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; font-weight: 500; letter-spacing: normal; }
+.player-card { gap: 12px; }
+.player-card-screen {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: clamp(128px, 15vw, 178px);
+  margin: 0;
+  padding: clamp(8px, 1.5vw, 16px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.player-card-screen img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 160px;
+  object-fit: contain;
+}
+.spec-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spec-chip {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.35;
+}
 .player-card.is-selected { border-color: var(--line-cyan); box-shadow: 0 0 0 1px rgba(124, 237, 228, 0.25), var(--shadow-card); }
 .player-switcher {
   display: flex;
@@ -794,6 +831,9 @@ footer p { margin-top: 12px; max-width: 760px; }
 }
 :root[data-player-funnel] [data-player-funnel-alternate] { display: none; }
 .player-funnel-release {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   color: var(--peach);
   font: .75rem/1.45 var(--mono);
 }

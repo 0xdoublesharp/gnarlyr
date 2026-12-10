@@ -1,4 +1,5 @@
 """Regenerate branded link-preview PNGs and social metadata for the static site."""
+import argparse
 import base64
 import hashlib
 from html import escape
@@ -49,7 +50,8 @@ def card_svg(card, artwork, domain, screenshot):
     width, height = round(width * scale), round(height * scale)
     x, y = 912 - width / 2, 326 - height / 2
     image = base64.b64encode(screenshot).decode("ascii")
-    title = "".join(f'<text x="64" y="{265 + i * 72}" font-size="62" font-weight="900" letter-spacing="-2">{escape(line)}</text>'
+    title_size = card.get("title_size", 62)
+    title = "".join(f'<text x="64" y="{265 + i * 72}" font-size="{title_size}" font-weight="900" letter-spacing="-2">{escape(line)}</text>'
                     for i, line in enumerate(card["title"]))
     description = "".join(f'<text x="66" y="{418 + i * 34}" font-size="24" fill="#b9acc8">{escape(line)}</text>'
                           for i, line in enumerate(card["description"]))
@@ -121,6 +123,10 @@ def social_cards():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--player-cards-only", action="store_true", help="Render player cards without rewriting page metadata")
+    parser.add_argument("--output-dir", type=Path, help="Write PNGs here and leave source pages untouched")
+    args = parser.parse_args()
     if not Path("/Volumes/Scratch").is_mount():
         raise SystemExit("Mount /Volumes/Scratch before rendering social images")
     renderer = shutil.which("rsvg-convert")
@@ -145,7 +151,9 @@ def main():
     base_url = metadata.values["og:url"]
     domain = urlsplit(base_url).netloc
     artwork = (SITE / "assets/brand/sunset-disc.svg").read_text()
-    output = SITE / "assets/social"
+    output = args.output_dir or SITE / "assets/social"
+    if args.player_cards_only:
+        cards = [card for card in cards if "page" not in card]
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rendered = []
     with tempfile.TemporaryDirectory(prefix="render-", dir=SCRATCH) as work:
@@ -170,7 +178,7 @@ def main():
             name = card["name"] + "-" + hashlib.sha256(png).hexdigest()[:12] + ".png"
             relative = finished_art or "assets/social/" + name
             page = None
-            if "page" in card:
+            if "page" in card and args.output_dir is None:
                 source = sources[card["page"]]
                 page = update_page(source, metadata_tags(source, card, base_url + relative))
             rendered.append((card, relative, png, page))
