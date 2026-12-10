@@ -20,5 +20,6 @@ bool gpio_is_output(GpioPin pin);
 bool gpio_output_level(GpioPin pin);
 void gpio_output(GpioPin pin, bool level);
 void gpio_input(GpioPin pin);
+void gpio_configure(GpioPin pin, int8_t level);
 bool gpio_read(GpioPin pin);
 bool gpio_pull_enabled(GpioPin pin);

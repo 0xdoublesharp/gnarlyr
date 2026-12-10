@@ -1,5 +1,6 @@
 #include "gpio.h"
 
+#include "core/seam.h"
 #include "registers.h"
 
 enum {
@@ -47,6 +48,16 @@ void gpio_output(GpioPin pin, bool level)
 void gpio_input(GpioPin pin)
 {
     set_bit(gpio_port_base(pin.port) + GPIO_DIRECTION, pin.pin, false);
+}
+
+__attribute__((noinline)) CORE_COLD void gpio_configure(GpioPin pin, int8_t level)
+{
+    gpio_mux(pin, GPIO_FUNCTION_GPIO);
+    if (level < 0) {
+        gpio_input(pin);
+    } else {
+        gpio_output(pin, level != 0);
+    }
 }
 
 bool gpio_read(GpioPin pin)

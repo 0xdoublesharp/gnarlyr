@@ -33,8 +33,7 @@ static HalJackPin boot_pin(GpioPin pin)
 static HalJackPin prepare_pin(GpioPin pin)
 {
     HalJackPin state = boot_pin(pin);
-    gpio_mux(pin, GPIO_FUNCTION_GPIO);
-    gpio_input(pin);
+    gpio_configure(pin, -1);
     return state;
 }
 

@@ -79,12 +79,9 @@ static uint32_t uart_read(uint32_t offset)
 
 CORE_COLD static void pins_off(void)
 {
-    gpio_mux(MODULE_POWER, GPIO_FUNCTION_GPIO);
-    gpio_output(MODULE_POWER, false);
-    gpio_mux(UART_PIN_B, GPIO_FUNCTION_GPIO);
-    gpio_output(UART_PIN_B, false);
-    gpio_mux(UART_PIN_A, GPIO_FUNCTION_GPIO);
-    gpio_output(UART_PIN_A, false);
+    gpio_configure(MODULE_POWER, 0);
+    gpio_configure(UART_PIN_B, 0);
+    gpio_configure(UART_PIN_A, 0);
 }
 
 CORE_COLD void board_bluetooth_off(void)
