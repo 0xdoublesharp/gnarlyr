@@ -187,4 +187,52 @@
       });
     }
 
+    const changelogBar = document.querySelector('[data-changelog-filters]');
+    if (changelogBar) {
+      const buttons = Array.from(changelogBar.querySelectorAll('[data-changelog-filter]'));
+      const entries = Array.from(document.querySelectorAll('[data-changelog-kind]'));
+      const tocItems = Array.from(document.querySelectorAll('[data-changelog-toc]'));
+      const status = document.querySelector('[data-changelog-status]');
+      const valid = new Set(buttons.map((button) => button.dataset.changelogFilter));
+      const applyFilter = (kind, syncUrl) => {
+        const active = valid.has(kind) ? kind : 'all';
+        let shown = 0;
+        entries.forEach((entry) => {
+          const visible = active === 'all' || entry.dataset.changelogKind === active;
+          entry.hidden = !visible;
+          if (visible) shown += 1;
+        });
+        tocItems.forEach((item) => {
+          item.hidden = active !== 'all' && item.dataset.changelogToc !== active;
+        });
+        buttons.forEach((button) => {
+          button.setAttribute('aria-pressed', button.dataset.changelogFilter === active ? 'true' : 'false');
+        });
+        if (status) {
+          const label = active === 'firmware' ? 'firmware' : active === 'companion' ? 'Companion' : 'total';
+          status.textContent = `${shown} ${label} releases`;
+        }
+        if (syncUrl && history.replaceState) {
+          const url = new URL(location.href);
+          if (active === 'all') url.searchParams.delete('product');
+          else url.searchParams.set('product', active);
+          history.replaceState(null, '', url);
+        }
+      };
+      buttons.forEach((button) => {
+        button.addEventListener('click', () => applyFilter(button.dataset.changelogFilter, true));
+      });
+      const initial = new URLSearchParams(location.search).get('product') || 'all';
+      applyFilter(initial, false);
+      const revealHash = () => {
+        if (!location.hash) return;
+        let id;
+        try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+        const target = document.getElementById(id);
+        if (target && target.hidden) applyFilter('all', false);
+      };
+      window.addEventListener('hashchange', revealHash);
+      revealHash();
+    }
+
     revealLinkedHelp();
