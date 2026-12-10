@@ -1,11 +1,13 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "player.h"
 #include "screens/up_next_screen.h"
+#include "tape_fixture.h"
 
 enum {
     BACK_IN_BLACK = 0,
@@ -371,6 +373,23 @@ static void playback_during_an_action_menu_rejects_the_stale_selection(void)
     CHECK(row_is(0, "Help!", "Playing"));
 }
 
+static void editing_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    play_album_from(0);
+    tape_fixture_load(&player);
+    open_up_next();
+    open_actions_on(1);
+    int count = action_count();
+    CHECK(count > 0);
+    for (int row = 0; row < count; row++) {
+        Screen *actions = open_actions_on(1);
+        toast = (Toast){0};
+        CHECK_EQUAL(SCREEN_ACTION_POP, choose_action(actions, action_label(row)).type);
+        CHECK(strcmp(i18n_text(STR_TAPE_QUEUE_LOCKED), toast.text) == 0);
+        screen->enter(screen->context, 350);
+    }
+}
+
 static void playback_refreshes_rows_without_scrolling(void)
 {
     play_album_from(0);
@@ -464,6 +483,7 @@ int main(void)
         TEST_CASE(generated_rows_offer_editing_with_unavailable_moves_hidden),
         TEST_CASE(a_failed_save_keeps_the_actions_open_for_retry),
         TEST_CASE(playback_during_an_action_menu_rejects_the_stale_selection),
+        TEST_CASE(editing_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
         TEST_CASE(playback_refreshes_rows_without_scrolling),
         TEST_CASE(backing_out_of_actions_preserves_the_selected_row),
         TEST_CASE(nothing_playing_shows_no_rows_and_draws),

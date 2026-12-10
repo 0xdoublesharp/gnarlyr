@@ -38,7 +38,7 @@ static void reference(double *result, const ParametricFilter *filter, uint32_t r
 
 static void every_type_matches_double_precision_at_all_output_rates(void)
 {
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     static const uint16_t frequencies[] = {20, 31, 105, 1000, 8000, 15000, 20000};
     static const uint16_t qs[] = {30, 70, 141, 1000};
     static const int16_t gains[] = {-120, -23, 1, 62, 120};
@@ -54,20 +54,6 @@ static void every_type_matches_double_precision_at_all_output_rates(void)
                                                    true};
                         ParametricSection section;
                         CHECK(parametric_design(&section, &filter, rates[r]));
-                        double x1 = 0, x2 = 0, norm = 0;
-                        double unit = (double)(1 << PARAMETRIC_BITS);
-                        for (int n = 0; n < 1024; n++) {
-                            double y = (n == 0   ? section.b0
-                                        : n == 1 ? section.b1
-                                        : n == 2 ? section.b2
-                                                 : 0) /
-                                           unit +
-                                       section.a1 / unit * x1 + section.a2 / unit * x2;
-                            norm += fabs(y);
-                            x2 = x1;
-                            x1 = y;
-                        }
-                        CHECK((double)parametric_bound(&section) / unit >= norm);
                         double expected[5];
                         reference(expected, &filter, rates[r]);
                         int32_t actual[] = {section.b0, section.b1, section.b2, section.a1,
@@ -120,7 +106,7 @@ static void autoeq_filters_preserve_parameters_and_skip_off_entries(void)
 
 static void headroom_bounds_the_response_and_impulse_at_every_rate(void)
 {
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     for (int type = 0; type < 3; type++) {
         for (int gain = -120; gain <= 120; gain += 240) {
             for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
@@ -141,7 +127,6 @@ static void headroom_bounds_the_response_and_impulse_at_every_rate(void)
                     h2 = h1;
                     h1 = h;
                 }
-                CHECK((double)parametric_bound(&k) / unit >= norm);
                 uint16_t pre = parametric_pre_gain(&eq, rates[r]);
                 CHECK(pre > 0);
                 CHECK(pre / 32768.0 * norm < 1.0);
@@ -150,6 +135,96 @@ static void headroom_bounds_the_response_and_impulse_at_every_rate(void)
                     CHECK(pre / 32768.0 * sqrt(power) < 1.0);
                 }
             }
+        }
+    }
+}
+
+static double loudest_safe_db(const ParametricEq *eq, uint32_t rate)
+{
+    double history[PARAMETRIC_FILTERS][4] = {{0}};
+    double sums[PARAMETRIC_FILTERS] = {0};
+    double k[PARAMETRIC_FILTERS][5];
+    for (int index = 0; index < eq->count; index++) {
+        reference(k[index], &eq->filters[index], rate);
+    }
+    for (uint32_t frame = 0; frame < rate; frame++) {
+        double value = frame == 0 ? 1 : 0;
+        for (int index = 0; index < eq->count; index++) {
+            double *h = history[index];
+            double next = k[index][0] * value + k[index][1] * h[0] + k[index][2] * h[1] +
+                          k[index][3] * h[2] + k[index][4] * h[3];
+            h[1] = h[0];
+            h[0] = value;
+            h[3] = h[2];
+            h[2] = next;
+            value = next;
+            sums[index] += fabs(next);
+        }
+    }
+    double worst = 1;
+    for (int index = 0; index < eq->count; index++) {
+        worst = sums[index] > worst ? sums[index] : worst;
+    }
+    return -20 * log10(worst);
+}
+
+static void a_ten_filter_correction_plays_as_loud_as_it_can_without_clipping(void)
+{
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
+    static const ParametricEq corrections[] = {
+        {.count = 10,
+         .preamp = -62,
+         .filters = {{105, 70, 55, PARAMETRIC_LOW_SHELF, true},
+                     {33, 120, 21, PARAMETRIC_PEAK, true},
+                     {180, 60, -34, PARAMETRIC_PEAK, true},
+                     {640, 130, 12, PARAMETRIC_PEAK, true},
+                     {1600, 220, -25, PARAMETRIC_PEAK, true},
+                     {3100, 180, 48, PARAMETRIC_PEAK, true},
+                     {5200, 400, -38, PARAMETRIC_PEAK, true},
+                     {7900, 250, 31, PARAMETRIC_PEAK, true},
+                     {10000, 70, -20, PARAMETRIC_HIGH_SHELF, true},
+                     {60, 200, -14, PARAMETRIC_PEAK, true}}},
+        {.count = 10,
+         .preamp = -60,
+         .filters = {{105, 70, 62, PARAMETRIC_LOW_SHELF, true},
+                     {125, 55, -27, PARAMETRIC_PEAK, true},
+                     {8400, 161, 33, PARAMETRIC_PEAK, true},
+                     {520, 102, 7, PARAMETRIC_PEAK, true},
+                     {1300, 214, -12, PARAMETRIC_PEAK, true},
+                     {10000, 70, -31, PARAMETRIC_HIGH_SHELF, true},
+                     {3150, 367, -18, PARAMETRIC_PEAK, true},
+                     {2150, 332, 9, PARAMETRIC_PEAK, true},
+                     {6600, 582, 22, PARAMETRIC_PEAK, true},
+                     {5400, 570, -12, PARAMETRIC_PEAK, true}}},
+    };
+    for (size_t curve = 0; curve < sizeof corrections / sizeof corrections[0]; curve++) {
+        for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+            double level = 20 * log10(parametric_pre_gain(&corrections[curve], rates[r]) / 32768.0);
+            double safe = loudest_safe_db(&corrections[curve], rates[r]);
+            CHECK(level <= safe + 0.1);
+            CHECK(level >= safe - 0.5);
+        }
+    }
+}
+
+static void a_curve_that_only_cuts_gives_up_no_level_it_could_keep(void)
+{
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
+    static const ParametricEq cuts[] = {
+        {.count = 1, .filters = {{6000, 70, -60, PARAMETRIC_HIGH_SHELF, true}}},
+        {.count = 1, .filters = {{105, 70, -120, PARAMETRIC_LOW_SHELF, true}}},
+        {.count = 1, .filters = {{3000, 140, -60, PARAMETRIC_PEAK, true}}},
+        {.count = 3,
+         .filters = {{250, 80, -30, PARAMETRIC_PEAK, true},
+                     {3500, 200, -50, PARAMETRIC_PEAK, true},
+                     {9000, 70, -40, PARAMETRIC_HIGH_SHELF, true}}},
+    };
+    for (size_t curve = 0; curve < sizeof cuts / sizeof cuts[0]; curve++) {
+        for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+            double level = 20 * log10(parametric_pre_gain(&cuts[curve], rates[r]) / 32768.0);
+            double safe = loudest_safe_db(&cuts[curve], rates[r]);
+            CHECK(level <= safe + 0.1);
+            CHECK(level >= safe - 0.5);
         }
     }
 }
@@ -282,17 +357,53 @@ static void cascade_response_sums_filters_and_preamp_never_raises_the_safe_limit
     CHECK(abs((int)parametric_pre_gain(&eq, 44100) - (int)lround(pow(10, -6.2 / 20) * 32768)) <= 1);
 }
 
+static void narrow_low_frequency_filters_stay_below_full_scale_at_high_rates(void)
+{
+    static const ParametricFilter cases[] = {
+        {20, 1000, -60, PARAMETRIC_PEAK, true},
+        {20, 1000, -120, PARAMETRIC_PEAK, true},
+        {20, 1000, 120, PARAMETRIC_PEAK, true},
+        {20, 300, 10, PARAMETRIC_LOW_SHELF, true},
+    };
+    for (size_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        ParametricEq eq = {.count = 1, .filters = {cases[index]}};
+        ParametricSection k;
+        CHECK(parametric_design(&k, &cases[index], 192000));
+        double unit = (double)(1 << PARAMETRIC_BITS);
+        double h1 = 0;
+        double h2 = 0;
+        double norm = 0;
+        for (int n = 0; n < 400000; n++) {
+            double h = (n == 0   ? k.b0
+                        : n == 1 ? k.b1
+                        : n == 2 ? k.b2
+                                 : 0) /
+                           unit +
+                       k.a1 / unit * h1 + k.a2 / unit * h2;
+            norm += fabs(h);
+            h2 = h1;
+            h1 = h;
+        }
+        uint16_t pre = parametric_pre_gain(&eq, 192000);
+        CHECK(pre > 0);
+        CHECK(pre / 32768.0 * norm < 1.0);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(every_type_matches_double_precision_at_all_output_rates),
         TEST_CASE(autoeq_filters_preserve_parameters_and_skip_off_entries),
         TEST_CASE(headroom_bounds_the_response_and_impulse_at_every_rate),
+        TEST_CASE(a_ten_filter_correction_plays_as_loud_as_it_can_without_clipping),
+        TEST_CASE(a_curve_that_only_cuts_gives_up_no_level_it_could_keep),
         TEST_CASE(malformed_filters_never_publish_a_partial_curve),
         TEST_CASE(aliases_comments_and_line_limits_are_explicit),
         TEST_CASE(a_requested_preamp_above_zero_db_is_refused),
         TEST_CASE(the_ten_strongest_filters_are_kept_and_reported),
         TEST_CASE(cascade_response_sums_filters_and_preamp_never_raises_the_safe_limit),
+        TEST_CASE(narrow_low_frequency_filters_stay_below_full_scale_at_high_rates),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

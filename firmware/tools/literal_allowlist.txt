@@ -102,7 +102,7 @@ src/app/music_check.c: "/scan.bin"
 src/app/music_check.c: "/music_gen.bin"
 src/app/settings_store.c: "/settings.bin"
 src/app/battery_model.c: "/battery_model.bin"
-src/app/spoken_store.c: "/bookmarks.bin"
+src/app/spoken_store_write.c: "/bookmarks.bin"
 
 # The words a debug loop script is written in (developer builds read them from
 # /debug/run.txt; none is drawn).

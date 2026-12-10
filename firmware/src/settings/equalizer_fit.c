@@ -82,6 +82,10 @@ static int32_t interpolated(EqualizerFitPoint below, EqualizerFitPoint above, ui
     }
     int32_t from = (int32_t)log2_fixed(below.hz);
     int32_t span = (int32_t)log2_fixed(above.hz) - from;
+    if (span == 0) {
+        return below.hundredths + (above.hundredths - below.hundredths) *
+                                      (int32_t)(centre - below.hz) / (int32_t)(above.hz - below.hz);
+    }
     int32_t at = (int32_t)log2_fixed(centre) - from;
     return below.hundredths + (above.hundredths - below.hundredths) * at / span;
 }

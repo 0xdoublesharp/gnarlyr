@@ -127,8 +127,9 @@ static void prepare_port(void)
     serial_text(shared->internal.serial, serial);
     *port = (UsbPort){.link = shared->link, .msc = &msc, .bulk_packet = USB_PACKET_SIZE};
     usb_device_init(&port->device, serial, LUN_COUNT);
+    port->device.eject_status = port->link.eject_status;
     usb_device_allow_high_speed(&port->device, port->link.high_speed_allowed);
-    if (port->link.preview) {
+    if (port->link.eject_status) {
         usb_preview_init(&port->device.preview, app_usb_brightness());
     }
 }
@@ -317,7 +318,7 @@ static uint8_t drive_state(uint8_t lun)
 
 static uint8_t traffic_state(UsbLeaveState state, uint32_t now_ms)
 {
-    if (state == USB_LEAVE_WAITING) {
+    if (state == USB_LEAVE_WAITING || state == USB_LEAVE_TIMED_OUT) {
         return USB_SCENE_WAITING;
     }
     if (state != USB_LEAVE_SERVING) {
@@ -348,8 +349,8 @@ static bool scene_follow(UsbLeaveState state, uint32_t now_ms)
     bool previous_speed = scene->high_speed;
     bool previous_fallback = scene->fell_back;
     scene->state = traffic_state(state, now_ms);
-    scene->holding = usb_leave_holding(&leave);
-    scene->waiting_for_eject = state == USB_LEAVE_WAITING && msc_left_mounted(&msc) != 0;
+    scene->holding = usb_leave_forcing(&leave);
+    scene->waiting_for_eject = state == USB_LEAVE_TIMED_OUT;
     scene->nudge = scene->nudge && traffic(scene->state);
     scene->high_speed = port->device.speed == USB_SPEED_HIGH;
     scene->fell_back = shared->high_speed_failed;
@@ -460,6 +461,7 @@ static UsbLeaveState follow_leave(uint32_t now_ms)
                        .mounted = msc_left_mounted(&msc) != 0};
     UsbLeaveState before = (UsbLeaveState)leave.state;
     UsbLeaveState state = usb_leave_step(&leave, now);
+    port->device.eject_request = state == USB_LEAVE_WAITING ? leave.request : 0;
     if (before != USB_LEAVE_REMOVING && state == USB_LEAVE_REMOVING) {
         msc_remove_media(&msc);
         refused_before = stats->writes_after_eject;
@@ -893,6 +895,7 @@ static UsbSessionEnd run(void)
         usb_screen_capture(storage_status(), scene, CAPTURE_STORAGE, CAPTURE_STORAGE_SLOT);
     }
     remember_session(end);
+    shared->ejected_by_player = end == USB_SESSION_EJECTED && leave.state != USB_LEAVE_SERVING;
     shared->show_modes = end == USB_SESSION_EJECTED || end == USB_SESSION_STOPPED;
     return end;
 }

@@ -1,224 +1,176 @@
 #include "core/parametric.h"
 
-static const int64_t UNIT = INT64_C(1) << PARAMETRIC_BITS;
-static const uint64_t BOUND_LIMIT = UINT64_C(1) << 52;
-
-static uint64_t absolute(int64_t value)
-{
-    return (uint64_t)(value < 0 ? -value : value);
-}
-
-static uint64_t root(uint64_t value)
-{
-    uint64_t result = 0;
-    uint64_t bit = UINT64_C(1) << 62;
-    while (bit > value) {
-        bit >>= 2;
-    }
-    while (bit != 0) {
-        if (value >= result + bit) {
-            value -= result + bit;
-            result = (result >> 1) + bit;
-        } else {
-            result >>= 1;
-        }
-        bit >>= 2;
-    }
-    return result;
-}
-
-static uint64_t geometric(uint64_t value, uint64_t pole)
-{
-    if (pole >= (uint64_t)UNIT) {
-        return BOUND_LIMIT;
-    }
-    uint64_t divisor = (uint64_t)UNIT - pole;
-    if (value / divisor >= BOUND_LIMIT / (uint64_t)UNIT) {
-        return BOUND_LIMIT;
-    }
-    uint64_t bound = value / divisor * (uint64_t)UNIT +
-                     (value % divisor * (uint64_t)UNIT + divisor - 1) / divisor;
-    return bound < BOUND_LIMIT ? bound : BOUND_LIMIT;
-}
-
-static uint64_t tail_bound(const ParametricSection *k, int64_t h2, int64_t h3)
-{
-    int64_t discriminant = (int64_t)k->a1 * k->a1 + 4 * (int64_t)k->a2 * UNIT;
-    if (discriminant > 0) {
-        int64_t difference = (int64_t)root((uint64_t)discriminant);
-        int64_t first = (k->a1 + difference) / 2;
-        int64_t second = (k->a1 - difference) / 2;
-        int64_t c1 = (h3 * UNIT - second * h2) / difference;
-        int64_t c2 = h2 - c1;
-        if (absolute(first) >= (uint64_t)UNIT || absolute(second) >= (uint64_t)UNIT) {
-            return BOUND_LIMIT;
-        }
-        return geometric(absolute(c1), absolute(first)) + geometric(absolute(c2), absolute(second));
-    }
-    uint64_t radius = root((uint64_t)(-(int64_t)k->a2 * UNIT));
-    uint64_t imaginary = root((uint64_t)(-discriminant)) / 2;
-    if (imaginary == 0 || radius >= (uint64_t)UNIT) {
-        return BOUND_LIMIT;
-    }
-    uint64_t envelope = absolute(h2) + absolute(h3 * UNIT - (int64_t)k->a1 * h2 / 2) / imaginary;
-    return geometric(envelope, radius);
-}
-
-uint64_t parametric_bound(const ParametricSection *k)
-{
-    int64_t h0 = k->b0;
-    int64_t h1 = k->b1 + (int64_t)k->a1 * h0 / UNIT;
-    int64_t h2 = k->b2 + ((int64_t)k->a1 * h1 + (int64_t)k->a2 * h0) / UNIT;
-    int64_t h3 = ((int64_t)k->a1 * h2 + (int64_t)k->a2 * h1) / UNIT;
-    uint64_t bound = absolute(h0) + absolute(h1) + tail_bound(k, h2, h3);
-    return bound + bound / 256 + 4096;
-}
+#include <string.h>
 
 enum {
-    IMPULSE_BITS = 24,
-    IMPULSE_UNIT = 1 << IMPULSE_BITS,
-    IMPULSE_BLOCK = 64,
-    IMPULSE_SAMPLES = 4096,
-    HISTORY_LIMIT = 1 << 29
+    UNITY_PRE_GAIN = 32768,
+    IMPULSE_BITS = 28,
+    IMPULSE_MIN_BITS = 8,
+    IMPULSE_STEP_BITS = 4,
+    IMPULSE_RATE = 48000,
+    IMPULSE_BLOCK = 256,
+    IMPULSE_CHUNK = 32,
+    IMPULSE_BLOCKS = 16,
+    WINDOW_BLOCKS = 4,
+    SETTLED_SHARE = 1024,
+    ROUNDING_SHARE = 128,
+    TAIL_SHIFT = 12
 };
 
+static const int64_t IMPULSE_LIMIT = INT64_C(1) << 30;
+static const int64_t COEFF_UNIT = INT64_C(1) << PARAMETRIC_BITS;
+
 typedef struct ImpulseHistory {
-    int64_t x1;
-    int64_t x2;
-    int64_t y1;
-    int64_t y2;
-    int64_t error;
+    int32_t x1;
+    int32_t x2;
+    int32_t y1;
+    int32_t y2;
+    uint32_t error;
     uint64_t sum;
+    uint64_t mark;
 } ImpulseHistory;
 
-typedef struct ImpulseBound {
-    uint64_t section;
-    uint64_t gradient;
-    uint64_t denominator;
-} ImpulseBound;
-
-static uint64_t product(uint64_t first, uint64_t second)
+static bool step_chunk(const ParametricSection *sections, ImpulseHistory *histories, int count,
+                       int32_t *values)
 {
-    uint64_t high = first >> PARAMETRIC_BITS;
-    if (high != 0 && second > BOUND_LIMIT / high) {
-        return BOUND_LIMIT;
-    }
-    uint64_t low = first & ((uint64_t)UNIT - 1);
-    uint64_t result =
-        high * second + low * (second >> PARAMETRIC_BITS) +
-        ((low * (second & ((uint64_t)UNIT - 1)) + (uint64_t)UNIT - 1) >> PARAMETRIC_BITS);
-    return result < BOUND_LIMIT ? result : BOUND_LIMIT;
-}
-
-static int64_t impulse_step(const ParametricSection *k, ImpulseHistory *h, int64_t x)
-{
-    int64_t sum = h->error + (int64_t)k->b0 * x + (int64_t)k->b1 * h->x1 + (int64_t)k->b2 * h->x2 +
-                  (int64_t)k->a1 * h->y1 + (int64_t)k->a2 * h->y2;
-    int64_t y = sum >> PARAMETRIC_BITS;
-    h->error = sum - y * UNIT;
-    h->x2 = h->x1;
-    h->x1 = x;
-    h->y2 = h->y1;
-    h->y1 = y;
-    h->sum += absolute(y);
-    return y;
-}
-
-static uint64_t remaining(const ParametricSection *k, const ImpulseHistory *h)
-{
-    int64_t first = ((int64_t)k->b1 * h->x1 + (int64_t)k->b2 * h->x2 + (int64_t)k->a1 * h->y1 +
-                     (int64_t)k->a2 * h->y2 + h->error) /
-                    UNIT;
-    if (absolute(first) > HISTORY_LIMIT) {
-        return BOUND_LIMIT;
-    }
-    int64_t second =
-        ((int64_t)k->b2 * h->x1 + (int64_t)k->a1 * first + (int64_t)k->a2 * h->y1) / UNIT;
-    return absolute(second) > HISTORY_LIMIT ? BOUND_LIMIT : tail_bound(k, first, second);
-}
-
-static bool section_bound(ImpulseBound *bound, const ParametricSection *section)
-{
-    bound->section = parametric_bound(section);
-    ParametricSection noise = {
-        .b0 = (int32_t)UNIT, .b1 = -(int32_t)UNIT, .a1 = section->a1, .a2 = section->a2};
-    bound->gradient = parametric_bound(&noise);
-    noise.b1 = 0;
-    bound->denominator = parametric_bound(&noise);
-    return bound->section < BOUND_LIMIT;
-}
-
-static uint16_t prefix_gain(uint64_t bound, const ImpulseBound *noise, uint32_t frames)
-{
-    uint64_t error =
-        ((uint64_t)frames * noise->gradient + 4 * noise->denominator + (uint64_t)UNIT - 1) >>
-        PARAMETRIC_BITS;
-    uint64_t pcm_error = (32 * noise->gradient + 3 * noise->denominator + 16 * (uint64_t)UNIT - 1) /
-                         (16 * (uint64_t)UNIT);
-    bound += error;
-    bound += bound / 256 + 8;
-    if (pcm_error >= IMPULSE_UNIT) {
-        return 0;
-    }
-    uint64_t gain = UINT64_C(32768) * (IMPULSE_UNIT - pcm_error) / bound;
-    return gain < 32768 ? (uint16_t)gain : 32768;
-}
-
-uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int count)
-{
-    if (count < 0 || count > PARAMETRIC_FILTERS) {
-        return 0;
-    }
-    ImpulseHistory histories[PARAMETRIC_FILTERS] = {0};
-    ImpulseBound bounds[PARAMETRIC_FILTERS];
-    ImpulseBound errors[PARAMETRIC_FILTERS];
-    uint64_t fallback = 32768;
-    ImpulseBound error = {0};
     for (int index = 0; index < count; index++) {
-        if (!section_bound(&bounds[index], &sections[index])) {
-            return 0;
+        int32_t b0 = sections[index].b0;
+        int32_t b1 = sections[index].b1;
+        int32_t b2 = sections[index].b2;
+        int32_t a1 = sections[index].a1;
+        int32_t a2 = sections[index].a2;
+        ImpulseHistory *h = &histories[index];
+        int32_t x1 = h->x1;
+        int32_t x2 = h->x2;
+        int32_t y1 = h->y1;
+        int32_t y2 = h->y2;
+        uint32_t error = h->error;
+        uint64_t sum = h->sum;
+        for (int sample = 0; sample < IMPULSE_CHUNK; sample++) {
+            int32_t x = values[sample];
+            int64_t acc = (int64_t)b0 * x + (int64_t)b1 * x1 + (int64_t)b2 * x2 + (int64_t)a1 * y1 +
+                          (int64_t)a2 * y2 + (int64_t)error;
+            int64_t y = acc >> PARAMETRIC_BITS;
+            if (((uint64_t)(y + IMPULSE_LIMIT) >> 31) != 0) {
+                return false;
+            }
+            int32_t out = (int32_t)y;
+            error = (uint32_t)acc & ((1u << PARAMETRIC_BITS) - 1);
+            x2 = x1;
+            x1 = x;
+            y2 = y1;
+            y1 = out;
+            sum += (uint64_t)(out < 0 ? -out : out);
+            values[sample] = out;
         }
-        uint64_t bound = bounds[index].section;
-        fallback = fallback * (uint64_t)UNIT / (bound > (uint64_t)UNIT ? bound : (uint64_t)UNIT);
-        error.gradient = product(error.gradient, bound) + bounds[index].gradient;
-        error.denominator = product(error.denominator, bound) + bounds[index].denominator;
-        errors[index] = error;
-        if (error.gradient >= BOUND_LIMIT || error.denominator >= BOUND_LIMIT) {
-            return 0;
+        h->x1 = x1;
+        h->x2 = x2;
+        h->y1 = y1;
+        h->y2 = y2;
+        h->error = error;
+        h->sum = sum;
+    }
+    return true;
+}
+
+static __attribute__((noinline)) int32_t smallest_pole_gap(const ParametricSection *sections,
+                                                           int count)
+{
+    int32_t smallest = (int32_t)COEFF_UNIT;
+    for (int index = 0; index < count; index++) {
+        int32_t a1 = sections[index].a1;
+        int32_t a2 = sections[index].a2;
+        int32_t mag_a1 = a1 < 0 ? -a1 : a1;
+        int64_t num = COEFF_UNIT - mag_a1 - a2;
+        int64_t den = 2 * COEFF_UNIT - mag_a1;
+        int32_t gap = (int64_t)a1 * a1 + 4 * (int64_t)a2 * COEFF_UNIT < 0
+                          ? ((int32_t)COEFF_UNIT + a2) / 2
+                          : (num > 0 && den > 0 ? (int32_t)(num * COEFF_UNIT / den) : 1);
+        if (gap < smallest) {
+            smallest = gap;
         }
     }
+    return smallest > 0 ? smallest : 1;
+}
+
+static __attribute__((noinline)) uint32_t tail_ratio(int32_t smallest, uint32_t window)
+{
+    uint32_t base = (uint32_t)((int32_t)COEFF_UNIT - smallest);
+    uint32_t power = (uint32_t)COEFF_UNIT;
+    for (uint32_t exp = window; exp > 0; exp >>= 1) {
+        if ((exp & 1u) != 0) {
+            power = (uint32_t)(((uint64_t)power * base + (uint32_t)(COEFF_UNIT - 1)) >>
+                               PARAMETRIC_BITS);
+        }
+        base = (uint32_t)(((uint64_t)base * base + (uint32_t)(COEFF_UNIT - 1)) >> PARAMETRIC_BITS);
+    }
+    uint32_t denom = power < (uint32_t)COEFF_UNIT ? (uint32_t)COEFF_UNIT - power : 1;
+    uint64_t ratio = (((uint64_t)3 * power) << (TAIL_SHIFT - 1)) / denom;
+    uint64_t cap = UINT64_C(1024) << TAIL_SHIFT;
+    return (uint32_t)(ratio > cap ? cap : ratio);
+}
+
+uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int count, uint32_t rate)
+{
     if (count == 0) {
-        return 32768;
+        return UNITY_PRE_GAIN;
     }
-    uint16_t best = (uint16_t)(fallback * parametric_amplitude(-20) >> PARAMETRIC_BITS);
-    for (uint32_t frame = 0; frame < IMPULSE_SAMPLES; frame++) {
-        int64_t value = frame == 0 ? IMPULSE_UNIT : 0;
-        for (int index = 0; index < count; index++) {
-            value = impulse_step(&sections[index], &histories[index], value);
-            if (absolute(value) > HISTORY_LIMIT) {
-                return best;
+    uint32_t block = IMPULSE_BLOCK * ((rate + IMPULSE_RATE - 1) / IMPULSE_RATE);
+    int32_t smallest = smallest_pole_gap(sections, count);
+    int need_quiet =
+        (uint64_t)block * (uint64_t)smallest >= (uint64_t)COEFF_UNIT ? 1 : WINDOW_BLOCKS;
+    for (int bits = IMPULSE_BITS; bits >= IMPULSE_MIN_BITS; bits -= IMPULSE_STEP_BITS) {
+        ImpulseHistory histories[PARAMETRIC_FILTERS];
+        memset(histories, 0, (size_t)count * sizeof histories[0]);
+        uint64_t total = 0;
+        int quiet = 0;
+        bool settled = false;
+        bool ok = true;
+        for (uint32_t step = 1; step <= IMPULSE_BLOCKS && ok; step++) {
+            for (uint32_t frame = 0; frame < block; frame += IMPULSE_CHUNK) {
+                int32_t chunk[IMPULSE_CHUNK];
+                memset(chunk, 0, sizeof chunk);
+                if (step == 1 && frame == 0) {
+                    chunk[0] = INT32_C(1) << bits;
+                }
+                if (!step_chunk(sections, histories, count, chunk)) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok) {
+                break;
+            }
+            uint64_t before = total;
+            total = 0;
+            for (int index = 0; index < count; index++) {
+                total += histories[index].sum;
+                if (step == IMPULSE_BLOCKS - WINDOW_BLOCKS) {
+                    histories[index].mark = histories[index].sum;
+                }
+            }
+            if (total - before < total / SETTLED_SHARE) {
+                if (++quiet >= need_quiet) {
+                    settled = true;
+                    break;
+                }
+            } else {
+                quiet = 0;
             }
         }
-        if ((frame + 1) % IMPULSE_BLOCK != 0) {
+        if (!ok) {
             continue;
         }
-        uint64_t tail = 0;
-        uint64_t largest_tail = 0;
-        uint16_t gain = 32768;
+        uint64_t unit = UINT64_C(1) << bits;
+        uint64_t largest = unit;
+        uint32_t ratio = settled ? 0 : tail_ratio(smallest, WINDOW_BLOCKS * block);
         for (int index = 0; index < count; index++) {
-            tail = product(tail, bounds[index].section) +
-                   remaining(&sections[index], &histories[index]);
-            if (tail >= BOUND_LIMIT) {
-                return best;
-            }
-            uint16_t prefix = prefix_gain(histories[index].sum + tail, &errors[index], frame + 1);
-            gain = prefix < gain ? prefix : gain;
-            largest_tail = tail > largest_tail ? tail : largest_tail;
+            uint64_t delta = histories[index].sum - histories[index].mark;
+            uint64_t sum = ratio == 0 ? histories[index].sum
+                                      : histories[index].sum + ((delta >> TAIL_SHIFT) + 1) * ratio;
+            largest = sum > largest ? sum : largest;
         }
-        best = gain > best ? gain : best;
-        if (largest_tail < IMPULSE_UNIT / 4096) {
-            break;
-        }
+        return (uint16_t)((uint64_t)UNITY_PRE_GAIN * unit / (largest + largest / ROUNDING_SHARE));
     }
-    return best;
+    return 0;
 }

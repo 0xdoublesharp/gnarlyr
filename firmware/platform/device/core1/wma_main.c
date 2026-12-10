@@ -10,7 +10,7 @@ void core1_main(void);
 
 static Core1Wma wma;
 static WMADecodeContext decoder WMA_WORKSPACE;
-static uint8_t packet[WMA_PACKET_BYTES + 8] WMA_WORKSPACE;
+static uint8_t packet[WMA_PACKET_BYTES + 8] WMA_CODE_RAM;
 static Core1Stream stream;
 
 void core1_main(void)

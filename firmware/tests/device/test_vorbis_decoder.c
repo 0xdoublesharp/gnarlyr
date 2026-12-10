@@ -384,6 +384,98 @@ static void decode_and_mode_snapshots_validate_output_contracts(void)
     CHECK(!vorbis_decoder_decode(&decoder, packet, &pcm));
 }
 
+static void put_bits(uint8_t *buffer, uint32_t *bit_offset, uint32_t value, uint32_t count)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        if ((value >> index) & 1u) {
+            buffer[*bit_offset / 8] |= (uint8_t)(1u << (*bit_offset % 8));
+        }
+        (*bit_offset)++;
+    }
+}
+
+static void underpopulated_huffman_codebooks_are_rejected_without_overrun(void)
+{
+    static const struct {
+        bool sparse;
+        uint32_t first_length;
+        uint32_t second_length;
+    } cases[] = {
+        {false, 32, 32},
+        {false, 2, 2},
+        {true, 16, 0},
+    };
+    for (uint32_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        OggPackets reader;
+        CHECK(load("stereo44", &reader));
+        OggPacket metadata;
+        for (uint32_t header = 0; header < 2; header++) {
+            CHECK_EQUAL(OGG_PACKET_READY,
+                        ogg_packets_next(&reader, packet_data, sizeof packet_data, &metadata));
+            CHECK(vorbis_decoder_header(&decoder, packet_of(metadata, metadata.bytes)));
+        }
+        memset(packet_data, 0, 64);
+        uint32_t bit = 0;
+        put_bits(packet_data, &bit, 5, 8);
+        static const char TAG[6] = "vorbis";
+        for (uint32_t letter = 0; letter < 6; letter++) {
+            put_bits(packet_data, &bit, (uint8_t)TAG[letter], 8);
+        }
+        put_bits(packet_data, &bit, 0, 8);
+        put_bits(packet_data, &bit, 0x564342u, 24);
+        put_bits(packet_data, &bit, 1, 16);
+        put_bits(packet_data, &bit, 2, 24);
+        put_bits(packet_data, &bit, 0, 1);
+        put_bits(packet_data, &bit, cases[index].sparse ? 1u : 0u, 1);
+        if (cases[index].sparse) {
+            put_bits(packet_data, &bit, 1, 1);
+            put_bits(packet_data, &bit, cases[index].first_length - 1, 5);
+            put_bits(packet_data, &bit, 0, 1);
+        } else {
+            put_bits(packet_data, &bit, cases[index].first_length - 1, 5);
+            put_bits(packet_data, &bit, cases[index].second_length - 1, 5);
+        }
+        put_bits(packet_data, &bit, 0, 4);
+        put_bits(packet_data, &bit, 0, 6);
+        put_bits(packet_data, &bit, 0, 16);
+        put_bits(packet_data, &bit, 0, 6);
+        put_bits(packet_data, &bit, 1, 16);
+        put_bits(packet_data, &bit, 0, 5);
+        put_bits(packet_data, &bit, 0, 2);
+        put_bits(packet_data, &bit, 6, 4);
+        put_bits(packet_data, &bit, 0, 6);
+        put_bits(packet_data, &bit, 0, 16);
+        put_bits(packet_data, &bit, 0, 24);
+        put_bits(packet_data, &bit, 64, 24);
+        put_bits(packet_data, &bit, 0, 24);
+        put_bits(packet_data, &bit, 0, 6);
+        put_bits(packet_data, &bit, 0, 8);
+        put_bits(packet_data, &bit, 0, 3);
+        put_bits(packet_data, &bit, 0, 6);
+        put_bits(packet_data, &bit, 0, 16);
+        put_bits(packet_data, &bit, 0, 1);
+        put_bits(packet_data, &bit, 0, 1);
+        put_bits(packet_data, &bit, 0, 2);
+        put_bits(packet_data, &bit, 0, 8);
+        put_bits(packet_data, &bit, 0, 8);
+        put_bits(packet_data, &bit, 0, 8);
+        put_bits(packet_data, &bit, 0, 6);
+        put_bits(packet_data, &bit, 0, 1);
+        put_bits(packet_data, &bit, 0, 16);
+        put_bits(packet_data, &bit, 0, 16);
+        put_bits(packet_data, &bit, 0, 8);
+        put_bits(packet_data, &bit, 1, 1);
+        uint32_t size = (bit + 7) / 8;
+        VorbisPacket setup = {.span = {{packet_data, size}, {NULL, 0}}, .granule = UINT64_MAX};
+        CHECK(!vorbis_decoder_header(&decoder, setup));
+        CHECK(!decoder.ready);
+        for (uint32_t canary = 0; canary < 8; canary++) {
+            CHECK_EQUAL(0xA5, workspace[canary]);
+            CHECK_EQUAL(0xA5, workspace[VORBIS_WORKSPACE_BYTES + 8 + canary]);
+        }
+    }
+}
+
 static void origin_rejects_incompatible_decoder_and_track_snapshots(void)
 {
     OggPackets audio = {.input = {.size = 100}, .serial = 7, .body = 20};
@@ -435,6 +527,7 @@ int main(void)
         TEST_CASE(scalar_books_keep_their_valid_dimension_independent_behavior),
         TEST_CASE(packet_metadata_boundaries_are_rejected_before_payload_access),
         TEST_CASE(decode_and_mode_snapshots_validate_output_contracts),
+        TEST_CASE(underpopulated_huffman_codebooks_are_rejected_without_overrun),
         TEST_CASE(origin_rejects_incompatible_decoder_and_track_snapshots),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

@@ -1,6 +1,14 @@
 #include "device/core1_control.h"
 #include "device/core1_source_private.h"
 
+static uint32_t refill_level(const FlacInfo *info, uint32_t ring_bytes)
+{
+    if (info->max_frame_bytes != 0) {
+        return info->max_frame_bytes + FLAC_BUFFER_BYTES;
+    }
+    return info->max_block > FLAC_MAX_BLOCK ? ring_bytes : 0;
+}
+
 bool core1_open_flac(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
     Core1Source *source = context;
@@ -14,6 +22,7 @@ bool core1_open_flac(void *context, const char *path, uint32_t start_ms, AudioTr
     const FlacInfo *info = &track->stream;
     source->region.ring_bytes =
         info->max_block > FLAC_MAX_BLOCK ? CORE1_FLAC_LARGE_RING_BYTES : source->ring_capacity;
+    source->refill_level = refill_level(info, source->region.ring_bytes);
     source->input = decoder->bits.input;
     source->start_offset = flac_position(decoder);
     source->end_offset = source->input.size;

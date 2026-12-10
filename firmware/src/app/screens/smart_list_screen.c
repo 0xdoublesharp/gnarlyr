@@ -5,6 +5,7 @@
 
 #include "core/deadline.h"
 #include "core/i18n.h"
+#include "core/permutation.h"
 #include "core/string_builder.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -70,6 +71,15 @@ static uint16_t shown_count(const SmartListScreen *screen)
     return screen->status == STATUS_READY ? cache_of(screen)->count : 0;
 }
 
+static uint32_t hidden_stamp(const LibraryHidden *hidden)
+{
+    uint32_t stamp = 0;
+    for (uint16_t index = 0; hidden != NULL && index < hidden->count; index++) {
+        stamp = stamp * 31 + hidden->tracks[index] + 1;
+    }
+    return stamp;
+}
+
 static SmartListStamp current_stamp(const SmartListScreen *screen)
 {
     const LibraryExtraPlaylist *extra = library_of(screen)->extra;
@@ -78,6 +88,7 @@ static SmartListStamp current_stamp(const SmartListScreen *screen)
                             .keys = work->keys.generation,
                             .binding = work->keys.binding,
                             .favorites = favorites != NULL ? favorites->revision : 0,
+                            .hidden = hidden_stamp(library_of(screen)->hidden),
                             .extra = extra != NULL ? extra->count : 0};
 }
 
@@ -85,7 +96,7 @@ static bool same_stamp(SmartListStamp first, SmartListStamp second)
 {
     return first.log == second.log && first.keys == second.keys &&
            first.binding == second.binding && first.favorites == second.favorites &&
-           first.extra == second.extra;
+           first.hidden == second.hidden && first.extra == second.extra;
 }
 
 static void fail(SmartListScreen *screen)
@@ -334,14 +345,32 @@ static const char *row_detail(const void *context, int index)
                : NULL;
 }
 
+typedef struct PlayOrder {
+    const SmartListCache *cache;
+    Permutation others;
+    uint16_t chosen;
+    bool mixed;
+} PlayOrder;
+
+static uint16_t track_in(const PlayOrder *order, uint32_t place)
+{
+    if (order->mixed && place == 0) {
+        place = order->chosen;
+    } else if (order->mixed) {
+        place = permutation_at(&order->others, place - 1);
+        place += place >= order->chosen ? 1 : 0;
+    }
+    return order->cache->tracks[place];
+}
+
 static bool read_tracks(void *context, uint16_t first, uint16_t count, uint16_t *tracks)
 {
-    const SmartListCache *cache = context;
-    if (first > cache->count || count > cache->count - first) {
+    const PlayOrder *order = context;
+    if (first > order->cache->count || count > order->cache->count - first) {
         return false;
     }
     for (uint16_t index = 0; index < count; index++) {
-        tracks[index] = cache->tracks[first + index];
+        tracks[index] = track_in(order, (uint32_t)first + index);
     }
     return true;
 }
@@ -355,16 +384,26 @@ static bool is_loaded(const SmartListScreen *screen, uint16_t track)
     return status.has_track && status.state != PLAYER_IDLE && status.track == track;
 }
 
+static PlayOrder play_order(const SmartListScreen *screen, uint16_t chosen)
+{
+    const SmartListCache *cache = cache_of(screen);
+    const Player *player = pool_of(screen)->player;
+    return (PlayOrder){.cache = cache,
+                       .others = permutation_make(cache->count - 1u, hal_clock_microseconds()),
+                       .chosen = chosen,
+                       .mixed = player != NULL && player->shuffle == SHUFFLE_SONGS};
+}
+
 static bool publish(SmartListScreen *screen, uint16_t position)
 {
-    SmartListCache *cache = &screen->caches[screen->kind];
+    PlayOrder order = play_order(screen, position);
     OrderPublish *job = &work->phase.ready.publish;
-    TrackOrderSource source = {read_tracks, cache, cache->count};
+    TrackOrderSource source = {read_tracks, &order, order.cache->count};
     StoreResult result = STORE_FAILED;
     if (!owns_work(screen)) {
         claim_work(screen);
     }
-    if (order_publish_begin(job, pool_of(screen)->player, source, position)) {
+    if (order_publish_begin(job, pool_of(screen)->player, source, order.mixed ? 0 : position)) {
         result = STORE_WORKING;
         for (int step = 0; step < PUBLISH_STEPS && result == STORE_WORKING; step++) {
             result = order_publish_step(job);

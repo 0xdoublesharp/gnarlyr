@@ -34,6 +34,7 @@ typedef struct ListeningWork {
     char times[LISTENING_TOP_COUNT][LISTENING_VALUE_BYTES];
     StringId export_reason;
     uint8_t export_stage;
+    uint8_t rows_named;
     bool named;
 } ListeningWork;
 
@@ -47,6 +48,8 @@ typedef struct RecapWork {
     char names[LISTENING_RECAP_GROUPS][LISTENING_RECAP_TOP][RECAP_NAME_BYTES];
     char artists[RECAP_NAMED_GROUPS][LISTENING_RECAP_TOP][RECAP_NAME_BYTES];
     uint16_t albums[LISTENING_RECAP_TOP];
+    uint8_t group;
+    uint8_t entry;
     uint8_t covers;
     uint8_t stage;
     bool flourished;

@@ -69,6 +69,8 @@ DETECT_GLITCH_MS = 20
 LISTEN_TIMEOUT_MS = 15000
 CARD_LEFT_MOUNTED_MS = 15000
 HOST_POLL_MS = 1000
+WARNING_MS = 60000
+SCREEN_TIMEOUT_LIMIT_MS = 35000
 EP_STALL = 1 << 21
 EP_CLEAR_NAK = 1 << 26
 PREVIEW_GET = (0xA1, 0x01, 0x0300, 1, 4)
@@ -507,6 +509,23 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 
+    def test_an_unplug_warning_nobody_answers_closes_after_a_minute_and_the_screen_turns_off(self):
+        session = self.session(vbus=True)
+        machine = session.machine
+        warned = machine.trace("board_wait_for_key")
+        closed = machine.trace("usb_session_storage_changed")
+        session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: closed, until_ms=WARNING_MS + 30000),
+                         "condition met")
+        self.assertEqual(len(warned), 1)
+        self.assertGreaterEqual(closed[0] - warned[0], WARNING_MS - CLOCK_SLACK_MS)
+        self.assertLess(closed[0] - warned[0], WARNING_MS + 1000)
+        asleep = machine.symbols["panel_asleep"]
+        self.assertEqual(machine.run(until=lambda: machine.read_memory(asleep, 1)[0] == 1,
+                                     until_ms=machine.milliseconds() + SCREEN_TIMEOUT_LIMIT_MS),
+                         "condition met")
+        self.assert_healthy(session)
+
     def test_a_cable_must_hold_for_a_second_before_usb_is_powered_up(self):
         session = self.session()
         machine = session.machine
@@ -626,18 +645,77 @@ class EchoImageTest(EchoImageHarness):
                                           for row in profile["functions"][:5])))
 
 
-    def test_quiet_mounted_storage_requires_a_forced_hold(self):
-        session, machine, _, applied, removed = self.staying_storage_session(quiet=True)
-        machine.answer_waits_for_key(4)
+    def test_player_eject_times_out_and_retries_until_both_drives_are_ejected(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        from echo_emulator.emmc import SdCard, SparseDisk
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.usb_storage_host import ScsiHost
+
+        session = self.session(vbus=True)
+        machine = session.machine
+        card = SparseDisk(1024 * 1024)
+        Fat32Volume(fsinfo=True).write_to(card, 0)
+        machine.card_present = True
+        machine.sd_controller.card = SdCard(card, machine)
+        machine.host_stays = True
+        host = ControlProbeHost(machine)
+        machine.usb.host = host
+        machine.note("usb_session_storage_changed")
+        machine.note("board_wait_for_key")
+        session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        host.enumerate()
+        self.run_control_probe(machine, host.configured)
+        scsi = ScsiHost(machine, host)
+        self.assertTrue(scsi.until_ready(0))
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+
+        def status(kind, request=0):
+            self.assert_control_reply(machine, host, (0xA1, 1, 0x0300, 1, 4),
+                                      bytes((kind, 0x17, 0, request)))
+
+        status(1)
+        shown = set()
+        machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
+        disconnecting = string_id("STR_USB_STATE_LEAVING")
+        eject_on_computer = string_id("STR_USB_EJECT_FIRST")
         pressed = self.hold_back(machine, LEAVE_FORCE_HOLD_MS)
-        machine.run(until_ms=pressed + 3000)
-        self.assertEqual(removed, [])
+        machine.run(until_ms=pressed + LEAVE_FORCE_HOLD_MS + 300)
+        status(2, 1)
+        self.assertIn(disconnecting, shown)
+        self.assertNotIn(eject_on_computer, shown)
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+        machine.run(until_ms=pressed + LEAVE_HOLD_MS + CARD_LEFT_MOUNTED_MS + 300)
+        status(1)
+        self.assertIn(eject_on_computer, shown)
+        self.assertTrue(scsi.until_ready(0))
+        self.assertTrue(scsi.until_ready(CARD_LUN))
         self.assertNotIn("usb_session_storage_changed", machine.reached)
+
+        shown.clear()
+        tapped = self.hold_back(machine, BACK_TAP_MS)
+        machine.run(until_ms=tapped + BACK_TAP_MS + 300)
+        self.assertIn(string_id("STR_USB_STATE_CONNECTED"), shown)
+        status(1)
+
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=pressed + LEAVE_HOLD_MS + 300)
+        status(2, 2)
+        tapped = self.hold_back(machine, BACK_TAP_MS)
+        machine.run(until_ms=tapped + BACK_TAP_MS + 300)
+        status(1)
+
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=pressed + LEAVE_HOLD_MS + 300)
+        status(2, 3)
+        self.assertEqual((0, 0), scsi.eject(CARD_LUN))
+        self.assertTrue(scsi.until_ready(0))
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
+        self.assertEqual((0, 0), scsi.eject(0))
         self.assertEqual(self.session_ended(machine), "condition met")
-        self.assertGreaterEqual(machine.milliseconds() - pressed, 4000 - CLOCK_SLACK_MS)
-        self.assertEqual(removed, [])
-        self.assertEqual(applied, [0])
-        self.assertIn("board_wait_for_key", machine.reached)
+        self.assertNotIn("board_wait_for_key", machine.reached)
         self.assert_healthy(session)
 
     def test_a_short_hold_keeps_mounted_storage_available_after_writes_stop(self):
@@ -646,17 +724,18 @@ class EchoImageTest(EchoImageHarness):
         session, machine, state, applied, removed = self.staying_storage_session(quiet=False)
         shown = set()
         machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
-        warning = string_id("STR_USB_EJECT_FIRST")
+        disconnecting = string_id("STR_USB_STATE_LEAVING")
         connected = string_id("STR_USB_STATE_CONNECTED")
         pressed = self.hold_back(machine, LEAVE_HOLD_MS)
         released = pressed + LEAVE_HOLD_MS
-        self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released),
-                         "condition met", "Holding Back should show the eject warning")
+        self.assertEqual(machine.run(until=lambda: disconnecting in shown, until_ms=released + 300),
+                         "condition met", "Holding Back should show that it is disconnecting")
         shown.clear()
-        self.assertEqual(machine.run(until=lambda: warning in shown, until_ms=released + 500),
-                         "condition met", "Releasing Back should leave the warning on screen")
+        self.assertEqual(machine.run(until=lambda: disconnecting in shown, until_ms=released + 600),
+                         "condition met", "Releasing Back should leave the eject attempt on screen")
         machine.run(until_ms=released + 3000)
         self.assertIn(string_id("STR_USB_WAITING_HINT"), shown)
+        self.assertNotIn(string_id("STR_USB_EJECT_FIRST"), shown)
         self.assertNotIn(connected, shown)
         self.assertEqual(removed, [])
         self.assertNotIn("usb_session_storage_changed", machine.reached)
@@ -672,15 +751,18 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("board_wait_for_key", machine.reached)
         self.assert_healthy(session)
 
-    def test_keeping_back_held_while_the_computer_writes_ends_like_an_unplug(self):
+    def test_a_second_hold_while_the_computer_writes_ends_like_an_unplug(self):
         session, machine, _, applied, removed = self.staying_storage_session(quiet=False)
         machine.answer_waits_for_key(4)
+        requested = self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=requested + LEAVE_HOLD_MS + 300)
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
         pressed = self.hold_back(machine, LEAVE_FORCE_HOLD_MS)
         self.assertEqual(self.session_ended(machine), "condition met")
         self.assertEqual(removed, [])
         self.assertEqual(applied, [0])
         self.assertIn("board_wait_for_key", machine.reached)
-        self.assertGreaterEqual(machine.milliseconds() - pressed, 4000 - CLOCK_SLACK_MS)
+        self.assertGreaterEqual(machine.milliseconds() - pressed, 3000 - CLOCK_SLACK_MS)
         self.assert_healthy(session)
 
     def test_the_traffic_graph_redraws_twice_a_second_and_leaves_the_usb_loop_room(self):

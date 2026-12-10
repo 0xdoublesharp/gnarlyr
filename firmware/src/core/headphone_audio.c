@@ -19,6 +19,13 @@ uint8_t headphone_audio_limit(HeadphoneAudio profile, uint8_t requested)
     return requested < profile.ceiling ? requested : profile.ceiling;
 }
 
+uint8_t headphone_audio_follow_gain(HeadphoneAudio active, uint8_t level, int change_db)
+{
+    int audible = headphone_audio_limit(active, level);
+    int next = audible == 0 ? 0 : audible - change_db;
+    return (uint8_t)(next < 0 ? 0 : next < active.ceiling ? next : active.ceiling);
+}
+
 uint32_t headphone_audio_gain(uint32_t profile_gain, uint32_t input_gain)
 {
     return (uint32_t)(((uint64_t)profile_gain * input_gain + REPLAY_GAIN_UNITY / 2) >> 16);

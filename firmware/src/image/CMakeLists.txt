@@ -14,3 +14,6 @@ target_link_libraries(echo_image
     PUBLIC echo_core
     PRIVATE echo_options
 )
+if(CMAKE_CROSSCOMPILING)
+    target_compile_options(echo_image PRIVATE -Os)
+endif()

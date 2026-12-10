@@ -52,7 +52,7 @@ enum {
     APP_VIEW_STAMP_MINUTE_S = 60,
     APP_RESCAN_PROGRESS_MS = 250,
     APP_COVERS_IDLE_MS = 3000,
-    APP_COVERS_PAUSED_MS = 60000,
+    APP_COVERS_PAUSED_MS = 35000,
     APP_NOTICE_TEXT_CAPACITY = 64,
     APP_NOTICE_MESSAGE_CAPACITY = 160,
     APP_TOAST_TEXT_CAPACITY = 64,
@@ -100,6 +100,7 @@ typedef struct AppState {
     bool library_rebuilt;
     uint8_t rescan_stops;
     bool covers_pending;
+    bool covers_requested;
     bool rescan_manual;
     uint16_t covers_album;
     bool language_requested;
@@ -179,6 +180,7 @@ Screen *app_top_screen(void);
 Rect app_whole_screen(void);
 bool app_mixtape_busy(void);
 bool app_now_playing_owned(void);
+void app_continue_covers(uint32_t now_ms);
 void app_cancel_edits(void);
 void app_save_settings(void);
 void app_save_session(void);

@@ -201,7 +201,7 @@ bool tags_read_aiff(TagReader *reader)
         }
         uint32_t length = bytes_be32(bytes + 4);
         uint32_t body = cursor + 8;
-        if (length > end - body || (length & 1u) > end - body - length) {
+        if (length > end - body) {
             return false;
         }
         if (same(bytes, "COMM") && length >= 18 && tag_read(reader, body, bytes, 18)) {
@@ -213,11 +213,13 @@ bool tags_read_aiff(TagReader *reader)
             common = true;
         } else if (same(bytes, "ID3 ")) {
             uint32_t tag_size = 0;
-            TagReader chunk = *reader;
-            chunk.size = body + length;
-            tags_read_id3v2(&chunk, body, &tag_size);
+            uint32_t saved_size = reader->size;
+            reader->size = body + length;
+            tags_read_id3v2(reader, body, &tag_size);
+            reader->size = saved_size;
         }
-        cursor = body + length + (length & 1u);
+        uint32_t step = length + (length & 1u);
+        cursor = step > end - body ? end : body + step;
     }
     return common;
 }

@@ -38,7 +38,7 @@ typedef struct UsbLink {
     UsbConnectStep step;
     bool high_speed_allowed;
     bool dedicated_fifos;
-    bool preview;
+    bool eject_status;
 } UsbLink;
 
 _Static_assert(USB_PORT_PACKET_BYTES >= 512, "a bulk IN chunk fits the packet buffer");

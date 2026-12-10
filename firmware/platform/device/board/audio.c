@@ -47,6 +47,7 @@ enum {
     PREFILL_DIVISOR = 10,
     PREFILL_TIMEOUT_MS = 1000,
     FILL_BUDGET_BYTES = 8192,
+    HIGH_RATE_FILL_BYTES = 32768,
     FILL_BURST_BYTES = 65536,
     LONGEST_REST_MS = 40,
     LIGHT_REST_MS = 55,
@@ -117,6 +118,8 @@ static bool using_core1;
 static AudioEngine engine;
 _Static_assert(offsetof(AudioEngine, produced) == 48, "the emulator follows the audio ring cursor");
 _Static_assert(offsetof(AudioEngine, state) == 44, "the emulator follows the engine state");
+_Static_assert(offsetof(AudioEffectsBlock, first) == 8 && offsetof(AudioEffectsBlock, frames) == 12,
+               "the emulator follows each processed block");
 _Static_assert(RING_FRAMES % 2 == 0, "DoP markers alternate across the DMA ring wrap");
 _Static_assert((STRETCH_WORDS + BLOCK_WORDS - 1) / BLOCK_WORDS == STRETCH_BLOCKS,
                "the stretched ring keeps its five DMA items");
@@ -128,6 +131,7 @@ _Static_assert((RING_WORDS - STRETCH_WORDS) * sizeof(uint32_t) / AUDIO_TEMPO_FRA
 
 static DmaItem items[RING_BLOCKS];
 static bool path_up;
+static bool output_on;
 static bool transferring;
 static uint8_t volume_level;
 static uint8_t bluetooth_level;
@@ -145,24 +149,44 @@ static uint32_t larger(uint32_t a, uint32_t b)
     return a > b ? a : b;
 }
 
-static void pump(uint32_t consumed_frames)
+static void update_consumed(void);
+
+static void pump(void)
 {
-    uint32_t frames = audio_engine_stats(&engine).frames;
-    uint32_t decode_started_us = hal_clock_microseconds();
-    if (using_core1) {
-        board_audio_source_fill(board_display_lit() ? FILL_BUDGET_BYTES : FILL_BURST_BYTES);
+    update_consumed();
+    bool low = (int32_t)(engine.produced - path.consumed) < RING_FRAMES / 2;
+    if (audio_engine_processes_high_rate(&engine)) {
+        hal_system_coast(false);
     }
-    uint32_t pumps = timing.rest_ms != 0 ? RESTING_PUMPS : 1;
+    uint32_t frames = engine.stats.frames;
+    uint32_t decode_started_us = hal_clock_microseconds();
+    uint32_t fill_budget = !board_display_lit()
+                               ? FILL_BURST_BYTES
+                               : (low || engine.output_rate > LIGHT_RATE_HZ ? HIGH_RATE_FILL_BYTES
+                                                                            : FILL_BUDGET_BYTES);
+    if (using_core1) {
+        if (low) {
+            board_audio_source_hurry();
+        }
+        board_audio_source_fill(fill_budget);
+    }
+    uint32_t pumps = timing.rest_ms != 0 || low ? RESTING_PUMPS : 1;
     for (uint32_t pump_index = 0; pump_index < pumps; pump_index++) {
+        if (pump_index > 0) {
+            update_consumed();
+        }
         uint32_t produced = engine.produced;
-        audio_engine_pump(&engine, consumed_frames);
+        audio_engine_pump(&engine, path.consumed);
+        if (using_core1) {
+            board_audio_source_fill(fill_budget);
+        }
         if (engine.produced == produced) {
             break;
         }
     }
     uint32_t elapsed_us = hal_clock_microseconds() - decode_started_us;
     stats.busy_us += elapsed_us;
-    if (audio_engine_stats(&engine).frames == frames) {
+    if (engine.stats.frames == frames) {
         return;
     }
     stats.blocks++;
@@ -280,8 +304,7 @@ static void serve_fade(void)
     if (routing.stream_service != NULL) {
         routing.stream_service();
     } else if (path.engine_ready && transferring && !path.tone_active) {
-        update_consumed();
-        pump(path.consumed);
+        pump();
     }
 }
 
@@ -298,38 +321,32 @@ static void sample_output_underrun(void)
     }
 }
 
-static void end_transfer(bool restarting)
+CORE_COLD static void quiet_transfer(bool keep_clock)
 {
     if (!transferring) {
         return;
     }
-    if (restarting) {
-        dac_path_fade_out();
-    } else {
-        dac_path_set_muted(true);
-    }
+    dac_path_set_muted(true);
     sample_output_underrun();
-    dac_path_stop_transfer();
+    if (!keep_clock) {
+        dac_path_stop_transfer();
+    }
     dmac_stop();
     transferring = false;
 }
 
 static void stop_transfer(void)
 {
-    end_transfer(false);
-}
-
-static void restart_transfer(void)
-{
-    end_transfer(true);
+    quiet_transfer(false);
 }
 
 CORE_COLD static void stop_path(void)
 {
-    stop_transfer();
+    quiet_transfer(path_up || dac_path_is_up());
     if (path_up || dac_path_is_up()) {
         dac_path_stop();
         path_up = false;
+        output_on = false;
     }
     engine.hw_equalizing = false;
     path.eq_pending = true;
@@ -349,7 +366,8 @@ CORE_COLD static void apply_equalizer(void)
     path.eq_pending = false;
     DacEqProgram program;
     bool hardware = !engine.equalizer_curve.preview && !path.dop && !board_bluetooth_routed() &&
-                    engine.equalizing && board_audio_encode_eq(&equalizer, path.rate, &program);
+                    (!transferring || engine.hw_equalizing) && engine.equalizing &&
+                    board_audio_encode_eq(&equalizer, path.rate, &program);
     if (engine.equalizing && !hardware) {
         (void)board_audio_ensure_clock();
     }
@@ -400,7 +418,6 @@ CORE_COLD static bool ensure_path(uint32_t rate, bool dop)
     path_up = true;
     path.rate = rate;
     path.dop = dop;
-    dac_path_output_on();
     return true;
 }
 
@@ -413,6 +430,14 @@ static bool start_dma_ring(uint32_t words)
     }
     items[blocks - 1].control_high += words - block_words * blocks;
     return dmac_start_loop(items);
+}
+
+CORE_COLD static void ensure_output_on(void)
+{
+    if (!output_on) {
+        dac_path_output_on();
+        output_on = true;
+    }
 }
 
 CORE_COLD static bool start_transfer(uint32_t words, bool audible)
@@ -436,19 +461,22 @@ CORE_COLD static bool start_transfer(uint32_t words, bool audible)
 
 CORE_COLD static bool start_output(bool audible)
 {
-    if (!ensure_path(audio_engine_rate(&engine), engine.output_dop)) {
+    uint32_t rate = engine.output_rate;
+    if (!ensure_path(rate, engine.output_dop)) {
         return false;
     }
     if (path.eq_pending) {
         apply_equalizer();
     }
     uint32_t started_ms = hal_clock_milliseconds();
-    uint32_t prefill = audio_engine_rate(&engine) / PREFILL_DIVISOR;
+    uint32_t prefill = rate / PREFILL_DIVISOR;
     prefill = prefill < RING_FRAMES * 3 / 4 ? prefill : RING_FRAMES * 3 / 4;
-    while (audio_engine_buffered(&engine, 0) < prefill && !engine.rate_pending &&
+    path.consumed = 0;
+    while (engine.produced < prefill && !engine.rate_pending &&
            hal_clock_milliseconds() - started_ms < PREFILL_TIMEOUT_MS) {
-        pump(0);
+        pump();
     }
+    ensure_output_on();
     hal_audio_reset_stats();
     path.stopped_waiting = false;
     return start_transfer(engine.config.ring_words, audible);
@@ -498,7 +526,7 @@ CORE_SEAM CORE_COLD bool hal_audio_play(const HalAudioTrack *track, uint32_t off
     ensure_engine();
     board_audio_ensure_clock();
     stop_tone();
-    restart_transfer();
+    stop_transfer();
     AudioEngineTrack request = engine_track(track);
     if (!audio_engine_play(&engine, &request, offset_ms)) {
         return false;
@@ -521,7 +549,7 @@ CORE_COLD void hal_audio_queue_next(const HalAudioTrack *track)
     }
     audio_engine_queue_next(&engine, track != NULL ? &request : NULL);
     if (restart) {
-        restart_output(audio_engine_status(&engine).state != AUDIO_ENGINE_STOPPED, paused);
+        restart_output(engine.state != AUDIO_ENGINE_STOPPED, paused);
     }
 }
 
@@ -566,7 +594,7 @@ CORE_COLD void hal_audio_resume(void)
 CORE_COLD static void seek_at_audio_clock(uint32_t position_ms, bool paused)
 {
     uint32_t token = engine.segments[0].token;
-    restart_transfer();
+    stop_transfer();
     restart_output(audio_engine_seek_on(&engine, token, position_ms), paused);
 }
 
@@ -580,7 +608,7 @@ CORE_COLD static void seek_to(uint32_t position_ms, bool paused)
 CORE_SEAM CORE_COLD void hal_audio_seek(uint32_t position_ms)
 {
     ensure_engine();
-    seek_to(position_ms, audio_engine_status(&engine).state == AUDIO_ENGINE_PAUSED);
+    seek_to(position_ms, engine.state == AUDIO_ENGINE_PAUSED);
 }
 
 CORE_COLD void hal_audio_set_speed(uint16_t speed)
@@ -774,14 +802,14 @@ HalAudioStatus hal_audio_status(void)
                             .format = format_of(status.track)};
 }
 
-static void change_rate(void)
+CORE_COLD static void change_rate(void)
 {
     uint32_t rate = 0;
     if (!audio_engine_wants_rate(&engine, &rate)) {
         return;
     }
     bool paused = engine.state == AUDIO_ENGINE_PAUSED;
-    board_audio_stream_pause();
+    stop_path();
     audio_engine_restart(&engine);
     restart_output(true, paused);
 }
@@ -857,8 +885,7 @@ void hal_audio_service(void)
         if (engine.output_dop) {
             recheck_dop();
         }
-        update_consumed();
-        pump(path.consumed);
+        pump();
         change_rate();
     }
     if (transferring || path_up || using_core1 || dac_path_is_up()) {
@@ -913,7 +940,7 @@ CORE_COLD HalToneResult hal_audio_dma_tone_start(uint32_t sample_rate)
         uint32_t frame = index / WORDS_PER_FRAME;
         words[index] = (uint32_t)(uint16_t)samples[frame % TONE_PERIOD_SAMPLES] << 16;
     }
-    dac_path_output_on();
+    ensure_output_on();
     path.tone_active = true;
     if (!start_transfer(RING_WORDS, true)) {
         path.tone_active = false;
@@ -988,8 +1015,15 @@ bool board_audio_converting(void)
 
 bool board_audio_running_low(void)
 {
+    uint32_t enough =
+        audio_engine_processes_high_rate(&engine) ? RING_FRAMES * 3 / 4 : RING_FRAMES / 2;
     return path.engine_ready && transferring && !path.tone_active &&
-           audio_engine_buffered(&engine, path.consumed) < RING_FRAMES / 2;
+           audio_engine_buffered(&engine, path.consumed) < enough;
+}
+
+static uint32_t catch_up_interval_ms(void)
+{
+    return audio_engine_processes_high_rate(&engine) && board_audio_running_low() ? 1 : 0;
 }
 
 static uint32_t handoff_ms(void)
@@ -1031,7 +1065,7 @@ uint32_t board_audio_plan_rest(bool dark)
     timing.rest_ms = 0;
     if (!dark || !transferring || path.tone_active || routing.stream_service != NULL || rate == 0) {
         timing.dark_clock_hold = false;
-        return 0;
+        return catch_up_interval_ms();
     }
     bool light = light_stream(rate);
     bool low = board_audio_running_low();
@@ -1039,7 +1073,7 @@ uint32_t board_audio_plan_rest(bool dark)
         timing.dark_clock_hold = true;
         (void)board_audio_ensure_clock();
         if (board_bluetooth_powered()) {
-            return 0;
+            return catch_up_interval_ms();
         }
         timing.rest_ms = 1;
         return timing.rest_ms;
@@ -1092,7 +1126,10 @@ CORE_COLD bool board_audio_prepare_usb_eq(DacEqProgram *programs)
     if ((!curve->is_parametric && curve->band_count == 0) || !board_audio_process_prepare()) {
         return false;
     }
-    for (int index = 0; index < USB_AUDIO_RATE_COUNT; index++) {
+    int count =
+        DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ ? USB_AUDIO_RATE_COUNT : USB_AUDIO_RATE_COUNT - 1;
+    programs[USB_AUDIO_RATE_COUNT - 1].enabled = false;
+    for (int index = 0; index < count; index++) {
         uint32_t rate = USB_AUDIO_RATES[index];
         (void)equalizer_design(&equalizer, curve, rate);
         (void)board_audio_encode_eq(&equalizer, rate, &programs[index]);
@@ -1118,6 +1155,7 @@ CORE_COLD bool board_audio_stream_open(uint32_t rate, bool dop, void (*service)(
     if (program != NULL) {
         (void)dac_path_set_equalizer(program);
     }
+    ensure_output_on();
     return true;
 }
 
@@ -1218,13 +1256,13 @@ CORE_SEAM CORE_COLD bool board_audio_bluetooth_start(void)
         return false;
     }
     uint32_t position = hal_audio_status().position_ms;
-    restart_transfer();
+    stop_transfer();
     path.eq_pending = true;
     clear_ring();
     if (!audio_engine_seek(&engine, position)) {
         return false;
     }
-    uint32_t length = audio_engine_rate(&engine) * 30u / 1000u;
+    uint32_t length = engine.output_rate * 30u / 1000u;
     engine.fade_in = (AudioFadeRamp){.length = length,
                                      .reciprocal = length == 0 ? 0 : UINT32_MAX / length,
                                      .active = length != 0};
@@ -1252,7 +1290,7 @@ AudioVisualBuffer hal_audio_visual_buffer(void)
         return (AudioVisualBuffer){0};
     }
     return (AudioVisualBuffer){music_ring, RING_FRAMES, engine.consumed % RING_FRAMES,
-                               engine.produced - engine.consumed, audio_engine_rate(&engine)};
+                               engine.produced - engine.consumed, engine.output_rate};
 }
 
 CORE_SEAM void hal_audio_set_sleep_remaining(uint32_t remaining_ms)

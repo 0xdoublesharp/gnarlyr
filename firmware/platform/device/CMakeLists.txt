@@ -326,6 +326,15 @@ set(ECHO_OVERLAY_IMPORTS
     board_wait_for_key
     board_wait_for_power_hold
     board_wall_time_set
+    usb_activity_start
+    usb_activity_follow
+    usb_activity_now
+    usb_activity_quiet
+    usb_activity_written_kib
+    usb_fallback_start
+    usb_fallback_enumerated
+    usb_fallback_due
+    usb_forced_connected
     emmc_read
     emmc_start
     emmc_volume_read
@@ -340,6 +349,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_audio_service
     hal_audio_headphones
     headphone_audio_limit
+    headphone_audio_follow_gain
     headphone_audio_defaults
     headphone_audio_sample
     hal_audio_set_volume
@@ -508,6 +518,7 @@ if(CMAKE_CROSSCOMPILING)
         board/debug_usb_power.c
         board/extension.c
         board/glyphs.c
+        board/gpio.c
         board/high_ram.c
         board/input.c
         board/internal_volume.c
@@ -515,6 +526,7 @@ if(CMAKE_CROSSCOMPILING)
         board/language.c
         board/language_descriptor.c
         board/loader_reboot.c
+        board/loop_bench.c
         board/main.c
         board/mmc.c
         board/overlay.c
@@ -522,6 +534,7 @@ if(CMAKE_CROSSCOMPILING)
         board/panic.c
         board/power.c
         board/profiler.c
+        board/scratch.c
         board/start_info.c
         board/system.c
         board/trial.c
@@ -782,7 +795,6 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(module STREQUAL "dsp")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
         target_compile_definitions(${module_target}_objects PRIVATE
-            aiff_probe=audio_dsp_aiff
             core1_open_m4a=audio_dsp_open_m4a
             m4a_stream_read=audio_dsp_read_m4a
             ECHO_MP4_FLAT_ONLY
@@ -824,6 +836,13 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             player_restore=trial_player_restore
             favorites_store_read=trial_favorites_store_read
             spoken_store_read=trial_spoken_store_read
+            spoken_store_write=trial_spoken_store_write
+            listening_store_load=trial_listening_store_load
+            listening_store_begin=trial_listening_store_begin
+            listening_store_save_pending=trial_listening_store_save_pending
+            library_rescan_prepare=trial_library_rescan_prepare
+            library_rescan_message=trial_library_rescan_message
+            font_pack_parse_extra=trial_font_pack_parse_extra
             bluetooth_store_load=trial_bluetooth_store_load
             card_files_prepare_step=trial_card_files_prepare_step
             card_files_start_scan=trial_card_files_start_scan)
@@ -877,6 +896,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(module STREQUAL "source")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
         target_compile_definitions(${module_target}_objects PRIVATE
+            aiff_probe=audio_source_aiff
             core1_open_flac=audio_source_open_flac
             core1_open_mp3=audio_source_open_mp3
         )

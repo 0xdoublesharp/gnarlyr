@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/bytes.h"
+#include "core/seam.h"
 
 enum {
     TYPE_STANDARD_DEVICE_IN = 0x80,
@@ -125,7 +126,7 @@ static const uint8_t PREVIEW_INTERFACE[] = {
 
 _Static_assert(USB_CONFIGURATION_LENGTH + sizeof PREVIEW_INTERFACE ==
                    USB_PREVIEW_CONFIGURATION_LENGTH,
-               "the storage preview descriptors fit the reply");
+               "the storage HID descriptors fit the reply");
 
 static const uint8_t DEVICE_QUALIFIER[] = {10, 6, 0x00, 0x02, 0x00, 0x00, 0x00, USB_PACKET_SIZE,
                                            1,  0};
@@ -216,7 +217,7 @@ static UsbReply configuration(UsbDevice *device, uint8_t type, UsbSpeed speed, U
     bytes_put_le16(reply + BULK_IN_PACKET_OFFSET, packet_size(speed));
     bytes_put_le16(reply + BULK_OUT_PACKET_OFFSET, packet_size(speed));
     uint16_t length = sizeof CONFIGURATION_DESCRIPTOR;
-    if (device->preview.baseline != 0) {
+    if (device->eject_status || device->preview.baseline != 0) {
         for (size_t index = 0; index < sizeof PREVIEW_INTERFACE; index++) {
             reply[length + index] = PREVIEW_INTERFACE[index];
         }
@@ -291,14 +292,15 @@ static bool halt_endpoint(uint16_t index)
     return index == USB_ENDPOINT_BULK_IN || index == USB_ENDPOINT_BULK_OUT || index == 0x82;
 }
 
-static bool preview_interface(const UsbDevice *device, UsbSetup setup)
+static bool storage_hid_interface(const UsbDevice *device, UsbSetup setup)
 {
-    return device->preview.baseline != 0 && setup.index == USB_PREVIEW_INTERFACE;
+    return (device->eject_status || device->preview.baseline != 0) &&
+           setup.index == USB_PREVIEW_INTERFACE;
 }
 
-static UsbReply preview_descriptor(UsbDevice *device, UsbSetup setup)
+static UsbReply storage_hid_descriptor(UsbDevice *device, UsbSetup setup)
 {
-    if (!preview_interface(device, setup)) {
+    if (!storage_hid_interface(device, setup)) {
         return stall();
     }
     if (setup.value == DESCRIPTOR_HID << 8) {
@@ -310,10 +312,15 @@ static UsbReply preview_descriptor(UsbDevice *device, UsbSetup setup)
     return stall();
 }
 
+static bool storage_hid_report(const UsbDevice *device, UsbSetup setup)
+{
+    return device->configuration == 1 && storage_hid_interface(device, setup) &&
+           setup.value == PREVIEW_FEATURE_REPORT && setup.length == USB_PREVIEW_REPORT_BYTES;
+}
+
 static bool preview_report(const UsbDevice *device, UsbSetup setup)
 {
-    return device->configuration == 1 && preview_interface(device, setup) &&
-           setup.value == PREVIEW_FEATURE_REPORT && setup.length == USB_PREVIEW_REPORT_BYTES;
+    return device->preview.baseline != 0 && storage_hid_report(device, setup);
 }
 
 static bool status_target(UsbSetup setup)
@@ -331,7 +338,7 @@ static UsbReply standard_in(UsbDevice *device, UsbSetup setup)
     case REQUEST_GET_DESCRIPTOR:
         return setup.request_type == TYPE_STANDARD_DEVICE_IN ? descriptor(device, setup)
                : setup.request_type == TYPE_STANDARD_INTERFACE_IN
-                   ? preview_descriptor(device, setup)
+                   ? storage_hid_descriptor(device, setup)
                    : stall();
     case REQUEST_GET_CONFIGURATION:
         return setup.request_type == TYPE_STANDARD_DEVICE_IN && setup.index == 0 &&
@@ -340,8 +347,8 @@ static UsbReply standard_in(UsbDevice *device, UsbSetup setup)
                    : stall();
     case REQUEST_GET_INTERFACE:
         return setup.request_type == TYPE_STANDARD_INTERFACE_IN &&
-                       (setup.index == 0 || preview_interface(device, setup)) && setup.value == 0 &&
-                       setup.length == 1
+                       (setup.index == 0 || storage_hid_interface(device, setup)) &&
+                       setup.value == 0 && setup.length == 1
                    ? one_byte(device, 0, setup)
                    : stall();
     case REQUEST_GET_STATUS:
@@ -370,7 +377,8 @@ static UsbReply standard_out(UsbDevice *device, UsbSetup setup)
                    : stall();
     case REQUEST_SET_INTERFACE:
         return setup.request_type == TYPE_STANDARD_INTERFACE_OUT &&
-                       (setup.index == 0 || preview_interface(device, setup)) && setup.value == 0
+                       (setup.index == 0 || storage_hid_interface(device, setup)) &&
+                       setup.value == 0
                    ? status(USB_ACTION_NONE, 0)
                    : stall();
     case REQUEST_CLEAR_FEATURE:
@@ -386,7 +394,7 @@ static UsbReply standard_out(UsbDevice *device, UsbSetup setup)
     }
 }
 
-UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
+CORE_SEAM UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
 {
     switch (setup.request_type) {
     case TYPE_STANDARD_DEVICE_IN:
@@ -398,8 +406,20 @@ UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup)
     case TYPE_STANDARD_ENDPOINT_OUT:
         return standard_out(device, setup);
     case TYPE_CLASS_INTERFACE_IN:
-        if (setup.request == REQUEST_GET_REPORT && preview_report(device, setup)) {
-            usb_preview_report(&device->preview, device->scratch);
+        if (setup.request == REQUEST_GET_REPORT && storage_hid_report(device, setup)) {
+            if (device->preview.baseline != 0) {
+                usb_preview_report(&device->preview, device->scratch);
+            } else {
+                device->scratch[0] = 1;
+                device->scratch[1] = 0;
+                device->scratch[2] = 0;
+                device->scratch[3] = 0;
+            }
+            if (device->eject_request != 0) {
+                device->scratch[0] = 2;
+                device->scratch[2] = 0;
+                device->scratch[3] = device->eject_request;
+            }
             return data(device->scratch, USB_PREVIEW_REPORT_BYTES, setup.length);
         }
         return setup.request == REQUEST_MSC_GET_MAX_LUN && setup.value == 0 && setup.index == 0 &&

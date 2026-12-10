@@ -245,7 +245,7 @@ static void activate_bulk_endpoints(const UsbPort *port)
     write_register(in_control(BULK_ENDPOINT), port->bulk_packet | tx_fifo | EP_BULK_ACTIVE);
     write_register(out_control(BULK_ENDPOINT), port->bulk_packet | EP_BULK_ACTIVE);
     set_bits(DAINTMSK, DAINT_EP1);
-    if (port->device.preview.baseline != 0) {
+    if (port->device.eject_status || port->device.preview.baseline != 0) {
         uint32_t fifo_number = port->link.dedicated_fifos ? 2u : 1u;
         write_register(in_control(2), USB_PREVIEW_REPORT_BYTES | EP_INTERRUPT_ACTIVE |
                                           (fifo_number << EP_TX_FIFO_SHIFT));
@@ -319,7 +319,7 @@ static void configure_endpoints(UsbPort *port, bool configured)
     if (port->audio != NULL) {
         disable_endpoint(NULL, 2);
     } else {
-        if (port->device.preview.baseline != 0) {
+        if (port->device.eject_status || port->device.preview.baseline != 0) {
             write_register(in_control(2), EP_IDLE_CONTROL);
         }
         reset_storage(port);
@@ -398,8 +398,8 @@ static void trace_setup(UsbPort *port, UsbSetup setup, UsbReplyKind kind)
 
 static bool valid_control_target(const UsbPort *port, UsbSetup setup)
 {
-    bool preview = port->device.preview.baseline != 0;
-    bool hid = port->audio != NULL || preview;
+    bool storage_hid = port->device.eject_status || port->device.preview.baseline != 0;
+    bool hid = port->audio != NULL || storage_hid;
     if (setup.request_type == ENDPOINT_FEATURE) {
         return port->configured &&
                (setup.index == USB_PREVIEW_ENDPOINT ? hid : port->audio == NULL);
@@ -410,7 +410,7 @@ static bool valid_control_target(const UsbPort *port, UsbSetup setup)
     }
     return setup.request_type != INTERFACE_STATUS || setup.request != GET_STATUS ||
            (port->configured && (setup.index == 0 || port->audio != NULL ||
-                                 (preview && setup.index == USB_PREVIEW_INTERFACE)));
+                                 (storage_hid && setup.index == USB_PREVIEW_INTERFACE)));
 }
 
 static void process_setup(UsbPort *port)
@@ -696,7 +696,11 @@ static void pump_audio_in(UsbPort *port)
     uint16_t tick = (uint16_t)((read_register(DSTS) >> 8) & 0x3FFF);
     if (streaming(port) && usb_audio_asynchronous(port->audio) && port->feedback != NULL &&
         (read_register(in_control(1)) & EP_ENABLE) == 0) {
-        send_periodic(port, 1, port->feedback(tick), 4, true);
+        uint32_t value = port->feedback(tick);
+        if ((read_register(GINTSTS) & GINT_USB_RESET) != 0) {
+            return;
+        }
+        send_periodic(port, 1, value, 4, true);
     }
     uint16_t usage = 0;
     uint32_t now = hal_clock_milliseconds();

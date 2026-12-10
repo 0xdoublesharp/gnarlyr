@@ -46,12 +46,25 @@ typedef struct DiscoveryScreenConfig {
     WireMotion *motion;
 } DiscoveryScreenConfig;
 
+typedef struct DiscoveryFilterSelection {
+    uint32_t required_tags;
+    uint32_t duration_min_ms;
+    uint32_t duration_max_ms;
+    uint16_t artist;
+    uint16_t album;
+    uint16_t genre;
+    uint16_t year_min;
+    uint16_t year_max;
+} DiscoveryFilterSelection;
+
 typedef struct DiscoveryScreen {
     Screen screen;
+    Screen info_screen;
     DiscoveryScreenConfig config;
     ListModel model;
     ListView list;
     LibraryViewConfig query;
+    DiscoveryFilterSelection filters_before;
     DiscoveryText editor;
     Screen *destination;
     DiscoveryRequest request;
@@ -61,8 +74,10 @@ typedef struct DiscoveryScreen {
     uint16_t play_position;
     uint16_t selected_track;
     uint16_t info_track;
+    uint16_t return_track;
     uint8_t mode;
     uint8_t previous_mode;
+    uint8_t return_mode;
     uint8_t edit_kind;
     uint8_t picker_kind;
     uint8_t tag;
@@ -71,9 +86,11 @@ typedef struct DiscoveryScreen {
     char scope_title_text[96];
     bool scope_favorites;
     bool auto_play;
+    bool group_play;
     bool shuffle_albums;
     bool initialized;
     bool info_external;
+    bool options_external;
     bool editor_external;
 } DiscoveryScreen;
 
@@ -82,6 +99,7 @@ void discovery_screen_reload(DiscoveryScreen *screen);
 Screen *discovery_screen_open(DiscoveryScreen *screen, BrowseQuery source, bool edit_search);
 Screen *discovery_screen_options(DiscoveryScreen *screen, BrowseQuery source);
 Screen *discovery_screen_albums(DiscoveryScreen *screen, BrowseQuery source);
+void discovery_screen_restore_preferences(DiscoveryScreen *screen);
 Screen *discovery_screen_info(DiscoveryScreen *screen, uint16_t track);
 Screen *discovery_screen_tags(DiscoveryScreen *screen, uint16_t track);
 TrackOrderSource discovery_screen_order(DiscoveryScreen *screen);

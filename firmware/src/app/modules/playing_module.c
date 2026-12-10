@@ -1,17 +1,14 @@
 #include "artist_album.h"
 #include "browse_sections.h"
 #include "modules/modules.h"
-#include "screens/cassette_now_playing.h"
 #include "settings_actions.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
-    bool cassette =
-        settings_now_playing_style(now_playing->config.settings) == NOW_PLAYING_CASSETTE;
+    now_playing->config.cassette_draw = NULL;
+    now_playing->config.cassette_animate = NULL;
     now_playing_screen_attach(now_playing);
     now_playing->config.disc_view = false;
-    now_playing->config.cassette_draw = cassette ? cassette_now_playing_draw : NULL;
-    now_playing->config.cassette_animate = cassette ? cassette_now_playing_animate : NULL;
 }
 
 static Screen *artist_strip(AppScreens *screens, BrowseScreen *browse, BrowseQuery albums)

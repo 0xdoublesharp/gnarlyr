@@ -14,10 +14,13 @@ enum {
     POWER_DOWN_LIMIT_MS = 200,
     POWER_CONTROL_MAP = 0x020000,
     SYSTEM_CLOCK_MAP = 0x010006,
-    MCLK_44K_FAMILY = 0x04,
+    SYSTEM_CLOCK_CRYSTAL = DAC_CRYSTAL_HZ == DAC_MCLK_22_5792_MHZ ? 0x04 : 0x00,
     MCLK_SOURCE_RCO = 0x02,
     MCLK_SWITCH_US = 150,
+    RATE_192K = 6,
     PCM_WIDEBAND = 0x04,
+    PCM_SOFT_RAMP = 0xEC,
+    PCM_SOFT_MUTE = 0xEF,
     PCM_NOS_FILTER = 4,
     SERIAL_PORT_BIT = 0x40,
     HEADPHONE_BIT = 0x10,
@@ -40,7 +43,7 @@ enum {
 #define SERIAL_RATE 0x01000Bu
 
 enum {
-    BALANCED_ATTENUATION_VALUE = 10,
+    BLUETOOTH_LOW_TOP_VALUE = 4,
     VOLUME_UNITS_PER_STEP = 2,
     RAMP_STEP = 6
 };
@@ -49,9 +52,11 @@ static const uint8_t CHIPS[CHIP_COUNT] = {DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS};
 static const uint32_t IDENTITY_MAPS[DAC_IDENTITY_BYTES] = {0x010000, 0x010001, 0x010002, 0x010004,
                                                            0x010005};
 static const uint8_t BLUETOOTH_TOP_VALUES[] = {
-    [HAL_AUDIO_GAIN_LOW] = 4,
-    [HAL_AUDIO_GAIN_MEDIUM] = 8,
-    [HAL_AUDIO_GAIN_HIGH] = 10,
+    [HAL_AUDIO_GAIN_LOW] = BLUETOOTH_LOW_TOP_VALUE,
+    [HAL_AUDIO_GAIN_MEDIUM] =
+        BLUETOOTH_LOW_TOP_VALUE + VOLUME_UNITS_PER_STEP * HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
+    [HAL_AUDIO_GAIN_HIGH] =
+        BLUETOOTH_LOW_TOP_VALUE + VOLUME_UNITS_PER_STEP * HAL_AUDIO_HIGH_ABOVE_LOW_DB,
 };
 static const uint8_t CHANNEL_VALUES[CHIP_COUNT] = {0x07, 0x0F};
 
@@ -67,7 +72,7 @@ static const uint8_t FILTER_VALUES[DAC_ANALOG_FILTERS] = {0x02, 0x42, 0x82, 0xC2
 static const uint32_t BEFORE_MONO[] = {
     WRITE(PCM_VOLUME_B, DAC_VOLUME_MUTED),
     WRITE(PCM_VOLUME_A, DAC_VOLUME_MUTED),
-    WRITE(0x090003, 0xFC),
+    WRITE(PCM_MUTE, PCM_SOFT_RAMP),
     WRITE(0x090004, 0x00),
 };
 
@@ -83,10 +88,10 @@ static const uint32_t DOP_CLEAR[] = {
 
 static const uint8_t MONO_OFFSETS[MONO_ITEMS] = {0x09, 0x0A, 0x0B, 0x0C, 0x0F, 0x10};
 static const uint8_t MONO_VALUES[MONO_GROUPS][MONO_ITEMS] = {
-    {0x2F, 0xB4, 0x25, 0x80, 0x55, 0xFA},
-    {0x2F, 0xB4, 0x25, 0x80, 0x4E, 0xFD},
+    {0x2F, 0xB4, 0x25, 0x80, 0x09, 0xFB},
+    {0x2F, 0xB4, 0x25, 0x80, 0x93, 0xFD},
     {0x2F, 0xB4, 0x25, 0x80, 0x7C, 0xFD},
-    {0x2F, 0xB4, 0x25, 0x80, 0x52, 0xFE},
+    {0x2F, 0xB4, 0x25, 0x80, 0x41, 0xFE},
 };
 
 static const uint32_t AFTER_MONO[] = {
@@ -94,9 +99,7 @@ static const uint32_t AFTER_MONO[] = {
     WRITE(0x0D0001, 0x00),
     WRITE(0x0F0010, 0x87),
     WRITE(0x0F0011, 0x07),
-};
-
-static const uint32_t AFTER_CLOCK[] = {
+    WRITE(SYSTEM_CLOCK_MAP, SYSTEM_CLOCK_CRYSTAL),
     WRITE(0x01000D, 0x02),
     WRITE(0x010010, 0x99),
     WRITE(0x180000, 0x45),
@@ -117,7 +120,7 @@ static const uint32_t POWER_DOWN_PRE[] = {
     WRITE(0x010010, 0x99),
     WRITE(0x080046, 0x21),
     WRITE(0x010010, 0x00),
-    WRITE(0x090003, 0xEF),
+    WRITE(PCM_MUTE, PCM_SOFT_MUTE),
 };
 
 static const uint32_t POWER_DOWN_POST[] = {
@@ -128,7 +131,7 @@ static const uint32_t POWER_DOWN_POST[] = {
 
 static const uint32_t ANALOG_POST[] = {
     WRITE(0x0F0010, 0x87),
-    WRITE(PCM_MUTE, 0xFC),
+    WRITE(PCM_MUTE, PCM_SOFT_RAMP),
 };
 
 typedef struct PinStep {
@@ -316,11 +319,6 @@ static uint8_t filter_value(uint8_t filter, bool wideband)
            (wideband && filter != PCM_NOS_FILTER ? PCM_WIDEBAND : 0);
 }
 
-static uint8_t clock_family(uint8_t rate_byte)
-{
-    return rate_byte & 1u ? MCLK_44K_FAMILY : 0;
-}
-
 CORE_COLD static bool set_up_blocks(const DacBus *bus, DacAnalog analog, uint8_t rate_byte)
 {
     bool wideband = rate_byte == DAC_RATE_192K && !dop_mode(bus);
@@ -333,9 +331,7 @@ CORE_COLD static bool set_up_blocks(const DacBus *bus, DacAnalog analog, uint8_t
     }
     wait_ms(bus, 80);
     return write_both(bus, HEADPHONE_GAIN, dac_gain_register(analog.gain)) &&
-           write_all(bus, AFTER_MONO, sizeof AFTER_MONO / sizeof AFTER_MONO[0]) &&
-           write_both(bus, SYSTEM_CLOCK_MAP, clock_family(rate_byte)) &&
-           write_all(bus, AFTER_CLOCK, sizeof AFTER_CLOCK / sizeof AFTER_CLOCK[0]);
+           write_all(bus, AFTER_MONO, sizeof AFTER_MONO / sizeof AFTER_MONO[0]);
 }
 
 CORE_COLD bool dac_sequence_power_up(const DacBus *bus)
@@ -449,28 +445,26 @@ static bool switch_system_clock(const DacBus *bus, uint8_t clock)
 CORE_COLD bool dac_reclock_pcm(const DacBus *bus, DacPcmReclock next)
 {
     if (!power_down_pcm(bus, true) ||
-        !switch_system_clock(bus, MCLK_44K_FAMILY | MCLK_SOURCE_RCO) ||
+        !switch_system_clock(bus, SYSTEM_CLOCK_CRYSTAL | MCLK_SOURCE_RCO) ||
         !next.set_clock(next.rate)) {
         return false;
     }
     uint8_t rate_byte = next.rate->dac_byte;
-    uint8_t family = clock_family(rate_byte);
     bool wideband = bus->wideband != NULL && *bus->wideband;
-    return write_both(bus, SYSTEM_CLOCK_MAP, family | MCLK_SOURCE_RCO) &&
-           write_both(bus, SERIAL_RATE, rate_byte) &&
+    return write_both(bus, SERIAL_RATE, rate_byte) &&
            (wideband == next.wideband || next.filter == PCM_NOS_FILTER ||
             write_both(bus, PCM_FILTER, filter_value(next.filter, next.wideband))) &&
            write_all(bus, ANALOG_POST, sizeof ANALOG_POST / sizeof ANALOG_POST[0]) &&
-           switch_system_clock(bus, family) && dac_sequence_power_up(bus);
+           switch_system_clock(bus, SYSTEM_CLOCK_CRYSTAL) && dac_sequence_power_up(bus);
 }
 
 CORE_COLD static bool change_filter(const DacBus *bus, uint8_t filter)
 {
-    if (!write_both(bus, PCM_MUTE, 0xEF)) {
+    if (!write_both(bus, PCM_MUTE, PCM_SOFT_MUTE)) {
         return false;
     }
     wait_ms(bus, 150);
-    return write_both(bus, PCM_FILTER, filter) && write_both(bus, PCM_MUTE, 0xFC);
+    return write_both(bus, PCM_FILTER, filter) && write_both(bus, PCM_MUTE, PCM_SOFT_RAMP);
 }
 
 CORE_SEAM CORE_COLD bool dac_apply_analog(const DacBus *bus, DacAnalog before, DacAnalog after)
@@ -497,7 +491,7 @@ uint8_t dac_volume_value(uint8_t level, DacCurve curve, HalAudioGain gain)
         return DAC_VOLUME_MUTED;
     }
     uint32_t capped = level < DAC_VOLUME_LEVELS ? level : DAC_VOLUME_LEVELS;
-    uint8_t top = curve == DAC_CURVE_BALANCED ? BALANCED_ATTENUATION_VALUE : 0;
+    uint8_t top = 0;
     if (curve == DAC_CURVE_BLUETOOTH) {
         top =
             BLUETOOTH_TOP_VALUES[(unsigned)gain < sizeof BLUETOOTH_TOP_VALUES ? gain
@@ -506,7 +500,7 @@ uint8_t dac_volume_value(uint8_t level, DacCurve curve, HalAudioGain gain)
     return (uint8_t)(top + VOLUME_UNITS_PER_STEP * (DAC_VOLUME_LEVELS - capped));
 }
 
-CORE_SEAM void dac_output_on(const DacBus *bus, uint8_t volume)
+CORE_SEAM CORE_COLD void dac_output_on(const DacBus *bus, uint8_t volume)
 {
     run_pin_steps(bus, OUTPUT_ON_PINS, sizeof OUTPUT_ON_PINS / sizeof OUTPUT_ON_PINS[0]);
     if ((!dop_mode(bus) && !write_channel_values_with_retry(bus)) ||
@@ -514,7 +508,9 @@ CORE_SEAM void dac_output_on(const DacBus *bus, uint8_t volume)
         return;
     }
     wait_ms(bus, 10);
-    set_pin(bus, DAC_PIN_MUTE, false);
+    if (volume != DAC_VOLUME_MUTED) {
+        set_pin(bus, DAC_PIN_MUTE, false);
+    }
 }
 
 CORE_COLD static bool wait_for_power_down(const DacBus *bus, bool require_done)
@@ -579,7 +575,7 @@ CORE_COLD void dac_output_off(const DacBus *bus, bool equalizing)
                   sizeof OUTPUT_OFF_POST_PINS / sizeof OUTPUT_OFF_POST_PINS[0]);
 }
 
-CORE_SEAM void dac_set_muted(const DacBus *bus, bool muted, uint8_t volume)
+CORE_SEAM CORE_COLD void dac_set_muted(const DacBus *bus, bool muted, uint8_t volume)
 {
     if (muted) {
         set_pin(bus, DAC_PIN_MUTE, true);

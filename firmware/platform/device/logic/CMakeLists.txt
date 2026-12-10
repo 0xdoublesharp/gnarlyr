@@ -223,7 +223,9 @@ add_library(echo_device_logic STATIC
 set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     audio_engine.c
     audio_math.c
+    audio_resample.c
     backlight.c
+    battery_gauge.c
     block_read.c
     board_pins.c
     bt_module.c
@@ -234,6 +236,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     dma_loop.c
     emmc_layout.c
     exfat.c
+    exfat_bitmap.c
     fat.c
     fat_extents.c
     fat_layout.c
@@ -243,6 +246,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     headset_remote.c
     jack_sense.c
     key_ladder.c
+    key_ladder_model.c
     key_scanner.c
     loader_request.c
     mp3_signature.c
@@ -256,11 +260,23 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     stall_watch.c
     start_record.c
     storage_mount.c
+    stream_drift.c
+    tick_clock.c
+    time_file.c
+    update_names.c
+    usb_activity.c
+    usb_device.c
+    usb_fallback.c
+    usb_forced.c
+    usb_leave.c
+    usb_level.c
     usb_plug.c
     usb_preview.c
+    volume_space.c
     vop.c
     wall_clock.c
     watchdog.c
+    wav_source.c
     wide_divide.c
     workspace_loan.c
 )
@@ -276,6 +292,7 @@ if(CMAKE_CROSSCOMPILING)
         core1_open_mp3.c
         core1_open_qoa.c
         core1_pace.c
+        core1_stream.c
         debug_report.c
         equalizer_design.c
         fat_delete.c
@@ -299,11 +316,9 @@ if(CMAKE_CROSSCOMPILING)
         usb_audio.c
         usb_audio_descriptors.c
         usb_audio_hid.c
-        usb_device.c
         usb_fallback.c
         usb_fifo.c
         usb_forced.c
-        usb_leave.c
         usb_level.c
         volume_space.c
         wav_source.c

@@ -63,10 +63,11 @@ static void fallback_draw(void *context, Canvas *canvas)
     header_draw(canvas, theme, NULL);
     Rect row = {content.x + padding, content.y + padding, content.width - 2 * padding, line};
     bool playing = now_playing->status.state == PLAYER_PLAYING;
-    const char *lines[] = {now_playing->status.has_track ? now_playing->title : "",
-                           now_playing->status.has_track ? now_playing->artist : "",
+    const char *lines[] = {now_playing->title, now_playing->artist,
                            i18n_text(playing ? STR_PLAYING : STR_PAUSED)};
-    for (int index = 0; index < 3; index++) {
+    int first = now_playing->status.has_track ? 0 : 2;
+    row.y += first * (line + padding);
+    for (int index = first; index < 3; index++) {
         Color color = index == 0 ? theme->colors.text : theme->colors.text_secondary;
         label_draw(canvas, (TextStyle){theme->fonts.body, color, false},
                    (Label){row, lines[index]});
@@ -81,7 +82,6 @@ void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig co
     now_playing->has_text = false;
     now_playing->reel_frame = UINT32_MAX;
     now_playing->reel_position_ms = 0;
-    now_playing->tape_side = 0;
     now_playing->repeat_feedback_ms = 0;
     now_playing->feedback = NOW_PLAYING_FEEDBACK_NONE;
     now_playing->feedback_started_ms = 0;
@@ -105,4 +105,5 @@ CORE_SEAM void now_playing_fallback_attach(NowPlayingScreen *now_playing)
     now_playing->screen.handle_key = fallback_key;
     now_playing->screen.update = fallback_update;
     now_playing->screen.draw = fallback_draw;
+    now_playing->screen.full_screen = false;
 }

@@ -243,6 +243,28 @@ static void a_list_is_kept_until_a_play_is_logged(void)
     CHECK_EQUAL(3, smart.caches[SMART_LIST_RECENTLY_PLAYED].tracks[0]);
 }
 
+static void a_hidden_song_leaves_the_list_and_comes_back_when_shown(void)
+{
+    start();
+    LibraryHidden hidden = {.count = 0};
+    fixture.library.hidden = &hidden;
+    add_play(1);
+    add_play(3);
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(2, rows());
+    hidden = (LibraryHidden){.count = 1, .tracks = {3}};
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(1, rows());
+    hidden.tracks[0] = 1;
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(1, rows());
+    CHECK_EQUAL(3, smart.caches[SMART_LIST_RECENTLY_PLAYED].tracks[0]);
+    hidden.count = 0;
+    show(SMART_LIST_RECENTLY_PLAYED);
+    CHECK_EQUAL(2, rows());
+    fixture.library.hidden = NULL;
+}
+
 static void a_favorite_change_refreshes_old_favorites(void)
 {
     start();
@@ -331,6 +353,39 @@ static void playing_a_list_queues_its_exact_order_and_opens_now_playing(void)
     action = key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK(action.target == &now_playing);
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
+}
+
+static void with_shuffle_on_the_chosen_song_is_first_and_the_others_follow_mixed(void)
+{
+    enum {
+        SONGS = 8,
+        CHOSEN = 2
+    };
+    start();
+    player_set_shuffle(&player, SHUFFLE_SONGS, 7);
+    for (uint16_t track = 0; track < SONGS; track++) {
+        add_play(track);
+    }
+    show(SMART_LIST_RECENTLY_PLAYED);
+    for (int step = 0; step < CHOSEN; step++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    const uint16_t *listed = smart.caches[SMART_LIST_RECENTLY_PLAYED].tracks;
+    CHECK_EQUAL(listed[CHOSEN], player_status(&player).track);
+    CHECK_EQUAL(1, player_status(&player).place.number);
+    uint16_t queued[SONGS] = {0};
+    CHECK_EQUAL(SONGS, player.storage.order.count);
+    CHECK(track_order_read(&player.storage.order, 0, SONGS, queued));
+    CHECK_EQUAL(listed[CHOSEN], queued[0]);
+    uint32_t heard = 0;
+    int in_place = 0;
+    for (int place = 0; place < SONGS; place++) {
+        heard |= UINT32_C(1) << queued[place];
+        in_place += place > 0 && queued[place] == listed[place <= CHOSEN ? place - 1 : place];
+    }
+    CHECK_EQUAL((1 << SONGS) - 1, heard);
+    CHECK(in_place < SONGS - 1);
 }
 
 static void a_failed_queue_write_keeps_the_list_and_says_so(void)
@@ -480,11 +535,13 @@ int main(void)
         TEST_CASE(each_list_has_its_own_empty_state),
         TEST_CASE(the_first_list_checks_the_library_and_says_so),
         TEST_CASE(a_list_is_kept_until_a_play_is_logged),
+        TEST_CASE(a_hidden_song_leaves_the_list_and_comes_back_when_shown),
         TEST_CASE(a_favorite_change_refreshes_old_favorites),
         TEST_CASE(old_favorites_lists_long_unplayed_favorites_first),
         TEST_CASE(songs_new_after_a_library_change_are_recently_added),
         TEST_CASE(the_parts_of_a_cue_file_are_separate_songs),
         TEST_CASE(playing_a_list_queues_its_exact_order_and_opens_now_playing),
+        TEST_CASE(with_shuffle_on_the_chosen_song_is_first_and_the_others_follow_mixed),
         TEST_CASE(a_failed_queue_write_keeps_the_list_and_says_so),
         TEST_CASE(holding_play_offers_play_next_and_add_to_up_next),
         TEST_CASE(leaving_while_working_stops_the_job_and_a_later_open_starts_again),

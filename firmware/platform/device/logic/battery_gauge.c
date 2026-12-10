@@ -25,7 +25,7 @@ bool battery_boot_cutoff(uint32_t millivolts, bool usb_power)
     return !usb_power && millivolts < BATTERY_BOOT_CUTOFF_MILLIVOLTS;
 }
 
-uint8_t battery_percent_for(uint32_t millivolts)
+CORE_COLD uint8_t battery_percent_for(uint32_t millivolts)
 {
     size_t points = sizeof CURVE_MILLIVOLTS / sizeof CURVE_MILLIVOLTS[0];
     if (millivolts <= CURVE_MILLIVOLTS[0]) {
@@ -56,7 +56,7 @@ void battery_gauge_add(BatteryGauge *gauge, uint16_t raw)
     }
 }
 
-void battery_gauge_restart(BatteryGauge *gauge)
+__attribute__((noinline)) CORE_COLD void battery_gauge_restart(BatteryGauge *gauge)
 {
     if (gauge->count == 0) {
         return;
@@ -99,7 +99,7 @@ uint32_t battery_gauge_recent_millivolts(const BatteryGauge *gauge)
     return total / count;
 }
 
-uint8_t battery_gauge_percent(const BatteryGauge *gauge, bool charging)
+CORE_COLD uint8_t battery_gauge_percent(const BatteryGauge *gauge, bool charging)
 {
     uint32_t millivolts = battery_gauge_millivolts(gauge);
     if (!charging) {
@@ -116,7 +116,7 @@ void battery_display_init(BatteryDisplay *display)
     *display = (BatteryDisplay){.shown_known = false, .shown = 0};
 }
 
-uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool usb_power)
+CORE_COLD uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool usb_power)
 {
     if (!display->shown_known) {
         *display = (BatteryDisplay){.shown_known = true, .shown = percent};
@@ -137,11 +137,11 @@ void charge_tracker_init(ChargeTracker *tracker)
     *tracker = (ChargeTracker){.usb_power = false};
 }
 
-static void follow_plateau(ChargeTracker *tracker, ChargeReading reading)
+CORE_COLD static void follow_plateau(ChargeTracker *tracker, ChargeReading reading, bool high_rail)
 {
     uint32_t millivolts = reading.millivolts;
     uint32_t drift = millivolts - tracker->plateau_millivolts + CHARGE_PLATEAU_BAND_MILLIVOLTS;
-    if (millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS) {
+    if (high_rail) {
         return;
     }
     if (drift > 2 * CHARGE_PLATEAU_BAND_MILLIVOLTS || millivolts < CHARGE_FULL_MIN_MILLIVOLTS) {
@@ -156,7 +156,16 @@ static void follow_plateau(ChargeTracker *tracker, ChargeReading reading)
     }
 }
 
-ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
+CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReading reading,
+                                       bool high_rail)
+{
+    bool idle = !tracker->pin_low_seen && tracker->plateau_millivolts == 0 && high_rail &&
+                deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
+    return idle || tracker->plateau_millivolts >= CHARGE_FULL_CELL_MILLIVOLTS ||
+           tracker->topping_since_ms != 0;
+}
+
+CORE_COLD ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
 {
     if (!reading.usb_power) {
         if (tracker->usb_power &&
@@ -167,19 +176,20 @@ ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
         return CHARGE_ON_BATTERY;
     }
     if (!tracker->usb_power) {
-        *tracker = (ChargeTracker){.usb_power = true, .usb_since_ms = reading.now_ms};
+        charge_tracker_init(tracker);
+        tracker->usb_power = true;
+        tracker->usb_since_ms = reading.now_ms;
     }
     tracker->checked_ms = reading.now_ms;
     if (tracker->full) {
         return CHARGE_FULL;
     }
+    bool high_rail = reading.millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS;
     tracker->pin_low_seen |= !reading.status_high;
-    follow_plateau(tracker, reading);
+    follow_plateau(tracker, reading, high_rail);
     bool settled = deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_SETTLE_MS);
-    bool near_full = tracker->plateau_millivolts >= CHARGE_FULL_CELL_MILLIVOLTS ||
-                     tracker->topping_since_ms != 0;
-    bool looks_full = settled && near_full &&
-                      (reading.status_high || reading.millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS);
+    bool looks_full = settled && charge_near_full(tracker, reading, high_rail) &&
+                      (reading.status_high || high_rail);
     if (!looks_full) {
         tracker->high_seen = false;
         return CHARGE_CHARGING;
@@ -195,8 +205,8 @@ ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
     return CHARGE_FULL;
 }
 
-uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
-                              const ChargeTracker *tracker, ChargeState state)
+CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
+                                        const ChargeTracker *tracker, ChargeState state)
 {
     bool full = state == CHARGE_FULL;
     bool charging = state == CHARGE_CHARGING;
@@ -219,16 +229,36 @@ uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge
     return display->shown;
 }
 
-CORE_COLD bool battery_care_charge(bool charging, BatteryCareReading reading)
+CORE_COLD uint16_t battery_care_clamp_target(int32_t millivolts)
+{
+    if (millivolts < BATTERY_CARE_USB_MIN_MV) {
+        return BATTERY_CARE_USB_MIN_MV;
+    }
+    return millivolts > BATTERY_CARE_USB_MAX_MV ? BATTERY_CARE_USB_MAX_MV : (uint16_t)millivolts;
+}
+
+CORE_COLD BatteryCareSupply battery_care_supply(BatteryCareSupply current,
+                                                BatteryCareReading reading)
 {
     if (!reading.usb_power) {
-        return false;
+        return BATTERY_CARE_OFF;
     }
     uint8_t mode = reading.mode;
     if ((mode != 2 && mode != 3) || !reading.known) {
-        return true;
+        return BATTERY_CARE_FULL;
     }
-    uint16_t low = mode == 3 ? 3950 : 3600;
-    uint16_t high = mode == 3 ? 4050 : 3800;
-    return reading.millivolts < low ? true : reading.millivolts >= high ? false : charging;
+    bool care80 = mode == 3;
+    uint16_t target = care80 ? 4000 : reading.target_mv;
+    uint16_t half = care80 ? 50 : BATTERY_CARE_HOLD_HALF_BAND_MV;
+    uint16_t mv = reading.millivolts;
+    if (mv < (care80 ? BATTERY_CARE_80_RESCUE_MV : BATTERY_CARE_USB_RESCUE_MV)) {
+        return BATTERY_CARE_FULL;
+    }
+    if (mv >= target + half) {
+        return BATTERY_CARE_OFF;
+    }
+    if (current == BATTERY_CARE_FULL) {
+        return !care80 && mv >= BATTERY_CARE_USB_MIN_MV ? BATTERY_CARE_OFF : BATTERY_CARE_FULL;
+    }
+    return mv < target - half ? BATTERY_CARE_SLOW : current;
 }

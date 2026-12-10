@@ -184,9 +184,11 @@ static bool read_exif(JpegDecoder *decoder, uint32_t length)
                                   : image_reader_skip(reader, length - EXIF_HEAD);
     }
     uint32_t used = EXIF_TIFF + exif_number(bytes + 10, 4, little);
-    if (used < EXIF_HEAD || used > length - 2 || !image_reader_skip(reader, used - EXIF_HEAD) ||
-        !image_reader_read(reader, bytes, 2)) {
+    if (used < EXIF_HEAD || used > length - 2) {
         return image_reader_skip(reader, length - EXIF_HEAD);
+    }
+    if (!image_reader_skip(reader, used - EXIF_HEAD) || !image_reader_read(reader, bytes, 2)) {
+        return false;
     }
     uint32_t count = exif_number(bytes, 2, little);
     used += 2;
@@ -205,9 +207,11 @@ static uint32_t ceiling(uint32_t value, uint32_t divisor)
     return (value + divisor - 1) / divisor;
 }
 
-static uint32_t choose_shift(uint32_t width, uint32_t height)
+static uint32_t choose_shift(uint32_t width, uint32_t height, uint32_t h_max, uint32_t v_max)
 {
-    uint32_t side = width < height ? width : height;
+    uint32_t wide = width / h_max;
+    uint32_t high = height / v_max;
+    uint32_t side = wide < high ? wide : high;
     uint32_t shift = MAX_SHIFT;
     while (shift > 0 && (side >> shift) < MIN_OUTPUT_SIZE) {
         shift--;
@@ -293,12 +297,13 @@ static CoverImageResult read_frame(JpegDecoder *decoder, uint32_t length)
     if (!cover_grid_init(decoder->grid, decoder->width, decoder->height)) {
         return COVER_IMAGE_TOO_BIG;
     }
+    cover_grid_select_band(decoder->grid, decoder->orientation, decoder->band);
     if (count == INK_COMPONENTS &&
         !cover_grid_attach_black(decoder->grid,
                                  image_arena_take(decoder->arena, COVER_GRID_CELLS * 4))) {
         return COVER_IMAGE_NO_MEMORY;
     }
-    decoder->shift = choose_shift(decoder->width, decoder->height);
+    decoder->shift = choose_shift(decoder->width, decoder->height, decoder->h_max, decoder->v_max);
     decoder->outputs = BLOCK_SIDE >> decoder->shift;
     jpeg_prepare_kernel(decoder);
     size_components(decoder);
@@ -706,6 +711,7 @@ CoverImageResult jpeg_decode(ImageReader *reader, ImageArena *arena, CoverImage 
     decoder->frame_seen = false;
     decoder->adobe = false;
     decoder->orientation = 1;
+    decoder->band = image->band.rows > 0 ? image->band : (CoverBand){0, COVER_GRID_BAND_ROWS};
     decoder->restart_interval = 0;
     decoder->scanned = 0;
     CoverImageResult result = read_markers(decoder);

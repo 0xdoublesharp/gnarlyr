@@ -173,6 +173,7 @@ class EchoImageTest(EchoImageHarness):
         volume.add_file("bluetooth.bin", bluetooth_store(True), None, IDENTITY.data_directory)
 
         def prepare(machine):
+            machine.balanced_plugged = False
             machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
             machine.usb_answer = USB_ANSWER_DAC
 

@@ -30,6 +30,9 @@ static int64_t multiply(int64_t first, int64_t second)
     return first * second / UNIT;
 }
 
+static const uint32_t COSINE_RECIPROCAL[8] = {536870912u, 89478485u, 35791394u, 19173961u,
+                                              11930465u,  8134408u,  5899680u,  4473924u};
+
 int64_t parametric_cosine(int64_t angle)
 {
     angle %= 2 * PI;
@@ -37,11 +40,11 @@ int64_t parametric_cosine(int64_t angle)
     angle = angle > PI ? 2 * PI - angle : angle;
     int sign = angle > PI / 2 ? -1 : 1;
     angle = angle > PI / 2 ? PI - angle : angle;
-    int64_t square = multiply(angle, angle);
+    int64_t square = (angle * angle) >> PARAMETRIC_BITS;
     int64_t term = UNIT;
     int64_t sum = term;
-    for (int order = 2; order <= 16; order += 2) {
-        term = -multiply(term, square) / (order * (order - 1));
+    for (int index = 0; index < 8; index++) {
+        term = -(((term * square) >> PARAMETRIC_BITS) * (int64_t)COSINE_RECIPROCAL[index] >> 30);
         sum += term;
     }
     return sign * sum;
@@ -66,7 +69,7 @@ uint32_t parametric_amplitude(int tenths)
     return exponent(tenths, INT64_C(1086175168), INT64_C(1061450803));
 }
 
-static int64_t amplitude(int tenths, int divisor)
+static __attribute__((noinline)) int64_t amplitude(int tenths, int divisor)
 {
     int64_t unit = INT64_C(1) << 30;
     int64_t x = INT64_C(2472381918) * tenths / divisor;
@@ -102,8 +105,8 @@ static ParametricSection shelf(const ParametricFilter *filter, int64_t a, int64_
 
 bool parametric_design(ParametricSection *section, const ParametricFilter *filter, uint32_t rate)
 {
-    if (!parametric_filter_valid(filter) || !filter->enabled || rate == 0 || rate > 96000 ||
-        2u * filter->hz >= rate) {
+    if (!parametric_filter_valid(filter) || !filter->enabled || rate == 0 ||
+        rate > PARAMETRIC_MAX_RATE || 2u * filter->hz >= rate) {
         return false;
     }
     int64_t angle = 2 * PI * filter->hz / rate;
@@ -115,10 +118,10 @@ bool parametric_design(ParametricSection *section, const ParametricFilter *filte
         *section = shelf(filter, a, cosine, 2 * multiply(root, alpha));
     } else {
         int64_t a0 = UNIT + alpha * UNIT / a;
-        *section = (ParametricSection){
-            normalized(UNIT + multiply(alpha, a), a0), normalized(-2 * cosine, a0),
-            normalized(UNIT - multiply(alpha, a), a0), normalized(2 * cosine, a0),
-            normalized(-(UNIT - alpha * UNIT / a), a0)};
+        int32_t b0 = normalized(UNIT + multiply(alpha, a), a0);
+        int32_t a1 = normalized(2 * cosine, a0);
+        int32_t a2 = normalized(-(UNIT - alpha * UNIT / a), a0);
+        *section = (ParametricSection){b0, -a1, (int32_t)UNIT - b0 - a2, a1, a2};
     }
     return true;
 }

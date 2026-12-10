@@ -1,21 +1,27 @@
 #include "artist_album.h"
 #include "browse_sections.h"
 #include "modules/modules.h"
+#include "screens/cassette_now_playing.h"
 #include "screens/discman_now_playing.h"
 #include "screens/meter_now_playing.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
     bool disc = player_disc_status(now_playing->config.player).active;
-    bool meter = settings_now_playing_style(now_playing->config.settings) >= NOW_PLAYING_VU;
-    now_playing_screen_attach(now_playing);
+    NowPlayingStyle style = settings_now_playing_style(now_playing->config.settings);
     now_playing->config.disc_view = disc;
-    now_playing->config.cassette_draw = disc    ? discman_now_playing_draw
-                                        : meter ? meter_now_playing_draw
-                                                : NULL;
-    now_playing->config.cassette_animate = disc    ? discman_now_playing_animate
-                                           : meter ? meter_now_playing_animate
-                                                   : NULL;
+    if (disc) {
+        now_playing->config.cassette_draw = discman_now_playing_draw;
+        now_playing->config.cassette_animate = discman_now_playing_animate;
+    } else if (style == NOW_PLAYING_CASSETTE) {
+        now_playing->config.cassette_draw = cassette_now_playing_draw;
+        now_playing->config.cassette_animate = cassette_now_playing_animate;
+    } else {
+        bool meter = style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM;
+        now_playing->config.cassette_draw = meter ? meter_now_playing_draw : NULL;
+        now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
+    }
+    now_playing_screen_attach(now_playing);
 }
 
 static void bind(AppScreens *screens)

@@ -273,9 +273,9 @@
       "translation": "表示設定"
     },
     "home.m048": {
-      "source": "Change the text size or switch to portrait. On Now Playing, choose Cover, Cassette, VU meters, or Spectrum.",
-      "source_sha256": "8bba71e805496b3f54f8b579cb74d123a4d210d59d59e43770b7d97609962d80",
-      "translation": "文字サイズを変更したり、縦向きに切り替えたりできます。再生画面にはジャケット、カセット、VUメーター、スペクトラムを選べます。"
+      "source": "Change the text size or switch to portrait. On Now Playing, choose Cover, Cover (Full), Cassette, VU meters, or Spectrum.",
+      "source_sha256": "bb36367abcf199282495691c2804af99cd261dd2558572f54bb293845c6e69dc",
+      "translation": "文字サイズを変更したり、縦向きに切り替えたりできます。再生画面にはジャケット、全面ジャケット、カセット、VUメーター、スペクトラムを選べます。"
     },
     "home.m049": {
       "source": "Personalization →",
@@ -838,9 +838,9 @@
       "translation": "<strong>Last.fm向けのオフラインScrobble →</strong><span>Recapから.scrobbler.logを書き出し、パソコンから送信できます。時計を設定した状態で記録した再生履歴にはUTCのタイムスタンプが付きます。</span>"
     },
     "home.m150": {
-      "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
-      "source_sha256": "0ea29ae98d0a8bccb8ee68a70cfc4c0ac311972ea37056ee84cda3bd5f0632de",
-      "translation": "<strong>FiiOの純正ファームウェアに戻す →</strong><span>必要なのはECHOV200.IMGの1ファイルです。内蔵ストレージにコピーし、プレーヤーのドライブを取り出します。</span>"
+      "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV300.IMG or ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
+      "source_sha256": "10af61d4c67f7cadccdb37c8220953640e75ca211f5fd94ac3d0dcfd20324569",
+      "translation": "<strong>FiiOの純正ファームウェアに戻す →</strong><span>必要なのはECHOV300.IMGまたはECHOV200.IMGの1ファイルです。内蔵ストレージにコピーし、プレーヤーのドライブを取り出します。</span>"
     },
     "home.m151": {
       "source": "Brand kit",

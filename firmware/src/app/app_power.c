@@ -81,6 +81,7 @@ void app_start_charging(void)
     if (player_status(&app.player).state == PLAYER_PLAYING) {
         player_toggle_pause(&app.player);
     }
+    power_policy_cancel_sleep_timer(&app.power);
     player_release_output(&app.player);
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
@@ -274,6 +275,9 @@ void app_update_power(uint32_t now_ms)
         return;
     }
     standby_follow(&app.standby, &app.power, &app.settings.settings);
+    if (!app.power.sleep_timer_active) {
+        player_set_stop_after_track(&app.player, false);
+    }
     Screen *visible = app.power.display_on ? app_top_screen() : NULL;
     follow_bluetooth_browsing(visible, now_ms);
     if (app.power.display_on == app.display_on) {
@@ -428,6 +432,9 @@ void app_charge_step(uint32_t now_ms)
         app_render((FrameDrawer){.draw = draw_charge, .context = &frame}, true);
         app_light_after_first_frame();
     } else {
+        if (!app.display_on && app.covers_pending) {
+            app_continue_covers(now_ms);
+        }
         app_use_wanted_clock();
     }
 }

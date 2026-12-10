@@ -1,5 +1,7 @@
 import array
 import ctypes
+import struct
+import sys
 
 from . import native_accel
 
@@ -232,6 +234,13 @@ class Panel:
                 self._columns = span
             else:
                 self._rows = span
+
+    def pixel_bytes(self, data, count):
+        if self._native_ptr is not None and sys.byteorder == "little":
+            arr = (ctypes.c_uint16 * count).from_buffer_copy(data)
+            self._native_lib.emu_panel_pixels(self._native_ptr, arr, count)
+            return
+        self.pixels(struct.unpack("<%dH" % count, data))
 
     def pixels(self, values):
         if self._native_ptr is not None:

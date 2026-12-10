@@ -1,13 +1,12 @@
 #include "device/audio_effects.h"
+#include "device/sample_clamp.h"
 
 enum {
     SAMPLE_SHIFT = 8,
     SERIES_TERMS = 8,
     OMEGA_SHIFT = 14,
     STATE_ROUNDING = 1 << (AUDIO_CROSSFEED_FRACTION_BITS - 1),
-    OUTPUT_ROUNDING = 1 << (AUDIO_CROSSFEED_STATE_BITS - 1),
-    SAMPLE_MAX = 8388607,
-    SAMPLE_MIN = -8388608
+    OUTPUT_ROUNDING = 1 << (AUDIO_CROSSFEED_STATE_BITS - 1)
 };
 
 typedef struct CrossfeedLevel {
@@ -62,44 +61,59 @@ void audio_crossfeed_design(AudioCrossfeed *crossfeed, uint8_t level, uint32_t r
     crossfeed->cross_pole = (int32_t)low;
 }
 
-static int32_t clamp(int64_t sample)
+static inline uint32_t mixed(int32_t direct, int32_t cross)
 {
-    return sample > SAMPLE_MAX ? SAMPLE_MAX : sample < SAMPLE_MIN ? SAMPLE_MIN : (int32_t)sample;
-}
-
-static void feed(AudioCrossfeed *crossfeed, int channel, int32_t input)
-{
-    int64_t direct = (int64_t)crossfeed->direct * input +
-                     (int64_t)crossfeed->direct_previous * crossfeed->input[channel] +
-                     (int64_t)crossfeed->direct_pole * crossfeed->high[channel];
-    int64_t cross = (int64_t)crossfeed->cross * input +
-                    (int64_t)crossfeed->cross_pole * crossfeed->low[channel];
-    crossfeed->high[channel] =
-        (int32_t)((direct + STATE_ROUNDING) >> AUDIO_CROSSFEED_FRACTION_BITS);
-    crossfeed->low[channel] = (int32_t)((cross + STATE_ROUNDING) >> AUDIO_CROSSFEED_FRACTION_BITS);
-    crossfeed->input[channel] = input;
-}
-
-static uint32_t mixed(int32_t direct, int32_t cross)
-{
-    int64_t sum = ((int64_t)direct + cross + OUTPUT_ROUNDING) >> AUDIO_CROSSFEED_STATE_BITS;
-    return (uint32_t)clamp(sum) << SAMPLE_SHIFT;
+    int32_t sum = (direct + cross + OUTPUT_ROUNDING) >> AUDIO_CROSSFEED_STATE_BITS;
+    return (uint32_t)sample_clamp_24(sum) << SAMPLE_SHIFT;
 }
 
 void audio_crossfeed_run(AudioCrossfeed *crossfeed, uint32_t *words, uint32_t frames)
 {
-    if (!crossfeed->running) {
-        for (int channel = 0; channel < AUDIO_EFFECTS_CHANNELS; channel++) {
-            crossfeed->input[channel] = 0;
-            crossfeed->high[channel] = 0;
-            crossfeed->low[channel] = 0;
-        }
+    int32_t in0 = 0;
+    int32_t in1 = 0;
+    int32_t high0 = 0;
+    int32_t high1 = 0;
+    int32_t low0 = 0;
+    int32_t low1 = 0;
+    if (crossfeed->running) {
+        in0 = crossfeed->input[0];
+        in1 = crossfeed->input[1];
+        high0 = crossfeed->high[0];
+        high1 = crossfeed->high[1];
+        low0 = crossfeed->low[0];
+        low1 = crossfeed->low[1];
+    } else {
         crossfeed->running = true;
     }
+    int32_t direct = crossfeed->direct;
+    int32_t direct_prev = crossfeed->direct_previous;
+    int32_t direct_pole = crossfeed->direct_pole;
+    int32_t cross = crossfeed->cross;
+    int32_t cross_pole = crossfeed->cross_pole;
     for (uint32_t index = 0; index < frames; index++, words += AUDIO_EFFECTS_CHANNELS) {
-        feed(crossfeed, 0, ((int32_t)words[0] >> SAMPLE_SHIFT) * (1 << AUDIO_CROSSFEED_STATE_BITS));
-        feed(crossfeed, 1, ((int32_t)words[1] >> SAMPLE_SHIFT) * (1 << AUDIO_CROSSFEED_STATE_BITS));
-        words[0] = mixed(crossfeed->high[0], crossfeed->low[1]);
-        words[1] = mixed(crossfeed->high[1], crossfeed->low[0]);
+        int32_t x0 =
+            (int32_t)((uint32_t)((int32_t)words[0] >> SAMPLE_SHIFT) << AUDIO_CROSSFEED_STATE_BITS);
+        int32_t x1 =
+            (int32_t)((uint32_t)((int32_t)words[1] >> SAMPLE_SHIFT) << AUDIO_CROSSFEED_STATE_BITS);
+        int64_t d0 =
+            (int64_t)direct * x0 + (int64_t)direct_prev * in0 + (int64_t)direct_pole * high0;
+        int64_t c0 = (int64_t)cross * x0 + (int64_t)cross_pole * low0;
+        in0 = x0;
+        high0 = (int32_t)((d0 + STATE_ROUNDING) >> AUDIO_CROSSFEED_FRACTION_BITS);
+        low0 = (int32_t)((c0 + STATE_ROUNDING) >> AUDIO_CROSSFEED_FRACTION_BITS);
+        int64_t d1 =
+            (int64_t)direct * x1 + (int64_t)direct_prev * in1 + (int64_t)direct_pole * high1;
+        int64_t c1 = (int64_t)cross * x1 + (int64_t)cross_pole * low1;
+        in1 = x1;
+        high1 = (int32_t)((d1 + STATE_ROUNDING) >> AUDIO_CROSSFEED_FRACTION_BITS);
+        low1 = (int32_t)((c1 + STATE_ROUNDING) >> AUDIO_CROSSFEED_FRACTION_BITS);
+        words[0] = mixed(high0, low1);
+        words[1] = mixed(high1, low0);
     }
+    crossfeed->input[0] = in0;
+    crossfeed->input[1] = in1;
+    crossfeed->high[0] = high0;
+    crossfeed->high[1] = high1;
+    crossfeed->low[0] = low0;
+    crossfeed->low[1] = low1;
 }

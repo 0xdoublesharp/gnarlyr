@@ -30,6 +30,7 @@ typedef struct FlacInfo {
     uint8_t bits_per_sample;
     uint16_t min_block;
     uint16_t max_block;
+    uint32_t max_frame_bytes;
     uint32_t total_samples;
 } FlacInfo;
 

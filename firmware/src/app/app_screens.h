@@ -111,6 +111,7 @@ typedef struct AppScreensContext {
     Toast *toast;
     CoverCache *covers;
     bool *rescan_requested;
+    bool *covers_requested;
     bool *language_requested;
     SpokenStore *spoken;
     BluetoothLink *bluetooth;

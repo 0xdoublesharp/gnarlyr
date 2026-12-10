@@ -170,42 +170,46 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
 {
     StatusBatteryLook look = status_bar_battery_look(theme, *state);
     Rect body = status_bar_battery_body(theme);
-    if (!state->charging_off) {
-        Rect fill = inset(body, border_of(body) + FILL_GAP);
-        if (theme->status_bar_compact) {
-            fill.y = body.y + body.height - 3;
-            fill.height = 2;
+    if (state->charging_off) {
+        if (!state->hides_charging) {
+            draw_bolt(canvas, theme, body, look);
         }
-        int step = 0;
-        int bars = 1;
-        if (state->segmented) {
-            step = fill.width / SEGMENTS;
-            bars = state->battery_percent > FULL_PERCENT ? FULL_PERCENT : state->battery_percent;
-            bars = (bars + FULL_PERCENT / SEGMENTS - 1) / (FULL_PERCENT / SEGMENTS);
-            fill.width = step > 1 ? step - 1 : 1;
-        } else {
-            fill.width = status_bar_battery_fill_width(state->battery_percent, fill.width);
+        return;
+    }
+    Rect fill = inset(body, border_of(body) + FILL_GAP);
+    if (theme->status_bar_compact) {
+        fill.y = body.y + body.height - 3;
+        fill.height = 2;
+    }
+    int step = 0;
+    int bars = 1;
+    if (state->segmented) {
+        step = fill.width / SEGMENTS;
+        bars = state->battery_percent > FULL_PERCENT ? FULL_PERCENT : state->battery_percent;
+        bars = (bars + FULL_PERCENT / SEGMENTS - 1) / (FULL_PERCENT / SEGMENTS);
+        fill.width = step > 1 ? step - 1 : 1;
+    } else {
+        fill.width = status_bar_battery_fill_width(state->battery_percent, fill.width);
+    }
+    draw_outline(canvas, body, look.outline);
+    for (int bar = 0; bar < bars; bar++) {
+        canvas_fill_rect(canvas, fill, look.fill);
+        fill.x += step;
+    }
+    int terminal_height = theme->status_bar_compact ? 6 : body.height / 2;
+    canvas_fill_rect(canvas,
+                     (Rect){body.x + body.width, body.y + (body.height - terminal_height) / 2,
+                            nub_width(body.height), terminal_height},
+                     look.outline);
+    if (theme->status_bar_compact) {
+        if (state->percent != NULL) {
+            label_draw(canvas, (TextStyle){theme->fonts.small, look.outline, false},
+                       (Label){{body.x + 5, body.y, COMPACT_BATTERY_TEXT_WIDTH, body.height},
+                               state->percent});
         }
-        draw_outline(canvas, body, look.outline);
-        for (int bar = 0; bar < bars; bar++) {
-            canvas_fill_rect(canvas, fill, look.fill);
-            fill.x += step;
-        }
-        int terminal_height = theme->status_bar_compact ? 6 : body.height / 2;
-        canvas_fill_rect(canvas,
-                         (Rect){body.x + body.width, body.y + (body.height - terminal_height) / 2,
-                                nub_width(body.height), terminal_height},
-                         look.outline);
-        if (theme->status_bar_compact) {
-            if (state->percent != NULL) {
-                label_draw(canvas, (TextStyle){theme->fonts.small, look.outline, false},
-                           (Label){{body.x + 5, body.y, COMPACT_BATTERY_TEXT_WIDTH, body.height},
-                                   state->percent});
-            }
-            body.x += body.width - 14;
-            body.width = 12;
-            body.height -= 2;
-        }
+        body.x += body.width - 14;
+        body.width = 12;
+        body.height -= 2;
     }
     if (state->usb_power && !state->hides_charging) {
         draw_bolt(canvas, theme, body, look);

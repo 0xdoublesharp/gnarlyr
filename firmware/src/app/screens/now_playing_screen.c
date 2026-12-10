@@ -6,6 +6,7 @@
 #include "app_screens.h"
 #include "board_layout.h"
 #include "cassette_art.h"
+#include "cassette_now_playing.h"
 #include "core/deadline.h"
 #include "core/format.h"
 #include "core/i18n.h"
@@ -379,11 +380,13 @@ static void load_track_cover(CoverCache *cache, uint16_t track)
     uint32_t record;
     cache->full_album = LIBRARY_NONE;
     cache->full_track = track;
+    cache->full_record = 0;
     cache->full_state = COVER_MISSING;
     if (cache->available && library_read_track(cache->library, track, &row) &&
         library_read_string(cache->library, row.path, path, sizeof path) &&
         covers_find(&cache->covers, covers_track_key(path), &record) &&
         covers_read(&cache->covers, record, COVER_FULL, cache->full)) {
+        cache->full_record = record;
         cache->full_state = COVER_LOADED;
     }
     debug_loop_event(DEBUG_EVENT_COVER,
@@ -432,23 +435,33 @@ static NowPlayingStyle style_of(const NowPlayingScreen *now_playing)
                : NOW_PLAYING_COVER;
 }
 
+static bool edge_to_edge(const NowPlayingScreen *now_playing)
+{
+    return style_of(now_playing) == NOW_PLAYING_EDGE_TO_EDGE;
+}
+
 static bool styled(const NowPlayingScreen *now_playing)
 {
     return now_playing->config.cassette_draw != NULL &&
-           (now_playing->config.disc_view || style_of(now_playing) != NOW_PLAYING_COVER);
+           (now_playing->config.disc_view ||
+            settings_now_playing_uses_stage(style_of(now_playing)));
 }
 
 static bool staged(const NowPlayingScreen *now_playing)
 {
-    return styled(now_playing) && style_of(now_playing) >= NOW_PLAYING_VU;
+    NowPlayingStyle style = style_of(now_playing);
+    return styled(now_playing) && (style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM);
 }
 
 int now_playing_title_lift(const Theme *theme)
 {
+    if (!theme_is_portrait(theme)) {
+        return 0;
+    }
     const char *title = i18n_text(STR_NOW_PLAYING);
     const Font *font = theme->fonts.header;
     int width = theme->metrics.screen_width - 2 * theme->metrics.padding;
-    if (!theme_is_portrait(theme) || text_width(font, title) <= header_title_bounds(theme).width) {
+    if (text_width(font, title) <= header_title_bounds(theme).width) {
         return 0;
     }
     return label_wrap_count(font, title, width) * font_line_height(font);
@@ -505,19 +518,70 @@ static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, bool
                    neon_art_ink(theme, theme->colors.accent));
 }
 
+enum {
+    LARGE_ROW_CHUNK = 4
+};
+
+static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
+{
+    Rect visible = rect_intersection(canvas->clip, art);
+    if (rect_is_empty(visible)) {
+        return true;
+    }
+    if (visible.x == art.x && visible.width == COVER_LARGE_SIZE && canvas->bounds.x == art.x &&
+        canvas->bounds.width == COVER_LARGE_SIZE) {
+        Color *target = canvas->pixels + (visible.y - canvas->bounds.y) * canvas->bounds.width;
+        return covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(visible.y - art.y),
+                                (uint32_t)visible.height, target);
+    }
+    Color rows[LARGE_ROW_CHUNK * COVER_LARGE_SIZE];
+    int end_y = visible.y + visible.height;
+    int offset_x = visible.x - art.x;
+    for (int y = visible.y; y < end_y; y += LARGE_ROW_CHUNK) {
+        int take = end_y - y < LARGE_ROW_CHUNK ? end_y - y : LARGE_ROW_CHUNK;
+        if (!covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(y - art.y),
+                              (uint32_t)take, rows)) {
+            return false;
+        }
+        for (int row = 0; row < take; row++) {
+            Color *target = canvas->pixels + (y + row - canvas->bounds.y) * canvas->bounds.width +
+                            (visible.x - canvas->bounds.x);
+            const Color *source = rows + row * COVER_LARGE_SIZE + offset_x;
+            for (int col = 0; col < visible.width; col++) {
+                target[col] = source[col];
+            }
+        }
+    }
+    return true;
+}
+
 __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_playing,
                                                  Canvas *canvas, bool artwork, Rect art)
 {
     Image cover;
     const Theme *theme = now_playing->config.theme;
-    if (theme->horizon) {
-        draw_stage(now_playing, canvas, artwork, art);
+    bool bleed = edge_to_edge(now_playing);
+    if (!bleed) {
+        if (theme->horizon) {
+            draw_stage(now_playing, canvas, artwork, art);
+        }
+        canvas_fill_rect(canvas,
+                         (Rect){art.x + ART_SHADOW, art.y + ART_SHADOW, art.width, art.height},
+                         theme->colors.backdrop_bottom);
+        canvas_fill_rect(canvas, (Rect){art.x - ART_SPINE, art.y, ART_SPINE, art.height},
+                         theme->colors.accent_alt);
     }
-    canvas_fill_rect(canvas, (Rect){art.x + ART_SHADOW, art.y + ART_SHADOW, art.width, art.height},
-                     theme->colors.backdrop_bottom);
-    canvas_fill_rect(canvas, (Rect){art.x - ART_SPINE, art.y, ART_SPINE, art.height},
-                     theme->colors.accent_alt);
     if (current_cover(now_playing, &cover)) {
+        if (bleed) {
+            const CoverCache *covers = now_playing->config.covers;
+            if (covers != NULL && covers->available &&
+                covers->covers.full_size == COVER_LARGE_SIZE && art.width == COVER_LARGE_SIZE &&
+                art.height == COVER_LARGE_SIZE && draw_large_cover(covers, canvas, art)) {
+                return;
+            }
+            image_draw_cover_bicubic(canvas, cover, art);
+            return;
+        }
         Quad square = {art.x, art.width, art.y, art.height, art.y, art.height};
         void (*draw_art)(Canvas *, Image, Quad, QuadLight) =
             art.width > COVER_FULL_SIZE ? image_draw_quad_smooth : image_draw_quad_lit;
@@ -565,7 +629,7 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
     if (text[0] == '\0') {
         return;
     }
-    bool still = staged(flow->screen);
+    bool still = styled(flow->screen);
     int count = lines > 1 ? label_wrap_count(style.font, text, flow->area.width) : 1;
     int shown = count < lines ? count : lines;
     bool wrap = count > 1 && (count <= lines || still);
@@ -590,14 +654,16 @@ static void draw_names(ColumnFlow *flow)
     const NowPlayingScreen *now_playing = flow->screen;
     const Theme *theme = now_playing->config.theme;
     bool portrait = theme_is_portrait(theme);
-    bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait;
+    bool cassette_full = now_playing->screen.full_screen && !edge_to_edge(now_playing);
+    bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full;
+    bool cassette = styled(now_playing) && style_of(now_playing) == NOW_PLAYING_CASSETTE;
     const Font *album = large ? &FONT_INTER_REGULAR_22 : theme->fonts.small;
     flow_text(flow, (TextStyle){theme->fonts.title, theme->colors.text, false}, now_playing->title,
-              portrait ? 2 : 1);
-    int artist = font_line_height(theme->fonts.body);
-    int reserve = flow->area.y + 2 * (artist + LINE_GAP);
-    flow_text(flow, (TextStyle){theme->fonts.body, theme->colors.accent, false},
-              now_playing->artist, 2);
+              portrait || edge_to_edge(now_playing) ? 2 : 1);
+    const Font *artist = cassette_full ? theme->fonts.small : theme->fonts.body;
+    int reserve = flow->area.y + 2 * (font_line_height(artist) + LINE_GAP);
+    flow_text(flow, (TextStyle){artist, theme->colors.accent, false}, now_playing->artist,
+              cassette ? 1 : 2);
     int spare = reserve - flow->area.y;
     if (staged(now_playing) && !portrait && spare > 0 &&
         flow->area.height - spare >= font_line_height(album)) {
@@ -625,15 +691,11 @@ static void draw_format(ColumnFlow *flow)
 
 static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rect column)
 {
-    bool cassette = styled(now_playing) && !staged(now_playing);
-    if (cassette && !theme_is_portrait(now_playing->config.theme)) {
-        return;
-    }
     ColumnFlow flow = {now_playing, canvas, column};
-    if (!cassette) {
-        draw_names(&flow);
+    draw_names(&flow);
+    if (!now_playing->screen.full_screen || edge_to_edge(now_playing)) {
+        draw_format(&flow);
     }
-    draw_format(&flow);
 }
 
 static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, Rect bar)
@@ -849,33 +911,77 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
     draw_cue(now_playing, canvas, frame.cue);
 }
 
+static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
+{
+    int wide = theme->metrics.screen_width;
+    int high = theme->metrics.screen_height;
+    int padding = theme->metrics.padding;
+    int side = wide < high ? wide : high;
+    if (theme_is_portrait(theme)) {
+        int width = wide - 2 * padding;
+        int column = side + NOW_PLAYING_COLUMN_GAP;
+        return (NowPlayingFrame){{0, 0, side, side},
+                                 {padding, column, width, high - 92 - column},
+                                 {padding, high - 78, width, 3},
+                                 {padding, high - 70, width, 20},
+                                 {padding, high - 44, width, 44}};
+    }
+    int column = side + padding;
+    int width = wide - column - padding;
+    return (NowPlayingFrame){{0, 0, side, side},
+                             {column, padding + 2, width, high - 68 - padding},
+                             {column, high - 56, width, 3},
+                             {column, high - 48, width, 20},
+                             {column, high - 24, width, 22}};
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     const NowPlayingScreen *now_playing = context;
     const Theme *theme = now_playing->config.theme;
     Rect content = theme_content_area(theme);
-    bool artwork = theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
-    if (!artwork) {
+    bool full = now_playing->screen.full_screen;
+    bool bleed = edge_to_edge(now_playing);
+    if (full) {
+        canvas_clear(canvas, theme->colors.background);
+    }
+    bool artwork = !bleed && theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
+    if (!artwork && !full) {
         canvas_fill_rect(canvas, content, theme->colors.background);
     }
-    int lift = now_playing_title_lift(theme);
-    header_draw(canvas, theme, lift > 0 ? NULL : i18n_text(STR_NOW_PLAYING));
+    int lift = full ? 0 : now_playing_title_lift(theme);
+    if (!full) {
+        header_draw(canvas, theme, lift > 0 ? NULL : i18n_text(STR_NOW_PLAYING));
+    }
     if (!now_playing->status.has_track) {
-        message_draw(canvas, theme, content, i18n_text(STR_NOTHING_PLAYING));
+        message_draw(canvas, theme,
+                     full ? (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height}
+                          : content,
+                     i18n_text(STR_NOTHING_PLAYING));
         return;
     }
     if (now_playing->config.disc_view) {
         now_playing->config.cassette_draw(now_playing, canvas);
         return;
     }
-    NowPlayingFrame frame = now_playing_frame(theme, styled(now_playing));
+    NowPlayingFrame frame = bleed ? edge_to_edge_frame(theme)
+                                  : board_now_playing_frame(theme, styled(now_playing), lift);
+    if (full && !bleed) {
+        frame.art = cassette_landscape_body(theme);
+        frame.column = cassette_landscape_metadata(frame.art);
+    }
     if (styled(now_playing)) {
         if (!staged(now_playing)) {
             watch_position(now_playing, MARQUEE_BAND_TIME, content);
         }
         now_playing->config.cassette_draw(now_playing, canvas);
-    } else if (touches(canvas, stage_of(theme, frame.art))) {
+    } else if (touches(canvas, bleed ? frame.art : stage_of(theme, frame.art))) {
         draw_cover(now_playing, canvas, artwork, frame.art);
+    }
+    if (bleed) {
+        Rect seam = theme_is_portrait(theme) ? (Rect){0, frame.art.height, frame.art.width, 1}
+                                             : (Rect){frame.art.width, 0, 1, frame.art.height};
+        canvas_fill_rect(canvas, seam, theme->colors.divider);
     }
     if (lift > 0) {
         draw_title(theme, canvas, lift);
@@ -894,6 +1000,10 @@ static void attach(NowPlayingScreen *now_playing)
     now_playing->screen.update = update;
     now_playing->screen.draw = draw;
     now_playing->screen.untitled_header = false;
+    now_playing->screen.full_screen =
+        edge_to_edge(now_playing) || (style_of(now_playing) == NOW_PLAYING_CASSETTE &&
+                                      now_playing->config.cassette_draw != NULL &&
+                                      !theme_is_portrait(now_playing->config.theme));
 }
 
 void now_playing_screen_attach(NowPlayingScreen *now_playing)

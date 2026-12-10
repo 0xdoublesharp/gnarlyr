@@ -4,7 +4,7 @@ To install Gnarlyr on the full-size SNOWSKY ECHO, copy the image to internal sto
 
 ## First install: copy one file
 
-From FiiO's firmware (2.0.0):
+From FiiO's firmware (2.0.0 or 3.0.0):
 
 1. Download `ECHOECHO.img` from [Gnarlyr Releases](https://github.com/0xdoublesharp/gnarlyr/releases) and verify it against `SHA256SUMS` from the same release. For a source build, run `python3 tools/firmware.py build --preset release` from the repository root. Use `firmware/build/release/GNARLYR.IMG` as the source for the copy to `ECHOECHO.img`, then compare the SHA-256 of both files.
 2. Connect the player, choose USB storage if asked, and copy `ECHOECHO.img` to the top level of its internal drive, outside any folders. Keep the downloaded filename.
@@ -29,11 +29,11 @@ Run it from a source checkout with the stock full-size ECHO connected in USB sto
 
 ### Why this name
 
-FiiO's 2.0.0 looks for `ECHOECHO.IMG` at the top level of internal storage first, at every start (`0x0307ec4e`). Only when it is absent does it try `ECHOV100.IMG` to `ECHOV498.IMG`, where the highest number present wins. `ECHOECHO.IMG` is therefore always the file it takes, whatever other `ECHOVnnn.IMG` files are on the drive, and the name claims no FiiO version number.
+FiiO's 2.0.0 looks for `ECHOECHO.IMG` at the top level of internal storage first, at every start (`0x0307ec4e`; 3.0.0 does the same at `0x0307ef1e`, opening it at `0x0307ef7a`). Only when it is absent does it try `ECHOV100.IMG` to `ECHOV498.IMG`, where the highest number present wins. `ECHOECHO.IMG` is therefore always the file it takes, whatever other `ECHOVnnn.IMG` files are on the drive, and the name claims no FiiO version number.
 
 The filename is fixed by FiiO's updater. `ECHOECHO.img` works on the player's case-insensitive filesystem; `ECHO2GNAR.img` is not a recognized update name. Release downloads keep `ECHOECHO.img` so users can copy them directly.
 
-FiiO's installer (module 8, `0x0307f79c`) checks two things: `RKnanoFW` at offset `0x1F8`, and a copy of the first 512 bytes at the offset in the fw-size word (`0x1F4`). It checks no CRC, brand, version or model. It then copies `(fw size + 0x104000)` rounded down to a whole MiB into slot 2, header sector last, and copies slot 2 into slot 1 the same way. For a Gnarlyr image that is exactly the first `0x500000` bytes, the same 5 MiB slot contents and the same slots (sector 81920, then sector 0) that maskrom writes. The image header is laid out like Podium's, which installs the same way. `firmware/tools/tests/test_make_image.py` checks these properties on every build.
+FiiO's installer (module 8, `0x0307f79c`; in 3.0.0 the same code at `0x0307fa6c`) checks two things: `RKnanoFW` at offset `0x1F8`, and a copy of the first 512 bytes at the offset in the fw-size word (`0x1F4`). It checks no CRC, brand, version or model. It then copies `(fw size + 0x104000)` rounded down to a whole MiB into slot 2, header sector last, and copies slot 2 into slot 1 the same way. For a Gnarlyr image that is exactly the first `0x500000` bytes, the same 5 MiB slot contents and the same slots (sector 81920, then sector 0) that maskrom writes. The image header is laid out like Podium's, which installs the same way. `firmware/tools/tests/test_make_image.py` checks these properties on every build.
 
 The release's `ECHOECHO.img` and `GNARLYR.IMG` are the same file. Gnarlyr's own updater reads both names and tells its own images from FiiO's by their contents, so either name works for a later update.
 
@@ -54,7 +54,7 @@ File-copy updates have run on the owner's player, including the transition to th
 What the updater does:
 
 - It reads `GNARLYR.IMG`, then `ECHOECHO.IMG`, then `ECHOV498.IMG` down to `ECHOV100.IMG`, and installs the first one it finds. It decides what a file is from its contents, never its name: a Gnarlyr image under `ECHOECHO.IMG` installs as a Gnarlyr update, on trial, and FiiO's image under any of these names installs as FiiO's firmware.
-- It accepts only images with the `GNARLYR` brand and FiiO's own Echo image (39,845,892 bytes). It refuses Podium, EchoPod, Echo Mini and every other image.
+- It accepts only images with the `GNARLYR` brand and FiiO's own Echo images: 3.0.0 (38,797,316 bytes) and 2.0.0 (39,845,892 bytes). It refuses Podium, EchoPod, Echo Mini and every other image.
 - It checks the image's shape, rows, entry vector, header copy and CRC before writing, and skips an image that is already in slot 1.
 - It writes a Gnarlyr image into slot 1 only and reads every chunk back. Slot 2 keeps the build that was running, the known-good build.
 - It deletes the file after a successful install, when the file is not a valid image and when it is already installed.
@@ -91,7 +91,9 @@ The updater that runs is the one already installed. A build without trial update
 
 ## Going back to FiiO's firmware
 
-The same idea in reverse: copy FiiO's `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. The user guide has the steps ("Going back to FiiO's firmware").
+The same idea in reverse: copy FiiO's `ECHOV300.IMG` or `ECHOV200.IMG`, unchanged, to the top level of internal storage under Gnarlyr and eject. Gnarlyr's updater recognises FiiO's image by its contents, shows "Installing FiiO firmware" and writes it into both slots. `updater_check` (`platform/device/logic/updater.c`) knows each image by its size and fw size together: 3.0.0 is 38,797,316 bytes with fw size `0x024CC000`, 2.0.0 is 39,845,892 bytes with `0x025CC000`. Any other size, or a fw size that belongs to the other version, is deleted with "… isn't a valid update". FiiO's zips are at https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip and https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip. The user guide has the steps ("Going back to FiiO's firmware").
+
+Gnarlyr writes both slots where its layout finds them, slot 2 first. On the full-size Echo slot 2 is at half of the IDB's firmware area, sector 81920 (40 MiB). The position 3.0.0's fw size gives, the fw size plus `0x104000` rounded down to a MiB, is 37 MiB. FiiO's slot check (2.0.0 `0x0307FBC0`, 3.0.0 `0x0307FEA4`, the same code) starts there and steps a MiB at a time to the first header, so 3.0.0 finds slot 2 at 40 MiB. FiiO's installer (module 8; 2.0.0 `0x0307F79C`, 3.0.0 `0x0307FA6C`, the same code) writes slot 2 at the larger of the current slot 2 and that position, so a later `ECHOECHO.IMG` install over 3.0.0 also writes slot 2 at 40 MiB, where Gnarlyr's own search falls back.
 
 ## Recovery: install through maskrom
 

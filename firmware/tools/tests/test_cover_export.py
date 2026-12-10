@@ -163,6 +163,14 @@ class ArtSearchTest(unittest.TestCase):
         self.assertLess(red, 16)
         self.assertGreater(blue, 240)
 
+    def test_album_and_artwork_folder_names_follow_priority(self):
+        (self.album / "artwork.png").write_bytes(image_bytes((0, 0, 255)))
+        self.assertEqual((0, 0, 255), self.found_color())
+        (self.album / "Album.png").write_bytes(image_bytes((0, 255, 0)))
+        self.assertEqual((0, 255, 0), self.found_color())
+        (self.album / "albumart.png").write_bytes(image_bytes((255, 0, 0)))
+        self.assertEqual((255, 0, 0), self.found_color())
+
     def test_an_album_without_art_has_none(self):
         self.assertIsNone(self.found_color())
 
@@ -290,15 +298,15 @@ class EncodeCoversTest(unittest.TestCase):
         blue = Image.new("RGB", (8, 8), (0, 0, 255))
         data = cover_export.encode_covers({900: red, 100: blue})
         magic, version, count, full, half, reserved = HEADER.unpack_from(data, 0)
-        self.assertEqual((b"DSCV", 1, 2, 112, 56, 0), (magic, version, count, full, half, reserved))
+        self.assertEqual((b"DSCV", 1, 2, 222, 56, 0), (magic, version, count, full, half, reserved))
         first_key, first_offset = ENTRY.unpack_from(data, HEADER.size)
         second_key, second_offset = ENTRY.unpack_from(data, HEADER.size + ENTRY.size)
         self.assertEqual((100, 900), (first_key, second_key))
-        record = 112 * 112 * 2 + 56 * 56 * 2
+        record = 222 * 222 * 2 + 56 * 56 * 2
         self.assertEqual(record, second_offset - first_offset)
         self.assertEqual(len(data), second_offset + record)
         self.assertEqual(0x001F, struct.unpack_from("<H", data, first_offset)[0])
-        half_start = second_offset + 112 * 112 * 2
+        half_start = second_offset + 222 * 222 * 2
         self.assertEqual(0xF800, struct.unpack_from("<H", data, half_start)[0])
 
 
@@ -351,12 +359,12 @@ class ArtStampTest(unittest.TestCase):
 
 class EncodeStampedTest(unittest.TestCase):
     def test_records_sit_in_the_players_slots_with_a_stamp_each(self):
-        record = (bytes(range(256)) * 123)[:cover_export.RECORD_BYTES]
+        record = (bytes(range(256)) * 410)[:cover_export.RECORD_BYTES]
         capacity = cover_export.HEADER.size + 5 * cover_export.SLOT_BYTES + 100
         data = cover_export.encode_stamped({900: record, 100: record}, {900: 9, 100: 1}, capacity)
         slots, stamps_start, records_start = cover_export.stamped_layout(capacity)
         self.assertEqual(5, slots)
-        self.assertEqual((b"DSCV", 1, 2, 112, 56, stamps_start), HEADER.unpack_from(data, 0))
+        self.assertEqual((b"DSCV", 1, 2, 222, 56, stamps_start), HEADER.unpack_from(data, 0))
         self.assertEqual((100, records_start), ENTRY.unpack_from(data, HEADER.size))
         self.assertEqual((900, records_start + cover_export.RECORD_BYTES),
                          ENTRY.unpack_from(data, HEADER.size + ENTRY.size))

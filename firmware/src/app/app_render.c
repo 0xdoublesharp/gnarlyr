@@ -449,7 +449,6 @@ static void write_subrect_to_display(void *context, Rect area, const Color *pixe
     hal_bluetooth_service();
     draw_profile_add(DRAW_PART_AUDIO, hal_clock_microseconds() - audio_started_us);
     frame_diff_forget_rows(&app.frame_diff, area);
-    app.frame_sent = true;
     uint32_t started_us = hal_clock_microseconds();
     hal_display_write(area.x, area.y, area.width, area.height, pixels);
     app.send_us += hal_clock_microseconds() - started_us;
@@ -463,21 +462,26 @@ void app_render(FrameDrawer drawer, bool drawer_paints_everything)
         if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
             Rect area = screen;
             FrameSink sink = {.write = write_to_display, .context = NULL};
+            bool subrect = false;
             if (!full) {
-                if (band == MARQUEE_BAND_TEXT) {
-                    area = rect_intersection(screen, app.bands[band]);
-                    if (rect_is_empty(area)) {
-                        continue;
-                    }
-                    if (area.x > screen.x || area.width < screen.width) {
+                Rect band_area = rect_intersection(screen, app.bands[band]);
+                if (rect_is_empty(band_area)) {
+                    continue;
+                }
+                bool direct = band == MARQUEE_BAND_TEXT || band_area.x >= HAL_DISPLAY_SHORT_SIDE ||
+                              band_area.y >= HAL_DISPLAY_SHORT_SIDE;
+                if (direct) {
+                    area = band_area;
+                    subrect = area.x > screen.x || area.width < screen.width;
+                    if (subrect) {
                         sink.write = write_subrect_to_display;
                     }
                 } else {
-                    area.y = app.bands[band].y;
-                    area.height = app.bands[band].height;
+                    area.y = band_area.y;
+                    area.height = band_area.height;
                 }
             }
-            StripRenderer renderer = frame_renderer(area, drawer_paints_everything);
+            StripRenderer renderer = frame_renderer(area, !subrect && drawer_paints_everything);
             strip_renderer_render(&renderer, drawer, sink);
         }
     }
@@ -528,7 +532,7 @@ void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t n
     NowPlayingScreen *playing = &app.screens.now_playing;
     if (owner == &playing->screen &&
         (playing->config.disc_view ||
-         settings_now_playing_style(&app.settings.settings) != NOW_PLAYING_COVER) &&
+         settings_now_playing_uses_stage(settings_now_playing_style(&app.settings.settings))) &&
         app_now_playing_owned() && playing->config.cassette_animate != NULL) {
         app.render_wanted |= playing->config.cassette_animate(playing, &app.frame_diff, visible);
         return;
@@ -692,6 +696,7 @@ static bool playback_view_rests(void)
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
            screen == &screens->music.screen || screen == &settings->menu.screen ||
            screen == &settings->group_menu.screen ||
+           (screen == &screens->now_playing.screen && screen->full_screen) ||
            (screen == &screens->modules.views.mixtapes.screen && !app_mixtape_busy());
 }
 

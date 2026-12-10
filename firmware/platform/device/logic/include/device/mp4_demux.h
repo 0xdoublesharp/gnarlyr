@@ -63,6 +63,7 @@ typedef struct Mp4Track {
     uint32_t run_count;
     bool wide_offsets;
     bool unsupported;
+    bool frames_counted;
     bool fragmented;
     uint8_t checkpoint_count;
     Mp4FragmentDefaults defaults;

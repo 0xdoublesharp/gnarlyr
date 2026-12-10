@@ -6,12 +6,16 @@ enum {
     MILLISECONDS_PER_SECOND = 1000
 };
 
+typedef struct MarqueeSpan {
+    int16_t left;
+    int16_t right;
+    int16_t top;
+    int16_t bottom;
+} MarqueeSpan;
+
 static uint32_t soonest_wait_ms;
 static bool watching;
-static int band_left[MARQUEE_BAND_COUNT];
-static int band_right[MARQUEE_BAND_COUNT];
-static int band_top[MARQUEE_BAND_COUNT];
-static int band_bottom[MARQUEE_BAND_COUNT];
+static MarqueeSpan bands[MARQUEE_BAND_COUNT];
 
 static uint32_t cycle_of(MarqueeTiming timing, int text_width, int view_width)
 {
@@ -48,7 +52,7 @@ void marquee_watch_start(void)
 {
     watching = false;
     for (int band = 0; band < MARQUEE_BAND_COUNT; band++) {
-        band_bottom[band] = band_top[band];
+        bands[band].bottom = bands[band].top;
     }
 }
 
@@ -85,16 +89,28 @@ int marquee_offset(MarqueeTiming timing, int text_width, int view_width, uint32_
 
 __attribute__((noinline)) void marquee_watch_area(MarqueeBand band, Rect area)
 {
-    if (area.width <= 0 || area.height <= 0) {
+    if (area.height <= 0 || area.width <= 0) {
         return;
     }
-    bool first = band_bottom[band] == band_top[band];
-    band_left[band] = first || area.x < band_left[band] ? area.x : band_left[band];
+    MarqueeSpan *span = &bands[band];
     int right = area.x + area.width;
-    band_right[band] = first || right > band_right[band] ? right : band_right[band];
-    band_top[band] = first || area.y < band_top[band] ? area.y : band_top[band];
     int bottom = area.y + area.height;
-    band_bottom[band] = first || bottom > band_bottom[band] ? bottom : band_bottom[band];
+    if (span->bottom == span->top) {
+        *span = (MarqueeSpan){(int16_t)area.x, (int16_t)right, (int16_t)area.y, (int16_t)bottom};
+        return;
+    }
+    if (area.x < span->left) {
+        span->left = (int16_t)area.x;
+    }
+    if (right > span->right) {
+        span->right = (int16_t)right;
+    }
+    if (area.y < span->top) {
+        span->top = (int16_t)area.y;
+    }
+    if (bottom > span->bottom) {
+        span->bottom = (int16_t)bottom;
+    }
 }
 
 int marquee_offset_in(MarqueeTiming timing, int text_width, Rect area, uint32_t elapsed_ms)
@@ -110,7 +126,8 @@ int marquee_offset_in(MarqueeTiming timing, int text_width, Rect area, uint32_t 
 
 Rect marquee_watch_band(MarqueeBand band)
 {
-    int height = band_bottom[band] - band_top[band];
-    int width = height > 0 ? band_right[band] - band_left[band] : 0;
-    return (Rect){band_left[band], band_top[band], width, height};
+    const MarqueeSpan *span = &bands[band];
+    int height = span->bottom - span->top;
+    int width = height > 0 ? span->right - span->left : 0;
+    return (Rect){span->left, span->top, width, height};
 }

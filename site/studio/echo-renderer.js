@@ -384,76 +384,148 @@ function stage(surface, theme, art, mode, levels, style) {
 }
 
 const sine = [0, 6, 11, 15, 16, 15, 11, 6, 0, -6, -11, -15, -16, -15, -11, -6];
+const tapeOxide = rgb565(128, 78, 49);
+const tapeEdge = rgb565(201, 145, 93);
+const tapeDrop = 24;
+
 function reelPoint(x, y, phase, radius) {
   return [x + Math.trunc(sine[phase & 15] * radius / 16), y + Math.trunc(sine[(phase + 4) & 15] * radius / 16)];
 }
 
-function cassette(surface, art, portrait, options, get, style, title, size) {
-  const { x, y, width: w } = art;
-  const p = surface.palette;
-  const label = get('cassette_label');
-  const labelWidth = 160;
-  const labelHeight = 48;
-  const line = size + descents[size];
-  const albumHeight = 18;
-  const metadataTop = y + 6;
-  const reelOffset = portrait ? Math.floor(art.height * 4 / 7) : art.height - 46;
-  // Portrait has room below the shell, but too little width for text beside the label.
-  const extraHeight = portrait && label ? Math.max(0, 6 + line * 2 + albumHeight + labelHeight + 6 - reelOffset) : 0;
-  const h = art.height + extraHeight;
-  for (let row = 0; row < h; row++) {
-    surface.fill(x, y + row, w, 1, interpolate(p[18], p[19], row, h), roleIndex.backdrop_top);
-  }
-  surface.frame(x + 2, y + 2, w - 4, h - 4, p[17]);
-  const reelSize = portrait ? 48 : 38;
-  const reelX = x + (w >> 1);
-  const gap = portrait ? 14 : 50;
-  const reelTop = y + reelOffset + extraHeight;
-  surface.role(x + 4, y + 4, w - 8, reelTop - y - 8, 'backdrop_top');
-  surface.role(reelX - gap - reelSize - 6, reelTop - 2, gap * 2 + reelSize * 2 + 12, reelSize + 4, 'backdrop_top');
-  surface.frame(reelX - gap - reelSize - 6, reelTop - 2, gap * 2 + reelSize * 2 + 12, reelSize + 4, p[16]);
-  surface.line(x + 10, reelTop - 4, x + w - 10, reelTop - 4, p[16]);
-  const labelBottom = reelTop - 4;
-  const labelX = x + w - 10 - labelWidth;
-  if (label && labelBottom >= metadataTop + labelHeight) {
-    surface.image(label, labelX, labelBottom - 2 - labelHeight, labelWidth, labelHeight, false, roleIndex.backdrop_top);
-  }
-  const metadata = { under: 'backdrop_top', align: style.align ? 'center' : 'left', ellipsize: true };
-  const metadataX = x + 18;
-  const metadataWidth = portrait || !label ? w - 36 : labelX - metadataX - 8;
-  surface.label(title, metadataX, metadataTop, metadataWidth, line, 'text', size, { ...metadata, bold: true });
-  if (metadataTop + line * 2 <= labelBottom) {
-    surface.label(options.artist || 'The Night Drive', metadataX, metadataTop + line, metadataWidth, line, 'accent', size, metadata);
-  }
-  if (metadataTop + line * 2 + albumHeight <= labelBottom) {
-    surface.label('After Hours', metadataX, metadataTop + line * 2, metadataWidth, albumHeight, 'text_secondary', 16, metadata);
-  }
-  for (const [index, cx] of [reelX - gap - reelSize / 2, reelX + gap + reelSize / 2].entries()) {
-    const cy = reelTop + (reelSize >> 1);
-    const ratio = Math.max(0, Math.min(1, options.progress ?? .36));
-    const max = reelSize >> 1;
-    const min = Math.floor(max / 3);
-    const inner = Math.floor(Math.sqrt(min ** 2 + (index ? ratio : 1 - ratio) * (max ** 2 - min ** 2)));
-    for (const [radius, color] of [[max - 2, p[17]], [inner - 2, p[3]]]) {
-      for (let step = 0; step < 16; step++) {
-        surface.line(...reelPoint(cx, cy, step, radius), ...reelPoint(cx, cy, step + 1, radius), color);
-      }
-    }
-    const phase = Math.floor((options.position ?? 0) / 60);
-    for (let spoke = 0; spoke < 3; spoke++) surface.line(cx, cy, ...reelPoint(cx, cy, phase + Math.floor(spoke * 16 / 3), max - 5), p[16]);
-    surface.disc(cx, cy, 2, p[1]);
-  }
-  return extraHeight;
+function cutRect(surface, x, y, width, height, color) {
+  surface.fill(x + 2, y, width - 4, height, color);
+  surface.fill(x, y + 2, width, height - 4, color);
 }
 
-function playingFrame(width, height, portrait, staged, large) {
+function shadedLine(surface, x, y, endX, endY, edge, shade) {
+  const offsetX = Math.abs(endY - y) > Math.abs(endX - x) ? 1 : 0;
+  const offsetY = 1 - offsetX;
+  surface.line(x - offsetX, y - offsetY, endX - offsetX, endY - offsetY, shade);
+  surface.line(x + offsetX, y + offsetY, endX + offsetX, endY + offsetY, shade);
+  surface.line(x, y, endX, endY, edge);
+}
+
+function translucentShell(surface, x, y, width, height, face) {
+  const quarterChannels = 0xe79c;
+  const tint = face - ((face & quarterChannels) >> 2);
+  for (let row = y; row < y + height; row++) {
+    const start = row * surface.width + x;
+    for (let at = start; at < start + width; at++) {
+      surface.pixels[at] = ((surface.pixels[at] & quarterChannels) >> 2) + tint;
+    }
+    surface.roles.fill(none, start, start + width);
+  }
+}
+
+function cassetteReel(surface, x, y, half, ink, progress, phase, left) {
+  const { window, flange, hub } = ink;
+  const max = half - 3;
+  const min = Math.floor(max / 3);
+  const pack = Math.floor(Math.sqrt(min ** 2 + progress * (max ** 2 - min ** 2)));
+  const hubRadius = (half >> 1) - 3;
+  const spindle = hubRadius - 3;
+  surface.disc(x, y, half - 2, flange);
+  shadedLine(surface, x, y + pack - 1, left ? x + half : x - half, y + tapeDrop, tapeEdge, tapeOxide);
+  surface.disc(x, y, pack, tapeEdge);
+  surface.disc(x, y, pack - 2, tapeOxide);
+  surface.disc(x, y, hubRadius, hub);
+  surface.disc(x, y, spindle, window);
+  for (let tooth = 0; tooth < 3; tooth++) {
+    const [cx, cy] = reelPoint(x, y, phase + Math.floor(tooth * 16 / 3), spindle);
+    surface.disc(cx, cy, 2, hub);
+  }
+}
+
+function cassette(surface, art, portrait, options, get) {
+  const { x, width } = art;
+  const height = portrait ? 144 : art.height;
+  const y = art.y + ((art.height - height) >> 1);
+  const center = x + (width >> 1);
+  const bottom = y + height;
+  const p = surface.palette;
+  const color = (role) => p[roleIndex[role]];
+  const bevel = blend565(color('header_top'), color('header_text'), 4);
+  const base = blend565(color('header_top'), color('accent_alt'), 3);
+  const shell = portrait ? blend565(color('header_background'), color('header_top'), 8)
+    : blend565(color('background'), color('header_top'), 3);
+  const window = blend565(color('background'), color('header_background'), 10);
+  translucentShell(surface, x + 2, y + 2, width - 4, height - 4, shell);
+  const leftEdge = x + 1;
+  const rightEdge = x + width - 2;
+  const topEdge = y + 1;
+  const bottomEdge = bottom - 2;
+  shadedLine(surface, leftEdge, topEdge, rightEdge, topEdge, bevel, base);
+  shadedLine(surface, rightEdge, topEdge, rightEdge, bottomEdge, bevel, base);
+  shadedLine(surface, rightEdge, bottomEdge, leftEdge, bottomEdge, bevel, base);
+  shadedLine(surface, leftEdge, bottomEdge, leftEdge, topEdge, bevel, base);
+
+  const labelWidth = 160;
+  const labelHeight = 48;
+  const labelX = portrait ? center - (labelWidth >> 1) : x + width - labelWidth - 24;
+  const labelY = y + (portrait ? 11 : 13);
+  const labelBase = color('backdrop_top');
+  surface.fill(labelX - 2, labelY - 2, labelWidth + 4, labelHeight + 4, base);
+  surface.role(labelX, labelY, labelWidth, labelHeight, 'backdrop_top');
+  if (!surface.image(get('cassette_label'), labelX, labelY, labelWidth, labelHeight, false, roleIndex.backdrop_top)) {
+    const paper = blend565(labelBase, color('header_text'), 10);
+    surface.fill(labelX, labelY, labelWidth, labelHeight, paper);
+    surface.fill(labelX, labelY + labelHeight - 7, labelWidth, 7, blend565(paper, color('accent'), 8));
+    const rule = blend565(paper, labelBase, 5);
+    surface.fill(labelX + 12, labelY + 24, labelWidth - 24, 1, rule);
+  }
+
+  const headY = bottom - 20;
+  const plate = blend565(window, color('accent_alt'), 3);
+  for (let row = 0; row < 16; row++) {
+    const reach = (width >> 3) + row;
+    surface.fill(center - reach, headY + row, reach * 2, 1, plate);
+  }
+  const holeOffset = Math.floor(width / 10);
+  for (const hole of [center - holeOffset, center + holeOffset]) {
+    surface.disc(hole, bottom - 8, 3, window);
+  }
+
+  const reelSize = 56;
+  const gap = portrait ? 26 : 148;
+  const reelTop = y + (portrait ? 64 : 88);
+  const half = reelSize >> 1;
+  const cy = reelTop + half;
+  const left = center - (gap >> 1) - reelSize;
+  const windowWidth = reelSize * 2 + gap + 10;
+  const ink = { window, flange: blend565(window, color('header_text'), 3),
+    hub: blend565(window, color('header_text'), 11) };
+  cutRect(surface, left - 5, reelTop - 2, windowWidth, reelSize + 4, base);
+  cutRect(surface, left - 4, reelTop - 1, windowWidth - 2, reelSize + 2, window);
+  shadedLine(surface, left + reelSize, cy + tapeDrop, left + reelSize + gap - 1, cy + tapeDrop, tapeEdge, tapeOxide);
+  const progress = Math.max(0, Math.min(1, options.progress ?? .36));
+  const phase = Math.floor((options.position ?? 0) / 60);
+  cassetteReel(surface, left + half, cy, half, ink, 1 - progress, phase, true);
+  cassetteReel(surface, center + (gap >> 1) + half, cy, half, ink, progress, phase, false);
+
+  for (const screwY of [y + 10, bottom - 11]) {
+    for (const screwX of [x + 9, x + width - 10]) {
+      surface.disc(screwX, screwY, 3, window);
+      surface.fill(screwX - 1, screwY, 3, 1, bevel);
+    }
+  }
+}
+
+function playingFrame(width, height, portrait, mode, large) {
   const place = (x, y, width, height) => ({ x, y, width, height });
+  const staged = mode !== 'cover';
   if (portrait) {
     const side = large && !staged ? 150 : 188;
     return {
       art: place(staged ? 12 : (width - side) >> 1, 42, staged ? width - 24 : side, side),
       column: place(12, 56 + side, width - 24, height - 148 - side),
       bar: place(12, height - 78, width - 24, 3), time: height - 70,
+    };
+  }
+  if (mode === 'cassette') {
+    return {
+      art: place(6, 4, width - 12, height - 64),
+      column: place(26, 10, 252, 80),
+      bar: place(12, height - 54, width - 24, 3), time: height - 48,
     };
   }
   const left = staged ? 260 : 144;
@@ -471,24 +543,35 @@ function drawPlaying(surface, theme, get, options, size, portrait) {
   const style = Object.fromEntries(STYLES.map(({ target, initial }) => [target, initial]));
   for (const { target, value } of theme.style ?? []) style[target] = value;
   surface.image(get('now_playing'), 0, 30, w, h - 30, true, roleIndex.background);
-  const { art, column, bar, time } = playingFrame(w, h, portrait, mode !== 'cover', size === 26);
+  const { art, column, bar, time } = playingFrame(w, h, portrait, mode, size === 26);
+  const fullCassette = mode === 'cassette' && !portrait;
   if (mode === 'cassette') {
-    column.y += cassette(surface, portrait ? art : { x: 12, y: 34, width: w - 24, height: 130 }, portrait, options, get, style, title, size);
+    if (portrait) {
+      const headingHeight = 22 + descents[22];
+      surface.label(SCREENS.now_playing, 12, 36, w - 24, headingHeight, 'text', 22, { bold: true });
+      art.y += headingHeight;
+      art.height -= headingHeight;
+    }
+    cassette(surface, art, portrait, options, get);
   } else if (mode === 'cover') {
     cover(surface, theme, art.x, art.y, art.height, options);
   } else {
     stage(surface, theme, art, mode, options.levels, style);
   }
-  const align = style.align ? 'center' : 'left';
+  const align = mode !== 'cassette' && style.align ? 'center' : 'left';
   const line = size + descents[size];
-  if (mode !== 'cassette') {
-    surface.label(title, column.x, column.y, column.width, line, 'text', size, { bold: true, align });
-    surface.label(options.artist || 'The Night Drive', column.x, column.y + line + 2, column.width, line, 'accent', size, { align });
-    surface.label('After Hours', column.x, column.y + (line + 2) * 2, column.width, 20, 'text_secondary', 16, { align });
-  }
-  if (mode !== 'cassette' || portrait) {
-    surface.label(options.format || 'FLAC · 96 kHz · 24 bit', column.x, column.y + (mode === 'cassette' ? 0 : (line + 2) * 2 + 22),
-      column.width, 20, 'text_secondary', 16, { align });
+  const lineGap = fullCassette ? 3 : 2;
+  const artistSize = fullCassette ? 16 : size;
+  const artistLine = artistSize + descents[artistSize];
+  const artistY = column.y + line + lineGap;
+  const albumY = artistY + artistLine + lineGap;
+  const metadata = { align, ellipsize: mode === 'cassette' };
+  surface.label(title, column.x, column.y, column.width, line, 'text', size, { ...metadata, bold: true });
+  surface.label(options.artist || 'The Night Drive', column.x, artistY, column.width, artistLine, 'accent', artistSize, metadata);
+  surface.label('After Hours', column.x, albumY, column.width, 20, 'text_secondary', 16, metadata);
+  if (!fullCassette) {
+    surface.label(options.format || 'FLAC · 96 kHz · 24 bit', column.x, albumY + 22,
+      column.width, 20, 'text_secondary', 16, metadata);
   }
   bar.height = theme.style?.some((entry) => entry.target === 'progress_height') ? style.progress_height : 3;
   const progress = options.volume === undefined ? options.progress ?? .36 : options.volume / 100;
@@ -530,7 +613,8 @@ export function renderEcho(theme, options = {}) {
     surface.label('Gnarlyr', 8, art ? (height - line) >> 1 : top + mark + 6, width - 16, line,
       'text', size, { bold: true, align: 'center' });
   } else {
-    drawHeader(surface, theme, get, SCREENS[screen], options.statusSlot);
+    const cassette = screen === 'now_playing' && mode === 'cassette';
+    if (!cassette || portrait) drawHeader(surface, theme, get, cassette ? '' : SCREENS[screen], options.statusSlot);
     if (screen === 'now_playing') drawPlaying(surface, theme, get, { ...options, mode }, size, portrait);
     else drawList(surface, theme, get, { ...options, screen, selection }, size, rowHeight, portrait);
   }

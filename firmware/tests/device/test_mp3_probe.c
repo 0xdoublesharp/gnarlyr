@@ -49,6 +49,69 @@ static bool probe(const char *name, Mp3Stream *stream)
     return mp3_probe(input, stream);
 }
 
+static bool probe_joined(const char *name, uint32_t parts, Mp3Stream *stream)
+{
+    load(name);
+    uint32_t part = fixture.size;
+    uint8_t *joined = realloc(fixture.bytes, (size_t)part * parts);
+    if (joined == NULL) {
+        return false;
+    }
+    for (uint32_t index = 1; index < parts; index++) {
+        memcpy(joined + index * part, joined, part);
+    }
+    fixture = (Fixture){joined, part * parts};
+    FlacInput input = {.read = read_fixture, .context = NULL, .size = fixture.size};
+    return mp3_probe(input, stream);
+}
+
+static void mp3s_joined_end_to_end_are_timed_and_sought_as_one_file(void)
+{
+    Mp3Stream stream;
+    CHECK(probe_joined("cbr_128_44k_stereo_tagged", 4, &stream));
+    CHECK(stream.total_samples > 4u * 59u * 1152u);
+    CHECK(stream.total_samples < 4u * 60u * 1152u);
+    CHECK(!stream.has_toc);
+    CHECK_EQUAL(576u + MP3_DECODER_DELAY, stream.lead_trim);
+    CHECK_EQUAL(0u, stream.tail_trim);
+    uint32_t middle = mp3_seek_offset(&stream, stream.total_samples / 2);
+    uint32_t bytes = stream.audio_end - stream.audio_start;
+    CHECK(middle > stream.audio_start + bytes / 2 - 1024);
+    CHECK(middle < stream.audio_start + bytes / 2 + 1024);
+}
+
+static bool read_repeated(void *context, uint32_t offset, void *destination, uint32_t length)
+{
+    (void)context;
+    uint8_t *bytes = destination;
+    for (uint32_t index = 0; index < length; index++) {
+        bytes[index] = fixture.bytes[(offset + index) % fixture.size];
+    }
+    return true;
+}
+
+static void files_too_long_to_count_in_samples_are_refused(void)
+{
+    Mp3Stream stream;
+    load("cbr_128_44k_stereo_tagged");
+    static const uint8_t FRAMES[] = {0x00, 0x3D, 0x09, 0x00};
+    memcpy(fixture.bytes + 108, FRAMES, sizeof FRAMES);
+    CHECK(!mp3_probe((FlacInput){read_fixture, NULL, fixture.size}, &stream));
+    load("cbr_192_48k_stereo_bare");
+    CHECK(!mp3_probe((FlacInput){read_repeated, NULL, 3000000000u}, &stream));
+    CHECK(mp3_probe((FlacInput){read_repeated, NULL, 1000000000u}, &stream));
+    CHECK_EQUAL(2000000000u, stream.total_samples);
+}
+
+static void a_short_tail_after_the_counted_bytes_keeps_the_header(void)
+{
+    Mp3Stream stream;
+    CHECK(probe_joined("cbr_128_44k_stereo_tagged", 2, &stream));
+    CHECK_EQUAL(59u * 1152u, stream.total_samples);
+    CHECK(stream.has_toc);
+    CHECK_EQUAL(1242u - MP3_DECODER_DELAY, stream.tail_trim);
+}
+
 static void a_tagged_file_skips_both_tags_and_the_info_frame(void)
 {
     Mp3Stream stream;
@@ -277,6 +340,9 @@ int main(void)
         TEST_CASE(a_tagged_file_skips_both_tags_and_the_info_frame),
         TEST_CASE(a_bare_constant_rate_file_is_timed_from_its_size),
         TEST_CASE(a_variable_rate_file_takes_its_length_from_the_xing_header),
+        TEST_CASE(mp3s_joined_end_to_end_are_timed_and_sought_as_one_file),
+        TEST_CASE(a_short_tail_after_the_counted_bytes_keeps_the_header),
+        TEST_CASE(files_too_long_to_count_in_samples_are_refused),
         TEST_CASE(mpeg_2_frames_hold_576_samples),
         TEST_CASE(seeking_a_constant_rate_file_is_proportional),
         TEST_CASE(seeking_with_a_table_follows_it),

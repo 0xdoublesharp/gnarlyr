@@ -34,6 +34,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_effects
     platform/device/logic/dac_eq.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_source
+    platform/device/logic/aiff_format.c
     platform/device/logic/audio_source_entry.c
     platform/device/logic/core1_open_flac.c
     platform/device/logic/core1_open_mp3.c
@@ -45,7 +46,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_source
     src/codec/qoa_header.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_dsp
-    platform/device/logic/aiff_format.c
     ${ECHO_SCREEN_MODULE_M4A_SOURCES}
 )
 set(ECHO_SCREEN_MODULE_SOURCES_m4a_fragment ${ECHO_SCREEN_MODULE_M4A_SOURCES})
@@ -97,6 +97,13 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/app/music_check_version.c
     src/library/favorites_decode.c
     src/playback/bookmarks_decode.c
+    src/playback/bookmarks_encode.c
+    src/playback/listening_log.c
+    src/playback/listening_track.c
+    src/app/listening_store_write.c
+    src/app/spoken_store_write.c
+    src/app/library_rescan_prep.c
+    src/gfx/font_pack_extra.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/app/standby.c
@@ -115,11 +122,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
 )
 set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/browse_view.c
+    src/app/spoken_store_describe.c
     src/app/screens/now_playing_screen.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/playing_module.c
-    src/app/screens/cassette_now_playing.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
     src/gfx/wireframe.c
@@ -146,10 +153,12 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
 set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/board_cover_layout.c
     src/app/browse_view.c
+    src/app/spoken_store_describe.c
     src/app/screens/now_playing_screen.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/stage_module.c
+    src/app/screens/cassette_now_playing.c
     src/app/screens/meter_now_playing.c
     src/app/screens/discman_now_playing.c
     src/app/disc_playback_view.c
@@ -250,6 +259,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/library/sort_initial.c
     src/library/sort_fold_table.c
     src/app/hidden_tracks.c
+    src/app/player_jump.c
     src/app/track_removal.c
     src/ui/confirm_screen.c
 )
@@ -257,7 +267,7 @@ set(ECHO_SCREEN_MODULE_UI_SOURCES src/app/home_art.c src/app/home_art_backdrop.c
     src/app/language_module.c src/app/battery_follow.c src/core/battery_estimate.c)
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_playing ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
-set(ECHO_SCREEN_MODULE_FAST_SOURCES src/gfx/image_quad.c)
+set(ECHO_SCREEN_MODULE_FAST_SOURCES src/gfx/image_quad.c platform/device/logic/equalizer.c)
 set(ECHO_SCREEN_MODULE_SOURCES_settings
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c

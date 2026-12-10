@@ -7,15 +7,11 @@ enum {
     FACE_UNKNOWN = 0,
     FACE_READY = 1,
     FACE_MISSING = 2,
-    EXTRA_COUNT_FIELD = 5,
-    EXTRA_LANGUAGES_FIELD = 6,
-    EXTRA_SIZE_FIELD = 8,
     HELD_BUCKETS = 256,
     HELD_INDEX_BYTES = HELD_BUCKETS * sizeof(uint16_t)
 };
 
 #define FACE_MAGIC 0x464C4745u
-#define EXTRA_MAGIC 0x46584745u
 
 typedef struct PackFace {
     uint8_t state;
@@ -48,10 +44,7 @@ typedef struct PackState {
 
 typedef struct ExtraSource {
     FontPackReader reader;
-    uint32_t start[FONT_PACK_EXTRA_FACES];
-    uint32_t size[FONT_PACK_EXTRA_FACES];
-    uint32_t language_count;
-    char languages[FONT_PACK_EXTRA_LANGUAGES * FONT_PACK_LANGUAGE_BYTES];
+    FontPackExtra meta;
 } ExtraSource;
 
 static FontPackReader pack_reader;
@@ -147,50 +140,15 @@ uint32_t font_pack_held_bytes(void)
     return held_bytes;
 }
 
-static bool row_fits(uint32_t start, uint32_t size, uint32_t file_size)
-{
-    return size == 0 || (start % FONT_PACK_SECTOR_BYTES == 0 && start >= FONT_PACK_SECTOR_BYTES &&
-                         start <= file_size && size <= file_size - start);
-}
-
-static bool extra_header_valid(const uint8_t *header, uint32_t file_size)
-{
-    bool valid = pack_word(header) == EXTRA_MAGIC && header[4] == FONT_PACK_VERSION &&
-                 header[EXTRA_COUNT_FIELD] == FONT_PACK_EXTRA_FACES &&
-                 header[EXTRA_LANGUAGES_FIELD] <= FONT_PACK_EXTRA_LANGUAGES &&
-                 pack_word(header + EXTRA_SIZE_FIELD) == file_size &&
-                 hash_update(HASH_START, header, FONT_PACK_SECTOR_CHECK) ==
-                     pack_word(header + FONT_PACK_SECTOR_CHECK);
-    for (uint32_t face = 0; valid && face < FONT_PACK_EXTRA_FACES; face++) {
-        const uint8_t *row = header + FONT_PACK_EXTRA_TABLE + 8 * face;
-        valid = row_fits(pack_word(row), pack_word(row + 4), file_size);
-    }
-    return valid;
-}
-
-static void keep_extra_header(const uint8_t *header)
-{
-    for (uint32_t face = 0; face < FONT_PACK_EXTRA_FACES; face++) {
-        extra_source.start[face] = pack_word(header + FONT_PACK_EXTRA_TABLE + 8 * face);
-        extra_source.size[face] = pack_word(header + FONT_PACK_EXTRA_TABLE + 8 * face + 4);
-    }
-    extra_source.language_count = header[EXTRA_LANGUAGES_FIELD];
-    for (uint32_t byte = 0; byte < sizeof extra_source.languages; byte++) {
-        bool last = byte % FONT_PACK_LANGUAGE_BYTES == FONT_PACK_LANGUAGE_BYTES - 1;
-        extra_source.languages[byte] = last ? '\0' : (char)header[FONT_PACK_EXTRA_CODES + byte];
-    }
-}
-
 CORE_SEAM bool font_pack_attach_extra(FontPackReader reader, uint32_t size)
 {
     font_pack_detach_extra();
     if (state == NULL || reader.read == NULL ||
         !reader.read(reader.context, FONT_PACK_IMAGE_FACES, 0, state->sector,
                      FONT_PACK_SECTOR_BYTES) ||
-        !extra_header_valid(state->sector, size)) {
+        !font_pack_parse_extra(state->sector, size, &extra_source.meta)) {
         return false;
     }
-    keep_extra_header(state->sector);
     extra_source.reader = reader;
     font_pack_hold(FONT_PACK_HOLD_NONE);
     return true;
@@ -199,7 +157,7 @@ CORE_SEAM bool font_pack_attach_extra(FontPackReader reader, uint32_t size)
 void font_pack_detach_extra(void)
 {
     extra_source.reader.read = NULL;
-    extra_source.language_count = 0;
+    extra_source.meta.language_count = 0;
 }
 
 bool font_pack_extra_attached(void)
@@ -209,8 +167,8 @@ bool font_pack_extra_attached(void)
 
 const char *font_pack_extra_language(uint32_t index)
 {
-    return index < extra_source.language_count
-               ? extra_source.languages + index * FONT_PACK_LANGUAGE_BYTES
+    return index < extra_source.meta.language_count
+               ? extra_source.meta.languages + index * FONT_PACK_LANGUAGE_BYTES
                : NULL;
 }
 
@@ -218,11 +176,11 @@ static bool read_extra(uint32_t face, uint32_t offset, void *buffer, uint32_t le
 {
     uint32_t index = face - FONT_PACK_IMAGE_FACES;
     if (extra_source.reader.read == NULL || hold == FONT_PACK_HOLD_FREEZE ||
-        offset > extra_source.size[index] || length > extra_source.size[index] - offset) {
+        offset > extra_source.meta.size[index] || length > extra_source.meta.size[index] - offset) {
         return false;
     }
     return extra_source.reader.read(extra_source.reader.context, face,
-                                    extra_source.start[index] + offset, buffer, length);
+                                    extra_source.meta.start[index] + offset, buffer, length);
 }
 
 static bool read_face(uint32_t face, uint32_t offset, void *buffer, uint32_t length)

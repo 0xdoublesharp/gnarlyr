@@ -22,7 +22,7 @@ USB_CONNECT_MASK = 0x30
 CARE_BYTE = 52
 CARE_80 = 24
 ABOVE_CARE_LIMIT_MILLIVOLTS = 4060
-HYSTERESIS_BAND_MILLIVOLTS = 3700
+HYSTERESIS_BAND_MILLIVOLTS = 3980
 FULL_ONCE_ROWS_BELOW_CHARGE = 1
 PIN_SETTLE_MS = 3000
 VBUS_DIP_MS = 300
@@ -86,17 +86,23 @@ class EchoImageTest(EchoImageHarness):
         machine.stub_symbol("board_battery_gauge", battery_gauge)
         readings = self.watch_battery_reads(machine)
         machine.vbus = True
+        machine.run(until=lambda: pins() == (False, False) and readings and readings[-1][4],
+                    until_ms=machine.milliseconds() + 3000)
+        self.assertEqual(pins(), (False, False))
+        self.assertTrue(readings[-1][3] and readings[-1][4] and not readings[-1][2], readings[-1])
+        millivolts[0] = 3900
         machine.run(until=lambda: pins() == (True, False),
                     until_ms=machine.milliseconds() + 3000)
         self.assertEqual(pins(), (True, False))
+        self.assertTrue(readings[-1][3] and readings[-1][4] and not readings[-1][2], readings[-1])
         millivolts[0] = 3500
         machine.run(until=lambda: pins() == (True, True),
                     until_ms=machine.milliseconds() + 3000)
         self.assertEqual(pins(), (True, True))
         millivolts[0] = 3999
-        machine.run(until=lambda: pins() == (True, False),
+        machine.run(until=lambda: pins() == (False, False),
                     until_ms=machine.milliseconds() + 3000)
-        self.assertEqual(pins(), (True, False))
+        self.assertEqual(pins(), (False, False))
         millivolts[0] = HYSTERESIS_BAND_MILLIVOLTS
         readings.clear()
         machine.vbus = False
@@ -106,12 +112,11 @@ class EchoImageTest(EchoImageHarness):
         self.assertTrue(all(usb and disabled and not charging
                             for _, _, charging, usb, disabled, _ in readings), readings)
         machine.vbus = True
-        machine.run(until=lambda: pins() == (True, False),
-                    until_ms=machine.milliseconds() + 3000)
-        self.assertEqual(pins(), (True, False))
+        machine.run(until_ms=machine.milliseconds() + 300)
+        self.assertEqual(pins(), (False, False))
         readings.clear()
         machine.run(until_ms=machine.milliseconds() + 300)
-        self.assertEqual(pins(), (True, False))
+        self.assertEqual(pins(), (False, False))
         self.assertTrue(readings)
         self.assertTrue(all(usb and disabled and not charging
                             for _, _, charging, usb, disabled, _ in readings), readings)
@@ -156,7 +161,7 @@ class EchoImageTest(EchoImageHarness):
             until_ms=machine.milliseconds() + PIN_SETTLE_MS))
         self.call_firmware(machine, "hal_power_use_battery_care", 2)
         self.assertEqual("condition met", machine.run(
-            until=lambda: self.usb_supply_pins(machine) == (0, 1),
+            until=lambda: self.usb_supply_pins(machine) == (0, 0),
             until_ms=machine.milliseconds() + PIN_SETTLE_MS))
 
         machine.note("settings_store_apply_hardware")
@@ -164,7 +169,7 @@ class EchoImageTest(EchoImageHarness):
         for key in (KEY_NEXT,) * SETTINGS_DISPLAY_GROUP + (KEY_PLAY, KEY_PLAY, KEY_NEXT, KEY_PLAY):
             self.press(machine, key)
         self.assertEqual(1, machine.reached.get("settings_store_apply_hardware"))
-        self.assertEqual((0, 1), self.usb_supply_pins(machine))
+        self.assertEqual((0, 0), self.usb_supply_pins(machine))
         self.assert_healthy(session)
 
     def test_charge_to_100_this_time_lifts_battery_care_until_the_cable_comes_out(self):
@@ -188,9 +193,13 @@ class EchoImageTest(EchoImageHarness):
             machine.uc.mem_write(machine.reg(UC_ARM_REG_R0), struct.pack("<66I", *reading))
 
         machine.stub_symbol("board_battery_gauge", battery_gauge)
+        readings = self.watch_battery_reads(machine)
         machine.note("plug_modes_choices")
         machine.vbus = True
-        pins_become((True, False))
+        machine.run(until=lambda: pins() == (False, False) and readings and readings[-1][4],
+                    until_ms=machine.milliseconds() + PIN_SETTLE_MS)
+        self.assertEqual(pins(), (False, False))
+        self.assertTrue(readings[-1][3] and readings[-1][4], readings[-1])
         self.open_settings(machine)
         for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
             self.press(machine, key)
@@ -199,15 +208,20 @@ class EchoImageTest(EchoImageHarness):
             self.press(machine, key)
         pins_become((True, True))
         machine.vbus = False
-        pins_become((False, False))
         machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
+        self.assertEqual(pins(), (True, True))
         machine.vbus = True
-        pins_become((True, True))
+        machine.run(until_ms=machine.milliseconds() + VBUS_DIP_MS)
+        self.assertEqual(pins(), (True, True))
         machine.vbus = False
         pins_become((False, False))
         machine.run(until_ms=machine.milliseconds() + UNPLUG_HOLD_MS)
+        readings.clear()
         machine.vbus = True
-        pins_become((True, False))
+        machine.run(until=lambda: pins() == (False, False) and readings and readings[-1][4],
+                    until_ms=machine.milliseconds() + PIN_SETTLE_MS)
+        self.assertEqual(pins(), (False, False))
+        self.assertTrue(readings[-1][3] and readings[-1][4], readings[-1])
         self.assert_healthy(session)
 
 

@@ -184,7 +184,7 @@ static inline __attribute__((always_inline)) void bits_drop(AlacBits *bits, uint
     bits->fill -= count;
 }
 
-static uint32_t bits_read(AlacBits *bits, uint32_t count)
+static inline uint32_t bits_read(AlacBits *bits, uint32_t count)
 {
     if (count == 0) {
         return 0;
@@ -408,6 +408,16 @@ static void lpc_filter_4(AlacRun run, AlacLpc *lpc)
     lpc_filter_order(run, lpc, 4);
 }
 
+static void lpc_filter_5(AlacRun run, AlacLpc *lpc)
+{
+    lpc_filter_order(run, lpc, 5);
+}
+
+static void lpc_filter_6(AlacRun run, AlacLpc *lpc)
+{
+    lpc_filter_order(run, lpc, 6);
+}
+
 static void lpc_filter_8(AlacRun run, AlacLpc *lpc)
 {
     lpc_filter_order(run, lpc, 8);
@@ -422,6 +432,10 @@ static void lpc_filter(AlacRun run, AlacLpc *lpc)
 {
     if (lpc->order == 4) {
         lpc_filter_4(run, lpc);
+    } else if (lpc->order == 5) {
+        lpc_filter_5(run, lpc);
+    } else if (lpc->order == 6) {
+        lpc_filter_6(run, lpc);
     } else if (lpc->order == 8) {
         lpc_filter_8(run, lpc);
     } else {
@@ -479,9 +493,12 @@ static AlacResult read_header(const AlacDecoder *decoder, AlacBits *bits, AlacEl
         element->count = bits_read(bits, 16) << 16;
         element->count |= bits_read(bits, 16);
     }
+    if (element->count == 0) {
+        return ALAC_END;
+    }
     uint32_t shifted = element->shift_bytes * ALAC_SHIFT_BYTE_BITS;
-    if (element->count == 0 || element->count > config->frame_length ||
-        element->shift_bytes > ALAC_SHIFT_BYTES_MAX || shifted >= config->bit_depth) {
+    if (element->count > config->frame_length || element->shift_bytes > ALAC_SHIFT_BYTES_MAX ||
+        shifted >= config->bit_depth) {
         return ALAC_BAD_DATA;
     }
     element->sample_bits = config->bit_depth - shifted + (element->channels - 1u);

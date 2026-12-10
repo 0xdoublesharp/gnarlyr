@@ -24,19 +24,28 @@ static void holding_back_while_the_host_is_quiet_removes_the_media(void)
     CHECK_EQUAL(USB_LEAVE_REMOVING, step(1000 + USB_LEAVE_HOLD_MS, true));
 }
 
-static void an_idle_mounted_drive_requires_the_full_forced_hold(void)
+static void the_first_hold_times_out_and_leaves_mounted_drives_connected(void)
 {
-    leave = (UsbLeave){0};
+    leave = (UsbLeave){.request = UINT8_MAX};
     usb_leave_key(&leave, true, 0);
     UsbLeaveNow now = {.now_ms = USB_LEAVE_HOLD_MS, .quiet = true, .mounted = true};
     CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
-    now.now_ms += USB_LEAVE_FORCE_MS - 1;
+    CHECK_EQUAL(1, leave.request);
+    now.now_ms += USB_LEAVE_FORCE_MS;
+    CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
+    now.now_ms = USB_LEAVE_HOLD_MS + USB_LEAVE_WAIT_MS - 1;
     CHECK_EQUAL(USB_LEAVE_WAITING, usb_leave_step(&leave, now));
     now.now_ms++;
-    CHECK_EQUAL(USB_LEAVE_FORCED, usb_leave_step(&leave, now));
+    CHECK_EQUAL(USB_LEAVE_TIMED_OUT, usb_leave_step(&leave, now));
+    usb_leave_key(&leave, false, now.now_ms);
+    now.now_ms += USB_LEAVE_HOLD_MS;
+    CHECK_EQUAL(USB_LEAVE_TIMED_OUT, usb_leave_step(&leave, now));
+    usb_leave_key(&leave, true, now.now_ms);
+    usb_leave_key(&leave, false, ++now.now_ms);
+    CHECK_EQUAL(USB_LEAVE_SERVING, usb_leave_step(&leave, now));
 }
 
-static void tapping_back_dismisses_the_mounted_drive_warning(void)
+static void tapping_back_cancels_the_eject_request(void)
 {
     leave = (UsbLeave){0};
     usb_leave_key(&leave, true, 0);
@@ -83,19 +92,9 @@ static void holding_back_while_the_host_writes_waits_for_it_to_finish(void)
     usb_leave_key(&leave, true, 0);
     CHECK_EQUAL(USB_LEAVE_WAITING, step(USB_LEAVE_HOLD_MS, false));
     usb_leave_key(&leave, false, USB_LEAVE_HOLD_MS + 100);
-    CHECK_EQUAL(USB_LEAVE_WAITING, step(60000, false));
-    CHECK_EQUAL(USB_LEAVE_REMOVING, step(60001, true));
-    CHECK_EQUAL(USB_LEAVE_EJECTED, step(60001 + USB_LEAVE_GRACE_MS, true));
-}
-
-static void keeping_back_held_while_waiting_forces_the_disconnect(void)
-{
-    leave = (UsbLeave){0};
-    usb_leave_key(&leave, true, 0);
-    CHECK_EQUAL(USB_LEAVE_WAITING, step(USB_LEAVE_HOLD_MS, false));
-    CHECK(usb_leave_holding(&leave));
-    CHECK_EQUAL(USB_LEAVE_WAITING, step(USB_LEAVE_HOLD_MS + USB_LEAVE_FORCE_MS - 1, false));
-    CHECK_EQUAL(USB_LEAVE_FORCED, step(USB_LEAVE_HOLD_MS + USB_LEAVE_FORCE_MS, false));
+    CHECK_EQUAL(USB_LEAVE_WAITING, step(4000, false));
+    CHECK_EQUAL(USB_LEAVE_REMOVING, step(4001, true));
+    CHECK_EQUAL(USB_LEAVE_EJECTED, step(4001 + USB_LEAVE_GRACE_MS, true));
 }
 
 static void a_new_hold_while_waiting_forces_after_the_force_time(void)
@@ -104,7 +103,7 @@ static void a_new_hold_while_waiting_forces_after_the_force_time(void)
     usb_leave_key(&leave, true, 0);
     step(USB_LEAVE_HOLD_MS, false);
     usb_leave_key(&leave, false, USB_LEAVE_HOLD_MS + 200);
-    CHECK(!usb_leave_holding(&leave));
+    CHECK(!usb_leave_forcing(&leave));
     usb_leave_key(&leave, true, 5000);
     CHECK_EQUAL(USB_LEAVE_WAITING, step(5000 + USB_LEAVE_FORCE_MS - 1, false));
     CHECK_EQUAL(USB_LEAVE_FORCED, step(5000 + USB_LEAVE_FORCE_MS, false));
@@ -150,12 +149,11 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_short_press_of_back_keeps_serving),
         TEST_CASE(holding_back_while_the_host_is_quiet_removes_the_media),
-        TEST_CASE(an_idle_mounted_drive_requires_the_full_forced_hold),
-        TEST_CASE(tapping_back_dismisses_the_mounted_drive_warning),
+        TEST_CASE(the_first_hold_times_out_and_leaves_mounted_drives_connected),
+        TEST_CASE(tapping_back_cancels_the_eject_request),
         TEST_CASE(after_the_grace_period_the_session_ends_as_an_eject),
         TEST_CASE(a_host_that_keeps_reading_cannot_hold_the_grace_period_open),
         TEST_CASE(holding_back_while_the_host_writes_waits_for_it_to_finish),
-        TEST_CASE(keeping_back_held_while_waiting_forces_the_disconnect),
         TEST_CASE(a_new_hold_while_waiting_forces_after_the_force_time),
         TEST_CASE(a_write_refused_after_the_removal_ends_like_an_unplug),
         TEST_CASE(a_refused_write_before_any_request_changes_nothing),

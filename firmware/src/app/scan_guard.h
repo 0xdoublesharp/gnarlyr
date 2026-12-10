@@ -62,3 +62,16 @@ static inline bool scan_guard_covers_allowed(const ScanGuard *guard)
 {
     return guard->attempts <= SCAN_GUARD_RETRIES;
 }
+
+static inline void scan_guard_close(ScanGuard *guard)
+{
+    guard->mark = 0;
+}
+
+static inline void scan_guard_forget_skips(ScanGuard *guard)
+{
+    guard->next_skip = 0;
+    for (int index = 0; index < SCAN_GUARD_SKIPS; index++) {
+        guard->skips[index] = 0;
+    }
+}

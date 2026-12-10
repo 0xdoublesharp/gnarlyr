@@ -68,12 +68,16 @@ static FatReserveResult scan_free_run(FatVolume *volume, uint32_t needed, uint32
 {
     uint32_t per_sector = entries_per_fat_sector(volume);
     uint32_t run = 0;
+    const uint8_t *sector = NULL;
     for (uint32_t cluster = from; cluster < to; cluster++) {
-        if ((cluster == from || cluster % per_sector == 0) &&
-            !read_fat_sectors(volume, cluster / per_sector)) {
-            return FAT_RESERVE_FAILED;
+        uint32_t within = cluster % per_sector;
+        if (cluster == from || within == 0) {
+            if (!read_fat_sectors(volume, cluster / per_sector)) {
+                return FAT_RESERVE_FAILED;
+            }
+            sector = fat_cached_sector(volume);
         }
-        run = entry_at(volume, fat_cached_sector(volume), cluster % per_sector) == 0 ? run + 1 : 0;
+        run = entry_at(volume, sector, within) == 0 ? run + 1 : 0;
         if (run == needed) {
             *first = cluster + 1 - needed;
             return FAT_RESERVE_CREATED;

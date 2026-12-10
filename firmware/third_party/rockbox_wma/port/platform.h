@@ -24,6 +24,8 @@
 _Noreturn void wma_fail(void);
 #if defined(__arm__)
 #define WMA_WORKSPACE __attribute__((section(".wma")))
+#define WMA_CODE_RAM __attribute__((section(".wma_code_ram")))
 #else
 #define WMA_WORKSPACE
+#define WMA_CODE_RAM
 #endif

@@ -254,6 +254,73 @@ static void a_real_unplug_after_the_flicker_is_on_battery_within_the_hold(void)
     CHECK(now_ms - unplugged_ms <= CHARGE_CABLE_HOLD_MS);
 }
 
+typedef struct RailStep {
+    uint32_t from_second;
+    uint16_t millivolts;
+} RailStep;
+
+static const RailStep CHARGER_START[] = {
+    {0, 4348}, {4, 4555}, {327, 4643}, {329, 4555}, {38460, 4642},
+};
+
+enum {
+    CHARGER_START_STEPS = sizeof CHARGER_START / sizeof CHARGER_START[0],
+    CHARGER_START_RUN_S = 41131,
+    CHARGER_START_CHARGING_S = 60,
+    CHARGER_START_FULL_S = 180
+};
+
+typedef struct ChargerStart {
+    BatteryGauge gauge;
+    ChargeTracker tracker;
+    BatteryDisplay display;
+    ChargeState state;
+} ChargerStart;
+
+static uint32_t charger_start_millivolts(uint32_t second)
+{
+    uint32_t index = 0;
+    while (index + 1 < CHARGER_START_STEPS && second >= CHARGER_START[index + 1].from_second) {
+        index++;
+    }
+    return CHARGER_START[index].millivolts;
+}
+
+static uint8_t charger_start_second(ChargerStart *start, uint32_t second)
+{
+    battery_gauge_add(&start->gauge, raw_for(charger_start_millivolts(second)));
+    start->state = charge_tracker_update(
+        &start->tracker,
+        (ChargeReading){.usb_power = true,
+                        .status_high = true,
+                        .millivolts = battery_gauge_recent_millivolts(&start->gauge),
+                        .now_ms = second * MILLISECONDS_PER_SECOND});
+    return battery_shown_percent(&start->display, &start->gauge, &start->tracker, start->state);
+}
+
+static void a_recorded_start_on_the_charger_after_the_charge_finished_ends_at_100(void)
+{
+    ChargerStart start;
+    battery_gauge_init(&start.gauge);
+    charge_tracker_init(&start.tracker);
+    battery_display_init(&start.display);
+    uint32_t first_full = UINT32_MAX;
+    uint32_t wrong = 0;
+    uint8_t shown = 0;
+    for (uint32_t second = 0; second <= CHARGER_START_RUN_S; second++) {
+        shown = charger_start_second(&start, second);
+        if (shown == BATTERY_FULL_PERCENT && first_full == UINT32_MAX) {
+            first_full = second;
+        }
+        wrong +=
+            shown != (second < first_full ? BATTERY_CHARGING_MAX_PERCENT : BATTERY_FULL_PERCENT);
+    }
+    CHECK_EQUAL(0, wrong);
+    CHECK(first_full > CHARGER_START_CHARGING_S);
+    CHECK(first_full <= CHARGER_START_FULL_S);
+    CHECK(!battery_shown_charging(start.state, shown, false));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -263,6 +330,7 @@ int main(void)
         TEST_CASE(a_real_charge_ends_at_100_within_a_minute_of_the_pin),
         TEST_CASE(a_charge_from_empty_through_a_blinking_pin_and_cable_dropouts_holds_steady),
         TEST_CASE(a_real_unplug_after_the_flicker_is_on_battery_within_the_hold),
+        TEST_CASE(a_recorded_start_on_the_charger_after_the_charge_finished_ends_at_100),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

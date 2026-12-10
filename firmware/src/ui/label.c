@@ -26,10 +26,10 @@ static int advance_of(const Font *font, uint32_t codepoint)
     return glyph != NULL ? glyph->advance : 0;
 }
 
-static bool is_wide(uint32_t codepoint)
+__attribute__((noinline)) static bool is_wide(uint32_t codepoint)
 {
     return (codepoint >= 0x2E80 && codepoint <= 0xD7AF) ||
-           (codepoint >= 0xF900 && codepoint <= 0xFFEF);
+           (codepoint >= 0xF900 && codepoint <= 0xFFEF) || codepoint - 0x0E01u <= 0x5Au;
 }
 
 static bool is_bracket(uint32_t codepoint, uint32_t closing)
@@ -39,6 +39,10 @@ static bool is_bracket(uint32_t codepoint, uint32_t closing)
 
 static bool starts_no_line(uint32_t codepoint)
 {
+    uint32_t thai_bit = codepoint - 0x0E2Fu;
+    if (thai_bit < 32u && ((UINT32_C(0xFF800FF5) >> thai_bit) & 1u) != 0u) {
+        return true;
+    }
     uint32_t page = codepoint >> 8;
     int first = page == CJK_MARKS ? 0 : MARKS_NO_START;
     int end = page == FULL_WIDTH_FORMS ? (int)sizeof NO_START : MARKS_NO_START;
@@ -52,17 +56,37 @@ static bool starts_no_line(uint32_t codepoint)
 
 static bool label_breaks_between(uint32_t previous, uint32_t next)
 {
+    if (next - 0x0300u <= 0x6Fu) {
+        return false;
+    }
     if (previous == HYPHEN) {
         return next >= 'A';
     }
     return (is_wide(previous) || is_wide(next)) && !starts_no_line(next) &&
-           !is_bracket(previous, 0) && previous != 0xFF08;
+           !is_bracket(previous, 0) && previous != 0xFF08 && previous - 0x0E40u > 4u;
 }
 
-static LabelFit fit_until(const Font *font, const char *text, const char *end, int max_width)
+static size_t trim_cut(const char *text, size_t length)
+{
+    for (;;) {
+        while (length > 0 && text[length - 1] == ' ') {
+            length--;
+        }
+        if (length < 2 || text[length - 2] != ' ' ||
+            (text[length - 1] != '-' && text[length - 1] != '/' && text[length - 1] != ':')) {
+            return length;
+        }
+        length -= 2;
+    }
+}
+
+__attribute__((noinline)) static LabelFit fit_until(const Font *font, const char *text,
+                                                    const char *end, int max_width)
 {
     int ellipsis_width = advance_of(font, ELLIPSIS_CODEPOINT);
+    int limit = max_width - ellipsis_width;
     int used = 0;
+    int word_width = 0;
     const char *cursor = text;
     const char *cut = text;
     const char *word = NULL;
@@ -73,17 +97,20 @@ static LabelFit fit_until(const Font *font, const char *text, const char *end, i
         if (codepoint == 0) {
             break;
         }
-        if (before != text && used + ellipsis_width <= max_width &&
+        if (before != text && used <= limit &&
             (previous == ' ' || label_breaks_between(previous, codepoint))) {
             word = before;
+            word_width = used;
         }
         used += advance_of(font, codepoint);
-        if (used + ellipsis_width <= max_width) {
+        if (used <= limit) {
             cut = cursor;
         }
         if (used > max_width) {
-            cut = word != NULL ? word : cut;
-            return (LabelFit){.byte_count = (size_t)(cut - text), .ellipsis = true};
+            if (word != NULL && word_width * 3 >= limit * 2) {
+                cut = word;
+            }
+            return (LabelFit){.byte_count = trim_cut(text, (size_t)(cut - text)), .ellipsis = true};
         }
         previous = codepoint;
     }
@@ -214,12 +241,6 @@ typedef struct WrappedLine {
     void (*service)(void);
 } WrappedLine;
 
-typedef struct WrappedLabel {
-    Label label;
-    bool centered;
-    void (*service)(void);
-} WrappedLabel;
-
 static void serve(void (*service)(void))
 {
     if (service != NULL) {
@@ -246,28 +267,26 @@ static void draw_line(Canvas *canvas, TextStyle style, WrappedLine line)
     }
 }
 
-static void draw_wrapped(Canvas *canvas, TextStyle style, const WrappedLabel *wrapped)
+static void draw_wrapped(Canvas *canvas, TextStyle style, const Label *label, bool centered,
+                         void (*service)(void))
 {
-    Label label = wrapped->label;
-    bool centered = wrapped->centered;
-    void (*service)(void) = wrapped->service;
-    Canvas clipped = canvas_clipped(canvas, label.area);
+    Canvas clipped = canvas_clipped(canvas, label->area);
     if (rect_is_empty(clipped.clip)) {
         return;
     }
     int line_height = font_line_height(style.font);
-    int room = label.area.height / line_height;
-    int lines = label_wrap_count(style.font, label.text, label.area.width);
+    int room = label->area.height / line_height;
+    int lines = label_wrap_count(style.font, label->text, label->area.width);
     serve(service);
     lines = lines > room ? room : lines;
     lines = lines < 1 ? 1 : lines;
-    int top = centered ? (label.area.height - lines * line_height) / 2 : 0;
-    Rect row = {label.area.x, label.area.y + top, label.area.width, line_height};
-    const char *cursor = label.text;
+    int top = centered ? (label->area.height - lines * line_height) / 2 : 0;
+    Rect row = {label->area.x, label->area.y + top, label->area.width, line_height};
+    const char *cursor = label->text;
     for (int line = 1; line <= lines; line++, row.y += line_height) {
         const char *end = NULL;
         if (line < lines) {
-            end = cursor + label_wrap_line(style.font, cursor, label.area.width);
+            end = cursor + label_wrap_line(style.font, cursor, label->area.width);
             serve(service);
         }
         draw_line(&clipped, style, (WrappedLine){row, cursor, end, centered, service});
@@ -281,18 +300,18 @@ static void draw_wrapped(Canvas *canvas, TextStyle style, const WrappedLabel *wr
 
 void label_draw_wrapped(Canvas *canvas, TextStyle style, Label label)
 {
-    draw_wrapped(canvas, style, &(WrappedLabel){label, true, NULL});
+    label_draw_wrapped_serviced(canvas, style, label, NULL);
 }
 
 void label_draw_wrapped_serviced(Canvas *canvas, TextStyle style, Label label,
                                  void (*service)(void))
 {
-    draw_wrapped(canvas, style, &(WrappedLabel){label, true, service});
+    draw_wrapped(canvas, style, &label, true, service);
 }
 
 void label_draw_paragraph(Canvas *canvas, TextStyle style, Label label)
 {
-    draw_wrapped(canvas, style, &(WrappedLabel){label, false, NULL});
+    draw_wrapped(canvas, style, &label, false, NULL);
 }
 
 static void fade_edges(Canvas *canvas, Rect area, Marquee marquee)

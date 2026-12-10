@@ -132,7 +132,7 @@ static void scrolling_marquees_mark_the_rows_their_next_step_redraws(void)
     marquee_offset_in(TIMING, LONG_TEXT, (Rect){0, 100, VIEW, 10}, 0);
     Rect band = marquee_watch_band(MARQUEE_BAND_TEXT);
     CHECK_EQUAL(0, band.x);
-    CHECK_EQUAL(10 + VIEW, band.width);
+    CHECK_EQUAL(VIEW + 10, band.width);
     CHECK_EQUAL(40, band.y);
     CHECK_EQUAL(70, band.height);
 }

@@ -12,7 +12,7 @@ from fnv import fnv1a
 
 MAGIC = b"DSCV"
 VERSION = 1
-FULL_SIZE = 112
+FULL_SIZE = 222
 HALF_SIZE = 56
 HEADER = struct.Struct("<4sHHHHI")
 ENTRY = struct.Struct("<II")
@@ -23,15 +23,15 @@ OTHER_PICTURE = 0
 APE_COVER_PREFIX = "cover art ("
 APE_FRONT_KEY = "cover art (front)"
 ASF_PICTURE_HEAD = struct.Struct("<BI")
-FOLDER_IMAGE_STEMS = ("cover", "folder", "front", "albumart")
+FOLDER_IMAGE_STEMS = ("cover", "folder", "front", "albumart", "album", "artwork")
 FOLDER_IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
 MAX_COVERS = 0xFFFF
 STAMP = struct.Struct("<I")
 STAMP_NUMBERS = struct.Struct("<III")
 RECORD_BYTES = (FULL_SIZE * FULL_SIZE + HALF_SIZE * HALF_SIZE) * 2
 SLOT_BYTES = ENTRY.size + STAMP.size + RECORD_BYTES
-EMBEDDED_ART = 1
-FILE_ART = 2
+EMBEDDED_ART = 3
+FILE_ART = 4
 WORD_MASK = 0xFFFFFFFF
 UNKNOWN_STAMP = 0
 JPEG_START = b"\xff\xd8"

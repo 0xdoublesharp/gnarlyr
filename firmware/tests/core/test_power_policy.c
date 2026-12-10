@@ -283,6 +283,25 @@ static void standby_ignores_media_keys_and_only_power_wakes(void)
     CHECK(policy.display_on);
 }
 
+static void standby_power_wakes_timed_out_screen_without_entering_standby(void)
+{
+    PowerPolicy policy = fresh_policy();
+    policy.standby_enabled = true;
+    policy.standby_duration_ms = 7200000;
+    CHECK(!power_policy_update(&policy, START_MS + TIMEOUT_MS));
+    CHECK(!policy.display_on);
+    CHECK(!policy.standby_active);
+    PowerKeyOutcome wake = send(&policy, KEY_POWER, KEY_GESTURE_PRESS, START_MS + TIMEOUT_MS + 100);
+    CHECK(wake.consumed);
+    CHECK(!wake.shutdown);
+    CHECK(!wake.background);
+    CHECK(policy.display_on);
+    CHECK(!policy.standby_active);
+    send(&policy, KEY_POWER, KEY_GESTURE_PRESS, START_MS + TIMEOUT_MS + 200);
+    CHECK(!policy.display_on);
+    CHECK(policy.standby_active);
+}
+
 static void standby_auto_off_is_bounded_and_wrap_safe(void)
 {
     PowerPolicy policy = fresh_policy();
@@ -301,6 +320,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(standby_ignores_media_keys_and_only_power_wakes),
+        TEST_CASE(standby_power_wakes_timed_out_screen_without_entering_standby),
         TEST_CASE(standby_auto_off_is_bounded_and_wrap_safe),
         TEST_CASE(the_display_starts_on_and_unlocked),
         TEST_CASE(the_display_turns_off_after_the_timeout),

@@ -18,12 +18,15 @@
 #include "device/update_trial.h"
 #include "emmc.h"
 #include "favorites_store.h"
+#include "gfx/font_pack.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/input.h"
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "library_rescan.h"
+#include "listening_store.h"
 #include "mmc.h"
 #include "overlay.h"
 #include "player.h"
@@ -209,6 +212,62 @@ CORE_SEAM StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL ? entry->spoken_read(bookmarks) : STORE_UNSUPPORTED;
+}
+
+CORE_SEAM void spoken_store_write(const Bookmarks *bookmarks)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->spoken_write(bookmarks);
+    }
+}
+
+CORE_SEAM void listening_store_load(ListeningStore *store, const Library *library)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->listening_load(store, library);
+        return;
+    }
+    *store = (ListeningStore){.library = library, .boot = store->boot, .failed = true};
+}
+
+CORE_SEAM void listening_store_begin(ListeningStore *store, ListeningObservation observation,
+                                     uint32_t now_ms)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->listening_begin(store, observation, now_ms);
+    }
+}
+
+CORE_SEAM void listening_store_save_pending(ListeningStore *store, uint32_t now_ms)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->listening_save_pending(store, now_ms);
+        return;
+    }
+    store->retry_ms = now_ms + 1000;
+    store->failed = true;
+}
+
+CORE_SEAM ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL ? entry->rescan_prepare(capacity, scratch) : SCAN_NO_CODE;
+}
+
+CORE_SEAM const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t capacity)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL ? entry->rescan_message(outcome, text, capacity) : "";
+}
+
+CORE_SEAM bool font_pack_parse_extra(const uint8_t *header, uint32_t file_size, FontPackExtra *out)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL && entry->font_parse_extra(header, file_size, out);
 }
 
 CORE_SEAM void bluetooth_store_load(BluetoothSaved *saved)

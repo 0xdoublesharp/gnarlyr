@@ -150,6 +150,7 @@ static void restore(ParametricScreen *editor)
 
 static bool commit(ParametricScreen *editor, int slot)
 {
+    bool was_previewing = editor->previewing;
     if (!editor->config.commit(editor->config.context, &editor->working, slot)) {
         restore(editor);
         return false;
@@ -157,7 +158,9 @@ static bool commit(ParametricScreen *editor, int slot)
     editor->kept = editor->working;
     editor->adjusting = false;
     editor->previewing = false;
-    response(editor);
+    if (!was_previewing) {
+        response(editor);
+    }
     return true;
 }
 
@@ -300,6 +303,9 @@ FooterHints parametric_screen_hints(bool adjusting)
 static void draw(void *context, Canvas *canvas)
 {
     ParametricScreen *editor = context;
+    if (editor->response->range_tenth_db == 0) {
+        response(editor);
+    }
     const Theme *theme = editor->config.theme;
     FooterHints hints = parametric_screen_hints(editor->adjusting);
     EqualizerPlotLayout layout = equalizer_plot_layout(theme, hints, true);
@@ -394,6 +400,7 @@ Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig 
                               .handle_key = key,
                               .draw = draw,
                               .paints_every_pixel = true};
-    response(editor);
+    *editor->response = (EqualizerResponse){0};
+    texts(editor);
     return &editor->screen;
 }

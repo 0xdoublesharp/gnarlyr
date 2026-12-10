@@ -273,9 +273,9 @@
       "translation": "Opções de exibição"
     },
     "home.m048": {
-      "source": "Change the text size or switch to portrait. On Now Playing, choose Cover, Cassette, VU meters, or Spectrum.",
-      "source_sha256": "8bba71e805496b3f54f8b579cb74d123a4d210d59d59e43770b7d97609962d80",
-      "translation": "Mude o tamanho do texto ou use a orientação vertical. Na tela de reprodução, escolha capa, fita, medidores VU ou espectro."
+      "source": "Change the text size or switch to portrait. On Now Playing, choose Cover, Cover (Full), Cassette, VU meters, or Spectrum.",
+      "source_sha256": "bb36367abcf199282495691c2804af99cd261dd2558572f54bb293845c6e69dc",
+      "translation": "Mude o tamanho do texto ou use a orientação vertical. Na tela de reprodução, escolha capa, capa (cheia), fita, medidores VU ou espectro."
     },
     "home.m049": {
       "source": "Personalization →",
@@ -838,9 +838,9 @@
       "translation": "<strong>Scrobbling offline para o Last.fm →</strong><span>Exporte .scrobbler.log pelo Recap e envie o arquivo pelo computador. Se o relógio estava ajustado durante a reprodução, o registro inclui a data e a hora em UTC.</span>"
     },
     "home.m150": {
-      "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
-      "source_sha256": "0ea29ae98d0a8bccb8ee68a70cfc4c0ac311972ea37056ee84cda3bd5f0632de",
-      "translation": "<strong>Voltar ao firmware da FiiO →</strong><span>Copie o arquivo ECHOV200.IMG para o armazenamento interno e ejete as unidades do player. Basta esse arquivo.</span>"
+      "source": "<strong>Return to FiiO firmware →</strong><span>Copy one file, ECHOV300.IMG or ECHOV200.IMG, to internal storage and eject the player’s drives.</span>",
+      "source_sha256": "10af61d4c67f7cadccdb37c8220953640e75ca211f5fd94ac3d0dcfd20324569",
+      "translation": "<strong>Voltar ao firmware da FiiO →</strong><span>Copie o arquivo ECHOV300.IMG ou ECHOV200.IMG para o armazenamento interno e ejete as unidades do player. Basta esse arquivo.</span>"
     },
     "home.m151": {
       "source": "Brand kit",

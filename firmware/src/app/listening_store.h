@@ -44,6 +44,9 @@ typedef struct ListeningStore {
 StoreFile listening_store_file(PathFile *file, const char *path, uint32_t bytes);
 void listening_store_attach(ListeningStore *store, const Library *library, StoreFile file);
 void listening_store_load(ListeningStore *store, const Library *library);
+void listening_store_begin(ListeningStore *store, ListeningObservation observation,
+                           uint32_t now_ms);
+void listening_store_save_pending(ListeningStore *store, uint32_t now_ms);
 void listening_store_detach(ListeningStore *store);
 void listening_store_follow(ListeningStore *store, ListeningObservation observation,
                             uint32_t now_ms);

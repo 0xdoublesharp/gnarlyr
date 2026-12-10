@@ -27,13 +27,17 @@ typedef enum HalAudioGain {
     HAL_AUDIO_GAIN_MEDIUM = 2
 } HalAudioGain;
 
-static inline uint8_t hal_audio_gain_rise_db(HalAudioGain before, HalAudioGain after)
+enum {
+    HAL_AUDIO_MEDIUM_ABOVE_LOW_DB = 2,
+    HAL_AUDIO_HIGH_ABOVE_LOW_DB = 3
+};
+
+static inline int hal_audio_gain_change_db(HalAudioGain before, HalAudioGain after)
 {
-    static const uint8_t HEADROOM[] = {0, HEADPHONE_AUDIO_HIGH_GAIN_RISE_DB,
-                                       HEADPHONE_AUDIO_HIGH_GAIN_RISE_DB / 2};
-    uint8_t previous = HEADROOM[before];
-    uint8_t next = HEADROOM[after];
-    return next > previous ? (uint8_t)(next - previous) : 0;
+    static const uint8_t ABOVE_LOW_DB[] = {[HAL_AUDIO_GAIN_LOW] = 0,
+                                           [HAL_AUDIO_GAIN_MEDIUM] = HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
+                                           [HAL_AUDIO_GAIN_HIGH] = HAL_AUDIO_HIGH_ABOVE_LOW_DB};
+    return ABOVE_LOW_DB[after] - ABOVE_LOW_DB[before];
 }
 
 typedef enum HalAudioFilter {

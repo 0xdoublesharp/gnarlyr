@@ -140,8 +140,10 @@ class EchoImageTest(EchoImageHarness):
         limit = machine.milliseconds() + PLAY_LIMIT_MS
         quiet = 0
         while quiet < 2 and machine.milliseconds() < limit:
+            before = (output.played, output.starts)
             rig.run_for(QUIET_CHECK_MS)
-            quiet = quiet + 1 if not rig.audio.running else 0
+            still_quiet = not rig.audio.running and (output.played, output.starts) == before
+            quiet = quiet + 1 if still_quiet else 0
         print("\n[track ends] %d frames played over %d output starts, core 1 programs %s"
               % (output.played, output.starts, bridge.started))
         self.assertEqual([], output.stale[:20])

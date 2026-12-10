@@ -9,8 +9,8 @@ Licenses are preserved in each source file and in `COPYING.GPL-2`, `COPYING.LGPL
 Local changes:
 
 - Portable integer math is used on Cortex-M3 and the host. CORDIC phase and accumulator types have explicit 32-bit widths.
-- Window tables are generated through `tools/firmware.py regen` from the pinned CORDIC constants and kept read-only. The noise table is read-only too; LSP mode scales samples at use.
-- Work arrays are assigned to a bounded core-1 workspace. The temporary spectral coefficients share the IMDCT scratch storage after coefficient conversion completes. Decoder globals support one active stream; native callers serialize access.
+- Window tables are generated through `tools/firmware.py regen` from the pinned CORDIC constants and kept read-only. The 8,192-entry noise table is removed: `wma_next_noise` computes each value at use with the generator that produced the table, restarting every 8,192 values, and LSP mode scales samples at use. A unit test checks all 8,192 values against the table's checksum and sum.
+- Work arrays are assigned to a bounded core-1 workspace. The run/level and high-band-gain VLC tables are placed in core 1's code RAM above the program (`WMA_CODE_RAM`). The temporary spectral coefficients share the IMDCT scratch storage after coefficient conversion completes. Decoder globals support one active stream; native callers serialize access.
 - The high-band boundary calculation uses a 64-bit intermediate, and its output band count is checked. A generated 48 kHz fixture reproduced the original overflow under the host sanitizer.
 - Bit reads and skips are bounded. Reservoir reads use actual packet lengths, with explicit padding; malformed input exits through a checkpoint.
 - Gnarlyr builds VLC tables iteratively in fixed buffers, replacing the heap/recursive builder. VLC lookup honors the full declared depth.

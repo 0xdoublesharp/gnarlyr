@@ -36,7 +36,7 @@ There is no charger or fuel-gauge IC on I2C.
 | Current select, capacity | none: no pin, no register, no mAh constant | |
 
 - The reset handler drives GPIO0.14 and GPIO2.0 high unconditionally. Power-off (`0x030617f2`) drives both low, waits 5 ms, then releases the hold pin GPIO2.6.
-- USB DAC mode (`0x03081536`, module 9) chooses the pair from settings byte `+0x357`: 0 → both low, 1 → GPIO2.0 high only, 2 → both high. So GPIO2.0 is the power path from USB and GPIO0.14 enables charging; there is no third level.
+- USB DAC mode (`0x03081536`, module 9) chooses the pair from settings byte `+0x357`: 0 → both low, 1 → GPIO2.0 high only, 2 → both high. Live testing on the owner's player (`firmware/docs/hardware.md`) showed that `1/0` still slowly charges the cell while keeping `GPIO2.3` high, `0/1` actively charges with `GPIO2.3` low, and only `0/0` genuinely stops charging (running on battery while keeping VBUS and USB enumeration active). There is no zero-charge USB bypass state on the board.
 - Computer port versus wall charger: no BC1.2. On VBUS, stock starts the DWC2 core (`0x03068144`: clocks, IRQ 0x15 → `0x030680a8`) and watches GINTSTS. A USB suspend (`0x800`) followed by a USB reset (`0x1000`) marks a host. `0x03068212` reports a charger once 300 ms pass without that, and `0x03066bb8` enters USB mode only for a host.
 - GPIO2.3 polarity, measured: on the owner's player running Gnarlyr beta.5, during one charge, the pin read low while the battery charged and high once charging stopped and while running on battery. It is therefore an active-low charging signal. Details are in [hardware.md](../firmware/docs/hardware.md), Board details.
 - Gauge: ADC channel 0 × 5000 / 1024 (`0x03065c4e`), ten samples averaged at start. The icon has five levels from the table at data `0x030047FE`: 3450, 3480, 3550, 3650 and 3830 mV; above 3830 mV is full. A level changes only after 16 consecutive samples agree (`0x03065dea`). More than 20 samples below 3450 mV post message `0x1E`, the shutdown. While charging the icon only animates, one step every 50 ticks. It shows full at GPIO2.3 or above 4249 mV (`0x03065d92`).
@@ -64,7 +64,7 @@ Register addresses are CS43198 addresses; the datasheet is DS1156F2.
 
 **Gain** `080000`:
 - Stock writes `0x31` for High and `0x10` for Low (`0x03051b18`: `movs r1,#16; lsls r0,r1,#15`). Gnarlyr writes the same High and the documented `0x20` for Low (`DAC_GAIN_LOW_VALUE` in `device/dac_sequence.h`).
-- OUT_FS = 01, which `0x10` selects, is listed as reserved in DS1156F2 §7.5.1; `0x20` would be the documented 1.41 Vrms setting. Whether stock's Low matches either documented level needs a measurement on a player.
+- OUT_FS = 01, which `0x10` selects, is listed as reserved in DS1156F2 §7.5.1; `0x20` would be the documented 1.41 Vrms setting. Measured on the owner's player on 2026-12-04 (a microphone at one earcup, a 1 kHz tone, the same relative volume), stock's Low is 6.1 dB below its High on both jacks, which makes it about 1.0 V.
 - At runtime `0x03061206` rewrites the register while the output is powered, with no PDN_HP step or mute, although §7.5.1 allows OUT_FS changes only with PDN_HP set.
 
 **Digital filter** `090000`, from setting `+0x354`, changed at run time by `0x030611c8` without a power-down:
@@ -100,6 +100,7 @@ The unmute (GPIO2.1 low) comes from the jack handler after a 60-tick debounce. A
 
 **Clocks and DMA:**
 - The sample-rate byte (`0x030610d2`) and the ACODEC PLL rows (tables `0x0306f130`, `0x0306f1c0`, `0x0306f250`) match `audio_math.c:17-25` and `board/dac.c:288-302`, except 32 kHz. Stock takes 32 kHz from its 8 kHz family (8.192 MHz MCLK); Gnarlyr takes it from the 48 kHz family (12.288 MHz).
+- Stock writes the DACs' clock register `010006` = `04` (22.5792 MHz, straight from the crystal) once, in the init table (`0x03051736`, literal at `0x03051ac4`). The sample-rate routine writes `05000A`, `05000B` and `01000B` only. Gnarlyr keeps the same value at every rate (`SYSTEM_CLOCK_CRYSTAL`); see [DAC clock](../firmware/docs/hardware.md#board-details).
 - Stock caches the last row and skips reprogramming when it hasn't changed.
 - Both use DMAC channel 5 with CFG `0x840`/`0x1007` and control `0x00909124` to `0x40030024`. Stock re-arms per block from the completion interrupt (`0x030660fa`); Gnarlyr runs a circular linked list (`dma_loop.c:4`, `0x18909124`).
 
@@ -115,7 +116,7 @@ The unmute (GPIO2.1 low) comes from the jack handler after a 60-tick debounce. A
 - Wired level 120 is 0 dB; Bluetooth tops out at −5 dB.
 - The route flag comes from GPIO2.8 with a 60-tick debounce (module 33 `0x0308de1e`).
 
-Gnarlyr has 60 steps of 1 dB from 0 dB down to −59 dB, with 5 dB extra attenuation on 4.4 mm (`dac_sequence.c:31`, `:255-263`), which stock doesn't apply above level 6.
+Gnarlyr has 60 steps of 1 dB from 0 dB down to −59 dB, the same on both jacks (`dac_volume_value` in `dac_sequence.c`). Up to 1.0.0-rc.1 it attenuated 4.4 mm by another 5 dB, which stock doesn't do: its two wired rows are the same from level 6 up.
 
 ## Bluetooth module
 
@@ -162,7 +163,7 @@ Gnarlyr:
 - It sends the same frames and `CY` values (`logic/bt_module.c:13`, `:565`, `:573`) and routes with the same pins (`board/bluetooth.c:148`).
 - It sends play/pause notices whatever the version (`bt_module.c:209` stores it).
 - On first routing it also writes EchoPod's GRF and CRU list (`bluetooth.c:137`), which stock's routing path doesn't.
-- It keeps a separate Bluetooth level, 0–60 like the wired one, and applies it only while audio is routed to the module (`board/audio.c`, `hal_audio_set_bluetooth_volume`). At level 60 the DAC attenuates by 2 dB on Low gain, 4 dB on Medium and 5 dB on High. From the documented DAC full scales, that gives about 1.120, 1.092 and 1.124 Vrms respectively. Stock's High gain and −5 dB ceiling give 1.124 Vrms. The default and safe-start level of 56 sit 4 dB below the ceiling. A live gain change updates the Bluetooth target before the DAC fades back up. While routed, the balanced offset, the headphone ceiling and the channel trims don't apply. Earlier builds reused the wired level, which played 10–25 dB below stock's Bluetooth default.
+- It keeps a separate Bluetooth level, 0–60 like the wired one, and applies it only while audio is routed to the module (`board/audio.c`, `hal_audio_set_bluetooth_volume`). At level 60 the DAC attenuates by 2 dB on Low gain, 4 dB on Medium and 5 dB on High. From the documented DAC full scales, that gives about 1.120, 1.092 and 1.124 Vrms respectively. Stock's High gain and −5 dB ceiling give 1.124 Vrms. The default and safe-start level of 56 sit 4 dB below the ceiling. A live gain change updates the Bluetooth target before the DAC fades back up. While routed, the headphone ceiling and the channel trims don't apply. Earlier builds reused the wired level, which played 10–25 dB below stock's Bluetooth default.
 
 ## Display
 
@@ -300,7 +301,7 @@ In priority order. Gains are estimates. Every item needs a check on the player b
 | # | Change | Gain | Risk | Where |
 |---|---|---|---|---|
 | 1 | Separate Bluetooth volume with a gain-compensated ceiling near stock's 1.124 Vrms and default level 56 | Raises the estimated default Bluetooth level by 9 dB on Low gain | Low. Check the DAC-to-module level on the player. | `board/audio.c`, settings |
-| 2 | Settle Low gain: stock writes `0x10` (reserved OUT_FS); the documented 1.41 Vrms value is `0x20`. Compare stock Low, `0x10` and `0x20` by ear or meter | Correct Low level | None in code | `dac_sequence.c:35` |
+| 2 | Settle Low gain: stock writes `0x10` (reserved OUT_FS), measured 6.1 dB below its High; Gnarlyr writes `0x20`, the documented 1.41 Vrms value | A documented Low level | None in code | `DAC_GAIN_LOW_VALUE` |
 | 3 | 24 MHz crystal when the screen is off, audio idle and USB not listening; `run_from_crystal` exists | Largest remaining idle saving: PLL off, core clock a quarter of 96 MHz | Medium: UART baud, ADC timing, wake latency | `src/app/app.c:273` |
 | 4 | Longer SysTick period (stock 10 ms) or a tickless sleep | Up to 10× fewer wake-ups in idle and standby; the base for instant-on standby | Medium: `tick_clock`, stall watch, input cadence | `board/clock.c:14` |
 | 5 | Stock's boot gate image, minus the clocks Gnarlyr's drivers turn on themselves | Leakage of many idle blocks | Medium: an unnamed clock may be needed | `board/cru.c:34` |
@@ -309,7 +310,7 @@ In priority order. Gains are estimates. Every item needs a check on the player b
 | 8 | Volume writes to `090002` only, with `090001` initialised to the same value | Half the I2C traffic per volume step | Low, but `090001` must not stay muted if BEQA is ever cleared | `dac_sequence.c:244` |
 | 9 | User choice of stock's five DAC filters (EchoPod's `dac_set_filter`) | Feature parity with stock | Low | `dac_sequence.c:50` |
 | 10 | Finer low end of the volume curve (stock reaches −100 dB at level 1 and has 0.5 dB steps near the top) | Usable low levels on sensitive earphones | Medium: visible behaviour, settings migration | `dac_sequence.c:255` |
-| 11 | Owner's choice: drop the extra 5 dB on 4.4 mm, which stock doesn't apply | 5 dB more on balanced | Hearing-level decision | `dac_sequence.c:31` |
+| 11 | Drop the extra 5 dB of attenuation on 4.4 mm, which stock doesn't apply | 5 dB more on 4.4 mm at the same volume number | Hearing level: start low. Check the level on the player. | `dac_volume_value` |
 | 12 | Drop the second `0B0000=1F` and its 80 ms wait at DAC start | 80 ms per cold start | Medium: stock does it too; needs a click check | `dac_sequence.c:210` |
 | 13 | Cache the ACODEC row and skip reprogramming when it hasn't changed, as stock does | At least 5 ms per start | Low–medium | `board/dac.c:288` |
 | 14 | Send play/pause notices only after module version `5`, as stock does | Avoids frames other module firmware may not expect | Low; Bluetooth owner's area | `bt_module.c:209` |
@@ -317,4 +318,4 @@ In priority order. Gains are estimates. Every item needs a check on the player b
 | 16 | Shorter VOP write cycle, or less frequent busy checks | Up to about 25 % off a full-frame push | Pixel errors on some panels; needs the player | `logic/vop.c:27` |
 | 17 | Time-to-full estimate from the charging voltage slope | Charging-rate display without a current sensor | Low; estimate only | `battery_gauge.c` |
 
-Items 1 (separate Bluetooth volume and curve), 9 (Settings → DAC filter) and 17 (the charging rate and time-to-full estimate on the charge screen) have since been implemented; the rest are open. This document itself changed no firmware code. None of the items is both small and verifiable without the player: the ones with host-testable logic (1, 3, 8, 9, 14) change audible or power behaviour that only the player can confirm.
+Items 1 (separate Bluetooth volume and curve), 2 (Low gain at `0x20`), 9 (Settings → DAC filter), 11 (no extra attenuation on 4.4 mm) and 17 (the charging rate and time-to-full estimate on the charge screen) have since been implemented; the rest are open. This document itself changed no firmware code. None of the items is both small and verifiable without the player: the ones with host-testable logic (1, 3, 8, 9, 14) change audible or power behaviour that only the player can confirm.

@@ -179,7 +179,8 @@ static void every_format_the_library_reads_counts(void)
 
 static void album_art_files_count(void)
 {
-    static const char *const NAMES[] = {"Folder.JPG", "front.png", "albumart.jpeg", "cover.png"};
+    static const char *const NAMES[] = {"Folder.JPG", "front.png", "albumart.jpeg",
+                                        "cover.png",  "album.jpg", "Artwork.PNG"};
     for (size_t index = 0; index < sizeof NAMES / sizeof NAMES[0]; index++) {
         music_card();
         MusicFingerprint before = fingerprint();

@@ -44,8 +44,9 @@ static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {"1", "2",
 static const StringId ACCENT_OPTIONS[ACCENT_COLOR_COUNT] = {
     STR_COLOR_BLUE, STR_COLOR_RED,    STR_COLOR_ORANGE, STR_COLOR_GREEN,
     STR_COLOR_TEAL, STR_COLOR_PURPLE, STR_COLOR_PINK,   STR_COLOR_GRAPHITE};
-static const StringId NOW_PLAYING_OPTIONS[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_CASSETTE,
-                                               STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
+static const StringId NOW_PLAYING_OPTIONS[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
+                                               STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
+                                               STR_NOW_PLAYING_SPECTRUM};
 static const StringId THEME_OPTIONS[APPEARANCE_THEME_COUNT] = {
     STR_THEME_GRAPHITE,  STR_THEME_NEON_NOIR, STR_THEME_SUNSET,
     STR_THEME_SEA_GLASS, STR_THEME_CLASSIC,
@@ -649,7 +650,9 @@ static const char *battery_time_value(const void *context)
     const SettingsScreens *screens = context;
     HalBattery battery = hal_power_battery();
     if (battery.usb_power) {
-        return i18n_text(battery.charging ? STR_CHARGING : STR_POWER_USB);
+        return i18n_text(battery.charge_disabled ? STR_CHARGE_DISABLED
+                         : battery.charging      ? STR_CHARGING
+                                                 : STR_POWER_USB);
     }
     uint16_t minutes = screens->context.store->battery.shown_minutes;
     if (!battery.known || minutes == 0) {
@@ -1031,8 +1034,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
      NULL},
     {STR_STARTUP_ANIMATION, OFF_ON_OPTIONS, 2, current_startup_animation, choose_startup_animation,
      NULL, NULL},
-    [SETTINGS_NOW_PLAYING_CHOICE] = {STR_NOW_PLAYING_STYLE, NOW_PLAYING_OPTIONS, 4,
-                                     settings_action_current_now_playing,
+    [SETTINGS_NOW_PLAYING_CHOICE] = {STR_NOW_PLAYING_STYLE, NOW_PLAYING_OPTIONS,
+                                     NOW_PLAYING_STYLE_COUNT, settings_action_current_now_playing,
                                      settings_action_choose_now_playing, NULL, NULL},
     [SETTINGS_OUTPUT_PREFERENCE_CHOICE] = {STR_PREFERRED_OUTPUT, PREFERRED_OUTPUT_OPTIONS, 2,
                                            current_preferred_output, choose_preferred_output, NULL,
@@ -1146,6 +1149,15 @@ static ScreenAction request_rescan(void *context)
     SettingsContext *settings = context;
     if (settings->rescan_requested != NULL) {
         *settings->rescan_requested = true;
+    }
+    return screen_action_none();
+}
+
+static ScreenAction request_covers(void *context)
+{
+    SettingsContext *settings = context;
+    if (settings->covers_requested != NULL) {
+        *settings->covers_requested = true;
     }
     return screen_action_none();
 }
@@ -1352,6 +1364,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     ROW_SPECIAL,
     ROW_SPECIAL,
     ROW_SPECIAL,
+    ROW_SPECIAL,
 };
 
 static const uint8_t GROUP_FIRST[LIST_GROUPS + 1] = {
@@ -1400,6 +1413,7 @@ static ScreenAction open_group(void *context)
 static ScreenAction open_language(void *context)
 {
     SettingsScreens *screens = context;
+    screens->choice_preview = STRING_COUNT;
     list_languages(screens);
     LanguagePickerConfig config = {.languages = screens->context.languages,
                                    .choose = choose_language,
@@ -1475,6 +1489,9 @@ static void bind_card_rows(SettingsScreens *screens)
     screens->items[SETTINGS_RESCAN_ITEM] = (MenuItem){.label = i18n_text(STR_RESCAN_LIBRARY),
                                                       .select = request_rescan,
                                                       .context = &screens->context};
+    screens->items[SETTINGS_BUILD_COVERS_ITEM] = (MenuItem){.label = i18n_text(STR_BUILD_COVERS),
+                                                            .select = request_covers,
+                                                            .context = &screens->context};
     screens->items[SETTINGS_HIDDEN_ITEM] = hidden_choice_item(screens);
     screens->items[SETTINGS_RESTORE_ITEM] = settings_backup_item(screens);
 }

@@ -200,6 +200,7 @@ static void read_second(const uint8_t *second, Settings *settings)
         second[PANEL_BYTE] >> 2 & PANEL_STANDBY_OPTION_MASK, 3, settings->standby_power_off_option);
     settings->startup_animation = (second[PANEL_BYTE] & PANEL_PLAIN_START) == 0;
     settings->hold_back_opens_start = (second[PANEL_BYTE] & PANEL_HOLD_BACK_START) != 0;
+    settings->style_flags |= second[PANEL_BYTE] & PANEL_STYLE_BIT;
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);

@@ -104,21 +104,22 @@ static void store_synced_clock_offset(void)
 
 CORE_COLD static void run_usb_session(void)
 {
+    UsbShared *shared = usb_session_shared();
     board_trial_session_starting();
     app_release_audio();
     const UsbOverlayEntry *usb = load_usb_code();
-    bool storage_changed = usb != NULL && usb->storage(usb_session_shared());
+    bool storage_changed = usb != NULL && usb->storage(shared);
     app_set_usb_renderer(NULL);
     store_synced_clock_offset();
     board_trial_snapshot(1);
-    if (usb != NULL && board_trial_session_ended() && usb_vbus_present() &&
-        !board_debug_script_active()) {
+    if (usb != NULL && board_trial_session_ended() && !shared->ejected_by_player &&
+        usb_vbus_present() && !board_debug_script_active()) {
         plug_in_again();
     }
     if (storage_changed || hal_system_restart_pending()) {
         app_leave_storage();
         storage_reset();
-        if (usb_session_shared()->last_session.internal_written > 0) {
+        if (shared->last_session.internal_written > 0) {
             app_note_internal_music_written();
         }
         app_start_after_storage();
@@ -369,7 +370,8 @@ static void sleep_until_next_pass(uint32_t pass_started_ms)
     board_clock_sleep(slow_tick);
     govern_coast();
     hal_system_coast(interval_ms > 1 && !board_audio_converting());
-    uint32_t due_ms = pass_started_ms + interval_ms;
+    uint32_t anchor_ms = board_display_lit() ? pass_started_ms : hal_clock_milliseconds();
+    uint32_t due_ms = anchor_ms + interval_ms;
     do {
         sleep_until_interrupt();
     } while (usb_plug.state != USB_PLUG_LISTENING && !board_input_pending() &&

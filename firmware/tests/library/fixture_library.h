@@ -13,7 +13,7 @@ enum {
     FIXTURE_GROUPS = 4,
     FIXTURE_FOLDERS = 10,
     FIXTURE_CAPACITY = 8192,
-    FIXTURE_COVERS_CAPACITY = 65536
+    FIXTURE_COVERS_CAPACITY = 262144
 };
 
 typedef struct FixtureLibrary {

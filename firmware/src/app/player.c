@@ -100,6 +100,21 @@ static bool current_track(const Player *player, uint16_t *track)
     return play_queue_current(&player->queue, track);
 }
 
+static bool track_after(const Player *player, PlayQueueCursor *cursor, uint16_t *track)
+{
+    bool wrap = !player->cassette.active && player->repeat == REPEAT_ALL;
+    return player->pending.source == PLAYER_NEXT_FROM_QUEUE &&
+           play_queue_step(&player->queue, *cursor, 1, wrap, cursor) &&
+           cassette_contains(&player->cassette, cursor->position) &&
+           play_queue_track_at(&player->queue, *cursor, track);
+}
+
+static uint32_t saved_place(const Player *player, uint16_t track, uint16_t after)
+{
+    return player->resume.position_for != NULL
+               ? player->resume.position_for(player->resume.context, track, after)
+               : 0;
+}
 static bool prepare_next(Player *player, TrackAudio *audio)
 {
     PlayQueueCursor upcoming = player->queue.cursor;
@@ -109,13 +124,20 @@ static bool prepare_next(Player *player, TrackAudio *audio)
                     player_policy_upcoming(player, &upcoming, &track, &source);
     player->pending.cursor = upcoming;
     player->pending.source = source;
-    player->pending.active = has_next && track_audio(player, track, audio);
+    for (int tries = 0; has_next && !track_audio(player, track, audio); tries++) {
+        has_next = tries < LIBRARY_HIDDEN_CAPACITY && track_after(player, &upcoming, &track);
+        player->pending.cursor = upcoming;
+    }
+    player->pending.active = has_next;
     if (!player->pending.active) {
         return false;
     }
     player->pending.track = track;
     player->pending.token = new_token(player);
     player->pending.start_ms = audio->track.start_ms;
+    if (!player->cassette.active && spoken_kind_of(audio->path) != SPOKEN_NONE) {
+        audio->track.start_ms += saved_place(player, track, player->track);
+    }
     audio->track.token = player->pending.token;
     audio->track.fade_ms = player_policy_transition_ms(player, track, audio->path);
     audio->track.pregap =
@@ -143,10 +165,7 @@ void player_note_spoken(Player *player, uint16_t track)
 
 static uint32_t resume_point(const Player *player, uint16_t track, uint32_t start_ms)
 {
-    if (start_ms != 0 || !player->spoken || player->resume.position_for == NULL) {
-        return start_ms;
-    }
-    return player->resume.position_for(player->resume.context, track);
+    return start_ms == 0 && player->spoken ? saved_place(player, track, LIBRARY_NONE) : start_ms;
 }
 
 static bool start_track(Player *player, uint32_t start_ms, bool from_bookmark)
@@ -374,7 +393,7 @@ void player_toggle_pause(Player *player)
                                       player->cassette.side == 0 ? 0 : player->cassette.split};
         play_queue_move_to(&player->queue, cursor);
         player->rewind_pause = RESUME_REWIND_NONE;
-        (void)start_track(player, 0, false);
+        (void)(start_track(player, 0, false) || player_start_playable(player, 0, 1, false));
         (void)player_save(player);
         return;
     }
@@ -608,7 +627,7 @@ CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, boo
     if (!failed && player->disc.minutes != 0 && !player->stop_after_track && advance_disc(player)) {
         return;
     }
-    if (player->cassette.active) {
+    if (player->cassette.active && !player->stop_after_track) {
         player->paused_position_ms = player_current_position(player);
         player->cassette.flip = true;
         player->state = PLAYER_PAUSED;

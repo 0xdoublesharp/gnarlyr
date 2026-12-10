@@ -1,8 +1,6 @@
 #include "home_art.h"
 
 #include "core/deadline.h"
-#include "core/i18n.h"
-#include "core/string_builder.h"
 #include "gfx/image.h"
 #include "ui/icons.h"
 #include "ui/label.h"
@@ -11,10 +9,9 @@ enum {
     COVER_MARGIN_TOP = 8,
     CAPTION_ROOM = 62,
     SMALLEST_COVER = 64,
-    CUE_HEIGHT = 48,
-    CUE_LINE = 20,
-    CUE_INSET = 4,
-    CUE_TEXT_CAPACITY = 32
+    CAPTION_MARGIN = 6,
+    CAPTION_GAP = 6,
+    CAPTION_LINE_GAP = 2
 };
 
 static void update_metadata(HomeArt *art)
@@ -119,66 +116,20 @@ void home_art_update(void *context, uint32_t now_ms)
 static void draw_caption(const HomeArt *art, Canvas *canvas, Rect area)
 {
     const Theme *theme = art->theme;
-    const char *lines[2] = {art->title, art->artist};
-    Color inks[2] = {theme->colors.text, theme->colors.text_secondary};
-    for (int line = 0; line < 2; line++, area.y += CUE_LINE) {
-        TextStyle style = {theme->fonts.small, inks[line], false};
-        label_draw(canvas, style,
-                   (Label){label_centered_area(style.font, area, lines[line]), lines[line]});
+    const Font *font = theme->fonts.small;
+    int line = font_line_height(font);
+    int title_lines = label_wrap_count(font, art->title, area.width) > 1 &&
+                              area.height >= 3 * line + CAPTION_LINE_GAP
+                          ? 2
+                          : 1;
+    int title_height = title_lines * line;
+    label_draw_wrapped(canvas, (TextStyle){font, theme->colors.text, false},
+                       (Label){{area.x, area.y, area.width, title_height}, art->title});
+    int artist_top = area.y + title_height + CAPTION_LINE_GAP;
+    if (artist_top + line <= area.y + area.height) {
+        label_draw_wrapped(canvas, (TextStyle){font, theme->colors.text_secondary, false},
+                           (Label){{area.x, artist_top, area.width, line}, art->artist});
     }
-}
-
-static int hidden_below(const HomeArt *art)
-{
-    const ListView *list = art->list;
-    if (list == NULL) {
-        return 0;
-    }
-    return list->model->count(list->model->context) - list->top - list->visible_rows;
-}
-
-static void format_range(const ListView *list, int last, StringBuilder *line)
-{
-    const ListModel *model = list->model;
-    char range[16];
-    char total[8];
-    StringBuilder rows = string_builder_make(range, sizeof range);
-    if (list->visible_rows > 1) {
-        string_builder_append_unsigned(&rows, (uint32_t)list->top + 1u);
-        string_builder_append_char(&rows, '-');
-    }
-    string_builder_append_unsigned(&rows, (uint32_t)last);
-    StringBuilder count = string_builder_make(total, sizeof total);
-    string_builder_append_unsigned(&count, (uint32_t)model->count(model->context));
-    const char *arguments[] = {range, total};
-    i18n_format(line, STR_HOME_ROWS_PLACE, arguments, 2);
-}
-
-static void draw_cue(const HomeArt *art, Canvas *canvas, Rect area)
-{
-    const Theme *theme = art->theme;
-    const ListView *list = art->list;
-    const ListModel *model = list->model;
-    int last = list->top + list->visible_rows;
-    char text[CUE_TEXT_CAPACITY];
-    StringBuilder line = string_builder_make(text, sizeof text);
-    format_range(list, last, &line);
-    canvas_fill_rect(canvas, area, theme->colors.background);
-    TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
-    Rect row = {area.x + theme->metrics.padding, area.y + CUE_INSET,
-                area.width - 2 * theme->metrics.padding, CUE_LINE};
-    Rect caption = row;
-    caption.width -= 12;
-    label_draw(canvas, style, (Label){caption, text});
-    int center = row.x + row.width - 4;
-    int y = row.y + row.height / 2;
-    for (int step = 0; step < 4; step++) {
-        canvas_fill_rect(canvas, (Rect){center - step, y - step, 1, 1}, theme->colors.accent);
-        canvas_fill_rect(canvas, (Rect){center + step, y - step, 1, 1}, theme->colors.accent);
-    }
-    row.y += CUE_LINE;
-    style.color = theme->colors.accent;
-    label_draw(canvas, style, (Label){row, model->label(model->context, last)});
 }
 
 void home_art_draw(void *context, Canvas *canvas, Rect area)
@@ -188,8 +139,6 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     bool below = theme_is_portrait(theme);
     Rect divider =
         below ? (Rect){area.x, area.y, area.width, 1} : (Rect){area.x, area.y, 1, area.height};
-    int cue = hidden_below(art) > 0 ? CUE_HEIGHT : 0;
-    area.height -= cue;
     int size = area.height - CAPTION_ROOM;
     bool captions = size >= SMALLEST_COVER;
     size = captions && size < COVER_FULL_SIZE ? size : COVER_FULL_SIZE;
@@ -211,9 +160,9 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
                   (IconInk){theme->colors.text_secondary, theme->colors.accent});
     }
     if (captions) {
-        draw_caption(art, canvas, (Rect){area.x + 10, top + size + 6, area.width - 20, 18});
-    }
-    if (cue > 0) {
-        draw_cue(art, canvas, (Rect){area.x, area.y + area.height, area.width, cue});
+        int caption_top = top + size + CAPTION_GAP;
+        draw_caption(art, canvas,
+                     (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
+                            area.y + area.height - caption_top});
     }
 }

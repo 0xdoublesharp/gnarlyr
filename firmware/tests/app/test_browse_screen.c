@@ -5,8 +5,10 @@
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
+#include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/display.h"
+#include "tape_fixture.h"
 
 static FixtureLibrary fixture;
 static BrowsePool pool;
@@ -264,6 +266,26 @@ static void every_track_action_has_an_icon_and_the_file_rows_say_what_happens(vo
     CHECK_EQUAL(LIST_ROW_PLAIN, hide.role);
 }
 
+static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    static Player player;
+    static const StringId ACTIONS[] = {STR_PLAY_NEXT, STR_ADD_TO_UP_NEXT};
+    Toast toast = {0};
+    fake_hal_reset();
+    player_init(&player, fixture_library_open(&fixture));
+    tape_fixture_load(&player);
+    browse_pool_init(&pool, (BrowsePoolConfig){.library = &fixture.library,
+                                               .theme = &BOARD_THEME,
+                                               .player = &player,
+                                               .toast = &toast});
+    for (int action = 0; action < 2; action++) {
+        CHECK(browse_pool_song_actions(&pool, 2, "Song", 0) != NULL);
+        MenuItem item = pool.song_actions.items[song_action_row(ACTIONS[action])];
+        CHECK_EQUAL(SCREEN_ACTION_POP, item.select(item.context).type);
+        CHECK(strcmp(i18n_text(STR_TAPE_QUEUE_LOCKED), toast.text) == 0);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -280,6 +302,7 @@ int main(void)
         TEST_CASE(invalid_levels_and_missing_favorites_return_no_screen),
         TEST_CASE(the_favourite_playlist_row_needs_a_manage_handler),
         TEST_CASE(every_track_action_has_an_icon_and_the_file_rows_say_what_happens),
+        TEST_CASE(queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

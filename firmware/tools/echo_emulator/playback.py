@@ -17,6 +17,7 @@ class Rig:
         self.session = session_module.Session(image, elf, usb_overlay_elf=usb_overlay_elf,
                                               volume=volume, module_elfs=module_elfs)
         self.machine = self.session.machine
+        self.machine.balanced_plugged = True
         self.audio = AudioPath(self.machine, real_dac=real_dac, real_dmac=real_dmac)
         self.steps = self.machine.trace("app_step")
         if prepare is not None:

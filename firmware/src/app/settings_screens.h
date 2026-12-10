@@ -58,12 +58,13 @@ enum {
     SETTINGS_BLUETOOTH_ITEM = 40,
     SETTINGS_LIBRARY_FIRST = 44,
     SETTINGS_RESCAN_ITEM = 44,
-    SETTINGS_HIDDEN_ITEM = 45,
-    SETTINGS_EJECT_ITEM = 46,
-    SETTINGS_MOUNT_ITEM = 47,
-    SETTINGS_RESTORE_ITEM = 48,
-    SETTINGS_FORMAT_ITEM = 49,
-    SETTINGS_ITEM_COUNT = 50,
+    SETTINGS_BUILD_COVERS_ITEM = 45,
+    SETTINGS_HIDDEN_ITEM = 46,
+    SETTINGS_EJECT_ITEM = 47,
+    SETTINGS_MOUNT_ITEM = 48,
+    SETTINGS_RESTORE_ITEM = 49,
+    SETTINGS_FORMAT_ITEM = 50,
+    SETTINGS_ITEM_COUNT = 51,
     SETTINGS_MESSAGE_CAPACITY = 64,
     SETTINGS_COUNTDOWN_CAPACITY = 16
 };
@@ -90,6 +91,7 @@ typedef struct SettingsContext {
     void (*format_prepare)(void);
     void (*reload)(StringId toast);
     bool *rescan_requested;
+    bool *covers_requested;
     bool *language_requested;
     LibraryStore *library;
     BluetoothScreen *bluetooth;

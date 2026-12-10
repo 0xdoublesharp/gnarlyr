@@ -546,11 +546,127 @@ static void stream_reads_validate_bounds_and_empty_requests(void)
     CHECK(!tracks.read(tracks.context, 0, 1, &track));
 }
 
+typedef struct QueueReads {
+    ByteSource inner;
+    uint32_t calls;
+} QueueReads;
+
+static bool count_queue_read(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    QueueReads *reads = context;
+    reads->calls++;
+    return reads->inner.read(reads->inner.context, offset, buffer, length);
+}
+
+static void playlist_and_folder_tree_anchors_do_not_scale_quadratically(void)
+{
+    Library *library = big_library_open(&big, 500, 5);
+    LibraryHidden hidden = {.count = 1, .tracks = {10}, .folders = {0}, .titles = {10}};
+    BrowseQuery tree = {
+        .kind = BROWSE_FOLDER_TREE, .group = LIBRARY_ARTISTS, .subject = 0, .artist = LIBRARY_NONE};
+    QueueReads reads = {.inner = library->source, .calls = 0};
+    library->source = (ByteSource){count_queue_read, &reads};
+    PlayQueuePlan plan = {
+        .source = tree, .anchor_track = 499, .shuffle = SHUFFLE_SONGS, .seed = 17};
+    CHECK(play_queue_build(&queue, library, plan));
+    CHECK_EQUAL(500, queue.count);
+    CHECK_EQUAL(499, queue.anchor_base);
+    CHECK_EQUAL(499, current_track(&queue));
+    CHECK(reads.calls < 1000);
+    library->source = reads.inner;
+    library->hidden = &hidden;
+    LibraryTrack hidden_track;
+    CHECK(library_read_track(library, 10, &hidden_track));
+    hidden.folders[0] = hidden_track.folder;
+    reads.calls = 0;
+    library->source = (ByteSource){count_queue_read, &reads};
+    CHECK(play_queue_build(&queue, library, plan));
+    CHECK_EQUAL(499, queue.count);
+    CHECK_EQUAL(498, queue.anchor_base);
+    CHECK_EQUAL(499, current_track(&queue));
+    CHECK(reads.calls < 1000);
+    library->source = reads.inner;
+    library->hidden = NULL;
+    big_library_close(&big);
+}
+
+static void large_playlist_anchor_uses_one_pass_with_or_without_hidden_tracks(void)
+{
+    Library *library = big_library_open(&big, 500, 500);
+    uint16_t extra_tracks[LIBRARY_EXTRA_CAPACITY];
+    LibraryExtraPlaylist extra = {.name = "Big", .count = LIBRARY_EXTRA_CAPACITY};
+    for (uint16_t index = 0; index < LIBRARY_EXTRA_CAPACITY; index++) {
+        extra_tracks[index] = (uint16_t)(index < 4 ? index : index);
+        extra.tracks[index] = extra_tracks[index];
+    }
+    extra.tracks[200] = 5;
+    library->extra = &extra;
+    LibraryHidden hidden = {.count = 1, .tracks = {2}, .folders = {0}, .titles = {2}};
+    BrowseQuery playlist = {.kind = BROWSE_PLAYLIST_TRACKS,
+                            .group = LIBRARY_PLAYLISTS,
+                            .subject = (uint16_t)(library_count(library, LIBRARY_PLAYLISTS) - 1),
+                            .artist = LIBRARY_NONE};
+    QueueReads reads = {.inner = library->source, .calls = 0};
+    library->source = (ByteSource){count_queue_read, &reads};
+    PlayQueuePlan plan = {.source = playlist,
+                          .anchor_track = (uint16_t)(LIBRARY_EXTRA_CAPACITY - 1),
+                          .shuffle = SHUFFLE_OFF,
+                          .seed = 5};
+    CHECK(play_queue_build(&queue, library, plan));
+    CHECK_EQUAL(LIBRARY_EXTRA_CAPACITY, queue.count);
+    CHECK_EQUAL(LIBRARY_EXTRA_CAPACITY - 1, queue.anchor_base);
+    CHECK(reads.calls < 400);
+    library->hidden = &hidden;
+    reads.calls = 0;
+    CHECK(play_queue_build(&queue, library, plan));
+    CHECK_EQUAL(LIBRARY_EXTRA_CAPACITY - 1, queue.count);
+    CHECK_EQUAL(LIBRARY_EXTRA_CAPACITY - 2, queue.anchor_base);
+    CHECK(reads.calls < 400);
+    PlayQueuePlan dup_plan = {
+        .source = playlist, .anchor_track = 5, .shuffle = SHUFFLE_SONGS, .seed = 5};
+    CHECK(play_queue_build(&queue, library, dup_plan));
+    CHECK_EQUAL(4, queue.anchor_base);
+    library->source = reads.inner;
+    library->hidden = NULL;
+    library->extra = NULL;
+    big_library_close(&big);
+}
+
+static void folder_tree_anchor_matches_cue_sheets_and_nested_folders(void)
+{
+    FixtureLibrary cue_fixture;
+    Library *library = fixture_cue_library_open(&cue_fixture);
+    static const uint16_t EXPECTED[] = {2, 3, 4, 0, 1, 5, 6, 7, 8};
+    BrowseQuery tree = {
+        .kind = BROWSE_FOLDER_TREE, .group = LIBRARY_ARTISTS, .subject = 0, .artist = LIBRARY_NONE};
+    for (uint16_t pos = 0; pos < 9; pos++) {
+        PlayQueuePlan plan = {
+            .source = tree, .anchor_track = EXPECTED[pos], .shuffle = SHUFFLE_OFF, .seed = 1};
+        CHECK(play_queue_build(&queue, library, plan));
+        CHECK_EQUAL(9, queue.count);
+        CHECK_EQUAL(pos, queue.anchor_base);
+        CHECK_EQUAL(EXPECTED[pos], current_track(&queue));
+    }
+    PlayQueuePlan outside = {.source = {.kind = BROWSE_FOLDER_TREE,
+                                        .group = LIBRARY_ARTISTS,
+                                        .subject = 2,
+                                        .artist = LIBRARY_NONE},
+                             .anchor_track = 8,
+                             .shuffle = SHUFFLE_OFF,
+                             .seed = 1};
+    CHECK(play_queue_build(&queue, library, outside));
+    CHECK_EQUAL(queue.base_count, queue.anchor_base);
+    CHECK_EQUAL(8, current_track(&queue));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_stream_matches_every_shuffle_mode_and_can_seek_backward),
         TEST_CASE(preparing_a_large_album_stream_yields_and_preserves_the_anchor),
+        TEST_CASE(playlist_and_folder_tree_anchors_do_not_scale_quadratically),
+        TEST_CASE(large_playlist_anchor_uses_one_pass_with_or_without_hidden_tracks),
+        TEST_CASE(folder_tree_anchor_matches_cue_sheets_and_nested_folders),
         TEST_CASE(a_list_queue_starts_at_the_anchor),
         TEST_CASE(streaming_an_album_queue_preserves_its_order_and_current_position),
         TEST_CASE(a_prepared_stream_can_be_copied_before_it_is_read),

@@ -9,7 +9,7 @@ static bool open_source(void *context, const char *path, uint32_t start_ms, Audi
                                               : core1_open_flac(context, path, start_ms, track);
 }
 
-const AudioModuleEntry AUDIO_SOURCE_MODULE_ENTRY = {
-    .magic = AUDIO_SOURCE_MAGIC,
-    .open = {open_source, core1_open_mp3},
+const AudioSourceEntry AUDIO_SOURCE_MODULE_ENTRY = {
+    .module = {.magic = AUDIO_SOURCE_MAGIC, .open = {open_source, core1_open_mp3}},
+    .aiff = aiff_probe,
 };

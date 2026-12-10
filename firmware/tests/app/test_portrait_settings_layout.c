@@ -724,6 +724,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_SPEECH_BOOST,
                                     STR_CROSSFEED,
                                     STR_HEADPHONES,
+                                    STR_BUILD_COVERS,
                                     STR_CARD_EJECT,
                                     STR_CARD_MOUNT,
                                     STR_CARD_FORMAT,

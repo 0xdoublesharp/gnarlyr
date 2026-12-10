@@ -64,7 +64,7 @@ static void stacking_is_atomic_and_respects_the_ten_filter_budget(void)
 
 static void automatic_headroom_covers_extremes_at_every_supported_rate(void)
 {
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     for (int sign = -1; sign <= 1; sign += 2) {
         SoundShaping shape = {.active = true};
         for (int slider = 0; slider < SOUND_SHAPING_COUNT; slider++) {
@@ -103,7 +103,7 @@ static void row_words_describe_both_directions_and_neutral(void)
 
 static void a_small_warmth_boost_uses_only_the_headroom_it_needs_and_neutral_is_unity(void)
 {
-    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000};
+    static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     ParametricEq base = {0};
     SoundShaping shape = {.active = true};
     for (unsigned rate = 0; rate < sizeof rates / sizeof rates[0]; rate++) {

@@ -5,8 +5,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import (
     EchoImageHarness,
+    IDENTITY,
     english,
     main,
+    settings_file,
     BACKLIGHT_PIN,
     CABLE_STEADY_MS,
     CHARGER_MS,
@@ -22,9 +24,11 @@ from echo_image_harness import (
     LEAVE_HOLD_MS,
     SETTINGS_PATH,
 )
+from echo_emulator.real_volume import real_volume
 
-MEDIUM_GAIN_RISE_LEVELS = 3
-HIGH_GAIN_RISE_LEVELS = 6
+GAIN_LOW, GAIN_HIGH, GAIN_MEDIUM = range(3)
+MEDIUM_GAIN_STEPS = 2
+HIGH_GAIN_STEPS = 3
 DAC_MENU_GAIN_ROW = 1
 SETTINGS_GAIN_FIELD = 8
 SETTINGS_VOLUME_FIELD = 13
@@ -84,6 +88,28 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         self.print_usb_log("asked, then connect to computer", machine)
+
+    def test_scrolling_the_plug_in_chooser_keeps_the_backlight_clock_steady(self):
+        volume = real_volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b6=3), directory=IDENTITY.data_directory)
+        session, machine, asked = self.asked_session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
+        clock = machine.pclk_hz()
+        coast = len(machine.coast_log)
+        frames = len(machine.panel.groups)
+        for _ in range(3):
+            self.press(machine, KEY_NEXT)
+        self.assertGreater(len(machine.panel.groups), frames)
+        self.assertEqual(machine.coast_log[coast:], [])
+        self.assertEqual(clock, 48_000_000)
+        self.assertEqual(machine.pclk_hz(), clock)
+        self.assert_healthy(session)
 
     def test_charging_source_forgets_a_host_before_a_later_wall_charger(self):
         session, machine, asked = self.asked_session()
@@ -223,66 +249,96 @@ class EchoImageTest(EchoImageHarness):
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         self.assert_healthy(session)
 
-    def test_high_gain_chosen_in_the_dac_menu_lowers_both_volumes_before_the_gain_rises(self):
+    def gain_session(self, gain):
+        volume = real_volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b8=gain), directory=IDENTITY.data_directory)
+        session, machine, _ = self.dac_session(volume)
+        return session, machine, *self.saved_levels(session)[1:]
+
+    def saved_levels(self, session):
+        saved = session.fat().read(SETTINGS_PATH)
+        return (saved[SETTINGS_GAIN_FIELD], saved[SETTINGS_DAC_VOLUME_FIELD],
+                saved[SETTINGS_VOLUME_FIELD])
+
+    def level_calls(self, machine, refuse=False):
         from unicorn.arm_const import UC_ARM_REG_R0
-        session, machine, _ = self.dac_session()
-        music = session.fat().read(SETTINGS_PATH)[SETTINGS_VOLUME_FIELD]
-        def level():
-            return machine.read_memory(machine.symbols["volume_level"], 1)[0]
-        before = level()
-        gains = []
-        machine.hook_symbol("hal_audio_set_gain", lambda: gains.append(
-            (machine.reg(UC_ARM_REG_R0), level())))
-        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_GAIN_ROW + (KEY_PLAY, KEY_PLAY, KEY_MENU):
+        calls = []
+        machine.hook_symbol("hal_audio_set_volume", lambda: calls.append(
+            ("volume", machine.reg(UC_ARM_REG_R0))))
+        if refuse:
+            def refused(machine):
+                calls.append(("refused", machine.reg(UC_ARM_REG_R0)))
+                return 0
+            machine.stub_symbol("hal_audio_set_gain", refused)
+        else:
+            machine.hook_symbol("hal_audio_set_gain", lambda: calls.append(
+                ("gain", machine.reg(UC_ARM_REG_R0))))
+        return calls
+
+    def choose_next_gain(self, machine, times):
+        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_GAIN_ROW + (KEY_PLAY,) * times:
             self.press(machine, key)
-        self.assertEqual([(2, before - MEDIUM_GAIN_RISE_LEVELS),
-                          (1, before - HIGH_GAIN_RISE_LEVELS)], gains)
+
+    def leave_dac_session(self, session, machine):
+        self.press(machine, KEY_MENU)
         self.hold_back(machine, LEAVE_HOLD_MS)
         machine.note("usb_modes")
         self.assertEqual(machine.run(until=lambda: "usb_modes" in machine.reached,
                                      until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 2000),
                          "condition met")
         machine.run(until_ms=machine.milliseconds() + 500)
-        saved = session.fat().read(SETTINGS_PATH)
-        self.assertEqual(1, saved[SETTINGS_GAIN_FIELD])
-        self.assertEqual(before - HIGH_GAIN_RISE_LEVELS, saved[SETTINGS_DAC_VOLUME_FIELD])
-        self.assertEqual(music - HIGH_GAIN_RISE_LEVELS, saved[SETTINGS_VOLUME_FIELD])
         self.assert_healthy(session)
+        return self.saved_levels(session)
 
-    def test_a_high_gain_the_dac_menu_cannot_apply_puts_the_volume_back_and_is_not_saved(self):
-        session, machine, _ = self.dac_session()
-        music = session.fat().read(SETTINGS_PATH)[SETTINGS_VOLUME_FIELD]
-        def level():
-            return machine.read_memory(machine.symbols["volume_level"], 1)[0]
-        before = level()
-        gains = []
-        def refuse(machine):
-            gains.append(level())
-            return 0
-        machine.stub_symbol("hal_audio_set_gain", refuse)
+    def test_high_gain_chosen_in_the_dac_menu_lowers_both_volumes_before_the_gain_rises(self):
+        session, machine, dac, music = self.gain_session(GAIN_LOW)
+        calls = self.level_calls(machine)
+        self.choose_next_gain(machine, 2)
+        self.assertEqual([("volume", dac - MEDIUM_GAIN_STEPS), ("gain", GAIN_MEDIUM),
+                          ("volume", dac - HIGH_GAIN_STEPS), ("gain", GAIN_HIGH)], calls)
+        self.assertEqual((GAIN_HIGH, dac - HIGH_GAIN_STEPS, music - HIGH_GAIN_STEPS),
+                         self.leave_dac_session(session, machine))
+
+    def test_low_gain_chosen_in_the_dac_menu_raises_both_volumes_after_the_gain_falls(self):
+        session, machine, dac, music = self.gain_session(GAIN_HIGH)
+        calls = self.level_calls(machine)
+        self.choose_next_gain(machine, 1)
+        self.assertEqual([("gain", GAIN_LOW), ("volume", dac + HIGH_GAIN_STEPS)], calls)
+        self.assertEqual((GAIN_LOW, dac + HIGH_GAIN_STEPS, music + HIGH_GAIN_STEPS),
+                         self.leave_dac_session(session, machine))
+
+    def test_every_gain_in_the_dac_menu_and_back_to_low_changes_neither_volume(self):
+        session, machine, dac, music = self.gain_session(GAIN_LOW)
+        calls = self.level_calls(machine)
+        self.choose_next_gain(machine, 3)
+        self.assertEqual([("volume", dac - MEDIUM_GAIN_STEPS), ("gain", GAIN_MEDIUM),
+                          ("volume", dac - HIGH_GAIN_STEPS), ("gain", GAIN_HIGH),
+                          ("gain", GAIN_LOW), ("volume", dac)], calls)
+        self.assertEqual((GAIN_LOW, dac, music), self.leave_dac_session(session, machine))
+
+    def refuse_next_gain(self, machine):
         from unicorn.arm_const import UC_ARM_REG_R1
+        calls = self.level_calls(machine, refuse=True)
         details = []
         def shown():
             detail = machine.reg(UC_ARM_REG_R1)
             details.append(machine.read_cstring(detail).decode("utf-8", "replace") if detail else "")
         machine.hook_symbol("app_show_usb_status", shown)
-        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_GAIN_ROW + (KEY_PLAY,):
-            self.press(machine, key)
+        self.choose_next_gain(machine, 1)
         self.assertEqual(english("STR_GAIN_NOT_CHANGED"), details[-1])
-        self.press(machine, KEY_MENU)
-        self.assertEqual([before - MEDIUM_GAIN_RISE_LEVELS], gains)
-        self.assertEqual(before, level())
-        self.hold_back(machine, LEAVE_HOLD_MS)
-        machine.note("usb_modes")
-        self.assertEqual(machine.run(until=lambda: "usb_modes" in machine.reached,
-                                     until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 2000),
-                         "condition met")
-        machine.run(until_ms=machine.milliseconds() + 500)
-        saved = session.fat().read(SETTINGS_PATH)
-        self.assertEqual(0, saved[SETTINGS_GAIN_FIELD])
-        self.assertEqual(before, saved[SETTINGS_DAC_VOLUME_FIELD])
-        self.assertEqual(music, saved[SETTINGS_VOLUME_FIELD])
-        self.assert_healthy(session)
+        return calls
+
+    def test_a_higher_gain_the_dac_menu_cannot_apply_puts_the_volume_back_and_is_not_saved(self):
+        session, machine, dac, music = self.gain_session(GAIN_LOW)
+        self.assertEqual([("volume", dac - MEDIUM_GAIN_STEPS), ("refused", GAIN_MEDIUM),
+                          ("volume", dac)], self.refuse_next_gain(machine))
+        self.assertEqual((GAIN_LOW, dac, music), self.leave_dac_session(session, machine))
+
+    def test_a_lower_gain_the_dac_menu_cannot_apply_never_raises_the_volume_and_is_not_saved(self):
+        session, machine, dac, music = self.gain_session(GAIN_HIGH)
+        self.assertEqual([("refused", GAIN_LOW)], self.refuse_next_gain(machine))
+        self.assertEqual((GAIN_HIGH, dac, music), self.leave_dac_session(session, machine))
 
     def test_the_dac_level_meter_keeps_the_usb_audio_loop_fed(self):
         session, machine, path = self.dac_session()

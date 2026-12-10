@@ -604,19 +604,20 @@ static void cycle_gain_wraps_and_keeps_the_compensated_volumes(void)
         int usb = fake_hal_dac_volume();
         static const GainLevel gains[] = {GAIN_MEDIUM, GAIN_HIGH, GAIN_LOW};
         static const char *const messages[] = {"Gain: Medium", "Gain: High", "Gain: Low"};
+        static const int deltas[] = {-2, -1, 3};
         for (int step = 0; step < 3; step++) {
-            if (step < 2) {
-                music -= 3;
-                usb -= 3;
-            }
+            int before_music = music;
+            int before_usb = usb;
+            music += deltas[step];
+            usb += deltas[step];
             if (step == 1) {
                 hold(KEY_VOLUME_UP, 1000);
             } else {
                 tap(KEY_PLAY);
             }
             check_gain(gains[step], music, usb, messages[step]);
-            CHECK_EQUAL(music, fake_hal_volume_at_gain());
-            CHECK_EQUAL(usb, fake_hal_dac_volume_at_gain());
+            CHECK_EQUAL(deltas[step] < 0 ? music : before_music, fake_hal_volume_at_gain());
+            CHECK_EQUAL(deltas[step] < 0 ? usb : before_usb, fake_hal_dac_volume_at_gain());
             CHECK_EQUAL(!dark, fake_hal_display_on());
             SettingsStore saved;
             settings_store_load(&saved);
@@ -656,14 +657,14 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
 
     fake_hal_fail_file_writes(NULL);
     tap(KEY_PLAY);
-    check_gain(GAIN_MEDIUM, music - 3, usb - 3, "Gain: Medium");
+    check_gain(GAIN_MEDIUM, music - 2, usb - 2, "Gain: Medium");
     tap(KEY_PLAY);
-    check_gain(GAIN_HIGH, music - 6, usb - 6, "Gain: High");
+    check_gain(GAIN_HIGH, music - 3, usb - 3, "Gain: High");
 
     fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
     tap(KEY_PLAY);
-    check_gain(GAIN_HIGH, music - 6, usb - 6, "Couldn't save settings");
-    check_saved_gain(GAIN_HIGH, music - 6, usb - 6);
+    check_gain(GAIN_HIGH, music - 3, usb - 3, "Couldn't save settings");
+    check_saved_gain(GAIN_HIGH, music - 3, usb - 3);
     fake_hal_fail_file_writes(NULL);
 }
 
@@ -677,8 +678,8 @@ static void a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so(vo
 
     fake_hal_fail_music_writes(true);
     tap(KEY_PLAY);
-    check_gain(GAIN_MEDIUM, music - 3, usb - 3, "Couldn't save settings");
-    check_saved_gain(GAIN_MEDIUM, music - 3, usb - 3);
+    check_gain(GAIN_MEDIUM, music - 2, usb - 2, "Couldn't save settings");
+    check_saved_gain(GAIN_MEDIUM, music - 2, usb - 2);
     fake_hal_fail_music_writes(false);
 }
 

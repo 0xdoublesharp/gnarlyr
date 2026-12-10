@@ -30,6 +30,46 @@ static void standard_v1_v2_are_probed_with_bounded_packets_and_playable_timing(v
     }
 }
 
+static uint32_t whole_records(M4aFile *file, const AsfTrack *track)
+{
+    static AsfStream stream;
+    static uint8_t record[4 + 16384];
+    CHECK(asf_stream_start(&stream, m4a_file_input(file), track));
+    CHECK(asf_stream_read(&stream, 0, record, WMA_CONFIG_BYTES));
+    uint32_t at = WMA_CONFIG_BYTES;
+    for (uint32_t count = 0;; count++) {
+        CHECK(asf_stream_read(&stream, at, record, 4));
+        uint32_t bytes = (uint32_t)record[0] | (uint32_t)record[1] << 8 |
+                         (uint32_t)record[2] << 16 | (uint32_t)record[3] << 24;
+        if (bytes == 0) {
+            return count;
+        }
+        CHECK_EQUAL(track->block_align, bytes);
+        CHECK(bytes <= sizeof record - 4);
+        CHECK(asf_stream_read(&stream, at + 4, record + 4, bytes));
+        at += 4 + bytes;
+    }
+}
+
+static void microsoft_codec_packets_up_to_16_kib_are_probed_and_read_whole(void)
+{
+    static const struct {
+        const char *path;
+        uint32_t block_align;
+        uint32_t packet_bytes;
+        uint32_t records;
+    } cases[] = {{"wma/v2ms128.wma", 5945, 5976, 6}, {"wma/v2mslimit.wma", 16384, 8223, 2}};
+    for (uint32_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        M4aFile file = m4a_file_load(cases[index].path);
+        AsfTrack track;
+        CHECK(asf_track_probe(m4a_file_input(&file), &track));
+        CHECK_EQUAL(cases[index].block_align, track.block_align);
+        CHECK_EQUAL(cases[index].packet_bytes, track.packet_bytes);
+        CHECK_EQUAL(cases[index].records, whole_records(&file, &track));
+        m4a_file_free(&file);
+    }
+}
+
 static void truncated_objects_and_nonstandard_codecs_are_refused(void)
 {
     M4aFile file = m4a_file_load("wma/v2stereo.wma");
@@ -244,6 +284,7 @@ int main(void)
         TEST_CASE(seeking_without_object_timestamps_decodes_from_the_beginning),
         TEST_CASE(stream_contracts_and_seek_failures_are_rejected),
         TEST_CASE(standard_v1_v2_are_probed_with_bounded_packets_and_playable_timing),
+        TEST_CASE(microsoft_codec_packets_up_to_16_kib_are_probed_and_read_whole),
         TEST_CASE(only_a_nonstandard_wma_is_marked_unsupported),
         TEST_CASE(a_damaged_wma_after_an_unsupported_one_is_not_reported_as_unsupported),
         TEST_CASE(truncated_objects_and_nonstandard_codecs_are_refused),

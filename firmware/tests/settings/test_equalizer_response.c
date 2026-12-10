@@ -23,7 +23,7 @@ static double response_error(const SettingsEqualizerCurve *curve)
         uint16_t hz = equalizer_response_frequency(point);
         double expected = 0.0;
         for (int band = 0; band < curve->band_count; band++) {
-            if (curve->band_hz[band] < 44100 / 4) {
+            if (curve->band_hz[band] * 5 < 44100 * 2) {
                 expected += band_gain(curve->band_hz[band], curve->gain_half_db[band], hz);
             }
         }
@@ -71,7 +71,7 @@ static void preamp_is_converted_from_the_actual_linear_gain(void)
     CHECK_EQUAL(-120, response.preamp_tenth_db);
 }
 
-static void bands_the_reference_rate_cannot_run_do_not_appear_in_its_response(void)
+static void the_top_sixteen_khz_band_appears_in_the_reference_response(void)
 {
     SettingsEqualizerCurve curve = {.band_hz = {16000},
                                     .gain_half_db = {20},
@@ -79,9 +79,14 @@ static void bands_the_reference_rate_cannot_run_do_not_appear_in_its_response(vo
                                     .pre_gain = SETTINGS_UNITY_PRE_GAIN};
     EqualizerResponse response;
     CHECK(equalizer_response_make(&response, &curve));
+    CHECK(response_error(&curve) < 0.15);
+    int peak = 0;
     for (int point = 0; point < EQUALIZER_RESPONSE_POINTS; point++) {
-        CHECK_EQUAL(0, response.gain_tenth_db[point]);
+        if (response.gain_tenth_db[point] > peak) {
+            peak = response.gain_tenth_db[point];
+        }
     }
+    CHECK(peak >= 95 && peak <= 105);
 }
 
 static void malformed_curves_are_rejected_before_filter_evaluation(void)
@@ -108,7 +113,7 @@ static void malformed_curves_are_rejected_before_filter_evaluation(void)
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(bands_the_reference_rate_cannot_run_do_not_appear_in_its_response),
+        TEST_CASE(the_top_sixteen_khz_band_appears_in_the_reference_response),
         TEST_CASE(the_reference_grid_spans_the_audible_bands_in_order),
         TEST_CASE(factory_curves_match_the_reference_peaking_filters),
         TEST_CASE(the_ten_band_curve_matches_the_same_filter_model),

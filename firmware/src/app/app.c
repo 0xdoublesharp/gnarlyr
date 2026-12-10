@@ -113,10 +113,24 @@ static const Settings *preview_settings(void)
     return &app.settings.settings;
 }
 
+static void cancel_export(void)
+{
+    if ((app.screens.bound_modules & (1u << SCREEN_MODULE_LISTENING)) == 0 ||
+        app_top_screen() != &app.screens.modules.listening.listening.screen) {
+        return;
+    }
+    const ListeningModuleEntry *module =
+        (const ListeningModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_LISTENING);
+    if (module != NULL) {
+        module->cancel(&app.screens);
+    }
+}
+
 void app_cancel_edits(void)
 {
     screen_modules_cancel_previews(&app.screens);
     cancel_discovery();
+    cancel_export();
     if (app_mixtape_busy()) {
         const ViewsModuleEntry *module =
             (const ViewsModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_VIEWS);
@@ -307,6 +321,9 @@ bool app_apply_action(ScreenAction action, uint32_t now_ms)
         next_module != SCREEN_MODULE_VIEWS) {
         app_cancel_edits();
     }
+    if (next_module != SCREEN_MODULE_NONE && next_module != SCREEN_MODULE_LISTENING) {
+        cancel_export();
+    }
     if (discovery_is_top() &&
         ((next != NULL && next != &app.screens.modules.library.discovery.screen) ||
          action.type == SCREEN_ACTION_POP_TO_ROOT)) {
@@ -424,6 +441,7 @@ CORE_COLD static void build_screens(uint32_t now_ms)
         .toast = &app.toast,
         .covers = &app.covers,
         .rescan_requested = &app.rescan_full,
+        .covers_requested = &app.covers_requested,
         .language_requested = &app.language_requested,
         .bluetooth = &app.bluetooth,
         .listening = &app.listening,
@@ -467,6 +485,16 @@ static void change_language(uint32_t now_ms)
     }
 }
 
+CORE_COLD static void load_unread_stores(void)
+{
+    if (app.favorites.unread) {
+        favorites_store_load(&app.favorites, &app.library.library);
+    }
+    if (app.spoken.unread) {
+        spoken_store_load(&app.spoken, &app.library.library);
+    }
+}
+
 CORE_COLD static void report_card_files(CardFilesReport files, uint32_t now_ms)
 {
     if (files.headphones_created && app.headphones.load == STORE_UNREADABLE) {
@@ -480,6 +508,7 @@ CORE_COLD static void report_card_files(CardFilesReport files, uint32_t now_ms)
         toast_show(&app.toast, i18n_text(STR_STORAGE_FULL), now_ms);
         debug_loop_event(DEBUG_EVENT_STORAGE, DEBUG_STORAGE_FULL);
     }
+    load_unread_stores();
     CardStartScan scan =
         card_files_start_scan(files.library_created, app.library.available, app.library_rebuilt);
     if (scan.checked) {
@@ -602,7 +631,8 @@ void app_release_usb_glyphs(void)
     }
 }
 
-static void show_rescan_count(bool first, StringId pattern, uint32_t count)
+static void show_work_count(bool first, StringId title, StringId pattern, uint32_t count,
+                            uint32_t second)
 {
     static uint32_t shown_ms;
     uint32_t now_ms = hal_clock_milliseconds();
@@ -614,19 +644,25 @@ static void show_rescan_count(bool first, StringId pattern, uint32_t count)
     shown_ms = now_ms;
     char text[APP_NOTICE_TEXT_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
-    i18n_format_counts(&builder, pattern, count, 0);
-    app_show_notice(i18n_text(STR_SCANNING), text);
+    i18n_format_counts(&builder, pattern, count, second);
+    app_show_notice(i18n_text(title), text);
 }
 
 static void show_rescan_progress(uint32_t files, uint32_t tracks)
 {
-    show_rescan_count(files <= 1, STR_SCAN_TRACKS, tracks);
+    show_work_count(files <= 1, STR_SCANNING, STR_SCAN_TRACKS, tracks, 0);
 }
 
 static void show_build_progress(uint32_t phase, uint32_t percent)
 {
     static const StringId PHASE_TEXT[] = {STR_SCAN_SORTING, STR_SCAN_PLAYLISTS, STR_SCAN_SAVING};
-    show_rescan_count(percent == 0, PHASE_TEXT[phase % 3u], percent);
+    show_work_count(percent == 0, STR_SCANNING, PHASE_TEXT[phase % 3u], percent, 0);
+}
+
+CORE_COLD static void show_cover_progress(uint32_t done, uint32_t total)
+{
+    show_work_count(done == 0 || done == total, STR_BUILDING_COVERS, STR_COVERS_PROGRESS, done,
+                    total);
 }
 
 static void explain_refusals(uint32_t now_ms)
@@ -655,7 +691,33 @@ __attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t nu
                      (uint32_t)phase << DEBUG_SCAN_PHASE_SHIFT | (number & DEBUG_SCAN_NUMBER_MASK));
 }
 
-static void continue_covers(uint32_t now_ms)
+CORE_COLD static RescanOutcome run_covers_pass(uint32_t first_album,
+                                               void (*progress)(uint32_t done, uint32_t total))
+{
+    if (app.player.loaded) {
+        app_release_audio();
+    }
+    hal_audio_release();
+    hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
+    log_scan(DEBUG_SCAN_COVERS, first_album);
+    RescanOutcome outcome = library_rescan_covers(first_album, progress);
+    app_use_wanted_clock();
+    app.covers_album = (uint16_t)outcome.covers.next_album;
+    bool stopped = outcome.cover_result == SCAN_STOPPED;
+    app.covers_pending = stopped;
+    log_scan(stopped ? DEBUG_SCAN_COVERS_STOPPED : DEBUG_SCAN_COVERS_DONE,
+             stopped ? app.covers_album : outcome.covers.covers);
+    cover_cache_open(&app.covers, &app.library.library);
+    uint32_t now_ms = hal_clock_milliseconds();
+    if (stopped) {
+        app.power.last_activity_ms = now_ms;
+    }
+    app_settle_screens(now_ms);
+    app.render_wanted = true;
+    return outcome;
+}
+
+void app_continue_covers(uint32_t now_ms)
 {
     bool idle = deadline_elapsed(now_ms, app.power.last_activity_ms, APP_COVERS_IDLE_MS);
     bool rested = !app.player.loaded ||
@@ -665,21 +727,28 @@ static void continue_covers(uint32_t now_ms)
         hal_system_usb_connect_pending()) {
         return;
     }
-    if (app.player.loaded) {
-        app_release_audio();
+    (void)run_covers_pass(app.covers_album, NULL);
+}
+
+CORE_COLD static void run_covers_manual(void)
+{
+    app.covers_requested = false;
+    app_show_working_notice(STR_BUILDING_COVERS, i18n_text(STR_SCAN_STARTING), WIRE_SHAPE_DISC);
+    RescanOutcome outcome =
+        run_covers_pass(app.covers_pending ? app.covers_album : 0, show_cover_progress);
+    char message[APP_TOAST_TEXT_CAPACITY];
+    const char *text = message;
+    if (outcome.cover_result == SCAN_OK) {
+        StringBuilder builder = string_builder_make(message, sizeof message);
+        i18n_format_counts(&builder, STR_COVERS_BUILT, outcome.covers.covers, 0);
+    } else if (outcome.cover_result == SCAN_STOPPED) {
+        text = i18n_text(STR_COVERS_PAUSED);
+    } else {
+        RescanOutcome failed = {.result = outcome.cover_result};
+        text = library_rescan_message(failed, message, sizeof message);
     }
-    hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
-    log_scan(DEBUG_SCAN_COVERS, app.covers_album);
-    RescanOutcome outcome = library_rescan_covers(app.covers_album);
-    app_use_wanted_clock();
-    app.covers_album = (uint16_t)outcome.covers.next_album;
-    bool stopped = outcome.cover_result == SCAN_STOPPED;
-    app.covers_pending = stopped;
-    log_scan(stopped ? DEBUG_SCAN_COVERS_STOPPED : DEBUG_SCAN_COVERS_DONE,
-             stopped ? app.covers_album : outcome.covers.covers);
-    cover_cache_open(&app.covers, &app.library.library);
-    app_settle_screens(now_ms);
-    app.render_wanted = true;
+    app_wake();
+    toast_show(&app.toast, text, hal_clock_milliseconds());
 }
 
 CORE_COLD static void run_rescan(void)
@@ -770,12 +839,12 @@ void app_remember_dac(AppDacSettings settings)
         hal_audio_set_headphones(app.headphones.active);
         app.headphones_chosen = (uint8_t)(settings.headphones + 1);
     }
-    uint8_t rise = hal_audio_gain_rise_db((HalAudioGain)app.settings.settings.gain,
-                                          (HalAudioGain)settings.gain);
-    if (rise != 0) {
-        uint8_t wired = app.player.volume;
-        player_set_volume(&app.player, PLAYER_OUTPUT_WIRED,
-                          wired > rise ? (uint8_t)(wired - rise) : 0);
+    int change_db = hal_audio_gain_change_db((HalAudioGain)app.settings.settings.gain,
+                                             (HalAudioGain)settings.gain);
+    if (change_db != 0) {
+        player_set_volume(
+            &app.player, PLAYER_OUTPUT_WIRED,
+            headphone_audio_follow_gain(hal_audio_headphones(), app.player.volume, change_db));
         (void)player_save(&app.player);
         capture_settings();
     }
@@ -919,6 +988,10 @@ static bool service_background_jobs(void)
         run_rescan();
         return true;
     }
+    if (app.covers_requested && !hal_input_waiting()) {
+        run_covers_manual();
+        return true;
+    }
     if (app.language_requested) {
         app.language_requested = false;
         change_language(hal_clock_milliseconds());
@@ -974,6 +1047,7 @@ CORE_SEAM void app_step(void)
         app_dispatch_key_events(now_ms);
     }
     if (app.power.standby_active) {
+        app_continue_covers(now_ms);
         app_update_power(now_ms);
         return;
     }
@@ -1019,7 +1093,7 @@ CORE_SEAM void app_step(void)
     app_follow_usb_chooser(now_ms);
     commit_dac_headphones();
     service_discovery(now_ms);
-    continue_covers(now_ms);
+    app_continue_covers(now_ms);
     Screen *destination;
     while ((destination = app_screens_take_destination(&app.screens, app_top_screen())) != NULL) {
         push_destination(destination, now_ms);

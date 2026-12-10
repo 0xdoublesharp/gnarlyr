@@ -73,15 +73,16 @@ void app_update_key_repeat_timing(void)
 
 static Key oriented_key(HalKeyTransition transition)
 {
+    bool *swapped = &app.rocker_swapped[transition.key];
     if (transition.pressed) {
+        const Screen *screen = app_top_screen();
         Orientation orientation = app.settings.settings.orientation;
-        bool changes_volume = app_top_screen()->hold_volume_keys;
-        app.rocker_swapped[transition.key] = app.display_on &&
-                                             app_top_screen()->keys != SCREEN_KEYS_TEST &&
-                                             (changes_volume ? rocker_volume_swapped_in(orientation)
-                                                             : rocker_swapped_in(orientation));
+        bool changes_volume = (bool)(!app.display_on | screen->hold_volume_keys);
+        *swapped = screen->keys != SCREEN_KEYS_TEST &&
+                   (changes_volume ? rocker_volume_swapped_in(orientation)
+                                   : rocker_swapped_in(orientation));
     }
-    return rocker_key(transition.key, app.rocker_swapped[transition.key]);
+    return rocker_key(transition.key, *swapped);
 }
 
 static Key scrub_key(const NowPlayingScrub *scrub)
@@ -398,8 +399,7 @@ static bool opens_now_playing(const Screen *screen, KeyEvent event)
 
 static ScreenAction now_playing_action(void)
 {
-    return app_top_screen() == &app.screens.modules.playing.up_next.screen ||
-                   screen_stack_below_top(&app.stack) == &app.screens.now_playing.screen
+    return screen_stack_below_top(&app.stack) == &app.screens.now_playing.screen
                ? screen_action_pop()
                : screen_action_push(&app.screens.now_playing.screen);
 }

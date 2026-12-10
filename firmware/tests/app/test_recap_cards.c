@@ -35,6 +35,7 @@ static WireMotion motion;
 static Toast toast;
 static bool scanning;
 static uint32_t clock_ms;
+static uint16_t moved_by;
 static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
 
 static uint32_t day_of(uint16_t year, uint8_t month, uint8_t day)
@@ -51,6 +52,7 @@ static void add_play(uint16_t index, uint32_t clock_s, int16_t offset, uint32_t 
 {
     ListeningTrack track;
     CHECK_EQUAL(STORE_READY, listening_track_read(&fixture.library, index, &track));
+    track.index = (uint16_t)((index + moved_by) % FIXTURE_TRACKS);
     ListeningPlay play = {.track = track,
                           .length_ms = 240000,
                           .listened_ms = listened_ms,
@@ -188,6 +190,28 @@ static bool saw_start(StringId id)
     return false;
 }
 
+static bool read_slowly(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    fake_hal_set_milliseconds(++clock_ms);
+    return memory_source(context).read(context, offset, buffer, length);
+}
+
+static void names_from_a_slow_card_never_hold_up_an_update(void)
+{
+    start(true, now_utc(), 60);
+    select_row(RECAP_ROW);
+    select_row(LISTENING_ALL_TIME);
+    fixture.library.source.read = read_slowly;
+    uint32_t longest = 0;
+    for (int step = 0; step < TICK_LIMIT && recap_cards_count(&screen) == 0; step++) {
+        uint32_t before = clock_ms;
+        tick_by(0);
+        longest = clock_ms - before > longest ? clock_ms - before : longest;
+    }
+    CHECK_EQUAL(FULL_DECK, recap_cards_count(&screen));
+    CHECK(longest < 30);
+}
+
 static void the_recap_row_offers_four_periods(void)
 {
     start(true, now_utc(), 60);
@@ -290,6 +314,22 @@ static void a_period_without_plays_and_an_unset_clock_explain_themselves(void)
     select_row(LISTENING_ALL_TIME);
     settle();
     CHECK(recap_cards_count(&screen) > 0);
+}
+
+static void top_albums_keep_their_covers_after_a_rescan_moved_their_songs(void)
+{
+    uint16_t albums[LISTENING_RECAP_TOP];
+    start(true, now_utc(), 60);
+    open_period(LISTENING_THIS_YEAR);
+    memcpy(albums, recap_work()->albums, sizeof albums);
+    moved_by = 1;
+    start(true, now_utc(), 60);
+    moved_by = 0;
+    open_period(LISTENING_THIS_YEAR);
+    CHECK(recap_work()->job.recap.counts[1] > 1);
+    for (uint8_t index = 0; index < recap_work()->job.recap.counts[1]; index++) {
+        CHECK_EQUAL(albums[index], recap_work()->albums[index]);
+    }
 }
 
 static void a_second_opening_reads_the_saved_recap_until_a_play_is_logged(void)
@@ -508,10 +548,12 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_recap_row_offers_four_periods),
+        TEST_CASE(names_from_a_slow_card_never_hold_up_an_update),
         TEST_CASE(the_cards_page_with_the_volume_keys_and_stop_at_the_ends),
         TEST_CASE(the_title_card_flourish_runs_once_for_a_second_then_holds_still),
         TEST_CASE(the_clock_offset_puts_a_late_play_and_now_in_the_next_month),
         TEST_CASE(a_period_without_plays_and_an_unset_clock_explain_themselves),
+        TEST_CASE(top_albums_keep_their_covers_after_a_rescan_moved_their_songs),
         TEST_CASE(a_second_opening_reads_the_saved_recap_until_a_play_is_logged),
         TEST_CASE(a_recap_rebuilds_after_another_screen_reuses_the_work_buffer),
         TEST_CASE(sparse_recap_data_hides_only_the_empty_cards),

@@ -332,7 +332,21 @@ static void a_comma_mark_too_early_in_the_line_is_not_preferred(void)
 static void the_ellipsis_follows_the_last_whole_word_that_fits(void)
 {
     LabelFit fit = label_fit(&TINY_FONT, "AB AB", 15);
-    CHECK_EQUAL(3, fit.byte_count);
+    CHECK_EQUAL(2, fit.byte_count);
+    CHECK(fit.ellipsis);
+}
+
+static void the_ellipsis_keeps_filling_the_line_when_a_word_break_is_too_early(void)
+{
+    LabelFit fit = label_fit(&TINY_FONT, "A ABABABAB", 22);
+    CHECK_EQUAL(6, fit.byte_count);
+    CHECK(fit.ellipsis);
+}
+
+static void the_ellipsis_trims_a_trailing_separator_after_a_word(void)
+{
+    LabelFit fit = label_fit(&TINY_FONT, "AB - ABAB", 18);
+    CHECK_EQUAL(2, fit.byte_count);
     CHECK(fit.ellipsis);
 }
 
@@ -365,6 +379,42 @@ static void a_scrolled_fading_marquee_fades_both_edges(void)
                          (Marquee){.offset = 1, .gap = 2, .fade = FADE, .fades = true});
     CHECK_EQUAL(FADE, canvas_pixel_at(&canvas, 0, 2));
     CHECK_EQUAL(FADE, canvas_pixel_at(&canvas, WIDTH - 1, 2));
+}
+
+static const uint8_t THAI_BITMAP[] = {0xFF};
+
+static const Glyph THAI_GLYPHS[] = {
+    {0x0E17, 0, 1, 1, 0, 1, 4}, {0x0E19, 0, 1, 1, 0, 1, 4}, {0x0E23, 0, 1, 1, 0, 1, 4},
+    {0x0E33, 0, 1, 1, 0, 1, 3}, {0x0E35, 0, 1, 1, 0, 1, 0}, {0x0E40, 0, 1, 1, 0, 1, 2},
+    {0x0E48, 0, 1, 1, 0, 1, 0}, {0x0E49, 0, 1, 1, 0, 1, 0}, {0x2026, 0, 1, 1, 0, 1, 2},
+};
+
+static const Font THAI_FONT = {
+    .glyphs = THAI_GLYPHS,
+    .bitmap = THAI_BITMAP,
+    .glyph_count = sizeof THAI_GLYPHS / sizeof THAI_GLYPHS[0],
+    .bitmap_size = sizeof THAI_BITMAP,
+    .ascent = 2,
+    .descent = 1,
+};
+
+static void thai_wraps_between_clusters_without_splitting_marks_or_leading_vowels(void)
+{
+    const char *text = "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88\xE0\xB9\x80\xE0\xB8\xA3";
+    CHECK_EQUAL(9, label_wrap_line(&THAI_FONT, text, 6));
+    CHECK_EQUAL(2, label_wrap_count(&THAI_FONT, text, 6));
+
+    const char *sara_am = "\xE0\xB8\x97\xE0\xB8\x99\xE0\xB9\x89\xE0\xB8\xB3";
+    CHECK_EQUAL(3, label_wrap_line(&THAI_FONT, sara_am, 8));
+    CHECK_EQUAL(2, label_wrap_count(&THAI_FONT, sara_am, 8));
+}
+
+static void thai_ellipsis_keeps_combining_marks_and_drops_dangling_leading_vowel(void)
+{
+    const char *text = "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88\xE0\xB9\x80\xE0\xB8\xA3";
+    LabelFit fit = label_fit(&THAI_FONT, text, 8);
+    CHECK_EQUAL(9, fit.byte_count);
+    CHECK(fit.ellipsis);
 }
 
 int main(void)
@@ -401,9 +451,13 @@ int main(void)
         TEST_CASE(a_line_prefers_to_end_after_a_comma_mark),
         TEST_CASE(a_comma_mark_too_early_in_the_line_is_not_preferred),
         TEST_CASE(the_ellipsis_follows_the_last_whole_word_that_fits),
+        TEST_CASE(the_ellipsis_keeps_filling_the_line_when_a_word_break_is_too_early),
+        TEST_CASE(the_ellipsis_trims_a_trailing_separator_after_a_word),
         TEST_CASE(cjk_text_is_cut_for_the_ellipsis_between_characters),
         TEST_CASE(a_fading_marquee_fades_its_cut_right_edge_but_keeps_the_first_letter),
         TEST_CASE(a_scrolled_fading_marquee_fades_both_edges),
+        TEST_CASE(thai_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
+        TEST_CASE(thai_ellipsis_keeps_combining_marks_and_drops_dangling_leading_vowel),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

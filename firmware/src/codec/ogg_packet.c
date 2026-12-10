@@ -67,7 +67,7 @@ static bool page_signature(const uint8_t *header)
            header[4] == 0 && (header[5] & ~(OGG_FIRST | OGG_LAST | OGG_CONTINUED)) == 0;
 }
 
-OggPacketResult ogg_page_read(FlacInput input, uint32_t offset, OggPage *page)
+static OggPacketResult read_page(FlacInput input, uint32_t offset, bool skipping, OggPage *page)
 {
     uint8_t header[OGG_HEADER_BYTES];
     if (page == NULL) {
@@ -97,8 +97,10 @@ OggPacketResult ogg_page_read(FlacInput input, uint32_t offset, OggPage *page)
         return OGG_PACKET_INVALID;
     }
     candidate.next = candidate.body + size;
-    result =
-        check_page(input, offset, candidate.next - offset, bytes_le32(header + OGG_CRC_OFFSET));
+    bool inside_skipped = skipping && candidate.last_complete == 0;
+    result = inside_skipped ? OGG_PACKET_READY
+                            : check_page(input, offset, candidate.next - offset,
+                                         bytes_le32(header + OGG_CRC_OFFSET));
     if (result != OGG_PACKET_READY) {
         return result;
     }
@@ -107,6 +109,11 @@ OggPacketResult ogg_page_read(FlacInput input, uint32_t offset, OggPage *page)
     candidate.granule = (uint64_t)bytes_le32(header + 6) | (uint64_t)bytes_le32(header + 10) << 32;
     *page = candidate;
     return OGG_PACKET_READY;
+}
+
+OggPacketResult ogg_page_read(FlacInput input, uint32_t offset, OggPage *page)
+{
+    return read_page(input, offset, false, page);
 }
 
 static bool valid_sequence(const OggPackets *reader, const OggPage *page, bool continued)
@@ -138,13 +145,13 @@ static void adopt_page(OggPackets *reader, const OggPage *page)
     reader->started = true;
 }
 
-static OggPacketResult load_page(OggPackets *reader, bool continued)
+static OggPacketResult load_page(OggPackets *reader, bool continued, bool skipping)
 {
     OggPage page;
     OggPacketResult result;
     uint32_t offset = reader->next_page;
     do {
-        result = ogg_page_read(reader->input, offset, &page);
+        result = read_page(reader->input, offset, skipping, &page);
         if (result != OGG_PACKET_READY) {
             return result;
         }
@@ -157,14 +164,14 @@ static OggPacketResult load_page(OggPackets *reader, bool continued)
     return OGG_PACKET_READY;
 }
 
-static OggPacketResult packet_page(OggPackets *reader, bool continued)
+static OggPacketResult packet_page(OggPackets *reader, bool continued, bool skipping)
 {
     while (reader->segment == reader->segments) {
         if (reader->ended || (reader->started && (reader->flags & OGG_LAST) != 0)) {
             reader->ended = true;
             return continued ? OGG_PACKET_INVALID : OGG_PACKET_END;
         }
-        OggPacketResult result = load_page(reader, continued);
+        OggPacketResult result = load_page(reader, continued, skipping);
         if (result != OGG_PACKET_READY) {
             return result;
         }
@@ -195,7 +202,8 @@ static OggPacketResult assemble_packet(OggPackets *reader, PacketOutput output, 
     uint32_t bytes = 0;
     bool continued = false;
     for (;;) {
-        OggPacketResult result = packet_page(reader, continued);
+        bool skipping = output.prefix && bytes >= output.capacity;
+        OggPacketResult result = packet_page(reader, continued, skipping);
         if (result != OGG_PACKET_READY) {
             return result;
         }
@@ -295,7 +303,7 @@ OggPacketResult ogg_page_find(FlacInput input, uint32_t start, uint32_t limit, O
 static OggPacketResult skip_orphan(OggPackets *reader)
 {
     for (;;) {
-        OggPacketResult result = packet_page(reader, true);
+        OggPacketResult result = packet_page(reader, true, false);
         if (result != OGG_PACKET_READY) {
             return result;
         }

@@ -45,6 +45,7 @@ typedef enum PlayerUpNextResult {
     PLAYER_UP_NEXT_FULL,
     PLAYER_UP_NEXT_SAVE_FAILED,
     PLAYER_UP_NEXT_CHANGED,
+    PLAYER_UP_NEXT_TAPE,
     PLAYER_UP_NEXT_FAILED,
     PLAYER_UP_NEXT_WORKING
 } PlayerUpNextResult;
@@ -53,6 +54,7 @@ typedef enum PlayerQueueEditResult {
     PLAYER_QUEUE_EDITED,
     PLAYER_QUEUE_EDIT_INVALID,
     PLAYER_QUEUE_EDIT_STALE,
+    PLAYER_QUEUE_EDIT_TAPE,
     PLAYER_QUEUE_EDIT_SAVE_FAILED,
     PLAYER_QUEUE_EDIT_WORKING,
     PLAYER_QUEUE_EDIT_CANCELLED
@@ -88,7 +90,7 @@ typedef struct PlayerStatus {
 } PlayerStatus;
 
 typedef struct PlayerResume {
-    uint32_t (*position_for)(void *context, uint16_t track);
+    uint32_t (*position_for)(void *context, uint16_t track, uint16_t after);
     void *context;
 } PlayerResume;
 

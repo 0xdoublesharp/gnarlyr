@@ -20,9 +20,11 @@ typedef struct Core1M4a {
     uint8_t *packet;
     uint32_t packet_capacity;
     FlacInput source;
+    StreamRegion region;
+    uint32_t generation;
     uint32_t position;
     uint32_t next_sample;
     uint8_t codec;
 } Core1M4a;
 
-Core1Decoder core1_m4a_decoder(Core1M4a *m4a);
+Core1Decoder core1_m4a_decoder(Core1M4a *m4a, StreamRegion region);

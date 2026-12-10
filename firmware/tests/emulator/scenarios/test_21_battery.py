@@ -150,6 +150,7 @@ class EchoImageTest(EchoImageHarness):
             inserted.append(card)
             machine.sd_controller.card = card
             machine.card_present = True
+            machine.balanced_plugged = False
             meters.append(PowerMeter(machine))
             if output == 0:
                 machine.bluetooth.headphones = Headphones(bytes(range(1, 7)), "Radio")

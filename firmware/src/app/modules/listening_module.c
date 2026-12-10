@@ -16,4 +16,12 @@ static void bind(AppScreens *screens)
                            (SmartListScreenConfig){context->listening, &screens->browse});
 }
 
-const ScreenModuleEntry LISTENING_MODULE_ENTRY = SCREEN_MODULE_ENTRY(SCREEN_MODULE_LISTENING, bind);
+static void cancel(AppScreens *screens)
+{
+    listening_screen_cancel_export(&screens->modules.listening.listening);
+}
+
+const ListeningModuleEntry LISTENING_MODULE_ENTRY = {
+    .module = SCREEN_MODULE_ENTRY(SCREEN_MODULE_LISTENING, bind),
+    .cancel = cancel,
+};

@@ -10,8 +10,11 @@
 #include "device/battery_gauge.h"
 #include "device/slot_copy.h"
 #include "favorites_store.h"
+#include "gfx/font_pack.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "library_rescan.h"
+#include "listening_store.h"
 #include "overlay.h"
 #include "player.h"
 #include "screen_modules.h"
@@ -280,6 +283,13 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       player_restore,
                                                       favorites_store_read,
                                                       spoken_store_read,
+                                                      spoken_store_write,
+                                                      listening_store_load,
+                                                      listening_store_begin,
+                                                      listening_store_save_pending,
+                                                      library_rescan_prepare,
+                                                      library_rescan_message,
+                                                      font_pack_parse_extra,
                                                       bluetooth_store_load,
                                                       prepare_storage,
                                                       card_files_start_scan};

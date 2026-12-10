@@ -402,6 +402,20 @@ static void aiff_accepts_the_standard_rates_and_sound_before_common(void)
     }
 }
 
+static void an_odd_last_aiff_chunk_plays_with_and_without_its_padding(void)
+{
+    AudioSource audio = fresh_source();
+    AudioTrackInfo track;
+    build_aiff(1, 24, NULL, 5001);
+    CHECK(audio.open(audio.context, "a.aiff", 0, &track));
+    CHECK_EQUAL(5001u, track.stream.total_samples);
+    CHECK(plays_through(audio, 1, 24, 5001));
+    put_be(0, 1);
+    write_be(file.bytes + 4, file.size - 8, 4);
+    CHECK(audio.open(audio.context, "a.aiff", 0, &track));
+    CHECK(plays_through(audio, 1, 24, 5001));
+}
+
 static void malformed_aiff_is_refused(void)
 {
     AudioTrackInfo track;
@@ -554,6 +568,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(aiff_pcm_and_aifc_play_and_seek),
+        TEST_CASE(an_odd_last_aiff_chunk_plays_with_and_without_its_padding),
         TEST_CASE(malformed_aiff_is_refused),
         TEST_CASE(aiff_rejects_invalid_headers_chunks_and_common_fields),
         TEST_CASE(aiff_rejects_read_failures_duplicates_and_missing_chunks),

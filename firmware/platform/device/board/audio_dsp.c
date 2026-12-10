@@ -32,9 +32,9 @@ static const AudioModuleEntry *entry(void)
     return (const AudioModuleEntry *)(uintptr_t)(AUDIO_DSP_BASE + OVERLAY_HEADER_BYTES);
 }
 
-static const AudioDspEntry *dsp(void)
+static const AudioSourceEntry *source_entry(void)
 {
-    return (const AudioDspEntry *)entry();
+    return (const AudioSourceEntry *)entry();
 }
 
 CORE_COLD __attribute__((noinline)) bool board_audio_dsp_load(uint32_t number)
@@ -100,5 +100,5 @@ bool core1_ogg_read(void *context, uint32_t offset, void *buffer, uint32_t lengt
 
 CORE_SEAM bool aiff_probe(FlacInput input, WavFormat *format)
 {
-    return board_audio_dsp_load(AUDIO_DSP_NUMBER) && dsp()->aiff(input, format);
+    return board_audio_dsp_load(AUDIO_SOURCE_NUMBER) && source_entry()->aiff(input, format);
 }

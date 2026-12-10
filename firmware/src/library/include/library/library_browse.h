@@ -51,6 +51,8 @@ typedef struct BrowseText {
 BrowseQuery browse_root_query(BrowseKind kind);
 uint32_t browse_count(const Library *library, BrowseQuery query);
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item);
+bool browse_find_track(const Library *library, BrowseQuery query, uint16_t track,
+                       uint32_t *position);
 bool browse_child(BrowseQuery parent, BrowseItem item, BrowseQuery *child);
 bool browse_item_text(const Library *library, BrowseQuery query, BrowseItem item, BrowseText text);
 BrowseQuery browse_play_source(const Library *library, BrowseQuery query, uint32_t *position);

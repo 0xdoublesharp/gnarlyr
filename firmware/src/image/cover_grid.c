@@ -44,6 +44,9 @@ bool cover_grid_init(CoverGrid *grid, uint32_t width, uint32_t height)
     grid->start_y = (height - grid->span) / 2;
     grid->black = NULL;
     grid->orientation = 1;
+    grid->band_first = 0;
+    grid->band_rows = COVER_GRID_BAND_ROWS;
+    grid->band_along_x = false;
     grid->cached_height = 0;
     for (uint32_t channel = 0; channel < COVER_GRID_CHANNELS; channel++) {
         grid->sample_width[channel] = 1;
@@ -54,6 +57,18 @@ bool cover_grid_init(CoverGrid *grid, uint32_t width, uint32_t height)
         }
     }
     return true;
+}
+
+void cover_grid_select_band(CoverGrid *grid, uint32_t orientation, CoverBand band)
+{
+    uint32_t mode = orientation < ORIENTATION_COUNT ? ORIENTATIONS[orientation] : 0;
+    bool swap = (mode & SWAP) != 0;
+    bool flip = swap ? (mode & FLIP_X) != 0 : (mode & FLIP_Y) != 0;
+    grid->orientation = orientation < ORIENTATION_COUNT ? orientation : 1;
+    grid->band_along_x = swap;
+    grid->band_rows = band.rows < COVER_GRID_BAND_ROWS ? band.rows : COVER_GRID_BAND_ROWS;
+    grid->band_first = flip ? CELLS - band.first - grid->band_rows : band.first;
+    grid->cached_height = 0;
 }
 
 bool cover_grid_attach_black(CoverGrid *grid, int32_t *plane)
@@ -82,9 +97,12 @@ static uint32_t packed_column(const CoverSpan *cells)
 
 static void build_columns(CoverGrid *grid, uint32_t channel, uint32_t width)
 {
+    grid->column_count[channel] = 0;
+    if (grid->band_along_x) {
+        return;
+    }
     uint32_t first = grid->start_x / width;
     uint32_t count = (grid->start_x + grid->span + width - 1) / width - first;
-    grid->column_count[channel] = 0;
     if (width * CELLS > grid->span || count > COVER_GRID_COLUMN_LIMIT) {
         return;
     }
@@ -128,24 +146,74 @@ static void axis_span(uint32_t start, uint32_t span, uint32_t position, uint32_t
     }
 }
 
+static void clip_span(CoverSpan *span, uint32_t first, uint32_t count)
+{
+    uint32_t end = span->first + span->count;
+    uint32_t limit = first + count;
+    uint32_t from = span->first > first ? span->first : first;
+    uint32_t to = end < limit ? end : limit;
+    if (from >= to) {
+        span->count = 0;
+        return;
+    }
+    uint32_t skip = from - span->first;
+    uint32_t kept = to - from;
+    if (skip > 0) {
+        for (uint32_t index = 0; index < kept; index++) {
+            span->weights[index] = span->weights[skip + index];
+        }
+    }
+    span->first = from - first;
+    span->count = kept;
+}
+
+static void x_span(const CoverGrid *grid, uint32_t position, uint32_t length, CoverSpan *out)
+{
+    axis_span(grid->start_x, grid->span, position, length, out);
+    if (grid->band_along_x) {
+        clip_span(out, grid->band_first, grid->band_rows);
+    }
+}
+
 bool cover_grid_touches(const CoverGrid *grid, CoverRect rect)
 {
     uint32_t end_x = grid->start_x + grid->span;
     uint32_t end_y = grid->start_y + grid->span;
-    return rect.x < end_x && rect.x + rect.width > grid->start_x && rect.y < end_y &&
-           rect.y + rect.height > grid->start_y;
+    if (rect.x >= end_x || rect.x + rect.width <= grid->start_x || rect.y >= end_y ||
+        rect.y + rect.height <= grid->start_y) {
+        return false;
+    }
+    uint32_t pos = grid->band_along_x ? rect.x : rect.y;
+    uint32_t len = grid->band_along_x ? rect.width : rect.height;
+    uint32_t origin = grid->band_along_x ? grid->start_x : grid->start_y;
+    uint32_t low = origin * CELLS + grid->band_first * grid->span;
+    uint32_t high = origin * CELLS + (grid->band_first + grid->band_rows) * grid->span;
+    return (pos + len) * CELLS > low && pos * CELLS < high;
+}
+
+bool cover_grid_row_past(const CoverGrid *grid, uint32_t y)
+{
+    return y * CELLS >= grid->start_y * CELLS + (grid->band_first + grid->band_rows) * grid->span;
 }
 
 static void add_spans(CoverGrid *grid, uint32_t channel, const CoverSpan *x, const CoverSpan *y,
                       int32_t value)
 {
+    int32_t *plane = channel == COVER_GRID_BLACK ? grid->black : grid->sums[channel];
     for (uint32_t row = 0; row < y->count; row++) {
-        int32_t *plane = channel == COVER_GRID_BLACK ? grid->black : grid->sums[channel];
-        int32_t *sums = plane + (y->first + row) * CELLS + x->first;
         int32_t row_value = value * (int32_t)y->weights[row];
-        for (uint32_t column = 0; column < x->count; column++) {
-            int32_t product = row_value * (int32_t)x->weights[column];
-            sums[column] = (int32_t)((uint32_t)sums[column] + (uint32_t)product);
+        if (!grid->band_along_x) {
+            int32_t *sums = plane + (y->first + row) * CELLS + x->first;
+            for (uint32_t column = 0; column < x->count; column++) {
+                int32_t product = row_value * (int32_t)x->weights[column];
+                sums[column] = (int32_t)((uint32_t)sums[column] + (uint32_t)product);
+            }
+        } else {
+            for (uint32_t column = 0; column < x->count; column++) {
+                int32_t product = row_value * (int32_t)x->weights[column];
+                uint32_t cell = (x->first + column) * CELLS + (y->first + row);
+                plane[cell] = (int32_t)((uint32_t)plane[cell] + (uint32_t)product);
+            }
         }
     }
 }
@@ -184,6 +252,9 @@ static const CoverSpan *rows_of(CoverGrid *grid, uint32_t y, uint32_t height)
 {
     if (grid->cached_height != height || grid->cached_y != y) {
         axis_span(grid->start_y, grid->span, y, height, &grid->cached_rows);
+        if (!grid->band_along_x) {
+            clip_span(&grid->cached_rows, grid->band_first, grid->band_rows);
+        }
         grid->cached_y = y;
         grid->cached_height = height;
     }
@@ -205,8 +276,10 @@ void cover_grid_add(CoverGrid *grid, uint32_t channel, CoverRect rect, int32_t v
         }
         return;
     }
-    axis_span(grid->start_x, grid->span, rect.x, rect.width, &x);
-    add_spans(grid, channel, &x, y, value);
+    x_span(grid, rect.x, rect.width, &x);
+    if (x.count > 0) {
+        add_spans(grid, channel, &x, y, value);
+    }
 }
 
 void cover_grid_add_block(CoverGrid *grid, uint32_t channel, CoverRect block,
@@ -233,12 +306,14 @@ void cover_grid_add_block(CoverGrid *grid, uint32_t channel, CoverRect block,
         return;
     }
     for (uint32_t x = 0; x < outputs; x++) {
-        axis_span(grid->start_x, grid->span, block.x + x * width, width, &across[x]);
+        x_span(grid, block.x + x * width, width, &across[x]);
     }
     for (uint32_t y = 0; y < outputs; y++) {
         const CoverSpan *down = rows_of(grid, block.y + y * height, height);
         for (uint32_t x = 0; x < outputs && down->count > 0; x++) {
-            add_spans(grid, channel, &across[x], down, samples[y * outputs + x]);
+            if (across[x].count > 0) {
+                add_spans(grid, channel, &across[x], down, samples[y * outputs + x]);
+            }
         }
     }
 }
@@ -250,7 +325,10 @@ void cover_grid_add_color(CoverGrid *grid, CoverRect rect, const int32_t *values
     if (y->count == 0) {
         return;
     }
-    axis_span(grid->start_x, grid->span, rect.x, rect.width, &x);
+    x_span(grid, rect.x, rect.width, &x);
+    if (x.count == 0) {
+        return;
+    }
     for (uint32_t channel = 0; channel < channels; channel++) {
         add_spans(grid, channel, &x, y, values[channel]);
     }
@@ -306,6 +384,7 @@ void cover_grid_row_finish(CoverGrid *grid, uint32_t y, uint32_t channels)
 {
     CoverSpan rows;
     axis_span(grid->start_y, grid->span, y, 1, &rows);
+    clip_span(&rows, grid->band_first, grid->band_rows);
     for (uint32_t row = 0; row < rows.count; row++) {
         for (uint32_t channel = 0; channel < channels; channel++) {
             int32_t *sums = grid->sums[channel] + (rows.first + row) * CELLS;
@@ -418,60 +497,17 @@ static const int32_t *plane_of(const CoverGrid *grid, uint32_t plane)
     return plane == COVER_GRID_BLACK ? grid->black : grid->sums[plane];
 }
 
-static uint32_t oriented(const CoverGrid *grid, uint32_t x, uint32_t y, uint32_t size)
+static void oriented_source(const CoverGrid *grid, uint32_t x, uint32_t y, uint32_t *across,
+                            uint32_t *down)
 {
     uint32_t mode = grid->orientation < ORIENTATION_COUNT ? ORIENTATIONS[grid->orientation] : 0;
-    uint32_t across = (mode & SWAP) != 0 ? y : x;
-    uint32_t down = (mode & SWAP) != 0 ? x : y;
-    across = (mode & FLIP_X) != 0 ? size - 1 - across : across;
-    down = (mode & FLIP_Y) != 0 ? size - 1 - down : down;
-    return down * size + across;
+    uint32_t col = (mode & SWAP) != 0 ? y : x;
+    uint32_t row = (mode & SWAP) != 0 ? x : y;
+    *across = (mode & FLIP_X) != 0 ? CELLS - 1 - col : col;
+    *down = (mode & FLIP_Y) != 0 ? CELLS - 1 - row : row;
 }
 
-static void render_full(const CoverGrid *grid, CoverColor color, uint16_t *full)
-{
-    int32_t q8[COVER_GRID_BLACK + 1] = {0, 0, 0, 0};
-    for (uint32_t cell = 0; cell < COVER_GRID_CELLS; cell++) {
-        uint32_t source = oriented(grid, cell % CELLS, cell / CELLS, CELLS);
-        for (uint32_t plane = 0; plane < used_planes(color); plane++) {
-            uint32_t totals = totals_of(plane);
-            uint64_t weight = (uint64_t)grid->totals_x[totals][source % CELLS] *
-                              grid->totals_y[totals][source / CELLS];
-            q8[plane] = mean_q8(plane_of(grid, plane)[source], weight);
-        }
-        full[cell] = pixel(color, q8);
-    }
-}
-
-static int64_t half_sum(const int32_t *sums, uint32_t x, uint32_t y)
-{
-    uint32_t cell = 2 * y * CELLS + 2 * x;
-    return (int64_t)sums[cell] + sums[cell + 1] + sums[cell + CELLS] + sums[cell + CELLS + 1];
-}
-
-static uint64_t half_weight(const CoverGrid *grid, uint32_t channel, uint32_t x, uint32_t y)
-{
-    const uint32_t *across = grid->totals_x[channel];
-    const uint32_t *down = grid->totals_y[channel];
-    return (uint64_t)(across[2 * x] + across[2 * x + 1]) * (down[2 * y] + down[2 * y + 1]);
-}
-
-static void render_half(const CoverGrid *grid, CoverColor color, uint16_t *half)
-{
-    int32_t q8[COVER_GRID_BLACK + 1] = {0, 0, 0, 0};
-    for (uint32_t cell = 0; cell < COVER_GRID_HALF_CELLS; cell++) {
-        uint32_t source = oriented(grid, cell % HALF, cell / HALF, HALF);
-        uint32_t x = source % HALF;
-        uint32_t y = source / HALF;
-        for (uint32_t plane = 0; plane < used_planes(color); plane++) {
-            q8[plane] = mean_q8(half_sum(plane_of(grid, plane), x, y),
-                                half_weight(grid, totals_of(plane), x, y));
-        }
-        half[cell] = pixel(color, q8);
-    }
-}
-
-void cover_grid_render(CoverGrid *grid, CoverColor color, uint16_t *full, uint16_t *half)
+void cover_grid_render_band(CoverGrid *grid, CoverColor color, CoverBand band, uint16_t *pixels)
 {
     for (uint32_t channel = 0; channel < COVER_GRID_CHANNELS; channel++) {
         axis_totals(grid->start_x, grid->span, grid->sample_width[channel],
@@ -479,6 +515,84 @@ void cover_grid_render(CoverGrid *grid, CoverColor color, uint16_t *full, uint16
         axis_totals(grid->start_y, grid->span, grid->sample_height[channel],
                     grid->totals_y[channel]);
     }
-    render_full(grid, color, full);
-    render_half(grid, color, half);
+    int32_t q8[COVER_GRID_BLACK + 1] = {0, 0, 0, 0};
+    for (uint32_t row = 0; row < band.rows; row++) {
+        for (uint32_t col = 0; col < CELLS; col++) {
+            uint32_t across = 0;
+            uint32_t down = 0;
+            oriented_source(grid, col, band.first + row, &across, &down);
+            uint32_t cell = grid->band_along_x ? (across - grid->band_first) * CELLS + down
+                                               : (down - grid->band_first) * CELLS + across;
+            for (uint32_t plane = 0; plane < used_planes(color); plane++) {
+                uint32_t totals = totals_of(plane);
+                uint64_t weight =
+                    (uint64_t)grid->totals_x[totals][across] * grid->totals_y[totals][down];
+                q8[plane] = mean_q8(plane_of(grid, plane)[cell], weight);
+            }
+            pixels[row * CELLS + col] = pixel(color, q8);
+        }
+    }
+}
+
+static void fold_add(CoverHalfFold *fold, uint32_t col, uint16_t value, uint32_t weight)
+{
+    fold->sums[col][0] += (value >> 11) * weight;
+    fold->sums[col][1] += (value >> 5 & 0x3Fu) * weight;
+    fold->sums[col][2] += (value & 0x1Fu) * weight;
+}
+
+static void fold_row(CoverHalfFold *fold, const uint16_t *source, uint32_t wy)
+{
+    for (uint32_t x = 0; x < CELLS; x++) {
+        uint16_t value = source[x];
+        uint32_t low = x * HALF;
+        uint32_t high = low + HALF;
+        uint32_t hx = low / CELLS;
+        uint32_t boundary = (hx + 1) * CELLS;
+        if (high <= boundary) {
+            fold_add(fold, hx, value, HALF * wy);
+        } else {
+            fold_add(fold, hx, value, (boundary - low) * wy);
+            fold_add(fold, hx + 1, value, (high - boundary) * wy);
+        }
+    }
+}
+
+static void emit_half_row(CoverHalfFold *fold, uint32_t hy, uint16_t *half)
+{
+    uint32_t total = CELLS * CELLS;
+    uint32_t mid = total / 2;
+    uint16_t *target = half + hy * HALF;
+    for (uint32_t col = 0; col < HALF; col++) {
+        uint32_t r = (fold->sums[col][0] + mid) / total;
+        uint32_t g = (fold->sums[col][1] + mid) / total;
+        uint32_t b = (fold->sums[col][2] + mid) / total;
+        target[col] = (uint16_t)(r << 11 | g << 5 | b);
+        fold->sums[col][0] = 0;
+        fold->sums[col][1] = 0;
+        fold->sums[col][2] = 0;
+    }
+}
+
+void cover_grid_fold_half(CoverHalfFold *fold, const uint16_t *band, CoverBand slice,
+                          uint16_t *half)
+{
+    for (uint32_t row = 0; row < slice.rows; row++) {
+        uint32_t y = slice.first + row;
+        const uint16_t *source = band + row * CELLS;
+        uint32_t low = y * HALF;
+        uint32_t high = low + HALF;
+        uint32_t hy = low / CELLS;
+        uint32_t boundary = (hy + 1) * CELLS;
+        if (high < boundary) {
+            fold_row(fold, source, HALF);
+        } else if (high == boundary) {
+            fold_row(fold, source, HALF);
+            emit_half_row(fold, hy, half);
+        } else {
+            fold_row(fold, source, boundary - low);
+            emit_half_row(fold, hy, half);
+            fold_row(fold, source, high - boundary);
+        }
+    }
 }

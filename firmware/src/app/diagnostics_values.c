@@ -79,6 +79,11 @@ void diagnostics_battery_text(HalBattery battery, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
     if (battery.charge_disabled) {
+        if (battery.known) {
+            string_builder_append_unsigned(&builder, battery.millivolts);
+            string_builder_append(&builder, " mV");
+            string_builder_append(&builder, " · ");
+        }
         string_builder_append(&builder, i18n_text(STR_CHARGE_DISABLED));
     } else if (!battery.known) {
         string_builder_append(&builder, i18n_text(STR_ABOUT_NO_READING));

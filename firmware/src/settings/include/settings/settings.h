@@ -13,7 +13,8 @@ typedef enum NowPlayingStyle {
     NOW_PLAYING_COVER,
     NOW_PLAYING_CASSETTE,
     NOW_PLAYING_VU,
-    NOW_PLAYING_SPECTRUM
+    NOW_PLAYING_SPECTRUM,
+    NOW_PLAYING_EDGE_TO_EDGE
 } NowPlayingStyle;
 
 typedef enum GainLevel {
@@ -153,6 +154,7 @@ typedef enum ScreenTransition {
 } ScreenTransition;
 
 enum {
+    NOW_PLAYING_STYLE_COUNT = NOW_PLAYING_EDGE_TO_EDGE + 1,
     GAIN_LEVEL_COUNT = GAIN_MEDIUM + 1,
     DAC_FILTER_COUNT = DAC_FILTER_NON_OVERSAMPLING + 1,
     APPEARANCE_THEME_COUNT = APPEARANCE_CLASSIC + 1,
@@ -303,3 +305,8 @@ bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *se
 
 NowPlayingStyle settings_now_playing_style(const Settings *settings);
 void settings_set_now_playing_style(Settings *settings, NowPlayingStyle style);
+
+static inline bool settings_now_playing_uses_stage(NowPlayingStyle style)
+{
+    return style >= NOW_PLAYING_CASSETTE && style <= NOW_PLAYING_SPECTRUM;
+}

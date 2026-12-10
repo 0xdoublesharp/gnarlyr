@@ -1050,15 +1050,148 @@ static void ab_hints_fit_every_text_size_and_orientation(void)
     }
 }
 
+static void edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait(void)
+{
+    load_artwork();
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
+         orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start_passive_view();
+            default_theme_set_text_size(&playback_theme, (TextSize)size);
+            default_theme_set_orientation(&playback_theme, (Orientation)orientation);
+            settings_set_now_playing_style(&playback_settings, NOW_PLAYING_EDGE_TO_EDGE);
+            now_playing_screen_attach(&playback_view);
+            playback_view.config.covers = &artwork_cache;
+            playback_view.has_text = true;
+            strcpy(playback_view.title, "Night Transmission");
+            strcpy(playback_view.artist, "The Reviewers");
+            strcpy(playback_view.album, "Signal To Noise");
+            Canvas canvas =
+                canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
+                                                    playback_theme.metrics.screen_height});
+            playback_view.screen.draw(&playback_view, &canvas);
+            Rect art = {0, 0, HAL_DISPLAY_SHORT_SIDE, HAL_DISPLAY_SHORT_SIDE};
+            check_artwork_corners(&canvas, art);
+            if (orientation == ORIENTATION_LANDSCAPE) {
+                CHECK_EQUAL(playback_theme.colors.divider,
+                            canvas_pixel_at(&canvas, HAL_DISPLAY_SHORT_SIDE, 10));
+            } else {
+                CHECK_EQUAL(playback_theme.colors.divider,
+                            canvas_pixel_at(&canvas, 10, HAL_DISPLAY_SHORT_SIDE));
+            }
+            screen_snapshot_write(&canvas, "edge-to-edge", orientation * TEXT_SIZE_COUNT + size);
+            memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+            for (int strip_y = 0; strip_y < playback_theme.metrics.screen_height; strip_y += 37) {
+                int strip_h = strip_y + 37 <= playback_theme.metrics.screen_height
+                                  ? 37
+                                  : playback_theme.metrics.screen_height - strip_y;
+                Canvas strip =
+                    canvas_make(playback_pixels,
+                                (Rect){0, strip_y, playback_theme.metrics.screen_width, strip_h});
+                playback_view.screen.draw(&playback_view, &strip);
+                for (int y = strip_y; y < strip_y + strip_h; y++) {
+                    for (int x = 0; x < playback_theme.metrics.screen_width; x++) {
+                        CHECK_EQUAL(previous_pixels[y * playback_theme.metrics.screen_width + x],
+                                    canvas_pixel_at(&strip, x, y));
+                    }
+                }
+            }
+        }
+    }
+}
+
+static uint8_t large_cover_file[COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE +
+                                (COVER_LARGE_PIXELS + COVER_HALF_PIXELS) * 2];
+
+static bool read_large_cover(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    (void)context;
+    if (offset > sizeof large_cover_file || length > sizeof large_cover_file - offset) {
+        return false;
+    }
+    memcpy(buffer, large_cover_file + offset, length);
+    return true;
+}
+
+static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
+{
+    uint32_t key = 0x12345678u;
+    uint32_t record_at = COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE;
+    memset(large_cover_file, 0, sizeof large_cover_file);
+    memcpy(large_cover_file, "DSCV", 4);
+    large_cover_file[4] = COVERS_VERSION;
+    large_cover_file[6] = 1;
+    large_cover_file[8] = (uint8_t)(COVER_LARGE_SIZE & 0xFF);
+    large_cover_file[9] = (uint8_t)(COVER_LARGE_SIZE >> 8);
+    large_cover_file[10] = COVER_HALF_SIZE;
+    for (int b = 0; b < 4; b++) {
+        large_cover_file[COVERS_HEADER_SIZE + b] = (uint8_t)(key >> (8 * b));
+        large_cover_file[COVERS_HEADER_SIZE + 4 + b] = (uint8_t)(record_at >> (8 * b));
+    }
+    for (uint32_t y = 0; y < COVER_LARGE_SIZE; y++) {
+        for (uint32_t x = 0; x < COVER_LARGE_SIZE; x++) {
+            uint16_t color = ((x + y) & 1u) == 0 ? COLOR_RGB(255, 0, 0) : COLOR_RGB(0, 0, 255);
+            uint32_t at = record_at + (y * COVER_LARGE_SIZE + x) * 2;
+            large_cover_file[at] = (uint8_t)(color & 0xFF);
+            large_cover_file[at + 1] = (uint8_t)(color >> 8);
+        }
+    }
+    load_artwork();
+    artwork_cache.available = covers_open(
+        &artwork_cache.covers, (ByteSource){read_large_cover, NULL}, sizeof large_cover_file);
+    CHECK(artwork_cache.available);
+    CHECK_EQUAL(COVER_LARGE_SIZE, artwork_cache.covers.full_size);
+    artwork_cache.full_album = 0;
+    artwork_cache.full_record = record_at;
+    artwork_cache.full_state = COVER_LOADED;
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
+         orientation++) {
+        start_passive_view();
+        default_theme_set_orientation(&playback_theme, (Orientation)orientation);
+        settings_set_now_playing_style(&playback_settings, NOW_PLAYING_EDGE_TO_EDGE);
+        now_playing_screen_attach(&playback_view);
+        playback_view.config.covers = &artwork_cache;
+        playback_view.album_index = 0;
+        playback_view.has_text = true;
+        Canvas canvas =
+            canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
+                                                playback_theme.metrics.screen_height});
+        playback_view.screen.draw(&playback_view, &canvas);
+        CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, 100, 100));
+        CHECK_EQUAL(COLOR_RGB(0, 0, 255), canvas_pixel_at(&canvas, 101, 100));
+        CHECK_EQUAL(COLOR_RGB(0, 0, 255), canvas_pixel_at(&canvas, 100, 101));
+        CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, 101, 101));
+        CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, 221, 221));
+        memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+        for (int strip_y = 0; strip_y < playback_theme.metrics.screen_height; strip_y += 23) {
+            int strip_h = strip_y + 23 <= playback_theme.metrics.screen_height
+                              ? 23
+                              : playback_theme.metrics.screen_height - strip_y;
+            Canvas strip = canvas_make(
+                playback_pixels, (Rect){0, strip_y, playback_theme.metrics.screen_width, strip_h});
+            playback_view.screen.draw(&playback_view, &strip);
+            for (int y = strip_y; y < strip_y + strip_h; y++) {
+                for (int x = 0; x < playback_theme.metrics.screen_width; x++) {
+                    CHECK_EQUAL(previous_pixels[y * playback_theme.metrics.screen_width + x],
+                                canvas_pixel_at(&strip, x, y));
+                }
+            }
+        }
+    }
+    artwork_cache.available = false;
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_band_frame_leaves_exactly_the_pixels_of_a_full_frame),
+        TEST_CASE(cover_full_renders_native_222_detail_in_portrait_and_landscape),
         TEST_CASE(a_paused_resume_shows_its_planned_start_in_every_layout),
         TEST_CASE(now_playing_keeps_the_status_band_on_its_header_palette),
         TEST_CASE(classic_status_icons_keep_their_header_background),
         TEST_CASE(ab_hints_fit_every_text_size_and_orientation),
         TEST_CASE(artwork_stays_square_and_blends_both_axes_only_when_enlarged),
+        TEST_CASE(edge_to_edge_fills_the_cover_edge_in_landscape_and_portrait),
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),

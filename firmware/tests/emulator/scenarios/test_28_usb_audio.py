@@ -16,6 +16,7 @@ from echo_emulator.dac_hardware import (
     DAC_GAIN_REGISTER,
     DAC_LEFT_ADDRESS,
     DAC_RIGHT_ADDRESS,
+    DAC_VOLUME_A_REGISTER,
 )
 
 
@@ -31,6 +32,7 @@ OVERVIEW_ROWS_MIN_Y = 65
 MAX_OVERVIEW_ROW_BANDS = 240
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
+HIGH_GAIN_STEPS = 3
 BATTERY_CHANGED_RAW = 860
 BATTERY_POKE_POINTS = 5
 HOST_SILENT_US = 1 << 62
@@ -389,6 +391,26 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(audio.started_us, started)
         self.assert_healthy(session)
 
+    def test_usb_audio_gain_change_redraws_the_menu_volume_row_while_streaming(self):
+        session, audio, host = self.dac_session(96000)
+        machine = session.machine
+        bands = self.watch_overview(machine)
+
+        def rows_drawn(*keys):
+            for key in keys:
+                first = len(bands)
+                self.press(machine, key)
+                machine.run(until_ms=machine.milliseconds() + 120)
+            return {y for _, y, _, _ in bands[first:]}
+
+        rows_drawn(KEY_MENU, *(KEY_VOLUME_UP,) * DAC_MENU_VOLUME_ROW, KEY_PLAY)
+        volume_row = rows_drawn(KEY_VOLUME_DOWN)
+        rows_drawn(KEY_PLAY, *(KEY_VOLUME_DOWN,) * (DAC_MENU_VOLUME_ROW - DAC_MENU_GAIN_ROW))
+        self.assertTrue(volume_row)
+        self.assertLessEqual(volume_row, rows_drawn(KEY_PLAY))
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
     def test_usb_audio_battery_change_redraws_only_the_header_while_streaming(self):
         session, audio, host = self.dac_session(192000)
         machine = session.machine
@@ -605,10 +627,19 @@ class EchoImageTest(EchoImageHarness):
             machine.run(until_ms=machine.milliseconds() + 80)
         self.assertEqual(machine.run(until=lambda: not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
-        host.trigger_bus_reset(leave_endpoints_enabled=True)
-        host.enumerate()
+        reset_during_feedback = False
+
+        def reset_once():
+            nonlocal reset_during_feedback
+            if not reset_during_feedback:
+                reset_during_feedback = True
+                host.trigger_bus_reset(leave_endpoints_enabled=True)
+                host.enumerate()
+
+        machine.hook_symbol("usb_audio_sink_feedback", reset_once)
         self.assertEqual(machine.run(until=lambda: not audio.running,
                                      until_ms=machine.milliseconds() + 200), "condition met")
+        self.assertTrue(reset_during_feedback)
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 1500), "condition met")
         expected_after_reset = len(host.expected)
@@ -712,8 +743,12 @@ class EchoImageTest(EchoImageHarness):
                 max_op_gap_us[0] = max(max_op_gap_us[0], now - last_poll_us[0])
             last_poll_us[0] = now
 
+        def volume_registers():
+            return [chip.get(DAC_VOLUME_A_REGISTER) for chip in dac_bus.chips.values()]
+
         machine.hook_symbol("usb_poll", track_poll)
         machine.run(until_ms=machine.milliseconds() + 80)
+        low_volume = volume_registers()
         self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
         self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
         self.press(machine, KEY_MENU)
@@ -732,12 +767,16 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_HIGH_VALUE)
         self.assertEqual(machine.read_memory(machine.overlays[0].symbols["gain_refused"], 1)[0], 0)
         self.assertTrue(real_dmac.running)
+        self.assertEqual([value + 2 * HIGH_GAIN_STEPS for value in low_volume], volume_registers())
         self.press(machine, KEY_PLAY)
         self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
         self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
+        self.assertEqual(low_volume, volume_registers())
         self.press(machine, KEY_VOLUME_UP)
         self.press(machine, KEY_PLAY)
+        self.assertEqual(low_volume, volume_registers())
         self.press(machine, KEY_PLAY)
+        self.assertEqual(low_volume, volume_registers())
         host.setup(0x21, 1, 0x0100, 0x0200, 1, b"\x01")
         host.setup(0x21, 1, 0x0100, 0x0200, 1, b"\x00")
         self.press(machine, KEY_BACK)

@@ -14,6 +14,10 @@ enum {
     USB_PREVIEW_CONFIGURATION_LENGTH = 57,
     USB_PREVIEW_ENDPOINT = 0x82,
     USB_PREVIEW_INTERFACE = 1,
+    USB_EJECT_CONFIGURATION_LENGTH = 57,
+    USB_EJECT_ENDPOINT = 0x82,
+    USB_EJECT_INTERFACE = 1,
+    USB_EJECT_REPORT_BYTES = 4,
     USB_SERIAL_CAPACITY = 16
 };
 
@@ -64,6 +68,8 @@ typedef struct UsbDevice {
     const uint8_t *product;
     uint8_t configuration_reply[USB_PREVIEW_CONFIGURATION_LENGTH];
     UsbPreview preview;
+    bool eject_status;
+    uint8_t eject_request;
 } UsbDevice;
 
 UsbSetup usb_setup_parse(const uint8_t packet[8]);

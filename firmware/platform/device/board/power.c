@@ -31,10 +31,10 @@ CORE_COLD void board_power_hold(void)
     boot_hold = (HalPowerHold){.function = (uint8_t)gpio_function(POWER_HOLD),
                                .output = gpio_is_output(POWER_HOLD),
                                .high = gpio_output_level(POWER_HOLD)};
-    gpio_mux(POWER_HOLD, GPIO_FUNCTION_GPIO);
-    gpio_output(POWER_HOLD, true);
-    gpio_mux(POWER_KEY, GPIO_FUNCTION_GPIO);
-    gpio_input(POWER_KEY);
+    gpio_configure(POWER_HOLD, 1);
+    gpio_configure(POWER_KEY, -1);
+    gpio_configure(CHARGE_STATUS, -1);
+    charge_status_ready = true;
     register_write(GRF_PORT2_LOW_PULL, POWER_KEY_PULL_OFF);
     boot_hold.usb_power = usb_vbus_present();
     boot_hold.key_down = gpio_read(POWER_KEY);
@@ -48,7 +48,8 @@ typedef struct PowerSupply {
     uint8_t care;
     uint8_t care_saved;
     bool care_cable;
-    bool care_paused;
+    uint8_t care_supply;
+    uint16_t care_target_mv;
     uint32_t care_seen_ms;
     ChargeTracker charge;
 } PowerSupply;
@@ -60,9 +61,7 @@ __attribute__((noinline)) CORE_COLD static void usb_supply_pins_set(uint8_t flag
     PinRef pins[BOARD_POWER_PAIR_PINS];
     uint32_t count = board_power_pair(pins);
     for (uint32_t index = 0; index < count; index++) {
-        GpioPin pin = {pins[index].port, pins[index].pin};
-        gpio_mux(pin, GPIO_FUNCTION_GPIO);
-        gpio_output(pin, (flags & (1u << index)) != 0);
+        gpio_configure((GpioPin){pins[index].port, pins[index].pin}, (flags & (1u << index)) != 0);
     }
 }
 
@@ -74,26 +73,36 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
         state->care_cable && deadline_elapsed(now_ms, state->care_seen_ms, CHARGE_CABLE_HOLD_MS);
     if (cable ? (!state->care_cable || (state->on == 0 && expired)) : expired) {
         state->care_cable = cable;
-        state->care_paused = false;
+        state->care_supply = BATTERY_CARE_FULL;
+        state->care_target_mv = 0;
         state->care = state->care_saved;
     }
     if (cable) {
         state->care_seen_ms = now_ms;
+    } else if (state->care_cable && !expired && !board_debug_usb_supply_held_off()) {
+        return;
     }
-    bool charging = battery_care_charge(
-        !state->care_paused,
-        (BatteryCareReading){.usb_power = cable,
-                             .mode = state->care,
-                             .known = gauge->count >= BATTERY_RECENT_READINGS,
-                             .millivolts = (uint16_t)battery_gauge_recent_millivolts(gauge)});
+    bool known = gauge->count >= BATTERY_RECENT_READINGS;
+    uint16_t recent_mv = (uint16_t)battery_gauge_recent_millivolts(gauge);
+    if (cable && state->care == 2 && state->care_target_mv == 0 && known) {
+        state->care_target_mv =
+            battery_care_clamp_target((int32_t)recent_mv - (state->on == 7 ? 50 : 0));
+    }
+    BatteryCareSupply next =
+        battery_care_supply((BatteryCareSupply)state->care_supply,
+                            (BatteryCareReading){.usb_power = cable,
+                                                 .known = known,
+                                                 .millivolts = recent_mv,
+                                                 .target_mv = state->care_target_mv,
+                                                 .mode = state->care});
     if (cable) {
-        state->care_paused = !charging;
+        state->care_supply = (uint8_t)next;
     }
-    uint8_t flags = cable ? (uint8_t)(2u | (charging ? 1u : 0u)) : 0;
+    uint8_t flags = cable ? (uint8_t)(4u | (uint8_t)next) : 0u;
     if (state->known && state->on == flags) {
         return;
     }
-    if ((state->on & flags & 2u) != 0) {
+    if ((state->on & flags & 4u) != 0 && ((state->on | flags) & 1u) != 0) {
         charge_tracker_init(&state->charge);
         state->charge.usb_power = true;
         state->charge.usb_since_ms = now_ms;
@@ -101,7 +110,7 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
     }
     state->known = true;
     state->on = flags;
-    usb_supply_pins_set(flags);
+    usb_supply_pins_set(flags & 3u);
 }
 
 __attribute__((noinline)) CORE_COLD void board_power_usb_supply_follow(bool cable)
@@ -114,13 +123,17 @@ void hal_power_set_battery_care(uint8_t mode)
 {
     if (mode != supply.care_saved) {
         supply.care_saved = mode;
-        supply.care = mode;
+        hal_power_use_battery_care(mode);
     }
 }
 
 void hal_power_use_battery_care(uint8_t mode)
 {
-    supply.care = mode;
+    if (mode != supply.care) {
+        supply.care = mode;
+        supply.care_supply = BATTERY_CARE_FULL;
+        supply.care_target_mv = 0;
+    }
 }
 
 uint8_t hal_power_battery_care(void)
@@ -147,23 +160,13 @@ bool hal_power_take_usb_start(void)
 BatteryDisplay board_power_display;
 static uint8_t usb_last;
 
-CORE_COLD static bool charge_status_high(void)
-{
-    if (!charge_status_ready) {
-        gpio_mux(CHARGE_STATUS, GPIO_FUNCTION_GPIO);
-        gpio_input(CHARGE_STATUS);
-        charge_status_ready = true;
-    }
-    return gpio_read(CHARGE_STATUS);
-}
-
 CORE_COLD HalBattery hal_power_battery(void)
 {
     bool cable = usb_vbus_present() && !board_debug_usb_supply_held_off();
     BatteryGauge gauge = board_battery_gauge();
     uint32_t now_ms = hal_clock_milliseconds();
     usb_supply_follow(cable, &gauge, now_ms);
-    bool status_high = charge_status_high();
+    bool status_high = gpio_read(CHARGE_STATUS);
     uint32_t recent = battery_gauge_recent_millivolts(&gauge);
     ChargeState state =
         charge_tracker_update(&supply.charge, (ChargeReading){.usb_power = cable,
@@ -177,7 +180,7 @@ CORE_COLD HalBattery hal_power_battery(void)
         battery_gauge_restart(&gauge);
     }
     usb_last = source;
-    bool disabled = usb_power && supply.care_paused;
+    bool disabled = usb_power && supply.care_supply != BATTERY_CARE_FULL;
     bool charging = !disabled && state == CHARGE_CHARGING;
     if (!battery_gauge_known(&gauge)) {
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};
@@ -205,8 +208,7 @@ CORE_SEAM CORE_COLD void board_power_cut(void)
     __asm__ volatile("cpsid i" ::: "memory");
     board_start_record_power_off();
     usb_supply_pins_set(false);
-    gpio_mux(POWER_HOLD, GPIO_FUNCTION_GPIO);
-    gpio_output(POWER_HOLD, false);
+    gpio_configure(POWER_HOLD, 0);
     for (;;) {
         board_watchdog_kick();
     }

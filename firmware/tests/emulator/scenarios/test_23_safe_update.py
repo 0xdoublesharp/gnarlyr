@@ -11,6 +11,7 @@ from echo_image_harness import (
     CHUNK_SECTORS,
     GPIO_DATA,
     IDENTITY,
+    LEAVE_HOLD_MS,
     LOADER_FLAG_REGISTER,
     LOADER_FLAG_VALUE,
     MISSING_TEXT,
@@ -19,6 +20,7 @@ from echo_image_harness import (
     TRIAL_ROLLED_BACK,
     TRIAL_RUNNING,
     english,
+    lang_pack,
     struct,
     summary,
 )
@@ -182,6 +184,43 @@ class EchoImageTest(EchoImageHarness):
                       ("condition met", "reached usb_session_storage_changed"))
         self.assertEqual(machine.reached["usb_session_storage_changed"], 2)
         self.assertEqual((modes, asked), ([], []))
+        self.assert_healthy(trial)
+
+    def test_holding_back_to_confirm_a_trial_leaves_usb_disconnected(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        ejected = False
+        machine.host_stays = True
+        machine.stub_symbol("msc_finished", lambda machine: int(ejected))
+        self.host_writes(machine)
+        storage = machine.trace("usb_storage_session")
+        started = machine.trace("usb_activity_start")
+        modes = machine.trace("app_open_usb_modes")
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.assertEqual(machine.run(until=lambda: started,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        machine.run(until_ms=machine.milliseconds() + BRUSH_MS * 2)
+        catalogue = lang_pack.read_segments(lang_pack.read_catalogue())
+        strings = [entry for _, entries in catalogue for entry in entries]
+        disconnecting = strings.index("STR_USB_STATE_LEAVING")
+        warning = strings.index("STR_USB_EJECT_FIRST")
+        shown = set()
+        machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS + BRUSH_MS)
+        self.assertEqual(machine.run(until=lambda: disconnecting in shown,
+                                     until_ms=pressed + LEAVE_HOLD_MS + 500), "condition met")
+        ejected = True
+        self.assertEqual(trial.run_through_update_check(), "reached usb_session_storage_changed")
+        self.assertTrue(prove_upgrade.run_until_promoted(trial))
+        self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(newer))
+        machine.run(until_ms=machine.milliseconds() + 3000)
+        self.assertTrue(machine.vbus)
+        self.assertEqual(len(storage), 1, "A completed Hold Back must leave storage disconnected")
+        self.assertEqual(len(modes), 1)
+        self.assertNotIn(warning, shown)
         self.assert_healthy(trial)
 
     def test_a_script_sent_with_the_eject_that_confirms_a_trial_runs_before_the_player_reconnects(self):

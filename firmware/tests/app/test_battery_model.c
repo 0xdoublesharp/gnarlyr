@@ -123,6 +123,8 @@ static void the_power_menu_explains_the_state_and_requires_a_reset_choice(void)
     fake_hal_set_battery((HalBattery){.usb_power = true, .charging = true});
     CHECK(strcmp("Charging", row->value(row->context)) == 0);
     fake_hal_set_battery((HalBattery){.usb_power = true, .charge_disabled = true});
+    CHECK(strcmp("Charging off", row->value(row->context)) == 0);
+    fake_hal_set_battery((HalBattery){.usb_power = true});
     CHECK(strcmp("Running from USB", row->value(row->context)) == 0);
     ScreenAction action = row->select(row->context);
     CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);

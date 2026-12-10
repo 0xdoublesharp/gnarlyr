@@ -33,6 +33,7 @@ typedef struct Equalizer {
     EqualizerSection sections[EQUALIZER_SECTIONS];
     EqualizerHistory history[EQUALIZER_CHANNELS][EQUALIZER_SECTIONS];
     int section_count;
+    uint16_t pre_gain;
 } Equalizer;
 
 typedef struct EqualizerChange {

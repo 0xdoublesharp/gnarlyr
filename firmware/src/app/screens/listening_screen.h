@@ -48,6 +48,7 @@ typedef struct ListeningScreen {
 } ListeningScreen;
 
 Screen *listening_screen_init(ListeningScreen *screen, ListeningScreenConfig config);
+void listening_screen_cancel_export(const ListeningScreen *screen);
 void listening_screen_format_time(char *text, size_t capacity, uint64_t millis);
 void listening_screen_draw_status(const Theme *theme, Canvas *canvas, Rect area,
                                   ExportStatus status);

@@ -79,6 +79,7 @@ CORE_COLD static void drive_backlight(bool level)
 
 CORE_COLD static void start_pwm(void)
 {
+    hal_system_coast(false);
     cru_gate(PWM_GATE, true);
     cru_reset(PWM_RESET, true);
     uint32_t start = hal_clock_milliseconds();
@@ -120,6 +121,11 @@ CORE_COLD static void apply_backlight(void)
     } else {
         run_pwm(pwm);
     }
+}
+
+bool board_backlight_pwm_running(void)
+{
+    return pwm_running;
 }
 
 bool board_display_lit(void)

@@ -62,6 +62,18 @@ target_link_libraries(echo_library_scan
 )
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
+        block_cache.c
+        covers.c
+        favorites.c
+        library.c
+        library_browse.c
+        library_content.c
+        library_gain.c
+        spoken_path.c
+        TARGET_DIRECTORY echo_library
+        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
+    )
+    set_source_files_properties(
         builder_store.c
         scan_tag_cache.c
         TARGET_DIRECTORY echo_library_scan
@@ -70,8 +82,10 @@ if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
         cover_build.c
         cue_sheet.c
+        library_builder_albums.c
         library_builder_encode.c
         library_builder_paths.c
+        library_builder_rank.c
         library_scan.c
         library_scan_chapters.c
         library_scan_cue.c

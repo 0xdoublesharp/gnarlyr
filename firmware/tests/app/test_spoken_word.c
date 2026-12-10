@@ -11,6 +11,7 @@
 
 enum {
     SEED = 11,
+    EARLY_MS = 60000,
     MIDWAY_MS = 123000,
     NEAR_END_MS = SPOKEN_EPISODE_MS - 5000
 };
@@ -30,6 +31,7 @@ static bool path_is(const char *actual, const char *expected)
 static void start(void)
 {
     fake_hal_reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_reserve(SPOKEN_STORE_PATH, BOOKMARKS_FILE_CAPACITY));
     player_init(&player, library);
     spoken_store_load(&store, library);
     player_set_resume(&player, spoken_store_resume(&store));
@@ -179,6 +181,60 @@ static void a_finished_episode_is_marked_played(void)
     Bookmark found;
     CHECK(spoken_store_track(&store, spoken_library_track(library, SPOKEN_EPISODE_A_PATH), &found));
     CHECK(bookmark_finished(found));
+}
+
+static void end_of_track(uint32_t now_ms)
+{
+    fake_hal_audio_finish_track();
+    player_update(&player, now_ms);
+    follow(now_ms);
+}
+
+static void an_episode_that_follows_by_itself_carries_on_at_its_saved_place(void)
+{
+    start();
+    play(SPOKEN_EPISODE_B_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS);
+    play(SPOKEN_EPISODE_A_PATH, true);
+    follow(SPOKEN_PUT_INTERVAL_MS + 1000);
+    end_of_track(SPOKEN_PUT_INTERVAL_MS + 2000);
+    CHECK(path_is(fake_hal_audio_playing_path(), SPOKEN_EPISODE_B_PATH));
+    CHECK_EQUAL(MIDWAY_MS, player_status(&player).position_ms);
+    Bookmark found;
+    CHECK(spoken_store_track(&store, spoken_library_track(library, SPOKEN_EPISODE_B_PATH), &found));
+    CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
+static void an_episode_left_just_after_a_jump_carries_on_from_the_jump(void)
+{
+    start();
+    play(SPOKEN_EPISODE_B_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(EARLY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS + 1000);
+    play(SPOKEN_EPISODE_A_PATH, true);
+    follow(SPOKEN_PUT_INTERVAL_MS + 2000);
+    end_of_track(SPOKEN_PUT_INTERVAL_MS + 3000);
+    CHECK(path_is(fake_hal_audio_playing_path(), SPOKEN_EPISODE_B_PATH));
+    CHECK_EQUAL(MIDWAY_MS, player_status(&player).position_ms);
+}
+
+static void the_chapter_after_a_chapter_heard_again_starts_at_its_beginning(void)
+{
+    start();
+    play(SPOKEN_CHAPTER_TWO_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(SPOKEN_PUT_INTERVAL_MS);
+    play(SPOKEN_CHAPTER_ONE_PATH, true);
+    follow(SPOKEN_PUT_INTERVAL_MS + 1000);
+    end_of_track(SPOKEN_PUT_INTERVAL_MS + 2000);
+    CHECK(path_is(fake_hal_audio_playing_path(), SPOKEN_CHAPTER_TWO_PATH));
+    CHECK_EQUAL(0, player_status(&player).position_ms);
 }
 
 static void a_played_episode_starts_from_the_top(void)
@@ -794,6 +850,27 @@ static void an_unread_bookmark_store_never_rewrites_the_file(void)
     CHECK(fake_hal_file_bytes(SPOKEN_STORE_PATH, &size) == NULL);
 }
 
+static void bookmarks_that_cannot_be_read_stay_on_the_card(void)
+{
+    start();
+    play(SPOKEN_CHAPTER_TWO_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    player_toggle_pause(&player);
+    follow(1000);
+    fake_hal_fail_file_reads(SPOKEN_STORE_PATH);
+    spoken_store_load(&store, library);
+    fake_hal_fail_file_reads(NULL);
+    play(SPOKEN_EPISODE_A_PATH, true);
+    follow(2000);
+    follow(2000 + SPOKEN_SAVE_INTERVAL_MS);
+    spoken_store_load(&store, library);
+    Bookmark found;
+    CHECK(
+        spoken_store_track(&store, spoken_library_track(library, SPOKEN_CHAPTER_TWO_PATH), &found));
+    CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
 static void invalid_and_nonspoken_tracks_never_start_following(void)
 {
     start();
@@ -810,7 +887,7 @@ static void invalid_and_nonspoken_tracks_never_start_following(void)
     CHECK(!spoken_store_track(&store, UINT16_MAX, &bookmark));
     CHECK(!spoken_store_book(&store, UINT16_MAX, &bookmark));
     PlayerResume resume = spoken_store_resume(&store);
-    CHECK_EQUAL(0, resume.position_for(resume.context, UINT16_MAX));
+    CHECK_EQUAL(0, resume.position_for(resume.context, UINT16_MAX, UINT16_MAX));
 }
 
 static void a_saved_track_key_finds_its_chapter_after_the_number_changes(void)
@@ -890,6 +967,7 @@ int main(void)
         TEST_CASE(malformed_short_bookmark_files_start_empty),
         TEST_CASE(periodic_and_explicit_flushes_write_active_progress),
         TEST_CASE(an_unread_bookmark_store_never_rewrites_the_file),
+        TEST_CASE(bookmarks_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(invalid_and_nonspoken_tracks_never_start_following),
         TEST_CASE(a_saved_track_key_finds_its_chapter_after_the_number_changes),
         TEST_CASE(descriptions_handle_invalid_zero_and_finished_rows),
@@ -902,6 +980,9 @@ int main(void)
         TEST_CASE(a_chapter_resumes_where_it_stopped),
         TEST_CASE(the_bookmark_is_saved_to_the_card),
         TEST_CASE(a_finished_episode_is_marked_played),
+        TEST_CASE(an_episode_that_follows_by_itself_carries_on_at_its_saved_place),
+        TEST_CASE(an_episode_left_just_after_a_jump_carries_on_from_the_jump),
+        TEST_CASE(the_chapter_after_a_chapter_heard_again_starts_at_its_beginning),
         TEST_CASE(a_played_episode_starts_from_the_top),
         TEST_CASE(the_music_lists_leave_out_spoken_word),
         TEST_CASE(the_audiobook_shelf_lists_books),

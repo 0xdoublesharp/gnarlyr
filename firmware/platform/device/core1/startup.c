@@ -190,6 +190,7 @@ void core1_serve(Core1Stream *stream)
 {
     stream->region.request_clock = core1_request_clock;
     stream->region.hurry_clock = hurry_clock;
+    stream->region.wait_input = core1_idle;
     for (;;) {
         (void)follow_pll();
         if (core1_stream_step(stream)) {

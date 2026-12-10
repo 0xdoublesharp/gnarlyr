@@ -6,6 +6,7 @@
 #include "hal/clock.h"
 
 static EqualizerPresets presets;
+static bool browser_fresh;
 
 static int active_slot(const EqualizerUi *ui)
 {
@@ -191,6 +192,12 @@ static void enter_browser(void *context, uint32_t now_ms)
 {
     EqualizerBrowser *browser = context;
     EqualizerUi *ui = (EqualizerUi *)((char *)browser - offsetof(EqualizerUi, browser));
+    if (browser_fresh) {
+        browser_fresh = false;
+        browser->choice.now_ms = now_ms;
+        list_view_select(&browser->choice.list, browser->choice.list.selected, now_ms);
+        return;
+    }
     parametric_store_read(&ui->store->parametric, NULL);
     ui->presets->parametric = &ui->store->parametric;
     equalizer_presets_read_slots(ui->presets);
@@ -226,6 +233,7 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
         .store = store, .player = player, .toast = toast, .theme = theme, .presets = &presets};
     ui->presets->parametric = &store->parametric;
     parametric_store_read(&store->parametric, &store->settings.parametric);
+    equalizer_presets_read_slots(ui->presets);
     equalizer_presets_scan(ui->presets);
     ChoiceConfig choice = {.title = i18n_text(STR_EQUALIZER),
                            .options = ui->presets->options,
@@ -261,10 +269,12 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
     ui->enter_parametric = screen->enter;
     screen->enter = enter_parametric;
     equalizer_ui_cancel(ui);
+    browser_fresh = true;
 }
 
 void equalizer_ui_reload(EqualizerUi *ui)
 {
+    browser_fresh = false;
     parametric_store_read(&ui->store->parametric, NULL);
     ui->presets->parametric = &ui->store->parametric;
     equalizer_presets_scan(ui->presets);

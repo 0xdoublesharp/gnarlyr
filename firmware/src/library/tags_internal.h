@@ -33,6 +33,7 @@ typedef struct TagReader {
     bool opus;
     bool comment_pictures;
     bool skip_pictures;
+    uint8_t picture_rank;
     uint32_t comment_page;
     const TagUnsync *unsync;
 } TagReader;

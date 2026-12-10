@@ -15,6 +15,7 @@ This is the adopted design for Gnarlyr's screens. New and changed screens follow
   - **Three-line rows.** Wrapped rows stop at two lines, so a portrait label that needs three (P04 in German) is cut with an ellipsis. A row whose value drops under its label keeps the label on one line.
   - **Menu in pickers and Hold Back on confirmations.** The [button table](#button-behaviour-by-context) records the proposed behavior for these controls.
 - Beta.6 ([issue #51](https://github.com/0xdoublesharp/gnarlyr/issues/51)): the scrollbar gained a full-height track behind the thumb, so a list that continues shows it at every text size and in both orientations. The sheets show the earlier thumb-only bar. See [Scrollbar](#rows-and-focus).
+- RC.2 ([issue #112](https://github.com/0xdoublesharp/gnarlyr/issues/112)): Home shows menu overflow with the scrollbar, leaving the artwork panel for the cover and its caption.
 
 ![Interaction system sheet](design/S00-system.png)
 

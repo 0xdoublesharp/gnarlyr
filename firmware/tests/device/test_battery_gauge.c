@@ -426,6 +426,46 @@ static void a_charging_cell_below_the_rail_threshold_is_never_full(void)
     }
 }
 
+static void a_start_on_the_charger_after_the_charge_finished_is_full_after_the_idle_hold(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    for (uint32_t now_ms = 0; now_ms < CHARGE_IDLE_MS + CHARGE_FULL_HOLD_MS; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, true, 4555));
+    }
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, CHARGE_IDLE_MS + CHARGE_FULL_HOLD_MS, true, 4555));
+}
+
+static void a_pin_that_read_low_once_on_a_high_rail_is_never_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, true, 4555);
+    charge_at(&tracker, 60000, false, 4555);
+    for (uint32_t now_ms = 61000; now_ms <= 3600000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, true, 4555));
+    }
+}
+
+static void a_cell_seen_below_4100_mv_before_the_rail_rose_is_never_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, true, 3800);
+    for (uint32_t now_ms = 1000; now_ms <= 3600000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, true, 4555));
+    }
+}
+
+static void a_start_on_the_charger_without_readings_is_never_full(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    for (uint32_t now_ms = 0; now_ms <= 600000; now_ms += 1000) {
+        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, now_ms, true, 0));
+    }
+}
+
 static void on_usb_power_the_shown_percent_rises_one_point_at_a_time_behind_the_reading(void)
 {
     BatteryDisplay display;
@@ -624,33 +664,52 @@ static void a_high_pin_after_the_plateau_is_full(void)
 
 static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis(void)
 {
-    BatteryCareReading reading = {.usb_power = true, .mode = 2};
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_USB_MIN_MV, battery_care_clamp_target(3500));
+    CHECK_EQUAL(3900, battery_care_clamp_target(3900));
+    CHECK_EQUAL(BATTERY_CARE_USB_MAX_MV, battery_care_clamp_target(4200));
+
+    BatteryCareReading reading = {.usb_power = true, .mode = 2, .target_mv = 3900};
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.known = true;
-    reading.millivolts = 3500;
-    CHECK(battery_care_charge(false, reading));
-    reading.millivolts = 3700;
-    CHECK(battery_care_charge(true, reading));
-    CHECK(!battery_care_charge(false, reading));
     reading.millivolts = 3900;
-    CHECK(!battery_care_charge(true, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = 3870;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    reading.millivolts = 3869;
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3929;
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    reading.millivolts = 3930;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_SLOW, reading));
     reading.millivolts = 3599;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3659;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = 3660;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+
     reading.mode = 3;
     reading.millivolts = 3949;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3849;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_SLOW, reading));
     reading.millivolts = 3950;
-    CHECK(battery_care_charge(true, reading));
-    CHECK(!battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.millivolts = 4050;
-    CHECK(!battery_care_charge(true, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_SLOW, reading));
+
     reading.mode = 0;
     reading.millivolts = 4800;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.mode = 1;
-    CHECK(battery_care_charge(false, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.usb_power = false;
-    CHECK(!battery_care_charge(true, reading));
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
 }
 
 static void discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch(void)
@@ -750,6 +809,10 @@ int main(void)
         TEST_CASE(a_rail_already_high_when_a_half_charged_cell_is_plugged_in_is_not_full),
         TEST_CASE(a_rail_jump_after_the_cell_reached_4100_mv_is_full),
         TEST_CASE(a_rail_that_never_dropped_to_the_cell_since_the_restart_is_not_full),
+        TEST_CASE(a_start_on_the_charger_after_the_charge_finished_is_full_after_the_idle_hold),
+        TEST_CASE(a_pin_that_read_low_once_on_a_high_rail_is_never_full),
+        TEST_CASE(a_cell_seen_below_4100_mv_before_the_rail_rose_is_never_full),
+        TEST_CASE(a_start_on_the_charger_without_readings_is_never_full),
         TEST_CASE(on_usb_power_the_shown_percent_rises_one_point_at_a_time_behind_the_reading),
         TEST_CASE(on_usb_power_a_one_point_wobble_does_not_creep_upward),
         TEST_CASE(on_battery_a_rise_of_one_or_two_points_keeps_the_shown_percent),

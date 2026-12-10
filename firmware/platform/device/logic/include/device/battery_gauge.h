@@ -21,6 +21,7 @@ enum {
     CHARGE_FULL_CELL_MILLIVOLTS = 4100,
     CHARGE_PLATEAU_BAND_MILLIVOLTS = 6,
     CHARGE_PLATEAU_MS = 120000,
+    CHARGE_IDLE_MS = 120000,
     CHARGE_TOPPING_STEP_MS = 80000,
     BATTERY_FULL_STEP_MS = 3000
 };
@@ -87,11 +88,29 @@ static inline bool battery_shown_charging(ChargeState state, uint8_t percent, bo
            (state == CHARGE_CHARGING || (state == CHARGE_FULL && percent < BATTERY_FULL_PERCENT));
 }
 
+enum {
+    BATTERY_CARE_USB_RESCUE_MV = 3600,
+    BATTERY_CARE_USB_MIN_MV = 3660,
+    BATTERY_CARE_USB_MAX_MV = 4120,
+    BATTERY_CARE_HOLD_HALF_BAND_MV = 30,
+    BATTERY_CARE_80_RESCUE_MV = 3850,
+    BATTERY_CARE_80_LOW_MV = 3950,
+    BATTERY_CARE_80_HIGH_MV = 4050
+};
+
+typedef enum BatteryCareSupply {
+    BATTERY_CARE_OFF = 0,
+    BATTERY_CARE_SLOW = 2,
+    BATTERY_CARE_FULL = 3
+} BatteryCareSupply;
+
 typedef struct BatteryCareReading {
     bool usb_power;
     bool known;
     uint16_t millivolts;
+    uint16_t target_mv;
     uint8_t mode;
 } BatteryCareReading;
 
-bool battery_care_charge(bool charging, BatteryCareReading reading);
+uint16_t battery_care_clamp_target(int32_t millivolts);
+BatteryCareSupply battery_care_supply(BatteryCareSupply current, BatteryCareReading reading);
