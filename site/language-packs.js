@@ -277,14 +277,14 @@
   const ready = byId("pack-ready");
   const download = byId("download-pack");
   const extraFontHelp = "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
-  // Official pack hashes for v1.0.0-beta.6, v1.0.0-rc.2, and v1.0.0-rc.3.
+  // Official pack hashes for v1.0.0-beta.6, v1.0.0-rc.2, v1.0.0-rc.3, and v1.0.0.
   const officialPacks = new Map([
-    ["de", ["6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8", "8422c458beb64daaeeb9da37f6a0b72c055fe21c82937a868ff729068dde512d"]],
-    ["es", ["ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e", "f81b54b28f6a482134aab2e23db4b3ff7a0fcd0cd6ceb6747f0ee47442ad8ba1"]],
-    ["fr", ["4409aaa758ba7c7a295df39a1c83375a7c6c497cde97cbad73f474ccd63a58b1", "f8dece7ffcfaf00d96ed7ab82f5ff48207a9d9ce0fd8547d30d89ef15cd0c584"]],
-    ["ja", ["50f63fd21429a49f5011d1d4fa63f5cc302d104a8b259af377290fde16ba52ef", "7b82b68873c1b13761eb8132ad69684a30c38084b39bed292f65927e5b6c0edb"]],
-    ["pt", ["e09ca3bb200c8a4848363138d0a8fb6478490886893f534d3793a0645e3d53ca", "72bcca5745d12dfad70ac07efdd12f73cafeacb70275cabf5d7ec7ff2754f23f"]],
-    ["zh", ["98ec6b6ddf5b6b19ff74db96833aecf70959b08b293f2a55aa326fbf393d95ee", "c22c97fe317dfc8c0ddf60af0fe6717d549aae34809c1f5af4ee0c41ad1faae8"]],
+    ["de", ["6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8", "8422c458beb64daaeeb9da37f6a0b72c055fe21c82937a868ff729068dde512d", "f9085b64d8df509ad25535fb188398cff92381d40f68f2d31864be9d2d67f779"]],
+    ["es", ["ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e", "f81b54b28f6a482134aab2e23db4b3ff7a0fcd0cd6ceb6747f0ee47442ad8ba1", "8a6ef0bd100f548a7a5131a2e0b6d91f95d8be37be077d140c45bbe238da2948"]],
+    ["fr", ["4409aaa758ba7c7a295df39a1c83375a7c6c497cde97cbad73f474ccd63a58b1", "f8dece7ffcfaf00d96ed7ab82f5ff48207a9d9ce0fd8547d30d89ef15cd0c584", "8278548fd4795c5fffa196334bd4ba379caaaa47aec6f70bb638518620bdb4d2"]],
+    ["ja", ["50f63fd21429a49f5011d1d4fa63f5cc302d104a8b259af377290fde16ba52ef", "7b82b68873c1b13761eb8132ad69684a30c38084b39bed292f65927e5b6c0edb", "b4de4e0b106a52de3a4dded629030085059e0cffb5fc03ca1186e3223fd087eb"]],
+    ["pt", ["e09ca3bb200c8a4848363138d0a8fb6478490886893f534d3793a0645e3d53ca", "72bcca5745d12dfad70ac07efdd12f73cafeacb70275cabf5d7ec7ff2754f23f", "fb9945597becf58752790021879e0354d92717e291920ad98445a0cc70e8dce7"]],
+    ["zh", ["98ec6b6ddf5b6b19ff74db96833aecf70959b08b293f2a55aa326fbf393d95ee", "c22c97fe317dfc8c0ddf60af0fe6717d549aae34809c1f5af4ee0c41ad1faae8", "d3eddeba0e324baee8c533c51e5d512667156cd57d25a0f8dd134c0f7d0b925e"]],
   ]);
   let pending = null;
   let imported = null;
