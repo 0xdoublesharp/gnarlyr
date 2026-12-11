@@ -687,6 +687,7 @@ static void start_charging(void)
     }
     power_policy_cancel_sleep_timer(&app.power);
     player_release_output(&app.player);
+    hal_audio_release();
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
     app.charging = true;
@@ -2090,7 +2091,8 @@ static void continue_covers(uint32_t now_ms)
                   (app.player.state == PLAYER_PAUSED &&
                    deadline_elapsed(now_ms, app.player.paused_since_ms, COVERS_PAUSED_MS));
     if (!app.covers_pending || !idle || !rested || debug_runner_active() || hal_input_waiting() ||
-        hal_system_usb_connect_pending()) {
+        hal_system_usb_connect_pending() ||
+        ((app.charging || app.power.standby_active) && !hal_power_cable())) {
         return;
     }
     (void)run_covers_pass(app.covers_album, NULL);
@@ -2637,7 +2639,9 @@ CORE_SEAM void app_step(void)
         dispatch_key_events(now_ms);
     }
     if (app.power.standby_active) {
-        continue_covers(now_ms);
+        if (app.usb_power) {
+            continue_covers(now_ms);
+        }
         update_power(now_ms);
         return;
     }
@@ -2741,6 +2745,9 @@ static bool playback_view_rests(void)
 {
     const Screen *screen = top_screen();
     const AppScreens *screens = &app.screens;
+    if (app.player.state != PLAYER_PLAYING) {
+        return app.player.state == PLAYER_PAUSED && screen == &screens->now_playing.screen;
+    }
     const SettingsScreens *settings = &screens->modules.settings.settings;
     return (uintptr_t)screen - (uintptr_t)&screens->browse < sizeof screens->browse ||
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
@@ -2766,8 +2773,7 @@ static void render_when_due(uint32_t now_ms, uint32_t started_us)
     app.render_wanted |= change != VIEW_STILL || stepped;
     if (!urgent && !app.render_wanted &&
         (!frame_pacer_due(&app.pacer, now_ms, false) ||
-         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
-          app.player.state == PLAYER_PLAYING && playback_view_rests()))) {
+         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES && playback_view_rests()))) {
         return;
     }
     app.render_urgent = false;
