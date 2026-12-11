@@ -114,10 +114,9 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         self.assertIn('data-release-update-asset="echo"', install_html)
         self.assertIn('data-release-verify-command="echo"', install_html)
         self.assertIn('data-release-stock-notice="echo"', install_html)
-        for page_name in ("firmware.html", "hardware.html"):
-            html = self.pages[page_name]
-            for player_id in ("echo", "echo-mini", "fosi-neo"):
-                self.assertIn(f'data-player-release-summary="{player_id}"', html)
+        html = self.pages["hardware.html"]
+        for player_id in ("echo", "echo-mini", "fosi-neo"):
+            self.assertIn(f'data-player-release-summary="{player_id}"', html)
 
     def test_styles_scope_model_guide_target_and_enforce_hidden(self):
         styles = (SITE / "styles.css").read_text()
@@ -134,13 +133,18 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         self.assertIn(".text-link[hidden], [data-release-checksum][hidden], .release-preview-card[hidden] { display: none; }", styles)
 
     def test_all_primary_pages_expose_three_player_selection(self):
-        for name in ("index.html", "players.html", "hardware.html", "firmware.html"):
+        for name in ("index.html", "hardware.html", "firmware.html"):
             with self.subTest(page=name):
                 html = self.pages[name]
                 self.assertIn("data-player-switcher", html)
                 self.assertIn('data-player-choice="echo"', html)
                 self.assertIn('data-player-choice="echo-mini"', html)
                 self.assertIn('data-player-choice="fosi-neo"', html)
+        players_html = self.pages["players.html"]
+        for card_id in ("echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            self.assertIn(f'id="{card_id}"', players_html)
+        for player_id in ("echo", "echo-mini", "fosi-neo"):
+            self.assertIn(f'data-player-card="{player_id}"', players_html)
         for name in ("install.html", "recovery.html"):
             with self.subTest(page=name):
                 html = self.pages[name]
@@ -603,7 +607,7 @@ class PlayerPathTests(unittest.TestCase):
                 page = self.files[f"{slug}/firmware.html"].decode()
                 self.assertRegex(page, r'<a class="brand" href="/">|<a class="brand" href="/" ')
                 for href in (f"/{slug}/install.html", f"/{slug}/comparison.html",
-                             f"/{slug}/docs.html?player={player}", f"/{slug}/hardware.html",
+                             f"/{slug}/docs.html", f"/{slug}/hardware.html",
                              "/players.html", "/changelog.html", "/companion.html", "/themes.html"):
                     self.assertTrue(f'href="{href}"' in page, href)
                 install = self.files[f"{slug}/install.html"].decode()

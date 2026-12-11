@@ -260,6 +260,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertEqual(doc.source.count("Other languages open the translated homepage."), 1)
 
     def test_generated_navigation_assets_and_fragments_resolve(self):
+        published_files = publisher.add_player_paths(dict(self.files))
         ids = {path: {n["attrs"]["id"] for n in doc.nodes if "id" in n["attrs"]} for path, doc in self.pages.items()}
         for name, doc in self.pages.items():
             page_ids = [n["attrs"]["id"] for n in doc.nodes if "id" in n["attrs"]]
@@ -276,7 +277,7 @@ class PublishedLanguageTests(unittest.TestCase):
                         path = unquote(url.path.lstrip("/"))
                         if url.path.endswith("/"):
                             path += "index.html"
-                    self.assertIn(path, self.files, (name, value))
+                    self.assertIn(path, published_files, (name, value))
                     if url.fragment and path in ids:
                         self.assertIn(unquote(url.fragment), ids[path], (name, value))
 

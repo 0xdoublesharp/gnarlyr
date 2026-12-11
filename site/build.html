@@ -38,96 +38,75 @@
 </header>
 <main id="main">
 <div class="page-intro wrap"><p class="eyebrow">Source builds · command-line tools</p><h1 class="page-title">Build Gnarlyr from source</h1><p>Most owners should use the <a href="install.html">Install guide</a> or <a href="companion.html">Companion</a>. This page covers source builds and command-line tools.</p></div>
-<div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#build">Build Gnarlyr from source</a></li>
-<li><a href="#echo-mini-512">ECHO MINI 512 MB build</a></li>
-<li><a href="#preview-targets">ECHO MINI 8 GB and DAP Neo builds</a></li>
+<div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#build">Build for any player</a></li>
+<li><a href="#echo-mini-emulator">Preview &amp; test in the emulator</a></li>
 <li><a href="#checks">Regenerate assets &amp; check sizes</a></li>
 <li><a href="#developer">Developer USB tools</a></li>
 <li><a href="#codecs">How files are checked</a></li>
 <li><a href="#usb-audio">USB DAC formats</a></li>
 <li><a href="#playback-processing">Speed &amp; A–B repeat</a></li>
-<li><a href="#computer-library">Build a music library on your computer</a></li>
+<li><a href="#computer-library">Build a library on your computer</a></li>
 <li><a href="#processing">ReplayGain &amp; extra formats</a></li>
-<li><a href="#theme-tools">Build a custom theme pack</a></li>
+<li><a href="#theme-tools">Theme packs</a></li>
 <li><a href="#clock">Set time over USB</a></li>
-<li><a href="#usb">How USB updates work</a></li>
+<li><a href="#usb">USB updates</a></li>
 <li><a href="#saved-state-tools">Back up settings from CLI</a></li>
 <li><a href="#stock-copy">macOS first-install helper</a></li>
 <li><a href="#device-efficiency">Performance &amp; power</a></li>
-<li><a href="#trial-updates">Safe trial updates</a></li>
+<li><a href="#trial-updates">Trial updates</a></li>
 <li><a href="#migration">Migrate older custom builds</a></li>
 <li><a href="#recovery-tools">Build the recovery tool</a></li>
 </ol></nav><div>
 <section class="doc-section" id="build" aria-labelledby="build-title">
-<h2 id="build-title">Build Gnarlyr from source</h2>
-<p class="intro">Clone the <a href="https://github.com/0xdoublesharp/gnarlyr">Gnarlyr repository on GitHub</a>, then run these commands on macOS from the top folder of your checkout to compile a release firmware image.</p>
-<ul class="detail-list">
-<li><strong>Python 3.14:</strong> used to run the build helper scripts and install the packages in <code>firmware/tools/requirements.txt</code>.</li>
-<li><strong>CMake and the Arm GNU cross-compiler:</strong> compiles C code for the ECHO’s ARM processor. Add the toolchain’s <code>bin</code> folder to your <code>PATH</code>. See the <a href="https://github.com/0xdoublesharp/gnarlyr#building-the-firmware">source README</a> for the toolchain download.</li>
-</ul>
+<h2 id="build-title">Build for any player</h2>
+<p class="intro">Clone the <a href="https://github.com/0xdoublesharp/gnarlyr">Gnarlyr repository</a>, pick your player’s preset, and build on macOS from the top of the checkout. You need Python 3.14, CMake, and the Arm GNU toolchain’s <code>bin</code> folder on your <code>PATH</code> (<a href="https://github.com/0xdoublesharp/gnarlyr#building-the-firmware">toolchain download</a>). ECHO MINI 8 GB and DAP Neo presets need a checkout that includes those board profiles.</p>
+<table class="data-table">
+<caption>Board presets · update images land in <code>firmware/build/&lt;preset&gt;/</code>; first-install files ship with releases</caption>
+<thead><tr><th scope="col">Player</th><th scope="col">Build preset</th><th scope="col">Update image</th><th scope="col">First-install file</th><th scope="col">Emulator preset</th></tr></thead>
+<tbody>
+<tr><th scope="row">Snowsky ECHO</th><td><code>release</code></td><td><code>GNARLYR.IMG</code></td><td><code>ECHOECHO.img</code></td><td><code>dev</code></td></tr>
+<tr id="echo-mini-512"><th scope="row">ECHO MINI 512 MB</th><td><code>mini-512-device</code></td><td><code>GNRM512.IMG</code></td><td><code>MINIV898.IMG</code></td><td><code>mini-512-dev</code></td></tr>
+</tbody>
+<tbody id="preview-targets">
+<tr><th scope="row">ECHO MINI 8 GB</th><td><code>mini-8gb-device</code></td><td><code>GNRM8GB.IMG</code></td><td><a href="install.html#echo-mini-8gb">See install guide</a></td><td><code>mini-512-dev</code></td></tr>
+<tr><th scope="row">Fosi Audio DAP Neo</th><td><code>fosi-neo-device</code></td><td><code>GNRNEO.IMG</code></td><td><code>DP3_V898.IMG</code></td><td><code>fosi-neo-dev</code></td></tr>
+</tbody>
+</table>
 <div class="command" role="group" aria-labelledby="build-commands-title"><div class="command-header">
-<h3 id="build-commands-title">1. Set up Python and compile the release image</h3><button class="copy-button" type="button" data-copy="build-commands" aria-label="Copy build commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
-<pre><code id="build-commands"><span class="cmd">python3.14 -m venv .local/venv</span><span class="cmd">. .local/venv/bin/activate</span><span class="cmd">python -m pip install -r firmware/tools/requirements.txt</span><span class="cmd">cmake -S firmware --preset release -DPython3_EXECUTABLE=&quot;$VIRTUAL_ENV/bin/python&quot;</span><span class="cmd">cmake --build firmware/build/release --parallel 4</span></code></pre>
+<h3 id="build-commands-title">Set up Python, build, and fingerprint the image</h3><button class="copy-button" type="button" data-copy="build-commands" aria-label="Copy build commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
+<pre><code id="build-commands"><span class="cmd">python3.14 -m venv .local/venv</span><span class="cmd">. .local/venv/bin/activate</span><span class="cmd">python -m pip install -r firmware/tools/requirements.txt</span><span class="cmd">preset=release image=GNARLYR.IMG</span><span class="cmd">cmake -S firmware --preset &quot;$preset&quot; -DPython3_EXECUTABLE=&quot;$VIRTUAL_ENV/bin/python&quot;</span><span class="cmd">cmake --build &quot;firmware/build/$preset&quot; --parallel 4</span><span class="cmd">shasum -a 256 &quot;firmware/build/$preset/$image&quot;</span></code></pre>
 <p class="copy-status" id="build-commands-status" role="status" aria-live="polite"></p></div>
 <ul class="arg-list">
-<li><code>python3.14 -m venv .local/venv</code> and <code>. .local/venv/bin/activate</code> create and activate an isolated Python environment inside <code>.local/venv</code> so packages do not touch your system Python.</li>
-<li><code>pip install -r firmware/tools/requirements.txt</code> installs the image, font, and packaging libraries needed during the build.</li>
-<li><code>cmake -S firmware --preset release</code> configures a release firmware build from the <code>firmware</code> folder using that Python environment.</li>
-<li><code>cmake --build firmware/build/release --parallel 4</code> compiles the firmware across 4 CPU cores and writes <code>firmware/build/release/GNARLYR.IMG</code>.</li>
+<li><code>preset=… image=…</code>: swap in your row from the table.</li>
+<li><code>.local/venv</code> keeps the build’s image, font, and packaging libraries out of your system Python.</li>
+<li><code>shasum -a 256</code> fingerprints the image. Check it again after copying to the player to confirm a byte-for-byte match.</li>
 </ul>
-<div class="command" role="group" aria-labelledby="hash-command-title"><div class="command-header">
-<h3 id="hash-command-title">2. Record the image’s SHA-256 fingerprint</h3><button class="copy-button" type="button" data-copy="hash-command" aria-label="Copy image checksum command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
-<pre><code id="hash-command"><span class="cmd">shasum -a 256 firmware/<wbr>build/<wbr>release/<wbr>GNARLYR.IMG</span></code></pre>
-<p class="copy-status" id="hash-command-status" role="status" aria-live="polite"></p></div>
-<p>SHA-256 creates a unique fingerprint of <code>GNARLYR.IMG</code>. After copying the file to your ECHO, check its SHA-256 again to confirm the copy matches byte for byte.</p>
-</section>
-<section class="doc-section" id="echo-mini-512" aria-labelledby="echo-mini-512-title">
-<h2 id="echo-mini-512-title">Build for ECHO MINI 512 MB</h2>
-<p class="intro">The 512 MB ECHO MINI target uses SD NAND storage and a 320 × 170 display. From a checkout that includes the <code>mini-512</code> board profile, use the <a href="#build">same build prerequisites</a>.</p>
-<div class="command" role="group" aria-labelledby="mini-build-commands-title"><div class="command-header">
-<h3 id="mini-build-commands-title">Build and preview the Mini image</h3><button class="copy-button" type="button" data-copy="mini-build-commands" aria-label="Copy Mini build and simulator commands"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div>
-<pre><code id="mini-build-commands"><span class="cmd">python3 tools/<wbr>firmware.py build --preset mini-512-device</span><span class="cmd">python3 tools/<wbr>firmware.py sim --preset mini-512-dev --card &quot;/path/to/music&quot;</span></code></pre>
-<p class="copy-status" id="mini-build-commands-status" role="status" aria-live="polite"></p></div>
-<p>The build writes <code>firmware/build/mini-512-device/GNRM512.IMG</code>. Set <code>--card</code> to a folder of music to preview menus and playback at the Mini’s resolution. Check the firmware’s size limits with <code>python3 tools/firmware.py sizes --preset mini-512-release</code>.</p>
-<p>See <a href="#echo-mini-emulator">emulator tests</a> or <a href="players.html#echo-mini-512">ECHO MINI 512 MB compatibility</a>.</p>
-</section>
-<section class="doc-section" id="preview-targets" aria-labelledby="preview-targets-title">
-<h2 id="preview-targets-title">Build for ECHO MINI 8 GB or DAP Neo</h2>
-<p>Use a checkout that includes the 1.1-alpha board profiles and follow the <a href="#build">build prerequisites</a>.</p>
-<ul class="detail-list">
-<li><strong>ECHO MINI 8 GB eMMC.</strong> Run <code>python3 tools/firmware.py build --preset mini-8gb-device</code> to build <code>GNRM8GB.IMG</code>. See <a href="#echo-mini-emulator">emulator checks</a> and the <a href="install.html#echo-mini-8gb">8 GB installation guide</a>.</li>
-<li><strong>Fosi Audio DAP Neo.</strong> Run <code>python3 tools/firmware.py build --preset fosi-neo-device</code> to build <code>GNRNEO.IMG</code>. See the <a href="install.html#fosi-neo">DAP Neo installation guide</a>.</li>
+<p>Install guides: <a href="install.html#echo">ECHO</a> · <a href="install.html#echo-mini-512">ECHO MINI 512 MB</a> · <a href="install.html#echo-mini-8gb">ECHO MINI 8 GB</a> · <a href="install.html#fosi-neo">DAP Neo</a></p>
+<h3 id="echo-mini-emulator">Preview and test in the emulator</h3>
+<ul class="arg-list">
+<li><code>python3 tools/firmware.py sim --preset mini-512-dev --card &quot;/path/to/music&quot;</code> previews menus and playback at the player’s resolution. Use the emulator preset from the table.</li>
+<li><code>python3 tools/firmware.py test --preset mini-512-dev --regex &apos;mini_(512|8gb)_unicorn_boot&apos;</code> boots both ECHO MINI images, renders Home, and opens a menu with a simulated Play press.</li>
 </ul>
 </section>
-<section class="doc-section" id="echo-mini-emulator" aria-labelledby="echo-mini-emulator-title">
-<h2 id="echo-mini-emulator-title">Test both ECHO MINIs in the emulator</h2>
-<p>The smoke tests boot the 512 MB SD NAND and 8 GB eMMC images, render Home, and open a menu with a simulated Play press.</p>
-<pre><code>python3 tools/<wbr>firmware.py test --preset mini-512-dev --regex 'mini_(512|8gb)_unicorn_boot'</code></pre>
-</section>
-
-<section class="doc-section" id="checks" aria-labelledby="checks-title"><h2 id="checks-title">Regenerate assets and check memory budgets</h2><p class="intro">Fonts, translations, and audio lookup tables are generated from source data. The ECHO has strict chip memory limits, so use these commands to keep generated files fresh and within budget.</p><ul class="detail-list"><li><strong>Regenerate assets:</strong> <code>python3 tools/firmware.py regen --jobs 2</code> rebuilds language headers, the browser language catalog, fonts, glyph packs, Unicode search tables, and audio tables.</li><li><strong>Check for stale files:</strong> <code>python3 tools/firmware.py regen --check --jobs 2</code> verifies that generated files match their sources without modifying anything.</li><li><strong>Check memory budgets:</strong> <code>python3 tools/firmware.py sizes --jobs 2</code> builds both release and developer images, prints how much memory each part uses, and fails if any code or RAM limit is exceeded.</li><li><strong>Inspect existing build sizes:</strong> <code>python3 tools/firmware.py sizes --existing --jobs 2</code> prints the last size table without rebuilding.</li></ul><p>Builds automatically use <code>sccache</code> when installed; set <code>ECHO_COMPILER_CACHE=0</code> to disable caching. Full contributor setup lives in <a href="https://github.com/0xdoublesharp/gnarlyr/blob/main/docs/development.md">docs/development.md</a>.</p></section>
+<section class="doc-section" id="checks" aria-labelledby="checks-title"><h2 id="checks-title">Regenerate assets and check memory budgets</h2><p class="intro">Fonts, translations, and audio tables come from source data, and every image must fit tight chip memory.</p><ul class="arg-list"><li><code>python3 tools/firmware.py regen --jobs 2</code> rebuilds language headers, the browser language catalog, fonts, glyph packs, Unicode search tables, and audio tables. Add <code>--check</code> to verify without writing.</li><li><code>python3 tools/firmware.py sizes --jobs 2</code> builds the release and developer images, prints each part’s memory use, and fails over any limit. Add <code>--existing</code> to reread the last table, or <code>--preset mini-512-release</code> for a board.</li></ul><p>Builds use <code>sccache</code> when installed (<code>ECHO_COMPILER_CACHE=0</code> turns it off). Contributor setup: <a href="https://github.com/0xdoublesharp/gnarlyr/blob/main/docs/development.md">docs/development.md</a>.</p></section>
 
 <section class="doc-section" id="developer" aria-labelledby="developer-title">
 <h2 id="developer-title">Developer USB tools</h2>
-<p class="intro">For a developer build on Snowsky ECHO, these helpers verify an upgrade in the ARM emulator, back up your settings, and install over USB.</p>
-<p>Connect your ECHO in <strong>Connect to computer</strong> mode and keep the <a href="recovery.html#echo">recovery guide</a> handy before running developer installs.</p>
-<div class="command" role="group" aria-labelledby="developer-command-title"><div class="command-header"><h3 id="developer-command-title">1. Simulate the upgrade and back up settings (dry run)</h3><button class="copy-button" type="button" data-copy="developer-command" aria-label="Copy developer upgrade dry-run command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div><pre><code id="developer-command"><span class="cmd">python3 tools/<wbr>firmware.py install-device --dry-run --jobs 2</span></code></pre><p class="copy-status" id="developer-command-status" role="status" aria-live="polite"></p></div>
-<p><code>--dry-run</code> reads your player’s current build, compiles the new image, tests the exact upgrade path inside the ARM emulator, and saves a verified backup of your settings under <code>.local/device-backups/user-state/</code> without writing to the player.</p>
+<p class="intro">For a Snowsky ECHO developer build in Connect to computer mode. Keep the <a href="recovery.html#echo">recovery guide</a> handy.</p>
+<div class="command" role="group" aria-labelledby="developer-command-title"><div class="command-header"><h3 id="developer-command-title">1. Rehearse the upgrade and back up settings</h3><button class="copy-button" type="button" data-copy="developer-command" aria-label="Copy developer upgrade dry-run command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div><pre><code id="developer-command"><span class="cmd">python3 tools/<wbr>firmware.py install-device --dry-run --jobs 2</span></code></pre><p class="copy-status" id="developer-command-status" role="status" aria-live="polite"></p></div>
+<p>Reads the player’s build, compiles the new image, tests that exact upgrade in the ARM emulator, and saves a verified settings backup under <code>.local/device-backups/user-state/</code>. Nothing is written to the player.</p>
 <div class="command" role="group" aria-labelledby="developer-install-command-title"><div class="command-header"><h3 id="developer-install-command-title">2. Install the checked build</h3><button class="copy-button" type="button" data-copy="developer-install-command" aria-label="Copy approved developer upgrade command"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M13 5V3H3v10h2"/></svg><span>Copy</span></button></div><pre><code id="developer-install-command"><span class="cmd">python3 tools/<wbr>firmware.py install-device --owner-approved --jobs 2</span></code></pre><p class="copy-status" id="developer-install-command-status" role="status" aria-live="polite"></p></div>
-<p><code>--owner-approved</code> copies the checked image, triggers a restart, waits for USB to reconnect, and checks the new build report for faults or audio underruns. For everyday updates, use the <a href="install.html#update">regular USB update steps</a> instead.</p>
-<h3>Install language packs from the command line</h3>
-<p>Build a pack in the <a href="languages.html">browser language builder</a>, then install and select it while your ECHO is in Connect to computer mode:</p>
-<ul class="detail-list">
-<li><code>python3 tools/echo_debug.py language-install /path/to/es.pack --select</code> checks compatibility, copies the pack, and switches the player to that language on reconnect.</li>
-<li><code>python3 tools/echo_debug.py language-select en</code> switches back to English.</li>
-<li><code>python3 tools/echo_debug.py language-list</code> lists installed packs; <code>language-inspect /path/to/es.pack</code> checks a pack without installing it.</li>
+<p>Copies the image, restarts, waits for USB, and checks the new build report for faults or underruns. Everyday updates: <a href="install.html#update">USB update steps</a>.</p>
+<h3>Language packs from the command line</h3>
+<ul class="arg-list">
+<li><code>python3 tools/echo_debug.py language-install /path/to/es.pack --select</code> checks, copies, and selects a pack from the <a href="languages.html">language builder</a>.</li>
+<li><code>language-select en</code> switches back · <code>language-list</code> lists installed packs · <code>language-inspect /path/to/es.pack</code> checks without installing.</li>
 </ul>
-<p>Full language-pack details are in <code>docs/language-packs.md</code>.</p>
 </section>
 
 <section class="doc-section" id="codecs" aria-labelledby="codecs-title">
 <h2 id="codecs-title">How Gnarlyr checks audio files</h2>
-<p class="intro">Before playing a track, Gnarlyr validates its headers and timing tables so damaged files fail cleanly instead of freezing the player.</p>
+<p class="intro">Gnarlyr validates headers and timing tables before playback, so damaged files fail cleanly instead of freezing the player.</p>
 <ul class="detail-list">
 <li><strong>FLAC:</strong> checks tag headers, metadata order, sample rate, bit depth, and frame numbering against the declared track length.</li>
 <li><strong>M4A and M4B:</strong> checks container box boundaries, sample tables, and AAC or Apple Lossless setup so truncated files are rejected cleanly.</li>
@@ -137,50 +116,37 @@
 <p>See <code>firmware/docs/architecture.md</code> and <code>firmware/docs/library-format.md</code> for storage and parser details.</p>
 </section>
 
-<section class="doc-section" id="usb-audio" aria-labelledby="usb-audio-title"><h2 id="usb-audio-title">USB DAC formats</h2><p class="intro">In USB audio (DAC) mode, your computer or phone streams uncompressed stereo audio directly to the ECHO’s dual CS43198 DACs.</p><table class="data-table"><thead><tr><th scope="col">USB mode</th><th scope="col">Bit depth</th><th scope="col">Sample rates</th></tr></thead><tbody><tr><th scope="row">High speed (UAC2)</th><td>16, 24, or 32-bit PCM</td><td>44.1, 48, 88.2, 96, 176.4, and 192 kHz (plus stereo DoP64 at 176.4 kHz)</td></tr><tr><th scope="row">Full speed (UAC1)</th><td>16 or 24-bit PCM</td><td>44.1 and 48 kHz</td></tr></tbody></table><p>Play pauses or resumes audio on the host, and holding Vol+ or Vol− sends next or previous track. Headphone trim, balance, volume ceiling, and hardware-compatible EQ curves (up to 3 filters, up to 176.4 kHz PCM) apply in DAC mode. Curves over 3 filters, software bass EQ, 192 kHz PCM, DoP64, and ReplayGain are bypassed in DAC mode.</p></section>
+<section class="doc-section" id="usb-audio" aria-labelledby="usb-audio-title"><h2 id="usb-audio-title">USB DAC formats</h2><p class="intro">What a computer or phone can stream to the player in USB audio (DAC) mode.</p><table class="data-table"><thead><tr><th scope="col">USB mode</th><th scope="col">Bit depth</th><th scope="col">Sample rates</th></tr></thead><tbody><tr><th scope="row">High speed (UAC2)</th><td>16, 24, or 32-bit PCM</td><td>44.1, 48, 88.2, 96, 176.4, and 192 kHz (plus stereo DoP64 at 176.4 kHz)</td></tr><tr><th scope="row">Full speed (UAC1)</th><td>16 or 24-bit PCM</td><td>44.1 and 48 kHz</td></tr></tbody></table><p>DoP64 needs ECHO or DAP Neo. Controls, volume, and which sound settings apply: <a href="docs.html#usb-dac-audio">USB audio in the player guide</a>.</p></section>
 
-<section class="doc-section" id="playback-processing" aria-labelledby="playback-processing-title"><h2 id="playback-processing-title">Playback speed and A–B repeat</h2><p class="intro">Speed control changes playback tempo from 0.5× to 3× without shifting pitch for audio up to 48 kHz, while keeping chapter marks and bookmarks accurate.</p><p>Higher sample rates play at normal 1× speed. A–B repeat loops cleanly between exact sample positions and clears when you change tracks, switch to USB, or restart. Crossfeed blends left and right channels with a short delay for headphone listening, and Skip silence and Speech boost apply to podcasts and audiobooks. See <code>firmware/docs/audio-tempo.md</code> for details.</p></section>
+<section class="doc-section" id="playback-processing" aria-labelledby="playback-processing-title"><h2 id="playback-processing-title">Playback speed and A–B repeat</h2><p class="intro">Tempo changes from 0.5× to 3× keep pitch for audio up to 48 kHz; higher rates play at 1×. Chapter marks and bookmarks stay in original time.</p><p>A–B repeat loops between exact sample positions and clears on a track change, USB, or restart. Implementation: <code>firmware/docs/audio-tempo.md</code>. Controls: <a href="docs.html#playback-tools">player guide</a>.</p></section>
 
-<section class="doc-section" id="computer-library" aria-labelledby="computer-library-title"><h2 id="computer-library-title">Build a music library from the command line</h2><p class="intro">For large music collections, <code>echo_sync.py</code> builds the library database and album cover cache on your computer instead of waiting for the ECHO to scan every track. <a href="companion.html#player-library">Gnarlyr Companion</a> runs the exact same tool with a visual interface.</p><p>Replace <code>YOUR_MUSIC</code> with your microSD card’s volume name. Preview what would change first:</p><pre><code><span class="cmd">firmware/.venv/bin/python firmware/tools/echo_sync.py &quot;/Volumes/YOUR_MUSIC&quot; --dry-run</span></code></pre><p>Then build the library and cover cache:</p><pre><code><span class="cmd">firmware/.venv/bin/python firmware/tools/echo_sync.py &quot;/Volumes/YOUR_MUSIC&quot;</span></code></pre><table class="data-table"><caption>Useful options</caption><thead><tr><th scope="col">Flag</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>--dry-run</code></th><td>Shows what would be indexed without writing any files.</td></tr><tr><th scope="row"><code>--check</code></th><td>Checks whether the drive’s music matches the saved scan fingerprint without writing.</td></tr><tr><th scope="row"><code>--no-covers</code></th><td>Rebuilds the track library while leaving existing album covers untouched.</td></tr><tr><th scope="row"><code>--covers-only</code></th><td>Rebuilds album covers from the library already on the drive.</td></tr></tbody></table><p>Keep the drive connected until the command finishes, then eject safely. Everything is written inside <code>/.gnarlyr/</code> and verified before updating the header.</p></section>
+<section class="doc-section" id="computer-library" aria-labelledby="computer-library-title"><h2 id="computer-library-title">Build a music library from the command line</h2><p class="intro"><code>echo_sync.py</code> builds the library and cover cache on your computer instead of on the player. <a href="companion.html#player-library">Gnarlyr Companion</a> runs the same tool with a visual interface.</p><p>Replace <code>YOUR_MUSIC</code> with the card’s volume name. Preview first, then build:</p><pre><code><span class="cmd">firmware/.venv/bin/python firmware/tools/echo_sync.py &quot;/Volumes/YOUR_MUSIC&quot; --dry-run</span></code></pre><pre><code><span class="cmd">firmware/.venv/bin/python firmware/tools/echo_sync.py &quot;/Volumes/YOUR_MUSIC&quot;</span></code></pre><table class="data-table"><caption>Useful options</caption><thead><tr><th scope="col">Flag</th><th scope="col">What it does</th></tr></thead><tbody><tr><th scope="row"><code>--dry-run</code></th><td>Shows what would be indexed without writing any files.</td></tr><tr><th scope="row"><code>--check</code></th><td>Checks whether the drive’s music matches the saved scan fingerprint without writing.</td></tr><tr><th scope="row"><code>--no-covers</code></th><td>Rebuilds the track library while leaving existing album covers untouched.</td></tr><tr><th scope="row"><code>--covers-only</code></th><td>Rebuilds album covers from the library already on the drive.</td></tr></tbody></table><p>Keep the drive connected until it finishes, then eject. Everything goes in <code>/.gnarlyr/</code> and is verified before the header updates.</p></section>
 
 <section class="doc-section" id="processing" aria-labelledby="processing-title">
 <h2 id="processing-title">ReplayGain and extra audio formats</h2>
-<p class="intro">ReplayGain reads loudness tags already inside your music files to keep volume even between quiet and loud albums without altering your files.</p>
-<ul class="detail-list">
-<li><strong>Modes:</strong> <strong>Off</strong> (default), <strong>Track</strong> (levels each song), <strong>Album</strong> (keeps relative loudness inside an album), and <strong>Auto</strong> (uses Album for consecutive tracks and Track when shuffling, with Opus R128 support).</li>
-<li><strong>Prevent clipping:</strong> on by default, capping loudness boosts using peak tags so loud passages do not distort.</li>
-<li><strong>Speech recordings:</strong> 8, 11.025, 12, 16, 22.05, and 24 kHz files automatically resample to 32, 44.1, or 48 kHz at normal speed and pitch.</li>
-</ul>
+<p class="intro">ReplayGain reads loudness tags and never rewrites your files. Modes and clipping prevention: <a href="docs.html#sound">player guide</a>. Speech recordings at 8–24 kHz resample to 32, 44.1, or 48 kHz at normal speed and pitch.</p>
 <h3 id="more-formats">Additional formats</h3>
 <p>Gnarlyr also plays uncompressed 16/24-bit AIFF and AIFF-C, converts DSF and DFF (DSD64/128 stereo or mono, DSD256 mono) to 88.2 kHz PCM, and decodes APE and WMA Standard within these limits:</p>
 <table class="data-table"><thead><tr><th scope="col">Format</th><th scope="col">Supported limits</th></tr></thead><tbody><tr><th scope="row">APE</th><td>16/24-bit mono or stereo. Fast: up to 192 kHz. Normal: up to 192 kHz mono or 96 kHz stereo. High: up to 96 kHz mono or 48 kHz stereo. Extra High and Insane are not supported.</td></tr><tr><th scope="row">WMA Standard</th><td>Version 1 or 2, mono or stereo at 8–48 kHz, packets up to 16 KiB. Pro, Lossless, Voice, and DRM-encrypted WMA are not supported.</td></tr></tbody></table>
 </section>
 
-<section class="doc-section" id="theme-tools" aria-labelledby="theme-tools-title"><h2 id="theme-tools-title">Build a custom theme pack</h2><p class="intro">Theme packs bundle a color palette, custom icons, and optional backgrounds into a single <code>.gtheme</code> file (format version 2). You can also design and preview themes visually in <a href="themes.html">Theme Studio</a> or Gnarlyr Companion.</p><p>Start from <code>examples/themes/pocket-scope</code> or <code>examples/themes/desktop-98</code>, edit the manifest and PNG artwork, then build and verify your pack:</p><pre><code><span class="cmd">mkdir -p .local/themes</span><span class="cmd">python3 firmware/tools/theme_pack.py examples/themes/pocket-scope --output .local/themes/pocket-scope.gtheme</span><span class="cmd">python3 firmware/tools/theme_pack.py --check .local/themes/pocket-scope.gtheme</span></code></pre><ul class="arg-list"><li><code>--output FILE</code> writes the compiled version 2 theme pack.</li><li><code>--check FILE</code> validates dimensions, palette roles, and image formats before you copy the pack to your ECHO.</li><li><code>--preview DIR</code> (optional) exports decoded preview images so you can inspect how artwork looks on the ECHO’s screen.</li></ul><p>Copy the verified <code>.gtheme</code> file into <code>/.gnarlyr/themes/</code> on your music drive. See <code>docs/theme-format.md</code> for image dimensions and palette rules, or <a href="docs.html#theme-packs">the theme installation guide</a>.</p></section>
+<section class="doc-section" id="theme-tools" aria-labelledby="theme-tools-title"><h2 id="theme-tools-title">Build a custom theme pack</h2><p><code>firmware/tools/theme_pack.py</code> builds, checks, and previews version 2 <code>.gtheme</code> packs. Manifests can add a <code>cassette_label</code> (slot 5, 160 × 48, with optional landscape and portrait variants) and VU/Spectrum stage settings under <code>scene</code> and <code>wait_frame_ms</code>. Commands, starter manifest, and install steps: <a href="themes.html#make-a-theme">make a theme</a>. Format rules: <code>docs/theme-format.md</code>.</p></section>
 
-<section class="doc-section" id="clock" aria-labelledby="clock-title"><h2 id="clock-title">Set the player’s clock over USB</h2><p class="intro">You can set the date and time directly on the player under Settings → Display &amp; text → Date &amp; time, or sync it from your Mac in one command.</p><p>With your ECHO connected in Connect to computer mode, run <code>python3 tools/echo_debug.py set-time</code>. The tool writes your Mac’s current clock and UTC offset to the player and ejects the drive; Gnarlyr saves it to the hardware clock chip when USB disconnects.</p></section>
+<section class="doc-section" id="clock" aria-labelledby="clock-title"><h2 id="clock-title">Set the player’s clock over USB</h2><p>In Connect to computer mode, <code>python3 tools/echo_debug.py set-time</code> writes your Mac’s clock and UTC offset to the player and ejects. Gnarlyr saves it to the clock chip when USB disconnects. On the player: <a href="docs.html#date-time">Date &amp; time</a>.</p></section>
 
-<section class="doc-section" id="usb" aria-labelledby="usb-title">
-<h2 id="usb-title">How USB storage and updates work</h2>
-<p class="intro">Safely ejecting every ECHO drive hands storage back to the player so Gnarlyr can scan new music or install a firmware update.</p>
-<ul class="detail-list">
-<li><strong>Always eject before unplugging:</strong> your computer controls the drives while connected. Ejecting both drives tells Gnarlyr it is safe to inspect new files and start updates.</li>
-<li><strong>Keep the cable plugged in during updates:</strong> ejecting stops data transfer while keeping USB power on. Wait until the screen says “Update installed” before unplugging.</li>
-<li><strong>Restart after every update:</strong> turning the ECHO off and back on loads the new firmware together with its matching USB driver.</li>
-</ul>
-</section>
+<section class="doc-section" id="usb" aria-labelledby="usb-title"><h2 id="usb-title">How USB storage and updates work</h2><p>Eject every drive, keep the cable in until “Update installed,” then restart so the new firmware loads with its matching USB driver. Full steps: <a href="install.html#update">update guide</a>.</p></section>
 
 <section class="doc-section" id="saved-state-tools" aria-labelledby="saved-state-tools-title"><h2 id="saved-state-tools-title">Back up or restore saved settings</h2><p>Gnarlyr keeps automatic backups of your settings on the player. From a terminal (in Connect to computer mode), run <code>python3 tools/echo_debug.py settings-backup</code> to list them, add <code>--out DIR</code> to copy them to your computer, or run <code>python3 tools/echo_debug.py settings-restore newest</code> to restore the latest backup and eject. <a href="docs.html#settings-backups">On-player restore guide →</a></p></section>
 
-<section class="doc-section" id="stock-copy" aria-labelledby="stock-copy-title"><h2 id="stock-copy-title">macOS first-install helper</h2><p>Normally you install Gnarlyr from FiiO firmware simply by copying <code>ECHOECHO.img</code> to internal storage. If FiiO’s firmware ignores a fragmented copy on macOS, run <code>python3 tools/echo_debug.py first-install /path/to/ECHOECHO.img</code> while the ECHO is connected in USB storage mode. It writes a single contiguous file, checks it before and after remounting, and ejects both drives without erasing your files. When it prints <code>ready_for_restart</code>, unplug and power the ECHO off and on. <a href="install.html#first-install">Normal first-install steps →</a></p></section>
+<section class="doc-section" id="stock-copy" aria-labelledby="stock-copy-title"><h2 id="stock-copy-title">macOS first-install helper</h2><p>If FiiO’s firmware ignores a fragmented <code>ECHOECHO.img</code> copy on macOS, run <code>python3 tools/echo_debug.py first-install /path/to/ECHOECHO.img</code> while the ECHO is connected in USB storage mode. It writes a single contiguous file, checks it before and after remounting, and ejects both drives without erasing your files. When it prints <code>ready_for_restart</code>, unplug and power the ECHO off and on. <a href="install.html#first-install">Normal first-install steps →</a></p></section>
 
-<section class="doc-section" id="device-efficiency" aria-labelledby="device-efficiency-title"><h2 id="device-efficiency-title">Performance and power management</h2><p class="intro">Gnarlyr schedules display redraws, storage reads, and CPU clocks around what you are listening to so playback stays smooth and battery life lasts longer.</p><ul class="detail-list"><li><strong>Display DMA:</strong> large screen updates transfer directly to the panel so the main CPU core can sleep during redraws.</li><li><strong>Screen-off power saving:</strong> once the screen turns off, light audio streams (up to 48 kHz without EQ or speed changes) drop the system clock from 200 MHz to 96 MHz, pause unused clocks, and shut down an idle Bluetooth radio after 30 seconds.</li><li><strong>High-resolution headroom:</strong> the second CPU core boosts up to 200 MHz when decoding high-rate FLAC, ALAC, AAC, or large-block files so audio does not stutter.</li></ul></section>
+<section class="doc-section" id="device-efficiency" aria-labelledby="device-efficiency-title"><h2 id="device-efficiency-title">Performance and power management</h2><p>Display DMA, screen-off clock profiles, and Core 1 boosts are documented with the silicon: <a href="hardware.html#engineering">cores, DMA, and clocks</a> · <a href="hardware.html#unlocked">what Gnarlyr changes</a>.</p></section>
 
-<section class="doc-section" id="trial-updates" aria-labelledby="trial-updates-title"><h2 id="trial-updates-title">Safe trial updates and automatic rollback</h2><p class="intro">When you update Gnarlyr, your previous working firmware stays safely in Slot 2 until the new version proves it can boot and talk over USB.</p><ol class="sequence"><li><strong>Install to Slot 1:</strong> the updater verifies the new image, writes it to Slot 1, and reads it back. Your old version stays untouched in Slot 2.</li><li><strong>Confirm over USB:</strong> after restarting into the new version, connect in Connect to computer mode, copy any small file to internal storage, and eject every drive. Gnarlyr then copies the confirmed build into Slot 2 as your new backup.</li><li><strong>Automatic rollback:</strong> if a new build fails to start three times, cannot load its required language or extension files, or freezes during a trial (hold Power for 10 seconds to restart), Gnarlyr automatically restores Slot 2 and shows “Update rolled back.”</li></ol><p>If a bad custom build ever prevents the player from starting before the trial check runs, use the <a href="recovery.html">maskrom recovery guide</a>.</p></section>
+<section class="doc-section" id="trial-updates" aria-labelledby="trial-updates-title"><h2 id="trial-updates-title">Safe trial updates and automatic rollback</h2><p>New firmware runs from Slot 1 while the previous build waits in Slot 2. Gnarlyr rolls back if the new build fails to start three times, can’t load its language or extension files, or freezes during the trial (hold Power for 10 seconds). Confirming steps: <a href="install.html#update">update guide</a>. Won’t start at all: <a href="recovery.html">maskrom recovery</a>.</p></section>
 
 <section class="doc-section" id="migration" aria-labelledby="migration-title">
 <h2 id="migration-title">Migrating from older custom builds</h2>
-<p class="intro">Gnarlyr checks a firmware file’s internal brand as well as its filename. To move from an older custom firmware without losing settings, use a matching transition image or install FiiO stock firmware first (<a href="install.html#from-custom-firmware">see the Install guide</a>).</p>
+<p class="intro">Gnarlyr checks an image’s internal brand, not just its filename. Keep settings with a matching transition image, or <a href="install.html#from-custom-firmware">go through FiiO firmware first</a>.</p>
 <ol class="sequence">
 <li><strong>Back up your data:</strong> save a copy of the existing data folder on internal storage and microSD, and prepare a copy at <code>/.gnarlyr</code> to keep settings, EQ curves, queues, mixtapes, favorites, and bookmarks.</li>
 <li><strong>Install in order:</strong> flash the transition image first (matching the older updater’s brand), then update to standard <code>GNARLYR.IMG</code>.</li>
@@ -188,7 +154,7 @@
 </ol>
 </section>
 
-<section class="doc-section" id="recovery-tools" aria-labelledby="recovery-tools-title"><h2 id="recovery-tools-title">Build the ECHO recovery tool</h2><p class="intro">If your ECHO will not turn on or show up as a drive, you need a patched version of <code>rkdeveloptool</code> to talk to its emergency recovery mode (maskrom).</p><p>Standard upstream <code>rkdeveloptool</code> does not recognize the Snowsky ECHO’s USB ID (<code>2207:262d</code>). The script <code>tools/recovery/patch_rkdeveloptool.py</code> patches a pinned upstream commit (<code>304f0737…</code>) to add four things: a 5-second USB timeout, 32-sector transfers, maskrom detection for <code>2207:262d</code>, and chip-version detection.</p>
+<section class="doc-section" id="recovery-tools" aria-labelledby="recovery-tools-title"><h2 id="recovery-tools-title">Build the ECHO recovery tool</h2><p class="intro">An ECHO that won’t start or mount needs a patched <code>rkdeveloptool</code> to reach maskrom.</p><p>Upstream <code>rkdeveloptool</code> doesn’t recognize the ECHO’s USB ID (<code>2207:262d</code>). The script <code>tools/recovery/patch_rkdeveloptool.py</code> patches a pinned upstream commit (<code>304f0737…</code>) to add four things: a 5-second USB timeout, 32-sector transfers, maskrom detection for <code>2207:262d</code>, and chip-version detection.</p>
 <div class="deck command-deck" data-deck="build-recovery-os" data-deck-sync="os">
   <div class="deck-tabs" role="tablist" aria-label="Operating system">
     <button class="deck-tab" type="button" role="tab" aria-selected="true" data-deck-tab="macos">macOS</button>
@@ -204,10 +170,8 @@
         <p class="copy-status" id="build-tool-macos-status" role="status" aria-live="polite"></p>
       </div>
       <ul class="arg-list">
-        <li><code>git clone …</code> and <code>checkout --detach 304f0737…</code> download Rockchip’s tool and switch to the exact version the patch expects.</li>
         <li><code>patch_rkdeveloptool.py</code> applies the four ECHO fixes and prints <code>ok: ECHO changes applied</code>.</li>
-        <li><code>cmake -S tools/recovery -B …</code> and <code>cmake --build</code> verify the patch and compile <code>rkdeveloptool-echo</code> into <code>.local/build/recovery-tool</code>.</li>
-        <li><code>export PATH=…</code> lets you type <code>rkdeveloptool-echo</code> directly in this terminal window.</li>
+        <li>The CMake build verifies the patch and puts <code>rkdeveloptool-echo</code> on this terminal’s <code>PATH</code>.</li>
       </ul>
     </div>
     <div class="deck-panel" data-deck-panel="linux" aria-hidden="true">
@@ -218,7 +182,6 @@
         <p class="copy-status" id="build-tool-linux-status" role="status" aria-live="polite"></p>
       </div>
       <ul class="arg-list">
-        <li><code>autoreconf -fi &amp;&amp; ./configure &amp;&amp; make</code> generates build scripts and compiles the patched tool against your system’s <code>libusb-1.0</code>.</li>
         <li><strong>Executable name:</strong> Linux builds the binary as <code>rkdeveloptool</code> (not <code>rkdeveloptool-echo</code>).</li>
         <li><strong>USB permissions:</strong> run recovery commands with <code>sudo</code> or install the one-time udev rule in <a href="recovery.html#connect" tabindex="-1">the recovery guide</a>.</li>
       </ul>
@@ -231,8 +194,7 @@
         <p class="copy-status" id="build-tool-windows-status" role="status" aria-live="polite"></p>
       </div>
       <ul class="arg-list">
-        <li><code>pacman -S --needed …</code> installs the Clang compiler, autotools, Git, Python, and <code>libusb</code> inside MSYS2.</li>
-        <li><code>AM_CPPFLAGS=…</code> turns off strict warning-as-error flags so the upstream code compiles cleanly with Clang on Windows.</li>
+        <li><code>AM_CPPFLAGS=…</code> drops warning-as-error flags so upstream code compiles with Clang.</li>
         <li><strong>PATH for PowerShell:</strong> add <code>C:\msys64\clang64\bin</code> and your <code>build-clang64</code> folder to Windows <code>PATH</code> so <code>rkdeveloptool.exe</code> finds its required DLLs.</li>
         <li><strong>WinUSB driver (once per PC):</strong> bind recovery device <code>USB\VID_2207&amp;PID_262D</code> to <strong>WinUSB</strong> using <a href="https://github.com/pbatard/libwdi/releases" tabindex="-1">Zadig</a> before running commands (step-by-step instructions in <a href="recovery.html#connect" tabindex="-1">the recovery guide</a>).</li>
       </ul>
