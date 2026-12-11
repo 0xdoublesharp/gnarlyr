@@ -6683,6 +6683,39 @@ static void switching_off_on_usb_power_ends_the_sleep_timer(void)
     CHECK(!app_charging());
 }
 
+static uint32_t saved_shutdown_generation(uint32_t position_ms)
+{
+    static FixtureLibrary fixture;
+    Library *library = fixture_library_open(&fixture);
+    PlayerStorage storage;
+    SessionState session;
+    player_storage_init(&storage);
+    uint32_t count = library_count(library, LIBRARY_TRACKS);
+    CHECK_EQUAL(STORE_READY,
+                player_storage_load(&storage, library_fingerprint(library), count, &session));
+    CHECK_EQUAL(position_ms, session.resume.position_ms);
+    return storage.journal.generation;
+}
+
+static void charging_saves_the_final_position_once_after_the_farewell(void)
+{
+    for (int retry = 0; retry < 2; retry++) {
+        start_app_with_library();
+        play_first_album_track();
+        fake_hal_set_battery(ON_USB);
+        uint32_t before = saved_shutdown_generation(0);
+        fake_hal_audio_set_position(PLAYING_POSITION_MS);
+        fake_hal_fail_file_writes(retry ? PLAYER_SESSION_PATH : NULL);
+        hold_power();
+        fake_hal_fail_file_writes(NULL);
+        uint32_t farewell = saved_shutdown_generation(retry ? 0 : PLAYING_POSITION_MS);
+        CHECK_EQUAL(before + (retry ? 0 : 1), farewell);
+        fake_hal_audio_set_position(PLAYING_POSITION_MS + 250);
+        wait_ms(GOODBYE_MS);
+        CHECK_EQUAL(farewell + 1, saved_shutdown_generation(PLAYING_POSITION_MS + 250));
+    }
+}
+
 static void switching_off_on_usb_power_shows_the_charge_screen(void)
 {
     start_app_with_library();
@@ -11470,6 +11503,7 @@ int main(void)
         TEST_CASE(an_empty_battery_on_usb_power_keeps_playing),
         TEST_CASE(switching_off_on_usb_power_ends_the_sleep_timer),
         TEST_CASE(switching_off_on_usb_power_shows_the_charge_screen),
+        TEST_CASE(charging_saves_the_final_position_once_after_the_farewell),
         TEST_CASE(power_and_volume_up_held_for_the_loader_neither_switch_off_nor_skip),
         TEST_CASE(a_brushed_volume_up_leaves_a_held_power_switching_off),
         TEST_CASE(a_brushed_volume_up_leaves_a_held_power_waking_the_charge_screen),
