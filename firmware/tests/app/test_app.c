@@ -347,10 +347,6 @@ static int presents_once_the_screen_rests(void)
     for (int frame = 0; frame < 300; frame++) {
         wait_ms(FRAME_PACER_ACTIVE_MS);
     }
-    int presents = fake_hal_present_count();
-    while (fake_hal_present_count() == presents) {
-        wait_ms(1);
-    }
     return fake_hal_present_count();
 }
 
@@ -358,13 +354,13 @@ static void a_screen_that_stopped_changing_rests_until_a_key_arrives(void)
 {
     start_app();
     int presents = presents_once_the_screen_rests();
-    wait_ms(FRAME_PACER_REST_MS - 1);
+    for (int second = 0; second < 3; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
     CHECK_EQUAL(presents, fake_hal_present_count());
-    wait_ms(1);
-    CHECK_EQUAL(presents + 1, fake_hal_present_count());
     fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
     wait_ms(FRAME_PACER_ACTIVE_MS);
-    CHECK_EQUAL(presents + 2, fake_hal_present_count());
+    CHECK_EQUAL(presents + 1, fake_hal_present_count());
 }
 
 static void a_resting_screen_asks_for_slow_passes_and_input_brings_fast_ones_back(void)
@@ -1114,6 +1110,27 @@ static void paused_now_playing_rests_until_its_content_changes(void)
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     CHECK(app_frame_stats()->recorded > frames + 1);
+}
+
+static void a_list_rests_without_redrawing_while_the_music_is_paused(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    tap(KEY_BACK);
+    CHECK(title_is("Back In Black"));
+    for (int frame = 0; frame < 300; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    uint32_t frames = app_frame_stats()->recorded;
+    for (int second = 0; second < 5; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
+    CHECK_EQUAL(frames, app_frame_stats()->recorded);
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 41, .millivolts = 4000});
+    wait_ms(FRAME_PACER_IDLE_MS);
+    CHECK_EQUAL(frames + 1, app_frame_stats()->recorded);
 }
 
 static void a_list_does_not_redraw_when_only_the_playback_second_changes(void)
@@ -10471,6 +10488,7 @@ int main(void)
         TEST_CASE(a_step_writes_one_full_frame_and_presents_it),
         TEST_CASE(paused_now_playing_rests_until_its_content_changes),
         TEST_CASE(a_list_does_not_redraw_when_only_the_playback_second_changes),
+        TEST_CASE(a_list_rests_without_redrawing_while_the_music_is_paused),
         TEST_CASE(audio_gets_a_turn_after_every_strip),
         TEST_CASE(bluetooth_gets_a_turn_after_every_strip),
         TEST_CASE(an_unchanged_frame_sends_no_pixels),

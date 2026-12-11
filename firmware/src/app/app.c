@@ -2749,15 +2749,13 @@ static bool playback_view_rests(void)
 {
     const Screen *screen = top_screen();
     const AppScreens *screens = &app.screens;
-    if (app.player.state != PLAYER_PLAYING) {
-        return app.player.state == PLAYER_PAUSED && screen == &screens->now_playing.screen;
-    }
     const SettingsScreens *settings = &screens->modules.settings.settings;
     return (uintptr_t)screen - (uintptr_t)&screens->browse < sizeof screens->browse ||
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
            screen == &screens->music.screen || screen == &settings->menu.screen ||
            screen == &settings->group_menu.screen ||
-           (screen == &screens->now_playing.screen && screen->full_screen) ||
+           (screen == &screens->now_playing.screen &&
+            (screen->full_screen || app.player.state == PLAYER_PAUSED)) ||
            (screen == &screens->modules.views.mixtapes.screen && !mixtape_busy());
 }
 
