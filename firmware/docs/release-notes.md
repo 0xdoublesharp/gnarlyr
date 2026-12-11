@@ -2,6 +2,12 @@
 
 **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Gnarlyr builds on Podium 4.5.9 and EchoPod ([UPSTREAM.md](../UPSTREAM.md), [CREDITS.md](../CREDITS.md)). See [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for downloads and [known-issues.md](known-issues.md) for hardware verification status.
 
+## 1.0.1
+
+Custom themes redraw faster on Snowsky ECHO. The release also refines translations across all 18 non-English languages and includes 12 [downloadable language packs](https://gnarlyr.com/languages.html#download-packs) beyond the built-in set.
+
+See the [firmware changelog](../../CHANGELOG.md#101---2026-12-10) for the rendering changes and the [Companion 1.0.1 changelog](https://gnarlyr.com/changelog.html#companion-1-0-1) for desktop updates.
+
 ## 1.0.0
 
 First stable Gnarlyr firmware for the full-size Snowsky ECHO, consolidating all updates since `1.0.0-beta.6`:

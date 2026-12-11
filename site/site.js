@@ -179,12 +179,12 @@
           ],
           "releases": {
             "stable": {
-              "tag": "v1.0.0",
+              "tag": "v1.0.1",
               "channel": "stable",
               "assetName": "ECHOECHO.img",
               "stockInstallAssetName": "ECHOECHO.img",
               "checksumName": "SHA256SUMS",
-              "sha256": "458473206f95d5fe421d074484f5b223923fe4b09b89e7246252ea072fe81637"
+              "sha256": "8342b014d226cbf645ab94f6235c0f4a3d98273c2336eeefff4575f6d6df98f1"
             },
             "prerelease": null
           },

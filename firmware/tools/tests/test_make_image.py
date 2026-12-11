@@ -1,4 +1,5 @@
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -109,8 +110,10 @@ class CrcTest(unittest.TestCase):
 
 class VersionTest(unittest.TestCase):
     def test_the_default_version_comes_from_the_identity_file(self):
+        version = json.loads((TOOLS_DIRECTORY.parent / "identity.json").read_text())["version"]
+        expected = tuple(int(part) for part in version.split("."))
         arguments = make_image.parse_arguments(["--elf", "a.elf", "--output", "b.img"])
-        self.assertEqual((1, 0, 0), arguments.version)
+        self.assertEqual(expected, arguments.version)
 
 
 class FwEndTest(unittest.TestCase):

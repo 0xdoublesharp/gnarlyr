@@ -11,4 +11,8 @@
 | USB storage and audio | [Copying music](docs/user-guide.md#copying-music-over-usb) and [USB DAC mode](docs/user-guide.md#using-the-player-as-a-usb-dac) |
 | Firmware updates | [Installation and updates](docs/device-install.md) and [recovery by model](docs/device-recovery.md#choose-your-player) |
 
+## 1.1 targets
+
+- [RTL/BiDi text support (#120)](https://github.com/0xdoublesharp/gnarlyr/issues/120) is targeted for 1.1.
+
 For release history, see [release notes](docs/release-notes.md) and [CHANGELOG.md](../CHANGELOG.md). For device validation and release checklists, see [development.md](../docs/development.md#resource-checks-and-hardware-acceptance) and [hardware-playbooks.md](../docs/hardware-playbooks.md).

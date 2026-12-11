@@ -2,6 +2,14 @@
 
 Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub's UTC publication dates.
 
+## [1.0.1] - 2026-12-10
+
+- **Faster custom theme artwork.** Repeating list tiles decode once per scanline. Reads batch up to 64 rows and reuse vertically repeating tiles, cutting cached full-screen tiled redraws from about 30 file reads to two. Icons preserve the background descriptor and palette cache. The renderer also skips zeroing 4.9 KB of stack on each draw, with no increase in static RAM.
+- **Language packs and translation fixes.** Download packs for 12 languages beyond the built-in set. All 18 non-English languages received wording, display-fit, and safety-warning fixes. See the [language pack list](https://gnarlyr.com/languages.html#download-packs).
+- **Website updates.** The install guide links to themes and language packs. Firmware and Companion releases share a [public changelog](https://gnarlyr.com/changelog.html).
+
+[Gnarlyr Companion 1.0.1](https://gnarlyr.com/changelog.html#companion-1-0-1) is the first stable desktop release and pairs with this firmware.
+
 ## [1.0.0] - 2026-12-10
 
 First stable Gnarlyr release for the full-size Snowsky ECHO, consolidating all changes since `1.0.0-beta.6`:

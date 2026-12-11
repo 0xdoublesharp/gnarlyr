@@ -562,7 +562,8 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   // The offline fallback shows ECHO Stable and the upcoming multi-player preview.
   const initialEcho = window[releasesApiName].get('echo');
   const initialNeo = window[releasesApiName].get('fosi-neo');
-  assert.equal(initialEcho.primary.tag, 'v1.0.0');
+  assert.equal(initialEcho.primary.tag, 'v1.0.1');
+  assert.equal(initialEcho.primary.sha256, '8342b014d226cbf645ab94f6235c0f4a3d98273c2336eeefff4575f6d6df98f1');
   assert.equal(initialEcho.primary.channel, 'stable');
   assert.equal(initialEcho.primary.stockInstallAssetName, 'ECHOECHO.img');
   assert.equal(initialEcho.preview, null);
@@ -1863,13 +1864,13 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(header.children[1], menu);
   assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player: Snowsky ECHO');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'ECHO');
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.0 Stable · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
   await window[releasesApiName].refresh({
     releases: [
       {
-        tag_name: 'v1.0.1',
+        tag_name: 'v1.0.2',
         prerelease: false,
-        assets: [{ name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.1/ECHOECHO.img` }],
+        assets: [{ name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.2/ECHOECHO.img` }],
       },
       {
         tag_name: 'v1.1.0-alpha.1',
@@ -1878,7 +1879,7 @@ test('the header player menu persists selection, refreshes release labels, and s
       },
     ],
   });
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.2 Stable · Early Preview');
   const options = menu.querySelectorAll('[data-player-choice]');
   assert.equal(options[0].getAttribute('aria-pressed'), 'true');
   const selectionEvents = dispatched.length;

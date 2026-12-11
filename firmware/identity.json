@@ -7,7 +7,7 @@
     "stock_volume_label": "ECHO",
     "manufacturer": "Doublesharp",
     "id": "GNARLYR",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "data_directory": ".gnarlyr",
     "update_file": "GNARLYR.IMG",
     "playlist_start_directive": "GNARLYR-START",

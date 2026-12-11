@@ -110,7 +110,7 @@ bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
         runtime->pack.assets[at] = pack->assets[at];
     }
     runtime->file = file;
-    runtime->art.index = -1;
+    runtime->art.desc.index = -1;
     runtime->active = true;
     return true;
 }
