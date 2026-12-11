@@ -355,6 +355,9 @@ void board_trial_session_starting(void)
 bool board_trial_session_ended(void)
 {
     UsbShared *shared = usb_session_shared();
+#ifdef ECHO_DEBUG_LOOP
+    trial_start_script(shared);
+#endif
     bool confirmed = shared->trial.running && shared->last_session.end == HAL_USB_END_EJECTED &&
                      shared->last_session.internal_write_ok;
     const TrialBootModuleEntry *entry = confirmed || shared->trial.promoting ? boot_module() : NULL;

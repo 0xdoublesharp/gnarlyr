@@ -519,6 +519,7 @@ static void light_after_first_frame(void)
 static void set_display(bool on)
 {
     app.display_on = on;
+    app.covers.dark = !on;
     app.light_after_frame = on;
     if (on) {
         hal_system_coast(false);
@@ -686,7 +687,11 @@ static void start_charging(void)
         player_toggle_pause(&app.player);
     }
     power_policy_cancel_sleep_timer(&app.power);
+    bool loaded = app.player.loaded;
     player_release_output(&app.player);
+    if (loaded) {
+        hal_audio_release();
+    }
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
     app.charging = true;
@@ -2090,7 +2095,8 @@ static void continue_covers(uint32_t now_ms)
                   (app.player.state == PLAYER_PAUSED &&
                    deadline_elapsed(now_ms, app.player.paused_since_ms, COVERS_PAUSED_MS));
     if (!app.covers_pending || !idle || !rested || debug_runner_active() || hal_input_waiting() ||
-        hal_system_usb_connect_pending()) {
+        hal_system_usb_connect_pending() ||
+        ((app.charging || app.power.standby_active) && !hal_power_cable())) {
         return;
     }
     (void)run_covers_pass(app.covers_album, NULL);
@@ -2637,7 +2643,9 @@ CORE_SEAM void app_step(void)
         dispatch_key_events(now_ms);
     }
     if (app.power.standby_active) {
-        continue_covers(now_ms);
+        if (app.usb_power) {
+            continue_covers(now_ms);
+        }
         update_power(now_ms);
         return;
     }
@@ -2746,7 +2754,8 @@ static bool playback_view_rests(void)
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
            screen == &screens->music.screen || screen == &settings->menu.screen ||
            screen == &settings->group_menu.screen ||
-           (screen == &screens->now_playing.screen && screen->full_screen) ||
+           (screen == &screens->now_playing.screen &&
+            (screen->full_screen || app.player.state == PLAYER_PAUSED)) ||
            (screen == &screens->modules.views.mixtapes.screen && !mixtape_busy());
 }
 
@@ -2766,8 +2775,7 @@ static void render_when_due(uint32_t now_ms, uint32_t started_us)
     app.render_wanted |= change != VIEW_STILL || stepped;
     if (!urgent && !app.render_wanted &&
         (!frame_pacer_due(&app.pacer, now_ms, false) ||
-         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
-          app.player.state == PLAYER_PLAYING && playback_view_rests()))) {
+         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES && playback_view_rests()))) {
         return;
     }
     app.render_urgent = false;

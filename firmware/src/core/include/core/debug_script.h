@@ -268,6 +268,8 @@ typedef struct DebugCommand {
 
 DebugSpan debug_script_next_line(const char *text, size_t length, size_t *offset);
 uint32_t debug_script_line_count(const char *text, size_t length);
+bool debug_script_blank(DebugSpan line);
+DebugSpan debug_script_argument(DebugSpan line);
 DebugCommand debug_script_parse(DebugSpan line);
 bool debug_span_matches(DebugSpan span, const char *text);
 void debug_script_load(DebugScriptRun *run, uint32_t length, DebugScriptHost host);

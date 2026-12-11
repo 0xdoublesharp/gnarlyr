@@ -157,6 +157,7 @@ typedef struct Player {
     PlayQueueCursor next_cursor;
     PlayerNextSource next_source;
     uint32_t last_save_ms;
+    bool handoff_saved;
     bool pause_timing;
     bool standby_held;
     uint32_t paused_since_ms;

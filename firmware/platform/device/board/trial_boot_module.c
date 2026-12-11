@@ -1,6 +1,7 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "app/debug_loop.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "card_files.h"
@@ -10,6 +11,7 @@
 #include "device/battery_gauge.h"
 #include "device/slot_copy.h"
 #include "favorites_store.h"
+#include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
 #include "overlay.h"
@@ -271,7 +273,19 @@ static bool prepare_storage(size_t *index, CardFilesReport *report, bool chargin
     return pause;
 }
 
+#ifdef ECHO_DEBUG_LOOP
+static void load_script(uint32_t length)
+{
+    DebugScriptHost host = {hal_system_version(), hal_system_restart_pending()};
+    debug_script_load(debug_runner_script(), length, host);
+    debug_runner_begin();
+}
+#endif
+
 const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_BOOT_MODULE_NUMBER),
+#ifdef ECHO_DEBUG_LOOP
+                                                      load_script,
+#endif
                                                       trial_boot_module_start,
                                                       trial_boot_module_session_end,
                                                       settle,

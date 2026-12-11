@@ -23,6 +23,9 @@ struct CardStartScan;
 
 typedef struct TrialBootModuleEntry {
     uint32_t magic;
+#ifdef ECHO_DEBUG_LOOP
+    void (*load_script)(uint32_t length);
+#endif
     bool (*start)(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
     void (*session_end)(struct UsbShared *shared, uint32_t *buffer, const uint32_t *running);
     bool (*settle)(struct UsbShared *shared);
@@ -45,6 +48,10 @@ typedef struct TrialInstall {
 } TrialInstall;
 
 extern const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY;
+
+#ifdef ECHO_DEBUG_LOOP
+void trial_start_script(struct UsbShared *shared);
+#endif
 
 bool trial_module_install(const TrialInstall *install, bool both);
 bool trial_boot_module_unpowered(void);

@@ -6,6 +6,7 @@
 #include "check.h"
 #include "core/bytes.h"
 #include "device/fat.h"
+#include "device/update_names.h"
 #include "fat_entry.h"
 #include "fat_layout.h"
 #include "sparse_card.h"
@@ -1069,9 +1070,42 @@ static void label_updates_propagate_read_and_write_failures(void)
     CHECK(write_failures > 0);
 }
 
+static void update_scan_selects_the_first_supported_file_in_priority_order(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    for (size_t index = 0; index < 2; index++) {
+        Card *card = mounted(fixtures[index]);
+        FatVolume *volume = &card->volume;
+        FatFile file;
+        char path[UPDATE_NAME_CAPACITY];
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV499.IMG", 1));
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV099.IMG", 1));
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG.bak", 1));
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG/dir.bin", 1));
+        CHECK(!update_open(volume, path, &file));
+        if (update_name_count() > 2) {
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV100.IMG", 2));
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/echov497.img", 3));
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV123.IMG", 4));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(3, file.size);
+            CHECK(strcmp(path, "/ECHOV497.IMG") == 0);
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOECHO.IMG", 5));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(5, file.size);
+        }
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/" FIRMWARE_UPDATE_FILE, 6));
+        CHECK(update_open(volume, path, &file));
+        CHECK_EQUAL(6, file.size);
+        CHECK(strcmp(path, "/" FIRMWARE_UPDATE_FILE) == 0);
+        sparse_card_free(&card->sparse);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
         TEST_CASE(a_folder_opened_from_its_listing_lists_what_its_path_lists),
         TEST_CASE(a_lent_window_keeps_the_parent_folder_cached_while_children_are_listed),
