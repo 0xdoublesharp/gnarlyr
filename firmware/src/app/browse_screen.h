@@ -89,8 +89,8 @@ typedef struct SongActions {
 } SongActions;
 
 typedef struct BrowseGenreCursor {
-    BrowseArtistScan scan;
-    BrowseItem artist;
+    BrowseGenreScan scan;
+    BrowseItem item;
     int position;
 } BrowseGenreCursor;
 
@@ -100,7 +100,7 @@ struct BrowsePool {
     uint32_t row_uses;
     BrowseGenreCursor genre;
     BrowseGenreCursor genre_mark;
-    uint16_t scanned_genre;
+    BrowseQuery scanned_query;
     SpokenShelf shelf_cursor;
     BrowseScreen screens[BROWSE_DEPTH];
     uint16_t favorite_albums[FAVORITES_CAPACITY];

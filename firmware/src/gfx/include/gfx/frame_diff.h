@@ -9,6 +9,7 @@ typedef struct FrameDiff {
     uint32_t *hashes;
     int rows;
     Rect masked;
+    bool mask_overwritten;
 } FrameDiff;
 
 void frame_diff_init(FrameDiff *diff, uint32_t *hashes, int rows);

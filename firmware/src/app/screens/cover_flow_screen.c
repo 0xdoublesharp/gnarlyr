@@ -10,6 +10,7 @@
 #include "core/string_builder.h"
 #include "cover_placeholders.h"
 #include "draw_profile.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "library/library_browse.h"
 #include "library/sort_key.h"
@@ -56,6 +57,9 @@ CoverFlowOrder cover_flow_order_make(const Library *library)
     CoverFlowOrder order = {.first_link = 0, .count = 0, .linked = groups > 0};
     uint32_t next = 0;
     for (uint32_t index = 0; index < groups && order.linked; index++) {
+        if (index % 16 == 0) {
+            hal_audio_service();
+        }
         LibraryGroup group;
         if (!library_read_group(library, LIBRARY_ALBUM_ARTISTS, index, &group) ||
             (index > 0 && group.first_link != next)) {
@@ -99,6 +103,9 @@ bool cover_flow_order_find(const Library *library, CoverFlowOrder order, uint16_
         return false;
     }
     for (uint32_t link = 0; link < group.link_count; link++) {
+        if (link % 16 == 0) {
+            hal_audio_service();
+        }
         uint16_t value = 0;
         if (library_read_index(library, LIBRARY_LINKS, group.first_link + link, &value) &&
             value == album) {
@@ -256,9 +263,15 @@ static bool load_nearest_half(CoverFlowScreen *flow)
 static void load_covers(CoverFlowScreen *flow)
 {
     bool settled = flow->position == (int32_t)flow->target * COVER_FLOW_ONE;
-    if (flow->count == 0 || !settled || load_nearest_half(flow)) {
+    if (flow->count == 0 || !settled || flow->config.covers->dark ||
+        flow->covers_position == flow->target) {
         return;
     }
+    flow->covers_position = NO_POSITION;
+    if (load_nearest_half(flow)) {
+        return;
+    }
+    flow->covers_position = flow->target;
     if (!is_random(flow, flow->target)) {
         cover_cache_load_full(flow->config.covers, album_of(flow, flow->target));
     }
@@ -267,6 +280,9 @@ static void load_covers(CoverFlowScreen *flow)
 static int artist_position(const CoverFlowScreen *flow, uint16_t album)
 {
     for (int position = 0; position < flow->count; position++) {
+        if (position % 16 == 0) {
+            hal_audio_service();
+        }
         if (album_of(flow, position) == album) {
             return position;
         }
@@ -475,6 +491,7 @@ static void enter(void *context, uint32_t now_ms)
         show_hint(flow, now_ms);
     }
     flow->section_shown_until_ms = 0;
+    flow->covers_position = NO_POSITION;
     flow->position = (int32_t)flow->target * COVER_FLOW_ONE;
     flow->last_ms = now_ms;
     flow->now_ms = now_ms;

@@ -247,6 +247,13 @@ static void album_artists_and_genres_open_their_albums(void)
     CHECK_EQUAL(HIGH_VOLTAGE, item_at(library, metal, 1).index);
 }
 
+static int services;
+
+static void count_service(void)
+{
+    services++;
+}
+
 static void genres_can_list_track_artists_and_their_albums(void)
 {
     Library *library = open_fixture();
@@ -259,7 +266,23 @@ static void genres_can_list_track_artists_and_their_albums(void)
     CHECK_EQUAL(BROWSE_ITEM_GROUP, acdc.kind);
     CHECK(label_is(library, artists, acdc, "AC/DC"));
     BrowseQuery albums = child_of(artists, acdc);
-    CHECK_EQUAL(2, browse_count(library, albums));
+    services = 0;
+    CHECK_EQUAL(2, browse_genre_list_count(library, albums, count_service));
+    CHECK(services >= 2);
+    BrowseGenreScan scan = {.service = count_service};
+    BrowseItem album;
+    for (uint32_t index = 0; index < 2; index++) {
+        uint32_t previous = scan.next;
+        services = 0;
+        CHECK(browse_genre_next(library, albums, &scan, &album));
+        CHECK(scan.next > previous);
+        CHECK(services > 0);
+        CHECK_EQUAL(item_at(library, albums, index).index, album.index);
+    }
+    CHECK(!browse_genre_next(library, albums, &scan, &album));
+    services = 0;
+    CHECK(browse_genre_list_item(library, albums, 1, &album, count_service));
+    CHECK(services >= 2);
 
     BrowseQuery pop = child_of(genres, item_at(library, genres, 2));
     CHECK_EQUAL(2, browse_count(library, pop));

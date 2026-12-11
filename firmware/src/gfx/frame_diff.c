@@ -32,6 +32,7 @@ static uint32_t pair_at(const Color *row)
 
 void frame_diff_forget_rows(FrameDiff *diff, Rect area)
 {
+    diff->mask_overwritten |= !rect_is_empty(rect_intersection(diff->masked, area));
     int bottom = area.y + area.height < diff->rows ? area.y + area.height : diff->rows;
     for (int row = area.y < 0 ? 0 : area.y; row < bottom; row++) {
         diff->hashes[row] = UNKNOWN;
@@ -43,6 +44,7 @@ void frame_diff_mask(FrameDiff *diff, Rect area)
     frame_diff_forget_rows(diff, diff->masked);
     frame_diff_forget_rows(diff, area);
     diff->masked = area;
+    diff->mask_overwritten = false;
 }
 
 static uint32_t span_hash(uint32_t hash, const Color *row, int width)
@@ -109,5 +111,6 @@ bool frame_diff_changed(FrameDiff *diff, Rect strip, const Color *pixels, Rect *
         return false;
     }
     *changed = (Rect){strip.x, strip.y + first, strip.width, last - first + 1};
+    diff->mask_overwritten |= !rect_is_empty(rect_intersection(diff->masked, *changed));
     return true;
 }

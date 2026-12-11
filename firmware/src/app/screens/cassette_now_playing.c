@@ -404,9 +404,11 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     if (changed) {
         frame_diff_mask(diff, mask);
     }
+    bool repaint = changed || diff->mask_overwritten;
+    diff->mask_overwritten = false;
     screen->reels_masked = playing;
     uint32_t frame = screen->now_ms / CASSETTE_NOW_PLAYING_FRAME_MS;
-    if (!playing || frame == screen->reel_frame) {
+    if (!playing || (!repaint && frame == screen->reel_frame)) {
         return changed;
     }
     uint32_t previous = screen->reel_position_ms;
@@ -415,7 +417,7 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     CassetteMotion motion = {screen, &layout, packed};
     bool painted = false;
     for (int index = 0; index < 2; index++) {
-        if (packed && !changed &&
+        if (packed && !repaint &&
             reel_slot(previous, index) == reel_slot(screen->reel_position_ms, index)) {
             continue;
         }

@@ -107,12 +107,17 @@ static void refresh_rows(BrowseScreen *browse)
     rows->count = count;
 }
 
-static bool genre_artist_at(const BrowseScreen *browse, int index, BrowseItem *item)
+bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *item)
 {
     BrowsePool *pool = browse->pool;
     const BrowseGenreCursor start = {.scan = {.service = hal_audio_service}, .position = -1};
-    if (pool->scanned_genre != browse->query.genre_plus_one) {
-        pool->scanned_genre = browse->query.genre_plus_one;
+    if (index < 0 || (uint32_t)index >= browse->count) {
+        return false;
+    }
+    if (pool->scanned_query.genre_plus_one != browse->query.genre_plus_one ||
+        pool->scanned_query.kind != browse->query.kind ||
+        pool->scanned_query.subject != browse->query.subject) {
+        pool->scanned_query = browse->query;
         pool->genre_mark = start;
         pool->genre = start;
     }
@@ -120,27 +125,16 @@ static bool genre_artist_at(const BrowseScreen *browse, int index, BrowseItem *i
         pool->genre = pool->genre_mark.position <= index ? pool->genre_mark : start;
     }
     while (pool->genre.position < index) {
-        if (!browse_genre_artist_next(pool->config.library, browse->query, &pool->genre.scan,
-                                      &pool->genre.artist)) {
+        if (!browse_genre_next(pool->config.library, browse->query, &pool->genre.scan,
+                               &pool->genre.item)) {
             return false;
         }
         if (++pool->genre.position == index - BROWSE_GENRE_MARK_LAG) {
             pool->genre_mark = pool->genre;
         }
     }
-    *item = pool->genre.artist;
+    *item = pool->genre.item;
     return true;
-}
-
-bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *item)
-{
-    if (index < 0 || (uint32_t)index >= browse->count) {
-        return false;
-    }
-    return browse->query.kind == BROWSE_ARTISTS
-               ? genre_artist_at(browse, index, item)
-               : browse_genre_list_item(browse->pool->config.library, browse->query,
-                                        (uint32_t)index, item, hal_audio_service);
 }
 
 static void enter_rows(BrowseScreen *browse)
@@ -153,7 +147,7 @@ static void enter_rows(BrowseScreen *browse)
     if (browse->favorites_only) {
         browse_collect_favorites(browse);
     } else if (browse_genre_list(browse->query)) {
-        browse->pool->scanned_genre = 0;
+        browse->pool->scanned_query.genre_plus_one = 0;
         browse->count =
             browse_genre_list_count(browse->pool->config.library, browse->query, hal_audio_service);
     } else if (!browse->shelf_root) {

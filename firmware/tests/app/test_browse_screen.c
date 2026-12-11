@@ -79,6 +79,29 @@ static int section_at(const BrowseScreen *browse, int index)
     return browse->model.section(browse->model.context, index);
 }
 
+static void genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row(void)
+{
+    BrowseQuery artists = browse_root_query(BROWSE_ARTISTS);
+    artists.genre_plus_one = 2;
+    BrowseScreen *browse = opened(artists);
+    BrowseItem artist;
+    CHECK(browse_screen_item(browse, 0, &artist));
+    CHECK_EQUAL(BROWSE_ITEM_GROUP, artist.kind);
+    BrowseQuery albums;
+    CHECK(browse_child(artists, artist, &albums));
+    browse->query = albums;
+    browse->count = browse_count(&fixture.library, albums);
+    CHECK_EQUAL(2, browse->count);
+    BrowseItem item;
+    CHECK(browse_screen_item(browse, 0, &item));
+    CHECK_EQUAL(BROWSE_ITEM_ALBUM, item.kind);
+    CHECK(browse_screen_item(browse, 1, &item));
+    int reads = fixture.memory.reads;
+    CHECK(browse_screen_item(browse, 1, &item));
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    CHECK(!browse_screen_item(browse, 2, &item));
+}
+
 static void albums_are_lettered_by_their_sort_key(void)
 {
     BrowseScreen *albums = opened(browse_root_query(BROWSE_ALBUMS));
@@ -304,6 +327,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(small_portrait_draws_fourteen_cached_song_rows),
+        TEST_CASE(genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row),
         TEST_CASE(albums_are_lettered_by_their_sort_key),
         TEST_CASE(folder_names_offer_sections_without_reordering_tracks),
         TEST_CASE(an_appended_favorite_playlist_has_its_own_sorted_run),

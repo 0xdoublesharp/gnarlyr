@@ -3,6 +3,7 @@
 #include "check.h"
 #include "default_theme.h"
 #include "fake_hal.h"
+#include "hal/display.h"
 #include "screen_snapshot.h"
 #include "screens/cassette_now_playing.h"
 #include "text_spy.h"
@@ -405,6 +406,33 @@ static void landscape_pack_uses_its_shell_and_independent_reel_frames(void)
     }
 }
 
+static void packed_reels_repaint_after_a_full_width_write_in_the_same_frame(void)
+{
+    const ThemeVisualStyle style = {.scene_mask = THEME_STYLE_CASSETTE_FULLSCREEN};
+    Canvas canvas = start_view(ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
+    theme.visual_style = &style;
+    theme.draw_art = draw_pack_art;
+    uint32_t hashes[222];
+    FrameDiff diff;
+    frame_diff_init(&diff, hashes, 222);
+    CHECK(cassette_now_playing_animate(&screen, &diff, true));
+    long written = fake_hal_pixels_written();
+    screen.now_ms = 20;
+    cassette_now_playing_draw(&screen, &canvas);
+    Rect changed;
+    CHECK(frame_diff_changed(&diff, canvas.clip, pixels, &changed));
+    hal_display_write(changed.x, changed.y, changed.width, changed.height, pixels);
+    CHECK_EQUAL(theme.colors.danger, fake_hal_pixel(130, 90));
+    long erased = fake_hal_pixels_written();
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(erased + written, fake_hal_pixels_written());
+    CHECK(fake_hal_pixel(130, 90) != theme.colors.danger);
+    CHECK(fake_hal_pixel(340, 90) != theme.colors.danger);
+    CHECK(!frame_diff_changed(&diff, canvas.clip, pixels, &changed));
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK_EQUAL(erased + written, fake_hal_pixels_written());
+}
+
 static void packed_motion_paints_only_the_reel_that_advanced(void)
 {
     const ThemeVisualStyle style = {.scene_mask = THEME_STYLE_CASSETTE_FULLSCREEN};
@@ -453,6 +481,7 @@ int main(void)
     static const TestCase cases[] = {
 #if !BOARD_COMPACT_DISPLAY
         TEST_CASE(landscape_pack_uses_its_shell_and_independent_reel_frames),
+        TEST_CASE(packed_reels_repaint_after_a_full_width_write_in_the_same_frame),
         TEST_CASE(packed_motion_paints_only_the_reel_that_advanced),
 #endif
         TEST_CASE(unavailable_pack_uses_the_builtin_cassette),
