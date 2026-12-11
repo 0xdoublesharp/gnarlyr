@@ -1941,38 +1941,75 @@
     const onFunnelPage = location.protocol === 'file:' ? isFunnelPage(pathParts.at(-1))
       : scopedRoute || (!routePage && !routeRest.length && isFunnelPage(routeSlug));
 
-    const funnelLinks = [];
     let funnelBadge;
+    let funnelCurrent;
+    let funnelAllLink;
+    const funnelOptionMetas = new Map();
     function injectPlayerFunnel() {
       if (!onFunnelPage || (document.documentElement.lang || '').toLowerCase() !== 'en') return;
       const header = document.querySelector('header.header');
       if (!header) return;
-      const bar = createEl('div', {
-        class: 'player-funnel player-switcher wrap',
-        role: 'region',
-        'aria-label': 'Choose your player',
+      const menu = createEl('details', {
+        class: 'player-funnel player-menu',
         'data-player-switcher': 'auto',
       });
+      const trigger = createEl('summary', {
+        class: 'player-funnel-trigger',
+        'aria-label': 'Choose your player',
+      });
+      funnelCurrent = createEl('span', { class: 'player-funnel-current' }, PLAYER_MAP.get(DEFAULT_PLAYER)?.shortName || 'Player');
+      trigger.append(createEl('span', { class: 'player-funnel-dot', 'aria-hidden': 'true' }), funnelCurrent);
+
+      const panel = createEl('div', { class: 'player-funnel-menu' });
+      const head = createEl('div', { class: 'player-funnel-head' });
       funnelBadge = createEl('span', { class: 'player-funnel-release', role: 'status' });
-      const links = createEl('nav', { class: 'player-funnel-links', 'aria-label': 'Selected player links' });
-      for (const [page, label] of [['install.html', 'Install'], ['comparison.html', 'Compare'], ['docs.html', 'Guide']]) {
-        const link = createEl('a', { class: 'text-link' }, label);
-        funnelLinks.push({ link, page });
-        links.append(link);
-      }
-      bar.append(createEl('span', { class: 'player-switcher-label' }, 'Your player:'),
-        createEl('div', { class: 'player-switcher-tabs' }), funnelBadge, links);
-      header.after(bar);
+      head.append(createEl('span', { class: 'player-switcher-label' }, 'Your player'), funnelBadge);
+
+      const list = createEl('div', { class: 'player-switcher-tabs player-funnel-list' });
+      funnelAllLink = createEl('a', {
+        class: 'player-funnel-all',
+        href: /^https?:$/i.test(location.protocol || '') ? '/players.html' : 'players.html',
+      }, 'All players →');
+      panel.append(head, list, funnelAllLink);
+      menu.append(trigger, panel);
+
+      const brand = typeof header.querySelector === 'function' ? header.querySelector('.brand') : null;
+      if (brand && typeof brand.after === 'function') brand.after(menu);
+      else header.append(menu);
+
+      document.addEventListener('click', (event) => {
+        if (menu.open && typeof menu.contains === 'function' && !menu.contains(event.target)) menu.open = false;
+      });
+      menu.addEventListener('focusout', (event) => {
+        if (event.relatedTarget && typeof menu.contains === 'function' && !menu.contains(event.relatedTarget)) {
+          menu.open = false;
+        }
+      });
+      menu.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && menu.open) {
+          menu.open = false;
+          trigger.focus();
+        }
+      });
+
       document.documentElement.dataset.playerFunnel = 'true';
-      return bar;
+      return menu;
     }
 
     const playerFunnel = injectPlayerFunnel();
 
     function updateFunnelBadge() {
-      if (!funnelBadge) return;
-      const label = summarizePlayerRelease(activePlayer);
-      if (funnelBadge.textContent !== label) funnelBadge.textContent = label;
+      if (funnelBadge) {
+        const label = summarizePlayerRelease(activePlayer);
+        if (funnelBadge.textContent !== label) funnelBadge.textContent = label;
+      }
+      for (const [playerId, metaEl] of funnelOptionMetas.entries()) {
+        const profile = PLAYER_MAP.get(playerId);
+        const screenLabel = profile?.screen?.label || '';
+        const releaseLabel = summarizePlayerRelease(playerId);
+        const text = [screenLabel, releaseLabel].filter(Boolean).join(' · ');
+        if (metaEl.textContent !== text) metaEl.textContent = text;
+      }
     }
     if (playerFunnel) document.addEventListener('gnarlyr:releases-updated', updateFunnelBadge);
 
@@ -1991,13 +2028,20 @@
       document.querySelectorAll('[data-player-switcher="auto"]').forEach((switcher) => {
         const tabs = switcher.querySelector('.player-switcher-tabs') || switcher;
         if (tabs.querySelector('[data-player-choice]')) return;
+        const isDropdown = switcher === playerFunnel;
         for (const player of PLAYERS_CONFIG.players || []) {
           const btn = createEl('button', {
-            class: 'player-pill',
+            class: isDropdown ? 'player-funnel-option' : 'player-pill',
             type: 'button',
             'data-player-choice': player.id,
             'aria-pressed': 'false',
-          }, player.name);
+          }, isDropdown ? '' : player.name);
+          if (isDropdown) {
+            const nameEl = createEl('span', { class: 'player-funnel-name' }, player.name);
+            const metaEl = createEl('span', { class: 'player-funnel-meta' }, player.screen?.label || '');
+            funnelOptionMetas.set(player.id, metaEl);
+            btn.append(nameEl, metaEl);
+          }
           tabs.append(btn);
         }
       });
@@ -2155,14 +2199,11 @@
 
       const profile = PLAYER_MAP.get(activePlayer);
       if (profile) {
-        updateFunnelBadge();
-        for (const { link, page } of funnelLinks) {
-          const hash = page === 'install.html' ? `#${activeTarget}` : '';
-          const href = /^https?:$/i.test(location.protocol || '')
-            ? `/${profile.slug}/${page}${hash}`
-            : `${page}?player=${activePlayer}${hash}`;
-          link.setAttribute('href', href);
+        if (funnelCurrent) {
+          const label = profile.shortName || profile.name;
+          if (funnelCurrent.textContent !== label) funnelCurrent.textContent = label;
         }
+        updateFunnelBadge();
         for (const link of playerRouteLinks) {
           const routeKey = link.dataset.playerRoute;
           let href = routeKey === 'stock-return' ? profile.stockReturnRoute : profile.routes?.[routeKey];
@@ -2292,6 +2333,7 @@
           }
           const isHome = document.body?.classList.contains('home');
           const changesRoute = switcher === playerFunnel && scopedRoute && routeSlug !== PLAYER_MAP.get(choice).slug;
+          if (switcher === playerFunnel && playerFunnel.open) playerFunnel.open = false;
           applyPlayer(choice, {
             target: control.dataset.playerTarget || undefined,
             persist: true,
@@ -2301,8 +2343,8 @@
         });
         control.addEventListener('keydown', (event) => {
           let next = -1;
-          if (event.key === 'ArrowRight') next = (index + 1) % controls.length;
-          else if (event.key === 'ArrowLeft') next = (index - 1 + controls.length) % controls.length;
+          if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % controls.length;
+          else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + controls.length) % controls.length;
           else if (event.key === 'Home') next = 0;
           else if (event.key === 'End') next = controls.length - 1;
           if (next >= 0) {

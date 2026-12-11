@@ -1844,19 +1844,23 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   assert.equal(winB[releasesApiName].get('echo').firstInstall.primary, null);
 });
 
-test('the global player bar persists selection, refreshes release labels, and switches player-scoped routes', async () => {
+test('the header player menu persists selection, refreshes release labels, and switches player-scoped routes', async () => {
   const { window, document, storage, dispatched, navigations } = bootSite({
     href: `${siteOrigin}/echo/comparison.html?compare=all&weight=audio#codecs`,
     buildDom(body) {
       body.setAttribute('data-default-player', 'echo');
-      body.append(new FakeElement('header', { class: 'header' }), new FakeElement('main'));
+      const header = new FakeElement('header', { class: 'header' });
+      header.append(new FakeElement('a', { class: 'brand', href: '/' }));
+      body.append(header, new FakeElement('main'));
     },
   });
-  const bar = document.querySelector('.player-funnel');
-  assert.equal(bar.getAttribute('role'), 'region');
-  assert.equal(bar.getAttribute('aria-label'), 'Choose your player');
-  assert.equal(document.body.children[1], bar);
-  assert.equal(bar.querySelector('.player-funnel-release').textContent, 'v1.0.0 Stable · Early Preview');
+  const header = document.querySelector('header.header');
+  const menu = document.querySelector('.player-funnel');
+  assert.equal(menu.tagName, 'DETAILS');
+  assert.equal(header.children[1], menu);
+  assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player');
+  assert.equal(menu.querySelector('.player-funnel-current').textContent, 'ECHO');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.0 Stable · Early Preview');
   await window[releasesApiName].refresh({
     releases: [
       {
@@ -1871,23 +1875,22 @@ test('the global player bar persists selection, refreshes release labels, and sw
       },
     ],
   });
-  assert.equal(bar.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
-  const pills = bar.querySelectorAll('[data-player-choice]');
-  assert.equal(pills[0].getAttribute('aria-pressed'), 'true');
-  pills[2].click();
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
+  const options = menu.querySelectorAll('[data-player-choice]');
+  assert.equal(options[0].getAttribute('aria-pressed'), 'true');
+  menu.open = true;
+  options[2].click();
+  assert.equal(menu.open, false);
   assert.equal(window[playerApiName].get(), 'fosi-neo');
-  assert.equal(pills[2].getAttribute('aria-pressed'), 'true');
-  assert.equal(bar.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1 Preview');
+  assert.equal(menu.querySelector('.player-funnel-current').textContent, 'DAP Neo');
+  assert.equal(options[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1 Preview');
   assert.equal(storage.get('gnarlyr.player'), 'fosi-neo');
   assert.equal(storage.get('gnarlyr.playerTarget'), 'fosi-neo');
   assert.equal(dispatched.at(-1).type, 'gnarlyr:playerchange');
   assert.equal(dispatched.at(-1).detail.player, 'fosi-neo');
   assert.equal(dispatched.at(-1).detail.target, 'fosi-neo');
-  assert.deepEqual(bar.querySelectorAll('a').map(link => link.getAttribute('href')), [
-    '/fosi-dap-neo/install.html#fosi-neo',
-    '/fosi-dap-neo/comparison.html',
-    '/fosi-dap-neo/docs.html',
-  ]);
+  assert.deepEqual(menu.querySelectorAll('a').map(link => link.getAttribute('href')), ['/players.html']);
   assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/comparison.html?compare=all&weight=audio#codecs`]);
 });
 
