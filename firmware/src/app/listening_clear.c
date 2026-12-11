@@ -8,6 +8,7 @@ StoreResult listening_store_clear(ListeningStore *store)
         store->pending = (ListeningPlay){0};
         store->following = false;
         store->waiting = false;
+        store->deferred = false;
         store->observed = false;
         store->failed = result != STORE_DONE;
     }

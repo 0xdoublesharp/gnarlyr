@@ -52,6 +52,7 @@ typedef struct RescanFiles {
     HalFile library;
     HalFile covers;
     HalFile scratch;
+    HiddenScan hidden;
     RescanProgress progress;
     void (*cover_progress)(uint32_t done, uint32_t total);
     uint32_t first_album;
@@ -228,7 +229,7 @@ static bool write_handle(void *context, uint32_t offset, const void *bytes, uint
 static BuilderResult ensure_library(void *context, uint32_t size)
 {
     HalFile *library = context;
-    if (!hal_file_open(library, LIBRARY_STORE_PATH)) {
+    if (rescan_files.hidden.failed || !hal_file_open(library, LIBRARY_STORE_PATH)) {
         return BUILDER_WRITE_FAILED;
     }
     if (library->size >= size) {
@@ -373,8 +374,6 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     void *memory = hal_system_borrow_scratch(&size);
     uint32_t listing_size = 0;
     void *listing = memory != NULL ? hal_system_borrow_listing(&listing_size) : NULL;
-    HiddenScan hidden;
-    hidden_scan_load(&hidden);
     HalFile cache;
     ScanJob job = {
         .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files},
@@ -387,11 +386,15 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         .capacity = capacity,
         .ensure_capacity = ensure_library,
         .progress = {report, &rescan_files, report_phase},
-        .filter = {hidden_scan_skips, &hidden, on_card},
+        .filter = {hidden_scan_skips, &rescan_files.hidden, on_card},
         .tag_cache = open_tag_cache(&cache),
         .full = full || stops != 0 || guard.next_skip != 0,
     };
-    run_passes(&job, &outcome);
+    if (hidden_scan_load(&rescan_files.hidden)) {
+        run_passes(&job, &outcome);
+    } else {
+        outcome.result = SCAN_WRITE_FAILED;
+    }
     hal_file_close(&rescan_files.library);
     hal_file_close(&cache);
     if (outcome.result == SCAN_OK) {

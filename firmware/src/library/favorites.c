@@ -32,18 +32,24 @@ bool favorites_contains(const Favorites *favorites, uint32_t key)
     return find_key(favorites, key) >= 0;
 }
 
-bool favorites_toggle(Favorites *favorites, uint32_t key)
+bool favorites_edit(Favorites *favorites, uint32_t key, int *removed)
 {
-    int position = find_key(favorites, key);
-    if (position >= 0) {
-        remove_at(favorites, position);
-        return false;
+    *removed = find_key(favorites, key);
+    if (*removed >= 0) {
+        remove_at(favorites, *removed);
+        return true;
     }
     if (favorites->count == FAVORITES_CAPACITY) {
         return false;
     }
     favorites->keys[favorites->count++] = key;
     return true;
+}
+
+bool favorites_toggle(Favorites *favorites, uint32_t key)
+{
+    int removed;
+    return favorites_edit(favorites, key, &removed) && removed < 0;
 }
 
 uint32_t favorites_encode(const Favorites *favorites, uint8_t *bytes)

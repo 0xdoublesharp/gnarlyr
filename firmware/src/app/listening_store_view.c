@@ -17,7 +17,7 @@ typedef struct KeySearch {
 ListeningTotals listening_store_totals(const ListeningStore *store)
 {
     ListeningTotals totals = store->log.root.counters.totals;
-    totals.listened_ms += store->following ? store->active.listened_ms : 0;
+    totals.listened_ms += (store->following || store->deferred) ? store->active.listened_ms : 0;
     totals.listened_ms += store->waiting ? store->pending.listened_ms : 0;
     return totals;
 }
