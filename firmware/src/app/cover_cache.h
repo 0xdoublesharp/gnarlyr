@@ -33,6 +33,7 @@ typedef struct CoverCache {
     Covers covers;
     bool available;
     bool dark;
+    int flow_position;
     CoverSlot halves[COVER_CACHE_SLOTS];
     uint16_t full_album;
     uint16_t full_track;
