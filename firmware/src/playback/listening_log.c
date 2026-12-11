@@ -7,11 +7,6 @@
 #include "listening_record.h"
 #include "listening_root.h"
 
-enum {
-    HIRES_RATE = 48000,
-    HIRES_BITS = 16
-};
-
 _Static_assert((LISTENING_LOG_CAPACITY & (LISTENING_LOG_CAPACITY - 1)) == 0,
                "sequence numbers stay in step with slots when they wrap");
 _Static_assert(LISTENING_LOG_CAPACITY <= 32768, "a position in the ring fits 16 bits");
@@ -128,13 +123,6 @@ static bool write_record(const ListeningLog *log, const ListeningRecord *record)
     return true;
 }
 
-void listening_totals_add(ListeningTotals *totals, const ListeningPlay *play)
-{
-    totals->listened_ms += play->listened_ms;
-    totals->plays++;
-    totals->skips += play->end == LISTENING_SKIPPED ? 1 : 0;
-}
-
 static void count_play(ListeningRoot *root, const ListeningPlay *play)
 {
     root->next++;
@@ -187,13 +175,4 @@ StoreResult listening_log_note(ListeningLog *log, ListeningEvent event)
         break;
     }
     return publish(log, &root);
-}
-
-ListeningFormat listening_format_class(bool lossless, uint32_t sample_rate, uint8_t bits)
-{
-    if (!lossless) {
-        return LISTENING_FORMAT_LOSSY;
-    }
-    return sample_rate > HIRES_RATE || bits > HIRES_BITS ? LISTENING_FORMAT_HIRES
-                                                         : LISTENING_FORMAT_LOSSLESS;
 }

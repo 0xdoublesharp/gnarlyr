@@ -411,10 +411,10 @@ static void shuffle_albums_passes_over_a_hidden_song(void)
     start();
     player_set_shuffle(&player, SHUFFLE_ALBUMS, SEED);
     CHECK(player_play_list(&player, album(BACK_IN_BLACK), 0, SEED));
-    CHECK_EQUAL(SHOOT_TO_THRILL, player.next_track);
+    CHECK_EQUAL(SHOOT_TO_THRILL, player.pending.track);
     CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), SHOOT_TO_THRILL));
-    uint16_t next = player.next_track;
-    CHECK(player.has_next);
+    uint16_t next = player.pending.track;
+    CHECK(player.pending.active);
     CHECK(next != SHOOT_TO_THRILL);
     finish_song();
     CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
@@ -437,7 +437,7 @@ static void an_edited_queue_passes_over_hidden_songs_and_ends_after_the_last(voi
     finish_song();
     CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
     CHECK_EQUAL(ahead[2], player_status(&player).track);
-    while (player.has_next) {
+    while (player.pending.active) {
         finish_song();
     }
     finish_song();

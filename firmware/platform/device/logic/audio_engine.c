@@ -250,6 +250,7 @@ static void reset_positions(AudioEngine *engine)
     engine->end_at = 0;
     engine->rate_pending = false;
     engine->draining = false;
+    engine->pregap_start = engine->pregap_end = 0;
 }
 
 static CORE_COLD void start_stretch(AudioEngine *engine)
@@ -302,6 +303,7 @@ CORE_COLD bool audio_engine_play(AudioEngine *engine, const AudioEngineTrack *tr
                                  uint32_t offset_ms)
 {
     engine->repeat_state = 0;
+    engine->next_pregap = false;
     return begin_track(engine, track, track->start_ms + offset_ms);
 }
 
@@ -323,6 +325,7 @@ CORE_COLD void audio_engine_queue_next(AudioEngine *engine, const AudioEngineTra
         return;
     }
     engine->has_next = track != NULL;
+    engine->next_pregap = track != NULL && track->pregap;
     if (track != NULL) {
         engine->next_token = track->token;
         engine->next_start_ms = track->start_ms;
@@ -331,7 +334,7 @@ CORE_COLD void audio_engine_queue_next(AudioEngine *engine, const AudioEngineTra
         copy_path(engine->next_path, track->path);
     }
     if (!engine->fade_out.begun) {
-        engine->next_fade_ms = track != NULL ? track->fade_ms : 0;
+        engine->next_fade_ms = track != NULL && !track->pregap ? track->fade_ms : 0;
     }
 }
 
@@ -404,6 +407,8 @@ CORE_COLD void audio_engine_stop(AudioEngine *engine)
     engine->state = AUDIO_ENGINE_STOPPED;
     engine->ended = true;
     engine->end_at = engine->produced;
+    engine->next_pregap = false;
+    engine->pregap_start = engine->pregap_end = 0;
 }
 
 static int32_t saturate(int32_t sample)
@@ -645,13 +650,14 @@ static void copy_until_limit(AudioEngine *engine)
     process_block(engine, first, false);
 }
 
-static void fill_silence(AudioEngine *engine)
+static void fill_silence(AudioEngine *engine, uint32_t limit)
 {
     uint32_t *words = NULL;
     uint32_t frames = 0;
-    while ((frames = audio_engine_ring_span(engine, &words)) > 0) {
+    while ((frames = smaller(limit, audio_engine_ring_span(engine, &words))) > 0) {
         audio_engine_clear_words(words, frames, engine->produced, engine->output_dop);
         engine->produced += frames;
+        limit -= frames;
     }
 }
 
@@ -659,7 +665,7 @@ static CORE_COLD void finish_decoding(AudioEngine *engine);
 
 static CORE_COLD bool continues_in_stream(const AudioEngine *engine)
 {
-    return engine->has_next && engine->segment_count > 0 &&
+    return engine->has_next && !engine->next_pregap && engine->segment_count > 0 &&
            engine->next_start_ms == engine->decode_end_ms &&
            (!engine->output_dop || engine->next_gain == 0 || engine->next_gain == UNITY_GAIN) &&
            audio_engine_same_text(engine->segments[engine->segment_count - 1].path,
@@ -741,11 +747,13 @@ static CORE_COLD bool prepare_tail(AudioEngine *engine)
     return false;
 }
 
-static CORE_COLD bool begin_drain(AudioEngine *engine)
+static CORE_COLD bool begin_drain(AudioEngine *engine, bool pregap)
 {
     uint32_t previous_rate = engine->decode_rate;
-    if (open_following(engine) && engine->decode_rate == previous_rate &&
-        engine->decode_track.dop == engine->output_dop) {
+    if (pregap) {
+        close_file(engine);
+    } else if (open_following(engine) && engine->decode_rate == previous_rate &&
+               engine->decode_track.dop == engine->output_dop) {
         push_segment(engine, engine->next_path, engine->next_token,
                      engine->produced + (uint32_t)audio_engine_pending_output(engine),
                      engine->next_start_ms);
@@ -777,15 +785,45 @@ static CORE_COLD bool drain_tail(AudioEngine *engine)
     return audio_resample_pending(&engine->resample) == 0;
 }
 
-static CORE_COLD void finish_decoding(AudioEngine *engine)
+static CORE_COLD bool drain_output(AudioEngine *engine, bool pregap)
 {
-    if (!engine->draining && !begin_drain(engine)) {
-        return;
+    if (!engine->draining && !begin_drain(engine, pregap)) {
+        return false;
     }
     uint32_t first = engine->produced;
     bool drained = drain_tail(engine);
     process_block(engine, first, true);
-    if (!drained) {
+    return drained;
+}
+
+static CORE_COLD bool fill_pregap(AudioEngine *engine)
+{
+    if (engine->pregap_start == engine->pregap_end) {
+        if (!open_following(engine)) {
+            engine->next_pregap = false;
+            return true;
+        }
+        engine->has_next = true;
+        engine->pregap_start = engine->produced;
+        engine->pregap_end = engine->produced + 2 * engine->output_rate;
+    }
+    if ((int32_t)(engine->pregap_end - engine->produced) > 0) {
+        fill_silence(engine, engine->pregap_end - engine->produced);
+        if (engine->produced != engine->pregap_end) {
+            return false;
+        }
+    }
+    engine->has_next = engine->next_pregap = false;
+    return true;
+}
+
+static void finish_decoding(AudioEngine *engine)
+{
+    bool pregap = engine->has_next && engine->next_pregap && engine->repeat_state != 2;
+    if ((!pregap || engine->pregap_start == engine->pregap_end) && !drain_output(engine, pregap)) {
+        return;
+    }
+    if (pregap && !fill_pregap(engine)) {
         return;
     }
     if (!engine->decoding) {
@@ -870,6 +908,10 @@ void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
     }
     audio_engine_settle(engine, previous);
     drop_finished_segments(engine);
+    if (!engine->next_pregap && !engine->rate_pending &&
+        (int32_t)(engine->consumed - engine->pregap_end) >= 0) {
+        engine->pregap_start = engine->pregap_end = 0;
+    }
     if (engine->segment_count > 0 && engine->segments[0].token != engine->repeat_token) {
         engine->repeat_state = 0;
     }
@@ -891,8 +933,8 @@ CORE_SEAM void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
             }
         }
     }
-    if (!engine->decoding || engine->rate_pending) {
-        fill_silence(engine);
+    if ((!engine->decoding && (!engine->next_pregap || engine->ended)) || engine->rate_pending) {
+        fill_silence(engine, UINT32_MAX);
     }
 }
 
@@ -956,13 +998,26 @@ AudioEngineStatus audio_engine_status(const AudioEngine *engine)
         return (AudioEngineStatus){.state = engine->state, .failed = engine->failed};
     }
     const AudioSegment *segment = &engine->segments[0];
-    uint64_t input =
-        (uint64_t)(engine->consumed - segment->start + segment->skipped) * segment->speed;
+    uint32_t consumed = engine->consumed;
+    uint32_t pregap_ms = 0;
+    if (engine->pregap_start != engine->pregap_end &&
+        (int32_t)(consumed - engine->pregap_start) >= 0) {
+        int32_t left = (int32_t)(engine->pregap_end - consumed);
+        if (left > 0) {
+            pregap_ms = ((uint32_t)left * MILLISECONDS_PER_SECOND + engine->output_rate - 1) /
+                        engine->output_rate;
+        }
+        consumed = engine->pregap_start;
+    }
+    uint32_t frames = consumed - segment->start + segment->skipped;
+    uint64_t input = (uint64_t)frames * segment->speed;
     uint32_t rate = segment->track.stream.sample_rate;
-    uint32_t sample =
-        segment->base_sample +
-        (segment->rate == 0 ? 0
-                            : (uint32_t)(input * rate / ((uint64_t)segment->rate * UNITY_SPEED)));
+    uint32_t sample = segment->base_sample;
+    if (segment->rate != 0) {
+        sample += segment->rate == rate && segment->speed == UNITY_SPEED
+                      ? frames
+                      : (uint32_t)(input * rate / ((uint64_t)segment->rate * UNITY_SPEED));
+    }
     if (engine->repeat_state == 2 && sample >= engine->repeat_a) {
         sample =
             engine->repeat_a + (sample - engine->repeat_a) % (engine->repeat_b - engine->repeat_a);
@@ -978,6 +1033,7 @@ AudioEngineStatus audio_engine_status(const AudioEngine *engine)
                                .token = segment->token,
                                .position_ms = position,
                                .position_samples = sample,
+                               .pregap_ms = pregap_ms,
                                .failed = engine->failed,
                                .track = segment->track};
 }

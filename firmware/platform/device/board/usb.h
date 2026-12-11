@@ -10,6 +10,7 @@
 #include "hal/system.h"
 
 enum {
+    USB_STORAGE_INTERNAL_LUN = 0,
     USB_PORT_PACKET_BYTES = (int)USB_AUDIO_MAX_PACKET > (int)USB_HIGH_SPEED_PACKET_SIZE
         ? USB_AUDIO_MAX_PACKET
         : USB_HIGH_SPEED_PACKET_SIZE,

@@ -393,7 +393,7 @@ static void disabled_charging_is_shown_even_when_the_usb_rail_reads_full(void)
     CHECK(strcmp(text, i18n_text(STR_CHARGE_DISABLED)) == 0);
     HalBattery before = battery;
     before.charge_disabled = false;
-    CHECK(app_usb_battery_changed(before, battery));
+    CHECK(app_usb_battery_changed(&before, &battery));
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = BOARD_THEME;
@@ -407,7 +407,7 @@ static void disabled_charging_is_shown_even_when_the_usb_rail_reads_full(void)
             uint32_t full_rail = frame_hash(&theme);
             HalBattery settled = battery;
             settled.percent = 77;
-            CHECK(!app_usb_battery_changed(battery, settled));
+            CHECK(!app_usb_battery_changed(&battery, &settled));
             charge_screen_draw_at(&canvas, &theme, settled, 0);
             CHECK_EQUAL(full_rail, frame_hash(&theme));
             screen_snapshot_write(&canvas, "charge-usb-only", orientation * TEXT_SIZE_COUNT + size);

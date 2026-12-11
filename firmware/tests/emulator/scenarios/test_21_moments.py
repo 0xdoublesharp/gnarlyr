@@ -38,8 +38,9 @@ class EchoImageTest(EchoImageHarness):
 
         rig.press_many("next", 1)
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press("next")
         rig.press("play")
+        rig.press("next")
         rig.press("play")
         rig.press("play", hold=1300)
         rig.settle()

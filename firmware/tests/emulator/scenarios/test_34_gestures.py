@@ -308,10 +308,13 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(0, self.track_of(layers), layers.events())
         self.assertIsNone(Layers.problem(layers.snapshot()), layers.events())
         self.assertEqual([], rig.audio.underruns(resumed))
-        rig.run_for(END_PLAY_MS)
-        self.assertEqual(1, self.track_of(layers), layers.events())
+        machine = rig.machine
+        reason = machine.run(until=lambda: self.track_of(layers) == 1,
+                             until_ms=machine.milliseconds() + END_PLAY_MS)
+        self.assertEqual("condition met", reason, layers.events())
         self.assertEqual(48000, rig.audio.rate)
-        self.assert_playing_cleanly(rig, layers, rig.machine.milliseconds(), RESUMED_LISTEN_MS)
+        self.assert_playing_cleanly(rig, layers, machine.milliseconds(), RESUMED_LISTEN_MS)
+        self.assertEqual(1, self.track_of(layers), layers.events())
         self.assert_healthy(rig.session)
 
     def test_a_paused_scrub_to_the_end_plays_on_past_an_unreadable_track(self):

@@ -199,10 +199,14 @@ static void read_second(const uint8_t *second, Settings *settings)
     settings->standby_power_off_option = pick_bounded(
         second[PANEL_BYTE] >> 2 & PANEL_STANDBY_OPTION_MASK, 3, settings->standby_power_off_option);
     settings->startup_animation = (second[PANEL_BYTE] & PANEL_PLAIN_START) == 0;
+    settings->hold_back_opens_start = (second[PANEL_BYTE] & PANEL_HOLD_BACK_START) != 0;
     settings->style_flags |= second[PANEL_BYTE] & PANEL_STYLE_BIT;
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);
+    settings->screen_transition =
+        pick_bounded(second[SCREEN_TRANSITION_BYTE] & SCREEN_TRANSITION_MASK,
+                     SCREEN_TRANSITION_COUNT, SCREEN_TRANSITION_HORIZONTAL);
 }
 
 static bool decode_current(const uint8_t *bytes, uint32_t length, Settings *settings);
@@ -246,14 +250,16 @@ static bool decode_current(const uint8_t *bytes, uint32_t length, Settings *sett
 bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *settings)
 {
     if (length != SETTINGS_BUTTONS_FILE_SIZE || bytes[0] != 'D' || bytes[1] != 'S' ||
-        bytes[2] != 'B' || bytes[3] != 'T' || bytes[4] != 1 || bytes[5] != PLAYBACK_BUTTON_COUNT ||
-        !record_sealed(bytes, 28)) {
+        bytes[2] != 'B' || bytes[3] != 'T' || bytes[4] != SETTINGS_BUTTONS_FORMAT_VERSION ||
+        bytes[5] != PLAYBACK_BUTTON_COUNT || !record_sealed(bytes, 28)) {
         return false;
     }
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         settings->button_actions[index] =
             pick_bounded(bytes[8 + index], BUTTON_ACTION_COUNT, BUTTON_ACTION_DEFAULT);
     }
+    settings->volume_chords[0] = pick_bounded(bytes[16], BUTTON_CHORD_COUNT, BUTTON_CHORD_DEFAULT);
+    settings->volume_chords[1] = pick_bounded(bytes[17], BUTTON_CHORD_COUNT, BUTTON_CHORD_DEFAULT);
     settings->headset_hold_volume = (bytes[BUTTONS_FLAGS_FIELD] & HEADSET_HOLD_VOLUME_BIT) != 0;
     return true;
 }

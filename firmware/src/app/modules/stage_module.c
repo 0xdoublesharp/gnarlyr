@@ -2,12 +2,18 @@
 #include "browse_sections.h"
 #include "modules/modules.h"
 #include "screens/cassette_now_playing.h"
+#include "screens/discman_now_playing.h"
 #include "screens/meter_now_playing.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
+    bool disc = player_disc_status(now_playing->config.player).active;
     NowPlayingStyle style = settings_now_playing_style(now_playing->config.settings);
-    if (style == NOW_PLAYING_CASSETTE) {
+    now_playing->config.disc_view = disc;
+    if (disc) {
+        now_playing->config.cassette_draw = discman_now_playing_draw;
+        now_playing->config.cassette_animate = discman_now_playing_animate;
+    } else if (style == NOW_PLAYING_CASSETTE) {
         now_playing->config.cassette_draw = cassette_now_playing_draw;
         now_playing->config.cassette_animate = cassette_now_playing_animate;
     } else {
@@ -31,4 +37,7 @@ const PlayingModuleEntry STAGE_MODULE_ENTRY = {.module =
                                                .now_playing_attach = attach,
                                                .wire_boot = wire_boot_fade,
                                                .only_album = artist_album_only,
-                                               .song_actions = browse_pool_song_actions};
+                                               .song_actions = browse_pool_song_actions,
+                                               .update_browse_rows = browse_update_rows,
+                                               .draw_browse_rows = browse_draw_rows,
+                                               .play_browse_item = browse_play_item};

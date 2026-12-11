@@ -19,6 +19,7 @@ HEAP = 0x01050000
 BLOCK = 4608
 READY_MAGIC = 0x45434831
 COMMAND_STREAM = 2
+COMMAND_QOA_STREAM = 4
 SLICE = 1000
 SLOT_FULL = 1
 RESULT_READY = 0
@@ -143,8 +144,8 @@ class Core1:
     def run_slice(self):
         self.run_budget(SLICE)
 
-    def boot(self):
-        self.put(SHARED + 0x0C, COMMAND_STREAM)
+    def boot(self, command=COMMAND_STREAM):
+        self.put(SHARED + 0x0C, command)
         for _ in range(2000):
             self.run_slice()
             if self.word(SHARED) == READY_MAGIC:

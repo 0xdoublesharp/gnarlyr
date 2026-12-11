@@ -76,6 +76,7 @@
         "entry": "track_tags",
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -109,6 +110,7 @@
         "entry": "track_tags",
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -138,10 +140,48 @@
         ],
         "default": false
       },
+      "tags_qoa": {
+        "entry": "track_tags",
+        "sources": [
+          "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
+          "src/library/tags_ape.c",
+          "src/library/tags_asf.c",
+          "src/library/tags_genres.c",
+          "src/library/tags_id3.c",
+          "src/library/tags_mp4.c",
+          "src/library/tags_mpeg.c",
+          "src/library/tags_riff.c",
+          "src/library/tags_picture.c",
+          "src/library/tags_vorbis.c",
+          "src/library/replay_gain.c",
+          "src/library/tag_duration.c"
+        ],
+        "stubs": [
+          "card.c"
+        ],
+        "defines": {
+          "FORMAL_CARD_BYTES": 96,
+          "FORMAL_TAG_FORMAT": "TAG_FORMAT_QOA",
+          "FORMAL_CARD_FRESH": 1
+        },
+        "unwind": 66,
+        "timeout": 120,
+        "unwinding_assertions": true,
+        "checks": [
+          "--object-bits",
+          "12"
+        ],
+        "default": false,
+        "targets": [
+          "tags_read_qoa"
+        ]
+      },
       "tags_mp4": {
         "entry": "track_tags",
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -178,6 +218,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -391,6 +432,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -440,6 +482,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -493,6 +536,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -542,6 +586,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -590,6 +635,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -641,6 +687,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -693,6 +740,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -742,6 +790,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -791,6 +840,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -839,6 +889,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
           "src/library/tag_duration.c"
@@ -893,6 +944,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -942,6 +994,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -991,6 +1044,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1048,6 +1102,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1112,6 +1167,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1163,6 +1219,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1222,6 +1279,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1280,6 +1338,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1335,6 +1394,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1392,6 +1452,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1446,6 +1507,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1502,6 +1564,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1554,6 +1617,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1620,6 +1684,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1673,6 +1738,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1726,6 +1792,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1778,6 +1845,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1840,6 +1908,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1893,6 +1962,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1945,6 +2015,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1999,6 +2070,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2052,6 +2124,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2109,6 +2182,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2171,6 +2245,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2223,6 +2298,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2275,6 +2351,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3109,6 +3186,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3172,6 +3250,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3231,6 +3310,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3292,6 +3372,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",

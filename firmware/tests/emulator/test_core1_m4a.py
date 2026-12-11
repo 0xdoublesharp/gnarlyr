@@ -31,22 +31,20 @@ def reference(name, width, channels):
 
 
 class Core1M4aTest(unittest.TestCase):
-    def decode(self, name):
-        path = FIXTURES / "m4a_music" / ALBUMS[name]
+    def decode(self, path):
         with tempfile.TemporaryDirectory() as scratch:
             output = Path(scratch) / "stream.bin"
-            run = subprocess.run([ARGUMENTS["tool"], f"m4a_music/{ALBUMS[name]}", "0", str(output)],
+            run = subprocess.run([ARGUMENTS["tool"], path, "0", str(output)],
                                  capture_output=True, text=True, check=True)
             codec, channels, rate, frame, delay, valid = (int(item) for item in run.stdout.split())
             stream = output.read_bytes()
         program = Path(ARGUMENTS["program"]).read_bytes()
         bits = 24 if codec == 1 else 16
         blocks = core1.decode_stream(program, stream, channels, bits, 0)
-        self.assertTrue(path.exists())
-        return codec, channels, frame, delay, valid, blocks
+        return codec, channels, rate, frame, delay, valid, blocks
 
     def check_blocks(self, name, width):
-        codec, channels, frame, delay, valid, blocks = self.decode(name)
+        codec, channels, _, frame, delay, valid, blocks = self.decode(f"m4a_music/{ALBUMS[name]}")
         wanted = reference(name, width, channels)
         self.assertEqual(core1.RESULT_END, blocks[-1][0])
         total = 0
@@ -73,6 +71,18 @@ class Core1M4aTest(unittest.TestCase):
 
     def test_the_aac_program_decodes_a_mono_file_like_the_reference(self):
         self.check_blocks("mono", 2)
+
+    def test_the_aac_program_decodes_the_he_aac_core_at_its_base_rate(self):
+        codec, channels, rate, frame, delay, valid, blocks = self.decode("he-aac/chaptered.m4b")
+        self.assertEqual((1, 2, 22050, 1024, 2112, 15435), (codec, channels, rate, frame, delay, valid))
+        self.assertEqual(core1.RESULT_END, blocks[-1][0])
+        self.assertEqual(18, len(blocks) - 1)
+        for index, (result, first, count, _, _) in enumerate(blocks[:-1]):
+            self.assertEqual((core1.RESULT_READY, index * 1024, 1024), (result, first, count))
+        left, right = blocks[4][3]
+        self.assertTrue(any(left))
+        self.assertTrue(any(right))
+        self.assertNotEqual(left, right)
 
     def test_the_alac_program_decodes_16_bit_stereo_exactly(self):
         self.check_blocks("lossless", 2)

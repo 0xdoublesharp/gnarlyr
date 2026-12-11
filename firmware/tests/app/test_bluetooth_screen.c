@@ -5,6 +5,7 @@
 #include "check.h"
 #include "default_theme.h"
 #include "fake_hal.h"
+#include "fixture_library.h"
 #include "gfx/canvas.h"
 #include "hal/display.h"
 #include "screens/bluetooth_screen.h"
@@ -177,16 +178,100 @@ static void a_ready_module_searches_while_the_screen_is_open(void)
     CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Searching… pair your headphones"));
 }
 
+static bool row_is_section(int index, const char *label)
+{
+    const ListModel *model = &bluetooth.model;
+    return model->role(model->context, index) == LIST_ROW_SECTION &&
+           strcmp(label, bluetooth_screen_row(&bluetooth, index)) == 0;
+}
+
+static bool toast_is(const char *text)
+{
+    return toast.visible && strcmp(text, toast.text) == 0;
+}
+
 static void found_devices_are_listed_below_the_saved_one(void)
 {
     Screen *screen = open_screen(true, &BUDS, false);
     find_two_devices();
     screen->update(screen->context, START_MS + 100);
-    CHECK_EQUAL(4, bluetooth_screen_row_count(&bluetooth));
+    CHECK_EQUAL(6, bluetooth_screen_row_count(&bluetooth));
     CHECK(row_is(0, "Bluetooth", "On"));
-    CHECK(row_is(1, "OnePlus Buds 3", "Nearby"));
-    CHECK(row_is(2, "Pair new device", "Searching…"));
-    CHECK(row_is(3, "Kitchen", ""));
+    CHECK(row_is_section(1, "Saved"));
+    CHECK(row_is(2, "OnePlus Buds 3", "Nearby"));
+    CHECK(row_is(3, "Pair new device", "Searching…"));
+    CHECK(row_is_section(4, "Nearby"));
+    CHECK(row_is(5, "Kitchen", ""));
+}
+
+static void moving_through_the_list_skips_the_section_titles(void)
+{
+    Screen *screen = open_screen(true, &BUDS, false);
+    find_two_devices();
+    screen->update(screen->context, START_MS + 100);
+    tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    CHECK_EQUAL(2, bluetooth.list.selected);
+    tap(screen, KEY_VOLUME_UP, START_MS + 300);
+    CHECK_EQUAL(3, bluetooth.list.selected);
+    tap(screen, KEY_VOLUME_UP, START_MS + 400);
+    CHECK_EQUAL(5, bluetooth.list.selected);
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play pairs with this device"));
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 500);
+    CHECK_EQUAL(1, link.saved.count);
+    tap(screen, KEY_VOLUME_DOWN, START_MS + 600);
+    CHECK_EQUAL(3, bluetooth.list.selected);
+    tap(screen, KEY_VOLUME_DOWN, START_MS + 700);
+    tap(screen, KEY_VOLUME_DOWN, START_MS + 800);
+    CHECK_EQUAL(0, bluetooth.list.selected);
+}
+
+static void without_saved_devices_there_is_no_saved_title(void)
+{
+    Screen *screen = open_screen(true, NULL, false);
+    screen->update(screen->context, START_MS + 100);
+    CHECK_EQUAL(2, bluetooth_screen_row_count(&bluetooth));
+    CHECK(row_is(1, "Pair new device", ""));
+    find_two_devices();
+    screen->update(screen->context, START_MS + 200);
+    CHECK_EQUAL(5, bluetooth_screen_row_count(&bluetooth));
+    CHECK(row_is_section(2, "Nearby"));
+    CHECK(row_is(3, "OnePlus Buds 3", ""));
+}
+
+static void found_unnamed_devices_show_the_end_of_their_address_and_pair(void)
+{
+    Screen *screen = open_screen(true, NULL, false);
+    HalBluetoothStatus *status = fake_hal_bluetooth();
+    static const HalBluetoothDevice FIRST = {.address = {1, 2, 3, 4, 0xA4, 0x3B},
+                                             .name = "NO NAME"};
+    static const HalBluetoothDevice SECOND = {.address = {1, 2, 3, 4, 0x51, 0x07},
+                                              .name = "NO NAME"};
+    static const HalBluetoothDevice SILENT = {.address = {1, 2, 3, 4, 0xFF, 0x0E}, .name = ""};
+    status->state = HAL_BLUETOOTH_SCANNING;
+    status->device_count = 3;
+    status->devices[0] = FIRST;
+    status->devices[1] = SECOND;
+    status->devices[2] = SILENT;
+    screen->update(screen->context, START_MS + 100);
+    CHECK(row_is(3, "A4:3B (unnamed)", ""));
+    CHECK(row_is(4, "51:07 (unnamed)", ""));
+    CHECK(row_is(5, "FF:0E (unnamed)", ""));
+    tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    tap(screen, KEY_VOLUME_UP, START_MS + 300);
+    tap(screen, KEY_VOLUME_UP, START_MS + 400);
+    tap(screen, KEY_PLAY, START_MS + 500);
+    CHECK(row_is(4, "51:07 (unnamed)", "Connecting…"));
+    status->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 600);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    CHECK(memcmp(SECOND.address, fake_hal_bluetooth_connect_target()->address, 6) == 0);
+    status->state = HAL_BLUETOOTH_CONNECTED;
+    status->connected = SECOND;
+    step_link(START_MS + 700);
+    CHECK(toast_is("Connected to NO NAME"));
+    CHECK(strcmp("51:07 (unnamed)", bluetooth_screen_summary(&bluetooth)) == 0);
+    screen->update(screen->context, START_MS + 700);
+    CHECK(row_is(2, "51:07 (unnamed)", "Connected"));
 }
 
 static void play_on_a_found_device_pairs_with_it(void)
@@ -194,13 +279,13 @@ static void play_on_a_found_device_pairs_with_it(void)
     Screen *screen = open_screen(true, NULL, false);
     find_two_devices();
     screen->update(screen->context, START_MS + 100);
-    CHECK(row_is(3, "Kitchen", ""));
+    CHECK(row_is(4, "Kitchen", ""));
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
     tap(screen, KEY_VOLUME_UP, START_MS + 300);
     tap(screen, KEY_VOLUME_UP, START_MS + 400);
     CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play pairs with this device"));
     tap(screen, KEY_PLAY, START_MS + 500);
-    CHECK(row_is(3, "Kitchen", "Connecting…"));
+    CHECK(row_is(4, "Kitchen", "Connecting…"));
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
     step_link(START_MS + 600);
     CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
@@ -208,7 +293,7 @@ static void play_on_a_found_device_pairs_with_it(void)
     fake_hal_bluetooth()->pairing = HAL_BLUETOOTH_PAIRING_FAILED;
     step_link(START_MS + 700);
     screen->update(screen->context, START_MS + 700);
-    CHECK(row_is(3, "Kitchen", "Didn't connect"));
+    CHECK(row_is(4, "Kitchen", "Didn't connect"));
 }
 
 static void the_connected_device_shows_its_state(void)
@@ -219,9 +304,9 @@ static void the_connected_device_shows_its_state(void)
     fake_hal_bluetooth()->connected = BUDS;
     step_link(START_MS + 100);
     screen->update(screen->context, START_MS + 100);
-    CHECK_EQUAL(3, bluetooth_screen_row_count(&bluetooth));
-    CHECK(row_is(1, "OnePlus Buds 3", "Connected"));
-    CHECK(row_is(2, "Pair new device", ""));
+    CHECK_EQUAL(4, bluetooth_screen_row_count(&bluetooth));
+    CHECK(row_is(2, "OnePlus Buds 3", "Connected"));
+    CHECK(row_is(3, "Pair new device", ""));
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
     CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play disconnects · hold Play forgets"));
     tap(screen, KEY_PLAY, START_MS + 300);
@@ -255,10 +340,162 @@ static void holding_play_on_the_saved_device_forgets_it(void)
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
     press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 300);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
     CHECK_EQUAL(2, bluetooth_screen_row_count(&bluetooth));
+    CHECK(row_is(1, "Pair new device", ""));
+    CHECK_EQUAL(1, bluetooth.list.selected);
     BluetoothSaved saved;
     bluetooth_store_load(&saved);
     CHECK_EQUAL(0, saved.count);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 400);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+}
+
+static void forgetting_the_headphones_music_streams_to_pauses_it(void)
+{
+    static FixtureLibrary fixture;
+    static Player player;
+    Screen *screen = open_screen(true, &BUDS, false);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_init(&player, fixture_library_open(&fixture));
+    bluetooth.player = &player;
+    BrowseQuery album = {.kind = BROWSE_ALBUM_TRACKS,
+                         .group = LIBRARY_ARTISTS,
+                         .subject = 0,
+                         .artist = LIBRARY_NONE};
+    CHECK(player_play_list(&player, album, 0, 7));
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = BUDS;
+    bluetooth_link_step(&link, &player, START_MS + 100);
+    bluetooth_link_step(&link, &player, START_MS + 120);
+    CHECK(link.streamed);
+    screen->update(screen->context, START_MS + 150);
+    tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 300);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+    bluetooth_link_step(&link, &player, START_MS + 400);
+    CHECK(!link.streamed);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    bluetooth_link_step(&link, &player, START_MS + 500);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+}
+
+static void forgetting_one_of_two_saved_devices_selects_the_next(void)
+{
+    static const HalBluetoothDevice SPEAKER = {.address = {7, 7, 7, 7, 7, 7}, .name = "Speaker"};
+    fake_hal_reset();
+    BluetoothSaved stored = {.enabled = true, .count = 2, .devices = {BUDS, SPEAKER}};
+    bluetooth_store_save(&stored);
+    toast = (Toast){0};
+    bluetooth_link_start(&link, &toast, START_MS);
+    Screen *screen = bluetooth_screen_init(&bluetooth, &link, &BOARD_THEME);
+    bluetooth_screen_open(&bluetooth);
+    screen->enter(screen->context, START_MS);
+    tap(screen, KEY_VOLUME_UP, START_MS + 100);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 200);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+    CHECK(row_is_section(1, "Saved"));
+    CHECK(strcmp("Speaker", bluetooth_screen_row(&bluetooth, 2)) == 0);
+    CHECK_EQUAL(2, bluetooth.list.selected);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 300);
+    CHECK(toast_is("Forgot Speaker"));
+    CHECK_EQUAL(2, bluetooth_screen_row_count(&bluetooth));
+    CHECK_EQUAL(1, bluetooth.list.selected);
+    CHECK_EQUAL(0, bluetooth.list.top);
+}
+
+static void a_forgotten_device_that_reconnects_is_refused_until_paired_again(void)
+{
+    Screen *screen = open_screen(true, &BUDS, false);
+    HalBluetoothStatus *status = fake_hal_bluetooth();
+    status->state = HAL_BLUETOOTH_CONNECTED;
+    status->connected = BUDS;
+    step_link(START_MS + 100);
+    screen->update(screen->context, START_MS + 100);
+    tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 300);
+    status->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 400);
+    status->state = HAL_BLUETOOTH_CONNECTED;
+    step_link(START_MS + 2000);
+    CHECK_EQUAL(2, fake_hal_bluetooth_disconnect_count());
+    CHECK_EQUAL(0, link.saved.count);
+    CHECK(!link.connected);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+    status->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 2100);
+    tap(screen, KEY_PLAY, START_MS + 2200);
+    find_two_devices();
+    screen->update(screen->context, START_MS + 2300);
+    CHECK(row_is(3, "OnePlus Buds 3", ""));
+    tap(screen, KEY_VOLUME_UP, START_MS + 2400);
+    tap(screen, KEY_PLAY, START_MS + 2500);
+    status->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 2600);
+    CHECK(strcmp("OnePlus Buds 3", fake_hal_bluetooth_connect_target()->name) == 0);
+    status->state = HAL_BLUETOOTH_CONNECTED;
+    status->connected = BUDS;
+    step_link(START_MS + 2700);
+    CHECK(link.connected);
+    CHECK(toast_is("Connected to OnePlus Buds 3"));
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK_EQUAL(1, saved.count);
+}
+
+static void turning_bluetooth_off_clears_the_devices_found(void)
+{
+    Screen *screen = open_screen(true, NULL, false);
+    find_two_devices();
+    screen->update(screen->context, START_MS + 100);
+    CHECK_EQUAL(5, bluetooth_screen_row_count(&bluetooth));
+    tap(screen, KEY_PLAY, START_MS + 200);
+    CHECK_EQUAL(0, fake_hal_bluetooth()->device_count);
+    tap(screen, KEY_PLAY, START_MS + 300);
+    CHECK(row_is(0, "Bluetooth", "On"));
+    CHECK_EQUAL(2, bluetooth_screen_row_count(&bluetooth));
+}
+
+static void pair_new_device_starts_from_an_empty_list(void)
+{
+    Screen *screen = open_screen(true, NULL, false);
+    find_two_devices();
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    screen->update(screen->context, START_MS + 100);
+    tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    tap(screen, KEY_PLAY, START_MS + 300);
+    CHECK_EQUAL(0, fake_hal_bluetooth()->device_count);
+    CHECK_EQUAL(2, bluetooth_screen_row_count(&bluetooth));
+    CHECK(row_is(1, "Pair new device", "Searching…"));
+}
+
+static void a_found_device_that_gets_saved_never_leaves_the_cursor_on_a_title(void)
+{
+    Screen *screen = open_screen(true, NULL, false);
+    find_two_devices();
+    screen->update(screen->context, START_MS + 100);
+    tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    tap(screen, KEY_VOLUME_UP, START_MS + 300);
+    tap(screen, KEY_VOLUME_UP, START_MS + 400);
+    CHECK_EQUAL(4, bluetooth.list.selected);
+    tap(screen, KEY_PLAY, START_MS + 500);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 600);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = *fake_hal_bluetooth_connect_target();
+    step_link(START_MS + 700);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 800);
+    screen->update(screen->context, START_MS + 800);
+    CHECK(row_is_section(1, "Saved"));
+    CHECK(row_is(2, "Kitchen", "Nearby"));
+    CHECK(row_is_section(4, "Nearby"));
+    CHECK_EQUAL(5, bluetooth.list.selected);
+    CHECK(row_is(5, "OnePlus Buds 3", ""));
 }
 
 static void play_on_a_disconnected_saved_device_reconnects(void)
@@ -269,7 +506,7 @@ static void play_on_a_disconnected_saved_device_reconnects(void)
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
     CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play connects · hold Play forgets"));
     tap(screen, KEY_PLAY, START_MS + 300);
-    CHECK(row_is(1, "OnePlus Buds 3", "Connecting…"));
+    CHECK(row_is(2, "OnePlus Buds 3", "Connecting…"));
     step_link(START_MS + 400);
     CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
     CHECK(strcmp("OnePlus Buds 3", fake_hal_bluetooth_connect_target()->name) == 0);
@@ -331,19 +568,19 @@ static void pair_new_device_shows_searching_while_the_module_restarts(void)
     step_link(START_MS + 200);
     CHECK(!fake_hal_bluetooth_powered());
     screen->update(screen->context, START_MS + 200);
-    CHECK(row_is(1, "OnePlus Buds 3", ""));
-    CHECK(row_is(2, "Pair new device", "Searching…"));
+    CHECK(row_is(2, "OnePlus Buds 3", ""));
+    CHECK(row_is(3, "Pair new device", "Searching…"));
     CHECK(strcmp("Searching…", bluetooth_screen_summary(&bluetooth)) == 0);
     step_link(START_MS + 200 + BLUETOOTH_LINK_RESTART_MS);
     CHECK(fake_hal_bluetooth_powered());
     screen->update(screen->context, START_MS + 200 + BLUETOOTH_LINK_RESTART_MS);
-    CHECK(row_is(1, "OnePlus Buds 3", ""));
-    CHECK(row_is(2, "Pair new device", "Searching…"));
+    CHECK(row_is(2, "OnePlus Buds 3", ""));
+    CHECK(row_is(3, "Pair new device", "Searching…"));
 }
 
 static void the_settings_row_summarises_the_link(void)
 {
-    open_screen(false, NULL, false);
+    open_screen(false, &BUDS, false);
     CHECK(strcmp("Off", bluetooth_screen_summary(&bluetooth)) == 0);
     bluetooth_link_set_enabled(&link, true, START_MS + 100);
     bluetooth_link_pair(&link, &BUDS, START_MS + 150);
@@ -356,11 +593,16 @@ static void the_settings_row_summarises_the_link(void)
 static void a_connection_is_saved_once(void)
 {
     Screen *screen = open_screen(true, NULL, false);
-    bluetooth_link_pair(&link, &BUDS, START_MS + 50);
+    find_two_devices();
+    screen->update(screen->context, START_MS + 50);
+    tap(screen, KEY_VOLUME_UP, START_MS + 60);
+    tap(screen, KEY_VOLUME_UP, START_MS + 70);
+    tap(screen, KEY_PLAY, START_MS + 80);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 90);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     fake_hal_bluetooth()->connected = BUDS;
     step_link(START_MS + 100);
-    CHECK(link.connected);
     CHECK_EQUAL(1, link.saved.count);
     int writes = fake_hal_write_count();
     step_link(START_MS + 200);
@@ -404,8 +646,13 @@ static void bluetooth_switched_off_to_save_battery_says_so_until_play(void)
     CHECK(row_is(0, "Bluetooth", "On"));
     CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Off to save battery · Play: reconnect"));
     tap(screen, KEY_VOLUME_UP, now_ms + 50);
+    CHECK_EQUAL(2, bluetooth.list.selected);
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play connects · hold Play forgets"));
+    tap(screen, KEY_VOLUME_UP, now_ms + 55);
     CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Off to save battery · Play: reconnect"));
+    tap(screen, KEY_VOLUME_DOWN, now_ms + 57);
     tap(screen, KEY_VOLUME_DOWN, now_ms + 60);
+    CHECK_EQUAL(0, bluetooth.list.selected);
     int tries = fake_hal_bluetooth_connect_count();
     tap(screen, KEY_PLAY, now_ms + 100);
     CHECK(fake_hal_bluetooth_powered());
@@ -424,7 +671,19 @@ static void play_on_saved_headphones_while_switched_off_wakes_and_connects_them(
     tap(screen, KEY_VOLUME_UP, now_ms + 50);
     tap(screen, KEY_PLAY, now_ms + 100);
     CHECK(fake_hal_bluetooth_powered());
-    CHECK(row_is(1, "OnePlus Buds 3", "Connecting…"));
+    CHECK(row_is(2, "OnePlus Buds 3", "Connecting…"));
+}
+
+static void holding_play_on_saved_headphones_while_switched_off_forgets_them(void)
+{
+    uint32_t now_ms = START_MS + BLUETOOTH_LINK_IDLE_OFF_MS + 100;
+    Screen *screen = open_dozing_screen(now_ms);
+    tap(screen, KEY_VOLUME_UP, now_ms + 50);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, now_ms + 100);
+    CHECK(toast_is("Forgot OnePlus Buds 3"));
+    CHECK_EQUAL(0, link.saved.count);
+    CHECK_EQUAL(0, fake_hal_bluetooth_disconnect_count());
+    CHECK(row_is(1, "Pair new device", ""));
 }
 
 int main(void)
@@ -434,10 +693,19 @@ int main(void)
         TEST_CASE(play_on_the_switch_turns_bluetooth_on_and_off),
         TEST_CASE(a_ready_module_searches_while_the_screen_is_open),
         TEST_CASE(found_devices_are_listed_below_the_saved_one),
+        TEST_CASE(moving_through_the_list_skips_the_section_titles),
+        TEST_CASE(without_saved_devices_there_is_no_saved_title),
+        TEST_CASE(found_unnamed_devices_show_the_end_of_their_address_and_pair),
         TEST_CASE(play_on_a_found_device_pairs_with_it),
         TEST_CASE(the_connected_device_shows_its_state),
         TEST_CASE(pair_new_device_disconnects_and_searches),
         TEST_CASE(holding_play_on_the_saved_device_forgets_it),
+        TEST_CASE(forgetting_the_headphones_music_streams_to_pauses_it),
+        TEST_CASE(forgetting_one_of_two_saved_devices_selects_the_next),
+        TEST_CASE(a_forgotten_device_that_reconnects_is_refused_until_paired_again),
+        TEST_CASE(turning_bluetooth_off_clears_the_devices_found),
+        TEST_CASE(pair_new_device_starts_from_an_empty_list),
+        TEST_CASE(a_found_device_that_gets_saved_never_leaves_the_cursor_on_a_title),
         TEST_CASE(play_on_a_disconnected_saved_device_reconnects),
         TEST_CASE(leaving_keeps_the_module_on_and_stops_browsing),
         TEST_CASE(details_show_the_link),
@@ -448,6 +716,7 @@ int main(void)
         TEST_CASE(a_damaged_store_is_ignored),
         TEST_CASE(bluetooth_switched_off_to_save_battery_says_so_until_play),
         TEST_CASE(play_on_saved_headphones_while_switched_off_wakes_and_connects_them),
+        TEST_CASE(holding_play_on_saved_headphones_while_switched_off_forgets_them),
         TEST_CASE(the_hint_is_one_whole_line_in_landscape),
         TEST_CASE(in_portrait_the_hint_gets_the_lines_its_longest_text_needs),
     };

@@ -18,7 +18,8 @@ typedef enum QuickRowKind {
     QUICK_CYCLE,
     QUICK_SUBMENU,
     QUICK_PUSH,
-    QUICK_ACTION
+    QUICK_ACTION,
+    QUICK_BLUETOOTH
 } QuickRowKind;
 
 typedef struct QuickRow {
@@ -44,6 +45,8 @@ static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
                                         STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
                                         STR_NOW_PLAYING_SPECTRUM};
+static const StringId DISC_TIME_VALUES[] = {STR_DISC_TRACK_ELAPSED, STR_DISC_TRACK_REMAINING,
+                                            STR_DISC_ELAPSED, STR_DISC_REMAINING};
 
 static EqualizerBrowser *browser_of(const void *settings)
 {
@@ -86,6 +89,28 @@ static const char *const *equalizer_labels(const SettingsContext *settings)
 static int speed_count(const void *settings)
 {
     return settings_action_speed_available(settings) ? SETTINGS_SPEED_COUNT : 0;
+}
+
+static int disc_time_count(const void *settings)
+{
+    const Player *player = ((const SettingsContext *)settings)->player;
+    return player != NULL && player->disc.minutes != 0 ? 4 : 0;
+}
+
+static int disc_time_current(const void *settings)
+{
+    return ((const SettingsContext *)settings)->player->disc.timer;
+}
+
+static void disc_time_choose(void *settings, int index)
+{
+    (void)index;
+    player_disc_cycle_time(((SettingsContext *)settings)->player);
+}
+
+static int shuffle_count(const void *settings)
+{
+    return disc_time_count(settings) == 0 ? SHUFFLE_MODE_COUNT : 0;
 }
 
 static int headphone_current(const void *settings)
@@ -160,7 +185,8 @@ static void brightness_choose(void *context, int index)
 static const QuickRow ROWS[] = {
     {STR_UP_NEXT, STR_UP_NEXT, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, up_next), NULL, NULL,
      NULL, NULL, NULL},
-    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, SHUFFLE_VALUES, NULL,
+    {.label = STR_BLUETOOTH, .kind = QUICK_BLUETOOTH},
+    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, SHUFFLE_VALUES, shuffle_count,
      settings_action_current_shuffle, NULL, settings_action_choose_shuffle},
     {STR_REPEAT, STR_REPEAT, QUICK_CYCLE, REPEAT_MODE_COUNT, 0, REPEAT_VALUES, NULL,
      settings_action_current_repeat, NULL, settings_action_choose_repeat},
@@ -179,6 +205,8 @@ static const QuickRow ROWS[] = {
     {STR_LYRICS, STR_LYRICS, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, lyrics), NULL, NULL, NULL,
      NULL, NULL},
     {STR_AB_LOOP, STR_AB_LOOP, QUICK_ACTION, 3, 0, AB_VALUES, NULL, ab_current, NULL, ab_step},
+    {STR_DISC_TIME, STR_DISC_TIME, QUICK_CYCLE, 4, 0, DISC_TIME_VALUES, disc_time_count,
+     disc_time_current, NULL, disc_time_choose},
     {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0,
      STYLE_VALUES, NULL, settings_action_current_now_playing, NULL,
      settings_action_choose_now_playing},
@@ -190,6 +218,10 @@ enum {
 
 static int value_count(const QuickSettingsScreen *panel, const QuickRow *row)
 {
+    if (row->kind == QUICK_BLUETOOTH) {
+        const BluetoothLink *link = panel->config.bluetooth;
+        return link != NULL && (link->saved.enabled || link->connected);
+    }
     return row->count_of != NULL ? row->count_of(&panel->config.settings) : row->count;
 }
 
@@ -216,10 +248,33 @@ static const char *label(const void *context, int index)
     return i18n_text(row_at(context, index)->label);
 }
 
+static StringId bluetooth_detail(const BluetoothLink *link)
+{
+    if (link->connected) {
+        return STR_HINT_DISCONNECT;
+    }
+    if (!link->dozing && (link->has_target || link->attempting)) {
+        return STR_BT_CONNECTING;
+    }
+    return link->saved.count > 0 ? STR_HINT_RECONNECT : STR_BT_NOT_CONNECTED;
+}
+
+static void quick_bluetooth_choose(BluetoothLink *link, uint32_t now_ms)
+{
+    StringId action = bluetooth_detail(link);
+    if (action == STR_HINT_DISCONNECT ||
+        (action == STR_HINT_RECONNECT && !bluetooth_link_reconnect(link, now_ms))) {
+        bluetooth_link_choose(link, 0, now_ms);
+    }
+}
+
 static const char *detail(const void *context, int index)
 {
     const QuickSettingsScreen *panel = context;
     const QuickRow *row = row_at(panel, index);
+    if (row->kind == QUICK_BLUETOOTH) {
+        return i18n_text(bluetooth_detail(panel->config.bluetooth));
+    }
     if (row->current == NULL) {
         return NULL;
     }
@@ -282,6 +337,9 @@ static ScreenAction select_row(void *context, int index)
         return screen_action_push(open_values(panel, row));
     case QUICK_CYCLE:
         row->choose(settings, (row->current(settings) + 1) % row->count);
+        break;
+    case QUICK_BLUETOOTH:
+        quick_bluetooth_choose(panel->config.bluetooth, panel->now_ms);
         break;
     default:
         row->choose(settings, 0);

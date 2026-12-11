@@ -9,19 +9,17 @@ enum {
     I2C_CYCLES_PER_BIT = 8,
     I2C_DIVIDER_OFFSET = 2,
     HIGH_HALF_SHIFT = 16,
-    BIT_CLOCKS_PER_FRAME = 64,
-    I2S_DIVIDER_SHIFT = 16,
-    I2S_FRAME_BITS = 0x3F3F
+    BIT_CLOCKS_PER_FRAME = 64
 };
 
 static const AudioRate RATES[] = {
-    {32000, 12288000, {0x00, 0x30, 0x19, 0x0A}, 0},
-    {44100, 11288960, {0x06, 0x24, 0x19, 0x03}, 1},
-    {48000, 12288000, {0x00, 0x30, 0x19, 0x0A}, 2},
-    {88200, 11288960, {0x06, 0x24, 0x19, 0x03}, 3},
-    {96000, 24576000, {0x00, 0x30, 0x19, 0x09}, 4},
-    {176400, 22577664, {0x04, 0x49, 0x19, 0x03}, 5},
-    {192000, 24576000, {0x00, 0x30, 0x19, 0x09}, 6},
+    {32000, 12288000, {0x00, 0x30, 0x19, 0x0A}, 0, 5},
+    {44100, 11288960, {0x06, 0x24, 0x19, 0x03}, 1, 3},
+    {48000, 12288000, {0x00, 0x30, 0x19, 0x0A}, 2, 3},
+    {88200, 11288960, {0x06, 0x24, 0x19, 0x03}, 3, 1},
+    {96000, 24576000, {0x00, 0x30, 0x19, 0x09}, 4, 3},
+    {176400, 22577664, {0x04, 0x49, 0x19, 0x03}, 5, 1},
+    {192000, 24576000, {0x00, 0x30, 0x19, 0x09}, 6, 1},
 };
 
 const AudioRate *audio_clock_rate(uint32_t rate)
@@ -51,11 +49,6 @@ uint32_t i2s_divider_rounded(uint32_t mclk_hz, uint32_t rate_hz)
 {
     uint32_t frame_clocks = BIT_CLOCKS_PER_FRAME * rate_hz;
     return (mclk_hz + frame_clocks / 2) / frame_clocks - 1;
-}
-
-uint32_t i2s_clock_register(uint32_t divider)
-{
-    return divider << I2S_DIVIDER_SHIFT | I2S_FRAME_BITS;
 }
 
 static int64_t step_angle(int count)

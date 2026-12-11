@@ -58,7 +58,8 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("next", row)
         rig.press("play")
-        expected = english("STR_ARTISTS" if row == MUSIC_ARTISTS_ROW else "STR_ALL_SONGS").encode()
+        expected = english({0: "STR_ALBUMS", MUSIC_ARTISTS_ROW: "STR_ARTISTS",
+                            MUSIC_ALL_SONGS_ROW: "STR_ALL_SONGS"}[row]).encode()
         self.assertEqual("condition met", rig.machine.run(
             until=lambda: titles and titles[-1] == expected,
             until_ms=rig.machine.milliseconds() + 60000))
@@ -131,6 +132,29 @@ class EchoImageTest(EchoImageHarness):
     def test_holding_4000_songs_reaches_the_end_within_six_seconds(self):
         rig = self.navigation_rig(4000, MUSIC_ALL_SONGS_ROW)
         self.scroll_to_end(rig, 4000, KEY_NEXT, 6000)
+
+    def test_backing_out_of_an_album_keeps_its_selected_row_and_scroll_position(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        rig = self.navigation_rig(30, 0)
+        machine = rig.machine
+        drawn = []
+
+        def record_list():
+            view = machine.reg(UC_ARM_REG_R0)
+            selected, top = struct.unpack("<ii", machine.read_memory(view + 12, 8))
+            drawn.append((view, selected, top))
+
+        machine.hook_symbol("list_view_draw", record_list)
+        rig.press_many("next", 20)
+        album = drawn[-1]
+        self.assertEqual(20, album[1])
+        self.assertGreater(album[2], 0)
+        rig.press("play")
+        self.assertNotEqual(album[0], drawn[-1][0])
+        rig.press("back")
+        self.assertEqual(album, drawn[-1])
+        self.assert_healthy(rig.session)
 
     def test_20000_artists_keep_up_with_repeats_and_fast_taps_without_overshoot(self):
         from echo_emulator.playback import KEYS

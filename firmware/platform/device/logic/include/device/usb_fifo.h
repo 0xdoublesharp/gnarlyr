@@ -57,6 +57,11 @@ static inline UsbFifoLayout usb_fifo_storage(uint32_t depth, bool dedicated)
     return usb_fifo_storage_layout(depth, dedicated, false);
 }
 
+static inline UsbFifoLayout usb_fifo_storage_preview(uint32_t depth, bool dedicated)
+{
+    return usb_fifo_storage_layout(depth, dedicated, true);
+}
+
 static inline UsbFifoLayout usb_fifo_audio(uint32_t depth)
 {
     bool large = depth >= USB_FIFO_LARGE_AUDIO;

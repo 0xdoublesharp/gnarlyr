@@ -1,6 +1,5 @@
 #include "device/bt_module.h"
 
-#include <stddef.h>
 #include <string.h>
 
 #include "core/deadline.h"
@@ -30,19 +29,19 @@ static void set_state(BtModule *module, HalBluetoothState state, uint32_t now_ms
 {
     if (state == HAL_BLUETOOTH_CONNECTED && module->status.state != HAL_BLUETOOTH_CONNECTED) {
         module->status.link.timeline.connected_ms = now_ms;
-        module->resend_stream = true;
-        module->resend_on = false;
+        module->session.resend_stream = true;
+        module->session.resend_on = false;
     }
     if (state != HAL_BLUETOOTH_CONNECTED) {
         module->status.streaming = false;
-        module->stream_pending = false;
-        module->play_state = PLAY_STATE_STARTED;
-        module->resend_stream = false;
-        module->restart_stream = false;
+        module->session.stream_pending = false;
+        module->session.play_state = PLAY_STATE_STARTED;
+        module->session.resend_stream = false;
+        module->session.restart_stream = false;
     }
     module->status.state = state;
-    module->state_since_ms = now_ms;
-    module->last_query_ms = now_ms;
+    module->session.state_since_ms = now_ms;
+    module->session.last_query_ms = now_ms;
 }
 
 CORE_COLD __attribute__((noinline)) static void restart(BtModule *module, HalBluetoothState state,
@@ -57,10 +56,7 @@ CORE_COLD __attribute__((noinline)) static void restart(BtModule *module, HalBlu
     status->connected = (HalBluetoothDevice){0};
     status->found_now = 0;
     status->remote = (HalBluetoothRemote){0};
-    size_t protocol = offsetof(BtModule, chunk);
-    memset((uint8_t *)module + protocol, 0, offsetof(BtModule, last_event_ms) - protocol);
-    module->state_since_ms = now_ms;
-    module->last_query_ms = now_ms;
+    module->session = (BtModuleSession){.state_since_ms = now_ms, .last_query_ms = now_ms};
 }
 
 void bt_module_power_on(BtModule *module, uint32_t now_ms)
@@ -175,23 +171,25 @@ static void copy_device(HalBluetoothDevice *device, const uint8_t *payload, uint
 
 static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint32_t length)
 {
-    if (length <= ADDRESS_SIZE) {
+    if (length < ADDRESS_SIZE) {
         return;
     }
-    int known = device_index(status, payload);
-    if (known >= 0) {
-        status->found_now = (uint8_t)(status->found_now | 1u << known);
-        return;
-    }
-    if (status->device_count == HAL_BLUETOOTH_DEVICE_CAPACITY) {
+    int found = device_index(status, payload);
+    bool fresh = found < 0;
+    if (fresh && status->device_count == HAL_BLUETOOTH_DEVICE_CAPACITY) {
         for (uint32_t index = 1; index < HAL_BLUETOOTH_DEVICE_CAPACITY; index++) {
             status->devices[index - 1] = status->devices[index];
         }
         status->device_count--;
         status->found_now = (uint8_t)(status->found_now >> 1);
     }
-    status->found_now = (uint8_t)(status->found_now | 1u << status->device_count);
-    copy_device(&status->devices[status->device_count++], payload, length);
+    if (fresh) {
+        found = status->device_count++;
+    }
+    status->found_now = (uint8_t)(status->found_now | 1u << found);
+    if (fresh || length > ADDRESS_SIZE) {
+        copy_device(&status->devices[found], payload, length);
+    }
 }
 
 static void end_scan(BtModule *module, uint32_t now_ms)
@@ -245,7 +243,7 @@ static void finish_connect(BtModule *module, HalBluetoothPairing pairing, uint32
 static void mark_connected(BtModule *module, uint32_t now_ms)
 {
     module->status.pairing = HAL_BLUETOOTH_PAIRED;
-    module->status.connected = module->target;
+    module->status.connected = module->session.target;
     set_state(module, HAL_BLUETOOTH_CONNECTED, now_ms);
 }
 
@@ -258,7 +256,7 @@ static void handle_link(BtModule *module, const uint8_t *bytes, uint32_t size, u
         mark_connected(module, now_ms);
     } else if (word_is(bytes + 2, 'O', 'K')) {
         finish_connect(module, HAL_BLUETOOTH_PAIRED, now_ms);
-        module->last_query_ms = now_ms - BT_MODULE_LINK_QUERY_MS;
+        module->session.last_query_ms = now_ms - BT_MODULE_LINK_QUERY_MS;
     }
 }
 
@@ -274,10 +272,10 @@ static void handle_disconnected(BtModule *module, uint32_t now_ms)
 static void notice_suspend(BtModule *module, bool playing, uint32_t now_ms)
 {
     bool settling =
-        !deadline_elapsed(now_ms, module->stream_changed_ms, BT_MODULE_STREAM_SETTLE_MS);
-    if (!playing && module->status.streaming && settling && !module->stream_restarted) {
-        module->restart_stream = true;
-        module->stream_restarted = true;
+        !deadline_elapsed(now_ms, module->session.stream_changed_ms, BT_MODULE_STREAM_SETTLE_MS);
+    if (!playing && module->status.streaming && settling && !module->session.stream_restarted) {
+        module->session.restart_stream = true;
+        module->session.stream_restarted = true;
     }
 }
 
@@ -288,9 +286,9 @@ static void handle_play_report(BtModule *module, bool playing, uint32_t now_ms)
         module->status.pairing == HAL_BLUETOOTH_PAIRED) {
         mark_connected(module, now_ms);
     }
-    module->play_state = playing ? PLAY_STATE_PLAYING : PLAY_STATE_PAUSED;
-    module->query_paused = module->status.state == HAL_BLUETOOTH_CONNECTED;
-    module->query_paused_ms = now_ms;
+    module->session.play_state = playing ? PLAY_STATE_PLAYING : PLAY_STATE_PAUSED;
+    module->session.query_paused = module->status.state == HAL_BLUETOOTH_CONNECTED;
+    module->session.query_paused_ms = now_ms;
     if (playing) {
         module->status.remote.plays++;
     } else {
@@ -337,7 +335,7 @@ CORE_COLD static void handle_frame(BtModule *module, const uint8_t *bytes, uint3
 {
     module->status.link.frames++;
     if (bytes[1] != 'Q') {
-        module->answered = true;
+        module->session.answered = true;
     }
     note_event(module, bytes, size, now_ms);
     switch (bytes[1]) {
@@ -374,8 +372,8 @@ CORE_COLD static void handle_frame(BtModule *module, const uint8_t *bytes, uint3
 
 static uint32_t parse_at(BtModule *module, uint32_t start, bool silent, uint32_t now_ms)
 {
-    const uint8_t *bytes = module->chunk + start;
-    uint32_t available = module->chunk_length - start;
+    const uint8_t *bytes = module->session.chunk + start;
+    uint32_t available = module->session.chunk_length - start;
     if (bytes[0] != 'C') {
         return UNKNOWN_SIZE;
     }
@@ -388,23 +386,25 @@ static uint32_t parse_at(BtModule *module, uint32_t start, bool silent, uint32_t
     }
     if (size > UNKNOWN_SIZE) {
         handle_frame(module, bytes, size, now_ms);
+    } else if (bytes[1] >= 'A' && bytes[1] <= 'Z') {
+        add_event(module, '?', (char)bytes[1], now_ms);
     }
     return size;
 }
 
 static void drop_front(BtModule *module, uint32_t count)
 {
-    uint32_t kept = module->chunk_length - count;
+    uint32_t kept = module->session.chunk_length - count;
     for (uint32_t index = 0; index < kept; index++) {
-        module->chunk[index] = module->chunk[count + index];
+        module->session.chunk[index] = module->session.chunk[count + index];
     }
-    module->chunk_length = (uint8_t)kept;
+    module->session.chunk_length = (uint8_t)kept;
 }
 
 static void parse(BtModule *module, bool silent, uint32_t now_ms)
 {
     uint32_t start = 0;
-    while (start < module->chunk_length) {
+    while (start < module->session.chunk_length) {
         uint32_t consumed = parse_at(module, start, silent, now_ms);
         if (consumed == 0) {
             break;
@@ -430,12 +430,12 @@ static void remember(HalBluetoothLink *link, uint8_t byte)
 void bt_module_receive(BtModule *module, uint8_t byte, uint32_t now_ms)
 {
     remember(&module->status.link, byte);
-    module->last_byte_ms = now_ms;
-    if (module->chunk_length == BT_MODULE_CHUNK_CAPACITY) {
+    module->session.last_byte_ms = now_ms;
+    if (module->session.chunk_length == BT_MODULE_CHUNK_CAPACITY) {
         parse(module, false, now_ms);
     }
-    if (module->chunk_length < BT_MODULE_CHUNK_CAPACITY) {
-        module->chunk[module->chunk_length++] = byte;
+    if (module->session.chunk_length < BT_MODULE_CHUNK_CAPACITY) {
+        module->session.chunk[module->session.chunk_length++] = byte;
     }
 }
 
@@ -457,15 +457,15 @@ static bool address_command(BtModule *module, char letter, uint32_t now_ms, BtMo
 {
     add_event(module, '>', letter, now_ms);
     make_frame(frame, (uint8_t)letter, '6', ADDRESS_COMMAND_SIZE);
-    memcpy(frame->bytes + WORD_FRAME_SIZE, module->target.address, ADDRESS_SIZE);
+    memcpy(frame->bytes + WORD_FRAME_SIZE, module->session.target.address, ADDRESS_SIZE);
     return true;
 }
 
 static void start_waiting(BtModule *module, HalBluetoothState state, uint32_t now_ms)
 {
     set_state(module, state, now_ms);
-    module->answered = false;
-    module->repeated = false;
+    module->session.answered = false;
+    module->session.repeated = false;
 }
 
 bool bt_module_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
@@ -498,7 +498,7 @@ bool bt_module_connect(BtModule *module, const HalBluetoothDevice *device, uint3
     module->status.link.timeline.connected_ms = 0;
     module->status.link.timeline.stream_ms = 0;
     module->status.link.timeline.first_audio_ms = 0;
-    module->target = *device;
+    module->session.target = *device;
     module->status.pairing = HAL_BLUETOOTH_PAIRING_NONE;
     start_waiting(module, HAL_BLUETOOTH_CONNECTING, now_ms);
     return address_command(module, 'L', now_ms, frame);
@@ -519,13 +519,14 @@ bool bt_module_disconnect(BtModule *module, uint32_t now_ms, BtModuleFrame *fram
 
 static bool follow_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    uint32_t elapsed = now_ms - module->state_since_ms;
+    uint32_t elapsed = now_ms - module->session.state_since_ms;
     if (elapsed >= BT_MODULE_SCAN_LIMIT_MS) {
         set_state(module, HAL_BLUETOOTH_READY, now_ms);
         return command(module, 'P', now_ms, frame);
     }
-    if (!module->answered && !module->repeated && elapsed >= BT_MODULE_SCAN_RETRY_MS) {
-        module->repeated = true;
+    if (!module->session.answered && !module->session.repeated &&
+        elapsed >= BT_MODULE_SCAN_RETRY_MS) {
+        module->session.repeated = true;
         return command(module, 'S', now_ms, frame);
     }
     return false;
@@ -533,14 +534,15 @@ static bool follow_scan(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 
 static bool follow_connect(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    uint32_t elapsed = now_ms - module->state_since_ms;
+    uint32_t elapsed = now_ms - module->session.state_since_ms;
     if (elapsed >= BT_MODULE_CONNECT_LIMIT_MS) {
         module->status.pairing = HAL_BLUETOOTH_PAIRING_FAILED;
         set_state(module, HAL_BLUETOOTH_READY, now_ms);
         return command(module, 'T', now_ms, frame);
     }
-    if (!module->answered && !module->repeated && elapsed >= BT_MODULE_CONNECT_RETRY_MS) {
-        module->repeated = true;
+    if (!module->session.answered && !module->session.repeated &&
+        elapsed >= BT_MODULE_CONNECT_RETRY_MS) {
+        module->session.repeated = true;
         return address_command(module, 'H', now_ms, frame);
     }
     return false;
@@ -560,15 +562,15 @@ static uint32_t query_period(const BtModule *module)
 
 static bool query_status(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    if (module->query_paused &&
-        !deadline_elapsed(now_ms, module->query_paused_ms, BT_MODULE_QUERY_PAUSE_MS)) {
+    if (module->session.query_paused &&
+        !deadline_elapsed(now_ms, module->session.query_paused_ms, BT_MODULE_QUERY_PAUSE_MS)) {
         return false;
     }
-    module->query_paused = false;
-    if (!deadline_elapsed(now_ms, module->last_query_ms, query_period(module))) {
+    module->session.query_paused = false;
+    if (!deadline_elapsed(now_ms, module->session.last_query_ms, query_period(module))) {
         return false;
     }
-    module->last_query_ms = now_ms;
+    module->session.last_query_ms = now_ms;
     return command(module, 'Q', now_ms, frame);
 }
 
@@ -580,11 +582,11 @@ static void stream_reply(BtModule *module, bool on, uint32_t now_ms, BtModuleFra
 
 static bool answer_play_report(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    if (!module->resend_stream) {
+    if (!module->session.resend_stream) {
         return false;
     }
-    module->resend_stream = false;
-    stream_reply(module, module->resend_on, now_ms, frame);
+    module->session.resend_stream = false;
+    stream_reply(module, module->session.resend_on, now_ms, frame);
     return true;
 }
 
@@ -598,28 +600,29 @@ static void stream_frame(BtModule *module, bool on, uint32_t now_ms, BtModuleFra
 
 static bool send_pending_stream(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    if (!module->stream_pending ||
-        !deadline_elapsed(now_ms, module->stream_changed_ms, BT_MODULE_PLAY_NOTICE_DELAY_MS)) {
+    if (!module->session.stream_pending ||
+        !deadline_elapsed(now_ms, module->session.stream_changed_ms,
+                          BT_MODULE_PLAY_NOTICE_DELAY_MS)) {
         return false;
     }
-    module->stream_pending = false;
+    module->session.stream_pending = false;
     stream_frame(module, module->status.streaming, now_ms, frame);
     return true;
 }
 
 static bool restart_suspended_stream(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    if (!module->restart_stream) {
+    if (!module->session.restart_stream) {
         return false;
     }
     bt_module_set_stream(module, true, now_ms, frame);
-    module->stream_restarted = true;
+    module->session.stream_restarted = true;
     return true;
 }
 
 static bool wait_for_ready(BtModule *module, uint32_t now_ms)
 {
-    if (deadline_elapsed(now_ms, module->state_since_ms, BT_MODULE_READY_TIMEOUT_MS)) {
+    if (deadline_elapsed(now_ms, module->session.state_since_ms, BT_MODULE_READY_TIMEOUT_MS)) {
         set_state(module, HAL_BLUETOOTH_NO_REPLY, now_ms);
     }
     return false;
@@ -627,7 +630,8 @@ static bool wait_for_ready(BtModule *module, uint32_t now_ms)
 
 bool bt_module_poll(BtModule *module, uint32_t now_ms, BtModuleFrame *frame)
 {
-    parse(module, deadline_elapsed(now_ms, module->last_byte_ms, BT_MODULE_SILENCE_MS), now_ms);
+    parse(module, deadline_elapsed(now_ms, module->session.last_byte_ms, BT_MODULE_SILENCE_MS),
+          now_ms);
     switch (module->status.state) {
     case HAL_BLUETOOTH_STARTING:
         return wait_for_ready(module, now_ms);
@@ -653,25 +657,25 @@ CORE_COLD bool bt_module_set_stream(BtModule *module, bool on, uint32_t now_ms,
         return false;
     }
     module->status.streaming = on;
-    module->stream_changed_ms = now_ms;
-    module->stream_pending = false;
-    module->restart_stream = false;
-    module->stream_restarted = false;
+    module->session.stream_changed_ms = now_ms;
+    module->session.stream_pending = false;
+    module->session.restart_stream = false;
+    module->session.stream_restarted = false;
     uint8_t notice = 0;
     if (module->status.version == '5') {
-        if (on && module->play_state == PLAY_STATE_PAUSED) {
+        if (on && module->session.play_state == PLAY_STATE_PAUSED) {
             notice = PLAY_NOTICE;
-            module->play_state = PLAY_STATE_PLAYING;
-        } else if (!on && module->play_state == PLAY_STATE_PLAYING) {
+            module->session.play_state = PLAY_STATE_PLAYING;
+        } else if (!on && module->session.play_state == PLAY_STATE_PLAYING) {
             notice = PAUSE_NOTICE;
-            module->play_state = PLAY_STATE_PAUSED;
+            module->session.play_state = PLAY_STATE_PAUSED;
         }
     }
     if (notice == 0) {
         stream_frame(module, on, now_ms, frame);
         return true;
     }
-    module->stream_pending = true;
+    module->session.stream_pending = true;
     add_event(module, '>', notice == PLAY_NOTICE ? '6' : '7', now_ms);
     make_frame(frame, notice, '0', COMMAND_SIZE);
     return true;

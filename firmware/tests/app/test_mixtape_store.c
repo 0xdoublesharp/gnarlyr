@@ -168,10 +168,11 @@ static void invalid_operations_and_names_do_not_change_a_published_mix(void)
     CHECK(!mixtape_store_change(
         &store, (MixtapeChange){.operation = (MixtapeOperation)-1, .slot = 0, .name = "Intruder"}));
     CHECK(!mixtape_store_change(
-        &store, (MixtapeChange){.operation = MIXTAPE_DELETE + 1, .slot = 0, .name = "Intruder"}));
+        &store,
+        (MixtapeChange){.operation = MIXTAPE_DUPLICATE + 1, .slot = 0, .name = "Intruder"}));
     CHECK(!mixtape_store_change(
         &store,
-        (MixtapeChange){.operation = MIXTAPE_SAVE, .slot = MIX_CATALOG_SLOTS, .name = "Intruder"}));
+        (MixtapeChange){.operation = MIXTAPE_SAVE, .slot = MIX_SLOT_COUNT, .name = "Intruder"}));
     CHECK(!mixtape_store_change(
         &store, (MixtapeChange){.operation = MIXTAPE_RENAME, .slot = 1, .name = "Unused"}));
     CHECK(!mixtape_store_change(&store, (MixtapeChange){.operation = MIXTAPE_DELETE, .slot = 1}));
@@ -401,11 +402,11 @@ static void cassette_side_limits_and_public_state_guards_fail_closed(void)
     CHECK_EQUAL(STORE_DONE, store.result);
 
     MixEntry entry = {.active = true};
-    MixtapeStore state = {.load = STORE_UNREADABLE};
+    MixtapeStore state = {.roots[0].load = STORE_UNREADABLE};
     CHECK(!mixtape_store_read(&state, 0, &entry));
     CHECK(entry.active);
-    state.load = STORE_EMPTY;
-    CHECK(!mixtape_store_read(&state, MIX_CATALOG_SLOTS, &entry));
+    state.roots[0].load = STORE_EMPTY;
+    CHECK(!mixtape_store_read(&state, MIX_SLOT_COUNT, &entry));
     CHECK(mixtape_store_read(&state, 0, &entry));
     CHECK(!entry.active);
 
@@ -428,6 +429,139 @@ static void cassette_side_limits_and_public_state_guards_fail_closed(void)
     }
 }
 
+static bool repeated_song(void *context, uint16_t index, MixIdentity *identity)
+{
+    return read_song(context, (uint16_t)(index % 2), identity);
+}
+
+static MixtapeChange save_disc(void)
+{
+    return (MixtapeChange){.operation = MIXTAPE_SAVE,
+                           .slot = MIX_DISC_SLOT_BASE,
+                           .name = "Road album",
+                           .side_minutes = 74,
+                           .source = {repeated_song, SONGS, 3}};
+}
+
+typedef struct SourceDisc {
+    MixTape tape;
+    MixTapeCursor cursor;
+} SourceDisc;
+
+static bool read_disc(void *context, uint16_t index, MixIdentity *identity)
+{
+    SourceDisc *source = context;
+    if (index == 0) {
+        mix_tape_cursor(&source->cursor, &source->tape);
+    }
+    return mix_tape_next(&source->cursor, identity) == STORE_READY;
+}
+
+static void verify_disc(uint16_t slot, uint8_t flags)
+{
+    CHECK(mixtape_store_open(&store, slot));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    CHECK_EQUAL(3, store.tape.count);
+    CHECK_EQUAL(74, store.entry.side_minutes);
+    CHECK_EQUAL(flags, store.entry.flags);
+    MixTapeCursor cursor;
+    mix_tape_cursor(&cursor, &store.tape);
+    for (uint16_t index = 0; index < 3; index++) {
+        MixIdentity identity;
+        CHECK_EQUAL(STORE_READY, mix_tape_next(&cursor, &identity));
+        CHECK(mix_identity_equal(&SONGS[index % 2], &identity));
+    }
+}
+
+static void a_finalized_disc_locks_contents_and_gap_but_can_be_duplicated(void)
+{
+    a_saved_mixtape_reopens_with_its_complete_sequence();
+    MixtapeChange disc = save_disc();
+    CHECK(mixtape_store_change(&store, disc));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    CHECK(!mixtape_store_change(&store,
+                                (MixtapeChange){.operation = MIXTAPE_FINALIZE, .slot = disc.slot}));
+
+    char original[MIX_TAPE_PATH_BYTES];
+    CHECK(mix_disc_path(0, 0, original));
+    fake_hal_fail_file_writes(original);
+    MixtapeChange gap = {
+        .operation = MIXTAPE_DISC_GAP, .slot = disc.slot, .flags = MIX_DISC_PREGAP};
+    CHECK(mixtape_store_change(&store, gap));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    verify_disc(disc.slot, MIX_DISC_PREGAP);
+    uint32_t generation = store.entry.generation;
+    CHECK(mixtape_store_change(&store,
+                               (MixtapeChange){.operation = MIXTAPE_FINALIZE, .slot = disc.slot}));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    CHECK(!mixtape_store_change(&store, disc));
+    CHECK(!mixtape_store_change(&store, gap));
+    CHECK(mixtape_store_change(
+        &store, (MixtapeChange){.operation = MIXTAPE_RENAME, .slot = disc.slot, .name = "Final"}));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+
+    CHECK_EQUAL(STORE_READY, mixtape_store_init(&store));
+    verify_disc(disc.slot, MIX_DISC_FINALIZED | MIX_DISC_PREGAP);
+    CHECK_EQUAL(generation, store.entry.generation);
+    CHECK(strcmp(store.entry.name, "Final") == 0);
+    PathFile file = store.data_file.file;
+    file.path = original;
+    SourceDisc source = {.tape = store.tape};
+    source.tape.file.source.context = &file;
+    disc.operation = MIXTAPE_DUPLICATE;
+    disc.flags = store.entry.flags;
+    disc.source = (MixSource){read_disc, &source, source.tape.count};
+    CHECK(!mixtape_store_change(&store, disc));
+    disc.slot = MIX_SLOT_COUNT - 1;
+    disc.name = "Copy";
+    CHECK(mixtape_store_change(&store, disc));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    fake_hal_fail_file_writes(NULL);
+
+    CHECK_EQUAL(STORE_READY, mixtape_store_init(&store));
+    verify_disc(disc.slot, MIX_DISC_PREGAP);
+    CHECK(strcmp(store.entry.name, "Copy") == 0);
+    CHECK(mixtape_store_change(
+        &store, (MixtapeChange){.operation = MIXTAPE_DELETE, .slot = MIX_DISC_SLOT_BASE}));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    CHECK(!mixtape_store_open(&store, MIX_DISC_SLOT_BASE));
+    verify_disc(disc.slot, MIX_DISC_PREGAP);
+
+    CHECK(mixtape_store_open(&store, 0));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    CHECK_EQUAL(2, store.tape.count);
+    CHECK(strcmp(store.entry.name, "Night drive") == 0);
+}
+
+static void a_failed_disc_data_write_does_not_replace_the_previous_sequence(void)
+{
+    reset();
+    MixtapeChange change = save_disc();
+    CHECK(mixtape_store_change(&store, change));
+    finish();
+    CHECK_EQUAL(STORE_DONE, store.result);
+    char spare[MIX_TAPE_PATH_BYTES];
+    CHECK(mix_disc_path(0, 1, spare));
+    fake_hal_fail_file_writes(spare);
+    change.name = "Failed replacement";
+    change.source.count = 1;
+    CHECK(mixtape_store_change(&store, change));
+    finish();
+    CHECK_EQUAL(STORE_FAILED, store.result);
+    fake_hal_fail_file_writes(NULL);
+    CHECK_EQUAL(STORE_EMPTY, mixtape_store_init(&store));
+    verify_disc(change.slot, 0);
+    CHECK(strcmp(store.entry.name, "Road album") == 0);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -446,6 +580,8 @@ int main(void)
         TEST_CASE(catalog_only_edits_never_retry_the_same_corrupt_tape),
         TEST_CASE(two_missing_tape_generations_stop_after_one_fallback),
         TEST_CASE(cassette_side_limits_and_public_state_guards_fail_closed),
+        TEST_CASE(a_finalized_disc_locks_contents_and_gap_but_can_be_duplicated),
+        TEST_CASE(a_failed_disc_data_write_does_not_replace_the_previous_sequence),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

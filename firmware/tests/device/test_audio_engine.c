@@ -151,6 +151,9 @@ static AudioFrameResult scripted_next(void *context, AudioFrame *frame)
     if (source_state->frames_left == 0) {
         return AUDIO_FRAME_END;
     }
+    if (source_state->frames_left < 0) {
+        return AUDIO_FRAME_ERROR;
+    }
     source_state->frames_left--;
     *frame = (AudioFrame){.left = source_state->left,
                           .right = source_state->right,
@@ -357,6 +360,114 @@ static void a_queued_track_follows_without_a_gap(void)
     AudioEngineStatus status = audio_engine_status(&engine);
     CHECK_EQUAL(4u, status.token);
     CHECK_EQUAL(10u, status.position_ms);
+}
+
+static void queue_pregap(void)
+{
+    AudioEngineTrack queued = {.path = "second", .token = 2, .pregap = true};
+    audio_engine_queue_next(&engine, &queued);
+    pump_until_full(0);
+}
+
+static void check_pregap(uint32_t rate, bool dop)
+{
+    uint32_t end = 16 + 2 * rate;
+    for (uint32_t consumed = 16; consumed < end;) {
+        pump_until_full(consumed);
+        AudioEngineStatus status = audio_engine_status(&engine);
+        CHECK_EQUAL(1u, status.token);
+        CHECK_EQUAL(16u, status.position_samples);
+        CHECK_EQUAL(((end - consumed) * 1000 + rate - 1) / rate, status.pregap_ms);
+        uint32_t next = end - consumed > 1024 ? consumed + 1024 : end;
+        bool quiet = true;
+        for (uint32_t frame = consumed; frame < next; frame++) {
+            uint32_t word = dop ? (frame & 1u ? 0xFA696900u : 0x05696900u) : 0;
+            uint32_t index = (frame % RING_FRAMES) * 2;
+            quiet = quiet && ring[index] == word && ring[index + 1] == word;
+        }
+        CHECK(quiet);
+        consumed = next;
+    }
+    audio_engine_observe(&engine, end - 1);
+    CHECK_EQUAL(1u, audio_engine_status(&engine).pregap_ms);
+    audio_engine_observe(&engine, end);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+    CHECK_EQUAL(0u, audio_engine_stats(&engine).underruns);
+}
+
+static void stereo_pregap_is_exact_and_keeps_the_old_token_until_following_pcm(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_pregap();
+    CHECK(frame_is(15, 16, -16, 16));
+    audio_engine_observe(&engine, 15);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+    check_pregap(44100, false);
+    CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).position_ms);
+    CHECK(frame_is((16 + 2 * 44100) % RING_FRAMES, 1, -1, 16));
+}
+
+static void dop_pregap_keeps_markers_until_the_output_format_changes(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.rate = 176400;
+    scripted.next_rate = 44100;
+    scripted.bits = 24;
+    scripted.dop = true;
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_pregap();
+    uint32_t next_rate;
+    CHECK(!audio_engine_wants_rate(&engine, &next_rate));
+    check_pregap(176400, true);
+    CHECK_EQUAL(1u, audio_engine_status(&engine).token);
+    CHECK(audio_engine_wants_rate(&engine, &next_rate));
+    CHECK_EQUAL(44100u, next_rate);
+    audio_engine_restart(&engine);
+    CHECK(!engine.output_dop);
+    CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+}
+
+static void replacing_or_seeking_a_pregap_discards_the_buffered_silence(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_pregap();
+    audio_engine_observe(&engine, 64);
+    CHECK(audio_engine_status(&engine).pregap_ms != 0);
+    CHECK(audio_engine_seek(&engine, 0));
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+    queue_pregap();
+    audio_engine_observe(&engine, 64);
+    CHECK(audio_engine_status(&engine).pregap_ms != 0);
+    queue_file("second", 3);
+    pump_until_full(0);
+    audio_engine_observe(&engine, 16);
+    CHECK_EQUAL(3u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+}
+
+static void a_decoder_error_clears_the_ring_when_a_pregap_was_queued(void)
+{
+    start_scripted_engine(0, 1);
+    CHECK(play_file("first", 0, 1));
+    AudioEngineTrack queued = {.path = "second", .token = 2, .pregap = true};
+    audio_engine_queue_next(&engine, &queued);
+    audio_engine_pump(&engine, 0);
+    ring[32] = ring[33] = UINT32_MAX;
+    scripted.frames_left = -1;
+    audio_engine_pump(&engine, 0);
+    CHECK(frame_is(16, 0, 0, 16));
+    audio_engine_observe(&engine, 16);
+    AudioEngineStatus status = audio_engine_status(&engine);
+    CHECK(status.failed);
+    CHECK_EQUAL(AUDIO_ENGINE_STOPPED, status.state);
+    CHECK_EQUAL(0u, status.pregap_ms);
 }
 
 static void a_range_ends_at_its_end_and_goes_silent(void)
@@ -1850,6 +1961,10 @@ int main(void)
         TEST_CASE(twenty_four_bit_audio_reaches_the_ring_exactly),
         TEST_CASE(the_end_of_a_track_without_a_next_one_stops_and_goes_silent),
         TEST_CASE(a_queued_track_follows_without_a_gap),
+        TEST_CASE(stereo_pregap_is_exact_and_keeps_the_old_token_until_following_pcm),
+        TEST_CASE(dop_pregap_keeps_markers_until_the_output_format_changes),
+        TEST_CASE(replacing_or_seeking_a_pregap_discards_the_buffered_silence),
+        TEST_CASE(a_decoder_error_clears_the_ring_when_a_pregap_was_queued),
         TEST_CASE(a_range_ends_at_its_end_and_goes_silent),
         TEST_CASE(a_range_starts_at_its_start_and_reports_file_positions),
         TEST_CASE(a_range_starting_in_a_later_frame_starts_at_its_exact_sample),

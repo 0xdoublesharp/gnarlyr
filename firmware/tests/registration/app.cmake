@@ -272,7 +272,7 @@ echo_add_unit_test(NAME test_bluetooth_link
 )
 echo_add_unit_test(NAME test_bluetooth_screen
     SOURCES app/test_bluetooth_screen.c app/fake_hal.c
-    LIBRARIES echo_app echo_library_scan
+    LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
@@ -338,6 +338,10 @@ if(TARGET echo_sim_glyphs)
     target_link_libraries(sunset_disc_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
         echo_sim_glyphs echo_check echo_options m)
     target_include_directories(sunset_disc_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    add_executable(bluetooth_screen_captures app/bluetooth_screen_captures.c app/fake_hal.c)
+    target_link_libraries(bluetooth_screen_captures PRIVATE echo_app echo_library_fixtures
+        echo_device_logic echo_sim_glyphs echo_check echo_options)
+    target_include_directories(bluetooth_screen_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 endif()
 
 echo_add_unit_test(NAME test_sunset_scene

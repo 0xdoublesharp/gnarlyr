@@ -39,6 +39,7 @@ TARGETS = {
     "asf_track": 262144,
     "ape_track": 262144,
     "dsd_track": 262144,
+    "qoa": 16384,
     "card_format": 64,
     "playback_views": 256,
     "cover_flow": 256,
@@ -83,6 +84,11 @@ def nested_asf_seed(levels):
 
 
 SEEDS = {
+    "qoa": [
+        b"qoaf" + struct.pack(">IIHH", 31, (1 << 24) | 44100, 31, 40) + bytes(32),
+        struct.pack(">IHH", (2 << 24) | 48000, 20, 56) + b"\x7f\xff" * 24,
+        b"qoaf" + bytes(12),
+    ],
     "track_tags": [
         b"\0",
         nested_asf_seed(2),

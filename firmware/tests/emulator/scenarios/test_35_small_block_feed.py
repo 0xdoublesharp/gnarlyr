@@ -35,9 +35,9 @@ WINDOW_SHIFTS_MS = (0, 5, 11)
 RING_FRAMES = 14000
 ROW_GAP_LIMIT_MS = 250
 FRAME_PACER_FAST_FRAMES = 6
-MARQUEE_STEP_MS = 100
-MARQUEE_STEP_SLACK_MS = 15
-POSITION_FRAME_CLOSE_MS = 60
+MARQUEE_STEP_MS = 40
+MARQUEE_STEP_SLACK_MS = 5
+POSITION_FRAME_CLOSE_MS = 30
 ROW_CYCLE_WATCH_MS = 16000
 MARQUEE_PAUSE_MS = 1200
 FIRST_STEP_LIMIT_MS = 250
@@ -229,8 +229,8 @@ class EchoImageTest(EchoImageHarness):
         rig, meter, frames = self.feed_rig("flac96_512")
         result = self.measure(rig, meter, frames, "flac96_512", False)
         self.assert_fed(result)
-        self.assertLessEqual(result["frames_drawn"], MEASURE_MS * 12 // 1000, result)
-        self.assertGreaterEqual(result["frames_drawn"], MEASURE_MS * 3 // 1000, result)
+        self.assertLessEqual(result["frames_drawn"], MEASURE_MS * 28 // 1000, result)
+        self.assertGreaterEqual(result["frames_drawn"], MEASURE_MS * 15 // 1000, result)
         self.assertLessEqual(result["core0_busy_percent"], 60, result)
         self.assert_healthy(rig.session)
 
@@ -268,9 +268,9 @@ class EchoImageTest(EchoImageHarness):
         span_ms = rig.machine.milliseconds() - pressed_ms
         position = position_frames(drawn)
         self.assertLessEqual(len(drawn) - len(position),
-                             span_ms * 12 // 1000 + FRAME_PACER_FAST_FRAMES, (drawn, position, result))
+                             span_ms * 28 // 1000 + FRAME_PACER_FAST_FRAMES, (drawn, position, result))
         self.assertLessEqual(len(position), -(-span_ms // 1000), (drawn, position, result))
-        self.assertGreaterEqual(len(drawn), span_ms * 5 // 1000, (drawn, result))
+        self.assertGreaterEqual(len(drawn), span_ms * 15 // 1000, (drawn, result))
         self.assertEqual(0, result["underruns"], result)
         self.assert_healthy(rig.session)
 
@@ -306,7 +306,7 @@ class EchoImageTest(EchoImageHarness):
         for measure in (lit, dark):
             self.assertEqual(0, measure["underruns"], measures)
             self.assertGreaterEqual(measure["buffered_ms"], FED_MS, measures)
-        self.assertLessEqual(lit["frames"], MEASURE_MS * 12 // 1000, measures)
+        self.assertLessEqual(lit["frames"], MEASURE_MS * 28 // 1000, measures)
         self.assertEqual(0, dark["frames"], measures)
         self.assert_healthy(session)
 

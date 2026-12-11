@@ -69,19 +69,21 @@ static void the_first_step_is_due_one_step_after_the_pause(void)
 
 static void a_moving_marquee_is_due_at_its_next_step_and_at_the_end_of_its_cycle(void)
 {
-    CHECK_EQUAL(MARQUEE_STEP_MS - 30, marquee_wait_ms(TIMING, LONG_TEXT, VIEW, PAUSE_MS + 530));
+    uint32_t offset = 13 * MARQUEE_STEP_MS + 10;
+    CHECK_EQUAL(MARQUEE_STEP_MS - 10, marquee_wait_ms(TIMING, LONG_TEXT, VIEW, PAUSE_MS + offset));
     CHECK_EQUAL(1u, marquee_wait_ms(TIMING, LONG_TEXT, VIEW, CYCLE_MS - 1));
     CHECK_EQUAL(PAUSE_MS + MARQUEE_STEP_MS, marquee_wait_ms(TIMING, LONG_TEXT, VIEW, CYCLE_MS));
 }
 
 static void drawing_marquees_keeps_the_soonest_step_until_the_next_frame(void)
 {
+    uint32_t offset = 13 * MARQUEE_STEP_MS + 10;
     marquee_watch_start();
     CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
     (void)marquee_offset(TIMING, LONG_TEXT, VIEW, 0);
-    (void)marquee_offset(TIMING, LONG_TEXT, VIEW, PAUSE_MS + 530);
+    (void)marquee_offset(TIMING, LONG_TEXT, VIEW, PAUSE_MS + offset);
     (void)marquee_offset(TIMING, 50, VIEW, 0);
-    CHECK_EQUAL(MARQUEE_STEP_MS - 30, marquee_watch_wait_ms());
+    CHECK_EQUAL(MARQUEE_STEP_MS - 10, marquee_watch_wait_ms());
     marquee_watch_start();
     CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
 }
@@ -91,9 +93,9 @@ static void another_animation_can_ask_for_the_next_step_too(void)
     marquee_watch_start();
     marquee_watch(MARQUEE_STEP_MS);
     CHECK_EQUAL(MARQUEE_STEP_MS, marquee_watch_wait_ms());
-    marquee_watch(MARQUEE_STEP_MS - 40);
+    marquee_watch(MARQUEE_STEP_MS / 2);
     marquee_watch(MARQUEE_STEP_MS);
-    CHECK_EQUAL(MARQUEE_STEP_MS - 40, marquee_watch_wait_ms());
+    CHECK_EQUAL(MARQUEE_STEP_MS / 2, marquee_watch_wait_ms());
     marquee_watch_start();
     CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
 }

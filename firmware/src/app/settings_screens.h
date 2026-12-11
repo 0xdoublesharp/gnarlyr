@@ -8,6 +8,7 @@
 #include "equalizer_presets.h"
 #include "headphone_editor.h"
 #include "hidden_tracks.h"
+#include "home_editor.h"
 #include "language.h"
 #include "language_picker.h"
 #include "player.h"
@@ -26,13 +27,16 @@
 #include "ui/toast.h"
 
 enum {
-    SETTINGS_CHOICE_COUNT = 40,
     SETTINGS_MAIN_CHOICE_COUNT = 31,
     SETTINGS_SAFE_VOLUME_OPTIONS = 6,
     SETTINGS_STATUS_CHOICE = 20,
     SETTINGS_STATUS_COUNT = 6,
     SETTINGS_STANDBY_CHOICE = SETTINGS_MAIN_CHOICE_COUNT + 5,
-    SETTINGS_NOW_PLAYING_CHOICE = SETTINGS_CHOICE_COUNT - 1,
+    SETTINGS_NOW_PLAYING_CHOICE = SETTINGS_STANDBY_CHOICE + 3,
+    SETTINGS_OUTPUT_PREFERENCE_CHOICE = SETTINGS_NOW_PLAYING_CHOICE + 1,
+    SETTINGS_HOLD_BACK_CHOICE = SETTINGS_OUTPUT_PREFERENCE_CHOICE + 1,
+    SETTINGS_SCREEN_TRANSITION_CHOICE = SETTINGS_HOLD_BACK_CHOICE + 1,
+    SETTINGS_CHOICE_COUNT = SETTINGS_SCREEN_TRANSITION_CHOICE + 1,
     SETTINGS_LANGUAGE_CHOICE = 10,
     SETTINGS_USB_MODE_CHOICE = 18,
     SETTINGS_SOUND_FIRST = 0,
@@ -47,20 +51,20 @@ enum {
     SETTINGS_STATUS_BAR_ITEM = 27,
     SETTINGS_HOME_ITEM = 28,
     SETTINGS_DATE_TIME_ITEM = 31,
-    SETTINGS_POWER_FIRST = 33,
-    SETTINGS_STANDBY_TIMEOUT_ITEM = 35,
-    SETTINGS_BATTERY_TIME_ITEM = 37,
-    SETTINGS_CONNECTIONS_FIRST = 38,
-    SETTINGS_BLUETOOTH_ITEM = 38,
-    SETTINGS_LIBRARY_FIRST = 41,
-    SETTINGS_RESCAN_ITEM = 41,
-    SETTINGS_BUILD_COVERS_ITEM = 42,
-    SETTINGS_HIDDEN_ITEM = 43,
-    SETTINGS_EJECT_ITEM = 44,
-    SETTINGS_MOUNT_ITEM = 45,
-    SETTINGS_RESTORE_ITEM = 46,
-    SETTINGS_FORMAT_ITEM = 47,
-    SETTINGS_ITEM_COUNT = 48,
+    SETTINGS_POWER_FIRST = 35,
+    SETTINGS_STANDBY_TIMEOUT_ITEM = 37,
+    SETTINGS_BATTERY_TIME_ITEM = 39,
+    SETTINGS_CONNECTIONS_FIRST = 40,
+    SETTINGS_BLUETOOTH_ITEM = 40,
+    SETTINGS_LIBRARY_FIRST = 44,
+    SETTINGS_RESCAN_ITEM = 44,
+    SETTINGS_BUILD_COVERS_ITEM = 45,
+    SETTINGS_HIDDEN_ITEM = 46,
+    SETTINGS_EJECT_ITEM = 47,
+    SETTINGS_MOUNT_ITEM = 48,
+    SETTINGS_RESTORE_ITEM = 49,
+    SETTINGS_FORMAT_ITEM = 50,
+    SETTINGS_ITEM_COUNT = 51,
     SETTINGS_MESSAGE_CAPACITY = 64,
     SETTINGS_COUNTDOWN_CAPACITY = 16
 };
@@ -139,7 +143,6 @@ struct SettingsScreens {
         MenuItem status_items[SETTINGS_STATUS_COUNT];
         MenuItem backup_items[USER_STATE_BACKUPS];
     };
-    UserStateList backups;
     union {
         ChoiceScreen choice;
         SetClockScreen clock;
@@ -147,13 +150,18 @@ struct SettingsScreens {
         PlugChooser plug;
         LanguagePicker language;
     };
-    ButtonSettings buttons;
-    HeadphoneEditor headphones;
+    union {
+        UserStateList backups;
+        ButtonSettings buttons;
+        HeadphoneEditor headphones;
+        HomeEditor home_editor;
+    };
 #ifndef ECHO_DEVICE_OVERLAYS
     LanguageList languages;
 #endif
     const char *safe_volume_options[SETTINGS_SAFE_VOLUME_OPTIONS];
     PlugChooser usb;
+    bool has_backups;
     bool card_needs_format;
     uint32_t missing_names;
     Screen *about;

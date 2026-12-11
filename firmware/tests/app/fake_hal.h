@@ -121,6 +121,7 @@ int fake_hal_audio_play_count(void);
 int fake_hal_audio_release_count(void);
 const char *fake_hal_audio_queued_path(void);
 void fake_hal_audio_finish_track(void);
+void fake_hal_audio_set_pregap_ms(uint16_t remaining_ms);
 void fake_hal_audio_finish_track_after_reads(int reads);
 uint32_t fake_hal_audio_last_seek_token(void);
 uint32_t fake_hal_audio_token(void);

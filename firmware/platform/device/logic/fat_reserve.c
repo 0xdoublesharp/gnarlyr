@@ -39,8 +39,7 @@ __attribute__((noinline)) uint8_t fat_upper_ascii(char character)
 
 uint32_t fat_size_clusters(const FatVolume *volume, uint32_t size)
 {
-    uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
-    return (size - 1u) / cluster_bytes + 1u;
+    return ((size - 1u) >> volume->cluster_shift) / FAT_SECTOR_SIZE + 1u;
 }
 
 uint32_t fat_new_cluster_count(const FatVolume *volume, const FatNewEntry *entry)
@@ -74,6 +73,22 @@ bool fat_find_tail(FatVolume *volume, const FatEntryLocation *where, FatTail *ta
     return false;
 }
 
+bool fat_last_linked_cluster(FatVolume *volume, uint32_t first, uint32_t count, uint32_t *last)
+{
+    uint32_t cluster = first;
+    for (uint32_t step = 1; step < count; step++) {
+        if (!fat_next_cluster(volume, cluster, &cluster)) {
+            return false;
+        }
+    }
+    uint32_t next = 0;
+    if (fat_next_cluster(volume, cluster, &next) || !volume->fat_sector_valid) {
+        return false;
+    }
+    *last = cluster;
+    return true;
+}
+
 uint32_t fat_new_cleared_sectors(const FatVolume *volume, const FatNewEntry *entry)
 {
     if (entry->directory) {
@@ -103,6 +118,26 @@ bool fat_clear_file_sectors(FatVolume *volume, const FatFile *file, uint32_t cou
             return false;
         }
         sector += run;
+    }
+    return true;
+}
+
+bool fat_prepare_contents(FatVolume *volume, FatFile *file, const FatNewEntry *entry)
+{
+    const FileSource *source = entry->source;
+    if (source == NULL || entry->directory) {
+        return fat_clear_file_sectors(volume, file, fat_new_cleared_sectors(volume, entry));
+    }
+    uint32_t buffer[FAT_SECTOR_SIZE / sizeof(uint32_t)];
+    for (uint32_t offset = 0; offset < entry->size;) {
+        uint32_t left = entry->size - offset;
+        uint32_t count = left < FAT_SECTOR_SIZE ? left : FAT_SECTOR_SIZE;
+        if (!source->read(source->context, buffer, count) ||
+            !fat_write(volume, file, offset, buffer, count)) {
+            (void)fat_release_clusters(volume, file);
+            return false;
+        }
+        offset += count;
     }
     return true;
 }
@@ -188,10 +223,12 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
     return FAT_RESERVE_EXISTS;
 }
 
-static FatReserveResult reserve(FatVolume *volume, const char *path, uint32_t size, bool grow)
+FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
+                                     const FatReserveRequest *request)
 {
     volume->parent_valid = false;
-    if (size == 0 || volume->device.write == NULL) {
+    if (request->size == 0 || volume->device.write == NULL ||
+        (request->source != NULL && (request->grow || request->source->read == NULL))) {
         return FAT_RESERVE_FAILED;
     }
     FatParentDir directory = {.file = fat_root_directory(volume), .has_container = false};
@@ -204,8 +241,8 @@ static FatReserveResult reserve(FatVolume *volume, const char *path, uint32_t si
         while (*rest == '/') {
             rest++;
         }
-        FatNewEntry entry = {path, length, *rest != '\0', size};
-        FatReserveResult result = step(volume, &directory, &entry, grow);
+        FatNewEntry entry = {path, length, *rest != '\0', request->size, request->source};
+        FatReserveResult result = step(volume, &directory, &entry, request->grow);
         if (!entry.directory || result != FAT_RESERVE_EXISTS) {
             return result;
         }
@@ -216,10 +253,16 @@ static FatReserveResult reserve(FatVolume *volume, const char *path, uint32_t si
 
 FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
 {
-    return reserve(volume, path, size, false);
+    return fat_reserve_request(volume, path, &(FatReserveRequest){.size = size});
 }
 
 FatReserveResult fat_grow(FatVolume *volume, const char *path, uint32_t size)
 {
-    return reserve(volume, path, size, true);
+    return fat_reserve_request(volume, path, &(FatReserveRequest){.size = size, .grow = true});
+}
+
+FatReserveResult fat_reserve_source(FatVolume *volume, const char *path, uint32_t size,
+                                    const FileSource *source)
+{
+    return fat_reserve_request(volume, path, &(FatReserveRequest){.size = size, .source = source});
 }

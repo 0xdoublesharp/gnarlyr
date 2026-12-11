@@ -103,6 +103,36 @@ descriptor. The release assets `en.pack` and `language-catalog.json` provide
 the English reference pack, string layout, and glyph coverage for offline
 validation.
 
+## Button capabilities
+
+Firmware generates `/.gnarlyr/button_caps.bin` on the internal drive during
+startup storage preparation. It refreshes a missing or different record and
+keeps a byte-identical record on subsequent boots. The file describes the
+running firmware's defaults and allowed assignments for `buttons.bin`.
+
+| Bytes | Field |
+|---|---|
+| 0–3 | Magic `DSBC` |
+| 4 | Capability format version, 1 |
+| 5 | Native `DSBT` format version, 1 |
+| 6 | Native button file size, 32 bytes |
+| 7 | Control count, 11 |
+| 8–31 | ASCII build from `hal_system_version()`, zero-padded to 24 bytes |
+| 32–75 | Eleven four-byte control rows in ID order |
+| 76–79 | FNV-1a checksum of bytes 0–75, u32 little-endian |
+
+Each row contains the control ID, its encoded default, and a little-endian u16
+mask. Bit N allows action N. IDs 0–7 are Vol+ tap, Vol+ hold, Vol− tap, Vol− hold,
+Play tap, Play hold, Menu tap, and Menu hold. IDs 8 and 9 are Play + Vol and
+Menu + Vol. ID 10 is the inline headset volume hold mode, where 0 skips tracks
+and 1 repeats volume. The rows use the action values of the native button
+file, including value 0 for Default on button and chord rows.
+
+The build must fit the continuity record's 16-byte name field. Editors should
+verify the entire capability record and match its build to the installed
+build before editing. Firmware regenerates the descriptor independently of
+user-state backup and restore, which preserve `buttons.bin`.
+
 ## Theme packs: `.gnarlyr/themes/*.gtheme`
 
 Magic `DSTP`, version 2, a 512-byte header, 24-byte image descriptors, an optional style table and indexed or lossless images, with an IEEE CRC-32 at byte 12. The selection file `/.gnarlyr/theme.bin` is a pair of `DSTS` version 1 store records. Full layout: [theme-format.md](theme-format.md).
@@ -117,6 +147,7 @@ These files use the two-bank 512-byte block of [playback-store.md](../firmware/d
 | `order.bin` | `DSTO` |
 | `listens.bin` | `DSLL` |
 | `mixes.bin` and the saved mixtapes | `DSMC`, `DSMT` |
+| `discs.bin` and the saved MixCDs | `DSCD`, `DSMT` |
 | `moments.bin` | `DSMO` |
 | `track_keys.bin` | `DSTK` |
 | `recap.bin` | `DSRC` |
@@ -133,7 +164,7 @@ These files use the two-bank 512-byte block of [playback-store.md](../firmware/d
 | `covers.bin` | `DSCV`, 1 | |
 | library gain table | `DSRG`, 1 | appended to `library.db`; [replay-gain.md](../firmware/docs/replay-gain.md) |
 | `favorites.bin` | `DSFV`, 1 | |
-| `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0 selects inline headset volume hold (0 skips tracks, 1 repeats volume). |
+| `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0 selects inline headset volume hold (0 skips tracks, 1 repeats volume). Bytes 8–15 hold the eight tap and hold assignments. Action IDs 10, 11 and 12 are Seek forward, Rewind and Cycle gain. Bytes 16 and 17 hold the Play + Vol and Menu + Vol assignments in that order. Each accepts 0 for Default (Skip tracks for Play, Seek for Menu), 1 for Skip tracks, 2 for Seek, 3 for Volume and 4 for Off. Earlier v1 files have zeros in these bytes. |
 | `battery_model.bin` | `DSBR`, 1 | 32 bytes, FNV-1a at 28 |
 | `bluetooth.bin` | `BT`, 1 | 234 bytes: version at 2, enabled at 3 (0–1), count at 4 (0–6), six 38-byte devices from 5, output at 233 (0–1) |
 | `time.bin` | `DSTM`, 1 | |
@@ -148,6 +179,62 @@ These files use the two-bank 512-byte block of [playback-store.md](../firmware/d
 | `tagcache.bin` | `DST` then version byte 1 | disposable tag cache for incremental rescans: 8 MiB in two 4 MiB banks behind one 16-byte header (version word, sequence, length, checksum) at the start of the file; [library-format.md](../firmware/docs/library-format.md), Building on the device |
 
 `resume.bin` and `upnext.bin` from earlier builds are no longer read or created; the session journal holds that state.
+
+## MixCDs
+
+On the music drive, `/.gnarlyr/discs.bin` uses two 3,072-byte `DSCD` version 1
+banks with 32 slots of 80 bytes each. Its track files are
+`cd00a.bin` through `cd31b.bin` and use the `DSMT` version 1 layout, including
+path and cue boundaries. The catalogue publishes each slot after verifying
+its track file. Names and identity fields occupy bytes 0–75. Bytes 76–77 are zero. An
+active slot has one to 99 tracks, capacity 74 or 80 at byte 78, and finalized
+and two-second pregap flags at bits 0 and 1 of byte 79. Pregaps count toward
+capacity between tracks. The cassette catalogue and track filenames are
+independent, so older players can still use them during a downgrade.
+
+`/.gnarlyr/disc_caps.bin` on internal storage is a generated 32-byte `DSCP`
+record. Bytes 4–7 are 1 (version), 3 (74- and 80-minute support), 99 (maximum
+tracks) and 3 (supported flags). Bytes 8–23 carry the running build name,
+zero-padded. Bytes 24–27 are zero and bytes 28–31 store the FNV-1a of bytes
+0–27. Companion checks the build before making a disc change. Backups include
+`discs.bin` and the 64 disc track files. The firmware regenerates capabilities
+from the running build.
+
+The base `DSSJ` v1 session stores the physical order position. A marker in
+the byte after the queue kind signals a disc extension after the 280-byte
+payload. The extension starts with version, slot, track count, capacity,
+playback flags and timer, then the u16 logical position, the u32 disc
+generation and 64-byte title. The trailing FNV-1a covers the block from the
+header through this title and binds both positions to the same saved session.
+Earlier readers use the physical position in the saved track order.
+
+## Live brightness over USB
+
+In USB storage mode the full-size Echo exposes an unnumbered four-byte HID
+Feature report on interface 1, with usage page `0xff5a` and usage `0x01`.
+Use class requests `GET_REPORT` (`0xa1/0x01`) and `SET_REPORT`
+(`0x21/0x09`) with `wValue=0x0300`, `wIndex=1` and `wLength=4`.
+The report has no interrupt data. The storage interface is still interface 0.
+
+Read the report to get `[1, 0x10 | appliedBrightness, token, appliedSequence]`.
+Token zero means there is no active preview. An inactive session reports
+sequence zero. Brightness is an integer from 1 to 10.
+
+| Write | Bytes |
+| --- | --- |
+| Begin | `[1, nonzero token, 0, 0]` |
+| Adjust brightness | `[2, active token, increasing sequence, brightness]` |
+| End and restore | `[3, active token, 0, 0]` |
+| Keep alive | `[4, active token, 0, 0]` |
+
+Begin is rejected while a session is active or while brightness is still
+returning to its original value. Sequences start at 1 and may reach 255.
+Poll the read report until both brightness and applied sequence match the
+adjustment. During a storage transfer these can lag behind an accepted
+write. Disconnect, internal drive eject, USB reset or five seconds without
+an accepted request ends the preview and restores the original brightness.
+The preview changes the backlight only. To save brightness, write
+`settings.bin` through Companion's settings save and safely eject the player.
 
 ## Settings continuity
 

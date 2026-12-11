@@ -8,13 +8,15 @@
 #include "dr_wav.h"
 #include "hal/audio.h"
 #include "sim_ogg.h"
+#include "sim_qoa.h"
 
 typedef enum SimCodec {
     SIM_CODEC_NONE,
     SIM_CODEC_FLAC,
     SIM_CODEC_MP3,
     SIM_CODEC_OGG,
-    SIM_CODEC_WAV
+    SIM_CODEC_WAV,
+    SIM_CODEC_QOA
 } SimCodec;
 
 typedef struct SimDecoder {
@@ -23,6 +25,7 @@ typedef struct SimDecoder {
     drmp3 mp3;
     drwav wav;
     SimOgg ogg;
+    SimQoa qoa;
     uint32_t sample_rate;
     uint32_t channels;
     uint32_t bits_per_sample;

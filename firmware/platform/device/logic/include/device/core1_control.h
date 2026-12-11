@@ -36,6 +36,7 @@
 #define CORE1_COMMAND_DECODE 1u
 #define CORE1_COMMAND_STREAM 2u
 #define CORE1_COMMAND_ACCEL 3u
+#define CORE1_COMMAND_QOA_STREAM 4u
 #define CORE1_STREAM_CONTROL (CORE1_SHARED_BASE + 0x100u)
 #define CORE1_STREAM_SAMPLES 0x0102E000u
 #define CORE1_STREAM_RING 0x01040000u
@@ -69,6 +70,7 @@ typedef struct Core1Bus {
 
 uint32_t core1_divider_for(uint32_t pll_mhz);
 Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider);
+void core1_warm_reset(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider);
 void core1_hold(const Core1Bus *bus);
 void core1_prepare(const Core1Bus *bus);
 Core1Result core1_load(const Core1Bus *bus, const uint8_t *image, uint32_t length);

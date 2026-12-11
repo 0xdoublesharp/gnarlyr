@@ -15,6 +15,8 @@ enum {
     POWER_CONTROL_MAP = 0x020000,
     SYSTEM_CLOCK_MAP = 0x010006,
     SYSTEM_CLOCK_CRYSTAL = DAC_CRYSTAL_HZ == DAC_MCLK_22_5792_MHZ ? 0x04 : 0x00,
+    MCLK_SOURCE_RCO = 0x02,
+    MCLK_SWITCH_US = 150,
     RATE_192K = 6,
     PCM_WIDEBAND = 0x04,
     PCM_SOFT_RAMP = 0xEC,
@@ -230,36 +232,33 @@ CORE_COLD static bool write_mono_table(const DacBus *bus)
     return true;
 }
 
-CORE_COLD static bool change_power_bit_checked(const DacBus *bus, uint8_t bit, bool down,
-                                               bool *changed)
+typedef enum DacPowerChange {
+    DAC_POWER_FAILED,
+    DAC_POWER_UNCHANGED,
+    DAC_POWER_CHANGED
+} DacPowerChange;
+
+CORE_COLD static DacPowerChange change_power_bit(const DacBus *bus, uint8_t bit, bool down)
 {
     bool any_changed = false;
     for (int chip = 0; chip < CHIP_COUNT; chip++) {
         uint8_t value = 0;
         bus->delay_us(bus->context, RELEASE_WAIT_US);
         if (!bus->read(bus->context, CHIPS[chip], POWER_CONTROL_MAP, &value)) {
-            return false;
+            return DAC_POWER_FAILED;
         }
         uint8_t next = (uint8_t)(down ? value | bit : value & ~bit);
         any_changed |= next != value;
         if (!bus->write(bus->context, CHIPS[chip], POWER_CONTROL_MAP, next)) {
-            return false;
+            return DAC_POWER_FAILED;
         }
     }
-    if (changed != NULL) {
-        *changed = any_changed;
-    }
-    return true;
-}
-
-CORE_COLD static bool change_power_bit(const DacBus *bus, uint8_t bit, bool down)
-{
-    return change_power_bit_checked(bus, bit, down, NULL);
+    return any_changed ? DAC_POWER_CHANGED : DAC_POWER_UNCHANGED;
 }
 
 static bool release_power_bit(const DacBus *bus, uint8_t bit)
 {
-    return change_power_bit(bus, bit, false);
+    return change_power_bit(bus, bit, false) != DAC_POWER_FAILED;
 }
 
 static DacResult read_status(const DacBus *bus)
@@ -322,7 +321,7 @@ static uint8_t filter_value(uint8_t filter, bool wideband)
 
 CORE_COLD static bool set_up_blocks(const DacBus *bus, DacAnalog analog, uint8_t rate_byte)
 {
-    bool wideband = rate_byte == RATE_192K && !dop_mode(bus);
+    bool wideband = rate_byte == DAC_RATE_192K && !dop_mode(bus);
     if (!write_all(bus, AFTER_STATUS, sizeof AFTER_STATUS / sizeof AFTER_STATUS[0]) ||
         !write_channel_values(bus) ||
         !write_both(bus, PCM_FILTER, filter_value(analog.filter, wideband)) ||
@@ -424,11 +423,39 @@ CORE_COLD DacEqResult dac_sequence_equalizer(const DacBus *bus, const DacEqProgr
     return enabled ? DAC_EQ_ON : DAC_EQ_OFF;
 }
 
-CORE_COLD static bool change_analog(const DacBus *bus, DacAnalog after, uint8_t filter)
+CORE_COLD __attribute__((noinline)) static bool change_analog(const DacBus *bus, DacAnalog after,
+                                                              uint8_t filter)
 {
     return dac_sequence_power_down(bus) &&
            write_both(bus, HEADPHONE_GAIN, dac_gain_register(after.gain)) &&
            write_both(bus, PCM_FILTER, filter) && restore_analog(bus);
+}
+
+static bool power_down_pcm(const DacBus *bus, bool require_done);
+
+static bool switch_system_clock(const DacBus *bus, uint8_t clock)
+{
+    if (!write_both(bus, SYSTEM_CLOCK_MAP, clock)) {
+        return false;
+    }
+    bus->delay_us(bus->context, MCLK_SWITCH_US);
+    return true;
+}
+
+CORE_COLD bool dac_reclock_pcm(const DacBus *bus, DacPcmReclock next)
+{
+    if (!power_down_pcm(bus, true) ||
+        !switch_system_clock(bus, SYSTEM_CLOCK_CRYSTAL | MCLK_SOURCE_RCO) ||
+        !next.set_clock(next.rate)) {
+        return false;
+    }
+    uint8_t rate_byte = next.rate->dac_byte;
+    bool wideband = bus->wideband != NULL && *bus->wideband;
+    return write_both(bus, SERIAL_RATE, rate_byte) &&
+           (wideband == next.wideband || next.filter == PCM_NOS_FILTER ||
+            write_both(bus, PCM_FILTER, filter_value(next.filter, next.wideband))) &&
+           write_all(bus, ANALOG_POST, sizeof ANALOG_POST / sizeof ANALOG_POST[0]) &&
+           switch_system_clock(bus, SYSTEM_CLOCK_CRYSTAL) && dac_sequence_power_up(bus);
 }
 
 CORE_COLD static bool change_filter(const DacBus *bus, uint8_t filter)
@@ -486,7 +513,7 @@ CORE_SEAM CORE_COLD void dac_output_on(const DacBus *bus, uint8_t volume)
     }
 }
 
-CORE_COLD static bool wait_for_power_down(const DacBus *bus)
+CORE_COLD static bool wait_for_power_down(const DacBus *bus, bool require_done)
 {
     uint32_t waited_ms = 0;
     for (int chip = 0; chip < CHIP_COUNT; chip++) {
@@ -499,7 +526,7 @@ CORE_COLD static bool wait_for_power_down(const DacBus *bus)
                 break;
             }
             if (waited_ms >= POWER_DOWN_LIMIT_MS) {
-                return true;
+                return !require_done;
             }
             wait_ms(bus, POWER_DOWN_POLL_MS);
             waited_ms += POWER_DOWN_POLL_MS;
@@ -508,18 +535,25 @@ CORE_COLD static bool wait_for_power_down(const DacBus *bus)
     return true;
 }
 
-CORE_COLD bool dac_sequence_power_down(const DacBus *bus)
+CORE_COLD static bool power_down_pcm(const DacBus *bus, bool require_done)
 {
     if (!write_all(bus, POWER_DOWN_PRE, sizeof POWER_DOWN_PRE / sizeof POWER_DOWN_PRE[0])) {
         return false;
     }
     wait_ms(bus, 150);
-    bool powered_down = false;
-    return read_status(bus) != DAC_NO_REPLY && write_both(bus, 0x0F0010, 0x86) &&
-           change_power_bit_checked(bus, HEADPHONE_BIT, true, &powered_down) &&
-           (!powered_down || wait_for_power_down(bus)) &&
-           change_power_bit(bus, SERIAL_PORT_BIT, true) &&
+    if (read_status(bus) == DAC_NO_REPLY || !write_both(bus, 0x0F0010, 0x86)) {
+        return false;
+    }
+    DacPowerChange headphone = change_power_bit(bus, HEADPHONE_BIT, true);
+    return headphone != DAC_POWER_FAILED &&
+           (headphone == DAC_POWER_UNCHANGED || wait_for_power_down(bus, require_done)) &&
+           change_power_bit(bus, SERIAL_PORT_BIT, true) != DAC_POWER_FAILED &&
            write_all(bus, POWER_DOWN_POST, sizeof POWER_DOWN_POST / sizeof POWER_DOWN_POST[0]);
+}
+
+CORE_COLD bool dac_sequence_power_down(const DacBus *bus)
+{
+    return power_down_pcm(bus, false);
 }
 
 CORE_COLD void dac_output_off(const DacBus *bus, bool equalizing)

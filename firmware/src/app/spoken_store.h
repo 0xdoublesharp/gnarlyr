@@ -46,6 +46,7 @@ typedef struct SpokenRow {
 
 void spoken_store_load(SpokenStore *store, const Library *library);
 StoreLoad spoken_store_read(Bookmarks *bookmarks);
+void spoken_store_write(const Bookmarks *bookmarks);
 void spoken_store_follow(SpokenStore *store, PlayerStatus status, uint32_t now_ms);
 void spoken_store_flush(SpokenStore *store, PlayerStatus status, uint32_t now_ms);
 PlayerResume spoken_store_resume(SpokenStore *store);

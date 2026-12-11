@@ -8,24 +8,15 @@
 #include "favorite_playlist.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
+#if defined(ECHO_DEVICE_OVERLAYS)
+#include "hal/system.h"
+#include "modules/modules.h"
+#endif
 #include "settings/settings.h"
-#include "ui/header.h"
 #include "ui/label.h"
 #include "ui/list_navigation.h"
-#include "ui/message_screen.h"
 
-enum {
-    NO_LEVEL = -1
-};
-
-static const char STAR[] = "\xE2\x98\x85";
-
-static int min_of(int first, int second)
-{
-    return first < second ? first : second;
-}
-
-static BrowseRows *rows_of_level(BrowsePool *pool, int level)
+BrowseRows *browse_rows_find(BrowsePool *pool, int level)
 {
     for (int slot = 0; slot < BROWSE_ROW_CACHES; slot++) {
         if (pool->rows[slot].level == level) {
@@ -37,43 +28,15 @@ static BrowseRows *rows_of_level(BrowsePool *pool, int level)
 
 static const BrowseRows *cached_rows(const BrowseScreen *browse)
 {
-    const BrowsePool *pool = browse->pool;
-    for (int slot = 0; slot < BROWSE_ROW_CACHES; slot++) {
-        if (pool->rows[slot].level == browse->level) {
-            return &pool->rows[slot];
-        }
-    }
-    return NULL;
+    return browse_rows_find(browse->pool, browse->level);
 }
 
-static BrowseRows *rows_to_fill(BrowseScreen *browse)
+void browse_forget_rows(BrowseScreen *browse)
 {
-    BrowsePool *pool = browse->pool;
-    BrowseRows *rows = rows_of_level(pool, browse->level);
-    if (rows == NULL) {
-        rows = &pool->rows[0];
-        for (int slot = 1; slot < BROWSE_ROW_CACHES; slot++) {
-            if (pool->rows[slot].used < rows->used) {
-                rows = &pool->rows[slot];
-            }
-        }
-    }
-    rows->used = ++pool->row_uses;
-    return rows;
-}
-
-static void forget_rows(BrowseScreen *browse)
-{
-    BrowseRows *rows = rows_of_level(browse->pool, browse->level);
+    BrowseRows *rows = browse_rows_find(browse->pool, browse->level);
     if (rows != NULL) {
-        rows->level = NO_LEVEL;
+        rows->level = BROWSE_NO_LEVEL;
     }
-}
-
-static bool rows_current(const BrowseScreen *browse)
-{
-    const BrowseRows *rows = cached_rows(browse);
-    return rows != NULL && rows->first == browse->list.top;
 }
 
 static uint32_t source_position(const BrowseScreen *browse, int index)
@@ -81,7 +44,7 @@ static uint32_t source_position(const BrowseScreen *browse, int index)
     return browse->favorites_only ? browse->pool->favorite_albums[index] : (uint32_t)index;
 }
 
-static bool item_at(const BrowseScreen *browse, int index, BrowseItem *item)
+bool browse_screen_item(const BrowseScreen *browse, int index, BrowseItem *item)
 {
     if (browse->shelf_root) {
         return spoken_shelf_item(browse->pool->config.library, &browse->pool->shelf_cursor,
@@ -91,75 +54,28 @@ static bool item_at(const BrowseScreen *browse, int index, BrowseItem *item)
                        item);
 }
 
-static bool is_favorite(const BrowseScreen *browse, BrowseItem item)
+#if defined(ECHO_DEVICE_OVERLAYS)
+static const PlayingModuleEntry *browse_module(void)
 {
-    const FavoritesStore *favorites = browse->pool->config.favorites;
-    return item.kind == BROWSE_ITEM_ALBUM && favorites != NULL &&
-           favorites_store_contains_album(favorites, item.index);
+    const PlayingModuleEntry *entry = hal_system_loaded_module();
+    if (entry != NULL && (entry->module.magic == SCREEN_MODULE_MAGIC(SCREEN_MODULE_PLAYING) ||
+                          entry->module.magic == SCREEN_MODULE_MAGIC(SCREEN_MODULE_STAGE))) {
+        return entry;
+    }
+    return NULL;
 }
+#endif
 
-static void mark_favorite(char *detail)
+static void update_rows(BrowseScreen *browse, bool entering)
 {
-    char year[BROWSE_DETAIL_CAPACITY];
-    StringBuilder copy = string_builder_make(year, sizeof year);
-    string_builder_append(&copy, detail);
-    StringBuilder builder = string_builder_make(detail, BROWSE_DETAIL_CAPACITY);
-    string_builder_append(&builder, STAR);
-    if (year[0] != '\0') {
-        string_builder_append_char(&builder, ' ');
-        string_builder_append(&builder, year);
+#if defined(ECHO_DEVICE_OVERLAYS)
+    const PlayingModuleEntry *entry = browse_module();
+    if (entry != NULL) {
+        entry->update_browse_rows(browse, entering);
     }
-}
-
-static void describe_spoken(const BrowseScreen *browse, BrowseItem item, char *detail)
-{
-    const SpokenStore *spoken = browse->pool->config.spoken;
-    if (browse->shelf == SPOKEN_NONE || spoken == NULL) {
-        return;
-    }
-    SpokenRow row = {
-        .shelf = browse->shelf, .item = item, .detail = detail, .capacity = BROWSE_DETAIL_CAPACITY};
-    spoken_store_describe(spoken, row);
-}
-
-static void load_row(BrowseScreen *browse, BrowseRows *rows, int row, int index)
-{
-    BrowseText text = {rows->labels[row], BROWSE_LABEL_CAPACITY, rows->details[row],
-                       BROWSE_DETAIL_CAPACITY};
-    BrowseItem item;
-    rows->details[row][0] = '\0';
-    rows->opens[row] = false;
-    if (!item_at(browse, index, &item) ||
-        !browse_item_text(browse->pool->config.library, browse->query, item, text)) {
-        rows->labels[row][0] = '\0';
-        rows->details[row][0] = '\0';
-        return;
-    }
-    rows->opens[row] = item.kind != BROWSE_ITEM_TRACK;
-    if (item.kind == BROWSE_ITEM_FOLDER) {
-        browse_drive_label(rows->labels[row], BROWSE_LABEL_CAPACITY);
-    }
-    if (is_favorite(browse, item)) {
-        mark_favorite(rows->details[row]);
-    }
-    describe_spoken(browse, item, rows->details[row]);
-}
-
-static void refresh_rows(BrowseScreen *browse)
-{
-    if (rows_current(browse)) {
-        return;
-    }
-    BrowseRows *rows = rows_to_fill(browse);
-    rows->level = NO_LEVEL;
-    int top = browse->list.top;
-    int count = min_of(min_of(browse->list.visible_rows, BROWSE_ROWS), (int)browse->count - top);
-    for (int row = 0; row < count; row++) {
-        load_row(browse, rows, row, top + row);
-    }
-    rows->level = browse->level;
-    rows->first = top;
-    rows->count = count;
+#else
+    browse_update_rows(browse, entering);
+#endif
 }
 
 static const char *cached_text(const BrowseScreen *browse, int index, bool detail)
@@ -208,15 +124,7 @@ static ListSections row_sections(const void *context, int index)
     return browse->pool->config.sections(browse, index);
 }
 
-static bool is_loaded_track(const BrowseScreen *browse, int index)
-{
-    BrowseItem item;
-    PlayerStatus status = player_status(browse->pool->config.player);
-    return status.has_track && status.state != PLAYER_IDLE && item_at(browse, index, &item) &&
-           item.kind == BROWSE_ITEM_TRACK && item.index == status.track;
-}
-
-static ScreenAction start_list(BrowseScreen *browse, BrowseQuery source, uint32_t position)
+ScreenAction browse_start_list(BrowseScreen *browse, BrowseQuery source, uint32_t position)
 {
     BrowsePoolConfig *config = &browse->pool->config;
     BrowseQuery played = browse_play_source(config->library, source, &position);
@@ -230,24 +138,14 @@ static ScreenAction start_list(BrowseScreen *browse, BrowseQuery source, uint32_
     return screen_action_push(config->now_playing);
 }
 
-static ScreenAction play_from(BrowseScreen *browse, int index)
+static ScreenAction play_item(BrowseScreen *browse, int index, BrowseItem item)
 {
-    if (is_loaded_track(browse, index)) {
-        if (player_status(browse->pool->config.player).state == PLAYER_PAUSED) {
-            player_toggle_pause(browse->pool->config.player);
-        }
-        return screen_action_push(browse->pool->config.now_playing);
-    }
-    if (browse->shelf_root) {
-        BrowseItem item;
-        if (!item_at(browse, index, &item)) {
-            return screen_action_none();
-        }
-        BrowseQuery source = browse_root_query(BROWSE_SINGLE_TRACK);
-        source.subject = item.index;
-        return start_list(browse, source, 0);
-    }
-    return start_list(browse, browse->query, (uint32_t)index);
+#if defined(ECHO_DEVICE_OVERLAYS)
+    const PlayingModuleEntry *entry = browse_module();
+    return entry != NULL ? entry->play_browse_item(browse, index, item) : screen_action_none();
+#else
+    return browse_play_item(browse, index, item);
+#endif
 }
 
 static ScreenAction open_child(BrowseScreen *browse, BrowseItem item)
@@ -293,7 +191,7 @@ static ScreenAction resume_book(BrowseScreen *browse, BrowseItem item)
         return screen_action_push(config->now_playing);
     }
     uint16_t chapter = spoken_store_resume_chapter(config->spoken, item.index);
-    return start_list(browse, child, (uint32_t)folder.subfolder_count + chapter);
+    return browse_start_list(browse, child, (uint32_t)folder.subfolder_count + chapter);
 }
 
 static bool resumes_books(const BrowseScreen *browse, BrowseItem item)
@@ -305,11 +203,11 @@ static ScreenAction select_row(void *context, int index)
 {
     BrowseScreen *browse = context;
     BrowseItem item;
-    if (!item_at(browse, index, &item)) {
+    if (!browse_screen_item(browse, index, &item)) {
         return screen_action_none();
     }
     if (item.kind == BROWSE_ITEM_TRACK) {
-        return play_from(browse, index);
+        return play_item(browse, index, item);
     }
     if (resumes_books(browse, item)) {
         return resume_book(browse, item);
@@ -337,7 +235,7 @@ static void refresh_favorites(BrowsePool *pool)
     pool->favorites_collected = true;
 }
 
-static void collect_favorites(BrowseScreen *browse)
+void browse_collect_favorites(BrowseScreen *browse)
 {
     refresh_favorites(browse->pool);
     browse->count = browse->pool->favorite_count;
@@ -349,7 +247,7 @@ static ScreenAction toggle_favorite(void *context, int index)
     BrowseScreen *browse = context;
     BrowsePoolConfig *config = &browse->pool->config;
     BrowseItem item;
-    if (config->favorites == NULL || !item_at(browse, index, &item) ||
+    if (config->favorites == NULL || !browse_screen_item(browse, index, &item) ||
         item.kind != BROWSE_ITEM_ALBUM) {
         return screen_action_none();
     }
@@ -357,9 +255,9 @@ static ScreenAction toggle_favorite(void *context, int index)
     if (config->toast != NULL) {
         toast_show(config->toast, favorites_store_message(result), browse->now_ms);
     }
-    forget_rows(browse);
+    browse_forget_rows(browse);
     if (browse->favorites_only) {
-        collect_favorites(browse);
+        browse_collect_favorites(browse);
     }
     return screen_action_none();
 }
@@ -473,30 +371,11 @@ static ScreenAction open_song_actions(BrowseScreen *browse, int index, uint16_t 
     return screen != NULL ? screen_action_push(screen) : screen_action_none();
 }
 
-static ScreenAction play_folder(BrowseScreen *browse, BrowseItem item)
-{
-    BrowsePoolConfig *config = &browse->pool->config;
-    BrowseQuery tree;
-    if (!browse_child(browse->query, item, &tree)) {
-        return screen_action_none();
-    }
-    tree.kind = BROWSE_FOLDER_TREE;
-    uint32_t count = browse_count(config->library, tree);
-    if (count == 0) {
-        if (config->toast != NULL) {
-            toast_show(config->toast, i18n_text(STR_NO_SONGS_IN_FOLDER), browse->now_ms);
-        }
-        return screen_action_none();
-    }
-    bool shuffled = player_status(config->player).shuffle == SHUFFLE_SONGS;
-    return start_list(browse, tree, shuffled ? hal_clock_microseconds() % count : 0);
-}
-
 static ScreenAction hold_row(void *context, int index)
 {
     BrowseScreen *browse = context;
     BrowseItem item;
-    if (!item_at(browse, index, &item)) {
+    if (!browse_screen_item(browse, index, &item)) {
         return screen_action_none();
     }
     if (browse->pool->config.player != NULL && item.kind == BROWSE_ITEM_TRACK) {
@@ -506,7 +385,7 @@ static ScreenAction hold_row(void *context, int index)
         return open_child(browse, item);
     }
     if (browse->pool->config.player != NULL && item.kind == BROWSE_ITEM_FOLDER) {
-        return play_folder(browse, item);
+        return play_item(browse, index, item);
     }
     if (item.kind == BROWSE_ITEM_GROUP && browse->pool->config.play_group != NULL) {
         Screen *screen =
@@ -532,57 +411,27 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 static void enter(void *context, uint32_t now_ms)
 {
     BrowseScreen *browse = context;
-    forget_rows(browse);
     browse->now_ms = now_ms;
-    if (browse->favorites_only) {
-        collect_favorites(browse);
-    } else if (!browse->shelf_root) {
-        browse->count = browse_count(browse->pool->config.library, browse->query);
-    }
-    const Theme *theme = browse->pool->config.theme;
-    int rows = theme_content_area(theme).height / list_view_row_height(&browse->list);
-    int capacity = theme->metrics.text_size == TEXT_SIZE_SMALL ? BROWSE_ROWS : THEME_MAX_ROWS;
-    list_view_fit_rows(&browse->list, min_of(rows, capacity));
-    browse->screen.fast_list = browse->count > (uint32_t)browse->list.visible_rows;
-    list_view_select(&browse->list, browse->list.selected, now_ms);
-    refresh_rows(browse);
+    update_rows(browse, true);
 }
 
 static void update(void *context, uint32_t now_ms)
 {
     BrowseScreen *browse = context;
     browse->now_ms = now_ms;
-    refresh_rows(browse);
-}
-
-static void draw_empty(Canvas *canvas, const Theme *theme, Rect content, const char *message)
-{
-    canvas_fill_rect(canvas, content, theme->colors.background);
-    message_draw(canvas, theme, content, message);
-}
-
-static const char *empty_message(const BrowseScreen *browse)
-{
-    if (browse->favorites_only) {
-        return i18n_text(STR_NO_FAVORITES_HINT);
-    }
-    if (browse->shelf_root) {
-        return i18n_text(browse->shelf == SPOKEN_PODCAST ? STR_NO_SHOWS_HINT : STR_NO_BOOKS_HINT);
-    }
-    return i18n_text(STR_NOTHING_HERE);
+    update_rows(browse, false);
 }
 
 static void draw(void *context, Canvas *canvas)
 {
-    const BrowseScreen *browse = context;
-    const Theme *theme = browse->pool->config.theme;
-    Rect content = theme_content_area(theme);
-    header_draw(canvas, theme, browse->title);
-    if (browse->count == 0) {
-        draw_empty(canvas, theme, content, empty_message(browse));
-        return;
+#if defined(ECHO_DEVICE_OVERLAYS)
+    const PlayingModuleEntry *entry = browse_module();
+    if (entry != NULL) {
+        entry->draw_browse_rows(context, canvas);
     }
-    list_view_draw(&browse->list, canvas, content, browse->now_ms);
+#else
+    browse_draw_rows(context, canvas);
+#endif
 }
 
 void browse_pool_init(BrowsePool *pool, BrowsePoolConfig config)
@@ -591,7 +440,7 @@ void browse_pool_init(BrowsePool *pool, BrowsePoolConfig config)
     pool->row_uses = 0;
     pool->favorites_collected = false;
     for (int slot = 0; slot < BROWSE_ROW_CACHES; slot++) {
-        pool->rows[slot] = (BrowseRows){.level = NO_LEVEL};
+        pool->rows[slot] = (BrowseRows){.level = BROWSE_NO_LEVEL};
     }
 }
 
@@ -641,7 +490,7 @@ Screen *browse_pool_open_favorites(BrowsePool *pool, int level)
     StringBuilder title = string_builder_make(browse->title, sizeof browse->title);
     string_builder_append(&title, i18n_text(STR_FAVORITES));
     browse->favorites_only = true;
-    collect_favorites(browse);
+    browse_collect_favorites(browse);
     return screen;
 }
 

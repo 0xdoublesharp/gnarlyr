@@ -3,15 +3,19 @@
 #include "app/app.h"
 #include "bluetooth_store.h"
 #include "board.h"
+#include "button_caps.h"
 #include "card_files.h"
 #include "check.h"
 #include "device/slot_copy.h"
 #include "favorites_store.h"
+#include "gfx/font_pack.h"
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
 #include "language.h"
 #include "language_source.h"
+#include "library_rescan.h"
+#include "listening_store.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -255,6 +259,18 @@ void language_descriptor_refresh(const UserStateIo *io, const char *build)
     (void)build;
 }
 
+void button_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
+void disc_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
 const char *hal_system_version(void)
 {
     return "test";
@@ -349,6 +365,53 @@ StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     (void)bookmarks;
     return STORE_UNSUPPORTED;
+}
+
+void spoken_store_write(const Bookmarks *bookmarks)
+{
+    (void)bookmarks;
+}
+
+void listening_store_load(ListeningStore *store, const Library *library)
+{
+    (void)store;
+    (void)library;
+}
+
+void listening_store_begin(ListeningStore *store, ListeningObservation observation, uint32_t now_ms)
+{
+    (void)store;
+    (void)observation;
+    (void)now_ms;
+}
+
+void listening_store_save_pending(ListeningStore *store, uint32_t now_ms)
+{
+    (void)store;
+    (void)now_ms;
+}
+
+ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
+{
+    (void)capacity;
+    (void)scratch;
+    return SCAN_NO_CODE;
+}
+
+const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t capacity)
+{
+    (void)outcome;
+    (void)text;
+    (void)capacity;
+    return "";
+}
+
+bool font_pack_parse_extra(const uint8_t *header, uint32_t file_size, FontPackExtra *out)
+{
+    (void)header;
+    (void)file_size;
+    (void)out;
+    return false;
 }
 
 void bluetooth_store_load(BluetoothSaved *saved)

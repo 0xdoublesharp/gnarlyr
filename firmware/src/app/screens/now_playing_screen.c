@@ -42,7 +42,8 @@ enum {
 };
 
 enum {
-    SKIP_TOAST_CAPACITY = 32
+    SKIP_TOAST_CAPACITY = 32,
+    SCRUB_PREVIEW_STEP_MS = 100
 };
 
 static const char SEPARATOR[] = " \xC2\xB7 ";
@@ -68,6 +69,8 @@ const char *now_playing_codec_name(HalAudioCodec codec)
         return i18n_text(STR_CODEC_DSD);
     case HAL_AUDIO_CODEC_WMA:
         return i18n_text(STR_CODEC_WMA);
+    case HAL_AUDIO_CODEC_QOA:
+        return i18n_text(STR_CODEC_QOA);
     case HAL_AUDIO_CODEC_APE:
         return i18n_text(STR_CODEC_APE);
     case HAL_AUDIO_CODEC_OPUS:
@@ -391,6 +394,8 @@ static void load_track_cover(CoverCache *cache, uint16_t track)
                          (cache->full_state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));
 }
 
+static bool styled(const NowPlayingScreen *now_playing);
+
 static void update(void *context, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
@@ -404,7 +409,8 @@ static void update(void *context, uint32_t now_ms)
         now_playing->flip_prompted = true;
         now_playing->destination = now_playing->config.flip;
     }
-    if (now_playing->config.covers != NULL && now_playing->status.has_track) {
+    if (now_playing->config.covers != NULL && now_playing->status.has_track &&
+        !styled(now_playing)) {
         if (now_playing->album_index == LIBRARY_NONE) {
             load_track_cover(now_playing->config.covers, now_playing->text_track);
         } else {
@@ -436,8 +442,9 @@ static bool edge_to_edge(const NowPlayingScreen *now_playing)
 
 static bool styled(const NowPlayingScreen *now_playing)
 {
-    return settings_now_playing_uses_stage(style_of(now_playing)) &&
-           now_playing->config.cassette_draw != NULL;
+    return now_playing->config.cassette_draw != NULL &&
+           (now_playing->config.disc_view ||
+            settings_now_playing_uses_stage(style_of(now_playing)));
 }
 
 static bool staged(const NowPlayingScreen *now_playing)
@@ -634,7 +641,7 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
     }
     if (wrap) {
         label_draw_paragraph(flow->canvas, style, label);
-    } else if (still) {
+    } else if (still || previewing(flow->screen)) {
         label_draw(flow->canvas, style, label);
     } else {
         draw_scrolling(flow->screen, flow->canvas, label, style);
@@ -760,7 +767,7 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     bool volume = !preview && showing(now_playing, NOW_PLAYING_FEEDBACK_VOLUME);
     if (preview) {
         right = i18n_text(STR_SCRUB_PREVIEW);
-        marquee_watch(MARQUEE_STEP_MS);
+        marquee_watch(SCRUB_PREVIEW_STEP_MS);
     } else if (volume) {
         left = i18n_text(STR_VOLUME);
         StringBuilder level = string_builder_make(remaining, sizeof remaining);
@@ -951,6 +958,10 @@ static void draw(void *context, Canvas *canvas)
                      full ? (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height}
                           : content,
                      i18n_text(STR_NOTHING_PLAYING));
+        return;
+    }
+    if (now_playing->config.disc_view) {
+        now_playing->config.cassette_draw(now_playing, canvas);
         return;
     }
     NowPlayingFrame frame = bleed ? edge_to_edge_frame(theme)

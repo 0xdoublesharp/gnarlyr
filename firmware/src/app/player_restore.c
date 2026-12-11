@@ -33,6 +33,9 @@ static bool restore_session_queue(Player *player, const SessionState *session)
                               state->plan)) {
         return false;
     }
+    if ((session->disc.flags & DISC_PLAY_SHUFFLE) != 0) {
+        play_queue_permute_order(&player->queue);
+    }
     play_queue_move_to(&player->queue, state->cursor);
     uint16_t track = 0;
     return play_queue_current(&player->queue, &track) && track == state->track;
@@ -48,7 +51,7 @@ static void restore_position(Player *player, const ResumeState *state, bool cold
     player->paused_position_ms = state->position_ms;
     player->rewind_pause = cold_start ? RESUME_REWIND_COLD : RESUME_REWIND_NONE;
     player_note_spoken(player, player->track);
-    if (!player->spoken) {
+    if (!player->spoken && player->disc.minutes == 0) {
         player->shuffle = state->plan.shuffle;
     }
     player_set_volume(player, PLAYER_OUTPUT_WIRED, state->volume);
@@ -62,15 +65,17 @@ bool player_restore(Player *player, bool cold_start)
                             library_count(player->library, LIBRARY_TRACKS), &session);
     if (result == STORE_READY) {
         for (int attempt = 0; attempt < 2; attempt++) {
-            if (restore_session_queue(player, &session)) {
+            if (restore_session_queue(player, &session) &&
+                player_disc_timing(&session.disc, &player->queue, player->disc_ends)) {
                 if (session.cassette.active && session.cassette.count != player->queue.count) {
                     return false;
                 }
                 player->up_next = session.up_next;
                 player->up_next_revision++;
+                player->disc = session.disc;
                 restore_position(player, &session.resume, cold_start);
                 player->cassette = session.cassette;
-                if (player->cassette.active) {
+                if (player->cassette.active || player->disc.minutes != 0) {
                     player->rewind_pause = RESUME_REWIND_NONE;
                 }
                 return true;

@@ -40,9 +40,17 @@ typedef struct FontPackReader {
     void *context;
 } FontPackReader;
 
+typedef struct FontPackExtra {
+    uint32_t start[FONT_PACK_EXTRA_FACES];
+    uint32_t size[FONT_PACK_EXTRA_FACES];
+    uint32_t language_count;
+    char languages[FONT_PACK_EXTRA_LANGUAGES * FONT_PACK_LANGUAGE_BYTES];
+} FontPackExtra;
+
 uint32_t font_pack_attach(FontPackReader reader, void *memory, size_t bytes);
 void font_pack_detach(void);
 void font_pack_forget(void);
+bool font_pack_parse_extra(const uint8_t *header, uint32_t file_size, FontPackExtra *out);
 bool font_pack_attach_extra(FontPackReader reader, uint32_t size);
 void font_pack_detach_extra(void);
 bool font_pack_extra_attached(void);

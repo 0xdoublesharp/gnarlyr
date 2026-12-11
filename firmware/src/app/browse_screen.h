@@ -15,6 +15,7 @@
 #include "ui/toast.h"
 
 enum {
+    BROWSE_NO_LEVEL = -1,
     BROWSE_DEPTH = 6,
     BROWSE_ROWS = 14,
     BROWSE_ROW_CACHES = 2,
@@ -101,6 +102,14 @@ struct BrowsePool {
 };
 
 void browse_pool_init(BrowsePool *pool, BrowsePoolConfig config);
+BrowseRows *browse_rows_find(BrowsePool *pool, int level);
+bool browse_screen_item(const BrowseScreen *browse, int index, BrowseItem *item);
+void browse_forget_rows(BrowseScreen *browse);
+void browse_collect_favorites(BrowseScreen *browse);
+void browse_update_rows(BrowseScreen *browse, bool entering);
+void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas);
+ScreenAction browse_start_list(BrowseScreen *browse, BrowseQuery source, uint32_t position);
+ScreenAction browse_play_item(BrowseScreen *browse, int index, BrowseItem item);
 Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query);
 Screen *browse_pool_open_favorites(BrowsePool *pool, int level);
 Screen *browse_pool_open_shelf(BrowsePool *pool, int level, SpokenKind shelf);

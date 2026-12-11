@@ -519,6 +519,10 @@ class RealCatalogueTest(unittest.TestCase):
         for name, text in lang_pack.read_catalogue():
             self.assertNotIn(identity.IDENTITY.short_name, text, name)
 
+    def test_module_numbers_reads_the_last_enum_member_without_a_trailing_comma(self):
+        source = "typedef enum ScreenModule { SCREEN_MODULE_NONE, SCREEN_MODULE_FORMAT = 17 } ScreenModule;"
+        self.assertEqual({"format": 17}, lang_pack.module_numbers(source))
+
     def test_the_committed_headers_match_the_catalogue(self):
         catalogue = lang_pack.read_catalogue()
         header = (ROOT / "src" / "core" / "include" / "core" / "strings.h").read_text()

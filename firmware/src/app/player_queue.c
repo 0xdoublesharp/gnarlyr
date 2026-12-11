@@ -29,8 +29,8 @@ void player_queue_cancel(Player *player)
 
 PlayerQueueEditResult player_queue_begin(Player *player)
 {
-    if (player->cassette.active || player_queue_busy(player) || !player->has_track ||
-        !player_queue_is_current(player)) {
+    if (player->cassette.active || player->disc.minutes != 0 || player_queue_busy(player) ||
+        !player->has_track || !player_queue_is_current(player)) {
         return player->cassette.active ? PLAYER_QUEUE_EDIT_TAPE : PLAYER_QUEUE_EDIT_STALE;
     }
     bool resume = player->loaded && player->state == PLAYER_PLAYING;

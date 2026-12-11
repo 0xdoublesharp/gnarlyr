@@ -140,10 +140,8 @@ static void horizon_lines(const SunsetArt *art, Canvas *canvas)
                      color_between(colors->accent, colors->text, 1, 2));
 }
 
-static int ridge_at(const SunsetScene *scene, int point, int x)
+static int ridge_at(Point from, Point to, int x)
 {
-    Point from = sunset_scene_ridge(scene, point - 1);
-    Point to = sunset_scene_ridge(scene, point);
     int span = to.x > from.x ? to.x - from.x : 1;
     return from.y + (to.y - from.y) * (x - from.x) / span;
 }
@@ -159,13 +157,16 @@ static void ridge(const SunsetArt *art, Canvas *canvas)
     const ThemeColors *colors = &art->theme->colors;
     Color ink = color_between(colors->backdrop_bottom, colors->text_secondary, 2, 3);
     int point = 1;
+    Point from = sunset_scene_ridge(scene, 0);
+    Point to = sunset_scene_ridge(scene, point);
     for (int x = clip.x; x < clip.x + clip.width; x++) {
-        while (point < SUNSET_RIDGE_POINTS - 1 && sunset_scene_ridge(scene, point).x <= x) {
-            point++;
+        while (point < SUNSET_RIDGE_POINTS - 1 && to.x <= x) {
+            from = to;
+            to = sunset_scene_ridge(scene, ++point);
         }
         if (point != SUNSET_RIDGE_BREAK) {
-            int y = ridge_at(scene, point, x);
-            int next = ridge_at(scene, point, x + 1);
+            int y = ridge_at(from, to, x);
+            int next = ridge_at(from, to, x + 1);
             int low = smaller(y, next);
             canvas_fill_rect(canvas, (Rect){x, low, 1, larger(y, next) - low + 1}, ink);
         }

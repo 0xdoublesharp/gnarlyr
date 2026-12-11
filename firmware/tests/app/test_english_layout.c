@@ -67,6 +67,7 @@ static const StringId SCREEN_TITLES[] = {
     STR_SHUFFLE,
     STR_REPEAT,
     STR_BLUETOOTH,
+    STR_PREFERRED_OUTPUT,
     STR_SLEEP_TIMER,
     STR_AUTO_OFF,
     STR_BRIGHTNESS,
@@ -175,6 +176,7 @@ static const Pattern TOAST_PATTERNS[] = {
     {STR_VOLUME_LOWERED, {"60"}},
     {STR_BT_RECONNECTING, {"A device name of 31 characters!"}},
     {STR_BT_NOT_BACK, {"A device name of 31 characters!"}},
+    {STR_BT_FORGOT, {"A device name of 31 characters!"}},
     {STR_PLUG_ALWAYS, {"Connect to computer"}},
 };
 

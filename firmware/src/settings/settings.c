@@ -175,11 +175,13 @@ static void encode_second(const Settings *settings, uint8_t *second)
     second[PANEL_BYTE] = (uint8_t)(settings->status_bar_compact | settings->standby_enabled << 1 |
                                    settings->standby_power_off_option << 2 |
                                    (settings->startup_animation ? 0 : PANEL_PLAIN_START) |
+                                   (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0) |
                                    (settings->style_flags & PANEL_STYLE_BIT));
     second[LONG_PRESS_BYTE] = settings->long_press_action & LONG_PRESS_MASK;
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
                                         : (uint8_t)SETTINGS_VOLUME_MAX;
+    second[SCREEN_TRANSITION_BYTE] = settings->screen_transition & SCREEN_TRANSITION_MASK;
 }
 
 static void encode_values(const Settings *settings, uint8_t *bytes)
@@ -286,6 +288,9 @@ void settings_encode_preserving(const Settings *settings, const uint8_t *base, u
                   DAC_FILTER_FAST_LOW_LATENCY);
     preserve_bits(bytes + SECOND_FIELD + PANEL_BYTE, base[SECOND_FIELD + PANEL_BYTE], 2,
                   PANEL_STANDBY_OPTION_MASK, 3, 1);
+    preserve_bits(bytes + SECOND_FIELD + SCREEN_TRANSITION_BYTE,
+                  base[SECOND_FIELD + SCREEN_TRANSITION_BYTE], 0, SCREEN_TRANSITION_MASK,
+                  SCREEN_TRANSITION_COUNT, SCREEN_TRANSITION_HORIZONTAL);
     bytes[VERSION_FIELD + 1] |= (uint8_t)(base[VERSION_FIELD + 1] & RESERVED_FLAGS_MASK);
     bytes[RETIRED_SKIP_FIELD] = base[RETIRED_SKIP_FIELD];
     bytes[EXTENSION_FIELD + COMFORT_BYTE] |=
@@ -296,6 +301,8 @@ void settings_encode_preserving(const Settings *settings, const uint8_t *base, u
     bytes[SECOND_FIELD + PANEL_BYTE] |= (uint8_t)(base[SECOND_FIELD + PANEL_BYTE] & PANEL_RESERVED);
     bytes[SECOND_FIELD + LONG_PRESS_BYTE] |=
         (uint8_t)(base[SECOND_FIELD + LONG_PRESS_BYTE] & (uint8_t)~LONG_PRESS_MASK);
+    bytes[SECOND_FIELD + SCREEN_TRANSITION_BYTE] |=
+        (uint8_t)(base[SECOND_FIELD + SCREEN_TRANSITION_BYTE] & ~SCREEN_TRANSITION_MASK);
     for (int index = SECOND_RESERVED_BYTE; index < EXTENSION_SIZE; index++) {
         bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
     }
@@ -321,42 +328,6 @@ ButtonAction settings_button_action(const Settings *settings, PlaybackButton but
         return BUTTON_ACTION_DEFAULT;
     }
     return (ButtonAction)settings->button_actions[button];
-}
-
-void settings_buttons_encode(const Settings *settings, uint8_t *bytes)
-{
-    static const uint8_t magic[] = {'D', 'S', 'B', 'T'};
-    for (int index = 0; index < SETTINGS_BUTTONS_FILE_SIZE; index++) {
-        bytes[index] = index < 4 ? magic[index] : 0;
-    }
-    bytes[4] = 1;
-    bytes[5] = PLAYBACK_BUTTON_COUNT;
-    bytes[BUTTONS_FLAGS_FIELD] = settings->headset_hold_volume ? HEADSET_HOLD_VOLUME_BIT : 0;
-    for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
-        bytes[8 + index] = (uint8_t)settings_button_action(settings, (PlaybackButton)index);
-    }
-    record_seal(bytes, 28);
-}
-
-void settings_buttons_encode_preserving(const Settings *settings, const uint8_t *base,
-                                        uint8_t *bytes)
-{
-    settings_buttons_encode(settings, bytes);
-    if (base == NULL) {
-        return;
-    }
-    bytes[BUTTONS_FLAGS_FIELD] |=
-        (uint8_t)(base[BUTTONS_FLAGS_FIELD] & (uint8_t)~HEADSET_HOLD_VOLUME_BIT);
-    bytes[7] = base[7];
-    for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
-        if (base[8 + index] >= BUTTON_ACTION_COUNT && bytes[8 + index] == BUTTON_ACTION_DEFAULT) {
-            bytes[8 + index] = base[8 + index];
-        }
-    }
-    for (int index = 8 + PLAYBACK_BUTTON_COUNT; index < 28; index++) {
-        bytes[index] = base[index];
-    }
-    record_seal(bytes, 28);
 }
 
 uint16_t settings_speed_percent(int option)

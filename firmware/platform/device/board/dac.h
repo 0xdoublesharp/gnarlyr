@@ -7,6 +7,7 @@
 #include "hal/audio.h"
 
 HalToneResult dac_path_start(uint32_t sample_rate, bool dop);
+bool dac_path_switch_rate(uint32_t sample_rate);
 void dac_path_stop(void);
 void dac_path_set_fade_service(void (*service)(void));
 void dac_path_output_on(void);

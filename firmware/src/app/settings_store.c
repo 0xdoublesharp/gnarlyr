@@ -28,16 +28,6 @@ static const HalUsbMode HAL_USB_MODES[USB_MODE_COUNT] = {HAL_USB_MODE_STORAGE, H
 static const HalUsbAnswer HAL_USB_ANSWERS[USB_CONNECT_COUNT] = {
     HAL_USB_ANSWER_ASK, HAL_USB_ANSWER_STORAGE, HAL_USB_ANSWER_CHARGE, HAL_USB_ANSWER_DAC};
 
-static bool same_bytes(const uint8_t *first, const uint8_t *second, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        if (first[index] != second[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static void remember(SettingsStore *store, const uint8_t *bytes)
 {
     for (int index = 0; index < SETTINGS_FILE_SIZE; index++) {
@@ -64,24 +54,6 @@ void settings_store_reload(SettingsStore *store)
     }
 }
 
-CORE_COLD bool settings_store_save_buttons(SettingsStore *store, const Settings *settings)
-{
-    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
-    settings_buttons_encode_preserving(
-        settings, store->has_saved_buttons ? store->saved_buttons : NULL, bytes);
-    if (store->has_saved_buttons && same_bytes(bytes, store->saved_buttons, sizeof bytes)) {
-        return true;
-    }
-    store->has_saved_buttons = hal_internal_file_write(SETTINGS_BUTTONS_PATH, bytes, sizeof bytes);
-    if (!store->has_saved_buttons) {
-        return false;
-    }
-    for (int index = 0; index < SETTINGS_BUTTONS_FILE_SIZE; index++) {
-        store->saved_buttons[index] = bytes[index];
-    }
-    return true;
-}
-
 static bool write_values(SettingsStore *store, const Settings *settings)
 {
     uint8_t bytes[SETTINGS_FILE_SIZE];
@@ -89,7 +61,7 @@ static bool write_values(SettingsStore *store, const Settings *settings)
                 (!store->has_saved && hal_internal_file_read(SETTINGS_STORE_PATH, bytes, 5) &&
                  settings_file_newer(bytes, 5));
     settings_encode_preserving(settings, store->has_saved ? store->saved : NULL, bytes);
-    if (kept || ((!store->has_saved || !same_bytes(bytes, store->saved, sizeof bytes)) &&
+    if (kept || ((!store->has_saved || __builtin_memcmp(bytes, store->saved, sizeof bytes) != 0) &&
                  !hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes))) {
         store->values_failed = true;
         return false;
@@ -100,8 +72,7 @@ static bool write_values(SettingsStore *store, const Settings *settings)
 
 bool settings_store_save(SettingsStore *store)
 {
-    return write_values(store, &store->settings) &&
-           settings_store_save_buttons(store, &store->settings);
+    return write_values(store, &store->settings);
 }
 
 bool settings_store_publish(SettingsStore *store, const Settings *next)

@@ -11,8 +11,10 @@ CORE1_OPUS = 4
 CORE1_DSD = 5
 CORE1_APE = 6
 CORE1_WMA = 7
+CORE1_QOA = 8
 RING_BYTES = {CORE1_FLAC: 0x20000, CORE1_MP3: 0x10000, CORE1_M4A: 0x10000, CORE1_VORBIS: 0x10000,
-              CORE1_OPUS: 40960, CORE1_DSD: 32768, CORE1_APE: 65536, CORE1_WMA: 20480}
+              CORE1_OPUS: 40960, CORE1_DSD: 32768, CORE1_APE: 65536, CORE1_WMA: 20480,
+              CORE1_QOA: 0x20000}
 LARGE_BLOCK_RING_BYTES = 0x10000
 SAMPLE_BYTES = RING - SAMPLES
 DECODER_OWNED = ((44, 48), (96, 24))
@@ -41,14 +43,14 @@ class Core1Bridge:
         audio.core1 = self
         self.machine.hook_symbol("core1_source_fill", self.step)
 
-    def start(self, program):
+    def start(self, program, command):
         self.active = False
         if program not in self.programs:
             return 0
         self.ring_bytes = RING_BYTES[program]
         self.core = Core1(self.machine.read_memory(0x01000000, len(self.programs[program])),
                           self.ring_bytes, shared_with=self.machine)
-        self.active = self.core.boot()
+        self.active = self.core.boot(command)
         self.starts += int(self.active)
         if self.active:
             self.started.append(program)
