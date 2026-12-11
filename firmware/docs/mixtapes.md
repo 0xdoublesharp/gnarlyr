@@ -1,6 +1,6 @@
 # Mixtapes
 
-A mixtape is a saved, named queue that survives library rescans. `playback/mix_identity`, `mix_catalog`, `mix_tape`, and `mix_resolve` support 32 slots of up to 65,535 entries each, built on the two-bank store of [playback-store.md](playback-store.md). For MixCDs, see [docs/formats.md](../../docs/formats.md#mixcds).
+A mixtape is a saved, named queue that survives library rescans. `playback/mix_identity`, `mix_catalog`, `mix_tape`, and `mix_resolve` support 32 slots of up to 65,535 entries each, built on the two-bank store in `src/playback/store.c`. For MixCDs, see [docs/formats.md](../../docs/formats.md#mixcds).
 
 ## Entry identity
 

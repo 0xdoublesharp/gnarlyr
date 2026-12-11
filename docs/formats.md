@@ -138,7 +138,7 @@ Magic `DSTP`, version 2, 512-byte header, 24-byte image descriptors, optional st
 
 ## Store records
 
-Two-bank 512-byte records defined in [playback-store.md](../firmware/docs/playback-store.md) (magic, `u16` version `1`, generation, payload size/hash, header checksum). Readers accept versions `1..current` and refuse newer versions untouched:
+Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u16` version `1`, generation, payload size/hash, header checksum). Readers accept versions `1..current` and refuse newer versions untouched:
 
 | File | Magic |
 |---|---|
@@ -161,7 +161,7 @@ Two-bank 512-byte records defined in [playback-store.md](../firmware/docs/playba
 |---|---|---|
 | `library.db` | `DSDB`, 2 | Rebuilt on rescan; [library-format.md](../firmware/docs/library-format.md) |
 | `covers.bin` | `DSCV`, 1 | Cached album art |
-| Library gain table | `DSRG`, 1 | Appended to `library.db`; [replay-gain.md](../firmware/docs/replay-gain.md) |
+| Library gain table | `DSRG`, 1 | Appended to `library.db` (`firmware/src/library/replay_gain.c`) |
 | `favorites.bin` | `DSFV`, 1 | Favorite albums |
 | `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat). Bytes `8–15`: 8 tap/hold actions (IDs `10–12`: Seek forward, Rewind, Cycle gain). Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off) |
 | `battery_model.bin` | `DSBR`, 1 | 32 bytes on internal storage: `u16` version (`4–5`), time-left enable (`6`), `u16` habit rate (`8–9`), four `u16` class rates (`10–17`: idle, light, heavy, screen-on), four `u8` window counts (`18–21`), zero (`22–27`), FNV-1a (`28–31`) |

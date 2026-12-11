@@ -138,8 +138,8 @@ it does not establish physical real-time support. Stereo DSD256 peaks at about
 2.46 million instructions per 20 ms, inside that screen, but the file opener
 still refuses it before publishing a stream generation until it is checked on
 the player. DSD and Vorbis measurements are recorded in
-[DSD](dsd.md) and [Vorbis](ogg-vorbis.md); Opus retains its normal clock and its
-[budget](opus.md) is two million cycles per 20 ms.
+DSD and Vorbis; Opus retains its normal clock and its
+budget is two million cycles per 20 ms.
 
 APE and WMA follow the same rule. The WMA program keeps 100 MHz: its highest
 measured fixture, 352.8 kbit/s stereo with 16 KiB packets, costs 478,166
@@ -151,7 +151,7 @@ streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at
 (3,218,750) exceed 3.2 million and stay refused; Fast stereo at 192 kHz
 (2,307,500) and Normal stereo at 96 kHz (1,835,938) fit the 200 MHz screen.
 Extra High/Insane stereo at 48 kHz exceed even the full 200 MHz ideal budget.
-The table is in [APE playback](ape.md).
+The table is defined in `src/codec/ape_clock.c`.
 
 Native tests cover accepted/refused DSD opens, reference PCM, seeks and endpoints.
 ARM tests observe the actual masked clock writes for rate/channel changes,

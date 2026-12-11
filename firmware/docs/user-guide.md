@@ -54,8 +54,8 @@ Settings is organized into nine groups:
 
 - **FLAC, MP3, WAV, AIFF:** Mono or stereo up to 192 kHz (16/24-bit WAV and uncompressed AIFF/AIFF-C `NONE` or `sowt`; FLAC blocks up to 16,384 samples). Speech rates (8, 11.025, 12, 16, 22.05, and 24 kHz) resample cleanly to 32, 44.1, or 48 kHz without changing speed or pitch; 32 kHz plays natively.
 - **AAC & ALAC (`.m4a`, `.m4b`):** AAC-LC and Apple Lossless. Explicitly signaled HE-AACv1 plays its AAC-LC core; HE-AACv2 and xHE-AAC are unsupported.
-- **Ogg Vorbis & Opus:** `.ogg` (mono/stereo, 8–192 kHz; first stream in chained files) and `.opus` (mono/stereo, channel mapping family 0). See [ogg-vorbis.md](ogg-vorbis.md) for format limits.
-- **DSD (`.dsf`, `.dff`):** Mono or stereo DSD64 and DSD128, and mono DSD256 (uncompressed; stereo DSD256, multichannel, and DST are refused). On ECHO and DAP Neo, local DSD64 uses wired DoP64 at 176.4 kHz when digital gain, ReplayGain, trim, and balance are neutral, speed is Normal, and DSP/fades are off; otherwise DSD converts to 88.2 kHz PCM. Reads ID3 tags, embedded art, and DFF `DIIN` metadata. See [dsd.md](dsd.md).
+- **Ogg Vorbis & Opus:** `.ogg` (mono/stereo, 8–192 kHz; first stream in chained files) and `.opus` (mono/stereo, channel mapping family 0).
+- **DSD (`.dsf`, `.dff`):** Mono or stereo DSD64 and DSD128, and mono DSD256 (uncompressed; stereo DSD256, multichannel, and DST are refused). On ECHO and DAP Neo, local DSD64 uses wired DoP64 at 176.4 kHz when digital gain, ReplayGain, trim, and balance are neutral, speed is Normal, and DSP/fades are off; otherwise DSD converts to 88.2 kHz PCM. Reads ID3 tags, embedded art, and DFF `DIIN` metadata.
 - **Monkey's Audio (`.ape`):** 16/24-bit mono or stereo. Fast up to 192 kHz; Normal up to 192 kHz mono / 96 kHz stereo; High up to 96 kHz mono / 48 kHz stereo. Extra High and Insane are refused. Reads APEv2 tags and art.
 - **WMA:** Standard v1/v2, mono or stereo, 8–48 kHz, packets up to 16 KB. Reads ASF tags and `WM/Picture` art. Pro, Lossless, Voice, and DRM files are refused; tracks may have brief gaps because encoder padding is not trimmed.
 - **QOA (`.qoa`):** Mono or stereo files with a declared sample count and fixed sample rate. Titles and albums come from filenames and folders.
@@ -89,7 +89,7 @@ Hold **▶** on a song in any Music or Smart List to open track actions:
 
 ## Search, sorting, and personal tags
 
-Use **Music → Search** to find songs by metadata or path, and combine sorting, filters, and personal tags in view options. See [library-discovery.md](library-discovery.md) for scopes, controls, and saved views.
+Use **Music → Search** to find songs by metadata or path, and combine sorting, filters, and personal tags in view options.
 
 ## Smart lists
 
