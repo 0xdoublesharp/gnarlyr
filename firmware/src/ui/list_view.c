@@ -528,6 +528,9 @@ static void draw_row(const ListView *view, Canvas *canvas, Row row, uint32_t now
                     ? LIST_LINES_ONE
                     : lines_needed(view, row.index,
                                    row.text.width - icon_room(view, row.text.x - row.area.x));
+    if (lines == LIST_LINES_WRAPPED && view->lines != LIST_LINES_WRAPPED) {
+        lines = LIST_LINES_ONE;
+    }
     if (view->lines != LIST_LINES_ONE && lines == LIST_LINES_ONE) {
         row.text.y = row.area.y + (row.area.height - row.text.height) / 2;
     }
