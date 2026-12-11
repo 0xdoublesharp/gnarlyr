@@ -79,6 +79,7 @@ typedef struct WrappedMemo {
 typedef struct FooterMemo {
     const Font *font;
     const FooterHint *items;
+    uint32_t sum;
     int width;
     int padding;
     int count;
@@ -88,7 +89,7 @@ typedef struct FooterMemo {
 
 static WrappedMemo detail_memo;
 static WrappedMemo state_memo;
-static FooterMemo *footer_memo;
+static FooterMemo footer_memo;
 
 uint32_t usb_screen_text_sum(const char *text)
 {
@@ -121,28 +122,31 @@ static FooterHints footer_of(const UsbScene *scene)
                          .service = scene->service};
 }
 
+static uint32_t footer_sum(const UsbScene *scene)
+{
+    uint32_t sum = 0;
+    for (int index = 0; index < scene->hint_count; index++) {
+        sum = sum * MEMO_PRIME + (uint32_t)scene->hints[index].key;
+        sum = sum * MEMO_PRIME + usb_screen_text_sum(i18n_text(scene->hints[index].verb));
+    }
+    return sum;
+}
+
 static int footer_height(const Theme *theme, const UsbScene *scene)
 {
     if (scene->hint_count == 0) {
         return 0;
     }
     const ThemeMetrics *metrics = &theme->metrics;
-    FooterMemo *memo = footer_memo;
-    if (memo == NULL) {
-        return footer_hints_height(theme, footer_of(scene));
-    }
+    FooterMemo *memo = &footer_memo;
+    uint32_t sum = footer_sum(scene);
     bool portrait = theme_is_portrait(theme);
-    if (memo->font != theme->fonts.small || memo->items != scene->hints ||
+    if (memo->font != theme->fonts.small || memo->items != scene->hints || memo->sum != sum ||
         memo->width != metrics->screen_width || memo->padding != metrics->padding ||
         memo->count != scene->hint_count || memo->portrait != portrait) {
         int band = footer_hints_height(theme, footer_of(scene));
-        *memo = (FooterMemo){theme->fonts.small,
-                             scene->hints,
-                             metrics->screen_width,
-                             metrics->padding,
-                             scene->hint_count,
-                             band,
-                             portrait};
+        *memo = (FooterMemo){theme->fonts.small, scene->hints,      sum,  metrics->screen_width,
+                             metrics->padding,   scene->hint_count, band, portrait};
     }
     return memo->band;
 }
@@ -680,15 +684,11 @@ CORE_SEAM void usb_screen_show_in_bands(AppUsbStatus status, Rect area)
     bool streaming = status.view == APP_USB_DAC && usb_screen_scene(status)->high_speed;
     int band = streaming ? USB_SCREEN_STREAM_BAND_HEIGHT : USB_SCREEN_BAND_HEIGHT;
     int piece = streaming ? USB_SCREEN_BAND_WIDTH : area.width;
-    FooterMemo footer = {0};
-    FooterMemo *previous = footer_memo;
-    footer_memo = &footer;
     for (int top = area.y; top < area.y + area.height; top += band) {
         int height = area.y + area.height - top;
         height = height < band ? height : band;
         show_row(status, (Rect){area.x, top, area.width, height}, piece);
     }
-    footer_memo = previous;
     if (themed && !app_theme_pack_active()) {
         app_show_usb_status(status);
     }

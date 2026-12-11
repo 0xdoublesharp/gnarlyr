@@ -419,8 +419,7 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
     if (detail != NULL) {
         usb_screen_service(painter->scene);
-        TextStyle style = {theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body,
-                           colors->text_secondary, false};
+        TextStyle style = {theme->fonts.small, colors->text_secondary, false};
         int width = smaller_of(text_width(style.font, detail),
                                larger_of(0, text.width - theme->metrics.detail_gap));
         Rect box = {text.x + text.width - width, text.y, width, text.height};
@@ -430,8 +429,8 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
         text.width -= width + theme->metrics.detail_gap;
     }
     if (text.width > 0 && usb_screen_touches(painter, text)) {
-        TextStyle style = {selected ? theme->fonts.title : theme->fonts.body,
-                           selected ? colors->selection_text : colors->text, false};
+        TextStyle style = {theme->fonts.title, selected ? colors->selection_text : colors->text,
+                           false};
         usb_screen_text(painter, text, style, model->label(model->context, index));
     }
 }
