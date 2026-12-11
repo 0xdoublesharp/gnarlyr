@@ -355,7 +355,9 @@ def main():
             scratch = Path("/Volumes/Scratch/SnowskyEcho")
             if not scratch.parent.is_mount() or output is None or not output.is_relative_to(scratch):
                 raise ValueError("Render output must be under /Volumes/Scratch/SnowskyEcho")
-            for name, data in publish_site.public_files().items():
+            files = publish_site.public_files()
+            publish_site.add_player_paths(files)
+            for name, data in files.items():
                 target = output / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.is_symlink():

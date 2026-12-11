@@ -75,20 +75,32 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         ):
             self.assertIn(expected, page)
 
-    def test_social_image_uses_the_latest_render_instead_of_sorting_hashes(self):
+    def test_social_image_returns_the_single_render_or_nothing(self):
+        name = "assets/social/player-echo-000000000000.png"
+        self.assertEqual(name, publisher._find_social_image({name: b"", "assets/social/home-111111111111.png": b""},
+                                                           "player-echo"))
+        self.assertIsNone(publisher._find_social_image({name: b""}, "player-echo-mini"))
+        self.assertIsNone(publisher._find_social_image({}, "home"))
+
+    def test_social_image_with_several_renders_fails_whatever_their_age(self):
         scratch = Path("/Volumes/Scratch/SnowskyEcho/tmp")
-        self.assertTrue(Path("/Volumes/Scratch").is_mount())
         scratch.mkdir(parents=True, exist_ok=True)
+        names = ["assets/social/player-echo-000000000000.png", "assets/social/player-echo-ffffffffffff.png"]
+        other = "assets/social/other-aaaaaaaaaaaa.png"
         with tempfile.TemporaryDirectory(prefix="site-card-test-", dir=scratch) as folder:
             site = Path(folder)
-            older = "assets/social/player-echo-000000000000.png"
-            newer = "assets/social/player-echo-ffffffffffff.png"
-            (site / older).parent.mkdir(parents=True)
-            for name, stamp in ((older, 1), (newer, 2)):
-                (site / name).write_bytes(b"card")
-                os.utime(site / name, (stamp, stamp))
+            (site / names[0]).parent.mkdir(parents=True)
             with mock.patch.object(publisher, "SITE", site):
-                self.assertEqual(publisher._find_social_image({older: b"", newer: b""}, "player-echo"), newer)
+                for stamps in ((5, 5), (1, 2), None):
+                    for index, name in enumerate(names):
+                        (site / name).unlink(missing_ok=True)
+                        if stamps:
+                            (site / name).write_bytes(b"card")
+                            os.utime(site / name, (stamps[index], stamps[index]))
+                    with self.subTest(stamps=stamps):
+                        with self.assertRaisesRegex(SystemExit, "player-echo.*keep only the current"):
+                            publisher._find_social_image(dict.fromkeys([*names, other], b""), "player-echo")
+                self.assertEqual(other, publisher._find_social_image(dict.fromkeys([*names, other], b""), "other"))
 
 
 class SearchPublicationTests(unittest.TestCase):

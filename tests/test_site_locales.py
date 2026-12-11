@@ -281,6 +281,21 @@ class PublishedLanguageTests(unittest.TestCase):
                     if url.fragment and path in ids:
                         self.assertIn(unquote(url.fragment), ids[path], (name, value))
 
+    def test_render_command_includes_the_player_routes_and_their_sitemap_entries(self):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as folder:
+            output = Path(folder) / "preview"
+            with mock.patch.object(sys, "argv", ["site_locales.py", "render", "--output", str(output)]), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(0, locales.main())
+            for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+                self.assertTrue((output / slug / "index.html").is_file(), slug)
+                self.assertIn(f'data-default-player=', (output / slug / "install.html").read_text())
+            sitemap = (output / "sitemap.xml").read_text()
+            for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+                self.assertIn(f"https://gnarlyr.com/{slug}/</loc>", sitemap)
+            self.assertIn("/fosi-dap-neo/", (output / "index.html").read_text())
+
     def test_source_edits_require_translation_updates(self):
         source = {name: (publisher.SITE / name).read_bytes() for name in publisher.PUBLIC_FILES}
         homepage = source["index.html"].decode()

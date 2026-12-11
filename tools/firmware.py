@@ -35,6 +35,8 @@ GROUPS = {
 HOST_PRESETS = ("dev", "mini-512-dev", "fosi-neo-dev")
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")
+# Every shipped ARM image: ECHO, ECHO MINI 512 MB and 8 GB, and DAP Neo, release and device where one exists.
+SIZE_PRESETS = ("release", "device", "mini-512-release", "mini-8gb-device", "fosi-neo-release", "fosi-neo-device")
 FUZZ_DICTIONARIES = SOURCE / "tests/fuzz/dictionaries"
 
 
@@ -421,7 +423,7 @@ def main(argv=None):
         if args.action == "regen":
             regenerate(SOURCE, env, python, args.check)
         elif args.action == "sizes":
-            names = ("release", "device") if args.preset == "dev" else (args.preset,)
+            names = SIZE_PRESETS if args.preset == "dev" else (args.preset,)
             if not args.existing:
                 for name in names:
                     configure(name, env, python)

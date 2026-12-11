@@ -49,40 +49,57 @@ def changelog(version, path):
     raise ValueError(f"{path.name}: missing changelog entry for {version}")
 
 
+def players_config(site):
+    name = f"{PROJECT.upper()}_PLAYERS_CONFIG"
+    source = (site / "players-config.js").read_text()
+    match = re.search(rf"\bglobalThis\.{name}\s*=\s*(\{{.*\}})\s*;\s*$", source, re.S)
+    if not match:
+        raise ValueError(f"players-config.js: expected globalThis.{name} to be a JSON object")
+    return json.loads(match[1])
+
+
 def check_site(version, site, published):
-    version_name = version[1:]
-    comparison = (site / "comparison.html").read_text()
-    headings = re.findall(rf'data-player="{re.escape(PROJECT)}">[^<]+<small>ECHO · ([^<]+)</small>', comparison)
-    intro = re.findall(r'class="intro">[^\n]+?' + re.escape(RELEASES) + r'/tag/(v[^"]+)">([^ <]+)',
-                       comparison)
-    if headings != [version_name, version_name] or intro != [(version, version_name)]:
-        raise ValueError(f"comparison.html: the intro and both firmware headings must name {version}")
+    """Check the site's release pins against the known tags; return the theme hashes pinned to `version`."""
+    known = published | {version}
 
     install = (site / "install.html").read_text()
     direct = re.findall(re.escape(RELEASES) + r'/download/(v[^"/]+)/([^"?#]+)', install)
     download_names = {package.STOCK_IMAGE, package.SUMS}
     pins = {tag for tag, _ in direct}
     if (len(direct) != len(download_names) or {name for _, name in direct} != download_names
-            or len(pins) != 1 or not pins <= published | {version}):
+            or len(pins) != 1 or not pins <= known):
         raise ValueError("install.html: direct firmware links must share a known release tag")
     installed = pins.pop()
+    config = players_config(site)
+    for target, entry in config["targets"].items():
+        for channel, pin in entry["releases"].items():
+            if pin and pin.get("tag") not in known:
+                raise ValueError(f"players-config.js: {target} {channel} pin {pin.get('tag')} is not a known release tag")
+    echo = config["targets"][package.PRIMARY_TARGET]["releases"]
+    if echo["stable"] and echo["stable"]["tag"] != installed:
+        raise ValueError(f"install.html: direct firmware links name {installed}, not the stable pin "
+                         f"{echo['stable']['tag']} in players-config.js")
     release_links = re.escape(RELEASES) + r'/tag/(v[^"?#]+)'
-    if set(re.findall(release_links, install)) != {installed} or f"Download Firmware {installed} directly" not in install:
+    if set(re.findall(release_links, install)) != {installed}:
         raise ValueError(f"install.html: the firmware download and release links must name {installed}")
 
     languages = (site / "languages.html").read_text()
-    if not set(re.findall(release_links, languages)) <= published | {version}:
+    if not set(re.findall(release_links, languages)) <= known:
         raise ValueError("languages.html: language pack links must point to known release tags")
 
     catalog = json.loads((site / "themes-catalog.json").read_text())
     official = {item["id"]: item for item in catalog["themes"] if item["id"] in FIRMWARE_RELEASE_THEMES}
+    hashes = {}
     for name in THEMES:
         item = official.get(Path(name).stem, {})
-        if item.get("downloadUrl") != f"{RELEASES}/download/{version}/{name}":
-            raise ValueError(f"themes-catalog.json: {name} must link to {version}")
+        link = re.fullmatch(re.escape(RELEASES) + r"/download/(v[^/]+)/" + re.escape(name), item.get("downloadUrl", ""))
+        if not link or link[1] not in known:
+            raise ValueError(f"themes-catalog.json: {name} must link to a known release tag")
         if not SHA256.fullmatch(item.get("sha256", "")):
             raise ValueError(f"themes-catalog.json: {name} needs a SHA-256")
-    return {f"{slug}.gtheme": item["sha256"] for slug, item in official.items()}
+        if link[1] == version:
+            hashes[name] = item["sha256"]
+    return hashes
 
 
 def check_candidate(version):
@@ -90,9 +107,9 @@ def check_candidate(version):
     return notes, check_site(version, ROOT / "site", published)
 
 
-def asset_names():
+def asset_names(targets=()):
     return {package.IMAGE, package.STOCK_IMAGE, package.source_name(), package.MANIFEST, package.SUMS,
-            package.ENGLISH_PACK, package.LANGUAGE_CATALOG,
+            package.ENGLISH_PACK, package.LANGUAGE_CATALOG, *package.target_names(targets),
             *THEMES, *(f"{code}.pack" for code in package.language_codes(package.LANGUAGES))}
 
 
@@ -109,7 +126,7 @@ def verify_assets(directory, version, commit, theme_hashes):
         raise ValueError(f"{package.IMAGE}: expected build {build!r}")
     for name in THEMES:
         check_theme(directory / name)
-        if theme_hashes and manifest["files"][name]["sha256"] != theme_hashes[name]:
+        if name in theme_hashes and manifest["files"][name]["sha256"] != theme_hashes[name]:
             raise ValueError(f"{name}: SHA-256 differs from themes-catalog.json")
     return manifest
 
@@ -135,7 +152,19 @@ def staging_directory(version, commit, directory):
     return path
 
 
-def prepare(version, build_label, directory, jobs, theme_hashes):
+def target_presets(targets, build_label):
+    """Map each extra target to the firmware preset that builds its image for this release."""
+    presets = {}
+    for target in targets:
+        preset = f"{package.target_id(target)}-{package.preset(build_label)}"
+        if preset not in firmware.DEVICE_PRESETS:
+            raise ValueError(f"{target}: there is no {preset} firmware preset to build this release")
+        presets[package.target_id(target)] = preset
+    return presets
+
+
+def prepare(version, build_label, directory, jobs, theme_hashes, targets=()):
+    presets = target_presets(targets, build_label)
     commit = clean_head()
     temporary = scratch_tmp()
     output = staging_directory(version, commit, directory)
@@ -148,6 +177,9 @@ def prepare(version, build_label, directory, jobs, theme_hashes):
     with tempfile.TemporaryDirectory(prefix=".prepare-", dir=output.parent) as work:
         work = Path(work)
         run(sys.executable, ROOT / "tools/firmware.py", "sizes", "--jobs", str(jobs), env=env)
+        for preset in presets.values():
+            if preset not in firmware.SIZE_PRESETS:
+                run(sys.executable, ROOT / "tools/firmware.py", "build", "--preset", preset, "--jobs", str(jobs), env=env)
         candidate = work / "candidate"
         for preset in PRESETS:
             (candidate / preset).mkdir(parents=True)
@@ -161,9 +193,16 @@ def prepare(version, build_label, directory, jobs, theme_hashes):
             "--output", source, commit)
         if clean_head() != commit:
             raise ValueError("The checkout changed during preparation")
+        extra_targets = {}
+        for target, preset in presets.items():
+            (candidate / preset).mkdir(parents=True)
+            built = package.targets()[target]["image"]
+            shutil.copyfile(ROOT / "firmware/build" / preset / built, candidate / preset / built)
+            extra_targets[target] = candidate / preset / built
         assets = candidate / "assets"
         image = candidate / package.preset(build_label) / package.IMAGE
-        package.package(image, source, assets, commit, version, extra_assets=tuple(work / name for name in THEMES))
+        package.package(image, source, assets, commit, version, extra_assets=tuple(work / name for name in THEMES),
+                        extra_targets=extra_targets)
         verify_assets(assets, version, commit, theme_hashes)
         candidate.rename(output)
     print(output)
@@ -220,7 +259,7 @@ def stage(version, prerelease, directory, notes, theme_hashes):
 def remote_assets(release):
     pages = gh_json(f"{API}/{release['id']}/assets?per_page=100", "--paginate", "--slurp")
     assets = {asset["name"]: asset for page in pages for asset in page}
-    package.check_names("GitHub release assets", assets.keys(), asset_names())
+    package.check_names("GitHub release assets", assets.keys(), asset_names(package.targets_in(assets.keys())))
     for name, asset in assets.items():
         if asset["state"] != "uploaded" or type(asset["id"]) is not int:
             raise ValueError(f"{name}: GitHub asset is not uploaded")
@@ -271,6 +310,10 @@ def arguments(argv):
         if action in ("prepare", "stage"):
             command.add_argument("--directory", type=Path, help="Override the staging directory on Scratch")
         if action == "prepare":
+            command.add_argument("--target", action="append", default=[], dest="targets",
+                                 type=package.target_id, choices=[name for name in package.targets()
+                                                                  if name != package.PRIMARY_TARGET],
+                                 help="Also package this player's image; repeat for several")
             command.add_argument("--jobs", type=int, choices=range(1, 17),
                                  default=int(os.environ.get("COMPUTE_JOBS", "4")))
         if action == "promote":
@@ -287,11 +330,13 @@ def main(argv=None):
         notes, theme_hashes = check_candidate(version)
         channel = getattr(args, "channel", None) or ("nightly" if build_label else "stable")
         deploy_site = getattr(args, "deploy_site", False)
+        targets = tuple(dict.fromkeys(getattr(args, "targets", ())))
+        target_presets(targets, build_label)
         if args.dry_run:
             print(json.dumps({"action": args.command, "version": version, "channel": channel,
-                              "deploy_site": deploy_site, "assets": sorted(asset_names())}))
+                              "deploy_site": deploy_site, "assets": sorted(asset_names(targets))}))
         elif args.command == "prepare":
-            prepare(version, build_label, args.directory, args.jobs, theme_hashes)
+            prepare(version, build_label, args.directory, args.jobs, theme_hashes, targets)
         elif args.command == "stage":
             stage(version, channel == "nightly", args.directory, notes, theme_hashes)
         else:

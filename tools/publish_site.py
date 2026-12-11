@@ -215,15 +215,12 @@ def version_studio_modules(files):
 
 def _find_social_image(files, card_name):
     pattern = re.compile(rf"assets/social/{re.escape(card_name)}-[0-9a-f]{{12}}\.png")
-    candidates = [name for name in files if pattern.fullmatch(name)]
-    if len(candidates) <= 1:
-        return next(iter(candidates), None)
-    dated = [(path.stat().st_mtime_ns, name) for name in candidates if (path := SITE / name).is_file()]
-    if not dated:
-        return None
-    latest = max(stamp for stamp, _ in dated)
-    newest = [name for stamp, name in dated if stamp == latest]
-    return newest[0] if len(newest) == 1 else None
+    candidates = sorted(name for name in files if pattern.fullmatch(name))
+    if len(candidates) > 1:
+        # site_social.py prunes superseded renders, and file ages are arbitrary after a checkout.
+        raise SystemExit(f"Several renders of the {card_name} social card exist; keep only the current one: "
+                         + ", ".join(candidates))
+    return candidates[0] if candidates else None
 
 
 def _rewrite_head(player, page_name, files):
@@ -318,6 +315,99 @@ def _rewrite_player_links(source, slug, player_names, player_routes):
     return re.sub(r"<[a-zA-Z][^>]*>", rewrite_tag, source)
 
 
+_OPENING_TAG = re.compile(r"""<[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^>"'])*>""")
+_ATTRIBUTE = re.compile(r"""\s([^\s=/>"']+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"']+))?""")
+_SCOPE_ATTRIBUTES = ("data-player-panel", "data-player-view", "data-player-only")
+
+
+def _attributes(tag):
+    found = {}
+    for match in _ATTRIBUTE.finditer(tag):
+        value = match[2] or ""
+        found.setdefault(match[1].lower(), html_unescape(value[1:-1] if value[:1] in "\"'" and value else value))
+    return found
+
+
+def _set_hidden(tag, hidden):
+    present = "hidden" in _attributes(tag)
+    if present == hidden:
+        return tag
+    if hidden:
+        name = re.match(r"<[^\s/>]+", tag)
+        return tag[:name.end()] + " hidden" + tag[name.end():]
+    return re.sub(r"""\shidden(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?(?=[\s/>])""", "", tag, count=1)
+
+
+def _set_class(tag, name, present):
+    match = re.search(r"""(\sclass=)(["'])(.*?)\2""", tag, re.S)
+    if not match:
+        return tag
+    classes = match[3].split()
+    if (name in classes) == present:
+        return tag
+    classes = [item for item in classes if item != name] + ([name] if present else [])
+    return tag[:match.start()] + f"{match[1]}{match[2]}{' '.join(classes)}{match[2]}" + tag[match.end():]
+
+
+def _player_scope(player, config):
+    """Return a matcher mirroring site.js matchesPlayerScope for this player's default target."""
+    targets = {}
+    for target_id, target in config.get("targets", {}).items():
+        for name in (target_id, *target.get("aliases", [])):
+            targets[name.lower()] = target
+    owners = {name.lower(): item["id"] for item in config["players"]
+              for name in (item["id"], item["slug"], *item.get("aliases", []))}
+
+    def owner(token):
+        target = targets.get(token)
+        return owners.get(token) or (target["player"] if target else None)
+
+    def matches(scope):
+        for token in scope.lower().split():
+            target = targets.get(token)
+            if target and target["id"] != target["player"]:
+                if target["id"] == player["defaultTarget"]:
+                    return True
+            elif owner(token) == player["id"]:
+                return True
+        return False
+
+    return matches, owner
+
+
+def _show_player_static(source, page_name, player, config):
+    """Let visitors without JavaScript, and crawlers, see this player's own content on a player route."""
+    player = {**player, "defaultTarget": player.get("defaultTarget", player["id"])}
+    matches, owner = _player_scope(player, config)
+    guides = [attrs["id"] for tag in _OPENING_TAG.findall(source)
+              if "model-guide" in (attrs := _attributes(tag)).get("class", "").split() and "id" in attrs]
+    default_guide = next((item for item in (player["defaultTarget"],) if item in guides), None) \
+        or next((item for item in guides if owner(item) == player["id"]), None) or (guides[0] if guides else None)
+    guide_default = next(iter(re.findall(r'data-guide-player="([^"]*)"', source)), config.get("defaultPlayer", "echo"))
+    guide_end = source.find("</main>")
+    in_guide = False
+
+    def rewrite(match):
+        nonlocal in_guide
+        tag = match[0]
+        attrs = _attributes(tag)
+        if page_name == "docs.html":
+            if "data-player-guide" in attrs:
+                in_guide = True
+                tag = re.sub(r'(\sdata-player-guide=)(["\'])[^"\']*\2',
+                             lambda found: f"{found[1]}{found[2]}{html_escape(player['id'], quote=True)}{found[2]}", tag, count=1)
+            if in_guide and match.start() < guide_end and ("data-guide-model" in attrs or tag.lower().startswith("<figure")):
+                return _set_hidden(tag, not matches(attrs.get("data-guide-model", guide_default)))
+        scope = next((attrs[name] for name in _SCOPE_ATTRIBUTES if name in attrs), None)
+        if scope is not None:
+            return _set_hidden(tag, not matches(scope))
+        if "id" in attrs and "model-guide" in attrs.get("class", "").split():
+            return _set_class(tag, "is-active", attrs["id"] == default_guide)
+        return tag
+
+    return _OPENING_TAG.sub(rewrite, source)
+
+
 def generate_player_pages(files):
     config = load_players_config(files["players-config.js"])
     players = config["players"]
@@ -354,6 +444,7 @@ def generate_player_pages(files):
                 source,
                 count=1,
             )
+            source = _show_player_static(source, page_name, player, config)
             if page_name == "index.html":
                 title = html_escape(f"{IDENTITY['name']} for {player['name']}")
                 source = re.sub(

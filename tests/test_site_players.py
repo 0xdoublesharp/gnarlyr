@@ -589,6 +589,49 @@ class PlayerPathTests(unittest.TestCase):
                     self.assertIn("</head>", html)
                     self.assertIn("</body>", html)
 
+    def test_player_routes_show_their_own_guide_without_javascript(self):
+        docs = self.files["fosi-dap-neo/docs.html"].decode()
+        self.assertIn('data-player-guide="fosi-neo"', docs)
+        self.assertNotIn('data-player-guide="echo"', docs)
+        for slug, player, guide in (("echo", "echo", "echo"), ("echo-mini", "echo-mini", "echo-mini-512"),
+                                    ("fosi-dap-neo", "fosi-neo", "fosi-neo")):
+            with self.subTest(slug=slug):
+                self.assertIn(f'data-player-guide="{player}"', self.files[f"{slug}/docs.html"].decode())
+                for page in ("install.html", "recovery.html"):
+                    html = self.files[f"{slug}/{page}"].decode()
+                    active = re.findall(r'<section\b[^>]*\bmodel-guide\b[^>]*>', html)
+                    self.assertEqual([guide], [re.search(r'\bid="([^"]+)"', tag)[1] for tag in active if "is-active" in tag], page)
+        neo = self.files["fosi-dap-neo/install.html"].decode()
+        self.assertRegex(neo, r'<section class="[^"]*\bis-active\b[^"]*" id="fosi-neo"')
+        self.assertIn('class="deck-panel is-active"', self.files["fosi-dap-neo/recovery.html"].decode())
+
+    def test_player_routes_unhide_only_their_own_scoped_content(self):
+        attributes = ("data-player-view", "data-player-panel", "data-player-only", "data-guide-model")
+        for slug, player in (("echo", "echo"), ("echo-mini", "echo-mini"), ("fosi-dap-neo", "fosi-neo")):
+            for page in ("index.html", "docs.html", "hardware.html", "install.html", "recovery.html",
+                         "firmware.html", "comparison.html"):
+                html = self.files[f"{slug}/{page}"].decode()
+                scoped = 0
+                for tag in re.findall(r'<[a-zA-Z][^>]*>', html):
+                    for name in attributes:
+                        found = re.search(rf'\s{name}="([^"]*)"', tag)
+                        if not found:
+                            continue
+                        scoped += 1
+                        owns = player in found[1].split() or (player == "echo-mini" and "echo-mini-512" in found[1].split())
+                        hidden = re.search(r'\shidden(?=[\s>/=])', tag) is not None
+                        self.assertEqual(not owns, hidden, (slug, page, tag[:160]))
+                        break
+                if page in ("index.html", "docs.html"):
+                    self.assertGreater(scoped, 0, (slug, page))
+
+    def test_unscoped_guide_figures_follow_the_default_guide_model(self):
+        for slug, shown in (("echo", True), ("echo-mini", False), ("fosi-dap-neo", False)):
+            docs = self.files[f"{slug}/docs.html"].decode()
+            home = re.search(r'<figure(?P<attrs>[^>]*)>\s*<a class="screen-image" href="/assets/screens/home\.png', docs)
+            self.assertIsNotNone(home, slug)
+            self.assertEqual(not shown, "hidden" in home["attrs"], slug)
+
     def test_player_paths_have_static_og_and_twitter_tags(self):
         for slug, player_id in (("echo", "echo"), ("echo-mini", "echo-mini"), ("fosi-dap-neo", "fosi-neo")):
             html = self.files[f"{slug}/index.html"].decode()

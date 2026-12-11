@@ -34,6 +34,40 @@ LANGUAGES = ROOT / "firmware/assets/lang"
 TAG = re.compile(rf"v(\d+\.\d+\.\d+)(?:-({LABEL_PATTERN}))?")
 FIELD = 8
 BUILD_FIELD = slice(0x30, 0x30 + FIELD)
+PRIMARY_TARGET = "echo"
+# Extra players a multi-target release can carry: command-line id -> identity.json section and display model.
+_EXTRA_TARGETS = {"mini-512": ("mini", "SNOWSKY ECHO MINI (512 MB)"),
+                  "mini-8gb": ("mini_8gb", "SNOWSKY ECHO MINI (8 GB)"),
+                  "fosi-neo": ("fosi_neo", "Fosi Audio DAP Neo")}
+TARGET_ALIASES = {"echo-mini-512": "mini-512", "echo-mini-8gb": "mini-8gb"}
+
+
+def targets():
+    """Every player a release can carry: id -> model, update image and optional stock-install copy."""
+    found = {PRIMARY_TARGET: {"model": MODEL, "image": IMAGE, "stock_install": STOCK_IMAGE}}
+    for target, (section, model) in _EXTRA_TARGETS.items():
+        found[target] = {"model": model, "image": IDENTITY[section]["update_file"],
+                         "stock_install": IDENTITY[section].get("stock_install_file")}
+    return found
+
+
+def target_id(name):
+    found = TARGET_ALIASES.get(name, name)
+    if found not in targets():
+        raise ValueError(f"{name}: unknown target; choose from {', '.join(targets())}")
+    return found
+
+
+def target_names(selected):
+    """File names a multi-target release adds for the selected extra targets."""
+    known = targets()
+    return {name for target in selected for name in (known[target]["image"], known[target]["stock_install"]) if name}
+
+
+def targets_in(names):
+    """Extra targets whose update image is among the given file names."""
+    return tuple(target for target, item in targets().items()
+                 if target != PRIMARY_TARGET and item["image"] in names)
 
 
 def source_name():
@@ -96,12 +130,52 @@ def validation_assets(directory):
             LANGUAGE_CATALOG: (json.dumps(info, ensure_ascii=False, separators=(",", ":")) + "\n").encode()}
 
 
-def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, extra_assets=()):
+def check_build(image, data, build_label, expected=None):
+    build = image_build(data)
+    if build_label and build != build_label:
+        raise ValueError(f"{image}: its build field is {build!r}, not {build_label!r}; build with ECHO_BUILD_TAG={build_label}")
+    if expected is not None and build != expected:
+        raise ValueError(f"{image}: its build field is {build!r}, not {expected!r}; build every target from one commit and tag")
+    return build
+
+
+def target_order(selected):
+    """Sort key placing each selected target's files in the order the targets are listed."""
+    known = targets()
+    order = {}
+    for target in (PRIMARY_TARGET, *(name for name in known if name in selected)):
+        for name in (known[target]["image"], known[target]["stock_install"]):
+            if name:
+                order.setdefault(name, len(order))
+    return order.__getitem__
+
+
+def target_metadata(files, selected, build):
+    known = targets()
+    entries = {}
+    for target in (PRIMARY_TARGET, *(name for name in known if name in selected)):
+        item = known[target]
+        entries[target] = {"model": item["model"], "image": item["image"], "stock_install": item["stock_install"],
+                           "build": build, **files[item["image"]]}
+    return entries
+
+
+def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, extra_assets=(), extra_targets=None):
+    """Package the ECHO image and, optionally, more players' images as one verified release.
+
+    `extra_targets` maps a target id (mini-512, mini-8gb, fosi-neo) to its built image. Without it the
+    package, manifest and checksums are exactly the single-ECHO release.
+    """
     extra_assets = tuple(extra_assets)
+    extra_targets = {target_id(name): Path(path) for name, path in (extra_targets or {}).items()}
+    if PRIMARY_TARGET in extra_targets:
+        raise ValueError(f"{PRIMARY_TARGET} is the main image; pass it as the image, not as an extra target")
     build_label = label(tag) if tag else ""
     data = image.read_bytes()
-    if build_label and image_build(data) != build_label:
-        raise ValueError(f"{image}: its build field is {image_build(data)!r}, not {build_label!r}; build with ECHO_BUILD_TAG={build_label}")
+    check_build(image, data, build_label)
+    target_data = {name: path.read_bytes() for name, path in extra_targets.items()}
+    for name, path in extra_targets.items():
+        check_build(path, target_data[name], build_label, image_build(data))
     tools = pack_tools(ROOT)
     packs = {}
     for code in language_codes(languages_dir):
@@ -111,7 +185,8 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
             raise ValueError(f"{code}.txt: {error}") from error
 
     validation = validation_assets(languages_dir)
-    reserved = {IMAGE, STOCK_IMAGE, source_name(), MANIFEST, SUMS, *validation, *(f"{code}.pack" for code in packs)}
+    reserved = {IMAGE, STOCK_IMAGE, source_name(), MANIFEST, SUMS, *validation, *(f"{code}.pack" for code in packs),
+                *target_names(extra_targets)}
     for path in extra_assets:
         if path.name in reserved:
             raise ValueError(f"Duplicate release asset: {path.name}")
@@ -122,8 +197,14 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
     shutil.copyfile(source, dist / source_name())
     for path in extra_assets:
         shutil.copyfile(path, dist / path.name)
+    known = targets()
+    for name, path in extra_targets.items():
+        for asset in (known[name]["image"], known[name]["stock_install"]):
+            if asset:
+                shutil.copyfile(path, dist / asset)
     files = {name: {"sha256": digest(dist / name), "bytes": (dist / name).stat().st_size}
-             for name in (IMAGE, STOCK_IMAGE, source_name(), *(path.name for path in extra_assets))}
+             for name in (IMAGE, STOCK_IMAGE, source_name(), *(path.name for path in extra_assets),
+                          *sorted(target_names(extra_targets), key=target_order(extra_targets)))}
     for name, contents in validation.items():
         (dist / name).write_bytes(contents)
         files[name] = {"sha256": hashlib.sha256(contents).hexdigest(), "bytes": len(contents)}
@@ -137,6 +218,8 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
     manifest = {"version": IDENTITY["version"], "release": release_name(build_label), "build": image_build(data),
                 "preset": preset(build_label), "commit": commit, "model": MODEL, "files": files,
                 "language_packs": language_packs}
+    if extra_targets:
+        manifest["targets"] = target_metadata(files, extra_targets, image_build(data))
     (dist / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
     sums = [f"{asset['sha256']}  {name}\n" for name, asset in files.items()]
     sums.append(f"{digest(dist / MANIFEST)}  {MANIFEST}\n")
@@ -172,10 +255,49 @@ def check_sums(dist, expected):
     return listed
 
 
+def manifest_targets(dist):
+    """Extra targets a package's manifest claims; only targets named in identity.json are accepted."""
+    path = dist / MANIFEST
+    if not path.is_file() or path.is_symlink():
+        return ()
+    try:
+        entries = json.loads(path.read_text()).get("targets")
+    except (ValueError, AttributeError) as error:
+        raise ValueError(f"{MANIFEST}: expected a JSON object") from error
+    if entries is None:
+        return ()
+    if not isinstance(entries, dict) or PRIMARY_TARGET not in entries:
+        raise ValueError(f"{MANIFEST} targets: expected an object that includes {PRIMARY_TARGET}")
+    unknown = set(entries) - set(targets())
+    if unknown:
+        raise ValueError(f"{MANIFEST} targets: unknown {', '.join(sorted(map(str, unknown)))}")
+    return tuple(name for name in targets() if name in entries and name != PRIMARY_TARGET)
+
+
+def target_problems(dist, manifest, actual_assets, selected, build_label):
+    problems = []
+    known = targets()
+    expected = target_metadata(actual_assets, selected, manifest["build"])
+    if manifest["targets"] != expected:
+        problems.append(f"{MANIFEST} targets differ from the packaged images")
+    primary = (dist / IMAGE).read_bytes()
+    for name in selected:
+        item = known[name]
+        data = (dist / item["image"]).read_bytes()
+        build = image_build(data)
+        if build != image_build(primary) or (build_label and build != build_label):
+            problems.append(f"{item['image']} has build {build!r}; {IMAGE} has {image_build(primary)!r}")
+        if item["stock_install"] and (dist / item["stock_install"]).read_bytes() != data:
+            problems.append(f"{item['stock_install']} is not a copy of {item['image']}")
+    return problems
+
+
 def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
     build_label = label(tag)
     codes = language_codes(languages_dir)
-    assets = {IMAGE, STOCK_IMAGE, source_name(), ENGLISH_PACK, LANGUAGE_CATALOG, *(f"{code}.pack" for code in codes), *extra_assets}
+    selected = manifest_targets(dist)
+    assets = {IMAGE, STOCK_IMAGE, source_name(), ENGLISH_PACK, LANGUAGE_CATALOG, *(f"{code}.pack" for code in codes),
+              *extra_assets, *target_names(selected)}
     expected = assets | {MANIFEST, SUMS}
     paths = list(dist.iterdir())
     check_names(dist, {path.name for path in paths}, expected)
@@ -214,6 +336,10 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
         problems.append(f"{IMAGE} has build {image_build(image)!r}; the manifest says {manifest['build']!r} and the tag {build_label or 'a commit'!r}")
     if (dist / STOCK_IMAGE).read_bytes() != image:
         problems.append(f"{STOCK_IMAGE} is not a copy of {IMAGE}")
+    if selected:
+        problems += target_problems(dist, manifest, actual_assets, selected, build_label)
+    elif "targets" in manifest:
+        problems.append(f"{MANIFEST} targets: list only {PRIMARY_TARGET} with another target")
     if problems:
         raise ValueError("; ".join(problems))
     return manifest
@@ -236,6 +362,26 @@ def notes(tag, path=NOTES):
     return "\n".join(body).strip() + "\n"
 
 
+def package_images(image, specifications):
+    """Split --image and --target ID=PATH arguments into the ECHO image and the extra targets."""
+    found = {}
+    for specification in specifications:
+        name, separator, path = specification.partition("=")
+        if not separator or not path:
+            raise ValueError(f"{specification}: use --target <id>=<image path>")
+        name = target_id(name)
+        if name in found:
+            raise ValueError(f"{name}: --target is repeated")
+        found[name] = Path(path)
+    if image is not None and PRIMARY_TARGET in found:
+        raise ValueError("Pass the ECHO image once, as --image or --target echo=PATH")
+    image = image or found.pop(PRIMARY_TARGET, None)
+    if image is None:
+        raise ValueError("Pass the ECHO image as --image PATH or --target echo=PATH")
+    found.pop(PRIMARY_TARGET, None)
+    return image, found
+
+
 def arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -244,7 +390,9 @@ def arguments(argv):
     command = commands.add_parser("preset", help="print the image preset a tag ships")
     command.add_argument("tag")
     command = commands.add_parser("package", help="package firmware images, source and language packs with a manifest and checksums")
-    command.add_argument("--image", type=Path, required=True)
+    command.add_argument("--image", type=Path, help="the ECHO image (the same as --target echo=PATH)")
+    command.add_argument("--target", action="append", default=[], metavar="ID=PATH",
+                         help=f"a player's built image; repeat for {', '.join(targets())}. echo is required")
     command.add_argument("--source", type=Path, required=True)
     command.add_argument("--dist", type=Path, required=True)
     command.add_argument("--commit", required=True)
@@ -266,7 +414,9 @@ def main(argv=None):
         elif args.command == "preset":
             print(preset(label(args.tag)))
         elif args.command == "package":
-            print(json.dumps(package(args.image, args.source, args.dist, args.commit, args.tag), indent=2))
+            image, extra = package_images(args.image, args.target)
+            print(json.dumps(package(image, args.source, args.dist, args.commit, args.tag,
+                                     extra_targets=extra), indent=2))
         elif args.command == "verify":
             verify(args.dist, args.tag, args.commit)
             print(f"{args.dist}: matches {args.tag} at {args.commit}")
