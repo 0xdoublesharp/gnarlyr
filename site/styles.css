@@ -932,6 +932,9 @@ footer p { margin-top: 12px; max-width: 760px; }
   .brand-kit .brand-asset-sizes { flex: none; width: 100%; min-width: 0; }
 }
 .language-official { margin: 0 auto 28px; }
+.language-downloads { padding-block: 32px 44px; }
+.language-downloads > .eyebrow { color: var(--mint); margin-bottom: 10px; }
+.language-pack-grid { gap: 10px; }
 .doc-section .command { margin-top: 24px; }
 .doc-section .command-header h3 { margin: 0; }
 .doc-section details { margin-top: 22px; }
@@ -1879,3 +1882,66 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .comparison-ranking li > span { width: 45%; }
   .comparison-ranking progress { width: 26%; }
 }
+
+.changelog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  margin-top: 24px;
+}
+.changelog-filters { margin-top: 0; }
+.changelog-filters .deck-tab[aria-pressed="true"] {
+  color: var(--paper);
+  border-color: var(--mint);
+  background: rgba(43, 28, 62, 0.95);
+  box-shadow: inset 3px 0 0 var(--mint), 0 4px 14px rgba(124, 237, 228, 0.16);
+}
+.changelog-count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.changelog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: 10px;
+  font: 600 11px/1.4 var(--mono);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.changelog-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(29, 25, 53, 0.75);
+  color: var(--paper);
+}
+.changelog-badge--firmware {
+  color: var(--mint);
+  border-color: rgba(124, 237, 228, 0.36);
+  background: rgba(124, 237, 228, 0.09);
+}
+.changelog-badge--companion {
+  color: var(--pink);
+  border-color: rgba(244, 150, 214, 0.38);
+  background: rgba(244, 150, 214, 0.09);
+}
+.changelog-channel {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.changelog-channel--latest {
+  color: var(--paper);
+  border-color: rgba(124, 237, 228, 0.45);
+}
+.changelog-entry .download-meta { margin-top: 22px; }
+.changelog-entry[hidden],
+.contents [data-changelog-toc][hidden] { display: none; }

@@ -2,6 +2,13 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.1
+
+Patch release for the full-size SNOWSKY ECHO focusing on custom theme UI responsiveness and expanded language support.
+
+- **Faster custom theme UI rendering.** Repeating list tiles now decode once per scanline instead of re-decoding on every tile wrap, row-offset read batches double to 64 rows with vertical tile reuse, custom icons no longer evict the active screen's background descriptor and palette cache, and per-draw 4.9 KB stack zero-fill is removed.
+- **12 new downloadable language packs and translation fixes.** Adds downloadable `.pack` files for Indonesian, Italian, Dutch, Russian, Swahili, Ukrainian, Korean, Traditional Chinese, Polish, Turkish, Vietnamese, and Thai, plus wording, fit, and safety-warning fixes across all 18 non-English languages.
+
 ## 1.0.0
 
 The first stable Gnarlyr firmware for the full-size SNOWSKY ECHO includes these changes since beta.6.

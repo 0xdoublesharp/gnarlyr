@@ -7,22 +7,23 @@
 #include "ui/icons.h"
 
 enum {
-    ART_BATCH = 32,
+    ART_BATCH = 64,
+    ART_TILE_MAX = 64,
     ART_WINDOW_BYTES = 4608,
     ART_SECTOR_BYTES = 512
 };
 
 typedef struct ArtWindow {
-    uint32_t offsets[ART_BATCH + 1];
-    uint8_t bytes[ART_WINDOW_BYTES];
     uint32_t base;
     int first;
     int count;
+    uint32_t offsets[ART_BATCH + 1];
+    uint8_t bytes[ART_WINDOW_BYTES];
 } ArtWindow;
 
 typedef struct ArtJob {
     ThemeRuntime *runtime;
-    const ThemeArtCache *asset;
+    const ThemeArtDesc *asset;
     const ArtPalette *palette;
     ArtWindow *window;
 } ArtJob;
@@ -48,10 +49,8 @@ static int find_key(const ThemeRuntime *runtime, ThemeArtRequest request)
     return best;
 }
 
-static bool size_fits(const uint8_t *bytes, uint16_t slot)
+static bool size_fits(const uint8_t *bytes, uint16_t slot, uint32_t width, uint32_t height)
 {
-    uint32_t width = (uint32_t)(bytes[4] | bytes[5] << 8);
-    uint32_t height = (uint32_t)(bytes[6] | bytes[7] << 8);
     bool portrait = bytes[2] == 1;
     if (slot >= THEME_ART_ICON) {
         return bytes[19] == 0 && width - 1 < ICON_LARGE_GRID && height - 1 < ICON_LARGE_GRID;
@@ -67,40 +66,42 @@ static bool size_fits(const uint8_t *bytes, uint16_t slot)
            height == (portrait ? 480u : 222u);
 }
 
-static bool descriptor_kept(const ThemeRuntime *runtime, int index, const uint8_t *bytes)
+static bool descriptor_kept(const ThemeRuntime *runtime, int index, const uint8_t *bytes,
+                            const ThemeArtDesc *art)
 {
     const ThemeAssetKey *key = &runtime->pack.assets[index];
-    uint16_t slot = (uint16_t)(bytes[0] | bytes[1] << 8);
-    bool indexed = bytes[16] == ART_CODEC_INDEXED && bytes[18] <= bytes[17] + 1u;
-    bool lossless = bytes[16] == ART_CODEC_LOSSLESS && bytes[17] == 0 && bytes[18] <= 1 &&
+    uint16_t slot = (uint16_t)bytes_le16(bytes);
+    bool indexed = art->codec == ART_CODEC_INDEXED && art->alpha <= bytes[17] + 1u;
+    bool lossless = art->codec == ART_CODEC_LOSSLESS && bytes[17] == 0 && art->alpha <= 1 &&
                     slot != THEME_ART_NOW_PLAYING;
     return slot == key->slot && bytes[2] == key->orientation && bytes[3] == key->text_size &&
-           (indexed || lossless) && (bytes[18] == 0 || slot >= THEME_ART_ICON) && bytes[23] == 1 &&
-           size_fits(bytes, slot);
+           (indexed || lossless) && (art->alpha == 0 || slot >= THEME_ART_ICON) && bytes[23] == 1 &&
+           size_fits(bytes, slot, art->width, art->height);
 }
 
-static bool describe(ThemeRuntime *runtime, int index)
+static bool describe(ThemeRuntime *runtime, int index, ThemeArtDesc *art)
 {
     uint8_t bytes[THEME_PACK_ASSET_BYTES];
-    if (runtime->art.index == index) {
+    if (art->index == index) {
         return true;
     }
     if (!hal_file_read(runtime->file,
                        THEME_PACK_HEADER_BYTES + (uint32_t)index * THEME_PACK_ASSET_BYTES, bytes,
-                       sizeof bytes) ||
-        !descriptor_kept(runtime, index, bytes)) {
+                       sizeof bytes)) {
         return false;
     }
-    uint32_t entries = bytes[16] == ART_CODEC_INDEXED ? bytes[17] + 1u : 0;
-    uint32_t nibbles = entries > 0 ? (bytes[18] + 1u) / 2 : 0;
-    ThemeArtCache *art = &runtime->art;
+    art->width = (uint16_t)bytes_le16(bytes + 4);
+    art->height = (uint16_t)bytes_le16(bytes + 6);
+    art->codec = bytes[16];
+    art->alpha = bytes[18];
+    if (!descriptor_kept(runtime, index, bytes, art)) {
+        return false;
+    }
+    uint32_t entries = art->codec == ART_CODEC_INDEXED ? bytes[17] + 1u : 0;
+    uint32_t nibbles = entries > 0 ? (art->alpha + 1u) / 2 : 0;
     art->offset = bytes_le32(bytes + 8);
     art->bytes = bytes_le32(bytes + 12);
     art->table = THEME_PACK_PAYLOAD_HEAD_BYTES + entries * 2 + nibbles;
-    art->width = (uint16_t)(bytes[4] | bytes[5] << 8);
-    art->height = (uint16_t)(bytes[6] | bytes[7] << 8);
-    art->codec = bytes[16];
-    art->alpha = bytes[18];
     art->index = (int8_t)index;
     art->palette_ready = false;
     uint32_t size = runtime->file.size;
@@ -108,37 +109,7 @@ static bool describe(ThemeRuntime *runtime, int index)
            art->table + 4u * (art->height + 1u) <= art->bytes;
 }
 
-static bool load_palette(ThemeRuntime *runtime, ArtPalette *palette, uint8_t *scratch)
-{
-    ThemeArtCache *art = &runtime->art;
-    uint32_t colors = art->table - THEME_PACK_PAYLOAD_HEAD_BYTES;
-    uint32_t nibbles = art->codec == ART_CODEC_INDEXED ? (art->alpha + 1u) / 2 : 0;
-    uint32_t color_bytes = colors - nibbles;
-    palette->alpha_entries = art->alpha;
-    palette->entries = color_bytes / 2;
-    if (art->alpha == 0 && art->palette_ready) {
-        __builtin_memcpy(palette->colors, art->palette, sizeof palette->colors);
-        return true;
-    }
-    if (art->table > ART_WINDOW_BYTES ||
-        !hal_file_read(runtime->file, art->offset, scratch, art->table) ||
-        scratch[0] != art->codec ||
-        scratch[1] != (palette->entries > 0 ? palette->entries - 1 : 0) ||
-        scratch[2] != art->alpha || scratch[3] != 1) {
-        return false;
-    }
-    __builtin_memset(palette->colors, 0, sizeof palette->colors);
-    __builtin_memcpy(palette->colors, scratch + THEME_PACK_PAYLOAD_HEAD_BYTES, color_bytes);
-    __builtin_memcpy(palette->alpha, scratch + THEME_PACK_PAYLOAD_HEAD_BYTES + color_bytes,
-                     nibbles);
-    if (art->alpha == 0) {
-        __builtin_memcpy(art->palette, palette->colors, sizeof art->palette);
-        art->palette_ready = true;
-    }
-    return true;
-}
-
-static int rows_that_fit(const ArtWindow *window, const ThemeArtCache *asset, int count)
+static int rows_that_fit(const ArtWindow *window, const ThemeArtDesc *asset, int count)
 {
     int fit = 0;
     while (fit < count && window->offsets[fit + 1] > window->offsets[fit] &&
@@ -149,12 +120,48 @@ static int rows_that_fit(const ArtWindow *window, const ThemeArtCache *asset, in
     return fit;
 }
 
+static bool load_palette(ThemeRuntime *runtime, ThemeArtDesc *asset, ArtPalette *palette,
+                         uint8_t *scratch)
+{
+    uint32_t colors = asset->table - THEME_PACK_PAYLOAD_HEAD_BYTES;
+    uint32_t nibbles = asset->codec == ART_CODEC_INDEXED ? (asset->alpha + 1u) / 2 : 0;
+    uint32_t color_bytes = colors - nibbles;
+    palette->alpha_entries = asset->alpha;
+    palette->entries = color_bytes / 2;
+    if (asset->alpha == 0 && asset->palette_ready) {
+        __builtin_memcpy(palette->colors, runtime->art.palette, sizeof palette->colors);
+        return true;
+    }
+    if (!hal_file_read(runtime->file, asset->offset, scratch, asset->table) ||
+        scratch[0] != asset->codec ||
+        scratch[1] != (palette->entries > 0 ? palette->entries - 1 : 0) ||
+        scratch[2] != asset->alpha || scratch[3] != 1) {
+        return false;
+    }
+    __builtin_memset(palette->colors, 0, sizeof palette->colors);
+    __builtin_memcpy(palette->colors, scratch + THEME_PACK_PAYLOAD_HEAD_BYTES, color_bytes);
+    __builtin_memcpy(palette->alpha, scratch + THEME_PACK_PAYLOAD_HEAD_BYTES + color_bytes,
+                     nibbles);
+    if (asset == &runtime->art.desc && asset->alpha == 0) {
+        __builtin_memcpy(runtime->art.palette, palette->colors, sizeof runtime->art.palette);
+        asset->palette_ready = true;
+    }
+    return true;
+}
+
 static bool fill(const ArtJob *job, int row, int wanted_rows)
 {
     ArtWindow *window = job->window;
-    const ThemeArtCache *asset = job->asset;
-    int remaining = asset->height - row;
-    int count = wanted_rows < remaining ? wanted_rows : remaining;
+    const ThemeArtDesc *asset = job->asset;
+    int target = row;
+    int count = asset->height - row;
+    if (wanted_rows > count && asset->height <= ART_BATCH &&
+        asset->bytes - asset->table <= ART_WINDOW_BYTES - ART_SECTOR_BYTES) {
+        row = 0;
+        count = asset->height;
+    } else if (wanted_rows < count) {
+        count = wanted_rows;
+    }
     if (count > ART_BATCH) {
         count = ART_BATCH;
     }
@@ -166,7 +173,7 @@ static bool fill(const ArtJob *job, int row, int wanted_rows)
     window->base = (asset->offset + window->offsets[0]) / ART_SECTOR_BYTES * ART_SECTOR_BYTES;
     window->first = row;
     window->count = rows_that_fit(window, asset, count);
-    if (window->count == 0) {
+    if (window->count <= target - row) {
         return false;
     }
     uint32_t length = asset->offset + window->offsets[window->count] - window->base;
@@ -189,30 +196,38 @@ static bool draw_row(const ArtJob *job, int row, int wanted_rows, ArtSpan span)
                : art_row_lossless(&source, job->palette->alpha_entries != 0, span);
 }
 
-static bool draw_line(const ArtJob *job, Canvas *canvas, Rect clip, Point origin, int wanted_rows)
-{
-    const ThemeArtCache *asset = job->asset;
-    int row = (clip.y - origin.y) % asset->height;
-    Color *pixels = canvas->pixels + (clip.y - canvas->bounds.y) * canvas->bounds.width;
-    for (int x = clip.x; x < clip.x + clip.width;) {
-        int from = (x - origin.x) % asset->width;
-        int to = from + clip.x + clip.width - x;
-        to = to < asset->width ? to : asset->width;
-        if (!draw_row(job, row, wanted_rows,
-                      (ArtSpan){pixels + (x - canvas->bounds.x), from, to})) {
-            return false;
-        }
-        x += to - from;
-    }
-    return true;
-}
-
 static bool draw_asset(const ArtJob *job, Canvas *canvas, Rect clip, Point origin)
 {
-    for (int y = clip.y; y < clip.y + clip.height; y++) {
-        int left = clip.y + clip.height - y;
-        if (!draw_line(job, canvas, (Rect){clip.x, y, clip.width, 1}, origin, left)) {
+    const ThemeArtDesc *asset = job->asset;
+    int width = asset->width;
+    int height = asset->height;
+    int row = (clip.y - origin.y) % height;
+    int first_from = (clip.x - origin.x) % width;
+    bool tiled = first_from + clip.width > width;
+    if (tiled && width > ART_TILE_MAX) {
+        return false;
+    }
+    Color tile[ART_TILE_MAX];
+    Color *pixels = canvas->pixels + (clip.y - canvas->bounds.y) * canvas->bounds.width +
+                    (clip.x - canvas->bounds.x);
+    for (int left = clip.height; left > 0; left--) {
+        ArtSpan span = tiled ? (ArtSpan){tile, 0, width}
+                             : (ArtSpan){pixels, first_from, first_from + clip.width};
+        if (!draw_row(job, row, left, span)) {
             return false;
+        }
+        if (tiled) {
+            int from = first_from;
+            for (int x = 0; x < clip.width; x++) {
+                pixels[x] = tile[from];
+                if (++from == width) {
+                    from = 0;
+                }
+            }
+        }
+        pixels += canvas->bounds.width;
+        if (++row == height) {
+            row = 0;
         }
     }
     return true;
@@ -223,32 +238,35 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
     ThemeRuntime *runtime = context;
     int index = runtime->active ? find_key(runtime, request) : -1;
     ArtPalette palette;
-    ArtWindow window = {.count = 0};
+    ArtWindow window;
+    ThemeArtDesc local;
+    local.index = -1;
+    window.first = 0;
+    window.count = 0;
     if (index < 0) {
         return false;
     }
-    if (!describe(runtime, index)) {
+    ThemeArtDesc *asset = request.slot < THEME_ART_ICON ? &runtime->art.desc : &local;
+    if (!describe(runtime, index, asset)) {
         theme_runtime_close(runtime);
         return false;
     }
-    const ThemeArtCache *asset = &runtime->art;
     bool placed = request.slot >= THEME_ART_ICON || request.slot == THEME_ART_CASSETTE_LABEL;
-    if (placed && (request.area.width < asset->width || request.area.height < asset->height)) {
-        return false;
+    if (placed) {
+        if (request.area.width < asset->width || request.area.height < asset->height) {
+            return false;
+        }
+        request.area.width = asset->width;
+        request.area.height = asset->height;
     }
-    Rect area =
-        placed ? (Rect){request.area.x, request.area.y, asset->width, asset->height} : request.area;
-    Rect clip = rect_intersection(canvas->clip, area);
+    Rect clip = rect_intersection(canvas->clip, request.area);
     if (rect_is_empty(clip)) {
         return true;
     }
-    if (!load_palette(runtime, &palette, window.bytes)) {
-        theme_runtime_close(runtime);
-        return false;
-    }
     ArtJob job = {runtime, asset, &palette, &window};
-    Point origin = placed ? (Point){area.x, area.y} : (Point){0, 0};
-    if (!draw_asset(&job, canvas, clip, origin)) {
+    Point origin = placed ? (Point){request.area.x, request.area.y} : (Point){0, 0};
+    if (!load_palette(runtime, asset, &palette, window.bytes) ||
+        !draw_asset(&job, canvas, clip, origin)) {
         theme_runtime_close(runtime);
         return false;
     }

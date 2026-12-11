@@ -917,6 +917,29 @@ static void an_empty_last_or_only_glyph_loads_in_image_and_extra_faces(void)
     }
 }
 
+static void held_lookups_with_collisions_and_misses_read_nothing(void)
+{
+    attach_both();
+    font_pack_hold(FONT_PACK_HOLD_PIN);
+    for (uint32_t glyph = 0; glyph < 260; glyph++) {
+        CHECK(font_pack_find(EXTRA_FACE, HANGUL + glyph) != NULL);
+    }
+    for (uint32_t glyph = 0; glyph < 40; glyph++) {
+        CHECK(font_pack_find(EXTRA_FACE, HANGUL + 1000 + glyph) == NULL);
+    }
+    uint32_t reads = extra_file.reads;
+    for (uint32_t glyph = 0; glyph < 260; glyph++) {
+        const Glyph *found = font_pack_find(EXTRA_FACE, HANGUL + glyph);
+        const uint8_t *bitmap = found != NULL ? font_pack_bitmap(found) : NULL;
+        CHECK(bitmap != NULL && font_bitmap_level(bitmap, found, 0, 0) == glyph % 16);
+    }
+    for (uint32_t glyph = 0; glyph < 40; glyph++) {
+        CHECK(font_pack_find(EXTRA_FACE, HANGUL + 1000 + glyph) == NULL);
+    }
+    CHECK_EQUAL(reads, extra_file.reads);
+    font_pack_hold(FONT_PACK_HOLD_NONE);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -973,6 +996,7 @@ int main(void)
         TEST_CASE(releasing_the_hold_reads_again),
         TEST_CASE(any_extra_face_holds_bitmaps_up_to_the_slot_size),
         TEST_CASE(an_empty_last_or_only_glyph_loads_in_image_and_extra_faces),
+        TEST_CASE(held_lookups_with_collisions_and_misses_read_nothing),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

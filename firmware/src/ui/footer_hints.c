@@ -62,11 +62,18 @@ const char *footer_hints_key_name(FooterKey key)
     return i18n_text((StringId)((int)STR_CHIP_VOL + (int)key));
 }
 
-static void measure(const Font *font, const FooterHint *items, int padding, FooterPlan *plan)
+static void footer_service(void (*service)(void))
+{
+    if (service != NULL) {
+        service();
+    }
+}
+
+static void measure(const Font *font, const FooterHints *hints, int padding, FooterPlan *plan)
 {
     plan->gap = plan->stacked ? padding : 2 * FOOTER_HINT_GAP + text_width(font, SEPARATOR);
     for (int index = 0; index < plan->count; index++) {
-        const FooterHint *hint = &items[index];
+        const FooterHint *hint = &hints->items[index];
         plan->cells[index].chip =
             (int16_t)(text_width(font, footer_hints_key_name((FooterKey)hint->key)) +
                       2 * FOOTER_CHIP_PADDING);
@@ -74,6 +81,7 @@ static void measure(const Font *font, const FooterHint *items, int padding, Foot
         FooterCell *cell = &plan->cells[index];
         cell->width = plan->stacked ? max_of(cell->chip, cell->verb)
                                     : cell->chip + FOOTER_CHIP_GAP + cell->verb;
+        footer_service(hints->service);
     }
 }
 
@@ -110,7 +118,7 @@ int footer_hints_lines(const Theme *theme, FooterHints hints, int width)
     FooterPlan plan = {0};
     plan.count = min_of(hints.count, FOOTER_MEASURED);
     plan.stacked = theme_is_portrait(theme);
-    measure(theme->fonts.small, hints.items, theme->metrics.padding, &plan);
+    measure(theme->fonts.small, &hints, theme->metrics.padding, &plan);
     return count_lines(&plan, width);
 }
 
@@ -156,13 +164,6 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
                         draw->hints.service);
 }
 
-static void footer_service(void (*service)(void))
-{
-    if (service != NULL) {
-        service();
-    }
-}
-
 static void draw_hint_row(const FooterDraw *draw, Rect row, int first, int end)
 {
     const FooterPlan *plan = draw->plan;
@@ -201,8 +202,7 @@ static void draw_lines(Canvas *canvas, const FooterRun *run, FooterHints hints, 
     FooterPlan plan = {0};
     plan.count = min_of(hints.count, FOOTER_MEASURED);
     plan.stacked = run->line > 2 * font_height;
-    measure(run->font, hints.items, padding, &plan);
-    footer_service(hints.service);
+    measure(run->font, &hints, padding, &plan);
     FooterDraw draw = {&clipped, run, &plan, hints};
     int width = run->area.width - 2 * run->inset;
     int high = (plan.stacked ? 2 : 1) * font_height;

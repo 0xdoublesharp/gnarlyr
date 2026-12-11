@@ -866,6 +866,16 @@
       "source": "Themes",
       "source_sha256": "43ae3265b99f2f34e9079ca3e2241ca8729718d749b3eaa2a616628dc2d2f751",
       "translation": "Temas"
+    },
+    "home.m156": {
+      "source": "Changelog",
+      "source_sha256": "ead07c84baac57a9542f388a07a2a5209456ce790b04251bc9bd7d179ea85cb1",
+      "translation": "Notas de versão"
+    },
+    "home.m157": {
+      "source": "Changelog",
+      "source_sha256": "ead07c84baac57a9542f388a07a2a5209456ce790b04251bc9bd7d179ea85cb1",
+      "translation": "Notas de versão"
     }
   }
 }

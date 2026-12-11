@@ -219,8 +219,8 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
     return manifest
 
 
-def notes(tag, path=NOTES):
-    release = release_name(label(tag))
+def notes(tag, path=NOTES, version=IDENTITY["version"]):
+    release = release_name(label(tag, version=version), version=version)
     lines, body = path.read_text().splitlines(), None
     for line in lines:
         if line.startswith("## "):

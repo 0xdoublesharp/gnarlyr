@@ -7,7 +7,7 @@ enum {
     FACE_UNKNOWN = 0,
     FACE_READY = 1,
     FACE_MISSING = 2,
-    HELD_BUCKETS = 256,
+    HELD_BUCKETS = 1024,
     HELD_INDEX_BYTES = HELD_BUCKETS * sizeof(uint16_t)
 };
 
@@ -406,18 +406,15 @@ static const Glyph *find_held(uint32_t face, const PackFace *ready, uint32_t cod
     }
     uint16_t *table = held_table();
     uint32_t bucket = key_hash(key) & (HELD_BUCKETS - 1);
-    uint16_t cached = table[bucket];
-    if (cached != 0) {
-        PackSlot *slot = (PackSlot *)(base + ((uint32_t)(cached - 1) << 2));
+    uint32_t start = bucket;
+    while (table[bucket] != 0) {
+        PackSlot *slot = (PackSlot *)(base + ((uint32_t)(table[bucket] - 1) << 2));
         if (slot->key == key) {
             return slot->present ? &slot->glyph : NULL;
         }
-    }
-    for (uint32_t at = 0; at < held_bytes; at += held_entry_bytes((PackSlot *)(base + at))) {
-        PackSlot *slot = (PackSlot *)(base + at);
-        if (slot->key == key) {
-            table[bucket] = (uint16_t)((at >> 2) + 1);
-            return slot->present ? &slot->glyph : NULL;
+        bucket = (bucket + 1) & (HELD_BUCKETS - 1);
+        if (bucket == start) {
+            return NULL;
         }
     }
     if (held_bytes + sizeof(PackSlot) > limit) {
