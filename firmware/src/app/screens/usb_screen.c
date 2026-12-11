@@ -528,9 +528,14 @@ int usb_screen_draw_state(const UsbPainter *painter, const char *text)
     if (usb_screen_touches(painter, words)) {
         Color ink = warning(scene) ? usb_screen_tint(theme->colors.danger, theme->colors.text)
                                    : theme->colors.text;
-        usb_screen_service(scene);
-        label_draw_paragraph(painter->canvas, (TextStyle){font, ink, false}, (Label){words, text});
-        usb_screen_service(scene);
+        TextStyle style = {font, ink, false};
+        if (lines == 1) {
+            usb_screen_text(painter, words, style, text);
+        } else {
+            usb_screen_service(scene);
+            label_draw_paragraph(painter->canvas, style, (Label){words, text});
+            usb_screen_service(scene);
+        }
     }
     return words.y + words.height;
 }

@@ -9,6 +9,7 @@ from echo_image_harness import (
     KEY_PLAY, lang_pack, main, settings_file,
 )
 import font_build
+import font_recipe
 import glyph_pack
 from usb_audio_host import UsbAudioHost
 from echo_emulator.fat_volume import Fat32Volume
@@ -821,17 +822,23 @@ class EchoImageTest(EchoImageHarness):
         extra_bytes = build_extra(set(range(0x0400, 0x0500)) | set(range(0x3040, 0x3100)) | ko_cps,
                                   ["ru", "ja", "ko"])
 
-        for code in ("ja", "ru", "ko"):
+        for code in ("ja", "ru", "ko", "pl"):
             with self.subTest(language=code):
                 volume = Fat32Volume()
                 folder = IDENTITY.data_directory
                 volume.add_directory(folder)
                 volume.add_directory("lang", directory=folder)
                 volume.add_directory("fonts", directory=folder)
+                font = extra_bytes
                 if code != "ja":
                     pack = lang_pack.language_pack(code, lang_dir, layout=lang_pack.LAYOUT_HEADER)
                     volume.add_file(f"{code}.pack", pack, directory=folder + "/lang")
-                volume.add_file("extra.font", extra_bytes, directory=folder + "/fonts")
+                    if code == "pl":
+                        language, texts = font_recipe.pack_strings(pack)
+                        font, plan = font_recipe.build(font_recipe.default_setup(), {language: texts}, [], code,
+                                                       font_recipe.Options(fonts_dir=font_recipe.FONTS))
+                        self.assertEqual(plan.languages, [code])
+                volume.add_file("extra.font", font, directory=folder + "/fonts")
                 settings = bytearray(self.saved_settings(0, 15, 0))
                 settings[settings_language] = code.encode("ascii").ljust(5, b"\0")
                 struct.pack_into("<I", settings, 54, lang_pack.fnv(settings[:54]))
