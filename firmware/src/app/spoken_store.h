@@ -32,6 +32,7 @@ typedef struct SpokenStore {
     SpokenFollow follow;
     PlayerState last_state;
     bool dirty;
+    bool retry;
     uint32_t last_put_ms;
     uint32_t last_save_ms;
     bool unread;
