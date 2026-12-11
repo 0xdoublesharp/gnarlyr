@@ -519,6 +519,7 @@ static void light_after_first_frame(void)
 static void set_display(bool on)
 {
     app.display_on = on;
+    app.covers.dark = !on;
     app.light_after_frame = on;
     if (on) {
         hal_system_coast(false);
@@ -686,8 +687,11 @@ static void start_charging(void)
         player_toggle_pause(&app.player);
     }
     power_policy_cancel_sleep_timer(&app.power);
+    bool loaded = app.player.loaded;
     player_release_output(&app.player);
-    hal_audio_release();
+    if (loaded) {
+        hal_audio_release();
+    }
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
     app.charging = true;

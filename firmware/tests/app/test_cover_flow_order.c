@@ -99,9 +99,11 @@ static void each_album_is_found_where_it_is_shown(void)
 
 static void every_album_of_a_big_library_is_shown_once(void)
 {
+    fake_hal_reset();
     Library *library = big_library_open(&big, BIG_ALBUMS * 2, 2);
     CoverFlowOrder order = cover_flow_order_make(library);
     CHECK_EQUAL(BIG_ALBUMS, order.count);
+    CHECK(fake_hal_audio_service_count() > 0);
     for (uint32_t position = 0; position < order.count; position++) {
         int album = album_at(library, order, position);
         CHECK(album >= 0 && album < BIG_ALBUMS && seen[album] == 0);
@@ -269,6 +271,27 @@ static void the_letter_badge_is_visible_then_expires_in_every_screen_layout(void
             CHECK(hint.y + hint.height <= theme.metrics.screen_height);
         }
     }
+}
+
+static void settled_and_dark_cover_flow_updates_do_not_read_the_library(void)
+{
+    start_flow(fixture_library_open(&fixture));
+    covers.dark = true;
+    int initial = fixture.memory.reads;
+    screen->update(screen->context, 10);
+    CHECK_EQUAL(initial, fixture.memory.reads);
+    covers.dark = false;
+    for (uint32_t frame = 1; frame <= COVER_CACHE_SLOTS + 2; frame++) {
+        screen->update(screen->context, 10 + frame * 16);
+    }
+    int ready = fixture.memory.reads;
+    CHECK(ready > initial);
+    for (uint32_t frame = 1; frame <= 100; frame++) {
+        screen->update(screen->context, 200 + frame * 16);
+    }
+    CHECK_EQUAL(ready, fixture.memory.reads);
+    screen->enter(screen->context, 2000);
+    CHECK_EQUAL(-1, flow.covers_position);
 }
 
 static void preparing_cover_flow_does_not_walk_the_library_before_it_opens(void)
@@ -494,6 +517,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(single_stepping_after_fast_scroll_never_clobbers_the_section_letter),
+        TEST_CASE(settled_and_dark_cover_flow_updates_do_not_read_the_library),
         TEST_CASE(preparing_cover_flow_does_not_walk_the_library_before_it_opens),
         TEST_CASE(albums_follow_their_album_artists),
         TEST_CASE(each_album_is_found_where_it_is_shown),

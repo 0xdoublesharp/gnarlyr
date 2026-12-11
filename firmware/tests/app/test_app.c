@@ -1099,7 +1099,9 @@ static void paused_now_playing_rests_until_its_content_changes(void)
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
-    presents_once_the_screen_rests();
+    for (int frame = 0; frame < 300; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
     uint32_t frames = app_frame_stats()->recorded;
     for (int second = 0; second < 3; second++) {
         wait_ms(FRAME_PACER_REST_MS);

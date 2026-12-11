@@ -32,6 +32,7 @@ typedef struct CoverCache {
     HalFile file;
     Covers covers;
     bool available;
+    bool dark;
     CoverSlot halves[COVER_CACHE_SLOTS];
     uint16_t full_album;
     uint16_t full_track;
