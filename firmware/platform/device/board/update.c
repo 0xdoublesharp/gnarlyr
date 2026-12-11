@@ -63,16 +63,6 @@ static void remove_update_file(void)
     fat_delete(volume, update_path);
 }
 
-static bool open_highest_numbered(void)
-{
-    for (uint32_t index = 0; index < update_name_count(); index++) {
-        if (update_name_at(index, update_path) && fat_open(volume, update_path, &file)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool mount_volume(EmmcInfo *info)
 {
     if (!emmc_start(info)) {
@@ -86,7 +76,7 @@ static bool open_update(UpdateStorage *storage)
 {
     EmmcInfo info;
     if (!mount_volume(&info) || (BOARD_EMMC_SLOT_2_HALF_AREA && info.layout.slot_2 == 0) ||
-        !open_highest_numbered()) {
+        !update_open(volume, update_path, &file)) {
         return false;
     }
     *storage = (UpdateStorage){emmc_read,          emmc_write,         NULL,

@@ -19,23 +19,22 @@ static const char RESTART_DONE[] = DEBUG_RESTART_DONE;
 
 _Static_assert(sizeof RESTART_DONE == sizeof RESTART_TEXT, "the answer overwrites the request");
 
-static bool take_script(FatVolume *volume)
+static bool take_script(FatVolume *volume, UsbShared *shared)
 {
     FatFile file;
     if (!fat_open(volume, RUN_PATH, &file)) {
         return false;
     }
     DebugScriptRun *run = debug_runner_script();
-    DebugScriptHost host = {hal_system_version(), hal_system_restart_pending()};
     uint32_t length = file.size < DEBUG_SCRIPT_BYTES ? file.size : DEBUG_SCRIPT_BYTES;
     bool read = fat_read(volume, &file, 0, run->text, length);
     fat_delete(volume, RUN_PATH);
-    debug_script_load(run, read ? file.size : 0, host);
-    debug_runner_begin();
+    shared->script_bytes = read ? file.size : 0;
+    shared->script_pending = true;
     return true;
 }
 
-CORE_SEAM bool debug_script_take(void)
+CORE_SEAM bool debug_script_take(UsbShared *shared)
 {
     EmmcInfo info;
     FatVolume *volume = emmc_start(&info) ? internal_volume_remount() : NULL;
@@ -43,7 +42,7 @@ CORE_SEAM bool debug_script_take(void)
         return false;
     }
     bool stale_request = fat_delete(volume, RESTART_PATH);
-    return take_script(volume) || stale_request;
+    return take_script(volume, shared) || stale_request;
 }
 
 static bool answer_restart_request(FatVolume *volume)

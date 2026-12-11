@@ -915,7 +915,7 @@ static void put_script_lines(Writer *writer, const DebugScriptRun *script)
     size_t offset = 0;
     for (uint32_t line = 1; line <= DEBUG_SCRIPT_LINES && offset < script->length; line++) {
         DebugSpan span = debug_script_next_line(script->text, script->length, &offset);
-        if (debug_script_parse(span).kind != DEBUG_COMMAND_BLANK) {
+        if (!debug_script_blank(span)) {
             put_script_line(writer, script, line, span);
         }
     }
@@ -1235,7 +1235,7 @@ static void put_screenshot(Writer *writer, const DebugScriptRun *script, uint32_
     string_builder_append_unsigned(&writer->text, slot);
     string_builder_append_char(&writer->text, ' ');
     append_plain(&writer->text,
-                 debug_script_parse(line_span(script, script->screenshot_lines[slot])).argument);
+                 debug_script_argument(line_span(script, script->screenshot_lines[slot])));
     finish(writer);
 }
 

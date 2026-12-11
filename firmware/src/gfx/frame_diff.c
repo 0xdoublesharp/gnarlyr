@@ -30,9 +30,17 @@ static uint32_t pair_at(const Color *row)
     return pair;
 }
 
+static void note_rows(FrameDiff *diff, Rect area)
+{
+    Rect mask = diff->masked;
+    if (mask.height > 0 && area.y < mask.y + mask.height && mask.y < area.y + area.height) {
+        diff->mask_overwritten = true;
+    }
+}
+
 void frame_diff_forget_rows(FrameDiff *diff, Rect area)
 {
-    diff->mask_overwritten |= !rect_is_empty(rect_intersection(diff->masked, area));
+    note_rows(diff, area);
     int bottom = area.y + area.height < diff->rows ? area.y + area.height : diff->rows;
     for (int row = area.y < 0 ? 0 : area.y; row < bottom; row++) {
         diff->hashes[row] = UNKNOWN;
@@ -111,6 +119,6 @@ bool frame_diff_changed(FrameDiff *diff, Rect strip, const Color *pixels, Rect *
         return false;
     }
     *changed = (Rect){strip.x, strip.y + first, strip.width, last - first + 1};
-    diff->mask_overwritten |= !rect_is_empty(rect_intersection(diff->masked, *changed));
+    note_rows(diff, *changed);
     return true;
 }

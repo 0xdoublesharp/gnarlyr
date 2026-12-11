@@ -27,6 +27,9 @@ struct CardStartScan;
 
 typedef struct TrialBootModuleEntry {
     uint32_t magic;
+#ifdef ECHO_DEBUG_LOOP
+    void (*load_script)(uint32_t length);
+#endif
     bool (*start)(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
     void (*session_end)(struct UsbShared *shared, uint32_t *buffer, const uint32_t *running);
     bool (*settle)(struct UsbShared *shared);

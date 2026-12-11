@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app/debug_loop.h"
 #include "audio_process.h"
 #include "bluetooth_store.h"
 #include "board.h"
@@ -398,6 +399,20 @@ void board_trial_session_starting(void)
 bool board_trial_session_ended(void)
 {
     UsbShared *shared = usb_session_shared();
+#ifdef ECHO_DEBUG_LOOP
+    if (shared->script_pending) {
+        shared->script_pending = false;
+        const TrialBootModuleEntry *module = boot_module();
+        if (module != NULL) {
+            module->load_script(shared->script_bytes);
+        } else {
+            DebugScriptRun *run = debug_runner_script();
+            memset(run, 0, sizeof *run);
+            run->state = DEBUG_SCRIPT_ABORTED;
+            hal_system_usb_reconnect();
+        }
+    }
+#endif
     bool confirmed = shared->trial.running && shared->last_session.end == HAL_USB_END_EJECTED &&
                      shared->last_session.internal_write_ok;
     const TrialBootModuleEntry *entry = confirmed || shared->trial.promoting ? boot_module() : NULL;

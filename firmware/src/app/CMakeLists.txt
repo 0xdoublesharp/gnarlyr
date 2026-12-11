@@ -176,7 +176,7 @@ add_library(echo_app STATIC
 if(ECHO_RELEASE)
     target_sources(echo_app PRIVATE diagnostics_menu_release.c)
 else()
-    target_sources(echo_app PRIVATE diagnostics_menu.c debug_loop.c debug_runner.c
+    target_sources(echo_app PRIVATE diagnostics_menu.c debug_loop.c debug_runner.c debug_runner_begin.c
         debug_requests.c debug_screenshot.c debug_steps.c modules/debug_module.c settings_choose.c
         screens/key_test_screen.c)
 endif()
@@ -196,8 +196,7 @@ if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
     set_source_files_properties(app_power.c app_render.c PROPERTIES COMPILE_OPTIONS -Oz)
     if(NOT ECHO_RELEASE)
         set_source_files_properties(debug_loop.c debug_requests.c debug_runner.c debug_screenshot.c
-            debug_steps.c draw_profile.c frame_overlay.c
-            PROPERTIES COMPILE_OPTIONS "-Oz;-fno-inline-functions-called-once")
+            debug_steps.c draw_profile.c frame_overlay.c PROPERTIES COMPILE_OPTIONS -Oz)
     endif()
 endif()
 target_link_libraries(echo_app

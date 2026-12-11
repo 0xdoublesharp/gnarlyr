@@ -269,10 +269,6 @@ set(ECHO_OVERLAY_IMPORTS
     app_usb_brightness
     hal_display_set_brightness
     hal_display_set_power
-    usb_preview_request
-    usb_preview_expire
-    usb_preview_cancel
-    usb_preview_apply
     COVER_CACHE_PATH
     LIBRARY_SCRATCH_PATH
     LIBRARY_STORE_PATH
@@ -565,7 +561,7 @@ if(CMAKE_CROSSCOMPILING)
             board/debug_report_file.c board/debug_rtc.c board/debug_rtc_calls.c
             board/debug_script_file.c board/debug_session.c board/debug_usb_power.c
             board/panic.c board/profiler.c board/usb_report.c
-            PROPERTIES COMPILE_OPTIONS "-Oz;-fno-inline-functions-called-once")
+            PROPERTIES COMPILE_OPTIONS -Oz)
     endif()
 endif()
 target_link_libraries(echo_device PRIVATE echo_app echo_device_logic echo_options echo_lto)
@@ -577,6 +573,7 @@ if(NOT ECHO_RELEASE)
 endif()
 target_link_options(echo_device PRIVATE
     -Os -flto -flto-partition=one
+    $<$<NOT:$<BOOL:${ECHO_RELEASE}>>:-Oz;-fipa-pta>
     ${ECHO_OVERLAY_IMPORT_OPTIONS}
     -T${ECHO_DEVICE_LINKER_SCRIPT}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_device.map
@@ -657,13 +654,11 @@ if(NOT ECHO_RELEASE)
         board/debug_report_reads.c
         logic/rtc_registers.c
         ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_runner_begin.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script.c
+        ${PROJECT_SOURCE_DIR}/src/core/key_script.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c)
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_runner_begin.c
         ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
@@ -672,7 +667,6 @@ if(NOT ECHO_RELEASE)
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
         ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
         ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
@@ -707,6 +701,9 @@ if(NOT ECHO_RELEASE)
     if(ECHO_USB_SCREEN_CAPTURES)
         target_sources(echo_usb_overlay PRIVATE board/usb_screen_capture.c)
     endif()
+endif()
+if(ECHO_BOARD STREQUAL "echo")
+    target_sources(echo_usb_overlay PRIVATE logic/fat_list.c logic/exfat_list.c logic/fat_utf8.c)
 endif()
 set_target_properties(echo_usb_overlay PROPERTIES
     SUFFIX .elf
