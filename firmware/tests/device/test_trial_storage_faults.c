@@ -7,6 +7,7 @@
 #include "button_caps.h"
 #include "card_files.h"
 #include "check.h"
+#include "debug_runner_state.h"
 #include "device/slot_copy.h"
 #include "favorite_playlist.h"
 #include "favorites_store.h"
@@ -552,6 +553,25 @@ static void failed_settle_keeps_work_pending(void)
 #ifdef ECHO_DEBUG_LOOP
 static DebugScriptRun script;
 static bool started;
+static bool unavailable;
+static int loads;
+static int reconnects;
+
+const void *hal_system_load_module(uint32_t module)
+{
+    loads++;
+    return !unavailable && module == TRIAL_BOOT_MODULE_NUMBER ? &TRIAL_BOOT_MODULE_ENTRY : NULL;
+}
+
+void debug_runner_note_state(DebugScriptState state)
+{
+    script.state = (uint8_t)state;
+}
+
+void hal_system_usb_reconnect(void)
+{
+    reconnects++;
+}
 
 DebugScriptRun *debug_runner_script(void)
 {
@@ -571,11 +591,37 @@ bool hal_system_restart_pending(void)
 static void staged_script_is_compiled_before_it_starts(void)
 {
     static const char TEXT[] = "build any\nwait 100\n";
+    loads = 0;
     memcpy(script.text, TEXT, sizeof TEXT);
-    TRIAL_BOOT_MODULE_ENTRY.load_script(sizeof TEXT - 1);
+    UsbShared pending = {.script_pending = true, .script_bytes = sizeof TEXT - 1};
+    trial_start_script(&pending);
+    trial_start_script(&pending);
+    CHECK_EQUAL(1, loads);
+    CHECK(!pending.script_pending);
     CHECK(started);
     CHECK_EQUAL(DEBUG_SCRIPT_PENDING, script.state);
     CHECK(script.op_count != 0);
+}
+
+static void failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe(void)
+{
+    loads = 0;
+    reconnects = 0;
+    unavailable = true;
+    UsbShared pending = {.script_pending = true, .flash_rewritten = true};
+    trial_start_script(&pending);
+    CHECK_EQUAL(DEBUG_SCRIPT_REFUSED_RESTART_PENDING, script.state);
+    CHECK_EQUAL(0, script.op_count);
+    CHECK_EQUAL(0, reconnects);
+    CHECK_EQUAL(0, loads);
+    pending.flash_rewritten = false;
+    pending.script_pending = true;
+    trial_start_script(&pending);
+    CHECK_EQUAL(DEBUG_SCRIPT_ABORTED, script.state);
+    CHECK_EQUAL(1, reconnects);
+    CHECK_EQUAL(1, loads);
+    CHECK(!pending.script_pending);
+    unavailable = false;
 }
 #endif
 
@@ -585,6 +631,7 @@ int main(void)
         TEST_CASE(boot_retries_a_transient_storage_failure),
 #ifdef ECHO_DEBUG_LOOP
         TEST_CASE(staged_script_is_compiled_before_it_starts),
+        TEST_CASE(failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe),
 #endif
         TEST_CASE(rollback_retries_a_transient_storage_failure),
         TEST_CASE(rollback_waits_for_a_battery_that_can_take_the_copy),

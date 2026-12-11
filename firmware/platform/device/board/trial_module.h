@@ -59,6 +59,10 @@ typedef struct TrialInstall {
 
 extern const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY;
 
+#ifdef ECHO_DEBUG_LOOP
+void trial_start_script(struct UsbShared *shared);
+#endif
+
 bool trial_module_install(const TrialInstall *install, bool both);
 bool trial_boot_module_unpowered(void);
 bool trial_boot_module_start(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
