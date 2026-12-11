@@ -56,6 +56,9 @@ static bool read_sector(uint32_t lba)
 
 bool board_slot_read(uint32_t slot, uint32_t at, void *buffer, uint32_t length)
 {
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) {
+        return false;
+    }
     uint8_t *out = buffer;
     while (length > 0) {
         uint32_t within = at % SECTOR_BYTES;
@@ -83,7 +86,8 @@ bool board_slot_table_row(uint32_t slot, const BoardImageTable *listing, uint32_
 
 static bool glyph_table_read(uint32_t slot)
 {
-    return read_sector(slot + GLYPH_TABLE_OFFSET / SECTOR_BYTES) &&
+    return (!BOARD_EMMC_SLOT_2_HALF_AREA || slot != 0) &&
+           read_sector(slot + GLYPH_TABLE_OFFSET / SECTOR_BYTES) &&
            sector[0] == GLYPH_TABLE_MAGIC && sector[1] - 1 < GLYPH_TABLE_ROWS;
 }
 
@@ -115,8 +119,8 @@ static bool read_face(void *context, uint32_t face, uint32_t offset, void *buffe
     }
     if (offset == 0) {
         return length == FONT_PACK_HEADER_BYTES &&
-               (open_face(glyph_image.layout.slot_1, face, buffer) ||
-                open_face(glyph_image.layout.slot_2, face, buffer));
+               (open_face(emmc_readable_slot(&glyph_image.layout, false), face, buffer) ||
+                open_face(emmc_readable_slot(&glyph_image.layout, true), face, buffer));
     }
     GlyphFace source = faces[face];
     return offset <= source.size && length <= source.size - offset &&

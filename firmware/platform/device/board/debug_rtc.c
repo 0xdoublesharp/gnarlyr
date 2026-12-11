@@ -14,6 +14,7 @@
 #include "hal/system.h"
 #include "registers.h"
 
+#if BOARD_HAS_RTC
 #define I2C1_BASE 0x40050000u
 #define I2C_CON (I2C1_BASE + 0x00u)
 #define I2C_CLKDIV (I2C1_BASE + 0x04u)
@@ -285,3 +286,27 @@ CORE_SEAM bool hal_clock_restore_wall(int16_t offset_minutes)
     board_wall_time_set((HalWallTime){utc, offset_minutes, HAL_WALL_PLAYER});
     return true;
 }
+#else
+CORE_SEAM HalRtcRead hal_system_rtc_read(void)
+{
+    return (HalRtcRead){.status = HAL_RTC_NO_ACK};
+}
+
+HalRtcRead hal_system_rtc_set(uint32_t utc_s)
+{
+    (void)utc_s;
+    return (HalRtcRead){.status = HAL_RTC_NO_ACK};
+}
+
+bool hal_clock_set_wall(HalWallTime time)
+{
+    (void)time;
+    return false;
+}
+
+CORE_SEAM bool hal_clock_restore_wall(int16_t offset_minutes)
+{
+    (void)offset_minutes;
+    return false;
+}
+#endif

@@ -112,8 +112,12 @@ static uint32_t program_offset(Core1Program program)
     return OFFSETS[program];
 }
 
-static Core1Result place_program_copy(uint32_t header_sector)
+static Core1Result place_program_copy(uint32_t slot, uint32_t sector)
 {
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) {
+        return CORE1_NO_REPLY;
+    }
+    uint32_t header_sector = slot + sector;
     if (!emmc_read(NULL, header_sector, 1, board_scratch)) {
         return CORE1_NO_REPLY;
     }
@@ -138,8 +142,9 @@ static Core1Result place_program(Core1Program program)
         return CORE1_NO_REPLY;
     }
     uint32_t sector = program_offset(program) / SECTOR_BYTES;
-    Core1Result result = place_program_copy(info.layout.slot_1 + sector);
-    return result == CORE1_OK ? result : place_program_copy(info.layout.slot_2 + sector);
+    Core1Result result = place_program_copy(emmc_readable_slot(&info.layout, false), sector);
+    return result == CORE1_OK ? result
+                              : place_program_copy(emmc_readable_slot(&info.layout, true), sector);
 }
 
 static Core1Result start_loaded_program(Core1Program program)

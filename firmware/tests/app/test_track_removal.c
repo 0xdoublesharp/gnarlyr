@@ -18,6 +18,7 @@
 #include "spoken_library.h"
 #include "text_spy.h"
 #include "track_removal.h"
+#include "ui/footer_hints.h"
 
 enum {
     HELLS_BELLS = 0,
@@ -675,7 +676,7 @@ static void track_actions_and_the_delete_question_fit_all_six_layouts(void)
         Canvas canvas = full_canvas();
         text_spy_reset();
         actions->draw(actions->context, &canvas);
-        if (BOARD_COMPACT_DISPLAY && theme_is_portrait(&theme) &&
+        if (BOARD_COMPACT_DISPLAY && HAL_DISPLAY_SHORT_SIDE == 170 && theme_is_portrait(&theme) &&
             theme.metrics.text_size == TEXT_SIZE_LARGE) {
             CHECK(drawn("Delete") && drawn("file\xE2\x80\xA6"));
         } else {
@@ -690,13 +691,13 @@ static void track_actions_and_the_delete_question_fit_all_six_layouts(void)
         CHECK(drawn("Delete file?"));
         CHECK(drawn("Cancel"));
         CHECK_EQUAL(CONFIRM_CANCEL, question.confirm.list.selected);
-        CHECK(drawn("Back"));
+        CHECK(drawn(footer_hints_key_name(FOOTER_KEY_BACK)));
         CHECK(drawn_within(i18n_text(STR_DELETE_FILE_NOTE)));
         CHECK(drawn("Song"));
         CHECK(drawn_within("Help!.flac"));
         screen_snapshot_write(&canvas, "delete-confirm", variant);
         if (!drawn("Delete file")) {
-            CHECK(drawn(i18n_text(STR_CHIP_VOL)));
+            CHECK(drawn(footer_hints_key_name(FOOTER_KEY_VOL)));
             CHECK(drawn(i18n_text(STR_HINT_CHOOSE)));
             KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
             confirm->handle_key(confirm->context, next, 100);

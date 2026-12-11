@@ -116,7 +116,8 @@ int plug_chooser_shown_rows(const PlugChooser *chooser)
     if (row < 0) {
         return 0;
     }
-    while (row < chooser->choices.count && chooser->heights[row] <= room) {
+    while (row < chooser->choices.count &&
+           (row == chooser->list.top || chooser->heights[row] <= room)) {
         room -= chooser->heights[row];
         row++;
     }
@@ -494,9 +495,11 @@ static void draw_mark(const PlugChooser *chooser, Canvas *canvas, Rect row, int 
     }
 }
 
-static void draw_rows(const PlugChooser *chooser, Canvas *canvas)
+static void draw_rows(const PlugChooser *chooser, Canvas *whole)
 {
     Rect area = chooser->list_area;
+    Canvas clipped = canvas_clipped(whole, area);
+    Canvas *canvas = &clipped;
     theme_background_draw(chooser->config.theme, canvas, THEME_ART_LIST, area);
     int shown = plug_chooser_shown_rows(chooser);
     Rect row = {area.x, area.y, chooser->row_width, 0};

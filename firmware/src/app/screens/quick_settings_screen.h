@@ -10,6 +10,7 @@ typedef struct QuickSettingsConfig {
     Screen *lyrics;
     Screen *up_next;
     BluetoothLink *bluetooth;
+    BluetoothScreen *bluetooth_screen;
 } QuickSettingsConfig;
 
 typedef struct QuickSettingsScreen {

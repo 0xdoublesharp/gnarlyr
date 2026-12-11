@@ -1439,6 +1439,31 @@ static void single_chip_stereo_volume_writes_both_channels_on_0x66(void)
     CHECK_EQUAL(cursor, fake.count);
 }
 
+static bool set_single_chip_clock(const AudioRate *rate)
+{
+    return rate->rate == 48000;
+}
+
+static void single_chip_pcm_control_keeps_independent_volume_through_reclock(void)
+{
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    CHECK(dac_reclock_pcm(&bus, (DacPcmReclock){audio_clock_rate(48000), set_single_chip_clock,
+                                                STOCK_START.filter, false, NULL, false}));
+    const uint8_t expected[] = {0xAC, 0xAF, 0xAC};
+    size_t writes = 0;
+    for (int index = 0; index < fake.count; index++) {
+        Op op = fake.ops[index];
+        if (op.kind == OP_WRITE && op.map == 0x090003) {
+            if (writes < sizeof expected) {
+                CHECK_EQUAL(expected[writes], op.value);
+            }
+            writes++;
+        }
+    }
+    CHECK_EQUAL(sizeof expected, writes);
+}
+
 static void single_chip_dop_volume_writes_both_dsd_channels_on_0x66(void)
 {
     bool dop = true;
@@ -1484,6 +1509,7 @@ int main(void)
         TEST_CASE(single_chip_identity_reads_0x66_and_zeroes_second_slot),
         TEST_CASE(single_chip_configure_sets_stereo_channels_and_skips_mono_table),
         TEST_CASE(single_chip_stereo_volume_writes_both_channels_on_0x66),
+        TEST_CASE(single_chip_pcm_control_keeps_independent_volume_through_reclock),
         TEST_CASE(single_chip_dop_volume_writes_both_dsd_channels_on_0x66),
         TEST_CASE(single_chip_output_on_and_mute_control_the_mute_pin),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),

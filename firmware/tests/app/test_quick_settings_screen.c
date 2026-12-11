@@ -169,6 +169,19 @@ static void bluetooth_is_visible_without_a_saved_device(void)
     CHECK(row_detail_is(UP_NEXT_ROW + 1, STR_BT_NOT_CONNECTED));
     choose(UP_NEXT_ROW + 1);
     CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+    static BluetoothScreen bluetooth_screen = {.details = true};
+    panel.config.bluetooth_screen = &bluetooth_screen;
+    for (int attempting = 0; attempting <= 1; attempting++) {
+        bluetooth.attempting = attempting != 0;
+        CHECK(row_detail_is(UP_NEXT_ROW + 1,
+                            attempting != 0 ? STR_BT_CONNECTING : STR_BT_NOT_CONNECTED));
+        list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+        ScreenAction action = press(KEY_PLAY);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+        CHECK(action.target == &bluetooth_screen.screen);
+        CHECK(!bluetooth_screen.details);
+    }
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
 }
 
 static bool value_label_is(int value, const char *expected)

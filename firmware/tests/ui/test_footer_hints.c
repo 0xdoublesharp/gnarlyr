@@ -86,6 +86,15 @@ static int last_column_not(const Canvas *canvas, Rect area, Color color)
 
 static void each_key_chip_is_named_by_its_own_string(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    CHECK(strcmp("Wheel", footer_hints_key_name(FOOTER_KEY_VOL)) == 0);
+    CHECK(strcmp("Center", footer_hints_key_name(FOOTER_KEY_PLAY)) == 0);
+    CHECK(strcmp("Ctr+CW", footer_hints_key_name(FOOTER_KEY_MENU)) == 0);
+    CHECK(strcmp("Ctr+CCW", footer_hints_key_name(FOOTER_KEY_BACK)) == 0);
+    CHECK(strcmp("Hold Ctr", footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) == 0);
+    CHECK(strcmp("", footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) == 0);
+    CHECK(strcmp("Pwr+Whl", footer_hints_key_name(FOOTER_KEY_HOLD_BACK)) == 0);
+#else
     CHECK(strcmp("Vol", footer_hints_key_name(FOOTER_KEY_VOL)) == 0);
     CHECK(strcmp("Play", footer_hints_key_name(FOOTER_KEY_PLAY)) == 0);
     CHECK(strcmp("Menu", footer_hints_key_name(FOOTER_KEY_MENU)) == 0);
@@ -93,6 +102,7 @@ static void each_key_chip_is_named_by_its_own_string(void)
     CHECK(strcmp("Hold Play", footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) == 0);
     CHECK(strcmp("Hold Menu", footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) == 0);
     CHECK(strcmp("Hold Back", footer_hints_key_name(FOOTER_KEY_HOLD_BACK)) == 0);
+#endif
 }
 
 static void a_footer_without_hints_takes_no_room(void)
@@ -239,7 +249,7 @@ static void drawing_services_the_visible_hints_and_separator(void)
     CHECK_EQUAL(3, service_calls);
     service_calls = 0;
     footer_hints_draw(&canvas, &theme, area, hints);
-    CHECK_EQUAL(13, service_calls);
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? 14 : 13, service_calls);
 }
 
 int main(void)

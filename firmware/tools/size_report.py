@@ -610,12 +610,15 @@ def main(argv=None):
     packs = [(path.stem, pack_memory(path)) for path in arguments.language_pack]
     modules = read_modules(arguments.module_map)
     problems = module_problems(device_map, modules)
+    budget_failed = False
     if arguments.summary and arguments.preset is not None:
         try:
-            text = "\n".join(budget_table(budget_rows(arguments.build, arguments.preset)))
+            rows = budget_rows(arguments.build, arguments.preset)
         except ValueError as error:
             print("error: " + str(error), file=sys.stderr)
             return 1
+        text = "\n".join(budget_table(rows))
+        budget_failed = any(not row.ok for row in rows)
     elif arguments.summary:
         text = "\n".join(summary(device_map, overlay_map, usb_overlay_map, packs, modules))
     else:
@@ -627,7 +630,7 @@ def main(argv=None):
         arguments.output.write_text(text + "\n", encoding="utf-8")
     for problem in problems:
         print("error: " + problem, file=sys.stderr)
-    return 1 if problems else 0
+    return 1 if problems or budget_failed else 0
 
 
 if __name__ == "__main__":

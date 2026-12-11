@@ -11,6 +11,7 @@
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
 #include "text_spy.h"
+#include "ui/footer_hints.h"
 
 static FixtureLibrary fixture;
 static ListeningDisk disk;
@@ -862,7 +863,7 @@ static void a_scrolling_clear_dialog_shows_how_to_reach_its_actions(void)
     draw();
     CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
     CHECK(!saw(i18n_text(STR_CLEAR_NOW)));
-    CHECK(saw(i18n_text(STR_CHIP_VOL)));
+    CHECK(saw(footer_hints_key_name(FOOTER_KEY_VOL)));
     CHECK(saw(i18n_text(STR_HINT_CHOOSE)));
     key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
     key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);

@@ -413,7 +413,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     BrowseScreen *browse = context;
     browse->now_ms = now_ms;
-    if (event.key == KEY_MENU && event.gesture == KEY_GESTURE_LONG_PRESS &&
+    if (event.key == KEY_MENU &&
+        (BOARD_INPUT_HAS_WHEEL || event.gesture == KEY_GESTURE_LONG_PRESS) &&
         browse->pool->config.options != NULL) {
         Screen *screen = browse->pool->config.options(browse->pool->config.tools_context, browse);
         return screen != NULL ? screen_action_push(screen) : screen_action_none();
@@ -487,6 +488,8 @@ Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query)
         .handle_key = handle_key,
         .update = update,
         .draw = draw,
+        .keys = BOARD_INPUT_HAS_WHEEL && pool->config.options != NULL ? SCREEN_KEYS_ALL
+                                                                      : SCREEN_KEYS_SHARED,
     };
     return &browse->screen;
 }

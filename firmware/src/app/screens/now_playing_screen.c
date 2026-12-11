@@ -834,13 +834,6 @@ static void draw_format(ColumnFlow *flow)
                 flow_text(flow, style, now_playing_codec_name(now_playing->status.format.codec), 1);
             } else {
                 second = NOW_PLAYING_FORMAT_BITRATE | NOW_PLAYING_FORMAT_CODEC;
-#if BOARD_COMPACT_DISPLAY
-                if (flow->area.height < 2 * font_line_height(style.font)) {
-                    now_playing_format_text(&now_playing->status, text, sizeof text, second);
-                    flow_text(flow, style, text, 1);
-                    return;
-                }
-#endif
             }
         }
     }

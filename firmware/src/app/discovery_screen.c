@@ -1035,7 +1035,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
             discovery_text_key(&screen->editor, event);
         }
     } else if (event.key == KEY_MENU && screen->mode == DISCOVERY_RESULTS) {
-        if (event.gesture == KEY_GESTURE_LONG_PRESS) {
+        if (BOARD_INPUT_HAS_WHEEL || event.gesture == KEY_GESTURE_LONG_PRESS) {
             remember_selection(screen);
             show_mode(screen, DISCOVERY_OPTIONS);
         } else if (event.gesture == KEY_GESTURE_PRESS && screen->config.player != NULL &&

@@ -7,13 +7,15 @@
 #include "internal_volume.h"
 
 enum {
-    SLOT_CHUNKS = 0x500000 / UPDATER_CHUNK_BYTES
+    SLOT_BYTES = 0x500000,
+    SLOT_SECTORS = SLOT_BYTES / 512,
+    SLOT_CHUNKS = SLOT_BYTES / UPDATER_CHUNK_BYTES
 };
 
 bool trial_record_open(TrialDisk *disk)
 {
     EmmcInfo info;
-    if (!emmc_start(&info)) {
+    if (!emmc_start(&info) || (BOARD_EMMC_SLOT_2_HALF_AREA && info.layout.slot_2 == 0)) {
         return false;
     }
     disk->volume = internal_volume_mount();
@@ -35,6 +37,9 @@ bool trial_record_store(FatVolume *volume, const uint8_t *bytes)
 bool trial_record_copy(const TrialDisk *disk, uint32_t from, uint32_t to, uint32_t *buffer,
                        UpdateProgress progress)
 {
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && disk->storage.slot_sectors < SLOT_SECTORS) {
+        return false;
+    }
     SlotCopyJob job = {&disk->storage, NULL, from, to, buffer, progress, SLOT_CHUNKS};
     return slot_copy_run(&job);
 }

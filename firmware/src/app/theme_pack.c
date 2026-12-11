@@ -171,7 +171,8 @@ static bool full_screen(const ThemeAsset *asset)
     uint16_t long_side = portrait ? asset->height : asset->width;
     uint16_t short_side = portrait ? asset->width : asset->height;
     return asset->orientation < THEME_PACK_EITHER &&
-           ((long_side == 480 && short_side == 222) || (long_side == 320 && short_side == 170));
+           ((long_side == 480 && short_side == 222) ||
+            (long_side == 320 && (short_side == 170 || short_side == 240)));
 }
 
 static bool icon_valid(const ThemeAsset *asset)

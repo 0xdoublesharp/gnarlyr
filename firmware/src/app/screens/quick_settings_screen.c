@@ -262,13 +262,14 @@ static StringId bluetooth_detail(const BluetoothLink *link)
     return link->saved.count > 0 ? STR_HINT_RECONNECT : STR_BT_NOT_CONNECTED;
 }
 
-static void quick_bluetooth_choose(BluetoothLink *link, uint32_t now_ms)
+static bool quick_bluetooth_choose(BluetoothLink *link, uint32_t now_ms)
 {
     StringId action = bluetooth_detail(link);
     if (action == STR_HINT_DISCONNECT ||
         (action == STR_HINT_RECONNECT && !bluetooth_link_reconnect(link, now_ms))) {
         bluetooth_link_choose(link, 0, now_ms);
     }
+    return action == STR_BT_CONNECTING || action == STR_BT_NOT_CONNECTED;
 }
 
 static const char *detail(const void *context, int index)
@@ -352,7 +353,10 @@ static ScreenAction select_row(void *context, int index)
         row->choose(settings, (row->current(settings) + 1) % row->count);
         break;
     case QUICK_BLUETOOTH:
-        quick_bluetooth_choose(panel->config.bluetooth, panel->now_ms);
+        if (quick_bluetooth_choose(panel->config.bluetooth, panel->now_ms) &&
+            panel->config.bluetooth_screen != NULL) {
+            return bluetooth_screen_open(panel->config.bluetooth_screen);
+        }
         break;
     default:
         row->choose(settings, 0);

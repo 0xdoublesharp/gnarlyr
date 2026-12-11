@@ -13,6 +13,8 @@ enum {
     FILTER = 0x090000,
     VOLUME = 0x090002,
     PCM_MUTE = 0x090003,
+    PCM_RAMP = BOARD_DAC_CHIPS == 1 ? 0xAC : 0xEC,
+    PCM_MUTED = BOARD_DAC_CHIPS == 1 ? 0xAF : 0xEF,
     SAMPLE_RATE = 0x01000B,
     CHANNEL_A = 0x05000A,
     CHANNEL_B = 0x05000B,
@@ -63,7 +65,7 @@ static bool write_register(void *context, uint8_t address, uint32_t map, uint8_t
     if (nak(dac)) {
         return false;
     }
-    dac->pcm_unmutes += map == PCM_MUTE && value == 0xEC;
+    dac->pcm_unmutes += map == PCM_MUTE && value == PCM_RAMP;
     uint8_t *reg = register_at(dac, address, map);
     if (reg != NULL) {
         *reg = value;
@@ -187,7 +189,7 @@ static void check_completed(FakeDac *dac, Operation op)
         both(dac, GAIN, op == GAIN_APPLY ? DAC_GAIN_HIGH_VALUE : DAC_GAIN_LOW_VALUE);
         both(dac, FILTER, 0xC2);
         both(dac, POWER, 0xA6);
-        both(dac, PCM_MUTE, 0xEC);
+        both(dac, PCM_MUTE, PCM_RAMP);
         CHECK(dac->pins[DAC_PIN_MUTE]);
         break;
     case START_OUTPUT:
@@ -213,7 +215,7 @@ static void check_completed(FakeDac *dac, Operation op)
         break;
     case POWER_DOWN:
         both(dac, POWER, 0xF6);
-        both(dac, PCM_MUTE, 0xEF);
+        both(dac, PCM_MUTE, PCM_MUTED);
         break;
     case FADE:
         both(dac, VOLUME, TARGET_VOLUME);

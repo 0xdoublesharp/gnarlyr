@@ -405,9 +405,10 @@ void app_use_screen_key_behaviors(void)
     const uint8_t *actions = app.settings.settings.button_actions;
     for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
         bool rocker = key < KEY_PLAY;
-        KeyBehavior behavior = rocker   ? KEY_BEHAVIOR_REPEAT
-                               : chords ? KEY_BEHAVIOR_HOLD_AT_RELEASE
-                                        : KEY_BEHAVIOR_TAP_OR_HOLD;
+        KeyBehavior behavior = rocker ? KEY_BEHAVIOR_REPEAT
+                               : chords || (BOARD_INPUT_HAS_WHEEL && key == KEY_PLAY)
+                                   ? KEY_BEHAVIOR_HOLD_AT_RELEASE
+                                   : KEY_BEHAVIOR_TAP_OR_HOLD;
         int tap = 2 * (int)key;
         bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
                               : seek_action((ButtonAction)actions[tap + 1]);

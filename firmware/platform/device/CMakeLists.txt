@@ -1,4 +1,8 @@
 set(ECHO_PANEL_SOURCE board/panel_${BOARD_PANEL_DRIVER}.c)
+set_property(SOURCE board/bluetooth.c APPEND PROPERTY
+    COMPILE_DEFINITIONS BOARD_HAS_BLUETOOTH=${BOARD_HAS_BLUETOOTH})
+set_property(SOURCE board/debug_rtc.c board/wall_time.c APPEND PROPERTY
+    COMPILE_DEFINITIONS BOARD_HAS_RTC=${BOARD_HAS_RTC})
 
 add_executable(echo_device
     board/audio.c

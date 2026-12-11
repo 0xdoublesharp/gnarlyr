@@ -12,6 +12,7 @@ typedef struct EmmcLayout {
     uint32_t firmware_end;
     uint32_t volume_start;
     uint32_t volume_sectors;
+    bool slot_1_invalid;
 } EmmcLayout;
 
 typedef enum EmmcSlot2 {

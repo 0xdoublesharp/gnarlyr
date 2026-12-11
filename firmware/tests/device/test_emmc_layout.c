@@ -438,16 +438,51 @@ static void mini_writes_are_bounded_by_the_verified_slot_gap(void)
     CHECK(!emmc_layout_allows_write(&layout, layout.slot_2, layout.slot_sectors + 1));
 }
 
-static void mini_refuses_unverified_or_ambiguous_secondary_slots(void)
+static void mini_mounts_with_an_interrupted_secondary_write(void)
+{
+    static FakeDisk disk;
+    prepare_echo(&disk, 0x44C000);
+    write_firmware_header(&disk, 0x15000, 0x44C000, true);
+    memset(fake_disk_sector(&disk, 0x15000), 0xFF, 512);
+    EmmcLayout layout = {0};
+    CHECK(read_mini(&disk, &layout));
+    CHECK_EQUAL(0x28000, layout.volume_start);
+    CHECK(!layout.slot_1_invalid);
+    CHECK_EQUAL(0x44C000 / 512 + 1, layout.slot_sectors);
+    CHECK_EQUAL(0, layout.slot_2);
+    CHECK(emmc_layout_in_volume(&layout, 0, 1));
+    CHECK(emmc_layout_allows_write(&layout, layout.volume_start, 1));
+    CHECK(!emmc_layout_allows_write(&layout, layout.slot_1, 1));
+    CHECK(!emmc_layout_allows_write(&layout, 0x15000, 1));
+}
+
+static void mini_finds_the_verified_backup_after_an_interrupted_primary_write(void)
 {
     static FakeDisk disk;
     prepare_echo(&disk, 0x01FCC000);
-    write_firmware_header(&disk, 0x2000 + 0x13000, 0x01FCC000, false);
-    EmmcLayout layout;
-    CHECK(!read_mini(&disk, &layout));
+    write_firmware_header(&disk, 0x2000 + 0x10800, 0x01FCC000, true);
+    memset(fake_disk_sector(&disk, 0x2000), 0xFF, 512);
+    EmmcLayout layout = {0};
+    CHECK(read_mini(&disk, &layout));
+    CHECK_EQUAL(0x28000, layout.volume_start);
+    CHECK(layout.slot_1_invalid);
+    CHECK_EQUAL(0x12800, layout.slot_2);
+    CHECK(emmc_layout_allows_write(&layout, layout.slot_1, 0x500000 / 512));
+}
+
+static void mini_disables_firmware_writes_with_ambiguous_backup_addresses(void)
+{
+    static FakeDisk disk;
+    prepare_echo(&disk, 0x01FCC000);
     write_firmware_header(&disk, 0x2000 + 0x10800, 0x01FCC000, true);
     write_firmware_header(&disk, 0x2000 + 0x11000, 0x01FCC000, true);
-    CHECK(!read_mini(&disk, &layout));
+    EmmcLayout layout = {0};
+    CHECK(read_mini(&disk, &layout));
+    CHECK_EQUAL(0, layout.slot_2);
+    CHECK(emmc_layout_allows_write(&layout, layout.volume_start, 1));
+    CHECK(!emmc_layout_allows_write(&layout, layout.slot_1, 1));
+    CHECK(!emmc_layout_allows_write(&layout, 0x12800, 1));
+    CHECK(!emmc_layout_allows_write(&layout, 0x13000, 1));
 }
 
 int main(void)
@@ -474,7 +509,9 @@ int main(void)
         TEST_CASE(the_search_keeps_the_slot_length_and_the_write_fence),
         TEST_CASE(the_default_read_never_searches),
         TEST_CASE(mini_writes_are_bounded_by_the_verified_slot_gap),
-        TEST_CASE(mini_refuses_unverified_or_ambiguous_secondary_slots),
+        TEST_CASE(mini_mounts_with_an_interrupted_secondary_write),
+        TEST_CASE(mini_finds_the_verified_backup_after_an_interrupted_primary_write),
+        TEST_CASE(mini_disables_firmware_writes_with_ambiguous_backup_addresses),
         TEST_CASE(no_volume_within_the_scan_limit_fails),
         TEST_CASE(a_volume_is_never_accepted_inside_the_firmware_area),
         TEST_CASE(writes_inside_the_user_volume_are_allowed),

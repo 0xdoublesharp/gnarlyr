@@ -355,13 +355,15 @@ static void a_view_save_failure_keeps_the_options_hint_and_results_available(voi
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
     discovery.screen.draw(&discovery, &canvas);
-    const FooterHint hint[] = {{FOOTER_KEY_HOLD_MENU, STR_VIEW_OPTIONS}};
-    FooterHints hints = {.items = hint, .count = 1, .align = FOOTER_ALIGN_START};
-    Rect footer = footer_hints_area(&theme, theme_content_area(&theme), hints);
-    Canvas expected = canvas_make(expected_pixels, footer);
-    canvas_fill_rect(&expected, footer, theme.colors.background);
-    footer_hints_draw(&expected, &theme, footer, hints);
-    CHECK(matches_expected_pixels(footer));
+    if (!BOARD_INPUT_HAS_WHEEL) {
+        const FooterHint hint[] = {{FOOTER_KEY_HOLD_MENU, STR_VIEW_OPTIONS}};
+        FooterHints hints = {.items = hint, .count = 1, .align = FOOTER_ALIGN_START};
+        Rect footer = footer_hints_area(&theme, theme_content_area(&theme), hints);
+        Canvas expected = canvas_make(expected_pixels, footer);
+        canvas_fill_rect(&expected, footer, theme.colors.background);
+        footer_hints_draw(&expected, &theme, footer, hints);
+        CHECK(matches_expected_pixels(footer));
+    }
     CHECK(discovery_screen_order(&discovery).count > 0);
     key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK_EQUAL(DISCOVERY_REQUEST_PLAY, discovery.request);
@@ -501,7 +503,7 @@ static void native_layouts_keep_editor_hints_and_rows_inside_every_orientation(v
             discovery.screen.draw(&discovery, &canvas);
             CHECK(discovery.list.visible_rows > 0);
             CHECK(discovery.list.visible_rows * list_view_row_height(&discovery.list) +
-                      theme.metrics.header_height + 40 <=
+                      theme.metrics.header_height + (BOARD_INPUT_HAS_WHEEL ? 20 : 40) <=
                   theme.metrics.screen_height);
         }
     }
@@ -855,6 +857,10 @@ static void track_actions_can_start_playback_and_return_to_results(void)
         discovery.config.now_playing = &now_playing;
         explore();
         CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_MENU, KEY_GESTURE_PRESS).type);
+        if (BOARD_INPUT_HAS_WHEEL) {
+            CHECK_EQUAL(DISCOVERY_OPTIONS, discovery.mode);
+            key(KEY_BACK, KEY_GESTURE_PRESS);
+        }
         CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
         uint16_t expected = LIBRARY_NONE;
         TrackOrderSource order = discovery_screen_order(&discovery);
@@ -869,10 +875,12 @@ static void track_actions_can_start_playback_and_return_to_results(void)
         CHECK(player_status(&player).has_track);
         CHECK_EQUAL(expected, player_status(&player).track);
         check_results_toast(STR_PLAYING);
-        ScreenAction open_now_playing = key(KEY_MENU, KEY_GESTURE_PRESS);
-        CHECK_EQUAL(SCREEN_ACTION_PUSH, open_now_playing.type);
-        CHECK(open_now_playing.target == &now_playing);
-        CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+        if (!BOARD_INPUT_HAS_WHEEL) {
+            ScreenAction open_now_playing = key(KEY_MENU, KEY_GESTURE_PRESS);
+            CHECK_EQUAL(SCREEN_ACTION_PUSH, open_now_playing.type);
+            CHECK(open_now_playing.target == &now_playing);
+            CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+        }
     }
 }
 

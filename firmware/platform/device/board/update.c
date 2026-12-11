@@ -84,7 +84,8 @@ static bool mount_volume(EmmcInfo *info)
 static bool open_update(UpdateStorage *storage)
 {
     EmmcInfo info;
-    if (!mount_volume(&info) || !open_highest_numbered()) {
+    if (!mount_volume(&info) || (BOARD_EMMC_SLOT_2_HALF_AREA && info.layout.slot_2 == 0) ||
+        !open_highest_numbered()) {
         return false;
     }
     *storage = (UpdateStorage){emmc_read,          emmc_write,         NULL,

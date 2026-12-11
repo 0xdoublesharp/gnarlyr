@@ -746,10 +746,15 @@ static void a_screen_the_gate_leaves_is_replaced_by_a_whole_frame(void)
     CHECK(first < header);
 }
 
+enum {
+    MARQUEE_ORIENTATION = HAL_DISPLAY_SHORT_SIDE == 240 ? ORIENTATION_LANDSCAPE
+                                                        : ORIENTATION_PORTRAIT
+};
+
 static void play_track_with_a_scrolling_album_name(void)
 {
     open_music_entry(MUSIC_ALBUMS_INDEX);
-    move_down(1);
+    tap(MARQUEE_ORIENTATION == ORIENTATION_LANDSCAPE ? KEY_VOLUME_DOWN : KEY_VOLUME_UP);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing"));
@@ -762,7 +767,7 @@ static void a_battery_change_on_a_marquee_step_redraws_the_whole_screen(void)
     fake_hal_set_battery((HalBattery){.known = true, .percent = 80, .millivolts = 3900});
     SettingsStore store;
     settings_store_load(&store);
-    store.settings.orientation = ORIENTATION_PORTRAIT;
+    store.settings.orientation = MARQUEE_ORIENTATION;
     store.settings.text_size = TEXT_SIZE_LARGE;
     store.settings.battery_percent = true;
     CHECK(settings_store_save(&store));
@@ -785,7 +790,7 @@ static void a_second_tick_on_now_playing_keeps_the_marquee_stepping_on_time(void
     start_app_with_library();
     SettingsStore store;
     settings_store_load(&store);
-    store.settings.orientation = ORIENTATION_PORTRAIT;
+    store.settings.orientation = MARQUEE_ORIENTATION;
     store.settings.text_size = TEXT_SIZE_LARGE;
     CHECK(settings_store_save(&store));
     restart_app();
@@ -820,24 +825,19 @@ static void a_second_tick_on_now_playing_keeps_the_marquee_stepping_on_time(void
     CHECK(worst_gap_ms <= MARQUEE_STEP_MS + FRAME_PACER_ACTIVE_MS);
 }
 
-static void open_portrait_setting(int index)
-{
-    choose_orientation(ORIENTATION_PORTRAIT);
-    int distance = index % SETTINGS_GROUP_ROWS - SETTINGS_ORIENTATION_INDEX % SETTINGS_GROUP_ROWS;
-    if (distance < 0) {
-        move_down(-distance);
-    } else {
-        portrait_down(distance);
-    }
-    tap(KEY_PLAY);
-    wait_ms(SLIDE_DURATION_MS);
-}
-
 static void a_title_too_long_for_its_room_scrolls_only_in_the_header_once_idle(void)
 {
     start_app_with_library();
     fake_hal_set_battery((HalBattery){.known = true, .percent = 80, .millivolts = 3900});
-    open_portrait_setting(SETTINGS_TIMEOUT_INDEX);
+    choose_orientation(ORIENTATION_PORTRAIT);
+    hold_back();
+    tap(KEY_VOLUME_DOWN);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    tap(KEY_VOLUME_UP);
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("This Won't Be The Last Time"));
     const Theme *theme = expected_theme();
     Rect room = app_header_title_area();
     CHECK(text_width(theme->fonts.header, app_screen_title()) > room.width);
@@ -873,7 +873,7 @@ static void a_feedback_badge_that_ends_during_marquee_steps_is_cleared(void)
     start_app_with_library();
     SettingsStore store;
     settings_store_load(&store);
-    store.settings.orientation = ORIENTATION_PORTRAIT;
+    store.settings.orientation = MARQUEE_ORIENTATION;
     store.settings.text_size = TEXT_SIZE_LARGE;
     CHECK(settings_store_save(&store));
     restart_app();
@@ -3110,8 +3110,9 @@ static void the_home_menu_fits_its_rows_to_the_new_size_when_shown_again(void)
     int header = expected_theme()->metrics.header_height;
     int height = expected_theme()->metrics.row_height;
     int rows = theme_content_area(expected_theme()).height / height;
-    CHECK(selected_at(header + (rows - 1) * height + height - 2));
-    CHECK(!selected_at(header + rows * height));
+    int row = rows - 1 < HOME_SETTINGS_INDEX ? rows - 1 : HOME_SETTINGS_INDEX;
+    CHECK(selected_at(header + row * height + height - 2));
+    CHECK(!selected_at(header + (row + 1) * height));
 }
 
 static void settle(void);
@@ -5171,6 +5172,25 @@ static void enabled_bluetooth_stays_visible_after_the_module_dozes(void)
     wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
     CHECK(!fake_hal_bluetooth_powered());
     CHECK(area_has_color(icon, theme->colors.text_tertiary));
+}
+
+static void the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved(void)
+{
+    start_app_with_library();
+    bluetooth_store_save(&(BluetoothSaved){.enabled = true});
+    restart_app();
+    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    play_first_album_track();
+    tap(KEY_MENU);
+    CHECK(title_is("Quick Settings"));
+    move_down(1);
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Bluetooth"));
+    CHECK_EQUAL(SCREEN_MODULE_SETTINGS, (int)fake_hal_loaded_module());
+    tap(KEY_BACK);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Quick Settings"));
 }
 
 static void with_the_screen_off_the_cpu_drops_to_the_crystal_once_audio_is_down(void)
@@ -10381,7 +10401,7 @@ static void unplugging_ends_a_one_time_play_on_usb_power(void)
     wait_ms(500);
     app_ask_usb_mode();
     step();
-    if (BOARD_COMPACT_DISPLAY) {
+    if (!BOARD_POWER_HAS_USB_SUPPLY_CONTROL) {
         CHECK(!the_prompt_offers_usb_power());
         return;
     }
@@ -10680,7 +10700,7 @@ static void wheel_chords_control_back_quick_settings_seek_home_and_drain(void)
     CHECK(!title_is("Now Playing"));
     CHECK_EQUAL(volume, fake_hal_audio_volume());
     chord_wheel(KEY_PLAY, 1, 150);
-    CHECK(title_is("Now Playing"));
+    CHECK(title_is("View options"));
     chord_wheel(KEY_PLAY, -1, 150);
     CHECK(!title_is("Now Playing"));
     chord_wheel(KEY_POWER, -1, 150);
@@ -10973,6 +10993,36 @@ static void wheel_accelerates_fast_spins_on_long_lists(void)
     CHECK(strcmp(slow_title, fast_title) != 0);
     CHECK(strcmp(fast_title, app_screen_title()) == 0);
 }
+
+static void a_slow_center_hold_then_a_turn_goes_back_without_song_actions(void)
+{
+    start_app_with_library();
+    open_first_album();
+    CHECK(title_is("Back In Black"));
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    now_ms += 700;
+    step();
+    CHECK(title_is("Back In Black"));
+    spin_wheel(-1, 150);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    now_ms += 40;
+    step();
+    CHECK(title_is("Albums"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Back In Black"));
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+}
+
+static void center_cw_opens_view_options_while_a_song_plays(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_BACK);
+    CHECK(title_is("Back In Black"));
+    chord_wheel(KEY_PLAY, 1, 150);
+    CHECK(title_is("View options"));
+}
 #endif
 
 int main(void)
@@ -10984,6 +11034,7 @@ int main(void)
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
         TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
+        TEST_CASE(the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved),
         TEST_CASE(a_profile_chosen_in_dac_mode_is_committed_after_the_session),
         TEST_CASE(dac_choices_made_during_usb_are_saved_with_the_settings),
         TEST_CASE(play_on_usb_power_can_be_saved_and_is_applied_again_after_restart),
@@ -11524,6 +11575,8 @@ int main(void)
         TEST_CASE(wheel_backpressure_does_not_turn_a_mapped_side_button_tap_into_a_hold),
         TEST_CASE(a_detent_after_a_power_screen_off_tap_in_the_same_pass_does_not_change_volume),
         TEST_CASE(a_detent_during_a_charging_power_hold_still_leaves_charging),
+        TEST_CASE(a_slow_center_hold_then_a_turn_goes_back_without_song_actions),
+        TEST_CASE(center_cw_opens_view_options_while_a_song_plays),
 #endif
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

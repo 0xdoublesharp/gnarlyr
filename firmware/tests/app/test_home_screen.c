@@ -158,8 +158,14 @@ static void scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still(void)
     static Color top_pixels[480 * 222];
     static Color bottom_pixels[480 * 222];
     settings.settings = settings_defaults();
+    settings.settings.home_hidden = 0;
     build();
     MenuScreen *home = &screens.home;
+    if (HAL_DISPLAY_SHORT_SIDE == 240) {
+        default_theme_set_text_size(&styled, TEXT_SIZE_LARGE);
+        home->config.theme = &styled;
+        home->list.theme = &styled;
+    }
     player.has_track = true;
     home->screen.enter(home, START_MS);
     cover_cache_open(&covers, &store.library);
