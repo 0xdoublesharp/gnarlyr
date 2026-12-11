@@ -196,16 +196,19 @@ static void hidden_prepare_and_membership_enforce_their_bounds(void)
     fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
     CHECK(!hidden_tracks_prepare(tracks(), &head));
     fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
+    CHECK(!hidden_tracks_prepare(tracks(), &head));
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    CHECK(hidden_tracks_prepare(tracks(), &head));
     CHECK(hidden_tracks_prepare(tracks(), &head));
 
-    hidden_tracks_exclude(tracks(), HELP);
+    hidden_tracks_exclude(tracks(), &store.hidden, HELP);
     CHECK_EQUAL(1, store.hidden.count);
-    hidden_tracks_exclude(tracks(), HELP);
+    hidden_tracks_exclude(tracks(), &store.hidden, HELP);
     CHECK_EQUAL(1, store.hidden.count);
-    hidden_tracks_include(tracks(), ARMY_OF_ME);
+    hidden_tracks_include(tracks(), &store.hidden, ARMY_OF_ME);
     CHECK_EQUAL(1, store.hidden.count);
     store.hidden.count = LIBRARY_HIDDEN_CAPACITY;
-    hidden_tracks_exclude(tracks(), ARMY_OF_ME);
+    hidden_tracks_exclude(tracks(), &store.hidden, ARMY_OF_ME);
     CHECK_EQUAL(LIBRARY_HIDDEN_CAPACITY, store.hidden.count);
 
     player.has_track = false;
@@ -228,6 +231,61 @@ static void unhide_reports_record_and_file_update_failures(void)
     CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), HELP));
     fake_hal_fail_file_writes(HIDDEN_TRACKS_PATH);
     CHECK_EQUAL(HIDDEN_FAILED, hidden_tracks_unhide(tracks(), 0));
+    CHECK(library_hidden(&store.library, HELP));
+}
+
+static void unreadable_hidden_tracks_block_hides_deletes_and_rescans(void)
+{
+    start();
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), HELP));
+    fake_hal_add_file(HELLS_BELLS_PATH, NULL, 100);
+    fake_hal_fail_file_reads(HIDDEN_TRACKS_PATH);
+    CHECK_EQUAL(HIDDEN_FAILED, track_removal_hide(tracks(), ARMY_OF_ME));
+    CHECK_EQUAL(HIDDEN_FAILED, track_removal_delete(tracks(), HELLS_BELLS));
+    CHECK(!hidden_scan_load(&scan));
+    fake_hal_fail_file_reads(NULL);
+    fake_hal_fail_file_opens(HIDDEN_TRACKS_PATH);
+    CHECK_EQUAL(HIDDEN_FAILED, track_removal_hide(tracks(), ARMY_OF_ME));
+    CHECK(!hidden_scan_load(&scan));
+    fake_hal_fail_file_opens(NULL);
+    open_store();
+    CHECK(library_hidden(&store.library, HELP));
+    CHECK(!library_hidden(&store.library, ARMY_OF_ME));
+    CHECK_EQUAL(1, hidden_records());
+    CHECK(hidden_scan_load(&scan));
+    CHECK(scan_skips(HELP_RELATIVE));
+    fake_hal_fail_file_reads(HIDDEN_TRACKS_PATH);
+    CHECK(scan_skips(HELP_RELATIVE));
+    CHECK(scan.failed);
+    open_store();
+    fake_hal_fail_file_reads(NULL);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ARMY_OF_ME));
+    open_store();
+    CHECK(library_hidden(&store.library, HELP));
+    CHECK(library_hidden(&store.library, ARMY_OF_ME));
+}
+
+static void every_interrupted_unhide_recovers_the_previous_list_in_order(void)
+{
+    for (int write = 1; write <= 6; write++) {
+        start();
+        CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), HELP));
+        CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), ARMY_OF_ME));
+        CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), HELLS_BELLS));
+        fake_hal_fail_file_write_number(HIDDEN_TRACKS_PATH, write);
+        CHECK_EQUAL(HIDDEN_FAILED, hidden_tracks_unhide(tracks(), 0));
+        CHECK(library_hidden(&store.library, HELP));
+        open_store();
+        CHECK(library_hidden(&store.library, HELP));
+        CHECK(hidden_scan_load(&scan));
+        CHECK_EQUAL(3, hidden_records());
+        MixIdentity identity;
+        CHECK(hidden_tracks_read(0, &identity) && strcmp(identity.path, HELP_RELATIVE) == 0);
+        CHECK(hidden_tracks_read(1, &identity) && strcmp(identity.path, ARMY_RELATIVE) == 0);
+        CHECK(hidden_tracks_read(2, &identity) && strcmp(identity.path, HELLS_BELLS_PATH + 1) == 0);
+        CHECK_EQUAL(HIDDEN_DONE, hidden_tracks_unhide(tracks(), 0));
+        CHECK_EQUAL(2, hidden_records());
+    }
 }
 
 static void showing_a_track_hidden_since_the_last_rescan_lists_it_again(void)
@@ -754,6 +812,10 @@ static void the_hidden_list_names_each_file_and_play_shows_it_again(void)
     (void)settings_screens_init(&screens, context, &theme);
     MenuItem row = screens.items[SETTINGS_HIDDEN_ITEM];
     CHECK(row.shown(row.shown_context));
+    fake_hal_fail_file_reads(HIDDEN_TRACKS_PATH);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row.select(row.context).type);
+    CHECK(strcmp(i18n_text(STR_SHOW_FAILED), toast.text) == 0);
+    fake_hal_fail_file_reads(NULL);
     ScreenAction opened = row.select(row.context);
     CHECK_EQUAL(SCREEN_ACTION_PUSH, opened.type);
     ChoiceScreen *choice = &screens.hidden.choice;
@@ -818,6 +880,8 @@ int main(void)
         TEST_CASE(hidden_storage_rejects_missing_corrupt_and_unwritable_records),
         TEST_CASE(hidden_prepare_and_membership_enforce_their_bounds),
         TEST_CASE(unhide_reports_record_and_file_update_failures),
+        TEST_CASE(unreadable_hidden_tracks_block_hides_deletes_and_rescans),
+        TEST_CASE(every_interrupted_unhide_recovers_the_previous_list_in_order),
         TEST_CASE(showing_a_track_hidden_since_the_last_rescan_lists_it_again),
         TEST_CASE(deleting_the_playing_track_moves_on_and_removes_the_file),
         TEST_CASE(hiding_the_playing_episode_plays_the_next_one),

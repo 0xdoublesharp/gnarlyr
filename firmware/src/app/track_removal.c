@@ -82,14 +82,13 @@ static HiddenResult publish(HiddenTracks tracks, HiddenTracksHead *head, uint16_
 {
     Player *player = tracks.player;
     if (!library_hidden(&tracks.store->library, track) &&
-        tracks.store->hidden.count >= LIBRARY_HIDDEN_CAPACITY) {
+        head->set.count >= LIBRARY_HIDDEN_CAPACITY) {
         return HIDDEN_RESCAN_FIRST;
     }
     leave_track(player, track);
     uint16_t anchor = hidden_tracks_anchor(player);
-    hidden_tracks_exclude(tracks, track);
+    hidden_tracks_exclude(tracks, &head->set, track);
     if (!hidden_tracks_save(tracks, head)) {
-        hidden_tracks_include(tracks, track);
         return HIDDEN_FAILED;
     }
     drop_up_next(player, track);
@@ -147,7 +146,7 @@ HiddenResult track_removal_delete(HiddenTracks tracks, uint16_t track)
     result = publish(tracks, &head, track);
     if (result == HIDDEN_DONE && !hal_file_remove(path)) {
         uint16_t anchor = hidden_tracks_anchor(tracks.player);
-        hidden_tracks_include(tracks, track);
+        hidden_tracks_include(tracks, &head.set, track);
         (void)hidden_tracks_save(tracks, &head);
         hidden_tracks_replan(tracks.player, anchor);
         result = HIDDEN_FAILED;

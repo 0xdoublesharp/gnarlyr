@@ -140,9 +140,23 @@ static void a_scan_that_could_not_write_the_library_runs_again_at_the_next_start
     CHECK_EQUAL(0u, music_check_interrupted_scans());
 }
 
+static void unreadable_hidden_records_do_not_replace_the_library(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(HIDDEN_TRACKS_PATH, NULL, HIDDEN_TRACKS_FILE_BYTES);
+    HiddenTracksHead head = {.magic = HIDDEN_TRACKS_MAGIC, .records = 1};
+    CHECK(hal_file_write_at(HIDDEN_TRACKS_PATH, 0, &head, sizeof head));
+    CHECK_EQUAL(SCAN_WRITE_FAILED, library_rescan_run(empty_progress(), 0).result);
+    CHECK_EQUAL(0, fake_hal_library_writes());
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(unreadable_hidden_records_do_not_replace_the_library),
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_scratch_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_library_and_scratch_files_are_both_reserved_on_demand),

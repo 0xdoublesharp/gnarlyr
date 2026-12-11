@@ -452,14 +452,39 @@ static void toggling_an_album_adds_it_and_saves(void)
     CHECK(!favorites_store_contains_album(&favorites, OTHER_ALBUM));
 }
 
+static void failed_favorite_edits_keep_the_last_saved_order_and_revision(void)
+{
+    toggling_an_album_adds_it_and_saves();
+    uint32_t revision = favorites.revision;
+    fake_hal_fail_file_writes(FAVORITES_STORE_PATH);
+    CHECK(!favorites_store_toggle_album(&favorites, OTHER_ALBUM).saved);
+    CHECK(!favorites_store_contains_album(&favorites, OTHER_ALBUM));
+    CHECK_EQUAL(revision, favorites.revision);
+    fake_hal_fail_file_writes(NULL);
+    CHECK(favorites_store_toggle_album(&favorites, OTHER_ALBUM).saved);
+    uint32_t first = favorites.favorites.keys[0];
+    fake_hal_fail_file_writes(FAVORITES_STORE_PATH);
+    CHECK(!favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+    CHECK_EQUAL(revision + 1, favorites.revision);
+    CHECK_EQUAL(2, favorites.favorites.count);
+    CHECK_EQUAL(first, favorites.favorites.keys[0]);
+    CHECK(favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(2, favorites.favorites.count);
+    CHECK_EQUAL(first, favorites.favorites.keys[0]);
+}
+
 static void an_unread_favorites_store_never_rewrites_the_file(void)
 {
     fake_hal_reset();
     favorites_store_load(&favorites, fixture_library_open(&fixture));
     favorites.unread = true;
+    uint32_t revision = favorites.revision;
     FavoriteResult result = favorites_store_toggle_album(&favorites, CHOSEN_ALBUM);
     CHECK_EQUAL(FAVORITE_ADDED, result.change);
     CHECK(!result.saved);
+    CHECK_EQUAL(revision, favorites.revision);
+    CHECK(!favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
     uint32_t size = 0;
     CHECK(fake_hal_file_bytes(FAVORITES_STORE_PATH, &size) == NULL);
 }
@@ -959,6 +984,7 @@ int main(void)
         TEST_CASE(an_unread_settings_store_never_overwrites_the_saved_files),
         TEST_CASE(hardware_settings_reach_the_hal),
         TEST_CASE(toggling_an_album_adds_it_and_saves),
+        TEST_CASE(failed_favorite_edits_keep_the_last_saved_order_and_revision),
         TEST_CASE(an_unread_favorites_store_never_rewrites_the_file),
         TEST_CASE(favorites_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(favorites_that_cannot_be_opened_stay_on_the_card),

@@ -39,6 +39,7 @@ typedef struct ListeningStore {
     bool following;
     bool waiting;
     bool failed;
+    bool deferred;
 } ListeningStore;
 
 StoreFile listening_store_file(PathFile *file, const char *path, uint32_t bytes);

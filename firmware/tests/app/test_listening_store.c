@@ -166,6 +166,28 @@ static void a_failed_write_is_retried_once_without_duplicate_counts(void)
     CHECK_EQUAL(1, store.log.root.counters.totals.plays);
 }
 
+static void short_plays_survive_a_retry_before_the_normal_deadline(void)
+{
+    for (int failures = 1; failures <= 2; failures++) {
+        reset();
+        listening_store_follow(&store, observed(1, 0, PLAYER_PLAYING), 0);
+        disk.cut_write = disk.writes + 1;
+        disk.cut_bytes = 0;
+        listening_store_flush(&store, observed(1, 1000, PLAYER_PAUSED), 1000);
+        CHECK(store.waiting);
+        disk.cut_write = failures == 2 ? disk.writes + 1 : 0;
+        listening_store_follow(&store, observed(2, 0, PLAYER_PLAYING), 1010);
+        listening_store_flush(&store, observed(2, 490, PLAYER_PAUSED), 1500);
+        CHECK_EQUAL(failures == 2, store.waiting);
+        disk.cut_write = 0;
+        listening_store_flush(&store, (ListeningObservation){0}, 1510);
+        listening_store_follow(&store, (ListeningObservation){0}, 3000);
+        CHECK(!store.waiting && !store.failed);
+        CHECK_EQUAL(2, store.log.root.counters.totals.plays);
+        CHECK_EQUAL(1490, store.log.root.counters.totals.listened_ms);
+    }
+}
+
 static void a_detached_store_never_writes_its_waiting_play_to_the_next_drive(void)
 {
     reset();
@@ -648,6 +670,7 @@ int main(void)
         TEST_CASE(repeating_the_same_track_starts_a_distinct_play_without_a_skip),
         TEST_CASE(the_last_song_finishing_is_not_reported_as_stopped),
         TEST_CASE(a_failed_write_is_retried_once_without_duplicate_counts),
+        TEST_CASE(short_plays_survive_a_retry_before_the_normal_deadline),
         TEST_CASE(a_detached_store_never_writes_its_waiting_play_to_the_next_drive),
         TEST_CASE(an_uncertain_boot_write_is_resolved_before_the_first_play_is_logged),
         TEST_CASE(an_uncertain_commit_is_reloaded_before_a_retry),
