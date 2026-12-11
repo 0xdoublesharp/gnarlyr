@@ -12,7 +12,9 @@
 enum {
     TITLE_CAPACITY = 48,
     NUMBER_CAPACITY = 4,
-    MONTH_ARGUMENTS = 2
+    MONTH_ARGUMENTS = 2,
+    COMPACT_DAY_ASCENT = 14,
+    COMPACT_DAY_DESCENT = 3
 };
 
 _Static_assert(STR_SUNDAY_SHORT - STR_MONDAY_SHORT == CALENDAR_WEEK_DAYS - 1,
@@ -29,9 +31,15 @@ static int fitting_cell(const Theme *theme, Rect room, uint8_t weeks, const Font
     bool roomy =
         height >= body && room.width >= text_width(theme->fonts.body, WIDEST_DAY) + pad / 2;
     *font = roomy ? theme->fonts.body : theme->fonts.small;
+    if (BOARD_COMPACT_DISPLAY && height < small) {
+        static Font day_font;
+        day_font = *theme->fonts.small;
+        day_font.ascent = COMPACT_DAY_ASCENT;
+        day_font.descent = COMPACT_DAY_DESCENT;
+        *font = &day_font;
+    }
     int line = font_line_height(*font) + pad;
-    height = height < line ? height : line;
-    return height > small ? height : small;
+    return height < line ? height : line;
 }
 
 CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
@@ -40,11 +48,14 @@ CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
     int pad = theme->metrics.padding;
     int small = font_line_height(theme->fonts.small);
     int width = content.width - 2 * pad;
-    int cell_width = width / CALENDAR_WEEK_DAYS;
-    int left = pad + (width - cell_width * CALENDAR_WEEK_DAYS) / 2;
-    Rect hint = {pad, content.y + content.height - small - pad / 2, width, small};
-    Rect names = {left, content.y + pad / 2, cell_width * CALENDAR_WEEK_DAYS, small};
-    int room = hint.y - names.y - names.height - pad / 2;
+    int inset = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1 : pad;
+    int cell_width = (content.width - 2 * inset) / CALENDAR_WEEK_DAYS;
+    int left = (content.width - cell_width * CALENDAR_WEEK_DAYS) / 2;
+    int gap = (content.height - (weeks + 2) * small) / 3;
+    gap = gap < 1 ? 1 : gap > pad / 2 ? pad / 2 : gap;
+    Rect hint = {pad, content.y + content.height - small - gap, width, small};
+    Rect names = {left, content.y + gap, cell_width * CALENDAR_WEEK_DAYS, small};
+    int room = hint.y - names.y - names.height - gap;
     const Font *font = theme->fonts.body;
     int cell_height = fitting_cell(theme, (Rect){0, 0, cell_width, room}, weeks, &font);
     Rect grid = {left, names.y + names.height + (room - cell_height * weeks) / 2, names.width,

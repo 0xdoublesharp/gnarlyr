@@ -87,6 +87,14 @@ static int icon_room(const ListView *view, int padding)
     return view->model->icon != NULL ? ICON_BOX + icon_gap(padding) : 0;
 }
 
+static int danger_inset(const Theme *theme, ListRowRole role)
+{
+    return BOARD_DISPLAY_HEIGHT == 170 && theme_is_portrait(theme) &&
+                   theme->metrics.text_size == LARGE_TEXT && role == LIST_ROW_DANGER_DIVIDED
+               ? 3 * theme->metrics.padding
+               : 0;
+}
+
 static int lines_needed(const ListView *view, int index, int room)
 {
     const ListModel *model = view->model;
@@ -106,7 +114,7 @@ static int lines_needed(const ListView *view, int index, int room)
     if (detail != NULL) {
         return LIST_LINES_VALUE_UNDER;
     }
-    return list_view_keeps_one_line(theme) ? LIST_LINES_ONE : LIST_LINES_WRAPPED;
+    return LIST_LINES_WRAPPED;
 }
 
 void list_view_measure(ListView *view, int width)
@@ -121,7 +129,11 @@ void list_view_measure(ListView *view, int width)
     view->lines = LIST_LINES_ONE;
     for (int index = 0; view->model->wraps && !details_below(view) && index < count; index++) {
         if (role_of(view, index) != LIST_ROW_SECTION) {
-            view->lines = (uint8_t)max_of(view->lines, lines_needed(view, index, room));
+            int lines =
+                lines_needed(view, index, room - danger_inset(view->theme, role_of(view, index)));
+            if (lines != LIST_LINES_WRAPPED || !list_view_keeps_one_line(view->theme)) {
+                view->lines = (uint8_t)max_of(view->lines, lines);
+            }
         }
     }
 }
@@ -552,12 +564,14 @@ static Row row_at(const ListView *view, int index, Rect area)
 {
     const ThemeMetrics *metrics = &view->theme->metrics;
     int padding = row_padding(view);
-    Rect text = {area.x + padding, area.y, area.width - 2 * padding, metrics->row_height};
+    ListRowRole role = role_of(view, index);
+    int width = area.width - 2 * padding - danger_inset(view->theme, role);
+    Rect text = {area.x + padding, area.y, width, metrics->row_height};
     return (Row){.index = index,
                  .area = area,
                  .text = text,
                  .selected = index == view->selected,
-                 .role = role_of(view, index)};
+                 .role = role};
 }
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area, uint32_t now_ms)

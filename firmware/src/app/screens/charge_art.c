@@ -16,6 +16,7 @@ enum {
     READOUT_SCALE = 2,
     TEXT_CAPACITY = 64,
     BODY_FIFTHS = 8,
+    COMPACT_TREND_WIDTH = 166,
     FIFTHS = 5,
     NUB_DIVISOR = 8,
     STROKE_DIVISOR = 14,
@@ -148,13 +149,18 @@ static Theme charging_theme(const Theme *theme)
     return charging;
 }
 
+static int trend_width(int width, int pad)
+{
+    return BOARD_COMPACT_DISPLAY ? COMPACT_TREND_WIDTH : (width - pad) / 2;
+}
+
 static ChargeScreenLayout layout_of(const Theme *theme)
 {
     int pad = theme->metrics.padding;
     int width = theme->metrics.screen_width - 2 * pad;
     int small = font_line_height(theme->fonts.small);
     const char *hint = i18n_text(STR_CHARGE_MODE_HINT);
-    int hint_width = theme_is_portrait(theme) ? width : (width - pad) / 2;
+    int hint_width = theme_is_portrait(theme) ? width : width - pad - trend_width(width, pad);
     int detail = label_wrap_count(theme->fonts.small, hint, hint_width) * small;
     detail = theme_is_portrait(theme) ? detail + 2 * small : larger(detail, 2 * small);
     ChargeScreenLayout layout = {
@@ -442,9 +448,9 @@ static void draw_trend(const ChargeArt *art)
         hint.y += 2 * line;
         hint.height -= 2 * line;
     } else {
-        area.width = (area.width - pad) / 2;
+        area.width = trend_width(area.width, pad);
         hint.x += area.width + pad;
-        hint.width = area.width;
+        hint.width -= area.width + pad;
     }
     area.height = line;
     char rate[TEXT_CAPACITY];

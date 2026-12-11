@@ -16,7 +16,7 @@ enum {
     TITLE_ROWS = 2,
     ART_HALF_ROWS = 3,
     COLUMN_SHARE = 4,
-    MINI_COLUMN_PERCENT = 27,
+    COMPACT_COLUMN_PERCENT = 28,
     FULL_PERCENT = 100,
     CUE_TEXT_CAPACITY = 24,
     TURNED_WIDE = 13,
@@ -178,6 +178,11 @@ static int mark_width(const PlugChooser *chooser)
     return text_width(theme->fonts.body, CHECK_MARK) + theme->metrics.padding;
 }
 
+static int row_mark_width(const PlugChooser *chooser, int index)
+{
+    return !BOARD_COMPACT_DISPLAY || index == chooser->choices.marked ? mark_width(chooser) : 0;
+}
+
 static int row_height(const PlugChooser *chooser, int row, int width)
 {
     const Theme *theme = chooser->config.theme;
@@ -187,7 +192,7 @@ static int row_height(const PlugChooser *chooser, int row, int width)
                (gap > LIST_VIEW_ICON_MIN_GAP ? gap : LIST_VIEW_ICON_MIN_GAP);
     const Font *font = theme->fonts.title;
     const char *label = row_label(chooser, row);
-    if (text_width(font, label) <= room || list_view_keeps_one_line(theme)) {
+    if (text_width(font, label) <= room) {
         return theme->metrics.row_height;
     }
     int lines = label_wrap_count(font, label, room);
@@ -200,10 +205,10 @@ static int row_height(const PlugChooser *chooser, int row, int width)
 static int rows_total(PlugChooser *chooser, int width)
 {
     chooser->row_width = width;
-    list_view_measure(&chooser->list, width);
+    chooser->list.lines = LIST_LINES_WRAPPED;
     int total = 0;
     for (int row = 0; row < chooser->choices.count; row++) {
-        int height = row_height(chooser, row, width);
+        int height = row_height(chooser, row, width - row_mark_width(chooser, row));
         chooser->heights[row] = (uint8_t)height;
         total += height;
     }
@@ -222,9 +227,14 @@ static int window_height(const PlugChooser *chooser, int first, int room)
 
 static int fit_rows(PlugChooser *chooser, int width, RowRoom room)
 {
-    int total = rows_total(chooser, width - mark_width(chooser));
+    int total = rows_total(chooser, width);
     if (total <= room.all) {
         return total;
+    }
+    if (BOARD_COMPACT_DISPLAY) {
+        const ThemeMetrics *metrics = &chooser->config.theme->metrics;
+        rows_total(chooser,
+                   chooser->row_width - metrics->scrollbar_width - metrics->scrollbar_inset);
     }
     int fill = 0;
     for (int first = 0; first < chooser->choices.count; first++) {
@@ -245,7 +255,7 @@ static bool scrolls(const PlugChooser *chooser, int region)
 
 static int column_width(Rect body)
 {
-    return BOARD_COMPACT_DISPLAY ? body.width * MINI_COLUMN_PERCENT / FULL_PERCENT
+    return BOARD_COMPACT_DISPLAY ? body.width * COMPACT_COLUMN_PERCENT / FULL_PERCENT
                                  : body.width / COLUMN_SHARE;
 }
 
@@ -345,7 +355,8 @@ static void derive_wide(const PlugChooser *chooser, Rect body, PlugChooserLayout
     Rect list = layout->list;
     layout->title = title_area(chooser, body);
     layout->column = body.x + column;
-    layout->line = (Rect){list.x + pad, list.y + list.height, list.width - 2 * pad,
+    int inset = BOARD_COMPACT_DISPLAY ? pad / 2 : pad;
+    layout->line = (Rect){list.x + inset, list.y + list.height, list.width - 2 * inset,
                           body.y + body.height - list.y - list.height};
     int bottom = body.y + body.height - pad;
     int art_bottom = layout->cue.height > 0 ? layout->cue.y - pad / 2 : bottom;
@@ -482,7 +493,7 @@ static void draw_drain(const PlugChooser *chooser, Canvas *canvas)
 static void draw_mark(const PlugChooser *chooser, Canvas *canvas, Rect row, int index)
 {
     const Theme *theme = chooser->config.theme;
-    Rect cell = {row.x + row.width, row.y, mark_width(chooser), row.height};
+    Rect cell = {row.x + row.width, row.y, row_mark_width(chooser, index), row.height};
     if (cell.width == 0) {
         return;
     }
@@ -504,6 +515,7 @@ static void draw_rows(const PlugChooser *chooser, Canvas *whole)
     int shown = plug_chooser_shown_rows(chooser);
     Rect row = {area.x, area.y, chooser->row_width, 0};
     for (int index = chooser->list.top; index < chooser->list.top + shown; index++) {
+        row.width = chooser->row_width - row_mark_width(chooser, index);
         row.height = chooser->heights[index];
         list_view_draw_row(&chooser->list, canvas, index, row, chooser->now_ms);
         draw_mark(chooser, canvas, row, index);
@@ -581,9 +593,8 @@ static void draw_line(const PlugChooser *chooser, Canvas *canvas)
 {
     const Theme *theme = chooser->config.theme;
     Rect line = plug_chooser_layout(chooser).line;
-    int pad = theme->metrics.padding;
-    canvas_fill_rect(canvas, (Rect){line.x - pad, line.y, line.width + 2 * pad, 1},
-                     theme->colors.divider);
+    Rect list = chooser->list_area;
+    canvas_fill_rect(canvas, (Rect){list.x, line.y, list.width, 1}, theme->colors.divider);
     PlugLine scratch;
     const char *text = plug_chooser_line(chooser, &scratch);
     int height = small_line(theme);

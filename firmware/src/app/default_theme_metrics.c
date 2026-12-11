@@ -2,6 +2,7 @@
 
 #include "fonts/fonts.h"
 #include "hal/display.h"
+#include "ui/icons.h"
 
 enum {
     HEADER_HEIGHT = BOARD_COMPACT_DISPLAY ? 22 : 30,
@@ -10,7 +11,9 @@ enum {
     DEFAULT_ROW_HEIGHT = BOARD_COMPACT_DISPLAY ? 24 : 32,
     DEFAULT_PADDING = BOARD_COMPACT_DISPLAY ? 8 : 12,
     DEFAULT_DETAIL_GAP = BOARD_COMPACT_DISPLAY ? 6 : 10,
-    STATUS_ICON_SIZE = BOARD_COMPACT_DISPLAY ? 10 : 14
+    STATUS_ICON_SIZE = ICON_SMALL_GRID,
+    NARROW_PORTRAIT_WIDTH = 170,
+    NARROW_PORTRAIT_PADDING = 4
 };
 
 #define MEDIUM_TITLE (BOARD_COMPACT_DISPLAY ? &FONT_INTER_SEMIBOLD_18 : &FONT_INTER_SEMIBOLD_22)
@@ -137,7 +140,9 @@ static const ThemeTextSize TEXT_SIZES[TEXT_SIZE_COUNT] = {
 #if BOARD_COMPACT_DISPLAY
     {&FONT_INTER_REGULAR_16, &FONT_INTER_REGULAR_16, 21},
     {MEDIUM_TITLE, MEDIUM_BODY, DEFAULT_ROW_HEIGHT},
-    {&FONT_INTER_SEMIBOLD_22, &FONT_INTER_REGULAR_22, 28},
+    {BOARD_DISPLAY_HEIGHT <= NARROW_PORTRAIT_WIDTH ? &FONT_INTER_REGULAR_22
+                                                   : &FONT_INTER_SEMIBOLD_22,
+     &FONT_INTER_REGULAR_22, 28},
 #else
     {&FONT_INTER_SEMIBOLD_18, &FONT_INTER_REGULAR_18, 24},
     {MEDIUM_TITLE, MEDIUM_BODY, DEFAULT_ROW_HEIGHT},
@@ -160,6 +165,9 @@ void default_theme_set_orientation(Theme *theme, Orientation orientation)
     ThemeMetrics *metrics = &theme->metrics;
     metrics->screen_width = portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
     metrics->screen_height = portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
+    bool narrow = BOARD_DISPLAY_HEIGHT <= NARROW_PORTRAIT_WIDTH && portrait;
+    metrics->padding = narrow ? NARROW_PORTRAIT_PADDING : DEFAULT_PADDING;
+    metrics->scrollbar_inset = narrow ? 1 : 2;
     metrics->header_height = theme->status_bar_compact ? COMPACT_HEADER_HEIGHT : HEADER_HEIGHT;
     metrics->header_inset = portrait ? metrics->padding : LANDSCAPE_HEADER_INSET;
 }

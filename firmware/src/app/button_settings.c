@@ -4,6 +4,7 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "hal/display.h"
 
 static const StringId SHOWN_ACTIONS[BUTTON_ACTION_COUNT] = {
     STR_BUTTON_DEFAULT,
@@ -127,7 +128,13 @@ static const char *value(const void *context)
     }
     static char shown[BUTTON_VALUE_BYTES];
     StringBuilder text = string_builder_make(shown, sizeof shown);
-    i18n_format_text(&text, STR_BUTTON_CUSTOM_VALUE, i18n_text(action_labels(entry)[action]));
+    const char *label = i18n_text(action_labels(entry)[action]);
+    if (HAL_DISPLAY_SHORT_SIDE <= 170 && theme_is_portrait(entry->owner->config.theme)) {
+        string_builder_append(&text, label);
+        string_builder_append_char(&text, '*');
+    } else {
+        i18n_format_text(&text, STR_BUTTON_CUSTOM_VALUE, label);
+    }
     return shown;
 }
 

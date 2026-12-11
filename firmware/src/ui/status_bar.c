@@ -8,7 +8,6 @@
 #include "ui/label.h"
 
 enum {
-    FRAME = 1,
     COMPACT_BATTERY_TEXT_WIDTH = 47,
     BORDER_DIVISOR = 8,
     FILL_GAP = 1,
@@ -66,7 +65,7 @@ static Rect inset(Rect area, int amount)
 
 Rect status_bar_battery_body(const Theme *theme)
 {
-    int height = theme->status_bar_compact ? 20 : theme->metrics.status_icon_size + 2 * FRAME;
+    int height = status_bar_battery_height(theme);
     int width = theme->status_bar_compact ? 68 : height * BODY_EIGHTHS / EIGHTHS;
     int right = theme->metrics.screen_width - theme->metrics.padding - nub_width(height);
     return (Rect){right - width, band_top(theme, height), width, height};
