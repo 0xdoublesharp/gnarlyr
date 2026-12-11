@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app/debug_loop.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "card_files.h"
@@ -506,10 +507,43 @@ static void failed_settle_keeps_work_pending(void)
     }
 }
 
+#ifdef ECHO_DEBUG_LOOP
+static DebugScriptRun script;
+static bool started;
+
+DebugScriptRun *debug_runner_script(void)
+{
+    return &script;
+}
+
+void debug_runner_begin(void)
+{
+    started = script.state == DEBUG_SCRIPT_PENDING && script.op_count != 0;
+}
+
+bool hal_system_restart_pending(void)
+{
+    return false;
+}
+
+static void staged_script_is_compiled_before_it_starts(void)
+{
+    static const char TEXT[] = "build any\nwait 100\n";
+    memcpy(script.text, TEXT, sizeof TEXT);
+    TRIAL_BOOT_MODULE_ENTRY.load_script(sizeof TEXT - 1);
+    CHECK(started);
+    CHECK_EQUAL(DEBUG_SCRIPT_PENDING, script.state);
+    CHECK(script.op_count != 0);
+}
+#endif
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(boot_retries_a_transient_storage_failure),
+#ifdef ECHO_DEBUG_LOOP
+        TEST_CASE(staged_script_is_compiled_before_it_starts),
+#endif
         TEST_CASE(rollback_retries_a_transient_storage_failure),
         TEST_CASE(rollback_waits_for_a_battery_that_can_take_the_copy),
         TEST_CASE(promotion_retries_a_transient_storage_failure),

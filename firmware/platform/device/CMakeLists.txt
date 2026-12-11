@@ -313,15 +313,6 @@ set(ECHO_OVERLAY_IMPORTS
     board_wait_for_key
     board_wait_for_power_hold
     board_wall_time_set
-    usb_activity_start
-    usb_activity_follow
-    usb_activity_now
-    usb_activity_quiet
-    usb_activity_written_kib
-    usb_fallback_start
-    usb_fallback_enumerated
-    usb_fallback_due
-    usb_forced_connected
     emmc_read
     emmc_start
     emmc_volume_read
@@ -558,6 +549,7 @@ if(NOT ECHO_RELEASE)
 endif()
 target_link_options(echo_device PRIVATE
     -Os -flto -flto-partition=one
+    $<$<NOT:$<BOOL:${ECHO_RELEASE}>>:-Oz;-fipa-pta>
     ${ECHO_OVERLAY_IMPORT_OPTIONS}
     -T${ECHO_DEVICE_LINKER_SCRIPT}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_device.map
@@ -637,14 +629,12 @@ if(NOT ECHO_RELEASE)
         board/debug_report_reads.c
         logic/rtc_registers.c
         ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_runner_begin.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script.c
+        ${PROJECT_SOURCE_DIR}/src/core/key_script.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c)
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
         ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_runner_begin.c
         ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
@@ -653,7 +643,6 @@ if(NOT ECHO_RELEASE)
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
         ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
@@ -686,6 +675,7 @@ if(NOT ECHO_RELEASE)
         target_sources(echo_usb_overlay PRIVATE board/usb_screen_capture.c)
     endif()
 endif()
+target_sources(echo_usb_overlay PRIVATE logic/fat_list.c logic/exfat_list.c logic/fat_utf8.c)
 set_target_properties(echo_usb_overlay PROPERTIES
     SUFFIX .elf
     LINK_DEPENDS "${ECHO_USB_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:echo_device>"

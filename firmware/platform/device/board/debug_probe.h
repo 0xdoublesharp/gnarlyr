@@ -62,7 +62,7 @@ void board_debug_usb_ended(void);
 const DebugReportAudio *board_debug_audio(void);
 void board_debug_power_off(void);
 void debug_report_write(const UsbShared *shared, uint32_t reason);
-bool debug_script_take(void);
+bool debug_script_take(UsbShared *shared);
 void debug_restart_after_install(FatVolume *volume, const UsbShared *shared);
 
 static inline bool board_debug_script_active(void)
@@ -150,8 +150,9 @@ static inline void board_debug_listen_stopped(void)
     usb_session_reconnect_stopped();
 }
 
-static inline bool debug_script_take(void)
+static inline bool debug_script_take(UsbShared *shared)
 {
+    (void)shared;
     return false;
 }
 

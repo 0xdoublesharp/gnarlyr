@@ -66,6 +66,10 @@ typedef struct UsbShared {
     uint8_t usb_page;
     bool clock_chip_pending;
     bool clock_offset_pending;
+#ifdef ECHO_DEBUG_LOOP
+    bool script_pending;
+    uint32_t script_bytes;
+#endif
     bool dac_test;
     bool ejected_by_player;
     int16_t clock_offset;

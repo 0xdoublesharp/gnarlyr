@@ -360,6 +360,13 @@ else()
         platform/device/board/profiler_prepare.c
         platform/device/logic/pc_profile_control.c
     )
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_trial
+        src/app/debug_runner_begin.c
+        src/core/debug_script.c
+        src/core/debug_script_parse.c
+        src/core/debug_span.c
+        src/core/key_script.c
+    )
     list(APPEND ECHO_SCREEN_MODULE_SOURCES_effects
         src/app/modules/debug_module.c
         src/app/debug_requests.c

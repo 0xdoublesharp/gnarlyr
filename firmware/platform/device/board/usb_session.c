@@ -917,7 +917,7 @@ CORE_SEAM bool usb_storage_session(UsbShared *state)
         update_after_usb(shared);
     }
     usb_session_close_trial(end);
-    bool script_taken = end == USB_SESSION_EJECTED && debug_script_take();
+    bool script_taken = end == USB_SESSION_EJECTED && debug_script_take(shared);
     bool changed = usb_session_storage_changed();
     shared->trial.settle |= changed ? USB_SETTLE_ASKED : 0;
     return changed || script_taken;
