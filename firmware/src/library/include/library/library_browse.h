@@ -69,6 +69,7 @@ bool browse_genre_list_item(const Library *library, BrowseQuery query, uint32_t 
                             BrowseItem *item, void (*service)(void));
 uint32_t browse_count(const Library *library, BrowseQuery query);
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item);
+bool browse_track_links(const Library *library, BrowseQuery query, LibraryGroup *links);
 bool browse_find_track(const Library *library, BrowseQuery query, uint16_t track,
                        uint32_t *position);
 bool browse_child(BrowseQuery parent, BrowseItem item, BrowseQuery *child);

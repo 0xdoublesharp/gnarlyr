@@ -6,6 +6,7 @@ add_library(echo_library STATIC
     favorites.c
     favorites_decode.c
     library.c
+    library_open.c
     library_browse.c
     library_browse_text.c
     library_content.c

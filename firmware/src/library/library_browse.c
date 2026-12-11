@@ -399,13 +399,18 @@ static bool folder_item(const Library *library, uint32_t subject, uint32_t posit
     return linked_item(library, folder.first_link + position, kind, item);
 }
 
-CORE_COLD static bool find_playlist_track(const Library *library, uint16_t subject, uint16_t target,
-                                          uint32_t *position)
+CORE_COLD bool browse_track_links(const Library *library, BrowseQuery query, LibraryGroup *links)
 {
-    LibraryGroup group;
-    return library_read_group(library, LIBRARY_PLAYLISTS, subject, &group) &&
-           scan_links(library, group.first_link, group.link_count, LIBRARY_NONE, true, target,
-                      position);
+    if (query.kind == BROWSE_PLAYLIST_TRACKS) {
+        return library_read_group(library, LIBRARY_PLAYLISTS, query.subject, links);
+    }
+    LibraryFolder folder;
+    if (query.kind != BROWSE_FOLDER || !library_read_folder(library, query.subject, &folder)) {
+        return false;
+    }
+    links->first_link = folder.first_link + folder.subfolder_count;
+    links->link_count = folder.track_count;
+    return true;
 }
 
 CORE_COLD static bool find_tree_owner(const Library *library, uint16_t target, uint16_t *owner,
@@ -476,13 +481,13 @@ CORE_COLD static bool find_tree_track(const Library *library, uint16_t root, uin
 CORE_COLD bool browse_find_track(const Library *library, BrowseQuery query, uint16_t track,
                                  uint32_t *position)
 {
-    if (query.kind == BROWSE_PLAYLIST_TRACKS) {
-        return find_playlist_track(library, query.subject, track, position);
-    }
     if (query.kind == BROWSE_FOLDER_TREE) {
         return find_tree_track(library, query.subject, track, position);
     }
-    return false;
+    LibraryGroup links;
+    return browse_track_links(library, query, &links) &&
+           scan_links(library, links.first_link, links.link_count, LIBRARY_NONE, true, track,
+                      position);
 }
 
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item)

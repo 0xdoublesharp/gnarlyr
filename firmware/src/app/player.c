@@ -359,8 +359,13 @@ bool player_play_from(Player *player, PlayerListStart start)
                           .anchor_track = item.index,
                           .shuffle = in_order ? SHUFFLE_OFF : player->shuffle,
                           .seed = start.seed};
-    if (!play_queue_build(&player->queue, player->library, plan) ||
-        !(start.exact_position ? start_track(player, start.position_ms, false)
+    if (!play_queue_build(&player->queue, player->library, plan)) {
+        return false;
+    }
+    if (plan.shuffle == SHUFFLE_OFF && start.source.kind == BROWSE_PLAYLIST_TRACKS) {
+        player->queue.cursor.position = (uint16_t)start.position;
+    }
+    if (!(start.exact_position ? start_track(player, start.position_ms, false)
                                : player_start_playable(player, start.position_ms, 1,
                                                        player->repeat == REPEAT_ALL))) {
         return false;

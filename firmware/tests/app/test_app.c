@@ -34,6 +34,7 @@
 #include "library/covers.h"
 #include "library/playlist_reader.h"
 #include "library_rescan.h"
+#include "library_store.h"
 #include "music_check.h"
 #include "music_record.h"
 #include "path_file.h"
@@ -5954,7 +5955,8 @@ static void each_big_file_is_made_in_its_own_step_after_the_screen_is_lit(void)
     CHECK_EQUAL(3, fake_hal_reserve_count());
     CHECK(app_preparing());
     step();
-    CHECK_EQUAL(card_files_count() + 1, fake_hal_reserve_count());
+    CHECK_EQUAL(card_files_count() + 2, fake_hal_reserve_count());
+    CHECK_EQUAL(HIDDEN_TRACKS_FILE_BYTES, fake_hal_reserved_size(HIDDEN_TRACKS_PATH));
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
 }
 
