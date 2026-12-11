@@ -163,6 +163,7 @@
           "storage": "4 GB or 8 GB eMMC",
           "volumeLabel": "Gnarlyr",
           "stockVolumeLabel": "ECHO",
+          "stockReturnRoute": "install.html#return-to-stock",
           "updateFiles": ["ECHOECHO.img", "GNARLYR.IMG", "GNRECHO.IMG"],
           "primaryAsset": "ECHOECHO.img",
           "stockInstallFile": "ECHOECHO.img",
@@ -188,7 +189,7 @@
             "prerelease": null
           },
           "upcoming": {
-            "targetVersion": "1.1.0-alpha.1",
+            "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
             "summary": "Build from source now. Downloads appear here when published."
@@ -203,6 +204,7 @@
           "storage": "512 MB SD NAND",
           "volumeLabel": "GNR MINI512",
           "stockVolumeLabel": "ECHO MINI",
+          "stockReturnRoute": "recovery.html#echo-mini-512",
           "updateFiles": ["GNRM512.IMG", "GNRECHOMINI-512.IMG", "GNRECHOMINI.IMG"],
           "primaryAsset": "GNRM512.IMG",
           "stockInstallFile": "MINIV898.IMG",
@@ -221,7 +223,7 @@
             "prerelease": null
           },
           "upcoming": {
-            "targetVersion": "1.1.0-alpha.1",
+            "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
             "summary": "Build from source now. Downloads appear here when published."
@@ -236,6 +238,7 @@
           "storage": "8 GB eMMC",
           "volumeLabel": "GNR MINI8G",
           "stockVolumeLabel": "ECHO MINI",
+          "stockReturnRoute": "recovery.html#echo-mini-8gb",
           "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
           "primaryAsset": "GNRM8GB.IMG",
           "stockInstallFile": null,
@@ -251,7 +254,7 @@
             "prerelease": null
           },
           "upcoming": {
-            "targetVersion": "1.1.0-alpha.1",
+            "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
             "summary": "Build from source now. Downloads appear here when published."
@@ -266,6 +269,7 @@
           "storage": "Internal eMMC",
           "volumeLabel": "GNR NEO",
           "stockVolumeLabel": "DAP Sys",
+          "stockReturnRoute": "install.html#fosi-neo-return-to-stock",
           "updateFiles": ["GNRNEO.IMG"],
           "primaryAsset": "GNRNEO.IMG",
           "stockInstallFile": "DP3_V898.IMG",
@@ -282,7 +286,7 @@
             "prerelease": null
           },
           "upcoming": {
-            "targetVersion": "1.1.0-alpha.1",
+            "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
             "summary": "Build from source now. Downloads appear here when published."
@@ -395,13 +399,9 @@
      * Per-Player Release & Version Resolution Engine
      * ========================================================================= */
     const VERSION_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
-    const CHANNEL_LABELS = {
-      stable: 'Stable',
-      rc: 'Release Candidate',
-      beta: 'Beta',
-      alpha: 'Early Preview',
-      preview: 'Preview',
-    };
+    function releaseChannelLabel(channel) {
+      return channel === 'stable' ? 'Stable' : 'Preview';
+    }
 
     function compareNumericStrings(a, b) {
       const strA = String(a).replace(/^0+(?=\d)/, '');
@@ -441,7 +441,7 @@
         prereleaseParts,
         buildMetadata,
         channel,
-        channelLabel: CHANNEL_LABELS[channel] || 'Preview',
+        channelLabel: releaseChannelLabel(channel),
       };
     }
 
@@ -512,7 +512,7 @@
         version: parsed.version,
         parsed,
         channel,
-        channelLabel: entry.label || CHANNEL_LABELS[channel] || parsed.channelLabel,
+        channelLabel: releaseChannelLabel(channel),
         prerelease: channel !== 'stable',
         publishedAt: entry.publishedAt || null,
         releaseUrl: `${base}/tag/${encodedTag}`,
@@ -759,7 +759,7 @@
           parsed,
           isTrueStable,
           channel,
-          channelLabel: CHANNEL_LABELS[channel] || parsed.channelLabel,
+          channelLabel: releaseChannelLabel(channel),
           publishedAt: typeof rel.published_at === 'string' ? rel.published_at : null,
           releaseUrl,
           assets,
@@ -896,7 +896,7 @@
     }
 
     function formatReleaseLabel(release) {
-      return `${release.tag} ${release.channel === 'stable' ? 'Stable' : 'Preview'}`;
+      return `${release.tag} ${releaseChannelLabel(release.channel)}`;
     }
 
     function renderReleaseBadgeRow(container, info) {
@@ -1941,6 +1941,7 @@
     const onFunnelPage = location.protocol === 'file:' ? isFunnelPage(pathParts.at(-1))
       : scopedRoute || (!routePage && !routeRest.length && isFunnelPage(routeSlug));
 
+    let funnelTrigger;
     let funnelBadge;
     let funnelCurrent;
     let funnelAllLink;
@@ -1953,12 +1954,9 @@
         class: 'player-funnel player-menu',
         'data-player-switcher': 'auto',
       });
-      const trigger = createEl('summary', {
-        class: 'player-funnel-trigger',
-        'aria-label': 'Choose your player',
-      });
+      funnelTrigger = createEl('summary', { class: 'player-funnel-trigger' });
       funnelCurrent = createEl('span', { class: 'player-funnel-current' }, PLAYER_MAP.get(DEFAULT_PLAYER)?.shortName || 'Player');
-      trigger.append(createEl('span', { class: 'player-funnel-dot', 'aria-hidden': 'true' }), funnelCurrent);
+      funnelTrigger.append(createEl('span', { class: 'player-funnel-dot', 'aria-hidden': 'true' }), funnelCurrent);
 
       const panel = createEl('div', { class: 'player-funnel-menu' });
       const head = createEl('div', { class: 'player-funnel-head' });
@@ -1971,7 +1969,7 @@
         href: /^https?:$/i.test(location.protocol || '') ? '/players.html' : 'players.html',
       }, 'All players →');
       panel.append(head, list, funnelAllLink);
-      menu.append(trigger, panel);
+      menu.append(funnelTrigger, panel);
 
       const brand = typeof header.querySelector === 'function' ? header.querySelector('.brand') : null;
       if (brand && typeof brand.after === 'function') brand.after(menu);
@@ -1988,7 +1986,7 @@
       menu.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && menu.open) {
           menu.open = false;
-          trigger.focus();
+          funnelTrigger.focus();
         }
       });
 
@@ -2202,11 +2200,14 @@
         if (funnelCurrent) {
           const label = profile.shortName || profile.name;
           if (funnelCurrent.textContent !== label) funnelCurrent.textContent = label;
+          funnelTrigger.setAttribute('aria-label', `Choose your player: ${profile.name}`);
         }
         updateFunnelBadge();
         for (const link of playerRouteLinks) {
           const routeKey = link.dataset.playerRoute;
-          let href = routeKey === 'stock-return' ? profile.stockReturnRoute : profile.routes?.[routeKey];
+          let href = routeKey === 'stock-return'
+            ? TARGET_MAP.get(activeTarget)?.stockReturnRoute || profile.stockReturnRoute
+            : profile.routes?.[routeKey];
           if ((routeKey === 'install' || routeKey === 'recovery') && activeTarget) {
             href = `${routeKey}.html#${activeTarget}`;
           }
@@ -2322,6 +2323,7 @@
     }
 
     document.querySelectorAll('[data-player-switcher]').forEach((switcher) => {
+      const isDropdown = switcher === playerFunnel;
       const controls = [...switcher.querySelectorAll('[data-player-choice]')];
       controls.forEach((control, index) => {
         control.addEventListener('click', (event) => {
@@ -2332,14 +2334,16 @@
             event.preventDefault();
           }
           const isHome = document.body?.classList.contains('home');
-          const changesRoute = switcher === playerFunnel && scopedRoute && routeSlug !== PLAYER_MAP.get(choice).slug;
-          if (switcher === playerFunnel && playerFunnel.open) playerFunnel.open = false;
+          const changesRoute = isDropdown && scopedRoute && routeSlug !== PLAYER_MAP.get(choice).slug;
+          const closesDropdown = isDropdown && playerFunnel.open;
+          if (closesDropdown) playerFunnel.open = false;
           applyPlayer(choice, {
             target: control.dataset.playerTarget || undefined,
             persist: true,
             updateUrl: !changesRoute && !isHome && !switcher.hasAttribute('data-player-no-url'),
             navigate: changesRoute,
           });
+          if (closesDropdown && !changesRoute) funnelTrigger.focus();
         });
         control.addEventListener('keydown', (event) => {
           let next = -1;
@@ -2350,7 +2354,7 @@
           if (next >= 0) {
             event.preventDefault();
             controls[next].focus();
-            controls[next].click();
+            if (!isDropdown) controls[next].click();
           }
         });
       });

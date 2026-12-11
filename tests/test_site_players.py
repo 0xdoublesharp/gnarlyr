@@ -75,6 +75,14 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         self.assertEqual(set(targets), {"echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"})
         self.assertEqual({target["upcoming"]["summary"] for target in targets.values()},
                          {"Build from source now. Downloads appear here when published."})
+        self.assertEqual({target["upcoming"]["targetVersion"] for target in targets.values()}, {"1.1.0-alpha"})
+        self.assertEqual({target["upcoming"]["label"] for target in targets.values()}, {"Early Preview"})
+        self.assertEqual({target_id: target["stockReturnRoute"] for target_id, target in targets.items()}, {
+            "echo": "install.html#return-to-stock",
+            "echo-mini-512": "recovery.html#echo-mini-512",
+            "echo-mini-8gb": "recovery.html#echo-mini-8gb",
+            "fosi-neo": "install.html#fosi-neo-return-to-stock",
+        })
         self.assertEqual({player_id: entry["stockReturnRoute"] for player_id, entry in config_players.items()}, {
             "echo": "install.html#return-to-stock",
             "echo-mini": "install.html#echo-mini-512",
@@ -190,14 +198,17 @@ class FosiDapNeoSiteTests(unittest.TestCase):
             ("dp3_v155.img", "0x9e13acbe", "4713a2eb4b523d49ad003ac2df159c1c596339aef1a9a060e6ea6bbbf18e1332"),
             ("dp3_v137.img", "0x5cda4157", "fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef"),
         )
-        for page_name, html in (("hardware.html", hardware), ("recovery.html", recovery)):
-            with self.subTest(page=page_name):
-                self.assertIn("https://support.fosiaudio.com/products/dapneo", html)
-                self.assertIn("13,631,492", html)
-                for filename, crc, sha in stock_images:
-                    self.assertIn(filename, html)
-                    self.assertIn(crc, html)
-                    self.assertIn(sha, html)
+        self.assertIn('href="recovery.html#fosi-neo-verified-images"', hardware)
+        self.assertIn("https://support.fosiaudio.com/products/dapneo", recovery)
+        self.assertIn('id="fosi-neo-verified-images"', recovery)
+        for filename, crc, sha in stock_images:
+            with self.subTest(filename=filename):
+                self.assertRegex(recovery, rf"<tr><th[^>]*><code>{re.escape(filename)}</code></th>"
+                                           rf"<td>13,631,492 bytes</td><td><code>{crc}</code></td>"
+                                           rf"<td><code>{sha}</code></td></tr>")
+                for checksum in (crc, sha):
+                    self.assertEqual(recovery.count(checksum), 1)
+                    self.assertEqual(hardware.count(checksum), 0, checksum)
 
         for detail in (
             "0x03050000",

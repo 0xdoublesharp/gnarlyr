@@ -31,8 +31,7 @@
   const allPlayers = [...names.keys()];
   const rows = [...table.querySelectorAll('tbody tr')].filter(row => row.querySelector('[data-score]')).map(row => ({
     group: row.parentElement.dataset.group,
-    cells: new Map([...row.querySelectorAll('[data-score]')].filter(cell => cell.dataset.score !== 'unknown')
-      .map(cell => [cell.dataset.player, cell])),
+    cells: new Map([...row.querySelectorAll('[data-score]')].map(cell => [cell.dataset.player, cell])),
   }));
   let selected = new Set(groups[defaultPreset]);
   const devices = {
@@ -41,14 +40,14 @@
       heading: 'ECHO MINI', slug: 'echo-mini', preset: 'mini',
       codecs: {
         dsd: 'Uncompressed DSF/DFF. DSD64 plays as 88.2 kHz PCM on the dual CS43131 DACs.',
-        'usb-dac': 'USB audio uses PCM and software EQ. DSD64 input converts to 88.2 kHz PCM.',
+        'usb-dac': 'UAC2 accepts stereo PCM up to 192 kHz at 32 bits. UAC1 accepts 16- or 24-bit PCM at 44.1 or 48 kHz.',
       },
       specs: {
         price: ['$64.90 · 8 GB', 'The price is for the 8 GB eMMC model. A 512 MB model with SD NAND is also available.'],
         install: ['USB copy (512 MB)', 'On the 512 MB model, use MINIV898.IMG for a first install from FiiO firmware and GNRM512.IMG to update Gnarlyr. The 8 GB model uses GNRM8GB.IMG for updates.', 'install.html#echo-mini-512', 'ECHO MINI install guide'],
         restore: ['Stock reinstall · FiiO support', 'Use FiiO’s stock firmware for your storage variant. Contact FiiO support if the player will not start.', 'recovery.html#echo-mini-512', 'ECHO MINI recovery guide', 3],
         battery: ['Time left · charge and play', 'Check the estimated time left and choose Charge & play to listen while the ECHO MINI charges over USB.', 'docs.html#power', 'ECHO MINI power settings'],
-        'usb-dac': ['UAC2 PCM · DSD64 to PCM · software EQ', 'The ECHO MINI uses software EQ for USB PCM and converts DSD64 input to 88.2 kHz PCM.', 'docs.html#usb-dac-audio', 'ECHO MINI USB audio guide', 4],
+        'usb-dac': ['UAC2 up to 192 kHz/32-bit PCM · UAC1 fallback', 'USB DAC mode uses software EQ for stereo PCM. UAC1 supports 16- or 24-bit PCM at 44.1 or 48 kHz.', 'docs.html#usb-dac-audio', 'ECHO MINI USB audio guide', '3'],
         headphones: ['4 profiles · crossfeed · 3 gain levels · 5 DAC filters · safe start volume', 'Dual CS43131 DACs serve the single-ended and balanced headphone jacks.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],
         controls: ['8 tap/hold mappings · skip while locked · jumps & preview seek', 'The five front buttons and Power key provide playback shortcuts and configurable tap and hold actions.', 'docs.html', 'ECHO MINI player guide', 4],
         jacks: ['3.5 mm single-ended · 4.4 mm balanced', 'The ECHO MINI has both wired headphone outputs.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],
@@ -59,14 +58,16 @@
       codecs: {
         dsd: 'Uncompressed DSF/DFF. DSD64 can use DoP64 through the 3.5 mm output when audio processing is bypassed.',
         'usb-dac': 'USB DAC mode uses the single CS43198 DAC and the 3.5 mm single-ended output.',
+        bluetooth: 'Hardware SBC · firmware pending',
       },
       specs: {
         price: ['$79.99 · 16 GB card', 'The reference price includes a 16 GB microSD card.'],
-        install: ['USB copy', 'Copy DP3_V898.IMG to DAP Sys for a first install from stock firmware. Use GNRNEO.IMG to update Gnarlyr.', 'install.html#fosi-neo', 'DAP Neo install guide'],
+        install: ['Preview update · USB copy', 'Use GNRNEO.IMG to update an existing Gnarlyr preview. A first install from stock firmware is unverified.', 'install.html#fosi-neo', 'DAP Neo install guide'],
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
         battery: ['Time left · 80% charge target · USB-powered listening', 'Battery care targets 80%. Choose Charge to 100% this time for a full charge, or Run from USB power to listen without regular charging.', 'docs.html#power', 'DAP Neo power settings'],
         headphones: ['4 profiles · crossfeed · single-ended gain · 5 DAC filters · safe start volume', 'The single CS43198 DAC serves the 3.5 mm headphone output.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 4],
         controls: ['Rotary wheel + Center · Vol± skip while locked · inline remotes · jumps & preview seek', 'Use the front rotary wheel and Center, side volume keys, and Power. The body has no dedicated Menu or Back buttons.', 'docs.html', 'DAP Neo player guide', 4],
+        bluetooth: ['Hardware SBC · firmware pending', 'The DAP Neo has SBC Bluetooth hardware. Gnarlyr has yet to enable its Bluetooth pin routing.', 'hardware.html#fosi-neo-hardware', 'DAP Neo hardware', 'unknown'],
         jacks: ['3.5 mm single-ended only', 'The single CS43198 DAC feeds the 3.5 mm headphone jack.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 2],
       },
     },
@@ -114,8 +115,9 @@
         cell.dataset.score = String(points);
         const badge = document.createElement('span');
         badge.className = 'comparison-score';
-        badge.setAttribute('aria-label', `${points} out of 4`);
-        badge.textContent = String(points);
+        const unknown = points === 'unknown';
+        badge.setAttribute('aria-label', unknown ? 'Support not established' : `${points} out of 4`);
+        badge.textContent = unknown ? '?' : String(points);
         summary.append(badge);
       }
       const feature = document.createElement('span');
@@ -234,7 +236,10 @@
       }
     }
 
-    const shared = rows.filter(row => players.every(player => row.cells.has(player)));
+    const shared = rows.filter(row => players.every(player => {
+      const score = row.cells.get(player)?.dataset.score;
+      return score !== undefined && score !== 'unknown';
+    }));
     const weights = shared.map(row => row.group === prioritySelect.value ? 3 : 1);
     const possible = weights.reduce((total, weight) => total + 4 * weight, 0);
     const results = players.map(player => {

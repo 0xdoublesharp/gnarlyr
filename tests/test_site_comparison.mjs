@@ -241,12 +241,16 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
     body.append(element('tr', {}, [price]));
     for (const [key, label, score] of [
       ['battery', '80% charge target', undefined],
+      ['install', 'Guided Companion install · manual USB', undefined],
+      ['bluetooth', 'SBC output', '2'],
       ['usb-dac', 'DoP64 · hardware EQ', '4'],
       ['restore', 'USB restore', '4'],
     ]) {
       const cell = element('td', { 'data-player': 'gnarlyr', 'data-gnarlyr-spec': key, ...(score && { 'data-score': score }) },
         [element('span'), element('details', {}, [element('summary', {}, [label])])]);
-      body.append(element('tr', {}, [cell]));
+      const peers = key === 'bluetooth' ? players.filter(({ id }) => id !== 'gnarlyr').map(({ id }) =>
+        element('td', { 'data-player': id, 'data-score': '2' })) : [];
+      body.append(element('tr', {}, [cell, ...peers]));
     }
     const dsd = root.querySelector('#codecs td[data-player="gnarlyr"]');
     dsd.dataset['gnarlyr-format'] = 'dsd';
@@ -519,6 +523,16 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   assert.deepEqual(view.visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
   assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target.*USB-powered listening/);
   assert.match(view.query('[data-gnarlyr-spec="restore"] summary').textContent, /Stock DP3_V162\.IMG copy/);
+  const install = view.query('[data-gnarlyr-spec="install"]');
+  assert.match(install.querySelector('summary').textContent, /Preview update/);
+  assert.match(install.querySelector('p').textContent, /GNRNEO\.IMG.*first install from stock firmware is unverified/i);
+  const bluetooth = view.query('[data-gnarlyr-spec="bluetooth"]');
+  assert.equal(bluetooth.dataset.score, 'unknown');
+  assert.match(bluetooth.querySelector('summary').textContent, /Hardware SBC · firmware pending/);
+  assert.match(bluetooth.querySelector('p').textContent, /pin routing/);
+  assert.equal(bluetooth.querySelector('.comparison-score').getAttribute('aria-label'), 'Support not established');
+  const scoreSummary = view.query('.comparison-score-summary');
+  assert.match(scoreSummary.textContent, /^2 of /);
   assert.match(price.querySelector('details summary').textContent, /\$79.99 · 16 GB card/);
   assert.equal(retailer.getAttribute('href'), 'https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20');
   assert.equal(retailer.getAttribute('aria-label'), 'Buy on Amazon (Fosi Audio DAP Neo)');
@@ -536,14 +550,20 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   assert.match(price.querySelector('details summary').textContent, /\$64.90 · 8 GB/);
   assert.equal(view.value('comparison-players'), 'mini');
   assert.doesNotMatch(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80%|USB-powered/);
-  assert.match(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /DSD64 to PCM · software EQ/);
-  assert.doesNotMatch(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /DoP64|hardware EQ/);
+  const miniUsbDac = view.query('[data-gnarlyr-spec="usb-dac"]');
+  assert.equal(miniUsbDac.dataset.score, '3');
+  assert.match(miniUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM · UAC1 fallback/);
+  assert.doesNotMatch(miniUsbDac.querySelector('details').textContent, /DSD64|DoP64|hardware EQ/);
   const miniRestore = view.query('[data-gnarlyr-spec="restore"]');
   assert.equal(miniRestore.dataset.score, '3');
   assert.equal(miniRestore.querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#echo-mini-512');
   view.choose('comparison-gnarlyr-player', 'echo');
   assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target/);
   assert.match(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /hardware EQ/);
+  assert.equal(bluetooth.dataset.score, '2');
+  assert.equal(bluetooth.querySelector('summary').textContent, 'SBC output');
+  view.choose('comparison-players', 'neo');
+  assert.match(scoreSummary.textContent, /^3 of /);
   assert.equal(jacks.dataset.score, '4');
   assert.equal(jacks.querySelector('details summary').textContent, '3.5 mm single-ended · 4.4 mm balanced');
   assert.equal(view.value('comparison-gnarlyr-player'), 'echo');

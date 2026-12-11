@@ -744,7 +744,11 @@ rkdeveloptool rd</span></code></pre>
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-512" aria-labelledby="echo-mini-512-title" tabindex="-1">
   <h2 id="echo-mini-512-title">Recover an ECHO MINI (512 MB)</h2>
-  <p class="intro">Use FiiO’s firmware for the 512 MB model. If it won’t start, contact FiiO support with your storage size.</p>
+  <p class="intro">Use only FiiO’s firmware made for the 512 MB model.</p>
+  <ul class="detail-list">
+    <li id="echo-mini-512-stock-return"><strong>Return to stock firmware.</strong> In Connect to computer mode, delete any <code>GNRM512.IMG</code> and copy FiiO’s 4.0.0 <code>MINIV400.IMG</code> to the top of the <code>GNR MINI512</code> drive. Eject both drives.</li>
+    <li><strong>Won’t start?</strong> Contact FiiO support and say you have the 512 MB model.</li>
+  </ul>
   <div class="route-links">
     <a class="text-link" href="https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154">FiiO firmware for ECHO MINI ↗</a>
     <a class="text-link" href="install.html#echo-mini-512">Installation guide →</a>
@@ -753,7 +757,11 @@ rkdeveloptool rd</span></code></pre>
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-8gb" aria-labelledby="echo-mini-8gb-title" tabindex="-1">
   <h2 id="echo-mini-8gb-title">Recover an ECHO MINI (8 GB)</h2>
-  <p class="intro">Use FiiO’s firmware for the 8 GB model. If it won’t start, contact FiiO support with your storage size.</p>
+  <p class="intro">Use only FiiO’s firmware made for the 8 GB model.</p>
+  <ul class="detail-list">
+    <li id="echo-mini-8gb-stock-return"><strong>Return to stock firmware.</strong> Gnarlyr can’t return the 8 GB model to FiiO firmware by copying a file. Contact FiiO support, or follow <a href="https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md">EchoPod’s Rockusb recovery guide ↗</a>, which may erase internal storage.</li>
+    <li><strong>Won’t start?</strong> Contact FiiO support and say you have the 8 GB model.</li>
+  </ul>
   <div class="route-links">
     <a class="text-link" href="https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154">FiiO firmware for ECHO MINI ↗</a>
     <a class="text-link" href="install.html#echo-mini-8gb">Installation guide →</a>
@@ -762,8 +770,7 @@ rkdeveloptool rd</span></code></pre>
 </section>
 <section class="doc-section wrap model-guide" id="fosi-neo" aria-labelledby="fosi-neo-title" tabindex="-1">
   <h2 id="fosi-neo-title">Recover or restore a Fosi Audio DAP Neo</h2>
-  <p class="intro">Get official firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and check its size and SHA-256 before restoring.</p>
-  <p class="callout"><strong>Do not run <code>rkdeveloptool-echo</code> or the ECHO commands on this page with a DAP Neo.</strong> If it won’t start or show its drive, contact <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a>. Power + Side Vol+ with USB connected enters loader mode.</p>
+    <p class="callout"><strong>Do not run <code>rkdeveloptool-echo</code> or the ECHO commands on this page with a DAP Neo.</strong> If it won’t start or show its drive, contact <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a>. Power + Side Vol+ with USB connected enters loader mode, which only Fosi Audio support tools use.</p>
   <h3 id="fosi-neo-stock-return">Return a working DAP Neo to stock firmware</h3>
   <ol class="sequence">
     <li><strong>Download and verify <code>DP3_V162.IMG</code>.</strong> Get the official firmware from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> and confirm its size (<code>13,631,492</code> bytes) and SHA-256 against the table below.</li>

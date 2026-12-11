@@ -169,6 +169,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "storage": "4 GB or 8 GB eMMC",
       "volumeLabel": "Gnarlyr",
       "stockVolumeLabel": "ECHO",
+      "stockReturnRoute": "install.html#return-to-stock",
       "updateFiles": ["ECHOECHO.img", "GNARLYR.IMG", "GNRECHO.IMG"],
       "primaryAsset": "ECHOECHO.img",
       "stockInstallFile": "ECHOECHO.img",
@@ -194,7 +195,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "prerelease": null
       },
       "upcoming": {
-        "targetVersion": "1.1.0-alpha.1",
+        "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
         "summary": "Build from source now. Downloads appear here when published."
@@ -209,6 +210,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "storage": "512 MB SD NAND",
       "volumeLabel": "GNR MINI512",
       "stockVolumeLabel": "ECHO MINI",
+      "stockReturnRoute": "recovery.html#echo-mini-512",
       "updateFiles": ["GNRM512.IMG", "GNRECHOMINI-512.IMG", "GNRECHOMINI.IMG"],
       "primaryAsset": "GNRM512.IMG",
       "stockInstallFile": "MINIV898.IMG",
@@ -227,7 +229,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "prerelease": null
       },
       "upcoming": {
-        "targetVersion": "1.1.0-alpha.1",
+        "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
         "summary": "Build from source now. Downloads appear here when published."
@@ -242,6 +244,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "storage": "8 GB eMMC",
       "volumeLabel": "GNR MINI8G",
       "stockVolumeLabel": "ECHO MINI",
+      "stockReturnRoute": "recovery.html#echo-mini-8gb",
       "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
       "primaryAsset": "GNRM8GB.IMG",
       "stockInstallFile": null,
@@ -257,7 +260,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "prerelease": null
       },
       "upcoming": {
-        "targetVersion": "1.1.0-alpha.1",
+        "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
         "summary": "Build from source now. Downloads appear here when published."
@@ -272,6 +275,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "storage": "Internal eMMC",
       "volumeLabel": "GNR NEO",
       "stockVolumeLabel": "DAP Sys",
+      "stockReturnRoute": "install.html#fosi-neo-return-to-stock",
       "updateFiles": ["GNRNEO.IMG"],
       "primaryAsset": "GNRNEO.IMG",
       "stockInstallFile": "DP3_V898.IMG",
@@ -288,7 +292,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "prerelease": null
       },
       "upcoming": {
-        "targetVersion": "1.1.0-alpha.1",
+        "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
         "summary": "Build from source now. Downloads appear here when published."

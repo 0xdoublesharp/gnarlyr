@@ -51,7 +51,7 @@
     <button class="player-pill" type="button" data-player-choice="fosi-neo" aria-pressed="false">Fosi Audio DAP Neo</button>
   </div>
 </div>
-<p class="player-summary-release" data-player-view="echo" data-player-release-summary="echo" data-player-funnel-alternate>v1.0.0 (Stable) · Early Preview</p>
+<p class="player-summary-release" data-player-view="echo" data-player-release-summary="echo" data-player-funnel-alternate>v1.0.0 Stable · Early Preview</p>
 <p class="player-summary-release" data-player-view="echo-mini" data-player-release-summary="echo-mini" data-player-funnel-alternate hidden>Early Preview</p>
 <p class="player-summary-release" data-player-view="fosi-neo" data-player-release-summary="fosi-neo" data-player-funnel-alternate hidden>Early Preview</p>
 <p class="hardware-link"><a href="players.html">Compare players</a> · <a href="#shop">Where to buy →</a> Gnarlyr is installed separately.</p></div><div class="doc-layout wrap">
@@ -109,7 +109,7 @@
 <tr>
   <th scope="row">Backlight PWM</th>
   <td data-player-col="echo">25 kHz PWM on <code>GPIO2.4</code></td>
-  <td data-player-col="echo-mini">Board-specific Mini backlight</td>
+  <td data-player-col="echo-mini">10 kHz PWM</td>
   <td data-player-col="fosi-neo">25 kHz PWM0 on <code>GPIO2.7</code></td>
 </tr>
 <tr>
@@ -147,7 +147,7 @@
 <p>Firmware files and setup: <a href="install.html#echo">ECHO</a> · <a href="install.html#echo-mini-512">ECHO MINI</a> · <a href="install.html#fosi-neo">DAP Neo</a> · <a href="comparison.html">Compare firmware</a></p>
 </section>
 <section class="doc-section" id="specs" aria-labelledby="specs-title">
-<h2 id="specs-title">ECHO specifications.
+<h2 id="specs-title">ECHO specifications
 </h2>
 <p class="intro">The Snowsky ECHO (model <code>F4402E</code>) pairs a metal chassis with internal storage, a microSD slot, and two headphone outputs. The ratings below are published by FiiO.
 </p>
@@ -195,7 +195,7 @@
 <tr><th scope="row">Power</th><td>GPIO-switched USB power and charging · no fuel gauge or current sensor · <a href="#charging">charging log</a></td></tr>
 </tbody></table></section>
 <section class="doc-section" id="chips" aria-labelledby="chips-title">
-<h2 id="chips-title">From music file to headphone signal.
+<h2 id="chips-title">From music file to headphone signal
 </h2>
 <p class="intro">Two Cirrus Logic CS43198 DACs, one per channel, feed an external headphone amplifier.
 </p>
@@ -264,9 +264,9 @@
 <p>On macOS, USB DAC playback passed all 12 tested combinations of 16-, 24-, and 32-bit input at 44.1, 48, 96, and 192 kHz. The same checks verified USB file integrity, the real-time clock, and rescanning an unchanged library.</p>
 <p>During light 8 kHz mono WAV playback, the main processor stayed busy 38% of the time.</p>
 </section>
-<section class="doc-section" id="engineering" aria-labelledby="engineering-title"><h2 id="engineering-title">Audio decoding and output</h2><p class="intro">Playing music is a relay: read a file, turn it into samples, keep those samples moving, then turn them into sound. The Rockchip RKNanoD splits that work between two Cortex-M3 cores, two DMA controllers, and dedicated audio math blocks.</p><ol class="install-preview"><li><span>01</span><div><h3>Read and decode.</h3><p>Core 0 runs the menus, storage, and audio processing. Core 1 runs the loaded decoder with the HIFIACC accelerator for FLAC and ALAC prediction.</p></div></li><li><span>02</span><div><h3>Keep a buffer ready.</h3><p>A ring in RAM holds decoded samples. DMAC1 moves them to I2S1 at the audio clock’s pace while the processors prepare more—or sleep.</p></div></li><li><span>03</span><div><h3>Make the signal.</h3><p>I2S1 feeds both CS43198 DACs (up to 192 kHz). They convert samples into analog audio for the external headphone amplifier.</p></div></li></ol><h3>Silicon subsystems and trade-offs</h3><ul class="detail-list"><li><strong>Dual DMA controllers.</strong> The RKNanoD includes two Synopsys AHB DMACs: <strong>DMAC1 (6 channels)</strong> serves Core 0 peripherals (Gnarlyr uses channel 5 in a circular linked list for I2S1 audio and channel 0 for display pushes), and <strong>DMAC2 (2 channels)</strong> feeds Core 1’s audio accelerators. Gnarlyr clears stale audio on restart, refills before restarting DMA, and fades around interrupted playback while keeping compatible gapless transitions continuous.</li><li><strong>Hardware audio accelerators.</strong> Next to Core 1 sit <strong>HIFIACC</strong> (FLAC LPC prediction, ALAC adaptive prediction for orders 3–30 with <code>lpc_quant &lt; 12</code>, and a 64–1,024-point FFT with ~14-bit twiddles) and <strong>MP3ACC</strong> (<strong>SYNTH</strong> polyphase subband synthesis and <strong>Imdct36</strong>). Gnarlyr uses the FLAC LPC block and enables ALAC’s predictor after known-answer self-tests. It intentionally leaves SYNTH unused (it drops MP3 output from libmad’s 24 bits to 16) and skips the FFT (its rounding exceeds our 2-LSB Vorbis tolerance).</li><li><strong>Clock headroom and SRAM wait states.</strong> Rockchip rates the cores up to 250 / 500 MHz on a nominal 1.2 V rail (1.08–1.32 V). Stock’s clock solver pushes up to 205.7 / 480 MHz and enables multicycle SRAM responses at ≥180 MHz system or ≥300 MHz calculation clocks. Gnarlyr uses 96 and 200 MHz PLL profiles and caps both cores at 200 MHz. Light screen-off playback (FLAC, WAV, ALAC, and MP3 up to 48 kHz, no EQ or speed change) runs at 96 MHz. Core 1 normally caps at 100 MHz, steps to 200 MHz for heavier work (FLAC or Vorbis above 96 kHz, M4A above 48 kHz, DSD-to-PCM, heavier APE), and drops to 24–25 MHz when load is light. There is no dynamic voltage scaling.</li><li><strong>Room for more features.</strong> On-chip SRAM is reused for code overlays: scanning, extra screens, and USB never need to reside in memory together. Scanning borrows Core 1’s 384 KiB bank while playback is stopped, and the display stores its own picture in on-panel GRAM.</li></ul></section>
+<section class="doc-section" id="engineering" aria-labelledby="engineering-title"><h2 id="engineering-title">Audio decoding and output</h2><p class="intro">Playing music is a relay: read a file, turn it into samples, keep those samples moving, then turn them into sound. The Rockchip RKNanoD splits that work between two Cortex-M3 cores, two DMA controllers, and dedicated audio math blocks.</p><ol class="install-preview"><li><span>01</span><div><h3>Read and decode</h3><p>Core 0 runs the menus, storage, and audio processing. Core 1 runs the loaded decoder with the HIFIACC accelerator for FLAC and ALAC prediction.</p></div></li><li><span>02</span><div><h3>Keep a buffer ready</h3><p>A ring in RAM holds decoded samples. DMAC1 moves them to I2S1 at the audio clock’s pace while the processors prepare more—or sleep.</p></div></li><li><span>03</span><div><h3>Make the signal</h3><p>I2S1 feeds both CS43198 DACs (up to 192 kHz). They convert samples into analog audio for the external headphone amplifier.</p></div></li></ol><h3>Silicon subsystems and trade-offs</h3><ul class="detail-list"><li><strong>Dual DMA controllers.</strong> The RKNanoD includes two Synopsys AHB DMACs: <strong>DMAC1 (6 channels)</strong> serves Core 0 peripherals (Gnarlyr uses channel 5 in a circular linked list for I2S1 audio and channel 0 for display pushes), and <strong>DMAC2 (2 channels)</strong> feeds Core 1’s audio accelerators. Gnarlyr clears stale audio on restart, refills before restarting DMA, and fades around interrupted playback while keeping compatible gapless transitions continuous.</li><li><strong>Hardware audio accelerators.</strong> Next to Core 1 sit <strong>HIFIACC</strong> (FLAC LPC prediction, ALAC adaptive prediction for orders 3–30 with <code>lpc_quant &lt; 12</code>, and a 64–1,024-point FFT with ~14-bit twiddles) and <strong>MP3ACC</strong> (<strong>SYNTH</strong> polyphase subband synthesis and <strong>Imdct36</strong>). Gnarlyr uses the FLAC LPC block and enables ALAC’s predictor after known-answer self-tests. It intentionally leaves SYNTH unused (it drops MP3 output from libmad’s 24 bits to 16) and skips the FFT (its rounding exceeds our 2-LSB Vorbis tolerance).</li><li><strong>Clock headroom and SRAM wait states.</strong> Rockchip rates the cores up to 250 / 500 MHz on a nominal 1.2 V rail (1.08–1.32 V). Stock’s clock solver pushes up to 205.7 / 480 MHz and enables multicycle SRAM responses at ≥180 MHz system or ≥300 MHz calculation clocks. Gnarlyr uses 96 and 200 MHz PLL profiles and caps both cores at 200 MHz. Light screen-off playback (FLAC, WAV, ALAC, and MP3 up to 48 kHz, no EQ or speed change) runs at 96 MHz. Core 1 normally caps at 100 MHz, steps to 200 MHz for heavier work (FLAC or Vorbis above 96 kHz, M4A above 48 kHz, DSD-to-PCM, heavier APE), and drops to 24–25 MHz when load is light. There is no dynamic voltage scaling.</li><li><strong>Room for more features.</strong> On-chip SRAM is reused for code overlays: scanning, extra screens, and USB never need to reside in memory together. Scanning borrows Core 1’s 384 KiB bank while playback is stopped, and the display stores its own picture in on-panel GRAM.</li></ul></section>
 <section class="doc-section" id="display" aria-labelledby="display-title">
-<h2 id="display-title">Screen, backlight, buttons, and remotes.
+<h2 id="display-title">Screen, backlight, buttons, and remotes
 </h2>
 <p class="intro">The panel keeps its own picture in GRAM. A 10-bit SAR ADC reads the buttons, battery rail, and headset remote.
 </p>
@@ -289,7 +289,7 @@
 </ul>
 </section>
 <section class="doc-section" id="usb" aria-labelledby="usb-title">
-<h2 id="usb-title">USB, power, and Bluetooth.
+<h2 id="usb-title">USB, power, and Bluetooth
 </h2>
 <p class="intro">One USB 2.0 controller carries storage, USB audio, and power. A separate JieLi module handles Bluetooth headphones. How to use each mode: <a href="docs.html#usb">player guide</a>.</p>
 <ul class="detail-list">
@@ -324,7 +324,7 @@
 </section>
 <section class="doc-section" id="usb-speed" aria-labelledby="usb-speed-title"><h2 id="usb-speed-title">USB file transfers</h2><p class="intro">In one side-by-side test on the same ECHO and microSD card, Gnarlyr wrote at 12.81 MB/s and read at 14.90 MB/s. Stock 2.0.0 wrote at 5.95 MB/s and read at 6.90 MB/s.</p><table class="data-table transfer-chart"><caption>Recorded USB throughput · MB/s · higher is faster</caption><thead><tr><th scope="col">Storage / direction</th><th scope="col">Stock 2.0.0</th><th scope="col">Gnarlyr</th></tr></thead><tbody><tr><th scope="row">Internal · write</th><td><span class="transfer-value">8.85</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar stock" style="width:44.25%"></span></span></td><td><span class="transfer-value">9.05</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar gnarlyr" style="width:45.25%"></span></span></td></tr><tr><th scope="row">Internal · read</th><td><span class="transfer-value">10.93</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar stock" style="width:54.65%"></span></span></td><td><span class="transfer-value">16.65</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar gnarlyr" style="width:83.25%"></span></span></td></tr><tr><th scope="row">microSD · write</th><td><span class="transfer-value">5.95</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar stock" style="width:29.75%"></span></span></td><td><span class="transfer-value">12.81</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar gnarlyr" style="width:64.05%"></span></span></td></tr><tr><th scope="row">microSD · read</th><td><span class="transfer-value">6.90</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar stock" style="width:34.50%"></span></span></td><td><span class="transfer-value">14.90</span><span class="transfer-track" aria-hidden="true"><span class="transfer-bar gnarlyr" style="width:74.50%"></span></span></td></tr></tbody></table><p class="transfer-method">Side-by-side runs on the same ECHO and microSD card. Each drive transferred eight 16 MiB files (128 MiB total) with uncached macOS file I/O. Writes include flushing and unmounting; reads include SHA-256 verification after remounting. All 16 files verified in each run. Bars share a 0–20 MB/s scale. Results depend on the computer, cable, card, and files.</p></section>
 <section class="doc-section" id="memory" aria-labelledby="memory-title">
-<h2 id="memory-title">Storage, 1 MiB SRAM, and real-time clock.
+<h2 id="memory-title">Storage, 1 MiB SRAM, and real-time clock
 </h2>
 <p class="intro">No external DRAM: everything runs in 1 MiB of on-chip SRAM. eMMC holds two firmware slots, so a <a href="install.html#update">trial update</a> runs from slot 1 while the previous build waits in slot 2.
 </p>
@@ -353,7 +353,7 @@
 <li><strong>Bluetooth radio module.</strong> Two unlabelled gold test points on the back of the full-size board sit behind the chip’s corner with its power and PB pins (8–11), not its USB pins (23–24, the opposite corner), so they are probably not the USB lines. Pin 9 (<code>LDO_IN</code>/<code>PB5</code>, the serial programming pin) is in that corner. A single test point above the chip is a closer USB candidate. None of these has been checked with a meter. An ECHO MINI teardown video shows a JieLi QFN chip beside a U.FL connector and pads labelled <code>5V</code>, <code>G</code>, <code>M</code>, and <code>P</code>. The photographed full-size board has no corresponding labelled test pads.
 <p>Using the ECHO as a Bluetooth DAC through the CS43198s would require custom JieLi firmware to forward received audio over UART1 to Gnarlyr. This is a research possibility.</p></li>
 <li><strong>Charger / power-path IC:</strong> Controlled by discrete GPIOs (<code>GPIO2.0</code>, <code>GPIO0.14</code>, <code>GPIO2.3</code>) with no I2C fuel gauge or current sensor; exact charger part number is unconfirmed.</li>
-<li><strong>Internal eMMC flash part:</strong> Not yet cataloged per storage variant, though Gnarlyr’s eMMC driver already reads <code>CID</code>, <code>CSD</code>, and <code>EXT_CSD</code> during initialization—making future software-only flash identification straightforward.</li>
+<li><strong>Internal eMMC flash part:</strong> Exact part number is unconfirmed. Gnarlyr’s eMMC driver reads <code>CID</code>, <code>CSD</code>, and <code>EXT_CSD</code> at startup, so the part can be identified in software.</li>
 </ul>
 </div>
 </details>
@@ -375,19 +375,7 @@
 <tr><th scope="row">USB &amp; power pair</th><td>USB power control pair on <code>GPIO0.14</code> and <code>GPIO2.0</code> (supports Run from USB power and Battery care). USB MSC reports <code>Gnarlyr DAP Neo</code>; USB DAC reports <code>Gnarlyr DAP Neo DAC</code>.</td></tr>
 </tbody>
 </table>
-<details>
-<summary>Fosi stock image checksums</summary><div class="answer">
-<p>Each official image from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio support ↗</a> is <code>13,631,492</code> bytes. Restore steps: <a href="recovery.html#fosi-neo-verified-images">DAP Neo firmware images</a>.</p>
-<table class="data-table">
-<thead><tr><th scope="col">Filename</th><th scope="col">Rockchip CRC</th><th scope="col">SHA-256</th></tr></thead>
-<tbody>
-<tr><th scope="row"><code>DP3_V162.IMG</code></th><td><code>0xc80b51c6</code></td><td><code>ff201296d01f485dc7379c2505b95c78451955d49a06e9e5418ce072fe877aa0</code></td></tr>
-<tr><th scope="row"><code>dp3_v155.img</code></th><td><code>0x9e13acbe</code></td><td><code>4713a2eb4b523d49ad003ac2df159c1c596339aef1a9a060e6ea6bbbf18e1332</code></td></tr>
-<tr><th scope="row"><code>dp3_v137.img</code></th><td><code>0x5cda4157</code></td><td><code>fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef</code></td></tr>
-</tbody>
-</table>
-</div>
-</details>
+<p>Official Fosi Audio images, sizes, and checksums: <a href="recovery.html#fosi-neo-verified-images">DAP Neo firmware images</a>.</p>
 <div class="route-links">
   <a class="text-link" href="install.html#fosi-neo">Install &amp; update DAP Neo →</a>
   <a class="text-link" href="recovery.html#fosi-neo">DAP Neo stock return &amp; recovery →</a>
@@ -416,7 +404,7 @@
 <p>First establish a reliable recovery route and a model-specific firmware image. Then bring up the screen, buttons, storage, and audio, and check playback, USB transfers, charging, and saved settings on the actual player. Shared chips help us choose where to look; those checks establish support.</p>
 </section>
 <section class="doc-section" id="sources" aria-labelledby="sources-title">
-<h2 id="sources-title">Datasheets and hardware references.
+<h2 id="sources-title">Datasheets and hardware references
 </h2>
 <p class="intro">FiiO publishes player ratings. Component datasheets document the silicon limits and registers.
 </p>

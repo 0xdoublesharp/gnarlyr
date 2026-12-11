@@ -107,15 +107,15 @@ class FakeElement {
     list.push(fn);
     this.listeners.set(type, list);
   }
-  click(event = {}) {
+  click(event = {}) { return this.dispatch('click', { button: 0, ...event }); }
+  dispatch(type, event) {
     let prevented = false;
     const evt = {
-      button: 0,
       preventDefault() { prevented = true; },
       get defaultPrevented() { return prevented; },
       ...event,
     };
-    for (const fn of this.listeners.get('click') || []) fn(evt);
+    for (const fn of this.listeners.get(type) || []) fn(evt);
     return evt;
   }
   focus() { this.focused = true; }
@@ -564,7 +564,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(initialEcho.primary.stockInstallAssetName, 'ECHOECHO.img');
   assert.equal(initialEcho.preview, null);
   assert.equal(initialNeo.status, 'upcoming');
-  assert.equal(initialNeo.upcoming.targetVersion, '1.1.0-alpha.1');
+  assert.equal(initialNeo.upcoming.targetVersion, '1.1.0-alpha');
   assert.equal(echoPreviewBox.hidden, false);
   assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'Early Preview');
   assert.match(neoSummary.textContent, /Early Preview/);
@@ -1858,7 +1858,7 @@ test('the header player menu persists selection, refreshes release labels, and s
   const menu = document.querySelector('.player-funnel');
   assert.equal(menu.tagName, 'DETAILS');
   assert.equal(header.children[1], menu);
-  assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player');
+  assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player: Snowsky ECHO');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'ECHO');
   assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.0 Stable · Early Preview');
   await window[releasesApiName].refresh({
@@ -1892,6 +1892,96 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(dispatched.at(-1).detail.target, 'fosi-neo');
   assert.deepEqual(menu.querySelectorAll('a').map(link => link.getAttribute('href')), ['/players.html']);
   assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/comparison.html?compare=all&weight=audio#codecs`]);
+});
+
+test('header dropdown keys focus options without selecting or navigating', () => {
+  const { document, window, storage, dispatched, navigations } = bootSite({
+    href: `${siteOrigin}/echo/comparison.html`,
+    buildDom(body) {
+      body.append(new FakeElement('header', { class: 'header' }));
+    },
+  });
+  const menu = document.querySelector('.player-funnel');
+  const options = menu.querySelectorAll('[data-player-choice]');
+  const savedSelection = [...storage];
+  const selectionEvents = dispatched.length;
+  menu.open = true;
+  for (const [from, key, to] of [
+    [0, 'ArrowDown', 1],
+    [1, 'ArrowRight', 2],
+    [2, 'ArrowUp', 1],
+    [1, 'ArrowLeft', 0],
+    [0, 'End', options.length - 1],
+    [options.length - 1, 'Home', 0],
+  ]) {
+    for (const option of options) option.focused = false;
+    assert.equal(options[from].dispatch('keydown', { key }).defaultPrevented, true);
+    assert.deepEqual(options.filter(option => option.focused), [options[to]]);
+    assert.equal(menu.open, true);
+    assert.equal(window[playerApiName].get(), 'echo');
+  }
+  assert.deepEqual([...storage], savedSelection);
+  assert.deepEqual(dispatched.slice(selectionEvents), []);
+  assert.deepEqual(navigations, []);
+});
+
+test('header dropdown selection returns focus to the trigger on the same page', () => {
+  const { document, window, navigations } = bootSite({
+    href: `${siteOrigin}/comparison.html`,
+    buildDom(body) {
+      body.append(new FakeElement('header', { class: 'header' }));
+    },
+  });
+  const menu = document.querySelector('.player-funnel');
+  const trigger = menu.querySelector('.player-funnel-trigger');
+  const option = menu.querySelector('[data-player-choice="fosi-neo"]');
+  menu.open = true;
+  option.focus();
+  option.click();
+  assert.equal(menu.open, false);
+  assert.equal(trigger.focused, true);
+  assert.equal(trigger.getAttribute('aria-label'), 'Choose your player: Fosi Audio DAP Neo');
+  assert.equal(window[playerApiName].get(), 'fosi-neo');
+  assert.deepEqual(navigations, []);
+});
+
+test('the first 1.1.0 alpha release replaces upcoming placeholders in all four targets', async () => {
+  const { document, window } = bootSite({
+    href: `${siteOrigin}/firmware.html`,
+    buildDom(body) {
+      for (const target of ['echo', 'echo-mini-512', 'echo-mini-8gb', 'fosi-neo']) {
+        body.append(new FakeElement('article', { 'data-player-release-box': target }));
+      }
+      body.append(new FakeElement('article', { 'data-player-preview-box': 'echo' }));
+    },
+  });
+  const preview = document.querySelector('[data-player-preview-box="echo"]');
+  assert.equal(preview.querySelector('.release-badge').textContent, 'Early Preview');
+  const tag = 'v1.1.0-alpha';
+  await window[releasesApiName].refresh({
+    releases: [
+      {
+        tag_name: 'v1.0.0',
+        prerelease: false,
+        assets: [{ name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.0/ECHOECHO.img` }],
+      },
+      {
+        tag_name: tag,
+        prerelease: true,
+        assets: ['GNRECHO.IMG', mini512Image, mini8gbImage, neoImage].map(name => ({
+          name,
+          browser_download_url: `${repoReleases}/download/${tag}/${name}`,
+        })),
+      },
+    ],
+  });
+  for (const target of ['echo', 'echo-mini-512', 'echo-mini-8gb', 'fosi-neo']) {
+    assert.equal(window[releasesApiName].get(target).upcoming, null, target);
+    const box = document.querySelector(`[data-player-release-box="${target}"]`);
+    assert.doesNotMatch(box.collectText(), /Early Preview/);
+  }
+  assert.equal(preview.hidden, false);
+  assert.equal(preview.querySelector('.release-badge').textContent, 'v1.1.0-alpha Preview');
 });
 
 test('only English funnel pages get the global player bar', () => {
@@ -1939,7 +2029,9 @@ test('stock return, shop links, and screen attributes follow the active model', 
   const image = document.querySelector('[data-player-field]');
   assert.equal(stock.getAttribute('href'), '/echo/install.html#return-to-stock');
   api.set('echo-mini-8gb');
-  assert.equal(stock.getAttribute('href'), '/echo-mini/install.html#echo-mini-512');
+  assert.equal(stock.getAttribute('href'), '/echo-mini/recovery.html#echo-mini-8gb');
+  api.set('echo-mini-512');
+  assert.equal(stock.getAttribute('href'), '/echo-mini/recovery.html#echo-mini-512');
   assert.equal(shop.textContent, 'Shop ECHO MINI on Amazon');
   assert.equal(shop.getAttribute('href'), 'https://www.amazon.com/dp/B0FCRML8L5?tag=gnarlyr-20');
   assert.equal(image.getAttribute('src'), '/assets/screens/echo-mini/now-playing-spectrum.png');
