@@ -861,6 +861,51 @@ static void a_paused_book_saves_its_bookmark_once_and_then_leaves_the_card_alone
     CHECK(store.last_save_ms > 1000);
 }
 
+static void a_failed_pause_save_retries_once_due_even_without_new_progress(void)
+{
+    start();
+    play(SPOKEN_CHAPTER_ONE_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    player_toggle_pause(&player);
+    fake_hal_fail_file_writes(SPOKEN_STORE_PATH);
+    follow(1000);
+    CHECK(store.dirty);
+    fake_hal_fail_file_writes(NULL);
+    follow(1000 + SPOKEN_SAVE_INTERVAL_MS - 1);
+    CHECK(store.dirty);
+    follow(1000 + SPOKEN_SAVE_INTERVAL_MS);
+    CHECK(!store.dirty);
+    spoken_store_load(&store, library);
+    Bookmark found;
+    CHECK(
+        spoken_store_track(&store, spoken_library_track(library, SPOKEN_CHAPTER_ONE_PATH), &found));
+    CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
+static void leaving_a_book_after_a_write_failure_waits_for_retry_or_flush(void)
+{
+    start();
+    play(SPOKEN_CHAPTER_ONE_PATH, true);
+    follow(0);
+    fake_hal_audio_set_position(MIDWAY_MS);
+    follow(500);
+    play(SPOKEN_SONG_PATH, false);
+    fake_hal_fail_file_writes(SPOKEN_STORE_PATH);
+    follow(1000);
+    CHECK(store.dirty);
+    fake_hal_fail_file_writes(NULL);
+    follow(1001);
+    CHECK(store.dirty);
+    spoken_store_flush(&store, player_playback_status(&player), 1002);
+    CHECK(!store.dirty);
+    spoken_store_load(&store, library);
+    Bookmark found;
+    CHECK(
+        spoken_store_track(&store, spoken_library_track(library, SPOKEN_CHAPTER_ONE_PATH), &found));
+    CHECK_EQUAL(MIDWAY_MS, found.position_ms);
+}
+
 static void an_unread_bookmark_store_never_rewrites_the_file(void)
 {
     start();
@@ -869,6 +914,7 @@ static void an_unread_bookmark_store_never_rewrites_the_file(void)
     follow(0);
     fake_hal_audio_set_position(MIDWAY_MS);
     follow(SPOKEN_SAVE_INTERVAL_MS);
+    spoken_store_flush(&store, player_playback_status(&player), SPOKEN_SAVE_INTERVAL_MS + 1);
     CHECK(!store.dirty);
     uint32_t size = 0;
     CHECK(fake_hal_file_bytes(SPOKEN_STORE_PATH, &size) == NULL);
@@ -991,6 +1037,8 @@ int main(void)
         TEST_CASE(malformed_short_bookmark_files_start_empty),
         TEST_CASE(periodic_and_explicit_flushes_write_active_progress),
         TEST_CASE(a_paused_book_saves_its_bookmark_once_and_then_leaves_the_card_alone),
+        TEST_CASE(a_failed_pause_save_retries_once_due_even_without_new_progress),
+        TEST_CASE(leaving_a_book_after_a_write_failure_waits_for_retry_or_flush),
         TEST_CASE(an_unread_bookmark_store_never_rewrites_the_file),
         TEST_CASE(bookmarks_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(invalid_and_nonspoken_tracks_never_start_following),

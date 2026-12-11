@@ -17,6 +17,7 @@ CORE_COLD void spoken_store_load(SpokenStore *store, const Library *library)
     store->follow = (SpokenFollow){.known = false, .active = false};
     store->last_state = PLAYER_IDLE;
     store->dirty = false;
+    store->retry = false;
     store->last_put_ms = 0;
     store->last_save_ms = 0;
     StoreLoad load = spoken_store_read(&store->bookmarks);
@@ -29,23 +30,24 @@ CORE_COLD void spoken_store_load(SpokenStore *store, const Library *library)
 static void save(SpokenStore *store, uint32_t now_ms)
 {
     uint8_t bytes[BOOKMARKS_FILE_CAPACITY];
-    uint32_t length = bookmarks_encode(&store->bookmarks, bytes);
-    if (!store->unread) {
-        (void)hal_file_write(SPOKEN_STORE_PATH, bytes, length);
-    }
     store->dirty = false;
+    if (!store->unread) {
+        uint32_t length = bookmarks_encode(&store->bookmarks, bytes);
+        store->dirty = !hal_file_write(SPOKEN_STORE_PATH, bytes, length);
+    }
+    store->retry = store->dirty;
     store->last_save_ms = now_ms;
 }
 
 __attribute__((noinline)) static void put(SpokenStore *store, Bookmark bookmark, uint32_t now_ms)
 {
     const Bookmark *first = &store->bookmarks.entries[0];
-    uint32_t moved = (first->key ^ bookmark.key) | (first->track_key ^ bookmark.track_key) |
-                     (first->position_ms ^ bookmark.position_ms) |
-                     (uint32_t)(first->chapter ^ bookmark.chapter) |
-                     (uint32_t)(first->flags ^ bookmark.flags);
-    store->dirty |= store->bookmarks.count == 0 || moved != 0;
-    bookmarks_put(&store->bookmarks, bookmark);
+    if (store->bookmarks.count == 0 || first->key != bookmark.key ||
+        first->track_key != bookmark.track_key || first->position_ms != bookmark.position_ms ||
+        first->chapter != bookmark.chapter || first->flags != bookmark.flags) {
+        bookmarks_put(&store->bookmarks, bookmark);
+        store->dirty = true;
+    }
     store->last_put_ms = now_ms;
 }
 
@@ -87,21 +89,22 @@ static void begin(SpokenStore *store, uint16_t track)
         .key = key, .track_key = spoken_part_key(path, record.start_ms), .chapter = chapter};
 }
 
-static void record(SpokenStore *store, PlayerStatus status, uint32_t now_ms)
+static void record(SpokenStore *store, PlayerStatus status, uint32_t now_ms, bool flush)
 {
     store->follow.bookmark.position_ms = status.position_ms;
     store->follow.bookmark.flags = 0;
     bool state_changed = status.state != store->last_state;
-    if (state_changed || now_ms - store->last_put_ms >= SPOKEN_PUT_INTERVAL_MS) {
+    if (flush || state_changed || now_ms - store->last_put_ms >= SPOKEN_PUT_INTERVAL_MS) {
         put(store, store->follow.bookmark, now_ms);
     }
 }
 
-static void save_when_due(SpokenStore *store, PlayerState state, uint32_t now_ms)
+static void save_when_due(SpokenStore *store, PlayerState state, uint32_t now_ms, bool flush)
 {
     bool stopped_playing = state != PLAYER_PLAYING && store->last_state == PLAYER_PLAYING;
     bool due = now_ms - store->last_save_ms >= SPOKEN_SAVE_INTERVAL_MS;
-    if (store->dirty && (stopped_playing || !store->follow.active || due)) {
+    bool leaving = stopped_playing || !store->follow.active;
+    if (store->dirty && (flush || due || (leaving && !store->retry))) {
         save(store, now_ms);
     }
 }
@@ -111,7 +114,7 @@ static bool listening(PlayerStatus status)
     return status.has_track && status.state != PLAYER_IDLE && status.spoken;
 }
 
-CORE_COLD void spoken_store_follow(SpokenStore *store, PlayerStatus status, uint32_t now_ms)
+static CORE_COLD void follow(SpokenStore *store, PlayerStatus status, uint32_t now_ms, bool flush)
 {
     bool moved = !store->follow.known || status.track != store->follow.track;
     if (store->follow.active && (!listening(status) || moved)) {
@@ -124,21 +127,20 @@ CORE_COLD void spoken_store_follow(SpokenStore *store, PlayerStatus status, uint
         store->last_put_ms = now_ms - SPOKEN_PUT_INTERVAL_MS;
     }
     if (store->follow.active) {
-        record(store, status, now_ms);
+        record(store, status, now_ms, flush);
     }
-    save_when_due(store, status.state, now_ms);
+    save_when_due(store, status.state, now_ms, flush);
     store->last_state = status.state;
+}
+
+CORE_COLD void spoken_store_follow(SpokenStore *store, PlayerStatus status, uint32_t now_ms)
+{
+    follow(store, status, now_ms, false);
 }
 
 CORE_COLD void spoken_store_flush(SpokenStore *store, PlayerStatus status, uint32_t now_ms)
 {
-    spoken_store_follow(store, status, now_ms);
-    if (store->follow.active) {
-        put(store, store->follow.bookmark, now_ms);
-    }
-    if (store->dirty) {
-        save(store, now_ms);
-    }
+    follow(store, status, now_ms, true);
 }
 
 bool spoken_store_track(const SpokenStore *store, uint16_t track, Bookmark *bookmark)

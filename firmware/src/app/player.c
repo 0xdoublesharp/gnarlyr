@@ -77,12 +77,6 @@ static bool store_up_next(Player *player, const UpNext *up_next)
     return player_store_session(player, &state);
 }
 
-void player_save_up_next(Player *player)
-{
-    player->up_next_revision++;
-    (void)store_up_next(player, &player->up_next);
-}
-
 static bool current_track(const Player *player, uint16_t *track)
 {
     if (player->from_up_next) {
@@ -278,7 +272,8 @@ bool player_start_up_next(Player *player)
     if (!started) {
         player->from_up_next = false;
     }
-    player_save_up_next(player);
+    player->up_next_revision++;
+    (void)store_up_next(player, &player->up_next);
     return started;
 }
 
@@ -564,7 +559,6 @@ static void take_next(Player *player)
         up_next_first(&player->up_next, &player->track);
         up_next_drop(&player->up_next, 1);
         player->from_up_next = true;
-        player_save_up_next(player);
         return;
     case PLAYER_NEXT_SAME_SONG:
         return;
