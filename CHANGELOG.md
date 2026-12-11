@@ -6,6 +6,11 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 
 - Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
 - Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
+- Fixed blank covers in Cover Flow after a background artwork refresh, including when the screen wakes.
+- Retry failed audiobook and podcast bookmark saves and avoid duplicate writes when playback advances through Up Next.
+- Read only as far as needed when seeking through fragmented files and scan internal storage just once for firmware updates after USB eject.
+- Skip unnecessary screen redraws while paused, suspend background artwork processing in standby on battery power, and release the audio hardware when switching to charging mode.
+- In developer builds, report when a pending restart prevents a USB debug script from running and keep script failures separate from boot recovery.
 
 ## [1.0.1] - 2026-12-10
 

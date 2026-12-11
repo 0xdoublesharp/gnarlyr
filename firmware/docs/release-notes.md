@@ -6,6 +6,10 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 - **USB DAC playback.** Changing screens or watching the level meters could interrupt audio in Japanese, Russian, and other languages that use additional characters. The player now loads the text it needs before streaming and keeps up with incoming audio while drawing the screen.
 - **Polish language pack.** Button hints, playback settings, and USB messages use clearer Polish and fewer abbreviations. Install the updated [Polish pack](https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.2/pl.pack) to get the new wording. If you already use Polish, you can keep your current `extra.font`. Thanks to [@Pawouek](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408) for the translation.
+- **Cover Flow.** Album covers could stay blank after a library scan until you moved to another album. Cover Flow now reloads the artwork when it’s ready, even if the screen was off during the scan.
+- **Bookmarks and Up Next.** If the player can’t save your place in an audiobook or podcast, it keeps the bookmark and tries again. Moving to the next song in Up Next also takes fewer writes.
+- **Playback and standby.** Seeking through a fragmented file no longer requires checking the rest of the file first. The player skips unnecessary redraws while paused, stops processing artwork in standby on battery power, and switches off the audio hardware when it enters charging mode.
+- **USB updates.** After you eject the player, it checks the top level of internal storage once for all supported firmware filenames.
 
 ## 1.0.1
 
