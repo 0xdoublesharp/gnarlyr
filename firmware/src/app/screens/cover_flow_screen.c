@@ -264,14 +264,14 @@ static void load_covers(CoverFlowScreen *flow)
 {
     bool settled = flow->position == (int32_t)flow->target * COVER_FLOW_ONE;
     if (flow->count == 0 || !settled || flow->config.covers->dark ||
-        flow->covers_position == flow->target) {
+        flow->config.covers->flow_position == flow->target) {
         return;
     }
-    flow->covers_position = NO_POSITION;
+    flow->config.covers->flow_position = NO_POSITION;
     if (load_nearest_half(flow)) {
         return;
     }
-    flow->covers_position = flow->target;
+    flow->config.covers->flow_position = flow->target;
     if (!is_random(flow, flow->target)) {
         cover_cache_load_full(flow->config.covers, album_of(flow, flow->target));
     }
@@ -491,7 +491,7 @@ static void enter(void *context, uint32_t now_ms)
         show_hint(flow, now_ms);
     }
     flow->section_shown_until_ms = 0;
-    flow->covers_position = NO_POSITION;
+    flow->config.covers->flow_position = NO_POSITION;
     flow->position = (int32_t)flow->target * COVER_FLOW_ONE;
     flow->last_ms = now_ms;
     flow->now_ms = now_ms;

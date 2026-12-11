@@ -13,6 +13,7 @@ static void clear_slots(CoverCache *cache)
         cache->halves[slot].state = COVER_EMPTY;
         cache->halves[slot].position = -1;
     }
+    cache->flow_position = -1;
     cache->full_record = 0;
     cache->full_state = COVER_EMPTY;
 }
