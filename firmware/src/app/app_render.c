@@ -694,7 +694,8 @@ static bool playback_view_rests(void)
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
            screen == &screens->music.screen || screen == &settings->menu.screen ||
            screen == &settings->group_menu.screen ||
-           (screen == &screens->now_playing.screen && screen->full_screen) ||
+           (screen == &screens->now_playing.screen &&
+            (screen->full_screen || app.player.state == PLAYER_PAUSED)) ||
            (screen == &screens->modules.views.mixtapes.screen && !app_mixtape_busy());
 }
 

@@ -732,7 +732,8 @@ void app_continue_covers(uint32_t now_ms)
                   (app.player.state == PLAYER_PAUSED &&
                    deadline_elapsed(now_ms, app.player.paused_since_ms, APP_COVERS_PAUSED_MS));
     if (!app.covers_pending || !idle || !rested || debug_runner_active() || hal_input_waiting() ||
-        hal_system_usb_connect_pending()) {
+        hal_system_usb_connect_pending() ||
+        ((app.charging || app.power.standby_active) && !hal_power_cable())) {
         return;
     }
     (void)run_covers_pass(app.covers_album, NULL);

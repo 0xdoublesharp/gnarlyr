@@ -84,6 +84,7 @@ CORE_COLD void app_start_charging(void)
     }
     power_policy_cancel_sleep_timer(&app.power);
     player_release_output(&app.player);
+    hal_audio_release();
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
     app.charging = true;
