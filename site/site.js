@@ -2024,6 +2024,8 @@
       const url = new URL(location.href);
       url.pathname = `/${profile.slug}/${routePage === 'index.html' ? '' : routePage}`;
       url.searchParams.delete('player');
+      // The comparison's player selection belongs to the old model; the new route applies its own preset.
+      if (routePage === 'comparison.html') for (const key of ['compare', 'show']) url.searchParams.delete(key);
       if (modelGuides.length) url.hash = activeTarget;
       else if (normalizePlayer(url.hash.slice(1))) url.hash = '';
       location.assign(url.href);
@@ -2254,12 +2256,19 @@
         } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
       }
 
+      // A cross-route switch leaves this page: navigate before page scripts react, so listeners
+      // cannot rewrite this history entry (e.g. ?compare=) and Back returns to the original view.
+      const routeProfile = options.navigate ? PLAYER_MAP.get(activePlayer) : null;
+      if (routeProfile && scopedRoute && routeSlug !== routeProfile.slug) {
+        navigatePlayerRoute(routeProfile);
+        return activePlayer;
+      }
+
       if (options.notify !== false) {
         const detail = { player: activePlayer, target: activeTarget };
         document.dispatchEvent(new CustomEvent('gnarlyr:player-change', { detail }));
         document.dispatchEvent(new CustomEvent('gnarlyr:playerchange', { detail }));
       }
-      if (options.navigate) navigatePlayerRoute(PLAYER_MAP.get(activePlayer));
       return activePlayer;
     }
 
@@ -2338,7 +2347,9 @@
           const choice = normalizePlayer(control.dataset.playerChoice);
           if (!choice) return;
           const isModified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-          if (control.tagName === 'A' && !isModified && !control.hasAttribute('data-player-navigate')) {
+          // Modified or non-primary clicks on links open a new tab or window; leave this page alone.
+          if (control.tagName === 'A' && (isModified || (event.button && event.button !== 0))) return;
+          if (control.tagName === 'A' && !control.hasAttribute('data-player-navigate')) {
             event.preventDefault();
           }
           const isHome = document.body?.classList.contains('home');

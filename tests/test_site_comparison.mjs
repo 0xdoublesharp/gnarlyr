@@ -4,16 +4,24 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../site/comparison.js', import.meta.url), 'utf8');
+const identity = JSON.parse(readFileSync(new URL('../firmware/identity.json', import.meta.url), 'utf8'));
+const ownName = identity.name;
+const own = ownName.toLowerCase();
 const configContext = {};
 runInNewContext(readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8'), configContext);
-const profiles = new Map(configContext.GNARLYR_PLAYERS_CONFIG.players.map(player => [player.id, player]));
+const profiles = new Map(configContext[`${identity.id}_PLAYERS_CONFIG`].players.map(player => [player.id, player]));
 const html = readFileSync(new URL('../site/comparison.html', import.meta.url), 'utf8');
 const pageUrl = html.match(/<link rel="canonical" href="([^"]+)">/)[1];
 const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
 const columns = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
 const players = [...columns.matchAll(/data-player="([a-z0-9]+)">([^<]+)</g)].map(([, id, name]) => ({ id, name: decode(name) }));
 const playerName = new Map(players.map(({ id, name }) => [id, name]));
-const own = JSON.parse(readFileSync(new URL('../firmware/identity.json', import.meta.url), 'utf8')).name.toLowerCase();
+const primarySelect = `comparison-${own}-player`;
+const spec = (key) => `[data-${own}-spec="${key}"]`;
+const dsdFormat = `[data-${own}-format="dsd"]`;
+const playerChangeEvent = `${own}:playerchange`;
+const shopTag = `tag=${own}-20`;
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function optionsOf(id) {
   const select = html.match(new RegExp(`<select id="${id}">(.*?)</select>`, 's'))[1];
@@ -194,7 +202,7 @@ const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push
 
 function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
-  const devices = optionsOf('comparison-gnarlyr-player');
+  const devices = optionsOf(primarySelect);
   const selectionListeners = new Map();
   const playerChanges = [];
   const playerNavigation = [];
@@ -202,9 +210,9 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
   if (restoredWeight) priority.value = restoredWeight;
   const root = element('main', {}, [
     element('section', { id: 'feature-matrix' }, [
-      element('p', { class: 'intro' }, [element('strong', { 'data-gnarlyr-player-name': '' })]),
+      element('p', { class: 'intro' }, [element('strong', { [`data-${own}-player-name`]: '' })]),
       element('div', { class: 'comparison-controls', hidden: '' }, [
-        new FakeSelect('comparison-gnarlyr-player', devices),
+        new FakeSelect(primarySelect, devices),
         element('label', { for: 'comparison-players' }, ['Compare ', new FakeSelect('comparison-players', presets)]),
         element('label', { for: 'comparison-priority' }, ['Weight by ', priority]),
         element('div', { class: 'comparison-share' }, [
@@ -229,14 +237,14 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
   ]);
   if (address.includes('matrix-fixture')) {
     const body = root.querySelector('tbody');
-    const gnarlyr = body.querySelector('td[data-player="gnarlyr"]');
+    const ownCell = body.querySelector(`td[data-player="${own}"]`);
     const stock = body.querySelector('td[data-player="stock"]');
-    gnarlyr.dataset.score = stock.dataset.score = '4';
-    gnarlyr.dataset['gnarlyr-spec'] = 'jacks';
-    gnarlyr.replaceChildren(element('span'), element('details', {}, [element('summary', {}, ['3.5 mm single-ended · 4.4 mm balanced'])]));
-    const price = element('td', { 'data-player': 'gnarlyr', 'data-gnarlyr-spec': 'price' }, [
+    ownCell.dataset.score = stock.dataset.score = '4';
+    ownCell.dataset[`${own}-spec`] = 'jacks';
+    ownCell.replaceChildren(element('span'), element('details', {}, [element('summary', {}, ['3.5 mm single-ended · 4.4 mm balanced'])]));
+    const price = element('td', { 'data-player': own, [`data-${own}-spec`]: 'price' }, [
       element('span'), element('details', {}, [element('summary', {}, ['4 GB $71.74 · 8 GB $73.63'])]),
-      element('a', { class: 'comparison-price-link', href: 'https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20' }),
+      element('a', { class: 'comparison-price-link', href: `https://www.amazon.com/dp/B0GK61Y1FD?${shopTag}` }),
     ]);
     body.append(element('tr', {}, [price]));
     for (const [key, label, score] of [
@@ -246,14 +254,14 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
       ['usb-dac', 'DoP64 · hardware EQ', '4'],
       ['restore', 'USB restore', '4'],
     ]) {
-      const cell = element('td', { 'data-player': 'gnarlyr', 'data-gnarlyr-spec': key, ...(score && { 'data-score': score }) },
+      const cell = element('td', { 'data-player': own, [`data-${own}-spec`]: key, ...(score && { 'data-score': score }) },
         [element('span'), element('details', {}, [element('summary', {}, [label])])]);
-      const peers = key === 'bluetooth' ? players.filter(({ id }) => id !== 'gnarlyr').map(({ id }) =>
+      const peers = key === 'bluetooth' ? players.filter(({ id }) => id !== own).map(({ id }) =>
         element('td', { 'data-player': id, 'data-score': '2' })) : [];
       body.append(element('tr', {}, [cell, ...peers]));
     }
-    const dsd = root.querySelector('#codecs td[data-player="gnarlyr"]');
-    dsd.dataset['gnarlyr-format'] = 'dsd';
+    const dsd = root.querySelector(`#codecs td[data-player="${own}"]`);
+    dsd.dataset[`${own}-format`] = 'dsd';
     dsd.replaceChildren(element('span'), 'DoP64 over both wired jacks');
   }
   const document = {
@@ -277,17 +285,21 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
   const navigator = clipboard ? { clipboard } : {};
   runInNewContext(source, {
     document, location, history, navigator, setTimeout, clearTimeout, Option: FakeOption, URL, URLSearchParams,
-    gnarlyrPlayer: {
+    [`${own}Player`]: {
       getProfile: player => profiles.get(player),
+      // Mirrors site.js: a switch that leaves a player route navigates before page scripts hear of it
+      // and drops the old model's selection, so the current history entry is never rewritten.
       set(player, { navigate } = {}) {
         playerChanges.push(player);
-        selectionListeners.get('gnarlyr:playerchange')?.({ detail: { player } });
         const url = new URL(location);
-        if (navigate && [...profiles.values()].some(profile => url.pathname.startsWith(`/${profile.slug}/`))) {
+        const route = [...profiles.values()].find(profile => url.pathname.startsWith(`/${profile.slug}/`));
+        if (navigate && route && route.slug !== profiles.get(player).slug) {
           url.pathname = `/${profiles.get(player).slug}/comparison.html`;
-          url.searchParams.delete('player');
+          for (const key of ['player', 'compare', 'show']) url.searchParams.delete(key);
           playerNavigation.push(url.href);
+          return;
         }
+        selectionListeners.get(playerChangeEvent)?.({ detail: { player } });
       },
     },
   });
@@ -303,7 +315,7 @@ function load(address, { restoredWeight, clipboard = workingClipboard() } = {}) 
     byId,
     playerChanges,
     playerNavigation,
-    playerChange: player => selectionListeners.get('gnarlyr:playerchange')?.({ detail: { player } }),
+    playerChange: player => selectionListeners.get(playerChangeEvent)?.({ detail: { player } }),
     query: selector => root.querySelector(selector),
     queryAll: selector => root.querySelectorAll(selector),
     copyState: () => ({
@@ -346,9 +358,9 @@ test('the page markup still offers the presets, priorities and setups these link
   assert.ok(players.length > 8);
   for (const id of [own, 'stock', 'podium', 'hiby', 'tangara', 'y1rock', 'f20']) assert.ok(playerName.has(id), id);
   assert.deepEqual(optionsOf('format-players'), presets);
-  assert.equal([...html.matchAll(/Gnarlyr on <select/g)].length, 1);
-  assert.match(html, /data-gnarlyr-spec="battery"/);
-  assert.match(html, /data-gnarlyr-spec="usb-dac"/);
+  assert.equal([...html.matchAll(new RegExp(`${ownName} on <select`, 'g'))].length, 1);
+  assert.match(html, new RegExp(`data-${own}-spec="battery"`));
+  assert.match(html, new RegExp(`data-${own}-spec="usb-dac"`));
   for (const value of ['firmware', 'echo', 'rockbox', 'all']) assert.ok(presets.some((option) => option.value === value), value);
   assert.equal(priorities[0].value, 'even');
   assert.equal(copyAction, 'Copy link to this comparison');
@@ -502,36 +514,36 @@ test('without clipboard access the link is shown and selected for copying', asyn
   }
 });
 
-test('Gnarlyr on updates both matrices, scored hardware, retailer links and the shared address', async () => {
+test(`${ownName} on updates both matrices, scored hardware, retailer links and the shared address`, async () => {
   const view = load('?matrix-fixture&compare=echo&weight=library');
-  const jacks = view.query('[data-gnarlyr-spec="jacks"]');
-  const price = view.query('[data-gnarlyr-spec="price"]');
+  const jacks = view.query(spec('jacks'));
+  const price = view.query(spec('price'));
   const retailer = price.querySelector('a');
   assert.equal(jacks.dataset.score, '4');
-  assert.equal(view.ranking()[0], 'Gnarlyr');
-  view.choose('comparison-gnarlyr-player', 'fosi-neo');
+  assert.equal(view.ranking()[0], ownName);
+  view.choose(primarySelect, 'fosi-neo');
   assert.deepEqual(view.playerChanges, ['fosi-neo']);
   assert.equal(view.value('format-players'), 'neo');
   assert.match(view.query('#feature-matrix .intro').textContent, /Fosi Audio DAP Neo/);
-  assert.deepEqual(view.queryAll('thead [data-player="gnarlyr"] small').map(node => node.textContent), [
+  assert.deepEqual(view.queryAll(`thead [data-player="${own}"] small`).map(node => node.textContent), [
     'DAP Neo', 'DAP Neo',
   ]);
-  assert.match(view.query('[data-gnarlyr-format="dsd"]').textContent, /DoP64 through the 3.5 mm output/);
+  assert.match(view.query(dsdFormat).textContent, /DoP64 through the 3.5 mm output/);
   assert.equal(jacks.dataset.score, '2');
   assert.match(jacks.querySelector('details summary').textContent, /3.5 mm single-ended only/);
   assert.equal(jacks.querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
-  assert.deepEqual(view.visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
-  assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target.*USB-powered listening/);
-  const neoUsbDac = view.query('[data-gnarlyr-spec="usb-dac"]');
+  assert.deepEqual(view.visible(), [own, 'echopod', 'fosi', 'y1']);
+  assert.match(view.query(`${spec('battery')} summary`).textContent, /80% charge target.*USB-powered listening/);
+  const neoUsbDac = view.query(spec('usb-dac'));
   assert.equal(neoUsbDac.dataset.score, '4');
   assert.match(neoUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM.*hardware EQ/);
   assert.match(neoUsbDac.querySelector('p').textContent, /single CS43198.*Center.*Vol±/);
   assert.equal(neoUsbDac.querySelector('a').getAttribute('href'), '/fosi-dap-neo/docs.html#usb-dac-audio');
-  assert.match(view.query('[data-gnarlyr-spec="restore"] summary').textContent, /Stock DP3_V162\.IMG copy/);
-  const install = view.query('[data-gnarlyr-spec="install"]');
+  assert.match(view.query(`${spec('restore')} summary`).textContent, /Stock DP3_V162\.IMG copy/);
+  const install = view.query(spec('install'));
   assert.match(install.querySelector('summary').textContent, /Preview update/);
-  assert.match(install.querySelector('p').textContent, /GNRNEO\.IMG.*first install from stock firmware is unverified/i);
-  const bluetooth = view.query('[data-gnarlyr-spec="bluetooth"]');
+  assert.match(install.querySelector('p').textContent, new RegExp(`${escapeRegExp(identity.fosi_neo.update_file)}.*first install from stock firmware is unverified`, 'i'));
+  const bluetooth = view.query(spec('bluetooth'));
   assert.equal(bluetooth.dataset.score, 'unknown');
   assert.match(bluetooth.querySelector('summary').textContent, /Hardware SBC · firmware pending/);
   assert.match(bluetooth.querySelector('p').textContent, /pin routing/);
@@ -539,7 +551,7 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   const scoreSummary = view.query('.comparison-score-summary');
   assert.match(scoreSummary.textContent, /^2 of /);
   assert.match(price.querySelector('details summary').textContent, /\$79.99 · 16 GB card/);
-  assert.equal(retailer.getAttribute('href'), 'https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20');
+  assert.equal(retailer.getAttribute('href'), `https://www.amazon.com/dp/B0HHD6NKCF?${shopTag}`);
   assert.equal(retailer.getAttribute('aria-label'), 'Buy on Amazon (Fosi Audio DAP Neo)');
   assert.equal(view.location.searchParams.get('player'), 'fosi-neo');
   assert.equal(view.location.searchParams.get('compare'), 'neo');
@@ -548,52 +560,56 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   assert.equal(view.clipboard.writes.at(-1), view.location.href);
 
   view.playerChange('echo-mini');
-  assert.equal(view.value('comparison-gnarlyr-player'), 'echo-mini');
+  assert.equal(view.value(primarySelect), 'echo-mini');
   assert.equal(view.location.searchParams.get('player'), 'echo-mini');
-  assert.match(view.query('[data-gnarlyr-format="dsd"]').textContent, /88.2 kHz PCM/);
+  assert.match(view.query(dsdFormat).textContent, /88.2 kHz PCM/);
   assert.equal(jacks.dataset.score, '4');
   assert.match(price.querySelector('details summary').textContent, /\$64.90 · 8 GB/);
   assert.equal(view.value('comparison-players'), 'mini');
-  assert.doesNotMatch(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80%|USB-powered/);
-  const miniUsbDac = view.query('[data-gnarlyr-spec="usb-dac"]');
+  assert.doesNotMatch(view.query(`${spec('battery')} summary`).textContent, /80%|USB-powered/);
+  const miniUsbDac = view.query(spec('usb-dac'));
   assert.equal(miniUsbDac.dataset.score, '3');
   assert.match(miniUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM · UAC1 fallback/);
   assert.doesNotMatch(miniUsbDac.querySelector('details').textContent, /DSD64|DoP64|hardware EQ/);
-  const miniRestore = view.query('[data-gnarlyr-spec="restore"]');
+  const miniRestore = view.query(spec('restore'));
   assert.equal(miniRestore.dataset.score, '3');
   assert.equal(miniRestore.querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#echo-mini-512');
-  view.choose('comparison-gnarlyr-player', 'echo');
-  assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target/);
-  assert.match(view.query('[data-gnarlyr-spec="usb-dac"] summary').textContent, /hardware EQ/);
+  view.choose(primarySelect, 'echo');
+  assert.match(view.query(`${spec('battery')} summary`).textContent, /80% charge target/);
+  assert.match(view.query(`${spec('usb-dac')} summary`).textContent, /hardware EQ/);
   assert.equal(bluetooth.dataset.score, '2');
   assert.equal(bluetooth.querySelector('summary').textContent, 'SBC output');
   view.choose('comparison-players', 'neo');
   assert.match(scoreSummary.textContent, /^3 of /);
   assert.equal(jacks.dataset.score, '4');
   assert.equal(jacks.querySelector('details summary').textContent, '3.5 mm single-ended · 4.4 mm balanced');
-  assert.equal(view.value('comparison-gnarlyr-player'), 'echo');
+  assert.equal(view.value(primarySelect), 'echo');
 });
 
-test('the comparison selects the Gnarlyr model from player routes and shared URLs', () => {
-  assert.equal(load('/echo-mini/comparison.html').value('comparison-gnarlyr-player'), 'echo-mini');
-  assert.equal(load('/fosi-dap-neo/comparison.html').value('comparison-gnarlyr-player'), 'fosi-neo');
-  assert.equal(load('?player=fosi-neo').value('comparison-gnarlyr-player'), 'fosi-neo');
+test(`the comparison selects the ${ownName} model from player routes and shared URLs`, () => {
+  assert.equal(load('/echo-mini/comparison.html').value(primarySelect), 'echo-mini');
+  assert.equal(load('/fosi-dap-neo/comparison.html').value(primarySelect), 'fosi-neo');
+  assert.equal(load('?player=fosi-neo').value(primarySelect), 'fosi-neo');
 });
 
-test('switching the primary select on a player route carries its new preset to the new player page', () => {
+test('switching the primary select on a player route keeps the current address and opens the new player preset', () => {
   const view = load('/echo/comparison.html?compare=all&weight=audio#codecs');
-  view.choose('comparison-gnarlyr-player', 'fosi-neo');
+  const address = view.location.href;
+  const writes = view.writes.length;
+  view.choose(primarySelect, 'fosi-neo');
+  assert.equal(view.location.href, address);
+  assert.equal(view.writes.length, writes);
   assert.equal(view.playerNavigation.length, 1);
   const next = new URL(view.playerNavigation[0]);
   assert.equal(next.pathname, '/fosi-dap-neo/comparison.html');
-  assert.equal(next.searchParams.get('compare'), 'neo');
+  assert.equal(next.searchParams.has('compare'), false);
   assert.equal(next.searchParams.get('weight'), 'audio');
   assert.equal(next.hash, '#codecs');
-  assert.deepEqual(load(next.href).visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
+  assert.deepEqual(load(next.href).visible(), [own, 'echopod', 'fosi', 'y1']);
 });
 
 test('comparison keeps relative source links on file: URLs instead of root-prefixed player routes', () => {
   const view = load('file:///tmp/site/comparison.html?matrix-fixture&player=fosi-neo');
-  assert.equal(view.query('[data-gnarlyr-spec="usb-dac"] a').getAttribute('href'), 'docs.html#usb-dac-audio');
-  assert.equal(view.query('[data-gnarlyr-spec="restore"] a').getAttribute('href'), 'recovery.html#fosi-neo');
+  assert.equal(view.query(`${spec('usb-dac')} a`).getAttribute('href'), 'docs.html#usb-dac-audio');
+  assert.equal(view.query(`${spec('restore')} a`).getAttribute('href'), 'recovery.html#fosi-neo');
 });

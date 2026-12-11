@@ -27,6 +27,15 @@ const galleryPresets = ['vice-86', 'pocket-scope', 'desktop-98'];
 const presets = { neon: 'Neon Noir', 'vice-86': 'Vice 86', 'pocket-scope': 'Pocket Scope',
   'desktop-98': 'Desktop 98', glass: 'Sea Glass', classic: 'Classic', tape: 'Tape Deck' };
 const artNames = { home: 'Home', now_playing: 'Now Playing', list: 'Music & settings lists', splash: 'Splash', cassette_label: 'Cassette label' };
+const cassetteReel = /^cassette_reel_(\d+)_(\d+)$/;
+const isCassetteAsset = (slot) => slot === 'cassette_shell' || cassetteReel.test(slot);
+function assetName(slot) {
+  if (artNames[slot]) return artNames[slot];
+  if (slot === 'cassette_shell') return 'Cassette shell';
+  const reel = cassetteReel.exec(slot);
+  if (reel) return `Cassette reel ${Number(reel[1]) + 1} · frame ${reel[2]}`;
+  return titleCase(slot.startsWith('icon_') ? slot.slice(5) : slot);
+}
 const initial = {
   ...builtinPalette('neon'), id: newThemeId(), name: 'Neon Noir', author: 'Your name',
   version: '1.0.0', licence: 'CC0-1.0', homepage: '', gallery: '', assets: [], creator: '', remixedFrom: null,
@@ -163,7 +172,7 @@ function updatePack() {
   const list = byId('asset-list');
   list.replaceChildren(...theme.assets.map((asset, index) => {
     const stats = packed?.reports[index];
-    const label = artNames[asset.slot] || titleCase(asset.slot.slice(5));
+    const label = assetName(asset.slot);
     const quality = stats ? ' · ' + (Number.isFinite(stats.psnr) ? stats.psnr.toFixed(2) + ' dB PSNR' : 'RGB565 exact') : '';
     const row = create('li');
     const variant = asset.text_size === 'any' ? '' : ' · ' + asset.text_size;
@@ -176,6 +185,9 @@ function updatePack() {
         byId('icon-text-size').value = asset.text_size;
         iconCursor = { x: 0, y: 0 };
         section('icons', true);
+      } else if (isCassetteAsset(asset.slot)) {
+        // Fullscreen cassette frames have no artwork-slot editor; preview them on Now Playing.
+        showAsset(asset);
       } else {
         byId('art-slot').value = asset.slot;
         byId('art-tile').checked = asset.tile;
@@ -410,7 +422,7 @@ function syncArt(loadVariant = true) {
 }
 
 function showAsset(target) {
-  if (target.slot === 'cassette_label') setView({ screen: 'now_playing', mode: 'cassette' });
+  if (target.slot === 'cassette_label' || isCassetteAsset(target.slot)) setView({ screen: 'now_playing', mode: 'cassette' });
   else if (!Object.hasOwn(ICONS, target.slot)) setView({ screen: target.slot });
   if (target.orientation !== 'any') setView({ orientation: target.orientation });
 }

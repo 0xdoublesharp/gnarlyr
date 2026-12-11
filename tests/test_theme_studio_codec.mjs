@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const studio = new URL('../site/studio/', import.meta.url);
+const identity = JSON.parse(readFileSync(new URL('../firmware/identity.json', import.meta.url), 'utf8'));
 const root = fileURLToPath(new URL('../', import.meta.url));
 const scratch = '/Volumes/Scratch/SnowskyEcho/tmp/theme-studio';
 function resolvePython() {
@@ -14,7 +15,7 @@ function resolvePython() {
     process.env.ECHO_VENV && join(process.env.ECHO_VENV, 'bin/python'),
     process.env.ECHO_VENV,
     join(root, 'firmware/.venv/bin/python'),
-    '/Volumes/Scratch/SnowskyEcho/tools/gnarlyr-python314/bin/python',
+    `/Volumes/Scratch/SnowskyEcho/tools/${identity.name.toLowerCase()}-python314/bin/python`,
   ];
   for (const candidate of candidates) {
     if (!candidate) continue;
@@ -648,6 +649,39 @@ test('Cassette mode scales safely on compact ECHO MINI and DAP Neo screens witho
           const title = frame.labels.find(({ value }) => value === 'Late Night Signals');
           assert.ok(title, `${display.width}x${display.height}: title present`);
           assert.ok(title.x + title.width < 194, `${display.width}x${display.height}: title clear of right label`);
+        }
+      }
+    }
+  }
+});
+
+test('Portrait Now Playing metadata stays above the progress bar on 170×320 and 240×320 screens', async () => {
+  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const metadata = ['Late Night Signals', 'The Night Drive Tour Ensemble', 'After Hours', 'FLAC · 96 kHz · 24 bit'];
+  for (const display of [{ width: 320, height: 170 }, { width: 320, height: 240 }]) {
+    for (const mode of ['cassette', 'cover', 'vu', 'spectrum']) {
+      for (const textSize of ['small', 'medium', 'large']) {
+        const where = `${display.height}x${display.width} ${mode} ${textSize}`;
+        const frame = renderEcho(theme, { screen: 'now_playing', orientation: 'portrait', mode, textSize, display,
+          artist: metadata[1] });
+        assert.deepEqual([frame.width, frame.height], [display.height, display.width], where);
+        const barY = frame.height - 78;
+        const timeY = frame.height - 70;
+        assert.equal(barY, 242, where);
+        const drawn = frame.labels.filter(({ value }) => metadata.includes(value));
+        for (const value of metadata.slice(0, 2)) {
+          assert.ok(drawn.some((label) => label.value === value), `${where}: ${value} is visible`);
+        }
+        for (const label of drawn) {
+          assert.ok(label.y + label.height <= barY - 2, `${where}: ${label.value} clears the progress bar`);
+          assert.ok(label.y + label.height <= timeY, `${where}: ${label.value} clears the timestamps`);
+          assert.ok(label.x >= 0 && label.x + label.width <= frame.width, `${where}: ${label.value} fits the width`);
+        }
+        for (const [index, label] of drawn.entries()) {
+          for (const other of drawn.slice(index + 1)) {
+            assert.ok(label.y + label.height <= other.y || other.y + other.height <= label.y,
+              `${where}: ${label.value} and ${other.value} do not overlap`);
+          }
         }
       }
     }

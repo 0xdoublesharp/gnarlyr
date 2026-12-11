@@ -682,12 +682,12 @@ test('player-scoped routes preserve placements, comparison controls, and per-tar
   const releases = `${repository}/releases/download/v1.1.0-alpha.1/`;
   const imgCases = [
     ['ECHOECHO.img', 'echo'],
-    ['GNARLYR.IMG', 'echo'],
+    [identity.update_file, 'echo'],
     ['GNRECHO.IMG', 'echo'],
-    ['GNRM512.IMG', 'echo-mini-512'],
+    [identity.mini.update_file, 'echo-mini-512'],
     ['MINIV898.IMG', 'echo-mini-512'],
-    ['GNRM8GB.IMG', 'echo-mini-8gb'],
-    ['GNRNEO.IMG', 'fosi-neo'],
+    [identity.mini_8gb.update_file, 'echo-mini-8gb'],
+    [identity.fosi_neo.update_file, 'fosi-neo'],
     ['DP3_V898.IMG', 'fosi-neo'],
   ];
   for (const [file] of imgCases) clickLink(install, link(releases + file));

@@ -643,21 +643,27 @@ function drawPlaying(surface, theme, get, options, size, portrait) {
   }
   const align = mode !== 'cassette' && style.align ? 'center' : 'left';
   const compactCassette = fullCassette && art.height < 140;
-  const titleSize = compactCassette ? Math.min(size, 18) : size;
+  // ECHO MINI and DAP Neo portrait screens (320 px tall) leave a short column above the progress bar.
+  const compactPortrait = portrait && h <= 320;
+  const titleSize = compactCassette || compactPortrait ? Math.min(size, 18) : size;
   const line = titleSize + descents[titleSize];
   const lineGap = compactCassette ? 1 : fullCassette ? 3 : 2;
-  const artistSize = fullCassette ? 16 : size;
+  const artistSize = fullCassette || compactPortrait ? 16 : size;
   const artistLine = artistSize + descents[artistSize];
   const artistY = column.y + line + lineGap;
   const albumY = artistY + artistLine + lineGap;
-  const metadata = { align, ellipsize: mode === 'cassette' };
+  const formatY = albumY + 22;
+  const columnBottom = column.y + column.height;
+  const metadata = { align, ellipsize: mode === 'cassette' || compactPortrait };
   surface.label(title, column.x, column.y, column.width, line, 'text', titleSize, { ...metadata, bold: true });
-  surface.label(options.artist || 'The Night Drive', column.x, artistY, column.width, artistLine, 'accent', artistSize, metadata);
-  if (!compactCassette || albumY + 20 <= column.y + column.height) {
+  if (artistY + artistLine <= columnBottom) {
+    surface.label(options.artist || 'The Night Drive', column.x, artistY, column.width, artistLine, 'accent', artistSize, metadata);
+  }
+  if (albumY + 20 <= columnBottom) {
     surface.label('After Hours', column.x, albumY, column.width, 20, 'text_secondary', 16, metadata);
   }
-  if (!fullCassette) {
-    surface.label(options.format || 'FLAC · 96 kHz · 24 bit', column.x, albumY + 22,
+  if (!fullCassette && formatY + 20 <= columnBottom) {
+    surface.label(options.format || 'FLAC · 96 kHz · 24 bit', column.x, formatY,
       column.width, 20, 'text_secondary', 16, metadata);
   }
   bar.height = theme.style?.some((entry) => entry.target === 'progress_height') ? style.progress_height : 3;
