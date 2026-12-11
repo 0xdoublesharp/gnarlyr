@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -15,6 +16,8 @@ from echo_language import pack_tools
 VERSION = release.IDENTITY["version"]
 COMMIT = "c" * 40
 STOCK = release.STOCK_IMAGE
+MINI_IMAGE = release.IDENTITY["mini"]["update_file"]
+NEO_IMAGE = release.IDENTITY["fosi_neo"]["update_file"]
 
 
 def image(build):
@@ -237,7 +240,7 @@ class MultiTargetTests(PackageCase):
         manifest = self.package()
         self.assertNotIn("targets", manifest)
         self.assertEqual(release.MODEL, manifest["model"])
-        self.assertFalse((self.dist / "GNRNEO.IMG").exists())
+        self.assertFalse((self.dist / NEO_IMAGE).exists())
 
     def test_every_target_image_and_stock_copy_is_packaged_and_checksummed(self):
         manifest = self.package_targets()
@@ -251,10 +254,10 @@ class MultiTargetTests(PackageCase):
         self.assertLessEqual(expected | {release.IMAGE, release.STOCK_IMAGE, release.MANIFEST}, sums)
         self.assertEqual(["echo", "mini-512", "mini-8gb", "fosi-neo"], list(manifest["targets"]))
         neo = manifest["targets"]["fosi-neo"]
-        self.assertEqual(("GNRNEO.IMG", "DP3_V898.IMG", "beta.1"), (neo["image"], neo["stock_install"], neo["build"]))
-        self.assertEqual(manifest["files"]["GNRNEO.IMG"], {"sha256": neo["sha256"], "bytes": neo["bytes"]})
+        self.assertEqual((NEO_IMAGE, "DP3_V898.IMG", "beta.1"), (neo["image"], neo["stock_install"], neo["build"]))
+        self.assertEqual(manifest["files"][NEO_IMAGE], {"sha256": neo["sha256"], "bytes": neo["bytes"]})
         self.assertIsNone(manifest["targets"]["mini-8gb"]["stock_install"])
-        self.assertEqual((self.dist / "MINIV898.IMG").read_bytes(), (self.dist / "GNRM512.IMG").read_bytes())
+        self.assertEqual((self.dist / "MINIV898.IMG").read_bytes(), (self.dist / MINI_IMAGE).read_bytes())
         self.assertEqual(manifest, self.verify())
 
     def test_one_extra_target_is_enough_and_aliases_are_accepted(self):
@@ -284,7 +287,7 @@ class MultiTargetTests(PackageCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, message):
                 release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
                                 languages_dir=self.languages, extra_targets={name: self.target_image("x")})
-        clash = self.base / "GNRNEO.IMG"
+        clash = self.base / NEO_IMAGE
         clash.write_bytes(b"theme")
         with self.assertRaisesRegex(ValueError, "Duplicate release asset"):
             release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
@@ -293,20 +296,20 @@ class MultiTargetTests(PackageCase):
 
     def test_a_changed_target_image_fails_verification(self):
         self.package_targets()
-        (self.dist / "GNRNEO.IMG").write_bytes(b"other")
-        with self.assertRaisesRegex(ValueError, r"GNRNEO\.IMG: SHA-256"):
+        (self.dist / NEO_IMAGE).write_bytes(b"other")
+        with self.assertRaisesRegex(ValueError, re.escape(NEO_IMAGE) + ": SHA-256"):
             self.verify()
 
     def test_a_missing_target_image_fails_verification(self):
         self.package_targets()
-        (self.dist / "GNRM512.IMG").unlink()
-        with self.assertRaisesRegex(ValueError, r"missing.*GNRM512\.IMG"):
+        (self.dist / MINI_IMAGE).unlink()
+        with self.assertRaisesRegex(ValueError, "missing.*" + re.escape(MINI_IMAGE)):
             self.verify()
 
     def test_a_target_file_without_a_manifest_entry_is_unexpected(self):
         self.package()
-        (self.dist / "GNRNEO.IMG").write_bytes(image("beta.1"))
-        with self.assertRaisesRegex(ValueError, r"unexpected.*GNRNEO\.IMG"):
+        (self.dist / NEO_IMAGE).write_bytes(image("beta.1"))
+        with self.assertRaisesRegex(ValueError, "unexpected.*" + re.escape(NEO_IMAGE)):
             self.verify()
 
     def test_the_manifest_cannot_name_a_target_outside_the_identity(self):
@@ -322,7 +325,7 @@ class MultiTargetTests(PackageCase):
         manifest["files"]["DP3_V898.IMG"] = {"sha256": release.digest(self.dist / "DP3_V898.IMG"), "bytes": 5}
         manifest["targets"]["fosi-neo"]["stock_install"] = "DP3_V898.IMG"
         self.write_manifest(manifest)
-        with self.assertRaisesRegex(ValueError, "DP3_V898.IMG is not a copy of GNRNEO.IMG"):
+        with self.assertRaisesRegex(ValueError, re.escape(f"DP3_V898.IMG is not a copy of {NEO_IMAGE}")):
             self.verify()
 
     def test_target_metadata_that_disagrees_with_the_images_fails_verification(self):
@@ -356,8 +359,8 @@ class MultiTargetTests(PackageCase):
             self.assertIn('"targets"', output.getvalue())
             legacy = self.base / "legacy"
             self.assertEqual(0, release.main([*common, "--dist", str(legacy), "--image", str(sources["echo"])]))
-        self.assertTrue((self.dist / "GNRNEO.IMG").is_file())
-        self.assertFalse((legacy / "GNRNEO.IMG").exists())
+        self.assertTrue((self.dist / NEO_IMAGE).is_file())
+        self.assertFalse((legacy / NEO_IMAGE).exists())
         self.assertNotIn("targets", json.loads((legacy / release.MANIFEST).read_text()))
 
 

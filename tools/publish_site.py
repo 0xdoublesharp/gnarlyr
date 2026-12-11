@@ -43,6 +43,7 @@ IDENTITY = json.loads((ROOT / "firmware/identity.json").read_text())
 PROJECT_DOMAIN = IDENTITY["name"].lower() + ".com"
 SITE_ORIGIN = f"https://{PROJECT_DOMAIN}"
 GALLERY_PACK_ORIGIN = f"https://{PROJECT_DOMAIN}/"
+PLAYERS_CONFIG_GLOBAL = f"{IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"
 GALLERY_PACK_DIRECTORY = "studio/packs/"
 STUDIO_FONT_FACES = ("inter_regular_16_latin1", *(f"inter_{weight}_{size}"
                      for size in (18, 22, 26) for weight in ("regular", "semibold")))
@@ -61,9 +62,10 @@ PLAYER_FUNNEL_PAGES = tuple(PLAYER_PAGE_METADATA)
 
 
 def load_players_config(source):
-    match = re.search(r"\bglobalThis\.GNARLYR_PLAYERS_CONFIG\s*=\s*(\{.*\})\s*;\s*$", source.decode(), re.S)
+    match = re.search(r"\bglobalThis\." + re.escape(PLAYERS_CONFIG_GLOBAL) + r"\s*=\s*(\{.*\})\s*;\s*$",
+                      source.decode(), re.S)
     if not match:
-        raise ValueError("players-config.js must assign a JSON object to globalThis.GNARLYR_PLAYERS_CONFIG")
+        raise ValueError(f"players-config.js must assign a JSON object to globalThis.{PLAYERS_CONFIG_GLOBAL}")
     return json.loads(match[1])
 
 
@@ -236,8 +238,8 @@ def _rewrite_head(player, page_name, files):
     player_image = _find_social_image(files, f"player-{slug}")
     social_image = player_image or _find_social_image(files, "home")
     og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
-    og_image_alt = (f"Gnarlyr Now Playing spectrum visualizer on {player_name}." if player_image
-                    else "Gnarlyr Now Playing with the spectrum visualizer.")
+    og_image_alt = (f"{brand} Now Playing spectrum visualizer on {player_name}." if player_image
+                    else f"{brand} Now Playing with the spectrum visualizer.")
 
     tags = []
     tags.append(f'<title>{html_escape(title)}</title>')

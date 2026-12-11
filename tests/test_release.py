@@ -12,6 +12,10 @@ import release
 import release_package as package
 
 TAG = f"v{package.IDENTITY['version']}-beta.2"
+MINI_IMAGE = package.IDENTITY["mini"]["update_file"]
+MINI_8GB_IMAGE = package.IDENTITY["mini_8gb"]["update_file"]
+NEO_IMAGE = package.IDENTITY["fosi_neo"]["update_file"]
+PLAYERS_CONFIG_GLOBAL = f"{package.IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"
 COMMIT = "a" * 40
 
 
@@ -43,7 +47,7 @@ class VersionTests(unittest.TestCase):
                   "targets": {"echo": {"releases": {"stable": pin(stable), "prerelease": pin(prerelease)}},
                               "fosi-neo": {"releases": {"stable": None, "prerelease": None}}}}
         (self.site / "players-config.js").write_text(
-            "/* header */\nglobalThis.GNARLYR_PLAYERS_CONFIG = " + json.dumps(config, indent=2) + ";\n")
+            f"/* header */\nglobalThis.{PLAYERS_CONFIG_GLOBAL} = " + json.dumps(config, indent=2) + ";\n")
 
     def test_dry_run_prints_the_assets_and_never_runs_commands(self):
         for verb in ("prepare", "stage", "smoke", "promote"):
@@ -76,7 +80,7 @@ class VersionTests(unittest.TestCase):
                                               "--target", "fosi-neo"]))
         run.assert_not_called()
         plan = json.loads(output.getvalue())
-        self.assertLessEqual({"GNRM8GB.IMG", "GNRNEO.IMG", "DP3_V898.IMG"}, set(plan["assets"]))
+        self.assertLessEqual({MINI_8GB_IMAGE, NEO_IMAGE, "DP3_V898.IMG"}, set(plan["assets"]))
         self.assertNotIn("MINIV898.IMG", plan["assets"])
 
     def test_wrong_identity_version_stops_before_any_command(self):
@@ -205,8 +209,8 @@ class PackageTests(unittest.TestCase):
     def test_target_assets_extend_the_release_names_only_when_selected(self):
         self.assertEqual(release.asset_names(), release.asset_names(()))
         names = release.asset_names(("mini-512", "fosi-neo"))
-        self.assertEqual({"GNRM512.IMG", "MINIV898.IMG", "GNRNEO.IMG", "DP3_V898.IMG"}, names - release.asset_names())
-        self.assertNotIn("GNRM8GB.IMG", names)
+        self.assertEqual({MINI_IMAGE, "MINIV898.IMG", NEO_IMAGE, "DP3_V898.IMG"}, names - release.asset_names())
+        self.assertNotIn(MINI_8GB_IMAGE, names)
 
     def test_targets_can_only_be_built_where_a_preset_exists(self):
         self.assertEqual({"mini-512": "mini-512-release", "fosi-neo": "fosi-neo-release"},

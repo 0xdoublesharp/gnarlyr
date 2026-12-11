@@ -41,13 +41,13 @@ class PublicationTargetTests(unittest.TestCase):
 class PlayerRoutePublicationTests(unittest.TestCase):
     def test_routes_follow_the_published_players_config(self):
         files = {
-            "players-config.js": b'/* manifest */ globalThis.GNARLYR_PLAYERS_CONFIG = '
-                                 b'{"players":[{"id":"test","slug":"test-player","name":"Test Player"}],"targets":{}};',
+            "players-config.js": f'/* manifest */ globalThis.{publisher.PLAYERS_CONFIG_GLOBAL} = '.encode()
+                                 + b'{"players":[{"id":"test","slug":"test-player","name":"Test Player"}],"targets":{}};',
             "index.html": b'<html><head></head><body><h1 id="hero-title">Base</h1></body></html>',
         }
         pages = publisher.generate_player_pages(files)
         self.assertEqual(set(pages), {"test-player/index.html"})
-        self.assertIn(b"Gnarlyr for Test Player</h1>", pages["test-player/index.html"])
+        self.assertIn(f"{publisher.IDENTITY['name']} for Test Player</h1>".encode(), pages["test-player/index.html"])
 
 
     def test_route_links_respect_the_player_named_in_the_route(self):

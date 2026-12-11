@@ -522,7 +522,7 @@ class LanguageCommands(VolumeCase):
                                 "SETTINGS_FORMAT_VERSION = 1", "SETTINGS_FORMAT_VERSION = 2"),
                                ("firmware/src/settings/settings_format.h", "EXTENSION_CHECKSUM_FIELD = 54",
                                 "EXTENSION_CHECKSUM_FIELD = 38"),
-                               ("firmware/src/settings/settings.c", "(settings->battery_percent ? 8u : 0u)",
+                               ("firmware/src/settings/settings_encode.c", "(settings->battery_percent ? 8u : 0u)",
                                 "(settings->battery_percent ? 16u : 0u)")):
             with self.subTest(path=path, new=new), self.with_source(path, old, new):
                 status, result = self.run_cli("language-install", str(self.pack), host=self.host())
@@ -553,11 +553,13 @@ class LanguageCommands(VolumeCase):
         if numbered:
             fields = fields.replace("VERSION = SETTINGS_FORMAT_VERSION", "VERSION = 1")
 
+        encoder = (ROOT / "firmware/src/settings/settings_encode.c").read_text()
+
         def show(snapshot, name):
-            if name == "firmware/src/settings/settings_format.h":
+            if name in ("firmware/src/settings/settings_format.h", "firmware/src/settings/settings_encode.c"):
                 raise ValueError("the installed build cannot be resolved in this repository")
             text = working_tree_show(snapshot, name)
-            return fields + text if name == "firmware/src/settings/settings.c" else text
+            return fields + text + encoder if name == "firmware/src/settings/settings.c" else text
         return mock.patch.object(echo_language.Snapshot, "show", show)
 
     def test_installed_builds_with_the_fields_in_the_settings_source_remain_supported(self):

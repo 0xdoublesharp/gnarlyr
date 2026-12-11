@@ -293,7 +293,7 @@ class PublishedLanguageTests(unittest.TestCase):
                 self.assertIn(f'data-default-player=', (output / slug / "install.html").read_text())
             sitemap = (output / "sitemap.xml").read_text()
             for slug in ("echo", "echo-mini", "fosi-dap-neo"):
-                self.assertIn(f"https://gnarlyr.com/{slug}/</loc>", sitemap)
+                self.assertIn(f"{publisher.SITE_ORIGIN}/{slug}/</loc>", sitemap)
             self.assertIn("/fosi-dap-neo/", (output / "index.html").read_text())
 
     def test_source_edits_require_translation_updates(self):

@@ -17,6 +17,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import publish_site
 from site_guide import CONFIG as GUIDE_CONFIG
 
+BRAND = publish_site.IDENTITY["name"]
+ORIGIN = publish_site.SITE_ORIGIN
+
 
 def load_players_config(identity):
     global_name = f"{identity['name'].upper()}_PLAYERS_CONFIG"
@@ -65,7 +68,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
                 self.assertTrue((SITE / media["hero"]).is_file())
                 self.assertEqual([media["width"], media["height"]], guide_profile["screen"])
                 self.assertIn(entry["name"], media["alt"])
-                self.assertRegex(entry["shop"]["url"], r"^https://www\.amazon\.com/dp/[A-Z0-9]+\?tag=gnarlyr-20$")
+                self.assertRegex(entry["shop"]["url"], r"^https://www\.amazon\.com/dp/[A-Z0-9]+\?tag=" + re.escape(BRAND.lower()) + "-20$")
                 self.assertIn(entry["shortName"], entry["shop"]["label"])
                 self.assertNotRegex(f'{entry["controls"]} {entry["dac"]}', r"SARADC|0x66")
                 for route_key in ("install", "docs", "hardware", "recovery", "themes"):
@@ -643,7 +646,7 @@ class PlayerPathTests(unittest.TestCase):
                 self.assertIn('twitter:card', html)
                 self.assertIn('twitter:title', html)
                 self.assertIn('twitter:image', html)
-                self.assertIn(f'https://gnarlyr.com/{slug}/', html)
+                self.assertIn(f'{ORIGIN}/{slug}/', html)
                 self.assertIn(f'data-default-player="{player_id}"', html)
 
     def test_player_paths_use_root_relative_assets(self):
@@ -697,9 +700,9 @@ class PlayerPathTests(unittest.TestCase):
                     description = metadata.values["description"]
                     self.assertIn(player["name"], unescape(title))
                     self.assertIn(player["name"], description)
-                    self.assertEqual(title.count("Gnarlyr"), 1)
+                    self.assertEqual(title.count(BRAND), 1)
                     if page == "index.html":
-                        self.assertRegex(html, rf'<h1[^>]*>Gnarlyr for {player["name"]}</h1>')
+                        self.assertRegex(html, rf'<h1[^>]*>{re.escape(BRAND)} for {player["name"]}</h1>')
                     if page == "firmware.html":
                         self.assertIn("features", title)
                     self.assertEqual(metadata.values["og:description"], description)
@@ -721,11 +724,11 @@ class PlayerPathTests(unittest.TestCase):
             for page in ("index.html", "install.html", "comparison.html"):
                 with self.subTest(slug=slug, page=page):
                     html = self.files[f"{slug}/{page}"].decode()
-                    result = re.search(r'property="og:image" content="https://gnarlyr.com/(assets/social/player-'
+                    result = re.search(r'property="og:image" content="' + re.escape(ORIGIN) + r'/(assets/social/player-'
                                        + slug + r'-[0-9a-f]{12}\.png)"', html)
                     self.assertIsNotNone(result)
                     path = result.group(1)
-                    self.assertIn(f'name="twitter:image" content="https://gnarlyr.com/{path}"', html)
+                    self.assertIn(f'name="twitter:image" content="{ORIGIN}/{path}"', html)
                     self.assertRegex(html, rf'property="og:image:alt" content="[^"]*{name}[^"]*"')
                     self.assertRegex(html, rf'name="twitter:image:alt" content="[^"]*{name}[^"]*"')
                     png = self.files[path]
@@ -739,7 +742,7 @@ class PlayerPathTests(unittest.TestCase):
         for slug in ("echo", "echo-mini", "fosi-dap-neo"):
             for page in ("", "firmware.html", "install.html", "comparison.html", "docs.html", "hardware.html", "recovery.html"):
                 with self.subTest(slug=slug, page=page):
-                    self.assertIn(f"<loc>https://gnarlyr.com/{slug}/{page}</loc>", sitemap)
+                    self.assertIn(f"<loc>{ORIGIN}/{slug}/{page}</loc>", sitemap)
 
     def test_echo_mini_8gb_stock_install_is_unverified(self):
         config = load_players_config(
@@ -756,19 +759,19 @@ class PlayerPathTests(unittest.TestCase):
 
 
 class ComparisonPresetTests(unittest.TestCase):
-    def test_mini_preset_includes_gnarlyr(self):
+    def test_mini_preset_includes_this_firmware(self):
         source = (SITE / "comparison.js").read_text()
         match = re.search(r"mini:\s*\[([^\]]+)\]", source)
         self.assertIsNotNone(match)
         members = [m.strip().strip("'\"") for m in match.group(1).split(",")]
-        self.assertIn("gnarlyr", members)
+        self.assertIn(BRAND.lower(), members)
 
-    def test_neo_preset_exists_with_gnarlyr_and_fosi(self):
+    def test_neo_preset_exists_with_this_firmware_and_fosi(self):
         source = (SITE / "comparison.js").read_text()
         match = re.search(r"neo:\s*\[([^\]]+)\]", source)
         self.assertIsNotNone(match)
         members = [m.strip().strip("'\"") for m in match.group(1).split(",")]
-        self.assertIn("gnarlyr", members)
+        self.assertIn(BRAND.lower(), members)
         self.assertIn("fosi", members)
 
 

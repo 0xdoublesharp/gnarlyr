@@ -118,16 +118,23 @@ class Snapshot:
         except (ValueError, OSError):
             return source
 
+    def settings_encoder(self, source):
+        try:
+            return self.show("firmware/src/settings/settings_encode.c")
+        except (ValueError, OSError):
+            return source
+
     def check_settings_layout(self):
         source = self.show("firmware/src/settings/settings.c")
         fields = self.settings_fields(source)
+        encoder = self.settings_encoder(source)
         header = self.show("firmware/src/settings/include/settings/settings.h")
         version = constant(header, "SETTINGS_FORMAT_VERSION") if re.search(
             r"\bVERSION\s*=\s*SETTINGS_FORMAT_VERSION\b", fields) else constant(fields, "VERSION")
         if (version != SETTINGS_VERSION or
                 any(constant(fields, name) != value for name, value in SETTINGS_SOURCE.items()) or
                 any(constant(header, name) != value for name, value in SETTINGS_HEADER.items()) or
-                FLAGS_ENCODING not in re.sub(r"\s+", "", source)):
+                FLAGS_ENCODING not in re.sub(r"\s+", "", encoder)):
             raise ValueError(f"the installed build does not use the version {SETTINGS_VERSION} settings layout")
         modes = self.show("firmware/src/core/include/core/replay_gain.h")
         declaration = re.search(r"typedef\s+enum\s+ReplayGainMode\s*\{([^}]+)\}", modes)
