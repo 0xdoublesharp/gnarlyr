@@ -345,7 +345,9 @@ void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
     const Theme *theme = screen->config.theme;
     if (cassette_now_playing_has_art(theme)) {
         if (theme_art_draw(theme, canvas, THEME_ART_CASSETTE_SHELL, PACKED_LAYOUT.body)) {
-            draw_reels(screen, canvas, &PACKED_LAYOUT, true);
+            if (!screen->reels_masked) {
+                draw_reels(screen, canvas, &PACKED_LAYOUT, true);
+            }
             if (cassette_now_playing_has_art(theme)) {
                 return;
             }
@@ -363,7 +365,9 @@ void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
     } else {
         draw_shell(canvas, layout, theme);
     }
-    draw_reels(screen, canvas, &layout, false);
+    if (!screen->reels_masked) {
+        draw_reels(screen, canvas, &layout, false);
+    }
 }
 
 typedef struct CassetteMotion {
@@ -400,6 +404,7 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     if (changed) {
         frame_diff_mask(diff, mask);
     }
+    screen->reels_masked = playing;
     uint32_t frame = screen->now_ms / CASSETTE_NOW_PLAYING_FRAME_MS;
     if (!playing || frame == screen->reel_frame) {
         return changed;

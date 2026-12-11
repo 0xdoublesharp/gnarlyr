@@ -63,9 +63,9 @@ static uint32_t genre_artist_count(const Library *library, BrowseQuery query, vo
 }
 
 static bool genre_artist_item(const Library *library, BrowseQuery query, uint32_t position,
-                              BrowseItem *item)
+                              BrowseItem *item, void (*service)(void))
 {
-    BrowseArtistScan scan = {0};
+    BrowseArtistScan scan = {.service = service};
     while (browse_genre_artist_next(library, query, &scan, item)) {
         if (position-- == 0) {
             return true;
@@ -113,10 +113,10 @@ uint32_t browse_genre_list_count(const Library *library, BrowseQuery query, void
 }
 
 bool browse_genre_list_item(const Library *library, BrowseQuery query, uint32_t position,
-                            BrowseItem *item)
+                            BrowseItem *item, void (*service)(void))
 {
     if (query.kind == BROWSE_ARTISTS) {
-        return genre_artist_item(library, query, position, item);
+        return genre_artist_item(library, query, position, item, service);
     }
     LibraryGroup group;
     return library_read_group(library, LIBRARY_ARTISTS, query.subject, &group) &&

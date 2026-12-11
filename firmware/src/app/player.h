@@ -166,6 +166,7 @@ typedef struct Player {
     uint32_t current_token;
     PendingTrack pending;
     uint32_t last_save_ms;
+    uint8_t handoff_save;
     bool pause_timing;
     bool standby_held;
     uint32_t paused_since_ms;

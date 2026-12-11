@@ -249,7 +249,7 @@ static void drawing_services_the_visible_hints_and_separator(void)
     CHECK_EQUAL(3, service_calls);
     service_calls = 0;
     footer_hints_draw(&canvas, &theme, area, hints);
-    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? 14 : 13, service_calls);
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? 20 : 18, service_calls);
 }
 
 int main(void)

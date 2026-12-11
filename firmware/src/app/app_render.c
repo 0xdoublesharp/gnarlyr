@@ -724,7 +724,7 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     bool quiet = !app.render_wanted && !urgent && app.pacer.fast_frames == 0;
     if (!frame_pacer_due(&app.pacer, now_ms, urgent || wanted) ||
         (quiet && !wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
-         app.player.state == PLAYER_PLAYING && playback_view_rests())) {
+         playback_view_rests())) {
         return;
     }
     uint8_t mask = quiet ? app.wanted_bands : 0;

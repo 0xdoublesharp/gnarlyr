@@ -16,6 +16,10 @@ typedef struct TextSpan {
     size_t byte_count;
 } TextSpan;
 
+void text_set_service(void (*service)(void));
+bool text_service_active(void);
+int text_measure_advance(const Font *font, uint32_t codepoint, unsigned *measured);
+int text_width_until(const Font *font, const char *text, const char *end);
 int text_width(const Font *font, const char *text);
 int text_digit_width(const Font *font);
 int text_style_width(TextStyle style, const char *text);

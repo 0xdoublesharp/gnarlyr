@@ -69,17 +69,44 @@ static void draw_missing_box(Canvas *canvas, Color color, const Glyph *glyph, Re
     canvas_outline_rect(canvas, box, ink);
 }
 
-int text_width(const Font *font, const char *text)
+static void (*text_service)(void);
+
+CORE_SEAM void text_set_service(void (*service)(void))
+{
+    text_service = service;
+}
+
+bool text_service_active(void)
+{
+    return text_service != NULL;
+}
+
+int text_measure_advance(const Font *font, uint32_t codepoint, unsigned *measured)
+{
+    if (text_service != NULL && (++*measured & 1u) == 0u) {
+        text_service();
+    }
+    const Glyph *glyph = font_find_glyph(font, codepoint);
+    return glyph != NULL ? glyph->advance : 0;
+}
+
+int text_width_until(const Font *font, const char *text, const char *end)
 {
     int width = 0;
-    const char *cursor = text;
-    for (uint32_t codepoint = utf8_next(&cursor); codepoint != 0; codepoint = utf8_next(&cursor)) {
-        const Glyph *glyph = font_find_glyph(font, codepoint);
-        if (glyph != NULL) {
-            width += glyph->advance;
+    unsigned measured = 0;
+    while (text != end) {
+        uint32_t codepoint = utf8_next(&text);
+        if (codepoint == 0) {
+            break;
         }
+        width += text_measure_advance(font, codepoint, &measured);
     }
     return width;
+}
+
+int text_width(const Font *font, const char *text)
+{
+    return text_width_until(font, text, NULL);
 }
 
 static size_t byte_length(const char *text)
@@ -170,10 +197,16 @@ int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan
     int digit_width = style.tabular ? text_digit_width(style.font) : 0;
     MarkState marks = {0, 0, span.start, span.start + span.byte_count, false};
     unsigned drawn = 0;
+    if (text_service != NULL) {
+        service = text_service;
+    }
     while (marks.cursor < marks.end) {
         uint32_t codepoint = utf8_next(&marks.cursor);
         if (codepoint == 0) {
             break;
+        }
+        if (service != NULL && (++drawn & 1u) == 0u) {
+            service();
         }
         const Glyph *glyph = font_find_glyph(style.font, codepoint);
         if (glyph == NULL) {
@@ -197,9 +230,6 @@ int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan
             marks.has_upper = false;
         }
         pen.x += cell;
-        if (service != NULL && (++drawn & 3u) == 0u) {
-            service();
-        }
     }
     return pen.x;
 }

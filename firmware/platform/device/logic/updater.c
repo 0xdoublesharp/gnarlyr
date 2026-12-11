@@ -55,6 +55,9 @@ static const uint8_t EIGHT_GB_MARKER[MARKER_LENGTH] = {'H', 'I', 'F', 'I', 'E', 
 static const uint8_t ECHO_MARKER[MARKER_LENGTH] = {'E', 'C', 'H', 'O', 'V', '1',
                                                    '0', '0', 'I', 'M', 'G'};
 static const char OWN_BRAND[BRAND_BYTES + 1] = FIRMWARE_IMAGE_ID;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+static const uint8_t PODIUM_BRAND[BRAND_BYTES] = {'P', 'O', 'D', 'I', 'U', 'M', 0, 0};
+#endif
 static const uint8_t SMALL_MODEL_MARKER[MARKER_LENGTH] = {'M', 'I', 'N', 'I', 'V', '1',
                                                           '0', '0', 'I', 'M', 'G'};
 #if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
@@ -334,6 +337,16 @@ static bool brand_matches(const uint8_t *header)
     return has_text(header + BRAND_OFFSET, (const uint8_t *)OWN_BRAND, BRAND_BYTES);
 }
 
+static bool other_brand_matches(const uint8_t *header)
+{
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+    return has_text(header + BRAND_OFFSET, PODIUM_BRAND, BRAND_BYTES);
+#else
+    (void)header;
+    return false;
+#endif
+}
+
 CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage *storage)
 {
     uint32_t stock_fw = stock_fw_size(file->size);
@@ -345,9 +358,13 @@ CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage 
         return stock_check(file, storage, prefix, stock_fw);
     }
     const uint8_t *bytes = (const uint8_t *)prefix;
-    if (!brand_matches(bytes) || !header_is_valid(bytes, storage) ||
+    bool own = brand_matches(bytes);
+    if (!(own || other_brand_matches(bytes)) || !header_is_valid(bytes, storage) ||
         !header_copy_matches(file, prefix, FW_SIZE) || !layout_is_bootable(file, bytes)) {
         return UPDATE_INVALID;
+    }
+    if (!own) {
+        return crc_is_valid(file, FW_END, NULL) ? UPDATE_OTHER : UPDATE_INVALID;
     }
     if (matches_installed(file, storage)) {
         return UPDATE_ALREADY_INSTALLED;
@@ -357,5 +374,9 @@ CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage 
 
 bool updater_should_remove_file(UpdateCheck check, bool installed)
 {
-    return check == UPDATE_VALID || check == UPDATE_STOCK ? installed : true;
+    bool other = BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO && check == UPDATE_OTHER;
+    if (check == UPDATE_VALID || check == UPDATE_STOCK || other) {
+        return installed;
+    }
+    return true;
 }

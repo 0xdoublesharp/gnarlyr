@@ -489,7 +489,7 @@ bool browse_item(const Library *library, BrowseQuery query, uint32_t position, B
 {
 #ifndef ECHO_DEVICE_OVERLAYS
     if (browse_genre_list(query)) {
-        return browse_genre_list_item(library, query, position, item);
+        return browse_genre_list_item(library, query, position, item, NULL);
     }
 #endif
     switch (query.kind) {

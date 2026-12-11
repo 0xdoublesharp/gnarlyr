@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import (
     CABLE_STEADY_MS, DAC_MENU_GAIN_ROW, DAC_MENU_VOLUME_ROW, EchoImageHarness, IDENTITY, KEY_NEXT,
-    KEY_PLAY, main, settings_file,
+    KEY_PLAY, fnv1a, lang_pack, main, make_image, seal_settings, settings_file,
 )
 from usb_audio_host import UsbAudioHost
 from echo_emulator.devices import GINT_USB_RESET
@@ -757,6 +757,144 @@ class EchoImageTest(EchoImageHarness):
         self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
+
+    def test_a_wall_charger_keeps_local_192000_audio_running(self):
+        rate = 192000
+        pcm = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828) * rate
+        wav = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ",
+                          16, 1, 1, rate, rate * 2, 2, 16, b"data", len(pcm)) + pcm
+
+        def no_usb_host(machine):
+            machine.usb_answer = None
+            machine.host_absent = True
+
+        rig = self.playback_rig(prepare=no_usb_host, files=(("Local.wav", wav),))
+        machine = rig.machine
+        rig.open_songs()
+        rig.play_song(1)
+        self.assertEqual(rig.audio.rate, rate)
+        self.assertTrue(rig.audio.running)
+        started = machine.milliseconds()
+        power_down = machine.trace("usb_power_down")
+        connections = machine.usb_connect_count
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: machine.usb_connect_count > connections,
+                                     until_ms=started + CABLE_STEADY_MS + 1000), "condition met")
+        machine.vbus = False
+        rig.run_for(400)
+        self.assertTrue(power_down)
+        self.assertTrue(rig.audio.running)
+        self.assertEqual(rig.audio.underruns(started), [])
+        self.assert_healthy(rig.session)
+
+    def localized_dac_volume(self, language, extra):
+        import font_build
+        import glyph_pack
+
+        folder = IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(folder)
+        volume.add_directory("lang", directory=folder)
+        pack = lang_pack.language_pack(language)
+        volume.add_file(f"{language}.pack", pack, directory=folder + "/lang")
+        settings = bytearray(self.saved_settings(0, 15, 0))
+        settings[19:24] = language.encode("ascii").ljust(5, b"\0")
+        volume.add_file("settings.bin", seal_settings(settings), directory=folder)
+        if not extra:
+            return volume, None
+
+        profiles = ("音響龘", "密閉麤")
+        face = glyph_pack.pack_glyphs([
+            font_build.GlyphImage(ord(char), 14, 14, 0, 13, 15, [7] * 196)
+            for char in sorted(set("再生中バッファ時" + "".join(profiles)))
+        ])
+        packed = glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, [language])
+        fonts = folder + "/fonts"
+        volume.add_directory("fonts", directory=folder)
+        volume.add_file("extra.font", packed, directory=fonts)
+        node = next(child for child in volume.directory(fonts).children
+                    if child.name == "extra.font")
+        volume.add_file("headphones.bin", self.dac_profiles(profiles), directory=folder)
+        return volume, (volume.cluster_lba(node.first), (node.size + 511) // 512)
+
+    def dac_profiles(self, names):
+        profiles = bytearray(148)
+        struct.pack_into("<4s4B", profiles, 0, b"DSHP", 1, 0, len(names), 4)
+        for index, name in enumerate(names):
+            struct.pack_into("<24s4B", profiles, 16 + 32 * index, name.encode(), 0, 60, 0, 0)
+        struct.pack_into("<I", profiles, 144, fnv1a(profiles[:144]))
+        bank = bytearray(1024)
+        struct.pack_into("<4sHHIIII", bank, 0, b"DSHF", 1, 0, 1, len(profiles), fnv1a(profiles), 0)
+        struct.pack_into("<I", bank, 24, fnv1a(bank[:24]))
+        bank[28:28 + len(profiles)] = profiles
+        return bytes(bank)
+
+    def builtin_font_spans(self, session):
+        offset = make_image.GLYPH_TABLE_OFFSET
+        faces = make_image.table_rows(self.image, offset, make_image.GLYPH_TABLE_MAGIC)
+        return [(session.layout[slot] + start // 512, (size + 511) // 512)
+                for slot in ("slot_1", "slot_2") for start, size in [(offset, 512), *faces]
+                if size]
+
+    def font_reads(self, session, spans, since_ms=0):
+        return [(lba, size) for ms, lba, size in session.card.read_log if ms >= since_ms
+                and any(lba < first + count and first < lba + size for first, count in spans)]
+
+    def held_extra_codepoints(self, machine):
+        def word(name):
+            return struct.unpack("<I", machine.read_memory(machine.symbols[name], 4))[0]
+
+        held = machine.read_memory(word("slots"), word("held_bytes"))
+        offset = 0
+        codepoints = set()
+        while offset < len(held):
+            key, present = struct.unpack_from("<IB", held, offset)
+            if present and (key >> 16) - 1 >= 21:
+                codepoints.add(key & 0xFFFF)
+            width, height = held[offset + 10:offset + 12]
+            offset += (16 + (width * height + 1) // 2 + 3) & ~3
+        return codepoints
+
+    def localized_dac_playback(self, language, extra=False):
+        volume, font_span = self.localized_dac_volume(language, extra)
+        session, audio, host = self.dac_session(192000, volume=volume)
+        machine = session.machine
+        overlay = machine.overlays[0].symbols
+        stats = machine.trace("usb_screen_draw_stats")
+        stream_started = audio.started_us // 1000
+        extra_spans = []
+        if font_span is not None:
+            start, count = font_span
+            extra_spans = [(session.layout["volume_start"] + start, count)]
+            self.assertTrue(self.font_reads(session, extra_spans), "the DAC fixture must load extra.font")
+
+        for key in (KEY_BACK, KEY_BACK, KEY_BACK, KEY_BACK,
+                    KEY_MENU, KEY_PLAY, KEY_PLAY, KEY_PLAY, KEY_BACK):
+            self.press(machine, key)
+        live_extra = self.font_reads(session, extra_spans, stream_started)
+        live_builtin = self.font_reads(session, self.builtin_font_spans(session), stream_started)
+        gap, = struct.unpack("<I", machine.read_memory(overlay["max_poll_gap_us"], 4))
+        gap_pc, = struct.unpack("<I", machine.read_memory(overlay["max_poll_gap_pc"], 4))
+        print(f"\n[USB DAC {language}] max_poll_gap_us={gap} missed={host.missed} "
+              f"live_extra_font_reads={len(live_extra)} live_builtin_font_reads={len(live_builtin)} "
+              f"max_gap_pc={gap_pc:#x}")
+        self.assertTrue(stats)
+        self.assertEqual(live_extra, [])
+        self.assertEqual(live_builtin, [])
+        self.assertLessEqual(gap, 130)
+        if extra:
+            self.assertTrue(set(map(ord, "龘麤")) <= self.held_extra_codepoints(machine))
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def test_usb_audio_japanese_with_extra_font_at_192000(self):
+        self.localized_dac_playback("ja", extra=True)
+
+    def test_usb_audio_russian_stats_at_192000(self):
+        self.localized_dac_playback("ru")
+
+    def test_usb_audio_french_at_192000(self):
+        self.localized_dac_playback("fr")
 
     def test_usb_audio_menu_with_active_list_theme_art_stays_within_budget(self):
         import json

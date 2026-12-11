@@ -1053,7 +1053,9 @@ CORE_SEAM void app_step(void)
         app_dispatch_key_events(now_ms);
     }
     if (app.power.standby_active) {
-        app_continue_covers(now_ms);
+        if (app.usb_power) {
+            app_continue_covers(now_ms);
+        }
         app_update_power(now_ms);
         return;
     }

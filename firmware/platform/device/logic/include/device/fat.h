@@ -53,6 +53,8 @@ typedef struct FatExtents {
     uint32_t count;
     uint32_t clusters;
     uint32_t stride;
+    uint32_t walked;
+    uint32_t tail;
     FatExtentsState state;
 } FatExtents;
 

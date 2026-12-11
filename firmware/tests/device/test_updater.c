@@ -5,6 +5,7 @@
 #include "device/image_crc.h"
 #include "device/slot_copy.h"
 #include "device/updater.h"
+#include "hal/board_caps.h"
 
 enum {
     IMAGE_SIZE = 0x500004,
@@ -441,6 +442,9 @@ static void an_update_file_is_removed_unless_its_install_failed(void)
 {
     CHECK(updater_should_remove_file(UPDATE_VALID, true));
     CHECK(updater_should_remove_file(UPDATE_STOCK, true));
+    CHECK(updater_should_remove_file(UPDATE_OTHER, true));
+    CHECK_EQUAL(BOARD_UPDATER_PROFILE != BOARD_UPDATER_ECHO,
+                updater_should_remove_file(UPDATE_OTHER, false));
     CHECK(!updater_should_remove_file(UPDATE_VALID, false));
     CHECK(!updater_should_remove_file(UPDATE_STOCK, false));
     CHECK(updater_should_remove_file(UPDATE_ALREADY_INSTALLED, false));

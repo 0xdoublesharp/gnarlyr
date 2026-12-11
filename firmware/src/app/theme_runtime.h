@@ -49,6 +49,7 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request);
 bool theme_art_module_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);
 void theme_runtime_boot(ThemeRuntime *runtime);
 void theme_runtime_restore(ThemeRuntime *runtime);
+bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck check);
 bool theme_runtime_load(ThemeRuntime *runtime, const char *name);
 bool theme_runtime_save(ThemeRuntime *runtime, int builtin);
 void theme_runtime_close(ThemeRuntime *runtime);

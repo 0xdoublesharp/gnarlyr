@@ -12,6 +12,7 @@
 #include "device/update_trial.h"
 #include "device/updater.h"
 #include "emmc.h"
+#include "hal/board_caps.h"
 #include "hal/power.h"
 #include "internal_volume.h"
 #include "trial_module.h"
@@ -112,9 +113,14 @@ static bool both_slots_requested(void)
     return true;
 }
 
-static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, bool stock)
+static bool podium_switch(UpdateCheck check)
 {
-    bool both = stock || both_slots_requested();
+    return BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO && check == UPDATE_OTHER;
+}
+
+static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, bool both_required)
+{
+    bool both = both_required || both_slots_requested();
     TrialInstall job = {
         {volume, *storage}, update, usb_session_buffer(), (UpdateProgress){report, NULL}};
     bool installed = trial_module_install(&job, both);
@@ -131,13 +137,16 @@ static void install(const UpdateFile *update, const UpdateStorage *storage, Upda
     last_percent = 0;
     show_percent(0);
     shared->flash_rewritten = true;
-    bool installed = write_slots(update, storage, stock);
+    bool installed = write_slots(update, storage, stock || podium_switch(check));
     if (updater_should_remove_file(check, installed)) {
         remove_update_file();
     }
     if (!installed) {
         app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
         board_wait_for_key();
+        if (podium_switch(check)) {
+            board_restart_clean();
+        }
         return;
     }
     debug_restart_after_install(volume, shared);
@@ -178,7 +187,7 @@ void update_after_usb(UsbShared *state)
     i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
     app_show_notice(i18n_text(STR_UPDATE), text);
     UpdateCheck check = updater_check(&update, &storage);
-    if (check == UPDATE_VALID || check == UPDATE_STOCK) {
+    if (check == UPDATE_VALID || check == UPDATE_STOCK || podium_switch(check)) {
         install(&update, &storage, check);
         return;
     }

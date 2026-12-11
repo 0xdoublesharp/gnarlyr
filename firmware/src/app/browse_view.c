@@ -11,6 +11,10 @@
 
 static const char STAR[] = "\xE2\x98\x85";
 
+enum {
+    BROWSE_GENRE_MARK_LAG = 8
+};
+
 static int min_of(int first, int second)
 {
     return first < second ? first : second;
@@ -106,19 +110,25 @@ static void refresh_rows(BrowseScreen *browse)
 static bool genre_artist_at(const BrowseScreen *browse, int index, BrowseItem *item)
 {
     BrowsePool *pool = browse->pool;
-    if (pool->scanned_genre != browse->query.genre_plus_one || index < pool->genre_position) {
+    const BrowseGenreCursor start = {.scan = {.service = hal_audio_service}, .position = -1};
+    if (pool->scanned_genre != browse->query.genre_plus_one) {
         pool->scanned_genre = browse->query.genre_plus_one;
-        pool->genre_scan = (BrowseArtistScan){.service = hal_audio_service};
-        pool->genre_position = -1;
+        pool->genre_mark = start;
+        pool->genre = start;
     }
-    while (pool->genre_position < index) {
-        if (!browse_genre_artist_next(pool->config.library, browse->query, &pool->genre_scan,
-                                      &pool->genre_artist)) {
+    if (index < pool->genre.position) {
+        pool->genre = pool->genre_mark.position <= index ? pool->genre_mark : start;
+    }
+    while (pool->genre.position < index) {
+        if (!browse_genre_artist_next(pool->config.library, browse->query, &pool->genre.scan,
+                                      &pool->genre.artist)) {
             return false;
         }
-        pool->genre_position++;
+        if (++pool->genre.position == index - BROWSE_GENRE_MARK_LAG) {
+            pool->genre_mark = pool->genre;
+        }
     }
-    *item = pool->genre_artist;
+    *item = pool->genre.artist;
     return true;
 }
 
@@ -130,7 +140,7 @@ bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *i
     return browse->query.kind == BROWSE_ARTISTS
                ? genre_artist_at(browse, index, item)
                : browse_genre_list_item(browse->pool->config.library, browse->query,
-                                        (uint32_t)index, item);
+                                        (uint32_t)index, item, hal_audio_service);
 }
 
 static void enter_rows(BrowseScreen *browse)

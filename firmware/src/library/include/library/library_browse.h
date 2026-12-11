@@ -66,7 +66,7 @@ bool browse_genre_artist_next(const Library *library, BrowseQuery query, BrowseA
                               BrowseItem *item);
 uint32_t browse_genre_list_count(const Library *library, BrowseQuery query, void (*service)(void));
 bool browse_genre_list_item(const Library *library, BrowseQuery query, uint32_t position,
-                            BrowseItem *item);
+                            BrowseItem *item, void (*service)(void));
 uint32_t browse_count(const Library *library, BrowseQuery query);
 bool browse_item(const Library *library, BrowseQuery query, uint32_t position, BrowseItem *item);
 bool browse_find_track(const Library *library, BrowseQuery query, uint16_t track,

@@ -64,6 +64,9 @@ static bool open_sidecar(LyricsScreen *screen, HalFile *file)
     if (hal_file_open(file, screen->path)) {
         return true;
     }
+#if defined(ECHO_DEVICE_OVERLAYS)
+    return false;
+#else
     size_t length = 0;
     while (screen->path[length] != '\0') {
         length++;
@@ -75,6 +78,7 @@ static bool open_sidecar(LyricsScreen *screen, HalFile *file)
     screen->path[length - 2] = 'R';
     screen->path[length - 1] = 'C';
     return hal_file_open(file, screen->path);
+#endif
 }
 
 static void load(LyricsScreen *screen, PlayerStatus status)
@@ -121,8 +125,11 @@ static void cache_lines(LyricsScreen *screen, int center, bool timed)
 static void update(void *context, uint32_t now_ms)
 {
     LyricsScreen *screen = context;
-    PlayerStatus status = player_status(screen->config.player);
     (void)now_ms;
+    if (screen->config.dark != NULL && *screen->config.dark) {
+        return;
+    }
+    PlayerStatus status = player_status(screen->config.player);
     if (lyrics_owner != screen || !screen->known || screen->track != status.track ||
         screen->token != screen->config.player->current_token) {
         load(screen, status);

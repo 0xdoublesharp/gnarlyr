@@ -794,7 +794,9 @@ static void walk_parametric(void)
     tap(KEY_PLAY);
     show_titled("a parametric filter", STR_PEQ);
     for (int field = 0; field < 5; field++) {
-        show("a parametric field");
+        if (field > 0 || headers_only) {
+            show("a parametric field");
+        }
         tap(KEY_PLAY);
         down(1);
         show("a parametric adjustment");
@@ -1240,6 +1242,9 @@ static void a_locked_long_title_still_scrolls(void)
     frames(LOCK_TOAST_MS / FRAME_MS);
     TitleState title = {.drawn = false};
     title_frames(&title, SCROLL_START_MS / FRAME_MS + 1);
+    if (!title.drawn) {
+        repaint_and_wait(&title);
+    }
     bool scrolls = !title.drawn || title.whole;
     if (!scrolls) {
         printf("  %s, %s: the title is cut and does not scroll\n", language, variant);

@@ -13,7 +13,8 @@ typedef enum UpdateCheck {
     UPDATE_VALID,
     UPDATE_ALREADY_INSTALLED,
     UPDATE_INVALID,
-    UPDATE_STOCK
+    UPDATE_STOCK,
+    UPDATE_OTHER
 } UpdateCheck;
 
 typedef struct UpdateFile {

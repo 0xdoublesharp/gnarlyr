@@ -238,11 +238,57 @@ static void an_image_with_our_brand_is_valid(void)
     CHECK_EQUAL(UPDATE_INVALID, check_on(own_image(other), IMAGE_SIZE));
 }
 
-static void a_podium_echopod_or_recho_image_is_refused(void)
+static void reseal_own(uint8_t *image)
 {
-    CHECK_EQUAL(UPDATE_INVALID, check_on(own_image("PODIUM"), IMAGE_SIZE));
+    memcpy(image + FW_SIZE, image, 512);
+    put_le32(image + FW_END, image_crc_update(0, image, FW_END));
+}
+
+static UpdateCheck podium_check(void)
+{
+    return BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO ? UPDATE_OTHER : UPDATE_INVALID;
+}
+
+static void a_podium_image_is_a_foreign_update_only_on_the_full_size_echo(void)
+{
+    CHECK_EQUAL(podium_check(), check_on(own_image("PODIUM"), IMAGE_SIZE));
+}
+
+static void a_podium_image_whose_slot_1_already_matches_is_still_a_foreign_update(void)
+{
+    uint8_t *image = own_image("PODIUM");
+    load(image, IMAGE_SIZE);
+    memcpy(sectors + (size_t)SLOT_1 * 512, image, FW_END);
+    UpdateStorage storage = {storage_read, storage_write, NULL, SLOT_1, SLOT_2, SLOT_SECTORS};
+    UpdateFile file = {file_read, size, NULL};
+    CHECK_EQUAL(podium_check(), updater_check(&file, &storage));
+}
+
+static void an_echopod_recho_or_near_podium_brand_is_refused(void)
+{
+    char upper_x[] = "PODIUMX";
+    char lower[] = "podium";
     CHECK_EQUAL(UPDATE_INVALID, check_on(own_image("EchoPod"), IMAGE_SIZE));
     CHECK_EQUAL(UPDATE_INVALID, check_on(own_image("RECHO"), IMAGE_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID, check_on(own_image(upper_x), IMAGE_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID, check_on(own_image("PODIU"), IMAGE_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID, check_on(own_image(lower), IMAGE_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID, check_on(own_image(""), IMAGE_SIZE));
+}
+
+static void a_damaged_podium_image_is_invalid(void)
+{
+    uint8_t *image = own_image("PODIUM");
+    image[0x2000] ^= 1;
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, IMAGE_SIZE));
+    image = own_image("PODIUM");
+    image[CODE_OFFSET + 4] ^= 2;
+    reseal_own(image);
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, IMAGE_SIZE));
+    image = own_image("PODIUM");
+    image[FW_SIZE + 5] ^= 1;
+    put_le32(image + FW_END, image_crc_update(0, image, FW_END));
+    CHECK_EQUAL(UPDATE_INVALID, check_on(image, IMAGE_SIZE));
 }
 
 static void a_brand_that_only_resembles_ours_is_refused(void)
@@ -479,7 +525,10 @@ int main(void)
     updater_use_scratch(scratch);
     static const TestCase cases[] = {
         TEST_CASE(an_image_with_our_brand_is_valid),
-        TEST_CASE(a_podium_echopod_or_recho_image_is_refused),
+        TEST_CASE(a_podium_image_is_a_foreign_update_only_on_the_full_size_echo),
+        TEST_CASE(a_podium_image_whose_slot_1_already_matches_is_still_a_foreign_update),
+        TEST_CASE(an_echopod_recho_or_near_podium_brand_is_refused),
+        TEST_CASE(a_damaged_podium_image_is_invalid),
         TEST_CASE(a_brand_that_only_resembles_ours_is_refused),
         TEST_CASE(a_damaged_image_with_our_brand_is_invalid),
         TEST_CASE(a_stock_image_for_the_target_board_is_recognised),

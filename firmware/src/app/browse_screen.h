@@ -88,13 +88,18 @@ typedef struct SongActions {
     char title[BROWSE_LABEL_CAPACITY];
 } SongActions;
 
+typedef struct BrowseGenreCursor {
+    BrowseArtistScan scan;
+    BrowseItem artist;
+    int position;
+} BrowseGenreCursor;
+
 struct BrowsePool {
     BrowsePoolConfig config;
     BrowseRows rows[BROWSE_ROW_CACHES];
     uint32_t row_uses;
-    BrowseArtistScan genre_scan;
-    BrowseItem genre_artist;
-    int genre_position;
+    BrowseGenreCursor genre;
+    BrowseGenreCursor genre_mark;
     uint16_t scanned_genre;
     SpokenShelf shelf_cursor;
     BrowseScreen screens[BROWSE_DEPTH];

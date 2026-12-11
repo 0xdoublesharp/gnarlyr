@@ -1,6 +1,7 @@
 #include "theme_picker.h"
 
 #include "app_screens.h"
+#include "core/deadline.h"
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "ui/header.h"
@@ -50,11 +51,11 @@ static ThemeRuntime *runtime_of(ThemePicker *picker)
     return picker->screens->context.themes;
 }
 
-static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at)
+static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at, ThemePackCheck check)
 {
     ThemeCatalog *catalog = theme_picker_catalog();
     ThemeCatalogEntry *entry = &catalog->entries[at];
-    if (!entry->valid || theme_runtime_load(runtime, entry->filename)) {
+    if (!entry->valid || theme_runtime_open(runtime, entry->filename, check)) {
         return;
     }
     uint8_t id[16];
@@ -70,21 +71,23 @@ static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at)
     }
 }
 
-static void preview(ThemePicker *picker)
+static void preview(ThemePicker *picker, ThemePackCheck check)
 {
-    if (picker->preview == picker->list.selected) {
+    bool complete = check == THEME_PACK_COMPLETE;
+    if (picker->preview == picker->list.selected && (picker->checked || !complete)) {
         return;
     }
     picker->preview = picker->list.selected;
     ThemeRuntime *runtime = runtime_of(picker);
     int index = picker->preview;
+    picker->checked = complete || index < APPEARANCE_THEME_COUNT;
     runtime->previewing = true;
     runtime->shown_base = runtime->saved_base;
     theme_runtime_close(runtime);
     if (index < APPEARANCE_THEME_COUNT) {
         runtime->shown_base = (uint8_t)index;
     } else {
-        preview_pack(picker, runtime, index - APPEARANCE_THEME_COUNT);
+        preview_pack(picker, runtime, index - APPEARANCE_THEME_COUNT, check);
     }
     default_theme_invalidate(picker->screens->context.styled_theme);
 }
@@ -133,7 +136,8 @@ static ScreenAction key(void *context, KeyEvent event, uint32_t now_ms)
     ListSelection selection = {.select = select_theme, .context = picker};
     ScreenAction action = list_navigation_handle(&picker->list, event, now_ms, selection);
     if (action.type == SCREEN_ACTION_NONE) {
-        preview(picker);
+        picker->moved_ms = now_ms;
+        preview(picker, THEME_PACK_STRUCTURE);
     }
     return action;
 }
@@ -154,9 +158,10 @@ static void enter(void *context, uint32_t now_ms)
         }
     }
     picker->now_ms = now_ms;
+    picker->moved_ms = now_ms;
     picker->preview = -1;
     list_view_select(&picker->list, selected, now_ms);
-    preview(picker);
+    preview(picker, THEME_PACK_STRUCTURE);
 }
 
 static void update(void *context, uint32_t now_ms)
@@ -164,7 +169,8 @@ static void update(void *context, uint32_t now_ms)
     ThemePicker *picker = context;
     picker->now_ms = now_ms;
     list_view_fit(&picker->list);
-    preview(picker);
+    bool rested = deadline_elapsed(now_ms, picker->moved_ms, THEME_PICKER_CHECK_MS);
+    preview(picker, rested ? THEME_PACK_COMPLETE : THEME_PACK_STRUCTURE);
 }
 
 static void draw(void *context, Canvas *canvas)

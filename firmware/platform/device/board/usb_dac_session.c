@@ -13,6 +13,7 @@
 #include "device/usb_audio.h"
 #include "device/usb_audio_sink.h"
 #include "device/usb_level.h"
+#include "extra_font.h"
 #include "gfx/font_pack.h"
 #include "gfx/text.h"
 #include "hal/audio.h"
@@ -42,7 +43,6 @@ enum {
 
 typedef struct DacTally {
     uint32_t received_bytes;
-    uint32_t counted_bytes;
     uint32_t counted_ms;
     uint32_t buffer_sum;
     uint32_t buffer_samples;
@@ -160,12 +160,17 @@ static uint32_t feedback(uint16_t tick)
     return usb_audio_sink_feedback(&sink, board_audio_stream_consumed(), tick);
 }
 
-static void serve_audio_at(uint32_t caller)
+__attribute__((noinline)) static void serve_audio_at(uint32_t caller, int polls)
 {
     note_poll_gap(caller);
-    for (int poll = 0; poll < POLLS_PER_SERVICE; poll++) {
+    for (int poll = 0; poll < polls; poll++) {
         usb_poll_audio(port);
     }
+}
+
+static __attribute__((noinline)) void serve_text_usb(void)
+{
+    serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0), 1);
 }
 
 static __attribute__((noinline)) void serve_usb(void)
@@ -178,14 +183,14 @@ static __attribute__((noinline)) void serve_usb(void)
 
 static __attribute__((noinline)) void serve_audio_usb(void)
 {
-    serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0));
+    serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0), POLLS_PER_SERVICE);
 }
 
 static void keep_stream(void);
 
 static __attribute__((noinline)) void serve_drawing_usb(void)
 {
-    serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0));
+    serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0), POLLS_PER_SERVICE);
     keep_stream();
 }
 
@@ -231,8 +236,8 @@ static void follow_rate(uint32_t now_ms)
     if (elapsed < RATE_WINDOW_MS) {
         return;
     }
-    scene->dac.data_rate = (tally.received_bytes - tally.counted_bytes) / elapsed;
-    tally.counted_bytes = tally.received_bytes;
+    scene->dac.data_rate = tally.received_bytes / elapsed;
+    tally.received_bytes = 0;
     tally.counted_ms = now_ms;
 }
 
@@ -278,9 +283,6 @@ static void follow_info(uint32_t now_ms)
     dac->buffer_ms = buffer_ms();
     dac->underruns = hal_audio_stats().output_underruns - underruns_before + sink.stats.underruns;
     dac->seconds = (now_ms - connected_ms) / MS_PER_SECOND;
-    const HeadphoneProfiles *profiles = app_headphone_profiles();
-    dac->headphones =
-        settings.headphones < profiles->count ? profiles->slots[settings.headphones].name : NULL;
 }
 
 static const FooterHint DAC_HINTS[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
@@ -344,13 +346,22 @@ static bool showing_details(void)
     return !menu_open && scene->page != USB_SCENE_OVERVIEW && scene->page < hint_pages;
 }
 
-static Rect info_area(AppUsbStatus status)
+static Rect info_area(AppUsbStatus status, bool volume_changed)
 {
     const Theme *theme = app_theme();
     UsbScreenLayout layout = usb_screen_layout(theme, status);
     serve_audio_usb();
-    return showing_details() ? usb_screen_content(theme, &layout)
-                             : usb_screen_dac_rows_area(theme, &layout, scene);
+    if (showing_details()) {
+        return usb_screen_content(theme, &layout);
+    }
+    Rect area = usb_screen_dac_rows_area(theme, &layout, scene);
+    if (!BOARD_COMPACT_DISPLAY && volume_changed) {
+        int volume_rows = 2 * font_line_height(theme->fonts.small);
+        if (area.height > volume_rows) {
+            area.height = volume_rows;
+        }
+    }
+    return area;
 }
 
 static AppUsbStatus prepare_status(void)
@@ -406,16 +417,15 @@ static void set_display(bool on)
 
 static void show_info(void)
 {
-    if (!display.on) {
+    if (!display.on || menu_open) {
         return;
     }
-    if (!playing || !usb_audio_asynchronous(&audio) || menu_open ||
-        scene->state != stream_state()) {
+    if (!playing || !usb_audio_asynchronous(&audio) || scene->state != stream_state()) {
         show_state();
         return;
     }
     AppUsbStatus status = prepare_status();
-    usb_screen_show_in_bands(status, info_area(status));
+    usb_screen_show_in_bands(status, info_area(status, true));
 }
 
 static bool follow_levels(uint32_t now_ms, uint8_t before[USB_SCENE_CHANNELS])
@@ -899,7 +909,7 @@ static void refresh(uint32_t now_ms, uint32_t *refreshed)
         return;
     }
     show_battery(status);
-    usb_screen_show_in_bands(status, info_area(status));
+    usb_screen_show_in_bands(status, info_area(status, false));
 }
 
 #ifdef ECHO_DEBUG_LOOP
@@ -966,40 +976,6 @@ static void serve(void)
     }
 }
 
-static void warm_menu_glyphs(void)
-{
-    static const uint16_t EXTRAS[] = {STR_GAIN_LOW, STR_GAIN_HIGH, STR_GAIN_MEDIUM, STR_OUTPUT_AUTO,
-                                      STR_JACK_35,  STR_JACK_44,   STR_OFF,         STR_ON};
-    const Theme *theme = app_theme();
-    const Font *detail = theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body;
-    load_menu(0);
-    for (int index = 0; index < USB_DAC_ROW_COUNT; index++) {
-        const char *label = menu.model.label(&menu, index);
-        (void)text_width(theme->fonts.title, label);
-        (void)text_width(theme->fonts.body, label);
-    }
-    static const uint16_t SYMBOLS[] = {0x00B1u, 0x00B7u, 0x2013u, 0x2026u};
-    const Font *warm_fonts[] = {theme->fonts.title, theme->fonts.body, theme->fonts.small};
-    (void)text_width(theme->fonts.body, "0123456789/");
-    (void)text_width(theme->fonts.title, "0123456789/");
-    (void)text_width(theme->fonts.title, i18n_text(STR_USB_DAC_RATE));
-    (void)text_width(detail, menu.profile);
-    for (size_t index = 0; index < sizeof EXTRAS / sizeof EXTRAS[0]; index++) {
-        (void)text_width(detail, i18n_text((StringId)EXTRAS[index]));
-    }
-    for (uint32_t code = ' '; code <= '~'; code++) {
-        (void)font_find_glyph(theme->fonts.small, code);
-    }
-    for (size_t font = 0; font < sizeof warm_fonts / sizeof warm_fonts[0]; font++) {
-        for (size_t symbol = 0; symbol < sizeof SYMBOLS / sizeof SYMBOLS[0]; symbol++) {
-            (void)font_find_glyph(warm_fonts[font], SYMBOLS[symbol]);
-        }
-    }
-    (void)footer_hints_height(theme, (FooterHints){.items = DAC_HINTS + DAC_MENU_HINTS,
-                                                   .count = 4,
-                                                   .align = FOOTER_ALIGN_START});
-}
-
 static void start_session(void)
 {
     board_audio_stream_buffer(NULL, USB_DAC_RING_FRAMES);
@@ -1044,8 +1020,8 @@ static void start_session(void)
     dac_test_ms = 0;
     dac_test_step = 0;
 #endif
-    font_pack_hold(FONT_PACK_HOLD_PIN);
-    warm_menu_glyphs();
+    extra_font_hold_for_dac(app_theme(), app_headphone_profiles(), DAC_HINTS,
+                            sizeof DAC_HINTS / sizeof DAC_HINTS[0]);
 }
 
 static void remember(AppDacSettings before)
@@ -1085,8 +1061,10 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
         meter_ms = connected_ms;
         display.last_key_ms = connected_ms;
         underruns_before = hal_audio_stats().output_underruns;
+        text_set_service(serve_text_usb);
         show_state();
         serve();
+        text_set_service(NULL);
     }
     receiving = false;
     stop_output(false);

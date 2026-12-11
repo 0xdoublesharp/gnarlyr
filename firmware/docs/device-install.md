@@ -70,7 +70,7 @@ Run from the checkout with the stock ECHO in USB storage mode and no other pendi
 Updater behavior:
 
 - Scans `GNARLYR.IMG`, then `ECHOECHO.IMG`, then `ECHOV498.IMG` down to `ECHOV100.IMG`, classifying files strictly by contents.
-- Accepts only `GNARLYR`-branded images and official FiiO ECHO V3.0.0 (`38,797,316` bytes) or V2.0.0 (`39,845,892` bytes); rejects Podium, EchoPod, ECHO MINI, DAP Neo, and all other images.
+- Accepts only `GNARLYR`-branded images, Podium images branded exactly `PODIUM` (see [Switching to Podium](#switching-to-podium)), and official FiiO ECHO V3.0.0 (`38,797,316` bytes) or V2.0.0 (`39,845,892` bytes); rejects EchoPod, RECHO, other `PODIUM` look-alikes, ECHO MINI, DAP Neo, and all other images.
 - Verifies shape, rows, entry vector, header copy, and CRC before flashing, reads back every written chunk, and deletes the file after install, rejection, or if that exact image is already in Slot 1.
 
 #### The trial
@@ -98,6 +98,14 @@ An older build without trial support flashes both slots when upgrading. Verify t
 ### Return to stock
 
 Copy official `ECHOV300.IMG` (`38,797,316` bytes, fw size `0x024CC000`, [V3.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip)) or `ECHOV200.IMG` (`39,845,892` bytes, fw size `0x025CC000`, [V2.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip)) unchanged to the root of internal storage with no `GNARLYR.IMG` or `ECHOECHO.IMG` present, then eject both drives. Gnarlyr verifies the size and header, flashes both slots (Slot 2 at sector `81920`, then Slot 1 at sector `0`), and shows `FiiO firmware installed`. Unplug, remove the microSD card, and power-cycle.
+
+<a id="switching-to-podium"></a>
+
+### Switching to Podium
+
+Copy a Podium image, branded exactly `PODIUM`, to the root of internal storage and eject both drives. Gnarlyr checks the shape, header copy, entry vector, and CRC like any update, flashes both slots (Slot 2, then Slot 1) with no trial, shows `Update installed`, and deletes the file. Unplug and power-cycle to boot Podium. Only the full-size ECHO accepts a Podium image; every other player refuses it.
+
+The switch is one way. Podium's updater does not accept Gnarlyr images, so return with Podium → FiiO V2.0.0 stock (see [From Podium or other custom firmware](#from-podium-or-other-custom-firmware)) → Gnarlyr. About 108 MB of Gnarlyr user files stay on internal storage while Podium runs.
 
 ## Snowsky ECHO MINI (512 MB)
 

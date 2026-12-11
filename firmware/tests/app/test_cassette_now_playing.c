@@ -273,6 +273,28 @@ static void long_labels_scroll_across_every_orientation_and_size(void)
     }
 }
 
+static void a_full_frame_leaves_masked_reels_to_the_motion(void)
+{
+    Canvas canvas = start_view(0, TEXT_SIZE_MEDIUM);
+    uint32_t hashes[480];
+    FrameDiff diff;
+    frame_diff_init(&diff, hashes, 480);
+    canvas_clear(&canvas, theme.colors.background);
+    cassette_now_playing_draw(&screen, &canvas);
+    memcpy(before, pixels, sizeof pixels);
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK(screen.reels_masked);
+    canvas_clear(&canvas, theme.colors.background);
+    cassette_now_playing_draw(&screen, &canvas);
+    CHECK(memcmp(before, pixels, sizeof pixels) != 0);
+    screen.status.state = PLAYER_PAUSED;
+    cassette_now_playing_animate(&screen, &diff, true);
+    CHECK(!screen.reels_masked);
+    canvas_clear(&canvas, theme.colors.background);
+    cassette_now_playing_draw(&screen, &canvas);
+    CHECK(memcmp(before, pixels, sizeof pixels) == 0);
+}
+
 static void motion_is_capped_and_stops_when_paused_hidden_or_seeking(void)
 {
     start_view(0, TEXT_SIZE_MEDIUM);
@@ -440,6 +462,7 @@ int main(void)
         TEST_CASE(reel_frames_change_only_the_two_reel_rectangles),
         TEST_CASE(tape_runs_below_the_hubs_and_the_wound_pack_has_a_rim),
         TEST_CASE(long_labels_scroll_across_every_orientation_and_size),
+        TEST_CASE(a_full_frame_leaves_masked_reels_to_the_motion),
         TEST_CASE(motion_is_capped_and_stops_when_paused_hidden_or_seeking),
         TEST_CASE(paused_reels_ignore_elapsed_wall_time),
         TEST_CASE(tape_area_moves_between_empty_and_full_without_overflow),

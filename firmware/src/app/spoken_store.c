@@ -39,8 +39,13 @@ static void save(SpokenStore *store, uint32_t now_ms)
 
 __attribute__((noinline)) static void put(SpokenStore *store, Bookmark bookmark, uint32_t now_ms)
 {
+    const Bookmark *first = &store->bookmarks.entries[0];
+    uint32_t moved = (first->key ^ bookmark.key) | (first->track_key ^ bookmark.track_key) |
+                     (first->position_ms ^ bookmark.position_ms) |
+                     (uint32_t)(first->chapter ^ bookmark.chapter) |
+                     (uint32_t)(first->flags ^ bookmark.flags);
+    store->dirty |= store->bookmarks.count == 0 || moved != 0;
     bookmarks_put(&store->bookmarks, bookmark);
-    store->dirty = true;
     store->last_put_ms = now_ms;
 }
 

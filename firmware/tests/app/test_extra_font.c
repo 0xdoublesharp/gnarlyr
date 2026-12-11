@@ -186,7 +186,7 @@ enum {
     LARGE_HANGUL = 1024,
     SPREAD = LARGE_HANGUL / 2,
     TITLE_FACE = 6,
-    HELD_REGION = 64 * 368
+    HELD_REGION = 64 * 368 - (1024 * 2 + 64 * 4 - 256 * 2)
 };
 
 static uint8_t large_file[LARGE_FILE_CAPACITY];

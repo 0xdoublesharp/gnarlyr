@@ -120,7 +120,7 @@ static bool chosen_item(BrowseScreen *browse, BrowseItem *item)
 {
     if (browse_genre_list(browse->query)) {
         return browse_genre_list_item(browse->pool->config.library, browse->query,
-                                      (uint32_t)browse->list.selected, item);
+                                      (uint32_t)browse->list.selected, item, hal_audio_service);
     }
     return browse_screen_item(browse, browse->list.selected, item);
 }

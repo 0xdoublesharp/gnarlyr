@@ -8,12 +8,6 @@ enum {
     WALK_AHEAD_CLUSTERS = 128
 };
 
-typedef enum ScanResult {
-    SCAN_DONE,
-    SCAN_FULL,
-    SCAN_BROKEN
-} ScanResult;
-
 void fat_attach_extents(FatFile *file, FatExtents *extents)
 {
     *extents = (FatExtents){.state = FAT_EXTENTS_IDLE};
@@ -29,46 +23,41 @@ static uint32_t file_clusters(const FatVolume *volume, const FatFile *file)
 static bool wanted(const FatExtents *map, uint32_t index, uint32_t cluster, uint32_t previous)
 {
     if (map->stride != 0) {
-        return index % map->stride == 0;
+        return index - map->entry[map->count - 1].index >= map->stride;
     }
     return index == 0 || cluster != previous + 1;
 }
 
-static bool add_entry(FatExtents *map, uint32_t index, uint32_t cluster)
+static void thin(FatExtents *map)
 {
-    if (map->count == FAT_EXTENT_CAPACITY) {
-        return false;
+    uint32_t kept = 0;
+    for (uint32_t at = 0; at < map->count; at += 2) {
+        map->entry[kept++] = map->entry[at];
     }
-    map->entry[map->count++] = (FatExtent){.index = index, .cluster = cluster};
+    map->count = kept;
+    map->stride = map->stride != 0 ? map->stride * 2 : map->walked * 2 / FAT_EXTENT_CAPACITY + 1;
+}
+
+static bool extend(FatVolume *volume, const FatFile *file, FatExtents *map, uint32_t index)
+{
+    uint32_t cluster = map->tail;
+    while (map->walked <= index) {
+        uint32_t previous = cluster;
+        if (map->walked == 0) {
+            cluster = file->first_cluster;
+        } else if (!fat_chain_next(volume, previous, &cluster)) {
+            return false;
+        }
+        if (map->count == FAT_EXTENT_CAPACITY && wanted(map, map->walked, cluster, previous)) {
+            thin(map);
+        }
+        if (wanted(map, map->walked, cluster, previous)) {
+            map->entry[map->count++] = (FatExtent){.index = map->walked, .cluster = cluster};
+        }
+        map->tail = cluster;
+        map->walked++;
+    }
     return true;
-}
-
-static ScanResult scan_chain(FatVolume *volume, const FatFile *file, FatExtents *map)
-{
-    uint32_t cluster = file->first_cluster;
-    uint32_t previous = 0;
-    for (uint32_t index = 0; index < map->clusters; index++) {
-        if (wanted(map, index, cluster, previous) && !add_entry(map, index, cluster)) {
-            return SCAN_FULL;
-        }
-        previous = cluster;
-        if (index + 1 < map->clusters && !fat_chain_next(volume, cluster, &cluster)) {
-            return SCAN_BROKEN;
-        }
-    }
-    return SCAN_DONE;
-}
-
-static void build_map(FatVolume *volume, const FatFile *file, FatExtents *map)
-{
-    *map = (FatExtents){.clusters = file_clusters(volume, file)};
-    ScanResult result = scan_chain(volume, file, map);
-    if (result == SCAN_FULL) {
-        map->count = 0;
-        map->stride = (map->clusters + FAT_EXTENT_CAPACITY - 1) / FAT_EXTENT_CAPACITY;
-        result = scan_chain(volume, file, map);
-    }
-    map->state = result == SCAN_DONE ? FAT_EXTENTS_READY : FAT_EXTENTS_FAILED;
 }
 
 static bool needs_map(const FatFile *file, uint32_t index)
@@ -112,9 +101,13 @@ static FatLookup checkpoint_lookup(FatVolume *volume, FatFile *file, uint32_t in
 
 static FatLookup mapped_lookup(FatVolume *volume, FatFile *file, uint32_t index, uint32_t *cluster)
 {
-    const FatExtents *map = file->extents;
-    if (index >= map->clusters || map->count == 0) {
+    FatExtents *map = file->extents;
+    if (index >= map->clusters) {
         return FAT_LOOKUP_FAILED;
+    }
+    if (!extend(volume, file, map, index)) {
+        map->state = FAT_EXTENTS_FAILED;
+        return FAT_LOOKUP_UNMAPPED;
     }
     if (map->stride != 0) {
         return checkpoint_lookup(volume, file, index, cluster);
@@ -134,10 +127,7 @@ FatLookup fat_extents_lookup(FatVolume *volume, FatFile *file, uint32_t index, u
         if (!needs_map(file, index)) {
             return FAT_LOOKUP_UNMAPPED;
         }
-        build_map(volume, file, map);
-    }
-    if (map->state == FAT_EXTENTS_FAILED) {
-        return FAT_LOOKUP_UNMAPPED;
+        *map = (FatExtents){.clusters = file_clusters(volume, file), .state = FAT_EXTENTS_READY};
     }
     return mapped_lookup(volume, file, index, cluster);
 }

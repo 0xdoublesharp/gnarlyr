@@ -592,7 +592,7 @@ static void advance_to_next(Player *player)
     player->start_ms = player->pending.start_ms;
     player->pending.active = false;
     player_requeue(player);
-    player_save(player);
+    player->handoff_save = 2;
 }
 
 static bool advance_disc(Player *player)
@@ -731,8 +731,10 @@ void player_release_output(Player *player)
 
 static void save_periodically(Player *player, uint32_t now_ms)
 {
-    if (player->state == PLAYER_PLAYING &&
-        deadline_elapsed(now_ms, player->last_save_ms, PLAYER_SAVE_INTERVAL_MS)) {
+    uint8_t handoff = player->handoff_save;
+    player->handoff_save = handoff > 0 ? handoff - 1 : 0;
+    if (handoff == 1 || (handoff == 0 && player->state == PLAYER_PLAYING &&
+                         deadline_elapsed(now_ms, player->last_save_ms, PLAYER_SAVE_INTERVAL_MS))) {
         player_save(player);
         player->last_save_ms = now_ms;
     }
@@ -760,7 +762,7 @@ bool player_in_standby(const Player *player)
 
 static void release_long_pause(Player *player, uint32_t now_ms)
 {
-    if (player->state != PLAYER_PAUSED || player->standby_held || player->ab_repeat != 0) {
+    if (player->state != PLAYER_PAUSED || player->standby_held || player->ab_repeat > 1) {
         player->pause_timing = false;
     } else if (!player->pause_timing) {
         player->pause_timing = true;

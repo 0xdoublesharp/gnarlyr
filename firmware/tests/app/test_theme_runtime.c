@@ -779,6 +779,42 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     CHECK(!runtime.previewing);
 }
 
+static void a_previewed_pack_is_fully_checked_once_the_cursor_rests(void)
+{
+    reset();
+    ThemeRuntime runtime = {0};
+    Theme theme = ECHO_THEME;
+    SettingsStore settings = {.settings = settings_defaults()};
+    settings.settings.appearance = APPEARANCE_SUNSET;
+    Toast toast = {0};
+    static AppScreens screens;
+    screens = (AppScreens){.context = {.theme = &theme,
+                                       .styled_theme = &theme,
+                                       .themes = &runtime,
+                                       .settings = &settings,
+                                       .toast = &toast}};
+    ThemePicker *picker = &screens.modules.views.themes;
+    theme_picker_init(picker, &screens);
+    picker->screen.enter(picker, 0);
+    for (int at = 0; at < 3; at++) {
+        picker->screen.handle_key(
+            picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
+    }
+    CHECK(runtime.active);
+    first[first_length - 1] ^= 0xFF;
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS - 1);
+    CHECK(runtime.active);
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
+    CHECK(!runtime.active);
+    const ThemeCatalog *catalog = theme_picker_catalog();
+    bool damaged = false;
+    for (unsigned at = 0; at < catalog->count; at++) {
+        damaged |= strcmp("first.gtheme", catalog->entries[at].filename) == 0 &&
+                   !catalog->entries[at].valid;
+    }
+    CHECK(damaged);
+}
+
 static void a_pack_changed_after_its_preview_is_not_saved(void)
 {
     reset();
@@ -940,6 +976,7 @@ int main(void)
         TEST_CASE(another_listening_work_owner_cannot_invalidate_active_art_or_the_catalogue),
         TEST_CASE(a_failed_load_preserves_the_previous_validated_pack),
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
+        TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
         TEST_CASE(small_tiles_and_icons_minimize_reads_and_preserve_background_cache),
         TEST_CASE(large_lossless_tile_wraps_vertically_without_pixel_errors),

@@ -21,12 +21,6 @@ static const uint8_t NO_START[] = {0x01, 0x02, 0x05, 0x41, 0x43, 0x45, 0x47, 0x4
                                    0xC3, 0xE3, 0xE5, 0xE7, 0xEE, 0xFB, 0xFC, 0xFD, 0x01, 0x09,
                                    0x0C, 0x0E, 0x1A, 0x1B, 0x1F, 0x3D, 0x5D};
 
-static int advance_of(const Font *font, uint32_t codepoint)
-{
-    const Glyph *glyph = font_find_glyph(font, codepoint);
-    return glyph != NULL ? glyph->advance : 0;
-}
-
 __attribute__((noinline)) static bool is_wide(uint32_t codepoint)
 {
     return (codepoint >= 0x2E80 && codepoint <= 0xD7AF) ||
@@ -84,7 +78,8 @@ static size_t trim_cut(const char *text, size_t length)
 __attribute__((noinline)) static LabelFit fit_until(const Font *font, const char *text,
                                                     const char *end, int max_width)
 {
-    int ellipsis_width = advance_of(font, ELLIPSIS_CODEPOINT);
+    unsigned measured = 0;
+    int ellipsis_width = text_measure_advance(font, ELLIPSIS_CODEPOINT, &measured);
     int limit = max_width - ellipsis_width;
     int used = 0;
     int word_width = 0;
@@ -103,7 +98,7 @@ __attribute__((noinline)) static LabelFit fit_until(const Font *font, const char
             word = before;
             word_width = used;
         }
-        used += advance_of(font, codepoint);
+        used += text_measure_advance(font, codepoint, &measured);
         if (used <= limit) {
             cut = cursor;
         }
@@ -178,6 +173,7 @@ size_t label_wrap_line(const Font *font, const char *text, int max_width)
     const char *cursor = text;
     const char *fitting = text;
     bool has_fit = false;
+    unsigned measured = 0;
     const char *preferred = NULL;
     uint32_t previous = 0;
     for (;;) {
@@ -195,7 +191,7 @@ size_t label_wrap_line(const Font *font, const char *text, int max_width)
                 break;
             }
         }
-        used += advance_of(font, codepoint);
+        used += text_measure_advance(font, codepoint, &measured);
         previous = codepoint;
     }
     const char *chosen = preferred != NULL && used > max_width ? preferred : fitting;
@@ -221,19 +217,6 @@ int label_wrap_count(const Font *font, const char *text, int max_width)
     return count;
 }
 
-static int width_until(const Font *font, const char *text, const char *end)
-{
-    int width = 0;
-    while (text < end) {
-        uint32_t codepoint = utf8_next(&text);
-        if (codepoint == 0) {
-            break;
-        }
-        width += advance_of(font, codepoint);
-    }
-    return width;
-}
-
 typedef struct WrappedLine {
     Rect row;
     const char *text;
@@ -255,13 +238,16 @@ static void draw_line(Canvas *canvas, TextStyle style, WrappedLine line)
     serve(line.service);
     int indent = 0;
     if (line.centered) {
-        int width = width_until(style.font, line.text, line.text + fit.byte_count) +
-                    (fit.ellipsis ? advance_of(style.font, ELLIPSIS_CODEPOINT) : 0);
+        int width = text_width_until(style.font, line.text, line.text + fit.byte_count);
+        if (fit.ellipsis) {
+            width += text_width(style.font, ELLIPSIS_TEXT);
+        }
         serve(line.service);
         indent = (line.row.width - width) / 2;
     }
     Point pen = {line.row.x + indent, line.row.y + style.font->ascent};
-    pen.x = text_draw_span(canvas, style, pen, (TextSpan){line.text, fit.byte_count});
+    pen.x = text_draw_span_serviced(canvas, style, pen, (TextSpan){line.text, fit.byte_count},
+                                    line.service);
     serve(line.service);
     if (fit.ellipsis) {
         text_draw(canvas, style, pen, ELLIPSIS_TEXT);

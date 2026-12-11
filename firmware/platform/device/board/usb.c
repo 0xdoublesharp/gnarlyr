@@ -7,7 +7,9 @@
 #include "cru.h"
 #include "debug_probe.h"
 #include "device/usb_fifo.h"
+#include "gfx/text.h"
 #include "gpio.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/system.h"
 #include "registers.h"
@@ -77,10 +79,19 @@ CORE_SEAM CORE_COLD void usb_power_up(void)
     write_grf(4);
 }
 
+__attribute__((noinline)) static void wait_disconnect_hold(void)
+{
+    uint32_t start = hal_clock_milliseconds();
+    while (hal_clock_milliseconds() - start < DISCONNECT_HOLD_MS) {
+        hal_audio_service();
+    }
+}
+
 CORE_SEAM CORE_COLD void usb_power_down(void)
 {
+    text_set_service(NULL);
     set_bits(DCTL, DCTL_SOFT_DISCONNECT);
-    board_delay_ms(DISCONNECT_HOLD_MS);
+    wait_disconnect_hold();
     if (board_debug_usb_kept_on()) {
         return;
     }
@@ -206,7 +217,7 @@ CORE_COLD bool usb_connect(UsbLink *link)
         return false;
     }
     reset_endpoint_zero();
-    board_delay_ms(DISCONNECT_HOLD_MS);
+    wait_disconnect_hold();
     write_register(DCTL, read_register(DCTL) & ~DCTL_SOFT_DISCONNECT);
     return true;
 }

@@ -44,6 +44,7 @@ void app_light_after_first_frame(void)
 void app_set_display(bool on)
 {
     app.display_on = on;
+    app.covers.dark = !on;
     app.light_after_frame = on;
     if (on) {
         hal_system_coast(false);

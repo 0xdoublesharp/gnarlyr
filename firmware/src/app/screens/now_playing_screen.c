@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 
-#include "app/debug_loop.h"
 #include "app_screens.h"
 #include "board_layout.h"
 #include "cassette_art.h"
@@ -371,32 +370,6 @@ static bool showing(const NowPlayingScreen *now_playing, NowPlayingFeedback feed
                                         now_playing->now_ms);
 }
 
-static bool load_track_cover(CoverCache *cache, uint16_t track)
-{
-    if (cache->full_state != COVER_EMPTY && cache->full_album == LIBRARY_NONE &&
-        cache->full_track == track) {
-        return false;
-    }
-    char path[PLAYER_PATH_CAPACITY];
-    LibraryTrack row;
-    uint32_t record;
-    cache->full_album = LIBRARY_NONE;
-    cache->full_track = track;
-    cache->full_record = 0;
-    cache->full_state = COVER_MISSING;
-    if (cache->available && library_read_track(cache->library, track, &row) &&
-        library_read_string(cache->library, row.path, path, sizeof path) &&
-        covers_find(&cache->covers, covers_track_key(path), &record) &&
-        covers_read(&cache->covers, record, COVER_FULL, cache->full)) {
-        cache->full_record = record;
-        cache->full_state = COVER_LOADED;
-    }
-    debug_loop_event(DEBUG_EVENT_COVER,
-                     DEBUG_COVER_FULL |
-                         (cache->full_state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));
-    return true;
-}
-
 static bool styled(const NowPlayingScreen *now_playing);
 
 static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
@@ -541,7 +514,7 @@ static void update(void *context, uint32_t now_ms)
         !styled(now_playing)) {
         bool reloaded;
         if (now_playing->album_index == LIBRARY_NONE) {
-            reloaded = load_track_cover(now_playing->config.covers, now_playing->text_track);
+            reloaded = cover_cache_load_track(now_playing->config.covers, now_playing->text_track);
         } else {
             reloaded = cover_cache_load_full(now_playing->config.covers, now_playing->album_index);
         }

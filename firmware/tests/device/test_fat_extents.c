@@ -160,9 +160,31 @@ static void a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat(voi
     CHECK(sector_is(&volume, &file, 2500, expected_lba(runs, 1, 2500)));
     CHECK_EQUAL(FAT_EXTENTS_READY, extents.state);
     CHECK_EQUAL(1, extents.count);
+    CHECK_EQUAL(0, mismatches(&volume, &file, runs, 1, BIG_CLUSTERS - 1));
     uint32_t reads = generated.fat_reads;
     CHECK_EQUAL(0, mismatches(&volume, &file, runs, 1, BIG_CLUSTERS - 1));
     CHECK_EQUAL(reads, generated.fat_reads);
+    free(generated.fat);
+}
+
+static void a_far_seek_walks_the_chain_only_as_far_as_its_target(void)
+{
+    Generated generated = {0};
+    Run runs[] = {{FIRST_FILE_CLUSTER, BIG_CLUSTERS}};
+    lay_out(&generated, runs, 1, 0x0FFFFFFF);
+    FatVolume volume;
+    FatFile file;
+    FatExtents extents;
+    open_generated(&generated, &volume, &file, &extents);
+    uint32_t opened = generated.fat_reads;
+    CHECK(sector_is(&volume, &file, 400, expected_lba(runs, 1, 400)));
+    CHECK(extents.walked > 400 && extents.walked <= 416);
+    CHECK(generated.fat_reads - opened <= 16);
+    CHECK(sector_is(&volume, &file, 2000, expected_lba(runs, 1, 2000)));
+    uint32_t walked = extents.walked;
+    CHECK(walked > 2000 && walked <= 2016);
+    CHECK(sector_is(&volume, &file, 100, expected_lba(runs, 1, 100)));
+    CHECK_EQUAL(walked, extents.walked);
     free(generated.fat);
 }
 
@@ -215,7 +237,9 @@ static void a_file_with_too_many_runs_keeps_checkpoints_and_walks_a_short_distan
     FatFile file;
     FatExtents extents;
     open_generated(&generated, &volume, &file, &extents);
+    uint32_t opened = generated.fat_reads;
     CHECK(sector_is(&volume, &file, 2999, expected_lba(runs, FRAGMENTS, 2999)));
+    CHECK(generated.fat_reads - opened <= 3 * FRAGMENTS);
     CHECK_EQUAL(FAT_EXTENTS_READY, extents.state);
     CHECK(extents.stride > 0);
     CHECK(extents.count <= FAT_EXTENT_CAPACITY);
@@ -323,6 +347,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat),
         TEST_CASE(the_walk_ahead_boundary_delays_mapping_until_the_129th_cluster),
+        TEST_CASE(a_far_seek_walks_the_chain_only_as_far_as_its_target),
         TEST_CASE(a_fragmented_file_maps_every_run_and_seeks_backward_and_forward),
         TEST_CASE(a_file_with_too_many_runs_keeps_checkpoints_and_walks_a_short_distance),
         TEST_CASE(reading_sequentially_from_an_unaligned_offset_walks_the_chain_once),

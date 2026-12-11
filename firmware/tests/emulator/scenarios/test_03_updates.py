@@ -117,9 +117,38 @@ class EchoImageTest(EchoImageHarness):
         mini = self.session_module.with_brand(self.image, "EchoPod")
         self.assert_update_refused(("ECHOV497.IMG", mini, None))
 
-    def test_a_podium_image_under_our_file_name_is_refused_and_nothing_is_written(self):
+    def test_a_podium_image_installs_to_both_slots_without_a_trial_and_is_removed(self):
         podium = self.session_module.with_brand(self.image, "PODIUM")
-        self.assert_update_refused((IDENTITY.update_file, podium, None))
+        session = self.session(files=[(IDENTITY.update_file, podium, None)], vbus=True)
+        session.machine.note("updater_install")
+        session.machine.note("trial_module_install")
+        self.assertEqual(session.run_to_first_frame(), "condition met")
+        session.machine.stop_at("board_wait_for_power_hold")
+        self.assertEqual(session.run_until_waiting_for_key(presses=1),
+                         "reached board_wait_for_power_hold")
+        machine = session.machine
+        self.assert_healthy(session)
+        self.assertEqual(machine.reached["updater_install"], 1)
+        self.assertEqual(machine.reached["trial_module_install"], 1)
+        self.assertFalse(session.file_exists(IDENTITY.update_file))
+        self.assertIsNone(self.trial_record(session))
+        slot_bytes = self.session_module.SLOT_BYTES
+        self.assertEqual(session.slot_image("slot_2"), podium[:slot_bytes])
+        self.assertEqual(session.slot_image("slot_1"), podium[:slot_bytes])
+        volume_start = session.layout["volume_start"]
+        inside = {name: range(session.layout[name], session.layout[name] + SLOT_SECTORS)
+                  for name in ("slot_1", "slot_2")}
+        writes = [item for item in session.card.writes if item[1] < volume_start]
+        by_slot = {name: [stamp for stamp, lba, _ in writes if lba in span]
+                   for name, span in inside.items()}
+        self.assertEqual(len(writes), len(by_slot["slot_1"]) + len(by_slot["slot_2"]))
+        self.assertLess(max(by_slot["slot_2"]), min(by_slot["slot_1"]))
+        summary("podium update", session)
+
+    def test_an_image_with_a_near_podium_brand_is_refused_and_nothing_is_written(self):
+        for brand in ("RECHO", "PODIUMX"):
+            near = self.session_module.with_brand(self.image, brand)
+            self.assert_update_refused((IDENTITY.update_file, near, None))
 
     def test_an_image_with_a_former_brand_under_our_file_name_is_refused_and_nothing_is_written(self):
         for brand in IDENTITY.former_ids:

@@ -394,6 +394,29 @@ static void a_pause_longer_than_thirty_seconds_releases_the_audio(void)
     CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
 }
 
+static void a_pause_with_only_the_a_mark_still_releases_the_audio(void)
+{
+    Player *started = playing(1);
+    CHECK_EQUAL(PLAYER_MARK_A, player_repeat_mark(started));
+    player_toggle_pause(started);
+    player_update(started, 1000);
+    player_update(started, 1000 + PLAYER_PAUSE_RELEASE_MS);
+    CHECK_EQUAL(1, fake_hal_audio_release_count());
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+}
+
+static void a_paused_ab_loop_keeps_the_audio(void)
+{
+    Player *started = playing(1);
+    player_repeat_mark(started);
+    CHECK_EQUAL(PLAYER_MARK_B, player_repeat_mark(started));
+    player_toggle_pause(started);
+    player_update(started, 1000);
+    player_update(started, 1000 + PLAYER_PAUSE_RELEASE_MS);
+    CHECK_EQUAL(0, fake_hal_audio_release_count());
+    CHECK_EQUAL(2, player_status(started).ab_repeat);
+}
+
 static void playing_again_after_a_released_pause_resumes_in_place(void)
 {
     Player *started = playing(1);
@@ -452,6 +475,29 @@ static void the_session_is_saved_regularly_while_playing(void)
     player_init(&resumed, &fixture.library);
     CHECK(player_restore(&resumed, true));
     CHECK_EQUAL(12345, player_status(&resumed).position_ms);
+}
+
+static uint16_t saved_track(void)
+{
+    static Player resumed;
+    player_init(&resumed, &fixture.library);
+    return player_restore(&resumed, true) ? player_status(&resumed).track : LIBRARY_NONE;
+}
+
+static void a_track_handoff_saves_the_session_on_the_next_pass(void)
+{
+    Player *started = playing(0);
+    player_update(started, 1000);
+    CHECK_EQUAL(HELLS_BELLS, saved_track());
+    fake_hal_audio_finish_track();
+    player_update(started, 1100);
+    CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
+    CHECK_EQUAL(HELLS_BELLS, saved_track());
+    player_update(started, 1116);
+    CHECK_EQUAL(SHOOT_TO_THRILL, saved_track());
+    CHECK_EQUAL(1116, started->last_save_ms);
+    player_update(started, 1116 + PLAYER_SAVE_INTERVAL_MS - 1);
+    CHECK_EQUAL(1116, started->last_save_ms);
 }
 
 static void finish_playing(Player *started)
@@ -1766,6 +1812,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(ab_marks_suppress_the_next_track_and_clear_on_skip),
+        TEST_CASE(a_pause_with_only_the_a_mark_still_releases_the_audio),
+        TEST_CASE(a_paused_ab_loop_keeps_the_audio),
+        TEST_CASE(a_track_handoff_saves_the_session_on_the_next_pass),
         TEST_CASE(an_end_sleep_timer_clears_the_ab_loop_and_can_finish),
         TEST_CASE(finishing_the_last_track_clears_the_ab_marks),
         TEST_CASE(each_mark_says_what_it_did),
