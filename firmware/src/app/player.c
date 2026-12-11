@@ -29,7 +29,7 @@ static uint32_t position_in_track(const Player *player, const HalAudioStatus *st
     return status->position_ms > start ? status->position_ms - start : 0;
 }
 
-static uint32_t current_position(const Player *player)
+uint32_t player_current_position(const Player *player)
 {
     if (!player->loaded) {
         return player->paused_position_ms;
@@ -292,12 +292,12 @@ static uint32_t rewind_due(const Player *player)
 static uint32_t resume_position(const Player *player)
 {
     uint32_t back = player->state == PLAYER_PAUSED ? rewind_due(player) : 0;
-    return resume_rewind_position(current_position(player), back);
+    return resume_rewind_position(player_current_position(player), back);
 }
 
 static void resume_paused(Player *player)
 {
-    uint32_t position = current_position(player);
+    uint32_t position = player_current_position(player);
     uint32_t target = resume_position(player);
     player->rewind_pause = RESUME_REWIND_NONE;
     if (!player->loaded) {
@@ -441,8 +441,13 @@ bool player_play_from(Player *player, PlayerListStart start)
                           .anchor_track = item.index,
                           .shuffle = in_order ? SHUFFLE_OFF : player->shuffle,
                           .seed = start.seed};
-    if (!play_queue_build(&player->queue, player->library, plan) ||
-        !(start.exact_position ? start_track(player, start.position_ms, false)
+    if (!play_queue_build(&player->queue, player->library, plan)) {
+        return false;
+    }
+    if (plan.shuffle == SHUFFLE_OFF && start.source.kind == BROWSE_PLAYLIST_TRACKS) {
+        player->queue.cursor.position = (uint16_t)start.position;
+    }
+    if (!(start.exact_position ? start_track(player, start.position_ms, false)
                                : player_start_playable(player, start.position_ms, 1,
                                                        player->repeat == REPEAT_ALL))) {
         return false;
@@ -678,7 +683,7 @@ static void finish_track(Player *player, bool failed)
         return;
     }
     if (player->cassette.active && !player->stop_after_track) {
-        player->paused_position_ms = current_position(player);
+        player->paused_position_ms = player_current_position(player);
         player->cassette.flip = true;
         player->state = PLAYER_PAUSED;
         player->loaded = false;
@@ -773,7 +778,7 @@ void player_release_output(Player *player)
     if (!player->loaded) {
         return;
     }
-    player->paused_position_ms = current_position(player);
+    player->paused_position_ms = player_current_position(player);
     player->ab_repeat = 0;
     player_save(player);
     player->loaded = false;
@@ -865,7 +870,7 @@ SessionState player_session_state(const Player *player, const UpNext *up_next)
                                      .volume = player->volume,
                                      .cursor = player->queue.cursor,
                                      .track = player->track,
-                                     .position_ms = current_position(player),
+                                     .position_ms = player_current_position(player),
                                      .from_up_next = player->from_up_next},
                           .up_next = *up_next,
                           .cassette = player->cassette};
@@ -936,7 +941,7 @@ PlayerStatus player_status(const Player *player)
 
 __attribute__((noinline)) PlayerStatus player_playback_status(const Player *player)
 {
-    return status_at(player, current_position(player));
+    return status_at(player, player_current_position(player));
 }
 
 void player_refusal_text(HalAudioRefusal refusal, char *text, size_t capacity)

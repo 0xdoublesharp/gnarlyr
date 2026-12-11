@@ -939,6 +939,23 @@ static void finish_queue_edit(Player *started)
     CHECK(!player_queue_busy(started));
 }
 
+static void a_track_change_during_an_edit_keeps_the_old_order(void)
+{
+    Player *started = playing(0);
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(started));
+    player_update(started, 1);
+    player_update(started, 2);
+    CHECK(player_queue_busy(started));
+    CHECK_EQUAL(HAL_AUDIO_PLAYING, fake_hal_audio_state());
+    fake_hal_audio_finish_track();
+    player_update(started, 3);
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_STALE, started->editing.result);
+    CHECK(started->queue.stored_order == NULL);
+    player_update(started, 4);
+    CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
+    CHECK_EQUAL(HAL_AUDIO_PLAYING, fake_hal_audio_state());
+}
+
 static void removing_a_generated_song_preserves_current_audio_and_survives_restart(void)
 {
     Player *started = playing(0);
@@ -946,12 +963,17 @@ static void removing_a_generated_song_preserves_current_audio_and_survives_resta
     uint32_t token = started->current_token;
     CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING,
                 player_edit_queue(started, started->up_next_revision, 1, UP_NEXT_REMOVE));
+    CHECK_EQUAL(HAL_AUDIO_PLAYING, fake_hal_audio_state());
+    player_update(started, 1);
+    CHECK_EQUAL(HAL_AUDIO_PLAYING, fake_hal_audio_state());
+    fake_hal_audio_set_position(2468);
     finish_queue_edit(started);
+    CHECK_EQUAL(HAL_AUDIO_PLAYING, fake_hal_audio_state());
     CHECK_EQUAL(1, started->queue.count);
     CHECK(started->queue.stored_order != NULL);
     CHECK_EQUAL(HELLS_BELLS, started->track);
     CHECK_EQUAL(token, started->current_token);
-    CHECK_EQUAL(1234, player_status(started).position_ms);
+    CHECK_EQUAL(2468, player_status(started).position_ms);
     CHECK_EQUAL(PLAYER_PLAYING, started->state);
     CHECK(fake_hal_audio_queued_path() == NULL);
     Player resumed;
@@ -959,7 +981,7 @@ static void removing_a_generated_song_preserves_current_audio_and_survives_resta
     CHECK(player_restore(&resumed, true));
     CHECK_EQUAL(1, resumed.queue.count);
     CHECK_EQUAL(HELLS_BELLS, resumed.track);
-    CHECK_EQUAL(1234, player_status(&resumed).position_ms);
+    CHECK_EQUAL(2468, player_status(&resumed).position_ms);
 }
 
 static void expect_stored(Player *started, const uint16_t *tracks, uint16_t count, uint16_t current)
@@ -1797,9 +1819,25 @@ static void an_end_sleep_timer_clears_the_ab_loop_and_can_finish(void)
     CHECK(fake_hal_audio_queued_path() == NULL);
 }
 
+static void a_repeated_song_starts_at_the_selected_playlist_row(void)
+{
+    Player *started = fresh_player();
+    LibraryExtraPlaylist extra = {.name = "Repeat", .count = 4, .tracks = {6, 3, 6, 1}};
+    fixture.library.extra = &extra;
+    BrowseQuery list = browse_root_query(BROWSE_PLAYLIST_TRACKS);
+    list.subject = (uint16_t)(library_count(&fixture.library, LIBRARY_PLAYLISTS) - 1);
+    CHECK(player_play_list(started, list, 2, SEED));
+    CHECK_EQUAL(6, player_status(started).track);
+    CHECK_EQUAL(2, started->queue.cursor.position);
+    player_skip(started, 1);
+    CHECK_EQUAL(1, player_status(started).track);
+    fixture.library.extra = NULL;
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_repeated_song_starts_at_the_selected_playlist_row),
         TEST_CASE(ab_marks_suppress_the_next_track_and_clear_on_skip),
         TEST_CASE(an_end_sleep_timer_clears_the_ab_loop_and_can_finish),
         TEST_CASE(finishing_the_last_track_clears_the_ab_marks),
@@ -1826,6 +1864,7 @@ int main(void)
         TEST_CASE(a_damaged_new_data_bank_falls_back_to_the_previous_session),
         TEST_CASE(an_empty_base_queue_can_resume_and_become_an_editable_queue),
         TEST_CASE(keeping_only_current_and_changing_shuffle_preserve_the_edit),
+        TEST_CASE(a_track_change_during_an_edit_keeps_the_old_order),
         TEST_CASE(removing_a_generated_song_preserves_current_audio_and_survives_restart),
         TEST_CASE(moving_a_song_preserves_playback_and_survives_a_restart),
         TEST_CASE(moving_earlier_and_later_updates_the_prepared_song),

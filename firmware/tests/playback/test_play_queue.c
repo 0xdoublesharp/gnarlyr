@@ -659,9 +659,53 @@ static void folder_tree_anchor_matches_cue_sheets_and_nested_folders(void)
     CHECK_EQUAL(8, current_track(&queue));
 }
 
+static void hidden_songs_keep_folder_lookup_and_streaming_linear(void)
+{
+    enum {
+        SONGS = 2000
+    };
+    Library *library = big_library_open(&big, SONGS + 1, SONGS);
+    LibraryTrack pick;
+    CHECK(library_read_track(library, 0, &pick));
+    BrowseQuery folder = browse_root_query(BROWSE_FOLDER);
+    folder.subject = pick.folder;
+    QueueReads reads = {.inner = library->source};
+    library->source = (ByteSource){count_queue_read, &reads};
+    for (uint16_t song = SONGS; song >= SONGS - 1; song--) {
+        LibraryTrack removed;
+        CHECK(library_read_track(library, song, &removed));
+        LibraryHidden hidden = {
+            .count = 1, .tracks = {song}, .folders = {removed.folder}, .titles = {song}};
+        library->hidden = &hidden;
+        BrowseItem chosen;
+        CHECK(browse_item(library, folder, song - 1u, &chosen));
+        PlayQueuePlan plan = {
+            .source = folder, .anchor_track = chosen.index, .shuffle = SHUFFLE_OFF};
+        reads.calls = 0;
+        CHECK(play_queue_build(&queue, library, plan));
+        CHECK_EQUAL(chosen.index, current_track(&queue));
+        CHECK_EQUAL(song - 1u, queue.anchor_base);
+        CHECK(reads.calls < 5 * SONGS);
+        PlayQueueStream stream;
+        play_queue_stream_init(&stream, &queue);
+        TrackOrderSource source = play_queue_stream_source(&stream);
+        reads.calls = 0;
+        for (uint16_t i = 0; i < source.count; i++) {
+            uint16_t track;
+            CHECK(source.read(source.context, i, 1, &track));
+            CHECK(track != song);
+        }
+        CHECK(reads.calls < 5 * SONGS);
+        library->hidden = NULL;
+    }
+    library->source = reads.inner;
+    big_library_close(&big);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(hidden_songs_keep_folder_lookup_and_streaming_linear),
         TEST_CASE(a_stream_matches_every_shuffle_mode_and_can_seek_backward),
         TEST_CASE(preparing_a_large_album_stream_yields_and_preserves_the_anchor),
         TEST_CASE(playlist_and_folder_tree_anchors_do_not_scale_quadratically),

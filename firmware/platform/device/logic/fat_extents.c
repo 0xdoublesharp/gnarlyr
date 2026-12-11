@@ -30,12 +30,31 @@ static bool wanted(const FatExtents *map, uint32_t index, uint32_t cluster, uint
 
 static void thin(FatExtents *map)
 {
-    uint32_t kept = 0;
-    for (uint32_t at = 0; at < map->count; at += 2) {
-        map->entry[kept++] = map->entry[at];
+    enum {
+        KEEP = FAT_EXTENT_CAPACITY / 2
+    };
+    if (map->stride == 0) {
+        FatExtent samples[KEEP];
+        map->stride = map->walked / KEEP;
+        uint32_t run = 0;
+        for (uint32_t n = 0; n < KEEP; n++) {
+            uint32_t index = n * map->stride;
+            while (run + 1 < map->count && map->entry[run + 1].index <= index) {
+                run++;
+            }
+            FatExtent base = map->entry[run];
+            samples[n] = (FatExtent){.index = index, .cluster = base.cluster + index - base.index};
+        }
+        for (uint32_t n = 0; n < KEEP; n++) {
+            map->entry[n] = samples[n];
+        }
+    } else {
+        map->stride *= 2;
+        for (uint32_t n = 0; n < KEEP; n++) {
+            map->entry[n] = map->entry[2 * n];
+        }
     }
-    map->count = kept;
-    map->stride = map->stride != 0 ? map->stride * 2 : map->walked * 2 / FAT_EXTENT_CAPACITY + 1;
+    map->count = KEEP;
 }
 
 static bool extend(FatVolume *volume, const FatFile *file, FatExtents *map, uint32_t index)

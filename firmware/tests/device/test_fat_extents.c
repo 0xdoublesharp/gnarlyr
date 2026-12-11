@@ -384,9 +384,29 @@ static void a_directory_gets_no_map(void)
     sparse_card_free(&sparse);
 }
 
+static void a_long_first_run_keeps_nearby_checkpoints_after_fragmentation(void)
+{
+    Generated generated = {0};
+    Run runs[FRAGMENTS] = {{100, 59901}};
+    for (uint32_t run = 1; run < FRAGMENTS; run++) {
+        runs[run] = (Run){.start = 60100 + 2 * run, .length = 1};
+    }
+    lay_out(&generated, runs, FRAGMENTS, 0x0FFFFFFF);
+    FatVolume volume;
+    FatFile file;
+    FatExtents extents;
+    open_generated(&generated, &volume, &file, &extents);
+    CHECK(sector_is(&volume, &file, 59999, expected_lba(runs, FRAGMENTS, 59999)));
+    uint32_t before = generated.fat_reads;
+    CHECK(sector_is(&volume, &file, 57000, expected_lba(runs, FRAGMENTS, 57000)));
+    CHECK(generated.fat_reads - before <= 32);
+    free(generated.fat);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_long_first_run_keeps_nearby_checkpoints_after_fragmentation),
         TEST_CASE(checking_for_updates_walks_a_large_root_only_once),
         TEST_CASE(a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat),
         TEST_CASE(the_walk_ahead_boundary_delays_mapping_until_the_129th_cluster),

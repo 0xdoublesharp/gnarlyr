@@ -93,6 +93,7 @@ add_library(echo_app STATIC
     music_walk.c
     music_record.c
     library_store.c
+    library_store_open.c
     modules/extension_module.c
     menu_hold.c
     modules/library_module.c

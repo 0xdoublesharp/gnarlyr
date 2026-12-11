@@ -33,19 +33,11 @@ PlayerQueueEditResult player_queue_begin(Player *player)
         !player_queue_is_current(player)) {
         return player->cassette.active ? PLAYER_QUEUE_EDIT_TAPE : PLAYER_QUEUE_EDIT_STALE;
     }
-    bool resume = player->loaded && player->state == PLAYER_PLAYING;
-    if (resume) {
-        hal_audio_pause();
-    }
-    if (!player_queue_is_current(player) || !player_save(player)) {
-        if (resume) {
-            hal_audio_resume();
-        }
+    if (!player_save(player)) {
         return PLAYER_QUEUE_EDIT_SAVE_FAILED;
     }
     uint32_t serial = player->editing.serial;
     player->editing = (PlayerQueueJob){.serial = serial,
-                                       .resume = resume,
                                        .result = PLAYER_QUEUE_EDIT_WORKING,
                                        .stage = 1,
                                        .session = player_session_state(player, &player->up_next)};
@@ -195,7 +187,15 @@ static bool publish(Player *player)
     up_next_clear(&state->up_next);
     uint16_t current = 0;
     if (!track_order_read(&job->pending, state->resume.cursor.position, 1, &current) ||
-        current != state->resume.track || !player_store_session(player, state)) {
+        current != state->resume.track) {
+        return false;
+    }
+    job->resume = player->loaded && player->state == PLAYER_PLAYING;
+    if (job->resume) {
+        hal_audio_pause();
+        state->resume.position_ms = player_current_position(player);
+    }
+    if (!player_queue_is_current(player) || !player_store_session(player, state)) {
         return false;
     }
     player->storage.order = job->pending;

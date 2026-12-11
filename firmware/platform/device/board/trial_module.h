@@ -17,6 +17,7 @@ struct SettingsStore;
 struct Player;
 struct Favorites;
 struct Bookmarks;
+struct LibraryStore;
 struct BluetoothSaved;
 struct CardFilesReport;
 struct CardStartScan;
@@ -34,6 +35,7 @@ typedef struct TrialBootModuleEntry {
     bool (*player_restore)(struct Player *player, bool cold_start);
     StoreLoad (*favorites_read)(struct Favorites *favorites);
     StoreLoad (*spoken_read)(struct Bookmarks *bookmarks);
+    bool (*library_open)(struct LibraryStore *store);
     void (*bluetooth_load)(struct BluetoothSaved *saved);
     bool (*card_files_prepare)(size_t *prepare_index, struct CardFilesReport *report, bool charging,
                                bool *finished);

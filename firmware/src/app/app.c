@@ -683,8 +683,8 @@ static void light_charge_screen(void)
 
 static void start_charging(void)
 {
-    if (player_status(&app.player).state == PLAYER_PLAYING) {
-        player_toggle_pause(&app.player);
+    if (app.player.state == PLAYER_PLAYING) {
+        hal_audio_pause();
     }
     power_policy_cancel_sleep_timer(&app.power);
     bool loaded = app.player.loaded;

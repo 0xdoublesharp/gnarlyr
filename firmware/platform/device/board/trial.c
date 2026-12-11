@@ -24,6 +24,7 @@
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "library_store.h"
 #include "mmc.h"
 #include "overlay.h"
 #include "player.h"
@@ -209,6 +210,20 @@ CORE_SEAM StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL ? entry->spoken_read(bookmarks) : STORE_UNSUPPORTED;
+}
+
+CORE_SEAM bool library_store_open(LibraryStore *store)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        return entry->library_open(store);
+    }
+    if (store->available) {
+        hal_file_close(&store->file);
+    }
+    store->available = false;
+    store->library = (Library){0};
+    return false;
 }
 
 CORE_SEAM void bluetooth_store_load(BluetoothSaved *saved)
