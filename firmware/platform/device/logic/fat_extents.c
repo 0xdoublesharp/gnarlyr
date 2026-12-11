@@ -45,7 +45,9 @@ static bool extend(FatVolume *volume, const FatFile *file, FatExtents *map, uint
         uint32_t previous = cluster;
         if (map->walked == 0) {
             cluster = file->first_cluster;
-        } else if (!fat_chain_next(volume, previous, &cluster)) {
+        } else if (!(index - map->walked > WALK_AHEAD_CLUSTERS
+                         ? fat_chain_next(volume, previous, &cluster)
+                         : fat_next_cluster(volume, previous, &cluster))) {
             return false;
         }
         if (map->count == FAT_EXTENT_CAPACITY && wanted(map, map->walked, cluster, previous)) {
