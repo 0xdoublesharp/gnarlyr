@@ -2,6 +2,11 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.2
+
+- **USB DAC playback.** Changing screens or watching the level meters could interrupt audio in Japanese, Russian, and other languages that use additional characters. The player now loads the text it needs before streaming and keeps up with incoming audio while drawing the screen.
+- **Polish language pack.** Button hints, playback settings, and USB messages use clearer Polish and fewer abbreviations. Install the updated [Polish pack](https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.2/pl.pack) to get the new wording. If you already use Polish, you can keep your current `extra.font`. Thanks to [@Pawouek](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408) for the translation.
+
 ## 1.0.1
 
 Patch release for the full-size SNOWSKY ECHO focusing on custom theme UI responsiveness and expanded language support.

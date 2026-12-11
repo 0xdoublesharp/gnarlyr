@@ -2,6 +2,11 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.2] - Unreleased
+
+- Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
+- Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
+
 ## [1.0.1] - 2026-12-10
 
 - **Faster custom theme UI rendering.** Optimizes `.gtheme` artwork rendering with zero added static RAM: horizontally repeating list tiles are decoded once per scanline instead of 8–30+ times, read batches double to 64 rows with single-pass vertical tile reuse (cutting cached full-screen tiled redraws from ~30 flash reads to 2), custom icon draws no longer evict the active screen's cached background descriptor or palette, and per-draw 4.9 KB stack zero-initialization is removed.
@@ -232,6 +237,8 @@ Alpha for end-to-end Companion testing. See the [alpha.2 release notes].
 
 - Published the first alpha for testing Companion’s first-install and update workflows on the full-size ECHO. The release included both firmware images, matching source, and checksums.
 
+[1.0.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.1...v1.0.0-rc.2
