@@ -822,38 +822,75 @@ static void serve(void)
     }
 }
 
+static __attribute__((noinline)) void warm_strings(const Font *font, const uint16_t *ids,
+                                                   size_t count)
+{
+    for (size_t index = 0; index < count; index++) {
+        (void)text_width(font, i18n_text((StringId)ids[index]));
+    }
+}
+
 static void warm_menu_glyphs(void)
 {
-    static const uint16_t EXTRAS[] = {STR_GAIN_LOW, STR_GAIN_HIGH, STR_GAIN_MEDIUM, STR_OUTPUT_AUTO,
-                                      STR_JACK_35,  STR_JACK_44,   STR_OFF};
+    static const uint16_t TITLES[] = {STR_PLAYING, STR_USB_DAC_IDLE, STR_USB_DAC_FAILED,
+                                      STR_USB_DAC_RATE};
+    static const uint16_t SMALLS[] = {STR_USB_DAC_LEFT,
+                                      STR_USB_DAC_RIGHT,
+                                      STR_JACK_35,
+                                      STR_JACK_44,
+                                      STR_ABOUT_NONE,
+                                      STR_USB_DAC_HOST,
+                                      STR_USB_DAC_MUTED_VALUE,
+                                      STR_EQ_GAIN,
+                                      STR_VOLUME,
+                                      STR_USB_DAC_BUFFER,
+                                      STR_USB_DAC_MS,
+                                      STR_POWER_PERCENT,
+                                      STR_USB_DAC_FORMAT,
+                                      STR_USB_DAC_INTERFACE,
+                                      STR_USB_DAC_CLOCK,
+                                      STR_USB_DAC_FEEDBACK,
+                                      STR_USB_DAC_UNDERRUNS,
+                                      STR_USB_DAC_OVERRUNS,
+                                      STR_OUTPUT,
+                                      STR_GAIN,
+                                      STR_USB_DAC_DATA,
+                                      STR_USB_DAC_TIME,
+                                      STR_USB_DAC_EXACT,
+                                      STR_USB_DAC_UAC2,
+                                      STR_USB_DAC_UAC1,
+                                      STR_USB_DAC_BUFFER_RANGE,
+                                      STR_USB_DAC_PPM,
+                                      STR_USB_DAC_ADAPTIVE,
+                                      STR_USB_DAC_GAIN_VALUE,
+                                      STR_USB_KB_S,
+                                      STR_USB_DAC_RATE,
+                                      STR_GAIN_LOW,
+                                      STR_GAIN_HIGH,
+                                      STR_GAIN_MEDIUM,
+                                      STR_OUTPUT_AUTO,
+                                      STR_OFF,
+                                      STR_GAIN_NOT_CHANGED};
+    static const char GLYPH_EXTRAS[] = "0123456789./\xC2\xB1\xC2\xB7\xE2\x80\x93\xE2\x80\xA6";
     const Theme *theme = app_theme();
-    const Font *detail = theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body;
     load_menu(0);
+    (void)text_width(theme->fonts.header, charge_screen_usb_title(APP_USB_DAC));
     for (int index = 0; index < USB_DAC_ROW_COUNT; index++) {
-        const char *label = menu.model.label(&menu, index);
-        (void)text_width(theme->fonts.title, label);
-        (void)text_width(theme->fonts.body, label);
+        (void)text_width(theme->fonts.title, menu.model.label(&menu, index));
     }
-    static const uint16_t SYMBOLS[] = {0x00B1u, 0x00B7u, 0x2013u, 0x2026u};
-    const Font *warm_fonts[] = {theme->fonts.title, theme->fonts.body, theme->fonts.small};
-    (void)text_width(theme->fonts.body, "0123456789/");
-    (void)text_width(theme->fonts.title, "0123456789/");
-    (void)text_width(theme->fonts.title, i18n_text(STR_USB_DAC_RATE));
-    (void)text_width(detail, menu.profile);
-    for (size_t index = 0; index < sizeof EXTRAS / sizeof EXTRAS[0]; index++) {
-        (void)text_width(detail, i18n_text((StringId)EXTRAS[index]));
-    }
+    (void)text_width(theme->fonts.title, GLYPH_EXTRAS);
+    warm_strings(theme->fonts.title, TITLES, sizeof TITLES / sizeof TITLES[0]);
+    (void)text_width(theme->fonts.small, menu.profile);
+    (void)text_width(theme->fonts.small, GLYPH_EXTRAS);
+    warm_strings(theme->fonts.small, SMALLS, sizeof SMALLS / sizeof SMALLS[0]);
     for (uint32_t code = ' '; code <= '~'; code++) {
         (void)font_find_glyph(theme->fonts.small, code);
     }
-    for (size_t font = 0; font < sizeof warm_fonts / sizeof warm_fonts[0]; font++) {
-        for (size_t symbol = 0; symbol < sizeof SYMBOLS / sizeof SYMBOLS[0]; symbol++) {
-            (void)font_find_glyph(warm_fonts[font], SYMBOLS[symbol]);
-        }
+    for (size_t index = 0; index < sizeof DAC_HINTS / sizeof DAC_HINTS[0]; index++) {
+        (void)footer_hints_height(
+            theme,
+            (FooterHints){.items = DAC_HINTS + index, .count = 1, .align = FOOTER_ALIGN_START});
     }
-    (void)footer_hints_height(theme, (FooterHints){.items = DAC_HINTS + DAC_MENU_HINTS,
-                                                   .count = 4,
-                                                   .align = FOOTER_ALIGN_START});
 }
 
 static void start_session(void)

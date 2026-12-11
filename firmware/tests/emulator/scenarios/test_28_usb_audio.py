@@ -6,8 +6,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from echo_image_harness import (
     CABLE_STEADY_MS, DAC_MENU_GAIN_ROW, DAC_MENU_VOLUME_ROW, EchoImageHarness, IDENTITY, KEY_NEXT,
-    KEY_PLAY, main, settings_file,
+    KEY_PLAY, lang_pack, main, settings_file,
 )
+import font_build
+import glyph_pack
 from usb_audio_host import UsbAudioHost
 from echo_emulator.fat_volume import Fat32Volume
 from echo_emulator.dac_hardware import (
@@ -803,6 +805,61 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(host.unflushed_fifo_uses, 0)
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assert_healthy(session)
+
+    def test_usb_audio_non_ascii_language_with_extra_font_keeps_clean_timing(self):
+        lang_dir = Path(__file__).resolve().parents[3] / "assets" / "lang"
+        settings_language = slice(19, 24)
+
+        def build_extra(codepoints, codes):
+            glyphs = [font_build.GlyphImage(cp, 12, 16, 1, 14, 13,
+                                            [(cp + index) % 16 for index in range(12 * 16)])
+                      for cp in sorted(codepoints)]
+            face = glyph_pack.pack_glyphs(glyphs)
+            return glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, codes)
+
+        ko_cps = {ord(ch) for ch in (lang_dir / "ko.txt").read_text(encoding="utf-8") if ord(ch) >= 0x100}
+        extra_bytes = build_extra(set(range(0x0400, 0x0500)) | set(range(0x3040, 0x3100)) | ko_cps,
+                                  ["ru", "ja", "ko"])
+
+        for code in ("ja", "ru", "ko"):
+            with self.subTest(language=code):
+                volume = Fat32Volume()
+                folder = IDENTITY.data_directory
+                volume.add_directory(folder)
+                volume.add_directory("lang", directory=folder)
+                volume.add_directory("fonts", directory=folder)
+                if code != "ja":
+                    pack = lang_pack.language_pack(code, lang_dir, layout=lang_pack.LAYOUT_HEADER)
+                    volume.add_file(f"{code}.pack", pack, directory=folder + "/lang")
+                volume.add_file("extra.font", extra_bytes, directory=folder + "/fonts")
+                settings = bytearray(self.saved_settings(0, 15, 0))
+                settings[settings_language] = code.encode("ascii").ljust(5, b"\0")
+                struct.pack_into("<I", settings, 54, lang_pack.fnv(settings[:54]))
+                volume.add_file("settings.bin", bytes(settings), directory=folder)
+
+                session, audio, host = self.dac_session(192000, volume=volume)
+                machine = session.machine
+                self.watch_overview(machine)
+                emmc_reads = [0]
+                machine.hook_symbol("emmc_read", lambda: emmc_reads.__setitem__(0, emmc_reads[0] + 1))
+
+                machine.run(until_ms=machine.milliseconds() + 1200)
+                self.press(machine, KEY_BACK)
+                machine.run(until_ms=machine.milliseconds() + 1200)
+                self.press(machine, KEY_MENU)
+                self.press(machine, KEY_VOLUME_UP)
+                self.press(machine, KEY_BACK)
+                machine.run(until_ms=machine.milliseconds() + 300)
+
+                gap_addr = machine.overlays[0].symbols["max_poll_gap_us"]
+                max_gap, = struct.unpack("<I", machine.read_memory(gap_addr, 4))
+                print(f"\n[USB DAC {code}+extra] emmc_reads={emmc_reads[0]} max_gap={max_gap} us "
+                      f"usb_poll_gap={self.max_poll_gap_us} us")
+                self.assertEqual(emmc_reads[0], 0)
+                self.assertLessEqual(max_gap, 130)
+                self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
+                self.assert_stream_clean(audio, host)
+                self.assert_healthy(session)
 
 
 if __name__ == "__main__":
