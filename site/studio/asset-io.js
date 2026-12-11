@@ -119,7 +119,7 @@ export function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export async function showcaseCard(theme, preview, orientation) {
+export async function showcaseCard(theme, preview, orientation, playerName = 'Snowsky ECHO') {
   const canvas = surface(1200, 630);
   const context = canvas.getContext('2d');
   const gradient = context.createLinearGradient(0, 0, 1200, 630);
@@ -173,7 +173,7 @@ export async function showcaseCard(theme, preview, orientation) {
   context.fillStyle = '#e2e1ee';
   context.font = '600 12px system-ui';
   context.textAlign = 'right';
-  context.fillText('SNOWSKY ECHO', x + width, y + height + 22);
+  context.fillText(String(playerName || 'Snowsky ECHO').toUpperCase(), x + width, y + height + 22);
   context.textAlign = 'left';
   [0, 4, 16, 17, 1].forEach((role, i) => {
     context.fillStyle = hexColor(theme.palette[role]);

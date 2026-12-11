@@ -20,6 +20,7 @@
     language: navigator.language,
     referrer,
   };
+  const routePath = page.url.replace(/^\/(?:echo|echo-mini|fosi-dap-neo)(?=\/)/, '');
 
   function trackingEnabled() {
     return navigator.doNotTrack !== '1' && navigator.doNotTrack !== 'yes' &&
@@ -65,7 +66,7 @@
   const siteActions = new Set(['install', 'manual', 'shop']);
   const deckNames = ['now-playing', 'themes', 'hardware', 'companion'];
   const controlValues = {
-    players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'neo', 'rknano', 'y1', 'rockbox', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   // Match published offers by site and path, then send only these reporting labels.
@@ -127,7 +128,10 @@
     if (file === 'sha256sums') kind = 'checksum';
     else if (file.endsWith('.img')) {
       kind = 'firmware';
-      platform = 'echo';
+      if (/^(?:echoecho|gnarlyr|gnrecho)\.img$/.test(file)) platform = 'echo';
+      else if (/^(?:gnrm512|miniv898|gnrechomini(?:[-_]?512)?)\.img$/.test(file)) platform = 'echo-mini-512';
+      else if (/^(?:gnrm8gb|gnrechomini[-_]?8gb)\.img$/.test(file)) platform = 'echo-mini-8gb';
+      else if (/^(?:gnrneo|dp3_v898)\.img$/.test(file)) platform = 'fosi-neo';
     } else if (file.endsWith('.gtheme')) kind = 'theme';
     else if (file.endsWith('.pack')) kind = 'language-pack';
     else if (source) kind = 'source';
@@ -144,12 +148,12 @@
   function linkPlacement(link) {
     if (link.closest('footer')) return 'footer';
     if (link.closest('header')) return 'header';
-    if (page.url === '/comparison.html') return 'comparison';
+    if (routePath === '/comparison.html') return 'comparison';
     if (link.closest('#get-player')) return 'install-hardware';
-    if (page.url === '/install.html') return 'install';
+    if (routePath === '/install.html') return 'install';
     if (link.closest('.hero')) return 'hero';
     if (link.closest('#install')) return 'home-install';
-    if (page.url === '/hardware.html' || link.closest('.home-hardware')) return 'hardware';
+    if (routePath === '/hardware.html' || link.closest('.home-hardware')) return 'hardware';
     return 'other';
   }
 
@@ -213,7 +217,7 @@
 
     const sameOrigin = url.origin === location.origin;
     if (sameOrigin && siteActions.has(link.dataset.cta)) {
-      const placement = page.url === '/firmware.html' && link.closest('.page-intro') ? 'features-intro' : linkPlacement(link);
+      const placement = routePath === '/firmware.html' && link.closest('.page-intro') ? 'features-intro' : linkPlacement(link);
       send('site_cta', { action: link.dataset.cta, placement });
       return;
     }
@@ -305,7 +309,7 @@
   document.addEventListener('click', trackClick, { capture: true, passive: true });
   if (page.url === '/themes.html') document.addEventListener('auxclick', trackClick, { capture: true, passive: true });
 
-  if (page.url === '/comparison.html') {
+  if (routePath === '/comparison.html') {
     document.addEventListener('change', ({ target }) => {
       if (target?.tagName !== 'SELECT') return;
       const control = target.id === 'comparison-players' ? 'players' :

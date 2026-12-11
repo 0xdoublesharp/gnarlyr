@@ -138,6 +138,15 @@ function appendRemix(parent, theme) {
   });
 }
 
+function previewDisplay() {
+  const activeId = player.value || window.gnarlyrPlayer?.get?.() || 'echo';
+  const profileScreen = window.gnarlyrPlayer?.getProfile?.(activeId)?.screen;
+  if (profileScreen?.width && profileScreen?.height) return profileScreen;
+  const screenText = players[activeId]?.screen;
+  const match = typeof screenText === 'string' && screenText.match(/^(\d+)x(\d+)$/);
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
+}
+
 function paintPreview() {
   const screen = previewScreen.value;
   const orientation = previewOrientation.value;
@@ -149,7 +158,9 @@ function paintPreview() {
   const playback = previewPlayback.hidden ? '' : `, ${previewMode.selectedOptions[0].textContent}`;
   previewCanvas.setAttribute('aria-label', `${theme.name}, ${label}${playback}, ${orientation} orientation`);
   previewStage.dataset.orientation = orientation;
-  renderer.paintEcho(previewCanvas, renderer.renderEcho(model, { screen, orientation, mode, albumArt, contrast: false }));
+  renderer.paintEcho(previewCanvas, renderer.renderEcho(model, {
+    screen, orientation, mode, albumArt, display: previewDisplay(), contrast: false,
+  }));
   previewStage.hidden = false;
   previewCover.hidden = true;
 }
@@ -373,7 +384,9 @@ function selectPlayer() {
   } else {
     url.searchParams.delete('player');
   }
-  history.replaceState(history.state, '', url);
+  try {
+    history.replaceState(history.state, '', url);
+  } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
   updateResults();
 }
 

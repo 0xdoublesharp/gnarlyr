@@ -373,8 +373,12 @@
     byId("translation-status").textContent = "";
   });
   nameInput.addEventListener("input", () => {
-    const id = selectedCatalogue().name_id;
-    textInput.value = textInput.value.replace(new RegExp(`^${id}\\s*=.*$`, "m"), () => `${id} = ${nameInput.value}`);
+    try {
+      const id = selectedCatalogue().name_id;
+      textInput.value = textInput.value.replace(new RegExp(`^${id}\\s*=.*$`, "m"), () => `${id} = ${nameInput.value}`);
+    } catch {
+      return;
+    }
   });
   textInput.addEventListener("input", () => {
     try {

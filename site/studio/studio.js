@@ -1005,7 +1005,7 @@ function initEvents() {
     const surface = create('canvas');
     const options = { ...currentStageOptions(), contrast: false };
     paintEcho(surface, renderEcho(previewTheme(), options));
-    download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation), name + '-showcase.png');
+    download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation, previewProfile?.name), name + '-showcase.png');
     event('studio_export', 'showcase', subject);
   }));
   on('open-companion', 'click', () => event('theme_share', 'companion'));

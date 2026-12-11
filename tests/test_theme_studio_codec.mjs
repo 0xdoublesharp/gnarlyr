@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,23 @@ import { fileURLToPath } from 'node:url';
 const studio = new URL('../site/studio/', import.meta.url);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const scratch = '/Volumes/Scratch/SnowskyEcho/tmp/theme-studio';
-const python = process.env.THEME_STUDIO_PYTHON || 'python3';
+function resolvePython() {
+  if (process.env.THEME_STUDIO_PYTHON) return process.env.THEME_STUDIO_PYTHON;
+  const candidates = [
+    process.env.ECHO_VENV && join(process.env.ECHO_VENV, 'bin/python'),
+    process.env.ECHO_VENV,
+    join(root, 'firmware/.venv/bin/python'),
+    '/Volumes/Scratch/SnowskyEcho/tools/gnarlyr-python314/bin/python',
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch { /* Try the next candidate. */ }
+  }
+  return 'python3';
+}
+const python = resolvePython();
 const validator = join(root, 'firmware/tools/theme_pack.py');
 
 function temporaryDirectory() {
@@ -527,6 +543,112 @@ test('Cassette shows the backdrop through its shell with opaque labels and visib
         assert.ok(label.x + label.width <= x || label.y >= y + art.height,
           `${orientation}, ${textSize}: ${value} is clear of the artwork`);
         if (!portrait) assert.ok(label.y + label.height <= 90);
+      }
+    }
+  }
+});
+
+test('16-bit grayscale PNG decoding preserves full mid-tone range without clipping to white', async () => {
+  const { decodePng } = await import(new URL('png.js', studio));
+  const { crc32 } = await codec();
+  const { rgb565 } = await import(new URL('art-codec.js', studio));
+
+  const sig = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+  const chunk = (name, content) => {
+    const out = new Uint8Array(12 + content.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, content.length);
+    out.set(new TextEncoder().encode(name), 4);
+    out.set(content, 8);
+    view.setUint32(out.length - 4, crc32(out.subarray(4, out.length - 4)));
+    return out;
+  };
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, 4);
+  ihdrView.setUint32(4, 1);
+  ihdr.set([16, 0, 0, 0, 0], 8); // 16-bit grayscale (color type 0, depth 16)
+  // Filter byte 0 followed by 4 big-endian uint16 samples: 0x0000, 0x4000, 0x8000, 0xffff
+  const raw = Uint8Array.of(0, 0x00, 0x00, 0x40, 0x00, 0x80, 0x00, 0xff, 0xff);
+  const compressed = new Uint8Array(
+    await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer(),
+  );
+  const blob = new Blob([sig, chunk('IHDR', ihdr), chunk('IDAT', compressed), chunk('IEND', new Uint8Array())], { type: 'image/png' });
+  const decoded = await decodePng(blob, (w, h) => w === 4 && h === 1, true);
+  assert.deepEqual([...decoded.pixels], [
+    rgb565(0, 0, 0),
+    rgb565(64, 64, 64),
+    rgb565(128, 128, 128),
+    rgb565(255, 255, 255),
+  ]);
+  assert.deepEqual([...decoded.alpha], [15, 15, 15, 15]);
+});
+
+test('v2 fullscreen cassette packs encode, validate in Python, and decode without breaking compact links', async () => {
+  const { encodeTheme, decodeTheme, CASSETTE_SLOTS } = await codec();
+  const { encodeThemeLink, decodeThemeLink } = await import(new URL('theme-link.js', studio));
+  const cassetteAssets = [
+    asset('cassette_shell', 480, 222, { orientation: 'landscape', text_size: 'any', codec: 'indexed' }),
+    ...CASSETTE_SLOTS.slice(1).map((slot) => asset(slot, 124, 124, { orientation: 'landscape', text_size: 'any', codec: 'indexed' })),
+  ];
+  const cassetteTheme = {
+    ...theme,
+    style: [{ kind: 'now_playing', target: 'fullscreen_cassette', value: 1 }],
+    assets: cassetteAssets,
+  };
+  const packed = encodeTheme(cassetteTheme);
+  const dir = temporaryDirectory();
+  try {
+    const path = join(dir, 'fullscreen-cassette.gtheme');
+    writeFileSync(path, packed.bytes);
+    const info = JSON.parse(execFileSync(python, [validator, '--check', path]));
+    assert.equal(info.assets.length, 25);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+  const decoded = decodeTheme(packed.bytes);
+  assert.deepEqual(decoded.style, [{ kind: 'now_playing', target: 'fullscreen_cassette', value: 1 }]);
+  assert.equal(decoded.assets.length, 25);
+  assert.equal(decoded.assets[0].slot, 'cassette_shell');
+  assert.equal(decoded.assets[1].slot, 'cassette_reel_0_00');
+  assert.equal(decoded.assets[24].slot, 'cassette_reel_1_11');
+  assert.deepEqual(encodeTheme(decoded).bytes, packed.bytes);
+
+  // Compact 60-character theme links stay backwards-compatible even if fullscreen_cassette is present.
+  const link = encodeThemeLink(decoded);
+  assert.match(link, /^[A-Za-z0-9_-]{60}$/);
+  assert.deepEqual(decodeThemeLink(link), {
+    palette: theme.palette, base: theme.base, horizon: true, header_rule: false, style: [],
+  });
+
+  // Incomplete cassette sets or missing style are rejected consistently with theme_pack.py.
+  assert.throws(() => encodeTheme({ ...cassetteTheme, style: [] }), /fullscreen_cassette/);
+  assert.throws(() => encodeTheme({ ...cassetteTheme, assets: cassetteAssets.slice(0, 2) }), /complete reel sequence/);
+});
+
+test('Cassette mode scales safely on compact ECHO MINI and DAP Neo screens without overflow', async () => {
+  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const art = asset('cassette_label', 160, 48, { orientation: 'any' });
+  art.pixels.fill(0xffff);
+  const base = { ...theme, assets: [art] };
+  for (const display of [{ width: 320, height: 170 }, { width: 320, height: 240 }]) {
+    for (const orientation of ['landscape', 'portrait']) {
+      for (const textSize of ['small', 'medium', 'large']) {
+        const frame = renderEcho(base, { screen: 'now_playing', mode: 'cassette', orientation, textSize, display });
+        const expectedW = orientation === 'portrait' ? display.height : display.width;
+        const expectedH = orientation === 'portrait' ? display.width : display.height;
+        assert.deepEqual([frame.width, frame.height], [expectedW, expectedH]);
+        assert.equal(frame.pixels.length, expectedW * expectedH);
+        for (const label of frame.labels) {
+          assert.ok(label.x >= 0 && label.x + label.width <= frame.width, `${display.width}x${display.height} ${orientation} ${label.value}`);
+          assert.ok(label.y >= 0 && label.y + label.height <= frame.height, `${display.width}x${display.height} ${orientation} ${label.value}`);
+        }
+        // In compact landscape, metadata labels stay clear of the cassette label artwork on the right.
+        if (orientation === 'landscape') {
+          const title = frame.labels.find(({ value }) => value === 'Late Night Signals');
+          assert.ok(title, `${display.width}x${display.height}: title present`);
+          assert.ok(title.x + title.width < 194, `${display.width}x${display.height}: title clear of right label`);
+        }
       }
     }
   }

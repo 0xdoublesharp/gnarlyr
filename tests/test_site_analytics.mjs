@@ -460,7 +460,7 @@ test('switching from a translated homepage records both languages', () => {
 test('comparison selects accept only their fixed values on the comparison page', () => {
   const session = visit({ location: new URL(site + '/comparison.html') });
   const controls = {
-    players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'neo', 'rknano', 'y1', 'rockbox', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   const otherPage = visit();
@@ -651,4 +651,59 @@ test('shared theme links attribute only the sanitized handle, even when session 
   session.emit(studioEvent, { detail: { name: 'theme_share', format: 'companion' } });
   expectEvents(session, [['theme_share', { format: 'companion', ref: 'mix_tape' }]], '/studio.html');
   assert.doesNotMatch(JSON.stringify(session.calls), /palette_token/);
+});
+
+test('player-scoped routes preserve placements, comparison controls, and per-target firmware platforms', () => {
+  const scopedPaths = [
+    '/fosi-dap-neo/comparison.html',
+    '/echo-mini/install.html',
+    '/fosi-dap-neo/hardware.html',
+    '/echo/firmware.html',
+  ];
+  const makeDoc = () => ({
+    title: docsTitle,
+    referrer: 'https://search.example/',
+    currentScript: { dataset: { domain, websiteId, paths: [...paths, ...scopedPaths].join(',') } },
+  });
+
+  const comparison = visit({ document: makeDoc(), location: new URL(`${site}/fosi-dap-neo/comparison.html`) });
+  for (const value of ['neo', 'y1', 'rockbox']) {
+    comparison.emit('change', { target: { tagName: 'SELECT', id: 'comparison-players', value } });
+  }
+  clickLink(comparison, link('https://www.amazon.com/dp/B0HHD6NKCF'));
+  expectEvents(comparison, [
+    ['comparison_filter', { control: 'players', value: 'neo' }],
+    ['comparison_filter', { control: 'players', value: 'y1' }],
+    ['comparison_filter', { control: 'players', value: 'rockbox' }],
+    ['retailer_click', { retailer: 'amazon', placement: 'comparison', product: 'fosi-dap-neo', offer: 'amazon-fosi-dap-neo' }],
+  ], '/fosi-dap-neo/comparison.html');
+
+  const install = visit({ document: makeDoc(), location: new URL(`${site}/echo-mini/install.html`) });
+  const releases = `${repository}/releases/download/v1.1.0-alpha.1/`;
+  const imgCases = [
+    ['ECHOECHO.img', 'echo'],
+    ['GNARLYR.IMG', 'echo'],
+    ['GNRECHO.IMG', 'echo'],
+    ['GNRM512.IMG', 'echo-mini-512'],
+    ['MINIV898.IMG', 'echo-mini-512'],
+    ['GNRM8GB.IMG', 'echo-mini-8gb'],
+    ['GNRNEO.IMG', 'fosi-neo'],
+    ['DP3_V898.IMG', 'fosi-neo'],
+  ];
+  for (const [file] of imgCases) clickLink(install, link(releases + file));
+  expectEvents(install, imgCases.map(([asset, platform]) => [
+    'download', { kind: 'firmware', asset, platform, version: 'v1.1.0-alpha.1', placement: 'install' },
+  ]), '/echo-mini/install.html');
+
+  const hardware = visit({ document: makeDoc(), location: new URL(`${site}/fosi-dap-neo/hardware.html`) });
+  clickLink(hardware, link('https://fosiaudio.com/products/dap-neo-mp3-player'));
+  expectEvents(hardware, [
+    ['retailer_click', { retailer: 'fosi-audio', placement: 'hardware', product: 'fosi-dap-neo', offer: 'fosi-dap-neo-official' }],
+  ], '/fosi-dap-neo/hardware.html');
+
+  const firmware = visit({ document: makeDoc(), location: new URL(`${site}/echo/firmware.html`) });
+  clickLink(firmware, link('/install.html', { dataset: { cta: 'install' } }, ['.page-intro']));
+  expectEvents(firmware, [
+    ['site_cta', { action: 'install', placement: 'features-intro' }],
+  ], '/echo/firmware.html');
 });

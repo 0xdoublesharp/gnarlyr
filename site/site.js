@@ -488,9 +488,17 @@
     }
 
     function isTrustedReleaseUrl(url) {
-      if (typeof url !== 'string') return false;
-      const prefix = releasesBaseUrl() + '/';
-      return url.startsWith(prefix);
+      if (typeof url !== 'string' || !url) return false;
+      if (/[\\]|%(?:2e|2f|5c)/i.test(url)) return false;
+      try {
+        const base = new URL(releasesBaseUrl());
+        const parsed = new URL(url);
+        if (parsed.username || parsed.password) return false;
+        const basePath = base.pathname.replace(/\/+$/, '');
+        return parsed.origin === base.origin && parsed.pathname.startsWith(basePath + '/');
+      } catch {
+        return false;
+      }
     }
 
     function isSharedChecksumFile(name, targetConfig) {
@@ -2236,7 +2244,7 @@
       syncPlayerGuide(activePlayer);
       syncModelGuides(activePlayer, activeTarget);
 
-      if (options.updateUrl && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+      if (options.updateUrl && !scopedRoute && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
         try {
           const url = new URL(location.href);
           url.searchParams.set('player', activePlayer);
@@ -2334,13 +2342,13 @@
             event.preventDefault();
           }
           const isHome = document.body?.classList.contains('home');
-          const changesRoute = isDropdown && scopedRoute && routeSlug !== PLAYER_MAP.get(choice).slug;
+          const changesRoute = scopedRoute && routeSlug !== PLAYER_MAP.get(choice)?.slug;
           const closesDropdown = isDropdown && playerFunnel.open;
           if (closesDropdown) playerFunnel.open = false;
           applyPlayer(choice, {
             target: control.dataset.playerTarget || undefined,
             persist: true,
-            updateUrl: !changesRoute && !isHome && !switcher.hasAttribute('data-player-no-url'),
+            updateUrl: !scopedRoute && !changesRoute && !isHome && !switcher.hasAttribute('data-player-no-url'),
             navigate: changesRoute,
           });
           if (closesDropdown && !changesRoute) funnelTrigger.focus();
@@ -2363,21 +2371,26 @@
     if (playerGuide) {
       for (const link of guideChoices) {
         link.addEventListener('click', (event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.button && event.button !== 0)) return;
           const choice = normalizePlayer(link.dataset.guidePlayer);
           if (!choice) return;
           event.preventDefault();
-          applyPlayer(choice, { persist: true, updateUrl: true });
+          const changesRoute = scopedRoute && routeSlug !== PLAYER_MAP.get(choice)?.slug;
+          applyPlayer(choice, { persist: true, updateUrl: !scopedRoute, navigate: changesRoute });
         });
       }
     }
 
     if (modelGuides.length) {
       for (const link of playerPickerLinks) {
-        link.addEventListener('click', () => {
+        link.addEventListener('click', (event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.button && event.button !== 0)) return;
           const id = link.getAttribute('href').slice(1);
           const choice = normalizePlayer(id);
-          if (choice) applyPlayer(choice, { target: id, persist: true, updateUrl: false });
+          if (!choice) return;
+          const changesRoute = scopedRoute && routeSlug !== PLAYER_MAP.get(choice)?.slug;
+          if (changesRoute) event.preventDefault();
+          applyPlayer(choice, { target: id, persist: true, updateUrl: false, navigate: changesRoute });
         });
       }
       window.addEventListener('hashchange', () => {
@@ -2399,7 +2412,7 @@
 
     const needsReleases = hasReleaseSlots || playerFunnel;
     const cachedReleases = needsReleases ? readSessionCache(RELEASES_CACHE_KEY) : null;
-    resolvedReleases = resolveAllReleases(cachedReleases || []);
+    resolvedReleases = resolveAllReleases(cachedReleases || [], { includeManifestFallback: !cachedReleases });
     updateFunnelBadge();
     if (needsReleases) {
       renderReleases();
@@ -2637,7 +2650,11 @@
           else url.searchParams.set('product', active);
           const hashKind = clearHiddenHash && kindAtHash();
           if (hashKind && active !== 'all' && hashKind !== active) url.hash = '';
-          if (url.href !== location.href) history.replaceState(history.state, '', url);
+          if (url.href !== location.href) {
+            try {
+              history.replaceState(history.state, '', url);
+            } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
+          }
         }
       };
       buttons.forEach((button) => {

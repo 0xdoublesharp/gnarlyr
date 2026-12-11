@@ -2079,3 +2079,144 @@ test('the changelog keeps the beta link, filtered entries, and product query in 
   assert.equal(search().has('product'), false);
   assert.equal(betaLink.hidden, false);
 });
+
+test('isTrustedReleaseUrl rejects path traversal, encoded traversal, backslashes, and credentials', async () => {
+  const { window } = bootSite({
+    href: `${siteOrigin}/install.html`,
+    buildDom() {},
+  });
+
+  await window[releasesApiName].refresh({
+    releases: [
+      {
+        tag_name: 'v1.1.0-alpha.2',
+        prerelease: true,
+        draft: false,
+        html_url: `${repoReleases}/../../../attacker/repo/releases/tag/v1.1.0-alpha.2`,
+        assets: [
+          {
+            name: neoImage,
+            browser_download_url: `${repoReleases}/../../../attacker/repo/releases/download/v1.1.0-alpha.2/${neoImage}`,
+          },
+          {
+            name: neoStockImage,
+            browser_download_url: `${repoReleases}/%2e%2e/%2e%2e/attacker/repo/releases/download/v1.1.0-alpha.2/${neoStockImage}`,
+          },
+          {
+            name: 'SHA256SUMS',
+            browser_download_url: `https://user:pass@github.com/0x${maker}/${brand}/releases/download/v1.1.0-alpha.2/SHA256SUMS`,
+          },
+        ],
+      },
+      {
+        tag_name: 'v1.1.0-alpha.1',
+        prerelease: true,
+        draft: false,
+        html_url: `${repoReleases}/tag/v1.1.0-alpha.1%2f..%2f..%2fattacker`,
+        assets: [
+          {
+            name: mini512Image,
+            browser_download_url: `${repoReleases}\\..\\..\\attacker\\${mini512Image}`,
+          },
+          {
+            name: mini8gbImage,
+            browser_download_url: `${repoReleases}/download%5c..%5cattacker/${mini8gbImage}`,
+          },
+        ],
+      },
+    ],
+  });
+
+  const neoRel = window[releasesApiName].get('fosi-neo');
+  assert.equal(neoRel.primary.releaseUrl, `${repoReleases}/tag/v1.1.0-alpha.2`);
+  assert.equal(neoRel.primary.downloadUrl, `${repoReleases}/download/v1.1.0-alpha.2/${neoImage}`);
+  assert.equal(neoRel.firstInstall.primary.downloadUrl, `${repoReleases}/download/v1.1.0-alpha.2/${neoStockImage}`);
+  assert.equal(neoRel.primary.checksumUrl, `${repoReleases}/download/v1.1.0-alpha.2/SHA256SUMS`);
+
+  const mini512Rel = window[releasesApiName].get('echo-mini-512');
+  assert.equal(mini512Rel.primary.releaseUrl, `${repoReleases}/tag/v1.1.0-alpha.1`);
+  assert.equal(mini512Rel.primary.downloadUrl, `${repoReleases}/download/v1.1.0-alpha.1/${mini512Image}`);
+  const mini8gbRel = window[releasesApiName].get('echo-mini-8gb');
+  assert.equal(mini8gbRel.primary.downloadUrl, `${repoReleases}/download/v1.1.0-alpha.1/${mini8gbImage}`);
+});
+
+test('warm sessionStorage release cache does not resurrect removed assets from manifest fallback', () => {
+  const session = new Map([
+    [
+      `${brand}.githubReleases.v1`,
+      JSON.stringify({
+        ts: Date.now(),
+        releases: [
+          {
+            tag_name: 'v1.1.0-alpha.1',
+            prerelease: true,
+            draft: false,
+            html_url: `${repoReleases}/tag/v1.1.0-alpha.1`,
+            assets: [
+              { name: neoImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoImage}` },
+            ],
+          },
+        ],
+      }),
+    ],
+  ]);
+
+  const { window } = bootSite({
+    href: `${siteOrigin}/install.html`,
+    session,
+    buildDom(body) {
+      body.append(new FakeElement('article', { 'data-player-release-box': 'echo' }));
+      body.append(new FakeElement('article', { 'data-player-release-box': 'fosi-neo' }));
+    },
+  });
+
+  // ECHO was absent from the warm live cache, so it must NOT resurrect v1.0.0 from static manifest fallback.
+  assert.equal(window[releasesApiName].get('echo').primary, null);
+  assert.equal(window[releasesApiName].get('echo').status, 'upcoming');
+  assert.equal(window[releasesApiName].get('fosi-neo').primary.tag, 'v1.1.0-alpha.1');
+});
+
+test('scoped routes navigate from docs guide choices and install picker without writing redundant ?player=', () => {
+  let guideLinks;
+  const docs = bootSite({
+    href: `${siteOrigin}/echo/docs.html`,
+    buildDom(body) {
+      body.setAttribute('data-default-player', 'echo');
+      const main = new FakeElement('main', { 'data-player-guide': 'echo' });
+      guideLinks = ['echo', 'echo-mini', 'fosi-neo'].map((id) => {
+        const link = new FakeElement('a', { href: `docs.html?player=${id}`, 'data-guide-player': id });
+        main.append(link);
+        return link;
+      });
+      body.append(main);
+    },
+  });
+  guideLinks[0].click();
+  assert.deepEqual(docs.replacedUrls, []);
+  assert.deepEqual(docs.navigations, []);
+  guideLinks[2].click();
+  assert.deepEqual(docs.replacedUrls, []);
+  assert.deepEqual(docs.navigations, [`${siteOrigin}/fosi-dap-neo/docs.html`]);
+
+  let pickerLinks;
+  const install = bootSite({
+    href: `${siteOrigin}/echo/install.html`,
+    buildDom(body) {
+      body.setAttribute('data-default-player', 'echo');
+      const picker = new FakeElement('nav', { class: 'player-picker' });
+      pickerLinks = ['echo', 'echo-mini-512', 'echo-mini-8gb', 'fosi-neo'].map((id) => {
+        const link = new FakeElement('a', { href: `#${id}` });
+        picker.append(link);
+        return link;
+      });
+      const guides = ['echo', 'echo-mini-512', 'echo-mini-8gb', 'fosi-neo'].map((id) =>
+        new FakeElement('section', { class: 'model-guide', id }),
+      );
+      body.append(picker, ...guides);
+    },
+  });
+  const evt = pickerLinks[2].click();
+  assert.equal(evt.defaultPrevented, true);
+  assert.deepEqual(install.replacedUrls, []);
+  assert.deepEqual(install.navigations, [`${siteOrigin}/echo-mini/install.html#echo-mini-8gb`]);
+});

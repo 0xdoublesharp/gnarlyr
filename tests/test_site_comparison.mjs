@@ -522,6 +522,11 @@ test('Gnarlyr on updates both matrices, scored hardware, retailer links and the 
   assert.equal(jacks.querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
   assert.deepEqual(view.visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
   assert.match(view.query('[data-gnarlyr-spec="battery"] summary').textContent, /80% charge target.*USB-powered listening/);
+  const neoUsbDac = view.query('[data-gnarlyr-spec="usb-dac"]');
+  assert.equal(neoUsbDac.dataset.score, '4');
+  assert.match(neoUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM.*hardware EQ/);
+  assert.match(neoUsbDac.querySelector('p').textContent, /single CS43198.*Center.*Vol±/);
+  assert.equal(neoUsbDac.querySelector('a').getAttribute('href'), '/fosi-dap-neo/docs.html#usb-dac-audio');
   assert.match(view.query('[data-gnarlyr-spec="restore"] summary').textContent, /Stock DP3_V162\.IMG copy/);
   const install = view.query('[data-gnarlyr-spec="install"]');
   assert.match(install.querySelector('summary').textContent, /Preview update/);
@@ -585,4 +590,10 @@ test('switching the primary select on a player route carries its new preset to t
   assert.equal(next.searchParams.get('weight'), 'audio');
   assert.equal(next.hash, '#codecs');
   assert.deepEqual(load(next.href).visible(), ['gnarlyr', 'echopod', 'fosi', 'y1']);
+});
+
+test('comparison keeps relative source links on file: URLs instead of root-prefixed player routes', () => {
+  const view = load('file:///tmp/site/comparison.html?matrix-fixture&player=fosi-neo');
+  assert.equal(view.query('[data-gnarlyr-spec="usb-dac"] a').getAttribute('href'), 'docs.html#usb-dac-audio');
+  assert.equal(view.query('[data-gnarlyr-spec="restore"] a').getAttribute('href'), 'recovery.html#fosi-neo');
 });

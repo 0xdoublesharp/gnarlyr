@@ -140,7 +140,7 @@ function readRow(row, { w, x, y, dx, dy }, rowNumber, info, sources, rgba, opaqu
       a = transparency?.[index] ?? 255;
     } else if (type === 0 || type === 4) {
       const value = sample(i);
-      r = g = b = type === 0 && depth === 16 ? Math.min(value, 255) : toByte(value);
+      r = g = b = toByte(value);
       if (type === 4) a = toByte(sample(i + 1));
       else if (value === transparent[0]) a = 0;
     } else {

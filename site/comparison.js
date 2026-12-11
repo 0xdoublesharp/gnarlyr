@@ -65,6 +65,7 @@
         install: ['Preview update · USB copy', 'Use GNRNEO.IMG to update an existing Gnarlyr preview. A first install from stock firmware is unverified.', 'install.html#fosi-neo', 'DAP Neo install guide'],
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
         battery: ['Time left · 80% charge target · USB-powered listening', 'Battery care targets 80%. Choose Charge to 100% this time for a full charge, or Run from USB power to listen without regular charging.', 'docs.html#power', 'DAP Neo power settings'],
+        'usb-dac': ['UAC2 up to 192 kHz/32-bit PCM · DoP64 · UAC1 fallback · hardware EQ', 'Uses the single CS43198 DAC and 3.5 mm single-ended output with UAC2 stereo PCM up to 192 kHz at 32 bits, stereo DoP64, UAC1 fallback, and compatible ≤3-filter hardware EQ up to 176.4 kHz. Tap Center to send play/pause, hold Center for the DAC menu, and use the wheel or Vol± for volume.', 'docs.html#usb-dac-audio', 'DAP Neo USB audio guide', 4],
         headphones: ['4 profiles · crossfeed · single-ended gain · 5 DAC filters · safe start volume', 'The single CS43198 DAC serves the 3.5 mm headphone output.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 4],
         controls: ['Rotary wheel + Center · Vol± skip while locked · inline remotes · jumps & preview seek', 'Use the front rotary wheel and Center, side volume keys, and Power. The body has no dedicated Menu or Back buttons.', 'docs.html', 'DAP Neo player guide', 4],
         bluetooth: ['Hardware SBC · firmware pending', 'The DAP Neo has SBC Bluetooth hardware. Gnarlyr has yet to enable its Bluetooth pin routing.', 'hardware.html#fosi-neo-hardware', 'DAP Neo hardware', 'unknown'],
@@ -130,7 +131,8 @@
         const sources = document.createElement('p');
         sources.className = 'comparison-sources';
         const link = document.createElement('a');
-        link.setAttribute('href', `/${player?.slug || profile.slug}/${path}`);
+        const http = /^https?:$/i.test(location.protocol || '');
+        link.setAttribute('href', http ? `/${player?.slug || profile.slug}/${path}` : path);
         link.textContent = source;
         sources.append(link);
         content.append(sources);

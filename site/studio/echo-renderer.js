@@ -408,42 +408,119 @@ function shadedLine(surface, x, y, endX, endY, edge, shade) {
 }
 
 function translucentShell(surface, x, y, width, height, face) {
+  const left = Math.max(0, x);
+  const right = Math.min(surface.width, x + width);
+  const top = Math.max(0, y);
+  const bottom = Math.min(surface.height, y + height);
+  if (right <= left || bottom <= top) return;
   const quarterChannels = 0xe79c;
   const tint = face - ((face & quarterChannels) >> 2);
-  for (let row = y; row < y + height; row++) {
-    const start = row * surface.width + x;
-    for (let at = start; at < start + width; at++) {
+  for (let row = top; row < bottom; row++) {
+    const start = row * surface.width + left;
+    const end = row * surface.width + right;
+    for (let at = start; at < end; at++) {
       surface.pixels[at] = ((surface.pixels[at] & quarterChannels) >> 2) + tint;
     }
-    surface.roles.fill(none, start, start + width);
+    surface.roles.fill(none, start, end);
   }
 }
 
-function cassetteReel(surface, x, y, half, ink, progress, phase, left) {
+function cassetteReel(surface, x, y, half, ink, progress, phase, left, drop = tapeDrop) {
   const { window, flange, hub } = ink;
-  const max = half - 3;
-  const min = Math.floor(max / 3);
+  const max = Math.max(4, half - 3);
+  const min = Math.max(2, Math.floor(max / 3));
   const pack = Math.floor(Math.sqrt(min ** 2 + progress * (max ** 2 - min ** 2)));
-  const hubRadius = (half >> 1) - 3;
-  const spindle = hubRadius - 3;
+  const hubRadius = Math.max(3, (half >> 1) - 3);
+  const spindle = Math.max(1, hubRadius - 3);
+  const toothRadius = half >= 22 ? 2 : 1;
   surface.disc(x, y, half - 2, flange);
-  shadedLine(surface, x, y + pack - 1, left ? x + half : x - half, y + tapeDrop, tapeEdge, tapeOxide);
+  shadedLine(surface, x, y + pack - 1, left ? x + half : x - half, y + drop, tapeEdge, tapeOxide);
   surface.disc(x, y, pack, tapeEdge);
-  surface.disc(x, y, pack - 2, tapeOxide);
+  surface.disc(x, y, Math.max(0, pack - 2), tapeOxide);
   surface.disc(x, y, hubRadius, hub);
   surface.disc(x, y, spindle, window);
   for (let tooth = 0; tooth < 3; tooth++) {
     const [cx, cy] = reelPoint(x, y, phase + Math.floor(tooth * 16 / 3), spindle);
-    surface.disc(cx, cy, 2, hub);
+    surface.disc(cx, cy, toothRadius, hub);
   }
 }
 
-function cassette(surface, art, portrait, options, get) {
+function cassetteLayout(art, portrait) {
   const { x, width } = art;
-  const height = portrait ? 144 : art.height;
+  const height = portrait ? Math.min(144, art.height) : art.height;
   const y = art.y + ((art.height - height) >> 1);
   const center = x + (width >> 1);
   const bottom = y + height;
+  const standard = portrait ? (width >= 190 && height >= 144) : (width >= 400 && height >= 150);
+
+  let labelWidth = 160;
+  let labelHeight = 48;
+  let labelX;
+  let labelY;
+  let column;
+  if (portrait) {
+    if (!standard) {
+      const maxLabelW = Math.max(24, width - 24);
+      const maxLabelH = Math.max(14, Math.floor(height * 0.30));
+      const scale = Math.min(1, maxLabelW / 160, maxLabelH / 48);
+      labelWidth = Math.max(24, Math.round(160 * scale));
+      labelHeight = Math.max(12, Math.round(48 * scale));
+    }
+    labelX = center - (labelWidth >> 1);
+    labelY = y + (standard ? 11 : Math.max(5, Math.round(11 * height / 144)));
+  } else if (standard) {
+    labelX = x + width - labelWidth - 24;
+    labelY = y + 13;
+    column = { x: 26, y: 10, width: 252, height: 80 };
+  } else {
+    const labelRightPad = Math.min(24, Math.max(10, Math.floor(width * 0.045)));
+    const maxLabelW = Math.min(160, Math.floor(width * 0.35));
+    const maxLabelH = Math.min(48, Math.max(20, Math.floor(height * 0.28)));
+    const scale = Math.min(1, maxLabelW / 160, maxLabelH / 48);
+    labelWidth = Math.max(32, Math.round(160 * scale));
+    labelHeight = Math.max(12, Math.round(48 * scale));
+    labelX = x + width - labelWidth - labelRightPad;
+    labelY = y + Math.max(6, Math.min(13, Math.round(13 * height / 158)));
+    const colX = x + Math.min(20, Math.max(10, Math.floor(width * 0.04)));
+    const colY = y + (height < 140 ? 4 : 6);
+    const colWidth = Math.max(60, labelX - colX - 10);
+    const colHeight = height < 140 ? Math.min(66, Math.max(40, Math.floor(height * 0.54))) : 80;
+    column = { x: colX, y: colY, width: colWidth, height: colHeight };
+  }
+
+  const headRows = height >= 144 ? 16 : Math.max(6, Math.round(16 * height / 144));
+  const headY = bottom - (height >= 144 ? 20 : headRows + 2);
+  let reelSize = 56;
+  let gap = portrait ? 26 : 148;
+  let reelTop = y + (portrait ? 64 : 88);
+  if (!standard) {
+    reelTop = portrait
+      ? labelY + labelHeight + 4
+      : Math.max(labelY + labelHeight + 4, column.y + column.height + 2);
+    const bottomPad = Math.max(9, Math.round(headRows * 0.75));
+    const maxReelH = Math.max(16, bottom - bottomPad - reelTop);
+    const maxWindowW = Math.max(52, width - (portrait ? 16 : 24));
+    gap = portrait
+      ? Math.min(26, Math.max(10, Math.floor(maxWindowW * 0.18)))
+      : Math.min(148, Math.max(16, Math.floor(width * 0.30)));
+    const maxReelW = Math.max(16, Math.floor((maxWindowW - gap - 10) / 2));
+    reelSize = Math.max(16, Math.min(56, maxReelH, maxReelW) & ~1);
+  }
+  const half = reelSize >> 1;
+  const drop = standard ? tapeDrop : Math.max(4, Math.floor(half * tapeDrop / 28));
+  return {
+    x, y, width, height, center, bottom, standard,
+    labelWidth, labelHeight, labelX, labelY, column,
+    headRows, headY, reelSize, gap, reelTop, half, drop,
+  };
+}
+
+function cassette(surface, art, portrait, options, get) {
+  const {
+    x, y, width, height, center, bottom, standard,
+    labelWidth, labelHeight, labelX, labelY,
+    headRows, headY, reelSize, gap, reelTop, half, drop,
+  } = cassetteLayout(art, portrait);
   const p = surface.palette;
   const color = (role) => p[roleIndex[role]];
   const bevel = blend565(color('header_top'), color('header_text'), 4);
@@ -461,36 +538,32 @@ function cassette(surface, art, portrait, options, get) {
   shadedLine(surface, rightEdge, bottomEdge, leftEdge, bottomEdge, bevel, base);
   shadedLine(surface, leftEdge, bottomEdge, leftEdge, topEdge, bevel, base);
 
-  const labelWidth = 160;
-  const labelHeight = 48;
-  const labelX = portrait ? center - (labelWidth >> 1) : x + width - labelWidth - 24;
-  const labelY = y + (portrait ? 11 : 13);
   const labelBase = color('backdrop_top');
   surface.fill(labelX - 2, labelY - 2, labelWidth + 4, labelHeight + 4, base);
   surface.role(labelX, labelY, labelWidth, labelHeight, 'backdrop_top');
   if (!surface.image(get('cassette_label'), labelX, labelY, labelWidth, labelHeight, false, roleIndex.backdrop_top)) {
     const paper = blend565(labelBase, color('header_text'), 10);
+    const stripe = standard ? 7 : Math.max(3, Math.round(7 * labelHeight / 48));
+    const ruleInset = standard ? 12 : Math.min(12, Math.max(4, labelWidth >> 3));
     surface.fill(labelX, labelY, labelWidth, labelHeight, paper);
-    surface.fill(labelX, labelY + labelHeight - 7, labelWidth, 7, blend565(paper, color('accent'), 8));
+    surface.fill(labelX, labelY + labelHeight - stripe, labelWidth, stripe, blend565(paper, color('accent'), 8));
     const rule = blend565(paper, labelBase, 5);
-    surface.fill(labelX + 12, labelY + 24, labelWidth - 24, 1, rule);
+    surface.fill(labelX + ruleInset, labelY + (labelHeight >> 1), labelWidth - ruleInset * 2, 1, rule);
   }
 
-  const headY = bottom - 20;
   const plate = blend565(window, color('accent_alt'), 3);
-  for (let row = 0; row < 16; row++) {
-    const reach = (width >> 3) + row;
+  const maxReach = Math.max(4, (width >> 1) - 4);
+  for (let row = 0; row < headRows; row++) {
+    const reach = Math.min((width >> 3) + row, maxReach);
     surface.fill(center - reach, headY + row, reach * 2, 1, plate);
   }
   const holeOffset = Math.floor(width / 10);
+  const holeRadius = height >= 144 ? 3 : 2;
+  const holeY = bottom - (height >= 144 ? 8 : Math.max(4, headRows >> 1));
   for (const hole of [center - holeOffset, center + holeOffset]) {
-    surface.disc(hole, bottom - 8, 3, window);
+    surface.disc(hole, holeY, holeRadius, window);
   }
 
-  const reelSize = 56;
-  const gap = portrait ? 26 : 148;
-  const reelTop = y + (portrait ? 64 : 88);
-  const half = reelSize >> 1;
   const cy = reelTop + half;
   const left = center - (gap >> 1) - reelSize;
   const windowWidth = reelSize * 2 + gap + 10;
@@ -498,15 +571,18 @@ function cassette(surface, art, portrait, options, get) {
     hub: blend565(window, color('header_text'), 11) };
   cutRect(surface, left - 5, reelTop - 2, windowWidth, reelSize + 4, base);
   cutRect(surface, left - 4, reelTop - 1, windowWidth - 2, reelSize + 2, window);
-  shadedLine(surface, left + reelSize, cy + tapeDrop, left + reelSize + gap - 1, cy + tapeDrop, tapeEdge, tapeOxide);
+  shadedLine(surface, left + reelSize, cy + drop, left + reelSize + gap - 1, cy + drop, tapeEdge, tapeOxide);
   const progress = Math.max(0, Math.min(1, options.progress ?? .36));
   const phase = Math.floor((options.position ?? 0) / 60);
-  cassetteReel(surface, left + half, cy, half, ink, 1 - progress, phase, true);
-  cassetteReel(surface, center + (gap >> 1) + half, cy, half, ink, progress, phase, false);
+  cassetteReel(surface, left + half, cy, half, ink, 1 - progress, phase, true, drop);
+  cassetteReel(surface, center + (gap >> 1) + half, cy, half, ink, progress, phase, false, drop);
 
-  for (const screwY of [y + 10, bottom - 11]) {
-    for (const screwX of [x + 9, x + width - 10]) {
-      surface.disc(screwX, screwY, 3, window);
+  const screwRadius = height >= 144 ? 3 : 2;
+  const screwYs = height >= 144 ? [y + 10, bottom - 11] : [y + 6, bottom - 7];
+  const screwXs = width >= 190 ? [x + 9, x + width - 10] : [x + 6, x + width - 7];
+  for (const screwY of screwYs) {
+    for (const screwX of screwXs) {
+      surface.disc(screwX, screwY, screwRadius, window);
       surface.fill(screwX - 1, screwY, 3, 1, bevel);
     }
   }
@@ -524,10 +600,13 @@ function playingFrame(width, height, portrait, mode, large) {
     };
   }
   if (mode === 'cassette') {
+    const footer = height < 200 ? 38 : 54;
+    const art = place(6, 4, width - 12, height - footer - 10);
+    const { column } = cassetteLayout(art, false);
     return {
-      art: place(6, 4, width - 12, height - 64),
-      column: place(26, 10, 252, 80),
-      bar: place(12, height - 54, width - 24, 3), time: height - 48,
+      art,
+      column,
+      bar: place(12, height - footer, width - 24, 3), time: height - footer + 6,
     };
   }
   const stageWidth = Math.min(236, Math.floor((width - 36) * 0.55));
@@ -563,16 +642,20 @@ function drawPlaying(surface, theme, get, options, size, portrait) {
     stage(surface, theme, art, mode, options.levels, style);
   }
   const align = mode !== 'cassette' && style.align ? 'center' : 'left';
-  const line = size + descents[size];
-  const lineGap = fullCassette ? 3 : 2;
+  const compactCassette = fullCassette && art.height < 140;
+  const titleSize = compactCassette ? Math.min(size, 18) : size;
+  const line = titleSize + descents[titleSize];
+  const lineGap = compactCassette ? 1 : fullCassette ? 3 : 2;
   const artistSize = fullCassette ? 16 : size;
   const artistLine = artistSize + descents[artistSize];
   const artistY = column.y + line + lineGap;
   const albumY = artistY + artistLine + lineGap;
   const metadata = { align, ellipsize: mode === 'cassette' };
-  surface.label(title, column.x, column.y, column.width, line, 'text', size, { ...metadata, bold: true });
+  surface.label(title, column.x, column.y, column.width, line, 'text', titleSize, { ...metadata, bold: true });
   surface.label(options.artist || 'The Night Drive', column.x, artistY, column.width, artistLine, 'accent', artistSize, metadata);
-  surface.label('After Hours', column.x, albumY, column.width, 20, 'text_secondary', 16, metadata);
+  if (!compactCassette || albumY + 20 <= column.y + column.height) {
+    surface.label('After Hours', column.x, albumY, column.width, 20, 'text_secondary', 16, metadata);
+  }
   if (!fullCassette) {
     surface.label(options.format || 'FLAC · 96 kHz · 24 bit', column.x, albumY + 22,
       column.width, 20, 'text_secondary', 16, metadata);
