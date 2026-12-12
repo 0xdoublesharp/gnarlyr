@@ -261,7 +261,7 @@ def quantised(image, dither):
     entries = [tuple(raw[at:at + step]) + ((255,) if not has_alpha else ())
                for at in range(0, len(raw), step)]
     width = image.width
-    indices = list(result.getdata())
+    indices = result.tobytes()
     return [[reduced([[entries[index]]])[0][0] for index in indices[y * width:(y + 1) * width]]
             for y in range(image.height)]
 
@@ -276,7 +276,7 @@ def palettize(rows):
 
 def image_rows(image):
     rgba = image.convert("RGBA")
-    data = list(rgba.getdata())
+    data = list(struct.iter_unpack("4B", rgba.tobytes()))
     return [data[y * image.width:(y + 1) * image.width] for y in range(image.height)]
 
 

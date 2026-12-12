@@ -74,7 +74,7 @@ def render_glyph(font, codepoint):
         return empty_glyph(codepoint, advance)
     cropped = quantized.crop(ink)
     return GlyphImage(codepoint, cropped.width, cropped.height, left + ink[0], -(upper + ink[1]),
-                      advance, list(cropped.getdata()))
+                      advance, list(cropped.tobytes()))
 
 
 def pack_face_numbers(assets_directory):
