@@ -4,6 +4,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 
 ## [1.0.2] - Unreleased
 
+- The player now finds FAT32 or exFAT music volumes in any of the four primary partition slots on MBR cards. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2.
 - Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
 - Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
 - Fixed blank covers in Cover Flow after a background artwork refresh, including when the screen wakes.
