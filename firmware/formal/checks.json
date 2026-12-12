@@ -27,6 +27,20 @@
           "count_marks.uninitialized_local.1"
         ]
       },
+      "fat32_mbr": {
+        "entry": "fat32_mbr",
+        "sources": [
+          "platform/device/logic/fat_mount.c",
+          "platform/device/logic/fat_layout.c"
+        ],
+        "unwind": 10,
+        "unwinding_assertions": true,
+        "timeout": 80,
+        "checks": [
+          "--slice-formula",
+          "--unsigned-overflow-check"
+        ]
+      },
       "library_database": {
         "entry": "library_database",
         "sources": [
