@@ -93,7 +93,7 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("previous", 3)
+        rig.press_many("previous", 4)
         rig.press("play")
 
     def test_an_update_backs_up_what_the_old_build_left_before_the_new_build_reads_it(self):

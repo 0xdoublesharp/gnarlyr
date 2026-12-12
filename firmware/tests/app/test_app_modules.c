@@ -12,6 +12,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/audio.h"
+#include "hal/board_caps.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "headphone_store.h"
@@ -521,7 +522,8 @@ static void quick_settings_cycles_from_the_style_settings_chose(void)
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, true);
     CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
-    run_script("build any\nset Now Playing style=Cassette\n");
+    run_script(BOARD_OPEN_REEL ? "build any\nset Now Playing style=Reel-to-reel\n"
+                               : "build any\nset Now Playing style=Cassette\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, false);
