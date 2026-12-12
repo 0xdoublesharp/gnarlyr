@@ -897,16 +897,19 @@ def walk_order(root, prefix, path):
     return PurePosixPath(prefix + path.relative_to(root).as_posix()).parts
 
 
-def scan(root, internal=None):
+def drive_files(root):
+    return (path for path in root.rglob("*") if path.is_file())
+
+
+def scan(root, internal=None, *, files=drive_files):
     if (root / INTERNAL_MARKER).is_dir():
         raise ValueError(f"{root} has a folder named {INTERNAL_MARKER}, which marks internal storage")
-    card_paths = [path for path in root.rglob("*") if path.is_file()]
+    card_paths = list(files(root))
     tracks, playlists, failures = scan_drive(root, "", card_paths, set())
     if internal is not None:
         shadowed = {drive_relative(root, path) for path in card_paths}
-        paths = (path for path in internal.rglob("*") if path.is_file())
         more_tracks, more_playlists, more_failures = scan_drive(
-            internal, INTERNAL_MARKER + "/", paths, shadowed)
+            internal, INTERNAL_MARKER + "/", files(internal), shadowed)
         tracks += more_tracks
         playlists += more_playlists
         failures += more_failures
