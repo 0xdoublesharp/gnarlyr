@@ -271,6 +271,7 @@ typedef struct Settings {
     bool slow_wheel : 1;
     bool manual_scan : 1;
     bool fine_volume : 1;
+    uint8_t stereo_width;
 } Settings;
 
 typedef struct SettingsEqualizerCurve {

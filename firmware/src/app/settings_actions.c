@@ -3,6 +3,7 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "hal/board_caps.h"
 #include "hal/clock.h"
 
 enum {
@@ -12,6 +13,16 @@ enum {
 const StringId SETTINGS_ACTION_SLEEP_LABELS[SLEEP_TIMER_OPTION_COUNT] = {
     STR_OFF,        STR_MINUTES_15,  STR_MINUTES_30,      STR_MINUTES_45,       STR_MINUTES_60,
     STR_MINUTES_90, STR_MINUTES_120, STR_SLEEP_END_TRACK, STR_SLEEP_END_CHAPTER};
+const StringId SETTINGS_ACTION_SHUFFLE_LABELS[SHUFFLE_MODE_COUNT] = {STR_OFF, STR_SHUFFLE_SONGS,
+                                                                     STR_SHUFFLE_ALBUMS};
+const StringId SETTINGS_ACTION_REPEAT_LABELS[REPEAT_MODE_COUNT] = {STR_OFF, STR_REPEAT_MODE_ONE,
+                                                                   STR_REPEAT_MODE_ALL};
+const StringId SETTINGS_ACTION_NOW_PLAYING_LABELS[NOW_PLAYING_STYLE_COUNT] = {
+    STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
+    BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS : STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
+    STR_NOW_PLAYING_SPECTRUM};
+const char *const SETTINGS_ACTION_BRIGHTNESS_LABELS[SETTINGS_BRIGHTNESS_OPTIONS] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 
 static const Settings *settings_of(const void *context)
 {

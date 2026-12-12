@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -572,8 +573,14 @@ def catalogue_info(catalogue, drawable, segments=None, coverage=frozenset()):
             "glyphs": sorted(drawable), "extra_glyph_ranges": glyph_ranges(coverage)}
 
 
-def browser_source(catalogue, drawable, segments=None, coverage=frozenset()):
+def browser_source(catalogue, drawable, segments=None, coverage=frozenset(), languages=LANGUAGES):
     info = catalogue_info(catalogue, drawable, segments, coverage)
+    info["starter_sha256"] = {
+        path.stem: hashlib.sha256(
+            starter_pack(path.stem, languages, catalogue, segments, drawable, coverage)
+        ).hexdigest()
+        for path in sorted(Path(languages).glob("*.txt"))
+    }
     return "globalThis.LANGUAGE_CATALOGUE = " + json.dumps(
         info, sort_keys=True, ensure_ascii=True, separators=(",", ":")) + ";\n"
 
@@ -604,6 +611,11 @@ def pseudo_translations(catalogue):
 def language_pack(code, directory=LANGUAGES, fonts_directory=FONTS, layout=None):
     catalogue = read_catalogue(directory)
     segments = read_segments(catalogue, layout) if layout else string_segments(catalogue)
+    return starter_pack(code, directory, catalogue, segments, drawable_characters(fonts_directory),
+                        coverage_characters(fonts_directory))
+
+
+def starter_pack(code, directory, catalogue, segments, drawable, coverage):
     if code == PSEUDO:
         translations = pseudo_translations(catalogue)
     elif code == ENGLISH:
@@ -612,8 +624,7 @@ def language_pack(code, directory=LANGUAGES, fonts_directory=FONTS, layout=None)
         translations = read_translations(Path(directory) / f"{code}.txt", catalogue)
     check_placeholders(code, catalogue, translations)
     texts = [(name, translations.get(name) or english) for name, english in catalogue]
-    needs = check_glyphs(code, texts, drawable_characters(fonts_directory),
-                         coverage_characters(fonts_directory))
+    needs = check_glyphs(code, texts, drawable, coverage)
     return build_pack(code, catalogue, translations, segments, needs)
 
 
@@ -694,7 +705,7 @@ def write_pack(arguments):
 def write_catalogue(arguments):
     catalogue = read_catalogue(arguments.languages)
     source = browser_source(catalogue, drawable_characters(), string_segments(catalogue),
-                            coverage_characters())
+                            coverage_characters(), arguments.languages)
     path = arguments.export_catalogue
     if arguments.check:
         if not path.exists() or path.read_text(encoding="utf-8") != source:

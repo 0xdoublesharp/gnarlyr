@@ -1053,3 +1053,4 @@ STR_CHIP_CENTER_CW = Midden+Rechts
 STR_CHIP_CENTER_CCW = Midden+Links
 STR_QUICK_SETTINGS_SHORT = Snelmenu
 STR_NOW_PLAYING_REELS = Bandrecorder
+STR_STEREO_WIDTH = Stereobreedte

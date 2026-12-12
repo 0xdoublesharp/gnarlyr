@@ -40,7 +40,8 @@ enum {
     SETTINGS_EVERSCROLL_CHOICE = SETTINGS_GENRE_VIEW_CHOICE + 1,
     SETTINGS_FINE_VOLUME_CHOICE = SETTINGS_EVERSCROLL_CHOICE + 1,
     SETTINGS_AUTO_SCAN_CHOICE = SETTINGS_FINE_VOLUME_CHOICE + 1,
-    SETTINGS_CHOICE_COUNT = SETTINGS_AUTO_SCAN_CHOICE + 1,
+    SETTINGS_STEREO_WIDTH_CHOICE = SETTINGS_AUTO_SCAN_CHOICE + 1,
+    SETTINGS_CHOICE_COUNT = SETTINGS_STEREO_WIDTH_CHOICE + 1,
     SETTINGS_LANGUAGE_CHOICE = 10,
     SETTINGS_USB_MODE_CHOICE = 18,
     SETTINGS_SOUND_FIRST = 0,
@@ -49,28 +50,29 @@ enum {
     SETTINGS_PARAMETRIC_ITEM = 5,
     SETTINGS_CLIPPING_ITEM = 7,
     SETTINGS_FINE_VOLUME_ITEM = 10,
-    SETTINGS_PLAYBACK_FIRST = 11,
-    SETTINGS_TRANSITION_LENGTH_ITEM = 16,
-    SETTINGS_DISPLAY_FIRST = 21,
-    SETTINGS_ACCENT_ITEM = 24,
-    SETTINGS_STATUS_BAR_ITEM = 28,
-    SETTINGS_HOME_ITEM = 29,
-    SETTINGS_DATE_TIME_ITEM = 32,
-    SETTINGS_POWER_FIRST = 37,
-    SETTINGS_STANDBY_TIMEOUT_ITEM = 39,
-    SETTINGS_BATTERY_TIME_ITEM = 41,
-    SETTINGS_CONNECTIONS_FIRST = 42,
-    SETTINGS_BLUETOOTH_ITEM = 42,
-    SETTINGS_LIBRARY_FIRST = 46,
-    SETTINGS_RESCAN_ITEM = 46,
-    SETTINGS_BUILD_COVERS_ITEM = 47,
-    SETTINGS_HIDDEN_ITEM = 48,
-    SETTINGS_EJECT_ITEM = 49,
-    SETTINGS_MOUNT_ITEM = 50,
-    SETTINGS_RESTORE_ITEM = 51,
-    SETTINGS_GENRE_VIEW_ITEM = 52,
-    SETTINGS_AUTO_SCAN_ITEM = 53,
-    SETTINGS_FORMAT_ITEM = 54,
+    SETTINGS_STEREO_WIDTH_ITEM = 11,
+    SETTINGS_PLAYBACK_FIRST = 12,
+    SETTINGS_TRANSITION_LENGTH_ITEM = 17,
+    SETTINGS_DISPLAY_FIRST = 22,
+    SETTINGS_ACCENT_ITEM = 25,
+    SETTINGS_STATUS_BAR_ITEM = 29,
+    SETTINGS_HOME_ITEM = 30,
+    SETTINGS_DATE_TIME_ITEM = 33,
+    SETTINGS_POWER_FIRST = 38,
+    SETTINGS_STANDBY_TIMEOUT_ITEM = 40,
+    SETTINGS_BATTERY_TIME_ITEM = 42,
+    SETTINGS_CONNECTIONS_FIRST = 43,
+    SETTINGS_BLUETOOTH_ITEM = 43,
+    SETTINGS_LIBRARY_FIRST = 47,
+    SETTINGS_RESCAN_ITEM = 47,
+    SETTINGS_BUILD_COVERS_ITEM = 48,
+    SETTINGS_HIDDEN_ITEM = 49,
+    SETTINGS_EJECT_ITEM = 50,
+    SETTINGS_MOUNT_ITEM = 51,
+    SETTINGS_RESTORE_ITEM = 52,
+    SETTINGS_GENRE_VIEW_ITEM = 53,
+    SETTINGS_AUTO_SCAN_ITEM = 54,
+    SETTINGS_FORMAT_ITEM = 55,
     SETTINGS_ITEM_COUNT = SETTINGS_FORMAT_ITEM + 1,
     SETTINGS_MESSAGE_CAPACITY = 64,
     SETTINGS_COUNTDOWN_CAPACITY = 16
@@ -114,10 +116,26 @@ typedef struct SettingsContext {
 
 typedef struct SettingsScreens SettingsScreens;
 
+typedef enum SettingFieldKind {
+    SETTING_FIELD_CUSTOM = 0,
+    SETTING_FIELD_BOOL,
+    SETTING_FIELD_U8,
+    SETTING_FIELD_U16,
+    SETTING_FIELD_U32,
+    SETTING_FIELD_BIT
+} SettingFieldKind;
+
+typedef struct SettingField {
+    uint16_t offset;
+    uint8_t kind;
+    uint8_t mask;
+} SettingField;
+
 typedef struct SettingChoice {
-    StringId title;
+    uint16_t title;
+    SettingField field;
+    uint8_t option_count;
     const StringId *options;
-    int option_count;
     int (*current)(const void *context);
     void (*choose)(void *context, int index);
     const char *(*describe)(const void *context, int current);
@@ -127,6 +145,8 @@ typedef struct SettingChoice {
 typedef struct SettingsChooseTables {
     const SettingChoice *choices;
     const ButtonChoices *buttons;
+    int (*current)(const SettingChoice *choice, const SettingsContext *context);
+    void (*choose)(const SettingChoice *choice, SettingsContext *context, int index);
 } SettingsChooseTables;
 
 typedef struct SettingsEntry {

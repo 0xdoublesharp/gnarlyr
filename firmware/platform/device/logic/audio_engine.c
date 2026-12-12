@@ -53,8 +53,9 @@ CORE_COLD bool audio_engine_dop_allowed(const AudioEngine *engine, bool wired, u
            (curve->pre_gain == 0 || curve->pre_gain == HAL_AUDIO_UNITY_PRE_GAIN) &&
            (replay_gain == 0 || replay_gain == UNITY_GAIN) && engine->gain == UNITY_GAIN &&
            engine->headphones.left == UNITY_GAIN && engine->headphones.right == UNITY_GAIN &&
-           engine->speed == UNITY_SPEED && !effects.crossfeed && !effects.skip_silence &&
-           !effects.speech_boost && !engine->sleep_fading && engine->next_fade_ms == 0;
+           engine->speed == UNITY_SPEED && !effects.crossfeed && !effects.stereo_width &&
+           !effects.skip_silence && !effects.speech_boost && !engine->sleep_fading &&
+           engine->next_fade_ms == 0;
 }
 
 CORE_COLD void audio_engine_set_headphones(AudioEngine *engine, HeadphoneAudio profile)
@@ -991,10 +992,11 @@ bool audio_engine_needs_full_clock(const AudioEngine *engine)
 bool audio_engine_processes_high_rate(const AudioEngine *engine)
 {
     HalAudioEffects effects = engine->effects.settings;
-    bool crossfeeds = effects.crossfeed != 0 && engine->decode_track.stream.channels > 1;
+    bool stereo_effects =
+        (effects.crossfeed || effects.stereo_width) && engine->decode_track.stream.channels > 1;
     return engine->state == AUDIO_ENGINE_PLAYING && !engine->output_dop &&
            engine->output_rate > COASTING_PROCESSING_RATE &&
-           (equalizes_in_software(engine) || crossfeeds || effects.skip_silence ||
+           (equalizes_in_software(engine) || stereo_effects || effects.skip_silence ||
             effects.speech_boost);
 }
 

@@ -197,6 +197,7 @@ static void read_options(uint8_t options, Settings *settings)
     settings->slow_wheel = (options & SLOW_WHEEL_BIT) != 0;
     settings->manual_scan = (options & MANUAL_SCAN_BIT) != 0;
     settings->fine_volume = (options & FINE_VOLUME_BIT) != 0;
+    settings->stereo_width = (options >> STEREO_WIDTH_SHIFT) & STEREO_WIDTH_MASK;
 }
 
 static void read_second(const uint8_t *second, Settings *settings)

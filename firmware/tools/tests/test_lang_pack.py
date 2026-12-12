@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import struct
@@ -788,6 +789,9 @@ class CatalogueExportTest(unittest.TestCase):
             catalogue = lang_pack.read_catalogue()
             coverage = lang_pack.coverage_characters()
             info = json.loads(first[len(prefix):].rstrip(";\n"))
+            starters = info.pop("starter_sha256")
+            self.assertEqual({path.stem for path in lang_pack.LANGUAGES.glob("*.txt")}, set(starters))
+            self.assertEqual(hashlib.sha256(lang_pack.language_pack("en")).hexdigest(), starters["en"])
             self.assertEqual(lang_pack.catalogue_info(catalogue, lang_pack.drawable_characters(),
                                                       lang_pack.string_segments(catalogue), coverage),
                              info)

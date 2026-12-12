@@ -1809,7 +1809,7 @@ static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
 
 static void fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now(void)
 {
-    CHECK(saved_after_raising_the_volume(0, 1).fine_volume);
+    CHECK(saved_after_raising_the_volume(0, 2).fine_volume);
     CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, 3).genre_view_artists);
     CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, 2).manual_scan);
 }
@@ -6298,12 +6298,15 @@ static void manual_scans_defer_changed_music_until_requested(void)
     int before = fake_hal_scratch_borrow_count();
     static const uint8_t BLANK[16] = {0};
     CHECK(hal_file_write_at("/" FIRMWARE_DATA_DIRECTORY "/scan.bin", 0, BLANK, sizeof BLANK));
+    int opens = fake_hal_dir_open_count();
     app_request_rescan_if_music_changed();
     step();
+    CHECK_EQUAL(opens, fake_hal_dir_open_count());
     CHECK_EQUAL(before, fake_hal_scratch_borrow_count());
-    CHECK(toast_is("Music changed. Rescan in Settings"));
+    CHECK(toast_is("Auto rescan off. Rescan in Settings"));
     app_request_rescan();
     step();
+    CHECK(fake_hal_dir_open_count() > opens);
     CHECK_EQUAL(before + 1, fake_hal_scratch_borrow_count());
 }
 

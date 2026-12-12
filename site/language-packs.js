@@ -348,12 +348,13 @@
   }
 
   async function trackOfficialStarter(code, bytes) {
-    const expected = officialPacks.get(code);
-    if (!expected) return;
+    const current = globalThis.LANGUAGE_CATALOGUE?.starter_sha256?.[code];
+    const previous = officialPacks.get(code);
+    if (!current && !previous) return;
     try {
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
       const hash = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
-      if (expected.includes(hash)) trackBuilder("load-starter", code);
+      if (current === hash || previous?.includes(hash)) trackBuilder("load-starter", code);
     } catch { /* Pack editing works without Web Crypto. */ }
   }
 

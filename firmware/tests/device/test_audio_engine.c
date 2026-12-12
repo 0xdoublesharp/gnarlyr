@@ -210,7 +210,8 @@ static void dop_requires_wired_output_and_unity_processing(void)
     CHECK(!audio_engine_dop_allowed(&engine, true, 0));
     curve.band_count = 0;
     audio_engine_set_equalizer(&engine, &curve);
-    HalAudioEffects effects[] = {{.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}};
+    HalAudioEffects effects[] = {
+        {.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}, {.stereo_width = 1}};
     for (size_t index = 0; index < sizeof effects / sizeof effects[0]; index++) {
         audio_engine_set_effects(&engine, effects[index]);
         CHECK(!audio_engine_dop_allowed(&engine, true, 0));
@@ -1399,7 +1400,7 @@ static void only_software_processing_above_48_khz_is_high_rate_processing(void)
 {
     static const HalAudioEffects NONE = {0};
     static const HalAudioEffects EACH[] = {
-        {.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}};
+        {.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}, {.stereo_width = 1}};
     CHECK(processes_high_rate(192000, &POP, NONE));
     CHECK(processes_high_rate(88200, &POP, NONE));
     CHECK(!processes_high_rate(192000, &FLAT, NONE));
@@ -1423,6 +1424,8 @@ static void audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing(vo
     CHECK(!audio_engine_processes_high_rate(&engine));
     CHECK(processes_high_rate(192000, &FLAT, (HalAudioEffects){.crossfeed = 1}));
     engine.decode_track.stream.channels = 1;
+    CHECK(!audio_engine_processes_high_rate(&engine));
+    audio_engine_set_effects(&engine, (HalAudioEffects){.stereo_width = 2});
     CHECK(!audio_engine_processes_high_rate(&engine));
 }
 

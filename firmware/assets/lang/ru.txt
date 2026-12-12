@@ -1057,3 +1057,4 @@ STR_CHIP_CENTER_CW = Центр+Вправо
 STR_CHIP_CENTER_CCW = Центр+Влево
 STR_QUICK_SETTINGS_SHORT = Меню
 STR_NOW_PLAYING_REELS = Катушки
+STR_STEREO_WIDTH = Ширина стерео

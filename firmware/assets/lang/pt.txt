@@ -1120,3 +1120,4 @@ STR_CHIP_CENTER_CW = Centro+Dir.
 STR_CHIP_CENTER_CCW = Centro+Esq.
 STR_QUICK_SETTINGS_SHORT = Menu rápido
 STR_NOW_PLAYING_REELS = Rolo a rolo
+STR_STEREO_WIDTH = Largura estéreo

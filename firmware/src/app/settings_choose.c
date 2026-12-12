@@ -22,11 +22,11 @@ static bool choose_listed(const SettingsChooseTarget *target, DebugSpan title, D
 {
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
         const SettingChoice *choice = &target->tables->choices[index];
-        int chosen = debug_span_matches(title, i18n_text(choice->title))
+        int chosen = debug_span_matches(title, i18n_text((StringId)choice->title))
                          ? option_named(target->screens, choice, option)
                          : -1;
         if (chosen >= 0) {
-            choice->choose(&target->screens->context, chosen);
+            target->tables->choose(choice, &target->screens->context, chosen);
             return true;
         }
     }

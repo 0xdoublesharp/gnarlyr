@@ -1054,3 +1054,4 @@ STR_CHIP_CENTER_CW = Kati+Kulia
 STR_CHIP_CENTER_CCW = Kati+Kushoto
 STR_QUICK_SETTINGS_SHORT = Menyu fupi
 STR_NOW_PLAYING_REELS = Kinasa cha mkanda
+STR_STEREO_WIDTH = Upana wa stereo

@@ -179,6 +179,7 @@ typedef struct HalAudioEffects {
     uint8_t crossfeed;
     bool skip_silence;
     bool speech_boost;
+    uint8_t stereo_width : 2;
 } HalAudioEffects;
 
 bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAudioTrack *next,

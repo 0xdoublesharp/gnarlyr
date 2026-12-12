@@ -1074,8 +1074,9 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_QUICK_SETTINGS_SHORT] = "Quick menu",
     [STR_FINE_VOLUME] = "Fine wired volume",
     [STR_AUTO_SCAN] = "Auto rescan",
-    [STR_SCAN_LATER] = "Music changed. Rescan in Settings",
+    [STR_SCAN_LATER] = "Auto rescan off. Rescan in Settings",
     [STR_SEARCH_LETTERS_VOLUME] = "Vol +/- for letters",
     [STR_SEARCH_LETTERS_WHEEL] = "Turn for letters",
     [STR_NOW_PLAYING_REELS] = "Reel-to-reel",
+    [STR_STEREO_WIDTH] = "Stereo width",
 };

@@ -1433,7 +1433,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
     CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
     uint8_t stored[SETTINGS_FILE_SIZE];
     settings_encode(&current, stored);
-    stored[SECOND_FIELD + 4] |= 0xA8;
+    stored[SECOND_FIELD + 4] |= 0xE0;
     stored[SECOND_FIELD + 3] |= 0x80;
     rewrite_checksum(stored);
     for (int enabled = 1; enabled >= 0; enabled--) {
@@ -1453,10 +1453,32 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.manual_scan);
         CHECK_EQUAL(enabled == 0, decoded.slow_wheel);
         CHECK_EQUAL(enabled, decoded.fine_volume);
-        CHECK_EQUAL(0xA8, saved[SECOND_FIELD + 4] & 0xF8);
+        CHECK_EQUAL(0xE0, saved[SECOND_FIELD + 4] & 0xE0);
         CHECK_EQUAL(current.screen_transition, decoded.screen_transition);
         CHECK_EQUAL(0x80, saved[SECOND_FIELD + 3] & 0xC0);
         memcpy(stored, saved, sizeof stored);
+    }
+}
+
+static void stereo_width_round_trips_without_disturbing_other_options(void)
+{
+    Settings current = settings_defaults();
+    CHECK_EQUAL(0, current.stereo_width);
+    current.fine_volume = true;
+    current.manual_scan = true;
+    current.slow_wheel = true;
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    stored[SECOND_FIELD + 4] |= 0xE0;
+    rewrite_checksum(stored);
+    for (int width = 3; width >= 0; width--) {
+        current.stereo_width = (uint8_t)width;
+        uint8_t next[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, next);
+        CHECK_EQUAL(0xE7 | (width << 3), next[SECOND_FIELD + 4]);
+        CHECK(settings_decode(next, sizeof next, &current));
+        CHECK_EQUAL(width, current.stereo_width);
+        memcpy(stored, next, sizeof stored);
     }
 }
 
@@ -1787,6 +1809,7 @@ int main(void)
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
+        TEST_CASE(stereo_width_round_trips_without_disturbing_other_options),
         TEST_CASE(screen_transitions_round_trip_through_the_v1_settings_record),
         TEST_CASE(dac_screen_timeout_round_trips_and_preserves_other_bits),
         TEST_CASE(settings_encode_preserving_keeps_untouched_future_enums_and_buttons),

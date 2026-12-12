@@ -552,7 +552,7 @@ static int changed_option(const SettingChoice *choice)
     case STR_BATTERY_READOUT:
         return 2;
     default:
-        return (choice->current(context) + 1) % choice->option_count;
+        return (SETTINGS_CHOOSE_TABLES.current(choice, context) + 1) % choice->option_count;
     }
 }
 
@@ -580,7 +580,7 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
             continue;
         }
         context->toast->visible = false;
-        choice->choose(context, changed_option(choice));
+        SETTINGS_CHOOSE_TABLES.choose(choice, context, changed_option(choice));
         CHECK(context->toast->visible);
         CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), context->toast->text) == 0);
         CHECK(memcmp(&previous, &store.settings, sizeof previous) == 0);
@@ -724,6 +724,21 @@ static void settings_categories_show_only_a_submenu_chevron(void)
     }
 }
 
+static void stereo_width_is_independent_of_crossfeed(void)
+{
+    open_grouped();
+    DebugSpan width = span_of(i18n_text(STR_STEREO_WIDTH));
+    CHECK_EQUAL(0, store.settings.stereo_width);
+    CHECK(choose_setting(&grouped, span_of(i18n_text(STR_CROSSFEED)),
+                         span_of(i18n_text(STR_CROSSFEED_MEDIUM))));
+    CHECK(choose_setting(&grouped, width, span_of(i18n_text(STR_CROSSFEED_HIGH))));
+    CHECK_EQUAL(3, store.settings.stereo_width);
+    CHECK_EQUAL(2, store.settings.crossfeed);
+    CHECK(choose_setting(&grouped, width, span_of(i18n_text(STR_OFF))));
+    CHECK_EQUAL(0, store.settings.stereo_width);
+    CHECK_EQUAL(2, store.settings.crossfeed);
+}
+
 static int times_offered(const char *label)
 {
     int times = 0;
@@ -772,6 +787,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_RESCAN_LIBRARY,
                                     STR_GENRE_VIEW,
                                     STR_FINE_VOLUME,
+                                    STR_STEREO_WIDTH,
                                     STR_AUTO_SCAN,
                                     STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,
@@ -897,6 +913,7 @@ int main(void)
         TEST_CASE(settings_open_on_nine_groups_with_language_fourth_and_about_last),
         TEST_CASE(settings_categories_show_only_a_submenu_chevron),
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
+        TEST_CASE(stereo_width_is_independent_of_crossfeed),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
         TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),

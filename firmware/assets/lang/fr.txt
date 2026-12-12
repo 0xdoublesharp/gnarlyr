@@ -1120,3 +1120,4 @@ STR_CHIP_CENTER_CW = Centre+Droite
 STR_CHIP_CENTER_CCW = Centre+Gauche
 STR_QUICK_SETTINGS_SHORT = Menu rapide
 STR_NOW_PLAYING_REELS = Bande à bobines
+STR_STEREO_WIDTH = Largeur stéréo

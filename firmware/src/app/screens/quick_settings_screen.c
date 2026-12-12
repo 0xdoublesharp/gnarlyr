@@ -39,14 +39,7 @@ typedef struct QuickRow {
 static const char *headphone_names[HEADPHONE_PROFILE_LIMIT + 1];
 static char slot_names[HEADPHONE_PROFILE_LIMIT][HEADPHONE_PROFILE_NAME_BYTES];
 
-static const StringId SHUFFLE_VALUES[] = {STR_OFF, STR_SHUFFLE_SONGS, STR_SHUFFLE_ALBUMS};
-static const StringId REPEAT_VALUES[] = {STR_OFF, STR_REPEAT_MODE_ONE, STR_REPEAT_MODE_ALL};
-static const char *const BRIGHTNESS_OPTIONS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
-static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS
-                                                        : STR_NOW_PLAYING_CASSETTE,
-                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
 static const StringId DISC_TIME_VALUES[] = {STR_DISC_TRACK_ELAPSED, STR_DISC_TRACK_REMAINING,
                                             STR_DISC_ELAPSED, STR_DISC_REMAINING};
 
@@ -171,7 +164,7 @@ static int brightness_current(const void *context)
 static const char *const *brightness_options(const SettingsContext *settings)
 {
     (void)settings;
-    return BRIGHTNESS_OPTIONS;
+    return SETTINGS_ACTION_BRIGHTNESS_LABELS;
 }
 
 static void brightness_choose(void *context, int index)
@@ -189,16 +182,16 @@ static const QuickRow ROWS[] = {
     {STR_UP_NEXT, STR_UP_NEXT, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, up_next), 0, NULL, NULL,
      NULL, NULL, NULL},
     {.label = STR_BLUETOOTH, .kind = QUICK_BLUETOOTH},
-    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, 0, SHUFFLE_VALUES, shuffle_count,
-     settings_action_current_shuffle, NULL, settings_action_choose_shuffle},
-    {STR_REPEAT, STR_REPEAT, QUICK_CYCLE, REPEAT_MODE_COUNT, 0, 0, REPEAT_VALUES, NULL,
-     settings_action_current_repeat, NULL, settings_action_choose_repeat},
+    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, 0,
+     SETTINGS_ACTION_SHUFFLE_LABELS, shuffle_count, settings_action_current_shuffle, NULL,
+     settings_action_choose_shuffle},
+    {STR_REPEAT, STR_REPEAT, QUICK_CYCLE, REPEAT_MODE_COUNT, 0, 0, SETTINGS_ACTION_REPEAT_LABELS,
+     NULL, settings_action_current_repeat, NULL, settings_action_choose_repeat},
     {STR_SLEEP_TIMER, STR_SLEEP_TIMER, QUICK_SUBMENU, SLEEP_TIMER_OPTION_COUNT, 0, 0,
      SETTINGS_ACTION_SLEEP_LABELS, NULL, settings_action_current_sleep, NULL,
      settings_action_choose_sleep},
-    {STR_BRIGHTNESS, STR_BRIGHTNESS, QUICK_SUBMENU,
-     sizeof BRIGHTNESS_OPTIONS / sizeof BRIGHTNESS_OPTIONS[0], 0, 0, NULL, NULL, brightness_current,
-     brightness_options, brightness_choose},
+    {STR_BRIGHTNESS, STR_BRIGHTNESS, QUICK_SUBMENU, SETTINGS_BRIGHTNESS_OPTIONS, 0, 0, NULL, NULL,
+     brightness_current, brightness_options, brightness_choose},
     {STR_EQUALIZER, STR_EQUALIZER, QUICK_SUBMENU, 0, 0, 0, NULL, equalizer_count, equalizer_current,
      equalizer_labels, equalizer_choose},
     {STR_HEADPHONES, STR_HEADPHONES, QUICK_SUBMENU, HEADPHONE_PROFILE_LIMIT + 1, 0, 0, NULL, NULL,
@@ -212,7 +205,7 @@ static const QuickRow ROWS[] = {
     {STR_DISC_TIME, STR_DISC_TIME, QUICK_CYCLE, 4, 0, 0, DISC_TIME_VALUES, disc_time_count,
      disc_time_current, NULL, disc_time_choose},
     {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0, 0,
-     STYLE_VALUES, NULL, settings_action_current_now_playing, NULL,
+     SETTINGS_ACTION_NOW_PLAYING_LABELS, NULL, settings_action_current_now_playing, NULL,
      settings_action_choose_now_playing},
 };
 

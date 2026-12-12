@@ -1120,3 +1120,4 @@ STR_CHIP_CENTER_CW = Centro+Der.
 STR_CHIP_CENTER_CCW = Centro+Izq.
 STR_QUICK_SETTINGS_SHORT = Menú rápido
 STR_NOW_PLAYING_REELS = Cinta abierta
+STR_STEREO_WIDTH = Amplitud estéreo

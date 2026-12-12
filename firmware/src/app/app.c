@@ -944,13 +944,16 @@ static bool service_background_jobs(void)
     }
     if (app.music_check_requested || app.rescan_manual) {
         app.music_check_requested = false;
+        if (postpone_rescan()) {
+            return false;
+        }
         bool changed =
             hal_system_restart_pending() || (app.rescan_manual && walk_music(MUSIC_WALK_MANUAL));
         if (!changed) {
             app_show_working_notice(STR_MUSIC, i18n_text(STR_CHECKING_MUSIC), WIRE_SHAPE_DISC);
             changed = walk_music(MUSIC_WALK_CHECK) || !library_store_open(&app.library);
         }
-        if (changed && !postpone_rescan()) {
+        if (changed) {
             app_show_notice(i18n_text(STR_MUSIC), i18n_text(STR_CHECK_CHANGED));
             app.rescan_requested = true;
             app.rescan_stops = 0;

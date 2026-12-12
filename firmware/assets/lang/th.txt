@@ -1053,3 +1053,4 @@ STR_CHIP_CENTER_CW = กลาง+ขวา
 STR_CHIP_CENTER_CCW = กลาง+ซ้าย
 STR_QUICK_SETTINGS_SHORT = เมนูด่วน
 STR_NOW_PLAYING_REELS = เทปรีล
+STR_STEREO_WIDTH = ความกว้างสเตอริโอ
