@@ -289,13 +289,22 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         self.assertNotIn(self.identity["mini_8gb"]["update_file"], mini)
         self.assertIn('data-player-release-box="echo-mini-8gb" hidden', mini)
         neo = install.split('id="fosi-neo-first-install"', 1)[1].split('id="fosi-neo-update"', 1)[0]
-        recovery = self.pages["recovery.html"].split('id="echo-mini-512-stock-return"', 1)
-        self.assertIn("can’t restore V5.0.0 directly", recovery[0])
-        self.assertIn("MINIV400.IMG", recovery[1])
         self.assertNotIn("<ol", neo)
         self.assertNotIn('data-release-stock-asset="fosi-neo"', install)
         self.assertIn('href="install.html#echo-mini-8gb">ECHO MINI 8 GB', self.pages["hardware.html"])
         self.assertIn('href="install.html#echo-mini-512">ECHO MINI 512 MB', self.pages["hardware.html"])
+
+    def test_mini_stock_restore_is_limited_to_the_512_mb_model(self):
+        recovery = self.pages["recovery.html"]
+        small = recovery.split('id="echo-mini-512"', 1)[1].split("</section>", 1)[0]
+        large = recovery.split('id="echo-mini-8gb"', 1)[1].split("</section>", 1)[0]
+        restore = small.split('id="echo-mini-512-stock-return"', 1)[1].split("</li>", 1)[0]
+        for name in ("MINIV500.IMG", "MINIV400.IMG"):
+            self.assertIn(name, restore)
+            self.assertNotIn(name, large)
+        self.assertNotIn("HIFIEC50.IMG", restore)
+        self.assertNotIn("can’t restore V5.0.0 directly", small)
+        self.assertIn("can’t return the 8 GB model", large)
 
     def _extract_recovery_blocks(self):
         recovery = self.pages["recovery.html"]

@@ -13,9 +13,9 @@ enum {
 
 static const char OWN_NAME[] = "/" FIRMWARE_UPDATE_FILE;
 #if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
-static const char STOCK_NAME[] = "/MINIV400.IMG";
+static const char STOCK_NAMES[][UPDATE_NAME_CAPACITY] = {"/MINIV500.IMG", "/MINIV400.IMG"};
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
-static const char STOCK_NAME[] = "/DP3_V162.IMG";
+static const char STOCK_NAMES[][UPDATE_NAME_CAPACITY] = {"/DP3_V162.IMG"};
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
 static const char ECHO_TEMPLATE[] = "/ECHOV000.IMG";
 static const char ECHO_FIRST[] = "/ECHOECHO.IMG";
@@ -36,7 +36,7 @@ uint32_t update_name_count(void)
     return NAME_COUNT;
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ||                                           \
     BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
-    return 2;
+    return 1 + sizeof STOCK_NAMES / sizeof STOCK_NAMES[0];
 #else
     return 1;
 #endif
@@ -62,7 +62,7 @@ bool update_name_at(uint32_t index, char name[UPDATE_NAME_CAPACITY])
 #if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ||                                             \
     BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
     } else {
-        copy_text(name, STOCK_NAME, sizeof STOCK_NAME);
+        copy_text(name, STOCK_NAMES[index - 1], sizeof STOCK_NAMES[0]);
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
     } else if (index == ECHO_FIRST_INDEX) {
         copy_text(name, ECHO_FIRST, sizeof ECHO_FIRST);

@@ -5,7 +5,7 @@ Back up internal storage, charge the battery, and confirm the [recovery route fo
 | Player | Status & install summary |
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | **1.0.x Stable.** Verified file-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1.0-alpha Preview.** Builds `MINIV898.IMG` (`echo_mini_stock_image`) for stock install, `GNRM512.IMG` for updates, and accepts `MINIV400.IMG` for stock rollback. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1.0-alpha Preview.** Builds `MINIV898.IMG` (`echo_mini_stock_image`) for stock install, `GNRM512.IMG` for updates, and accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | **1.1.0-alpha Preview.** `GNRM8GB.IMG` is for offline and emulator checks only; stock `HIFIEC` first install is unverified. |
 | **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1.0-alpha Preview.** Builds `GNRNEO.IMG` for updates and accepts `DP3_V162.IMG` for stock rollback; planned `DP3_V898.IMG` alias and physical install await verification. |
 
@@ -122,11 +122,11 @@ The switch is one way. Podium's updater does not accept Gnarlyr images, so retur
 
 ### Updates
 
-Copy `GNRM512.IMG` (brand `GNRM512`) to the root of internal storage (`GNR MINI512`), verify its SHA-256, and safely eject both drives. Gnarlyr's 512 MB updater (`BOARD_UPDATER_PROFILE = 2`) opens only `GNRM512.IMG` and `MINIV400.IMG`, validates header, model, slot-fit, and CRC before writing, and deletes invalid images. Confirm the trial update on the next USB write and eject.
+Copy `GNRM512.IMG` (brand `GNRM512`) to the root of internal storage (`GNR MINI512`), verify its SHA-256, and safely eject both drives. Gnarlyr's 512 MB updater (`BOARD_UPDATER_PROFILE = 2`) checks `GNRM512.IMG`, `MINIV500.IMG` and `MINIV400.IMG` in that order, validates header, model, slot-fit, and CRC before writing, and deletes invalid images. Confirm the trial update on the next USB write and eject.
 
 ### Return to stock
 
-Remove any `GNRM512.IMG`, copy official FiiO 4.0.0 `MINIV400.IMG` (`33,554,436` bytes, SHA-256 `d9eb87ada56a9f0f1e3ce02f4656c8832b7618a28e15ecc2a7d2394ba568199d`; see [echo-mini-512.md](echo-mini-512.md#install-updates--rollback)) to the root of internal storage, and safely eject both drives. If the player does not boot or mount USB, see [device-recovery.md](device-recovery.md#snowsky-echo-mini-512-mb).
+Choose FiiO's `MINIV500.IMG` (5.0.0) or `MINIV400.IMG` (4.0.0). Check the [SHA-256 for your version](device-recovery.md#snowsky-echo-mini-512-mb). Remove `GNRM512.IMG` and any other update images from the root of internal storage, copy only the selected file there, and safely eject both drives. Never rename the 8 GB `HIFIEC` image. If the player does not boot or mount USB, see [recovery](device-recovery.md#snowsky-echo-mini-512-mb).
 
 ## Snowsky ECHO MINI (8 GB)
 

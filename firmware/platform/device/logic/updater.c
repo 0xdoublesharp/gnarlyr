@@ -35,7 +35,8 @@ enum {
     ECHO_V300_IMAGE_SIZE = 38797316,
     ECHO_V300_FW_SIZE = 0x024CC000,
     MINI_512_STOCK_IMAGE_SIZE = 0x2000004,
-    MINI_512_STOCK_FW_SIZE = 0x01FCC000,
+    MINI_512_V400_FW_SIZE = 0x01FCC000,
+    MINI_512_V500_FW_SIZE = 0x01FD0000,
     FOSI_NEO_STOCK_IMAGE_SIZE = 13631492,
     FOSI_NEO_STOCK_FW_SIZE = 0x00CB8000,
     CRC_BYTES = 4,
@@ -280,9 +281,12 @@ _Static_assert(ECHO_V200_FW_SIZE % SECTOR_BYTES == 0 &&
 _Static_assert(ECHO_V300_FW_SIZE % SECTOR_BYTES == 0 &&
                    ECHO_V300_FW_SIZE <= ECHO_V300_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
                "the 3.0.0 header copy lies inside its image");
-_Static_assert(MINI_512_STOCK_FW_SIZE % SECTOR_BYTES == 0 &&
-                   MINI_512_STOCK_FW_SIZE <= MINI_512_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
-               "the Mini 512 header copy lies inside its image");
+_Static_assert(MINI_512_V400_FW_SIZE % SECTOR_BYTES == 0 &&
+                   MINI_512_V400_FW_SIZE <= MINI_512_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the Mini 512 4.0.0 header copy lies inside its image");
+_Static_assert(MINI_512_V500_FW_SIZE % SECTOR_BYTES == 0 &&
+                   MINI_512_V500_FW_SIZE <= MINI_512_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the Mini 512 5.0.0 header copy lies inside its image");
 _Static_assert(FOSI_NEO_STOCK_FW_SIZE % SECTOR_BYTES == 0 &&
                    FOSI_NEO_STOCK_FW_SIZE <= FOSI_NEO_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
                "the DAP Neo header copy lies inside its image");
@@ -290,7 +294,7 @@ _Static_assert(FOSI_NEO_STOCK_FW_SIZE % SECTOR_BYTES == 0 &&
 static uint32_t stock_fw_size(uint32_t image_size)
 {
 #if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
-    return image_size == MINI_512_STOCK_IMAGE_SIZE ? MINI_512_STOCK_FW_SIZE : 0;
+    return image_size == MINI_512_STOCK_IMAGE_SIZE ? MINI_512_V400_FW_SIZE : 0;
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
     (void)image_size;
     return 0;
@@ -324,6 +328,11 @@ static UpdateCheck stock_check(const UpdateFile *file, const UpdateStorage *stor
     const uint8_t *bytes = (const uint8_t *)header;
     uint32_t fw_end = file->size - CRC_BYTES;
     ModelScan scan = {0};
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    if (bytes_le32(bytes + FW_SIZE_OFFSET) == MINI_512_V500_FW_SIZE) {
+        fw_size = MINI_512_V500_FW_SIZE;
+    }
+#endif
     bool valid = fw_end / SECTOR_BYTES <= storage->slot_sectors &&
                  bytes_le32(bytes + FW_SIZE_OFFSET) == fw_size &&
                  has_text(bytes + MAGIC_OFFSET, MAGIC, sizeof MAGIC) &&

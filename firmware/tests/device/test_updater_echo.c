@@ -54,6 +54,8 @@ typedef struct StockShape {
 
 static const StockShape PRIMARY = {STOCK_SIZE, STOCK_FW_SIZE};
 static const StockShape V300 = {V300_SIZE, V300_FW_SIZE};
+static const StockShape MINI_512_V500 = {MINI_SIZE, 0x01FD0000};
+static const StockShape MINI_8GB_V500 = {MINI_SIZE, 0x01FD4000};
 
 #define RESET_HANDLER 0x03050101u
 
@@ -345,14 +347,17 @@ static void a_stock_image_for_the_eight_gb_mini_is_refused(void)
     CHECK_EQUAL(UPDATE_INVALID, check_on(image, MINI_SIZE));
 }
 
-static void stock_mini_5_0_0_images_are_refused(void)
+static void only_the_512_mb_mini_accepts_its_stock_5_0_0_image(void)
 {
-    CHECK_EQUAL(UPDATE_INVALID, check_on(stock_image((StockShape){MINI_SIZE, 0x01FD0000},
-                                                     "MINIV100IMG", ECHO_MARKER_AT),
-                                         MINI_SIZE));
-    CHECK_EQUAL(UPDATE_INVALID, check_on(stock_image((StockShape){MINI_SIZE, 0x01FD4000},
-                                                     "HIFIEC00IMG", ECHO_MARKER_AT),
-                                         MINI_SIZE));
+    UpdateCheck expected =
+        BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ? UPDATE_STOCK : UPDATE_INVALID;
+    CHECK_EQUAL(expected, check_on(stock_image(MINI_512_V500, "MINIV100IMG", 0x55919), MINI_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID,
+                check_on(stock_image(MINI_8GB_V500, "HIFIEC00IMG", 0x55945), MINI_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID,
+                check_on(stock_image(MINI_8GB_V500, "MINIV100IMG", 0x55919), MINI_SIZE));
+    CHECK_EQUAL(UPDATE_INVALID,
+                check_on(stock_image(MINI_512_V500, "HIFIEC00IMG", 0x55945), MINI_SIZE));
 }
 
 static void a_stock_echo_image_is_known_only_by_its_own_size_and_fw_size(void)
@@ -449,6 +454,15 @@ static void a_stock_echo_3_0_0_image_needs_a_slot_it_fits(void)
     need_a_slot_it_fits(V300, "ECHOV100IMG", expected);
 }
 
+static void mini_5_0_0_requires_valid_headers_markers_crc_and_slot_size(void)
+{
+    if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512) {
+        refuse_missing_or_conflicting_markers(MINI_512_V500, STOCK_MARKER, OTHER_BOARD_MARKER);
+        refuse_wrong_shapes(MINI_512_V500, STOCK_MARKER);
+        need_a_slot_it_fits(MINI_512_V500, STOCK_MARKER, UPDATE_STOCK);
+    }
+}
+
 static void installing_a_stock_image_fills_both_slots_with_every_byte_slot_2_first(void)
 {
     uint8_t *image = target_stock_image(STOCK_MARKER, ECHO_MARKER_AT);
@@ -535,7 +549,8 @@ int main(void)
         TEST_CASE(a_stock_echo_3_0_0_image_is_recognised_as_stock),
         TEST_CASE(a_stock_marker_across_two_reads_is_found),
         TEST_CASE(a_stock_image_for_the_eight_gb_mini_is_refused),
-        TEST_CASE(stock_mini_5_0_0_images_are_refused),
+        TEST_CASE(only_the_512_mb_mini_accepts_its_stock_5_0_0_image),
+        TEST_CASE(mini_5_0_0_requires_valid_headers_markers_crc_and_slot_size),
         TEST_CASE(a_stock_echo_image_is_known_only_by_its_own_size_and_fw_size),
         TEST_CASE(missing_or_conflicting_stock_model_markers_are_invalid),
         TEST_CASE(stock_echo_3_0_0_images_without_the_marker_or_with_a_mini_marker_are_invalid),

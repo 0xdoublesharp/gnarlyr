@@ -7,7 +7,7 @@ Back up internal storage if the drive still mounts, confirm your exact player mo
 | Player | Recovery route |
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | If Gnarlyr starts and mounts USB, [restore FiiO firmware by file copy](device-install.md#going-back-to-fiios-firmware). Otherwise use the [verified ECHO MaskROM procedure below](#snowsky-echo). |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV400.IMG` for file-copy rollback. Low-level community Windows recovery has been verified offline only. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level community Windows recovery has been verified offline only. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | [EchoPod documents Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units (may wipe internal storage). Gnarlyr has no stock file-copy rollback for 8 GB. |
 | **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. Gnarlyr low-level MaskROM recovery awaits physical verification. |
 
@@ -184,17 +184,19 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 ### Recovery method
 
-- **When Gnarlyr still starts and mounts USB:** Remove `GNRM512.IMG`, copy verified FiiO `MINIV400.IMG` to internal storage root, and safely eject both drives ([device-install.md](device-install.md#snowsky-echo-mini-512-mb)).
+- **When Gnarlyr still starts and mounts USB:** Remove `GNRM512.IMG` and any other update images. Copy just one verified FiiO image from the table below to the root of internal storage and safely eject both drives ([device-install.md](device-install.md#snowsky-echo-mini-512-mb)).
 - **When the player does not boot or mount USB:** A [community 512 MB Windows recovery package](https://github.com/sanskaryadav8/ECHO-Mini-512MB-Unbrick-Tool/tree/e9e9857a999eeb1e685a8c24a88a9f088cf376d9) wraps an `RKFW` image (SHA-256 `71acaa37b2d917c37bfc196fc8be6d6ac477a86d95ecbe308f71ea059f57fae4`) whose embedded 32 MiB body reproduces `MINIV400.IMG` and whose boot block matches the [FiiO support mirror](https://github.com/BlackVllad/ECHO-Firmware-Tool).
 
 ### Stock firmware
 
 | Version | File | Exact bytes | Rockchip CRC | Repeated header | SHA-256 |
 |---|---|---|---|---|---|
+| **5.0.0** | [`MINIV500.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0x4a95c2c1` | `0x01FD0000` | `73d999d12df337768bc31c2124e5e102523d637b1feaa3c9b3dd36165ae951f1` |
 | **4.0.0** | [`MINIV400.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0xfe496f80` | `0x01FCC000` | `d9eb87ada56a9f0f1e3ce02f4656c8832b7618a28e15ecc2a7d2394ba568199d` |
 
 ### Notes
 
+- FiiO's 5.0.0 archive also contains `HIFIEC50.IMG` for the 8 GB model. Both files have the same size. Never rename or use the 8 GB file on the 512 MB model.
 - Low-level recovery package contents are verified offline only; Gnarlyr has not yet verified the community Windows tool on physical hardware.
 - Do **not** run full-size ECHO `rkdeveloptool-echo` sector writes (`81920`) on an ECHO MINI (512 MB), which uses SD NAND with half-area Slot 2 placement. See [echo-mini-512.md](echo-mini-512.md#install-updates--rollback).
 
@@ -207,7 +209,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 ### Stock firmware
 
-FiiO's 8 GB stock 4.0.0 image uses the `HIFIEC` naming scheme (`HIFIEC40.IMG`). Gnarlyr does not bundle or validate 8 GB stock rollback images yet.
+FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. Gnarlyr does not bundle or validate 8 GB stock rollback images yet.
 
 ### Notes
 

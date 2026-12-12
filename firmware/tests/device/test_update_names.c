@@ -15,8 +15,9 @@ static void the_player_scans_its_own_name_then_its_stock_names(void)
 {
     check_name(0, "/" FIRMWARE_UPDATE_FILE);
 #if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
-    CHECK_EQUAL(2, update_name_count());
-    check_name(1, "/MINIV400.IMG");
+    CHECK_EQUAL(3, update_name_count());
+    check_name(1, "/MINIV500.IMG");
+    check_name(2, "/MINIV400.IMG");
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
     CHECK_EQUAL(1, update_name_count());
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
