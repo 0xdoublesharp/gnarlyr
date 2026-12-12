@@ -1084,7 +1084,6 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     eq_programs = programs;
     app_show_usb_status(
         (AppUsbStatus){.view = APP_USB_CONNECTING, .detail = i18n_text(STR_PLUG_DAC_LINE)});
-    uint8_t level = board_audio_volume_level();
     start_session();
     AppDacSettings before = settings;
     before.volume = shared->dac_volume;
@@ -1128,11 +1127,11 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     menu_open = false;
     usb_screen_capture(dac_status(), scene, CAPTURE_DAC, CAPTURE_DAC_SLOT);
     board_audio_set_attenuation(0);
-    hal_audio_set_volume(level);
     usb_power_down();
     if (!display.on) {
         hal_display_set_power(true);
     }
     remember(before);
+    app_restore_wired_volume();
     switch_mode();
 }

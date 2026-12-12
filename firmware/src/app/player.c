@@ -503,6 +503,15 @@ uint8_t player_volume(const Player *player, PlayerOutput output)
     return output == PLAYER_OUTPUT_BLUETOOTH ? player->bluetooth_volume : player->volume;
 }
 
+void player_set_wired_steps(Player *player, int half_steps)
+{
+    int ceiling = 2 * headphone_audio_limit(hal_audio_headphones(), HAL_AUDIO_VOLUME_MAX);
+    int steps = half_steps < 2 ? 0 : half_steps > ceiling ? ceiling : half_steps;
+    player->volume = (uint8_t)(steps / 2);
+    player->volume_half = (steps & 1) != 0;
+    hal_audio_set_wired_level(player->volume, player->volume_half);
+}
+
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level)
 {
     level = level < HAL_AUDIO_VOLUME_MAX ? level : HAL_AUDIO_VOLUME_MAX;
@@ -511,9 +520,7 @@ void player_set_volume(Player *player, PlayerOutput output, uint8_t level)
         hal_audio_set_bluetooth_volume(level);
         return;
     }
-    player->volume_half = false;
-    player->volume = headphone_audio_limit(hal_audio_headphones(), level);
-    hal_audio_set_volume(player->volume);
+    player_set_wired_steps(player, 2 * level);
 }
 
 void player_change_volume(Player *player, int delta)
@@ -531,14 +538,7 @@ void player_step_volume(Player *player, int delta, bool fine)
         return;
     }
     int steps = 2 * player->volume + player->volume_half + delta;
-    int ceiling = 2 * headphone_audio_limit(hal_audio_headphones(), HAL_AUDIO_VOLUME_MAX);
-    if (steps < 2) {
-        steps = delta > 0 ? 2 : 0;
-    }
-    steps = steps > ceiling ? ceiling : steps;
-    player->volume = (uint8_t)(steps / 2);
-    player->volume_half = (steps & 1) != 0;
-    hal_audio_set_wired_level(player->volume, player->volume_half);
+    player_set_wired_steps(player, steps == 1 && delta > 0 ? 2 : steps);
 }
 
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed)

@@ -68,6 +68,7 @@ void app_release_audio(void);
 uint8_t app_usb_brightness(void);
 void app_bluetooth_off(void);
 AppDacSettings app_dac_settings(void);
+void app_restore_wired_volume(void);
 void app_remember_dac(const AppDacSettings *settings);
 const struct HeadphoneProfiles *app_headphone_profiles(void);
 void app_request_rescan(void);

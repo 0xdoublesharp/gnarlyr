@@ -207,6 +207,7 @@ bool player_seek_on(Player *player, uint32_t token, uint32_t position_ms);
 uint32_t player_token(const Player *player);
 PlayerOutput player_output(const Player *player);
 uint8_t player_volume(const Player *player, PlayerOutput output);
+void player_set_wired_steps(Player *player, int half_steps);
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level);
 void player_change_volume(Player *player, int delta);
 void player_step_volume(Player *player, int delta, bool fine);

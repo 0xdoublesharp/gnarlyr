@@ -5,9 +5,9 @@
 #include "hal/clock.h"
 #include "hal/system.h"
 
-static void set_volumes(Player *player, const Settings *levels)
+static void set_volumes(Player *player, const Settings *levels, bool half)
 {
-    player_set_volume(player, PLAYER_OUTPUT_WIRED, levels->volume);
+    player_set_wired_steps(player, 2 * levels->volume + half);
     hal_system_set_dac_volume(levels->dac_volume);
 }
 
@@ -30,17 +30,18 @@ static void follow_gain(Settings *levels, int change_db)
 static bool apply_gain(Player *player, const Settings *previous, const Settings *next,
                        int change_db)
 {
+    bool half = player->volume_half;
     if (change_db > 0) {
-        set_volumes(player, next);
+        set_volumes(player, next, half);
     }
     if (!hal_audio_set_gain((HalAudioGain)next->gain)) {
         if (change_db > 0) {
-            set_volumes(player, previous);
+            set_volumes(player, previous, half);
         }
         return false;
     }
     if (change_db < 0) {
-        set_volumes(player, next);
+        set_volumes(player, next, half);
     }
     return true;
 }

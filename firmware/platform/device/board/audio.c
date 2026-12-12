@@ -689,7 +689,7 @@ CORE_COLD void hal_audio_set_volume(uint8_t level)
     hal_audio_set_wired_level(level, false);
 }
 
-CORE_COLD void hal_audio_set_wired_level(uint8_t level, bool half)
+CORE_SEAM CORE_COLD void hal_audio_set_wired_level(uint8_t level, bool half)
 {
     routing.volume_half = half;
     volume_level = headphone_audio_limit(hal_audio_headphones(), level);
@@ -1125,11 +1125,6 @@ uint32_t board_audio_plan_rest(bool dark)
     uint32_t input_limit_ms = input_ms() / RING_SERVICES;
     timing.rest_ms = timing.rest_ms < input_limit_ms ? timing.rest_ms : input_limit_ms;
     return timing.rest_ms;
-}
-
-uint8_t board_audio_volume_level(void)
-{
-    return volume_level;
 }
 
 void board_audio_set_attenuation(uint8_t steps)

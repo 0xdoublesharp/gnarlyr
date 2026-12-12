@@ -105,7 +105,6 @@ uint32_t board_core1_program(void);
 void board_audio_before_clock_change(void);
 void board_audio_after_clock_change(void);
 void board_audio_shut_down(void);
-uint8_t board_audio_volume_level(void);
 bool board_audio_converting(void);
 bool board_audio_running_low(void);
 uint32_t board_audio_plan_rest(bool dark);

@@ -31,7 +31,7 @@ class EchoImageTest(EchoImageHarness):
                   volume=volume, module_elfs=self.module_elfs)
         session, machine = rig.session, rig.machine
         levels = []
-        machine.hook_symbol("hal_audio_set_volume", lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
+        machine.hook_symbol("hal_audio_set_wired_level", lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
         rig.open_songs()
         rig.play_song(1)
         rig.press("play")
@@ -47,7 +47,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(session.fat().read("/" + IDENTITY.data_directory + "/settings.bin")[13], 3)
         cold = session.reboot()
         levels = []
-        cold.machine.hook_symbol("hal_audio_set_volume",
+        cold.machine.hook_symbol("hal_audio_set_wired_level",
                                  lambda: levels.append(cold.machine.reg(UC_ARM_REG_R0)))
         cold.run_to_home_screen()
         self.assertEqual(levels[-1], 3)

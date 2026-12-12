@@ -243,7 +243,7 @@ class EchoImageTest(EchoImageHarness):
             machine.uc.reg_write(UC_ARM_REG_PC, machine.symbols["app_store_clock_offset"] | 1)
 
         machine.hook_symbol("board_wall_time_forget_file", sync)
-        machine.hook_symbol("hal_audio_set_volume",
+        machine.hook_symbol("hal_audio_set_wired_level",
                             lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
         self.assertEqual(session.run_to_home_screen(), "condition met")
         machine.run(until_ms=machine.milliseconds() + image_tests.STARTUP_WORK_MS)
@@ -268,7 +268,7 @@ class EchoImageTest(EchoImageHarness):
                 session = self.session(volume=volume)
                 machine = session.machine
                 levels = []
-                machine.hook_symbol("hal_audio_set_volume",
+                machine.hook_symbol("hal_audio_set_wired_level",
                                     lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
                 self.assertEqual(session.run_to_home_screen(), "condition met")
                 machine.run(until_ms=machine.milliseconds() + image_tests.STARTUP_WORK_MS)

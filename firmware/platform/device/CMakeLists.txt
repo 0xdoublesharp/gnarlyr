@@ -286,7 +286,7 @@ set(ECHO_OVERLAY_IMPORTS
     app_light_after_first_frame
     frame_diff_mask
     usb_screen_draw_fallback
-    player_set_volume
+    player_set_wired_steps
     player_save
     settings_store_save
     app_theme_pack_active
@@ -329,7 +329,6 @@ set(ECHO_OVERLAY_IMPORTS
     board_audio_stream_pause
     board_audio_stream_play
     board_audio_stream_ring
-    board_audio_volume_level
     board_display_service
     board_wait_for_key
     board_wait_for_power_hold
