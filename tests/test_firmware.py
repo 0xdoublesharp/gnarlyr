@@ -281,6 +281,13 @@ class FuzzCommandTests(unittest.TestCase):
                 firmware.configure("fuzz", {"PATH": "/toolchain/bin"}, Path("/python"))
         self.assertIn("-DCMAKE_C_COMPILER=/toolchain/bin/clang", run.call_args.args[0])
 
+    def test_python_environment_is_private_only_when_installed_for_the_worktree(self):
+        local = firmware.SCRATCH / "tools/python314/alpha"
+        shared = firmware.SCRATCH / "tools" / f"{firmware.IDENTITY['name'].lower()}-python314"
+        with mock.patch.object(Path, "is_file", lambda path: path == local / "bin/python"):
+            self.assertEqual(firmware.default_venv("alpha"), local)
+            self.assertEqual(firmware.default_venv("stable"), shared)
+
     def test_build_name_isolates_both_project_and_multi_repo_worktrees(self):
         project_wt = Path("/tmp/worktrees") / firmware.IDENTITY["name"].lower() / "beta6-fixes"
         multi_wt = Path("/tmp/worktrees/workspace/t3-abc") / firmware.IDENTITY["name"].lower()

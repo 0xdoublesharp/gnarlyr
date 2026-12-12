@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "firmware"
 SCRATCH = Path("/Volumes/Scratch/SnowskyEcho")
 ARM_DEFAULT = SCRATCH / "tools/arm-15.3-expanded/Payload/bin"
-VENV_DEFAULT = SCRATCH / "tools" / f"{IDENTITY['name'].lower()}-python314"
+
+
 def build_name(root):
     if not (root / ".git").is_file():
         return SCRATCH.name
@@ -24,7 +25,15 @@ def build_name(root):
     return root.name
 
 
+def default_venv(name):
+    local = SCRATCH / "tools/python314" / name
+    if (local / "bin/python").is_file():
+        return local
+    return SCRATCH / "tools" / f"{IDENTITY['name'].lower()}-python314"
+
+
 BUILD_NAME = build_name(ROOT)
+VENV_DEFAULT = default_venv(BUILD_NAME)
 GROUPS = {
     "host": "^(test_|cover_decode_matches_pillow$)",
     "smoke": "^(test_player|test_settings|test_up_next|test_session_journal|"
