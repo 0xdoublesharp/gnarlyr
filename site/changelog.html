@@ -67,6 +67,8 @@
       <nav class="contents" aria-label="On this page">
         <p class="eyebrow">Releases</p>
         <ol>
+          <li data-changelog-toc="firmware"><a href="#firmware-1-0-2">Firmware 1.0.2</a></li>
+          <li data-changelog-toc="companion"><a href="#companion-1-0-2">Companion 1.0.2</a></li>
           <li data-changelog-toc="firmware"><a href="#firmware-1-0-1">Firmware 1.0.1</a></li>
           <li data-changelog-toc="companion"><a href="#companion-1-0-1">Companion 1.0.1</a></li>
           <li data-changelog-toc="firmware"><a href="#firmware-1-0-0">Firmware 1.0.0</a></li>
@@ -83,6 +85,37 @@
       </nav>
 
       <div>
+        <section class="doc-section changelog-entry" id="firmware-1-0-2" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-2-title">
+          <div class="changelog-meta">
+            <span class="changelog-badge changelog-badge--firmware">Firmware</span>
+            <span class="changelog-channel">Upcoming</span>
+          </div>
+          <h2 id="firmware-1-0-2-title">Gnarlyr Firmware 1.0.2</h2>
+          <ul class="detail-list">
+            <li><strong>Music cards.</strong> ECHO finds your FAT32 or exFAT music volume in any of the four primary partition slots on an MBR card. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2.</li>
+            <li><strong>USB DAC playback.</strong> Redrawing the meters or switching screens with a language pack loaded could interrupt the music. ECHO now loads the characters it needs before playback starts.</li>
+            <li><strong>Polish language pack.</strong> The updated pack has clearer button hints, sound settings, and USB messages. You can keep your existing Polish <code>extra.font</code>.</li>
+            <li><strong>Cover Flow.</strong> Album covers reappear after a library scan, even if the screen was asleep. You no longer have to scroll to bring them back.</li>
+            <li><strong>Bookmarks and Up Next.</strong> ECHO retries failed audiobook and podcast bookmark saves and writes less often as the queue advances.</li>
+            <li><strong>Playback and standby.</strong> Seeking through fragmented files takes fewer reads. ECHO redraws less while paused, stops processing artwork in standby on battery power, and turns off the audio hardware when it switches to charging mode.</li>
+            <li><strong>USB updates.</strong> After you eject the player, it checks for all supported update filenames in one pass.</li>
+          </ul>
+        </section>
+
+        <section class="doc-section changelog-entry" id="companion-1-0-2" data-changelog-kind="companion" aria-labelledby="companion-1-0-2-title">
+          <div class="changelog-meta">
+            <span class="changelog-badge changelog-badge--companion">Companion</span>
+            <span class="changelog-channel">Upcoming</span>
+          </div>
+          <h2 id="companion-1-0-2-title">Gnarlyr Companion 1.0.2</h2>
+          <ul class="detail-list">
+            <li><strong>First install.</strong> If your player has no Gnarlyr settings yet, you can open the setup wizard directly from the message.</li>
+            <li><strong>Copying music.</strong> Companion verifies each new track before giving it its final name. If a copy stops midway, you can retry without a partial file getting in the way.</li>
+            <li><strong>Reconnecting.</strong> Companion checks the music drive again before copying and notices when you remove a card even if USB detection fails.</li>
+            <li><strong>Library.</strong> Large selections stay responsive. Reopening the window during a copy restores progress, and you can still browse a scanned library if Companion can’t save your preferences.</li>
+          </ul>
+        </section>
+
         <section class="doc-section changelog-entry" id="firmware-1-0-1" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-1-title">
           <div class="changelog-meta">
             <span class="changelog-badge changelog-badge--firmware">Firmware</span>

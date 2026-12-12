@@ -882,6 +882,7 @@
     }
 
     let resolvedReleases = null;
+    let releaseAssets = [];
 
     function createEl(tag, attrs = {}, text = '') {
       const el = document.createElement(tag);
@@ -1794,6 +1795,7 @@
 
     async function refreshReleases(options = {}) {
       if (Array.isArray(options.releases)) {
+        releaseAssets = options.releases;
         resolvedReleases = resolveAllReleases(options.releases);
         renderReleases();
         document.dispatchEvent(new CustomEvent('gnarlyr:releases-updated', {
@@ -1805,6 +1807,7 @@
       if (!options.force) {
         const cached = readSessionCache(RELEASES_CACHE_KEY);
         if (cached) {
+          releaseAssets = cached;
           resolvedReleases = resolveAllReleases(cached, { includeManifestFallback: false });
           renderReleases();
           document.dispatchEvent(new CustomEvent('gnarlyr:releases-updated', {
@@ -1833,6 +1836,7 @@
           ? item.assets.map((a) => ({
             name: a.name,
             browser_download_url: a.browser_download_url,
+            digest: a.digest,
             size: a.size,
           }))
           : [],
@@ -1885,7 +1889,8 @@
         const byTag = new Map();
         const ingest = (items) => {
           for (const item of items) {
-            if (!item || item.draft || !parseVersionTag(item.tag_name)) continue;
+            if (!item || item.draft) continue;
+            if (!parseVersionTag(item.tag_name) && !/^languages-v[0-9A-Za-z.-]+-r[1-9]\d{0,7}$/.test(item.tag_name)) continue;
             if (!byTag.has(item.tag_name)) byTag.set(item.tag_name, compactItem(item));
           }
         };
@@ -1919,6 +1924,7 @@
         }
 
         const compact = [...byTag.values()];
+        releaseAssets = compact;
         writeSessionCache(RELEASES_CACHE_KEY, compact);
         resolvedReleases = resolveAllReleases(compact, { includeManifestFallback: false });
         renderReleases();
@@ -2421,8 +2427,9 @@
       notify: false,
     });
 
-    const needsReleases = hasReleaseSlots || playerFunnel;
+    const needsReleases = hasReleaseSlots || playerFunnel || document.querySelector('#download-packs');
     const cachedReleases = needsReleases ? readSessionCache(RELEASES_CACHE_KEY) : null;
+    releaseAssets = cachedReleases || [];
     resolvedReleases = resolveAllReleases(cachedReleases || [], { includeManifestFallback: !cachedReleases });
     updateFunnelBadge();
     if (needsReleases) {
@@ -2454,6 +2461,7 @@
       resolveAll: resolveAllReleases,
       get: (targetId) => resolvedReleases[normalizeTarget(targetId) || targetId] || null,
       getAll: () => ({ ...resolvedReleases }),
+      assets: () => releaseAssets,
       refresh: refreshReleases,
     };
 

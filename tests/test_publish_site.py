@@ -39,7 +39,7 @@ class PublicationTargetTests(unittest.TestCase):
 
 
 class PlayerRoutePublicationTests(unittest.TestCase):
-    def test_alpha_preview_keeps_stable_and_only_simulates_verified_install_routes(self):
+    def test_alpha_preview_stages_echo_stable_and_only_simulates_verified_install_routes(self):
         config = (publisher.SITE / "players-config.js").read_bytes()
         original = publisher.load_players_config(config)
         files = {"players-config.js": config, "site.js": b""}
@@ -50,7 +50,18 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         self.assertEqual(files["site.js"].strip(), (publisher.ROOT / "tools/site_alpha_preview.js").read_bytes().strip())
         for key, target in preview["targets"].items():
             with self.subTest(target=key):
-                self.assertEqual(target["releases"]["stable"], original["targets"][key]["releases"]["stable"])
+                stable = target["releases"]["stable"]
+                if key == "echo":
+                    self.assertEqual(original["targets"][key]["releases"]["stable"]["tag"], "v1.0.1")
+                    self.assertTrue(stable["previewOnly"])
+                    self.assertEqual(stable["tag"], "v1.0.2")
+                    self.assertEqual(stable["channel"], "stable")
+                    self.assertEqual(stable["assetName"], target["primaryAsset"])
+                    self.assertEqual(stable["stockInstallAssetName"], target["stockInstallFile"])
+                    self.assertIsNone(stable["checksumName"])
+                    self.assertNotIn("sha256", stable)
+                else:
+                    self.assertEqual(stable, original["targets"][key]["releases"]["stable"])
                 alpha = target["releases"]["prerelease"]
                 self.assertTrue(alpha["previewOnly"])
                 self.assertEqual(alpha["tag"], "v" + target["upcoming"]["targetVersion"])
@@ -58,6 +69,45 @@ class PlayerRoutePublicationTests(unittest.TestCase):
                 expected = target["stockInstallFile"] if target["stockInstallVerified"] else None
                 self.assertEqual(alpha["stockInstallAssetName"], expected)
                 self.assertIsNone(alpha["checksumName"])
+
+    def test_alpha_preview_stages_badges_and_disables_only_unpublished_downloads(self):
+        public = {name: (publisher.SITE / name).read_bytes() for name in (
+            "players-config.js", "site.js", "players.html", "hardware.html", "install.html",
+            "comparison.html", "themes.html", "themes-catalog.json", "changelog.html",
+        )}
+        files = public.copy()
+        publisher.preview_alpha(files)
+        for name in ("install.html", "players.html", "hardware.html"):
+            self.assertIn(b"v1.0.1 Stable", public[name])
+            self.assertIn(b"v1.0.2 Stable", files[name])
+        for name in ("install.html", "themes.html"):
+            self.assertIn(b"/download/v1.0.1/", public[name])
+            self.assertNotIn(b"/download/v1.0.", files[name])
+            self.assertIn(b'aria-disabled="true" data-preview-tag="v1.0.2"', files[name])
+        self.assertIn(b"changelog.html#firmware-1-0-2", files["install.html"])
+        self.assertIn(b"v1.0.2 preview only", files["themes.html"])
+        self.assertEqual(files["comparison.html"].count("<small>ECHO · v1.0.2</small>".encode()), 2)
+        self.assertEqual(public["changelog.html"], files["changelog.html"])
+        themes = json.loads(files["themes-catalog.json"])["themes"]
+        staged = {theme["previewAsset"] for theme in themes if theme.get("previewTag") == "v1.0.2"}
+        self.assertEqual(staged, {"pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme"})
+        for theme, original in zip(themes, json.loads(public["themes-catalog.json"])["themes"], strict=True):
+            if "previewTag" in theme:
+                self.assertNotIn("downloadUrl", theme)
+                self.assertEqual(theme["sha256"], original["sha256"])
+            else:
+                self.assertEqual(theme, original)
+
+    def test_upcoming_notes_keep_published_history_and_have_no_downloads(self):
+        page = (publisher.SITE / "changelog.html").read_text()
+        for kind in ("firmware", "companion"):
+            self.assertIn(f'href="#{kind}-1-0-2"', page)
+            section = page.split(f'id="{kind}-1-0-2"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(">Upcoming</span>", section)
+            self.assertNotIn("releases/", section)
+            self.assertIn(f'id="{kind}-1-0-1"', page)
+        self.assertIn("MBR", page)
+        self.assertIn("GPT", page)
 
     def test_routes_follow_the_published_players_config(self):
         files = {

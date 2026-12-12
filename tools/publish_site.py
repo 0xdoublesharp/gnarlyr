@@ -33,6 +33,7 @@ PUBLIC_FILES = (
     "players.html",
     "styles.css", "players-config.js", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
     "themes.html", "languages.html", "language-catalog.js", "language-catalog-stable.js", "language-packs.js",
+    "language-releases.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html", "changelog.html",
     "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
     "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
@@ -460,21 +461,62 @@ def generate_player_pages(files):
     return generated
 
 
+def _preview_release(target, tag, channel):
+    return {
+        "tag": tag,
+        "channel": channel,
+        "assetName": target["primaryAsset"],
+        "stockInstallAssetName": target["stockInstallFile"] if target["stockInstallVerified"] else None,
+        "checksumName": None,
+        "previewOnly": True,
+    }
+
+
+def _preview_echo_stable(files, config):
+    echo = config["targets"]["echo"]
+    if (echo["releases"].get("stable") or {}).get("tag") != "v1.0.1":
+        return
+    tag = "v1.0.2"
+    echo["releases"]["stable"] = _preview_release(echo, tag, "stable")
+    # Keep static fallbacks safe before hydration and when scripts are disabled.
+    base = config["releasesUrl"].rstrip("/")
+    old_release = re.compile(r'href="' + re.escape(base) + r'/(?:download|tag)/v1\.0\.1(?:/[^"]*)?"')
+    disabled = f'aria-disabled="true" data-preview-tag="{tag}" title="Local preview only. Download unavailable."'
+    for name, data in files.items():
+        page = Path(name).name
+        if page == "comparison.html":
+            nameplate = IDENTITY["name"] + "<small>ECHO"
+            files[name] = data.replace(f"{nameplate}</small>".encode(),
+                                       f"{nameplate} · {tag}</small>".encode())
+        elif page in {"players.html", "hardware.html", "install.html", "themes.html"}:
+            source = old_release.sub(disabled, data.decode()).replace("v1.0.1", tag)
+            if page == "install.html":
+                source = source.replace("changelog.html#firmware-1-0-0", "changelog.html#firmware-1-0-2")
+            elif page == "themes.html":
+                source = source.replace("Download Vice 86 (.gtheme) ↓", f"Vice 86 (.gtheme) · {tag} preview only")
+            files[name] = source.encode()
+
+    if "themes-catalog.json" in files:
+        catalog = json.loads(files["themes-catalog.json"])
+        for theme in catalog["themes"]:
+            url = theme.get("downloadUrl", "")
+            if url.startswith(f"{base}/download/v1.0.1/"):
+                theme["previewTag"] = tag
+                theme["previewAsset"] = theme.pop("downloadUrl").rsplit("/", 1)[-1]
+        files["themes-catalog.json"] = json.dumps(catalog).encode()
+
+
 def preview_alpha(files):
     config = load_players_config(files["players-config.js"])
     config["githubApiReleasesUrl"] = ""
+    _preview_echo_stable(files, config)
     for target in config["targets"].values():
         upcoming = target.get("upcoming")
         if not upcoming or upcoming["channel"] != "alpha" or target["releases"].get("prerelease"):
             continue
-        target["releases"]["prerelease"] = {
-            "tag": "v" + upcoming["targetVersion"],
-            "channel": upcoming["channel"],
-            "assetName": target["primaryAsset"],
-            "stockInstallAssetName": target["stockInstallFile"] if target["stockInstallVerified"] else None,
-            "checksumName": None,
-            "previewOnly": True,
-        }
+        target["releases"]["prerelease"] = _preview_release(
+            target, "v" + upcoming["targetVersion"], upcoming["channel"],
+        )
     files["players-config.js"] = f"globalThis.{PLAYERS_CONFIG_GLOBAL} = {json.dumps(config)};\n".encode()
     files["site.js"] += b"\n" + Path(__file__).with_name("site_alpha_preview.js").read_bytes()
 
@@ -593,7 +635,7 @@ def main():
     mode.add_argument("--check", action="store_true", help="Validate public files and print the release ID without publishing")
     mode.add_argument("--preview", type=Path, metavar="DIRECTORY", help="Write the complete site to a new Scratch directory")
     mode.add_argument("--preview-alpha", type=Path, metavar="DIRECTORY",
-                      help="Preview stable and upcoming alpha channels locally without alpha downloads")
+                      help="Preview upcoming stable and alpha channels locally with unpublished downloads disabled")
     parser.add_argument("--admin", type=Path, default=Path.home() / "Workspaces/DoublePaaS/scripts/admin.py")
     args = parser.parse_args()
     output = args.preview or args.preview_alpha

@@ -1281,7 +1281,6 @@ footer p { margin-top: 12px; max-width: 760px; }
 /* Language Pack Builder */
 .language-tools { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-bottom: 56px; }
 .language-tools > * { min-width: 0; }
-.language-firmware { max-width: 360px; margin-bottom: 24px; }
 .language-panel {
   border-radius: var(--radius);
   border: 1px solid var(--line);
@@ -2307,3 +2306,12 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .changelog-entry .download-meta { margin-top: 22px; }
 .changelog-entry[hidden],
 .contents [data-changelog-toc][hidden] { display: none; }
+
+.pack-choices, .pack-links { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-block: 24px 12px; }
+.pack-choices .language-field { flex: 1 1 16rem; min-width: 0; max-width: 26rem; margin: 0; }
+.pack-choices select { width: 100%; max-width: 100%; }
+.pack-links .text-link { overflow-wrap: anywhere; }
+.language-downloads [hidden], .language-tools[hidden] { display: none; }
+.language-downloads .language-pack-grid .button { white-space: normal; overflow-wrap: anywhere; }
+.language-pack-grid details { flex-basis: 100%; min-width: 0; }
+.language-pack-grid details code { white-space: normal; overflow-wrap: anywhere; }

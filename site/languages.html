@@ -17,6 +17,7 @@
   <script src="language-catalog-stable.js" defer></script>
   <script src="language-catalog.js" defer></script>
   <script src="language-packs.js" defer></script>
+  <script src="language-releases.js" defer></script>
   <title>Languages — Gnarlyr</title>
 <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
@@ -52,14 +53,28 @@
     <h1 class="page-title" id="official-packs">Seven languages built into Gnarlyr</h1>
     <p>Open Settings → Language and choose English, Deutsch, Español, Français, 日本語, Português, or 简体中文. No downloads needed.</p>
     <div class="actions">
-      <a class="button" href="#download-packs">Download v1.0.1 packs ↓</a>
+      <a class="button" href="#download-packs">Find your language ↓</a>
       <a class="button language-secondary" href="#build-title">Build a custom pack ↓</a>
     </div>
   </div>
   <section class="doc-section wrap language-downloads" id="download-packs" aria-labelledby="download-packs-title">
-    <p class="eyebrow">Firmware v1.0.1 · downloadable .pack files</p>
-    <h2 id="download-packs-title">Download additional language packs</h2>
-    <p class="intro">For Gnarlyr v1.0.1 Stable on ECHO. Copy a <code>.pack</code> file into <code>/.gnarlyr/lang/</code> on internal storage, or install it with <a href="companion.html#languages">Companion</a>. Check downloads against <a href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/SHA256SUMS">SHA256SUMS ↓</a>.</p>
+    <p class="eyebrow">Player languages</p>
+    <h2 id="download-packs-title">Find a language pack</h2>
+    <p class="intro">In <a href="companion.html#languages">Companion</a>, connect your player and choose <strong>Add languages</strong>. To install by hand, match the firmware in Settings → About, then <a href="#install-pack">copy your pack over USB</a>.</p>
+    <div class="pack-choices">
+      <div class="language-field">
+        <label for="language-firmware">Player firmware</label>
+        <select id="language-firmware" aria-describedby="language-firmware-help">
+          <option value="stable">v1.0.1 Stable · ECHO</option>
+          <option value="preview">1.1 Early Preview</option>
+        </select>
+      </div>
+      <div class="language-field" id="pack-filter" hidden>
+        <label for="pack-language">Language</label>
+        <select id="pack-language"><option value="">All languages</option></select>
+      </div>
+    </div>
+    <p id="language-firmware-help" role="status">Downloads, the builder and the pack checker use the selected firmware.</p>
     <div class="download-grid">
       <article class="download-card">
         <p class="eyebrow">Built-in fonts · ready to copy</p>
@@ -75,8 +90,8 @@
       </article>
       <article class="download-card">
         <p class="eyebrow">Requires extra.font</p>
-        <h3>Install with Companion Extra fonts</h3>
-        <p>Also install <code>extra.font</code> from <strong>Extra fonts</strong> in <a href="companion.html#languages">Companion</a> (or run <code>echo_sync.py</code>).</p>
+        <h3>Install with extra fonts</h3>
+        <p><a href="companion.html#languages">Companion</a> can install the extra characters these languages need.</p>
         <div class="download-actions language-pack-grid">
           <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/ko.pack">한국어 (ko) ↓</a>
           <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/zh-TW.pack">繁體中文 (zh-TW) ↓</a>
@@ -86,23 +101,24 @@
           <a class="button language-secondary" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/th.pack">ไทย (th) ↓</a>
         </div>
       </article>
+      <article class="download-card" hidden>
+        <p class="eyebrow">Additional languages</p>
+        <h3>Check font support</h3>
+        <p>Open a downloaded pack in the checker below to see which fonts it needs.</p>
+        <div class="download-actions language-pack-grid"></div>
+      </article>
     </div>
-    <p>All packs are on the <a href="https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.1">Gnarlyr v1.0.1 release ↗</a>.</p>
+    <div class="pack-links">
+      <a class="text-link" id="pack-release" href="https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.1">Firmware v1.0.1 ↗</a>
+      <a class="text-link" id="pack-checksums" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/SHA256SUMS">SHA256SUMS ↓</a>
+      <a class="text-link" id="pack-feedback" href="https://github.com/0xdoublesharp/gnarlyr/issues/new/choose">Suggest a translation fix ↗</a>
+    </div>
   </section>
   <noscript><p class="wrap callout">Turn on JavaScript to build and check packs here. You can also build them from the source checkout with the <a href="build.html">developer tools</a>.</p></noscript>
-  <div class="wrap">
-    <div class="language-field language-firmware">
-      <label for="language-firmware">Firmware version for the builder and pack checker</label>
-      <select id="language-firmware" aria-describedby="language-firmware-help">
-        <option value="stable">v1.0.1 Stable</option>
-        <option value="preview">Early Preview</option>
-      </select>
-      <p id="language-firmware-help">Choose the version shown in Settings → About on your player.</p>
-    </div>
-  </div>
   <div class="language-tools wrap">
     <section class="language-panel" aria-labelledby="build-title">
       <h2 id="build-title">Build a language pack</h2>
+      <a class="text-link" id="pack-template" href="#download-packs">Choose player firmware ↑</a>
       <p class="language-description">Download the English template, translate the text after each <code>=</code>, then import it below. Entries you leave out use English. Your text and files stay in your browser.</p>
       <button class="button language-secondary" id="download-template" type="button">Download English template</button>
       <form id="language-builder" novalidate>

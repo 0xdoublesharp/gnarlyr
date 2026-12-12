@@ -8,8 +8,18 @@ Source lives in `site/`; `tools/publish_site.py` validates, builds player-specif
 - Preview the stable release alongside upcoming alpha builds with downloads disabled for those builds using `python3 tools/publish_site.py --preview-alpha /Volumes/Scratch/gnarlyr/site-alpha`. Both commands require a new output directory.
 - Regenerate firmware screenshots from simulator: `python3 tools/site_screenshots.py`
 - Regenerate 1200x630 social cards: `python3 tools/site_social.py`
-- Sync browser language catalog from firmware: `python3 tools/site_language_catalog.py`
+- Sync the browser language catalog with `python3 tools/firmware.py regen`
 - Deploy to DoublePaaS: follow [../docs/deployment.md](../docs/deployment.md).
+
+## Translation corrections
+
+Keep the published firmware assets intact. Put its original `firmware.json` and `language-catalog.json` in the same directory. Pass the complete reviewed translation for each changed language. Omitted strings fall back to English.
+
+```sh
+node tools/language_revision.mjs "$RELEASE_DIR" 2 /Volumes/Scratch/gnarlyr/build/languages pl.txt
+```
+
+Publish the output files under the generated tag (for example, `languages-v1.0.2-r2`) on the firmware repository as a separate GitHub release. Leave “Set as the latest release” off. Link the feedback issues in its notes. Revision 1 belongs to the original firmware release. Each language uses its highest published revision for that exact firmware tag.
 
 ## External Ops & Copy Boundaries
 - Follow [../docs/brand-voice.md](../docs/brand-voice.md) for all site prose.

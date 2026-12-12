@@ -40,7 +40,7 @@ jobs:
       - name: Check public host tools and website
         run: python3 -m unittest discover -s tests
       - name: Check website analytics, comparison links, player switcher, and Theme Studio
-        run: node --test tests/test_site_analytics.mjs tests/test_site_comparison.mjs tests/test_site_player_switcher.mjs tests/test_theme_studio_codec.mjs
+        run: node --test tests/test_site_analytics.mjs tests/test_language_releases.mjs tests/test_site_comparison.mjs tests/test_site_player_switcher.mjs tests/test_theme_studio_codec.mjs
       - name: Build the public website search index
         run: python3 tools/publish_site.py --check
       - name: Check firmware host tools before ARM scenarios

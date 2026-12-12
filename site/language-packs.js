@@ -278,7 +278,7 @@
   const ready = byId("pack-ready");
   const download = byId("download-pack");
   const extraFontHelp = "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
-  // Official pack hashes from the Gnarlyr 1.0 release series through v1.0.1.
+  // Official pack hashes from the Gnarlyr 1.0 release series and current Polish translation.
   const officialPacks = new Map([
     ["de", ["6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8", "8422c458beb64daaeeb9da37f6a0b72c055fe21c82937a868ff729068dde512d", "f9085b64d8df509ad25535fb188398cff92381d40f68f2d31864be9d2d67f779", "1e89a90fe19d967d42cd0b4d8fa72d405c3bfe58ff49cc6e80f69b3e1586c214"]],
     ["es", ["ce5a07dddd8b65dec65b7e71b31d61827070ae44b42d23d4944d8e6cd930bd4e", "f81b54b28f6a482134aab2e23db4b3ff7a0fcd0cd6ceb6747f0ee47442ad8ba1", "8a6ef0bd100f548a7a5131a2e0b6d91f95d8be37be077d140c45bbe238da2948", "080ac67487fecc021019f92866061e57030f69ee696a5b9b911514d5d1d3a647"]],
@@ -291,7 +291,7 @@
     ["it", ["9ab3a0e5c1f84ac51e3c06e490610753e1e044263b10c978e048061809df1c75"]],
     ["ko", ["355b8a743bfdabe3fe0c94c23e95e2ab32b57bcee5ac09dfc5f7a8da0317eb5a"]],
     ["nl", ["627fb6ddc9297e03d2a2c7d21945c048994e7fe3361d9277ed1877a76e326366"]],
-    ["pl", ["9d5c56aa949eb79085fbf6c93c8a2875d3245236991b6718561b1fce272bf89a"]],
+    ["pl", ["a0457664db01b4d835eff500f1ffedc49d104ecd2ff863e65724f8fd134e1005", "341d802b7a2e08a23c05d79afcbe8440ab5a36054d9d8c2bc0c97373e4093dc0", "9d5c56aa949eb79085fbf6c93c8a2875d3245236991b6718561b1fce272bf89a"]],
     ["ru", ["485d9ff6b2593275179952b54fca8d60cc5a211e7309ff73dbe0ebdb46173e2a"]],
     ["sw", ["23ea6a2ef0cbded1ab4a42c56110041887b89ce9de3f57564c07a0dcf8ff3f4d"]],
     ["th", ["ea1f11a0784fb4ad11452d2145cbd1122d47455db7e6bef05f0766b40d633061"]],
@@ -305,7 +305,9 @@
   let reading = 0;
 
   function selectedCatalogue() {
-    if (firmware?.value !== "stable") return catalogue();
+    const template = firmware?.selectedOptions?.[0]?.dataset.template ?? firmware?.value;
+    if (template === "unavailable") fail("Choose a firmware version with a matching translation template.");
+    if (template !== "stable") return catalogue();
     const stable = globalThis.LANGUAGE_STABLE_CATALOGUE;
     if (!stable) fail("The Stable language template could not load. Reload this page and try again.");
     return catalogue(stable);
