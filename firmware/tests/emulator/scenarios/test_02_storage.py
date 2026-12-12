@@ -93,18 +93,26 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_a_256_gb_card_with_fat32_in_the_last_mbr_slot_indexes_music(self):
+        self.check_256_gb_fat32(3, 0x0C, 2048, 128)
+
+    def test_a_256_gb_card_with_one_primary_fat32_partition_indexes_music(self):
+        self.check_256_gb_fat32(0, 0x0B, 8192, 64)
+        self.check_256_gb_fat32(0, 0x0C, 2048, 128)
+
+    def check_256_gb_fat32(self, slot, partition_type, start, sectors_per_cluster):
         from echo_emulator.emmc import SdCard, SparseDisk
         from echo_emulator.fat_reader import FatReader
         from echo_emulator.fat_volume import Fat32Volume
-        start = 2048
-        volume = Fat32Volume(megabytes=244139, sectors_per_cluster=128, fsinfo=True)
+        volume = Fat32Volume(megabytes=244139, sectors_per_cluster=sectors_per_cluster,
+                             fsinfo=True)
         track = (PROJECT / "tests" / "fixtures" / "mp3" /
                  "cbr_128_44k_stereo_tagged.mp3").read_bytes()
         volume.add_file("TRACK01.MP3", track)
         disk = SparseDisk(start + volume.sector_count)
         volume.write_to(disk, start)
         mbr = bytearray(512)
-        struct.pack_into("<4xB3xII", mbr, 446 + 3 * 16, 0x0C, start, volume.sector_count)
+        struct.pack_into("<4xB3xII", mbr, 446 + slot * 16, partition_type, start,
+                         volume.sector_count)
         struct.pack_into("<H", mbr, 510, 0xAA55)
         disk.write(0, mbr)
         session = self.session(volume=Fat32Volume())
