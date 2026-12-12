@@ -155,6 +155,7 @@ typedef struct FakeHal {
     FakeFile files[FILE_CAPACITY];
     int file_count;
     int open_files;
+    int file_opens;
     int file_reads;
     bool fail_music_writes;
     const char *fail_file_writes;
@@ -773,6 +774,7 @@ bool hal_file_open(HalFile *file, const char *path)
         if (strcmp(fake.files[index].path, path) == 0) {
             *file = (HalFile){.handle = index, .size = fake.files[index].size};
             fake.open_files++;
+            fake.file_opens++;
             return true;
         }
     }
@@ -807,6 +809,11 @@ void hal_file_close(HalFile *file)
         fake.open_files--;
     }
     file->handle = -1;
+}
+
+int fake_hal_file_open_count(void)
+{
+    return fake.file_opens;
 }
 
 int fake_hal_open_files(void)

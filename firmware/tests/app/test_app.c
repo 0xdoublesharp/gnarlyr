@@ -75,6 +75,7 @@ enum {
     SETTINGS_DATE_TIME_INDEX = 2 * SETTINGS_GROUP_ROWS + 10,
     SETTINGS_POWER_ON_INDEX = 4 * SETTINGS_GROUP_ROWS + 2,
     SETTINGS_LIBRARY_GROUP = 7,
+    SETTINGS_FINE_VOLUME_INDEX = 9,
     SETTINGS_SHUFFLE_INDEX = 16,
     DIAGNOSTICS_FRAME_TIME_INDEX = 0,
     DIAGNOSTICS_FIRMWARE_INDEX = 1,
@@ -186,7 +187,8 @@ static void prefill_player_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
     hal_internal_file_reserve(HEADPHONE_STORE_PATH, HEADPHONE_FILE_BYTES);
 }
 
@@ -701,6 +703,7 @@ static void an_artist_leads_to_their_albums(void)
 }
 
 static void play_first_album_track(void);
+static void open_setting(int index);
 static void choose_orientation(Orientation orientation);
 static void portrait_down(int times);
 static void chord_tap(Key volume);
@@ -1154,6 +1157,39 @@ static void a_list_rests_without_redrawing_while_the_music_is_paused(void)
     fake_hal_set_battery((HalBattery){.known = true, .percent = 41, .millivolts = 4000});
     wait_ms(FRAME_PACER_IDLE_MS);
     CHECK_EQUAL(frames + 1, app_frame_stats()->recorded);
+}
+
+static void check_screen_rests(const char *title)
+{
+    CHECK(title_is(title));
+    presents_once_the_screen_rests();
+    uint32_t frames = app_frame_stats()->recorded;
+    for (int second = 0; second < 5; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(frames, app_frame_stats()->recorded);
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 41, .millivolts = 4000});
+    wait_ms(FRAME_PACER_IDLE_MS);
+    CHECK_EQUAL(frames + 1, app_frame_stats()->recorded);
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 80, .millivolts = 4000});
+}
+
+static void quick_settings_choices_and_equalizers_rest_without_redrawing(void)
+{
+    static const int SETTINGS_ROWS[] = {SETTINGS_REPEAT_INDEX, SETTINGS_EQUALIZER_INDEX,
+                                        SETTINGS_CUSTOM_EQ_INDEX, SETTINGS_CUSTOM_EQ_INDEX + 1};
+    static const char *const TITLES[] = {"Repeat", "Equalizer", "Custom EQ", "Parametric EQ"};
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_PLAY);
+    tap(KEY_MENU);
+    check_screen_rests("Quick Settings");
+    for (int row = 0; row < 4; row++) {
+        start_app_with_library();
+        open_setting(SETTINGS_ROWS[row]);
+        check_screen_rests(TITLES[row]);
+    }
 }
 
 static void paused_now_playing_rests_until_its_content_changes(void)
@@ -1745,6 +1781,56 @@ static bool saved_settings(Settings *settings)
     uint32_t size = 0;
     const uint8_t *bytes = fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size);
     return bytes != NULL && settings_decode(bytes, size, settings);
+}
+
+static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_VOLUME_UP);
+    tap(KEY_VOLUME_UP);
+    hold_back();
+    move_down(HOME_SETTINGS_INDEX + 2);
+    tap(KEY_PLAY);
+    move_down(group);
+    tap(KEY_PLAY);
+    move_up(rows_from_the_end);
+    tap(KEY_PLAY);
+    if (title_is("Genre view")) {
+        move_down(1);
+        tap(KEY_PLAY);
+    }
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK_EQUAL(fake_hal_audio_volume(), saved.volume);
+    CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 2, saved.volume);
+    return saved;
+}
+
+static void fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now(void)
+{
+    CHECK(saved_after_raising_the_volume(0, 1).fine_volume);
+    CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, 3).genre_view_artists);
+    CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, 2).manual_scan);
+}
+
+static void turning_fine_volume_off_rounds_to_a_whole_level(void)
+{
+    start_app_with_library();
+    open_setting(SETTINGS_FINE_VOLUME_INDEX);
+    restart_app();
+    play_first_album_track();
+    int volume = fake_hal_audio_volume();
+    tap(KEY_VOLUME_UP);
+    CHECK(fake_hal_volume_half());
+    hold_back();
+    open_setting(SETTINGS_FINE_VOLUME_INDEX);
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK(!saved.fine_volume);
+    CHECK_EQUAL(volume, saved.volume);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
 }
 
 static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
@@ -11186,6 +11272,7 @@ int main(void)
         TEST_CASE(a_notice_turns_the_display_on),
         TEST_CASE(waking_keeps_the_screen_on_for_a_full_timeout),
         TEST_CASE(a_step_writes_one_full_frame_and_presents_it),
+        TEST_CASE(quick_settings_choices_and_equalizers_rest_without_redrawing),
         TEST_CASE(paused_now_playing_rests_until_its_content_changes),
         TEST_CASE(a_list_does_not_redraw_when_only_the_playback_second_changes),
         TEST_CASE(a_list_rests_without_redrawing_while_the_music_is_paused),
@@ -11283,6 +11370,8 @@ int main(void)
         TEST_CASE(home_art_moves_on_and_skips_albums_without_a_cover),
         TEST_CASE(home_art_keeps_the_playing_album),
         TEST_CASE(settings_choose_shuffle_and_repeat),
+        TEST_CASE(fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now),
+        TEST_CASE(turning_fine_volume_off_rounds_to_a_whole_level),
         TEST_CASE(genre_view_artists_is_saved_and_browses_through_a_compilation),
         TEST_CASE(transitions_toggle_inline_and_show_length_only_when_enabled),
         TEST_CASE(normalization_choices_apply_and_survive_restart),

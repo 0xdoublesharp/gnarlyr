@@ -108,9 +108,8 @@ static bool podium_switch(UpdateCheck check)
     return BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO && check == UPDATE_OTHER;
 }
 
-static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, bool both_required)
+static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, bool both)
 {
-    bool both = both_required || both_slots_requested();
     TrialInstall job = {
         {volume, *storage}, update, usb_session_buffer(), (UpdateProgress){report, NULL}};
     bool installed = trial_module_install(&job, both);
@@ -120,14 +119,15 @@ static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, 
     return installed;
 }
 
-static void install(const UpdateFile *update, const UpdateStorage *storage, UpdateCheck check)
+static void install(const UpdateFile *update, const UpdateStorage *storage, UpdateCheck check,
+                    bool both)
 {
     bool stock = check == UPDATE_STOCK;
     install_title = stock ? STR_UPDATE_INSTALLING_STOCK : STR_UPDATE_INSTALLING;
     last_percent = 0;
     show_percent(0);
     shared->flash_rewritten = true;
-    bool installed = write_slots(update, storage, stock || podium_switch(check));
+    bool installed = write_slots(update, storage, both || stock || podium_switch(check));
     if (updater_should_remove_file(check, installed)) {
         remove_update_file();
     }
@@ -176,10 +176,14 @@ void update_after_usb(UsbShared *state)
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
     app_show_notice(i18n_text(STR_UPDATE), text);
-    UpdateCheck check = updater_check(&update, &storage);
+    bool both = both_slots_requested();
+    UpdateCheck check = updater_check(&update, &storage, both);
     if (check == UPDATE_VALID || check == UPDATE_STOCK || podium_switch(check)) {
-        install(&update, &storage, check);
+        install(&update, &storage, check, both);
         return;
+    }
+    if (both && check == UPDATE_ALREADY_INSTALLED) {
+        fat_delete(volume, UPDATE_BOTH_SLOTS_PATH);
     }
     if (updater_should_remove_file(check, false)) {
         remove_update_file();

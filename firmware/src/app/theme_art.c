@@ -207,6 +207,9 @@ static bool draw_asset(const ArtJob *job, Canvas *canvas, Rect clip, Point origi
     const ThemeArtDesc *asset = job->asset;
     int width = asset->width;
     int height = asset->height;
+    if (clip.width <= 0) {
+        return true;
+    }
     int row = (clip.y - origin.y) % height;
     int first_from = (clip.x - origin.x) % width;
     bool tiled = first_from + clip.width > width;
@@ -259,6 +262,10 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
     if (index < 0) {
         return false;
     }
+    Rect clip = rect_intersection(canvas->clip, request.area);
+    if (rect_is_empty(clip)) {
+        return true;
+    }
     ThemeArtDesc *asset = request.slot < THEME_ART_ICON ? &runtime->art.desc : &local;
     if (!describe(runtime, index, asset)) {
         return fail_art(runtime);
@@ -271,10 +278,7 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
         }
         request.area.width = asset->width;
         request.area.height = asset->height;
-    }
-    Rect clip = rect_intersection(canvas->clip, request.area);
-    if (rect_is_empty(clip)) {
-        return true;
+        clip = rect_intersection(clip, request.area);
     }
     ArtJob job = {runtime, asset, &palette, &window};
     Point origin = placed ? (Point){request.area.x, request.area.y} : (Point){0, 0};

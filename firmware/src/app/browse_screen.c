@@ -274,39 +274,31 @@ static ScreenAction toggle_favorite(void *context, int index)
     return screen_action_none();
 }
 
-static StringId up_next_message(PlayerUpNextResult result, bool next)
+StringId browse_up_next_message(PlayerUpNextResult result, bool next)
 {
-    switch (result) {
-    case PLAYER_UP_NEXT_ADDED:
-        return next ? STR_PLAYING_NEXT : STR_ADDED_TO_UP_NEXT;
-    case PLAYER_UP_NEXT_STARTED:
-        return STR_PLAYING;
-    case PLAYER_UP_NEXT_FULL:
-        return STR_UP_NEXT_FULL;
-    case PLAYER_UP_NEXT_SAVE_FAILED:
-        return STR_QUEUE_SAVE_FAILED;
-    case PLAYER_UP_NEXT_CHANGED:
-        return STR_QUEUE_CHANGED;
-    case PLAYER_UP_NEXT_TAPE:
-        return STR_TAPE_QUEUE_LOCKED;
-    case PLAYER_UP_NEXT_DISC:
-        return STR_DISC_QUEUE_LOCKED;
-    case PLAYER_UP_NEXT_WORKING:
-        return STR_PREPARING_STORAGE;
-    case PLAYER_UP_NEXT_FAILED:
-        break;
-    }
-    return STR_SONG_FAILED;
+    static const uint16_t MESSAGES[] = {
+        [PLAYER_UP_NEXT_ADDED] = STR_ADDED_TO_UP_NEXT,
+        [PLAYER_UP_NEXT_STARTED] = STR_PLAYING,
+        [PLAYER_UP_NEXT_FULL] = STR_UP_NEXT_FULL,
+        [PLAYER_UP_NEXT_SAVE_FAILED] = STR_QUEUE_SAVE_FAILED,
+        [PLAYER_UP_NEXT_CHANGED] = STR_QUEUE_CHANGED,
+        [PLAYER_UP_NEXT_TAPE] = STR_TAPE_QUEUE_LOCKED,
+        [PLAYER_UP_NEXT_DISC] = STR_DISC_QUEUE_LOCKED,
+        [PLAYER_UP_NEXT_FAILED] = STR_SONG_FAILED,
+        [PLAYER_UP_NEXT_WORKING] = STR_PREPARING_STORAGE,
+    };
+    return next && result == PLAYER_UP_NEXT_ADDED ? STR_PLAYING_NEXT : (StringId)MESSAGES[result];
 }
 
-static ScreenAction queue_song(BrowsePool *pool, bool next)
+__attribute__((noinline)) static ScreenAction queue_song(BrowsePool *pool, bool next)
 {
     SongActions *actions = &pool->song_actions;
     Player *player = pool->config.player;
     PlayerUpNextResult result = next ? player_play_next(player, actions->track)
                                      : player_add_to_up_next(player, actions->track);
     if (pool->config.toast != NULL) {
-        toast_show(pool->config.toast, i18n_text(up_next_message(result, next)), actions->now_ms);
+        toast_show(pool->config.toast, i18n_text(browse_up_next_message(result, next)),
+                   actions->now_ms);
     }
     return screen_action_pop();
 }
@@ -488,6 +480,7 @@ Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query)
         .handle_key = handle_key,
         .update = update,
         .draw = draw,
+        .rests = true,
         .keys = BOARD_INPUT_HAS_WHEEL && pool->config.options != NULL ? SCREEN_KEYS_ALL
                                                                       : SCREEN_KEYS_SHARED,
     };

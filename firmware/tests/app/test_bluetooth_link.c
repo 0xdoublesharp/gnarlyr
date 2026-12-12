@@ -446,10 +446,10 @@ static void bluetooth_preference_routes_and_falls_back_without_pausing(void)
         play();
         step(START_MS + 100);
         CHECK(fake_hal_bluetooth()->streaming);
-        uint8_t wired_volume = player.volume;
+        uint8_t wired_volume = player_volume(&player, PLAYER_OUTPUT_WIRED);
         uint8_t bluetooth_volume = player.bluetooth_volume;
         player_change_volume(&player, 1);
-        CHECK_EQUAL(wired_volume, player.volume);
+        CHECK_EQUAL(wired_volume, player_volume(&player, PLAYER_OUTPUT_WIRED));
         CHECK_EQUAL(bluetooth_volume + 1, player.bluetooth_volume);
         ready();
         step(START_MS + 200);

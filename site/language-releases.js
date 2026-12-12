@@ -1,8 +1,6 @@
 (() => {
   "use strict";
   const builtIn = /^(en|de|es|fr|ja|pt|zh|qps)$/i;
-  const supported = /^v1\.0\.[012]$/;
-  const alpha = /^v1\.1\.0-alpha(?:\.\d+)?$/;
   const revisionTag = /^languages-(v[0-9a-zA-Z.-]+)-r([1-9]\d{0,7})$/;
 
   function packsFor(tag, releases, base) {
@@ -72,6 +70,13 @@
   let chosen = "";
   let feed = [];
 
+  // Every 1.0.x build was ECHO-only and shares one template. Later builds use the current one.
+  function templateFor(tag) {
+    const version = api.parseVersionTag(tag);
+    if (!version) return "unavailable";
+    return version.majorRaw === "1" && version.minorRaw === "0" ? "stable" : "preview";
+  }
+
   function show() {
     const tag = firmware.value;
     tools.dataset.firmware = tag;
@@ -80,7 +85,7 @@
     const template = option.dataset.template;
     const release = feed.find(item => item.tag_name === tag);
     const available = disabled ? new Map() : packsFor(tag, feed, base);
-    if (!release && (supported.test(tag) || (local && disabled))) {
+    if (!release && (template === "stable" || tag === stable.tag || (local && disabled))) {
       for (const code of names.keys()) {
         const url = base + "/download/" + tag + "/" + code + ".pack";
         available.set(code.toLowerCase(), { code, url, revision: 1 });
@@ -163,18 +168,19 @@
       if (Object.keys(api.config.targets).some(id => api.matchTargetAssets(id, item.assets))) tags.add(tag);
     }
     const upcoming = preview?.tag ?? (echo.upcoming && "v" + echo.upcoming.targetVersion);
-    if (upcoming && (preview || ![...tags].some(tag => alpha.test(tag)))) tags.add(upcoming);
+    if (upcoming && (preview || ![...tags].some(tag => api.compareSemver(tag, upcoming) >= 0))) tags.add(upcoming);
     const sorted = [...tags].sort((a,b) => api.compareSemver(b,a));
-    const target = currentPlayer && currentPlayer !== "echo" ? sorted.find(tag => alpha.test(tag)) :
-      sorted.find(tag => api.parseVersionTag(tag)?.channel === "stable");
+    const later = currentPlayer && currentPlayer !== "echo" ?
+      sorted.filter(tag => templateFor(tag) === "preview") : sorted;
+    const target = later.find(tag => api.parseVersionTag(tag)?.channel === "stable") ?? later[0];
     const preferred = chosen || requested || target || stable.tag;
     firmware.replaceChildren(...sorted.map(tag => {
       const pending = (tag === stable.tag && stable.previewOnly) ||
         (tag === upcoming && (preview?.previewOnly || !feed.some(item => item.tag_name === tag) && !preview));
-      const name = tag + (supported.test(tag) ? " · ECHO" : "") + (pending ? " · Preview" : "");
+      const name = tag + (templateFor(tag) === "stable" ? " · ECHO" : "") + (pending ? " · Preview" : "");
       const option = new Option(name,tag);
       option.dataset.pending = String(Boolean(pending));
-      option.dataset.template = supported.test(tag) ? "stable" : alpha.test(tag) ? "preview" : "unavailable";
+      option.dataset.template = templateFor(tag);
       return option;
     }));
     const oldTemplate = tools.dataset.firmware;

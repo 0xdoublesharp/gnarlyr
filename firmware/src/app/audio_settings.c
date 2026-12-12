@@ -30,7 +30,7 @@ static void follow_gain(Settings *levels, int change_db)
 static bool apply_gain(Player *player, const Settings *previous, const Settings *next,
                        int change_db)
 {
-    bool half = player->volume_half;
+    bool half = (player->wired_steps & 1) != 0;
     if (change_db > 0) {
         set_volumes(player, next, half);
     }
@@ -62,7 +62,7 @@ AudioSettingsResult audio_settings_set_gain(SettingsStore *store, Player *player
     if (!apply_gain(player, &previous, &next, change_db)) {
         return restore(store, &previous);
     }
-    return player->volume == previous.volume || !player->has_track || player_save(player)
+    return player->wired_steps / 2 == previous.volume || !player->has_track || player_save(player)
                ? AUDIO_SETTINGS_SAVED
                : AUDIO_SETTINGS_NOT_SAVED;
 }

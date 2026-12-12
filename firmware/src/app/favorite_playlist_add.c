@@ -139,13 +139,26 @@ static bool open_playlist(HalFile *file, const char *playlist)
     return hal_file_open(file, playlist) || (create(playlist) && hal_file_open(file, playlist));
 }
 
+static bool listed(const LibraryExtraPlaylist *extra, uint16_t track)
+{
+    for (uint16_t index = 0; index < extra->count; index++) {
+        if (extra->tracks[index] == track) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void remember(const Library *library, uint16_t track)
 {
-    uint16_t first = 0;
-    if (!favorite_playlist_list(library, track, &first)) {
+    LibraryExtraPlaylist *extra = &favorite_playlist_index.extra;
+    uint16_t first = favorite_playlist_index.indexed;
+    if (library->extra != extra || listed(extra, track)) {
         return;
     }
-    const LibraryExtraPlaylist *extra = library->extra;
+    if (extra->count < LIBRARY_EXTRA_CAPACITY) {
+        extra->tracks[extra->count++] = track;
+    }
     FavoritePlaylistAdded added = {.fingerprint = library_fingerprint(library),
                                    .count = (uint16_t)(extra->count - first)};
     for (uint16_t index = 0; index < added.count; index++) {

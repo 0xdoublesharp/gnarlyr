@@ -23,6 +23,7 @@ typedef struct QuickSettingsScreen {
     uint8_t values_row;
     uint16_t values_title;
     uint8_t previewed;
+    uint16_t link_text;
 } QuickSettingsScreen;
 
 Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConfig config);

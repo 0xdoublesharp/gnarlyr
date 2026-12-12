@@ -207,10 +207,10 @@ void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms)
     keep_selection_visible(view);
 }
 
-CORE_SEAM void list_view_start_scroll(ListView *view, int direction, uint32_t now_ms)
+CORE_SEAM void list_view_start_scroll(ListView *view, int direction, bool wrap, uint32_t now_ms)
 {
     view->scroll_started_ms = now_ms;
-    list_view_move(view, direction, true, now_ms);
+    list_view_move(view, direction, wrap, now_ms);
 }
 
 static int section_at(const ListView *view, int index)
@@ -311,11 +311,6 @@ void list_view_select(ListView *view, int index, uint32_t now_ms)
     view->selected = focusable(view, target, 1, false);
     view->selection_changed_ms = now_ms;
     keep_selection_visible(view);
-}
-
-void list_view_fit(ListView *view)
-{
-    list_view_fit_rows(view, list_view_rows_in(view, theme_content_area(view->theme).height));
 }
 
 void list_view_fit_rows(ListView *view, int rows)

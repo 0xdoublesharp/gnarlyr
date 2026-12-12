@@ -46,18 +46,30 @@ static uint32_t tx_space(const UsbPort *port, uint32_t endpoint)
     return queue_has_room ? status & TX_SPACE_MASK : 0;
 }
 
-static bool wait_for_space(const UsbPort *port, uint32_t endpoint, uint32_t words)
+static __attribute__((noinline)) bool service_control_wait(UsbPort *port)
+{
+    if (port->audio != NULL && port->audio->alt != 0) {
+        if ((read_register(GINTSTS) & GINT_USB_RESET) != 0) {
+            return false;
+        }
+        usb_poll_audio(port);
+    }
+    return !port->setup_pending;
+}
+
+static bool wait_for_space(UsbPort *port, uint32_t endpoint, uint32_t words)
 {
     uint32_t start = hal_clock_milliseconds();
     while (tx_space(port, endpoint) < words) {
-        if (hal_clock_milliseconds() - start > SPACE_TIMEOUT_MS) {
+        if (hal_clock_milliseconds() - start > SPACE_TIMEOUT_MS ||
+            (endpoint == 0 && !service_control_wait(port))) {
             return false;
         }
     }
     return true;
 }
 
-static bool send_control_packet(const UsbPort *port, const uint8_t *bytes, uint32_t length)
+static bool send_control_packet(UsbPort *port, const uint8_t *bytes, uint32_t length)
 {
     uint32_t words = (length + 3) / 4;
     if (!port->link.dedicated_fifos && !wait_for_space(port, 0, words)) {
@@ -75,13 +87,24 @@ static bool send_control_packet(const UsbPort *port, const uint8_t *bytes, uint3
     return true;
 }
 
-static bool send_control(const UsbPort *port, UsbReply reply, uint32_t requested)
+static bool wait_control_packet(UsbPort *port)
+{
+    uint32_t start = hal_clock_milliseconds();
+    while ((read_register(in_control(0)) & EP_ENABLE) != 0) {
+        if (deadline_elapsed(hal_clock_milliseconds(), start, SPACE_TIMEOUT_MS) ||
+            !service_control_wait(port)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool send_control(UsbPort *port, UsbReply reply, uint32_t requested)
 {
     uint32_t left = reply.length;
     const uint8_t *bytes = reply.data;
     while (left > USB_PACKET_SIZE || (left == USB_PACKET_SIZE && reply.length < requested)) {
-        if (!send_control_packet(port, bytes, USB_PACKET_SIZE) ||
-            !wait_clear(in_control(0), EP_ENABLE, SPACE_TIMEOUT_MS)) {
+        if (!send_control_packet(port, bytes, USB_PACKET_SIZE) || !wait_control_packet(port)) {
             return false;
         }
         bytes += USB_PACKET_SIZE;
@@ -604,7 +627,7 @@ static void handle_in_endpoints(UsbPort *port)
     }
 }
 
-static bool send_bulk(const UsbPort *port, const uint32_t *words, uint32_t length)
+static bool send_bulk(UsbPort *port, const uint32_t *words, uint32_t length)
 {
     uint32_t packet = port->bulk_packet;
     uint32_t packets = length == 0 ? 1 : (length + packet - 1) / packet;

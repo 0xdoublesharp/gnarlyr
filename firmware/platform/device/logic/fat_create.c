@@ -51,9 +51,9 @@ static uint32_t entries_per_fat_sector(const FatVolume *volume)
 static uint32_t entry_at(const FatVolume *volume, const uint8_t *sector, uint32_t within)
 {
     if (volume->type == FAT_TYPE_16) {
-        return fat_le16(sector + within * 2);
+        return bytes_le16(sector + within * 2);
     }
-    return fat_le32(sector + within * 4) & FAT32_ENTRY_MASK;
+    return bytes_le32(sector + within * 4) & FAT32_ENTRY_MASK;
 }
 
 static bool read_fat_sectors(FatVolume *volume, uint32_t sector_index)
@@ -101,12 +101,6 @@ static FatReserveResult find_free_run(FatVolume *volume, uint32_t needed, uint32
     return scan_free_run(volume, needed, FIRST_CLUSTER, overlap < end ? overlap : end, first);
 }
 
-typedef struct SlotSearch {
-    uint32_t slot;
-    uint32_t existing_entries;
-    bool needs_grow;
-} SlotSearch;
-
 typedef struct FragChain {
     uint32_t first;
     uint32_t prev;
@@ -129,7 +123,7 @@ static void set_entry(const FatVolume *volume, uint8_t *sector, uint32_t within,
         bytes_put_le16(sector + within * 2, value);
         return;
     }
-    uint32_t kept = fat_le32(sector + within * 4) & ~FAT32_ENTRY_MASK;
+    uint32_t kept = bytes_le32(sector + within * 4) & ~FAT32_ENTRY_MASK;
     bytes_put_le32(sector + within * 4, kept | value);
 }
 
@@ -434,33 +428,6 @@ static uint32_t long_entry_count(const FatNewEntry *entry, const ShortName *name
     return ((uint32_t)entry->length + CHARACTERS_PER_LONG_ENTRY - 1) / CHARACTERS_PER_LONG_ENTRY;
 }
 
-static FatReserveResult find_free_entries(FatVolume *volume, FatFile *parent, uint32_t needed,
-                                          SlotSearch *out)
-{
-    uint32_t run = 0;
-    for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
-        const uint8_t *entry = fat_read_entry(volume, parent, index);
-        if (entry == NULL) {
-            uint32_t per_cluster = (1u << volume->cluster_shift) * ENTRIES_PER_SECTOR;
-            if (parent->first_cluster < FIRST_CLUSTER) {
-                return FAT_RESERVE_NO_SPACE;
-            }
-            if (index == 0 || index % per_cluster != 0 ||
-                per_cluster > MAXIMUM_DIRECTORY_ENTRIES - index) {
-                return FAT_RESERVE_FAILED;
-            }
-            *out = (SlotSearch){.slot = index - run, .existing_entries = index, .needs_grow = true};
-            return FAT_RESERVE_CREATED;
-        }
-        run = entry[0] == ENTRY_END || entry[0] == ENTRY_DELETED ? run + 1 : 0;
-        if (run == needed) {
-            *out = (SlotSearch){.slot = index + 1 - needed, .needs_grow = false};
-            return FAT_RESERVE_CREATED;
-        }
-    }
-    return FAT_RESERVE_FAILED;
-}
-
 static uint8_t short_name_checksum(const uint8_t *name)
 {
     uint8_t sum = 0;
@@ -694,14 +661,14 @@ FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatN
                                   FatCreatedEntry *created)
 {
     ShortName name;
-    SlotSearch slot = {.slot = 0};
+    FatSlotSearch slot = {.slot = 0};
     uint32_t first = 0;
     uint32_t clusters = fat_new_cluster_count(volume, entry);
     uint32_t entry_count = 0;
     FatReserveResult result = choose_short_name(volume, parent, entry, &name);
     if (result == FAT_RESERVE_CREATED) {
         entry_count = long_entry_count(entry, &name) + 1;
-        result = find_free_entries(volume, parent, entry_count, &slot);
+        result = fat_find_free_entries(volume, parent, entry_count, &slot);
     }
     if (result == FAT_RESERVE_CREATED && slot.needs_grow) {
         result = has_free_clusters(volume, clusters + 1);

@@ -590,13 +590,13 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(echoRel.preview.tag, 'v1.1.0-alpha.1');
   assert.equal(echoRel.preview.channel, 'alpha');
   assert.equal(echoRel.preview.assetName, 'GNRECHO.IMG');
-  assert.equal(echoHeading.textContent, `${brandName} v1.0.1`);
+  assert.equal(echoHeading.textContent, brandName);
   assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/v1.0.1/ECHOECHO.img`);
   assert.equal(echoPreviewBox.hidden, false);
-  assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'v1.1.0-alpha.1 Preview');
-  assert.match(echoPreviewBox.collectText(), /Preview build: GNRECHO\.IMG\. Check it against SHA256SUMS before copying/);
-  assert.match(echoBadges.collectText(), /v1\.0\.1 Stable/);
-  assert.match(echoBadges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
+  assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'v1.1.0-alpha.1');
+  assert.match(echoPreviewBox.collectText(), /Use GNRECHO\.IMG\. Check it against SHA256SUMS before copying/);
+  assert.match(echoBadges.collectText(), /v1\.0\.1/);
+  assert.match(echoBadges.collectText(), /v1\.1\.0-alpha\.1/);
 
   // Eligibility is per board, even when one release contains every image.
   const mini512Rel = window[releasesApiName].get('echo-mini-512');
@@ -605,7 +605,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(mini512Rel.primary.assetName, mini512Image);
   assert.equal(mini512Rel.primary.stockInstallAssetName, mini512StockImage);
   assert.equal(mini512Rel.preview, null);
-  assert.match(mini512Badges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
+  assert.match(mini512Badges.collectText(), /v1\.1\.0-alpha\.1/);
   assert.ok(mini512Box.collectText().includes(`First install (${mini512StockImage})`));
 
   const mini8gbRel = window[releasesApiName].get('echo-mini-8gb');
@@ -623,11 +623,11 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(neoRel.primary.stockInstallAssetName, null);
   assert.equal(neoRel.firstInstall.primary, null);
   assert.equal(neoRel.primary.checksumUrl, `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS`);
-  assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
+  assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1/);
   assert.ok(!neoBox.collectText().includes(neoStockImage));
   assert.match(neoBox.collectText(), /only updates a DAP Neo already running/);
   assert.ok(neoBox.collectText().includes(`Download ${neoImage}`));
-  assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1 Preview');
+  assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1');
 });
 
 test('pinned releases and cached assets cannot offer an emulator image or unverified stock alias', () => {
@@ -876,7 +876,7 @@ test('ECHO hydrate card updates link, checksum visibility, button label, copy, u
     ],
   });
 
-  assert.equal(heading.textContent, `${brandName} v1.1.0`);
+  assert.equal(heading.textContent, brandName);
   assert.equal(downloadLink.getAttribute('href'), `${repoReleases}/download/v1.1.0/GNRECHO.IMG`);
   assert.match(downloadLink.collectText(), /GNRECHO\.IMG/);
   assert.match(downloadLink.collectText(), /update only/i);
@@ -1926,6 +1926,55 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   assert.equal(winB[releasesApiName].get('echo').firstInstall.primary, null);
 });
 
+test('a release list with a missing part is shown but not kept for the next page', async () => {
+  const entry = (tag, ...names) => ({
+    tag_name: tag, prerelease: false, draft: false, html_url: `${repoReleases}/tag/${tag}`,
+    assets: names.map((name) => ({ name, browser_download_url: `${repoReleases}/download/${tag}/${name}` })),
+  });
+  const ok = (value) => ({ ok: true, json: async () => value });
+  const visit = async (later) => {
+    const session = new Map();
+    const { window } = bootSite({ href: `${siteOrigin}/install.html`, session, buildDom() {} });
+    await window[releasesApiName].refresh({
+      force: true,
+      apiUrl: `https://api.github.com/repos/0x${maker}/${brand}/releases?per_page=1`,
+      fetch: async (url) => (/page=[23]|\/tags\//.test(url) ? later(url) : ok([entry('v1.0.0', 'ECHOECHO.img')])),
+    });
+    assert.equal(window[releasesApiName].get('echo').primary.tag, 'v1.0.0');
+    return session.size;
+  };
+  const isTag = (url) => url.includes('/tags/');
+  const gone = { ok: false, status: 404 };
+  const limited = { ok: false, status: 403 };
+  const offline = () => { throw new Error('offline'); };
+  assert.equal(await visit((url) => (isTag(url) ? gone : ok([]))), 1);
+  assert.equal(await visit((url) => (isTag(url) ? gone : limited)), 0);
+  assert.equal(await visit((url) => (isTag(url) ? gone : offline())), 0);
+  assert.equal(await visit((url) => (isTag(url) ? gone : ok({ message: 'busy' }))), 0);
+});
+
+test('a pinned release that could not be checked is looked up again on the next page', async () => {
+  const visit = async (answer) => {
+    const session = new Map();
+    const { window } = bootSite({ href: `${siteOrigin}/install.html`, session, buildDom() {} });
+    let asked = 0;
+    await window[releasesApiName].refresh({
+      force: true,
+      apiUrl: `https://api.github.com/repos/0x${maker}/${brand}/releases?per_page=100`,
+      fetch: async (url) => {
+        if (!url.includes('/tags/')) return { ok: true, json: async () => [] };
+        asked++;
+        return answer();
+      },
+    });
+    assert.ok(asked > 0);
+    return session.size;
+  };
+  assert.equal(await visit(() => ({ ok: false, status: 404 })), 1);
+  assert.equal(await visit(() => ({ ok: false, status: 503 })), 0);
+  assert.equal(await visit(() => { throw new Error('offline'); }), 0);
+});
+
 test('the header player menu persists selection, refreshes release labels, and switches player-scoped routes', async () => {
   const { window, document, storage, dispatched, navigations } = bootSite({
     href: `${siteOrigin}/echo/comparison.html?compare=all&weight=audio#codecs`,
@@ -1942,7 +1991,7 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(header.children[1], menu);
   assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player: Snowsky ECHO');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'ECHO');
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 · Early Preview');
   await window[releasesApiName].refresh({
     releases: [
       {
@@ -1957,7 +2006,7 @@ test('the header player menu persists selection, refreshes release labels, and s
       },
     ],
   });
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.2 Stable · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.2 · Early Preview');
   const options = menu.querySelectorAll('[data-player-choice]');
   assert.equal(options[0].getAttribute('aria-pressed'), 'true');
   const selectionEvents = dispatched.length;
@@ -1967,7 +2016,7 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(window[playerApiName].get(), 'fosi-neo');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'DAP Neo');
   assert.equal(options[2].getAttribute('aria-pressed'), 'true');
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1 Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1');
   assert.equal(storage.get(playerStorageKey), 'fosi-neo');
   assert.equal(storage.get(targetStorageKey), 'fosi-neo');
   // Leaving the route must not let page scripts react first and rewrite the current history entry.
@@ -2063,7 +2112,7 @@ test('the first 1.1.0 alpha release replaces upcoming placeholders without offer
     assert.doesNotMatch(box.collectText(), /Early Preview/);
   }
   assert.equal(preview.hidden, false);
-  assert.equal(preview.querySelector('.release-badge').textContent, 'v1.1.0-alpha Preview');
+  assert.equal(preview.querySelector('.release-badge').textContent, 'v1.1.0-alpha');
 });
 
 test('only English funnel pages get the global player bar', () => {

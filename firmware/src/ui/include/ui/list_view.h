@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/deadline.h"
 #include "gfx/canvas.h"
 #include "ui/icons.h"
 #include "ui/theme.h"
@@ -76,11 +77,19 @@ typedef struct ListView {
 
 void list_view_init(ListView *view, const ListModel *model, const Theme *theme, uint32_t now_ms);
 void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms);
-void list_view_start_scroll(ListView *view, int direction, uint32_t now_ms);
+static inline bool list_view_section_ended(ListView *view, uint32_t now_ms)
+{
+    if (view->section_shown_until_ms == 0 ||
+        !deadline_reached(now_ms, view->section_shown_until_ms)) {
+        return false;
+    }
+    view->section_shown_until_ms = 0;
+    return true;
+}
+void list_view_start_scroll(ListView *view, int direction, bool wrap, uint32_t now_ms);
 void list_view_keep_scrolling(ListView *view, int direction, uint32_t now_ms);
 int list_section_of_key(const char *key);
 const char *list_section_label(int section);
-void list_view_fit(ListView *view);
 void list_view_fit_rows(ListView *view, int rows);
 void list_view_restart_marquee(ListView *view, uint32_t now_ms);
 void list_view_select(ListView *view, int index, uint32_t now_ms);
@@ -99,3 +108,8 @@ void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect ar
                         uint32_t now_ms);
 void list_view_draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, int hidden);
 int list_view_rows_in(const ListView *view, int height);
+
+static inline void list_view_fit(ListView *view)
+{
+    list_view_fit_rows(view, list_view_rows_in(view, theme_content_area(view->theme).height));
+}

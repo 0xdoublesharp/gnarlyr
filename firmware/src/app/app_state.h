@@ -209,7 +209,6 @@ void app_update_key_repeat_timing(void);
 void app_use_wanted_clock(void);
 void app_light_after_first_frame(void);
 void app_set_display(bool on);
-void app_set_start_volume(PlayerOutput output, uint8_t volume);
 void app_lower_start_volume(PlayerOutput output);
 void app_note_listeners(void);
 void app_follow_listeners(void);

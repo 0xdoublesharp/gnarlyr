@@ -25,6 +25,8 @@ MEBIBYTE = 1024 * 1024
 WRITE_CHUNK_BYTES = MEBIBYTE
 SCAN_MAGIC = b"DSS2"
 SCAN_RECORD = struct.Struct("<4sIII16sIIIII")
+SCAN_ORDER = struct.Struct("<I")
+FOLDER_ORDER_REVISION = 1
 SCAN_PRINT_BYTES = 16
 SCAN_VERSION_BYTES = 16
 SCAN_INTERNAL_KNOWN = 1
@@ -77,7 +79,7 @@ class CardFile:
 LIBRARY_FILE = CardFile("library.db", 4 * MEBIBYTE, library_index.HEADER_SIZE)
 MAX_LIBRARY_BYTES = 128 * MEBIBYTE
 COVERS_FILE = CardFile("covers.bin", 80 * MEBIBYTE, cover_export.HEADER.size)
-SCAN_FILE = CardFile("scan.bin", 4096, SCAN_RECORD.size)
+SCAN_FILE = CardFile("scan.bin", 4096, SCAN_RECORD.size + SCAN_ORDER.size)
 
 
 @dataclass(frozen=True)
@@ -256,13 +258,14 @@ def card_fingerprint(card, volume):
     return music_fingerprint(host_lister(volume), str(card))
 
 
-def scan_record(snapshot, version):
+def scan_record(snapshot, version, *, folder_order=FOLDER_ORDER_REVISION):
     card = snapshot.card
     internal = snapshot.internal
     tail = ((0, 0, 0, SCAN_INTERNAL_UNKNOWN, 0) if internal is None else
             (internal.first, internal.second, internal.entries, SCAN_INTERNAL_KNOWN,
              snapshot.generation))
-    return SCAN_RECORD.pack(SCAN_MAGIC, card.first, card.second, card.entries, version, *tail)
+    return (SCAN_RECORD.pack(SCAN_MAGIC, card.first, card.second, card.entries, version, *tail) +
+            SCAN_ORDER.pack(folder_order))
 
 
 def stored_snapshot(data):
@@ -790,7 +793,7 @@ def build_library(card, internal=None):
     print(f"{plural(len(model.tracks), 'track')}, {plural(len(model.albums), 'album')}, "
           f"{plural(len(model.playlists), 'playlist')}")
     for failure in failures:
-        print(f"  skipped (tags unreadable) {failure}")
+        print(f"  skipped {failure}")
     for playlist in model.playlists:
         if playlist.unresolved:
             missing = plural(playlist.unresolved, "entry", "entries")
@@ -1013,7 +1016,7 @@ def sync(drives, options):
         clear_scan_guard(scan_path, options)
     if library_data is not None:
         version = stored_version(read_prefix(scan_path, SCAN_RECORD.size))
-        fallback = scan_record(ScanSnapshot(Fingerprint(False, 0, 0, 0)), version)
+        fallback = scan_record(ScanSnapshot(Fingerprint(False, 0, 0, 0)), version, folder_order=0)
         write_or_report(scan_path, fallback, SCAN_FILE, options)
         write_or_report(library_path, library_data, LIBRARY_FILE, options)
     if covers_data is not None:

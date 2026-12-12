@@ -9,6 +9,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -81,6 +82,7 @@ static void show_progress(MusicWalk *state)
 static bool open_dir(void *context, uint32_t level, const char *path)
 {
     MusicWalk *state = context;
+    hal_audio_service();
     hal_system_keep_alive();
     state->folders++;
     show_progress(state);
@@ -100,6 +102,7 @@ static bool open_dir(void *context, uint32_t level, const char *path)
 static bool next_entry(void *context, uint32_t level, FingerprintEntry *entry)
 {
     MusicWalk *state = context;
+    hal_audio_service();
     hal_system_keep_alive();
     if (!hal_dir_next(&state->dirs[level], &state->entry)) {
         return false;
@@ -205,7 +208,9 @@ CORE_SEAM bool music_walk_run(uint32_t files)
     bool check = files == MUSIC_WALK_CHECK;
     MusicRecord current =
         walk_drives(check ? MUSIC_WALK_CHECK : expected_entries(known, &stored, files));
-    bool same = check && known && music_record_same_music(&stored, &current, walk.songs);
+    current.folder_order = MUSIC_FOLDER_ORDER_REVISION;
+    bool same = check && known && stored.folder_order == current.folder_order &&
+                music_record_same_music(&stored, &current, walk.songs);
     bool upgraded = same && music_check_firmware_is_new() && keep_covers_pending();
     if (!check || upgraded ||
         (same && (stored.generation != current.generation ||

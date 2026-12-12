@@ -66,7 +66,7 @@ const HeadphoneProfiles *app_headphone_profiles(void)
 
 void app_restore_wired_volume(void)
 {
-    player_set_wired_steps(&app.player, 2 * app.player.volume + app.player.volume_half);
+    player_set_wired_steps(&app.player, app.player.wired_steps);
 }
 
 CORE_COLD void app_remember_dac(const AppDacSettings *settings)
@@ -78,9 +78,9 @@ CORE_COLD void app_remember_dac(const AppDacSettings *settings)
     int change_db = hal_audio_gain_change_db((HalAudioGain)app.settings.settings.gain,
                                              (HalAudioGain)settings->gain);
     if (change_db != 0) {
-        uint8_t level =
-            headphone_audio_follow_gain(hal_audio_headphones(), app.player.volume, change_db);
-        player_set_wired_steps(&app.player, 2 * level + app.player.volume_half);
+        uint8_t steps = app.player.wired_steps;
+        uint8_t level = headphone_audio_follow_gain(hal_audio_headphones(), steps / 2, change_db);
+        player_set_wired_steps(&app.player, 2 * level + (steps & 1));
         (void)player_save(&app.player);
         app_capture_settings();
     }

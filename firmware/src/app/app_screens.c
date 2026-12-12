@@ -322,6 +322,7 @@ static void build_music(AppScreens *screens, AppScreensContext context)
     screens->music_items[MUSIC_ITEM_COUNT + 1].icon = ICON_PODCAST;
     app_screens_build_menu(&screens->music, STR_MUSIC, screens->music_items, MUSIC_MENU_ITEM_COUNT,
                            context.theme);
+    screens->music.screen.rests = true;
 }
 
 Screen *app_screens_usb_modes(AppScreens *screens, bool prompt)

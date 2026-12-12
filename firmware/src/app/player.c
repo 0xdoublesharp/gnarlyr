@@ -33,6 +33,13 @@ CORE_COLD bool player_disc_continue(Player *player)
     return true;
 }
 
+typedef struct TimedTrack {
+    uint32_t duration_ms;
+    uint16_t track;
+} TimedTrack;
+
+static TimedTrack timed;
+
 static void refresh_gain(Player *player);
 
 static bool track_audio(const Player *player, uint16_t track, TrackAudio *audio)
@@ -312,16 +319,17 @@ void player_init(Player *player, const Library *library)
 {
     *player = (Player){0};
     player_storage_init(&player->storage);
+    timed.track = LIBRARY_NONE;
     player->library = library;
     player->fingerprint = library_fingerprint(library);
     player->queue.library = library;
-    player->volume = PLAYER_DEFAULT_VOLUME;
+    player->wired_steps = 2 * PLAYER_DEFAULT_VOLUME;
     player->bluetooth_volume = PLAYER_DEFAULT_BLUETOOTH_VOLUME;
     player->prevent_clipping = true;
     player->speed = PLAYER_NORMAL_SPEED;
     player->previous_track = LIBRARY_NONE;
     player->jack = hal_audio_jack();
-    hal_audio_set_volume(player->volume);
+    hal_audio_set_volume(PLAYER_DEFAULT_VOLUME);
     hal_audio_set_bluetooth_volume(player->bluetooth_volume);
 }
 
@@ -406,10 +414,14 @@ void player_toggle_pause(Player *player)
     }
 }
 
-static uint32_t track_duration(const Player *player)
+__attribute__((noinline)) static uint32_t track_duration(const Player *player)
 {
     LibraryTrack record;
-    return library_read_track(player->library, player->track, &record) ? record.duration_ms : 0;
+    if (timed.track != player->track &&
+        library_read_track(player->library, player->track, &record)) {
+        timed = (TimedTrack){record.duration_ms, player->track};
+    }
+    return timed.track == player->track ? timed.duration_ms : 0;
 }
 
 void player_jump(Player *player, int32_t delta_ms)
@@ -498,18 +510,31 @@ PlayerOutput player_output(const Player *player)
     return bluetooth ? PLAYER_OUTPUT_BLUETOOTH : PLAYER_OUTPUT_WIRED;
 }
 
+uint8_t player_volume_steps(const Player *player, PlayerOutput output)
+{
+    return output == PLAYER_OUTPUT_BLUETOOTH ? (uint8_t)(2 * player->bluetooth_volume)
+                                             : player->wired_steps;
+}
+
 uint8_t player_volume(const Player *player, PlayerOutput output)
 {
-    return output == PLAYER_OUTPUT_BLUETOOTH ? player->bluetooth_volume : player->volume;
+    return player_volume_steps(player, output) / 2;
+}
+
+void player_append_volume(StringBuilder *text, uint8_t steps)
+{
+    string_builder_append_unsigned(text, steps / 2);
+    if ((steps & 1) != 0) {
+        string_builder_append(text, ".5");
+    }
 }
 
 void player_set_wired_steps(Player *player, int half_steps)
 {
     int ceiling = 2 * headphone_audio_limit(hal_audio_headphones(), HAL_AUDIO_VOLUME_MAX);
     int steps = half_steps < 2 ? 0 : half_steps > ceiling ? ceiling : half_steps;
-    player->volume = (uint8_t)(steps / 2);
-    player->volume_half = (steps & 1) != 0;
-    hal_audio_set_wired_level(player->volume, player->volume_half);
+    player->wired_steps = (uint8_t)steps;
+    hal_audio_set_wired_level((uint8_t)(steps / 2), (steps & 1) != 0);
 }
 
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level)
@@ -525,19 +550,19 @@ void player_set_volume(Player *player, PlayerOutput output, uint8_t level)
 
 void player_change_volume(Player *player, int delta)
 {
-    PlayerOutput output = player_output(player);
-    int level = player_volume(player, output) + delta;
-    level = level < 0 ? 0 : level > HAL_AUDIO_VOLUME_MAX ? HAL_AUDIO_VOLUME_MAX : level;
-    player_set_volume(player, output, (uint8_t)level);
+    player_step_volume(player, delta, false);
 }
 
 void player_step_volume(Player *player, int delta, bool fine)
 {
-    if (!fine || player_output(player) == PLAYER_OUTPUT_BLUETOOTH) {
-        player_change_volume(player, delta);
+    if (player_output(player) == PLAYER_OUTPUT_BLUETOOTH) {
+        int level = player->bluetooth_volume + delta;
+        level = level < 0 ? 0 : level > HAL_AUDIO_VOLUME_MAX ? HAL_AUDIO_VOLUME_MAX : level;
+        player_set_volume(player, PLAYER_OUTPUT_BLUETOOTH, (uint8_t)level);
         return;
     }
-    int steps = 2 * player->volume + player->volume_half + delta;
+    int steps =
+        fine ? player->wired_steps + delta : 2 * ((player->wired_steps + (delta < 0)) / 2 + delta);
     player_set_wired_steps(player, steps == 1 && delta > 0 ? 2 : steps);
 }
 
@@ -827,7 +852,7 @@ SessionState player_session_state(const Player *player, const UpNext *up_next)
     SessionState state = {.resume = {.library_fingerprint = player->fingerprint,
                                      .plan = player->queue.plan,
                                      .repeat = player->repeat,
-                                     .volume = player->volume,
+                                     .volume = player->wired_steps / 2,
                                      .cursor = player->queue.cursor,
                                      .track = player->track,
                                      .position_ms = player->paused_position_ms,
@@ -871,39 +896,33 @@ bool player_save(Player *player)
     return player_store_session(player, &state);
 }
 
-static HalAudioFormat current_format(const Player *player)
-{
-    HalAudioFormat unknown = {.codec = HAL_AUDIO_CODEC_UNKNOWN};
-    if (!player->loaded) {
-        return unknown;
-    }
-    HalAudioStatus status = hal_audio_status();
-    return status.token == player->current_token ? status.format : unknown;
-}
-
 static PlayerStatus status_at(const Player *player, uint32_t position_ms)
 {
-    LibraryTrack record;
-    bool known = player->has_track && library_read_track(player->library, player->track, &record);
-    PlayerOutput output = player_output(player);
-    return (PlayerStatus){
+    uint8_t steps = player_volume_steps(player, player_output(player));
+    PlayerStatus status = {
         .state = player->state,
         .has_track = player->has_track,
         .track = player->track,
         .position_ms = position_ms,
-        .duration_ms = known ? record.duration_ms : 0,
-        .volume = player_volume(player, output),
-        .volume_half = output == PLAYER_OUTPUT_WIRED && player->volume_half,
-        .wired_volume = player->volume,
+        .duration_ms = player->has_track ? track_duration(player) : 0,
+        .volume = steps / 2,
+        .volume_steps = steps,
+        .wired_volume = player->wired_steps / 2,
         .bluetooth_volume = player->bluetooth_volume,
         .shuffle = player->disc.minutes == 0 ? player->shuffle : player->queue.plan.shuffle,
         .repeat = player->repeat,
         .place = player->has_track ? play_queue_place(&player->queue) : (PlayQueuePlace){0, 0},
-        .format = current_format(player),
         .ab_repeat = player->ab_repeat,
         .spoken = player->has_track && player->spoken,
         .speed = player->speed,
     };
+    if (player->loaded) {
+        HalAudioStatus audio = hal_audio_status();
+        if (audio.token == player->current_token) {
+            status.format = audio.format;
+        }
+    }
+    return status;
 }
 
 PlayerStatus player_status(const Player *player)

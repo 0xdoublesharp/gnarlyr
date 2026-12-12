@@ -397,11 +397,7 @@ static StatusBarState current_status_bar(void)
     const char *volume = NULL;
     if ((items & SETTINGS_STATUS_VOLUME) != 0) {
         StringBuilder text = string_builder_make(app.volume_text, sizeof app.volume_text);
-        string_builder_append_unsigned(&text, status.volume);
-        if (status.volume_half) {
-            string_builder_append_char(&text, '.');
-            string_builder_append_char(&text, '5');
-        }
+        player_append_volume(&text, status.volume_steps);
         volume = app.volume_text;
     }
     const char *position = NULL;
@@ -602,7 +598,7 @@ static uint32_t view_stamp(uint32_t *position)
         status.has_track,
         status.track,
         status.duration_ms,
-        2u * status.volume + status.volume_half,
+        status.volume_steps,
         (uint32_t)status.shuffle,
         (uint32_t)status.repeat,
         status.ab_repeat,
@@ -688,11 +684,7 @@ static bool playback_view_rests(void)
 {
     const Screen *screen = app_top_screen();
     const AppScreens *screens = &app.screens;
-    const SettingsScreens *settings = &screens->modules.settings.settings;
-    return (uintptr_t)screen - (uintptr_t)&screens->browse < sizeof screens->browse ||
-           (screen == &screens->home.screen && !screens->home_art.cycling) ||
-           screen == &screens->music.screen || screen == &settings->menu.screen ||
-           screen == &settings->group_menu.screen ||
+    return screen->rests || (screen == &screens->home.screen && !screens->home_art.cycling) ||
            (screen == &screens->now_playing.screen &&
             (screen->full_screen || app.player.state == PLAYER_PAUSED)) ||
            (screen == &screens->modules.views.mixtapes.screen && !app_mixtape_busy());

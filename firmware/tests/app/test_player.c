@@ -336,11 +336,11 @@ static void half_steps_respect_mute_the_wired_ceiling_and_bluetooth(void)
     hal_audio_set_headphones(profile);
     player_set_volume(started, PLAYER_OUTPUT_WIRED, 30);
     player_step_volume(started, 1, true);
-    CHECK_EQUAL(30, started->volume);
+    CHECK_EQUAL(30, player_status(started).wired_volume);
     CHECK(!fake_hal_volume_half());
     player_step_volume(started, -1, true);
     CHECK_EQUAL(29, fake_hal_audio_volume());
-    CHECK(fake_hal_volume_half() && player_status(started).volume_half);
+    CHECK(fake_hal_volume_half() && (player_status(started).volume_steps & 1) != 0);
     player_step_volume(started, 1, true);
     CHECK_EQUAL(30, fake_hal_audio_volume());
     CHECK(!fake_hal_volume_half());
@@ -349,6 +349,19 @@ static void half_steps_respect_mute_the_wired_ceiling_and_bluetooth(void)
     CHECK_EQUAL(1, fake_hal_audio_volume());
     player_step_volume(started, -1, true);
     CHECK_EQUAL(0, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+}
+
+static void whole_steps_from_a_half_step_land_on_the_nearest_whole_level(void)
+{
+    Player *started = playing(0);
+    player_set_wired_steps(started, 21);
+    player_step_volume(started, -1, false);
+    CHECK_EQUAL(10, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+    player_set_wired_steps(started, 21);
+    player_step_volume(started, 1, false);
+    CHECK_EQUAL(11, fake_hal_audio_volume());
     CHECK(!fake_hal_volume_half());
 }
 
@@ -1989,6 +2002,7 @@ int main(void)
         TEST_CASE(starting_with_nothing_plugged_in_still_plays),
         TEST_CASE(volume_changes_are_clamped_and_sent),
         TEST_CASE(half_steps_respect_mute_the_wired_ceiling_and_bluetooth),
+        TEST_CASE(whole_steps_from_a_half_step_land_on_the_nearest_whole_level),
         TEST_CASE(bluetooth_and_wired_keep_separate_volume_levels),
         TEST_CASE(the_headphone_ceiling_limits_only_the_wired_level),
         TEST_CASE(changing_shuffle_keeps_the_current_track_playing),

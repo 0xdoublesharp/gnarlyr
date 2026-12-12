@@ -26,6 +26,8 @@ PYTHON = Path(os.environ.get("ECHO_VENV", firmware.VENV_DEFAULT)).resolve() / "b
 CHANGELOG_HEADING = re.compile(r"^## \[([^\]]+)\] - (Unreleased|\d{4}-\d{2}-\d{2})$", re.M)
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+GH_SECONDS = 2 * 60
+TRANSFER_SECONDS = 20 * 60
 
 
 def run(*args, **kwargs):
@@ -209,11 +211,12 @@ def prepare(version, build_label, directory, jobs, theme_hashes, targets=()):
 
 
 def gh_json(*args):
-    return json.loads(run("gh", "api", "--hostname", "github.com", *args, stdout=subprocess.PIPE).stdout)
+    return json.loads(run("gh", "api", "--hostname", "github.com", *args, stdout=subprocess.PIPE,
+                          timeout=GH_SECONDS).stdout)
 
 
 def gh_release(*args):
-    run("gh", "release", *args, "--repo", "github.com/" + REPO)
+    run("gh", "release", *args, "--repo", "github.com/" + REPO, timeout=TRANSFER_SECONDS)
 
 
 def find_release(version):
@@ -277,7 +280,7 @@ def smoke(version, release, theme_hashes):
         for name, asset in assets.items():
             with (directory / name).open("wb") as stream:
                 run("gh", "api", "--hostname", "github.com", f"{API}/assets/{asset['id']}",
-                    "-H", "Accept: application/octet-stream", stdout=stream)
+                    "-H", "Accept: application/octet-stream", stdout=stream, timeout=TRANSFER_SECONDS)
             if (directory / name).stat().st_size != asset["size"]:
                 raise ValueError(f"{name}: downloaded size differs from GitHub")
         package.check_publishable(verify_assets(directory, version, commit, theme_hashes))
@@ -347,7 +350,7 @@ def main(argv=None):
                 smoke(version, release, theme_hashes)
             else:
                 promote(version, release, channel == "nightly", deploy_site, theme_hashes)
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -19,6 +20,28 @@ MINI_8GB_IMAGE = package.IDENTITY["mini_8gb"]["update_file"]
 NEO_IMAGE = package.IDENTITY["fosi_neo"]["update_file"]
 PLAYERS_CONFIG_GLOBAL = f"{package.IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"
 COMMIT = "a" * 40
+
+
+class StalledGitHubTests(unittest.TestCase):
+    def test_a_stalled_github_call_ends_the_command_with_an_error(self):
+        with tempfile.TemporaryDirectory(dir=release.scratch_tmp()) as folder:
+            tool = Path(folder) / "gh"
+            tool.write_text("#!/bin/sh\nsleep 2 >/dev/null\necho '[[]]'\n")
+            tool.chmod(0o755)
+            errors = io.StringIO()
+            with (patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}),
+                  patch.object(release, "GH_SECONDS", .2, create=True),
+                  patch.object(release, "check_candidate", return_value=("notes", {})),
+                  contextlib.redirect_stderr(errors)):
+                self.assertEqual(release.main(["smoke", TAG]), 1)
+            self.assertIn("timed out", errors.getvalue())
+
+    def test_downloads_and_uploads_get_more_time_than_a_lookup(self):
+        limits = []
+        with patch.object(release.subprocess, "run", side_effect=lambda *args, **kwargs: limits.append(kwargs.get("timeout"))):
+            release.gh_release("upload", TAG, "asset")
+        self.assertEqual(limits, [release.TRANSFER_SECONDS])
+        self.assertGreater(release.TRANSFER_SECONDS, release.GH_SECONDS)
 
 
 class VersionTests(unittest.TestCase):
@@ -240,7 +263,7 @@ class PackageTests(unittest.TestCase):
         remote = [{"id": index, "name": path.name, "state": "uploaded", "size": path.stat().st_size}
                   for index, path in assets.items()]
 
-        def download(*args, stdout):
+        def download(*args, stdout, timeout):
             stdout.write(assets[int(args[4].split("/")[-1])].read_bytes())
 
         with (patch.object(release, "gh_json", side_effect=[[], [remote]]),
@@ -261,7 +284,7 @@ class PackageTests(unittest.TestCase):
         with patch.object(release, "check_theme"), self.assertRaisesRegex(ValueError, "themes-catalog"):
             release.verify_assets(self.asset_dir, TAG, COMMIT, dict.fromkeys(release.THEMES, "0" * 64))
 
-    def fake_download(self, *args, stdout):
+    def fake_download(self, *args, stdout, timeout):
         self.assertEqual(("gh", "api", "--hostname", "github.com"), args[:4])
         self.assertEqual(("-H", "Accept: application/octet-stream"), args[-2:])
         index = int(args[4].split("/")[-1])

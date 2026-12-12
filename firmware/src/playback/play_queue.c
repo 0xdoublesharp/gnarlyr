@@ -57,7 +57,8 @@ static uint32_t first_track_position(const PlayQueue *queue, uint32_t available)
 static uint16_t find_anchor(const PlayQueue *queue)
 {
     BrowseKind kind = queue->plan.source.kind;
-    if (kind == BROWSE_PLAYLIST_TRACKS || kind == BROWSE_FOLDER || kind == BROWSE_FOLDER_TREE) {
+    if (kind == BROWSE_PLAYLIST_TRACKS || kind == BROWSE_FOLDER || kind == BROWSE_FOLDER_TREE ||
+        kind == BROWSE_ALBUM_TRACKS) {
         uint32_t position = 0;
         return browse_find_track(queue->library, queue->plan.source, queue->anchor_value,
                                  &position) &&

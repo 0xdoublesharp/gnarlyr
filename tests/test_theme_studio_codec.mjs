@@ -687,3 +687,250 @@ test('Portrait Now Playing metadata stays above the progress bar on 170×320 and
     }
   }
 });
+
+class StudioElement extends EventTarget {
+  constructor(tag = 'div') {
+    super();
+    Object.assign(this, { tagName: tag.toUpperCase(), children: [], dataset: {}, attributes: new Map(),
+      value: '', hidden: false, checked: false, disabled: false, writes: 0, text: '',
+      style: { setProperty() {} }, classList: { add() {}, remove() {} } });
+  }
+  set id(value) { this.name = value; StudioElement.page.set(value, this); }
+  get id() { return this.name ?? ''; }
+  set textContent(value) { this.text = String(value); this.writes++; }
+  get textContent() { return this.text; }
+  append(...nodes) { this.children.push(...nodes); }
+  prepend(...nodes) { this.children.unshift(...nodes); }
+  replaceChildren(...nodes) {
+    this.children = nodes;
+    const chosen = nodes.find(({ selected }) => selected);
+    if (chosen) this.value = chosen.value;
+  }
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+  querySelector() { return this.children[0] ?? (this.inner ??= new StudioElement()); }
+  getContext() { return new Proxy({}, { get: () => () => undefined, set: () => true }); }
+  click() { this.dispatchEvent(new Event('click')); }
+  focus() {}
+}
+
+const wait = globalThis.setTimeout;
+let studioRuns = 0;
+async function openStudio(address, { files = new Map() } = {}) {
+  const brand = identity.name;
+  const page = new Map();
+  StudioElement.page = page;
+  const timers = [];
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), {
+    hidden: false,
+    createElement: (tag) => new StudioElement(tag),
+    querySelectorAll: () => [],
+    getElementById(id) {
+      if (!page.has(id)) new StudioElement().id = id;
+      return page.get(id);
+    },
+  });
+  await import('../site/players-config.js');
+  const stubs = {
+    window, document, location: new URL(address), matchMedia: () => new EventTarget(),
+    setTimeout: (done, ms) => { const timer = wait(done, ms); timers.push(timer); return timer; },
+    requestAnimationFrame: () => 1, history: { replaceState() {} },
+    Option: class { constructor(text, value, initial, selected) { Object.assign(this, { text, value, selected }); } },
+    fetch: async (url) => {
+      const path = String(url).replace(galleryRaw.href, '');
+      if (path.startsWith('file:')) return new Response(readFileSync(new URL(url)));
+      const body = files.get(path) ?? readFileSync(new URL('../' + path, import.meta.url));
+      return new Response(body);
+    },
+  };
+  const kept = Object.keys(stubs).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  for (const [name, value] of Object.entries(stubs)) {
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  }
+  assert.ok(globalThis[brand.toUpperCase() + '_PLAYERS_CONFIG']);
+  await import(new URL('studio.js?run=' + studioRuns++, studio));
+  const field = (id) => document.getElementById(id);
+  return {
+    field, window,
+    edit(id, value, finish = true) {
+      field(id).value = value;
+      field(id).dispatchEvent(new Event('input'));
+      if (finish) field(id).dispatchEvent(new Event('change'));
+    },
+    visit(hash) {
+      globalThis.location.hash = hash;
+      window.dispatchEvent(new Event('hashchange'));
+    },
+    async until(ready) {
+      for (let tries = 0; tries < 200 && !ready(); tries++) await new Promise((done) => setTimeout(done, 10));
+      assert.ok(ready(), field('studio-status').textContent);
+    },
+    leaving() {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    },
+    close() {
+      timers.forEach(clearTimeout);
+      for (const [name, held] of kept) {
+        if (held) Object.defineProperty(globalThis, name, held);
+        else delete globalThis[name];
+      }
+    },
+  };
+}
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+test('The skip link keeps edits to a theme opened from the gallery', async () => {
+  const page = await openStudio(`https://example.org/studio.html?theme=${galleryListing.id}`);
+  try {
+    await page.until(() => page.field('current-theme').textContent === galleryListing.name);
+    page.edit('meta-name', 'My remix');
+    page.visit('#main');
+    await pause(100);
+    assert.equal(page.field('current-theme').textContent, 'My remix');
+    const { encodeThemeLink } = await import(new URL('theme-link.js', studio));
+    const { builtinPalette } = await import(new URL('palette.js', studio));
+    page.visit('#p=' + encodeThemeLink(builtinPalette('classic')));
+    await pause(20);
+    assert.equal(page.field('current-theme').textContent, 'Shared theme');
+  } finally { page.close(); }
+});
+
+test('Typing a name encodes the pack once, after a pause', async () => {
+  const page = await openStudio('https://example.org/studio.html');
+  try {
+    const size = page.field('pack-size');
+    const before = size.writes;
+    for (const name of ['M', 'Mi', 'Mix']) page.edit('meta-name', name, false);
+    assert.equal(size.writes, before);
+    assert.equal(page.field('current-theme').textContent, 'Mix');
+    await pause(500);
+    assert.equal(size.writes, before + 1);
+    page.edit('meta-name', 'Mixtape', false);
+    page.field('meta-name').dispatchEvent(new Event('change'));
+    assert.equal(size.writes, before + 2);
+    await pause(500);
+    assert.equal(size.writes, before + 2);
+  } finally { page.close(); }
+});
+
+test('A download straight after typing holds the new name', async () => {
+  const page = await openStudio('https://example.org/studio.html');
+  const saved = [];
+  const { createObjectURL } = URL;
+  try {
+    URL.createObjectURL = (blob) => { saved.push(blob); return createObjectURL.call(URL, blob); };
+    page.edit('meta-name', 'Typed just now', false);
+    page.field('download-pack').click();
+    await page.until(() => saved.length === 1);
+    const { decodeTheme } = await codec();
+    assert.equal(decodeTheme(await saved[0].arrayBuffer()).name, 'Typed just now');
+  } finally {
+    URL.createObjectURL = createObjectURL;
+    page.close();
+  }
+});
+
+test('Leaving asks first only while the theme has unsaved edits', async () => {
+  const page = await openStudio(`https://example.org/studio.html?theme=${galleryListing.id}`);
+  try {
+    await page.until(() => page.field('current-theme').textContent === galleryListing.name);
+    assert.equal(page.leaving(), false);
+    page.edit('meta-name', 'Half typed', false);
+    assert.equal(page.leaving(), true);
+    page.edit('meta-name', 'Renamed');
+    assert.equal(page.leaving(), true);
+    page.field('undo').click();
+    assert.equal(page.leaving(), false);
+    page.field('redo').click();
+    assert.equal(page.leaving(), true);
+    page.field('download-pack').click();
+    await page.until(() => !page.leaving());
+  } finally { page.close(); }
+});
+
+function fakeAudio({ seconds, decoded = 2 }) {
+  const calls = { decodes: 0, states: [] };
+  const node = () => ({ connect() {}, disconnect() {}, gain: {}, start() {}, stop() {} });
+  class Context {
+    constructor() { this.state = 'suspended'; this.currentTime = 0; calls.context = this; }
+    async resume() { this.state = 'running'; calls.states.push('running'); }
+    async suspend() { this.state = 'suspended'; calls.states.push('suspended'); }
+    createGain() { return node(); }
+    createAnalyser() { return node(); }
+    createChannelSplitter() { return node(); }
+    createBufferSource() { return (calls.source = node()); }
+    createBuffer(channels, length, rate) {
+      return { duration: length / rate, getChannelData: () => new Float32Array(16) };
+    }
+    async decodeAudioData() {
+      calls.decodes++;
+      if (decoded === null) throw new Error('Unknown audio format.');
+      return { duration: decoded };
+    }
+  }
+  class Media extends EventTarget {
+    set src(value) {
+      this.duration = seconds;
+      queueMicrotask(() => this.dispatchEvent(new Event(seconds === undefined ? 'error' : 'loadedmetadata')));
+    }
+    removeAttribute() {}
+    load() {}
+  }
+  globalThis.AudioContext = Context;
+  globalThis.Audio = Media;
+  return calls;
+}
+
+const audioFile = () => Object.assign(new Blob([new Uint8Array(64)]), { name: 'mix.mp3' });
+const sized = (bytes) => new Proxy(audioFile(), { get: (blob, name) => {
+  if (name === 'size') return bytes;
+  const value = blob[name];
+  return typeof value === 'function' ? value.bind(blob) : value;
+} });
+
+test('The audio engine rests while nothing plays', async () => {
+  const { StudioAudio } = await import(new URL('audio.js', studio));
+  const calls = fakeAudio({ seconds: 2 });
+  const audio = new StudioAudio();
+  await audio.playFile(audioFile(), () => true);
+  assert.equal(calls.context.state, 'running');
+  audio.pause();
+  assert.equal(calls.context.state, 'suspended');
+  audio.resume();
+  assert.equal(calls.context.state, 'running');
+  let ended = 0;
+  audio.onend = () => { ended++; };
+  calls.source.onended();
+  assert.equal(ended, 1);
+  assert.equal(calls.context.state, 'suspended');
+
+  const broken = fakeAudio({ seconds: 2, decoded: null });
+  await assert.rejects(new StudioAudio().playFile(audioFile(), () => true), /Unknown audio/);
+  assert.equal(broken.context.state, 'suspended');
+
+  const late = fakeAudio({ seconds: 2 });
+  await new StudioAudio().playFile(audioFile(), () => false);
+  assert.equal(late.context.state, 'suspended');
+});
+
+test('A recording too long to decode in memory is refused before decoding', async () => {
+  const { StudioAudio } = await import(new URL('audio.js', studio));
+  const long = fakeAudio({ seconds: 3 * 3600 });
+  await assert.rejects(new StudioAudio().playFile(audioFile(), () => true), /20 minutes/);
+  assert.equal(long.decodes, 0);
+  assert.equal(long.context.state, 'suspended');
+
+  const unknown = fakeAudio({ seconds: undefined });
+  await assert.rejects(new StudioAudio().playFile(sized(100 * 1024 * 1024), () => true), /20 minutes/);
+  assert.equal(unknown.decodes, 0);
+  await new StudioAudio().playFile(sized(4 * 1024 * 1024), () => true);
+  assert.equal(unknown.decodes, 1);
+
+  const album = fakeAudio({ seconds: 19 * 60 });
+  await new StudioAudio().playFile(sized(100 * 1024 * 1024), () => true);
+  assert.equal(album.decodes, 1);
+});

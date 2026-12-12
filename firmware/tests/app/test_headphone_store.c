@@ -44,7 +44,7 @@ static HeadphoneProfiles capped_profile(void)
 
 static void check_nothing_changed(uint8_t volume, uint8_t dac)
 {
-    CHECK_EQUAL(volume, player.volume);
+    CHECK_EQUAL(volume, player_volume(&player, PLAYER_OUTPUT_WIRED));
     CHECK_EQUAL(volume, fake_hal_audio_volume());
     CHECK_EQUAL(dac, settings.settings.dac_volume);
     CHECK_EQUAL(volume, settings.settings.volume);
@@ -67,10 +67,25 @@ static void start_loud(void)
     CHECK(settings_store_save(&settings));
 }
 
+static void a_profile_change_keeps_a_half_step_unless_its_ceiling_is_lower(void)
+{
+    reset();
+    player_set_wired_steps(&player, 35);
+    HeadphoneProfiles candidate = capped_profile();
+    CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
+    CHECK_EQUAL(17, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half());
+    reset();
+    player_set_wired_steps(&player, 37);
+    CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
+    CHECK_EQUAL(18, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+}
+
 static void a_failed_profile_write_changes_no_volume_and_no_stored_setting(void)
 {
     start_loud();
-    uint8_t volume = player.volume;
+    uint8_t volume = player_volume(&player, PLAYER_OUTPUT_WIRED);
     uint8_t dac = settings.settings.dac_volume;
     HeadphoneProfiles candidate = capped_profile();
     fake_hal_fail_internal_writes(HEADPHONE_STORE_PATH);
@@ -81,7 +96,7 @@ static void a_failed_profile_write_changes_no_volume_and_no_stored_setting(void)
 static void a_failed_settings_write_changes_no_volume_and_no_profile(void)
 {
     start_loud();
-    uint8_t volume = player.volume;
+    uint8_t volume = player_volume(&player, PLAYER_OUTPUT_WIRED);
     uint8_t dac = settings.settings.dac_volume;
     HeadphoneProfiles candidate = capped_profile();
     fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
@@ -167,7 +182,7 @@ static void a_corrupt_profile_file_applies_no_volume_until_a_profile_is_saved(vo
     CHECK_EQUAL(0, fake_hal_audio_volume());
     CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
     CHECK_EQUAL(18, hal_audio_headphones().ceiling);
-    CHECK_EQUAL(0, player.volume);
+    CHECK_EQUAL(0, player_volume(&player, PLAYER_OUTPUT_WIRED));
     HeadphoneStore restored;
     headphone_store_load(&restored);
     CHECK_EQUAL(STORE_READY, restored.load);
@@ -184,13 +199,13 @@ static void a_profile_caps_music_usb_and_restored_levels_before_hardware_volume(
     candidate.slots[0].trim_half_db = 12;
     candidate.slots[0].balance = 25;
     CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
-    CHECK_EQUAL(18, player.volume);
+    CHECK_EQUAL(18, player_volume(&player, PLAYER_OUTPUT_WIRED));
     CHECK_EQUAL(18, fake_hal_audio_volume());
     CHECK_EQUAL(18, settings.settings.dac_volume);
     CHECK(store.active.left < store.active.right);
     CHECK(store.active.right < REPLAY_GAIN_UNITY);
     player_change_volume(&player, 100);
-    CHECK_EQUAL(18, player.volume);
+    CHECK_EQUAL(18, player_volume(&player, PLAYER_OUTPUT_WIRED));
     CHECK_EQUAL(18, fake_hal_audio_volume());
     hal_audio_set_volume(60);
     CHECK_EQUAL(18, fake_hal_audio_volume());
@@ -211,13 +226,13 @@ static void switching_off_attenuation_lowers_both_saved_mode_volumes(void)
     candidate.current = 0;
     candidate.slots[0].trim_half_db = 12;
     CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
-    player_change_volume(&player, 40 - player.volume);
+    player_change_volume(&player, 40 - player_volume(&player, PLAYER_OUTPUT_WIRED));
     settings.settings.dac_volume = 50;
     candidate.current = HEADPHONE_PROFILE_NONE;
     uint8_t music = headphone_audio_switch_volume(store.active, headphone_audio_defaults(), 40);
     uint8_t usb = headphone_audio_switch_volume(store.active, headphone_audio_defaults(), 50);
     CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
-    CHECK_EQUAL(music, player.volume);
+    CHECK_EQUAL(music, player_volume(&player, PLAYER_OUTPUT_WIRED));
     CHECK_EQUAL(usb, settings.settings.dac_volume);
     CHECK_EQUAL(music, fake_hal_audio_volume());
     CHECK(music < 40 && usb < 50);
@@ -230,10 +245,10 @@ static void rejected_edits_preserve_audio_and_the_current_settings_version(void)
     HeadphoneProfiles candidate = named_profiles();
     candidate.slots[0].trim_half_db = 25;
     int writes = fake_hal_write_count();
-    uint8_t volume = player.volume;
+    uint8_t volume = player_volume(&player, PLAYER_OUTPUT_WIRED);
     CHECK(!headphone_store_commit(&store, &candidate, &player, &settings));
     CHECK_EQUAL(writes, fake_hal_write_count());
-    CHECK_EQUAL(volume, player.volume);
+    CHECK_EQUAL(volume, player_volume(&player, PLAYER_OUTPUT_WIRED));
     CHECK_EQUAL(HEADPHONE_PROFILE_NONE, store.profiles.current);
     CHECK(settings_store_save(&settings));
     uint32_t size;
@@ -291,6 +306,7 @@ int main(void)
         TEST_CASE(rejected_edits_preserve_audio_and_the_current_settings_version),
         TEST_CASE(spoken_word_alone_gets_skip_silence_and_speech_boost),
         TEST_CASE(the_active_profile_crossfeed_overrides_the_default),
+        TEST_CASE(a_profile_change_keeps_a_half_step_unless_its_ceiling_is_lower),
         TEST_CASE(a_failed_profile_write_changes_no_volume_and_no_stored_setting),
         TEST_CASE(a_failed_settings_write_changes_no_volume_and_no_profile),
     };

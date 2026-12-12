@@ -505,7 +505,8 @@ Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig 
                               .enter = enter,
                               .handle_key = key,
                               .draw = draw,
-                              .paints_every_pixel = true};
+                              .paints_every_pixel = true,
+                              .rests = true};
     *editor->response = (EqualizerResponse){0};
     texts(editor);
     return &editor->screen;

@@ -634,7 +634,7 @@ static void cycle_gain_wraps_back_to_the_first_gain_and_volumes(void)
         settings.fine_volume = true;
         start_with(settings);
         tap(KEY_VOLUME_UP);
-        CHECK(fake_hal_volume_half() && app_player_status().volume_half);
+        CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
         if (dark) {
             tap(KEY_POWER);
         }
@@ -651,7 +651,7 @@ static void cycle_gain_wraps_back_to_the_first_gain_and_volumes(void)
             }
             int quiet = step < 2 ? lowered[step] : HIGH_GAIN_STEPS;
             check_gain(gains[step], music - lowered[step], usb - lowered[step], messages[step]);
-            CHECK(fake_hal_volume_half() && app_player_status().volume_half);
+            CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
             CHECK_EQUAL(music - quiet, fake_hal_volume_at_gain());
             CHECK_EQUAL(usb - quiet, fake_hal_dac_volume_at_gain());
             CHECK_EQUAL(!dark, fake_hal_display_on());
@@ -677,14 +677,14 @@ static void dac_exit_restores_a_fractional_wired_level(void)
     CHECK(!fake_hal_volume_half());
     app_restore_wired_volume();
     CHECK_EQUAL(music, fake_hal_audio_volume());
-    CHECK(fake_hal_volume_half() && app_player_status().volume_half);
+    CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
     dac.gain = GAIN_MEDIUM;
     app_remember_dac(&dac);
     CHECK_EQUAL(music - MEDIUM_GAIN_STEPS, fake_hal_audio_volume());
-    CHECK(fake_hal_volume_half() && app_player_status().volume_half);
+    CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
     tap(KEY_VOLUME_DOWN);
     CHECK_EQUAL(music - MEDIUM_GAIN_STEPS, fake_hal_audio_volume());
-    CHECK(!fake_hal_volume_half() && !app_player_status().volume_half);
+    CHECK(!fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 0);
 }
 
 static void check_saved_gain(GainLevel gain, int music, int usb)
@@ -703,14 +703,14 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
     settings.fine_volume = true;
     start_with(settings);
     tap(KEY_VOLUME_UP);
-    CHECK(fake_hal_volume_half() && app_player_status().volume_half);
+    CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
     int music = fake_hal_audio_volume();
     int usb = fake_hal_dac_volume();
 
     fake_hal_fail_analog(true);
     tap(KEY_PLAY);
     check_gain(GAIN_LOW, music, usb, "Couldn't change gain");
-    CHECK(fake_hal_volume_half() && app_player_status().volume_half);
+    CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
     fake_hal_fail_analog(false);
 
     fake_hal_fail_file_writes(SETTINGS_STORE_PATH);

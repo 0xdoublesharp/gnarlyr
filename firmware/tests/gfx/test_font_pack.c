@@ -26,6 +26,7 @@ typedef struct FakePack {
     uint32_t size;
     uint32_t reads;
     bool failing;
+    bool failing_bitmaps;
 } FakePack;
 
 static FakePack pack;
@@ -40,6 +41,7 @@ static void build_face(TestGlyphFace face)
 {
     pack.reads = 0;
     pack.failing = false;
+    pack.failing_bitmaps = false;
     pack.size = test_glyph_face_build(pack.bytes, face);
 }
 
@@ -52,7 +54,9 @@ static bool read_pack(void *context, uint32_t face, uint32_t offset, void *buffe
 {
     (void)context;
     pack.reads++;
-    if (pack.failing || face != 0 || offset > pack.size || length > pack.size - offset) {
+    bool bitmap = offset != 0 && length != FONT_PACK_SECTOR_BYTES;
+    if (pack.failing || (pack.failing_bitmaps && bitmap) || face != 0 || offset > pack.size ||
+        length > pack.size - offset) {
         return false;
     }
     memcpy(buffer, pack.bytes + offset, length);
@@ -346,6 +350,63 @@ static void a_failed_read_finds_nothing(void)
     attach();
     pack.failing = true;
     CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
+}
+
+static void a_glyph_whose_bitmap_could_not_be_read_comes_back_later(void)
+{
+    attach();
+    CHECK(font_pack_find(0, codepoint_of(1)) != NULL);
+    pack.failing_bitmaps = true;
+    CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
+    CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
+    pack.failing_bitmaps = false;
+    CHECK(font_pack_find(0, codepoint_of(0)) != NULL);
+    CHECK(font_pack_find(0, codepoint_of(1)) != NULL);
+}
+
+static void failed_bitmaps_in_a_full_cache_leave_the_other_glyphs(void)
+{
+    build_pack();
+    uint32_t count = font_pack_attach(READER, memory, sizeof memory);
+    for (uint32_t index = 0; index < count; index++) {
+        CHECK(font_pack_find(0, codepoint_of(index)) != NULL);
+    }
+    pack.failing_bitmaps = true;
+    for (uint32_t round = 0; round < 3 * count; round++) {
+        CHECK(font_pack_find(0, codepoint_of(count + round % 5)) == NULL);
+    }
+    uint32_t reads = pack.reads;
+    for (uint32_t index = 1; index < count; index++) {
+        CHECK(font_pack_find(0, codepoint_of(index)) != NULL);
+    }
+    CHECK_EQUAL(reads, pack.reads);
+    pack.failing_bitmaps = false;
+    for (uint32_t index = 0; index < 2 * count; index++) {
+        const Glyph *found = font_pack_find(0, codepoint_of(index));
+        CHECK(found != NULL && found->codepoint == codepoint_of(index));
+    }
+}
+
+static void a_face_whose_header_could_not_be_read_opens_later(void)
+{
+    attach();
+    pack.failing = true;
+    CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
+    pack.failing = false;
+    CHECK(font_pack_find(0, codepoint_of(0)) != NULL);
+}
+
+static void a_face_that_is_never_readable_stops_being_read(void)
+{
+    attach();
+    pack.failing = true;
+    for (uint32_t lookup = 0; lookup < 100; lookup++) {
+        CHECK(font_pack_find(0, codepoint_of(lookup)) == NULL);
+    }
+    CHECK(pack.reads <= 16);
+    font_pack_forget();
+    pack.failing = false;
+    CHECK(font_pack_find(0, codepoint_of(0)) != NULL);
 }
 
 static void too_little_memory_keeps_packs_off(void)
@@ -1011,6 +1072,10 @@ int main(void)
         TEST_CASE(a_bitmap_running_past_the_end_is_refused),
         TEST_CASE(a_truncated_face_finds_only_what_it_still_holds),
         TEST_CASE(a_failed_read_finds_nothing),
+        TEST_CASE(a_glyph_whose_bitmap_could_not_be_read_comes_back_later),
+        TEST_CASE(failed_bitmaps_in_a_full_cache_leave_the_other_glyphs),
+        TEST_CASE(a_face_whose_header_could_not_be_read_opens_later),
+        TEST_CASE(a_face_that_is_never_readable_stops_being_read),
         TEST_CASE(too_little_memory_keeps_packs_off),
         TEST_CASE(the_cache_holds_a_power_of_two_slots),
         TEST_CASE(the_compact_glyph_arena_keeps_the_same_slot_count),

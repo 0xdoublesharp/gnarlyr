@@ -3,6 +3,15 @@
 #include "fat_create.h"
 #include "fat_layout.h"
 
+enum {
+    DIRECTORY_ENTRIES_PER_SECTOR = FAT_SECTOR_SIZE / 32,
+    FAT_DIRECTORY_LIMIT = 65536,
+    EXFAT_DIRECTORY_LIMIT = 0x100000,
+    ENTRY_DELETED = 0xE5,
+    ENTRY_IN_USE = 0x80,
+    FIRST_CLUSTER = 2
+};
+
 static const char FORBIDDEN[] = "\"*/:<>?\\|";
 
 static bool allowed_character(char character)
@@ -140,6 +149,47 @@ bool fat_prepare_contents(FatVolume *volume, FatFile *file, const FatNewEntry *e
         offset += count;
     }
     return true;
+}
+
+static FatReserveResult end_of_directory(const FatVolume *volume, const FatFile *parent,
+                                         uint32_t index, uint32_t limit)
+{
+    uint32_t entries = (uint32_t)DIRECTORY_ENTRIES_PER_SECTOR << volume->cluster_shift;
+    if (parent->first_cluster < FIRST_CLUSTER && volume->type != FAT_TYPE_EXFAT) {
+        return FAT_RESERVE_NO_SPACE;
+    }
+    return parent->first_cluster < FIRST_CLUSTER || index == 0 || (index & (entries - 1)) != 0 ||
+                   entries > limit - index
+               ? FAT_RESERVE_FAILED
+               : FAT_RESERVE_CREATED;
+}
+
+__attribute__((noinline)) FatReserveResult fat_find_free_entries(FatVolume *volume, FatFile *parent,
+                                                                 uint32_t needed,
+                                                                 FatSlotSearch *out)
+{
+    uint32_t run = 0;
+    bool ended = false;
+    bool exfat = volume->type == FAT_TYPE_EXFAT;
+    uint32_t limit = exfat ? EXFAT_DIRECTORY_LIMIT : FAT_DIRECTORY_LIMIT;
+    for (uint32_t index = 0; index < limit; index++) {
+        const uint8_t *entry = fat_read_entry(volume, parent, index);
+        if (entry == NULL) {
+            *out =
+                (FatSlotSearch){.slot = index - run, .existing_entries = index, .needs_grow = true};
+            return end_of_directory(volume, parent, index, limit);
+        }
+        uint8_t marker = entry[0];
+        ended |= exfat && marker == 0;
+        bool free =
+            exfat ? ended || (marker & ENTRY_IN_USE) == 0 : marker == 0 || marker == ENTRY_DELETED;
+        run = free ? run + 1 : 0;
+        if (run == needed) {
+            *out = (FatSlotSearch){.slot = index + 1 - needed};
+            return FAT_RESERVE_CREATED;
+        }
+    }
+    return FAT_RESERVE_FAILED;
 }
 
 static size_t component_length(const char *path)

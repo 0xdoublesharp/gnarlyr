@@ -101,6 +101,22 @@ class EchoImageTest(EchoImageHarness):
         self.assertFalse(session.file_exists(BOTH_SLOTS_REQUEST))
         self.assertIsNone(self.trial_record(session))
 
+    def test_the_both_slot_request_repairs_a_stale_backup_of_the_running_image(self):
+        session = self.session(files=[(IDENTITY.update_file, self.image, None),
+                                      (BOTH_SLOTS_REQUEST, b"BOTH SLOTS\n", None)], vbus=True)
+        slot = session.layout["slot_2"]
+        session.disk.write(slot, self.newer_image()[:self.session_module.SLOT_BYTES])
+        session.before = session.disk.snapshot()
+        session.run_to_first_frame()
+        session.machine.stop_at("board_wait_for_power_hold")
+        self.assertEqual(session.run_until_waiting_for_key(presses=1),
+                         "reached board_wait_for_power_hold")
+        expected = self.image[:self.session_module.SLOT_BYTES]
+        self.assertEqual(session.slot_image("slot_1"), expected)
+        self.assertEqual(session.slot_image("slot_2"), expected)
+        self.assertFalse(session.file_exists(BOTH_SLOTS_REQUEST))
+        self.assert_healthy(session)
+
     def test_the_running_image_offered_again_is_not_written(self):
         session = self.session(files=[(IDENTITY.update_file, self.image, None)], vbus=True)
         session.machine.note("trial_module_install")

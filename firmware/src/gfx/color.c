@@ -1,13 +1,8 @@
 #include "gfx/color.h"
 
 enum {
-    RED_MASK = 0xF8,
-    GREEN_MASK = 0xFC,
     RED_SHIFT = 11,
     GREEN_SHIFT = 5,
-    RGB_RED_SHIFT = 8,
-    RGB_GREEN_SHIFT = 3,
-    RGB_BLUE_SHIFT = 3,
     FIVE_BIT_MASK = 0x1F,
     SIX_BIT_MASK = 0x3F,
     SPREAD_GREEN_SHIFT = 21,
@@ -36,14 +31,6 @@ static Channels split(Color color)
 static Color join(Channels channels)
 {
     return (Color)((channels.red << RED_SHIFT) | (channels.green << GREEN_SHIFT) | channels.blue);
-}
-
-Color color_from_rgb(uint8_t red, uint8_t green, uint8_t blue)
-{
-    unsigned red_bits = (unsigned)(red & RED_MASK) << RGB_RED_SHIFT;
-    unsigned green_bits = (unsigned)(green & GREEN_MASK) << RGB_GREEN_SHIFT;
-    unsigned blue_bits = (unsigned)blue >> RGB_BLUE_SHIFT;
-    return (Color)(red_bits | green_bits | blue_bits);
 }
 
 static uint32_t spread_of(Color color)

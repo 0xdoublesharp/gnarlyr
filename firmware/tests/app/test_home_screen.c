@@ -470,7 +470,8 @@ static void add_player_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void start_app(void)

@@ -161,6 +161,31 @@ static void bluetooth_quick_action_disconnects_and_reconnects_the_last_device(vo
     CHECK(strcmp(fake_hal_bluetooth_connect_target()->name, "Headphones") == 0);
 }
 
+static bool redraw_asked(void)
+{
+    panel.screen.redraw = false;
+    panel.screen.update(&panel, 200);
+    return panel.screen.redraw;
+}
+
+static void a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    (void)redraw_asked();
+    CHECK(panel.screen.rests);
+    CHECK(!redraw_asked());
+    bluetooth.attempting = true;
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+    bluetooth.attempting = false;
+    CHECK(redraw_asked());
+    bluetooth.saved.enabled = false;
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+}
+
 static void bluetooth_is_visible_without_a_saved_device(void)
 {
     start();
@@ -895,6 +920,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(playback_shortcuts_come_before_the_less_used_settings),
         TEST_CASE(bluetooth_quick_action_disconnects_and_reconnects_the_last_device),
+        TEST_CASE(a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting),
         TEST_CASE(bluetooth_is_visible_without_a_saved_device),
         TEST_CASE(navigation_wraps_and_back_closes_without_changing_a_value),
         TEST_CASE(rows_with_four_or_more_values_open_a_submenu_and_the_rest_act_in_place),

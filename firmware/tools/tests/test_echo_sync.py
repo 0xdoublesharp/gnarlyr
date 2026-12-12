@@ -325,7 +325,12 @@ class ScanRecordTest(unittest.TestCase):
         snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 0x11223344, 5, 6))
         record = echo_sync.scan_record(snapshot, tag)
         self.assertEqual(b"DSS2" + bytes([0x44, 0x33, 0x22, 0x11]) + struct.pack("<II", 5, 6) + tag +
-                         struct.pack("<IIIII", 0, 0, 0, 2, 0), record)
+                         struct.pack("<IIIII", 0, 0, 0, 2, 0), record[:SCAN_RECORD.size])
+
+    def test_a_verified_record_identifies_the_natural_folder_order(self):
+        snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 1, 2, 3))
+        record = echo_sync.scan_record(snapshot, bytes(16))
+        self.assertEqual(struct.pack("<I", 1), record[SCAN_RECORD.size:])
 
     def test_a_stored_record_reads_back(self):
         snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 1, 2, 3))
@@ -569,6 +574,16 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(2, status)
         self.assertIn("isn't the top of a memory card", output)
         self.assertFalse(self.folder.exists())
+
+
+class PlaylistLimitTest(unittest.TestCase):
+    def test_an_oversized_playlist_returns_a_sync_error(self):
+        track = echo_sync.library_index.track_from_tags("Song.flac", {}, 1)
+        raw = echo_sync.library_index.RawPlaylist(
+            "Oversized", "", [echo_sync.library_index.PlaylistEntry("Song.flac", None)] * 65536)
+        with mock.patch.object(echo_sync.library_index, "scan", return_value=([track], [raw], [])):
+            with self.assertRaisesRegex(echo_sync.SyncError, "Oversized.*65536"):
+                echo_sync.build_library(Path("music"))
 
 
 class AskForCardTest(unittest.TestCase):

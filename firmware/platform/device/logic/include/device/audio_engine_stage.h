@@ -38,6 +38,12 @@ static inline uint32_t audio_engine_ring_span(const AudioEngine *engine, uint32_
     return contiguous < space ? contiguous : space;
 }
 
+enum {
+    AUDIO_ENGINE_REBASE_AT = 0x70000000u
+};
+
+void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed);
+
 static inline bool audio_engine_same_text(const char *left, const char *right)
 {
     size_t index = 0;

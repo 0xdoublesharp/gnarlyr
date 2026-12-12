@@ -292,6 +292,53 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(session)
 
+    def test_ep0_multi_packet_reply_keeps_servicing_isochronous_out(self):
+        session, audio, host = self.dac_session(96000)
+        machine = session.machine
+        responses = len(host.responses)
+        missed = host.missed
+        delays = []
+
+        def delay_first_control_packet(offset, value):
+            host.write_word(offset, value)
+            if offset == 0x1000 and len(host.tx.get(0, ())) == 64 and not delays:
+                delays.append(machine.microseconds() + 2000)
+                host.core.regs[0x900] |= ENDPOINT_ENABLED
+
+        def finish_control_packet_after_delay(offset):
+            if offset == 0x900 and delays:
+                host.transactions()
+                if machine.microseconds() >= delays[0]:
+                    host.core.regs[0x900] &= ~ENDPOINT_ENABLED
+                    host.core.read_word = host.read_word
+            return host.read_word(offset)
+
+        host.core.write_word = delay_first_control_packet
+        host.core.read_word = finish_control_packet_after_delay
+        host.setup(0xA1, 2, 0x0100, 0x0400, 74)
+        self.assertEqual(machine.run(until=lambda: len(host.responses) > responses,
+                                     until_ms=machine.milliseconds() + 150), "condition met")
+        self.assertEqual(len(delays), 1)
+        self.assertEqual(len(host.responses[-1][1]), 74)
+        self.assertEqual(host.missed, missed)
+        self.assertTrue(audio.running)
+        self.assert_healthy(session)
+
+    def test_sustained_dac_packet_idle_powers_down_and_resumes_without_usb_reset(self):
+        session, audio, host = self.dac_session(96000)
+        machine = session.machine
+        stops = machine.trace("dac_path_stop")
+        host.pause_until = machine.microseconds() + 2500000
+        self.assertEqual(machine.run(until=lambda: bool(stops),
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assertFalse(audio.running)
+        self.assertTrue(host.registered)
+        self.assertEqual(machine.run(until=lambda: audio.running,
+                                     until_ms=machine.milliseconds() + 1500), "condition met")
+        self.assertEqual(len(stops), 1)
+        self.assertTrue(host.registered)
+        self.assert_healthy(session)
+
     def assert_stream_clean(self, audio, host):
         machine = audio.machine
         sink = machine.overlays[0].symbols["sink"]

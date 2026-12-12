@@ -1152,13 +1152,12 @@ static void fine_volume_keys_show_each_half_step(void)
 {
     static Player player;
     start_passive_view();
-    player = (Player){.volume = 18};
+    player = (Player){.wired_steps = 36};
     playback_settings.fine_volume = true;
     playback_view.config.player = &player;
     now_playing_player_command(&playback_view, NOW_PLAYING_VOLUME_UP, 950);
     CHECK(fake_hal_volume_half());
-    playback_view.status.volume = player.volume;
-    playback_view.status.volume_half = player.volume_half;
+    playback_view.status.volume_steps = player.wired_steps;
     playback_view.feedback = NOW_PLAYING_FEEDBACK_VOLUME;
     playback_view.feedback_started_ms = 950;
     text_spy_reset();

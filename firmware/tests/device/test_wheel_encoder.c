@@ -47,6 +47,8 @@ static void consecutive_same_direction_detents_coalesce_and_record_dt(void)
 {
     WheelEncoder encoder;
     wheel_encoder_init(&encoder);
+    step_cw(&encoder, 260);
+    CHECK(wheel_encoder_next(&encoder, NULL, NULL));
     step_cw(&encoder, 300);
     step_cw(&encoder, 340);
     HalWheelEvent event = {0};
@@ -223,6 +225,27 @@ static void two_separate_power_holds_stay_two_one_detent_events(void)
     CHECK(!wheel_encoder_pending(&encoder));
 }
 
+static void changes_in_speed_keep_detent_acceleration_separate(void)
+{
+    WheelEncoder encoder;
+    wheel_encoder_init(&encoder);
+    step_cw(&encoder, 100);
+    step_cw(&encoder, 125);
+    step_cw(&encoder, 150);
+    step_cw(&encoder, 225);
+    HalWheelEvent event = {0};
+    CHECK(wheel_encoder_next(&encoder, &event, NULL));
+    CHECK_EQUAL(1, event.detents);
+    CHECK_EQUAL(0, event.dt_ms);
+    CHECK(wheel_encoder_next(&encoder, &event, NULL));
+    CHECK_EQUAL(2, event.detents);
+    CHECK_EQUAL(25, event.dt_ms);
+    CHECK(wheel_encoder_next(&encoder, &event, NULL));
+    CHECK_EQUAL(1, event.detents);
+    CHECK_EQUAL(75, event.dt_ms);
+    CHECK(!wheel_encoder_pending(&encoder));
+}
+
 static void one_power_hold_coalesces_two_detents(void)
 {
     enum {
@@ -291,6 +314,7 @@ int main(void)
         TEST_CASE(a_button_change_starts_a_new_event_stamped_with_the_held_buttons),
         TEST_CASE(two_separate_power_holds_stay_two_one_detent_events),
         TEST_CASE(one_power_hold_coalesces_two_detents),
+        TEST_CASE(changes_in_speed_keep_detent_acceleration_separate),
         TEST_CASE(a_detent_waits_behind_an_earlier_key_transition),
         TEST_CASE(ordering_survives_the_sequence_wrapping),
     };

@@ -14,6 +14,7 @@
 #include "core1_region.h"
 #include "dac.h"
 #include "device/audio_engine.h"
+#include "device/audio_engine_stage.h"
 #include "device/audio_math.h"
 #include "device/audio_tempo.h"
 #include "device/card_format.h"
@@ -155,6 +156,9 @@ static void update_consumed(void);
 static void pump(void)
 {
     update_consumed();
+    if (path.consumed >= AUDIO_ENGINE_REBASE_AT) {
+        audio_engine_rebase_ring(&engine, &path.consumed);
+    }
     bool low = (int32_t)(engine.produced - path.consumed) < RING_FRAMES / 2;
     if (audio_engine_processes_high_rate(&engine)) {
         hal_system_coast(false);

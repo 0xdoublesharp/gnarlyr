@@ -557,6 +557,10 @@ if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/logic/debug_report.c
         TARGET_DIRECTORY echo_device_logic
         PROPERTIES COMPILE_OPTIONS "-Os;-fno-reorder-blocks;-flto;-ffat-lto-objects")
+    set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/library/library_browse.c
+        TARGET_DIRECTORY echo_library APPEND PROPERTY COMPILE_OPTIONS -Oz)
+    set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/playback/play_queue.c
+        TARGET_DIRECTORY echo_playback APPEND PROPERTY COMPILE_OPTIONS -Oz)
     set_source_files_properties(
         logic/usb_audio_descriptors.c
         logic/usb_audio_hid.c

@@ -6,6 +6,7 @@ import sys
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Optional
 
@@ -145,6 +146,7 @@ class LibraryModel:
     music_genres: int = 0
 
 
+@lru_cache(maxsize=32768)
 def sort_key(text):
     decomposed = unicodedata.normalize("NFKD", text)
     stripped = "".join(character for character in decomposed if not unicodedata.combining(character))
@@ -741,7 +743,10 @@ def encode_folders(folders, strings, links):
 def encode_playlists(playlists, strings, links):
     data = bytearray()
     for playlist in playlists:
-        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), len(playlist.tracks), 0)
+        count = len(playlist.tracks)
+        if count > MAX_U16:
+            raise ValueError(f"playlist {playlist.name!r} has {count} tracks (maximum {MAX_U16})")
+        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), count, 0)
         links.extend(playlist.tracks)
     return data
 
@@ -795,13 +800,6 @@ def encode_library(model):
     for data, *_ in sections:
         fingerprint = fnv1a(data, fingerprint)
     return base + encode_gain_extension(gains, fingerprint)
-
-
-def visible_files(root, suffixes):
-    for path in sorted(root.rglob("*")):
-        hidden = any(part.startswith(".") for part in path.relative_to(root).parts)
-        if path.is_file() and not hidden and path.suffix.lower() in suffixes:
-            yield path
 
 
 def read_playlist(root, path):
@@ -891,10 +889,6 @@ def drive_relative(root, path):
     return ascii_fold(nfc(path.relative_to(root).as_posix()))
 
 
-def card_files(root):
-    return {drive_relative(root, path) for path in root.rglob("*") if path.is_file()}
-
-
 def on_drive(track, prefix):
     return replace(track, path=prefix + track.path) if prefix else track
 
@@ -906,22 +900,39 @@ def walk_order(root, prefix, path):
 def scan(root, internal=None):
     if (root / INTERNAL_MARKER).is_dir():
         raise ValueError(f"{root} has a folder named {INTERNAL_MARKER}, which marks internal storage")
-    drives = [(root, "", set())]
+    card_paths = [path for path in root.rglob("*") if path.is_file()]
+    tracks, playlists, failures = scan_drive(root, "", card_paths, set())
     if internal is not None:
-        drives.append((internal, INTERNAL_MARKER + "/", card_files(root)))
-    tracks, playlists, failures = [], [], []
-    for keyed_tracks, keyed_playlists, failed in (scan_drive(*drive) for drive in drives):
-        tracks += keyed_tracks
-        playlists += keyed_playlists
-        failures += failed
+        shadowed = {drive_relative(root, path) for path in card_paths}
+        paths = (path for path in internal.rglob("*") if path.is_file())
+        more_tracks, more_playlists, more_failures = scan_drive(
+            internal, INTERNAL_MARKER + "/", paths, shadowed)
+        tracks += more_tracks
+        playlists += more_playlists
+        failures += more_failures
     in_order = lambda keyed: [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
     return [track for found in in_order(tracks) for track in found], in_order(playlists), failures
 
 
-def scan_drive(root, prefix, shadowed):
-    tracks, failures = [], []
-    files = [path for path in visible_files(root, AUDIO_SUFFIXES | {CUE_SUFFIX})
-             if drive_relative(root, path) not in shadowed]
+def scan_drive(root, prefix, paths, shadowed):
+    tracks, playlists, failures = [], [], []
+    indexed_suffixes = AUDIO_SUFFIXES | {CUE_SUFFIX} | PLAYLIST_SUFFIXES
+    files = []
+    for path in sorted(paths):
+        suffix = path.suffix.lower()
+        if suffix not in indexed_suffixes:
+            continue
+        relative = path.relative_to(root)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        if suffix in PLAYLIST_SUFFIXES:
+            try:
+                playlist = on_drive_playlist(read_playlist(root, path), prefix)
+                playlists.append((walk_order(root, prefix, path), playlist))
+            except OSError as error:
+                failures.append(f"{relative}: {error}")
+        elif not shadowed or drive_relative(root, path) not in shadowed:
+            files.append(path)
     sheets = cue_sheets(files)
     claimed = {audio for _, audio in sheets.values()}
     for path in files:
@@ -936,8 +947,6 @@ def scan_drive(root, prefix, shadowed):
                            [on_drive(track, prefix) for track in found]))
         except Exception as error:
             failures.append(f"{path.relative_to(root)}: {error}")
-    playlists = [(walk_order(root, prefix, path), on_drive_playlist(read_playlist(root, path), prefix))
-                 for path in visible_files(root, PLAYLIST_SUFFIXES)]
     return tracks, playlists, failures
 
 
@@ -966,7 +975,11 @@ def main():
         if playlist.unresolved:
             print(f"playlist {playlist.name}: {playlist.unresolved} entries not found",
                   file=sys.stderr)
-    data = encode_library(model)
+    try:
+        data = encode_library(model)
+    except ValueError as error:
+        print(f"cannot build library: {error}", file=sys.stderr)
+        return 1
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(data)
     print(f"{len(model.tracks)} tracks, {len(model.albums)} albums, {len(model.artists)} artists, "

@@ -1,6 +1,7 @@
 #include "fat_create.h"
 
 #include "core/bytes.h"
+#include "exfat_checksum.h"
 #include "fat_layout.h"
 
 #define EXFAT_END_OF_CHAIN 0xFFFFFFFFu
@@ -9,8 +10,6 @@ enum {
     FIRST_CLUSTER = 2,
     ENTRY_SIZE = 32,
     ENTRIES_PER_SECTOR = FAT_SECTOR_SIZE / ENTRY_SIZE,
-    ENTRY_END = 0x00,
-    ENTRY_IN_USE = 0x80,
     ENTRY_FILE = 0x85,
     ENTRY_STREAM = 0xC0,
     ENTRY_NAME = 0xC1,
@@ -21,16 +20,9 @@ enum {
     NAME_UNITS_PER_ENTRY = 15,
     MAXIMUM_SET_ENTRIES = 2 +
         (FAT_RESERVE_NAME_LIMIT + NAME_UNITS_PER_ENTRY - 1) / NAME_UNITS_PER_ENTRY,
-    MAXIMUM_DIRECTORY_ENTRIES = 0x100000,
     BITS_PER_BYTE = 8,
     BITS_PER_SECTOR = FAT_SECTOR_SIZE * BITS_PER_BYTE
 };
-
-typedef struct SlotSearch {
-    uint32_t slot;
-    uint32_t existing_entries;
-    bool needs_grow;
-} SlotSearch;
 
 typedef struct ExfatRun {
     uint32_t first;
@@ -203,32 +195,6 @@ static uint32_t set_entry_count(const FatNewEntry *entry)
     return 2u + ((uint32_t)entry->length + NAME_UNITS_PER_ENTRY - 1) / NAME_UNITS_PER_ENTRY;
 }
 
-static FatReserveResult find_free_entries(FatVolume *volume, FatFile *parent, uint32_t needed,
-                                          SlotSearch *out)
-{
-    uint32_t run = 0;
-    bool ended = false;
-    for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
-        const uint8_t *entry = fat_read_entry(volume, parent, index);
-        if (entry == NULL) {
-            uint32_t per_cluster = (1u << volume->cluster_shift) * ENTRIES_PER_SECTOR;
-            if (parent->first_cluster < FIRST_CLUSTER || index == 0 || index % per_cluster != 0 ||
-                per_cluster > MAXIMUM_DIRECTORY_ENTRIES - index) {
-                return FAT_RESERVE_FAILED;
-            }
-            *out = (SlotSearch){.slot = index - run, .existing_entries = index, .needs_grow = true};
-            return FAT_RESERVE_CREATED;
-        }
-        ended = ended || entry[0] == ENTRY_END;
-        run = ended || (entry[0] & ENTRY_IN_USE) == 0 ? run + 1 : 0;
-        if (run == needed) {
-            *out = (SlotSearch){.slot = index + 1 - needed, .needs_grow = false};
-            return FAT_RESERVE_CREATED;
-        }
-    }
-    return FAT_RESERVE_FAILED;
-}
-
 static uint16_t rotate_add(uint16_t value, uint8_t byte)
 {
     return (uint16_t)(((value & 1u) != 0 ? 0x8000u : 0u) + (value >> 1) + byte);
@@ -244,21 +210,11 @@ static uint16_t name_hash(const FatNewEntry *entry)
     return hash;
 }
 
-static uint16_t checksum_entry(uint16_t checksum, const uint8_t *entry, bool primary)
-{
-    for (uint32_t index = 0; index < ENTRY_SIZE; index++) {
-        if (!primary || (index != 2 && index != 3)) {
-            checksum = rotate_add(checksum, entry[index]);
-        }
-    }
-    return checksum;
-}
-
 static uint16_t set_checksum(const uint8_t *entries, uint32_t count)
 {
     uint16_t checksum = 0;
     for (uint32_t index = 0; index < count; index++) {
-        checksum = checksum_entry(checksum, entries + index * ENTRY_SIZE, index == 0);
+        checksum = exfat_checksum_entry(checksum, entries + index * ENTRY_SIZE, index == 0);
     }
     return checksum;
 }
@@ -390,15 +346,15 @@ static bool update_entry_lengths(FatVolume *volume, FatParentDir *parent, uint32
     bytes_put_le32(stream + 12, 0);
     bytes_put_le32(stream + 24, data_length);
     bytes_put_le32(stream + 28, 0);
-    uint16_t checksum = checksum_entry(0, primary, true);
-    checksum = checksum_entry(checksum, stream, false);
+    uint16_t checksum = exfat_checksum_entry(0, primary, true);
+    checksum = exfat_checksum_entry(checksum, stream, false);
     for (uint32_t offset = 2; offset < parent->entry_count; offset++) {
         const uint8_t *entry =
             fat_read_entry(volume, &parent->container, parent->entry_slot + offset);
         if (entry == NULL) {
             return false;
         }
-        checksum = checksum_entry(checksum, entry, false);
+        checksum = exfat_checksum_entry(checksum, entry, false);
     }
     bytes_put_le16(primary + 2, checksum);
     return publish_lengths(volume, parent, entries, old_entries);
@@ -537,13 +493,13 @@ FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
                                     const FatNewEntry *entry, FatCreatedEntry *created)
 {
     FatFile bitmap;
-    SlotSearch slot = {.slot = 0};
+    FatSlotSearch slot = {.slot = 0};
     uint32_t clusters = fat_new_cluster_count(volume, entry);
     uint32_t count = set_entry_count(entry);
     if (!exfat_find_bitmap(volume, &bitmap)) {
         return FAT_RESERVE_FAILED;
     }
-    FatReserveResult result = find_free_entries(volume, &parent->file, count, &slot);
+    FatReserveResult result = fat_find_free_entries(volume, &parent->file, count, &slot);
     if (result == FAT_RESERVE_CREATED && slot.needs_grow) {
         result = has_free_clusters(volume, &bitmap, clusters + 1);
         if (result == FAT_RESERVE_CREATED) {

@@ -166,6 +166,7 @@ void browse_update_rows(BrowseScreen *browse, bool entering)
     if (entering) {
         enter_rows(browse);
     }
+    browse->screen.redraw |= list_view_section_ended(&browse->list, browse->now_ms);
     refresh_rows(browse);
 }
 

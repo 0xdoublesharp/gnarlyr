@@ -6,12 +6,19 @@
 
 enum {
     MAX_DT_MS = 0xFFFFu,
-    MAX_COALESCED_DETENTS = 16
+    MAX_COALESCED_DETENTS = 16,
+    FAST_MS = 55,
+    BRISK_MS = 95
 };
 
 static const int8_t TRANSITION[16] = {
     0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0,
 };
+
+static int acceleration_band(uint16_t dt)
+{
+    return dt == 0 || dt >= BRISK_MS ? 0 : dt < FAST_MS ? 2 : 1;
+}
 
 CORE_COLD __attribute__((noinline)) static void push_detent(WheelEncoder *encoder, int8_t direction,
                                                             uint32_t now_ms)
@@ -25,6 +32,7 @@ CORE_COLD __attribute__((noinline)) static void push_detent(WheelEncoder *encode
         HalWheelEvent *last = &encoder->queue[tail];
         int sum = (int)last->detents + (int)direction;
         if (last->sequence == encoder->sequence && (last->detents > 0) == (direction > 0) &&
+            acceleration_band(last->dt_ms) == acceleration_band(dt) &&
             sum >= -MAX_COALESCED_DETENTS && sum <= MAX_COALESCED_DETENTS) {
             last->detents = (int8_t)sum;
             last->dt_ms = dt;

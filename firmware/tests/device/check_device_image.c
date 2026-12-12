@@ -66,7 +66,7 @@ int main(int argument_count, char **arguments)
     UpdateFile file = {read_image, (uint32_t)image_size, NULL};
     UpdateStorage storage = {read_blank, refuse_write,          NULL,
                              0x2000,     0x2000 + SLOT_SECTORS, SLOT_SECTORS};
-    UpdateCheck check = updater_check(&file, &storage);
+    UpdateCheck check = updater_check(&file, &storage, false);
     free(image);
     bool valid = check == (stock ? UPDATE_STOCK : UPDATE_VALID);
     printf("updater check: %s\n", valid ? "valid" : "INVALID");

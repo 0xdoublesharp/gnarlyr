@@ -9,44 +9,17 @@ const char FAVORITE_ADDED_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/favorite_added.
 
 static const char NAME[] = "Favorite Tracks";
 
-static LibraryExtraPlaylist extra;
-static uint16_t indexed;
-
-static bool listed(uint16_t track)
-{
-    for (uint16_t index = 0; index < extra.count; index++) {
-        if (extra.tracks[index] == track) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void list(uint16_t track)
-{
-    if (!listed(track) && extra.count < LIBRARY_EXTRA_CAPACITY) {
-        extra.tracks[extra.count++] = track;
-    }
-}
+FavoritePlaylistIndex favorite_playlist_index;
 
 void favorite_playlist_attach(Library *library)
 {
-    extra.name = NAME;
-    extra.count = 0;
+    FavoritePlaylistIndex *index = &favorite_playlist_index;
+    index->extra.name = NAME;
+    index->extra.count = 0;
     library->extra = NULL;
-    if (favorite_playlist_read(library, &extra, &indexed)) {
-        library->extra = &extra;
+    if (favorite_playlist_read(library, &index->extra, &index->indexed)) {
+        library->extra = &index->extra;
     }
-}
-
-bool favorite_playlist_list(const Library *library, uint16_t track, uint16_t *first_added)
-{
-    if (library->extra != &extra || listed(track)) {
-        return false;
-    }
-    list(track);
-    *first_added = indexed;
-    return true;
 }
 
 const char *favorite_playlist_message(FavoritePlaylistResult result)

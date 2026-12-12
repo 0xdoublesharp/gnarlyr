@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "browse_screen.h"
 #include "discovery_preferences.h"
 
 #include "core/deadline.h"
@@ -38,6 +39,7 @@ enum {
     SUMMARY_HEIGHT = 20,
     PREVIEW_DELAY_MS = 350,
     PREVIEW_STEPS = 8,
+    PREVIEW_TRACKS = 2048,
     WORK_STEPS = 64,
     WORK_BUDGET_US = 2000
 };
@@ -65,12 +67,14 @@ typedef struct DiscoveryWork {
     int cached_mode;
     StringId notice;
     Toast toast;
+    HalFile file;
+    uint32_t stamp;
+    bool file_open;
     bool restoring;
     bool pending_search;
     bool tag_change;
     bool remove_tag;
     bool mask_known;
-    bool pref_failed;
 } DiscoveryWork;
 
 static DiscoveryWork work;
@@ -98,6 +102,9 @@ static void copy_text(char *to, size_t capacity, const char *text)
 static bool file_read(void *context, uint32_t offset, void *bytes, uint32_t length)
 {
     (void)context;
+    if (work.file_open) {
+        return hal_file_read(work.file, offset, bytes, length);
+    }
     HalFile file;
     if (!hal_file_open(&file, WORK_PATH)) {
         return false;
@@ -193,8 +200,9 @@ static void begin_view(DiscoveryScreen *screen)
                                    : NULL;
         screen->query.context = screen;
         library_view_begin(&work.view, screen->config.library, &screen->query, scratch_for(screen));
-        work.pref_failed =
-            !screen->group_play && !discovery_preferences_save(screen, work.tag_store);
+        if (!screen->group_play) {
+            (void)discovery_preferences_save(screen, work.tag_store);
+        }
     }
 }
 
@@ -407,6 +415,7 @@ static int row_section(const void *context, int index)
             }
         }
     }
+    hal_audio_service();
     char key[SORT_KEY_CAPACITY];
     sort_key_make(text, key, sizeof key);
     return list_section_of_key(key);
@@ -421,13 +430,11 @@ static uint16_t selected_track(const DiscoveryScreen *screen)
     return track;
 }
 
-static void describe_result(const DiscoveryScreen *screen, int index, char *label, char *detail)
+static void describe_result(const DiscoveryScreen *screen, uint16_t id, char *label, char *detail)
 {
-    uint16_t id;
     LibraryTrack track;
     const Library *library = screen->config.library;
-    if (library_view_read(&work.view, (uint16_t)index, 1, &id) &&
-        library_read_track(library, id, &track)) {
+    if (library_read_track(library, id, &track)) {
         library_read_string(library, track.title, label, ROW_BYTES);
         group_name(library, LIBRARY_ARTISTS, track.artist, detail, DETAIL_BYTES);
     }
@@ -546,12 +553,7 @@ static void describe_tag(const DiscoveryScreen *screen, int index, char *label, 
 
 static void describe_row(DiscoveryScreen *screen, int index, char *label, char *detail)
 {
-    label[0] = 0;
-    detail[0] = 0;
     switch (screen->mode) {
-    case DISCOVERY_RESULTS:
-        describe_result(screen, index, label, detail);
-        break;
     case DISCOVERY_PICKER:
         describe_picker(screen, index, label);
         break;
@@ -596,6 +598,14 @@ static void describe_row(DiscoveryScreen *screen, int index, char *label, char *
     }
 }
 
+static bool read_results(const DiscoveryScreen *screen, uint16_t *tracks)
+{
+    int count = screen->mode == DISCOVERY_RESULTS ? row_count(screen) - work.first : 0;
+    count = count < THEME_MAX_ROWS ? count : THEME_MAX_ROWS;
+    return count > 0 &&
+           library_view_read(&work.view, (uint16_t)work.first, (uint16_t)count, tracks);
+}
+
 static void refresh_rows(DiscoveryScreen *screen)
 {
     if (screen->mode == DISCOVERY_EDITOR ||
@@ -605,11 +615,19 @@ static void refresh_rows(DiscoveryScreen *screen)
     work.first = screen->list.top;
     work.cached_mode = screen->mode;
     int count = row_count(screen);
+    uint16_t tracks[THEME_MAX_ROWS];
+    bool read = read_results(screen, tracks);
     for (int row = 0; row < THEME_MAX_ROWS; row++) {
-        if (work.first + row < count) {
-            describe_row(screen, work.first + row, work.rows.labels[row], work.rows.details[row]);
+        char *label = work.rows.labels[row];
+        char *detail = work.rows.details[row];
+        label[0] = detail[0] = 0;
+        if (work.first + row >= count) {
+            continue;
+        }
+        if (read) {
+            describe_result(screen, tracks[row], label, detail);
         } else {
-            work.rows.labels[row][0] = work.rows.details[row][0] = 0;
+            describe_row(screen, work.first + row, label, detail);
         }
     }
 }
@@ -643,7 +661,8 @@ static bool row_opens(const void *context, int index)
 
 static void remember_selection(DiscoveryScreen *screen)
 {
-    if (screen->mode == DISCOVERY_RESULTS && work.view.state == LIBRARY_VIEW_READY) {
+    if (screen->mode == DISCOVERY_RESULTS && work.view.state == LIBRARY_VIEW_READY &&
+        !work.restoring) {
         screen->selected_track = selected_track(screen);
         screen->play_position = (uint16_t)screen->list.selected;
     }
@@ -827,18 +846,10 @@ static void queue_selected(DiscoveryScreen *screen, bool next)
     PlayerUpNextResult result =
         next ? player_play_next(screen->config.player, screen->info_track)
              : player_add_to_up_next(screen->config.player, screen->info_track);
-    StringId text = result == PLAYER_UP_NEXT_ADDED
-                        ? (next ? STR_PLAYING_NEXT : STR_ADDED_TO_UP_NEXT)
-                    : result == PLAYER_UP_NEXT_STARTED ? STR_PLAYING
-                    : result == PLAYER_UP_NEXT_WORKING ? STR_PREPARING_STORAGE
-                    : result == PLAYER_UP_NEXT_FULL    ? STR_UP_NEXT_FULL
-                    : result == PLAYER_UP_NEXT_TAPE    ? STR_TAPE_QUEUE_LOCKED
-                    : result == PLAYER_UP_NEXT_DISC    ? STR_DISC_QUEUE_LOCKED
-                                                       : STR_QUEUE_SAVE_FAILED;
     if (screen->mode != DISCOVERY_INFO || !screen->info_external) {
-        show_mode(screen, DISCOVERY_RESULTS);
+        results(screen, false);
     }
-    toast_show(&work.toast, i18n_text(text), screen->now_ms);
+    toast_show(&work.toast, i18n_text(browse_up_next_message(result, next)), screen->now_ms);
 }
 
 static void choose_tag(DiscoveryScreen *screen, int index)
@@ -1073,23 +1084,28 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     } else if (navigation.intent == NAVIGATION_NEXT || navigation.intent == NAVIGATION_PREVIOUS) {
         int direction = navigation.intent == NAVIGATION_NEXT ? 1 : -1;
         if (navigation.repeated) {
+            work.file_open =
+                screen->mode == DISCOVERY_RESULTS && hal_file_open(&work.file, WORK_PATH);
             list_view_keep_scrolling(&screen->list, direction, now_ms);
+            if (work.file_open) {
+                hal_file_close(&work.file);
+                work.file_open = false;
+            }
         } else {
-            list_view_start_scroll(&screen->list, direction, now_ms);
+            list_view_start_scroll(&screen->list, direction, !event.wheel, now_ms);
         }
     } else if (navigation.intent == NAVIGATION_SELECT && row_count(screen) != 0) {
         choose_row(screen, screen->list.selected);
     } else if (navigation.intent == NAVIGATION_OPTIONS) {
         if (screen->mode == DISCOVERY_RESULTS && work.view.state == LIBRARY_VIEW_READY) {
             remember_selection(screen);
-            screen->info_track = screen->selected_track;
+            screen->info_track = selected_track(screen);
             show_mode(screen, DISCOVERY_ACTIONS);
         } else if (screen->mode == DISCOVERY_TAGS && screen->list.selected > 0) {
             screen->tag = tag_at(screen->list.selected - 1);
             show_mode(screen, DISCOVERY_TAG_ACTIONS);
         }
     }
-    refresh_rows(screen);
     return screen_action_none();
 }
 
@@ -1231,8 +1247,8 @@ static bool preview_no_write(void *context, uint32_t offset, const void *bytes, 
 static void step_preview(DiscoveryScreen *screen)
 {
     LibraryView *view = &work.preview.view;
-    if (screen->edit_kind != EDIT_QUERY || screen->editor.text[0] == 0 ||
-        screen->query.source.kind == BROWSE_FOLDER_TREE || tags_busy() ||
+    if (screen->editor.text[0] == 0 || screen->query.source.kind == BROWSE_FOLDER_TREE ||
+        tags_busy() ||
         (view->state != LIBRARY_VIEW_IDLE &&
          (view->state != LIBRARY_VIEW_SCANNING || view->count)) ||
         !deadline_elapsed(screen->now_ms, work.preview.edited_ms, PREVIEW_DELAY_MS)) {
@@ -1255,6 +1271,30 @@ static void step_preview(DiscoveryScreen *screen)
             break;
         }
     }
+    if (view->state == LIBRARY_VIEW_SCANNING && view->count == 0 &&
+        view->scanned >= PREVIEW_TRACKS) {
+        library_view_cancel(view);
+    }
+}
+
+static bool editing_query(const DiscoveryScreen *screen)
+{
+    return screen->mode == DISCOVERY_EDITOR && screen->edit_kind == EDIT_QUERY;
+}
+
+static void follow_changes(DiscoveryScreen *screen, uint32_t now_ms)
+{
+    const LibraryView *view = screen->mode == DISCOVERY_EDITOR ? &work.preview.view : &work.view;
+    uint32_t stamp = screen->mode | (uint32_t)view->state << 4 | (uint32_t)screen->request << 8 |
+                     (uint32_t)(view->count != 0) << 10 | (uint32_t)busy_view() << 11 |
+                     (uint32_t)tags_busy() << 12 | (uint32_t)work.toast.visible << 13;
+    bool changed = list_view_section_ended(&screen->list, now_ms) || stamp != work.stamp;
+    work.stamp = stamp;
+    Screen *screens[] = {&screen->screen, &screen->info_screen};
+    for (int index = 0; index < 2; index++) {
+        screens[index]->rests = working_shape(screen) < 0;
+        screens[index]->redraw |= changed;
+    }
 }
 
 static void update(void *context, uint32_t now_ms)
@@ -1264,20 +1304,22 @@ static void update(void *context, uint32_t now_ms)
     toast_update(&work.toast, now_ms);
     discovery_screen_reload(screen);
     update_tags(screen);
-    if (screen->mode == DISCOVERY_EDITOR) {
+    if (editing_query(screen)) {
         step_preview(screen);
     }
     if (work.pending_search && !tags_busy()) {
         begin_view(screen);
     }
-    if (work.view.state == LIBRARY_VIEW_SCANNING || work.view.state == LIBRARY_VIEW_SORTING) {
+    if (!editing_query(screen) &&
+        (work.view.state == LIBRARY_VIEW_SCANNING || work.view.state == LIBRARY_VIEW_SORTING)) {
         step_view(screen);
     }
-    if (work.restoring) {
+    if (work.restoring && screen->mode == DISCOVERY_RESULTS) {
         restore_selection(screen);
     }
     refresh_rows(screen);
     follow_motion(screen, now_ms);
+    follow_changes(screen, now_ms);
     hal_audio_service();
 }
 
@@ -1357,12 +1399,13 @@ static void draw_editor(const DiscoveryScreen *screen, Canvas *canvas, Rect area
         area.y += area.height;
         area.height = font_line_height(theme->fonts.small);
         const LibraryView *view = &work.preview.view;
+        bool shown = view->state != LIBRARY_VIEW_IDLE && view->state != LIBRARY_VIEW_CANCELLED;
         if (area.y + area.height <= footer_area.y &&
-            (view->state == LIBRARY_VIEW_IDLE || area.y + 2 * area.height <= footer_area.y)) {
+            (!shown || area.y + 2 * area.height <= footer_area.y)) {
             draw_line(canvas, theme, area, hint, true);
             area.y += area.height;
         }
-        if (view->state != LIBRARY_VIEW_IDLE && area.y + area.height <= footer_area.y) {
+        if (shown && area.y + area.height <= footer_area.y) {
             const char *preview =
                 view->count ? work.preview.title
                             : i18n_text(view->state == LIBRARY_VIEW_SCANNING ? STR_SEARCHING_MUSIC
@@ -1556,7 +1599,6 @@ Screen *discovery_screen_options(DiscoveryScreen *screen, BrowseQuery source)
     discovery_screen_cancel(screen);
     open_scope(screen, source);
     work.view.state = LIBRARY_VIEW_IDLE;
-    work.pref_failed = false;
     screen->options_external = true;
     show_mode(screen, DISCOVERY_OPTIONS);
     return &screen->screen;
@@ -1612,7 +1654,7 @@ void discovery_screen_playback_done(DiscoveryScreen *screen, bool success)
 void discovery_screen_cancel(DiscoveryScreen *screen)
 {
     if (work.owner == screen) {
-        if (busy_view()) {
+        if (busy_view() && !work.restoring) {
             library_view_cancel(&work.view);
         }
         if (work.tag_change) {

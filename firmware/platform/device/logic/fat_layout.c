@@ -22,12 +22,12 @@ enum {
 
 uint16_t fat_le16(const uint8_t *bytes)
 {
-    return (uint16_t)(bytes[0] | bytes[1] << 8);
+    return (uint16_t)bytes_le16(bytes);
 }
 
 uint32_t fat_le32(const uint8_t *bytes)
 {
-    return (uint32_t)fat_le16(bytes) | (uint32_t)fat_le16(bytes + 2) << 16;
+    return bytes_le32(bytes);
 }
 
 const uint8_t *fat_cached_sector(const FatVolume *volume)

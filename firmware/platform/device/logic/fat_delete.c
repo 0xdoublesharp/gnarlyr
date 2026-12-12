@@ -1,7 +1,9 @@
 #include <string.h>
 
+#include "core/bytes.h"
 #include "device/fat.h"
 
+#include "exfat_checksum.h"
 #include "fat_create.h"
 #include "fat_layout.h"
 
@@ -73,9 +75,30 @@ static bool mark_entry(FatVolume *volume, FatFile *directory, uint32_t index, bo
            fat_update_bytes(volume, lba, offset % FAT_SECTOR_SIZE, &marker, 1);
 }
 
+static bool valid_entry_checksum(FatVolume *volume, FatFile *directory,
+                                 const FatEntryLocation *where)
+{
+    uint16_t expected = 0;
+    uint16_t checksum = 0;
+    for (uint32_t step = 0; step < where->count; step++) {
+        const uint8_t *entry = fat_read_entry(volume, directory, where->index + step);
+        if (entry == NULL) {
+            return false;
+        }
+        if (step == 0) {
+            expected = (uint16_t)bytes_le16(entry + 2);
+        }
+        checksum = exfat_checksum_entry(checksum, entry, step == 0);
+    }
+    return checksum == expected;
+}
+
 static bool mark_entries(FatVolume *volume, FatFile *directory, const FatEntryLocation *where)
 {
     bool exfat = volume->type == FAT_TYPE_EXFAT;
+    if (exfat && !valid_entry_checksum(volume, directory, where)) {
+        return false;
+    }
     for (uint32_t step = 0; step < where->count; step++) {
         uint32_t index = exfat ? where->index + step : where->index + where->count - 1 - step;
         if (!mark_entry(volume, directory, index, exfat)) {
@@ -88,13 +111,13 @@ static bool mark_entries(FatVolume *volume, FatFile *directory, const FatEntryLo
 static uint32_t take_entry(const FatVolume *volume, uint8_t *sector, uint32_t within)
 {
     if (volume->type == FAT_TYPE_16) {
-        uint32_t value = fat_le16(sector + within * 2);
+        uint32_t value = bytes_le16(sector + within * 2);
         sector[within * 2] = 0;
         sector[within * 2 + 1] = 0;
         return value;
     }
     uint8_t *entry = sector + within * 4;
-    uint32_t value = fat_le32(entry) & FAT32_ENTRY_MASK;
+    uint32_t value = bytes_le32(entry) & FAT32_ENTRY_MASK;
     entry[0] = 0;
     entry[1] = 0;
     entry[2] = 0;

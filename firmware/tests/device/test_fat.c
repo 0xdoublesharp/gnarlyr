@@ -9,6 +9,7 @@
 #include "device/update_names.h"
 #include "fat_entry.h"
 #include "fat_layout.h"
+#include "hal/board_caps.h"
 #include "sparse_card.h"
 
 static const char LONG_NAME_PATH[] =
@@ -113,6 +114,31 @@ static void the_fat32_card_mounts_from_its_mbr_partition(void)
 static uint8_t *mbr_entry(SparseCard *card, uint32_t index)
 {
     return card->bytes + MBR_TABLE + MBR_ENTRY_BYTES * index;
+}
+
+static void a_filesystem_cannot_extend_past_its_mbr_partition(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof fixtures[0]; index++) {
+        Card card;
+        CHECK(sparse_card_load(&card.sparse, fixtures[index]));
+        uint8_t *entry = mbr_entry(&card.sparse, 0);
+        bytes_put_le32(entry + 12, bytes_le32(entry + 12) - 1);
+        BlockDevice device = sparse_card_device(&card.sparse);
+        CHECK(!fat_mount(&card.volume, device));
+        CHECK(!fat_mountable(device));
+        sparse_card_free(&card.sparse);
+    }
+}
+
+static void wrapping_fat_copies_are_rejected(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *boot = card.sparse.bytes + 63 * FAT_SECTOR_SIZE;
+    bytes_put_le32(boot + 36, 0x80000000u + bytes_le32(boot + 36));
+    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    sparse_card_free(&card.sparse);
 }
 
 static void a_later_mbr_partition_mounts_when_the_first_is_not_fat(void)
@@ -234,6 +260,7 @@ static void a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume(void)
     uint8_t *entry = mbr_entry(&disk.card.sparse, 3);
     entry[4] = 0x0B;
     bytes_put_le32(entry + 8, GPT_DATA_LBA);
+    bytes_put_le32(entry + 12, disk.card.sparse.sector_count - disk.original_start);
     for (int attempt = 0; attempt < 2; attempt++) {
         CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
         CHECK_EQUAL(FAT_TYPE_32, disk.card.volume.type);
@@ -1093,6 +1120,28 @@ static void the_fat16_root_lists_its_files_and_folders(void)
     check_root_listing("fat16_superfloppy");
 }
 
+static void an_incomplete_exfat_name_does_not_reuse_a_prior_name(void)
+{
+    Card *card = mounted("exfat_mbr");
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/.fseventsd", &cursor));
+    uint8_t *root = card->sparse.bytes +
+                    fat_cluster_lba(&card->volume, card->volume.root_cluster) * FAT_SECTOR_SIZE;
+    CHECK_EQUAL(0xC1, root[160]);
+    root[160] = 0xC2;
+    card->volume.cache_count = 0;
+    CHECK(!fat_open_directory(&card->volume, "/.fseventsd", &cursor));
+    memcpy(card->volume.long_name,
+           (const uint16_t[]){'.', 'f', 's', 'e', 'v', 'e', 'n', 't', 's', 'd'},
+           10 * sizeof(uint16_t));
+    FatDirEntry found;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    while (fat_next_entry(&card->volume, &cursor, &found)) {
+        CHECK(strcmp(found.name, ".fseventsd") != 0);
+    }
+    sparse_card_free(&card->sparse);
+}
+
 static void the_exfat_root_lists_its_files_and_folders(void)
 {
     check_root_listing("exfat_mbr");
@@ -1348,7 +1397,7 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG.bak", 1));
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG/dir.bin", 1));
         CHECK(!update_open(volume, path, &file));
-        if (update_name_count() > 2) {
+        if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO) {
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV100.IMG", 2));
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/echov497.img", 3));
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV123.IMG", 4));
@@ -1358,6 +1407,15 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOECHO.IMG", 5));
             CHECK(update_open(volume, path, &file));
             CHECK_EQUAL(5, file.size);
+        } else if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512) {
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/MINIV400.IMG", 2));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(2, file.size);
+            CHECK(strcmp(path, "/MINIV400.IMG") == 0);
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/miniv500.img", 3));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(3, file.size);
+            CHECK(strcmp(path, "/MINIV500.IMG") == 0);
         }
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/" FIRMWARE_UPDATE_FILE, 6));
         CHECK(update_open(volume, path, &file));
@@ -1372,6 +1430,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
+        TEST_CASE(a_filesystem_cannot_extend_past_its_mbr_partition),
+        TEST_CASE(wrapping_fat_copies_are_rejected),
         TEST_CASE(a_failed_mbr_read_does_not_redirect_the_library_to_another_partition),
         TEST_CASE(a_single_fat32_partition_mounts_in_any_primary_slot),
         TEST_CASE(a_fat32_efi_partition_is_not_a_music_volume),
@@ -1421,6 +1481,7 @@ int main(void)
         TEST_CASE(the_fat32_root_lists_its_files_and_folders),
         TEST_CASE(the_fat16_root_lists_its_files_and_folders),
         TEST_CASE(the_exfat_root_lists_its_files_and_folders),
+        TEST_CASE(an_incomplete_exfat_name_does_not_reuse_a_prior_name),
         TEST_CASE(exfat_times_become_utc_half_seconds_from_their_offset),
         TEST_CASE(fat32_folders_list_long_unicode_names),
         TEST_CASE(exfat_folders_list_long_unicode_names),

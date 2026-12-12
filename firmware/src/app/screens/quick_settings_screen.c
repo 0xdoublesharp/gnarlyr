@@ -219,11 +219,15 @@ enum {
     ROW_COUNT = sizeof ROWS / sizeof ROWS[0]
 };
 
+static bool bluetooth_shown(const BluetoothLink *link)
+{
+    return link != NULL && (link->saved.enabled || link->connected);
+}
+
 static int value_count(const QuickSettingsScreen *panel, const QuickRow *row)
 {
     if (row->kind == QUICK_BLUETOOTH) {
-        const BluetoothLink *link = panel->config.bluetooth;
-        return link != NULL && (link->saved.enabled || link->connected);
+        return bluetooth_shown(panel->config.bluetooth);
     }
     return row->count_of != NULL ? row->count_of(&panel->config.settings) : row->count;
 }
@@ -410,7 +414,12 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 
 static void update(void *context, uint32_t now_ms)
 {
-    refresh_selection(context, now_ms);
+    QuickSettingsScreen *panel = context;
+    refresh_selection(panel, now_ms);
+    const BluetoothLink *link = panel->config.bluetooth;
+    uint16_t text = bluetooth_shown(link) ? (uint16_t)bluetooth_detail(link) : STRING_COUNT;
+    panel->screen.redraw |= text != panel->link_text;
+    panel->link_text = text;
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -438,6 +447,7 @@ Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConf
                                .detail_below = true};
     panel->screen = (Screen){.title = i18n_text(STR_QUICK_SETTINGS),
                              .context = panel,
+                             .rests = true,
                              .enter = enter,
                              .handle_key = handle_key,
                              .update = update,

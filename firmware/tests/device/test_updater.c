@@ -207,7 +207,7 @@ static void a_valid_image_passes_the_check(void)
     reset(valid_image(1), IMAGE_SIZE);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target, false));
 }
 
 static void check_invalid(uint8_t *image, uint32_t size)
@@ -215,7 +215,7 @@ static void check_invalid(uint8_t *image, uint32_t size)
     reset(image, size);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target, false));
 }
 
 static void images_with_the_wrong_shape_or_damage_are_invalid(void)
@@ -243,7 +243,7 @@ static void an_image_that_does_not_fit_a_slot_is_invalid(void)
     UpdateStorage small = target();
     small.slot_sectors = FW_SECTORS - 1;
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &small));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &small, false));
 }
 
 static void the_installed_image_is_recognised(void)
@@ -254,7 +254,7 @@ static void the_installed_image_is_recognised(void)
     memcpy(storage.sectors + (size_t)SLOT_2 * 512, image, FW_END);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, false));
 }
 
 static void a_change_beyond_resident_code_is_recognised(void)
@@ -264,11 +264,11 @@ static void a_change_beyond_resident_code_is_recognised(void)
     memcpy(storage.sectors + (size_t)SLOT_1 * 512, image, FW_END);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, false));
 
     image[USB_OVERLAY_PAYLOAD_OFFSET] ^= 1;
     seal(image);
-    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target, false));
 }
 
 static void installing_fills_both_slots_with_the_image(void)
@@ -435,7 +435,21 @@ static void the_image_in_slot_1_is_installed_whatever_slot_2_holds(void)
     memset(storage.sectors + (size_t)SLOT_2 * 512, 0xFF, CHUNK_SECTORS * 512);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, false));
+}
+
+static void a_both_slot_request_checks_the_backup_and_image_crc(void)
+{
+    uint8_t *image = valid_image(1);
+    reset(image, IMAGE_SIZE);
+    memcpy(storage.sectors + (size_t)SLOT_1 * 512, image, FW_END);
+    UpdateStorage storage_target = target();
+    UpdateFile update = source();
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target, true));
+    memcpy(storage.sectors + (size_t)SLOT_2 * 512, image, FW_END);
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, true));
+    image[FW_END] ^= 1;
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target, true));
 }
 
 static void an_update_file_is_removed_unless_its_install_failed(void)
@@ -457,7 +471,7 @@ static void without_scratch_memory_nothing_is_checked_or_written(void)
     updater_use_scratch(NULL);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target, false));
     CHECK(!updater_install(&update, &storage_target, progress(), NULL));
     CHECK_EQUAL(0, storage.writes);
 }
@@ -473,6 +487,7 @@ int main(void)
         TEST_CASE(the_installed_image_is_recognised),
         TEST_CASE(a_change_beyond_resident_code_is_recognised),
         TEST_CASE(the_image_in_slot_1_is_installed_whatever_slot_2_holds),
+        TEST_CASE(a_both_slot_request_checks_the_backup_and_image_crc),
         TEST_CASE(installing_fills_both_slots_with_the_image),
         TEST_CASE(each_slot_is_invalidated_first_and_completed_last),
         TEST_CASE(chunks_that_already_match_are_not_rewritten),

@@ -4,6 +4,7 @@
 #include "app/app.h"
 #include "check.h"
 #include "core/drive_path.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -42,7 +43,8 @@ bool music_record_read(MusicRecord *record)
 {
     *record = (MusicRecord){.card = {.complete = true, .entries = recorded_entries},
                             .internal_state = MUSIC_DRIVE_NONE,
-                            .generation = recorded_generation};
+                            .generation = recorded_generation,
+                            .folder_order = MUSIC_FOLDER_ORDER_REVISION};
     return recorded_entries > 0;
 }
 
@@ -105,6 +107,10 @@ bool hal_file_combined(void)
 uint32_t hal_clock_milliseconds(void)
 {
     return now;
+}
+
+void hal_audio_service(void)
+{
 }
 
 void hal_system_keep_alive(void)

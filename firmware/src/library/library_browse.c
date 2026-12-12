@@ -134,18 +134,34 @@ static uint32_t group_link_count(const Library *library, BrowseQuery query)
     return group.link_count;
 }
 
+static __attribute__((noinline)) bool scan_album_tracks(const Library *library, BrowseQuery query,
+                                                        uint32_t *position, uint32_t *track)
+{
+    uint32_t shown = 0;
+    LibraryAlbum album;
+    if (library_read_album(library, query.subject, &album)) {
+        uint32_t end = (uint32_t)album.first_track + album.track_count;
+        for (uint32_t index = album.first_track; index < end; index++) {
+            if (browse_track_matches(library, query, index)) {
+                if (index == *track || shown == *position) {
+                    *position = shown;
+                    *track = index;
+                    return true;
+                }
+                shown++;
+            }
+        }
+    }
+    *position = shown;
+    return false;
+}
+
 static uint32_t album_track_count(const Library *library, BrowseQuery query)
 {
-    LibraryAlbum album;
-    if (!library_read_album(library, query.subject, &album)) {
-        return 0;
-    }
-    uint32_t count = 0;
-    for (uint32_t track = album.first_track; track < album.first_track + album.track_count;
-         track++) {
-        count += browse_track_matches(library, query, track) ? 1 : 0;
-    }
-    return count;
+    uint32_t position = UINT32_MAX;
+    uint32_t track = UINT32_MAX;
+    (void)scan_album_tracks(library, query, &position, &track);
+    return position;
 }
 
 bool browse_is_sheet(const Library *library, uint32_t index)
@@ -364,19 +380,12 @@ static bool group_link_item(const Library *library, BrowseQuery query, uint32_t 
 static bool album_track_item(const Library *library, BrowseQuery query, uint32_t position,
                              BrowseItem *item)
 {
-    LibraryAlbum album;
-    if (!library_read_album(library, query.subject, &album)) {
+    uint32_t track = UINT32_MAX;
+    if (!scan_album_tracks(library, query, &position, &track)) {
         return false;
     }
-    uint32_t seen = 0;
-    for (uint32_t track = album.first_track; track < album.first_track + album.track_count;
-         track++) {
-        if (browse_track_matches(library, query, track) && seen++ == position) {
-            *item = make_item(BROWSE_ITEM_TRACK, LIBRARY_ARTISTS, track);
-            return true;
-        }
-    }
-    return false;
+    *item = make_item(BROWSE_ITEM_TRACK, LIBRARY_ARTISTS, track);
+    return true;
 }
 
 static bool folder_item(const Library *library, uint32_t subject, uint32_t position,
@@ -483,6 +492,15 @@ CORE_COLD bool browse_find_track(const Library *library, BrowseQuery query, uint
 {
     if (query.kind == BROWSE_FOLDER_TREE) {
         return find_tree_track(library, query.subject, track, position);
+    }
+    if (query.kind == BROWSE_ALBUM_TRACKS) {
+        uint32_t target = track;
+        uint32_t rank = UINT32_MAX;
+        if (!scan_album_tracks(library, query, &rank, &target)) {
+            return false;
+        }
+        *position = rank;
+        return true;
     }
     LibraryGroup links;
     return browse_track_links(library, query, &links) &&

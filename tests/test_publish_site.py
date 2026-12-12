@@ -81,8 +81,10 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         files = public.copy()
         publisher.preview_alpha(files)
         for name in ("install.html", "players.html", "hardware.html"):
-            self.assertIn(b"v1.0.1 Stable", public[name])
-            self.assertIn(b"v1.0.2 Stable", files[name])
+            self.assertIn(b"v1.0.1", public[name])
+            self.assertIn(b"v1.0.2", files[name])
+            self.assertNotIn(b"v1.0.1 Stable", public[name])
+            self.assertNotIn(b"v1.0.2 Stable", files[name])
         for name in ("install.html", "themes.html"):
             self.assertIn(b"/download/v1.0.1/", public[name])
             self.assertNotIn(b"/download/v1.0.", files[name])
@@ -208,6 +210,44 @@ class SearchPublicationTests(unittest.TestCase):
                     self.assertIn(b'<pagefind-modal></pagefind-modal>', page)
                     self.assertIn(b'src="/pagefind/pagefind-component-ui.js?v=', page)
         self.assertNotIn(b"pagefind", files[publisher.STUDIO_REDIRECT])
+
+
+class StalledToolTests(unittest.TestCase):
+    def setUp(self):
+        scratch = publisher.SCRATCH / "tmp"
+        scratch.mkdir(parents=True, exist_ok=True)
+        folder = tempfile.TemporaryDirectory(prefix="site-stall-test-", dir=scratch)
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def stall(self, name):
+        tool = self.folder / name
+        tool.write_text("#!/bin/sh\nexec sleep 2\n")
+        tool.chmod(0o755)
+        return mock.patch.dict(os.environ, {"PATH": f"{self.folder}:{os.environ['PATH']}"})
+
+    def test_a_stalled_search_build_stops_the_publication(self):
+        files = {name: b"" for name in publisher.PUBLIC_FILES}
+        with (self.stall("npx"), mock.patch.object(publisher, "TOOL_SECONDS", .2, create=True),
+              self.assertRaisesRegex(SystemExit, "Pagefind.*timed out")):
+            publisher.add_search(files)
+
+    def test_a_stalled_gallery_build_stops_the_publication(self):
+        catalog = json.loads((publisher.SITE / "themes-catalog.json").read_text())
+        listing = next(item for item in catalog["themes"]
+                       if item["downloadUrl"].startswith(publisher.GALLERY_PACK_ORIGIN))
+        manifest = publisher.ROOT / "examples/themes" / listing["id"] / "theme.json"
+        files = {listing["source"]: manifest.read_bytes(), listing["previewUrl"]: b""}
+        with (self.stall("node"), mock.patch.object(publisher, "TOOL_SECONDS", .2, create=True),
+              self.assertRaisesRegex(SystemExit, "Gallery.*timed out")):
+            publisher.studio_packs(files, [listing])
+
+    def test_a_stalled_upload_says_the_server_may_have_finished(self):
+        admin = self.folder / "admin.py"
+        admin.write_text("import time\ntime.sleep(2)\n")
+        with (mock.patch.object(publisher, "PUBLISH_SECONDS", .2),
+              self.assertRaisesRegex(SystemExit, "timed out.*live site")):
+            publisher.publish(admin, "")
 
 
 class StylesheetPublicationTests(unittest.TestCase):

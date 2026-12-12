@@ -976,7 +976,8 @@ static int current_genre_view(const void *context)
 static void choose_genre_view(void *context, int index)
 {
     SettingsContext *settings = context;
-    Settings next = settings->store->settings;
+    Settings next;
+    settings_action_candidate(settings, &next);
     next.genre_view_artists = index != 0;
     settings_action_publish(settings, &next);
 }
@@ -989,9 +990,12 @@ static int current_fine_volume(const void *context)
 static void choose_fine_volume(void *context, int index)
 {
     SettingsContext *settings = context;
-    Settings next = settings->store->settings;
+    Settings next;
+    settings_action_candidate(settings, &next);
     next.fine_volume = index != 0;
-    settings_action_publish(settings, &next);
+    if (settings_action_publish(settings, &next) && index == 0) {
+        player_set_volume(settings->player, PLAYER_OUTPUT_WIRED, next.volume);
+    }
 }
 
 static int current_auto_scan(const void *context)
@@ -1002,7 +1006,8 @@ static int current_auto_scan(const void *context)
 static void choose_auto_scan(void *context, int index)
 {
     SettingsContext *settings = context;
-    Settings next = settings->store->settings;
+    Settings next;
+    settings_action_candidate(settings, &next);
     next.manual_scan = index == 0;
     settings_action_publish(settings, &next);
 }
@@ -1478,7 +1483,9 @@ static ScreenAction open_group(void *context)
                          .item_count = GROUP_FIRST[group + 1] - first,
                          .theme = screens->theme,
                          .detail_below = true};
-    return screen_action_push(menu_screen_init(&screens->group_menu, config));
+    Screen *menu = menu_screen_init(&screens->group_menu, config);
+    menu->rests = true;
+    return screen_action_push(menu);
 }
 
 static ScreenAction open_language(void *context)
@@ -1617,7 +1624,9 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
                        .items = screens->groups,
                        .item_count = SETTINGS_GROUP_COUNT,
                        .theme = theme};
-    return menu_screen_init(&screens->menu, menu);
+    Screen *screen = menu_screen_init(&screens->menu, menu);
+    screen->rests = true;
+    return screen;
 }
 
 ScreenAction settings_screens_sleep(SettingsScreens *screens)

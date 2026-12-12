@@ -108,7 +108,7 @@ CORE_COLD bool settings_store_set_clock_offset(SettingsStore *store, int16_t off
 
 void settings_capture(Settings *settings, const Player *player)
 {
-    settings->volume = player->volume;
+    settings->volume = player->wired_steps / 2;
     settings->bluetooth_volume = player->bluetooth_volume;
     settings->shuffle = player->shuffle;
     settings->repeat = player->repeat;

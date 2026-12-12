@@ -845,10 +845,11 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
     const Theme *theme = now_playing->config.theme;
     bool preview = previewing(now_playing);
     bool volume = !preview && showing(now_playing, NOW_PLAYING_FEEDBACK_VOLUME);
-    int filled = volume ? now_playing_volume_width(now_playing->status.volume,
-                                                   now_playing->status.volume_half, bar.width)
-                        : now_playing_progress_width(shown_position(now_playing),
-                                                     now_playing->status.duration_ms, bar.width);
+    int filled =
+        volume ? now_playing_volume_width(now_playing->status.volume,
+                                          (now_playing->status.volume_steps & 1) != 0, bar.width)
+               : now_playing_progress_width(shown_position(now_playing),
+                                            now_playing->status.duration_ms, bar.width);
     bool paused = now_playing->status.state == PLAYER_PAUSED && !styled(now_playing);
     Color fill = cover_accent(now_playing, volume || paused);
     watch_position(now_playing, MARQUEE_BAND_TIME,
@@ -925,11 +926,7 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     } else if (volume) {
         left = i18n_text(STR_VOLUME);
         StringBuilder level = string_builder_make(remaining, sizeof remaining);
-        string_builder_append_unsigned(&level, now_playing->status.volume);
-        if (now_playing->status.volume_half) {
-            string_builder_append_char(&level, '.');
-            string_builder_append_char(&level, '5');
-        }
+        player_append_volume(&level, now_playing->status.volume_steps);
     }
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     watch_position(now_playing, MARQUEE_BAND_TIME, area);

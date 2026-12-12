@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 SCRATCH = Path("/Volumes/Scratch/SnowskyEcho")
 PAGEFIND_VERSION = "1.6.0"
+TOOL_SECONDS = 5 * 60
+PUBLISH_SECONDS = 15 * 60
 SEARCH_HEAD = (b'<link rel="stylesheet" href="/pagefind/pagefind-component-ui.css">\n'
                b'<script type="module" src="/pagefind/pagefind-component-ui.js"></script>\n')
 SEARCH_TRIGGER = b'<pagefind-modal-trigger class="site-search"></pagefind-modal-trigger>\n'
@@ -127,9 +129,11 @@ def studio_packs(files, catalog):
     try:
         result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *downloads,
                                  *(f"--optional={slug}" for slug in external)],
-                                check=True, stdout=subprocess.PIPE)
+                                check=True, stdout=subprocess.PIPE, timeout=TOOL_SECONDS)
     except FileNotFoundError as error:
         raise SystemExit("Install Node.js to build the gallery downloads") from error
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"Gallery download build timed out after {error.timeout} seconds") from error
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"Gallery download build failed (exit {error.returncode})") from error
     packs = json.loads(result.stdout)
@@ -179,9 +183,11 @@ def add_search(files):
         try:
             subprocess.run(["npx", "--yes", f"pagefind@{PAGEFIND_VERSION}", "--site", folder,
                             "--root-selector", "main", "--quiet"],
-                           env=env, cwd=root, stdout=subprocess.PIPE, check=True)
+                           env=env, cwd=root, stdout=subprocess.PIPE, check=True, timeout=TOOL_SECONDS)
         except FileNotFoundError as error:
             raise SystemExit("Install Node.js with npx to build the website search index") from error
+        except subprocess.TimeoutExpired as error:
+            raise SystemExit(f"Pagefind timed out after {error.timeout} seconds") from error
         except subprocess.CalledProcessError as error:
             raise SystemExit(f"Pagefind failed to build the website search index (exit {error.returncode})") from error
         bundle = {path.relative_to(root).as_posix(): path.read_bytes()
@@ -631,6 +637,14 @@ def release_id(files):
     return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
 
 
+def publish(admin, script):
+    try:
+        subprocess.run(["python3", "-B", str(admin)], input=script.encode(), check=True, timeout=PUBLISH_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"Publishing timed out after {error.timeout} seconds. The server may have finished; "
+                         "check the live site before publishing again") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -720,7 +734,7 @@ with (root / '.publish.lock').open('a') as lock:
     print(json.dumps({'release': identity, 'previous': previous, 'files': len(files)}))
 STATIC_SITE_PUBLISH
 """.replace("PUBLICATION_ROOT", repr(destination), 1).replace("identity = RELEASE_ID", "identity = " + repr(identity), 1).replace("PAYLOAD.items()", repr(payload) + ".items()", 1)
-    subprocess.run(["python3", "-B", str(args.admin)], input=script.encode(), check=True)
+    publish(args.admin, script)
 
 
 if __name__ == "__main__":

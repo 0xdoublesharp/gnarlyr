@@ -96,9 +96,10 @@ CORE_COLD void app_start_charging(void)
     debug_loop_save_report();
 }
 
-__attribute__((noinline)) CORE_COLD void app_set_start_volume(PlayerOutput output, uint8_t volume)
+CORE_COLD void app_lower_start_volume(PlayerOutput output)
 {
     const Settings *settings = &app.settings.settings;
+    uint8_t volume = (uint8_t)((player_volume_steps(&app.player, output) + 1) / 2);
     uint8_t safe = output == PLAYER_OUTPUT_BLUETOOTH
                        ? settings_safe_start_bluetooth_volume(settings, volume)
                        : settings_safe_start_volume(settings, volume);
@@ -106,13 +107,9 @@ __attribute__((noinline)) CORE_COLD void app_set_start_volume(PlayerOutput outpu
         app.volume_lowered = true;
         app.lowered_volume = safe;
         app.lowered_output = output;
+        player_set_volume(&app.player, output, safe);
     }
-    player_set_volume(&app.player, output, safe);
-}
-
-void app_lower_start_volume(PlayerOutput output)
-{
-    app_set_start_volume(output, player_volume(&app.player, output));
+    player_set_wired_steps(&app.player, app.player.wired_steps);
 }
 
 void app_note_listeners(void)

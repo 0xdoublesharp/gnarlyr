@@ -69,7 +69,8 @@ static void add_player_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void start_app(void)
@@ -1130,11 +1131,27 @@ static void an_unknown_internal_half_asks_for_one_music_check_at_start(void)
     CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
     fake_hal_set_empty_card(true);
     music_record_write(&(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET),
-                                      .internal_state = MUSIC_DRIVE_UNKNOWN});
+                                      .internal_state = MUSIC_DRIVE_UNKNOWN,
+                                      .folder_order = MUSIC_FOLDER_ORDER_REVISION});
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     CHECK(walks_after_restart() > 0);
     CHECK_EQUAL(0, walks_after_restart());
+}
+
+static void an_outdated_folder_order_asks_for_a_music_check_at_start(void)
+{
+    fake_hal_reset();
+    add_player_files();
+    CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
+    fake_hal_set_empty_card(true);
+    music_record_write(
+        &(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET), .folder_order = 0});
+    CHECK(!music_check_firmware_is_new());
+    CHECK(music_check_generation_moved());
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    CHECK(walks_after_restart() > 0);
 }
 
 static void a_moved_internal_music_generation_asks_for_a_music_check_at_start(void)
@@ -1180,6 +1197,7 @@ int main(void)
         TEST_CASE(a_smart_list_delete_question_swaps_to_views_and_back_on_cancel_or_delete),
         TEST_CASE(a_moved_internal_music_generation_asks_for_a_music_check_at_start),
         TEST_CASE(an_unknown_internal_half_asks_for_one_music_check_at_start),
+        TEST_CASE(an_outdated_folder_order_asks_for_a_music_check_at_start),
         TEST_CASE(a_matching_internal_music_generation_asks_for_nothing_at_start),
         TEST_CASE(about_omits_the_old_usb_controls_and_raw_dac_rows),
         TEST_CASE(discovery_screen_memory_belongs_to_the_library_module),

@@ -78,3 +78,95 @@ test("the revision builder checks the original manifest and builds only reviewed
   assert.throws(() => makeRevision(manifest, template, 2, [translation,translation]), /once/);
   assert.throws(() => makeRevision(manifest, template, 2, [{...translation,file:"en.txt"}]), /downloadable/);
 });
+
+async function openLanguages({ tags = [], player = "echo", pinned = "v1.0.1" }) {
+  const { runInNewContext } = await import("node:vm");
+  const source = readFileSync(new URL("../site/language-releases.js", import.meta.url), "utf8");
+  const parse = tag => {
+    const match = /^v(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?$/.exec(tag);
+    return match && {majorRaw: match[1], minorRaw: match[2], patchRaw: match[3],
+      channel: match[4] ? match[4].split(".")[0] : "stable", suffix: match[4]};
+  };
+  const compareSemver = (a, b) => {
+    const [left, right] = [parse(a), parse(b)];
+    for (const part of ["majorRaw", "minorRaw", "patchRaw"]) {
+      if (left[part] !== right[part]) return left[part] - right[part];
+    }
+    if (left.suffix === right.suffix) return 0;
+    return !left.suffix ? 1 : !right.suffix ? -1 : left.suffix < right.suffix ? -1 : 1;
+  };
+  class Node extends EventTarget {
+    constructor() {
+      super();
+      Object.assign(this, {dataset: {}, children: [], value: "", hidden: false, textContent: ""});
+    }
+    get selectedOptions() { return this.children.filter(({value}) => value === this.value); }
+    replaceChildren(...nodes) { this.children = nodes; }
+    append(...nodes) { this.children.push(...nodes); }
+    setAttribute() {}
+    removeAttribute(name) { delete this[name]; }
+    querySelector() { return (this.grid ??= new Node()); }
+    querySelectorAll() { return this.links ?? []; }
+  }
+  const nodes = new Map();
+  const card = new Node();
+  card.links = [{textContent: "Polski ↓", getAttribute: () => "packs/pl.pack"}];
+  const tools = new Node();
+  const document = Object.assign(new EventTarget(), {
+    getElementById: id => nodes.get(id) ?? nodes.set(id, new Node()).get(id),
+    querySelector: () => tools,
+    querySelectorAll: () => [card],
+    createElement: () => new Node(),
+  });
+  const upcoming = {targetVersion: "1.1.0-alpha"};
+  const context = {document, Event, URL, URLSearchParams, Intl, location: {search: ""},
+    Option: class { constructor(textContent, value) { Object.assign(this, {textContent, value, dataset: {}}); } },
+    [identity.name.toLowerCase() + "Player"]: {get: () => player},
+    [identity.name.toLowerCase() + "Releases"]: {parseVersionTag: parse, compareSemver,
+      assets: () => tags.map(tag => release(tag, "pl")), matchTargetAssets: () => true,
+      config: {releasesUrl: base, targets: {echo: {upcoming, releases: {stable: {tag: pinned}, prerelease: null}}}}},
+  };
+  context.globalThis = context;
+  runInNewContext(source, context);
+  const firmware = nodes.get("language-firmware");
+  return {
+    tools, firmware, grid: card.grid,
+    template: tag => firmware.children.find(({value}) => value === tag)?.dataset.template,
+    labels: () => firmware.children.map(({textContent}) => textContent),
+  };
+}
+
+test("releases after 1.1.0 keep the builder open and become the default", async () => {
+  const page = await openLanguages({tags: ["v1.2.0", "v1.1.1", "v1.1.0", "v1.1.0-alpha.2", "v1.0.3", "v1.0.2"]});
+  assert.equal(page.firmware.value, "v1.2.0");
+  assert.equal(page.tools.hidden, false);
+  for (const tag of ["v1.2.0", "v1.1.1", "v1.1.0", "v1.1.0-alpha.2"]) assert.equal(page.template(tag), "preview", tag);
+  for (const tag of ["v1.0.3", "v1.0.2", "v1.0.1", "v1.0.0"]) assert.equal(page.template(tag), "stable", tag);
+  assert.ok(page.labels().includes("v1.0.3 · ECHO"));
+  assert.ok(page.labels().includes("v1.1.0"));
+  assert.ok(!page.labels().some(label => label.startsWith("v1.1.0-alpha ·")));
+});
+
+test("a player without a 1.0 build opens on its newest finished release", async () => {
+  const mini = "echo-mini";
+  const open = tags => openLanguages({tags, player: mini}).then(({firmware}) => firmware.value);
+  assert.equal(await open(["v1.2.0-alpha.1", "v1.1.0", "v1.0.2"]), "v1.1.0");
+  assert.equal(await open(["v1.1.0-alpha.2", "v1.1.0-alpha.1", "v1.0.2"]), "v1.1.0-alpha.2");
+  assert.equal(await open(["v1.0.2"]), "v1.1.0-alpha");
+});
+
+test("a pinned release still lists its packs while the release feed is offline", async () => {
+  for (const pinned of ["v1.0.1", "v1.1.0"]) {
+    const page = await openLanguages({pinned});
+    assert.equal(page.firmware.value, pinned);
+    assert.equal(page.tools.hidden, false);
+    assert.equal(page.grid.children[0].href, `${base}/download/${pinned}/pl.pack`);
+  }
+});
+
+test("the upcoming preview is listed until something newer is out", async () => {
+  const before = await openLanguages({tags: ["v1.0.2"]});
+  assert.ok(before.labels().includes("v1.1.0-alpha · Preview"));
+  const after = await openLanguages({tags: ["v1.1.0", "v1.0.2"]});
+  assert.ok(!after.labels().some(label => label.includes("alpha")));
+});

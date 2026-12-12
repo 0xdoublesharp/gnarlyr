@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "core/i18n.h"
 #include "favorites_store.h"
 #include "library/favorites.h"
 #include "library/library_browse.h"
@@ -115,6 +116,7 @@ BrowseRows *browse_rows_find(BrowsePool *pool, int level);
 bool browse_screen_item(const BrowseScreen *browse, int index, BrowseItem *item);
 void browse_forget_rows(BrowseScreen *browse);
 void browse_collect_favorites(BrowseScreen *browse);
+StringId browse_up_next_message(PlayerUpNextResult result, bool next);
 bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *item);
 void browse_update_rows(BrowseScreen *browse, bool entering);
 void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas);

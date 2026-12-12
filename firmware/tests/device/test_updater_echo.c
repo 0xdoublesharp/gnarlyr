@@ -224,7 +224,7 @@ static UpdateCheck check_on(uint8_t *image, uint32_t image_size)
     load(image, image_size);
     UpdateStorage storage = {storage_read, storage_write, NULL, SLOT_1, SLOT_2, SLOT_SECTORS};
     UpdateFile file = {file_read, size, NULL};
-    return updater_check(&file, &storage);
+    return updater_check(&file, &storage, false);
 }
 
 static UpdateCheck check_stock(uint8_t *image)
@@ -263,7 +263,7 @@ static void a_podium_image_whose_slot_1_already_matches_is_still_a_foreign_updat
     memcpy(sectors + (size_t)SLOT_1 * 512, image, FW_END);
     UpdateStorage storage = {storage_read, storage_write, NULL, SLOT_1, SLOT_2, SLOT_SECTORS};
     UpdateFile file = {file_read, size, NULL};
-    CHECK_EQUAL(podium_check(), updater_check(&file, &storage));
+    CHECK_EQUAL(podium_check(), updater_check(&file, &storage, false));
 }
 
 static void an_echopod_recho_or_near_podium_brand_is_refused(void)
@@ -437,9 +437,9 @@ static void need_a_slot_it_fits(StockShape shape, const char *marker, UpdateChec
     load(stock_image(shape, marker, ECHO_MARKER_AT), shape.size);
     UpdateStorage storage = {storage_read, storage_write, NULL, SLOT_1, SLOT_2, length - 1};
     UpdateFile file = {file_read, size, NULL};
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&file, &storage));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&file, &storage, false));
     storage.slot_sectors = length;
-    CHECK_EQUAL(expected, updater_check(&file, &storage));
+    CHECK_EQUAL(expected, updater_check(&file, &storage, false));
 }
 
 static void a_stock_image_needs_a_slot_it_fits(void)
@@ -506,10 +506,10 @@ static void going_back_to_stock_3_0_0_fills_both_slots_where_they_are_slot_2_fir
                              SLOT_1,       ECHO_SLOT_2,   ECHO_SLOT_SECTORS};
     UpdateFile file = {file_read, size, NULL};
     if (BOARD_UPDATER_PROFILE != BOARD_UPDATER_ECHO) {
-        CHECK_EQUAL(UPDATE_INVALID, updater_check(&file, &storage));
+        CHECK_EQUAL(UPDATE_INVALID, updater_check(&file, &storage, false));
         return;
     }
-    CHECK_EQUAL(UPDATE_STOCK, updater_check(&file, &storage));
+    CHECK_EQUAL(UPDATE_STOCK, updater_check(&file, &storage, false));
     CHECK(updater_install(&file, &storage, (UpdateProgress){report, NULL}, install_buffer));
     CHECK_EQUAL(ECHO_SLOT_2, first_write);
     CHECK(memcmp(sectors + (size_t)ECHO_SLOT_2 * 512, image, V300_LENGTH) == 0);
@@ -530,7 +530,7 @@ static void installing_an_image_with_our_brand_fills_both_slots(void)
     CHECK(updater_install(&file, &storage, (UpdateProgress){report, NULL}, install_buffer));
     CHECK(memcmp(sectors + (size_t)SLOT_2 * 512, image, FW_END) == 0);
     CHECK(memcmp(sectors + (size_t)SLOT_1 * 512, image, FW_END) == 0);
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&file, &storage));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&file, &storage, false));
 }
 
 int main(void)

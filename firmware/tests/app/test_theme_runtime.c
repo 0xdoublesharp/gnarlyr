@@ -856,6 +856,39 @@ static void a_pack_changed_after_its_preview_is_not_saved(void)
     CHECK(!runtime.active);
 }
 
+static void art_outside_the_clip_reads_nothing(void)
+{
+    static uint8_t pack[16384];
+    static Color screen[480 * 222];
+    reset();
+    static const ThemeFixtureArt arts[] = {
+        {THEME_ART_LIST, 2, 255, 48, 48, ART_CODEC_INDEXED, 1},
+        {THEME_ART_ICON + 1, 2, 255, 20, 20, ART_CODEC_INDEXED, 0},
+    };
+    pixel_mode = 3;
+    uint32_t size = build(pack, sizeof pack, 9, arts, 2);
+    fake_hal_add_file("/" FIRMWARE_DATA_DIRECTORY "/themes/clip.gtheme", pack, size);
+    ThemeRuntime runtime = {0};
+    CHECK(theme_runtime_load(&runtime, "clip.gtheme"));
+    Canvas canvas = canvas_make(screen, (Rect){0, 0, 480, 222});
+    canvas_clear(&canvas, 0);
+    ThemeArtRequest icon = {.area = {16, 40, 40, 40}, .slot = THEME_ART_ICON + 1};
+    canvas.clip = (Rect){0, 100, 480, 20};
+    int before = fake_hal_file_read_count();
+    CHECK(theme_runtime_draw(&runtime, &canvas, icon));
+    CHECK_EQUAL(0, fake_hal_file_read_count() - before);
+    static const Rect BESIDE[] = {{40, 40, 10, 20}, {16, 64, 20, 10}, {40, 64, 10, 10}};
+    for (int index = 0; index < 3; index++) {
+        canvas.clip = BESIDE[index];
+        CHECK(theme_runtime_draw(&runtime, &canvas, icon));
+        CHECK(runtime.active);
+    }
+    for (int pixel = 0; pixel < 480 * 222; pixel++) {
+        CHECK_EQUAL(0, screen[pixel]);
+    }
+    theme_runtime_close(&runtime);
+}
+
 static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(void)
 {
     static uint8_t pack[16384];
@@ -978,6 +1011,7 @@ int main(void)
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
         TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
+        TEST_CASE(art_outside_the_clip_reads_nothing),
         TEST_CASE(small_tiles_and_icons_minimize_reads_and_preserve_background_cache),
         TEST_CASE(large_lossless_tile_wraps_vertically_without_pixel_errors),
     };

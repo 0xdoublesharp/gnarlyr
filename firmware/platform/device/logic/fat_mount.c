@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "core/bytes.h"
+
 enum {
     BOOT_SIGNATURE = 0xAA55,
     SIGNATURE_OFFSET = 510,
@@ -21,83 +23,114 @@ enum {
     EXFAT_MAXIMUM_CLUSTER_SHIFT = 16
 };
 
-static bool is_fat_boot_sector(const uint8_t *sector)
-{
-    uint8_t per_cluster = sector[13];
-    return (sector[0] == 0xEB || sector[0] == 0xE9) && fat_le16(sector + 11) == FAT_SECTOR_SIZE &&
-           per_cluster != 0 && (per_cluster & (per_cluster - 1)) == 0 && sector[16] != 0;
-}
+typedef struct FatGeometry {
+    uint32_t total;
+    uint32_t fat;
+    uint32_t fat_size;
+    uint32_t data;
+    uint32_t clusters;
+    uint32_t root;
+    uint32_t root_sectors;
+    uint32_t info;
+    uint8_t copies;
+    uint8_t shift;
+    FatType type;
+} FatGeometry;
 
-static bool read_layout(FatVolume *volume, const uint8_t *boot, uint32_t start)
+static bool read_fat_geometry(FatGeometry *layout, const uint8_t *boot)
 {
-    uint32_t total = fat_le16(boot + 19) != 0 ? fat_le16(boot + 19) : fat_le32(boot + 32);
-    uint32_t fat_size = fat_le16(boot + 22) != 0 ? fat_le16(boot + 22) : fat_le32(boot + 36);
-    uint32_t root_entries = fat_le16(boot + 17);
-    uint32_t root_sectors =
-        (root_entries * DIRECTORY_ENTRY_SIZE + FAT_SECTOR_SIZE - 1) / FAT_SECTOR_SIZE;
-    uint32_t fat = fat_le16(boot + 14);
-    uint32_t root = fat + boot[16] * fat_size;
-    uint32_t used = root + root_sectors;
-    if (total <= used) {
+    uint32_t per_cluster = boot[13];
+    if ((boot[0] != 0xEB && boot[0] != 0xE9) || bytes_le16(boot + 11) != FAT_SECTOR_SIZE ||
+        per_cluster == 0 || (per_cluster & (per_cluster - 1)) != 0) {
         return false;
     }
-    uint32_t shift = (uint32_t)__builtin_ctz((unsigned)boot[13]);
-    uint32_t clusters = (total - used) >> shift;
-    bool fat32 = clusters >= FAT32_MINIMUM_CLUSTERS;
-    if (clusters < FAT16_MINIMUM_CLUSTERS || (!fat32 && root_entries == 0)) {
+    uint32_t total = bytes_le16(boot + 19);
+    layout->total = total != 0 ? total : bytes_le32(boot + 32);
+    uint32_t size = bytes_le16(boot + 22);
+    layout->fat_size = size != 0 ? size : bytes_le32(boot + 36);
+    layout->copies = boot[16];
+    layout->fat = bytes_le16(boot + 14);
+    layout->root_sectors =
+        (bytes_le16(boot + 17) * DIRECTORY_ENTRY_SIZE + FAT_SECTOR_SIZE - 1) / FAT_SECTOR_SIZE;
+    uint64_t data =
+        layout->fat + (uint64_t)layout->copies * layout->fat_size + layout->root_sectors;
+    if (data >= layout->total) {
         return false;
     }
-    if (volume != NULL) {
-        volume->volume_start = start;
-        volume->root_sectors = root_sectors;
-        volume->fat_start = start + fat;
-        volume->fat_sectors = fat_size;
-        volume->fat_count = boot[16];
-        volume->root_start = start + root;
-        volume->data_start = start + used;
-        volume->cluster_shift = shift;
-        volume->cluster_count = clusters;
-        volume->root_cluster = fat_le32(boot + 44);
-        volume->type = fat32 ? FAT_TYPE_32 : FAT_TYPE_16;
-        uint32_t info = fat_le16(boot + 48);
-        volume->info_sector = fat32 && info != 0 && info != 0xFFFF ? start + info : 0;
+    layout->data = (uint32_t)data;
+    layout->shift = (uint8_t)__builtin_ctz(per_cluster);
+    layout->clusters = (layout->total - layout->data) >> layout->shift;
+    if (layout->clusters >= FAT32_MINIMUM_CLUSTERS) {
+        layout->type = FAT_TYPE_32;
+        layout->root = bytes_le32(boot + 44);
+        uint32_t info = bytes_le16(boot + 48);
+        layout->info = info < layout->fat ? info : 0;
+        return true;
     }
-    return true;
+    layout->type = FAT_TYPE_16;
+    layout->root = FIRST_CLUSTER;
+    return layout->clusters >= FAT16_MINIMUM_CLUSTERS && layout->root_sectors != 0;
 }
 
-static bool read_exfat_layout(FatVolume *volume, const uint8_t *boot, uint32_t start)
+static bool read_exfat_geometry(FatGeometry *layout, const uint8_t *boot)
 {
-    uint32_t clusters = fat_le32(boot + 92);
-    uint32_t root = fat_le32(boot + 96);
-    uint32_t shift = boot[109];
-    if (boot[108] != EXFAT_SECTOR_SHIFT || shift > EXFAT_MAXIMUM_CLUSTER_SHIFT || clusters == 0 ||
-        root < FIRST_CLUSTER) {
-        return false;
-    }
-    if (volume != NULL) {
-        volume->volume_start = start;
-        volume->type = FAT_TYPE_EXFAT;
-        volume->fat_start = start + fat_le32(boot + 80);
-        volume->fat_sectors = fat_le32(boot + 84);
-        volume->fat_count = boot[110];
-        volume->data_start = start + fat_le32(boot + 88);
-        volume->cluster_count = clusters;
-        volume->root_cluster = root;
-        volume->cluster_shift = shift;
-    }
-    return true;
+    layout->total = bytes_le32(boot + 72);
+    layout->fat = bytes_le32(boot + 80);
+    layout->fat_size = bytes_le32(boot + 84);
+    layout->data = bytes_le32(boot + 88);
+    layout->clusters = bytes_le32(boot + 92);
+    layout->root = bytes_le32(boot + 96);
+    layout->shift = boot[109];
+    layout->copies = boot[110];
+    layout->type = FAT_TYPE_EXFAT;
+    return boot[108] == EXFAT_SECTOR_SHIFT && layout->shift <= EXFAT_MAXIMUM_CLUSTER_SHIFT &&
+           bytes_le32(boot + 76) == 0 && layout->data < layout->total && layout->copies <= 2 &&
+           layout->fat + (uint64_t)layout->copies * layout->fat_size <= layout->data &&
+           layout->clusters <= (layout->total - layout->data) >> layout->shift;
 }
 
-static bool read_any_layout(FatVolume *volume, const uint32_t *sector, uint32_t start)
+static bool geometry_fits(const FatGeometry *layout, uint32_t limit)
+{
+    uint32_t entries_shift = layout->type == FAT_TYPE_16 ? 8u : 7u;
+    return layout->total <= limit && layout->copies != 0 && layout->fat != 0 &&
+           (layout->clusters + 1u) >> entries_shift < layout->fat_size &&
+           layout->clusters <= (layout->type == FAT_TYPE_EXFAT ? 0x3FFFFFFEu : 0x0FFFFFF5u) &&
+           layout->root >= FIRST_CLUSTER && layout->root - FIRST_CLUSTER < layout->clusters;
+}
+
+static void use_geometry(FatVolume *volume, const FatGeometry *layout, uint32_t start)
+{
+    volume->volume_start = start;
+    volume->type = layout->type;
+    volume->fat_start = start + layout->fat;
+    volume->fat_sectors = layout->fat_size;
+    volume->fat_count = layout->copies;
+    volume->data_start = start + layout->data;
+    volume->cluster_count = layout->clusters;
+    volume->root_cluster = layout->root;
+    volume->cluster_shift = layout->shift;
+    volume->root_sectors = layout->root_sectors;
+    volume->root_start = volume->data_start - layout->root_sectors;
+    volume->info_sector = layout->info == 0 ? 0 : start + layout->info;
+}
+
+static bool read_any_layout(FatVolume *volume, const uint32_t *sector, uint32_t start,
+                            uint32_t limit)
 {
     const uint8_t *boot = (const uint8_t *)sector;
-    if (fat_le16(boot + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
+    if (bytes_le16(boot + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
         return false;
     }
-    if (memcmp(boot + 3, "EXFAT   ", 8) == 0) {
-        return read_exfat_layout(volume, boot, start);
+    FatGeometry layout = {0};
+    bool exfat = memcmp(boot + 3, "EXFAT   ", 8) == 0;
+    if (!(exfat ? read_exfat_geometry(&layout, boot) : read_fat_geometry(&layout, boot)) ||
+        !geometry_fits(&layout, limit)) {
+        return false;
     }
-    return is_fat_boot_sector(boot) && read_layout(volume, boot, start);
+    if (volume != NULL) {
+        use_geometry(volume, &layout, start);
+    }
+    return true;
 }
 
 typedef enum PartitionResult {
@@ -111,6 +144,7 @@ typedef struct PartitionSearch {
     uint32_t *sector;
     FatVolume *volume;
     uint32_t starts[MBR_ENTRIES];
+    uint32_t counts[MBR_ENTRIES];
 } PartitionSearch;
 
 static bool read_sector(const PartitionSearch *search, uint32_t lba)
@@ -118,16 +152,16 @@ static bool read_sector(const PartitionSearch *search, uint32_t lba)
     return search->device->read(search->device->context, lba, 1, search->sector);
 }
 
-static PartitionResult mount_partition(PartitionSearch *search, uint32_t start)
+static PartitionResult mount_partition(PartitionSearch *search, uint32_t start, uint32_t count)
 {
-    if (start == 0) {
+    if (start == 0 || count == 0 || count - 1 > UINT32_MAX - start) {
         return PARTITION_ABSENT;
     }
     if (!read_sector(search, start)) {
         return PARTITION_UNREADABLE;
     }
-    return read_any_layout(search->volume, search->sector, start) ? PARTITION_MOUNTED
-                                                                  : PARTITION_ABSENT;
+    return read_any_layout(search->volume, search->sector, start, count) ? PARTITION_MOUNTED
+                                                                         : PARTITION_ABSENT;
 }
 
 static PartitionResult gpt_partition(PartitionSearch *search, const uint8_t *entry,
@@ -135,13 +169,13 @@ static PartitionResult gpt_partition(PartitionSearch *search, const uint8_t *ent
 {
     static const uint8_t BASIC_DATA[] = {0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
                                          0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7};
-    if (fat_le32(entry + 36) != 0) {
+    if (bytes_le32(entry + 36) != 0) {
         return PARTITION_ABSENT;
     }
-    uint32_t start = fat_le32(entry + 32);
+    uint32_t start = bytes_le32(entry + 32);
     if (memcmp(entry, BASIC_DATA, sizeof BASIC_DATA) == 0) {
         *loaded = 0;
-        return mount_partition(search, start);
+        return mount_partition(search, start, UINT32_MAX - start + 1u);
     }
     for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
         if (search->starts[index] == start) {
@@ -181,13 +215,13 @@ static PartitionResult mount_gpt(PartitionSearch *search)
     if (memcmp(header, "EFI PART", 8) != 0) {
         return PARTITION_ABSENT;
     }
-    uint32_t lba = fat_le32(header + 72);
-    uint32_t count = fat_le32(header + 80);
-    uint32_t size = fat_le32(header + 84);
+    uint32_t lba = bytes_le32(header + 72);
+    uint32_t count = bytes_le32(header + 80);
+    uint32_t size = bytes_le32(header + 84);
     bool truncated = count > GPT_MAX_ENTRIES;
     count = truncated ? GPT_MAX_ENTRIES : count;
     uint32_t total = count * size;
-    if (fat_le32(header + 76) != 0 || size < GPT_MIN_ENTRY_BYTES || size > FAT_SECTOR_SIZE ||
+    if (bytes_le32(header + 76) != 0 || size < GPT_MIN_ENTRY_BYTES || size > FAT_SECTOR_SIZE ||
         (size & (size - 1)) != 0 || count == 0 || lba < 2 ||
         lba > UINT32_MAX - (total - 1) / FAT_SECTOR_SIZE) {
         return PARTITION_UNREADABLE;
@@ -205,11 +239,11 @@ static bool mount_into(BlockDevice device, uint32_t *sector, FatVolume *volume)
     if (device.read == NULL || !read_sector(&search, 0)) {
         return false;
     }
-    if (read_any_layout(volume, sector, 0)) {
+    if (read_any_layout(volume, sector, 0, UINT32_MAX)) {
         return true;
     }
     const uint8_t *bytes = (const uint8_t *)sector;
-    if (fat_le16(bytes + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
+    if (bytes_le16(bytes + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
         return false;
     }
     bool protective_gpt = false;
@@ -217,15 +251,17 @@ static bool mount_into(BlockDevice device, uint32_t *sector, FatVolume *volume)
     for (uint32_t index = 0; index < MBR_ENTRIES; index++, entry += MBR_ENTRY_BYTES) {
         uint8_t type = entry[4];
         search.starts[index] = 0;
+        search.counts[index] = 0;
         if (type == MBR_PROTECTIVE_GPT) {
             protective_gpt = true;
         } else if (type != 0 && type != MBR_EFI_SYSTEM && (entry[0] & 0x7Fu) == 0) {
-            search.starts[index] = fat_le32(entry + 8);
+            search.starts[index] = bytes_le32(entry + 8);
+            search.counts[index] = bytes_le32(entry + 12);
         }
     }
     PartitionResult result = protective_gpt ? mount_gpt(&search) : PARTITION_ABSENT;
     for (uint32_t index = 0; index < MBR_ENTRIES && result == PARTITION_ABSENT; index++) {
-        result = mount_partition(&search, search.starts[index]);
+        result = mount_partition(&search, search.starts[index], search.counts[index]);
     }
     return result == PARTITION_MOUNTED;
 }

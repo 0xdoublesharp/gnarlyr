@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "core/replay_gain.h"
+#include "core/string_builder.h"
 #include "hal/audio.h"
 #include "library/library.h"
 #include "library/library_browse.h"
@@ -80,7 +81,7 @@ typedef struct PlayerStatus {
     uint32_t position_ms;
     uint32_t duration_ms;
     uint8_t volume;
-    bool volume_half;
+    uint8_t volume_steps;
     uint8_t wired_volume;
     uint8_t bluetooth_volume;
     ShuffleMode shuffle;
@@ -148,7 +149,7 @@ typedef struct Player {
     bool from_up_next;
     RepeatMode repeat;
     ShuffleMode shuffle;
-    uint8_t volume;
+    uint8_t wired_steps;
     uint8_t bluetooth_volume;
     uint8_t replay_gain_mode;
     bool prevent_clipping;
@@ -156,7 +157,6 @@ typedef struct Player {
     bool fade_transitions;
     bool stop_after_track;
     uint8_t transition_tenths;
-    bool volume_half;
     PlayerState state;
     bool has_track;
     bool loaded;
@@ -206,7 +206,9 @@ void player_seek(Player *player, uint32_t position_ms);
 bool player_seek_on(Player *player, uint32_t token, uint32_t position_ms);
 uint32_t player_token(const Player *player);
 PlayerOutput player_output(const Player *player);
+uint8_t player_volume_steps(const Player *player, PlayerOutput output);
 uint8_t player_volume(const Player *player, PlayerOutput output);
+void player_append_volume(StringBuilder *text, uint8_t steps);
 void player_set_wired_steps(Player *player, int half_steps);
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level);
 void player_change_volume(Player *player, int delta);

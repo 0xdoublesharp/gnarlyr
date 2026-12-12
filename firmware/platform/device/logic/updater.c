@@ -209,10 +209,10 @@ static bool chunk_matches_slot(const UpdateFile *file, const UpdateStorage *stor
            same_bytes(source_chunk, target_chunk, CHUNK_WORDS);
 }
 
-static bool matches_installed(const UpdateFile *file, const UpdateStorage *storage)
+static bool matches_installed(const UpdateFile *file, const UpdateStorage *storage, uint32_t slot)
 {
     for (uint32_t chunk = 0; chunk < CHUNK_COUNT; chunk++) {
-        if (!chunk_matches_slot(file, storage, storage->slot_1, chunk)) {
+        if (!chunk_matches_slot(file, storage, slot, chunk)) {
             return false;
         }
     }
@@ -356,7 +356,7 @@ static bool other_brand_matches(const uint8_t *header)
 #endif
 }
 
-CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage *storage)
+CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage *storage, bool both)
 {
     uint32_t stock_fw = stock_fw_size(file->size);
     if (source_chunk == NULL || (file->size != UPDATER_IMAGE_SIZE && stock_fw == 0) ||
@@ -375,10 +375,14 @@ CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage 
     if (!own) {
         return crc_is_valid(file, FW_END, NULL) ? UPDATE_OTHER : UPDATE_INVALID;
     }
-    if (matches_installed(file, storage)) {
+    if (both && !crc_is_valid(file, FW_END, NULL)) {
+        return UPDATE_INVALID;
+    }
+    if (matches_installed(file, storage, storage->slot_1) &&
+        (!both || matches_installed(file, storage, storage->slot_2))) {
         return UPDATE_ALREADY_INSTALLED;
     }
-    return crc_is_valid(file, FW_END, NULL) ? UPDATE_VALID : UPDATE_INVALID;
+    return both || crc_is_valid(file, FW_END, NULL) ? UPDATE_VALID : UPDATE_INVALID;
 }
 
 bool updater_should_remove_file(UpdateCheck check, bool installed)

@@ -50,8 +50,8 @@ bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *foun
             continue;
         }
         cursor->index += 1u + set.secondaries;
-        exfat_read_names(volume, &cursor->directory, index + 1, &set);
-        if (exfat_file_from_set(&set, &found->file)) {
+        if (exfat_read_names(volume, &cursor->directory, index + 1, &set) &&
+            exfat_file_from_set(&set, &found->file)) {
             found->hidden = set.hidden;
             found->modified = fat_exfat_utc_stamp(set.modified, set.utc_offset);
             found->listed_size = set.data_low;

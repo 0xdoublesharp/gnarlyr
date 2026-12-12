@@ -99,7 +99,8 @@ static MusicRecord combined_record(uint32_t internal_entries, MusicDriveState st
     return (MusicRecord){
         .card = {.complete = true, .first = 1, .second = 2, .entries = 3},
         .internal = {.complete = true, .first = 4, .second = 5, .entries = internal_entries},
-        .internal_state = state};
+        .internal_state = state,
+        .folder_order = MUSIC_FOLDER_ORDER_REVISION};
 }
 
 static void a_record_matches_only_when_both_drives_match(void)

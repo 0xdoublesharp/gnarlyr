@@ -368,6 +368,8 @@ static void update_screen(uint32_t now_ms)
     Screen *screen = app_top_screen();
     if (screen->update != NULL) {
         screen->update(screen->context, now_ms);
+        app.render_wanted |= screen->redraw;
+        screen->redraw = false;
     }
 }
 
@@ -376,10 +378,13 @@ CORE_COLD static void start_playback(bool cold_start)
     flush_listening();
     app.listening_loaded = false;
     library_store_open(&app.library);
+    int steps = app.player.wired_steps;
     player_init(&app.player, &app.library.library);
     settings_store_restore_playback(&app.settings, &app.player, hal_clock_microseconds());
     player_restore(&app.player, cold_start);
-    player_set_volume(&app.player, PLAYER_OUTPUT_WIRED, app.settings.settings.volume);
+    int saved = 2 * app.settings.settings.volume;
+    bool half = steps == saved + 1 && app.settings.settings.fine_volume;
+    player_set_wired_steps(&app.player, half ? steps : saved);
     favorites_store_load(&app.favorites, &app.library.library);
     spoken_store_load(&app.spoken, &app.library.library);
     player_set_resume(&app.player, spoken_store_resume(&app.spoken));
@@ -510,7 +515,8 @@ CORE_COLD static void report_card_files(CardFilesReport files, uint32_t now_ms)
         app.headphones.load = STORE_EMPTY;
         app.headphones.active = headphone_audio_defaults();
         hal_audio_set_headphones(app.headphones.active);
-        app_set_start_volume(PLAYER_OUTPUT_WIRED, app.settings.settings.volume);
+        player_set_volume(&app.player, PLAYER_OUTPUT_WIRED, app.settings.settings.volume);
+        app_lower_start_volume(PLAYER_OUTPUT_WIRED);
     }
     if (files.card_full) {
         toast_show(&app.toast, i18n_text(STR_STORAGE_FULL), now_ms);
@@ -1044,12 +1050,13 @@ CORE_SEAM void app_step(void)
     }
     if (!app.powered_off) {
         player_update(&app.player, now_ms);
+        ListeningObservation seen = listening_observation();
         if (app.listening_loaded) {
-            listening_store_follow(&app.listening, listening_observation(), now_ms);
+            listening_store_follow(&app.listening, seen, now_ms);
         }
         app_follow_listeners();
         bluetooth_link_step(&app.bluetooth, &app.player, now_ms);
-        spoken_store_follow(&app.spoken, player_playback_status(&app.player), now_ms);
+        spoken_store_follow(&app.spoken, seen.status, now_ms);
         hal_audio_set_effects(listening_effects_choose(
             &app.settings.settings, &app.headphones.profiles, app.player.spoken));
         explain_refusals(now_ms);
@@ -1064,7 +1071,9 @@ CORE_SEAM void app_step(void)
     app_explain_lowered_volume(now_ms);
     app_top_owned(now_ms);
     if (!app.saying_goodbye) {
-        follow_appearance();
+        if (app.display_on) {
+            follow_appearance();
+        }
         update_screen(now_ms);
     }
     app_follow_usb_chooser(now_ms);

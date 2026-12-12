@@ -478,8 +478,7 @@ CORE_COLD static void mapped_navigation(ButtonAction action, uint32_t now_ms)
     wake_navigation();
     if (action == BUTTON_ACTION_HOME) {
         app_go_home(now_ms);
-    } else if (player_status(&app.player).has_track) {
-        app_wake();
+    } else if (app.player.has_track) {
         Screen *screen = action == BUTTON_ACTION_UP_NEXT
                              ? &app.screens.modules.playing.up_next.screen
                              : &app.screens.now_playing.screen;

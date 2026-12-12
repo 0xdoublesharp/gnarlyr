@@ -255,6 +255,7 @@ Screen *equalizer_screen_init(EqualizerScreen *equalizer, EqualizerScreenConfig 
     equalizer->screen = (Screen){
         .title = i18n_text(STR_CUSTOM_EQ),
         .paints_every_pixel = true,
+        .rests = true,
         .context = equalizer,
         .enter = enter,
         .handle_key = handle_key,

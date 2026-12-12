@@ -543,7 +543,8 @@ static void add_library_files(uint8_t control)
             fake_hal_add_file(card_files_path(index), NULL, 4096);
         }
     }
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void seed_profiles(uint8_t config)

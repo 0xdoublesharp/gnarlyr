@@ -11,11 +11,16 @@ typedef enum MusicDriveState {
     MUSIC_DRIVE_UNKNOWN
 } MusicDriveState;
 
+enum {
+    MUSIC_FOLDER_ORDER_REVISION = 1
+};
+
 typedef struct MusicRecord {
     MusicFingerprint card;
     MusicFingerprint internal;
     uint32_t internal_state;
     uint32_t generation;
+    uint32_t folder_order;
 } MusicRecord;
 
 bool music_record_read(MusicRecord *record);

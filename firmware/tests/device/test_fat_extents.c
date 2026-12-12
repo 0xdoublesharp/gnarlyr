@@ -6,6 +6,7 @@
 #include "core/bytes.h"
 #include "device/fat.h"
 #include "device/update_names.h"
+#include "hal/board_caps.h"
 #include "sparse_card.h"
 
 enum {
@@ -160,7 +161,7 @@ static uint32_t mismatches(FatVolume *volume, FatFile *file, const Run *runs, ui
 
 static void checking_for_updates_walks_a_large_root_only_once(void)
 {
-    if (update_name_count() <= 2) {
+    if (BOARD_UPDATER_PROFILE != BOARD_UPDATER_ECHO) {
         return;
     }
     Generated generated = {.directory_sectors = 16};

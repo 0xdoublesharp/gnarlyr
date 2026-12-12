@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -236,6 +238,59 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse((self.scratch / "build" / checkout.name).exists())
         self.assertFalse((self.scratch / "tmp" / checkout.name).exists())
         self.assertTrue(shared.exists())
+
+    def stubborn_checkout(self, calls):
+        def git(*arguments):
+            calls.append(arguments)
+            if arguments[1] == "add":
+                name = Path(arguments[3]).name
+                for owned in (Path(arguments[3]), self.scratch / "build" / name, self.scratch / "tmp" / name):
+                    owned.mkdir(parents=True)
+                    (owned / "owned.tmp").write_bytes(b"temporary")
+                return ""
+            raise release.subprocess.CalledProcessError(128, ["git", *arguments])
+        return mock.patch.object(self.runner, "git", side_effect=git)
+
+    def assert_cleared(self, checkout):
+        for owned in (checkout.parent, self.scratch / "build" / checkout.name, self.scratch / "tmp" / checkout.name):
+            self.assertFalse(owned.exists(), owned)
+
+    def test_a_stuck_checkout_does_not_hide_why_the_build_failed(self):
+        calls, warnings = [], io.StringIO()
+        with (self.stubborn_checkout(calls), contextlib.redirect_stderr(warnings),
+              mock.patch.object(self.runner, "build", side_effect=ValueError("build failed")),
+              self.assertRaisesRegex(ValueError, "build failed")):
+            self.runner.installed_candidate(NEW)
+        self.assert_cleared(Path(calls[0][3]))
+        self.assertIn("worktree", warnings.getvalue())
+
+    def test_a_stuck_checkout_does_not_discard_a_finished_candidate(self):
+        calls, warnings = [], io.StringIO()
+        with (self.stubborn_checkout(calls), contextlib.redirect_stderr(warnings),
+              mock.patch.object(self.runner, "build", return_value=self.old_build),
+              mock.patch.object(self.runner, "freeze", return_value=self.old_candidate)):
+            self.assertEqual(self.runner.installed_candidate(NEW), self.old_candidate)
+        self.assert_cleared(Path(calls[0][3]))
+        self.assertIn("worktree", warnings.getvalue())
+
+    def test_one_stuck_folder_does_not_keep_the_others(self):
+        calls, warnings = [], io.StringIO()
+        remove = release.shutil.rmtree
+
+        def rmtree(path, *arguments, **options):
+            if Path(path).parent == self.scratch / "build":
+                raise PermissionError("busy")
+            return remove(path, *arguments, **options)
+
+        with (self.stubborn_checkout(calls), contextlib.redirect_stderr(warnings),
+              mock.patch.object(release.shutil, "rmtree", side_effect=rmtree),
+              mock.patch.object(self.runner, "build", side_effect=ValueError("build failed")),
+              self.assertRaisesRegex(ValueError, "build failed")):
+            self.runner.installed_candidate(NEW)
+        checkout = Path(calls[0][3])
+        self.assertFalse(checkout.parent.exists())
+        self.assertFalse((self.scratch / "tmp" / checkout.name).exists())
+        self.assertIn("busy", warnings.getvalue())
 
     def test_cold_boot_unknown_fault_history_is_healthy_but_missing_fields_are_not(self):
         for recent in (0, 1):

@@ -593,6 +593,32 @@ class PlaylistLibraryTest(unittest.TestCase):
         self.assertEqual(["Shoots", "Hells Bells"], [self.library.tracks[index].title for index in tracks])
 
 
+class PlaylistFailureTest(unittest.TestCase):
+    def test_unreadable_playlist_is_reported_and_other_playlists_survive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            broken = root / "Broken.m3u"
+            broken.touch()
+            (root / "Good.m3u").write_text("Music/Song.flac\n")
+            original = Path.read_bytes
+
+            def read_bytes(path):
+                if path == broken:
+                    raise PermissionError("permission denied")
+                return original(path)
+
+            with mock.patch.object(Path, "read_bytes", read_bytes):
+                _, playlists, failures = library_index.scan(root)
+            self.assertEqual(["Good"], [playlist.name for playlist in playlists])
+            self.assertEqual(["Broken.m3u: permission denied"], failures)
+
+    def test_oversized_playlist_has_a_format_error_naming_the_playlist(self):
+        model = library_index.build_library(SAMPLE_TRACKS)
+        model.playlists = [library_index.Playlist("Oversized", [0] * 65536)]
+        with self.assertRaisesRegex(ValueError, "Oversized.*65536"):
+            library_index.encode_library(model)
+
+
 class ReadTrackTest(unittest.TestCase):
     def test_tags_and_duration_are_read_from_a_flac_file(self):
         from mutagen.flac import FLAC

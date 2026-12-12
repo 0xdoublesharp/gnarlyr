@@ -914,7 +914,7 @@
     }
 
     function formatReleaseLabel(release) {
-      return `${release.tag} ${releaseChannelLabel(release.channel)}`;
+      return release.tag;
     }
 
     function unavailableLabel(info) {
@@ -1092,10 +1092,10 @@
       const head = createEl('div', { class: 'release-card-head' });
       const titleTag = updatePreview && firstPreview && !sameRelease
         ? `${updatePreview.tag} / ${firstPreview.tag}`
-        : anchor.tag;
+        : '';
       head.append(
         createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, formatReleaseLabel(anchor)),
-        createEl('h3', {}, `Gnarlyr ${titleTag} for ${targetConfig.shortName}`),
+        createEl('h3', {}, titleTag ? `Gnarlyr ${titleTag}` : 'Gnarlyr'),
       );
 
       let copyText;
@@ -1103,24 +1103,24 @@
         copyText = describeSplitChecksums(
           firstPreview,
           updatePreview,
-          `Preview builds: ${firstPreview.assetName} (${firstPreview.tag}) for first install and ${updatePreview.assetName} (${updatePreview.tag}) for updates.`,
+          `Use ${firstPreview.assetName} (${firstPreview.tag}) for first install and ${updatePreview.assetName} (${updatePreview.tag}) for updates.`,
         );
       } else if (updatePreview && firstPreview && !sameAsset) {
         const hasSharedChecksum = Boolean(
           updatePreview.checksumUrl && firstPreview.checksumUrl && updatePreview.checksumShared && firstPreview.checksumShared,
         );
-        const prefix = `Preview build: ${firstPreview.assetName} for first install and ${updatePreview.assetName} for updates.`;
+        const prefix = `Use ${firstPreview.assetName} for first install and ${updatePreview.assetName} for updates.`;
         copyText = hasSharedChecksum
           ? `${prefix} Verify both against ${updatePreview.checksumName || 'SHA256SUMS'} before copying to internal storage.`
           : describeSplitChecksums(firstPreview, updatePreview, prefix);
       } else if (!updatePreview && firstPreview) {
         copyText = firstPreview.checksumUrl
-          ? `Preview build for first install: ${firstPreview.assetName}. Check it against ${firstPreview.checksumName} before copying.`
-          : `Preview build for first install: ${firstPreview.assetName}.`;
+          ? `Use ${firstPreview.assetName} for first install. Check it against ${firstPreview.checksumName} before copying.`
+          : `Use ${firstPreview.assetName} for first install.`;
       } else {
         copyText = updatePreview.checksumUrl
-          ? `Preview build: ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
-          : `Preview build: ${updatePreview.assetName}.`;
+          ? `Use ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
+          : `Use ${updatePreview.assetName}.`;
       }
       if (updatePreview && !verifiedStockFile(targetConfig)) {
         copyText += ' Only for players already running Gnarlyr.';
@@ -1174,7 +1174,7 @@
         if (heading) {
           heading.textContent = updateRec && firstRec && !sameRelease
             ? `Gnarlyr ${updateRec.tag} / ${firstRec.tag}`
-            : `Gnarlyr ${anchor.tag}`;
+            : 'Gnarlyr';
         }
 
         if (typeof box.querySelectorAll === 'function') {
@@ -1394,11 +1394,11 @@
         const sameAsset = Boolean(sameRelease && updateRec.assetName === firstRec.assetName);
         const head = createEl('div', { class: 'release-card-head' });
         const headingTag = updateRec && firstRec && !sameRelease
-          ? `${updateRec.tag} / ${firstRec.tag}`
-          : anchor.tag;
+          ? ` ${updateRec.tag} / ${firstRec.tag}`
+          : '';
         head.append(
           createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, formatReleaseLabel(anchor)),
-          createEl('h3', {}, `Download ${targetConfig.shortName} ${headingTag}`),
+          createEl('h3', {}, `Download ${targetConfig.shortName}${headingTag}`),
         );
         const targetVolume = targetConfig.volumeLabel || 'internal storage';
 
@@ -1941,16 +1941,21 @@
         };
         ingest(payload);
 
+        let complete = true;
         let lastCount = payload.length;
         for (let page = 2; page <= 3 && lastCount >= pageSize && hasUnresolvedLiveTrack(byTag); page++) {
           try {
             const pageResp = await fetchImpl(buildPagedUrl(apiUrl, page), fetchHeaders);
-            if (!pageResp || !pageResp.ok) break;
-            const pageData = await pageResp.json();
-            if (!Array.isArray(pageData) || !pageData.length) break;
+            const pageData = pageResp?.ok ? await pageResp.json() : null;
+            if (!Array.isArray(pageData)) {
+              complete = false;
+              break;
+            }
+            if (!pageData.length) break;
             ingest(pageData);
             lastCount = pageData.length;
           } catch {
+            complete = false;
             break;
           }
         }
@@ -1958,19 +1963,23 @@
         for (const tag of missingPinnedTags(byTag)) {
           try {
             const tagResp = await fetchImpl(`${releasesApiBase}/tags/${encodeURIComponent(tag)}`, fetchHeaders);
-            if (!tagResp || !tagResp.ok) continue;
+            if (!tagResp || !tagResp.ok) {
+              if (tagResp?.status !== 404) complete = false;
+              continue;
+            }
             const tagData = await tagResp.json();
             if (tagData && !tagData.draft && parseVersionTag(tagData.tag_name)) {
               byTag.set(tagData.tag_name, compactItem(tagData));
             }
           } catch {
+            complete = false;
             /* Keep live-only resolution if tag verification is unavailable. */
           }
         }
 
         const compact = [...byTag.values()];
         releaseAssets = compact;
-        writeSessionCache(RELEASES_CACHE_KEY, compact);
+        if (complete) writeSessionCache(RELEASES_CACHE_KEY, compact);
         resolvedReleases = resolveAllReleases(compact, { includeManifestFallback: false });
         renderReleases();
         document.dispatchEvent(new CustomEvent('gnarlyr:releases-updated', {
