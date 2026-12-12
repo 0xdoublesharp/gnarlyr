@@ -328,6 +328,30 @@ static void volume_changes_are_clamped_and_sent(void)
     CHECK_EQUAL(0, fake_hal_audio_volume());
 }
 
+static void half_steps_respect_mute_the_wired_ceiling_and_bluetooth(void)
+{
+    Player *started = playing(0);
+    HeadphoneAudio profile = headphone_audio_defaults();
+    profile.ceiling = 30;
+    hal_audio_set_headphones(profile);
+    player_set_volume(started, PLAYER_OUTPUT_WIRED, 30);
+    player_step_volume(started, 1, true);
+    CHECK_EQUAL(30, started->volume);
+    CHECK(!fake_hal_volume_half());
+    player_step_volume(started, -1, true);
+    CHECK_EQUAL(29, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half() && player_status(started).volume_half);
+    player_step_volume(started, 1, true);
+    CHECK_EQUAL(30, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+    player_set_volume(started, PLAYER_OUTPUT_WIRED, 0);
+    player_step_volume(started, 1, true);
+    CHECK_EQUAL(1, fake_hal_audio_volume());
+    player_step_volume(started, -1, true);
+    CHECK_EQUAL(0, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+}
+
 static void bluetooth_and_wired_keep_separate_volume_levels(void)
 {
     Player *started = playing(0);
@@ -338,7 +362,8 @@ static void bluetooth_and_wired_keep_separate_volume_levels(void)
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME, player_status(started).volume);
-    player_change_volume(started, 2);
+    player_step_volume(started, 1, true);
+    player_step_volume(started, 1, true);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME + 2, player_status(started).volume);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME + 2, fake_hal_audio_bluetooth_volume());
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());
@@ -1963,6 +1988,7 @@ int main(void)
         TEST_CASE(switching_from_one_jack_to_the_other_keeps_playing),
         TEST_CASE(starting_with_nothing_plugged_in_still_plays),
         TEST_CASE(volume_changes_are_clamped_and_sent),
+        TEST_CASE(half_steps_respect_mute_the_wired_ceiling_and_bluetooth),
         TEST_CASE(bluetooth_and_wired_keep_separate_volume_levels),
         TEST_CASE(the_headphone_ceiling_limits_only_the_wired_level),
         TEST_CASE(changing_shuffle_keeps_the_current_track_playing),

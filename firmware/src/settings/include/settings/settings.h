@@ -267,7 +267,10 @@ typedef struct Settings {
     uint8_t volume_chords[2];
     bool dac_screen_timeout;
     bool genre_view_artists;
-    bool everscroll;
+    bool everscroll : 1;
+    bool slow_wheel : 1;
+    bool manual_scan : 1;
+    bool fine_volume : 1;
 } Settings;
 
 typedef struct SettingsEqualizerCurve {

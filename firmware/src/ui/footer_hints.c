@@ -67,6 +67,8 @@ const char *footer_hints_key_name(FooterKey key)
         [FOOTER_KEY_BACK] = STR_CHIP_CENTER_CCW,
         [FOOTER_KEY_HOLD_PLAY] = STR_CHIP_HOLD_CENTER,
         [FOOTER_KEY_HOLD_BACK] = STR_CHIP_POWER_WHEEL,
+        [FOOTER_KEY_VOL_DOWN] = STR_BUTTON_VOL_DOWN_TAP,
+        [FOOTER_KEY_HOLD_VOL_DOWN] = STR_BUTTON_VOL_DOWN_HOLD,
     };
     return key == FOOTER_KEY_HOLD_MENU ? "" : i18n_text((StringId)chips[key]);
 #else

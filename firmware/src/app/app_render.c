@@ -32,11 +32,6 @@ static _Alignas(uint32_t) Color strip_pixels[HAL_DISPLAY_WIDTH * BOARD_STRIP_HEI
 static uint32_t row_hashes[HAL_DISPLAY_LONG_SIDE];
 Theme notice_theme;
 
-typedef struct UsbStatusFrame {
-    const AppUsbStatus *status;
-    HalBattery battery;
-} UsbStatusFrame;
-
 typedef enum ViewChange {
     VIEW_STILL,
     VIEW_TIME,
@@ -403,6 +398,10 @@ static StatusBarState current_status_bar(void)
     if ((items & SETTINGS_STATUS_VOLUME) != 0) {
         StringBuilder text = string_builder_make(app.volume_text, sizeof app.volume_text);
         string_builder_append_unsigned(&text, status.volume);
+        if (status.volume_half) {
+            string_builder_append_char(&text, '.');
+            string_builder_append_char(&text, '5');
+        }
         volume = app.volume_text;
     }
     const char *position = NULL;
@@ -487,7 +486,7 @@ static void send_motion(void *context, Rect area, const Color *pixels)
     hal_display_write(area.x, area.y, area.width, area.height, pixels);
 }
 
-static void render_area(Rect area, FrameDrawer drawer)
+void app_render_area(Rect area, FrameDrawer drawer)
 {
     StripRenderer renderer = frame_renderer(area, false);
     strip_renderer_render(&renderer, drawer, (FrameSink){.write = send_motion, .context = NULL});
@@ -539,7 +538,7 @@ void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t n
     if (rect_is_empty(app.motion.area)) {
         app.render_wanted = true;
     } else {
-        render_area(app.motion.area, drawer);
+        app_render_area(app.motion.area, drawer);
     }
 }
 
@@ -603,7 +602,7 @@ static uint32_t view_stamp(uint32_t *position)
         status.has_track,
         status.track,
         status.duration_ms,
-        status.volume,
+        2u * status.volume + status.volume_half,
         (uint32_t)status.shuffle,
         (uint32_t)status.repeat,
         status.ab_repeat,
@@ -756,41 +755,9 @@ bool app_theme_pack_active(void)
     return app.themes.active;
 }
 
-static void draw_usb_status(void *context, Canvas *canvas)
-{
-    const UsbStatusFrame *frame = context;
-    AppUsbRenderer draw = app.usb_renderer;
-    if (draw == NULL) {
-        draw = usb_screen_draw_fallback;
-    }
-    draw(canvas, app_board_theme(), frame->battery, *frame->status);
-}
-
 CORE_SEAM void app_set_usb_renderer(AppUsbRenderer renderer)
 {
     app.usb_renderer = renderer;
-}
-
-CORE_SEAM void app_show_usb_status(AppUsbStatus status)
-{
-    UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
-    if (!app.display_on) {
-        app_set_display(true);
-    }
-    bool themed = app.themes.active;
-    app_render((FrameDrawer){.draw = draw_usb_status, .context = &frame}, false);
-    if (themed && !app.themes.active) {
-        app_render((FrameDrawer){.draw = draw_usb_status, .context = &frame}, false);
-    }
-    app_light_after_first_frame();
-}
-
-CORE_SEAM void app_show_usb_area(AppUsbStatus status, Rect area)
-{
-    UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
-    render_area(area, (FrameDrawer){.draw = draw_usb_status, .context = &frame});
-    frame_diff_mask(&app.frame_diff, area);
-    frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});
 }
 
 CORE_SEAM void app_show_notice(const char *title, const char *message)

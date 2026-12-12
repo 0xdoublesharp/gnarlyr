@@ -23,6 +23,8 @@ static const uint16_t USB_SMALL_TEXT[] = {
     STR_USB_EJECT_FIRST,
 #if BOARD_INPUT_HAS_WHEEL
     STR_CHIP_WHEEL,
+    STR_BUTTON_VOL_DOWN_TAP,
+    STR_BUTTON_VOL_DOWN_HOLD,
     STR_CHIP_CENTER,
     STR_CHIP_CENTER_CW,
     STR_CHIP_CENTER_CCW,
@@ -114,11 +116,17 @@ static const uint16_t DAC_MENU_LABELS[] = {STR_HEADPHONES,
                                            STR_VOLUME,
                                            STR_USB_DAC_SCREEN_TIMEOUT,
                                            STR_USB_DAC_SCREEN_TIMEOUT_SHORT,
+#if BOARD_POWER_HAS_DAC_CHARGE
+                                           STR_CHARGING,
+#endif
                                            STR_PLUG_COMPUTER,
                                            STR_PLUG_CHARGE_PLAY};
 
 static const uint16_t DAC_MENU_VALUES[] = {STR_GAIN_LOW,    STR_GAIN_HIGH, STR_GAIN_MEDIUM,
                                            STR_OUTPUT_AUTO, STR_JACK_35,   STR_JACK_44,
+#if BOARD_POWER_HAS_DAC_CHARGE
+                                           STR_BATTERY_LOW,
+#endif
                                            STR_ON,          STR_OFF,       STR_HEADPHONE_SLOT};
 
 static void hold_text(const Font *font, const uint16_t *ids, uint32_t count)

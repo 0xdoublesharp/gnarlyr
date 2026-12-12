@@ -165,10 +165,10 @@ bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_
     return !deadline_elapsed(now_ms, started_ms, duration);
 }
 
-int now_playing_volume_width(uint8_t volume, int width)
+int now_playing_volume_width(uint8_t volume, bool half, int width)
 {
-    uint8_t level = volume < SETTINGS_VOLUME_MAX ? volume : SETTINGS_VOLUME_MAX;
-    return level * width / SETTINGS_VOLUME_MAX;
+    int steps = volume < SETTINGS_VOLUME_MAX ? 2 * volume + half : 2 * SETTINGS_VOLUME_MAX;
+    return steps * width / (2 * SETTINGS_VOLUME_MAX);
 }
 
 static uint32_t clamp_ms(uint32_t value, uint32_t high)
@@ -845,7 +845,8 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
     const Theme *theme = now_playing->config.theme;
     bool preview = previewing(now_playing);
     bool volume = !preview && showing(now_playing, NOW_PLAYING_FEEDBACK_VOLUME);
-    int filled = volume ? now_playing_volume_width(now_playing->status.volume, bar.width)
+    int filled = volume ? now_playing_volume_width(now_playing->status.volume,
+                                                   now_playing->status.volume_half, bar.width)
                         : now_playing_progress_width(shown_position(now_playing),
                                                      now_playing->status.duration_ms, bar.width);
     bool paused = now_playing->status.state == PLAYER_PAUSED && !styled(now_playing);
@@ -925,6 +926,10 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
         left = i18n_text(STR_VOLUME);
         StringBuilder level = string_builder_make(remaining, sizeof remaining);
         string_builder_append_unsigned(&level, now_playing->status.volume);
+        if (now_playing->status.volume_half) {
+            string_builder_append_char(&level, '.');
+            string_builder_append_char(&level, '5');
+        }
     }
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     watch_position(now_playing, MARQUEE_BAND_TIME, area);
@@ -1012,7 +1017,7 @@ static void draw_shortcut_cue(Canvas *canvas, const Theme *theme, Rect area)
     const Font *font = theme->fonts.small;
 #if BOARD_INPUT_HAS_WHEEL
     FooterHint hint = {FOOTER_KEY_MENU, STR_QUICK_SETTINGS};
-    StringId compact = STR_SETTINGS;
+    StringId compact = STR_QUICK_SETTINGS_SHORT;
 #else
     FooterHint hint = {FOOTER_KEY_HOLD_MENU, STR_HINT_SHOW_LYRICS};
     StringId compact = STR_LYRICS;

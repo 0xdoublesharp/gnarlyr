@@ -36,6 +36,8 @@ enum {
     INFO_ROWS = 11,
     FOOTER_HEIGHT = 20,
     SUMMARY_HEIGHT = 20,
+    PREVIEW_DELAY_MS = 350,
+    PREVIEW_STEPS = 8,
     WORK_STEPS = 64,
     WORK_BUDGET_US = 2000
 };
@@ -47,8 +49,17 @@ typedef struct DiscoveryWork {
     PersonalTags *tag_store;
     uint32_t track_mask;
     uint32_t restore_first;
-    char labels[THEME_MAX_ROWS][ROW_BYTES];
-    char details[THEME_MAX_ROWS][DETAIL_BYTES];
+    union {
+        struct {
+            char labels[THEME_MAX_ROWS][ROW_BYTES];
+            char details[THEME_MAX_ROWS][DETAIL_BYTES];
+        } rows;
+        struct {
+            LibraryView view;
+            uint32_t edited_ms;
+            char title[ROW_BYTES];
+        } preview;
+    };
     char path[PLAYER_PATH_CAPACITY + 16];
     int first;
     int cached_mode;
@@ -243,9 +254,19 @@ static void fit(DiscoveryScreen *screen)
     screen->info_screen.fast_list = screen->screen.fast_list;
 }
 
+static void reset_preview(const DiscoveryScreen *screen)
+{
+    work.preview.edited_ms = screen->now_ms;
+    work.preview.view.state = LIBRARY_VIEW_IDLE;
+    work.preview.title[0] = 0;
+}
+
 static void show_mode(DiscoveryScreen *screen, DiscoveryMode mode)
 {
     screen->mode = (uint8_t)mode;
+    if (mode == DISCOVERY_EDITOR) {
+        reset_preview(screen);
+    }
     screen->model.section_reverse = mode == DISCOVERY_RESULTS && screen->query.descending;
     screen->model.detail_below =
         mode == DISCOVERY_RESULTS || mode == DISCOVERY_FILTERS || mode == DISCOVERY_SORT;
@@ -577,7 +598,8 @@ static void describe_row(DiscoveryScreen *screen, int index, char *label, char *
 
 static void refresh_rows(DiscoveryScreen *screen)
 {
-    if (work.first == screen->list.top && work.cached_mode == screen->mode) {
+    if (screen->mode == DISCOVERY_EDITOR ||
+        (work.first == screen->list.top && work.cached_mode == screen->mode)) {
         return;
     }
     work.first = screen->list.top;
@@ -585,9 +607,9 @@ static void refresh_rows(DiscoveryScreen *screen)
     int count = row_count(screen);
     for (int row = 0; row < THEME_MAX_ROWS; row++) {
         if (work.first + row < count) {
-            describe_row(screen, work.first + row, work.labels[row], work.details[row]);
+            describe_row(screen, work.first + row, work.rows.labels[row], work.rows.details[row]);
         } else {
-            work.labels[row][0] = work.details[row][0] = 0;
+            work.rows.labels[row][0] = work.rows.details[row][0] = 0;
         }
     }
 }
@@ -599,14 +621,16 @@ static const char *row_label(const void *context, int index)
     if (screen->mode == DISCOVERY_INFO && index == 8) {
         return work.path;
     }
-    return row >= 0 && row < THEME_MAX_ROWS ? work.labels[row] : "";
+    return row >= 0 && row < THEME_MAX_ROWS ? work.rows.labels[row] : "";
 }
 
 static const char *row_detail(const void *context, int index)
 {
     const DiscoveryScreen *screen = context;
     int row = index - screen->list.top;
-    return row >= 0 && row < THEME_MAX_ROWS && work.details[row][0] != 0 ? work.details[row] : NULL;
+    return row >= 0 && row < THEME_MAX_ROWS && work.rows.details[row][0] != 0
+               ? work.rows.details[row]
+               : NULL;
 }
 
 static bool row_opens(const void *context, int index)
@@ -1033,6 +1057,10 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
             finish_editor(screen);
         } else {
             discovery_text_key(&screen->editor, event);
+            if (event.gesture == KEY_GESTURE_PRESS &&
+                (event.key == KEY_PLAY || event.key == KEY_MENU)) {
+                reset_preview(screen);
+            }
         }
     } else if (event.key == KEY_MENU && screen->mode == DISCOVERY_RESULTS) {
         if (BOARD_INPUT_HAS_WHEEL || event.gesture == KEY_GESTURE_LONG_PRESS) {
@@ -1176,6 +1204,59 @@ static void follow_motion(DiscoveryScreen *screen, uint32_t now_ms)
     }
 }
 
+static LibraryViewAcceptance preview_match(void *context, uint16_t track,
+                                           const LibraryTrack *record)
+{
+    LibraryViewAcceptance accepted = accept_filters(context, track, record);
+    if (accepted != LIBRARY_VIEW_ACCEPT) {
+        return accepted;
+    }
+    const DiscoveryScreen *screen = context;
+    if (!library_read_string(screen->config.library, record->title, work.preview.title,
+                             ROW_BYTES)) {
+        return LIBRARY_VIEW_ACCEPT_FAILED;
+    }
+    return LIBRARY_VIEW_ACCEPT;
+}
+
+static bool preview_no_write(void *context, uint32_t offset, const void *bytes, uint32_t length)
+{
+    (void)context;
+    (void)offset;
+    (void)bytes;
+    (void)length;
+    return false;
+}
+
+static void step_preview(DiscoveryScreen *screen)
+{
+    LibraryView *view = &work.preview.view;
+    if (screen->edit_kind != EDIT_QUERY || screen->editor.text[0] == 0 ||
+        screen->query.source.kind == BROWSE_FOLDER_TREE || tags_busy() ||
+        (view->state != LIBRARY_VIEW_IDLE &&
+         (view->state != LIBRARY_VIEW_SCANNING || view->count)) ||
+        !deadline_elapsed(screen->now_ms, work.preview.edited_ms, PREVIEW_DELAY_MS)) {
+        return;
+    }
+    uint32_t started = hal_clock_microseconds();
+    if (view->state == LIBRARY_VIEW_IDLE) {
+        LibraryViewConfig query = screen->query;
+        query.accept = preview_match;
+        query.context = screen;
+        copy_text(query.text, sizeof query.text, screen->editor.text);
+        BuilderScratch scratch = {file_read, preview_no_write, NULL, LIBRARY_VIEW_WORK_BYTES};
+        library_view_begin(view, screen->config.library, &query, scratch);
+    }
+    for (int step = 0;
+         step < PREVIEW_STEPS && view->state == LIBRARY_VIEW_SCANNING && view->count == 0; step++) {
+        library_view_step(view);
+        hal_audio_service();
+        if (deadline_elapsed(hal_clock_microseconds(), started, WORK_BUDGET_US)) {
+            break;
+        }
+    }
+}
+
 static void update(void *context, uint32_t now_ms)
 {
     DiscoveryScreen *screen = context;
@@ -1183,6 +1264,9 @@ static void update(void *context, uint32_t now_ms)
     toast_update(&work.toast, now_ms);
     discovery_screen_reload(screen);
     update_tags(screen);
+    if (screen->mode == DISCOVERY_EDITOR) {
+        step_preview(screen);
+    }
     if (work.pending_search && !tags_busy()) {
         begin_view(screen);
     }
@@ -1235,8 +1319,16 @@ static void draw_editor(const DiscoveryScreen *screen, Canvas *canvas, Rect area
     area.width -= 2 * theme->metrics.padding;
     area.y += theme->metrics.padding;
     area.height = theme->metrics.row_height;
-    draw_line(canvas, theme, area,
-              discovery_text_tail(screen->editor.text, theme->fonts.body, area.width), false);
+    bool search = screen->edit_kind == EDIT_QUERY;
+    bool empty = screen->editor.text[0] == 0;
+    const char *hint =
+        i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_SEARCH_LETTERS_WHEEL : STR_SEARCH_LETTERS_VOLUME);
+    if (search && empty) {
+        draw_line(canvas, theme, area, hint, true);
+    } else {
+        draw_line(canvas, theme, area,
+                  discovery_text_tail(screen->editor.text, theme->fonts.body, area.width), false);
+    }
     char selected[] = {' ', ' ', ' ', ' ', '[', ' ', ']', ' ', ' ', ' ', ' ', 0};
     DiscoveryText choice = screen->editor;
     KeyEvent step = {.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS};
@@ -1260,8 +1352,26 @@ static void draw_editor(const DiscoveryScreen *screen, Canvas *canvas, Rect area
                                                            : STR_HINT_SAVE}};
     FooterHints footer = {
         .items = hints, .count = sizeof hints / sizeof *hints, .align = FOOTER_ALIGN_START};
-    footer_hints_draw(canvas, theme, footer_hints_area(theme, theme_content_area(theme), footer),
-                      footer);
+    Rect footer_area = footer_hints_area(theme, theme_content_area(theme), footer);
+    if (search && !empty) {
+        area.y += area.height;
+        area.height = font_line_height(theme->fonts.small);
+        const LibraryView *view = &work.preview.view;
+        if (area.y + area.height <= footer_area.y &&
+            (view->state == LIBRARY_VIEW_IDLE || area.y + 2 * area.height <= footer_area.y)) {
+            draw_line(canvas, theme, area, hint, true);
+            area.y += area.height;
+        }
+        if (view->state != LIBRARY_VIEW_IDLE && area.y + area.height <= footer_area.y) {
+            const char *preview =
+                view->count ? work.preview.title
+                            : i18n_text(view->state == LIBRARY_VIEW_SCANNING ? STR_SEARCHING_MUSIC
+                                        : view->state == LIBRARY_VIEW_READY  ? STR_NO_MATCHES
+                                                                             : STR_SEARCH_FAILED);
+            draw_line(canvas, theme, area, preview, true);
+        }
+    }
+    footer_hints_draw(canvas, theme, footer_area, footer);
 }
 
 static const char *state_message(void)

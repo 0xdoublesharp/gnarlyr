@@ -192,6 +192,13 @@ static void decode_extension(const uint8_t *extension, Settings *settings)
     settings->crossfeed = (extension[CROSSFEED_BYTE] >> CROSSFEED_SHIFT) & CROSSFEED_MASK;
 }
 
+static void read_options(uint8_t options, Settings *settings)
+{
+    settings->slow_wheel = (options & SLOW_WHEEL_BIT) != 0;
+    settings->manual_scan = (options & MANUAL_SCAN_BIT) != 0;
+    settings->fine_volume = (options & FINE_VOLUME_BIT) != 0;
+}
+
 static void read_second(const uint8_t *second, Settings *settings)
 {
     settings->status_bar_compact = (second[PANEL_BYTE] & 1u) != 0;
@@ -201,6 +208,7 @@ static void read_second(const uint8_t *second, Settings *settings)
     settings->startup_animation = (second[PANEL_BYTE] & PANEL_PLAIN_START) == 0;
     settings->hold_back_opens_start = (second[PANEL_BYTE] & PANEL_HOLD_BACK_START) != 0;
     settings->style_flags |= second[PANEL_BYTE] & PANEL_STYLE_BIT;
+    read_options(second[OPTIONS_BYTE], settings);
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);

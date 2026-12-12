@@ -1,3 +1,4 @@
+import struct
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from echo_image_harness import (
     PROMPT_NOTICED_MS,
     USB_PROMPT_MS,
     DAC_MEASURE_MS,
+    DAC_MENU_CHARGING_ROW,
     DAC_MENU_COMPUTER_ROW,
     DAC_RATE,
     KEY_MENU,
@@ -238,6 +240,56 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("usb_storage_session", machine.reached)
         self.assertNotIn("usb_dac_menu_open", machine.reached)
         self.assertEqual(machine.reached.get("usb_modes"), 1)
+        self.assert_healthy(session)
+
+    @staticmethod
+    def dac_gauge(machine, initial_mv):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        millivolts = [initial_mv]
+
+        def battery_gauge(machine):
+            count = 8 if millivolts[0] else 0
+            reading = [millivolts[0]] * count + [0] * (64 - count) + [count, count]
+            machine.uc.mem_write(machine.reg(UC_ARM_REG_R0), struct.pack("<66I", *reading))
+
+        machine.stub_symbol("board_battery_gauge", battery_gauge)
+        return millivolts
+
+    def test_dac_charging_off_keeps_streaming_and_low_battery_restores_charging(self):
+        session, machine, path = self.dac_session()
+        millivolts = self.dac_gauge(machine, 3999)
+        stream = self.stream_into_dac(machine)
+        machine.run(until_ms=machine.milliseconds() + 500)
+        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_CHARGING_ROW:
+            self.press(machine, key)
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        stream["late_us"] = 0
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(self.usb_supply_pins(machine), (0, 0))
+        self.assertLess(stream["late_us"], 2000)
+        millivolts[0] = 3500
+        self.assertEqual(self.run_until_supply(machine, (1, 1), 2000), "condition met")
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assertTrue(path.running)
+        self.assertEqual(machine.reached["board_audio_stream_open"], 1)
+        self.assert_healthy(session)
+
+    def test_dac_charging_off_ends_when_switching_to_storage(self):
+        session, machine, _ = self.dac_session()
+        millivolts = self.dac_gauge(machine, 0)
+        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_CHARGING_ROW + (KEY_PLAY,):
+            self.press(machine, key)
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        millivolts[0] = 3999
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(self.usb_supply_pins(machine), (0, 0))
+        self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_PLAY)
+        machine.answer_waits_for_key(4)
+        self.assertEqual(machine.run(until=lambda: "usb_storage_session" in machine.reached,
+                                     until_ms=machine.milliseconds() + 6000), "condition met")
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
         self.assert_healthy(session)
 
     def test_the_dac_menu_switches_to_connect_to_computer_without_unplugging(self):

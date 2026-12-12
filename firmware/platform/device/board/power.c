@@ -56,6 +56,9 @@ typedef struct PowerSupply {
 } PowerSupply;
 
 static PowerSupply supply;
+#if BOARD_POWER_HAS_DAC_CHARGE
+bool board_dac_charge_paused;
+#endif
 
 __attribute__((noinline)) CORE_COLD static void usb_supply_pins_set(uint8_t flags)
 {
@@ -99,6 +102,13 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
     if (cable) {
         state->care_supply = (uint8_t)next;
     }
+#if BOARD_POWER_HAS_DAC_CHARGE
+    if (!cable || !known || recent_mv < BATTERY_CARE_USB_RESCUE_MV) {
+        board_dac_charge_paused = false;
+    } else if (board_dac_charge_paused) {
+        next = BATTERY_CARE_OFF;
+    }
+#endif
     uint8_t flags = cable ? (uint8_t)(4u | (uint8_t)next) : 0u;
     if (state->known && state->on == flags) {
         return;
@@ -185,6 +195,9 @@ CORE_COLD HalBattery hal_power_battery(void)
     }
     usb_last = source;
     bool disabled = usb_power && supply.care_supply != BATTERY_CARE_FULL;
+#if BOARD_POWER_HAS_DAC_CHARGE
+    disabled = disabled || (usb_power && board_dac_charge_paused);
+#endif
     bool charging = !disabled && state == CHARGE_CHARGING;
     if (!battery_gauge_known(&gauge)) {
         return (HalBattery){.known = false, .usb_power = usb_power, .charging = charging};

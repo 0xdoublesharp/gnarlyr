@@ -11,10 +11,17 @@ static const uint16_t LABELS[USB_DAC_ROW_COUNT] = {STR_HEADPHONES,
                                                    STR_OUTPUT,
                                                    STR_VOLUME,
                                                    STR_USB_DAC_SCREEN_TIMEOUT,
+#if BOARD_POWER_HAS_DAC_CHARGE
+                                                   STR_CHARGING,
+#endif
                                                    STR_PLUG_COMPUTER,
                                                    STR_PLUG_CHARGE_PLAY};
-static const uint8_t ICONS[USB_DAC_ROW_COUNT] = {
-    ICON_AUDIO, ICON_GAIN, ICON_JACK, ICON_SPEAKER, ICON_TIMEOUT, ICON_COMPUTER, ICON_BOLT};
+static const uint8_t ICONS[USB_DAC_ROW_COUNT] = {ICON_AUDIO,    ICON_GAIN,    ICON_JACK,
+                                                 ICON_SPEAKER,  ICON_TIMEOUT,
+#if BOARD_POWER_HAS_DAC_CHARGE
+                                                 ICON_BOLT,
+#endif
+                                                 ICON_COMPUTER, ICON_BOLT};
 static const uint16_t GAINS[GAIN_LEVEL_COUNT] = {STR_GAIN_LOW, STR_GAIN_HIGH, STR_GAIN_MEDIUM};
 static const uint8_t NEXT_GAIN[GAIN_LEVEL_COUNT] = {GAIN_MEDIUM, GAIN_LOW, GAIN_HIGH};
 static const uint16_t OUTPUTS[OUTPUT_JACK_COUNT] = {STR_OUTPUT_AUTO, STR_JACK_35, STR_JACK_44};
@@ -54,6 +61,12 @@ static const char *row_detail(const void *context, int index)
         return menu->profile;
     case USB_DAC_ROW_SCREEN_TIMEOUT:
         return i18n_text(menu->settings.use_screen_timeout ? STR_ON : STR_OFF);
+#if BOARD_POWER_HAS_DAC_CHARGE
+    case USB_DAC_ROW_CHARGING:
+        return i18n_text(menu->battery_low    ? STR_BATTERY_LOW
+                         : menu->charging_off ? STR_OFF
+                                              : STR_OUTPUT_AUTO);
+#endif
     default:
         break;
     }
@@ -175,6 +188,12 @@ static UsbDacAction choose(UsbDacMenu *menu)
     case USB_DAC_ROW_SCREEN_TIMEOUT:
         menu->settings.use_screen_timeout = !menu->settings.use_screen_timeout;
         return USB_DAC_ACTION_SCREEN_TIMEOUT;
+#if BOARD_POWER_HAS_DAC_CHARGE
+    case USB_DAC_ROW_CHARGING:
+        menu->charging_off = !menu->charging_off;
+        menu->battery_low = false;
+        return USB_DAC_ACTION_CHARGING;
+#endif
     case USB_DAC_ROW_COMPUTER:
         return USB_DAC_ACTION_COMPUTER;
     default:

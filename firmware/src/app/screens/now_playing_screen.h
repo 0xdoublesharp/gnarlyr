@@ -148,7 +148,7 @@ int now_playing_progress_width(uint32_t position_ms, uint32_t duration_ms, int w
 NowPlayingFeedback now_playing_feedback_for(NowPlayingCommand command, PlayerState after);
 bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_ms,
                                   uint32_t now_ms);
-int now_playing_volume_width(uint8_t volume, int width);
+int now_playing_volume_width(uint8_t volume, bool half, int width);
 Screen *now_playing_screen_init(NowPlayingScreen *now_playing, NowPlayingConfig config);
 void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig config);
 void now_playing_screen_bind(NowPlayingScreen *now_playing);

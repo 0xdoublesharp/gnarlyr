@@ -128,7 +128,9 @@ void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand
         return;
     case NOW_PLAYING_VOLUME_UP:
     case NOW_PLAYING_VOLUME_DOWN:
-        player_change_volume(player, command == NOW_PLAYING_VOLUME_UP ? 1 : -1);
+        player_step_volume(player, command == NOW_PLAYING_VOLUME_UP ? 1 : -1,
+                           now_playing->config.settings != NULL &&
+                               now_playing->config.settings->fine_volume);
         return;
     default:
         break;

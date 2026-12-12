@@ -91,6 +91,7 @@ typedef struct AudioRoutingState {
     uint8_t extra_attenuation;
     bool headphones_set;
     bool volume_set;
+    bool volume_half;
 } AudioRoutingState;
 
 typedef struct AudioTimingState {
@@ -667,6 +668,10 @@ static void apply_volume(void)
     uint8_t level = bluetooth ? bluetooth_level : headphone_audio_limit(profile, volume_level);
     DacCurve curve = bluetooth ? DAC_CURVE_BLUETOOTH : output_curve();
     uint32_t value = dac_volume_value(level, curve, dac_path_gain()) + routing.extra_attenuation;
+    if (!bluetooth && routing.volume_half && level > 0 &&
+        level < headphone_audio_limit(profile, HAL_AUDIO_VOLUME_MAX)) {
+        value--;
+    }
     uint8_t left = 0;
     uint8_t right = 0;
     if (!bluetooth && profile.left != profile.right) {
@@ -681,6 +686,12 @@ static void apply_volume(void)
 
 CORE_COLD void hal_audio_set_volume(uint8_t level)
 {
+    hal_audio_set_wired_level(level, false);
+}
+
+CORE_COLD void hal_audio_set_wired_level(uint8_t level, bool half)
+{
+    routing.volume_half = half;
     volume_level = headphone_audio_limit(hal_audio_headphones(), level);
     routing.volume_set = true;
     apply_volume();

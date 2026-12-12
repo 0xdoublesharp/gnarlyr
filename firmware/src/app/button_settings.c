@@ -25,22 +25,33 @@ static const StringId CHORD_ACTIONS[BUTTON_CHORD_COUNT] = {
     STR_BUTTON_DEFAULT, STR_BUTTON_SKIP_TRACKS, STR_BUTTON_SEEK, STR_VOLUME, STR_OFF,
 };
 
-static const StringId LABELS[] = {
-    STR_BUTTON_VOL_UP_TAP,    STR_BUTTON_VOL_UP_HOLD, STR_BUTTON_VOL_DOWN_TAP,
-    STR_BUTTON_VOL_DOWN_HOLD, STR_BUTTON_PLAY_TAP,    STR_BUTTON_PLAY_HOLD,
-    STR_BUTTON_MENU_TAP,      STR_BUTTON_MENU_HOLD,   STR_BUTTON_HOLD_PLAY_VOL,
-    STR_BUTTON_HOLD_MENU_VOL,
-};
-static const StringId DEFAULT_ACTIONS[] = {
-    STR_BUTTON_RAISE_VOLUME,  STR_BUTTON_KEEP_RAISING,
-    STR_BUTTON_LOWER_VOLUME,  STR_BUTTON_KEEP_LOWERING,
-    STR_BUTTON_PLAY_OR_PAUSE, STR_BUTTON_NO_ACTION,
-    STR_QUICK_SETTINGS,       STR_LYRICS,
-    STR_BUTTON_SKIP_TRACK,    STR_BUTTON_SEEK,
-};
-static const IconId ICONS[] = {
-    ICON_SPEAKER, ICON_SPEAKER,  ICON_SPEAKER,  ICON_SPEAKER, ICON_PLAY,
-    ICON_PLAY,    ICON_KEY_MENU, ICON_KEY_MENU, ICON_PLAY,    ICON_KEY_MENU,
+typedef struct PlaybackRow {
+    StringId label;
+    StringId action;
+    IconId icon;
+    bool fixed;
+} PlaybackRow;
+
+static const PlaybackRow ROWS[] = {
+    {STR_BUTTON_VOL_UP_TAP, STR_BUTTON_RAISE_VOLUME, ICON_SPEAKER, false},
+    {STR_BUTTON_VOL_UP_HOLD, STR_BUTTON_KEEP_RAISING, ICON_SPEAKER, false},
+    {STR_BUTTON_VOL_DOWN_TAP, STR_BUTTON_LOWER_VOLUME, ICON_SPEAKER, false},
+    {STR_BUTTON_VOL_DOWN_HOLD, STR_BUTTON_KEEP_LOWERING, ICON_SPEAKER, false},
+#if BOARD_INPUT_HAS_WHEEL
+    {STR_CHIP_CENTER, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, false},
+    {STR_CHIP_HOLD_CENTER, STR_BUTTON_TRACK_ACTIONS, ICON_PLAY, false},
+    {STR_CHIP_CENTER_CW, STR_QUICK_SETTINGS, ICON_CONTROLS, true},
+    {STR_CHIP_CENTER_CCW, STR_CHIP_BACK, ICON_PREVIOUS, true},
+    {STR_BUTTON_CENTER_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, false},
+    {STR_CHIP_POWER_WHEEL, STR_BUTTON_SEEK, ICON_CONTROLS, true},
+#else
+    {STR_BUTTON_PLAY_TAP, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, false},
+    {STR_BUTTON_PLAY_HOLD, STR_BUTTON_NO_ACTION, ICON_PLAY, false},
+    {STR_BUTTON_MENU_TAP, STR_QUICK_SETTINGS, ICON_KEY_MENU, false},
+    {STR_BUTTON_MENU_HOLD, STR_LYRICS, ICON_KEY_MENU, false},
+    {STR_BUTTON_HOLD_PLAY_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, false},
+    {STR_BUTTON_HOLD_MENU_VOL, STR_BUTTON_SEEK, ICON_KEY_MENU, false},
+#endif
 };
 
 static const StringId SHOWN_LONG_ACTIONS[] = {
@@ -123,8 +134,8 @@ static const char *value(const void *context)
 {
     const ButtonEntry *entry = context;
     int action = current(context);
-    if (action == 0 || action >= action_count(entry)) {
-        return i18n_text(DEFAULT_ACTIONS[entry->index]);
+    if (ROWS[entry->index].fixed || action == 0 || action >= action_count(entry)) {
+        return i18n_text(ROWS[entry->index].action);
     }
     static char shown[BUTTON_VALUE_BYTES];
     StringBuilder text = string_builder_make(shown, sizeof shown);
@@ -153,7 +164,7 @@ static ScreenAction open(void *context)
 {
     ButtonEntry *entry = context;
     ButtonSettings *buttons = entry->owner;
-    ChoiceConfig choice = {.title = i18n_text(LABELS[entry->index]),
+    ChoiceConfig choice = {.title = i18n_text(ROWS[entry->index].label),
                            .option_ids = action_labels(entry),
                            .option_count = action_count(entry),
                            .current = current,
@@ -161,6 +172,21 @@ static ScreenAction open(void *context)
                            .context = entry,
                            .theme = buttons->config.theme};
     return screen_action_push(choice_screen_init(&buttons->choice, choice));
+}
+
+static const char *wheel_value(const void *context)
+{
+    const ButtonSettings *buttons = context;
+    return i18n_text(buttons->config.settings->slow_wheel ? STR_OFF : STR_ON);
+}
+
+static ScreenAction toggle_wheel(void *context)
+{
+    ButtonSettings *buttons = context;
+    Settings next = *buttons->config.settings;
+    next.slow_wheel = !next.slow_wheel;
+    publish(buttons, &next, false);
+    return screen_action_none();
 }
 
 static const char *headset_hold_value(const void *context)
@@ -190,6 +216,9 @@ static ScreenAction reset(void *context)
     next.volume_chords[1] = BUTTON_CHORD_DEFAULT;
     next.long_press_action = 0;
     next.headset_hold_volume = false;
+    if (BOARD_INPUT_HAS_WHEEL) {
+        next.slow_wheel = false;
+    }
     publish(buttons, &next, true);
     return screen_action_none();
 }
@@ -199,26 +228,44 @@ static MenuItem section(StringId label)
     return (MenuItem){.label = i18n_text(label), .role = LIST_ROW_SECTION};
 }
 
+static MenuItem playback_row(ButtonSettings *buttons, int index)
+{
+    const PlaybackRow *row = &ROWS[index];
+    buttons->entries[index] = (ButtonEntry){.owner = buttons, .index = index};
+    return (MenuItem){.label = i18n_text(row->label),
+                      .select = row->fixed ? NULL : open,
+                      .context = &buttons->entries[index],
+                      .value = value,
+                      .opens = !row->fixed,
+                      .icon = (uint8_t)row->icon};
+}
+
+static MenuItem global_control(ButtonSettings *buttons)
+{
+    if (BOARD_INPUT_HAS_WHEEL) {
+        return (MenuItem){.label = i18n_text(STR_WHEEL_ACCELERATION),
+                          .select = toggle_wheel,
+                          .context = buttons,
+                          .value = wheel_value,
+                          .icon = ICON_CONTROLS};
+    }
+    return (MenuItem){.label = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
+                      .select = long_open,
+                      .context = buttons,
+                      .value = long_value,
+                      .opens = true,
+                      .icon = ICON_KEY_MENU};
+}
+
 static void bind_rows(ButtonSettings *buttons)
 {
     MenuItem *items = buttons->items;
     items[0] = section(STR_NOW_PLAYING);
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT + 2; index++) {
-        buttons->entries[index] = (ButtonEntry){.owner = buttons, .index = index};
-        items[BUTTON_ROW_FIRST + index] = (MenuItem){.label = i18n_text(LABELS[index]),
-                                                     .select = open,
-                                                     .context = &buttons->entries[index],
-                                                     .value = value,
-                                                     .opens = true,
-                                                     .icon = (uint8_t)ICONS[index]};
+        items[BUTTON_ROW_FIRST + index] = playback_row(buttons, index);
     }
     items[BUTTON_ROW_EVERY_SCREEN] = section(STR_BUTTONS_EVERY_SCREEN);
-    items[BUTTON_ROW_LONG] = (MenuItem){.label = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
-                                        .select = long_open,
-                                        .context = buttons,
-                                        .value = long_value,
-                                        .opens = true,
-                                        .icon = ICON_KEY_MENU};
+    items[BUTTON_ROW_LONG] = global_control(buttons);
     items[BUTTON_ROW_HEADSET_HOLD] = (MenuItem){.label = i18n_text(STR_BUTTON_HEADSET_VOL_HOLD),
                                                 .select = toggle_headset_hold,
                                                 .context = buttons,

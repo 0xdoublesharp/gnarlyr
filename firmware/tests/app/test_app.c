@@ -1754,7 +1754,7 @@ static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
     tap(KEY_PLAY);
     move_down(SETTINGS_LIBRARY_GROUP);
     tap(KEY_PLAY);
-    move_up(2);
+    move_up(3);
     tap(KEY_PLAY);
     CHECK(title_is("Genre view"));
     move_down(1);
@@ -6197,6 +6197,28 @@ static void a_different_stored_fingerprint_is_rescanned_after_usb(void)
     app_request_rescan_if_music_changed();
     step();
     CHECK_EQUAL(2, fake_hal_scratch_borrow_count());
+}
+
+static void manual_scans_defer_changed_music_until_requested(void)
+{
+    start_on_a_fresh_card(HAL_RESERVE_CREATED);
+    step();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.manual_scan = true;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    step();
+    int before = fake_hal_scratch_borrow_count();
+    static const uint8_t BLANK[16] = {0};
+    CHECK(hal_file_write_at("/" FIRMWARE_DATA_DIRECTORY "/scan.bin", 0, BLANK, sizeof BLANK));
+    app_request_rescan_if_music_changed();
+    step();
+    CHECK_EQUAL(before, fake_hal_scratch_borrow_count());
+    CHECK(toast_is("Music changed. Rescan in Settings"));
+    app_request_rescan();
+    step();
+    CHECK_EQUAL(before + 1, fake_hal_scratch_borrow_count());
 }
 
 static void a_card_that_cannot_be_walked_is_rescanned_after_usb(void)
@@ -11092,6 +11114,28 @@ static void wheel_accelerates_fast_spins_on_long_lists(void)
     CHECK(strcmp(fast_title, app_screen_title()) == 0);
 }
 
+static void disabling_wheel_acceleration_keeps_each_fast_detent_as_one_row_after_restart(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    move_down(2);
+    tap(KEY_PLAY);
+    char title[NOW_PLAYING_TEXT_CAPACITY];
+    snprintf(title, sizeof title, "%s", app_screen_title());
+
+    start_app_with_library();
+    SettingsStore saved;
+    settings_store_load(&saved);
+    saved.settings.slow_wheel = true;
+    CHECK(settings_store_save(&saved));
+    app_reset_for_test();
+    restart_app();
+    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    spin_wheel(2, 30);
+    tap(KEY_PLAY);
+    CHECK(strcmp(title, app_screen_title()) == 0);
+}
+
 static void a_slow_center_hold_then_a_turn_goes_back_without_song_actions(void)
 {
     start_app_with_library();
@@ -11479,6 +11523,7 @@ int main(void)
         TEST_CASE(a_card_that_has_the_files_is_not_rescanned),
         TEST_CASE(unchanged_music_is_not_rescanned_after_usb),
         TEST_CASE(a_different_stored_fingerprint_is_rescanned_after_usb),
+        TEST_CASE(manual_scans_defer_changed_music_until_requested),
         TEST_CASE(a_new_firmware_refreshes_artwork_without_rescanning_tracks),
         TEST_CASE(the_music_check_after_usb_says_so_before_walking_the_card),
         TEST_CASE(a_new_firmware_rescans_music_that_changed),
@@ -11664,6 +11709,7 @@ int main(void)
         TEST_CASE(wheel_is_ignored_while_the_screen_is_off_or_locked),
         TEST_CASE(wheel_chords_control_back_quick_settings_seek_home_and_drain),
         TEST_CASE(wheel_accelerates_fast_spins_on_long_lists),
+        TEST_CASE(disabling_wheel_acceleration_keeps_each_fast_detent_as_one_row_after_restart),
         TEST_CASE(a_modifier_released_in_the_same_pass_as_a_detent_still_chords),
         TEST_CASE(a_detent_while_locked_leaves_a_power_tap_alone),
         TEST_CASE(power_and_wheel_in_menus_go_home_whatever_hold_back_opens),

@@ -15,6 +15,7 @@
 #include "spoken_library.h"
 #include "tape_fixture.h"
 #include "ui/footer_hints.h"
+#include "ui/label.h"
 #include "ui/toast.h"
 
 static FixtureLibrary fixture;
@@ -1002,6 +1003,92 @@ static void play_next_on_track_info_with_a_cd_r_loaded_says_it_is_not_available(
     check_track_info_play_next_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
 }
 
+static void check_editor_line(Rect area, const char *text)
+{
+    Canvas expected = canvas_make(expected_pixels, area);
+    canvas_fill_rect(&expected, area, theme.colors.background);
+    label_draw(&expected, (TextStyle){theme.fonts.small, theme.colors.text_secondary, false},
+               (Label){area, text});
+    draw_current_screen();
+    CHECK(matches_expected_pixels(area));
+}
+
+static void search_preview_waits_for_text_then_stops_after_one_match(void)
+{
+    start();
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), true);
+    Rect line = theme_content_area(&theme);
+    line.x += theme.metrics.padding;
+    line.width -= 2 * theme.metrics.padding;
+    line.y += theme.metrics.padding;
+    line.height = theme.metrics.row_height;
+    check_editor_line(line, i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_SEARCH_LETTERS_WHEEL
+                                                            : STR_SEARCH_LETTERS_VOLUME));
+    for (int i = 0; i < 50; i++) {
+        tick();
+    }
+    int reads = fixture.memory.reads;
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    clock_ms += 200;
+    tick();
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    clock_ms += 200;
+    int services = fake_hal_audio_service_count();
+    tick();
+    CHECK(fake_hal_audio_service_count() > services + 1);
+    CHECK(fixture.memory.reads > reads);
+    CHECK_EQUAL(DISCOVERY_EDITOR, discovery.mode);
+    CHECK_EQUAL(0, discovery.query.text[0]);
+    CHECK_EQUAL(0, discovery_screen_order(&discovery).count);
+    line.height = font_line_height(theme.fonts.small);
+    line.y += 2 * theme.metrics.row_height + line.height;
+    check_editor_line(line, "Army of Me");
+    reads = fixture.memory.reads;
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    tick();
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    key(KEY_MENU, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    tick();
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    CHECK_EQUAL(0, fake_hal_audio_play_count());
+}
+
+static void search_preview_respects_filters_and_preserves_previous_results(void)
+{
+    start();
+    explore();
+    TrackOrderSource original = discovery_screen_order(&discovery);
+    uint16_t first;
+    CHECK(original.read(original.context, 0, 1, &first));
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_EDITOR, discovery.mode);
+    uint16_t album = LIBRARY_NONE;
+    discovery.config.scope_accept = album_scope;
+    discovery.config.scope_context = &album;
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    for (int i = 0; i < 20; i++) {
+        tick();
+    }
+    Rect line = theme_content_area(&theme);
+    line.x += theme.metrics.padding;
+    line.width -= 2 * theme.metrics.padding;
+    line.height = font_line_height(theme.fonts.small);
+    line.y += theme.metrics.padding + 2 * theme.metrics.row_height + line.height;
+    check_editor_line(line, i18n_text(STR_NO_MATCHES));
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+    TrackOrderSource restored = discovery_screen_order(&discovery);
+    CHECK_EQUAL(original.count, restored.count);
+    uint16_t selected;
+    CHECK(restored.read(restored.context, 0, 1, &selected));
+    CHECK_EQUAL(first, selected);
+}
+
 static void search_progress_cancel_failure_and_results_draw_distinct_states(void)
 {
     static Color previous[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
@@ -1365,6 +1452,8 @@ int main(void)
         TEST_CASE(play_next_on_a_songs_track_info_stays_there_and_says_so),
         TEST_CASE(play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
         TEST_CASE(play_next_on_track_info_with_a_cd_r_loaded_says_it_is_not_available),
+        TEST_CASE(search_preview_waits_for_text_then_stops_after_one_match),
+        TEST_CASE(search_preview_respects_filters_and_preserves_previous_results),
         TEST_CASE(search_progress_cancel_failure_and_results_draw_distinct_states),
         TEST_CASE(active_filters_change_the_results_summary),
         TEST_CASE(track_actions_enqueue_without_interrupting_current_playback),

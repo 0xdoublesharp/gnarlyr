@@ -17,7 +17,7 @@ CONFIG = Path(__file__).with_suffix(".json")
 SETTING = r"STR_[A-Z0-9_]+"
 MENU_TABLES = {
     "settings_screens.c": ("CHOICES", "GROUP_TITLES"),
-    "button_settings.c": ("LABELS",),
+    "button_settings.c": ("ROWS",),
     "plug_modes.c": ("NAMES",),
     "settings_backup.c": (),
     "hidden_choice.c": (),
@@ -34,7 +34,7 @@ def firmware_settings(source_root):
             entries = re.search(rf"\b{table}\s*\[[^\]]*\]\s*=\s*\{{(.*?)\}};", source, re.S)
             if entries is None:
                 raise ValueError(f"Unable to find {table} in {name}")
-            labels = rf"\{{\s*({SETTING})\s*," if table == "CHOICES" else SETTING
+            labels = rf"\{{\s*({SETTING})\s*," if table in ("CHOICES", "ROWS") else SETTING
             found = re.findall(labels, entries[1])
             if not found:
                 raise ValueError(f"No menu labels found in {name}:{table}")

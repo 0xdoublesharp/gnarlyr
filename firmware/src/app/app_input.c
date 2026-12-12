@@ -553,7 +553,7 @@ CORE_COLD __attribute__((noinline)) static void take_wheel(HalWheelEvent wheel)
     bool testing = top->keys == SCREEN_KEYS_TEST;
     uint8_t held = testing ? 0u : wheel.held;
     bool forward = wheel.detents > 0;
-    bool accel = !testing && top->fast_list;
+    bool accel = !testing && top->fast_list && !app.settings.settings.slow_wheel;
     int steps = forward ? wheel.detents : -wheel.detents;
     KeyEvent event = {.key = forward ? KEY_VOLUME_UP : KEY_VOLUME_DOWN,
                       .gesture = KEY_GESTURE_PRESS};

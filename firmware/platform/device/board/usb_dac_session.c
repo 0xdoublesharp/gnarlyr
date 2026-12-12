@@ -672,6 +672,17 @@ static void show_menu_update(UsbDacAction action, int old_selected, int old_top,
     }
 }
 
+#if BOARD_POWER_HAS_DAC_CHARGE
+static void check_dac_charging(void)
+{
+    HalBattery battery = hal_power_battery();
+    serve_audio_usb();
+    menu.charging_off = board_dac_charge_paused;
+    menu.battery_low =
+        !menu.charging_off && battery.known && battery.millivolts < BATTERY_CARE_USB_RESCUE_MV;
+}
+#endif
+
 static void follow_menu(Key key, uint32_t time_ms)
 {
     int old_selected = menu.view.selected;
@@ -692,6 +703,13 @@ static void follow_menu(Key key, uint32_t time_ms)
         next = DAC_NEXT_STORAGE;
     } else if (action == USB_DAC_ACTION_CHARGE) {
         next = DAC_NEXT_CHARGE;
+#if BOARD_POWER_HAS_DAC_CHARGE
+    } else if (action == USB_DAC_ACTION_CHARGING) {
+        board_dac_charge_paused = menu.charging_off;
+        check_dac_charging();
+        show_state();
+        return;
+#endif
     } else {
         apply_choice(action);
     }
@@ -723,6 +741,9 @@ static __attribute__((noinline)) void load_menu(uint32_t now_ms)
 {
     usb_dac_menu_open(&menu, (UsbDacMenuConfig){app_theme(), settings, app_headphone_profiles()},
                       now_ms);
+#if BOARD_POWER_HAS_DAC_CHARGE
+    menu.charging_off = board_dac_charge_paused;
+#endif
 }
 
 static void open_menu(uint32_t now_ms)
@@ -898,10 +919,23 @@ static void show_battery(AppUsbStatus status)
 
 static void refresh(uint32_t now_ms, uint32_t *refreshed)
 {
-    if (!display.on || menu_open || !deadline_elapsed(now_ms, *refreshed, INFO_REFRESH_MS)) {
+    if (!deadline_elapsed(now_ms, *refreshed, INFO_REFRESH_MS)) {
         return;
     }
     *refreshed = now_ms;
+    if (!display.on || menu_open) {
+#if BOARD_POWER_HAS_DAC_CHARGE
+        if (board_dac_charge_paused || (menu_open && (menu.charging_off || menu.battery_low))) {
+            bool paused = menu.charging_off;
+            bool low = menu.battery_low;
+            check_dac_charging();
+            if (menu_open && (paused != menu.charging_off || low != menu.battery_low)) {
+                show_state();
+            }
+        }
+#endif
+        return;
+    }
     uint8_t shown = scene->state;
     AppUsbStatus status = prepare_status();
     if (scene->state != shown) {
@@ -1068,6 +1102,12 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     }
     receiving = false;
     stop_output(false);
+#if BOARD_POWER_HAS_DAC_CHARGE
+    if (board_dac_charge_paused) {
+        board_dac_charge_paused = false;
+        (void)hal_power_battery();
+    }
+#endif
     shared->last_session.dac = (HalUsbDacStats){
         .rate = open_rate,
         .packets = sink.stats.packets,

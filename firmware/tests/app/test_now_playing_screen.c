@@ -344,10 +344,12 @@ static void the_volume_bar_stays_longer_than_a_badge(void)
 
 static void the_volume_bar_fills_in_proportion_to_the_level(void)
 {
-    CHECK_EQUAL(0, now_playing_volume_width(0, 100));
-    CHECK_EQUAL(50, now_playing_volume_width(30, 100));
-    CHECK_EQUAL(100, now_playing_volume_width(60, 100));
-    CHECK_EQUAL(100, now_playing_volume_width(80, 100));
+    CHECK_EQUAL(0, now_playing_volume_width(0, false, 100));
+    CHECK_EQUAL(50, now_playing_volume_width(30, false, 100));
+    CHECK_EQUAL(61, now_playing_volume_width(30, true, 120));
+    CHECK_EQUAL(120, now_playing_volume_width(60, true, 120));
+    CHECK_EQUAL(100, now_playing_volume_width(60, false, 100));
+    CHECK_EQUAL(100, now_playing_volume_width(80, false, 100));
 }
 
 static void progress_fills_in_proportion_to_the_position(void)
@@ -1146,6 +1148,27 @@ static bool drew_text(const char *text)
     return false;
 }
 
+static void fine_volume_keys_show_each_half_step(void)
+{
+    static Player player;
+    start_passive_view();
+    player = (Player){.volume = 18};
+    playback_settings.fine_volume = true;
+    playback_view.config.player = &player;
+    now_playing_player_command(&playback_view, NOW_PLAYING_VOLUME_UP, 950);
+    CHECK(fake_hal_volume_half());
+    playback_view.status.volume = player.volume;
+    playback_view.status.volume_half = player.volume_half;
+    playback_view.feedback = NOW_PLAYING_FEEDBACK_VOLUME;
+    playback_view.feedback_started_ms = 950;
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("18.5"));
+    now_playing_player_command(&playback_view, NOW_PLAYING_VOLUME_UP, 1050);
+    CHECK(!fake_hal_volume_half());
+    CHECK_EQUAL(19, fake_hal_audio_volume());
+}
+
 static void full_cover_keeps_track_metadata_at_all_text_sizes(void)
 {
     for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
@@ -1213,7 +1236,8 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
 #if BOARD_INPUT_HAS_WHEEL
         CHECK(drew_text(i18n_text(STR_CHIP_CENTER_CW)));
-        CHECK(drew_text(i18n_text(STR_SETTINGS)));
+        CHECK(drew_text(i18n_text(STR_QUICK_SETTINGS_SHORT)) ||
+              drew_text(i18n_text(STR_QUICK_SETTINGS)));
 #else
         CHECK(drew_text(i18n_text(STR_CHIP_HOLD_MENU)));
         CHECK(drew_text(i18n_text(STR_LYRICS)) || drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
@@ -1534,6 +1558,7 @@ int main(void)
         TEST_CASE(standard_cover_reuses_the_palette_and_updates_it_when_the_theme_changes),
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
         TEST_CASE(styled_now_playing_scrolls_long_titles_and_respects_everscroll_off),
+        TEST_CASE(fine_volume_keys_show_each_half_step),
         TEST_CASE(full_cover_keeps_track_metadata_at_all_text_sizes),
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),

@@ -178,8 +178,8 @@ static Rect detail_area(const Theme *theme, const char *detail, Rect footer, con
 #if BOARD_COMPACT_DISPLAY
 static int stats_bottom(const Theme *theme, AppUsbStatus status, const UsbScene *scene)
 {
-    static const FooterHint STORAGE[] = {{FOOTER_KEY_MENU, STR_HINT_MORE_STATS},
-                                         {FOOTER_KEY_BACK, STR_HINT_RETURN}};
+    static const FooterHint STORAGE[] = {{USB_STORAGE_STATS_KEY, STR_HINT_MORE_STATS},
+                                         {USB_STORAGE_BACK_KEY, STR_HINT_RETURN}};
     static const FooterHint DAC[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
                                      {FOOTER_KEY_BACK, STR_HINT_MORE_STATS},
                                      {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}};

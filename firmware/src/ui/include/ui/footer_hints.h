@@ -13,7 +13,9 @@ typedef enum FooterKey {
     FOOTER_KEY_BACK,
     FOOTER_KEY_HOLD_PLAY,
     FOOTER_KEY_HOLD_MENU,
-    FOOTER_KEY_HOLD_BACK
+    FOOTER_KEY_HOLD_BACK,
+    FOOTER_KEY_VOL_DOWN,
+    FOOTER_KEY_HOLD_VOL_DOWN
 } FooterKey;
 
 typedef enum FooterAlign {

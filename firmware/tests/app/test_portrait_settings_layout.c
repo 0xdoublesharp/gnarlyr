@@ -276,12 +276,13 @@ static void default_button_values_fit_beside_their_labels_in_landscape(void)
 {
     for (int size = TEXT_SIZE_SMALL; size <= TEXT_SIZE_MEDIUM; size++) {
         open_default_buttons((TextSize)size);
-        int lines = BOARD_COMPACT_DISPLAY ? LIST_LINES_VALUE_UNDER : LIST_LINES_ONE;
-        int rows = BOARD_COMPACT_DISPLAY ? theme_content_area(&theme).height / expected_row_height()
-                                         : theme_visible_rows(&theme);
+        bool stacked = BOARD_COMPACT_DISPLAY && !(BOARD_INPUT_HAS_WHEEL && size == TEXT_SIZE_SMALL);
+        int lines = stacked ? LIST_LINES_VALUE_UNDER : LIST_LINES_ONE;
+        int rows = stacked ? theme_content_area(&theme).height / expected_row_height()
+                           : theme_visible_rows(&theme);
         CHECK_EQUAL(lines, buttons.menu.list.lines);
         CHECK_EQUAL(rows, buttons.menu.list.visible_rows);
-        if (BOARD_COMPACT_DISPLAY) {
+        if (stacked) {
             check_values_whole_under_labels(&buttons.menu);
         }
     }
@@ -290,10 +291,14 @@ static void default_button_values_fit_beside_their_labels_in_landscape(void)
 static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(void)
 {
     static const StringId defaults[PLAYBACK_BUTTON_COUNT] = {
-        STR_BUTTON_RAISE_VOLUME,  STR_BUTTON_KEEP_RAISING,
-        STR_BUTTON_LOWER_VOLUME,  STR_BUTTON_KEEP_LOWERING,
-        STR_BUTTON_PLAY_OR_PAUSE, STR_BUTTON_NO_ACTION,
-        STR_QUICK_SETTINGS,       STR_LYRICS};
+        STR_BUTTON_RAISE_VOLUME,
+        STR_BUTTON_KEEP_RAISING,
+        STR_BUTTON_LOWER_VOLUME,
+        STR_BUTTON_KEEP_LOWERING,
+        STR_BUTTON_PLAY_OR_PAUSE,
+        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_TRACK_ACTIONS : STR_BUTTON_NO_ACTION,
+        STR_QUICK_SETTINGS,
+        BOARD_INPUT_HAS_WHEEL ? STR_CHIP_BACK : STR_LYRICS};
     open_default_buttons(TEXT_SIZE_MEDIUM);
     store.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_NEXT;
     MenuScreen *menu = &buttons.menu;
@@ -310,11 +315,32 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
     CHECK(strcmp(i18n_text(STR_BUTTON_SKIP_TRACK), menu->model.detail(menu, BUTTON_ROW_SKIP)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SEEK), menu->model.detail(menu, BUTTON_ROW_SEEK)) == 0);
     CHECK(menu->model.opens(menu, BUTTON_ROW_SKIP));
-    CHECK(menu->model.opens(menu, BUTTON_ROW_SEEK));
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, menu->model.opens(menu, BUTTON_ROW_SEEK));
     CHECK_EQUAL(LIST_ROW_SECTION, menu->model.role(menu, BUTTON_ROW_EVERY_SCREEN));
-    CHECK(strcmp(i18n_text(STR_BUTTON_SCREEN_ACTION), menu->model.detail(menu, BUTTON_ROW_LONG)) ==
-          0);
+    StringId global = BOARD_INPUT_HAS_WHEEL ? STR_ON : STR_BUTTON_SCREEN_ACTION;
+    CHECK(strcmp(i18n_text(global), menu->model.detail(menu, BUTTON_ROW_LONG)) == 0);
 }
+
+#if BOARD_INPUT_HAS_WHEEL
+static void wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped(void)
+{
+    open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    store.settings.volume_chords[1] = BUTTON_CHORD_OFF;
+    const MenuItem *rows = &buttons.items[BUTTON_ROW_FIRST];
+    CHECK(strcmp(rows[PLAYBACK_PLAY_TAP].label, i18n_text(STR_CHIP_CENTER)) == 0);
+    CHECK(strcmp(rows[PLAYBACK_PLAY_HOLD].label, i18n_text(STR_CHIP_HOLD_CENTER)) == 0);
+    CHECK(strcmp(buttons.items[BUTTON_ROW_SKIP].label, i18n_text(STR_BUTTON_CENTER_VOL)) == 0);
+    const int indices[] = {PLAYBACK_MENU_TAP, PLAYBACK_MENU_HOLD, PLAYBACK_BUTTON_COUNT + 1};
+    const StringId labels[] = {STR_CHIP_CENTER_CW, STR_CHIP_CENTER_CCW, STR_CHIP_POWER_WHEEL};
+    const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK};
+    for (int index = 0; index < 3; index++) {
+        const MenuItem *row = &rows[indices[index]];
+        CHECK(!row->opens && row->select == NULL);
+        CHECK(strcmp(row->label, i18n_text(labels[index])) == 0);
+        CHECK(strcmp(row->value(row->context), i18n_text(actions[index])) == 0);
+    }
+}
+#endif
 
 static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
 {
@@ -322,7 +348,8 @@ static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
     MenuScreen *menu = &buttons.menu;
     list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
-    for (int index = 0; index < 2; index++) {
+    int configurable = BOARD_INPUT_HAS_WHEEL ? 1 : 2;
+    for (int index = 0; index < configurable; index++) {
         int row = BUTTON_ROW_SKIP + index;
         list_view_select(&menu->list, row, 0);
         CHECK_EQUAL(SCREEN_ACTION_PUSH, menu->screen.handle_key(menu, play, 0).type);
@@ -419,6 +446,13 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
 
     store.settings.long_press_action = UINT8_MAX;
     const MenuItem *long_row = &buttons.items[BUTTON_ROW_LONG];
+#if BOARD_INPUT_HAS_WHEEL
+    CHECK(strcmp(long_row->label, i18n_text(STR_WHEEL_ACCELERATION)) == 0);
+    CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, long_row->select(long_row->context).type);
+    CHECK(store.settings.slow_wheel);
+    CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_OFF)) == 0);
+#else
     CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_BUTTON_SCREEN_ACTION)) == 0);
     action = long_row->select(long_row->context);
     CHECK(action.target == &buttons.choice.screen);
@@ -427,6 +461,7 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     CHECK_EQUAL(1, changed_count);
     buttons.choice.config.choose(buttons.choice.config.context, 1);
     CHECK_EQUAL(1, store.settings.long_press_action);
+#endif
     CHECK_EQUAL(2, changed_count);
 
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
@@ -436,6 +471,7 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     action = buttons.items[BUTTON_ROW_RESET].select(buttons.items[BUTTON_ROW_RESET].context);
     CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
     CHECK_EQUAL(0, store.settings.long_press_action);
+    CHECK(!store.settings.slow_wheel);
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         CHECK_EQUAL(settings_default_button_action((PlaybackButton)index),
                     store.settings.button_actions[index]);
@@ -735,6 +771,8 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_EVERSCROLL,
                                     STR_RESCAN_LIBRARY,
                                     STR_GENRE_VIEW,
+                                    STR_FINE_VOLUME,
+                                    STR_AUTO_SCAN,
                                     STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,
                                     STR_USB_MODE,
@@ -873,6 +911,9 @@ int main(void)
         TEST_CASE(every_control_label_and_value_is_shown_whole_in_portrait),
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped),
+#endif
         TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),
         TEST_CASE(a_playback_row_offers_seek_forward_and_rewind),

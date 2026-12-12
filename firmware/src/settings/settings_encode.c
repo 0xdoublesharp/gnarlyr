@@ -42,6 +42,9 @@ static void encode_second(const Settings *settings, uint8_t *second)
                                    (settings->startup_animation ? 0 : PANEL_PLAIN_START) |
                                    (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0) |
                                    (settings->style_flags & PANEL_STYLE_BIT));
+    second[OPTIONS_BYTE] = (settings->slow_wheel ? SLOW_WHEEL_BIT : 0) |
+                           (settings->manual_scan ? MANUAL_SCAN_BIT : 0) |
+                           (settings->fine_volume ? FINE_VOLUME_BIT : 0);
     second[LONG_PRESS_BYTE] = settings->long_press_action & LONG_PRESS_MASK;
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
@@ -184,6 +187,9 @@ CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_
             (uint8_t)(base[SECOND_FIELD + SCREEN_TRANSITION_BYTE] &
                       ~(SCREEN_TRANSITION_MASK | DAC_SCREEN_TIMEOUT_BIT | GENRE_VIEW_ARTISTS_BIT |
                         NO_EVERSCROLL_BIT));
+        bytes[SECOND_FIELD + OPTIONS_BYTE] |=
+            (uint8_t)(base[SECOND_FIELD + OPTIONS_BYTE] &
+                      ~(SLOW_WHEEL_BIT | MANUAL_SCAN_BIT | FINE_VOLUME_BIT));
         for (int index = SECOND_RESERVED_BYTE; index < EXTENSION_SIZE; index++) {
             bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
         }

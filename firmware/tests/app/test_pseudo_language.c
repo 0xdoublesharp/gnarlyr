@@ -578,7 +578,7 @@ static const StringId GROUP_TITLES[SETTINGS_GROUPS] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
     STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
-static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {9, 9, 12, 0, 4, 3, 0, 2, 0};
+static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {10, 9, 12, 0, 4, 3, 0, 2, 0};
 
 static void walk_settings_rows(void)
 {
@@ -681,6 +681,10 @@ static Settings saved_settings(void)
 
 static void walk_inline_settings(void)
 {
+    open_setting(GROUP_SOUND, 9);
+    toggle_on_menu(STR_SETTINGS_SOUND);
+    CHECK(saved_settings().fine_volume);
+
     open_setting(GROUP_PLAYBACK, 6);
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(!saved_settings().rewind_on_resume);
@@ -890,6 +894,9 @@ static void walk_card_format(void)
     tap(KEY_PLAY);
     show_titled("Genre view", STR_GENRE_VIEW);
     tap(KEY_BACK);
+    down(1);
+    toggle_on_menu(STR_SETTINGS_LIBRARY);
+    CHECK(saved_settings().manual_scan);
     down(1);
     tap(KEY_PLAY);
     show_titled("the card format warning", STR_CARD_FORMAT);

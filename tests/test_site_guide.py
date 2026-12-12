@@ -47,6 +47,22 @@ class GuideCoverageTests(unittest.TestCase):
         self.assertIn("echo-mini undocumented settings: STR_NEW_SETTING", errors)
         self.assertIn("fosi-neo undocumented settings: STR_NEW_SETTING", errors)
 
+    def test_playback_rows_require_labels_from_both_layouts_without_the_action_values(self):
+        self.assertTrue({"STR_BUTTON_VOL_UP_HOLD", "STR_BUTTON_PLAY_TAP", "STR_CHIP_CENTER_CW",
+                         "STR_CHIP_HOLD_CENTER"} <= self.settings)
+        self.assertNotIn("STR_BUTTON_KEEP_RAISING", self.settings)
+        self.assertNotIn("STR_BUTTON_TRACK_ACTIONS", self.settings)
+        errors = self.issues('data-guide-model="fosi-neo" hidden data-guide-setting="STR_WHEEL_ACCELERATION"',
+                             'data-guide-setting="STR_WHEEL_ACCELERATION"')
+        self.assertIn("echo documents a setting for another player: STR_WHEEL_ACCELERATION", errors)
+        self.assertIn("echo-mini documents a setting for another player: STR_WHEEL_ACCELERATION", errors)
+
+    def test_charging_in_dac_mode_is_scoped_to_echo(self):
+        errors = self.issues('data-guide-model="echo" data-guide-setting="STR_CHARGING"',
+                             'data-guide-setting="STR_CHARGING"')
+        self.assertIn("echo-mini documents a setting for another player: STR_CHARGING", errors)
+        self.assertIn("fosi-neo documents a setting for another player: STR_CHARGING", errors)
+
     def test_hardware_specific_controls_cannot_leak_into_another_guide(self):
         errors = self.issues('data-guide-model="echo fosi-neo" data-guide-setting="STR_PLUG_RUN_USB"',
                              'data-guide-setting="STR_PLUG_RUN_USB"')

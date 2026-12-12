@@ -80,6 +80,7 @@ typedef struct PlayerStatus {
     uint32_t position_ms;
     uint32_t duration_ms;
     uint8_t volume;
+    bool volume_half;
     uint8_t wired_volume;
     uint8_t bluetooth_volume;
     ShuffleMode shuffle;
@@ -155,6 +156,7 @@ typedef struct Player {
     bool fade_transitions;
     bool stop_after_track;
     uint8_t transition_tenths;
+    bool volume_half;
     PlayerState state;
     bool has_track;
     bool loaded;
@@ -207,6 +209,7 @@ PlayerOutput player_output(const Player *player);
 uint8_t player_volume(const Player *player, PlayerOutput output);
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level);
 void player_change_volume(Player *player, int delta);
+void player_step_volume(Player *player, int delta, bool fine);
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed);
 void player_set_repeat(Player *player, RepeatMode repeat);
 PlayerUpNextResult player_play_next(Player *player, uint16_t track);

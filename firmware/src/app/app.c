@@ -37,7 +37,7 @@ Rect app_whole_screen(void)
     return (Rect){0, 0, metrics->screen_width, metrics->screen_height};
 }
 
-__attribute__((noinline)) static CORE_COLD void capture_settings(void)
+__attribute__((noinline)) CORE_COLD void app_capture_settings(void)
 {
     if (!app.prepare_pending || app.headphones.active.ceiling != 0) {
         settings_capture(&app.settings.settings, &app.player);
@@ -46,7 +46,7 @@ __attribute__((noinline)) static CORE_COLD void capture_settings(void)
 
 void app_save_settings(void)
 {
-    capture_settings();
+    app_capture_settings();
     settings_store_save(&app.settings);
     battery_model_save(&app.settings.battery);
 }
@@ -605,7 +605,7 @@ CORE_SEAM CORE_COLD bool app_store_clock_offset(int16_t offset, bool from_storag
     if (from_storage) {
         settings_store_reload(&app.settings);
     } else {
-        capture_settings();
+        app_capture_settings();
     }
     bool saved = settings_store_set_clock_offset(&app.settings, offset);
     if (!saved) {
@@ -803,11 +803,6 @@ void app_release_audio(void)
     player_release_output(&app.player);
 }
 
-uint8_t app_usb_brightness(void)
-{
-    return app.settings.settings.brightness;
-}
-
 void app_bluetooth_off(void)
 {
     bluetooth_link_power_off(&app.bluetooth);
@@ -818,45 +813,6 @@ void app_reload(StringId toast)
     app.reload_pending = true;
     toast_show(&app.toast, i18n_text(toast), hal_clock_milliseconds());
     app.listening_loaded = false;
-}
-
-CORE_COLD AppDacSettings app_dac_settings(void)
-{
-    const Settings *settings = &app.settings.settings;
-    return (AppDacSettings){.volume = settings->dac_volume,
-                            .gain = (uint8_t)settings->gain,
-                            .output = (uint8_t)settings->output,
-                            .headphones = app.headphones.profiles.current,
-                            .headphones_fixed = app.headphones.file.needs_reload,
-                            .use_screen_timeout = settings->dac_screen_timeout,
-                            .screen_timeout_ms = app.power.timeout_ms};
-}
-
-const HeadphoneProfiles *app_headphone_profiles(void)
-{
-    return &app.headphones.profiles;
-}
-
-CORE_COLD void app_remember_dac(const AppDacSettings *settings)
-{
-    if (settings->headphones != app.headphones.profiles.current) {
-        hal_audio_set_headphones(app.headphones.active);
-        app.headphones_chosen = (uint8_t)(settings->headphones + 1);
-    }
-    int change_db = hal_audio_gain_change_db((HalAudioGain)app.settings.settings.gain,
-                                             (HalAudioGain)settings->gain);
-    if (change_db != 0) {
-        player_set_volume(
-            &app.player, PLAYER_OUTPUT_WIRED,
-            headphone_audio_follow_gain(hal_audio_headphones(), app.player.volume, change_db));
-        (void)player_save(&app.player);
-        capture_settings();
-    }
-    app.settings.settings.dac_screen_timeout = settings->use_screen_timeout;
-    app.settings.settings.dac_volume = settings->volume;
-    app.settings.settings.gain = (GainLevel)settings->gain;
-    app.settings.settings.output = (OutputJack)settings->output;
-    settings_store_save(&app.settings);
 }
 
 static void commit_dac_headphones(void)
@@ -959,6 +915,18 @@ static void service_discovery(uint32_t now_ms)
     push_destination(destination, now_ms);
 }
 
+static bool postpone_rescan(void)
+{
+    if (!app.settings.settings.manual_scan || app.rescan_manual || app.rescan_flags ||
+        hal_system_restart_pending() || !app.library.available ||
+        !library_store_open(&app.library) ||
+        library_fingerprint(&app.library.library) != app.player.fingerprint) {
+        return false;
+    }
+    toast_show(&app.toast, i18n_text(STR_SCAN_LATER), hal_clock_milliseconds());
+    return true;
+}
+
 static bool service_background_jobs(void)
 {
     if (app.prepare_pending && prepare_step()) {
@@ -976,7 +944,7 @@ static bool service_background_jobs(void)
             app_show_working_notice(STR_MUSIC, i18n_text(STR_CHECKING_MUSIC), WIRE_SHAPE_DISC);
             changed = walk_music(MUSIC_WALK_CHECK) || !library_store_open(&app.library);
         }
-        if (changed) {
+        if (changed && !postpone_rescan()) {
             app_show_notice(i18n_text(STR_MUSIC), i18n_text(STR_CHECK_CHANGED));
             app.rescan_requested = true;
             app.rescan_stops = 0;

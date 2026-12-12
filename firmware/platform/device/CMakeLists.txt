@@ -266,7 +266,6 @@ set(ECHO_OVERLAY_IMPORTS
     hal_bluetooth_status
     app_standby
     app_release_audio
-    app_usb_brightness
     hal_display_set_brightness
     hal_display_set_power
     COVER_CACHE_PATH
@@ -276,12 +275,20 @@ set(ECHO_OVERLAY_IMPORTS
     RESCAN_TIMES_PATH
     hal_clock_wall
     hal_system_extension_code
-    app_dac_settings
     USB_AUDIO_RATES
-    app_remember_dac
     app_show_notice
-    app_show_usb_area
-    app_show_usb_status
+    app
+    app_capture_settings
+    app_board_theme
+    app_render
+    app_render_area
+    app_set_display
+    app_light_after_first_frame
+    frame_diff_mask
+    usb_screen_draw_fallback
+    player_set_volume
+    player_save
+    settings_store_save
     app_theme_pack_active
     app_theme
     charge_screen_text
@@ -414,13 +421,15 @@ set(ECHO_OVERLAY_IMPORTS
     list_view_move
     rect_is_empty
     theme_is_portrait
-    app_headphone_profiles
     hal_audio_set_headphones
     string_builder_append
     string_builder_append_char
     string_builder_append_unsigned
     string_builder_make
 )
+if(BOARD_POWER_HAS_DAC_CHARGE)
+    list(APPEND ECHO_OVERLAY_IMPORTS board_dac_charge_paused)
+endif()
 if(NOT ECHO_RELEASE)
     list(APPEND ECHO_OVERLAY_IMPORTS
         app_battery_estimate
@@ -616,6 +625,7 @@ target_link_options(echo_rescan_overlay PRIVATE
 set(ECHO_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
 add_executable(echo_usb_overlay
     overlay/usb_overlay.c
+    ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
@@ -657,6 +667,7 @@ if(NOT ECHO_RELEASE)
         ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c)
     set_source_files_properties(
+        ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
         ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
         ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c

@@ -89,11 +89,11 @@ static void each_key_chip_is_named_by_its_own_string(void)
 #if BOARD_INPUT_HAS_WHEEL
     CHECK(strcmp("Wheel", footer_hints_key_name(FOOTER_KEY_VOL)) == 0);
     CHECK(strcmp("Center", footer_hints_key_name(FOOTER_KEY_PLAY)) == 0);
-    CHECK(strcmp("Ctr+CW", footer_hints_key_name(FOOTER_KEY_MENU)) == 0);
-    CHECK(strcmp("Ctr+CCW", footer_hints_key_name(FOOTER_KEY_BACK)) == 0);
-    CHECK(strcmp("Hold Ctr", footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) == 0);
+    CHECK(strcmp("Center+Right", footer_hints_key_name(FOOTER_KEY_MENU)) == 0);
+    CHECK(strcmp("Center+Left", footer_hints_key_name(FOOTER_KEY_BACK)) == 0);
+    CHECK(strcmp("Hold Center", footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) == 0);
     CHECK(strcmp("", footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) == 0);
-    CHECK(strcmp("Pwr+Whl", footer_hints_key_name(FOOTER_KEY_HOLD_BACK)) == 0);
+    CHECK(strcmp("Power+Wheel", footer_hints_key_name(FOOTER_KEY_HOLD_BACK)) == 0);
 #else
     CHECK(strcmp("Vol", footer_hints_key_name(FOOTER_KEY_VOL)) == 0);
     CHECK(strcmp("Play", footer_hints_key_name(FOOTER_KEY_PLAY)) == 0);

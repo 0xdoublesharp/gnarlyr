@@ -511,6 +511,7 @@ void player_set_volume(Player *player, PlayerOutput output, uint8_t level)
         hal_audio_set_bluetooth_volume(level);
         return;
     }
+    player->volume_half = false;
     player->volume = headphone_audio_limit(hal_audio_headphones(), level);
     hal_audio_set_volume(player->volume);
 }
@@ -521,6 +522,23 @@ void player_change_volume(Player *player, int delta)
     int level = player_volume(player, output) + delta;
     level = level < 0 ? 0 : level > HAL_AUDIO_VOLUME_MAX ? HAL_AUDIO_VOLUME_MAX : level;
     player_set_volume(player, output, (uint8_t)level);
+}
+
+void player_step_volume(Player *player, int delta, bool fine)
+{
+    if (!fine || player_output(player) == PLAYER_OUTPUT_BLUETOOTH) {
+        player_change_volume(player, delta);
+        return;
+    }
+    int steps = 2 * player->volume + player->volume_half + delta;
+    int ceiling = 2 * headphone_audio_limit(hal_audio_headphones(), HAL_AUDIO_VOLUME_MAX);
+    if (steps < 2) {
+        steps = delta > 0 ? 2 : 0;
+    }
+    steps = steps > ceiling ? ceiling : steps;
+    player->volume = (uint8_t)(steps / 2);
+    player->volume_half = (steps & 1) != 0;
+    hal_audio_set_wired_level(player->volume, player->volume_half);
 }
 
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed)
@@ -867,13 +885,15 @@ static PlayerStatus status_at(const Player *player, uint32_t position_ms)
 {
     LibraryTrack record;
     bool known = player->has_track && library_read_track(player->library, player->track, &record);
+    PlayerOutput output = player_output(player);
     return (PlayerStatus){
         .state = player->state,
         .has_track = player->has_track,
         .track = player->track,
         .position_ms = position_ms,
         .duration_ms = known ? record.duration_ms : 0,
-        .volume = player_volume(player, player_output(player)),
+        .volume = player_volume(player, output),
+        .volume_half = output == PLAYER_OUTPUT_WIRED && player->volume_half,
         .wired_volume = player->volume,
         .bluetooth_volume = player->bluetooth_volume,
         .shuffle = player->disc.minutes == 0 ? player->shuffle : player->queue.plan.shuffle,

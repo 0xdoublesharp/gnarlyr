@@ -64,6 +64,7 @@ typedef struct FakeAudio {
     uint32_t last_seek_token;
     int finish_after_reads;
     uint8_t volume;
+    bool volume_half;
     uint8_t bluetooth_volume;
     HalAudioGain gain;
     HalAudioFilter filter;
@@ -1050,6 +1051,17 @@ FakeLevelEvent fake_hal_level_event(int index)
 
 void hal_audio_set_volume(uint8_t level)
 {
+    hal_audio_set_wired_level(level, false);
+}
+
+bool fake_hal_volume_half(void)
+{
+    return fake.audio.volume_half;
+}
+
+void hal_audio_set_wired_level(uint8_t level, bool half)
+{
+    fake.audio.volume_half = half;
     fake.audio.volume = headphone_audio_limit(fake.audio.headphones, level);
     record_level(FAKE_LEVEL_MUSIC, fake.audio.volume);
 }

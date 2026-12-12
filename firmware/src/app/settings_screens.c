@@ -981,6 +981,32 @@ static void choose_genre_view(void *context, int index)
     settings_action_publish(settings, &next);
 }
 
+static int current_fine_volume(const void *context)
+{
+    return settings_of(context)->fine_volume;
+}
+
+static void choose_fine_volume(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next = settings->store->settings;
+    next.fine_volume = index != 0;
+    settings_action_publish(settings, &next);
+}
+
+static int current_auto_scan(const void *context)
+{
+    return !settings_of(context)->manual_scan;
+}
+
+static void choose_auto_scan(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next = settings->store->settings;
+    next.manual_scan = index == 0;
+    settings_action_publish(settings, &next);
+}
+
 static int current_everscroll(const void *context)
 {
     return settings_of(context)->everscroll;
@@ -1080,6 +1106,10 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                            choose_screen_transition, NULL, NULL},
     [SETTINGS_GENRE_VIEW_CHOICE] = {STR_GENRE_VIEW, GENRE_VIEW_OPTIONS, 2, current_genre_view,
                                     choose_genre_view, NULL, NULL},
+    [SETTINGS_FINE_VOLUME_CHOICE] = {STR_FINE_VOLUME, OFF_ON_OPTIONS, 2, current_fine_volume,
+                                     choose_fine_volume, NULL, NULL},
+    [SETTINGS_AUTO_SCAN_CHOICE] = {STR_AUTO_SCAN, OFF_ON_OPTIONS, 2, current_auto_scan,
+                                   choose_auto_scan, NULL, NULL},
     [SETTINGS_EVERSCROLL_CHOICE] = {STR_EVERSCROLL, OFF_ON_OPTIONS, 2, current_everscroll,
                                     choose_everscroll, NULL, NULL},
 };
@@ -1361,6 +1391,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     16,
     12,
     30,
+    [SETTINGS_FINE_VOLUME_ITEM] = SETTINGS_FINE_VOLUME_CHOICE,
     0,
     1,
     2,
@@ -1403,6 +1434,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     ROW_SPECIAL,
     ROW_SPECIAL,
     [SETTINGS_GENRE_VIEW_ITEM] = SETTINGS_GENRE_VIEW_CHOICE,
+    [SETTINGS_AUTO_SCAN_ITEM] = SETTINGS_AUTO_SCAN_CHOICE,
     [SETTINGS_FORMAT_ITEM] = ROW_SPECIAL,
 };
 

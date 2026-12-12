@@ -1430,14 +1430,19 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
     CHECK(!current.dac_screen_timeout);
     CHECK(!current.genre_view_artists);
     CHECK(current.everscroll);
+    CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
     uint8_t stored[SETTINGS_FILE_SIZE];
     settings_encode(&current, stored);
+    stored[SECOND_FIELD + 4] |= 0xA8;
     stored[SECOND_FIELD + 3] |= 0x80;
     rewrite_checksum(stored);
     for (int enabled = 1; enabled >= 0; enabled--) {
         current.dac_screen_timeout = enabled != 0;
         current.genre_view_artists = enabled != 0;
         current.everscroll = enabled == 0;
+        current.manual_scan = enabled != 0;
+        current.slow_wheel = enabled == 0;
+        current.fine_volume = enabled != 0;
         uint8_t saved[SETTINGS_FILE_SIZE];
         settings_encode_preserving(&current, stored, saved);
         Settings decoded;
@@ -1445,6 +1450,10 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.dac_screen_timeout);
         CHECK_EQUAL(enabled, decoded.genre_view_artists);
         CHECK_EQUAL(enabled == 0, decoded.everscroll);
+        CHECK_EQUAL(enabled, decoded.manual_scan);
+        CHECK_EQUAL(enabled == 0, decoded.slow_wheel);
+        CHECK_EQUAL(enabled, decoded.fine_volume);
+        CHECK_EQUAL(0xA8, saved[SECOND_FIELD + 4] & 0xF8);
         CHECK_EQUAL(current.screen_transition, decoded.screen_transition);
         CHECK_EQUAL(0x80, saved[SECOND_FIELD + 3] & 0xC0);
         memcpy(stored, saved, sizeof stored);
