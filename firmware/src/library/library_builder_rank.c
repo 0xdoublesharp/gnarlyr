@@ -80,6 +80,14 @@ static int compare_field_keys(const uint8_t *left, const uint8_t *right, const v
     return key != 0 ? key : compare_raw_only(left, right);
 }
 
+static int compare_file_keys(const uint8_t *left, const uint8_t *right, const void *context)
+{
+    (void)context;
+    int key = sort_path_key_compare(left + RECORD_HEADER, key_length_of(left),
+                                    right + RECORD_HEADER, key_length_of(right));
+    return key != 0 ? key : compare_raw_only(left, right);
+}
+
 static bool emit_run(Prepared *prepared, Tail *tail, uint32_t run, const TrackRow *row, int field,
                      char *text, char *key)
 {
@@ -311,7 +319,7 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
     SortJob job = {.store = &state->store,
                    .arena = &state->arena,
                    .input = collected.input,
-                   .compare = compare_field_keys,
+                   .compare = field == BUILDER_FILE ? compare_file_keys : compare_field_keys,
                    .context = NULL};
     if (!sort_records(&job, &sorted)) {
         return false;
@@ -353,7 +361,8 @@ static int compare_folder_names(const uint8_t *left, const uint8_t *right, const
     (void)context;
     uint32_t left_key = builder_get16(left + 4);
     uint32_t right_key = builder_get16(right + 4);
-    int key = compare_bytes(left + FOLDER_HEADER, left_key, right + FOLDER_HEADER, right_key);
+    int key =
+        sort_path_key_compare(left + FOLDER_HEADER, left_key, right + FOLDER_HEADER, right_key);
     if (key != 0) {
         return key;
     }

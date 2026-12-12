@@ -53,6 +53,7 @@ NO_START = 0xFFFFFFFF
 LEADING_ARTICLE = re.compile(r"^the\s+(?=\S)")
 DISC_TRACK_PREFIX = re.compile(r"^(\d+)-(\d+)\s*-\s*")
 TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
+PATH_NUMBER = re.compile(r"[0-9]+")
 LEADING_NUMBER = re.compile(r"\s*(\d+)")
 LEADING_YEAR = re.compile(r"\s*(\d{4})")
 
@@ -148,6 +149,15 @@ def sort_key(text):
     decomposed = unicodedata.normalize("NFKD", text)
     stripped = "".join(character for character in decomposed if not unicodedata.combining(character))
     return LEADING_ARTICLE.sub("", stripped.casefold().strip())
+
+
+def path_sort_key(text):
+    def number_key(match):
+        raw = match.group()
+        digits = raw.lstrip("0")
+        return "0" + chr(len(digits)) + digits + chr(len(raw))
+
+    return PATH_NUMBER.sub(number_key, sort_key(text))
 
 
 def parse_number(text):
@@ -570,13 +580,14 @@ def folder_tracks(node, tracks):
         return sorted(node["tracks"], key=lambda index: tracks[index].part)
     if node["flags"] & FOLDER_NAMED:
         return sorted(node["tracks"],
-                      key=lambda index: sort_key(PurePosixPath(tracks[index].path).name))
+                      key=lambda index: path_sort_key(PurePosixPath(tracks[index].path).name))
     return sorted(node["tracks"], key=lambda index: (
-        tracks[index].disc, tracks[index].number, sort_key(PurePosixPath(tracks[index].path).name)))
+        tracks[index].disc, tracks[index].number,
+        path_sort_key(PurePosixPath(tracks[index].path).name)))
 
 
 def folder_order(name):
-    return name != INTERNAL_MARKER, sort_key(name), name
+    return name != INTERNAL_MARKER, path_sort_key(name), name
 
 
 def add_folder(folders, node, name, parent, tracks):

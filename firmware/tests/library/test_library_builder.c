@@ -811,6 +811,27 @@ static void a_folder_with_an_unnumbered_file_lists_its_files_by_name(void)
     free(opened.built.output.bytes);
 }
 
+static void folder_and_file_numbers_sort_naturally_after_track_tags(void)
+{
+    const BuilderTrack tracks[] = {
+        track("Disc 10/Track 1.flac", "A", "A", "A", "Record", "Pop", 0, 3),
+        track("Disc 10/Track 10.flac", "B", "A", "A", "Record", "Pop", 0, 1),
+        track("Disc 10/Track 2.flac", "C", "A", "A", "Record", "Pop", 0, 1),
+        track("Disc 2/Side 1 Track 10.flac", "D", "A", "A", "Record", "Pop", 0, 0),
+        track("Disc 2/Side 1 Track 02.flac", "E", "A", "A", "Record", "Pop", 0, 0),
+        track("Disc 2/Side 1 Track 2.flac", "F", "A", "A", "Record", "Pop", 0, 0),
+    };
+    const char *const second[] = {"Disc 2/Side 1 Track 2.flac", "Disc 2/Side 1 Track 02.flac",
+                                  "Disc 2/Side 1 Track 10.flac"};
+    const char *const tenth[] = {"Disc 10/Track 2.flac", "Disc 10/Track 10.flac",
+                                 "Disc 10/Track 1.flac"};
+    Opened opened;
+    build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
+    check_folder_files(&opened, 1, second, LIBRARY_FOLDER_NAMED);
+    check_folder_files(&opened, 2, tenth, 0);
+    free(opened.built.output.bytes);
+}
+
 static void check_preparation_fault(bool read, int operation)
 {
     LibraryBuilder builder;
@@ -1163,6 +1184,7 @@ int main(void)
         TEST_CASE(a_tie_goes_to_the_artist_first_in_order),
         TEST_CASE(tagged_album_artists_and_other_folders_keep_their_albums),
         TEST_CASE(a_folder_with_an_unnumbered_file_lists_its_files_by_name),
+        TEST_CASE(folder_and_file_numbers_sort_naturally_after_track_tags),
         TEST_CASE(failed_scratch_reads_during_preparation_never_publish_a_database),
         TEST_CASE(failed_scratch_writes_during_preparation_never_publish_a_database),
         TEST_CASE(a_scratch_read_failure_after_preparation_is_an_io_error),

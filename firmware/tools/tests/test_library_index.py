@@ -172,6 +172,27 @@ class FolderFileOrderTest(unittest.TestCase):
         folder = next(folder for folder in self.library.folders if folder.name == name)
         return [self.library.tracks[index].path for index in folder.tracks], folder.flags
 
+    def test_folder_and_file_numbers_sort_naturally_after_track_tags(self):
+        library = library_index.build_library([
+            numbered_track("Disc 10/Track 1.flac", 3),
+            numbered_track("Disc 10/Track 10.flac", 1),
+            numbered_track("Disc 10/Track 2.flac", 1),
+            numbered_track("Disc 2/Side 1 Track 10.flac", 0),
+            numbered_track("Disc 2/Side 1 Track 02.flac", 0),
+            numbered_track("Disc 2/Side 1 Track 2.flac", 0),
+        ])
+        self.assertEqual(["", "Disc 2", "Disc 10"], [f.name for f in library.folders])
+        self.assertEqual(["Disc 2/Side 1 Track 2.flac", "Disc 2/Side 1 Track 02.flac",
+                          "Disc 2/Side 1 Track 10.flac", "Disc 10/Track 2.flac",
+                          "Disc 10/Track 10.flac", "Disc 10/Track 1.flac"],
+                         [library.tracks[i].path for f in library.folders for i in f.tracks])
+
+    def test_path_sort_preserves_folding_and_handles_unbounded_numbers(self):
+        names = ["a-", "The Á0", "a00", "a2", "A11", "a" + "9" * 25,
+                 "a1" + "0" * 25, "a!z"]
+        self.assertEqual(["a!z", *names[:-1]],
+                         sorted(reversed(names), key=library_index.path_sort_key))
+
     def test_one_unnumbered_file_puts_the_folder_in_name_order(self):
         self.assertEqual((["Beta Checks/15 AIFF.aiff", "Beta Checks/16 WMA.wma",
                            "Beta Checks/17 APE.ape"], library_index.FOLDER_NAMED),

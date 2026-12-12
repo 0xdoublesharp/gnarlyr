@@ -1,6 +1,7 @@
 #include <stddef.h>
 
 #include "library/library.h"
+#include "library/sort_key.h"
 #include "reference_internal.h"
 
 typedef enum TrackField {
@@ -137,6 +138,15 @@ static uint16_t earliest_year(const ReferenceBuilder *builder, const uint16_t *m
     return year;
 }
 
+static int compare_path_names(const ReferenceBuilder *builder, uint32_t left, uint32_t right)
+{
+    char a[SORT_KEY_CAPACITY];
+    char b[SORT_KEY_CAPACITY];
+    size_t na = sort_key_make(reference_text(builder, left), a, sizeof a);
+    size_t nb = sort_key_make(reference_text(builder, right), b, sizeof b);
+    return sort_path_key_compare((const uint8_t *)a, na, (const uint8_t *)b, nb);
+}
+
 static int by_track_order(const void *context, uint16_t left, uint16_t right)
 {
     const SortContext *sort = context;
@@ -146,6 +156,9 @@ static int by_track_order(const void *context, uint16_t left, uint16_t right)
     int number = compare_numbers(a->number, b->number);
     if (disc != 0 || number != 0) {
         return disc != 0 ? disc : number;
+    }
+    if (sort->field == FIELD_FILE_NAME) {
+        return compare_path_names(sort->builder, a->file_name, b->file_name);
     }
     return reference_compare_keys(sort->builder, field_of(a, sort->field),
                                   field_of(b, sort->field));
@@ -343,7 +356,7 @@ static int by_folder_name(const void *context, uint16_t left, uint16_t right)
     const SortContext *sort = context;
     uint32_t a = reference_folder(sort->builder, left)->name;
     uint32_t b = reference_folder(sort->builder, right)->name;
-    int key = reference_compare_keys(sort->builder, a, b);
+    int key = compare_path_names(sort->builder, a, b);
     return key != 0 ? key : reference_compare_raw(sort->builder, a, b);
 }
 
@@ -430,8 +443,8 @@ static int by_folder_track(const void *context, uint16_t left, uint16_t right)
     uint16_t a = sort->model->final_tracks[left];
     uint16_t b = sort->model->final_tracks[right];
     if (sort->named) {
-        return reference_compare_keys(sort->builder, reference_track(sort->builder, a)->file_name,
-                                      reference_track(sort->builder, b)->file_name);
+        return compare_path_names(sort->builder, reference_track(sort->builder, a)->file_name,
+                                  reference_track(sort->builder, b)->file_name);
     }
     return by_track_order(context, a, b);
 }
