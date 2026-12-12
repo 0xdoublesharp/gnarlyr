@@ -351,7 +351,7 @@ static EqualizerPlotLayout landscape_layout(const Theme *theme, EqualizerPlotLay
     layout.secondary =
         (Rect){layout.primary.x, layout.primary.y + small, layout.primary.width, small};
     layout.plot.y = layout.primary.y + small + (spacing.tight ? 0 : pad / 2);
-    layout.plot.height = layout.reference.y - (spacing.tight ? 0 : pad / 2) - layout.plot.y;
+    layout.plot.height = layout.preamp.y - (spacing.tight ? 0 : pad / 2) - layout.plot.y;
     return layout;
 }
 

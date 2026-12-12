@@ -68,13 +68,15 @@ EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints,
     int left = width / 3;
     int right = pad + left + 2 * pad;
     int chart_width = width - left - 2 * pad;
-    layout.preamp = (Rect){pad, bottom - small, left, small};
+    bool stacked = BOARD_DISPLAY_WIDTH * 3 <= BOARD_DISPLAY_HEIGHT * 4;
+    layout.preamp = (Rect){pad, bottom - (stacked ? 2 : 1) * small, stacked ? width : left, small};
     layout.list = (Rect){pad, top, left, layout.preamp.y - top - pad};
     layout.primary = (Rect){browser ? right : pad, top, browser ? chart_width : left, title};
     layout.secondary = (Rect){pad, top + title + pad / 2, left, title};
-    layout.reference = (Rect){right, bottom - small, chart_width, small};
+    layout.reference =
+        (Rect){stacked ? pad : right, bottom - small, stacked ? width : chart_width, small};
     int chart = browser ? top + title + pad : top;
-    layout.plot = (Rect){right, chart, chart_width, layout.reference.y - pad / 2 - chart};
+    layout.plot = (Rect){right, chart, chart_width, layout.preamp.y - pad / 2 - chart};
     return layout;
 }
 

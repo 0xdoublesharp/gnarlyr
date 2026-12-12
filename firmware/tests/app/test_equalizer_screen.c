@@ -141,7 +141,13 @@ static void curves_controls_and_hints_fit_all_six_native_layouts(void)
                 CHECK(index == 3 || layout.hint.height > 0);
                 CHECK(index != 3 || layout.hint.height == 0);
                 CHECK(layout.plot.height >= 2 * font_line_height(theme.fonts.small));
-                CHECK(layout.plot.y + layout.plot.height <= layout.reference.y);
+                CHECK(layout.plot.y + layout.plot.height <= layout.preamp.y);
+                if (theme.metrics.screen_width == 320 && theme.metrics.screen_height == 240) {
+                    CHECK(layout.preamp.y + layout.preamp.height <= layout.reference.y);
+                    CHECK(text_width(theme.fonts.small, "Preamp -12.0 dB") <= layout.preamp.width);
+                    CHECK(text_width(theme.fonts.small, i18n_text(STR_EQ_REFERENCE)) <=
+                          layout.reference.width);
+                }
                 CHECK(layout.hint.y >= layout.reference.y + layout.reference.height);
                 CHECK_EQUAL(footer_hints_height(&theme, hints[index]), layout.hint.height);
                 CHECK(layout.hint.y + layout.hint.height <= theme.metrics.screen_height);
