@@ -12,6 +12,7 @@
 #include "core/string_builder.h"
 #include "fonts/fonts.h"
 #include "gfx/image.h"
+#include "hal/board_caps.h"
 #include "hal/display.h"
 #include "hal/power.h"
 #include "neon_art.h"
@@ -758,7 +759,8 @@ static void draw_names(ColumnFlow *flow)
     bool bleed = edge_to_edge(now_playing);
     bool cassette_full = now_playing->screen.full_screen && !bleed;
     bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full && !bleed;
-    bool cassette = styled(now_playing) && style_of(now_playing) == NOW_PLAYING_CASSETTE;
+    bool cassette = (!BOARD_OPEN_REEL || portrait) && styled(now_playing) &&
+                    style_of(now_playing) == NOW_PLAYING_CASSETTE;
     const Font *album = large ? &FONT_INTER_REGULAR_22 : theme->fonts.small;
     const Font *artist = cassette_full ? theme->fonts.small : theme->fonts.body;
     bool show_album =
@@ -818,14 +820,22 @@ static void draw_format(ColumnFlow *flow)
     flow_text(flow, style, text, 1);
 }
 
+static bool full_portrait(const Theme *theme)
+{
+    return BOARD_DISPLAY_LAYOUT == BOARD_LAYOUT_STANDARD && theme_is_portrait(theme);
+}
+
 static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rect column)
 {
-    if (BOARD_COMPACT_DISPLAY && styled(now_playing) && !staged(now_playing) &&
+    if (BOARD_COMPACT_DISPLAY && !BOARD_OPEN_REEL && styled(now_playing) && !staged(now_playing) &&
         !theme_is_portrait(now_playing->config.theme)) {
         return;
     }
     ColumnFlow flow = {now_playing, canvas, column};
     draw_names(&flow);
+    if (edge_to_edge(now_playing) && full_portrait(now_playing->config.theme)) {
+        return;
+    }
     if (!now_playing->screen.full_screen || edge_to_edge(now_playing)) {
         if (!BOARD_COMPACT_DISPLAY && edge_to_edge(now_playing) &&
             theme_is_portrait(now_playing->config.theme)) {
@@ -1037,6 +1047,15 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect a
     const Theme *theme = now_playing->config.theme;
     char modes[STATUS_CAPACITY];
     status_text(now_playing, modes, sizeof modes);
+    if (edge_to_edge(now_playing) && full_portrait(theme)) {
+        if (modes[0] == '\0') {
+            return;
+        }
+        canvas_fill_rect(canvas, area, theme->colors.background);
+        draw_scrolling(now_playing, canvas, (Label){area, modes},
+                       (TextStyle){theme->fonts.small, theme->colors.text, false});
+        return;
+    }
     if (modes[0] == '\0' && shortcut_cued(now_playing)) {
         draw_shortcut_cue(canvas, theme, area);
         return;
@@ -1083,7 +1102,7 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
                            NowPlayingFrame frame)
 {
     const Theme *theme = now_playing->config.theme;
-    if (theme_is_portrait(theme)) {
+    if (theme_is_portrait(theme) && !(edge_to_edge(now_playing) && full_portrait(theme))) {
         int rule = edge_to_edge(now_playing) ? 6 : TRANSPORT_RULE;
         canvas_fill_rect(canvas,
                          (Rect){frame.progress.x, frame.progress.y - rule, frame.progress.width, 1},
@@ -1120,10 +1139,20 @@ static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
     int high = theme->metrics.screen_height;
     int padding = theme->metrics.padding;
     bool portrait = theme_is_portrait(theme);
+    if (full_portrait(theme)) {
+        int width = wide - 2 * padding;
+        int progress = high - 24;
+        int lines = font_line_height(theme->fonts.title) + font_line_height(theme->fonts.body);
+        int top = (wide + progress - lines) / 2;
+        return (NowPlayingFrame){{0, 0, wide, wide},
+                                 {padding, top, width, lines},
+                                 {padding, progress, width, 4},
+                                 {padding, progress + 4, width, 20},
+                                 {padding, wide - 28, width, 20}};
+    }
     int side = HAL_DISPLAY_SHORT_SIDE;
 #if BOARD_COMPACT_DISPLAY
-    side = portrait ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 164 : 152)
-                    : (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150);
+    side = portrait ? 152 : (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150);
 #endif
     Rect art = portrait ? (Rect){(wide - side) / 2, 0, side, side}
                         : (Rect){0, (high - side) / 2, side, side};
@@ -1168,6 +1197,22 @@ static void draw_full_stage(const NowPlayingScreen *now_playing, Canvas *canvas,
     canvas_fill_rect(canvas, seam, alternate);
 }
 
+static void draw_stream_overlay(const NowPlayingScreen *screen, Canvas *canvas, Rect strip)
+{
+    const Theme *theme = screen->config.theme;
+    const Font *font = theme->fonts.small;
+    Rect area = {strip.x + 16, strip.y, strip.width - 44, strip.height};
+    char details[STATUS_CAPACITY];
+    now_playing_format_text(&screen->status, details, sizeof details, NOW_PLAYING_FORMAT_STREAM);
+    if (text_width(font, details) > area.width) {
+        now_playing_stream_text(screen->status.format, details, sizeof details);
+    }
+    canvas_fill_rect(canvas, (Rect){strip.x - 3, strip.y, strip.width + 6, strip.height},
+                     theme->colors.background);
+    draw_scrolling(screen, canvas, (Label){area, details},
+                   (TextStyle){font, theme->colors.text, false});
+}
+
 static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas, Rect strip)
 {
     const Theme *theme = now_playing->config.theme;
@@ -1178,6 +1223,9 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
     Color ink = cover_accent(now_playing, paused);
     const char *status =
         paused ? i18n_text(STR_PAUSED) : now_playing_codec_name(now_playing->status.format.codec);
+    if (full_portrait(theme)) {
+        draw_stream_overlay(now_playing, canvas, strip);
+    }
     icon_draw(canvas, paused ? ICON_PAUSE : ICON_PLAY, (Rect){strip.x, strip.y + 4, 12, 12},
               (IconInk){ink, ink});
     HalBattery battery = hal_power_battery();
@@ -1186,7 +1234,7 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
     canvas_fill_rect(canvas, (Rect){gauge.x + 23, gauge.y + 3, 2, 4}, theme->colors.text_secondary);
     gauge = (Rect){gauge.x + 2, gauge.y + 2, battery.known ? battery.percent * 19 / 100 : 0, 6};
     canvas_fill_rect(canvas, gauge, battery.charging ? theme->colors.success : theme->colors.text);
-    if (status[0] == '\0') {
+    if (full_portrait(theme) || status[0] == '\0') {
         return;
     }
     Rect pill = {strip.x + 16, strip.y, strip.width - 47, strip.height};
@@ -1236,21 +1284,15 @@ static void draw(void *context, Canvas *canvas)
     }
     NowPlayingFrame frame = bleed ? edge_to_edge_frame(theme)
                                   : board_now_playing_frame(theme, styled(now_playing), lift);
+    if (BOARD_OPEN_REEL && styled(now_playing) && !staged(now_playing)) {
+        frame = open_reel_frame(theme, frame);
+    }
     if (full && !bleed) {
         frame.art = cassette_landscape_body(theme);
         frame.column = cassette_landscape_metadata(frame.art);
     }
     if (bleed) {
         draw_full_stage(now_playing, canvas, frame.art);
-        Rect strip = {frame.column.x, frame.column.y - 22, frame.column.width, 20};
-        if (!BOARD_COMPACT_DISPLAY && theme_is_portrait(theme)) {
-            strip.y -= 8;
-        }
-        draw_full_status(now_playing, canvas, strip);
-        if (!BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme)) {
-            canvas_fill_rect(canvas, (Rect){frame.column.x, strip.y - 4, frame.column.width, 1},
-                             cover_accent(now_playing, now_playing->status.state == PLAYER_PAUSED));
-        }
     }
     if (styled(now_playing)) {
         if (!staged(now_playing)) {
@@ -1259,6 +1301,20 @@ static void draw(void *context, Canvas *canvas)
         now_playing->config.cassette_draw(now_playing, canvas);
     } else if (touches(canvas, bleed ? frame.art : cover_bounds(frame.art))) {
         draw_cover(now_playing, canvas, frame.art);
+    }
+    if (bleed) {
+        Rect strip = {frame.column.x, frame.column.y - 22, frame.column.width, 20};
+        if (!BOARD_COMPACT_DISPLAY && theme_is_portrait(theme)) {
+            strip.y -= 8;
+        }
+        if (full_portrait(theme)) {
+            strip.y = 5;
+        }
+        draw_full_status(now_playing, canvas, strip);
+        if (!BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme)) {
+            canvas_fill_rect(canvas, (Rect){frame.column.x, strip.y - 4, frame.column.width, 1},
+                             cover_accent(now_playing, now_playing->status.state == PLAYER_PAUSED));
+        }
     }
     if (lift > 0) {
         draw_title(theme, canvas, lift);

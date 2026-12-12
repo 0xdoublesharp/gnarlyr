@@ -74,9 +74,30 @@ static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait)
     return layout;
 }
 
+static CassetteNowPlayingLayout open_reel_layout(const Theme *theme)
+{
+    Rect body = open_reel_frame(theme, now_playing_frame(theme, true)).art;
+    int size = body.height - 30;
+    int limit = (body.width - 16) / 2;
+    if (size > limit) {
+        size = limit;
+    }
+    size &= ~1;
+    int center = body.x + body.width / 2;
+    int y = body.y + (body.height - size - 16) / 2;
+    int gap = (body.width - 2 * size) / 4;
+    Rect left = {center - gap - size, y, size, size};
+    Rect right = {center + gap, y, size, size};
+    return (CassetteNowPlayingLayout){
+        .body = body, .reels = {left, right}, .window = {left.x, y, right.x + size - left.x, size}};
+}
+
 CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
 {
     bool portrait = theme_is_portrait(theme);
+    if (BOARD_OPEN_REEL) {
+        return open_reel_layout(theme);
+    }
     if (BOARD_COMPACT_DISPLAY) {
         return mini_layout(theme, portrait);
     }
@@ -186,6 +207,56 @@ static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen,
     draw_teeth(canvas, center, radius, tape_position(screen), hub);
 }
 
+static void draw_spokes(Canvas *canvas, Point center, int radius, int step, NeonInk rim)
+{
+    static const int8_t wave[] = {0, 8,  16,  23,  28,  31,  32,  31,  28,  23,  16,  8,
+                                  0, -8, -16, -23, -28, -31, -32, -31, -28, -23, -16, -8};
+    for (int i = 0; i < SPOKES; i++) {
+        int angle = (step + i * 8) % 24;
+        int dx = wave[angle];
+        int dy = wave[(angle + 6) % 24];
+        for (int r = radius / 4; r <= radius - 5; r += 3) {
+            Point at = {center.x + dx * r / 32, center.y + dy * r / 32};
+            disc(canvas, at, radius / 7, rim.bright);
+        }
+        Point hole = {center.x + dx * radius / 48, center.y + dy * radius / 48};
+        disc(canvas, hole, radius / 13, rim.halo);
+    }
+}
+
+static void draw_flange(Canvas *canvas, Point center, int half, const ThemeColors *colors,
+                        int phase)
+{
+    Color well = window_ink(colors);
+    Color metal = color_blend(well, colors->header_text, 12);
+    draw_spokes(canvas, center, half - 2, phase, (NeonInk){metal, well});
+    disc(canvas, center, half / 3, metal);
+    disc(canvas, center, half / 3 - 2, well);
+    disc(canvas, center, half / 5, colors->accent);
+    disc(canvas, center, 3, well);
+}
+
+static void draw_spool(Canvas *canvas, Rect reel, const NowPlayingScreen *screen, int pack,
+                       bool left)
+{
+    const ThemeColors *colors = &screen->config.theme->colors;
+    Color well = window_ink(colors);
+    Color metal = color_blend(well, colors->header_text, 12);
+    int half = reel.width / 2;
+    Point center = {reel.x + half, reel.y + half};
+    int exit_x = center.x + (left ? 1 : -1) * (half / 2);
+    canvas_fill_rect(canvas, reel, well);
+    disc(canvas, center, half - 1, color_blend(well, metal, 7));
+    disc(canvas, center, half - 2, metal);
+    disc(canvas, center, half - 5, well);
+    neon_art_line(canvas, (Point){center.x, center.y + pack - 2}, (Point){exit_x, center.y + half},
+                  TAPE_INK);
+    disc(canvas, center, pack, TAPE_INK.bright);
+    disc(canvas, center, pack - 2, TAPE_INK.halo);
+    draw_flange(canvas, center, half, colors,
+                (int)(tape_position(screen) / (left ? 96 : 112) % 24));
+}
+
 static int reel_slot(uint32_t position, int index)
 {
     uint32_t phase = position / (index == 0 ? 160u : 240u) % THEME_ART_CASSETTE_REEL_FRAMES;
@@ -208,9 +279,14 @@ static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
             theme_art_draw(screen->config.theme, &clipped, reel_slot(played, index), reel)) {
             continue;
         }
-        int radius = cassette_now_playing_radius(index == 0 ? duration - position : position,
-                                                 duration, reel.width / 2 - 3);
-        draw_reel(&clipped, reel, screen, radius, index == 0);
+        int radius =
+            cassette_now_playing_radius(index == 0 ? duration - position : position, duration,
+                                        reel.width / 2 - (BOARD_OPEN_REEL ? 6 : 3));
+        if (BOARD_OPEN_REEL) {
+            draw_spool(&clipped, reel, screen, radius, index == 0);
+        } else {
+            draw_reel(&clipped, reel, screen, radius, index == 0);
+        }
     }
 }
 
@@ -291,6 +367,30 @@ static void draw_head(Canvas *canvas, Rect body, const ThemeColors *colors)
     disc(canvas, (Point){center + hole, bottom - 8}, 3, well);
 }
 
+static void draw_open_deck(Canvas *canvas, CassetteNowPlayingLayout layout,
+                           const ThemeColors *colors)
+{
+    Color well = window_ink(colors);
+    Color trim = color_blend(well, colors->header_text, 6);
+    int center = layout.body.x + layout.body.width / 2;
+    int bottom = layout.window.y + layout.window.height;
+    int guide = (layout.reels[1].x - center) + layout.reels[0].width / 4;
+    cut_rect(canvas, layout.body, trim);
+    cut_rect(canvas, inset(layout.body, 1), well);
+    neon_art_line(canvas, (Point){center - guide, bottom + 9}, (Point){center + guide, bottom + 9},
+                  TAPE_INK);
+    for (int side = -1; side <= 1; side += 2) {
+        int x = center + side * guide;
+        neon_art_line(canvas, (Point){x, bottom}, (Point){x, bottom + 9}, TAPE_INK);
+        Point roller = {x - side * 4, bottom + 5};
+        disc(canvas, roller, 4, colors->header_text);
+        disc(canvas, roller, 2, well);
+    }
+    cut_rect(canvas, (Rect){center - 13, bottom - 2, 26, 11}, trim);
+    canvas_fill_rect(canvas, (Rect){center - 8, bottom + 1, 16, 4}, well);
+    canvas_fill_rect(canvas, (Rect){center - 5, bottom + 2, 10, 2}, colors->accent);
+}
+
 static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout, const Theme *theme)
 {
     const ThemeColors *colors = &theme->colors;
@@ -358,7 +458,9 @@ void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
     if (rect_is_empty(rect_intersection(canvas->clip, layout.body))) {
         return;
     }
-    if (BOARD_COMPACT_DISPLAY) {
+    if (BOARD_OPEN_REEL) {
+        draw_open_deck(canvas, layout, &theme->colors);
+    } else if (BOARD_COMPACT_DISPLAY) {
         Canvas clipped = canvas_clipped(canvas, layout.body);
         draw_shell(&clipped, layout, theme);
         mini_text(&clipped, screen, &layout);

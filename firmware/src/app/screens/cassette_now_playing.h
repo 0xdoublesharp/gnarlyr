@@ -48,6 +48,24 @@ static inline Rect cassette_landscape_metadata(Rect body)
     return (Rect){body.x + 20, body.y + 6, body.width - 216, 80};
 }
 
+static inline NowPlayingFrame open_reel_frame(const Theme *theme, NowPlayingFrame frame)
+{
+    if (theme_is_portrait(theme)) {
+        int extra = 18;
+        frame.art.height += extra;
+        frame.column.y += extra;
+        frame.column.height -= extra;
+    } else {
+        int extra = 160 - frame.art.width;
+        frame.art.width += extra;
+        frame.column.x += extra;
+        frame.column.width -= extra;
+        frame.column.y = frame.art.y;
+        frame.column.height = frame.progress.y - theme->metrics.padding - frame.column.y;
+    }
+    return frame;
+}
+
 CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme);
 int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int maximum);
 void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas);

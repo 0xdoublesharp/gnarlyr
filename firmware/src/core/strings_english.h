@@ -1077,4 +1077,5 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_SCAN_LATER] = "Music changed. Rescan in Settings",
     [STR_SEARCH_LETTERS_VOLUME] = "Vol +/- for letters",
     [STR_SEARCH_LETTERS_WHEEL] = "Turn for letters",
+    [STR_NOW_PLAYING_REELS] = "Reel-to-reel",
 };

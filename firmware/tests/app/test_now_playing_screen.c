@@ -1170,8 +1170,7 @@ static void fine_volume_keys_show_each_half_step(void)
 
 static void full_cover_keeps_track_metadata_at_all_text_sizes(void)
 {
-    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
-         orientation++) {
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             start_passive_view();
             default_theme_set_text_size(&playback_theme, (TextSize)size);
@@ -1322,8 +1321,7 @@ static void ab_hints_fit_every_text_size_and_orientation(void)
 static void full_cover_keeps_square_art_and_the_accent_seam(void)
 {
     load_artwork();
-    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
-         orientation++) {
+    for (int orientation = ORIENTATION_LANDSCAPE; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             start_passive_view();
             default_theme_set_text_size(&playback_theme, (TextSize)size);
@@ -1343,7 +1341,7 @@ static void full_cover_keeps_square_art_and_the_accent_seam(void)
 #if BOARD_COMPACT_DISPLAY
             side = orientation == ORIENTATION_LANDSCAPE
                        ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150)
-                       : (HAL_DISPLAY_SHORT_SIDE == 240 ? 164 : 152);
+                       : (HAL_DISPLAY_SHORT_SIDE == 240 ? 240 : 152);
 #endif
             Rect art = orientation == ORIENTATION_LANDSCAPE
                            ? (Rect){0, (HAL_DISPLAY_SHORT_SIDE - side) / 2, side, side}

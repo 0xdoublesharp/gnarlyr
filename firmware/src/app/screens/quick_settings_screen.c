@@ -44,8 +44,9 @@ static const StringId REPEAT_VALUES[] = {STR_OFF, STR_REPEAT_MODE_ONE, STR_REPEA
 static const char *const BRIGHTNESS_OPTIONS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                        STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
-                                        STR_NOW_PLAYING_SPECTRUM};
+                                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS
+                                                        : STR_NOW_PLAYING_CASSETTE,
+                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
 static const StringId DISC_TIME_VALUES[] = {STR_DISC_TRACK_ELAPSED, STR_DISC_TRACK_REMAINING,
                                             STR_DISC_ELAPSED, STR_DISC_REMAINING};
 

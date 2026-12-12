@@ -54,6 +54,16 @@ static void labels_and_reels_fit_all_sizes_and_orientations(void)
             if (BOARD_COMPACT_DISPLAY) {
                 CHECK(layout.body.y >= theme.metrics.header_height);
                 check_mini_layout(layout, frame);
+                if (BOARD_OPEN_REEL) {
+                    CHECK(rect_is_empty(layout.label));
+                    CHECK(layout.reels[0].width >= 70);
+                    CHECK_EQUAL(layout.body.x * 2 + layout.body.width,
+                                layout.window.x * 2 + layout.window.width);
+                    CHECK(layout.window.y + layout.window.height + 12 <=
+                          layout.body.y + layout.body.height);
+                    CHECK(rect_is_empty(
+                        rect_intersection(layout.body, open_reel_frame(&theme, frame).column)));
+                }
                 continue;
             }
             CHECK(layout.body.width > 160);
@@ -130,7 +140,8 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
             canvas_clear(&canvas, theme.colors.background);
             cassette_now_playing_draw(&screen, &canvas);
             CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
-            if (BOARD_COMPACT_DISPLAY && orientation != ORIENTATION_LANDSCAPE) {
+            if (BOARD_OPEN_REEL ||
+                (BOARD_COMPACT_DISPLAY && orientation != ORIENTATION_LANDSCAPE)) {
                 CHECK(rect_is_empty(label_art));
                 CHECK(memcmp(before, pixels, sizeof pixels) == 0);
                 continue;
@@ -188,7 +199,11 @@ static void the_shell_tints_the_backdrop_and_the_reel_window_stays_opaque(void)
         theme.draw_art = draw_cassette_backdrop;
         screen.screen.draw(&screen, &canvas);
         Color tinted = canvas_pixel_at(&canvas, shell.x, shell.y);
-        CHECK(tinted != plain && tinted != theme.colors.success);
+        if (BOARD_OPEN_REEL) {
+            CHECK_EQUAL(plain, tinted);
+        } else {
+            CHECK(tinted != plain && tinted != theme.colors.success);
+        }
         CHECK_EQUAL(well, canvas_pixel_at(&canvas, window.x, window.y));
     }
 }
@@ -214,6 +229,17 @@ static void reel_frames_change_only_the_two_reel_rectangles(void)
     }
 }
 
+static int wound_pixels(Canvas *canvas, Rect reel)
+{
+    int count = 0;
+    for (int y = reel.y; y < reel.y + reel.height; y++) {
+        for (int x = reel.x; x < reel.x + reel.width; x++) {
+            count += canvas_pixel_at(canvas, x, y) == COLOR_RGB(128, 78, 49);
+        }
+    }
+    return count;
+}
+
 static void tape_runs_below_the_hubs_and_the_wound_pack_has_a_rim(void)
 {
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
@@ -226,6 +252,17 @@ static void tape_runs_below_the_hubs_and_the_wound_pack_has_a_rim(void)
         int center_y = left.y + left.height / 2;
         int center_x = left.x + left.width / 2;
         int middle = (left.x + left.width + right.x) / 2;
+        if (BOARD_OPEN_REEL) {
+            int path = left.y + left.height + 9;
+            CHECK_EQUAL(COLOR_RGB(201, 145, 93), canvas_pixel_at(&canvas, middle, path));
+            CHECK_EQUAL(COLOR_RGB(128, 78, 49), canvas_pixel_at(&canvas, middle, path + 1));
+            CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, center_x + 4, center_y));
+            CHECK(wound_pixels(&canvas, left) > wound_pixels(&canvas, right));
+            screen.reel_position_ms = 15000;
+            screen.screen.draw(&screen, &canvas);
+            CHECK(wound_pixels(&canvas, left) < wound_pixels(&canvas, right));
+            continue;
+        }
         int path_y = center_y + (BOARD_COMPACT_DISPLAY ? left.width * 24 / 56 : 24);
         int outer = BOARD_COMPACT_DISPLAY
                         ? cassette_now_playing_radius(15000, 20000, left.width / 2 - 3)
@@ -345,7 +382,8 @@ static void fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header(voi
     default_theme_set_appearance(&theme, APPEARANCE_CLASSIC);
     text_spy_reset();
     screen.screen.draw(&screen, &canvas);
-    Rect column = BOARD_COMPACT_DISPLAY
+    Rect column = BOARD_OPEN_REEL ? open_reel_frame(&theme, now_playing_frame(&theme, true)).column
+                  : BOARD_COMPACT_DISPLAY
                       ? cassette_now_playing_layout(&theme).text[0]
                       : cassette_landscape_metadata(cassette_landscape_body(&theme));
     int ink = 0;

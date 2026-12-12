@@ -30,8 +30,9 @@ enum {
 };
 
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                        STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
-                                        STR_NOW_PLAYING_SPECTRUM};
+                                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS
+                                                        : STR_NOW_PLAYING_CASSETTE,
+                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
 static int style_row_for(NowPlayingStyle style)
 {
     return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
@@ -703,7 +704,8 @@ static void the_style_follows_the_settings_choice_both_ways(void)
     pick(STYLE_ROW, style_row_for(NOW_PLAYING_SPECTRUM));
     CHECK_EQUAL(style_row_for(NOW_PLAYING_SPECTRUM), settings_action_current_now_playing(&other));
     settings_action_choose_now_playing(&other, style_row_for(NOW_PLAYING_CASSETTE));
-    CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_CASSETTE));
+    CHECK(row_detail_is(STYLE_ROW,
+                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS : STR_NOW_PLAYING_CASSETTE));
     open_values(STYLE_ROW);
     CHECK_EQUAL(style_row_for(NOW_PLAYING_CASSETTE), panel.values.list.selected);
 }

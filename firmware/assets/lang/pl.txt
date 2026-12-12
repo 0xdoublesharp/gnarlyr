@@ -1126,3 +1126,4 @@ STR_AUTO_SCAN = Skanuj automatycznie
 STR_SCAN_LATER = Zmieniono muzykę. Skanuj w ustawieniach
 STR_SEARCH_LETTERS_VOLUME = +/- wybiera literę
 STR_SEARCH_LETTERS_WHEEL = Obróć, by wybrać
+STR_NOW_PLAYING_REELS = Magnetofon szpulowy
