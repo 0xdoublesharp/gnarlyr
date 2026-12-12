@@ -125,19 +125,17 @@ static uint32_t take_entry(const FatVolume *volume, uint8_t *sector, uint32_t wi
     return value;
 }
 
-static bool write_copies(FatVolume *volume, uint32_t sector_index)
+__attribute__((noinline)) bool fat_write_fat_copies(FatVolume *volume, uint32_t sector_index)
 {
     uint32_t lba = volume->fat_start + sector_index;
-    if (!fat_commit_sector(volume, lba)) {
-        return false;
-    }
     for (uint32_t copy = 1; copy < volume->fat_count; copy++) {
         if (!volume->device.write(volume->device.context, lba + copy * volume->fat_sectors, 1,
                                   fat_cached_sector(volume))) {
+            volume->cache_count = 0;
             return false;
         }
     }
-    return true;
+    return fat_commit_sector(volume, lba);
 }
 
 static bool clear_run(FatVolume *volume, uint32_t *cluster, uint32_t *freed)
@@ -152,7 +150,7 @@ static bool clear_run(FatVolume *volume, uint32_t *cluster, uint32_t *freed)
         *cluster = take_entry(volume, sector, *cluster % per);
         (*freed)++;
     } while (valid_cluster(volume, *cluster) && *cluster / per == sector_index);
-    return write_copies(volume, sector_index);
+    return fat_write_fat_copies(volume, sector_index);
 }
 
 static bool release_fat_chain(FatVolume *volume, uint32_t first)

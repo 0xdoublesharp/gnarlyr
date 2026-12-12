@@ -7,6 +7,7 @@
 #include "device/block_device.h"
 #include "device/card_write.h"
 #include "device/emmc_layout.h"
+#include "device/mmc_clock.h"
 #include "device/sd_card.h"
 #include "emmc.h"
 #include "fifo_words.h"
@@ -18,10 +19,6 @@
 
 #define INT_WRITE_ERRORS 0xAB82u
 #define INT_WRITE_FAILED 0xAA80u
-#define STATUS_READY_FOR_DATA (1u << 8)
-#define STATUS_STATE_SHIFT 9
-#define STATUS_STATE_MASK 0xFu
-#define STATE_TRANSFER 4u
 #define EMMC_RCA_ARGUMENT 0x00020000u
 
 enum {
@@ -189,9 +186,7 @@ static bool wait_ready(void *context)
     SdCommand status = {CMD_SEND_STATUS, card->rca, SD_RESPONSE_SHORT, false};
     uint32_t start = hal_clock_milliseconds();
     while (!deadline_elapsed(hal_clock_milliseconds(), start, READY_TIMEOUT_MS)) {
-        if (mmc_command(card->host, status, response) &&
-            (response[0] & STATUS_READY_FOR_DATA) != 0 &&
-            ((response[0] >> STATUS_STATE_SHIFT) & STATUS_STATE_MASK) == STATE_TRANSFER) {
+        if (mmc_command(card->host, status, response) && mmc_in_transfer_state(response[0])) {
             return true;
         }
     }

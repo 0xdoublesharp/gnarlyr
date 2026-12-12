@@ -79,46 +79,6 @@ static FatReserveResult has_free_clusters(FatVolume *volume, FatFile *bitmap, ui
     return FAT_RESERVE_NO_SPACE;
 }
 
-static bool write_exfat_fat_copies(FatVolume *volume, uint32_t sector_index)
-{
-    uint32_t lba = volume->fat_start + sector_index;
-    for (uint32_t copy = 1; copy < volume->fat_count; copy++) {
-        if (!volume->device.write(volume->device.context, lba + copy * volume->fat_sectors, 1,
-                                  fat_cached_sector(volume))) {
-            volume->cache_count = 0;
-            return false;
-        }
-    }
-    return fat_commit_sector(volume, lba);
-}
-
-static bool write_exfat_run(FatVolume *volume, uint32_t first, uint32_t count, uint32_t last_value)
-{
-    uint32_t per_sector = FAT_SECTOR_SIZE / 4;
-    uint32_t last = first + count - 1;
-    uint32_t cluster = first;
-    while (cluster <= last) {
-        uint32_t sector_index = cluster / per_sector;
-        if (sector_index >= volume->fat_sectors) {
-            return false;
-        }
-        uint8_t *sector = fat_sector_for_update(volume, volume->fat_start + sector_index);
-        if (sector == NULL) {
-            return false;
-        }
-        do {
-            uint32_t value = cluster < last ? cluster + 1 : last_value;
-            bytes_put_le32(sector + (cluster % per_sector) * 4, value);
-            cluster++;
-        } while (cluster <= last && cluster % per_sector != 0);
-        if (!write_exfat_fat_copies(volume, sector_index)) {
-            return false;
-        }
-    }
-    volume->fat_sector_valid = false;
-    return true;
-}
-
 static bool next_free_run(FatVolume *volume, FatFile *bitmap, uint32_t cursor, ExfatRun *run)
 {
     uint32_t limit = run->count;
@@ -171,16 +131,16 @@ static bool allocate_fragmented(FatVolume *volume, FatFile *bitmap, uint32_t clu
         if (head == 0) {
             head = run.first;
         }
-        if (prev != 0 && !write_exfat_run(volume, prev, 1, run.first)) {
+        if (prev != 0 && !fat_write_chain_run(volume, prev, 1, run.first)) {
             return false;
         }
         remaining -= run.count;
         if (remaining == 0) {
-            if (!write_exfat_run(volume, run.first, run.count, EXFAT_END_OF_CHAIN)) {
+            if (!fat_write_chain_run(volume, run.first, run.count, EXFAT_END_OF_CHAIN)) {
                 return false;
             }
-        } else if (run.count > 1 &&
-                   !write_exfat_run(volume, run.first, run.count - 1, run.first + run.count - 1)) {
+        } else if (run.count > 1 && !fat_write_chain_run(volume, run.first, run.count - 1,
+                                                         run.first + run.count - 1)) {
             return false;
         }
         prev = run.first + run.count - 1;
@@ -273,19 +233,12 @@ static void build_set(uint8_t *entries, const FatNewEntry *entry, const FatFile 
     bytes_put_le16(entries + 2, set_checksum(entries, count));
 }
 
-static bool write_entry(FatVolume *volume, FatFile *parent, uint32_t index, const uint8_t *entry)
-{
-    uint32_t lba = 0;
-    uint32_t offset = index * ENTRY_SIZE;
-    return fat_file_sector(volume, parent, offset / FAT_SECTOR_SIZE, &lba) &&
-           fat_update_bytes(volume, lba, offset % FAT_SECTOR_SIZE, entry, ENTRY_SIZE);
-}
-
 static bool write_set(FatVolume *volume, FatFile *parent, uint32_t first, const uint8_t *entries,
                       uint32_t count)
 {
     for (uint32_t index = count; index > 0; index--) {
-        if (!write_entry(volume, parent, first + index - 1, entries + (index - 1) * ENTRY_SIZE)) {
+        if (!fat_write_entry(volume, parent, first + index - 1,
+                             entries + (index - 1) * ENTRY_SIZE)) {
             return false;
         }
     }
@@ -315,12 +268,12 @@ static bool publish_lengths(FatVolume *volume, FatParentDir *parent, const uint8
         return fat_file_sector(volume, directory, slot / ENTRIES_PER_SECTOR, &lba) &&
                fat_update_bytes(volume, lba, within * ENTRY_SIZE, entries, 2 * ENTRY_SIZE);
     }
-    if (write_entry(volume, directory, slot + 1, entries + ENTRY_SIZE) &&
-        write_entry(volume, directory, slot, entries)) {
+    if (fat_write_entry(volume, directory, slot + 1, entries + ENTRY_SIZE) &&
+        fat_write_entry(volume, directory, slot, entries)) {
         return true;
     }
-    (void)write_entry(volume, directory, slot + 1, old_entries + ENTRY_SIZE);
-    (void)write_entry(volume, directory, slot, old_entries);
+    (void)fat_write_entry(volume, directory, slot + 1, old_entries + ENTRY_SIZE);
+    (void)fat_write_entry(volume, directory, slot, old_entries);
     return false;
 }
 
@@ -384,10 +337,10 @@ static FatReserveResult grow_directory(FatVolume *volume, FatParentDir *parent, 
     bool ok =
         fat_clear_sectors(volume, fat_cluster_lba(volume, added), 1u << volume->cluster_shift) &&
         exfat_mark_clusters(volume, bitmap, added, 1, true) &&
-        write_exfat_run(volume, added, 1, EXFAT_END_OF_CHAIN) &&
+        fat_write_chain_run(volume, added, 1, EXFAT_END_OF_CHAIN) &&
         (parent->file.contiguous
-             ? write_exfat_run(volume, parent->file.first_cluster, existing_clusters, added)
-             : write_exfat_run(volume, last, 1, added));
+             ? fat_write_chain_run(volume, parent->file.first_cluster, existing_clusters, added)
+             : fat_write_chain_run(volume, last, 1, added));
     if (!ok) {
         return FAT_RESERVE_FAILED;
     }
@@ -445,13 +398,13 @@ static FatReserveResult append_clusters(FatVolume *volume, const FatEntryLocatio
         return result;
     }
     if (suffix.contiguous &&
-        !write_exfat_run(volume, suffix.first_cluster, added, EXFAT_END_OF_CHAIN)) {
+        !fat_write_chain_run(volume, suffix.first_cluster, added, EXFAT_END_OF_CHAIN)) {
         return FAT_RESERVE_FAILED;
     }
     uint32_t first = where->contiguous ? where->first_cluster : tail.last;
     uint32_t count = where->contiguous ? tail.count : 1;
-    return write_exfat_run(volume, first, count, suffix.first_cluster) ? FAT_RESERVE_CREATED
-                                                                       : FAT_RESERVE_FAILED;
+    return fat_write_chain_run(volume, first, count, suffix.first_cluster) ? FAT_RESERVE_CREATED
+                                                                           : FAT_RESERVE_FAILED;
 }
 
 FatReserveResult exfat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,

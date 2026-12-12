@@ -151,7 +151,7 @@ static bool wait_for_transfer_state(void)
             !mmc_card_status_ok(words[0])) {
             return false;
         }
-        if (mmc_transfer_ready(words[0])) {
+        if (mmc_in_transfer_state(words[0])) {
             return true;
         }
     }

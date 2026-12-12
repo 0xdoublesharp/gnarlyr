@@ -4,7 +4,8 @@
 #include "fat_layout.h"
 
 enum {
-    DIRECTORY_ENTRIES_PER_SECTOR = FAT_SECTOR_SIZE / 32,
+    ENTRY_SIZE = 32,
+    DIRECTORY_ENTRIES_PER_SECTOR = FAT_SECTOR_SIZE / ENTRY_SIZE,
     FAT_DIRECTORY_LIMIT = 65536,
     EXFAT_DIRECTORY_LIMIT = 0x100000,
     ENTRY_DELETED = 0xE5,
@@ -44,6 +45,15 @@ static bool name_valid(const char *name, size_t length)
 __attribute__((noinline)) uint8_t fat_upper_ascii(char character)
 {
     return (uint8_t)(character >= 'a' && character <= 'z' ? character - 'a' + 'A' : character);
+}
+
+__attribute__((noinline)) bool fat_write_entry(FatVolume *volume, FatFile *parent, uint32_t index,
+                                               const uint8_t *entry)
+{
+    uint32_t lba = 0;
+    uint32_t offset = index * ENTRY_SIZE;
+    return fat_file_sector(volume, parent, offset / FAT_SECTOR_SIZE, &lba) &&
+           fat_update_bytes(volume, lba, offset % FAT_SECTOR_SIZE, entry, ENTRY_SIZE);
 }
 
 uint32_t fat_size_clusters(const FatVolume *volume, uint32_t size)

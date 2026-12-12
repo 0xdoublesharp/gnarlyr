@@ -56,6 +56,9 @@ uint32_t fat_new_cleared_sectors(const FatVolume *volume, const FatNewEntry *ent
 bool fat_clear_file_sectors(FatVolume *volume, const FatFile *file, uint32_t count);
 bool fat_prepare_contents(FatVolume *volume, FatFile *file, const FatNewEntry *entry);
 bool fat_release_clusters(FatVolume *volume, const FatFile *file);
+bool fat_write_fat_copies(FatVolume *volume, uint32_t sector_index);
+bool fat_write_chain_run(FatVolume *volume, uint32_t first, uint32_t count, uint32_t last_value);
+bool fat_write_entry(FatVolume *volume, FatFile *parent, uint32_t index, const uint8_t *entry);
 uint8_t fat_upper_ascii(char character);
 FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
                                   FatCreatedEntry *created);

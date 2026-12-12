@@ -269,6 +269,23 @@ FatFile fat_root_directory(const FatVolume *volume)
     return (FatFile){.first_cluster = first, .size = UINT32_MAX, .directory = true};
 }
 
+uint32_t fat_run_from(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t first,
+                      uint32_t limit)
+{
+    if (is_fixed_root(file)) {
+        uint32_t left = volume->root_sectors - sector_index;
+        return left < limit ? left : limit;
+    }
+    uint32_t stride = 1u << volume->cluster_shift;
+    uint32_t length = stride - (sector_index & (stride - 1u));
+    uint32_t lba = first;
+    while (length < limit && fat_file_sector(volume, file, sector_index + length, &lba) &&
+           lba == first + length) {
+        length += stride;
+    }
+    return length < limit ? length : limit;
+}
+
 uint32_t fat_run_length(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t limit)
 {
     FatFile ahead = *file;
@@ -276,13 +293,7 @@ uint32_t fat_run_length(FatVolume *volume, FatFile *file, uint32_t sector_index,
     if (!fat_file_sector(volume, &ahead, sector_index, &first)) {
         return 0;
     }
-    uint32_t length = 1;
-    uint32_t lba = first;
-    while (length < limit && fat_file_sector(volume, &ahead, sector_index + length, &lba) &&
-           lba == first + length) {
-        length++;
-    }
-    return length;
+    return fat_run_from(volume, &ahead, sector_index, first, limit);
 }
 
 const uint8_t *fat_read_entry(FatVolume *volume, FatFile *directory, uint32_t index)
