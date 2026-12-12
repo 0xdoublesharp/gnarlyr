@@ -8474,7 +8474,7 @@ static void now_playing_shows_the_album_cover(void)
     CHECK_EQUAL(0xF800, cover_probe());
 }
 
-static void now_playing_without_a_cover_shows_the_cassette(void)
+static void now_playing_without_a_cover_shows_fallback_art(void)
 {
     start_app_with_library();
     open_music_entry(MUSIC_ALBUMS_INDEX);
@@ -11359,7 +11359,7 @@ int main(void)
         TEST_CASE(a_clock_that_does_not_lock_stays_where_it_was),
         TEST_CASE(menu_does_nothing_while_nothing_plays),
         TEST_CASE(now_playing_shows_the_album_cover),
-        TEST_CASE(now_playing_without_a_cover_shows_the_cassette),
+        TEST_CASE(now_playing_without_a_cover_shows_fallback_art),
         TEST_CASE(now_playing_keys_control_the_player),
         TEST_CASE(now_playing_without_its_module_shows_the_track_pauses_and_goes_back),
         TEST_CASE(lists_still_move_as_soon_as_a_volume_key_goes_down),

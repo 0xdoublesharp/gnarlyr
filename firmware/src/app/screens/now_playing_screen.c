@@ -669,7 +669,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
                          cover_accent(now_playing, true));
     }
     if (current_cover(now_playing, &cover)) {
-        if (bleed) {
+        if (bleed && (int)HAL_DISPLAY_SHORT_SIDE == (int)COVER_LARGE_SIZE) {
             const CoverCache *covers = now_playing->config.covers;
             if (covers != NULL && covers->available &&
                 covers->covers.full_size == COVER_LARGE_SIZE && art.width == COVER_LARGE_SIZE &&
@@ -683,6 +683,14 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
         }
         Quad square = {art.x, art.width, art.y, art.height, art.y, art.height};
         image_draw_quad(canvas, cover, square);
+        return;
+    }
+    if (BOARD_OPEN_REEL) {
+        int inset = art.width / 4;
+        Rect record = {art.x + inset, art.y + inset, art.width - 2 * inset, art.height - 2 * inset};
+        canvas_fill_rect(canvas, art, theme->colors.header_background);
+        icon_draw(canvas, ICON_ALBUM, record,
+                  (IconInk){theme->colors.header_text, theme->colors.accent});
         return;
     }
     canvas_fill_rect(canvas, art, theme->colors.backdrop_top);
