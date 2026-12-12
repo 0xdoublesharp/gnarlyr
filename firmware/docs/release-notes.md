@@ -2,6 +2,12 @@
 
 **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Gnarlyr builds on Podium 4.5.9 and EchoPod ([UPSTREAM.md](../UPSTREAM.md), [CREDITS.md](../CREDITS.md)). See [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for downloads and [known-issues.md](known-issues.md) for hardware verification status.
 
+## 1.1.0-alpha
+
+Browse your albums, build a queue and play a mixtape on the full-size ECHO, ECHO MINI or DAP Neo. The interface adapts to each screen, with wheel navigation on the Neo. This preview also improves browsing large folders, restores artwork after background cover builds and adds Polish menu translations.
+
+[Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Use only the images listed for your model. ECHO MINI 8 GB is for emulation only. DAP Neo updates require a player already running Gnarlyr. Bluetooth is disabled on the Neo. Keep a backup and check [recovery options](https://gnarlyr.com/recovery.html) before updating.
+
 ## 1.0.1
 
 Custom themes redraw faster on Snowsky ECHO. The release also refines translations across all 18 non-English languages and includes 12 [downloadable language packs](https://gnarlyr.com/languages.html#download-packs) beyond the built-in set.

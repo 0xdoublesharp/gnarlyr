@@ -1,7 +1,9 @@
 import contextlib
+from functools import lru_cache
 import io
 import json
 import re
+import struct
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +13,7 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import firmware
 import release_package as release
+import make_image
 from echo_language import pack_tools
 
 VERSION = release.IDENTITY["version"]
@@ -20,10 +23,13 @@ MINI_IMAGE = release.IDENTITY["mini"]["update_file"]
 NEO_IMAGE = release.IDENTITY["fosi_neo"]["update_file"]
 
 
-def image(build):
-    data = bytearray(0x500004)
-    data[release.BUILD_FIELD] = build.encode().ljust(release.FIELD, b"\0")
-    return bytes(data)
+@lru_cache(maxsize=8)
+def image(build, target="echo", version=make_image.DEFAULT_VERSION):
+    profiles = {"echo": release.IDENTITY, "mini-512": release.IDENTITY["mini"],
+                "mini-8gb": release.IDENTITY["mini_8gb"], "fosi-neo": release.IDENTITY["fosi_neo"]}
+    vector = struct.pack("<II", make_image.DATA_BASE, make_image.CODE_BASE + 257)
+    firmware = make_image.Firmware(vector + bytes(312), vector, 256)
+    return make_image.build_image(firmware, profiles[target]["id"], build, (2026, 12, 11), version=version)
 
 
 class LabelTests(unittest.TestCase):
@@ -195,6 +201,39 @@ class PackageTests(PackageCase):
         with self.assertRaisesRegex(ValueError, "ECHO_BUILD_TAG=beta.1"):
             self.package(build="1e1a8e5")
 
+    def test_only_current_intact_echo_images_can_be_packaged_as_primary(self):
+        path = self.base / "built.img"
+        valid = image("beta.1")
+        cases = [(valid[:-1], "byte firmware image"), (valid + b"x", "byte firmware image"),
+                 (image("beta.1", "mini-512"), "image ID"),
+                 (image("beta.1", version=(0, 0, 1)), "image version")]
+        for data, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                path.write_bytes(data)
+                release.package(path, self.source, self.dist, COMMIT, self.tag, languages_dir=self.languages)
+        for offset, message in ((make_image.HEADER_MAGIC_OFFSET, "invalid firmware header"),
+                                (make_image.MAGIC_OFFSET, "RKnanoFW magic"),
+                                (make_image.FW_SIZE, "header copy"),
+                                (make_image.CODE_OFFSET, "trailer crc")):
+            with self.subTest(offset=offset), self.assertRaisesRegex(ValueError, message):
+                data = bytearray(valid)
+                data[offset] ^= 1
+                path.write_bytes(data)
+                release.package(path, self.source, self.dist, COMMIT, self.tag, languages_dir=self.languages)
+        self.assertFalse(self.dist.exists())
+
+    def test_verification_checks_the_image_crc_even_after_rehashing_both_copies(self):
+        manifest = self.package()
+        data = bytearray(image("beta.1"))
+        data[make_image.CODE_OFFSET] ^= 1
+        for name in (release.IMAGE, STOCK):
+            path = self.dist / name
+            path.write_bytes(data)
+            manifest["files"][name]["sha256"] = release.digest(path)
+        self.write_manifest(manifest)
+        with self.assertRaisesRegex(ValueError, "trailer crc"):
+            self.verify()
+
     def test_a_release_package_keeps_the_commit_as_its_build(self):
         manifest = self.package(build="1e1a8e5", tag="v" + VERSION)
         self.assertEqual((manifest["release"], manifest["build"], manifest["preset"]), (VERSION, "1e1a8e5", "release"))
@@ -224,17 +263,22 @@ class PackageTests(PackageCase):
 class MultiTargetTests(PackageCase):
     """Packages that carry more than the ECHO image share the single-target machinery."""
 
-    def target_image(self, name, build="beta.1", marker=None):
+    def target_image(self, name, build="beta.1"):
         path = self.base / f"{name}.img"
-        data = bytearray(image(build))
-        data[0:len(name)] = (marker or name).encode()
-        path.write_bytes(data)
+        path.write_bytes(image(build, name))
         return path
 
     def package_targets(self, names=("mini-512", "mini-8gb", "fosi-neo"), tag=None, build="beta.1"):
         extra = {name: self.target_image(name, build) for name in names}
         return release.package(self.built_image(build), self.source, self.dist, COMMIT, tag or self.tag,
                                languages_dir=self.languages, extra_targets=extra)
+
+    def test_emulator_images_verify_locally_but_cannot_be_published(self):
+        self.package_targets()
+        verified = self.verify()
+        with self.assertRaisesRegex(ValueError, "emulator only"):
+            release.check_publishable(verified)
+        release.check_publishable({"targets": {"echo": {}, "mini-512": {}, "fosi-neo": {}}})
 
     def test_single_target_packages_are_unchanged(self):
         manifest = self.package()
@@ -246,22 +290,22 @@ class MultiTargetTests(PackageCase):
         manifest = self.package_targets()
         identity = release.IDENTITY
         expected = {identity["mini"]["update_file"], identity["mini"]["stock_install_file"],
-                    identity["mini_8gb"]["update_file"], identity["fosi_neo"]["update_file"],
-                    identity["fosi_neo"]["stock_install_file"]}
+                    identity["mini_8gb"]["update_file"], identity["fosi_neo"]["update_file"]}
+        self.assertNotIn("DP3_V898.IMG", manifest["files"])
         self.assertLessEqual(expected, set(manifest["files"]))
         self.assertNotIn("MINIV898.IMG", {identity["mini_8gb"].get("stock_install_file")})
         sums = {line.split("  ")[1] for line in (self.dist / release.SUMS).read_text().splitlines()}
         self.assertLessEqual(expected | {release.IMAGE, release.STOCK_IMAGE, release.MANIFEST}, sums)
         self.assertEqual(["echo", "mini-512", "mini-8gb", "fosi-neo"], list(manifest["targets"]))
         neo = manifest["targets"]["fosi-neo"]
-        self.assertEqual((NEO_IMAGE, "DP3_V898.IMG", "beta.1"), (neo["image"], neo["stock_install"], neo["build"]))
+        self.assertEqual((NEO_IMAGE, None, "beta.1"), (neo["image"], neo["stock_install"], neo["build"]))
         self.assertEqual(manifest["files"][NEO_IMAGE], {"sha256": neo["sha256"], "bytes": neo["bytes"]})
         self.assertIsNone(manifest["targets"]["mini-8gb"]["stock_install"])
         self.assertEqual((self.dist / "MINIV898.IMG").read_bytes(), (self.dist / MINI_IMAGE).read_bytes())
         self.assertEqual(manifest, self.verify())
 
     def test_one_extra_target_is_enough_and_aliases_are_accepted(self):
-        extra = {"echo-mini-512": self.target_image("mini")}
+        extra = {"echo-mini-512": self.target_image("mini-512")}
         manifest = release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
                                    languages_dir=self.languages, extra_targets=extra)
         self.assertEqual(["echo", "mini-512"], list(manifest["targets"]))
@@ -275,24 +319,24 @@ class MultiTargetTests(PackageCase):
     def test_a_target_built_without_the_label_is_refused(self):
         with self.assertRaisesRegex(ValueError, "ECHO_BUILD_TAG=beta.1"):
             release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
-                            languages_dir=self.languages, extra_targets={"fosi-neo": self.target_image("neo", "1e1a8e5")})
+                            languages_dir=self.languages, extra_targets={"fosi-neo": self.target_image("fosi-neo", "1e1a8e5")})
 
     def test_a_target_built_from_another_commit_is_refused(self):
         with self.assertRaisesRegex(ValueError, "one commit"):
             release.package(self.built_image("1e1a8e5"), self.source, self.dist, COMMIT, "v" + VERSION,
-                            languages_dir=self.languages, extra_targets={"fosi-neo": self.target_image("neo", "abcdef0")})
+                            languages_dir=self.languages, extra_targets={"fosi-neo": self.target_image("fosi-neo", "abcdef0")})
 
     def test_unknown_duplicate_and_primary_targets_are_refused(self):
         for name, message in (("pixel", "unknown target"), ("echo", "main image")):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, message):
                 release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
-                                languages_dir=self.languages, extra_targets={name: self.target_image("x")})
+                                languages_dir=self.languages, extra_targets={name: self.target_image("mini-512")})
         clash = self.base / NEO_IMAGE
         clash.write_bytes(b"theme")
         with self.assertRaisesRegex(ValueError, "Duplicate release asset"):
             release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
                             languages_dir=self.languages, extra_assets=(clash,),
-                            extra_targets={"fosi-neo": self.target_image("neo")})
+                            extra_targets={"fosi-neo": self.target_image("fosi-neo")})
 
     def test_a_changed_target_image_fails_verification(self):
         self.package_targets()
@@ -319,13 +363,43 @@ class MultiTargetTests(PackageCase):
         with self.assertRaisesRegex(ValueError, "unknown pixel"):
             self.verify()
 
+    def test_unverified_neo_stock_alias_is_not_a_release_asset(self):
+        self.package_targets(("fosi-neo",))
+        alias = self.dist / "DP3_V898.IMG"
+        alias.write_bytes((self.dist / NEO_IMAGE).read_bytes())
+        with self.assertRaisesRegex(ValueError, r"unexpected.*DP3_V898\.IMG"):
+            self.verify()
+        with self.assertRaisesRegex(ValueError, "supplied as targets"):
+            release.package(self.built_image("beta.1"), self.source, self.base / "other", COMMIT, self.tag,
+                            languages_dir=self.languages, extra_assets=(alias,))
+        with self.assertRaisesRegex(ValueError, "supplied as targets"):
+            release.verify(self.dist, self.tag, COMMIT, languages_dir=self.languages, extra_assets=(alias.name,))
+
     def test_a_stock_copy_that_differs_from_its_target_image_fails_verification(self):
-        manifest = self.package_targets()
-        (self.dist / "DP3_V898.IMG").write_bytes(b"other")
-        manifest["files"]["DP3_V898.IMG"] = {"sha256": release.digest(self.dist / "DP3_V898.IMG"), "bytes": 5}
-        manifest["targets"]["fosi-neo"]["stock_install"] = "DP3_V898.IMG"
+        manifest = self.package_targets(("mini-512",))
+        alias = self.dist / "MINIV898.IMG"
+        alias.write_bytes(b"other")
+        manifest["files"][alias.name] = {"sha256": release.digest(alias), "bytes": 5}
         self.write_manifest(manifest)
-        with self.assertRaisesRegex(ValueError, re.escape(f"DP3_V898.IMG is not a copy of {NEO_IMAGE}")):
+        with self.assertRaisesRegex(ValueError, re.escape(f"{alias.name} is not a copy of {MINI_IMAGE}")):
+            self.verify()
+
+    def test_swapped_mini_images_with_the_same_label_are_rejected_before_packaging(self):
+        extra = {"mini-512": self.target_image("mini-8gb"), "mini-8gb": self.target_image("mini-512")}
+        with self.assertRaisesRegex(ValueError, "image ID.*mini-512"):
+            release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
+                            languages_dir=self.languages, extra_targets=extra)
+        self.assertFalse(self.dist.exists())
+
+    def test_swapped_target_images_are_rejected_even_with_matching_metadata_and_hashes(self):
+        manifest = self.package_targets(("mini-8gb", "fosi-neo"))
+        for target, wrong in (("mini-8gb", "fosi-neo"), ("fosi-neo", "mini-8gb")):
+            entry = manifest["targets"][target]
+            path = self.dist / entry["image"]
+            path.write_bytes(image("beta.1", wrong))
+            entry["sha256"] = manifest["files"][path.name]["sha256"] = release.digest(path)
+        self.write_manifest(manifest)
+        with self.assertRaisesRegex(ValueError, "image ID.*mini-8gb"):
             self.verify()
 
     def test_target_metadata_that_disagrees_with_the_images_fails_verification(self):
@@ -349,8 +423,8 @@ class MultiTargetTests(PackageCase):
                 release.package_images(image_arg, bad)
 
     def test_the_package_command_accepts_targets_and_still_accepts_image(self):
-        sources = {"echo": self.built_image("beta.1"), "mini-512": self.target_image("mini"),
-                   "fosi-neo": self.target_image("neo")}
+        sources = {"echo": self.built_image("beta.1"), "mini-512": self.target_image("mini-512"),
+                   "fosi-neo": self.target_image("fosi-neo")}
         common = ["package", "--source", str(self.source), "--commit", COMMIT, "--tag", self.tag]
         with unittest.mock.patch.object(release, "LANGUAGES", self.languages), \
                 contextlib.redirect_stdout(io.StringIO()) as output:
@@ -382,8 +456,9 @@ class NotesTests(unittest.TestCase):
     def test_the_repository_notes_have_a_section_for_each_listed_release(self):
         headings = [line[3:].split()[0] for line in release.NOTES.read_text().splitlines()
                     if line.startswith("## ") and line[3:4].isdigit()]
-        self.assertIn(VERSION, headings)
-        self.assertTrue(release.notes("v" + VERSION).strip(), VERSION)
+        candidate = VERSION + "-alpha"
+        self.assertIn(candidate, headings)
+        self.assertTrue(release.notes("v" + candidate).strip(), candidate)
         for heading in headings:
             base = heading.split("-", 1)[0]
             self.assertTrue(release.notes("v" + heading, version=base).strip(), heading)

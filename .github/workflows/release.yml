@@ -93,7 +93,7 @@ jobs:
           set -euo pipefail
           dist="$RUNNER_TEMP/dist"
           (cd "$dist" && sha256sum --check SHA256SUMS)
-          python3 tools/release_package.py verify --dist "$dist" --tag "$RELEASE_TAG" --commit "$SOURCE_SHA"
+          python3 tools/release_package.py verify --for-publication --dist "$dist" --tag "$RELEASE_TAG" --commit "$SOURCE_SHA"
           python3 tools/release_package.py notes "$RELEASE_TAG" > "$RUNNER_TEMP/notes.md"
           if [ "$PRERELEASE" = true ]; then kind=(--prerelease --latest=false); else kind=(--latest); fi
           gh release create "$RELEASE_TAG" "$dist"/* --verify-tag --title "Gnarlyr $RELEASE_TAG" \

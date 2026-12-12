@@ -7,9 +7,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import release
 import release_package as package
+from test_release_package import image as fixture_image
 
 TAG = f"v{package.IDENTITY['version']}-beta.2"
 MINI_IMAGE = package.IDENTITY["mini"]["update_file"]
@@ -80,7 +82,8 @@ class VersionTests(unittest.TestCase):
                                               "--target", "fosi-neo"]))
         run.assert_not_called()
         plan = json.loads(output.getvalue())
-        self.assertLessEqual({MINI_8GB_IMAGE, NEO_IMAGE, "DP3_V898.IMG"}, set(plan["assets"]))
+        self.assertLessEqual({MINI_8GB_IMAGE, NEO_IMAGE}, set(plan["assets"]))
+        self.assertNotIn("DP3_V898.IMG", plan["assets"])
         self.assertNotIn("MINIV898.IMG", plan["assets"])
 
     def test_wrong_identity_version_stops_before_any_command(self):
@@ -183,9 +186,7 @@ class PackageTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.asset_dir = self.root / "assets"
         image = self.root / "update.img"
-        data = bytearray(128)
-        data[package.BUILD_FIELD] = package.label(TAG).encode().ljust(package.FIELD, b"\0")
-        image.write_bytes(data)
+        image.write_bytes(fixture_image(package.label(TAG)))
         source = self.root / "source.tar.gz"
         source.write_bytes(b"source archive")
         themes = tuple(self.root / name for name in release.THEMES)
@@ -209,7 +210,7 @@ class PackageTests(unittest.TestCase):
     def test_target_assets_extend_the_release_names_only_when_selected(self):
         self.assertEqual(release.asset_names(), release.asset_names(()))
         names = release.asset_names(("mini-512", "fosi-neo"))
-        self.assertEqual({MINI_IMAGE, "MINIV898.IMG", NEO_IMAGE, "DP3_V898.IMG"}, names - release.asset_names())
+        self.assertEqual({MINI_IMAGE, "MINIV898.IMG", NEO_IMAGE}, names - release.asset_names())
         self.assertNotIn(MINI_8GB_IMAGE, names)
 
     def test_targets_can_only_be_built_where_a_preset_exists(self):
@@ -225,10 +226,7 @@ class PackageTests(unittest.TestCase):
         extra = {}
         for target in ("mini-512", "fosi-neo"):
             path = base / target
-            data = bytearray(128)
-            data[package.BUILD_FIELD] = package.label(TAG).encode().ljust(package.FIELD, b"\0")
-            data[0] = len(target)
-            path.write_bytes(data)
+            path.write_bytes(fixture_image(package.label(TAG), target))
             extra[target] = path
         themes = tuple(self.root / name for name in release.THEMES)
         dist = self.root / "multi-assets"

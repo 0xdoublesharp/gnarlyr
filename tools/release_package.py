@@ -19,6 +19,7 @@ import sys
 from echo_debug import IDENTITY
 from echo_language import pack_tools
 from firmware_build import LABEL_PATTERN
+import make_image
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = IDENTITY["update_file"]
@@ -32,8 +33,10 @@ MODEL = "SNOWSKY ECHO (full-size)"
 NOTES = ROOT / "firmware/docs/release-notes.md"
 LANGUAGES = ROOT / "firmware/assets/lang"
 TAG = re.compile(rf"v(\d+\.\d+\.\d+)(?:-({LABEL_PATTERN}))?")
-FIELD = 8
-BUILD_FIELD = slice(0x30, 0x30 + FIELD)
+FIELD = make_image.TEXT_FIELD_SIZE
+BUILD_FIELD = slice(make_image.BUILD_TAG_OFFSET, make_image.BUILD_TAG_OFFSET + FIELD)
+ID_FIELD = slice(make_image.BRAND_OFFSET, make_image.BRAND_OFFSET + FIELD)
+VERSION_FIELD = slice(make_image.VERSION_OFFSET, make_image.HEADER_MAGIC_OFFSET)
 PRIMARY_TARGET = "echo"
 # Extra players a multi-target release can carry: command-line id -> identity.json section and display model.
 _EXTRA_TARGETS = {"mini-512": ("mini", "SNOWSKY ECHO MINI (512 MB)"),
@@ -47,8 +50,15 @@ def targets():
     found = {PRIMARY_TARGET: {"model": MODEL, "image": IMAGE, "stock_install": STOCK_IMAGE}}
     for target, (section, model) in _EXTRA_TARGETS.items():
         found[target] = {"model": model, "image": IDENTITY[section]["update_file"],
-                         "stock_install": IDENTITY[section].get("stock_install_file")}
+                         "stock_install": (IDENTITY[section]["stock_install_file"]
+                                           if IDENTITY[section].get("stock_install_verified") else None)}
     return found
+
+
+def check_publishable(manifest):
+    for target, (section, model) in _EXTRA_TARGETS.items():
+        if IDENTITY[section].get("emulator_only") and target in manifest.get("targets", {}):
+            raise ValueError(f"{model} is emulator only and cannot be published to players")
 
 
 def target_id(name):
@@ -93,6 +103,34 @@ def preset(build_label):
 
 def image_build(data):
     return data[BUILD_FIELD].rstrip(b"\0").decode("ascii")
+
+
+def read_image(path, target):
+    with path.open("rb") as stream:
+        data = stream.read(make_image.IMAGE_SIZE + 1)
+    if len(data) != make_image.IMAGE_SIZE:
+        raise ValueError(f"{path}: expected a {make_image.IMAGE_SIZE}-byte firmware image")
+    profile = IDENTITY if target == PRIMARY_TARGET else IDENTITY[_EXTRA_TARGETS[target][0]]
+    if data[ID_FIELD] != make_image.text_field(profile["id"], "image ID"):
+        raise ValueError(f"{path}: image ID {data[ID_FIELD]!r} does not match {target} ({profile['id']})")
+    version = make_image.parse_version(IDENTITY["version"])
+    if data[VERSION_FIELD] != make_image.generated_header(version)[VERSION_FIELD]:
+        raise ValueError(f"{path}: image version does not match firmware/identity.json ({IDENTITY['version']})")
+    if (make_image.word(data, make_image.HEADER_MAGIC_OFFSET) != make_image.HEADER_MAGIC
+            or make_image.word(data, make_image.FW_SIZE_OFFSET) != make_image.FW_SIZE
+            or make_image.word(data, make_image.FW1_END_OFFSET) > make_image.FW_SIZE
+            or make_image.word(data, make_image.HEADER_SIZE) != make_image.CODE_BASE
+            or make_image.word(data, make_image.HEADER_SIZE + 4) != make_image.TABLE_CAPACITY):
+        raise ValueError(f"{path}: invalid firmware header")
+    problems = make_image.validate_image(data)
+    if problems:
+        raise ValueError(f"{path}: {', '.join(problems)}")
+    return data
+
+
+def check_extra_asset(name):
+    if Path(name).suffix.lower() == ".img":
+        raise ValueError(f"{name}: firmware images must be supplied as targets")
 
 
 def digest(path):
@@ -171,11 +209,11 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
     if PRIMARY_TARGET in extra_targets:
         raise ValueError(f"{PRIMARY_TARGET} is the main image; pass it as the image, not as an extra target")
     build_label = label(tag) if tag else ""
-    data = image.read_bytes()
-    check_build(image, data, build_label)
-    target_data = {name: path.read_bytes() for name, path in extra_targets.items()}
+    data = read_image(image, PRIMARY_TARGET)
+    build = check_build(image, data, build_label)
+    target_data = {name: read_image(path, name) for name, path in extra_targets.items()}
     for name, path in extra_targets.items():
-        check_build(path, target_data[name], build_label, image_build(data))
+        check_build(path, target_data[name], build_label, build)
     tools = pack_tools(ROOT)
     packs = {}
     for code in language_codes(languages_dir):
@@ -190,18 +228,19 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
     for path in extra_assets:
         if path.name in reserved:
             raise ValueError(f"Duplicate release asset: {path.name}")
+        check_extra_asset(path.name)
         reserved.add(path.name)
     dist.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(image, dist / IMAGE)
-    shutil.copyfile(image, dist / STOCK_IMAGE)
+    (dist / IMAGE).write_bytes(data)
+    (dist / STOCK_IMAGE).write_bytes(data)
     shutil.copyfile(source, dist / source_name())
     for path in extra_assets:
         shutil.copyfile(path, dist / path.name)
     known = targets()
-    for name, path in extra_targets.items():
+    for name, contents in target_data.items():
         for asset in (known[name]["image"], known[name]["stock_install"]):
             if asset:
-                shutil.copyfile(path, dist / asset)
+                (dist / asset).write_bytes(contents)
     files = {name: {"sha256": digest(dist / name), "bytes": (dist / name).stat().st_size}
              for name in (IMAGE, STOCK_IMAGE, source_name(), *(path.name for path in extra_assets),
                           *sorted(target_names(extra_targets), key=target_order(extra_targets)))}
@@ -215,11 +254,11 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
         language_packs.append(language_metadata(code, pack, asset))
         (dist / name).write_bytes(pack)
         files[name] = asset
-    manifest = {"version": IDENTITY["version"], "release": release_name(build_label), "build": image_build(data),
+    manifest = {"version": IDENTITY["version"], "release": release_name(build_label), "build": build,
                 "preset": preset(build_label), "commit": commit, "model": MODEL, "files": files,
                 "language_packs": language_packs}
     if extra_targets:
-        manifest["targets"] = target_metadata(files, extra_targets, image_build(data))
+        manifest["targets"] = target_metadata(files, extra_targets, build)
     (dist / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
     sums = [f"{asset['sha256']}  {name}\n" for name, asset in files.items()]
     sums.append(f"{digest(dist / MANIFEST)}  {MANIFEST}\n")
@@ -274,19 +313,18 @@ def manifest_targets(dist):
     return tuple(name for name in targets() if name in entries and name != PRIMARY_TARGET)
 
 
-def target_problems(dist, manifest, actual_assets, selected, build_label):
+def target_problems(dist, manifest, actual_assets, selected, primary_build):
     problems = []
     known = targets()
     expected = target_metadata(actual_assets, selected, manifest["build"])
     if manifest["targets"] != expected:
         problems.append(f"{MANIFEST} targets differ from the packaged images")
-    primary = (dist / IMAGE).read_bytes()
     for name in selected:
         item = known[name]
-        data = (dist / item["image"]).read_bytes()
+        data = read_image(dist / item["image"], name)
         build = image_build(data)
-        if build != image_build(primary) or (build_label and build != build_label):
-            problems.append(f"{item['image']} has build {build!r}; {IMAGE} has {image_build(primary)!r}")
+        if build != primary_build:
+            problems.append(f"{item['image']} has build {build!r}; {IMAGE} has {primary_build!r}")
         if item["stock_install"] and (dist / item["stock_install"]).read_bytes() != data:
             problems.append(f"{item['stock_install']} is not a copy of {item['image']}")
     return problems
@@ -296,6 +334,9 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
     build_label = label(tag)
     codes = language_codes(languages_dir)
     selected = manifest_targets(dist)
+    extra_assets = tuple(extra_assets)
+    for name in extra_assets:
+        check_extra_asset(name)
     assets = {IMAGE, STOCK_IMAGE, source_name(), ENGLISH_PACK, LANGUAGE_CATALOG, *(f"{code}.pack" for code in codes),
               *extra_assets, *target_names(selected)}
     expected = assets | {MANIFEST, SUMS}
@@ -311,6 +352,8 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
     files = manifest["files"]
     check_names(f"{MANIFEST} files", files.keys(), assets)
     problems = []
+    if manifest.get("version") != IDENTITY["version"] or manifest.get("model") != MODEL:
+        problems.append(f"{MANIFEST} version or model does not match the primary image")
     if manifest["preset"] != preset(build_label):
         problems.append(f"the manifest names the {manifest['preset']} preset, not {preset(build_label)}")
     if manifest["commit"] != commit:
@@ -331,13 +374,14 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
         packs.append(language_metadata(code, (dist / name).read_bytes(), actual_assets[name]))
     if manifest.get("language_packs") != packs:
         problems.append(f"{MANIFEST} language_packs differs from the packaged language packs")
-    image = (dist / IMAGE).read_bytes()
-    if manifest["build"] != image_build(image) or (build_label and build_label != image_build(image)):
-        problems.append(f"{IMAGE} has build {image_build(image)!r}; the manifest says {manifest['build']!r} and the tag {build_label or 'a commit'!r}")
+    image = read_image(dist / IMAGE, PRIMARY_TARGET)
+    primary_build = image_build(image)
+    if manifest["build"] != primary_build or (build_label and build_label != primary_build):
+        problems.append(f"{IMAGE} has build {primary_build!r}; the manifest says {manifest['build']!r} and the tag {build_label or 'a commit'!r}")
     if (dist / STOCK_IMAGE).read_bytes() != image:
         problems.append(f"{STOCK_IMAGE} is not a copy of {IMAGE}")
     if selected:
-        problems += target_problems(dist, manifest, actual_assets, selected, build_label)
+        problems += target_problems(dist, manifest, actual_assets, selected, primary_build)
     elif "targets" in manifest:
         problems.append(f"{MANIFEST} targets: list only {PRIMARY_TARGET} with another target")
     if problems:
@@ -401,6 +445,7 @@ def arguments(argv):
     command.add_argument("--dist", type=Path, required=True)
     command.add_argument("--tag", required=True)
     command.add_argument("--commit", required=True)
+    command.add_argument("--for-publication", action="store_true", help="exclude emulator-only player builds")
     command = commands.add_parser("notes", help="print the release-notes section for a tag")
     command.add_argument("tag")
     return parser.parse_args(argv)
@@ -418,7 +463,9 @@ def main(argv=None):
             print(json.dumps(package(image, args.source, args.dist, args.commit, args.tag,
                                      extra_targets=extra), indent=2))
         elif args.command == "verify":
-            verify(args.dist, args.tag, args.commit)
+            verified = verify(args.dist, args.tag, args.commit)
+            if args.for_publication:
+                check_publishable(verified)
             print(f"{args.dist}: matches {args.tag} at {args.commit}")
         else:
             sys.stdout.write(notes(args.tag))

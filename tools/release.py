@@ -240,7 +240,7 @@ def stage(version, prerelease, directory, notes, theme_hashes):
     commit = clean_head()
     scratch_tmp()
     assets = staging_directory(version, commit, directory) / "assets"
-    verify_assets(assets, version, commit, theme_hashes)
+    package.check_publishable(verify_assets(assets, version, commit, theme_hashes))
     release = find_release(version)
     if release is not None and not release["draft"]:
         raise ValueError(f"{version} is already published")
@@ -280,7 +280,7 @@ def smoke(version, release, theme_hashes):
                     "-H", "Accept: application/octet-stream", stdout=stream)
             if (directory / name).stat().st_size != asset["size"]:
                 raise ValueError(f"{name}: downloaded size differs from GitHub")
-        verify_assets(directory, version, commit, theme_hashes)
+        package.check_publishable(verify_assets(directory, version, commit, theme_hashes))
     print(f"Verified {len(assets)} assets for {version} at {commit}")
 
 

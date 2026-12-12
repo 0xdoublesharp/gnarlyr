@@ -7,6 +7,15 @@ on:
   pull_request:
     paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**', '.github/PULL_REQUEST_TEMPLATE.md']
   workflow_dispatch:
+    inputs:
+      include_mini_512:
+        description: Include an ECHO MINI 512 MB candidate on a prerelease tag
+        type: boolean
+        default: false
+      include_fosi_neo:
+        description: Include a DAP Neo update on a prerelease tag
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -52,15 +61,28 @@ jobs:
       - name: Package firmware and source
         env:
           SOURCE_SHA: ${{ github.sha }}
+          INCLUDE_MINI: ${{ inputs.include_mini_512 }}
+          INCLUDE_NEO: ${{ inputs.include_fosi_neo }}
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           set -euo pipefail
           preset=release
           if [ -n "$RELEASE_TAG" ]; then preset=$(python3 tools/release_package.py preset "$RELEASE_TAG"); fi
+          targets=()
+          if [[ "$INCLUDE_MINI" == true || "$INCLUDE_NEO" == true ]]; then
+            test "$preset" = device || { echo "Additional hardware candidates require a prerelease tag" >&2; exit 1; }
+          fi
+          if [[ "$INCLUDE_MINI" == true ]]; then
+            python3 tools/firmware.py sizes --preset mini-512-device --jobs 4
+            targets+=(--target mini-512=firmware/build/mini-512-device/GNRM512.IMG)
+          fi
+          if [[ "$INCLUDE_NEO" == true ]]; then
+            targets+=(--target fosi-neo=firmware/build/fosi-neo-device/GNRNEO.IMG)
+          fi
           git archive --format=tar.gz --prefix=gnarlyr/ HEAD > "$RUNNER_TEMP/source.tar.gz"
           python3 tools/release_package.py package --image "firmware/build/$preset/GNARLYR.IMG" \
             --source "$RUNNER_TEMP/source.tar.gz" --dist /Volumes/Scratch/SnowskyEcho/dist \
-            --commit "$SOURCE_SHA" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
+            --commit "$SOURCE_SHA" "${targets[@]}" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: firmware-${{ github.sha }}

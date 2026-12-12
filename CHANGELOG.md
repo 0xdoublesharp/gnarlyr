@@ -2,6 +2,12 @@
 
 Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub's UTC publication dates.
 
+## [1.1.0-alpha] - Unreleased
+
+- Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The ECHO MINI 8 GB build is for emulation only. DAP Neo updates require Gnarlyr already installed.
+- Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
+- Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
+
 ## [1.0.1] - 2026-12-10
 
 - **Faster custom theme artwork.** Repeating list tiles decode once per scanline. Reads batch up to 64 rows and reuse vertically repeating tiles, cutting cached full-screen tiled redraws from about 30 file reads to two. Icons preserve the background descriptor and palette cache. The renderer also skips zeroing 4.9 KB of stack on each draw, with no increase in static RAM.
