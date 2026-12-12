@@ -388,6 +388,17 @@ class SyncTest(unittest.TestCase):
         self.assertIn("Eject the card safely", output.replace("eject", "Eject"))
         self.assertEqual(0, self.run_sync("--check")[0])
 
+    def test_a_matching_fingerprint_with_the_old_folder_order_needs_a_rebuild(self):
+        self.prepare_echo()
+        self.assertEqual(0, self.run_sync()[0])
+        record = self.folder / "scan.bin"
+        before = record.read_bytes()
+        for suffix in (b"", bytes(4)):
+            record.write_bytes(before[:SCAN_RECORD.size] + suffix)
+            status, output = self.run_sync("--check")
+            self.assertEqual(1, status, output)
+            self.assertIn("rebuild", output)
+
     def test_check_says_a_rebuild_is_needed_when_the_library_is_not_the_current_version(self):
         self.prepare_echo()
         self.assertEqual(0, self.run_sync()[0])

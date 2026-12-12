@@ -268,6 +268,11 @@ def scan_record(snapshot, version, *, folder_order=FOLDER_ORDER_REVISION):
             SCAN_ORDER.pack(folder_order))
 
 
+def current_folder_order(data):
+    return (len(data) >= SCAN_FILE.header_size and
+            SCAN_ORDER.unpack_from(data, SCAN_RECORD.size)[0] == FOLDER_ORDER_REVISION)
+
+
 def stored_snapshot(data):
     if len(data) < SCAN_RECORD.size or data[:4] != SCAN_MAGIC:
         return None
@@ -1081,7 +1086,8 @@ def run_check(drives):
     card, internal = drives.card.root, drives.internal
     print(f"Checking {card} ({drives.card.volume.file_system})")
     computed = take_snapshot(drives)
-    stored = stored_snapshot(read_prefix(card / DATA_FOLDER / SCAN_FILE.name, SCAN_RECORD.size))
+    record = read_prefix(card / DATA_FOLDER / SCAN_FILE.name, SCAN_FILE.header_size)
+    stored = stored_snapshot(record)
     print(f"  this computer: {describe(computed.card)}")
     print(f"  the player's record: {describe(stored.card if stored else None)}")
     if internal is not None:
@@ -1092,7 +1098,7 @@ def run_check(drives):
     library = read_prefix(card / DATA_FOLDER / LIBRARY_FILE.name, library_index.HEADER_PREFIX.size)
     if (stored is not None and computed.complete and computed.card == stored.card and
             (internal is None or computed == stored)):
-        if not current_library(library):
+        if not current_folder_order(record) or not current_library(library):
             print("They match, but the card's library is missing, damaged or from another version: "
                   "the player will rebuild it after USB.")
             return 1
