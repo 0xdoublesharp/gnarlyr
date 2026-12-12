@@ -803,18 +803,26 @@ class EchoImageTest(EchoImageHarness):
         if not extra:
             return volume, None
 
-        profiles = ("音響龘", "密閉麤")
-        face = glyph_pack.pack_glyphs([
-            font_build.GlyphImage(ord(char), 14, 14, 0, 13, 15, [7] * 196)
-            for char in sorted(set("再生中バッファ時" + "".join(profiles)))
-        ])
-        packed = glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, [language])
+        if language == "pl":
+            import font_recipe
+
+            code, texts = font_recipe.pack_strings(pack)
+            packed, plan = font_recipe.build(font_recipe.default_setup(), {code: texts}, [], language,
+                                             font_recipe.Options(fonts_dir=font_recipe.FONTS))
+            self.assertEqual(plan.languages, [language])
+        else:
+            profiles = ("音響龘", "密閉麤")
+            face = glyph_pack.pack_glyphs([
+                font_build.GlyphImage(ord(char), 14, 14, 0, 13, 15, [7] * 196)
+                for char in sorted(set("再生中バッファ時" + "".join(profiles)))
+            ])
+            packed = glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, [language])
+            volume.add_file("headphones.bin", self.dac_profiles(profiles), directory=folder)
         fonts = folder + "/fonts"
         volume.add_directory("fonts", directory=folder)
         volume.add_file("extra.font", packed, directory=fonts)
         node = next(child for child in volume.directory(fonts).children
                     if child.name == "extra.font")
-        volume.add_file("headphones.bin", self.dac_profiles(profiles), directory=folder)
         return volume, (volume.cluster_lba(node.first), (node.size + 511) // 512)
 
     def dac_profiles(self, names):
@@ -882,13 +890,16 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(live_extra, [])
         self.assertEqual(live_builtin, [])
         self.assertLessEqual(gap, 130)
-        if extra:
+        if extra and language == "ja":
             self.assertTrue(set(map(ord, "龘麤")) <= self.held_extra_codepoints(machine))
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
     def test_usb_audio_japanese_with_extra_font_at_192000(self):
         self.localized_dac_playback("ja", extra=True)
+
+    def test_usb_audio_polish_with_generated_extra_font_at_192000(self):
+        self.localized_dac_playback("pl", extra=True)
 
     def test_usb_audio_russian_stats_at_192000(self):
         self.localized_dac_playback("ru")
