@@ -115,6 +115,16 @@ class LanguageBrowserTests(unittest.TestCase):
         self.assertTrue(info["needs_extra_font"])
         self.assertEqual(response["result"]["info"], info)
 
+    def test_polish_starter_matches_the_firmware_without_english_fallbacks(self):
+        source = lang_pack.LANGUAGES / "pl.txt"
+        translations = lang_pack.read_translations(source, self.catalogue)
+        missing = [key for key, _ in self.catalogue if not translations.get(key)]
+        self.assertEqual(missing, [])
+        result = self.browser("build", code="pl", name="Polski", text=source.read_text(encoding="utf-8"))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(base64.b64decode(result["result"]["pack"]), lang_pack.language_pack("pl"))
+        self.assertEqual(result["result"]["info"]["texts"], translations)
+
     def test_korean_pack_uses_extra_font_coverage(self):
         response = self.browser("build", code="ko", name="한국어", text="STR_SETTINGS = 설정")
         self.assertTrue(response["ok"], response)

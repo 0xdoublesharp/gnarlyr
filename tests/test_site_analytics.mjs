@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
@@ -499,17 +500,16 @@ test('the language builder bridge sends only its fixed action and a short normal
   expectEvents(otherPage, []);
 });
 
-test('the language builder reports downloaded packs and verified official imports', async () => {
+function languageBuilder(digest) {
   const fields = new Map();
   const downloads = [];
   const session = visit({ location: new URL(site + '/languages.html') });
   const { environment } = session;
-  let digest = Buffer.alloc(32);
   Object.assign(environment, {
     Blob, TextEncoder, TextDecoder,
     setTimeout: (fn) => fn(),
     CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } },
-    crypto: { subtle: { digest: async () => digest } },
+    crypto: { subtle: { digest } },
   });
   Object.assign(environment.document, {
     getElementById: (id) => {
@@ -531,6 +531,32 @@ test('the language builder reports downloaded packs and verified official import
   for (const script of ['language-catalog-stable.js', 'language-catalog.js', 'language-packs.js']) {
     runInNewContext(readFileSync(new URL(`../site/${script}`, import.meta.url), 'utf8'), environment);
   }
+  return { session, fields, downloads, environment };
+}
+
+test('the language builder recognizes every current firmware starter by its actual digest', async () => {
+  const { session, fields, environment } = languageBuilder(async (_, bytes) => createHash('sha256').update(bytes).digest());
+  const directory = new URL('../firmware/assets/lang/', import.meta.url);
+  const { parseTranslation, buildPack } = environment.LanguagePacks;
+  const codes = readdirSync(directory).filter(file => file.endsWith('.txt')).map(file => file.slice(0, -4));
+  assert.ok(codes.includes('pl'));
+  for (const code of codes) {
+    const text = readFileSync(new URL(code + '.txt', directory), 'utf8');
+    const name = parseTranslation(text)[environment.LANGUAGE_CATALOGUE.name_id];
+    const pack = buildPack(code, name, text);
+    const file = { size: pack.byteLength, arrayBuffer: async () => pack.buffer };
+    await fields.get('pack-file').emit('change', { target: { files: [file] } });
+    assert.equal(fields.get('edit-pack').disabled, false, code);
+    fields.get('edit-pack').emit('click');
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  expectEvents(session, codes.map(code =>
+    ['language_builder', { action: 'load-starter', code: code.toLowerCase() }]), '/languages.html');
+});
+
+test('the language builder reports downloaded packs and verified official imports', async () => {
+  let digest = Buffer.alloc(32);
+  const { session, fields, downloads, environment } = languageBuilder(async () => digest);
 
   environment.document.getElementById('language-code').value = 'es';
   environment.document.getElementById('language-name').value = 'Private language name';
