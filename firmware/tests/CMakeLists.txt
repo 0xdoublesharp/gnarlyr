@@ -24,9 +24,12 @@ endforeach()
 add_custom_target(echo_test_official_packs DEPENDS ${echo_official_pack_files})
 add_dependencies(echo_test_official_packs echo_language_packs)
 
+add_custom_target(echo_host_tests)
+
 function(echo_add_unit_test)
     cmake_parse_arguments(TEST "" "NAME" "SOURCES;LIBRARIES;PRIVATE_INCLUDES" ${ARGN})
     add_executable(${TEST_NAME} ${TEST_SOURCES})
+    add_dependencies(echo_host_tests ${TEST_NAME})
     if(WIN32)
         target_sources(${TEST_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/cmake/windows_utf8.rc)
     endif()
@@ -594,3 +597,8 @@ else()
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/registration/app_features.cmake)
+
+add_dependencies(echo_host_tests test_language_titles cover_decode_tool)
+get_target_property(host_test_targets echo_host_tests MANUALLY_ADDED_DEPENDENCIES)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/echo_host_tests.txt"
+    CONTENT "$<JOIN:${host_test_targets},\n>")

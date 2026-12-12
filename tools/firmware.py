@@ -134,7 +134,7 @@ def target_artifacts(preset):
     return artifacts
 
 
-def build_targets(tests, artifacts):
+def build_targets(tests, artifacts, host_group=()):
     if not tests:
         raise ValueError("No tests matched; check --regex or --group")
     targets = set()
@@ -150,6 +150,8 @@ def build_targets(tests, artifacts):
                     target = artifacts.get(Path(argument).resolve())
                     if target:
                         targets.add(target)
+    if targets and targets == set(host_group):
+        return ["echo_host_tests"]
     return sorted(targets)
 
 
@@ -467,7 +469,9 @@ def main(argv=None):
         regex = GROUPS.get(args.group, args.regex)
         try:
             tests = selected_tests(regex, env, preset)
-            targets = build_targets(tests, target_artifacts(preset)) if regex else None
+            group = SOURCE / "build" / preset / "tests/echo_host_tests.txt"
+            members = group.read_text().splitlines() if args.group == "host" else ()
+            targets = build_targets(tests, target_artifacts(preset), members) if regex else None
         except ValueError as error:
             parser.error(str(error))
         if args.list:

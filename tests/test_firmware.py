@@ -38,6 +38,14 @@ class FocusedBuildTests(unittest.TestCase):
                  {"name": "check_player", "command": [sys.executable, "check.py", str(self.binary), str(self.helper)]}]
         self.assertEqual(firmware.build_targets(tests, self.artifacts), ["cover_decode_tool", "test_player"])
 
+    def test_host_group_reuses_one_dependency_graph_only_for_an_exact_match(self):
+        tests = [{"name": "test_player", "command": [str(self.binary)]},
+                 {"name": "check_cover", "command": [sys.executable, str(self.helper)]}]
+        members = ["test_player", "cover_decode_tool"]
+        self.assertEqual(firmware.build_targets(tests, self.artifacts, members), ["echo_host_tests"])
+        self.assertEqual(firmware.build_targets(tests[:1], self.artifacts, members), ["test_player"])
+        self.assertEqual(firmware.build_targets(tests, self.artifacts, members[:1]), sorted(members))
+
     def test_an_empty_selection_fails_instead_of_reporting_a_successful_check(self):
         with self.assertRaisesRegex(ValueError, "No tests"):
             firmware.build_targets([], self.artifacts)
