@@ -205,6 +205,27 @@ static void a_mac_style_gpt_mounts_basic_data_and_skips_the_fat32_efi_volume(voi
     sparse_card_free(&disk.card.sparse);
 }
 
+static void gpt_read_failures_do_not_select_a_hybrid_efi_alias(void)
+{
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 128, 2);
+    put_gpt_entry(header, 0, EFI_SYSTEM_GUID, GPT_EFI_LBA);
+    put_gpt_entry(header, 1, BASIC_DATA_GUID, GPT_DATA_LBA);
+    uint8_t *alias = mbr_entry(&disk.card.sparse, 0);
+    alias[4] = 0x0B;
+    bytes_put_le32(alias + 8, GPT_EFI_LBA);
+    for (uint32_t read = 2; read <= 4; read++) {
+        FaultDevice fault;
+        CHECK(!fat_mount(&disk.card.volume, failing_device(&fault, gpt_device(&disk), read, 0)));
+        CHECK_EQUAL(read, fault.reads);
+    }
+    bytes_put_le32(header + 80, 1);
+    CHECK(!fat_mount(&disk.card.volume, gpt_device(&disk)));
+    CHECK(!fat_mountable(gpt_device(&disk)));
+    CHECK_EQUAL(0, disk.card.sparse.writes);
+    sparse_card_free(&disk.card.sparse);
+}
+
 static void a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume(void)
 {
     GptDisk disk;
@@ -248,6 +269,10 @@ static void a_gpt_scan_stops_after_128_entries(void)
     FaultDevice fault;
     CHECK(!fat_mount(&disk.card.volume, failing_device(&fault, gpt_device(&disk), 0, 0)));
     CHECK_EQUAL(34, fault.reads);
+    uint8_t *alias = mbr_entry(&disk.card.sparse, 1);
+    alias[4] = 0x0C;
+    bytes_put_le32(alias + 8, GPT_EFI_LBA);
+    CHECK(!fat_mountable(gpt_device(&disk)));
     put_gpt_entry(header, 127, BASIC_DATA_GUID, GPT_DATA_LBA);
     CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
     CHECK_EQUAL(GPT_DATA_LBA, disk.card.volume.volume_start);
@@ -273,6 +298,76 @@ static void malformed_gpt_headers_never_read_the_entry_array(void)
         bytes_put_le32(field, original);
     }
     sparse_card_free(&disk.card.sparse);
+}
+
+static void a_failed_mbr_read_does_not_redirect_the_library_to_another_partition(void)
+{
+    Card card;
+    FaultDevice fault;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    memcpy(mbr_entry(&card.sparse, 1), mbr_entry(&card.sparse, 0), MBR_ENTRY_BYTES);
+    bytes_put_le32(mbr_entry(&card.sparse, 0) + 8, 1);
+    CHECK(!fat_mount(&card.volume, failing_device(&fault, sparse_card_device(&card.sparse), 2, 0)));
+    CHECK_EQUAL(2, fault.reads);
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_single_fat32_partition_mounts_in_any_primary_slot(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *entries = mbr_entry(&card.sparse, 0);
+    uint8_t primary[MBR_ENTRY_BYTES];
+    memcpy(primary, entries, sizeof primary);
+    for (unsigned slot = 0; slot < 4; slot++) {
+        memset(entries, 0, MBR_ENTRY_BYTES * 4);
+        memcpy(entries + slot * MBR_ENTRY_BYTES, primary, sizeof primary);
+        bool ok = fat_mount(&card.volume, sparse_card_device(&card.sparse));
+        CHECK(ok);
+        if (ok) {
+            CHECK_EQUAL(63, card.volume.volume_start);
+            check_file(&card, "/README.TXT", 2, 100);
+        }
+    }
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_fat32_efi_partition_is_not_a_music_volume(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *first = mbr_entry(&card.sparse, 0);
+    first[4] = 0xEF;
+    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    memcpy(first + MBR_ENTRY_BYTES, first, MBR_ENTRY_BYTES);
+    first[MBR_ENTRY_BYTES + 4] = 0x0C;
+    bytes_put_le32(first + 8, 1);
+    memcpy(card.sparse.bytes + FAT_SECTOR_SIZE, card.sparse.bytes + 63 * FAT_SECTOR_SIZE,
+           FAT_SECTOR_SIZE);
+    CHECK(fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    CHECK_EQUAL(63, card.volume.volume_start);
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_large_fat32_mbr_volume_mounts_with_64k_clusters(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *boot = card.sparse.bytes + 63 * FAT_SECTOR_SIZE;
+    uint32_t sectors = 500000000u - 63;
+    bytes_put_le32(card.sparse.bytes + MBR_TABLE + 12, sectors);
+    boot[13] = 128;
+    bytes_put_le32(boot + 32, sectors);
+    bytes_put_le32(boot + 36, 30518);
+    CHECK(fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    CHECK_EQUAL(FAT_TYPE_32, card.volume.type);
+    CHECK_EQUAL(7, card.volume.cluster_shift);
+    CHECK_EQUAL((sectors - (card.volume.data_start - 63)) / 128, card.volume.cluster_count);
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
 }
 
 static void fat32_files_read_back_their_bytes(void)
@@ -1277,8 +1372,13 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
+        TEST_CASE(a_failed_mbr_read_does_not_redirect_the_library_to_another_partition),
+        TEST_CASE(a_single_fat32_partition_mounts_in_any_primary_slot),
+        TEST_CASE(a_fat32_efi_partition_is_not_a_music_volume),
+        TEST_CASE(a_large_fat32_mbr_volume_mounts_with_64k_clusters),
         TEST_CASE(a_later_mbr_partition_mounts_when_the_first_is_not_fat),
         TEST_CASE(a_mac_style_gpt_mounts_basic_data_and_skips_the_fat32_efi_volume),
+        TEST_CASE(gpt_read_failures_do_not_select_a_hybrid_efi_alias),
         TEST_CASE(a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume),
         TEST_CASE(a_gpt_exfat_volume_mounts_after_unusable_entries),
         TEST_CASE(a_gpt_scan_stops_after_128_entries),

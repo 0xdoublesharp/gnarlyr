@@ -92,6 +92,35 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(len(cards[0].commands), before)
         self.assert_healthy(rig.session)
 
+    def test_a_256_gb_card_with_fat32_in_the_last_mbr_slot_indexes_music(self):
+        from echo_emulator.emmc import SdCard, SparseDisk
+        from echo_emulator.fat_reader import FatReader
+        from echo_emulator.fat_volume import Fat32Volume
+        start = 2048
+        volume = Fat32Volume(megabytes=244139, sectors_per_cluster=128, fsinfo=True)
+        track = (PROJECT / "tests" / "fixtures" / "mp3" /
+                 "cbr_128_44k_stereo_tagged.mp3").read_bytes()
+        volume.add_file("TRACK01.MP3", track)
+        disk = SparseDisk(start + volume.sector_count)
+        volume.write_to(disk, start)
+        mbr = bytearray(512)
+        struct.pack_into("<4xB3xII", mbr, 446 + 3 * 16, 0x0C, start, volume.sector_count)
+        struct.pack_into("<H", mbr, 510, 0xAA55)
+        disk.write(0, mbr)
+        session = self.session(volume=Fat32Volume())
+        session.machine.sd_controller.card = SdCard(disk, session.machine)
+        session.machine.card_present = True
+        session.machine.stop_at("hal_system_return_scratch")
+        reason = session.machine.run(until_ms=self.session_module.FRAME_LIMIT_MS)
+        self.assertEqual(reason, "reached hal_system_return_scratch")
+        reader = FatReader(disk, start)
+        library = reader.read("/" + image_tests.IDENTITY.data_directory + "/library.db")
+        self.assertIsNotNone(library)
+        self.assertEqual(struct.unpack_from("<I", library, 12)[0], 1)
+        self.assertEqual(reader.read("/TRACK01.MP3"), track)
+        self.assertEqual(disk.read(0, 1), mbr)
+        self.assert_healthy(session)
+
     def test_without_an_sd_card_music_on_the_internal_volume_is_scanned(self):
         track = (PROJECT / "tests" / "fixtures" / "mp3" /
                  "cbr_128_44k_stereo_tagged.mp3").read_bytes()

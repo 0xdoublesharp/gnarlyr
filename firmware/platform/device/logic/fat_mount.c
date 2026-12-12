@@ -10,6 +10,7 @@ enum {
     MBR_ENTRY_BYTES = 16,
     MBR_ENTRIES = 4,
     MBR_PROTECTIVE_GPT = 0xEE,
+    MBR_EFI_SYSTEM = 0xEF,
     GPT_MIN_ENTRY_BYTES = 128,
     GPT_MAX_ENTRIES = 128,
     FIRST_CLUSTER = 2,
@@ -19,11 +20,6 @@ enum {
     EXFAT_SECTOR_SHIFT = 9,
     EXFAT_MAXIMUM_CLUSTER_SHIFT = 16
 };
-
-static bool read_sector(BlockDevice device, uint32_t lba, uint32_t *sector)
-{
-    return device.read != NULL && device.read(device.context, lba, 1, sector);
-}
 
 static bool is_fat_boot_sector(const uint8_t *sector)
 {
@@ -104,57 +100,109 @@ static bool read_any_layout(FatVolume *volume, const uint32_t *sector, uint32_t 
     return is_fat_boot_sector(boot) && read_layout(volume, boot, start);
 }
 
-static bool mount_partition(BlockDevice device, uint32_t *sector, FatVolume *volume, uint32_t start)
+typedef enum PartitionResult {
+    PARTITION_ABSENT,
+    PARTITION_MOUNTED,
+    PARTITION_UNREADABLE
+} PartitionResult;
+
+typedef struct PartitionSearch {
+    const BlockDevice *device;
+    uint32_t *sector;
+    FatVolume *volume;
+    uint32_t starts[MBR_ENTRIES];
+} PartitionSearch;
+
+static bool read_sector(const PartitionSearch *search, uint32_t lba)
 {
-    return start != 0 && read_sector(device, start, sector) &&
-           read_any_layout(volume, sector, start);
+    return search->device->read(search->device->context, lba, 1, search->sector);
 }
 
-static bool scan_gpt(BlockDevice device, uint32_t *sector, FatVolume *volume, uint32_t lba,
-                     uint32_t size, uint32_t total)
+static PartitionResult mount_partition(PartitionSearch *search, uint32_t start)
+{
+    if (start == 0) {
+        return PARTITION_ABSENT;
+    }
+    if (!read_sector(search, start)) {
+        return PARTITION_UNREADABLE;
+    }
+    return read_any_layout(search->volume, search->sector, start) ? PARTITION_MOUNTED
+                                                                  : PARTITION_ABSENT;
+}
+
+static PartitionResult gpt_partition(PartitionSearch *search, const uint8_t *entry,
+                                     uint32_t *loaded)
 {
     static const uint8_t BASIC_DATA[] = {0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
                                          0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7};
-    uint32_t loaded = UINT32_MAX;
+    if (fat_le32(entry + 36) != 0) {
+        return PARTITION_ABSENT;
+    }
+    uint32_t start = fat_le32(entry + 32);
+    if (memcmp(entry, BASIC_DATA, sizeof BASIC_DATA) == 0) {
+        *loaded = 0;
+        return mount_partition(search, start);
+    }
+    for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
+        if (search->starts[index] == start) {
+            search->starts[index] = 0;
+        }
+    }
+    return PARTITION_ABSENT;
+}
+
+static PartitionResult scan_gpt(PartitionSearch *search, uint32_t lba, uint32_t size,
+                                uint32_t total)
+{
+    uint32_t loaded = 0;
     for (uint32_t offset = 0; offset < total; offset += size) {
         uint32_t sector_lba = lba + offset / FAT_SECTOR_SIZE;
         if (sector_lba != loaded) {
-            if (!read_sector(device, sector_lba, sector)) {
-                return false;
+            if (!read_sector(search, sector_lba)) {
+                return PARTITION_UNREADABLE;
             }
             loaded = sector_lba;
         }
-        const uint8_t *entry = (const uint8_t *)sector + offset % FAT_SECTOR_SIZE;
-        if (memcmp(entry, BASIC_DATA, sizeof BASIC_DATA) == 0 && fat_le32(entry + 36) == 0) {
-            loaded = UINT32_MAX;
-            if (mount_partition(device, sector, volume, fat_le32(entry + 32))) {
-                return true;
-            }
+        const uint8_t *entry = (const uint8_t *)search->sector + offset % FAT_SECTOR_SIZE;
+        PartitionResult result = gpt_partition(search, entry, &loaded);
+        if (result != PARTITION_ABSENT) {
+            return result;
         }
     }
-    return false;
+    return PARTITION_ABSENT;
 }
 
-static bool mount_gpt(BlockDevice device, uint32_t *sector, FatVolume *volume)
+static PartitionResult mount_gpt(PartitionSearch *search)
 {
-    const uint8_t *header = (const uint8_t *)sector;
-    if (!read_sector(device, 1, sector) || memcmp(header, "EFI PART", 8) != 0 ||
-        fat_le32(header + 76) != 0) {
-        return false;
+    if (!read_sector(search, 1)) {
+        return PARTITION_UNREADABLE;
+    }
+    const uint8_t *header = (const uint8_t *)search->sector;
+    if (memcmp(header, "EFI PART", 8) != 0) {
+        return PARTITION_ABSENT;
     }
     uint32_t lba = fat_le32(header + 72);
     uint32_t count = fat_le32(header + 80);
     uint32_t size = fat_le32(header + 84);
-    count = count < GPT_MAX_ENTRIES ? count : GPT_MAX_ENTRIES;
+    bool truncated = count > GPT_MAX_ENTRIES;
+    count = truncated ? GPT_MAX_ENTRIES : count;
     uint32_t total = count * size;
-    return size >= GPT_MIN_ENTRY_BYTES && size <= FAT_SECTOR_SIZE && (size & (size - 1)) == 0 &&
-           count != 0 && lba >= 2 && lba <= UINT32_MAX - (total - 1) / FAT_SECTOR_SIZE &&
-           scan_gpt(device, sector, volume, lba, size, total);
+    if (fat_le32(header + 76) != 0 || size < GPT_MIN_ENTRY_BYTES || size > FAT_SECTOR_SIZE ||
+        (size & (size - 1)) != 0 || count == 0 || lba < 2 ||
+        lba > UINT32_MAX - (total - 1) / FAT_SECTOR_SIZE) {
+        return PARTITION_UNREADABLE;
+    }
+    PartitionResult result = scan_gpt(search, lba, size, total);
+    return truncated && result == PARTITION_ABSENT ? PARTITION_UNREADABLE : result;
 }
 
 static bool mount_into(BlockDevice device, uint32_t *sector, FatVolume *volume)
 {
-    if (!read_sector(device, 0, sector)) {
+    PartitionSearch search;
+    search.device = &device;
+    search.sector = sector;
+    search.volume = volume;
+    if (device.read == NULL || !read_sector(&search, 0)) {
         return false;
     }
     if (read_any_layout(volume, sector, 0)) {
@@ -164,25 +212,22 @@ static bool mount_into(BlockDevice device, uint32_t *sector, FatVolume *volume)
     if (fat_le16(bytes + SIGNATURE_OFFSET) != BOOT_SIGNATURE) {
         return false;
     }
-    uint32_t starts[MBR_ENTRIES];
     bool protective_gpt = false;
     const uint8_t *entry = bytes + PARTITION_ENTRY;
     for (uint32_t index = 0; index < MBR_ENTRIES; index++, entry += MBR_ENTRY_BYTES) {
         uint8_t type = entry[4];
-        protective_gpt |= type == MBR_PROTECTIVE_GPT;
-        starts[index] = (entry[0] & 0x7Fu) == 0 && type != 0 && type != MBR_PROTECTIVE_GPT
-                            ? fat_le32(entry + 8)
-                            : 0;
-    }
-    if (protective_gpt && mount_gpt(device, sector, volume)) {
-        return true;
-    }
-    for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
-        if (mount_partition(device, sector, volume, starts[index])) {
-            return true;
+        search.starts[index] = 0;
+        if (type == MBR_PROTECTIVE_GPT) {
+            protective_gpt = true;
+        } else if (type != 0 && type != MBR_EFI_SYSTEM && (entry[0] & 0x7Fu) == 0) {
+            search.starts[index] = fat_le32(entry + 8);
         }
     }
-    return false;
+    PartitionResult result = protective_gpt ? mount_gpt(&search) : PARTITION_ABSENT;
+    for (uint32_t index = 0; index < MBR_ENTRIES && result == PARTITION_ABSENT; index++) {
+        result = mount_partition(&search, search.starts[index]);
+    }
+    return result == PARTITION_MOUNTED;
 }
 
 bool fat_mount(FatVolume *volume, BlockDevice device)
