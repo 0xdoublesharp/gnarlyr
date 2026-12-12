@@ -1,3 +1,4 @@
+import io
 import struct
 import sys
 import unicodedata
@@ -611,6 +612,30 @@ class PlaylistFailureTest(unittest.TestCase):
                 _, playlists, failures = library_index.scan(root)
             self.assertEqual(["Good"], [playlist.name for playlist in playlists])
             self.assertEqual(["Broken.m3u: permission denied"], failures)
+
+    def test_hidden_tracks_and_playlists_are_skipped_during_the_shared_walk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".Trash").mkdir()
+            (root / ".Trash" / "deleted.flac").write_bytes(b"damaged")
+            (root / ".draft.m3u8").write_text("deleted.flac\n")
+            write_silent_flac(root / "song.flac", 1)
+            tracks, playlists, failures = library_index.scan(root)
+        self.assertEqual(["song.flac"], [track.path for track in tracks])
+        self.assertEqual(([], []), (playlists, failures))
+
+    def test_cli_keeps_the_existing_database_when_a_playlist_cannot_be_encoded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_silent_flac(root / "song.flac", 1)
+            (root / "Oversized.m3u8").write_text("song.flac\n" * 65536)
+            output = root / "library.db"
+            output.write_bytes(b"previous")
+            args = ["library_index", "--music", str(root), "--output", str(output)]
+            with mock.patch.object(sys, "argv", args), mock.patch.object(sys, "stderr", io.StringIO()) as error:
+                self.assertEqual(1, library_index.main())
+            self.assertRegex(error.getvalue(), "cannot build library: .*Oversized.*65536")
+            self.assertEqual(b"previous", output.read_bytes())
 
     def test_oversized_playlist_has_a_format_error_naming_the_playlist(self):
         model = library_index.build_library(SAMPLE_TRACKS)
