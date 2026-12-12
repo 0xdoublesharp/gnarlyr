@@ -41,6 +41,7 @@ typedef enum NowPlayingCommand {
 } NowPlayingCommand;
 
 enum {
+    NOW_PLAYING_MS_PER_SECOND = 1000,
     NOW_PLAYING_SEEK_TAP_MS = 10000,
     NOW_PLAYING_SCRUB_TAIL_MS = 1000,
     NOW_PLAYING_SCRUB_CANCEL_MS = 250,

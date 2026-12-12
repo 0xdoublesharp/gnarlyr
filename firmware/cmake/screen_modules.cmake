@@ -127,6 +127,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/browse_view.c
     src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_transport.c
     src/app/screens/now_playing_cover.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
@@ -161,6 +162,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/browse_view.c
     src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_transport.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/stage_module.c
@@ -340,6 +342,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_library
     src/library/album_order.c
     src/library/sort_initial.c
     src/app/discovery_screen.c
+    src/app/discovery_draw.c
     src/app/discovery_text.c
     src/app/discovery_preferences.c
     src/app/discovery_playback.c

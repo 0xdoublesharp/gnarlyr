@@ -1,3 +1,4 @@
+#include "app_render.h"
 #include "app_state.h"
 
 #include "core/clock_face.h"
@@ -474,7 +475,7 @@ void app_render(FrameDrawer drawer, bool drawer_paints_everything)
     hal_display_present();
 }
 
-static void send_motion(void *context, Rect area, const Color *pixels)
+void app_render_send_pixels(void *context, Rect area, const Color *pixels)
 {
     (void)context;
     hal_audio_service();
@@ -485,21 +486,15 @@ static void send_motion(void *context, Rect area, const Color *pixels)
 void app_render_area(Rect area, FrameDrawer drawer)
 {
     StripRenderer renderer = frame_renderer(area, false);
-    strip_renderer_render(&renderer, drawer, (FrameSink){.write = send_motion, .context = NULL});
+    strip_renderer_render(&renderer, drawer,
+                          (FrameSink){.write = app_render_send_pixels, .context = NULL});
     hal_display_present();
-}
-
-static bool same_area(Rect first, Rect second)
-{
-    return first.x == second.x && first.y == second.y && first.width == second.width &&
-           first.height == second.height;
 }
 
 static void mask_motion(const void *owner)
 {
     Rect area = wire_motion_shown(&app.motion, owner) ? app.motion.area : (Rect){0, 0, 0, 0};
-    if (!same_area(area, app.frame_diff.masked)) {
-        frame_diff_mask(&app.frame_diff, area);
+    if (frame_diff_set_mask(&app.frame_diff, area)) {
         app.render_wanted = true;
     }
 }

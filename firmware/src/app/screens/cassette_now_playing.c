@@ -1,9 +1,8 @@
 #include "cassette_now_playing.h"
 
+#include "app_render.h"
 #include "core/seam.h"
 #include "gfx/strip_renderer.h"
-#include "hal/audio.h"
-#include "hal/bluetooth.h"
 #include "hal/display.h"
 #include "neon_art.h"
 #include "ui/label.h"
@@ -484,14 +483,6 @@ static void draw_motion(void *context, Canvas *canvas)
     draw_reels(motion->screen, canvas, motion->layout, motion->packed);
 }
 
-static void send_reels(void *context, Rect area, const Color *pixels)
-{
-    (void)context;
-    hal_audio_service();
-    hal_bluetooth_service();
-    hal_display_write(area.x, area.y, area.width, area.height, pixels);
-}
-
 CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
 {
     bool playing = visible && screen->status.has_track && screen->status.state == PLAYER_PLAYING &&
@@ -501,11 +492,7 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     bool packed = cassette_now_playing_has_art(theme);
     CassetteNowPlayingLayout layout = packed ? PACKED_LAYOUT : cassette_now_playing_layout(theme);
     Rect mask = playing ? layout.window : (Rect){0};
-    bool changed = mask.x != diff->masked.x || mask.y != diff->masked.y ||
-                   mask.width != diff->masked.width || mask.height != diff->masked.height;
-    if (changed) {
-        frame_diff_mask(diff, mask);
-    }
+    bool changed = frame_diff_set_mask(diff, mask);
     bool repaint = changed || diff->mask_overwritten;
     diff->mask_overwritten = false;
     screen->reels_masked = playing;
@@ -524,7 +511,8 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
             continue;
         }
         neon_art_render(layout.reels[index], theme->colors.background,
-                        (FrameDrawer){draw_motion, &motion}, (FrameSink){send_reels, NULL});
+                        (FrameDrawer){draw_motion, &motion},
+                        (FrameSink){app_render_send_pixels, NULL});
         painted = true;
     }
     if (painted) {

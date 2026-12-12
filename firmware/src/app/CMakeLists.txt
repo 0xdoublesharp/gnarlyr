@@ -14,6 +14,7 @@ add_library(echo_app STATIC
     screens/recap_cards.c
     screens/smart_list_screen.c
     discovery_screen.c
+    discovery_draw.c
     discovery_text.c
     discovery_preferences.c
     discovery_playback.c
@@ -165,6 +166,7 @@ add_library(echo_app STATIC
     screens/sunset_art.c
     screens/cassette_now_playing.c
     screens/now_playing_screen.c
+    screens/now_playing_transport.c
     screens/now_playing_cover.c
     screens/now_playing_keys.c
     screens/now_playing_fallback.c

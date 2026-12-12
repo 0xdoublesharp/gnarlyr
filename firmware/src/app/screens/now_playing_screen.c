@@ -26,7 +26,6 @@
 #include "ui/message_screen.h"
 
 enum {
-    MS_PER_SECOND = 1000,
     ART_SPINE = 3,
     ART_SHADOW = 5,
     LINE_GAP = 3,
@@ -128,85 +127,6 @@ void now_playing_format_text(const PlayerStatus *status, char *buffer, size_t ca
     join(&builder, part);
 }
 
-int now_playing_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
-{
-    if (duration_ms == 0) {
-        return 0;
-    }
-    if (position_ms >= duration_ms) {
-        return width;
-    }
-    return (int)((uint64_t)position_ms * (uint64_t)width / duration_ms);
-}
-
-NowPlayingFeedback now_playing_feedback_for(NowPlayingCommand command, PlayerState after)
-{
-    switch (command) {
-    case NOW_PLAYING_VOLUME_UP:
-    case NOW_PLAYING_VOLUME_DOWN:
-        return NOW_PLAYING_FEEDBACK_VOLUME;
-    case NOW_PLAYING_NEXT:
-        return NOW_PLAYING_FEEDBACK_NEXT;
-    case NOW_PLAYING_PREVIOUS:
-        return NOW_PLAYING_FEEDBACK_PREVIOUS;
-    case NOW_PLAYING_TOGGLE_PAUSE:
-        return after == PLAYER_PAUSED ? NOW_PLAYING_FEEDBACK_PAUSE : NOW_PLAYING_FEEDBACK_PLAY;
-    default:
-        return NOW_PLAYING_FEEDBACK_NONE;
-    }
-}
-
-bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_ms, uint32_t now_ms)
-{
-    if (feedback == NOW_PLAYING_FEEDBACK_NONE) {
-        return false;
-    }
-    uint32_t duration = feedback == NOW_PLAYING_FEEDBACK_VOLUME ? NOW_PLAYING_VOLUME_FEEDBACK_MS
-                                                                : NOW_PLAYING_BADGE_MS;
-    return !deadline_elapsed(now_ms, started_ms, duration);
-}
-
-int now_playing_volume_width(uint8_t volume, bool half, int width)
-{
-    int steps = volume < SETTINGS_VOLUME_MAX ? 2 * volume + half : 2 * SETTINGS_VOLUME_MAX;
-    return steps * width / (2 * SETTINGS_VOLUME_MAX);
-}
-
-static uint32_t clamp_ms(uint32_t value, uint32_t high)
-{
-    return value > high ? high : value;
-}
-
-uint32_t now_playing_scrub_rate(uint32_t duration_ms, uint32_t held_ms)
-{
-    if (held_ms >= NOW_PLAYING_SCRUB_FAST_AFTER_MS) {
-        return clamp_ms(duration_ms / NOW_PLAYING_SCRUB_FAST_DIVISOR,
-                        NOW_PLAYING_SCRUB_FAST_MAX_MS_PER_S);
-    }
-    return clamp_ms(duration_ms / NOW_PLAYING_SCRUB_DIVISOR, NOW_PLAYING_SCRUB_MAX_MS_PER_S);
-}
-
-uint32_t now_playing_scrub_distance(uint32_t duration_ms, uint32_t held_ms)
-{
-    uint32_t slow_ms = clamp_ms(held_ms, NOW_PLAYING_SCRUB_FAST_AFTER_MS);
-    uint64_t moved =
-        ((uint64_t)now_playing_scrub_rate(duration_ms, 0) * slow_ms +
-         (uint64_t)now_playing_scrub_rate(duration_ms, NOW_PLAYING_SCRUB_FAST_AFTER_MS) *
-             (held_ms - slow_ms)) /
-        MS_PER_SECOND;
-    return moved < duration_ms ? (uint32_t)moved : duration_ms;
-}
-
-uint32_t now_playing_scrub_preview(const NowPlayingScrub *scrub, uint32_t now_ms)
-{
-    uint32_t held_ms = now_ms - scrub->started_ms;
-    uint32_t distance =
-        clamp_ms(now_playing_scrub_distance(scrub->duration_ms, held_ms > INT32_MAX ? 0 : held_ms),
-                 INT32_MAX);
-    return now_playing_scrub_target(scrub->base_ms, scrub->duration_ms,
-                                    scrub->back ? -(int32_t)distance : (int32_t)distance);
-}
-
 static void scrub_begin(NowPlayingScreen *now_playing, bool back)
 {
     PlayerStatus status;
@@ -288,22 +208,6 @@ static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
     }
 }
 
-StringId now_playing_skip_outcome(bool next, PlayerStatus before, PlayerStatus after)
-{
-    if (before.spoken) {
-        return next ? STR_JUMPED_FORWARD : STR_JUMPED_BACK;
-    }
-    bool moved = after.track != before.track || after.place.number != before.place.number;
-    bool restarted = !moved && after.position_ms < before.position_ms;
-    if (next) {
-        return moved || restarted ? STR_SKIPPED_TO_NEXT : STR_SKIPPED_NOTHING;
-    }
-    if (moved) {
-        return STR_SKIPPED_TO_PREVIOUS;
-    }
-    return restarted ? STR_SKIPPED_TO_START : STRING_COUNT;
-}
-
 static void announce_skip(NowPlayingScreen *now_playing, bool next, PlayerStatus before,
                           uint32_t now_ms)
 {
@@ -314,7 +218,7 @@ static void announce_skip(NowPlayingScreen *now_playing, bool next, PlayerStatus
     char text[SKIP_TOAST_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     uint32_t jump_ms = next ? SPOKEN_JUMP_FORWARD_MS : SPOKEN_JUMP_BACK_MS;
-    i18n_format_counts(&builder, outcome, jump_ms / MS_PER_SECOND, 0);
+    i18n_format_counts(&builder, outcome, jump_ms / NOW_PLAYING_MS_PER_SECOND, 0);
     toast_show(now_playing->config.toast, text, now_ms);
 }
 
@@ -592,7 +496,7 @@ static uint32_t shown_position(const NowPlayingScreen *now_playing)
         return now_playing_scrub_preview(&now_playing->scrub, now_playing->now_ms);
     }
     return status->state == PLAYER_PLAYING && status->position_ms < status->duration_ms
-               ? status->position_ms / MS_PER_SECOND * MS_PER_SECOND
+               ? status->position_ms / NOW_PLAYING_MS_PER_SECOND * NOW_PLAYING_MS_PER_SECOND
                : status->position_ms;
 }
 
@@ -895,9 +799,9 @@ static void draw_aligned(Canvas *canvas, TextStyle style, Rect area, const char 
 
 static uint32_t whole_seconds_left(uint32_t position_ms, uint32_t duration_ms)
 {
-    uint32_t position_s = position_ms / MS_PER_SECOND;
-    uint32_t duration_s = duration_ms / MS_PER_SECOND;
-    return duration_s > position_s ? (duration_s - position_s) * MS_PER_SECOND : 0;
+    uint32_t position_s = position_ms / NOW_PLAYING_MS_PER_SECOND;
+    uint32_t duration_s = duration_ms / NOW_PLAYING_MS_PER_SECOND;
+    return duration_s > position_s ? (duration_s - position_s) * NOW_PLAYING_MS_PER_SECOND : 0;
 }
 
 static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, TextStyle style,

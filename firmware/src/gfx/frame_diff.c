@@ -55,6 +55,19 @@ void frame_diff_mask(FrameDiff *diff, Rect area)
     diff->mask_overwritten = false;
 }
 
+bool frame_diff_set_mask(FrameDiff *diff, Rect area)
+{
+    if (rect_is_empty(diff->masked) && rect_is_empty(area)) {
+        return false;
+    }
+    if (diff->masked.x == area.x && diff->masked.y == area.y && diff->masked.width == area.width &&
+        diff->masked.height == area.height) {
+        return false;
+    }
+    frame_diff_mask(diff, area);
+    return true;
+}
+
 static uint32_t span_hash(uint32_t hash, const Color *row, int width)
 {
     int index = 0;

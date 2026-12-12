@@ -1,10 +1,10 @@
 #include "discman_now_playing.h"
 
+#include "app_render.h"
 #include "core/format.h"
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "hal/audio.h"
-#include "hal/bluetooth.h"
 #include "hal/display.h"
 #include "neon_art.h"
 #include "ui/label.h"
@@ -237,24 +237,12 @@ static void draw_motion(void *context, Canvas *canvas)
     rotor(canvas, theme, hub, screen->reel_frame);
 }
 
-static void send_motion(void *context, Rect area, const Color *pixels)
-{
-    (void)context;
-    hal_audio_service();
-    hal_bluetooth_service();
-    hal_display_write(area.x, area.y, area.width, area.height, pixels);
-}
-
 CORE_SEAM bool discman_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
 {
     DiscPlayback disc = visible ? player_disc_status(screen->config.player) : (DiscPlayback){0};
     bool playing = disc.active && screen->status.state == PLAYER_PLAYING;
     Rect mask = playing ? hub_of(layout_of(screen->config.theme).disc) : (Rect){0};
-    bool changed = mask.width != diff->masked.width || mask.height != diff->masked.height ||
-                   mask.x != diff->masked.x || mask.y != diff->masked.y;
-    if (changed) {
-        frame_diff_mask(diff, mask);
-    }
+    bool changed = frame_diff_set_mask(diff, mask);
     if (!visible) {
         return false;
     }
@@ -265,7 +253,8 @@ CORE_SEAM bool discman_now_playing_animate(NowPlayingScreen *screen, FrameDiff *
     if (playing && frame != screen->reel_frame) {
         screen->reel_frame = frame;
         neon_art_render(mask, screen->config.theme->colors.background,
-                        (FrameDrawer){draw_motion, screen}, (FrameSink){send_motion, NULL});
+                        (FrameDrawer){draw_motion, screen},
+                        (FrameSink){app_render_send_pixels, NULL});
         hal_display_present();
     }
     return changed;

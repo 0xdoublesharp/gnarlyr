@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "browse_screen.h"
+#include "discovery_draw.h"
 #include "discovery_preferences.h"
 
 #include "core/deadline.h"
@@ -16,7 +17,6 @@
 #include "library/spoken_path.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
-#include "ui/label.h"
 #include "ui/message_screen.h"
 #include "ui/navigation.h"
 #include "ui/toast.h"
@@ -36,7 +36,6 @@ enum {
     PICK_GENRE,
     INFO_ROWS = 11,
     FOOTER_HEIGHT = 20,
-    SUMMARY_HEIGHT = 20,
     PREVIEW_DELAY_MS = 350,
     PREVIEW_STEPS = 8,
     PREVIEW_TRACKS = 2048,
@@ -243,8 +242,8 @@ static Rect list_area(const DiscoveryScreen *screen)
 {
     Rect area = theme_content_area(screen->config.theme);
     if (screen->mode == DISCOVERY_RESULTS) {
-        area.y += SUMMARY_HEIGHT;
-        area.height -= SUMMARY_HEIGHT;
+        area.y += DISCOVERY_SUMMARY_HEIGHT;
+        area.height -= DISCOVERY_SUMMARY_HEIGHT;
 #if !BOARD_INPUT_HAS_WHEEL
         area.height -= footer_hints_height(
             screen->config.theme,
@@ -1347,76 +1346,6 @@ static void enter_results(void *context, uint32_t now_ms)
     enter(context, now_ms);
 }
 
-static void draw_line(Canvas *canvas, const Theme *theme, Rect area, const char *text, bool small)
-{
-    TextStyle style = {.font = small ? theme->fonts.small : theme->fonts.body,
-                       .color = small ? theme->colors.text_secondary : theme->colors.text};
-    label_draw(canvas, style, (Label){area, text});
-}
-
-static void draw_editor(const DiscoveryScreen *screen, Canvas *canvas, Rect area)
-{
-    const Theme *theme = screen->config.theme;
-    area.x += theme->metrics.padding;
-    area.width -= 2 * theme->metrics.padding;
-    area.y += theme->metrics.padding;
-    area.height = theme->metrics.row_height;
-    bool search = screen->edit_kind == EDIT_QUERY;
-    bool empty = screen->editor.text[0] == 0;
-    const char *hint =
-        i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_SEARCH_LETTERS_WHEEL : STR_SEARCH_LETTERS_VOLUME);
-    if (search && empty) {
-        draw_line(canvas, theme, area, hint, true);
-    } else {
-        draw_line(canvas, theme, area,
-                  discovery_text_tail(screen->editor.text, theme->fonts.body, area.width), false);
-    }
-    char selected[] = {' ', ' ', ' ', ' ', '[', ' ', ']', ' ', ' ', ' ', ' ', 0};
-    DiscoveryText choice = screen->editor;
-    KeyEvent step = {.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS};
-    selected[5] = discovery_text_character(&choice);
-    discovery_text_key(&choice, step);
-    selected[2] = discovery_text_character(&choice);
-    discovery_text_key(&choice, step);
-    selected[0] = discovery_text_character(&choice);
-    choice = screen->editor;
-    step.key = KEY_VOLUME_UP;
-    discovery_text_key(&choice, step);
-    selected[8] = discovery_text_character(&choice);
-    discovery_text_key(&choice, step);
-    selected[10] = discovery_text_character(&choice);
-    area.y += area.height;
-    draw_line(canvas, theme, area, selected, false);
-    const FooterHint hints[] = {{FOOTER_KEY_PLAY, STR_HINT_ADD},
-                                {FOOTER_KEY_MENU, STR_HINT_ERASE},
-                                {FOOTER_KEY_HOLD_PLAY, screen->edit_kind == EDIT_QUERY
-                                                           ? STR_HINT_SHOW_RESULTS
-                                                           : STR_HINT_SAVE}};
-    FooterHints footer = {
-        .items = hints, .count = sizeof hints / sizeof *hints, .align = FOOTER_ALIGN_START};
-    Rect footer_area = footer_hints_area(theme, theme_content_area(theme), footer);
-    if (search && !empty) {
-        area.y += area.height;
-        area.height = font_line_height(theme->fonts.small);
-        const LibraryView *view = &work.preview.view;
-        bool shown = view->state != LIBRARY_VIEW_IDLE && view->state != LIBRARY_VIEW_CANCELLED;
-        if (area.y + area.height <= footer_area.y &&
-            (!shown || area.y + 2 * area.height <= footer_area.y)) {
-            draw_line(canvas, theme, area, hint, true);
-            area.y += area.height;
-        }
-        if (shown && area.y + area.height <= footer_area.y) {
-            const char *preview =
-                view->count ? work.preview.title
-                            : i18n_text(view->state == LIBRARY_VIEW_SCANNING ? STR_SEARCHING_MUSIC
-                                        : view->state == LIBRARY_VIEW_READY  ? STR_NO_MATCHES
-                                                                             : STR_SEARCH_FAILED);
-            draw_line(canvas, theme, area, preview, true);
-        }
-    }
-    footer_hints_draw(canvas, theme, footer_area, footer);
-}
-
 static const char *state_message(void)
 {
     if (work.view.state == LIBRARY_VIEW_CANCELLED) {
@@ -1426,43 +1355,6 @@ static const char *state_message(void)
         return i18n_text(STR_SEARCHING_MUSIC);
     }
     return i18n_text(work.view.state == LIBRARY_VIEW_READY ? STR_NO_MATCHES : STR_SEARCH_FAILED);
-}
-
-static bool filtered(const DiscoveryScreen *screen)
-{
-    return screen->query.artist != LIBRARY_NONE || screen->query.album != LIBRARY_NONE ||
-           screen->query.genre != LIBRARY_NONE || screen->query.year_min != 0 ||
-           screen->query.year_max != 0 || screen->query.duration_min_ms != 0 ||
-           screen->query.duration_max_ms != 0 || screen->required_tags != 0;
-}
-
-static void draw_summary(const DiscoveryScreen *screen, Canvas *canvas, Rect area)
-{
-    const Theme *theme = screen->config.theme;
-    char text[128];
-    StringBuilder builder = string_builder_make(text, sizeof text);
-    if (work.view.state == LIBRARY_VIEW_READY) {
-        string_builder_append_unsigned(&builder, work.view.count);
-    } else {
-        string_builder_append_unsigned(&builder, work.view.scanned);
-        string_builder_append_char(&builder, '/');
-        string_builder_append_unsigned(&builder, work.view.total);
-    }
-    string_builder_append_char(&builder, ' ');
-    const char *scope =
-        screen->config.scope_title != NULL ? screen->config.scope_title : i18n_text(STR_ALL_SONGS);
-    string_builder_append(&builder, screen->query.text[0] != 0 ? screen->query.text : scope);
-    area.x += theme->metrics.padding;
-    area.width -= 2 * theme->metrics.padding;
-    area.height = SUMMARY_HEIGHT;
-    if (filtered(screen)) {
-        const char *active = i18n_text(STR_FILTER_ACTIVE);
-        int width = text_width(theme->fonts.small, active);
-        Rect badge = {area.x + area.width - width, area.y, width, area.height};
-        draw_line(canvas, theme, badge, active, true);
-        area.width -= width + theme->metrics.padding;
-    }
-    draw_line(canvas, theme, area, text, true);
 }
 
 static void draw_working(const DiscoveryScreen *screen, Canvas *canvas, Rect area, const char *text)
@@ -1481,7 +1373,8 @@ static void draw(void *context, Canvas *canvas)
     canvas_fill_rect(canvas, area, theme->colors.background);
     header_draw(canvas, theme, screen->screen.title);
     if (screen->mode == DISCOVERY_EDITOR) {
-        draw_editor(screen, canvas, area);
+        discovery_draw_editor(screen, canvas, editing_query(screen) ? &work.preview.view : NULL,
+                              work.preview.title);
         return;
     }
     if (screen->request != DISCOVERY_REQUEST_NONE || work.tag_change) {
@@ -1494,7 +1387,7 @@ static void draw(void *context, Canvas *canvas)
         return;
     }
     if (screen->mode == DISCOVERY_RESULTS) {
-        draw_summary(screen, canvas, area);
+        discovery_draw_summary(screen, canvas, area, &work.view);
         if (busy_view() || work.view.state != LIBRARY_VIEW_READY || work.view.count == 0) {
             draw_working(screen, canvas, list_area(screen), state_message());
         } else {
