@@ -192,7 +192,7 @@
             "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
-            "summary": "Build from source now. Downloads appear here when published."
+            "summary": "Preview downloads will appear here once this model has passed hardware checks."
           }
         },
         "echo-mini-512": {
@@ -226,7 +226,7 @@
             "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
-            "summary": "Build from source now. Downloads appear here when published."
+            "summary": "Preview downloads will appear here once this model has passed hardware checks."
           }
         },
         "echo-mini-8gb": {
@@ -241,6 +241,7 @@
           "stockReturnRoute": "recovery.html#echo-mini-8gb",
           "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
           "primaryAsset": "GNRM8GB.IMG",
+          "hardwareDownloads": false,
           "stockInstallFile": null,
           "stockInstallVerified": false,
           "checksumFile": "SHA256SUMS",
@@ -256,8 +257,8 @@
           "upcoming": {
             "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
-            "label": "Early Preview",
-            "summary": "Build from source now. Downloads appear here when published."
+            "label": "Emulator only",
+            "summary": "Emulator only. Keep the original firmware on your 8 GB player."
           }
         },
         "fosi-neo": {
@@ -289,7 +290,7 @@
             "targetVersion": "1.1.0-alpha",
             "channel": "alpha",
             "label": "Early Preview",
-            "summary": "Build from source now. Downloads appear here when published."
+            "summary": "Preview downloads will appear here once this model has passed hardware checks."
           }
         }
       }
@@ -508,6 +509,10 @@
       return lower === configured || lower === 'sha256sums' || lower === 'sha256sums.txt';
     }
 
+    function verifiedStockFile(target) {
+      return target?.hardwareDownloads !== false && target?.stockInstallVerified === true ? target.stockInstallFile : null;
+    }
+
     function buildConfigTrackRecords(targetConfig, entry) {
       if (!entry || !entry.tag) return { update: null, firstInstall: null };
       const parsed = parseVersionTag(entry.tag);
@@ -547,7 +552,9 @@
             : null));
       const stockChecksumShared = isSharedChecksumFile(stockChecksumName, targetConfig);
 
-      const update = assetName
+      // Pins and GitHub releases must both match the board's enabled image types.
+      const { assetPatterns, stockAssetPatterns } = getTargetMatchers(targetConfig);
+      const update = assetName && assetPatterns.some(re => re.test(assetName))
         ? {
           ...common,
           assetName,
@@ -558,7 +565,7 @@
         }
         : null;
 
-      const firstInstall = stockInstallAssetName
+      const firstInstall = stockInstallAssetName && stockAssetPatterns.some(re => re.test(stockInstallAssetName))
         ? {
           ...common,
           assetName: stockInstallAssetName,
@@ -587,8 +594,8 @@
             ? (targetConfig.assetPatterns || [])
             : []);
         cached = {
-          assetPatterns,
-          stockAssetPatterns: stockPatternsRaw.map((p) => new RegExp(p, 'i')),
+          assetPatterns: targetConfig.hardwareDownloads === false ? [] : assetPatterns,
+          stockAssetPatterns: verifiedStockFile(targetConfig) ? stockPatternsRaw.map((p) => new RegExp(p, 'i')) : [],
           sharedChecksumNames: new Set([checksumLower, 'sha256sums', 'sha256sums.txt']),
         };
         compiledTargetMatchers.set(targetConfig, cached);
@@ -603,7 +610,9 @@
         if (typeof asset === 'string') {
           out.push({ name: asset, lower: asset.toLowerCase(), url: null, size: null });
         } else if (asset && typeof asset.name === 'string') {
-          const url = isTrustedReleaseUrl(asset.browser_download_url) ? asset.browser_download_url : null;
+          const url = isTrustedReleaseUrl(asset.browser_download_url)
+            && asset.browser_download_url.endsWith('/' + encodeURIComponent(asset.name))
+            ? asset.browser_download_url : null;
           out.push({ name: asset.name, lower: asset.name.toLowerCase(), url, size: typeof asset.size === 'number' ? asset.size : null });
         }
       }
@@ -854,7 +863,7 @@
       return {
         targetId,
         playerId: targetConfig.player,
-        status: (updateTrack.primary || firstInstallTrack.primary) ? 'available' : 'upcoming',
+        status: targetConfig.hardwareDownloads === false ? 'offline' : primary ? 'available' : 'upcoming',
         stable,
         prerelease,
         primary,
@@ -862,7 +871,7 @@
         latest,
         update: updateTrack,
         firstInstall: firstInstallTrack,
-        upcoming: targetConfig.upcoming && (!primary
+        upcoming: targetConfig.hardwareDownloads !== false && targetConfig.upcoming && (!primary
           || compareSemver(`v${targetConfig.upcoming.targetVersion}`, latest.tag) > 0)
           ? targetConfig.upcoming : null,
       };
@@ -908,6 +917,11 @@
       return `${release.tag} ${releaseChannelLabel(release.channel)}`;
     }
 
+    function unavailableLabel(info) {
+      if (info.status === 'offline') return TARGET_MAP.get(info.targetId)?.upcoming?.label || 'Emulator only';
+      return info.upcoming?.label || 'Source build';
+    }
+
     function renderReleaseBadgeRow(container, info) {
       if (!info || typeof document.createElement !== 'function') return;
       clearChildren(container);
@@ -932,7 +946,7 @@
           }, info.upcoming.label));
         }
       } else {
-        const label = info.upcoming?.label || 'Source build';
+        const label = unavailableLabel(info);
         container.append(
           createEl('span', {
             class: 'release-badge release-badge--upcoming',
@@ -1066,7 +1080,7 @@
           box.append(
             head,
             createEl('p', {}, upcoming.summary),
-            createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build from source →'),
+            createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build guide →'),
           );
         }
         return;
@@ -1108,6 +1122,9 @@
           ? `Preview build: ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
           : `Preview build: ${updatePreview.assetName}.`;
       }
+      if (updatePreview && !verifiedStockFile(targetConfig)) {
+        copyText += ' Only for players already running Gnarlyr.';
+      }
       const copy = createEl('p', {}, copyText);
       const actions = createEl('div', { class: 'download-actions' });
       appendTrackActionLinks(actions, updatePreview, firstPreview);
@@ -1131,9 +1148,15 @@
       const targetConfig = TARGET_MAP.get(targetId);
       if (!targetConfig) return;
 
+      if (info.status === 'offline') {
+        clearChildren(box);
+        box.hidden = true;
+        return;
+      }
+
       // Mode "hydrate" updates an existing static ECHO download card atomically so link,
       // button label, checksum link, and install copy never disagree.
-      if (box.dataset.releaseMode === 'hydrate') {
+      if (box.dataset.releaseMode === 'hydrate' && verifiedStockFile(targetConfig)) {
         const updateRec = info.update?.primary || null;
         const firstRec = info.firstInstall?.primary || null;
         const anchor = updateRec || firstRec || info.primary;
@@ -1400,6 +1423,9 @@
           if (firstRec.checksumUrl) {
             intro += ` Verify ${firstRec.assetName} against ${firstRec.checksumName} before copying.`;
           }
+        } else if (updateRec && !firstRec && !verifiedStockFile(targetConfig)) {
+          intro = `${updateRec.assetName} only updates a ${targetConfig.shortName} already running Gnarlyr. Keep the original firmware on a stock player.`;
+          if (updateRec.checksumUrl) intro += ` Verify the update against ${updateRec.checksumName} before copying.`;
         } else if (updateRec && !firstRec && targetConfig.stockInstallFile && targetConfig.stockInstallFile.toLowerCase() !== updateRec.assetName.toLowerCase()) {
           intro = `${updateRec.assetName} updates a player already running Gnarlyr. For a first install, use a release with ${targetConfig.stockInstallFile}.`;
           if (updateRec.checksumUrl) {
@@ -1440,12 +1466,12 @@
         const copy = createEl(
           'p',
           {},
-          upcoming?.summary || 'Build from source now. Downloads appear here when published.',
+          upcoming?.summary || 'Preview downloads will appear here once this model has passed hardware checks.',
         );
         const meta = createEl('div', { class: 'download-meta' });
         meta.append(
           createEl('a', { class: 'text-link', href: releasesBaseUrl() }, 'Check GitHub Releases ↗'),
-          createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build from source →'),
+          createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build guide →'),
         );
         box.append(head, copy, meta);
       }
@@ -1477,7 +1503,7 @@
       const targetConfig = TARGET_MAP.get(targetId);
       const updateRec = info?.update?.primary || info?.primary || null;
       const firstRec = info?.firstInstall?.primary || null;
-      const expectedStockFile = targetConfig?.stockInstallFile;
+      const expectedStockFile = verifiedStockFile(targetConfig);
       const sameTrackRelease = Boolean(
         updateRec && firstRec && updateRec.tag === firstRec.tag &&
           updateRec.assetName && firstRec.assetName &&
@@ -1674,7 +1700,7 @@
         if (!info) continue;
         const nextText = info.primary
           ? formatReleaseLabel(info.primary)
-          : (info.upcoming?.label || 'Source build');
+          : unavailableLabel(info);
         const nextChannel = info.primary ? info.primary.channel : 'upcoming';
         if (el.textContent !== nextText) el.textContent = nextText;
         if (el.dataset.releaseChannel !== nextChannel) el.dataset.releaseChannel = nextChannel;
@@ -1706,8 +1732,11 @@
         if (!changedTargets.has(targetId)) continue;
         const info = resolvedReleases[targetId];
         const targetConfig = TARGET_MAP.get(targetId);
-        const assetName = info?.firstInstall?.primary?.assetName || targetConfig?.stockInstallFile;
-        if (!assetName) continue;
+        const assetName = info?.firstInstall?.primary?.assetName || verifiedStockFile(targetConfig);
+        if (!assetName) {
+          el.hidden = true;
+          continue;
+        }
         const nextText = `${el.dataset.assetPrefix || ''}${assetName}`;
         if (el.textContent !== nextText) el.textContent = nextText;
       }
@@ -1715,6 +1744,10 @@
       for (const el of releaseFirstInstallStepTitleSlots) {
         const targetId = normalizeTarget(el.dataset.releaseFirstInstallStepTitle) || el.dataset.releaseFirstInstallStepTitle;
         if (!changedTargets.has(targetId)) continue;
+        if (!verifiedStockFile(TARGET_MAP.get(targetId))) {
+          el.hidden = true;
+          continue;
+        }
         const stockRec = resolvedReleases[targetId]?.firstInstall?.primary || null;
         const nextText = stockRec && stockRec.checksumName ? 'Back up and verify.' : 'Back up.';
         if (el.textContent !== nextText) el.textContent = nextText;
@@ -1729,6 +1762,10 @@
       for (const el of releaseUpdateAssetSlots) {
         const targetId = normalizeTarget(el.dataset.releaseUpdateAsset) || el.dataset.releaseUpdateAsset;
         if (!changedTargets.has(targetId)) continue;
+        if (resolvedReleases[targetId]?.status === 'offline') {
+          el.hidden = true;
+          continue;
+        }
         const info = resolvedReleases[targetId];
         const targetConfig = TARGET_MAP.get(targetId);
         const assetName = info?.update?.primary?.assetName || targetConfig?.primaryAsset;
@@ -1740,6 +1777,10 @@
       for (const el of releaseUpdateStepTitleSlots) {
         const targetId = normalizeTarget(el.dataset.releaseUpdateStepTitle) || el.dataset.releaseUpdateStepTitle;
         if (!changedTargets.has(targetId)) continue;
+        if (resolvedReleases[targetId]?.status === 'offline') {
+          el.hidden = true;
+          continue;
+        }
         const updateRec = resolvedReleases[targetId]?.update?.primary || null;
         const nextText = updateRec && updateRec.checksumName ? 'Copy and check.' : 'Copy.';
         if (el.textContent !== nextText) el.textContent = nextText;
@@ -1768,6 +1809,10 @@
       for (const el of releaseVerifyCommandSlots) {
         const targetId = normalizeTarget(el.dataset.releaseVerifyCommand) || el.dataset.releaseVerifyCommand;
         if (!changedTargets.has(targetId)) continue;
+        if (resolvedReleases[targetId]?.status === 'offline') {
+          el.hidden = true;
+          continue;
+        }
         const info = resolvedReleases[targetId];
         const targetConfig = TARGET_MAP.get(targetId);
         const assetName = info?.update?.primary?.assetName || targetConfig?.primaryAsset;
@@ -1846,8 +1891,8 @@
         for (const targetId of VALID_TARGETS) {
           const targetConfig = TARGET_MAP.get(targetId);
           const info = current[targetId];
-          if (!targetConfig || !info) continue;
-          if (targetConfig.stockInstallFile && !info.firstInstall?.primary) return true;
+          if (!targetConfig || !info || info.status === 'offline') continue;
+          if (verifiedStockFile(targetConfig) && !info.firstInstall?.primary) return true;
           if (targetConfig.primaryAsset && !info.update?.primary) return true;
         }
         return false;
@@ -1858,8 +1903,8 @@
         for (const targetId of VALID_TARGETS) {
           const targetConfig = TARGET_MAP.get(targetId);
           const info = current[targetId];
-          if (!targetConfig || !info) continue;
-          const needsFirstInstall = Boolean(targetConfig.stockInstallFile && !info.firstInstall?.primary);
+          if (!targetConfig || !info || info.status === 'offline') continue;
+          const needsFirstInstall = Boolean(verifiedStockFile(targetConfig) && !info.firstInstall?.primary);
           const needsUpdate = Boolean(targetConfig.primaryAsset && !info.update?.primary);
           if (!needsFirstInstall && !needsUpdate) continue;
           for (const entry of [targetConfig.releases?.stable, targetConfig.releases?.prerelease]) {
@@ -2012,7 +2057,8 @@
 
     function updateFunnelBadge() {
       if (funnelBadge) {
-        const label = summarizePlayerRelease(activePlayer);
+        const selected = resolvedReleases?.[activeTarget];
+        const label = selected?.status === 'offline' ? unavailableLabel(selected) : summarizePlayerRelease(activePlayer);
         if (funnelBadge.textContent !== label) funnelBadge.textContent = label;
       }
       for (const [playerId, metaEl] of funnelOptionMetas.entries()) {

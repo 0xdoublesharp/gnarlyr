@@ -59,17 +59,17 @@
 </ol></nav><div>
 <section class="doc-section" id="build" aria-labelledby="build-title">
 <h2 id="build-title">Build for any player</h2>
-<p class="intro">Clone the <a href="https://github.com/0xdoublesharp/gnarlyr">Gnarlyr repository</a>, pick your player’s preset, and build on macOS from the top of the checkout. You need Python 3.14, CMake, and the Arm GNU toolchain’s <code>bin</code> folder on your <code>PATH</code> (<a href="https://github.com/0xdoublesharp/gnarlyr#building-the-firmware">toolchain download</a>). ECHO MINI 8 GB and DAP Neo presets need a checkout that includes those board profiles.</p>
+<p class="intro">Use the source archive from a <a href="https://github.com/0xdoublesharp/gnarlyr/releases">Gnarlyr release</a> that lists your exact model. The 1.0 series supports the full-size ECHO. MINI and Neo presets require the 1.1 source. Build on macOS from the top of the source folder. You need Python 3.14, CMake, and the Arm GNU toolchain’s <code>bin</code> folder on your <code>PATH</code> (<a href="https://github.com/0xdoublesharp/gnarlyr#building-the-firmware">toolchain download</a>). ECHO MINI 8 GB and DAP Neo presets need a checkout that includes those board profiles.</p>
 <table class="data-table">
-<caption>Board presets · update images land in <code>firmware/build/&lt;preset&gt;/</code>; first-install files ship with releases</caption>
+<caption>Board presets · update images land in <code>firmware/build/&lt;preset&gt;/</code>; first-install files depend on the model</caption>
 <thead><tr><th scope="col">Player</th><th scope="col">Build preset</th><th scope="col">Update image</th><th scope="col">First-install file</th><th scope="col">Emulator preset</th></tr></thead>
 <tbody>
 <tr><th scope="row">Snowsky ECHO</th><td><code>release</code></td><td><code>GNARLYR.IMG</code></td><td><code>ECHOECHO.img</code></td><td><code>dev</code></td></tr>
 <tr id="echo-mini-512"><th scope="row">ECHO MINI 512 MB</th><td><code>mini-512-device</code></td><td><code>GNRM512.IMG</code></td><td><code>MINIV898.IMG</code></td><td><code>mini-512-dev</code></td></tr>
 </tbody>
 <tbody id="preview-targets">
-<tr><th scope="row">ECHO MINI 8 GB</th><td><code>mini-8gb-device</code></td><td><code>GNRM8GB.IMG</code></td><td><a href="install.html#echo-mini-8gb">See install guide</a></td><td><code>mini-512-dev</code></td></tr>
-<tr><th scope="row">Fosi Audio DAP Neo</th><td><code>fosi-neo-device</code></td><td><code>GNRNEO.IMG</code></td><td><code>DP3_V898.IMG</code></td><td><code>fosi-neo-dev</code></td></tr>
+<tr><th scope="row">ECHO MINI 8 GB</th><td><code>mini-8gb-device</code></td><td><code>GNRM8GB.IMG</code></td><td><a href="install.html#echo-mini-8gb">Emulator only</a></td><td><code>mini-512-dev</code></td></tr>
+<tr><th scope="row">Fosi Audio DAP Neo</th><td><code>fosi-neo-device</code></td><td><code>GNRNEO.IMG</code></td><td>Unavailable</td><td><code>fosi-neo-dev</code></td></tr>
 </tbody>
 </table>
 <div class="command" role="group" aria-labelledby="build-commands-title"><div class="command-header">

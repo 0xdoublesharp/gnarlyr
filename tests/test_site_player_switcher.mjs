@@ -598,7 +598,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.match(echoBadges.collectText(), /v1\.0\.1 Stable/);
   assert.match(echoBadges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
 
-  // ECHO MINI 512 MB, ECHO MINI 8 GB, and Fosi DAP Neo independently resolve v1.1.0-alpha.1 as primary!
+  // Eligibility is per board, even when one release contains every image.
   const mini512Rel = window[releasesApiName].get('echo-mini-512');
   assert.equal(mini512Rel.primary.tag, 'v1.1.0-alpha.1');
   assert.equal(mini512Rel.primary.channel, 'alpha');
@@ -609,9 +609,10 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.ok(mini512Box.collectText().includes(`First install (${mini512StockImage})`));
 
   const mini8gbRel = window[releasesApiName].get('echo-mini-8gb');
-  assert.equal(mini8gbRel.primary.tag, 'v1.1.0-alpha.1');
-  assert.equal(mini8gbRel.primary.assetName, mini8gbImage);
-  assert.ok(mini8gbBox.collectText().includes(`Download ${mini8gbImage}`));
+  assert.equal(mini8gbRel.primary, null);
+  assert.equal(mini8gbRel.preview, null);
+  assert.equal(mini8gbBox.hidden, true);
+  assert.equal(mini8gbBox.querySelector('a'), null);
   assert.equal(mini8gbStockNotice.hidden, true);
   assert.doesNotMatch(mini8gbStockNotice.collectText(), /ECHOECHO\.img/);
 
@@ -619,12 +620,79 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(neoRel.primary.tag, 'v1.1.0-alpha.1');
   assert.equal(neoRel.primary.channel, 'alpha');
   assert.equal(neoRel.primary.assetName, neoImage);
-  assert.equal(neoRel.primary.stockInstallAssetName, neoStockImage);
+  assert.equal(neoRel.primary.stockInstallAssetName, null);
+  assert.equal(neoRel.firstInstall.primary, null);
   assert.equal(neoRel.primary.checksumUrl, `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS`);
   assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1 Preview/);
-  assert.ok(neoBox.collectText().includes(`First install (${neoStockImage})`));
+  assert.ok(!neoBox.collectText().includes(neoStockImage));
+  assert.match(neoBox.collectText(), /only updates a DAP Neo already running/);
   assert.ok(neoBox.collectText().includes(`Download ${neoImage}`));
   assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1 Preview');
+});
+
+test('pinned releases and cached assets cannot offer an emulator image or unverified stock alias', () => {
+  const config = runInNewContext(`${configSource}; ${configGlobalName};`, {});
+  const tag = 'v1.1.0-alpha.1';
+  config.targets['echo-mini-8gb'].releases.stable = { tag: 'v1.1.0', assetName: mini8gbImage };
+  config.targets['fosi-neo'].releases.stable = { tag: 'v1.1.0', assetName: neoStockImage };
+  config.targets['fosi-neo'].releases.prerelease = { tag, assetName: neoImage, stockInstallAssetName: neoStockImage };
+  const releases = [{
+    tag_name: tag, prerelease: true,
+    assets: [
+      mini8gbImage,
+      { name: neoImage, browser_download_url: `${repoReleases}/download/${tag}/${neoStockImage}` },
+      neoStockImage,
+    ],
+  }];
+  const session = new Map([[`${brand}.githubReleases.v1`, JSON.stringify({ ts: Date.now(), releases })]]);
+  for (const options of [{ customConfig: config }, { loadConfig: false, session }]) {
+    const box = new FakeElement('article', { 'data-player-release-box': 'echo-mini-8gb' });
+    box.append(new FakeElement('a', { href: mini8gbImage }));
+    const preview = new FakeElement('article', { 'data-player-preview-box': 'echo-mini-8gb' });
+    const pill = new FakeElement('span', { 'data-player-release-pill': 'echo-mini-8gb' });
+    const neo = new FakeElement('article', { 'data-player-release-box': 'fosi-neo' });
+    const stock = new FakeElement('p', { 'data-release-stock-notice': 'fosi-neo' });
+    const { window } = bootSite({
+      ...options,
+      href: `${siteOrigin}/install.html#echo-mini-8gb`,
+      buildDom(body) { body.append(box, preview, pill, neo, stock); },
+    });
+    const api = window[releasesApiName];
+    assert.equal(api.matchTargetAssets('echo-mini-8gb', [mini8gbImage]), null);
+    assert.equal(api.matchTargetAssets('fosi-neo', [neoStockImage]), null);
+    assert.equal(api.get('echo-mini-8gb').primary, null);
+    assert.equal(api.get('echo-mini-8gb').upcoming, null);
+    assert.equal(box.hidden, true);
+    assert.equal(box.querySelector('a'), null);
+    assert.equal(preview.hidden, true);
+    assert.equal(pill.textContent, 'Emulator only');
+    assert.equal(api.get('fosi-neo').primary.assetName, neoImage);
+    assert.equal(api.get('fosi-neo').firstInstall.primary, null);
+    assert.equal(stock.hidden, true);
+    assert.ok(!neo.collectText().includes(neoStockImage));
+    assert.equal(api.get('fosi-neo').primary.downloadUrl, `${repoReleases}/download/${tag}/${neoImage}`);
+    assert.ok(!neo.querySelectorAll('a').some(a => a.getAttribute('href').includes(neoStockImage)));
+  }
+});
+
+test('release discovery stops after finding every enabled image', async () => {
+  const config = runInNewContext(`${configSource}; ${configGlobalName};`, {});
+  config.githubApiReleasesUrl = config.githubApiReleasesUrl.replace('per_page=100', 'per_page=1');
+  config.targets['echo-mini-8gb'].releases.stable = { tag: 'v1.1.0', assetName: mini8gbImage };
+  config.targets['fosi-neo'].releases.stable = { tag: 'v1.1.0', assetName: null, stockInstallAssetName: neoStockImage };
+  const { window } = bootSite({ customConfig: config, buildDom() {} });
+  const calls = [];
+  await window[releasesApiName].refresh({
+    force: true,
+    fetch: async url => {
+      calls.push(url);
+      return { ok: true, json: async () => [{
+        tag_name: 'v1.1.1',
+        assets: ['ECHOECHO.img', mini512Image, mini512StockImage, neoImage].map(name => ({ name })),
+      }] };
+    },
+  });
+  assert.deepEqual(calls, [config.githubApiReleasesUrl]);
 });
 
 test('untrusted external download URLs from GitHub API responses are rejected and replaced with canonical GitHub URLs', async () => {
@@ -1270,6 +1338,14 @@ test('family-only ?player=echo-mini preserves saved echo-mini-8gb while explicit
   assert.equal(emptyStorage.get(targetStorageKey), 'echo-mini-512');
 });
 
+// Exercise split releases and URL validation independently of current hardware availability.
+function verifiedHardwareFixture() {
+  const config = runInNewContext(`${configSource}; ${configGlobalName};`, {});
+  config.targets['echo-mini-8gb'].hardwareDownloads = true;
+  config.targets['fosi-neo'].stockInstallVerified = true;
+  return config;
+}
+
 test('install guide checksum steps and verify block track per-asset .sha256, SHA256SUMS, or absent checksums across ECHO, Mini, and Neo', async () => {
   let echoBox;
   let echoChecksumLink;
@@ -1287,6 +1363,7 @@ test('install guide checksum steps and verify block track per-asset .sha256, SHA
   let neoUpdateChecksum;
 
   const { window } = bootSite({
+    customConfig: verifiedHardwareFixture(),
     href: `${siteOrigin}/install.html`,
     buildDom(body) {
       echoBox = new FakeElement('article', { 'data-player-release-box': 'echo', 'data-release-mode': 'hydrate' });
@@ -1450,6 +1527,7 @@ test('stock-only release does not displace an older usable firmware update (and 
   let neoUpdateChecksum;
 
   const { window } = bootSite({
+    customConfig: verifiedHardwareFixture(),
     href: `${siteOrigin}/install.html`,
     buildDom(body) {
       mini512Box = new FakeElement('article', { 'data-player-release-box': 'echo-mini-512' });
@@ -1801,7 +1879,7 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   });
   assert.ok(urlsA.some((u) => u.includes('page=2')), urlsA);
   assert.equal(winA[releasesApiName].get('fosi-neo').update.primary.tag, 'v1.1.0-alpha.1');
-  assert.equal(winA[releasesApiName].get('fosi-neo').firstInstall.primary.assetName, neoStockImage);
+  assert.equal(winA[releasesApiName].get('fosi-neo').firstInstall.primary, null);
 
   // Case B: Successful feed with ONLY Neo still triggers pinned ECHO tag check (manifest doesn't suppress it),
   // and if GitHub returns the pinned ECHO tag with only SHA256SUMS, removed ECHOECHO.img is NOT resurrected.
@@ -1949,7 +2027,7 @@ test('header dropdown selection returns focus to the trigger on the same page', 
   assert.deepEqual(navigations, []);
 });
 
-test('the first 1.1.0 alpha release replaces upcoming placeholders in all four targets', async () => {
+test('the first 1.1.0 alpha release replaces upcoming placeholders without offering an emulator build', async () => {
   const { document, window } = bootSite({
     href: `${siteOrigin}/firmware.html`,
     buildDom(body) {
@@ -2086,6 +2164,7 @@ test('the changelog keeps the beta link, filtered entries, and product query in 
 
 test('isTrustedReleaseUrl rejects path traversal, encoded traversal, backslashes, and credentials', async () => {
   const { window } = bootSite({
+    customConfig: verifiedHardwareFixture(),
     href: `${siteOrigin}/install.html`,
     buildDom() {},
   });

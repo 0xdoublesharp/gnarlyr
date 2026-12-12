@@ -838,9 +838,9 @@
       "translation": "<strong>Last.fm向けのオフラインScrobble →</strong><span>Recapから.scrobbler.logを書き出し、パソコンから送信できます。時計を設定した状態で記録した再生履歴にはUTCのタイムスタンプが付きます。</span>"
     },
     "home.m150": {
-      "source": "<strong>Return to stock firmware →</strong><span>Copy the stock firmware file to internal storage and eject the player’s drives.</span>",
-      "source_sha256": "6cef03146aa2d93f48c2da56db71df50af35be1f42aa8252baa4d50eb97f5491",
-      "translation": "<strong>FiiOの純正ファームウェアに戻す →</strong><span>必要なのはECHOV300.IMGまたはECHOV200.IMGの1ファイルです。内蔵ストレージにコピーし、プレーヤーのドライブを取り出します。</span>"
+      "source": "<strong>Return to stock firmware →</strong><span>Check recovery options for your model and storage size before installing.</span>",
+      "source_sha256": "4edcc91049d0c04180d205a517fbb69dd1a1a8f6effdf5d1f127e4602ed19719",
+      "translation": "<strong>純正ファームウェアに戻す →</strong><span>インストール前に、お使いの機種とストレージ容量に合った復旧方法を確認してください。</span>"
     },
     "home.m151": {
       "source": "Brand kit",

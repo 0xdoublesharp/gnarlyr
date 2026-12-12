@@ -63,6 +63,9 @@ class PlayerRoutePublicationTests(unittest.TestCase):
                 else:
                     self.assertEqual(stable, original["targets"][key]["releases"]["stable"])
                 alpha = target["releases"]["prerelease"]
+                if key == "echo-mini-8gb":
+                    self.assertIsNone(alpha)
+                    continue
                 self.assertTrue(alpha["previewOnly"])
                 self.assertEqual(alpha["tag"], "v" + target["upcoming"]["targetVersion"])
                 self.assertEqual(alpha["assetName"], target["primaryAsset"])

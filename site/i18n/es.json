@@ -838,9 +838,9 @@
       "translation": "<strong>Scrobbling sin conexión para Last.fm →</strong><span>Exporta .scrobbler.log desde Recap y envía el archivo desde tu ordenador. Si el reloj estaba ajustado al escuchar, las reproducciones llevan marcas de tiempo en UTC.</span>"
     },
     "home.m150": {
-      "source": "<strong>Return to stock firmware →</strong><span>Copy the stock firmware file to internal storage and eject the player’s drives.</span>",
-      "source_sha256": "6cef03146aa2d93f48c2da56db71df50af35be1f42aa8252baa4d50eb97f5491",
-      "translation": "<strong>Volver al firmware de FiiO →</strong><span>Copia el archivo ECHOV300.IMG o ECHOV200.IMG en el almacenamiento interno y expulsa las unidades del reproductor. Solo necesitas ese archivo.</span>"
+      "source": "<strong>Return to stock firmware →</strong><span>Check recovery options for your model and storage size before installing.</span>",
+      "source_sha256": "4edcc91049d0c04180d205a517fbb69dd1a1a8f6effdf5d1f127e4602ed19719",
+      "translation": "<strong>Volver al firmware original →</strong><span>Antes de instalar, consulta las opciones de recuperación para tu modelo y capacidad de almacenamiento.</span>"
     },
     "home.m151": {
       "source": "Brand kit",

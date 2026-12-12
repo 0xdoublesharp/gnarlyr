@@ -76,10 +76,16 @@ class FosiDapNeoSiteTests(unittest.TestCase):
 
         targets = config["targets"]
         self.assertEqual(set(targets), {"echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"})
-        self.assertEqual({target["upcoming"]["summary"] for target in targets.values()},
-                         {"Build from source now. Downloads appear here when published."})
+        previews = [target["upcoming"] for key, target in targets.items() if key != "echo-mini-8gb"]
+        self.assertEqual({preview["summary"] for preview in previews},
+                         {"Preview downloads will appear here once this model has passed hardware checks."})
         self.assertEqual({target["upcoming"]["targetVersion"] for target in targets.values()}, {"1.1.0-alpha"})
-        self.assertEqual({target["upcoming"]["label"] for target in targets.values()}, {"Early Preview"})
+        self.assertEqual({preview["label"] for preview in previews}, {"Early Preview"})
+        offline = targets["echo-mini-8gb"]["upcoming"]
+        self.assertEqual(offline["label"], "Emulator only")
+        self.assertIn("Keep the original firmware", offline["summary"])
+        for key, section in (("echo-mini-512", "mini"), ("fosi-neo", "fosi_neo")):
+            self.assertEqual(targets[key]["stockInstallVerified"], self.identity[section]["stock_install_verified"])
         self.assertEqual({target_id: target["stockReturnRoute"] for target_id, target in targets.items()}, {
             "echo": "install.html#return-to-stock",
             "echo-mini-512": "recovery.html#echo-mini-512",
@@ -269,15 +275,27 @@ class FosiDapNeoSiteTests(unittest.TestCase):
             'data-release-verify-block="echo"',
             'data-release-update-checksum-file="echo"',
             'data-release-any-checksum="fosi-neo"',
-            'data-release-first-install-step-title="fosi-neo"',
-            'data-release-first-install-checksum="fosi-neo"',
-            'data-release-stock-asset="fosi-neo"',
             'data-release-update-asset="fosi-neo"',
             'data-release-update-checksum="fosi-neo"',
         ):
             self.assertIn(hook, install)
         neo_section = install.split('id="fosi-neo"', 1)[1]
         self.assertNotIn("SHA256SUMS", neo_section)
+
+    def test_unverified_models_never_get_static_install_steps(self):
+        install = self.pages["install.html"]
+        mini = install.split('id="echo-mini-8gb"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("Emulator only", mini)
+        self.assertNotIn(self.identity["mini_8gb"]["update_file"], mini)
+        self.assertIn('data-player-release-box="echo-mini-8gb" hidden', mini)
+        neo = install.split('id="fosi-neo-first-install"', 1)[1].split('id="fosi-neo-update"', 1)[0]
+        recovery = self.pages["recovery.html"].split('id="echo-mini-512-stock-return"', 1)
+        self.assertIn("can’t restore V5.0.0 directly", recovery[0])
+        self.assertIn("MINIV400.IMG", recovery[1])
+        self.assertNotIn("<ol", neo)
+        self.assertNotIn('data-release-stock-asset="fosi-neo"', install)
+        self.assertIn('href="install.html#echo-mini-8gb">ECHO MINI 8 GB', self.pages["hardware.html"])
+        self.assertIn('href="install.html#echo-mini-512">ECHO MINI 512 MB', self.pages["hardware.html"])
 
     def _extract_recovery_blocks(self):
         recovery = self.pages["recovery.html"]
@@ -751,6 +769,8 @@ class PlayerPathTests(unittest.TestCase):
         target = config["targets"]["echo-mini-8gb"]
         self.assertIsNone(target["stockInstallFile"])
         self.assertFalse(target["stockInstallVerified"])
+        self.assertFalse(target["hardwareDownloads"])
+        self.assertTrue(json.loads((ROOT / "firmware/identity.json").read_text())["mini_8gb"]["emulator_only"])
         self.assertEqual(target["stockAssetPatterns"], [])
 
     def test_comparison_has_neo_preset_option(self):

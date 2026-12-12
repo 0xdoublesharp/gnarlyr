@@ -511,6 +511,8 @@ def preview_alpha(files):
     config["githubApiReleasesUrl"] = ""
     _preview_echo_stable(files, config)
     for target in config["targets"].values():
+        if target.get("hardwareDownloads") is False:
+            continue
         upcoming = target.get("upcoming")
         if not upcoming or upcoming["channel"] != "alpha" or target["releases"].get("prerelease"):
             continue

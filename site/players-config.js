@@ -5,29 +5,10 @@
  * Keep the object assigned to globalThis.GNARLYR_PLAYERS_CONFIG strictly valid JSON
  * so tooling and tests can parse it directly without executing JavaScript.
  *
- * HOW TO CUT A PER-PLAYER RELEASE (e.g. v1.1.0-alpha.1)
- * -----------------------------------------------------
- * Option A (Automatic via GitHub Releases):
- *   Publish a GitHub Release or Prerelease tag (e.g. "v1.1.0-alpha.1") with the
- *   player image assets matching `targets[id].assetPatterns` (e.g. ECHOECHO.img or
- *   GNRECHO.IMG, GNRM512.IMG, GNRM8GB.IMG, GNRNEO.IMG / DP3_V898.IMG) plus SHA256SUMS.
- *   site.js automatically fetches GitHub Releases, matches each player's assets, and
- *   surfaces the channels independently. Publish v1.0.1 as Stable for ECHO,
- *   and v1.1.0-alpha.1 as a Prerelease for all four targets.
- *
- * Option B (Pinned in this config for instant offline/static fallback):
- *   Set `targets.<id>.releases.prerelease` (or `.stable`) to:
- *     {
- *       "tag": "v1.1.0-alpha.1",
- *       "channel": "alpha",
- *       "assetName": "GNRNEO.IMG",
- *       "stockInstallAssetName": "DP3_V898.IMG",
- *       "checksumName": "SHA256SUMS",
- *       "sha256": "<optional 64-hex digest>"
- *     }
- *   Each player target resolves independently: ECHO can stay on 1.0.x stable/beta
- *   while showing 1.1.0-alpha.1 as an opt-in preview, and ECHO MINI / Fosi Audio DAP Neo
- *   can publish 1.1.0-alpha.1 as their primary preview release even with no 1.0.x release.
+ * GitHub releases and pinned releases use the same per-target rules.
+ * hardwareDownloads: false keeps emulator images off the install page.
+ * Only verified stock filenames may appear as first-install downloads.
+ * Keep these flags in sync with firmware/identity.json.
  *
  * HOW TO ADD A 4TH PLAYER
  * -----------------------
@@ -198,7 +179,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
-        "summary": "Build from source now. Downloads appear here when published."
+        "summary": "Preview downloads will appear here once this model has passed hardware checks."
       }
     },
     "echo-mini-512": {
@@ -232,7 +213,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
-        "summary": "Build from source now. Downloads appear here when published."
+        "summary": "Preview downloads will appear here once this model has passed hardware checks."
       }
     },
     "echo-mini-8gb": {
@@ -247,6 +228,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "stockReturnRoute": "recovery.html#echo-mini-8gb",
       "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
       "primaryAsset": "GNRM8GB.IMG",
+      "hardwareDownloads": false,
       "stockInstallFile": null,
       "stockInstallVerified": false,
       "checksumFile": "SHA256SUMS",
@@ -262,8 +244,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
-        "label": "Early Preview",
-        "summary": "Build from source now. Downloads appear here when published."
+        "label": "Emulator only",
+        "summary": "Emulator only. Keep the original firmware on your 8 GB player."
       }
     },
     "fosi-neo": {
@@ -295,7 +277,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
-        "summary": "Build from source now. Downloads appear here when published."
+        "summary": "Preview downloads will appear here once this model has passed hardware checks."
       }
     }
   }
