@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
+from common import setting_titles
 from firmware_build import resolve
 
 CODE = re.compile(r"[A-Za-z0-9-]{1,5}")
@@ -225,7 +226,7 @@ class Snapshot:
         except ValueError as error:
             raise self.api.DebugError("language_build_unknown", str(error)) from error
         match = re.search(r"\bCHOICES\s*\[[^]]+\]\s*=\s*\{(.*?)\n\};", source, re.DOTALL)
-        names = re.findall(r"\{\s*(STR_[A-Z0-9_]+)\s*,", match.group(1)) if match else []
+        names = setting_titles(match.group(1)) if match else []
         known = {name for name, _ in self.catalogue}
         if not names or any(name not in known for name in names):
             raise self.api.DebugError("language_build_unknown", "the installed setting titles are unknown")

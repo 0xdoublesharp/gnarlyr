@@ -8,6 +8,7 @@ import re
 import struct
 from urllib.parse import parse_qs, urlsplit
 
+from common import setting_titles
 from site_locales import Document
 from site_screenshots import DEFAULT_CONFIG as SCREEN_CONFIG, load_config as screen_recipes
 
@@ -34,8 +35,7 @@ def firmware_settings(source_root):
             entries = re.search(rf"\b{table}\s*\[[^\]]*\]\s*=\s*\{{(.*?)\}};", source, re.S)
             if entries is None:
                 raise ValueError(f"Unable to find {table} in {name}")
-            labels = rf"\{{\s*({SETTING})\s*," if table in ("CHOICES", "ROWS") else SETTING
-            found = re.findall(labels, entries[1])
+            found = setting_titles(entries[1]) if table in ("CHOICES", "ROWS") else re.findall(SETTING, entries[1])
             if not found:
                 raise ValueError(f"No menu labels found in {name}:{table}")
             settings.update(found)

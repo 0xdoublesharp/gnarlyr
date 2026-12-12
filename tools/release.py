@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 
+from common import parse_players_config
 import firmware
 import release_package as package
 
@@ -53,11 +54,7 @@ def changelog(version, path):
 
 def players_config(site):
     name = f"{PROJECT.upper()}_PLAYERS_CONFIG"
-    source = (site / "players-config.js").read_text()
-    match = re.search(rf"\bglobalThis\.{name}\s*=\s*(\{{.*\}})\s*;\s*$", source, re.S)
-    if not match:
-        raise ValueError(f"players-config.js: expected globalThis.{name} to be a JSON object")
-    return json.loads(match[1])
+    return parse_players_config((site / "players-config.js").read_bytes(), name)
 
 
 def check_site(version, site, published):

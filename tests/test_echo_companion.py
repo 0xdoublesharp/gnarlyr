@@ -354,18 +354,18 @@ class CompanionSettings(VolumeCase):
         self.assert_no_write(host)
 
     def test_changed_option_metadata_is_refused_before_writes(self):
-        original = echo_language.Snapshot.show
-        def show(snapshot, path):
-            text = original(snapshot, path)
-            if path.endswith("settings_screens.c"):
-                return text.replace("{STR_SIZE_SMALL, STR_SIZE_MEDIUM,", "{STR_SIZE_LARGE, STR_SIZE_MEDIUM,")
-            return text
-        tool, host = self.tool()
-        with mock.patch.object(echo_language.Snapshot, "show", show):
-            with self.assertRaises(echo_debug.DebugError) as refused:
-                tool.settings_set("text_size", "large")
-        self.assertEqual(refused.exception.code, "settings_layout_unknown")
-        self.assert_no_write(host)
+        for filename, old, new in (
+                ("settings_screens.c", "{STR_SIZE_SMALL, STR_SIZE_MEDIUM,", "{STR_SIZE_LARGE, STR_SIZE_MEDIUM,"),
+                ("settings_actions.c", '"1", "2", "3"', '"2", "1", "3"')):
+            def show(snapshot, path):
+                text = working_tree_show(snapshot, path)
+                return text.replace(old, new) if path.endswith(filename) else text
+            tool, host = self.tool()
+            with self.subTest(filename=filename), mock.patch.object(echo_language.Snapshot, "show", show):
+                with self.assertRaises(echo_debug.DebugError) as refused:
+                    tool.settings_set("text_size", "large")
+                self.assertEqual(refused.exception.code, "settings_layout_unknown")
+                self.assert_no_write(host)
 
     def test_a_concurrent_preferences_change_is_detected_before_sending(self):
         original = echo_language.Manager.recheck

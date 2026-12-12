@@ -31,274 +31,7 @@
     const RELEASES_CACHE_KEY = 'gnarlyr.githubReleases.v1';
     const RELEASES_CACHE_TTL_MS = 10 * 60 * 1000;
 
-    const FALLBACK_PLAYERS_CONFIG = {
-      "schemaVersion": 1,
-      "repository": "0xdoublesharp/gnarlyr",
-      "releasesUrl": "https://github.com/0xdoublesharp/gnarlyr/releases",
-      "githubApiReleasesUrl": "https://api.github.com/repos/0xdoublesharp/gnarlyr/releases?per_page=100",
-      "defaultPlayer": "echo",
-      "players": [
-        {
-          "id": "echo",
-          "slug": "echo",
-          "name": "Snowsky ECHO",
-          "shortName": "ECHO",
-          "galleryName": "ECHO",
-          "subtitle": "Full-size player · 4 GB or 8 GB eMMC",
-          "aliases": ["echo", "gnrecho"],
-          "defaultTarget": "echo",
-          "targets": ["echo"],
-          "screen": {
-            "width": 480,
-            "height": 222,
-            "label": "480 × 222"
-          },
-          "dac": "Dual CS43198 · 3.5 mm SE & 4.4 mm balanced",
-          "controls": "Five front buttons, Power, and inline remotes",
-          "status": "supported",
-          "releaseTrack": "stable",
-          "routes": {
-            "install": "install.html#echo",
-            "docs": "docs.html?player=echo",
-            "hardware": "hardware.html?player=echo#specs",
-            "recovery": "recovery.html#echo",
-            "themes": "themes.html?player=echo#gallery"
-          },
-          "media": {
-            "hero": "assets/screens/now-playing-spectrum.png",
-            "width": 480,
-            "height": 222,
-            "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO"
-          },
-          "shop": {
-            "url": "https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20",
-            "label": "Shop ECHO on Amazon"
-          },
-          "stockReturnRoute": "install.html#return-to-stock"
-        },
-        {
-          "id": "echo-mini",
-          "slug": "echo-mini",
-          "name": "Snowsky ECHO MINI",
-          "shortName": "ECHO MINI",
-          "galleryName": "ECHO MINI",
-          "subtitle": "512 MB SD NAND & 8 GB eMMC models",
-          "aliases": ["echo-mini", "mini", "echo-mini-512", "echo-mini-8gb", "gnrm512", "gnrm8gb"],
-          "defaultTarget": "echo-mini-512",
-          "targets": ["echo-mini-512", "echo-mini-8gb"],
-          "screen": {
-            "width": 320,
-            "height": 170,
-            "label": "320 × 170"
-          },
-          "dac": "Dual CS43131 · 3.5 mm SE & 4.4 mm balanced",
-          "controls": "Five front buttons and Power",
-          "status": "preview-ready",
-          "releaseTrack": "alpha",
-          "routes": {
-            "install": "install.html#echo-mini-512",
-            "docs": "docs.html?player=echo-mini",
-            "hardware": "hardware.html?player=echo-mini#compatibility",
-            "recovery": "recovery.html#echo-mini-512",
-            "themes": "themes.html?player=echo-mini#gallery"
-          },
-          "media": {
-            "hero": "assets/screens/echo-mini/now-playing-spectrum.png",
-            "width": 320,
-            "height": 170,
-            "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO MINI"
-          },
-          "shop": {
-            "url": "https://www.amazon.com/dp/B0FCRML8L5?tag=gnarlyr-20",
-            "label": "Shop ECHO MINI on Amazon"
-          },
-          "stockReturnRoute": "install.html#echo-mini-512"
-        },
-        {
-          "id": "fosi-neo",
-          "slug": "fosi-dap-neo",
-          "name": "Fosi Audio DAP Neo",
-          "shortName": "DAP Neo",
-          "galleryName": "Fosi Audio DAP Neo",
-          "subtitle": "Front rotary wheel + side Vol+/− · 3.5 mm SE",
-          "aliases": ["fosi-neo", "fosi_neo", "neo", "dap-neo", "fosi-dap-neo", "gnrneo"],
-          "defaultTarget": "fosi-neo",
-          "targets": ["fosi-neo"],
-          "screen": {
-            "width": 320,
-            "height": 240,
-            "label": "320 × 240"
-          },
-          "dac": "Single CS43198 · 3.5 mm SE only",
-          "controls": "Front rotary wheel, center button, side volume and Power buttons, and inline remotes",
-          "status": "preview-ready",
-          "releaseTrack": "alpha",
-          "routes": {
-            "install": "install.html#fosi-neo",
-            "docs": "docs.html?player=fosi-neo",
-            "hardware": "hardware.html?player=fosi-neo#fosi-neo-hardware",
-            "recovery": "recovery.html#fosi-neo",
-            "themes": "themes.html?player=fosi-neo#gallery"
-          },
-          "media": {
-            "hero": "assets/screens/fosi-neo/now-playing-spectrum.png",
-            "width": 320,
-            "height": 240,
-            "alt": "Now Playing with the spectrum visualizer on Fosi Audio DAP Neo"
-          },
-          "shop": {
-            "url": "https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20",
-            "label": "Shop DAP Neo on Amazon"
-          },
-          "stockReturnRoute": "install.html#fosi-neo-return-to-stock"
-        }
-      ],
-      "targets": {
-        "echo": {
-          "id": "echo",
-          "player": "echo",
-          "name": "Snowsky ECHO",
-          "shortName": "ECHO",
-          "aliases": ["echo", "gnrecho"],
-          "storage": "4 GB or 8 GB eMMC",
-          "volumeLabel": "Gnarlyr",
-          "stockVolumeLabel": "ECHO",
-          "stockReturnRoute": "install.html#return-to-stock",
-          "updateFiles": ["ECHOECHO.img", "GNARLYR.IMG", "GNRECHO.IMG"],
-          "primaryAsset": "ECHOECHO.img",
-          "stockInstallFile": "ECHOECHO.img",
-          "stockInstallVerified": true,
-          "checksumFile": "SHA256SUMS",
-          "assetPatterns": [
-            "^ECHOECHO\\.img$",
-            "^GNRECHO\\.IMG$",
-            "^GNARLYR\\.IMG$"
-          ],
-          "stockAssetPatterns": [
-            "^ECHOECHO\\.img$"
-          ],
-          "releases": {
-            "stable": {
-              "tag": "v1.0.1",
-              "channel": "stable",
-              "assetName": "ECHOECHO.img",
-              "stockInstallAssetName": "ECHOECHO.img",
-              "checksumName": "SHA256SUMS",
-              "sha256": "8342b014d226cbf645ab94f6235c0f4a3d98273c2336eeefff4575f6d6df98f1"
-            },
-            "prerelease": null
-          },
-          "upcoming": {
-            "targetVersion": "1.1.0-alpha",
-            "channel": "alpha",
-            "label": "Early Preview",
-            "summary": "Preview downloads will appear here once this model has passed hardware checks."
-          }
-        },
-        "echo-mini-512": {
-          "id": "echo-mini-512",
-          "player": "echo-mini",
-          "name": "Snowsky ECHO MINI (512 MB)",
-          "shortName": "ECHO MINI 512 MB",
-          "aliases": ["echo-mini-512", "gnrm512", "miniv898"],
-          "storage": "512 MB SD NAND",
-          "volumeLabel": "GNR MINI512",
-          "stockVolumeLabel": "ECHO MINI",
-          "stockReturnRoute": "recovery.html#echo-mini-512",
-          "updateFiles": ["GNRM512.IMG", "GNRECHOMINI-512.IMG", "GNRECHOMINI.IMG"],
-          "primaryAsset": "GNRM512.IMG",
-          "stockInstallFile": "MINIV898.IMG",
-          "stockInstallVerified": true,
-          "checksumFile": "SHA256SUMS",
-          "assetPatterns": [
-            "^GNRM512\\.IMG$",
-            "^GNRECHOMINI[-_]?512\\.IMG$",
-            "^GNRECHOMINI\\.IMG$"
-          ],
-          "stockAssetPatterns": [
-            "^MINIV898\\.IMG$"
-          ],
-          "releases": {
-            "stable": null,
-            "prerelease": null
-          },
-          "upcoming": {
-            "targetVersion": "1.1.0-alpha",
-            "channel": "alpha",
-            "label": "Early Preview",
-            "summary": "Preview downloads will appear here once this model has passed hardware checks."
-          }
-        },
-        "echo-mini-8gb": {
-          "id": "echo-mini-8gb",
-          "player": "echo-mini",
-          "name": "Snowsky ECHO MINI (8 GB)",
-          "shortName": "ECHO MINI 8 GB",
-          "aliases": ["echo-mini-8gb", "gnrm8gb"],
-          "storage": "8 GB eMMC",
-          "volumeLabel": "GNR MINI8G",
-          "stockVolumeLabel": "ECHO MINI",
-          "stockReturnRoute": "recovery.html#echo-mini-8gb",
-          "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
-          "primaryAsset": "GNRM8GB.IMG",
-          "hardwareDownloads": false,
-          "stockInstallFile": null,
-          "stockInstallVerified": false,
-          "checksumFile": "SHA256SUMS",
-          "assetPatterns": [
-            "^GNRM8GB\\.IMG$",
-            "^GNRECHOMINI[-_]?8GB\\.IMG$"
-          ],
-          "stockAssetPatterns": [],
-          "releases": {
-            "stable": null,
-            "prerelease": null
-          },
-          "upcoming": {
-            "targetVersion": "1.1.0-alpha",
-            "channel": "alpha",
-            "label": "Emulator only",
-            "summary": "Emulator only. Keep the original firmware on your 8 GB player."
-          }
-        },
-        "fosi-neo": {
-          "id": "fosi-neo",
-          "player": "fosi-neo",
-          "name": "Fosi Audio DAP Neo",
-          "shortName": "DAP Neo",
-          "aliases": ["fosi-neo", "fosi_neo", "neo", "dap-neo", "fosi-dap-neo", "gnrneo", "dp3_v898"],
-          "storage": "Internal eMMC",
-          "volumeLabel": "GNR NEO",
-          "stockVolumeLabel": "DAP Sys",
-          "stockReturnRoute": "install.html#fosi-neo-return-to-stock",
-          "updateFiles": ["GNRNEO.IMG"],
-          "primaryAsset": "GNRNEO.IMG",
-          "stockInstallFile": "DP3_V898.IMG",
-          "stockInstallVerified": false,
-          "checksumFile": "SHA256SUMS",
-          "assetPatterns": [
-            "^GNRNEO\\.IMG$"
-          ],
-          "stockAssetPatterns": [
-            "^DP3_V898\\.IMG$"
-          ],
-          "releases": {
-            "stable": null,
-            "prerelease": null
-          },
-          "upcoming": {
-            "targetVersion": "1.1.0-alpha",
-            "channel": "alpha",
-            "label": "Early Preview",
-            "summary": "Preview downloads will appear here once this model has passed hardware checks."
-          }
-        }
-      }
-    };
-
-    const PLAYERS_CONFIG = (typeof globalThis !== 'undefined' && globalThis.GNARLYR_PLAYERS_CONFIG)
-      || (typeof window !== 'undefined' && window.GNARLYR_PLAYERS_CONFIG)
-      || FALLBACK_PLAYERS_CONFIG;
+    const PLAYERS_CONFIG = globalThis.GNARLYR_PLAYERS_CONFIG || window.GNARLYR_PLAYERS_CONFIG || {};
 
     const DEFAULT_PLAYER = PLAYERS_CONFIG.defaultPlayer || 'echo';
     const PLAYER_MAP = new Map();
@@ -1638,203 +1371,90 @@
       ].join('\x1e');
     }
 
-    const releaseBadgeSlots = [...document.querySelectorAll('[data-player-release-badges]')];
-    const releasePillSlots = [...document.querySelectorAll('[data-player-release-pill]')];
-    const releaseSummarySlots = [...document.querySelectorAll('[data-player-release-summary]')];
-    const releaseBoxSlots = [...document.querySelectorAll('[data-player-release-box]')];
-    const releasePreviewSlots = [...document.querySelectorAll('[data-player-preview-box]')];
-    const releaseStockAssetSlots = [...document.querySelectorAll('[data-release-stock-asset]')];
-    const releaseFirstInstallStepTitleSlots = [...document.querySelectorAll('[data-release-first-install-step-title]')];
-    const releaseFirstInstallChecksumSlots = [...document.querySelectorAll('[data-release-first-install-checksum]')];
-    const releaseUpdateAssetSlots = [...document.querySelectorAll('[data-release-update-asset]')];
-    const releaseUpdateStepTitleSlots = [...document.querySelectorAll('[data-release-update-step-title]')];
-    const releaseUpdateChecksumSlots = [...document.querySelectorAll('[data-release-update-checksum]')];
-    const releaseUpdateChecksumFileSlots = [...document.querySelectorAll('[data-release-update-checksum-file]')];
-    const releaseVerifyBlockSlots = [...document.querySelectorAll('[data-release-verify-block]')];
-    const releaseVerifyCommandSlots = [...document.querySelectorAll('[data-release-verify-command]')];
-    const releaseAnyChecksumSlots = [...document.querySelectorAll('[data-release-any-checksum]')];
-    const releaseStockNoticeSlots = [...document.querySelectorAll('[data-release-stock-notice]')];
-    const hasReleaseSlots = Boolean(
-      releaseBadgeSlots.length
-      || releasePillSlots.length
-      || releaseSummarySlots.length
-      || releaseBoxSlots.length
-      || releasePreviewSlots.length
-      || releaseStockAssetSlots.length
-      || releaseFirstInstallStepTitleSlots.length
-      || releaseFirstInstallChecksumSlots.length
-      || releaseUpdateAssetSlots.length
-      || releaseUpdateStepTitleSlots.length
-      || releaseUpdateChecksumSlots.length
-      || releaseUpdateChecksumFileSlots.length
-      || releaseVerifyBlockSlots.length
-      || releaseVerifyCommandSlots.length
-      || releaseAnyChecksumSlots.length
-      || releaseStockNoticeSlots.length,
-    );
+    const releaseSlots = new Map();
+    const releaseSummarySlots = document.querySelectorAll('[data-player-release-summary]');
+
+    function registerReleaseSlots(attribute, render) {
+      for (const el of document.querySelectorAll(`[${attribute}]`)) {
+        const targetId = normalizeTarget(el.getAttribute(attribute));
+        if (!targetId) continue;
+        if (!releaseSlots.has(targetId)) releaseSlots.set(targetId, []);
+        releaseSlots.get(targetId).push({ el, render });
+      }
+    }
+
+    function setReleaseText(el, text) {
+      if (text && el.textContent !== text) el.textContent = text;
+    }
+
+    function renderAssetName(el, name) {
+      setReleaseText(el, `${el.dataset.assetPrefix || ''}${name}`);
+    }
+
+    function renderUpdateAsset(el, info, targetId, render = renderAssetName) {
+      el.hidden = info?.status === 'offline';
+      if (el.hidden) return;
+      const assetName = info?.update?.primary?.assetName || TARGET_MAP.get(targetId)?.primaryAsset;
+      if (assetName) render(el, assetName);
+    }
+
+    registerReleaseSlots('data-player-release-badges', renderReleaseBadgeRow);
+    registerReleaseSlots('data-player-release-pill', (el, info) => {
+      if (!info) return;
+      setReleaseText(el, info.primary ? formatReleaseLabel(info.primary) : unavailableLabel(info));
+      const channel = info.primary ? info.primary.channel : 'upcoming';
+      if (el.dataset.releaseChannel !== channel) el.dataset.releaseChannel = channel;
+    });
+    registerReleaseSlots('data-player-release-box', (el, info, id) => renderReleaseBox(el, id, info));
+    registerReleaseSlots('data-player-preview-box', (el, info, id) => renderPreviewBox(el, TARGET_MAP.get(id), info || null));
+    registerReleaseSlots('data-release-stock-asset', (el, info, id) => {
+      const name = info?.firstInstall?.primary?.assetName || verifiedStockFile(TARGET_MAP.get(id));
+      el.hidden = !name;
+      if (name) renderAssetName(el, name);
+    });
+    registerReleaseSlots('data-release-first-install-step-title', (el, info, id) => {
+      el.hidden = !verifiedStockFile(TARGET_MAP.get(id));
+      if (!el.hidden) setReleaseText(el, info?.firstInstall?.primary?.checksumName ? 'Back up and verify.' : 'Back up.');
+    });
+    registerReleaseSlots('data-release-first-install-checksum', renderFirstInstallChecksumSlot);
+    registerReleaseSlots('data-release-update-asset', renderUpdateAsset);
+    registerReleaseSlots('data-release-update-step-title', (el, info) => {
+      el.hidden = info?.status === 'offline';
+      if (!el.hidden) setReleaseText(el, info?.update?.primary?.checksumName ? 'Copy and check.' : 'Copy.');
+    });
+    registerReleaseSlots('data-release-update-checksum', renderUpdateChecksumSlot);
+    registerReleaseSlots('data-release-update-checksum-file', (el, info) => {
+      setReleaseText(el, info?.update?.primary?.checksumName);
+    });
+    registerReleaseSlots('data-release-verify-block', (el, info) => {
+      el.hidden = !info?.update?.primary?.checksumName;
+    });
+    registerReleaseSlots('data-release-verify-command', (el, info, id) => renderUpdateAsset(el, info, id, renderVerifyCommand));
+    registerReleaseSlots('data-release-any-checksum', (el, info) => {
+      el.hidden = !(info?.update?.primary?.checksumName || info?.firstInstall?.primary?.checksumName);
+    });
+    registerReleaseSlots('data-release-stock-notice', (el, info, id) => renderStockNotice(el, id, info));
+
+    const hasReleaseSlots = releaseSlots.size > 0 || releaseSummarySlots.length > 0;
     const lastRenderedTargetSigs = Object.create(null);
 
     function renderReleases() {
       if (!hasReleaseSlots) return;
       const changedTargets = new Set();
-      const nextSigs = Object.create(null);
       for (const targetId of VALID_TARGETS) {
-        const sig = targetReleaseSignature(resolvedReleases[targetId]);
-        nextSigs[targetId] = sig;
-        if (lastRenderedTargetSigs[targetId] !== sig) {
-          changedTargets.add(targetId);
-        }
+        const info = resolvedReleases[targetId];
+        const sig = targetReleaseSignature(info);
+        if (lastRenderedTargetSigs[targetId] === sig) continue;
+        for (const { el, render } of releaseSlots.get(targetId) || []) render(el, info, targetId);
+        lastRenderedTargetSigs[targetId] = sig;
+        changedTargets.add(targetId);
       }
       if (!changedTargets.size) return;
-
-      for (const el of releaseBadgeSlots) {
-        const targetId = normalizeTarget(el.dataset.playerReleaseBadges) || el.dataset.playerReleaseBadges;
-        if (!changedTargets.has(targetId)) continue;
-        renderReleaseBadgeRow(el, resolvedReleases[targetId]);
-      }
-
-      for (const el of releasePillSlots) {
-        const targetId = normalizeTarget(el.dataset.playerReleasePill) || el.dataset.playerReleasePill;
-        if (!changedTargets.has(targetId)) continue;
-        const info = resolvedReleases[targetId];
-        if (!info) continue;
-        const nextText = info.primary
-          ? formatReleaseLabel(info.primary)
-          : unavailableLabel(info);
-        const nextChannel = info.primary ? info.primary.channel : 'upcoming';
-        if (el.textContent !== nextText) el.textContent = nextText;
-        if (el.dataset.releaseChannel !== nextChannel) el.dataset.releaseChannel = nextChannel;
-      }
-
       for (const el of releaseSummarySlots) {
         const playerId = normalizePlayer(el.dataset.playerReleaseSummary) || el.dataset.playerReleaseSummary;
         const profile = PLAYER_MAP.get(playerId);
         if (profile && !(profile.targets || []).some((id) => changedTargets.has(id))) continue;
-        const text = summarizePlayerRelease(playerId);
-        if (text && el.textContent !== text) el.textContent = text;
-      }
-
-      for (const box of releaseBoxSlots) {
-        const targetId = normalizeTarget(box.dataset.playerReleaseBox) || box.dataset.playerReleaseBox;
-        if (!changedTargets.has(targetId)) continue;
-        renderReleaseBox(box, targetId, resolvedReleases[targetId]);
-      }
-
-      for (const box of releasePreviewSlots) {
-        const targetId = normalizeTarget(box.dataset.playerPreviewBox) || box.dataset.playerPreviewBox;
-        if (!changedTargets.has(targetId)) continue;
-        const info = resolvedReleases[targetId];
-        renderPreviewBox(box, TARGET_MAP.get(targetId), info || null);
-      }
-
-      for (const el of releaseStockAssetSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseStockAsset) || el.dataset.releaseStockAsset;
-        if (!changedTargets.has(targetId)) continue;
-        const info = resolvedReleases[targetId];
-        const targetConfig = TARGET_MAP.get(targetId);
-        const assetName = info?.firstInstall?.primary?.assetName || verifiedStockFile(targetConfig);
-        if (!assetName) {
-          el.hidden = true;
-          continue;
-        }
-        const nextText = `${el.dataset.assetPrefix || ''}${assetName}`;
-        if (el.textContent !== nextText) el.textContent = nextText;
-      }
-
-      for (const el of releaseFirstInstallStepTitleSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseFirstInstallStepTitle) || el.dataset.releaseFirstInstallStepTitle;
-        if (!changedTargets.has(targetId)) continue;
-        if (!verifiedStockFile(TARGET_MAP.get(targetId))) {
-          el.hidden = true;
-          continue;
-        }
-        const stockRec = resolvedReleases[targetId]?.firstInstall?.primary || null;
-        const nextText = stockRec && stockRec.checksumName ? 'Back up and verify.' : 'Back up.';
-        if (el.textContent !== nextText) el.textContent = nextText;
-      }
-
-      for (const el of releaseFirstInstallChecksumSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseFirstInstallChecksum) || el.dataset.releaseFirstInstallChecksum;
-        if (!changedTargets.has(targetId)) continue;
-        renderFirstInstallChecksumSlot(el, resolvedReleases[targetId]);
-      }
-
-      for (const el of releaseUpdateAssetSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseUpdateAsset) || el.dataset.releaseUpdateAsset;
-        if (!changedTargets.has(targetId)) continue;
-        if (resolvedReleases[targetId]?.status === 'offline') {
-          el.hidden = true;
-          continue;
-        }
-        const info = resolvedReleases[targetId];
-        const targetConfig = TARGET_MAP.get(targetId);
-        const assetName = info?.update?.primary?.assetName || targetConfig?.primaryAsset;
-        if (!assetName) continue;
-        const nextText = `${el.dataset.assetPrefix || ''}${assetName}`;
-        if (el.textContent !== nextText) el.textContent = nextText;
-      }
-
-      for (const el of releaseUpdateStepTitleSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseUpdateStepTitle) || el.dataset.releaseUpdateStepTitle;
-        if (!changedTargets.has(targetId)) continue;
-        if (resolvedReleases[targetId]?.status === 'offline') {
-          el.hidden = true;
-          continue;
-        }
-        const updateRec = resolvedReleases[targetId]?.update?.primary || null;
-        const nextText = updateRec && updateRec.checksumName ? 'Copy and check.' : 'Copy.';
-        if (el.textContent !== nextText) el.textContent = nextText;
-      }
-
-      for (const el of releaseUpdateChecksumSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseUpdateChecksum) || el.dataset.releaseUpdateChecksum;
-        if (!changedTargets.has(targetId)) continue;
-        renderUpdateChecksumSlot(el, resolvedReleases[targetId]);
-      }
-
-      for (const el of releaseUpdateChecksumFileSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseUpdateChecksumFile) || el.dataset.releaseUpdateChecksumFile;
-        if (!changedTargets.has(targetId)) continue;
-        const checksumName = resolvedReleases[targetId]?.update?.primary?.checksumName;
-        if (checksumName && el.textContent !== checksumName) el.textContent = checksumName;
-      }
-
-      for (const el of releaseVerifyBlockSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseVerifyBlock) || el.dataset.releaseVerifyBlock;
-        if (!changedTargets.has(targetId)) continue;
-        const updateRec = resolvedReleases[targetId]?.update?.primary || null;
-        el.hidden = !(updateRec && updateRec.checksumName);
-      }
-
-      for (const el of releaseVerifyCommandSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseVerifyCommand) || el.dataset.releaseVerifyCommand;
-        if (!changedTargets.has(targetId)) continue;
-        if (resolvedReleases[targetId]?.status === 'offline') {
-          el.hidden = true;
-          continue;
-        }
-        const info = resolvedReleases[targetId];
-        const targetConfig = TARGET_MAP.get(targetId);
-        const assetName = info?.update?.primary?.assetName || targetConfig?.primaryAsset;
-        if (assetName) renderVerifyCommand(el, assetName);
-      }
-
-      for (const el of releaseAnyChecksumSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseAnyChecksum) || el.dataset.releaseAnyChecksum;
-        if (!changedTargets.has(targetId)) continue;
-        const info = resolvedReleases[targetId];
-        const hasAnyChecksum = Boolean(info?.update?.primary?.checksumName || info?.firstInstall?.primary?.checksumName);
-        el.hidden = !hasAnyChecksum;
-      }
-
-      for (const el of releaseStockNoticeSlots) {
-        const targetId = normalizeTarget(el.dataset.releaseStockNotice) || el.dataset.releaseStockNotice;
-        if (!changedTargets.has(targetId)) continue;
-        renderStockNotice(el, targetId, resolvedReleases[targetId]);
-      }
-
-      for (const targetId of changedTargets) {
-        lastRenderedTargetSigs[targetId] = nextSigs[targetId];
+        setReleaseText(el, summarizePlayerRelease(playerId));
       }
     }
 

@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const configSource = readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../site/site.js', import.meta.url), 'utf8');
+const publishedSource = execFileSync('python3', ['-B', '-c', `
+from publish_site import SITE, site_script
+import sys
+sys.stdout.buffer.write(site_script((SITE / 'site.js').read_bytes(), (SITE / 'players-config.js').read_bytes()))
+`], { cwd: new URL('../tools/', import.meta.url), encoding: 'utf8' });
 const identity = JSON.parse(readFileSync(new URL('../firmware/identity.json', import.meta.url), 'utf8'));
 const brand = identity.name.toLowerCase();
 const maker = identity.manufacturer.toLowerCase();
@@ -297,7 +303,7 @@ function bootSite({
   } else if (loadConfig) {
     runInNewContext(configSource, env);
   }
-  runInNewContext(source, env);
+  runInNewContext(loadConfig && !customConfig ? source : publishedSource, env);
   function changeHash(hash) {
     url.hash = hash;
     for (const listener of winListeners.get('hashchange') || []) listener();

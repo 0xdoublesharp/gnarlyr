@@ -18,6 +18,8 @@ import subprocess
 import tempfile
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from common import parse_players_config
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
@@ -65,11 +67,13 @@ PLAYER_FUNNEL_PAGES = tuple(PLAYER_PAGE_METADATA)
 
 
 def load_players_config(source):
-    match = re.search(r"\bglobalThis\." + re.escape(PLAYERS_CONFIG_GLOBAL) + r"\s*=\s*(\{.*\})\s*;\s*$",
-                      source.decode(), re.S)
-    if not match:
-        raise ValueError(f"players-config.js must assign a JSON object to globalThis.{PLAYERS_CONFIG_GLOBAL}")
-    return json.loads(match[1])
+    return parse_players_config(source, PLAYERS_CONFIG_GLOBAL)
+
+
+def site_script(source, manifest):
+    # Keep the switcher working if the separate manifest request fails.
+    guard = f"if (!globalThis.{PLAYERS_CONFIG_GLOBAL}) {{\n".encode()
+    return guard + manifest + b"\n}\n" + source
 
 
 def studio_resources(catalog):
@@ -574,6 +578,7 @@ def public_files(*, search=False, alpha_preview=False):
     files[STUDIO_REDIRECT] = redirect.read_bytes()
     if alpha_preview:
         preview_alpha(files)
+    files["site.js"] = site_script(files["site.js"], files["players-config.js"])
     if search:
         if not SCRATCH.parent.is_mount():
             raise SystemExit("Mount /Volumes/Scratch before building website search")
