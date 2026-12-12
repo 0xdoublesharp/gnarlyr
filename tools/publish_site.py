@@ -460,7 +460,26 @@ def generate_player_pages(files):
     return generated
 
 
-def public_files(*, search=False):
+def preview_alpha(files):
+    config = load_players_config(files["players-config.js"])
+    config["githubApiReleasesUrl"] = ""
+    for target in config["targets"].values():
+        upcoming = target.get("upcoming")
+        if not upcoming or upcoming["channel"] != "alpha" or target["releases"].get("prerelease"):
+            continue
+        target["releases"]["prerelease"] = {
+            "tag": "v" + upcoming["targetVersion"],
+            "channel": upcoming["channel"],
+            "assetName": target["primaryAsset"],
+            "stockInstallAssetName": target["stockInstallFile"] if target["stockInstallVerified"] else None,
+            "checksumName": None,
+            "previewOnly": True,
+        }
+    files["players-config.js"] = f"globalThis.{PLAYERS_CONFIG_GLOBAL} = {json.dumps(config)};\n".encode()
+    files["site.js"] += b"\n" + Path(__file__).with_name("site_alpha_preview.js").read_bytes()
+
+
+def public_files(*, search=False, alpha_preview=False):
     catalog_path = SITE / "themes-catalog.json"
     if catalog_path.is_symlink():
         raise SystemExit(f"Refusing symlink: {catalog_path}")
@@ -503,6 +522,8 @@ def public_files(*, search=False):
     if redirect.is_symlink() or not redirect.is_file():
         raise SystemExit(f"Expected a regular Studio redirect file: {redirect}")
     files[STUDIO_REDIRECT] = redirect.read_bytes()
+    if alpha_preview:
+        preview_alpha(files)
     if search:
         if not SCRATCH.parent.is_mount():
             raise SystemExit("Mount /Volumes/Scratch before building website search")
@@ -571,9 +592,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Validate public files and print the release ID without publishing")
     mode.add_argument("--preview", type=Path, metavar="DIRECTORY", help="Write the complete site to a new Scratch directory")
+    mode.add_argument("--preview-alpha", type=Path, metavar="DIRECTORY",
+                      help="Preview stable and upcoming alpha channels locally without alpha downloads")
     parser.add_argument("--admin", type=Path, default=Path.home() / "Workspaces/DoublePaaS/scripts/admin.py")
     args = parser.parse_args()
-    preview = args.preview.resolve() if args.preview else None
+    output = args.preview or args.preview_alpha
+    preview = output.resolve() if output else None
     project_scratch = SCRATCH.with_name(PROJECT_DOMAIN.removesuffix(".com"))
     if preview is not None and (preview.exists()
                                 or not any(preview.is_relative_to(root) for root in (project_scratch, SCRATCH))):
@@ -583,7 +607,7 @@ def main():
         check_guide(SITE, ROOT)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
-    files = public_files(search=True)
+    files = public_files(search=True, alpha_preview=bool(args.preview_alpha))
     add_player_paths(files)
     if preview is not None:
         preview.mkdir(parents=True)

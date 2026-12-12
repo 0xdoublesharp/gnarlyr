@@ -288,7 +288,6 @@ h3 { margin-bottom: 8px; font-size: 18px; font-weight: 700; letter-spacing: -0.0
 }
 .home[data-default-player] #hero-title { font-size: clamp(35px, 5vw, 72px); text-wrap: balance; }
 .hero-copy { margin-top: 22px; max-width: 440px; color: var(--muted); font-size: 17px; line-height: 1.72; }
-.hero-hardware-link { margin-top: 12px; color: var(--muted); }
 .hero-highlights { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 22px 0 0; padding: 0; }
 .hero-highlights li {
   padding: 5px 11px;
@@ -1272,7 +1271,12 @@ footer p { margin-top: 12px; max-width: 760px; }
 .source-list { padding-left: 20px; color: var(--muted); }
 .source-list li + li { margin-top: 10px; }
 
-.release-tracks { margin-top: 16px; font-size: .9rem; line-height: 1.6; }
+.release-tracks { display: grid; gap: 5px; margin-top: 20px; font-size: .9rem; }
+.release-tracks > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; }
+.release-tracks .release-badge { justify-content: center; min-width: 14ch; }
+.release-tracks a { color: var(--muted); padding-block: 6px; text-underline-offset: 4px; }
+.release-tracks a:hover, .release-tracks a:focus-visible { color: var(--paper); }
+.download-card a[aria-disabled="true"] { cursor: not-allowed; opacity: .65; transform: none; box-shadow: none; }
 
 /* Language Pack Builder */
 .language-tools { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-bottom: 56px; }

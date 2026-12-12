@@ -5,6 +5,7 @@ Source lives in `site/`; `tools/publish_site.py` validates, builds player-specif
 ## Commands
 - Validate site, links, anchors, and generated player paths: `python3 tools/publish_site.py --check`
 - Build local preview: `python3 tools/publish_site.py --preview /Volumes/Scratch/gnarlyr/site-preview`
+- Preview the stable release alongside upcoming alpha builds with downloads disabled for those builds using `python3 tools/publish_site.py --preview-alpha /Volumes/Scratch/gnarlyr/site-alpha`. Both commands require a new output directory.
 - Regenerate firmware screenshots from simulator: `python3 tools/site_screenshots.py`
 - Regenerate 1200x630 social cards: `python3 tools/site_social.py`
 - Sync browser language catalog from firmware: `python3 tools/site_language_catalog.py`

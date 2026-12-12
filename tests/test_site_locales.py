@@ -129,7 +129,10 @@ class PublishedLanguageTests(unittest.TestCase):
             self.assertIn(messages["home.m010"]["translation"], html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
             self.assertIn(f'<a href="/changelog.html">{messages["home.m183"]["translation"]}</a>', html)
-            self.assertIn(f'<a href="/install.html#echo">{messages["home.m185"]["translation"]}</a>', html)
+            for channel, key in (("stable", "home.m185"), ("alpha", "home.m186")):
+                self.assertIn(f'release-badge--{channel}">{messages[key]["translation"]}</span>', html)
+            for slug, key in (("echo", "home.m187"), ("echo-mini", "home.m188"), ("fosi-dap-neo", "home.m189")):
+                self.assertIn(f'<a href="/{slug}/install.html">{messages[key]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):

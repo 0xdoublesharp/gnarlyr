@@ -2144,6 +2144,35 @@ test('isTrustedReleaseUrl rejects path traversal, encoded traversal, backslashes
   assert.equal(mini8gbRel.primary.downloadUrl, `${repoReleases}/download/v1.1.0-alpha.1/${mini8gbImage}`);
 });
 
+test('local alpha preview overrides cached releases without enabling unpublished links', () => {
+  const configEnv = {};
+  runInNewContext(configSource, configEnv);
+  const config = configEnv[configGlobalName];
+  const target = config.targets['fosi-neo'];
+  const tag = 'v' + target.upcoming.targetVersion;
+  target.releases.prerelease = { tag, assetName: neoImage, previewOnly: true, checksumName: null };
+  config.githubApiReleasesUrl = '';
+  const session = new Map([[`${brand}.githubReleases.v1`, JSON.stringify({ ts: Date.now(), releases: [] })]]);
+  const { document, env, window } = bootSite({
+    href: 'http://localhost/install.html', customConfig: config, session,
+    buildDom(body) {
+      for (const id of ['echo', 'fosi-neo']) {
+        body.append(new FakeElement('article', { class: 'download-card', 'data-player-release-box': id }));
+      }
+    },
+  });
+  assert.equal(window[releasesApiName].get('fosi-neo').primary, null);
+  runInNewContext(readFileSync(new URL('../tools/site_alpha_preview.js', import.meta.url), 'utf8'), env);
+  assert.equal(window[releasesApiName].get('fosi-neo').primary.tag, tag);
+  const neo = document.querySelector('[data-player-release-box="fosi-neo"]');
+  assert.match(neo.collectText(), /Alpha downloads are disabled/);
+  assert.equal(neo.querySelectorAll('[data-local-preview]').length, 1);
+  assert.ok(neo.querySelector('a[aria-disabled="true"]'));
+  const urls = document.querySelectorAll('a[href]').map(a => a.getAttribute('href'));
+  assert.ok(urls.every(url => !url.includes(tag)));
+  assert.ok(urls.some(url => url.endsWith('/' + config.targets.echo.releases.stable.assetName)));
+});
+
 test('warm sessionStorage release cache does not resurrect removed assets from manifest fallback', () => {
   const session = new Map([
     [

@@ -39,6 +39,26 @@ class PublicationTargetTests(unittest.TestCase):
 
 
 class PlayerRoutePublicationTests(unittest.TestCase):
+    def test_alpha_preview_keeps_stable_and_only_simulates_verified_install_routes(self):
+        config = (publisher.SITE / "players-config.js").read_bytes()
+        original = publisher.load_players_config(config)
+        files = {"players-config.js": config, "site.js": b""}
+        publisher.preview_alpha(files)
+        preview = publisher.load_players_config(files["players-config.js"])
+        self.assertFalse(preview["githubApiReleasesUrl"])
+        self.assertTrue(original["githubApiReleasesUrl"])
+        self.assertEqual(files["site.js"].strip(), (publisher.ROOT / "tools/site_alpha_preview.js").read_bytes().strip())
+        for key, target in preview["targets"].items():
+            with self.subTest(target=key):
+                self.assertEqual(target["releases"]["stable"], original["targets"][key]["releases"]["stable"])
+                alpha = target["releases"]["prerelease"]
+                self.assertTrue(alpha["previewOnly"])
+                self.assertEqual(alpha["tag"], "v" + target["upcoming"]["targetVersion"])
+                self.assertEqual(alpha["assetName"], target["primaryAsset"])
+                expected = target["stockInstallFile"] if target["stockInstallVerified"] else None
+                self.assertEqual(alpha["stockInstallAssetName"], expected)
+                self.assertIsNone(alpha["checksumName"])
+
     def test_routes_follow_the_published_players_config(self):
         files = {
             "players-config.js": f'/* manifest */ globalThis.{publisher.PLAYERS_CONFIG_GLOBAL} = '.encode()
