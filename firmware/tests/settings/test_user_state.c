@@ -319,6 +319,23 @@ static void a_backup_copies_the_small_user_files_and_lists_the_old_build(void)
     CHECK_EQUAL(-1, user_state_list_order(&list, 1));
 }
 
+static void listening_names_follow_the_log_when_there_is_space(void)
+{
+    reset();
+    FakeFile *log = put_data(USER_STATE_MUSIC, "", "listens.bin", 48);
+    FakeFile *names = put_data(USER_STATE_MUSIC, "", "listen-names.bin", 512);
+    CHECK(user_state_backup(&IO, "build-one"));
+    CHECK(same_file(names, find_data(USER_STATE_INTERNAL, "backup/1/", "listen-names.bin")));
+    names->bytes[100] ^= 1;
+    CHECK(user_state_restore(&IO, 0));
+    CHECK(same_file(names, find_data(USER_STATE_INTERNAL, "backup/1/", "listen-names.bin")));
+    refused = "listen-names.bin";
+    CHECK(user_state_backup(&IO, "build-two"));
+    CHECK(same_file(log, find_data(USER_STATE_INTERNAL, "backup/2/", "listens.bin")));
+    CHECK(find_data(USER_STATE_INTERNAL, "backup/2/", "listen-names.bin") == NULL);
+    CHECK(user_state_restore(&IO, 0));
+}
+
 static void the_last_two_backups_are_kept_and_the_oldest_is_replaced(void)
 {
     reset();
@@ -697,6 +714,7 @@ int main(void)
         TEST_CASE(a_copy_refuses_an_unusable_buffer_before_creating_the_target),
         TEST_CASE(a_copy_detects_corruption_in_the_written_target),
         TEST_CASE(a_backup_copies_the_small_user_files_and_lists_the_old_build),
+        TEST_CASE(listening_names_follow_the_log_when_there_is_space),
         TEST_CASE(the_last_two_backups_are_kept_and_the_oldest_is_replaced),
         TEST_CASE(a_second_backup_of_the_same_build_reuses_its_slot),
         TEST_CASE(an_unfinished_backup_is_not_listed),

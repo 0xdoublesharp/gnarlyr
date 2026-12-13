@@ -38,6 +38,7 @@ enum {
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
     NAMES_BUDGET_MS = 12,
+    NAMES_STEPS = 64,
     CLEAR_EXPORT = 1,
     CLEAR_NOW = 2,
     PERCENT = 100,
@@ -130,7 +131,7 @@ static void begin_job(ListeningScreen *screen)
         listening_top_begin(&work->top, &screen->store->log, screen->group,
                             (ListeningScratch){work->tallies, LISTENING_TALLY_CAPACITY});
     } else if (screen->mode == MODE_EXPORT) {
-        ListeningLookup lookup = {listening_store_text, screen->store};
+        ListeningLookup lookup = {listening_search_text, &work->search};
         listening_export_begin(&work->export_job, &screen->store->log, lookup);
         work->export_stage = EXPORT_MEASURE;
     }
@@ -338,7 +339,7 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 {
     ListeningText text;
     const ListeningRanked *rank = &work->top.top[index];
-    bool found = listening_store_text(screen->store, &rank->track, &text);
+    bool found = listening_search_text(&work->search, &rank->track, &text);
     const char *name = !found                                 ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : screen->group == LISTENING_BY_ARTIST ? text.artist
                        : screen->group == LISTENING_BY_ALBUM  ? text.album
@@ -351,9 +352,17 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 static void name_top(ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
-    while (work->rows_named < work->top.count &&
-           !deadline_elapsed(hal_clock_milliseconds(), started_ms, NAMES_BUDGET_MS)) {
-        name_row(screen, work->rows_named++);
+    for (int step = 0; step < NAMES_STEPS && work->rows_named < work->top.count &&
+                       !deadline_elapsed(hal_clock_milliseconds(), started_ms, NAMES_BUDGET_MS);
+         step++) {
+        if (work->rows_added < work->top.count) {
+            if (work->rows_added == 0) {
+                listening_search_begin(&work->search, screen->store);
+            }
+            listening_search_add(&work->search, &work->top.top[work->rows_added++].track);
+        } else if (listening_search_step(&work->search)) {
+            name_row(screen, work->rows_named++);
+        }
     }
     work->named = work->rows_named == work->top.count;
     if (work->named) {
@@ -412,7 +421,40 @@ static void start_export_write(void)
     }
 }
 
-static void advance_export(void)
+static void collect_play(void *context, const ListeningRecord *record)
+{
+    listening_search_add(context, &record->play.track);
+}
+
+static StoreResult export_step(ListeningScreen *screen)
+{
+    ListeningExport *job = &work->export_job;
+    ListeningCursor *ahead = &work->ahead;
+    uint16_t position = job->cursor.position;
+    if (position == job->cursor.kept) {
+        return listening_export_step(job);
+    }
+    if (ahead->log == NULL || position < work->window ||
+        position - work->window >= LISTENING_SEARCH_WINDOW) {
+        *ahead = job->cursor;
+        work->window = position;
+        listening_search_begin(&work->search, screen->store);
+    }
+    if (ahead->position == position ||
+        (work->search.pending != 0 && ahead->position < ahead->kept &&
+         ahead->position - work->window < LISTENING_SEARCH_WINDOW)) {
+        if (listening_cursor_step(ahead, (ListeningVisitor){collect_play, &work->search}) ==
+            STORE_FAILED) {
+            return STORE_FAILED;
+        }
+        if (work->search.pending != 0) {
+            return STORE_WORKING;
+        }
+    }
+    return listening_search_step(&work->search) ? listening_export_step(job) : STORE_WORKING;
+}
+
+static void advance_export(ListeningScreen *screen)
 {
     ListeningExport *job = &work->export_job;
     bool writing = work->export_stage == EXPORT_WRITE;
@@ -421,11 +463,12 @@ static void advance_export(void)
             fail_export(STR_EXPORT_WRITE_FAILED);
             return;
         }
+        work->ahead = (ListeningCursor){0};
         listening_export_begin(job, job->cursor.log, job->lookup);
         work->export_stage = EXPORT_MEASURE;
         return;
     }
-    StoreResult result = listening_export_step(job);
+    StoreResult result = export_step(screen);
     if (result == STORE_WORKING) {
         return;
     }
@@ -441,13 +484,13 @@ static void advance_export(void)
     }
 }
 
-static void update_export(void)
+static void update_export(ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
     for (int step = 0; step < EXPORT_STEPS && work->export_stage <= EXPORT_WRITE &&
                        !deadline_elapsed(hal_clock_milliseconds(), started_ms, EXPORT_BUDGET_MS);
          step++) {
-        advance_export();
+        advance_export(screen);
         hal_audio_service();
     }
 }
@@ -493,7 +536,7 @@ static void update(void *context, uint32_t now_ms)
                listening_top_step(&work->top) == STORE_DONE) {
         name_top(screen);
     } else if (screen->mode == MODE_EXPORT) {
-        update_export();
+        update_export(screen);
         if (screen->clearing_export &&
             (work->export_stage == EXPORT_DONE || work->export_stage == EXPORT_EMPTY)) {
             clear_history(screen);

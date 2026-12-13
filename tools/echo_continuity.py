@@ -14,7 +14,7 @@ INTERNAL_FILES = ("settings.bin", "buttons.bin", "headphones.bin", "parametric.b
                   "discovery.bin", "eq_slots.bin", "battery_model.bin")
 MUSIC_FILES = ("bluetooth.bin", "session.bin", "order.bin", "mixes.bin", "discs.bin", "moments.bin", "listens.bin",
                "recap.bin", "track_keys.bin", "favorites.bin", "bookmarks.bin", "tags-a.bin", "tags-b.bin",
-               "favorite_added.bin", "hidden.bin")
+               "favorite_added.bin", "hidden.bin", "listen-names.bin")
 TAPES = 32
 TAPE_FILES = tuple(f"mix{number:02d}{side}.bin" for number in range(TAPES) for side in "ab")
 DISC_FILES = tuple(f"cd{number:02d}{side}.bin" for number in range(TAPES) for side in "ab")

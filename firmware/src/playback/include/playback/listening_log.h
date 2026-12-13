@@ -10,11 +10,13 @@ enum {
     LISTENING_RECORD_BYTES = 64,
     LISTENING_SECTOR_RECORDS = STORE_BLOCK_BYTES / LISTENING_RECORD_BYTES,
     LISTENING_RING_OFFSET = 2 * STORE_BLOCK_BYTES,
+    LISTENING_NAMES_BYTES = LISTENING_LOG_CAPACITY * STORE_BLOCK_BYTES,
     LISTENING_LOG_FILE_BYTES = LISTENING_RING_OFFSET +
         LISTENING_LOG_CAPACITY * LISTENING_RECORD_BYTES
 };
 
 extern const char LISTENING_LOG_PATH[];
+extern const char LISTENING_NAMES_PATH[];
 
 typedef enum ListeningEnd {
     LISTENING_FINISHED,
@@ -53,6 +55,7 @@ typedef struct ListeningTrack {
     uint32_t album;
     uint32_t artist;
     uint16_t index;
+    uint16_t snapshot;
 } ListeningTrack;
 
 typedef struct ListeningPlay {

@@ -6,6 +6,7 @@ enum {
 };
 
 const char LISTENING_LOG_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/listens.bin";
+const char LISTENING_NAMES_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/listen-names.bin";
 
 void listening_log_enable(ListeningLog *log, bool enabled)
 {

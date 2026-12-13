@@ -446,6 +446,20 @@ static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)
     check_scrobbler_file(store.log.root.kept);
 }
 
+static void both_export_passes_resolve_the_same_songs_across_search_windows(void)
+{
+    start(false);
+    for (uint32_t play = 0; play < LISTENING_SEARCH_WINDOW + 18; play++) {
+        add_play((uint16_t)(play % FIXTURE_TRACKS), play % 2 == 0);
+    }
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK_EQUAL((LISTENING_SEARCH_WINDOW + 18) / 2,
+                listening_module_work.as.listening.export_job.unknown);
+    check_scrobbler_file((LISTENING_SEARCH_WINDOW + 18) / 2);
+}
+
 static void storage_and_write_failures_say_what_went_wrong_without_changing_history(void)
 {
     for (int failure = 0; failure < 4; failure++) {
@@ -914,6 +928,7 @@ int main(void)
         TEST_CASE(plays_of_songs_gone_from_the_library_are_explained_instead_of_exported),
         TEST_CASE(the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler_format),
         TEST_CASE(an_existing_export_file_of_another_size_is_replaced_whole),
+        TEST_CASE(both_export_passes_resolve_the_same_songs_across_search_windows),
         TEST_CASE(a_full_history_exports_in_few_updates_and_shows_its_progress),
         TEST_CASE(storage_and_write_failures_say_what_went_wrong_without_changing_history),
         TEST_CASE(backing_out_before_export_measurement_does_not_create_a_file),

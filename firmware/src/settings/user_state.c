@@ -50,11 +50,13 @@ static const UserStateKind FILES[] = {
     PLAIN_FILE("hidden.bin", USER_STATE_MUSIC),
 };
 
+static const UserStateKind NAMES = PLAIN_FILE("listen-names.bin", USER_STATE_MUSIC);
 static const UserStateKind TAPE = STORE_FILE("mix00a.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'T');
 static const UserStateKind DISC = STORE_FILE("cd00a.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'T');
 
 enum {
-    FILE_COUNT = sizeof FILES / sizeof FILES[0],
+    NAMES_INDEX = sizeof FILES / sizeof FILES[0],
+    FILE_COUNT = NAMES_INDEX + 1,
     TAPE_FILE_COUNT = 2 * USER_STATE_TAPES
 };
 
@@ -75,8 +77,9 @@ static void copy_text(char *target, const char *source)
 UserStateKind user_state_kind(uint32_t index, char *name)
 {
     if (index < FILE_COUNT) {
-        copy_text(name, FILES[index].name);
-        return FILES[index];
+        const UserStateKind *entry = index == NAMES_INDEX ? &NAMES : &FILES[index];
+        copy_text(name, entry->name);
+        return *entry;
     }
     uint32_t tape = index - FILE_COUNT;
     const UserStateKind *kind = tape < TAPE_FILE_COUNT ? &TAPE : &DISC;
@@ -242,6 +245,14 @@ static bool backup_file(const UserStateIo *io, const FilePair *pair)
     return user_state_copy(io, &pair->source, &pair->target);
 }
 
+static bool backup_names(const UserStateIo *io, uint8_t slot)
+{
+    FilePair pair;
+    return pair_at(&pair, NAMES_INDEX, "", slot_folder(slot)) &&
+           (backup_file(io, &pair) || io->size(io->context, &pair.target) == USER_STATE_MISSING ||
+            io->remove(io->context, &pair.target));
+}
+
 static void set_build(char *stored, const char *build)
 {
     int at = 0;
@@ -264,10 +275,13 @@ bool user_state_backup(const UserStateIo *io, const char *build)
     }
     bool copied = true;
     for (uint32_t index = 0; index < user_state_count(); index++) {
-        FilePair pair;
-        copied = pair_at(&pair, index, "", slot_folder(slot)) && backup_file(io, &pair) && copied;
+        if (index != NAMES_INDEX) {
+            FilePair pair;
+            copied =
+                pair_at(&pair, index, "", slot_folder(slot)) && backup_file(io, &pair) && copied;
+        }
     }
-    if (!copied) {
+    if (!copied || !backup_names(io, slot)) {
         return false;
     }
     set_build(list.builds[slot], build);
@@ -286,7 +300,8 @@ bool user_state_restore(const UserStateIo *io, uint8_t slot)
         if (!pair_at(&pair, index, slot_folder(slot), "")) {
             restored = false;
         } else if (io->size(io->context, &pair.source) != USER_STATE_MISSING) {
-            restored = user_state_copy(io, &pair.source, &pair.target) && restored;
+            bool copied = user_state_copy(io, &pair.source, &pair.target);
+            restored = (copied || index == NAMES_INDEX) && restored;
         }
     }
     return restored;

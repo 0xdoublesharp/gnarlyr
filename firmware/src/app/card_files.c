@@ -61,6 +61,7 @@ static const CardFile CARD_FILES[] = {
     {FAVORITE_ADDED_PATH, SMALL_FILE_BYTES, false},
     {TRACK_KEYS_PATH, TRACK_KEYS_FILE_BYTES, false},
     {MUSIC_GENERATION_PATH, SMALL_FILE_BYTES, true},
+    {LISTENING_NAMES_PATH, LISTENING_NAMES_BYTES, false},
 };
 
 size_t card_files_count(void)
@@ -124,7 +125,7 @@ void card_files_reserve(CardFilesReport *report, size_t index)
                               : file->path == COVER_CACHE_PATH
                                   ? reserve_covers(file->path)
                                   : hal_file_reserve(file->path, file->size);
-    report->card_full |= result == HAL_RESERVE_NO_SPACE;
+    report->card_full |= result == HAL_RESERVE_NO_SPACE && file->path != LISTENING_NAMES_PATH;
     report->library_created |=
         result == HAL_RESERVE_CREATED && CARD_FILES[index].path == LIBRARY_STORE_PATH;
     report->headphones_created |=
