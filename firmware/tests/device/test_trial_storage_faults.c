@@ -14,6 +14,7 @@
 #include "internal_volume.h"
 #include "language.h"
 #include "language_source.h"
+#include "library_store.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -353,6 +354,12 @@ StoreLoad spoken_store_read(Bookmarks *bookmarks)
     return STORE_UNSUPPORTED;
 }
 
+bool library_store_open(LibraryStore *store)
+{
+    (void)store;
+    return false;
+}
+
 void bluetooth_store_load(BluetoothSaved *saved)
 {
     (void)saved;
@@ -374,6 +381,11 @@ CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
     (void)available;
     (void)rebuilt;
     return (CardStartScan){0};
+}
+
+static void trial_exposes_library_open(void)
+{
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.library_open == library_store_open);
 }
 
 static void boot_retries_a_transient_storage_failure(void)
@@ -586,6 +598,7 @@ static void failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(trial_exposes_library_open),
         TEST_CASE(boot_retries_a_transient_storage_failure),
 #ifdef ECHO_DEBUG_LOOP
         TEST_CASE(staged_script_is_compiled_before_it_starts),
