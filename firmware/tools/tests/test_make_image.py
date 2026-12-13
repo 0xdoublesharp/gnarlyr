@@ -1334,5 +1334,7 @@ class LanguagePackTest(unittest.TestCase):
         self.assertIn(f"GLYPH_WINDOW_BYTES 0x{int(glyphs.group(2), 16):X}u",
                       (board / "overlay.h").read_text())
         glyph_source = " ".join((board / "glyphs.c").read_text().split())
-        self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - SECTOR_BYTES - "
+        self.assertIn("#ifdef ECHO_DEBUG_LOOP FONT_RESIDENT = FONT_BOOT_BYTES, "
+                      "#else FONT_RESIDENT = 0, #endif", glyph_source)
+        self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - FONT_RESIDENT - SECTOR_BYTES - "
                       "FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) / 4", glyph_source)

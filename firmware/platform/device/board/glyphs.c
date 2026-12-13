@@ -5,6 +5,7 @@
 
 #include "board.h"
 #include "emmc.h"
+#include "fonts/fonts.h"
 #include "gfx/font_pack.h"
 #include "hal/system.h"
 #include "overlay.h"
@@ -24,7 +25,13 @@ enum {
     TABLE_HEADER_BYTES = 8,
     TABLE_ROW_BYTES = 8,
     GLYPH_TABLE_ROWS = (SECTOR_BYTES / 2 - TABLE_HEADER_BYTES) / TABLE_ROW_BYTES,
-    CACHE_WORDS = (GLYPH_WINDOW_BYTES - SECTOR_BYTES - FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) /
+#ifdef ECHO_DEBUG_LOOP
+    FONT_RESIDENT = FONT_BOOT_BYTES,
+#else
+    FONT_RESIDENT = 0,
+#endif
+    CACHE_WORDS = (GLYPH_WINDOW_BYTES - FONT_RESIDENT - SECTOR_BYTES -
+                   FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) /
         4
 };
 

@@ -14,6 +14,7 @@
 #include "device/dac_eq.h"
 #include "device/usb_plug.h"
 #include "emmc.h"
+#include "fonts/fonts.h"
 #include "gfx/strip_renderer.h"
 #include "hal/audio.h"
 #include "hal/bluetooth.h"
@@ -422,6 +423,9 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_debug_battery_reading(boot_reading);
     uint32_t boot_charge = usb_vbus_present() ? UINT32_MAX : battery_millivolts(boot_reading);
     board_input_start();
+#if !BOARD_COMPACT_DISPLAY
+    fonts_prepare();
+#endif
     board_display_start();
     debug_loop_boot(DEBUG_BOOT_DISPLAY);
     emmc_reset_controller();

@@ -169,9 +169,10 @@ class EchoImageTest(EchoImageHarness):
         memory = machine.read_memory(slots, count * SLOT_BYTES)
         entries = {}
         for slot in range(count):
-            key, present = struct.unpack_from("<IB", memory, slot * SLOT_BYTES)
+            key, code = struct.unpack_from("<I2xH", memory, slot * SLOT_BYTES)
             if key:
-                entries[(key >> 16) - 1, key & 0xFFFF] = bool(present)
+                self.assertEqual(code, key & 0xFFFF)
+                entries[(key >> 16) - 1, code] = True
         misses = slots + count * (SLOT_BYTES + INDEX_BYTES_PER_SLOT)
         for key, in struct.iter_unpack("<I", machine.read_memory(misses, count * 4)):
             if key:
@@ -348,9 +349,9 @@ class EchoImageTest(EchoImageHarness):
         memory = machine.read_memory(slots, count * SLOT_BYTES)
         levels = {}
         for slot in range(count):
-            key, present = struct.unpack_from("<IB", memory, slot * SLOT_BYTES)
-            codepoint = key & 0xFFFF
-            if present and (key >> 16) - 1 >= IMAGE_FACES and HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS:
+            key, codepoint = struct.unpack_from("<I2xH", memory, slot * SLOT_BYTES)
+            if key and (key >> 16) - 1 >= IMAGE_FACES and HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS:
+                self.assertEqual(codepoint, key & 0xFFFF)
                 levels[codepoint] = memory[slot * SLOT_BYTES + 16] >> 4
         print("\n[extra font] Hangul glyphs drawn after the session: %d" % len(levels))
         self.assertTrue(levels)
