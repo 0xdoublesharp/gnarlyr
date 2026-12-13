@@ -128,7 +128,7 @@ class UsbHostTests(unittest.TestCase):
         with self.assertRaisesRegex(echo_debug.DebugError, "one mounted internal volume"):
             self.select()
 
-    def test_new_profile_can_also_locate_gnarlyr_drives_without_a_reported_serial(self):
+    def test_new_profile_can_also_locate_updated_player_drives_without_a_reported_serial(self):
         self.player.update(_name=echo_debug.IDENTITY["usb_name"], USBDeviceKeyVendorID="0x1209",
                            USBDeviceKeyProductID="0x0001", USBDeviceKeySerialNumber="Not Provided")
         self.usb.update({"idVendor": 0x1209, "idProduct": 1, "USB Product Name": self.player["_name"]})
