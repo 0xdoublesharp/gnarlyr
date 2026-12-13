@@ -3,6 +3,7 @@ import ctypes
 import io
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import echo_sync
+import mac_usb
 
 
 class PlatformBoundaryTest(unittest.TestCase):
@@ -164,11 +166,51 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
               mock.patch.object(echo_sync.subprocess, "run",
                                 return_value=SimpleNamespace(stdout=json.dumps(tree))) as run):
             self.assertEqual([(self.card, self.internal)], list(echo_sync.matching_pairs(echo_sync.mounted_player_drives())))
-        self.assertEqual(["system_profiler", "SPUSBDataType", "-json"], run.call_args.args[0])
+        self.assertEqual(["system_profiler", "SPUSBDataType", "SPUSBHostDataType", "-json"], run.call_args.args[0])
         tree["SPUSBDataType"][0]["_items"] = [player(card), player(internal)]
         with (mock.patch.object(echo_sync.sys, "platform", "darwin"),
               mock.patch.object(echo_sync, "command_json", return_value=tree)):
             self.assertEqual([], list(echo_sync.matching_pairs(echo_sync.mounted_player_drives())))
+
+    def test_macos_usb_host_matches_the_same_port_and_luns_before_reading_mounts(self):
+        player = {"_name": echo_sync.IDENTITY.name, "USBDeviceKeyVendorID": "0x1209",
+                  "USBDeviceKeyProductID": "0x0001", "USBKeyLocationID": "0x00110000",
+                  "USBDeviceKeySerialNumber": "ABC"}
+        tree = {"SPUSBDataType": [], "SPUSBHostDataType": [{"_items": [player]}]}
+        hub = {"idVendor": 0x05AC, "locationID": 0x01000000,
+               "IORegistryEntryChildren": [self.disk_node("disk9", 0)]}
+        registry = {"idVendor": 0x1209, "idProduct": 1, "USB Product Name": echo_sync.IDENTITY.name,
+                    "USB Serial Number": "ABC", "locationID": 0x00110000,
+                    "IORegistryEntryChildren": [self.disk_node("disk8", 1), hub, self.disk_node("disk7", 0)]}
+        listing = {"AllDisksAndPartitions": [
+            {"DeviceIdentifier": "disk7", "Size": 4 << 30, "MountPoint": str(self.internal)},
+            {"DeviceIdentifier": "disk8", "Size": 4 << 30, "Partitions": [
+                {"MountPoint": str(self.card), "Size": 3 << 30}, {"Size": 1 << 30}]},
+        ]}
+
+        def scan():
+            values = [plistlib.dumps([registry]), plistlib.dumps(listing)]
+            with (mock.patch.object(echo_sync, "command_json", return_value=tree),
+                  mock.patch.object(mac_usb.subprocess, "check_output", side_effect=values)):
+                return list(echo_sync.matching_pairs(echo_sync.mac_player_mounts()))
+
+        self.assertEqual(scan(), [(str(self.card), str(self.internal))])
+        for key in ("USBDeviceKeyProductID", "USBKeyLocationID", "USBDeviceKeySerialNumber"):
+            with self.subTest(key=key), mock.patch.dict(player, {key: "unknown"}):
+                self.assertEqual(scan(), [])
+        with mock.patch.dict(listing["AllDisksAndPartitions"][0], {"Size": 2 << 30}):
+            self.assertEqual(scan(), [])
+        with mock.patch.dict(tree, {"SPUSBDataType": [{"_name": echo_sync.IDENTITY.name,
+                                                     "vendor_id": "0x1209", "product_id": "0x0001"}]}):
+            self.assertEqual(scan(), [])
+        fields = {"USB Vendor ID": "0x1209", "USB Product ID": "0x0001",
+                  "_name": echo_sync.IDENTITY.name, "Media": []}
+        self.assertEqual(mac_usb.player_tree({"SPUSBHostDataType": [fields]}, 15)[0]["Media"], [])
+
+    @staticmethod
+    def disk_node(name, unit):
+        return {"Protocol Characteristics": {"SCSI Logical Unit Number": unit},
+                "IORegistryEntryChildren": [{"BSD Name": name, "Whole": True, "Size": 4 << 30}]}
 
     def test_macos_logical_unit_overrides_media_names(self):
         player = {"_name": echo_sync.IDENTITY.name, "vendor_id": "0x1209", "product_id": "0x0001",

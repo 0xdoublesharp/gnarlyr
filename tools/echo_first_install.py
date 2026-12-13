@@ -75,7 +75,10 @@ class MacInstallIO:
         import fcntl
         with path.open("rb") as stream:
             fcntl.fcntl(stream.fileno(), 48, 1)
-            return hashlib.file_digest(stream, "sha256").hexdigest()
+            digest = hashlib.sha256()
+            while chunk := stream.read(1 << 20):
+                digest.update(chunk)
+            return digest.hexdigest()
 
     def info(self, volume):
         try:

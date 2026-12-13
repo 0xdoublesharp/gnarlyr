@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import plistlib
 import re
 import string
 import stat
@@ -19,6 +20,7 @@ import cover_export
 from fnv import FNV_OFFSET, fnv1a
 import library_index
 from identity import IDENTITY
+import mac_usb
 
 DATA_FOLDER = IDENTITY.data_directory
 MEBIBYTE = 1024 * 1024
@@ -618,7 +620,10 @@ def mac_media_lun(medium):
 
 
 def mac_player_mounts():
-    tree = command_json(["system_profiler", "SPUSBDataType", "-json"])
+    try:
+        tree = mac_usb.player_tree(command_json(mac_usb.PROFILER), 15)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, plistlib.InvalidFileException):
+        return
     for device, player in enumerate(mac_usb_devices(tree)):
         for medium in player.get("Media", ()):
             lun = mac_media_lun(medium)

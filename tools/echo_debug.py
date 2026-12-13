@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import struct
@@ -36,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "firmware" / "tools"))
 from fnv import fnv1a
 from identity import parse as parse_identity, read as read_identity
+import mac_usb
 import nm_symbols
 
 IDENTITY = read_identity()
@@ -134,13 +136,15 @@ class MacHost:
 
     def usb_tree(self):
         try:
-            result = subprocess.run(["system_profiler", "SPUSBDataType", "-json"], check=False,
-                                    capture_output=True, text=True, timeout=USB_LISTING_TIMEOUT)
+            result = subprocess.run(mac_usb.PROFILER, check=False, capture_output=True,
+                                    text=True, timeout=USB_LISTING_TIMEOUT)
+            if result.returncode != 0:
+                raise DebugError("usb_listing_failed", result.stderr.strip() or "system_profiler failed")
+            return mac_usb.player_tree(json.loads(result.stdout), USB_LISTING_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise DebugError("usb_listing_timeout", "System Information did not return the USB list") from None
-        if result.returncode != 0:
-            raise DebugError("usb_listing_failed", result.stderr.strip() or "system_profiler failed")
-        return json.loads(result.stdout)
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError, plistlib.InvalidFileException) as error:
+            raise DebugError("usb_listing_failed", str(error)) from error
 
     def first_install_io(self):
         import echo_first_install
