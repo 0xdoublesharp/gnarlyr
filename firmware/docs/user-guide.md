@@ -23,7 +23,7 @@ Gnarlyr comes with no warranty. Prepare the [maskrom recovery procedure](device-
 3. Eject both player drives, unplug USB, and turn the player fully off and on with Power. Leave it powered while it updates.
 4. Wait for Gnarlyr to start and check Settings → About.
 
-**From Podium or other custom firmware:** go to FiiO's firmware first. Podium's updater installs only Podium images and FiiO's own 2.0.0 image; it deletes Gnarlyr's file and shows "ECHOECHO.IMG isn't a valid image for this player". Copy FiiO's unchanged `ECHOV200.IMG`, from [FiiO's V2.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip), to the top level of internal storage (with no other `.IMG` file there), eject, keep the cable in until "FiiO firmware installed", then unplug and switch off and on. Then install Gnarlyr as above. Music stays on the player; Podium's settings don't carry over.
+**Switching from Podium.** On a full-size ECHO with Podium 4.6.5 or later, copy the verified `ECHOECHO.img` to the top level of internal storage as the only update image. Eject all player drives and follow the prompts. For older or unknown Podium versions, install FiiO 2.0.0 first. See the [steps for Podium and other custom firmware](device-install.md#from-podium-or-other-custom-firmware).
 
 If Updating appears briefly and the player returns to FiiO, follow [first-install troubleshooting](device-install.md#briefly-shows-updating-then-returns-to-fiio).
 

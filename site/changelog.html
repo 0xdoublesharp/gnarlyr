@@ -91,10 +91,15 @@
           </div>
           <h2 id="firmware-1-0-2-title">Gnarlyr Firmware 1.0.2</h2>
           <ul class="detail-list">
+            <li><strong>Recap and listening stats.</strong> You can use the controls while the player searches a large library for songs you moved or removed.</li>
+            <li><strong>microSD cards.</strong> The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported.</li>
+            <li><strong>macOS tools.</strong> The command-line tools recognize the ECHO in USB Host reports. The first-install tool runs on Python 3.9 again.</li>
             <li><strong>USB DAC playback.</strong> Switching screens or watching the meters could cause audio dropouts in Japanese, Russian, and other languages. The player now loads the characters it needs before streaming starts.</li>
             <li><strong>Polish language pack.</strong> Button hints, sound settings, and USB messages use clearer wording and fewer abbreviations. Download the <a href="languages.html#download-packs">updated Polish pack</a> to use the new text. You can keep your existing Polish <code>extra.font</code>.</li>
             <li><strong>Cover Flow.</strong> After a library scan, album covers reappear as soon as the artwork is ready. You no longer have to scroll to bring them back.</li>
             <li><strong>Bookmarks and Up Next.</strong> The player retries failed audiobook and podcast bookmark saves and writes less often when moving through the queue.</li>
+            <li><strong>Playlists.</strong> If a song appears more than once, playback starts at the row you chose.</li>
+            <li><strong>Library and history.</strong> The player recovers interrupted edits to the hidden-track list, keeps the last saved Favorites order if a write fails, and retries saving short plays.</li>
             <li><strong>Playback and standby.</strong> Seeking through fragmented files takes fewer reads. The player skips unnecessary redraws while paused and stops processing artwork in standby on battery power.</li>
             <li><strong>USB updates.</strong> After you eject the player, it checks for all supported update filenames in one pass.</li>
           </ul>

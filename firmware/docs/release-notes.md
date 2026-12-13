@@ -4,10 +4,15 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.2
 
+- **Recap and listening stats.** Removing a song could leave the controls unresponsive while the player searched a large library. The player now checks for all missing songs in one pass and handles button presses between batches.
+- **microSD cards.** The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported.
+- **macOS tools.** The command-line tools recognize the ECHO when macOS lists it under USB Host. The first-install tool runs on Python 3.9 again.
 - **USB DAC playback.** Changing screens or watching the level meters could interrupt audio in Japanese, Russian, and other languages that use additional characters. The player now loads the text it needs before streaming and keeps up with incoming audio while drawing the screen.
 - **Polish language pack.** Button hints, playback settings, and USB messages use clearer Polish and fewer abbreviations. Install the updated [Polish pack](https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.2/pl.pack) to get the new wording. If you already use Polish, you can keep your current `extra.font`. Thanks to [@Pawouek](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408) for the translation.
 - **Cover Flow.** Album covers could stay blank after a library scan until you moved to another album. Cover Flow now reloads the artwork when it’s ready, even if the screen was off during the scan.
 - **Bookmarks and Up Next.** If the player can’t save your place in an audiobook or podcast, it keeps the bookmark and tries again. Moving to the next song in Up Next also takes fewer writes.
+- **Playlists.** If the same song appears more than once, playback starts at the occurrence you selected. If the song changes while you’re editing the queue, the existing order stays intact.
+- **Library and history.** The player recovers the previous hidden-track list after an interrupted edit, keeps the last saved Favorites order if a write fails, and retries saving short plays to listening history.
 - **Playback and standby.** Seeking through a fragmented file no longer requires checking the rest of the file first. The player skips unnecessary redraws while paused, stops processing artwork in standby on battery power, and switches off the audio hardware when it enters charging mode.
 - **USB updates.** After you eject the player, it checks the top level of internal storage once for all supported firmware filenames.
 

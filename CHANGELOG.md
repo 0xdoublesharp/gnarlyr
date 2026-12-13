@@ -4,10 +4,14 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 
 ## [1.0.2] - Unreleased
 
+- Recap and listening stats look up missing songs in small batches so you can still use the controls while the player searches. [#137](https://github.com/0xdoublesharp/gnarlyr/issues/137)
+- The macOS command-line tools recognize the ECHO in USB Host reports and check the mounted drives against the player. The first-install tool starts on Python 3.9 again. [#146](https://github.com/0xdoublesharp/gnarlyr/issues/146)
 - The player now finds FAT32 or exFAT music volumes in any of the four primary partition slots on MBR cards. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2.
 - Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
 - Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
 - Fixed blank covers in Cover Flow after a background artwork refresh, including when the screen wakes.
+- Recover the previous hidden-track list after an interrupted edit, preserve the last saved Favorites order if a write fails, and retry saving short plays to listening history.
+- Start repeated songs at the selected playlist row and keep the queue order if playback advances during an edit.
 - Retry failed audiobook and podcast bookmark saves and avoid duplicate writes when playback advances through Up Next.
 - Read only as far as needed when seeking through fragmented files and scan internal storage just once for firmware updates after USB eject.
 - Skip unnecessary screen redraws while paused, suspend background artwork processing in standby on battery power, and release the audio hardware when switching to charging mode.
