@@ -71,6 +71,7 @@ bool library_read_track(const Library *library, uint32_t index, LibraryTrack *tr
         .duration_ms = bytes_le32(record + 16),
         .disc = record[20],
         .number = record[21],
+        .title_initial = record[22],
         .start_ms = bytes_le32(record + 24),
         .end_ms = bytes_le32(record + 28),
     };

@@ -164,6 +164,8 @@ typedef struct Prepared {
     uint32_t music_albums;
     uint32_t music_tracks;
     Region genre_spelling;
+    Region album_titles;
+    Region initials;
     Region folder_order;
     Region final_tracks;
     Region track_album;
@@ -268,7 +270,7 @@ void builder_folder_decode(const uint8_t *bytes, FolderRow *row);
 void builder_folder_encode(const FolderRow *row, uint8_t *bytes);
 
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared);
-bool builder_rank(BuilderState *state, Prepared *prepared);
+bool builder_rank(BuilderState *state, Prepared *prepared, ByteSource pinyin);
 bool builder_model(BuilderState *state, Prepared *prepared);
 bool builder_index_paths(BuilderState *state, Prepared *prepared);
 uint32_t builder_resolve_entry(BuilderState *state, Prepared *prepared, const char *folder,

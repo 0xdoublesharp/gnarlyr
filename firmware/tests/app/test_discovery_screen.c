@@ -1566,6 +1566,25 @@ static void a_failed_order_write_keeps_the_current_track_playing(void)
     CHECK_EQUAL(PLAYER_PLAYING, after.state);
 }
 
+static void descending_all_songs_reverses_the_index_and_keeps_its_letters(void)
+{
+    start();
+    LibrarySectionInfo titles = fixture.library.sections[LIBRARY_TITLE_ORDER];
+    LibrarySectionInfo tracks = fixture.library.sections[LIBRARY_TRACKS];
+    for (uint32_t i = 0; i < titles.count; i++) {
+        fixture.bytes[titles.offset + i * titles.record_size] = (uint8_t)i;
+        fixture.bytes[tracks.offset + i * tracks.record_size + 22] = (uint8_t)('a' + i);
+    }
+    discovery.query.sort = LIBRARY_VIEW_SORT_TITLE;
+    discovery.query.descending = true;
+    explore();
+    TrackOrderSource source = discovery_screen_order(&discovery);
+    uint16_t first;
+    CHECK(source.read(source.context, 0, 1, &first));
+    CHECK_EQUAL(titles.count - 1, first);
+    CHECK_EQUAL(LIST_SECTION_FIRST_LETTER + first, discovery.model.section(&discovery, 0));
+}
+
 static void name_sorted_results_and_pickers_offer_sections(void)
 {
     start();
@@ -1639,6 +1658,7 @@ int main(void)
 {
     const TestCase cases[] = {
         TEST_CASE(name_sorted_results_and_pickers_offer_sections),
+        TEST_CASE(descending_all_songs_reverses_the_index_and_keeps_its_letters),
         TEST_CASE(a_menu_open_when_a_search_ends_keeps_its_highlight),
         TEST_CASE(scrolling_results_reads_each_page_of_rows_once),
         TEST_CASE(a_letter_jump_keeps_one_file_open_and_feeds_the_audio),

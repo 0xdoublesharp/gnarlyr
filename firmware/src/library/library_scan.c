@@ -834,7 +834,17 @@ static ScanResult read_noted(ScanState *state, const ScanJob *job, uint32_t inde
 
 static ScanResult read_playlists(ScanState *state, const ScanJob *job)
 {
+    ByteSource source;
+    uint32_t size;
+    bool opened = job->files.open_file(job->files.context,
+                                       "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin", &source, &size);
+    if (opened && size == PINYIN_FILE_SIZE) {
+        state->builder.pinyin = source;
+    }
     ScanResult result = scan_builder_result(library_builder_prepare(&state->builder));
+    if (opened) {
+        job->files.close_file(job->files.context);
+    }
     library_builder_expect_playlists(&state->builder, state->playlist_count);
     for (uint32_t index = 0; result == SCAN_OK && index < state->playlist_count; index++) {
         result = read_noted(state, job, index);

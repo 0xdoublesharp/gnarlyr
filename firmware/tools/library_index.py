@@ -1,6 +1,7 @@
 import argparse
 import posixpath
 import re
+import stat
 import struct
 import sys
 import unicodedata
@@ -25,6 +26,11 @@ NONE = 0xFFFF
 MAX_U8 = 0xFF
 MAX_U16 = 0xFFFF
 MAX_U32 = 0xFFFFFFFF
+PINYIN_MAGIC = b"PY01"
+PINYIN_FIRST = 0x4E00
+PINYIN_END = 0xA000
+PINYIN_BYTES = 6
+PINYIN_FILE_SIZE = len(PINYIN_MAGIC) + (PINYIN_END - PINYIN_FIRST) * PINYIN_BYTES
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"
 UNKNOWN_GENRE = "Unknown Genre"
@@ -78,6 +84,7 @@ class TrackInfo:
     part: int = 0
     chapters: bool = False
     replay_gain: tuple = (0, 0, 0, 0)
+    title_reading: Optional[str] = None
 
 
 @dataclass
@@ -625,9 +632,44 @@ def order_tracks(album_pairs):
     return tracks, track_albums
 
 
+def pinyin_table(root):
+    path = root / IDENTITY.data_directory / "pinyin.bin"
+    try:
+        if not stat.S_ISDIR(path.parent.lstat().st_mode):
+            return None
+        info = path.lstat()
+        if info.st_size != PINYIN_FILE_SIZE or not stat.S_ISREG(info.st_mode):
+            return None
+        with path.open("rb") as source:
+            data = source.read(PINYIN_FILE_SIZE + 1)
+    except FileNotFoundError:
+        return None
+    return data if len(data) == PINYIN_FILE_SIZE and data.startswith(PINYIN_MAGIC) else None
+
+
+def title_reading(table, title):
+    key = sort_key(title)
+    if not key or not PINYIN_FIRST <= ord(key[0]) < PINYIN_END:
+        return ""
+    offset = len(PINYIN_MAGIC) + (ord(key[0]) - PINYIN_FIRST) * PINYIN_BYTES
+    reading = table[offset:offset + PINYIN_BYTES].split(b"\0", 1)[0]
+    return reading.decode("ascii") if reading.isalpha() and reading.islower() else ""
+
+
+def title_key(track):
+    key = sort_key(track.title)
+    return track.title_reading + "\0" + key if track.title_reading else key
+
+
+def title_initial(track):
+    if track.title_reading is None:
+        return 0
+    return (title_key(track).encode("utf-8") or b"\0")[0]
+
+
 def title_order(tracks):
     return sorted(range(len(tracks)), key=lambda index: (
-        spoken_of(tracks[index]), sort_key(tracks[index].title), sort_key(tracks[index].artist),
+        spoken_of(tracks[index]), title_key(tracks[index]), sort_key(tracks[index].artist),
         index))
 
 
@@ -708,7 +750,7 @@ def encode_tracks(model, strings):
         data += TRACK_RECORD.pack(strings.add(track.title), strings.add(track.path),
                                   model.track_albums[position], model.track_artists[position],
                                   model.track_genres[position], model.track_folders[position],
-                                  track.duration_ms, track.disc, track.number, 0,
+                                  track.duration_ms, track.disc, track.number, title_initial(track),
                                   track.start_ms, track.end_ms)
     return data
 
@@ -914,7 +956,11 @@ def scan(root, internal=None, *, files=drive_files):
         playlists += more_playlists
         failures += more_failures
     in_order = lambda keyed: [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
-    return [track for found in in_order(tracks) for track in found], in_order(playlists), failures
+    ordered = [track for found in in_order(tracks) for track in found]
+    table = pinyin_table(root)
+    if table:
+        ordered = [replace(track, title_reading=title_reading(table, track.title)) for track in ordered]
+    return ordered, in_order(playlists), failures
 
 
 def scan_drive(root, prefix, paths, shadowed):

@@ -600,6 +600,10 @@ static void scan_step(LibraryView *view)
             fail(view, LIBRARY_VIEW_READ_FAILED);
         } else if (filters_match(view, track, &record) && text_matches(view, &record) &&
                    predicate_matches(view, track, &record)) {
+            if (record.title_initial != 0 && view->config.source.kind == BROWSE_ALL_SONGS &&
+                view->config.sort == LIBRARY_VIEW_SORT_TITLE) {
+                view->config.sort = LIBRARY_VIEW_SORT_ORIGINAL;
+            }
             if (view->count == UINT16_MAX) {
                 fail(view, LIBRARY_VIEW_INVALID);
             } else if (append_track(view, track, view->count, 0)) {

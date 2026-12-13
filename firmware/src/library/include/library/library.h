@@ -86,6 +86,7 @@ typedef struct LibraryTrack {
     uint32_t duration_ms;
     uint8_t disc;
     uint8_t number;
+    uint8_t title_initial;
     uint32_t start_ms;
     uint32_t end_ms;
 } LibraryTrack;

@@ -400,6 +400,7 @@ typedef struct Tree {
     char open_path[TREE_PATH];
     const char *unreadable;
     bool files_open;
+    uint8_t *pinyin;
     uint32_t file_opens;
     uint32_t file_reads;
     char file_name[TREE_PATH];
@@ -550,9 +551,22 @@ static bool tree_read_cue(void *context, uint32_t offset, void *buffer, uint32_t
     return true;
 }
 
+static bool tree_read_pinyin(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    CHECK_EQUAL(0, offset);
+    CHECK_EQUAL(PINYIN_FILE_SIZE, length);
+    memcpy(buffer, context, length);
+    return true;
+}
+
 static bool tree_open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
     (void)context;
+    if (strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin") == 0) {
+        *source = (ByteSource){tree_read_pinyin, tree.pinyin};
+        *size = PINYIN_FILE_SIZE;
+        return tree.pinyin != NULL;
+    }
     if (!tree.files_open) {
         return false;
     }
@@ -583,6 +597,7 @@ static void start_tree(void)
     tree.misplaced_opens = 0;
     tree.unreadable = NULL;
     tree.files_open = true;
+    tree.pinyin = NULL;
     tree.file_opens = 0;
     tree.file_reads = 0;
     tree.edited = NULL;
@@ -851,6 +866,36 @@ static bool output_read(void *context, uint32_t offset, void *buffer, uint32_t l
     }
     memcpy(buffer, output->bytes + offset, length);
     return true;
+}
+
+static void pinyin_order_can_be_toggled_without_retagging_tracks(void)
+{
+    start_tree();
+    tree_add("/Music/李.mp3");
+    tree_add("/Music/Lion.mp3");
+    static Output output;
+    ScanStats stats;
+    for (int pass = 0; pass < 3; pass++) {
+        if (pass == 1) {
+            tree.pinyin = calloc(PINYIN_FILE_SIZE, 1);
+            CHECK(tree.pinyin != NULL);
+            memcpy(tree.pinyin, "PY01", 4);
+            memcpy(tree.pinyin + 4 + (0x674E - PINYIN_FIRST) * PINYIN_BYTES, "li", 2);
+        }
+        CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+        Library library;
+        CHECK_EQUAL(LIBRARY_OK,
+                    library_open(&library, (ByteSource){output_read, &output}, output.length));
+        uint16_t id;
+        LibraryTrack first;
+        char name[32];
+        CHECK(library_read_index(&library, LIBRARY_TITLE_ORDER, 0, &id));
+        CHECK(library_read_track(&library, id, &first));
+        CHECK(library_read_string(&library, first.title, name, sizeof name));
+        CHECK(strcmp(name, pass == 1 ? "李" : "Lion") == 0);
+        free(tree.pinyin);
+        tree.pinyin = NULL;
+    }
 }
 
 static const char HIDDEN_SONG[] = "Artist A/Album One/02 - Second.ogg";
@@ -1510,6 +1555,7 @@ int main(int argc, char **argv)
     }
     static const TestCase cases[] = {
         TEST_CASE(scanning_the_tag_fixtures_matches_the_pc_indexer),
+        TEST_CASE(pinyin_order_can_be_toggled_without_retagging_tracks),
         TEST_CASE(a_listing_at_an_odd_address_is_used_from_its_next_aligned_byte),
         TEST_CASE(scanning_folders_and_playlists_matches_the_pc_indexer),
         TEST_CASE(scanning_both_drives_matches_the_pc_indexer),

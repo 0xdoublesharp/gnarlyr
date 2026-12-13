@@ -409,6 +409,9 @@ static int row_section(const void *context, int index)
                 group_name(library, LIBRARY_ARTISTS, track.artist, text, sizeof text);
             } else if (screen->query.sort == LIBRARY_VIEW_SORT_ALBUM) {
                 album_name(library, track.album, text, sizeof text);
+            } else if (screen->query.source.kind == BROWSE_ALL_SONGS && track.title_initial != 0) {
+                hal_audio_service();
+                return list_section_of_key((char[]){(char)track.title_initial, 0});
             } else {
                 library_read_string(library, track.title, text, sizeof text);
             }

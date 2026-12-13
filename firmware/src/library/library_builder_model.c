@@ -139,7 +139,7 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
         !open_column(state, &album, prepared->columns[BUILDER_ALBUM], count) ||
         !open_column(state, &genre, prepared->genre_spelling, count) ||
         !open_column(state, &genre_key, prepared->columns[BUILDER_GENRE], count) ||
-        !open_column(state, &title, prepared->columns[BUILDER_TITLE], count) ||
+        !open_column(state, &title, prepared->album_titles, count) ||
         !open_tail(state, &tail, tail_buffer)) {
         return false;
     }
