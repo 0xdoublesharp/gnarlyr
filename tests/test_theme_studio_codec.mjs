@@ -934,3 +934,68 @@ test('A recording too long to decode in memory is refused before decoding', asyn
   await new StudioAudio().playFile(sized(100 * 1024 * 1024), () => true);
   assert.equal(album.decodes, 1);
 });
+
+test('each built-in palette is selectable in the Theme Studio preset menu', async () => {
+  const page = await openStudio('https://example.org/studio.html');
+  try {
+    const { BASES } = await import(new URL('gtheme-codec.js', studio));
+    const choices = page.field('preset').children;
+    for (const base of BASES) {
+      const option = choices.find(entry => entry.value === base);
+      assert.ok(option, base);
+      page.edit('preset', base);
+      await page.until(() => page.field('current-theme').textContent === option.text);
+    }
+  } finally { page.close(); }
+});
+
+test('the five firmware palettes match Theme Studio after RGB565 conversion', async () => {
+  const { BUILTINS } = await import(new URL('builtins.js', studio));
+  const { BASES, ROLES } = await import(new URL('gtheme-codec.js', studio));
+  const { builtinPalette } = await import(new URL('palette.js', studio));
+  const { rgb565 } = await import(new URL('art-codec.js', studio));
+  const source = readFileSync(join(root, 'firmware/src/app/default_theme.c'), 'utf8');
+  const blocks = source.split('.colors = {').slice(1);
+  assert.deepEqual(Object.keys(BUILTINS), BASES);
+  assert.equal(blocks.length, BASES.length);
+  for (const [index, base] of BASES.entries()) {
+    const colors = Object.fromEntries(Array.from(blocks[index].matchAll(
+      /\.(\w+) = COLOR_RGB\((\d+), (\d+), (\d+)\)/g
+    ), ([, role, r, g, b]) => [role, rgb565(+r, +g, +b)]));
+    const theme = builtinPalette(base);
+    assert.deepEqual(Array.from(theme.palette), ROLES.map(role => colors[role]), base);
+    for (const flag of ['horizon', 'header_rule']) {
+      assert.ok(blocks[index].includes('.' + flag + ' = ' + theme[flag]), base + ' ' + flag);
+    }
+  }
+});
+
+test('built-in themes keep labels and controls legible on native displays', async () => {
+  const { BASES, ROLES } = await import(new URL('gtheme-codec.js', studio));
+  const { builtinPalette } = await import(new URL('palette.js', studio));
+  const { rgb888 } = await import(new URL('art-codec.js', studio));
+  const { interpolate } = await import(new URL('echo-renderer.js', studio));
+  const light = color => rgb888(color).map(n => n / 255)
+    .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0.05);
+  const failures = [];
+  for (const base of BASES) {
+    const { palette } = builtinPalette(base);
+    const p = Object.fromEntries(ROLES.map((role, i) => [role, palette[i]]));
+    p.focus = interpolate(p.selection_background, p.selection_top, 1, 10);
+    function check(bg, inks, minimum = 4.5) {
+      for (const ink of inks.split(' ')) {
+        const value = light(p[ink]) / light(p[bg]);
+        const ratio = Math.max(value, 1 / value);
+        if (ratio < minimum) failures.push([base, ink, bg, ratio.toFixed(2)]);
+      }
+    }
+    check('background', 'text text_secondary text_tertiary accent accent_alt success danger');
+    check('header_background', 'header_text');
+    check('focus', 'selection_text text_secondary accent danger');
+    check('background', 'scrollbar_thumb chevron', 3);
+    check('focus', 'chevron', 3);
+    check('backdrop_bottom', 'text accent');
+  }
+  assert.deepEqual(failures, []);
+});

@@ -605,6 +605,10 @@ static void rows_opening_a_tape_or_picker_show_a_chevron(void)
     save_album();
     open_ui();
     CHECK(ui.model.wraps);
+    CHECK(ui.model.icon != NULL);
+    CHECK_EQUAL(ICON_QUEUE, ui.model.icon(&ui, 0));
+    CHECK_EQUAL(ICON_MIXTAPE, ui.model.icon(&ui, 1));
+    CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 2));
     CHECK(ui.model.opens(&ui, 0));
     CHECK(ui.model.opens(&ui, ui.model.count(&ui) - 1));
     choose(2);
@@ -628,11 +632,18 @@ static bool cassette_drawn(void)
     rows = rows < ui.list.visible_rows ? rows : ui.list.visible_rows;
     int top = content.y + rows * list_view_row_height(&ui.list) + screen_theme.metrics.padding;
     int middle = content.x + content.width / 2;
-    return top < screen_theme.metrics.screen_height &&
-           canvas_pixel_at(&canvas, middle, top) == screen_theme.colors.text_tertiary;
+    bool first = false;
+    for (int y = top; y < screen_theme.metrics.screen_height; y++) {
+        Color pixel = canvas_pixel_at(&canvas, middle, y);
+        first |= pixel == screen_theme.colors.accent_alt;
+        if (first && pixel == screen_theme.colors.accent) {
+            return true;
+        }
+    }
+    return false;
 }
 
-static void a_short_list_shows_the_cassette_on_the_grid_only_in_portrait(void)
+static void the_cassette_fits_below_short_lists_in_both_orientations(void)
 {
     reset();
     default_theme_set_orientation(&screen_theme, ORIENTATION_PORTRAIT);
@@ -647,6 +658,10 @@ static void a_short_list_shows_the_cassette_on_the_grid_only_in_portrait(void)
     CHECK(cassette_drawn());
     default_theme_set_orientation(&screen_theme, ORIENTATION_LANDSCAPE);
     open_ui();
+    CHECK(cassette_drawn());
+    screen_theme.metrics.screen_height =
+        screen_theme.metrics.header_height + 2 * screen_theme.metrics.row_height + 40;
+    open_ui();
     CHECK(!cassette_drawn());
 }
 
@@ -657,6 +672,9 @@ static void create_disc(int format, int gaps)
     CHECK(strcmp(ui.model.label(&ui, 1), i18n_text(STR_MIX_NEW)) == 0);
     choose(1);
     CHECK_EQUAL(5, ui.model.count(&ui));
+    CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 0));
+    CHECK_EQUAL(ICON_MIXTAPE, ui.model.icon(&ui, 1));
+    CHECK_EQUAL(ICON_DISC, ui.model.icon(&ui, 3));
     CHECK(strcmp(ui.model.label(&ui, 0), i18n_text(STR_MIX_PLAIN)) == 0);
     choose(format);
     CHECK_EQUAL(MIXTAPE_FORMAT, ui.mode);
@@ -777,7 +795,7 @@ int main(void)
         TEST_CASE(an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback),
         TEST_CASE(editing_and_replacing_a_mixtape_preserves_duplicates_across_a_rescan),
         TEST_CASE(rows_opening_a_tape_or_picker_show_a_chevron),
-        TEST_CASE(a_short_list_shows_the_cassette_on_the_grid_only_in_portrait),
+        TEST_CASE(the_cassette_fits_below_short_lists_in_both_orientations),
         TEST_CASE(a_cdr_can_finalize_and_duplicate_its_original_order),
         TEST_CASE(a_cdr80_switches_to_pregaps_and_plays_in_current_disc_mode),
     };

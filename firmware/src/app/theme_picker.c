@@ -4,6 +4,7 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "default_theme.h"
+#include "gfx/text.h"
 #include "ui/header.h"
 #include "ui/list_navigation.h"
 
@@ -173,12 +174,49 @@ static void update(void *context, uint32_t now_ms)
     preview(picker, rested ? THEME_PACK_COMPLETE : THEME_PACK_STRUCTURE);
 }
 
+static void draw_chips(Canvas *canvas, Rect box, int index)
+{
+    Theme sample = {.appearance = APPEARANCE_THEME_COUNT};
+    default_theme_set_appearance(&sample, (AppearanceTheme)index);
+    const ThemeColors *colors = &sample.colors;
+    const Color chips[] = {colors->background, colors->backdrop_top, colors->accent_alt,
+                           colors->accent, colors->text};
+    canvas_fill_rect(canvas, box, colors->divider);
+    int width = (box.width - 2) / 5;
+    for (int i = 0; i < 5; i++) {
+        Rect chip = {box.x + 1 + i * width, box.y + 1, width, box.height - 2};
+        canvas_fill_rect(canvas, chip, chips[i]);
+    }
+}
+
+static void draw_swatches(const ThemePicker *picker, Canvas *canvas, Rect area)
+{
+    const ListView *list = &picker->list;
+    const Theme *theme = list->theme;
+    int height = list_view_row_height(list);
+    int pad = theme->metrics.padding;
+    int width = (area.width >= 300 ? 16 : 8) * 5 + 2;
+    int x = area.x + area.width - width - pad - theme->metrics.scrollbar_width;
+    int limit = list->top + list->visible_rows;
+    for (int i = list->top; i < limit && i < APPEARANCE_THEME_COUNT; i++) {
+        int top = area.y + (i - list->top) * height;
+        Rect box = {x, top + (theme->metrics.row_height - 14) / 2, width, 14};
+        const Font *font = i == list->selected ? theme->fonts.title : theme->fonts.body;
+        if (!rect_is_empty(rect_intersection(canvas->clip, box)) &&
+            text_width(font, label(picker, i)) <= x - area.x - 2 * pad) {
+            draw_chips(canvas, box, i);
+        }
+    }
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     ThemePicker *picker = context;
     const Theme *theme = picker->screens->context.theme;
     header_draw(canvas, theme, picker->screen.title);
-    list_view_draw(&picker->list, canvas, theme_content_area(theme), picker->now_ms);
+    Rect area = theme_content_area(theme);
+    list_view_draw(&picker->list, canvas, area, picker->now_ms);
+    draw_swatches(picker, canvas, area);
 }
 
 void theme_picker_init(ThemePicker *picker, AppScreens *screens)

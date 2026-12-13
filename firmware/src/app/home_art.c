@@ -155,9 +155,12 @@ static void draw_caption(const HomeArt *art, Canvas *canvas, Rect area)
                        &theme->marquee, elapsed_ms, 0, MARQUEE_DRAW_CENTERED);
     int artist_top = area.y + title_height + CAPTION_LINE_GAP;
     if (artist_top + line <= area.y + area.height) {
-        label_draw_marquee(canvas, (TextStyle){font, theme->colors.text_secondary, false},
-                           (Label){{area.x, artist_top, area.width, line}, art->artist},
-                           &theme->marquee, elapsed_ms, 0, MARQUEE_DRAW_CENTERED);
+        label_draw_marquee(
+            canvas,
+            (TextStyle){font, theme->draw_art ? theme->colors.text_secondary : theme->colors.accent,
+                        false},
+            (Label){{area.x, artist_top, area.width, line}, art->artist}, &theme->marquee,
+            elapsed_ms, 0, MARQUEE_DRAW_CENTERED);
     }
 }
 

@@ -356,7 +356,8 @@ static Row draw_icon(const ListView *view, Canvas *canvas, Row row)
     Rect box = {row.text.x, row.text.y + (row.text.height - size) / 2, size, size};
     Color main =
         row.selected ? view->theme->colors.selection_text : view->theme->colors.text_secondary;
-    Color accent = row.selected ? main : view->theme->colors.accent;
+    Color accent =
+        row.selected && view->theme->draw_art != NULL ? main : view->theme->colors.accent;
     if (row_danger(row.role)) {
         main = view->theme->colors.danger;
         accent = main;
@@ -382,7 +383,8 @@ static Row draw_chevron(const ListView *view, Canvas *canvas, Row row)
     }
     int width = list_view_chevron_width(view->theme);
     Rect box = {row.text.x + row.text.width - width, row.text.y, width, row.text.height};
-    Color color = view->theme->colors.chevron;
+    Color color = row.selected && view->theme->draw_art == NULL ? view->theme->colors.accent
+                                                                : view->theme->colors.chevron;
     icon_draw(canvas, ICON_CHEVRON, box, (IconInk){color, color});
     row.text.width -= width + view->theme->metrics.detail_gap;
     if (model->icon != NULL) {

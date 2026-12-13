@@ -215,8 +215,9 @@ static Color row_pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
 
 static void the_spectrum_draws_the_same_whole_or_one_row_at_a_time(void)
 {
-    for (int orientation = 0; orientation < 2; orientation++) {
-        SunsetScene scene = scene_for(orientation, TEXT_SIZE_MEDIUM);
+    for (int sample = 0; sample < 2 * APPEARANCE_THEME_COUNT; sample++) {
+        SunsetScene scene = scene_for(sample % 2, TEXT_SIZE_MEDIUM);
+        default_theme_set_appearance(&theme, (AppearanceTheme)(sample / 2));
         MeterState meter = {.pulse = 2};
         for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
             meter.bars[band] = (uint8_t)(band * 17);

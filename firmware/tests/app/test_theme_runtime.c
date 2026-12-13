@@ -744,6 +744,28 @@ static void a_failed_load_preserves_the_previous_validated_pack(void)
     CHECK_EQUAL(1, runtime.pack.id[0]);
 }
 
+static void check_visible_swatches(ThemePicker *picker, Theme *theme)
+{
+    static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    picker->screen.draw(picker, &canvas);
+    Theme sample = BOARD_THEME;
+    for (int i = 0; i < APPEARANCE_THEME_COUNT; i++) {
+        default_theme_set_appearance(&sample, (AppearanceTheme)i);
+        int y = theme->metrics.header_height + theme->metrics.row_height * i +
+                theme->metrics.row_height / 2;
+        int accent = 0;
+        int alternate = 0;
+        for (int x = HAL_DISPLAY_WIDTH / 2; x < HAL_DISPLAY_WIDTH; x++) {
+            Color pixel = canvas_pixel_at(&canvas, x, y);
+            accent += pixel == sample.colors.accent;
+            alternate += pixel == sample.colors.accent_alt;
+        }
+        CHECK(accent >= 8);
+        CHECK(alternate >= 8);
+    }
+}
+
 static void the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack(void)
 {
     reset();
@@ -762,6 +784,7 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     theme_picker_init(picker, &screens);
     picker->screen.enter(picker, 0);
     CHECK_EQUAL(APPEARANCE_SUNSET, picker->list.selected);
+    check_visible_swatches(picker, &theme);
     for (int at = 0; at < 3; at++) {
         picker->screen.handle_key(
             picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);

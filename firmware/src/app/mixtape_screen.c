@@ -107,8 +107,34 @@ static bool row_opens(const void *context, int index)
     return ui->mode == MIXTAPE_LIST || ui->mode == MIXTAPE_PICK;
 }
 
+static IconId mix_icon(int minutes)
+{
+    return minutes == 0 ? ICON_PLAYLIST : minutes > 45 ? ICON_DISC : ICON_MIXTAPE;
+}
+
+static IconId row_icon(const void *context, int index)
+{
+    const MixtapeUi *ui = context;
+    if (ui->mode == MIXTAPE_FORMAT) {
+        return mix_icon(FORMAT_MINUTES[index + ui->adding]);
+    }
+    if (ui->mode == MIXTAPE_LIST && index == 0) {
+        return ICON_QUEUE;
+    }
+    if ((ui->mode == MIXTAPE_LIST && index == 1) ||
+        (ui->mode == MIXTAPE_PICK && index == ui->count)) {
+        return ICON_MIXTAPE;
+    }
+    int row = index - ui->rows_first;
+    return row >= 0 && row < MIXTAPE_VISIBLE_ROWS ? mix_icon(ui->badges[row]) : ICON_NONE;
+}
+
 static void fit_list(MixtapeUi *ui)
 {
+    ui->model.icon =
+        ui->mode == MIXTAPE_PICK || ui->mode == MIXTAPE_LIST || ui->mode == MIXTAPE_FORMAT
+            ? row_icon
+            : NULL;
     list_view_measure(&ui->list, theme_content_area(ui->config.theme).width);
     list_view_fit(&ui->list);
 }
@@ -602,20 +628,25 @@ static void draw_art(const MixtapeUi *ui, Canvas *canvas)
     int rows = ui->model.count(ui) - ui->list.top;
     rows = rows < ui->list.visible_rows ? rows : ui->list.visible_rows;
     int top = content.y + rows * list_view_row_height(&ui->list) + theme->metrics.padding;
-    int floor = top + CASSETTE_HEIGHT * 3 / 4;
-    if (ui->mode != MIXTAPE_LIST || content.width > content.height ||
-        floor + CASSETTE_HEIGHT > content.y + content.height) {
+    int room = content.y + content.height - top - theme->metrics.padding;
+    if (ui->mode != MIXTAPE_LIST || room < CASSETTE_HEIGHT * 3 / 4) {
         return;
     }
-    Canvas ground =
-        canvas_clipped(canvas, (Rect){content.x, floor, content.width, CASSETTE_HEIGHT});
-    home_art_draw_backdrop(
-        &ground, (Rect){content.x, floor - CASSETTE_HEIGHT, content.width, 2 * CASSETTE_HEIGHT},
-        theme);
-    cassette_art_draw(canvas,
-                      (Rect){content.x + (content.width - CASSETTE_WIDTH) / 2, top, CASSETTE_WIDTH,
-                             CASSETTE_HEIGHT},
-                      theme, (CassetteTape){.position_ms = 1, .duration_ms = 2, .label = ""});
+    int limit = CASSETTE_HEIGHT * 3 / 2;
+    int height = room < limit ? room : limit;
+    int width = height * CASSETTE_WIDTH / CASSETTE_HEIGHT;
+    Rect tape = {content.x + (content.width - width) / 2, top + (room - height) / 2, width, height};
+    int floor = tape.y + height * 3 / 4;
+    Canvas ground = canvas_clipped(
+        canvas, (Rect){content.x, floor, content.width, content.y + content.height - floor});
+    home_art_draw_backdrop(&ground, (Rect){content.x, floor - height, content.width, 2 * height},
+                           theme);
+    cassette_art_draw(canvas, tape, theme,
+                      (CassetteTape){.position_ms = 1, .duration_ms = 2, .label = ""});
+    Rect stripe = {tape.x + width / 10, tape.y + height / 6, width * 8 / 10, height / 20};
+    canvas_fill_rect(canvas, stripe, theme->colors.accent_alt);
+    stripe.y += stripe.height + 1;
+    canvas_fill_rect(canvas, stripe, theme->colors.accent);
 }
 
 static void draw(void *context, Canvas *canvas)

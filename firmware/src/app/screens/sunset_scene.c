@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "settings/settings.h"
+
 enum {
     SUNSET_ARC_STEPS = 32,
     SUNSET_SLAT_PITCH = 9,
@@ -50,9 +52,22 @@ static int sun_radius(const Theme *theme, Rect stage, int above, bool portrait)
     if (radius != 0) {
         return smaller(stage.width * radius / 100, room);
     }
+    bool built_in = theme->visual_style == NULL && theme->appearance < APPEARANCE_THEME_COUNT;
+    int wide = stage.width * (built_in ? 34 : 22) / 100;
     radius = portrait ? smaller(stage.width / 2 - SUNSET_MARK_ROOM, above * 72 / 100)
-                      : smaller(stage.width * 22 / 100, above * 80 / 100);
-    return BOARD_COMPACT_DISPLAY ? smaller(radius, room) : radius;
+                      : smaller(wide, above * 80 / 100);
+    return BOARD_COMPACT_DISPLAY || built_in ? smaller(radius, room) : radius;
+}
+
+static void scene_finish(SunsetScene *scene, const Theme *theme)
+{
+    if (theme->visual_style != NULL || theme->appearance >= APPEARANCE_THEME_COUNT ||
+        theme->appearance == APPEARANCE_NEON_NOIR) {
+        return;
+    }
+    scene->rays = 0;
+    scene->slats = theme->appearance == APPEARANCE_SUNSET ? 3 : 0;
+    scene->floor_lines = theme->appearance == APPEARANCE_SEA_GLASS ? 7 : 4;
 }
 
 SunsetScene sunset_scene_of(const Theme *theme, Rect stage)
@@ -73,6 +88,7 @@ SunsetScene sunset_scene_of(const Theme *theme, Rect stage)
     int bed = 2 * SUNSET_ROW_HEIGHT + SUNSET_BED_PAD;
     scene.bed = (Rect){stage.x + SUNSET_BED_INSET, stage.y + stage.height - SUNSET_BED_LIFT - bed,
                        stage.width - 2 * SUNSET_BED_INSET, bed};
+    scene_finish(&scene, theme);
     return scene;
 }
 

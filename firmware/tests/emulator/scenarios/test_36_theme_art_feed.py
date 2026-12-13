@@ -32,6 +32,7 @@ ART_SHARE_MIN = 0.25
 PLAIN_SHARE_MAX = 0.01
 CORE0_LIMIT_PERCENT = 60
 CASE = "flac96_512"
+MARQUEE_TRACK = "01 Long enough to scroll even when Now Playing has room for two lines of text.flac"
 TOAST_MS = 1500
 TOAST_PHASES = 5
 TOAST_PHASE_MS = 23
@@ -99,7 +100,8 @@ def selection(identity):
 
 def feed_volume(pack):
     volume = Fat32Volume()
-    volume.add_file(*encoded(CASE))
+    _, audio = encoded(CASE)
+    volume.add_file(MARQUEE_TRACK, audio)
     if pack is not None:
         volume.add_directory(IDENTITY.data_directory)
         volume.add_directory("themes", IDENTITY.data_directory)

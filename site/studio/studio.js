@@ -24,8 +24,8 @@ const orientations = ['landscape', 'portrait'];
 const textSizes = ['small', 'medium', 'large'];
 const fontSizes = { small: 18, medium: 22, large: 26 };
 const galleryPresets = ['vice-86', 'pocket-scope', 'desktop-98'];
-const presets = { neon: 'Neon Noir', 'vice-86': 'Vice 86', 'pocket-scope': 'Pocket Scope',
-  'desktop-98': 'Desktop 98', glass: 'Sea Glass', classic: 'Classic', tape: 'Tape Deck' };
+const presets = { neon: 'Neon Noir', graphite: 'Graphite', sunset: 'Sunset', glass: 'Sea Glass',
+  classic: 'Classic', 'vice-86': 'Vice 86', 'pocket-scope': 'Pocket Scope', 'desktop-98': 'Desktop 98', tape: 'Tape Deck' };
 const artNames = { home: 'Home', now_playing: 'Now Playing', list: 'Music & settings lists', splash: 'Splash', cassette_label: 'Cassette label' };
 const cassetteReel = /^cassette_reel_(\d+)_(\d+)$/;
 const isCassetteAsset = (slot) => slot === 'cassette_shell' || cassetteReel.test(slot);

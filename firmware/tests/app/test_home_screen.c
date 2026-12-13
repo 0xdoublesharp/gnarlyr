@@ -911,7 +911,7 @@ static void long_home_art_title_wraps_to_two_lines_above_artist(void)
             line2 |= canvas_pixel_at(&canvas, x, y) == BOARD_THEME.colors.text;
         }
         for (int y = top + 2 * line + 2; y < top + 3 * line + 2; y++) {
-            artist_line |= canvas_pixel_at(&canvas, x, y) == BOARD_THEME.colors.text_secondary;
+            artist_line |= canvas_pixel_at(&canvas, x, y) == BOARD_THEME.colors.accent;
         }
     }
     CHECK(line1);

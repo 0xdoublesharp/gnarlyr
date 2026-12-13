@@ -98,17 +98,21 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
         self.assert_healthy(reboot)
 
-    def test_a_damaged_active_theme_pack_at_boot_falls_back_to_the_default(self):
-        data = bytearray(pack())
-        data[452] ^= 1
-        session = self.session(volume=volume(bytes(data), active=True))
+    def home_palette(self, card):
+        session = self.session(volume=card)
         address = self.palette_watch(session.machine)
         self.assertEqual(session.run_to_home_screen(), "condition met")
         self.assertTrue(address)
-        background, = struct.unpack("<H", session.machine.read_memory(address[-1], 2))
-        self.assertEqual(background, ((18 >> 3) << 11) | ((16 >> 2) << 5) | (34 >> 3))
         self.assertEqual(session.machine.watchdog_resets, 0)
         self.assert_healthy(session)
+        return session.machine.read_memory(address[-1], 40)
+
+    def test_a_damaged_active_theme_pack_at_boot_falls_back_to_the_default(self):
+        default = self.home_palette(Fat32Volume())
+        data = bytearray(pack())
+        self.assertNotEqual(default, data[452:492])
+        data[452] ^= 1
+        self.assertEqual(default, self.home_palette(volume(bytes(data), active=True)))
 
     def test_the_first_frame_of_the_splash_shows_the_pack_splash_art(self):
         rows = stripes()
