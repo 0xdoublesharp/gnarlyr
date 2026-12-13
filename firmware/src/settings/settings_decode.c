@@ -194,6 +194,7 @@ static void decode_extension(const uint8_t *extension, Settings *settings)
 
 static void read_options(uint8_t options, Settings *settings)
 {
+    settings->hide_back_hint = (options & HIDE_BACK_HINT_BIT) != 0;
     settings->hide_wheel_feedback = (options & HIDE_WHEEL_FEEDBACK_BIT) != 0;
     settings->slow_wheel = (options & SLOW_WHEEL_BIT) != 0;
     settings->manual_scan = (options & MANUAL_SCAN_BIT) != 0;

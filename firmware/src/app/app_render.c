@@ -21,6 +21,7 @@
 #include "modules/modules.h"
 #include "screens/charge_screen.h"
 #include "ui/brand_mark.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "wall_time.h"
@@ -280,16 +281,8 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     return bar;
 }
 
-#if BOARD_OPEN_REEL
-static bool quick_track(const AppState *state, const Screen *screen)
-{
-    const NowPlayingScreen *playing = &state->screens.now_playing;
-    return screen == &state->screens.modules.equalizer.quick_settings.screen &&
-           state->player.has_track && playing->has_text &&
-           state->player.track == playing->text_track && playing->title[0] != '\0';
-}
-
-static Rect quick_title_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
+#if BOARD_INPUT_HAS_WHEEL
+static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
 {
     StatusBarLayout layout;
     status_bar_layout(theme, bar, &layout);
@@ -309,12 +302,23 @@ static Rect quick_title_room(const Theme *theme, const StatusBarState *bar, Rect
     return room;
 }
 
+#endif
+
+#if BOARD_OPEN_REEL
+static bool quick_track(const AppState *state, const Screen *screen)
+{
+    const NowPlayingScreen *playing = &state->screens.now_playing;
+    return screen == &state->screens.modules.equalizer.quick_settings.screen &&
+           state->player.has_track && playing->has_text &&
+           state->player.track == playing->text_track && playing->title[0] != '\0';
+}
+
 static void quick_header(Canvas *canvas, const AppState *state, const StatusBarState *bar)
 {
     const Theme *theme = app_board_theme();
     const NowPlayingScreen *playing = &state->screens.now_playing;
     Rect logo = {0};
-    Rect room = quick_title_room(theme, bar, &logo);
+    Rect room = free_header_room(theme, bar, &logo);
     Image cover;
     if (bar->dial_direction == 0 && logo.width > 0 &&
         (playing->album_index != LIBRARY_NONE || state->covers.full_track == playing->text_track) &&
@@ -377,6 +381,19 @@ void app_draw_frame(void *context, Canvas *canvas)
     if (!screen->full_screen && canvas->clip.y < app_board_theme()->metrics.header_height) {
         StatusBarState bar = shown_status_bar(state, screen);
         status_bar_draw(canvas, app_board_theme(), bar);
+#if BOARD_INPUT_HAS_WHEEL
+        if (screen->draw == menu_screen_draw && screen != &state->screens.home.screen &&
+            !state->settings.settings.hide_back_hint && !bar.locked && !app_slide_running() &&
+            bar.title_width > 0 && !screen->untitled_header && !hal_system_restart_pending()) {
+            const Theme *theme = app_board_theme();
+            Rect logo;
+            Rect room = free_header_room(theme, &bar, &logo);
+            int occupied = bar.title_width + theme->metrics.padding;
+            room.x += occupied;
+            room.width -= occupied;
+            footer_hints_draw_back(canvas, theme, room);
+        }
+#endif
 #if BOARD_OPEN_REEL
         if (!app_slide_running() && quick_track(state, screen)) {
             quick_header(canvas, state, &bar);

@@ -273,6 +273,7 @@ typedef struct Settings {
     bool everscroll : 1;
     bool slow_wheel : 1;
     bool hide_wheel_feedback : 1;
+    bool hide_back_hint : 1;
     bool manual_scan : 1;
     bool fine_volume : 1;
     bool music_custom : 1;

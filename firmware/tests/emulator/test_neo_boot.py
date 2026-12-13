@@ -113,7 +113,8 @@ class NeoBoot(unittest.TestCase):
         self.assertNotEqual(frame_music, frame_back)
 
         slides = machine.reached.get("app_start_slide", 0)
-        end = machine.press_neo_select(delay_ms=20, hold_ms=140)
+        machine.press_key(150, delay_ms=20, hold_ms=140)
+        end = machine.milliseconds() + 160
         machine.rotate_wheel(-1, delay_ms=70, step_ms=5)
         self.assertEqual(machine.run(
             until=lambda: machine.reached.get("app_start_slide", 0) > slides

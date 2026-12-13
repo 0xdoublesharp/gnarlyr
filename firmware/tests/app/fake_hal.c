@@ -672,7 +672,7 @@ void fake_hal_queue_wheel(int8_t detents, uint16_t dt_ms, uint32_t time_ms)
     }
     fake.wheel_events[fake.wheel_count++] =
         (HalWheelEvent){.detents = detents,
-                        .held = (uint8_t)(fake.ladder.held & (1u << KEY_PLAY | 1u << KEY_POWER)),
+                        .held = (uint8_t)(fake.ladder.held & HAL_WHEEL_MODIFIERS),
                         .dt_ms = dt_ms,
                         .time_ms = time_ms,
                         .sequence = fake.key_sequence};

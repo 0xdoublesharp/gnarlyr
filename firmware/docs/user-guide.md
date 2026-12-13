@@ -223,10 +223,12 @@ Building large libraries and cover art on a computer is faster than scanning on 
 |---|---|
 | **Rotate wheel** | Scroll lists, adjust volume on Now Playing / USB DAC, navigate the open DAC menu, or cycle USB storage stats |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions or to toggle the USB DAC menu |
-| **Hold Center + CW** | **Menu** (Quick Settings, jump to Now Playing, USB chooser on charge screen, or DAC menu) |
-| **Hold Center + CCW** | **Back** (or close DAC menu / cycle DAC detail pages) |
+| **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, USB chooser on charge screen, or DAC menu) |
+| **Hold Vol− + CCW** | **Back** (or close DAC menu / cycle DAC detail pages) |
 | **Hold Power + 2 detents** | Return from USB DAC to the USB mode chooser while the screen is lit |
 | **Hold Side Vol−** | Request safe eject in USB storage mode |
+
+Press the physical **Vol−** side button and turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, switch the Back hint, wheel indicator and acceleration on or off separately. Hold **Center + Power** for one second to lock or unlock.
 
 Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
 

@@ -52,7 +52,7 @@ static int hint_width(const Theme *theme, const FooterHint *hint)
     const Font *font = theme->fonts.small;
     int key = text_width(font, footer_hints_key_name((FooterKey)hint->key));
     if (BOARD_INPUT_HAS_WHEEL && (hint->key == FOOTER_KEY_MENU || hint->key == FOOTER_KEY_BACK)) {
-        key = text_width(font, i18n_text(STR_CHIP_CENTER)) + FOOTER_TURN_WIDTH;
+        key = text_width(font, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH;
     }
     return key + 2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP +
            text_width(font, i18n_text((StringId)hint->verb));
@@ -93,8 +93,8 @@ static void each_key_chip_is_named_by_its_own_string(void)
 #if BOARD_INPUT_HAS_WHEEL
     CHECK(strcmp("Wheel", footer_hints_key_name(FOOTER_KEY_VOL)) == 0);
     CHECK(strcmp("Center", footer_hints_key_name(FOOTER_KEY_PLAY)) == 0);
-    CHECK(strcmp("Center+Right", footer_hints_key_name(FOOTER_KEY_MENU)) == 0);
-    CHECK(strcmp("Center+Left", footer_hints_key_name(FOOTER_KEY_BACK)) == 0);
+    CHECK(strcmp("Vol- + Right", footer_hints_key_name(FOOTER_KEY_MENU)) == 0);
+    CHECK(strcmp("Vol- + Left", footer_hints_key_name(FOOTER_KEY_BACK)) == 0);
     CHECK(strcmp("Hold Center", footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) == 0);
     CHECK(strcmp("", footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) == 0);
     CHECK(strcmp("Power+Wheel", footer_hints_key_name(FOOTER_KEY_HOLD_BACK)) == 0);
@@ -236,8 +236,8 @@ static void an_inline_cue_draws_on_the_screen_without_a_band(void)
     CHECK(ui_test_area_has_color(&canvas, area, theme.colors.text));
     int start = first_column_with(&canvas, area, theme.colors.text_secondary);
     if (BOARD_INPUT_HAS_WHEEL) {
-        CHECK(start >= area.x + text_width(theme.fonts.small, i18n_text(STR_CHIP_CENTER)) +
-                           FOOTER_TURN_WIDTH);
+        CHECK(start >=
+              area.x + text_width(theme.fonts.small, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH);
         CHECK(first_column_with(&canvas, area, theme.colors.text) < area.x + 8);
     } else {
         CHECK_EQUAL(20, start);
@@ -255,7 +255,7 @@ static void wheel_shortcuts_show_opposite_turns(void)
     FooterHint turn = {FOOTER_KEY_MENU, STR_CANCEL};
     footer_hints_draw_inline(&canvas, &theme, area, hints_of(&turn, 1, FOOTER_ALIGN_START));
     int first = area.x + FOOTER_CHIP_PADDING +
-                text_width(theme.fonts.small, i18n_text(STR_CHIP_CENTER)) + FOOTER_TURN_WIDTH - 13;
+                text_width(theme.fonts.small, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH - 13;
     turn.key = FOOTER_KEY_BACK;
     area.y += 30;
     footer_hints_draw_inline(&canvas, &theme, area, hints_of(&turn, 1, FOOTER_ALIGN_START));

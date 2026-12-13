@@ -263,7 +263,9 @@ static void dispatch_transition(HalKeyTransition transition, Key key, bool scrip
         }
         break;
     case KEY_LOCK_REFUSED:
-        toast_show(&app.toast, i18n_text(STR_LOCKED_HINT), transition.time_ms);
+        toast_show(&app.toast,
+                   i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_CENTER_LOCKED_HINT : STR_LOCKED_HINT),
+                   transition.time_ms);
         break;
     case KEY_LOCK_SWALLOW:
         break;
@@ -319,8 +321,7 @@ static void take_transition(HalKeyTransition transition, bool scripted)
 enum {
     WHEEL_FAST_MS = 55,
     WHEEL_BRISK_MS = 95,
-    WHEEL_MAX_STEPS = 16,
-    WHEEL_COMBO = 1u << KEY_PLAY | 1u << KEY_POWER
+    WHEEL_MAX_STEPS = 16
 };
 
 typedef struct WheelInput {
@@ -412,6 +413,14 @@ void app_use_screen_key_behaviors(void)
         int tap = 2 * (int)key;
         bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
                               : seek_action((ButtonAction)actions[tap + 1]);
+#if BOARD_INPUT_HAS_WHEEL
+        if (app.display_on && app_top_screen()->keys != SCREEN_KEYS_TEST &&
+            key == rocker_key(KEY_VOLUME_DOWN,
+                              playback ? rocker_volume_swapped_in(app.settings.settings.orientation)
+                                       : rocker_swapped_in(app.settings.settings.orientation))) {
+            behavior = KEY_BEHAVIOR_TAP_HOLD_REPEAT;
+        }
+#endif
         key_tracker_set_behavior(&app.keys, key,
                                  playback && repeats ? KEY_BEHAVIOR_TAP_HOLD_REPEAT : behavior);
     }
@@ -545,11 +554,20 @@ CORE_COLD static void drain_wheel(void)
 CORE_COLD __attribute__((noinline)) static void take_wheel(HalWheelEvent wheel)
 {
     if (!(app.display_on || app.charging) || app.lock.locked || app.lock.combo || app.loader_keys ||
-        wheel.detents == 0 || wheel.held == WHEEL_COMBO) {
+        wheel.detents == 0 || (wheel.held & (1u << KEY_PLAY)) != 0 ||
+        (wheel.held & (wheel.held - 1u)) != 0) {
         return;
     }
     Screen *top = app_top_screen();
     bool testing = top->keys == SCREEN_KEYS_TEST;
+    if (!testing && wheel.held == HAL_WHEEL_NAV) {
+        Key key = rocker_key(KEY_VOLUME_DOWN, app.rocker_swapped[KEY_VOLUME_DOWN]);
+        const KeyState *side = &app.keys.states[key];
+        if (!side->held || side->long_press_sent || side->chord != KEY_CHORD_NONE) {
+            return;
+        }
+        key_tracker_cancel(&app.keys, key);
+    }
     if (!testing && !app.settings.settings.hide_wheel_feedback) {
         app.dial_ms = wheel.time_ms;
         app.dial_tick = (uint8_t)((app.dial_tick + wheel.detents) & 15);
@@ -561,8 +579,7 @@ CORE_COLD __attribute__((noinline)) static void take_wheel(HalWheelEvent wheel)
     int steps = forward ? wheel.detents : -wheel.detents;
     KeyEvent event = {.key = forward ? KEY_VOLUME_UP : KEY_VOLUME_DOWN,
                       .gesture = KEY_GESTURE_PRESS};
-    if ((held & (1u << KEY_PLAY)) != 0) {
-        key_tracker_cancel(&app.keys, KEY_PLAY);
+    if (held == HAL_WHEEL_NAV) {
         event.key = forward ? KEY_MENU : KEY_BACK;
         steps = 1;
         accel = false;

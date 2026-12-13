@@ -67,7 +67,7 @@ void sim_input_handle_event(const SDL_Event *event)
         int8_t step = event->wheel.y < 0 ? 1 : -1;
         wheel_queue[(wheel_start + wheel_length) % TRANSITION_CAPACITY] =
             (HalWheelEvent){.detents = step,
-                            .held = (uint8_t)(ladder.held & (1u << KEY_PLAY | 1u << KEY_POWER)),
+                            .held = (uint8_t)(ladder.held & HAL_WHEEL_MODIFIERS),
                             .dt_ms = 0,
                             .time_ms = event->wheel.timestamp,
                             .sequence = key_sequence};

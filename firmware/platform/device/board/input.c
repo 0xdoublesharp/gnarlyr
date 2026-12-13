@@ -183,7 +183,7 @@ void board_wheel_sample(uint32_t now_ms)
 {
 #if BOARD_INPUT_HAS_WHEEL
     if (conversion_started) {
-        wheel.held = (uint8_t)(scanner.stable & (1u << KEY_PLAY | 1u << KEY_POWER));
+        wheel.held = (uint8_t)(scanner.stable & HAL_WHEEL_MODIFIERS);
         wheel.sequence = scanner.sequence;
         wheel_encoder_sample(&wheel, gpio_read(WHEEL_PIN_A), gpio_read(WHEEL_PIN_B), now_ms);
     }

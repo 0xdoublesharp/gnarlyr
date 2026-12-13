@@ -39,6 +39,12 @@ typedef struct HalHeadsetReading {
     uint8_t dips;
 } HalHeadsetReading;
 
+enum {
+    HAL_WHEEL_NAV = 1u << KEY_VOLUME_DOWN,
+    HAL_WHEEL_MODIFIERS = HAL_WHEEL_NAV | (1u << KEY_PLAY) | (1u << KEY_POWER),
+    HAL_WHEEL_HOLD_MS = 600
+};
+
 typedef struct HalWheelEvent {
     int8_t detents;
     uint8_t held;

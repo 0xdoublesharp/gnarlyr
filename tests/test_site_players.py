@@ -245,8 +245,8 @@ class FosiDapNeoSiteTests(unittest.TestCase):
             self.assertIn(detail, hardware)
 
         for detail in (
-            "Center + Wheel CCW",
-            "Center + Wheel CW",
+            "Vol− + Wheel CCW",
+            "Vol− + Wheel CW",
             "Power + Wheel",
             "Power + Center Hold",
             "Power + Side Vol+",

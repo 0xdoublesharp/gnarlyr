@@ -1082,4 +1082,9 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_WHEEL_FEEDBACK] = "Wheel indicator",
     [STR_HIDE] = "Hide",
     [STR_REMOVE_FROM_FAVORITE_PLAYLIST] = "Remove from favorites",
+    [STR_SIDE_CW] = "Vol- + Right",
+    [STR_SIDE_CCW] = "Vol- + Left",
+    [STR_SIDE_KEY] = "Vol-",
+    [STR_CENTER_LOCKED_HINT] = "Hold Center+Power",
+    [STR_WHEEL_BACK_HINT] = "Back hint",
 };

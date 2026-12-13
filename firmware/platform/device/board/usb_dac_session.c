@@ -104,7 +104,9 @@ static bool back_armed;
 #if BOARD_INPUT_HAS_WHEEL
 static uint32_t play_pressed_ms;
 static bool play_held;
-static bool play_chorded;
+static uint32_t side_pressed_ms;
+static bool side_pending;
+static bool side_used;
 #endif
 static bool menu_open;
 static bool receiving;
@@ -833,13 +835,9 @@ static void follow_play(HalKeyTransition key)
 {
     if (key.pressed) {
         play_held = true;
-        play_chorded = false;
         play_pressed_ms = key.time_ms;
     } else if (play_held) {
         play_held = false;
-        if (play_chorded) {
-            return;
-        }
         if (deadline_elapsed(key.time_ms, play_pressed_ms, KEY_HOLD_MS)) {
             if (display.on) {
                 tap_key(menu_open ? KEY_BACK : KEY_MENU, key.time_ms);
@@ -875,12 +873,16 @@ static void follow_wheel(HalWheelEvent wheel, uint8_t *volume)
     display.last_key_ms = wheel.time_ms;
     int dir = wheel.detents > 0 ? 1 : -1;
     int count = wheel.detents * dir;
-    if ((wheel.held & (1u << KEY_PLAY | 1u << KEY_POWER)) == (1u << KEY_PLAY | 1u << KEY_POWER)) {
+    if ((wheel.held & (1u << KEY_PLAY)) != 0 || (wheel.held & (wheel.held - 1u)) != 0) {
         return;
     }
-    if ((wheel.held & (1u << KEY_PLAY)) != 0) {
+    if (wheel.held == HAL_WHEEL_NAV) {
+        if (!side_pending) {
+            return;
+        }
+        side_pending = false;
+        side_used = true;
         apply_wheel_volume(*volume);
-        play_chorded = true;
         tap_key(dir > 0 ? KEY_MENU : KEY_BACK, wheel.time_ms);
         return;
     }
@@ -931,6 +933,32 @@ static __attribute__((noinline)) void follow_key(HalKeyTransition key)
     }
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void side_press(void)
+{
+    side_pending = false;
+    follow_key(
+        (HalKeyTransition){.key = KEY_VOLUME_DOWN, .pressed = true, .time_ms = side_pressed_ms});
+}
+
+static bool side_key(HalKeyTransition key)
+{
+    if (key.key != KEY_VOLUME_DOWN) {
+        return false;
+    }
+    if (key.pressed) {
+        side_used = false;
+        side_pending = display.on;
+        side_pressed_ms = key.time_ms;
+        return side_pending;
+    }
+    if (side_pending) {
+        side_press();
+    }
+    return side_used;
+}
+#endif
+
 static void follow_keys(void)
 {
     HalInputEvent input;
@@ -944,6 +972,9 @@ static void follow_keys(void)
             continue;
         }
         apply_wheel_volume(volume);
+        if (side_key(input.key)) {
+            continue;
+        }
 #endif
         follow_key(input.key);
 #if BOARD_INPUT_HAS_WHEEL
@@ -952,6 +983,10 @@ static void follow_keys(void)
     }
 #if BOARD_INPUT_HAS_WHEEL
     apply_wheel_volume(volume);
+    if (side_pending &&
+        deadline_elapsed(hal_clock_milliseconds(), side_pressed_ms, HAL_WHEEL_HOLD_MS)) {
+        side_press();
+    }
 #endif
 }
 
@@ -1081,7 +1116,8 @@ static void start_session(void)
     menu_open = false;
 #if BOARD_INPUT_HAS_WHEEL
     play_held = false;
-    play_chorded = false;
+    side_pending = false;
+    side_used = false;
     play_pressed_ms = 0;
 #endif
     display = (DacDisplay){.on = true};

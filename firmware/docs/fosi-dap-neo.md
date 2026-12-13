@@ -31,14 +31,15 @@ The DAP Neo has four physical buttons (**Front Center**, **Side Vol+**, **Side V
 | **Rotate wheel (CW / CCW)** | Scroll (1:1 slow, 2× brisk, 4× fast on `fast_list`) | Volume (overrides side-button remaps) | Wakes dark charge screen; adjusts DAC volume / menu; cycles USB storage stats |
 | **Center tap** | Select | Play / Pause (works screen-off) | Select |
 | **Center hold (600 ms)** | Context actions (track actions, queue, favorite, edit Home) | Context actions | Toggle USB DAC settings menu |
-| **Center + Wheel CW** | **Menu** (jump to Now Playing when loaded) | Open Quick Settings | Charge screen: USB chooser; DAC: toggle menu |
-| **Center + Wheel CCW** | **Back** (or jump to Now Playing from Home while playing) | Leave Now Playing | DAC: close menu or cycle Overview / Details |
+| **Vol− + Wheel CW** | **Menu** (jump to Now Playing when loaded) | Open Quick Settings | Charge screen: USB chooser; DAC: toggle menu |
+| **Vol− + Wheel CCW** | **Back** (or jump to Now Playing from Home while playing) | Leave Now Playing | DAC: close menu or cycle Overview / Details |
 | **Power + Wheel CW / CCW** | Jump straight to **Home** (ignores Hold Back setting) | Velocity scrub (10 s / 20 s / 40 s) without sleeping | Charge screen: wake only; DAC (≥ 2 detents): return to USB mode chooser |
 | **Side Vol+ / −** | Tactile up / down fallback | Volume (works screen-off) | DAC volume; **Hold Side Vol−** requests safe eject in USB storage |
 | **Center / Power + Side Vol±** | — | Skip tracks (works screen-off & locked) | `Power + Side Vol+` triggers loader escape |
-| **Power** | Tap: sleep/wake; 2 s hold: power off; `Power + Center` hold: Key Lock | Same | Same |
+| **Power** | Tap: sleep/wake; 2 s hold: power off; Hold `Power + Center` for 1 s to lock or unlock | Same | Same |
 
-- **Wheel debounce & modifier ordering:** Quadrature sampling runs at 1 kHz screen-on and 200 Hz screen-off. Wheel events are ignored when the display is off or locked (except waking the dark charge screen), and screen transitions drain pending detents. Each detent records its modifier state (`Center` or `Power`) in strict event order so releasing a modifier right after a wheel chord never fires a stray tap, detents across separate holds never merge, and holding both `Center` and `Power` ignores detents.
+- Press the physical **Vol−** button and turn one click. Release it for another shortcut. A normal tap acts on release, and a hold without turning keeps the configured action. **Settings → Buttons** has separate switches for Back hints, the wheel indicator and acceleration.
+- **Wheel debounce & modifier ordering:** Quadrature sampling runs at 1 kHz screen-on and 200 Hz screen-off. Wheel events are ignored when the display is off or locked (except waking the dark charge screen), and screen transitions drain pending detents. Each detent records its modifier state (`Vol−` or `Power`) in strict event order so releasing a modifier right after a wheel chord never fires a stray tap, detents across separate holds never merge, and holding both `Center` and `Power` ignores detents.
 - **Hardware wiring:** Wheel A `GPIO2.12`, Wheel B `GPIO2.13` (4 edges/detent), Center Select `GPIO2.14` (active LOW), SARADC channel 1 Side Vol+ (`< 50`) and Side Vol− (`100..199`), Power `GPIO2.5` (active HIGH), SARADC channel 2 3.5 mm headset remote.
 
 ## Audio & power

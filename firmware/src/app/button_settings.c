@@ -40,8 +40,8 @@ static const PlaybackRow ROWS[] = {
 #if BOARD_INPUT_HAS_WHEEL
     {STR_CHIP_CENTER, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, false},
     {STR_CHIP_HOLD_CENTER, STR_BUTTON_TRACK_ACTIONS, ICON_PLAY, false},
-    {STR_CHIP_CENTER_CW, STR_QUICK_SETTINGS, ICON_TURN_CW, true},
-    {STR_CHIP_CENTER_CCW, STR_CHIP_BACK, ICON_TURN_CCW, true},
+    {STR_SIDE_CW, STR_QUICK_SETTINGS, ICON_TURN_CW, true},
+    {STR_SIDE_CCW, STR_CHIP_BACK, ICON_TURN_CCW, true},
     {STR_BUTTON_CENTER_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, false},
     {STR_CHIP_POWER_WHEEL, STR_BUTTON_SEEK, ICON_CONTROLS, true},
 #else
@@ -190,6 +190,21 @@ static ScreenAction toggle_wheel(void *context)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
+static const char *back_hint_value(const void *context)
+{
+    const ButtonSettings *buttons = context;
+    return i18n_text(buttons->config.settings->hide_back_hint ? STR_OFF : STR_ON);
+}
+
+static ScreenAction toggle_back_hint(void *context)
+{
+    ButtonSettings *buttons = context;
+    Settings next = *buttons->config.settings;
+    next.hide_back_hint = !next.hide_back_hint;
+    publish(buttons, &next, false);
+    return screen_action_none();
+}
+
 static const char *feedback_value(const void *context)
 {
     const ButtonSettings *buttons = context;
@@ -236,6 +251,7 @@ static ScreenAction reset(void *context)
     if (BOARD_INPUT_HAS_WHEEL) {
         next.slow_wheel = false;
         next.hide_wheel_feedback = false;
+        next.hide_back_hint = false;
     }
     publish(buttons, &next, true);
     return screen_action_none();
@@ -285,6 +301,11 @@ static void bind_rows(ButtonSettings *buttons)
     items[BUTTON_ROW_EVERY_SCREEN] = section(STR_BUTTONS_EVERY_SCREEN);
     items[BUTTON_ROW_LONG] = global_control(buttons);
 #if BOARD_INPUT_HAS_WHEEL
+    items[BUTTON_ROW_BACK_HINT] = (MenuItem){.label = i18n_text(STR_WHEEL_BACK_HINT),
+                                             .select = toggle_back_hint,
+                                             .context = buttons,
+                                             .value = back_hint_value,
+                                             .icon = ICON_TURN_CCW};
     items[BUTTON_ROW_FEEDBACK] = (MenuItem){.label = i18n_text(STR_WHEEL_FEEDBACK),
                                             .select = toggle_feedback,
                                             .context = buttons,

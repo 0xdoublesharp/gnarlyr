@@ -48,7 +48,7 @@ class GuideCoverageTests(unittest.TestCase):
         self.assertIn("fosi-neo undocumented settings: STR_NEW_SETTING", errors)
 
     def test_playback_rows_require_labels_from_both_layouts_without_the_action_values(self):
-        self.assertTrue({"STR_BUTTON_VOL_UP_HOLD", "STR_BUTTON_PLAY_TAP", "STR_CHIP_CENTER_CW",
+        self.assertTrue({"STR_BUTTON_VOL_UP_HOLD", "STR_BUTTON_PLAY_TAP", "STR_SIDE_CW",
                          "STR_CHIP_HOLD_CENTER"} <= self.settings)
         self.assertNotIn("STR_BUTTON_KEEP_RAISING", self.settings)
         self.assertNotIn("STR_BUTTON_TRACK_ACTIONS", self.settings)

@@ -1070,7 +1070,7 @@ static void draw_shortcut_cue(Canvas *canvas, const Theme *theme, Rect area)
     int width = text_width(font, footer_hints_key_name((FooterKey)hint.key)) +
                 2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
 #if BOARD_INPUT_HAS_WHEEL
-    width = text_width(font, i18n_text(STR_CHIP_CENTER)) + FOOTER_TURN_WIDTH +
+    width = text_width(font, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH +
             2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
 #endif
     if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {

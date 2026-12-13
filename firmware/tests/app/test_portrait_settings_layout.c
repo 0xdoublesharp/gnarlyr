@@ -331,7 +331,7 @@ static void wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped(vo
     CHECK(strcmp(rows[PLAYBACK_PLAY_HOLD].label, i18n_text(STR_CHIP_HOLD_CENTER)) == 0);
     CHECK(strcmp(buttons.items[BUTTON_ROW_SKIP].label, i18n_text(STR_BUTTON_CENTER_VOL)) == 0);
     const int indices[] = {PLAYBACK_MENU_TAP, PLAYBACK_MENU_HOLD, PLAYBACK_BUTTON_COUNT + 1};
-    const StringId labels[] = {STR_CHIP_CENTER_CW, STR_CHIP_CENTER_CCW, STR_CHIP_POWER_WHEEL};
+    const StringId labels[] = {STR_SIDE_CW, STR_SIDE_CCW, STR_CHIP_POWER_WHEEL};
     const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK};
     for (int index = 0; index < 3; index++) {
         const MenuItem *row = &rows[indices[index]];
@@ -455,6 +455,11 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     CHECK(strcmp(feedback->value(feedback->context), i18n_text(STR_ON)) == 0);
     CHECK_EQUAL(SCREEN_ACTION_NONE, feedback->select(feedback->context).type);
     CHECK(store.settings.hide_wheel_feedback && store.settings.slow_wheel);
+    const MenuItem *back = &buttons.items[BUTTON_ROW_BACK_HINT];
+    CHECK(strcmp(back->value(back->context), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, back->select(back->context).type);
+    CHECK(store.settings.hide_back_hint);
+    CHECK(strcmp(back->value(back->context), i18n_text(STR_OFF)) == 0);
     CHECK(strcmp(feedback->value(feedback->context), i18n_text(STR_OFF)) == 0);
     CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_OFF)) == 0);
 #else
@@ -467,7 +472,7 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     buttons.choice.config.choose(buttons.choice.config.context, 1);
     CHECK_EQUAL(1, store.settings.long_press_action);
 #endif
-    CHECK_EQUAL(2 + BOARD_INPUT_HAS_WHEEL, changed_count);
+    CHECK_EQUAL(2 + 2 * BOARD_INPUT_HAS_WHEEL, changed_count);
 
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         store.settings.button_actions[index] = UINT8_MAX;
@@ -476,12 +481,13 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     action = buttons.items[BUTTON_ROW_RESET].select(buttons.items[BUTTON_ROW_RESET].context);
     CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
     CHECK_EQUAL(0, store.settings.long_press_action);
-    CHECK(!store.settings.slow_wheel && !store.settings.hide_wheel_feedback);
+    CHECK(!store.settings.slow_wheel && !store.settings.hide_wheel_feedback &&
+          !store.settings.hide_back_hint);
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         CHECK_EQUAL(settings_default_button_action((PlaybackButton)index),
                     store.settings.button_actions[index]);
     }
-    CHECK_EQUAL(3 + BOARD_INPUT_HAS_WHEEL, changed_count);
+    CHECK_EQUAL(3 + 2 * BOARD_INPUT_HAS_WHEEL, changed_count);
 }
 
 static void debug_choices_handle_dynamic_options_and_reject_unknown_text(void)

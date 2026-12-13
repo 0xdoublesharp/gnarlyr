@@ -1243,7 +1243,7 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         CHECK(drew_text("44.1 kHz"));
         CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
 #if BOARD_INPUT_HAS_WHEEL
-        CHECK(drew_text(i18n_text(STR_CHIP_CENTER)));
+        CHECK(drew_text(i18n_text(STR_SIDE_KEY)));
         CHECK(drew_text(i18n_text(STR_QUICK_SETTINGS_SHORT)) ||
               drew_text(i18n_text(STR_QUICK_SETTINGS)));
 #else

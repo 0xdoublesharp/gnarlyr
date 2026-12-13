@@ -64,8 +64,8 @@ const char *footer_hints_key_name(FooterKey key)
     static const uint16_t chips[] = {
         [FOOTER_KEY_VOL] = STR_CHIP_WHEEL,
         [FOOTER_KEY_PLAY] = STR_CHIP_CENTER,
-        [FOOTER_KEY_MENU] = STR_CHIP_CENTER_CW,
-        [FOOTER_KEY_BACK] = STR_CHIP_CENTER_CCW,
+        [FOOTER_KEY_MENU] = STR_SIDE_CW,
+        [FOOTER_KEY_BACK] = STR_SIDE_CCW,
         [FOOTER_KEY_HOLD_PLAY] = STR_CHIP_HOLD_CENTER,
         [FOOTER_KEY_HOLD_BACK] = STR_CHIP_POWER_WHEEL,
         [FOOTER_KEY_VOL_DOWN] = STR_BUTTON_VOL_DOWN_TAP,
@@ -104,7 +104,7 @@ static void measure(const Font *font, const FooterHint *items, int padding, Foot
                       2 * FOOTER_CHIP_PADDING);
 #if BOARD_INPUT_HAS_WHEEL
         if (wheel_turn((FooterKey)hint->key)) {
-            plan->cells[index].chip = (int16_t)(text_width(font, i18n_text(STR_CHIP_CENTER)) +
+            plan->cells[index].chip = (int16_t)(text_width(font, i18n_text(STR_SIDE_KEY)) +
                                                 2 * FOOTER_CHIP_PADDING + FOOTER_TURN_WIDTH);
         }
 #endif
@@ -194,7 +194,7 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
     const char *key = footer_hints_key_name((FooterKey)hint->key);
 #if BOARD_INPUT_HAS_WHEEL
     if (wheel_turn((FooterKey)hint->key) && box.width >= FOOTER_TURN_WIDTH) {
-        key = i18n_text(STR_CHIP_CENTER);
+        key = i18n_text(STR_SIDE_KEY);
         draw_turn(draw->canvas, box, (FooterKey)hint->key, style.color);
         box.width -= FOOTER_TURN_WIDTH;
     }
@@ -288,3 +288,24 @@ void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, Foo
                      {theme->colors.text, theme->colors.text_secondary}};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
 }
+
+#if BOARD_INPUT_HAS_WHEEL
+void footer_hints_draw_back(Canvas *canvas, const Theme *theme, Rect room)
+{
+    static const FooterHint hint = {FOOTER_KEY_BACK, STR_CHIP_BACK};
+    const Font *font = theme->fonts.small;
+    FooterPlan plan = {.count = 1};
+    measure(font, &hint, 0, &plan);
+    int width = plan.cells[0].width;
+    int height = font_line_height(font);
+    if (room.width < width || room.height < height) {
+        return;
+    }
+    Rect cell = {room.x + room.width - width, room.y + (room.height - height) / 2, width, height};
+    const ThemeColors *colors = &theme->colors;
+    Color muted = color_blend(colors->header_background, colors->header_text, FOOTER_VERB_ALPHA);
+    FooterRun run = {.font = font, .ink = {muted, colors->header_text}};
+    FooterDraw draw = {canvas, &run, &plan, {.items = &hint, .count = 1}};
+    draw_cell(&draw, cell, 0);
+}
+#endif

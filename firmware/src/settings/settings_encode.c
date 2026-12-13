@@ -48,6 +48,7 @@ static void encode_second(const Settings *settings, uint8_t *second)
                                    (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0) |
                                    (settings->style_flags & PANEL_STYLE_BIT));
     second[OPTIONS_BYTE] =
+        (settings->hide_back_hint ? HIDE_BACK_HINT_BIT : 0) |
         (settings->hide_wheel_feedback ? HIDE_WHEEL_FEEDBACK_BIT : 0) |
         (settings->slow_wheel ? SLOW_WHEEL_BIT : 0) |
         (settings->manual_scan ? MANUAL_SCAN_BIT : 0) |
@@ -202,7 +203,7 @@ CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_
         bytes[SECOND_FIELD + OPTIONS_BYTE] |=
             (uint8_t)(base[SECOND_FIELD + OPTIONS_BYTE] &
                       ~(SLOW_WHEEL_BIT | MANUAL_SCAN_BIT | FINE_VOLUME_BIT | STEREO_WIDTH_BITS |
-                        HIDE_WHEEL_FEEDBACK_BIT));
+                        HIDE_WHEEL_FEEDBACK_BIT | HIDE_BACK_HINT_BIT));
         int reserved = settings->music_custom ? SECOND_RESERVED_BYTE : MUSIC_ORDER_BYTE;
         for (int index = reserved; index < EXTENSION_SIZE; index++) {
             bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
