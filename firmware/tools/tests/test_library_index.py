@@ -33,6 +33,19 @@ def write_silent_flac(path, seconds):
 
 
 class SortKeyTest(unittest.TestCase):
+    def test_untagged_dsd_uses_the_artist_folder_only_with_an_album_below_it(self):
+        for path, expected in (("Music/Björk/Debut/01.DSF", "Björk"),
+                               ("Miles Davis/Kind of Blue/01.dff", "Miles Davis"),
+                               ("Music/Album/x.dsf", "Unknown Artist"),
+                               ('"/Album/x.dff', "Unknown Artist"),
+                               ("DSD/Album/x.dff", "Unknown Artist"),
+                               ("Album/x.dsf", "Unknown Artist"),
+                               ("Other/Album/x.flac", "Unknown Artist")):
+            track = library_index.track_from_tags(path, {}, 1)
+            self.assertEqual((track.artist, track.album_artist), (expected, expected))
+        tagged = library_index.track_from_tags("Guess/Album/x.dsf", {"albumartist": ["Credit"]}, 1)
+        self.assertEqual(tagged.artist, "Credit")
+
     def test_case_is_ignored(self):
         self.assertEqual(library_index.sort_key("abba"), library_index.sort_key("ABBA"))
 

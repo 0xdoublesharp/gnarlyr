@@ -5,6 +5,7 @@
 
 #include "core/drive_path.h"
 #include "library/library.h"
+#include "tags_internal.h"
 
 enum {
     MAX_SMALL = 255,
@@ -167,12 +168,38 @@ static uint8_t capped(uint32_t value)
     return (uint8_t)(value < MAX_SMALL ? value : MAX_SMALL);
 }
 
-static void fill_names(const TrackTags *tags, BuilderTrack *track)
+static const char *dsd_artist(TrackFields *fields, const char *parent, const char *name)
+{
+    TagFormat format = track_tags_format_for_name(name);
+    const char *path = fields->track.path;
+    if ((format != TAG_FORMAT_DSF && format != TAG_FORMAT_DFF) || parent <= path + 1) {
+        return UNKNOWN_ARTIST;
+    }
+    const char *start = parent - 1;
+    while (start > path && start[-1] != '/') {
+        start--;
+    }
+    uint32_t length = (uint32_t)(parent - 1 - start);
+    if (!length || start[0] == DRIVE_PATH_INTERNAL || start[0] == '.' ||
+        length >= TRACK_TAG_TEXT_CAPACITY || tag_same_text_folded(start, length, "music") ||
+        tag_same_text_folded(start, length, "dsd") ||
+        tag_same_text_folded(start, length, "audio")) {
+        return UNKNOWN_ARTIST;
+    }
+    __builtin_memcpy(fields->artist, start, length);
+    fields->artist[length] = 0;
+    return fields->artist;
+}
+
+static void fill_names(const TrackTags *tags, TrackFields *fields, const char *parent,
+                       const char *name)
 {
     const char *artist = tags->text[TAG_ARTIST];
     const char *album_artist = tags->text[TAG_ALBUM_ARTIST];
-    track->artist = chosen(artist, chosen(album_artist, UNKNOWN_ARTIST));
-    track->album_artist = chosen(album_artist, chosen(artist, UNKNOWN_ARTIST));
+    BuilderTrack *track = &fields->track;
+    const char *credit = chosen(artist, album_artist);
+    track->artist = credit[0] ? credit : dsd_artist(fields, parent, name);
+    track->album_artist = chosen(album_artist, track->artist);
     track->album_artist_guessed = album_artist[0] == 0;
     track->genre = chosen(tags->text[TAG_GENRE], UNKNOWN_GENRE);
 }
@@ -193,7 +220,7 @@ void track_fields_from_tags(const char *path, const TrackTags *tags, TrackFields
     track->path = path;
     track->title = chosen(tags->text[TAG_TITLE], fields->title);
     track->album = chosen(tags->text[TAG_ALBUM], chosen(fields->album, UNKNOWN_ALBUM));
-    fill_names(tags, track);
+    fill_names(tags, fields, parent, name);
     track->year = (uint16_t)track_fields_year(tags->text[TAG_DATE]);
     uint32_t disc = track_fields_number(tags->text[TAG_DISC]);
     uint32_t number = track_fields_number(tags->text[TAG_TRACK]);

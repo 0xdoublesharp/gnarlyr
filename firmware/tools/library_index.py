@@ -202,11 +202,21 @@ def first_tag(tags, key):
     return ""
 
 
+def dsd_folder_artist(path):
+    artist = path.parent.parent.name
+    if (path.suffix.lower() not in (".dsf", ".dff") or artist.startswith(('"', '.')) or
+            artist.lower() in ("music", "dsd", "audio") or len(artist.encode("utf-8")) >= 256):
+        return ""
+    return artist
+
+
 def track_from_tags(relative_path, tags, duration_seconds):
     path = PurePosixPath(relative_path)
     file_disc, file_number = numbers_from_filename(path.stem)
     artist = first_tag(tags, "artist")
     album_artist = first_tag(tags, "albumartist")
+    if not artist and not album_artist:
+        artist = dsd_folder_artist(path)
     return TrackInfo(
         path=relative_path,
         title=first_tag(tags, "title") or title_from_filename(path.stem),

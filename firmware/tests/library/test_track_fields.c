@@ -149,9 +149,35 @@ static void replay_gain_survives_metadata_conversion_and_clears_for_an_untagged_
     CHECK_EQUAL(0, fields.track.replay_gain.album_safe);
 }
 
+static void missing_dsd_credits_use_artist_album_folders_without_overriding_tags(void)
+{
+    TrackTags tags = {0};
+    static TrackFields fields;
+    track_fields_from_tags("Music/Björk/Debut/01 - Human Behaviour.DSF", &tags, &fields);
+    CHECK(strcmp("Björk", fields.track.artist) == 0);
+    CHECK(strcmp("Björk", fields.track.album_artist) == 0);
+    CHECK(strcmp("Debut", fields.track.album) == 0);
+    track_fields_from_tags("Miles Davis/Kind of Blue/So What.dff", &tags, &fields);
+    CHECK(strcmp("Miles Davis", fields.track.artist) == 0);
+    const char *paths[] = {"Music/Debut/x.dsf", "DSD/Debut/x.dff", "Debut/x.dsf", "\"/Debut/x.dsf",
+                           "x.dsf"};
+    for (int i = 0; i < 5; i++) {
+        track_fields_from_tags(paths[i], &tags, &fields);
+        CHECK(strcmp("Unknown Artist", fields.track.artist) == 0);
+    }
+    strcpy(tags.text[TAG_ALBUM_ARTIST], "Named artist");
+    track_fields_from_tags("Guess/Album/x.dsf", &tags, &fields);
+    CHECK(strcmp("Named artist", fields.track.artist) == 0);
+    strcpy(tags.text[TAG_ARTIST], "Guest");
+    track_fields_from_tags("Guess/Album/x.dff", &tags, &fields);
+    CHECK(strcmp("Guest", fields.track.artist) == 0);
+    CHECK(strcmp("Named artist", fields.track.album_artist) == 0);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(missing_dsd_credits_use_artist_album_folders_without_overriding_tags),
         TEST_CASE(numbers_take_the_leading_integer),
         TEST_CASE(years_take_the_first_four_digits),
         TEST_CASE(tags_are_used_when_present),
