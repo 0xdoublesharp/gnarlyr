@@ -33,14 +33,36 @@ def scanlines(png):
 
 
 class ScreenshotConfigTests(unittest.TestCase):
-    def config(self, cases, *, players=None, player="echo"):
+    def config(self, cases, *, players=None, player="echo", portrait_views=()):
         self.assertTrue(Path("/Volumes/Scratch").is_mount(), "Mount Scratch before these checks")
         SCRATCH.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="docs-screen-test-", dir=SCRATCH) as folder:
             path = Path(folder) / "config.json"
             path.write_text(json.dumps({"version": 1, "defaults": {"frames": 400}, "screens": cases,
-                                       "players": players or {}}))
+                                       "players": players or {}, "portrait_views": portrait_views}))
             return shots.load_config(path, player)
+
+    def test_portrait_uses_the_landscape_route_with_reversed_rocker(self):
+        case = {"name": "music", "file": "music.png", "expected_title": "Music",
+                "keys": ["down", "play", "up"], "size": [320, 170]}
+        original, portrait = self.config([case], portrait_views=["music"])["screens"]
+        self.assertEqual(original, case)
+        self.assertEqual(portrait["keys"][-3:], ["up", "play", "down"])
+        self.assertEqual(portrait["size"], [170, 320])
+        self.assertEqual(portrait["file"], "music-portrait.png")
+        with self.assertRaisesRegex(ValueError, "Missing navigation"):
+            self.config([case], portrait_views=["missing"])
+
+    def test_native_scenes_match_across_players(self):
+        def native_scenes(model):
+            return {case["name"]: case["native_snapshot"]
+                    for case in shots.load_config(shots.DEFAULT_CONFIG, model)["screens"]
+                    if "native_snapshot" in case}
+
+        source = native_scenes("echo")
+        self.assertIn("usb-storage-overview", source)
+        for model in ("echo-mini", "fosi-neo"):
+            self.assertEqual(native_scenes(model), source)
 
     def test_player_screens_inherit_routes_and_use_native_dimensions(self):
         home = {"name": "home", "file": "home.png", "expected_title": "Home", "animation_frames": 10}

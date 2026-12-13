@@ -62,7 +62,23 @@ class PublicationMediaTests(unittest.TestCase):
         self.assertNotIn("assets/screens/", html)
         for player in self.players:
             panel = html.split(f'<template data-model="{player["id"]}"')[1].split("</template>")[0]
-            self.assertEqual(panel.count("data:image/png;base64,"), len(player_tour.SCENES))
+            keys = [key for names in player_tour.SECTIONS.values() for key in names.split()]
+            self.assertEqual(re.findall(r'data-scene="([^"]+)"', panel), keys)
+            self.assertEqual(panel.count("data:image/png;base64,"), len(keys))
+            stops = re.findall(r'data-scene="([^"]+)"[^>]+data-stop="(\d+)"', panel)
+            suffix = "-portrait" if player["id"] == "fosi-neo" else ""
+            self.assertEqual({key: int(n) for key, n in stops},
+                             {key + suffix: n for n, key in enumerate(player_tour.SCENES)})
+
+    def test_comparison_preserves_each_native_capture_and_orientation(self):
+        models = player_tour.tour_data(self.players, self.frames)
+        for model in models:
+            for frame in model["screens"]:
+                size = struct.unpack(">II", self.frames[frame["src"]][16:24])
+                self.assertEqual((frame["width"], frame["height"]), size)
+                self.assertEqual(frame["key"].endswith("-portrait"), size[0] < size[1])
+        self.assertEqual({frame["src"] for model in models for frame in model["screens"]},
+                         {path for path in self.frames if path.endswith(".png")})
 
     def test_shared_and_player_link_previews_fail_closed(self):
         media.check_previews(self.files, self.players)

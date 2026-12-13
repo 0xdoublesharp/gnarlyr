@@ -1,4 +1,4 @@
-"""One interactive screen tour for the website and the offline release download."""
+"""One screen comparison and guided tour for the website and offline release download."""
 import base64
 from html import escape
 from pathlib import Path
@@ -8,48 +8,125 @@ import site_screenshots as shots
 SITE = Path(__file__).resolve().parents[1] / "site"
 BRAND = shots.IDENTITY["name"]
 TOUR = f"{BRAND}-Player-Tour.html"
-# These are stops on a guided tour. Firmware owns the UI at each stop.
 SCENES = ("home", "cover-flow", "now-playing", "now-playing-cassette", "now-playing-vu",
           "now-playing-spectrum", "up-next", "mixtapes", "quick-settings", "controls",
           "theme-vice-86", "theme-desktop-98", "theme-pocket-scope")
-STYLES = {"now-playing": "Cover", "now-playing-cassette": "Cassette", "now-playing-vu": "VU meters",
-          "now-playing-spectrum": "Spectrum", "theme-vice-86": "Vice 86",
-          "theme-desktop-98": "Desktop 98", "theme-pocket-scope": "Pocket Scope"}
+
+# The order is editorial. Every capture must belong to a row, even if it isn't a tour stop.
+SECTIONS = {
+    "Now Playing": "now-playing-cassette now-playing now-playing-full now-playing-vu now-playing-spectrum "
+                   "now-playing-style lyrics scrub-preview audiobook-chapters",
+    "Home & library": "home home-playing music album-list cover-flow artist-albums artists album-artists "
+                      "all-songs genres my-tags combined-library favorites playlists smart-lists search search-results",
+    "Queue & mixtapes": "up-next track-actions track-delete-confirm mixtapes tape-length listening moments recap "
+                        "clear-history",
+    "Quick Settings": "quick-settings quick-settings-more quick-settings-style quick-settings-speed playback-speed "
+                      "playback-speed-more sleep-timer sleep-timer-more",
+    "Sound": "settings-audio equalizer equalizer-middle equalizer-more settings-parametric parametric-eq "
+             "parametric-eq-more sound-shaping sound-shaping-middle sound-shaping-detail sound-shaping-more "
+             "headphones headphone-profile dac-filter crossfeed replay-gain",
+    "Controls & display": "settings controls controls-more settings-display settings-text-size home-editor "
+                          "status-bar status-bar-more settings-comfort settings-system settings-power power "
+                          "date-time clock",
+    "Connection & USB": "settings-connections bluetooth when-plugged-in when-plugged-in-more usb-mode "
+                        "usb-mode-more usb-storage-overview usb-storage-details usb-storage-link usb-dac-overview "
+                        "usb-dac-details",
+    "Themes": "themes theme-picker-packs " + " ".join(
+        f"theme-{theme}{suffix}" for theme in ("pocket-scope", "desktop-98", "vice-86")
+        for suffix in ("", "-now-playing", "-list", "-portrait")),
+    "Languages": "home-es home-fr home-de home-ru",
+    "Portrait": "home-portrait music-portrait cover-flow-portrait now-playing-portrait now-playing-full-portrait "
+                "now-playing-cassette-portrait now-playing-spectrum-portrait now-playing-vu-portrait "
+                "up-next-portrait mixtapes-portrait search-portrait quick-settings-portrait controls-portrait "
+                "settings-portrait",
+}
+LABELS = {
+    "now-playing": "Cover", "now-playing-full": "Full cover", "now-playing-cassette": "Cassette",
+    "now-playing-vu": "VU meters", "now-playing-spectrum": "Spectrum", "scrub-preview": "Seek preview",
+    "artist-albums": "Albums by artist", "track-actions": "Track actions", "track-delete-confirm": "Delete confirmation",
+    "audiobook-chapters": "Audiobook chapters", "home-playing": "Home during playback", "power": "Battery options",
+    "settings": "Settings", "quick-settings": "Quick Settings", "search-results": "Search results",
+    "playback-speed-more": "Playback speed · page 2", "sleep-timer-more": "Sleep timer · page 2",
+    "when-plugged-in-more": "When plugged in · page 2", "usb-mode-more": "USB mode · page 2",
+    "settings-parametric": "Parametric EQ in Sound", "theme-picker-packs": "Installed themes",
+    "quick-settings-speed": "Speed shortcut", "quick-settings-style": "Style shortcut",
+    "usb-storage-overview": "USB storage", "usb-storage-details": "Storage statistics",
+    "usb-storage-link": "Storage statistics · page 2", "usb-dac-overview": "USB DAC",
+    "usb-dac-details": "USB DAC details", "home-es": "Home · Español", "home-fr": "Home · Français",
+    "home-de": "Home · Deutsch", "home-ru": "Home · Русский",
+}
+
+
+def scene_title(key, case, model):
+    stem = key.removesuffix("-portrait")
+    if stem == "now-playing-cassette" and model == "fosi-neo":
+        return "Reel-to-reel"
+    if stem in LABELS:
+        return LABELS[stem]
+    if theme := case.get("theme_example"):
+        return theme.replace("-", " ").title() + " · " + ("Portrait" if stem != key else case["expected_title"])
+    return case.get("view_label") or case["expected_title"]
 
 
 def tour_data(players, files, *, offline=False):
+    rows = [(key, group) for group, keys in SECTIONS.items() for key in keys.split()]
+    expected = {key for key, group in rows}
+    if len(expected) != len(rows):
+        raise ValueError("A screen appears twice in the comparison")
     models = []
     for player in players:
-        name = player["id"]
-        cases = {case["name"]: case for case in shots.load_config(shots.DEFAULT_CONFIG, name)["screens"]}
+        model = player["id"]
+        config = shots.load_config(shots.DEFAULT_CONFIG, model)
+        cases = {case["name"]: case for case in config["screens"]}
+        if "theme-picker" in cases:
+            cases["themes"] = cases.pop("theme-picker")
+        if cases.keys() != expected:
+            raise ValueError(f"{model} has unmatched comparison screens: {sorted(expected ^ cases.keys())}")
         screens = []
-        for key in SCENES:
-            if key not in cases:
-                raise ValueError(f'Missing tour scene for {name}: {key}')
+        prefix = "assets/screens/" + ("" if model == "echo" else model + "/")
+        stops = {key + ("-portrait" if model == "fosi-neo" else ""): i for i, key in enumerate(SCENES)}
+        for key, group in rows:
             case = cases[key]
-            path = "assets/screens/" + ("" if name == "echo" else name + "/") + case["file"]
-            title = STYLES.get(key, case["expected_title"])
-            if key == "now-playing-cassette" and name == "fosi-neo":
-                title = "Reel-to-reel"
+            path = prefix + case["file"]
             image = files[path]
             url = "data:image/png;base64," + base64.b64encode(image).decode() if offline else path
-            screens.append({"title": title, "src": url})
-        models.append({"id": name, "name": player["shortName"], "screens": screens})
+            width, height = case.get("size", (player["screen"]["width"], player["screen"]["height"]))
+            screens.append({"title": scene_title(key, case, model), "src": url, "group": group,
+                            "key": key, "width": width, "height": height, "stop": stops.get(key)})
+        models.append({"id": model, "name": player["shortName"], "screens": screens})
     return models
 
 
+def frame(item):
+    stop = "" if item["stop"] is None else f' data-stop="{item["stop"]}"'
+    return (f'<img data-scene="{item["key"]}" data-group="{escape(item["group"])}"{stop} '
+            f'width="{item["width"]}" height="{item["height"]}" loading="lazy" '
+            f'alt="{escape(item["title"])}" src="{escape(item["src"])}">')
+
+
 def panel(players, files, version, *, offline=False):
-    # Template image elements let the normal website pass fingerprint every URL.
     models = tour_data(players, files, offline=offline)
-    templates = []
-    for model in models:
-        frames = "".join(f'<img alt="{escape(item["title"])}" src="{escape(item["src"])}">'
-                         for item in model["screens"])
-        templates.append(f'<template data-model="{escape(model["id"])}" data-name="{escape(model["name"])}">'
-                         f'{frames}</template>')
+    templates = "".join(f'<template data-model="{escape(model["id"])}" data-name="{escape(model["name"])}">'
+                        + "".join(map(frame, model["screens"])) + "</template>" for model in models)
     return f"""<section class="player-tour" aria-label="{escape(BRAND)} screen tour" data-pagefind-ignore>
-      <div class="tour-tabs" role="group" aria-label="Player"></div>
-      <div class="tour-stage">
+      <div class="tour-tabs" role="group" aria-label="Choose a view">
+        <button type="button" class="tour-compare">Compare</button>
+      </div>
+      <div class="tour-atlas" hidden>
+        <div class="tour-bar"><div class="tour-filters">
+          <select aria-label="Screen group"><option value="">All screens</option></select>
+          <input type="search" aria-label="Find a screen" placeholder="Find a screen">
+          <label><input type="checkbox"> Match pixel scale</label>
+          <output aria-live="polite"></output>
+        </div>
+        <div class="tour-columns"></div></div>
+        <div class="tour-rows"></div>
+      </div>
+      <dialog aria-labelledby="tour-caption">
+        <div><strong id="tour-caption"></strong><button type="button" aria-label="Close">×</button></div>
+        <figure></figure>
+      </dialog>
+      <div class="tour-stage" hidden>
         <div class="tour-body">
           <div class="tour-glass"></div>
           <button type="button" class="tour-wheel" aria-label="Drag to browse or press for the next screen"></button>
@@ -66,7 +143,7 @@ def panel(players, files, version, *, offline=False):
           <p>Use the arrows to explore the screens.</p>
         </div>
       </div>
-      {''.join(templates)}
+      {templates}
     </section>"""
 
 
@@ -78,7 +155,8 @@ def standalone(players, files, version, commit):
 <meta name="firmware-source" content="{escape(version)}@{escape(commit)}">
 <title>{escape(BRAND)} {escape(version)} · Screen tour</title>
 <style>body{{margin:0;background:#100d19;color:#f8f1e3;font:16px system-ui}}
-main{{max-width:880px;margin:4% auto;padding:12px}}{style}</style></head>
-<body><main><h1>{escape(BRAND)} screen tour</h1>
+main{{max-width:1440px;margin:2% auto;padding:12px}}h1{{letter-spacing:-.04em}}
+h1 small{{font:500 .56em monospace;color:#84f7da}}{style}</style></head>
+<body><main><h1>{escape(BRAND)} <small>{escape(version)}</small></h1>
 {panel(players, files, version, offline=True)}
 </main><script>{script}</script></body></html>""".encode()

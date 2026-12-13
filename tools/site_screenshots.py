@@ -58,10 +58,24 @@ def player_config(config, player):
         case = dict(shared.get(name, {}))
         width, height = case.get("size", [480, 222])
         case.pop("animation_frames", None)
-        case.pop("native_snapshot", None)
         screens.append({**case, "name": name, "file": f"{name}.png",
                         "size": size if width >= height else size[::-1], **changes})
     return {**config, "screens": screens, "preset": preset}
+
+
+def portrait_view(case, defaults):
+    # Changing orientation swaps the rocker. Returning Home leaves Settings selected.
+    setup = ["up", "play", "down", "down", "play"] + ["down"] * 4 + ["play", "down", "play", "back:long", "up"]
+    route = case["keys"]
+    if case["name"] == "controls":
+        # Re-entering Settings retains the cursor on Display, two places below Sound.
+        route = route[:2] + route[4:]
+    swap = {"down": "up", "up": "down"}
+    name = case["name"] + "-portrait"
+    return {"name": name, "file": name + ".png", "expected_title": case["expected_title"],
+            "keys": setup + [swap.get(key, key) for key in route],
+            "size": case.get("size", [480, 222])[::-1],
+            "frames": case.get("frames", defaults.get("frames", 900)) + 400}
 
 
 def load_config(path, player="echo"):
@@ -72,6 +86,11 @@ def load_config(path, player="echo"):
     if player != "echo":
         config = player_config(config, player)
     defaults = config.get("defaults", {})
+    recipes = {case.get("name"): case for case in config["screens"]}
+    for name in config.get("portrait_views", []):
+        if name not in recipes or "keys" not in recipes[name]:
+            raise ValueError(f"Missing navigation for portrait view: {name}")
+        config["screens"].append(portrait_view(recipes[name], defaults))
     bounded(defaults.get("frames", 900), 100, 20000, "frames")
     bounded(defaults.get("battery", 80), 0, 100, "battery")
     if config.get("demo", {}).get("audio_source", "silence") not in ("silence", "tone"):
@@ -189,8 +208,15 @@ def create_demo(config, work, env, source_root=ROOT):
         command += ["-t", str(duration), "-c:a", "flac"]
         for field in ("title", "artist", "album"):
             command += ["-metadata", field + "=" + track.get(field, "Demo")]
+        if artwork:
+            genre = ("Electronic", "House", "Ambient", "Downtempo")[index % 4]
+            command += ["-metadata", f"genre={genre}"]
         run(command + [audio], work / f"track-{index}.log", env)
         audio.with_suffix(".lrc").write_text(demo.get("lyrics", "[00:00.00]A new day begins\n[00:03.00]Take the long way home\n"))
+    if artwork:
+        paths = sorted(path.relative_to(card).as_posix() for path in card.glob("*/*.flac"))
+        for title, songs in [("Favorite Tracks", paths[::3]), ("Night drive", paths[::-2]), ("Slow mornings", paths[::2])]:
+            (card / f"{title}.m3u8").write_text("\n".join(songs) + "\n", encoding="utf-8")
     book = demo.get("audiobook")
     if book:
         folder = card / "Audiobooks"
