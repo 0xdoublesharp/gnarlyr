@@ -1121,3 +1121,6 @@ STR_CHIP_CENTER_CCW = Centro+Esq.
 STR_QUICK_SETTINGS_SHORT = Menu rápido
 STR_NOW_PLAYING_REELS = Rolo a rolo
 STR_STEREO_WIDTH = Largura estéreo
+STR_WHEEL_FEEDBACK = Indicador da roda
+STR_HIDE = Ocultar
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Remover dos favoritos

@@ -550,6 +550,11 @@ CORE_COLD __attribute__((noinline)) static void take_wheel(HalWheelEvent wheel)
     }
     Screen *top = app_top_screen();
     bool testing = top->keys == SCREEN_KEYS_TEST;
+    if (!testing && !app.settings.settings.hide_wheel_feedback) {
+        app.dial_ms = wheel.time_ms;
+        app.dial_tick = (uint8_t)((app.dial_tick + wheel.detents) & 15);
+        app.dial_direction = wheel.detents > 0 ? 1 : -1;
+    }
     uint8_t held = testing ? 0u : wheel.held;
     bool forward = wheel.detents > 0;
     bool accel = !testing && top->fast_list && !app.settings.settings.slow_wheel;

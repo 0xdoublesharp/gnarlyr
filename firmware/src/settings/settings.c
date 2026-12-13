@@ -51,6 +51,7 @@ Settings settings_defaults(void)
         .playback_speed = SETTINGS_SPEED_NORMAL,
         .home_order = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4},
         .home_hidden = (1u << 1) | (1u << 2),
+        .music_order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13},
         .everscroll = true,
     };
     return settings;

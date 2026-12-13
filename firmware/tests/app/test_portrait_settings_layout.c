@@ -451,6 +451,11 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_ON)) == 0);
     CHECK_EQUAL(SCREEN_ACTION_NONE, long_row->select(long_row->context).type);
     CHECK(store.settings.slow_wheel);
+    const MenuItem *feedback = &buttons.items[BUTTON_ROW_FEEDBACK];
+    CHECK(strcmp(feedback->value(feedback->context), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, feedback->select(feedback->context).type);
+    CHECK(store.settings.hide_wheel_feedback && store.settings.slow_wheel);
+    CHECK(strcmp(feedback->value(feedback->context), i18n_text(STR_OFF)) == 0);
     CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_OFF)) == 0);
 #else
     CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_BUTTON_SCREEN_ACTION)) == 0);
@@ -462,7 +467,7 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     buttons.choice.config.choose(buttons.choice.config.context, 1);
     CHECK_EQUAL(1, store.settings.long_press_action);
 #endif
-    CHECK_EQUAL(2, changed_count);
+    CHECK_EQUAL(2 + BOARD_INPUT_HAS_WHEEL, changed_count);
 
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         store.settings.button_actions[index] = UINT8_MAX;
@@ -471,12 +476,12 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     action = buttons.items[BUTTON_ROW_RESET].select(buttons.items[BUTTON_ROW_RESET].context);
     CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
     CHECK_EQUAL(0, store.settings.long_press_action);
-    CHECK(!store.settings.slow_wheel);
+    CHECK(!store.settings.slow_wheel && !store.settings.hide_wheel_feedback);
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         CHECK_EQUAL(settings_default_button_action((PlaybackButton)index),
                     store.settings.button_actions[index]);
     }
-    CHECK_EQUAL(3, changed_count);
+    CHECK_EQUAL(3 + BOARD_INPUT_HAS_WHEEL, changed_count);
 }
 
 static void debug_choices_handle_dynamic_options_and_reject_unknown_text(void)
@@ -809,6 +814,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_CARD_EJECT,
                                     STR_CARD_MOUNT,
                                     STR_CARD_FORMAT,
+                                    STR_MUSIC,
                                     STR_HOME_SCREEN,
                                     STR_PEQ,
                                     STR_STANDBY_ENABLED,

@@ -23,5 +23,5 @@ void app_screens_arrange_home(AppScreens *screens)
 {
     const void *selected = home_selected(screens);
     screens->home.config.item_count = app_screens_arrange_home_items(screens);
-    list_view_select(&screens->home.list, app_screens_home_position(screens, selected), 0);
+    list_view_select(&screens->home.list, app_screens_menu_position(&screens->home, selected), 0);
 }

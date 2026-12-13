@@ -1425,6 +1425,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     [SETTINGS_RESTORE_ITEM] = ROW_SPECIAL,
     [SETTINGS_GENRE_VIEW_ITEM] = SETTINGS_GENRE_VIEW_CHOICE,
     [SETTINGS_AUTO_SCAN_ITEM] = SETTINGS_AUTO_SCAN_CHOICE,
+    [SETTINGS_MUSIC_ITEM] = ROW_SPECIAL,
     [SETTINGS_FORMAT_ITEM] = ROW_SPECIAL,
 };
 
@@ -1585,6 +1586,7 @@ static void bind_special_rows(SettingsScreens *screens)
     screens->items[SETTINGS_PARAMETRIC_ITEM] =
         opening(STR_PEQ, menu_open_screen, context->parametric);
     screens->items[SETTINGS_HOME_ITEM] = opening(STR_HOME_SCREEN, NULL, NULL);
+    screens->items[SETTINGS_MUSIC_ITEM] = opening(STR_MUSIC, NULL, NULL);
     bind_status_bar(screens);
 }
 

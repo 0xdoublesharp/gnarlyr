@@ -10,6 +10,25 @@
 #include "hal/clock.h"
 #include "language_source.h"
 
+static int music_position(const AppScreens *screens, int row, bool editing)
+{
+    const Settings *settings = &screens->context.settings->settings;
+    int visible = 0;
+    for (int index = 0; index < MUSIC_MENU_ITEM_COUNT; index++) {
+        int item = settings->music_order[index];
+        if (((settings->music_hidden >> item) & 1u) != 0 ||
+            (item >= MUSIC_ITEM_COUNT &&
+             !screens->shelf_entries[item - MUSIC_ITEM_COUNT].present)) {
+            continue;
+        }
+        if (editing ? row == visible : row == index) {
+            return editing ? index : visible;
+        }
+        visible++;
+    }
+    return 0;
+}
+
 static bool home_changed(void *context, Settings *next)
 {
     AppScreens *screens = context;
@@ -18,21 +37,44 @@ static bool home_changed(void *context, Settings *next)
     if (!settings_action_publish(settings, next)) {
         return false;
     }
-    app_screens_arrange_home(screens);
+    const HomeEditor *editor = &screens->modules.settings.settings.home_editor;
+    if (editor->config.music) {
+        screens->music.config.item_count = app_screens_arrange_music_items(screens);
+        int position = music_position(screens, editor->list.selected, false);
+        list_view_select(&screens->music.list, position, 0);
+    } else {
+        app_screens_arrange_home(screens);
+    }
     return true;
 }
 
-static ScreenAction open_home_editor(void *context)
+static ScreenAction open_editor(void *context, bool music)
 {
     AppScreens *screens = context;
     SettingsScreens *settings = &screens->modules.settings.settings;
     HomeEditorConfig config = {.settings = &screens->context.settings->settings,
-                               .items = APP_HOME_ITEMS,
+                               .items = music ? APP_MUSIC_ITEMS : APP_HOME_ITEMS,
+                               .music = music,
                                .theme = screens->context.theme,
                                .toast = screens->context.toast,
                                .changed = home_changed,
                                .context = screens};
-    return screen_action_push(home_editor_init(&settings->home_editor, config));
+    Screen *screen = home_editor_init(&settings->home_editor, config);
+    if (music) {
+        int position = music_position(screens, screens->music.list.selected, true);
+        list_view_select(&settings->home_editor.list, position, 0);
+    }
+    return screen_action_push(screen);
+}
+
+static ScreenAction open_home_editor(void *context)
+{
+    return open_editor(context, false);
+}
+
+static ScreenAction open_music_editor(void *context)
+{
+    return open_editor(context, true);
 }
 
 static void bind_home_editor(AppScreens *screens)
@@ -40,6 +82,8 @@ static void bind_home_editor(AppScreens *screens)
     SettingsModuleScreens *own = &screens->modules.settings;
     own->settings.items[SETTINGS_HOME_ITEM].select = open_home_editor;
     own->settings.items[SETTINGS_HOME_ITEM].context = screens;
+    own->settings.items[SETTINGS_MUSIC_ITEM].select = open_music_editor;
+    own->settings.items[SETTINGS_MUSIC_ITEM].context = screens;
 }
 
 static void bind(AppScreens *screens)

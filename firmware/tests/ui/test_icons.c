@@ -82,6 +82,9 @@ static const uint32_t SHAPES[ICON_COUNT] = {
     [ICON_DELETE] = 0x678A4E1D,       [ICON_POWER] = 0x8409EA84,
     [ICON_CONTROLS] = 0x9551A587,     [ICON_KEY_MENU] = 0xEDD7EB85,
     [ICON_GLOBE] = 0xD7908813,
+#if BOARD_INPUT_HAS_WHEEL
+    [ICON_TURN_CW] = 0x4606f8e7,      [ICON_TURN_CCW] = 0x77450af,
+#endif
 };
 
 static Color pixels[CANVAS_SIZE * CANVAS_SIZE];

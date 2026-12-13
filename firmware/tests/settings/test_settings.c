@@ -1112,6 +1112,43 @@ static void pack_home(uint8_t *packed, const uint8_t *order, int count, uint16_t
     packed[6] = (uint8_t)(hidden >> 8);
 }
 
+static void music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empty_menus(void)
+{
+    Settings saved = settings_defaults();
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&saved, base);
+    Settings loaded;
+    CHECK(settings_decode(base, sizeof base, &loaded));
+    CHECK(!loaded.music_custom);
+    CHECK_EQUAL(0, loaded.music_hidden);
+    for (int index = 0; index < SETTINGS_MUSIC_ITEM_COUNT; index++) {
+        CHECK_EQUAL(index, loaded.music_order[index]);
+        saved.music_order[index] = (uint8_t)(SETTINGS_MUSIC_ITEM_COUNT - 1 - index);
+    }
+    saved.music_hidden = (1u << 13) | 1u;
+    saved.music_custom = true;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&saved, base, bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+    CHECK(loaded.music_custom);
+    CHECK_EQUAL(saved.music_hidden, loaded.music_hidden);
+    CHECK(memcmp(saved.music_order, loaded.music_order, sizeof loaded.music_order) == 0);
+    CHECK_EQUAL(saved.home_hidden, loaded.home_hidden);
+    CHECK(memcmp(saved.home_order, loaded.home_order, sizeof loaded.home_order) == 0);
+    saved.music_hidden = SETTINGS_MUSIC_CORE_MASK;
+    settings_encode(&saved, bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+    CHECK(!loaded.music_custom);
+    CHECK_EQUAL(0, loaded.music_hidden);
+    saved.music_hidden = 1;
+    saved.music_order[0] = saved.music_order[1];
+    settings_encode(&saved, bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+    CHECK(!loaded.music_custom);
+    CHECK_EQUAL(0, loaded.music_hidden);
+    CHECK_EQUAL(0, loaded.music_order[0]);
+}
+
 static void a_home_order_in_item_order_is_kept(void)
 {
     static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -1430,6 +1467,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
     CHECK(!current.dac_screen_timeout);
     CHECK(!current.genre_view_artists);
     CHECK(current.everscroll);
+    CHECK(!current.hide_wheel_feedback);
     CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
     uint8_t stored[SETTINGS_FILE_SIZE];
     settings_encode(&current, stored);
@@ -1441,6 +1479,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         current.genre_view_artists = enabled != 0;
         current.everscroll = enabled == 0;
         current.manual_scan = enabled != 0;
+        current.hide_wheel_feedback = enabled != 0;
         current.slow_wheel = enabled == 0;
         current.fine_volume = enabled != 0;
         uint8_t saved[SETTINGS_FILE_SIZE];
@@ -1453,7 +1492,8 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.manual_scan);
         CHECK_EQUAL(enabled == 0, decoded.slow_wheel);
         CHECK_EQUAL(enabled, decoded.fine_volume);
-        CHECK_EQUAL(0xE0, saved[SECOND_FIELD + 4] & 0xE0);
+        CHECK_EQUAL(enabled, decoded.hide_wheel_feedback);
+        CHECK_EQUAL(0xC0, saved[SECOND_FIELD + 4] & 0xC0);
         CHECK_EQUAL(current.screen_transition, decoded.screen_transition);
         CHECK_EQUAL(0x80, saved[SECOND_FIELD + 3] & 0xC0);
         memcpy(stored, saved, sizeof stored);
@@ -1475,7 +1515,7 @@ static void stereo_width_round_trips_without_disturbing_other_options(void)
         current.stereo_width = (uint8_t)width;
         uint8_t next[SETTINGS_FILE_SIZE];
         settings_encode_preserving(&current, stored, next);
-        CHECK_EQUAL(0xE7 | (width << 3), next[SECOND_FIELD + 4]);
+        CHECK_EQUAL(0xC7 | (width << 3), next[SECOND_FIELD + 4]);
         CHECK(settings_decode(next, sizeof next, &current));
         CHECK_EQUAL(width, current.stereo_width);
         memcpy(stored, next, sizeof stored);
@@ -1788,6 +1828,7 @@ int main(void)
         TEST_CASE(turning_the_listening_effects_off_clears_their_bits_after_a_reload),
         TEST_CASE(playback_speed_is_a_signed_step_from_normal_in_the_fourth_extension_byte),
         TEST_CASE(every_item_but_settings_may_be_hidden),
+        TEST_CASE(music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empty_menus),
         TEST_CASE(a_home_order_in_item_order_is_kept),
         TEST_CASE(a_saved_home_order_and_hidden_mask_are_applied_on_load),
         TEST_CASE(an_order_from_a_build_with_more_items_drops_the_unknown_ones),

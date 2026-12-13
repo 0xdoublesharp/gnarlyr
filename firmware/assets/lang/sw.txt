@@ -1055,3 +1055,6 @@ STR_CHIP_CENTER_CCW = Kati+Kushoto
 STR_QUICK_SETTINGS_SHORT = Menyu fupi
 STR_NOW_PLAYING_REELS = Kinasa cha mkanda
 STR_STEREO_WIDTH = Upana wa stereo
+STR_WHEEL_FEEDBACK = Kiashiria cha gurudumu
+STR_HIDE = Ficha
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Ondoa kwenye vipendwa

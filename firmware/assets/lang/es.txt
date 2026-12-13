@@ -1121,3 +1121,6 @@ STR_CHIP_CENTER_CCW = Centro+Izq.
 STR_QUICK_SETTINGS_SHORT = Menú rápido
 STR_NOW_PLAYING_REELS = Cinta abierta
 STR_STEREO_WIDTH = Amplitud estéreo
+STR_WHEEL_FEEDBACK = Indicador de rueda
+STR_HIDE = Ocultar
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Quitar de favoritos

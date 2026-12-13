@@ -900,6 +900,10 @@ static void walk_card_format(void)
     CHECK(saved_settings().manual_scan);
     down(1);
     tap(KEY_PLAY);
+    show_titled("Music menu editor", STR_MUSIC);
+    back(1);
+    down(1);
+    tap(KEY_PLAY);
     show_titled("the card format warning", STR_CARD_FORMAT);
     tap(KEY_PLAY);
     show_titled("the final card format confirmation", STR_CARD_FORMAT_CONFIRM);

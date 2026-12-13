@@ -8,7 +8,7 @@
 #include "player.h"
 
 enum {
-    PLAYLIST_BYTES = 32 * 1024,
+    SIGNATURE_BYTES = sizeof FAVORITE_PLAYLIST_SIGNATURE - 1,
     CHUNK_BYTES = 256,
     KEY_CAPACITY = PLAYER_PATH_CAPACITY + 32,
     HEADER_BYTES = sizeof(PLAYLIST_HEADER) - 1,
@@ -20,6 +20,10 @@ typedef struct Contents {
     uint32_t matched;
     bool equal;
     bool found;
+    bool duplicate;
+    bool owned;
+    bool carriage_return;
+    uint32_t start;
     char previous;
     uint32_t end;
 } Contents;
@@ -30,12 +34,11 @@ typedef struct Block {
     const char *playlist;
 } Block;
 
-static const char INTERNAL_PLAYLIST_PATH[] = DRIVE_PATH_INTERNAL_ROOT "/Favorite Tracks.m3u";
-
 static void feed(Contents *contents, char letter, uint32_t next)
 {
     char before = contents->previous;
     contents->previous = letter;
+    contents->carriage_return |= letter == '\r';
     if (letter == '\n' && before == '\r') {
         return;
     }
@@ -44,7 +47,11 @@ static void feed(Contents *contents, char letter, uint32_t next)
             contents->matched++;
             return;
         }
-        contents->found |= contents->equal && contents->track[contents->matched] == '\0';
+        if (contents->equal && contents->track[contents->matched] == '\0') {
+            contents->duplicate = contents->found;
+            contents->found = true;
+            contents->start = next - 1 - contents->matched;
+        }
         contents->equal = true;
         contents->matched = 0;
         return;
@@ -58,12 +65,24 @@ static bool scan(HalFile file, const char *track, Contents *contents)
 {
     char chunk[CHUNK_BYTES];
     *contents = (Contents){.track = track, .equal = true};
+    if (file.size > FAVORITE_PLAYLIST_BYTES) {
+        return false;
+    }
     for (uint32_t offset = 0; offset < file.size; offset += CHUNK_BYTES) {
         uint32_t length = file.size - offset < CHUNK_BYTES ? file.size - offset : CHUNK_BYTES;
         if (!hal_file_read(file, offset, chunk, length)) {
             return false;
         }
+        if (file.size == FAVORITE_PLAYLIST_BYTES && offset + length == FAVORITE_PLAYLIST_BYTES &&
+            __builtin_memcmp(chunk + length - SIGNATURE_BYTES, FAVORITE_PLAYLIST_SIGNATURE,
+                             SIGNATURE_BYTES) == 0) {
+            contents->owned = true;
+            length -= SIGNATURE_BYTES;
+        }
         for (uint32_t index = 0; index < length; index++) {
+            if (chunk[index] == '\0') {
+                return false;
+            }
             feed(contents, chunk[index], offset + index + 1);
         }
     }
@@ -76,10 +95,14 @@ static bool create(const char *playlist)
     for (uint32_t index = 0; index < CHUNK_BYTES; index++) {
         blanks[index] = ' ';
     }
-    if (hal_file_reserve(playlist, PLAYLIST_BYTES) != HAL_RESERVE_CREATED) {
+    if (hal_file_reserve(playlist, FAVORITE_PLAYLIST_BYTES) != HAL_RESERVE_CREATED) {
         return false;
     }
-    for (uint32_t offset = 0; offset < PLAYLIST_BYTES; offset += CHUNK_BYTES) {
+    for (uint32_t offset = 0; offset < FAVORITE_PLAYLIST_BYTES; offset += CHUNK_BYTES) {
+        if (offset + CHUNK_BYTES == FAVORITE_PLAYLIST_BYTES) {
+            __builtin_memcpy(blanks + CHUNK_BYTES - SIGNATURE_BYTES, FAVORITE_PLAYLIST_SIGNATURE,
+                             SIGNATURE_BYTES);
+        }
         if (!hal_file_write_at(playlist, offset, blanks, CHUNK_BYTES)) {
             return false;
         }
@@ -101,7 +124,7 @@ static bool compose(Block *block, const Library *library, const LibraryTrack *re
         return false;
     }
     bool internal = path[0] == DRIVE_PATH_INTERNAL && path[1] == '/';
-    block->playlist = internal ? INTERNAL_PLAYLIST_PATH : FAVORITE_PLAYLIST_PATH;
+    block->playlist = internal ? FAVORITE_PLAYLIST_INTERNAL : FAVORITE_PLAYLIST_PATH;
     if (is_part(record)) {
         string_builder_append(builder, PLAYLIST_START_DIRECTIVE);
         string_builder_append_unsigned(builder, record->start_ms);
@@ -111,78 +134,110 @@ static bool compose(Block *block, const Library *library, const LibraryTrack *re
     return !builder->overflowed;
 }
 
-static FavoritePlaylistResult append(HalFile file, Block *block)
-{
-    Contents contents;
-    if (!scan(file, block->text + HEADER_BYTES, &contents)) {
-        return FAVORITE_PLAYLIST_FAILED;
-    }
-    if (contents.found) {
-        return FAVORITE_PLAYLIST_PRESENT;
-    }
-    string_builder_append_char(&block->builder, '\n');
-    const char *head = contents.end == 0 ? PLAYLIST_HEADER : "\n";
-    uint32_t head_length = contents.end == 0 ? HEADER_BYTES : 1;
-    char *start = block->text + HEADER_BYTES - head_length;
-    for (uint32_t index = 0; index < head_length; index++) {
-        start[index] = head[index];
-    }
-    uint32_t length = head_length + (uint32_t)block->builder.length;
-    return !block->builder.overflowed && contents.end + length <= file.size &&
-                   hal_file_write_at(block->playlist, contents.end, start, length)
-               ? FAVORITE_PLAYLIST_ADDED
-               : FAVORITE_PLAYLIST_FAILED;
-}
-
-static bool open_playlist(HalFile *file, const char *playlist)
-{
-    return hal_file_open(file, playlist) || (create(playlist) && hal_file_open(file, playlist));
-}
-
-static bool listed(const LibraryExtraPlaylist *extra, uint16_t track)
-{
-    for (uint16_t index = 0; index < extra->count; index++) {
-        if (extra->tracks[index] == track) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void remember(const Library *library, uint16_t track)
+static bool save_list(const Library *library, uint16_t track, bool remove)
 {
     LibraryExtraPlaylist *extra = &favorite_playlist_index.extra;
-    uint16_t first = favorite_playlist_index.indexed;
-    if (library->extra != extra || listed(extra, track)) {
-        return;
+    if (library->extra != extra || (!remove && favorite_playlist_contains(extra, track))) {
+        return !remove;
     }
-    if (extra->count < LIBRARY_EXTRA_CAPACITY) {
-        extra->tracks[extra->count++] = track;
+    FavoritePlaylistAdded saved = {.fingerprint = library_fingerprint(library)};
+    uint16_t count = 0;
+    for (uint16_t index = 0; index < extra->count; index++) {
+        if (extra->tracks[index] != track) {
+            saved.tracks[count++] = extra->tracks[index];
+        }
     }
-    FavoritePlaylistAdded added = {.fingerprint = library_fingerprint(library),
-                                   .count = (uint16_t)(extra->count - first)};
-    for (uint16_t index = 0; index < added.count; index++) {
-        added.tracks[index] = extra->tracks[first + index];
+    if (!remove) {
+        saved.tracks[count++] = track;
     }
-    hal_file_write(FAVORITE_ADDED_PATH, &added, sizeof added);
+    saved.count = FAVORITE_PLAYLIST_SNAPSHOT | count;
+    if (!hal_file_write(FAVORITE_ADDED_PATH, &saved, sizeof saved)) {
+        return false;
+    }
+    extra->count = count;
+    __builtin_memcpy(extra->tracks, saved.tracks, count * sizeof extra->tracks[0]);
+    return true;
 }
 
-FavoritePlaylistResult favorite_playlist_add(const Library *library, uint16_t track)
+static bool change_entry(HalFile file, Block *block, const Library *library, uint16_t track,
+                         bool remove, bool *already)
 {
+    Contents contents;
+    char *text = block->text + HEADER_BYTES;
+    if (!scan(file, text, &contents)) {
+        return false;
+    }
+    uint32_t length = (uint32_t)block->builder.length;
+    uint32_t position = contents.start;
+    if (remove) {
+        if (!contents.owned || !contents.found || contents.duplicate || contents.carriage_return ||
+            position < HEADER_BYTES) {
+            return false;
+        }
+        __builtin_memset(text, ' ', length);
+    } else {
+        if (contents.found) {
+            *already = true;
+            return save_list(library, track, false);
+        }
+        position = contents.end;
+        const char *head = position == 0 ? PLAYLIST_HEADER : "\n";
+        uint32_t head_length = position == 0 ? HEADER_BYTES : 1;
+        text[length++] = '\n';
+        text -= head_length;
+        __builtin_memcpy(text, head, head_length);
+        length += head_length;
+        uint32_t limit = contents.owned ? FAVORITE_PLAYLIST_BYTES - SIGNATURE_BYTES : file.size;
+        if (position > limit || length > limit - position) {
+            return false;
+        }
+    }
+    char original[BLOCK_CAPACITY];
+    if (!hal_file_read(file, position, original, length)) {
+        return false;
+    }
+    if (!hal_file_write_open(file, position, text, length) || !save_list(library, track, remove)) {
+        (void)hal_file_write_open(file, position, original, length);
+        return false;
+    }
+    music_check_note_change(block->playlist + 1);
+    return true;
+}
+
+static FavoritePlaylistResult update(const Library *library, uint16_t track, bool remove)
+{
+    FavoritePlaylistResult failed = remove ? FAVORITE_PLAYLIST_NOT_SAVED : FAVORITE_PLAYLIST_FAILED;
+    const LibraryExtraPlaylist *extra = library->extra;
+    bool present =
+        extra == &favorite_playlist_index.extra && favorite_playlist_contains(extra, track);
+    if (!present && (remove || (extra != NULL && extra->count >= LIBRARY_EXTRA_CAPACITY))) {
+        return failed;
+    }
     LibraryTrack record;
     Block block;
     HalFile file;
     if (!library_read_track(library, track, &record) || !compose(&block, library, &record) ||
-        !open_playlist(&file, block.playlist)) {
-        return FAVORITE_PLAYLIST_FAILED;
+        (!hal_file_open(&file, block.playlist) &&
+         (remove || !create(block.playlist) || !hal_file_open(&file, block.playlist)))) {
+        return failed;
     }
-    FavoritePlaylistResult result = append(file, &block);
+    bool already = false;
+    bool changed = change_entry(file, &block, library, track, remove, &already);
     hal_file_close(&file);
-    if (result != FAVORITE_PLAYLIST_FAILED) {
-        remember(library, track);
+    if (!changed) {
+        return failed;
     }
-    if (result == FAVORITE_PLAYLIST_ADDED) {
-        music_check_note_change(block.playlist + 1);
-    }
-    return result;
+    return remove    ? FAVORITE_PLAYLIST_REMOVED
+           : already ? FAVORITE_PLAYLIST_PRESENT
+                     : FAVORITE_PLAYLIST_ADDED;
+}
+
+FavoritePlaylistResult favorite_playlist_remove(const Library *library, uint16_t track)
+{
+    return update(library, track, true);
+}
+
+FavoritePlaylistResult favorite_playlist_add(const Library *library, uint16_t track)
+{
+    return update(library, track, false);
 }

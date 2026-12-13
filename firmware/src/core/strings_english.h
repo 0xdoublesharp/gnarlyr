@@ -1079,4 +1079,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_SEARCH_LETTERS_WHEEL] = "Turn for letters",
     [STR_NOW_PLAYING_REELS] = "Reel-to-reel",
     [STR_STEREO_WIDTH] = "Stereo width",
+    [STR_WHEEL_FEEDBACK] = "Wheel indicator",
+    [STR_HIDE] = "Hide",
+    [STR_REMOVE_FROM_FAVORITE_PLAYLIST] = "Remove from favorites",
 };

@@ -141,6 +141,8 @@ static void bluetooth_quick_action_disconnects_and_reconnects_the_last_device(vo
     CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
     int row = UP_NEXT_ROW + 1;
     CHECK(strcmp(panel.model.label(&panel, row), i18n_text(STR_BLUETOOTH)) == 0);
+    CHECK_EQUAL(ICON_BLUETOOTH_SMALL, panel.model.icon(&panel, row));
+    CHECK_EQUAL(ICON_SHUFFLE_SMALL, panel.model.icon(&panel, row + 1));
     CHECK(row_detail_is(row, STR_HINT_DISCONNECT));
     choose(row);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
@@ -221,8 +223,13 @@ static void playback_shortcuts_come_before_the_less_used_settings(void)
         STR_UP_NEXT,    STR_SHUFFLE, STR_REPEAT, STR_SLEEP_TIMER, STR_BRIGHTNESS, STR_EQUALIZER,
         STR_HEADPHONES, STR_SPEED,   STR_LYRICS, STR_AB_LOOP,     STR_NOW_PLAYING};
     start();
+    static const IconId icons[] = {ICON_QUEUE,    ICON_SHUFFLE_SMALL, ICON_REPEAT,     ICON_TIMEOUT,
+                                   ICON_COMPUTER, ICON_SETTINGS,      ICON_AUDIO,      ICON_GAIN,
+                                   ICON_KEY_MENU, ICON_REPEAT,        ICON_NOW_PLAYING};
     CHECK_EQUAL(sizeof expected / sizeof expected[0], panel.model.count(&panel));
+    CHECK(panel.model.icon != NULL);
     for (int row = 0; row < panel.model.count(&panel); row++) {
+        CHECK_EQUAL(icons[row], panel.model.icon(&panel, row));
         CHECK(strcmp(panel.model.label(&panel, row), i18n_text(expected[row])) == 0);
     }
 }

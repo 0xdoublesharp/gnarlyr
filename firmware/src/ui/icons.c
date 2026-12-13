@@ -470,6 +470,24 @@ static Pen pen_for(Canvas *canvas, IconId icon, Rect area)
                  .grid = rows};
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void draw_turn(Canvas *canvas, IconId icon, Rect box, Color ink)
+{
+    static const uint16_t arrow[] = {0x0000, 0x10f8, 0x13fe, 0x1f0e, 0x1e07, 0x1f83, 0x0003,
+                                     0x0003, 0x1807, 0x0e0e, 0x07fc, 0x01f0, 0x0000};
+    int x = box.x + (box.width - 13) / 2;
+    int y = box.y + (box.height - 13) / 2;
+    for (int row = 0; row < 13; row++) {
+        for (int bit = 0; bit < 13; bit++) {
+            if (arrow[row] & (1u << bit)) {
+                int dx = icon == ICON_TURN_CW ? bit : 12 - bit;
+                canvas_fill_rect(canvas, (Rect){x + dx, y + row, 1, 1}, ink);
+            }
+        }
+    }
+}
+#endif
+
 void icon_draw(Canvas *canvas, IconId icon, Rect area, IconInk ink)
 {
     Canvas clipped = canvas_clipped(canvas, area);
@@ -481,6 +499,12 @@ void icon_draw(Canvas *canvas, IconId icon, Rect area, IconInk ink)
         brand_mark_draw(&clipped, (BrandMark){.area = area, .alpha = UINT8_MAX});
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    if (icon == ICON_TURN_CW || icon == ICON_TURN_CCW) {
+        draw_turn(&clipped, icon, area, ink.main);
+        return;
+    }
+#endif
     Pen pen = pen_for(&clipped, icon, area);
     const uint32_t *word = glyph(icon);
     do {

@@ -61,6 +61,10 @@ typedef struct StatusBarState {
     uint8_t repeat;
     bool segmented;
     int title_width;
+#if BOARD_INPUT_HAS_WHEEL
+    uint8_t dial_tick;
+    int8_t dial_direction;
+#endif
     bool logo;
     bool hides_charging;
 } StatusBarState;

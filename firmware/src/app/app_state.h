@@ -129,6 +129,11 @@ typedef struct AppState {
     WireMotion motion;
     FrameDiff frame_diff;
     FramePacer pacer;
+#if BOARD_INPUT_HAS_WHEEL
+    uint32_t dial_ms;
+    uint8_t dial_tick;
+    int8_t dial_direction;
+#endif
     bool render_urgent;
     bool render_wanted;
     bool view_stamp_known;

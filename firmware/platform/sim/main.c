@@ -102,6 +102,15 @@ static void inject_scripted_keys(SimSession *session)
     while (session->next_event < session->event_count &&
            session->events[session->next_event].frame == session->frames) {
         const SimScriptEvent *event = &session->events[session->next_event++];
+#if BOARD_INPUT_HAS_WHEEL
+        if (event->wheel != 0) {
+            SDL_Event turn = {.wheel = {.type = SDL_MOUSEWHEEL,
+                                        .timestamp = hal_clock_milliseconds(),
+                                        .y = -event->wheel}};
+            sim_input_handle_event(&turn);
+            continue;
+        }
+#endif
         sim_input_inject(event->key, event->pressed, hal_clock_milliseconds());
     }
 }

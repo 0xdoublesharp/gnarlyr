@@ -26,8 +26,8 @@ static const SongAction SONG_ACTIONS[] = {
     {STR_PLAY_NEXT, browse_song_play_next, ACTION_ALWAYS, false, LIST_ROW_PLAIN, ICON_NEXT, NULL},
     {STR_ADD_TO_UP_NEXT, browse_song_add_to_up_next, ACTION_ALWAYS, false, LIST_ROW_PLAIN,
      ICON_QUEUE, NULL},
-    {STR_ADD_TO_FAVORITE_PLAYLIST, browse_song_add_to_favorites, ACTION_MANAGE, false,
-     LIST_ROW_PLAIN, ICON_FAVORITE, NULL},
+    [SONG_ACTION_FAVORITE] = {STR_ADD_TO_FAVORITE_PLAYLIST, browse_song_add_to_favorites,
+                              ACTION_MANAGE, false, LIST_ROW_PLAIN, ICON_FAVORITE, NULL},
     {STR_TRACK_INFO, browse_song_open_info, ACTION_INFO, true, LIST_ROW_PLAIN, ICON_INFO, NULL},
     {STR_PERSONAL_TAGS, browse_song_open_tags, ACTION_TAGS, true, LIST_ROW_PLAIN, ICON_TAG, NULL},
     {STR_ADD_TO_TAPE, browse_song_add_to_tape, ACTION_MANAGE, true, LIST_ROW_PLAIN, ICON_MIXTAPE,
@@ -35,7 +35,7 @@ static const SongAction SONG_ACTIONS[] = {
     {STR_HIDE_TRACK, browse_song_manage, ACTION_MANAGE, false, LIST_ROW_PLAIN, ICON_HIDE,
      browse_song_keep_file},
     {STR_DELETE_FILE_ASK, browse_song_manage, ACTION_MANAGE, false, LIST_ROW_DANGER_DIVIDED,
-     ICON_DELETE, BOARD_COMPACT_DISPLAY ? NULL : browse_song_erase_from_storage},
+     ICON_DELETE, browse_song_erase_from_storage},
 };
 
 static bool action_offered(const BrowsePool *pool, uint8_t needs)
@@ -50,6 +50,7 @@ Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *n
 {
     SongActions *actions = &pool->song_actions;
     actions->track = track;
+    actions->remove_favorite = false;
     actions->now_ms = now_ms;
     StringBuilder title = string_builder_make(actions->title, sizeof actions->title);
     string_builder_append(&title, name);

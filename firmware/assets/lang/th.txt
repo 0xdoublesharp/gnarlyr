@@ -1054,3 +1054,6 @@ STR_CHIP_CENTER_CCW = กลาง+ซ้าย
 STR_QUICK_SETTINGS_SHORT = เมนูด่วน
 STR_NOW_PLAYING_REELS = เทปรีล
 STR_STEREO_WIDTH = ความกว้างสเตอริโอ
+STR_WHEEL_FEEDBACK = ตัวบ่งชี้วงล้อ
+STR_HIDE = ซ่อน
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = ลบจากรายการโปรด

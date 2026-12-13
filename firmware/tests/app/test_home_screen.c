@@ -610,6 +610,110 @@ static void holding_play_picks_an_item_up_and_volume_moves_it(void)
     CHECK(title_is(STR_SETTINGS));
 }
 
+static void music_hold_edits_the_selected_row_and_survives_restart(void)
+{
+    start_app();
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_MUSIC));
+    tap(KEY_VOLUME_UP);
+    press(KEY_PLAY, LONG_HOLD_MS);
+    CHECK_EQUAL(3, app_screen_depth());
+    press(KEY_PLAY, LONG_HOLD_MS);
+    tap(KEY_VOLUME_DOWN);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(1, saved_settings().music_order[0]);
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_ARTISTS));
+    app_start();
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_ARTISTS));
+    tap(KEY_BACK);
+    press(KEY_PLAY, LONG_HOLD_MS);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(1u << 1, saved_settings().music_hidden);
+    CHECK_EQUAL(settings_defaults().home_hidden, saved_settings().home_hidden);
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_ALBUMS));
+}
+
+static void music_editor_observes_shelves_and_uses_saved_order_for_start_paths(void)
+{
+    Settings defaults = settings_defaults();
+    settings = (SettingsStore){.settings = defaults};
+    settings.settings.music_custom = true;
+    settings.settings.music_order[0] = MUSIC_ITEM_COUNT;
+    settings.settings.music_order[MUSIC_ITEM_COUNT] = 0;
+    settings.settings.music_hidden = 1u << 1;
+    build();
+    CHECK(settings_store_save(&settings));
+    MenuScreen *music = &screens.music;
+    CHECK_EQUAL(MUSIC_ITEM_COUNT - 1, music->model.count(music));
+    CHECK_EQUAL(ICON_FAVORITE, music->model.icon(music, 0));
+    Screen *path[START_PATH_CAPACITY];
+    CHECK_EQUAL(START_PATH_CAPACITY, app_screens_start_path(&screens, START_ALBUMS, path));
+    CHECK_EQUAL(MUSIC_ITEM_COUNT - 2, music->list.selected);
+    CHECK_EQUAL(START_PATH_CAPACITY, app_screens_start_path(&screens, START_ARTISTS, path));
+    CHECK_EQUAL(0, music->list.selected);
+    path[1]->enter(path[1]->context, START_MS);
+    CHECK(strcmp(path[1]->title, i18n_text(STR_ARTISTS)) == 0);
+    KeyEvent hold = {.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS};
+    Screen *screen = music->screen.handle_key(music, hold, START_MS).target;
+    CHECK(screen != NULL);
+    HomeEditor *editor = screen->context;
+    screen->enter(editor, START_MS);
+    CHECK_EQUAL(2, editor->list.selected);
+    CHECK_EQUAL(MUSIC_MENU_ITEM_COUNT + 1, editor->model.count(editor));
+    screen->handle_key(editor, hold, START_MS);
+    screen->handle_key(
+        editor, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS, .wheel = true},
+        START_MS);
+    CHECK_EQUAL(3, editor->list.selected);
+    screen->handle_key(editor, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, START_MS);
+    CHECK_EQUAL(2, editor->list.selected);
+    CHECK_EQUAL(2, editor->order[2]);
+    MenuItem item = screens.modules.settings.settings.items[SETTINGS_MUSIC_ITEM];
+    CHECK(item.select(item.context).target == screen);
+    screen->enter(editor, START_MS);
+    list_view_select(&editor->list, MUSIC_MENU_ITEM_COUNT, START_MS);
+    KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
+    screen->handle_key(editor, play, START_MS);
+    Settings saved = saved_settings();
+    CHECK_EQUAL(0, saved.music_hidden);
+    CHECK(memcmp(saved.music_order, defaults.music_order, sizeof saved.music_order) == 0);
+    CHECK_EQUAL(MUSIC_ITEM_COUNT, music->model.count(music));
+    CHECK_EQUAL(ICON_ALBUM, music->model.icon(music, 0));
+}
+
+static void music_editor_guards_the_last_regular_row_and_rolls_back_failed_saves(void)
+{
+    settings = (SettingsStore){.settings = settings_defaults()};
+    settings.settings.music_custom = true;
+    settings.settings.music_hidden = SETTINGS_MUSIC_CORE_MASK ^ 1u;
+    build();
+    CHECK(settings_store_save(&settings));
+    CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
+    MenuItem item = screens.modules.settings.settings.items[SETTINGS_MUSIC_ITEM];
+    Screen *screen = item.select(item.context).target;
+    HomeEditor *editor = screen->context;
+    screen->enter(editor, START_MS);
+    KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
+    screen->handle_key(editor, play, START_MS);
+    CHECK_EQUAL(1, screens.music.model.count(&screens.music));
+    CHECK_EQUAL(SETTINGS_MUSIC_CORE_MASK ^ 1u, saved_settings().music_hidden);
+    list_view_select(&editor->list, 1, START_MS);
+    fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
+    screen->handle_key(editor, play, START_MS);
+    CHECK_EQUAL(1, screens.music.model.count(&screens.music));
+    CHECK_EQUAL(SETTINGS_MUSIC_CORE_MASK ^ 1u, settings.settings.music_hidden);
+    fake_hal_fail_internal_writes(NULL);
+    screen->handle_key(editor, play, START_MS);
+    CHECK_EQUAL(2, screens.music.model.count(&screens.music));
+    CHECK_EQUAL(SETTINGS_MUSIC_CORE_MASK ^ 3u, saved_settings().music_hidden);
+}
+
 static void a_failed_reorder_leaves_the_editor_and_home_on_the_saved_order(void)
 {
     Settings defaults = settings_defaults();
@@ -841,6 +945,9 @@ int main(void)
         TEST_CASE(hiding_an_item_in_the_editor_takes_it_off_home_and_saves),
         TEST_CASE(a_hidden_item_offers_show_and_comes_back),
         TEST_CASE(holding_play_picks_an_item_up_and_volume_moves_it),
+        TEST_CASE(music_hold_edits_the_selected_row_and_survives_restart),
+        TEST_CASE(music_editor_observes_shelves_and_uses_saved_order_for_start_paths),
+        TEST_CASE(music_editor_guards_the_last_regular_row_and_rolls_back_failed_saves),
         TEST_CASE(a_failed_reorder_leaves_the_editor_and_home_on_the_saved_order),
         TEST_CASE(a_failed_visibility_toggle_keeps_the_saved_row_state),
         TEST_CASE(a_moved_order_survives_a_restart),

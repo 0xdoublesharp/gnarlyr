@@ -6,7 +6,7 @@
 
 static const FormatChain CHAIN = {.current = VERSION, .steps = NULL};
 
-static uint8_t home_item(const uint8_t *packed, int index)
+static uint8_t menu_item(const uint8_t *packed, int index)
 {
     return (packed[index / 2] >> (NIBBLE_BITS * (index & 1))) & NIBBLE_MASK;
 }
@@ -16,11 +16,11 @@ static int home_stored_count(const uint8_t *packed)
     unsigned seen = 0;
     int count = 0;
     for (int index = 0; index < SETTINGS_HOME_ORDER_SLOTS; index++) {
-        seen |= 1u << home_item(packed, index);
+        seen |= 1u << menu_item(packed, index);
         count = seen == (2u << index) - 1 ? index + 1 : count;
     }
     for (int index = count; index < SETTINGS_HOME_ORDER_SLOTS; index++) {
-        if (home_item(packed, index) != 0) {
+        if (menu_item(packed, index) != 0) {
             return 0;
         }
     }
@@ -37,7 +37,7 @@ bool settings_home_unpack(const uint8_t *packed, int item_count, uint8_t *order,
     }
     int count = 0;
     for (int index = 0; index < stored; index++) {
-        uint8_t item = home_item(packed, index);
+        uint8_t item = menu_item(packed, index);
         if (item < item_count) {
             order[count++] = item;
         }
@@ -194,10 +194,32 @@ static void decode_extension(const uint8_t *extension, Settings *settings)
 
 static void read_options(uint8_t options, Settings *settings)
 {
+    settings->hide_wheel_feedback = (options & HIDE_WHEEL_FEEDBACK_BIT) != 0;
     settings->slow_wheel = (options & SLOW_WHEEL_BIT) != 0;
     settings->manual_scan = (options & MANUAL_SCAN_BIT) != 0;
     settings->fine_volume = (options & FINE_VOLUME_BIT) != 0;
     settings->stereo_width = (options >> STEREO_WIDTH_SHIFT) & STEREO_WIDTH_MASK;
+}
+
+static void read_music(const uint8_t *second, Settings *settings)
+{
+    unsigned mask = second[MUSIC_HIDDEN_BYTE] | (unsigned)second[MUSIC_HIDDEN_BYTE + 1] << 8;
+    if ((mask & ~(unsigned)MUSIC_ITEM_MASK) != MUSIC_CUSTOM_BIT ||
+        (mask & SETTINGS_MUSIC_CORE_MASK) == SETTINGS_MUSIC_CORE_MASK) {
+        return;
+    }
+    const uint8_t *order = second + MUSIC_ORDER_BYTE;
+    unsigned seen = 0;
+    for (int index = 0; index < SETTINGS_MUSIC_ITEM_COUNT; index++) {
+        seen |= 1u << menu_item(order, index);
+    }
+    if (seen == MUSIC_ITEM_MASK) {
+        settings->music_custom = true;
+        settings->music_hidden = (uint16_t)(mask & MUSIC_ITEM_MASK);
+        for (int index = 0; index < SETTINGS_MUSIC_ITEM_COUNT; index++) {
+            settings->music_order[index] = menu_item(order, index);
+        }
+    }
 }
 
 static void read_second(const uint8_t *second, Settings *settings)
@@ -210,6 +232,7 @@ static void read_second(const uint8_t *second, Settings *settings)
     settings->hold_back_opens_start = (second[PANEL_BYTE] & PANEL_HOLD_BACK_START) != 0;
     settings->style_flags |= second[PANEL_BYTE] & PANEL_STYLE_BIT;
     read_options(second[OPTIONS_BYTE], settings);
+    read_music(second, settings);
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);

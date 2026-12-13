@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "gfx/text.h"
+#include "ui/icons.h"
 #include "ui/label.h"
 
 _Static_assert(STR_CHIP_HOLD_BACK - STR_CHIP_VOL == FOOTER_KEY_HOLD_BACK - FOOTER_KEY_VOL,
@@ -84,20 +85,12 @@ static bool wheel_turn(FooterKey key)
 
 static void draw_turn(Canvas *canvas, Rect box, FooterKey key, Color ink)
 {
-    static const uint16_t arrow[] = {0x0000, 0x10f8, 0x13fe, 0x1f0e, 0x1e07, 0x1f83, 0x0003,
-                                     0x0003, 0x1807, 0x0e0e, 0x07fc, 0x01f0, 0x0000};
     int x = box.x + box.width - 13;
     int y = box.y + (box.height - 13) / 2;
     canvas_fill_rect(canvas, (Rect){x - 11, y + 6, 7, 1}, ink);
     canvas_fill_rect(canvas, (Rect){x - 8, y + 3, 1, 7}, ink);
-    for (int row = 0; row < 13; row++) {
-        for (int bit = 0; bit < 13; bit++) {
-            if (arrow[row] & (1u << bit)) {
-                int dx = key == FOOTER_KEY_MENU ? bit : 12 - bit;
-                canvas_fill_rect(canvas, (Rect){x + dx, y + row, 1, 1}, ink);
-            }
-        }
-    }
+    IconId icon = key == FOOTER_KEY_MENU ? ICON_TURN_CW : ICON_TURN_CCW;
+    icon_draw(canvas, icon, (Rect){x, y, 13, 13}, (IconInk){ink, ink});
 }
 #endif
 

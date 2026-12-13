@@ -10,11 +10,13 @@
 #include "core/format.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "favorite_playlist.h"
 #include "fonts/fonts.h"
 #include "gfx/image.h"
 #include "hal/board_caps.h"
 #include "hal/display.h"
 #include "hal/power.h"
+#include "hal/storage.h"
 #include "neon_art.h"
 #include "playback/spoken.h"
 #include "settings/settings.h"
@@ -248,6 +250,28 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return action;
 }
 
+static bool editable_favorites(const Library *library, uint16_t track)
+{
+    LibraryTrack record;
+    char prefix[3];
+    if (!library_read_track(library, track, &record) ||
+        !library_read_string(library, record.path, prefix, sizeof prefix)) {
+        return false;
+    }
+    bool internal = prefix[0] == DRIVE_PATH_INTERNAL && prefix[1] == '/';
+    HalFile file;
+    if (!hal_file_open(&file, internal ? FAVORITE_PLAYLIST_INTERNAL : FAVORITE_PLAYLIST_PATH)) {
+        return false;
+    }
+    char signature[sizeof FAVORITE_PLAYLIST_SIGNATURE - 1];
+    bool owned = file.size == FAVORITE_PLAYLIST_BYTES &&
+                 hal_file_read(file, FAVORITE_PLAYLIST_BYTES - sizeof signature, signature,
+                               sizeof signature) &&
+                 __builtin_memcmp(signature, FAVORITE_PLAYLIST_SIGNATURE, sizeof signature) == 0;
+    hal_file_close(&file);
+    return owned;
+}
+
 static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     if (event.key != KEY_PLAY || event.gesture != KEY_GESTURE_LONG_PRESS ||
@@ -262,6 +286,19 @@ static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_m
     AppScreens *screens = (AppScreens *)((char *)now_playing - offsetof(AppScreens, now_playing));
     Screen *actions = browse_pool_song_actions(&screens->browse, now_playing->status.track,
                                                now_playing->title, now_ms);
+    const Library *library = screens->browse.config.library;
+    uint16_t track = now_playing->status.track;
+    if (library->extra != NULL && favorite_playlist_contains(library->extra, track)) {
+        SongActions *menu = &screens->browse.song_actions;
+        MenuItem *favorite = &menu->items[SONG_ACTION_FAVORITE];
+        if (editable_favorites(library, track)) {
+            menu->remove_favorite = true;
+            favorite->label = i18n_text(STR_REMOVE_FROM_FAVORITE_PLAYLIST);
+        } else {
+            favorite->label = i18n_text(STR_FAVORITE_ALREADY);
+            favorite->select = NULL;
+        }
+    }
     return screen_action_push(actions);
 }
 

@@ -198,6 +198,9 @@ enum {
     SETTINGS_HOME_FIRST_ITEM_COUNT = 9,
     SETTINGS_HOME_ORDER_SLOTS = 10,
     SETTINGS_HOME_PACKED_SIZE = 7,
+    SETTINGS_MUSIC_CORE_COUNT = 12,
+    SETTINGS_MUSIC_CORE_MASK = (1u << SETTINGS_MUSIC_CORE_COUNT) - 1,
+    SETTINGS_MUSIC_ITEM_COUNT = SETTINGS_MUSIC_CORE_COUNT + 2,
     SETTINGS_FILE_SIZE = 78,
     SETTINGS_FILE_CAPACITY = 128,
     SETTINGS_FORMAT_VERSION = 1,
@@ -269,9 +272,13 @@ typedef struct Settings {
     bool genre_view_artists;
     bool everscroll : 1;
     bool slow_wheel : 1;
+    bool hide_wheel_feedback : 1;
     bool manual_scan : 1;
     bool fine_volume : 1;
+    bool music_custom : 1;
     uint8_t stereo_width;
+    uint8_t music_order[SETTINGS_MUSIC_ITEM_COUNT];
+    uint16_t music_hidden;
 } Settings;
 
 typedef struct SettingsEqualizerCurve {

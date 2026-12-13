@@ -1058,3 +1058,6 @@ STR_CHIP_CENTER_CCW = Центр+Влево
 STR_QUICK_SETTINGS_SHORT = Меню
 STR_NOW_PLAYING_REELS = Катушки
 STR_STEREO_WIDTH = Ширина стерео
+STR_WHEEL_FEEDBACK = Индикатор колеса
+STR_HIDE = Скрыть
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Из избранного

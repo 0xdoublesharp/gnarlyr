@@ -1121,3 +1121,6 @@ STR_CHIP_CENTER_CCW = Mitte+Links
 STR_QUICK_SETTINGS_SHORT = Schnellmenü
 STR_NOW_PLAYING_REELS = Tonbandgerät
 STR_STEREO_WIDTH = Stereobreite
+STR_WHEEL_FEEDBACK = Drehrad-Anzeige
+STR_HIDE = Ausblenden
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Aus Favoriten entfernen

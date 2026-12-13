@@ -46,8 +46,8 @@
 enum {
     HOME_ITEM_COUNT = SETTINGS_HOME_ITEM_COUNT,
     SHELF_COUNT = 2,
-    MUSIC_ITEM_COUNT = 12,
-    MUSIC_MENU_ITEM_COUNT = MUSIC_ITEM_COUNT + 2,
+    MUSIC_ITEM_COUNT = SETTINGS_MUSIC_CORE_COUNT,
+    MUSIC_MENU_ITEM_COUNT = SETTINGS_MUSIC_ITEM_COUNT,
     DIAGNOSTICS_ITEM_COUNT = 11 + DEBUG_LOOP_ABOUT_ROWS,
     START_PATH_CAPACITY = 2
 };
@@ -205,11 +205,13 @@ typedef struct AppScreens {
 } AppScreens;
 
 extern const HomeItem APP_HOME_ITEMS[HOME_ITEM_COUNT];
+extern const HomeItem APP_MUSIC_ITEMS[MUSIC_MENU_ITEM_COUNT];
 
 Screen *app_screens_init(AppScreens *screens, AppScreensContext context);
 void app_screens_arrange_home(AppScreens *screens);
 int app_screens_arrange_home_items(AppScreens *screens);
-int app_screens_home_position(const AppScreens *screens, const void *context);
+int app_screens_arrange_music_items(AppScreens *screens);
+int app_screens_menu_position(const MenuScreen *menu, const void *context);
 Screen *app_screens_usb_modes(AppScreens *screens, bool prompt);
 MenuItem app_screens_open_item(StringId label, Screen *target);
 Screen *app_screens_build_menu(MenuScreen *menu, StringId title, const MenuItem *items, int count,

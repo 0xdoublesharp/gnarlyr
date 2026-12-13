@@ -946,7 +946,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
     endif()
-    if(module STREQUAL "playing" OR module STREQUAL "stage")
+    if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "equalizer")
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
     add_executable(${module_target} $<TARGET_OBJECTS:${module_target}_objects>)
@@ -970,6 +970,9 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "playing")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=PLAYING_MODULE_ENTRY)
+    elseif(module STREQUAL "equalizer")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=EQUALIZER_MODULE_ENTRY)
     elseif(module STREQUAL "stage")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=STAGE_MODULE_ENTRY)

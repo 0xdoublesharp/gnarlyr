@@ -350,7 +350,9 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
     CHECK(detail == NULL || saw_start(detail));
     const UsbScene *scene = usb_screen_scene(status);
     for (int hint = 0; hint < scene->hint_count; hint++) {
-        CHECK(saw(footer_hints_key_name((FooterKey)scene->hints[hint].key)));
+        FooterKey key = (FooterKey)scene->hints[hint].key;
+        bool turn = BOARD_INPUT_HAS_WHEEL && (key == FOOTER_KEY_BACK || key == FOOTER_KEY_MENU);
+        CHECK(saw(footer_hints_key_name(turn ? FOOTER_KEY_PLAY : key)));
         CHECK(saw_start(i18n_text((StringId)scene->hints[hint].verb)));
     }
     bool overview = variant->scene.page == USB_SCENE_OVERVIEW;

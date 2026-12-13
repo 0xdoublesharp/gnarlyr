@@ -1056,3 +1056,6 @@ STR_CHIP_CENTER_CCW = Centro+Sinistra
 STR_QUICK_SETTINGS_SHORT = Menu rapido
 STR_NOW_PLAYING_REELS = Bobine
 STR_STEREO_WIDTH = Ampiezza stereo
+STR_WHEEL_FEEDBACK = Indicatore rotella
+STR_HIDE = Nascondi
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Rimuovi dai preferiti

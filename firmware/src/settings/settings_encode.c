@@ -6,6 +6,15 @@
 #include "core/seam.h"
 #include "settings_format.h"
 
+static void encode_menu(uint8_t *packed, const uint8_t *order, int count, uint16_t hidden)
+{
+    for (int index = 0; index < count; index += 2) {
+        *packed++ = (uint8_t)(order[index] | order[index + 1] << NIBBLE_BITS);
+    }
+    packed[0] = (uint8_t)hidden;
+    packed[1] = (uint8_t)(hidden >> 8);
+}
+
 static void encode_extension(const Settings *settings, uint8_t *extension)
 {
     extension[COMFORT_BYTE] = (uint8_t)((settings->rewind_on_resume ? REWIND_BIT : 0) |
@@ -19,12 +28,8 @@ static void encode_extension(const Settings *settings, uint8_t *extension)
     extension[SPEED_BYTE] = (uint8_t)(settings->playback_speed - SETTINGS_SPEED_NORMAL);
     extension[CLOCK_OFFSET_BYTE] = (uint8_t)settings->clock_offset_minutes;
     extension[CLOCK_OFFSET_BYTE + 1] = (uint8_t)((uint16_t)settings->clock_offset_minutes >> 8);
-    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
-        extension[HOME_ORDER_BYTE + index / 2] |=
-            (uint8_t)(settings->home_order[index] << (NIBBLE_BITS * (index & 1)));
-    }
-    extension[HOME_HIDDEN_BYTE] = (uint8_t)settings->home_hidden;
-    extension[HOME_HIDDEN_BYTE + 1] = (uint8_t)(settings->home_hidden >> 8);
+    encode_menu(extension + HOME_ORDER_BYTE, settings->home_order, SETTINGS_HOME_ITEM_COUNT,
+                settings->home_hidden);
     extension[DAC_FILTER_BYTE] |= (uint8_t)(settings->dac_filter & DAC_FILTER_MASK);
     extension[SPOKEN_BYTE] |= (uint8_t)((settings->skip_silence ? SKIP_SILENCE_BIT : 0) |
                                         (settings->speech_boost ? SPEECH_BOOST_BIT : 0));
@@ -43,10 +48,15 @@ static void encode_second(const Settings *settings, uint8_t *second)
                                    (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0) |
                                    (settings->style_flags & PANEL_STYLE_BIT));
     second[OPTIONS_BYTE] =
+        (settings->hide_wheel_feedback ? HIDE_WHEEL_FEEDBACK_BIT : 0) |
         (settings->slow_wheel ? SLOW_WHEEL_BIT : 0) |
         (settings->manual_scan ? MANUAL_SCAN_BIT : 0) |
         (settings->fine_volume ? FINE_VOLUME_BIT : 0) |
         (uint8_t)((settings->stereo_width & STEREO_WIDTH_MASK) << STEREO_WIDTH_SHIFT);
+    if (settings->music_custom) {
+        encode_menu(second + MUSIC_ORDER_BYTE, settings->music_order, SETTINGS_MUSIC_ITEM_COUNT,
+                    settings->music_hidden | MUSIC_CUSTOM_BIT);
+    }
     second[LONG_PRESS_BYTE] = settings->long_press_action & LONG_PRESS_MASK;
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
@@ -191,8 +201,10 @@ CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_
                         NO_EVERSCROLL_BIT));
         bytes[SECOND_FIELD + OPTIONS_BYTE] |=
             (uint8_t)(base[SECOND_FIELD + OPTIONS_BYTE] &
-                      ~(SLOW_WHEEL_BIT | MANUAL_SCAN_BIT | FINE_VOLUME_BIT | STEREO_WIDTH_BITS));
-        for (int index = SECOND_RESERVED_BYTE; index < EXTENSION_SIZE; index++) {
+                      ~(SLOW_WHEEL_BIT | MANUAL_SCAN_BIT | FINE_VOLUME_BIT | STEREO_WIDTH_BITS |
+                        HIDE_WHEEL_FEEDBACK_BIT));
+        int reserved = settings->music_custom ? SECOND_RESERVED_BYTE : MUSIC_ORDER_BYTE;
+        for (int index = reserved; index < EXTENSION_SIZE; index++) {
             bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
         }
     }

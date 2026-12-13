@@ -112,7 +112,7 @@ static void fit_list(MenuScreen *menu)
     list_view_fit_rows(&menu->list, rows > 0 ? rows : 1);
 }
 
-static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
+ScreenAction menu_screen_handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     MenuScreen *menu = context;
     ListSelection selection = {.select = select_and_measure, .hold = NULL, .context = menu};
@@ -178,7 +178,7 @@ Screen *menu_screen_init(MenuScreen *menu, MenuConfig config)
         .title = config.title,
         .context = menu,
         .enter = enter,
-        .handle_key = handle_key,
+        .handle_key = menu_screen_handle_key,
         .update = update,
         .draw = menu_screen_draw,
     };

@@ -291,6 +291,17 @@ static bool opens(const void *context, int index)
     return kind == QUICK_SUBMENU || kind == QUICK_PUSH;
 }
 
+static IconId row_icon(const void *context, int index)
+{
+    static const uint8_t icons[] = {ICON_QUEUE,      ICON_BLUETOOTH_SMALL, ICON_SHUFFLE_SMALL,
+                                    ICON_REPEAT,     ICON_TIMEOUT,         ICON_COMPUTER,
+                                    ICON_SETTINGS,   ICON_AUDIO,           ICON_GAIN,
+                                    ICON_KEY_MENU,   ICON_REPEAT,          ICON_DISC,
+                                    ICON_NOW_PLAYING};
+    _Static_assert(sizeof icons == ROW_COUNT, "Every quick setting needs an icon");
+    return (IconId)icons[row_at(context, index) - ROWS];
+}
+
 static ListRowRole role(const void *context, int index)
 {
     const QuickSettingsScreen *panel = context;
@@ -438,6 +449,7 @@ Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConf
                                .detail = detail,
                                .opens = opens,
                                .role = role,
+                               .icon = row_icon,
                                .detail_below = true};
     panel->screen = (Screen){.title = i18n_text(STR_QUICK_SETTINGS),
                              .context = panel,

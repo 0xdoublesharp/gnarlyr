@@ -3,6 +3,7 @@
 
 #include "bluetooth_store.h"
 #include "check.h"
+#include "core/bytes.h"
 #include "core/hash.h"
 #include "default_theme.h"
 #include "equalizer_presets.h"
@@ -722,6 +723,125 @@ static void each_cue_part_is_present_only_once(void)
     spoken_library_close(&spoken);
 }
 
+static void removing_a_cue_part_keeps_the_other_part_through_remount_and_rescan(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    SpokenLibrary spoken;
+    Library *library = spoken_library_open(&spoken);
+    favorite_playlist_attach(library);
+    uint16_t first = spoken_library_chapter(library, 1);
+    uint16_t last = spoken_library_chapter(library, 2);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, first));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, last));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_REMOVED, favorite_playlist_remove(library, first));
+    favorite_playlist_attach(library);
+    CHECK_EQUAL(1, library->extra->count);
+    CHECK_EQUAL(last, library->extra->tracks[0]);
+    MemorySource memory = {0};
+    memory.bytes = fake_hal_file_bytes(FAVORITE_PLAYLIST_PATH, &memory.size);
+    PlaylistReader reader;
+    CHECK(playlist_reader_open(&reader, memory_source(&memory), memory.size));
+    char path[256];
+    CHECK(playlist_reader_next(&reader, path, sizeof path));
+    CHECK_EQUAL(300000, reader.start_ms);
+    CHECK(strcmp(path, "Audiobooks/Zebra Tale.m4b") == 0);
+    CHECK(!playlist_reader_next(&reader, path, sizeof path));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_REMOVED, favorite_playlist_remove(library, last));
+    favorite_playlist_attach(library);
+    CHECK_EQUAL(0, library->extra->count);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, first));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, first));
+    spoken_library_close(&spoken);
+}
+
+static void removing_the_only_indexed_favorite_overrides_the_index_until_rescan(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    Library *library = fixture_library_open(&fixture);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 0));
+    LibrarySectionInfo *strings = &library->sections[LIBRARY_STRINGS];
+    uint8_t *playlist = fixture.bytes + library->sections[LIBRARY_PLAYLISTS].offset;
+    static const char name[] = "Favorite Tracks";
+    uint32_t end = strings->offset + strings->count;
+    CHECK(end + sizeof name < sizeof fixture.bytes);
+    memcpy(fixture.bytes + end, name, sizeof name);
+    fixture.memory.size = end + sizeof name;
+    bytes_put_le32(playlist, strings->count);
+    strings->count += sizeof name;
+    bytes_put_le16(playlist + 8, 1);
+    bytes_put_le16(
+        fixture.bytes + library->sections[LIBRARY_LINKS].offset + 2 * bytes_le32(playlist + 4), 0);
+    CHECK(fixture_library_identify(library));
+    favorite_playlist_attach(library);
+    CHECK_EQUAL(1, library->extra->count);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_REMOVED, favorite_playlist_remove(library, 0));
+    favorite_playlist_attach(library);
+    LibraryGroup group;
+    CHECK(library_read_group(library, LIBRARY_PLAYLISTS, 0, &group));
+    CHECK_EQUAL(0, group.link_count);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 1));
+    favorite_playlist_attach(library);
+    CHECK_EQUAL(1, library->extra->count);
+    CHECK_EQUAL(1, library->extra->tracks[0]);
+    bytes_put_le16(playlist + 8, 0);
+    CHECK(fixture_library_identify(library));
+    favorite_playlist_attach(library);
+    CHECK_EQUAL(0, library->extra->count);
+}
+
+static void failed_favorite_removals_leave_the_file_and_membership_intact(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    Library *library = fixture_library_open(&fixture);
+    favorite_playlist_attach(library);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 0));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 1));
+    uint32_t size;
+    const uint8_t *bytes = fake_hal_file_bytes(FAVORITE_PLAYLIST_PATH, &size);
+    uint32_t hash = hash_update(HASH_START, bytes, size);
+    fake_hal_fail_file_writes(FAVORITE_ADDED_PATH);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_FAILED, favorite_playlist_add(library, 2));
+    CHECK_EQUAL(hash, hash_update(HASH_START, bytes, size));
+    CHECK_EQUAL(2, library->extra->count);
+    fake_hal_fail_file_writes(NULL);
+    for (int fault = 0; fault < 3; fault++) {
+        fake_hal_fail_file_reads(fault == 0 ? FAVORITE_PLAYLIST_PATH : NULL);
+        fake_hal_fail_file_writes(fault == 1   ? FAVORITE_PLAYLIST_PATH
+                                  : fault == 2 ? FAVORITE_ADDED_PATH
+                                               : NULL);
+        CHECK_EQUAL(FAVORITE_PLAYLIST_NOT_SAVED, favorite_playlist_remove(library, 0));
+        fake_hal_fail_file_reads(NULL);
+        fake_hal_fail_file_writes(NULL);
+        CHECK_EQUAL(hash, hash_update(HASH_START, bytes, size));
+        CHECK_EQUAL(2, library->extra->count);
+        favorite_playlist_attach(library);
+        CHECK_EQUAL(2, library->extra->count);
+        CHECK_EQUAL(0, library->extra->tracks[0]);
+        CHECK_EQUAL(1, library->extra->tracks[1]);
+    }
+}
+
+static void removing_favorites_never_rewrites_an_imported_playlist(void)
+{
+    fake_hal_reset();
+    Library *library = fixture_library_open(&fixture);
+    favorite_playlist_attach(library);
+    static char imported[32 * 1024];
+    char path[260];
+    track_path_of(library, 0, path);
+    int length = snprintf(imported, sizeof imported, "#EXTM3U\n%s\n", path);
+    CHECK(length > 0);
+    memset(imported + length, ' ', sizeof imported - (size_t)length);
+    fake_hal_add_file(FAVORITE_PLAYLIST_PATH, (const uint8_t *)imported, sizeof imported);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, 0));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_NOT_SAVED, favorite_playlist_remove(library, 0));
+    CHECK_EQUAL(1, library->extra->count);
+    CHECK(memcmp(playlist_text(), imported, sizeof imported) == 0);
+}
+
 static void a_plain_line_for_the_file_does_not_stand_for_a_cue_part(void)
 {
     fake_hal_reset();
@@ -991,6 +1111,10 @@ int main(void)
         TEST_CASE(favorites_that_cannot_be_opened_stay_on_the_card),
         TEST_CASE(favorites_are_loaded_again),
         TEST_CASE(adding_a_song_creates_the_playlist_with_a_header),
+        TEST_CASE(removing_a_cue_part_keeps_the_other_part_through_remount_and_rescan),
+        TEST_CASE(removing_the_only_indexed_favorite_overrides_the_index_until_rescan),
+        TEST_CASE(failed_favorite_removals_leave_the_file_and_membership_intact),
+        TEST_CASE(removing_favorites_never_rewrites_an_imported_playlist),
         TEST_CASE(an_internal_song_goes_to_the_favorite_tracks_file_of_internal_storage),
         TEST_CASE(a_favorite_written_to_internal_storage_moves_the_internal_music_generation),
         TEST_CASE(adding_more_songs_appends_one_line_each),

@@ -272,6 +272,10 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     if (screen->header_status != NULL) {
         bar.position = screen->header_status;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    bar.dial_direction = state->dial_direction;
+    bar.dial_tick = state->dial_tick;
+#endif
     bar.logo = true;
     return bar;
 }
@@ -312,7 +316,7 @@ static void quick_header(Canvas *canvas, const AppState *state, const StatusBarS
     Rect logo = {0};
     Rect room = quick_title_room(theme, bar, &logo);
     Image cover;
-    if (logo.width > 0 &&
+    if (bar->dial_direction == 0 && logo.width > 0 &&
         (playing->album_index != LIBRARY_NONE || state->covers.full_track == playing->text_track) &&
         cover_cache_full(&state->covers, playing->album_index, &cover) == COVER_LOADED) {
         int size = theme->metrics.header_height - 3;
@@ -765,6 +769,13 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     if (app.screens.now_playing.scrub.active) {
         app.pacer.fast_frames = 0;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    if (app.dial_direction != 0 &&
+        (app.settings.settings.hide_wheel_feedback || deadline_elapsed(now_ms, app.dial_ms, 650))) {
+        app.dial_direction = 0;
+        app.render_wanted = true;
+    }
+#endif
     bool stepped = marquee_step_reached(now_ms);
     ViewChange change = view_changed(now_ms, stepped);
     bool urgent =
