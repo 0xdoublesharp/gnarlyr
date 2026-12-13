@@ -215,12 +215,23 @@ class PackageTests(unittest.TestCase):
         themes = tuple(self.root / name for name in release.THEMES)
         for theme in themes:
             theme.write_bytes(theme.name.encode())
-        self.manifest = package.package(image, source, self.asset_dir, COMMIT, TAG, extra_assets=themes)
+        tour = self.root / package.TOUR
+        tour.write_text(f'<meta name="firmware-source" content="{TAG}@{COMMIT}">')
+        self.manifest = package.package(image, source, self.asset_dir, COMMIT, TAG, extra_assets=(*themes, tour))
         self.draft = {"id": 42, "draft": True, "tag_name": TAG, "target_commitish": COMMIT, "prerelease": True}
         self.assets = {index: path for index, path in enumerate(sorted(self.asset_dir.iterdir()), 1)}
         self.remote = [{"id": index, "name": path.name, "state": "uploaded", "size": path.stat().st_size}
                        for index, path in self.assets.items()]
         self.theme_hashes = {name: self.manifest["files"][name]["sha256"] for name in release.THEMES}
+
+    def test_tour_must_match_release_and_source(self):
+        tour = self.root / package.TOUR
+        for tag, commit in [(TAG + "-other", COMMIT), (TAG, "0" * 40)]:
+            with self.assertRaisesRegex(ValueError, "screen tour"):
+                package.check_tour(tour, tag, commit)
+        (self.asset_dir / package.TOUR).unlink()
+        with self.assertRaisesRegex(ValueError, "Tour.html"):
+            release.verify_assets(self.asset_dir, TAG, COMMIT, self.theme_hashes)
 
     def test_manifest_and_checksum_cover_each_pack_and_stock_alias(self):
         with patch.object(release, "check_theme") as check_theme:
@@ -254,7 +265,7 @@ class PackageTests(unittest.TestCase):
         themes = tuple(self.root / name for name in release.THEMES)
         dist = self.root / "multi-assets"
         manifest = package.package(self.root / "update.img", self.root / "source.tar.gz", dist, COMMIT, TAG,
-                                   extra_assets=themes, extra_targets=extra)
+                                   extra_assets=(*themes, self.root / package.TOUR), extra_targets=extra)
         self.assertEqual(release.asset_names(("mini-512", "fosi-neo")) - {package.SUMS, package.MANIFEST},
                          set(manifest["files"]))
         with patch.object(release, "check_theme"):

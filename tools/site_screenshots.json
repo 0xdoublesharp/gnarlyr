@@ -45,6 +45,8 @@
           "keys": ["up", "play", "play", "down", "down", "down", "down", "down", "down", "down", "down", "play"]
         },
         "settings-audio": {},
+        "equalizer": {},
+        "sound-shaping": {},
         "settings-parametric": {
           "expected_title": "Sound",
           "keys": ["up", "play", "play", "down", "down", "down", "down", "down"]
@@ -173,20 +175,15 @@
         "theme-pocket-scope": {},
         "theme-pocket-scope-now-playing": {},
         "theme-desktop-98": {},
-        "theme-desktop-98-now-playing": {}
+        "theme-desktop-98-now-playing": {},
+        "theme-vice-86": {}
       }
     },
     "fosi-neo": {
       "preset": "fosi-neo-dev",
       "size": [320, 240],
-      "screens": {
-        "home": {},
-        "cover-flow": {},
-        "now-playing": {},
-        "now-playing-spectrum": {},
-        "up-next": {},
-        "quick-settings": {}
-      }
+      "shared_routes": "echo-mini",
+      "screens": {}
     }
   },
   "demo": {

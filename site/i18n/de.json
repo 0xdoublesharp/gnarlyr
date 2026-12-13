@@ -25,7 +25,7 @@
     "home.a004": {
       "source": "Your player, rewound. Now Playing with a spectrum visualizer.",
       "source_sha256": "54ce545522c53319ea62655ba0b431f9f3df4a69bc3737c7cd03ec11e79f38d5",
-      "translation": "Dein ECHO mit Gnarlyr. Wiedergabeansicht mit Spektrumanzeige."
+      "translation": "Gnarlyr. Wiedergabeansicht mit Spektrumanzeige."
     },
     "home.a005": {
       "source": "Gnarlyr firmware for portable music players",
@@ -40,7 +40,7 @@
     "home.a007": {
       "source": "Your player, rewound. Now Playing with a spectrum visualizer.",
       "source_sha256": "54ce545522c53319ea62655ba0b431f9f3df4a69bc3737c7cd03ec11e79f38d5",
-      "translation": "Dein ECHO mit Gnarlyr. Wiedergabeansicht mit Spektrumanzeige."
+      "translation": "Gnarlyr. Wiedergabeansicht mit Spektrumanzeige."
     },
     "home.m002": {
       "source": "Skip to content",
@@ -583,9 +583,9 @@
       "translation": "Cover"
     },
     "home.m123": {
-      "source": "Cassette",
-      "source_sha256": "47da0fc393353756f6622ecd43449dd15d353b500a3bb8b44c201e347190cb3b",
-      "translation": "Kassette"
+      "source": "<span data-player-panel=\"echo echo-mini\">Cassette</span><span data-player-panel=\"fosi-neo\" hidden>Reel-to-reel</span>",
+      "source_sha256": "7660bd4ee3acd9837ac4344d6e23e0b478319d35b884a779125c75ace735e69f",
+      "translation": "<span data-player-panel=\"echo echo-mini\">Kassette</span><span data-player-panel=\"fosi-neo\" hidden>Tonband</span>"
     },
     "home.m124": {
       "source": "VU meters",

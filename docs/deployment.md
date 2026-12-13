@@ -1,6 +1,6 @@
 # Gnarlyr website deployment
 
-Manual publication and DoublePaaS runtime reference for `gnarlyr.com`. Firmware and Gnarlyr Companion publish separately on [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) ([downloads.md](downloads.md)). Regenerate UI screenshots under `site/assets/screens/` with `tools/site_screenshots.py` before publishing interface changes.
+Manual publication and DoublePaaS runtime reference for `gnarlyr.com`. Firmware and Gnarlyr Companion publish separately on [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) ([downloads.md](downloads.md)). The site build captures each display from this checkout and regenerates the tour and social cards.
 
 ## Production
 
@@ -29,7 +29,7 @@ Uses shared Umami at `https://umami.apps.doublesharp.com` (Service `cxu2hk9g1pqb
 
 ## Publish content
 
-With Scratch mounted and Node.js available:
+Mount Scratch and install the firmware simulator dependencies, Node.js, FFmpeg and librsvg before running the publisher.
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 tools/publish_site.py --check
@@ -37,7 +37,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 tools/publish_site.py
 ```
 
 - Both commands build the Pagefind client-side search index (cached under Scratch) covering English pages and available from all homepages. `--check` prints the content SHA-256 release ID without contacting DoublePaaS.
-- Publication uses `~/Workspaces/DoublePaaS/scripts/admin.py` (in-memory sudo over SSH stdin; never prints credentials), includes only the `tools/publish_site.py` allowlist and public images under `site/assets/` (≤ 64 MiB), generates localized homepages from `site/i18n/` ([site/README.md](../site/README.md)), versions local CSS/JS/image URLs with SHA-256 prefixes, stages and reads back files, and atomically swaps `frontend/current` under `frontend/.publish.lock` without restarting nginx. Regenerate social preview PNGs with `tools/site_social.py` after card copy or artwork changes.
+- Publication uses `~/Workspaces/DoublePaaS/scripts/admin.py` (in-memory sudo over SSH stdin; never prints credentials), includes only the `tools/publish_site.py` allowlist and public images under `site/assets/` (≤ 64 MiB), generates localized homepages from `site/i18n/` ([site/README.md](../site/README.md)), versions local CSS/JS/image URLs with SHA-256 prefixes, stages and reads back files, and atomically swaps `frontend/current` under `frontend/.publish.lock` without restarting nginx.
 - Preview the exact published bundle locally from Scratch:
 
 ```sh

@@ -42,6 +42,12 @@ def player_config(config, player):
     if not isinstance(size, list) or len(size) != 2 or any(type(n) is not int or not 1 <= n <= 1600 for n in size):
         raise ValueError(f"Expected landscape screen dimensions for {player}")
     overrides = profile.get("screens")
+    if base := profile.get("shared_routes"):
+        routes = config["players"].get(base, {}).get("screens")
+        if not routes or base == player or not isinstance(overrides, dict):
+            raise ValueError(f"Unknown shared capture routes for {player}")
+        # Only navigation is shared. Build, render and verify on each board.
+        overrides = {**routes, **overrides}
     if not isinstance(overrides, dict) or not overrides:
         raise ValueError(f"Expected a nonempty screen selection for {player}")
     shared = {case["name"]: case for case in config["screens"]}

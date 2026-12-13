@@ -199,6 +199,7 @@ class SearchPublicationTests(unittest.TestCase):
 
         out = io.StringIO()
         with (mock.patch.object(sys, "argv", ["publish_site.py", "--check"]),
+              mock.patch("site_media.capture", return_value=None),
               mock.patch.object(publisher.subprocess, "run", side_effect=index), redirect_stdout(out)):
             publisher.main()
             files = publisher.public_files(search=True)

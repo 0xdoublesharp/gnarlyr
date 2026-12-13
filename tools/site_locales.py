@@ -355,8 +355,7 @@ def main():
             scratch = Path("/Volumes/Scratch/SnowskyEcho")
             if not scratch.parent.is_mount() or output is None or not output.is_relative_to(scratch):
                 raise ValueError("Render output must be under /Volumes/Scratch/SnowskyEcho")
-            files = publish_site.public_files()
-            publish_site.add_player_paths(files)
+            files = publish_site.build_site()
             for name, data in files.items():
                 target = output / name
                 target.parent.mkdir(parents=True, exist_ok=True)

@@ -1,13 +1,20 @@
 # Gnarlyr user guide
 
-Flip through album covers, queue up albums, build Mixtapes, and dial in your headphones. Button labels below use the Snowsky ECHO layout; on Fosi Audio DAP Neo, use the [DAP Neo wheel controls](#dap-neo-wheel-controls).
+Flip through album covers, queue up albums, build Mixtapes, and dial in your headphones. Follow the button labels on ECHO and ECHO MINI. For DAP Neo, see [wheel controls](#dap-neo-wheel-controls).
 
 Gnarlyr comes with no warranty (see [LICENSE](../LICENSE)). Check [known issues](known-issues.md) and confirm the [recovery route for your player](device-recovery.md#choose-your-player) before installing.
 
 ## Supported players
 
-- **1.0.x Stable:** **Snowsky ECHO** (480 × 222). Installs by file copy ([install guide](device-install.md#first-install-copy-one-file)).
-- **1.1.0-alpha Preview:** Adds **Snowsky ECHO MINI (512 MB)** ([guide](echo-mini-512.md)), **Snowsky ECHO MINI (8 GB)** ([guide](echo-mini-unicorn.md)), and **Fosi Audio DAP Neo** ([guide](fosi-dap-neo.md)).
+[Compare the screens](https://gnarlyr.com/players.html#tour) or open the illustrated guide for your model. Match the model and built-in storage before choosing a firmware file.
+
+| Player | Display | Illustrated guide | Setup |
+| --- | --- | --- | --- |
+| Snowsky ECHO | 480 × 222 | [Screens and buttons](https://gnarlyr.com/echo/docs.html) | [First install](device-install.md#first-install-copy-one-file) |
+| Snowsky ECHO MINI | 320 × 170 | [Screens and buttons](https://gnarlyr.com/echo-mini/docs.html) | [512 MB](echo-mini-512.md) or [8 GB](echo-mini-unicorn.md) |
+| Fosi Audio DAP Neo | 320 × 240 | [Screens and wheel](https://gnarlyr.com/fosi-dap-neo/docs.html) | [DAP Neo setup](fosi-dap-neo.md) |
+
+See [builds and downloads](../../docs/downloads.md) for release availability.
 
 ## Install on ECHO
 

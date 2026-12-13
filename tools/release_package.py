@@ -18,6 +18,7 @@ import sys
 
 from echo_debug import IDENTITY
 from echo_language import pack_tools
+from player_tour import TOUR
 from firmware_build import LABEL_PATTERN
 import make_image
 
@@ -133,6 +134,12 @@ def check_extra_asset(name):
         raise ValueError(f"{name}: firmware images must be supplied as targets")
 
 
+def check_tour(path, tag, commit):
+    stamp = f'<meta name="firmware-source" content="{tag}@{commit}">'
+    if path.name != TOUR or stamp not in path.read_text(encoding="utf-8"):
+        raise ValueError(f"{TOUR}: expected a screen tour for {tag} at {commit}")
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -229,6 +236,8 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
         if path.name in reserved:
             raise ValueError(f"Duplicate release asset: {path.name}")
         check_extra_asset(path.name)
+        if path.name == TOUR:
+            check_tour(path, "v" + release_name(build_label), commit)
         reserved.add(path.name)
     dist.mkdir(parents=True, exist_ok=True)
     (dist / IMAGE).write_bytes(data)
@@ -346,6 +355,8 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"{path}: expected a regular file")
     listed = check_sums(dist, assets | {MANIFEST})
+    if TOUR in extra_assets:
+        check_tour(dist / TOUR, tag, commit)
     manifest = json.loads((dist / MANIFEST).read_text())
     if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
         raise ValueError(f"{MANIFEST}: expected a files object")
@@ -437,6 +448,7 @@ def arguments(argv):
     command.add_argument("--image", type=Path, help="the ECHO image (the same as --target echo=PATH)")
     command.add_argument("--target", action="append", default=[], metavar="ID=PATH",
                          help=f"a player's built image; repeat for {', '.join(targets())}. echo is required")
+    command.add_argument("--tour", type=Path, help="Self-contained player tour from the site build")
     command.add_argument("--source", type=Path, required=True)
     command.add_argument("--dist", type=Path, required=True)
     command.add_argument("--commit", required=True)
@@ -459,11 +471,15 @@ def main(argv=None):
         elif args.command == "preset":
             print(preset(label(args.tag)))
         elif args.command == "package":
+            if args.tour and args.tour.name != TOUR:
+                raise ValueError(f"Expected {TOUR}")
             image, extra = package_images(args.image, args.target)
             print(json.dumps(package(image, args.source, args.dist, args.commit, args.tag,
+                                     extra_assets=(args.tour,) if args.tour else (),
                                      extra_targets=extra), indent=2))
         elif args.command == "verify":
-            verified = verify(args.dist, args.tag, args.commit)
+            verified = verify(args.dist, args.tag, args.commit,
+                              extra_assets=(TOUR,) if args.for_publication or (args.dist / TOUR).exists() else ())
             if args.for_publication:
                 check_publishable(verified)
             print(f"{args.dist}: matches {args.tag} at {args.commit}")

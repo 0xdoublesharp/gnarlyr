@@ -34,6 +34,8 @@ class Metadata(HTMLParser):
 
     def handle_starttag(self, tag, attributes):
         attributes = dict(attributes)
+        if tag == "link" and attributes.get("rel") == "canonical":
+            self.values["canonical"] = attributes.get("href", "")
         if tag == "meta":
             key = attributes.get("property", attributes.get("name"))
             if key:
@@ -122,18 +124,12 @@ def social_cards():
     return config["cards"] + config["playerCards"]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--player-cards-only", action="store_true", help="Render player cards without rewriting page metadata")
-    parser.add_argument("--output-dir", type=Path, help="Write PNGs here and leave source pages untouched")
-    args = parser.parse_args()
-    if not Path("/Volumes/Scratch").is_mount():
-        raise SystemExit("Mount /Volumes/Scratch before rendering social images")
+def render_cards(sources, read_image, players_only=False):
     renderer = shutil.which("rsvg-convert")
     if not renderer:
         raise SystemExit("Install librsvg to provide rsvg-convert")
     cards = social_cards()
-    sources = {path.name: path.read_text() for path in SITE.glob("*.html")}
+
     social_pages = set()
     for page, source in sources.items():
         metadata = Metadata()
@@ -151,8 +147,7 @@ def main():
     base_url = metadata.values["og:url"]
     domain = urlsplit(base_url).netloc
     artwork = (SITE / "assets/brand/sunset-disc.svg").read_text()
-    output = args.output_dir or SITE / "assets/social"
-    if args.player_cards_only:
+    if players_only:
         cards = [card for card in cards if "page" not in card]
     SCRATCH.mkdir(parents=True, exist_ok=True)
     rendered = []
@@ -170,7 +165,7 @@ def main():
                 if not re.fullmatch(r"assets/(?:screens/(?:[a-z0-9-]+/)?|companion/)[a-z0-9-]+\.png", screenshot.as_posix()):
                     raise ValueError(f'{card["name"]} preview needs a published product screenshot')
                 png = subprocess.run([renderer, "--format", "png"],
-                                     input=card_svg(card, artwork, domain, (SITE / screenshot).read_bytes()),
+                                     input=card_svg(card, artwork, domain, read_image(screenshot.as_posix())),
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=30,
                                      env={**os.environ, "TMPDIR": work}).stdout
             if png[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack_from(">II", png, 16) != (1200, 630):
@@ -178,10 +173,23 @@ def main():
             name = card["name"] + "-" + hashlib.sha256(png).hexdigest()[:12] + ".png"
             relative = finished_art or "assets/social/" + name
             page = None
-            if "page" in card and args.output_dir is None:
+            if "page" in card:
                 source = sources[card["page"]]
                 page = update_page(source, metadata_tags(source, card, base_url + relative))
             rendered.append((card, relative, png, page))
+    return rendered
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--player-cards-only", action="store_true", help="Render player cards without rewriting page metadata")
+    parser.add_argument("--output-dir", type=Path, help="Write PNGs here and leave source pages untouched")
+    args = parser.parse_args()
+    if not Path("/Volumes/Scratch").is_mount():
+        raise SystemExit("Mount /Volumes/Scratch before rendering social images")
+    sources = {path.name: path.read_text() for path in SITE.glob("*.html")}
+    output = args.output_dir or SITE / "assets/social"
+    rendered = render_cards(sources, lambda name: (SITE / name).read_bytes(), args.player_cards_only)
     output.mkdir(parents=True, exist_ok=True)
     for card, relative, png, page in rendered:
         if not card.get("artwork"):
@@ -190,7 +198,7 @@ def main():
             for prior in output.glob(card["name"] + "-*.png"):
                 if prior.name != name and re.fullmatch(re.escape(card["name"]) + r"-[0-9a-f]{12}\.png", prior.name):
                     prior.unlink()
-        if page is not None and page != sources[card["page"]]:
+        if args.output_dir is None and page is not None and page != sources[card["page"]]:
             (SITE / card["page"]).write_text(page)
     print(json.dumps({"images": [relative for _, relative, _, _ in rendered], "size": [1200, 630]}))
 

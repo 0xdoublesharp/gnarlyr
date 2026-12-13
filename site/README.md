@@ -6,8 +6,8 @@ Source lives in `site/`; `tools/publish_site.py` validates, builds player-specif
 - Validate site, links, anchors, and generated player paths: `python3 tools/publish_site.py --check`
 - Build local preview: `python3 tools/publish_site.py --preview /Volumes/Scratch/gnarlyr/site-preview`
 - Preview the stable release alongside upcoming alpha builds with downloads disabled for those builds using `python3 tools/publish_site.py --preview-alpha /Volumes/Scratch/gnarlyr/site-alpha`. Both commands require a new output directory.
-- Regenerate firmware screenshots from simulator: `python3 tools/site_screenshots.py`
-- Regenerate 1200x630 social cards: `python3 tools/site_social.py`
+- Every build captures all player displays using `tools/site_screenshots.json` and renders 1200 × 630 cards from `tools/site_social.json`. Install the simulator dependencies, FFmpeg and librsvg first.
+- Add `--tour-output /Volumes/Scratch/SnowskyEcho/Gnarlyr-Player-Tour.html` to export the same interactive screen tour that ships with a firmware release.
 - Sync the browser language catalog with `python3 tools/firmware.py regen`
 - Deploy to DoublePaaS: follow [../docs/deployment.md](../docs/deployment.md).
 

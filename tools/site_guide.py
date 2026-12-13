@@ -93,7 +93,7 @@ def check_catalog(errors, site, players):
         require_match(errors, f"{guide.title()} player instructions", sections, routes)
 
 
-def check_screens(errors, nodes, model, default_model, profile, site):
+def check_screens(errors, nodes, model, default_model, profile, site, files):
     folder = Path("assets/screens")
     if model != default_model:
         folder /= model
@@ -115,9 +115,12 @@ def check_screens(errors, nodes, model, default_model, profile, site):
             continue
         file = site / path
         dimensions = None
-        if file.is_file():
-            with file.open("rb") as stream:
-                header = stream.read(24)
+        if files is not None or file.is_file():
+            if files is not None:
+                header = files.get(path, b"")[:24]
+            else:
+                with file.open("rb") as stream:
+                    header = stream.read(24)
             if header.startswith(b"\x89PNG\r\n\x1a\n") and len(header) == 24:
                 dimensions = struct.unpack_from(">II", header, 16)
             elif header.startswith((b"GIF87a", b"GIF89a")) and len(header) >= 10:
@@ -129,7 +132,7 @@ def check_screens(errors, nodes, model, default_model, profile, site):
     return images
 
 
-def guide_errors(site, doc_source, config, settings):
+def guide_errors(site, doc_source, config, settings, *, files=None):
     errors = []
     doc = Document(doc_source)
     players = config["players"]
@@ -201,17 +204,18 @@ def guide_errors(site, doc_source, config, settings):
                 errors.append(f"{model} documents a setting for another player: {name}")
         if duplicates := sorted(name for name, count in counts.items() if count > 1):
             errors.append(f"{model} has duplicate setting references: {', '.join(duplicates)}")
-        if profile.get("screenshots", True):
-            images = check_screens(errors, shown, model, default_model, profile, site)
+        if files is not None or not profile.get("generated_figures"):
+            images = check_screens(errors, shown, model, default_model, profile, site, files)
             for name in sorted(expected_topics & anchors.keys()):
                 if topics[name].get("screenshots") and not any(inside(image, anchors[name]) for image in images):
                     errors.append(f"{model} guide topic {name} needs a screenshot for this player")
     return errors
 
 
-def check_guide(site=ROOT / "site", source_root=ROOT):
+def check_guide(site=ROOT / "site", source_root=ROOT, *, files=None):
     config = json.loads(CONFIG.read_text())
-    errors = guide_errors(site, (site / "docs.html").read_text(), config, firmware_settings(source_root))
+    guide = files["docs.html"].decode() if files is not None else (site / "docs.html").read_text()
+    errors = guide_errors(site, guide, config, firmware_settings(source_root), files=files)
     if errors:
         raise ValueError("Player guide coverage:\n" + "\n".join(f"- {error}" for error in errors))
 

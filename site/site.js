@@ -1924,6 +1924,9 @@
         }
       }
 
+      for (const link of document.querySelectorAll('[data-player-tour]')) {
+        link.href = resolveSiteHref(`players.html?player=${activePlayer}#tour`, link);
+      }
       syncPlayerGuide(activePlayer);
       syncModelGuides(activePlayer, activeTarget);
 

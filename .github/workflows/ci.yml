@@ -51,7 +51,7 @@ jobs:
       - name: Check website analytics, comparison links, player switcher, and Theme Studio
         run: node --test tests/test_site_analytics.mjs tests/test_language_releases.mjs tests/test_site_comparison.mjs tests/test_site_player_switcher.mjs tests/test_theme_studio_codec.mjs
       - name: Build the public website search index
-        run: python3 tools/publish_site.py --check
+        run: python3 tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
       - name: Check firmware host tools before ARM scenarios
         run: python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests$'
       - name: Check generated assets
@@ -81,7 +81,7 @@ jobs:
           fi
           git archive --format=tar.gz --prefix=gnarlyr/ HEAD > "$RUNNER_TEMP/source.tar.gz"
           python3 tools/release_package.py package --image "firmware/build/$preset/GNARLYR.IMG" \
-            --source "$RUNNER_TEMP/source.tar.gz" --dist /Volumes/Scratch/SnowskyEcho/dist \
+            --source "$RUNNER_TEMP/source.tar.gz" --tour "$TMPDIR/Gnarlyr-Player-Tour.html" --dist /Volumes/Scratch/SnowskyEcho/dist \
             --commit "$SOURCE_SHA" "${targets[@]}" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

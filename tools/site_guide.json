@@ -2,7 +2,7 @@
   "players": {
     "echo": {"targets": ["echo"], "screen": [480, 222]},
     "echo-mini": {"targets": ["echo-mini-512", "echo-mini-8gb"], "screen": [320, 170]},
-    "fosi-neo": {"targets": ["fosi-neo"], "screen": [320, 240], "screenshots": false}
+    "fosi-neo": {"targets": ["fosi-neo"], "screen": [320, 240], "generated_figures": "echo-mini"}
   },
   "topics": {
     "mini-guide": {"players": ["echo-mini"]},

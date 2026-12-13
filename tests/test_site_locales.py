@@ -289,7 +289,7 @@ class PublishedLanguageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=SCRATCH) as folder:
             output = Path(folder) / "preview"
             with mock.patch.object(sys, "argv", ["site_locales.py", "render", "--output", str(output)]), \
-                    mock.patch("builtins.print"):
+                    mock.patch("site_media.capture", return_value=None), mock.patch("builtins.print"):
                 self.assertEqual(0, locales.main())
             for slug in ("echo", "echo-mini", "fosi-dap-neo"):
                 self.assertTrue((output / slug / "index.html").is_file(), slug)

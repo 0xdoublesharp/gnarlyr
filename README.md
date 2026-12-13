@@ -14,14 +14,11 @@
 
 Flip through album covers, reorder Up Next, build Mixtapes, and tune your headphones on pocket hi-fi hardware. Gnarlyr pairs portable C firmware with Gnarlyr Companion so your library, themes, and language packs stay effortless to manage.
 
-<table>
-  <tr><td><img src="site/assets/screens/cover-flow.png" alt="Browse albums in Cover Flow" width="480"></td><td><img src="site/assets/screens/now-playing.png" alt="Gnarlyr Now Playing screen" width="480"></td></tr>
-  <tr><td align="center"><strong>Cover Flow</strong></td><td align="center"><strong>Now Playing</strong></td></tr>
-  <tr><td><img src="site/assets/screens/up-next.png" alt="Edit the Up Next queue" width="480"></td><td><img src="site/assets/screens/equalizer.png" alt="Adjust the equalizer" width="480"></td></tr>
-  <tr><td align="center"><strong>Up Next</strong></td><td align="center"><strong>Equalizer</strong></td></tr>
-</table>
+| [Snowsky ECHO](https://gnarlyr.com/echo/docs.html) | [Snowsky ECHO MINI](https://gnarlyr.com/echo-mini/docs.html) | [Fosi Audio DAP Neo](https://gnarlyr.com/fosi-dap-neo/docs.html) |
+|:---:|:---:|:---:|
+| ![Cover Flow on ECHO](https://gnarlyr.com/assets/screens/cover-flow.png) | ![Cassette on ECHO MINI](https://gnarlyr.com/assets/screens/echo-mini/now-playing-cassette.png) | ![Reel-to-reel on DAP Neo](https://gnarlyr.com/assets/screens/fosi-neo/now-playing-cassette.png) |
 
-*Simulator product images use a sample library.*
+[Take the screen tour](https://gnarlyr.com/players.html#tour) to compare the controls, themes and playback views with the same sample library.
 
 ## What you can do
 

@@ -109,7 +109,7 @@ def check_candidate(version):
 def asset_names(targets=()):
     return {package.IMAGE, package.STOCK_IMAGE, package.source_name(), package.MANIFEST, package.SUMS,
             package.ENGLISH_PACK, package.LANGUAGE_CATALOG, *package.target_names(targets),
-            *THEMES, *(f"{code}.pack" for code in package.language_codes(package.LANGUAGES))}
+            package.TOUR, *THEMES, *(f"{code}.pack" for code in package.language_codes(package.LANGUAGES))}
 
 
 def check_theme(path):
@@ -117,7 +117,7 @@ def check_theme(path):
 
 
 def verify_assets(directory, version, commit, theme_hashes):
-    manifest = package.verify(directory, version, commit, extra_assets=THEMES)
+    manifest = package.verify(directory, version, commit, extra_assets=(*THEMES, package.TOUR))
     build = package.label(version) or commit[:7]
     if manifest.get("version") != package.IDENTITY["version"] or manifest.get("model") != package.MODEL:
         raise ValueError(f"{package.MANIFEST}: wrong firmware version or model")
@@ -171,10 +171,11 @@ def prepare(version, build_label, directory, jobs, theme_hashes, targets=()):
         raise ValueError(f"{output} already exists. Choose a new --directory for a fresh package")
     env = {**os.environ, "TMPDIR": str(temporary), "PYTHONDONTWRITEBYTECODE": "1",
            "ECHO_BUILD_TAG": build_label, "SOURCE_DATE_EPOCH": git("show", "-s", "--format=%ct", commit)}
-    run(sys.executable, ROOT / "tools/publish_site.py", "--check", env=env, stdout=subprocess.DEVNULL)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".prepare-", dir=output.parent) as work:
         work = Path(work)
+        run(sys.executable, ROOT / "tools/publish_site.py", "--check", "--tour-output", work / package.TOUR,
+            env=env, stdout=subprocess.DEVNULL)
         run(sys.executable, ROOT / "tools/firmware.py", "sizes", "--jobs", str(jobs), env=env)
         for preset in presets.values():
             if preset not in firmware.SIZE_PRESETS:
@@ -200,7 +201,8 @@ def prepare(version, build_label, directory, jobs, theme_hashes, targets=()):
             extra_targets[target] = candidate / preset / built
         assets = candidate / "assets"
         image = candidate / package.preset(build_label) / package.IMAGE
-        package.package(image, source, assets, commit, version, extra_assets=tuple(work / name for name in THEMES),
+        package.package(image, source, assets, commit, version,
+                        extra_assets=tuple(work / name for name in (*THEMES, package.TOUR)),
                         extra_targets=extra_targets)
         verify_assets(assets, version, commit, theme_hashes)
         candidate.rename(output)

@@ -27,6 +27,8 @@ For a pinned release or pre-release, replace `latest/download` with `download/<t
 
 **1.1.0-alpha Preview** brings the shared Gnarlyr core to four RKnanoD boards. Check [device-install.md](../firmware/docs/device-install.md) and [device-recovery.md](../firmware/docs/device-recovery.md#choose-your-player) before flashing any preview build.
 
+Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all three displays offline. The tour uses screenshots from that firmware build.
+
 | Player | Update image | First-install status |
 |---|---|---|
 | **Snowsky ECHO** | `GNARLYR.IMG` | Verified via `ECHOECHO.img`. |

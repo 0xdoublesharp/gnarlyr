@@ -4,16 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0c19">
-  <meta name="description" content="Find Gnarlyr firmware for your player.">
+  <meta name="description" content="Compare supported players, try the Gnarlyr firmware screens, and find installation instructions for your model.">
   <meta property="og:title" content="Gnarlyr player compatibility">
-  <meta property="og:description" content="Find Gnarlyr firmware for your player.">
+  <meta property="og:description" content="Compare supported players, try the Gnarlyr firmware screens, and find installation instructions for your model.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gnarlyr.com/players.html">
-                            <link rel="canonical" href="https://gnarlyr.com/players.html">
+  <link rel="canonical" href="https://gnarlyr.com/players.html">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="player-tour.css">
   <script src="players-config.js" defer></script>
   <script src="site.js" defer></script>
+  <script src="player-tour.js" defer></script>
   <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
   <title>Players | Gnarlyr</title>
 <meta property="og:site_name" content="Gnarlyr">
@@ -23,12 +25,12 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Choose your Gnarlyr player. Now Playing with the spectrum visualizer on ECHO MINI.">
+<meta property="og:image:alt" content="Choose your Gnarlyr player. Now Playing with the spectrum visualizer in Gnarlyr.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Gnarlyr player compatibility">
-<meta name="twitter:description" content="Find Gnarlyr firmware for your player.">
+<meta name="twitter:description" content="Compare supported players, try the Gnarlyr firmware screens, and find installation instructions for your model.">
 <meta name="twitter:image" content="https://gnarlyr.com/assets/social/players-5463031a6707.png">
-<meta name="twitter:image:alt" content="Choose your Gnarlyr player. Now Playing with the spectrum visualizer on ECHO MINI.">
+<meta name="twitter:image:alt" content="Choose your Gnarlyr player. Now Playing with the spectrum visualizer in Gnarlyr.">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -52,7 +54,12 @@
 <main id="main" class="wrap player-catalog">
   <div class="page-intro">
     <h1 class="page-title">Choose your player</h1>
-    <p>Check the storage capacity of your ECHO MINI before choosing firmware.</p>
+    <p>Explore the screens and controls, then pick your model and storage size for installation.</p>
+    <details id="tour">
+      <summary>Try the player screens</summary>
+      <!-- player-tour -->
+      <noscript>Enable JavaScript for the tour or open a player guide below to browse the screens.</noscript>
+    </details>
   </div>
   <div class="player-grid">
     <article class="player-card download-card" id="echo" data-player-card="echo" aria-labelledby="echo-title">

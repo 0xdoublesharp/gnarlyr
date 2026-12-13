@@ -34,7 +34,7 @@ SEARCH_MODAL = (b'<pagefind-config bundle-path="/pagefind/"></pagefind-config>\n
                 b'<pagefind-modal></pagefind-modal>\n')
 PUBLIC_FILES = (
     "index.html", "companion.html", "firmware.html", "docs.html", "hardware.html", "recovery.html", "install.html", "build.html",
-    "players.html",
+    "players.html", "player-tour.css", "player-tour.js",
     "styles.css", "players-config.js", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
     "themes.html", "languages.html", "language-catalog.js", "language-catalog-stable.js", "language-packs.js",
     "language-releases.js",
@@ -236,7 +236,7 @@ def _find_social_image(files, card_name):
     return candidates[0] if candidates else None
 
 
-def _rewrite_head(player, page_name, files):
+def _rewrite_head(player, page_name, files, scenes):
     brand = IDENTITY["name"]
     slug = player["slug"]
     player_name = player["name"]
@@ -249,8 +249,8 @@ def _rewrite_head(player, page_name, files):
     player_image = _find_social_image(files, f"player-{slug}")
     social_image = player_image or _find_social_image(files, "home")
     og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
-    og_image_alt = (f"{brand} Now Playing spectrum visualizer on {player_name}." if player_image
-                    else f"{brand} Now Playing with the spectrum visualizer.")
+    scene = scenes.get(f"player-{slug}", "firmware")
+    og_image_alt = f"{brand} {scene} on {player_name}." if player_image else f"{brand} Now Playing."
 
     tags = []
     tags.append(f'<title>{html_escape(title)}</title>')
@@ -422,6 +422,8 @@ def _show_player_static(source, page_name, player, config):
 
 
 def generate_player_pages(files):
+    import site_social
+    scenes = {card["name"]: card["image_alt"] for card in site_social.social_cards() if "page" not in card}
     config = load_players_config(files["players-config.js"])
     players = config["players"]
     player_names, player_routes = _player_link_targets(players, config["targets"])
@@ -434,7 +436,7 @@ def generate_player_pages(files):
             if source_data is None:
                 continue
             source = source_data.decode("utf-8")
-            new_head_tags = _rewrite_head(player, page_name, files)
+            new_head_tags = _rewrite_head(player, page_name, files, scenes)
             if "</head>" in source:
                 managed_re = re.compile(
                     r'<title\b[^>]*>.*?</title>\s*'
@@ -533,7 +535,12 @@ def preview_alpha(files):
     files["site.js"] += b"\n" + Path(__file__).with_name("site_alpha_preview.js").read_bytes()
 
 
-def public_files(*, search=False, alpha_preview=False):
+def tour_version():
+    label = os.environ.get("ECHO_BUILD_TAG")
+    return "v" + IDENTITY["version"] + ("-" + label if label else "")
+
+
+def public_files(*, search=False, alpha_preview=False, captures=None):
     catalog_path = SITE / "themes-catalog.json"
     if catalog_path.is_symlink():
         raise SystemExit(f"Refusing symlink: {catalog_path}")
@@ -565,6 +572,15 @@ def public_files(*, search=False, alpha_preview=False):
         if total > 64 * 1024 * 1024:
             raise SystemExit("Public site exceeds the 64 MiB publication limit")
         files[relative] = data
+    if captures is not None:
+        import site_media
+        import player_tour
+        players = load_players_config(files["players-config.js"])["players"]
+        site_media.prepare(files, players, captures)
+        if files["players.html"].count(b"<!-- player-tour -->") != 1:
+            raise ValueError("players.html needs one player tour")
+        tour = player_tour.panel(players, files, tour_version())
+        files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
     studio_packs(files, catalog)
     files["studio/fonts/inter_regular_16_core.bin"] = studio_base_font()
     if (SITE / "i18n/locales.json").is_file():
@@ -572,6 +588,10 @@ def public_files(*, search=False, alpha_preview=False):
         locales = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(locales)
         files = locales.build(files, SITE)
+    if captures is not None:
+        for name, data in files.items():
+            if name.endswith(".html") and b"data-player-screen" in data:
+                files[name] = site_media.player_screens(data.decode(), players, captures).encode()
     redirect = SITE / STUDIO_REDIRECT
     if redirect.is_symlink() or not redirect.is_file():
         raise SystemExit(f"Expected a regular Studio redirect file: {redirect}")
@@ -650,6 +670,24 @@ def publish(admin, script):
                          "check the live site before publishing again") from error
 
 
+def build_site(*, search=False, alpha_preview=False, tour_output=None):
+    """All preview, release and publication paths must use fresh firmware renders."""
+    import player_tour
+    import site_media
+
+    players = load_players_config((SITE / "players-config.js").read_bytes())["players"]
+    captures = site_media.capture(players)
+    files = public_files(search=search, alpha_preview=alpha_preview, captures=captures)
+    add_player_paths(files)
+    if sum(map(len, files.values())) > 64 * 1024 * 1024:
+        raise ValueError("Public site exceeds the 64 MiB publication limit")
+    site_media.check_previews(files, players)
+    if tour_output:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        tour_output.write_bytes(player_tour.standalone(players, files, tour_version(), commit))
+    return files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -657,6 +695,7 @@ def main():
     mode.add_argument("--preview", type=Path, metavar="DIRECTORY", help="Write the complete site to a new Scratch directory")
     mode.add_argument("--preview-alpha", type=Path, metavar="DIRECTORY",
                       help="Preview upcoming stable and alpha channels locally with unpublished downloads disabled")
+    parser.add_argument("--tour-output", type=Path, help="Export the self-contained release tour on Scratch")
     parser.add_argument("--admin", type=Path, default=Path.home() / "Workspaces/DoublePaaS/scripts/admin.py")
     args = parser.parse_args()
     output = args.preview or args.preview_alpha
@@ -665,13 +704,14 @@ def main():
     if preview is not None and (preview.exists()
                                 or not any(preview.is_relative_to(root) for root in (project_scratch, SCRATCH))):
         parser.error(f"Preview output must be a new directory under {project_scratch} or {SCRATCH}")
-    from site_guide import check_guide
+    import player_tour
+    if args.tour_output and (args.tour_output.name != player_tour.TOUR or
+                             not args.tour_output.resolve().is_relative_to(SCRATCH)):
+        parser.error(f"Write {player_tour.TOUR} under {SCRATCH}")
     try:
-        check_guide(SITE, ROOT)
-    except (OSError, ValueError) as error:
+        files = build_site(search=True, alpha_preview=bool(args.preview_alpha), tour_output=args.tour_output)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"{error}\n")
-    files = public_files(search=True, alpha_preview=bool(args.preview_alpha))
-    add_player_paths(files)
     if preview is not None:
         preview.mkdir(parents=True)
         for name, data in files.items():
