@@ -426,6 +426,9 @@ set(ECHO_OVERLAY_IMPORTS
     string_builder_append_unsigned
     string_builder_make
 )
+if(BOARD_OPEN_REEL)
+    list(APPEND ECHO_OVERLAY_IMPORTS home_art_draw_progress)
+endif()
 if(BOARD_POWER_HAS_DAC_CHARGE)
     list(APPEND ECHO_OVERLAY_IMPORTS board_dac_charge_paused)
 endif()

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfx/frame_diff.h"
+#include "gfx/text.h"
 #include "hal/display.h"
 #include "now_playing_screen.h"
 
@@ -50,18 +51,18 @@ static inline Rect cassette_landscape_metadata(Rect body)
 
 static inline NowPlayingFrame open_reel_frame(const Theme *theme, NowPlayingFrame frame)
 {
+    int pad = theme->metrics.padding;
+    int wide = theme->metrics.screen_width;
     if (theme_is_portrait(theme)) {
-        int extra = 18;
-        frame.art.height += extra;
-        frame.column.y += extra;
-        frame.column.height -= extra;
+        frame.art.height += 22;
+        frame.column.y += 22;
+        frame.column.height -= 22;
     } else {
-        int extra = 160 - frame.art.width;
-        frame.art.width += extra;
-        frame.column.x += extra;
-        frame.column.width -= extra;
-        frame.column.y = frame.art.y;
-        frame.column.height = frame.progress.y - theme->metrics.padding - frame.column.y;
+        int top = theme->metrics.header_height;
+        int lines = font_line_height(theme->fonts.title) + font_line_height(theme->fonts.body) + 3;
+        int y = frame.progress.y - lines - pad / 2;
+        frame.art = (Rect){0, top, wide, y - top - pad / 2};
+        frame.column = (Rect){pad, y, wide - 2 * pad, lines};
     }
     return frame;
 }

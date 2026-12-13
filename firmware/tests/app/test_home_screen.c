@@ -795,7 +795,7 @@ static void long_home_art_title_wraps_to_two_lines_above_artist(void)
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, 140, 192});
     home_art_draw(&art, &canvas, (Rect){0, 0, 140, 192});
     int line = font_line_height(BOARD_THEME.fonts.small);
-    int top = 8 + COVER_FULL_SIZE + 6;
+    int top = BOARD_OPEN_REEL ? 192 - 3 * line - 2 : 8 + COVER_FULL_SIZE + 6;
     bool line1 = false;
     bool line2 = false;
     bool artist_line = false;

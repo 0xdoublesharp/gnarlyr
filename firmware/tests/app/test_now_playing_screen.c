@@ -804,6 +804,13 @@ static void shortcut_cue_respects_the_available_controls(void)
     CHECK(no_shortcut != cue_hash());
     playback_settings.long_press_action = 1;
     CHECK(no_shortcut != cue_hash());
+    Rect cue = now_playing_frame(&playback_theme, false).cue;
+    playback_view.status.state = PLAYER_PLAYING;
+    draw_passive_view(2000, 6000);
+    CHECK_EQUAL(no_shortcut, rows_hash(cue.y, cue.height));
+    playback_view.status.state = PLAYER_PAUSED;
+    draw_passive_view(2000, 6000);
+    CHECK(no_shortcut != rows_hash(cue.y, cue.height));
 #else
     playback_view.config.lyrics = &shortcut;
     CHECK(no_shortcut != cue_hash());
@@ -1106,7 +1113,10 @@ static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
             Rect art = now_playing_frame(&playback_theme, false).art;
             check_artwork_corners(&canvas, art);
             Color interior = COLOR_RGB(0, 0, 255);
-            if (BOARD_COMPACT_DISPLAY) {
+            if (BOARD_OPEN_REEL && orientation == ORIENTATION_LANDSCAPE) {
+                CHECK_EQUAL(150, art.width);
+                interior = COLOR_RGB(56, 56, 80);
+            } else if (BOARD_COMPACT_DISPLAY) {
                 CHECK(art.width <= COVER_FULL_SIZE);
             } else if (orientation == ORIENTATION_PORTRAIT) {
                 CHECK(art.width > COVER_FULL_SIZE);
@@ -1233,7 +1243,7 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         CHECK(drew_text("44.1 kHz"));
         CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
 #if BOARD_INPUT_HAS_WHEEL
-        CHECK(drew_text(i18n_text(STR_CHIP_CENTER_CW)));
+        CHECK(drew_text(i18n_text(STR_CHIP_CENTER)));
         CHECK(drew_text(i18n_text(STR_QUICK_SETTINGS_SHORT)) ||
               drew_text(i18n_text(STR_QUICK_SETTINGS)));
 #else
@@ -1469,7 +1479,7 @@ static bool read_large_cover(void *context, uint32_t offset, void *buffer, uint3
 
 static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
 {
-    if ((int)HAL_DISPLAY_SHORT_SIDE != (int)COVER_LARGE_SIZE) {
+    if (!BOARD_OPEN_REEL && (int)HAL_DISPLAY_SHORT_SIDE != (int)COVER_LARGE_SIZE) {
         return;
     }
     uint32_t key = 0x12345678u;
@@ -1501,8 +1511,8 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
     artwork_cache.full_album = 0;
     artwork_cache.full_record = record_at;
     artwork_cache.full_state = COVER_LOADED;
-    for (int orientation = ORIENTATION_LANDSCAPE; orientation <= ORIENTATION_PORTRAIT;
-         orientation++) {
+    for (int orientation = BOARD_OPEN_REEL ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE;
+         orientation < ORIENTATION_COUNT; orientation++) {
         start_passive_view();
         default_theme_set_orientation(&playback_theme, (Orientation)orientation);
         settings_set_now_playing_style(&playback_settings, NOW_PLAYING_EDGE_TO_EDGE);

@@ -2,17 +2,6 @@
 
 #include "core/deadline.h"
 
-int now_playing_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
-{
-    if (duration_ms == 0) {
-        return 0;
-    }
-    if (position_ms >= duration_ms) {
-        return width;
-    }
-    return (int)((uint64_t)position_ms * (uint64_t)width / duration_ms);
-}
-
 NowPlayingFeedback now_playing_feedback_for(NowPlayingCommand command, PlayerState after)
 {
     switch (command) {

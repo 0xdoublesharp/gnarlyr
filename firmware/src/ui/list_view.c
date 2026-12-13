@@ -376,7 +376,8 @@ static Row draw_icon(const ListView *view, Canvas *canvas, Row row)
 static Row draw_chevron(const ListView *view, Canvas *canvas, Row row)
 {
     const ListModel *model = view->model;
-    if (model->opens == NULL || !model->opens(model->context, row.index)) {
+    if ((BOARD_OPEN_REEL && view->background == THEME_ART_HOME) || model->opens == NULL ||
+        !model->opens(model->context, row.index)) {
         return row;
     }
     int width = list_view_chevron_width(view->theme);

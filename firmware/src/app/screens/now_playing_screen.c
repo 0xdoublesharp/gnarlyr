@@ -33,6 +33,7 @@ enum {
     TRANSPORT_GAP = 6,
     TRANSPORT_RULE = 8,
     TIME_CAPACITY = 16,
+    HINT_DURATION_MS = 3200,
     BADGE_SIZE = 40,
     BADGE_ICON_SIZE = 18,
     STATUS_CAPACITY = 64,
@@ -198,7 +199,12 @@ static void load_texts(NowPlayingScreen *now_playing, uint16_t track_index)
 static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
 {
     now_playing->now_ms = now_ms;
+    PlayQueuePlace previous = now_playing->status.place;
     now_playing->status = player_status(now_playing->config.player);
+    if (BOARD_OPEN_REEL && (previous.number != now_playing->status.place.number ||
+                            previous.total != now_playing->status.place.total)) {
+        now_playing->reels_masked = false;
+    }
     bool changed = !now_playing->has_text || now_playing->text_track != now_playing->status.track;
     if (now_playing->status.has_track && changed) {
         load_texts(now_playing, now_playing->status.track);
@@ -405,7 +411,13 @@ static Color cover_accent(const NowPlayingScreen *screen, bool alternate)
 static void update(void *context, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
+    uint32_t before = now_playing->now_ms;
     refresh(now_playing, now_ms);
+    if (BOARD_INPUT_HAS_WHEEL &&
+        !deadline_elapsed(before, now_playing->text_changed_ms, HINT_DURATION_MS) &&
+        deadline_elapsed(now_ms, now_playing->text_changed_ms, HINT_DURATION_MS)) {
+        now_playing->screen.redraw = true;
+    }
     if (now_playing->scrub.active) {
         now_playing->scrub.target_ms = now_playing_scrub_preview(&now_playing->scrub, now_ms);
     }
@@ -442,14 +454,24 @@ static NowPlayingStyle style_of(const NowPlayingScreen *now_playing)
 
 static bool edge_to_edge(const NowPlayingScreen *now_playing)
 {
+#ifdef ECHO_STAGE_MODULE
+    (void)now_playing;
+    return false;
+#else
     return style_of(now_playing) == NOW_PLAYING_EDGE_TO_EDGE;
+#endif
 }
 
 static bool styled(const NowPlayingScreen *now_playing)
 {
+#if defined(ECHO_DEVICE_MODULE) && !defined(ECHO_STAGE_MODULE)
+    (void)now_playing;
+    return false;
+#else
     return now_playing->config.cassette_draw != NULL &&
            (now_playing->config.disc_view ||
             settings_now_playing_uses_stage(style_of(now_playing)));
+#endif
 }
 
 static bool staged(const NowPlayingScreen *now_playing)
@@ -529,6 +551,29 @@ static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
     if (rect_is_empty(visible)) {
         return true;
     }
+#if BOARD_OPEN_REEL
+    Color rows[LARGE_ROW_CHUNK * COVER_LARGE_SIZE];
+    int first = -LARGE_ROW_CHUNK;
+    int end = visible.x + visible.width;
+    for (int y = visible.y; y < visible.y + visible.height; y++) {
+        int source_y = (y - art.y) * COVER_LARGE_SIZE / HAL_DISPLAY_SHORT_SIDE;
+        if (source_y >= first + LARGE_ROW_CHUNK) {
+            first = source_y;
+            int take = COVER_LARGE_SIZE - first;
+            if (!covers_read_rows(&covers->covers, covers->full_record, (uint32_t)first,
+                                  (uint32_t)(take < LARGE_ROW_CHUNK ? take : LARGE_ROW_CHUNK),
+                                  rows)) {
+                return false;
+            }
+        }
+        const Color *source = rows + (source_y - first) * COVER_LARGE_SIZE;
+        Color *target = canvas->pixels + (y - canvas->bounds.y) * canvas->bounds.width + visible.x -
+                        canvas->bounds.x;
+        for (int x = visible.x; x < end; x++) {
+            *target++ = source[(x - art.x) * COVER_LARGE_SIZE / HAL_DISPLAY_SHORT_SIDE];
+        }
+    }
+#else
     if (visible.x == art.x && visible.width == COVER_LARGE_SIZE && canvas->bounds.x == art.x &&
         canvas->bounds.width == COVER_LARGE_SIZE) {
         Color *target = canvas->pixels + (visible.y - canvas->bounds.y) * canvas->bounds.width;
@@ -553,6 +598,7 @@ static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
             }
         }
     }
+#endif
     return true;
 }
 
@@ -573,11 +619,12 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
                          cover_accent(now_playing, true));
     }
     if (current_cover(now_playing, &cover)) {
-        if (bleed && (int)HAL_DISPLAY_SHORT_SIDE == (int)COVER_LARGE_SIZE) {
+        if (bleed && (BOARD_OPEN_REEL || (int)HAL_DISPLAY_SHORT_SIDE == (int)COVER_LARGE_SIZE)) {
             const CoverCache *covers = now_playing->config.covers;
             if (covers != NULL && covers->available &&
-                covers->covers.full_size == COVER_LARGE_SIZE && art.width == COVER_LARGE_SIZE &&
-                art.height == COVER_LARGE_SIZE && draw_large_cover(covers, canvas, art)) {
+                covers->covers.full_size == COVER_LARGE_SIZE &&
+                art.width == HAL_DISPLAY_SHORT_SIDE && art.height == HAL_DISPLAY_SHORT_SIDE &&
+                draw_large_cover(covers, canvas, art)) {
                 return;
             }
         }
@@ -739,8 +786,16 @@ static bool full_portrait(const Theme *theme)
 
 static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rect column)
 {
-    if (BOARD_COMPACT_DISPLAY && !BOARD_OPEN_REEL && styled(now_playing) && !staged(now_playing) &&
+    if (BOARD_COMPACT_DISPLAY && styled(now_playing) && !staged(now_playing) &&
         !theme_is_portrait(now_playing->config.theme)) {
+        if (BOARD_OPEN_REEL) {
+            ColumnFlow deck = {now_playing, canvas, column};
+            const Theme *theme = now_playing->config.theme;
+            flow_text(&deck, (TextStyle){theme->fonts.title, theme->colors.text, false},
+                      now_playing->title, 1);
+            flow_text(&deck, (TextStyle){theme->fonts.body, theme->colors.accent, false},
+                      now_playing->artist, 1);
+        }
         return;
     }
     ColumnFlow flow = {now_playing, canvas, column};
@@ -804,6 +859,26 @@ static uint32_t whole_seconds_left(uint32_t position_ms, uint32_t duration_ms)
     return duration_s > position_s ? (duration_s - position_s) * NOW_PLAYING_MS_PER_SECOND : 0;
 }
 
+static bool draw_reel_count(Canvas *canvas, const Theme *theme, TextStyle style, const char *place)
+{
+    int center = text_width(style.font, place);
+    CassetteNowPlayingLayout layout = cassette_now_playing_layout(theme);
+    int gap = layout.reels[1].x - layout.reels[0].x - layout.reels[0].width;
+    if (center + 14 <= gap) {
+        int height = font_line_height(style.font);
+        int x = (theme->metrics.screen_width - center) / 2;
+        int y = layout.window.y + (layout.window.height - height) / 2;
+        canvas_fill_rect(canvas, (Rect){x - 5, y - 2, center + 10, height + 4},
+                         theme->colors.divider);
+        canvas_fill_rect(canvas, (Rect){x - 4, y - 1, center + 8, height + 2},
+                         theme->colors.background);
+        style.color = theme->colors.accent;
+        label_draw(canvas, style, (Label){{x, y, center, height}, place});
+        return true;
+    }
+    return false;
+}
+
 static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, TextStyle style,
                        Rect area, const char *left, const char *right)
 {
@@ -813,13 +888,19 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     char place[TIME_CAPACITY * 2];
     StringBuilder builder = string_builder_make(place, sizeof place);
     bool full = edge_to_edge(now_playing);
-    i18n_format_counts(&builder, full ? STR_COVER_FLOW_POSITION : STR_PLACE,
+    const Theme *theme = now_playing->config.theme;
+    bool deck =
+        BOARD_OPEN_REEL && styled(now_playing) && !staged(now_playing) && !theme_is_portrait(theme);
+    i18n_format_counts(&builder, full || deck ? STR_COVER_FLOW_POSITION : STR_PLACE,
                        now_playing->status.place.number, now_playing->status.place.total);
     int center = text_width(style.font, place);
+    if (deck && draw_reel_count(canvas, theme, style, place)) {
+        return;
+    }
     int offset = (area.width - center) / 2;
     int pad = now_playing->config.theme->metrics.padding;
     int left_edge = pad + text_width(style.font, left);
-    if (!full) {
+    if (!full || full_portrait(now_playing->config.theme)) {
         left_edge += TRANSPORT_ICON + TRANSPORT_GAP;
     }
     int right_edge = area.width - pad - text_width(style.font, right);
@@ -859,7 +940,7 @@ static void draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
                  TRANSPORT_ICON};
     IconId state = now_playing->status.state == PLAYER_PAUSED ? ICON_PAUSE : ICON_PLAY;
     Rect text = area;
-    if (!edge_to_edge(now_playing)) {
+    if (!edge_to_edge(now_playing) || full_portrait(theme)) {
         Color ink = cover_accent(now_playing, false);
         icon_draw(canvas, state, icon, (IconInk){ink, ink});
         text.x += TRANSPORT_ICON + TRANSPORT_GAP;
@@ -943,6 +1024,10 @@ static void draw_shortcut_cue(Canvas *canvas, const Theme *theme, Rect area)
 #endif
     int width = text_width(font, footer_hints_key_name((FooterKey)hint.key)) +
                 2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
+#if BOARD_INPUT_HAS_WHEEL
+    width = text_width(font, i18n_text(STR_CHIP_CENTER)) + FOOTER_TURN_WIDTH +
+            2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
+#endif
     if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {
         hint.verb = (uint16_t)compact;
     }
@@ -969,8 +1054,16 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect a
         return;
     }
     if (modes[0] == '\0' && shortcut_cued(now_playing)) {
-        draw_shortcut_cue(canvas, theme, area);
-        return;
+        if (!BOARD_INPUT_HAS_WHEEL || now_playing->status.state == PLAYER_PAUSED ||
+            !deadline_elapsed(now_playing->now_ms, now_playing->text_changed_ms,
+                              HINT_DURATION_MS)) {
+            draw_shortcut_cue(canvas, theme, area);
+            return;
+        }
+        if (styled(now_playing) && !staged(now_playing) && !theme_is_portrait(theme)) {
+            now_playing_format_text(&now_playing->status, modes, sizeof modes,
+                                    NOW_PLAYING_FORMAT_ALL);
+        }
     }
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     draw_aligned(canvas, style, area, modes, theme_is_portrait(theme) ? 1 : 0);
@@ -1136,6 +1229,10 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
     const char *status =
         paused ? i18n_text(STR_PAUSED) : now_playing_codec_name(now_playing->status.format.codec);
     if (full_portrait(theme)) {
+        if (!paused && !previewing(now_playing) &&
+            deadline_elapsed(now_playing->now_ms, now_playing->text_changed_ms, HINT_DURATION_MS)) {
+            return;
+        }
         draw_stream_overlay(now_playing, canvas, strip);
     }
     icon_draw(canvas, paused ? ICON_PAUSE : ICON_PLAY, (Rect){strip.x, strip.y + 4, 12, 12},
@@ -1236,8 +1333,8 @@ static void draw(void *context, Canvas *canvas)
     } else if (touches(canvas, frame.column)) {
         draw_column(now_playing, canvas, frame.column);
     }
-    draw_badge(now_playing, canvas, frame.art);
     draw_transport(now_playing, canvas, frame);
+    draw_badge(now_playing, canvas, frame.art);
 }
 
 void now_playing_screen_bind(NowPlayingScreen *now_playing)

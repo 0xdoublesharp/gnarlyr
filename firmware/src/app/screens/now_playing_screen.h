@@ -145,7 +145,16 @@ const char *now_playing_codec_name(HalAudioCodec codec);
 void now_playing_stream_text(HalAudioFormat format, char *buffer, size_t capacity);
 void now_playing_format_text(const PlayerStatus *status, char *buffer, size_t capacity,
                              unsigned parts);
-int now_playing_progress_width(uint32_t position_ms, uint32_t duration_ms, int width);
+static inline int now_playing_progress_width(uint32_t position_ms, uint32_t duration_ms, int width)
+{
+    if (duration_ms == 0) {
+        return 0;
+    }
+    if (position_ms >= duration_ms) {
+        return width;
+    }
+    return (int)((uint64_t)position_ms * (uint64_t)width / duration_ms);
+}
 NowPlayingFeedback now_playing_feedback_for(NowPlayingCommand command, PlayerState after);
 bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_ms,
                                   uint32_t now_ms);

@@ -76,7 +76,7 @@ static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait)
 static CassetteNowPlayingLayout open_reel_layout(const Theme *theme)
 {
     Rect body = open_reel_frame(theme, now_playing_frame(theme, true)).art;
-    int size = body.height - 30;
+    int size = body.height - 24;
     int limit = (body.width - 16) / 2;
     if (size > limit) {
         size = limit;
@@ -214,12 +214,13 @@ static void draw_spokes(Canvas *canvas, Point center, int radius, int step, Neon
         int angle = (step + i * 8) % 24;
         int dx = wave[angle];
         int dy = wave[(angle + 6) % 24];
-        for (int r = radius / 4; r <= radius - 5; r += 3) {
+        for (int r = radius / 4; r < radius - 7; r += 3) {
             Point at = {center.x + dx * r / 32, center.y + dy * r / 32};
-            disc(canvas, at, radius / 7, rim.bright);
+            int width = (radius + r) / 7;
+            disc(canvas, at, width, rim.bright);
         }
-        Point hole = {center.x + dx * radius / 48, center.y + dy * radius / 48};
-        disc(canvas, hole, radius / 13, rim.halo);
+        Point pin = {center.x + dx * radius / 92, center.y + dy * radius / 92};
+        disc(canvas, pin, 2, rim.halo);
     }
 }
 
@@ -227,12 +228,14 @@ static void draw_flange(Canvas *canvas, Point center, int half, const ThemeColor
                         int phase)
 {
     Color well = window_ink(colors);
-    Color metal = color_blend(well, colors->header_text, 12);
-    draw_spokes(canvas, center, half - 2, phase, (NeonInk){metal, well});
+    Color metal = color_blend(well, COLOR_RGB(216, 228, 234), 13);
     disc(canvas, center, half / 3, metal);
-    disc(canvas, center, half / 3 - 2, well);
-    disc(canvas, center, half / 5, colors->accent);
-    disc(canvas, center, 3, well);
+    draw_spokes(canvas, center, half - 2, phase, (NeonInk){metal, well});
+    disc(canvas, center, half / 4, color_blend(metal, well, 9));
+    disc(canvas, center, half / 5, well);
+    disc(canvas, center, half / 6, colors->accent);
+    disc(canvas, center, 3, metal);
+    disc(canvas, center, 2, well);
 }
 
 static void draw_spool(Canvas *canvas, Rect reel, const NowPlayingScreen *screen, int pack,
@@ -240,18 +243,23 @@ static void draw_spool(Canvas *canvas, Rect reel, const NowPlayingScreen *screen
 {
     const ThemeColors *colors = &screen->config.theme->colors;
     Color well = window_ink(colors);
-    Color metal = color_blend(well, colors->header_text, 12);
+    Color metal = color_blend(well, COLOR_RGB(216, 228, 234), 13);
     int half = reel.width / 2;
     Point center = {reel.x + half, reel.y + half};
     int exit_x = center.x + (left ? 1 : -1) * (half / 2);
     canvas_fill_rect(canvas, reel, well);
     disc(canvas, center, half - 1, color_blend(well, metal, 7));
     disc(canvas, center, half - 2, metal);
-    disc(canvas, center, half - 5, well);
+    disc(canvas, center, half - 4, color_blend(well, metal, 8));
+    disc(canvas, center, half - 5, metal);
+    disc(canvas, center, half - 8, well);
     neon_art_line(canvas, (Point){center.x, center.y + pack - 2}, (Point){exit_x, center.y + half},
                   TAPE_INK);
     disc(canvas, center, pack, TAPE_INK.bright);
-    disc(canvas, center, pack - 2, TAPE_INK.halo);
+    for (int r = pack - 2; r >= half / 3; r -= 5) {
+        disc(canvas, center, r, TAPE_INK.halo);
+        disc(canvas, center, r - 2, color_blend(TAPE_INK.halo, TAPE_INK.bright, 6));
+    }
     draw_flange(canvas, center, half, colors,
                 (int)(tape_position(screen) / (left ? 96 : 112) % 24));
 }
@@ -280,7 +288,7 @@ static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
         }
         int radius =
             cassette_now_playing_radius(index == 0 ? duration - position : position, duration,
-                                        reel.width / 2 - (BOARD_OPEN_REEL ? 6 : 3));
+                                        reel.width / 2 - (BOARD_OPEN_REEL ? 9 : 3));
         if (BOARD_OPEN_REEL) {
             draw_spool(&clipped, reel, screen, radius, index == 0);
         } else {
@@ -374,8 +382,7 @@ static void draw_open_deck(Canvas *canvas, CassetteNowPlayingLayout layout,
     int center = layout.body.x + layout.body.width / 2;
     int bottom = layout.window.y + layout.window.height;
     int guide = (layout.reels[1].x - center) + layout.reels[0].width / 4;
-    cut_rect(canvas, layout.body, trim);
-    cut_rect(canvas, inset(layout.body, 1), well);
+    canvas_fill_rect(canvas, layout.body, well);
     neon_art_line(canvas, (Point){center - guide, bottom + 9}, (Point){center + guide, bottom + 9},
                   TAPE_INK);
     for (int side = -1; side <= 1; side += 2) {
@@ -493,6 +500,10 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     CassetteNowPlayingLayout layout = packed ? PACKED_LAYOUT : cassette_now_playing_layout(theme);
     Rect mask = playing ? layout.window : (Rect){0};
     bool changed = frame_diff_set_mask(diff, mask);
+    if (BOARD_OPEN_REEL && playing && !changed && !screen->reels_masked) {
+        frame_diff_mask(diff, mask);
+        changed = true;
+    }
     bool repaint = changed || diff->mask_overwritten;
     diff->mask_overwritten = false;
     screen->reels_masked = playing;

@@ -176,12 +176,17 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
         label_wrap_count(theme->fonts.small, art->title, area.width - 2 * CAPTION_MARGIN) > 1) {
         caption_room += COVER_MARGIN_TOP + CAPTION_GAP;
     }
+    if (BOARD_OPEN_REEL && !below) {
+        caption_room = COVER_MARGIN_TOP + CAPTION_GAP + 3 * font_line_height(theme->fonts.small) +
+                       CAPTION_LINE_GAP;
+    }
     int size = area.height - caption_room;
     bool captions = size >= SMALLEST_COVER;
     if (!captions) {
         size = area.height - (below ? 2 : 1) * COVER_MARGIN_TOP;
     }
-    size = size < COVER_FULL_SIZE ? size : COVER_FULL_SIZE;
+    int limit = BOARD_OPEN_REEL && !below ? area.width - 12 : COVER_FULL_SIZE;
+    size = size < limit ? size : limit;
     size = size < area.width ? size : area.width;
     int left = area.x + (area.width - size) / 2;
     int top = area.y + (below && !captions ? (area.height - size) / 2 : COVER_MARGIN_TOP);
@@ -198,10 +203,13 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
         if (art->has_album && cover_cache_full(art->covers, art->album, &cover) == COVER_LOADED) {
             image_draw_quad(canvas, cover, (Quad){left, size, top, size, top, size});
         } else {
-            icon_draw(canvas, ICON_MIXTAPE,
+            icon_draw(canvas, BOARD_OPEN_REEL ? ICON_ALBUM : ICON_MIXTAPE,
                       (Rect){left + size / 7, top + size / 7, size * 5 / 7, size * 5 / 7},
                       (IconInk){theme->colors.text_secondary, theme->colors.accent});
         }
+    }
+    if (BOARD_OPEN_REEL) {
+        home_art_draw_progress(art, canvas, (Rect){left, top + size, size, 3});
     }
     if (captions) {
         int caption_top = top + size + CAPTION_GAP;

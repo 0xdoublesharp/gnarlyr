@@ -276,10 +276,76 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     return bar;
 }
 
+#if BOARD_OPEN_REEL
+static bool quick_track(const AppState *state, const Screen *screen)
+{
+    const NowPlayingScreen *playing = &state->screens.now_playing;
+    return screen == &state->screens.modules.equalizer.quick_settings.screen &&
+           state->player.has_track && playing->has_text &&
+           state->player.track == playing->text_track && playing->title[0] != '\0';
+}
+
+static Rect quick_title_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
+{
+    StatusBarLayout layout;
+    status_bar_layout(theme, bar, &layout);
+    Rect room = header_title_bounds(theme);
+    int right = room.x + room.width;
+    for (int i = 0; i < STATUS_BAR_SLOTS; ++i) {
+        if ((layout.items & (1u << i)) == 0) {
+            continue;
+        }
+        if ((1u << i) == STATUS_BAR_LOGO) {
+            *logo = layout.areas[i];
+        } else if (layout.areas[i].x - theme->metrics.padding < right) {
+            right = layout.areas[i].x - theme->metrics.padding;
+        }
+    }
+    room.width = right - room.x;
+    return room;
+}
+
+static void quick_header(Canvas *canvas, const AppState *state, const StatusBarState *bar)
+{
+    const Theme *theme = app_board_theme();
+    const NowPlayingScreen *playing = &state->screens.now_playing;
+    Rect logo = {0};
+    Rect room = quick_title_room(theme, bar, &logo);
+    Image cover;
+    if (logo.width > 0 &&
+        (playing->album_index != LIBRARY_NONE || state->covers.full_track == playing->text_track) &&
+        cover_cache_full(&state->covers, playing->album_index, &cover) == COVER_LOADED) {
+        int size = theme->metrics.header_height - 3;
+        int x = logo.x + (logo.width - size) / 2;
+        image_draw_quad(canvas, cover, (Quad){x, size, 1, size, 1, size});
+    }
+    int gap = theme->metrics.padding + bar->title_width;
+    if (room.width - gap >= 64 && theme->header_room.shift == 0) {
+        room.x += gap;
+        room.width -= gap;
+        TextStyle style = {
+            theme->fonts.small,
+            color_blend(theme->colors.header_background, theme->colors.header_text, 12), false};
+        label_draw_marquee(canvas, style, (Label){room, playing->title}, &theme->marquee,
+                           state->now_ms - state->power.last_activity_ms, 0, 0);
+    }
+}
+#endif
+
 static void publish_header_room(uint32_t now_ms)
 {
     Screen *screen = app_top_screen();
     Theme *theme = hal_system_restart_pending() ? &notice_theme : &app.theme;
+#if BOARD_OPEN_REEL
+    if (quick_track(&app, screen) && app.covers.available) {
+        const NowPlayingScreen *playing = &app.screens.now_playing;
+        if (playing->album_index == LIBRARY_NONE) {
+            cover_cache_load_track(&app.covers, playing->text_track);
+        } else {
+            cover_cache_load_full(&app.covers, playing->album_index);
+        }
+    }
+#endif
     StatusBarState bar = shown_status_bar(&app, screen);
     Rect area = status_bar_title_area(theme, &bar);
     area.height -= 1;
@@ -305,7 +371,13 @@ void app_draw_frame(void *context, Canvas *canvas)
         screen->draw(screen->context, canvas);
     }
     if (!screen->full_screen && canvas->clip.y < app_board_theme()->metrics.header_height) {
-        status_bar_draw(canvas, app_board_theme(), shown_status_bar(state, screen));
+        StatusBarState bar = shown_status_bar(state, screen);
+        status_bar_draw(canvas, app_board_theme(), bar);
+#if BOARD_OPEN_REEL
+        if (!app_slide_running() && quick_track(state, screen)) {
+            quick_header(canvas, state, &bar);
+        }
+#endif
     }
     toast_draw(&state->toast, canvas, app_board_theme());
 #ifdef ECHO_DEBUG_LOOP
