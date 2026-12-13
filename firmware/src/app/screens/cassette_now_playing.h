@@ -16,8 +16,6 @@ enum {
 typedef struct CassetteNowPlayingLayout {
     Rect body;
     Rect label;
-    Rect label_area;
-    Rect text[3];
     Rect reels[2];
     Rect window;
 } CassetteNowPlayingLayout;
@@ -46,7 +44,10 @@ static inline Rect cassette_landscape_body(const Theme *theme)
 
 static inline Rect cassette_landscape_metadata(Rect body)
 {
-    return (Rect){body.x + 20, body.y + 6, body.width - 216, 80};
+    if (BOARD_COMPACT_DISPLAY) {
+        return (Rect){body.x + 16, body.y + 6, body.width - 202, body.height - 12};
+    }
+    return (Rect){body.x + 20, body.y + 4, body.width - 216, 74};
 }
 
 static inline NowPlayingFrame open_reel_frame(const Theme *theme, NowPlayingFrame frame)

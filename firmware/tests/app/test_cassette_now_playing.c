@@ -33,11 +33,13 @@ static void check_mini_layout(CassetteNowPlayingLayout layout, NowPlayingFrame f
     CHECK(layout.window.x + layout.window.width <= layout.body.x + layout.body.width);
     CHECK(layout.window.y + layout.window.height <= layout.body.y + layout.body.height);
     CHECK(layout.body.y + layout.body.height <= frame.progress.y);
-    for (int line = 0; line < 3 && !rect_is_empty(layout.text[line]); line++) {
-        CHECK(layout.text[line].width > 100);
-        CHECK(layout.text[line].y >= layout.body.y);
-        CHECK(layout.text[line].y + layout.text[line].height <= layout.body.y + layout.body.height);
-        CHECK(rect_is_empty(rect_intersection(layout.text[line], layout.window)));
+    if (!rect_is_empty(layout.label)) {
+        Rect text = cassette_landscape_metadata(layout.body);
+        CHECK(text.width > 100);
+        CHECK(text.y >= layout.body.y);
+        CHECK(text.y + text.height <= layout.body.y + layout.body.height);
+        CHECK(rect_is_empty(rect_intersection(text, layout.window)));
+        CHECK(rect_is_empty(rect_intersection(text, layout.label)));
     }
 }
 
@@ -52,7 +54,18 @@ static void labels_and_reels_fit_all_sizes_and_orientations(void)
             NowPlayingFrame frame = now_playing_frame(&theme, true);
             CHECK(rect_is_empty(rect_intersection(layout.reels[0], layout.reels[1])));
             if (BOARD_COMPACT_DISPLAY) {
-                CHECK(layout.body.y >= theme.metrics.header_height);
+                if (BOARD_OPEN_REEL || orientation != ORIENTATION_LANDSCAPE) {
+                    CHECK(layout.body.y >= theme.metrics.header_height);
+                    if (!BOARD_OPEN_REEL) {
+                        CHECK(layout.reels[0].width >= 50);
+                        CHECK_EQUAL(2 * layout.body.x + layout.body.width,
+                                    2 * layout.window.x + layout.window.width);
+                    }
+                } else {
+                    CHECK(layout.body.y < theme.metrics.header_height);
+                    CHECK(layout.reels[0].width >= 40);
+                    CHECK(layout.label.y + layout.label.height < layout.window.y);
+                }
                 check_mini_layout(layout, frame);
                 if (BOARD_OPEN_REEL) {
                     CHECK(rect_is_empty(layout.label));
@@ -68,6 +81,9 @@ static void labels_and_reels_fit_all_sizes_and_orientations(void)
             }
             CHECK(layout.body.width > 160);
             if (orientation == ORIENTATION_LANDSCAPE) {
+                Rect metadata = cassette_landscape_metadata(layout.body);
+                CHECK(rect_is_empty(rect_intersection(metadata, layout.window)));
+                CHECK(rect_is_empty(rect_intersection(metadata, layout.label)));
                 CHECK_EQUAL(theme.metrics.screen_width - theme.metrics.padding, layout.body.width);
                 CHECK(layout.body.y < theme.metrics.header_height);
             } else {
@@ -75,6 +91,8 @@ static void labels_and_reels_fit_all_sizes_and_orientations(void)
                 CHECK(layout.body.y >= theme.metrics.header_height);
                 CHECK(rect_is_empty(rect_intersection(layout.body, frame.column)));
             }
+            CHECK(layout.window.y + layout.window.height <=
+                  layout.body.y + layout.body.height - 18);
             CHECK_EQUAL(56, layout.reels[0].width);
             CHECK(layout.body.y + layout.body.height < frame.progress.y);
         }
@@ -129,7 +147,7 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Canvas canvas = start_view(orientation, size);
-            CHECK_EQUAL(!BOARD_COMPACT_DISPLAY && orientation == ORIENTATION_LANDSCAPE,
+            CHECK_EQUAL(!BOARD_OPEN_REEL && orientation == ORIENTATION_LANDSCAPE,
                         screen.screen.full_screen);
             canvas_clear(&canvas, theme.colors.background);
             cassette_now_playing_draw(&screen, &canvas);
@@ -150,7 +168,7 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
             CHECK_EQUAL(48, label_art.height);
             CHECK(inside(layout.body, label_art.x, label_art.y));
             if (BOARD_COMPACT_DISPLAY) {
-                CHECK(inside(layout.label_area, label_art.x + 159, label_art.y + 47));
+                CHECK(inside(layout.body, label_art.x + 159, label_art.y + 47));
                 CHECK(rect_is_empty(rect_intersection(label_art, layout.window)));
             } else {
                 int expected_x = orientation == ORIENTATION_LANDSCAPE
@@ -383,9 +401,7 @@ static void fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header(voi
     text_spy_reset();
     screen.screen.draw(&screen, &canvas);
     Rect column = BOARD_OPEN_REEL ? open_reel_frame(&theme, now_playing_frame(&theme, true)).column
-                  : BOARD_COMPACT_DISPLAY
-                      ? cassette_now_playing_layout(&theme).text[0]
-                      : cassette_landscape_metadata(cassette_landscape_body(&theme));
+                                  : cassette_landscape_metadata(cassette_landscape_body(&theme));
     int ink = 0;
     for (int y = column.y; y < column.y + column.height; y++) {
         for (int x = column.x; x < column.x + column.width; x++) {
@@ -393,7 +409,7 @@ static void fullscreen_metadata_uses_the_theme_text_ink_and_hides_the_header(voi
         }
     }
     CHECK(ink > 10);
-    if (!BOARD_COMPACT_DISPLAY) {
+    if (!BOARD_OPEN_REEL) {
         for (int index = 0; index < text_spy_count(); index++) {
             CHECK(strcmp(text_spy_entry(index)->rest, "Now Playing") != 0);
         }

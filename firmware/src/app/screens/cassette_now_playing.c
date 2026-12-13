@@ -6,11 +6,11 @@
 #include "hal/display.h"
 #include "neon_art.h"
 #include "ui/label.h"
-#include "ui/marquee.h"
 
 enum {
     PHASE_STEPS = 16,
     SPOKES = 3,
+    HUB_TEETH = 6,
     SINE_SCALE = 16,
     LABEL_WIDTH = 160,
     LABEL_HEIGHT = 48,
@@ -29,46 +29,22 @@ static const CassetteNowPlayingLayout PACKED_LAYOUT = {
     .window = {76, 28, 330, THEME_CASSETTE_REEL_SIZE},
 };
 
-static void mini_labels(CassetteNowPlayingLayout *layout, const Theme *theme)
-{
-    Rect area = layout->label_area;
-    const Font *fonts[] = {theme->fonts.title, theme->fonts.body, theme->fonts.small};
-    int y = area.y + 2;
-    for (int line = 0; line < 3; line++) {
-        int height = font_line_height(fonts[line]);
-        if (y + height > area.y + area.height) {
-            break;
-        }
-        layout->text[line] = (Rect){area.x + 14, y, area.width - 28, height};
-        y += height;
-    }
-    if (area.width >= LABEL_WIDTH + 6 && area.height >= LABEL_HEIGHT + 2) {
-        layout->label = (Rect){area.x + area.width - 6 - LABEL_WIDTH,
-                               area.y + area.height - 2 - LABEL_HEIGHT, LABEL_WIDTH, LABEL_HEIGHT};
-    }
-}
-
 static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait)
 {
-    NowPlayingFrame frame = now_playing_frame(theme, true);
-    int pad = theme->metrics.padding;
-    Rect body = portrait ? frame.art
-                         : (Rect){pad, frame.art.y, theme->metrics.screen_width - 2 * pad,
-                                  frame.progress.y - frame.art.y - pad};
-    int size = body.height < 54 ? 22 : 30;
-    int y = body.y + (body.height - size - 20) / 2;
-    int center = portrait ? body.x + body.width / 2 : body.x + body.width - 52;
-    Rect first = {center - 6 - size, y, size, size};
-    Rect second = {center + 6, y, size, size};
+    Rect body = portrait ? now_playing_frame(theme, true).art : cassette_landscape_body(theme);
+    int size = portrait ? 50 : 40;
+    int center = portrait ? body.x + body.width / 2 : body.x + body.width - 18 - LABEL_WIDTH / 2;
+    int y = body.y + (portrait ? (body.height - size - 12) / 2 : LABEL_HEIGHT + 11);
+    int gap = portrait ? 12 : 18;
+    Rect first = {center - gap - size, y, size, size};
+    Rect second = {center + gap, y, size, size};
     CassetteNowPlayingLayout layout = {
         .body = body,
         .reels = {first, second},
-        .window = {first.x - 6, y - 2, size * 2 + 24, size + 4},
+        .window = {first.x - 6, y - 2, 2 * (size + gap) + 12, size + 4},
     };
     if (!portrait) {
-        layout.label_area =
-            (Rect){body.x + 4, body.y + 4, layout.window.x - body.x - 8, body.height - 8};
-        mini_labels(&layout, theme);
+        layout.label = (Rect){center - LABEL_WIDTH / 2, body.y + 6, LABEL_WIDTH, LABEL_HEIGHT};
     }
     return layout;
 }
@@ -106,7 +82,7 @@ CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
         body.y += (body.height - 144) / 2;
         body.height = 144;
     }
-    int reel_y = body.y + (portrait ? 64 : 88);
+    int reel_y = body.y + (portrait ? 64 : 82);
     int gap = portrait ? 26 : 148;
     int center = body.x + body.width / 2;
     Rect first = {center - gap / 2 - REEL_SIZE, reel_y, REEL_SIZE, REEL_SIZE};
@@ -168,13 +144,13 @@ static Color window_ink(const ThemeColors *colors)
 static void draw_teeth(Canvas *canvas, Point center, int radius, uint32_t position, Color ink)
 {
     int phase = (int)(position / 60 % PHASE_STEPS);
-    for (int spoke = 0; spoke < SPOKES; spoke++) {
-        int angle = (phase + spoke * PHASE_STEPS / SPOKES) % PHASE_STEPS;
+    for (int spoke = 0; spoke < HUB_TEETH; spoke++) {
+        int angle = (phase + spoke * PHASE_STEPS / HUB_TEETH) % PHASE_STEPS;
         Point tooth = {
             center.x + SINE[angle] * radius / SINE_SCALE,
             center.y + SINE[(angle + PHASE_STEPS / 4) % PHASE_STEPS] * radius / SINE_SCALE,
         };
-        disc(canvas, tooth, 2, ink);
+        disc(canvas, tooth, radius < 7 ? 1 : 2, ink);
     }
 }
 
@@ -201,6 +177,7 @@ static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen,
     disc(canvas, center, pack - 2, TAPE_INK.halo);
     int hub_radius = BOARD_COMPACT_DISPLAY ? half * 11 / 28 : half / 2 - 3;
     int radius = BOARD_COMPACT_DISPLAY ? half * 8 / 28 : half / 2 - 6;
+    disc(canvas, center, hub_radius + 1, color_blend(well, colors->header_text, 5));
     disc(canvas, center, hub_radius, hub);
     disc(canvas, center, radius, well);
     draw_teeth(canvas, center, radius, tape_position(screen), hub);
@@ -326,25 +303,83 @@ static void tint_shell(Canvas *canvas, Rect area, Color face)
     }
 }
 
-static void draw_decal(Canvas *canvas, Rect area, const Theme *theme)
+static void draw_tape_format(Canvas *canvas, Rect area, const NowPlayingScreen *screen)
 {
+    const Theme *theme = screen->config.theme;
+    const Font *font = theme->fonts.small;
+    int line = font_line_height(font);
+    char stream[48];
+    now_playing_stream_text(screen->status.format, stream, sizeof stream);
+    if (text_width(font, stream) > area.width - 8) {
+        now_playing_format_text(&screen->status, stream, sizeof stream, NOW_PLAYING_FORMAT_BITRATE);
+    }
+    const char *codec = now_playing_codec_name(screen->status.format.codec);
+    bool two = stream[0] != '\0' && 2 * line <= area.height - 4;
+    Rect row = {area.x + 4, area.y + (area.height - 4 - (two ? 2 : 1) * line) / 2, area.width - 8,
+                line};
+    TextStyle ink = {font, theme->colors.header_text, false};
+    label_draw(canvas, ink, (Label){label_centered_area(font, row, codec), codec});
+    if (two) {
+        row.y += line;
+        label_draw(canvas, ink, (Label){label_centered_area(font, row, stream), stream});
+    }
+}
+
+static void draw_tape_badge(Canvas *canvas, Rect area, const NowPlayingScreen *screen)
+{
+    const Theme *theme = screen->config.theme;
     const ThemeColors *colors = &theme->colors;
+    const char *codec = now_playing_codec_name(screen->status.format.codec);
+    TextStyle ink = {theme->fonts.title, colors->header_text, false};
+    Rect row = inset(area, 4);
+    if (text_width(ink.font, codec) < row.width - 62) {
+        for (int i = 0; i < 4; i++) {
+            int width = 28 - i * 5;
+            int y = area.y + 13 + 5 * i;
+            canvas_fill_rect(canvas, (Rect){row.x, y, width, 2}, colors->accent);
+            canvas_fill_rect(canvas, (Rect){row.x + row.width - width, y, width, 2},
+                             colors->accent_alt);
+        }
+    }
+    label_draw(canvas, ink, (Label){label_centered_area(ink.font, row, codec), codec});
+}
+
+static void draw_decal(Canvas *canvas, Rect area, const NowPlayingScreen *screen)
+{
+    const Theme *theme = screen->config.theme;
+    const ThemeColors *colors = &theme->colors;
+    if (rect_is_empty(rect_intersection(canvas->clip, area))) {
+        return;
+    }
     canvas_fill_rect(canvas, area, colors->backdrop_top);
     if (theme_art_draw(theme, canvas, THEME_ART_CASSETTE_LABEL, area)) {
         return;
     }
-    Color paper = BOARD_COMPACT_DISPLAY
-                      ? colors->backdrop_top
-                      : color_blend(colors->backdrop_top, colors->header_text, 10);
-    canvas_fill_rect(canvas, area, paper);
-    if (BOARD_COMPACT_DISPLAY) {
-        return;
+    canvas_fill_rect(canvas, area, colors->header_background);
+    int bottom = area.y + area.height;
+    canvas_fill_rect(canvas, (Rect){area.x, bottom - 4, area.width, 3}, colors->accent);
+    if (theme_is_portrait(theme)) {
+        draw_tape_badge(canvas, area, screen);
+    } else {
+        draw_tape_format(canvas, area, screen);
     }
-    int stripe = area.y + area.height - 7;
-    canvas_fill_rect(canvas, (Rect){area.x, stripe, area.width, 7},
-                     color_blend(paper, colors->accent, 8));
-    Color rule = color_blend(paper, colors->backdrop_top, 5);
-    canvas_fill_rect(canvas, (Rect){area.x + 12, area.y + 24, area.width - 24, 1}, rule);
+}
+
+static void draw_scale(Canvas *canvas, CassetteNowPlayingLayout layout, const ThemeColors *colors)
+{
+    Rect left = layout.reels[0];
+    int start = left.x + left.width;
+    int span = layout.reels[1].x - start;
+    int mid = start + span / 2;
+    int y = left.y + left.height / 2;
+    int ticks = span > 80 ? 5 : 2;
+    int step = (span - 8) / (ticks * 2);
+    Color ink = color_blend(window_ink(colors), colors->header_text, 9);
+    for (int i = -ticks; i <= ticks; ++i) {
+        int height = i % ticks == 0 ? 9 : 5;
+        canvas_fill_rect(canvas, (Rect){mid + i * step, y - height / 2, 1, height},
+                         i == 0 ? colors->accent : ink);
+    }
 }
 
 static void draw_window(Canvas *canvas, CassetteNowPlayingLayout layout, const ThemeColors *colors,
@@ -353,6 +388,7 @@ static void draw_window(Canvas *canvas, CassetteNowPlayingLayout layout, const T
     Color well = window_ink(colors);
     cut_rect(canvas, layout.window, trim);
     cut_rect(canvas, inset(layout.window, 1), well);
+    draw_scale(canvas, layout, colors);
     Rect left = layout.reels[0];
     int y = left.y + left.height / 2 + tape_path_offset(left);
     neon_art_line(canvas, (Point){left.x + left.width, y}, (Point){layout.reels[1].x - 1, y},
@@ -365,9 +401,9 @@ static void draw_head(Canvas *canvas, Rect body, const ThemeColors *colors)
     int bottom = body.y + body.height;
     Color well = window_ink(colors);
     Color plate = color_blend(well, colors->accent_alt, 3);
-    for (int row = 0; row < 16; row++) {
+    for (int row = 0; row < 14; row++) {
         int reach = body.width / 8 + row;
-        canvas_fill_rect(canvas, (Rect){center - reach, bottom - 20 + row, 2 * reach, 1}, plate);
+        canvas_fill_rect(canvas, (Rect){center - reach, bottom - 18 + row, 2 * reach, 1}, plate);
     }
     int hole = body.width / 10;
     disc(canvas, (Point){center - hole, bottom - 8}, 3, well);
@@ -397,8 +433,10 @@ static void draw_open_deck(Canvas *canvas, CassetteNowPlayingLayout layout,
     canvas_fill_rect(canvas, (Rect){center - 5, bottom + 2, 10, 2}, colors->accent);
 }
 
-static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout, const Theme *theme)
+static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout,
+                       const NowPlayingScreen *screen)
 {
+    const Theme *theme = screen->config.theme;
     const ThemeColors *colors = &theme->colors;
     Color edge = color_blend(colors->header_top, colors->header_text, 4);
     Color trim = color_blend(colors->header_top, colors->accent_alt, 3);
@@ -412,37 +450,26 @@ static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout, const Th
         if (!BOARD_COMPACT_DISPLAY) {
             canvas_fill_rect(canvas, inset(layout.label, -2), trim);
         }
-        draw_decal(canvas, layout.label, theme);
+        draw_decal(canvas, layout.label, screen);
     }
-    if (!BOARD_COMPACT_DISPLAY) {
+    if (!BOARD_COMPACT_DISPLAY || theme_is_portrait(theme)) {
         draw_head(canvas, body, colors);
     }
     draw_window(canvas, layout, colors, trim);
+    if (!BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme)) {
+        for (int i = -2; i <= 2; ++i) {
+            int y = layout.window.y + layout.window.height / 2 + i * 5;
+            int width = layout.window.x - body.x - 38;
+            canvas_fill_rect(canvas, (Rect){body.x + 20, y, width, 1}, trim);
+            canvas_fill_rect(canvas, (Rect){body.x + body.width - 20 - width, y, width, 1}, trim);
+        }
+    }
     Color well = window_ink(colors);
     for (int corner = 0; corner < 4; corner++) {
         int x = body.x + ((corner & 1) != 0 ? body.width - 10 : 9);
         int y = body.y + ((corner & 2) != 0 ? body.height - 11 : 10);
         disc(canvas, (Point){x, y}, 3, well);
         canvas_fill_rect(canvas, (Rect){x - 1, y, 3, 1}, edge);
-    }
-}
-
-static void mini_text(Canvas *canvas, const NowPlayingScreen *screen,
-                      const CassetteNowPlayingLayout *layout)
-{
-    const Theme *theme = screen->config.theme;
-    const Font *fonts[] = {theme->fonts.title, theme->fonts.body, theme->fonts.small};
-    const Color inks[] = {theme->colors.text, theme->colors.accent, theme->colors.text_secondary};
-    const char *labels[] = {screen->title, screen->artist, screen->album};
-    for (int line = 0; line < 3 && !rect_is_empty(layout->text[line]); line++) {
-        TextStyle style = {fonts[line], inks[line], false};
-        Label label = {layout->text[line], labels[line]};
-        if (screen->scrub.active) {
-            label_draw(canvas, style, label);
-        } else {
-            label_draw_marquee(canvas, style, label, &theme->marquee,
-                               screen->now_ms - screen->text_changed_ms, 0, 0);
-        }
     }
 }
 
@@ -468,10 +495,9 @@ void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
         draw_open_deck(canvas, layout, &theme->colors);
     } else if (BOARD_COMPACT_DISPLAY) {
         Canvas clipped = canvas_clipped(canvas, layout.body);
-        draw_shell(&clipped, layout, theme);
-        mini_text(&clipped, screen, &layout);
+        draw_shell(&clipped, layout, screen);
     } else {
-        draw_shell(canvas, layout, theme);
+        draw_shell(canvas, layout, screen);
     }
     if (!screen->reels_masked) {
         draw_reels(screen, canvas, &layout, false);

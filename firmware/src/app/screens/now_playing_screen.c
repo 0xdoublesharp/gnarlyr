@@ -732,7 +732,17 @@ static void draw_names(ColumnFlow *flow)
     if (bleed && (!BOARD_COMPACT_DISPLAY || portrait)) {
         wrapped_height += font_line_height(theme->fonts.small);
     }
-    int title_lines = !cassette && flow->area.height >= wrapped_height ? 2 : 1;
+    bool tape_label = cassette_full && cassette;
+    int title_lines = (!cassette || tape_label) && flow->area.height >= wrapped_height ? 2 : 1;
+    if (tape_label) {
+        int lines = label_wrap_count(theme->fonts.title, now_playing->title, flow->area.width);
+        int height = wrapped_height -
+                     (lines == 2 && title_lines == 2 ? 0 : font_line_height(theme->fonts.title));
+        if (height < flow->area.height) {
+            flow->area.y += (flow->area.height - height) / 2;
+            flow->area.height = height;
+        }
+    }
     flow_text(flow, (TextStyle){theme->fonts.title, theme->colors.text, false}, now_playing->title,
               title_lines);
     flow_text(flow, (TextStyle){artist, cover_accent(now_playing, false), false},
@@ -786,16 +796,14 @@ static bool full_portrait(const Theme *theme)
 
 static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rect column)
 {
-    if (BOARD_COMPACT_DISPLAY && styled(now_playing) && !staged(now_playing) &&
+    if (BOARD_OPEN_REEL && styled(now_playing) && !staged(now_playing) &&
         !theme_is_portrait(now_playing->config.theme)) {
-        if (BOARD_OPEN_REEL) {
-            ColumnFlow deck = {now_playing, canvas, column};
-            const Theme *theme = now_playing->config.theme;
-            flow_text(&deck, (TextStyle){theme->fonts.title, theme->colors.text, false},
-                      now_playing->title, 1);
-            flow_text(&deck, (TextStyle){theme->fonts.body, theme->colors.accent, false},
-                      now_playing->artist, 1);
-        }
+        ColumnFlow deck = {now_playing, canvas, column};
+        const Theme *theme = now_playing->config.theme;
+        flow_text(&deck, (TextStyle){theme->fonts.title, theme->colors.text, false},
+                  now_playing->title, 1);
+        flow_text(&deck, (TextStyle){theme->fonts.body, theme->colors.accent, false},
+                  now_playing->artist, 1);
         return;
     }
     ColumnFlow flow = {now_playing, canvas, column};
@@ -1348,7 +1356,7 @@ void now_playing_screen_bind(NowPlayingScreen *now_playing)
     now_playing->screen.full_screen =
         !now_playing->config.disc_view &&
         (edge_to_edge(now_playing) ||
-         (!BOARD_COMPACT_DISPLAY && style_of(now_playing) == NOW_PLAYING_CASSETTE &&
+         (!BOARD_OPEN_REEL && style_of(now_playing) == NOW_PLAYING_CASSETTE &&
           now_playing->config.cassette_draw != NULL &&
           !theme_is_portrait(now_playing->config.theme)));
 }
