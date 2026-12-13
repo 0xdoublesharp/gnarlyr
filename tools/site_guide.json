@@ -45,6 +45,7 @@
     "STR_BUTTON_CENTER_VOL": ["fosi-neo"],
     "STR_CHIP_POWER_WHEEL": ["fosi-neo"],
     "STR_WHEEL_ACCELERATION": ["fosi-neo"],
+    "STR_WHEEL_FEEDBACK": ["fosi-neo"],
     "STR_CHARGING": ["echo"],
     "STR_PLUG_CARE_80": ["echo", "fosi-neo"],
     "STR_PLUG_FULL_ONCE": ["echo", "fosi-neo"],

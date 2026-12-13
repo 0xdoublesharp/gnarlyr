@@ -1007,7 +1007,7 @@
               createEl('span', {}, sameRelease ? ' for a first install from FiiO firmware, or ' : ` (${firstRec.tag}) for a first install from FiiO firmware, or `),
               createEl('code', {}, updateRec.assetName),
               createEl('span', {}, sameRelease ? ' to update an ECHO already running Gnarlyr. On Podium or other custom firmware, ' : ` (${updateRec.tag}) to update an ECHO already running Gnarlyr. On Podium or other custom firmware, `),
-              createEl('a', { href: '#from-custom-firmware' }, 'install FiiO firmware first'),
+              createEl('a', { href: '#from-custom-firmware' }, 'check the switching instructions'),
               createEl('span', {}, '.'),
             );
             if (hasSharedChecksum) {
@@ -1046,7 +1046,7 @@
               createEl('span', {}, 'Use '),
               createEl('code', {}, firstRec.assetName),
               createEl('span', {}, ' for a first install from FiiO firmware or to update an ECHO already running Gnarlyr. On Podium or other custom firmware, '),
-              createEl('a', { href: '#from-custom-firmware' }, 'install FiiO firmware first'),
+              createEl('a', { href: '#from-custom-firmware' }, 'check the switching instructions'),
               createEl('span', {}, primaryRec.checksumUrl ? '. Check the image against ' : '.'),
             );
             if (primaryRec.checksumUrl) {
@@ -1062,7 +1062,7 @@
               createEl('span', {}, ' for a first install from FiiO firmware only (updating an ECHO already running Gnarlyr requires a release containing '),
               createEl('code', {}, expectedUpdateFile),
               createEl('span', {}, '). On Podium or other custom firmware, '),
-              createEl('a', { href: '#from-custom-firmware' }, 'install FiiO firmware first'),
+              createEl('a', { href: '#from-custom-firmware' }, 'check the switching instructions'),
               createEl('span', {}, firstRec.checksumUrl ? '. Check the image against ' : '.'),
             );
             if (firstRec.checksumUrl) {

@@ -71,7 +71,7 @@
         <span class="release-badge release-badge--stable" data-release-badge-slot>v1.0.1</span>
         <h3 data-release-heading>Gnarlyr</h3>
       </div>
-      <p data-release-copy>Use <code>ECHOECHO.img</code> to install from FiiO firmware or update an ECHO already running Gnarlyr. On Podium or other custom firmware, <a href="#from-custom-firmware">install FiiO firmware first</a>. Check it against <code>SHA256SUMS</code> before copying.</p>
+      <p data-release-copy>Use <code>ECHOECHO.img</code> to install from FiiO firmware or update an ECHO already running Gnarlyr. On Podium or other custom firmware, <a href="#from-custom-firmware">check the switching instructions</a>. Check it against <code>SHA256SUMS</code> before copying.</p>
       <div class="download-actions">
         <a class="button language-secondary" data-release-download href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/ECHOECHO.img">Download ECHOECHO.img <span aria-hidden="true">↓</span></a>
         <a class="text-link" data-release-checksum href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/SHA256SUMS">SHA256SUMS ↓</a>
@@ -108,7 +108,8 @@
 <li><strong>Check the version.</strong> Open Settings → About once Gnarlyr starts, and let the first library scan finish before reconnecting USB.</li>
 </ol>
 <h3 id="from-custom-firmware">Coming from Podium or other custom firmware</h3>
-<p>Podium’s updater deletes Gnarlyr’s file and shows “ECHOECHO.IMG isn’t a valid image for this player.” Go through FiiO’s firmware first. Your music stays on the player; Podium’s settings don’t carry over.</p>
+<p><strong>Podium 4.6.5 or later on the full-size ECHO.</strong> <a href="https://podium-echo.online/changelog">Podium supports a direct switch</a>. Copy <code>ECHOECHO.img</code> to the top of internal storage as the only update image, then eject both drives. Keep USB connected until the update finishes. Your Podium settings don’t carry over.</p>
+<p><strong>Older or unknown Podium version.</strong> If the player rejects the image, use the FiiO route below. For other custom firmware, follow its instructions for returning to stock first.</p>
 <ol class="sequence">
 <li><strong>Install FiiO 2.0.0.</strong> Copy the unchanged <code>ECHOV200.IMG</code> from <a href="https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip">FiiO’s 2.0.0 firmware</a> to the top of the internal drive and delete any other <code>.IMG</code> there. Eject, keep USB connected until “FiiO firmware installed,” then unplug and turn the ECHO off and on.</li>
 <li><strong>Install Gnarlyr.</strong> Once FiiO’s firmware starts, follow the steps above.</li>
@@ -130,7 +131,7 @@
 </ol>
 <p>Player won’t start? <a href="recovery.html#stock">Follow the ECHO recovery guide →</a></p>
 </section>
-<section class="doc-section" id="recovery" aria-labelledby="recovery-title"><h2 id="recovery-title">Troubleshooting</h2><ul class="detail-list"><li><strong>Update not recognized:</strong> check the filename and location, and that it is the only update image.</li><li><strong>Hangs during a trial:</strong> hold Power for 10 seconds to restart.</li><li><strong>Won’t start:</strong> follow <a href="recovery.html#echo">the ECHO recovery guide</a>.</li><li><strong>“Isn’t a valid image for this player”:</strong> <a href="#from-custom-firmware">install FiiO firmware first</a>, then Gnarlyr.</li><li><strong>Report a problem:</strong> <a href="https://github.com/0xdoublesharp/gnarlyr/issues">open an issue ↗</a> with the version from Settings → About, what you did, and what happened. Reconnect the player and attach the files from its hidden <code>.gnarlyr/debug</code> folder.</li></ul><p id="build"><span id="developer"></span><span id="build-help"></span><a href="docs.html">Player guide</a> · <a href="hardware.html">ECHO hardware</a> · <a href="build.html">Developer tools</a></p></section>
+<section class="doc-section" id="recovery" aria-labelledby="recovery-title"><h2 id="recovery-title">Troubleshooting</h2><ul class="detail-list"><li><strong>Update not recognized:</strong> check the filename and location, and that it is the only update image.</li><li><strong>Hangs during a trial:</strong> hold Power for 10 seconds to restart.</li><li><strong>Won’t start:</strong> follow <a href="recovery.html#echo">the ECHO recovery guide</a>.</li><li><strong>“Isn’t a valid image for this player”:</strong> <a href="#from-custom-firmware">check the switching instructions</a>, then Gnarlyr.</li><li><strong>Report a problem:</strong> <a href="https://github.com/0xdoublesharp/gnarlyr/issues">open an issue ↗</a> with the version from Settings → About, what you did, and what happened. Reconnect the player and attach the files from its hidden <code>.gnarlyr/debug</code> folder.</li></ul><p id="build"><span id="developer"></span><span id="build-help"></span><a href="docs.html">Player guide</a> · <a href="hardware.html">ECHO hardware</a> · <a href="build.html">Developer tools</a></p></section>
 </div>
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-512" aria-labelledby="echo-mini-512-title" tabindex="-1">
