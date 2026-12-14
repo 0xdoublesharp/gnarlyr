@@ -409,6 +409,7 @@ typedef struct Tree {
     uint32_t misplaced_opens;
     char open_path[TREE_PATH];
     const char *unreadable;
+    const char *open_fail_dir;
     const char *fail_dir;
     uint32_t fail_after;
     bool dir_read_failed;
@@ -468,6 +469,10 @@ static bool tree_open_dir(void *context, const char *path, const ScanPlace *plac
     tree.dir_read_failed = false;
     tree.opens++;
     note_place(path, place);
+    if (tree.open_fail_dir != NULL && strcmp(path, tree.open_fail_dir) == 0) {
+        tree.dir_read_failed = true;
+        return false;
+    }
     if (tree.unreadable != NULL && strcmp(path, tree.unreadable) == 0) {
         return false;
     }
@@ -628,6 +633,7 @@ static void start_tree(void)
     tree.placed_opens = 0;
     tree.misplaced_opens = 0;
     tree.unreadable = NULL;
+    tree.open_fail_dir = NULL;
     tree.fail_dir = NULL;
     tree.fail_after = 0;
     tree.dir_read_failed = false;
@@ -890,7 +896,14 @@ static void a_directory_read_error_aborts_the_scan_without_writing_output(void)
     tree_add("/B/Third.mp3");
     tree.fail_dir = "/A/";
     tree.fail_after = 1;
-    CHECK_EQUAL(SCAN_WRITE_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+
+    start_tree();
+    tree_add("/A/First.mp3");
+    tree_add("/B/Second.mp3");
+    tree.open_fail_dir = "/A/";
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
     CHECK_EQUAL(0u, output.length);
 
     start_tree();
@@ -901,7 +914,7 @@ static void a_directory_read_error_aborts_the_scan_without_writing_output(void)
     }
     tree.fail_dir = "/Big/";
     tree.fail_after = 600;
-    CHECK_EQUAL(SCAN_WRITE_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
     CHECK_EQUAL(0u, output.length);
 }
 

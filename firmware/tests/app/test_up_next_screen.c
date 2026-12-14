@@ -9,6 +9,7 @@
 #include "screens/playing_work.h"
 #include "screens/up_next_screen.h"
 #include "tape_fixture.h"
+#include "test_pack.h"
 #include "ui/marquee.h"
 
 enum {
@@ -526,9 +527,55 @@ static void selected_up_next_artist_scrolls_when_longer_than_its_row(void)
     CHECK(memcmp(first, later, sizeof first) != 0);
 }
 
+static void rtl_up_next_scrollbar_stays_clear_of_rows(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    static Color pixels[480 * 480];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "Arabic", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    fake_hal_reset();
+    player_init(&player, fixture_library_open(&fixture));
+    CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    Theme theme = BOARD_THEME;
+    default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
+    theme.colors.accent = COLOR_RGB(0, 255, 255);
+    theme.colors.scrollbar_thumb = COLOR_RGB(255, 255, 0);
+    toast = (Toast){0};
+    screen = up_next_screen_init(&up_next, (UpNextConfig){.theme = &theme,
+                                                          .library = &fixture.library,
+                                                          .player = &player,
+                                                          .toast = &toast});
+    screen->enter(screen->context, 100);
+    CHECK(up_next.count > up_next.list.visible_rows);
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    screen->draw(screen->context, &canvas);
+
+    Rect content = theme_content_area(&theme);
+    int inset = theme.metrics.scrollbar_inset;
+    int bar_w = theme.metrics.scrollbar_width;
+    bool thumb_on_left = false;
+    bool focus_in_bar = false;
+    for (int y = content.y + inset; y < content.y + theme.metrics.row_height; y++) {
+        for (int x = inset; x < inset + bar_w; x++) {
+            Color c = canvas_pixel_at(&canvas, x, y);
+            thumb_on_left |= c == theme.colors.scrollbar_thumb;
+            focus_in_bar |= c == theme.colors.accent;
+        }
+    }
+    CHECK(thumb_on_left);
+    CHECK(!focus_in_bar);
+
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(rtl_up_next_scrollbar_stays_clear_of_rows),
         TEST_CASE(the_playing_song_comes_first_then_the_list),
         TEST_CASE(generated_row_removal_is_reachable_without_starting_a_song),
         TEST_CASE(the_current_song_menu_can_snapshot_then_keep_only_the_current_song),

@@ -263,14 +263,23 @@ static int free_dir_slot(void)
     return -1;
 }
 
-static FatVolume *open_directory(int slot, const char *path)
+static FatVolume *open_directory(int slot, const char *path, bool *failed)
 {
     if (path == NULL) {
         dirs[slot] = (FatDirCursor){.directory = listed.file};
         return listed.file.directory ? listed_volume : NULL;
     }
     FatVolume *target = board_route_volume(&path);
-    return target != NULL && fat_open_directory(target, path, &dirs[slot]) ? target : NULL;
+    if (target == NULL) {
+        *failed = true;
+        return NULL;
+    }
+    target->read_error = false;
+    if (fat_open_directory(target, path, &dirs[slot])) {
+        return target;
+    }
+    *failed = target->read_error;
+    return NULL;
 }
 
 CORE_COLD bool hal_dir_open(HalDir *dir, const char *path)
@@ -278,9 +287,10 @@ CORE_COLD bool hal_dir_open(HalDir *dir, const char *path)
     *dir = (HalDir){.handle = -1};
     int slot = free_dir_slot();
     if (slot < 0 || !mounted()) {
+        dir->failed = true;
         return false;
     }
-    dir_volumes[slot] = open_directory(slot, path);
+    dir_volumes[slot] = open_directory(slot, path, &dir->failed);
     if (dir_volumes[slot] == NULL) {
         return false;
     }

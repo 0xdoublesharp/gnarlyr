@@ -224,7 +224,7 @@ echo_add_unit_test(NAME test_browse_screen
 )
 echo_add_unit_test(NAME test_up_next_screen
     SOURCES app/test_up_next_screen.c app/fake_hal.c app/tape_fixture.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_cover_placeholders
@@ -234,7 +234,7 @@ echo_add_unit_test(NAME test_cover_placeholders
 )
 echo_add_unit_test(NAME test_cover_flow_order
     SOURCES app/test_cover_flow_order.c app/fake_hal.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_icons
@@ -349,8 +349,17 @@ echo_add_unit_test(NAME test_sunset_scene
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+echo_add_language_pack(ar ECHO_ARABIC_PACK)
+echo_add_language_pack(he ECHO_HEBREW_PACK)
+add_custom_target(echo_test_rtl_packs DEPENDS ${ECHO_ARABIC_PACK} ${ECHO_HEBREW_PACK})
+
 echo_add_unit_test(NAME test_extra_font
     SOURCES app/test_extra_font.c app/fake_hal.c support/test_glyph_face.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+target_compile_definitions(test_extra_font PRIVATE
+    ECHO_ARABIC_PACK="${ECHO_ARABIC_PACK}"
+    ECHO_HEBREW_PACK="${ECHO_HEBREW_PACK}"
+)
+add_dependencies(test_extra_font echo_test_rtl_packs)

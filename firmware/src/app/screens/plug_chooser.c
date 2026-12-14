@@ -513,15 +513,18 @@ static void draw_rows(const PlugChooser *chooser, Canvas *whole)
     Canvas *canvas = &clipped;
     theme_background_draw(chooser->config.theme, canvas, THEME_ART_LIST, area);
     int shown = plug_chooser_shown_rows(chooser);
-    Rect row = {area.x, area.y, chooser->row_width, 0};
+    bool scrolled = shown < chooser->choices.count;
+    Rect rows = scrolled ? list_view_row_area(&chooser->list, area) : area;
+    int width = chooser->row_width < rows.width ? chooser->row_width : rows.width;
+    Rect row = {rows.x, rows.y, width, 0};
     for (int index = chooser->list.top; index < chooser->list.top + shown; index++) {
-        row.width = chooser->row_width - row_mark_width(chooser, index);
+        row.width = width - row_mark_width(chooser, index);
         row.height = chooser->heights[index];
         list_view_draw_row(&chooser->list, canvas, index, row, chooser->now_ms);
         draw_mark(chooser, canvas, row, index);
         row.y += row.height;
     }
-    if (shown < chooser->choices.count) {
+    if (scrolled) {
         list_view_draw_scrollbar(&chooser->list, canvas, area, chooser->choices.count - shown);
     }
 }

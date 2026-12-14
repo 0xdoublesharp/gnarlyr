@@ -33,12 +33,19 @@ void equalizer_presets_read_slots(EqualizerPresets *presets)
 bool equalizer_presets_save_slot(EqualizerPresets *presets, int slot, const int8_t *gains)
 {
     uint8_t bytes[EQUALIZER_SLOTS_FILE_SIZE];
-    equalizer_presets_read_slots(presets);
-    equalizer_slots_put(&presets->slots, slot, gains);
-    equalizer_slots_encode(&presets->slots, bytes);
+    EqualizerSlots next = {0};
+    if (hal_internal_file_read(EQUALIZER_SLOTS_PATH, bytes, sizeof bytes)) {
+        (void)equalizer_slots_decode(bytes, sizeof bytes, &next);
+    } else if (hal_internal_file_reserve(EQUALIZER_SLOTS_PATH, EQUALIZER_SLOTS_FILE_SIZE) !=
+               HAL_RESERVE_CREATED) {
+        return false;
+    }
+    equalizer_slots_put(&next, slot, gains);
+    equalizer_slots_encode(&next, bytes);
     if (!hal_internal_file_write(EQUALIZER_SLOTS_PATH, bytes, sizeof bytes)) {
         return false;
     }
+    presets->slots = next;
     if (presets->parametric != NULL && (parametric_store_bank()->used >> slot & 1) != 0) {
         ParametricBank bank = *parametric_store_bank();
         bank.used &= (uint8_t)~(1u << slot);

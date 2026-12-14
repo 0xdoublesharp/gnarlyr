@@ -620,17 +620,23 @@ static void draw_section(const ListView *view, Canvas *canvas, Rect area, uint32
     text_draw_glyph_scaled(canvas, style, inner, (uint32_t)(unsigned char)label[0], scale);
 }
 
+CORE_SEAM Rect list_view_row_area(const ListView *view, Rect area)
+{
+    int bar = view->theme->metrics.scrollbar_width + view->theme->metrics.scrollbar_inset;
+    if (i18n_is_rtl()) {
+        area.x += bar;
+    }
+    area.width -= bar;
+    return area;
+}
+
 CORE_SEAM void list_view_draw(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms)
 {
     theme_background_draw(view->theme, canvas,
                           view->background == 0 ? THEME_ART_LIST : view->background, area);
     Rect rows = area;
     if (item_count(view) > view->visible_rows) {
-        int bar = view->theme->metrics.scrollbar_width + view->theme->metrics.scrollbar_inset;
-        if (i18n_is_rtl()) {
-            rows.x += bar;
-        }
-        rows.width -= bar;
+        rows = list_view_row_area(view, area);
         list_view_draw_scrollbar(view, canvas, area, item_count(view) - view->visible_rows);
     }
     int height = list_view_row_height(view);

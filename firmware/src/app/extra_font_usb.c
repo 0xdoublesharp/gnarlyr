@@ -178,6 +178,5 @@ void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profil
         (void)text_width(detail, profiles->slots[index].name);
     }
     hold_text(body, DAC_MENU_LABELS, sizeof DAC_MENU_LABELS / sizeof DAC_MENU_LABELS[0]);
-    hold_text(title, DAC_MENU_LABELS, sizeof DAC_MENU_LABELS / sizeof DAC_MENU_LABELS[0]);
     font_pack_hold(FONT_PACK_HOLD_FREEZE);
 }

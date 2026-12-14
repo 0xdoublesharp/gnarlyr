@@ -93,6 +93,9 @@ __attribute__((noinline)) static uint8_t bidi_class(uint32_t cp)
     if (cp >= 0x10000u) {
         return cp >= 0x1F000u ? BIDI_N : BIDI_L;
     }
+    if (cp - 0x05BEu <= 8u && ((0x125u >> (cp - 0x05BEu)) & 1u) != 0u) {
+        return BIDI_R;
+    }
     if (cp - 0x200Eu <= 1u) {
         return (uint8_t)(cp - 0x200Eu);
     }
@@ -244,6 +247,11 @@ size_t text_bidi_shape(const char *text, size_t length, uint32_t *out, size_t ca
     return write;
 }
 
+static bool is_et(uint32_t cp)
+{
+    return cp - '#' <= 2u || cp - 0x00B0u <= 1u || cp == 0x066Au;
+}
+
 size_t text_bidi_visual(const char *text, size_t length, bool base_rtl, uint32_t *out,
                         size_t capacity)
 {
@@ -262,11 +270,22 @@ size_t text_bidi_visual(const char *text, size_t length, bool base_rtl, uint32_t
     for (size_t i = 0; i < count; i++) {
         uint8_t c = cls[i];
         uint32_t sep = out[i] - '+';
-        if (i > 0 && i + 1 < count && c == BIDI_N && sep <= 15u && ((0x801Fu >> sep) & 1u) != 0u &&
-            cls[i - 1] == cls[i + 1] && ((unsigned)cls[i - 1] - BIDI_EN) <= 1u) {
-            c = cls[i - 1];
-            cls[i] = c;
+        bool num_sep = (sep <= 15u && ((0x801Fu >> sep) & 1u) != 0u) || (out[i] - 0x066Bu <= 1u);
+        if (i > 0 && i + 1 < count && c == BIDI_N && num_sep && cls[i - 1] == cls[i + 1] &&
+            ((unsigned)cls[i - 1] - BIDI_EN) <= 1u) {
+            cls[i] = cls[i - 1];
+        } else if (i > 0 && c == BIDI_N && cls[i - 1] == BIDI_EN && is_et(out[i])) {
+            cls[i] = BIDI_EN;
         }
+    }
+    for (size_t i = count; i-- > 0;) {
+        if (cls[i] == BIDI_N && i + 1 < count && cls[i + 1] == BIDI_EN &&
+            (is_et(out[i]) || out[i] == '+' || out[i] == '-')) {
+            cls[i] = BIDI_EN;
+        }
+    }
+    for (size_t i = 0; i < count; i++) {
+        uint8_t c = cls[i];
         if (c <= BIDI_R) {
             last_strong = c;
         } else if (c == BIDI_EN && last_strong == BIDI_L) {

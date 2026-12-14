@@ -106,6 +106,7 @@ int list_view_chevron_width(const Theme *theme);
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area,
                         uint32_t now_ms);
+Rect list_view_row_area(const ListView *view, Rect area);
 void list_view_draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, int hidden);
 int list_view_rows_in(const ListView *view, int height);
 

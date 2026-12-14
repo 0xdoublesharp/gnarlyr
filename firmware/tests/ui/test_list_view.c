@@ -802,7 +802,17 @@ static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(vo
     CHECK(ui_test_area_has_color(&canvas, left_half_row1, theme.colors.text_secondary));
     CHECK(!ui_test_area_has_color(&canvas, right_half_row1, theme.colors.text_secondary));
 
+    Rect rtl_rows = list_view_row_area(&view, content);
+    CHECK_EQUAL(content.x + bar_w + inset, rtl_rows.x);
+    CHECK_EQUAL(content.width - bar_w - inset, rtl_rows.width);
+    CHECK(rtl_rows.x >= left_bar.x + left_bar.width);
+
     i18n_detach();
+
+    Rect ltr_rows = list_view_row_area(&view, content);
+    CHECK_EQUAL(content.x, ltr_rows.x);
+    CHECK_EQUAL(content.width - bar_w - inset, ltr_rows.width);
+    CHECK(ltr_rows.x + ltr_rows.width <= right_bar.x);
 }
 
 int main(void)

@@ -153,9 +153,16 @@ static void unreadable_hidden_records_do_not_replace_the_library(void)
     CHECK_EQUAL(0, fake_hal_library_writes());
 }
 
+static void read_failure_reports_card_read_message_rather_than_write_failed(void)
+{
+    RescanOutcome outcome = {.result = SCAN_READ_FAILED};
+    check_message(outcome, "Couldn't read music");
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(read_failure_reports_card_read_message_rather_than_write_failed),
         TEST_CASE(unreadable_hidden_records_do_not_replace_the_library),
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_scratch_file_is_reserved_on_demand_and_scan_succeeds),

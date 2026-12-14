@@ -376,7 +376,7 @@ menu_rows_area(const Theme *theme, const UsbScreenLayout *layout, const ListView
                    layout->detail.y - theme->metrics.padding - top};
     int count = view->model->count(view->model->context);
     if (count > view->visible_rows) {
-        rows->width -= theme->metrics.scrollbar_width + theme->metrics.scrollbar_inset;
+        *rows = list_view_row_area(view, *rows);
     }
     return count;
 }
@@ -436,8 +436,8 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
         text.width -= width + theme->metrics.detail_gap;
     }
     if (text.width > 0 && usb_screen_touches(painter, text)) {
-        TextStyle style = {selected ? theme->fonts.title : theme->fonts.body,
-                           selected ? colors->selection_text : colors->text, false};
+        TextStyle style = {theme->fonts.body, selected ? colors->selection_text : colors->text,
+                           false};
         usb_screen_text(painter, text, style, model->label(model->context, index));
     }
 }

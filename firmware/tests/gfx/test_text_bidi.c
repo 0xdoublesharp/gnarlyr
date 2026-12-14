@@ -307,7 +307,8 @@ static const Glyph BIDI_GLYPHS[] = {
     {' ', 0, 0, 0, 0, 0, 2},    {'(', 0, 1, 2, 0, 4, 3},    {')', 0, 1, 4, 0, 4, 3},
     {'1', 0, 1, 2, 0, 4, 2},    {'2', 0, 1, 3, 0, 4, 4},    {'?', 0, 1, 1, 0, 1, 2},
     {0x05DC, 0, 1, 4, 0, 4, 4}, {0x05E9, 0, 2, 2, 0, 2, 6}, {0x064E, 0, 2, 1, 0, 8, 0},
-    {0xFEB3, 0, 2, 2, 0, 2, 5}, {0xFEE1, 0, 1, 3, 0, 3, 7}, {0xFEFC, 0, 2, 4, 0, 4, 8},
+    {0x2026, 0, 1, 1, 0, 1, 3}, {0xFEB3, 0, 2, 2, 0, 2, 5}, {0xFEE1, 0, 1, 3, 0, 3, 7},
+    {0xFEFC, 0, 2, 4, 0, 4, 8},
 };
 
 static const Font BIDI_FONT = {
@@ -372,6 +373,99 @@ static void text_width_draw_dir_and_service_work_with_bidi(void)
     CHECK_EQUAL(FG, canvas_pixel_at(&canvas, 11, 9));
 }
 
+static void hebrew_punctuation_and_arabic_number_separators_stay_ordered(void)
+{
+    uint32_t out[TEXT_BIDI_MAX];
+
+    const char *tel_aviv = "\xD7\xAA\xD7\x9C\xD6\xBE\xD7\x90\xD7\x91\xD7\x99\xD7\x91";
+    static const uint32_t tel_aviv_expected[] = {0x05D1, 0x05D9, 0x05D1, 0x05D0,
+                                                 0x05BE, 0x05DC, 0x05EA};
+    check_codepoints(tel_aviv_expected, 7, out,
+                     text_bidi_visual(tel_aviv, strlen(tel_aviv), true, out, TEXT_BIDI_MAX));
+
+    const char *hebrew_punct = "\xD7\x90\xD7\x80\xD7\x91\xD7\x83\xD7\x90\xD7\x86\xD7\x91";
+    static const uint32_t hebrew_punct_expected[] = {0x05D1, 0x05C6, 0x05D0, 0x05C3,
+                                                     0x05D1, 0x05C0, 0x05D0};
+    check_codepoints(
+        hebrew_punct_expected, 7, out,
+        text_bidi_visual(hebrew_punct, strlen(hebrew_punct), true, out, TEXT_BIDI_MAX));
+
+    const char *arabic_sep = "\xD8\xA8 \xD9\xA1\xD9\xAC\xD9\xA2\xD9\xA3\xD9\xA4\xD9\xAB\xD9\xA5";
+    static const uint32_t arabic_sep_expected[] = {0x0661, 0x066C, 0x0662, 0x0663, 0x0664,
+                                                   0x066B, 0x0665, ' ',    0xFE8F};
+    check_codepoints(arabic_sep_expected, 9, out,
+                     text_bidi_visual(arabic_sep, strlen(arabic_sep), true, out, TEXT_BIDI_MAX));
+
+    const char *euro_sep = "\xD8\xA8 1\xD9\xAB"
+                           "5";
+    static const uint32_t euro_sep_expected[] = {'1', 0x066B, '5', ' ', 0xFE8F};
+    check_codepoints(euro_sep_expected, 5, out,
+                     text_bidi_visual(euro_sep, strlen(euro_sep), true, out, TEXT_BIDI_MAX));
+}
+
+static void w5_terminators_and_signs_stay_attached_to_european_numbers(void)
+{
+    uint32_t out[TEXT_BIDI_MAX];
+
+    static const uint32_t pct_expected[] = {'5', '0', '%'};
+    check_codepoints(pct_expected, 3, out, text_bidi_visual("50%", 3, true, out, TEXT_BIDI_MAX));
+
+    static const uint32_t neg_time_expected[] = {'-', '3', ':', '4', '5'};
+    check_codepoints(neg_time_expected, 5, out,
+                     text_bidi_visual("-3:45", 5, true, out, TEXT_BIDI_MAX));
+
+    static const uint32_t plus_expected[] = {'+', '1', '2'};
+    check_codepoints(plus_expected, 3, out, text_bidi_visual("+12", 3, true, out, TEXT_BIDI_MAX));
+
+    const char *rtl_pct = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D 50%";
+    static const uint32_t rtl_pct_expected[] = {'5', '0', '%', ' ', 0x05DD, 0x05D5, 0x05DC, 0x05E9};
+    check_codepoints(rtl_pct_expected, 8, out,
+                     text_bidi_visual(rtl_pct, strlen(rtl_pct), true, out, TEXT_BIDI_MAX));
+
+    const char *rtl_signed = "\xD7\xA9\xD7\x9C -3:45";
+    static const uint32_t rtl_signed_expected[] = {'-', '3', ':', '4', '5', ' ', 0x05DC, 0x05E9};
+    check_codepoints(rtl_signed_expected, 8, out,
+                     text_bidi_visual(rtl_signed, strlen(rtl_signed), true, out, TEXT_BIDI_MAX));
+
+    const char *rtl_jump = "+15 \xD8\xA8";
+    static const uint32_t rtl_jump_expected[] = {0xFE8F, ' ', '+', '1', '5'};
+    check_codepoints(rtl_jump_expected, 5, out,
+                     text_bidi_visual(rtl_jump, strlen(rtl_jump), true, out, TEXT_BIDI_MAX));
+
+    const char *bit_depth = "24-\xD8\xA8";
+    static const uint32_t bit_depth_expected[] = {0xFE8F, '-', '2', '4'};
+    check_codepoints(bit_depth_expected, 4, out,
+                     text_bidi_visual(bit_depth, strlen(bit_depth), true, out, TEXT_BIDI_MAX));
+
+    const char *currency = "\xD8\xA8 $50";
+    static const uint32_t currency_expected[] = {'$', '5', '0', ' ', 0xFE8F};
+    check_codepoints(currency_expected, 5, out,
+                     text_bidi_visual(currency, strlen(currency), true, out, TEXT_BIDI_MAX));
+}
+
+static void overlong_rtl_text_draws_and_measures_with_an_ellipsis(void)
+{
+    char overlong[320];
+    size_t pos = 0;
+    for (int i = 0; i < TEXT_BIDI_MAX + 12; i++) {
+        overlong[pos++] = (char)0xD7;
+        overlong[pos++] = (char)0x9C;
+    }
+    overlong[pos] = '\0';
+
+    int expected_width = (TEXT_BIDI_MAX - 1) * 4 + 3;
+    CHECK_EQUAL(expected_width, text_width(&BIDI_FONT, overlong));
+
+    Canvas canvas = canvas_make(test_pixels, (Rect){0, 0, CANVAS_W, CANVAS_H});
+    canvas_clear(&canvas, BG);
+    TextStyle style = {&BIDI_FONT, FG, false};
+    int end_x = text_draw_span_dir(&canvas, style, (Point){2, 10}, (TextSpan){overlong, pos}, true);
+    CHECK_EQUAL(2 + expected_width, end_x);
+    CHECK_EQUAL(FG, canvas_pixel_at(&canvas, 2, 9));
+    CHECK_EQUAL(BG, canvas_pixel_at(&canvas, 2, 6));
+    CHECK_EQUAL(FG, canvas_pixel_at(&canvas, 5, 6));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -386,6 +480,9 @@ int main(void)
         TEST_CASE(combining_marks_stay_after_base_glyph_after_reversal),
         TEST_CASE(long_inputs_non_bmp_and_truncated_utf8_stay_bounded),
         TEST_CASE(text_width_draw_dir_and_service_work_with_bidi),
+        TEST_CASE(hebrew_punctuation_and_arabic_number_separators_stay_ordered),
+        TEST_CASE(w5_terminators_and_signs_stay_attached_to_european_numbers),
+        TEST_CASE(overlong_rtl_text_draws_and_measures_with_an_ellipsis),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

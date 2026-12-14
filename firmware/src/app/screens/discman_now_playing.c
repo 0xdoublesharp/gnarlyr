@@ -177,8 +177,11 @@ static void draw_buffer(Canvas *canvas, const Theme *theme, Rect area, uint32_t 
     char text[32];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_DISC_HUD_BUFFER, buffered, 0);
-    label(canvas, theme->fonts.small, theme->colors.text_secondary, area, text);
-    int x = area.x + text_width(theme->fonts.small, text) + 8;
+    int width = text_width(theme->fonts.small, text);
+    int shown = width < area.width ? width : area.width;
+    label(canvas, theme->fonts.small, theme->colors.text_secondary,
+          (Rect){area.x, area.y, shown, area.height}, text);
+    int x = area.x + shown + 8;
     for (unsigned index = 0; index < BUFFER_BARS && x + 6 <= area.x + area.width; index++) {
         bool full = buffered >= (index + 1) * BUFFER_STEP_MS;
         canvas_fill_rect(canvas, (Rect){x, area.y + area.height / 2 - 2, 6, 4},

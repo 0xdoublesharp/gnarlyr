@@ -860,6 +860,11 @@ class NativeNameValidationTest(unittest.TestCase):
         self.assertEqual("Français", checked["name"])
         self.assertEqual("one\ntwo", checked["texts"]["STR_HELLO"])
 
+    def test_rtl_codes_match_fully_shaped_scripts_only(self):
+        self.assertEqual(frozenset({"ar", "he", "iw", "fa", "ur", "yi"}), lang_pack.RTL_CODES)
+        for unsupported in ("ps", "sd", "ckb"):
+            self.assertNotIn(unsupported, lang_pack.RTL_CODES)
+
 
 if __name__ == "__main__":
     unittest.main()

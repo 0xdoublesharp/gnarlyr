@@ -141,8 +141,10 @@ static void update(void *context, uint32_t now_ms)
     position =
         UINT32_MAX - position < screen->cue_start_ms ? UINT32_MAX : position + screen->cue_start_ms;
     int current = lyrics_current(&work->index, position);
-    int center = (current < 0 ? 0 : current) + screen->scroll;
+    int base = current < 0 ? 0 : current;
+    int center = base + screen->scroll;
     center = center < 0 ? 0 : center >= work->index.count ? work->index.count - 1 : center;
+    screen->scroll = (int16_t)(center - base);
     if (center != work->center || work->timed != (current == center)) {
         cache_lines(screen, center, current == center);
     }
@@ -159,9 +161,11 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return screen_action_pop();
     }
     if (navigation.intent == NAVIGATION_PREVIOUS || navigation.intent == NAVIGATION_NEXT) {
-        int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
-        if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
-            screen->scroll = (int16_t)scroll;
+        if (work->ready && work->index.count > 0) {
+            int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
+            if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
+                screen->scroll = (int16_t)scroll;
+            }
         }
     } else if (navigation.intent == NAVIGATION_OPTIONS) {
         screen->scroll = 0;

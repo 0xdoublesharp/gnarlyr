@@ -617,16 +617,15 @@ static void draw_position(const CoverFlowScreen *flow, Canvas *canvas)
     const char *verb = i18n_text(STR_HINT_OPEN);
     int key_w = text_width(style.font, key);
     int chip = key_w + 2 * FOOTER_CHIP_PADDING;
-    int hint_width = chip + FOOTER_CHIP_GAP + text_width(style.font, verb);
+    int verb_w = text_width(style.font, verb);
+    int hint_width = chip + FOOTER_CHIP_GAP + verb_w;
     if (key[0] != '\0' && hint_width <= width) {
         int x = wide - padding - hint_width;
         int line = font_line_height(style.font);
         Rect box = {x, top + (20 - line) / 2, chip, line};
         canvas_outline_rect(canvas, box, style.color);
         label_draw(canvas, style, (Label){{x + FOOTER_CHIP_PADDING, top, key_w, 20}, key});
-        label_draw(
-            canvas, style,
-            (Label){{x + chip + FOOTER_CHIP_GAP, top, width - chip - FOOTER_CHIP_GAP, 20}, verb});
+        label_draw(canvas, style, (Label){{x + chip + FOOTER_CHIP_GAP, top, verb_w, 20}, verb});
     }
 }
 

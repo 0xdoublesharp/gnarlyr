@@ -1,6 +1,5 @@
 #include "ui/label.h"
 
-#include "core/i18n.h"
 #include "core/seam.h"
 #include "core/utf8.h"
 #include "gfx/text_bidi.h"
@@ -105,7 +104,6 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         return (LabelFit){.byte_count = length, .ellipsis = false};
     }
     int limit = max_width - ellipsis_width;
-    int word_width = 0;
     const char *cursor = text;
     const char *cut = text;
     const char *word = NULL;
@@ -116,11 +114,10 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         if (codepoint == 0) {
             break;
         }
-        if (before != text && (previous == ' ' || label_breaks_between(previous, codepoint))) {
-            int prev_width = text_width_until(font, text, before);
-            if (prev_width <= limit) {
+        if (before != text && (codepoint == ' ' || label_breaks_between(previous, codepoint))) {
+            if (text_width_until(font, text, before) <= limit &&
+                trim_cut(text, (size_t)(before - text)) > 0) {
                 word = before;
-                word_width = prev_width;
             }
         }
         int used = text_width_until(font, text, cursor);
@@ -132,7 +129,7 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         }
         previous = codepoint;
     }
-    if (word != NULL && word_width * 3 >= limit * 2) {
+    if (word != NULL) {
         cut = word;
     }
     return (LabelFit){.byte_count = trim_cut(text, (size_t)(cut - text)), .ellipsis = true};
@@ -249,7 +246,7 @@ void label_draw_serviced(Canvas *canvas, TextStyle style, Label label, void (*se
     if (rect_is_empty(clipped.clip) || label.text == NULL) {
         return;
     }
-    bool base_rtl = text_bidi_is_rtl(label.text, SIZE_MAX, i18n_is_rtl());
+    bool base_rtl = text_bidi_is_rtl(label.text, SIZE_MAX, false);
     draw_fitted_line(&clipped, style,
                      (LineDraw){.area = label.area,
                                 .baseline = label_baseline(style.font, label.area),
@@ -348,7 +345,7 @@ static void draw_wrapped(Canvas *canvas, TextStyle style, const Label *label, bo
     lines = lines < 1 ? 1 : lines;
     int top = centered ? (label->area.height - lines * line_height) / 2 : 0;
     Rect row = {label->area.x, label->area.y + top, label->area.width, line_height};
-    bool base_rtl = text_bidi_is_rtl(label->text, SIZE_MAX, i18n_is_rtl());
+    bool base_rtl = text_bidi_is_rtl(label->text, SIZE_MAX, false);
     const char *cursor = label->text;
     for (int line = 1; line <= lines; line++, row.y += line_height) {
         const char *end = NULL;
@@ -437,7 +434,7 @@ void label_draw_scrolling(Canvas *canvas, TextStyle style, Label label, Marquee 
     if (rect_is_empty(canvas_clipped(canvas, label.area).clip)) {
         return;
     }
-    bool base_rtl = text_bidi_is_rtl(label.text, SIZE_MAX, i18n_is_rtl());
+    bool base_rtl = text_bidi_is_rtl(label.text, SIZE_MAX, false);
     draw_scrolling_measured(canvas, style, label, text_width(style.font, label.text), marquee,
                             base_rtl);
 }
@@ -450,7 +447,7 @@ void label_draw_marquee(Canvas *canvas, TextStyle style, Label label, const Marq
         return;
     }
     size_t len = span_length(label.text, NULL);
-    bool base_rtl = text_bidi_is_rtl(label.text, len, i18n_is_rtl());
+    bool base_rtl = text_bidi_is_rtl(label.text, len, false);
     int width = text_width(style.font, label.text);
     if (width <= label.area.width) {
         if ((flags & MARQUEE_DRAW_CENTERED) != 0) {

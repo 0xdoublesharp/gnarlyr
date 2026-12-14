@@ -477,15 +477,18 @@ static void convert_24(const PcmSpan *span)
 static void convert_scaled(const PcmSpan *span, int bits, const AudioEngine *engine)
 {
     uint32_t *words = span->words;
-    bool mono = span->left == span->right && engine->left_gain == engine->right_gain;
+    bool swap_mono =
+        engine->decode_track.stream.channels <= 1 && engine->effects.settings.reverse_stereo != 0;
+    uint32_t left_gain = swap_mono ? engine->right_gain : engine->left_gain;
+    uint32_t right_gain = swap_mono ? engine->left_gain : engine->right_gain;
+    bool mono = span->left == span->right && left_gain == right_gain;
     for (uint32_t index = 0; index < span->frames; index++, words += WORDS_PER_FRAME) {
-        words[0] =
-            (uint32_t)headphone_audio_sample(span->left[index], (uint8_t)bits, engine->left_gain)
-            << span->shift;
-        words[1] = mono ? words[0]
-                        : (uint32_t)headphone_audio_sample(span->right[index], (uint8_t)bits,
-                                                           engine->right_gain)
-                              << span->shift;
+        words[0] = (uint32_t)headphone_audio_sample(span->left[index], (uint8_t)bits, left_gain)
+                   << span->shift;
+        words[1] =
+            mono ? words[0]
+                 : (uint32_t)headphone_audio_sample(span->right[index], (uint8_t)bits, right_gain)
+                       << span->shift;
     }
 }
 

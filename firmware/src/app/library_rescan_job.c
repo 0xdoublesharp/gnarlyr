@@ -411,7 +411,7 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         hidden_scan_forget_runtime();
         missing_fonts_record(memory, size, app_theme()->fonts.body);
     }
-    end_guard(outcome.result == SCAN_WRITE_FAILED);
+    end_guard(outcome.result == SCAN_WRITE_FAILED || outcome.result == SCAN_READ_FAILED);
     hal_file_close(&rescan_files.scratch);
     return outcome;
 }

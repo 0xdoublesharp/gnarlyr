@@ -419,6 +419,7 @@ set(ECHO_OVERLAY_IMPORTS
     list_view_fit_rows
     list_view_init
     list_view_move
+    list_view_row_area
     rect_is_empty
     theme_is_portrait
     hal_audio_set_headphones

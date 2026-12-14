@@ -234,9 +234,37 @@ static void loaded_lyrics_and_read_errors_render_at_every_size_and_orientation(v
     }
 }
 
+static void scrolling_past_either_end_clamps_immediately_without_accumulating(void)
+{
+    start_lyrics();
+    fake_hal_audio_set_position(1200);
+    screen.screen.update(&screen, 10);
+    for (int index = 0; index < 20; index++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    CHECK_EQUAL(2, screen.scroll);
+    draw();
+    CHECK(saw("Closing"));
+    key(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(1, screen.scroll);
+    draw();
+    CHECK(saw("After"));
+    for (int index = 0; index < 20; index++) {
+        key(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS);
+    }
+    CHECK_EQUAL(-2, screen.scroll);
+    draw();
+    CHECK(saw("Before"));
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(-1, screen.scroll);
+    draw();
+    CHECK(saw("Intro"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(scrolling_past_either_end_clamps_immediately_without_accumulating),
         TEST_CASE(playback_position_updates_the_visible_lyric_window),
         TEST_CASE(an_uppercase_sidecar_is_found_and_can_be_read_again),
         TEST_CASE(a_dark_screen_reads_no_lyrics_until_the_display_comes_back),

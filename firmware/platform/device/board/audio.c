@@ -693,8 +693,9 @@ static void apply_volume(void)
         bool cut_left = profile.left < profile.right;
         uint8_t cut = dac_balance_attenuation(cut_left ? profile.left : profile.right,
                                               cut_left ? profile.right : profile.left);
-        left = cut_left ? cut : 0;
-        right = cut_left ? 0 : cut;
+        bool swap_left = cut_left != (engine.effects.settings.reverse_stereo != 0);
+        left = swap_left ? cut : 0;
+        right = swap_left ? 0 : cut;
     }
     dac_path_set_volume(value < DAC_VOLUME_MUTED ? (uint8_t)value : DAC_VOLUME_MUTED, left, right);
 }
@@ -771,7 +772,12 @@ CORE_COLD void hal_audio_set_equalizer(const HalAudioEqualizer *curve)
 
 void hal_audio_set_effects(HalAudioEffects effects)
 {
+    ensure_engine();
+    bool flipped = effects.reverse_stereo != engine.effects.settings.reverse_stereo;
     audio_engine_set_effects(&engine, effects);
+    if (flipped) {
+        apply_volume();
+    }
 }
 
 static HalAudioState state_of(AudioEngineState state)

@@ -1718,7 +1718,7 @@ static void dac_timeout_toggle_fits_each_layout(void)
             for (int index = 0; index < text_spy_count(); index++) {
                 const TextSpyEntry *entry = text_spy_entry(index);
                 if (strcmp(entry->shown, i18n_text(label)) == 0) {
-                    CHECK(entry->font == theme.fonts.title);
+                    CHECK(entry->font == theme.fonts.body);
                 }
             }
             CHECK(saw(i18n_text(STR_ON)));
@@ -2196,9 +2196,121 @@ static void the_translated_usb_titles_fit_the_portrait_header_with_the_mark(void
 
 #endif
 
+static const uint8_t RTL_DAC_BITMAP[] = {0xFF, 0xFF, 0xFF, 0xFF};
+
+static const Glyph RTL_DAC_GLYPHS[] = {
+    {' ', 0, 0, 0, 0, 0, 3},    {'+', 0, 2, 2, 0, 5, 4},    {'-', 0, 2, 2, 0, 5, 4},
+    {'.', 0, 1, 1, 0, 1, 3},    {'/', 0, 2, 2, 0, 5, 4},    {'0', 0, 2, 2, 0, 5, 4},
+    {'1', 0, 2, 2, 0, 5, 4},    {'2', 0, 2, 2, 0, 5, 4},    {'3', 0, 2, 2, 0, 5, 4},
+    {'4', 0, 2, 2, 0, 5, 4},    {'5', 0, 2, 2, 0, 5, 4},    {'6', 0, 2, 2, 0, 5, 4},
+    {'7', 0, 2, 2, 0, 5, 4},    {'8', 0, 2, 2, 0, 5, 4},    {'9', 0, 2, 2, 0, 5, 4},
+    {'B', 0, 2, 2, 0, 5, 4},    {'H', 0, 2, 2, 0, 5, 4},    {'L', 0, 2, 2, 0, 5, 4},
+    {'R', 0, 2, 2, 0, 5, 4},    {'d', 0, 2, 2, 0, 5, 4},    {'k', 0, 2, 2, 0, 5, 4},
+    {'m', 0, 2, 2, 0, 5, 4},    {'s', 0, 2, 2, 0, 5, 4},    {'z', 0, 2, 2, 0, 5, 4},
+    {0x05D0, 0, 3, 2, 0, 5, 5}, {0x05D1, 0, 3, 2, 0, 5, 5}, {0x05DC, 0, 3, 2, 0, 5, 5},
+    {0x05DD, 0, 3, 2, 0, 5, 5}, {0x05E9, 0, 3, 2, 0, 5, 5}, {0x2026, 0, 2, 1, 0, 1, 3},
+};
+
+static const Font RTL_DAC_FONT = {
+    .glyphs = RTL_DAC_GLYPHS,
+    .bitmap = RTL_DAC_BITMAP,
+    .glyph_count = sizeof RTL_DAC_GLYPHS / sizeof RTL_DAC_GLYPHS[0],
+    .bitmap_size = sizeof RTL_DAC_BITMAP,
+    .ascent = 7,
+    .descent = 3,
+};
+
+static void hebrew_dac_text(const char *english, char *text, size_t capacity)
+{
+    static const char WORD[] = "\xD7\xA9\xD7\x9C\xD7\x9D";
+    size_t length = sizeof WORD - 1;
+    memcpy(text, WORD, length);
+    for (const char *cursor = english; *cursor != '\0' && length + 4 < capacity; cursor++) {
+        if (cursor[0] == '{' && cursor[1] != '\0' && cursor[2] == '}') {
+            text[length++] = ' ';
+            memcpy(text + length, cursor, 3);
+            length += 3;
+        }
+    }
+    text[length] = '\0';
+}
+
+static bool area_has_color(const Canvas *canvas, Rect area, Color color)
+{
+    for (int y = area.y; y < area.y + area.height; y++) {
+        for (int x = area.x; x < area.x + area.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) == color) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", hebrew_dac_text});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    Theme theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
+    theme.fonts.small = &RTL_DAC_FONT;
+    theme.colors.text_secondary = COLOR_RGB(255, 0, 255);
+    theme.colors.success = COLOR_RGB(0, 255, 0);
+    UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
+    scene.dac.volume = 30;
+    scene.dac.buffer_ms = 20;
+    scene.dac.buffer_average_ms = 20;
+    AppUsbStatus status = {.view = APP_USB_DAC, .scene = &scene};
+    Canvas canvas = canvas_for(&theme);
+    usb_screen_draw(&canvas, &theme, (HalBattery){.known = true, .percent = 64}, status);
+
+    UsbScreenLayout layout = usb_screen_layout(&theme, status);
+    Rect rows = usb_screen_dac_rows_area(&theme, &layout, &scene);
+    int line = font_line_height(theme.fonts.small);
+    int gap = theme.metrics.padding / 2;
+    for (int index = 1; index <= 2; index++) {
+        int row_y = rows.y + index * line;
+        int label_w =
+            text_width(theme.fonts.small, i18n_text(index == 1 ? STR_VOLUME : STR_USB_DAC_BUFFER));
+        Rect label_box = {rows.x, row_y, label_w, line};
+        int bar_x = rows.x + label_w + gap;
+        Rect bar_box = {bar_x, row_y, 24, line};
+        CHECK(area_has_color(&canvas, label_box, theme.colors.text_secondary));
+        CHECK(!area_has_color(&canvas, label_box, theme.colors.success));
+        CHECK(area_has_color(&canvas, bar_box, theme.colors.success));
+        CHECK(!area_has_color(&canvas, bar_box, theme.colors.text_secondary));
+    }
+
+    Theme menu_theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, TEXT_SIZE_LARGE);
+    usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = &menu_theme}, 0);
+    menu.view.visible_rows = 3;
+    scene.menu = &menu.view;
+    scene.hints = MENU_HINTS;
+    scene.hint_count = 2;
+    status = (AppUsbStatus){.view = APP_USB_DAC, .scene = &scene};
+    layout = usb_screen_layout(&menu_theme, status);
+    Rect row0 = usb_screen_dac_menu_row_area(&menu_theme, &layout, &menu.view, 0);
+    int bar = menu_theme.metrics.scrollbar_width + menu_theme.metrics.scrollbar_inset;
+    CHECK_EQUAL(bar, row0.x);
+    CHECK_EQUAL(menu_theme.metrics.screen_width - bar, row0.width);
+
+    Canvas menu_canvas = canvas_for(&menu_theme);
+    usb_screen_draw(&menu_canvas, &menu_theme, (HalBattery){.known = true, .percent = 64}, status);
+    Rect left_bar = {menu_theme.metrics.scrollbar_inset, row0.y, menu_theme.metrics.scrollbar_width,
+                     row0.height};
+    CHECK(area_has_color(&menu_canvas, left_bar, menu_theme.colors.scrollbar_thumb));
+    CHECK(!area_has_color(&menu_canvas, left_bar, menu_theme.colors.accent));
+
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text),
         TEST_CASE(rendering_service_preserves_the_complete_dac_frame),
         TEST_CASE(a_dac_band_draws_the_state_only_when_visible),
 #if BOARD_COMPACT_DISPLAY

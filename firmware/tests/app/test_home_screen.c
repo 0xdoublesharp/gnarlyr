@@ -1050,9 +1050,32 @@ static void shuffle_all_songs_with_no_eligible_music_leaves_playback_untouched(v
     spoken_library_close(&spoken);
 }
 
+static void shuffle_all_songs_services_playback_and_toasts_when_playback_fails(void)
+{
+    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,   UP_NEXT,
+                                    LISTENING,   USB_MODE, CLOCK,      SETTINGS,
+                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING};
+    build_with(ORDER, (1u << AUDIOBOOKS) | (1u << PODCASTS));
+    player_init(&player, &store.library);
+    CHECK(settings_store_save(&settings));
+    int audio_before = fake_hal_audio_service_count();
+    int alive_before = fake_hal_keep_alive_count();
+    fake_hal_audio_refuse_plays(100);
+    toast = (Toast){0};
+    ScreenAction action = screens.home.screen.handle_key(
+        &screens.home, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 2000);
+    CHECK(fake_hal_audio_service_count() > audio_before);
+    CHECK(fake_hal_keep_alive_count() > alive_before);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
+    CHECK_EQUAL(SHUFFLE_OFF, player.shuffle);
+    CHECK(toast.visible);
+    CHECK(strcmp(toast.text, i18n_text(STR_SONG_FAILED)) == 0);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(shuffle_all_songs_services_playback_and_toasts_when_playback_fails),
         TEST_CASE(the_default_home_shows_playback_destinations_only_with_a_track),
         TEST_CASE(selected_now_playing_stays_readable_in_large_portrait),
         TEST_CASE(portrait_home_cover_stays_below_the_menu),

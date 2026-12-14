@@ -9,7 +9,8 @@
 enum {
     GLYPH_NIBBLE = 0x0F,
     GLYPH_NIBBLE_BITS = 4,
-    HALF_MASK = 0x7BEF
+    HALF_MASK = 0x7BEF,
+    ELLIPSIS_CODEPOINT = 0x2026
 };
 
 typedef struct GlyphRun {
@@ -100,11 +101,32 @@ static size_t byte_length(const char *text)
     return length;
 }
 
+CORE_COLD static bool bidi_exceeds_max(const char *text, size_t length)
+{
+    const char *cursor = text;
+    const char *end = text + length;
+    size_t count = 0;
+    while (cursor < end) {
+        if (utf8_next(&cursor) == 0) {
+            break;
+        }
+        if (++count > TEXT_BIDI_MAX) {
+            return true;
+        }
+    }
+    return false;
+}
+
 CORE_COLD __attribute__((noinline)) static int width_bidi(const Font *font, const char *text,
                                                           size_t length)
 {
     uint32_t shaped[TEXT_BIDI_MAX];
-    size_t count = text_bidi_shape(text, length, shaped, TEXT_BIDI_MAX);
+    bool overflow = bidi_exceeds_max(text, length);
+    size_t count =
+        text_bidi_shape(text, length, shaped, overflow ? TEXT_BIDI_MAX - 1 : TEXT_BIDI_MAX);
+    if (overflow) {
+        shaped[count++] = ELLIPSIS_CODEPOINT;
+    }
     int width = 0;
     unsigned measured = 0;
     for (size_t index = 0; index < count; index++) {
@@ -272,10 +294,18 @@ CORE_COLD __attribute__((noinline)) static int draw_span_bidi(DrawCursor *draw,
                                                               const TextSpan *span, bool base_rtl)
 {
     uint32_t visual[TEXT_BIDI_MAX];
-    size_t count = text_bidi_visual(span->start, span->byte_count, base_rtl, visual, TEXT_BIDI_MAX);
+    bool overflow = bidi_exceeds_max(span->start, span->byte_count);
+    size_t count = text_bidi_visual(span->start, span->byte_count, base_rtl, visual,
+                                    overflow ? TEXT_BIDI_MAX - 1 : TEXT_BIDI_MAX);
+    if (overflow && base_rtl) {
+        draw_codepoint(draw, ELLIPSIS_CODEPOINT);
+    }
     for (size_t index = 0; index < count; index++) {
         draw->marks.next = index + 1 < count ? visual[index + 1] : 0;
         draw_codepoint(draw, visual[index]);
+    }
+    if (overflow && !base_rtl) {
+        draw_codepoint(draw, ELLIPSIS_CODEPOINT);
     }
     return draw->pen.x;
 }

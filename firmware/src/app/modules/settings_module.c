@@ -8,7 +8,9 @@
 #include "core/i18n.h"
 #include "core/random.h"
 #include "core/string_builder.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
+#include "hal/system.h"
 #include "language_source.h"
 #include "library/library_browse.h"
 #include "library/spoken_path.h"
@@ -180,6 +182,10 @@ static Screen *shuffle_all(AppScreens *screens)
     uint32_t start = pick_below(&random, count);
     uint32_t pick = count;
     for (uint32_t step = 0; step < count; step++) {
+        if ((step & 15u) == 0) {
+            hal_audio_service();
+            hal_system_keep_alive();
+        }
         uint32_t candidate = (start + step) % count;
         if (is_music_song(&store->library, query, candidate)) {
             pick = candidate;
@@ -195,6 +201,10 @@ static Screen *shuffle_all(AppScreens *screens)
     PlayerListStart request = {.source = query, .position = pick, .seed = queue_seed};
     if (!player_play_from(player, request)) {
         player->shuffle = previous;
+        if (screens->context.toast != NULL) {
+            toast_show(screens->context.toast, i18n_text(STR_SONG_FAILED),
+                       hal_clock_milliseconds());
+        }
         return NULL;
     }
     if (screens->context.settings->settings.shuffle != SHUFFLE_SONGS) {

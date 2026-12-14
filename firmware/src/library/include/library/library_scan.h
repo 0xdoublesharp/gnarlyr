@@ -50,6 +50,7 @@ typedef enum ScanResult {
     SCAN_TOO_MANY,
     SCAN_FOLDER_TOO_BIG,
     SCAN_PATH_TOO_LONG,
+    SCAN_READ_FAILED,
     SCAN_WRITE_FAILED,
     SCAN_NO_ROOM,
     SCAN_NO_CODE,

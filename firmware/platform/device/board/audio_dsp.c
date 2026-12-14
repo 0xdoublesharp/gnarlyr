@@ -1,5 +1,7 @@
 #include "audio_dsp.h"
 
+#include <stddef.h>
+
 #include "core/seam.h"
 #include "device/audio_ape_wma.h"
 #include "device/audio_dsd.h"
@@ -47,18 +49,29 @@ CORE_COLD __attribute__((noinline)) bool board_audio_dsp_load(uint32_t number)
     return board_overlay_load(&overlay);
 }
 
+static bool is_resampling_module(uint32_t number)
+{
+    const uint32_t resampling = (1u << AUDIO_DSP_NUMBER) | (1u << AUDIO_APE_WMA_NUMBER) |
+                                (1u << AUDIO_DSD_NUMBER) | (1u << AUDIO_OGG_NUMBER) |
+                                (1u << AUDIO_M4A_FRAGMENT_NUMBER);
+    return number < 32u && ((resampling >> number) & 1u) != 0u;
+}
+
 CORE_COLD bool board_audio_dsp_prepare(void)
 {
-    const uint32_t resampling = (1u << AUDIO_APE_WMA_NUMBER) | (1u << AUDIO_DSD_NUMBER) |
-                                (1u << AUDIO_OGG_NUMBER) | (1u << AUDIO_M4A_FRAGMENT_NUMBER);
     uint32_t number = board_overlay_dsp_module() & ROUTE_NUMBER;
-    bool keep = (resampling >> number) & 1u;
-    return board_audio_dsp_load(keep ? number : AUDIO_DSP_NUMBER);
+    return board_audio_dsp_load(is_resampling_module(number) ? number : AUDIO_DSP_NUMBER);
 }
 
 uint32_t board_audio_dsp_render(AudioResample *resample, uint32_t *words, uint32_t frames)
 {
-    return entry()->render(resample, words, frames);
+    uint32_t number = board_overlay_dsp_module() & ROUTE_NUMBER;
+    const AudioModuleEntry *module = entry();
+    if (!is_resampling_module(number) || module->magic != AUDIO_MODULE_MAGIC(number) ||
+        module->render == NULL) {
+        return 0;
+    }
+    return module->render(resample, words, frames);
 }
 
 CORE_COLD bool core1_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)

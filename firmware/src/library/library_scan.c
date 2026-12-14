@@ -167,7 +167,8 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
                              bool *fits)
 {
     if (!files->open_dir(files->context, state->path, &level->place)) {
-        return SCAN_NO_MUSIC_ROOT;
+        return files->dir_failed != NULL && files->dir_failed(files->context) ? SCAN_READ_FAILED
+                                                                              : SCAN_NO_MUSIC_ROOT;
     }
     uint32_t start = state->listing_used;
     uint32_t count = 0;
@@ -183,7 +184,7 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
     bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
     files->close_dir(files->context);
     if (failed) {
-        return SCAN_WRITE_FAILED;
+        return SCAN_READ_FAILED;
     }
     if (!*fits) {
         state->listing_used = start;
@@ -276,7 +277,8 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     bool has_after = (uint32_t)(header[0] | header[1] << 8) != NO_RESUME;
     batch.after = has_after ? (const char *)header + 2 : NULL;
     if (!files->open_dir(files->context, state->path, &level->place)) {
-        return SCAN_NO_MUSIC_ROOT;
+        return files->dir_failed != NULL && files->dir_failed(files->context) ? SCAN_READ_FAILED
+                                                                              : SCAN_NO_MUSIC_ROOT;
     }
     state->placing = false;
     state->listing_used = batch.start;
@@ -289,7 +291,7 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
     files->close_dir(files->context);
     if (failed) {
-        return SCAN_WRITE_FAILED;
+        return SCAN_READ_FAILED;
     }
     if (result != SCAN_OK) {
         return result;

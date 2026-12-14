@@ -6,7 +6,7 @@
   const needsExtraFont = 1;
   const rtlFlag = 2;
   const knownFlags = needsExtraFont | rtlFlag;
-  const rtlCodes = new Set(["ar", "he", "iw", "fa", "ur", "yi", "ps", "sd", "ckb"]);
+  const rtlCodes = new Set(["ar", "he", "iw", "fa", "ur", "yi"]);
 
   function hasRtlCodepoints(text) {
     for (const character of text) {

@@ -1,11 +1,16 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
+#include "core/string_builder.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
+#include "gfx/text.h"
 #include "player.h"
 #include "screens/discman_now_playing.h"
+#include "test_pack.h"
 #include "ui/marquee.h"
 
 static FixtureLibrary fixture;
@@ -225,9 +230,104 @@ static void discman_hud_scrolls_a_long_track_title(void)
     CHECK(memcmp(earlier, pixels, sizeof pixels) != 0);
 }
 
+static const uint8_t RTL_DISC_BITMAP[] = {0xFF, 0xFF, 0xFF, 0xFF};
+
+static const Glyph RTL_DISC_GLYPHS[] = {
+    {' ', 0, 0, 0, 0, 0, 2},    {'-', 0, 2, 2, 0, 5, 4},    {'0', 0, 2, 2, 0, 5, 4},
+    {'1', 0, 2, 2, 0, 5, 4},    {'2', 0, 2, 2, 0, 5, 4},    {'3', 0, 2, 2, 0, 5, 4},
+    {'4', 0, 2, 2, 0, 5, 4},    {'5', 0, 2, 2, 0, 5, 4},    {'6', 0, 2, 2, 0, 5, 4},
+    {'7', 0, 2, 2, 0, 5, 4},    {'8', 0, 2, 2, 0, 5, 4},    {'9', 0, 2, 2, 0, 5, 4},
+    {':', 0, 1, 2, 0, 5, 3},    {'m', 0, 2, 2, 0, 5, 4},    {'s', 0, 2, 2, 0, 5, 4},
+    {0x05D1, 0, 3, 2, 0, 5, 5}, {0x05DC, 0, 3, 2, 0, 5, 5}, {0x05DD, 0, 3, 2, 0, 5, 5},
+    {0x05E9, 0, 3, 2, 0, 5, 5}, {0x2026, 0, 2, 1, 0, 1, 3},
+};
+
+static const Font RTL_DISC_FONT = {
+    .glyphs = RTL_DISC_GLYPHS,
+    .bitmap = RTL_DISC_BITMAP,
+    .glyph_count = sizeof RTL_DISC_GLYPHS / sizeof RTL_DISC_GLYPHS[0],
+    .bitmap_size = sizeof RTL_DISC_BITMAP,
+    .ascent = 7,
+    .descent = 3,
+};
+
+static void hebrew_buffer_text(const char *english, char *text, size_t capacity)
+{
+    if (strstr(english, "{0}") != NULL) {
+        snprintf(text, capacity, "\xD7\xA9\xD7\x9C\xD7\x9D {0}");
+        return;
+    }
+    snprintf(text, capacity, "%s", english);
+}
+
+static void rtl_discman_buffer_label_never_overlaps_its_bars(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", hebrew_buffer_text});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    start_disc(false, false, false);
+    fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 200});
+    Theme theme = BOARD_THEME;
+    theme.fonts.small = &RTL_DISC_FONT;
+    theme.colors.text_secondary = COLOR_RGB(255, 0, 255);
+    theme.colors.accent = COLOR_RGB(0, 255, 255);
+    static Color pixels[480 * 480];
+    NowPlayingScreen screen = {.config = {.theme = &theme, .player = &player},
+                               .status = player_status(&player)};
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    discman_now_playing_draw(&screen, &canvas);
+
+    Rect body = theme_content_area(&theme);
+    int pad = theme.metrics.padding;
+    int disc_size = body.height - 2 * pad;
+    if (disc_size > 164) {
+        disc_size = 164;
+    }
+    int hud_x = body.x + pad + disc_size + pad + pad;
+    int hud_y = body.y + pad + pad;
+    int line = font_line_height(theme.fonts.small);
+    int body_h = font_line_height(theme.fonts.body);
+    int timer_h = font_line_height(theme.fonts.title);
+    int buf_y = hud_y + line + 2 + body_h + 3 + timer_h + line + 4 + line + 4;
+
+    char buf_text[32];
+    StringBuilder builder = string_builder_make(buf_text, sizeof buf_text);
+    i18n_format_counts(&builder, STR_DISC_HUD_BUFFER, 200, 0);
+    int label_w = text_width(theme.fonts.small, buf_text);
+    int bar_x = hud_x + label_w + 8;
+
+    bool label_has_text = false;
+    bool label_has_bar = false;
+    bool bar_has_accent = false;
+    bool bar_has_text = false;
+    for (int y = buf_y; y < buf_y + line; y++) {
+        for (int x = hud_x; x < hud_x + label_w; x++) {
+            Color c = canvas_pixel_at(&canvas, x, y);
+            label_has_text |= c == theme.colors.text_secondary;
+            label_has_bar |= c == theme.colors.accent;
+        }
+        for (int x = bar_x; x < bar_x + 30; x++) {
+            Color c = canvas_pixel_at(&canvas, x, y);
+            bar_has_accent |= c == theme.colors.accent;
+            bar_has_text |= c == theme.colors.text_secondary;
+        }
+    }
+    CHECK(label_has_text);
+    CHECK(!label_has_bar);
+    CHECK(bar_has_accent);
+    CHECK(!bar_has_text);
+
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(rtl_discman_buffer_label_never_overlaps_its_bars),
         TEST_CASE(disc_pregap_is_two_seconds_and_manual_skip_is_immediate),
         TEST_CASE(the_discman_rotor_stops_while_a_pregap_is_paused),
         TEST_CASE(dao_and_repeat_keep_the_standard_next_track_handoff),

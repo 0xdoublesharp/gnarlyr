@@ -454,13 +454,17 @@ static void lao_wraps_between_clusters_without_splitting_marks_or_leading_vowels
 }
 
 static const Glyph RTL_GLYPHS[] = {
-    {0x0020, 0, 0, 0, 0, 0, 2}, {0x05B0, 0, 0, 0, 0, 0, 0}, {0x05D0, 0, 2, 1, 0, 2, 4},
-    {0x05D1, 0, 2, 1, 0, 1, 4}, {0x0627, 0, 2, 1, 0, 2, 4}, {0x0633, 0, 2, 1, 0, 2, 4},
-    {0x0644, 0, 2, 1, 0, 1, 4}, {0x0645, 0, 2, 1, 0, 1, 4}, {0x064E, 0, 0, 0, 0, 0, 0},
-    {0x2026, 0, 1, 1, 0, 0, 2}, {0xFE8E, 0, 2, 1, 0, 2, 2}, {0xFEB1, 0, 2, 1, 0, 2, 4},
-    {0xFEB3, 0, 2, 1, 0, 2, 4}, {0xFEDE, 0, 2, 1, 0, 1, 3}, {0xFEE0, 0, 2, 1, 0, 1, 3},
-    {0xFEE1, 0, 2, 1, 0, 1, 4}, {0xFEE2, 0, 2, 1, 0, 1, 4}, {0xFEFB, 0, 2, 1, 0, 1, 4},
-    {0xFEFC, 0, 2, 1, 0, 1, 4},
+    {0x0020, 0, 0, 0, 0, 0, 2}, {0x0025, 0, 2, 1, 0, 0, 3}, {0x002B, 0, 2, 1, 0, 2, 3},
+    {0x002D, 0, 2, 1, 0, 2, 3}, {0x002F, 0, 1, 1, 0, 1, 2}, {0x0030, 0, 2, 1, 0, 1, 3},
+    {0x0031, 0, 2, 1, 0, 1, 3}, {0x0032, 0, 2, 1, 0, 0, 3}, {0x0033, 0, 2, 1, 0, 1, 3},
+    {0x0034, 0, 2, 1, 0, 1, 3}, {0x0035, 0, 2, 1, 0, 0, 3}, {0x003A, 0, 1, 1, 0, 1, 2},
+    {0x005B, 0, 1, 1, 0, 2, 2}, {0x005D, 0, 1, 1, 0, 0, 2}, {0x05B0, 0, 0, 0, 0, 0, 0},
+    {0x05D0, 0, 2, 1, 0, 2, 4}, {0x05D1, 0, 2, 1, 0, 1, 4}, {0x0627, 0, 2, 1, 0, 2, 4},
+    {0x0633, 0, 2, 1, 0, 2, 4}, {0x0644, 0, 2, 1, 0, 1, 4}, {0x0645, 0, 2, 1, 0, 1, 4},
+    {0x064E, 0, 0, 0, 0, 0, 0}, {0x2026, 0, 1, 1, 0, 0, 2}, {0xFE8E, 0, 2, 1, 0, 2, 2},
+    {0xFEB1, 0, 2, 1, 0, 2, 4}, {0xFEB3, 0, 2, 1, 0, 2, 4}, {0xFEDE, 0, 2, 1, 0, 1, 3},
+    {0xFEE0, 0, 2, 1, 0, 1, 3}, {0xFEE1, 0, 2, 1, 0, 1, 4}, {0xFEE2, 0, 2, 1, 0, 1, 4},
+    {0xFEFB, 0, 2, 1, 0, 1, 4}, {0xFEFC, 0, 2, 1, 0, 1, 4},
 };
 
 static const Font RTL_FONT = {
@@ -569,6 +573,59 @@ static void rtl_marquee_starts_right_aligned_scrolls_right_and_mirrors_fades(voi
     CHECK_EQUAL(INK, canvas_pixel_at(&shifted, 10, 0));
 }
 
+static void neutral_numeric_labels_stay_left_aligned_and_ltr_under_rtl_ui(void)
+{
+    static uint8_t rtl_pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(rtl_pack, (TestPackLanguage){"ar", "RTL", NULL});
+    rtl_pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(rtl_pack, size);
+    CHECK(i18n_attach(rtl_pack, size));
+    CHECK(i18n_is_rtl());
+
+    Canvas canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE, (Label){.area = {0, 0, 24, 3}, .text = "-3:45"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 0, 0));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 3, 1));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 11, 2));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 22, 0));
+
+    canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE, (Label){.area = {0, 0, 24, 3}, .text = "+12"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 0, 0));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 3, 1));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 6, 2));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 22, 0));
+
+    canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE, (Label){.area = {0, 0, 24, 3}, .text = "50%"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 0, 2));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 3, 1));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 6, 2));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 22, 2));
+
+    canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE, (Label){.area = {0, 0, 24, 3}, .text = "1 / 12"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 0, 1));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 22, 1));
+
+    canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE, (Label){.area = {0, 0, 24, 3}, .text = "[0]"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 0, 0));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 2, 1));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 5, 2));
+
+    i18n_detach();
+}
+
+static void arabic_truncation_prefers_word_boundary_even_before_two_thirds(void)
+{
+    const char *two_words =
+        "\xD8\xB3\xD9\x85 \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+    LabelFit fit = label_fit(&RTL_FONT, two_words, 20);
+    CHECK(fit.ellipsis);
+    CHECK_EQUAL(4, fit.byte_count);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -617,6 +674,8 @@ int main(void)
         TEST_CASE(rtl_paragraph_wraps_logically_then_draws_each_line_right_aligned),
         TEST_CASE(rtl_shaped_arabic_wraps_using_shaped_width),
         TEST_CASE(rtl_marquee_starts_right_aligned_scrolls_right_and_mirrors_fades),
+        TEST_CASE(neutral_numeric_labels_stay_left_aligned_and_ltr_under_rtl_ui),
+        TEST_CASE(arabic_truncation_prefers_word_boundary_even_before_two_thirds),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

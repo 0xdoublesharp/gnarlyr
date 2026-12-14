@@ -1149,9 +1149,44 @@ static void ask_every_time_after_full_once_normalizes_care_and_marks_charge(void
     CHECK_EQUAL(PLUG_MODE_CHARGE, plug_chooser_mode(&screens.usb, screens.usb.choices.marked));
 }
 
+static void rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "Arabic", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    start_in(ON_A_CABLE, pack, size);
+    use_theme(0, ORIENTATION_PORTRAIT, TEXT_SIZE_LARGE);
+    theme.colors.accent = COLOR_RGB(0, 255, 255);
+    theme.colors.scrollbar_thumb = COLOR_RGB(255, 255, 0);
+    Screen *screen = open_at(PLUG_PLACE_SWITCH);
+    PlugChooser *chooser = &screens.usb;
+    if (plug_chooser_shown_rows(chooser) < chooser->choices.count) {
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        screen->draw(screen->context, &canvas);
+        Rect area = chooser->list_area;
+        int inset = theme.metrics.scrollbar_inset;
+        int bar_w = theme.metrics.scrollbar_width;
+        bool thumb_on_left = false;
+        bool focus_in_bar = false;
+        for (int y = area.y + inset; y < area.y + chooser->heights[chooser->list.top]; y++) {
+            for (int x = area.x + inset; x < area.x + inset + bar_w; x++) {
+                Color c = canvas_pixel_at(&canvas, x, y);
+                thumb_on_left |= c == theme.colors.scrollbar_thumb;
+                focus_in_bar |= c == theme.colors.accent;
+            }
+        }
+        CHECK(thumb_on_left);
+        CHECK(!focus_in_bar);
+    }
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows),
         TEST_CASE(pausing_in_portrait_relays_out_and_note_never_collides_with_header),
         TEST_CASE(long_note_in_landscape_stays_below_the_header),
         TEST_CASE(compact_status_bar_fits_portrait_titles_in_every_built_in_language),

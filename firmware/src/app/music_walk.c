@@ -93,10 +93,17 @@ static bool open_dir(void *context, uint32_t level, const char *path)
     if (level > 0 && hal_dir_open(&state->dirs[level], NULL)) {
         return true;
     }
-    if (state->internal) {
-        return level == 0 && hal_dir_open(&state->dirs[level], DRIVE_PATH_INTERNAL_ROOT);
+    if (level > 0 && state->dirs[level].failed) {
+        state->overflowed = true;
+        return false;
     }
-    return hal_dir_open(&state->dirs[level], path);
+    bool opened = state->internal
+                      ? level == 0 && hal_dir_open(&state->dirs[level], DRIVE_PATH_INTERNAL_ROOT)
+                      : hal_dir_open(&state->dirs[level], path);
+    if (!opened && state->dirs[level].failed) {
+        state->overflowed = true;
+    }
+    return opened;
 }
 
 static bool next_entry(void *context, uint32_t level, FingerprintEntry *entry)
@@ -105,6 +112,9 @@ static bool next_entry(void *context, uint32_t level, FingerprintEntry *entry)
     hal_audio_service();
     hal_system_keep_alive();
     if (!hal_dir_next(&state->dirs[level], &state->entry)) {
+        if (state->dirs[level].failed) {
+            state->overflowed = true;
+        }
         return false;
     }
     if (!state->entry.directory) {

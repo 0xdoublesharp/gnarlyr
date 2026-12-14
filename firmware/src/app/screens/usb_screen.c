@@ -667,7 +667,8 @@ void usb_screen_row(const UsbPainter *painter, Rect row, const char *name, const
     TextStyle figures = {font, theme->colors.text, true};
     int value_width = smaller(text_style_width(figures, value), row.width);
     Rect right = {row.x + row.width - value_width, row.y, value_width, row.height};
-    Rect left = {row.x, row.y, row.width - value_width - theme->metrics.padding / 2, row.height};
+    int room = row.width - value_width - theme->metrics.padding / 2;
+    Rect left = {row.x, row.y, smaller(text_width(font, name), room), row.height};
     usb_screen_text(painter, left, (TextStyle){font, theme->colors.text_secondary, false}, name);
     usb_screen_text(painter, right, figures, value);
 }

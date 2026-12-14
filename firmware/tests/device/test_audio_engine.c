@@ -116,6 +116,7 @@ typedef struct ScriptedSource {
     uint32_t rate;
     uint32_t next_rate;
     uint8_t bits;
+    uint8_t channels;
     bool dop;
 } ScriptedSource;
 
@@ -134,7 +135,7 @@ static bool scripted_open(void *context, const char *path, uint32_t start_ms, Au
     }
     *track = (AudioTrackInfo){
         .stream = {.sample_rate = rate,
-                   .channels = 2,
+                   .channels = source_state->channels == 0 ? 2 : source_state->channels,
                    .bits_per_sample = source_state->bits == 0 ? 16 : source_state->bits,
                    .max_block = 16},
         .dop = source_state->dop && strcmp(path, "second") != 0};
@@ -156,7 +157,8 @@ static AudioFrameResult scripted_next(void *context, AudioFrame *frame)
     }
     source_state->frames_left--;
     *frame = (AudioFrame){.left = source_state->left,
-                          .right = source_state->right,
+                          .right = source_state->channels == 1 ? source_state->left
+                                                               : source_state->right,
                           .first_sample = 0,
                           .samples = 16,
                           .bits = source_state->bits == 0 ? 16 : source_state->bits};
@@ -1935,12 +1937,49 @@ static void hardware_balance_keeps_unity_and_software_fallback_scales_samples(vo
     CHECK(frame_is(1, 1, -2, 16));
 }
 
+static void reverse_stereo_and_balance_agree_between_mono_and_stereo_tracks(void)
+{
+    HeadphoneAudio favor_left = {.left = 65536, .right = 32768, .ceiling = 60};
+    for (int reversed = 0; reversed <= 1; reversed++) {
+        start_scripted_engine(0, 1);
+        for (int index = 0; index < 16; index++) {
+            scripted.left[index] = 400;
+            scripted.right[index] = 200;
+        }
+        audio_engine_set_headphones(&engine, favor_left);
+        audio_engine_set_effects(&engine, (HalAudioEffects){.reverse_stereo = (uint8_t)reversed});
+        CHECK(play_file("stereo", 0, 1));
+        pump_until_full(0);
+        if (reversed) {
+            CHECK(frame_is(0, 100, 400, 16));
+        } else {
+            CHECK(frame_is(0, 400, 100, 16));
+        }
+
+        start_scripted_engine(0, 1);
+        scripted.channels = 1;
+        for (int index = 0; index < 16; index++) {
+            scripted.left[index] = 400;
+        }
+        audio_engine_set_headphones(&engine, favor_left);
+        audio_engine_set_effects(&engine, (HalAudioEffects){.reverse_stereo = (uint8_t)reversed});
+        CHECK(play_file("mono", 0, 1));
+        pump_until_full(0);
+        if (reversed) {
+            CHECK(frame_is(0, 200, 400, 16));
+        } else {
+            CHECK(frame_is(0, 400, 200, 16));
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(dop_requires_wired_output_and_unity_processing),
         TEST_CASE(dop_ring_preserves_payload_and_switches_to_same_rate_pcm),
         TEST_CASE(hardware_balance_keeps_unity_and_software_fallback_scales_samples),
+        TEST_CASE(reverse_stereo_and_balance_agree_between_mono_and_stereo_tracks),
         TEST_CASE(a_zero_sleep_deadline_and_rearming_stay_bounded),
         TEST_CASE(arming_sleep_near_the_end_starts_the_shorter_fade_at_full_level),
         TEST_CASE(ab_repeat_keeps_exact_submillisecond_samples_and_loops_without_advancing),

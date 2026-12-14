@@ -599,14 +599,10 @@ static void draw_rows(const UpNextScreen *up_next, Canvas *canvas, Rect area)
         return;
     }
     int hidden = up_next->count - list->visible_rows;
+    Rect rows = area;
     if (hidden > 0) {
-        area.width -= theme->metrics.scrollbar_width + theme->metrics.scrollbar_inset;
-        list_view_draw_scrollbar(
-            list, canvas,
-            (Rect){area.x, area.y,
-                   area.width + theme->metrics.scrollbar_width + theme->metrics.scrollbar_inset,
-                   area.height},
-            hidden);
+        rows = list_view_row_area(list, area);
+        list_view_draw_scrollbar(list, canvas, area, hidden);
     }
     for (int position = 0; position < list->visible_rows; position++) {
         int index = list->top + position;
@@ -615,8 +611,8 @@ static void draw_rows(const UpNextScreen *up_next, Canvas *canvas, Rect area)
         }
         int row_height =
             compact_tracks(theme) && index != list->selected ? theme->metrics.row_height : height;
-        draw_track(up_next, canvas, index, (Rect){area.x, area.y, area.width, row_height});
-        area.y += row_height;
+        draw_track(up_next, canvas, index, (Rect){rows.x, rows.y, rows.width, row_height});
+        rows.y += row_height;
     }
 }
 

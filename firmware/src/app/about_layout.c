@@ -183,7 +183,7 @@ static void draw(void *context, Canvas *canvas)
     theme_background_draw(theme, canvas, THEME_ART_LIST, content);
     Rect rows = content;
     if (width < content.width - 2 * theme->metrics.padding) {
-        rows.width -= bar_width(theme);
+        rows = list_view_row_area(list, content);
         list_view_draw_scrollbar(list, canvas, content, last);
     }
     draw_rows(menu, canvas, rows, width);
