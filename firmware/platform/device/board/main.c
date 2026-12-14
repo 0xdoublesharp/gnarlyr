@@ -465,7 +465,6 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_wall_time_forget_file();
     board_core1_park();
     cru_stop_unused_clocks();
-    board_debug_after_start();
     board_stall_pause(false);
     hal_system_set_clock_mhz(boot_done_clock_mhz);
     uint32_t card_generation = sd_generation();

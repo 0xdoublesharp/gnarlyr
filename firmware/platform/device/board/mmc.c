@@ -55,6 +55,11 @@ MmcFailure mmc_last_failure(void)
     return last_failure;
 }
 
+uint32_t mmc_last_interrupts(void)
+{
+    return last_failure.interrupts;
+}
+
 static void write_register(const MmcHost *host, uint32_t offset, uint32_t value)
 {
     register_write(host->base + offset, value);

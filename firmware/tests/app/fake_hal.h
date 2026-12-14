@@ -131,6 +131,7 @@ uint32_t fake_hal_audio_last_seek_token(void);
 uint32_t fake_hal_audio_token(void);
 void fake_hal_audio_fail_track(void);
 void fake_hal_audio_refuse_plays(int count);
+void fake_hal_audio_set_play_ms(uint32_t step_ms);
 void fake_hal_audio_refuse_repeat_b(bool refuse);
 void fake_hal_audio_set_jack(HalAudioJack jack);
 void fake_hal_audio_set_dac_identity(int chip, DacIdentity identity);

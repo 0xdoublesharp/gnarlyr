@@ -36,12 +36,18 @@ enum {
     POWER_UP_MS = 20,
     CMD_GO_IDLE = 0,
     RESET_PULSE_US = 10,
-    DETECT_SETTLE_MS = 1
+    DETECT_SETTLE_MS = 1,
+    RECOVER_COOLDOWN_MS = 5000
 };
 
 static const GpioPin CARD_DETECT = {0, 11};
 static uint32_t sd_fifo_depth;
 const MmcHost SD_MMC_HOST = {SD_BASE, &sd_fifo_depth};
+
+typedef struct SdRecovery {
+    uint32_t at_ms;
+    bool cooled;
+} SdRecovery;
 
 static SdCard card;
 static bool ready;
@@ -51,6 +57,7 @@ static bool controller_on;
 static bool detect_started;
 static CardPresence presence;
 static uint32_t generation;
+static SdRecovery recovery;
 
 static void log_failure(uint8_t index)
 {
@@ -192,25 +199,69 @@ CORE_SEAM CORE_COLD void sd_quiesce(void)
     ready = false;
 }
 
-bool sd_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+static bool bounds_ok(uint32_t lba, uint32_t count)
 {
-    (void)context;
-    if (!sd_present() || presence.ejected || !ready || count == 0 || lba >= card.sector_count ||
-        count > card.sector_count - lba) {
+    return count != 0 && lba < card.sector_count && count <= card.sector_count - lba;
+}
+
+static bool read_blocks(uint32_t lba, uint32_t count, void *buffer)
+{
+    if (!sd_present() || presence.ejected || !ready || !bounds_ok(lba, count)) {
         return false;
     }
     return mmc_read_blocks(&SD_MMC_HOST, sd_card_address(&card, lba), count,
                            sd_card_rca_argument(&card), buffer);
 }
 
-static bool read_with_retry(void *context, uint32_t lba, uint32_t count, void *buffer)
+bool sd_read(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
-    return sd_read(context, lba, count, buffer) ||
-           (sd_present() && ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_TRANSFER) &&
-            sd_read(context, lba, count, buffer));
+    (void)context;
+    return read_blocks(lba, count, buffer);
 }
 
-static bool start_card(void)
+CORE_COLD static bool start_card(bool allow_high_speed);
+
+CORE_COLD static bool recover_read(uint32_t lba, uint32_t count, void *buffer)
+{
+    if (recovery.cooled &&
+        !deadline_elapsed(hal_clock_milliseconds(), recovery.at_ms, RECOVER_COOLDOWN_MS)) {
+        return false;
+    }
+    ready = start_card(false);
+    if (ready && read_blocks(lba, count, buffer)) {
+        recovery.cooled = false;
+        return true;
+    }
+    ready = false;
+    recovery = (SdRecovery){.at_ms = hal_clock_milliseconds(), .cooled = true};
+    return false;
+}
+
+CORE_COLD __attribute__((noinline)) static bool retry_read(uint32_t lba, uint32_t count,
+                                                           void *buffer)
+{
+    if (!sd_present() || presence.ejected || !bounds_ok(lba, count)) {
+        return false;
+    }
+    if (ready) {
+        bool clocked = mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_TRANSFER);
+        if (clocked && read_blocks(lba, count, buffer)) {
+            return true;
+        }
+        if (!sd_present() || (clocked && (mmc_last_interrupts() & MMC_INT_DATA_CRC) != 0)) {
+            return false;
+        }
+    }
+    return recover_read(lba, count, buffer);
+}
+
+static bool read_with_retry(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    (void)context;
+    return read_blocks(lba, count, buffer) || retry_read(lba, count, buffer);
+}
+
+CORE_COLD static bool start_card(bool allow_high_speed)
 {
     start_card_detect();
     start_log.detected = host_card_present(NULL);
@@ -224,7 +275,7 @@ static bool start_card(void)
     uint32_t started_ms = hal_clock_milliseconds();
     start_log.attempts++;
     start_log.ready = sd_card_init(&card, &HOST);
-    if (start_log.ready && card.high_speed &&
+    if (start_log.ready && allow_high_speed && card.high_speed &&
         !mmc_clock_accept(&SD_MMC_HOST, MMC_SD_HIGH_SPEED_MHZ)) {
         host_stop(NULL);
         start_log.ready = false;
@@ -241,7 +292,10 @@ CORE_COLD bool sd_start(BlockDevice *device)
         return false;
     }
     if (!ready && card_start_due(&attempts, hal_clock_milliseconds())) {
-        ready = start_card();
+        ready = start_card(true);
+        if (ready) {
+            recovery.cooled = false;
+        }
     }
     return ready;
 }
@@ -317,6 +371,7 @@ bool sd_present(void)
     if (present != before) {
         generation++;
         ready = false;
+        recovery.cooled = false;
         attempts = (CardStart){0};
         if (!present) {
             presence.ejected = false;
@@ -345,6 +400,7 @@ uint32_t sd_generation(void)
 CORE_COLD void sd_forget(void)
 {
     ready = false;
+    recovery.cooled = false;
     attempts = (CardStart){0};
 }
 

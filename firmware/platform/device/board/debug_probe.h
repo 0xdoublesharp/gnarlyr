@@ -48,7 +48,7 @@ void board_debug_power_tick(uint32_t now_ms);
 void board_debug_power_poll(void);
 const PowerHistory *board_debug_power_history(void);
 void board_debug_boot(void);
-void board_debug_after_start(void);
+void board_debug_note_restarted(void);
 uint32_t board_debug_interrupted_line(void);
 void board_debug_read_grf(uint32_t *words);
 const uint32_t *board_debug_grf_start(void);
@@ -121,7 +121,7 @@ static inline void board_debug_boot(void)
 {
 }
 
-static inline void board_debug_after_start(void)
+static inline void board_debug_note_restarted(void)
 {
 }
 

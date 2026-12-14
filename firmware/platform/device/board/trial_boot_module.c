@@ -8,6 +8,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "debug_probe.h"
 #include "device/battery_gauge.h"
 #include "device/slot_copy.h"
 #include "favorite_playlist.h"
@@ -250,17 +251,42 @@ void trial_boot_module_session_end(UsbShared *shared, uint32_t *buffer, const ui
     }
 }
 
-static void rename_stock_label(void)
+static void rename_stock_label(FatVolume *volume)
 {
-    FatVolume *volume = internal_volume_mount();
     if (volume != NULL && !usb_session_shared()->reconnect.in_session) {
         fat_fix_label(volume, FIRMWARE_VOLUME_LABEL, FIRMWARE_STOCK_VOLUME_LABEL);
     }
 }
 
+#ifdef ECHO_DEBUG_LOOP
+static void check_debug_restart(FatVolume *volume)
+{
+    static const char RESTART_DONE[] = DEBUG_RESTART_DONE;
+    FatFile file;
+    char text[sizeof RESTART_DONE - 1];
+    if (volume == NULL || usb_session_shared()->reconnect.in_session ||
+        !fat_open(volume, DEBUG_RESTART_PATH, &file) || file.size < sizeof text ||
+        !fat_read(volume, &file, 0, text, sizeof text)) {
+        return;
+    }
+    for (size_t index = 0; index < sizeof text; index++) {
+        if (text[index] != RESTART_DONE[index]) {
+            return;
+        }
+        text[index] = 0;
+    }
+    fat_write(volume, &file, 0, text, sizeof text);
+    board_debug_note_restarted();
+}
+#endif
+
 static void start_with_headphones(HeadphoneStore *store)
 {
-    rename_stock_label();
+    FatVolume *volume = internal_volume_mount();
+    rename_stock_label(volume);
+#ifdef ECHO_DEBUG_LOOP
+    check_debug_restart(volume);
+#endif
     headphone_store_load(store);
 }
 

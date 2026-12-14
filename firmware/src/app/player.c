@@ -11,6 +11,7 @@
 #include "hal/bluetooth.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
+#include "hal/system.h"
 #include "library/library_gain.h"
 #include "playback/mix_identity.h"
 #include "playback/resume_state.h"
@@ -160,14 +161,24 @@ static uint32_t resume_point(const Player *player, uint16_t track, uint32_t star
     return start_ms == 0 && player->spoken ? saved_place(player, track, LIBRARY_NONE) : start_ms;
 }
 
-static bool start_track(Player *player, uint32_t start_ms, bool from_bookmark)
+typedef enum StartOutcome {
+    START_PLAYING,
+    START_SKIP,
+    START_STOP
+} StartOutcome;
+
+static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookmark)
 {
     TrackAudio audio;
     uint16_t track = 0;
     player->rewind_pause = RESUME_REWIND_NONE;
-    if (!current_track(player, &track) || !track_audio(player, track, &audio)) {
+    if (!current_track(player, &track)) {
         become_idle(player);
-        return false;
+        return START_STOP;
+    }
+    if (!track_audio(player, track, &audio)) {
+        become_idle(player);
+        return library_hidden(player->library, track) ? START_SKIP : START_STOP;
     }
     player->spoken = player->disc.minutes == 0 && spoken_kind_of(audio.path) != SPOKEN_NONE;
     start_ms = from_bookmark ? resume_point(player, track, start_ms) : start_ms;
@@ -188,10 +199,15 @@ static bool start_track(Player *player, uint32_t start_ms, bool from_bookmark)
         player->refused_track = track;
         player->refusal_count++;
         become_idle(player);
-        return false;
+        return START_SKIP;
     }
     player->state = player->hold_pause ? PLAYER_PAUSED : PLAYER_PLAYING;
-    return true;
+    return START_PLAYING;
+}
+
+static bool start_track(Player *player, uint32_t start_ms, bool from_bookmark)
+{
+    return try_track(player, start_ms, from_bookmark) == START_PLAYING;
 }
 
 static bool start_current(Player *player, uint32_t start_ms)
@@ -245,12 +261,19 @@ static void restart_track(Player *player)
     }
 }
 
+__attribute__((noinline)) static bool keep_skipping(StartOutcome outcome, uint32_t started_ms)
+{
+    return outcome == START_SKIP &&
+           !deadline_elapsed(hal_clock_milliseconds(), started_ms, PLAYER_START_BUDGET_MS);
+}
+
 bool player_start_playable(Player *player, uint32_t start_ms, int direction, bool wrap)
 {
-    if (start_current(player, start_ms)) {
-        return true;
-    }
-    for (uint16_t tries = 1; tries < player->queue.count; tries++) {
+    uint32_t started_ms = hal_clock_milliseconds();
+    StartOutcome outcome = try_track(player, start_ms, true);
+    for (uint16_t tries = 1; tries < player->queue.count && keep_skipping(outcome, started_ms);
+         tries++) {
+        hal_system_keep_alive();
         PlayQueueCursor target;
         if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
                                  &target) ||
@@ -258,24 +281,27 @@ bool player_start_playable(Player *player, uint32_t start_ms, int direction, boo
             break;
         }
         play_queue_move_to(&player->queue, target);
-        if (start_current(player, 0)) {
-            return true;
-        }
+        outcome = try_track(player, 0, true);
     }
-    become_idle(player);
-    return false;
+    if (outcome != START_PLAYING) {
+        become_idle(player);
+    }
+    return outcome == START_PLAYING;
 }
 
 bool player_start_up_next(Player *player)
 {
+    uint32_t started_ms = hal_clock_milliseconds();
     uint16_t track = 0;
-    bool started = false;
-    while (!started && up_next_first(&player->up_next, &track)) {
+    StartOutcome outcome = START_SKIP;
+    while (keep_skipping(outcome, started_ms) && up_next_first(&player->up_next, &track)) {
+        hal_system_keep_alive();
         up_next_drop(&player->up_next, 1);
         player->from_up_next = true;
         player->track = track;
-        started = start_current(player, 0);
+        outcome = try_track(player, 0, true);
     }
+    bool started = outcome == START_PLAYING;
     if (!started) {
         player->from_up_next = false;
     }

@@ -1918,10 +1918,60 @@ static void a_repeated_song_starts_at_the_selected_playlist_row(void)
     fixture.library.extra = NULL;
 }
 
+static void an_unreadable_library_stops_playback_without_walking_the_queue(void)
+{
+    Player *started = fresh_player();
+    CHECK(player_play_list(started, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    int plays_before = fake_hal_audio_play_count();
+    fixture.memory.reads = 0;
+    fixture.memory.failing = true;
+    fake_hal_audio_fail_track();
+    player_update(started, 100);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(plays_before, fake_hal_audio_play_count());
+    CHECK_EQUAL(1u, started->queue.cursor.position);
+    CHECK(fixture.memory.reads <= 2);
+}
+
+static void an_unreadable_library_stops_up_next_without_draining_remaining_tracks(void)
+{
+    Player *started = playing(0);
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, SHOOT_TO_THRILL));
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, HELP));
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, ARMY_OF_ME));
+    int plays_before = fake_hal_audio_play_count();
+    fixture.memory.failing = true;
+    player_skip(started, 1);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(plays_before, fake_hal_audio_play_count());
+    CHECK_EQUAL(2, started->up_next.count);
+}
+
+static void hidden_tracks_still_skip_while_refused_tracks_stop_at_the_start_budget(void)
+{
+    Player *started = fresh_player();
+    LibraryHidden hidden = {.count = 1, .tracks = {HELLS_BELLS}};
+    fixture.library.hidden = &hidden;
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
+    fixture.library.hidden = NULL;
+
+    started = fresh_player();
+    fake_hal_audio_refuse_plays(100);
+    fake_hal_audio_set_play_ms(1200);
+    CHECK(!player_play_list(started, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(3, fake_hal_audio_play_count());
+    CHECK_EQUAL(2, fake_hal_keep_alive_count());
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_repeated_song_starts_at_the_selected_playlist_row),
+        TEST_CASE(an_unreadable_library_stops_playback_without_walking_the_queue),
+        TEST_CASE(an_unreadable_library_stops_up_next_without_draining_remaining_tracks),
+        TEST_CASE(hidden_tracks_still_skip_while_refused_tracks_stop_at_the_start_budget),
         TEST_CASE(ab_marks_suppress_the_next_track_and_clear_on_skip),
         TEST_CASE(a_pause_with_only_the_a_mark_still_releases_the_audio),
         TEST_CASE(a_paused_ab_loop_keeps_the_audio),
