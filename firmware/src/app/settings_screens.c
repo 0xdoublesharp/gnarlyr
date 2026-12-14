@@ -872,6 +872,20 @@ static void choose_everscroll(void *context, int index)
     }
 }
 
+static int current_reverse_stereo(const void *context)
+{
+    return settings_of(context)->reverse_stereo;
+}
+
+static void choose_reverse_stereo(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next;
+    settings_action_candidate(settings, &next);
+    next.reverse_stereo = index != 0;
+    settings_action_publish(settings, &next);
+}
+
 static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [CHOICE_SHUFFLE] = {.title = STR_SHUFFLE,
                         .option_count = SHUFFLE_MODE_COUNT,
@@ -1030,6 +1044,11 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                       .option_count =
                                           sizeof INTENSITY_OPTIONS / sizeof INTENSITY_OPTIONS[0],
                                       .options = INTENSITY_OPTIONS},
+    [SETTINGS_REVERSE_STEREO_CHOICE] = {.title = STR_REVERSE_STEREO,
+                                        .option_count = 2,
+                                        .options = OFF_ON_OPTIONS,
+                                        .current = current_reverse_stereo,
+                                        .choose = choose_reverse_stereo},
     [CHOICE_STATUS_VOLUME] = {.title = STR_STATUS_VOLUME,
                               .field = SETTING_BIT(status_items, SETTINGS_STATUS_VOLUME),
                               .option_count = 2,
@@ -1382,6 +1401,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     CHOICE_CROSSFEED,
     [SETTINGS_FINE_VOLUME_ITEM] = SETTINGS_FINE_VOLUME_CHOICE,
     [SETTINGS_STEREO_WIDTH_ITEM] = SETTINGS_STEREO_WIDTH_CHOICE,
+    [SETTINGS_REVERSE_STEREO_ITEM] = SETTINGS_REVERSE_STEREO_CHOICE,
     [SETTINGS_PLAYBACK_FIRST] = CHOICE_SHUFFLE,
     CHOICE_REPEAT,
     CHOICE_SLEEP_TIMER,

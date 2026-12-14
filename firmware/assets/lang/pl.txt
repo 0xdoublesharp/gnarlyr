@@ -1136,3 +1136,5 @@ STR_SIDE_CCW = Vol- + lewo
 STR_SIDE_KEY = Vol-
 STR_CENTER_LOCKED_HINT = Trzymaj Śr.+Power
 STR_WHEEL_BACK_HINT = Podpowiedź Wstecz
+STR_REVERSE_STEREO = Odwróć stereo
+STR_SHUFFLE_ALL_SONGS = Losuj utwory

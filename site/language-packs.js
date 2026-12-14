@@ -4,6 +4,26 @@
   const decoder = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
   const headerBytes = 56;
   const needsExtraFont = 1;
+  const rtlFlag = 2;
+  const knownFlags = needsExtraFont | rtlFlag;
+  const rtlCodes = new Set(["ar", "he", "iw", "fa", "ur", "yi", "ps", "sd", "ckb"]);
+
+  function hasRtlCodepoints(text) {
+    for (const character of text) {
+      const point = character.codePointAt(0);
+      if ((point >= 0x05D0 && point <= 0x05EA) || (point >= 0x05F0 && point <= 0x05F4) ||
+          (point >= 0x0620 && point <= 0x064A) || (point >= 0x066E && point <= 0x06D5) ||
+          (point >= 0x06FA && point <= 0x089F) || (point >= 0xFB1D && point <= 0xFDFF) ||
+          (point >= 0xFE70 && point <= 0xFEFC)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isRtlLanguage(code, name) {
+    return rtlCodes.has(code.split("-")[0].toLowerCase()) || hasRtlCodepoints(name);
+  }
 
   function fail(message) {
     throw new Error(message);
@@ -162,8 +182,9 @@
     view.setUint32(12, info.catalogue_hash, true);
     bytes.set(encode(code, "Language code"), 20);
     bytes.set(encode(name, "Language name"), 20 + info.code_bytes);
+    const rtl = isRtlLanguage(code, name);
     view.setUint16(headerBytes, blocks.length, true);
-    view.setUint16(headerBytes + 2, needsExtra ? needsExtraFont : 0, true);
+    view.setUint16(headerBytes + 2, (needsExtra ? needsExtraFont : 0) | (rtl ? rtlFlag : 0), true);
     let cursor = start;
     blocks.forEach((block, index) => {
       const row = headerBytes + indexBytes + index * rowBytes;
@@ -218,7 +239,7 @@
     if (size !== bytes.length || size > info.file_limit || bytes.length < start) {
       fail("This language pack has an invalid size or is incomplete.");
     }
-    if (flags > needsExtraFont) fail("This language pack has unsupported flags. Build it again with the current template.");
+    if ((flags & ~knownFlags) !== 0) fail("This language pack has unsupported flags. Build it again with the current template.");
     if (view.getUint32(16, true) !== checksum(bytes, start)) fail("This language pack's checksum does not match. Copy or build it again.");
     if (count !== info.entries.length || view.getUint32(12, true) !== info.catalogue_hash || segments !== info.segments.length) {
       fail("This pack belongs to a different firmware template. Rebuild it with the current template.");
@@ -251,12 +272,13 @@
     const memory = memoryNeed(start + sizes[0], sizes.slice(1), info);
     if (memory > info.pack_limit) fail(`This pack needs ${memory.toLocaleString()} bytes of player memory; the player has ${info.pack_limit.toLocaleString()}.`);
     if (texts[info.name_id] !== name) fail("The pack's native name does not match its language-name text.");
-    const needsExtra = flags === needsExtraFont;
+    const needsExtra = (flags & needsExtraFont) !== 0;
+    const rtl = (flags & rtlFlag) !== 0;
     if (checkTexts(texts, info) !== needsExtra) {
       fail("This language pack's extra-font flag does not match its characters.");
     }
     return {code, name, version: info.version, count, size, memory, catalogue_hash: info.catalogue_hash,
-      segments: rows, needs_extra_font: needsExtra, texts};
+      segments: rows, needs_extra_font: needsExtra, rtl, texts};
   }
 
   function templateText(value) {
@@ -319,7 +341,7 @@
   }
 
   function packSummary(pack) {
-    return `${pack.name} · ${pack.code} · ${pack.size.toLocaleString()} file bytes${pack.memory ? ` · ${pack.memory.toLocaleString()} bytes of player memory` : ""}`;
+    return `${pack.name} · ${pack.code}${pack.rtl ? " · RTL" : ""} · ${pack.size.toLocaleString()} file bytes${pack.memory ? ` · ${pack.memory.toLocaleString()} bytes of player memory` : ""}`;
   }
 
   function invalidate() {

@@ -180,7 +180,11 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
                 align4(state->listing_used) + (count + 1) * ENTRY_OVERHEAD <= state->playlist_floor;
         count++;
     }
+    bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
     files->close_dir(files->context);
+    if (failed) {
+        return SCAN_WRITE_FAILED;
+    }
     if (!*fits) {
         state->listing_used = start;
         return SCAN_OK;
@@ -282,7 +286,11 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
             result = add_to_batch(state, &batch);
         }
     }
+    bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
     files->close_dir(files->context);
+    if (failed) {
+        return SCAN_WRITE_FAILED;
+    }
     if (result != SCAN_OK) {
         return result;
     }

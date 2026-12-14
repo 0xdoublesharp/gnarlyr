@@ -15,7 +15,9 @@ NAME_BYTES = 28
 HEADER = struct.Struct(f"<4sHHIII{CODE_BYTES}s{NAME_BYTES}s")
 SEGMENT_INDEX = struct.Struct("<HH")
 NEEDS_EXTRA_FONT = 1
-KNOWN_FLAGS = NEEDS_EXTRA_FONT
+RTL_FLAG = 2
+KNOWN_FLAGS = NEEDS_EXTRA_FONT | RTL_FLAG
+RTL_CODES = frozenset({"ar", "he", "iw", "fa", "ur", "yi", "ps", "sd", "ckb"})
 SEGMENT = struct.Struct("<HHIII")
 CHECKSUM_OFFSET = 16
 CHECKSUM_END = CHECKSUM_OFFSET + 4
@@ -378,12 +380,29 @@ def memory_need(resident_end, module_sizes):
     return aligned(resident_end) + max(module_sizes, default=0)
 
 
-def build_pack(code, catalogue, translations, segments=None, needs_extra=False):
+def has_rtl_codepoints(text):
+    for character in text:
+        point = ord(character)
+        if (0x05D0 <= point <= 0x05EA or 0x05F0 <= point <= 0x05F4 or 0x0620 <= point <= 0x064A
+                or 0x066E <= point <= 0x06D5 or 0x06FA <= point <= 0x089F
+                or 0xFB1D <= point <= 0xFDFF or 0xFE70 <= point <= 0xFEFC):
+            return True
+    return False
+
+
+def is_rtl_language(code, name=""):
+    primary = code.split("-", 1)[0].lower()
+    return primary in RTL_CODES or has_rtl_codepoints(name)
+
+
+def build_pack(code, catalogue, translations, segments=None, needs_extra=False, rtl=None):
     segments = segments if segments is not None else resident_segments(catalogue)
     texts = pack_texts(code, catalogue, translations)
     blocks = [text_block([texts[name] for name in names]) for _, names in segments]
     offset = index_size(len(segments))
-    table = bytearray(SEGMENT_INDEX.pack(len(segments), NEEDS_EXTRA_FONT if needs_extra else 0))
+    is_rtl = is_rtl_language(code, texts[NAME_ID]) if rtl is None else bool(rtl)
+    flags = (NEEDS_EXTRA_FONT if needs_extra else 0) | (RTL_FLAG if is_rtl else 0)
+    table = bytearray(SEGMENT_INDEX.pack(len(segments), flags))
     for (module, names), block in zip(segments, blocks):
         table += SEGMENT.pack(module, len(names), offset, len(block), fnv(block))
         offset += len(block)
@@ -460,7 +479,7 @@ def pack_info(pack):
     flags = SEGMENT_INDEX.unpack_from(pack, HEADER.size)[1]
     return {"code": language, "name": native_name, "version": version, "count": count,
             "size": size, "memory": memory, "catalogue_hash": catalogue, "segments": segments,
-            "needs_extra_font": bool(flags & NEEDS_EXTRA_FONT)}
+            "needs_extra_font": bool(flags & NEEDS_EXTRA_FONT), "rtl": bool(flags & RTL_FLAG)}
 
 
 def read_language_descriptor(data):

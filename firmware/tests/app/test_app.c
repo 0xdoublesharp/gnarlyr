@@ -1811,7 +1811,7 @@ static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
 
 static void fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now(void)
 {
-    CHECK(saved_after_raising_the_volume(0, 2).fine_volume);
+    CHECK(saved_after_raising_the_volume(0, 3).fine_volume);
     CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_GENRE_ROWS_UP)
               .genre_view_artists);
     CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_SCAN_ROWS_UP).manual_scan);

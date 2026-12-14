@@ -625,7 +625,8 @@ class FullPackValidationTest(unittest.TestCase):
             self.assertEqual({"code": code, "name": translations.get("STR_LANGUAGE_NAME", "English"),
                               "version": 1, "count": len(CATALOGUE), "size": len(pack),
                               "memory": lang_pack.aligned(len(pack)), "segments": [segment],
-                              "needs_extra_font": False, "catalogue_hash": lang_pack.layout_hash(
+                              "needs_extra_font": False, "rtl": False,
+                              "catalogue_hash": lang_pack.layout_hash(
                                   lang_pack.resident_segments(CATALOGUE)),
                               "texts": {name: translations.get(name, english)
                                         for name, english in CATALOGUE}}, self.validate(pack))
@@ -659,13 +660,29 @@ class FullPackValidationTest(unittest.TestCase):
             changed = bytearray(pack)
             lang_pack.SEGMENT.pack_into(changed, row, *values, checksum)
             cases.append(changed)
-        for flags in (lang_pack.NEEDS_EXTRA_FONT, 2):
+        for flags in (lang_pack.NEEDS_EXTRA_FONT, 4):
             flagged = bytearray(pack)
             struct.pack_into("<H", flagged, lang_pack.HEADER.size + 2, flags)
             cases.append(flagged)
         for changed in cases:
             with self.assertRaises(lang_pack.PackError):
                 lang_pack.validate_pack(rechecked(changed), CATALOGUE, DRAWABLE, SEGMENTED)
+
+    def test_rtl_languages_set_rtl_flag_and_pass_validation(self):
+        extra = set(DRAWABLE) | {ord(ch) for ch in "العربيةעבריתمرحباשלום"}
+        for code, name, hello in (("ar", "العربية", "مرحبا"), ("he", "עברית", "שלום")):
+            pack = lang_pack.build_pack(
+                code,
+                CATALOGUE,
+                {"STR_LANGUAGE_NAME": name, "STR_HELLO": hello},
+                needs_extra=True,
+            )
+            flags = struct.unpack_from("<H", pack, lang_pack.HEADER.size + 2)[0]
+            self.assertEqual(flags, lang_pack.NEEDS_EXTRA_FONT | lang_pack.RTL_FLAG)
+            info = lang_pack.validate_pack(pack, CATALOGUE, DRAWABLE, coverage=extra)
+            self.assertTrue(info["rtl"])
+            self.assertTrue(info["needs_extra_font"])
+            self.assertEqual(lang_pack.pack_info(pack)["rtl"], True)
 
     def test_count_and_catalogue_hash_must_match_the_target_catalogue(self):
         pack = lang_pack.build_pack("en", CATALOGUE, {})

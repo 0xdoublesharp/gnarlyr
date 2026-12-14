@@ -1425,9 +1425,77 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
     }
 }
 
+typedef struct SectorFault {
+    BlockDevice inner;
+    uint32_t bad_lba;
+} SectorFault;
+
+static bool sector_fault_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    SectorFault *fault = context;
+    if (lba <= fault->bad_lba && fault->bad_lba - lba < count) {
+        return false;
+    }
+    return fault->inner.read(fault->inner.context, lba, count, buffer);
+}
+
+static void directory_read_errors_latch_failed_on_fat_and_exfat_cursors(void)
+{
+    static const char *const CARDS[] = {"fat32_mbr", "exfat_mbr"};
+    for (size_t kind = 0; kind < sizeof CARDS / sizeof CARDS[0]; kind++) {
+        Card *card = mounted(CARDS[kind]);
+        FatDirCursor cursor;
+        FatDirEntry entry;
+        CHECK(fat_open_directory(&card->volume, "/Many", &cursor));
+        uint32_t expected = 0;
+        while (fat_next_entry(&card->volume, &cursor, &entry)) {
+            expected++;
+        }
+        CHECK_EQUAL(240u, expected);
+        CHECK(!cursor.failed);
+
+        CHECK(fat_open_directory(&card->volume, "/Many", &cursor));
+        uint32_t second_cluster = 0;
+        CHECK(fat_file_sector(&card->volume, &cursor.directory, 1u << card->volume.cluster_shift,
+                              &second_cluster));
+        SectorFault fault = {.inner = sparse_card_device(&card->sparse), .bad_lba = second_cluster};
+        card->volume.device = (BlockDevice){sector_fault_read, &fault, NULL};
+        card->volume.cache_count = 0;
+        card->volume.fat_sector_valid = false;
+        uint32_t seen = 0;
+        while (fat_next_entry(&card->volume, &cursor, &entry)) {
+            seen++;
+        }
+        CHECK(seen > 0 && seen < expected);
+        CHECK(cursor.failed);
+        card->volume.device = sparse_card_device(&card->sparse);
+        CHECK(!fat_next_entry(&card->volume, &cursor, &entry));
+        CHECK(cursor.failed);
+
+        if (card->volume.type == FAT_TYPE_32) {
+            CHECK(fat_open_directory(&card->volume, "/Many", &cursor));
+            uint32_t fat_lba =
+                card->volume.fat_start + (cursor.directory.first_cluster * 4u) / FAT_SECTOR_SIZE;
+            fault.bad_lba = fat_lba;
+            card->volume.device = (BlockDevice){sector_fault_read, &fault, NULL};
+            card->volume.cache_count = 0;
+            card->volume.fat_sector_valid = false;
+            seen = 0;
+            while (fat_next_entry(&card->volume, &cursor, &entry)) {
+                seen++;
+            }
+            CHECK(seen > 0 && seen < expected);
+            CHECK(cursor.failed);
+            card->volume.device = sparse_card_device(&card->sparse);
+        }
+        sparse_card_free(&card->sparse);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(directory_read_errors_latch_failed_on_fat_and_exfat_cursors),
         TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
         TEST_CASE(a_filesystem_cannot_extend_past_its_mbr_partition),

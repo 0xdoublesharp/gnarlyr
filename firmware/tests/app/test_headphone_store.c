@@ -282,14 +282,17 @@ static void the_active_profile_crossfeed_overrides_the_default(void)
     Settings chosen = settings.settings;
     chosen.crossfeed = 2;
     chosen.stereo_width = 3;
+    chosen.reverse_stereo = true;
     CHECK_EQUAL(2, listening_effects_choose(&chosen, &store.profiles, false).crossfeed);
     CHECK_EQUAL(3, listening_effects_choose(&chosen, &store.profiles, false).stereo_width);
+    CHECK_EQUAL(1, listening_effects_choose(&chosen, &store.profiles, false).reverse_stereo);
     HeadphoneProfiles candidate = named_profiles();
     candidate.current = 1;
     candidate.slots[1].crossfeed = 0;
     candidate.slots[0].crossfeed = 3;
     CHECK(headphone_store_commit(&store, &candidate, &player, &settings));
     CHECK_EQUAL(3, listening_effects_choose(&chosen, &store.profiles, true).stereo_width);
+    CHECK_EQUAL(1, listening_effects_choose(&chosen, &store.profiles, true).reverse_stereo);
     CHECK_EQUAL(0, listening_effects_choose(&chosen, &store.profiles, true).crossfeed);
     candidate.current = 0;
     CHECK(headphone_store_commit(&store, &candidate, &player, &settings));

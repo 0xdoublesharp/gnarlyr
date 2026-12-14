@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/deadline.h"
+#include "core/i18n.h"
 #include "core/seam.h"
 #include "gfx/text.h"
 #include "ui/label.h"
@@ -351,9 +352,11 @@ static Row draw_icon(const ListView *view, Canvas *canvas, Row row)
     if (model->icon == NULL) {
         return row;
     }
+    bool rtl = i18n_is_rtl();
     int size = min_of(ICON_BOX, min_of(row.text.width, row.text.height));
-    int gap = icon_gap(row.text.x - row.area.x);
-    Rect box = {row.text.x, row.text.y + (row.text.height - size) / 2, size, size};
+    int gap = icon_gap(row_padding(view));
+    Rect box = {rtl ? row.text.x + row.text.width - size : row.text.x,
+                row.text.y + (row.text.height - size) / 2, size, size};
     Color main =
         row.selected ? view->theme->colors.selection_text : view->theme->colors.text_secondary;
     Color accent =
@@ -369,7 +372,9 @@ static Row draw_icon(const ListView *view, Canvas *canvas, Row row)
         icon_draw(&clipped, icon, box, (IconInk){main, accent});
     }
     int taken = min_of(max_of(0, row.text.width), max_of(0, size + gap));
-    row.text.x += taken;
+    if (!rtl) {
+        row.text.x += taken;
+    }
     row.text.width -= taken;
     return row;
 }
@@ -381,12 +386,18 @@ static Row draw_chevron(const ListView *view, Canvas *canvas, Row row)
         !model->opens(model->context, row.index)) {
         return row;
     }
+    bool rtl = i18n_is_rtl();
     int width = list_view_chevron_width(view->theme);
-    Rect box = {row.text.x + row.text.width - width, row.text.y, width, row.text.height};
+    Rect box = {rtl ? row.text.x : row.text.x + row.text.width - width, row.text.y, width,
+                row.text.height};
     Color color = row.selected && view->theme->draw_art == NULL ? view->theme->colors.accent
                                                                 : view->theme->colors.chevron;
     icon_draw(canvas, ICON_CHEVRON, box, (IconInk){color, color});
-    row.text.width -= width + view->theme->metrics.detail_gap;
+    int taken = width + view->theme->metrics.detail_gap;
+    if (rtl) {
+        row.text.x += taken;
+    }
+    row.text.width -= taken;
     if (model->icon != NULL) {
         row.text.width = max_of(0, row.text.width);
     }
@@ -400,6 +411,7 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
     if (detail == NULL) {
         return row;
     }
+    bool rtl = i18n_is_rtl();
     TextStyle style = {.font = view->theme->fonts.body,
                        .color = view->theme->colors.text_secondary};
     if (row.role == LIST_ROW_NEEDS) {
@@ -426,9 +438,14 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
     if (model->icon != NULL) {
         width = min_of(width, max_of(0, row.text.width - view->theme->metrics.detail_gap));
     }
-    Rect area = {row.text.x + row.text.width - width, row.text.y, width, row.text.height};
+    Rect area = {rtl ? row.text.x : row.text.x + row.text.width - width, row.text.y, width,
+                 row.text.height};
     label_draw(canvas, style, (Label){.area = area, .text = detail});
-    row.text.width -= width + view->theme->metrics.detail_gap;
+    int taken = width + view->theme->metrics.detail_gap;
+    if (rtl) {
+        row.text.x += taken;
+    }
+    row.text.width -= taken;
     return row;
 }
 
@@ -515,17 +532,18 @@ static void draw_row(const ListView *view, Canvas *canvas, Row row, uint32_t now
     const ThemeColors *colors = &view->theme->colors;
     if (row.selected) {
         canvas_fill_rect(canvas, row.area, theme_selection_fill(view->theme));
-        canvas_fill_rect(canvas, (Rect){row.area.x, row.area.y, FOCUS_BAR, row.area.height},
+        int bar_x = i18n_is_rtl() ? row.area.x + row.area.width - FOCUS_BAR : row.area.x;
+        canvas_fill_rect(canvas, (Rect){bar_x, row.area.y, FOCUS_BAR, row.area.height},
                          row_danger(row.role) ? colors->danger : colors->accent);
     }
     if (row.role == LIST_ROW_DANGER_DIVIDED) {
         canvas_fill_rect(canvas, (Rect){row.area.x, row.area.y, row.area.width, 1},
                          colors->divider);
     }
-    int lines = view->lines == LIST_LINES_ONE
-                    ? LIST_LINES_ONE
-                    : lines_needed(view, row.index,
-                                   row.text.width - icon_room(view, row.text.x - row.area.x));
+    int lines =
+        view->lines == LIST_LINES_ONE
+            ? LIST_LINES_ONE
+            : lines_needed(view, row.index, row.text.width - icon_room(view, row_padding(view)));
     if (lines == LIST_LINES_WRAPPED && view->lines != LIST_LINES_WRAPPED) {
         lines = LIST_LINES_ONE;
     }
@@ -550,8 +568,9 @@ void list_view_draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, i
     const Theme *theme = view->theme;
     int count = item_count(view);
     int inset = theme->metrics.scrollbar_inset;
-    Rect track = {area.x + area.width - inset - theme->metrics.scrollbar_width, area.y + inset,
-                  theme->metrics.scrollbar_width, area.height - 2 * inset};
+    int track_x = i18n_is_rtl() ? area.x + inset
+                                : area.x + area.width - inset - theme->metrics.scrollbar_width;
+    Rect track = {track_x, area.y + inset, theme->metrics.scrollbar_width, area.height - 2 * inset};
     canvas_fill_rect(canvas, track,
                      color_between(theme->colors.background, theme->colors.scrollbar_thumb, 1, 2));
     int thumb_height = max_of(MIN_THUMB_HEIGHT, track.height * (count - hidden) / count);
@@ -566,8 +585,10 @@ static Row row_at(const ListView *view, int index, Rect area)
     const ThemeMetrics *metrics = &view->theme->metrics;
     int padding = row_padding(view);
     ListRowRole role = role_of(view, index);
-    int width = area.width - 2 * padding - danger_inset(view->theme, role);
-    Rect text = {area.x + padding, area.y, width, metrics->row_height};
+    int inset = danger_inset(view->theme, role);
+    int width = area.width - 2 * padding - inset;
+    Rect text = {area.x + padding + (i18n_is_rtl() ? inset : 0), area.y, width,
+                 metrics->row_height};
     return (Row){.index = index,
                  .area = area,
                  .text = text,
@@ -605,7 +626,11 @@ CORE_SEAM void list_view_draw(const ListView *view, Canvas *canvas, Rect area, u
                           view->background == 0 ? THEME_ART_LIST : view->background, area);
     Rect rows = area;
     if (item_count(view) > view->visible_rows) {
-        rows.width -= view->theme->metrics.scrollbar_width + view->theme->metrics.scrollbar_inset;
+        int bar = view->theme->metrics.scrollbar_width + view->theme->metrics.scrollbar_inset;
+        if (i18n_is_rtl()) {
+            rows.x += bar;
+        }
+        rows.width -= bar;
         list_view_draw_scrollbar(view, canvas, area, item_count(view) - view->visible_rows);
     }
     int height = list_view_row_height(view);

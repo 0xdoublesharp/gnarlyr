@@ -99,6 +99,179 @@
         "size": 38520,
         "font_number": 0
       }
+    },
+    {
+      "name": "georgian",
+      "release": "NotoSansGeorgian-v2.003",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          4256,
+          4351
+        ],
+        [
+          7312,
+          7359
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansGeorgian-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansGeorgian/hinted/ttf/NotoSansGeorgian-Regular.ttf",
+        "sha256": "824edab5402bf9a1a5ecfdf0713f756d133d227d5c0ae67f5d49e13f48117a63",
+        "size": 52984,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansGeorgian-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansGeorgian/hinted/ttf/NotoSansGeorgian-SemiBold.ttf",
+        "sha256": "53284180845d4e5cd426ad6765286d895ff20f6fe8cfd1cac6ff22f53ebac552",
+        "size": 54456,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "armenian",
+      "release": "NotoSansArmenian-v2.008",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          1328,
+          1423
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansArmenian-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansArmenian/hinted/ttf/NotoSansArmenian-Regular.ttf",
+        "sha256": "720df88c332417a235b4d6209d14ec2e2bf4bfe2a954b7453d869ea593bfce1e",
+        "size": 30752,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansArmenian-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansArmenian/hinted/ttf/NotoSansArmenian-SemiBold.ttf",
+        "sha256": "7b8779b43036645be7db44317c8557d6f7a329741e9f0de861887a305f2fdeb8",
+        "size": 30904,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "ethiopic",
+      "release": "NotoSansEthiopic-v2.102",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          4608,
+          4991
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansEthiopic-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansEthiopic/hinted/ttf/NotoSansEthiopic-Regular.ttf",
+        "sha256": "f6f7fc379db9438959a2b0527e7a2cf36ea9c84626d56ec444fff37fc24c3c10",
+        "size": 376804,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansEthiopic-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansEthiopic/hinted/ttf/NotoSansEthiopic-SemiBold.ttf",
+        "sha256": "c4447908a95c2a7d8721f047fa19e95700bdf09d1b15e185be922263d3aa72c2",
+        "size": 374200,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "lao",
+      "release": "NotoSansLao-v2.003",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          3712,
+          3839
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansLao-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansLao/hinted/ttf/NotoSansLao-Regular.ttf",
+        "sha256": "0a86e5e1ccfe34ca78c43fac6829dc751b42bcc469272a9a55325aae587bfbe7",
+        "size": 35884,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansLao-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansLao/hinted/ttf/NotoSansLao-SemiBold.ttf",
+        "sha256": "354558517ce01c2585862742ce150467ef4e1062c1e77d309b94cdaf03a451f8",
+        "size": 36584,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "hebrew",
+      "release": "NotoSansHebrew-v2.003",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          1424,
+          1535
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansHebrew-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansHebrew/hinted/ttf/NotoSansHebrew-Regular.ttf",
+        "sha256": "910bc1102066053d9a2860059e3231646fbe0ecdee335d4556bc1737bc282b29",
+        "size": 25844,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansHebrew-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansHebrew/hinted/ttf/NotoSansHebrew-SemiBold.ttf",
+        "sha256": "671f86f55f4b7a01774fcc0a15b124896f5d7a83e52553f9483843e251f229a3",
+        "size": 26352,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "arabic",
+      "release": "NotoSansArabic-v2.010",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "max_size": 22,
+      "ranges": [
+        [
+          1536,
+          1791
+        ],
+        [
+          8204,
+          8207
+        ],
+        [
+          64336,
+          65023
+        ],
+        [
+          65136,
+          65279
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansArabic-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Regular.ttf",
+        "sha256": "d6efa4c9fac8ecefd2de19676acc3a396ba7aee99ba7a2d513950246841b6725",
+        "size": 250880,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansArabic-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-SemiBold.ttf",
+        "sha256": "82ae4422f93a27bb0c35ac4a8fde46d6183cfbaf449c45c3ee6da546c4a63658",
+        "size": 260244,
+        "font_number": 0
+      }
     }
   ],
   "styles": {
@@ -189,9 +362,50 @@
     [1152, 1181],
     [1184, 1279],
     [1327, 1327],
+    [1329, 1366],
+    [1369, 1418],
+    [1421, 1423],
+    [1425, 1479],
+    [1488, 1514],
+    [1520, 1524],
+    [1536, 1539],
+    [1541, 1564],
+    [1566, 1791],
     [3585, 3642],
     [3647, 3675],
-    [4352, 4607],
+    [3713, 3714],
+    [3716, 3716],
+    [3718, 3722],
+    [3724, 3747],
+    [3749, 3749],
+    [3751, 3773],
+    [3776, 3780],
+    [3782, 3782],
+    [3784, 3790],
+    [3792, 3801],
+    [3804, 3807],
+    [4256, 4293],
+    [4295, 4295],
+    [4301, 4301],
+    [4304, 4680],
+    [4682, 4685],
+    [4688, 4694],
+    [4696, 4696],
+    [4698, 4701],
+    [4704, 4744],
+    [4746, 4749],
+    [4752, 4784],
+    [4786, 4789],
+    [4792, 4798],
+    [4800, 4800],
+    [4802, 4805],
+    [4808, 4822],
+    [4824, 4880],
+    [4882, 4885],
+    [4888, 4954],
+    [4957, 4988],
+    [7312, 7354],
+    [7357, 7359],
     [7424, 7424],
     [7437, 7437],
     [7451, 7451],
@@ -226,8 +440,7 @@
     [8157, 8175],
     [8178, 8180],
     [8182, 8190],
-    [8192, 8203],
-    [8208, 8231],
+    [8192, 8231],
     [8239, 8240],
     [8242, 8277],
     [8279, 8279],
@@ -377,12 +590,11 @@
     [11931, 12019],
     [12032, 12245],
     [12272, 12283],
-    [12288, 12329],
+    [12288, 12333],
     [12336, 12336],
     [12339, 12351],
     [12353, 12438],
-    [12441, 12441],
-    [12443, 12543],
+    [12441, 12543],
     [12549, 12591],
     [12593, 12686],
     [12688, 12731],
@@ -440,10 +652,62 @@
     [63171, 63171],
     [63744, 64109],
     [64256, 64260],
+    [64336, 64449],
+    [64467, 64501],
+    [64504, 64541],
+    [64543, 64543],
+    [64545, 64545],
+    [64553, 64561],
+    [64563, 64565],
+    [64567, 64636],
+    [64638, 64638],
+    [64640, 64643],
+    [64645, 64745],
+    [64747, 64757],
+    [64759, 64763],
+    [64767, 64771],
+    [64773, 64773],
+    [64775, 64775],
+    [64781, 64784],
+    [64787, 64789],
+    [64791, 64791],
+    [64795, 64799],
+    [64801, 64801],
+    [64809, 64822],
+    [64824, 64831],
+    [64848, 64848],
+    [64851, 64855],
+    [64857, 64857],
+    [64859, 64859],
+    [64864, 64865],
+    [64867, 64867],
+    [64869, 64869],
+    [64880, 64880],
+    [64882, 64883],
+    [64887, 64888],
+    [64893, 64893],
+    [64902, 64902],
+    [64904, 64906],
+    [64908, 64909],
+    [64911, 64911],
+    [64915, 64918],
+    [64920, 64921],
+    [64923, 64925],
+    [64932, 64932],
+    [64934, 64935],
+    [64948, 64949],
+    [64952, 64952],
+    [64954, 64954],
+    [64963, 64965],
+    [65009, 65009],
+    [65011, 65011],
+    [65018, 65020],
     [65040, 65049],
     [65072, 65106],
     [65108, 65126],
     [65128, 65131],
+    [65136, 65140],
+    [65142, 65276],
     [65279, 65279],
     [65281, 65470],
     [65474, 65479],

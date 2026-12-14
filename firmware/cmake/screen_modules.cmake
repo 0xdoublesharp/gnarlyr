@@ -1,4 +1,4 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist)
 set(ECHO_SCREEN_MODULE_M4A_SOURCES
     platform/device/logic/audio_interpolate.c
     platform/device/logic/audio_dsp_entry.c
@@ -477,4 +477,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/fat_reserve.c
     platform/device/logic/fat_create.c
     platform/device/logic/exfat_create.c
+)
+set(ECHO_SCREEN_MODULE_SOURCES_persist
+    platform/device/board/persist_module_entry.c
+    src/settings/settings_encode.c
+    src/playback/session_journal.c
+    src/playback/resume_state.c
+    src/playback/track_order.c
 )

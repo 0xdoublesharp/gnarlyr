@@ -32,11 +32,21 @@ ITEM_WORDS = 16
 
 
 class RealI2sRegs(RegisterFile):
+    FIFOLR = 0x0C
+    DMACR = 0x10
     INTCR = 0x14
     INTSR = 0x18
+    XFER = 0x1C
     CLR = 0x20
+    TXDR = 0x24
     UNDERRUN = 0x02
     CLEAR_UNDERRUN = 0x04
+
+    def __init__(self, machine=None):
+        super().__init__()
+        self.machine = machine
+        self.writes = []
+        self.observer = None
 
     @property
     def underrun(self):
@@ -46,6 +56,10 @@ class RealI2sRegs(RegisterFile):
         self.regs[self.INTSR] = self.read_word(self.INTSR) | self.UNDERRUN
 
     def write_word(self, offset, value):
+        stamp = self.machine.microseconds() if self.machine is not None else 0
+        self.writes.append((stamp, offset, value))
+        if self.observer is not None:
+            self.observer(stamp, offset, value)
         if offset == self.CLR:
             value = 0
         elif offset == self.INTCR and value & self.CLEAR_UNDERRUN:
@@ -172,6 +186,7 @@ class RealDmac(RegisterFile):
         self.suspends = 0
         self.resumes = 0
         self.bad_disables = 0
+        self.observer = None
 
     def attach(self):
         self.machine.uc.mem_unmap(0x60000000, 0x1000)
@@ -225,12 +240,17 @@ class RealDmac(RegisterFile):
                     self.paused_us = self.machine.microseconds()
                     self.suspended = True
                     self.suspends += 1
+                    if self.observer is not None:
+                        self.observer(self.paused_us, "suspend")
                 value |= CFG_FIFO_EMPTY
             else:
                 if self.running and self.suspended:
-                    self.started_us += self.machine.microseconds() - self.paused_us
+                    now = self.machine.microseconds()
+                    self.started_us += now - self.paused_us
                     self.suspended = False
                     self.resumes += 1
+                    if self.observer is not None:
+                        self.observer(now, "resume")
                 value &= ~CFG_FIFO_EMPTY
             super().write_word(offset, value)
             return
@@ -248,6 +268,8 @@ class RealDmac(RegisterFile):
                     self.running = True
                     self.suspended = False
                     self.starts += 1
+                    if self.observer is not None:
+                        self.observer(self.started_us, "start")
                 else:
                     if self.running:
                         if not self.suspended:
@@ -255,6 +277,8 @@ class RealDmac(RegisterFile):
                         self.running = False
                         self.suspended = False
                         self.stops += 1
+                        if self.observer is not None:
+                            self.observer(self.machine.microseconds(), "stop")
             return
         if offset < AUDIO_BASE:
             self.base.write_word(offset, value)

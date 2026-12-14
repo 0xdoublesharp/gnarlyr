@@ -6,15 +6,22 @@
 #define text_draw text_spy_real_draw
 #define text_draw_span text_spy_real_draw_span
 #define text_draw_span_serviced text_spy_real_draw_span_serviced
+#define text_draw_span_dir text_spy_real_draw_span_dir
+#define text_draw_span_dir_serviced text_spy_real_draw_span_dir_serviced
 #include "text.c"
 #undef text_draw
 #undef text_draw_span
 #undef text_draw_span_serviced
+#undef text_draw_span_dir
+#undef text_draw_span_dir_serviced
 
 int text_draw(Canvas *canvas, TextStyle style, Point pen, const char *text);
 int text_draw_span(Canvas *canvas, TextStyle style, Point pen, TextSpan span);
 int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
                             void (*service)(void));
+int text_draw_span_dir(Canvas *canvas, TextStyle style, Point pen, TextSpan span, bool base_rtl);
+int text_draw_span_dir_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
+                                bool base_rtl, void (*service)(void));
 
 static TextSpyEntry entries[TEXT_SPY_CAPACITY];
 static int entry_count;
@@ -99,4 +106,17 @@ int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan
 {
     record(span, style.font, pen.y);
     return text_spy_real_draw_span_serviced(canvas, style, pen, span, service);
+}
+
+int text_draw_span_dir(Canvas *canvas, TextStyle style, Point pen, TextSpan span, bool base_rtl)
+{
+    record(span, style.font, pen.y);
+    return text_spy_real_draw_span_dir(canvas, style, pen, span, base_rtl);
+}
+
+int text_draw_span_dir_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
+                                bool base_rtl, void (*service)(void))
+{
+    record(span, style.font, pen.y);
+    return text_spy_real_draw_span_dir_serviced(canvas, style, pen, span, base_rtl, service);
 }

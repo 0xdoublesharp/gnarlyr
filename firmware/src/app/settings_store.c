@@ -67,9 +67,11 @@ CORE_COLD static bool write_values(SettingsStore *store, const Settings *setting
     bool kept = store->unread ||
                 (!store->has_saved && hal_internal_file_read(SETTINGS_STORE_PATH, bytes, 5) &&
                  settings_file_newer(bytes, 5));
+    bytes[0] = 0;
     settings_encode_preserving(settings, store->has_saved ? store->saved : NULL, bytes);
-    if (kept || ((!store->has_saved || __builtin_memcmp(bytes, store->saved, sizeof bytes) != 0) &&
-                 !hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes))) {
+    if (bytes[0] == 0 || kept ||
+        ((!store->has_saved || __builtin_memcmp(bytes, store->saved, sizeof bytes) != 0) &&
+         !hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes))) {
         store->values_failed = true;
         return false;
     }

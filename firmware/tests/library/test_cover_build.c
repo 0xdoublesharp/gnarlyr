@@ -390,8 +390,9 @@ static void reset(void)
 static ScanResult rescan(bool keep, CoverStats *stats)
 {
     static uint8_t memory[MEMORY_SIZE];
-    ScanFileSystem files = {card_open_dir,  card_next_entry, card_close_dir,
-                            card_open_file, card_close_file, NULL};
+    ScanFileSystem files = {
+        card_open_dir, card_next_entry, card_close_dir, card_open_file, card_close_file, NULL,
+        NULL};
     ScanStats scan_stats;
     memset(library_file.bytes, 0, LIBRARY_CAPACITY);
     ScanJob scan = {.files = files,

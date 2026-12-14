@@ -1074,3 +1074,5 @@ STR_SIDE_CCW = Ses- + Sol
 STR_SIDE_KEY = Ses-
 STR_CENTER_LOCKED_HINT = Orta+Güç basılı tut
 STR_WHEEL_BACK_HINT = Geri ipucu
+STR_REVERSE_STEREO = Stereoyu ters çevir
+STR_SHUFFLE_ALL_SONGS = Tüm şarkıları karıştır

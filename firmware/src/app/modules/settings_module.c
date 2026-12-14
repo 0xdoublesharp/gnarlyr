@@ -6,9 +6,12 @@
 #include <stddef.h>
 
 #include "core/i18n.h"
+#include "core/random.h"
 #include "core/string_builder.h"
 #include "hal/clock.h"
 #include "language_source.h"
+#include "library/library_browse.h"
+#include "library/spoken_path.h"
 
 static int music_position(const AppScreens *screens, int row, bool editing)
 {
@@ -134,6 +137,76 @@ static Screen *usb_modes(AppScreens *screens, bool prompt)
     return settings_screens_usb_modes(&screens->modules.settings.settings, prompt);
 }
 
+static uint32_t pick_below(Random *random, uint32_t bound)
+{
+    if (bound <= 1) {
+        return 0;
+    }
+    uint32_t threshold = (uint32_t)(0u - bound) % bound;
+    uint32_t value = random_next(random);
+    while (value < threshold) {
+        value = random_next(random);
+    }
+    return value % bound;
+}
+
+static bool is_music_song(const Library *library, BrowseQuery query, uint32_t position)
+{
+    BrowseItem item;
+    LibraryTrack record;
+    char path[PLAYER_PATH_CAPACITY];
+    return browse_item(library, query, position, &item) && item.kind == BROWSE_ITEM_TRACK &&
+           !library_hidden(library, item.index) &&
+           library_read_track(library, item.index, &record) &&
+           library_read_string(library, record.path, path, sizeof path) &&
+           spoken_kind_of(path) == SPOKEN_NONE;
+}
+
+static Screen *shuffle_all(AppScreens *screens)
+{
+    const LibraryStore *store = screens->context.store;
+    if (!store->available) {
+        return &screens->no_library.screen;
+    }
+    BrowseQuery query = browse_root_query(BROWSE_ALL_SONGS);
+    uint32_t count = browse_count(&store->library, query);
+    if (count == 0) {
+        return &screens->no_library.screen;
+    }
+    Player *player = screens->context.player;
+    uint32_t seed = hal_clock_microseconds() ^ (hal_clock_milliseconds() * UINT32_C(2654435761)) ^
+                    (player->token_counter * UINT32_C(2246822519));
+    Random random = random_seeded(seed);
+    uint32_t start = pick_below(&random, count);
+    uint32_t pick = count;
+    for (uint32_t step = 0; step < count; step++) {
+        uint32_t candidate = (start + step) % count;
+        if (is_music_song(&store->library, query, candidate)) {
+            pick = candidate;
+            break;
+        }
+    }
+    if (pick == count) {
+        return &screens->no_library.screen;
+    }
+    uint32_t queue_seed = random_next(&random);
+    ShuffleMode previous = player->shuffle;
+    player->shuffle = SHUFFLE_SONGS;
+    PlayerListStart request = {.source = query, .position = pick, .seed = queue_seed};
+    if (!player_play_from(player, request)) {
+        player->shuffle = previous;
+        return NULL;
+    }
+    if (screens->context.settings->settings.shuffle != SHUFFLE_SONGS) {
+        Settings next;
+        SettingsContext *context = &screens->modules.settings.settings.context;
+        settings_action_candidate(context, &next);
+        next.shuffle = SHUFFLE_SONGS;
+        (void)settings_action_publish(context, &next);
+    }
+    return &screens->now_playing.screen;
+}
+
 static ScreenAction menu_hold(AppScreens *screens, uint8_t action)
 {
     SettingsScreens *settings = &screens->modules.settings.settings;
@@ -184,6 +257,7 @@ const SettingsModuleEntry SETTINGS_MODULE_ENTRY = {
     .menu_hold = menu_hold,
     .language_row = language_row,
     .usb_modes = usb_modes,
+    .shuffle_all = shuffle_all,
 #ifdef ECHO_DEBUG_LOOP
     .choose_tables = &SETTINGS_CHOOSE_TABLES,
 #endif

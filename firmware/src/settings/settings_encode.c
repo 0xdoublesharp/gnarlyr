@@ -15,7 +15,7 @@ static void encode_menu(uint8_t *packed, const uint8_t *order, int count, uint16
     packed[1] = (uint8_t)(hidden >> 8);
 }
 
-static void encode_extension(const Settings *settings, uint8_t *extension)
+static uint8_t encode_extension(const Settings *settings, uint8_t *extension)
 {
     extension[COMFORT_BYTE] = (uint8_t)((settings->rewind_on_resume ? REWIND_BIT : 0) |
                                         (settings->safe_start_volume ? SAFE_START_BIT : 0) |
@@ -28,8 +28,18 @@ static void encode_extension(const Settings *settings, uint8_t *extension)
     extension[SPEED_BYTE] = (uint8_t)(settings->playback_speed - SETTINGS_SPEED_NORMAL);
     extension[CLOCK_OFFSET_BYTE] = (uint8_t)settings->clock_offset_minutes;
     extension[CLOCK_OFFSET_BYTE + 1] = (uint8_t)((uint16_t)settings->clock_offset_minutes >> 8);
-    encode_menu(extension + HOME_ORDER_BYTE, settings->home_order, SETTINGS_HOME_ITEM_COUNT,
-                settings->home_hidden);
+    uint8_t home_order[SETTINGS_HOME_ORDER_SLOTS];
+    uint8_t shuffle_pos = SETTINGS_HOME_SHUFFLE_ITEM;
+    for (int index = 0, count = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        uint8_t item = settings->home_order[index];
+        if (item == SETTINGS_HOME_SHUFFLE_ITEM) {
+            shuffle_pos = (uint8_t)index;
+        } else if (count < SETTINGS_HOME_ORDER_SLOTS) {
+            home_order[count++] = item;
+        }
+    }
+    encode_menu(extension + HOME_ORDER_BYTE, home_order, SETTINGS_HOME_ORDER_SLOTS,
+                settings->home_hidden & ((1u << SETTINGS_HOME_ORDER_SLOTS) - 1));
     extension[DAC_FILTER_BYTE] |= (uint8_t)(settings->dac_filter & DAC_FILTER_MASK);
     extension[SPOKEN_BYTE] |= (uint8_t)((settings->skip_silence ? SKIP_SILENCE_BIT : 0) |
                                         (settings->speech_boost ? SPEECH_BOOST_BIT : 0));
@@ -38,9 +48,10 @@ static void encode_extension(const Settings *settings, uint8_t *extension)
     extension[STYLE_FLAGS_BYTE] |= (uint8_t)(settings->style_flags & STYLE_HIGH_BIT);
     extension[BATTERY_CARE_BYTE] |=
         (uint8_t)((settings->battery_care << BATTERY_CARE_SHIFT) & BATTERY_CARE_MASK);
+    return shuffle_pos;
 }
 
-static void encode_second(const Settings *settings, uint8_t *second)
+static void encode_second(const Settings *settings, uint8_t *second, uint8_t shuffle_pos)
 {
     second[PANEL_BYTE] = (uint8_t)(settings->status_bar_compact | settings->standby_enabled << 1 |
                                    settings->standby_power_off_option << 2 |
@@ -48,6 +59,7 @@ static void encode_second(const Settings *settings, uint8_t *second)
                                    (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0) |
                                    (settings->style_flags & PANEL_STYLE_BIT));
     second[OPTIONS_BYTE] =
+        (settings->reverse_stereo ? REVERSE_STEREO_BIT : 0) |
         (settings->hide_back_hint ? HIDE_BACK_HINT_BIT : 0) |
         (settings->hide_wheel_feedback ? HIDE_WHEEL_FEEDBACK_BIT : 0) |
         (settings->slow_wheel ? SLOW_WHEEL_BIT : 0) |
@@ -58,6 +70,11 @@ static void encode_second(const Settings *settings, uint8_t *second)
         encode_menu(second + MUSIC_ORDER_BYTE, settings->music_order, SETTINGS_MUSIC_ITEM_COUNT,
                     settings->music_hidden | MUSIC_CUSTOM_BIT);
     }
+    second[HOME_SHUFFLE_BYTE] =
+        (uint8_t)((SETTINGS_HOME_SHUFFLE_ITEM - shuffle_pos) |
+                  ((settings->home_hidden & (1u << SETTINGS_HOME_SHUFFLE_ITEM)) == 0
+                       ? HOME_SHUFFLE_SHOWN_BIT
+                       : 0));
     second[LONG_PRESS_BYTE] = settings->long_press_action & LONG_PRESS_MASK;
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
@@ -112,8 +129,8 @@ static void encode_body(const Settings *settings, uint8_t *bytes)
          index++) {
         bytes[LANGUAGE_FIELD + index] = (uint8_t)settings->language[index];
     }
-    encode_extension(settings, bytes + EXTENSION_FIELD);
-    encode_second(settings, bytes + SECOND_FIELD);
+    uint8_t shuffle_pos = encode_extension(settings, bytes + EXTENSION_FIELD);
+    encode_second(settings, bytes + SECOND_FIELD, shuffle_pos);
 }
 
 CORE_COLD void settings_encode(const Settings *settings, uint8_t *bytes)
@@ -146,15 +163,30 @@ static const uint8_t PRESERVE_FIELDS[][4] = {
      SETTINGS_DEFAULT_BLUETOOTH_VOLUME},
 };
 
-static void preserve_bits(uint8_t *out, uint8_t saved, uint8_t shift, uint8_t mask, uint8_t count,
-                          uint8_t fallback)
-{
-    uint8_t raw = (uint8_t)((saved >> shift) & mask);
-    uint8_t current = (uint8_t)((*out >> shift) & mask);
-    if (raw >= count && current == fallback) {
-        *out = (uint8_t)((*out & (uint8_t)~(mask << shift)) | (raw << shift));
-    }
-}
+static const uint8_t PRESERVE_BITFIELDS[][5] = {
+    {EXTENSION_FIELD + COMFORT_BYTE, TRANSITION_SHIFT, TRANSITION_MASK, TRACK_TRANSITION_COUNT,
+     TRACK_TRANSITION_OFF},
+    {EXTENSION_FIELD + DAC_FILTER_BYTE, 0, DAC_FILTER_MASK, DAC_FILTER_COUNT,
+     DAC_FILTER_FAST_LOW_LATENCY},
+    {SECOND_FIELD + PANEL_BYTE, 2, PANEL_STANDBY_OPTION_MASK, 3, 1},
+    {SECOND_FIELD + SCREEN_TRANSITION_BYTE, 0, SCREEN_TRANSITION_MASK, SCREEN_TRANSITION_COUNT,
+     SCREEN_TRANSITION_HORIZONTAL},
+    {SECOND_FIELD + HOME_SHUFFLE_BYTE, 0, HOME_SHUFFLE_POS_MASK, SETTINGS_HOME_ITEM_COUNT, 0},
+};
+
+static const uint8_t PRESERVE_MASKS[][2] = {
+    {VERSION_FIELD + 1, RESERVED_FLAGS_MASK},
+    {RETIRED_SKIP_FIELD, 0xFF},
+    {EXTENSION_FIELD + COMFORT_BYTE, COMFORT_RESERVED},
+    {EXTENSION_FIELD + EXTENSION_RESERVED_BYTE, 0xFF},
+    {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},
+    {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~LONG_PRESS_MASK},
+    {SECOND_FIELD + SCREEN_TRANSITION_BYTE,
+     (uint8_t)~(SCREEN_TRANSITION_MASK | DAC_SCREEN_TIMEOUT_BIT | GENRE_VIEW_ARTISTS_BIT |
+                NO_EVERSCROLL_BIT)},
+    {SECOND_FIELD + HOME_SHUFFLE_BYTE, (uint8_t)~(HOME_SHUFFLE_POS_MASK | HOME_SHUFFLE_SHOWN_BIT)},
+    {SECOND_FIELD + SECOND_RESERVED_BYTE, 0xFF},
+};
 
 CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_t *base,
                                           uint8_t *bytes)
@@ -175,38 +207,30 @@ CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_
             bytes[EXTENSION_FIELD + SPEED_BYTE] == 0) {
             bytes[EXTENSION_FIELD + SPEED_BYTE] = base[EXTENSION_FIELD + SPEED_BYTE];
         }
-        preserve_bits(bytes + EXTENSION_FIELD + COMFORT_BYTE, base[EXTENSION_FIELD + COMFORT_BYTE],
-                      TRANSITION_SHIFT, TRANSITION_MASK, TRACK_TRANSITION_COUNT,
-                      TRACK_TRANSITION_OFF);
-        preserve_bits(bytes + EXTENSION_FIELD + DAC_FILTER_BYTE,
-                      base[EXTENSION_FIELD + DAC_FILTER_BYTE], 0, DAC_FILTER_MASK, DAC_FILTER_COUNT,
-                      DAC_FILTER_FAST_LOW_LATENCY);
-        preserve_bits(bytes + SECOND_FIELD + PANEL_BYTE, base[SECOND_FIELD + PANEL_BYTE], 2,
-                      PANEL_STANDBY_OPTION_MASK, 3, 1);
-        preserve_bits(bytes + SECOND_FIELD + SCREEN_TRANSITION_BYTE,
-                      base[SECOND_FIELD + SCREEN_TRANSITION_BYTE], 0, SCREEN_TRANSITION_MASK,
-                      SCREEN_TRANSITION_COUNT, SCREEN_TRANSITION_HORIZONTAL);
-        bytes[VERSION_FIELD + 1] |= (uint8_t)(base[VERSION_FIELD + 1] & RESERVED_FLAGS_MASK);
-        bytes[RETIRED_SKIP_FIELD] = base[RETIRED_SKIP_FIELD];
-        bytes[EXTENSION_FIELD + COMFORT_BYTE] |=
-            (uint8_t)(base[EXTENSION_FIELD + COMFORT_BYTE] & COMFORT_RESERVED);
-        bytes[EXTENSION_FIELD + EXTENSION_RESERVED_BYTE] =
-            base[EXTENSION_FIELD + EXTENSION_RESERVED_BYTE];
-        bytes[SECOND_FIELD + PANEL_BYTE] |=
-            (uint8_t)(base[SECOND_FIELD + PANEL_BYTE] & PANEL_RESERVED);
-        bytes[SECOND_FIELD + LONG_PRESS_BYTE] |=
-            (uint8_t)(base[SECOND_FIELD + LONG_PRESS_BYTE] & (uint8_t)~LONG_PRESS_MASK);
-        bytes[SECOND_FIELD + SCREEN_TRANSITION_BYTE] |=
-            (uint8_t)(base[SECOND_FIELD + SCREEN_TRANSITION_BYTE] &
-                      ~(SCREEN_TRANSITION_MASK | DAC_SCREEN_TIMEOUT_BIT | GENRE_VIEW_ARTISTS_BIT |
-                        NO_EVERSCROLL_BIT));
-        bytes[SECOND_FIELD + OPTIONS_BYTE] |=
-            (uint8_t)(base[SECOND_FIELD + OPTIONS_BYTE] &
-                      ~(SLOW_WHEEL_BIT | MANUAL_SCAN_BIT | FINE_VOLUME_BIT | STEREO_WIDTH_BITS |
-                        HIDE_WHEEL_FEEDBACK_BIT | HIDE_BACK_HINT_BIT));
-        int reserved = settings->music_custom ? SECOND_RESERVED_BYTE : MUSIC_ORDER_BYTE;
-        for (int index = reserved; index < EXTENSION_SIZE; index++) {
-            bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
+        for (unsigned index = 0; index < sizeof PRESERVE_BITFIELDS / sizeof PRESERVE_BITFIELDS[0];
+             index++) {
+            const uint8_t *field = PRESERVE_BITFIELDS[index];
+            uint8_t offset = field[0];
+            uint8_t shift = field[1];
+            uint8_t mask = field[2];
+            uint8_t raw = (uint8_t)((base[offset] >> shift) & mask);
+            uint8_t current = (uint8_t)((bytes[offset] >> shift) & mask);
+            if (raw >= field[3] && current == field[4]) {
+                bytes[offset] =
+                    (uint8_t)((bytes[offset] & (uint8_t)~(mask << shift)) | (raw << shift));
+            }
+        }
+        _Static_assert(SECOND_RESERVED_BYTE + 1 == EXTENSION_SIZE,
+                       "one reserved byte remains in the second block");
+        for (unsigned index = 0; index < sizeof PRESERVE_MASKS / sizeof PRESERVE_MASKS[0];
+             index++) {
+            uint8_t offset = PRESERVE_MASKS[index][0];
+            bytes[offset] |= (uint8_t)(base[offset] & PRESERVE_MASKS[index][1]);
+        }
+        if (!settings->music_custom) {
+            for (int index = MUSIC_ORDER_BYTE; index < HOME_SHUFFLE_BYTE; index++) {
+                bytes[SECOND_FIELD + index] = base[SECOND_FIELD + index];
+            }
         }
     }
     seal_blocks(bytes);

@@ -55,6 +55,9 @@ bool exfat_file_from_set(const EntrySet *set, FatFile *found)
 bool exfat_read_set(FatVolume *volume, FatFile *directory, uint32_t index, EntrySet *set)
 {
     const uint8_t *entry = fat_read_entry(volume, directory, index);
+    if (entry == NULL) {
+        return false;
+    }
     set->secondaries = entry[1];
     set->directory = (bytes_le16(entry + 4) & ATTRIBUTE_DIRECTORY) != 0;
     set->hidden = (bytes_le16(entry + 4) & ATTRIBUTE_HIDDEN) != 0;

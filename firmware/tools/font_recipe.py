@@ -40,6 +40,7 @@ WEIGHTS = ("regular", "bold")
 DEFAULT = "default"
 SOURCE_FIELDS = ("file", "url", "sha256", "size", "font_number")
 EXTRA_FIELDS = ("name", "release", "commit", "license", "ranges", "regular", "bold")
+EXTRA_OPTIONAL_FIELDS = ("max_size",)
 FACE_FIELDS = ("name", "size", "weight", "max_bitmap")
 DATA_FOLDER = IDENTITY.data_directory
 FONTS_FOLDER = "fonts"
@@ -65,6 +66,59 @@ FREE_MARGIN = MEBIBYTE
 CHUNK = MEBIBYTE
 DOWNLOAD_TIMEOUT = 60
 NEVER_DRAWN = {"Cc", "Cs"}
+LAM_ALEF_FORMS = tuple(range(0xFEF5, 0xFEFD))
+ARABIC_SHAPED_FORMS = {
+    0x0622: (0xFE81, 0xFE82),
+    0x0623: (0xFE83, 0xFE84),
+    0x0624: (0xFE85, 0xFE86),
+    0x0625: (0xFE87, 0xFE88),
+    0x0626: (0xFE89, 0xFE8A, 0xFE8B, 0xFE8C),
+    0x0627: (0xFE8D, 0xFE8E),
+    0x0628: (0xFE8F, 0xFE90, 0xFE91, 0xFE92),
+    0x0629: (0xFE93, 0xFE94),
+    0x062A: (0xFE95, 0xFE96, 0xFE97, 0xFE98),
+    0x062B: (0xFE99, 0xFE9A, 0xFE9B, 0xFE9C),
+    0x062C: (0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0),
+    0x062D: (0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4),
+    0x062E: (0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8),
+    0x062F: (0xFEA9, 0xFEAA),
+    0x0630: (0xFEAB, 0xFEAC),
+    0x0631: (0xFEAD, 0xFEAE),
+    0x0632: (0xFEAF, 0xFEB0),
+    0x0633: (0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4),
+    0x0634: (0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8),
+    0x0635: (0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC),
+    0x0636: (0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0),
+    0x0637: (0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4),
+    0x0638: (0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8),
+    0x0639: (0xFEC9, 0xFECA, 0xFECB, 0xFECC),
+    0x063A: (0xFECD, 0xFECE, 0xFECF, 0xFED0),
+    0x0641: (0xFED1, 0xFED2, 0xFED3, 0xFED4),
+    0x0642: (0xFED5, 0xFED6, 0xFED7, 0xFED8),
+    0x0643: (0xFED9, 0xFEDA, 0xFEDB, 0xFEDC),
+    0x0644: (0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0) + LAM_ALEF_FORMS,
+    0x0645: (0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4),
+    0x0646: (0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8),
+    0x0647: (0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC),
+    0x0648: (0xFEED, 0xFEEE),
+    0x0649: (0xFEEF, 0xFEF0),
+    0x064A: (0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4),
+    0x0679: (0xFB66, 0xFB67, 0xFB68, 0xFB69),
+    0x067E: (0xFB56, 0xFB57, 0xFB58, 0xFB59),
+    0x0686: (0xFB7A, 0xFB7B, 0xFB7C, 0xFB7D),
+    0x0688: (0xFB88, 0xFB89),
+    0x0691: (0xFB8C, 0xFB8D),
+    0x0698: (0xFB8A, 0xFB8B),
+    0x06A9: (0xFB8E, 0xFB8F, 0xFB90, 0xFB91),
+    0x06AF: (0xFB92, 0xFB93, 0xFB94, 0xFB95),
+    0x06BA: (0xFB9E, 0xFB9F),
+    0x06BE: (0xFBAA, 0xFBAB, 0xFBAC, 0xFBAD),
+    0x06C0: (0xFBA4, 0xFBA5),
+    0x06C1: (0xFBA6, 0xFBA7, 0xFBA8, 0xFBA9),
+    0x06CC: (0xFBFC, 0xFBFD, 0xFBFE, 0xFBFF),
+    0x06D2: (0xFBAE, 0xFBAF),
+    0x06D3: (0xFBB0, 0xFBB1),
+}
 
 
 class RecipeError(Exception):
@@ -179,10 +233,12 @@ def check_extras(extras):
     if not isinstance(extras, list):
         raise RecipeError("extras must be a list of font entries")
     seen = set()
+    required = set(EXTRA_FIELDS)
+    allowed = required | set(EXTRA_OPTIONAL_FIELDS)
     for index, entry in enumerate(extras):
         where = f"extra {index}"
-        if not isinstance(entry, dict) or sorted(entry) != sorted(EXTRA_FIELDS):
-            raise RecipeError(f"{where} must have exactly {', '.join(EXTRA_FIELDS)}")
+        if not isinstance(entry, dict) or not required <= set(entry) <= allowed:
+            raise RecipeError(f"{where} must have {', '.join(EXTRA_FIELDS)}")
         name = entry["name"]
         if not isinstance(name, str) or not name or name in seen:
             raise RecipeError(f"{where} needs a unique name")
@@ -190,6 +246,8 @@ def check_extras(extras):
         for field_name in ("release", "commit", "license"):
             if not isinstance(entry[field_name], str) or not entry[field_name]:
                 raise RecipeError(f"extra {name} has an invalid {field_name}")
+        if "max_size" in entry and (type(entry["max_size"]) is not int or entry["max_size"] <= 0):
+            raise RecipeError(f"extra {name} has an invalid max_size")
         if not entry["ranges"]:
             raise RecipeError(f"extra {name} needs at least one range")
         check_ranges(entry["ranges"], f"extra {name} ranges")
@@ -338,6 +396,15 @@ def gather(volumes, extras, skipped):
     return packs, texts
 
 
+def arabic_shaped_forms(codepoints):
+    expanded = set(codepoints)
+    for codepoint in codepoints:
+        forms = ARABIC_SHAPED_FORMS.get(codepoint)
+        if forms is not None:
+            expanded.update(forms)
+    return expanded
+
+
 def plan(setup, packs, texts, language):
     """Which characters extra.font holds, which can't be drawn and which languages it covers."""
     wanted = set()
@@ -345,14 +412,18 @@ def plan(setup, packs, texts, language):
         wanted |= drawn_characters(text)
     needed = wanted - setup.drawable
     coverage = range_set(setup.recipe["coverage"])
-    extra = sorted(codepoint for codepoint in needed if codepoint <= MAX_CODEPOINT and codepoint in coverage)
-    return Plan(style_for(setup.recipe, language), extra, sorted(needed - set(extra)),
+    covered = {codepoint for codepoint in needed if codepoint <= MAX_CODEPOINT and codepoint in coverage}
+    unrenderable = needed - covered
+    shaped = arabic_shaped_forms(covered) - setup.drawable
+    extra = sorted(codepoint for codepoint in shaped if codepoint <= MAX_CODEPOINT and codepoint in coverage)
+    unrenderable |= shaped - set(extra)
+    return Plan(style_for(setup.recipe, language), extra, sorted(unrenderable),
                 covered_languages(packs, setup.drawable | set(extra)))
 
 
 def covered_languages(packs, drawable):
     covered = [code for code, texts in sorted(packs.items())
-               if all(drawn_characters(text) <= drawable for text in texts)]
+               if all(arabic_shaped_forms(drawn_characters(text)) <= drawable for text in texts)]
     return covered[:MAX_LANGUAGES]
 
 
@@ -461,7 +532,7 @@ def extra_sources(recipe, options):
 
             return loader
 
-        loaders.append((range_set(entry["ranges"]), make_loader(entry)))
+        loaders.append((range_set(entry["ranges"]), entry.get("max_size"), make_loader(entry)))
     return tuple(loaders)
 
 
@@ -497,13 +568,14 @@ def render_extra_face(spec, base, fallback, characters, extras=()):
     preferred = characters & inter.cmap
     glyphs, dropped = render_face(inter, size, spec["max_bitmap"], preferred)
     remaining = (characters - preferred) | dropped
-    for ranges, loader in extras:
+    for ranges, max_size, loader in extras:
         wanted = remaining & ranges
         if not wanted:
             continue
         source = loader(spec["weight"])
         supported = wanted & source.cmap
-        extra, lost = render_face(source, spec["size"], spec["max_bitmap"], supported)
+        extra_size = min(spec["size"], max_size) if max_size is not None else spec["size"]
+        extra, lost = render_face(source, extra_size, spec["max_bitmap"], supported)
         glyphs += extra
         remaining -= supported - lost
     if not remaining:
@@ -661,7 +733,7 @@ def compute_coverage(recipe, options):
     faces = list(zip(recipe["faces"], base_sources(), strict=True))
     styles = [noto_sources(recipe, style, options) for style in STYLES]
     extras = extra_sources(recipe, options)
-    extra_maps = {weight: set().union(*(ranges & loader(weight).cmap for ranges, loader in extras))
+    extra_maps = {weight: set().union(*(ranges & loader(weight).cmap for ranges, _, loader in extras))
                   for weight in WEIGHTS}
     candidates = set.intersection(*(inter.cmap | extra_maps[spec["weight"]] | fallback(spec["weight"]).cmap
                                     for fallback in styles for spec, (inter, _) in faces))

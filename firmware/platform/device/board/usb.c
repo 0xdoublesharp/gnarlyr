@@ -29,8 +29,13 @@ bool board_usb_core_powered(void)
     return core_powered;
 }
 
-static const GpioPin AMP_ENABLE = {1, 4};
-static const GpioPin DAC_POWER = {2, 2};
+CORE_COLD static void silence_pin(DacPin pin, int8_t level)
+{
+    PinRef ref = board_dac_pin(pin);
+    if (ref.present) {
+        gpio_configure((GpioPin){ref.port, ref.pin}, level);
+    }
+}
 
 __attribute__((noinline)) CORE_COLD static void write_grf(size_t start)
 {
@@ -46,12 +51,10 @@ bool usb_vbus_present(void)
 
 CORE_COLD void usb_silence_audio(void)
 {
-    PinRef mute_pin = board_dac_pin(DAC_PIN_MUTE);
-    GpioPin audio_mute = {mute_pin.port, mute_pin.pin};
     cru_gate(GATE_GPIO1, true);
-    gpio_configure(AMP_ENABLE, 0);
-    gpio_configure(audio_mute, 1);
-    gpio_configure(DAC_POWER, 0);
+    silence_pin(DAC_PIN_AMP, 0);
+    silence_pin(DAC_PIN_MUTE, 1);
+    silence_pin(DAC_PIN_ENABLE_B, 0);
 }
 
 __attribute__((noinline)) CORE_COLD static void usb_gates(bool on)

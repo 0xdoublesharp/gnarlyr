@@ -43,6 +43,7 @@ add_executable(echo_device
     board/startup.c
     board/storage.c
     board/storage_reserve.c
+    board/persist_module.c
     board/system.c
     board/trial.c
     board/update_request.c
@@ -510,6 +511,7 @@ if(CMAKE_CROSSCOMPILING)
         board/sd.c
         board/storage.c
         board/storage_reserve.c
+        board/persist_module.c
         board/usb.c
         board/debug_battery_trace.c
         board/debug_poke.c
@@ -776,7 +778,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -941,6 +943,23 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             fat_delete=storage_delete_run
         )
     endif()
+    if(module STREQUAL "persist")
+        target_include_directories(${module_target}_objects PRIVATE board)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            settings_encode_preserving=persist_settings_encode_preserving
+            session_journal_open=persist_session_journal_open
+            session_journal_previous=persist_session_journal_previous
+            session_journal_save=persist_session_journal_save
+            track_order_open=persist_track_order_open
+            track_order_open_at=persist_track_order_open_at
+            track_order_read=persist_track_order_read
+            track_order_source=persist_track_order_source
+            track_order_job_begin=persist_track_order_job_begin
+            track_order_job_step=persist_track_order_job_step
+            track_order_job_abort=persist_track_order_job_abort
+        )
+    endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
     if(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
@@ -967,6 +986,9 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(module STREQUAL "reserve")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+    elseif(module STREQUAL "persist")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
     elseif(module STREQUAL "playing")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=PLAYING_MODULE_ENTRY)

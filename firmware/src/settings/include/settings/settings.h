@@ -192,9 +192,10 @@ enum {
     SETTINGS_DEFAULT_TRANSITION_TENTHS = 15,
     SETTINGS_SPEED_COUNT = 9,
     SETTINGS_SPEED_NORMAL = 2,
-    SETTINGS_HOME_ITEM_COUNT = 10,
+    SETTINGS_HOME_ITEM_COUNT = 11,
     SETTINGS_HOME_NOW_PLAYING_ITEM = 4,
     SETTINGS_HOME_SETTINGS_ITEM = 3,
+    SETTINGS_HOME_SHUFFLE_ITEM = 10,
     SETTINGS_HOME_FIRST_ITEM_COUNT = 9,
     SETTINGS_HOME_ORDER_SLOTS = 10,
     SETTINGS_HOME_PACKED_SIZE = 7,
@@ -277,6 +278,7 @@ typedef struct Settings {
     bool manual_scan : 1;
     bool fine_volume : 1;
     bool music_custom : 1;
+    bool reverse_stereo : 1;
     uint8_t stereo_width;
     uint8_t music_order[SETTINGS_MUSIC_ITEM_COUNT];
     uint16_t music_hidden;

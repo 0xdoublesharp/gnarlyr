@@ -638,6 +638,7 @@ FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatN
     created->slot = slot.slot;
     created->count = entry_count;
     bool written = write_contents(volume, entry, &created->file, parent) &&
+                   fat_terminate_directory(volume, parent, &slot, entry_count) &&
                    write_entries(volume, parent, slot.slot, entry, &name, &created->file);
     return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }

@@ -1129,3 +1129,5 @@ STR_SIDE_CCW = 音量- + 左
 STR_SIDE_KEY = 音量-
 STR_CENTER_LOCKED_HINT = 中央+電源を長押し
 STR_WHEEL_BACK_HINT = 戻る操作を表示
+STR_REVERSE_STEREO = ステレオ反転
+STR_SHUFFLE_ALL_SONGS = すべての曲をシャッフル

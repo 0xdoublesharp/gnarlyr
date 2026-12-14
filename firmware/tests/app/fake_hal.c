@@ -1863,8 +1863,8 @@ void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
+    *dir = (HalDir){.handle = -1};
     if (path == NULL) {
-        dir->handle = -1;
         return false;
     }
     if (strcmp(path, THEME_FOLDER) == 0) {

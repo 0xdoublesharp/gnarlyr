@@ -85,8 +85,10 @@ if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
         cover_build.c
         cue_sheet.c
+        library_builder.c
         library_builder_albums.c
         library_builder_encode.c
+        library_builder_model.c
         library_builder_paths.c
         library_builder_rank.c
         library_scan.c

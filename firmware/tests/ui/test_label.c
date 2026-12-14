@@ -1,6 +1,8 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
+#include "test_pack.h"
 #include "tiny_font.h"
 #include "ui/label.h"
 
@@ -417,6 +419,156 @@ static void thai_ellipsis_keeps_combining_marks_and_drops_dangling_leading_vowel
     CHECK(fit.ellipsis);
 }
 
+static const Glyph LAO_GLYPHS[] = {
+    {0x0E81, 0, 1, 1, 0, 1, 4}, {0x0E82, 0, 1, 1, 0, 1, 4}, {0x0EB3, 0, 1, 1, 0, 1, 3},
+    {0x0EB4, 0, 1, 1, 0, 1, 0}, {0x0EBB, 0, 1, 1, 0, 1, 0}, {0x0EC0, 0, 1, 1, 0, 1, 2},
+    {0x0EC8, 0, 1, 1, 0, 1, 0}, {0x2026, 0, 1, 1, 0, 1, 2},
+};
+
+static const Font LAO_FONT = {
+    .glyphs = LAO_GLYPHS,
+    .bitmap = THAI_BITMAP,
+    .glyph_count = sizeof LAO_GLYPHS / sizeof LAO_GLYPHS[0],
+    .bitmap_size = sizeof THAI_BITMAP,
+    .ascent = 2,
+    .descent = 1,
+};
+
+static void lao_wraps_between_clusters_without_splitting_marks_or_leading_vowels(void)
+{
+    const char *text = "\xE0\xBA\x81\xE0\xBA\xB4\xE0\xBB\x88\xE0\xBB\x80\xE0\xBA\x82";
+    CHECK_EQUAL(9, label_wrap_line(&LAO_FONT, text, 6));
+    CHECK_EQUAL(2, label_wrap_count(&LAO_FONT, text, 6));
+
+    const char *vowel_mark = "\xE0\xBA\x81\xE0\xBA\xBB\xE0\xBA\x82";
+    CHECK_EQUAL(6, label_wrap_line(&LAO_FONT, vowel_mark, 6));
+    CHECK_EQUAL(2, label_wrap_count(&LAO_FONT, vowel_mark, 6));
+
+    const char *sara_am = "\xE0\xBA\x81\xE0\xBA\x82\xE0\xBB\x88\xE0\xBA\xB3";
+    CHECK_EQUAL(3, label_wrap_line(&LAO_FONT, sara_am, 8));
+    CHECK_EQUAL(2, label_wrap_count(&LAO_FONT, sara_am, 8));
+
+    LabelFit fit = label_fit(&LAO_FONT, text, 8);
+    CHECK_EQUAL(9, fit.byte_count);
+    CHECK(fit.ellipsis);
+}
+
+static const Glyph RTL_GLYPHS[] = {
+    {0x0020, 0, 0, 0, 0, 0, 2}, {0x05B0, 0, 0, 0, 0, 0, 0}, {0x05D0, 0, 2, 1, 0, 2, 4},
+    {0x05D1, 0, 2, 1, 0, 1, 4}, {0x0627, 0, 2, 1, 0, 2, 4}, {0x0633, 0, 2, 1, 0, 2, 4},
+    {0x0644, 0, 2, 1, 0, 1, 4}, {0x0645, 0, 2, 1, 0, 1, 4}, {0x064E, 0, 0, 0, 0, 0, 0},
+    {0x2026, 0, 1, 1, 0, 0, 2}, {0xFE8E, 0, 2, 1, 0, 2, 2}, {0xFEB1, 0, 2, 1, 0, 2, 4},
+    {0xFEB3, 0, 2, 1, 0, 2, 4}, {0xFEDE, 0, 2, 1, 0, 1, 3}, {0xFEE0, 0, 2, 1, 0, 1, 3},
+    {0xFEE1, 0, 2, 1, 0, 1, 4}, {0xFEE2, 0, 2, 1, 0, 1, 4}, {0xFEFB, 0, 2, 1, 0, 1, 4},
+    {0xFEFC, 0, 2, 1, 0, 1, 4},
+};
+
+static const Font RTL_FONT = {
+    .glyphs = RTL_GLYPHS,
+    .bitmap = THAI_BITMAP,
+    .glyph_count = sizeof RTL_GLYPHS / sizeof RTL_GLYPHS[0],
+    .bitmap_size = sizeof THAI_BITMAP,
+    .ascent = 2,
+    .descent = 1,
+};
+
+static const TextStyle RTL_STYLE = {.font = &RTL_FONT, .color = INK};
+
+static void arabic_and_hebrew_combining_marks_stay_with_their_base_letter(void)
+{
+    const char *hebrew = "\xD7\x90\xD6\xB0\xD7\x91";
+    LabelFit fit = label_fit(&RTL_FONT, hebrew, 6);
+    CHECK_EQUAL(4, fit.byte_count);
+    CHECK(fit.ellipsis);
+
+    const char *arabic = "\xD8\xB3\xD9\x8E\xD9\x85";
+    LabelFit af = label_fit(&RTL_FONT, arabic, 6);
+    CHECK_EQUAL(4, af.byte_count);
+    CHECK(af.ellipsis);
+}
+
+static void rtl_label_right_aligns_and_draws_in_visual_order(void)
+{
+    Canvas canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE, (Label){.area = {0, 0, 20, 3}, .text = "\xD7\x90\xD7\x91"});
+    for (int y = 0; y < 3; y++) {
+        for (int x = 0; x < 12; x++) {
+            CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, x, y));
+        }
+    }
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 12, 1));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 16, 0));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 12, 0));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 16, 1));
+}
+
+static void rtl_label_truncation_places_ellipsis_on_the_left(void)
+{
+    Canvas canvas = wide_canvas(0);
+    label_draw(&canvas, RTL_STYLE,
+               (Label){.area = {0, 0, 10, 3}, .text = "\xD7\x90\xD7\x91\xD7\x90\xD7\x91"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 0, 2));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 2, 1));
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 6, 0));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 8, 2));
+}
+
+static void rtl_paragraph_wraps_logically_then_draws_each_line_right_aligned(void)
+{
+    Canvas canvas = wide_canvas(0);
+    const char *text = "\xD7\x90\xD7\x90 \xD7\x91\xD7\x91";
+    CHECK_EQUAL(4, label_wrap_line(&RTL_FONT, text, 14));
+    CHECK_EQUAL(2, label_wrap_count(&RTL_FONT, text, 14));
+    label_draw_paragraph(&canvas, RTL_STYLE, (Label){.area = {0, 0, 14, TALL}, .text = text});
+    CHECK_EQUAL(2, inked_lines(&canvas));
+    CHECK_EQUAL(6, first_ink(&canvas, 0));
+    CHECK(!row_has_ink(&canvas, 1));
+    CHECK(!row_has_ink(&canvas, 3));
+    CHECK_EQUAL(6, first_ink(&canvas, 4));
+}
+
+static void rtl_shaped_arabic_wraps_using_shaped_width(void)
+{
+    const char *salam = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+    LabelFit full = label_fit(&RTL_FONT, salam, 12);
+    CHECK_EQUAL(8, full.byte_count);
+    CHECK(!full.ellipsis);
+    LabelFit cut = label_fit(&RTL_FONT, salam, 10);
+    CHECK_EQUAL(6, cut.byte_count);
+    CHECK(cut.ellipsis);
+}
+
+static void rtl_marquee_starts_right_aligned_scrolls_right_and_mirrors_fades(void)
+{
+    Canvas still = wide_canvas(0);
+    MarqueeTiming timing = {.pause_ms = 1000, .speed_px_per_s = 20, .gap_px = 4};
+    label_draw_marquee(&still, RTL_STYLE,
+                       (Label){.area = {0, 0, 20, 3}, .text = "\xD7\x90\xD7\x91"}, &timing, 0, FADE,
+                       MARQUEE_DRAW_FADES);
+    CHECK_EQUAL(12, first_ink(&still, 1));
+    CHECK_EQUAL(16, first_ink(&still, 0));
+
+    Canvas cut0 = wide_canvas(0);
+    const char *long_rtl = "\xD7\x90\xD7\x91\xD7\x91\xD7\x91\xD7\x91";
+    label_draw_scrolling(&cut0, RTL_STYLE, (Label){.area = {0, 0, 12, 3}, .text = long_rtl},
+                         (Marquee){.offset = 0, .gap = 4, .fade = FADE, .fades = true});
+    CHECK_EQUAL(FADE, canvas_pixel_at(&cut0, 0, 2));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&cut0, 11, 2));
+    CHECK_EQUAL(INK, canvas_pixel_at(&cut0, 8, 0));
+
+    Canvas cut2 = wide_canvas(1);
+    label_draw_scrolling(&cut2, RTL_STYLE, (Label){.area = {0, 0, 12, 3}, .text = long_rtl},
+                         (Marquee){.offset = 2, .gap = 4, .fade = FADE, .fades = true});
+    CHECK_EQUAL(FADE, canvas_pixel_at(&cut2, 0, 2));
+    CHECK_EQUAL(FADE, canvas_pixel_at(&cut2, 11, 2));
+
+    Canvas shifted = wide_canvas(1);
+    label_draw_scrolling(&shifted, RTL_STYLE, (Label){.area = {0, 0, 12, 3}, .text = long_rtl},
+                         (Marquee){.offset = 2, .gap = 4});
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&shifted, 8, 0));
+    CHECK_EQUAL(INK, canvas_pixel_at(&shifted, 10, 0));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -458,6 +610,13 @@ int main(void)
         TEST_CASE(a_scrolled_fading_marquee_fades_both_edges),
         TEST_CASE(thai_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
         TEST_CASE(thai_ellipsis_keeps_combining_marks_and_drops_dangling_leading_vowel),
+        TEST_CASE(lao_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
+        TEST_CASE(arabic_and_hebrew_combining_marks_stay_with_their_base_letter),
+        TEST_CASE(rtl_label_right_aligns_and_draws_in_visual_order),
+        TEST_CASE(rtl_label_truncation_places_ellipsis_on_the_left),
+        TEST_CASE(rtl_paragraph_wraps_logically_then_draws_each_line_right_aligned),
+        TEST_CASE(rtl_shaped_arabic_wraps_using_shaped_width),
+        TEST_CASE(rtl_marquee_starts_right_aligned_scrolls_right_and_mirrors_fades),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

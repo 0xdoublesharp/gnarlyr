@@ -4,6 +4,7 @@
 
 #include "core/seam.h"
 #include "core/utf8.h"
+#include "gfx/text_bidi.h"
 
 enum {
     GLYPH_NIBBLE = 0x0F,
@@ -90,8 +91,34 @@ int text_measure_advance(const Font *font, uint32_t codepoint, unsigned *measure
     return glyph != NULL ? glyph->advance : 0;
 }
 
+static size_t byte_length(const char *text)
+{
+    size_t length = 0;
+    while (text[length] != '\0') {
+        length++;
+    }
+    return length;
+}
+
+CORE_COLD __attribute__((noinline)) static int width_bidi(const Font *font, const char *text,
+                                                          size_t length)
+{
+    uint32_t shaped[TEXT_BIDI_MAX];
+    size_t count = text_bidi_shape(text, length, shaped, TEXT_BIDI_MAX);
+    int width = 0;
+    unsigned measured = 0;
+    for (size_t index = 0; index < count; index++) {
+        width += text_measure_advance(font, shaped[index], &measured);
+    }
+    return width;
+}
+
 int text_width_until(const Font *font, const char *text, const char *end)
 {
+    size_t length = end != NULL ? (size_t)(end - text) : byte_length(text);
+    if (text_bidi_has_rtl(text, length)) {
+        return width_bidi(font, text, length);
+    }
     int width = 0;
     unsigned measured = 0;
     while (text != end) {
@@ -107,15 +134,6 @@ int text_width_until(const Font *font, const char *text, const char *end)
 int text_width(const Font *font, const char *text)
 {
     return text_width_until(font, text, NULL);
-}
-
-static size_t byte_length(const char *text)
-{
-    size_t length = 0;
-    while (text[length] != '\0') {
-        length++;
-    }
-    return length;
 }
 
 int text_draw(Canvas *canvas, TextStyle style, Point pen, const char *text)
@@ -138,51 +156,80 @@ typedef struct MarkState {
     int prev_advance;
     const char *cursor;
     const char *end;
+    uint32_t next;
     bool has_upper;
 } MarkState;
 
-static bool is_thai_tall(uint32_t codepoint)
+static bool is_thai_lao_tall(uint32_t codepoint)
 {
-    return codepoint - 0x0E1Bu <= 4u && (codepoint & 1u) != 0u;
+    uint32_t base = codepoint & ~0x80u;
+    return base - 0x0E1Bu <= 4u && (base & 1u) != 0u;
 }
 
-static bool is_thai_upper(uint32_t codepoint)
+static bool is_thai_lao_upper(uint32_t codepoint)
 {
-    uint32_t bit = codepoint - 0x0E31u;
-    return bit < 32u && ((UINT32_C(0x10400079) >> bit) & 1u) != 0u;
+    uint32_t bit = (codepoint & ~0x80u) - 0x0E31u;
+    return bit < 32u && ((UINT32_C(0x10400479) >> bit) & 1u) != 0u;
 }
 
-static bool is_thai_tone(uint32_t codepoint)
+static bool is_thai_lao_tone(uint32_t codepoint)
 {
-    return codepoint - 0x0E48u <= 4u;
+    return (codepoint & ~0x80u) - 0x0E48u <= 4u;
 }
+
+static bool is_thai_lao_sara_am(uint32_t codepoint)
+{
+    return (codepoint & ~0x80u) == 0x0E33u;
+}
+
+static uint32_t mark_next_codepoint(const MarkState *state)
+{
+    if (state->next != 0) {
+        return state->next;
+    }
+    if (state->cursor != NULL && state->cursor < state->end) {
+        const char *peek = state->cursor;
+        return utf8_next(&peek);
+    }
+    return 0;
+}
+
+typedef struct DrawCursor {
+    Canvas *canvas;
+    TextStyle style;
+    Point pen;
+    int digit_width;
+    MarkState marks;
+    void (*service)(void);
+    unsigned drawn;
+} DrawCursor;
 
 CORE_COLD __attribute__((noinline)) static void adjust_mark(const Font *font, const Glyph *glyph,
                                                             Point *at, MarkState *state)
 {
     int ascent = font->ascent;
     bool should_lift = false;
+    bool upper = is_thai_lao_upper(glyph->codepoint);
+    bool tone = is_thai_lao_tone(glyph->codepoint);
     if (glyph->left >= 0 && state->prev_advance > 0) {
         at->x -= ((state->prev_advance + glyph->width) >> 1) + glyph->left;
+        if ((upper || tone) && is_thai_lao_tall(state->base)) {
+            at->x -= (ascent + 5) >> 3;
+        }
         if (glyph->top > (ascent >> 1)) {
-            should_lift = state->has_upper;
+            should_lift =
+                state->has_upper || (tone && is_thai_lao_sara_am(mark_next_codepoint(state)));
             state->has_upper = true;
         }
     } else {
-        bool upper = is_thai_upper(glyph->codepoint);
-        bool tone = is_thai_tone(glyph->codepoint);
         if (!upper && !tone) {
             return;
         }
-        if (is_thai_tall(state->base)) {
+        if (is_thai_lao_tall(state->base)) {
             at->x -= (ascent + 5) >> 3;
         }
         if (tone) {
-            should_lift = state->has_upper;
-            if (!should_lift && state->cursor < state->end) {
-                const char *peek = state->cursor;
-                should_lift = utf8_next(&peek) == 0x0E33u;
-            }
+            should_lift = state->has_upper || is_thai_lao_sara_am(mark_next_codepoint(state));
         }
         state->has_upper = state->has_upper || upper;
     }
@@ -191,52 +238,98 @@ CORE_COLD __attribute__((noinline)) static void adjust_mark(const Font *font, co
     }
 }
 
-int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
-                            void (*service)(void))
+__attribute__((noinline)) static void draw_codepoint(DrawCursor *draw, uint32_t codepoint)
 {
-    int digit_width = style.tabular ? text_digit_width(style.font) : 0;
-    MarkState marks = {0, 0, span.start, span.start + span.byte_count, false};
-    unsigned drawn = 0;
-    if (text_service != NULL) {
-        service = text_service;
+    if (draw->service != NULL && (++draw->drawn & 1u) == 0u) {
+        draw->service();
     }
-    while (marks.cursor < marks.end) {
-        uint32_t codepoint = utf8_next(&marks.cursor);
+    const Glyph *glyph = font_find_glyph(draw->style.font, codepoint);
+    if (glyph == NULL) {
+        return;
+    }
+    bool digit = codepoint >= '0' && codepoint <= '9';
+    int cell = draw->style.tabular && digit ? draw->digit_width : glyph->advance;
+    if (glyph->codepoint != codepoint) {
+        draw_missing_box(draw->canvas, draw->style.color, glyph,
+                         (Rect){draw->pen.x, draw->pen.y, cell, 0});
+        codepoint = 0;
+    } else {
+        Point at = {draw->pen.x + (cell - glyph->advance) / 2, draw->pen.y};
+        if (cell == 0) {
+            adjust_mark(draw->style.font, glyph, &at, &draw->marks);
+        }
+        draw_glyph(draw->canvas, draw->style, glyph, at);
+    }
+    if (cell != 0) {
+        draw->marks.base = codepoint;
+        draw->marks.prev_advance = cell;
+        draw->marks.has_upper = false;
+    }
+    draw->pen.x += cell;
+}
+
+CORE_COLD __attribute__((noinline)) static int draw_span_bidi(DrawCursor *draw,
+                                                              const TextSpan *span, bool base_rtl)
+{
+    uint32_t visual[TEXT_BIDI_MAX];
+    size_t count = text_bidi_visual(span->start, span->byte_count, base_rtl, visual, TEXT_BIDI_MAX);
+    for (size_t index = 0; index < count; index++) {
+        draw->marks.next = index + 1 < count ? visual[index + 1] : 0;
+        draw_codepoint(draw, visual[index]);
+    }
+    return draw->pen.x;
+}
+
+__attribute__((noinline)) static int draw_span_core(Canvas *canvas, const TextStyle *style,
+                                                    Point pen, const TextSpan *span, int dir,
+                                                    void (*service)(void))
+{
+    DrawCursor draw = {
+        .canvas = canvas,
+        .style = *style,
+        .pen = pen,
+        .digit_width = style->tabular ? text_digit_width(style->font) : 0,
+        .marks = {0, 0, NULL, NULL, 0, false},
+        .service = text_service != NULL ? text_service : service,
+        .drawn = 0,
+    };
+    if (dir > 0 || text_bidi_has_rtl(span->start, span->byte_count)) {
+        bool base_rtl =
+            dir >= 0 ? dir != 0 : text_bidi_is_rtl(span->start, span->byte_count, false);
+        return draw_span_bidi(&draw, span, base_rtl);
+    }
+    draw.marks.cursor = span->start;
+    draw.marks.end = span->start + span->byte_count;
+    while (draw.marks.cursor < draw.marks.end) {
+        uint32_t codepoint = utf8_next(&draw.marks.cursor);
         if (codepoint == 0) {
             break;
         }
-        if (service != NULL && (++drawn & 1u) == 0u) {
-            service();
-        }
-        const Glyph *glyph = font_find_glyph(style.font, codepoint);
-        if (glyph == NULL) {
-            continue;
-        }
-        bool digit = codepoint >= '0' && codepoint <= '9';
-        int cell = style.tabular && digit ? digit_width : glyph->advance;
-        if (glyph->codepoint != codepoint) {
-            draw_missing_box(canvas, style.color, glyph, (Rect){pen.x, pen.y, cell, 0});
-            codepoint = 0;
-        } else {
-            Point at = {pen.x + (cell - glyph->advance) / 2, pen.y};
-            if (cell == 0) {
-                adjust_mark(style.font, glyph, &at, &marks);
-            }
-            draw_glyph(canvas, style, glyph, at);
-        }
-        if (cell != 0) {
-            marks.base = codepoint;
-            marks.prev_advance = cell;
-            marks.has_upper = false;
-        }
-        pen.x += cell;
+        draw_codepoint(&draw, codepoint);
     }
-    return pen.x;
+    return draw.pen.x;
+}
+
+int text_draw_span_dir_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
+                                bool base_rtl, void (*service)(void))
+{
+    return draw_span_core(canvas, &style, pen, &span, base_rtl ? 1 : 0, service);
+}
+
+int text_draw_span_dir(Canvas *canvas, TextStyle style, Point pen, TextSpan span, bool base_rtl)
+{
+    return draw_span_core(canvas, &style, pen, &span, base_rtl ? 1 : 0, NULL);
+}
+
+int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
+                            void (*service)(void))
+{
+    return draw_span_core(canvas, &style, pen, &span, -1, service);
 }
 
 int text_draw_span(Canvas *canvas, TextStyle style, Point pen, TextSpan span)
 {
-    return text_draw_span_serviced(canvas, style, pen, span, NULL);
+    return draw_span_core(canvas, &style, pen, &span, -1, NULL);
 }
 
 enum {

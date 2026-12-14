@@ -10,6 +10,7 @@
 #include "extra_font.h"
 #include "fake_hal.h"
 #include "gfx/font_pack.h"
+#include "settings/headphone_profile.h"
 #include "test_glyph_face.h"
 #include "test_pack.h"
 #include "ui/theme.h"
@@ -295,6 +296,59 @@ static void an_overfilled_hold_keeps_the_figures_and_the_first_texts(void)
     i18n_detach();
 }
 
+static void arabic_usb_text(const char *english, char *text, size_t capacity)
+{
+    static const char SALAM[] = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+    size_t length = sizeof SALAM - 1;
+    memcpy(text, SALAM, length);
+    for (const char *cursor = english; *cursor != '\0' && length + 4 < capacity; cursor++) {
+        if (cursor[0] == '{' && cursor[1] != '\0' && cursor[2] == '}') {
+            memcpy(text + length, cursor, 3);
+            length += 3;
+        }
+    }
+    text[length] = '\0';
+}
+
+static void arabic_usb_hold_pins_shaped_presentation_forms(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "Arabic", arabic_usb_text});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_NEEDS_EXTRA_FONT | I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    fake_hal_reset();
+    font_pack_detach_extra();
+    figures_size = test_glyph_face_build(figures_face, (TestGlyphFace){10, '0', 1, 16, 16});
+    font_pack_attach((FontPackReader){read_figures, NULL}, memory, sizeof memory);
+    TestExtraFont font = {.languages = LANGUAGES, .language_count = 1};
+    font.faces[0] = (TestGlyphFace){128, 0xFE80, 1, 12, 12};
+    font.faces[TITLE_FACE] = (TestGlyphFace){128, 0xFE80, 1, 16, 16};
+    large_size = test_extra_font_build(large_file, LARGE_FILE_CAPACITY, &font);
+    CHECK(font_pack_attach_extra((FontPackReader){read_large, NULL}, large_size));
+
+    Font title;
+    Font small;
+    Theme theme = large_text_theme(&title, &small);
+    extra_font_hold_for_usb(&theme);
+    CHECK(font_find_glyph(&title, 0xFEB3) != NULL);
+    CHECK(font_find_glyph(&title, 0xFEFC) != NULL);
+    CHECK(font_find_glyph(&title, 0xFEE1) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEB3) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEFC) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEE1) != NULL);
+    font_pack_hold(FONT_PACK_HOLD_NONE);
+
+    HeadphoneProfiles profiles = {0};
+    extra_font_hold_for_dac(&theme, &profiles, NULL, 0);
+    CHECK(font_find_glyph(&small, 0xFEB3) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEFC) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEE1) != NULL);
+    font_pack_hold(FONT_PACK_HOLD_NONE);
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -309,6 +363,7 @@ int main(void)
         TEST_CASE(a_restart_pending_after_usb_keeps_the_held_glyphs),
         TEST_CASE(the_app_opens_it_at_start_and_lets_go_when_leaving_storage),
         TEST_CASE(an_overfilled_hold_keeps_the_figures_and_the_first_texts),
+        TEST_CASE(arabic_usb_hold_pins_shaped_presentation_forms),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

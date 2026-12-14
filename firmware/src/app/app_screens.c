@@ -361,10 +361,22 @@ Screen *app_screens_usb_modes(AppScreens *screens, bool prompt)
     return entry != NULL ? entry->usb_modes(screens, prompt) : NULL;
 }
 
+static ScreenAction push_optional(Screen *screen)
+{
+    return screen != NULL ? screen_action_push(screen) : screen_action_none();
+}
+
 static ScreenAction open_usb_modes(void *context)
 {
-    Screen *screen = app_screens_usb_modes(context, false);
-    return screen != NULL ? screen_action_push(screen) : screen_action_none();
+    return push_optional(app_screens_usb_modes(context, false));
+}
+
+static CORE_COLD ScreenAction open_shuffle_all(void *context)
+{
+    AppScreens *screens = (AppScreens *)(void *)((char *)context - offsetof(AppScreens, home));
+    const SettingsModuleEntry *entry =
+        (const SettingsModuleEntry *)screen_modules_use(screens, SCREEN_MODULE_SETTINGS);
+    return push_optional(entry != NULL ? entry->shuffle_all(screens) : NULL);
 }
 
 const HomeItem APP_HOME_ITEMS[HOME_ITEM_COUNT] = {{STR_MUSIC, ICON_MUSIC},
@@ -376,7 +388,8 @@ const HomeItem APP_HOME_ITEMS[HOME_ITEM_COUNT] = {{STR_MUSIC, ICON_MUSIC},
                                                   {STR_MIXTAPES, ICON_MIXTAPE},
                                                   {STR_LISTENING_STATS, ICON_DIAGNOSTICS},
                                                   {STR_USB_MODE, ICON_USB},
-                                                  {STR_CLOCK, ICON_TIMEOUT}};
+                                                  {STR_CLOCK, ICON_TIMEOUT},
+                                                  {STR_SHUFFLE_ALL_SONGS, ICON_SHUFFLE}};
 
 static void home_catalog(AppScreens *screens, MenuItem *items)
 {
@@ -390,7 +403,8 @@ static void home_catalog(AppScreens *screens, MenuItem *items)
                                         &screens->modules.views.mixtapes.screen,
                                         &screens->modules.listening.listening.screen,
                                         NULL,
-                                        &screens->modules.views.clock.screen};
+                                        &screens->modules.views.clock.screen,
+                                        NULL};
     for (int index = 0; index < HOME_ITEM_COUNT; index++) {
         items[index] = app_screens_open_item(APP_HOME_ITEMS[index].label, targets[index]);
     }
@@ -404,6 +418,8 @@ static void home_catalog(AppScreens *screens, MenuItem *items)
     }
     items[8].select = open_usb_modes;
     items[8].context = screens;
+    items[SETTINGS_HOME_SHUFFLE_ITEM].select = open_shuffle_all;
+    items[SETTINGS_HOME_SHUFFLE_ITEM].context = &screens->home;
     for (int index = 0; index < HOME_ITEM_COUNT; index++) {
         items[index].icon = (uint8_t)APP_HOME_ITEMS[index].icon;
     }

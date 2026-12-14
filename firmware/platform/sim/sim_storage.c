@@ -374,7 +374,7 @@ void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
-    dir->handle = -1;
+    *dir = (HalDir){.handle = -1};
     int slot = free_dir_slot();
     char *resolved = slot >= 0 ? storage.dir_paths[slot] : NULL;
     if (slot < 0 || !(path == NULL ? listed_path(resolved)

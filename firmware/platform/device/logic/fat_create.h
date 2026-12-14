@@ -33,6 +33,7 @@ typedef struct FatSlotSearch {
     uint32_t slot;
     uint32_t existing_entries;
     bool needs_grow;
+    bool at_end;
 } FatSlotSearch;
 
 typedef struct FatTail {
@@ -48,6 +49,8 @@ enum {
 
 FatReserveResult fat_find_free_entries(FatVolume *volume, FatFile *parent, uint32_t needed,
                                        FatSlotSearch *out);
+bool fat_terminate_directory(FatVolume *volume, FatFile *parent, const FatSlotSearch *slot,
+                             uint32_t count);
 uint32_t fat_new_cluster_count(const FatVolume *volume, const FatNewEntry *entry);
 uint32_t fat_size_clusters(const FatVolume *volume, uint32_t size);
 bool fat_find_tail(FatVolume *volume, const FatEntryLocation *where, FatTail *tail);

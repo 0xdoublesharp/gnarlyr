@@ -83,7 +83,7 @@ class AudioPath:
             from .dac_hardware import RealCs43198Bus, RealI2sRegs
             from .devices import RegisterFile
             self.dac_bus = RealCs43198Bus(machine)
-            self.i2s = RealI2sRegs()
+            self.i2s = RealI2sRegs(machine)
             machine.map_device(self.dac_bus, 0x40040000, 0x1000)
             machine.map_device(self.i2s, 0x40030000, 0x1000)
             machine.map_device(RegisterFile(), 0x40090000, 0x1000)

@@ -25,8 +25,6 @@ ALLOWLIST = {
     (BOARD / "power.c", "hal_power_off"): "DAC discharge after stopping audio",
     (BOARD / "sd.c", "sd_reset_controller"): "10 us SD reset pulse",
     (BOARD / "usb.c", "reset_core"): "USB clock gate settle during disconnected reset",
-    (BOARD / "usb.c", "usb_connect"): "Hold soft disconnect before reconnect",
-    (BOARD / "usb.c", "usb_power_down"): "Hold soft disconnect during power-down",
     (BOARD / "usb.c", "usb_power_up"): "USB PHY reset and power-on settle",
     (BOARD / "watchdog.c", "board_watchdog_start"): "1000 us watchdog reset pulse",
 }

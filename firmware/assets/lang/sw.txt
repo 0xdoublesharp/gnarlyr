@@ -1063,3 +1063,5 @@ STR_SIDE_CCW = Vol- + Kushoto
 STR_SIDE_KEY = Vol-
 STR_CENTER_LOCKED_HINT = Shikilia Kati+Nguvu
 STR_WHEEL_BACK_HINT = Kidokezo cha kurudi
+STR_REVERSE_STEREO = Geuza stereo
+STR_SHUFFLE_ALL_SONGS = Changanya nyimbo zote

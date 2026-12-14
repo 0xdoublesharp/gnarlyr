@@ -92,6 +92,7 @@ typedef struct FatVolume {
     bool in_lent;
     uint32_t fat_sector_lba;
     bool fat_sector_valid;
+    bool read_error;
     uint32_t cache[FAT_CACHE_SECTORS * FAT_SECTOR_SIZE / 4];
     uint32_t fat_sector[FAT_SECTOR_SIZE / 4];
     uint16_t long_name[FAT_LONG_NAME_CAPACITY];
@@ -106,6 +107,7 @@ typedef struct FatVolume {
 typedef struct FatDirCursor {
     FatFile directory;
     uint32_t index;
+    bool failed;
 } FatDirCursor;
 
 typedef struct FatDirEntry {

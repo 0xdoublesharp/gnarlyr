@@ -1299,9 +1299,46 @@ static void exfat_contiguous_directory_read_error_fails_without_orphaning_entrie
     sparse_card_free(&card->sparse);
 }
 
+static void fat32_entries_left_after_the_end_marker_do_not_hide_new_files_or_leak_garbage(void)
+{
+    Card *card = mounted("fat32_mbr");
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/cut/first.bin", SECTOR_SIZE));
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/cut", &cursor));
+    uint32_t lba = 0;
+    CHECK(fat_file_sector(&card->volume, &cursor.directory, 0, &lba));
+    uint8_t *entries = sector_at(card, lba);
+    uint32_t end_slot = 0;
+    while (end_slot < 16 && entries[end_slot * 32] != 0x00) {
+        end_slot++;
+    }
+    CHECK(end_slot >= 3 && end_slot + 5 < 16);
+    for (uint32_t stale = end_slot + 1; stale <= end_slot + 4; stale++) {
+        memset(entries + stale * 32, 'Z', 11);
+        entries[stale * 32 + 11] = 0x20;
+    }
+    remount(card);
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&card->volume, "/cut/second_long_name.bin", SMALL_SIZE));
+    write_pattern_file(card, "/cut/second_long_name.bin", 13);
+    remount(card);
+    check_pattern_file(card, "/cut/second_long_name.bin", 13, SMALL_SIZE);
+    CHECK(fat_open_directory(&card->volume, "/cut", &cursor));
+    FatDirEntry listed_entry;
+    uint32_t count = 0;
+    while (fat_next_entry(&card->volume, &cursor, &listed_entry)) {
+        count++;
+        CHECK(strcmp(listed_entry.name, "first.bin") == 0 ||
+              strcmp(listed_entry.name, "second_long_name.bin") == 0);
+    }
+    CHECK_EQUAL(2u, count);
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(fat32_entries_left_after_the_end_marker_do_not_hide_new_files_or_leak_garbage),
         TEST_CASE(fat32_reserves_a_new_folder_and_files_that_read_back_cleared),
         TEST_CASE(fat16_reserves_a_new_folder_and_files_that_read_back_cleared),
         TEST_CASE(exfat_reserves_a_new_folder_and_files_that_read_back_cleared),

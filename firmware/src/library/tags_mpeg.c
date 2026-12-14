@@ -62,10 +62,13 @@ static bool xing_length(const TagReader *reader, const MpegFrame *frame, uint32_
         if (!tag_read(reader, offset + 8, xing + 8, 4)) {
             return false;
         }
-        result->has_length = true;
-        result->samples = (uint64_t)frame_size * bytes_be32(xing + 8);
-        if ((flags & XING_BYTES) != 0 && tag_read(reader, offset + 12, xing + 8, 4)) {
-            result->counted = bytes_be32(xing + 8);
+        uint32_t frames = bytes_be32(xing + 8);
+        if (frames != 0) {
+            result->has_length = true;
+            result->samples = (uint64_t)frame_size * frames;
+            if ((flags & XING_BYTES) != 0 && tag_read(reader, offset + 12, xing + 8, 4)) {
+                result->counted = bytes_be32(xing + 8);
+            }
         }
     }
     result->sketchy = false;
@@ -82,8 +85,11 @@ static bool vbri_length(const TagReader *reader, const MpegFrame *frame, uint32_
     }
     *result = *frame;
     result->sketchy = false;
-    result->has_length = true;
-    result->samples = (uint64_t)frame_size * bytes_be32(vbri + 14);
+    uint32_t frames = bytes_be32(vbri + 14);
+    if (frames != 0) {
+        result->has_length = true;
+        result->samples = (uint64_t)frame_size * frames;
+    }
     return true;
 }
 

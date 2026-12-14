@@ -153,7 +153,7 @@ static ScanResult scan_tracks(ScanCard *scan, ScanStats *stats, uint32_t scratch
     static uint32_t listing[LISTING_MEMORY / 4];
     scan->opened = 0;
     ScanJob job = {
-        .files = {open_album, next_song, close_file, open_song, close_file, scan},
+        .files = {open_album, next_song, close_file, open_song, close_file, scan, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,

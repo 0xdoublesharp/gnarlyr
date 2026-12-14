@@ -275,7 +275,7 @@ static FatVolume *open_directory(int slot, const char *path)
 
 CORE_COLD bool hal_dir_open(HalDir *dir, const char *path)
 {
-    dir->handle = -1;
+    *dir = (HalDir){.handle = -1};
     int slot = free_dir_slot();
     if (slot < 0 || !mounted()) {
         return false;

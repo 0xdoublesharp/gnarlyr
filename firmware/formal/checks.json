@@ -3622,6 +3622,9 @@
           "page_ending_file",
           "last_page",
           "stream_granule",
+          "opus_packet_frames",
+          "opus_origin",
+          "vorbis_origin",
           "ogg_codec",
           "tags_read_ogg"
         ]
@@ -3629,6 +3632,16 @@
       "mp4": {
         "files": [
           "src/library/tags_mp4.c"
+        ],
+        "pending": [
+          "read_versioned_u32",
+          "read_mehd_duration",
+          "read_sidx_duration",
+          "read_trex_duration",
+          "sum_trun_duration",
+          "sum_traf_duration",
+          "read_trun_duration",
+          "read_fragment_duration"
         ]
       },
       "tag_helpers": {

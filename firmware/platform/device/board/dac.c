@@ -65,6 +65,9 @@ enum {
     TONE_GAP_MS = 400,
     I2S_RESET_MS = 1,
     I2S_CLEAR_MS = 2,
+    I2S_STOP_SETTLE_US = 200,
+    FIFO_PRIME_POLLS = 64,
+    WORDS_PER_FRAME = 2,
     I2S_GPIO_PORT = 1,
     I2S_GPIO_PINS = 4,
     ACODEC_SETTLE_MS = 5,
@@ -201,11 +204,12 @@ CORE_COLD static void stop_acodec(void)
     set_bits(ACODEC_MUX_ENABLE, (1u << 2) | (1u << 0), (1u << 2) | (1u << 0));
 }
 
-CORE_COLD static bool clear_i2s_fifo(void)
+__attribute__((noinline)) CORE_COLD static bool clear_i2s_tx(uint32_t settle_us)
 {
-    register_write(I2S_XFER, 0);
     register_write(I2S_CLR, 1);
-    dac_delay(NULL, I2S_CLEAR_MS * 1000u);
+    if (settle_us != 0) {
+        dac_delay(NULL, settle_us);
+    }
     uint32_t start = hal_clock_milliseconds();
     while (register_read(I2S_CLR) != 0) {
         if (hal_clock_milliseconds() - start >= FIFO_TIMEOUT_MS) {
@@ -229,7 +233,8 @@ CORE_COLD static bool start_i2s(uint32_t divider, uint32_t format, bool transfer
     cru_write(0x20, CRU_I2S_DIVIDER);
     cru_write(0x20, CRU_I2S_OUTPUT);
     cru_write(0x20, CRU_I2S_CLOCK);
-    if (!clear_i2s_fifo()) {
+    register_write(I2S_XFER, 0);
+    if (!clear_i2s_tx(I2S_CLEAR_MS * 1000u)) {
         return false;
     }
     register_write(I2S_TXCR, format);
@@ -286,7 +291,8 @@ CORE_COLD static bool play_for(const int16_t *samples, int count, uint32_t durat
 
 CORE_COLD static void stop_i2s(void)
 {
-    dac_path_stop_transfer();
+    register_write(I2S_DMACR, 0);
+    register_write(I2S_XFER, 0);
     cru_reset(RESET_I2S1, true);
     for (uint8_t pin = 0; pin < I2S_GPIO_PINS; pin++) {
         GpioPin i2s = {I2S_GPIO_PORT, pin};
@@ -470,8 +476,9 @@ static const DacBus SERVING_BUS = {dac_write, dac_read,      dac_set_pin,  servi
 
 CORE_COLD static bool reclock_i2s(const AudioRate *rate)
 {
-    dac_path_stop_transfer();
-    if (!clear_i2s_fifo()) {
+    register_write(I2S_DMACR, 0);
+    register_write(I2S_XFER, 0);
+    if (!clear_i2s_tx(I2S_CLEAR_MS * 1000u)) {
         return false;
     }
     start_acodec(rate->acodec);
@@ -687,17 +694,26 @@ CORE_SEAM bool dac_path_take_underrun(void)
     return true;
 }
 
-CORE_SEAM CORE_COLD void dac_path_start_transfer(void)
+CORE_SEAM CORE_COLD void dac_path_start_transfer(bool pad)
 {
+    if (pad) {
+        register_write(I2S_TXDR, 0);
+    }
     register_write(I2S_DMACR, I2S_DMA_TX);
+    for (int poll = 0;
+         poll < FIFO_PRIME_POLLS && (register_read(I2S_FIFOLR) & FIFO_LEVEL_MASK) < WORDS_PER_FRAME;
+         poll++) {
+    }
     register_write(I2S_XFER, 1);
     dac.transfer_settling = true;
 }
 
-CORE_SEAM void dac_path_stop_transfer(void)
+CORE_SEAM CORE_COLD void dac_path_stop_transfer(void)
 {
-    register_write(I2S_XFER, 0);
     register_write(I2S_DMACR, 0);
+    register_write(I2S_XFER, 0);
+    dac_delay(NULL, I2S_STOP_SETTLE_US);
+    (void)clear_i2s_tx(0);
 }
 
 CORE_SEAM CORE_COLD void dac_path_guard(bool held)

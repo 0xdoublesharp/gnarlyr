@@ -132,7 +132,7 @@ static ScanStats scan(Media *media)
     static uint8_t output[CAPACITY];
     static uint8_t scratch[16 * 1024 * 1024];
     ScanJob job = {
-        .files = {open_dir, next_entry, close_entry, open_media, close_entry, media},
+        .files = {open_dir, next_entry, close_entry, open_media, close_entry, media, NULL},
         .memory = workspace,
         .size = sizeof workspace,
         .scratch = {read_blob, write_blob, scratch, sizeof scratch},

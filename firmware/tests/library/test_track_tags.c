@@ -2231,9 +2231,241 @@ static void id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover(vo
     free(flac.bytes);
 }
 
+static void mp4_put64(uint8_t *bytes, uint64_t value)
+{
+    mp4_put32(bytes, (uint32_t)(value >> 32));
+    mp4_put32(bytes + 4, (uint32_t)value);
+}
+
+static uint32_t build_fragmented_moov(Mp4TagFixture *file, uint32_t movie_scale,
+                                      uint32_t media_scale, uint32_t track_id, uint32_t mehd_ver,
+                                      uint64_t mehd_duration, uint32_t trex_duration,
+                                      bool with_chpl)
+{
+    uint32_t moov = mp4_open_atom(file, "moov");
+    uint32_t mvhd = mp4_open_atom(file, "mvhd");
+    mp4_put32(file->bytes + file->length + 12, movie_scale);
+    file->length += 20;
+    mp4_close_atom(file, mvhd);
+
+    uint32_t trak = mp4_open_atom(file, "trak");
+    uint32_t tkhd = mp4_open_atom(file, "tkhd");
+    mp4_put32(file->bytes + file->length + 12, track_id);
+    file->length += 20;
+    mp4_close_atom(file, tkhd);
+
+    uint32_t mdia = mp4_open_atom(file, "mdia");
+    uint32_t mdhd = mp4_open_atom(file, "mdhd");
+    mp4_put32(file->bytes + file->length + 12, media_scale);
+    mp4_put32(file->bytes + file->length + 16, 0);
+    file->length += 20;
+    mp4_close_atom(file, mdhd);
+    uint32_t hdlr = mp4_open_atom(file, "hdlr");
+    memcpy(file->bytes + file->length + 8, "soun", 4);
+    file->length += 12;
+    mp4_close_atom(file, hdlr);
+    mp4_close_atom(file, mdia);
+    mp4_close_atom(file, trak);
+
+    uint32_t mvex = mp4_open_atom(file, "mvex");
+    if (mehd_duration > 0) {
+        uint32_t mehd = mp4_open_atom(file, "mehd");
+        file->bytes[file->length] = (uint8_t)mehd_ver;
+        if (mehd_ver == 0) {
+            mp4_put32(file->bytes + file->length + 4, (uint32_t)mehd_duration);
+            file->length += 8;
+        } else {
+            mp4_put64(file->bytes + file->length + 4, mehd_duration);
+            file->length += 12;
+        }
+        mp4_close_atom(file, mehd);
+    }
+    uint32_t trex = mp4_open_atom(file, "trex");
+    mp4_put32(file->bytes + file->length + 4, track_id);
+    mp4_put32(file->bytes + file->length + 8, 1);
+    mp4_put32(file->bytes + file->length + 12, trex_duration);
+    file->length += 24;
+    mp4_close_atom(file, trex);
+    mp4_close_atom(file, mvex);
+
+    if (with_chpl) {
+        uint32_t udta = mp4_open_atom(file, "udta");
+        uint32_t chpl = mp4_open_atom(file, "chpl");
+        file->length += 8;
+        file->bytes[file->length++] = 2;
+        mp4_put64(file->bytes + file->length, 0);
+        file->length += 8;
+        file->bytes[file->length++] = 3;
+        memcpy(file->bytes + file->length, "One", 3);
+        file->length += 3;
+        mp4_put64(file->bytes + file->length, 15000000);
+        file->length += 8;
+        file->bytes[file->length++] = 3;
+        memcpy(file->bytes + file->length, "Two", 3);
+        file->length += 3;
+        mp4_close_atom(file, chpl);
+        mp4_close_atom(file, udta);
+    }
+    mp4_close_atom(file, moov);
+    return moov;
+}
+
+static void fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations(void)
+{
+    TrackTags tags;
+    Mp4TagFixture file = {0};
+    build_fragmented_moov(&file, 1000, 48000, 1, 0, 4250, 1024, false);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(4250u, tags.duration_ms);
+
+    file = (Mp4TagFixture){0};
+    build_fragmented_moov(&file, 1000, 48000, 1, 1, 9100, 1024, false);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(9100u, tags.duration_ms);
+
+    file = (Mp4TagFixture){0};
+    build_fragmented_moov(&file, 1000, 48000, 2, 0, 0, 1024, false);
+    uint32_t sidx = mp4_open_atom(&file, "sidx");
+    mp4_put32(file.bytes + file.length + 4, 2);
+    mp4_put32(file.bytes + file.length + 8, 48000);
+    file.bytes[file.length + 23] = 2;
+    file.length += 24;
+    mp4_put32(file.bytes + file.length + 4, 96000);
+    file.length += 12;
+    mp4_put32(file.bytes + file.length + 4, 48000);
+    file.length += 12;
+    mp4_close_atom(&file, sidx);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(3000u, tags.duration_ms);
+
+    file = (Mp4TagFixture){0};
+    build_fragmented_moov(&file, 1000, 48000, 1, 0, 0, 1024, true);
+    uint32_t moof1 = mp4_open_atom(&file, "moof");
+    uint32_t traf1 = mp4_open_atom(&file, "traf");
+    uint32_t tfhd1 = mp4_open_atom(&file, "tfhd");
+    mp4_put32(file.bytes + file.length + 4, 1);
+    file.length += 8;
+    mp4_close_atom(&file, tfhd1);
+    uint32_t trun1 = mp4_open_atom(&file, "trun");
+    mp4_put32(file.bytes + file.length + 4, 50);
+    file.length += 8;
+    mp4_close_atom(&file, trun1);
+    mp4_close_atom(&file, traf1);
+    mp4_close_atom(&file, moof1);
+
+    uint32_t moof2 = mp4_open_atom(&file, "moof");
+    uint32_t traf2 = mp4_open_atom(&file, "traf");
+    uint32_t tfhd2 = mp4_open_atom(&file, "tfhd");
+    mp4_put32(file.bytes + file.length, 0x000008);
+    mp4_put32(file.bytes + file.length + 4, 1);
+    mp4_put32(file.bytes + file.length + 8, 960);
+    file.length += 12;
+    mp4_close_atom(&file, tfhd2);
+    uint32_t trun2 = mp4_open_atom(&file, "trun");
+    mp4_put32(file.bytes + file.length, 0x000101);
+    mp4_put32(file.bytes + file.length + 4, 2);
+    mp4_put32(file.bytes + file.length + 8, 128);
+    mp4_put32(file.bytes + file.length + 12, 48000);
+    mp4_put32(file.bytes + file.length + 16, 44800);
+    file.length += 20;
+    mp4_close_atom(&file, trun2);
+    mp4_close_atom(&file, traf2);
+    mp4_close_atom(&file, moof2);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(3000u, tags.duration_ms);
+}
+
+static void a_zero_frame_xing_header_falls_back_to_bitrate_duration(void)
+{
+    Fixture fixture;
+    TrackTags tags;
+    CHECK(load(&fixture, "id3v23_vbr.mp3"));
+    uint32_t found = 0;
+    for (uint32_t offset = 0; offset + 12 <= fixture.size; offset++) {
+        if (memcmp(fixture.bytes + offset, "Xing", 4) == 0 ||
+            memcmp(fixture.bytes + offset, "Info", 4) == 0) {
+            memset(fixture.bytes + offset + 8, 0, 4);
+            found = 1;
+            break;
+        }
+    }
+    CHECK_EQUAL(1u, found);
+    CHECK(track_tags_read(memory_source(&fixture.memory), fixture.size, TAG_FORMAT_MP3, &tags));
+    CHECK(tags.duration_ms > 0);
+    free(fixture.bytes);
+}
+
+static void oversized_wav_data_chunks_clamp_duration_to_file_size(void)
+{
+    Fixture fixture;
+    TrackTags normal;
+    TrackTags clamped;
+    CHECK(load(&fixture, "tagged.wav"));
+    CHECK(track_tags_read(memory_source(&fixture.memory), fixture.size, TAG_FORMAT_WAV, &normal));
+    CHECK(normal.duration_ms > 0);
+    uint32_t data_offset = 0;
+    for (uint32_t offset = 12; offset + 8 <= fixture.size; offset++) {
+        if (memcmp(fixture.bytes + offset, "data", 4) == 0) {
+            data_offset = offset;
+            break;
+        }
+    }
+    CHECK(data_offset >= 12);
+    uint32_t data_size = (uint32_t)fixture.bytes[data_offset + 4] |
+                         (uint32_t)fixture.bytes[data_offset + 5] << 8 |
+                         (uint32_t)fixture.bytes[data_offset + 6] << 16 |
+                         (uint32_t)fixture.bytes[data_offset + 7] << 24;
+    fixture.memory.size = data_offset + 8 + data_size;
+    memset(fixture.bytes + data_offset + 4, 0xFF, 4);
+    CHECK(track_tags_read(memory_source(&fixture.memory), fixture.memory.size, TAG_FORMAT_WAV,
+                          &clamped));
+    CHECK_EQUAL(normal.duration_ms, clamped.duration_ms);
+    free(fixture.bytes);
+}
+
+static void ogg_and_opus_durations_subtract_starting_granule_origin(void)
+{
+    Fixture stereo;
+    Fixture origin;
+    TrackTags stereo_tags;
+    TrackTags origin_tags;
+    CHECK(load(&stereo, "../opus/stereo48.opus"));
+    CHECK(load(&origin, "../opus/origin48.opus"));
+    CHECK(
+        track_tags_read(memory_source(&stereo.memory), stereo.size, TAG_FORMAT_OGG, &stereo_tags));
+    CHECK(
+        track_tags_read(memory_source(&origin.memory), origin.size, TAG_FORMAT_OGG, &origin_tags));
+    CHECK_EQUAL(2000u, stereo_tags.duration_ms);
+    CHECK_EQUAL(2000u, origin_tags.duration_ms);
+    free(stereo.bytes);
+    free(origin.bytes);
+
+    Fixture vorbis;
+    TrackTags vorbis_tags;
+    CHECK(load(&vorbis, "../vorbis/seek44.ogg"));
+    for (uint32_t offset = 0; offset < vorbis.size; offset = ogg_page_end(&vorbis, offset)) {
+        uint64_t granule = 0;
+        for (uint32_t index = 0; index < 8; index++) {
+            granule |= (uint64_t)vorbis.bytes[offset + 6 + index] << (8u * index);
+        }
+        if (granule > 0 && granule != UINT64_MAX) {
+            asf_put_le(vorbis.bytes + offset + 6, granule + 441000, 8);
+            ogg_repair_page(&vorbis, offset);
+        }
+    }
+    CHECK(
+        track_tags_read(memory_source(&vorbis.memory), vorbis.size, TAG_FORMAT_OGG, &vorbis_tags));
+    CHECK(vorbis_tags.duration_ms >= 3200u && vorbis_tags.duration_ms <= 3350u);
+    free(vorbis.bytes);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations),
+        TEST_CASE(a_zero_frame_xing_header_falls_back_to_bitrate_duration),
+        TEST_CASE(oversized_wav_data_chunks_clamp_duration_to_file_size),
+        TEST_CASE(ogg_and_opus_durations_subtract_starting_granule_origin),
         TEST_CASE(aiff_id3_metadata_and_art_are_read),
         TEST_CASE(aiff_id3_preserves_replay_gain_and_picture_rank_across_chunks),
         TEST_CASE(id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover),

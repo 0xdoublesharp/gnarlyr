@@ -10,7 +10,11 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
     FatVolume *volume = NULL;
     FatDirCursor *cursor = NULL;
     FatDirEntry *listed = storage_listing_begin(dir, &volume, &cursor);
-    if (listed == NULL || !fat_next_entry(volume, cursor, listed)) {
+    if (listed == NULL) {
+        return false;
+    }
+    if (!fat_next_entry(volume, cursor, listed)) {
+        dir->failed = cursor->failed;
         return false;
     }
     entry->directory = listed->file.directory;

@@ -63,6 +63,7 @@ bool fat_read_run(FatVolume *volume, uint32_t lba, uint32_t count)
     volume->cache_index = 0;
     if (!volume->device.read(volume->device.context, lba, count,
                              lent ? volume->lent : volume->cache)) {
+        volume->read_error = true;
         return false;
     }
     *filled = count;
@@ -165,6 +166,9 @@ static bool read_fat_sector(FatVolume *volume, uint32_t lba)
     volume->fat_sector_lba = lba;
     volume->fat_sector_valid =
         volume->device.read(volume->device.context, lba, 1, volume->fat_sector);
+    if (!volume->fat_sector_valid) {
+        volume->read_error = true;
+    }
     return volume->fat_sector_valid;
 }
 
@@ -298,6 +302,7 @@ uint32_t fat_run_length(FatVolume *volume, FatFile *file, uint32_t sector_index,
 
 const uint8_t *fat_read_entry(FatVolume *volume, FatFile *directory, uint32_t index)
 {
+    volume->read_error = false;
     uint32_t offset = index * DIRECTORY_ENTRY_SIZE;
     uint32_t sector = offset / FAT_SECTOR_SIZE;
     uint32_t lba = 0;
@@ -308,7 +313,11 @@ const uint8_t *fat_read_entry(FatVolume *volume, FatFile *directory, uint32_t in
         uint32_t left = (directory->size - 1) / FAT_SECTOR_SIZE - sector + 1;
         uint32_t run = fat_run_length(volume, directory, sector,
                                       left < FAT_CACHE_SECTORS ? left : FAT_CACHE_SECTORS);
-        if (run == 0 || !fat_read_run(volume, lba, run)) {
+        if (run == 0) {
+            return NULL;
+        }
+        volume->read_error = false;
+        if (!fat_read_run(volume, lba, run)) {
             return NULL;
         }
     }

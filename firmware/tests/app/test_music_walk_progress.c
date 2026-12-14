@@ -123,12 +123,12 @@ static bool listed[40];
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
+    *dir = (HalDir){.handle = -1};
     if (deep_levels > 0) {
         dir->handle = path == NULL ? ++depth : 0;
         listed[dir->handle] = false;
         return true;
     }
-    (void)dir;
     CHECK(path != NULL);
     internal_opens += strcmp(path, DRIVE_PATH_INTERNAL_ROOT) == 0 ? 1 : 0;
     CHECK(strcmp(path, "/") == 0 || strcmp(path, DRIVE_PATH_INTERNAL_ROOT) == 0);

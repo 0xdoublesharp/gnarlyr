@@ -1087,4 +1087,6 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_SIDE_KEY] = "Vol-",
     [STR_CENTER_LOCKED_HINT] = "Hold Center+Power",
     [STR_WHEEL_BACK_HINT] = "Back hint",
+    [STR_REVERSE_STEREO] = "Reverse stereo",
+    [STR_SHUFFLE_ALL_SONGS] = "Shuffle all songs",
 };

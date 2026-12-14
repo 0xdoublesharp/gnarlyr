@@ -750,6 +750,30 @@ static void stereo_width_is_independent_of_crossfeed(void)
     CHECK_EQUAL(2, store.settings.crossfeed);
 }
 
+static void reverse_stereo_toggles_inline_and_persists_independently(void)
+{
+    open_grouped();
+    const MenuItem *row = &grouped.items[SETTINGS_REVERSE_STEREO_ITEM];
+    CHECK(!row->opens);
+    CHECK(strcmp(i18n_text(STR_REVERSE_STEREO), row->label) == 0);
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+    CHECK(!store.settings.reverse_stereo);
+
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK(store.settings.reverse_stereo);
+    CHECK(strcmp(i18n_text(STR_ON), row->value(row->context)) == 0);
+    SettingsStore loaded = {0};
+    settings_store_load(&loaded);
+    CHECK(loaded.settings.reverse_stereo);
+
+    CHECK(choose_setting(&grouped, span_of(i18n_text(STR_REVERSE_STEREO)),
+                         span_of(i18n_text(STR_OFF))));
+    CHECK(!store.settings.reverse_stereo);
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+    settings_store_load(&loaded);
+    CHECK(!loaded.settings.reverse_stereo);
+}
+
 static int times_offered(const char *label)
 {
     int times = 0;
@@ -799,6 +823,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_GENRE_VIEW,
                                     STR_FINE_VOLUME,
                                     STR_STEREO_WIDTH,
+                                    STR_REVERSE_STEREO,
                                     STR_AUTO_SCAN,
                                     STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,
@@ -926,6 +951,7 @@ int main(void)
         TEST_CASE(settings_categories_show_only_a_submenu_chevron),
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
         TEST_CASE(stereo_width_is_independent_of_crossfeed),
+        TEST_CASE(reverse_stereo_toggles_inline_and_persists_independently),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
         TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),

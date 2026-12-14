@@ -26,6 +26,15 @@ static void widen_stereo(uint32_t *words, uint32_t frames, int32_t width)
     }
 }
 
+static void reverse_stereo(uint32_t *words, uint32_t frames)
+{
+    for (uint32_t index = 0; index < frames; index++, words += AUDIO_EFFECTS_CHANNELS) {
+        uint32_t swapped = words[0];
+        words[0] = words[1];
+        words[1] = swapped;
+    }
+}
+
 static void run_piece(AudioEffects *effects, bool stereo, uint32_t *words, uint32_t frames)
 {
     if (!stereo) {
@@ -37,6 +46,9 @@ static void run_piece(AudioEffects *effects, bool stereo, uint32_t *words, uint3
     }
     if (effects->settings.stereo_width != 0) {
         widen_stereo(words, frames, effects->settings.stereo_width);
+    }
+    if (effects->settings.reverse_stereo != 0) {
+        reverse_stereo(words, frames);
     }
 }
 
@@ -58,7 +70,8 @@ static void stereo_block(AudioEffects *effects, const AudioEffectsBlock *block)
     if (level != effects->crossfeed.level) {
         audio_crossfeed_design(&effects->crossfeed, level, effects->rate);
     }
-    if (block->stereo && (effects->crossfeed.direct != 0 || effects->settings.stereo_width)) {
+    if (block->stereo && (effects->crossfeed.direct != 0 || effects->settings.stereo_width != 0 ||
+                          effects->settings.reverse_stereo != 0)) {
         run_pieces(effects, true, block, block->frames);
     } else {
         effects->crossfeed.running = false;

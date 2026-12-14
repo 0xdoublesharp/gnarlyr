@@ -49,10 +49,17 @@ static void fill_entry(FatVolume *volume, const LongName *long_name, const uint8
 
 static bool next_fat_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *found)
 {
+    if (cursor->failed) {
+        return false;
+    }
     LongName long_name = {.valid = false};
     while (cursor->index < MAXIMUM_DIRECTORY_ENTRIES) {
         const uint8_t *entry = fat_read_entry(volume, &cursor->directory, cursor->index);
-        if (entry == NULL || entry[0] == ENTRY_END) {
+        if (entry == NULL) {
+            cursor->failed = volume->read_error;
+            return false;
+        }
+        if (entry[0] == ENTRY_END) {
             return false;
         }
         cursor->index++;

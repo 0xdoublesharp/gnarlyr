@@ -578,7 +578,7 @@ static const StringId GROUP_TITLES[SETTINGS_GROUPS] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
     STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
-static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {10, 9, 12, 0, 4, 3, 0, 2, 0};
+static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {11, 9, 12, 0, 4, 3, 0, 2, 0};
 
 static void walk_settings_rows(void)
 {
@@ -685,6 +685,9 @@ static void walk_inline_settings(void)
     open_setting(GROUP_SOUND, 9);
     toggle_on_menu(STR_SETTINGS_SOUND);
     CHECK(saved_settings().fine_volume);
+    down(2);
+    toggle_on_menu(STR_SETTINGS_SOUND);
+    CHECK(saved_settings().reverse_stereo);
 
     open_setting(GROUP_PLAYBACK, 6);
     toggle_on_menu(STR_SETTINGS_PLAYBACK);

@@ -180,7 +180,10 @@ typedef struct HalAudioEffects {
     bool skip_silence;
     bool speech_boost;
     uint8_t stereo_width : 2;
+    uint8_t reverse_stereo : 1;
 } HalAudioEffects;
+
+_Static_assert(sizeof(HalAudioEffects) == 4, "audio effects fit one word");
 
 bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAudioTrack *next,
                     bool paused);

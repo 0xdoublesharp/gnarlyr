@@ -1064,3 +1064,5 @@ STR_SIDE_CCW = Vol- + Sinistra
 STR_SIDE_KEY = Vol-
 STR_CENTER_LOCKED_HINT = Tieni Centro+Power
 STR_WHEEL_BACK_HINT = Aiuto Indietro
+STR_REVERSE_STEREO = Inverti stereo
+STR_SHUFFLE_ALL_SONGS = Casuale brani

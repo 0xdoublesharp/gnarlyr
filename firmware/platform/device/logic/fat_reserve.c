@@ -185,21 +185,46 @@ __attribute__((noinline)) FatReserveResult fat_find_free_entries(FatVolume *volu
     for (uint32_t index = 0; index < limit; index++) {
         const uint8_t *entry = fat_read_entry(volume, parent, index);
         if (entry == NULL) {
-            *out =
-                (FatSlotSearch){.slot = index - run, .existing_entries = index, .needs_grow = true};
+            if (volume->read_error) {
+                return FAT_RESERVE_FAILED;
+            }
+            *out = (FatSlotSearch){.slot = index - run,
+                                   .existing_entries = index,
+                                   .needs_grow = true,
+                                   .at_end = ended};
             return end_of_directory(volume, parent, index, limit);
         }
         uint8_t marker = entry[0];
-        ended |= exfat && marker == 0;
-        bool free =
-            exfat ? ended || (marker & ENTRY_IN_USE) == 0 : marker == 0 || marker == ENTRY_DELETED;
+        ended |= marker == 0;
+        bool free = ended || (exfat ? (marker & ENTRY_IN_USE) == 0 : marker == ENTRY_DELETED);
         run = free ? run + 1 : 0;
         if (run == needed) {
-            *out = (FatSlotSearch){.slot = index + 1 - needed};
+            *out = (FatSlotSearch){.slot = index + 1 - needed, .at_end = ended};
             return FAT_RESERVE_CREATED;
         }
     }
     return FAT_RESERVE_FAILED;
+}
+
+bool fat_terminate_directory(FatVolume *volume, FatFile *parent, const FatSlotSearch *slot,
+                             uint32_t count)
+{
+    if (!slot->at_end || slot->needs_grow) {
+        return true;
+    }
+    uint32_t after = slot->slot + count;
+    const uint8_t *entry = fat_read_entry(volume, parent, after);
+    if (entry == NULL) {
+        return !volume->read_error;
+    }
+    if (entry[0] == 0) {
+        return true;
+    }
+    uint8_t end = 0;
+    uint32_t offset = after * ENTRY_SIZE;
+    uint32_t lba = 0;
+    return fat_file_sector(volume, parent, offset / FAT_SECTOR_SIZE, &lba) &&
+           fat_update_bytes(volume, lba, offset % FAT_SECTOR_SIZE, &end, 1);
 }
 
 static size_t component_length(const char *path)

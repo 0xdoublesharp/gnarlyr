@@ -27,6 +27,9 @@ int text_draw(Canvas *canvas, TextStyle style, Point pen, const char *text);
 int text_draw_span(Canvas *canvas, TextStyle style, Point pen, TextSpan span);
 int text_draw_span_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
                             void (*service)(void));
+int text_draw_span_dir(Canvas *canvas, TextStyle style, Point pen, TextSpan span, bool base_rtl);
+int text_draw_span_dir_serviced(Canvas *canvas, TextStyle style, Point pen, TextSpan span,
+                                bool base_rtl, void (*service)(void));
 static inline int text_cell_width(TextStyle style, uint32_t codepoint, int advance)
 {
     bool digit = codepoint >= '0' && codepoint <= '9';

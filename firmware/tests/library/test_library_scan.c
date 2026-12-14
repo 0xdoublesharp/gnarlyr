@@ -86,6 +86,16 @@ static bool write_output(void *context, uint32_t offset, const void *bytes, uint
     return true;
 }
 
+static bool output_read(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    const Output *output = context;
+    if (offset > output->length || length > output->length - offset) {
+        return false;
+    }
+    memcpy(buffer, output->bytes + offset, length);
+    return true;
+}
+
 static uint8_t *scratch_bytes(void)
 {
     static uint8_t *bytes;
@@ -168,7 +178,7 @@ static ScanResult scan_folder(const char *folder, Output *output, Progress *prog
     sim_storage_configure(folder, NULL);
     output->length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -254,7 +264,7 @@ static void scanning_both_drives_matches_the_pc_indexer(void)
     sim_storage_configure_internal(ECHO_FIXTURE_DIR "/combined_music/internal");
     output.length = 0;
     ScanJob job = {
-        .files = {open_drive_dir, next_drive_entry, close_dir, open_file, close_file, &files},
+        .files = {open_drive_dir, next_drive_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -294,7 +304,7 @@ static void each_build_phase_after_the_walk_reports_its_progress(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -325,7 +335,7 @@ static void a_separate_listing_leaves_the_memory_to_the_builder(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -350,7 +360,7 @@ static void a_listing_at_an_odd_address_is_used_from_its_next_aligned_byte(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = (uint8_t *)words + 1,
@@ -399,6 +409,9 @@ typedef struct Tree {
     uint32_t misplaced_opens;
     char open_path[TREE_PATH];
     const char *unreadable;
+    const char *fail_dir;
+    uint32_t fail_after;
+    bool dir_read_failed;
     bool files_open;
     uint8_t *pinyin;
     bool fail_pinyin;
@@ -452,6 +465,7 @@ static bool tree_open_dir(void *context, const char *path, const ScanPlace *plac
     size_t prefix = strlen(path);
     tree.listed = 0;
     tree.cursor = 0;
+    tree.dir_read_failed = false;
     tree.opens++;
     note_place(path, place);
     if (tree.unreadable != NULL && strcmp(path, tree.unreadable) == 0) {
@@ -483,6 +497,14 @@ static bool tree_open_dir(void *context, const char *path, const ScanPlace *plac
 static bool tree_next_entry(void *context, ScanEntry *entry)
 {
     (void)context;
+    if (tree.dir_read_failed) {
+        return false;
+    }
+    if (tree.fail_dir != NULL && strcmp(tree.open_path, tree.fail_dir) == 0 &&
+        tree.cursor >= tree.fail_after) {
+        tree.dir_read_failed = true;
+        return false;
+    }
     if (tree.cursor >= tree.listed) {
         return false;
     }
@@ -506,6 +528,12 @@ static bool tree_next_entry(void *context, ScanEntry *entry)
 static void tree_close_dir(void *context)
 {
     (void)context;
+}
+
+static bool tree_dir_failed(void *context)
+{
+    (void)context;
+    return tree.dir_read_failed;
 }
 
 static bool tree_read(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -600,6 +628,9 @@ static void start_tree(void)
     tree.placed_opens = 0;
     tree.misplaced_opens = 0;
     tree.unreadable = NULL;
+    tree.fail_dir = NULL;
+    tree.fail_after = 0;
+    tree.dir_read_failed = false;
     tree.files_open = true;
     tree.pinyin = NULL;
     tree.file_opens = 0;
@@ -626,7 +657,7 @@ static ScanResult scan_tree_job(uint32_t listing_size, Output *output, ScanStats
     output->length = 0;
     ScanJob job = {
         .files = {tree_open_dir, tree_next_entry, tree_close_dir, tree_open_file, tree_close_file,
-                  NULL},
+                  NULL, tree_dir_failed},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -849,6 +880,132 @@ static void an_unreadable_folder_leaves_its_siblings_scannable(void)
     CHECK_EQUAL(0u, tree.misplaced_opens);
 }
 
+static void a_directory_read_error_aborts_the_scan_without_writing_output(void)
+{
+    static Output output;
+    ScanStats stats;
+    start_tree();
+    tree_add("/A/First.mp3");
+    tree_add("/A/Second.mp3");
+    tree_add("/B/Third.mp3");
+    tree.fail_dir = "/A/";
+    tree.fail_after = 1;
+    CHECK_EQUAL(SCAN_WRITE_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+
+    start_tree();
+    for (uint32_t index = 0; index < 1200; index++) {
+        char path[TREE_PATH];
+        snprintf(path, sizeof path, "/Big/Track_%04u_long_name_for_batching.mp3", index);
+        tree_add(path);
+    }
+    tree.fail_dir = "/Big/";
+    tree.fail_after = 600;
+    CHECK_EQUAL(SCAN_WRITE_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+}
+
+static void be32_put(uint8_t *out, uint32_t value)
+{
+    out[0] = (uint8_t)(value >> 24);
+    out[1] = (uint8_t)(value >> 16);
+    out[2] = (uint8_t)(value >> 8);
+    out[3] = (uint8_t)value;
+}
+
+static void fragmented_m4b_chapters_get_final_duration_from_mehd(void)
+{
+    static uint8_t m4b[512];
+    memset(m4b, 0, sizeof m4b);
+    uint32_t length = 0;
+    uint32_t moov = length;
+    memcpy(m4b + length + 4, "moov", 4);
+    length += 8;
+
+    uint32_t mvhd = length;
+    memcpy(m4b + length + 4, "mvhd", 4);
+    length += 8;
+    be32_put(m4b + length + 12, 1000);
+    length += 20;
+    be32_put(m4b + mvhd, length - mvhd);
+
+    uint32_t trak = length;
+    memcpy(m4b + length + 4, "trak", 4);
+    length += 8;
+    uint32_t tkhd = length;
+    memcpy(m4b + length + 4, "tkhd", 4);
+    length += 8;
+    be32_put(m4b + length + 12, 1);
+    length += 20;
+    be32_put(m4b + tkhd, length - tkhd);
+    uint32_t mdia = length;
+    memcpy(m4b + length + 4, "mdia", 4);
+    length += 8;
+    uint32_t mdhd = length;
+    memcpy(m4b + length + 4, "mdhd", 4);
+    length += 8;
+    be32_put(m4b + length + 12, 48000);
+    length += 20;
+    be32_put(m4b + mdhd, length - mdhd);
+    uint32_t hdlr = length;
+    memcpy(m4b + length + 4, "hdlr", 4);
+    length += 8;
+    memcpy(m4b + length + 8, "soun", 4);
+    length += 12;
+    be32_put(m4b + hdlr, length - hdlr);
+    be32_put(m4b + mdia, length - mdia);
+    be32_put(m4b + trak, length - trak);
+
+    uint32_t mvex = length;
+    memcpy(m4b + length + 4, "mvex", 4);
+    length += 8;
+    uint32_t mehd = length;
+    memcpy(m4b + length + 4, "mehd", 4);
+    length += 8;
+    be32_put(m4b + length + 4, 3000);
+    length += 8;
+    be32_put(m4b + mehd, length - mehd);
+    be32_put(m4b + mvex, length - mvex);
+
+    uint32_t udta = length;
+    memcpy(m4b + length + 4, "udta", 4);
+    length += 8;
+    uint32_t chpl = length;
+    memcpy(m4b + length + 4, "chpl", 4);
+    length += 8 + 8;
+    m4b[length++] = 2;
+    length += 8;
+    m4b[length++] = 3;
+    memcpy(m4b + length, "One", 3);
+    length += 3;
+    be32_put(m4b + length + 4, 10000000);
+    length += 8;
+    m4b[length++] = 3;
+    memcpy(m4b + length, "Two", 3);
+    length += 3;
+    be32_put(m4b + chpl, length - chpl);
+    be32_put(m4b + udta, length - udta);
+    be32_put(m4b + moov, length - moov);
+
+    static Output output;
+    ScanStats stats;
+    start_tree();
+    tree.tagged_media = m4b;
+    tree.tagged_size = length;
+    tree_add("/Books/Frag.m4b");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    Library library;
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&library, (ByteSource){output_read, &output}, output.length));
+    LibraryTrack first;
+    LibraryTrack second;
+    CHECK(library_read_track(&library, 0, &first));
+    CHECK(library_read_track(&library, 1, &second));
+    CHECK_EQUAL(1000u, first.duration_ms);
+    CHECK_EQUAL(2000u, second.duration_ms);
+}
+
 static void an_unreadable_audio_header_is_skipped(void)
 {
     static Output output;
@@ -860,16 +1017,6 @@ static void an_unreadable_audio_header_is_skipped(void)
     CHECK_EQUAL(1u, stats.files);
     CHECK_EQUAL(0u, stats.tracks);
     CHECK_EQUAL(1u, stats.skipped);
-}
-
-static bool output_read(void *context, uint32_t offset, void *buffer, uint32_t length)
-{
-    const Output *output = context;
-    if (offset > output->length || length > output->length - offset) {
-        return false;
-    }
-    memcpy(buffer, output->bytes + offset, length);
-    return true;
 }
 
 static void pinyin_order_can_be_toggled_without_retagging_tracks(void)
@@ -964,7 +1111,7 @@ static void a_hidden_track_is_left_out_of_the_library(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -1616,6 +1763,8 @@ int main(int argc, char **argv)
         TEST_CASE(unreadable_tag_caches_fall_back_to_a_full_scan),
         TEST_CASE(mixed_opus_benchmark_reads_only_the_added_track),
         TEST_CASE(an_unreadable_folder_leaves_its_siblings_scannable),
+        TEST_CASE(a_directory_read_error_aborts_the_scan_without_writing_output),
+        TEST_CASE(fragmented_m4b_chapters_get_final_duration_from_mehd),
         TEST_CASE(an_unreadable_audio_header_is_skipped),
         TEST_CASE(each_build_phase_after_the_walk_reports_its_progress),
         TEST_CASE(a_separate_listing_leaves_the_memory_to_the_builder),

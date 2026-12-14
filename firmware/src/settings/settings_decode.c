@@ -151,12 +151,12 @@ static void decode_gains_and_language(const uint8_t *bytes, Settings *settings)
     }
 }
 
-static void decode_extension(const uint8_t *extension, Settings *settings)
+static bool decode_extension(const uint8_t *extension, Settings *settings)
 {
     uint8_t comfort = extension[COMFORT_BYTE];
     int16_t offset = settings_clock_offset(extension);
     uint8_t speed = (uint8_t)(SETTINGS_SPEED_NORMAL + (int8_t)extension[SPEED_BYTE]);
-    uint8_t order[SETTINGS_HOME_ITEM_COUNT];
+    uint8_t order[SETTINGS_HOME_ORDER_SLOTS];
     uint16_t hidden = 0;
     settings->status_items = extension[STATUS_ITEMS_BYTE] & STATUS_ITEMS_BITS;
     settings->battery_care =
@@ -178,28 +178,48 @@ static void decode_extension(const uint8_t *extension, Settings *settings)
                    SETTINGS_TRANSITION_TENTHS_MAX, settings->transition_tenths);
     settings->playback_speed = pick_bounded(speed, SETTINGS_SPEED_COUNT, settings->playback_speed);
     settings->style_flags = extension[STYLE_FLAGS_BYTE] & STYLE_HIGH_BIT;
-    if (settings_home_unpack(extension + HOME_ORDER_BYTE, SETTINGS_HOME_ITEM_COUNT, order,
-                             &hidden)) {
-        for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+    bool home_valid = settings_home_unpack(extension + HOME_ORDER_BYTE, SETTINGS_HOME_ORDER_SLOTS,
+                                           order, &hidden);
+    if (home_valid) {
+        for (int index = 0; index < SETTINGS_HOME_ORDER_SLOTS; index++) {
             settings->home_order[index] = order[index];
         }
-        settings->home_hidden = hidden;
+        settings->home_order[SETTINGS_HOME_SHUFFLE_ITEM] = SETTINGS_HOME_SHUFFLE_ITEM;
+        settings->home_hidden = (uint16_t)(hidden | (1u << SETTINGS_HOME_SHUFFLE_ITEM));
     }
     settings->dac_filter = pick_bounded(extension[DAC_FILTER_BYTE] & DAC_FILTER_MASK,
                                         DAC_FILTER_COUNT, settings->dac_filter);
     settings->skip_silence = (extension[SPOKEN_BYTE] & SKIP_SILENCE_BIT) != 0;
     settings->speech_boost = (extension[SPOKEN_BYTE] & SPEECH_BOOST_BIT) != 0;
     settings->crossfeed = (extension[CROSSFEED_BYTE] >> CROSSFEED_SHIFT) & CROSSFEED_MASK;
+    return home_valid;
 }
 
 static void read_options(uint8_t options, Settings *settings)
 {
+    settings->reverse_stereo = (options & REVERSE_STEREO_BIT) != 0;
     settings->hide_back_hint = (options & HIDE_BACK_HINT_BIT) != 0;
     settings->hide_wheel_feedback = (options & HIDE_WHEEL_FEEDBACK_BIT) != 0;
     settings->slow_wheel = (options & SLOW_WHEEL_BIT) != 0;
     settings->manual_scan = (options & MANUAL_SCAN_BIT) != 0;
     settings->fine_volume = (options & FINE_VOLUME_BIT) != 0;
     settings->stereo_width = (options >> STEREO_WIDTH_SHIFT) & STEREO_WIDTH_MASK;
+}
+
+static void read_home_shuffle(uint8_t byte, Settings *settings)
+{
+    uint8_t raw = byte & HOME_SHUFFLE_POS_MASK;
+    int position = raw < SETTINGS_HOME_ITEM_COUNT ? SETTINGS_HOME_SHUFFLE_ITEM - raw
+                                                  : SETTINGS_HOME_SHUFFLE_ITEM;
+    for (int index = SETTINGS_HOME_SHUFFLE_ITEM; index > position; index--) {
+        settings->home_order[index] = settings->home_order[index - 1];
+    }
+    settings->home_order[position] = SETTINGS_HOME_SHUFFLE_ITEM;
+    if ((byte & HOME_SHUFFLE_SHOWN_BIT) != 0) {
+        settings->home_hidden &= (uint16_t)~(1u << SETTINGS_HOME_SHUFFLE_ITEM);
+    } else {
+        settings->home_hidden |= (uint16_t)(1u << SETTINGS_HOME_SHUFFLE_ITEM);
+    }
 }
 
 static void read_music(const uint8_t *second, Settings *settings)
@@ -223,7 +243,7 @@ static void read_music(const uint8_t *second, Settings *settings)
     }
 }
 
-static void read_second(const uint8_t *second, Settings *settings)
+static void read_second(const uint8_t *second, Settings *settings, bool home_valid)
 {
     settings->status_bar_compact = (second[PANEL_BYTE] & 1u) != 0;
     settings->standby_enabled = (second[PANEL_BYTE] & 2u) != 0;
@@ -234,6 +254,9 @@ static void read_second(const uint8_t *second, Settings *settings)
     settings->style_flags |= second[PANEL_BYTE] & PANEL_STYLE_BIT;
     read_options(second[OPTIONS_BYTE], settings);
     read_music(second, settings);
+    if (home_valid) {
+        read_home_shuffle(second[HOME_SHUFFLE_BYTE], settings);
+    }
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);
@@ -278,8 +301,8 @@ static bool decode_current(const uint8_t *bytes, uint32_t length, Settings *sett
     *settings = settings_defaults();
     decode_values(bytes, settings);
     decode_gains_and_language(bytes, settings);
-    decode_extension(bytes + EXTENSION_FIELD, settings);
-    read_second(bytes + SECOND_FIELD, settings);
+    bool home_valid = decode_extension(bytes + EXTENSION_FIELD, settings);
+    read_second(bytes + SECOND_FIELD, settings, home_valid);
     return true;
 }
 

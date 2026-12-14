@@ -55,6 +55,7 @@ enum {
 
 typedef struct HalDir {
     int handle;
+    bool failed;
 } HalDir;
 
 typedef struct HalDirEntry {

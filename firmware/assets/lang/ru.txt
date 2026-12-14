@@ -1066,3 +1066,5 @@ STR_SIDE_CCW = Vol- + Влево
 STR_SIDE_KEY = Vol-
 STR_CENTER_LOCKED_HINT = Удерж. Центр+Питание
 STR_WHEEL_BACK_HINT = Подсказка Назад
+STR_REVERSE_STEREO = Обратное стерео
+STR_SHUFFLE_ALL_SONGS = Перемешать все треки

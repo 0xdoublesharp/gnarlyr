@@ -63,6 +63,7 @@ def git(root, *arguments):
 
 HOME_FIRST_ITEMS = 9
 HOME_SLOTS = 10
+HOME_MAX_ITEMS = 11
 HOME_SETTINGS_ITEM = 3
 
 
@@ -146,7 +147,7 @@ class Snapshot:
                 filters is None or len([name for name in filters.group(1).split(",") if name.strip()]) != DAC_FILTERS):
             raise ValueError(f"the installed build does not use the version {SETTINGS_VERSION} settings values")
         self.home_items = constant(header, "SETTINGS_HOME_ITEM_COUNT")
-        if not HOME_FIRST_ITEMS <= self.home_items <= HOME_SLOTS:
+        if not HOME_FIRST_ITEMS <= self.home_items <= HOME_MAX_ITEMS:
             raise ValueError("the installed Home layout is unsupported")
 
     @staticmethod
