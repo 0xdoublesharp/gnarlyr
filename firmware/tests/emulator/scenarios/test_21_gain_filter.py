@@ -293,6 +293,112 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
 
+    def test_same_rate_skip_and_seek_stop_dma_and_clear_i2s_fifo_before_restart(self):
+        import struct
+        from echo_emulator.dac_hardware import RealI2sRegs
+        from unicorn.arm_const import UC_ARM_REG_R1
+        rig = self.playback_rig(files=(
+            ("01 Alpha.wav", self.tagged_wav("Alpha", "SameRate", 44100, 30, 4000)),
+            ("02 Beta.wav", self.tagged_wav("Beta", "SameRate", 44100, 30, 6000)),
+        ))
+        machine, session = rig.machine, rig.session
+        path_starts = machine.trace("dac_path_start")
+        path_stops = machine.trace("dac_path_stop")
+        events = []
+        ring_starts = []
+        def on_i2s(stamp, offset, value):
+            if offset in (RealI2sRegs.DMACR, RealI2sRegs.XFER, RealI2sRegs.CLR, RealI2sRegs.TXDR):
+                events.append((stamp, "i2s", offset, value))
+        def on_dmac(stamp, kind):
+            events.append((stamp, "dmac", kind, 0))
+            if kind == "start":
+                ring_starts.append(struct.unpack("<ii", machine.read_memory(rig.audio.ring, 8)))
+        def on_mute():
+            events.append((machine.microseconds(), "mute", machine.reg(UC_ARM_REG_R1), 0))
+        rig.audio.i2s.observer = on_i2s
+        rig.audio.real_dmac.observer = on_dmac
+        machine.hook_symbol("dac_set_muted", on_mute)
+        rig.open_songs()
+        mark = rig.play_song(1)
+        self.assertIsNotNone(rig.first_audio_after(mark))
+        rig.run_for(200)
+        def assert_clean_restart(action, expected_level):
+            events.clear()
+            before_starts = len(ring_starts)
+            action()
+            self.assertEqual(len(ring_starts), before_starts + 1)
+            self.assertEqual((expected_level << 16, -(expected_level << 16)), ring_starts[-1])
+            tags = [(kind, a, b) for _, kind, a, b in events]
+            stop_idx = tags.index(("dmac", "stop", 0))
+            dmacr_off = tags.index(("i2s", RealI2sRegs.DMACR, 0), stop_idx + 1)
+            xfer_off = tags.index(("i2s", RealI2sRegs.XFER, 0), dmacr_off + 1)
+            clr_idx = tags.index(("i2s", RealI2sRegs.CLR, 1), xfer_off + 1)
+            start_idx = tags.index(("dmac", "start", 0), clr_idx + 1)
+            dmacr_on = tags.index(("i2s", RealI2sRegs.DMACR, 0x110), start_idx + 1)
+            xfer_on = tags.index(("i2s", RealI2sRegs.XFER, 1), dmacr_on + 1)
+            self.assertIn(("mute", 1, 0), tags[:stop_idx])
+            self.assertIn(("mute", 0, 0), tags[xfer_on + 1:])
+            self.assertGreaterEqual(events[clr_idx][0] - events[xfer_off][0], 150)
+            self.assertFalse(any(kind == "i2s" and a == RealI2sRegs.TXDR for _, kind, a, _ in events))
+            self.assertEqual(0, rig.audio.i2s.regs.get(RealI2sRegs.CLR, 0))
+        assert_clean_restart(lambda: (rig.press("back"), rig.press("next"), rig.press("play"),
+                                      rig.run_for(200)), 6000)
+        assert_clean_restart(lambda: (rig.press("back"), rig.press("previous"), rig.press("play"),
+                                      rig.run_for(200)), 4000)
+        assert_clean_restart(lambda: (self.call_firmware(machine, "hal_audio_seek", 1000),
+                                      rig.run_for(100)), 4000)
+        self.assertEqual(1, len(path_starts))
+        self.assertEqual([], path_stops)
+        self.assertEqual(0, rig.audio.real_dmac.bad_disables)
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertEqual(machine.watchdog_resets, 0)
+        self.assert_healthy(session)
+
+    def test_pause_resume_clears_i2s_fifo_and_pads_odd_dma_source_word(self):
+        from echo_emulator.dac_hardware import RealI2sRegs
+        rig = self.playback_rig(files=(
+            ("01 Alpha.wav", self.tagged_wav("Alpha", "PauseAlign", 44100, 30, 4000)),
+        ))
+        machine, session = rig.machine, rig.session
+        events = []
+        def on_i2s(stamp, offset, value):
+            if offset in (RealI2sRegs.DMACR, RealI2sRegs.XFER, RealI2sRegs.CLR, RealI2sRegs.TXDR):
+                events.append((stamp, "i2s", offset, value))
+        def on_dmac(stamp, kind):
+            events.append((stamp, "dmac", kind, 0))
+        rig.audio.i2s.observer = on_i2s
+        rig.audio.real_dmac.observer = on_dmac
+        rig.open_songs()
+        mark = rig.play_song(1)
+        self.assertIsNotNone(rig.first_audio_after(mark))
+        rig.run_for(200)
+        for elapsed_us, expect_pad in ((1000, False), (1012, True)):
+            rig.press("play")
+            self.assertGreater(rig.audio.suspend_depth, 0)
+            self.assertEqual(1, rig.audio.i2s.regs.get(RealI2sRegs.XFER, 0))
+            rig.audio.real_dmac.paused_us = rig.audio.real_dmac.started_us + elapsed_us
+            words = (rig.audio.real_dmac.current_sar() - rig.audio.dma_ring) // 4
+            self.assertEqual(int(expect_pad), words & 1)
+            events.clear()
+            rig.press("play")
+            self.assertEqual(0, rig.audio.suspend_depth)
+            tags = [(kind, a, b) for _, kind, a, b in events]
+            dmacr_off = tags.index(("i2s", RealI2sRegs.DMACR, 0))
+            xfer_off = tags.index(("i2s", RealI2sRegs.XFER, 0), dmacr_off + 1)
+            clr_idx = tags.index(("i2s", RealI2sRegs.CLR, 1), xfer_off + 1)
+            resume_idx = tags.index(("dmac", "resume", 0), clr_idx + 1)
+            dmacr_on = tags.index(("i2s", RealI2sRegs.DMACR, 0x110), resume_idx + 1)
+            xfer_on = tags.index(("i2s", RealI2sRegs.XFER, 1), dmacr_on + 1)
+            self.assertGreaterEqual(events[clr_idx][0] - events[xfer_off][0], 150)
+            pads = [item for item in tags[resume_idx + 1:dmacr_on] if item == ("i2s", RealI2sRegs.TXDR, 0)]
+            self.assertEqual(1 if expect_pad else 0, len(pads), tags)
+            self.assertEqual(1, rig.audio.i2s.regs.get(RealI2sRegs.XFER, 0))
+            rig.run_for(100)
+        self.assertEqual(0, rig.audio.real_dmac.bad_disables)
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertEqual(machine.watchdog_resets, 0)
+        self.assert_healthy(session)
+
 
 if __name__ == "__main__":
     sys.exit(main(EchoImageTest))

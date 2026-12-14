@@ -166,5 +166,6 @@ void device_fault_handler(const uint32_t *frame);
 void device_fault_entry(void);
 
 bool board_audio_bluetooth_start(void);
+void board_audio_resume_transfer(void);
 
 void board_audio_output_changed(void);

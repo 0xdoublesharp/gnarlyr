@@ -4,6 +4,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.2
 
+- **Stereo playback.** Skipping between tracks at the same sample rate, seeking, or resuming after pause could swap the left and right audio channels. The player now stops audio DMA first, clears the I2S transmit buffer before starting the next stream, and realigns resumed transfers to the left channel.
 - **Recap and listening stats.** Removing a song could leave the controls unresponsive while the player searched a large library. The player now checks for all missing songs in one pass and handles button presses between batches.
 - **microSD cards.** The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported.
 - **macOS tools.** The command-line tools recognize the ECHO when macOS lists it under USB Host. The first-install tool runs on Python 3.9 again.

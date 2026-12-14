@@ -91,6 +91,7 @@
           </div>
           <h2 id="firmware-1-0-2-title">Gnarlyr Firmware 1.0.2</h2>
           <ul class="detail-list">
+            <li><strong>Stereo playback.</strong> Skipping between songs at the same sample rate, seeking, or resuming after pause could swap the left and right channels. The player now clears and realigns the audio output buffer before starting each stream.</li>
             <li><strong>Recap and listening stats.</strong> You can use the controls while the player searches a large library for songs you moved or removed.</li>
             <li><strong>microSD cards.</strong> The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported.</li>
             <li><strong>macOS tools.</strong> The command-line tools recognize the ECHO in USB Host reports. The first-install tool runs on Python 3.9 again.</li>

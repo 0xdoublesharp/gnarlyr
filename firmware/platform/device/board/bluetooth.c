@@ -255,7 +255,7 @@ CORE_COLD static void send(const BtModuleFrame *frame)
         uart_write(UART_DATA, frame->bytes[index]);
     }
     if (starting) {
-        dmac_resume();
+        board_audio_resume_transfer();
         module.status.link.timeline.first_audio_ms = hal_clock_milliseconds();
         dac_path_set_muted(false);
     }
