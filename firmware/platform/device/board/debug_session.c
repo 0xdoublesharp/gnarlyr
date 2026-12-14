@@ -36,8 +36,6 @@ typedef struct Reconnect {
     DebugReportLoop loop;
 } Reconnect;
 
-static const char RESTART_DONE[] = DEBUG_RESTART_DONE;
-
 typedef struct PowerWatch {
     volatile bool due;
     bool polled;
@@ -228,19 +226,8 @@ DebugReportLoop board_debug_loop(void)
     return reconnect.loop;
 }
 
-CORE_COLD void board_debug_after_start(void)
+void board_debug_note_restarted(void)
 {
-    char text[sizeof RESTART_DONE - 1];
-    if (!hal_internal_file_read(DEBUG_RESTART_PATH, text, sizeof text)) {
-        return;
-    }
-    for (size_t index = 0; index < sizeof text; index++) {
-        if (text[index] != RESTART_DONE[index]) {
-            return;
-        }
-        text[index] = 0;
-    }
-    hal_internal_file_write(DEBUG_RESTART_PATH, text, sizeof text);
     reconnect.loop.restarted = true;
     usb_session_shared()->reconnect.requested = true;
 }

@@ -6,6 +6,7 @@
 #include "board.h"
 #include "card_files.h"
 #include "check.h"
+#include "debug_probe.h"
 #include "debug_runner_state.h"
 #include "device/slot_copy.h"
 #include "favorites_store.h"
@@ -556,6 +557,10 @@ void debug_runner_begin(void)
 bool hal_system_restart_pending(void)
 {
     return false;
+}
+
+void board_debug_note_restarted(void)
+{
 }
 
 static void staged_script_is_compiled_before_it_starts(void)

@@ -5,6 +5,7 @@
 
 #include "device/sd_card.h"
 
+#define MMC_INT_DATA_CRC (1u << 7)
 #define MMC_INT_RESPONSE_TIMEOUT (1u << 8)
 
 typedef enum MmcStep {
@@ -52,6 +53,7 @@ void mmc_set_bus_width(const MmcHost *host, uint8_t bits);
 bool mmc_stop_clock(const MmcHost *host);
 void mmc_note_failure(const MmcHost *host, MmcStep step);
 MmcFailure mmc_last_failure(void);
+uint32_t mmc_last_interrupts(void);
 bool mmc_wait_not_busy(const MmcHost *host);
 
 bool mmc_read_sd_switch(const MmcHost *host, uint32_t argument, uint32_t words[16]);

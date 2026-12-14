@@ -75,6 +75,7 @@ typedef struct FakeAudio {
     HalAudioEffects effects;
     HeadphoneAudio headphones;
     int refused_plays;
+    uint32_t play_ms;
     HalAudioJack jack;
     HalAudioRefusal refusal;
     DacIdentity dac_identity[DAC_IDENTITY_CHIPS];
@@ -819,6 +820,11 @@ void fake_hal_audio_refuse_plays(int count)
     fake.audio.refused_plays = count;
 }
 
+void fake_hal_audio_set_play_ms(uint32_t step_ms)
+{
+    fake.audio.play_ms = step_ms;
+}
+
 void fake_hal_audio_fail_track(void)
 {
     fake.audio.status.state = HAL_AUDIO_STOPPED;
@@ -883,6 +889,7 @@ bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAud
     uint32_t start_ms = track->start_ms + offset_ms;
     uint32_t token = track->token;
     fake.audio.play_count++;
+    fake.now_ms += fake.audio.play_ms;
     if (fake.audio.refused_plays > 0) {
         fake.audio.refused_plays--;
         fake.audio.status = (HalAudioStatus){
