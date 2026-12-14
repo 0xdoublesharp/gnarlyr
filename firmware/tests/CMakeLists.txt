@@ -149,10 +149,11 @@ function(echo_add_image_test scenario name cost base_timeout)
     echo_emulator_timeout(timeout ${base_timeout})
     add_test(NAME ${name}
         COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python ${scenario}
-            --image ${PROJECT_SOURCE_DIR}/build/device/${FIRMWARE_UPDATE_FILE}
-            --elf ${PROJECT_SOURCE_DIR}/build/device/platform/device/echo_device.elf
+            --board ${ECHO_BOARD}
+            --image ${PROJECT_SOURCE_DIR}/build/${image_preset}/${FIRMWARE_UPDATE_FILE}
+            --elf ${PROJECT_SOURCE_DIR}/build/${image_preset}/platform/device/echo_device.elf
             --usb-overlay-elf
-            ${PROJECT_SOURCE_DIR}/build/device/platform/device/echo_usb_overlay.elf
+            ${PROJECT_SOURCE_DIR}/build/${image_preset}/platform/device/echo_usb_overlay.elf
             ${scenario_args} ${selectors}
     )
     set_tests_properties(${name} PROPERTIES
@@ -194,9 +195,17 @@ function(echo_add_image_batches scenario)
     endforeach()
 endfunction()
 
-find_program(ARM_GCC arm-none-eabi-gcc)
-if(ARM_GCC)
-    set(target_audit_definitions --define ECHO_FONTS_PACKED --define ECHO_DEBUG_LOOP --define ECHO_DEVICE_OVERLAYS)
+set(ECHO_DEBUG_ONLY_APP_SOURCES
+    diagnostics_menu.c debug_loop.c debug_runner.c debug_runner_begin.c
+    debug_requests.c debug_screenshot.c debug_steps.c modules/debug_module.c settings_choose.c
+    screens/key_test_screen.c
+)
+set(ECHO_FONT_BOOT_BYTES 4481)
+
+function(echo_add_target_audit name release)
+    set(ECHO_RELEASE ${release})
+    include(${PROJECT_SOURCE_DIR}/cmake/screen_modules.cmake)
+    set(target_audit_definitions --define ECHO_FONTS_PACKED --define ECHO_DEVICE_OVERLAYS ${ARGN})
     foreach(definition IN LISTS FIRMWARE_DEFINITIONS)
         list(APPEND target_audit_definitions --define ${definition})
     endforeach()
@@ -214,12 +223,25 @@ if(ARM_GCC)
         string(REGEX REPLACE "^src/" "" audit_source ${source})
         list(APPEND target_audit_definitions --module-source usb_overlay=${audit_source})
     endforeach()
-    add_test(NAME target_audit
+    add_test(NAME ${name}
         COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/target_audit.py
             --source-root ${PROJECT_SOURCE_DIR}/src
             --budget-bytes ${ECHO_APP_RAM_BUDGET_BYTES}
             ${target_audit_definitions}
     )
+endfunction()
+
+find_program(ARM_GCC arm-none-eabi-gcc)
+if(ARM_GCC)
+    echo_add_target_audit(target_audit OFF
+        --define ECHO_DEBUG_LOOP
+        --region .glyph_ram=${ECHO_FONT_BOOT_BYTES}
+    )
+    set(target_audit_release_options "")
+    foreach(source IN LISTS ECHO_DEBUG_ONLY_APP_SOURCES)
+        list(APPEND target_audit_release_options --absent-source app/${source})
+    endforeach()
+    echo_add_target_audit(target_audit_release ON ${target_audit_release_options})
     set(image_preset device)
     if(NOT ECHO_BOARD STREQUAL "echo")
         set(image_preset ${ECHO_BOARD}-device)
@@ -273,6 +295,23 @@ if(ARM_GCC)
     if(ECHO_BOARD STREQUAL "fosi-neo" AND EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
         include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
         echo_emulator_timeout(neo_boot_timeout 300)
+        echo_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_throughput.py"
+            fosi_neo_usb_storage 300 900
+            test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal
+            test_hot_inserting_sd_card_during_usb_storage_keeps_polling_usb
+            test_fast_card_keeps_its_rate_for_local_io_after_usb
+            test_checking_music_on_sd_after_usb
+            test_card_writes_stream_one_command_each_and_read_back_intact
+            test_a_card_write_error_reaches_the_host_and_drops_the_card_to_the_crystal
+            test_a_card_read_error_at_speed_fails_that_read_and_the_repeat_reads_at_the_crystal
+            test_at_full_speed_streamed_transfers_keep_to_the_cores_packet_limit
+        )
+        echo_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_space.py"
+            fosi_neo_usb_storage_space 100 900
+            test_usb_serves_a_large_exfat_card_before_counting_free_space
+            test_a_bitmap_read_error_at_speed_is_retried_at_the_crystal
+            test_an_unknown_filesystem_keeps_the_fast_card_clock
+        )
         add_test(NAME fosi_neo_unicorn_boot
             COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
                 ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_boot.py

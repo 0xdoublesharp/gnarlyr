@@ -416,12 +416,25 @@ static void too_little_memory_keeps_packs_off(void)
     CHECK(font_pack_find(0, codepoint_of(0)) == NULL);
 }
 
-static void the_cache_holds_a_power_of_two_slots(void)
+static void the_debug_glyph_arena_keeps_a_whole_screen_warm(void)
 {
+    enum {
+        SCREEN_GLYPHS = 45,
+        DEBUG_ARENA_BYTES = 0x6800 - 4481 - 512 - FONT_PACK_IMAGE_FACES * 8
+    };
+    static uint32_t board_memory[DEBUG_ARENA_BYTES / 4];
     build_pack();
-    uint32_t slots = font_pack_attach(READER, memory, sizeof memory);
-    CHECK(slots >= FONT_PACK_MIN_SLOTS);
-    CHECK_EQUAL(0, slots & (slots - 1));
+    CHECK_EQUAL(53, font_pack_attach(READER, board_memory, sizeof board_memory));
+    for (uint32_t index = 0; index < SCREEN_GLYPHS; index++) {
+        CHECK(font_pack_find(0, codepoint_of(index)) != NULL);
+    }
+    uint32_t reads = pack.reads;
+    for (uint32_t lookup = 0; lookup < 4 * SCREEN_GLYPHS; lookup++) {
+        uint32_t codepoint = codepoint_of(lookup % SCREEN_GLYPHS);
+        const Glyph *glyph = font_pack_find(0, codepoint);
+        CHECK(glyph != NULL && glyph->codepoint == codepoint);
+    }
+    CHECK_EQUAL(reads, pack.reads);
 }
 
 static void the_compact_glyph_arena_keeps_the_same_slot_count(void)
@@ -1077,7 +1090,7 @@ int main(void)
         TEST_CASE(a_face_whose_header_could_not_be_read_opens_later),
         TEST_CASE(a_face_that_is_never_readable_stops_being_read),
         TEST_CASE(too_little_memory_keeps_packs_off),
-        TEST_CASE(the_cache_holds_a_power_of_two_slots),
+        TEST_CASE(the_debug_glyph_arena_keeps_a_whole_screen_warm),
         TEST_CASE(the_compact_glyph_arena_keeps_the_same_slot_count),
         TEST_CASE(a_font_falls_back_to_its_pack),
         TEST_CASE(a_character_in_neither_falls_back_to_the_question_mark),

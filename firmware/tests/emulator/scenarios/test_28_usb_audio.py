@@ -24,6 +24,7 @@ from echo_emulator.dac_hardware import (
 SCENE_BYTES = 96
 SCENE_SEARCH_BYTES = 64
 DAC_BITS = (16, 24, 32)
+USB_DAC_RING_FRAMES = 4096
 KEY_VOLUME_UP = 120
 KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
@@ -142,7 +143,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assertGreater(written, rate // 3)
         ring, frames = struct.unpack("<2I", machine.read_memory(sink, 8))
-        self.assertEqual(frames, 3000)
+        self.assertEqual(frames, USB_DAC_RING_FRAMES)
         self.assertIn(ring, range(0x03004000, 0x0304C000))
         self.assertEqual(audio.dma_ring, ring)
         self.assertEqual(audio.ring_words(), frames * 2)

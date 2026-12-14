@@ -1,4 +1,5 @@
 import os
+import struct
 import sys
 from pathlib import Path
 
@@ -34,22 +35,21 @@ LEAVE_LIMIT_MS = 5000
 
 
 class EchoImageTest(EchoImageHarness):
-    def storage_host(self, fast=False, packet=SECTOR, rate=HOST_MB_PER_S):
+    def storage_host(self, fast=False, packet=SECTOR, rate=HOST_MB_PER_S, volume=None):
         from echo_emulator.emmc import SdCard, SparseDisk
         from echo_emulator.fat_volume import Fat32Volume
         from echo_emulator.usb_storage_host import ScsiHost, StorageHost
-        session = self.session(vbus=True)
+        session = self.session(vbus=True, volume=Fat32Volume())
         machine = session.machine
+        machine.pace_storage()
         disk = SparseDisk(1024 * 1024)
-        Fat32Volume(fsinfo=True).write_to(disk, 0)
+        (volume or Fat32Volume(fsinfo=True)).write_to(disk, 0)
         card = SdCard(disk, machine)
         card.high_speed = fast
         session.card.card_type = CARD_TYPE_52_MHZ if fast else 0
         machine.card_present = True
         machine.sd_controller.card = card
         machine.host_stays = True
-        machine.stub_symbol("msc_finished", lambda machine: 0)
-        machine.stub_symbol("usb_activity_quiet", lambda machine: 1)
         host = StorageHost(machine, packet, rate)
         machine.usb.host = host
         machine.note("usb_activity_start")
@@ -68,7 +68,10 @@ class EchoImageTest(EchoImageHarness):
         return session, machine, card, disk, host, scsi
 
     def pattern(self, index):
-        return bytes((index * 7 + offset * 13) & 0xFF for offset in range(COMMAND_SECTORS * SECTOR))
+        data = bytearray((index * 7 + offset * 13) & 0xFF for offset in range(COMMAND_SECTORS * SECTOR))
+        for offset in range(0, len(data), FULL_SPEED_PACKET):
+            struct.pack_into("<II", data, offset, index, offset)
+        return bytes(data)
 
     def clock_fields(self, machine):
         value = machine.cru.regs.get(CRU_MMC_DIVIDERS, 0)
@@ -104,6 +107,12 @@ class EchoImageTest(EchoImageHarness):
         for index, data in enumerate(written):
             lba = FIRST_LBA + index * COMMAND_SECTORS
             self.assertEqual(disk.read(lba, COMMAND_SECTORS), data)
+        sd = machine.sd_controller
+        print(f"\n[usb clocks] {self.board.name} CPU {machine.core_hz}, SD {sd.card_hz()} Hz")
+        if rate != INSTANT_HOST_MB_PER_S:
+            for elapsed in (write_us, read_us):
+                self.assertLessEqual(total / elapsed, min(rate, sd.card_hz() / 2e6))
+            self.assertEqual(sd.overspeed, [])
         print("\n[usb throughput%s] card write %.2f MB/s, read %.2f MB/s over %d KiB; "
               "%d card write commands for %d WRITE(10)s, OUT armed for %s packets"
               % (label, total / write_us, total / read_us, total // 1024,
@@ -144,6 +153,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal(self):
         session, machine, card = self.measure(fast=True)
+        self.assertEqual(machine.core_hz, 200000000)
         divider = PLL_DIVIDERS[machine.pll_hz()]
         self.assertEqual(self.clock_fields(machine), (divider, divider << 8))
         self.assertEqual(machine.sd_controller.card_hz(), machine.pll_hz() // (divider + 1))
@@ -158,6 +168,93 @@ class EchoImageTest(EchoImageHarness):
                                      until_ms=machine.milliseconds() + LEAVE_LIMIT_MS),
                          "condition met")
         self.assertEqual(self.clock_fields(machine), (SD_CRYSTAL, EMMC_CRYSTAL))
+
+    def leave_storage(self, machine, scsi, stop=True):
+        if stop:
+            machine.stop_at("app_start_after_storage")
+        self.assertEqual(scsi.eject(CARD_LUN), (0, 0))
+        self.assertTrue(scsi.until_ready(0))
+        self.assertEqual(scsi.eject(0), (0, 0))
+        if stop:
+            self.assertEqual(machine.run(until_ms=machine.milliseconds() + LEAVE_LIMIT_MS),
+                             "reached app_start_after_storage")
+
+    def clocked_calls(self, machine, card, name):
+        from types import SimpleNamespace
+        from echo_emulator.bench import Calls
+
+        class ClockedCalls(Calls):
+            def entered(self):
+                super().entered()
+                self.open[-1].update(entry_hz=machine.core_hz, read_hz=[])
+
+            def returned(self, back):
+                if self.open:
+                    self.open[-1]["exit_hz"] = machine.core_hz
+                super().returned(back)
+
+        calls = ClockedCalls(SimpleNamespace(machine=machine, card=card), name)
+        read_blocks = card.read_blocks
+
+        def clocked_read(index, argument, count):
+            if calls.open:
+                calls.open[-1]["read_hz"].append(machine.core_hz)
+            return read_blocks(index, argument, count)
+
+        card.read_blocks = clocked_read
+        return calls
+
+    def test_checking_music_on_sd_after_usb(self):
+        from echo_emulator.fat_volume import Fat32Volume
+        volume = Fat32Volume(fsinfo=True)
+        folders = 128
+        for index in range(folders):
+            name = f"ALB{index:05d}"
+            volume.add_directory(name)
+            volume.add_file("SONG.MP3", data=bytes(SECTOR), directory=name)
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True, volume=volume)
+        self.assertEqual(scsi.write(CARD_LUN, 1, disk.read(1, 1)), (0, 0))
+        self.leave_storage(machine, scsi, stop=False)
+        walks = self.clocked_calls(machine, card, "walk_music")
+        machine.answer_waits_for_key(2)
+        self.assertEqual(machine.run(until=lambda: bool(walks.records),
+                                     until_ms=machine.milliseconds() + LEAVE_LIMIT_MS), "condition met")
+        walk = walks.records[0]
+        print(f"\n[SD music] {folders} folders, {walk['read_commands']} reads, "
+              f"{walk['read_sectors']} sectors, {walk['end_us'] - walk['start_us']} us")
+        self.assertGreaterEqual(walk["read_commands"], folders)
+        self.assertEqual(walk["entry_hz"], 96000000)
+        self.assertEqual(set(walk["read_hz"]), {200000000})
+        self.assertEqual(walk["exit_hz"], walk["entry_hz"])
+        self.assertEqual(machine.sd_controller.overspeed, [])
+        self.assert_healthy(session)
+
+    def test_fast_card_keeps_its_rate_for_local_io_after_usb(self):
+        from echo_emulator.machine import PAGE, TRAMPOLINE
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        data = self.pattern(9)
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, data), (0, 0))
+        self.leave_storage(machine, scsi)
+        self.assertEqual(machine.core_hz, 96000000)
+        scratch = TRAMPOLINE + PAGE
+        machine.uc.mem_map(scratch, PAGE)
+        start = machine.microseconds()
+        for offset in range(0, len(data), PAGE):
+            lba = FIRST_LBA + offset // SECTOR
+            self.assertEqual(self.call_firmware(machine, "sd_read", 0, lba, PAGE // SECTOR, scratch), 1)
+            self.assertEqual(machine.read_memory(scratch, PAGE), data[offset:offset + PAGE])
+        read = machine.microseconds()
+        for offset in range(0, len(data), PAGE):
+            lba = FIRST_LBA + COMMAND_SECTORS + offset // SECTOR
+            machine.uc.mem_write(scratch, data[offset:offset + PAGE])
+            self.assertEqual(self.call_firmware(machine, "sd_write", 0, lba, PAGE // SECTOR, scratch), 1)
+        elapsed = machine.microseconds() - read
+        print(f"\n[local SD after USB] {machine.sd_controller.card_hz()} Hz, "
+              f"write {len(data) / elapsed:.3f}, read {len(data) / (read - start):.3f} MB/s")
+        self.assertEqual(disk.read(FIRST_LBA + COMMAND_SECTORS, COMMAND_SECTORS), data)
+        self.assertEqual(machine.sd_controller.overspeed, [])
+        self.assert_healthy(session)
+        self.assertEqual(self.clock_fields(machine)[0], PLL_DIVIDERS[machine.pll_hz()])
 
     def test_a_card_write_error_reaches_the_host_and_drops_the_card_to_the_crystal(self):
         session, machine, card, disk, host, scsi = self.storage_host(fast=True)
@@ -182,6 +279,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.clock_fields(machine), (SD_CRYSTAL, PLL_DIVIDERS[machine.pll_hz()] << 8))
         self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(1)), (0, 0))
         self.assertEqual(disk.read(FIRST_LBA, COMMAND_SECTORS), self.pattern(1))
+        self.leave_storage(machine, scsi)
+        self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
         self.assert_healthy(session)
 
     def test_a_card_read_error_at_speed_fails_that_read_and_the_repeat_reads_at_the_crystal(self):
@@ -216,16 +315,16 @@ class EchoImageTest(EchoImageHarness):
         from echo_emulator.emmc import SdCard, SparseDisk
         from echo_emulator.fat_volume import Fat32Volume
         from echo_emulator.usb_storage_host import ScsiHost, StorageHost
-        session = self.session(vbus=True)
+        session = self.session(vbus=True, volume=Fat32Volume())
         machine = session.machine
+        machine.pace_storage()
         disk = SparseDisk(1024 * 1024)
         Fat32Volume(fsinfo=True).write_to(disk, 0)
         card = SdCard(disk, machine)
+        card.high_speed = True
         machine.card_present = False
         machine.sd_controller.card = card
         machine.host_stays = True
-        machine.stub_symbol("msc_finished", lambda machine: 0)
-        machine.stub_symbol("usb_activity_quiet", lambda machine: 1)
         host = StorageHost(machine, SECTOR, HOST_MB_PER_S)
         machine.usb.host = host
         machine.note("usb_activity_start")
@@ -266,6 +365,16 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=machine.milliseconds() + 400)
         self.assertTrue(scsi.until_ready(CARD_LUN))
         self.assertGreater(polls_during_sd[0], 0)
+        data = self.pattern(5)
+        started = machine.microseconds()
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, data), (0, 0))
+        written = machine.microseconds()
+        self.assertEqual(scsi.read(CARD_LUN, FIRST_LBA, COMMAND_SECTORS), (data, (0, 0)))
+        elapsed = machine.microseconds() - written
+        print(f"\n[hot insert] {machine.sd_controller.card_hz()} Hz, "
+              f"write {len(data) / (written - started):.3f}, read {len(data) / elapsed:.3f} MB/s")
+        self.assertEqual(self.clock_fields(machine)[0], PLL_DIVIDERS[machine.pll_hz()])
+        self.assertEqual(machine.sd_controller.overspeed, [])
         self.assertEqual(host.faults, [])
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)

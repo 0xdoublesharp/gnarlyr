@@ -331,6 +331,8 @@ class EchoImageHarness(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from echo_emulator import session
+        from echo_emulator.profiles import BOARDS
+        cls.board = BOARDS[CONFIG.get("board", "echo")]
         cls.session_module = session
         cls.image = Path(CONFIG["image"]).read_bytes()
         cls.elf = CONFIG["elf"]
@@ -367,7 +369,7 @@ class EchoImageHarness(unittest.TestCase):
                 image or self.image, self.elf, files=files, vbus_after_first_frame=vbus,
                 volume=volume, usb_overlay_elf=self.usb_overlay_elf, rest_in_waits=rest_in_waits,
                 module_elfs=self.module_elfs, usb_answer=usb_answer, vbus_at_start=vbus_at_start,
-                system_mib=system_mib)
+                system_mib=system_mib, board=self.board)
             if checkpoint is not None:
                 checkpoint(session)
             return session
@@ -398,9 +400,10 @@ class EchoImageHarness(unittest.TestCase):
         if audio is not None and audio.real_dmac is not None:
             self.assertEqual(0, audio.real_dmac.bad_disables)
 
-    def call_firmware(self, machine, name, value=0):
+    def call_firmware(self, machine, name, value=0, *args):
         from echo_emulator.machine import TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
+        from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
 
         returned = TRAMPOLINE + 0x904
         if returned not in machine.entries:
@@ -408,6 +411,8 @@ class EchoImageHarness(unittest.TestCase):
         context = machine.uc.context_save()
         try:
             machine.uc.reg_write(UC_ARM_REG_R0, value)
+            for register, arg in zip((UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3), args):
+                machine.uc.reg_write(register, arg)
             machine.uc.reg_write(UC_ARM_REG_LR, returned | 1)
             machine.uc.reg_write(UC_ARM_REG_PRIMASK, 0)
             machine.uc.reg_write(UC_ARM_REG_PC, machine.symbols[name] | 1)
@@ -1427,6 +1432,7 @@ def prerequisites_missing():
 
 def parse_arguments(argv):
     parser = argparse.ArgumentParser()
+    parser.add_argument("--board", default="echo")
     parser.add_argument("--image", type=Path, default=DEFAULT_IMAGE)
     parser.add_argument("--elf", type=Path, default=DEFAULT_ELF)
     parser.add_argument("--usb-overlay-elf", type=Path, default=DEFAULT_USB_OVERLAY_ELF)
@@ -1438,6 +1444,7 @@ def parse_arguments(argv):
 
 def main(test_case, argv=None):
     arguments = parse_arguments(argv)
+    CONFIG["board"] = arguments.board
     CONFIG["image"] = arguments.image
     CONFIG["elf"] = arguments.elf
     CONFIG["usb_overlay_elf"] = arguments.usb_overlay_elf

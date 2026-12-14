@@ -8,6 +8,7 @@ enum {
     FACE_UNKNOWN = 0,
     FACE_MISSING = 16,
     FACE_READY = 17,
+    MAX_SLOTS = 64,
     EXTRA_COUNT_FIELD = 5,
     EXTRA_LANGUAGES_FIELD = 6,
     EXTRA_SIZE_FIELD = 8,
@@ -87,10 +88,8 @@ uint32_t font_pack_attach(FontPackReader reader, void *memory, size_t bytes)
         bytes < sizeof(PackState) + FONT_PACK_MIN_SLOTS * slot_bytes) {
         return 0;
     }
-    uint32_t count = FONT_PACK_MIN_SLOTS;
-    while (count <= UINT16_MAX / 2 && (size_t)count * 2 * slot_bytes <= bytes - sizeof(PackState)) {
-        count *= 2;
-    }
+    size_t fitting = (bytes - sizeof(PackState)) / slot_bytes;
+    uint32_t count = fitting < MAX_SLOTS ? (uint32_t)fitting : MAX_SLOTS;
     pack_reader = reader;
     state = memory;
     slots = (PackSlot *)(state + 1);
@@ -407,7 +406,7 @@ static bool load_glyph(uint32_t index, const uint8_t *entry, PackSlot *slot)
 
 static uint32_t next_slot(uint32_t index)
 {
-    return (index + 1) & (slot_count - 1);
+    return index + 1 < slot_count ? index + 1 : 0;
 }
 
 static uint32_t key_hash(uint32_t key)
@@ -418,7 +417,7 @@ static uint32_t key_hash(uint32_t key)
 
 static uint16_t *cell_for(uint32_t key)
 {
-    uint16_t *cell = &cache_index[key_hash(key) & (slot_count - 1)];
+    uint16_t *cell = &cache_index[key_hash(key) % slot_count];
     while (*cell != 0 && slots[*cell - 1].key != key) {
         cell = &cache_index[slot_count + *cell - 1];
     }
@@ -428,7 +427,7 @@ static uint16_t *cell_for(uint32_t key)
 static uint32_t *miss_cell(uint32_t key)
 {
     uint32_t *keys = (uint32_t *)(cache_index + 2 * slot_count);
-    uint32_t first = key_hash(key) & (slot_count - 1);
+    uint32_t first = key_hash(key) % slot_count;
     uint32_t index = first;
     do {
         if (keys[index] == 0 || keys[index] == key) {
