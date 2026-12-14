@@ -891,3 +891,47 @@ class CombinedLibraryTest(unittest.TestCase):
             self.assertIsNone(library_index.pinyin_table(self.card))
         with mock.patch.object(Path, "lstat", side_effect=OSError("io error")):
             self.assertIsNone(library_index.pinyin_table(self.card))
+
+    def test_pinyin_table_validation_and_scan_order(self):
+        self.card.mkdir(parents=True, exist_ok=True)
+        data_dir = self.card / library_index.IDENTITY.data_directory
+        data_dir.write_bytes(b"not a directory")
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        data_dir.unlink()
+        data_dir.mkdir(parents=True)
+        table = data_dir / "pinyin.bin"
+        table.write_bytes(b"short")
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        table.write_bytes(bytes(library_index.PINYIN_FILE_SIZE))
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        table.unlink()
+        table.mkdir()
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        table.rmdir()
+
+        payload = bytearray(library_index.PINYIN_MAGIC + bytes(library_index.PINYIN_FILE_SIZE - 4))
+        for glyph, reading in (("张", b"zhang"), ("李", b"li"), ("王", b"BAD")):
+            offset = len(library_index.PINYIN_MAGIC) + (ord(glyph) - library_index.PINYIN_FIRST) * library_index.PINYIN_BYTES
+            payload[offset:offset + len(reading)] = reading
+        table.write_bytes(payload)
+        loaded = library_index.pinyin_table(self.card)
+        self.assertEqual(bytes(payload), loaded)
+        self.assertEqual("", library_index.title_reading(loaded, ""))
+        self.assertEqual("", library_index.title_reading(loaded, "The Lion"))
+        self.assertEqual("zhang", library_index.title_reading(loaded, "The 张"))
+        self.assertEqual("li", library_index.title_reading(loaded, "李"))
+        self.assertEqual("", library_index.title_reading(loaded, "王"))
+        self.assertEqual("", library_index.title_reading(loaded, "云"))
+
+        self.song(self.card, "张.flac")
+        self.song(self.card, "李.flac")
+        self.song(self.card, "Lion.flac")
+        tracks, playlists = self.scanned()
+        model = library_index.build_library(tracks, playlists)
+        titles = [model.tracks[index].title for index in model.title_order]
+        self.assertEqual(["李", "Lion", "张"], titles)
+        encoded = library_index.encode_library(model)
+        offset = library_index.SECTION_ENTRY.unpack_from(encoded, library_index.HEADER_PREFIX.size)[0]
+        initials = bytes(encoded[offset + n * library_index.TRACK_RECORD.size + 22] for n in model.title_order)
+        self.assertEqual(b"llz", initials)
+        self.assertEqual(0, library_index.title_initial(library_index.TrackInfo("a.flac", "", "A", "A", "B", "", 0, 0, 0, 0, title_reading="")))
