@@ -355,14 +355,13 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field, ByteS
         if (table == NULL) {
             return false;
         }
-        if (!pinyin.read(pinyin.context, 0, table, PINYIN_FILE_SIZE)) {
-            state->store.io_failed = true;
-            return false;
-        }
-        if (builder_get32(table) == 0x31305950) {
+        if (pinyin.read(pinyin.context, 0, table, PINYIN_FILE_SIZE) &&
+            builder_get32(table) == 0x31305950) {
             collected.pinyin = table;
             collected.initials = arena_take(&state->arena, count);
             prepared->initials = store_take(&state->store, count);
+        } else {
+            state->arena.used = arena_mark;
         }
     }
     uint32_t store_mark = state->store.end;

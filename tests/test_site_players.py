@@ -226,7 +226,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
             "ST7789V",
             "GPIO0.12",
             "GPIO2.15",
-            "GPIO2.7",
+            "GPIO2.4",
             "CS43198",
             "0x66",
             "22.5792 MHz",

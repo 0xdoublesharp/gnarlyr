@@ -142,12 +142,11 @@ static void curves_controls_and_hints_fit_all_six_native_layouts(void)
                 CHECK(index != 3 || layout.hint.height == 0);
                 CHECK(layout.plot.height >= 2 * font_line_height(theme.fonts.small));
                 CHECK(layout.plot.y + layout.plot.height <= layout.preamp.y);
-                if (theme.metrics.screen_width == 320 && theme.metrics.screen_height == 240) {
-                    CHECK(layout.preamp.y + layout.preamp.height <= layout.reference.y);
-                    CHECK(text_width(theme.fonts.small, "Preamp -12.0 dB") <= layout.preamp.width);
-                    CHECK(text_width(theme.fonts.small, i18n_text(STR_EQ_REFERENCE)) <=
-                          layout.reference.width);
-                }
+                CHECK(layout.preamp.y + layout.preamp.height <= layout.reference.y ||
+                      layout.preamp.x + layout.preamp.width <= layout.reference.x);
+                CHECK(text_width(theme.fonts.small, "Preamp -12.0 dB") <= layout.preamp.width);
+                CHECK(text_width(theme.fonts.small, i18n_text(STR_EQ_REFERENCE)) <=
+                      layout.reference.width);
                 CHECK(layout.hint.y >= layout.reference.y + layout.reference.height);
                 CHECK_EQUAL(footer_hints_height(&theme, hints[index]), layout.hint.height);
                 CHECK(layout.hint.y + layout.hint.height <= theme.metrics.screen_height);
@@ -173,6 +172,42 @@ static void zero_gain_reads_0_db_and_other_gains_keep_a_sign_and_tenths(void)
     CHECK(strcmp("+12.0 dB", text) == 0);
 }
 
+static void a_narrow_preamp_box_falls_back_to_the_gain_without_truncating(void)
+{
+    static Color actual_pixels[240 * 32];
+    static Color expected_pixels[240 * 32];
+    Theme theme = BOARD_THEME;
+    int height = font_line_height(theme.fonts.small);
+    EqualizerResponse response = {.preamp_tenth_db = -120};
+    Rect narrow = {0, 0, text_width(theme.fonts.small, "Preamp -12.0 dB") - 4, height};
+    CHECK(narrow.width >= text_width(theme.fonts.small, "-12.0 dB"));
+    Canvas actual = canvas_make(actual_pixels, narrow);
+    Canvas expected = canvas_make(expected_pixels, narrow);
+    canvas_clear(&actual, theme.colors.background);
+    canvas_clear(&expected, theme.colors.background);
+    equalizer_plot_caption(&actual, &theme, narrow, &response);
+    label_draw(&expected, (TextStyle){theme.fonts.small, theme.colors.text_secondary, false},
+               (Label){narrow, "-12.0 dB"});
+    for (int y = 0; y < narrow.height; y++) {
+        for (int x = 0; x < narrow.width; x++) {
+            CHECK_EQUAL(canvas_pixel_at(&expected, x, y), canvas_pixel_at(&actual, x, y));
+        }
+    }
+    Rect wide = {0, 0, text_width(theme.fonts.small, "Preamp -12.0 dB") + 8, height};
+    actual = canvas_make(actual_pixels, wide);
+    expected = canvas_make(expected_pixels, wide);
+    canvas_clear(&actual, theme.colors.background);
+    canvas_clear(&expected, theme.colors.background);
+    equalizer_plot_caption(&actual, &theme, wide, &response);
+    label_draw(&expected, (TextStyle){theme.fonts.small, theme.colors.text_secondary, false},
+               (Label){wide, "Preamp -12.0 dB"});
+    for (int y = 0; y < wide.height; y++) {
+        for (int x = 0; x < wide.width; x++) {
+            CHECK_EQUAL(canvas_pixel_at(&expected, x, y), canvas_pixel_at(&actual, x, y));
+        }
+    }
+}
+
 int main(void)
 {
     i18n_detach();
@@ -182,6 +217,7 @@ int main(void)
         TEST_CASE(adjustment_keeps_half_decibel_precision_and_play_confirms),
         TEST_CASE(back_cancels_the_current_band_adjustment),
         TEST_CASE(zero_gain_reads_0_db_and_other_gains_keep_a_sign_and_tenths),
+        TEST_CASE(a_narrow_preamp_box_falls_back_to_the_gain_without_truncating),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

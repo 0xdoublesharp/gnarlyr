@@ -280,7 +280,12 @@ static void name_next(const ListeningScreen *screen)
     }
     if (work->entry < recap()->counts[work->group]) {
         if (adding) {
-            listening_search_add(&work->search, &recap()->top[work->group][work->entry++].track);
+            const ListeningTrack *track = &recap()->top[work->group][work->entry++].track;
+            if (LISTENING_RECAP_ORDER[work->group] == LISTENING_BY_ALBUM) {
+                listening_search_add_album(&work->search, track);
+            } else {
+                listening_search_add(&work->search, track);
+            }
         } else if (listening_search_step(&work->search)) {
             name_entry(work->group, work->entry++);
         }

@@ -17,6 +17,7 @@ enum {
 
 typedef struct Contents {
     const char *track;
+    uint32_t need;
     uint32_t matched;
     bool equal;
     bool found;
@@ -26,6 +27,11 @@ typedef struct Contents {
     uint32_t start;
     char previous;
     uint32_t end;
+    uint32_t gap_start;
+    uint32_t gap;
+    bool gap_open;
+    bool gap_found;
+    bool line_blank;
 } Contents;
 
 typedef struct Block {
@@ -45,6 +51,7 @@ static void feed(Contents *contents, char letter, uint32_t next)
     if (letter == '\n' || letter == '\r') {
         if (contents->equal && contents->track[contents->matched] == '\n') {
             contents->matched++;
+            contents->line_blank = false;
             return;
         }
         if (contents->equal && contents->track[contents->matched] == '\0') {
@@ -52,19 +59,34 @@ static void feed(Contents *contents, char letter, uint32_t next)
             contents->found = true;
             contents->start = next - 1 - contents->matched;
         }
+        if (contents->gap_open && contents->line_blank) {
+            if (!contents->gap_found && contents->need != 0 &&
+                next - contents->gap_start >= contents->need) {
+                contents->gap = contents->gap_start;
+                contents->gap_found = true;
+            }
+        } else if (contents->end != 0) {
+            contents->gap_open = true;
+            contents->gap_start = next - 1;
+        }
+        contents->line_blank = true;
         contents->equal = true;
         contents->matched = 0;
         return;
     }
     contents->equal = contents->equal && contents->track[contents->matched] == letter;
     contents->matched += contents->equal ? 1u : 0u;
-    contents->end = letter > ' ' ? next : contents->end;
+    if (letter > ' ') {
+        contents->end = next;
+        contents->line_blank = false;
+        contents->gap_open = false;
+    }
 }
 
-static bool scan(HalFile file, const char *track, Contents *contents)
+static bool scan(HalFile file, const char *track, uint32_t need, Contents *contents)
 {
     char chunk[CHUNK_BYTES];
-    *contents = (Contents){.track = track, .equal = true};
+    *contents = (Contents){.track = track, .need = need, .equal = true, .line_blank = true};
     if (file.size > FAVORITE_PLAYLIST_BYTES) {
         return false;
     }
@@ -164,10 +186,10 @@ static bool change_entry(HalFile file, Block *block, const Library *library, uin
 {
     Contents contents;
     char *text = block->text + HEADER_BYTES;
-    if (!scan(file, text, &contents)) {
+    uint32_t length = (uint32_t)block->builder.length;
+    if (!scan(file, text, remove ? 0u : length + 2u, &contents)) {
         return false;
     }
-    uint32_t length = (uint32_t)block->builder.length;
     uint32_t position = contents.start;
     if (remove) {
         if (!contents.owned || !contents.found || contents.duplicate || contents.carriage_return ||
@@ -180,7 +202,8 @@ static bool change_entry(HalFile file, Block *block, const Library *library, uin
             *already = true;
             return save_list(library, track, false);
         }
-        position = contents.end;
+        position = contents.owned && !contents.carriage_return && contents.gap_found ? contents.gap
+                                                                                     : contents.end;
         const char *head = position == 0 ? PLAYLIST_HEADER : "\n";
         uint32_t head_length = position == 0 ? HEADER_BYTES : 1;
         text[length++] = '\n';

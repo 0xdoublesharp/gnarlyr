@@ -91,7 +91,7 @@ static uint8_t pressed_keys(uint16_t reading)
     uint8_t mask = gpio_read(WHEEL_SELECT_KEY) ? 0u : (uint8_t)(1u << KEY_PLAY);
     Key key;
     if (hal_input_decode_key(reading, &key)) {
-        mask |= (uint8_t)(1u << key);
+        mask = (uint8_t)(1u << key);
     }
     return gpio_read(POWER_KEY) ? (uint8_t)(mask | (1u << KEY_POWER)) : mask;
 #else

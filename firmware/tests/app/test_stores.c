@@ -842,6 +842,44 @@ static void removing_favorites_never_rewrites_an_imported_playlist(void)
     CHECK(memcmp(playlist_text(), imported, sizeof imported) == 0);
 }
 
+static void adding_a_favorite_reuses_the_blank_gap_left_by_a_removal(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    Library *library = fixture_library_open(&fixture);
+    favorite_playlist_attach(library);
+    char first[260];
+    char second[260];
+    track_path_of(library, 0, first);
+    track_path_of(library, 1, second);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 0));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 1));
+    const char *second_before = strstr(playlist_text(), second);
+    CHECK(second_before != NULL);
+    ptrdiff_t second_offset = second_before - playlist_text();
+    for (int cycle = 0; cycle < 4; cycle++) {
+        CHECK_EQUAL(FAVORITE_PLAYLIST_REMOVED, favorite_playlist_remove(library, 0));
+        CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 0));
+        const char *text = playlist_text();
+        const char *first_after = strstr(text, first);
+        const char *second_after = strstr(text, second);
+        CHECK(first_after != NULL && second_after != NULL);
+        CHECK_EQUAL(second_offset, second_after - text);
+        CHECK(first_after < second_after);
+    }
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes(FAVORITE_PLAYLIST_PATH, &size);
+    MemorySource memory = {.bytes = bytes, .size = size};
+    PlaylistReader reader;
+    CHECK(playlist_reader_open(&reader, memory_source(&memory), memory.size));
+    char path[260];
+    CHECK(playlist_reader_next(&reader, path, sizeof path));
+    CHECK(strcmp(path, first) == 0);
+    CHECK(playlist_reader_next(&reader, path, sizeof path));
+    CHECK(strcmp(path, second) == 0);
+    CHECK(!playlist_reader_next(&reader, path, sizeof path));
+}
+
 static void a_plain_line_for_the_file_does_not_stand_for_a_cue_part(void)
 {
     fake_hal_reset();
@@ -1115,6 +1153,7 @@ int main(void)
         TEST_CASE(removing_the_only_indexed_favorite_overrides_the_index_until_rescan),
         TEST_CASE(failed_favorite_removals_leave_the_file_and_membership_intact),
         TEST_CASE(removing_favorites_never_rewrites_an_imported_playlist),
+        TEST_CASE(adding_a_favorite_reuses_the_blank_gap_left_by_a_removal),
         TEST_CASE(an_internal_song_goes_to_the_favorite_tracks_file_of_internal_storage),
         TEST_CASE(a_favorite_written_to_internal_storage_moves_the_internal_music_generation),
         TEST_CASE(adding_more_songs_appends_one_line_each),

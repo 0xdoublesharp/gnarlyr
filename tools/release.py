@@ -290,16 +290,17 @@ def promote(version, release, prerelease, deploy_site, theme_hashes):
     if not release["draft"] and (not deploy_site or release["prerelease"] != prerelease):
         raise ValueError(f"{version} is already published")
     publisher = (sys.executable, ROOT / "tools/publish_site.py")
+    env = {**os.environ, "ECHO_BUILD_TAG": package.label(version)}
     if deploy_site:
         if clean_head() != release["target_commitish"]:
             raise ValueError("Check out the release commit before deploying its site")
-        run(*publisher, "--check", stdout=subprocess.DEVNULL)
+        run(*publisher, "--check", env=env, stdout=subprocess.DEVNULL)
     smoke(version, release, theme_hashes)
     if release["draft"]:
         gh_release("edit", version, "--draft=false", *channel_flags(prerelease),
                    *(() if prerelease else ("--latest",)))
     if deploy_site:
-        run(*publisher)
+        run(*publisher, env=env)
 
 
 def arguments(argv):

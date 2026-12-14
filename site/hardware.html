@@ -110,7 +110,7 @@
   <th scope="row">Backlight PWM</th>
   <td data-player-col="echo">25 kHz PWM on <code>GPIO2.4</code></td>
   <td data-player-col="echo-mini">10 kHz PWM</td>
-  <td data-player-col="fosi-neo">25 kHz PWM0 on <code>GPIO2.7</code></td>
+  <td data-player-col="fosi-neo">25 kHz PWM0 on <code>GPIO2.4</code></td>
 </tr>
 <tr>
   <th scope="row">DAC &amp; I2C0 address</th>
@@ -366,7 +366,7 @@
 <caption>Fosi Audio DAP Neo peripherals and pins</caption>
 <tbody>
 <tr><th scope="row">Display panel &amp; bus</th><td>2.0-inch IPS, <strong>320 × 240</strong> (4:3 landscape mounted above the rotary scroll wheel; <strong>240 × 320</strong> portrait). Sitronix <strong>ST7789V</strong> controller driven over VOP 8080 parallel bus (<code>GPIO0.15–25</code>), with <code>GPIO0.12</code> RD held high, <code>GPIO2.15</code> hardware reset, and zero column/row offset.</td></tr>
-<tr><th scope="row">Backlight</th><td>PWM0 on <code>GPIO2.7</code> at 25 kHz.</td></tr>
+<tr><th scope="row">Backlight</th><td>PWM0 on <code>GPIO2.4</code> at 25 kHz.</td></tr>
 <tr><th scope="row">DAC &amp; audio clock</th><td>Single Cirrus Logic <strong>CS43198</strong> DAC on I2C0 wire address <code>0x66</code> in stereo mode with a 22.5792 MHz crystal.</td></tr>
 <tr><th scope="row">Headphone output &amp; mute</th><td><strong>3.5 mm single-ended only</strong> (no 4.4 mm balanced jack). Jack detect on <code>GPIO0.13</code> (active-high), external headphone amp enable on <code>GPIO1.4</code>, active-high mute on <code>GPIO2.8</code>.</td></tr>
 <tr><th scope="row">Inline headset remote</th><td>Standard 3-button resistive TRRS remote read on ADC Ch 2 through the 3.5 mm jack.</td></tr>

@@ -353,15 +353,40 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(["smoke", ("edit", TAG, "--draft=false", "--prerelease", "--latest=false")], operations)
 
     def test_stable_promotion_publishes_the_site_after_firmware(self):
+        stable = f"v{package.IDENTITY['version']}"
         operations = []
-        with (patch.object(release, "clean_head", return_value=COMMIT),
-              patch.object(release, "run", side_effect=lambda *args, **kwargs: operations.append(args)),
+        tags = []
+
+        def record_run(*args, **kwargs):
+            operations.append(args)
+            tags.append(kwargs["env"]["ECHO_BUILD_TAG"])
+
+        with (patch.dict(os.environ, {"ECHO_BUILD_TAG": "stale"}),
+              patch.object(release, "clean_head", return_value=COMMIT),
+              patch.object(release, "run", side_effect=record_run),
               patch.object(release, "smoke", side_effect=lambda *_: operations.append("smoke")),
               patch.object(release, "gh_release", side_effect=lambda *args: operations.append(args))):
-            release.promote(TAG, self.draft, False, True, self.theme_hashes)
+            release.promote(stable, self.draft, False, True, self.theme_hashes)
         publisher = (sys.executable, release.ROOT / "tools/publish_site.py")
         self.assertEqual([(*publisher, "--check"), "smoke",
-                          ("edit", TAG, "--draft=false", "--prerelease=false", "--latest"), publisher], operations)
+                          ("edit", stable, "--draft=false", "--prerelease=false", "--latest"), publisher], operations)
+        self.assertEqual(["", ""], tags)
+
+    def test_prerelease_promotion_passes_the_build_tag_when_deploying_the_site(self):
+        alpha = f"v{package.IDENTITY['version']}-alpha"
+        tags = []
+
+        def record_run(*args, **kwargs):
+            tags.append((args, kwargs["env"]["ECHO_BUILD_TAG"]))
+
+        with (patch.dict(os.environ, {"ECHO_BUILD_TAG": "stale"}),
+              patch.object(release, "clean_head", return_value=COMMIT),
+              patch.object(release, "run", side_effect=record_run),
+              patch.object(release, "smoke"),
+              patch.object(release, "gh_release")):
+            release.promote(alpha, self.draft, True, True, self.theme_hashes)
+        publisher = (sys.executable, release.ROOT / "tools/publish_site.py")
+        self.assertEqual([((*publisher, "--check"), "alpha"), (publisher, "alpha")], tags)
 
 
 if __name__ == "__main__":

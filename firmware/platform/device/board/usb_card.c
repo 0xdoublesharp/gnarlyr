@@ -17,8 +17,8 @@
 #include "registers.h"
 #include "sd.h"
 
-#define INT_WRITE_ERRORS 0xAB82u
-#define INT_WRITE_FAILED 0xAA80u
+#define INT_WRITE_ERRORS 0xBB82u
+#define INT_WRITE_FAILED 0xBA80u
 #define EMMC_RCA_ARGUMENT 0x00020000u
 
 enum {
@@ -173,7 +173,8 @@ static bool stop(void *context)
             return false;
         }
     }
-    uint32_t errors = INT_RESPONSE_ERROR | INT_RESPONSE_TIMEOUT | INT_RESPONSE_CRC;
+    uint32_t errors =
+        INT_RESPONSE_ERROR | INT_RESPONSE_TIMEOUT | INT_RESPONSE_CRC | INT_HARDWARE_LOCKED;
     bool answered = (read_mmc(card, MMC_RINTSTS) & errors) == 0;
     write_mmc(card, MMC_RINTSTS, INT_ALL);
     return settled(card, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS) && answered;
@@ -186,8 +187,13 @@ static bool wait_ready(void *context)
     SdCommand status = {CMD_SEND_STATUS, card->rca, SD_RESPONSE_SHORT, false};
     uint32_t start = hal_clock_milliseconds();
     while (!deadline_elapsed(hal_clock_milliseconds(), start, READY_TIMEOUT_MS)) {
-        if (mmc_command(card->host, status, response) && mmc_in_transfer_state(response[0])) {
-            return true;
+        if (mmc_command(card->host, status, response)) {
+            if (!card->reading && !mmc_card_status_ok(response[0])) {
+                return false;
+            }
+            if (mmc_in_transfer_state(response[0])) {
+                return true;
+            }
         }
     }
     return false;

@@ -88,6 +88,9 @@ static bool next_entry(void *context, ScanEntry *entry)
 static bool open_media(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
     Media *media = context;
+    if (strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin") == 0) {
+        return false;
+    }
     CHECK(strcmp(path, "/Music/song.flac") == 0);
     media->opens++;
     *source = (ByteSource){read_media, media};

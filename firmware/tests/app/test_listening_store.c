@@ -423,6 +423,40 @@ static void removed_songs_keep_their_names_across_a_restart_without_searching_th
     CHECK(!find_text(&track, &saved));
 }
 
+static void album_lookup_recovers_the_album_index_after_a_rescan_even_with_a_saved_name(void)
+{
+    open_card_history();
+    ListeningTrack track = log_one_play();
+    ListeningText original;
+    CHECK(find_text(&track, &original));
+    CHECK(original.album_index != LIBRARY_NONE);
+    ListeningTrack moved = track;
+    moved.index = (uint16_t)(track.index + 1);
+    ListeningText saved;
+    CHECK(find_text(&moved, &saved));
+    CHECK_EQUAL(LIBRARY_NONE, saved.album_index);
+    ListeningSearch search;
+    listening_search_begin(&search, &store);
+    listening_search_add(&search, &moved);
+    listening_search_add_album(&search, &moved);
+    while (!listening_search_step(&search)) {
+    }
+    ListeningText recovered;
+    CHECK(listening_search_text(&search, &moved, &recovered));
+    CHECK_EQUAL(original.album_index, recovered.album_index);
+    CHECK_EQUAL(0, strcmp(original.album, recovered.album));
+    open_big_library();
+    listening_store_load(&store, &big.library);
+    listening_search_begin(&search, &store);
+    listening_search_add_album(&search, &moved);
+    while (!listening_search_step(&search)) {
+    }
+    ListeningText removed;
+    CHECK(listening_search_text(&search, &moved, &removed));
+    CHECK_EQUAL(LIBRARY_NONE, removed.album_index);
+    CHECK_EQUAL(0, strcmp(original.album, removed.album));
+}
+
 static void a_missing_or_damaged_name_does_not_lose_the_play_or_name_another_song(void)
 {
     Library empty = {0};
@@ -798,6 +832,7 @@ int main(void)
         TEST_CASE(export_lookup_finds_a_track_by_key_when_a_rebuild_moved_it),
         TEST_CASE(missing_and_distant_songs_share_one_resumable_search),
         TEST_CASE(removed_songs_keep_their_names_across_a_restart_without_searching_the_card),
+        TEST_CASE(album_lookup_recovers_the_album_index_after_a_rescan_even_with_a_saved_name),
         TEST_CASE(a_missing_or_damaged_name_does_not_lose_the_play_or_name_another_song),
         TEST_CASE(songs_moved_by_added_music_are_found_near_their_old_place),
         TEST_CASE(a_search_for_a_deleted_song_reads_in_order_and_keeps_the_player_alive),

@@ -37,6 +37,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 tools/publish_site.py
 ```
 
 - Both commands build the Pagefind client-side search index (cached under Scratch) covering English pages and available from all homepages. `--check` prints the content SHA-256 release ID without contacting DoublePaaS.
+- Set `ECHO_BUILD_TAG=<label>` (for example `ECHO_BUILD_TAG=alpha` for a prerelease, or unset/`ECHO_BUILD_TAG=` for a stable release) so the generated tour label matches the firmware release tag.
 - Publication uses `~/Workspaces/DoublePaaS/scripts/admin.py` (in-memory sudo over SSH stdin; never prints credentials), includes only the `tools/publish_site.py` allowlist and public images under `site/assets/` (≤ 64 MiB), generates localized homepages from `site/i18n/` ([site/README.md](../site/README.md)), versions local CSS/JS/image URLs with SHA-256 prefixes, stages and reads back files, and atomically swaps `frontend/current` under `frontend/.publish.lock` without restarting nginx.
 - Preview the exact published bundle locally from Scratch:
 

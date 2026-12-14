@@ -159,6 +159,29 @@ static void missing_dsd_credits_use_artist_album_folders_without_overriding_tags
     CHECK(strcmp("Debut", fields.track.album) == 0);
     track_fields_from_tags("Miles Davis/Kind of Blue/So What.dff", &tags, &fields);
     CHECK(strcmp("Miles Davis", fields.track.artist) == 0);
+    const struct {
+        const char *path;
+        const char *artist;
+        const char *album;
+    } disc_cases[] = {
+        {"Artist/Album/CD1/01.dsf", "Artist", "Album"},
+        {"Artist/Album/Disc 2/01.dsf", "Artist", "Album"},
+        {"Artist/Album/Disk_03/01.dff", "Artist", "Album"},
+        {"Artist/Album/DSD128/CD 1/01.dsf", "Artist", "Album"},
+        {"DSD64/Album/01.dsf", "Unknown Artist", "Album"},
+        {"SACD/Album/01.dsf", "Unknown Artist", "Album"},
+        {"DSF/Album/01.dsf", "Unknown Artist", "Album"},
+        {"DFF/Album/01.dff", "Unknown Artist", "Album"},
+        {"DSD256/Album/01.dsf", "Unknown Artist", "Album"},
+        {"DSD512/Album/01.dsf", "Unknown Artist", "Album"},
+        {"CD1/01.dsf", "Unknown Artist", "Unknown Album"},
+    };
+    for (size_t i = 0; i < sizeof disc_cases / sizeof disc_cases[0]; i++) {
+        track_fields_from_tags(disc_cases[i].path, &tags, &fields);
+        CHECK(strcmp(disc_cases[i].artist, fields.track.artist) == 0);
+        CHECK(strcmp(disc_cases[i].artist, fields.track.album_artist) == 0);
+        CHECK(strcmp(disc_cases[i].album, fields.track.album) == 0);
+    }
     const char *paths[] = {"Music/Debut/x.dsf", "DSD/Debut/x.dff", "Debut/x.dsf", "\"/Debut/x.dsf",
                            "x.dsf"};
     for (int i = 0; i < 5; i++) {

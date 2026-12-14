@@ -217,6 +217,7 @@ bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32
         uint32_t found = 0;
         if (searched_slot_2(device, layout->slot_sectors, &found, read.scratch)) {
             layout->slot_2 = found;
+            layout->slot_sectors = found - layout->slot_1;
         }
     }
     if (!find_volume(device, layout->firmware_end, total_sectors, &layout->volume_start,

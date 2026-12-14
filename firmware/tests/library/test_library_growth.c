@@ -91,7 +91,9 @@ static bool read_song(void *context, uint32_t offset, void *bytes, uint32_t size
 
 static bool open_song(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
-    (void)path;
+    if (strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin") == 0) {
+        return false;
+    }
     ScanCard *scan = context;
     scan->opened++;
     *source = (ByteSource){read_song, NULL};

@@ -70,7 +70,7 @@ static bool read_snapshot(const ListeningStore *store, const ListeningTrack *tra
     return true;
 }
 
-void listening_search_add(ListeningSearch *search, const ListeningTrack *track)
+static void add_track(ListeningSearch *search, const ListeningTrack *track, bool need_album)
 {
     ListeningMatch *match = slot(search, track->key);
     if (match->used && (match->queued || match->index != LIBRARY_NONE)) {
@@ -82,7 +82,7 @@ void listening_search_add(ListeningSearch *search, const ListeningTrack *track)
     if (!library_read_track(search->store->library, track->index, &record) ||
         !listening_key(search->store->library, &record, &key) || key != track->key) {
         match->index = LIBRARY_NONE;
-        if (read_snapshot(search->store, track, NULL)) {
+        if (!need_album && read_snapshot(search->store, track, NULL)) {
             return;
         }
         match->queued = true;
@@ -91,6 +91,16 @@ void listening_search_add(ListeningSearch *search, const ListeningTrack *track)
             search->home = track->index / BATCH;
         }
     }
+}
+
+void listening_search_add(ListeningSearch *search, const ListeningTrack *track)
+{
+    add_track(search, track, false);
+}
+
+void listening_search_add_album(ListeningSearch *search, const ListeningTrack *track)
+{
+    add_track(search, track, true);
 }
 
 static void match_keys(ListeningSearch *search, uint32_t first, uint32_t count)

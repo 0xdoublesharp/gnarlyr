@@ -300,8 +300,11 @@ HalRtcRead hal_system_rtc_set(uint32_t utc_s)
 
 bool hal_clock_set_wall(HalWallTime time)
 {
-    (void)time;
-    return false;
+    if (!app_store_clock_offset(time.offset_minutes, false)) {
+        return false;
+    }
+    board_wall_time_set(time);
+    return true;
 }
 
 CORE_SEAM bool hal_clock_restore_wall(int16_t offset_minutes)

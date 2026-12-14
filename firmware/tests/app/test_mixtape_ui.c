@@ -647,8 +647,15 @@ static void the_cassette_fits_below_short_lists_in_both_orientations(void)
 {
     reset();
     default_theme_set_orientation(&screen_theme, ORIENTATION_PORTRAIT);
+    screen_theme.colors.backdrop_top = COLOR_RGB(60, 80, 120);
+    screen_theme.colors.backdrop_bottom = COLOR_RGB(40, 60, 100);
     open_ui();
     CHECK(cassette_drawn());
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, screen_theme.metrics.screen_width,
+                                               screen_theme.metrics.screen_height});
+    CHECK(canvas_pixel_at(&canvas, screen_theme.metrics.screen_width / 2,
+                          screen_theme.metrics.screen_height - 1) !=
+          screen_theme.colors.background);
     choose(1);
     choose(0);
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);

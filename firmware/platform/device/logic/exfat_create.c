@@ -325,8 +325,9 @@ static FatReserveResult grow_directory(FatVolume *volume, FatParentDir *parent, 
         return FAT_RESERVE_FAILED;
     }
     uint32_t last = 0;
-    if (!parent->file.contiguous &&
-        !fat_last_linked_cluster(volume, parent->file.first_cluster, existing_clusters, &last)) {
+    if (parent->file.contiguous ? existing_entries * ENTRY_SIZE != parent->file.size
+                                : !fat_last_linked_cluster(volume, parent->file.first_cluster,
+                                                           existing_clusters, &last)) {
         return FAT_RESERVE_FAILED;
     }
     uint32_t added = 0;

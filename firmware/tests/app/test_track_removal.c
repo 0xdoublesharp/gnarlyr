@@ -749,7 +749,8 @@ static void track_actions_and_the_delete_question_fit_all_six_layouts(void)
         CHECK(drawn("Delete file?"));
         CHECK(drawn("Cancel"));
         CHECK_EQUAL(CONFIRM_CANCEL, question.confirm.list.selected);
-        CHECK(drawn(footer_hints_key_name(FOOTER_KEY_BACK)));
+        CHECK(drawn(BOARD_INPUT_HAS_WHEEL ? i18n_text(STR_SIDE_KEY)
+                                          : footer_hints_key_name(FOOTER_KEY_BACK)));
         CHECK(drawn_within(i18n_text(STR_DELETE_FILE_NOTE)));
         CHECK(drawn("Song"));
         CHECK(drawn_within("Help!.flac"));

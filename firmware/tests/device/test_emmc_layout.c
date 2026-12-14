@@ -390,8 +390,9 @@ static void the_search_keeps_the_slot_length_and_the_write_fence(void)
     write_firmware_header(&disk, 0x2000 + 0x10800, 0x01FCC000, true);
     EmmcLayout layout;
     CHECK(read_searching(&disk, &layout));
-    CHECK_EQUAL(0x13000, layout.slot_sectors);
+    CHECK_EQUAL(0x10800, layout.slot_sectors);
     CHECK(emmc_layout_allows_write(&layout, layout.slot_2, 16));
+    CHECK(!emmc_layout_allows_write(&layout, layout.slot_2 - 1, 2));
     CHECK(!emmc_layout_allows_write(&layout, layout.firmware_end - 1, 2));
     CHECK(layout.slot_2 + layout.slot_sectors <= layout.firmware_end);
 }

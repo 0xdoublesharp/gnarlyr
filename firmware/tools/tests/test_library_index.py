@@ -34,15 +34,28 @@ def write_silent_flac(path, seconds):
 
 class SortKeyTest(unittest.TestCase):
     def test_untagged_dsd_uses_the_artist_folder_only_with_an_album_below_it(self):
-        for path, expected in (("Music/Björk/Debut/01.DSF", "Björk"),
-                               ("Miles Davis/Kind of Blue/01.dff", "Miles Davis"),
-                               ("Music/Album/x.dsf", "Unknown Artist"),
-                               ('"/Album/x.dff', "Unknown Artist"),
-                               ("DSD/Album/x.dff", "Unknown Artist"),
-                               ("Album/x.dsf", "Unknown Artist"),
-                               ("Other/Album/x.flac", "Unknown Artist")):
+        for path, expected_artist, expected_album in (
+                ("Music/Björk/Debut/01.DSF", "Björk", "Debut"),
+                ("Miles Davis/Kind of Blue/01.dff", "Miles Davis", "Kind of Blue"),
+                ("Artist/Album/CD1/01.dsf", "Artist", "Album"),
+                ("Artist/Album/Disc 2/01.dsf", "Artist", "Album"),
+                ("Artist/Album/Disk_03/01.dff", "Artist", "Album"),
+                ("Artist/Album/DSD128/CD 1/01.dsf", "Artist", "Album"),
+                ("DSD64/Album/01.dsf", "Unknown Artist", "Album"),
+                ("SACD/Album/01.dsf", "Unknown Artist", "Album"),
+                ("DSF/Album/01.dsf", "Unknown Artist", "Album"),
+                ("DFF/Album/01.dff", "Unknown Artist", "Album"),
+                ("DSD256/Album/01.dsf", "Unknown Artist", "Album"),
+                ("DSD512/Album/01.dsf", "Unknown Artist", "Album"),
+                ("CD1/01.dsf", "Unknown Artist", "Unknown Album"),
+                ("Music/Album/x.dsf", "Unknown Artist", "Album"),
+                ('"/Album/x.dff', "Unknown Artist", "Album"),
+                ("DSD/Album/x.dff", "Unknown Artist", "Album"),
+                ("Album/x.dsf", "Unknown Artist", "Album"),
+                ("Other/Album/x.flac", "Unknown Artist", "Album")):
             track = library_index.track_from_tags(path, {}, 1)
-            self.assertEqual((track.artist, track.album_artist), (expected, expected))
+            self.assertEqual((track.artist, track.album_artist, track.album),
+                             (expected_artist, expected_artist, expected_album), path)
         tagged = library_index.track_from_tags("Guess/Album/x.dsf", {"albumartist": ["Credit"]}, 1)
         self.assertEqual(tagged.artist, "Credit")
 
@@ -862,3 +875,19 @@ class CombinedLibraryTest(unittest.TestCase):
         model = library_index.build_library(tracks, playlists)
         root = model.folders[0]
         self.assertEqual(model.folders[root.subfolders[0]].name, library_index.INTERNAL_MARKER)
+
+    def test_unreadable_pinyin_table_is_ignored(self):
+        table = self.card / library_index.IDENTITY.data_directory / "pinyin.bin"
+        table.parent.mkdir(parents=True, exist_ok=True)
+        table.write_bytes(library_index.PINYIN_MAGIC + bytes(library_index.PINYIN_FILE_SIZE - 4))
+        original_open = Path.open
+
+        def fail_pinyin(path, *args, **kwargs):
+            if path == table:
+                raise PermissionError("unreadable")
+            return original_open(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", fail_pinyin):
+            self.assertIsNone(library_index.pinyin_table(self.card))
+        with mock.patch.object(Path, "lstat", side_effect=OSError("io error")):
+            self.assertIsNone(library_index.pinyin_table(self.card))

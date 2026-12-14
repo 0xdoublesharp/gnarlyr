@@ -1167,6 +1167,138 @@ static void exfat_entries_left_after_the_end_marker_do_not_hide_new_files(void)
     sparse_card_free(&card->sparse);
 }
 
+typedef struct DirReadFault {
+    BlockDevice media;
+    uint32_t bad_lba;
+    bool hit;
+    uint32_t writes;
+} DirReadFault;
+
+static bool dir_fault_read(void *context, uint32_t lba, uint32_t count, void *bytes)
+{
+    DirReadFault *io = context;
+    if (io->bad_lba >= lba && io->bad_lba < lba + count) {
+        io->hit = true;
+        return false;
+    }
+    return io->media.read(io->media.context, lba, count, bytes);
+}
+
+static bool dir_fault_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    DirReadFault *io = context;
+    io->writes++;
+    return io->media.write(io->media.context, lba, count, bytes);
+}
+
+static void make_exfat_subdir_contiguous(Card *card, uint32_t old_first, uint32_t new_first,
+                                         uint32_t size)
+{
+    FatFile root = {.first_cluster = card->volume.root_cluster,
+                    .size = UINT32_MAX,
+                    .directory = true,
+                    .contiguous = false};
+    uint8_t raw[19 * 32];
+    for (uint32_t index = 0; index < 4096; index++) {
+        uint32_t offset = index * 32;
+        uint32_t lba = 0;
+        CHECK(fat_file_sector(&card->volume, &root, offset / SECTOR_SIZE, &lba));
+        uint8_t *entry = sector_at(card, lba) + offset % SECTOR_SIZE;
+        CHECK(entry[0] != 0x00);
+        if (entry[0] != 0x85) {
+            continue;
+        }
+        uint32_t count = 1u + entry[1];
+        uint32_t stream_offset = (index + 1) * 32;
+        uint32_t stream_lba = 0;
+        CHECK(fat_file_sector(&card->volume, &root, stream_offset / SECTOR_SIZE, &stream_lba));
+        uint8_t *stream = sector_at(card, stream_lba) + stream_offset % SECTOR_SIZE;
+        if (stream[0] != 0xC0 || read_le32(stream + 20) != old_first) {
+            continue;
+        }
+        stream[1] = 0x03;
+        put_le32(stream + 8, size);
+        put_le32(stream + 20, new_first);
+        put_le32(stream + 24, size);
+        for (uint32_t slot = 0; slot < count; slot++) {
+            uint32_t slot_offset = (index + slot) * 32;
+            uint32_t slot_lba = 0;
+            CHECK(fat_file_sector(&card->volume, &root, slot_offset / SECTOR_SIZE, &slot_lba));
+            memcpy(raw + slot * 32, sector_at(card, slot_lba) + slot_offset % SECTOR_SIZE, 32);
+        }
+        put_le16(entry + 2, exfat_compute_checksum(raw, count));
+        return;
+    }
+    CHECK(false);
+}
+
+static void exfat_contiguous_directory_read_error_fails_without_orphaning_entries(void)
+{
+    Card *card = mounted("exfat_mbr");
+    uint32_t cluster_bytes = cluster_bytes_of(card);
+    uint32_t cluster_sectors = 1u << card->volume.cluster_shift;
+    for (uint32_t index = 0; index < 85; index++) {
+        char path[64];
+        snprintf(path, sizeof path, "/contig/f%02u.bin", index);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, path, SECTOR_SIZE));
+    }
+    write_pattern_file(card, "/contig/f00.bin", 31);
+    write_pattern_file(card, "/contig/f42.bin", 43);
+    write_pattern_file(card, "/contig/f84.bin", 59);
+
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/contig", &cursor));
+    CHECK_EQUAL(2u * cluster_bytes, cursor.directory.size);
+    uint32_t old_first = cursor.directory.first_cluster;
+
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/pair.bin", 2u * cluster_bytes));
+    FatFile pair;
+    CHECK(fat_open(&card->volume, "/pair.bin", &pair));
+    CHECK(pair.contiguous);
+    uint32_t dest_lba = card->volume.data_start + (pair.first_cluster - 2) * cluster_sectors;
+    for (uint32_t sector = 0; sector < 2u * cluster_sectors; sector++) {
+        uint32_t src_lba = 0;
+        CHECK(fat_file_sector(&card->volume, &cursor.directory, sector, &src_lba));
+        memcpy(sector_at(card, dest_lba + sector), sector_at(card, src_lba), SECTOR_SIZE);
+    }
+    make_exfat_subdir_contiguous(card, old_first, pair.first_cluster, 2u * cluster_bytes);
+    remount(card);
+
+    CHECK(fat_open_directory(&card->volume, "/contig", &cursor));
+    CHECK(cursor.directory.contiguous);
+    CHECK_EQUAL(2u * cluster_bytes, cursor.directory.size);
+
+    uint32_t second_cluster_lba = 0;
+    CHECK(fat_file_sector(&card->volume, &cursor.directory, cluster_sectors, &second_cluster_lba));
+    DirReadFault io = {.media = card->volume.device, .bad_lba = second_cluster_lba};
+    card->volume.device = (BlockDevice){dir_fault_read, &io, dir_fault_write};
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve(&card->volume, "/contig/overflow.bin", SECTOR_SIZE));
+    CHECK(io.hit);
+    CHECK_EQUAL(0u, io.writes);
+
+    remount(card);
+    CHECK(fat_open_directory(&card->volume, "/contig", &cursor));
+    CHECK(cursor.directory.contiguous);
+    CHECK_EQUAL(2u * cluster_bytes, cursor.directory.size);
+    CHECK(!listed(card, "/contig", "overflow.bin"));
+    for (uint32_t index = 0; index < 85; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "f%02u.bin", index);
+        CHECK(listed(card, "/contig", name));
+    }
+    check_pattern_file(card, "/contig/f00.bin", 31, SECTOR_SIZE);
+    check_pattern_file(card, "/contig/f42.bin", 43, SECTOR_SIZE);
+    check_pattern_file(card, "/contig/f84.bin", 59, SECTOR_SIZE);
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&card->volume, "/contig/overflow.bin", SECTOR_SIZE));
+    remount(card);
+    CHECK(listed(card, "/contig", "overflow.bin"));
+    CHECK(listed(card, "/contig", "f84.bin"));
+    check_pattern_file(card, "/contig/f84.bin", 59, SECTOR_SIZE);
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1197,6 +1329,7 @@ int main(void)
         TEST_CASE(growth_failures_preserve_the_old_index_and_music),
         TEST_CASE(exfat_growth_refuses_a_split_directory_entry_before_allocating),
         TEST_CASE(exfat_entries_left_after_the_end_marker_do_not_hide_new_files),
+        TEST_CASE(exfat_contiguous_directory_read_error_fails_without_orphaning_entries),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

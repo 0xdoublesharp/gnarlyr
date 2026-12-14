@@ -63,6 +63,10 @@ TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
 PATH_NUMBER = re.compile(r"[0-9]+")
 LEADING_NUMBER = re.compile(r"\s*(\d+)")
 LEADING_YEAR = re.compile(r"\s*(\d{4})")
+DISC_FOLDER = re.compile(r"(?:cd|disc|disk)[ _.-]*[0-9]+", re.IGNORECASE | re.ASCII)
+DSD_SKIPPED_FOLDERS = frozenset(
+    {"music", "dsd", "audio", "dsd64", "dsd128", "dsd256", "dsd512", "sacd", "dsf", "dff"}
+)
 
 
 @dataclass
@@ -202,12 +206,24 @@ def first_tag(tags, key):
     return ""
 
 
-def dsd_folder_artist(path):
-    artist = path.parent.parent.name
-    if (path.suffix.lower() not in (".dsf", ".dff") or artist.startswith(('"', '.')) or
-            artist.lower() in ("music", "dsd", "audio") or len(artist.encode("utf-8")) >= 256):
-        return ""
-    return artist
+def is_dsd_ignored_folder(name):
+    return bool(name and name.isascii() and (
+        name.lower() in DSD_SKIPPED_FOLDERS or DISC_FOLDER.fullmatch(name)
+    ))
+
+
+def dsd_folder_credits(path):
+    if path.suffix.lower() not in (".dsf", ".dff"):
+        return "", ""
+    parent = path.parent
+    while parent.name and is_dsd_ignored_folder(parent.name):
+        parent = parent.parent
+    album = "" if parent.name in ("", INTERNAL_MARKER) else parent.name
+    artist = parent.parent.name if album else ""
+    if (not artist or artist.startswith((INTERNAL_MARKER, ".")) or
+            is_dsd_ignored_folder(artist) or len(artist.encode("utf-8")) >= 256):
+        artist = ""
+    return album, artist
 
 
 def track_from_tags(relative_path, tags, duration_seconds):
@@ -215,14 +231,18 @@ def track_from_tags(relative_path, tags, duration_seconds):
     file_disc, file_number = numbers_from_filename(path.stem)
     artist = first_tag(tags, "artist")
     album_artist = first_tag(tags, "albumartist")
+    dsd_album, dsd_artist = dsd_folder_credits(path)
     if not artist and not album_artist:
-        artist = dsd_folder_artist(path)
+        artist = dsd_artist
+    default_album = dsd_album if path.suffix.lower() in (".dsf", ".dff") else (
+        "" if path.parent.name == INTERNAL_MARKER else path.parent.name
+    )
     return TrackInfo(
         path=relative_path,
         title=first_tag(tags, "title") or title_from_filename(path.stem),
         artist=artist or album_artist or UNKNOWN_ARTIST,
         album_artist=album_artist or artist or UNKNOWN_ARTIST,
-        album=first_tag(tags, "album") or path.parent.name or UNKNOWN_ALBUM,
+        album=first_tag(tags, "album") or default_album or UNKNOWN_ALBUM,
         genre=first_tag(tags, "genre") or UNKNOWN_GENRE,
         year=parse_year(first_tag(tags, "date")),
         disc=min(parse_number(first_tag(tags, "discnumber")) or file_disc or 1, MAX_U8),
@@ -652,7 +672,7 @@ def pinyin_table(root):
             return None
         with path.open("rb") as source:
             data = source.read(PINYIN_FILE_SIZE + 1)
-    except FileNotFoundError:
+    except OSError:
         return None
     return data if len(data) == PINYIN_FILE_SIZE and data.startswith(PINYIN_MAGIC) else None
 

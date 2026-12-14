@@ -207,11 +207,11 @@ static void side_button_actions_leave_the_wheel_changing_volume(void)
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
     CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
-    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
     wait_ms(40);
     fake_hal_queue_wheel(1, 150, now_ms);
     wait_ms(40);
-    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
     wait_ms(40);
     CHECK(strcmp(app_screen_title(), "Quick Settings") == 0);
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);

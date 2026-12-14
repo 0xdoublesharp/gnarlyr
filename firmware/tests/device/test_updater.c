@@ -37,6 +37,8 @@ typedef struct FakeStorage {
     WriteRecord log[LOG_CAPACITY];
     int writes;
     uint32_t fail_lba;
+    uint32_t fail_read_lba;
+    bool fail_read_once;
     uint32_t corrupt_lba;
 } FakeStorage;
 
@@ -110,7 +112,11 @@ static uint8_t *broken_image(uint32_t offset, uint32_t value)
 static bool storage_read(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
     (void)context;
-    if (lba + count > STORAGE_SECTORS) {
+    if (lba + count > STORAGE_SECTORS ||
+        (storage.fail_read_lba >= lba && storage.fail_read_lba < lba + count)) {
+        if (storage.fail_read_once) {
+            storage.fail_read_lba = UINT32_MAX;
+        }
         return false;
     }
     memcpy(buffer, storage.sectors + (size_t)lba * 512, (size_t)count * 512);
@@ -177,6 +183,7 @@ static void reset(uint8_t *image, uint32_t size)
     memset(&storage, 0, sizeof storage);
     storage.sectors = calloc(STORAGE_SECTORS, 512);
     storage.fail_lba = UINT32_MAX;
+    storage.fail_read_lba = UINT32_MAX;
     storage.corrupt_lba = UINT32_MAX;
     file = (FakeFile){image, size};
     progress_reports = 0;
@@ -394,6 +401,41 @@ static void with_slot_1_invalid_a_failed_slot_1_write_leaves_slot_2_untouched(vo
     free(kept);
 }
 
+static void with_slot_1_invalid_and_slot_2_unreadable_slot_1_is_written_first(void)
+{
+    uint32_t read_faults[] = {SLOT_2, SLOT_2 + FW_SIZE / 512};
+    for (size_t index = 0; index < TEST_CASE_COUNT(read_faults); index++) {
+        uint8_t *image = valid_image((uint8_t)(13 + index));
+        uint8_t *kept = valid_image((uint8_t)(15 + index));
+        reset(image, IMAGE_SIZE);
+        memcpy(storage.sectors + (size_t)SLOT_2 * 512, kept, FW_END);
+        storage.fail_read_lba = read_faults[index];
+        storage.fail_lba = SLOT_1 + 2 * CHUNK_SECTORS;
+        UpdateStorage storage_target = target();
+        UpdateFile update = source();
+        CHECK(!updater_install(&update, &storage_target, progress(), install_buffer));
+        CHECK(first_write_into(SLOT_1) != -1);
+        CHECK_EQUAL(-1, first_write_into(SLOT_2));
+        CHECK(slot_holds(SLOT_2, kept));
+        free(kept);
+    }
+
+    uint8_t *image = valid_image(17);
+    uint8_t *kept = valid_image(18);
+    reset(image, IMAGE_SIZE);
+    memcpy(storage.sectors + (size_t)SLOT_2 * 512, kept, FW_END);
+    storage.fail_read_lba = SLOT_2;
+    storage.fail_read_once = true;
+    UpdateStorage storage_target = target();
+    UpdateFile update = source();
+    CHECK(updater_install(&update, &storage_target, progress(), install_buffer));
+    CHECK(slot_holds(SLOT_1, image));
+    CHECK(slot_holds(SLOT_2, image));
+    CHECK(last_write_into(SLOT_1) < first_write_into(SLOT_2));
+    CHECK(!progress_went_backwards);
+    free(kept);
+}
+
 static void with_both_slots_valid_slot_2_is_written_first(void)
 {
     uint8_t *image = valid_image(11);
@@ -495,6 +537,7 @@ int main(void)
         TEST_CASE(a_block_that_reads_back_wrong_fails_the_install),
         TEST_CASE(with_slot_1_invalid_the_only_bootable_slot_2_is_overwritten_last),
         TEST_CASE(with_slot_1_invalid_a_failed_slot_1_write_leaves_slot_2_untouched),
+        TEST_CASE(with_slot_1_invalid_and_slot_2_unreadable_slot_1_is_written_first),
         TEST_CASE(with_both_slots_valid_slot_2_is_written_first),
         TEST_CASE(an_update_file_is_removed_unless_its_install_failed),
         TEST_CASE(without_scratch_memory_nothing_is_checked_or_written),

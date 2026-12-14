@@ -299,8 +299,12 @@ static void every_track_action_has_an_icon_and_the_file_rows_say_what_happens(vo
     MenuItem erase = pool.song_actions.items[count - 1];
     CHECK(strcmp(i18n_text(STR_KEEP_FILE), hide.value(hide.context)) == 0);
     CHECK(strcmp(i18n_text(STR_DELETE_FILE_ASK), erase.label) == 0);
-    CHECK(erase.value != NULL);
-    CHECK(strcmp(i18n_text(STR_ERASE_FROM_STORAGE), erase.value(erase.context)) == 0);
+    if (BOARD_COMPACT_DISPLAY) {
+        CHECK(erase.value == NULL);
+    } else {
+        CHECK(erase.value != NULL);
+        CHECK(strcmp(i18n_text(STR_ERASE_FROM_STORAGE), erase.value(erase.context)) == 0);
+    }
     CHECK_EQUAL(LIST_ROW_DANGER_DIVIDED, erase.role);
     CHECK_EQUAL(LIST_ROW_PLAIN, hide.role);
 }

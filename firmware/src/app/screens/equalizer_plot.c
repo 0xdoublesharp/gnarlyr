@@ -42,6 +42,14 @@ void equalizer_plot_gain(char *text, size_t capacity, int tenth_db)
     i18n_format_text(&builder, STR_EQ_GAIN, number);
 }
 
+static int preamp_width(const Font *font)
+{
+    char caption[CAPTION_CAPACITY];
+    StringBuilder builder = string_builder_make(caption, sizeof caption);
+    i18n_format_text(&builder, STR_EQ_PREAMP, "-12.0");
+    return text_width(font, caption);
+}
+
 EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints, bool browser)
 {
     int pad = theme->metrics.padding;
@@ -68,14 +76,18 @@ EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints,
     int left = width / 3;
     int right = pad + left + 2 * pad;
     int chart_width = width - left - 2 * pad;
-    bool stacked = BOARD_DISPLAY_WIDTH * 3 <= BOARD_DISPLAY_HEIGHT * 4;
+    int chart = browser ? top + title + pad : top;
+    bool narrow = preamp_width(theme->fonts.small) > left ||
+                  text_width(theme->fonts.small, i18n_text(STR_EQ_REFERENCE)) > chart_width;
+    bool stacked_fits = bottom - 2 * small - pad / 2 - chart >= 2 * small &&
+                        (!browser || bottom - 2 * small - top - pad >= theme->metrics.row_height);
+    bool stacked = BOARD_DISPLAY_WIDTH * 3 <= BOARD_DISPLAY_HEIGHT * 4 || (narrow && stacked_fits);
     layout.preamp = (Rect){pad, bottom - (stacked ? 2 : 1) * small, stacked ? width : left, small};
     layout.list = (Rect){pad, top, left, layout.preamp.y - top - pad};
     layout.primary = (Rect){browser ? right : pad, top, browser ? chart_width : left, title};
     layout.secondary = (Rect){pad, top + title + pad / 2, left, title};
     layout.reference =
         (Rect){stacked ? pad : right, bottom - small, stacked ? width : chart_width, small};
-    int chart = browser ? top + title + pad : top;
     layout.plot = (Rect){right, chart, chart_width, layout.preamp.y - pad / 2 - chart};
     return layout;
 }
@@ -238,6 +250,9 @@ void equalizer_plot_caption(Canvas *canvas, const Theme *theme, Rect area,
         string_builder_append(&builder, i18n_text(STR_PEQ_MUTED));
     } else {
         i18n_format_text(&builder, STR_EQ_PREAMP, number);
+        if (text_width(theme->fonts.small, caption) > area.width) {
+            equalizer_plot_gain(caption, sizeof caption, response->preamp_tenth_db);
+        }
     }
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                (Label){area, caption});

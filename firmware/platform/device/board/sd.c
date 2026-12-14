@@ -256,8 +256,13 @@ static bool wait_for_transfer_state(void)
             deadline_elapsed(hal_clock_milliseconds(), started_ms, TRANSFER_READY_TIMEOUT_MS)) {
             return false;
         }
-        if (mmc_command(&SD_MMC_HOST, status, words) && mmc_in_transfer_state(words[0])) {
-            return true;
+        if (mmc_command(&SD_MMC_HOST, status, words)) {
+            if (!mmc_card_status_ok(words[0])) {
+                return false;
+            }
+            if (mmc_in_transfer_state(words[0])) {
+                return true;
+            }
         }
     }
     return false;

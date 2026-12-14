@@ -571,9 +571,11 @@ test(`${ownName} on updates both matrices, scored hardware, retailer links and t
   assert.equal(miniUsbDac.dataset.score, '3');
   assert.match(miniUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM · UAC1 fallback/);
   assert.doesNotMatch(miniUsbDac.querySelector('details').textContent, /DSD64|DoP64|hardware EQ/);
+  const miniInstall = view.query(spec('install'));
+  assert.doesNotMatch(miniInstall.querySelector('details').textContent, new RegExp(escapeRegExp(identity.mini_8gb.update_file)));
   const miniRestore = view.query(spec('restore'));
   assert.equal(miniRestore.dataset.score, '3');
-  assert.equal(miniRestore.querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#echo-mini-512');
+  assert.equal(miniRestore.querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#choose-player');
   view.choose(primarySelect, 'echo');
   assert.match(view.query(`${spec('battery')} summary`).textContent, /80% charge target/);
   assert.match(view.query(`${spec('usb-dac')} summary`).textContent, /hardware EQ/);

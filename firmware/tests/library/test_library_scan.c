@@ -401,6 +401,7 @@ typedef struct Tree {
     const char *unreadable;
     bool files_open;
     uint8_t *pinyin;
+    bool fail_pinyin;
     uint32_t file_opens;
     uint32_t file_reads;
     char file_name[TREE_PATH];
@@ -555,6 +556,9 @@ static bool tree_read_pinyin(void *context, uint32_t offset, void *buffer, uint3
 {
     CHECK_EQUAL(0, offset);
     CHECK_EQUAL(PINYIN_FILE_SIZE, length);
+    if (tree.fail_pinyin) {
+        return false;
+    }
     memcpy(buffer, context, length);
     return true;
 }
@@ -896,6 +900,33 @@ static void pinyin_order_can_be_toggled_without_retagging_tracks(void)
         free(tree.pinyin);
         tree.pinyin = NULL;
     }
+}
+
+static void a_failed_pinyin_read_falls_back_without_aborting_the_scan(void)
+{
+    start_tree();
+    tree_add("/Music/李.mp3");
+    tree_add("/Music/Lion.mp3");
+    tree.pinyin = calloc(PINYIN_FILE_SIZE, 1);
+    CHECK(tree.pinyin != NULL);
+    memcpy(tree.pinyin, "PY01", 4);
+    tree.fail_pinyin = true;
+    static Output output;
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    Library library;
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&library, (ByteSource){output_read, &output}, output.length));
+    uint16_t id;
+    LibraryTrack first;
+    char name[32];
+    CHECK(library_read_index(&library, LIBRARY_TITLE_ORDER, 0, &id));
+    CHECK(library_read_track(&library, id, &first));
+    CHECK(library_read_string(&library, first.title, name, sizeof name));
+    CHECK(strcmp(name, "Lion") == 0);
+    free(tree.pinyin);
+    tree.pinyin = NULL;
 }
 
 static const char HIDDEN_SONG[] = "Artist A/Album One/02 - Second.ogg";
@@ -1556,6 +1587,7 @@ int main(int argc, char **argv)
     static const TestCase cases[] = {
         TEST_CASE(scanning_the_tag_fixtures_matches_the_pc_indexer),
         TEST_CASE(pinyin_order_can_be_toggled_without_retagging_tracks),
+        TEST_CASE(a_failed_pinyin_read_falls_back_without_aborting_the_scan),
         TEST_CASE(a_listing_at_an_odd_address_is_used_from_its_next_aligned_byte),
         TEST_CASE(scanning_folders_and_playlists_matches_the_pc_indexer),
         TEST_CASE(scanning_both_drives_matches_the_pc_indexer),

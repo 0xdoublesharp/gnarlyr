@@ -44,8 +44,8 @@
       },
       specs: {
         price: ['$64.90 · 8 GB', 'The price is for the 8 GB eMMC model. A 512 MB model with SD NAND is also available.'],
-        install: ['USB copy (512 MB)', 'On the 512 MB model, use MINIV898.IMG for a first install from FiiO firmware and GNRM512.IMG to update Gnarlyr. The 8 GB model uses GNRM8GB.IMG for updates.', 'install.html#echo-mini-512', 'ECHO MINI install guide'],
-        restore: ['Stock reinstall · FiiO support', 'Use FiiO’s stock firmware for your storage variant. Contact FiiO support if the player will not start.', 'recovery.html#echo-mini-512', 'ECHO MINI recovery guide', 3],
+        install: ['USB copy (512 MB)', 'On the 512 MB model, use MINIV898.IMG for a first install from FiiO firmware and GNRM512.IMG to update Gnarlyr. The 8 GB model is emulator-only and should keep stock firmware.', 'install.html#echo-mini-512', 'ECHO MINI install guide'],
+        restore: ['Stock reinstall · FiiO support', 'Use FiiO’s stock firmware for your storage variant. Contact FiiO support if the player will not start.', 'recovery.html#choose-player', 'ECHO MINI recovery guide', 3],
         battery: ['Time left · charge and play', 'Check the estimated time left and choose Charge & play to listen while the ECHO MINI charges over USB.', 'docs.html#power', 'ECHO MINI power settings'],
         'usb-dac': ['UAC2 up to 192 kHz/32-bit PCM · UAC1 fallback', 'USB DAC mode uses software EQ for stereo PCM. UAC1 supports 16- or 24-bit PCM at 44.1 or 48 kHz.', 'docs.html#usb-dac-audio', 'ECHO MINI USB audio guide', '3'],
         headphones: ['4 profiles · crossfeed · 3 gain levels · 5 DAC filters · safe start volume', 'Dual CS43131 DACs serve the single-ended and balanced headphone jacks.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],

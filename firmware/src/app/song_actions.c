@@ -35,7 +35,7 @@ static const SongAction SONG_ACTIONS[] = {
     {STR_HIDE_TRACK, browse_song_manage, ACTION_MANAGE, false, LIST_ROW_PLAIN, ICON_HIDE,
      browse_song_keep_file},
     {STR_DELETE_FILE_ASK, browse_song_manage, ACTION_MANAGE, false, LIST_ROW_DANGER_DIVIDED,
-     ICON_DELETE, browse_song_erase_from_storage},
+     ICON_DELETE, BOARD_COMPACT_DISPLAY ? NULL : browse_song_erase_from_storage},
 };
 
 static bool action_offered(const BrowsePool *pool, uint8_t needs)

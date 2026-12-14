@@ -31,12 +31,19 @@ static bool install_trial(const TrialInstall *install)
 CORE_SEAM bool trial_module_install(const TrialInstall *install, bool both)
 {
     const TrialDisk *disk = &install->disk;
-    if (both || !slot_copy_is_valid(&disk->storage, disk->storage.slot_2, install->buffer)) {
-        if (!updater_install(install->update, &disk->storage, install->progress, install->buffer)) {
+    if (!both) {
+        SlotValidity backup =
+            slot_copy_check(&disk->storage, disk->storage.slot_2, install->buffer);
+        if (backup == SLOT_UNREADABLE) {
             return false;
         }
-        fat_delete(disk->volume, UPDATE_TRIAL_PATH);
-        return true;
+        if (backup == SLOT_VALID) {
+            return install_trial(install);
+        }
     }
-    return install_trial(install);
+    if (!updater_install(install->update, &disk->storage, install->progress, install->buffer)) {
+        return false;
+    }
+    fat_delete(disk->volume, UPDATE_TRIAL_PATH);
+    return true;
 }

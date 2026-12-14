@@ -637,9 +637,10 @@ static void draw_art(const MixtapeUi *ui, Canvas *canvas)
     int width = height * CASSETTE_WIDTH / CASSETTE_HEIGHT;
     Rect tape = {content.x + (content.width - width) / 2, top + (room - height) / 2, width, height};
     int floor = tape.y + height * 3 / 4;
-    Canvas ground = canvas_clipped(
-        canvas, (Rect){content.x, floor, content.width, content.y + content.height - floor});
-    home_art_draw_backdrop(&ground, (Rect){content.x, floor - height, content.width, 2 * height},
+    int drop = content.y + content.height - floor;
+    int span = height > drop ? height : drop;
+    Canvas ground = canvas_clipped(canvas, (Rect){content.x, floor, content.width, drop});
+    home_art_draw_backdrop(&ground, (Rect){content.x, floor - span, content.width, 2 * span},
                            theme);
     cassette_art_draw(canvas, tape, theme,
                       (CassetteTape){.position_ms = 1, .duration_ms = 2, .label = ""});

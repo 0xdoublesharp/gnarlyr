@@ -985,6 +985,7 @@ static void follow_keys(void)
     apply_wheel_volume(volume);
     if (side_pending &&
         deadline_elapsed(hal_clock_milliseconds(), side_pressed_ms, HAL_WHEEL_HOLD_MS)) {
+        side_pressed_ms += HAL_WHEEL_HOLD_MS;
         side_press();
     }
 #endif
