@@ -4,6 +4,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.2
 
+- **USB charging.** The ECHO gives a charger time to supply power during startup and keeps charging through brief interruptions. If power returns while the player is shutting down, it restarts on the charging screen.
 - **Stereo playback.** Skipping between tracks at the same sample rate, seeking, or resuming after pause could swap the left and right audio channels. The player now stops audio DMA first, clears the I2S transmit buffer before starting the next stream, and realigns resumed transfers to the left channel.
 - **Recap and listening stats.** Removing a song could leave the controls unresponsive while the player searched a large library. The player now checks for all missing songs in one pass and handles button presses between batches.
 - **microSD cards.** The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported. When a card stops answering reads during playback (such as in freezing weather), the player power-cycles it once at the lower 24 MHz clock, backs off before retrying, and stops playback cleanly instead of stalling.
