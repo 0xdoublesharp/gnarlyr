@@ -23,8 +23,8 @@ static void the_enable_and_amp_pins_sit_on_their_gpios(void)
 
 static void the_echo_has_a_power_pair_on_gpio_0_14_and_2_0(void)
 {
-    PinRef pins[BOARD_POWER_PAIR_PINS];
-    CHECK_EQUAL(2, board_power_pair(pins));
+    const PinRef *pins = board_power_pair();
+    CHECK_EQUAL(2, BOARD_POWER_PAIR_PINS);
     CHECK_EQUAL(0, pins[0].port);
     CHECK_EQUAL(14, pins[0].pin);
     CHECK_EQUAL(2, pins[1].port);

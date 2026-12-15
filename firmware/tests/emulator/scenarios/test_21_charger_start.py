@@ -3,11 +3,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main
+from echo_image_harness import EchoImageHarness, USB_POWER_DOWN, main
 from echo_emulator.devices import GPIO_DATA, GPIO_DIRECTION
 
 
+GPIO2_BASE = 0x50030000
+POWER_HOLD = 1 << 6
+
+
 class EchoImageTest(EchoImageHarness):
+    def latch_power(self, machine):
+        for offset in (GPIO_DATA, GPIO_DIRECTION):
+            machine.uc.mem_write(GPIO2_BASE + offset, POWER_HOLD.to_bytes(4, "little"))
+            self.assertEqual(machine.gpio[2].regs[offset] & POWER_HOLD, POWER_HOLD)
+
     def charger(self, session=None):
         from unicorn.arm_const import UC_ARM_REG_R0
         session = session or self.session(vbus_at_start=True, usb_answer=None)
@@ -71,6 +80,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_charging(session, readings)
         self.assertEqual(machine.usb_connect_count, 1)
         self.assertFalse(machine.usb_pulled_up)
+        self.assertFalse(machine.cable_bit_dead)
+        self.assertIsNotNone(self.index_of(machine.register_log, USB_POWER_DOWN[-5:]))
         machine.vbus = False
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
                          "firmware reached hal_power_off")
@@ -102,9 +113,16 @@ class EchoImageTest(EchoImageHarness):
         start = machine.symbols["device_bss_end"]
         size = machine.symbols["device_noinit_end"] - start
         restarted.machine.uc.mem_write(start, machine.read_memory(start, size))
-        for offset in (GPIO_DATA, GPIO_DIRECTION):
-            restarted.machine.gpio[2].regs[offset] = machine.gpio[2].regs[offset]
+        self.latch_power(restarted.machine)
         self.assert_charging(restarted, readings)
+
+    def test_charger_does_not_override_a_start_with_power_already_latched(self):
+        session, readings = self.charger()
+        machine = session.machine
+        self.latch_power(machine)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertFalse(readings)
+        self.assert_healthy(session)
 
     def test_charger_does_not_override_an_intentional_power_start(self):
         session, readings = self.charger()

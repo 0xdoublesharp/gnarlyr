@@ -184,7 +184,8 @@ static const char STEP_NAMES[] = "none\0"
                                  "core1_stop\0"
                                  "card_write\0"
                                  "watchdog_test\0"
-                                 "loader";
+                                 "loader\0"
+                                 "charge";
 static const char *const PART_NAMES[DEBUG_FRAME_PARTS] = {"part.covers_us", "part.reflections_us",
                                                           "part.text_us",   "part.backdrop_us",
                                                           "part.hash_us",   "part.audio_us"};

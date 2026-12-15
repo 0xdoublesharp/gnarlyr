@@ -13,7 +13,7 @@ void hal_system_keep_usb_on(bool kept_on)
     if (usb_session_shared()->reconnect.in_session || board_usb_listening()) {
         return;
     }
-    bool powered = board_debug_usb_is_powered();
+    bool powered = board_usb_core_powered();
     if (kept_on && !powered) {
         usb_power_up();
         set_bits(DCTL, DCTL_SOFT_DISCONNECT);

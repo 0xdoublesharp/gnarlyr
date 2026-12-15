@@ -280,6 +280,18 @@ static ChargeState cable_out_at(ChargeTracker *tracker, uint32_t now_ms)
         tracker, (ChargeReading){.status_high = true, .millivolts = 3500, .now_ms = now_ms});
 }
 
+static void the_first_cable_sample_protects_the_first_gauge_read_across_wrap(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_tracker_cable(&tracker, true, UINT32_MAX - 999u);
+    CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 0));
+    charge_tracker_cable(&tracker, true, 100);
+    CHECK_EQUAL(UINT32_MAX - 999u, tracker.usb_since_ms);
+    CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 100 + CHARGE_CABLE_HOLD_MS - 1));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&tracker, 100 + CHARGE_CABLE_HOLD_MS));
+}
+
 static void a_cable_dropout_shorter_than_the_hold_keeps_charging(void)
 {
     ChargeTracker tracker;
@@ -788,6 +800,7 @@ int main(void)
         TEST_CASE(a_brief_high_reading_is_not_full),
         TEST_CASE(a_high_status_pin_on_a_low_battery_is_not_full),
         TEST_CASE(full_stays_full_until_the_cable_comes_out),
+        TEST_CASE(the_first_cable_sample_protects_the_first_gauge_read_across_wrap),
         TEST_CASE(a_cable_dropout_shorter_than_the_hold_keeps_charging),
         TEST_CASE(a_cable_out_for_the_whole_hold_is_on_battery),
         TEST_CASE(a_full_charge_stays_full_through_a_cable_dropout),

@@ -68,7 +68,6 @@ __attribute__((noinline)) CORE_COLD static void usb_resets(bool assert)
 CORE_SEAM CORE_COLD void usb_power_up(void)
 {
     core_powered = true;
-    board_debug_usb_powered(true);
     usb_gates(true);
     usb_resets(false);
     board_delay_us(PHY_SETTLE_US);
@@ -84,11 +83,12 @@ CORE_SEAM CORE_COLD void usb_power_down(void)
     if (board_debug_usb_kept_on()) {
         return;
     }
-    write_grf(8);
+    if (!usb_vbus_present()) {
+        write_grf(8);
+    }
     usb_resets(true);
     usb_gates(false);
     core_powered = false;
-    board_debug_usb_powered(false);
 }
 
 HalUsbCore hal_system_usb_core(void)
