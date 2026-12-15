@@ -17,8 +17,9 @@ const columns = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
 const players = [...columns.matchAll(/data-player="([a-z0-9]+)">([^<]+)</g)].map(([, id, name]) => ({ id, name: decode(name) }));
 const playerName = new Map(players.map(({ id, name }) => [id, name]));
 const primarySelect = `comparison-${own}-player`;
-const spec = (key) => `[data-${own}-spec="${key}"]`;
-const dsdFormat = `[data-${own}-format="dsd"]`;
+const [echo, mini, neo] = ['echo', 'echo-mini', 'fosi-neo'].map(id => own + '-' + id);
+const spec = (key, id) => `[data-player="${id}"][data-${own}-spec="${key}"]`;
+const dsdFormat = id => `[data-player="${id}"][data-${own}-format="dsd"]`;
 const playerChangeEvent = `${own}:playerchange`;
 const shopTag = `tag=${own}-20`;
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -77,6 +78,19 @@ class FakeElement {
         this.childNodes.push({ textContent: String(node) });
       }
     }
+  }
+
+  cloneNode(deep) {
+    const children = deep ? this.childNodes.map(child => child.cloneNode?.(true) ?? child.textContent) : [];
+    const copy = new FakeElement(this.localName, Object.fromEntries(this.attributes), children);
+    copy.dataset = { ...this.dataset };
+    return copy;
+  }
+
+  after(...nodes) {
+    const siblings = this.parentElement.childNodes;
+    for (const node of nodes) node.parentElement = this.parentElement;
+    siblings.splice(siblings.indexOf(this) + 1, 0, ...nodes);
   }
 
   replaceChildren(...nodes) {
@@ -210,8 +224,8 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
   if (restoredWeight) priority.value = restoredWeight;
   const root = element('main', {}, [
     element('section', { id: 'feature-matrix' }, [
-      element('p', { class: 'intro' }, [element('strong', { [`data-${own}-player-name`]: '' })]),
       element('div', { class: 'comparison-controls', hidden: '' }, [
+        element('label', { class: 'comparison-differences' }, [element('input', { type: 'checkbox' })]),
         new FakeSelect(primarySelect, devices),
         element('label', { for: 'comparison-players' }, ['Compare ', new FakeSelect('comparison-players', presets)]),
         element('label', { for: 'comparison-priority' }, ['Weight by ', priority]),
@@ -230,6 +244,7 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
     ]),
     element('section', { id: 'codecs' }, [
       element('div', { class: 'comparison-controls', hidden: '' }, [
+        element('label', { class: 'comparison-differences' }, [element('input', { type: 'checkbox' })]),
         element('label', { for: 'format-players' }, ['Compare ', new FakeSelect('format-players', presets)]),
       ]),
       matrix('Codec comparison', [{}]),
@@ -359,7 +374,9 @@ test('the page markup still offers the presets, priorities and setups these link
   assert.ok(players.length > 8);
   for (const id of [own, 'stock', 'podium', 'hiby', 'tangara', 'y1rock', 'f20']) assert.ok(playerName.has(id), id);
   assert.deepEqual(optionsOf('format-players'), presets);
-  assert.equal([...html.matchAll(new RegExp(`${ownName} on <select`, 'g'))].length, 1);
+  assert.equal(optionsOf(primarySelect).length, profiles.size);
+  assert.ok(presets.some(option => option.value === own));
+  assert.doesNotMatch(html, /Stock releases checked/);
   assert.match(html, new RegExp(`data-${own}-spec="battery"`));
   assert.match(html, new RegExp(`data-${own}-spec="usb-dac"`));
   for (const value of ['firmware', 'echo', 'rockbox', 'all']) assert.ok(presets.some((option) => option.value === value), value);
@@ -427,9 +444,9 @@ test('a shared link restores the same view before the first render', () => {
   }
 
   const preset = load('?compare=rockbox');
-  assert.deepEqual(preset.visible(), [own, 'y1rock', 'f20']);
+  assert.deepEqual(preset.visible(), [echo, 'y1rock', 'f20']);
   assert.deepEqual(snapshot(preset).selects, ['rockbox', 'rockbox', 'even']);
-  assert.deepEqual(load('?compare=all').visible(), players.map(({ id }) => id));
+  assert.deepEqual(load('?compare=all').visible(), [echo, mini, neo, ...players.slice(1).map(({ id }) => id)]);
 
   const original = load('#feature-matrix');
   original.choose('comparison-players', 'rockbox');
@@ -453,15 +470,15 @@ test('unknown or invalid values fall back to each control default', () => {
   }
 
   const weight = load('?compare=echo&weight=bogus');
-  assert.deepEqual(weight.visible(), [own, 'stock', 'podium']);
+  assert.deepEqual(weight.visible(), [echo, 'stock', 'podium']);
   assert.equal(weight.value('comparison-priority'), 'even');
   const preset = load('?compare=bogus&weight=session');
   assert.deepEqual(preset.visible(), defaults.visible[0]);
   assert.equal(preset.value('comparison-priority'), 'session');
   const partial = load(`?show=${own},missing,stock`);
-  assert.deepEqual(partial.visible(), [own, 'stock']);
+  assert.deepEqual(partial.visible(), [echo, 'stock']);
   assert.equal(partial.value('comparison-players'), 'custom');
-  assert.deepEqual(load('?compare=echo&show=missing').visible(), [own, 'stock', 'podium']);
+  assert.deepEqual(load('?compare=echo&show=missing').visible(), [echo, 'stock', 'podium']);
 });
 
 test('a custom list wins over a preset and later writes use the canonical form', () => {
@@ -515,83 +532,83 @@ test('without clipboard access the link is shown and selected for copying', asyn
   }
 });
 
-test(`${ownName} on updates both matrices, scored hardware, retailer links and the shared address`, async () => {
-  const view = load('?matrix-fixture&compare=echo&weight=library');
-  const jacks = view.query(spec('jacks'));
-  const price = view.query(spec('price'));
-  const retailer = price.querySelector('a');
-  assert.equal(jacks.dataset.score, '4');
-  assert.equal(view.ranking()[0], ownName);
-  view.choose(primarySelect, 'fosi-neo');
-  assert.deepEqual(view.playerChanges, ['fosi-neo']);
-  assert.equal(view.value('format-players'), 'neo');
-  assert.match(view.query('#feature-matrix .intro').textContent, /Fosi Audio DAP Neo/);
-  assert.deepEqual(view.queryAll(`thead [data-player="${own}"] small`).map(node => node.textContent), [
-    'DAP Neo', 'DAP Neo',
-  ]);
-  assert.match(view.query(dsdFormat).textContent, /DoP64 through the 3.5 mm output/);
-  assert.equal(jacks.dataset.score, '2');
-  assert.match(jacks.querySelector('details summary').textContent, /3.5 mm single-ended only/);
-  assert.equal(jacks.querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
-  assert.deepEqual(view.visible(), [own, 'echopod', 'fosi', 'y1']);
-  assert.match(view.query(`${spec('battery')} summary`).textContent, /80% charge target.*USB-powered listening/);
-  const neoUsbDac = view.query(spec('usb-dac'));
+test('each player has independent ratings, setup instructions, audio modes and offers', async () => {
+  const view = load('?matrix-fixture&player=echo-mini&compare=' + own);
+  assert.deepEqual(view.visible(), [echo, mini, neo]);
+  assert.deepEqual(view.visible(1), view.visible());
+  assert.deepEqual(view.checked(), view.visible());
+  assert.deepEqual(view.ranking(), [ownName + ' · ECHO', ownName + ' · ECHO MINI', ownName + ' · DAP Neo']);
+  const cell = (id, key) => view.query(spec(key, id));
+  assert.deepEqual([echo, mini, neo].map(id => cell(id, 'jacks').dataset.score), ['4', '4', '2']);
+  assert.match(cell(neo, 'jacks').querySelector('summary').textContent, /3.5 mm single-ended only/);
+  assert.equal(cell(neo, 'jacks').querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
+  assert.match(cell(neo, 'battery').textContent, /80% charge target.*USB-powered listening/);
+  assert.doesNotMatch(cell(mini, 'battery').textContent, /80%|USB-powered/);
+  const neoUsbDac = cell(neo, 'usb-dac');
   assert.equal(neoUsbDac.dataset.score, '4');
   assert.match(neoUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM.*hardware EQ/);
   assert.match(neoUsbDac.querySelector('p').textContent, /single CS43198.*Center.*Vol±/);
   assert.equal(neoUsbDac.querySelector('a').getAttribute('href'), '/fosi-dap-neo/docs.html#usb-dac-audio');
-  assert.match(view.query(`${spec('restore')} summary`).textContent, /Stock DP3_V162\.IMG copy/);
-  const install = view.query(spec('install'));
-  assert.match(install.querySelector('summary').textContent, /Preview update/);
-  assert.match(install.querySelector('p').textContent, new RegExp(`${escapeRegExp(identity.fosi_neo.update_file)}.*first install from stock firmware is unverified`, 'i'));
-  const bluetooth = view.query(spec('bluetooth'));
-  assert.equal(bluetooth.dataset.score, 'unknown');
-  assert.match(bluetooth.querySelector('summary').textContent, /Hardware SBC · firmware pending/);
-  assert.match(bluetooth.querySelector('p').textContent, /pin routing/);
-  assert.equal(bluetooth.querySelector('.comparison-score').getAttribute('aria-label'), 'Support not established');
-  const scoreSummary = view.query('.comparison-score-summary');
-  assert.match(scoreSummary.textContent, /^2 of /);
-  assert.match(price.querySelector('details summary').textContent, /\$79.99 · updates only/);
-  assert.equal(retailer.getAttribute('href'), `https://www.amazon.com/dp/B0HHD6NKCF?${shopTag}`);
-  assert.equal(retailer.getAttribute('aria-label'), 'Buy on Amazon (Fosi Audio DAP Neo)');
-  assert.equal(view.location.searchParams.get('player'), 'fosi-neo');
-  assert.equal(view.location.searchParams.get('compare'), 'neo');
-  assert.equal(view.location.searchParams.get('weight'), 'library');
+  assert.match(cell(neo, 'restore').textContent, /Stock DP3_V162\.IMG copy/);
+  assert.match(cell(neo, 'install').textContent, new RegExp(escapeRegExp(identity.fosi_neo.update_file)));
+  assert.equal(cell(neo, 'bluetooth').dataset.score, '0');
+  assert.match(cell(neo, 'bluetooth').textContent, /disabled.*pin routing/);
+  assert.match(view.query('.comparison-score-summary').textContent, /^6 of 6 /);
+  assert.match(view.query(dsdFormat(neo)).textContent, /DoP64 through the 3.5 mm output/);
+  assert.match(view.query(dsdFormat(mini)).textContent, /88.2 kHz PCM/);
+  assert.match(cell(mini, 'formats').textContent, /88.2 kHz PCM/);
+  assert.doesNotMatch(cell(mini, 'formats').textContent, /DoP64/);
+  const miniUsbDac = cell(mini, 'usb-dac');
+  assert.equal(miniUsbDac.dataset.score, '4');
+  assert.match(miniUsbDac.textContent, /media keys.*bypasses software EQ/);
+  assert.doesNotMatch(miniUsbDac.textContent, /DSD64|DoP64|hardware EQ/);
+  assert.match(cell(mini, 'install').textContent, /512 MB or 8 GB/);
+  assert.equal(cell(mini, 'restore').dataset.score, '3');
+  assert.equal(cell(mini, 'restore').querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#choose-player');
+  assert.match(cell(echo, 'usb-dac').textContent, /hardware EQ/);
+  assert.equal(cell(echo, 'bluetooth').dataset.score, '2');
+  for (const id of [echo, mini, neo]) {
+    const shop = cell(id, 'price').querySelector('.comparison-price-link');
+    const profile = profiles.get(id.slice(own.length + 1));
+    assert.equal(shop.hidden, false);
+    assert.equal(shop.getAttribute('href'), profile.shop.url);
+    assert.ok(shop.getAttribute('href').includes(shopTag));
+    assert.equal(shop.dataset.shopFor, profile.shop.target);
+  }
+  const toggle = view.query('.comparison-differences input');
+  toggle.checked = true;
+  const scores = view.ranking();
+  await toggle.dispatch('change');
+  assert.deepEqual(view.ranking(), scores);
+  assert.ok(view.queryAll('.comparison-differences input').every(input => input.checked));
+  assert.equal(cell(echo, 'jacks').parentElement.hidden, false);
+  assert.equal(view.queryAll('.comparison-table')[0].querySelectorAll('tbody')[1].hidden, true);
   await view.copyLink();
-  assert.equal(view.clipboard.writes.at(-1), view.location.href);
+  assert.match(view.clipboard.writes.at(-1), /compare=gnarlyr&differences=1/);
+  const reopened = load(view.clipboard.writes.at(-1), { stored: 'fosi-neo' });
+  assert.deepEqual(snapshot(reopened), snapshot(view));
+  assert.ok(reopened.query('.comparison-differences input').checked);
+});
 
+test('custom combinations keep independent firmware columns and older links resolve the selected player', async () => {
+  const view = load('?matrix-fixture&player=echo-mini&compare=mini#codecs');
+  assert.deepEqual(view.visible(), [mini, 'mini', 'echopod', 'recho']);
+  view.choose('format-players', own);
+  view.toggle(echo);
+  view.toggle('stock', 1);
+  assert.deepEqual(view.visible(), [mini, neo, 'stock']);
+  assert.deepEqual(view.visible(1), view.checked());
+  await view.copyLink();
+  assert.deepEqual(snapshot(load(view.clipboard.writes[0], { stored: 'echo' })), snapshot(view));
+  assert.deepEqual(load('?player=fosi-neo&show=' + own + ',fosi').visible(), [neo, 'fosi']);
+  view.choose(primarySelect, 'fosi-neo');
+  assert.deepEqual(view.playerChanges, ['fosi-neo']);
+  assert.equal(view.value('format-players'), 'neo');
+  assert.deepEqual(view.visible(), [neo, 'echopod', 'fosi', 'y1']);
   view.playerChange('echo-mini');
   assert.equal(view.value(primarySelect), 'echo-mini');
   assert.equal(view.location.searchParams.get('player'), 'echo-mini');
-  assert.match(view.query(dsdFormat).textContent, /88.2 kHz PCM/);
-  assert.equal(jacks.dataset.score, '4');
-  assert.match(price.querySelector('details summary').textContent, /512 MB/);
-  assert.equal(retailer.hidden, true);
-  assert.doesNotMatch(retailer.getAttribute('href') || '', /amazon/);
-  assert.match(view.query(spec('formats')).textContent, /88.2 kHz PCM/);
-  assert.doesNotMatch(view.query(spec('formats')).textContent, /DoP64/);
   assert.equal(view.value('comparison-players'), 'mini');
-  assert.doesNotMatch(view.query(`${spec('battery')} summary`).textContent, /80%|USB-powered/);
-  const miniUsbDac = view.query(spec('usb-dac'));
-  assert.equal(miniUsbDac.dataset.score, '3');
-  assert.match(miniUsbDac.querySelector('summary').textContent, /UAC2 up to 192 kHz\/32-bit PCM · UAC1 fallback/);
-  assert.doesNotMatch(miniUsbDac.querySelector('details').textContent, /DSD64|DoP64|hardware EQ/);
-  const miniInstall = view.query(spec('install'));
-  assert.doesNotMatch(miniInstall.querySelector('details').textContent, new RegExp(escapeRegExp(identity.mini_8gb.update_file)));
-  const miniRestore = view.query(spec('restore'));
-  assert.equal(miniRestore.dataset.score, '3');
-  assert.equal(miniRestore.querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#choose-player');
-  view.choose(primarySelect, 'echo');
-  assert.match(view.query(`${spec('battery')} summary`).textContent, /80% charge target/);
-  assert.match(view.query(`${spec('usb-dac')} summary`).textContent, /hardware EQ/);
-  assert.equal(bluetooth.dataset.score, '2');
-  assert.equal(bluetooth.querySelector('summary').textContent, 'SBC output');
-  view.choose('comparison-players', 'neo');
-  assert.match(scoreSummary.textContent, /^2 of /);
-  assert.equal(jacks.dataset.score, '2');
-  assert.match(jacks.querySelector('details summary').textContent, /3.5 mm single-ended only/);
-  assert.equal(view.value(primarySelect), 'fosi-neo');
-  assert.equal(retailer.hidden, false);
 });
 
 test(`the comparison selects the ${ownName} model from player routes and shared URLs`, () => {
@@ -613,29 +630,29 @@ test('switching the primary select on a player route keeps the current address a
   assert.equal(next.searchParams.has('compare'), false);
   assert.equal(next.searchParams.get('weight'), 'audio');
   assert.equal(next.hash, '#codecs');
-  assert.deepEqual(load(next.href).visible(), [own, 'echopod', 'fosi', 'y1']);
+  assert.deepEqual(load(next.href).visible(), [neo, 'echopod', 'fosi', 'y1']);
 });
 
 test('comparison keeps relative source links on file: URLs instead of root-prefixed player routes', () => {
   const view = load('file:///tmp/site/comparison.html?matrix-fixture&player=fosi-neo');
-  assert.equal(view.query(`${spec('usb-dac')} a`).getAttribute('href'), 'docs.html#usb-dac-audio');
-  assert.equal(view.query(`${spec('restore')} a`).getAttribute('href'), 'recovery.html#fosi-neo');
+  assert.equal(view.query(`${spec('usb-dac', neo)} a`).getAttribute('href'), 'docs.html#usb-dac-audio');
+  assert.equal(view.query(`${spec('restore', neo)} a`).getAttribute('href'), 'recovery.html#fosi-neo');
 });
 
 test('model presets from either table change the device and never offer a different storage variant', () => {
   const view = load('?matrix-fixture');
-  const offer = view.query(spec('price')).querySelector('a');
+  const offer = id => view.query(spec('price', id)).querySelector('.comparison-price-link');
   view.choose('format-players', 'neo');
   assert.equal(view.value(primarySelect), 'fosi-neo');
-  assert.equal(offer.getAttribute('href'), profiles.get('fosi-neo').shop.url);
+  assert.equal(offer(neo).getAttribute('href'), profiles.get('fosi-neo').shop.url);
   view.choose('comparison-players', 'mini');
   assert.equal(view.value(primarySelect), 'echo-mini');
-  assert.equal(offer.hidden, true);
-  assert.equal(view.query(spec('formats')).dataset.score, '3');
+  assert.equal(offer(mini).dataset.shopFor, 'echo-mini-8gb');
+  assert.equal(view.query(spec('formats', mini)).dataset.score, '3');
   view.choose('format-players', 'echo');
-  assert.equal(offer.hidden, false);
-  assert.equal(offer.getAttribute('href'), profiles.get('echo').shop.url);
-  assert.match(view.query(spec('formats')).textContent, /DoP64/);
+  assert.equal(offer(echo).hidden, false);
+  assert.equal(offer(echo).getAttribute('href'), profiles.get('echo').shop.url);
+  assert.match(view.query(spec('formats', echo)).textContent, /DoP64/);
   assert.equal(load('/echo-mini/comparison.html').value(primarySelect), 'echo-mini');
 });
 
