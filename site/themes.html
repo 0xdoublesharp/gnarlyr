@@ -46,7 +46,7 @@
   <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main">
-  <div class="page-intro wrap">
+  <div class="page-intro wrap themes-intro">
     <h1 class="page-title">Themes for Gnarlyr</h1>
     <p>Find a new look for your player or build your own <code>.gtheme</code> pack.</p>
     <div class="actions">
@@ -55,6 +55,107 @@
       <a class="text-link" href="#make-a-theme">Build a pack by hand ↓</a>
     </div>
   </div>
+  <section class="doc-section wrap" id="gallery" aria-labelledby="gallery-title">
+    <h2 id="gallery-title">Theme gallery</h2>
+    <p>Filter by player to find full-screen artwork. Colors and compatible graphics can carry across players.</p>
+    <div class="theme-gallery-search" id="theme-gallery-search" hidden>
+      <div class="theme-gallery-fields">
+        <div class="language-field">
+          <label for="theme-search">Search themes</label>
+          <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+        </div>
+        <div class="language-field">
+          <label for="theme-player">Player</label>
+          <select id="theme-player" aria-controls="catalog-themes"><option value="">All players</option></select>
+        </div>
+        <div class="language-field" id="theme-category-field" hidden>
+          <label for="theme-category">Category</label>
+          <select id="theme-category" aria-controls="catalog-themes"><option value="">All categories</option></select>
+        </div>
+        <div class="language-field" id="theme-tag-field" hidden>
+          <label for="theme-tag">Tag</label>
+          <select id="theme-tag" aria-controls="catalog-themes"><option value="">All tags</option></select>
+        </div>
+        <div class="language-field">
+          <label for="theme-sort">Sort by</label>
+          <select id="theme-sort" aria-controls="catalog-themes">
+            <option value="catalog">Catalog order</option>
+            <option value="name-asc">Name · A to Z</option>
+            <option value="name-desc">Name · Z to A</option>
+            <option value="added-desc">Date added · Newest first</option>
+            <option value="added-asc">Date added · Oldest first</option>
+            <option value="creator-asc">Creator · A to Z</option>
+            <option value="creator-desc">Creator · Z to A</option>
+            <option value="colors-desc">Palette size · Most colors</option>
+            <option value="colors-asc">Palette size · Fewest colors</option>
+          </select>
+        </div>
+      </div>
+      <label class="theme-artwork-filter" id="theme-artwork-field" hidden>
+        <input type="checkbox" id="theme-full-artwork" aria-controls="catalog-themes">
+        Full theme for this player
+      </label>
+      <details class="theme-color-filter" id="theme-color-filter">
+        <summary>Palette colors<span id="theme-color-selection"></span></summary>
+        <p id="theme-color-help">Loading palette colors…</p>
+        <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Palette colors" aria-describedby="theme-color-help"></div>
+      </details>
+      <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
+    </div>
+    <p id="theme-gallery-status" role="status"></p>
+    <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
+    <div class="theme-gallery-grid" id="catalog-themes"></div>
+    <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
+    <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
+      <div class="theme-preview-header">
+        <h2 id="theme-preview-title"></h2>
+        <form method="dialog">
+          <button class="button language-secondary" type="submit" autofocus>Close</button>
+        </form>
+      </div>
+      <p class="theme-preview-meta" id="theme-preview-meta"></p>
+      <div id="theme-preview-compatibility"></div>
+      <p id="theme-preview-description" hidden></p>
+      <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
+      <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
+      <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
+      <div class="theme-preview-controls" id="theme-preview-controls">
+        <div>
+          <label for="theme-preview-screen">Screen</label>
+          <select id="theme-preview-screen">
+            <option value="home">Home</option>
+            <option value="list">Music</option>
+            <option value="now_playing" selected>Now Playing</option>
+            <option value="settings">Settings</option>
+            <option value="splash">Startup</option>
+          </select>
+        </div>
+        <div>
+          <label for="theme-preview-orientation">Orientation</label>
+          <select id="theme-preview-orientation">
+            <option value="landscape">Landscape</option>
+            <option value="portrait">Portrait</option>
+          </select>
+        </div>
+        <div id="theme-preview-playback" hidden>
+          <label for="theme-preview-mode">Playback view</label>
+          <select id="theme-preview-mode">
+            <option value="cover">Cover</option>
+            <option value="cassette">Cassette</option>
+            <option value="vu">VU meters</option>
+            <option value="spectrum">Spectrum</option>
+          </select>
+        </div>
+      </div>
+      <figure class="theme-preview-stage" id="theme-preview-stage" hidden>
+        <div class="screen-image"><canvas width="480" height="222" role="img"></canvas></div>
+        <figcaption>Theme Studio preview</figcaption>
+      </figure>
+      <p id="theme-preview-status" role="status"></p>
+      <button class="button language-secondary" id="theme-preview-retry" data-theme-action="preview-retry" type="button" hidden>Retry preview</button>
+    </dialog>
+  </section>
+
   <div class="doc-layout wrap">
     <nav class="contents" aria-label="On this page">
       <p class="eyebrow">On this page</p>
@@ -72,107 +173,6 @@
       </ol>
     </nav>
     <div>
-      <section class="doc-section" id="gallery" aria-labelledby="gallery-title">
-        <h2 id="gallery-title">Theme gallery</h2>
-        <p>Filter by player to find full-screen artwork. Colors and compatible graphics can carry across players.</p>
-        <div class="theme-gallery-search" id="theme-gallery-search" hidden>
-          <div class="theme-gallery-fields">
-            <div class="language-field">
-              <label for="theme-search">Search themes</label>
-              <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
-            </div>
-            <div class="language-field">
-              <label for="theme-player">Player</label>
-              <select id="theme-player" aria-controls="catalog-themes"><option value="">All players</option></select>
-            </div>
-            <div class="language-field" id="theme-category-field" hidden>
-              <label for="theme-category">Category</label>
-              <select id="theme-category" aria-controls="catalog-themes"><option value="">All categories</option></select>
-            </div>
-            <div class="language-field" id="theme-tag-field" hidden>
-              <label for="theme-tag">Tag</label>
-              <select id="theme-tag" aria-controls="catalog-themes"><option value="">All tags</option></select>
-            </div>
-            <div class="language-field">
-              <label for="theme-sort">Sort by</label>
-              <select id="theme-sort" aria-controls="catalog-themes">
-                <option value="catalog">Catalog order</option>
-                <option value="name-asc">Name · A to Z</option>
-                <option value="name-desc">Name · Z to A</option>
-                <option value="added-desc">Date added · Newest first</option>
-                <option value="added-asc">Date added · Oldest first</option>
-                <option value="creator-asc">Creator · A to Z</option>
-                <option value="creator-desc">Creator · Z to A</option>
-                <option value="colors-desc">Palette size · Most colors</option>
-                <option value="colors-asc">Palette size · Fewest colors</option>
-              </select>
-            </div>
-          </div>
-          <label class="theme-artwork-filter" id="theme-artwork-field" hidden>
-            <input type="checkbox" id="theme-full-artwork" aria-controls="catalog-themes">
-            Full theme for this player
-          </label>
-          <details class="theme-color-filter" id="theme-color-filter">
-            <summary>Palette colors<span id="theme-color-selection"></span></summary>
-            <p id="theme-color-help">Loading palette colors…</p>
-            <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Palette colors" aria-describedby="theme-color-help"></div>
-          </details>
-          <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
-        </div>
-        <p id="theme-gallery-status" role="status"></p>
-        <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
-        <div class="theme-gallery-grid" id="catalog-themes"></div>
-        <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
-        <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
-          <div class="theme-preview-header">
-            <h2 id="theme-preview-title"></h2>
-            <form method="dialog">
-              <button class="button language-secondary" type="submit" autofocus>Close</button>
-            </form>
-          </div>
-          <p class="theme-preview-meta" id="theme-preview-meta"></p>
-          <div id="theme-preview-compatibility"></div>
-          <p id="theme-preview-description" hidden></p>
-          <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
-          <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
-          <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
-          <div class="theme-preview-controls" id="theme-preview-controls">
-            <div>
-              <label for="theme-preview-screen">Screen</label>
-              <select id="theme-preview-screen">
-                <option value="home">Home</option>
-                <option value="list">Music</option>
-                <option value="now_playing" selected>Now Playing</option>
-                <option value="settings">Settings</option>
-                <option value="splash">Startup</option>
-              </select>
-            </div>
-            <div>
-              <label for="theme-preview-orientation">Orientation</label>
-              <select id="theme-preview-orientation">
-                <option value="landscape">Landscape</option>
-                <option value="portrait">Portrait</option>
-              </select>
-            </div>
-            <div id="theme-preview-playback" hidden>
-              <label for="theme-preview-mode">Playback view</label>
-              <select id="theme-preview-mode">
-                <option value="cover">Cover</option>
-                <option value="cassette">Cassette</option>
-                <option value="vu">VU meters</option>
-                <option value="spectrum">Spectrum</option>
-              </select>
-            </div>
-          </div>
-          <figure class="theme-preview-stage" id="theme-preview-stage" hidden>
-            <div class="screen-image"><canvas width="480" height="222" role="img"></canvas></div>
-            <figcaption>Theme Studio preview</figcaption>
-          </figure>
-          <p id="theme-preview-status" role="status"></p>
-          <button class="button language-secondary" id="theme-preview-retry" data-theme-action="preview-retry" type="button" hidden>Retry preview</button>
-        </dialog>
-      </section>
-
       <section class="doc-section" id="examples" aria-labelledby="examples-title">
         <h2 id="examples-title">Example themes</h2>
         <p>Three original CC0-1.0 themes. Pocket Scope and Desktop 98 come with <a href="companion.html#themes">Gnarlyr Companion</a>. <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">Get all three source folders ↗</a></p>
