@@ -95,7 +95,7 @@ usb_supply_follow(bool cable, const BatteryGauge *gauge, uint32_t now_ms)
     if (state->on == flags) {
         return;
     }
-    if (connected && cable && ((state->on | flags) & 1u) != 0) {
+    if (cable && ((state->on ^ flags) & 1u) != 0) {
         charge_tracker_init(&state->charge);
         charge_tracker_cable(&state->charge, true, now_ms);
     }

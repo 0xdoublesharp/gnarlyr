@@ -12,6 +12,7 @@
 #include "hal/system.h"
 #include "registers.h"
 #include "usb_registers.h"
+#include "usb_session.h"
 
 static const uint8_t PHY_OFFSETS[] = {0xB8, 0xB4, 0x98, 0xB4, 0x88, 0x84,
                                       0x8C, 0x80, 0xB4, 0xB4, 0xB8, 0x98};
@@ -83,7 +84,7 @@ CORE_SEAM CORE_COLD void usb_power_down(void)
     if (board_debug_usb_kept_on()) {
         return;
     }
-    if (!usb_vbus_present()) {
+    if (usb_session_shared()->reconnect.in_session && !usb_vbus_present()) {
         write_grf(8);
     }
     usb_resets(true);

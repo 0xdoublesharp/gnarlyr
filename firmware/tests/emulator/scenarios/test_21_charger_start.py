@@ -62,6 +62,23 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=machine.milliseconds() + 3000)
         self.assert_charging(session, readings)
 
+    def test_charger_dip_during_host_detection(self):
+        session, readings = self.charger()
+        machine = session.machine
+        machine.cable_bit_dies_with_usb = True
+        self.assert_charging(session, readings)
+        self.assertEqual(machine.run(until=lambda: machine.usb_pulled_up,
+                                     until_ms=machine.milliseconds() + 3000), "condition met")
+        machine.vbus = False
+        machine.at_ms(machine.milliseconds() + 350, lambda: setattr(machine, "vbus", True))
+        before = len(readings)
+        machine.run(until_ms=machine.milliseconds() + 4500)
+        self.assertTrue(machine.vbus)
+        self.assertFalse(machine.cable_bit_dead)
+        self.assertGreater(len(readings), before)
+        self.assert_charging(session, readings)
+        self.assertLessEqual(machine.usb_connect_count, 2)
+
     def check_timeout(self, delayed):
         session, readings = self.charger()
         machine = session.machine
