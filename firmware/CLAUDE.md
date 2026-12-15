@@ -9,6 +9,7 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 - **Overlay & module eviction**: `cmake/screen_modules.cmake` maps screens to demand-loaded modules (`playing`, `stage`, `views`, `settings`, `equalizer`, `trial`, `extension`). Never hold resident pointers into a cold module's BSS, never call code inside a module that triggers loading another module into the same slot (self-eviction), and cancel cold jobs before eviction.
 - **`CORE_SEAM` & LTO**: Core 0 uses LTO. Any symbol watched/replaced by `tools/echo_emulator` or `tests/emulator` MUST carry `CORE_SEAM` (`core/seam.h`). Functions called by overlays must be listed in `ECHO_OVERLAY_IMPORTS` (`platform/device/CMakeLists.txt`). Verified by `tools/check_lto_logic.py`.
 - **Code/RAM budgets**: Run `python3 tools/firmware.py sizes` after any device change (`tools/size_report.py` enforces every floor across all 6 ARM presets: `device`, `release`, `mini-512-release`, `mini-8gb-device`, `fosi-neo-device`, `fosi-neo-release`).
+- New features must preserve the resident code reserve. Bug fixes and patch releases may use it. Follow the [patch budget guidance](../docs/development.md#reserved-space-for-bug-fixes) before changing a floor.
 - **Non-obvious hardware/boot/overlay ADRs**: [docs/architecture.md](docs/architecture.md).
 
 ## Commands
