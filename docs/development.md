@@ -121,9 +121,15 @@ The [companion control operations](companion-usb.md) expose validated settings d
 
 The [browser builder and USB CLI/MCP workflow](language-packs.md) add and select external packs without changing device code. Managed installation validates the entire pack against the installed build from Git history, checks staged writes and refreshes the player through the existing USB debug loop.
 
+## Reserved space for bug fixes
+
+New features should leave at least 4,096 bytes of resident code space free in release builds and 512 bytes in development builds. Bug fixes and patch releases may use that reserve. Avoid moving unrelated code just to restore the original margin.
+
+If a fix needs to go below a floor, document why and report the free bytes before and after the fix for review. Adjust only the affected resident code floor on the maintenance branch and rerun `python3 tools/firmware.py sizes`. Keep the normal targets for feature development. The image format, linker limits, and runtime memory budgets still apply.
+
 ## Resource checks and hardware acceptance
 
-Before adding device behavior, choose its resident or module location and budget. Keep the release code reserve required by `firmware/CLAUDE.md`. Define caller-owned state, imported functions, cancellation and module-eviction behavior before connecting a new screen or codec.
+Before adding device behavior, choose its resident or module location and budget. Define caller-owned state, imported functions, cancellation and module-eviction behavior before connecting a new screen or codec.
 
 Build a concrete candidate and complete the relevant software checks before a device window. Batch related player checks through the debug loop, record the running build, and follow the device-access rules in [AGENTS.md](../AGENTS.md). See the [hardware playbooks](hardware-playbooks.md) for automated checks and the physical release checklist.
 
