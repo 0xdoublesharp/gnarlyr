@@ -34,6 +34,7 @@
       'Browse albums by cover, use full-height artwork in Now Playing, and mark albums as favorites. Missing covers show the album initials.',
       'docs.html#playing-styles', 'Now Playing views'],
   };
+  const priceOf = player => table.querySelector(`#player-price-row [data-player="${player}"] summary`)?.textContent;
   const devices = {
     echo: { heading: 'ECHO', slug: 'echo', preset: 'echo' },
     'echo-mini': {
@@ -47,7 +48,7 @@
         views: ['320 × 170 · cassette view · custom themes', 'Choose Cover, Cover (Full), Cassette, VU or Spectrum. The compact layout uses the MINI display and front buttons.', 'docs.html#playing-styles', 'ECHO MINI player views'],
         eq: ['10-band EQ · 10-filter PEQ · software EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The MINI processes EQ in software for local playback. USB DAC mode bypasses it.', 'docs.html#sound', 'ECHO MINI sound settings'],
         bluetooth: ['SBC output · separate volume · 6 saved devices · Play to reconnect', 'Send SBC audio to headphones or speakers. Press Play to reconnect to your last device.', 'docs.html#usb-dac-audio', 'Connections guide', 2],
-        price: ['512 MB or 8 GB · check storage', 'The Amazon listing is for the 8 GB MINI. Both sizes run the same features but need different firmware files.', 'players.html#echo-mini', 'Choose your MINI'],
+        price: [priceOf('mini') || '512 MB or 8 GB', 'The Amazon listing is for the 8 GB MINI. Choose a build to match the internal storage.', 'players.html#echo-mini', 'Choose your MINI'],
         formats: ['FLAC, MP3, WAV, AIFF, AAC-LC, ALAC, Vorbis, Opus, APE, WMA Standard, and DSF/DFF · DSD64 as PCM', 'Uncompressed DSD64 plays as 88.2 kHz PCM on the ECHO MINI.', 'docs.html#music', 'Player guide', 3],
         install: ['USB copy · choose 512 MB or 8 GB', 'Match the firmware to your MINI’s internal storage.', 'install.html#choose-player', 'Select your MINI edition'],
         restore: ['512 MB file restore · 8 GB recovery tools', 'The 512 MB model can restore FiiO firmware by USB file copy. The 8 GB model needs separate recovery tools or FiiO support.', 'recovery.html#choose-player', 'ECHO MINI recovery guide', 3],
@@ -70,7 +71,7 @@
         ...alphaSpecs,
         views: ['320 × 240 · wheel navigation · custom themes', 'Choose Cover, Cover (Full), Cassette, VU or Spectrum. Turn the wheel to browse and press Center to select.', 'docs.html#playing-styles', 'DAP Neo player views'],
         eq: ['10-band EQ · 10-filter PEQ · hardware EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The CS43198 can apply compatible curves of up to three filters. Other curves use software EQ during local playback.', 'docs.html#sound', 'DAP Neo sound settings'],
-        price: ['$79.99 · 16 GB card', 'Ships with Fosi firmware. Gnarlyr is a separate download.', 'install.html#fosi-neo', 'Check compatibility'],
+        price: [priceOf('fosi') || 'DAP Neo', 'Ships with Fosi firmware. Gnarlyr is a separate download.', 'install.html#fosi-neo', 'Check compatibility'],
         install: ['USB copy and reboot', 'Use DP3_V898.IMG on Fosi firmware and GNRNEO.IMG to update Gnarlyr.', 'install.html#fosi-neo', 'DAP Neo install guide'],
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
         battery: ['Time left · 80% charge target · USB-powered listening', 'Battery care targets 80%. Choose Charge to 100% this time for a full charge, or Run from USB power to listen without regular charging.', 'docs.html#power', 'DAP Neo power settings'],
@@ -103,6 +104,7 @@
     }
   }
 
+  const playerGuide = /(?:^|\/)((?:docs|hardware|recovery|install)\.html(?:#.*)?)$/;
   function renderSpec(cell, spec, slug) {
     const [label, description, path, source, points] = spec;
     const details = cell.querySelector('details');
@@ -124,7 +126,8 @@
     const sources = document.createElement('p');
     sources.className = 'comparison-sources';
     const link = document.createElement('a');
-    link.setAttribute('href', /^https?:$/i.test(location.protocol) ? '/' + slug + '/' + path : path);
+    const prefix = playerGuide.test(path) ? '/' + slug + '/' : '/';
+    link.setAttribute('href', /^https?:$/i.test(location.protocol) ? prefix + path : path);
     link.textContent = source;
     sources.append(link);
     details.replaceChildren(summary, copy, sources);
@@ -153,7 +156,7 @@
       // including when the visitor starts on a different player's route.
       for (const link of cell.querySelectorAll('a[href]')) {
         const path = link.getAttribute('href');
-        const guide = path.match(/(?:^|\/)((?:docs|hardware|recovery|install|themes)\.html(?:#.*)?)$/);
+        const guide = path.match(playerGuide);
         if (guide) link.setAttribute('href', '/' + slug + '/' + guide[1]);
       }
     }

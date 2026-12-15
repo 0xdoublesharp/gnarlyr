@@ -43,7 +43,7 @@ COMPARISONS = {
     "vs-echopod.html": Comparison(
         "echo-mini", "EchoPod", "echopod", "mixtapes", "Give a mix a name and a running order.",
         f"On either MINI, explore a cover-first library, two-sided mixtapes, chapter bookmarks, and EQ profiles in the {BRAND} preview.",
-        "EchoPod targets the 8 GB MINI and has Cover Flow, Up Next, and a browser theme editor. Gnarlyr also offers a separate build for the 512 MB MINI.",
+        f"EchoPod targets the 8 GB MINI and has Cover Flow, Up Next, and a browser theme editor. {BRAND} also offers a separate build for the 512 MB MINI.",
         "https://github.com/BasilSkyWalk/echopod"),
     "vs-rockbox.html": Comparison(
         "echo", "Rockbox", "y1rock,f20", "parametric-eq", "Adjust the frequency, gain, and width of a filter.",
@@ -86,7 +86,7 @@ DISCLOSURE = ('<p class="affiliate-disclosure" id="shop-disclosure">Players ship
 def setup(player, targets):
     target = targets[player["defaultTarget"]]
     if target.get("stockInstallAlpha"):
-        return "Use the first-install file on Fosi firmware or the update file on Gnarlyr.", "Try the DAP Neo alpha"
+        return f"Use the first-install file on Fosi firmware or the update file on {BRAND}.", "Try the DAP Neo alpha"
     if len(player["targets"]) > 1:
         return "Choose the 512 MB or 8 GB build to match your MINI’s internal storage.", "Choose a MINI build"
     return 'Both storage sizes support installation. Back up your music before switching.', f"Install {BRAND}"

@@ -1124,7 +1124,8 @@ test('per-asset checksums are scoped accurately and never claimed to verify a se
   assert.equal(sharedRel.primary.checksumShared, true);
   assert.equal(sharedRel.primary.stockChecksumName, 'SHA256SUMS.txt');
   assert.equal(sharedRel.primary.stockChecksumUrl, `${repoReleases}/download/v1.1.1/SHA256SUMS.txt`);
-  assert.ok(mini512Box.collectText().includes('Verify both against SHA256SUMS.txt'));
+  assert.ok(mini512Box.collectText().includes('Check your file against SHA256SUMS.txt'));
+  assert.ok(mini512Box.collectText().includes(`Update (${mini512Image})`));
 
   // Distinct per-file checksums for both stock-install and update images are tracked separately
   await window[releasesApiName].refresh({

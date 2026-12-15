@@ -775,8 +775,9 @@
         }
       }
       if (updateRec?.downloadUrl) {
+        const label = hasDistinctStockInstall ? `Update (${updateRec.assetName}) ↓` : `Download ${updateRec.assetName} ↓`;
         actions.append(
-          createEl('a', { class: 'button language-secondary', href: updateRec.downloadUrl }, `Download ${updateRec.assetName} ↓`),
+          createEl('a', { class: 'button language-secondary', href: updateRec.downloadUrl }, label),
         );
       }
       if (updateRec?.checksumUrl) {
@@ -1152,10 +1153,9 @@
           const hasSharedChecksum = Boolean(
             updateRec.checksumUrl && firstRec.checksumUrl && updateRec.checksumShared && firstRec.checksumShared,
           );
-          const prefix = `Use ${firstRec.assetName} for a first install from stock firmware, or ${updateRec.assetName} to update a player already running Gnarlyr.`;
           intro = hasSharedChecksum
-            ? `${prefix} Verify both against ${updateRec.checksumName || 'SHA256SUMS'} before copying.`
-            : describeSplitChecksums(firstRec, updateRec, prefix);
+            ? `Check your file against ${updateRec.checksumName || 'SHA256SUMS'} before copying.`
+            : describeSplitChecksums(firstRec, updateRec, '').trim();
         } else if (!updateRec && firstRec) {
           const expectedUpdate = targetConfig.primaryAsset || 'the Gnarlyr update image';
           intro = `First-install image (${firstRec.assetName}) for installing from stock firmware only. Updating a player already running Gnarlyr requires a release containing ${expectedUpdate}.`;
@@ -1175,10 +1175,11 @@
             ? `Download ${updateRec.assetName} and check it against ${updateRec.checksumName} before copying to ${targetVolume}.`
             : `Download ${updateRec.assetName} before copying to ${targetVolume}.`;
         }
-        const copy = createEl('p', {}, intro);
         const actions = createEl('div', { class: 'download-actions' });
         appendTrackActionLinks(actions, updateRec, firstRec);
-        box.append(head, copy, actions);
+        box.append(head);
+        if (intro) box.append(createEl('p', {}, intro));
+        box.append(actions);
         if (anchor.sha256) {
           box.append(createEl('p', { class: 'release-sha' }, `SHA-256: ${anchor.sha256}`));
         }

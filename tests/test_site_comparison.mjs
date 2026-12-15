@@ -261,7 +261,14 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
       element('span'), element('details', {}, [element('summary', {}, ['4 GB $71.74 · 8 GB $73.63'])]),
       element('a', { class: 'comparison-price-link', href: `https://www.amazon.com/dp/B0GK61Y1FD?${shopTag}` }),
     ]);
-    body.append(element('tr', {}, [price]));
+    body.append(element('tr', { id: 'player-price-row' }, [
+      price, element('td', { 'data-player': 'mini' }, [element('summary', {}, ['$65 · 8 GB'])]),
+    ]));
+    body.append(element('tr', {}, [
+      element('td', { 'data-player': own, [`data-${own}-spec`]: 'views' }, [
+        element('span'), element('details', {}, [element('summary', {}, ['Themes']), element('a', { href: '/themes.html' })]),
+      ]),
+    ]));
     for (const [key, label, score] of [
       ['battery', '80% charge target', undefined],
       ['formats', 'DSD64 via DoP64', '3'],
@@ -563,6 +570,9 @@ test('each player has independent ratings, setup instructions, audio modes and o
   assert.match(miniUsbDac.textContent, /media keys.*bypasses software EQ/);
   assert.doesNotMatch(miniUsbDac.textContent, /DSD64|DoP64|hardware EQ/);
   assert.match(cell(mini, 'install').textContent, /512 MB or 8 GB/);
+  assert.equal(cell(mini, 'price').querySelector('summary').textContent, '$65 · 8 GB');
+  assert.equal(cell(mini, 'price').querySelector('details').querySelector('a').getAttribute('href'), '/players.html#echo-mini');
+  assert.equal(cell(echo, 'views').querySelector('a').getAttribute('href'), '/themes.html');
   assert.equal(cell(mini, 'restore').dataset.score, '3');
   assert.equal(cell(mini, 'restore').querySelector('a').getAttribute('href'), '/echo-mini/recovery.html#choose-player');
   assert.match(cell(echo, 'usb-dac').textContent, /hardware EQ/);
@@ -584,7 +594,7 @@ test('each player has independent ratings, setup instructions, audio modes and o
   assert.equal(cell(echo, 'jacks').parentElement.hidden, false);
   assert.equal(view.queryAll('.comparison-table')[0].querySelectorAll('tbody')[1].hidden, true);
   await view.copyLink();
-  assert.match(view.clipboard.writes.at(-1), /compare=gnarlyr&differences=1/);
+  assert.ok(view.clipboard.writes.at(-1).includes(`compare=${own}&differences=1`));
   const reopened = load(view.clipboard.writes.at(-1), { stored: 'fosi-neo' });
   assert.deepEqual(snapshot(reopened), snapshot(view));
   assert.ok(reopened.query('.comparison-differences input').checked);
