@@ -15,7 +15,7 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 | **Controls** | Front rotary wheel, Center button, Side Vol+ / Vol−, Power, 3.5 mm inline headset remote |
 | **Internal storage** | Internal system eMMC + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR NEO` (stock `DAP Sys`) |
-| **First-install image** | Planned `DP3_V898.IMG` (CMake alias not yet wired; physical install unverified) |
+| **First-install image** | `DP3_V898.IMG` (alpha release package) |
 | **Update image** | `GNRNEO.IMG` (brand `GNRNEO`) |
 | **Stock restore image** | `DP3_V162.IMG` (Fosi 1.6.2, `13,631,492` bytes) |
 | **CMake presets** | `fosi-neo-dev`, `fosi-neo-device`, `fosi-neo-release` |
@@ -51,7 +51,7 @@ The DAP Neo has four physical buttons (**Front Center**, **Side Vol+**, **Side V
 
 ## Install, updates & rollback
 
-- **First install:** Planned `DP3_V898.IMG` stock-facing alias is listed in `identity.json` (`fosi_neo.stock_install_file`) but still needs a CMake target and physical verification.
+- **First install:** The alpha release package supplies `DP3_V898.IMG` for the Fosi updater. Its bytes match `GNRNEO.IMG`.
 - **Updates:** `GNRNEO.IMG` (5 MiB payload + 4-byte CRC, brand `GNRNEO`, `BOARD_UPDATER_PROFILE = 4`). The DAP Neo updater opens only `GNRNEO.IMG` and `DP3_V162.IMG` (`update_names.c`).
 - **Stock rollback:** Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.com/products/dapneo)) ships `13,631,492`-byte `RKnanoFW` images (`13 MiB + 4-byte CRC`):
 

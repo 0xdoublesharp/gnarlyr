@@ -533,7 +533,9 @@ def _preview_release(target, tag, channel):
         "tag": tag,
         "channel": channel,
         "assetName": target["primaryAsset"],
-        "stockInstallAssetName": target["stockInstallFile"] if target["stockInstallVerified"] else None,
+        "stockInstallAssetName": target["stockInstallFile"] if (
+            target["stockInstallVerified"] or channel == "alpha" and target.get("stockInstallAlpha")
+        ) else None,
         "checksumName": None,
         "previewOnly": True,
     }

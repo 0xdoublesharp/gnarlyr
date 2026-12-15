@@ -6,8 +6,8 @@ Back up internal storage, charge the battery, and confirm the [recovery route fo
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | **1.0.x Stable.** Verified file-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
 | **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1.0-alpha Preview.** Builds `MINIV898.IMG` (`echo_mini_stock_image`) for stock install, `GNRM512.IMG` for updates, and accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
-| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | **1.1.0-alpha Preview.** `GNRM8GB.IMG` is for offline and emulator checks only; stock `HIFIEC` first install is unverified. |
-| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1.0-alpha Preview.** Builds `GNRNEO.IMG` for updates and accepts `DP3_V162.IMG` for stock rollback; planned `DP3_V898.IMG` alias and physical install await verification. |
+| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | **1.1.0-alpha Preview.** Use `HIFIEC89.IMG` from FiiO firmware and `GNRM8GB.IMG` for updates. |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1.0-alpha Preview.** Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates. |
 
 ## Snowsky ECHO
 
@@ -135,14 +135,14 @@ Choose FiiO's `MINIV500.IMG` (5.0.0) or `MINIV400.IMG` (4.0.0). Check the [SHA-2
 ### Before you start
 
 > [!WARNING]
-> **ECHO MINI (8 GB) first install from stock is unverified.** Do not flash `GNRM8GB.IMG` onto a physical unit until stock first-install and recovery paths are verified.
+> **Back up your files first.** Returning to FiiO firmware on the 8 GB MINI requires [recovery tools](device-recovery.md#snowsky-echo-mini-8-gb) and may erase internal storage.
 
 - Confirm your player's storage size before downloading or building an image.
-- Keep `GNRM8GB.IMG` for offline builds and Unicorn emulator checks only ([echo-mini-unicorn.md](echo-mini-unicorn.md)).
+- Use the 8 GB files from the same alpha release. Check the downloaded image against `SHA256SUMS`.
 
 ### First install
 
-Unverified. FiiO's 8 GB updater expects `HIFIEC` filenames (`HIFIEC40.IMG` for stock 4.0.0), and Gnarlyr does not yet define a stock-facing first-install alias for 8 GB.
+Copy `HIFIEC89.IMG` as the only update image at the top level of `ECHO MINI`. Eject the drives and wait for the update to finish. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml), including a successful first boot.
 
 ### Updates
 
@@ -161,7 +161,7 @@ Gnarlyr does not include file-copy stock rollback for ECHO MINI (8 GB). See [dev
 
 ### First install
 
-Unverified. `identity.json` reserves the planned `DP3_V898.IMG` stock-facing first-install filename, which still requires CMake wiring and physical verification against Fosi's stock updater.
+Check `DP3_V898.IMG` against `SHA256SUMS` in the alpha release. Copy it to the top level of `DAP Sys` as the only update image. Eject the drives and wait for the update to finish.
 
 ### Updates
 

@@ -719,6 +719,7 @@ test('player-scoped routes preserve placements, comparison controls, and per-tar
     [identity.mini.update_file, 'echo-mini-512'],
     ['MINIV898.IMG', 'echo-mini-512'],
     [identity.mini_8gb.update_file, 'echo-mini-8gb'],
+    [identity.mini_8gb.stock_install_file, 'echo-mini-8gb'],
     [identity.fosi_neo.update_file, 'fosi-neo'],
     ['DP3_V898.IMG', 'fosi-neo'],
   ];

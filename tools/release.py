@@ -106,9 +106,9 @@ def check_candidate(version):
     return notes, check_site(version, ROOT / "site", published)
 
 
-def asset_names(targets=()):
+def asset_names(targets=(), build_label=""):
     return {package.IMAGE, package.STOCK_IMAGE, package.source_name(), package.MANIFEST, package.SUMS,
-            package.ENGLISH_PACK, package.LANGUAGE_CATALOG, *package.target_names(targets),
+            package.ENGLISH_PACK, package.LANGUAGE_CATALOG, *package.target_names(targets, build_label),
             package.TOUR, *THEMES, *(f"{code}.pack" for code in package.language_codes(package.LANGUAGES))}
 
 
@@ -258,10 +258,10 @@ def stage(version, prerelease, directory, notes, theme_hashes):
         gh_release("upload", version, "--clobber", *files)
 
 
-def remote_assets(release):
+def remote_assets(release, build_label):
     pages = gh_json(f"{API}/{release['id']}/assets?per_page=100", "--paginate", "--slurp")
     assets = {asset["name"]: asset for page in pages for asset in page}
-    package.check_names("GitHub release assets", assets.keys(), asset_names(package.targets_in(assets.keys())))
+    package.check_names("GitHub release assets", assets.keys(), asset_names(package.targets_in(assets.keys()), build_label))
     for name, asset in assets.items():
         if asset["state"] != "uploaded" or type(asset["id"]) is not int:
             raise ValueError(f"{name}: GitHub asset is not uploaded")
@@ -273,7 +273,7 @@ def smoke(version, release, theme_hashes):
     if not COMMIT.fullmatch(commit):
         raise ValueError(f"{version}: GitHub release must target a full source commit SHA")
     check_remote_tag(version, commit)
-    assets = remote_assets(release)
+    assets = remote_assets(release, package.label(version))
     with tempfile.TemporaryDirectory(prefix="release-smoke-", dir=scratch_tmp()) as work:
         directory = Path(work)
         for name, asset in assets.items():
@@ -316,7 +316,7 @@ def arguments(argv):
             command.add_argument("--target", action="append", default=[], dest="targets",
                                  type=package.target_id, choices=[name for name in package.targets()
                                                                   if name != package.PRIMARY_TARGET],
-                                 help="Also package this player's image; repeat for several")
+                                 help="Select extra players. Defaults to all on alpha releases and none otherwise")
             command.add_argument("--jobs", type=int, choices=range(1, 17),
                                  default=int(os.environ.get("COMPUTE_JOBS", "4")))
         if action == "promote":
@@ -334,10 +334,12 @@ def main(argv=None):
         channel = getattr(args, "channel", None) or ("nightly" if build_label else "stable")
         deploy_site = getattr(args, "deploy_site", False)
         targets = tuple(dict.fromkeys(getattr(args, "targets", ())))
+        if not targets and package.is_alpha(build_label):
+            targets = tuple(name for name in package.targets(build_label) if name != package.PRIMARY_TARGET)
         target_presets(targets, build_label)
         if args.dry_run:
             print(json.dumps({"action": args.command, "version": version, "channel": channel,
-                              "deploy_site": deploy_site, "assets": sorted(asset_names(targets))}))
+                              "deploy_site": deploy_site, "assets": sorted(asset_names(targets, build_label))}))
         elif args.command == "prepare":
             prepare(version, build_label, args.directory, args.jobs, theme_hashes, targets)
         elif args.command == "stage":

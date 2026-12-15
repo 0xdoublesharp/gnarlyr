@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       source_run:
-        description: Successful CI run on this tag (a pre-release) or main, containing the exact image tested on the player
+        description: Successful CI run on this tag or main containing the exact release images
         required: true
         type: string
       owner_approved:

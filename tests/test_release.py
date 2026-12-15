@@ -97,6 +97,17 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(3, sum(name.endswith(".gtheme") for name in plan["assets"]))
                 run.assert_not_called()
 
+    def test_alpha_defaults_to_an_install_and_update_for_every_player(self):
+        tag = f"v{package.IDENTITY['version']}-alpha"
+        output = io.StringIO()
+        with (patch.object(release, "check_candidate", return_value=("", {})),
+              patch.object(release, "run") as run, contextlib.redirect_stdout(output)):
+            self.assertEqual(0, release.main(["prepare", tag, "--dry-run"]))
+        run.assert_not_called()
+        images = {name for name in json.loads(output.getvalue())["assets"] if name.lower().endswith(".img")}
+        self.assertEqual(images, {package.IMAGE, package.STOCK_IMAGE, MINI_IMAGE, MINI_8GB_IMAGE, NEO_IMAGE,
+                                  "HIFIEC89.IMG", "MINIV898.IMG", "DP3_V898.IMG"})
+
     def test_a_dry_run_lists_the_selected_targets(self):
         output = io.StringIO()
         with (patch.object(release, "ROOT", self.root), patch.object(release, "run") as run,

@@ -9,11 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       include_mini_512:
-        description: Include an ECHO MINI 512 MB candidate on a prerelease tag
+        description: Include ECHO MINI 512 MB on other prereleases (alpha includes all players)
         type: boolean
         default: false
       include_fosi_neo:
-        description: Include a DAP Neo update on a prerelease tag
+        description: Include DAP Neo on other prereleases (alpha includes all players)
         type: boolean
         default: false
   workflow_call:
@@ -69,6 +69,11 @@ jobs:
           preset=release
           if [ -n "$RELEASE_TAG" ]; then preset=$(python3 tools/release_package.py preset "$RELEASE_TAG"); fi
           targets=()
+          if [[ "${ECHO_BUILD_TAG:-}" =~ ^alpha($|[.0-9-]) ]]; then
+            INCLUDE_MINI=true
+            INCLUDE_NEO=true
+            targets+=(--target mini-8gb=firmware/build/mini-8gb-device/GNRM8GB.IMG)
+          fi
           if [[ "$INCLUDE_MINI" == true || "$INCLUDE_NEO" == true ]]; then
             test "$preset" = device || { echo "Additional hardware candidates require a prerelease tag" >&2; exit 1; }
           fi

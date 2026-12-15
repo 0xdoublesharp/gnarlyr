@@ -7,7 +7,7 @@
  *
  * GitHub releases and pinned releases use the same per-target rules.
  * hardwareDownloads: false keeps emulator images off the install page.
- * Only verified stock filenames may appear as first-install downloads.
+ * stockInstallAlpha requires the matching update and first-install files on one alpha tag.
  * Keep these flags in sync with firmware/identity.json.
  *
  * HOW TO ADD A 4TH PLAYER
@@ -67,7 +67,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
     },
     {
       "id": "echo-mini",
-      "pitch": "Flip a virtual cassette and browse your album art on the 512 MB MINI with Gnarlyr 1.1. Keep the 8 GB model on stock firmware.",
+      "pitch": "Flip a virtual cassette and browse album art on either ECHO MINI. Choose the 512 MB or 8 GB build to match your player.",
       "slug": "echo-mini",
       "name": "Snowsky ECHO MINI",
       "shortName": "ECHO MINI",
@@ -107,7 +107,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
     },
     {
       "id": "fosi-neo",
-      "pitch": "Spin through your library and build a MixCD with Gnarlyr 1.1. Updates are for existing previews only. New players ship with Fosi firmware.",
+      "pitch": "Spin through your library and build a MixCD with Gnarlyr 1.1.",
       "slug": "fosi-dap-neo",
       "name": "Fosi Audio DAP Neo",
       "shortName": "DAP Neo",
@@ -185,7 +185,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
-        "summary": "Preview downloads will appear here once this model has passed hardware checks."
+        "summary": "Alpha downloads will appear here when published."
       }
     },
     "echo-mini-512": {
@@ -219,7 +219,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
-        "summary": "Preview downloads will appear here once this model has passed hardware checks."
+        "summary": "Alpha downloads will appear here when published."
       }
     },
     "echo-mini-8gb": {
@@ -227,22 +227,23 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "player": "echo-mini",
       "name": "Snowsky ECHO MINI (8 GB)",
       "shortName": "ECHO MINI 8 GB",
-      "aliases": ["echo-mini-8gb", "gnrm8gb"],
+      "aliases": ["echo-mini-8gb", "gnrm8gb", "hifiec89"],
       "storage": "8 GB eMMC",
       "volumeLabel": "GNR MINI8G",
       "stockVolumeLabel": "ECHO MINI",
       "stockReturnRoute": "recovery.html#echo-mini-8gb",
       "updateFiles": ["GNRM8GB.IMG", "GNRECHOMINI-8GB.IMG"],
       "primaryAsset": "GNRM8GB.IMG",
-      "hardwareDownloads": false,
-      "stockInstallFile": null,
+      "alphaOnly": true,
+      "stockInstallFile": "HIFIEC89.IMG",
+      "stockInstallAlpha": true,
       "stockInstallVerified": false,
       "checksumFile": "SHA256SUMS",
       "assetPatterns": [
         "^GNRM8GB\\.IMG$",
         "^GNRECHOMINI[-_]?8GB\\.IMG$"
       ],
-      "stockAssetPatterns": [],
+      "stockAssetPatterns": ["^HIFIEC89\\.IMG$"],
       "releases": {
         "stable": null,
         "prerelease": null
@@ -250,8 +251,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "upcoming": {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
-        "label": "Emulator only",
-        "summary": "Emulator only. Keep the original firmware on your 8 GB player."
+        "label": "Early Preview",
+        "summary": "Alpha downloads will appear here when published."
       }
     },
     "fosi-neo": {
@@ -267,6 +268,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "updateFiles": ["GNRNEO.IMG"],
       "primaryAsset": "GNRNEO.IMG",
       "stockInstallFile": "DP3_V898.IMG",
+      "stockInstallAlpha": true,
       "stockInstallVerified": false,
       "checksumFile": "SHA256SUMS",
       "assetPatterns": [
@@ -283,7 +285,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "targetVersion": "1.1.0-alpha",
         "channel": "alpha",
         "label": "Early Preview",
-        "summary": "Preview downloads will appear here once this model has passed hardware checks."
+        "summary": "Alpha downloads will appear here when published."
       }
     }
   }

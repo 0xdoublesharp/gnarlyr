@@ -3,7 +3,7 @@
 The `mini-8gb` board profile targets the 8 GB eMMC **Snowsky ECHO MINI** and shares the Unicorn ARM boot suite with the 512 MB SD NAND model ([echo-mini-512.md](echo-mini-512.md)). For the canonical board matrix and full-size ECHO profile, see [hardware.md](hardware.md).
 
 > [!WARNING]
-> **ECHO MINI 8 GB first install from stock is unverified.** FiiO's 8 GB updater expects `HIFIEC` filenames (`HIFIEC40.IMG` for stock 4.0.0), and this checkout defines no stock-install alias or stock file-copy rollback for 8 GB. Use `GNRM8GB.IMG` for offline and emulator testing only. [EchoPod's Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) can wipe internal storage; see [device-recovery.md](device-recovery.md#snowsky-echo-mini-8-gb).
+> **Back up internal storage first.** The 8 GB MINI has no file-copy rollback. [EchoPod's Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) can wipe internal storage. See [device-recovery.md](device-recovery.md#snowsky-echo-mini-8-gb).
 
 ## At a glance
 
@@ -15,8 +15,8 @@ The `mini-8gb` board profile targets the 8 GB eMMC **Snowsky ECHO MINI** and sha
 | **Controls** | Five front buttons (ADC ladder), Power (no 3.5 mm headset remote) |
 | **Internal storage** | 8 GB eMMC + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR MINI8G` (stock `ECHO MINI`) |
-| **First-install image** | Unverified (stock expects `HIFIEC` names; no stock alias defined) |
-| **Update image** | `GNRM8GB.IMG` (brand `GNRM8GB`; offline / emulator only) |
+| **First-install image** | `HIFIEC89.IMG` (alpha release package) |
+| **Update image** | `GNRM8GB.IMG` (brand `GNRM8GB`) |
 | **Stock restore image** | None in Gnarlyr updater (use EchoPod Rockusb recovery) |
 | **CMake presets** | `mini-8gb-device` (host tests via `mini-512-dev`) |
 
@@ -45,8 +45,8 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 
 ## Install, updates & rollback
 
-- **First install:** Unverified. Stock 8 GB firmware expects `HIFIEC` filenames (`HIFIEC40.IMG` for stock 4.0.0), and Gnarlyr does not yet provide a stock-facing first-install alias for 8 GB.
-- **Updates:** `BOARD_UPDATER_PROFILE = 3` accepts only `GNRM8GB.IMG` (`update_names.c`). Keep `GNRM8GB.IMG` for offline and emulator verification until physical install and rollback are verified.
+- **First install:** The alpha package supplies `HIFIEC89.IMG` for the 8 GB FiiO updater. Its bytes match `GNRM8GB.IMG`. [Report your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
+- **Updates:** `BOARD_UPDATER_PROFILE = 3` accepts only `GNRM8GB.IMG` (`update_names.c`).
 - **Stock rollback & recovery:** Gnarlyr has no file-copy stock rollback for 8 GB. Low-level recovery uses [EchoPod's Rockusb recovery guide](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) (may wipe internal storage).
 
 See [device-install.md](device-install.md#snowsky-echo-mini-8-gb) and [device-recovery.md](device-recovery.md#snowsky-echo-mini-8-gb) for install and recovery status.

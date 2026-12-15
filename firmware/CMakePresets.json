@@ -67,7 +67,7 @@
     },
     {
       "name": "mini-8gb-device",
-      "displayName": "Experimental Echo Mini 8 GB emulator image",
+      "displayName": "ECHO MINI 8 GB alpha firmware",
       "inherits": "device",
       "binaryDir": "${sourceDir}/build/mini-8gb-device",
       "cacheVariables": {

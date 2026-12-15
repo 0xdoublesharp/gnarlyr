@@ -24,6 +24,7 @@ const configGlobalName = `${identity.name.toUpperCase()}_PLAYERS_CONFIG`;
 const mini512Image = identity.mini.update_file;
 const mini512StockImage = identity.mini.stock_install_file;
 const mini8gbImage = identity.mini_8gb.update_file;
+const mini8gbStockImage = identity.mini_8gb.stock_install_file;
 const neoImage = identity.fosi_neo.update_file;
 const neoStockImage = identity.fosi_neo.stock_install_file;
 const mini512Alias = identity.mini.id.toLowerCase();
@@ -526,6 +527,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
         { name: mini512Image, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${mini512Image}` },
         { name: mini512StockImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${mini512StockImage}` },
         { name: mini8gbImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${mini8gbImage}` },
+        { name: mini8gbStockImage },
         { name: neoImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoImage}` },
         { name: neoStockImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoStockImage}` },
         { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS` },
@@ -617,37 +619,40 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.ok(mini512Box.collectText().includes(`First install (${mini512StockImage})`));
 
   const mini8gbRel = window[releasesApiName].get('echo-mini-8gb');
-  assert.equal(mini8gbRel.primary, null);
+  assert.equal(mini8gbRel.primary.assetName, mini8gbImage);
+  assert.equal(mini8gbRel.firstInstall.primary.assetName, mini8gbStockImage);
   assert.equal(mini8gbRel.preview, null);
-  assert.equal(mini8gbBox.hidden, true);
-  assert.equal(mini8gbBox.querySelector('a'), null);
-  assert.equal(mini8gbStockNotice.hidden, true);
+  assert.equal(mini8gbBox.hidden, false);
+  assert.ok(mini8gbBox.collectText().includes(`First install (${mini8gbStockImage})`));
+  assert.ok(!mini8gbBox.collectText().includes(mini512StockImage));
+  assert.equal(mini8gbStockNotice.hidden, false);
+  assert.ok(mini8gbStockNotice.collectText().includes(mini8gbStockImage));
   assert.doesNotMatch(mini8gbStockNotice.collectText(), /ECHOECHO\.img/);
 
   const neoRel = window[releasesApiName].get('fosi-neo');
   assert.equal(neoRel.primary.tag, 'v1.1.0-alpha.1');
   assert.equal(neoRel.primary.channel, 'alpha');
   assert.equal(neoRel.primary.assetName, neoImage);
-  assert.equal(neoRel.primary.stockInstallAssetName, null);
-  assert.equal(neoRel.firstInstall.primary, null);
+  assert.equal(neoRel.primary.stockInstallAssetName, neoStockImage);
+  assert.equal(neoRel.firstInstall.primary.assetName, neoStockImage);
   assert.equal(neoRel.primary.checksumUrl, `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS`);
   assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1/);
-  assert.ok(!neoBox.collectText().includes(neoStockImage));
-  assert.match(neoBox.collectText(), /only updates a DAP Neo already running/);
-  assert.ok(neoBox.collectText().includes(`Download ${neoImage}`));
+  assert.ok(neoBox.collectText().includes(`First install (${neoStockImage})`));
+  assert.ok(neoBox.collectText().includes(neoImage));
   assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1');
 });
 
-test('pinned releases and cached assets cannot offer an emulator image or unverified stock alias', () => {
+test('pinned and cached alpha releases pair first installs with the matching update only', () => {
   const config = runInNewContext(`${configSource}; ${configGlobalName};`, {});
   const tag = 'v1.1.0-alpha.1';
   config.targets['echo-mini-8gb'].releases.stable = { tag: 'v1.1.0', assetName: mini8gbImage };
+  config.targets['echo-mini-8gb'].releases.prerelease = { tag, assetName: mini8gbImage, stockInstallAssetName: mini8gbStockImage };
   config.targets['fosi-neo'].releases.stable = { tag: 'v1.1.0', assetName: neoStockImage };
   config.targets['fosi-neo'].releases.prerelease = { tag, assetName: neoImage, stockInstallAssetName: neoStockImage };
   const releases = [{
     tag_name: tag, prerelease: true,
     assets: [
-      mini8gbImage,
+      mini8gbImage, mini8gbStockImage,
       { name: neoImage, browser_download_url: `${repoReleases}/download/${tag}/${neoStockImage}` },
       neoStockImage,
     ],
@@ -659,7 +664,8 @@ test('pinned releases and cached assets cannot offer an emulator image or unveri
     const preview = new FakeElement('article', { 'data-player-preview-box': 'echo-mini-8gb' });
     const pill = new FakeElement('span', { 'data-player-release-pill': 'echo-mini-8gb' });
     const neo = new FakeElement('article', { 'data-player-release-box': 'fosi-neo' });
-    const stock = new FakeElement('p', { 'data-release-stock-notice': 'fosi-neo' });
+    const stock = new FakeElement('p', { 'data-release-first-install-guide': 'fosi-neo' });
+    stock.hidden = true;
     const { window } = bootSite({
       ...options,
       href: `${siteOrigin}/install.html#echo-mini-8gb`,
@@ -668,19 +674,39 @@ test('pinned releases and cached assets cannot offer an emulator image or unveri
     const api = window[releasesApiName];
     assert.equal(api.matchTargetAssets('echo-mini-8gb', [mini8gbImage]), null);
     assert.equal(api.matchTargetAssets('fosi-neo', [neoStockImage]), null);
-    assert.equal(api.get('echo-mini-8gb').primary, null);
-    assert.equal(api.get('echo-mini-8gb').upcoming, null);
-    assert.equal(box.hidden, true);
-    assert.equal(box.querySelector('a'), null);
+    assert.equal(api.get('echo-mini-8gb').primary.assetName, mini8gbImage);
+    assert.equal(api.get('echo-mini-8gb').firstInstall.primary.assetName, mini8gbStockImage);
+    assert.equal(box.hidden, false);
+    assert.ok(box.collectText().includes(mini8gbStockImage));
     assert.equal(preview.hidden, true);
-    assert.equal(pill.textContent, 'Emulator only');
+    assert.equal(pill.textContent, tag);
     assert.equal(api.get('fosi-neo').primary.assetName, neoImage);
-    assert.equal(api.get('fosi-neo').firstInstall.primary, null);
-    assert.equal(stock.hidden, true);
-    assert.ok(!neo.collectText().includes(neoStockImage));
+    assert.equal(api.get('fosi-neo').firstInstall.primary.assetName, neoStockImage);
+    assert.equal(stock.hidden, false);
+    assert.ok(neo.collectText().includes(neoStockImage));
     assert.equal(api.get('fosi-neo').primary.downloadUrl, `${repoReleases}/download/${tag}/${neoImage}`);
-    assert.ok(!neo.querySelectorAll('a').some(a => a.getAttribute('href').includes(neoStockImage)));
+    assert.ok(neo.querySelectorAll('a').some(a => a.getAttribute('href').includes(neoStockImage)));
   }
+});
+
+test('experimental first installs require a matching alpha pair on one tag', async () => {
+  const guide = new FakeElement('div', { 'data-release-first-install-guide': 'echo-mini-8gb' });
+  const { window } = bootSite({ buildDom(body) { body.append(guide); } });
+  const api = window[releasesApiName];
+  for (const tag of ['v1.1.0', 'v1.1.0-beta', 'v1.1.0-alphabet']) {
+    await api.refresh({ releases: [{ tag_name: tag, assets: [mini8gbImage, mini8gbStockImage, neoImage, neoStockImage] }] });
+    assert.equal(api.get('echo-mini-8gb').primary, null);
+    assert.equal(api.get('fosi-neo').firstInstall.primary, null);
+    assert.equal(guide.hidden, true);
+  }
+  await api.refresh({ releases: [
+    { tag_name: 'v1.1.0-alpha.2', assets: [mini8gbImage, mini512StockImage, neoStockImage] },
+    { tag_name: 'v1.1.0-alpha.1', assets: [mini512Image, mini8gbStockImage, neoImage] },
+  ] });
+  assert.equal(api.get('echo-mini-8gb').primary.assetName, mini8gbImage);
+  assert.equal(api.get('echo-mini-8gb').firstInstall.primary, null);
+  assert.equal(api.get('fosi-neo').firstInstall.primary, null);
+  assert.equal(guide.hidden, true);
 });
 
 test('release discovery stops after finding every enabled image', async () => {
@@ -695,8 +721,8 @@ test('release discovery stops after finding every enabled image', async () => {
     fetch: async url => {
       calls.push(url);
       return { ok: true, json: async () => [{
-        tag_name: 'v1.1.1',
-        assets: ['ECHOECHO.img', mini512Image, mini512StockImage, neoImage].map(name => ({ name })),
+        tag_name: 'v1.1.1-alpha.1',
+        assets: ['ECHOECHO.img', mini512Image, mini512StockImage, mini8gbImage, mini8gbStockImage, neoImage, neoStockImage].map(name => ({ name })),
       }] };
     },
   });
@@ -1349,7 +1375,7 @@ test('family-only ?player=echo-mini preserves saved echo-mini-8gb while explicit
 // Exercise split releases and URL validation independently of current hardware availability.
 function verifiedHardwareFixture() {
   const config = runInNewContext(`${configSource}; ${configGlobalName};`, {});
-  config.targets['echo-mini-8gb'].hardwareDownloads = true;
+  config.targets['echo-mini-8gb'].alphaOnly = false;
   config.targets['fosi-neo'].stockInstallVerified = true;
   return config;
 }
@@ -1887,7 +1913,7 @@ test('live pagination discovers unpinned targets on page 2, verifies pinned tags
   });
   assert.ok(urlsA.some((u) => u.includes('page=2')), urlsA);
   assert.equal(winA[releasesApiName].get('fosi-neo').update.primary.tag, 'v1.1.0-alpha.1');
-  assert.equal(winA[releasesApiName].get('fosi-neo').firstInstall.primary, null);
+  assert.equal(winA[releasesApiName].get('fosi-neo').firstInstall.primary.assetName, neoStockImage);
 
   // Case B: Successful feed with ONLY Neo still triggers pinned ECHO tag check (manifest doesn't suppress it),
   // and if GitHub returns the pinned ECHO tag with only SHA256SUMS, removed ECHOECHO.img is NOT resurrected.

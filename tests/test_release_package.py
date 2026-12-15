@@ -273,12 +273,28 @@ class MultiTargetTests(PackageCase):
         return release.package(self.built_image(build), self.source, self.dist, COMMIT, tag or self.tag,
                                languages_dir=self.languages, extra_targets=extra)
 
-    def test_emulator_images_verify_locally_but_cannot_be_published(self):
+    def test_mini_8gb_beta_builds_verify_locally_but_cannot_be_published(self):
         self.package_targets()
         verified = self.verify()
-        with self.assertRaisesRegex(ValueError, "emulator only"):
+        with self.assertRaisesRegex(ValueError, "requires an alpha release"):
             release.check_publishable(verified)
         release.check_publishable({"targets": {"echo": {}, "mini-512": {}, "fosi-neo": {}}})
+
+    def test_alpha_packages_keep_first_installs_paired_with_their_own_updates(self):
+        tag = f"v{VERSION}-alpha.1"
+        manifest = self.package_targets(tag=tag, build="alpha.1")
+        verified = self.verify(tag=tag)
+        self.assertEqual(manifest, verified)
+        release.check_publishable(verified)
+        for target, alias in (("mini-512", "MINIV898.IMG"), ("mini-8gb", "HIFIEC89.IMG"),
+                              ("fosi-neo", "DP3_V898.IMG")):
+            board = verified["targets"][target]
+            self.assertEqual(alias, board["stock_install"])
+            self.assertEqual((self.dist / alias).read_bytes(), (self.dist / board["image"]).read_bytes())
+            self.assertEqual(verified["files"][alias]["sha256"], board["sha256"])
+        (self.dist / "HIFIEC89.IMG").write_bytes((self.dist / "MINIV898.IMG").read_bytes())
+        with self.assertRaises(ValueError):
+            self.verify(tag=tag)
 
     def test_single_target_packages_are_unchanged(self):
         manifest = self.package()

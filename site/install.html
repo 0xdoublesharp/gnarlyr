@@ -42,7 +42,7 @@
   <nav class="route-links player-picker" id="choose-player" aria-label="Choose your player">
     <a class="player-pill" href="#echo" data-cta="install">ECHO <span class="release-badge-inline" data-player-release-pill="echo" data-release-channel="stable">v1.0.1</span></a>
     <a class="player-pill" href="#echo-mini-512">ECHO MINI 512 MB <span class="release-badge-inline" data-player-release-pill="echo-mini-512" data-release-channel="upcoming">Early Preview</span></a>
-    <a class="player-pill" href="#echo-mini-8gb">ECHO MINI 8 GB <span class="release-badge-inline" data-player-release-pill="echo-mini-8gb" data-release-channel="upcoming">Emulator only</span></a>
+    <a class="player-pill" href="#echo-mini-8gb">ECHO MINI 8 GB <span class="release-badge-inline" data-player-release-pill="echo-mini-8gb" data-release-channel="upcoming">Early Preview</span></a>
     <a class="player-pill" href="#fosi-neo">DAP Neo <span class="release-badge-inline" data-player-release-pill="fosi-neo" data-release-channel="upcoming">Early Preview</span></a>
     <a class="text-link" href="players.html">Compare models →</a>
   </nav>
@@ -86,7 +86,7 @@
         <span class="release-badge release-badge--upcoming">Early Preview</span>
         <h3>ECHO · 1.1-alpha</h3>
       </div>
-      <p>Preview downloads will appear here once this model has passed hardware checks.</p>
+      <p>Alpha downloads will appear here when published.</p>
       <a class="text-link" href="build.html">Build guide →</a>
     </article>
   </div>
@@ -131,18 +131,18 @@
 </ol>
 <p>Player won’t start? <a href="recovery.html#stock">Follow the ECHO recovery guide →</a></p>
 </section>
-<section class="doc-section" id="recovery" aria-labelledby="recovery-title"><h2 id="recovery-title">Troubleshooting</h2><ul class="detail-list"><li><strong>Update not recognized:</strong> check the filename and location, and that it is the only update image.</li><li><strong>Hangs during a trial:</strong> hold Power for 10 seconds to restart.</li><li><strong>Won’t start:</strong> follow <a href="recovery.html#echo">the ECHO recovery guide</a>.</li><li><strong>“Isn’t a valid image for this player”:</strong> <a href="#from-custom-firmware">check the switching instructions</a>, then Gnarlyr.</li><li><strong>Report a problem:</strong> <a href="https://github.com/0xdoublesharp/gnarlyr/issues">open an issue ↗</a> with the version from Settings → About, what you did, and what happened. Reconnect the player and attach the files from its hidden <code>.gnarlyr/debug</code> folder.</li></ul><p id="build"><span id="developer"></span><span id="build-help"></span><a href="docs.html">Player guide</a> · <a href="hardware.html">ECHO hardware</a> · <a href="build.html">Developer tools</a></p></section>
+<section class="doc-section" id="recovery" aria-labelledby="recovery-title"><h2 id="recovery-title">Troubleshooting</h2><ul class="detail-list"><li><strong>Update not recognized:</strong> check the filename and location, and that it is the only update image.</li><li><strong>Hangs during a trial:</strong> hold Power for 10 seconds to restart.</li><li><strong>Won’t start:</strong> follow <a href="recovery.html#echo">the ECHO recovery guide</a>.</li><li><strong>“Isn’t a valid image for this player”:</strong> <a href="#from-custom-firmware">check the switching instructions</a>, then Gnarlyr.</li><li><strong>Report a problem:</strong> <a href="https://github.com/0xdoublesharp/gnarlyr/issues/new?template=firmware-bug.yml&amp;title=ECHO%20">open an issue ↗</a> with the version from Settings → About, what you did, and what happened. Reconnect the player and attach the files from its hidden <code>.gnarlyr/debug</code> folder.</li></ul><p id="build"><span id="developer"></span><span id="build-help"></span><a href="docs.html">Player guide</a> · <a href="hardware.html">ECHO hardware</a> · <a href="build.html">Developer tools</a></p></section>
 </div>
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-512" aria-labelledby="echo-mini-512-title" tabindex="-1">
   <h2 id="echo-mini-512-title">Firmware for ECHO MINI (512 MB)</h2>
-  <p class="intro">Install only a release or build that lists the 512 MB model.</p>
+  <p class="intro">Check internal storage with the card removed. <a href="#echo-mini-8gb">Have the 8 GB MINI?</a></p>
   <article class="download-card release-card" data-player-release-box="echo-mini-512">
     <div class="release-card-head">
       <span class="release-badge release-badge--upcoming">Early Preview</span>
       <h3>ECHO MINI 512 MB firmware</h3>
     </div>
-    <p>Preview downloads will appear here once this model has passed hardware checks.</p>
+    <p>Alpha downloads will appear here when published.</p>
     <div class="download-meta">
       <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases">Check GitHub Releases ↗</a>
       <a class="text-link" href="build.html">Build guide →</a>
@@ -153,7 +153,9 @@
     <div id="echo-mini-512-first-install"><dt>First-install file</dt><dd><code>MINIV898.IMG</code>, on the internal drive.</dd></div>
     <div id="echo-mini-512-update"><dt>Update file</dt><dd><code>GNRM512.IMG</code> on the <code>GNR MINI512</code> drive, in Connect to computer mode.</dd></div>
   </dl>
+  <p>Back up your files, then copy just the image you need to the top level of internal storage. Eject the drives and let the update finish before disconnecting.</p>
   <div class="route-links">
+    <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml&amp;title=ECHO%20MINI%20512%20MB%20">Share feedback ↗</a>
     <a class="text-link" href="docs.html?player=echo-mini">ECHO MINI guide →</a>
     <a class="text-link" href="recovery.html#echo-mini-512">Recovery options →</a>
     <a class="text-link" href="#choose-player">Choose another player ↑</a>
@@ -161,10 +163,27 @@
 </section>
 <section class="doc-section wrap model-guide" id="echo-mini-8gb" aria-labelledby="echo-mini-8gb-title" tabindex="-1">
   <h2 id="echo-mini-8gb-title">Firmware for ECHO MINI (8 GB)</h2>
-  <p class="intro" id="echo-mini-8gb-update"><strong>Emulator only.</strong> Keep the original firmware on your 8 GB player. Installation and recovery on this model are still unverified. Never use the 512 MB image.</p>
-  <article class="download-card release-card" data-player-release-box="echo-mini-8gb" hidden></article>
+  <p class="intro">Check internal storage with the card removed. <a href="#echo-mini-512">Have the 512 MB MINI?</a></p>
+  <p>Back up first. Returning to FiiO requires <a href="recovery.html#echo-mini-8gb">8 GB recovery tools</a> and may erase internal storage.</p>
+  <article class="download-card release-card" data-player-release-box="echo-mini-8gb">
+    <div class="release-card-head">
+      <span class="release-badge release-badge--upcoming">Early Preview</span>
+      <h3>ECHO MINI 8 GB firmware</h3>
+    </div>
+    <p>Alpha downloads will appear here when published.</p>
+    <div class="download-meta">
+      <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases">Check GitHub Releases ↗</a>
+      <a class="text-link" href="build.html">Build guide →</a>
+    </div>
+  </article>
   <article class="download-card release-preview-card" data-player-preview-box="echo-mini-8gb" hidden></article>
+  <dl class="setting-reference">
+    <div id="echo-mini-8gb-first-install" data-release-first-install-guide="echo-mini-8gb" hidden><dt>From FiiO firmware</dt><dd><code data-release-stock-asset="echo-mini-8gb">HIFIEC89.IMG</code> on the <code>ECHO MINI</code> internal drive.</dd></div>
+    <div id="echo-mini-8gb-update"><dt>From Gnarlyr</dt><dd><code data-release-update-asset="echo-mini-8gb">GNRM8GB.IMG</code> on the <code>GNR MINI8G</code> drive in Connect to computer mode.</dd></div>
+  </dl>
+  <p>Copy one image to the top level of internal storage. Eject and wait for the update to finish.</p>
   <div class="route-links">
+    <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml&amp;title=ECHO%20MINI%208%20GB%20">Share feedback ↗</a>
     <a class="text-link" href="docs.html?player=echo-mini">ECHO MINI guide →</a>
     <a class="text-link" href="recovery.html#echo-mini-8gb">Recovery options →</a>
     <a class="text-link" href="#choose-player">Choose another player ↑</a>
@@ -172,13 +191,13 @@
 </section>
 <section class="doc-section wrap model-guide" id="fosi-neo" aria-labelledby="fosi-neo-title" tabindex="-1">
   <h2 id="fosi-neo-title">Firmware for Fosi Audio DAP Neo</h2>
-  <p class="intro">Already running Gnarlyr? Use only a DAP Neo update<span data-release-any-checksum="fosi-neo" hidden>, and verify the image’s SHA-256 before copying</span>.</p>
+  <p class="intro">Back up your files and choose the image for your current firmware<span data-release-any-checksum="fosi-neo" hidden>, and verify the image’s SHA-256 before copying</span>.</p>
   <article class="download-card release-card" data-player-release-box="fosi-neo">
     <div class="release-card-head">
       <span class="release-badge release-badge--upcoming">Early Preview</span>
       <h3>DAP Neo firmware</h3>
     </div>
-    <p>Preview downloads will appear here once this model has passed hardware checks.</p>
+    <p>Alpha downloads will appear here when published.</p>
     <div class="download-meta">
       <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases">Check GitHub Releases ↗</a>
       <a class="text-link" href="build.html">Build guide →</a>
@@ -186,14 +205,16 @@
   </article>
   <article class="download-card release-preview-card" data-player-preview-box="fosi-neo" hidden></article>
   <dl class="setting-reference">
-    <div><dt>Update file</dt><dd><code>GNRNEO.IMG</code></dd></div>
-    <div><dt>First install</dt><dd>Unavailable. The proposed <code>DP3_V898.IMG</code> file is unverified.</dd></div>
+    <div data-release-first-install-guide="fosi-neo" hidden><dt>First-install file</dt><dd><code data-release-stock-asset="fosi-neo">DP3_V898.IMG</code></dd></div>
+    <div><dt>Update file</dt><dd><code data-release-update-asset="fosi-neo">GNRNEO.IMG</code></dd></div>
     <div><dt>Internal drive</dt><dd><code>DAP Sys</code> on stock firmware, <code>GNR NEO</code> under Gnarlyr</dd></div>
     <div><dt>USB device names</dt><dd><code>Gnarlyr DAP Neo</code> (storage) and <code>Gnarlyr DAP Neo DAC</code> (audio)</dd></div>
     <div><dt>Loader mode</dt><dd>Power + Side Vol+ with USB connected. Only Fosi Audio support tools use it.</dd></div>
   </dl>
-  <h3 id="fosi-neo-first-install">First install from stock Fosi Audio firmware</h3>
-  <p>Keep the Fosi Audio firmware installed. First installation and recovery still need hardware testing. Renaming an update file can leave your player unable to start.</p>
+  <div data-release-first-install-guide="fosi-neo" hidden>
+    <h3 id="fosi-neo-first-install">First install from Fosi Audio firmware</h3>
+    <p>Copy <code data-release-stock-asset="fosi-neo">DP3_V898.IMG</code> to the top level of <code>DAP Sys</code> as the only update image. Keep the original filename. Eject the drives and let the update finish before disconnecting.</p>
+  </div>
   <h3 id="fosi-neo-update">Updating a DAP Neo already running Gnarlyr</h3>
   <ol class="sequence">
     <li><strong>Copy <code data-release-update-asset="fosi-neo">GNRNEO.IMG</code>.</strong> In Connect to computer mode, copy <code data-release-update-asset="fosi-neo">GNRNEO.IMG</code> to the top level of the <code>GNR NEO</code> internal drive as the only update image<span data-release-update-checksum="fosi-neo" data-checksum-mode="clause" hidden></span>.</li>
@@ -202,6 +223,7 @@
   <h3 id="fosi-neo-return-to-stock">Return to official Fosi Audio firmware</h3>
   <p>Copy Fosi’s official <code>DP3_V162.IMG</code> from <a href="https://support.fosiaudio.com/products/dapneo">Fosi Audio DAP Neo support ↗</a> to the top of <code>GNR NEO</code> and delete any <code>GNRNEO.IMG</code> or <code>DP3_V898.IMG</code>. Checksums are on the <a href="recovery.html#fosi-neo">recovery page</a>.</p>
   <div class="route-links">
+    <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml&amp;title=DAP%20Neo%20">Share feedback ↗</a>
     <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases">Check Gnarlyr releases ↗</a>
     <a class="text-link" href="https://support.fosiaudio.com/products/dapneo">Official Fosi Audio firmware ↗</a>
     <a class="text-link" href="docs.html?player=fosi-neo">DAP Neo player guide →</a>

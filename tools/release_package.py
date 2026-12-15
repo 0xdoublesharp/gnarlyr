@@ -46,20 +46,29 @@ _EXTRA_TARGETS = {"mini-512": ("mini", "SNOWSKY ECHO MINI (512 MB)"),
 TARGET_ALIASES = {"echo-mini-512": "mini-512", "echo-mini-8gb": "mini-8gb"}
 
 
-def targets():
+def is_alpha(build_label):
+    return bool(re.match(r"^alpha($|[.0-9-])", build_label, re.IGNORECASE))
+
+
+def targets(build_label=""):
     """Every player a release can carry: id -> model, update image and optional stock-install copy."""
     found = {PRIMARY_TARGET: {"model": MODEL, "image": IMAGE, "stock_install": STOCK_IMAGE}}
     for target, (section, model) in _EXTRA_TARGETS.items():
-        found[target] = {"model": model, "image": IDENTITY[section]["update_file"],
-                         "stock_install": (IDENTITY[section]["stock_install_file"]
-                                           if IDENTITY[section].get("stock_install_verified") else None)}
+        board = IDENTITY[section]
+        install = board.get("stock_install_verified") or (board.get("stock_install_alpha") and is_alpha(build_label))
+        found[target] = {"model": model, "image": board["update_file"],
+                         "stock_install": board["stock_install_file"] if install else None}
     return found
 
 
 def check_publishable(manifest):
     for target, (section, model) in _EXTRA_TARGETS.items():
-        if IDENTITY[section].get("emulator_only") and target in manifest.get("targets", {}):
+        if target not in manifest.get("targets", {}):
+            continue
+        if IDENTITY[section].get("emulator_only"):
             raise ValueError(f"{model} is emulator only and cannot be published to players")
+        if IDENTITY[section].get("alpha_only") and not is_alpha(manifest.get("build", "")):
+            raise ValueError(f"{model} requires an alpha release")
 
 
 def target_id(name):
@@ -69,9 +78,9 @@ def target_id(name):
     return found
 
 
-def target_names(selected):
+def target_names(selected, build_label=""):
     """File names a multi-target release adds for the selected extra targets."""
-    known = targets()
+    known = targets(build_label)
     return {name for target in selected for name in (known[target]["image"], known[target]["stock_install"]) if name}
 
 
@@ -184,9 +193,9 @@ def check_build(image, data, build_label, expected=None):
     return build
 
 
-def target_order(selected):
+def target_order(selected, build_label):
     """Sort key placing each selected target's files in the order the targets are listed."""
-    known = targets()
+    known = targets(build_label)
     order = {}
     for target in (PRIMARY_TARGET, *(name for name in known if name in selected)):
         for name in (known[target]["image"], known[target]["stock_install"]):
@@ -196,7 +205,7 @@ def target_order(selected):
 
 
 def target_metadata(files, selected, build):
-    known = targets()
+    known = targets(build)
     entries = {}
     for target in (PRIMARY_TARGET, *(name for name in known if name in selected)):
         item = known[target]
@@ -231,7 +240,7 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
 
     validation = validation_assets(languages_dir)
     reserved = {IMAGE, STOCK_IMAGE, source_name(), MANIFEST, SUMS, *validation, *(f"{code}.pack" for code in packs),
-                *target_names(extra_targets)}
+                *target_names(extra_targets, build_label)}
     for path in extra_assets:
         if path.name in reserved:
             raise ValueError(f"Duplicate release asset: {path.name}")
@@ -245,14 +254,14 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
     shutil.copyfile(source, dist / source_name())
     for path in extra_assets:
         shutil.copyfile(path, dist / path.name)
-    known = targets()
+    known = targets(build_label)
     for name, contents in target_data.items():
         for asset in (known[name]["image"], known[name]["stock_install"]):
             if asset:
                 (dist / asset).write_bytes(contents)
     files = {name: {"sha256": digest(dist / name), "bytes": (dist / name).stat().st_size}
              for name in (IMAGE, STOCK_IMAGE, source_name(), *(path.name for path in extra_assets),
-                          *sorted(target_names(extra_targets), key=target_order(extra_targets)))}
+                          *sorted(target_names(extra_targets, build_label), key=target_order(extra_targets, build_label)))}
     for name, contents in validation.items():
         (dist / name).write_bytes(contents)
         files[name] = {"sha256": hashlib.sha256(contents).hexdigest(), "bytes": len(contents)}
@@ -324,7 +333,7 @@ def manifest_targets(dist):
 
 def target_problems(dist, manifest, actual_assets, selected, primary_build):
     problems = []
-    known = targets()
+    known = targets(primary_build)
     expected = target_metadata(actual_assets, selected, manifest["build"])
     if manifest["targets"] != expected:
         problems.append(f"{MANIFEST} targets differ from the packaged images")
@@ -347,7 +356,7 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
     for name in extra_assets:
         check_extra_asset(name)
     assets = {IMAGE, STOCK_IMAGE, source_name(), ENGLISH_PACK, LANGUAGE_CATALOG, *(f"{code}.pack" for code in codes),
-              *extra_assets, *target_names(selected)}
+              *extra_assets, *target_names(selected, build_label)}
     expected = assets | {MANIFEST, SUMS}
     paths = list(dist.iterdir())
     check_names(dist, {path.name for path in paths}, expected)
@@ -457,7 +466,7 @@ def arguments(argv):
     command.add_argument("--dist", type=Path, required=True)
     command.add_argument("--tag", required=True)
     command.add_argument("--commit", required=True)
-    command.add_argument("--for-publication", action="store_true", help="exclude emulator-only player builds")
+    command.add_argument("--for-publication", action="store_true", help="enforce the channel rules for each player")
     command = commands.add_parser("notes", help="print the release-notes section for a tag")
     command.add_argument("tag")
     return parser.parse_args(argv)

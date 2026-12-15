@@ -998,9 +998,9 @@
       "translation": "Configurar DAP Neo →"
     },
     "home.m182": {
-      "source": "View stock Neo on Amazon ↗",
-      "source_sha256": "b06cf144ae12ad3856117a9f2dc98ee35ca40f4f1b350e228f5f7493f5e4c430",
-      "translation": "Ver Neo con firmware original en Amazon ↗"
+      "source": "View DAP Neo on Amazon ↗",
+      "source_sha256": "661a158c6d12b3bdb503f40e6a8e501eada65ad2ea7b40b57cf218bdba6604e4",
+      "translation": "Ver DAP Neo en Amazon ↗"
     },
     "home.m183": {
       "source": "Changelog",
@@ -1073,14 +1073,14 @@
       "translation": "Importa una curva de ecualización o ajusta el sonido de oído. Alterna entre cuatro perfiles de auriculares."
     },
     "home.mini-fit": {
-      "source": "Gnarlyr 1.1 is for the 512 MB MINI. Keep the 8 GB model on stock firmware.",
-      "source_sha256": "78c8e4198affc4d7ed97b609066b4e31a0e1765e3ddd0331c61527451f9a1adf",
-      "translation": "Gnarlyr 1.1 es para el MINI de 512 MB. Mantén el firmware original en el modelo de 8 GB."
+      "source": "Choose the 512 MB or 8 GB build to match your MINI’s internal storage.",
+      "source_sha256": "10fa7f3e5d2ebf0d64c1cccb77065400cc24531e87c1fd24ff3ed2415ad4af93",
+      "translation": "Elige la versión de 512 MB u 8 GB según la memoria interna de tu MINI."
     },
     "home.neo-fit": {
-      "source": "Updates only. A new DAP Neo ships with Fosi firmware and cannot yet install Gnarlyr from stock.",
-      "source_sha256": "07ff22453c1a9ef9101df0bbd3ab1b9c288c40b57ea1506822c4f829f29e08a0",
-      "translation": "Solo actualizaciones. El DAP Neo nuevo viene con el firmware de Fosi y todavía no permite instalar Gnarlyr desde él."
+      "source": "Install from Fosi firmware or update Gnarlyr over USB.",
+      "source_sha256": "7dbbe53649647ff7eaad6262a902ad443cebc21d4a2bf86adce95256a1f3fb27",
+      "translation": "Instala Gnarlyr desde el firmware de Fosi o actualízalo por USB."
     },
     "home.buying": {
       "source": "Compare players and accessories →",

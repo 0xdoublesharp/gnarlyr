@@ -253,8 +253,9 @@ class PublishedLanguageTests(unittest.TestCase):
             doc = self.pages[path].source
             self.assertIn(f'data-default-player="{info.player}"', doc)
             self.assertIn(f'/{player["slug"]}/comparison.html?show={publisher.IDENTITY["name"].lower()},{info.columns}', doc)
-            self.assertIn(f'/{player["slug"]}/{player["routes"]["install"]}', doc)
-            self.assertIn(f'/{player["slug"]}/{player["routes"]["recovery"]}', doc)
+            for route in ("install", "recovery"):
+                href = f"{route}.html#choose-player" if len(player["targets"]) > 1 else player["routes"][route]
+                self.assertIn(f'/{player["slug"]}/{href}', doc)
             self.assertIn(f'href="/{path}"', self.pages["comparison.html"].source)
 
     def test_published_player_guides_cover_the_firmware_menus(self):

@@ -76,15 +76,12 @@ class FosiDapNeoSiteTests(unittest.TestCase):
 
         targets = config["targets"]
         self.assertEqual(set(targets), {"echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"})
-        previews = [target["upcoming"] for key, target in targets.items() if key != "echo-mini-8gb"]
+        previews = [target["upcoming"] for target in targets.values()]
         self.assertEqual({preview["summary"] for preview in previews},
-                         {"Preview downloads will appear here once this model has passed hardware checks."})
+                         {"Alpha downloads will appear here when published."})
         self.assertEqual({target["upcoming"]["targetVersion"] for target in targets.values()}, {"1.1.0-alpha"})
         self.assertEqual({preview["label"] for preview in previews}, {"Early Preview"})
-        offline = targets["echo-mini-8gb"]["upcoming"]
-        self.assertEqual(offline["label"], "Emulator only")
-        self.assertIn("Keep the original firmware", offline["summary"])
-        for key, section in (("echo-mini-512", "mini"), ("fosi-neo", "fosi_neo")):
+        for key, section in (("echo-mini-512", "mini"), ("echo-mini-8gb", "mini_8gb"), ("fosi-neo", "fosi_neo")):
             self.assertEqual(targets[key]["stockInstallVerified"], self.identity[section]["stock_install_verified"])
         self.assertEqual({target_id: target["stockReturnRoute"] for target_id, target in targets.items()}, {
             "echo": "install.html#return-to-stock",
@@ -282,15 +279,22 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         neo_section = install.split('id="fosi-neo"', 1)[1]
         self.assertNotIn("SHA256SUMS", neo_section)
 
-    def test_unverified_models_never_get_static_install_steps(self):
+    def test_alpha_install_guides_match_player_files_and_feedback(self):
         install = self.pages["install.html"]
-        mini = install.split('id="echo-mini-8gb"', 1)[1].split("</section>", 1)[0]
-        self.assertIn("Emulator only", mini)
-        self.assertNotIn(self.identity["mini_8gb"]["update_file"], mini)
-        self.assertIn('data-player-release-box="echo-mini-8gb" hidden', mini)
-        neo = install.split('id="fosi-neo-first-install"', 1)[1].split('id="fosi-neo-update"', 1)[0]
-        self.assertNotIn("<ol", neo)
-        self.assertNotIn('data-release-stock-asset="fosi-neo"', install)
+        self.assertNotIn("Emulator only", install)
+        self.assertEqual(install.count("issues/new?template=alpha-feedback.yml"), 3)
+        for key, section in (("echo-mini-8gb", "mini_8gb"), ("fosi-neo", "fosi_neo")):
+            guide = install.split(f'id="{key}"', 1)[1].split("</section>", 1)[0]
+            board = self.identity[section]
+            self.assertIn(f'data-player-release-box="{key}">', guide)
+            self.assertIn(f'data-release-first-install-guide="{key}" hidden', guide)
+            self.assertIn(f'data-release-stock-asset="{key}">{board["stock_install_file"]}', guide)
+            self.assertIn(f'data-release-update-asset="{key}">{board["update_file"]}', guide)
+            self.assertNotIn(self.identity["mini"]["stock_install_file"], guide)
+            self.assertNotIn(self.identity["mini"]["update_file"], guide)
+            self.assertIn(f'href="recovery.html#{key}"', guide)
+            self.assertIn("issues/new?template=alpha-feedback.yml", guide)
+        self.assertIn("8 GB recovery tools", install)
         self.assertIn('href="install.html#echo-mini-8gb">ECHO MINI 8 GB', self.pages["hardware.html"])
         self.assertIn('href="install.html#echo-mini-512">ECHO MINI 512 MB', self.pages["hardware.html"])
 
@@ -776,11 +780,11 @@ class PlayerPathTests(unittest.TestCase):
             json.loads((ROOT / "firmware/identity.json").read_text())
         )
         target = config["targets"]["echo-mini-8gb"]
-        self.assertIsNone(target["stockInstallFile"])
+        self.assertEqual(target["stockInstallFile"], "HIFIEC89.IMG")
         self.assertFalse(target["stockInstallVerified"])
-        self.assertFalse(target["hardwareDownloads"])
-        self.assertTrue(json.loads((ROOT / "firmware/identity.json").read_text())["mini_8gb"]["emulator_only"])
-        self.assertEqual(target["stockAssetPatterns"], [])
+        self.assertTrue(target["alphaOnly"])
+        self.assertTrue(target["stockInstallAlpha"])
+        self.assertIn(r"^HIFIEC89\.IMG$", target["stockAssetPatterns"])
 
     def test_comparison_has_neo_preset_option(self):
         html = (SITE / "comparison.html").read_text()

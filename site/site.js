@@ -286,7 +286,7 @@
       const stockChecksumShared = isSharedChecksumFile(stockChecksumName, targetConfig);
 
       // Pins and GitHub releases must both match the board's enabled image types.
-      const { assetPatterns, stockAssetPatterns } = getTargetMatchers(targetConfig);
+      const { assetPatterns, stockAssetPatterns } = getTargetMatchers(targetConfig, parsed.channel);
       const update = assetName && assetPatterns.some(re => re.test(assetName))
         ? {
           ...common,
@@ -298,7 +298,8 @@
         }
         : null;
 
-      const firstInstall = stockInstallAssetName && stockAssetPatterns.some(re => re.test(stockInstallAssetName))
+      const firstInstall = (verifiedStockFile(targetConfig) || update) && stockInstallAssetName
+        && stockAssetPatterns.some(re => re.test(stockInstallAssetName))
         ? {
           ...common,
           assetName: stockInstallAssetName,
@@ -314,9 +315,11 @@
       return { update, firstInstall };
     }
 
-    const compiledTargetMatchers = new WeakMap();
-    function getTargetMatchers(targetConfig) {
-      let cached = compiledTargetMatchers.get(targetConfig);
+    const compiledTargetMatchers = { normal: new WeakMap(), alpha: new WeakMap() };
+    function getTargetMatchers(targetConfig, channel) {
+      const alpha = channel === 'alpha';
+      const cache = alpha ? compiledTargetMatchers.alpha : compiledTargetMatchers.normal;
+      let cached = cache.get(targetConfig);
       if (!cached) {
         const checksumLower = (targetConfig.checksumFile || 'SHA256SUMS').toLowerCase();
         const assetPatterns = (targetConfig.assetPatterns || []).map((p) => new RegExp(p, 'i'));
@@ -326,12 +329,14 @@
             && targetConfig.stockInstallFile.toLowerCase() === targetConfig.primaryAsset.toLowerCase()
             ? (targetConfig.assetPatterns || [])
             : []);
+        const enabled = targetConfig.hardwareDownloads !== false && (!targetConfig.alphaOnly || alpha);
+        const firstInstall = verifiedStockFile(targetConfig) || (alpha && targetConfig.stockInstallAlpha === true);
         cached = {
-          assetPatterns: targetConfig.hardwareDownloads === false ? [] : assetPatterns,
-          stockAssetPatterns: verifiedStockFile(targetConfig) ? stockPatternsRaw.map((p) => new RegExp(p, 'i')) : [],
+          assetPatterns: enabled ? assetPatterns : [],
+          stockAssetPatterns: enabled && firstInstall ? stockPatternsRaw.map((p) => new RegExp(p, 'i')) : [],
           sharedChecksumNames: new Set([checksumLower, 'sha256sums', 'sha256sums.txt']),
         };
-        compiledTargetMatchers.set(targetConfig, cached);
+        cache.set(targetConfig, cached);
       }
       return cached;
     }
@@ -352,12 +357,12 @@
       return out;
     }
 
-    function matchTargetAssets(targetConfig, assets, alreadyNormalized = false) {
+    function matchTargetAssets(targetConfig, assets, { normalized: prepared = false, channel } = {}) {
       if (!targetConfig || !Array.isArray(assets) || !assets.length) return null;
-      const normalized = alreadyNormalized ? assets : normalizeReleaseAssets(assets);
+      const normalized = prepared ? assets : normalizeReleaseAssets(assets);
       if (!normalized.length) return null;
 
-      const { assetPatterns, stockAssetPatterns, sharedChecksumNames } = getTargetMatchers(targetConfig);
+      const { assetPatterns, stockAssetPatterns, sharedChecksumNames } = getTargetMatchers(targetConfig, channel);
       let update = null;
       for (const re of assetPatterns) {
         update = normalized.find((asset) => re.test(asset.name)) || null;
@@ -373,7 +378,7 @@
         }
       }
 
-      if (!update && !stockInstall) return null;
+      if (!update && (!stockInstall || !verifiedStockFile(targetConfig))) return null;
 
       const sharedChecksum = normalized.find((asset) => sharedChecksumNames.has(asset.lower)) || null;
       let updateChecksum = null;
@@ -528,7 +533,7 @@
       const liveFirstInstallCandidates = [];
 
       for (const rel of preparedReleases) {
-        const matched = matchTargetAssets(targetConfig, rel.assets, true);
+        const matched = matchTargetAssets(targetConfig, rel.assets, { normalized: true, channel: rel.channel });
         if (!matched) continue;
         const { parsed, isTrueStable, channel, channelLabel, publishedAt, releaseUrl } = rel;
         const encodedTag = encodeURIComponent(parsed.tag);
@@ -856,7 +861,7 @@
           ? `Use ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
           : `Use ${updatePreview.assetName}.`;
       }
-      if (updatePreview && !verifiedStockFile(targetConfig)) {
+      if (updatePreview && !firstPreview && !verifiedStockFile(targetConfig)) {
         copyText += ' Only for players already running Gnarlyr.';
       }
       const copy = createEl('p', {}, copyText);
@@ -1158,7 +1163,7 @@
             intro += ` Verify ${firstRec.assetName} against ${firstRec.checksumName} before copying.`;
           }
         } else if (updateRec && !firstRec && !verifiedStockFile(targetConfig)) {
-          intro = `${updateRec.assetName} only updates a ${targetConfig.shortName} already running Gnarlyr. Keep the original firmware on a stock player.`;
+          intro = `${updateRec.assetName} updates a ${targetConfig.shortName} already running Gnarlyr. For a first install, choose an alpha release with a first-install file for this model.`;
           if (updateRec.checksumUrl) intro += ` Verify the update against ${updateRec.checksumName} before copying.`;
         } else if (updateRec && !firstRec && targetConfig.stockInstallFile && targetConfig.stockInstallFile.toLowerCase() !== updateRec.assetName.toLowerCase()) {
           intro = `${updateRec.assetName} updates a player already running Gnarlyr. For a first install, use a release with ${targetConfig.stockInstallFile}.`;
@@ -1200,7 +1205,7 @@
         const copy = createEl(
           'p',
           {},
-          upcoming?.summary || 'Preview downloads will appear here once this model has passed hardware checks.',
+          upcoming?.summary || 'Alpha downloads will appear here when published.',
         );
         const meta = createEl('div', { class: 'download-meta' });
         meta.append(
@@ -1408,6 +1413,9 @@
     });
     registerReleaseSlots('data-player-release-box', (el, info, id) => renderReleaseBox(el, id, info));
     registerReleaseSlots('data-player-preview-box', (el, info, id) => renderPreviewBox(el, TARGET_MAP.get(id), info || null));
+    registerReleaseSlots('data-release-first-install-guide', (el, info) => {
+      el.hidden = !info?.firstInstall?.primary;
+    });
     registerReleaseSlots('data-release-stock-asset', (el, info, id) => {
       const name = info?.firstInstall?.primary?.assetName || verifiedStockFile(TARGET_MAP.get(id));
       el.hidden = !name;
@@ -1513,7 +1521,7 @@
           const targetConfig = TARGET_MAP.get(targetId);
           const info = current[targetId];
           if (!targetConfig || !info || info.status === 'offline') continue;
-          if (verifiedStockFile(targetConfig) && !info.firstInstall?.primary) return true;
+          if ((verifiedStockFile(targetConfig) || targetConfig.stockInstallAlpha) && !info.firstInstall?.primary) return true;
           if (targetConfig.primaryAsset && !info.update?.primary) return true;
         }
         return false;
@@ -1525,7 +1533,8 @@
           const targetConfig = TARGET_MAP.get(targetId);
           const info = current[targetId];
           if (!targetConfig || !info || info.status === 'offline') continue;
-          const needsFirstInstall = Boolean(verifiedStockFile(targetConfig) && !info.firstInstall?.primary);
+          const needsFirstInstall = Boolean((verifiedStockFile(targetConfig) || targetConfig.stockInstallAlpha)
+            && !info.firstInstall?.primary);
           const needsUpdate = Boolean(targetConfig.primaryAsset && !info.update?.primary);
           if (!needsFirstInstall && !needsUpdate) continue;
           for (const entry of [targetConfig.releases?.stable, targetConfig.releases?.prerelease]) {

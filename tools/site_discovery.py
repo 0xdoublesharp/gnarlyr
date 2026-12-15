@@ -28,12 +28,12 @@ COMPARISONS = {
     "vs-fiio-mini.html": Comparison(
         "echo-mini", "FiiO stock", "mini", "now-playing-cassette", "Follow the reels as the tape plays.",
         "Pick a C60 or C90, fill both sides, and flip your tape at the break. Fine-tune your headphones with parametric EQ.",
-        f"FiiO 5.0.0 includes file sorting and USB DAC charging controls. Use the original firmware on an 8 GB MINI. The {BRAND} preview targets the 512 MB version and converts DSD64 to 88.2 kHz PCM.",
+        f"FiiO 5.0.0 includes file sorting and USB DAC charging controls. On both MINI editions, {BRAND} plays DSD64 as 88.2 kHz PCM.",
         "https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154&tid=17"),
     "vs-fosi-neo.html": Comparison(
         "fosi-neo", "Fosi stock", "fosi", "now-playing-spectrum", "Turn the wheel in the interactive tour.",
         "Scroll through your music with the wheel, press Center to play, or make a MixCD with a 74- or 80-minute limit.",
-        f"Stay on Fosi firmware for Bluetooth playback. The {BRAND} preview is for players already running {BRAND}. A new player ships with stock firmware.",
+        f"Choose Fosi firmware for Bluetooth playback. The {BRAND} alpha uses the wired headphone output.",
         "https://support.fosiaudio.com/products/dapneo"),
     "vs-podium.html": Comparison(
         "echo", "Podium", "podium", "up-next", "Rearrange tracks without stopping playback.",
@@ -42,8 +42,8 @@ COMPARISONS = {
         "https://podium-echo.online/"),
     "vs-echopod.html": Comparison(
         "echo-mini", "EchoPod", "echopod", "mixtapes", "Give a mix a name and a running order.",
-        f"Have a 512 MB MINI? Explore a cover-first library, two-sided mixtapes, chapter bookmarks, and EQ profiles in the {BRAND} preview.",
-        "EchoPod targets the 8 GB MINI and has Cover Flow, Up Next, and a browser theme editor. These two firmware builds are for different storage variants. Check internal capacity with the card removed.",
+        f"On either MINI, explore a cover-first library, two-sided mixtapes, chapter bookmarks, and EQ profiles in the {BRAND} preview.",
+        "EchoPod targets the 8 GB MINI and has Cover Flow, Up Next, and a browser theme editor. Gnarlyr also offers a separate build for the 512 MB MINI.",
         "https://github.com/BasilSkyWalk/echopod"),
     "vs-rockbox.html": Comparison(
         "echo", "Rockbox", "y1rock,f20", "parametric-eq", "Adjust the frequency, gain, and width of a filter.",
@@ -85,21 +85,22 @@ DISCLOSURE = ('<p class="affiliate-disclosure" id="shop-disclosure">Players ship
 
 def setup(player, targets):
     target = targets[player["defaultTarget"]]
-    if not target["stockInstallVerified"]:
-        return "Updates only. First installation from stock is unavailable.", "Check update options"
+    if target.get("stockInstallAlpha"):
+        return "Use the first-install file on Fosi firmware or the update file on Gnarlyr.", "Try the DAP Neo alpha"
     if len(player["targets"]) > 1:
-        return f'Check internal storage. This guide covers {target["shortName"]} only.', "Check compatibility"
+        return "Choose the 512 MB or 8 GB build to match your MINI’s internal storage.", "Choose a MINI build"
     return 'Both storage sizes support installation. Back up your music before switching.', f"Install {BRAND}"
 
 
 def comparison(info, player, targets):
     name, slug = player["name"], player["slug"]
-    target = targets[player["defaultTarget"]]
     warning, action = setup(player, targets)
     title = f"{BRAND} vs {info.peer} on {name}" if info.peer != "Rockbox" else f"{BRAND} on {name} vs Rockbox players"
     description = f"Compare {BRAND} on {name} with {info.peer}. Check playback features, compatibility, installation, and recovery."
     matrix = f'/{slug}/comparison.html?show={BRAND.lower()},{info.columns}#feature-matrix'
-    hardware = shop(player) if player["shop"]["target"] == target["id"] and target["stockInstallVerified"] else ""
+    hardware = shop(player) if player["shop"]["target"] in player["targets"] else ""
+    install = "install.html#choose-player" if len(player["targets"]) > 1 else player["routes"]["install"]
+    recovery = "recovery.html#choose-player" if len(player["targets"]) > 1 else player["routes"]["recovery"]
     other = "Consider Rockbox" if info.peer == "Rockbox" else "When to choose " + info.peer
     body = f'''<main id="main" class="wrap switch-guide">
       <div class="guide-intro">
@@ -112,8 +113,8 @@ def comparison(info, player, targets):
         <section><h2>{escape(other)}</h2><p>{escape(info.tradeoff)}</p>
           <a href="{escape(info.source)}">{escape(info.peer)} documentation ↗</a></section>
         <section><h2>Before you switch</h2><p>{escape(warning)}</p>
-          <div class="discovery-links"><a href="/{slug}/{player['routes']['install']}" data-cta="install">{action} →</a>
-          <a href="/{slug}/{player['routes']['recovery']}">Recovery options</a></div></section>
+          <div class="discovery-links"><a href="/{slug}/{install}" data-cta="install">{action} →</a>
+          <a href="/{slug}/{recovery}">Recovery options</a></div></section>
       </div>
       <div class="discovery-links">{hardware}<a href="choose-a-player.html" data-cta="shop">Choosing a player? →</a>
         <a href="/{slug}/docs.html">Read the {escape(player['shortName'])} guide →</a></div>
@@ -129,13 +130,13 @@ def buying(players, targets):
         ("echo", "A large offline library", "cover-flow", "Album art on the wide display.",
          "The widest screen here gives long titles and artwork more room. Browse internal storage and microSD as one library."),
         ("echo-mini", "A pocket cassette deck", "now-playing-cassette", "Cassette view on the MINI.",
-         "Choose the 512 MB edition for the preview. The 8 GB edition is a different player internally and should stay on stock."),
+         "Follow the reels as your mixtape plays. Both MINI editions have a balanced 4.4 mm output."),
         ("fosi-neo", "A thumb on the wheel", "now-playing-spectrum", "Spectrum display on DAP Neo.",
          "Spin through lists and press Center to play. This is the only one of the three without a 4.4 mm balanced jack."),
     ]:
         player = players[model]
         note, _ = setup(player, targets)
-        offer = shop(player) if player["shop"]["target"] == player["defaultTarget"] else ""
+        offer = shop(player) if player["shop"]["target"] in player["targets"] else ""
         cards.append(f'''<article class="download-card">{screen(player, scene, caption)}
             <h2>{heading}</h2><p>{reason}</p><p>{escape(note)}</p>
             <div class="player-actions"><a href="players.html#{player['defaultTarget']}">Check {escape(player['shortName'])} setup →</a>{offer}</div></article>''')
@@ -179,7 +180,7 @@ def guides(config):
             <p>The {echo["screen"]["label"]} display shows more of the record shelf. Both 4 GB and 8 GB ECHO models run {BRAND} 1.0.</p>
             <a href="vs-fiio-echo.html">Compare ECHO firmware →</a></section>
           <section>{screen(mini, "cover-flow", "ECHO MINI Cover Flow")}<h2>The compact display</h2>
-            <p>The MINI fits the same album shelf into {mini["screen"]["label"]}. For {BRAND} 1.1, choose 512 MB of internal storage. The 8 GB MINI needs stock firmware.</p>
+            <p>The MINI fits the same album shelf into {mini["screen"]["label"]}. {BRAND} 1.1 has separate builds for 512 MB and 8 GB of internal storage.</p>
             <a href="vs-fiio-mini.html">Compare MINI firmware →</a></section>
         </div>
         <div class="discovery-links">{shop(echo)}<a href="players.html#echo-mini-512">Check MINI compatibility →</a></div>{DISCLOSURE}</main>''')

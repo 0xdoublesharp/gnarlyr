@@ -33,8 +33,8 @@ Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all thr
 |---|---|---|
 | **Snowsky ECHO** | `GNARLYR.IMG` | Verified via `ECHOECHO.img`. |
 | **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | Source build offers `MINIV898.IMG` alias; see [echo-mini-512.md](../firmware/docs/echo-mini-512.md). |
-| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | Offline/emulator build only; stock `HIFIEC` first-install path is unverified ([echo-mini-unicorn.md](../firmware/docs/echo-mini-unicorn.md)). |
-| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | Gnarlyr-to-Gnarlyr update; planned `DP3_V898.IMG` alias needs CMake wiring and MaskROM recovery awaits physical verification ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
+| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | Alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-unicorn.md](../firmware/docs/echo-mini-unicorn.md)). |
+| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | Alpha first install from Fosi firmware uses `DP3_V898.IMG` ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
 
 ## Desktop
 
@@ -52,7 +52,7 @@ https://github.com/0xdoublesharp/gnarlyr/releases/download/desktop-vVERSION/gnar
 
 ## Maintainer publishing
 
-GitHub Actions artifacts expire after seven days and require authentication, so complete hardware verification and publication within that window. The current single-target packager (`tools/release_package.py`) assembles the full-size ECHO release bundle (`GNARLYR.IMG`, byte-identical `ECHOECHO.img`, `gnarlyr-source.tar.gz`, `firmware.json`, `SHA256SUMS`, official language packs, and `language-catalog.json`). It does not yet bundle the multi-board `1.1.0-alpha` set.
+GitHub Actions artifacts require authentication and expire after seven days. Alpha tags default to all four boards. Each first-install file is a byte-for-byte copy of its own model’s update. The release manifest and `SHA256SUMS` cover both files.
 
 Tags must match `vVERSION` from `firmware/identity.json` plus an optional pre-release label up to 8 characters. A pre-release label writes into the image's 8-byte build field and selects the `device` preset; a stable release keeps the short commit SHA, uses the `release` preset, and must be tagged on `main`.
 
