@@ -117,7 +117,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertEqual({locale["code"] for locale in self.config["locales"]}, {"en", "es", "de", "ja", "fr", "pt"})
         english_paths = {name for name in publisher.PUBLIC_FILES if name.endswith(".html")}
         localized_homepages = {f"{code}/index.html" for code in ("es", "de", "ja", "fr", "pt")}
-        self.assertEqual(set(self.pages), english_paths | localized_homepages)
+        self.assertEqual(set(self.pages), english_paths | localized_homepages | set(publisher.site_discovery.GUIDE_PATHS))
         self.assertTrue(all("data-i18n" not in doc.source for doc in self.pages.values()))
         self.assertFalse(any(path.startswith("i18n/") for path in self.files))
         self.assertNotIn("es/docs.html", self.files)
@@ -205,10 +205,10 @@ class PublishedLanguageTests(unittest.TestCase):
             "echo-mini-8gb": "echo-mini",
             "fosi-neo": "fosi-neo",
         }
-        self.assertEqual(set(cards), set(routes))
+        self.assertEqual(set(cards), {"echo", "echo-mini", "fosi-neo"})
         for model, guide in routes.items():
             with self.subTest(model=model):
-                card = cards[model]
+                card = cards[guide]
                 links = {node["attrs"]["href"] for node in doc.nodes if node["tag"] == "a"
                          and card["inside"] <= node["start"] < card["stop"]}
                 expected = {f"/install.html#{model}", f"/recovery.html#{model}", f"/docs.html?player={guide}"}
@@ -217,11 +217,45 @@ class PublishedLanguageTests(unittest.TestCase):
         for path in ("install.html", "recovery.html"):
             page = self.pages[path]
             self.assertEqual({node["attrs"]["id"] for node in page.nodes
-                              if "model-guide" in node["attrs"].get("class", "").split()}, set(cards))
+                              if "model-guide" in node["attrs"].get("class", "").split()}, set(routes))
         install = self.pages["install.html"]
         for model in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
             section = next(node for node in install.nodes if node["attrs"].get("id") == model)
             self.assertNotIn("ECHOECHO.img", install.source[section["inside"]:section["stop"]])
+
+    def test_missing_storage_variant_offer_cannot_borrow_another_listing(self):
+        config = publisher.load_players_config(self.files["players-config.js"])
+        files = {"players.html": b'<a data-shop-for="echo-mini-512">Store</a>'}
+        with self.assertRaisesRegex(ValueError, "echo-mini-512"):
+            publisher.bind_shop_links(files, config)
+
+    def test_discovery_pages_and_disclosed_offers_match_the_hardware_manifest(self):
+        config = publisher.load_players_config(self.files["players-config.js"])
+        by_target = {player["shop"]["target"]: player for player in config["players"]}
+        self.assertEqual(set(by_target), {"echo", "echo-mini-8gb", "fosi-neo"})
+        for path, doc in self.pages.items():
+            ids = {node["attrs"].get("id") for node in doc.nodes}
+            for node in doc.nodes:
+                attrs = node["attrs"]
+                target = attrs.get("data-shop-for")
+                if target:
+                    self.assertEqual(attrs["href"], by_target[target]["shop"]["url"], path)
+                    self.assertIn(target, by_target[target]["targets"])
+                if target or "data-accessory" in attrs:
+                    self.assertEqual(set(attrs["rel"].split()), {"sponsored", "nofollow"}, path)
+                    self.assertIn(attrs["aria-describedby"], ids, path)
+            if path in publisher.site_discovery.GUIDE_PATHS:
+                self.assertEqual(sum(node["tag"] == "h1" for node in doc.nodes), 1, path)
+                self.assertNotIn("comparison.js?", doc.source)
+                self.assertIn('href="/players.html?player=', doc.source)
+        for path, info in publisher.site_discovery.COMPARISONS.items():
+            player = next(p for p in config["players"] if p["id"] == info.player)
+            doc = self.pages[path].source
+            self.assertIn(f'data-default-player="{info.player}"', doc)
+            self.assertIn(f'/{player["slug"]}/comparison.html?show={publisher.IDENTITY["name"].lower()},{info.columns}', doc)
+            self.assertIn(f'/{player["slug"]}/{player["routes"]["install"]}', doc)
+            self.assertIn(f'/{player["slug"]}/{player["routes"]["recovery"]}', doc)
+            self.assertIn(f'href="/{path}"', self.pages["comparison.html"].source)
 
     def test_published_player_guides_cover_the_firmware_menus(self):
         config = json.loads(GUIDE_CONFIG.read_text())
@@ -314,6 +348,7 @@ class PublishedLanguageTests(unittest.TestCase):
 
     def test_each_page_tracks_only_explicit_public_routes(self):
         expected = {"/", *["/" + name for name in publisher.PUBLIC_FILES if name.endswith(".html")]}
+        expected |= {"/" + name for name in publisher.site_discovery.GUIDE_PATHS}
         expected |= {f"/{code}/{suffix}" for code in ("es", "de", "ja", "fr", "pt") for suffix in ("", "index.html")}
         for path, doc in self.pages.items():
             scripts = [node["attrs"] for node in doc.nodes if node["tag"] == "script" and node["attrs"].get("src", "").startswith("/analytics.js?")]

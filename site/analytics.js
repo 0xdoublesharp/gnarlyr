@@ -63,7 +63,7 @@
   }
 
   const localeCodes = ['en', 'es', 'de', 'ja', 'fr', 'pt'];
-  const siteActions = new Set(['install', 'manual', 'shop']);
+  const siteActions = new Set(['install', 'manual', 'shop', 'explore', 'choose', 'compare']);
   const deckNames = ['now-playing', 'themes', 'hardware', 'companion'];
   const controlValues = {
     players: ['all', 'firmware', 'echo', 'mini', 'neo', 'rknano', 'y1', 'rockbox', 'hardware'],
@@ -148,12 +148,18 @@
   function linkPlacement(link) {
     if (link.closest('footer')) return 'footer';
     if (link.closest('header')) return 'header';
+    if (link.closest('[data-player-card]')) return 'player-card';
+    if (link.closest('.buying-guide')) return 'buying-guide';
+    if (link.closest('.switch-guide')) return 'firmware-guide';
+    if (link.closest('#hardware-prices')) return 'price-list';
+    if (link.closest('#player-price-row')) return 'comparison-matrix';
+    if (link.closest('.home-hardware')) return 'home-player';
     if (routePath === '/comparison.html') return 'comparison';
     if (link.closest('#get-player')) return 'install-hardware';
     if (routePath === '/install.html') return 'install';
     if (link.closest('.hero')) return 'hero';
     if (link.closest('#install')) return 'home-install';
-    if (routePath === '/hardware.html' || link.closest('.home-hardware')) return 'hardware';
+    if (routePath === '/hardware.html') return 'hardware';
     return 'other';
   }
 
@@ -242,6 +248,10 @@
     const retailer = getRetailer(url);
     const path = url.pathname.toLowerCase().replace(/\/$/, '');
     const offerPath = retailer === 'amazon' ? path.match(/\/dp\/[^/]+$/)?.[0] || path : path;
+    if (retailer === 'amazon' && path === '/s' && ['microsd', 'headphones', 'case'].includes(link.dataset.accessory)) {
+      send('retailer_click', { retailer, placement: linkPlacement(link), product: link.dataset.accessory, offer: 'amazon-search' });
+      return;
+    }
     const listing = retailerOffers.get((retailer || url.hostname) + offerPath);
     if (listing) {
       const [store, product, offer] = listing;

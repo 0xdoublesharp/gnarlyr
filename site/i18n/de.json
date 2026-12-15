@@ -108,9 +108,9 @@
       "translation": "Gnarlyr installieren <span aria-hidden=\"true\">→</span>"
     },
     "home.m012": {
-      "source": "Explore the screens ↓",
-      "source_sha256": "411cb820679ae9c1c368dbc9125d282192563817e26315d522d5dd7c6a7cf411",
-      "translation": "Oberfläche ansehen ↓"
+      "source": "Try the screens →",
+      "source_sha256": "c26d00facb3e641c0fbf74f77bc1da2cd243260087d9f8ee9365971678e009f2",
+      "translation": "Displays ausprobieren →"
     },
     "home.a010": {
       "source": "Gnarlyr Now Playing screen showing song details and playback progress",
@@ -123,14 +123,14 @@
       "translation": "Gnarlyr Wiedergabebildschirm mit Titeldetails und Wiedergabefortschritt"
     },
     "home.m020": {
-      "source": "Browse, queue, and tune",
-      "source_sha256": "f151ebaf16ba09d490578c58a6ba1f39d84d221fa1cd156f283cda54b80ae1a2",
-      "translation": "Stöbern, sortieren und Klang anpassen"
+      "source": "Why Gnarlyr?",
+      "source_sha256": "b479fcf033cfaa813f4e23be6c11b4e9caa17aa99d5f6d309dec853c64e36c14",
+      "translation": "Warum Gnarlyr?"
     },
     "home.m021": {
-      "source": "See the player guide →",
-      "source_sha256": "c988be69d577462074a65af37cb5cc9b7f4019bff93fc0c05ec2eca372300d8c",
-      "translation": "Zum Bedienungsleitfaden →"
+      "source": "Compare firmware →",
+      "source_sha256": "0f944f1ea3a77c193a2534536bf3cb84e8a22982508d2846204386d7275e1597",
+      "translation": "Firmware vergleichen →"
     },
     "home.a012": {
       "source": "Gnarlyr Cover Flow with album artwork",
@@ -168,14 +168,14 @@
       "translation": "Gnarlyr Als Nächstes mit bearbeitbarer Wiedergabereihenfolge"
     },
     "home.m027": {
-      "source": "Up Next and mixtapes",
-      "source_sha256": "1c92434b981a57026a5f69db535dcf04fdc6f7e97abc8dcfd25a68aa58aa4649",
-      "translation": "Warteschlange und Mixtapes"
+      "source": "Up Next",
+      "source_sha256": "f9730ea7776a8447d744de6df894fdc94d00ecba5f53869695c818e1b68102a2",
+      "translation": "Als Nächstes"
     },
     "home.m028": {
-      "source": "Add or move songs in Up Next. Save up to 32 mixtapes, including two-sided C60 or C90 tapes you flip as you listen.",
-      "source_sha256": "12760cc7dad2d614ebb5c01c5a3d0098e22869f9d5d3b384cc977a7e92fcf006",
-      "translation": "Füge Titel zur Warteschlange hinzu oder verschiebe sie. Speichere bis zu 32 Mixtapes, darunter zweiseitige C60- oder C90-Kassetten, die du beim Hören umdrehst."
+      "source": "Pick the next song while this one plays. Move a track up the queue or save the whole set for another night.",
+      "source_sha256": "145d42486373b5e82db449652233fd25a313b5ddeb3618328ee1fb02e87a6ac8",
+      "translation": "Wähle den nächsten Song, während die Musik läuft. Zieh einen Titel vor oder speichere die ganze Warteschlange für später."
     },
     "home.m029": {
       "source": "Manage the queue →",
@@ -998,9 +998,9 @@
       "translation": "DAP Neo einrichten →"
     },
     "home.m182": {
-      "source": "DAP Neo hardware →",
-      "source_sha256": "23fe31f004e533a6924735149c99a3b965aeb982f25b6802e369102589a7ffce",
-      "translation": "DAP Neo Hardware →"
+      "source": "View stock Neo on Amazon ↗",
+      "source_sha256": "b06cf144ae12ad3856117a9f2dc98ee35ca40f4f1b350e228f5f7493f5e4c430",
+      "translation": "Neo mit Originalfirmware bei Amazon ↗"
     },
     "home.m183": {
       "source": "Changelog",
@@ -1036,6 +1036,56 @@
       "source": "DAP Neo",
       "source_sha256": "c26cd14cfa81142942d196e8f4618c6765d5ff9b3fc128000d98236bb8e511e6",
       "translation": "DAP Neo"
+    },
+    "home.choose": {
+      "source": "Find your player",
+      "source_sha256": "c93248d885da978d747bb43e887d53ba67b23fa22d71802991ad770821182692",
+      "translation": "Player finden"
+    },
+    "home.mix": {
+      "source": "Make a mix",
+      "source_sha256": "77882228049eb22b0209c29d89812681dde829cb6fe6ff38de3c26a3b7e3a8db",
+      "translation": "Dein eigener Mix"
+    },
+    "home.mix-copy": {
+      "source": "Build a two-sided tape for the ride home, or make a MixCD on DAP Neo.",
+      "source_sha256": "08927c0668d0558da043e701c7c91264819fb8e525eb22e5367b464c81b7fd0a",
+      "translation": "Stell eine Kassette mit zwei Seiten für den Heimweg zusammen oder erstelle eine MixCD auf dem DAP Neo."
+    },
+    "home.recap": {
+      "source": "Listening Recap",
+      "source_sha256": "0c430db3ca979573de76673155199879bb7601536c5ddfa1903979e3033ad2b9",
+      "translation": "Hörrückblick"
+    },
+    "home.recap-copy": {
+      "source": "See which artists, albums, and songs you keep coming back to.",
+      "source_sha256": "862ecc46f2b95cb11588825b9ccd99bd7ecbeb7c69bfccb11ed2558f87ba3ef0",
+      "translation": "Entdecke, welche Künstler, Alben und Songs du immer wieder hörst."
+    },
+    "home.phones": {
+      "source": "A sound for each pair",
+      "source_sha256": "bd4a365e090b5e2a3cba9ebc6899b6e075db3373334d4616e980e2af67e609d9",
+      "translation": "Ein Klangprofil pro Kopfhörer"
+    },
+    "home.phones-copy": {
+      "source": "Import an EQ curve or tune by ear. Keep up to four headphone profiles ready to switch.",
+      "source_sha256": "52eefe0b1e9e120c67dfc2605866d228dfecfcfc6abd08414e111b3a3ef8fc0a",
+      "translation": "Importiere eine EQ-Kurve oder stimme den Klang nach Gehör ab. Wechsle zwischen bis zu vier Kopfhörerprofilen."
+    },
+    "home.mini-fit": {
+      "source": "Gnarlyr 1.1 is for the 512 MB MINI. Keep the 8 GB model on stock firmware.",
+      "source_sha256": "78c8e4198affc4d7ed97b609066b4e31a0e1765e3ddd0331c61527451f9a1adf",
+      "translation": "Gnarlyr 1.1 ist für den MINI mit 512 MB. Behalte auf dem 8-GB-Modell die Originalfirmware."
+    },
+    "home.neo-fit": {
+      "source": "Updates only. A new DAP Neo ships with Fosi firmware and cannot yet install Gnarlyr from stock.",
+      "source_sha256": "07ff22453c1a9ef9101df0bbd3ab1b9c288c40b57ea1506822c4f829f29e08a0",
+      "translation": "Nur Updates. Neue DAP Neo werden mit Fosi-Firmware geliefert. Eine Erstinstallation von Gnarlyr ist damit noch nicht möglich."
+    },
+    "home.buying": {
+      "source": "Compare players and accessories →",
+      "source_sha256": "b57c9bd91634fe2925a62fe09f0ccf496310d27e06cfa419b1d7669351028345",
+      "translation": "Player und Zubehör vergleichen →"
     }
   }
 }

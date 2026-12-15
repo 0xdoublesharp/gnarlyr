@@ -148,6 +148,8 @@ class FakeElement {
   }
   _matchAtom(atom) {
     let rest = atom;
+    const id = atom.match(/^#([a-z0-9_-]+)/i);
+    if (id && this.getAttribute('id') !== id[1]) return false;
     const tagMatch = rest.match(/^[a-z0-9-]+/i);
     if (tagMatch) {
       if (this.tagName !== tagMatch[0].toUpperCase()) return false;
@@ -2167,10 +2169,12 @@ test('stock return, shop links, and screen attributes follow the active model', 
   assert.equal(stock.getAttribute('href'), '/echo/install.html#return-to-stock');
   api.set('echo-mini-8gb');
   assert.equal(stock.getAttribute('href'), '/echo-mini/recovery.html#echo-mini-8gb');
+  assert.equal(shop.textContent, 'View ECHO MINI 8 GB on Amazon');
+  assert.equal(shop.getAttribute('href'), `https://www.amazon.com/dp/B0FCRML8L5?${shopTag}`);
   api.set('echo-mini-512');
   assert.equal(stock.getAttribute('href'), '/echo-mini/recovery.html#echo-mini-512');
-  assert.equal(shop.textContent, 'Shop ECHO MINI on Amazon');
-  assert.equal(shop.getAttribute('href'), `https://www.amazon.com/dp/B0FCRML8L5?${shopTag}`);
+  assert.equal(shop.hidden, true);
+  assert.equal(shop.getAttribute('href'), null);
   assert.equal(image.getAttribute('src'), '/assets/screens/echo-mini/now-playing-spectrum.png');
   api.set('fosi-neo', { navigate: true });
   assert.equal(stock.getAttribute('href'), '/fosi-dap-neo/install.html#fosi-neo-return-to-stock');
@@ -2442,4 +2446,40 @@ test('modified and non-primary clicks on player links leave the current tab alon
   const evt = links[1].click();
   assert.equal(evt.defaultPrevented, true);
   assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/comparison.html`]);
+});
+
+test('the MINI card remembers the storage variant and never mixes its setup and shopping panels', () => {
+  const storage = new Map();
+  function catalog(url) {
+    const select = new FakeElement('select', { id: 'mini-storage' });
+    const small = new FakeElement('div', { 'data-storage-panel': 'echo-mini-512' });
+    const large = new FakeElement('div', { 'data-storage-panel': 'echo-mini-8gb' });
+    select.value = 'echo-mini-512';
+    const { window } = bootSite({
+      href: siteOrigin + url, storage,
+      buildDom(body) {
+        const label = new FakeElement('label', { hidden: '' });
+        label.append(select);
+        body.append(label, small, large);
+      },
+    });
+    return { api: window[playerApiName], select, small, large };
+  }
+  const first = catalog('/players.html#echo-mini-512');
+  assert.equal(first.large.hidden, true);
+  assert.equal(first.select.parentElement.hidden, false);
+  first.select.value = 'echo-mini-8gb';
+  first.select.dispatch('change');
+  assert.equal(first.api.getTarget(), 'echo-mini-8gb');
+  assert.equal(first.large.hidden, false);
+  assert.equal(first.small.hidden, true);
+  const again = catalog('/players.html');
+  assert.equal(again.select.value, 'echo-mini-8gb');
+  assert.equal(again.small.hidden, true);
+  const specific = catalog('/players.html#echo-mini-512');
+  assert.equal(specific.small.hidden, false);
+  assert.equal(specific.large.hidden, true);
+  const shared = catalog('/players.html?player=echo-mini#echo-mini-8gb');
+  assert.equal(shared.select.value, 'echo-mini-8gb');
+  assert.equal(shared.small.hidden, true);
 });

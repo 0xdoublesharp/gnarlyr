@@ -80,10 +80,12 @@ def check_catalog(errors, site, players):
             if target in routes:
                 errors.append(f"{target} belongs to more than one player guide")
             routes[target] = model
-    require_match(errors, "Player catalog", cards, routes)
-    for target in cards.keys() & routes.keys():
+    require_match(errors, "Player catalog", cards, players)
+    for target, model in routes.items():
+        if model not in cards:
+            continue
         links = {node["attrs"].get("href", "").lstrip("/") for node in doc.nodes
-                 if node["tag"] == "a" and inside(node, cards[target])}
+                 if node["tag"] == "a" and inside(node, cards[model])}
         expected = {f"install.html#{target}", f"recovery.html#{target}", f"docs.html?player={routes[target]}"}
         if missing := expected - links:
             errors.append(f"{target} catalog card missing {', '.join(sorted(missing))}")

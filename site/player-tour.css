@@ -109,6 +109,7 @@
 .tour-info span { color: var(--mint); font: 600 14px monospace; }
 .tour-info strong { display: block; margin: 8px 0 18px; font-size: 26px; letter-spacing: -.035em; }
 .tour-info p { color: #d0c8dd; font-size: 14px; max-width: 15em; margin: 16px auto 0; }
+.tour-info .tour-setup { margin-top: 10px; min-height: 44px; font-size: 15px; }
 .tour-controls { justify-content: center; }
 .tour-controls button { font-size: 21px; }
 .tour-controls output { font: 600 14px monospace; min-width: 6ch; }

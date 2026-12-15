@@ -43,7 +43,8 @@
         'usb-dac': 'UAC2 accepts stereo PCM up to 192 kHz at 32 bits. UAC1 accepts 16- or 24-bit PCM at 44.1 or 48 kHz.',
       },
       specs: {
-        price: ['$64.90 · 8 GB', 'The price is for the 8 GB eMMC model. A 512 MB model with SD NAND is also available.'],
+        price: ['512 MB only · check storage', 'The 8 GB listing is a different model. No 512 MB offer has been verified.', 'install.html#echo-mini-512', 'Check your MINI'],
+        formats: ['FLAC, MP3, WAV, AIFF, AAC-LC, ALAC, Vorbis, Opus, APE, WMA Standard, and DSF/DFF', 'Uncompressed DSD64 plays as 88.2 kHz PCM on the ECHO MINI.', 'docs.html#music', 'Player guide', 3],
         install: ['USB copy (512 MB)', 'On the 512 MB model, use MINIV898.IMG for a first install from FiiO firmware and GNRM512.IMG to update Gnarlyr. The 8 GB model is emulator-only and should keep stock firmware.', 'install.html#echo-mini-512', 'ECHO MINI install guide'],
         restore: ['Stock reinstall · FiiO support', 'Use FiiO’s stock firmware for your storage variant. Contact FiiO support if the player will not start.', 'recovery.html#choose-player', 'ECHO MINI recovery guide', 3],
         battery: ['Time left · charge and play', 'Check the estimated time left and choose Charge & play to listen while the ECHO MINI charges over USB.', 'docs.html#power', 'ECHO MINI power settings'],
@@ -61,7 +62,7 @@
         bluetooth: 'Hardware SBC · firmware pending',
       },
       specs: {
-        price: ['$79.99 · 16 GB card', 'The reference price includes a 16 GB microSD card.'],
+        price: ['$79.99 · updates only', 'Sold with Fosi firmware and a 16 GB card. First installation of Gnarlyr from stock firmware is unavailable.', 'install.html#fosi-neo', 'Check compatibility'],
         install: ['Preview update · USB copy', 'Use GNRNEO.IMG to update an existing Gnarlyr preview. A first install from stock firmware is unverified.', 'install.html#fosi-neo', 'DAP Neo install guide'],
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
         battery: ['Time left · 80% charge target · USB-powered listening', 'Battery care targets 80%. Choose Charge to 100% this time for a full charge, or Run from USB power to listen without regular charging.', 'docs.html#power', 'DAP Neo power settings'],
@@ -84,9 +85,8 @@
     original: [...cell.childNodes],
   }));
   const retailer = table.querySelector('[data-gnarlyr-spec="price"] .comparison-price-link');
-  const originalOffer = retailer && ['href', 'aria-label'].map(attr => retailer.getAttribute(attr));
+  const deviceForPreset = preset => Object.keys(devices).find(id => devices[id].preset === preset);
   let device = 'echo';
-  let shareDevice = false;
 
   function selectDevice(value) {
     const normalized = playerApi?.normalize?.(value) || value;
@@ -145,11 +145,13 @@
       else cell.replaceChildren(...original);
     }
     if (retailer) {
-      const [href, label] = player?.shop
-        ? [player.shop.url, `Buy on Amazon (${displayName})`]
-        : originalOffer;
-      retailer.setAttribute('href', href);
-      retailer.setAttribute('aria-label', label);
+      // A hardware offer for another storage variant never belongs in this column.
+      const offer = player?.shop;
+      retailer.hidden = !offer || offer.target !== player.defaultTarget;
+      if (retailer.hidden) delete retailer.dataset.shopFor;
+      else retailer.dataset.shopFor = offer.target;
+      retailer.setAttribute('href', retailer.hidden ? '#hardware-prices' : offer.url);
+      retailer.setAttribute('aria-label', `Buy on Amazon (${displayName})`);
     }
   }
 
@@ -161,7 +163,8 @@
   };
 
   // Shared links keep the view in the query string: compare names a preset, show lists other
-  // selections in table order, and weight names a priority. The default view has none of them.
+  // selections in table order, and weight names a priority. Include even the
+  // default model and preset so the recipient's saved player can't change the result.
   function readAddress() {
     const query = new URLSearchParams(location.search);
     const shown = new Set((query.get('show') ?? '').split(/[\s,]+/).filter(player => names.has(player)));
@@ -173,17 +176,22 @@
     prioritySelect.value = weights.includes(weight) ? weight : defaultWeight;
   }
 
-  function writeAddress() {
+  function viewAddress() {
     const url = new URL(location.href);
     const query = url.searchParams;
     const preset = presetFor(selected);
-    if (shareDevice) query.set('player', device);
+    if (routed !== device) query.set('player', device);
     else query.delete('player');
     for (const key of ['compare', 'show', 'weight']) query.delete(key);
     if (preset === 'custom') query.set('show', allPlayers.filter(player => selected.has(player)).join(','));
-    else if (preset !== defaultPreset) query.set('compare', preset);
+    else query.set('compare', preset);
     if (prioritySelect.value !== defaultWeight) query.set('weight', prioritySelect.value);
     url.search = query.toString().replaceAll('%2C', ',');
+    return url;
+  }
+
+  function writeAddress() {
+    const url = viewAddress();
     if (url.href === location.href) return;
     try {
       history.replaceState(history.state, '', url);
@@ -286,7 +294,7 @@
 
   copyLink.addEventListener('click', async () => {
     resetCopy();
-    linkField.value = location.href;
+    linkField.value = viewAddress().href;
     try {
       await navigator.clipboard.writeText(linkField.value);
       linkField.hidden = true;
@@ -312,6 +320,11 @@
 
   for (const select of [playerSelect, formatSelect]) {
     select.addEventListener('change', () => {
+      const model = deviceForPreset(select.value);
+      if (model && model !== device) {
+        changeDevice(model);
+        return;
+      }
       selected = new Set(groups[select.value] ?? allPlayers);
       update();
     });
@@ -329,8 +342,10 @@
   let stored;
   try { stored = selectDevice(localStorage.getItem('gnarlyr.player')); } catch { /* Storage is optional. */ }
   const fromQuery = selectDevice(query.get('player'));
-  device = selectDevice(playerApi?.get?.()) || fromQuery || routed || stored || 'echo';
-  shareDevice = Boolean(fromQuery || (!routed && device !== 'echo'));
+  const current = selectDevice(playerApi?.get?.());
+  // Older shared links encoded only the preset.
+  device = fromQuery || routed || deviceForPreset(query.get('compare')) || current || stored || 'echo';
+  if (current && current !== device) playerApi.set(device, { notify: false });
   readAddress();
   const funnelPreset = !query.has('compare') && !query.has('show') && (routed || fromQuery || stored);
   if (funnelPreset) selected = new Set(groups[devices[device].preset]);
@@ -344,14 +359,14 @@
     device = next;
     selected = new Set(groups[devices[next].preset]);
     renderDevice();
-    shareDevice = !routed;
     update();
   }
 
-  deviceSelect.addEventListener('change', () => {
-    if (playerApi) playerApi.set(deviceSelect.value, { navigate: true });
-    else onDeviceChange(deviceSelect.value);
-  });
+  function changeDevice(model) {
+    if (playerApi) playerApi.set(model, { navigate: true });
+    else onDeviceChange(model);
+  }
+  deviceSelect.addEventListener('change', () => changeDevice(deviceSelect.value));
   document.addEventListener('gnarlyr:playerchange', event => onDeviceChange(event.detail.player));
   for (const controls of document.querySelectorAll('.comparison-controls')) controls.hidden = false;
   ranking.hidden = false;

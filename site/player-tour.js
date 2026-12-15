@@ -11,6 +11,7 @@
     const dialog = tour.querySelector('dialog');
     const glass = tour.querySelector('.tour-glass');
     const wheel = tour.querySelector('.tour-wheel');
+    const setup = tour.querySelector('.tour-setup');
     const [prev, next] = tour.querySelectorAll('.tour-controls button');
     const models = [...tour.querySelectorAll('template[data-model]')].map(template => {
       const tab = document.createElement('button');
@@ -121,7 +122,7 @@
       current.index = (current.index + step + frames.length) % frames.length;
       const frame = frames[current.index];
       const image = frame.cloneNode();
-      image.loading = 'lazy';
+      image.loading = disclosure && !disclosure.open ? 'lazy' : 'eager';
       glass.replaceChildren(image);
       tour.querySelector('.tour-info strong').textContent = frame.alt;
       stage.querySelector('output').textContent = (current.index + 1) + ' / ' + frames.length;
@@ -139,6 +140,10 @@
       }
       tour.dataset.model = model.id;
       tour.querySelector('.tour-name').textContent = model.tab.textContent;
+      if (setup) {
+        setup.href = '?player=' + model.id + '#' + model.id;
+        setup.textContent = 'Check ' + model.tab.textContent + ' setup →';
+      }
       wheel.hidden = model.id !== 'fosi-neo';
       tour.querySelector('.tour-info p').textContent = wheel.hidden
         ? 'Use the arrows to explore the screens.' : 'Turn the wheel or use the arrows to explore.';

@@ -27,6 +27,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
   "players": [
     {
       "id": "echo",
+      "pitch": "Browse by cover on the wide screen, line up the next side of a mixtape, and tune your headphones with Gnarlyr 1.0.",
       "slug": "echo",
       "name": "Snowsky ECHO",
       "shortName": "ECHO",
@@ -58,6 +59,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO"
       },
       "shop": {
+        "target": "echo",
         "url": "https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20",
         "label": "Shop ECHO on Amazon"
       },
@@ -65,6 +67,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
     },
     {
       "id": "echo-mini",
+      "pitch": "Flip a virtual cassette and browse your album art on the 512 MB MINI with Gnarlyr 1.1. Keep the 8 GB model on stock firmware.",
       "slug": "echo-mini",
       "name": "Snowsky ECHO MINI",
       "shortName": "ECHO MINI",
@@ -96,13 +99,15 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "alt": "Now Playing with the spectrum visualizer on Snowsky ECHO MINI"
       },
       "shop": {
+        "target": "echo-mini-8gb",
         "url": "https://www.amazon.com/dp/B0FCRML8L5?tag=gnarlyr-20",
-        "label": "Shop ECHO MINI on Amazon"
+        "label": "View ECHO MINI 8 GB on Amazon"
       },
       "stockReturnRoute": "install.html#echo-mini-512"
     },
     {
       "id": "fosi-neo",
+      "pitch": "Spin through your library and build a MixCD with Gnarlyr 1.1. Updates are for existing previews only. New players ship with Fosi firmware.",
       "slug": "fosi-dap-neo",
       "name": "Fosi Audio DAP Neo",
       "shortName": "DAP Neo",
@@ -134,6 +139,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "alt": "Now Playing with the spectrum visualizer on Fosi Audio DAP Neo"
       },
       "shop": {
+        "target": "fosi-neo",
         "url": "https://www.amazon.com/dp/B0HHD6NKCF?tag=gnarlyr-20",
         "label": "Shop DAP Neo on Amazon"
       },

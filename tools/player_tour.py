@@ -106,6 +106,7 @@ def frame(item):
 
 def panel(players, files, version, *, offline=False):
     models = tour_data(players, files, offline=offline)
+    setup = '' if offline else '<a class="tour-setup text-link" data-cta="choose"></a>'
     templates = "".join(f'<template data-model="{escape(model["id"])}" data-name="{escape(model["name"])}">'
                         + "".join(map(frame, model["screens"])) + "</template>" for model in models)
     return f"""<section class="player-tour" aria-label="{escape(BRAND)} screen tour" data-pagefind-ignore>
@@ -133,7 +134,7 @@ def panel(players, files, version, *, offline=False):
           <span class="tour-name"></span>
         </div>
         <div class="tour-info">
-          <span>{escape(BRAND)} {escape(version)}</span>
+          <span>{escape(BRAND)} {escape(version)} · Screen preview</span>
           <strong aria-live="polite"></strong>
           <div class="tour-controls">
             <button type="button" aria-label="Previous screen">←</button>
@@ -141,6 +142,7 @@ def panel(players, files, version, *, offline=False):
             <button type="button" aria-label="Next screen">→</button>
           </div>
           <p>Use the arrows to explore the screens.</p>
+          {setup}
         </div>
       </div>
       {templates}

@@ -772,7 +772,101 @@ footer p { margin-top: 12px; max-width: 760px; }
 .install-platforms .button { justify-content: space-between; gap: 8px; min-height: 44px; text-align: left; }
 .download-meta { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
 .download-meta .text-link { padding-block: 4px; font-size: 13px; }
+
+/* Player discovery shares the palette and screen captures with the tour. */
+.hero .hero-paths { gap: 8px 20px; }
+.hero-paths .text-link { padding-block: 10px; }
+.hardware-story .fit-note { color: var(--peach); margin-top: 18px; line-height: 1.6; }
+.hardware-story > .text-link { margin-top: 16px; }
+.discovery-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 16px 0; }
+.discovery-links a, .guide-split a:not(.guide-screen a), .switch-summary a,
+.player-card .download-meta a, .buying-guide .player-actions a {
+  display: inline-block;
+  padding-block: 8px;
+  color: var(--mint);
+  font-weight: 650;
+  line-height: 1.45;
+  font-size: .92rem;
+  text-underline-offset: .25em;
+}
+.discovery-links a:hover, .guide-split a:hover, .player-card a:not(.button):hover { color: var(--paper); }
+.quick-compare { padding-bottom: 28px; }
+.quick-compare h2, .guide-split h2, .buying-guide article h2 {
+  font-size: clamp(1.35rem, 2.5vw, 1.95rem);
+  line-height: 1.2;
+  letter-spacing: -.03em;
+}
+.switch-summary, .guide-split { display: grid; gap: clamp(16px, 3vw, 32px); margin-block: 24px 32px; }
+.switch-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.switch-summary > div, .guide-split section { padding-top: 18px; border-top: 2px solid var(--mint); }
+.switch-summary > div:nth-child(2), .guide-split section:nth-child(2) { border-color: var(--pink); }
+.switch-summary > div:nth-child(3) { border-color: var(--peach); }
+.switch-summary h3 { font-size: 1.1rem; }
+.switch-summary p, .guide-split p, .guide-intro p:not(.eyebrow), .comparison-date {
+  margin: 10px 0;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.quick-compare .discovery-links { gap: 8px; }
+.quick-compare .discovery-links a {
+  padding: 9px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  text-decoration: none;
+}
+.quick-compare .discovery-links a:hover { border-color: var(--mint); }
+.comparison-date { font-size: .9rem; max-width: 90ch; }
+.switch-guide, .buying-guide { padding-bottom: 54px; }
+.guide-intro, .guide-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.guide-intro { gap: 40px; align-items: center; padding-block: clamp(36px, 6vw, 84px); }
+.guide-intro h1 { font-size: clamp(2.1rem, 4vw, 3.6rem); line-height: 1.05; letter-spacing: -.045em; margin: 18px 0; }
+.guide-intro p:not(.eyebrow) { font-size: 1.1rem; margin-bottom: 24px; }
+.guide-screen { margin: 0; }
+.guide-screen a, .player-grid a.player-card-screen {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  color: var(--mint);
+  font: 600 .85rem/1.4 var(--mono);
+  text-decoration: none;
+  background: radial-gradient(ellipse at 35% 0%, #442958, transparent 88%), var(--ink-deep);
+  border-radius: var(--radius);
+  padding: 20px 12px 12px;
+}
+.guide-screen a:hover span, .player-card-screen:hover span { text-decoration: underline; text-underline-offset: 4px; }
+.guide-screen img { display: block; height: auto; max-width: 100%; object-fit: contain; }
+.guide-intro .guide-screen a { padding-block: clamp(24px, 4vw, 48px); }
+.guide-split .guide-screen { margin-bottom: 24px; }
+.guide-split .guide-screen img { height: clamp(130px, 18vw, 222px); }
+.player-grid .guide-screen img, .player-grid a.player-card-screen img { height: 154px; }
+.player-grid a.player-card-screen { margin: -8px -10px 2px; }
+.player-grid .player-actions { justify-items: stretch; }
+.player-grid .player-actions .button { text-align: center; padding: 11px 12px; }
+.player-grid .player-actions .text-link { font-size: .9rem; }
+.player-grid .player-actions .download-meta { margin: 0; padding-top: 4px; gap: 3px 16px; }
+.player-catalog #shop-disclosure, .buying-guide #shop-disclosure { margin-top: 18px; }
+.storage-choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: .88rem; }
+.storage-choice select {
+  appearance: none;
+  font: inherit;
+  background: var(--ink-deep) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237cede4' stroke-width='2'/%3E%3C/svg%3E") right 12px center no-repeat;
+  padding: 9px 36px 9px 12px;
+  color: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+@media (max-width: 760px) {
+  .guide-intro, .guide-split, .switch-summary { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .guide-intro .guide-screen img { max-height: 176px; }
+  .guide-split .guide-screen img { height: auto; }
+  .switch-summary > div { padding-top: 12px; }
+}
 .player-catalog { padding-bottom: clamp(40px, 6vw, 72px); }
+.player-catalog .page-intro { padding-block: clamp(24px, 3vw, 40px) 24px; }
+.player-card summary { color: var(--muted); font-size: .9rem; cursor: pointer; }
+.player-card summary:hover { color: var(--mint); }
+.player-card [data-storage-panel] { scroll-margin-top: 10rem; }
 .player-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 18px; }
 .player-card-heading h2 { font-size: clamp(22px, 2.2vw, 28px); line-height: 1.2; letter-spacing: -0.025em; }
 .player-card-heading h2 span { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; font-weight: 500; letter-spacing: normal; }
@@ -1928,8 +2022,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .build-col { position: sticky; top: 96px; }
 }
 
-@media (max-width: 1000px) {
-  .wrap { width: calc(100% - 56px); }
+@media (max-width: 1160px) {
   .header { position: relative; min-height: 0; padding: 14px 28px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .header:has(> .site-search:defined) { grid-template-columns: minmax(0, 1fr) auto; }
   .header:has(> .player-funnel) { grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; }
@@ -1941,6 +2034,10 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .header nav > a, .docs-menu > summary { padding: 6px 5px; min-height: 36px; }
   .docs-menu > summary { padding-inline-end: 10px; }
   .header nav .nav-cta { margin-left: 0; padding: 6px 10px; }
+}
+
+@media (max-width: 1000px) {
+  .wrap { width: calc(100% - 56px); }
   .home .hero-inner { gap: 32px; padding-block: 42px 52px; grid-template-columns: 1fr; }
   .hero-stage { max-width: 640px; width: 100%; margin-inline: auto; }
   h1 { font-size: clamp(48px, 6.4vw, 64px); }
@@ -2026,6 +2123,10 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .doc-section h2 { font-size: 28px; }
   .data-table { font-size: 14px; }
   .data-table tbody th { width: 36%; }
+  #hardware-prices .data-table :is(th, td) { padding-right: 8px; overflow-wrap: anywhere; }
+  #hardware-prices .data-table :is(th, td):last-child { padding-right: 0; }
+  #hardware-prices .retailer-cta { padding-inline: 8px; gap: 4px; }
+  #hardware-prices small { display: block; margin-top: 4px; }
   .spec-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .port-card { padding: 20px; }
   .port-card dl { grid-template-columns: minmax(0, 1fr); gap: 18px; }

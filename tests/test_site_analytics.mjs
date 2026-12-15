@@ -28,7 +28,7 @@ function visit(overrides = {}) {
     localStorage: { getItem: () => null },
     document: {
       title: docsTitle,
-      currentScript: { dataset: { domain, websiteId, paths: paths.join(',') } },
+      currentScript: { dataset: { domain, websiteId, paths: [...paths, '/choose-a-player.html', '/vs-podium.html'].join(',') } },
       referrer: 'https://search.example/results?q=private#secret',
     },
     URL, URLSearchParams, AbortSignal: { timeout: (ms) => ms },
@@ -255,6 +255,12 @@ test('release and direct download clicks send one event with artifact metadata',
 
 test('retailer clicks distinguish the listing, retailer, product, and placement without sending URLs', () => {
   const cases = [
+    ['/players.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['[data-player-card]'], 'amazon', 'player-card', 'echo', 'amazon-echo'],
+    ['/', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.home-hardware'], 'amazon', 'home-player', 'echo', 'amazon-echo'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#player-price-row'], 'amazon', 'comparison-matrix', 'echo', 'amazon-echo'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#hardware-prices'], 'amazon', 'price-list', 'echo', 'amazon-echo'],
+    ['/choose-a-player.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.buying-guide'], 'amazon', 'buying-guide', 'echo', 'amazon-echo'],
+    ['/vs-podium.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.switch-guide'], 'amazon', 'firmware-guide', 'echo', 'amazon-echo'],
     ['/install.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#get-player'], 'amazon', 'install-hardware', 'echo', 'amazon-echo'],
     ['/', 'https://www.amazon.com/Snowsky-Echo/dp/B0GK61Y1FD/', ['.hero'], 'amazon', 'hero', 'echo', 'amazon-echo'],
     ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3l6aw9p', [], 'aliexpress', 'hardware', 'echo', 'stone-digital-store'],
@@ -732,4 +738,14 @@ test('player-scoped routes preserve placements, comparison controls, and per-tar
   expectEvents(firmware, [
     ['site_cta', { action: 'install', placement: 'features-intro' }],
   ], '/echo/firmware.html');
+});
+
+test('accessory reporting only accepts published categories and drops search terms', () => {
+  const session = visit({ location: new URL(site + '/choose-a-player.html') });
+  for (const accessory of ['microsd', 'private@example.org']) {
+    clickLink(session, link('https://www.amazon.com/s?k=private', { dataset: { accessory } }, ['.buying-guide']));
+  }
+  expectEvents(session, [['retailer_click', {
+    retailer: 'amazon', placement: 'buying-guide', product: 'microsd', offer: 'amazon-search',
+  }]], '/choose-a-player.html');
 });

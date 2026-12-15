@@ -59,6 +59,8 @@ class PublicationMediaTests(unittest.TestCase):
     def test_offline_tour_uses_every_player_and_no_remote_images(self):
         html = player_tour.standalone(self.players, self.frames, "v1.1.0-alpha", "abc").decode()
         self.assertIn('content="v1.1.0-alpha@abc"', html)
+        self.assertNotIn('class="tour-setup', html)
+        self.assertIn('class="tour-setup', player_tour.panel(self.players, self.frames, "v1.1.0-alpha"))
         self.assertNotIn("assets/screens/", html)
         for player in self.players:
             panel = html.split(f'<template data-model="{player["id"]}"')[1].split("</template>")[0]

@@ -19,6 +19,7 @@ import tempfile
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from common import parse_players_config
+import site_discovery
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -179,9 +180,9 @@ def add_search(files):
     with tempfile.TemporaryDirectory(prefix="site-search-", dir=scratch_tmp) as folder:
         root = Path(folder)
         # The guides are currently in English. Every homepage searches the same corpus.
-        for name in PUBLIC_FILES:
-            if name.endswith(".html"):
-                (root / name).write_bytes(files[name])
+        for name, page in files.items():
+            if name.endswith(".html") and "/" not in name:
+                (root / name).write_bytes(page)
         env = dict(os.environ, TMPDIR=folder)
         env.setdefault("npm_config_cache", str(SCRATCH / "tools/pagefind-npm"))
         try:
@@ -246,12 +247,19 @@ def _rewrite_head(player, page_name, files, scenes):
         template.format(brand=brand, player=player_name)
         for template in PLAYER_PAGE_METADATA[page_name]
     )
+    if page_name == "index.html" and player.get("pitch"):
+        description = f"{player_name}. {player['pitch']}"
     player_image = _find_social_image(files, f"player-{slug}")
     social_image = player_image or _find_social_image(files, "home")
     og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
     scene = scenes.get(f"player-{slug}", "firmware")
     og_image_alt = f"{brand} {scene} on {player_name}." if player_image else f"{brand} Now Playing."
 
+    return _page_metadata(title, description, canonical, og_image_url, og_image_alt)
+
+
+def _page_metadata(title, description, canonical, og_image_url, og_image_alt):
+    brand = IDENTITY["name"]
     tags = []
     tags.append(f'<title>{html_escape(title)}</title>')
     tags.append(f'<meta name="description" content="{html_escape(description, quote=True)}">')
@@ -421,6 +429,62 @@ def _show_player_static(source, page_name, player, config):
     return _OPENING_TAG.sub(rewrite, source)
 
 
+def _replace_metadata(source, tags):
+    if "</head>" in source:
+        managed_re = re.compile(
+            r'<title\b[^>]*>.*?</title>\s*'
+            r'|<link\s[^>]*rel="(?:canonical|alternate)"[^>]*>\s*'
+            r'|<meta\s[^>]*(?:name="(?:description|twitter:[^"]*)"'
+            r'|property="(?:og:[^"]*)"'
+            r')[^>]*>\s*'
+            r'|<script\s[^>]*type="application/ld\+json"[^>]*>.*?</script>\s*',
+            re.I | re.S,
+        )
+        head, _, body = source.partition("</head>")
+        head = managed_re.sub("", head)
+        head = re.sub(r'\sdata-i18n(?:-attrs)?="[^"]*"', "", head)
+        source = head.rstrip() + "\n" + tags + "\n</head>" + body
+    return source
+
+
+def bind_shop_links(files, config):
+    """Resolve each hardware offer at build time, including on pages without JavaScript."""
+    offers = {player["shop"]["target"]: player["shop"]["url"] for player in config["players"]}
+
+    def bind(match):
+        target = match[1]
+        if target not in offers:
+            raise ValueError(f"No retailer listing for {target}")
+        return f'{match[0]} href="{html_escape(offers[target], quote=True)}"'
+
+    for path, data in files.items():
+        if path.endswith(".html") and b'data-shop-for=' in data:
+            files[path] = re.sub(r'data-shop-for="([^"]+)"', bind, data.decode()).encode()
+
+
+def add_discovery_pages(files):
+    # Share the static navigation, footer and social assets with the main pages.
+    source = files["comparison.html"].decode()
+    if 'id="feature-matrix"' not in source:
+        return
+    config = load_players_config(files["players-config.js"])
+    template = source.replace('<script src="comparison.js" defer></script>', '').replace(' aria-current="page"', '')
+    players = {player["id"]: player for player in config["players"]}
+    for path, guide in site_discovery.guides(config):
+        image = _find_social_image(files, guide.social)
+        if not image:
+            raise ValueError(f"Missing share image for {path}")
+        alt = (f'{IDENTITY["name"]} on {players[guide.model]["name"]}.' if guide.model
+               else f'{IDENTITY["name"]} player guide.' if guide.social == "docs" else f'Choose your {IDENTITY["name"]} player.')
+        metadata = _page_metadata(guide.title, guide.description, f"{SITE_ORIGIN}/{path}", f"{SITE_ORIGIN}/{image}", alt)
+        page = re.sub(r"<main\b.*?</main>", lambda _: guide.body, template, count=1, flags=re.S)
+        page = _replace_metadata(page, metadata)
+        if guide.model:
+            page = page.replace('<body class="comparison-page">', f'<body data-default-player="{guide.model}">', 1)
+        files[path] = page.encode()
+    bind_shop_links(files, config)
+
+
 def generate_player_pages(files):
     import site_social
     scenes = {card["name"]: card["image_alt"] for card in site_social.social_cards() if "page" not in card}
@@ -437,20 +501,7 @@ def generate_player_pages(files):
                 continue
             source = source_data.decode("utf-8")
             new_head_tags = _rewrite_head(player, page_name, files, scenes)
-            if "</head>" in source:
-                managed_re = re.compile(
-                    r'<title\b[^>]*>.*?</title>\s*'
-                    r'|<link\s[^>]*rel="(?:canonical|alternate)"[^>]*>\s*'
-                    r'|<meta\s[^>]*(?:name="(?:description|twitter:[^"]*)"'
-                    r'|property="(?:og:[^"]*)"'
-                    r')[^>]*>\s*'
-                    r'|<script\s[^>]*type="application/ld\+json"[^>]*>.*?</script>\s*',
-                    re.I | re.S,
-                )
-                head, _, body = source.partition("</head>")
-                head = managed_re.sub("", head)
-                head = re.sub(r'\sdata-i18n(?:-attrs)?="[^"]*"', "", head)
-                source = head.rstrip() + "\n" + new_head_tags + "\n</head>" + body
+            source = _replace_metadata(source, new_head_tags)
             source = _rewrite_player_links(source, slug, player_names, player_routes)
             source = re.sub(
                 r"<body\b[^>]*>",
@@ -461,6 +512,10 @@ def generate_player_pages(files):
             )
             source = _show_player_static(source, page_name, player, config)
             if page_name == "index.html":
+                if player.get("pitch"):
+                    source = re.sub(r'<p class="hero-copy"[^>]*>.*?</p>',
+                                    lambda _: f'<p class="hero-copy">{html_escape(player["pitch"])}</p>',
+                                    source, count=1, flags=re.S)
                 title = html_escape(f"{IDENTITY['name']} for {player['name']}")
                 source = re.sub(
                     r'<h1\b([^>]*\bid="hero-title"[^>]*)>.*?</h1>',
@@ -581,6 +636,7 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
             raise ValueError("players.html needs one player tour")
         tour = player_tour.panel(players, files, tour_version())
         files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
+    add_discovery_pages(files)
     studio_packs(files, catalog)
     files["studio/fonts/inter_regular_16_core.bin"] = studio_base_font()
     if (SITE / "i18n/locales.json").is_file():

@@ -190,7 +190,7 @@ class SearchPublicationTests(unittest.TestCase):
             root = Path(command[command.index("--site") + 1])
             self.assertIn(f"pagefind@{publisher.PAGEFIND_VERSION}", command)
             self.assertEqual({path.name for path in root.iterdir()},
-                             {name for name in publisher.PUBLIC_FILES if name.endswith(".html")})
+                             {name for name in publisher.PUBLIC_FILES if name.endswith(".html")} | set(publisher.site_discovery.GUIDE_PATHS))
             self.assertIn(b"<main", (root / "docs.html").read_bytes())
             for name in required:
                 target = root / name

@@ -665,6 +665,7 @@
             'data-release-channel': info.primary.channel,
           }, formatReleaseLabel(info.primary)),
         );
+        if (container.hasAttribute('data-primary-only')) return;
         if (info.preview) {
           container.append(
             createEl('span', {
@@ -1741,6 +1742,19 @@
     const playerChoiceControls = [...document.querySelectorAll('[data-player-choice]')];
     const playerPanels = [...document.querySelectorAll('[data-player-panel], [data-player-view], [data-player-only]')];
     const playerCards = [...document.querySelectorAll('[data-player-card]')];
+    const miniStorage = document.querySelector('#mini-storage');
+    const storagePanels = [...document.querySelectorAll('[data-storage-panel]')];
+    if (miniStorage) {
+      miniStorage.parentElement.hidden = false;
+      miniStorage.addEventListener('change', () => {
+        const target = miniStorage.value;
+        applyPlayer('echo-mini', { target, updateUrl: true, hash: target });
+      });
+      window.addEventListener('hashchange', () => {
+        const target = normalizeExplicitTarget(location.hash.slice(1));
+        if (target && normalizePlayer(target) === 'echo-mini') applyPlayer('echo-mini', { target });
+      });
+    }
     const playerCols = [...document.querySelectorAll('[data-player-col]')];
     const hrefKeys = [...new Set([...VALID_PLAYERS, ...VALID_TARGETS])];
     const hrefSelector = hrefKeys.map((id) => `[data-player-href-${id}]`).join(', ');
@@ -1873,6 +1887,10 @@
       for (const card of playerCards) {
         card.classList.toggle('is-selected', matchesPlayerScope(card.dataset.playerCard, activePlayer, activeTarget));
       }
+      if (miniStorage) {
+        if (activePlayer === 'echo-mini') miniStorage.value = activeTarget;
+        for (const panel of storagePanels) panel.hidden = panel.dataset.storagePanel !== miniStorage.value;
+      }
 
       for (const cell of playerCols) {
         cell.classList.toggle('is-selected-col', matchesPlayerScope(cell.dataset.playerCol, activePlayer, activeTarget));
@@ -1916,10 +1934,13 @@
             slot.textContent = value;
           }
         }
-        if (profile.shop) {
-          for (const link of playerShopLinks) {
-            if (link.getAttribute('href') !== profile.shop.url) link.setAttribute('href', profile.shop.url);
-            if (link.textContent !== profile.shop.label) link.textContent = profile.shop.label;
+        for (const link of playerShopLinks) {
+          const offer = profile.shop;
+          link.hidden = !offer || offer.target !== activeTarget;
+          if (link.hidden) link.removeAttribute('href');
+          else {
+            link.setAttribute('href', offer.url);
+            link.textContent = offer.label;
           }
         }
       }
@@ -1984,6 +2005,7 @@
         return {
           player: fromQuery,
           target: (explicitQueryTarget && normalizePlayer(explicitQueryTarget) === fromQuery ? explicitQueryTarget : null) ||
+            (explicitHashTarget && normalizePlayer(explicitHashTarget) === fromQuery ? explicitHashTarget : null) ||
             (storedTarget && normalizePlayer(storedTarget) === fromQuery ? storedTarget : normalizeTarget(fromQuery)),
           persist: true,
           fromHash: false,

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+import site_discovery
 import site_guide
 import site_screenshots as shots
 import site_social
@@ -140,16 +141,21 @@ def check_previews(files, players):
         image = fields.get("og:image", "")
         title = fields.get("og:title")
         alt = fields.get("og:image:alt")
-        player = names.get(page.partition("/")[0])
+        guide = site_discovery.COMPARISONS.get(page)
+        slug = next(p["slug"] for p in players if p["id"] == guide.player) if guide else page.partition("/")[0]
+        player = names.get(slug)
         public_text = " ".join(filter(None, (title, description, alt)))
         if player:
             if not all(player in value for value in (title or "", description or "", alt or "")):
                 raise ValueError(f"{page}: missing player in preview")
+        elif page == "echo-vs-mini.html":
+            if "ECHO" not in title or "MINI" not in title:
+                raise ValueError(f"{page}: missing compared players in preview")
         elif re.search(r"\b(?:ECHO|Snowsky|DAP Neo|Fosi Audio)\b", public_text, re.I):
             raise ValueError(f"{page}: shared preview singles out a player")
         origin = "https://" + shots.IDENTITY["name"].lower() + ".com/"
         path = image.removeprefix(origin)
-        if player and not re.fullmatch(r"assets/social/player-" + re.escape(page.partition("/")[0]) + r"-[a-f0-9]{12}\.png", path):
+        if player and not re.fullmatch(r"assets/social/player-" + re.escape(slug) + r"-[a-f0-9]{12}\.png", path):
             raise ValueError(f"{page}: preview image belongs to another player")
         if not player and path.startswith("assets/social/player-"):
             raise ValueError(f"{page}: shared preview uses a player-specific card")

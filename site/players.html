@@ -54,7 +54,12 @@
 <main id="main" class="wrap player-catalog">
   <div class="page-intro">
     <h1 class="page-title">Choose your player</h1>
-    <p>Explore the screens and controls, then pick your model and storage size for installation.</p>
+    <p>Wide screen, pocket cassette, or scroll wheel? See the screens side by side and check which version fits your player.</p>
+    <div class="discovery-links">
+      <a href="choose-a-player.html" data-cta="shop">Buying guide →</a>
+      <a href="comparison.html" data-cta="compare">Compare firmware →</a>
+      <a href="echo-vs-mini.html">ECHO vs ECHO MINI →</a>
+    </div>
     <details id="tour">
       <summary>Compare firmware screens</summary>
       <!-- player-tour -->
@@ -63,75 +68,95 @@
   </div>
   <div class="player-grid">
     <article class="player-card download-card" id="echo" data-player-card="echo" aria-labelledby="echo-title">
-      <figure class="player-card-screen"><img src="assets/screens/now-playing-spectrum.png" width="480" height="222" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Snowsky ECHO"></figure>
+      <a href="players.html?player=echo#tour" class="player-card-screen" data-cta="explore">
+        <img src="assets/screens/cover-flow.png" width="480" height="222" decoding="async" alt="ECHO Cover Flow with album artwork">
+        <span>Try ECHO →</span>
+      </a>
       <header class="player-card-heading">
-        <h2 id="echo-title"><a href="/echo/">ECHO</a> <span>Full-size player</span></h2>
-        <div class="release-badges" data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">v1.0.1</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Early Preview</span></div>
+        <h2 id="echo-title"><a href="/echo/">ECHO</a> <span>The full-size album browser</span></h2>
+        <div class="release-badges" data-player-release-badges="echo" data-primary-only><span class="release-badge release-badge--stable" data-release-channel="stable">v1.0.1</span></div>
       </header>
-      <dl class="player-facts">
-        <div><dt>Screen</dt><dd>2.39″ · 480 × 222</dd></div>
-        <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
-        <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
-        <div><dt>Storage</dt><dd>4 or 8 GB + microSD</dd></div>
-      </dl>
+      <p>Flip through covers on the widest screen. Pull tracks from internal storage and a card into one queue.</p>
+      <details>
+        <summary>Screen, controls and storage</summary>
+        <dl class="player-facts">
+          <div><dt>Screen</dt><dd>2.39″ · 480 × 222</dd></div>
+          <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
+          <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
+          <div><dt>Storage</dt><dd>4 or 8 GB + microSD</dd></div>
+        </dl>
+      </details>
       <div class="player-actions">
-        <div class="download-actions"><a class="button" href="install.html#echo">Install Gnarlyr <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=echo">Guide →</a><a class="text-link" href="hardware.html?player=echo#specs">Hardware →</a><a class="text-link" href="recovery.html#echo">Recovery →</a></div>
+        <p>Both sizes support Gnarlyr 1.0. Install with Companion or copy the update over USB.</p>
+        <a class="button" href="install.html#echo" data-cta="install">Install Gnarlyr →</a>
+        <a class="text-link" data-shop-for="echo" rel="sponsored nofollow" aria-describedby="shop-disclosure">Check ECHO price on Amazon ↗</a>
+        <div class="download-meta"><a href="vs-fiio-echo.html">Compare</a><a href="docs.html?player=echo">Guide</a><a href="recovery.html#echo">Recovery</a></div>
       </div>
     </article>
-    <article class="player-card download-card" id="echo-mini-512" data-player-card="echo-mini" aria-labelledby="echo-mini-512-title">
-      <figure class="player-card-screen"><img src="assets/screens/echo-mini/now-playing-spectrum.png" width="320" height="170" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Snowsky ECHO MINI"></figure>
+    <article class="player-card download-card" id="echo-mini" data-player-card="echo-mini" aria-labelledby="echo-mini-title">
+      <a href="players.html?player=echo-mini#tour" class="player-card-screen" data-cta="explore">
+        <img src="assets/screens/echo-mini/now-playing-cassette.png" width="320" height="170" decoding="async" alt="ECHO MINI cassette view">
+        <span>Try ECHO MINI →</span>
+      </a>
       <header class="player-card-heading">
-        <h2 id="echo-mini-512-title"><a href="/echo-mini/">ECHO MINI</a> <span>512 MB</span></h2>
-        <div class="release-badges" data-player-release-badges="echo-mini-512"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Early Preview</span></div>
+        <h2 id="echo-mini-title"><a href="/echo-mini/">ECHO MINI</a> <span>A cassette deck in your pocket</span></h2>
+        <div class="release-badges" data-storage-panel="echo-mini-512" data-player-release-badges="echo-mini-512"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Early Preview</span></div>
+        <div class="release-badges" data-storage-panel="echo-mini-8gb" data-player-release-badges="echo-mini-8gb"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Emulator only</span></div>
       </header>
-      <dl class="player-facts">
-        <div><dt>Screen</dt><dd>1.99″ · 320 × 170</dd></div>
-        <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
-        <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
-        <div><dt>Storage</dt><dd>512 MB + microSD</dd></div>
-      </dl>
-      <div class="player-actions">
-        <div class="download-actions"><a class="button" href="install.html#echo-mini-512">Firmware and setup <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=echo-mini">Guide →</a><a class="text-link" href="hardware.html?player=echo-mini#compatibility">Hardware →</a><a class="text-link" href="recovery.html#echo-mini-512">Recovery →</a></div>
+      <p>Sequence two sides of a tape and flip it as you listen. The MINI keeps both headphone outputs.</p>
+      <details>
+        <summary>Screen, controls and storage</summary>
+        <dl class="player-facts">
+          <div><dt>Screen</dt><dd>1.99″ · 320 × 170</dd></div>
+          <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
+          <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
+          <div><dt>Storage</dt><dd>512 MB or 8 GB + microSD</dd></div>
+        </dl>
+      </details>
+      <label class="storage-choice" hidden>Internal storage
+        <select id="mini-storage"><option value="echo-mini-512">512 MB</option><option value="echo-mini-8gb">8 GB</option></select>
+      </label>
+      <div class="player-actions" id="echo-mini-512" data-storage-panel="echo-mini-512">
+        <p>Gnarlyr 1.1 needs the 512 MB MINI. Check internal capacity before buying. The 8 GB edition is unsupported.</p>
+        <a class="button" href="install.html#echo-mini-512" data-cta="install">Check 512 MB setup →</a>
+        <div class="download-meta"><a href="vs-fiio-mini.html">Compare</a><a href="docs.html?player=echo-mini">Guide</a><a href="recovery.html#echo-mini-512">Recovery</a></div>
       </div>
-    </article>
-    <article class="player-card download-card" id="echo-mini-8gb" data-player-card="echo-mini" aria-labelledby="echo-mini-8gb-title">
-      <figure class="player-card-screen"><img src="assets/screens/echo-mini/now-playing-spectrum.png" width="320" height="170" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Snowsky ECHO MINI"></figure>
-      <header class="player-card-heading">
-        <h2 id="echo-mini-8gb-title"><a href="/echo-mini/">ECHO MINI</a> <span>8 GB</span></h2>
-        <div class="release-badges" data-player-release-badges="echo-mini-8gb"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Emulator only</span></div>
-      </header>
-      <dl class="player-facts">
-        <div><dt>Screen</dt><dd>1.99″ · 320 × 170</dd></div>
-        <div><dt>Outputs</dt><dd>3.5 mm &amp; 4.4 mm balanced</dd></div>
-        <div><dt>Controls</dt><dd>Five buttons + Power</dd></div>
-        <div><dt>Storage</dt><dd>8 GB + microSD</dd></div>
-      </dl>
-      <div class="player-actions">
-        <div class="download-actions"><a class="button" href="install.html#echo-mini-8gb">Emulator only <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=echo-mini">Guide →</a><a class="text-link" href="hardware.html?player=echo-mini#compatibility">Hardware →</a><a class="text-link" href="recovery.html#echo-mini-8gb">Recovery →</a></div>
+      <div class="player-actions" id="echo-mini-8gb" data-storage-panel="echo-mini-8gb">
+        <p>Keep the 8 GB MINI on its original firmware. There is no Gnarlyr install or recovery for this version.</p>
+        <a class="text-link" href="install.html#echo-mini-8gb">8 GB compatibility →</a>
+        <a class="text-link" data-shop-for="echo-mini-8gb" rel="sponsored nofollow" aria-describedby="shop-disclosure">View stock 8 GB MINI on Amazon ↗</a>
+        <div class="download-meta"><a href="vs-echopod.html">Compare EchoPod</a><a href="recovery.html#echo-mini-8gb">Recovery limits</a></div>
       </div>
     </article>
     <article class="player-card download-card" id="fosi-neo" data-player-card="fosi-neo" aria-labelledby="fosi-neo-title">
-      <figure class="player-card-screen"><img src="assets/screens/fosi-neo/now-playing-spectrum.png" width="320" height="240" loading="lazy" decoding="async" alt="Now Playing with the spectrum visualizer on Fosi Audio DAP Neo"></figure>
+      <a href="players.html?player=fosi-neo#tour" class="player-card-screen" data-cta="explore">
+        <img src="assets/screens/fosi-neo/now-playing-spectrum.png" width="320" height="240" decoding="async" alt="DAP Neo Now Playing with spectrum display">
+        <span>Try DAP Neo →</span>
+      </a>
       <header class="player-card-heading">
-        <h2 id="fosi-neo-title"><a href="/fosi-dap-neo/">DAP Neo</a> <span>Fosi Audio</span></h2>
+        <h2 id="fosi-neo-title"><a href="/fosi-dap-neo/">DAP Neo</a> <span>Made for the scroll wheel</span></h2>
         <div class="release-badges" data-player-release-badges="fosi-neo"><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">Early Preview</span></div>
       </header>
-      <dl class="player-facts">
-        <div><dt>Screen</dt><dd>2.0″ · 320 × 240</dd></div>
-        <div><dt>Output</dt><dd>3.5 mm</dd></div>
-        <div><dt>Controls</dt><dd>Rotary wheel, side volume + Power</dd></div>
-        <div><dt>Storage</dt><dd>eMMC (<code>GNR NEO</code>) + microSD</dd></div>
-        <div><dt>Firmware</dt><dd><code>GNRNEO.IMG</code></dd></div>
-      </dl>
+      <p>Spin through a long track list, press Center to play, and put together a 74- or 80-minute MixCD.</p>
+      <details>
+        <summary>Screen, controls and storage</summary>
+        <dl class="player-facts">
+          <div><dt>Screen</dt><dd>2.0″ · 320 × 240</dd></div>
+          <div><dt>Output</dt><dd>3.5 mm</dd></div>
+          <div><dt>Controls</dt><dd>Wheel, Center, volume, Power</dd></div>
+          <div><dt>Storage</dt><dd>Internal + microSD</dd></div>
+          <div><dt>Update file</dt><dd><code>GNRNEO.IMG</code> on <code>GNR NEO</code></dd></div>
+        </dl>
+      </details>
       <div class="player-actions">
-        <div class="download-actions"><a class="button" href="install.html#fosi-neo">Firmware and setup <span aria-hidden="true">→</span></a></div>
-        <div class="download-meta"><a class="text-link" href="docs.html?player=fosi-neo">Guide →</a><a class="text-link" href="hardware.html?player=fosi-neo#fosi-neo-hardware">Hardware →</a><a class="text-link" href="recovery.html#fosi-neo">Recovery →</a></div>
+        <p>Gnarlyr 1.1 updates only. First installation from Fosi firmware is unavailable.</p>
+        <a class="button" href="install.html#fosi-neo" data-cta="install">Check update options →</a>
+        <a class="text-link" data-shop-for="fosi-neo" rel="sponsored nofollow" aria-describedby="shop-disclosure">View stock DAP Neo on Amazon ↗</a>
+        <div class="download-meta"><a href="vs-fosi-neo.html">Compare</a><a href="docs.html?player=fosi-neo">Guide</a><a href="recovery.html#fosi-neo">Recovery</a></div>
       </div>
     </article>
   </div>
+  <p class="affiliate-disclosure" id="shop-disclosure">Players ship with their original firmware. Gnarlyr is free. As an Amazon Associate I earn from qualifying purchases, which help fund development.</p>
   <p class="hardware-link"><a class="text-link" href="hardware.html">Compare full hardware specs →</a></p>
 </main>
 <footer class="wrap">
