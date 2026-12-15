@@ -42,26 +42,57 @@ const galleryRepo = readFileSync(new URL('../site/themes.html', import.meta.url)
   .match(/https:\/\/github\.com\/([^"]+)\/tree\/main\/examples\/themes/)[1];
 const galleryRaw = new URL(`https://raw.githubusercontent.com/${galleryRepo}/main/`);
 
-test('Gallery colors include every palette role and combine with search, category, and tag filters', async () => {
+test('Palette size sorting keeps every role while color browsing groups the swatches on each card', async () => {
   const { readPalette } = await codec();
-  const { listingDetails, matchesFilters, paletteColors, uniqueColors } = await import(new URL('gallery-filters.js', studio));
-  const id = galleryListing.id;
-  const { palette } = JSON.parse(readFileSync(new URL(`../examples/themes/${id}/theme.json`, import.meta.url)));
+  const { paletteColors, paletteRegions } = await import(new URL('gallery-filters.js', studio));
+  const { palette } = JSON.parse(readFileSync(new URL(`../examples/themes/${galleryListing.id}/theme.json`, import.meta.url)));
   const colors = paletteColors(readPalette(palette), galleryListing.swatches);
   assert.ok(colors.size > galleryListing.swatches.length);
-  const fallback = paletteColors(undefined, ['#FF0000', '#ff0000', 'invalid']);
-  assert.deepEqual([...fallback], ['#ff0000']);
-  assert.equal(uniqueColors([{ colors }, { colors }]).length, colors.size);
+  assert.deepEqual([...paletteColors(undefined, ['#FF0000', '#ff0000', 'invalid'])], ['#ff0000']);
+  assert.deepEqual(paletteRegions(['#eef2ff', '#fff6ff', '#ffffff']), new Set(['White']));
+  assert.deepEqual(paletteRegions(['#080e1a', '#81828a']), new Set(['Black', 'Gray']));
+  assert.deepEqual(paletteRegions(['#ff0010', '#ff1000']), new Set(['Red']));
+  assert.deepEqual(paletteRegions(['#ff9900', '#ff9901']), new Set(['Orange', 'Yellow']));
+  assert.deepEqual(paletteRegions([]), new Set());
+});
 
-  const details = listingDetails(id);
-  const entry = { ...details, colors, keywords: 'scope dark phosphor' };
-  const filters = { terms: ['phosphor'], category: details.categoryIds[0], tag: details.tags[0], selectedColors: [...colors].slice(0, 2) };
-  assert.ok(matchesFilters(entry, filters));
-  const absent = ['#ffffff', '#ff0000', '#0000ff'].find((value) => !colors.has(value));
-  assert.equal(matchesFilters(entry, { ...filters, selectedColors: [...filters.selectedColors, absent] }), false);
-  assert.equal(matchesFilters(entry, { ...filters, category: 'unrelated' }), false);
-  assert.equal(matchesFilters(entry, { ...filters, tag: 'Unrelated' }), false);
-  assert.equal(matchesFilters(entry, { ...filters, terms: ['unrelated'] }), false);
+test('Gallery range counts respect text, tag, category and player filters and count each theme once', async () => {
+  const { galleryResults, paletteRegions } = await import(new URL('gallery-filters.js', studio));
+  const sample = { categoryIds: ['arcade'], tags: ['Neon'], keywords: 'arcade racer', screens: ['480x222'] };
+  const blue = { ...sample, regions: paletteRegions(['#384dff', '#2255ee']) };
+  const teal = { ...sample, regions: paletteRegions(['#00ffd5']) };
+  const both = { ...sample, regions: paletteRegions(['#1111ff', '#00eeee']) };
+  const filters = { category: 'arcade', tag: 'Neon', terms: ['racer'], player: 'echo', fullArtwork: true,
+    selectedColors: ['Blue', 'Teal'] };
+  const entries = [blue, teal, both, { ...blue, tags: [] }, { ...blue, categoryIds: [] },
+    { ...blue, keywords: '' }, { ...blue, screens: ['320x240'] }];
+  const any = galleryResults(entries, filters);
+  assert.deepEqual([...any.visible], [blue, teal, both]);
+  assert.deepEqual(Object.fromEntries(any.counts), { Blue: 2, Teal: 2 });
+  const all = galleryResults(entries, { ...filters, matchAll: true });
+  assert.deepEqual([...all.visible], [both]);
+  assert.deepEqual(Object.fromEntries(all.counts), { Blue: 1, Teal: 1 });
+  assert.equal(galleryResults(entries, { ...filters, selectedColors: ['Red'] }).visible.size, 0);
+  assert.equal(galleryResults(entries, { ...filters, selectedColors: [] }).visible.size, 3);
+});
+
+test('The gallery groups new players by artwork fit even when they share a screen size', async (t) => {
+  const players = [
+    { id: 'one', name: 'Wide', screen: { width: 480, height: 222 } },
+    { id: 'two', name: 'Wide II', screen: { width: 480, height: 222 } },
+    { id: 'three', name: 'Small', screen: { width: 320, height: 170 } },
+  ];
+  const configKey = `${identity.id}_PLAYERS_CONFIG`;
+  const before = globalThis[configKey];
+  t.after(() => {
+    if (before === undefined) delete globalThis[configKey];
+    else globalThis[configKey] = before;
+  });
+  globalThis[configKey] = { players };
+  const { playerSupport } = await import(new URL('gallery-filters.js?profiles', studio));
+  assert.deepEqual(playerSupport(['480x222']), { full: ['Wide', 'Wide II'], shared: ['Small'] });
+  assert.deepEqual(playerSupport([]), { full: ['Wide', 'Wide II', 'Small'], shared: [] });
+  assert.deepEqual(playerSupport(undefined), { full: [], shared: [] });
 });
 
 test('Gallery sort reverses the requested field and keeps unknown dates last', async () => {

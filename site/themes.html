@@ -57,7 +57,7 @@
   </div>
   <section class="doc-section wrap" id="gallery" aria-labelledby="gallery-title">
     <h2 id="gallery-title">Theme gallery</h2>
-    <p>Filter by player to find full-screen artwork. Colors and compatible graphics can carry across players.</p>
+    <p>Filter by player to find full-screen artwork. Open a theme to preview it and check player support.</p>
     <div class="theme-gallery-search" id="theme-gallery-search" hidden>
       <div class="theme-gallery-fields">
         <div class="language-field">
@@ -96,9 +96,13 @@
         Full theme for this player
       </label>
       <details class="theme-color-filter" id="theme-color-filter">
-        <summary>Palette colors<span id="theme-color-selection"></span></summary>
-        <p id="theme-color-help">Loading palette colors…</p>
-        <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Palette colors" aria-describedby="theme-color-help"></div>
+        <summary>Color range<span id="theme-color-selection"></span></summary>
+        <p id="theme-color-help">Tap a color or drag across a range to find themes with similar swatches.</p>
+        <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Color ranges" aria-describedby="theme-color-help"></div>
+        <div class="theme-color-options">
+          <label><input type="checkbox" id="theme-color-all" aria-controls="catalog-themes"> Match all selected colors</label>
+          <button type="button" id="theme-color-clear" hidden>Clear colors</button>
+        </div>
       </details>
       <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
     </div>
@@ -114,9 +118,9 @@
         </form>
       </div>
       <p class="theme-preview-meta" id="theme-preview-meta"></p>
-      <div id="theme-preview-compatibility"></div>
       <p id="theme-preview-description" hidden></p>
       <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
+      <div id="theme-preview-compatibility"></div>
       <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
       <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
       <div class="theme-preview-controls" id="theme-preview-controls">

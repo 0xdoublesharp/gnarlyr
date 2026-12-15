@@ -1,5 +1,6 @@
 import { fetchCatalog, fetchManifest, fetchThemeSource } from './catalog.js';
-import { categories, listingDetails, matchesFilters, paletteColors, playerFit, players, sortThemes, uniqueColors } from './gallery-filters.js';
+import { categories, colorRegions, galleryResults, listingDetails, paletteColors, paletteRegions,
+  players, playerSupport, sortThemes } from './gallery-filters.js';
 import { encodeTheme } from './gtheme-codec.js';
 import { themeDeepLink } from './theme-link.js';
 
@@ -13,10 +14,10 @@ const category = document.getElementById('theme-category');
 const tag = document.getElementById('theme-tag');
 const sort = document.getElementById('theme-sort');
 const clearFilters = document.getElementById('theme-clear-filters');
-const colorFilter = document.getElementById('theme-color-filter');
 const colorGrid = document.getElementById('theme-colors');
 const colorSelection = document.getElementById('theme-color-selection');
-const colorHelp = document.getElementById('theme-color-help');
+const matchAll = document.getElementById('theme-color-all');
+const clearColors = document.getElementById('theme-color-clear');
 const status = document.getElementById('theme-gallery-status');
 const retry = document.getElementById('theme-gallery-retry');
 const previewDialog = document.getElementById('theme-preview');
@@ -57,24 +58,32 @@ function updateResults() {
   results.dataset.mode = terms.length ? 'search' : filtered ? 'filter' : 'browse';
   clearFilters.hidden = !filtered && !terms.length;
   artworkField.hidden = !player.value;
-  colorSelection.textContent = selectedColors.size ? ` · ${selectedColors.size} selected` : '';
-  const filters = { terms, category: category.value, tag: tag.value, selectedColors: [...selectedColors],
-    player: player.value, fullArtwork: artwork.checked };
-  let visible = 0;
+  clearColors.hidden = !selectedColors.size;
+  const selection = [...selectedColors];
+  colorSelection.textContent = selection.length > 2 ? ` · ${selection.length} selected`
+    : selection.length ? ' · ' + selection.join(', ') : '';
+  const filters = { terms, category: category.value, tag: tag.value, selectedColors: selection,
+    matchAll: matchAll.checked, player: player.value, fullArtwork: artwork.checked };
+  const { visible, counts } = galleryResults(cards, filters);
   for (const entry of cards) {
-    entry.card.hidden = !matchesFilters(entry, filters);
-    if (!entry.card.hidden) visible++;
+    const hidden = !visible.has(entry);
+    if (entry.card.hidden !== hidden) entry.card.hidden = hidden;
   }
-  const summary = visible ? `${visible} ${visible === 1 ? 'theme' : 'themes'}`
+  for (const button of colorGrid.children) {
+    const count = counts.get(button.value) ?? 0;
+    button.setAttribute('aria-pressed', String(selectedColors.has(button.value)));
+    button.setAttribute('aria-label', `${button.value}, ${count} ${count === 1 ? 'theme' : 'themes'}`);
+    button.querySelector('span').textContent = count;
+  }
+  const summary = visible.size ? `${visible.size} ${visible.size === 1 ? 'theme' : 'themes'}`
     : cards.length ? 'No themes match these filters.' : 'No themes are available.';
   status.textContent = fromRepository ? summary : `Showing the published catalog. ${summary}`;
 }
 
 function resetFilters() {
   search.value = category.value = tag.value = player.value = '';
-  artwork.checked = false;
+  artwork.checked = matchAll.checked = false;
   selectedColors.clear();
-  for (const button of colorGrid.children) button.setAttribute('aria-pressed', 'false');
   selectPlayer();
 }
 
@@ -84,26 +93,61 @@ function fillOptions(select, items) {
 }
 
 function renderColorFilters() {
-  const colors = uniqueColors(cards);
-  colorHelp.textContent = colors.length ? 'Choose colors to find themes that contain all of them.' : 'No palette colors are available.';
-  for (const color of colors) {
-    const button = append(colorGrid, 'button', '', {
-      type: 'button', class: 'theme-color-swatch', title: color, 'aria-label': `Filter by ${color}`,
-      'aria-pressed': 'false', 'aria-controls': 'catalog-themes',
+  for (const { name, from, to } of colorRegions) {
+    const button = append(colorGrid, 'button', name, {
+      type: 'button', class: 'theme-color-swatch', value: name, 'aria-controls': 'catalog-themes',
     });
-    button.style.setProperty('--swatch', color);
-    button.addEventListener('click', () => {
-      const pressed = !selectedColors.delete(color);
-      if (pressed) selectedColors.add(color);
-      button.setAttribute('aria-pressed', String(pressed));
-      updateResults();
-    });
+    button.style.setProperty('--swatch', `linear-gradient(to right, ${from}, ${to})`);
+    append(button, 'span', '0');
   }
+
+  const buttons = [...colorGrid.children];
+  let drag;
+  let dragged = false;
+  colorGrid.addEventListener('pointerdown', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !event.isPrimary || event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    const start = buttons.indexOf(button);
+    drag = { id: event.pointerId, start, end: start, add: !selectedColors.has(button.value) };
+    dragged = false;
+  });
+  colorGrid.addEventListener('pointermove', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const end = buttons.indexOf(hit?.closest('.theme-color-swatch'));
+    if (end < 0 || end === drag.end) return;
+    dragged = true;
+    drag.end = end;
+    const low = Math.min(drag.start, end);
+    const high = Math.max(drag.start, end);
+    buttons.forEach((button, index) => {
+      const pressed = index >= low && index <= high ? drag.add : selectedColors.has(button.value);
+      button.setAttribute('aria-pressed', String(pressed));
+    });
+  });
+  colorGrid.addEventListener('pointerup', (event) => {
+    if (drag?.id !== event.pointerId || !dragged) return;
+    selectedColors.clear();
+    for (const button of buttons) {
+      if (button.getAttribute('aria-pressed') === 'true') selectedColors.add(button.value);
+    }
+  });
+  colorGrid.addEventListener('lostpointercapture', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    if (dragged) updateResults();
+  });
+  colorGrid.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || (event.detail && dragged)) return;
+    if (!selectedColors.delete(button.value)) selectedColors.add(button.value);
+    updateResults();
+  });
 }
 
 function loadPalettes() {
-  palettes ??= Promise.all(cards.map(async (entry) => { entry.colors = await entry.loadColors(); }))
-    .then(renderColorFilters);
+  palettes ??= Promise.all(cards.map(async (entry) => { entry.colors = await entry.loadColors(); }));
   return palettes;
 }
 
@@ -197,15 +241,16 @@ async function loadPreview() {
 }
 
 function showPlayerSupport(parent, screens) {
-  if (!Array.isArray(screens)) {
-    append(parent, 'p', 'Player compatibility is unspecified.', { class: 'theme-player-support' });
+  const { full, shared } = playerSupport(screens);
+  if (!full.length && !shared.length) {
+    append(parent, 'p', 'Player compatibility is unspecified.');
     return;
   }
-  const list = append(parent, 'ul', '', { class: 'theme-player-support', 'aria-label': 'Player compatibility' });
-  for (const [id, { name }] of Object.entries(players)) {
-    const item = append(list, 'li', '');
-    append(item, 'strong', name);
-    item.append(playerFit(screens, id) === 'full' ? ' · Full theme' : ' · Colors and shared art');
+  const list = append(parent, 'dl', '', { class: 'theme-player-support', 'aria-label': 'Player compatibility' });
+  for (const [label, names] of [['Full theme', full], ['Colors and shared art', shared]]) {
+    if (!names.length) continue;
+    append(list, 'dt', label);
+    append(list, 'dd', names.join(', '));
   }
 }
 
@@ -263,36 +308,38 @@ function renderCard(theme, themes, creator, screens) {
   const card = append(results, 'article', '', { id: cardId(theme.id), class: 'download-card theme-gallery-card' });
   Object.assign(card.dataset, themeDataset(theme));
   const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
-  const open = append(card, 'button', theme.previewUrl ? '' : theme.name, {
-    type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
-    'aria-label': `Open ${theme.name}`, 'data-theme-action': 'details',
-  });
-  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens));
+  const body = append(card, 'div', '', { class: 'theme-card-body' });
   if (theme.previewUrl) {
-    const image = append(open, 'img', '', {
+    const image = append(body, 'img', '', {
       alt: '', width: 480, height: 222, loading: 'lazy', decoding: 'async',
     });
-    image.addEventListener('error', () => image.replaceWith(document.createTextNode(theme.name)), { once: true });
+    image.addEventListener('error', () => image.remove(), { once: true });
     image.src = theme.previewUrl;
   }
   const colors = Array.isArray(theme.swatches)
     ? theme.swatches.filter((color) => typeof color === 'string' && /^#[\da-f]{6}$/iu.test(color)).slice(0, 5)
     : [];
   if (colors.length) {
-    const row = append(open, 'span', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
+    const row = append(body, 'span', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
     for (const color of colors) {
       append(row, 'span', '', { class: 'theme-swatch-chip', title: color }).style.backgroundColor = color;
     }
   }
 
-  append(card, 'h3', theme.name);
-  showPlayerSupport(card, screens);
   const details = listingDetails(theme.id);
+  const tagline = typeof theme.tagline === 'string' ? theme.tagline.trim() : '';
+  append(body, 'h3', theme.name);
+  append(body, 'p', tagline || details.tags.join(' · ') || `By @${theme.creator}`);
+  const open = append(body, 'button', 'Preview & details', {
+    type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
+    'aria-label': `Preview & details for ${theme.name}`, 'data-theme-action': 'details',
+  });
+  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens));
   if (theme.downloadUrl) {
     const actions = append(card, 'div', '', { class: 'theme-card-actions' });
     appendInstall(actions, theme, 'Install', 'button');
     appendDownload(actions, theme, 'Download', 'button language-secondary');
-  }
+  } else if (theme.manifestUrl) appendRemix(card, theme);
   let source;
   function loadManifest() {
     return source ??= (theme.manifestUrl ? fetchManifest(theme).catch(() => undefined) : Promise.resolve());
@@ -310,7 +357,7 @@ function renderCard(theme, themes, creator, screens) {
     ...details.categoryIds.map((id) => categories[id]), ...details.tags]
     .filter((value) => typeof value === 'string').join(' ').toLocaleLowerCase();
   const loadColors = async () => paletteColors((await loadManifest())?.manifest.palette, theme.swatches);
-  return { ...details, card, keywords, loadColors, screens, colors: new Set(), id: theme.id,
+  return { ...details, card, keywords, loadColors, screens, regions: paletteRegions(colors), colors: new Set(), id: theme.id,
     name: theme.name, creator: creator?.name ?? theme.creator };
 }
 
@@ -366,7 +413,6 @@ async function load() {
   if (/^#(?:gallery-theme|creator)-/u.test(location.hash)) {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }
-  if (colorFilter.open) void loadPalettes();
 }
 
 function revealLinkedTheme(event) {
@@ -402,7 +448,14 @@ tag.addEventListener('change', updateResults);
 player.addEventListener('change', selectPlayer);
 artwork.addEventListener('change', updateResults);
 sort.addEventListener('change', applySort);
-colorFilter.addEventListener('toggle', () => { if (colorFilter.open) void loadPalettes(); });
+renderColorFilters();
+matchAll.addEventListener('change', updateResults);
+clearColors.addEventListener('click', () => {
+  selectedColors.clear();
+  matchAll.checked = false;
+  updateResults();
+  colorGrid.firstElementChild.focus();
+});
 clearFilters.addEventListener('click', () => {
   resetFilters();
   search.focus();
