@@ -104,6 +104,7 @@ static const uint16_t DAC_SMALL_TEXT[] = {
 #if BOARD_COMPACT_DISPLAY
     STR_PLAYING,  STR_USB_DAC_FAILED,
 #endif
+    STR_GAIN_LOW, STR_GAIN_HIGH,      STR_GAIN_MEDIUM,   STR_JACK_35, STR_JACK_44,
     STR_VOLUME,   STR_OUTPUT,         STR_GAIN,          STR_EQ_GAIN, STR_ABOUT_NONE,
     STR_USB_KB_S, STR_POWER_PERCENT,  STR_POWER_UNKNOWN, STR_USB,     STR_GAIN_NOT_CHANGED,
 };
@@ -156,12 +157,14 @@ void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profil
     const Font *body = theme->fonts.body;
     const Font *detail = theme_is_portrait(theme) ? small : body;
     font_pack_hold(FONT_PACK_HOLD_PIN);
+    for (uint32_t index = 0; index < profiles->count; index++) {
+        (void)text_width(detail, profiles->slots[index].name);
+    }
     StringId first = BOARD_COMPACT_DISPLAY ? STR_USB_DAC_IDLE : STR_USB_DAC_RATE;
     for (StringId id = first; id <= STR_USB_DAC_DATA; id++) {
         (void)text_width(small, i18n_text(id));
     }
     hold_text(small, DAC_SMALL_TEXT, sizeof DAC_SMALL_TEXT / sizeof DAC_SMALL_TEXT[0]);
-    hold_text(small, DAC_MENU_VALUES, sizeof DAC_MENU_VALUES / sizeof DAC_MENU_VALUES[0]);
     (void)text_width(small, USB_FIGURES);
     for (uint32_t index = 0; index < hint_count; index++) {
         (void)text_width(small, footer_hints_key_name((FooterKey)hints[index].key));
@@ -174,9 +177,6 @@ void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profil
     }
     (void)text_width(BOARD_COMPACT_DISPLAY ? small : title, FIRMWARE_USB_DAC_NAME);
     hold_text(detail, DAC_MENU_VALUES, sizeof DAC_MENU_VALUES / sizeof DAC_MENU_VALUES[0]);
-    for (uint32_t index = 0; index < profiles->count; index++) {
-        (void)text_width(detail, profiles->slots[index].name);
-    }
     hold_text(body, DAC_MENU_LABELS, sizeof DAC_MENU_LABELS / sizeof DAC_MENU_LABELS[0]);
     font_pack_hold(FONT_PACK_HOLD_FREEZE);
 }

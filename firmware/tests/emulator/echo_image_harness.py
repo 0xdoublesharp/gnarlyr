@@ -992,6 +992,20 @@ class EchoImageHarness(unittest.TestCase):
         self.assert_healthy(session)
         summary("realistic %d sectors per cluster" % sectors_per_cluster, session)
 
+    def held_glyphs(self, machine):
+        def word(name):
+            return struct.unpack("<I", machine.read_memory(machine.symbols[name], 4))[0]
+
+        memory = machine.read_memory(word("slots"), word("held_bytes"))
+        glyphs, offset = set(), 0
+        while offset < len(memory):
+            key, codepoint, width, height = struct.unpack_from("<IxxHxxBB", memory, offset)
+            self.assertEqual(key & 0xFFFF, codepoint)
+            glyphs.add(((key >> 16) - 1, codepoint))
+            offset += (16 + (width * height + 1) // 2 + 3) & ~3
+        self.assertEqual(offset, len(memory))
+        return glyphs
+
     def playback_rig(self, prepare=None, *, files=None):
         from echo_emulator.fat_volume import Fat32Volume
         from echo_emulator.playback import Rig

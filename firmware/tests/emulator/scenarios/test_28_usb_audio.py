@@ -912,21 +912,6 @@ class EchoImageTest(EchoImageHarness):
         return [(lba, size) for ms, lba, size in session.card.read_log if ms >= since_ms
                 and any(lba < first + count and first < lba + size for first, count in spans)]
 
-    def held_extra_codepoints(self, machine):
-        def word(name):
-            return struct.unpack("<I", machine.read_memory(machine.symbols[name], 4))[0]
-
-        held = machine.read_memory(word("slots"), word("held_bytes"))
-        offset = 0
-        codepoints = set()
-        while offset < len(held):
-            key, present = struct.unpack_from("<IB", held, offset)
-            if present and (key >> 16) - 1 >= 21:
-                codepoints.add(key & 0xFFFF)
-            width, height = held[offset + 10:offset + 12]
-            offset += (16 + (width * height + 1) // 2 + 3) & ~3
-        return codepoints
-
     def localized_dac_playback(self, language, extra=False):
         volume, font_span = self.localized_dac_volume(language, extra)
         session, audio, host = self.dac_session(192000, volume=volume)
@@ -955,7 +940,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(live_builtin, [])
         self.assertLessEqual(gap, 130)
         if extra and language == "ja":
-            self.assertTrue(set(map(ord, "龘麤")) <= self.held_extra_codepoints(machine))
+            held = {code for face, code in self.held_glyphs(machine) if face >= 21}
+            self.assertTrue(set(map(ord, "龘麤")) <= held)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 

@@ -285,25 +285,14 @@ class EchoImageTest(EchoImageHarness):
         translations = chinese_translations(lang_pack.read_catalogue())
         return self.player_volume("zh-CN", translations, chinese_font(), TEXT_SIZE_LARGE)
 
-    def held_glyphs(self, machine):
-        base, held = self.word(machine, "slots"), self.word(machine, "held_bytes")
-        memory = machine.read_memory(base, held)
-        glyphs, at = {}, 0
-        while at < held:
-            key, present = struct.unpack_from("<IB", memory, at)
-            width, height = memory[at + 10], memory[at + 11]
-            glyphs[(key >> 16) - 1, key & 0xFFFF] = bool(present)
-            at += (16 + (width * height + 1) // 2 + 3) & ~3
-        return glyphs
-
     def test_a_storage_session_with_a_chinese_menu_reads_no_extra_font_and_draws_held_glyphs(self):
         volume = self.chinese_volume()
         session, machine, _ = self.usb_session(volume, changed=False)
         self.assertEqual(HOLD_FREEZE, self.word(machine, "hold"))
         held = self.word(machine, "held_bytes")
         glyphs = self.held_glyphs(machine)
-        chinese = [codepoint for (face, codepoint), present in glyphs.items()
-                   if present and face >= IMAGE_FACES and codepoint >= 0x4E00]
+        chinese = [codepoint for face, codepoint in glyphs
+                   if face >= IMAGE_FACES and codepoint >= 0x4E00]
         sectors = self.font_sectors(session, volume)
         reads = len(session.card.read_log)
         frozen = []
@@ -319,12 +308,9 @@ class EchoImageTest(EchoImageHarness):
               % (held, len(chinese), len(during)))
         self.assertGreater(len(chinese), 10)
         self.assertEqual([], during)
-        added = {key: present for key, present in frozen[0][2].items() if key not in glyphs}
-        print("[extra font] looked up while frozen: %s" % sorted(
-            ("%d U+%04X %s" % (face, codepoint, chr(codepoint)), present)
-            for (face, codepoint), present in added.items()))
+        added = frozen[0][2] - glyphs
         self.assertEqual(HOLD_FREEZE, frozen[0][0])
-        self.assertEqual({}, added)
+        self.assertEqual(set(), added)
         machine.run(until_ms=machine.milliseconds() + 1500)
         self.assertEqual(HOLD_NONE, self.word(machine, "hold"))
         self.assertTrue(self.attached(machine))
