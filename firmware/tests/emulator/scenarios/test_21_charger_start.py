@@ -1,0 +1,120 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from echo_image_harness import EchoImageHarness, main
+from echo_emulator.devices import GPIO_DATA, GPIO_DIRECTION
+
+
+class EchoImageTest(EchoImageHarness):
+    def charger(self, session=None):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        session = session or self.session(vbus_at_start=True, usb_answer=None)
+        machine = session.machine
+        machine.vbus = True
+        machine.host_absent = True
+        machine.power_key_released_at_ms = 0
+        machine.adc_battery_value = 768
+        machine.charge_pin_low = True
+        readings = []
+
+        def observe():
+            value = machine.reg(UC_ARM_REG_R0)
+            readings.append((value >> 16 & 1, value >> 24 & 1, self.usb_supply_pins(machine)))
+
+        machine.hook_symbol("charge_art_observe", observe)
+        machine.note("charge_art_draw")
+        return session, readings
+
+    def assert_charging(self, session, readings):
+        machine = session.machine
+        self.assertEqual("condition met", machine.run(
+            until=lambda: readings and machine.reached.get("charge_art_draw"),
+            until_ms=machine.milliseconds() + 5000))
+        self.assertEqual(set(readings), {(1, 1, (1, 1))})
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assert_healthy(session)
+
+    def test_charger_first_read_survives_a_power_dip(self):
+        session, readings = self.charger()
+        machine = session.machine
+        samples = []
+
+        def dip():
+            if not samples:
+                samples.append(self.usb_supply_pins(machine))
+                machine.vbus = False
+                machine.at_ms(machine.milliseconds() + 100, lambda: setattr(machine, "vbus", True))
+
+        machine.hook_symbol("hal_power_battery", dip)
+        self.assert_charging(session, readings)
+        self.assertEqual(samples, [(1, 1)])
+        machine.run(until_ms=machine.milliseconds() + 3000)
+        self.assert_charging(session, readings)
+
+    def check_timeout(self, delayed):
+        session, readings = self.charger()
+        machine = session.machine
+        machine.cable_bit_dies_with_usb = True
+        if delayed:
+            machine.cable_bit_dead = True
+            machine.hook_symbol("app_start", lambda: setattr(machine, "cable_bit_dead", False))
+        machine.note("usb_power_down")
+        self.assert_charging(session, readings)
+        self.assertEqual(machine.run(until=lambda: "usb_power_down" in machine.reached,
+                                     until_ms=machine.milliseconds() + 22000), "condition met")
+        before = len(readings)
+        machine.run(until_ms=machine.milliseconds() + 4500)
+        self.assertTrue(machine.vbus)
+        self.assertGreater(len(readings), before)
+        self.assert_charging(session, readings)
+        self.assertEqual(machine.usb_connect_count, 1)
+        self.assertFalse(machine.usb_pulled_up)
+        machine.vbus = False
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
+                         "firmware reached hal_power_off")
+        machine.continue_past_stop()
+        self.assertEqual(self.usb_supply_pins(machine), (0, 0))
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 3000),
+                         "firmware reached board_power_cut")
+        self.assertFalse(machine.faults)
+
+    def test_charger_keeps_sensing_until_real_unplug_after_timeout(self):
+        self.check_timeout(False)
+
+    def test_charger_late_detection_and_phy_timeout(self):
+        self.check_timeout(True)
+
+    def test_charger_return_during_discharge_restarts_in_charge_mode(self):
+        session, readings = self.charger()
+        machine = session.machine
+        self.assert_charging(session, readings)
+        machine.vbus = False
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
+                         "firmware reached hal_power_off")
+        machine.continue_past_stop()
+        machine.at_ms(machine.milliseconds() + 500, lambda: setattr(machine, "vbus", True))
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 3000),
+                         "system reset requested")
+        self.assertFalse(machine.faults)
+        restarted, readings = self.charger(session.reboot(usb_answer=None))
+        start = machine.symbols["device_bss_end"]
+        size = machine.symbols["device_noinit_end"] - start
+        restarted.machine.uc.mem_write(start, machine.read_memory(start, size))
+        for offset in (GPIO_DATA, GPIO_DIRECTION):
+            restarted.machine.gpio[2].regs[offset] = machine.gpio[2].regs[offset]
+        self.assert_charging(restarted, readings)
+
+    def test_charger_does_not_override_an_intentional_power_start(self):
+        session, readings = self.charger()
+        machine = session.machine
+        machine.power_key_released_at_ms = 300
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assertFalse(readings)
+        self.assert_healthy(session)
+
+
+if __name__ == "__main__":
+    sys.exit(main(EchoImageTest))
