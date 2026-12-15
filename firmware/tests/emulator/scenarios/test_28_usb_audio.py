@@ -632,8 +632,10 @@ class EchoImageTest(EchoImageHarness):
             host.pause_until = machine.microseconds() + 140000
             self.assertEqual(machine.run(until=lambda: not audio.running,
                                          until_ms=machine.milliseconds() + 200), "condition met")
-            self.assertEqual(machine.run(until=lambda: audio.running,
-                                         until_ms=machine.milliseconds() + 300), "condition met")
+            self.assertEqual(machine.run(
+                until=lambda: audio.running and any(
+                    event[1:] == ("i2s", RealI2sRegs.XFER, 1) for event in events),
+                until_ms=machine.milliseconds() + 300), "condition met")
             tags = [(kind, a, b) for _, kind, a, b in events]
             stop_idx = tags.index(("dmac", "stop", 0))
             dmacr_off = tags.index(("i2s", RealI2sRegs.DMACR, 0), stop_idx + 1)
