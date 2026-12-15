@@ -54,11 +54,79 @@
 <p class="player-summary-release" data-player-view="echo" data-player-release-summary="echo" data-player-funnel-alternate>v1.0.1 · Early Preview</p>
 <p class="player-summary-release" data-player-view="echo-mini" data-player-release-summary="echo-mini" data-player-funnel-alternate hidden>Early Preview</p>
 <p class="player-summary-release" data-player-view="fosi-neo" data-player-release-summary="fosi-neo" data-player-funnel-alternate hidden>Early Preview</p>
-<p class="hardware-link"><a href="players.html">Compare players</a> · <a href="#shop">Where to buy →</a> Gnarlyr is installed separately.</p></div><div class="doc-layout wrap">
+<p class="hardware-link"><a href="players.html">Compare players</a> · <a href="#shop">Where to buy →</a> Gnarlyr is installed separately.</p></div>
+<section class="doc-section wrap" id="compatibility" aria-labelledby="compatibility-title">
+<h2 id="compatibility-title">Compare player hardware</h2>
+<p class="intro">All three players use Rockchip’s RKnanoD. Check <a href="players.html">your model and storage size</a> before choosing firmware.</p>
+<table class="hardware-comparison" aria-labelledby="compatibility-title">
+<thead>
+<tr>
+  <th scope="col">Feature</th>
+  <th scope="col" data-player-col="echo"><small>Snowsky</small> ECHO</th>
+  <th scope="col" data-player-col="echo-mini"><small>Snowsky</small> ECHO MINI</th>
+  <th scope="col" data-player-col="fosi-neo"><small>Fosi Audio</small> DAP Neo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <th scope="row">Display</th>
+  <td data-player-col="echo"><span>480 × 222<small>ST7796S · VOP 8080 · 49&nbsp;px&nbsp;offset</small></span></td>
+  <td data-player-col="echo-mini"><span>320 × 170<small>ST7789 · 8-bit GPIO</small></span></td>
+  <td data-player-col="fosi-neo"><span>320 × 240 (4:3)<small>ST7789V · VOP 8080 · 0&nbsp;px&nbsp;offset</small></span></td>
+</tr>
+<tr>
+  <th scope="row">Controls</th>
+  <td data-player-col="echo"><span>Five buttons + Power<small>Resistor ladder</small></span></td>
+  <td data-player-col="echo-mini"><span>Five buttons + Power<small>Resistor ladder</small></span></td>
+  <td data-player-col="fosi-neo"><span>Scroll wheel + Center<small>Side volume and power buttons</small></span></td>
+</tr>
+<tr>
+  <th scope="row">Internal storage</th>
+  <td data-player-col="echo"><span>4 or 8&nbsp;GB eMMC</span></td>
+  <td data-player-col="echo-mini"><span>512&nbsp;MB SD NAND or 8&nbsp;GB eMMC<small>Gnarlyr 1.1 requires the 512&nbsp;MB model</small></span></td>
+  <td data-player-col="fosi-neo"><span>eMMC</span></td>
+</tr>
+<tr>
+  <th scope="row">Headphones</th>
+  <td data-player-col="echo"><span>3.5 mm single-ended<small>4.4 mm balanced · 3.5&nbsp;mm&nbsp;remote</small></span></td>
+  <td data-player-col="echo-mini"><span>3.5 mm single-ended<small>4.4 mm balanced</small></span></td>
+  <td data-player-col="fosi-neo"><span>3.5 mm single-ended only<small>3.5&nbsp;mm&nbsp;remote</small></span></td>
+</tr>
+<tr>
+  <th scope="row">DAC</th>
+  <td data-player-col="echo"><span>Dual CS43198 · mono<small>External amplifier</small></span></td>
+  <td data-player-col="echo-mini"><span>Dual CS43131<small>Integrated amplifier</small></span></td>
+  <td data-player-col="fosi-neo"><span>Single CS43198 · stereo<small>External amplifier</small></span></td>
+</tr>
+<tr>
+  <th scope="row">Audio features</th>
+  <td data-player-col="echo"><span>3-band hardware EQ<small>192 kHz wideband · DoP64</small></span></td>
+  <td data-player-col="echo-mini"><span>Software EQ<small>DSD64 as 88.2 kHz PCM</small></span></td>
+  <td data-player-col="fosi-neo"><span>3-band hardware EQ<small>192 kHz wideband · DoP64</small></span></td>
+</tr>
+<tr>
+  <th scope="row">Backlight</th>
+  <td data-player-col="echo"><span>25 kHz PWM<small>GPIO2.4</small></span></td>
+  <td data-player-col="echo-mini"><span>10 kHz PWM</span></td>
+  <td data-player-col="fosi-neo"><span>25 kHz PWM0<small>GPIO2.4</small></span></td>
+</tr>
+<tr>
+  <th scope="row">Volume labels</th>
+  <td data-player-col="echo"><span>ECHO → Gnarlyr</span></td>
+  <td data-player-col="echo-mini"><span>GNR&nbsp;MINI512 · GNR&nbsp;MINI8G</span></td>
+  <td data-player-col="fosi-neo"><span>DAP&nbsp;Sys → GNR&nbsp;NEO</span></td>
+</tr>
+</tbody>
+</table>
+<p class="hardware-link">All three boards share the same boot window at <code>0x03050000</code> with SP <code>0x03004000</code>. See the <a href="#chips">ECHO DAC addresses</a> and <a href="#fosi-neo-hardware">DAP Neo pin map</a>.</p>
+<p class="hardware-link">See manufacturer specs for <a href="https://www.fiio.com/echo_parameters">ECHO ↗</a>, <a href="https://www.fiio.com/echomini_parameters">ECHO MINI ↗</a> and <a href="https://support.fosiaudio.com/products/dapneo">DAP Neo ↗</a>. ECHO measurements on this page come from a 4 GB unit.</p>
+<div class="route-links"><strong>Firmware setup</strong><a href="install.html#echo">ECHO</a><a href="install.html#echo-mini-512">ECHO MINI 512 MB</a><a href="install.html#echo-mini-8gb">ECHO MINI 8 GB</a><a href="install.html#fosi-neo">DAP Neo</a><a href="comparison.html">Compare firmware →</a></div>
+</section>
+<div class="doc-layout wrap">
 <nav class="contents" aria-label="On this page">
 <p class="eyebrow">On this page
 </p>
-<ol><li><a href="#compatibility">Gnarlyr compatibility</a></li>
+<ol><li><a href="#compatibility">Compare player hardware</a></li>
 <li><a href="#specs">ECHO specifications</a>
 </li>
 <li><a href="#chips">DACs and analog path</a>
@@ -79,73 +147,6 @@
 <li><a href="#shop">Where to buy</a></li>
 </ol>
 </nav><div>
-<section class="doc-section" id="compatibility" aria-labelledby="compatibility-title">
-<h2 id="compatibility-title">Player compatibility &amp; shared RKnanoD core</h2>
-<p class="intro">All three players use Rockchip’s RKnanoD. Gnarlyr shares one core and adapts display, DAC, controls, power, and storage for each. Check your model and storage size in the <a href="players.html">player compatibility guide</a> before choosing firmware.</p>
-<p class="hardware-link">Manufacturer specs: <a href="https://www.fiio.com/echo_parameters">ECHO ↗</a> · <a href="https://www.fiio.com/echomini_parameters">ECHO MINI ↗</a> · <a href="https://support.fosiaudio.com/products/dapneo">DAP Neo ↗</a> · <a href="#fosi-neo-hardware">DAP Neo pin map ↓</a>. ECHO measurements on this page come from a 4 GB unit.</p>
-<table class="data-table">
-<caption>Shared RKnanoD core vs. per-player board differences</caption>
-<thead>
-<tr>
-  <th scope="col">Feature</th>
-  <th scope="col" data-player-col="echo">Snowsky ECHO</th>
-  <th scope="col" data-player-col="echo-mini">Snowsky ECHO MINI</th>
-  <th scope="col" data-player-col="fosi-neo">Fosi Audio DAP Neo</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-  <th scope="row">SoC &amp; boot window</th>
-  <td data-player-col="echo">RKnanoD · <code>0x03050000</code> / SP <code>0x03004000</code></td>
-  <td data-player-col="echo-mini">RKnanoD · <code>0x03050000</code> / SP <code>0x03004000</code></td>
-  <td data-player-col="fosi-neo">RKnanoD · <code>0x03050000</code> / SP <code>0x03004000</code></td>
-</tr>
-<tr>
-  <th scope="row">Display &amp; bus</th>
-  <td data-player-col="echo">480 × 222 · ST7796S · VOP 8080 (49 px offset)</td>
-  <td data-player-col="echo-mini">320 × 170 · ST7789 · GPIO 8-bit</td>
-  <td data-player-col="fosi-neo">320 × 240 (4:3) · ST7789V · VOP 8080 (0 px offset)</td>
-</tr>
-<tr>
-  <th scope="row">Backlight PWM</th>
-  <td data-player-col="echo">25 kHz PWM on <code>GPIO2.4</code></td>
-  <td data-player-col="echo-mini">10 kHz PWM</td>
-  <td data-player-col="fosi-neo">25 kHz PWM0 on <code>GPIO2.4</code></td>
-</tr>
-<tr>
-  <th scope="row">DAC &amp; I2C0 address</th>
-  <td data-player-col="echo">Dual CS43198 mono (<code>0x60</code>, <code>0x66</code>) + ext amp</td>
-  <td data-player-col="echo-mini">Dual CS43131 (integrated amp)</td>
-  <td data-player-col="fosi-neo">Single CS43198 stereo (<code>0x66</code>) + ext amp (<code>GPIO1.4</code>)</td>
-</tr>
-<tr>
-  <th scope="row">Headphone jacks</th>
-  <td data-player-col="echo">3.5 mm SE + 4.4 mm balanced</td>
-  <td data-player-col="echo-mini">3.5 mm SE + 4.4 mm balanced</td>
-  <td data-player-col="fosi-neo">3.5 mm SE only (<code>GPIO0.13</code> active-high; no 4.4 mm)</td>
-</tr>
-<tr>
-  <th scope="row">Hardware audio features</th>
-  <td data-player-col="echo">3-band HW EQ · 192 kHz wideband · DoP64 · 3.5 mm remote</td>
-  <td data-player-col="echo-mini">Software EQ · DSD64 as 88.2 kHz PCM</td>
-  <td data-player-col="fosi-neo">3-band HW EQ · 192 kHz wideband · DoP64 · 3.5 mm remote</td>
-</tr>
-<tr>
-  <th scope="row">Primary controls</th>
-  <td data-player-col="echo">5-button ladder + Power</td>
-  <td data-player-col="echo-mini">5-button ladder + Power</td>
-  <td data-player-col="fosi-neo">Front rotary wheel (<code>GPIO2.12</code>/<code>2.13</code>) + Center (<code>GPIO2.14</code>) + Side Vol+/− (ADC Ch 1) + Side Power (<code>GPIO2.5</code>) + 3.5 mm remote (no physical Menu/Back)</td>
-</tr>
-<tr>
-  <th scope="row">Internal storage &amp; label</th>
-  <td data-player-col="echo">4 / 8 GB eMMC (<code>ECHO</code> → <code>Gnarlyr</code>)</td>
-  <td data-player-col="echo-mini">512 MB SD NAND (<code>GNR MINI512</code>) or 8 GB eMMC (<code>GNR MINI8G</code>)</td>
-  <td data-player-col="fosi-neo">Internal eMMC (<code>DAP Sys</code> → <code>GNR NEO</code>) + microSD (<code>GPIO0.11</code>)</td>
-</tr>
-</tbody>
-</table>
-<p>Firmware files and setup: <a href="install.html#echo">ECHO</a> · <a href="install.html#echo-mini-512">ECHO MINI 512 MB</a> · <a href="install.html#echo-mini-8gb">ECHO MINI 8 GB</a> · <a href="install.html#fosi-neo">DAP Neo</a> · <a href="comparison.html">Compare firmware</a></p>
-</section>
 <section class="doc-section" id="specs" aria-labelledby="specs-title">
 <h2 id="specs-title">ECHO specifications
 </h2>
