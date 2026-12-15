@@ -92,6 +92,7 @@
           </div>
           <h2 id="firmware-1-0-2-title">Gnarlyr Firmware 1.0.2</h2>
           <ul class="detail-list">
+            <li><strong>USB charging.</strong> ECHO checks for power again during startup, keeps sensing the cable after checking for a computer, and returns to the charging screen if power comes back during shutdown.</li>
             <li><strong>Music cards.</strong> ECHO finds your FAT32 or exFAT music volume in any of the four primary partition slots on an MBR card. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2.</li>
             <li><strong>USB DAC playback.</strong> Redrawing the meters or switching screens with a language pack loaded could interrupt the music. ECHO now loads the characters it needs before playback starts.</li>
             <li><strong>Polish language pack.</strong> The updated pack has clearer button hints, sound settings, and USB messages. You can keep your existing Polish <code>extra.font</code>.</li>

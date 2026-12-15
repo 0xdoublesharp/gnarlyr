@@ -4,6 +4,8 @@
 
 ## 1.1.0-alpha
 
+The player checks for USB power again during startup and returns to the charging screen if power comes back during shutdown.
+
 Browse your albums, build a queue and play a mixtape on the full-size ECHO, ECHO MINI or DAP Neo. The interface adapts to each screen, with wheel navigation on the Neo. This preview also improves browsing large folders, restores artwork after background cover builds, recovers unresponsive microSD cards at 24 MHz without stalling playback, and adds Polish menu translations.
 
 [Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Use only the images listed for your model. ECHO MINI 8 GB is for emulation only. DAP Neo updates require a player already running Gnarlyr. Bluetooth is disabled on the Neo. Keep a backup and check [recovery options](https://gnarlyr.com/recovery.html) before updating.

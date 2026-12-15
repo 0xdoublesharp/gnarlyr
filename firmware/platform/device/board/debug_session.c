@@ -51,21 +51,10 @@ static DebugReportAudio audio;
 PowerHistory board_debug_history;
 static PowerWatch watch;
 BoardBatteryReading board_debug_battery;
-static bool usb_powered;
 static bool usb_kept_on;
 static bool usb_supply_held_off;
 uint32_t board_debug_grf[DEBUG_REPORT_GRF_WORDS];
 static DebugBatteryTrace trace;
-
-void board_debug_usb_powered(bool powered)
-{
-    usb_powered = powered;
-}
-
-bool board_debug_usb_is_powered(void)
-{
-    return usb_powered;
-}
 
 bool board_debug_usb_kept_on(void)
 {
@@ -76,8 +65,8 @@ HalUsbSense hal_system_usb_sense(void)
 {
     return (HalUsbSense){.kept_on = usb_kept_on,
                          .cable = usb_vbus_present(),
-                         .powered = usb_powered,
-                         .session = usb_powered &&
+                         .powered = board_usb_core_powered(),
+                         .session = board_usb_core_powered() &&
                                     (read_register(GOTGCTL) & GOTGCTL_B_SESSION_VALID) != 0};
 }
 
@@ -133,7 +122,7 @@ static void take_sample(uint32_t now_ms)
         return;
     }
     uint8_t playing = (uint8_t)((debug_loop_playing() ? POWER_SAMPLE_PLAYING : 0) |
-                                (usb_powered ? POWER_SAMPLE_USB_POWERED : 0) |
+                                (board_usb_core_powered() ? POWER_SAMPLE_USB_POWERED : 0) |
                                 (usb_kept_on ? POWER_SAMPLE_USB_KEPT_ON : 0));
     PowerSample sample = {.minute = (uint16_t)(now_ms / MILLISECONDS_PER_MINUTE),
                           .millivolts = (uint16_t)battery_gauge_millivolts(&gauge),

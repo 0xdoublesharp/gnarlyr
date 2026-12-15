@@ -78,6 +78,7 @@ typedef struct ChargeTracker {
 } ChargeTracker;
 
 void charge_tracker_init(ChargeTracker *tracker);
+void charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms);
 ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading);
 
 uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,

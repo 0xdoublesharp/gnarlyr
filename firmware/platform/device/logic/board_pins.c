@@ -1,5 +1,7 @@
 #include "device/board_pins.h"
 
+#include <stddef.h>
+
 static const PinRef BOARD_DAC_PINS[] = {
     [DAC_PIN_MUTE] = {2, BOARD_DAC_MUTE_PIN, true},
     [DAC_PIN_ENABLE_A] = {BOARD_DAC_HAS_ENABLE_PINS ? 2 : 0, BOARD_DAC_HAS_ENABLE_PINS ? 14 : 0,
@@ -16,17 +18,13 @@ PinRef board_dac_pin(DacPin pin)
     return BOARD_DAC_PINS[pin];
 }
 
-uint32_t board_power_pair(PinRef pins[BOARD_POWER_PAIR_PINS])
+const PinRef *board_power_pair(void)
 {
 #if BOARD_POWER_HAS_POWER_PAIR
-    static const PinRef ECHO_POWER_PAIR[BOARD_POWER_PAIR_PINS] = {{0, 14, true}, {2, 0, true}};
-    for (uint32_t index = 0; index < BOARD_POWER_PAIR_PINS; index++) {
-        pins[index] = ECHO_POWER_PAIR[index];
-    }
-    return BOARD_POWER_PAIR_PINS;
+    static const PinRef POWER_PAIR[BOARD_POWER_PAIR_PINS] = {{0, 14, true}, {2, 0, true}};
+    return POWER_PAIR;
 #else
-    (void)pins;
-    return 0;
+    return NULL;
 #endif
 }
 

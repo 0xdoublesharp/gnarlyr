@@ -16,6 +16,7 @@ class BoardProfile:
     balanced_active_low: bool = False
     dac_chips: int = 2
     has_wheel: bool = False
+    has_power_pair: bool = False
     capacity_mib: int | None = None
     user_gap_mib: int = 0
 
@@ -25,7 +26,7 @@ class BoardProfile:
         return self.capacity_mib - 4 - system_mib - self.user_gap_mib
 
 
-ECHO = BoardProfile("echo", 96)
+ECHO = BoardProfile("echo", 96, has_power_pair=True)
 MINI_512 = BoardProfile(
     "mini-512",
     68,
@@ -60,5 +61,6 @@ FOSI_NEO = BoardProfile(
     has_balanced=False,
     dac_chips=1,
     has_wheel=True,
+    has_power_pair=True,
 )
 BOARDS = {board.name: board for board in (ECHO, MINI_512, MINI_8GB, FOSI_NEO)}

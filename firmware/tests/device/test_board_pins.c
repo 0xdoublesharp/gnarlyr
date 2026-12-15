@@ -2,6 +2,8 @@
 #include "device/board_pins.h"
 #include "hal/board_caps.h"
 
+#include <stddef.h>
+
 #if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
 enum {
     EXPECTED_MUTE_PIN = 8,
@@ -61,10 +63,10 @@ static void the_enable_and_amp_pins_sit_on_their_gpios(void)
     CHECK_EQUAL(4, board_dac_pin(DAC_PIN_AMP).pin);
 }
 
-static void the_charge_control_pins_are_only_on_the_full_size_echo(void)
+static void charge_control_pins_follow_the_board_wiring(void)
 {
-    PinRef pins[BOARD_POWER_PAIR_PINS];
-    CHECK_EQUAL((unsigned)EXPECTED_POWER_PAIR, board_power_pair(pins));
+    const PinRef *pins = board_power_pair();
+    CHECK_EQUAL(EXPECTED_POWER_PAIR, pins == NULL ? 0 : BOARD_POWER_PAIR_PINS);
     if (EXPECTED_POWER_PAIR != 0) {
         CHECK_EQUAL(0, pins[0].port);
         CHECK_EQUAL(14, pins[0].pin);
@@ -94,7 +96,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(dac_mute_and_reset_follow_the_board_wiring),
         TEST_CASE(the_enable_and_amp_pins_sit_on_their_gpios),
-        TEST_CASE(the_charge_control_pins_are_only_on_the_full_size_echo),
+        TEST_CASE(charge_control_pins_follow_the_board_wiring),
         TEST_CASE(balanced_jack_polarity_follows_the_board_wiring),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

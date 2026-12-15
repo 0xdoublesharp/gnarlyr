@@ -18,6 +18,8 @@ The LCD panel holds its own GRAM; Cortex-M3 SRAM cannot spare a 480x222x2 (213 K
 - **Fat LTO & `CORE_SEAM`:** Core 0 links with LTO. `ECHO_DEVICE_LOGIC_LTO_SOURCES` must hold zero variables and link into no Core 1 binary (`tools/check_lto_logic.py`). Emulator-hooked functions must carry `CORE_SEAM`.
 
 ## Audio & USB Timing Traps
+- **USB charging.** The charge tracker starts with the first VBUS sample. The supply pins and battery display share its two-second dropout hold. A second check at first-screen selection catches delayed power without adding a boot delay. A key start or high power latch still opens the player. After DAC discharge, restored VBUS can trigger a clean restart with the retained `charge` step, the only exception to the latch rule. Empty battery and firmware replacement keep their existing shutdown paths.
+- **Cable sensing.** The GRF PHY shutdown sequence can also turn off VBUS detection. While probing for a host, the firmware soft-disconnects, resets the controller, and gates both USB clocks while leaving the PHY configured even if VBUS dips. An established storage or DAC session still uses the full shutdown sequence when unplugged. Only ECHO and Neo drive the supply pair. MINI uses those lines for other functions, including DAC mute and SD NAND shutdown.
 - High-speed UAC2 runs on 125 us microframes; the local 14,000-frame PCM ring holds ~73 ms at 192 kHz. Any long I/O, delay, or glyph/text draw during playback or USB DAC must service audio/USB (`check_no_unserviced_delays.py`).
 - `extra.font` lives on FAT32 internal storage; during USB DAC streaming, glyphs must be pre-held in `GLYPH_RAM` and frozen (`FONT_PACK_HOLD_FREEZE`) so live audio never waits on eMMC.
 

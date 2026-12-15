@@ -166,6 +166,17 @@ function(echo_add_image_test scenario name cost base_timeout)
     )
 endfunction()
 
+function(add_charger_test board prefix fixture)
+    set(ECHO_BOARD ${board})
+    set(image_preset ${board}-device)
+    if(board STREQUAL "mini-8gb")
+        string(JSON FIRMWARE_UPDATE_FILE GET "${FIRMWARE_IDENTITY}" mini_8gb update_file)
+    endif()
+    echo_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_21_charger_start.py"
+        ${prefix}_charger_start 600 900)
+    set_tests_properties(${prefix}_charger_start PROPERTIES FIXTURES_REQUIRED ${fixture})
+endfunction()
+
 function(echo_add_image_batches scenario)
     list(LENGTH ARGN count)
     if(count EQUAL 0)
@@ -280,6 +291,7 @@ if(ARM_GCC)
             if(board STREQUAL "mini-512")
                 set(image_fixture device_image)
             endif()
+            add_charger_test(${board} ${test_prefix} ${image_fixture})
             add_test(NAME ${test_prefix}_unicorn_boot
                 COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
                     ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_mini_boot.py
@@ -295,6 +307,7 @@ if(ARM_GCC)
     if(ECHO_BOARD STREQUAL "fosi-neo" AND EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
         include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
         echo_emulator_timeout(neo_boot_timeout 300)
+        add_charger_test(fosi-neo fosi_neo device_image)
         echo_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_throughput.py"
             fosi_neo_usb_storage 300 900
             test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal

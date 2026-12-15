@@ -4,6 +4,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 
 ## [1.1.0-alpha] - Unreleased
 
+- Improved USB charging during startup, brief power interruptions, and the transition from computer detection to wall charging.
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The ECHO MINI 8 GB build is for emulation only. DAP Neo updates require Gnarlyr already installed.
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.

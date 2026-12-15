@@ -56,7 +56,7 @@ static DebugReportPower power_now(bool charging)
     BatteryDisplay shown = board_power_shown();
     uint32_t millivolts = battery_gauge_millivolts(&gauge);
     return (DebugReportPower){.vbus = usb_vbus_present(),
-                              .usb_powered = board_debug_usb_is_powered(),
+                              .usb_powered = board_usb_core_powered(),
                               .usb_kept_on = board_debug_usb_kept_on(),
                               .pin_known = pin.ready,
                               .pin_high = pin.high,
@@ -75,7 +75,7 @@ static DebugReportPower power_now(bool charging)
 static DebugReportUsbWords usb_words_now(void)
 {
     DebugReportUsbWords words = {.grf_start = board_debug_grf_start(),
-                                 .core_known = board_debug_usb_is_powered()};
+                                 .core_known = board_usb_core_powered()};
     board_debug_read_grf(words.grf);
     if (words.core_known) {
         words.gotgctl = read_register(GOTGCTL);

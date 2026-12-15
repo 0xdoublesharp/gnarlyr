@@ -451,7 +451,7 @@ if(NOT ECHO_RELEASE)
         board_debug_loop
         board_debug_usb_forced
         board_debug_history
-        board_debug_usb_is_powered
+        board_usb_core_powered
         board_debug_usb_kept_on
         board_idle_microseconds
         board_power_charge_pin
