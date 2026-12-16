@@ -4,6 +4,7 @@ Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.m
 
 ## 1.0.2
 
+- **Favorite Tracks.** Hold Play on a song in Favorite Tracks or Now Playing and choose **Remove from favorites**. The song stays on the player. You can remove songs from lists created by this version.
 - **USB charging.** The ECHO gives a charger time to supply power during startup and keeps charging through brief interruptions. If power returns while the player is shutting down, it restarts on the charging screen.
 - **Stereo playback.** Skipping between tracks at the same sample rate, seeking, or resuming after pause could swap the left and right audio channels. The player now stops audio DMA first, clears the I2S transmit buffer before starting the next stream, and realigns resumed transfers to the left channel.
 - **Recap and listening stats.** Removing a song could leave the controls unresponsive while the player searched a large library. The player now checks for all missing songs in one pass and handles button presses between batches.

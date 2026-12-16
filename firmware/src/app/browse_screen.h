@@ -77,7 +77,7 @@ typedef struct BrowsePoolConfig {
     Screen *(*artist)(void *context, BrowseScreen *browse, BrowseQuery albums);
     void *tools_context;
     Screen *(*manage)(void *context, uint16_t track, SongManage manage);
-    Screen *(*song_actions)(BrowsePool *pool, uint16_t track, const char *name, uint32_t now_ms);
+    Screen *(*song_actions)(BrowseScreen *browse, uint16_t track, const char *name);
 } BrowsePoolConfig;
 
 typedef struct SongActions {
@@ -106,6 +106,8 @@ void browse_pool_init(BrowsePool *pool, BrowsePoolConfig config);
 Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query);
 Screen *browse_pool_open_favorites(BrowsePool *pool, int level);
 Screen *browse_pool_open_shelf(BrowsePool *pool, int level, SpokenKind shelf);
+void browse_offer_favorite_removal(BrowsePool *pool);
+Screen *browse_track_actions(BrowseScreen *browse, uint16_t track, const char *name);
 Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *name,
                                  uint32_t now_ms);
 ScreenAction browse_song_play_next(void *context);

@@ -7398,6 +7398,81 @@ static void removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
 }
 
+static void open_two_favorite_tracks(void)
+{
+    start_app_with_library();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    open_music_entry(MUSIC_ALBUMS_INDEX);
+    tap(KEY_PLAY);
+    for (int index = 0; index < 2; index++) {
+        move_down(index);
+        hold(KEY_PLAY);
+        move_down(2);
+        tap(KEY_PLAY);
+        CHECK(toast_is("Added to favorites"));
+    }
+    open_favorite_tracks();
+}
+
+static void removing_a_song_from_favorite_tracks_refreshes_the_list_without_starting_playback(void)
+{
+    open_two_favorite_tracks();
+    int plays = fake_hal_audio_play_count();
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Favorite Tracks"));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK_EQUAL(0, plays);
+    hold(KEY_PLAY);
+    CHECK(title_is("Shoot to Thrill"));
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+}
+
+static void removing_the_next_favorite_does_not_interrupt_the_playing_song(void)
+{
+    open_two_favorite_tracks();
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(fake_hal_audio_queued_path() != NULL);
+    int plays = fake_hal_audio_play_count();
+    tap(KEY_BACK);
+    move_down(1);
+    hold(KEY_PLAY);
+    CHECK(title_is("Shoot to Thrill"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Favorite Tracks"));
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK(fake_hal_audio_queued_path() == NULL ||
+          strcmp(fake_hal_audio_queued_path(), SHOOT_TO_THRILL_PATH) != 0);
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+}
+
+static void a_failed_removal_reports_the_save_error_and_keeps_the_favorite(void)
+{
+    open_two_favorite_tracks();
+    hold(KEY_PLAY);
+    move_down(2);
+    fake_hal_evict_module();
+    fake_hal_break_module(SCREEN_MODULE_VIEWS, true);
+    tap(KEY_PLAY);
+    fake_hal_break_module(SCREEN_MODULE_VIEWS, false);
+    CHECK(toast_is("Couldn't save favorites"));
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+}
+
 static void now_playing_does_not_offer_to_remove_imported_favorites(void)
 {
     start_app_with_cue_library();
@@ -10988,6 +11063,10 @@ int main(void)
         TEST_CASE(now_playing_hold_play_adds_the_current_track_to_favorites),
         TEST_CASE(add_to_favorite_playlist_keeps_the_cue_part_apart),
         TEST_CASE(removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing),
+        TEST_CASE(
+            removing_a_song_from_favorite_tracks_refreshes_the_list_without_starting_playback),
+        TEST_CASE(removing_the_next_favorite_does_not_interrupt_the_playing_song),
+        TEST_CASE(a_failed_removal_reports_the_save_error_and_keeps_the_favorite),
         TEST_CASE(now_playing_does_not_offer_to_remove_imported_favorites),
         TEST_CASE(add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load),
         TEST_CASE(a_favorite_shows_in_playlists_without_a_rescan),
