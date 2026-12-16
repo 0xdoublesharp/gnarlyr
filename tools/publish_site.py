@@ -94,7 +94,14 @@ def studio_resources(catalog):
             raise SystemExit(f"Refusing symlink: {manifest_path}")
         manifest = json.loads(manifest_path.read_text())
         yield source, manifest_path
-        for name in sorted({entry["file"] for entry in manifest["assets"]}):
+        artwork = list(manifest["assets"])
+        motion = folder / "motion.json"
+        if motion.is_symlink():
+            raise SystemExit(f"Refusing symlink: {motion}")
+        if motion.is_file():
+            yield f"studio/examples/{example}/motion.json", motion
+            artwork.extend(json.loads(motion.read_text())["assets"])
+        for name in sorted({entry["file"] for entry in artwork}):
             if not re.fullmatch(r"[a-zA-Z0-9_-]+\.png", name):
                 raise SystemExit(f"Invalid public theme artwork filename: {name}")
             yield f"studio/examples/{example}/{name}", folder / name
@@ -128,11 +135,13 @@ def studio_packs(files, catalog):
             raise SystemExit(f"Gallery listing does not match its theme manifest: {slug}")
         if slug in downloads:
             raise SystemExit(f"Duplicate gallery theme: {slug}")
-        downloads[slug] = (path, digest)
+        motion = files.get(f"studio/examples/{slug}/motion.json")
+        downloads[slug] = (path, digest, json.loads(motion) if motion else None)
     if not downloads and not external:
         return
     try:
-        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *downloads,
+        args = [f"--motion={slug}" if motion else slug for slug, (_, _, motion) in downloads.items()]
+        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *args,
                                  *(f"--optional={slug}" for slug in external)],
                                 check=True, stdout=subprocess.PIPE, timeout=TOOL_SECONDS)
     except FileNotFoundError as error:
@@ -143,7 +152,7 @@ def studio_packs(files, catalog):
         raise SystemExit(f"Gallery download build failed (exit {error.returncode})") from error
     packs = json.loads(result.stdout)
     screens = {}
-    for slug, (path, digest) in downloads.items():
+    for slug, (path, digest, motion) in downloads.items():
         pack = packs[slug]
         data = base64.b64decode(pack["data"], validate=True)
         actual = hashlib.sha256(data).hexdigest()
@@ -151,6 +160,20 @@ def studio_packs(files, catalog):
             raise SystemExit(f"Gallery SHA-256 for {slug} should be {actual}")
         files[path] = data
         screens[actual] = pack["screens"]
+        if motion:
+            version = motion["version"]
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+                raise SystemExit(f"Invalid motion pack version: {slug}")
+            name = f"{slug}-{version}.gtheme"
+            target = GALLERY_PACK_DIRECTORY + name
+            if target in files:
+                raise SystemExit(f"Duplicate gallery pack: {target}")
+            animated = base64.b64decode(pack["motion"]["data"], validate=True)
+            checksum = hashlib.sha256(animated).hexdigest()
+            if checksum != motion["sha256"]:
+                raise SystemExit(f"Motion SHA-256 for {slug} should be {checksum}")
+            files[target] = animated
+            screens[actual] = {"screens": pack["motion"]["screens"], "motion": name}
     for slug, digest in external.items():
         if pack := packs.get(slug):
             data = base64.b64decode(pack["data"], validate=True)

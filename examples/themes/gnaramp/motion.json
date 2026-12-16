@@ -1,0 +1,130 @@
+{
+  "version": "1.1.0",
+  "sha256": "fa10dcd997f63d0c06b9682aebe963ef676c978e895bf47f81290160c2dec8de",
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-320x170.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-320x170.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-320x170.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-170x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-170x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-170x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "home",
+      "file": "home-320x240.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-320x240.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-320x240.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-240x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-240x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-240x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "power_on_00",
+      "file": "on-0.png"
+    },
+    {
+      "slot": "power_on_01",
+      "file": "on-1.png"
+    },
+    {
+      "slot": "power_on_02",
+      "file": "on-2.png"
+    },
+    {
+      "slot": "power_on_03",
+      "file": "on-3.png"
+    },
+    {
+      "slot": "power_on_04",
+      "file": "on-4.png"
+    },
+    {
+      "slot": "power_on_05",
+      "file": "on-5.png"
+    },
+    {
+      "slot": "power_on_06",
+      "file": "on-6.png"
+    },
+    {
+      "slot": "power_on_07",
+      "file": "on-7.png"
+    },
+    {
+      "slot": "power_off_00",
+      "file": "off-0.png"
+    },
+    {
+      "slot": "power_off_01",
+      "file": "off-1.png"
+    },
+    {
+      "slot": "power_off_02",
+      "file": "off-2.png"
+    },
+    {
+      "slot": "power_off_03",
+      "file": "off-3.png"
+    },
+    {
+      "slot": "power_off_04",
+      "file": "off-4.png"
+    },
+    {
+      "slot": "power_off_05",
+      "file": "off-5.png"
+    },
+    {
+      "slot": "power_off_06",
+      "file": "off-6.png"
+    },
+    {
+      "slot": "power_off_07",
+      "file": "off-7.png"
+    }
+  ]
+}

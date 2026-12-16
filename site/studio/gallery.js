@@ -1,7 +1,7 @@
 import { fetchCatalog, fetchManifest, fetchThemeSource } from './catalog.js';
 import { categories, colorRegions, galleryResults, listingDetails, paletteColors, paletteRegions,
   players, playerSupport, sortThemes } from './gallery-filters.js';
-import { encodeTheme } from './gtheme-codec.js';
+import { decodeTheme, encodeTheme } from './gtheme-codec.js';
 import { themeDeepLink } from './theme-link.js';
 
 const results = document.getElementById('catalog-themes');
@@ -34,6 +34,9 @@ const previewPlayback = document.getElementById('theme-preview-playback');
 const previewMode = document.getElementById('theme-preview-mode');
 const previewStage = document.getElementById('theme-preview-stage');
 const previewCanvas = previewStage.querySelector('canvas');
+const previewMotion = append(previewStage.querySelector('figcaption'), 'button', 'Play startup & shutdown',
+  { type: 'button', class: 'text-link', hidden: '' });
+let motionTimer;
 const previewStatus = document.getElementById('theme-preview-status');
 const previewRetry = document.getElementById('theme-preview-retry');
 const cardId = (id) => 'gallery-theme-' + id;
@@ -162,17 +165,24 @@ function renderTags(list, tags) {
   for (const tag of tags) append(list, 'li', tag);
 }
 
-function appendDownload(parent, theme, label, style) {
+function appendDownload(parent, theme, label, style, href = theme.downloadUrl) {
+  const edition = theme.motionUrl ? label.replace(' ↓', '') : '(.gtheme)';
   append(parent, 'a', label, {
-    class: style, href: theme.downloadUrl, download: '', 'aria-label': `Download ${theme.name} (.gtheme)`,
+    class: style, href, download: '', 'aria-label': `Download ${theme.name} ${edition}`,
   });
 }
 
-function appendInstall(parent, theme, label, style) {
-  append(parent, 'a', label, {
-    class: style, href: 'gnarlyr://theme?' + new URLSearchParams({ id: theme.id }),
+function appendPackActions(parent, theme, detail = false) {
+  if (theme.motionUrl) {
+    appendDownload(parent, theme, detail ? '1.1 · Animated ↓' : '1.1 ↓', 'button', theme.motionUrl);
+    appendDownload(parent, theme, detail ? '1.0.2 · Classic ↓' : '1.0.2 ↓', 'button language-secondary');
+    return;
+  }
+  append(parent, 'a', detail ? 'Install in Companion' : 'Install', {
+    class: 'button', href: 'gnarlyr://theme?' + new URLSearchParams({ id: theme.id }),
     'aria-label': `Install ${theme.name} in Companion`, 'data-theme-action': 'companion',
   });
+  appendDownload(parent, theme, detail ? 'Download .gtheme ↓' : 'Download', 'button language-secondary');
 }
 
 function appendRemix(parent, theme) {
@@ -191,13 +201,37 @@ function previewDisplay() {
   return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
 }
 
+function stopMotion() {
+  clearTimeout(motionTimer);
+  previewMotion.disabled = false;
+}
+
+function playMotion() {
+  const { model, renderer } = currentPreview;
+  previewMotion.disabled = true;
+  const orientation = previewOrientation.value;
+  const display = previewDisplay();
+  let step = 0;
+  function draw() {
+    if (step === 16) return paintPreview();
+    const closing = step >= 8;
+    const power = `power_${closing ? 'off' : 'on'}_0${step % 8}`;
+    renderer.paintEcho(previewCanvas, renderer.renderEcho(model, { orientation, display, power }));
+    step++;
+    motionTimer = setTimeout(draw, step === 8 ? 550 : closing ? 500 / 8 : 800 / 8);
+  }
+  draw();
+}
+
 function paintPreview() {
+  stopMotion();
   const screen = previewScreen.value;
   const orientation = previewOrientation.value;
   const mode = previewMode.value;
   previewPlayback.hidden = screen !== 'now_playing';
   if (!currentPreview?.model) return;
   const { theme, model, renderer, albumArt } = currentPreview;
+  previewMotion.hidden = !theme.motionUrl;
   const label = previewScreen.selectedOptions[0].textContent;
   const playback = previewPlayback.hidden ? '' : `, ${previewMode.selectedOptions[0].textContent}`;
   previewCanvas.setAttribute('aria-label', `${theme.name}, ${label}${playback}, ${orientation} orientation`);
@@ -209,22 +243,34 @@ function paintPreview() {
   previewCover.hidden = true;
 }
 
+async function previewModel(theme) {
+  if (theme.motionUrl) {
+    const response = await fetch(theme.motionUrl, { credentials: 'omit', signal: AbortSignal.timeout?.(8000) });
+    if (!response.ok) throw new Error('Could not load animated theme.');
+    const model = decodeTheme(await response.arrayBuffer());
+    if (model.id !== theme.uuid) throw new Error('The theme ID does not match.');
+    return model;
+  }
+  const source = await fetchThemeSource(theme);
+  const { reports } = encodeTheme(source);
+  const assets = source.assets.map((asset, index) => ({ ...asset, ...reports[index].image }));
+  return { ...source, assets };
+}
+
 async function loadPreview() {
   const request = currentPreview;
   if (!request.model) {
     previewStatus.textContent = 'Loading preview…';
     previewRetry.hidden = true;
     request.pending ??= Promise.all([
-      fetchThemeSource(request.theme), import('./echo-renderer.js'),
+      previewModel(request.theme), import('./echo-renderer.js'),
       import('./echo-font.js').then(({ loadTextSize }) => loadTextSize(22)),
-    ]).then(([source, renderer]) => {
-      const { reports } = encodeTheme(source);
-      const assets = source.assets.map((asset, index) => ({ ...asset, ...reports[index].image }));
-      request.model = { ...source, assets };
+    ]).then(([model, renderer]) => {
+      request.model = model;
       request.renderer = renderer;
       // These two startup images are empty interface backdrops. Use the demo cover there.
       if (!['desktop-98', 'pocket-scope'].includes(request.theme.id)) {
-        request.albumArt = renderer.selectAsset(assets, 'splash', 'landscape', 'medium');
+        request.albumArt = renderer.selectAsset(model.assets, 'splash', 'landscape', 'medium');
       }
     }).finally(() => { request.pending = undefined; });
   }
@@ -261,7 +307,7 @@ function openPreview(theme, creator, parent, example, screens) {
   previewMeta.replaceChildren();
   if (creator) appendPreviewLink(previewMeta, '@' + theme.creator, '#creator-' + theme.creator, 'creator');
   else previewMeta.append('@' + theme.creator);
-  previewMeta.append(' · ' + [theme.licence, typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
+  previewMeta.append(' · ' + [theme.licence, !theme.motionUrl && typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
   const counts = [['download', 'downloads'], ['remix', 'remixes']].flatMap(([singular, plural]) => {
     const count = theme.counts?.[plural];
     return Number.isSafeInteger(count) && count >= 0
@@ -276,8 +322,7 @@ function openPreview(theme, creator, parent, example, screens) {
   renderTags(previewTags, listingDetails(theme.id).tags);
   previewActions.replaceChildren();
   if (theme.downloadUrl) {
-    appendInstall(previewActions, theme, 'Install in Companion', 'button');
-    appendDownload(previewActions, theme, 'Download .gtheme ↓', 'button language-secondary');
+    appendPackActions(previewActions, theme, true);
     appendPreviewLink(previewActions, 'USB install steps', '#install-theme');
   }
   if (theme.manifestUrl) appendRemix(previewActions, theme);
@@ -337,8 +382,7 @@ function renderCard(theme, themes, creator, screens) {
   open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens));
   if (theme.downloadUrl) {
     const actions = append(card, 'div', '', { class: 'theme-card-actions' });
-    appendInstall(actions, theme, 'Install', 'button');
-    appendDownload(actions, theme, 'Download', 'button language-secondary');
+    appendPackActions(actions, theme);
   } else if (theme.manifestUrl) appendRemix(card, theme);
   let source;
   function loadManifest() {
@@ -384,7 +428,13 @@ async function load() {
   const themes = new Map(catalog.themes.map((theme) => [theme.id, theme]));
   const creators = new Map(catalog.creators.map((creator) => [creator.handle, creator]));
   fromRepository = catalog.fromRepository;
-  cards = catalog.themes.map((theme) => renderCard(theme, themes, creators.get(theme.creator), compatibility?.[theme.sha256]));
+  cards = catalog.themes.map((theme) => {
+    const support = compatibility?.[theme.sha256];
+    if (theme.downloadUrl && /^[a-z0-9-]+-\d+\.\d+\.\d+\.gtheme$/u.test(support?.motion)) {
+      theme.motionUrl = new URL('packs/' + support.motion, import.meta.url).href;
+    }
+    return renderCard(theme, themes, creators.get(theme.creator), support?.screens ?? support);
+  });
   const categoryIds = new Set(cards.flatMap((entry) => entry.categoryIds));
   fillOptions(category, Object.entries(categories).filter(([id]) => categoryIds.has(id)));
   const tags = [...new Set(cards.flatMap((entry) => entry.tags))].sort((a, b) => a.localeCompare(b));
@@ -470,4 +520,6 @@ search.addEventListener('change', () => {
 retry.addEventListener('click', load);
 for (const control of [previewScreen, previewOrientation, previewMode]) control.addEventListener('change', paintPreview);
 previewRetry.addEventListener('click', loadPreview);
+previewMotion.addEventListener('click', playMotion);
+previewDialog.addEventListener('close', stopMotion);
 void load();

@@ -39,9 +39,12 @@ export const CASSETTE_SLOTS = Object.freeze([
   }),
 ]);
 const cassetteSlotSet = new Set(CASSETTE_SLOTS);
+const powerSlots = new Set(['on', 'off'].flatMap((direction) =>
+  Array.from({ length: 8 }, (_, frame) => `power_${direction}_0${frame}`)));
 const slots = new Map([
   ...ART_SLOTS.map((name, index) => [name, index + 1]),
   ...CASSETTE_SLOTS.map((name, index) => [name, CASSETTE_SHELL_ID + index]),
+  ...Array.from(powerSlots, (name, index) => [name, 32 + index]),
   ...Object.entries(ICONS).map(([name, { id }]) => [name, id]),
 ]);
 const slotNames = new Map(Array.from(slots, ([name, id]) => [id, name]));
@@ -152,19 +155,33 @@ function uuidText(bytes) {
   return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join('-');
 }
 
-export function assetKey({ slot, orientation, text_size: size }) {
-  return [slot, orientation, size].join('/');
+export function assetKey({ slot, orientation, text_size: size, width, height, tile }) {
+  const key = [slot, orientation, size].join('/');
+  return slots.get(slot) <= 4 && !tile && Math.max(width, height) === 320
+    ? key + '/' + Math.min(width, height) : key;
 }
 
-export function artworkSize(slot, orientation) {
+export function artworkSize(slot, orientation, width, height) {
+  if (powerSlots.has(slot)) return orientation === 'any' ? [160, 96] : undefined;
   if (slot === 'cassette_label') return [160, 48];
   if (slot === 'cassette_shell') return orientation === 'landscape' ? [480, 222] : undefined;
   if (cassetteSlotSet.has(slot)) return orientation === 'landscape' ? [124, 124] : undefined;
+  if (orientation === 'landscape' && width === 320 && [170, 240].includes(height)) return [width, height];
+  if (orientation === 'portrait' && height === 320 && [170, 240].includes(width)) return [width, height];
   if (orientation === 'landscape') return [480, 222];
   if (orientation === 'portrait') return [222, 480];
 }
 
-function validateCassetteConsistency(styleEntries, assets) {
+function validateArtworkSets(styleEntries, assets) {
+  const frames = assets.filter(({ slot }) => powerSlots.has(slot));
+  if (frames.length && frames.length !== powerSlots.size) {
+    throw new Error('Power animation needs both complete sequences');
+  }
+  for (const tile of assets.filter((asset) => asset.tile)) {
+    if (assets.some((a) => !a.tile && a.slot === tile.slot && a.orientation === tile.orientation)) {
+      throw new Error('Duplicate asset variant');
+    }
+  }
   const hasFullscreen = styleEntries.some(({ kind, target }) => kind === 'now_playing' && target === 'fullscreen_cassette');
   const present = new Set(assets.map(({ slot }) => slot).filter((slot) => cassetteSlotSet.has(slot)));
   if (hasFullscreen) {
@@ -189,11 +206,12 @@ function assetLayout(asset) {
   if (cassetteSlotSet.has(slot) && codec !== 'indexed') {
     throw new Error('Cassette artwork must use indexed encoding.');
   }
+  if (powerSlots.has(slot) && codec !== 'indexed') throw new Error('Power animation must use indexed encoding.');
   let valid;
   if (tile) valid = slot === 'list' && width >= 1 && height >= 1 && width <= 64 && height <= 64;
   else if (icon) valid = width === icon.width && height === icon.height;
   else {
-    const dimensions = artworkSize(slot, orientation);
+    const dimensions = artworkSize(slot, orientation, width, height);
     valid = dimensions && width === dimensions[0] && height === dimensions[1];
   }
   if (!valid || !Number.isInteger(width) || !Number.isInteger(height) || (!icon && t !== 3)) {
@@ -229,7 +247,7 @@ export function encodeTheme(theme) {
   const style = styleValues(theme.style);
   const assets = theme.assets ?? [];
   if (assets.length > 64) throw new Error('A pack can hold at most 64 asset variants');
-  validateCassetteConsistency(theme.style ?? [], assets);
+  validateArtworkSets(theme.style ?? [], assets);
   const keys = new Set();
   const encoded = assets.map((asset) => {
     const key = assetKey(asset);
@@ -357,7 +375,7 @@ export function decodeTheme(input) {
     next += length;
   }
   if (next !== end) throw new Error('Unreferenced payload bytes');
-  validateCassetteConsistency(theme.style, theme.assets);
+  validateArtworkSets(theme.style, theme.assets);
   if (signature) retainedSignatures.set(theme, bytes.slice());
   return theme;
 }

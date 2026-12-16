@@ -185,6 +185,11 @@ static bool icon_valid(const ThemeAsset *asset)
 
 static bool slot_valid(const ThemeAsset *asset)
 {
+    if (asset->slot >= THEME_ART_POWER_FIRST && asset->slot < THEME_ART_POWER_END) {
+        return asset->orientation == THEME_PACK_EITHER && asset->text_size == THEME_PACK_ANY &&
+               asset->flags == 0 && asset->codec == ART_CODEC_INDEXED &&
+               asset->width == THEME_POWER_WIDTH && asset->height == THEME_POWER_HEIGHT;
+    }
     if (asset->slot >= THEME_ART_ICON && asset->slot < THEME_ART_ICON + ICON_COUNT) {
         return icon_valid(asset);
     }
@@ -238,13 +243,15 @@ static bool read_asset(ByteSource source, unsigned index, ThemeAsset *asset)
     return descriptor_valid(asset, bytes);
 }
 
-static bool key_taken(const ThemePack *pack, unsigned count, ThemeAssetKey key)
+static bool key_taken(const ThemePack *pack, unsigned count, ThemeAssetKey key,
+                      const uint8_t *panels)
 {
     for (unsigned previous = 0; previous < count; previous++) {
         const ThemeAssetKey *other = &pack->assets[previous];
         uint16_t slot = (uint16_t)(other->slot & ~THEME_PACK_HIDDEN);
         if (key.slot == slot && key.orientation == other->orientation &&
-            key.text_size == other->text_size) {
+            key.text_size == other->text_size &&
+            (!panels[previous] || !panels[count] || panels[previous] == panels[count])) {
             return true;
         }
     }
@@ -265,6 +272,8 @@ static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *
 {
     uint32_t next = layout->payload;
     unsigned cassette_assets = 0;
+    unsigned power_assets = 0;
+    uint8_t panels[THEME_PACK_MAX_ASSETS] = {0};
     for (unsigned at = 0; at < layout->count; at++) {
         ThemeAsset asset;
         if (!read_asset(source, at, &asset) || asset.offset != next ||
@@ -272,7 +281,10 @@ static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *
             return false;
         }
         ThemeAssetKey key = {asset.slot, asset.orientation, asset.text_size};
-        if (key_taken(pack, at, key)) {
+        if (asset.slot <= THEME_ART_SPLASH && asset.flags != THEME_PACK_TILE) {
+            panels[at] = (uint8_t)(asset.orientation == 1 ? asset.width : asset.height);
+        }
+        if (key_taken(pack, at, key, panels)) {
             return false;
         }
         bool refused = asset.slot == THEME_ART_NOW_PLAYING && asset.codec == ART_CODEC_LOSSLESS;
@@ -282,7 +294,13 @@ static bool assets_valid(ThemePack *pack, ByteSource source, const ThemeLayout *
         pack->assets[at] = key;
         cassette_assets +=
             asset.slot == THEME_ART_CASSETTE_SHELL || theme_art_is_cassette_reel(asset.slot);
+        power_assets += asset.slot >= THEME_ART_POWER_FIRST && asset.slot < THEME_ART_POWER_END;
         next += asset.bytes;
+    }
+    if (power_assets == 2 * THEME_POWER_FRAMES) {
+        pack->visual_style.scene_mask |= THEME_STYLE_POWER;
+    } else if (power_assets != 0) {
+        return false;
     }
     unsigned expected = (pack->visual_style.scene_mask & THEME_STYLE_CASSETTE_FULLSCREEN) != 0
                             ? 1 + 2 * THEME_ART_CASSETTE_REEL_FRAMES

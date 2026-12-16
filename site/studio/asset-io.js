@@ -3,11 +3,10 @@ import { decodeArtworkPng, decodePng, encodePng } from './png.js';
 import { artworkSize, crc32, ICONS, ROLES } from './gtheme-codec.js';
 
 export async function artworkPixels(file, { slot, orientation, tile }) {
-  const size = artworkSize(slot, orientation);
   const image = await decodeArtworkPng(file, (width, height) => {
     const small = width <= 64 && height <= 64;
     if (tile ?? (slot === 'list' && small)) return small ? [width, height] : undefined;
-    return size;
+    return artworkSize(slot, orientation, width, height);
   });
   return { ...image, tile: slot === 'list' && image.width <= 64 && image.height <= 64 };
 }

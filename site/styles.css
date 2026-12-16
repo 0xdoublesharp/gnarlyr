@@ -2083,6 +2083,8 @@ html:has(.theme-preview[open]) { overflow: hidden; }
 .theme-preview-stage[data-orientation="portrait"] .screen-image { width: min(100%, 244px, 32dvh); }
 .theme-preview-stage canvas { display: block; width: 100%; height: auto; border-radius: 4px; image-rendering: pixelated; }
 .theme-preview-stage figcaption, #theme-preview-status { margin-top: 10px; color: var(--muted); font-size: 13px; }
+.theme-preview-stage figcaption button { margin-inline-start: 12px; color: var(--mint); background: none; border: 0; }
+.theme-preview-stage figcaption button:disabled { color: var(--dim); cursor: default; }
 #theme-preview-status:empty, #theme-preview-retry[hidden] { display: none; }
 #theme-preview-retry { margin-top: 10px; }
 @media (max-width: 560px) {

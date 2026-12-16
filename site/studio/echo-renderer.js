@@ -137,12 +137,16 @@ class Surface {
   }
 }
 
-export function selectAsset(assets, slot, orientation, textSize) {
+const screenSlots = new Set(['home', 'now_playing', 'list', 'splash']);
+
+export function selectAsset(assets, slot, orientation, textSize, panel) {
   let best;
   let rank = -1;
   for (const asset of assets) {
     if (asset.slot !== slot || ![orientation, 'any'].includes(asset.orientation) ||
       ![textSize, 'any'].includes(asset.text_size)) continue;
+    if (panel && screenSlots.has(slot) && !asset.tile &&
+        (asset.width !== panel.width || asset.height !== panel.height)) continue;
     const score = (asset.orientation === orientation ? 2 : 0) + (asset.text_size === textSize ? 1 : 0);
     if (score > rank) { best = asset; rank = score; }
   }
@@ -694,9 +698,12 @@ export function renderEcho(theme, options = {}) {
   const [width, height] = portrait ? [nativeHeight, nativeWidth] : [nativeWidth, nativeHeight];
   const [size, rowHeight] = { small: [18, 24], medium: [22, 32], large: [26, 38] }[textSize];
   const surface = new Surface(width, height, theme.palette, contrast);
-  const get = (slot) => selectAsset(theme.assets ?? [], slot, orientation, textSize);
+  const get = (slot) => selectAsset(theme.assets ?? [], slot, orientation, textSize, surface);
   surface.role(0, 0, width, height, 'background');
-  if (screen === 'splash') {
+  if (options.power) {
+    const frame = get(options.power);
+    if (frame) surface.image(frame, (width - frame.width) >> 1, (height - frame.height) >> 1, frame.width, frame.height);
+  } else if (screen === 'splash') {
     const art = surface.image(get('splash'), 0, 0, width, height, true, roleIndex.background);
     const mark = Math.floor(Math.min(width * 3, height * 2) / 7);
     const line = size + descents[size];

@@ -46,10 +46,15 @@ CASSETTE_SHELL = 6
 CASSETTE_REEL_FRAMES = 12
 CASSETTE_SLOTS = range(CASSETTE_SHELL, CASSETTE_SHELL + 1 + 2 * CASSETTE_REEL_FRAMES)
 CASSETTE_REEL_SIZE = (124, 124)
+POWER_FRAMES = 8
+POWER_SLOTS = range(32, 32 + 2 * POWER_FRAMES)
+POWER_SIZE = (160, 96)
 SLOTS = {"home": 1, "now_playing": 2, "list": 3, "splash": 4, "cassette_label": 5,
          "cassette_shell": CASSETTE_SHELL}
 SLOTS.update({f"cassette_reel_{side}_{frame:02d}": CASSETTE_SHELL + 1 + side * CASSETTE_REEL_FRAMES + frame
               for side in range(2) for frame in range(CASSETTE_REEL_FRAMES)})
+SLOTS.update({f"power_{name}_{frame:02d}": POWER_SLOTS[side * POWER_FRAMES + frame]
+              for side, name in enumerate(("on", "off")) for frame in range(POWER_FRAMES)})
 ICON_NAMES = re.findall(r"^    ICON_([A-Z_]+)[,\n]", (
     ROOT / "firmware/src/ui/include/ui/icons.h").read_text(), re.MULTILINE)
 SLOTS.update({"icon_" + name.lower(): 256 + index for index, name in enumerate(ICON_NAMES)
@@ -57,6 +62,7 @@ SLOTS.update({"icon_" + name.lower(): 256 + index for index, name in enumerate(I
 ORIENTATIONS = {"landscape": 0, "portrait": 1, "any": 2}
 TEXT_SIZES = {"small": 0, "medium": 1, "large": 2, "any": 255}
 PANEL_SIZES = {0: (480, 222), 1: (222, 480)}
+PANELS = (PANEL_SIZES[0], (320, 170), (320, 240))
 LABEL_SIZE = (160, 48)
 
 
@@ -110,10 +116,13 @@ def dimensions(slot, orientation, size, width, height, flags=0):
         target = PANEL_SIZES[0] if slot == CASSETTE_SHELL else CASSETTE_REEL_SIZE
         if (width, height) == target:
             return
+    elif slot in POWER_SLOTS and orientation == 2 and size == 255 and (width, height) == POWER_SIZE:
+        return
     elif slot in (1, 2, 3, 4) and size == 255:
         if flags == TILE and width <= 64 and height <= 64:
             return
-        if not flags and (width, height) == PANEL_SIZES.get(orientation):
+        panel = (height, width) if orientation else (width, height)
+        if not flags and orientation < 2 and panel in PANELS:
             return
     raise ValueError(f"wrong dimensions for slot {slot}: {width}x{height}")
 
@@ -264,6 +273,8 @@ def descriptor_check(asset):
                asset["height"], asset["flags"])
     if asset["slot"] in CASSETTE_SLOTS and asset["codec"] != art_codec.INDEXED:
         raise ValueError("cassette artwork must be indexed")
+    if asset["slot"] in POWER_SLOTS and asset["codec"] != art_codec.INDEXED:
+        raise ValueError("power animation must be indexed")
     alpha_allowed = is_icon(asset["slot"])
     limit = asset["entries"] if asset["codec"] == art_codec.INDEXED else 1
     if asset["alpha"] > (limit if alpha_allowed else 0):
@@ -335,15 +346,21 @@ def check(data, verify_key=None, *, installed=False):
                 raise ValueError(NOW_PLAYING_LOSSLESS)
             asset["fallback"] = "theme-background"
         variant = (asset["slot"], asset["orientation"], asset["text_size"])
-        if variant in seen or asset["offset"] != next_offset or asset["offset"] + asset["bytes"] > end:
+        panel = (asset["width"], asset["height"]) if asset["slot"] <= 4 and not asset["flags"] else None
+        duplicate = any(key == variant and (not panel or not other or panel == other)
+                        for key, other in seen)
+        if duplicate or asset["offset"] != next_offset or asset["offset"] + asset["bytes"] > end:
             raise ValueError("duplicate, overlapping, missing or truncated asset")
-        seen.add(variant)
+        seen.add((variant, panel))
         payload_check(data, asset)
         next_offset += asset["bytes"]
         info["assets"].append(asset)
     if next_offset != end:
         raise ValueError("unreferenced payload")
-    cassette = {slot for slot, _, _ in seen if slot in CASSETTE_SLOTS}
+    slots = {key[0] for key, _ in seen}
+    if len(slots.intersection(POWER_SLOTS)) not in (0, len(POWER_SLOTS)):
+        raise ValueError("power animation needs both complete sequences")
+    cassette = slots.intersection(CASSETTE_SLOTS)
     if (4, 2) in styles:
         if cassette != set(CASSETTE_SLOTS):
             raise ValueError("fullscreen cassette requires a shell and a complete reel sequence")
@@ -406,8 +423,10 @@ def read_asset(path, variant):
         target = source.size
         if slot == 5:
             target = LABEL_SIZE
-        elif slot in (1, 2, 3, 4) and not flags:
-            target = PANEL_SIZES.get(orientation, source.size)
+        elif slot in (1, 2, 3, 4) and not flags and orientation < 2:
+            panel = source.size[::-1] if orientation else source.size
+            if panel not in PANELS:
+                target = PANEL_SIZES[orientation]
         dimensions(slot, orientation, size, *target, flags)
         image = source.convert("RGBA")
     if not is_icon(slot) and image.getchannel("A").getextrema()[0] != 255:

@@ -208,6 +208,24 @@ function asset(slot, width, height, options = {}) {
   return { slot, width, height, orientation: 'landscape', text_size: 'any', codec: 'indexed', pixels, alpha, ...metadata };
 }
 
+test('one pack retains three native panels and both complete power sequences', async () => {
+  const { encodeTheme, decodeTheme } = await codec();
+  const home = [asset('home', 480, 222), asset('home', 320, 170), asset('home', 320, 240)];
+  const frames = ['on', 'off'].flatMap((direction) => Array.from({ length: 8 },
+    (_, n) => asset(`power_${direction}_0${n}`, 160, 96, { orientation: 'any' })));
+  const pack = (assets) => encodeTheme({ ...theme, assets }).bytes;
+  const bytes = pack([...home, ...frames]);
+  const decoded = decodeTheme(bytes);
+  assert.deepEqual(decoded.assets.slice(0, 3).map((item) => item.height), [222, 170, 240]);
+  assert.deepEqual(decoded.assets.slice(3).map((item) => item.slot), frames.map((item) => item.slot));
+  assert.deepEqual(encodeTheme(decoded).bytes, bytes);
+  assert.throws(() => pack([...home, home[2]]), /duplicate/i);
+  assert.throws(() => pack(frames.slice(1)), /complete sequences/i);
+  assert.throws(() => pack([{ ...frames[0], width: 159 }, ...frames.slice(1)]), /dimensions/i);
+  assert.throws(() => pack([{ ...frames[0], codec: 'lossless' }, ...frames.slice(1)]), /indexed/i);
+  assert.throws(() => pack([asset('list', 8, 8, { tile: true }), asset('list', 320, 170)]), /duplicate/i);
+});
+
 test('Studio downsamples fine texture before encoding native landscape artwork', async () => {
   const { readManifestAssets } = await import(new URL('asset-io.js', studio));
   const { encodePng } = await import(new URL('png.js', studio));
@@ -471,6 +489,24 @@ test('preview cover art uses the right-hand artwork crop and retains the missing
   assert.deepEqual(placeholder.pixels, renderEcho({ ...theme, assets: [] }, { ...options, albumArt: undefined, missingCover: true }).pixels);
 });
 
+test('Studio selects native artwork and centers the unscaled power frames on each panel', async () => {
+  const { renderEcho, selectAsset } = await import(new URL('echo-renderer.js', studio));
+  const panels = [asset('home', 480, 222), asset('home', 320, 170), asset('home', 320, 240)];
+  const power = asset('power_on_00', 160, 96, { orientation: 'any' });
+  power.pixels.fill(0xf803);
+  for (const panel of panels) {
+    assert.equal(selectAsset(panels, 'home', 'landscape', 'medium', panel), panel);
+    for (const orientation of ['portrait', 'landscape']) {
+      const frame = renderEcho({ ...theme, assets: [power] }, { display: panel, orientation, power: power.slot });
+      const first = (frame.height - 96) / 2 * frame.width + (frame.width - 160) / 2;
+      assert.equal(frame.pixels[first - 1], theme.palette[0]);
+      assert.equal(frame.pixels[first], 0xf803);
+      assert.equal(frame.pixels[first + 95 * frame.width + 159], 0xf803);
+      assert.equal(frame.pixels[first + 96 * frame.width], theme.palette[0]);
+    }
+  }
+});
+
 test('Studio renders each device at its native size in both orientations', async () => {
   const { renderEcho } = await import(new URL('echo-renderer.js', studio));
   const configText = readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8');
@@ -495,9 +531,11 @@ test('Cassette shows the backdrop through its shell with opaque labels and visib
   assert.equal(textRun('Late Night Signals', { x: 0, y: 0, width: 90, height: 28 }, 22, true, 'left', true).text, 'Late N…');
   const art = asset('cassette_label', 160, 48, { orientation: 'any' });
   art.pixels.fill(0xffff);
-  const backdrop = asset('now_playing', 480, 222, { orientation: 'any' });
+  const backdrop = asset('now_playing', 480, 222);
   backdrop.pixels.fill(0xf800);
-  const base = { ...theme, assets: [art, backdrop], style: [{ kind: 'now_playing', target: 'align', value: 1 }] };
+  const upright = asset('now_playing', 222, 480, { orientation: 'portrait' });
+  upright.pixels.fill(0xf800);
+  const base = { ...theme, assets: [art, backdrop, upright], style: [{ kind: 'now_playing', target: 'align', value: 1 }] };
   const color = (role) => base.palette[ROLES.indexOf(role)];
   const well = blend565(color('background'), color('header_background'), 10);
   const tapeEdge = rgb565(201, 145, 93);
@@ -559,10 +597,10 @@ test('Cassette shows the backdrop through its shell with opaque labels and visib
           assert.deepEqual(sample(21), upper, `${orientation} at ${progress}: outer windings`);
           assert.deepEqual(sample(15), middle, `${orientation} at ${progress}: inner windings`);
         }
-        const blank = renderEcho({ ...base, assets: [backdrop] }, options);
+        const blank = renderEcho({ ...base, assets: [backdrop, upright] }, options);
         assert.equal(blank.pixels[y * frame.width + x], paper);
         const transparent = { ...art, alpha: new Uint8Array(art.alpha.length) };
-        const themed = renderEcho({ ...base, assets: [transparent, backdrop] }, options);
+        const themed = renderEcho({ ...base, assets: [transparent, backdrop, upright] }, options);
         assert.equal(themed.pixels[y * frame.width + x], color('backdrop_top'));
       }
       const names = ['Late Night Signals', 'The Night Drive Tour Ensemble', 'After Hours'];

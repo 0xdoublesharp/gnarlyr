@@ -335,12 +335,22 @@ class StudioPublicationTests(unittest.TestCase):
         self.assertIn(b'src="/studio/gallery.js?v=' + version + b'"', files['themes.html'])
 
     def test_gallery_packs_ship_with_their_catalog_digest_and_remix_sources(self):
-        items = ("orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
+        items = ("gnaramp", "orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
                  "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really")
         files = publisher.public_files()
         catalog = {theme["id"]: theme for theme in json.loads(files["themes-catalog.json"])["themes"]}
         screens = json.loads(files["studio/theme-compatibility.json"])
         self.assertEqual(screens[catalog["vice-86"]["sha256"]], ["480x222"])
+        classic = catalog["gnaramp"]
+        editions = screens[classic["sha256"]]
+        self.assertEqual(editions["screens"], ["320x170", "320x240", "480x222"])
+        motion = json.loads(files["studio/examples/gnaramp/motion.json"])
+        self.assertEqual(editions["motion"], f"gnaramp-{motion['version']}.gtheme")
+        animated = files["studio/packs/" + editions["motion"]]
+        self.assertEqual(hashlib.sha256(animated).hexdigest(), motion["sha256"])
+        self.assertEqual(animated[20:36], UUID(classic["uuid"]).bytes)
+        for entry in motion["assets"]:
+            self.assertIn("studio/examples/gnaramp/" + entry["file"], files)
         for slug in items:
             with self.subTest(theme=slug):
                 listing = catalog[slug]

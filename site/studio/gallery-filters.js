@@ -29,7 +29,7 @@ export const players = Array.isArray(globalThis.GNARLYR_PLAYERS_CONFIG?.players)
 
 export function playerFit(screens, player) {
   if (!Array.isArray(screens) || !Object.hasOwn(players, player)) return undefined;
-  return screens.every((screen) => screen === players[player].screen) ? 'full' : 'shared';
+  return !screens.length || screens.includes(players[player].screen) ? 'full' : 'shared';
 }
 
 export function playerSupport(screens) {
@@ -44,6 +44,7 @@ export function playerSupport(screens) {
 // The website keeps browsing metadata alongside its filters. The shared v1 catalog
 // is also read by released Companion builds that check for unknown fields.
 const listings = {
+  'gnaramp': ['2026-12-16', ['computers', 'instruments'], ['Winamp', 'Pixel art', 'Spectrum', 'Dark']],
   'pocket-scope': ['2026-11-26', ['instruments'], ['CRT', 'Dark', 'Phosphor']],
   'desktop-98': ['2026-11-26', ['computers'], ['Desktop UI', 'Light', 'Windows 98']],
   'vice-86': ['2026-11-26', ['cassette', 'synthwave'], ['Cassette', 'Sunset', 'Vaporwave']],

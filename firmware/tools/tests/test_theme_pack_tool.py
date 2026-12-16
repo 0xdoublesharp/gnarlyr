@@ -58,6 +58,34 @@ class ThemeToolTests(unittest.TestCase):
         for name in ("bolt", "bluetooth_small", "lock", "song_small", "plug", "chevron"):
             self.assertEqual((9, 14), theme_pack.icon_box(theme_pack.SLOTS["icon_" + name]))
 
+    def test_native_panels_and_power_sequences_share_one_pack(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            assets = self.manifest["assets"]
+            for panel in theme_pack.PANELS:
+                name = f"home-{panel[1]}.png"
+                Image.new("RGB", panel, "black").save(folder / name)
+                assets.append({"slot": "home", "orientation": "landscape", "file": name})
+            Image.new("RGB", (160, 96), "lime").save(folder / "power.png")
+            for side in ("on", "off"):
+                assets.extend({"slot": f"power_{side}_{i:02d}", "file": "power.png"} for i in range(8))
+            self.save(folder)
+            data = theme_pack.build(folder)
+            info = theme_pack.check(data)
+            self.assertEqual([222, 170, 240], [a["height"] for a in info["assets"][:3]])
+            self.assertEqual(list(range(32, 48)), [a["slot"] for a in info["assets"][3:]])
+            if VALIDATOR:
+                pack = folder / "power.gtheme"
+                pack.write_bytes(data)
+                subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
+            for bad in (assets[:-1], assets + [assets[1]], assets + [assets[2]],
+                        assets[:-1] + [dict(assets[-1], orientation="portrait")],
+                        assets[:-1] + [dict(assets[-1], codec="lossless")]):
+                self.manifest["assets"] = bad
+                self.save(folder)
+                with self.assertRaises(ValueError):
+                    theme_pack.build(folder)
+
     def test_fullscreen_cassette_requires_a_complete_native_frame_set(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = self.folder(directory)
