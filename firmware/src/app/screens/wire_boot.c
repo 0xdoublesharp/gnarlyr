@@ -1,9 +1,9 @@
 #include "screens/wire_boot.h"
 
+#include "app_state.h"
 #include "board_layout.h"
 #include "gfx/text.h"
 #include "gfx/wireframe.h"
-#include "hal/clock.h"
 #include "ui/brand_mark.h"
 #include "ui/label.h"
 
@@ -195,10 +195,28 @@ static void draw_backdrop(Ground *ground, const Theme *theme, bool art)
                          ink(ground, theme->colors.backdrop_bottom));
 }
 
+static bool draw_power_frame(Canvas *canvas, const Theme *theme, Rect area, WireBootFrame frame)
+{
+    if (theme->visual_style == NULL || !(theme->visual_style->scene_mask & THEME_STYLE_POWER)) {
+        return false;
+    }
+    int index = frame.progress * THEME_POWER_FRAMES / WIRE_BOOT_ONE;
+    int first = THEME_ART_POWER_FIRST + (frame.closing ? THEME_POWER_FRAMES : 0);
+    Rect box = {area.x + (area.width - THEME_POWER_WIDTH) / 2,
+                area.y + (area.height - THEME_POWER_HEIGHT) / 2, THEME_POWER_WIDTH,
+                THEME_POWER_HEIGHT};
+    canvas_fill_rect(canvas, area, theme->colors.background);
+    int slot = first + (index < THEME_POWER_FRAMES ? index : THEME_POWER_FRAMES - 1);
+    return theme_art_draw(theme, canvas, slot, box);
+}
+
 void wire_boot_draw(Canvas *canvas, const Theme *theme, Rect area, WireBootFrame frame)
 {
-    WireBootPose pose = frame.closing ? closing_pose(frame.progress) : opening_pose(frame.progress);
     Canvas clipped = canvas_clipped(canvas, area);
+    if (draw_power_frame(&clipped, theme, area, frame)) {
+        return;
+    }
+    WireBootPose pose = frame.closing ? closing_pose(frame.progress) : opening_pose(frame.progress);
     Ground ground = ground_make(&clipped, area, pose);
     Color grid = ink(&ground, theme->colors.accent);
     draw_backdrop(&ground, theme, !frame.closing);
@@ -210,7 +228,7 @@ void wire_boot_draw(Canvas *canvas, const Theme *theme, Rect area, WireBootFrame
 
 void wire_boot_fade(Canvas *canvas, const Theme *theme, const Fade *fade, const char *text)
 {
-    uint32_t elapsed = hal_clock_milliseconds() - fade->start_ms;
+    uint32_t elapsed = app.now_ms - fade->start_ms;
     uint32_t length = fade->timing.fade_ms;
     uint32_t progress = elapsed < length ? elapsed * WIRE_BOOT_ONE / length : WIRE_BOOT_ONE;
     Rect area = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};

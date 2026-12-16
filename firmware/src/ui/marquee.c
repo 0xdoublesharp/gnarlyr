@@ -42,10 +42,18 @@ static uint32_t wait_in_cycle(MarqueeTiming timing, uint32_t cycle_ms, uint32_t 
     return wait_ms < MARQUEE_STILL ? (uint32_t)wait_ms : MARQUEE_STILL - 1;
 }
 
+static bool finished(MarqueeTiming timing, uint32_t cycle_ms, uint32_t elapsed_ms)
+{
+    return timing.once && elapsed_ms >= cycle_ms;
+}
+
 uint32_t marquee_wait_ms(MarqueeTiming timing, int text_width, int view_width, uint32_t elapsed_ms)
 {
     uint32_t cycle_ms = cycle_of(timing, text_width, view_width);
-    return cycle_ms == 0 ? MARQUEE_STILL : wait_in_cycle(timing, cycle_ms, elapsed_ms);
+    if (cycle_ms == 0 || finished(timing, cycle_ms, elapsed_ms)) {
+        return MARQUEE_STILL;
+    }
+    return wait_in_cycle(timing, cycle_ms, elapsed_ms);
 }
 
 void marquee_watch_start(void)
@@ -116,7 +124,7 @@ __attribute__((noinline)) void marquee_watch_area(MarqueeBand band, Rect area)
 int marquee_offset_in(MarqueeTiming timing, int text_width, Rect area, uint32_t elapsed_ms)
 {
     uint32_t cycle_ms = cycle_of(timing, text_width, area.width);
-    if (cycle_ms == 0) {
+    if (cycle_ms == 0 || finished(timing, cycle_ms, elapsed_ms)) {
         return 0;
     }
     marquee_watch(wait_in_cycle(timing, cycle_ms, elapsed_ms));

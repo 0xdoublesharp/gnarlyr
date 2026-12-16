@@ -1,5 +1,6 @@
 #include "check.h"
 #include "device/backlight.h"
+#include "hal/board_caps.h"
 
 static void levels_get_brighter_up_to_full_at_the_top(void)
 {
@@ -23,22 +24,37 @@ static void levels_outside_the_range_are_clamped(void)
     CHECK_EQUAL(100u, backlight_percent(200));
 }
 
-static void the_two_pll_rates_share_period_and_duty_above_twenty_five_kilohertz(void)
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ||                                             \
+    BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
+enum {
+    EXPECTED_BACKLIGHT_HZ = 10000
+};
+#else
+enum {
+    EXPECTED_BACKLIGHT_HZ = 25000
+};
+#endif
+
+static void the_two_pll_rates_share_period_and_duty_at_the_board_pwm_frequency(void)
 {
-    CHECK_EQUAL(25000u, BACKLIGHT_HZ);
+    uint32_t expected_period = 48000000u / EXPECTED_BACKLIGHT_HZ;
+    uint32_t expected_duty = (expected_period * 53u + 50u) / 100u;
+    CHECK_EQUAL((uint32_t)EXPECTED_BACKLIGHT_HZ, BACKLIGHT_HZ);
     BacklightPwm pwm = backlight_pwm(50000000u, 47);
     CHECK(!pwm.full);
-    CHECK_EQUAL(1920u, pwm.period);
-    CHECK_EQUAL(1018u, pwm.duty);
+    CHECK_EQUAL(expected_period, pwm.period);
+    CHECK_EQUAL(expected_duty, pwm.duty);
     CHECK_EQUAL(pwm.period, backlight_pwm(48000000u, 47).period);
     CHECK_EQUAL(pwm.duty, backlight_pwm(48000000u, 47).duty);
-    CHECK_EQUAL(960u, backlight_pwm(24000000u, 47).period);
+    CHECK_EQUAL(expected_period / 2u, backlight_pwm(24000000u, 47).period);
 }
 
 static void the_duty_register_counts_the_time_the_backlight_is_off(void)
 {
-    CHECK_EQUAL(1018u, backlight_pwm(48000000u, 47).duty);
-    CHECK_EQUAL(509u, backlight_pwm(24000000u, 47).duty);
+    uint32_t period_48 = 48000000u / EXPECTED_BACKLIGHT_HZ;
+    uint32_t period_24 = 24000000u / EXPECTED_BACKLIGHT_HZ;
+    CHECK_EQUAL((period_48 * 53u + 50u) / 100u, backlight_pwm(48000000u, 47).duty);
+    CHECK_EQUAL((period_24 * 53u + 50u) / 100u, backlight_pwm(24000000u, 47).duty);
     CHECK_EQUAL(2208u, backlight_duty(2400u, 8));
     CHECK_EQUAL(480u, backlight_duty(2400u, 80));
     CHECK_EQUAL(0u, backlight_duty(2400u, 100));
@@ -80,7 +96,7 @@ int main(void)
         TEST_CASE(levels_get_brighter_up_to_full_at_the_top),
         TEST_CASE(the_dimmest_level_keeps_the_panel_lit),
         TEST_CASE(levels_outside_the_range_are_clamped),
-        TEST_CASE(the_two_pll_rates_share_period_and_duty_above_twenty_five_kilohertz),
+        TEST_CASE(the_two_pll_rates_share_period_and_duty_at_the_board_pwm_frequency),
         TEST_CASE(the_duty_register_counts_the_time_the_backlight_is_off),
         TEST_CASE(brighter_levels_hold_the_pin_low_for_less_of_the_period),
         TEST_CASE(full_brightness_skips_the_pwm),

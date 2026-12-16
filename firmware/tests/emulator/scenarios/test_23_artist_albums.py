@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     HEIGHT,
     MODULE_LOAD_LIMIT_MS,
     WIDTH,
@@ -21,10 +21,10 @@ SCRIPT = ["play", "down,play", "wait 600", "play", "wait 900", "screenshot strip
 SHOTS = ["strip", "second", "album", "playing"]
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def run_artist_script(self):
-        from echo_emulator.modules import ModuleWatch
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.modules import ModuleWatch
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), *SCRIPT, ""]).encode("ascii")
         volume = self.debug_volume(real_volume(playable=True, album_count=STRIP_ALBUMS),
                                    run_txt=script)
@@ -61,4 +61,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

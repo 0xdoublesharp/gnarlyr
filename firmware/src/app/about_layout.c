@@ -15,8 +15,7 @@
 
 enum {
     ABOUT_NOTICE_BYTES = 128,
-    MARK_LINE_SHARE = 1,
-    MARK_LINE_PARTS = 1
+    ABOUT_BAND_GAPS = BOARD_COMPACT_DISPLAY ? 2 : 3
 };
 
 static const uint32_t *notice_names;
@@ -103,31 +102,34 @@ static void draw_rows(MenuScreen *menu, Canvas *canvas, Rect rows, int width)
 AboutBand about_layout_band(const Theme *theme, const char *name)
 {
     int pad = theme->metrics.padding;
-    int line = font_line_height(theme->fonts.title);
-    int size = line * MARK_LINE_SHARE / MARK_LINE_PARTS;
     Rect content = theme_content_area(theme);
-    Rect band = {content.x, content.y, content.width, size + pad};
-    int group = size + pad + text_width(theme->fonts.title, name);
+    const Font *font = theme->fonts.title;
+    if (font_line_height(font) + text_width(font, name) + ABOUT_BAND_GAPS * pad > content.width) {
+        font = theme->fonts.small;
+    }
+    int line = font_line_height(font);
+    int available = content.width - line - ABOUT_BAND_GAPS * pad;
+    int width = text_width(font, name);
+    width = width < available ? width : available;
+    int height = line * label_wrap_count(font, name, width);
+    Rect band = {content.x, content.y, content.width, height + pad};
+    int group = line + pad + width;
     int left = band.x + (band.width - group) / 2;
-    left = left > pad ? left : pad;
-    Rect mark = {left, band.y + (band.height - size) / 2, size, size};
-    int name_x = mark.x + size + pad;
-    return (AboutBand){
-        band,
-        mark,
-        {name_x, band.y + (band.height - line) / 2, band.x + band.width - pad - name_x, line}};
+    Rect mark = {left, band.y + (band.height - line) / 2, line, line};
+    Rect label = {left + line + pad, band.y + pad / 2, width, height};
+    return (AboutBand){band, mark, label, font};
 }
 
 static Rect draw_band(Canvas *canvas, const Theme *theme)
 {
-    const char *name = FIRMWARE_NAME;
+    const char *name = FIRMWARE_USB_NAME;
     AboutBand about = about_layout_band(theme, name);
     theme_background_draw(theme, canvas, THEME_ART_LIST, about.band);
     Color behind = theme->colors.background;
     brand_mark_draw(canvas,
                     (BrandMark){about.mark, behind, UINT8_MAX, brand_mark_needs_tile(behind)});
-    label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-               (Label){about.name, name});
+    label_draw_paragraph(canvas, (TextStyle){about.font, theme->colors.text, false},
+                         (Label){about.name, name});
     Rect content = theme_content_area(theme);
     return (Rect){content.x, content.y + about.band.height, content.width,
                   content.height - about.band.height};
@@ -181,7 +183,7 @@ static void draw(void *context, Canvas *canvas)
     theme_background_draw(theme, canvas, THEME_ART_LIST, content);
     Rect rows = content;
     if (width < content.width - 2 * theme->metrics.padding) {
-        rows.width -= bar_width(theme);
+        rows = list_view_row_area(list, content);
         list_view_draw_scrollbar(list, canvas, content, last);
     }
     draw_rows(menu, canvas, rows, width);

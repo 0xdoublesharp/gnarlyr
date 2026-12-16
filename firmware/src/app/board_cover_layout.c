@@ -2,18 +2,37 @@
 
 #include "cover_cache.h"
 #include "gfx/text.h"
+#include "hal/display.h"
+
+enum {
+    TALL_COMPACT_COVER = HAL_DISPLAY_SHORT_SIDE == 240
+};
 
 const BoardCoverLayout BOARD_COVER_LAYOUT = {
     .cover_flow =
         {
-            .center_x = 240,
-            .center_top = 8,
-            .center_size = 128,
-            .side_offset = 112,
-            .side_spacing = 52,
-            .side_width = 60,
-            .side_near_height = 120,
-            .side_far_height = 90,
+            .center_x = HAL_DISPLAY_LONG_SIDE / 2,
+            .center_top = TALL_COMPACT_COVER      ? 7
+                          : BOARD_COMPACT_DISPLAY ? 4
+                                                  : 6,
+            .center_size = TALL_COMPACT_COVER      ? 144
+                           : BOARD_COMPACT_DISPLAY ? 92
+                                                   : 128,
+            .side_offset = TALL_COMPACT_COVER      ? 108
+                           : BOARD_COMPACT_DISPLAY ? 72
+                                                   : 112,
+            .side_spacing = TALL_COMPACT_COVER      ? 12
+                            : BOARD_COMPACT_DISPLAY ? 32
+                                                    : 52,
+            .side_width = TALL_COMPACT_COVER      ? 64
+                          : BOARD_COMPACT_DISPLAY ? 46
+                                                  : 60,
+            .side_near_height = TALL_COMPACT_COVER      ? 124
+                                : BOARD_COMPACT_DISPLAY ? 84
+                                                        : 120,
+            .side_far_height = TALL_COMPACT_COVER      ? 98
+                               : BOARD_COMPACT_DISPLAY ? 64
+                                                       : 90,
             .side_near_light = 230,
             .side_far_light = 140,
             .fade_start = 2 * COVER_FLOW_ONE,
@@ -21,28 +40,49 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
         },
     .cover_flow_text =
         {
+#if BOARD_COMPACT_DISPLAY
+            [TEXT_SIZE_SMALL] = {.title_top = TALL_COMPACT_COVER ? 154 : 96,
+                                 .artist_top = TALL_COMPACT_COVER ? 182 : 121,
+                                 .line_height = 20,
+                                 .reflection_rows = 28},
+            [TEXT_SIZE_MEDIUM] = {.title_top = TALL_COMPACT_COVER ? 154 : 96,
+                                  .artist_top = TALL_COMPACT_COVER ? 182 : 121,
+                                  .line_height = 23,
+                                  .reflection_rows = 28},
+            [TEXT_SIZE_LARGE] = {.title_top = TALL_COMPACT_COVER ? 154 : 96,
+                                 .artist_top = TALL_COMPACT_COVER ? 182 : 124,
+                                 .line_height = 28,
+                                 .reflection_rows = 28},
+#else
             [TEXT_SIZE_SMALL] =
-                {.title_top = 144, .artist_top = 170, .line_height = 24, .reflection_rows = 40},
+                {.title_top = 138, .artist_top = 164, .line_height = 24, .reflection_rows = 40},
             [TEXT_SIZE_MEDIUM] =
-                {.title_top = 142, .artist_top = 172, .line_height = 28, .reflection_rows = 40},
+                {.title_top = 137, .artist_top = 166, .line_height = 28, .reflection_rows = 40},
             [TEXT_SIZE_LARGE] =
-                {.title_top = 138, .artist_top = 174, .line_height = 35, .reflection_rows = 40},
+                {.title_top = 134, .artist_top = 169, .line_height = 35, .reflection_rows = 40},
+#endif
         },
     .cover_stack =
         {
-            .center_x = 111,
-            .center_top = 130,
+            .center_x = HAL_DISPLAY_SHORT_SIDE / 2,
+            .center_top = BOARD_COMPACT_DISPLAY ? 82 : 130,
             .center_size = COVER_FULL_SIZE,
-            .side_offset = 80,
-            .side_spacing = 40,
-            .side_width = 100,
-            .side_height = 36,
+            .side_offset = BOARD_COMPACT_DISPLAY ? 52 : 80,
+            .side_spacing = BOARD_COMPACT_DISPLAY ? 26 : 40,
+            .side_width = BOARD_COMPACT_DISPLAY ? 76 : 100,
+            .side_height = BOARD_COMPACT_DISPLAY ? 28 : 36,
         },
     .cover_stack_text =
         {
+#if BOARD_COMPACT_DISPLAY
+            [TEXT_SIZE_SMALL] = {.title_top = 244, .artist_top = 272, .line_height = 20},
+            [TEXT_SIZE_MEDIUM] = {.title_top = 244, .artist_top = 272, .line_height = 23},
+            [TEXT_SIZE_LARGE] = {.title_top = 244, .artist_top = 272, .line_height = 28},
+#else
             [TEXT_SIZE_SMALL] = {.title_top = 374, .artist_top = 400, .line_height = 24},
             [TEXT_SIZE_MEDIUM] = {.title_top = 372, .artist_top = 402, .line_height = 28},
             [TEXT_SIZE_LARGE] = {.title_top = 368, .artist_top = 404, .line_height = 35},
+#endif
         },
 };
 
@@ -60,6 +100,35 @@ NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift
     int wide = theme->metrics.screen_width;
     int high = theme->metrics.screen_height;
     int width = wide - 2 * padding;
+#if BOARD_COMPACT_DISPLAY
+    bool portrait = theme_is_portrait(theme);
+    int top = theme->metrics.header_height + padding + lift;
+    int cue_height = !portrait ? 22 : TALL_COMPACT_COVER ? 24 : 34;
+    Rect progress = {padding, high - cue_height - (portrait ? 30 : 29), width, 3};
+    Rect times = {padding, progress.y + 8, width, 20};
+    Rect cue = {padding, high - cue_height, width, cue_height};
+    if (portrait) {
+        static const int sizes[TEXT_SIZE_COUNT] = {102, 96, 82};
+        int size = sizes[board_text_size(theme)] - lift + (TALL_COMPACT_COVER && !stage ? 10 : 0);
+        Rect art =
+            stage ? (Rect){padding, top, width, size} : (Rect){(wide - size) / 2, top, size, size};
+        int column = top + size + 10;
+        return (NowPlayingFrame){
+            art, {padding, column, width, progress.y - padding - column}, progress, times, cue};
+    }
+    int avail = progress.y - top - padding;
+    int limit = TALL_COMPACT_COVER && !stage ? 150 : COVER_FULL_SIZE;
+    int size = avail > limit ? limit : avail;
+    int art_top = top + (avail - size) / 2;
+    Rect art = {padding + (stage ? 0 : 4), art_top, stage ? 116 : size, size};
+    int column = art.x + art.width + padding;
+    return (NowPlayingFrame){
+        art,
+        {column, art_top, wide - padding - column, progress.y - padding - art_top},
+        progress,
+        times,
+        cue};
+#else
     if (theme_is_portrait(theme)) {
         bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !stage;
         int size = (large ? NOW_PLAYING_PORTRAIT_LARGE_ART : NOW_PLAYING_PORTRAIT_ART) - lift;
@@ -81,4 +150,5 @@ NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift
                              {padding, high - 54, width, 3},
                              {padding, high - 48, width, 20},
                              {padding, high - 24, width, 24}};
+#endif
 }

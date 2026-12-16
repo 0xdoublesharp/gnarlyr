@@ -3,18 +3,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     tempfile,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def timed_script(self, name):
         import scan_timing
-        from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.real_volume import real_volume
         script = scan_timing.script_text(name, self.build_tag())
         if name == "nowplaying":
             script = script.replace("\nplay\ndown,down,down,down\nplay\n", "\nplay\nplay\n", 1)
@@ -59,4 +59,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

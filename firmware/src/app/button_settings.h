@@ -19,6 +19,10 @@ enum {
     BUTTON_ROW_SEEK,
     BUTTON_ROW_EVERY_SCREEN,
     BUTTON_ROW_LONG,
+#if BOARD_INPUT_HAS_WHEEL
+    BUTTON_ROW_BACK_HINT,
+    BUTTON_ROW_FEEDBACK,
+#endif
     BUTTON_ROW_HEADSET_HOLD,
     BUTTON_ROW_RESET,
     BUTTON_ROW_COUNT,
@@ -38,7 +42,7 @@ typedef struct ButtonChoices {
 
 typedef struct ButtonEntry {
     ButtonSettings *owner;
-    PlaybackButton button;
+    int index;
 } ButtonEntry;
 
 struct ButtonSettings {
@@ -46,7 +50,7 @@ struct ButtonSettings {
     MenuScreen menu;
     ChoiceScreen choice;
     MenuItem items[BUTTON_ROW_COUNT];
-    ButtonEntry entries[PLAYBACK_BUTTON_COUNT];
+    ButtonEntry entries[PLAYBACK_BUTTON_COUNT + 2];
 };
 
 Screen *button_settings_init(ButtonSettings *buttons, ButtonSettingsConfig config);

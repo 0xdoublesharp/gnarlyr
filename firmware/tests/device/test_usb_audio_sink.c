@@ -545,9 +545,30 @@ static void restarting_the_sink_discards_a_partial_dop64_lock(void)
     CHECK(sink.dop_pending);
 }
 
+static void packets_stay_contiguous_across_the_frame_counter_wrap(void)
+{
+    static uint32_t samples[2 * USB_DAC_RING_FRAMES];
+    UsbAudioSink sink;
+    usb_audio_sink_init(&sink, samples, USB_DAC_RING_FRAMES);
+    usb_audio_sink_start(&sink, RATE, 2, false);
+    sink.written = UINT32_MAX;
+    sink.cleared = UINT32_MAX;
+    uint32_t last = UINT32_MAX % USB_DAC_RING_FRAMES;
+    uint32_t next = (last + 1) % USB_DAC_RING_FRAMES;
+    uint8_t packet[4];
+    packet_16(packet, 1, 1);
+    usb_audio_sink_write(&sink, packet, sizeof packet, UINT32_MAX);
+    packet_16(packet, 1, 2);
+    usb_audio_sink_write(&sink, packet, sizeof packet, UINT32_MAX);
+    CHECK_EQUAL(0x01010000u, samples[2 * last]);
+    CHECK_EQUAL(0x02020000u, samples[2 * next]);
+    CHECK_EQUAL(1, sink.written);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(packets_stay_contiguous_across_the_frame_counter_wrap),
         TEST_CASE(dop64_requires_thirty_two_stereo_frames_before_switching),
         TEST_CASE(partial_or_repeated_markers_do_not_lock),
         TEST_CASE(dop64_requires_high_speed_wide_samples_and_unity_gain),

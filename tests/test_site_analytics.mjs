@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
@@ -14,7 +15,7 @@ const languageBuilderEvent = `${brand}:language-builder`;
 const studioEvent = `${brand}:studio`;
 const docsTitle = `${identity.name} Docs`;
 const websiteId = '7776169d-25f5-4420-bed8-810b4fbacdc7';
-const pages = ['index', 'firmware', 'docs', 'hardware', 'companion', 'install', 'build', 'recovery', 'languages', 'themes', 'comparison', 'studio', 'brand', 'changelog'];
+const pages = ['index', 'firmware', 'docs', 'hardware', 'companion', 'install', 'build', 'recovery', 'languages', 'themes', 'comparison', 'studio', 'brand', 'players', 'changelog'];
 const paths = ['/', ...pages.map((page) => `/${page}.html`)];
 
 function visit(overrides = {}) {
@@ -27,7 +28,7 @@ function visit(overrides = {}) {
     localStorage: { getItem: () => null },
     document: {
       title: docsTitle,
-      currentScript: { dataset: { domain, websiteId, paths: paths.join(',') } },
+      currentScript: { dataset: { domain, websiteId, paths: [...paths, '/choose-a-player.html', '/vs-podium.html'].join(',') } },
       referrer: 'https://search.example/results?q=private#secret',
     },
     URL, URLSearchParams, AbortSignal: { timeout: (ms) => ms },
@@ -254,6 +255,12 @@ test('release and direct download clicks send one event with artifact metadata',
 
 test('retailer clicks distinguish the listing, retailer, product, and placement without sending URLs', () => {
   const cases = [
+    ['/players.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['[data-player-card]'], 'amazon', 'player-card', 'echo', 'amazon-echo'],
+    ['/', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.home-hardware'], 'amazon', 'home-player', 'echo', 'amazon-echo'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#player-price-row'], 'amazon', 'comparison-matrix', 'echo', 'amazon-echo'],
+    ['/comparison.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#hardware-prices'], 'amazon', 'price-list', 'echo', 'amazon-echo'],
+    ['/choose-a-player.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.buying-guide'], 'amazon', 'buying-guide', 'echo', 'amazon-echo'],
+    ['/vs-podium.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['.switch-guide'], 'amazon', 'firmware-guide', 'echo', 'amazon-echo'],
     ['/install.html', 'https://www.amazon.com/dp/B0GK61Y1FD', ['#get-player'], 'amazon', 'install-hardware', 'echo', 'amazon-echo'],
     ['/', 'https://www.amazon.com/Snowsky-Echo/dp/B0GK61Y1FD/', ['.hero'], 'amazon', 'hero', 'echo', 'amazon-echo'],
     ['/hardware.html', 'https://s.click.aliexpress.com/e/_c3l6aw9p', [], 'aliexpress', 'hardware', 'echo', 'stone-digital-store'],
@@ -460,7 +467,7 @@ test('switching from a translated homepage records both languages', () => {
 test('comparison selects accept only their fixed values on the comparison page', () => {
   const session = visit({ location: new URL(site + '/comparison.html') });
   const controls = {
-    players: ['all', 'firmware', 'echo', 'mini', 'rknano', 'hardware'],
+    players: ['all', 'firmware', 'echo', 'mini', 'neo', 'rknano', 'y1', 'rockbox', 'hardware'],
     priority: ['even', 'library', 'session', 'audio', 'connection'],
   };
   const otherPage = visit();
@@ -499,17 +506,16 @@ test('the language builder bridge sends only its fixed action and a short normal
   expectEvents(otherPage, []);
 });
 
-test('the language builder reports downloaded packs and verified official imports', async () => {
+function languageBuilder(digest) {
   const fields = new Map();
   const downloads = [];
   const session = visit({ location: new URL(site + '/languages.html') });
   const { environment } = session;
-  let digest = Buffer.alloc(32);
   Object.assign(environment, {
     Blob, TextEncoder, TextDecoder,
     setTimeout: (fn) => fn(),
     CustomEvent: class { constructor(type, { detail }) { Object.assign(this, { type, detail }); } },
-    crypto: { subtle: { digest: async () => digest } },
+    crypto: { subtle: { digest } },
   });
   Object.assign(environment.document, {
     getElementById: (id) => {
@@ -528,9 +534,35 @@ test('the language builder reports downloaded packs and verified official import
     createElement: () => ({ click() { downloads.push(this.download); }, remove() {} }),
     body: { append() {} },
   });
-  for (const script of ['language-catalog.js', 'language-packs.js']) {
+  for (const script of ['language-catalog-stable.js', 'language-catalog.js', 'language-packs.js']) {
     runInNewContext(readFileSync(new URL(`../site/${script}`, import.meta.url), 'utf8'), environment);
   }
+  return { session, fields, downloads, environment };
+}
+
+test('the language builder recognizes every current firmware starter by its actual digest', async () => {
+  const { session, fields, environment } = languageBuilder(async (_, bytes) => createHash('sha256').update(bytes).digest());
+  const directory = new URL('../firmware/assets/lang/', import.meta.url);
+  const { parseTranslation, buildPack } = environment.LanguagePacks;
+  const codes = readdirSync(directory).filter(file => file.endsWith('.txt')).map(file => file.slice(0, -4));
+  assert.ok(codes.includes('pl'));
+  for (const code of codes) {
+    const text = readFileSync(new URL(code + '.txt', directory), 'utf8');
+    const name = parseTranslation(text)[environment.LANGUAGE_CATALOGUE.name_id];
+    const pack = buildPack(code, name, text);
+    const file = { size: pack.byteLength, arrayBuffer: async () => pack.buffer };
+    await fields.get('pack-file').emit('change', { target: { files: [file] } });
+    assert.equal(fields.get('edit-pack').disabled, false, code);
+    fields.get('edit-pack').emit('click');
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  expectEvents(session, codes.map(code =>
+    ['language_builder', { action: 'load-starter', code: code.toLowerCase() }]), '/languages.html');
+});
+
+test('the language builder reports downloaded packs and verified official imports', async () => {
+  let digest = Buffer.alloc(32);
+  const { session, fields, downloads, environment } = languageBuilder(async () => digest);
 
   environment.document.getElementById('language-code').value = 'es';
   environment.document.getElementById('language-name').value = 'Private language name';
@@ -581,6 +613,19 @@ test('the language builder reports downloaded packs and verified official import
   const polishFile = { size: polish.byteLength, arrayBuffer: async () => polish.buffer };
   await fields.get('pack-file').emit('change', { target: { files: [polishFile] } });
   assert.match(fields.get('inspection-status').textContent, extraFontHelp);
+  assert.equal(fields.get('edit-pack').disabled, false);
+
+  const firmware = fields.get('language-firmware');
+  firmware.value = 'stable';
+  firmware.emit('change');
+  assert.equal(fields.get('edit-pack').disabled, true);
+  assert.equal(fields.get('download-pack').disabled, true);
+  await fields.get('pack-file').emit('change', { target: { files: [polishFile] } });
+  assert.match(fields.get('inspection-status').textContent, /different firmware template/);
+
+  const stable = environment.LanguagePacks.buildPack('pl', 'Polski', '', environment.LANGUAGE_STABLE_CATALOGUE);
+  const stableFile = { size: stable.byteLength, arrayBuffer: async () => stable.buffer };
+  await fields.get('pack-file').emit('change', { target: { files: [stableFile] } });
   assert.equal(fields.get('edit-pack').disabled, false);
 });
 
@@ -638,4 +683,70 @@ test('shared theme links attribute only the sanitized handle, even when session 
   session.emit(studioEvent, { detail: { name: 'theme_share', format: 'companion' } });
   expectEvents(session, [['theme_share', { format: 'companion', ref: 'mix_tape' }]], '/studio.html');
   assert.doesNotMatch(JSON.stringify(session.calls), /palette_token/);
+});
+
+test('player-scoped routes preserve placements, comparison controls, and per-target firmware platforms', () => {
+  const scopedPaths = [
+    '/fosi-dap-neo/comparison.html',
+    '/echo-mini/install.html',
+    '/fosi-dap-neo/hardware.html',
+    '/echo/firmware.html',
+  ];
+  const makeDoc = () => ({
+    title: docsTitle,
+    referrer: 'https://search.example/',
+    currentScript: { dataset: { domain, websiteId, paths: [...paths, ...scopedPaths].join(',') } },
+  });
+
+  const comparison = visit({ document: makeDoc(), location: new URL(`${site}/fosi-dap-neo/comparison.html`) });
+  for (const value of ['neo', 'y1', 'rockbox']) {
+    comparison.emit('change', { target: { tagName: 'SELECT', id: 'comparison-players', value } });
+  }
+  clickLink(comparison, link('https://www.amazon.com/dp/B0HHD6NKCF'));
+  expectEvents(comparison, [
+    ['comparison_filter', { control: 'players', value: 'neo' }],
+    ['comparison_filter', { control: 'players', value: 'y1' }],
+    ['comparison_filter', { control: 'players', value: 'rockbox' }],
+    ['retailer_click', { retailer: 'amazon', placement: 'comparison', product: 'fosi-dap-neo', offer: 'amazon-fosi-dap-neo' }],
+  ], '/fosi-dap-neo/comparison.html');
+
+  const install = visit({ document: makeDoc(), location: new URL(`${site}/echo-mini/install.html`) });
+  const releases = `${repository}/releases/download/v1.1.0-alpha.1/`;
+  const imgCases = [
+    ['ECHOECHO.img', 'echo'],
+    [identity.update_file, 'echo'],
+    ['GNRECHO.IMG', 'echo'],
+    [identity.mini.update_file, 'echo-mini-512'],
+    ['MINIV898.IMG', 'echo-mini-512'],
+    [identity.mini_8gb.update_file, 'echo-mini-8gb'],
+    [identity.mini_8gb.stock_install_file, 'echo-mini-8gb'],
+    [identity.fosi_neo.update_file, 'fosi-neo'],
+    ['DP3_V898.IMG', 'fosi-neo'],
+  ];
+  for (const [file] of imgCases) clickLink(install, link(releases + file));
+  expectEvents(install, imgCases.map(([asset, platform]) => [
+    'download', { kind: 'firmware', asset, platform, version: 'v1.1.0-alpha.1', placement: 'install' },
+  ]), '/echo-mini/install.html');
+
+  const hardware = visit({ document: makeDoc(), location: new URL(`${site}/fosi-dap-neo/hardware.html`) });
+  clickLink(hardware, link('https://fosiaudio.com/products/dap-neo-mp3-player'));
+  expectEvents(hardware, [
+    ['retailer_click', { retailer: 'fosi-audio', placement: 'hardware', product: 'fosi-dap-neo', offer: 'fosi-dap-neo-official' }],
+  ], '/fosi-dap-neo/hardware.html');
+
+  const firmware = visit({ document: makeDoc(), location: new URL(`${site}/echo/firmware.html`) });
+  clickLink(firmware, link('/install.html', { dataset: { cta: 'install' } }, ['.page-intro']));
+  expectEvents(firmware, [
+    ['site_cta', { action: 'install', placement: 'features-intro' }],
+  ], '/echo/firmware.html');
+});
+
+test('accessory reporting only accepts published categories and drops search terms', () => {
+  const session = visit({ location: new URL(site + '/choose-a-player.html') });
+  for (const accessory of ['microsd', 'private@example.org']) {
+    clickLink(session, link('https://www.amazon.com/s?k=private', { dataset: { accessory } }, ['.buying-guide']));
+  }
+  expectEvents(session, [['retailer_click', {
+    retailer: 'amazon', placement: 'buying-guide', product: 'microsd', offer: 'amazon-search',
+  }]], '/choose-a-player.html');
 });

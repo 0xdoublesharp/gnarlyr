@@ -7,6 +7,7 @@ releases remain available for rollback. Publishing does not restart nginx.
 import argparse
 import base64
 import hashlib
+from html import escape as html_escape, unescape as html_unescape
 import importlib.util
 import json
 import os
@@ -15,12 +16,18 @@ import re
 import struct
 import subprocess
 import tempfile
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from common import parse_players_config
+import site_discovery
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 SCRATCH = Path("/Volumes/Scratch/SnowskyEcho")
 PAGEFIND_VERSION = "1.6.0"
+TOOL_SECONDS = 5 * 60
+PUBLISH_SECONDS = 15 * 60
 SEARCH_HEAD = (b'<link rel="stylesheet" href="/pagefind/pagefind-component-ui.css">\n'
                b'<script type="module" src="/pagefind/pagefind-component-ui.js"></script>\n')
 SEARCH_TRIGGER = b'<pagefind-modal-trigger class="site-search"></pagefind-modal-trigger>\n'
@@ -28,20 +35,46 @@ SEARCH_MODAL = (b'<pagefind-config bundle-path="/pagefind/"></pagefind-config>\n
                 b'<pagefind-modal></pagefind-modal>\n')
 PUBLIC_FILES = (
     "index.html", "companion.html", "firmware.html", "docs.html", "hardware.html", "recovery.html", "install.html", "build.html",
-    "styles.css", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
-    "themes.html", "languages.html", "language-catalog.js", "language-packs.js",
+    "players.html", "player-tour.css", "player-tour.js",
+    "styles.css", "players-config.js", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
+    "themes.html", "languages.html", "language-catalog.js", "language-catalog-stable.js", "language-packs.js",
+    "language-releases.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html", "changelog.html",
     "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
-    "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
+    "studio/player-font.js", "studio/player-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
     "studio/palette.js", "studio/png.js", "studio/studio.css", "studio/studio.js", "studio/theme-link.js",
 )
 STUDIO_REDIRECT = "studio/index.html"
-PROJECT_DOMAIN = json.loads((ROOT / "firmware/identity.json").read_text())["name"].lower() + ".com"
+IDENTITY = json.loads((ROOT / "firmware/identity.json").read_text())
+PROJECT_DOMAIN = IDENTITY["name"].lower() + ".com"
+SITE_ORIGIN = f"https://{PROJECT_DOMAIN}"
 GALLERY_PACK_ORIGIN = f"https://{PROJECT_DOMAIN}/"
+PLAYERS_CONFIG_GLOBAL = f"{IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"
 GALLERY_PACK_DIRECTORY = "studio/packs/"
 STUDIO_FONT_FACES = ("inter_regular_16_latin1", *(f"inter_{weight}_{size}"
                      for size in (18, 22, 26) for weight in ("regular", "semibold")))
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".svg", ".avif", ".gif"}
+
+PLAYER_PAGE_METADATA = {
+    "index.html": ("{brand} for {player}", "Browse albums, build mixtapes, and tune your sound with {brand} on {player}."),
+    "firmware.html": ("{brand} features for {player}", "Explore Cover Flow, Up Next, and parametric EQ on {player} with {brand}."),
+    "install.html": ("Install {brand} on {player}", "Find the {brand} download and follow the first-install or update steps for {player}."),
+    "comparison.html": ("Compare {brand} on {player}", "Compare {brand} on {player} with stock and community firmware by features, formats, and price."),
+    "docs.html": ("{brand} user guide for {player}", "Learn the controls, find your music, and set up playback in {brand} on {player}."),
+    "hardware.html": ("{player} hardware guide | {brand}", "Check the display, controls, storage, and audio connections on {player}."),
+    "recovery.html": ("Recover {player} | {brand}", "Find the stock firmware restore and recovery options for {player}."),
+}
+PLAYER_FUNNEL_PAGES = tuple(PLAYER_PAGE_METADATA)
+
+
+def load_players_config(source):
+    return parse_players_config(source, PLAYERS_CONFIG_GLOBAL)
+
+
+def site_script(source, manifest):
+    # Keep the switcher working if the separate manifest request fails.
+    guard = f"if (!globalThis.{PLAYERS_CONFIG_GLOBAL}) {{\n".encode()
+    return guard + manifest + b"\n}\n" + source
 
 
 def studio_resources(catalog):
@@ -61,7 +94,14 @@ def studio_resources(catalog):
             raise SystemExit(f"Refusing symlink: {manifest_path}")
         manifest = json.loads(manifest_path.read_text())
         yield source, manifest_path
-        for name in sorted({entry["file"] for entry in manifest["assets"]}):
+        artwork = list(manifest["assets"])
+        motion = folder / "motion.json"
+        if motion.is_symlink():
+            raise SystemExit(f"Refusing symlink: {motion}")
+        if motion.is_file():
+            yield f"studio/examples/{example}/motion.json", motion
+            artwork.extend(json.loads(motion.read_text())["assets"])
+        for name in sorted({entry["file"] for entry in artwork}):
             if not re.fullmatch(r"[a-zA-Z0-9_-]+\.png", name):
                 raise SystemExit(f"Invalid public theme artwork filename: {name}")
             yield f"studio/examples/{example}/{name}", folder / name
@@ -73,39 +113,73 @@ def studio_resources(catalog):
 
 def studio_packs(files, catalog):
     downloads = {}
+    external = {}
     prefix = GALLERY_PACK_ORIGIN + GALLERY_PACK_DIRECTORY
     for listing in catalog:
-        if not listing.get("downloadUrl", "").startswith(prefix):
+        url = listing.get("downloadUrl", "")
+        digest = listing.get("sha256")
+        source = listing.get("source")
+        if not url.startswith(prefix):
+            if url and digest and source in files:
+                external[listing["id"]] = digest
             continue
         slug = listing["id"]
-        if listing.get("source") not in files or listing.get("previewUrl") not in files:
+        if source not in files or listing.get("previewUrl") not in files:
             raise SystemExit(f"Gallery theme needs a published source and preview: {slug}")
-        manifest = json.loads(files[listing["source"]])
+        manifest = json.loads(files[source])
         version = manifest["version"]
         path = f"{GALLERY_PACK_DIRECTORY}{slug}-{version}.gtheme"
-        if (listing["downloadUrl"] != GALLERY_PACK_ORIGIN + path
+        if (url != GALLERY_PACK_ORIGIN + path
                 or listing.get("uuid") != manifest["id"]
                 or any(listing.get(field) != manifest[field] for field in ("name", "version", "licence"))):
             raise SystemExit(f"Gallery listing does not match its theme manifest: {slug}")
         if slug in downloads:
             raise SystemExit(f"Duplicate gallery theme: {slug}")
-        downloads[slug] = (path, listing.get("sha256"))
-    if not downloads:
+        motion = files.get(f"studio/examples/{slug}/motion.json")
+        downloads[slug] = (path, digest, json.loads(motion) if motion else None)
+    if not downloads and not external:
         return
     try:
-        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *downloads],
-                                check=True, stdout=subprocess.PIPE)
+        args = [f"--motion={slug}" if motion else slug for slug, (_, _, motion) in downloads.items()]
+        result = subprocess.run(["node", ROOT / "tools/build_gallery_packs.mjs", *args,
+                                 *(f"--optional={slug}" for slug in external)],
+                                check=True, stdout=subprocess.PIPE, timeout=TOOL_SECONDS)
     except FileNotFoundError as error:
         raise SystemExit("Install Node.js to build the gallery downloads") from error
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"Gallery download build timed out after {error.timeout} seconds") from error
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"Gallery download build failed (exit {error.returncode})") from error
     packs = json.loads(result.stdout)
-    for slug, (path, digest) in downloads.items():
-        data = base64.b64decode(packs[slug], validate=True)
+    screens = {}
+    for slug, (path, digest, motion) in downloads.items():
+        pack = packs[slug]
+        data = base64.b64decode(pack["data"], validate=True)
         actual = hashlib.sha256(data).hexdigest()
         if actual != digest:
             raise SystemExit(f"Gallery SHA-256 for {slug} should be {actual}")
         files[path] = data
+        screens[actual] = pack["screens"]
+        if motion:
+            version = motion["version"]
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+                raise SystemExit(f"Invalid motion pack version: {slug}")
+            name = f"{slug}-{version}.gtheme"
+            target = GALLERY_PACK_DIRECTORY + name
+            if target in files:
+                raise SystemExit(f"Duplicate gallery pack: {target}")
+            animated = base64.b64decode(pack["motion"]["data"], validate=True)
+            checksum = hashlib.sha256(animated).hexdigest()
+            if checksum != motion["sha256"]:
+                raise SystemExit(f"Motion SHA-256 for {slug} should be {checksum}")
+            files[target] = animated
+            screens[actual] = {"screens": pack["motion"]["screens"], "motion": name}
+    for slug, digest in external.items():
+        if pack := packs.get(slug):
+            data = base64.b64decode(pack["data"], validate=True)
+            if hashlib.sha256(data).hexdigest() == digest:
+                screens[digest] = pack["screens"]
+    files["studio/theme-compatibility.json"] = json.dumps(screens, sort_keys=True).encode()
 
 
 def studio_base_font():
@@ -129,17 +203,19 @@ def add_search(files):
     with tempfile.TemporaryDirectory(prefix="site-search-", dir=scratch_tmp) as folder:
         root = Path(folder)
         # The guides are currently in English. Every homepage searches the same corpus.
-        for name in PUBLIC_FILES:
-            if name.endswith(".html"):
-                (root / name).write_bytes(files[name])
+        for name, page in files.items():
+            if name.endswith(".html") and "/" not in name:
+                (root / name).write_bytes(page)
         env = dict(os.environ, TMPDIR=folder)
         env.setdefault("npm_config_cache", str(SCRATCH / "tools/pagefind-npm"))
         try:
             subprocess.run(["npx", "--yes", f"pagefind@{PAGEFIND_VERSION}", "--site", folder,
                             "--root-selector", "main", "--quiet"],
-                           env=env, cwd=root, stdout=subprocess.PIPE, check=True)
+                           env=env, cwd=root, stdout=subprocess.PIPE, check=True, timeout=TOOL_SECONDS)
         except FileNotFoundError as error:
             raise SystemExit("Install Node.js with npx to build the website search index") from error
+        except subprocess.TimeoutExpired as error:
+            raise SystemExit(f"Pagefind timed out after {error.timeout} seconds") from error
         except subprocess.CalledProcessError as error:
             raise SystemExit(f"Pagefind failed to build the website search index (exit {error.returncode})") from error
         bundle = {path.relative_to(root).as_posix(): path.read_bytes()
@@ -174,7 +250,377 @@ def version_studio_modules(files):
         files[name] = imports.sub(version_import, data)
 
 
-def public_files(*, search=False):
+def _find_social_image(files, card_name):
+    pattern = re.compile(rf"assets/social/{re.escape(card_name)}-[0-9a-f]{{12}}\.png")
+    candidates = sorted(name for name in files if pattern.fullmatch(name))
+    if len(candidates) > 1:
+        # site_social.py prunes superseded renders, and file ages are arbitrary after a checkout.
+        raise SystemExit(f"Several renders of the {card_name} social card exist; keep only the current one: "
+                         + ", ".join(candidates))
+    return candidates[0] if candidates else None
+
+
+def _rewrite_head(player, page_name, files, scenes):
+    brand = IDENTITY["name"]
+    slug = player["slug"]
+    player_name = player["name"]
+    page_path = f"{slug}/{page_name}" if page_name != "index.html" else f"{slug}/"
+    canonical = f"{SITE_ORIGIN}/{page_path}"
+    title, description = (
+        template.format(brand=brand, player=player_name)
+        for template in PLAYER_PAGE_METADATA[page_name]
+    )
+    if page_name == "index.html" and player.get("pitch"):
+        description = f"{player_name}. {player['pitch']}"
+    player_image = _find_social_image(files, f"player-{slug}")
+    social_image = player_image or _find_social_image(files, "home")
+    og_image_url = f"{SITE_ORIGIN}/{social_image}" if social_image else f"{SITE_ORIGIN}/assets/social/home.png"
+    scene = scenes.get(f"player-{slug}", "firmware")
+    og_image_alt = f"{brand} {scene} on {player_name}." if player_image else f"{brand} Now Playing."
+
+    return _page_metadata(title, description, canonical, og_image_url, og_image_alt)
+
+
+def _page_metadata(title, description, canonical, og_image_url, og_image_alt):
+    brand = IDENTITY["name"]
+    tags = []
+    tags.append(f'<title>{html_escape(title)}</title>')
+    tags.append(f'<meta name="description" content="{html_escape(description, quote=True)}">')
+    tags.append(f'<link rel="canonical" href="{html_escape(canonical, quote=True)}">')
+    tags.append(f'<meta property="og:title" content="{html_escape(title, quote=True)}">')
+    tags.append(f'<meta property="og:description" content="{html_escape(description, quote=True)}">')
+    tags.append(f'<meta property="og:type" content="website">')
+    tags.append(f'<meta property="og:url" content="{html_escape(canonical, quote=True)}">')
+    tags.append(f'<meta property="og:site_name" content="{html_escape(brand, quote=True)}">')
+    tags.append(f'<meta property="og:locale" content="en_US">')
+    tags.append(f'<meta property="og:image" content="{html_escape(og_image_url, quote=True)}">')
+    tags.append(f'<meta property="og:image:secure_url" content="{html_escape(og_image_url, quote=True)}">')
+    tags.append(f'<meta property="og:image:type" content="image/png">')
+    tags.append(f'<meta property="og:image:width" content="1200">')
+    tags.append(f'<meta property="og:image:height" content="630">')
+    tags.append(f'<meta property="og:image:alt" content="{html_escape(og_image_alt, quote=True)}">')
+    tags.append(f'<meta name="twitter:card" content="summary_large_image">')
+    tags.append(f'<meta name="twitter:title" content="{html_escape(title, quote=True)}">')
+    tags.append(f'<meta name="twitter:description" content="{html_escape(description, quote=True)}">')
+    tags.append(f'<meta name="twitter:image" content="{html_escape(og_image_url, quote=True)}">')
+    tags.append(f'<meta name="twitter:image:alt" content="{html_escape(og_image_alt, quote=True)}">')
+    return "\n".join(tags)
+
+
+def _player_link_targets(players, targets):
+    names = {}
+    routes = {}
+    for player in players:
+        slug = player["slug"]
+        for alias in (player["id"], slug, *player.get("aliases", [])):
+            names[alias] = slug
+        for route in (*player.get("routes", {}).values(), player.get("stockReturnRoute", "")):
+            url = urlsplit(route)
+            # A generic heading such as #specs is only player-specific with its query.
+            if url.fragment and (not url.query or url.fragment.startswith((player["id"] + "-", slug + "-"))):
+                routes[url.path, url.fragment] = slug
+    for target_id, target in targets.items():
+        slug = names[target["player"]]
+        for alias in (target_id, *target.get("aliases", [])):
+            names[alias] = slug
+        for page in ("install.html", "recovery.html"):
+            routes[page, target_id] = slug
+    return names, routes
+
+
+def _rewrite_player_links(source, slug, player_names, player_routes):
+    def rewrite(match, wordmark):
+        attribute, quote, value = match.groups()
+        if wordmark and attribute == "href" and value in ("index.html", "./index.html", "/index.html", "/"):
+            value = "/"
+        elif value.startswith(("//", "#", "?")) or re.match(r"^[a-z][a-z0-9+.-]*:", value, re.I):
+            return match[0]
+        else:
+            url = urlsplit(html_unescape(value))
+            path = re.split(r"[?#]", value, maxsplit=1)[0]
+            page = path.removeprefix("/").removeprefix("./")
+            if attribute == "href" and page in PLAYER_FUNNEL_PAGES:
+                query_player = parse_qs(url.query).get("player", [""])[0].lower()
+                target_slug = player_routes.get((page, unquote(url.fragment))) or player_names.get(query_player) or slug
+                value = f"/{target_slug}/" + ("" if page == "index.html" else page) + value[len(path):]
+            elif not value.startswith("/"):
+                value = "/" + value.removeprefix("./")
+        return f"{attribute}={quote}{value}{quote}"
+
+    attributes = re.compile(r"""(?<![\w:-])(href|src)=(["'])([^"']+)\2""")
+    classes = re.compile(r"""\sclass=(["'])(.*?)\1""")
+
+    def rewrite_tag(match):
+        tag = match[0]
+        class_attr = classes.search(tag) if tag.startswith("<a ") else None
+        wordmark = class_attr is not None and "brand" in class_attr[2].split()
+        return attributes.sub(lambda attr: rewrite(attr, wordmark), tag)
+
+    return re.sub(r"<[a-zA-Z][^>]*>", rewrite_tag, source)
+
+
+_OPENING_TAG = re.compile(r"""<[a-zA-Z][^\s/>]*(?:"[^"]*"|'[^']*'|[^>"'])*>""")
+_ATTRIBUTE = re.compile(r"""\s([^\s=/>"']+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"']+))?""")
+_SCOPE_ATTRIBUTES = ("data-player-panel", "data-player-view", "data-player-only")
+
+
+def _attributes(tag):
+    found = {}
+    for match in _ATTRIBUTE.finditer(tag):
+        value = match[2] or ""
+        found.setdefault(match[1].lower(), html_unescape(value[1:-1] if value[:1] in "\"'" and value else value))
+    return found
+
+
+def _set_hidden(tag, hidden):
+    present = "hidden" in _attributes(tag)
+    if present == hidden:
+        return tag
+    if hidden:
+        name = re.match(r"<[^\s/>]+", tag)
+        return tag[:name.end()] + " hidden" + tag[name.end():]
+    return re.sub(r"""\shidden(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?(?=[\s/>])""", "", tag, count=1)
+
+
+def _set_class(tag, name, present):
+    match = re.search(r"""(\sclass=)(["'])(.*?)\2""", tag, re.S)
+    if not match:
+        return tag
+    classes = match[3].split()
+    if (name in classes) == present:
+        return tag
+    classes = [item for item in classes if item != name] + ([name] if present else [])
+    return tag[:match.start()] + f"{match[1]}{match[2]}{' '.join(classes)}{match[2]}" + tag[match.end():]
+
+
+def _player_scope(player, config):
+    """Return a matcher mirroring site.js matchesPlayerScope for this player's default target."""
+    targets = {}
+    for target_id, target in config.get("targets", {}).items():
+        for name in (target_id, *target.get("aliases", [])):
+            targets[name.lower()] = target
+    owners = {name.lower(): item["id"] for item in config["players"]
+              for name in (item["id"], item["slug"], *item.get("aliases", []))}
+
+    def owner(token):
+        target = targets.get(token)
+        return owners.get(token) or (target["player"] if target else None)
+
+    def matches(scope):
+        for token in scope.lower().split():
+            target = targets.get(token)
+            if target and target["id"] != target["player"]:
+                if target["id"] == player["defaultTarget"]:
+                    return True
+            elif owner(token) == player["id"]:
+                return True
+        return False
+
+    return matches, owner
+
+
+def _show_player_static(source, page_name, player, config):
+    """Let visitors without JavaScript, and crawlers, see this player's own content on a player route."""
+    player = {**player, "defaultTarget": player.get("defaultTarget", player["id"])}
+    matches, owner = _player_scope(player, config)
+    guides = [attrs["id"] for tag in _OPENING_TAG.findall(source)
+              if "model-guide" in (attrs := _attributes(tag)).get("class", "").split() and "id" in attrs]
+    default_guide = next((item for item in (player["defaultTarget"],) if item in guides), None) \
+        or next((item for item in guides if owner(item) == player["id"]), None) or (guides[0] if guides else None)
+    guide_default = next(iter(re.findall(r'data-guide-player="([^"]*)"', source)), config.get("defaultPlayer", "echo"))
+    guide_end = source.find("</main>")
+    in_guide = False
+
+    def rewrite(match):
+        nonlocal in_guide
+        tag = match[0]
+        attrs = _attributes(tag)
+        if page_name == "docs.html":
+            if "data-player-guide" in attrs:
+                in_guide = True
+                tag = re.sub(r'(\sdata-player-guide=)(["\'])[^"\']*\2',
+                             lambda found: f"{found[1]}{found[2]}{html_escape(player['id'], quote=True)}{found[2]}", tag, count=1)
+            if in_guide and match.start() < guide_end and ("data-guide-model" in attrs or tag.lower().startswith("<figure")):
+                return _set_hidden(tag, not matches(attrs.get("data-guide-model", guide_default)))
+        scope = next((attrs[name] for name in _SCOPE_ATTRIBUTES if name in attrs), None)
+        if scope is not None:
+            return _set_hidden(tag, not matches(scope))
+        if "id" in attrs and "model-guide" in attrs.get("class", "").split():
+            return _set_class(tag, "is-active", attrs["id"] == default_guide)
+        return tag
+
+    return _OPENING_TAG.sub(rewrite, source)
+
+
+def _replace_metadata(source, tags):
+    if "</head>" in source:
+        managed_re = re.compile(
+            r'<title\b[^>]*>.*?</title>\s*'
+            r'|<link\s[^>]*rel="(?:canonical|alternate)"[^>]*>\s*'
+            r'|<meta\s[^>]*(?:name="(?:description|twitter:[^"]*)"'
+            r'|property="(?:og:[^"]*)"'
+            r')[^>]*>\s*'
+            r'|<script\s[^>]*type="application/ld\+json"[^>]*>.*?</script>\s*',
+            re.I | re.S,
+        )
+        head, _, body = source.partition("</head>")
+        head = managed_re.sub("", head)
+        head = re.sub(r'\sdata-i18n(?:-attrs)?="[^"]*"', "", head)
+        source = head.rstrip() + "\n" + tags + "\n</head>" + body
+    return source
+
+
+def bind_shop_links(files, config):
+    """Resolve each hardware offer at build time, including on pages without JavaScript."""
+    offers = {player["shop"]["target"]: player["shop"]["url"] for player in config["players"]}
+
+    def bind(match):
+        target = match[1]
+        if target not in offers:
+            raise ValueError(f"No retailer listing for {target}")
+        return f'{match[0]} href="{html_escape(offers[target], quote=True)}"'
+
+    for path, data in files.items():
+        if path.endswith(".html") and b'data-shop-for=' in data:
+            files[path] = re.sub(r'data-shop-for="([^"]+)"', bind, data.decode()).encode()
+
+
+def add_discovery_pages(files):
+    # Share the static navigation, footer and social assets with the main pages.
+    source = files["comparison.html"].decode()
+    if 'id="feature-matrix"' not in source:
+        return
+    config = load_players_config(files["players-config.js"])
+    template = source.replace('<script src="comparison.js" defer></script>', '').replace(' aria-current="page"', '')
+    players = {player["id"]: player for player in config["players"]}
+    for path, guide in site_discovery.guides(config):
+        image = _find_social_image(files, guide.social)
+        if not image:
+            raise ValueError(f"Missing share image for {path}")
+        alt = (f'{IDENTITY["name"]} on {players[guide.model]["name"]}.' if guide.model
+               else f'{IDENTITY["name"]} player guide.' if guide.social == "docs" else f'Choose your {IDENTITY["name"]} player.')
+        metadata = _page_metadata(guide.title, guide.description, f"{SITE_ORIGIN}/{path}", f"{SITE_ORIGIN}/{image}", alt)
+        page = re.sub(r"<main\b.*?</main>", lambda _: guide.body, template, count=1, flags=re.S)
+        page = _replace_metadata(page, metadata)
+        if guide.model:
+            page = page.replace('<body class="comparison-page">', f'<body data-default-player="{guide.model}">', 1)
+        files[path] = page.encode()
+    bind_shop_links(files, config)
+
+
+def generate_player_pages(files):
+    import site_social
+    scenes = {card["name"]: card["image_alt"] for card in site_social.social_cards() if "page" not in card}
+    config = load_players_config(files["players-config.js"])
+    players = config["players"]
+    player_names, player_routes = _player_link_targets(players, config["targets"])
+    generated = {}
+    for player in players:
+        slug = player["slug"]
+        player_id = player["id"]
+        for page_name in PLAYER_FUNNEL_PAGES:
+            source_data = files.get(page_name)
+            if source_data is None:
+                continue
+            source = source_data.decode("utf-8")
+            new_head_tags = _rewrite_head(player, page_name, files, scenes)
+            source = _replace_metadata(source, new_head_tags)
+            source = _rewrite_player_links(source, slug, player_names, player_routes)
+            source = re.sub(
+                r"<body\b[^>]*>",
+                lambda match: re.sub(r'\sdata-default-player="[^"]*"', "", match[0][:-1])
+                              + f' data-default-player="{html_escape(player_id, quote=True)}">',
+                source,
+                count=1,
+            )
+            source = _show_player_static(source, page_name, player, config)
+            if page_name == "index.html":
+                if player.get("pitch"):
+                    source = re.sub(r'<p class="hero-copy"[^>]*>.*?</p>',
+                                    lambda _: f'<p class="hero-copy">{html_escape(player["pitch"])}</p>',
+                                    source, count=1, flags=re.S)
+                title = html_escape(f"{IDENTITY['name']} for {player['name']}")
+                source = re.sub(
+                    r'<h1\b([^>]*\bid="hero-title"[^>]*)>.*?</h1>',
+                    lambda match: "<h1" + re.sub(r'\sdata-i18n="[^"]*"', "", match[1]) + f">{title}</h1>",
+                    source,
+                    count=1,
+                    flags=re.S,
+                )
+            generated[f"{slug}/{page_name}"] = source.encode("utf-8")
+    return generated
+
+
+def _preview_release(target, tag, channel):
+    return {
+        "tag": tag,
+        "channel": channel,
+        "assetName": target["primaryAsset"],
+        "stockInstallAssetName": target["stockInstallFile"] if (
+            target["stockInstallVerified"] or channel == "alpha" and target.get("stockInstallAlpha")
+        ) else None,
+        "checksumName": None,
+        "previewOnly": True,
+    }
+
+
+def _preview_echo_stable(files, config):
+    echo = config["targets"]["echo"]
+    if (echo["releases"].get("stable") or {}).get("tag") != "v1.0.1":
+        return
+    tag = "v1.0.2"
+    echo["releases"]["stable"] = _preview_release(echo, tag, "stable")
+    # Keep static fallbacks safe before hydration and when scripts are disabled.
+    base = config["releasesUrl"].rstrip("/")
+    old_release = re.compile(r'href="' + re.escape(base) + r'/(?:download|tag)/v1\.0\.1(?:/[^"]*)?"')
+    disabled = f'aria-disabled="true" data-preview-tag="{tag}" title="Local preview only. Download unavailable."'
+    for name, data in files.items():
+        page = Path(name).name
+        if page == "comparison.html":
+            nameplate = IDENTITY["name"] + "<small>ECHO"
+            files[name] = data.replace(f"{nameplate}</small>".encode(),
+                                       f"{nameplate} · {tag}</small>".encode())
+        elif page in {"players.html", "hardware.html", "install.html", "themes.html"}:
+            source = old_release.sub(disabled, data.decode()).replace("v1.0.1", tag)
+            if page == "install.html":
+                source = source.replace("changelog.html#firmware-1-0-0", "changelog.html#firmware-1-0-2")
+            elif page == "themes.html":
+                source = source.replace("Download Vice 86 (.gtheme) ↓", f"Vice 86 (.gtheme) · {tag} preview only")
+            files[name] = source.encode()
+
+    if "themes-catalog.json" in files:
+        catalog = json.loads(files["themes-catalog.json"])
+        for theme in catalog["themes"]:
+            url = theme.get("downloadUrl", "")
+            if url.startswith(f"{base}/download/v1.0.1/"):
+                theme["previewTag"] = tag
+                theme["previewAsset"] = theme.pop("downloadUrl").rsplit("/", 1)[-1]
+        files["themes-catalog.json"] = json.dumps(catalog).encode()
+
+
+def preview_alpha(files):
+    config = load_players_config(files["players-config.js"])
+    config["githubApiReleasesUrl"] = ""
+    _preview_echo_stable(files, config)
+    for target in config["targets"].values():
+        if target.get("hardwareDownloads") is False:
+            continue
+        upcoming = target.get("upcoming")
+        if not upcoming or upcoming["channel"] != "alpha" or target["releases"].get("prerelease"):
+            continue
+        target["releases"]["prerelease"] = _preview_release(
+            target, "v" + upcoming["targetVersion"], upcoming["channel"],
+        )
+    files["players-config.js"] = f"globalThis.{PLAYERS_CONFIG_GLOBAL} = {json.dumps(config)};\n".encode()
+    files["site.js"] += b"\n" + Path(__file__).with_name("site_alpha_preview.js").read_bytes()
+
+
+def tour_version():
+    label = os.environ.get("ECHO_BUILD_TAG")
+    return "v" + IDENTITY["version"] + ("-" + label if label else "")
+
+
+def public_files(*, search=False, alpha_preview=False, captures=None):
     catalog_path = SITE / "themes-catalog.json"
     if catalog_path.is_symlink():
         raise SystemExit(f"Refusing symlink: {catalog_path}")
@@ -206,6 +652,16 @@ def public_files(*, search=False):
         if total > 64 * 1024 * 1024:
             raise SystemExit("Public site exceeds the 64 MiB publication limit")
         files[relative] = data
+    if captures is not None:
+        import site_media
+        import player_tour
+        players = load_players_config(files["players-config.js"])["players"]
+        site_media.prepare(files, players, captures)
+        if files["players.html"].count(b"<!-- player-tour -->") != 1:
+            raise ValueError("players.html needs one player tour")
+        tour = player_tour.panel(players, files, tour_version())
+        files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
+    add_discovery_pages(files)
     studio_packs(files, catalog)
     files["studio/fonts/inter_regular_16_core.bin"] = studio_base_font()
     if (SITE / "i18n/locales.json").is_file():
@@ -213,10 +669,17 @@ def public_files(*, search=False):
         locales = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(locales)
         files = locales.build(files, SITE)
+    if captures is not None:
+        for name, data in files.items():
+            if name.endswith(".html") and b"data-player-screen" in data:
+                files[name] = site_media.player_screens(data.decode(), players, captures).encode()
     redirect = SITE / STUDIO_REDIRECT
     if redirect.is_symlink() or not redirect.is_file():
         raise SystemExit(f"Expected a regular Studio redirect file: {redirect}")
     files[STUDIO_REDIRECT] = redirect.read_bytes()
+    if alpha_preview:
+        preview_alpha(files)
+    files["site.js"] = site_script(files["site.js"], files["players-config.js"])
     if search:
         if not SCRATCH.parent.is_mount():
             raise SystemExit("Mount /Volumes/Scratch before building website search")
@@ -240,6 +703,27 @@ def public_files(*, search=False):
     return files
 
 
+def add_player_paths(files):
+    generated = generate_player_pages(files)
+    files.update(generated)
+    canonical_paths = ["/" + path.removesuffix("index.html") for path in generated]
+    analytics_paths = sorted(set(canonical_paths) | {"/" + path for path in generated})
+    analytics_script = re.compile(rb"""(<script\b[^>]*\bsrc=["'](?:/|\./)?analytics\.js(?:\?[^"']*)?["'][^>]*\bdata-paths=["'])([^"']*)(["'])""")
+
+    def extend_analytics_paths(match):
+        paths = dict.fromkeys([*match[2].split(b","), *(path.encode() for path in analytics_paths)])
+        return match[1] + b",".join(paths) + match[3]
+
+    for path, page in files.items():
+        if path.endswith(".html"):
+            files[path] = analytics_script.sub(extend_analytics_paths, page)
+    sitemap = files.get("sitemap.xml", b"")
+    if b"</urlset>" in sitemap:
+        player_urls = "".join(f"  <url><loc>{SITE_ORIGIN}{path}</loc></url>\n" for path in canonical_paths)
+        files["sitemap.xml"] = sitemap.replace(b"</urlset>", player_urls.encode() + b"</urlset>")
+    return files
+
+
 def publication_root():
     mounts = []
     for line in (SITE / "deploy/compose.yaml").read_text().splitlines():
@@ -259,17 +743,56 @@ def release_id(files):
     return hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
 
 
+def publish(admin, script):
+    try:
+        subprocess.run(["python3", "-B", str(admin)], input=script.encode(), check=True, timeout=PUBLISH_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        raise SystemExit(f"Publishing timed out after {error.timeout} seconds. The server may have finished; "
+                         "check the live site before publishing again") from error
+
+
+def build_site(*, search=False, alpha_preview=False, tour_output=None):
+    """All preview, release and publication paths must use fresh firmware renders."""
+    import player_tour
+    import site_media
+
+    players = load_players_config((SITE / "players-config.js").read_bytes())["players"]
+    captures = site_media.capture(players)
+    files = public_files(search=search, alpha_preview=alpha_preview, captures=captures)
+    add_player_paths(files)
+    if sum(map(len, files.values())) > 64 * 1024 * 1024:
+        raise ValueError("Public site exceeds the 64 MiB publication limit")
+    site_media.check_previews(files, players)
+    if tour_output:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        tour_output.write_bytes(player_tour.standalone(players, files, tour_version(), commit))
+    return files
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Validate public files and print the release ID without publishing")
     mode.add_argument("--preview", type=Path, metavar="DIRECTORY", help="Write the complete site to a new Scratch directory")
+    mode.add_argument("--preview-alpha", type=Path, metavar="DIRECTORY",
+                      help="Preview upcoming stable and alpha channels locally with unpublished downloads disabled")
+    parser.add_argument("--tour-output", type=Path, help="Export the self-contained release tour on Scratch")
     parser.add_argument("--admin", type=Path, default=Path.home() / "Workspaces/DoublePaaS/scripts/admin.py")
     args = parser.parse_args()
-    preview = args.preview.resolve() if args.preview else None
-    if preview is not None and (not preview.is_relative_to(SCRATCH) or preview.exists()):
-        parser.error("Preview output must be a new directory under /Volumes/Scratch/SnowskyEcho")
-    files = public_files(search=True)
+    output = args.preview or args.preview_alpha
+    preview = output.resolve() if output else None
+    project_scratch = SCRATCH.with_name(PROJECT_DOMAIN.removesuffix(".com"))
+    if preview is not None and (preview.exists()
+                                or not any(preview.is_relative_to(root) for root in (project_scratch, SCRATCH))):
+        parser.error(f"Preview output must be a new directory under {project_scratch} or {SCRATCH}")
+    import player_tour
+    if args.tour_output and (args.tour_output.name != player_tour.TOUR or
+                             not args.tour_output.resolve().is_relative_to(SCRATCH)):
+        parser.error(f"Write {player_tour.TOUR} under {SCRATCH}")
+    try:
+        files = build_site(search=True, alpha_preview=bool(args.preview_alpha), tour_output=args.tour_output)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"{error}\n")
     if preview is not None:
         preview.mkdir(parents=True)
         for name, data in files.items():
@@ -337,7 +860,7 @@ with (root / '.publish.lock').open('a') as lock:
     print(json.dumps({'release': identity, 'previous': previous, 'files': len(files)}))
 STATIC_SITE_PUBLISH
 """.replace("PUBLICATION_ROOT", repr(destination), 1).replace("identity = RELEASE_ID", "identity = " + repr(identity), 1).replace("PAYLOAD.items()", repr(payload) + ".items()", 1)
-    subprocess.run(["python3", "-B", str(args.admin)], input=script.encode(), check=True)
+    publish(args.admin, script)
 
 
 if __name__ == "__main__":

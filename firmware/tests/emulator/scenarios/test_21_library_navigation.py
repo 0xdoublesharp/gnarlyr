@@ -5,15 +5,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness, IDENTITY, KEY_NEXT, KEY_PLAY, MUSIC_ALL_SONGS_ROW, MUSIC_ARTISTS_ROW,
-    english, main,
+from player_image_harness import (
+    PlayerImageHarness, IDENTITY, KEY_NEXT, KEY_PLAY, MUSIC_ALL_SONGS_ROW, MUSIC_ARTISTS_ROW,
+    english, main, settings_file,
 )
 
 
 def library_volume(count, version):
     import library_index
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     tracks = []
     for index in range(count):
         letter = chr(ord('A') + min(25, index * 26 // count))
@@ -26,14 +26,15 @@ def library_volume(count, version):
     volume = Fat32Volume(512)
     volume.add_directory(IDENTITY.data_directory)
     volume.add_file("library.db", database, None, IDENTITY.data_directory)
-    record = b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20)
+    record = (b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20) +
+              struct.pack("<I", 1))
     volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def navigation_rig(self, count, row):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R0
         titles = []
 
@@ -58,7 +59,8 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("next", row)
         rig.press("play")
-        expected = english("STR_ARTISTS" if row == MUSIC_ARTISTS_ROW else "STR_ALL_SONGS").encode()
+        expected = english({0: "STR_ALBUMS", MUSIC_ARTISTS_ROW: "STR_ARTISTS",
+                            MUSIC_ALL_SONGS_ROW: "STR_ALL_SONGS"}[row]).encode()
         self.assertEqual("condition met", rig.machine.run(
             until=lambda: titles and titles[-1] == expected,
             until_ms=rig.machine.milliseconds() + 60000))
@@ -111,7 +113,7 @@ class EchoImageTest(EchoImageHarness):
                              until_ms=start + limit_ms)
         self.assertEqual("condition met", reason, (watch["selections"], len(watch["events"]), watch["probes"], watch["titles"][:2]))
         elapsed = machine.milliseconds() - start
-        from echo_emulator.machine import ADC_NO_KEY
+        from player_emulator.machine import ADC_NO_KEY
         machine.adc_key_value = ADC_NO_KEY
         released = watch["selections"][-1][1]
         rig.run_for(max(500, limit_ms + 500 - elapsed))
@@ -122,8 +124,40 @@ class EchoImageTest(EchoImageHarness):
               f"top to end {elapsed} ms; after release 0 rows")
         return watch
 
+    def test_genre_view_opens_artists_then_albums_and_tracks(self):
+        from player_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        volume = library_volume(130, IDENTITY.version + "-" + self.build_tag())
+        volume.add_file("settings.bin", settings_file(0, b61=0x10),
+                        directory=IDENTITY.data_directory)
+        titles = []
+
+        def prepare(machine):
+            def drawn():
+                view = machine.reg(UC_ARM_REG_R0)
+                model = struct.unpack("<I", machine.read_memory(view, 4))[0]
+                context = struct.unpack("<I", machine.read_memory(model, 4))[0]
+                title = struct.unpack("<I", machine.read_memory(context, 4))[0]
+                titles.append(machine.read_cstring(title))
+            machine.hook_symbol("list_view_draw", drawn)
+
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs, prepare=prepare)
+        self.assertEqual("condition met", rig.machine.run(
+            until=lambda: english("STR_HOME").encode() in titles,
+            until_ms=rig.machine.milliseconds() + 60000))
+        rig.press("play")
+        rig.press_many("next", 9)
+        for title in (english("STR_GENRES"), "Rock", "A artist 00000", "A album 00000"):
+            rig.press("play")
+            self.assertEqual("condition met", rig.machine.run(
+                until=lambda: titles and titles[-1] == title.encode(),
+                until_ms=rig.machine.milliseconds() + 5000))
+        self.assert_healthy(rig.session)
+
     def test_holding_130_artists_reaches_both_ends_within_three_seconds(self):
-        from echo_emulator.playback import KEYS
+        from player_emulator.playback import KEYS
         rig = self.navigation_rig(130, MUSIC_ARTISTS_ROW)
         self.scroll_to_end(rig, 130, KEY_NEXT, 3000)
         self.scroll_to_end(rig, 130, KEYS["previous"], 3000)
@@ -132,8 +166,31 @@ class EchoImageTest(EchoImageHarness):
         rig = self.navigation_rig(4000, MUSIC_ALL_SONGS_ROW)
         self.scroll_to_end(rig, 4000, KEY_NEXT, 6000)
 
+    def test_backing_out_of_an_album_keeps_its_selected_row_and_scroll_position(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        rig = self.navigation_rig(30, 0)
+        machine = rig.machine
+        drawn = []
+
+        def record_list():
+            view = machine.reg(UC_ARM_REG_R0)
+            selected, top = struct.unpack("<ii", machine.read_memory(view + 12, 8))
+            drawn.append((view, selected, top))
+
+        machine.hook_symbol("list_view_draw", record_list)
+        rig.press_many("next", 20)
+        album = drawn[-1]
+        self.assertEqual(20, album[1])
+        self.assertGreater(album[2], 0)
+        rig.press("play")
+        self.assertNotEqual(album[0], drawn[-1][0])
+        rig.press("back")
+        self.assertEqual(album, drawn[-1])
+        self.assert_healthy(rig.session)
+
     def test_20000_artists_keep_up_with_repeats_and_fast_taps_without_overshoot(self):
-        from echo_emulator.playback import KEYS
+        from player_emulator.playback import KEYS
         rig = self.navigation_rig(20000, MUSIC_ARTISTS_ROW)
         machine = rig.machine
         watch = self.navigation_watch(machine)
@@ -195,9 +252,9 @@ class EchoImageTest(EchoImageHarness):
         self.play_albums_and_restart(True)
 
     def play_albums_and_restart(self, shuffled):
-        from echo_emulator.playback import Rig, KEYS
-        from echo_emulator.audio import AudioPath
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import Rig, KEYS
+        from player_emulator.audio import AudioPath
+        from player_emulator.real_volume import real_volume
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         volume = real_volume(playable=True, album_count=2)
         volume.add_directory(IDENTITY.data_directory)
@@ -263,4 +320,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

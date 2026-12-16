@@ -16,3 +16,4 @@ RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops);
 RescanOutcome library_rescan_covers(uint32_t first_album,
                                     void (*progress)(uint32_t done, uint32_t total));
 const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t capacity);
+const char *library_rescan_covers_message(RescanOutcome outcome, char *text, uint32_t capacity);

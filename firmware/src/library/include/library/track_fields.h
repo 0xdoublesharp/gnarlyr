@@ -12,6 +12,7 @@ enum {
 typedef struct TrackFields {
     char title[TRACK_FIELD_TEXT_CAPACITY];
     char album[TRACK_FIELD_TEXT_CAPACITY];
+    char artist[TRACK_TAG_TEXT_CAPACITY];
     BuilderTrack track;
 } TrackFields;
 

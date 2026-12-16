@@ -1,11 +1,13 @@
 import argparse
 import posixpath
 import re
+import stat
 import struct
 import sys
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Optional
 
@@ -24,10 +26,15 @@ NONE = 0xFFFF
 MAX_U8 = 0xFF
 MAX_U16 = 0xFFFF
 MAX_U32 = 0xFFFFFFFF
+PINYIN_MAGIC = b"PY01"
+PINYIN_FIRST = 0x4E00
+PINYIN_END = 0xA000
+PINYIN_BYTES = 6
+PINYIN_FILE_SIZE = len(PINYIN_MAGIC) + (PINYIN_END - PINYIN_FIRST) * PINYIN_BYTES
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"
 UNKNOWN_GENRE = "Unknown Genre"
-AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc"}
+AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc", ".qoa"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8"}
 CUE_SUFFIX = ".cue"
 CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3"}
@@ -53,8 +60,13 @@ NO_START = 0xFFFFFFFF
 LEADING_ARTICLE = re.compile(r"^the\s+(?=\S)")
 DISC_TRACK_PREFIX = re.compile(r"^(\d+)-(\d+)\s*-\s*")
 TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
+PATH_NUMBER = re.compile(r"[0-9]+")
 LEADING_NUMBER = re.compile(r"\s*(\d+)")
 LEADING_YEAR = re.compile(r"\s*(\d{4})")
+DISC_FOLDER = re.compile(r"(?:cd|disc|disk)[ _.-]*[0-9]+", re.IGNORECASE | re.ASCII)
+DSD_SKIPPED_FOLDERS = frozenset(
+    {"music", "dsd", "audio", "dsd64", "dsd128", "dsd256", "dsd512", "sacd", "dsf", "dff"}
+)
 
 
 @dataclass
@@ -76,6 +88,7 @@ class TrackInfo:
     part: int = 0
     chapters: bool = False
     replay_gain: tuple = (0, 0, 0, 0)
+    title_reading: Optional[str] = None
 
 
 @dataclass
@@ -144,10 +157,20 @@ class LibraryModel:
     music_genres: int = 0
 
 
+@lru_cache(maxsize=32768)
 def sort_key(text):
     decomposed = unicodedata.normalize("NFKD", text)
     stripped = "".join(character for character in decomposed if not unicodedata.combining(character))
     return LEADING_ARTICLE.sub("", stripped.casefold().strip())
+
+
+def path_sort_key(text):
+    def number_key(match):
+        raw = match.group()
+        digits = raw.lstrip("0")
+        return "0" + chr(len(digits)) + digits + chr(len(raw))
+
+    return PATH_NUMBER.sub(number_key, sort_key(text))
 
 
 def parse_number(text):
@@ -183,17 +206,43 @@ def first_tag(tags, key):
     return ""
 
 
+def is_dsd_ignored_folder(name):
+    return bool(name and name.isascii() and (
+        name.lower() in DSD_SKIPPED_FOLDERS or DISC_FOLDER.fullmatch(name)
+    ))
+
+
+def dsd_folder_credits(path):
+    if path.suffix.lower() not in (".dsf", ".dff"):
+        return "", ""
+    parent = path.parent
+    while parent.name and is_dsd_ignored_folder(parent.name):
+        parent = parent.parent
+    album = "" if parent.name in ("", INTERNAL_MARKER) else parent.name
+    artist = parent.parent.name if album else ""
+    if (not artist or artist.startswith((INTERNAL_MARKER, ".")) or
+            is_dsd_ignored_folder(artist) or len(artist.encode("utf-8")) >= 256):
+        artist = ""
+    return album, artist
+
+
 def track_from_tags(relative_path, tags, duration_seconds):
     path = PurePosixPath(relative_path)
     file_disc, file_number = numbers_from_filename(path.stem)
     artist = first_tag(tags, "artist")
     album_artist = first_tag(tags, "albumartist")
+    dsd_album, dsd_artist = dsd_folder_credits(path)
+    if not artist and not album_artist:
+        artist = dsd_artist
+    default_album = dsd_album if path.suffix.lower() in (".dsf", ".dff") else (
+        "" if path.parent.name == INTERNAL_MARKER else path.parent.name
+    )
     return TrackInfo(
         path=relative_path,
         title=first_tag(tags, "title") or title_from_filename(path.stem),
         artist=artist or album_artist or UNKNOWN_ARTIST,
         album_artist=album_artist or artist or UNKNOWN_ARTIST,
-        album=first_tag(tags, "album") or path.parent.name or UNKNOWN_ALBUM,
+        album=first_tag(tags, "album") or default_album or UNKNOWN_ALBUM,
         genre=first_tag(tags, "genre") or UNKNOWN_GENRE,
         year=parse_year(first_tag(tags, "date")),
         disc=min(parse_number(first_tag(tags, "discnumber")) or file_disc or 1, MAX_U8),
@@ -295,7 +344,39 @@ def mp4_metadata(handle):
     return MetadataMP4(handle)
 
 
+def qoa_duration(path):
+    with path.open("rb", buffering=0) as handle:
+        header = handle.read(16)
+        if len(header) != 16:
+            return 0.0
+        magic, total, shape, first_samples, first_bytes = struct.unpack(">4sIIHH", header)
+        channels, rate = shape >> 24, shape & 0xFFFFFF
+        if magic != b"qoaf" or not total or channels not in (1, 2) or not rate:
+            return 0.0
+
+        def frame_bytes(samples):
+            return 8 + channels * (16 + 8 * ((samples + 19) // 20))
+
+        full_frames, tail_samples = divmod(total - 1, 5120)
+        tail_samples += 1
+        tail_offset = 8 + full_frames * frame_bytes(5120)
+        tail_bytes = frame_bytes(tail_samples)
+        if first_samples != min(total, 5120) or first_bytes != frame_bytes(first_samples):
+            return 0.0
+        if handle.seek(0, 2) != tail_offset + tail_bytes:
+            return 0.0
+        if full_frames:
+            handle.seek(tail_offset)
+            tail = handle.read(8)
+            if tail != struct.pack(">IHH", shape, tail_samples, tail_bytes):
+                return 0.0
+        return total / rate
+
+
 def read_track(root, path):
+    relative_path = nfc(path.relative_to(root).as_posix())
+    if path.suffix.lower() == ".qoa":
+        return track_from_tags(relative_path, {}, qoa_duration(path))
     from mutagen import File
     from tag_skim import open_skimming
     with open_skimming(path) as handle:
@@ -316,7 +397,7 @@ def read_track(root, path):
             for key, values in extra.items():
                 tags.setdefault(key, []).extend(nfc(value) for value in values)
     duration = audio.info.length if audio is not None else 0.0
-    return track_from_tags(nfc(path.relative_to(root).as_posix()), tags, duration)
+    return track_from_tags(relative_path, tags, duration)
 
 
 def parse_m3u(text):
@@ -538,13 +619,14 @@ def folder_tracks(node, tracks):
         return sorted(node["tracks"], key=lambda index: tracks[index].part)
     if node["flags"] & FOLDER_NAMED:
         return sorted(node["tracks"],
-                      key=lambda index: sort_key(PurePosixPath(tracks[index].path).name))
+                      key=lambda index: path_sort_key(PurePosixPath(tracks[index].path).name))
     return sorted(node["tracks"], key=lambda index: (
-        tracks[index].disc, tracks[index].number, sort_key(PurePosixPath(tracks[index].path).name)))
+        tracks[index].disc, tracks[index].number,
+        path_sort_key(PurePosixPath(tracks[index].path).name)))
 
 
 def folder_order(name):
-    return name != INTERNAL_MARKER, sort_key(name), name
+    return name != INTERNAL_MARKER, path_sort_key(name), name
 
 
 def add_folder(folders, node, name, parent, tracks):
@@ -580,9 +662,44 @@ def order_tracks(album_pairs):
     return tracks, track_albums
 
 
+def pinyin_table(root):
+    path = root / IDENTITY.data_directory / "pinyin.bin"
+    try:
+        if not stat.S_ISDIR(path.parent.lstat().st_mode):
+            return None
+        info = path.lstat()
+        if info.st_size != PINYIN_FILE_SIZE or not stat.S_ISREG(info.st_mode):
+            return None
+        with path.open("rb") as source:
+            data = source.read(PINYIN_FILE_SIZE + 1)
+    except OSError:
+        return None
+    return data if len(data) == PINYIN_FILE_SIZE and data.startswith(PINYIN_MAGIC) else None
+
+
+def title_reading(table, title):
+    key = sort_key(title)
+    if not key or not PINYIN_FIRST <= ord(key[0]) < PINYIN_END:
+        return ""
+    offset = len(PINYIN_MAGIC) + (ord(key[0]) - PINYIN_FIRST) * PINYIN_BYTES
+    reading = table[offset:offset + PINYIN_BYTES].split(b"\0", 1)[0]
+    return reading.decode("ascii") if reading.isalpha() and reading.islower() else ""
+
+
+def title_key(track):
+    key = sort_key(track.title)
+    return track.title_reading + "\0" + key if track.title_reading else key
+
+
+def title_initial(track):
+    if track.title_reading is None:
+        return 0
+    return (title_key(track).encode("utf-8") or b"\0")[0]
+
+
 def title_order(tracks):
     return sorted(range(len(tracks)), key=lambda index: (
-        spoken_of(tracks[index]), sort_key(tracks[index].title), sort_key(tracks[index].artist),
+        spoken_of(tracks[index]), title_key(tracks[index]), sort_key(tracks[index].artist),
         index))
 
 
@@ -663,7 +780,7 @@ def encode_tracks(model, strings):
         data += TRACK_RECORD.pack(strings.add(track.title), strings.add(track.path),
                                   model.track_albums[position], model.track_artists[position],
                                   model.track_genres[position], model.track_folders[position],
-                                  track.duration_ms, track.disc, track.number, 0,
+                                  track.duration_ms, track.disc, track.number, title_initial(track),
                                   track.start_ms, track.end_ms)
     return data
 
@@ -698,7 +815,10 @@ def encode_folders(folders, strings, links):
 def encode_playlists(playlists, strings, links):
     data = bytearray()
     for playlist in playlists:
-        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), len(playlist.tracks), 0)
+        count = len(playlist.tracks)
+        if count > MAX_U16:
+            raise ValueError(f"playlist {playlist.name!r} has {count} tracks (maximum {MAX_U16})")
+        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), count, 0)
         links.extend(playlist.tracks)
     return data
 
@@ -752,13 +872,6 @@ def encode_library(model):
     for data, *_ in sections:
         fingerprint = fnv1a(data, fingerprint)
     return base + encode_gain_extension(gains, fingerprint)
-
-
-def visible_files(root, suffixes):
-    for path in sorted(root.rglob("*")):
-        hidden = any(part.startswith(".") for part in path.relative_to(root).parts)
-        if path.is_file() and not hidden and path.suffix.lower() in suffixes:
-            yield path
 
 
 def read_playlist(root, path):
@@ -848,10 +961,6 @@ def drive_relative(root, path):
     return ascii_fold(nfc(path.relative_to(root).as_posix()))
 
 
-def card_files(root):
-    return {drive_relative(root, path) for path in root.rglob("*") if path.is_file()}
-
-
 def on_drive(track, prefix):
     return replace(track, path=prefix + track.path) if prefix else track
 
@@ -860,25 +969,49 @@ def walk_order(root, prefix, path):
     return PurePosixPath(prefix + path.relative_to(root).as_posix()).parts
 
 
-def scan(root, internal=None):
+def drive_files(root):
+    return (path for path in root.rglob("*") if path.is_file())
+
+
+def scan(root, internal=None, *, files=drive_files):
     if (root / INTERNAL_MARKER).is_dir():
         raise ValueError(f"{root} has a folder named {INTERNAL_MARKER}, which marks internal storage")
-    drives = [(root, "", set())]
+    card_paths = list(files(root))
+    tracks, playlists, failures = scan_drive(root, "", card_paths, set())
     if internal is not None:
-        drives.append((internal, INTERNAL_MARKER + "/", card_files(root)))
-    tracks, playlists, failures = [], [], []
-    for keyed_tracks, keyed_playlists, failed in (scan_drive(*drive) for drive in drives):
-        tracks += keyed_tracks
-        playlists += keyed_playlists
-        failures += failed
+        shadowed = {drive_relative(root, path) for path in card_paths}
+        more_tracks, more_playlists, more_failures = scan_drive(
+            internal, INTERNAL_MARKER + "/", files(internal), shadowed)
+        tracks += more_tracks
+        playlists += more_playlists
+        failures += more_failures
     in_order = lambda keyed: [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
-    return [track for found in in_order(tracks) for track in found], in_order(playlists), failures
+    ordered = [track for found in in_order(tracks) for track in found]
+    table = pinyin_table(root)
+    if table:
+        ordered = [replace(track, title_reading=title_reading(table, track.title)) for track in ordered]
+    return ordered, in_order(playlists), failures
 
 
-def scan_drive(root, prefix, shadowed):
-    tracks, failures = [], []
-    files = [path for path in visible_files(root, AUDIO_SUFFIXES | {CUE_SUFFIX})
-             if drive_relative(root, path) not in shadowed]
+def scan_drive(root, prefix, paths, shadowed):
+    tracks, playlists, failures = [], [], []
+    indexed_suffixes = AUDIO_SUFFIXES | {CUE_SUFFIX} | PLAYLIST_SUFFIXES
+    files = []
+    for path in sorted(paths):
+        suffix = path.suffix.lower()
+        if suffix not in indexed_suffixes:
+            continue
+        relative = path.relative_to(root)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        if suffix in PLAYLIST_SUFFIXES:
+            try:
+                playlist = on_drive_playlist(read_playlist(root, path), prefix)
+                playlists.append((walk_order(root, prefix, path), playlist))
+            except OSError as error:
+                failures.append(f"{relative}: {error}")
+        elif not shadowed or drive_relative(root, path) not in shadowed:
+            files.append(path)
     sheets = cue_sheets(files)
     claimed = {audio for _, audio in sheets.values()}
     for path in files:
@@ -893,8 +1026,6 @@ def scan_drive(root, prefix, shadowed):
                            [on_drive(track, prefix) for track in found]))
         except Exception as error:
             failures.append(f"{path.relative_to(root)}: {error}")
-    playlists = [(walk_order(root, prefix, path), on_drive_playlist(read_playlist(root, path), prefix))
-                 for path in visible_files(root, PLAYLIST_SUFFIXES)]
     return tracks, playlists, failures
 
 
@@ -923,7 +1054,11 @@ def main():
         if playlist.unresolved:
             print(f"playlist {playlist.name}: {playlist.unresolved} entries not found",
                   file=sys.stderr)
-    data = encode_library(model)
+    try:
+        data = encode_library(model)
+    except ValueError as error:
+        print(f"cannot build library: {error}", file=sys.stderr)
+        return 1
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(data)
     print(f"{len(model.tracks)} tracks, {len(model.albums)} albums, {len(model.artists)} artists, "

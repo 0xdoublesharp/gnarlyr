@@ -5,8 +5,10 @@
 
 static void attach(NowPlayingScreen *now_playing)
 {
+    now_playing->config.disc_view = false;
     now_playing->config.cassette_draw = NULL;
     now_playing->config.cassette_animate = NULL;
+    now_playing->config.cover_draw = now_playing_cover_draw;
     now_playing_screen_attach(now_playing);
 }
 
@@ -53,4 +55,8 @@ const PlayingModuleEntry PLAYING_MODULE_ENTRY = {
     .wire_boot = wire_boot_fade,
     .artist_strip = artist_strip,
     .only_album = artist_album_only,
-    .song_actions = browse_pool_song_actions};
+    .song_actions = browse_pool_song_actions,
+    .genre_item = browse_genre_view_item,
+    .update_browse_rows = browse_update_rows,
+    .draw_browse_rows = browse_draw_rows,
+    .play_browse_item = browse_play_item};

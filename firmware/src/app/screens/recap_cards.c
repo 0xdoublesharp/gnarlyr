@@ -22,7 +22,7 @@
 
 enum {
     STAGE_WORKING,
-    STAGE_MATCHING,
+    STAGE_LOOKUP,
     STAGE_NAMING,
     STAGE_COVERS,
     STAGE_READY,
@@ -44,7 +44,7 @@ enum {
 
 enum {
     STEPS = 64,
-    BUDGET_MS = LISTENING_NAME_BUDGET_MS,
+    BUDGET_MS = 12,
     GAP = 8,
     BAR = 3,
     RULE = 2,
@@ -163,23 +163,6 @@ static StoreFile cache_file(void)
     return listening_store_file(&work->cache, LISTENING_RECAP_PATH, LISTENING_RECAP_FILE_BYTES);
 }
 
-static unsigned name_slot(unsigned group, unsigned index)
-{
-    return group * LISTENING_RECAP_TOP + index;
-}
-
-static void begin_matching(void)
-{
-    work->lookup = (ListeningNames){0};
-    for (unsigned group = 0; group < LISTENING_RECAP_GROUPS; ++group) {
-        for (unsigned i = 0; i < recap()->counts[group]; ++i) {
-            listening_names_request(&work->lookup, name_slot(group, i),
-                                    &recap()->top[group][i].track);
-        }
-    }
-    work->stage = STAGE_MATCHING;
-}
-
 void recap_cards_open(ListeningScreen *screen, uint32_t now_ms)
 {
     (void)now_ms;
@@ -195,7 +178,7 @@ void recap_cards_open(ListeningScreen *screen, uint32_t now_ms)
     StoreFile file = cache_file();
     work->job.recap.span = span;
     if (listening_recap_load(&file, &screen->store->log, period, &work->job.recap)) {
-        begin_matching();
+        work->stage = STAGE_LOOKUP;
         return;
     }
     work->log = screen->store->log;
@@ -254,7 +237,7 @@ static void compute(const ListeningScreen *screen)
     }
     if (work->job.result == STORE_DONE) {
         save(screen);
-        begin_matching();
+        work->stage = STAGE_LOOKUP;
     } else if (work->job.result != STORE_WORKING) {
         work->stage = STAGE_FAILED;
     }
@@ -270,12 +253,12 @@ static void copy_text(char *target, const char *source)
     target[utf8_complete_length(target, index)] = '\0';
 }
 
-static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t index)
+static void name_entry(uint8_t group, uint8_t index)
 {
+    const ListeningRecapEntry *entry = &recap()->top[group][index];
     ListeningGroup kind = LISTENING_RECAP_ORDER[group];
     ListeningText text;
-    bool found =
-        listening_names_text(&work->lookup, name_slot(group, index), screen->store->library, &text);
+    bool found = listening_search_text(&work->search, &entry->track, &text);
     const char *name = !found                        ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : kind == LISTENING_BY_ARTIST ? text.artist
                        : kind == LISTENING_BY_ALBUM  ? text.album
@@ -291,27 +274,36 @@ static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t ind
 
 static void name_next(const ListeningScreen *screen)
 {
+    bool adding = work->stage == STAGE_LOOKUP;
+    if (adding && work->group == 0 && work->entry == 0) {
+        listening_search_begin(&work->search, screen->store);
+    }
     if (work->entry < recap()->counts[work->group]) {
-        name_entry(screen, work->group, work->entry++);
+        if (adding) {
+            const ListeningTrack *track = &recap()->top[work->group][work->entry++].track;
+            if (LISTENING_RECAP_ORDER[work->group] == LISTENING_BY_ALBUM) {
+                listening_search_add_album(&work->search, track);
+            } else {
+                listening_search_add(&work->search, track);
+            }
+        } else if (listening_search_step(&work->search)) {
+            name_entry(work->group, work->entry++);
+        }
         return;
     }
     work->entry = 0;
     if (++work->group == LISTENING_RECAP_GROUPS) {
-        work->stage = STAGE_COVERS;
+        work->group = 0;
+        work->stage = adding ? STAGE_NAMING : STAGE_COVERS;
     }
 }
 
 static void name_entries(const ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
-    if (work->stage == STAGE_MATCHING) {
-        if (!listening_names_step(&work->lookup, screen->store->library, started_ms)) {
-            return;
-        }
-        work->stage = STAGE_NAMING;
-    }
-    while (work->stage == STAGE_NAMING &&
-           !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS)) {
+    for (int step = 0; step < STEPS && work->stage <= STAGE_NAMING &&
+                       !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS);
+         step++) {
         name_next(screen);
     }
 }
@@ -336,7 +328,7 @@ void recap_cards_update(ListeningScreen *screen, uint32_t now_ms)
     }
     if (work->stage == STAGE_WORKING) {
         compute(screen);
-    } else if (work->stage == STAGE_MATCHING || work->stage == STAGE_NAMING) {
+    } else if (work->stage <= STAGE_NAMING) {
         name_entries(screen);
     } else if (work->stage == STAGE_COVERS) {
         load_cover();

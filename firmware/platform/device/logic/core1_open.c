@@ -8,6 +8,7 @@ bool core1_open(void *context, const char *path, uint32_t start_ms, AudioTrackIn
         [CORE1_FORMAT_M4A] = core1_open_m4a,   [CORE1_FORMAT_VORBIS] = core1_open_ogg,
         [CORE1_FORMAT_OPUS] = core1_open_ogg,  [CORE1_FORMAT_DSD] = core1_open_dsd,
         [CORE1_FORMAT_APE] = core1_open_ape,   [CORE1_FORMAT_WMA] = core1_open_wma,
+        [CORE1_FORMAT_QOA] = core1_open_qoa,
     };
     const Core1Source *source = context;
     return OPENS[source->format](context, path, start_ms, track);

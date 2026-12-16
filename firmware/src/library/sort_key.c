@@ -233,6 +233,64 @@ int sort_key_compare(const char *left, const char *right)
     return (int)*a - (int)*b;
 }
 
+typedef struct DigitRun {
+    size_t first;
+    size_t end;
+} DigitRun;
+
+static bool is_digit(uint8_t byte)
+{
+    return byte >= '0' && byte <= '9';
+}
+
+static DigitRun digit_run(const uint8_t *text, size_t length, size_t start)
+{
+    while (start < length && text[start] == '0') {
+        start++;
+    }
+    size_t end = start;
+    while (end < length && is_digit(text[end])) {
+        end++;
+    }
+    return (DigitRun){.first = start, .end = end};
+}
+
+static int compare_runs(const uint8_t *left, DigitRun a, const uint8_t *right, DigitRun b)
+{
+    size_t digits = a.end - a.first;
+    if (digits != b.end - b.first) {
+        return digits < b.end - b.first ? -1 : 1;
+    }
+    for (size_t i = 0; i < digits; i++) {
+        if (left[a.first + i] != right[b.first + i]) {
+            return (int)left[a.first + i] - (int)right[b.first + i];
+        }
+    }
+    return (int)a.first - (int)b.first;
+}
+
+int sort_path_key_compare(const uint8_t *left, size_t left_length, const uint8_t *right,
+                          size_t right_length)
+{
+    size_t i = 0;
+    while (i < left_length && i < right_length) {
+        if (is_digit(left[i]) && is_digit(right[i])) {
+            DigitRun a = digit_run(left, left_length, i);
+            DigitRun b = digit_run(right, right_length, i);
+            int order = compare_runs(left, a, right, b);
+            if (order != 0) {
+                return order;
+            }
+            i = a.end;
+        } else if (left[i] != right[i]) {
+            return (int)left[i] - (int)right[i];
+        } else {
+            i++;
+        }
+    }
+    return (int)left_length - (int)right_length;
+}
+
 static void append_case_folded(KeyBuilder *builder, uint32_t code_point)
 {
     if (code_point >= 'A' && code_point <= 'Z') {

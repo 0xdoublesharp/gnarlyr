@@ -33,6 +33,7 @@ static void the_english_pack_is_attached_and_fits_the_players_memory(void)
     CHECK(test_pack_memory_need(pack) <= I18N_PACK_CAPACITY);
     CHECK(i18n_attach(pack, size));
     CHECK(strcmp("en", i18n_code()) == 0);
+    CHECK(!i18n_is_rtl());
     i18n_detach();
 }
 
@@ -61,6 +62,7 @@ static void the_test_language_is_attached_and_fits_the_players_memory(void)
     CHECK(test_pack_memory_need(pack) <= I18N_PACK_CAPACITY);
     CHECK(i18n_attach(pack, size));
     CHECK(strcmp("qps", i18n_code()) == 0);
+    CHECK(!i18n_is_rtl());
     CHECK(strcmp("[Pseudo]", test_pack_text(pack, STR_LANGUAGE_NAME)) == 0);
     i18n_detach();
 }

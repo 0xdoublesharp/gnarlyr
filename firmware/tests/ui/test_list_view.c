@@ -1,5 +1,7 @@
 #include "check.h"
+#include "core/i18n.h"
 #include "gfx/text.h"
+#include "test_pack.h"
 #include "ui/list_view.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
@@ -743,6 +745,76 @@ static void a_list_that_does_not_wrap_never_grows_its_rows(void)
     CHECK_EQUAL(LIST_LINES_ONE, view.lines);
 }
 
+static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(void)
+{
+    static uint8_t rtl_pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(rtl_pack, (TestPackLanguage){"ar", "RTL", NULL});
+    rtl_pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(rtl_pack, size);
+    CHECK(i18n_attach(rtl_pack, size));
+
+    Theme theme = TEST_THEME;
+    theme.colors.accent = 0x07FF;
+    theme.metrics.padding = 4;
+    ListView view = list_of(10);
+    view.theme = &theme;
+    model.icon = fake_icon;
+    items.opens_at_one = true;
+    items.detail_at_one = "B";
+    move_times(&view, 1, 1);
+
+    Canvas canvas = ui_test_canvas();
+    Rect content = theme_content_area(&theme);
+    list_view_draw(&view, &canvas, content, 100);
+
+    int inset = theme.metrics.scrollbar_inset;
+    int bar_w = theme.metrics.scrollbar_width;
+    int gutter = bar_w + 2 * inset;
+    Rect left_bar = {inset, content.y, bar_w, content.height};
+    Rect right_bar = {TEST_SCREEN_WIDTH - inset - bar_w, content.y, bar_w, content.height};
+    CHECK(ui_test_area_has_color(&canvas, left_bar, theme.colors.scrollbar_thumb));
+    CHECK(!ui_test_area_has_color(&canvas, right_bar, theme.colors.scrollbar_thumb));
+
+    Rect row1 = row_rect(1);
+    Rect right_focus = {TEST_SCREEN_WIDTH - 3, row1.y, 3, row1.height};
+    Rect left_edge_of_row1 = {gutter, row1.y, 3, row1.height};
+    CHECK(ui_test_area_has_only(&canvas, right_focus, theme.colors.accent));
+    CHECK(!ui_test_area_has_color(&canvas, left_edge_of_row1, theme.colors.accent));
+
+    Rect row0 = row_rect(0);
+    Rect right_icon_zone = {TEST_SCREEN_WIDTH / 2, row0.y, TEST_SCREEN_WIDTH / 2, row0.height};
+    Rect left_icon_zone = {gutter, row0.y, TEST_SCREEN_WIDTH / 2 - gutter, row0.height};
+    CHECK(ui_test_area_has_color(&canvas, right_icon_zone, theme.colors.accent));
+    CHECK(!ui_test_area_has_color(&canvas, left_icon_zone, theme.colors.accent));
+
+    Rect left_chevron = {gutter, row1.y, 12, row1.height};
+    CHECK(ui_test_area_has_color(&canvas, left_chevron, theme.colors.accent));
+    Rect left_of_row1 = {gutter, row1.y, TEST_SCREEN_WIDTH / 2 - gutter, row1.height};
+    CHECK(ui_test_area_has_color(&canvas, left_of_row1, theme.colors.text_secondary));
+
+    ListView detail_only = list_of(2);
+    detail_only.theme = &theme;
+    items.detail_at_one = "B";
+    canvas = ui_test_canvas();
+    list_view_draw(&detail_only, &canvas, content, 100);
+    Rect left_half_row1 = {0, row1.y, TEST_SCREEN_WIDTH / 2, row1.height};
+    Rect right_half_row1 = {TEST_SCREEN_WIDTH / 2, row1.y, TEST_SCREEN_WIDTH / 2, row1.height};
+    CHECK(ui_test_area_has_color(&canvas, left_half_row1, theme.colors.text_secondary));
+    CHECK(!ui_test_area_has_color(&canvas, right_half_row1, theme.colors.text_secondary));
+
+    Rect rtl_rows = list_view_row_area(&view, content);
+    CHECK_EQUAL(content.x + bar_w + inset, rtl_rows.x);
+    CHECK_EQUAL(content.width - bar_w - inset, rtl_rows.width);
+    CHECK(rtl_rows.x >= left_bar.x + left_bar.width);
+
+    i18n_detach();
+
+    Rect ltr_rows = list_view_row_area(&view, content);
+    CHECK_EQUAL(content.x, ltr_rows.x);
+    CHECK_EQUAL(content.width - bar_w - inset, ltr_rows.width);
+    CHECK(ltr_rows.x + ltr_rows.width <= right_bar.x);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -793,6 +865,7 @@ int main(void)
         TEST_CASE(a_detail_is_drawn_in_the_secondary_color_at_the_right),
         TEST_CASE(a_long_detail_stops_at_its_maximum_width),
         TEST_CASE(a_portrait_detail_leaves_the_label_its_room),
+        TEST_CASE(rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

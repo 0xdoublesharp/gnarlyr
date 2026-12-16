@@ -2,20 +2,18 @@
 
 #include "core/i18n.h"
 #include "core/seam.h"
-#include "core/string_builder.h"
 #include "hal/clock.h"
 #include "ui/header.h"
 #include "ui/icons.h"
 #include "ui/label.h"
 
 enum {
-    FULL_PERCENT = 100,
-    TEXT_CAPACITY = 64
+    FULL_PERCENT = 100
 };
 
-static int shown_percent(HalBattery battery)
+static int shown_percent(uint8_t percent)
 {
-    return battery.percent < FULL_PERCENT ? battery.percent : FULL_PERCENT;
+    return percent < FULL_PERCENT ? percent : FULL_PERCENT;
 }
 
 static StringId power_state(HalBattery battery)
@@ -29,22 +27,22 @@ static StringId power_state(HalBattery battery)
     if (battery.charging) {
         return STR_CHARGING;
     }
-    return battery.known && shown_percent(battery) == FULL_PERCENT ? STR_CHARGED : STR_POWER_USB;
+    return battery.known && battery.percent >= FULL_PERCENT ? STR_CHARGED : STR_POWER_USB;
 }
 
-void charge_screen_text(HalBattery battery, char *text, size_t capacity)
+const char *charge_screen_text(HalBattery battery)
 {
-    StringBuilder builder = string_builder_make(text, capacity);
-    string_builder_append(&builder, i18n_text(power_state(battery)));
+    return i18n_text(power_state(battery));
 }
 
-bool app_usb_battery_changed(HalBattery before, HalBattery after)
+bool app_usb_battery_changed(const HalBattery *before, const HalBattery *after)
 {
-    return before.known != after.known || before.charging != after.charging ||
-           before.usb_power != after.usb_power || before.charge_disabled != after.charge_disabled ||
-           (after.known && !after.charge_disabled &&
-            (shown_percent(before) != shown_percent(after) ||
-             (!after.usb_power && before.millivolts != after.millivolts)));
+    return before->known != after->known || before->charging != after->charging ||
+           before->usb_power != after->usb_power ||
+           before->charge_disabled != after->charge_disabled ||
+           (after->known && !after->charge_disabled &&
+            (shown_percent(before->percent) != shown_percent(after->percent) ||
+             (!after->usb_power && before->millivolts != after->millivolts)));
 }
 
 static StringId usb_title(AppUsbView view)
@@ -75,8 +73,7 @@ CORE_SEAM void usb_screen_draw_fallback(Canvas *canvas, const Theme *theme, HalB
               (IconInk){0, 0});
     int line = font_line_height(theme->fonts.body);
     Rect area = {pad, theme->metrics.header_height + pad, screen.width - 2 * pad, line};
-    char text[TEXT_CAPACITY];
-    charge_screen_text(battery, text, sizeof text);
+    const char *text = charge_screen_text(battery);
     TextStyle style = {theme->fonts.body, theme->colors.text, false};
     label_draw(canvas, style, (Label){area, text});
     area.y += line + pad;

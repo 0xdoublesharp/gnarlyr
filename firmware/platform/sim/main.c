@@ -38,7 +38,7 @@ static const double MICROSECONDS_PER_MILLISECOND = 1000.0;
 
 static void print_usage(void)
 {
-    fputs("usage: echo_sim [--scale N] [--frames N] [--headless] [--screenshot FILE.bmp]\n"
+    fputs("usage: player_sim [--scale N] [--frames N] [--headless] [--screenshot FILE.bmp]\n"
           "                [--keys up,down,play,menu,back,power[:long],...]\n"
           "                [--card MUSIC_DIR] [--system-dir DIR_WITH_LIBRARY_DB]\n"
           "                [--internal INTERNAL_MUSIC_DIR]\n"
@@ -102,6 +102,15 @@ static void inject_scripted_keys(SimSession *session)
     while (session->next_event < session->event_count &&
            session->events[session->next_event].frame == session->frames) {
         const SimScriptEvent *event = &session->events[session->next_event++];
+#if BOARD_INPUT_HAS_WHEEL
+        if (event->wheel != 0) {
+            SDL_Event turn = {.wheel = {.type = SDL_MOUSEWHEEL,
+                                        .timestamp = hal_clock_milliseconds(),
+                                        .y = -event->wheel}};
+            sim_input_handle_event(&turn);
+            continue;
+        }
+#endif
         sim_input_inject(event->key, event->pressed, hal_clock_milliseconds());
     }
 }

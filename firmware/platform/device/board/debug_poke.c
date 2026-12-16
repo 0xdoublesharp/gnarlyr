@@ -5,6 +5,7 @@
 #include "board.h"
 #include "core/deadline.h"
 #include "core/debug_script.h"
+#include "core/seam.h"
 #include "dac.h"
 #include "debug_probe.h"
 #include "device/register_watch.h"
@@ -109,15 +110,20 @@ uint8_t hal_system_power_levels(void)
 
 static void probe_dac(HalProbe *probe, uint32_t map)
 {
-    uint8_t left = 0;
     uint8_t right = 0;
+#if BOARD_DAC_CHIPS == 1
+    probe->allowed = dac_path_is_up() && dac_read(NULL, DAC_RIGHT_ADDRESS, map, &right);
+    uint8_t left = right;
+#else
+    uint8_t left = 0;
     probe->allowed = dac_path_is_up() && dac_read(NULL, DAC_LEFT_ADDRESS, map, &left) &&
                      dac_read(NULL, DAC_RIGHT_ADDRESS, map, &right);
+#endif
     probe->before = left;
     probe->after = right;
 }
 
-HalProbe hal_system_probe(HalProbeKind kind, uint32_t first, uint32_t second)
+CORE_COLD HalProbe hal_system_probe(HalProbeKind kind, uint32_t first, uint32_t second)
 {
     HalProbe probe = {.allowed = false};
     if (kind == HAL_PROBE_PIN) {

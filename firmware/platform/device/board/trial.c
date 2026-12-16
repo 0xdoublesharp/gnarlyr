@@ -17,6 +17,7 @@
 #include "device/slot_copy.h"
 #include "device/update_trial.h"
 #include "emmc.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -193,6 +194,15 @@ CORE_SEAM void settings_store_read(SettingsStore *store)
     store->unread = true;
 }
 
+CORE_SEAM void settings_store_restore_playback(const SettingsStore *store, Player *player,
+                                               uint32_t seed)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->restore_playback(store, player, seed);
+    }
+}
+
 CORE_SEAM bool player_restore(Player *player, bool cold_start)
 {
     const TrialBootModuleEntry *entry = boot_module();
@@ -206,10 +216,28 @@ CORE_SEAM StoreLoad favorites_store_read(Favorites *favorites)
     return entry != NULL ? entry->favorites_read(favorites) : STORE_UNSUPPORTED;
 }
 
+CORE_SEAM bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra,
+                                      uint16_t *indexed)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL && entry->favorite_playlist_read(library, extra, indexed);
+}
+
 CORE_SEAM StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL ? entry->spoken_read(bookmarks) : STORE_UNSUPPORTED;
+}
+
+CORE_SEAM StoreLoad listening_log_open(ListeningLog *log, ListeningLogConfig config)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        return entry->listening_open(log, config);
+    }
+    *log = (ListeningLog){
+        .file = config.file, .root = {.next = 1}, .enabled = config.enabled, .needs_reload = true};
+    return STORE_UNREADABLE;
 }
 
 CORE_SEAM bool library_store_open(LibraryStore *store)

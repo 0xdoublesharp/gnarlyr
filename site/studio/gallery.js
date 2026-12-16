@@ -1,19 +1,23 @@
 import { fetchCatalog, fetchManifest, fetchThemeSource } from './catalog.js';
-import { categories, listingDetails, matchesFilters, paletteColors, sortThemes, uniqueColors } from './gallery-filters.js';
-import { encodeTheme } from './gtheme-codec.js';
+import { categories, colorRegions, galleryResults, listingDetails, paletteColors, paletteRegions,
+  players, playerSupport, sortThemes } from './gallery-filters.js';
+import { decodeTheme, encodeTheme } from './gtheme-codec.js';
 import { themeDeepLink } from './theme-link.js';
 
 const results = document.getElementById('catalog-themes');
 const profiles = document.getElementById('creator-profiles');
 const search = document.getElementById('theme-search');
+const player = document.getElementById('theme-player');
+const artwork = document.getElementById('theme-full-artwork');
+const artworkField = document.getElementById('theme-artwork-field');
 const category = document.getElementById('theme-category');
 const tag = document.getElementById('theme-tag');
 const sort = document.getElementById('theme-sort');
 const clearFilters = document.getElementById('theme-clear-filters');
-const colorFilter = document.getElementById('theme-color-filter');
 const colorGrid = document.getElementById('theme-colors');
 const colorSelection = document.getElementById('theme-color-selection');
-const colorHelp = document.getElementById('theme-color-help');
+const matchAll = document.getElementById('theme-color-all');
+const clearColors = document.getElementById('theme-color-clear');
 const status = document.getElementById('theme-gallery-status');
 const retry = document.getElementById('theme-gallery-retry');
 const previewDialog = document.getElementById('theme-preview');
@@ -30,6 +34,9 @@ const previewPlayback = document.getElementById('theme-preview-playback');
 const previewMode = document.getElementById('theme-preview-mode');
 const previewStage = document.getElementById('theme-preview-stage');
 const previewCanvas = previewStage.querySelector('canvas');
+const previewMotion = append(previewStage.querySelector('figcaption'), 'button', 'Play startup & shutdown',
+  { type: 'button', class: 'text-link', hidden: '' });
+let motionTimer;
 const previewStatus = document.getElementById('theme-preview-status');
 const previewRetry = document.getElementById('theme-preview-retry');
 const cardId = (id) => 'gallery-theme-' + id;
@@ -50,26 +57,37 @@ function append(parent, tag, text, attributes = {}) {
 
 function updateResults() {
   const terms = search.value.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
-  const filtered = Boolean(category.value || tag.value || selectedColors.size);
+  const filtered = Boolean(player.value || category.value || tag.value || selectedColors.size);
   results.dataset.mode = terms.length ? 'search' : filtered ? 'filter' : 'browse';
   clearFilters.hidden = !filtered && !terms.length;
-  colorSelection.textContent = selectedColors.size ? ` · ${selectedColors.size} selected` : '';
-  const filters = { terms, category: category.value, tag: tag.value, selectedColors: [...selectedColors] };
-  let visible = 0;
+  artworkField.hidden = !player.value;
+  clearColors.hidden = !selectedColors.size;
+  const selection = [...selectedColors];
+  colorSelection.textContent = selection.length > 2 ? ` · ${selection.length} selected`
+    : selection.length ? ' · ' + selection.join(', ') : '';
+  const filters = { terms, category: category.value, tag: tag.value, selectedColors: selection,
+    matchAll: matchAll.checked, player: player.value, fullArtwork: artwork.checked };
+  const { visible, counts } = galleryResults(cards, filters);
   for (const entry of cards) {
-    entry.card.hidden = !matchesFilters(entry, filters);
-    if (!entry.card.hidden) visible++;
+    const hidden = !visible.has(entry);
+    if (entry.card.hidden !== hidden) entry.card.hidden = hidden;
   }
-  const summary = visible ? `${visible} ${visible === 1 ? 'theme' : 'themes'}`
+  for (const button of colorGrid.children) {
+    const count = counts.get(button.value) ?? 0;
+    button.setAttribute('aria-pressed', String(selectedColors.has(button.value)));
+    button.setAttribute('aria-label', `${button.value}, ${count} ${count === 1 ? 'theme' : 'themes'}`);
+    button.querySelector('span').textContent = count;
+  }
+  const summary = visible.size ? `${visible.size} ${visible.size === 1 ? 'theme' : 'themes'}`
     : cards.length ? 'No themes match these filters.' : 'No themes are available.';
   status.textContent = fromRepository ? summary : `Showing the published catalog. ${summary}`;
 }
 
 function resetFilters() {
-  search.value = category.value = tag.value = '';
+  search.value = category.value = tag.value = player.value = '';
+  artwork.checked = matchAll.checked = false;
   selectedColors.clear();
-  for (const button of colorGrid.children) button.setAttribute('aria-pressed', 'false');
-  updateResults();
+  selectPlayer();
 }
 
 function fillOptions(select, items) {
@@ -78,26 +96,61 @@ function fillOptions(select, items) {
 }
 
 function renderColorFilters() {
-  const colors = uniqueColors(cards);
-  colorHelp.textContent = colors.length ? 'Choose colors to find themes that contain all of them.' : 'No palette colors are available.';
-  for (const color of colors) {
-    const button = append(colorGrid, 'button', '', {
-      type: 'button', class: 'theme-color-swatch', title: color, 'aria-label': `Filter by ${color}`,
-      'aria-pressed': 'false', 'aria-controls': 'catalog-themes',
+  for (const { name, from, to } of colorRegions) {
+    const button = append(colorGrid, 'button', name, {
+      type: 'button', class: 'theme-color-swatch', value: name, 'aria-controls': 'catalog-themes',
     });
-    button.style.setProperty('--swatch', color);
-    button.addEventListener('click', () => {
-      const pressed = !selectedColors.delete(color);
-      if (pressed) selectedColors.add(color);
-      button.setAttribute('aria-pressed', String(pressed));
-      updateResults();
-    });
+    button.style.setProperty('--swatch', `linear-gradient(to right, ${from}, ${to})`);
+    append(button, 'span', '0');
   }
+
+  const buttons = [...colorGrid.children];
+  let drag;
+  let dragged = false;
+  colorGrid.addEventListener('pointerdown', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !event.isPrimary || event.button !== 0) return;
+    button.setPointerCapture(event.pointerId);
+    const start = buttons.indexOf(button);
+    drag = { id: event.pointerId, start, end: start, add: !selectedColors.has(button.value) };
+    dragged = false;
+  });
+  colorGrid.addEventListener('pointermove', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    const hit = document.elementFromPoint(event.clientX, event.clientY);
+    const end = buttons.indexOf(hit?.closest('.theme-color-swatch'));
+    if (end < 0 || end === drag.end) return;
+    dragged = true;
+    drag.end = end;
+    const low = Math.min(drag.start, end);
+    const high = Math.max(drag.start, end);
+    buttons.forEach((button, index) => {
+      const pressed = index >= low && index <= high ? drag.add : selectedColors.has(button.value);
+      button.setAttribute('aria-pressed', String(pressed));
+    });
+  });
+  colorGrid.addEventListener('pointerup', (event) => {
+    if (drag?.id !== event.pointerId || !dragged) return;
+    selectedColors.clear();
+    for (const button of buttons) {
+      if (button.getAttribute('aria-pressed') === 'true') selectedColors.add(button.value);
+    }
+  });
+  colorGrid.addEventListener('lostpointercapture', (event) => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    if (dragged) updateResults();
+  });
+  colorGrid.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || (event.detail && dragged)) return;
+    if (!selectedColors.delete(button.value)) selectedColors.add(button.value);
+    updateResults();
+  });
 }
 
 function loadPalettes() {
-  palettes ??= Promise.all(cards.map(async (entry) => { entry.colors = await entry.loadColors(); }))
-    .then(renderColorFilters);
+  palettes ??= Promise.all(cards.map(async (entry) => { entry.colors = await entry.loadColors(); }));
   return palettes;
 }
 
@@ -112,17 +165,24 @@ function renderTags(list, tags) {
   for (const tag of tags) append(list, 'li', tag);
 }
 
-function appendDownload(parent, theme, label, style) {
+function appendDownload(parent, theme, label, style, href = theme.downloadUrl) {
+  const edition = theme.motionUrl ? label.replace(' ↓', '') : '(.gtheme)';
   append(parent, 'a', label, {
-    class: style, href: theme.downloadUrl, download: '', 'aria-label': `Download ${theme.name} (.gtheme)`,
+    class: style, href, download: '', 'aria-label': `Download ${theme.name} ${edition}`,
   });
 }
 
-function appendInstall(parent, theme, label, style) {
-  append(parent, 'a', label, {
-    class: style, href: 'gnarlyr://theme?' + new URLSearchParams({ id: theme.id }),
+function appendPackActions(parent, theme, detail = false) {
+  if (theme.motionUrl) {
+    appendDownload(parent, theme, detail ? '1.1 · Animated ↓' : '1.1 ↓', 'button', theme.motionUrl);
+    appendDownload(parent, theme, detail ? '1.0.2 · Classic ↓' : '1.0.2 ↓', 'button language-secondary');
+    return;
+  }
+  append(parent, 'a', detail ? 'Install in Companion' : 'Install', {
+    class: 'button', href: 'gnarlyr://theme?' + new URLSearchParams({ id: theme.id }),
     'aria-label': `Install ${theme.name} in Companion`, 'data-theme-action': 'companion',
   });
+  appendDownload(parent, theme, detail ? 'Download .gtheme ↓' : 'Download', 'button language-secondary');
 }
 
 function appendRemix(parent, theme) {
@@ -132,20 +192,69 @@ function appendRemix(parent, theme) {
   });
 }
 
+function previewDisplay() {
+  const activeId = player.value || window.gnarlyrPlayer?.get?.() || 'echo';
+  const profileScreen = window.gnarlyrPlayer?.getProfile?.(activeId)?.screen;
+  if (profileScreen?.width && profileScreen?.height) return profileScreen;
+  const screenText = players[activeId]?.screen;
+  const match = typeof screenText === 'string' && screenText.match(/^(\d+)x(\d+)$/);
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
+}
+
+function stopMotion() {
+  clearTimeout(motionTimer);
+  previewMotion.disabled = false;
+}
+
+function playMotion() {
+  const { model, renderer } = currentPreview;
+  previewMotion.disabled = true;
+  const orientation = previewOrientation.value;
+  const display = previewDisplay();
+  let step = 0;
+  function draw() {
+    if (step === 16) return paintPreview();
+    const closing = step >= 8;
+    const power = `power_${closing ? 'off' : 'on'}_0${step % 8}`;
+    renderer.paintPlayer(previewCanvas, renderer.renderPlayer(model, { orientation, display, power }));
+    step++;
+    motionTimer = setTimeout(draw, step === 8 ? 550 : closing ? 500 / 8 : 800 / 8);
+  }
+  draw();
+}
+
 function paintPreview() {
+  stopMotion();
   const screen = previewScreen.value;
   const orientation = previewOrientation.value;
   const mode = previewMode.value;
   previewPlayback.hidden = screen !== 'now_playing';
   if (!currentPreview?.model) return;
   const { theme, model, renderer, albumArt } = currentPreview;
+  previewMotion.hidden = !theme.motionUrl;
   const label = previewScreen.selectedOptions[0].textContent;
   const playback = previewPlayback.hidden ? '' : `, ${previewMode.selectedOptions[0].textContent}`;
   previewCanvas.setAttribute('aria-label', `${theme.name}, ${label}${playback}, ${orientation} orientation`);
   previewStage.dataset.orientation = orientation;
-  renderer.paintEcho(previewCanvas, renderer.renderEcho(model, { screen, orientation, mode, albumArt, contrast: false }));
+  renderer.paintPlayer(previewCanvas, renderer.renderPlayer(model, {
+    screen, orientation, mode, albumArt, display: previewDisplay(), contrast: false,
+  }));
   previewStage.hidden = false;
   previewCover.hidden = true;
+}
+
+async function previewModel(theme) {
+  if (theme.motionUrl) {
+    const response = await fetch(theme.motionUrl, { credentials: 'omit', signal: AbortSignal.timeout?.(8000) });
+    if (!response.ok) throw new Error('Could not load animated theme.');
+    const model = decodeTheme(await response.arrayBuffer());
+    if (model.id !== theme.uuid) throw new Error('The theme ID does not match.');
+    return model;
+  }
+  const source = await fetchThemeSource(theme);
+  const { reports } = encodeTheme(source);
+  const assets = source.assets.map((asset, index) => ({ ...asset, ...reports[index].image }));
+  return { ...source, assets };
 }
 
 async function loadPreview() {
@@ -154,16 +263,14 @@ async function loadPreview() {
     previewStatus.textContent = 'Loading preview…';
     previewRetry.hidden = true;
     request.pending ??= Promise.all([
-      fetchThemeSource(request.theme), import('./echo-renderer.js'),
-      import('./echo-font.js').then(({ loadTextSize }) => loadTextSize(22)),
-    ]).then(([source, renderer]) => {
-      const { reports } = encodeTheme(source);
-      const assets = source.assets.map((asset, index) => ({ ...asset, ...reports[index].image }));
-      request.model = { ...source, assets };
+      previewModel(request.theme), import('./player-renderer.js'),
+      import('./player-font.js').then(({ loadTextSize }) => loadTextSize(22)),
+    ]).then(([model, renderer]) => {
+      request.model = model;
       request.renderer = renderer;
       // These two startup images are empty interface backdrops. Use the demo cover there.
       if (!['desktop-98', 'pocket-scope'].includes(request.theme.id)) {
-        request.albumArt = renderer.selectAsset(assets, 'splash', 'landscape', 'medium');
+        request.albumArt = renderer.selectAsset(model.assets, 'splash', 'landscape', 'medium');
       }
     }).finally(() => { request.pending = undefined; });
   }
@@ -179,14 +286,28 @@ async function loadPreview() {
   }
 }
 
-function openPreview(theme, creator, parent, example) {
+function showPlayerSupport(parent, screens) {
+  const { full, shared } = playerSupport(screens);
+  if (!full.length && !shared.length) {
+    append(parent, 'p', 'Player compatibility is unspecified.');
+    return;
+  }
+  const list = append(parent, 'dl', '', { class: 'theme-player-support', 'aria-label': 'Player compatibility' });
+  for (const [label, names] of [['Full theme', full], ['Colors and shared art', shared]]) {
+    if (!names.length) continue;
+    append(list, 'dt', label);
+    append(list, 'dd', names.join(', '));
+  }
+}
+
+function openPreview(theme, creator, parent, example, screens) {
   if (currentPreview?.theme !== theme) currentPreview = { theme };
   Object.assign(previewDialog.dataset, themeDataset(theme), { mode: results.dataset.mode });
   previewTitle.textContent = theme.name;
   previewMeta.replaceChildren();
   if (creator) appendPreviewLink(previewMeta, '@' + theme.creator, '#creator-' + theme.creator, 'creator');
   else previewMeta.append('@' + theme.creator);
-  previewMeta.append(' · ' + [theme.licence, typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
+  previewMeta.append(' · ' + [theme.licence, !theme.motionUrl && typeof theme.version === 'string' && 'v' + theme.version].filter(Boolean).join(' · '));
   const counts = [['download', 'downloads'], ['remix', 'remixes']].flatMap(([singular, plural]) => {
     const count = theme.counts?.[plural];
     return Number.isSafeInteger(count) && count >= 0
@@ -195,11 +316,13 @@ function openPreview(theme, creator, parent, example) {
   if (counts.length) previewMeta.append(' · ' + counts.join(' · '));
   previewDescription.textContent = typeof theme.tagline === 'string' ? theme.tagline : '';
   previewDescription.hidden = !previewDescription.textContent;
+  const compatibility = document.getElementById('theme-preview-compatibility');
+  compatibility.replaceChildren();
+  showPlayerSupport(compatibility, screens);
   renderTags(previewTags, listingDetails(theme.id).tags);
   previewActions.replaceChildren();
   if (theme.downloadUrl) {
-    appendInstall(previewActions, theme, 'Install in Companion', 'button');
-    appendDownload(previewActions, theme, 'Download .gtheme ↓', 'button language-secondary');
+    appendPackActions(previewActions, theme, true);
     appendPreviewLink(previewActions, 'USB install steps', '#install-theme');
   }
   if (theme.manifestUrl) appendRemix(previewActions, theme);
@@ -226,38 +349,41 @@ function appendPreviewLink(container, label, href, action) {
   return link;
 }
 
-function renderCard(theme, themes, creator) {
+function renderCard(theme, themes, creator, screens) {
   const card = append(results, 'article', '', { id: cardId(theme.id), class: 'download-card theme-gallery-card' });
   Object.assign(card.dataset, themeDataset(theme));
   const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
-  const open = append(card, 'button', theme.previewUrl ? '' : theme.name, {
-    type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
-    'aria-label': `Open ${theme.name}`, 'data-theme-action': 'details',
-  });
-  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example));
+  const body = append(card, 'div', '', { class: 'theme-card-body' });
   if (theme.previewUrl) {
-    const image = append(open, 'img', '', {
+    const image = append(body, 'img', '', {
       alt: '', width: 480, height: 222, loading: 'lazy', decoding: 'async',
     });
-    image.addEventListener('error', () => image.replaceWith(document.createTextNode(theme.name)), { once: true });
+    image.addEventListener('error', () => image.remove(), { once: true });
     image.src = theme.previewUrl;
   }
   const colors = Array.isArray(theme.swatches)
     ? theme.swatches.filter((color) => typeof color === 'string' && /^#[\da-f]{6}$/iu.test(color)).slice(0, 5)
     : [];
   if (colors.length) {
-    const row = append(open, 'span', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
+    const row = append(body, 'span', '', { class: 'theme-swatch-row', role: 'img', 'aria-label': `Palette colors ${colors.join(', ')}` });
     for (const color of colors) {
       append(row, 'span', '', { class: 'theme-swatch-chip', title: color }).style.backgroundColor = color;
     }
   }
 
   const details = listingDetails(theme.id);
+  const tagline = typeof theme.tagline === 'string' ? theme.tagline.trim() : '';
+  append(body, 'h3', theme.name);
+  append(body, 'p', tagline || details.tags.join(' · ') || `By @${theme.creator}`);
+  const open = append(body, 'button', 'Preview & details', {
+    type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
+    'aria-label': `Preview & details for ${theme.name}`, 'data-theme-action': 'details',
+  });
+  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens));
   if (theme.downloadUrl) {
     const actions = append(card, 'div', '', { class: 'theme-card-actions' });
-    appendInstall(actions, theme, 'Install', 'button');
-    appendDownload(actions, theme, 'Download', 'button language-secondary');
-  }
+    appendPackActions(actions, theme);
+  } else if (theme.manifestUrl) appendRemix(card, theme);
   let source;
   function loadManifest() {
     return source ??= (theme.manifestUrl ? fetchManifest(theme).catch(() => undefined) : Promise.resolve());
@@ -275,7 +401,7 @@ function renderCard(theme, themes, creator) {
     ...details.categoryIds.map((id) => categories[id]), ...details.tags]
     .filter((value) => typeof value === 'string').join(' ').toLocaleLowerCase();
   const loadColors = async () => paletteColors((await loadManifest())?.manifest.palette, theme.swatches);
-  return { ...details, card, keywords, loadColors, colors: new Set(), id: theme.id,
+  return { ...details, card, keywords, loadColors, screens, regions: paletteRegions(colors), colors: new Set(), id: theme.id,
     name: theme.name, creator: creator?.name ?? theme.creator };
 }
 
@@ -284,8 +410,14 @@ async function load() {
   retry.hidden = true;
   status.textContent = 'Loading themes…';
   let catalog;
+  let compatibility;
   try {
-    catalog = await fetchCatalog();
+    [catalog, compatibility] = await Promise.all([
+      fetchCatalog(),
+      fetch(new URL('theme-compatibility.json', import.meta.url), { cache: 'no-cache' })
+        .then((response) => response.ok ? response.json() : {})
+        .catch(() => ({})),
+    ]);
   } catch {
     status.textContent = 'The theme gallery is unavailable. You can still browse the examples below.';
     retry.hidden = false;
@@ -296,7 +428,13 @@ async function load() {
   const themes = new Map(catalog.themes.map((theme) => [theme.id, theme]));
   const creators = new Map(catalog.creators.map((creator) => [creator.handle, creator]));
   fromRepository = catalog.fromRepository;
-  cards = catalog.themes.map((theme) => renderCard(theme, themes, creators.get(theme.creator)));
+  cards = catalog.themes.map((theme) => {
+    const support = compatibility?.[theme.sha256];
+    if (theme.downloadUrl && /^[a-z0-9-]+-\d+\.\d+\.\d+\.gtheme$/u.test(support?.motion)) {
+      theme.motionUrl = new URL('packs/' + support.motion, import.meta.url).href;
+    }
+    return renderCard(theme, themes, creators.get(theme.creator), support?.screens ?? support);
+  });
   const categoryIds = new Set(cards.flatMap((entry) => entry.categoryIds));
   fillOptions(category, Object.entries(categories).filter(([id]) => categoryIds.has(id)));
   const tags = [...new Set(cards.flatMap((entry) => entry.tags))].sort((a, b) => a.localeCompare(b));
@@ -325,7 +463,6 @@ async function load() {
   if (/^#(?:gallery-theme|creator)-/u.test(location.hash)) {
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
   }
-  if (colorFilter.open) void loadPalettes();
 }
 
 function revealLinkedTheme(event) {
@@ -335,13 +472,40 @@ function revealLinkedTheme(event) {
   }
 }
 
+function selectPlayer() {
+  const url = new URL(location.href);
+  if (player.value) {
+    url.searchParams.set('player', player.value);
+    window.gnarlyrPlayer?.set(player.value, { persist: true, updateUrl: false });
+  } else {
+    url.searchParams.delete('player');
+  }
+  try {
+    history.replaceState(history.state, '', url);
+  } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
+  updateResults();
+}
+
+fillOptions(player, Object.entries(players).map(([id, { name }]) => [id, name]));
+const initialGalleryPlayer = new URLSearchParams(location.search).get('player') ?? '';
+player.value = (initialGalleryPlayer && window.gnarlyrPlayer?.normalize(initialGalleryPlayer)) || initialGalleryPlayer;
+if (!player.value) player.selectedIndex = 0;
 previewDialog.addEventListener('click', revealLinkedTheme);
 profiles.addEventListener('click', revealLinkedTheme);
 search.addEventListener('input', updateResults);
 category.addEventListener('change', updateResults);
 tag.addEventListener('change', updateResults);
+player.addEventListener('change', selectPlayer);
+artwork.addEventListener('change', updateResults);
 sort.addEventListener('change', applySort);
-colorFilter.addEventListener('toggle', () => { if (colorFilter.open) void loadPalettes(); });
+renderColorFilters();
+matchAll.addEventListener('change', updateResults);
+clearColors.addEventListener('click', () => {
+  selectedColors.clear();
+  matchAll.checked = false;
+  updateResults();
+  colorGrid.firstElementChild.focus();
+});
 clearFilters.addEventListener('click', () => {
   resetFilters();
   search.focus();
@@ -356,4 +520,6 @@ search.addEventListener('change', () => {
 retry.addEventListener('click', load);
 for (const control of [previewScreen, previewOrientation, previewMode]) control.addEventListener('change', paintPreview);
 previewRetry.addEventListener('click', loadPreview);
+previewMotion.addEventListener('click', playMotion);
+previewDialog.addEventListener('close', stopMotion);
 void load();

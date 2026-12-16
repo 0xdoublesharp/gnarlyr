@@ -56,6 +56,7 @@ typedef struct BoardImageTable {
 bool board_slot_table_row(uint32_t slot, const BoardImageTable *listing, uint32_t index,
                           uint32_t *row);
 void board_input_sample(uint32_t now_ms);
+void board_wheel_sample(uint32_t now_ms);
 bool board_input_pending(void);
 BatteryGauge board_battery_gauge(void);
 void board_battery_restart(void);
@@ -92,7 +93,8 @@ typedef enum Core1Program {
     CORE1_PROGRAM_OPUS,
     CORE1_PROGRAM_DSD,
     CORE1_PROGRAM_APE,
-    CORE1_PROGRAM_WMA
+    CORE1_PROGRAM_WMA,
+    CORE1_PROGRAM_QOA
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);
@@ -103,7 +105,6 @@ uint32_t board_core1_program(void);
 void board_audio_before_clock_change(void);
 void board_audio_after_clock_change(void);
 void board_audio_shut_down(void);
-uint8_t board_audio_volume_level(void);
 bool board_audio_converting(void);
 bool board_audio_running_low(void);
 uint32_t board_audio_plan_rest(bool dark);
@@ -132,6 +133,9 @@ void board_main(void);
 bool board_usb_listening(void);
 bool board_usb_core_powered(void);
 void board_power_hold(void);
+#if BOARD_POWER_HAS_DAC_CHARGE
+extern bool board_dac_charge_paused;
+#endif
 void board_power_usb_supply_follow(bool cable);
 void board_loader_reboot(void);
 void board_restart(void);

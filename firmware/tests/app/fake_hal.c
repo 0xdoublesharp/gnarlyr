@@ -19,6 +19,7 @@
 #include "hal/power.h"
 #include "hal/storage.h"
 #include "module_guard.h"
+#include "playback/disc.h"
 #include "playback/track_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,6 +54,7 @@ typedef struct FakeAudio {
     uint32_t queued_replay_gain;
     uint16_t speed;
     uint32_t queued_fade_ms;
+    bool queued_pregap;
     uint32_t play_fade_ms;
     uint32_t sleep_remaining_ms;
     uint8_t repeat_state;
@@ -62,6 +64,7 @@ typedef struct FakeAudio {
     uint32_t last_seek_token;
     int finish_after_reads;
     uint8_t volume;
+    bool volume_half;
     uint8_t bluetooth_volume;
     HalAudioGain gain;
     HalAudioFilter filter;
@@ -140,6 +143,12 @@ typedef struct FakeHal {
     HalKeyTransition transitions[TRANSITION_CAPACITY];
     int transition_count;
     int next_transition;
+    uint16_t key_sequence;
+#if BOARD_INPUT_HAS_WHEEL
+    HalWheelEvent wheel_events[TRANSITION_CAPACITY];
+    int wheel_count;
+    int next_wheel;
+#endif
     HalHeadsetCommand headset_commands[TRANSITION_CAPACITY];
     int headset_count;
     int next_headset;
@@ -147,6 +156,7 @@ typedef struct FakeHal {
     FakeFile files[FILE_CAPACITY];
     int file_count;
     int open_files;
+    int file_opens;
     int file_reads;
     bool fail_music_writes;
     const char *fail_file_writes;
@@ -420,6 +430,7 @@ static void take_ladder_transitions(void)
     HalKeyTransition transition;
     while (key_ladder_model_next(&fake.ladder, &transition)) {
         if (fake.transition_count < TRANSITION_CAPACITY) {
+            transition.sequence = fake.key_sequence++;
             fake.transitions[fake.transition_count++] = transition;
         }
     }
@@ -441,12 +452,7 @@ void fake_hal_queue_transition(Key key, bool pressed, uint32_t time_ms)
 {
     key_ladder_model_set(&fake.ladder, key, pressed, time_ms);
     fake.key_adc = fake.ladder.reading;
-    HalKeyTransition transition;
-    while (key_ladder_model_next(&fake.ladder, &transition)) {
-        if (fake.transition_count < TRANSITION_CAPACITY) {
-            fake.transitions[fake.transition_count++] = transition;
-        }
-    }
+    take_ladder_transitions();
 }
 
 static int panel_width(void)
@@ -631,7 +637,11 @@ bool fake_hal_headset_hold_volume(void)
 
 bool hal_input_waiting(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    return fake.next_transition != fake.transition_count || fake.next_wheel != fake.wheel_count;
+#else
     return fake.next_transition != fake.transition_count;
+#endif
 }
 
 bool hal_input_loader_keys_held(void)
@@ -653,6 +663,67 @@ bool hal_input_next_transition(HalKeyTransition *transition)
     }
     *transition = fake.transitions[fake.next_transition++];
     return true;
+}
+
+#if BOARD_INPUT_HAS_WHEEL
+void fake_hal_queue_wheel(int8_t detents, uint16_t dt_ms, uint32_t time_ms)
+{
+    if (fake.wheel_count == TRANSITION_CAPACITY) {
+        return;
+    }
+    fake.wheel_events[fake.wheel_count++] =
+        (HalWheelEvent){.detents = detents,
+                        .held = (uint8_t)(fake.ladder.held & HAL_WHEEL_MODIFIERS),
+                        .dt_ms = dt_ms,
+                        .time_ms = time_ms,
+                        .sequence = fake.key_sequence};
+}
+
+bool hal_input_next_wheel(HalWheelEvent *event)
+{
+    if (fake.next_wheel == fake.wheel_count) {
+        fake.next_wheel = 0;
+        fake.wheel_count = 0;
+        return false;
+    }
+    const HalKeyTransition *pending = fake.next_transition != fake.transition_count
+                                          ? &fake.transitions[fake.next_transition]
+                                          : NULL;
+    if (!hal_input_wheel_precedes(&fake.wheel_events[fake.next_wheel], pending)) {
+        return false;
+    }
+    if (event != NULL) {
+        *event = fake.wheel_events[fake.next_wheel];
+    }
+    fake.next_wheel++;
+    return true;
+}
+
+void hal_input_drop_wheel(void)
+{
+    fake.next_wheel = 0;
+    fake.wheel_count = 0;
+}
+#endif
+
+HalInputKind hal_input_next_event(HalInputEvent *event)
+{
+    HalInputKind kind = HAL_INPUT_NONE;
+#if BOARD_INPUT_HAS_WHEEL
+    if (hal_input_next_wheel(event != NULL ? &event->wheel : NULL)) {
+        kind = HAL_INPUT_WHEEL;
+    } else
+#endif
+    {
+        HalKeyTransition transition;
+        if (hal_input_next_transition(event != NULL ? &event->key : &transition)) {
+            kind = HAL_INPUT_KEY;
+        }
+    }
+    if (event != NULL) {
+        event->kind = kind;
+    }
+    return kind;
 }
 
 void fake_hal_set_wall(uint32_t utc_s, int16_t offset_minutes)
@@ -704,6 +775,7 @@ bool hal_file_open(HalFile *file, const char *path)
         if (strcmp(fake.files[index].path, path) == 0) {
             *file = (HalFile){.handle = index, .size = fake.files[index].size};
             fake.open_files++;
+            fake.file_opens++;
             return true;
         }
     }
@@ -738,6 +810,11 @@ void hal_file_close(HalFile *file)
         fake.open_files--;
     }
     file->handle = -1;
+}
+
+int fake_hal_file_open_count(void)
+{
+    return fake.file_opens;
 }
 
 int fake_hal_open_files(void)
@@ -802,12 +879,23 @@ void fake_hal_audio_finish_track(void)
         fake.audio.status.state = HAL_AUDIO_STOPPED;
         return;
     }
+    if (fake.audio.queued_pregap) {
+        fake.audio.queued_pregap = false;
+        fake.audio.status.pregap_ms = DISC_PREGAP_MS;
+        return;
+    }
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.token = fake.audio.queued_token;
     fake.audio.replay_gain = fake.audio.queued_replay_gain;
     fake.audio.status.position_ms = fake.audio.queued_start_ms;
     fake.audio.play_end_ms = fake.audio.queued_end_ms;
     copy_path(fake.audio.playing_path, fake.audio.queued_path);
     fake.audio.has_queued = false;
+}
+
+void fake_hal_audio_set_pregap_ms(uint16_t remaining_ms)
+{
+    fake.audio.status.pregap_ms = remaining_ms;
 }
 
 void fake_hal_audio_refuse_repeat_b(bool refuse)
@@ -913,6 +1001,8 @@ bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAud
 void hal_audio_queue_next(const HalAudioTrack *track)
 {
     fake.audio.has_queued = track != NULL;
+    fake.audio.queued_pregap = track != NULL && track->pregap;
+    fake.audio.status.pregap_ms = 0;
     if (track != NULL) {
         copy_path(fake.audio.queued_path, track->path);
         fake.audio.queued_token = track->token;
@@ -932,6 +1022,7 @@ void hal_audio_release(void)
 {
     fake.audio.release_count++;
     fake.audio.status.state = HAL_AUDIO_STOPPED;
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.idle = true;
 }
 
@@ -946,6 +1037,7 @@ void hal_audio_seek(uint32_t position_ms)
     fake.audio.last_seek_ms = position_ms;
     fake.audio.last_seek_token = fake.audio.status.token;
     fake.audio.status.position_ms = position_ms;
+    fake.audio.status.pregap_ms = 0;
 }
 
 static void record_level(FakeLevelCall call, int value)
@@ -973,6 +1065,17 @@ FakeLevelEvent fake_hal_level_event(int index)
 
 void hal_audio_set_volume(uint8_t level)
 {
+    hal_audio_set_wired_level(level, false);
+}
+
+bool fake_hal_volume_half(void)
+{
+    return fake.audio.volume_half;
+}
+
+void hal_audio_set_wired_level(uint8_t level, bool half)
+{
+    fake.audio.volume_half = half;
     fake.audio.volume = headphone_audio_limit(fake.audio.headphones, level);
     record_level(FAKE_LEVEL_MUSIC, fake.audio.volume);
 }
@@ -1673,6 +1776,11 @@ void hal_bluetooth_connect(const HalBluetoothDevice *device)
     fake.bluetooth_connected_to = *device;
 }
 
+void hal_bluetooth_forget_found(void)
+{
+    fake.bluetooth.device_count = 0;
+}
+
 void hal_bluetooth_disconnect(void)
 {
     fake.bluetooth_disconnect_count++;
@@ -1762,8 +1870,8 @@ void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
+    *dir = (HalDir){.handle = -1};
     if (path == NULL) {
-        dir->handle = -1;
         return false;
     }
     if (strcmp(path, THEME_FOLDER) == 0) {
@@ -2053,6 +2161,31 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
         fake_hal_add_file(path, NULL, size);
     }
     return fake.reserve_result;
+}
+
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    static uint8_t contents[STORE_CAPACITY];
+    if (fake_file(path) != NULL) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (fake.reserve_result != HAL_RESERVE_CREATED) {
+        return fake.reserve_result;
+    }
+    if (fake.fail_music_writes || size > sizeof contents ||
+        (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0)) {
+        return HAL_RESERVE_FAILED;
+    }
+    for (uint32_t offset = 0; offset < size;) {
+        uint32_t count = size - offset;
+        count = count < 512u ? count : 512u;
+        if (!source->read(source->context, contents + offset, count)) {
+            return HAL_RESERVE_FAILED;
+        }
+        offset += count;
+    }
+    fake_hal_add_file(path, contents, size);
+    return store_for(fake_file(path)) != NULL ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
 }
 
 int fake_hal_reserve_count(void)

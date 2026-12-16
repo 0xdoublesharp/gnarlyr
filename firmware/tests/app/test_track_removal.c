@@ -18,6 +18,7 @@
 #include "spoken_library.h"
 #include "text_spy.h"
 #include "track_removal.h"
+#include "ui/footer_hints.h"
 
 enum {
     HELLS_BELLS = 0,
@@ -389,6 +390,45 @@ static void removing_the_only_song_of_a_list_leaves_nothing_to_play(void)
     CHECK_EQUAL(HELP, player_status(&player).track);
 }
 
+static bool read_single_disc(void *context, uint16_t first, uint16_t count, uint16_t *output)
+{
+    (void)context;
+    if (first != 0 || count != 1) {
+        return false;
+    }
+    output[0] = HELLS_BELLS;
+    return true;
+}
+
+static void start_single_disc(void)
+{
+    start();
+    fake_hal_add_file(HELLS_BELLS_PATH, NULL, 100);
+    CHECK(player_play_list(&player, album(BACK_IN_BLACK), 0, SEED));
+    TrackOrder order;
+    CHECK_EQUAL(STORE_EMPTY, player_storage_order(&player.storage, &order, NULL));
+    TrackOrderJob writer = {0};
+    CHECK(track_order_job_begin(&writer, &order, (TrackOrderSource){read_single_disc, NULL, 1},
+                                (TrackOrderEdit){.operation = TRACK_ORDER_COPY}));
+    while (track_order_job_step(&writer) == STORE_WORKING) {
+    }
+    CHECK_EQUAL(STORE_DONE, writer.write.result);
+    MixEntry disc = {
+        .name = "Single", .generation = 1, .active = true, .count = 1, .side_minutes = 74};
+    CHECK(player_use_disc(&player, &order, &disc, 3, false, false));
+}
+
+static void removing_the_only_song_of_a_disc_ends_the_disc(void)
+{
+    start_single_disc();
+    CHECK(player_disc_status(&player).active);
+    CHECK_EQUAL(HIDDEN_DONE, track_removal_delete(tracks(), HELLS_BELLS));
+    CHECK(!player_status(&player).has_track);
+    CHECK(!player_disc_status(&player).active);
+    CHECK_EQUAL(PLAYER_UP_NEXT_STARTED, player_play_next(&player, HELP));
+    CHECK_EQUAL(HELP, player_status(&player).track);
+}
+
 static void hiding_a_song_leaves_a_song_played_without_a_list_alone(void)
 {
     start();
@@ -469,10 +509,10 @@ static void shuffle_albums_passes_over_a_hidden_song(void)
     start();
     player_set_shuffle(&player, SHUFFLE_ALBUMS, SEED);
     CHECK(player_play_list(&player, album(BACK_IN_BLACK), 0, SEED));
-    CHECK_EQUAL(SHOOT_TO_THRILL, player.next_track);
+    CHECK_EQUAL(SHOOT_TO_THRILL, player.pending.track);
     CHECK_EQUAL(HIDDEN_DONE, track_removal_hide(tracks(), SHOOT_TO_THRILL));
-    uint16_t next = player.next_track;
-    CHECK(player.has_next);
+    uint16_t next = player.pending.track;
+    CHECK(player.pending.active);
     CHECK(next != SHOOT_TO_THRILL);
     finish_song();
     CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
@@ -495,7 +535,7 @@ static void an_edited_queue_passes_over_hidden_songs_and_ends_after_the_last(voi
     finish_song();
     CHECK_EQUAL(PLAYER_PLAYING, player_status(&player).state);
     CHECK_EQUAL(ahead[2], player_status(&player).track);
-    while (player.has_next) {
+    while (player.pending.active) {
         finish_song();
     }
     finish_song();
@@ -577,8 +617,8 @@ static void the_delete_question_names_the_file_and_starts_on_cancel(void)
     CHECK(screen == &confirm->screen);
     CHECK(strcmp("Delete file?", screen->title) == 0);
     CHECK(strcmp("Song", confirm->config.subject) == 0);
-    CHECK(strcmp("01 - Help!.flac", confirm->config.sections[0].text) == 0);
-    CHECK(strcmp(i18n_text(STR_DELETE_FILE_NOTE), confirm->config.sections[1].text) == 0);
+    CHECK(strcmp(i18n_text(STR_DELETE_FILE_NOTE), confirm->config.sections[0].text) == 0);
+    CHECK(strcmp("01 - Help!.flac", confirm->config.sections[1].text) == 0);
     CHECK_EQUAL(2, confirm->config.choice_count);
     CHECK_EQUAL(0, confirm->list.selected);
     CHECK(strcmp("Cancel", confirm->config.choices[0]) == 0);
@@ -687,11 +727,19 @@ static void track_actions_and_the_delete_question_fit_all_six_layouts(void)
         Screen *actions = song_actions(HELP);
         actions->enter(actions->context, 0);
         MenuScreen *menu = &pool.song_actions.menu;
+        if (BOARD_COMPACT_DISPLAY && !theme_is_portrait(&theme)) {
+            CHECK_EQUAL(theme.metrics.row_height, list_view_row_height(&menu->list));
+        }
         list_view_select(&menu->list, menu->config.item_count - 1, 0);
         Canvas canvas = full_canvas();
         text_spy_reset();
         actions->draw(actions->context, &canvas);
-        CHECK(drawn("Delete file\xE2\x80\xA6"));
+        if (BOARD_COMPACT_DISPLAY && HAL_DISPLAY_SHORT_SIDE == 170 && theme_is_portrait(&theme) &&
+            theme.metrics.text_size == TEXT_SIZE_LARGE) {
+            CHECK(drawn("Delete") && drawn("file\xE2\x80\xA6"));
+        } else {
+            CHECK(drawn("Delete file\xE2\x80\xA6"));
+        }
         screen_snapshot_write(&canvas, "track-actions", variant);
         TrackRemoval removal = asking();
         Screen *confirm = track_removal_manage(removal, HELP, SONG_MANAGE_ASK);
@@ -700,14 +748,45 @@ static void track_actions_and_the_delete_question_fit_all_six_layouts(void)
         confirm->draw(confirm->context, &canvas);
         CHECK(drawn("Delete file?"));
         CHECK(drawn("Cancel"));
-        CHECK(drawn("Delete file"));
-        CHECK(drawn("Back"));
-        CHECK(drawn_within("permanently deletes"));
-        CHECK(drawn_within("storage."));
+        CHECK_EQUAL(CONFIRM_CANCEL, question.confirm.list.selected);
+        CHECK(drawn(BOARD_INPUT_HAS_WHEEL ? i18n_text(STR_SIDE_KEY)
+                                          : footer_hints_key_name(FOOTER_KEY_BACK)));
+        CHECK(drawn_within(i18n_text(STR_DELETE_FILE_NOTE)));
         CHECK(drawn("Song"));
         CHECK(drawn_within("Help!.flac"));
         screen_snapshot_write(&canvas, "delete-confirm", variant);
+        if (!drawn("Delete file")) {
+            CHECK(drawn(footer_hints_key_name(FOOTER_KEY_VOL)));
+            CHECK(drawn(i18n_text(STR_HINT_CHOOSE)));
+            KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
+            confirm->handle_key(confirm->context, next, 100);
+            text_spy_reset();
+            confirm->draw(confirm->context, &canvas);
+            CHECK(drawn("Delete file"));
+        }
     }
+}
+
+static void a_long_file_name_keeps_the_track_and_warning_visible(void)
+{
+    start();
+    default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
+    theme.metrics.screen_width = 320;
+    theme.metrics.screen_height = 170;
+    CHECK(song_actions(HELP) != NULL);
+    Screen *confirm = track_removal_manage(asking(), HELP, SONG_MANAGE_ASK);
+    snprintf(question.file, sizeof question.file, "%s",
+             "01 - An especially long file name with credits for the guest musicians and "
+             "several alternate recordings from the session.flac");
+    confirm->enter(confirm->context, 0);
+    Canvas canvas = full_canvas();
+    text_spy_reset();
+    confirm->draw(confirm->context, &canvas);
+    CHECK_EQUAL(CONFIRM_CANCEL, question.confirm.list.selected);
+    CHECK(drawn("Song"));
+    CHECK(drawn_within(i18n_text(STR_DELETE_FILE_NOTE)));
+    CHECK(drawn_within("01 - An especially long file name"));
+    CHECK(drawn("Cancel"));
 }
 
 static void delete_file_is_the_last_action_in_the_danger_role_after_a_divider(void)
@@ -810,6 +889,7 @@ int main(void)
         TEST_CASE(removing_the_last_song_of_a_list_waits_on_the_one_before_it),
         TEST_CASE(removing_a_song_that_has_ended_starts_no_other_song),
         TEST_CASE(removing_the_only_song_of_a_list_leaves_nothing_to_play),
+        TEST_CASE(removing_the_only_song_of_a_disc_ends_the_disc),
         TEST_CASE(hiding_a_song_leaves_a_song_played_without_a_list_alone),
         TEST_CASE(deleting_a_queued_track_takes_it_out_of_the_queue),
         TEST_CASE(deleting_an_internal_file_moves_the_internal_music_generation),
@@ -826,6 +906,7 @@ int main(void)
         TEST_CASE(a_fresh_play_on_delete_file_deletes_it_and_leaves_the_actions),
         TEST_CASE(delete_file_is_the_last_action_in_the_danger_role_after_a_divider),
         TEST_CASE(track_actions_and_the_delete_question_fit_all_six_layouts),
+        TEST_CASE(a_long_file_name_keeps_the_track_and_warning_visible),
         TEST_CASE(the_hidden_list_names_each_file_and_play_shows_it_again),
         TEST_CASE(the_hidden_list_changes_no_setting_while_it_is_open),
     };

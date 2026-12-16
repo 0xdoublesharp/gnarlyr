@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     english,
@@ -12,12 +12,12 @@ from echo_image_harness import (
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_card_format_creates_an_empty_card_then_copied_music_plays(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume, short_name
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.playback import Rig
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume, short_name
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.playback import Rig
         card = SparseDisk(2 * 2 * 1024 * 1024)
         inserted = []
 
@@ -106,9 +106,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_card_removal_during_format_reports_failure_and_reinsertion_can_retry(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         card = SparseDisk(2 * 2 * 1024 * 1024)
 
         class RemovedCard(SdCard):
@@ -162,4 +162,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

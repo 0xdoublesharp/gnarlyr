@@ -7,6 +7,15 @@ on:
   pull_request:
     paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**', '.github/PULL_REQUEST_TEMPLATE.md']
   workflow_dispatch:
+    inputs:
+      include_mini_512:
+        description: Include ECHO MINI 512 MB on other prereleases (alpha includes all players)
+        type: boolean
+        default: false
+      include_fosi_neo:
+        description: Include DAP Neo on other prereleases (alpha includes all players)
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -39,28 +48,46 @@ jobs:
           if [ -n "$label" ]; then echo "ECHO_BUILD_TAG=$label" >> "$GITHUB_ENV"; fi
       - name: Check public host tools and website
         run: python3 -m unittest discover -s tests
-      - name: Check website analytics, comparison links, and Theme Studio
-        run: node --test tests/test_site_analytics.mjs tests/test_site_comparison.mjs tests/test_theme_studio_codec.mjs
+      - name: Check website analytics, comparison links, player switcher, and Theme Studio
+        run: node --test tests/test_site_analytics.mjs tests/test_language_releases.mjs tests/test_site_comparison.mjs tests/test_site_player_switcher.mjs tests/test_theme_studio_codec.mjs
       - name: Build the public website search index
-        run: python3 tools/publish_site.py --check
+        run: python3 tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
       - name: Check firmware host tools before ARM scenarios
         run: python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests$'
       - name: Check generated assets
         run: python3 tools/firmware.py regen --check --jobs 2
-      - name: Check both firmware size budgets
+      - name: Check every firmware size budget
         run: python3 tools/firmware.py sizes --jobs 4
       - name: Package firmware and source
         env:
           SOURCE_SHA: ${{ github.sha }}
+          INCLUDE_MINI: ${{ inputs.include_mini_512 }}
+          INCLUDE_NEO: ${{ inputs.include_fosi_neo }}
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           set -euo pipefail
           preset=release
           if [ -n "$RELEASE_TAG" ]; then preset=$(python3 tools/release_package.py preset "$RELEASE_TAG"); fi
+          targets=()
+          if [[ "${ECHO_BUILD_TAG:-}" =~ ^alpha($|[.0-9-]) ]]; then
+            INCLUDE_MINI=true
+            INCLUDE_NEO=true
+            targets+=(--target mini-8gb=firmware/build/mini-8gb-device/GNRM8GB.IMG)
+          fi
+          if [[ "$INCLUDE_MINI" == true || "$INCLUDE_NEO" == true ]]; then
+            test "$preset" = device || { echo "Additional hardware candidates require a prerelease tag" >&2; exit 1; }
+          fi
+          if [[ "$INCLUDE_MINI" == true ]]; then
+            python3 tools/firmware.py sizes --preset mini-512-device --jobs 4
+            targets+=(--target mini-512=firmware/build/mini-512-device/GNRM512.IMG)
+          fi
+          if [[ "$INCLUDE_NEO" == true ]]; then
+            targets+=(--target fosi-neo=firmware/build/fosi-neo-device/GNRNEO.IMG)
+          fi
           git archive --format=tar.gz --prefix=gnarlyr/ HEAD > "$RUNNER_TEMP/source.tar.gz"
           python3 tools/release_package.py package --image "firmware/build/$preset/GNARLYR.IMG" \
-            --source "$RUNNER_TEMP/source.tar.gz" --dist /Volumes/Scratch/SnowskyEcho/dist \
-            --commit "$SOURCE_SHA" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
+            --source "$RUNNER_TEMP/source.tar.gz" --tour "$TMPDIR/Gnarlyr-Player-Tour.html" --dist /Volumes/Scratch/SnowskyEcho/dist \
+            --commit "$SOURCE_SHA" "${targets[@]}" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: firmware-${{ github.sha }}
@@ -71,6 +98,26 @@ jobs:
       - name: Compiler cache statistics
         if: always()
         run: sccache --show-stats
+
+  player-emulators:
+    name: Player emulator (${{ matrix.preset }})
+    needs: preflight
+    env:
+      CC: clang
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [mini-512-dev, fosi-neo-dev]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-firmware
+      - name: Check the simulator and boot the player images in Unicorn
+        run: python3 tools/firmware.py test --preset "${{ matrix.preset }}" --group emulator --jobs 4
 
   firmware:
     name: Firmware shard ${{ matrix.shard }}/6

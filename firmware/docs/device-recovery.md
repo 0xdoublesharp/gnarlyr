@@ -1,53 +1,39 @@
-# Recovering a player through maskrom
+# Recovering a player through MaskROM
 
-Use this procedure to restore FiiO's firmware over USB when a full-size SNOWSKY ECHO will not start or expose its drives. If the player still starts and its drives mount, use the [file-copy installation and update guide](device-install.md). Follow the [device approval rules](../../AGENTS.md) before entering maskrom or accessing the owner's player.
+Back up internal storage if the drive still mounts, confirm your exact player model below, and follow the [device approval rules](../../AGENTS.md) before entering MaskROM on the owner's player.
 
-Maskrom writes go straight to internal storage, below the file system. A wrong command can leave the player unable to start until a later write succeeds. Follow the steps exactly, and don't run any command not listed here.
+## Choose your player
 
-The procedure follows ReChord's Linux debrick guide, the livetrack.club debrick guide and Podium's recovery document. On the owner's Echo (full size, 4 GB) it has been used from macOS many times: to read and back up both firmware slots, to install builds of this project, to put a known-good Gnarlyr build back after broken test builds, and to write FiiO's V2.0.0 back. The paperclip and key combination of step 2, the USB ID `2207:262d` and the commands in steps 3 and 4 are the ones that were run.
+| Player | Recovery route |
+|---|---|
+| **[Snowsky ECHO](#snowsky-echo)** | If Gnarlyr starts and mounts USB, [restore FiiO firmware by file copy](device-install.md#going-back-to-fiios-firmware). Otherwise use the [verified ECHO MaskROM procedure below](#snowsky-echo). |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level community Windows recovery has been verified offline only. |
+| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | [EchoPod documents Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units (may wipe internal storage). Gnarlyr has no stock file-copy rollback for 8 GB. |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. Gnarlyr low-level MaskROM recovery awaits physical verification. |
 
-## What you need
+<a id="snowsky-echo-full-size-only"></a>
 
-- FiiO's official firmware for the full-size Echo:
-  - **V3.0.0 (`ECHOV300.IMG`, current):** from [ECHO V3.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip) — `38,797,316` bytes (`75,777` sectors), SHA-256 `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0`.
-  - **V2.0.0 (`ECHOV200.IMG`):** from [ECHO V2.0.0.zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) — `39,845,892` bytes (`77,825` sectors), SHA-256 `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57`.
-- A data USB cable (not charge-only), plugged into a port on the computer itself, not a hub.
-- A paperclip for the RST hole.
-- The patched `rkdeveloptool` (below). Never use any other `rkdeveloptool` binary: the upstream tool doesn't know this device.
+## Snowsky ECHO
 
-Internal storage may be wiped. If the player still shows its drive over USB, copy off anything you want to keep first.
+> [!CAUTION]
+> The button combination, patched tool, and sector offsets below apply **only** to the full-size Snowsky ECHO. MaskROM writes directly to raw eMMC below the filesystem; run only the commands listed here.
 
-## Escape hatch: `MASKROM.REQ`
+### Recovery method
 
-Gnarlyr checks internal storage at every start for a file named `MASKROM.REQ` in the top folder. If it starts with the text `MASKROM REQ`, the player overwrites that text with zeros (so the request fires once) and reboots into the boot ROM's USB loader, the same state as step 2 below, with no paperclip and no key combination. To use it, put the file there while the player is still running (`echo "MASKROM REQ" > MASKROM.REQ` on the internal drive), eject, and restart the player. A file without that text, or an empty one, does nothing.
+Internal storage may be wiped; copy off anything you want to keep if USB still mounts. You need a data USB cable plugged directly into a computer port (not a hub), a paperclip for the **RST** hole, verified stock firmware (below), and the patched `rkdeveloptool` built in step 1 (never use unpatched upstream `rkdeveloptool`).
 
-This is checked in the emulator. This project has not used it on a player yet; the paperclip route (step 2) is the one known to work.
+#### Software escape hatches (when Gnarlyr still runs)
 
-## Escape hatch: Power and vol+
+- **`MASKROM.REQ` file:** Write `MASKROM REQ` into `MASKROM.REQ` at the root of internal storage (`echo "MASKROM REQ" > MASKROM.REQ`), eject, and restart. Gnarlyr zeros the file (one-shot) and reboots into the boot ROM USB loader.
+- **Power + Vol+ hold:** Plug USB directly into the computer (player on, on a message, or on the charge screen) and hold **Power + Vol+** together for 3 seconds. Gnarlyr turns the backlight off and reboots into MaskROM (`2207:262d`); proceed to step 3. While cable power is present and both keys are held, Power's 2-second shutoff and the Power+Vol+ track skip are suppressed.
 
-The same restart into the boot ROM's USB loader works without a file and without USB storage:
+Both software escape hatches are verified in the emulator; the hardware paperclip method in step 2 is the proven fallback on physical units. If `Power + Vol+` boots back into Gnarlyr on a `device` build, check `start.last_step=loader` in `/.gnarlyr/debug/report0.txt` or verify Vol+ reads `70–183` under **Settings → About → Keys**, and use step 2 instead.
 
-1. Plug the cable into the computer (a port on the computer itself). The player can be on, showing a message, or switched off on the cable (the dark charge screen). If the player is fully off, plugging the cable in starts it; that is enough.
-2. Hold **Power** and **vol+** together for about 3 s.
-3. After 3 s with both keys held and the cable powered, the player restarts into maskrom. Let go, then run `rkdeveloptool-echo ld` (step 3 below).
+#### 1. Build the patched `rkdeveloptool` (once)
 
-The screen goes black once the player is in the loader: Gnarlyr switches the backlight off just before the restart, because the panel would otherwise keep showing its last picture, which looks like a frozen player.
+`tools/recovery/patch_rkdeveloptool.py` patches upstream revision `304f073752fd25c854e1bcf05d8e7f925b1f4e14` for the ECHO (5000 ms timeout, 32 sectors per transfer, MaskROM USB ID `2207:262d`, and chip version from `bcdDevice`).
 
-Gnarlyr checks the keys every 5 ms for as long as it runs, from the first key scan at start-up, including at messages, on the charge screen, on Home, Now Playing and the USB mode chooser, and during a USB session. While both keys are held with cable power, Power's own hold (switching off, or the charge screen, after 2 s) and the Power + vol+ next-track shortcut are ignored, so neither can get in before the 3 s restart; Power alone still switches off after 2 s, also when vol+ was touched briefly during the hold: Power's 2 s then count from the moment vol+ is let go. Without cable power, with only one of the keys, or with a key let go before 3 s, nothing happens. Two ladder keys can't be told apart on this player, so the combination uses Power plus one ladder key.
-
-If the player starts Gnarlyr again instead of staying black, the restart didn't reach maskrom; the keys then do nothing until Power is let go. In a `device` build, connect it as a drive once: `/.gnarlyr/debug/report0.txt` then says `start.last_step=loader`, which tells the developer the restart was requested but the boot ROM didn't stay in the loader. Use the paperclip route (step 2 below). If nothing happens at all, Settings → About → Keys opens the key test in a `device` build: vol+ alone should read between 70 and 183. Power leaves it.
-
-The emulator checks the timing, the restart request, the dark backlight at the restart, and that Power's hold and the next-track shortcut stay out of the way on Home, Now Playing, the USB mode chooser and during a USB session. On the player, an earlier build that checked the keys only at start-up failed once, and build `e1ee558` switched off at the 2 s Power hold before the 3 s check from app screens ([`known-issues.md`](known-issues.md)); the current check has not been tried on a player yet. FiiO's own firmware for this player writes the same loader request before it restarts. It needs a build that gets as far as its key scanning; otherwise use the paperclip.
-
-## 1. Build the patched `rkdeveloptool` (once)
-
-The upstream tool needs four changes for this device: a 5000 ms command timeout, 32 sectors per transfer, maskrom detection for USB ID `2207:262d`, and the chip version read from that device's `bcdDevice`. `../../tools/recovery/patch_rkdeveloptool.py` makes them on upstream revision `304f073752fd25c854e1bcf05d8e7f925b1f4e14`. It prints `ok: Echo changes applied`, and refuses a source it doesn't recognise or one that is already patched.
-
-### macOS with CMake
-
-Install the Xcode Command Line Tools (`xcode-select --install`) if needed, and make sure Git and Python 3 are on your PATH. With Homebrew, install the build dependencies with `brew install cmake libusb pkgconf`.
-
-Run these commands from the root of your Gnarlyr checkout:
+**macOS with CMake** — requires Xcode Command Line Tools (`xcode-select --install`), Git, Python 3, and Homebrew `brew install cmake libusb pkgconf`. From the repository root:
 
 ```sh
 recovery_build="$PWD/.local/build/recovery-tool"
@@ -60,11 +46,9 @@ cmake --build "$recovery_build" --parallel 4
 export PATH="$recovery_build:$PATH"
 ```
 
-CMake checks the pinned revision and the patch before building `rkdeveloptool-echo` version 1.32 in `.local/build/recovery-tool`. The last command adds it to PATH for the current terminal. In Gnarlyr Companion, select the executable from that build folder. To rebuild later, rerun the CMake commands using the existing patched checkout.
+This produces `rkdeveloptool-echo` (v1.32) in `.local/build/recovery-tool` (also selectable in Gnarlyr Companion).
 
-### Linux
-
-Install Git, Python 3, autotools, and `libusb-1.0` headers (Debian/Ubuntu: `sudo apt install git python3 build-essential autoconf automake libtool pkg-config libusb-1.0-0-dev`; Fedora: `sudo dnf install git python3 gcc-c++ autoconf automake libtool pkgconf-pkg-config libusb1-devel`). From the root of your Gnarlyr checkout:
+**Linux** — install Git, Python 3, autotools, and `libusb-1.0` headers (Debian/Ubuntu: `sudo apt install git python3 build-essential autoconf automake libtool pkg-config libusb-1.0-0-dev`; Fedora: `sudo dnf install git python3 gcc-c++ autoconf automake libtool pkgconf-pkg-config libusb1-devel`). From the repository root:
 
 ```sh
 git clone https://github.com/rockchip-linux/rkdeveloptool.git .local/references/rkdeveloptool
@@ -74,75 +58,44 @@ cd .local/references/rkdeveloptool && autoreconf -fi && ./configure && make -j"$
 export PATH="$PWD:$PATH"
 ```
 
-This builds `rkdeveloptool`. Either prefix recovery commands with `sudo` or add a one-time udev rule for maskrom device `2207:262d`:
+Use `rkdeveloptool` in commands below. Run with `sudo` or add a udev rule for `2207:262d`:
 
 ```sh
 echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="262d", MODE="0666"' | sudo tee /etc/udev/rules.d/99-snowsky-echo-maskrom.rules
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-### Other computers
+**Windows (MSYS2) and macOS autotools** — untested by this project (adapted from Podium's recovery guide); both produce `rkdeveloptool`:
 
-These steps are from Podium's recovery document. This project has not tried them. They build the same patched source under its upstream name, `rkdeveloptool`; use that name in the commands below.
+- **Windows (MSYS2 CLANG64):** Install `mingw-w64-clang-x86_64-{clang,compiler-rt,autotools,libusb}` and `git`, clone and patch the pinned revision above, then run `autoreconf -fi && mkdir -p build-clang64 && cd build-clang64 && ../configure --prefix=/clang64` and `make AM_CPPFLAGS='-Wall -Wextra -Wreturn-type -fno-strict-aliasing -D_FILE_OFFSET_BITS=64 -D_LARGE_FILE $(LIBUSB1_CFLAGS)'`. Keep `C:\msys64\clang64\bin` on `PATH`.
+- **macOS autotools:** `brew install libusb automake autoconf pkgconf`, clone and patch the pinned revision, then run `./autogen.sh && ./configure && make CXXFLAGS="-g -O2 -Wno-vla-cxx-extension"`.
 
-Windows: install [MSYS2](https://www.msys2.org) with the CLANG64 packages `mingw-w64-clang-x86_64-{clang,compiler-rt,autotools,libusb}` and `git`. Then, in an MSYS2 CLANG64 shell, from the `firmware` folder:
+#### 2. Enter MaskROM
 
-```sh
-mkdir -p external && cd external
-git clone https://github.com/rockchip-linux/rkdeveloptool.git
-cd rkdeveloptool
-git checkout 304f073752fd25c854e1bcf05d8e7f925b1f4e14
-python ../../../tools/recovery/patch_rkdeveloptool.py .
-autoreconf -fi
-mkdir -p build-clang64 && cd build-clang64
-../configure --prefix=/clang64
-make AM_CPPFLAGS='-Wall -Wextra -Wreturn-type -fno-strict-aliasing -D_FILE_OFFSET_BITS=64 -D_LARGE_FILE $(LIBUSB1_CFLAGS)'
-./rkdeveloptool -v
-```
+1. Unplug USB and press the **RST** hole with a paperclip (do not press Power).
+2. Hold **every button except Power** (`▶‖`, `≡`, `↩`, and the volume rocker).
+3. While holding all buttons, plug the USB cable directly into the computer. Release after 2–3 seconds.
+4. The screen stays completely black.
 
-The `make` line drops upstream's `-Werror`. The tool needs `C:\msys64\clang64\bin` on the PATH when it runs.
+**Windows only (bind MaskROM to WinUSB once):** With the ECHO in MaskROM (`USB\VID_2207&PID_262D`), run [Zadig](https://github.com/pbatard/libwdi/releases), enable **Options → List All Devices**, verify the exact USB ID `2207` `262D`, set target to **WinUSB**, and click **Install Driver**. Normal USB storage drives are unaffected.
 
-macOS with autotools instead of CMake:
+#### 3. Check connection and back up
 
-```sh
-brew install libusb automake autoconf pkgconf
-mkdir -p external && cd external
-git clone https://github.com/rockchip-linux/rkdeveloptool.git
-cd rkdeveloptool
-git checkout 304f073752fd25c854e1bcf05d8e7f925b1f4e14
-python3 ../../../tools/recovery/patch_rkdeveloptool.py .
-./autogen.sh && ./configure && make CXXFLAGS="-g -O2 -Wno-vla-cxx-extension"
-./rkdeveloptool -v
-```
-
-## 2. Enter maskrom
-
-1. Unplug USB. Press the **RST** hole with the paperclip so the player is fully off. Don't use the Power button.
-2. Hold **every button except Power**: ▶‖, ≡, ↩ and the volume rocker.
-3. Still holding, plug the USB cable in. Let go after 2–3 seconds.
-4. The screen stays completely black. That's expected.
-
-### Windows only: bind maskrom to WinUSB (once per computer)
-
-From Podium's recovery document; not tried by this project.
-
-1. With the player in maskrom, Windows lists `USB\VID_2207&PID_262D` with no driver.
-2. Run [Zadig](https://github.com/pbatard/libwdi/releases) (signed by Akeo Consulting) and allow the admin prompt.
-3. Options → List All Devices. Pick the entry whose USB ID reads `2207` `262D` (it shows as "Unknown Device #1"). Check both numbers: replacing another device's driver breaks that device.
-4. Set the target to WinUSB and click Install Driver.
-
-Only maskrom mode uses this ID, so the player's normal USB drives are unaffected.
-
-## 3. Check the connection
+Wait 2 seconds after `ld` lists the device before running `td`. Proceed **only** if `ld` reports `Maskrom` and `td` prints `Test Device OK.`
 
 ```sh
 rkdeveloptool-echo ld
 rkdeveloptool-echo td
 ```
 
-Wait two seconds after `ld` lists the device before running `td`. Continue only if `ld` shows `Maskrom` and `td` says `Test Device OK.`
+Check both slot headers (`RKnanoFW` at offset `0x1F8` in both files; stop if missing):
 
-If the player still holds firmware you may want back, read the first 80 MiB (both firmware slots) twice, compare, and keep the file:
+```sh
+rkdeveloptool-echo rl 0 1 head1.bin
+rkdeveloptool-echo rl 81920 1 head2.bin
+```
+
+Back up both firmware slots (first 80 MiB = `163840` sectors) twice and verify identical reads before writing anything:
 
 ```sh
 rkdeveloptool-echo rl 0 163840 backup-a.bin
@@ -150,106 +103,137 @@ rkdeveloptool-echo rl 0 163840 backup-b.bin
 cmp backup-a.bin backup-b.bin
 ```
 
-## 4. Write FiiO's firmware
+#### 4. Write firmware with read-back verification
 
-FiiO's image goes into both firmware slots, Slot 2 first (sector `81920`, 40 MiB into storage) and then Slot 1 (sector `0`), whole and unchanged. Every write is read back and compared byte-for-byte before the next step.
+Write **Slot 2 (`81920`) first**, then **Slot 1 (`0`)**, comparing every written byte against the source before moving on. If internal storage was still accessible beforehand, remove any `ECHOVnnn.IMG`, `ECHOECHO.IMG`, or `GNARLYR.IMG` from its root so FiiO doesn't re-flash an old image on first boot.
 
-Command and argument summary:
+Because FiiO images end with a 4-byte CRC past a 1 MiB boundary, read-back captures 508 trailing bytes in the final sector; compare only the exact `$BYTES` length. (For flashing a 5 MiB Gnarlyr `slot.bin` from [device-install.md](device-install.md#recovery-install-through-maskrom), set `IMG=slot.bin`, `BYTES=5242880`, and `SECTORS=10240`.)
 
-- `wl <start> <file>` writes `<file>` to the ECHO starting at 512-byte sector `<start>` (`81920` = Slot 2, `0` = Slot 1).
-- `rl <start> <sectors> <file>` reads `<sectors>` × 512 bytes back into `<file>`.
-- Because each FiiO image ends with a 4-byte CRC trailer past a whole MiB boundary, the last 512-byte sector holds 4 image bytes and 508 trailing bytes. Compare only the exact image byte length (`head -c <bytes> … | cmp - <image>` on macOS/Linux, or PowerShell's `ComputeHash(…, 0, <bytes>)`).
-- `rd` restarts the ECHO out of maskrom into the firmware you wrote.
+**macOS / Linux** — set variables for your verified image (`TOOL=rkdeveloptool` on Linux):
 
-1. Check the image's exact byte size and SHA-256 before writing:
-   - **V3.0.0 (`ECHOV300.IMG`):** `38,797,316` bytes (`75,777` sectors), SHA-256 `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0`.
-   - **V2.0.0 (`ECHOV200.IMG`):** `39,845,892` bytes (`77,825` sectors), SHA-256 `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57`.
+```sh
+TOOL=rkdeveloptool-echo
 
-2. Write Slot 2, read it back, and compare the image's exact bytes. Go on only if `cmp` prints nothing (or PowerShell prints `True`):
+# FiiO V3.0.0 (current):
+IMG=ECHOV300.IMG; BYTES=38797316; SECTORS=75777; EXPECT_SHA=823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0
+# Or FiiO V2.0.0:
+# IMG=ECHOV200.IMG; BYTES=39845892; SECTORS=77825; EXPECT_SHA=c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57
 
-   **macOS / Linux — V3.0.0 (`ECHOV300.IMG`)** (use `rkdeveloptool` instead of `rkdeveloptool-echo` on Linux):
+# Verify exact size and SHA-256 before writing
+test "$(wc -c < "$IMG")" -eq "$BYTES"
+shasum -a 256 "$IMG" | grep -q "^$EXPECT_SHA  "
 
-   ```sh
-   rkdeveloptool-echo wl 81920 ECHOV300.IMG
-   rkdeveloptool-echo rl 81920 75777 readback2.bin
-   head -c 38797316 readback2.bin | cmp - ECHOV300.IMG
-   ```
+# 1. Write and verify Slot 2 (sector 81920) — stop if cmp prints anything
+"$TOOL" wl 81920 "$IMG"
+"$TOOL" rl 81920 "$SECTORS" readback2.bin
+head -c "$BYTES" readback2.bin | cmp - "$IMG"
 
-   **macOS / Linux — V2.0.0 (`ECHOV200.IMG`):**
+# 2. Write and verify Slot 1 (sector 0) — stop if cmp prints anything
+"$TOOL" wl 0 "$IMG"
+"$TOOL" rl 0 "$SECTORS" readback1.bin
+head -c "$BYTES" readback1.bin | cmp - "$IMG"
 
-   ```sh
-   rkdeveloptool-echo wl 81920 ECHOV200.IMG
-   rkdeveloptool-echo rl 81920 77825 readback2.bin
-   head -c 39845892 readback2.bin | cmp - ECHOV200.IMG
-   ```
+# 3. Restart into written firmware
+"$TOOL" rd
+```
 
-   **Windows PowerShell — V3.0.0 (`ECHOV300.IMG`)** (for V2.0.0 replace `ECHOV300.IMG`, `75777`, and `38797316` with `ECHOV200.IMG`, `77825`, and `39845892`):
+**Windows PowerShell:**
 
-   ```powershell
-   rkdeveloptool.exe wl 81920 ECHOV300.IMG
-   rkdeveloptool.exe rl 81920 75777 readback2.bin
-   $rb2 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("readback2.bin"), 0, 38797316)) -replace '-','')
-   $rb2 -eq (Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash
-   ```
+```powershell
+# FiiO V3.0.0 (for V2.0.0 use ECHOV200.IMG, 39845892, 77825, and V2.0.0 SHA-256)
+$img = "ECHOV300.IMG"; $bytes = 38797316; $sectors = 75777
+$expect = (Get-FileHash -Algorithm SHA256 $img).Hash
 
-3. Write Slot 1 the same way:
+foreach ($slot in @(81920, 0)) {
+  rkdeveloptool.exe wl $slot $img
+  rkdeveloptool.exe rl $slot $sectors "readback-$slot.bin"
+  $rb = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("readback-$slot.bin"), 0, $bytes)) -replace '-','')
+  if ($rb -ne $expect) { throw "Read-back mismatch on slot $slot — rewrite before continuing" }
+}
+rkdeveloptool.exe rd
+```
 
-   **macOS / Linux — V3.0.0 (`ECHOV300.IMG`):**
+`rd` prints `Reset Device OK.` and boots the restored firmware. If the screen stays black, unplug USB, press **RST**, wait 10 seconds, and press **Power**. Confirm the version in **Settings → About**. Do not unplug or let the computer sleep while `wl` is writing.
 
-   ```sh
-   rkdeveloptool-echo wl 0 ECHOV300.IMG
-   rkdeveloptool-echo rl 0 75777 readback1.bin
-   head -c 38797316 readback1.bin | cmp - ECHOV300.IMG
-   ```
+### Stock firmware
 
-   **macOS / Linux — V2.0.0 (`ECHOV200.IMG`):**
+Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 before writing:
 
-   ```sh
-   rkdeveloptool-echo wl 0 ECHOV200.IMG
-   rkdeveloptool-echo rl 0 77825 readback1.bin
-   head -c 39845892 readback1.bin | cmp - ECHOV200.IMG
-   ```
+| Version | File | Exact bytes | Sectors | SHA-256 |
+|---|---|---|---|---|
+| **V3.0.0** (current) | [`ECHOV300.IMG`](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip) | `38797316` | `75777` | `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0` |
+| **V2.0.0** | [`ECHOV200.IMG`](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) | `39845892` | `77825` | `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57` |
 
-   **Windows PowerShell — V3.0.0 (`ECHOV300.IMG`):**
+### Notes
 
-   ```powershell
-   rkdeveloptool.exe wl 0 ECHOV300.IMG
-   rkdeveloptool.exe rl 0 75777 readback1.bin
-   $rb1 = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes("readback1.bin"), 0, 38797316)) -replace '-','')
-   $rb1 -eq (Get-FileHash -Algorithm SHA256 ECHOV300.IMG).Hash
-   ```
-
-4. Restart the player:
-
-   ```sh
-   rkdeveloptool-echo rd
-   ```
-
-   `rd` prints `Reset Device OK.`
-
-5. The player starts FiiO's firmware. If it stays black, unplug USB, press RST, then press Power. Settings → About should show the version you wrote.
-
-`wl` writes the image in small transfers and prints progress up to 100%. Don't unplug, and don't let the computer sleep, until it finishes.
-
-Podium's recovery document writes the image once, with `wl 0 ECHOV200.IMG` and no read-back, and reports that this brought FiiO's V2.0.0 back on its author's Echo. This project has not tried the single write.
-
-Before you write, make sure no `ECHOVnnn.IMG`, `ECHOECHO.IMG` or `GNARLYR.IMG` file is left at the top level of internal storage if you can still see the drive. FiiO's firmware installs a file with one of its own names at its first start, and that would put the old image straight back.
-
-## Rules
-
-- Never run `db`: Podium's document says it fails on this boot ROM and can wedge USB. Never write anything except a whole FiiO image or the slot file of [`device-install.md`](device-install.md): no `ul`, `ef`, `wlx`, unpacked parts or RKAF tools.
-- Never write outside the two firmware slots. The only write addresses in these documents are sector 81920 and sector 0.
-- If a command fails or hangs (more than about a minute with no progress), the session is wedged. Press Ctrl+C, unplug, press RST, enter maskrom again and start over from `ld`.
-- If `wl` fails twice the same way, try another USB port, cable or computer.
-- A failed `wl` can leave the player unable to start until a later `wl` succeeds.
-
-## If it goes wrong
+- **Never run `db`:** It fails on this boot ROM and can wedge USB. Never run `ul`, `ef`, `wlx`, unpacked parts, or RKAF tools.
+- **Only write firmware slots:** The only valid write sectors for full-size ECHO are `81920` (Slot 2) and `0` (Slot 1).
+- **Hung command (> 1 min with no progress):** Press `Ctrl+C`, unplug, press **RST**, re-enter MaskROM, and start again from `ld`.
+- **Repeated `wl` failure:** Try another USB port, cable, or computer. A partial write leaves the player unbootable until a clean write completes.
 
 | Symptom | Try |
 |---|---|
-| Nothing with `2207:262d` appears | Repeat step 2. Use a data cable and a port directly on the computer. |
-| `ld` says `Loader`, not `Maskrom` | The patch didn't apply. Rebuild the tool. |
-| `ld` lists nothing on Windows | Bind the device to WinUSB with Zadig (step 2). |
-| `td` hangs or times out | Unplug, press RST, and start again. On Linux, disable USB autosuspend first. |
-| A read-back differs | Write that slot again and compare again. Don't run `rd` until both slots compare equal. |
-| The player won't start after `rd` | Press RST, wait 10 s, then press Power. |
+| `2207:262d` does not appear | Repeat step 2 using a data cable plugged directly into the computer |
+| `ld` shows `Loader` instead of `Maskrom` | Patch did not apply; rebuild `rkdeveloptool` |
+| `ld` lists nothing on Windows | Bind `2207:262D` to WinUSB with Zadig (step 2) |
+| `td` hangs or times out | Unplug, press **RST**, retry; on Linux disable USB autosuspend |
+| Read-back mismatch | Rewrite that slot and re-verify; never run `rd` until both slots match |
+| Won't start after `rd` | Unplug, press **RST**, wait 10 seconds, then press **Power** |
+
+## Snowsky ECHO MINI (512 MB)
+
+### Recovery method
+
+- **When Gnarlyr still starts and mounts USB:** Remove `GNRM512.IMG` and any other update images. Copy just one verified FiiO image from the table below to the root of internal storage and safely eject both drives ([device-install.md](device-install.md#snowsky-echo-mini-512-mb)).
+- **When the player does not boot or mount USB:** A [community 512 MB Windows recovery package](https://github.com/sanskaryadav8/ECHO-Mini-512MB-Unbrick-Tool/tree/e9e9857a999eeb1e685a8c24a88a9f088cf376d9) wraps an `RKFW` image (SHA-256 `71acaa37b2d917c37bfc196fc8be6d6ac477a86d95ecbe308f71ea059f57fae4`) whose embedded 32 MiB body reproduces `MINIV400.IMG` and whose boot block matches the [FiiO support mirror](https://github.com/BlackVllad/ECHO-Firmware-Tool).
+
+### Stock firmware
+
+| Version | File | Exact bytes | Rockchip CRC | Repeated header | SHA-256 |
+|---|---|---|---|---|---|
+| **5.0.0** | [`MINIV500.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0x4a95c2c1` | `0x01FD0000` | `73d999d12df337768bc31c2124e5e102523d637b1feaa3c9b3dd36165ae951f1` |
+| **4.0.0** | [`MINIV400.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0xfe496f80` | `0x01FCC000` | `d9eb87ada56a9f0f1e3ce02f4656c8832b7618a28e15ecc2a7d2394ba568199d` |
+
+### Notes
+
+- FiiO's 5.0.0 archive also contains `HIFIEC50.IMG` for the 8 GB model. Both files have the same size. Never rename or use the 8 GB file on the 512 MB model.
+- Low-level recovery package contents are verified offline only; Gnarlyr has not yet verified the community Windows tool on physical hardware.
+- Do **not** run full-size ECHO `rkdeveloptool-echo` sector writes (`81920`) on an ECHO MINI (512 MB), which uses SD NAND with half-area Slot 2 placement. See [echo-mini-512.md](echo-mini-512.md#install-updates--rollback).
+
+## Snowsky ECHO MINI (8 GB)
+
+### Recovery method
+
+- **File-copy rollback:** Not implemented in Gnarlyr for ECHO MINI (8 GB).
+- **Low-level recovery:** Follow [EchoPod's Rockusb recovery guide](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units (may wipe internal storage).
+
+### Stock firmware
+
+FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. Gnarlyr does not bundle or validate 8 GB stock rollback images yet.
+
+### Notes
+
+- Physical recovery on 8 GB units has not been verified by Gnarlyr.
+- ECHO MINI (8 GB) units exist in both 68 MiB and 60 MiB firmware-area layouts with half-area Slot 2 placement; never apply full-size ECHO sector offsets (`81920`). See [echo-mini-8gb.md](echo-mini-8gb.md).
+
+## Fosi Audio DAP Neo
+
+### Recovery method
+
+- **When Gnarlyr still starts and mounts USB:** Remove `GNRNEO.IMG`, copy verified official `DP3_V162.IMG` to internal storage root, and safely eject both drives ([device-install.md](device-install.md#fosi-audio-dap-neo)).
+- **When the player does not boot or mount USB:** **Gnarlyr low-level MaskROM recovery awaits physical verification.** [NeoDial reports](https://github.com/BasilSkyWalk/NeoDial/blob/main/docs/going-back-to-stock.md) Rockusb entry via **Vol+ + Vol− + OK** with 13 MiB (`26,624`-sector) slots at sectors `0` and `30720`.
+
+### Stock firmware
+
+Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.com/products/dapneo)) distributes `13,631,492`-byte `RKnanoFW` images (`13 MiB + 4-byte CRC`):
+
+| Version | File | Exact bytes | Rockchip CRC | Repeated header | SHA-256 |
+|---|---|---|---|---|---|
+| **1.6.2** | `DP3_V162.IMG` | `13631492` | `0xc80b51c6` | `0x00cb8000` | `ff201296d01f485dc7379c2505b95c78451955d49a06e9e5418ce072fe877aa0` |
+| **1.5.5** | `DP3_V155.IMG` | `13631492` | — | — | `4713a2eb4b523d49ad003ac2df159c1c596339aef1a9a060e6ea6bbbf18e1332` |
+| **1.3.7** | `DP3_V137.IMG` | `13631492` | — | — | `fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef` |
+
+### Notes
+
+- Physical MaskROM flashing and read-back on DAP Neo have not yet been verified by Gnarlyr.
+- Never write full-size ECHO sector offsets (`81920`) onto a DAP Neo (stock slots sit at `0` and `30720`). See [fosi-dap-neo.md](fosi-dap-neo.md#install-updates--rollback).

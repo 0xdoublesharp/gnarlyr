@@ -5,8 +5,6 @@
 #include "sd.h"
 #include "usb_session.h"
 
-static FatVolume check_volume;
-
 bool card_usb_busy(void)
 {
     UsbShared *usb = usb_session_shared();
@@ -22,7 +20,7 @@ HalCardInfo hal_card_info(void)
     return (HalCardInfo){.present = present,
                          .sectors = ready ? sd_sector_count() : 0,
                          .generation = sd_generation(),
-                         .needs_format = ready && !fat_mount(&check_volume, device),
+                         .needs_format = ready && !fat_mountable(device),
                          .usb_busy = card_usb_busy(),
                          .mounted = hal_file_volume() == HAL_VOLUME_CARD,
                          .ejected = sd_ejected()};

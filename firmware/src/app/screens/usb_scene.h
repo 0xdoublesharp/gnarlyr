@@ -11,6 +11,9 @@
 #include "usb_meter.h"
 
 enum {
+    USB_STORAGE_STATS_KEY = BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_VOL : FOOTER_KEY_MENU,
+    USB_STORAGE_BACK_KEY = BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_VOL_DOWN : FOOTER_KEY_BACK,
+    USB_STORAGE_LEAVE_KEY = BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_HOLD_VOL_DOWN : FOOTER_KEY_HOLD_BACK,
     USB_SCENE_DRIVES = 2,
     USB_SCENE_CHANNELS = 2,
     USB_SCENE_LEVEL_FULL = 255,
@@ -134,6 +137,7 @@ typedef struct UsbScreenLayout {
     Rect lines;
     Rect meter;
     Rect detail;
+    int stats_bottom;
 } UsbScreenLayout;
 
 typedef struct UsbMeterDelta {

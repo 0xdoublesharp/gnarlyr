@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     PROJECT,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     struct,
 )
@@ -50,7 +50,7 @@ def aiff_file(rate):
 
 class PlayedOutput:
     def __init__(self):
-        from echo_emulator.audio import RING_BYTES
+        from player_emulator.audio import RING_BYTES
         self.slots = RING_BYTES // 8
         self.audio = None
         self.last = 0
@@ -67,7 +67,7 @@ class PlayedOutput:
         self.openings.append([])
 
     def attach(self, rig):
-        from echo_emulator.audio import PRODUCED_OFFSET
+        from player_emulator.audio import PRODUCED_OFFSET
         from unicorn import UC_HOOK_MEM_WRITE
         self.audio = rig.audio
         machine, ring, engine = rig.machine, rig.audio.ring, rig.audio.engine
@@ -104,17 +104,17 @@ class PlayedOutput:
         self.last = now
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def assert_opening(self, played, expected):
         self.assertEqual(OPENING_FRAMES, len(played))
         got = [(left >> 8, right >> 8) for left, right in played]
         self.assertEqual(list(expected[:OPENING_FRAMES]), got)
 
     def test_each_format_starts_with_its_own_first_samples_and_ends_in_silence(self):
-        from echo_emulator.core1_bridge import (CORE1_M4A, CORE1_MP3, CORE1_VORBIS,
+        from player_emulator.core1_bridge import (CORE1_M4A, CORE1_MP3, CORE1_VORBIS,
                                                 Core1Bridge)
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         fixtures = PROJECT / "tests/fixtures"
         volume = Fat32Volume()
         volume.add_file("01 AIFF 44k.aiff", aiff_file(44100))
@@ -164,4 +164,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

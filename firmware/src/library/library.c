@@ -71,6 +71,7 @@ bool library_read_track(const Library *library, uint32_t index, LibraryTrack *tr
         .duration_ms = bytes_le32(record + 16),
         .disc = record[20],
         .number = record[21],
+        .title_initial = record[22],
         .start_ms = bytes_le32(record + 24),
         .end_ms = bytes_le32(record + 28),
     };
@@ -99,7 +100,8 @@ bool library_read_group(const Library *library, LibrarySection section, uint32_t
                         LibraryGroup *group)
 {
     uint8_t record[GROUP_SIZE];
-    if (section == LIBRARY_PLAYLISTS && has_extra(library) && index == library->extra->playlist) {
+    if (section == LIBRARY_PLAYLISTS && library->extra != NULL &&
+        index == library->extra->playlist && index < library_count(library, section)) {
         *group = (LibraryGroup){
             .name = EXTRA_NAME, .first_link = EXTRA_LINKS, .link_count = library->extra->count};
         return true;

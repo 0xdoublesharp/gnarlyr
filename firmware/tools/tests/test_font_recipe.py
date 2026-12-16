@@ -222,13 +222,23 @@ class RecipeFileTest(unittest.TestCase):
         self.assertFalse(any(unicodedata.category(chr(codepoint)) in ("Cc", "Cs") for codepoint in coverage))
         self.assertLessEqual(set(range(0xAC00, 0xD7A4)), coverage)
         self.assertLessEqual(set(range(0x0E01, 0x0E3B)) | set(range(0x0E3F, 0x0E5C)), coverage)
+        self.assertLessEqual(set(range(0x10D0, 0x10FB)) | set(range(0x1C90, 0x1CBB)), coverage)
+        self.assertLessEqual(set(range(0x0531, 0x0557)) | set(range(0x0561, 0x0588)), coverage)
+        self.assertLessEqual(set(range(0x1200, 0x1249)), coverage)
+        self.assertLessEqual({0x0E81, 0x0E99, 0x0E9B, 0x0EB1, 0x0EB3, 0x0EB4, 0x0EB5, 0x0EC8, 0x0ECD}, coverage)
+        self.assertLessEqual(set(range(0x05D0, 0x05EB)), coverage)
+        self.assertLessEqual(set(range(0x0621, 0x063B)) | set(range(0x0640, 0x064B)), coverage)
+        self.assertLessEqual(set(range(0xFEF5, 0xFEFD)) | {0x200C, 0x200D}, coverage)
+        shaped = set().union(*font_recipe.ARABIC_SHAPED_FORMS.values())
+        self.assertLessEqual(shaped | set(font_recipe.ARABIC_SHAPED_FORMS), coverage)
         for name in ("sc-characters.txt", "jp-characters.txt"):
             wanted = {int(line[2:], 16) for line in (NOTO / name).read_text(encoding="utf-8").split()}
             self.assertLessEqual(wanted, coverage, name)
 
     def test_extra_script_sources_pin_distinct_regular_and_bold_fonts(self):
         extras = self.recipe.get("extras", [])
-        self.assertTrue(any(entry["name"] == "thai" for entry in extras))
+        self.assertEqual({"thai", "georgian", "armenian", "ethiopic", "lao", "hebrew", "arabic"},
+                         {entry["name"] for entry in extras})
         for entry in extras:
             regular, bold = (entry[weight] for weight in font_recipe.WEIGHTS)
             self.assertNotEqual(regular["sha256"], bold["sha256"])
@@ -277,6 +287,16 @@ class RecipeFileTest(unittest.TestCase):
                        lambda recipe: recipe.update(extras=[{
                            "name": "x", "release": "1", "commit": "abc", "license": "OFL-1.1",
                            "ranges": [], "regular": subset_source("sc", "regular"),
+                           "bold": subset_source("sc", "bold")}]),
+                       lambda recipe: recipe.update(extras=[{
+                           "name": "x", "release": "1", "commit": "abc", "license": "OFL-1.1",
+                           "max_size": 0, "ranges": [[0x0627, 0x0627]],
+                           "regular": subset_source("sc", "regular"),
+                           "bold": subset_source("sc", "bold")}]),
+                       lambda recipe: recipe.update(extras=[{
+                           "name": "x", "release": "1", "commit": "abc", "license": "OFL-1.1",
+                           "max_size": True, "ranges": [[0x0627, 0x0627]],
+                           "regular": subset_source("sc", "regular"),
                            "bold": subset_source("sc", "bold")}])):
             recipe = test_recipe()
             change(recipe)
@@ -398,6 +418,29 @@ class PlanTest(unittest.TestCase):
         packs = {"zh": [covered_text(5)], "th": ["ภาษาไทย"], "fr": ["Retour"]}
         self.assertEqual(["fr", "zh"], font_recipe.plan(test_setup(), packs, [], "zh").languages)
 
+    def test_arabic_text_expands_to_shaped_presentation_forms_and_lam_alef(self):
+        setup = font_recipe.default_setup()
+        result = font_recipe.plan(setup, {"ar": ["سلام"], "fa": ["پژوهش"]}, [], "ar")
+        self.assertEqual([], result.unrenderable)
+        self.assertEqual(["ar", "fa"], result.languages)
+        chars = set(result.characters)
+        self.assertLessEqual({0x0633, 0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4}, chars)
+        self.assertLessEqual({0x0644, 0xFEDD, 0xFEE0, 0xFEF5, 0xFEFB, 0xFEFC}, chars)
+        self.assertLessEqual({0x067E, 0xFB56, 0xFB57, 0xFB58, 0xFB59, 0x0698, 0xFB8A, 0xFB8B}, chars)
+
+    def test_uncovered_arabic_reports_only_logical_characters_as_unrenderable(self):
+        result = font_recipe.plan(test_setup(), {"ar": ["سلام"]}, [], "ar")
+        self.assertEqual([0x0627, 0x0633, 0x0644, 0x0645], result.unrenderable)
+        self.assertEqual([], result.languages)
+
+    def test_missing_shaped_form_excludes_arabic_language_from_covered_languages(self):
+        setup = font_recipe.default_setup()
+        coverage = set(font_recipe.range_set(setup.recipe["coverage"])) - {0xFEFC}
+        setup.recipe["coverage"] = font_recipe.ranges_of(coverage)
+        result = font_recipe.plan(setup, {"ar": ["سلام"]}, [], "ar")
+        self.assertEqual([0xFEFC], result.unrenderable)
+        self.assertEqual([], result.languages)
+
 
 class BuildTest(unittest.TestCase):
     def build(self, texts, packs=None, language="zh"):
@@ -503,6 +546,22 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(glyph_pack.EXTRA_FACES, len(faces))
         for face in faces:
             self.assertEqual([codepoint], sorted(face))
+
+    def test_extra_script_max_size_caps_rendered_face_size(self):
+        recipe = test_recipe()
+        codepoint = ord("中")
+        recipe["extras"] = [{
+            "name": "capped", "release": "1", "commit": "abc", "license": "OFL-1.1",
+            "max_size": 18, "ranges": [[codepoint, codepoint]],
+            "regular": subset_source("jp", "regular"),
+            "bold": subset_source("jp", "bold"),
+        }]
+        setup = font_recipe.Setup(font_recipe.check_recipe(recipe), test_setup().drawable)
+        data, result = font_recipe.build(setup, {}, [chr(codepoint)], "zh", options())
+        self.assertEqual([codepoint], result.characters)
+        faces, _ = glyph_pack.read_extra_font(data)
+        self.assertEqual(faces[3][codepoint], faces[5][codepoint])
+        self.assertEqual(faces[4][codepoint], faces[6][codepoint])
 
     def test_nothing_is_built_when_the_built_in_fonts_draw_everything(self):
         data, result = self.build(["Plain Latin text, Привет"])

@@ -334,12 +334,63 @@ static void seeking_handles_unknown_length_and_nonmonotonic_tables(void)
     CHECK_EQUAL(1100u, mp3_seek_offset(&stream, 10000));
 }
 
+static void multiple_leading_id3v2_tags_are_skipped_before_probing(void)
+{
+    load("cbr_192_48k_stereo_bare");
+    uint32_t tag1_body = 32;
+    uint32_t tag2_body = 70000;
+    uint32_t prefix = 10 + tag1_body + 10 + tag2_body;
+    uint8_t *wrapped = calloc(prefix + fixture.size, 1);
+    CHECK(wrapped != NULL);
+    memcpy(wrapped, "ID3", 3);
+    wrapped[3] = 3;
+    wrapped[9] = (uint8_t)tag1_body;
+    uint8_t *second = wrapped + 10 + tag1_body;
+    memcpy(second, "ID3", 3);
+    second[3] = 3;
+    second[6] = (uint8_t)((tag2_body >> 21) & 0x7Fu);
+    second[7] = (uint8_t)((tag2_body >> 14) & 0x7Fu);
+    second[8] = (uint8_t)((tag2_body >> 7) & 0x7Fu);
+    second[9] = (uint8_t)(tag2_body & 0x7Fu);
+    memcpy(wrapped + prefix, fixture.bytes, fixture.size);
+    free(fixture.bytes);
+    fixture = (Fixture){wrapped, prefix + fixture.size};
+    Mp3Stream stream;
+    CHECK(mp3_probe((FlacInput){read_fixture, NULL, fixture.size}, &stream));
+    CHECK_EQUAL(48000u, stream.sample_rate);
+    CHECK_EQUAL(prefix, stream.audio_start);
+    CHECK_EQUAL(43u * 1152u, stream.total_samples);
+}
+
+static void a_zero_frame_xing_header_falls_back_to_bitrate_estimation(void)
+{
+    Mp3Stream stream;
+    load("cbr_128_44k_stereo_tagged");
+    CHECK(memcmp(fixture.bytes + 100, "Info", 4) == 0);
+    memset(fixture.bytes + 108, 0, 4);
+    CHECK(mp3_probe((FlacInput){read_fixture, NULL, fixture.size}, &stream));
+    CHECK(stream.total_samples > 50u * 1152u);
+    CHECK(!stream.has_toc);
+    uint32_t middle = mp3_seek_offset(&stream, stream.total_samples / 2);
+    CHECK(middle > stream.audio_start);
+    CHECK(middle < stream.audio_end);
+
+    load("vbr_48k_mono");
+    CHECK(memcmp(fixture.bytes + 21, "Xing", 4) == 0);
+    memset(fixture.bytes + 29, 0, 4);
+    CHECK(mp3_probe((FlacInput){read_fixture, NULL, fixture.size}, &stream));
+    CHECK(stream.total_samples > 0);
+    CHECK(!stream.has_toc);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_tagged_file_skips_both_tags_and_the_info_frame),
         TEST_CASE(a_bare_constant_rate_file_is_timed_from_its_size),
         TEST_CASE(a_variable_rate_file_takes_its_length_from_the_xing_header),
+        TEST_CASE(multiple_leading_id3v2_tags_are_skipped_before_probing),
+        TEST_CASE(a_zero_frame_xing_header_falls_back_to_bitrate_estimation),
         TEST_CASE(mp3s_joined_end_to_end_are_timed_and_sought_as_one_file),
         TEST_CASE(a_short_tail_after_the_counted_bytes_keeps_the_header),
         TEST_CASE(files_too_long_to_count_in_samples_are_refused),

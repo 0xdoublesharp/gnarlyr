@@ -16,6 +16,7 @@
 #include "library/sort_key.h"
 #include "playing_work.h"
 #include "ui/cover_flow.h"
+#include "ui/footer_hints.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
 #include "ui/message_screen.h"
@@ -31,7 +32,7 @@ enum {
     RANDOM_POSITION = 0,
     RANDOM_SLOTS = 1,
     SHUFFLE_SIZE = PLAYING_SHUFFLE_SIZE,
-    SHUFFLE_STROKE = 4
+    SHUFFLE_STROKE = 3
 };
 
 static const Color BACKDROP = COLOR_RGB(0, 0, 0);
@@ -138,8 +139,8 @@ static uint16_t album_of(const CoverFlowScreen *flow, int position)
 
 static void plot(int x, int y)
 {
-    for (int row = y - SHUFFLE_STROKE / 2; row < y + SHUFFLE_STROKE / 2; row++) {
-        for (int column = x - SHUFFLE_STROKE / 2; column < x + SHUFFLE_STROKE / 2; column++) {
+    for (int row = y - SHUFFLE_STROKE / 2; row < y + (SHUFFLE_STROKE + 1) / 2; row++) {
+        for (int column = x - SHUFFLE_STROKE / 2; column < x + (SHUFFLE_STROKE + 1) / 2; column++) {
             if (row >= 0 && row < SHUFFLE_SIZE && column >= 0 && column < SHUFFLE_SIZE) {
                 playing_module_work.as.shuffle[row * SHUFFLE_SIZE + column] = SHUFFLE_MARK;
             }
@@ -163,9 +164,9 @@ static void draw_shuffle_mark(void)
         playing_module_work.as.shuffle[index] = SHUFFLE_BACKGROUND;
     }
     static const int16_t LINES[][4] = {
-        {9, 34, 16, 34},  {16, 34, 30, 14}, {30, 14, 39, 14}, {39, 14, 34, 9},
-        {39, 14, 34, 19}, {9, 14, 16, 14},  {16, 14, 22, 23}, {25, 27, 30, 34},
-        {30, 34, 39, 34}, {39, 34, 34, 29}, {39, 34, 34, 39},
+        {7, 25, 12, 25},  {12, 25, 22, 10}, {22, 10, 29, 10}, {29, 10, 25, 7},
+        {29, 10, 25, 14}, {7, 10, 12, 10},  {12, 10, 16, 17}, {19, 20, 22, 25},
+        {22, 25, 29, 25}, {29, 25, 25, 22}, {29, 25, 25, 29},
     };
     for (size_t index = 0; index < sizeof LINES / sizeof LINES[0]; index++) {
         stroke(LINES[index][0], LINES[index][1], LINES[index][2], LINES[index][3]);
@@ -564,15 +565,8 @@ static void draw_cover(const CoverFlowScreen *flow, Canvas *canvas, int position
 
 static void draw_line(const CoverFlowScreen *flow, Canvas *canvas, Label label, TextStyle style)
 {
-    int width = text_width(style.font, label.text);
-    if (width <= label.area.width) {
-        label_draw(canvas, style,
-                   (Label){label_centered_area(style.font, label.area, label.text), label.text});
-        return;
-    }
-    MarqueeTiming timing = flow->config.theme->marquee;
-    int offset = marquee_offset_in(timing, width, label.area, flow->now_ms - flow->text_changed_ms);
-    label_draw_scrolling(canvas, style, label, (Marquee){.offset = offset, .gap = timing.gap_px});
+    label_draw_marquee(canvas, style, label, &flow->config.theme->marquee,
+                       flow->now_ms - flow->text_changed_ms, 0, MARQUEE_DRAW_CENTERED);
 }
 
 static Color backdrop_ink(Color ink, Color fallback)
@@ -595,6 +589,44 @@ static void draw_text(const CoverFlowScreen *flow, Canvas *canvas)
     draw_line(flow, canvas, (Label){title_area, flow->title}, title);
     const char *detail = is_artist(flow) ? flow->year : flow->artist;
     draw_line(flow, canvas, (Label){artist_area, detail}, artist);
+}
+
+static void draw_position(const CoverFlowScreen *flow, Canvas *canvas)
+{
+    const Theme *theme = flow->config.theme;
+    int wide = theme->metrics.screen_width;
+    int top = theme->metrics.screen_height - 22;
+    Rect area = {0, top, wide, 20};
+    if (flow->text_position < flow->first || rect_is_empty(rect_intersection(canvas->clip, area))) {
+        return;
+    }
+    char text[24];
+    StringBuilder count = string_builder_make(text, sizeof text);
+    i18n_format_counts(&count, STR_COVER_FLOW_POSITION,
+                       (uint32_t)(flow->text_position - flow->first + 1),
+                       (uint32_t)(flow->count - flow->first));
+    TextStyle style = {theme->fonts.small, backdrop_ink(theme->colors.header_text, SHUFFLE_MARK),
+                       false};
+    canvas_fill_rect(canvas, (Rect){wide / 2 - 18, top, 36, 1}, theme->colors.accent_alt);
+    Rect center = label_centered_area(style.font, area, text);
+    label_draw(canvas, style, (Label){center, text});
+    int padding = theme->metrics.padding;
+    int left = center.x + center.width + padding;
+    int width = wide - padding - left;
+    const char *key = footer_hints_key_name(FOOTER_KEY_PLAY);
+    const char *verb = i18n_text(STR_HINT_OPEN);
+    int key_w = text_width(style.font, key);
+    int chip = key_w + 2 * FOOTER_CHIP_PADDING;
+    int verb_w = text_width(style.font, verb);
+    int hint_width = chip + FOOTER_CHIP_GAP + verb_w;
+    if (key[0] != '\0' && hint_width <= width) {
+        int x = wide - padding - hint_width;
+        int line = font_line_height(style.font);
+        Rect box = {x, top + (20 - line) / 2, chip, line};
+        canvas_outline_rect(canvas, box, style.color);
+        label_draw(canvas, style, (Label){{x + FOOTER_CHIP_PADDING, top, key_w, 20}, key});
+        label_draw(canvas, style, (Label){{x + chip + FOOTER_CHIP_GAP, top, verb_w, 20}, verb});
+    }
 }
 
 static void draw_section(const CoverFlowScreen *flow, Canvas *canvas)
@@ -651,6 +683,7 @@ static void draw(void *context, Canvas *canvas)
     }
     uint32_t text_started_us = hal_clock_microseconds();
     draw_text(flow, canvas);
+    draw_position(flow, canvas);
     draw_section(flow, canvas);
     draw_profile_add(DRAW_PART_TEXT, hal_clock_microseconds() - text_started_us);
 }

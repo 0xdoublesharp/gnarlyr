@@ -1,11 +1,11 @@
 #include "meter_now_playing.h"
 
+#include "app_render.h"
 #include "core/deadline.h"
 #include "core/hash.h"
 #include "core/seam.h"
 #include "gfx/strip_renderer.h"
 #include "hal/audio.h"
-#include "hal/bluetooth.h"
 #include "hal/display.h"
 #include "neon_art.h"
 #include "playing_work.h"
@@ -67,14 +67,6 @@ static void draw_motion(void *context, Canvas *canvas)
     sunset_art_draw(context, canvas);
 }
 
-static void send_motion(void *context, Rect area, const Color *pixels)
-{
-    (void)context;
-    hal_audio_service();
-    hal_bluetooth_service();
-    hal_display_write(area.x, area.y, area.width, area.height, pixels);
-}
-
 static void render_strips(SunsetArt *art, Rect visible)
 {
     if (rect_is_empty(visible)) {
@@ -85,7 +77,7 @@ static void render_strips(SunsetArt *art, Rect visible)
                               .strip_height = PLAYING_NEON_PIXELS / visible.width,
                               .drawer_paints_everything = true};
     strip_renderer_render(&renderer, (FrameDrawer){draw_motion, art},
-                          (FrameSink){send_motion, NULL});
+                          (FrameSink){app_render_send_pixels, NULL});
 }
 
 static void render(SunsetArt *art, Rect area)
@@ -290,11 +282,7 @@ static void update(const NowPlayingScreen *screen, const AudioVisualLevels *leve
 static bool rest(MeterState *state, FrameDiff *diff)
 {
     state->active = false;
-    bool changed = !rect_is_empty(diff->masked);
-    if (changed) {
-        frame_diff_mask(diff, (Rect){0});
-    }
-    return changed;
+    return frame_diff_set_mask(diff, (Rect){0});
 }
 
 static uint32_t look_of(const Theme *theme)
@@ -323,13 +311,7 @@ static void follow(MeterState *state, const NowPlayingScreen *screen, NowPlaying
 
 static bool mask_stage(const NowPlayingScreen *screen, FrameDiff *diff)
 {
-    Rect mask = meter_now_playing_layout(screen->config.theme).stage;
-    bool changed = diff->masked.x != mask.x || diff->masked.y != mask.y ||
-                   diff->masked.width != mask.width || diff->masked.height != mask.height;
-    if (changed) {
-        frame_diff_mask(diff, mask);
-    }
-    return changed;
+    return frame_diff_set_mask(diff, meter_now_playing_layout(screen->config.theme).stage);
 }
 
 static AudioVisualLevels measure(const NowPlayingScreen *screen, NowPlayingStyle style)
@@ -363,10 +345,22 @@ static void step(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t inter
     hal_display_present();
 }
 
+static bool settled(const MeterState *state)
+{
+    uint32_t shown = state->updated_ms;
+    uint32_t level = (uint32_t)state->pulse | state->shown[0] | state->shown[1] |
+                     sunset_art_peak_lit(state, 0, shown) | sunset_art_peak_lit(state, 1, shown);
+    for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
+        level |= (uint32_t)state->bars[band] | state->caps[band];
+    }
+    return level == 0;
+}
+
 CORE_SEAM bool meter_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
 {
     MeterState *state = &playing_work_styles()->meter;
-    bool active = visible && screen->status.has_track &&
+    bool moving = screen->status.state == PLAYER_PLAYING || !settled(state);
+    bool active = visible && screen->status.has_track && moving &&
                   !now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms,
                                                 screen->now_ms);
     if (!active) {

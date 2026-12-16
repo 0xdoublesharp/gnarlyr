@@ -21,7 +21,8 @@ typedef enum TagFormat {
     TAG_FORMAT_APE,
     TAG_FORMAT_DSF,
     TAG_FORMAT_DFF,
-    TAG_FORMAT_AIFF
+    TAG_FORMAT_AIFF,
+    TAG_FORMAT_QOA
 } TagFormat;
 
 typedef enum TagField {

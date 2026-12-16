@@ -3,13 +3,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, fnv1a, IDENTITY, main, struct
+from player_image_harness import PlayerImageHarness, fnv1a, IDENTITY, main, struct
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_volume_and_queue_position_follow_live_playback_changes(self):
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
         from unicorn.arm_const import UC_ARM_REG_R1
 
         volume = real_volume(playable=True, album_count=2)
@@ -52,4 +52,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

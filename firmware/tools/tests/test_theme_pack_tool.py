@@ -58,6 +58,61 @@ class ThemeToolTests(unittest.TestCase):
         for name in ("bolt", "bluetooth_small", "lock", "song_small", "plug", "chevron"):
             self.assertEqual((9, 14), theme_pack.icon_box(theme_pack.SLOTS["icon_" + name]))
 
+    def test_native_panels_and_power_sequences_share_one_pack(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            assets = self.manifest["assets"]
+            for panel in theme_pack.PANELS:
+                name = f"home-{panel[1]}.png"
+                Image.new("RGB", panel, "black").save(folder / name)
+                assets.append({"slot": "home", "orientation": "landscape", "file": name})
+            Image.new("RGB", (160, 96), "lime").save(folder / "power.png")
+            for side in ("on", "off"):
+                assets.extend({"slot": f"power_{side}_{i:02d}", "file": "power.png"} for i in range(8))
+            self.save(folder)
+            data = theme_pack.build(folder)
+            info = theme_pack.check(data)
+            self.assertEqual([222, 170, 240], [a["height"] for a in info["assets"][:3]])
+            self.assertEqual(list(range(32, 48)), [a["slot"] for a in info["assets"][3:]])
+            if VALIDATOR:
+                pack = folder / "power.gtheme"
+                pack.write_bytes(data)
+                subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
+            for bad in (assets[:-1], assets + [assets[1]], assets + [assets[2]],
+                        assets[:-1] + [dict(assets[-1], orientation="portrait")],
+                        assets[:-1] + [dict(assets[-1], codec="lossless")]):
+                self.manifest["assets"] = bad
+                self.save(folder)
+                with self.assertRaises(ValueError):
+                    theme_pack.build(folder)
+
+    def test_fullscreen_cassette_requires_a_complete_native_frame_set(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            Image.new("RGB", (480, 222), (30, 45, 60)).save(folder / "shell.png")
+            Image.new("RGB", (124, 124), (180, 140, 80)).save(folder / "reel.png")
+            self.manifest["style"] = [
+                {"kind": "now_playing", "target": "fullscreen_cassette", "value": 1}
+            ]
+            assets = [{"slot": "cassette_shell", "file": "shell.png", "orientation": "landscape"}]
+            assets.extend({"slot": f"cassette_reel_{side}_{frame:02d}", "file": "reel.png",
+                           "orientation": "landscape"}
+                          for side in range(2) for frame in range(12))
+            self.manifest["assets"] = assets
+            self.save(folder)
+            data = theme_pack.build(folder)
+            info = theme_pack.check(data)
+            self.assertEqual(list(range(6, 31)), [asset["slot"] for asset in info["assets"]])
+            self.assertEqual((124, 124), (info["assets"][1]["width"], info["assets"][1]["height"]))
+            if VALIDATOR:
+                pack = folder / "cassette.gtheme"
+                pack.write_bytes(data)
+                subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
+            assets.pop()
+            self.save(folder)
+            with self.assertRaisesRegex(ValueError, "complete reel sequence"):
+                theme_pack.build(folder)
+
     def test_palette_and_all_metadata_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = self.folder(directory)

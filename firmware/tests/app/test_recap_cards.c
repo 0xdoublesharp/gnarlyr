@@ -332,6 +332,46 @@ static void top_albums_keep_their_covers_after_a_rescan_moved_their_songs(void)
     }
 }
 
+static void top_albums_keep_their_covers_after_a_rescan_when_names_are_saved_on_card(void)
+{
+    start(false, now_utc(), 60);
+    fake_hal_add_file(LISTENING_LOG_PATH, NULL, LISTENING_LOG_FILE_BYTES);
+    fake_hal_add_file(LISTENING_NAMES_PATH, NULL, LISTENING_NAMES_BYTES);
+    store = (ListeningStore){0};
+    listening_store_load(&store, &fixture.library);
+    LibraryTrack record;
+    CHECK(library_read_track(&fixture.library, 0, &record));
+    uint16_t expected_album = record.album;
+    ListeningObservation start_play = {.status = {.state = PLAYER_PLAYING,
+                                                  .has_track = true,
+                                                  .track = 0,
+                                                  .position_ms = 0,
+                                                  .duration_ms = 240000,
+                                                  .format = {.codec = HAL_AUDIO_CODEC_FLAC,
+                                                             .sample_rate = 44100,
+                                                             .bits_per_sample = 16}},
+                                       .token = 1,
+                                       .output = LISTENING_OUTPUT_SINGLE_ENDED};
+    ListeningObservation end_play = start_play;
+    end_play.status.position_ms = 180000;
+    listening_store_follow(&store, start_play, 1000);
+    listening_store_flush(&store, end_play, 181000);
+    LibrarySectionInfo tracks = fixture.library.sections[LIBRARY_TRACKS];
+    uint8_t swapped[32];
+    CHECK_EQUAL(sizeof swapped, tracks.record_size);
+    memcpy(swapped, fixture.bytes + tracks.offset, sizeof swapped);
+    memcpy(fixture.bytes + tracks.offset, fixture.bytes + tracks.offset + tracks.record_size,
+           sizeof swapped);
+    memcpy(fixture.bytes + tracks.offset + tracks.record_size, swapped, sizeof swapped);
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&fixture.library, memory_source(&fixture.memory), fixture.size));
+    store = (ListeningStore){0};
+    listening_store_load(&store, &fixture.library);
+    open_period(LISTENING_ALL_TIME);
+    CHECK_EQUAL(1, recap_work()->job.recap.counts[1]);
+    CHECK_EQUAL(expected_album, recap_work()->albums[0]);
+}
+
 static void a_second_opening_reads_the_saved_recap_until_a_play_is_logged(void)
 {
     start(true, now_utc(), 60);
@@ -554,6 +594,7 @@ int main(void)
         TEST_CASE(the_clock_offset_puts_a_late_play_and_now_in_the_next_month),
         TEST_CASE(a_period_without_plays_and_an_unset_clock_explain_themselves),
         TEST_CASE(top_albums_keep_their_covers_after_a_rescan_moved_their_songs),
+        TEST_CASE(top_albums_keep_their_covers_after_a_rescan_when_names_are_saved_on_card),
         TEST_CASE(a_second_opening_reads_the_saved_recap_until_a_play_is_logged),
         TEST_CASE(a_recap_rebuilds_after_another_screen_reuses_the_work_buffer),
         TEST_CASE(sparse_recap_data_hides_only_the_empty_cards),

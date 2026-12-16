@@ -5,6 +5,7 @@
 
 #include "core/drive_path.h"
 #include "library/library.h"
+#include "tags_internal.h"
 
 enum {
     MAX_SMALL = 255,
@@ -167,12 +168,90 @@ static uint8_t capped(uint32_t value)
     return (uint8_t)(value < MAX_SMALL ? value : MAX_SMALL);
 }
 
-static void fill_names(const TrackTags *tags, BuilderTrack *track)
+typedef struct PathPart {
+    const char *text;
+    size_t length;
+} PathPart;
+
+static PathPart previous_component(const char *path, const char *before)
+{
+    if (before <= path) {
+        return (PathPart){path, 0};
+    }
+    const char *end = before - 1;
+    const char *start = end;
+    while (start > path && start[-1] != '/') {
+        start--;
+    }
+    return (PathPart){start, (size_t)(end - start)};
+}
+
+static bool has_prefix_folded(const char *text, size_t length, const char *prefix,
+                              size_t prefix_length)
+{
+    return length > prefix_length && tag_same_text_folded(text, (uint32_t)prefix_length, prefix);
+}
+
+static bool is_dsd_ignored_folder(const char *text, size_t length)
+{
+    static const char *const NAMES[] = {
+        "music", "dsd", "audio", "dsd64", "dsd128", "dsd256", "dsd512", "sacd", "dsf", "dff",
+    };
+    for (size_t index = 0; index < sizeof NAMES / sizeof NAMES[0]; index++) {
+        if (tag_same_text_folded(text, (uint32_t)length, NAMES[index])) {
+            return true;
+        }
+    }
+    size_t pos = 0;
+    if (has_prefix_folded(text, length, "cd", 2)) {
+        pos = 2;
+    } else if (has_prefix_folded(text, length, "disc", 4) ||
+               has_prefix_folded(text, length, "disk", 4)) {
+        pos = 4;
+    } else {
+        return false;
+    }
+    while (pos < length &&
+           (text[pos] == ' ' || text[pos] == '-' || text[pos] == '_' || text[pos] == '.')) {
+        pos++;
+    }
+    if (pos == length) {
+        return false;
+    }
+    while (pos < length) {
+        if (!is_digit(text[pos])) {
+            return false;
+        }
+        pos++;
+    }
+    return true;
+}
+
+static const char *dsd_artist(TrackFields *fields, PathPart album, bool is_dsd)
+{
+    const char *path = fields->track.path;
+    if (!is_dsd || album.length == 0) {
+        return UNKNOWN_ARTIST;
+    }
+    PathPart artist = previous_component(path, album.text);
+    if (artist.length == 0 || artist.text[0] == DRIVE_PATH_INTERNAL || artist.text[0] == '.' ||
+        artist.length >= TRACK_TAG_TEXT_CAPACITY ||
+        is_dsd_ignored_folder(artist.text, artist.length)) {
+        return UNKNOWN_ARTIST;
+    }
+    __builtin_memcpy(fields->artist, artist.text, artist.length);
+    fields->artist[artist.length] = 0;
+    return fields->artist;
+}
+
+static void fill_names(const TrackTags *tags, TrackFields *fields, PathPart album, bool is_dsd)
 {
     const char *artist = tags->text[TAG_ARTIST];
     const char *album_artist = tags->text[TAG_ALBUM_ARTIST];
-    track->artist = chosen(artist, chosen(album_artist, UNKNOWN_ARTIST));
-    track->album_artist = chosen(album_artist, chosen(artist, UNKNOWN_ARTIST));
+    BuilderTrack *track = &fields->track;
+    const char *credit = chosen(artist, album_artist);
+    track->artist = credit[0] ? credit : dsd_artist(fields, album, is_dsd);
+    track->album_artist = chosen(album_artist, track->artist);
     track->album_artist_guessed = album_artist[0] == 0;
     track->genre = chosen(tags->text[TAG_GENRE], UNKNOWN_GENRE);
 }
@@ -183,17 +262,27 @@ void track_fields_from_tags(const char *path, const TrackTags *tags, TrackFields
     const char *parent = NULL;
     size_t parent_length = 0;
     const char *name = last_component(path, &name_length, &parent, &parent_length);
-    parent_length = parent_length == 1 && parent[0] == DRIVE_PATH_INTERNAL ? 0 : parent_length;
+    TagFormat format = track_tags_format_for_name(name);
+    bool is_dsd = format == TAG_FORMAT_DSF || format == TAG_FORMAT_DFF;
+    PathPart album_part = {parent, parent_length};
+    if (is_dsd) {
+        while (album_part.length > 0 && is_dsd_ignored_folder(album_part.text, album_part.length)) {
+            album_part = previous_component(path, album_part.text);
+        }
+    }
+    if (album_part.length == 1 && album_part.text[0] == DRIVE_PATH_INTERNAL) {
+        album_part.length = 0;
+    }
     size_t stem = stem_length(name, name_length);
     copy_text(fields->title, name, stem);
     FilePrefix prefix = prefix_of(fields->title);
     copy_text(fields->title, name + prefix.length, stem - prefix.length);
-    copy_text(fields->album, parent, parent_length);
+    copy_text(fields->album, album_part.text, album_part.length);
     BuilderTrack *track = &fields->track;
     track->path = path;
     track->title = chosen(tags->text[TAG_TITLE], fields->title);
     track->album = chosen(tags->text[TAG_ALBUM], chosen(fields->album, UNKNOWN_ALBUM));
-    fill_names(tags, track);
+    fill_names(tags, fields, album_part, is_dsd);
     track->year = (uint16_t)track_fields_year(tags->text[TAG_DATE]);
     uint32_t disc = track_fields_number(tags->text[TAG_DISC]);
     uint32_t number = track_fields_number(tags->text[TAG_TRACK]);

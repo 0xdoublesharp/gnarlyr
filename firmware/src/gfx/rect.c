@@ -15,7 +15,7 @@ bool rect_is_empty(Rect rect)
     return rect.width <= 0 || rect.height <= 0;
 }
 
-Rect rect_intersection(Rect first, Rect second)
+__attribute__((noinline)) Rect rect_intersection(Rect first, Rect second)
 {
     int left = max_of(first.x, second.x);
     int top = max_of(first.y, second.y);

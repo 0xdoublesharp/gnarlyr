@@ -8,7 +8,6 @@
 #include "ui/label.h"
 
 enum {
-    FRAME = 1,
     COMPACT_BATTERY_TEXT_WIDTH = 47,
     BORDER_DIVISOR = 8,
     FILL_GAP = 1,
@@ -66,7 +65,7 @@ static Rect inset(Rect area, int amount)
 
 Rect status_bar_battery_body(const Theme *theme)
 {
-    int height = theme->status_bar_compact ? 20 : theme->metrics.status_icon_size + 2 * FRAME;
+    int height = status_bar_battery_height(theme);
     int width = theme->status_bar_compact ? 68 : height * BODY_EIGHTHS / EIGHTHS;
     int right = theme->metrics.screen_width - theme->metrics.padding - nub_width(height);
     return (Rect){right - width, band_top(theme, height), width, height};
@@ -488,10 +487,37 @@ static void draw_shuffle(Canvas *canvas, const Theme *theme, StatusShuffle shuff
                            color});
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void draw_dial(Canvas *canvas, const Theme *theme, const StatusBarState *state, Rect area)
+{
+    static const int8_t axis[] = {0, 3, 5, 6, 7, 6, 5, 3, 0, -3, -5, -6, -7, -6, -5, -3};
+    int radius = area.width / 2 - 2;
+    int x = area.x + area.width / 2;
+    int y = area.y + area.height / 2;
+    const ThemeColors *ink = &theme->colors;
+    for (int i = 0; i < 16; i++) {
+        int tick = (state->dial_tick - state->dial_direction * i) & 15;
+        int dx = axis[tick] * radius / 7;
+        int dy = axis[(tick + 12) & 15] * radius / 7;
+        int size = i == 0 ? 3 : (i < 5 || (tick & 3) == 0) ? 2 : 1;
+        Color color = i == 0 ? ink->header_text : i < 5 ? ink->accent : ink->text_tertiary;
+        canvas_fill_rect(canvas, (Rect){x + dx - (size == 3), y + dy - (size == 3), size, size},
+                         color);
+    }
+    canvas_fill_rect(canvas, (Rect){x - 1, y - 1, 3, 3}, ink->accent_alt);
+}
+#endif
+
 static void draw_status_icon(Canvas *canvas, const Theme *theme, const StatusBarState *state,
                              int slot, Rect area)
 {
     Color color = theme->colors.header_text;
+#if BOARD_INPUT_HAS_WHEEL
+    if (slot == LOGO_SLOT && state->dial_direction != 0) {
+        draw_dial(canvas, theme, state, area);
+        return;
+    }
+#endif
     if (slot == SHUFFLE_SLOT) {
         draw_shuffle(canvas, theme, state->shuffle, area);
         return;

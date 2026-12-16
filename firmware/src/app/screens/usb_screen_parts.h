@@ -34,7 +34,6 @@ void usb_screen_draw_frame(const UsbPainter *painter, const char *title);
 Rect usb_screen_lines_below(const UsbPainter *painter, int below);
 bool usb_screen_touches(const UsbPainter *painter, Rect area);
 void usb_screen_draw_dac(const UsbPainter *painter);
-void usb_screen_draw_power(const UsbPainter *painter);
 void usb_screen_number_text(char *text, uint32_t value);
 void usb_screen_format_one(char *text, StringId id, const char *argument);
 void usb_screen_size_text(char *text, uint32_t sectors);

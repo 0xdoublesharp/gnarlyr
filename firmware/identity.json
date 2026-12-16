@@ -3,12 +3,47 @@
     "short_name": "Gnarlyr",
     "usb_name": "Gnarlyr Echo",
     "usb_dac_name": "Gnarlyr Echo DAC",
+    "volume_label": "Gnarlyr",
+    "stock_volume_label": "ECHO",
     "manufacturer": "Doublesharp",
     "id": "GNARLYR",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "data_directory": ".gnarlyr",
     "update_file": "GNARLYR.IMG",
     "playlist_start_directive": "GNARLYR-START",
+    "mini": {
+        "id": "GNRM512",
+        "usb_name": "Gnarlyr Echo Mini",
+        "usb_dac_name": "Gnarlyr Echo Mini DAC",
+        "volume_label": "GNR MINI512",
+        "stock_volume_label": "ECHO MINI",
+        "update_file": "GNRM512.IMG",
+        "stock_install_file": "MINIV898.IMG",
+        "stock_install_verified": true
+    },
+    "mini_8gb": {
+        "id": "GNRM8GB",
+        "usb_name": "Gnarlyr Echo Mini 8 GB",
+        "usb_dac_name": "Gnarlyr Echo Mini 8 GB DAC",
+        "volume_label": "GNR MINI8G",
+        "stock_volume_label": "ECHO MINI",
+        "update_file": "GNRM8GB.IMG",
+        "alpha_only": true,
+        "stock_install_file": "HIFIEC89.IMG",
+        "stock_install_verified": false,
+        "stock_install_alpha": true
+    },
+    "fosi_neo": {
+        "id": "GNRNEO",
+        "usb_name": "Gnarlyr DAP Neo",
+        "usb_dac_name": "Gnarlyr DAP Neo DAC",
+        "volume_label": "GNR NEO",
+        "stock_volume_label": "DAP Sys",
+        "update_file": "GNRNEO.IMG",
+        "stock_install_file": "DP3_V898.IMG",
+        "stock_install_verified": false,
+        "stock_install_alpha": true
+    },
     "former_ids": [
         "DBLSHARP",
         "FRSHBS"

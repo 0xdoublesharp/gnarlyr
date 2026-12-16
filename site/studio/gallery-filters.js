@@ -11,9 +11,40 @@ export const categories = {
   space: 'Space & sci-fi',
 };
 
+const defaultPlayers = {
+  echo: { name: 'ECHO', screen: '480x222' },
+  'echo-mini': { name: 'ECHO MINI', screen: '320x170' },
+  'fosi-neo': { name: 'Fosi Audio DAP Neo', screen: '320x240' },
+};
+
+export const players = Array.isArray(globalThis.GNARLYR_PLAYERS_CONFIG?.players)
+  ? Object.fromEntries(globalThis.GNARLYR_PLAYERS_CONFIG.players.map((entry) => [
+    entry.id,
+    {
+      name: entry.galleryName || entry.shortName || entry.name,
+      screen: `${entry.screen.width}x${entry.screen.height}`,
+    },
+  ]))
+  : defaultPlayers;
+
+export function playerFit(screens, player) {
+  if (!Array.isArray(screens) || !Object.hasOwn(players, player)) return undefined;
+  return !screens.length || screens.includes(players[player].screen) ? 'full' : 'shared';
+}
+
+export function playerSupport(screens) {
+  const groups = { full: [], shared: [] };
+  for (const [id, { name }] of Object.entries(players)) {
+    const fit = playerFit(screens, id);
+    if (fit) groups[fit].push(name);
+  }
+  return groups;
+}
+
 // The website keeps browsing metadata alongside its filters. The shared v1 catalog
 // is also read by released Companion builds that check for unknown fields.
 const listings = {
+  'gnaramp': ['2026-12-16', ['computers', 'instruments'], ['Winamp', 'Pixel art', 'Spectrum', 'Dark']],
   'pocket-scope': ['2026-11-26', ['instruments'], ['CRT', 'Dark', 'Phosphor']],
   'desktop-98': ['2026-11-26', ['computers'], ['Desktop UI', 'Light', 'Windows 98']],
   'vice-86': ['2026-11-26', ['cassette', 'synthwave'], ['Cassette', 'Sunset', 'Vaporwave']],
@@ -45,27 +76,65 @@ export function paletteColors(palette, swatches) {
   return new Set(Array.from(values, hexColor));
 }
 
-function colorOrder(hex) {
+const hueBands = [
+  ['Red', -15, 12], ['Orange', 12, 38], ['Yellow', 38, 72], ['Green', 72, 158],
+  ['Teal', 158, 192], ['Blue', 192, 250], ['Purple', 250, 304], ['Pink', 304, 345],
+];
+
+export const colorRegions = [
+  ...hueBands.map(([name, start, end]) => ({ name, from: `hsl(${start} 82% 65%)`, to: `hsl(${end} 82% 65%)` })),
+  { name: 'Brown', from: '#75442c', to: '#c18a5b' },
+  { name: 'Black', from: '#090a10', to: '#292934' },
+  { name: 'Gray', from: '#565561', to: '#c1c1cc' },
+  { name: 'White', from: '#e6e5ef', to: '#ffffff' },
+];
+
+function swatchRegions(hex) {
   const [r, g, b] = hex.slice(1).match(/../g).map((value) => parseInt(value, 16));
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
   const range = max - min;
-  if (range <= 16) return max + min;
-  const hue = max === r ? (g - b) / range : max === g ? 2 + (b - r) / range : 4 + (r - g) / range;
-  const band = (Math.round(hue * 2) + 12) % 12;
-  return (band + 1) * 512 + max + min;
+  // Slight tints in whites, blacks and grays should not match saturated hues.
+  if (min >= 210 && max >= 232) return ['White'];
+  if (max <= 36) return ['Black'];
+  if (range <= 16 || range < max * 0.14) return ['Gray'];
+  const sector = max === r ? (g - b) / range : max === g ? 2 + (b - r) / range : 4 + (r - g) / range;
+  const hue = (sector * 60 + 360) % 360;
+  if (hue >= 9 && hue < 50 && max < 160) return ['Brown'];
+
+  // Overlap neighboring regions, including red across the 360° boundary.
+  const overlap = 4;
+  return hueBands.filter(([, start, end]) =>
+    (hue - start + overlap + 360) % 360 <= end - start + 2 * overlap).map(([name]) => name);
 }
 
-export function uniqueColors(entries) {
-  const colors = new Set(entries.flatMap(({ colors }) => [...colors]));
-  return [...colors].map((hex) => ({ hex, order: colorOrder(hex) }))
-    .sort((a, b) => a.order - b.order || a.hex.localeCompare(b.hex))
-    .map(({ hex }) => hex);
+export function paletteRegions(swatches) {
+  return new Set(swatches.flatMap(swatchRegions));
 }
 
-export function matchesFilters({ keywords, categoryIds, tags, colors }, { terms, category, tag, selectedColors }) {
-  return (!category || categoryIds.includes(category)) && (!tag || tags.includes(tag)) &&
-    terms.every((term) => keywords.includes(term)) && selectedColors.every((color) => colors.has(color));
+export function matchesFilters({ keywords, categoryIds, tags, screens },
+  { terms, category, tag, player, fullArtwork }) {
+  const fit = playerFit(screens, player);
+  return (!player || (fit !== undefined && (!fullArtwork || fit === 'full'))) &&
+    (!category || categoryIds.includes(category)) && (!tag || tags.includes(tag)) &&
+    terms.every((term) => keywords.includes(term));
+}
+
+export function galleryResults(entries, filters) {
+  const { selectedColors, matchAll } = filters;
+  const visible = new Set();
+  const counts = new Map();
+  for (const entry of entries) {
+    if (!matchesFilters(entry, filters)) continue;
+    const hasColor = (name) => entry.regions.has(name);
+    const matches = !selectedColors.length ||
+      (matchAll ? selectedColors.every(hasColor) : selectedColors.some(hasColor));
+    if (matches) visible.add(entry);
+    if (!matchAll || matches) {
+      for (const name of entry.regions) counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+  }
+  return { visible, counts };
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });

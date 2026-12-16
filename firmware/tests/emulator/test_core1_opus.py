@@ -9,8 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from echo_emulator import core1
-from echo_emulator.machine import load_symbols
+from player_emulator import core1
+from player_emulator.machine import load_symbols
 from unicorn import UC_HOOK_BLOCK
 
 ARGUMENTS = {}

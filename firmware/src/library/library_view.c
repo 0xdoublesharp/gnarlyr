@@ -350,6 +350,8 @@ static bool filters_match(LibraryView *view, uint16_t id, const LibraryTrack *tr
         (config->genre != LIBRARY_NONE && config->genre != track->genre) ||
         (config->album != LIBRARY_NONE && config->album != track->album) ||
         (config->source.artist != LIBRARY_NONE && config->source.artist != track->artist) ||
+        (config->source.genre_plus_one != 0 &&
+         config->source.genre_plus_one != track->genre + 1u) ||
         track->duration_ms < config->duration_min_ms ||
         (config->duration_max_ms != 0 && track->duration_ms > config->duration_max_ms)) {
         return false;
@@ -598,6 +600,10 @@ static void scan_step(LibraryView *view)
             fail(view, LIBRARY_VIEW_READ_FAILED);
         } else if (filters_match(view, track, &record) && text_matches(view, &record) &&
                    predicate_matches(view, track, &record)) {
+            if (record.title_initial != 0 && view->config.source.kind == BROWSE_ALL_SONGS &&
+                view->config.sort == LIBRARY_VIEW_SORT_TITLE) {
+                view->config.sort = LIBRARY_VIEW_SORT_ORIGINAL;
+            }
             if (view->count == UINT16_MAX) {
                 fail(view, LIBRARY_VIEW_INVALID);
             } else if (append_track(view, track, view->count, 0)) {

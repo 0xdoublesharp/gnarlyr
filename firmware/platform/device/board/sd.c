@@ -23,10 +23,6 @@
 #define GRF_DETECT_MUX_VALUE 0x00C00000u
 #define GRF_DETECT_PULL 0x14u
 #define GRF_DETECT_PULL_VALUE 0x00080008u
-#define STATUS_READY_FOR_DATA (1u << 8)
-#define STATUS_STATE_SHIFT 9
-#define STATUS_STATE_MASK 0xFu
-#define STATE_TRANSFER 4u
 
 enum {
     GATE_SD_BUS = 0x18,
@@ -314,9 +310,13 @@ static bool wait_for_transfer_state(void)
             deadline_elapsed(hal_clock_milliseconds(), started_ms, TRANSFER_READY_TIMEOUT_MS)) {
             return false;
         }
-        if (mmc_command(&SD_MMC_HOST, status, words) && (words[0] & STATUS_READY_FOR_DATA) != 0 &&
-            ((words[0] >> STATUS_STATE_SHIFT) & STATUS_STATE_MASK) == STATE_TRANSFER) {
-            return true;
+        if (mmc_command(&SD_MMC_HOST, status, words)) {
+            if (!mmc_card_status_ok(words[0])) {
+                return false;
+            }
+            if (mmc_in_transfer_state(words[0])) {
+                return true;
+            }
         }
     }
     return false;

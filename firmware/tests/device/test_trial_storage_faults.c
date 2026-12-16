@@ -4,11 +4,13 @@
 #include "app/debug_loop.h"
 #include "bluetooth_store.h"
 #include "board.h"
+#include "button_caps.h"
 #include "card_files.h"
 #include "check.h"
 #include "debug_probe.h"
 #include "debug_runner_state.h"
 #include "device/slot_copy.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/storage.h"
 #include "headphone_store.h"
@@ -259,6 +261,24 @@ void language_descriptor_refresh(const UserStateIo *io, const char *build)
     (void)build;
 }
 
+void button_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
+void disc_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
+void player_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
 const char *hal_system_version(void)
 {
     return "test";
@@ -336,6 +356,13 @@ void settings_store_read(SettingsStore *store)
     (void)store;
 }
 
+void settings_store_restore_playback(const SettingsStore *store, Player *player, uint32_t seed)
+{
+    (void)store;
+    (void)player;
+    (void)seed;
+}
+
 bool player_restore(Player *player, bool cold_start)
 {
     (void)player;
@@ -347,6 +374,14 @@ StoreLoad favorites_store_read(Favorites *favorites)
 {
     (void)favorites;
     return STORE_UNSUPPORTED;
+}
+
+bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra, uint16_t *indexed)
+{
+    (void)library;
+    (void)extra;
+    (void)indexed;
+    return false;
 }
 
 StoreLoad spoken_store_read(Bookmarks *bookmarks)

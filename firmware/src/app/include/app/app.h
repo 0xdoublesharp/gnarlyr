@@ -26,6 +26,8 @@ typedef struct AppDacSettings {
     uint8_t output;
     uint8_t headphones;
     bool headphones_fixed;
+    bool use_screen_timeout;
+    uint32_t screen_timeout_ms;
 } AppDacSettings;
 
 typedef struct AppUsbStatus {
@@ -57,15 +59,17 @@ void app_show_usb_status(AppUsbStatus status);
 void app_show_usb_area(AppUsbStatus status, Rect area);
 const struct Theme *app_theme(void);
 void app_set_usb_renderer(AppUsbRenderer renderer);
-bool app_usb_battery_changed(HalBattery before, HalBattery after);
+bool app_usb_battery_changed(const HalBattery *before, const HalBattery *after);
 void app_wake(void);
 void app_resume_after_usb(void);
 void app_open_usb_modes(void);
 void app_ask_usb_mode(void);
 void app_release_audio(void);
+uint8_t app_usb_brightness(void);
 void app_bluetooth_off(void);
 AppDacSettings app_dac_settings(void);
-void app_remember_dac(AppDacSettings settings);
+void app_restore_wired_volume(void);
+void app_remember_dac(const AppDacSettings *settings);
 const struct HeadphoneProfiles *app_headphone_profiles(void);
 void app_request_rescan(void);
 void app_request_rescan_if_music_changed(void);

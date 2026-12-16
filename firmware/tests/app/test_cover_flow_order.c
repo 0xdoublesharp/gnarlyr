@@ -1,16 +1,20 @@
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "big_library.h"
 #include "board_layout.h"
 #include "check.h"
 #include "core/bytes.h"
+#include "core/i18n.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "gfx/text.h"
 #include "screens/cover_flow_screen.h"
+#include "test_pack.h"
+#include "ui/footer_hints.h"
 
 enum {
     BIG_ALBUMS = 2500,
@@ -542,9 +546,81 @@ static void single_stepping_after_fast_scroll_never_clobbers_the_section_letter(
     CHECK_EQUAL(0u, flow.section_shown_until_ms);
 }
 
+static const uint8_t RTL_FLOW_BITMAP[] = {0xFF, 0xFF, 0xFF, 0xFF};
+
+static const Glyph RTL_FLOW_GLYPHS[] = {
+    {' ', 0, 0, 0, 0, 0, 2},    {'/', 0, 2, 2, 0, 5, 4},    {'0', 0, 2, 2, 0, 5, 4},
+    {'1', 0, 2, 2, 0, 5, 4},    {'2', 0, 2, 2, 0, 5, 4},    {'3', 0, 2, 2, 0, 5, 4},
+    {'4', 0, 2, 2, 0, 5, 4},    {'5', 0, 2, 2, 0, 5, 4},    {'6', 0, 2, 2, 0, 5, 4},
+    {'7', 0, 2, 2, 0, 5, 4},    {'8', 0, 2, 2, 0, 5, 4},    {'9', 0, 2, 2, 0, 5, 4},
+    {'A', 0, 2, 2, 0, 5, 4},    {'C', 0, 2, 2, 0, 5, 4},    {'P', 0, 2, 2, 0, 5, 4},
+    {'a', 0, 2, 2, 0, 5, 4},    {'e', 0, 2, 2, 0, 5, 4},    {'l', 0, 2, 2, 0, 5, 4},
+    {'n', 0, 2, 2, 0, 5, 4},    {'r', 0, 2, 2, 0, 5, 4},    {'t', 0, 2, 2, 0, 5, 4},
+    {'y', 0, 2, 2, 0, 5, 4},    {0x05D7, 0, 3, 2, 0, 5, 5}, {0x05E4, 0, 3, 2, 0, 5, 5},
+    {0x05EA, 0, 3, 2, 0, 5, 5}, {0x2026, 0, 2, 1, 0, 1, 3},
+};
+
+static const Font RTL_FLOW_FONT = {
+    .glyphs = RTL_FLOW_GLYPHS,
+    .bitmap = RTL_FLOW_BITMAP,
+    .glyph_count = sizeof RTL_FLOW_GLYPHS / sizeof RTL_FLOW_GLYPHS[0],
+    .bitmap_size = sizeof RTL_FLOW_BITMAP,
+    .ascent = 7,
+    .descent = 3,
+};
+
+static void hebrew_open_text(const char *english, char *text, size_t capacity)
+{
+    if (strcmp(english, "Open") == 0) {
+        snprintf(text, capacity, "\xD7\xA4\xD7\xAA\xD7\x97");
+        return;
+    }
+    snprintf(text, capacity, "%s", english);
+}
+
+static void rtl_cover_flow_open_hint_draws_inside_the_screen_edge(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", hebrew_open_text});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    start_flow(fixture_library_open(&fixture));
+    settle_flow(0);
+    Theme theme = BOARD_THEME;
+    theme.fonts.small = &RTL_FLOW_FONT;
+    theme.colors.header_text = COLOR_RGB(255, 255, 255);
+    flow.config.theme = &theme;
+
+    int wide = theme.metrics.screen_width;
+    int top = theme.metrics.screen_height - 22;
+    int padding = theme.metrics.padding;
+    const char *key = footer_hints_key_name(FOOTER_KEY_PLAY);
+    const char *verb = i18n_text(STR_HINT_OPEN);
+    int key_w = text_width(theme.fonts.small, key);
+    int verb_w = text_width(theme.fonts.small, verb);
+    int chip = key_w + 2 * FOOTER_CHIP_PADDING;
+    int hint_x = wide - padding - (chip + FOOTER_CHIP_GAP + verb_w);
+    int verb_x = hint_x + chip + FOOTER_CHIP_GAP;
+
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, wide, theme.metrics.screen_height});
+    screen->draw(screen->context, &canvas);
+    int ink = 0;
+    for (int y = top; y < top + 20; y++) {
+        for (int x = verb_x; x < verb_x + verb_w; x++) {
+            ink += canvas_pixel_at(&canvas, x, y) == theme.colors.header_text ? 1 : 0;
+        }
+    }
+    CHECK(ink >= 6);
+
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(rtl_cover_flow_open_hint_draws_inside_the_screen_edge),
         TEST_CASE(single_stepping_after_fast_scroll_never_clobbers_the_section_letter),
         TEST_CASE(settled_and_dark_cover_flow_updates_do_not_read_the_library),
         TEST_CASE(reopening_the_cache_refreshes_the_settled_cover_after_wake),

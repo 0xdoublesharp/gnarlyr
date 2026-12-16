@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     TRIAL_RUNNING,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     BACKLIGHT_PIN,
     BOOT_FLAG_CLEAR,
@@ -45,7 +45,7 @@ USB_CONNECT_STORAGE_FLAGS = 0x14
 SLOW_EMMC_STARTS = 6
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_screen_sleep_keeps_the_lcd_bus_clock_running_across_repeated_wakes(self):
         script = "\n".join(["build " + self.build_tag(), "screen off", "wait 200", "screen on",
                             "wait 200", "screen off", "wait 200", "screen on", "reconnect", ""])
@@ -63,8 +63,8 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_script_runs_once_after_an_eject_plays_a_track_and_the_player_reconnects(self):
         from PIL import Image
-        from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), "play", "down,down,down,down,down,down,down",
                             "play", "play", "wait 1500", "measure 1500", "back:long", "wait 700",
                             "screenshot home", "reconnect", "play", ""])
@@ -446,8 +446,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(restarted.panics, [])
 
     def insert_music_card(self, machine):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         disk = SparseDisk(1024 * 1024)
         Fat32Volume().write_to(disk, 0)
         machine.sd_controller.card = SdCard(disk, machine)
@@ -579,4 +579,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

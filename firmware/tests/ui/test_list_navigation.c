@@ -78,6 +78,22 @@ static void a_press_wraps_but_a_repeat_does_not(void)
     CHECK_EQUAL(ITEM_COUNT - 1, view.selected);
 }
 
+static void a_wheel_spin_stops_at_both_ends(void)
+{
+    ListView view = fresh_list();
+    ListSelection selection = {.select = record_selection, .hold = record_hold, .context = NULL};
+    KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS, .wheel = true};
+    KeyEvent previous = {.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS, .wheel = true};
+    for (int step = 0; step < ITEM_COUNT + 2; step++) {
+        send_with(&view, next, selection);
+    }
+    CHECK_EQUAL(ITEM_COUNT - 1, view.selected);
+    for (int step = 0; step < ITEM_COUNT + 2; step++) {
+        send_with(&view, previous, selection);
+    }
+    CHECK_EQUAL(0, view.selected);
+}
+
 static void select_hands_the_selected_index_to_the_owner(void)
 {
     ListView view = fresh_list();
@@ -120,6 +136,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(next_and_previous_move_the_selection),
         TEST_CASE(a_press_wraps_but_a_repeat_does_not),
+        TEST_CASE(a_wheel_spin_stops_at_both_ends),
         TEST_CASE(select_hands_the_selected_index_to_the_owner),
         TEST_CASE(holding_play_hands_the_index_to_the_hold_action),
         TEST_CASE(holding_play_without_a_hold_action_does_nothing),

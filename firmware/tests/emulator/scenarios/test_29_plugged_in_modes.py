@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     struct,
     CABLE_STEADY_MS,
@@ -29,7 +29,7 @@ PIN_SETTLE_MS = 3000
 UNPLUG_HOLD_MS = 2200
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def plugged_in_and_asked(self):
         session, machine, asked = self.asked_session()
         session.run_to_home_screen()
@@ -156,4 +156,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

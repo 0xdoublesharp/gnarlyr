@@ -19,6 +19,16 @@ enum {
     FIELD_COUNT
 };
 
+enum {
+    SUMMARY_CAPACITY = 128,
+    SUMMARY_LINES = 2
+};
+
+typedef struct EditorSpacing {
+    bool tight;
+    int dropped;
+} EditorSpacing;
+
 static EqualizerResponse response_buffer;
 
 static char labels[PARAMETRIC_FILTERS + 3][48];
@@ -300,49 +310,125 @@ FooterHints parametric_screen_hints(bool adjusting)
                          .align = FOOTER_ALIGN_END};
 }
 
-static void draw(void *context, Canvas *canvas)
+static const char *detail_text(const ParametricScreen *editor, char *text, size_t capacity)
 {
-    ParametricScreen *editor = context;
-    if (editor->response->range_tenth_db == 0) {
-        response(editor);
-    }
-    const Theme *theme = editor->config.theme;
-    FooterHints hints = parametric_screen_hints(editor->adjusting);
-    EqualizerPlotLayout layout = equalizer_plot_layout(theme, hints, true);
-    int small = font_line_height(theme->fonts.small);
-    char text[128];
-    StringBuilder builder = string_builder_make(text, sizeof text);
+    StringBuilder builder = string_builder_make(text, capacity);
     summary(editor, &builder);
-    bool portrait = theme_is_portrait(theme);
-    bool filter_summary = opens_filter(editor, editor->list.selected);
-    const char *detail_text =
-        portrait && !filter_summary ? editor->details[editor->list.selected] : text;
-    layout.primary.height = portrait ? layout.primary.height : small;
-    int lines =
-        portrait ? label_wrap_count(theme->fonts.small, detail_text, layout.primary.width) : 1;
+    int row = editor->list.selected;
+    bool portrait = theme_is_portrait(editor->config.theme);
+    return portrait && !opens_filter(editor, row) ? editor->details[row] : text;
+}
+
+static EqualizerPlotLayout portrait_layout(const Theme *theme, EqualizerPlotLayout layout,
+                                           EditorSpacing spacing, int lines)
+{
+    int pad = theme->metrics.padding;
+    int shift = spacing.tight ? pad / 2 : 0;
+    layout.list.y -= shift;
+    layout.list.height -= spacing.dropped * theme->metrics.row_height;
+    layout.primary.y = layout.list.y + layout.list.height + (spacing.tight ? pad / 2 : pad);
+    layout.preamp.y += shift;
+    layout.reference.y += shift;
     layout.secondary = (Rect){layout.primary.x, layout.primary.y + layout.primary.height,
-                              layout.primary.width, small * lines};
-    int chart_top =
-        (portrait ? layout.secondary.y + layout.secondary.height : layout.primary.y + small) +
-        theme->metrics.padding / 2;
-    layout.plot.height -= chart_top - layout.plot.y;
-    layout.plot.y = chart_top;
-    canvas_fill_rect(canvas,
-                     (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
-                     theme->colors.background);
-    header_draw(canvas, theme, editor->screen.title);
-    list_view_fit_rows(&editor->list, layout.list.height / theme->metrics.row_height);
-    list_view_draw(&editor->list, canvas, layout.list, editor->now_ms);
-    if (portrait) {
-        int row = editor->list.selected;
-        label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-                   (Label){layout.primary, editor->labels[row]});
-        label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
-                           (Label){layout.secondary, detail_text});
-    } else {
-        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
-                   (Label){layout.primary, text});
+                              layout.primary.width, font_line_height(theme->fonts.small) * lines};
+    layout.plot.y = layout.secondary.y + layout.secondary.height + (spacing.tight ? 0 : pad / 2);
+    layout.plot.height = layout.preamp.y - (spacing.tight ? 0 : pad) - layout.plot.y;
+    return layout;
+}
+
+static EqualizerPlotLayout landscape_layout(const Theme *theme, EqualizerPlotLayout layout,
+                                            EditorSpacing spacing)
+{
+    int pad = theme->metrics.padding;
+    int small = font_line_height(theme->fonts.small);
+    int shift = spacing.tight ? pad / 2 : 0;
+    layout.list.y -= shift;
+    layout.primary =
+        (Rect){layout.primary.x, layout.primary.y - shift, layout.primary.width, small};
+    layout.preamp.y += shift;
+    layout.reference.y += shift;
+    layout.list.height = layout.preamp.y - (spacing.tight ? pad / 2 : pad) - layout.list.y;
+    layout.secondary =
+        (Rect){layout.primary.x, layout.primary.y + small, layout.primary.width, small};
+    layout.plot.y = layout.primary.y + small + (spacing.tight ? 0 : pad / 2);
+    layout.plot.height = layout.preamp.y - (spacing.tight ? 0 : pad / 2) - layout.plot.y;
+    return layout;
+}
+
+static EqualizerPlotLayout arranged(const ParametricScreen *editor, const char *detail,
+                                    EditorSpacing spacing)
+{
+    const Theme *theme = editor->config.theme;
+    EqualizerPlotLayout layout =
+        equalizer_plot_layout(theme, parametric_screen_hints(editor->adjusting), true);
+    if (!theme_is_portrait(theme)) {
+        return landscape_layout(theme, layout, spacing);
     }
+    int lines = label_wrap_count(theme->fonts.small, detail, layout.primary.width);
+    return portrait_layout(theme, layout, spacing, lines);
+}
+
+static bool graph_short(const ParametricScreen *editor, EqualizerPlotLayout layout)
+{
+    const Theme *theme = editor->config.theme;
+    int pad = theme->metrics.padding;
+    int small = font_line_height(theme->fonts.small);
+    bool portrait = theme_is_portrait(theme);
+    int reserved = (portrait && opens_filter(editor, 0) ? SUMMARY_LINES : 1) * small;
+    int unused = reserved > layout.secondary.height ? reserved - layout.secondary.height : 0;
+    int slider = editor->shaping_mode ? pad + pad / 2 : 0;
+    return layout.plot.height - unused - slider < (portrait ? 3 : 2) * small;
+}
+
+static bool tighten(const ParametricScreen *editor, EqualizerPlotLayout layout,
+                    EditorSpacing *spacing)
+{
+    const Theme *theme = editor->config.theme;
+    if (!spacing->tight) {
+        spacing->tight = true;
+        return true;
+    }
+    if (theme_is_portrait(theme) && layout.list.height > theme->metrics.row_height) {
+        spacing->dropped++;
+        return true;
+    }
+    return false;
+}
+
+static EqualizerPlotLayout editor_layout(const ParametricScreen *editor, const char *detail)
+{
+    EditorSpacing spacing = {false, 0};
+    EqualizerPlotLayout layout = arranged(editor, detail, spacing);
+    while (BOARD_COMPACT_DISPLAY && graph_short(editor, layout) &&
+           tighten(editor, layout, &spacing)) {
+        layout = arranged(editor, detail, spacing);
+    }
+    return layout;
+}
+
+EqualizerPlotLayout parametric_screen_layout(const ParametricScreen *editor)
+{
+    char text[SUMMARY_CAPACITY];
+    return editor_layout(editor, detail_text(editor, text, sizeof text));
+}
+
+static void draw_selection(const ParametricScreen *editor, Canvas *canvas,
+                           EqualizerPlotLayout layout, const char *detail)
+{
+    const Theme *theme = editor->config.theme;
+    TextStyle accent = {theme->fonts.small, theme->colors.accent, false};
+    if (!theme_is_portrait(theme)) {
+        label_draw(canvas, accent, (Label){layout.primary, detail});
+        return;
+    }
+    label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
+               (Label){layout.primary, editor->labels[editor->list.selected]});
+    label_draw_wrapped(canvas, accent, (Label){layout.secondary, detail});
+}
+
+static void draw_graph(const ParametricScreen *editor, Canvas *canvas, EqualizerPlotLayout layout)
+{
+    const Theme *theme = editor->config.theme;
     if (editor->shaping_mode) {
         layout.plot = sound_shaping_screen_slider(editor, canvas, layout.plot);
     }
@@ -358,7 +444,27 @@ static void draw(void *context, Canvas *canvas)
     equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
-    footer_hints_draw(canvas, theme, layout.hint, hints);
+}
+
+static void draw(void *context, Canvas *canvas)
+{
+    ParametricScreen *editor = context;
+    if (editor->response->range_tenth_db == 0) {
+        response(editor);
+    }
+    const Theme *theme = editor->config.theme;
+    char text[SUMMARY_CAPACITY];
+    const char *detail = detail_text(editor, text, sizeof text);
+    EqualizerPlotLayout layout = editor_layout(editor, detail);
+    canvas_fill_rect(canvas,
+                     (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
+                     theme->colors.background);
+    header_draw(canvas, theme, editor->screen.title);
+    list_view_fit_rows(&editor->list, layout.list.height / theme->metrics.row_height);
+    list_view_draw(&editor->list, canvas, layout.list, editor->now_ms);
+    draw_selection(editor, canvas, layout, detail);
+    draw_graph(editor, canvas, layout);
+    footer_hints_draw(canvas, theme, layout.hint, parametric_screen_hints(editor->adjusting));
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -399,7 +505,8 @@ Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig 
                               .enter = enter,
                               .handle_key = key,
                               .draw = draw,
-                              .paints_every_pixel = true};
+                              .paints_every_pixel = true,
+                              .rests = true};
     *editor->response = (EqualizerResponse){0};
     texts(editor);
     return &editor->screen;

@@ -11,13 +11,13 @@ echo_add_unit_test(NAME test_placeholder_art
 )
 echo_add_unit_test(NAME test_label
     SOURCES ui/test_label.c gfx/tiny_font.c
-    LIBRARIES echo_ui
+    LIBRARIES echo_ui echo_test_pack
     PRIVATE_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/gfx
 )
 
 add_library(echo_ui_fixtures STATIC gfx/tiny_font.c ui/ui_test_theme.c ui/ui_test_canvas.c)
 target_include_directories(echo_ui_fixtures PUBLIC gfx ui)
-target_link_libraries(echo_ui_fixtures PUBLIC echo_ui PRIVATE echo_options)
+target_link_libraries(echo_ui_fixtures PUBLIC echo_ui echo_test_pack PRIVATE echo_options)
 
 foreach(ui_test theme_layout list_view list_navigation fast_scroll header menu_screen message_screen
         choice_screen toast wire_motion list_roles)

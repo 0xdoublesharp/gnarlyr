@@ -19,6 +19,7 @@ enum {
     HEADER_FW_SIZE = 0x1F4,
     HEADER_BYTES = 0x200,
     SEARCH_MARGIN = 0x104000,
+    MINI_SEARCH_MARGIN_SECTORS = 0x4000 / SECTOR_SIZE,
     SEARCH_TRIES = 20
 };
 
@@ -100,6 +101,60 @@ static bool searched_slot_2(const BlockDevice *device, uint32_t half, uint32_t *
     return false;
 }
 
+static bool bounded_header(const BlockDevice *device, uint32_t lba, uint32_t end, uint32_t *header,
+                           uint32_t *copy)
+{
+    if (lba >= end || !read_header(device, lba, header)) {
+        return false;
+    }
+    uint32_t sectors = bytes_le32((const uint8_t *)header + HEADER_FW_SIZE) / SECTOR_SIZE;
+    return sectors < end - lba && header_copy_matches(device, lba, header, copy);
+}
+
+static uint32_t mini_find_backup(const EmmcLayout *layout, const BlockDevice *device,
+                                 uint32_t offset, uint32_t *scratch)
+{
+    uint32_t found = 0;
+    uint32_t *copy = scratch + SECTOR_SIZE / 4;
+    for (uint32_t lba = layout->slot_1 + offset; lba < layout->firmware_end;
+         lba += SECTORS_PER_MIB) {
+        if (lba != layout->slot_2 &&
+            bounded_header(device, lba, layout->firmware_end, scratch, copy)) {
+            if (found != 0) {
+                return 0;
+            }
+            found = lba;
+        }
+    }
+    return found;
+}
+
+static void mini_slots(EmmcLayout *layout, const BlockDevice *device, uint32_t *scratch)
+{
+    uint32_t *copy = scratch + SECTOR_SIZE / 4;
+    layout->slot_1_invalid =
+        !bounded_header(device, layout->slot_1, layout->firmware_end, scratch, copy);
+    uint32_t first_sectors =
+        layout->slot_1_invalid
+            ? 0
+            : 1 + bytes_le32((const uint8_t *)scratch + HEADER_FW_SIZE) / SECTOR_SIZE;
+    if (first_sectors <= layout->slot_sectors &&
+        bounded_header(device, layout->slot_2, layout->firmware_end, scratch, copy)) {
+        return;
+    }
+    uint32_t floor = first_sectors + MINI_SEARCH_MARGIN_SECTORS - 1;
+    uint32_t offset = (floor + SECTORS_PER_MIB - 1) & ~(uint32_t)(SECTORS_PER_MIB - 1);
+    uint32_t found = mini_find_backup(layout, device, offset, scratch);
+    layout->slot_2 = found;
+    if (found == 0) {
+        layout->slot_sectors = first_sectors;
+        return;
+    }
+    uint32_t gap = found - layout->slot_1;
+    uint32_t room = layout->firmware_end - found;
+    layout->slot_sectors = gap < room ? gap : room;
+}
+
 static bool is_volume_start(const uint8_t *sector)
 {
     if (bytes_le16(sector + SIGNATURE) != 0xAA55) {
@@ -138,9 +193,10 @@ bool emmc_layout_in_volume(const EmmcLayout *layout, uint32_t lba, uint32_t coun
 
 bool emmc_layout_allows_write(const EmmcLayout *layout, uint32_t lba, uint32_t count)
 {
-    return count > 0 && (inside(layout->volume_start, layout->volume_sectors, lba, count) ||
-                         inside(layout->slot_1, layout->slot_sectors, lba, count) ||
-                         inside(layout->slot_2, layout->slot_sectors, lba, count));
+    return count > 0 &&
+           (inside(layout->volume_start, layout->volume_sectors, lba, count) ||
+            (layout->slot_2 != 0 && (inside(layout->slot_1, layout->slot_sectors, lba, count) ||
+                                     inside(layout->slot_2, layout->slot_sectors, lba, count))));
 }
 
 bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32_t total_sectors,
@@ -161,6 +217,7 @@ bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32
         uint32_t found = 0;
         if (searched_slot_2(device, layout->slot_sectors, &found, read.scratch)) {
             layout->slot_2 = found;
+            layout->slot_sectors = found - layout->slot_1;
         }
     }
     if (!find_volume(device, layout->firmware_end, total_sectors, &layout->volume_start,
@@ -168,5 +225,8 @@ bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32
         return false;
     }
     layout->volume_sectors = total_sectors - layout->volume_start;
+    if (read.placement == EMMC_SLOT_2_MINI) {
+        mini_slots(layout, device, read.scratch);
+    }
     return true;
 }

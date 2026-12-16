@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "app/app.h"
@@ -7,9 +8,12 @@
 #include "core/hash.h"
 #include "core/i18n.h"
 #include "core/utf8.h"
+#include "default_theme.h"
 #include "extra_font.h"
 #include "fake_hal.h"
 #include "gfx/font_pack.h"
+#include "gfx/text_bidi.h"
+#include "settings/headphone_profile.h"
 #include "test_glyph_face.h"
 #include "test_pack.h"
 #include "ui/theme.h"
@@ -186,7 +190,7 @@ enum {
     LARGE_HANGUL = 1024,
     SPREAD = LARGE_HANGUL / 2,
     TITLE_FACE = 6,
-    HELD_REGION = 58 * 368
+    HELD_REGION = 64 * 368 - (1024 * 2 + 64 * 4 - 256 * 2)
 };
 
 static uint8_t large_file[LARGE_FILE_CAPACITY];
@@ -295,6 +299,144 @@ static void an_overfilled_hold_keeps_the_figures_and_the_first_texts(void)
     i18n_detach();
 }
 
+static void arabic_usb_text(const char *english, char *text, size_t capacity)
+{
+    static const char SALAM[] = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+    size_t length = sizeof SALAM - 1;
+    memcpy(text, SALAM, length);
+    for (const char *cursor = english; *cursor != '\0' && length + 4 < capacity; cursor++) {
+        if (cursor[0] == '{' && cursor[1] != '\0' && cursor[2] == '}') {
+            memcpy(text + length, cursor, 3);
+            length += 3;
+        }
+    }
+    text[length] = '\0';
+}
+
+static void arabic_usb_hold_pins_shaped_presentation_forms(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "Arabic", arabic_usb_text});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_NEEDS_EXTRA_FONT | I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    fake_hal_reset();
+    font_pack_detach_extra();
+    figures_size = test_glyph_face_build(figures_face, (TestGlyphFace){10, '0', 1, 16, 16});
+    font_pack_attach((FontPackReader){read_figures, NULL}, memory, sizeof memory);
+    TestExtraFont font = {.languages = LANGUAGES, .language_count = 1};
+    font.faces[0] = (TestGlyphFace){128, 0xFE80, 1, 12, 12};
+    font.faces[TITLE_FACE] = (TestGlyphFace){128, 0xFE80, 1, 16, 16};
+    large_size = test_extra_font_build(large_file, LARGE_FILE_CAPACITY, &font);
+    CHECK(font_pack_attach_extra((FontPackReader){read_large, NULL}, large_size));
+
+    Font title;
+    Font small;
+    Theme theme = large_text_theme(&title, &small);
+    extra_font_hold_for_usb(&theme);
+    CHECK(font_find_glyph(&title, 0xFEB3) != NULL);
+    CHECK(font_find_glyph(&title, 0xFEFC) != NULL);
+    CHECK(font_find_glyph(&title, 0xFEE1) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEB3) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEFC) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEE1) != NULL);
+    font_pack_hold(FONT_PACK_HOLD_NONE);
+
+    HeadphoneProfiles profiles = {0};
+    extra_font_hold_for_dac(&theme, &profiles, NULL, 0);
+    CHECK(font_find_glyph(&small, 0xFEB3) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEFC) != NULL);
+    CHECK(font_find_glyph(&small, 0xFEE1) != NULL);
+    font_pack_hold(FONT_PACK_HOLD_NONE);
+    i18n_detach();
+}
+
+static bool all_rtl_shaped_held(const Font *font, const char *text, uint32_t first, uint32_t last)
+{
+    uint32_t shaped[TEXT_BIDI_MAX];
+    size_t count = text_bidi_shape(text, strlen(text), shaped, TEXT_BIDI_MAX);
+    for (size_t index = 0; index < count; index++) {
+        if (shaped[index] >= first && shaped[index] <= last) {
+            const Glyph *glyph = font_find_glyph(font, shaped[index]);
+            if (glyph == NULL || glyph->codepoint != shaped[index]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void check_real_rtl_dac_hold(const char *pack_path, uint32_t first, uint32_t count)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    static const FooterHint HINTS[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
+                                       {FOOTER_KEY_BACK, STR_HINT_VIEW_STATS},
+                                       {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}};
+    static const StringId MENU_LABELS[] = {STR_HEADPHONES,
+                                           STR_GAIN,
+                                           STR_OUTPUT,
+                                           STR_VOLUME,
+                                           STR_USB_DAC_SCREEN_TIMEOUT,
+                                           STR_USB_DAC_SCREEN_TIMEOUT_SHORT,
+                                           STR_PLUG_COMPUTER,
+                                           STR_PLUG_CHARGE_PLAY};
+    static const StringId MENU_VALUES[] = {STR_GAIN_LOW,    STR_GAIN_HIGH, STR_GAIN_MEDIUM,
+                                           STR_OUTPUT_AUTO, STR_JACK_35,   STR_JACK_44,
+                                           STR_ON,          STR_OFF,       STR_HEADPHONE_SLOT};
+    static const uint8_t SIZES[FONT_PACK_EXTRA_FACES][2] = {{10, 14}, {13, 17}, {13, 17}, {11, 15},
+                                                            {11, 15}, {14, 18}, {14, 18}};
+    uint32_t pack_size = test_pack_load(pack_path, pack, sizeof pack);
+    CHECK(pack_size > 0);
+    CHECK(i18n_attach(pack, pack_size));
+
+    fake_hal_reset();
+    font_pack_detach_extra();
+    figures_size = test_glyph_face_build(figures_face, (TestGlyphFace){10, '0', 1, 16, 16});
+    font_pack_attach((FontPackReader){read_figures, NULL}, memory, sizeof memory);
+    TestExtraFont font = {.languages = LANGUAGES, .language_count = 1};
+    for (uint32_t face = 0; face < FONT_PACK_EXTRA_FACES; face++) {
+        font.faces[face] = (TestGlyphFace){count, first, 1, SIZES[face][0], SIZES[face][1]};
+    }
+    large_size = test_extra_font_build(large_file, LARGE_FILE_CAPACITY, &font);
+    CHECK(large_size > 0);
+    CHECK(font_pack_attach_extra((FontPackReader){read_large, NULL}, large_size));
+
+    HeadphoneProfiles profiles = {0};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = TEXT_SIZE_MEDIUM; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = BOARD_THEME;
+            default_theme_set_orientation(&theme, (Orientation)orientation);
+            default_theme_set_text_size(&theme, (TextSize)size);
+            extra_font_hold_for_dac(&theme, &profiles, HINTS, sizeof HINTS / sizeof HINTS[0]);
+            CHECK(font_pack_held_bytes() > 0);
+            CHECK(font_pack_held_bytes() < HELD_REGION);
+            uint32_t last = first + count - 1;
+            const Font *detail = theme_is_portrait(&theme) ? theme.fonts.small : theme.fonts.body;
+            for (size_t index = 0; index < sizeof MENU_LABELS / sizeof MENU_LABELS[0]; index++) {
+                CHECK(all_rtl_shaped_held(theme.fonts.body, i18n_text(MENU_LABELS[index]), first,
+                                          last));
+            }
+            for (size_t index = 0; index < sizeof MENU_VALUES / sizeof MENU_VALUES[0]; index++) {
+                CHECK(all_rtl_shaped_held(detail, i18n_text(MENU_VALUES[index]), first, last));
+            }
+            CHECK(all_rtl_shaped_held(theme.fonts.header, i18n_text(STR_PLUG_DAC_SHORT), first,
+                                      last));
+            CHECK(
+                all_rtl_shaped_held(theme.fonts.small, i18n_text(STR_USB_DAC_BUFFER), first, last));
+            CHECK(all_rtl_shaped_held(theme.fonts.small, i18n_text(STR_VOLUME), first, last));
+            font_pack_hold(FONT_PACK_HOLD_NONE);
+        }
+    }
+    i18n_detach();
+}
+
+static void arabic_and_hebrew_dac_holds_fit_within_held_budget_at_large_text(void)
+{
+    check_real_rtl_dac_hold(ECHO_ARABIC_PACK, 0xFE70, 144);
+    check_real_rtl_dac_hold(ECHO_HEBREW_PACK, 0x0590, 112);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -309,6 +451,8 @@ int main(void)
         TEST_CASE(a_restart_pending_after_usb_keeps_the_held_glyphs),
         TEST_CASE(the_app_opens_it_at_start_and_lets_go_when_leaving_storage),
         TEST_CASE(an_overfilled_hold_keeps_the_figures_and_the_first_texts),
+        TEST_CASE(arabic_usb_hold_pins_shaped_presentation_forms),
+        TEST_CASE(arabic_and_hebrew_dac_holds_fit_within_held_budget_at_large_text),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

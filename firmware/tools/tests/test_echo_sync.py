@@ -325,7 +325,12 @@ class ScanRecordTest(unittest.TestCase):
         snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 0x11223344, 5, 6))
         record = echo_sync.scan_record(snapshot, tag)
         self.assertEqual(b"DSS2" + bytes([0x44, 0x33, 0x22, 0x11]) + struct.pack("<II", 5, 6) + tag +
-                         struct.pack("<IIIII", 0, 0, 0, 2, 0), record)
+                         struct.pack("<IIIII", 0, 0, 0, 2, 0), record[:SCAN_RECORD.size])
+
+    def test_a_verified_record_identifies_the_natural_folder_order(self):
+        snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 1, 2, 3))
+        record = echo_sync.scan_record(snapshot, bytes(16))
+        self.assertEqual(struct.pack("<I", 1), record[SCAN_RECORD.size:])
 
     def test_a_stored_record_reads_back(self):
         snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 1, 2, 3))
@@ -382,6 +387,17 @@ class SyncTest(unittest.TestCase):
                          echo_sync.stored_snapshot(scan).card)
         self.assertIn("Eject the card safely", output.replace("eject", "Eject"))
         self.assertEqual(0, self.run_sync("--check")[0])
+
+    def test_a_matching_fingerprint_with_the_old_folder_order_needs_a_rebuild(self):
+        self.prepare_echo()
+        self.assertEqual(0, self.run_sync()[0])
+        record = self.folder / "scan.bin"
+        before = record.read_bytes()
+        for suffix in (b"", bytes(4)):
+            record.write_bytes(before[:SCAN_RECORD.size] + suffix)
+            status, output = self.run_sync("--check")
+            self.assertEqual(1, status, output)
+            self.assertIn("rebuild", output)
 
     def test_check_says_a_rebuild_is_needed_when_the_library_is_not_the_current_version(self):
         self.prepare_echo()
@@ -569,6 +585,16 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(2, status)
         self.assertIn("isn't the top of a memory card", output)
         self.assertFalse(self.folder.exists())
+
+
+class PlaylistLimitTest(unittest.TestCase):
+    def test_an_oversized_playlist_returns_a_sync_error(self):
+        track = echo_sync.library_index.track_from_tags("Song.flac", {}, 1)
+        raw = echo_sync.library_index.RawPlaylist(
+            "Oversized", "", [echo_sync.library_index.PlaylistEntry("Song.flac", None)] * 65536)
+        with mock.patch.object(echo_sync.library_index, "scan", return_value=([track], [raw], [])):
+            with self.assertRaisesRegex(echo_sync.SyncError, "Oversized.*65536"):
+                echo_sync.build_library(Path("music"))
 
 
 class AskForCardTest(unittest.TestCase):

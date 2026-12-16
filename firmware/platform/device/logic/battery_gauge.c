@@ -185,11 +185,11 @@ CORE_COLD ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReadin
     if (!tracker->usb_power) {
         return CHARGE_ON_BATTERY;
     }
-    if (!reading.usb_power) {
-        return tracker->full ? CHARGE_FULL : CHARGE_CHARGING;
-    }
     if (tracker->full) {
         return CHARGE_FULL;
+    }
+    if (!reading.usb_power) {
+        return CHARGE_CHARGING;
     }
     bool high_rail = reading.millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS;
     tracker->pin_low_seen |= !reading.status_high;

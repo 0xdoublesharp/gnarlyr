@@ -1,8 +1,8 @@
 // Built-in colors mirror firmware/src/app/default_theme.c.
 export const BUILTINS = {
-  graphite: { horizon: false, header_rule: false, colors: '101114 f2f2f5 b0b0b8 808088 2260d0 4280e8 78aaf8 ffffff 16171b 2e2f36 f2f2f5 303138 60616a eb4d3d 34c759 b0b0b8 609cf4 969aaa 1a1b20 121316' },
-  neon: { horizon: true, header_rule: true, colors: '121022 f8f2ff d4c5ec b7aacf 2b1c3e f4b9e7 7cede4 f8f2ff 1c1431 35204b f8f2ff 493763 ac85d3 ff9ea5 8ee9b6 d4c5ec 7cede4 f496d6 3a2262 140e28' },
-  sunset: { horizon: true, header_rule: true, colors: '271222 fff1e1 f1c9cb d0acb9 472035 ffcf9b ffe8ba fff1e1 39182f 572243 fff1e1 693c53 efa0a3 ffa3a4 a8e8b1 f1c9cb ffaa6e ff78a0 602446 2c1426' },
-  glass: { horizon: false, header_rule: false, colors: '0a1e22 e8fcf0 b4ddd7 9cc5c2 13393a a7f1d8 dcffe7 e8fcf0 0e2b2f 173f41 e8fcf0 305353 6eb5a7 ffa7a6 9ceeb4 b4ddd7 78e4c4 8fe6ff 164246 0c2428' },
-  classic: { horizon: false, header_rule: false, colors: 'ece1c7 211f1b 5a4d39 675841 dcc7a3 eeb655 f8d28b 211f1b 242522 434239 f6ebd0 b5a583 735f3d 952923 2e623b 5e503a a65814 3c626e e2d4b4 d6c6a2' },
+  graphite: { horizon: false, header_rule: false, colors: '0a0d12 f4f7fc c0cad8 99aabd 102848 5291f0 88c8ff ffffff 141b24 293643 f8fbff 2d3a4a 8298b1 ff9285 73e5ae 9bafc7 88c8ff ffd078 263546 0c131f' },
+  neon: { horizon: true, header_rule: true, colors: '0a081b fdf8ff dcd4ff b3acd9 41237a a067f6 96ffeb ffffff 191338 512a77 fffaff 453673 9481df ff9a97 76f7ae b4a6ec 61ffe1 ff80c5 472588 130e33' },
+  sunset: { horizon: true, header_rule: true, colors: '210d1c fff6e5 ffdcce e2b3ac 6a2133 eb6643 fff396 fffaf0 401329 8b3240 fff8e8 753348 e99972 ffafa7 b3f0b8 f8b48f ffd16c ff9190 922d4c 32102e' },
+  glass: { horizon: false, header_rule: false, colors: '051924 ecfffa c0eee9 8fc9c9 05475d 259baa b3fff4 f6fffd 082c3a 145166 efffff 1b525c 53b6ba ffaaa4 acf894 86d5d4 66ffd4 89cdff 0b5363 061f31' },
+  classic: { horizon: false, header_rule: false, colors: 'fff4d8 221d20 4b3c32 66533c f2cf82 e5a751 99481b 211b19 242732 5e5853 fff1cf bba984 786549 891631 145138 654931 872c12 125064 ffebbd f5dfae' },
 };

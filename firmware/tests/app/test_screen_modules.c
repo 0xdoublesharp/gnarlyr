@@ -230,11 +230,12 @@ static void cassette_now_playing_requires_stage_and_reattaches_after_other_modul
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK(screens.now_playing.config.cassette_draw == cassette_now_playing_draw);
     CHECK(screens.now_playing.config.cassette_animate == cassette_now_playing_animate);
-    CHECK(screens.now_playing.screen.full_screen);
+    CHECK_EQUAL(!BOARD_OPEN_REEL, screens.now_playing.screen.full_screen);
     CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
     CHECK(attach_now_playing(NOW_PLAYING_CASSETTE) == &STAGE_MODULE_ENTRY);
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK(screens.now_playing.config.cassette_draw == cassette_now_playing_draw);
+    CHECK_EQUAL(!BOARD_OPEN_REEL, screens.now_playing.screen.full_screen);
     CHECK(attach_now_playing(NOW_PLAYING_COVER) == &PLAYING_MODULE_ENTRY);
     CHECK(screens.now_playing.config.cassette_draw == NULL);
     CHECK(screens.now_playing.config.cassette_animate == NULL);

@@ -68,39 +68,45 @@ static void the_configuration_has_one_bulk_only_scsi_interface(void)
     CHECK_EQUAL(USB_ENDPOINT_BULK_OUT, reply.data[25 + 2]);
 }
 
-static void eject_status_uses_a_read_only_storage_hid_interface(void)
+static void eject_status_uses_the_storage_preview_hid_interface(void)
 {
     UsbDevice device = ready_device();
-    UsbSetup report = setup(0xA1, 1, 0x0300, USB_EJECT_INTERFACE, USB_EJECT_REPORT_BYTES);
+    UsbSetup report = setup(0xA1, 1, 0x0300, USB_PREVIEW_INTERFACE, USB_PREVIEW_REPORT_BYTES);
     CHECK_EQUAL(USB_REPLY_STALL, usb_device_setup(&device, report).kind);
-    device.eject_status = true;
+    usb_preview_init(&device.preview, 7);
     CHECK_EQUAL(USB_REPLY_STALL, usb_device_setup(&device, report).kind);
     UsbReply configuration = usb_device_setup(&device, setup(0x80, 6, 0x0200, 0, 255));
     CHECK_EQUAL(57, configuration.length);
     CHECK_EQUAL(57, configuration.data[2]);
     CHECK_EQUAL(2, configuration.data[4]);
     CHECK_EQUAL(3, configuration.data[37]);
-    CHECK_EQUAL(USB_EJECT_ENDPOINT, configuration.data[52]);
+    CHECK_EQUAL(USB_PREVIEW_ENDPOINT, configuration.data[52]);
     UsbReply descriptor =
-        usb_device_setup(&device, setup(0x81, 6, 0x2200, USB_EJECT_INTERFACE, 255));
+        usb_device_setup(&device, setup(0x81, 6, 0x2200, USB_PREVIEW_INTERFACE, 255));
     static const uint8_t usage[] = {0x06, 0x5A, 0xFF, 0x09, 1};
     CHECK_EQUAL(USB_REPLY_DATA, descriptor.kind);
     CHECK(memcmp(descriptor.data, usage, sizeof usage) == 0);
 
     usb_device_setup(&device, setup(0x00, 9, 1, 0, 0));
     UsbReply idle = usb_device_setup(&device, report);
-    static const uint8_t idle_bytes[] = {1, 0, 0, 0};
-    CHECK_EQUAL(USB_EJECT_REPORT_BYTES, idle.length);
+    static const uint8_t idle_bytes[] = {1, 0x17, 0, 0};
+    CHECK_EQUAL(USB_PREVIEW_REPORT_BYTES, idle.length);
     CHECK(memcmp(idle.data, idle_bytes, sizeof idle_bytes) == 0);
-    device.eject_request = 19;
+    device.preview.eject_request = 19;
     UsbReply pending = usb_device_setup(&device, report);
-    static const uint8_t pending_bytes[] = {2, 0, 0, 19};
-    CHECK_EQUAL(USB_EJECT_REPORT_BYTES, pending.length);
+    static const uint8_t pending_bytes[] = {2, 0x17, 0, 19};
+    CHECK_EQUAL(USB_PREVIEW_REPORT_BYTES, pending.length);
     CHECK(memcmp(pending.data, pending_bytes, sizeof pending_bytes) == 0);
+    static const uint8_t begin[] = {1, 9, 0, 0};
+    CHECK(usb_preview_request(&device.preview, begin, 0));
+    static const uint8_t preview_bytes[] = {1, 0x17, 9, 0};
+    CHECK(memcmp(usb_device_setup(&device, report).data, preview_bytes, sizeof preview_bytes) == 0);
+    usb_preview_cancel(&device.preview);
+    CHECK(memcmp(usb_device_setup(&device, report).data, pending_bytes, sizeof pending_bytes) == 0);
     CHECK_EQUAL(USB_REPLY_STALL,
-                usb_device_setup(&device, setup(0x21, 9, 0x0300, USB_EJECT_INTERFACE, 4)).kind);
+                usb_device_setup(&device, setup(0x21, 9, 0x0300, USB_PREVIEW_INTERFACE, 3)).kind);
     CHECK_EQUAL(USB_REPLY_STALL,
-                usb_device_setup(&device, setup(0xA1, 1, 0x0300, USB_EJECT_INTERFACE, 3)).kind);
+                usb_device_setup(&device, setup(0xA1, 1, 0x0300, USB_PREVIEW_INTERFACE, 3)).kind);
     CHECK_EQUAL(USB_REPLY_STALL, usb_device_setup(&device, setup(0xA1, 1, 0x0300, 0, 4)).kind);
 }
 
@@ -360,7 +366,7 @@ int main(void)
         TEST_CASE(the_device_descriptor_names_a_full_speed_mass_storage_device),
         TEST_CASE(a_short_request_gets_a_short_reply),
         TEST_CASE(the_configuration_has_one_bulk_only_scsi_interface),
-        TEST_CASE(eject_status_uses_a_read_only_storage_hid_interface),
+        TEST_CASE(eject_status_uses_the_storage_preview_hid_interface),
         TEST_CASE(string_descriptors_are_utf16),
         TEST_CASE(the_product_string_names_the_firmware_and_the_manufacturer_string_its_maker),
         TEST_CASE(unknown_descriptors_stall),

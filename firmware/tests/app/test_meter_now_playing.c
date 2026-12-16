@@ -176,6 +176,25 @@ static int lit_segments(Canvas *canvas, int side)
     return lit;
 }
 
+static void a_paused_meter_stops_stepping_once_it_has_fallen_to_rest(void)
+{
+    start(0, TEXT_SIZE_MEDIUM, APPEARANCE_NEON_NOIR, NOW_PLAYING_VU);
+    screen.now_ms = 1000;
+    animate_frames(8);
+    screen.status.state = PLAYER_PAUSED;
+    int presents = fake_hal_present_count();
+    animate_frames(1);
+    CHECK(fake_hal_present_count() > presents);
+    animate_frames(100);
+    CHECK(!playing_work_styles()->meter.active);
+    presents = fake_hal_present_count();
+    animate_frames(50);
+    CHECK_EQUAL(presents, fake_hal_present_count());
+    screen.status.state = PLAYER_PLAYING;
+    animate_frames(1);
+    CHECK(fake_hal_present_count() > presents);
+}
+
 static void each_channel_lights_its_own_row_of_segments(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
@@ -420,9 +439,9 @@ static void the_floor_lines_brighten_with_the_bass(void)
 static void the_floor_pulse_falls_one_step_every_other_tick(void)
 {
     start(0, TEXT_SIZE_MEDIUM, APPEARANCE_NEON_NOIR, NOW_PLAYING_SPECTRUM);
-    screen.status.state = PLAYER_PAUSED;
     screen.now_ms = 900;
     animate_frames(1);
+    screen.status.state = PLAYER_PAUSED;
     playing_work_styles()->meter.pulse = SUNSET_PULSE_STEPS - 1;
     static const uint8_t EXPECTED[] = {3, 2, 2, 1, 1, 0, 0};
     for (size_t tick = 0; tick < sizeof EXPECTED; tick++) {
@@ -566,6 +585,7 @@ int main(void)
         TEST_CASE(cover_flow_and_the_styles_take_turns_with_the_playing_work_area),
         TEST_CASE(art_and_text_fit_every_theme_orientation_and_size),
         TEST_CASE(partial_redraws_match_a_full_redraw_in_every_theme_and_orientation),
+        TEST_CASE(a_paused_meter_stops_stepping_once_it_has_fallen_to_rest),
         TEST_CASE(each_channel_lights_its_own_row_of_segments),
         TEST_CASE(a_falling_level_leaves_a_hold_segment_in_the_second_colour),
         TEST_CASE(a_peak_lights_the_last_segment_for_half_a_second),

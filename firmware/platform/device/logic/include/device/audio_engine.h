@@ -49,7 +49,8 @@ typedef enum AudioCodec {
     AUDIO_CODEC_DSD,
     AUDIO_CODEC_AIFF,
     AUDIO_CODEC_APE,
-    AUDIO_CODEC_WMA
+    AUDIO_CODEC_WMA,
+    AUDIO_CODEC_QOA
 } AudioCodec;
 
 typedef struct AudioTrackInfo {
@@ -95,6 +96,7 @@ typedef struct AudioEngineTrack {
     uint32_t token;
     uint32_t replay_gain;
     uint32_t fade_ms;
+    bool pregap;
 } AudioEngineTrack;
 
 typedef struct AudioSegment {
@@ -116,6 +118,7 @@ typedef struct AudioEngineStatus {
     uint32_t token;
     uint32_t position_ms;
     uint32_t position_samples;
+    uint32_t pregap_ms;
     bool failed;
     AudioTrackInfo track;
 } AudioEngineStatus;
@@ -150,6 +153,9 @@ typedef struct AudioEngine {
     uint32_t output_rate;
     AudioResample resample;
     bool has_next;
+    bool next_pregap;
+    uint32_t pregap_start;
+    uint32_t pregap_end;
     uint32_t next_token;
     uint32_t next_start_ms;
     uint32_t next_end_ms;

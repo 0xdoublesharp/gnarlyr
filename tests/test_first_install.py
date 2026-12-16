@@ -1,4 +1,7 @@
 import hashlib
+import json
+import plistlib
+import subprocess
 import shutil
 import struct
 import sys
@@ -66,6 +69,38 @@ class FirstInstall(VolumeCase):
         self.image.write_bytes(self.data)
         self.io = InstallIO()
         self.stock = StockHost(self.root, self.card, self.io)
+
+    def test_mac_usb_host_without_media_resolves_stock_storage_through_iokit(self):
+        stock = {"_name": "ECHO", "USBDeviceKeyVendorID": "0x071b", "USBDeviceKeyProductID": "0x3203",
+                 "USBKeyLocationID": "0x00110000", "USBDeviceKeySerialNumber": "USBV1.00"}
+        profile = {"SPUSBDataType": [], "SPUSBHostDataType": [{"_items": [stock]}]}
+        registry = [{"idVendor": 0x071b, "idProduct": 0x3203, "USB Product Name": "ECHO",
+                     "USB Serial Number": "USBV1.00", "locationID": 0x00110000,
+                     "IORegistryEntryChildren": [{"SCSI Logical Unit Number": 0, "IORegistryEntryChildren": [
+                         {"BSD Name": "disk6", "Whole": True, "Size": 4 << 30}]}]}]
+        disks = {"AllDisksAndPartitions": [
+            {"DeviceIdentifier": "disk6", "Size": 4 << 30, "Partitions": [
+                {"DeviceIdentifier": "disk6s1", "MountPoint": "/Volumes/ECHO", "VolumeName": "ECHO", "Size": 3 << 30}]},
+        ]}
+        inventory = [plistlib.dumps(registry), plistlib.dumps(disks),
+                     plistlib.dumps({"MountPoint": "/Volumes/ECHO", "DeviceIdentifier": "disk6s1"})]
+        tool = echo_debug.Tool(echo_debug.MacHost())
+        result = subprocess.CompletedProcess([], 0, json.dumps(profile))
+        with mock.patch.object(subprocess, "run", return_value=result) as run, \
+                mock.patch.object(subprocess, "check_output", side_effect=inventory):
+            player = echo_first_install.stock_player(tool)
+        self.assertIn("SPUSBHostDataType", run.call_args.args[0])
+        self.assertEqual(echo_first_install.mounted_volumes(player), (Path("/Volumes/ECHO"), []))
+        with mock.patch.object(subprocess, "run", return_value=result), \
+                mock.patch.object(subprocess, "check_output", side_effect=OSError("disconnected")):
+            with self.assertRaises(echo_debug.DebugError) as error:
+                echo_first_install.stock_player(tool)
+        self.assertEqual(error.exception.code, "usb_listing_failed")
+
+    def test_stock_digest_works_with_command_line_tools_python(self):
+        with mock.patch.object(sys, "platform", "darwin"), mock.patch("fcntl.fcntl"):
+            self.assertEqual(echo_first_install.MacInstallIO().digest(self.image),
+                             hashlib.sha256(self.data).hexdigest())
 
     def test_cli_prepares_stock_first_install_without_existing_data_folder(self):
         code, result = self.run_cli("first-install", str(self.image), host=self.stock)

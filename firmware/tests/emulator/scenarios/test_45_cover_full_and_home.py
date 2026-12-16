@@ -5,14 +5,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, main, settings_file
+from player_image_harness import PlayerImageHarness, IDENTITY, main, settings_file
 
 import cover_export
 import echo_sync
 import library_index
-from echo_emulator.fat_volume import FIXED_DATE, FIXED_TIME, Fat32Volume
-from echo_emulator.playback import Rig
-from echo_emulator.power import DecoderLoad
+from player_emulator.fat_volume import FIXED_DATE, FIXED_TIME, Fat32Volume
+from player_emulator.playback import Rig
+from player_emulator.power import DecoderLoad
 from test_44_high_rate_feed import EASY_THEN_BUSY, encode, flac, price_core_0
 
 ARTIST = "SkiiTour"
@@ -160,7 +160,7 @@ def caption_bands(frame):
     return bands
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def tag(self):
         return self.image[0x30:0x38].rstrip(b"\0").decode("ascii", "replace")
 
@@ -306,4 +306,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

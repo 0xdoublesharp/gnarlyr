@@ -9,6 +9,7 @@
 #include "device/update_names.h"
 #include "fat_entry.h"
 #include "fat_layout.h"
+#include "hal/board_caps.h"
 #include "sparse_card.h"
 
 static const char LONG_NAME_PATH[] =
@@ -18,10 +19,13 @@ static const char INTRO_PATH[] =
 static const char EMOJI_PATH[] = "/Music/\xf0\x9f\x8e\xb5 Emoji/track.mp3";
 
 enum {
+    UTC_2026_HALF_SECONDS = 883612800,
+    UTC_2027_HALF_SECONDS = 899380800,
     MBR_TABLE = 0x1BE,
     MBR_ENTRY_BYTES = 16,
-    UTC_2026_HALF_SECONDS = 883612800,
-    UTC_2027_HALF_SECONDS = 899380800
+    GPT_ENTRIES_LBA = 2,
+    GPT_EFI_LBA = 40,
+    GPT_DATA_LBA = GPT_EFI_LBA + 200 * 1024 * 1024 / FAT_SECTOR_SIZE
 };
 
 typedef struct Card {
@@ -112,6 +116,31 @@ static uint8_t *mbr_entry(SparseCard *card, uint32_t index)
     return card->bytes + MBR_TABLE + MBR_ENTRY_BYTES * index;
 }
 
+static void a_filesystem_cannot_extend_past_its_mbr_partition(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof fixtures[0]; index++) {
+        Card card;
+        CHECK(sparse_card_load(&card.sparse, fixtures[index]));
+        uint8_t *entry = mbr_entry(&card.sparse, 0);
+        bytes_put_le32(entry + 12, bytes_le32(entry + 12) - 1);
+        BlockDevice device = sparse_card_device(&card.sparse);
+        CHECK(!fat_mount(&card.volume, device));
+        CHECK(!fat_mountable(device));
+        sparse_card_free(&card.sparse);
+    }
+}
+
+static void wrapping_fat_copies_are_rejected(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *boot = card.sparse.bytes + 63 * FAT_SECTOR_SIZE;
+    bytes_put_le32(boot + 36, 0x80000000u + bytes_le32(boot + 36));
+    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    sparse_card_free(&card.sparse);
+}
+
 static void a_later_mbr_partition_mounts_when_the_first_is_not_fat(void)
 {
     Card card;
@@ -129,6 +158,175 @@ static void a_later_mbr_partition_mounts_when_the_first_is_not_fat(void)
     sparse_card_free(&card.sparse);
 }
 
+typedef struct GptDisk {
+    Card card;
+    uint32_t original_start;
+} GptDisk;
+
+static const uint8_t BASIC_DATA_GUID[] = {0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
+                                          0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7};
+static const uint8_t EFI_SYSTEM_GUID[] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11,
+                                          0xBA, 0x4B, 0,    0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
+
+static bool read_gpt_disk(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    GptDisk *disk = context;
+    if (lba == GPT_EFI_LBA) {
+        lba = disk->original_start;
+    } else if (lba >= GPT_DATA_LBA) {
+        lba = lba - GPT_DATA_LBA + disk->original_start;
+    }
+    BlockDevice backing = sparse_card_device(&disk->card.sparse);
+    return backing.read(backing.context, lba, count, buffer);
+}
+
+static BlockDevice gpt_device(GptDisk *disk)
+{
+    return (BlockDevice){.read = read_gpt_disk, .context = disk};
+}
+
+static uint8_t *prepare_gpt(GptDisk *disk, const char *name, uint32_t size, uint32_t count)
+{
+    SparseCard *card = &disk->card.sparse;
+    CHECK(sparse_card_load(card, name));
+    disk->original_start = bytes_le32(mbr_entry(card, 0) + 8);
+    memset(mbr_entry(card, 0), 0, MBR_ENTRY_BYTES * 4);
+    mbr_entry(card, 2)[4] = 0xEE;
+    bytes_put_le32(mbr_entry(card, 2) + 8, 1);
+    uint8_t *header = card->bytes + FAT_SECTOR_SIZE;
+    memset(header, 0, FAT_SECTOR_SIZE);
+    memcpy(header, "EFI PART", 8);
+    bytes_put_le32(header + 8, 0x10000);
+    bytes_put_le32(header + 12, 92);
+    bytes_put_le32(header + 24, 1);
+    bytes_put_le32(header + 72, GPT_ENTRIES_LBA);
+    bytes_put_le32(header + 80, count);
+    bytes_put_le32(header + 84, size);
+    return header;
+}
+
+static uint8_t *put_gpt_entry(uint8_t *header, uint32_t index, const uint8_t *type, uint32_t lba)
+{
+    uint8_t *entry = header + FAT_SECTOR_SIZE + index * bytes_le32(header + 84);
+    memcpy(entry, type, 16);
+    bytes_put_le32(entry + 32, lba);
+    return entry;
+}
+
+static void a_mac_style_gpt_mounts_basic_data_and_skips_the_fat32_efi_volume(void)
+{
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 128, 128);
+    bytes_put_le32(put_gpt_entry(header, 0, EFI_SYSTEM_GUID, GPT_EFI_LBA) + 40, GPT_DATA_LBA - 1);
+    put_gpt_entry(header, 1, BASIC_DATA_GUID, GPT_DATA_LBA);
+    uint8_t *hybrid = mbr_entry(&disk.card.sparse, 0);
+    hybrid[4] = 0x0B;
+    bytes_put_le32(hybrid + 8, GPT_EFI_LBA);
+    CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
+    CHECK_EQUAL(FAT_TYPE_32, disk.card.volume.type);
+    CHECK_EQUAL(GPT_DATA_LBA, disk.card.volume.volume_start);
+    if (disk.card.volume.volume_start == GPT_DATA_LBA) {
+        check_file(&disk.card, "/README.TXT", 2, 100);
+    }
+    sparse_card_free(&disk.card.sparse);
+}
+
+static void gpt_read_failures_do_not_select_a_hybrid_efi_alias(void)
+{
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 128, 2);
+    put_gpt_entry(header, 0, EFI_SYSTEM_GUID, GPT_EFI_LBA);
+    put_gpt_entry(header, 1, BASIC_DATA_GUID, GPT_DATA_LBA);
+    uint8_t *alias = mbr_entry(&disk.card.sparse, 0);
+    alias[4] = 0x0B;
+    bytes_put_le32(alias + 8, GPT_EFI_LBA);
+    for (uint32_t read = 2; read <= 4; read++) {
+        FaultDevice fault;
+        CHECK(!fat_mount(&disk.card.volume, failing_device(&fault, gpt_device(&disk), read, 0)));
+        CHECK_EQUAL(read, fault.reads);
+    }
+    bytes_put_le32(header + 80, 1);
+    CHECK(!fat_mount(&disk.card.volume, gpt_device(&disk)));
+    CHECK(!fat_mountable(gpt_device(&disk)));
+    CHECK_EQUAL(0, disk.card.sparse.writes);
+    sparse_card_free(&disk.card.sparse);
+}
+
+static void a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume(void)
+{
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 128, 1);
+    put_gpt_entry(header, 0, BASIC_DATA_GUID, GPT_DATA_LBA + 1);
+    uint8_t *entry = mbr_entry(&disk.card.sparse, 3);
+    entry[4] = 0x0B;
+    bytes_put_le32(entry + 8, GPT_DATA_LBA);
+    bytes_put_le32(entry + 12, disk.card.sparse.sector_count - disk.original_start);
+    for (int attempt = 0; attempt < 2; attempt++) {
+        CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
+        CHECK_EQUAL(FAT_TYPE_32, disk.card.volume.type);
+        CHECK_EQUAL(GPT_DATA_LBA, disk.card.volume.volume_start);
+        header[0] = 0;
+    }
+    sparse_card_free(&disk.card.sparse);
+}
+
+static void a_gpt_exfat_volume_mounts_after_unusable_entries(void)
+{
+    static const uint8_t EMPTY_GUID[16] = {0};
+    for (uint32_t size = 128; size <= 512; size *= 2) {
+        GptDisk disk;
+        uint8_t *header = prepare_gpt(&disk, "exfat_mbr", size, 5);
+        put_gpt_entry(header, 0, EMPTY_GUID, GPT_EFI_LBA);
+        put_gpt_entry(header, 1, BASIC_DATA_GUID, 0);
+        bytes_put_le32(put_gpt_entry(header, 2, BASIC_DATA_GUID, GPT_EFI_LBA) + 36, 1);
+        put_gpt_entry(header, 3, BASIC_DATA_GUID, GPT_DATA_LBA + 1);
+        put_gpt_entry(header, 4, BASIC_DATA_GUID, GPT_DATA_LBA);
+        CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
+        CHECK_EQUAL(FAT_TYPE_EXFAT, disk.card.volume.type);
+        CHECK_EQUAL(GPT_DATA_LBA, disk.card.volume.volume_start);
+        sparse_card_free(&disk.card.sparse);
+    }
+}
+
+static void a_gpt_scan_stops_after_128_entries(void)
+{
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 128, UINT32_MAX);
+    put_gpt_entry(header, 128, BASIC_DATA_GUID, GPT_DATA_LBA);
+    FaultDevice fault;
+    CHECK(!fat_mount(&disk.card.volume, failing_device(&fault, gpt_device(&disk), 0, 0)));
+    CHECK_EQUAL(34, fault.reads);
+    uint8_t *alias = mbr_entry(&disk.card.sparse, 1);
+    alias[4] = 0x0C;
+    bytes_put_le32(alias + 8, GPT_EFI_LBA);
+    CHECK(!fat_mountable(gpt_device(&disk)));
+    put_gpt_entry(header, 127, BASIC_DATA_GUID, GPT_DATA_LBA);
+    CHECK(fat_mount(&disk.card.volume, gpt_device(&disk)));
+    CHECK_EQUAL(GPT_DATA_LBA, disk.card.volume.volume_start);
+    sparse_card_free(&disk.card.sparse);
+}
+
+static void malformed_gpt_headers_never_read_the_entry_array(void)
+{
+    static const struct {
+        uint32_t offset;
+        uint32_t value;
+    } INVALID[] = {{0, 0},  {72, 1},  {76, 1},   {72, UINT32_MAX}, {80, 0},
+                   {84, 0}, {84, 64}, {84, 384}, {84, 1024}};
+    GptDisk disk;
+    uint8_t *header = prepare_gpt(&disk, "fat32_mbr", 512, 128);
+    for (size_t index = 0; index < sizeof INVALID / sizeof INVALID[0]; index++) {
+        uint8_t *field = header + INVALID[index].offset;
+        uint32_t original = bytes_le32(field);
+        bytes_put_le32(field, INVALID[index].value);
+        FaultDevice fault;
+        CHECK(!fat_mount(&disk.card.volume, failing_device(&fault, gpt_device(&disk), 0, 0)));
+        CHECK_EQUAL(2, fault.reads);
+        bytes_put_le32(field, original);
+    }
+    sparse_card_free(&disk.card.sparse);
+}
+
 static void a_failed_mbr_read_does_not_redirect_the_library_to_another_partition(void)
 {
     Card card;
@@ -138,24 +336,6 @@ static void a_failed_mbr_read_does_not_redirect_the_library_to_another_partition
     bytes_put_le32(mbr_entry(&card.sparse, 0) + 8, 1);
     CHECK(!fat_mount(&card.volume, failing_device(&fault, sparse_card_device(&card.sparse), 2, 0)));
     CHECK_EQUAL(2, fault.reads);
-    CHECK_EQUAL(0, card.sparse.writes);
-    sparse_card_free(&card.sparse);
-}
-
-static void a_protective_mbr_never_selects_a_fat_alias(void)
-{
-    Card card;
-    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
-    uint8_t *first = mbr_entry(&card.sparse, 0);
-    uint8_t *second = mbr_entry(&card.sparse, 1);
-    memcpy(second, first, MBR_ENTRY_BYTES);
-    first[4] = 0xEE;
-    bytes_put_le32(first + 8, 1);
-    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
-    memcpy(first, second, MBR_ENTRY_BYTES);
-    second[4] = 0xEE;
-    bytes_put_le32(second + 8, 1);
-    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
     CHECK_EQUAL(0, card.sparse.writes);
     sparse_card_free(&card.sparse);
 }
@@ -940,6 +1120,28 @@ static void the_fat16_root_lists_its_files_and_folders(void)
     check_root_listing("fat16_superfloppy");
 }
 
+static void an_incomplete_exfat_name_does_not_reuse_a_prior_name(void)
+{
+    Card *card = mounted("exfat_mbr");
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/.fseventsd", &cursor));
+    uint8_t *root = card->sparse.bytes +
+                    fat_cluster_lba(&card->volume, card->volume.root_cluster) * FAT_SECTOR_SIZE;
+    CHECK_EQUAL(0xC1, root[160]);
+    root[160] = 0xC2;
+    card->volume.cache_count = 0;
+    CHECK(!fat_open_directory(&card->volume, "/.fseventsd", &cursor));
+    memcpy(card->volume.long_name,
+           (const uint16_t[]){'.', 'f', 's', 'e', 'v', 'e', 'n', 't', 's', 'd'},
+           10 * sizeof(uint16_t));
+    FatDirEntry found;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    while (fat_next_entry(&card->volume, &cursor, &found)) {
+        CHECK(strcmp(found.name, ".fseventsd") != 0);
+    }
+    sparse_card_free(&card->sparse);
+}
+
 static void the_exfat_root_lists_its_files_and_folders(void)
 {
     check_root_listing("exfat_mbr");
@@ -1195,7 +1397,7 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG.bak", 1));
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG/dir.bin", 1));
         CHECK(!update_open(volume, path, &file));
-        if (update_name_count() > 2) {
+        if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO) {
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV100.IMG", 2));
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/echov497.img", 3));
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV123.IMG", 4));
@@ -1205,6 +1407,15 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOECHO.IMG", 5));
             CHECK(update_open(volume, path, &file));
             CHECK_EQUAL(5, file.size);
+        } else if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512) {
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/MINIV400.IMG", 2));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(2, file.size);
+            CHECK(strcmp(path, "/MINIV400.IMG") == 0);
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/miniv500.img", 3));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(3, file.size);
+            CHECK(strcmp(path, "/MINIV500.IMG") == 0);
         }
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/" FIRMWARE_UPDATE_FILE, 6));
         CHECK(update_open(volume, path, &file));
@@ -1214,17 +1425,92 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
     }
 }
 
+typedef struct SectorFault {
+    BlockDevice inner;
+    uint32_t bad_lba;
+} SectorFault;
+
+static bool sector_fault_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    SectorFault *fault = context;
+    if (lba <= fault->bad_lba && fault->bad_lba - lba < count) {
+        return false;
+    }
+    return fault->inner.read(fault->inner.context, lba, count, buffer);
+}
+
+static void directory_read_errors_latch_failed_on_fat_and_exfat_cursors(void)
+{
+    static const char *const CARDS[] = {"fat32_mbr", "exfat_mbr"};
+    for (size_t kind = 0; kind < sizeof CARDS / sizeof CARDS[0]; kind++) {
+        Card *card = mounted(CARDS[kind]);
+        FatDirCursor cursor;
+        FatDirEntry entry;
+        CHECK(fat_open_directory(&card->volume, "/Many", &cursor));
+        uint32_t expected = 0;
+        while (fat_next_entry(&card->volume, &cursor, &entry)) {
+            expected++;
+        }
+        CHECK_EQUAL(240u, expected);
+        CHECK(!cursor.failed);
+
+        CHECK(fat_open_directory(&card->volume, "/Many", &cursor));
+        uint32_t second_cluster = 0;
+        CHECK(fat_file_sector(&card->volume, &cursor.directory, 1u << card->volume.cluster_shift,
+                              &second_cluster));
+        SectorFault fault = {.inner = sparse_card_device(&card->sparse), .bad_lba = second_cluster};
+        card->volume.device = (BlockDevice){sector_fault_read, &fault, NULL};
+        card->volume.cache_count = 0;
+        card->volume.fat_sector_valid = false;
+        uint32_t seen = 0;
+        while (fat_next_entry(&card->volume, &cursor, &entry)) {
+            seen++;
+        }
+        CHECK(seen > 0 && seen < expected);
+        CHECK(cursor.failed);
+        card->volume.device = sparse_card_device(&card->sparse);
+        CHECK(!fat_next_entry(&card->volume, &cursor, &entry));
+        CHECK(cursor.failed);
+
+        if (card->volume.type == FAT_TYPE_32) {
+            CHECK(fat_open_directory(&card->volume, "/Many", &cursor));
+            uint32_t fat_lba =
+                card->volume.fat_start + (cursor.directory.first_cluster * 4u) / FAT_SECTOR_SIZE;
+            fault.bad_lba = fat_lba;
+            card->volume.device = (BlockDevice){sector_fault_read, &fault, NULL};
+            card->volume.cache_count = 0;
+            card->volume.fat_sector_valid = false;
+            seen = 0;
+            while (fat_next_entry(&card->volume, &cursor, &entry)) {
+                seen++;
+            }
+            CHECK(seen > 0 && seen < expected);
+            CHECK(cursor.failed);
+            card->volume.device = sparse_card_device(&card->sparse);
+        }
+        sparse_card_free(&card->sparse);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(directory_read_errors_latch_failed_on_fat_and_exfat_cursors),
         TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
-        TEST_CASE(a_later_mbr_partition_mounts_when_the_first_is_not_fat),
+        TEST_CASE(a_filesystem_cannot_extend_past_its_mbr_partition),
+        TEST_CASE(wrapping_fat_copies_are_rejected),
         TEST_CASE(a_failed_mbr_read_does_not_redirect_the_library_to_another_partition),
-        TEST_CASE(a_protective_mbr_never_selects_a_fat_alias),
         TEST_CASE(a_single_fat32_partition_mounts_in_any_primary_slot),
         TEST_CASE(a_fat32_efi_partition_is_not_a_music_volume),
         TEST_CASE(a_large_fat32_mbr_volume_mounts_with_64k_clusters),
+        TEST_CASE(a_later_mbr_partition_mounts_when_the_first_is_not_fat),
+        TEST_CASE(a_mac_style_gpt_mounts_basic_data_and_skips_the_fat32_efi_volume),
+        TEST_CASE(gpt_read_failures_do_not_select_a_hybrid_efi_alias),
+        TEST_CASE(a_hybrid_mbr_mounts_when_gpt_has_no_mountable_volume),
+        TEST_CASE(a_gpt_exfat_volume_mounts_after_unusable_entries),
+        TEST_CASE(a_gpt_scan_stops_after_128_entries),
+        TEST_CASE(malformed_gpt_headers_never_read_the_entry_array),
         TEST_CASE(a_folder_opened_from_its_listing_lists_what_its_path_lists),
         TEST_CASE(a_lent_window_keeps_the_parent_folder_cached_while_children_are_listed),
         TEST_CASE(fat32_files_read_back_their_bytes),
@@ -1263,6 +1549,7 @@ int main(void)
         TEST_CASE(the_fat32_root_lists_its_files_and_folders),
         TEST_CASE(the_fat16_root_lists_its_files_and_folders),
         TEST_CASE(the_exfat_root_lists_its_files_and_folders),
+        TEST_CASE(an_incomplete_exfat_name_does_not_reuse_a_prior_name),
         TEST_CASE(exfat_times_become_utc_half_seconds_from_their_offset),
         TEST_CASE(fat32_folders_list_long_unicode_names),
         TEST_CASE(exfat_folders_list_long_unicode_names),

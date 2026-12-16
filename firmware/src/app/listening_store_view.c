@@ -1,21 +1,16 @@
-#include "listening_store.h"
+#include "listening_search.h"
 
-#include "core/deadline.h"
 #include "hal/audio.h"
-#include "hal/clock.h"
 #include "hal/system.h"
-#include "playback/mix_identity.h"
+
+#include "listening_snapshot.h"
 
 enum {
-    BATCH = LISTENING_NAME_BATCH,
-    MAX_READS = 64
+    BATCH = LISTENING_SEARCH_BATCH
 };
 
-typedef struct KeySearch {
-    const Library *library;
-    uint32_t key;
-    uint32_t count;
-} KeySearch;
+_Static_assert(LISTENING_SEARCH_WINDOW + LISTENING_SECTOR_RECORDS < LISTENING_SEARCH_SLOTS,
+               "a search window including its final sector must leave room for an empty slot");
 
 ListeningTotals listening_store_totals(const ListeningStore *store)
 {
@@ -25,188 +20,163 @@ ListeningTotals listening_store_totals(const ListeningStore *store)
     return totals;
 }
 
-static bool holds_key(const Library *library, const LibraryTrack *record, uint32_t key)
+void listening_search_begin(ListeningSearch *search, const ListeningStore *store)
 {
-    MixIdentity identity;
-    return mix_identity_of(library, record, &identity) == STORE_READY &&
-           mix_identity_hash(&identity) == key;
+    *search = (ListeningSearch){.store = store};
 }
 
-static bool search_batch(const KeySearch *search, uint32_t batch, uint32_t *index)
+static ListeningMatch *slot(ListeningSearch *search, uint32_t key)
 {
-    LibraryTrack records[BATCH];
-    uint32_t first = batch * BATCH;
-    uint32_t count = search->count - first < BATCH ? search->count - first : BATCH;
-    for (uint32_t at = 0; at < count; at++) {
-        if (!library_read_track(search->library, first + at, &records[at])) {
-            return false;
-        }
+    uint32_t at = key % LISTENING_SEARCH_SLOTS;
+    while (search->slots[at].used && search->slots[at].key != key) {
+        at = (at + 1) % LISTENING_SEARCH_SLOTS;
     }
-    for (uint32_t at = 0; at < count; at++) {
-        if (holds_key(search->library, &records[at], search->key)) {
-            *index = first + at;
-            return true;
-        }
-    }
-    return false;
+    return &search->slots[at];
 }
 
-static bool search_outward(const KeySearch *search, uint32_t start, uint32_t *index)
+static void copy_snapshot(const ListeningSnapshot *names, uint16_t number, ListeningText *text)
 {
-    uint32_t batches = (search->count + BATCH - 1) / BATCH;
-    uint32_t home = start / BATCH;
-    for (uint32_t away = 0; away < batches; away++) {
-        hal_system_keep_alive();
-        hal_audio_service();
-        if ((home + away < batches && search_batch(search, home + away, index)) ||
-            (away != 0 && away <= home && search_batch(search, home - away, index))) {
-            return true;
-        }
+    for (size_t i = 0; i + 1 < LISTENING_TEXT_BYTES; i++) {
+        text->title[i] = names->title[i];
+        text->artist[i] = names->artist[i];
+        text->album[i] = names->album[i];
     }
-    return false;
+    text->number = number;
+    text->album_index = LIBRARY_NONE;
 }
 
-static bool search_library(const Library *library, const ListeningTrack *track, uint32_t *index)
+static bool read_snapshot(const ListeningStore *store, const ListeningTrack *track,
+                          ListeningText *text)
 {
-    static int32_t shift;
-    KeySearch search = {library, track->key, library_count(library, LIBRARY_TRACKS)};
-    int32_t last = (int32_t)search.count - 1;
-    int32_t start = track->index + shift;
-    start = start < last ? start : last;
-    if (!search_outward(&search, start > 0 ? (uint32_t)start : 0, index)) {
+    const ListeningRoot *root = &store->log.root;
+    uint32_t age = (root->next - track->snapshot) % LISTENING_LOG_CAPACITY;
+    if (store->file.path == NULL || track->snapshot == 0 ||
+        track->snapshot > LISTENING_LOG_CAPACITY || age >= root->kept) {
         return false;
     }
-    shift = (int32_t)*index - track->index;
+    PathFile file = {LISTENING_NAMES_PATH, LISTENING_NAMES_BYTES};
+    uint32_t offset = (track->snapshot - 1u) * STORE_BLOCK_BYTES;
+    ListeningSnapshot names;
+    StoreHeader header;
+    if (!path_file_read(&file, offset, &names, sizeof names) ||
+        store_decode(&SNAPSHOT_KIND, (const uint8_t *)&names, &header) != STORE_READY ||
+        header.bytes != SNAPSHOT_BYTES || header.generation != root->next - age - 1 ||
+        header.binding != snapshot_binding(track)) {
+        return false;
+    }
+    if (text != NULL) {
+        copy_snapshot(&names, header.count, text);
+    }
     return true;
 }
 
-static bool find_track(const Library *library, const ListeningTrack *track, LibraryTrack *record)
+static void add_track(ListeningSearch *search, const ListeningTrack *track, bool need_album)
 {
-    uint32_t index = 0;
-    return (library_read_track(library, track->index, record) &&
-            holds_key(library, record, track->key)) ||
-           (search_library(library, track, &index) && library_read_track(library, index, record));
-}
-
-static bool record_text(const Library *library, const LibraryTrack *record, ListeningText *text)
-{
-    LibraryAlbum album;
-    LibraryGroup artist;
-    bool read = library_read_string(library, record->title, text->title, sizeof text->title);
-    if (library_read_album(library, record->album, &album)) {
-        read &= library_read_string(library, album.title, text->album, sizeof text->album);
-    }
-    if (library_read_group(library, LIBRARY_ARTISTS, record->artist, &artist)) {
-        read &= library_read_string(library, artist.name, text->artist, sizeof text->artist);
-    }
-    text->number = record->number;
-    text->album_index = record->album;
-    return read;
-}
-
-bool listening_store_text(void *context, const ListeningTrack *track, ListeningText *text)
-{
-    const ListeningStore *store = context;
-    LibraryTrack record;
-    *text = (ListeningText){0};
-    return find_track(store->library, track, &record) && record_text(store->library, &record, text);
-}
-
-void listening_names_request(ListeningNames *names, unsigned row, const ListeningTrack *track)
-{
-    names->tracks[row] = track;
-    names->unresolved |= 1u << row;
-}
-
-static void match_record(ListeningNames *names, const Library *library, const LibraryTrack *record)
-{
-    MixIdentity identity;
-    if (mix_identity_of(library, record, &identity) != STORE_READY) {
+    ListeningMatch *match = slot(search, track->key);
+    if (match->used && (match->queued || match->index != LIBRARY_NONE)) {
         return;
     }
-    uint32_t key = mix_identity_hash(&identity);
-    for (unsigned row = 0; row < LISTENING_NAME_LIMIT; ++row) {
-        uint32_t bit = 1u << row;
-        if ((names->unresolved & bit) != 0 && names->tracks[row]->key == key) {
-            names->matches[row] = *record;
-            names->unresolved &= ~bit;
-        }
-    }
-}
-
-static void probe(ListeningNames *names, const Library *library)
-{
-    unsigned row = names->probe++;
+    *match = (ListeningMatch){.key = track->key, .index = track->index, .used = true};
     LibraryTrack record;
-    if ((names->unresolved & (1u << row)) != 0 &&
-        library_read_track(library, names->tracks[row]->index, &record)) {
-        match_record(names, library, &record);
+    uint32_t key;
+    if (!library_read_track(search->store->library, track->index, &record) ||
+        !listening_key(search->store->library, &record, &key) || key != track->key) {
+        match->index = LIBRARY_NONE;
+        if (!need_album && read_snapshot(search->store, track, NULL)) {
+            return;
+        }
+        match->queued = true;
+        if (search->pending++ == 0) {
+            search->step = 0;
+            search->home = track->index / BATCH;
+        }
     }
 }
 
-static void begin_batch(ListeningNames *names, uint32_t count)
+void listening_search_add(ListeningSearch *search, const ListeningTrack *track)
 {
-    uint32_t batches = (count + BATCH - 1) / BATCH;
-    if (names->batch == 0) {
-        unsigned row = 0;
-        while ((names->unresolved & (1u << row)) == 0) {
-            row++;
-        }
-        names->base = names->tracks[row]->index / BATCH;
-    }
-    uint32_t step = names->batch++;
-    uint32_t distance = step % 2 == 0 ? step : batches - step;
-    names->base = (names->base + distance) % batches;
-    names->loaded = 0;
-    names->checked = 0;
-    names->readable = 0;
+    add_track(search, track, false);
 }
 
-static bool scan_step(ListeningNames *names, const Library *library, uint32_t count)
+void listening_search_add_album(ListeningSearch *search, const ListeningTrack *track)
 {
-    if (names->loaded == names->checked) {
-        if (names->batch * BATCH >= count) {
-            return true;
-        }
-        begin_batch(names, count);
-        hal_system_keep_alive();
-        hal_audio_service();
-    }
-    uint32_t next = names->base * BATCH + names->loaded;
-    if (names->loaded < BATCH && next < count) {
-        unsigned at = names->loaded++;
-        if (library_read_track(library, next, &names->records[at])) {
-            names->readable |= 1u << at;
-        }
-    } else {
-        unsigned at = names->checked++;
-        if ((names->readable & (1u << at)) != 0) {
-            match_record(names, library, &names->records[at]);
-        }
-    }
-    return false;
+    add_track(search, track, true);
 }
 
-bool listening_names_step(ListeningNames *names, const Library *library, uint32_t started_ms)
+static void match_keys(ListeningSearch *search, uint32_t first, uint32_t count)
 {
-    uint32_t count = library_count(library, LIBRARY_TRACKS);
-    for (int step = 0; step < MAX_READS && names->unresolved != 0; ++step) {
-        if (deadline_elapsed(hal_clock_milliseconds(), started_ms, LISTENING_NAME_BUDGET_MS)) {
-            break;
-        }
-        if (names->probe < LISTENING_NAME_LIMIT) {
-            probe(names, library);
-        } else if (scan_step(names, library, count)) {
-            return true;
+    for (uint32_t at = 0; at < count && search->pending > 0; at++) {
+        uint32_t key;
+        if (listening_key(search->store->library, &search->records[at], &key)) {
+            ListeningMatch *match = slot(search, key);
+            if (match->queued) {
+                match->queued = false;
+                match->index = (uint16_t)(first + at);
+                search->pending--;
+            }
         }
     }
-    return names->unresolved == 0;
 }
 
-bool listening_names_text(const ListeningNames *names, unsigned row, const Library *library,
-                          ListeningText *text)
+static void search_batch(ListeningSearch *search, uint32_t first, uint32_t count)
 {
+    hal_system_keep_alive();
+    hal_audio_service();
+    if (search->keys) {
+        match_keys(search, first, count);
+        search->keys = false;
+        return;
+    }
+    for (uint32_t at = 0; at < count; at++) {
+        if (!library_read_track(search->store->library, first + at, &search->records[at])) {
+            return;
+        }
+    }
+    search->keys = true;
+    search->step--;
+}
+
+bool listening_search_step(ListeningSearch *search)
+{
+    if (search->pending != 0) {
+        uint32_t count = library_count(search->store->library, LIBRARY_TRACKS);
+        uint32_t batches = (count + BATCH - 1) / BATCH;
+        uint32_t home = search->home < batches ? search->home : batches - 1;
+        while (search->step < 2 * batches) {
+            uint32_t step = search->step++;
+            uint32_t batch = step % 2 == 0 ? home + step / 2 : home - step / 2 - 1;
+            if (batch < batches) {
+                uint32_t first = batch * BATCH;
+                search_batch(search, first, count - first < BATCH ? count - first : BATCH);
+                return search->pending == 0;
+            }
+        }
+        search->pending = 0;
+    }
+    return true;
+}
+
+bool listening_search_text(void *context, const ListeningTrack *track, ListeningText *text)
+{
+    ListeningSearch *search = context;
+    ListeningMatch *match = slot(search, track->key);
+    const Library *library = search->store->library;
+    LibraryTrack record;
+    LibraryAlbum album;
+    LibraryGroup artist;
     *text = (ListeningText){0};
-    return (names->unresolved & (1u << row)) == 0 && names->tracks[row] != NULL &&
-           record_text(library, &names->matches[row], text);
+    if (!match->used || match->index == LIBRARY_NONE ||
+        !library_read_track(library, match->index, &record)) {
+        return read_snapshot(search->store, track, text);
+    }
+    bool read = library_read_string(library, record.title, text->title, sizeof text->title);
+    if (library_read_album(library, record.album, &album)) {
+        read &= library_read_string(library, album.title, text->album, sizeof text->album);
+    }
+    if (library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist)) {
+        read &= library_read_string(library, artist.name, text->artist, sizeof text->artist);
+    }
+    text->number = record.number;
+    text->album_index = record.album;
+    return read;
 }

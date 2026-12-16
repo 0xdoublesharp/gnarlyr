@@ -9,7 +9,9 @@ enum {
     CARD_AT = 4,
     INTERNAL_AT = MUSIC_CHECK_PRINT_BYTES + MUSIC_CHECK_VERSION_BYTES,
     STATE_AT = MUSIC_CHECK_STATE_AT,
-    GENERATION_AT = MUSIC_CHECK_GENERATION_AT
+    GENERATION_AT = MUSIC_CHECK_GENERATION_AT,
+    FOLDER_ORDER_AT = MUSIC_CHECK_RECORD_BYTES,
+    RECORD_BYTES = FOLDER_ORDER_AT + 4
 };
 
 _Static_assert(STATE_AT == INTERNAL_AT + 12, "the state follows the internal fingerprint");
@@ -37,22 +39,26 @@ bool music_record_read(MusicRecord *record)
         bytes_le32(bytes) != MUSIC_CHECK_RECORD_MAGIC) {
         return false;
     }
+    uint8_t order[4] = {0};
+    (void)music_check_read_at(FOLDER_ORDER_AT, order, sizeof order);
     *record = (MusicRecord){.card = decode_print(bytes + CARD_AT),
                             .internal = decode_print(bytes + INTERNAL_AT),
                             .internal_state = bytes_le32(bytes + STATE_AT),
-                            .generation = bytes_le32(bytes + GENERATION_AT)};
+                            .generation = bytes_le32(bytes + GENERATION_AT),
+                            .folder_order = bytes_le32(order)};
     return true;
 }
 
 void music_record_write(const MusicRecord *record)
 {
-    uint8_t bytes[MUSIC_CHECK_RECORD_BYTES];
+    uint8_t bytes[RECORD_BYTES];
     bytes_put_le32(bytes, MUSIC_CHECK_RECORD_MAGIC);
     encode_print(bytes + CARD_AT, record->card);
     music_check_put_version(bytes + MUSIC_CHECK_PRINT_BYTES);
     encode_print(bytes + INTERNAL_AT, record->internal);
     bytes_put_le32(bytes + STATE_AT, record->internal_state);
     bytes_put_le32(bytes + GENERATION_AT, record->generation);
+    bytes_put_le32(bytes + FOLDER_ORDER_AT, record->folder_order);
     (void)hal_file_write_at(MUSIC_CHECK_PATH, 0, bytes, sizeof bytes);
 }
 

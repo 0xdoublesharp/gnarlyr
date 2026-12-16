@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "app_state.h"
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
@@ -203,13 +204,45 @@ static void the_fade_follows_the_clock_and_its_direction(void)
         uint32_t steps[] = {0, TIMINGS[closing].fade_ms / 2, TIMINGS[closing].fade_ms * 2};
         uint16_t expected[] = {0, WIRE_BOOT_ONE / 2, WIRE_BOOT_ONE};
         for (int step = 0; step < 3; step++) {
-            fake_hal_set_milliseconds(1000 + steps[step]);
+            app.now_ms = 1000 + steps[step];
             Canvas canvas = canvas_make(backdrop, screen_of(&theme));
             wire_boot_draw(&canvas, &theme, screen_of(&theme),
                            (WireBootFrame){MARK, expected[step], closing != 0});
             canvas = canvas_make(pixels, screen_of(&theme));
             wire_boot_fade(&canvas, &theme, &fade, MARK);
             same_pixels(&theme);
+        }
+    }
+}
+
+static int power_slot;
+
+static bool draw_power(const Theme *theme, Canvas *canvas, int slot, Rect area)
+{
+    CHECK_EQUAL(THEME_POWER_WIDTH, area.width);
+    CHECK_EQUAL(THEME_POWER_HEIGHT, area.height);
+    CHECK_EQUAL((theme->metrics.screen_width - THEME_POWER_WIDTH) / 2, area.x);
+    CHECK_EQUAL((theme->metrics.screen_height - THEME_POWER_HEIGHT) / 2, area.y);
+    power_slot = slot;
+    canvas_fill_rect(canvas, area, (Color)slot);
+    return true;
+}
+
+static void power_frames_follow_the_opening_and_closing_clocks(void)
+{
+    ThemeVisualStyle style = {.scene_mask = THEME_STYLE_POWER};
+    for (int closing = 0; closing < 2; closing++) {
+        Theme theme = theme_for(APPEARANCE_CLASSIC, closing);
+        theme.visual_style = &style;
+        theme.draw_art = draw_power;
+        for (int i = 0; i <= FRAMES; i++) {
+            uint16_t at = (uint16_t)(i * WIRE_BOOT_ONE / FRAMES);
+            Canvas canvas = draw(&theme, (WireBootFrame){MARK, at, closing != 0});
+            int expected = THEME_ART_POWER_FIRST + closing * FRAMES + (i < FRAMES ? i : FRAMES - 1);
+            CHECK_EQUAL(expected, power_slot);
+            CHECK_EQUAL(expected, canvas_pixel_at(&canvas, canvas.bounds.width / 2,
+                                                  canvas.bounds.height / 2));
+            CHECK_EQUAL(theme.colors.background, canvas_pixel_at(&canvas, 0, 0));
         }
     }
 }
@@ -244,6 +277,7 @@ int main(void)
         TEST_CASE(the_closing_ends_dark),
         TEST_CASE(every_frame_stays_inside_its_area),
         TEST_CASE(the_fade_follows_the_clock_and_its_direction),
+        TEST_CASE(power_frames_follow_the_opening_and_closing_clocks),
         TEST_CASE(every_theme_and_orientation_draws_both_sequences),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

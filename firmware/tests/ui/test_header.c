@@ -1,4 +1,6 @@
 #include "check.h"
+#include "core/i18n.h"
+#include "test_pack.h"
 #include "ui/header.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
@@ -132,6 +134,28 @@ static void a_theme_can_choose_an_accent_header_rule(void)
     CHECK(ui_test_area_has_only(&canvas, rule, theme.colors.accent));
 }
 
+static void rtl_published_room_puts_the_title_at_its_right_edge(void)
+{
+    static uint8_t rtl_pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(rtl_pack, (TestPackLanguage){"ar", "RTL", NULL});
+    rtl_pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(rtl_pack, size);
+    CHECK(i18n_attach(rtl_pack, size));
+
+    Theme theme = TEST_THEME;
+    theme.header_room = (HeaderRoom){10, 30, 0};
+    Canvas canvas = ui_test_canvas();
+    header_draw(&canvas, &theme, "A");
+    Rect left_part = {10, 0, 16, TEST_HEADER_HEIGHT};
+    Rect right_part = {26, 0, 4, TEST_HEADER_HEIGHT};
+    Rect after = {30, 0, TEST_SCREEN_WIDTH - 30, TEST_HEADER_HEIGHT};
+    CHECK(!ui_test_area_has_color(&canvas, left_part, theme.colors.header_text));
+    CHECK(ui_test_area_has_color(&canvas, right_part, theme.colors.header_text));
+    CHECK(!ui_test_area_has_color(&canvas, after, theme.colors.header_text));
+
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -146,6 +170,7 @@ int main(void)
         TEST_CASE(a_title_wider_than_its_room_stays_inside_it),
         TEST_CASE(a_marquee_shift_moves_the_title_left),
         TEST_CASE(a_long_title_may_use_the_width_a_portrait_header_gives_it),
+        TEST_CASE(rtl_published_room_puts_the_title_at_its_right_edge),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

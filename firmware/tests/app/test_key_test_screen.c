@@ -100,13 +100,12 @@ static void entering_again_starts_a_new_history(void)
     CHECK(!test.has_last);
 }
 
-static int needed_height(void)
+static int needed_height(int scale)
 {
     int width = theme_content_area(&theme).width - 2 * theme.metrics.padding;
     int small = font_line_height(theme.fonts.small);
     int caution = label_wrap_count(theme.fonts.small, i18n_text(STR_KEY_TEST_CAUTION), width);
-    int reading =
-        font_line_height(theme.fonts.title) * KEY_TEST_SCALE + font_line_height(theme.fonts.body);
+    int reading = font_line_height(theme.fonts.title) * scale + font_line_height(theme.fonts.body);
     int body = theme_is_portrait(&theme) ? reading + small : (reading > small ? reading : small);
     return body + small * (1 + caution);
 }
@@ -131,7 +130,10 @@ static void the_key_test_fits_every_text_size_and_orientation(void)
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             test.screen.draw(&test, &canvas);
-            CHECK(needed_height() <= theme_content_area(&theme).height - 2 * theme.metrics.padding);
+            int room = theme_content_area(&theme).height - 2 * theme.metrics.padding;
+            int scale = key_test_scale(&theme);
+            CHECK(needed_height(scale) <= room);
+            CHECK(scale == KEY_TEST_SCALE || needed_height(KEY_TEST_SCALE) > room);
             screen_snapshot_write(&canvas, "key-test", orientation * TEXT_SIZE_COUNT + size);
         }
     }

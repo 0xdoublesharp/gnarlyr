@@ -100,7 +100,7 @@ def square_crop(image):
 def cover_pixels(image, size):
     from PIL import Image
     resized = square_crop(image.convert("RGB")).resize((size, size), Image.Resampling.LANCZOS)
-    return [rgb565(*pixel) for pixel in resized.getdata()]
+    return [rgb565(*pixel) for pixel in struct.iter_unpack("3B", resized.tobytes())]
 
 
 def mp4_pictures(tags):

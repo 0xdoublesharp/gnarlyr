@@ -1,24 +1,20 @@
 #include "frame_overlay.h"
 
-#include "core/seam.h"
 #include "core/string_builder.h"
+#include "hal/display.h"
 #include "ui/label.h"
 
 enum {
-    OVERLAY_WIDTH = 192,
+    OVERLAY_MARGIN = 4,
+    OVERLAY_WIDTH = BOARD_COMPACT_DISPLAY ? HAL_DISPLAY_SHORT_SIDE - 2 * OVERLAY_MARGIN : 192,
     OVERLAY_LINE_HEIGHT = 18,
     OVERLAY_LINES = 4,
     OVERLAY_HEIGHT = OVERLAY_LINE_HEIGHT * OVERLAY_LINES,
-    OVERLAY_MARGIN = 4,
     MICROSECONDS_PER_MILLISECOND = 1000,
     PERCENT = 100
 };
 
 static const Color OVERLAY_TEXT = COLOR_RGB(124, 252, 0);
-static const char FRAME_PATTERN[] = "# u# d# s#";
-static const char AUDIO_PATTERN[] = "b# x# o# L#%";
-static const char BLOCK_PATTERN[] = "d#/# c#/#";
-static const char PARTS_PATTERN[] = "c# r# t# b# h# a#";
 
 Rect frame_overlay_area(const Theme *theme)
 {
@@ -32,30 +28,61 @@ Color frame_overlay_background(void)
     return COLOR_RGB(0, 0, 0);
 }
 
+enum {
+    LINE_FRAME,
+    LINE_AUDIO,
+    LINE_BLOCKS,
+    LINE_PARTS,
+    LINE_VALUES = 4,
+    OVERLAY_VALUES = LINE_VALUES * 3 + DRAW_PART_COUNT
+};
+
 typedef struct OverlayLine {
     const char *pattern;
-    const uint32_t *values;
     uint32_t unit;
 } OverlayLine;
 
-typedef struct OverlayCursor {
-    Canvas *canvas;
-    const Font *font;
-    Rect line;
-} OverlayCursor;
+static const OverlayLine LINES[OVERLAY_LINES] = {
+    {"# u# d# s#", MICROSECONDS_PER_MILLISECOND},
+    {"b# x# o# L#%", 1},
+    {"d#/# c#/#", MICROSECONDS_PER_MILLISECOND},
+    {"c# r# t# b# h# a#", MICROSECONDS_PER_MILLISECOND},
+};
 
-__attribute__((noinline)) static void format_line(const OverlayLine *line, char *text,
-                                                  size_t capacity)
+__attribute__((noinline)) static const uint32_t *format_line(int line, const uint32_t *values,
+                                                             char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
-    const uint32_t *values = line->values;
-    for (const char *at = line->pattern; *at != '\0'; at++) {
+    uint32_t unit = LINES[line].unit;
+    for (const char *at = LINES[line].pattern; *at != '\0'; at++) {
         if (*at == '#') {
-            string_builder_append_unsigned(&builder, (*values++ + line->unit / 2) / line->unit);
+            string_builder_append_unsigned(&builder, (*values++ + unit / 2) / unit);
         } else {
             string_builder_append_char(&builder, *at);
         }
     }
+    return values;
+}
+
+static void frame_values(FrameBreakdown breakdown, uint32_t *values)
+{
+    values[0] = breakdown.total_us;
+    values[1] = breakdown.update_us;
+    values[2] = breakdown.draw_us;
+    values[3] = breakdown.send_us;
+}
+
+void frame_overlay_format(FrameBreakdown breakdown, char *text, size_t capacity)
+{
+    uint32_t values[LINE_VALUES];
+    frame_values(breakdown, values);
+    (void)format_line(LINE_FRAME, values, text, capacity);
+}
+
+void frame_overlay_format_parts(const uint32_t *parts_us, char *text, size_t capacity)
+{
+    _Static_assert(DRAW_PART_COUNT == 6, "one pattern mark per draw part");
+    (void)format_line(LINE_PARTS, parts_us, text, capacity);
 }
 
 static uint32_t share_percent(uint32_t part, uint32_t whole)
@@ -63,7 +90,7 @@ static uint32_t share_percent(uint32_t part, uint32_t whole)
     return whole == 0 ? 0 : (uint32_t)((uint64_t)part * PERCENT / whole);
 }
 
-static void fill_audio_values(const HalAudioStats *stats, uint32_t values[4])
+static void audio_values(const HalAudioStats *stats, uint32_t *values)
 {
     values[0] = stats->buffered_ms;
     values[1] = stats->underruns;
@@ -71,12 +98,19 @@ static void fill_audio_values(const HalAudioStats *stats, uint32_t values[4])
     values[3] = share_percent(stats->busy_us, stats->elapsed_us);
 }
 
+void frame_overlay_format_audio(const HalAudioStats *stats, char *text, size_t capacity)
+{
+    uint32_t values[LINE_VALUES];
+    audio_values(stats, values);
+    (void)format_line(LINE_AUDIO, values, text, capacity);
+}
+
 static uint32_t average(uint32_t total_us, uint32_t blocks)
 {
     return blocks == 0 ? 0 : total_us / blocks;
 }
 
-static void fill_block_values(const HalAudioStats *stats, uint32_t values[4])
+static void block_values(const HalAudioStats *stats, uint32_t *values)
 {
     values[0] = average(stats->decode_total_us, stats->blocks);
     values[1] = stats->decode_max_us;
@@ -84,70 +118,46 @@ static void fill_block_values(const HalAudioStats *stats, uint32_t values[4])
     values[3] = stats->read_max_us;
 }
 
-void frame_overlay_format(FrameBreakdown breakdown, char *text, size_t capacity)
+void frame_overlay_format_block_times(const HalAudioStats *stats, char *text, size_t capacity)
 {
-    uint32_t values[] = {breakdown.total_us, breakdown.update_us, breakdown.draw_us,
-                         breakdown.send_us};
-    OverlayLine line = {FRAME_PATTERN, values, MICROSECONDS_PER_MILLISECOND};
-    format_line(&line, text, capacity);
+    uint32_t values[LINE_VALUES];
+    block_values(stats, values);
+    (void)format_line(LINE_BLOCKS, values, text, capacity);
 }
 
-void frame_overlay_format_parts(const uint32_t *parts_us, char *text, size_t capacity)
+__attribute__((noinline)) static void draw_line(Canvas *canvas, const Font *font, Point line,
+                                                const char *text)
 {
-    _Static_assert(DRAW_PART_COUNT == 6, "one pattern mark per draw part");
-    OverlayLine line = {PARTS_PATTERN, parts_us, MICROSECONDS_PER_MILLISECOND};
-    format_line(&line, text, capacity);
+    TextStyle style = {.font = font, .color = OVERLAY_TEXT};
+    Rect area = {line.x, line.y, OVERLAY_WIDTH, OVERLAY_LINE_HEIGHT};
+    label_draw(canvas, style, (Label){.area = label_centered_area(font, area, text), .text = text});
 }
 
-void frame_overlay_format_audio(HalAudioStats stats, char *text, size_t capacity)
+static void overlay_values(FrameBreakdown breakdown, const HalAudioStats *stats, uint32_t *values)
 {
-    uint32_t values[4];
-    fill_audio_values(&stats, values);
-    OverlayLine line = {AUDIO_PATTERN, values, 1};
-    format_line(&line, text, capacity);
+    frame_values(breakdown, values);
+    audio_values(stats, values + LINE_VALUES);
+    block_values(stats, values + LINE_VALUES * 2);
+    for (int part = 0; part < DRAW_PART_COUNT; part++) {
+        values[LINE_VALUES * 3 + part] = draw_profile_average_us((DrawPart)part);
+    }
 }
 
-void frame_overlay_format_block_times(HalAudioStats stats, char *text, size_t capacity)
-{
-    uint32_t values[4];
-    fill_block_values(&stats, values);
-    OverlayLine line = {BLOCK_PATTERN, values, MICROSECONDS_PER_MILLISECOND};
-    format_line(&line, text, capacity);
-}
-
-__attribute__((noinline)) static void draw_formatted(OverlayCursor *cursor, const char *pattern,
-                                                     const uint32_t *values, uint32_t unit)
-{
-    char text[FRAME_OVERLAY_TEXT_CAPACITY];
-    OverlayLine spec = {pattern, values, unit};
-    format_line(&spec, text, sizeof text);
-    TextStyle style = {.font = cursor->font, .color = OVERLAY_TEXT};
-    label_draw(
-        cursor->canvas, style,
-        (Label){.area = label_centered_area(cursor->font, cursor->line, text), .text = text});
-    cursor->line.y += OVERLAY_LINE_HEIGHT;
-}
-
-CORE_COLD __attribute__((noinline)) void frame_overlay_draw(Canvas *canvas, const Theme *theme,
-                                                            FrameBreakdown breakdown,
-                                                            HalAudioStats stats)
+void frame_overlay_draw(Canvas *canvas, const Theme *theme, FrameBreakdown breakdown,
+                        const HalAudioStats *stats)
 {
     Rect area = frame_overlay_area(theme);
     if (rect_is_empty(rect_intersection(area, canvas->clip))) {
         return;
     }
+    uint32_t values[OVERLAY_VALUES];
+    overlay_values(breakdown, stats, values);
     canvas_fill_rect(canvas, area, frame_overlay_background());
-    OverlayCursor cursor = {
-        canvas, theme->fonts.small, {area.x, area.y, OVERLAY_WIDTH, OVERLAY_LINE_HEIGHT}};
-    uint32_t values[DRAW_PART_COUNT] = {breakdown.total_us, breakdown.update_us, breakdown.draw_us,
-                                        breakdown.send_us};
-    draw_formatted(&cursor, FRAME_PATTERN, values, MICROSECONDS_PER_MILLISECOND);
-    fill_audio_values(&stats, values);
-    draw_formatted(&cursor, AUDIO_PATTERN, values, 1);
-    fill_block_values(&stats, values);
-    draw_formatted(&cursor, BLOCK_PATTERN, values, MICROSECONDS_PER_MILLISECOND);
-    for (int part = 0; part < DRAW_PART_COUNT; part++) {
-        values[part] = draw_profile_average_us((DrawPart)part);
+    const uint32_t *next = values;
+    for (int line = 0; line < OVERLAY_LINES; line++) {
+        char text[FRAME_OVERLAY_TEXT_CAPACITY];
+        next = format_line(line, next, text, sizeof text);
+        draw_line(canvas, theme->fonts.small, (Point){area.x, area.y + line * OVERLAY_LINE_HEIGHT},
+                  text);
     }
-    draw_formatted(&cursor, PARTS_PATTERN, values, MICROSECONDS_PER_MILLISECOND);
 }

@@ -5,6 +5,7 @@ const siteRoot = new URL('../', import.meta.url);
 const repository = 'https://raw.githubusercontent.com/0xdoublesharp/gnarlyr/main/';
 const repositoryCatalog = new URL('site/themes-catalog.json', repository);
 const publishedCatalog = new URL('themes-catalog.json', siteRoot);
+const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(siteRoot.hostname);
 const slug = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u;
 const releasePack = /^\/0xdoublesharp\/gnarlyr\/releases\/download\/[^/%]+\/[^/%]+\.gtheme$/u;
 let catalog;
@@ -51,8 +52,10 @@ async function readCatalog(url) {
       ? new URL(fromRepository ? `examples/themes/${theme.id}/theme.json` : publishedSource,
         fromRepository ? repository : siteRoot).href
       : undefined;
+    const localPack = localPreview && !fromRepository && pack?.origin === 'https://gnarlyr.com' &&
+      pack.pathname.startsWith('/studio/packs/');
     return { ...theme, previewUrl: siteAsset(preview) ? preview.href : undefined,
-      downloadUrl: downloadable ? pack.href : undefined, manifestUrl };
+      downloadUrl: downloadable ? (localPack ? new URL(pack.pathname, siteRoot) : pack).href : undefined, manifestUrl };
   });
   const creators = data.creators.map((creator) => {
     if (typeof creator?.handle !== 'string' || !slug.test(creator.handle) || typeof creator.name !== 'string') {
@@ -65,8 +68,8 @@ async function readCatalog(url) {
 }
 
 export function fetchCatalog() {
-  catalog ??= readCatalog(repositoryCatalog)
-    .catch(() => readCatalog(publishedCatalog))
+  catalog ??= readCatalog(localPreview ? publishedCatalog : repositoryCatalog)
+    .catch(() => readCatalog(localPreview ? repositoryCatalog : publishedCatalog))
     .catch(() => {
       catalog = undefined;
       throw new Error('The theme gallery is unavailable.');

@@ -101,12 +101,16 @@ class Layout:
         self.specs = SPECS + tuple(spec for spec in (CLOCK_SPEC, *STATUS_SPECS, BATTERY_READOUT_SPEC, BATTERY_CARE_SPEC, plug_spec)
                                    if spec[1] in titles)
         for spec in self.specs:
-            body = array_source(self.ui, spec[2])
+            if spec[2] == "BRIGHTNESS_OPTIONS" and "SETTINGS_ACTION_BRIGHTNESS_LABELS" in self.ui:
+                actions = snapshot.show("firmware/src/app/settings_actions.c")
+                body = array_source(actions, "SETTINGS_ACTION_BRIGHTNESS_LABELS")
+            else:
+                body = array_source(self.ui, spec[2])
             actual = tuple(re.findall(r"\bSTR_[A-Z0-9_]+\b", body)) if spec[4] else tuple(re.findall(r'"([0-9]+)"', body))
             expected = spec[4] or spec[3]
             if spec is BATTERY_READOUT_SPEC:
                 expected += ("STR_BATTERY_READOUT_TIME",)
-            if actual != expected or not re.search(r"\{\s*" + spec[1] + r"\s*,", self.ui):
+            if actual != expected or spec[1] not in titles:
                 raise ValueError("the installed settings choices have changed")
 
     def title_ids(self):

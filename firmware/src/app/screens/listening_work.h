@@ -6,7 +6,7 @@
 #include "core/i18n.h"
 #include "hal/storage.h"
 #include "library/lyrics.h"
-#include "listening_store.h"
+#include "listening_search.h"
 #include "playback/listening_export.h"
 #include "playback/listening_recap.h"
 #include "playback/listening_stats.h"
@@ -25,25 +25,22 @@ enum {
     RECAP_NAMED_GROUPS = 2
 };
 
-_Static_assert(sizeof(ListeningNames) <= sizeof(ListeningTally) * LISTENING_TALLY_CAPACITY,
-               "Name searches reuse the ranking workspace");
-_Static_assert((int)LISTENING_TOP_COUNT <= (int)LISTENING_NAME_LIMIT && LISTENING_NAME_LIMIT <= 32,
-               "All ranked rows fit in one search");
-
 typedef struct ListeningWork {
     ListeningTop top;
     ListeningExport export_job;
     PathFile export_file;
+    ListeningCursor ahead;
+    uint16_t window;
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
-        ListeningNames lookup;
+        ListeningSearch search;
     };
     char names[LISTENING_TOP_COUNT][LISTENING_NAME_BYTES];
     char times[LISTENING_TOP_COUNT][LISTENING_VALUE_BYTES];
     StringId export_reason;
     uint8_t export_stage;
     uint8_t rows_named;
-    bool naming;
+    uint8_t rows_added;
     bool named;
 } ListeningWork;
 
@@ -53,7 +50,7 @@ typedef struct RecapWork {
     HalFile handle;
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
-        ListeningNames lookup;
+        ListeningSearch search;
     };
     PathFile cache;
     WireMotion still;
@@ -95,6 +92,8 @@ typedef struct ListeningModuleWork {
     } as;
 } ListeningModuleWork;
 
+_Static_assert(sizeof(ListeningSearch) <= sizeof(ListeningTally) * LISTENING_TALLY_CAPACITY,
+               "lookup reuses the ranking scratch space");
 _Static_assert(sizeof(SmartListWork) <= sizeof(RecapWork),
                "Smart Lists work fits beside the Recap work");
 

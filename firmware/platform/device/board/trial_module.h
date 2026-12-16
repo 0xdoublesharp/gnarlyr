@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "device/updater.h"
+#include "playback/listening_log.h"
 #include "playback/store.h"
 #include "settings/user_state.h"
 #include "trial_record.h"
@@ -16,8 +17,10 @@ struct HeadphoneStore;
 struct SettingsStore;
 struct Player;
 struct Favorites;
-struct Bookmarks;
+struct Library;
 struct LibraryStore;
+struct LibraryExtraPlaylist;
+struct Bookmarks;
 struct BluetoothSaved;
 struct CardFilesReport;
 struct CardStartScan;
@@ -32,9 +35,14 @@ typedef struct TrialBootModuleEntry {
     bool (*settle)(struct UsbShared *shared);
     void (*headphones_load)(struct HeadphoneStore *store);
     void (*settings_read)(struct SettingsStore *store);
+    void (*restore_playback)(const struct SettingsStore *store, struct Player *player,
+                             uint32_t seed);
     bool (*player_restore)(struct Player *player, bool cold_start);
     StoreLoad (*favorites_read)(struct Favorites *favorites);
+    bool (*favorite_playlist_read)(const struct Library *library,
+                                   struct LibraryExtraPlaylist *extra, uint16_t *indexed);
     StoreLoad (*spoken_read)(struct Bookmarks *bookmarks);
+    StoreLoad (*listening_open)(ListeningLog *log, ListeningLogConfig config);
     bool (*library_open)(struct LibraryStore *store);
     void (*bluetooth_load)(struct BluetoothSaved *saved);
     bool (*card_files_prepare)(size_t *prepare_index, struct CardFilesReport *report, bool charging,

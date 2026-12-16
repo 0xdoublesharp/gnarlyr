@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import struct
@@ -488,7 +489,8 @@ class SegmentRuleTest(unittest.TestCase):
         self.assertEqual(sorted(name for name, _ in catalogue),
                          sorted(lang_pack.ordered_names(segments)))
         self.assertEqual(lang_pack.RESIDENT, segments[0][0])
-        self.assertEqual(sorted(numbers.values()), sorted(module for module, _ in segments[1:]))
+        self.assertIn("STR_PREPARING_FILE", segments[0][1])
+        self.assertLessEqual({module for module, _ in segments[1:]}, set(numbers.values()))
         for module, names in segments[1:]:
             for name in names:
                 with self.subTest(name=name):
@@ -518,6 +520,10 @@ class RealCatalogueTest(unittest.TestCase):
         import identity
         for name, text in lang_pack.read_catalogue():
             self.assertNotIn(identity.IDENTITY.short_name, text, name)
+
+    def test_module_numbers_reads_the_last_enum_member_without_a_trailing_comma(self):
+        source = "typedef enum ScreenModule { SCREEN_MODULE_NONE, SCREEN_MODULE_FORMAT = 17 } ScreenModule;"
+        self.assertEqual({"format": 17}, lang_pack.module_numbers(source))
 
     def test_the_committed_headers_match_the_catalogue(self):
         catalogue = lang_pack.read_catalogue()
@@ -619,7 +625,8 @@ class FullPackValidationTest(unittest.TestCase):
             self.assertEqual({"code": code, "name": translations.get("STR_LANGUAGE_NAME", "English"),
                               "version": 1, "count": len(CATALOGUE), "size": len(pack),
                               "memory": lang_pack.aligned(len(pack)), "segments": [segment],
-                              "needs_extra_font": False, "catalogue_hash": lang_pack.layout_hash(
+                              "needs_extra_font": False, "rtl": False,
+                              "catalogue_hash": lang_pack.layout_hash(
                                   lang_pack.resident_segments(CATALOGUE)),
                               "texts": {name: translations.get(name, english)
                                         for name, english in CATALOGUE}}, self.validate(pack))
@@ -653,13 +660,29 @@ class FullPackValidationTest(unittest.TestCase):
             changed = bytearray(pack)
             lang_pack.SEGMENT.pack_into(changed, row, *values, checksum)
             cases.append(changed)
-        for flags in (lang_pack.NEEDS_EXTRA_FONT, 2):
+        for flags in (lang_pack.NEEDS_EXTRA_FONT, 4):
             flagged = bytearray(pack)
             struct.pack_into("<H", flagged, lang_pack.HEADER.size + 2, flags)
             cases.append(flagged)
         for changed in cases:
             with self.assertRaises(lang_pack.PackError):
                 lang_pack.validate_pack(rechecked(changed), CATALOGUE, DRAWABLE, SEGMENTED)
+
+    def test_rtl_languages_set_rtl_flag_and_pass_validation(self):
+        extra = set(DRAWABLE) | {ord(ch) for ch in "العربيةעבריתمرحباשלום"}
+        for code, name, hello in (("ar", "العربية", "مرحبا"), ("he", "עברית", "שלום")):
+            pack = lang_pack.build_pack(
+                code,
+                CATALOGUE,
+                {"STR_LANGUAGE_NAME": name, "STR_HELLO": hello},
+                needs_extra=True,
+            )
+            flags = struct.unpack_from("<H", pack, lang_pack.HEADER.size + 2)[0]
+            self.assertEqual(flags, lang_pack.NEEDS_EXTRA_FONT | lang_pack.RTL_FLAG)
+            info = lang_pack.validate_pack(pack, CATALOGUE, DRAWABLE, coverage=extra)
+            self.assertTrue(info["rtl"])
+            self.assertTrue(info["needs_extra_font"])
+            self.assertEqual(lang_pack.pack_info(pack)["rtl"], True)
 
     def test_count_and_catalogue_hash_must_match_the_target_catalogue(self):
         pack = lang_pack.build_pack("en", CATALOGUE, {})
@@ -783,6 +806,9 @@ class CatalogueExportTest(unittest.TestCase):
             catalogue = lang_pack.read_catalogue()
             coverage = lang_pack.coverage_characters()
             info = json.loads(first[len(prefix):].rstrip(";\n"))
+            starters = info.pop("starter_sha256")
+            self.assertEqual({path.stem for path in lang_pack.LANGUAGES.glob("*.txt")}, set(starters))
+            self.assertEqual(hashlib.sha256(lang_pack.language_pack("en")).hexdigest(), starters["en"])
             self.assertEqual(lang_pack.catalogue_info(catalogue, lang_pack.drawable_characters(),
                                                       lang_pack.string_segments(catalogue), coverage),
                              info)
@@ -833,6 +859,11 @@ class NativeNameValidationTest(unittest.TestCase):
         checked = lang_pack.validate_pack(pack, CATALOGUE, DRAWABLE)
         self.assertEqual("Français", checked["name"])
         self.assertEqual("one\ntwo", checked["texts"]["STR_HELLO"])
+
+    def test_rtl_codes_match_fully_shaped_scripts_only(self):
+        self.assertEqual(frozenset({"ar", "he", "iw", "fa", "ur", "yi"}), lang_pack.RTL_CODES)
+        for unsupported in ("ps", "sd", "ckb"):
+            self.assertNotIn(unsupported, lang_pack.RTL_CODES)
 
 
 if __name__ == "__main__":

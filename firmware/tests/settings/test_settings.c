@@ -33,7 +33,7 @@ static Settings custom_settings(void)
     settings.brightness = 3;
     settings.screen_timeout = 4;
     settings.gain = GAIN_HIGH;
-    settings.output = OUTPUT_BALANCED;
+    settings.output = (OutputJack)(OUTPUT_CHOICE_COUNT - 1);
     settings.start_screen = START_FAVORITES;
     settings.shuffle = SHUFFLE_ALBUMS;
     settings.repeat = REPEAT_ONE;
@@ -120,6 +120,18 @@ static void an_unknown_accent_color_falls_back_to_default(void)
     Settings decoded;
     CHECK(settings_decode(bytes, sizeof bytes, &decoded));
     CHECK_EQUAL(ACCENT_BLUE, decoded.accent);
+    CHECK_EQUAL(42, decoded.volume);
+}
+
+static void a_saved_balanced_output_needs_a_balanced_jack(void)
+{
+    Settings settings = custom_settings();
+    settings.output = OUTPUT_BALANCED;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    Settings decoded;
+    CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+    CHECK_EQUAL(BOARD_AUDIO_HAS_BALANCED ? OUTPUT_BALANCED : OUTPUT_SINGLE_ENDED, decoded.output);
     CHECK_EQUAL(42, decoded.volume);
 }
 
@@ -670,6 +682,76 @@ static void button_maps_survive_a_separate_bounded_record(void)
     CHECK_EQUAL(BUTTON_ACTION_UP_NEXT, settings_button_action(&loaded, PLAYBACK_PLAY_HOLD));
 }
 
+static void seek_actions_round_trip_in_the_original_button_slots(void)
+{
+    Settings chosen = settings_defaults();
+    chosen.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_SEEK_FORWARD;
+    chosen.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_REWIND;
+    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode(&chosen, bytes);
+    CHECK_EQUAL(10, bytes[9]);
+    CHECK_EQUAL(11, bytes[11]);
+    Settings restored = settings_defaults();
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &restored));
+    CHECK_EQUAL(BUTTON_ACTION_SEEK_FORWARD,
+                settings_button_action(&restored, PLAYBACK_VOLUME_UP_HOLD));
+    CHECK_EQUAL(BUTTON_ACTION_REWIND, settings_button_action(&restored, PLAYBACK_VOLUME_DOWN_HOLD));
+}
+
+static void cycle_gain_round_trips_in_the_original_button_slots(void)
+{
+    Settings chosen = settings_defaults();
+    chosen.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_CYCLE_GAIN;
+    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode(&chosen, bytes);
+    CHECK_EQUAL(12, bytes[12]);
+    Settings restored = settings_defaults();
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &restored));
+    CHECK_EQUAL(BUTTON_ACTION_CYCLE_GAIN, settings_button_action(&restored, PLAYBACK_PLAY_TAP));
+}
+
+static void volume_chord_maps_keep_the_v1_record_and_default_to_zero(void)
+{
+    Settings chosen = settings_defaults();
+    Settings loaded = settings_defaults();
+    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
+    for (uint8_t action = 0; action < BUTTON_CHORD_COUNT; action++) {
+        uint8_t other = BUTTON_CHORD_COUNT - 1 - action;
+        chosen.volume_chords[0] = action;
+        chosen.volume_chords[1] = other;
+        chosen.headset_hold_volume = true;
+        chosen.button_actions[PLAYBACK_MENU_TAP] = BUTTON_ACTION_UP_NEXT;
+        settings_buttons_encode(&chosen, bytes);
+        CHECK_EQUAL(1, bytes[4]);
+        CHECK_EQUAL(8, bytes[5]);
+        CHECK_EQUAL(1, bytes[6]);
+        CHECK_EQUAL(action, bytes[16]);
+        CHECK_EQUAL(other, bytes[17]);
+        CHECK(settings_buttons_decode(bytes, sizeof bytes, &loaded));
+        CHECK_EQUAL(action, loaded.volume_chords[0]);
+        CHECK_EQUAL(other, loaded.volume_chords[1]);
+        CHECK_EQUAL(BUTTON_ACTION_UP_NEXT, loaded.button_actions[PLAYBACK_MENU_TAP]);
+        CHECK(loaded.headset_hold_volume);
+    }
+    bytes[16] = 0;
+    bytes[17] = 0;
+    hash_store(bytes + 28, hash_update(HASH_START, bytes, 28));
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &loaded));
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, loaded.volume_chords[0]);
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, loaded.volume_chords[1]);
+
+    bytes[16] = BUTTON_CHORD_COUNT;
+    hash_store(bytes + 28, hash_update(HASH_START, bytes, 28));
+    CHECK(settings_buttons_decode(bytes, sizeof bytes, &loaded));
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, loaded.volume_chords[0]);
+    uint8_t preserved[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode_preserving(&loaded, bytes, preserved);
+    CHECK_EQUAL(BUTTON_CHORD_COUNT, preserved[16]);
+    chosen.volume_chords[0] = UINT8_MAX;
+    settings_buttons_encode(&chosen, bytes);
+    CHECK_EQUAL(BUTTON_CHORD_DEFAULT, bytes[16]);
+}
+
 static void normalization_defaults_off_with_peak_protection(void)
 {
     Settings defaults = settings_defaults();
@@ -765,9 +847,9 @@ static void check_extension_defaults(const Settings *settings)
     CHECK(settings->clock_24h);
     CHECK_EQUAL(TRACK_TRANSITION_OFF, settings->track_transition);
     CHECK_EQUAL(15, settings->transition_tenths);
-    static const uint8_t ORDER[] = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4};
+    static const uint8_t ORDER[] = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM};
     CHECK(memcmp(ORDER, settings->home_order, sizeof ORDER) == 0);
-    CHECK_EQUAL(1u << 1 | 1u << 2, settings->home_hidden);
+    CHECK_EQUAL(1u << 1 | 1u << 2 | 1u << SETTINGS_HOME_SHUFFLE_ITEM, settings->home_hidden);
     CHECK_EQUAL(0, settings->status_items);
     CHECK_EQUAL(DAC_FILTER_FAST_LOW_LATENCY, settings->dac_filter);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL, settings->playback_speed);
@@ -1030,6 +1112,43 @@ static void pack_home(uint8_t *packed, const uint8_t *order, int count, uint16_t
     packed[6] = (uint8_t)(hidden >> 8);
 }
 
+static void music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empty_menus(void)
+{
+    Settings saved = settings_defaults();
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&saved, base);
+    Settings loaded;
+    CHECK(settings_decode(base, sizeof base, &loaded));
+    CHECK(!loaded.music_custom);
+    CHECK_EQUAL(0, loaded.music_hidden);
+    for (int index = 0; index < SETTINGS_MUSIC_ITEM_COUNT; index++) {
+        CHECK_EQUAL(index, loaded.music_order[index]);
+        saved.music_order[index] = (uint8_t)(SETTINGS_MUSIC_ITEM_COUNT - 1 - index);
+    }
+    saved.music_hidden = (1u << 13) | 1u;
+    saved.music_custom = true;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&saved, base, bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+    CHECK(loaded.music_custom);
+    CHECK_EQUAL(saved.music_hidden, loaded.music_hidden);
+    CHECK(memcmp(saved.music_order, loaded.music_order, sizeof loaded.music_order) == 0);
+    CHECK_EQUAL(saved.home_hidden, loaded.home_hidden);
+    CHECK(memcmp(saved.home_order, loaded.home_order, sizeof loaded.home_order) == 0);
+    saved.music_hidden = SETTINGS_MUSIC_CORE_MASK;
+    settings_encode(&saved, bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+    CHECK(!loaded.music_custom);
+    CHECK_EQUAL(0, loaded.music_hidden);
+    saved.music_hidden = 1;
+    saved.music_order[0] = saved.music_order[1];
+    settings_encode(&saved, bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+    CHECK(!loaded.music_custom);
+    CHECK_EQUAL(0, loaded.music_hidden);
+    CHECK_EQUAL(0, loaded.music_order[0]);
+}
+
 static void a_home_order_in_item_order_is_kept(void)
 {
     static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
@@ -1079,17 +1198,18 @@ static void an_order_from_a_build_with_more_items_drops_the_unknown_ones(void)
 static void a_settings_file_from_a_build_with_fewer_home_items_keeps_every_other_setting(void)
 {
     static const uint8_t ORDER[] = {6, 0, 1, 2, 3, 4, 5, 7, 8};
-    static const uint8_t MIGRATED[] = {6, 0, 1, 2, 3, 4, 5, 7, 8, 9};
+    static const uint8_t MIGRATED[] = {6, 0, 1, 2, 3, 4, 5, 7, 8, 9, SETTINGS_HOME_SHUFFLE_ITEM};
     Settings original = extension_settings();
     original.home_hidden = 0;
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&original, bytes);
     pack_home(bytes + EXTENSION_FIELD + 4, ORDER, 9, 1u << 7);
+    bytes[SECOND_FIELD + 14] = 0;
     rewrite_checksum(bytes);
     Settings decoded = settings_defaults();
     CHECK(settings_decode(bytes, sizeof bytes, &decoded));
     CHECK(memcmp(MIGRATED, decoded.home_order, sizeof MIGRATED) == 0);
-    CHECK_EQUAL(1u << 7, decoded.home_hidden);
+    CHECK_EQUAL((1u << 7) | (1u << SETTINGS_HOME_SHUFFLE_ITEM), decoded.home_hidden);
     CHECK_EQUAL(original.volume, decoded.volume);
     CHECK_EQUAL(original.track_transition, decoded.track_transition);
     CHECK_EQUAL(original.transition_tenths, decoded.transition_tenths);
@@ -1319,7 +1439,9 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK(settings_decode(base, sizeof base, &decoded));
     CHECK_EQUAL(original.brightness, decoded.brightness);
     CHECK_EQUAL(original.volume, decoded.volume);
+    CHECK(decoded.hold_back_opens_start);
     decoded.brightness = 9;
+    decoded.hold_back_opens_start = false;
 
     uint8_t saved[SETTINGS_FILE_SIZE];
     settings_encode_preserving(&decoded, base, saved);
@@ -1328,7 +1450,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK_EQUAL(0x5A, saved[RETIRED_SKIP_FIELD]);
     CHECK_EQUAL(0xE0, saved[EXTENSION_FIELD] & 0xE0);
     CHECK_EQUAL(0xA5, saved[EXTENSION_FIELD + 15]);
-    CHECK_EQUAL(0xA0, saved[SECOND_FIELD] & 0xA0);
+    CHECK_EQUAL(0x80, saved[SECOND_FIELD] & 0xE0);
     CHECK_EQUAL(0xF8, saved[SECOND_FIELD + 1] & 0xF8);
     for (int offset = 3; offset < SECOND_SIZE; offset++) {
         CHECK_EQUAL(0x30 + offset, saved[SECOND_FIELD + offset]);
@@ -1337,6 +1459,126 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK(settings_decode(saved, sizeof saved, &reloaded));
     CHECK_EQUAL(9, reloaded.brightness);
     CHECK_EQUAL(42, reloaded.volume);
+    CHECK(!reloaded.hold_back_opens_start);
+}
+
+static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
+{
+    Settings current = settings_defaults();
+    CHECK(!current.dac_screen_timeout);
+    CHECK(!current.genre_view_artists);
+    CHECK(current.everscroll);
+    CHECK(!current.hide_wheel_feedback && !current.hide_back_hint && !current.reverse_stereo);
+    CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    stored[SECOND_FIELD + 4] |= 0xE0;
+    stored[SECOND_FIELD + 3] |= 0x80;
+    rewrite_checksum(stored);
+    for (int enabled = 1; enabled >= 0; enabled--) {
+        current.dac_screen_timeout = enabled != 0;
+        current.genre_view_artists = enabled != 0;
+        current.everscroll = enabled == 0;
+        current.manual_scan = enabled != 0;
+        current.hide_wheel_feedback = enabled != 0;
+        current.hide_back_hint = enabled == 0;
+        current.reverse_stereo = enabled != 0;
+        current.slow_wheel = enabled == 0;
+        current.fine_volume = enabled != 0;
+        uint8_t saved[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, saved);
+        Settings decoded;
+        CHECK(settings_decode(saved, sizeof saved, &decoded));
+        CHECK_EQUAL(enabled, decoded.dac_screen_timeout);
+        CHECK_EQUAL(enabled, decoded.genre_view_artists);
+        CHECK_EQUAL(enabled == 0, decoded.everscroll);
+        CHECK_EQUAL(enabled, decoded.manual_scan);
+        CHECK_EQUAL(enabled == 0, decoded.slow_wheel);
+        CHECK_EQUAL(enabled, decoded.fine_volume);
+        CHECK_EQUAL(enabled, decoded.hide_wheel_feedback);
+        CHECK_EQUAL(enabled == 0, decoded.hide_back_hint);
+        CHECK_EQUAL(enabled, decoded.reverse_stereo);
+        CHECK_EQUAL(enabled ? 0x80 : 0, saved[SECOND_FIELD + 4] & 0x80);
+        CHECK_EQUAL(current.screen_transition, decoded.screen_transition);
+        CHECK_EQUAL(0x80, saved[SECOND_FIELD + 3] & 0xC0);
+        memcpy(stored, saved, sizeof stored);
+    }
+}
+
+static void stereo_width_round_trips_without_disturbing_other_options(void)
+{
+    Settings current = settings_defaults();
+    CHECK_EQUAL(0, current.stereo_width);
+    current.fine_volume = true;
+    current.manual_scan = true;
+    current.slow_wheel = true;
+    current.reverse_stereo = true;
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    for (int width = 3; width >= 0; width--) {
+        current.stereo_width = (uint8_t)width;
+        uint8_t next[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, next);
+        CHECK_EQUAL(0x87 | (width << 3), next[SECOND_FIELD + 4]);
+        CHECK(settings_decode(next, sizeof next, &current));
+        CHECK_EQUAL(width, current.stereo_width);
+        CHECK(current.reverse_stereo);
+        memcpy(stored, next, sizeof stored);
+    }
+}
+
+static void reverse_stereo_defaults_off_and_round_trips_in_bit_seven_of_options(void)
+{
+    Settings defaults = settings_defaults();
+    CHECK(!defaults.reverse_stereo);
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&defaults, base);
+    CHECK_EQUAL(0, base[SECOND_FIELD + 4] & 0x80);
+
+    Settings current = defaults;
+    current.slow_wheel = true;
+    current.manual_scan = true;
+    current.fine_volume = true;
+    current.stereo_width = 2;
+    current.hide_wheel_feedback = true;
+    current.hide_back_hint = true;
+    current.reverse_stereo = true;
+    uint8_t saved[SETTINGS_FILE_SIZE];
+    settings_encode(&current, saved);
+    CHECK_EQUAL(0xF7, saved[SECOND_FIELD + 4]);
+    Settings decoded;
+    CHECK(settings_decode(saved, sizeof saved, &decoded));
+    CHECK(decoded.reverse_stereo);
+    CHECK(decoded.slow_wheel && decoded.manual_scan && decoded.fine_volume);
+    CHECK_EQUAL(2, decoded.stereo_width);
+    CHECK(decoded.hide_wheel_feedback && decoded.hide_back_hint);
+
+    decoded.reverse_stereo = false;
+    uint8_t cleared[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&decoded, saved, cleared);
+    CHECK_EQUAL(0x77, cleared[SECOND_FIELD + 4]);
+    CHECK(settings_decode(cleared, sizeof cleared, &decoded));
+    CHECK(!decoded.reverse_stereo);
+    CHECK_EQUAL(2, decoded.stereo_width);
+}
+
+static void screen_transitions_round_trip_through_the_v1_settings_record(void)
+{
+    Settings current = settings_defaults();
+    CHECK_EQUAL(SCREEN_TRANSITION_HORIZONTAL, current.screen_transition);
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    stored[SECOND_FIELD + 3] = 0x80;
+    rewrite_checksum(stored);
+    for (uint8_t mode = 0; mode < SCREEN_TRANSITION_COUNT; mode++) {
+        current.screen_transition = mode;
+        uint8_t next[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, next);
+        Settings decoded;
+        CHECK(settings_decode(next, sizeof next, &decoded));
+        CHECK_EQUAL(mode, decoded.screen_transition);
+        CHECK_EQUAL(0x80, next[SECOND_FIELD + 3] & 0xF8);
+    }
 }
 
 static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(void)
@@ -1538,7 +1780,7 @@ static Settings golden_sample(void)
     settings.transition_tenths = 30;
     static const uint8_t HOME_ORDER[] = {0, 6, 7, 9, 8, 1, 2, 5, 3, 4};
     memcpy(settings.home_order, HOME_ORDER, sizeof HOME_ORDER);
-    settings.home_hidden = 0x26;
+    settings.home_hidden = 0x26 | (1u << SETTINGS_HOME_SHUFFLE_ITEM);
     return settings;
 }
 
@@ -1598,6 +1840,68 @@ static void legacy_settings_and_button_records_default_to_skipping_tracks(void)
     CHECK(!decoded.headset_hold_volume);
 }
 
+static void home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid(void)
+{
+    static const uint8_t BASE_TEN[] = {0, 6, 7, 9, 8, 1, 2, 5, 3, 4};
+    Settings decoded;
+    CHECK(settings_decode(GOLDEN_SETTINGS, sizeof GOLDEN_SETTINGS, &decoded));
+    CHECK_EQUAL(SETTINGS_HOME_SHUFFLE_ITEM, decoded.home_order[SETTINGS_HOME_SHUFFLE_ITEM]);
+    CHECK_EQUAL(0x26 | (1u << SETTINGS_HOME_SHUFFLE_ITEM), decoded.home_hidden);
+
+    for (int pos = 0; pos < SETTINGS_HOME_ITEM_COUNT; pos++) {
+        for (int shown = 0; shown < 2; shown++) {
+            Settings original = settings_defaults();
+            int src = 0;
+            for (int dst = 0; dst < SETTINGS_HOME_ITEM_COUNT; dst++) {
+                original.home_order[dst] =
+                    dst == pos ? SETTINGS_HOME_SHUFFLE_ITEM : BASE_TEN[src++];
+            }
+            original.home_hidden =
+                (uint16_t)(0x26 | (shown ? 0u : (1u << SETTINGS_HOME_SHUFFLE_ITEM)));
+            uint8_t bytes[SETTINGS_FILE_SIZE];
+            settings_encode(&original, bytes);
+
+            uint8_t projected[SETTINGS_HOME_ORDER_SLOTS];
+            uint16_t projected_hidden = 0;
+            CHECK(settings_home_unpack(bytes + EXTENSION_FIELD + 4, SETTINGS_HOME_ORDER_SLOTS,
+                                       projected, &projected_hidden));
+            CHECK(memcmp(BASE_TEN, projected, sizeof BASE_TEN) == 0);
+            CHECK_EQUAL(0x26, projected_hidden);
+            CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 10] & 0x04);
+            CHECK_EQUAL((SETTINGS_HOME_SHUFFLE_ITEM - pos) | (shown ? 0x10 : 0),
+                        bytes[SECOND_FIELD + 14]);
+
+            Settings restored;
+            CHECK(settings_decode(bytes, sizeof bytes, &restored));
+            CHECK(memcmp(original.home_order, restored.home_order, sizeof restored.home_order) ==
+                  0);
+            CHECK_EQUAL(original.home_hidden, restored.home_hidden);
+        }
+    }
+
+    uint8_t base[SETTINGS_FILE_SIZE];
+    memcpy(base, GOLDEN_SETTINGS, sizeof base);
+    base[SECOND_FIELD + 14] = 0xA0 | 0x10 | 0x0D;
+    base[SECOND_FIELD + 15] = 0x5C;
+    rewrite_checksum(base);
+    CHECK(settings_decode(base, sizeof base, &decoded));
+    CHECK(!decoded.music_custom);
+    CHECK_EQUAL(SETTINGS_HOME_SHUFFLE_ITEM, decoded.home_order[SETTINGS_HOME_SHUFFLE_ITEM]);
+    CHECK_EQUAL(0, decoded.home_hidden & (1u << SETTINGS_HOME_SHUFFLE_ITEM));
+
+    uint8_t preserved[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&decoded, base, preserved);
+    CHECK_EQUAL(base[SECOND_FIELD + 14], preserved[SECOND_FIELD + 14]);
+    CHECK_EQUAL(0x5C, preserved[SECOND_FIELD + 15]);
+
+    decoded.home_hidden |= (uint16_t)(1u << SETTINGS_HOME_SHUFFLE_ITEM);
+    decoded.home_order[SETTINGS_HOME_SHUFFLE_ITEM] = decoded.home_order[0];
+    decoded.home_order[0] = SETTINGS_HOME_SHUFFLE_ITEM;
+    settings_encode_preserving(&decoded, base, preserved);
+    CHECK_EQUAL(0xA0 | SETTINGS_HOME_SHUFFLE_ITEM, preserved[SECOND_FIELD + 14]);
+    CHECK_EQUAL(0x5C, preserved[SECOND_FIELD + 15]);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1626,6 +1930,7 @@ int main(void)
         TEST_CASE(turning_the_listening_effects_off_clears_their_bits_after_a_reload),
         TEST_CASE(playback_speed_is_a_signed_step_from_normal_in_the_fourth_extension_byte),
         TEST_CASE(every_item_but_settings_may_be_hidden),
+        TEST_CASE(music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empty_menus),
         TEST_CASE(a_home_order_in_item_order_is_kept),
         TEST_CASE(a_saved_home_order_and_hidden_mask_are_applied_on_load),
         TEST_CASE(an_order_from_a_build_with_more_items_drops_the_unknown_ones),
@@ -1640,10 +1945,18 @@ int main(void)
         TEST_CASE(reserved_and_unknown_normalization_flags_fall_back_per_field),
         TEST_CASE(a_theme_survives_saving_without_moving_existing_settings),
         TEST_CASE(button_maps_survive_a_separate_bounded_record),
+        TEST_CASE(seek_actions_round_trip_in_the_original_button_slots),
+        TEST_CASE(cycle_gain_round_trips_in_the_original_button_slots),
+        TEST_CASE(volume_chord_maps_keep_the_v1_record_and_default_to_zero),
         TEST_CASE(the_second_block_round_trips_and_its_checksum_guards_the_file),
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
+        TEST_CASE(stereo_width_round_trips_without_disturbing_other_options),
+        TEST_CASE(reverse_stereo_defaults_off_and_round_trips_in_bit_seven_of_options),
+        TEST_CASE(home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid),
+        TEST_CASE(screen_transitions_round_trip_through_the_v1_settings_record),
+        TEST_CASE(dac_screen_timeout_round_trips_and_preserves_other_bits),
         TEST_CASE(settings_encode_preserving_keeps_untouched_future_enums_and_buttons),
         TEST_CASE(the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six),
         TEST_CASE(bluetooth_safe_start_caps_only_above_level_fifty_six),
@@ -1654,6 +1967,7 @@ int main(void)
         TEST_CASE(out_of_range_brightness_falls_back_to_default),
         TEST_CASE(auto_off_options_are_stocks),
         TEST_CASE(the_usb_mode_and_dac_volume_are_saved_at_bytes_fifteen_and_sixteen),
+        TEST_CASE(a_saved_balanced_output_needs_a_balanced_jack),
         TEST_CASE(a_dac_volume_above_the_top_falls_back_to_default),
         TEST_CASE(an_unknown_usb_mode_falls_back_to_default),
         TEST_CASE(plugging_in_asks_by_default),

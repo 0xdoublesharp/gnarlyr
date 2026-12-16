@@ -8,6 +8,7 @@ static const char NOTE_TEMPLATE[] = "888.8";
 static const char PLACEHOLDER[] = "{0}";
 
 enum {
+    HERO_SMALL_TEXT = 0,
     HERO_SCALE = 2,
     ARROW_SHARE = 3,
     ARROW_WIDTH_HALVES = 3,
@@ -74,8 +75,16 @@ static int number_width(const Font *font)
     return width;
 }
 
+static const Font *hero_font(const Theme *theme, int scale)
+{
+    return BOARD_COMPACT_DISPLAY && scale == HERO_SMALL_TEXT ? theme->fonts.small
+                                                             : theme->fonts.title;
+}
+
 static HeroRow hero_row(const Theme *theme, Rect hero, int scale)
 {
+    const Font *font = hero_font(theme, scale);
+    scale = BOARD_COMPACT_DISPLAY && scale == HERO_SMALL_TEXT ? 1 : scale;
     int gap = theme->metrics.padding / 2;
     int side = hero.height * 2 / ARROW_SHARE;
     int arrow = (side - gap) / 2;
@@ -83,10 +92,10 @@ static HeroRow hero_row(const Theme *theme, Rect hero, int scale)
     int top = hero.y + (hero.height - side) / 2;
     HeroRow row = {.up = {hero.x, top, width, arrow},
                    .down = {hero.x, top + side - arrow, width, arrow}};
-    row.number = (Rect){hero.x + row.up.width + gap, hero.y,
-                        number_width(theme->fonts.title) * scale, hero.height};
+    row.number =
+        (Rect){hero.x + row.up.width + gap, hero.y, number_width(font) * scale, hero.height};
     const Font *small = theme->fonts.small;
-    int baseline = hero.y + theme->fonts.title->ascent * scale;
+    int baseline = hero.y + font->ascent * scale;
     row.unit = (Rect){row.number.x + row.number.width + gap, baseline - small->ascent,
                       text_width(small, i18n_text(STR_USB_RATE_UNIT)), font_line_height(small)};
     return row;
@@ -110,17 +119,28 @@ static TrafficLayout traffic_layout(const UsbPainter *painter)
     int drive = layout.inline_bars ? small : small + BAR_HEIGHT;
     int drive_gap = layout.inline_bars ? gap : gap / 2;
     int caption = layout.inline_bars ? small : 2 * small;
-    int room = column.height - caption - 2 * drive - gap - drive_gap;
+    int drives = USB_SCENE_DRIVES;
+    if (BOARD_COMPACT_DISPLAY) {
+        int slots = larger(0, (column.height + drive_gap) / (drive + drive_gap));
+        drives = slots < drives ? slots : drives;
+    }
+    int room = column.height - drives * drive - larger(0, drives - 1) * drive_gap;
     int ascent = theme->fonts.title->ascent;
-    bool tall = room >= HERO_SCALE * ascent + gap;
+    bool tall = room - caption - gap >= HERO_SCALE * ascent + gap;
     layout.scale = tall && hero_fits(theme, column, HERO_SCALE) ? HERO_SCALE : 1;
     int hero = layout.scale * ascent + (layout.scale == 1 ? theme->fonts.small->descent : gap);
+    if (BOARD_COMPACT_DISPLAY) {
+        if (hero > room) {
+            layout.scale = HERO_SMALL_TEXT;
+            hero = small <= room ? small : 0;
+        }
+        caption = caption <= room - hero ? caption : 0;
+    }
     layout.hero = (Rect){column.x, column.y, column.width, hero};
     layout.caption = (Rect){column.x, column.y + hero, column.width, caption};
     int bottom = column.y + column.height;
-    for (int lun = 0; lun < USB_SCENE_DRIVES; lun++) {
-        int top =
-            bottom - (USB_SCENE_DRIVES - lun) * drive - (USB_SCENE_DRIVES - 1 - lun) * drive_gap;
+    for (int lun = 0; lun < drives; lun++) {
+        int top = bottom - (drives - lun) * drive - (drives - 1 - lun) * drive_gap;
         layout.drives[lun] = (Rect){column.x, top, column.width, drive};
     }
     return layout;
@@ -178,9 +198,10 @@ static void draw_hero(const UsbPainter *painter, const TrafficLayout *layout)
     char number[USB_SCREEN_NUMBER_CAPACITY];
     usb_screen_rate_text(number, scene->busy ? scene->rate : 0);
     Color ink = scene->busy ? theme->colors.text : theme->colors.text_tertiary;
-    TextStyle style = {theme->fonts.title, ink, true};
+    TextStyle style = {hero_font(theme, layout->scale), ink, true};
+    int scale = BOARD_COMPACT_DISPLAY && layout->scale == HERO_SMALL_TEXT ? 1 : layout->scale;
     Rect box = row.number;
-    box.x += box.width - text_style_width(style, number) * layout->scale;
+    box.x += box.width - text_style_width(style, number) * scale;
     usb_screen_draw_scaled(painter, style, box, number);
     usb_screen_text(painter, row.unit,
                     (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
@@ -269,13 +290,14 @@ static DriveRow drive_row(const UsbPainter *painter, const TrafficLayout *layout
                     .arrows = {area.x + led + gap + name + gap, area.y, column, line},
                     .note = {area.x + area.width - note, area.y, note, line}};
     int left = row.arrows.x + row.arrows.width + gap;
+    if ((BOARD_COMPACT_DISPLAY || !layout->inline_bars) && row.note.x < left) {
+        row.note.x = left;
+        int width = area.x + area.width - left;
+        row.note.width = BOARD_COMPACT_DISPLAY ? larger(0, width) : width;
+    }
     row.bar = (Rect){left, area.y + (line - BAR_HEIGHT) / 2, row.note.x - gap - left, BAR_HEIGHT};
     if (!layout->inline_bars) {
         row.bar = (Rect){row.name.x, area.y + line, area.x + area.width - row.name.x, BAR_HEIGHT};
-        if (row.note.x < left) {
-            row.note.x = left;
-            row.note.width = area.x + area.width - left;
-        }
     }
     return row;
 }
@@ -348,6 +370,14 @@ static void draw_drive(const UsbPainter *painter, const TrafficLayout *layout, i
     }
     TextStyle figures = {theme->fonts.small, theme->colors.text_secondary, true};
     int width = text_style_width(figures, note);
+    if (BOARD_COMPACT_DISPLAY && width > row.note.width &&
+        drive.drive.state == USB_SCENE_DRIVE_MOUNTED) {
+        uint32_t sectors = drive.usage.free_sectors == USB_SCENE_FREE_UNKNOWN
+                               ? drive.drive.sectors
+                               : drive.usage.free_sectors;
+        usb_screen_size_text(note, sectors);
+        width = text_style_width(figures, note);
+    }
     width = width < row.note.width ? width : row.note.width;
     Rect right = {row.note.x + row.note.width - width, row.note.y, width, row.note.height};
     usb_screen_text(painter, right, figures, note);
@@ -360,9 +390,11 @@ void usb_screen_draw_traffic(const UsbPainter *painter)
         usb_screen_draw_stats(painter);
         return;
     }
+#if !BOARD_COMPACT_DISPLAY
     if (usb_screen_touches(painter, painter->layout.art)) {
         usb_screen_draw_graph(painter);
     }
+#endif
     if (!usb_screen_touches(painter, usb_screen_column(&painter->layout))) {
         return;
     }
@@ -385,6 +417,9 @@ Rect usb_screen_drive_lights(const Theme *theme, AppUsbStatus status, int lun)
                           .scene = usb_screen_scene(status),
                           .layout = usb_screen_layout(theme, status)};
     TrafficLayout layout = traffic_layout(&painter);
+    if (BOARD_COMPACT_DISPLAY && layout.drives[lun].height == 0) {
+        return layout.drives[lun];
+    }
     DriveRow row = drive_row(&painter, &layout, lun);
     int top = row.led.y < row.arrows.y ? row.led.y : row.arrows.y;
     int bottom = row.arrows.y + row.arrows.height;
@@ -407,5 +442,7 @@ Rect usb_screen_rate_box(const Theme *theme, AppUsbStatus status)
                           .scene = usb_screen_scene(status),
                           .layout = usb_screen_layout(theme, status)};
     TrafficLayout layout = traffic_layout(&painter);
-    return hero_row(theme, layout.hero, layout.scale).number;
+    return BOARD_COMPACT_DISPLAY && rect_is_empty(layout.hero)
+               ? layout.hero
+               : hero_row(theme, layout.hero, layout.scale).number;
 }

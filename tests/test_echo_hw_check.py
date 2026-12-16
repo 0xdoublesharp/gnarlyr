@@ -451,6 +451,7 @@ class ReportChecks(unittest.TestCase):
                         "16 WMA v2 128k stereo.wma",
                         "17 APE 16-bit stereo (short).ape",
                         "19 DSD64 sine 5s.dsf",
+                        "20 QOA 44.1k stereo.qoa",
                     ],
                 },
                 "Codec Checks": {
@@ -492,7 +493,8 @@ class ReportChecks(unittest.TestCase):
             return ops, measures
 
         codec_plan = echo_hw_check.build_codec_plan(catalog)
-        self.assertEqual(len(codec_plan), 7)
+        self.assertEqual(len(codec_plan), 8)
+        self.assertEqual(codec_plan[-1]["name"], "qoa_codec")
         for batch in codec_plan:
             data = echo_debug.prepare_script(batch["script"], BUILD)
             self.assertLessEqual(len(data), echo_debug.SCRIPT_BYTES, batch["name"])

@@ -52,12 +52,12 @@ typedef struct Variant {
 static const FooterHint MENU_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
                                         {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
 static const FooterHint STORAGE_PAGES[][3] = {
-    {{FOOTER_KEY_PLAY, STR_HINT_EJECT_CARD}, {FOOTER_KEY_HOLD_BACK, STR_HINT_DISCONNECT}},
+    {{FOOTER_KEY_PLAY, STR_HINT_EJECT_CARD}, {USB_STORAGE_LEAVE_KEY, STR_HINT_DISCONNECT}},
     {{FOOTER_KEY_PLAY, STR_HINT_EJECT_CARD},
-     {FOOTER_KEY_MENU, STR_HINT_VIEW_STATS},
-     {FOOTER_KEY_HOLD_BACK, STR_HINT_DISCONNECT}},
-    {{FOOTER_KEY_MENU, STR_HINT_MORE_STATS}, {FOOTER_KEY_BACK, STR_HINT_RETURN}},
-    {{FOOTER_KEY_BACK, STR_HINT_RETURN}}};
+     {USB_STORAGE_STATS_KEY, STR_HINT_VIEW_STATS},
+     {USB_STORAGE_LEAVE_KEY, STR_HINT_DISCONNECT}},
+    {{USB_STORAGE_STATS_KEY, STR_HINT_MORE_STATS}, {USB_STORAGE_BACK_KEY, STR_HINT_RETURN}},
+    {{USB_STORAGE_BACK_KEY, STR_HINT_RETURN}}};
 static const FooterHint DAC_PAGES[][3] = {
     {{FOOTER_KEY_MENU, STR_SETTINGS}, {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}},
     {{FOOTER_KEY_MENU, STR_SETTINGS},
@@ -74,8 +74,11 @@ static const uint8_t STORAGE_COUNTS[] = {2, 3, 2, 1};
 static void use_page_hints(UsbScene *scene, bool dac, int pages)
 {
     int kind = usb_screen_page_kind(scene, pages);
-    scene->hints = dac ? DAC_PAGES[kind] : STORAGE_PAGES[kind];
-    scene->hint_count = dac ? (kind == USB_PAGE_ONLY ? 2 : 3) : STORAGE_COUNTS[kind];
+    int skip =
+        !dac && kind <= USB_PAGE_OVERVIEW && scene->drives[1].state == USB_SCENE_DRIVE_ABSENT;
+    scene->hints = dac ? DAC_PAGES[kind] : STORAGE_PAGES[kind] + skip;
+    scene->hint_count =
+        dac ? (kind == USB_PAGE_ONLY ? 2 : 3) : (uint8_t)(STORAGE_COUNTS[kind] - skip);
 }
 
 static AppUsbStatus with_page_hint(const Theme *theme, AppUsbStatus status, UsbScene *scene)
@@ -319,6 +322,13 @@ static void layout_holds_together(const Theme *theme, AppUsbStatus status)
     rect_fits(layout.state, theme);
     rect_fits(layout.lines, theme);
     rect_fits(layout.detail, theme);
+    if (BOARD_COMPACT_DISPLAY && status.view == APP_USB_STORAGE &&
+        usb_screen_shows_traffic(usb_screen_scene(status))) {
+        CHECK(rect_is_empty(layout.art));
+        CHECK(layout.header.y + layout.header.height <= layout.lines.y);
+        CHECK(apart(layout.lines, layout.detail));
+        return;
+    }
     CHECK(layout.art.width >= WIRE_MOTION_MIN_SIDE);
     CHECK(apart(layout.art, layout.state));
     CHECK(apart(layout.meter, layout.state));
@@ -333,14 +343,16 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
 {
     AppUsbView view = variant->status.view;
     bool titled = view == APP_USB_STORAGE || view == APP_USB_CONNECTING;
-    CHECK(saw(titled                ? i18n_text(STR_USB_STORAGE)
+    CHECK(saw(titled                ? i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)
               : view == APP_USB_DAC ? i18n_text(STR_PLUG_DAC_SHORT)
                                     : charge_screen_usb_title(view)));
     const char *detail = variant->scene.nudge ? i18n_text(STR_USB_HOLD_BACK_HINT) : status.detail;
     CHECK(detail == NULL || saw_start(detail));
     const UsbScene *scene = usb_screen_scene(status);
     for (int hint = 0; hint < scene->hint_count; hint++) {
-        CHECK(saw(footer_hints_key_name((FooterKey)scene->hints[hint].key)));
+        FooterKey key = (FooterKey)scene->hints[hint].key;
+        bool turn = BOARD_INPUT_HAS_WHEEL && (key == FOOTER_KEY_BACK || key == FOOTER_KEY_MENU);
+        CHECK(saw(turn ? i18n_text(STR_SIDE_KEY) : footer_hints_key_name(key)));
         CHECK(saw_start(i18n_text((StringId)scene->hints[hint].verb)));
     }
     bool overview = variant->scene.page == USB_SCENE_OVERVIEW;
@@ -348,12 +360,13 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
     if (storage && variant->scene.state <= USB_SCENE_LEAVING && variant->scene.state > 0) {
         bool traffic = usb_screen_shows_traffic(&variant->scene);
         if (overview || !traffic) {
-            CHECK(saw(i18n_text(traffic ? STR_USB_STAT_INTERNAL : STR_POWER_INTERNAL)));
+            CHECK(saw(i18n_text(traffic || BOARD_COMPACT_DISPLAY ? STR_USB_STAT_INTERNAL
+                                                                 : STR_POWER_INTERNAL)));
         }
     }
     if (scene->waiting_for_eject) {
         CHECK(saw_start(i18n_text(STR_USB_EJECT_FIRST)));
-        CHECK(saw(i18n_text(STR_USB_CARD)));
+        CHECK(saw(i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB_STAT_CARD : STR_USB_CARD)));
     } else if (scene->state == USB_SCENE_WAITING) {
         CHECK(saw_start(i18n_text(STR_USB_STATE_LEAVING)));
         CHECK(!saw_start(i18n_text(STR_USB_EJECT_FIRST)));
@@ -365,7 +378,7 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
     }
 }
 
-static void the_landscape_storage_footer_fits_all_three_hints_on_one_line(void)
+static void the_landscape_storage_footer_fits_all_three_hints(void)
 {
     UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
     scene.hints = STORAGE_PAGES[USB_PAGE_OVERVIEW];
@@ -374,7 +387,7 @@ static void the_landscape_storage_footer_fits_all_three_hints_on_one_line(void)
         Theme theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, size);
         int width = theme.metrics.screen_width - 2 * theme.metrics.padding;
         FooterHints hints = {.items = scene.hints, .count = scene.hint_count};
-        CHECK_EQUAL(1, footer_hints_lines(&theme, hints, width));
+        CHECK_EQUAL(BOARD_COMPACT_DISPLAY ? 2 : 1, footer_hints_lines(&theme, hints, width));
     }
 }
 
@@ -397,7 +410,7 @@ static void the_usb_header_leads_the_title_with_the_mark_in_all_six_layouts(void
             int middle = mark.width / 2;
             CHECK_EQUAL(brand_mark_sun_row(middle, mark.width),
                         canvas_pixel_at(&canvas, mark.x + middle, mark.y + middle));
-            CHECK(saw(i18n_text(STR_USB_STORAGE)));
+            CHECK(saw(i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)));
         }
     }
 }
@@ -420,12 +433,15 @@ static void usb_power_views_hide_the_rail_level(void)
                 AppUsbStatus status = {.view = views[view], .scene = scenes[view]};
                 HalBattery battery = {
                     .known = true, .percent = 77, .usb_power = true, .charge_disabled = true};
-                usb_screen_draw(&canvas, &theme, battery, status);
+                bool charging = status.view == APP_USB_POWER;
+                status.detail = charging ? i18n_text(STR_CHARGE_MODE_HINT) : NULL;
+                AppUsbRenderer draw = charging ? usb_screen_draw_fallback : usb_screen_draw;
+                draw(&canvas, &theme, battery, status);
                 memcpy(reference_pixels, pixels, bytes);
                 battery.percent = 85;
                 text_spy_reset();
-                usb_screen_draw(&canvas, &theme, battery, status);
-                CHECK(saw(i18n_text(STR_USB)));
+                draw(&canvas, &theme, battery, status);
+                CHECK(saw(i18n_text(charging ? STR_CHARGE_DISABLED : STR_USB)));
                 CHECK(!saw("85%"));
                 CHECK(memcmp(reference_pixels, pixels, bytes) == 0);
                 screen_snapshot_write(&canvas, "usb-only",
@@ -486,7 +502,8 @@ static void check_usb_variants(const Theme *theme, const Variant *list, int coun
     Canvas canvas = canvas_for(theme);
     usb_dac_menu_open(
         &menu,
-        (UsbDacMenuConfig){theme, (AppDacSettings){35, 0, 0, HEADPHONE_PROFILE_NONE, false}, NULL},
+        (UsbDacMenuConfig){
+            theme, (AppDacSettings){.volume = 35, .headphones = HEADPHONE_PROFILE_NONE}, NULL},
         0);
     for (int index = 0; index < count; index++) {
         Variant variant = list[index];
@@ -752,7 +769,21 @@ static void an_idle_overview_shows_the_session_totals(void)
     CHECK(saw("2.1 MB"));
     CHECK(saw("268 MB"));
     CHECK(saw(i18n_text(STR_USB_NO_CARD)));
-    CHECK(saw("4.2 GB total"));
+    CHECK(saw(BOARD_COMPACT_DISPLAY && BOARD_DISPLAY_HEIGHT < 200 ? "4.2 GB" : "4.2 GB total"));
+}
+
+static bool details_show(const Theme *theme, AppUsbStatus status, UsbScene *scene, const char *text)
+{
+    status.scene = scene;
+    int pages = usb_screen_pages(theme, status);
+    for (int page = 1; page < pages; page++) {
+        scene->page = (uint8_t)page;
+        draw_text_of(theme, status, scene);
+        if (saw(text)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void storage_details_show_each_drive_and_the_link(void)
@@ -764,6 +795,16 @@ static void storage_details_show_each_drive_and_the_link(void)
     Theme theme = medium(ORIENTATION_PORTRAIT);
     AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
     status.scene = &scene;
+    if (BOARD_COMPACT_DISPLAY) {
+        static const char *const texts[] = {"13.0 MB", "812 / 164",      "16 KB",
+                                            "1.2 GB",  "41.1 GB",        "38.4 MB/s",
+                                            "62%",     "2 · last 05/20", "480 Mbit/s · 512 B",
+                                            "12:34"};
+        for (size_t index = 0; index < sizeof texts / sizeof texts[0]; index++) {
+            CHECK(details_show(&theme, status, &scene, texts[index]));
+        }
+        return;
+    }
     CHECK_EQUAL(1 + STORAGE_DETAIL_PAGES, usb_screen_pages(&theme, status));
     scene.page = 1;
     draw_text_of(&theme, status, &scene);
@@ -781,36 +822,37 @@ static void storage_details_show_each_drive_and_the_link(void)
     CHECK(saw("12:34"));
 }
 
-static void landscape_details_put_the_drives_side_by_side(void)
+static void landscape_details_group_drives_for_the_board(void)
 {
     UsbScene scene = storage_scene(USB_SCENE_WRITING);
     Theme theme = medium(ORIENTATION_LANDSCAPE);
     AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
     status.scene = &scene;
-    CHECK_EQUAL(1 + STORAGE_DETAIL_PAGES, usb_screen_pages(&theme, status));
+    if (!BOARD_COMPACT_DISPLAY) {
+        CHECK_EQUAL(1 + STORAGE_DETAIL_PAGES, usb_screen_pages(&theme, status));
+    }
     scene.page = 1;
     draw_text_of(&theme, status, &scene);
     CHECK(saw(i18n_text(STR_USB_STAT_INTERNAL)));
-    CHECK(saw(i18n_text(STR_USB_STAT_CARD)));
+    CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, saw(i18n_text(STR_USB_STAT_CARD)));
     CHECK(!saw(i18n_text(STR_USB_STAT_PEAK)));
-    scene.page = 2;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw(i18n_text(STR_USB_STAT_PEAK)));
+    CHECK(details_show(&theme, status, &scene, i18n_text(STR_USB_STAT_CARD)));
+    CHECK(details_show(&theme, status, &scene, i18n_text(STR_USB_STAT_PEAK)));
 }
 
 static void a_missing_card_drops_its_rows(void)
 {
     UsbScene scene = storage_scene(USB_SCENE_WRITING);
-    scene.drives[1] = (UsbSceneDrive){.state = USB_SCENE_DRIVE_ABSENT};
-    scene.usage[1] = (UsbSceneUsage){0};
     Theme theme = medium(ORIENTATION_PORTRAIT);
     AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVE);
     status.scene = &scene;
-    CHECK_EQUAL(2, usb_screen_pages(&theme, status));
-    scene.page = 1;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw(i18n_text(STR_USB_NO_CARD)));
-    CHECK(saw(i18n_text(STR_USB_STAT_PEAK)));
+    int with_card = usb_screen_pages(&theme, status);
+    scene.drives[1] = (UsbSceneDrive){.state = USB_SCENE_DRIVE_ABSENT};
+    scene.usage[1] = (UsbSceneUsage){0};
+    CHECK(usb_screen_pages(&theme, status) < with_card);
+    CHECK(details_show(&theme, status, &scene, i18n_text(STR_USB_NO_CARD)));
+    CHECK(details_show(&theme, status, &scene, i18n_text(STR_USB_STAT_PEAK)));
+    CHECK(!details_show(&theme, status, &scene, "41.1 GB"));
 }
 
 static bool has_digit(const char *text)
@@ -938,7 +980,11 @@ static void activity_stays_in_its_row(const Theme *theme, void (*change)(UsbScen
     Rect inside = rect_intersection(usb_screen_column(&layout), row);
     CHECK(inside.x == row.x && inside.y == row.y && inside.width == row.width &&
           inside.height == row.height);
-    CHECK(row.height > font_line_height(theme->fonts.title));
+    if (BOARD_COMPACT_DISPLAY) {
+        CHECK(row.height >= font_line_height(theme->fonts.small));
+    } else {
+        CHECK(row.height > font_line_height(theme->fonts.title));
+    }
     CHECK(changes_stay_inside(theme, row));
 }
 
@@ -1196,7 +1242,7 @@ static void the_dac_screen_marks_its_speed_and_waiting_shows_none(void)
         CHECK(counts[0] > counts[1]);
         UsbScene waiting = storage_scene(USB_SCENE_WAITING);
         speed_shot(&theme, storage_status(STR_USB_KEEP_HOLDING), &waiting, orientation * 10 + 9);
-        CHECK(saw(i18n_text(STR_USB_STORAGE)));
+        CHECK(saw(i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)));
     }
 }
 
@@ -1224,6 +1270,10 @@ static void no_backdrop_grid_shows_around_the_terrain(void)
             draw_text_of(&theme, status, &scene);
             UsbScreenLayout layout = usb_screen_layout(&theme, status);
             Rect graph = usb_screen_graph(&theme, &layout);
+            if (rect_is_empty(graph)) {
+                CHECK(BOARD_COMPACT_DISPLAY);
+                continue;
+            }
             int below = graph.y + graph.height;
             CHECK(below < layout.art.y + layout.art.height);
             CHECK(rows_plain(&theme, (Rect){layout.art.x, below, layout.art.width,
@@ -1353,13 +1403,150 @@ static void portrait_traffic_keeps_totals_above_drive_rows_at_every_text_size(vo
         Rect hero = usb_screen_activity(&theme, status);
         Rect first = usb_screen_drive_lights(&theme, status, 0);
         Rect second = usb_screen_drive_lights(&theme, status, 1);
-        CHECK(hero.y + hero.height + 2 * small <= first.y);
+        int room = first.y - hero.y - hero.height;
+        CHECK(room >= (BOARD_COMPACT_DISPLAY ? 0 : 2 * small));
         CHECK(first.y + small < second.y);
         draw_text_of(&theme, status, &scene);
-        CHECK(saw("1.2 GB free"));
-        CHECK(saw("41.1 GB free"));
+        CHECK_EQUAL(room >= 2 * small, saw(i18n_text(STR_USB_STAT_READ)));
+        CHECK_EQUAL(room >= 2 * small, saw(i18n_text(STR_USB_STAT_WRITTEN)));
+        bool narrow = BOARD_COMPACT_DISPLAY && BOARD_DISPLAY_HEIGHT < 200;
+        CHECK(saw(narrow ? "1.2 GB" : "1.2 GB free"));
+        CHECK(saw(narrow ? "41.1 GB" : "41.1 GB free"));
     }
 }
+
+#if BOARD_COMPACT_DISPLAY
+enum {
+    MINI_INTERNAL_SECTORS = 445313,
+    MINI_FREE_SECTORS = 425782
+};
+
+static UsbScene mini_no_card_scene(void)
+{
+    UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
+    scene.drives[0].sectors = MINI_INTERNAL_SECTORS;
+    scene.drives[1] = (UsbSceneDrive){.state = USB_SCENE_DRIVE_ABSENT};
+    scene.usage[0].free_sectors = MINI_FREE_SECTORS;
+    scene.usage[1] = (UsbSceneUsage){0};
+    uint32_t totals[USB_METER_DIRECTIONS] = {scene.usage[0].read_sectors,
+                                             scene.usage[0].written_sectors};
+    usb_meter_start(&scene.meter, 0);
+    usb_meter_sample(&scene.meter, totals, USB_METER_PERIOD_MS);
+    return scene;
+}
+
+static void check_mini_stats(const Theme *theme)
+{
+    static const char *const VALUES[] = {"812 / 164", "16 KB", "218 MB"};
+    static const StringId LABELS[] = {STR_USB_STAT_COMMANDS, STR_USB_STAT_PER_COMMAND,
+                                      STR_USB_STAT_FREE, STR_USB_NO_CARD};
+    unsigned labels = 0;
+    unsigned values = 0;
+    UsbScene scene = mini_no_card_scene();
+    AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVE), &scene);
+    int pages = usb_screen_pages(theme, status);
+    CHECK(pages > 1);
+    for (int page = 1; page < pages; page++) {
+        scene.page = (uint8_t)page;
+        status = with_page_hint(theme, status, &scene);
+        CHECK_EQUAL(pages, usb_screen_pages(theme, status));
+        draw_text_of(theme, status, &scene);
+        for (size_t index = 0; index < sizeof LABELS / sizeof LABELS[0]; index++) {
+            labels |= saw(i18n_text(LABELS[index])) ? 1u << index : 0u;
+        }
+        for (size_t index = 0; index < sizeof VALUES / sizeof VALUES[0]; index++) {
+            values |= saw(VALUES[index]) ? 1u << index : 0u;
+        }
+        if (page == 1) {
+            Canvas canvas = canvas_for(theme);
+            screen_snapshot_write(&canvas, "mini-usb-stats",
+                                  theme_is_portrait(theme) * TEXT_SIZE_COUNT +
+                                      theme->metrics.text_size);
+        }
+    }
+    CHECK_EQUAL(15, labels);
+    CHECK_EQUAL(7, values);
+}
+
+static void mini_stats_show_whole_labels_and_keep_pages_stable(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
+            check_mini_stats(&theme);
+        }
+    }
+}
+
+static void check_mini_stats_redraw(const Theme *theme)
+{
+    UsbScene scene = mini_no_card_scene();
+    scene.page = 1;
+    AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVE), &scene);
+    Canvas canvas = canvas_for(theme);
+    HalBattery battery = {.known = true, .percent = 64, .usb_power = true};
+    usb_screen_draw(&canvas, theme, battery, status);
+    memcpy(before, pixels, sizeof pixels);
+    UsbScreenLayout layout = usb_screen_layout(theme, status);
+    Rect stats = usb_screen_content(theme, &layout);
+    Canvas clipped = canvas_clipped(&canvas, stats);
+    scene.usage[0].written_sectors = 50000;
+    text_spy_reset();
+    usb_screen_draw(&clipped, theme, battery, status);
+    CHECK(saw("25.6 MB"));
+    CHECK(changed(theme));
+    CHECK(changes_stay_inside(theme, stats));
+    memcpy(before, pixels, sizeof pixels);
+    usb_screen_draw(&canvas, theme, battery, status);
+    CHECK(!changed(theme));
+}
+
+static void mini_stat_changes_match_a_full_redraw(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        Theme theme = medium(orientation);
+        check_mini_stats_redraw(&theme);
+    }
+}
+
+static void the_mini_storage_overview_keeps_its_rows_separate(void)
+{
+    static const FooterHint hints[] = {{FOOTER_KEY_MENU, STR_HINT_VIEW_STATS},
+                                       {FOOTER_KEY_HOLD_BACK, STR_HINT_DISCONNECT}};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
+            UsbScene scene = mini_no_card_scene();
+            scene.hints = hints;
+            scene.hint_count = sizeof hints / sizeof hints[0];
+            AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVE);
+            status.scene = &scene;
+            UsbScreenLayout layout = usb_screen_layout(&theme, status);
+            Rect activity = usb_screen_activity(&theme, status);
+            Rect first = usb_screen_drive_lights(&theme, status, 0);
+            Rect second = usb_screen_drive_lights(&theme, status, 1);
+            CHECK(activity.height > 0);
+            CHECK(first.height > 0);
+            CHECK(second.height > 0);
+            CHECK(first.y >= layout.header.y + layout.header.height);
+            CHECK(activity.y + activity.height <= first.y);
+            CHECK(first.y + first.height <= second.y);
+            CHECK(second.y + second.height <= layout.detail.y);
+            draw_text_of(&theme, status, &scene);
+            CHECK(saw(i18n_text(STR_USB_STAT_INTERNAL)));
+            CHECK(saw(i18n_text(STR_USB_STAT_CARD)));
+            CHECK(saw(i18n_text(STR_USB_NO_CARD)));
+            CHECK(saw(i18n_text(STR_USB_RATE_UNIT)));
+            CHECK(saw(i18n_text(STR_USB_STATE_CONNECTED)));
+            CHECK(saw(theme_is_portrait(&theme) && BOARD_DISPLAY_HEIGHT < 200 ? "218 MB"
+                                                                              : "218 MB free"));
+            Canvas canvas = canvas_for(&theme);
+            screen_snapshot_write(&canvas, "mini-usb-overview",
+                                  orientation * TEXT_SIZE_COUNT + size);
+        }
+    }
+}
+#endif
 
 static void drive_rows_keep_their_places_and_show_a_long_free_size_whole(void)
 {
@@ -1372,11 +1559,13 @@ static void drive_rows_keep_their_places_and_show_a_long_free_size_whole(void)
                 AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
                 status.scene = &scene;
                 int shot = index * 100 + orientation * 10 + size;
+                bool compact = BOARD_COMPACT_DISPLAY && BOARD_DISPLAY_HEIGHT < 200 &&
+                               theme_is_portrait(&theme);
                 drive_shot(&theme, &scene, CARD_LONG_FREE_SECTORS, shot);
-                CHECK(saw("236 GB free"));
+                CHECK(saw(compact ? "236 GB" : "236 GB free"));
                 Rect lights = usb_screen_drive_lights(&theme, status, 1);
                 drive_shot(&theme, &scene, CARD_SHORT_FREE_SECTORS, shot + 1000);
-                CHECK(saw("1.2 GB free"));
+                CHECK(saw(compact ? "1.2 GB" : "1.2 GB free"));
                 Rect again = usb_screen_drive_lights(&theme, status, 1);
                 CHECK(lights.x == again.x && lights.y == again.y && lights.width == again.width);
             }
@@ -1418,10 +1607,12 @@ static void a_new_sample_changes_only_the_graph(void)
         UsbScene scene = storage_scene(USB_SCENE_WRITING);
         AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
         draw_twice(&theme, status, &scene, age_an_old_sample);
-        CHECK(changed(&theme));
         status.scene = &scene;
         UsbScreenLayout layout = usb_screen_layout(&theme, status);
-        CHECK(changes_stay_inside(&theme, usb_screen_graph(&theme, &layout)));
+        Rect graph = usb_screen_graph(&theme, &layout);
+        CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, changed(&theme));
+        CHECK_EQUAL(BOARD_COMPACT_DISPLAY, rect_is_empty(graph));
+        CHECK(changes_stay_inside(&theme, graph));
     }
 }
 
@@ -1502,38 +1693,62 @@ static void dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout(void)
     }
 }
 
+static void dac_timeout_toggle_fits_each_layout(void)
+{
+    for (int orientation = 0; orientation < 2; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
+            UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
+            usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = &theme}, 0);
+            for (int index = 0; index < USB_DAC_ROW_SCREEN_TIMEOUT; index++) {
+                usb_dac_menu_key(&menu, KEY_VOLUME_UP, 0);
+            }
+            usb_dac_menu_key(&menu, KEY_PLAY, 0);
+            scene.menu = &menu.view;
+            scene.hints = (const FooterHint[]){{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
+                                               {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
+            scene.hint_count = 2;
+            Canvas canvas = canvas_for(&theme);
+            text_spy_reset();
+            usb_screen_draw(&canvas, &theme, (HalBattery){.known = true, .percent = 64},
+                            (AppUsbStatus){.view = APP_USB_DAC, .scene = &scene});
+            StringId label = theme_is_portrait(&theme) ? STR_USB_DAC_SCREEN_TIMEOUT_SHORT
+                                                       : STR_USB_DAC_SCREEN_TIMEOUT;
+            CHECK(saw(i18n_text(label)));
+            for (int index = 0; index < text_spy_count(); index++) {
+                const TextSpyEntry *entry = text_spy_entry(index);
+                if (strcmp(entry->shown, i18n_text(label)) == 0) {
+                    CHECK(entry->font == theme.fonts.body);
+                }
+            }
+            CHECK(saw(i18n_text(STR_ON)));
+            screen_snapshot_write(&canvas, "dac-screen-timeout", orientation * 100 + size);
+        }
+    }
+}
+
 static void dac_details_show_what_the_session_measured(void)
 {
+    static const char *const texts[] = {
+        "44100 Hz · 24-bit", "UAC2 alt 2 · 2 ch", "20 ms (17-23)", "+12 ppm", "5.5237",
+        "Low · reg 0x10",    "-12.5 dB",          "265 kB/s",      "12:34"};
     Theme theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_PORTRAIT, TEXT_SIZE_MEDIUM);
     UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
-    AppUsbStatus status = {.view = APP_USB_DAC, .detail = NULL};
-    status.scene = &scene;
-    CHECK_EQUAL(2, usb_screen_pages(&theme, status));
-    scene.page = 1;
+    AppUsbStatus status = {.view = APP_USB_DAC, .scene = &scene};
+    CHECK_EQUAL(BOARD_COMPACT_DISPLAY ? 3 : 2, usb_screen_pages(&theme, status));
     scene.dac.host_volume = -12 * 256 - 128;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw("44100 Hz · 24-bit"));
-    CHECK(saw("UAC2 alt 2 · 2 ch"));
-    CHECK(saw("20 ms (17-23)"));
-    CHECK(saw("+12 ppm"));
-    CHECK(saw("5.5237"));
-    CHECK(saw("Low · reg 0x10"));
-    CHECK(saw("-12.5 dB"));
-    CHECK(saw("265 kB/s"));
-    CHECK(saw("12:34"));
+    for (size_t index = 0; index < sizeof texts / sizeof texts[0]; index++) {
+        CHECK(details_show(&theme, status, &scene, texts[index]));
+    }
     scene.dac.seconds = 3725;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw("1:02:05"));
+    CHECK(details_show(&theme, status, &scene, "1:02:05"));
     scene.dac.host_volume = 0;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw("0 dB"));
-    CHECK(!saw("+0.0 dB"));
+    CHECK(details_show(&theme, status, &scene, "0 dB"));
+    CHECK(!details_show(&theme, status, &scene, "+0.0 dB"));
     scene.dac.host_volume = 2;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw("0 dB"));
+    CHECK(details_show(&theme, status, &scene, "0 dB"));
     scene.dac.host_volume = -2;
-    draw_text_of(&theme, status, &scene);
-    CHECK(saw("0 dB"));
+    CHECK(details_show(&theme, status, &scene, "0 dB"));
 }
 
 static void count_service(void)
@@ -1622,7 +1837,9 @@ static void check_rows_redraw(const Theme *theme, UsbScene scene)
     CHECK_EQUAL(layout.lines.x, rows.x);
     CHECK_EQUAL(layout.lines.width, rows.width);
     CHECK_EQUAL(layout.lines.y + layout.lines.height, rows.y + rows.height);
-    CHECK(rows.y > layout.state.y + font_line_height(theme->fonts.title));
+    int state =
+        BOARD_COMPACT_DISPLAY ? layout.state.height : font_line_height(theme->fonts.title) + 1;
+    CHECK(rows.y >= layout.state.y + state);
     draw_dac_band(theme, status, full);
     scene.dac.volume = 71;
     draw_dac_band(theme, status, rows);
@@ -1662,6 +1879,24 @@ static void a_dac_band_draws_the_state_only_when_visible(void)
     CHECK(saw(i18n_text(STR_PLAYING)));
     CHECK(calls >= 8);
 }
+
+#if BOARD_COMPACT_DISPLAY
+static void a_compact_dac_prompt_redraws_both_lines(void)
+{
+    Theme theme = medium(ORIENTATION_PORTRAIT);
+    UsbScene scene = dac_scene(USB_SCENE_DAC_CHOOSE);
+    AppUsbStatus status = with_page_hint(&theme, (AppUsbStatus){.view = APP_USB_DAC}, &scene);
+    UsbScreenLayout layout = usb_screen_layout(&theme, status);
+    Canvas canvas = canvas_for(&theme);
+    draw_dac_band(&theme, status, canvas.bounds);
+    memcpy(before, pixels, sizeof pixels);
+    Rect band = layout.state;
+    band.y += font_line_height(theme.fonts.small);
+    canvas_fill_rect(&canvas, band, theme.colors.background);
+    draw_dac_band(&theme, status, band);
+    CHECK(!changed(&theme));
+}
+#endif
 
 static void rendering_service_preserves_the_complete_dac_frame(void)
 {
@@ -1961,11 +2196,126 @@ static void the_translated_usb_titles_fit_the_portrait_header_with_the_mark(void
 
 #endif
 
+static const uint8_t RTL_DAC_BITMAP[] = {0xFF, 0xFF, 0xFF, 0xFF};
+
+static const Glyph RTL_DAC_GLYPHS[] = {
+    {' ', 0, 0, 0, 0, 0, 3},    {'+', 0, 2, 2, 0, 5, 4},    {'-', 0, 2, 2, 0, 5, 4},
+    {'.', 0, 1, 1, 0, 1, 3},    {'/', 0, 2, 2, 0, 5, 4},    {'0', 0, 2, 2, 0, 5, 4},
+    {'1', 0, 2, 2, 0, 5, 4},    {'2', 0, 2, 2, 0, 5, 4},    {'3', 0, 2, 2, 0, 5, 4},
+    {'4', 0, 2, 2, 0, 5, 4},    {'5', 0, 2, 2, 0, 5, 4},    {'6', 0, 2, 2, 0, 5, 4},
+    {'7', 0, 2, 2, 0, 5, 4},    {'8', 0, 2, 2, 0, 5, 4},    {'9', 0, 2, 2, 0, 5, 4},
+    {'B', 0, 2, 2, 0, 5, 4},    {'H', 0, 2, 2, 0, 5, 4},    {'L', 0, 2, 2, 0, 5, 4},
+    {'R', 0, 2, 2, 0, 5, 4},    {'d', 0, 2, 2, 0, 5, 4},    {'k', 0, 2, 2, 0, 5, 4},
+    {'m', 0, 2, 2, 0, 5, 4},    {'s', 0, 2, 2, 0, 5, 4},    {'z', 0, 2, 2, 0, 5, 4},
+    {0x05D0, 0, 3, 2, 0, 5, 5}, {0x05D1, 0, 3, 2, 0, 5, 5}, {0x05DC, 0, 3, 2, 0, 5, 5},
+    {0x05DD, 0, 3, 2, 0, 5, 5}, {0x05E9, 0, 3, 2, 0, 5, 5}, {0x2026, 0, 2, 1, 0, 1, 3},
+};
+
+static const Font RTL_DAC_FONT = {
+    .glyphs = RTL_DAC_GLYPHS,
+    .bitmap = RTL_DAC_BITMAP,
+    .glyph_count = sizeof RTL_DAC_GLYPHS / sizeof RTL_DAC_GLYPHS[0],
+    .bitmap_size = sizeof RTL_DAC_BITMAP,
+    .ascent = 7,
+    .descent = 3,
+};
+
+static void hebrew_dac_text(const char *english, char *text, size_t capacity)
+{
+    static const char WORD[] = "\xD7\xA9\xD7\x9C\xD7\x9D";
+    size_t length = sizeof WORD - 1;
+    memcpy(text, WORD, length);
+    for (const char *cursor = english; *cursor != '\0' && length + 4 < capacity; cursor++) {
+        if (cursor[0] == '{' && cursor[1] != '\0' && cursor[2] == '}') {
+            text[length++] = ' ';
+            memcpy(text + length, cursor, 3);
+            length += 3;
+        }
+    }
+    text[length] = '\0';
+}
+
+static bool area_has_color(const Canvas *canvas, Rect area, Color color)
+{
+    for (int y = area.y; y < area.y + area.height; y++) {
+        for (int x = area.x; x < area.x + area.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) == color) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", hebrew_dac_text});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+
+    Theme theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
+    theme.fonts.small = &RTL_DAC_FONT;
+    theme.colors.text_secondary = COLOR_RGB(255, 0, 255);
+    theme.colors.success = COLOR_RGB(0, 255, 0);
+    UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
+    scene.dac.volume = 30;
+    scene.dac.buffer_ms = 20;
+    scene.dac.buffer_average_ms = 20;
+    AppUsbStatus status = {.view = APP_USB_DAC, .scene = &scene};
+    Canvas canvas = canvas_for(&theme);
+    usb_screen_draw(&canvas, &theme, (HalBattery){.known = true, .percent = 64}, status);
+
+    UsbScreenLayout layout = usb_screen_layout(&theme, status);
+    Rect rows = usb_screen_dac_rows_area(&theme, &layout, &scene);
+    int line = font_line_height(theme.fonts.small);
+    int gap = theme.metrics.padding / 2;
+    for (int index = 1; index <= 2; index++) {
+        int row_y = rows.y + index * line;
+        int label_w =
+            text_width(theme.fonts.small, i18n_text(index == 1 ? STR_VOLUME : STR_USB_DAC_BUFFER));
+        Rect label_box = {rows.x, row_y, label_w, line};
+        int bar_x = rows.x + label_w + gap;
+        Rect bar_box = {bar_x, row_y, 24, line};
+        CHECK(area_has_color(&canvas, label_box, theme.colors.text_secondary));
+        CHECK(!area_has_color(&canvas, label_box, theme.colors.success));
+        CHECK(area_has_color(&canvas, bar_box, theme.colors.success));
+        CHECK(!area_has_color(&canvas, bar_box, theme.colors.text_secondary));
+    }
+
+    Theme menu_theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, TEXT_SIZE_LARGE);
+    usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = &menu_theme}, 0);
+    menu.view.visible_rows = 3;
+    scene.menu = &menu.view;
+    scene.hints = MENU_HINTS;
+    scene.hint_count = 2;
+    status = (AppUsbStatus){.view = APP_USB_DAC, .scene = &scene};
+    layout = usb_screen_layout(&menu_theme, status);
+    Rect row0 = usb_screen_dac_menu_row_area(&menu_theme, &layout, &menu.view, 0);
+    int bar = menu_theme.metrics.scrollbar_width + menu_theme.metrics.scrollbar_inset;
+    CHECK_EQUAL(bar, row0.x);
+    CHECK_EQUAL(menu_theme.metrics.screen_width - bar, row0.width);
+
+    Canvas menu_canvas = canvas_for(&menu_theme);
+    usb_screen_draw(&menu_canvas, &menu_theme, (HalBattery){.known = true, .percent = 64}, status);
+    Rect left_bar = {menu_theme.metrics.scrollbar_inset, row0.y, menu_theme.metrics.scrollbar_width,
+                     row0.height};
+    CHECK(area_has_color(&menu_canvas, left_bar, menu_theme.colors.scrollbar_thumb));
+    CHECK(!area_has_color(&menu_canvas, left_bar, menu_theme.colors.accent));
+
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text),
         TEST_CASE(rendering_service_preserves_the_complete_dac_frame),
         TEST_CASE(a_dac_band_draws_the_state_only_when_visible),
+#if BOARD_COMPACT_DISPLAY
+        TEST_CASE(a_compact_dac_prompt_redraws_both_lines),
+#endif
         TEST_CASE(meter_deltas_cover_only_the_segments_that_change),
         TEST_CASE(a_dirty_meter_redraw_matches_a_full_frame),
         TEST_CASE(dac_rows_match_the_overview_in_each_layout),
@@ -1978,7 +2328,7 @@ int main(void)
         TEST_CASE(the_translated_usb_titles_fit_the_portrait_header_with_the_mark),
 #endif
         TEST_CASE(the_usb_header_leads_the_title_with_the_mark_in_all_six_layouts),
-        TEST_CASE(the_landscape_storage_footer_fits_all_three_hints_on_one_line),
+        TEST_CASE(the_landscape_storage_footer_fits_all_three_hints),
         TEST_CASE(connecting_uses_the_overlay_and_a_cleared_renderer_the_resident_fallback),
         TEST_CASE(partial_redraws_are_split_into_bounded_horizontal_bands),
         TEST_CASE(a_pack_closed_while_bands_draw_repaints_the_whole_screen_at_once),
@@ -1989,10 +2339,15 @@ int main(void)
         TEST_CASE(the_overview_shows_the_rate_drives_and_their_free_space),
         TEST_CASE(an_idle_overview_shows_the_session_totals),
         TEST_CASE(storage_details_show_each_drive_and_the_link),
-        TEST_CASE(landscape_details_put_the_drives_side_by_side),
+        TEST_CASE(landscape_details_group_drives_for_the_board),
         TEST_CASE(a_missing_card_drops_its_rows),
         TEST_CASE(a_page_past_the_last_shows_the_overview),
         TEST_CASE(portrait_traffic_keeps_totals_above_drive_rows_at_every_text_size),
+#if BOARD_COMPACT_DISPLAY
+        TEST_CASE(the_mini_storage_overview_keeps_its_rows_separate),
+        TEST_CASE(mini_stats_show_whole_labels_and_keep_pages_stable),
+        TEST_CASE(mini_stat_changes_match_a_full_redraw),
+#endif
         TEST_CASE(drive_rows_keep_their_places_and_show_a_long_free_size_whole),
         TEST_CASE(portrait_line_two_puts_the_status_left_and_the_level_at_the_right_margin),
         TEST_CASE(the_rate_keeps_its_decimal_point_in_one_place),
@@ -2014,6 +2369,7 @@ int main(void)
         TEST_CASE(dac_overview_shows_format_output_and_host),
         TEST_CASE(dac_volume_bar_shows_empty_partial_and_full_in_each_layout),
         TEST_CASE(dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout),
+        TEST_CASE(dac_timeout_toggle_fits_each_layout),
         TEST_CASE(dac_details_show_what_the_session_measured),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

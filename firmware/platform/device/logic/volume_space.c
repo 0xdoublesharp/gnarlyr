@@ -7,7 +7,13 @@
 #include "core/seam.h"
 
 enum {
-    PARTITION_START = 446 + 8,
+    PARTITION_ENTRY = 446,
+    MBR_ENTRY_BYTES = 16,
+    MBR_ENTRIES = 4,
+    MBR_PROTECTIVE_GPT = 0xEE,
+    MBR_EFI_SYSTEM = 0xEF,
+    GPT_MIN_ENTRY_BYTES = 128,
+    GPT_MAX_ENTRIES = 128,
     SIGNATURE_AT = 510,
     FAT32_LABEL_AT = 82,
     FAT16_LABEL_AT = 54,
@@ -78,17 +84,116 @@ static bool signed_sector(const uint8_t *bytes)
     return bytes[SIGNATURE_AT] == 0x55 && bytes[SIGNATURE_AT + 1] == 0xAA;
 }
 
+static bool is_volume(const uint8_t *bytes)
+{
+    return is_fat32(bytes) || is_exfat(bytes) || is_fat16(bytes);
+}
+
+static bool match_guid(const uint8_t *entry)
+{
+    static const uint8_t BASIC_DATA[] = {0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
+                                         0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7};
+    for (uint32_t index = 0; index < sizeof BASIC_DATA; index++) {
+        if (entry[index] != BASIC_DATA[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool find_gpt_volume(Reader *reader, uint32_t *start, bool *io_failed)
+{
+    if (!read_run(reader, 1, 1)) {
+        *io_failed = true;
+        return false;
+    }
+    if (!same(reader->bytes, "EFI PART")) {
+        return false;
+    }
+    uint32_t lba = bytes_le32(reader->bytes + 72);
+    uint32_t count = bytes_le32(reader->bytes + 80);
+    uint32_t size = bytes_le32(reader->bytes + 84);
+    count = count > GPT_MAX_ENTRIES ? GPT_MAX_ENTRIES : count;
+    uint32_t total = count * size;
+    if (bytes_le32(reader->bytes + 76) != 0 || size < GPT_MIN_ENTRY_BYTES ||
+        size > VOLUME_SPACE_SECTOR || (size & (size - 1)) != 0 || count == 0 || lba < 2 ||
+        lba > UINT32_MAX - (total - 1) / VOLUME_SPACE_SECTOR) {
+        return false;
+    }
+    uint32_t loaded = 0;
+    for (uint32_t offset = 0; offset < total; offset += size) {
+        uint32_t sector_lba = lba + offset / VOLUME_SPACE_SECTOR;
+        if (sector_lba != loaded) {
+            if (!read_run(reader, sector_lba, 1)) {
+                *io_failed = true;
+                return false;
+            }
+            loaded = sector_lba;
+        }
+        const uint8_t *entry = reader->bytes + offset % VOLUME_SPACE_SECTOR;
+        if (bytes_le32(entry + 36) != 0 || !match_guid(entry)) {
+            continue;
+        }
+        uint32_t candidate = bytes_le32(entry + 32);
+        if (candidate == 0) {
+            continue;
+        }
+        loaded = 0;
+        if (!read_run(reader, candidate, 1)) {
+            *io_failed = true;
+            return false;
+        }
+        if (signed_sector(reader->bytes) && is_volume(reader->bytes)) {
+            *start = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool find_volume(Reader *reader, uint32_t *start)
 {
     *start = 0;
     if (!read_run(reader, 0, 1) || !signed_sector(reader->bytes)) {
         return false;
     }
-    if (is_fat32(reader->bytes) || is_exfat(reader->bytes) || is_fat16(reader->bytes)) {
+    if (is_volume(reader->bytes)) {
         return true;
     }
-    *start = bytes_le32(reader->bytes + PARTITION_START);
-    return *start != 0 && read_run(reader, *start, 1) && signed_sector(reader->bytes);
+    bool protective_gpt = false;
+    uint32_t starts[MBR_ENTRIES];
+    for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
+        const uint8_t *entry = reader->bytes + PARTITION_ENTRY + index * MBR_ENTRY_BYTES;
+        uint8_t type = entry[4];
+        starts[index] = 0;
+        if (type == MBR_PROTECTIVE_GPT) {
+            protective_gpt = true;
+        } else if (type != 0 && type != MBR_EFI_SYSTEM && (entry[0] & 0x7Fu) == 0) {
+            starts[index] = bytes_le32(entry + 8);
+        }
+    }
+    if (protective_gpt) {
+        bool io_failed = false;
+        if (find_gpt_volume(reader, start, &io_failed)) {
+            return true;
+        }
+        if (io_failed) {
+            return false;
+        }
+    }
+    for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
+        if (starts[index] == 0) {
+            continue;
+        }
+        if (!read_run(reader, starts[index], 1)) {
+            return false;
+        }
+        if (signed_sector(reader->bytes) && is_volume(reader->bytes)) {
+            *start = starts[index];
+            return true;
+        }
+    }
+    return false;
 }
 
 static uint32_t sectors_of(uint32_t clusters, uint32_t shift)

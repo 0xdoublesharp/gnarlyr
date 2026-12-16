@@ -1,0 +1,39 @@
+name: Alpha feedback
+description: Tell us how a Gnarlyr alpha worked on your player
+labels: [firmware]
+body:
+  - type: dropdown
+    id: player
+    attributes:
+      label: Player and internal storage
+      options:
+        - Snowsky ECHO 4 GB
+        - Snowsky ECHO 8 GB
+        - Snowsky ECHO MINI 512 MB
+        - Snowsky ECHO MINI 8 GB
+        - Fosi Audio DAP Neo
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Gnarlyr version or image filename
+      placeholder: v1.1.0-alpha
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - Installed and working
+        - Image not recognized
+        - Installation or startup failed
+        - Installed but something went wrong
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you try?
+      description: Include the previous firmware and any steps that led to a problem.

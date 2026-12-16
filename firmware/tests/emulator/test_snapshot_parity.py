@@ -1,5 +1,4 @@
 import hashlib
-import os
 import struct
 import sys
 from time import perf_counter_ns
@@ -11,17 +10,18 @@ from unicorn.arm_const import (
     UC_ARM_REG_SP, UC_ARM_REG_XPSR,
 )
 
-from echo_image_harness import EchoImageHarness, main
-from echo_emulator.core1 import SAMPLES
-from echo_emulator.core1_bridge import SAMPLE_BYTES
-from echo_emulator.devices import (
+from player_image_harness import PlayerImageHarness, main
+from player_emulator import native_mode
+from player_emulator.core1 import SAMPLES
+from player_emulator.core1_bridge import SAMPLE_BYTES
+from player_emulator.devices import (
     ADC_CONTROL, CMD_DATA, CMD_START, CMD_UPDATE_CLOCK_ONLY, MMC_CMD, MMC_CMDARG, MMC_FIFO,
     MMC_STATUS, STATUS_FIFO_EMPTY,
 )
-from echo_emulator.emmc import MMC_CLKENA
-from echo_emulator.machine import CORE1_RAM_BASE, CORE1_RAM_SIZE, PAGE, RAM_BASE, RAM_SIZE, TRAMPOLINE
-from echo_emulator.playback import PlaybackSnapshot
-from echo_emulator.power import DecoderLoad, PowerMeter
+from player_emulator.emmc import MMC_CLKENA
+from player_emulator.machine import CORE1_RAM_BASE, CORE1_RAM_SIZE, PAGE, RAM_BASE, RAM_SIZE, TRAMPOLINE
+from player_emulator.playback import PlaybackSnapshot
+from player_emulator.power import DecoderLoad, PowerMeter
 
 REGISTERS = (*range(UC_ARM_REG_R0, UC_ARM_REG_R0 + 13),
              UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_XPSR,
@@ -82,9 +82,9 @@ def timed(action):
     return value, (perf_counter_ns() - start) / 1e9
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def assert_backend(self, *pointers):
-        mode = os.environ.get("ECHO_EMU_NATIVE")
+        mode = native_mode()
         if mode in ("0", "1"):
             for pointer in pointers:
                 self.assertEqual(bool(pointer), mode == "1")
@@ -238,4 +238,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -11,6 +11,7 @@
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
 #include "text_spy.h"
+#include "ui/footer_hints.h"
 
 static FixtureLibrary fixture;
 static ListeningDisk disk;
@@ -445,6 +446,20 @@ static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)
     check_scrobbler_file(store.log.root.kept);
 }
 
+static void both_export_passes_resolve_the_same_songs_across_search_windows(void)
+{
+    start(false);
+    for (uint32_t play = 0; play < LISTENING_SEARCH_WINDOW + 18; play++) {
+        add_play((uint16_t)(play % FIXTURE_TRACKS), play % 2 == 0);
+    }
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK_EQUAL((LISTENING_SEARCH_WINDOW + 18) / 2,
+                listening_module_work.as.listening.export_job.unknown);
+    check_scrobbler_file((LISTENING_SEARCH_WINDOW + 18) / 2);
+}
+
 static void storage_and_write_failures_say_what_went_wrong_without_changing_history(void)
 {
     for (int failure = 0; failure < 4; failure++) {
@@ -581,6 +596,11 @@ static void totals_and_top_lists_render_at_every_size_and_orientation(void)
             CHECK(saw(i18n_text(STR_TOTAL_LISTENING)));
             CHECK(saw(i18n_text(STR_LISTENING_PLAYS)));
             CHECK(saw(i18n_text(STR_LISTENING_SKIPS)));
+            char time[32];
+            listening_screen_format_time(time, sizeof time,
+                                         listening_store_totals(&store).listened_ms);
+            CHECK(saw(time));
+            CHECK(!saw_cut());
             screen_snapshot_write(&canvas, "listening-totals",
                                   orientation * TEXT_SIZE_COUNT + size);
             choose(1);
@@ -822,8 +842,8 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
             string_builder_append(&builder, text_spy_entry(index)->shown);
             string_builder_append_char(&builder, ' ');
         }
-        CHECK(strstr(shown, "export history.") != NULL);
-        CHECK(strstr(shown, "music files.") != NULL);
+        CHECK(strstr(shown, i18n_text(STR_HISTORY_CLEARS_TEXT)) != NULL);
+        CHECK(strstr(shown, i18n_text(STR_HISTORY_KEEPS_TEXT)) != NULL);
         screen_snapshot_write(&canvas, "clear-listening-confirm", variant);
         static const StringId CHOICES[] = {STR_CANCEL, STR_EXPORT_AND_CLEAR, STR_CLEAR_NOW};
         for (int choice = 0; choice < 3; choice++) {
@@ -834,6 +854,37 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
             screen_snapshot_write(&focused, "clear-listening-choice", variant * 3 + choice);
         }
     }
+}
+
+static void all_clear_actions_are_visible_at_the_default_size(void)
+{
+    start(true);
+    open_clear();
+    draw();
+    CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
+    CHECK(saw(i18n_text(STR_CANCEL)));
+    CHECK(saw(i18n_text(STR_EXPORT_AND_CLEAR)));
+    CHECK(saw(i18n_text(STR_CLEAR_NOW)));
+    CHECK(!saw(i18n_text(STR_HINT_CHOOSE)));
+}
+
+static void a_scrolling_clear_dialog_shows_how_to_reach_its_actions(void)
+{
+    start(true);
+    theme.metrics.screen_width = 320;
+    theme.metrics.screen_height = 140;
+    open_clear();
+    draw();
+    CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
+    CHECK(!saw(i18n_text(STR_CLEAR_NOW)));
+    CHECK(saw(footer_hints_key_name(FOOTER_KEY_VOL)));
+    CHECK(saw(i18n_text(STR_HINT_CHOOSE)));
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    draw();
+    CHECK(saw(i18n_text(STR_CLEAR_NOW)));
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(2, listening_store_totals(&store).plays);
 }
 
 static void holding_play_asks_to_clear_history_with_cancel_focused(void)
@@ -861,6 +912,8 @@ int main(void)
         TEST_CASE(a_pending_scan_refuses_clear_and_export_first),
         TEST_CASE(a_clear_with_unreadable_readback_can_be_retried_safely),
         TEST_CASE(confirmation_renders_whole_at_every_size_and_orientation),
+        TEST_CASE(all_clear_actions_are_visible_at_the_default_size),
+        TEST_CASE(a_scrolling_clear_dialog_shows_how_to_reach_its_actions),
         TEST_CASE(an_interrupted_clear_recovers_old_or_empty_history),
         TEST_CASE(clearing_discards_an_active_play_and_a_pending_retry),
         TEST_CASE(clearing_without_export_empties_totals_and_rankings),
@@ -875,6 +928,7 @@ int main(void)
         TEST_CASE(plays_of_songs_gone_from_the_library_are_explained_instead_of_exported),
         TEST_CASE(the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler_format),
         TEST_CASE(an_existing_export_file_of_another_size_is_replaced_whole),
+        TEST_CASE(both_export_passes_resolve_the_same_songs_across_search_windows),
         TEST_CASE(a_full_history_exports_in_few_updates_and_shows_its_progress),
         TEST_CASE(storage_and_write_failures_say_what_went_wrong_without_changing_history),
         TEST_CASE(backing_out_before_export_measurement_does_not_create_a_file),

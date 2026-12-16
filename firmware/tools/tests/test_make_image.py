@@ -759,7 +759,7 @@ class ModuleTest(unittest.TestCase):
         self.assertIn(f"MODULE_MAGIC 0x{magic:08X}u", header)
         region = (f"MODULE_RAM (rw) : ORIGIN = 0x{make_image.MODULE_BASE:08X}, "
                   f"LENGTH = 0x{make_image.MODULE_CAPACITY:X}")
-        self.assertIn(region, (device / "board" / "echo_device.ld").read_text())
+        self.assertIn(region, (device / "board" / "rknanod.ld").read_text())
         process = (device / "logic" / "include" / "device" / "audio_process.h").read_text()
         self.assertIn(f"AUDIO_PROCESS_BASE 0x{make_image.PROCESS_MODULE_BASE:08X}u", process)
         self.assertIn(f"AUDIO_PROCESS_BYTES 0x{make_image.PROCESS_MODULE_CAPACITY:X}u", process)
@@ -767,7 +767,7 @@ class ModuleTest(unittest.TestCase):
         self.assertIn("GLYPH_WINDOW_BASE 0x03094000u", header)
         self.assertIn("GLYPH_WINDOW_BYTES 0x6800u", header)
         self.assertIn("GLYPH_RAM (rw) : ORIGIN = 0x03094000, LENGTH = 0x6800",
-                      (device / "board" / "echo_device.ld").read_text())
+                      (device / "board" / "rknanod.ld").read_text())
         processing = (device / "overlay" / "audio_process.ld").read_text()
         for name, access in (("MODULE_RAM", "rx"), ("MODULE_ZEROED", "rw")):
             self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.PROCESS_MODULE_BASE:08X}, "
@@ -911,11 +911,11 @@ class OverlayLayoutTest(unittest.TestCase):
         window = (make_image.OVERLAY_BASE, make_image.OVERLAY_CAPACITY)
         self.assertEqual(window, (self.defined("OVERLAY_WINDOW_BASE"),
                                   self.defined("OVERLAY_WINDOW_BYTES")))
-        base, workspace = self.region("board/echo_device.ld", "HIGH_RAM")
-        slot_base, slot = self.region("board/echo_device.ld", "MODULE_RAM")
-        process_base, process = self.region("board/echo_device.ld", "PROCESS_RAM")
-        glyph_base, _ = self.region("board/echo_device.ld", "GLYPH_RAM")
-        effects_base, effects = self.region("board/echo_device.ld", "EFFECTS_RAM")
+        base, workspace = self.region("board/rknanod.ld", "HIGH_RAM")
+        slot_base, slot = self.region("board/rknanod.ld", "MODULE_RAM")
+        process_base, process = self.region("board/rknanod.ld", "PROCESS_RAM")
+        glyph_base, _ = self.region("board/rknanod.ld", "GLYPH_RAM")
+        effects_base, effects = self.region("board/rknanod.ld", "EFFECTS_RAM")
         self.assertEqual(glyph_base, base + workspace + slot + process + effects)
         self.assertEqual(process_base + process, effects_base)
         self.assertEqual((effects_base, effects),
@@ -1324,7 +1324,7 @@ class LanguagePackTest(unittest.TestCase):
 
     def test_the_players_pack_memory_is_the_size_the_builder_allows(self):
         board = TOOLS_DIRECTORY.parent / "platform" / "device" / "board"
-        linker = (board / "echo_device.ld").read_text()
+        linker = (board / "rknanod.ld").read_text()
         region = re.search(r"LANGUAGE_RAM \(rw\) : ORIGIN = (\w+), LENGTH = (\w+)", linker)
         glyphs = re.search(r"GLYPH_RAM \(rw\) : ORIGIN = (\w+), LENGTH = (\w+)", linker)
         self.assertEqual(lang_pack.PACK_LIMIT, int(region.group(2), 16))
@@ -1334,5 +1334,7 @@ class LanguagePackTest(unittest.TestCase):
         self.assertIn(f"GLYPH_WINDOW_BYTES 0x{int(glyphs.group(2), 16):X}u",
                       (board / "overlay.h").read_text())
         glyph_source = " ".join((board / "glyphs.c").read_text().split())
-        self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - SECTOR_BYTES - "
+        self.assertIn("#ifdef ECHO_DEBUG_LOOP FONT_RESIDENT = FONT_BOOT_BYTES, "
+                      "#else FONT_RESIDENT = 0, #endif", glyph_source)
+        self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - FONT_RESIDENT - SECTOR_BYTES - "
                       "FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) / 4", glyph_source)

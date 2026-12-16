@@ -16,7 +16,10 @@ enum {
     VORBIS_PACKET_PREFIX = 7,
     OPUS_PACKET_PREFIX = 8,
     OPUS_HEAD_SIZE = 19,
-    OPUS_RATE = 48000
+    VORBIS_HEAD_SIZE = 30,
+    OPUS_RATE = 48000,
+    OPUS_PACKET_FRAMES = 5760,
+    OGG_ORIGIN_PAGES = 8
 };
 
 typedef struct VorbisKey {
@@ -445,18 +448,132 @@ static bool stream_granule(const TagReader *reader, const OggPage *first, uint64
 typedef struct OggCodec {
     uint32_t rate;
     uint32_t pre_skip;
+    uint32_t max_block;
     uint32_t prefix;
     const char *comment;
 } OggCodec;
 
-static bool ogg_codec(const uint8_t *head, OggCodec *codec)
+static uint32_t opus_packet_frames(const uint8_t *toc, uint32_t bytes)
+{
+    if (bytes == 0) {
+        return 0;
+    }
+    uint32_t config = toc[0] >> 3;
+    uint32_t size = config < 12   ? (config & 3) == 3 ? 2880u : 480u << (config & 3)
+                    : config < 16 ? 480u << (config & 1)
+                                  : 120u << (config & 3);
+    uint32_t code = toc[0] & 3u;
+    uint32_t count = code == 0 ? 1 : code < 3 ? 2 : bytes > 1 ? toc[1] & 63u : 0;
+    return count != 0 && size * count <= OPUS_PACKET_FRAMES ? size * count : 0;
+}
+
+static uint64_t opus_origin(const TagReader *reader, const OggPage *comment_page,
+                            uint64_t end_granule)
+{
+    uint32_t offset = page_end(comment_page);
+    uint64_t samples = 0;
+    uint32_t packet_length = 0;
+    uint8_t toc[2] = {0};
+    for (int pages = 0; pages < OGG_ORIGIN_PAGES; pages++) {
+        OggPage page;
+        if (!read_serial_page(reader, offset, comment_page->serial, &page) ||
+            (page.flags & 2) != 0) {
+            return 0;
+        }
+        uint32_t count = page.header_length - OGG_HEADER_SIZE;
+        uint8_t segments[255];
+        if (count > sizeof segments ||
+            !tag_read(reader, page.offset + OGG_HEADER_SIZE, segments, count)) {
+            return 0;
+        }
+        uint32_t body_at = page.offset + page.header_length;
+        for (uint32_t index = 0; index < count; index++) {
+            uint32_t segment = segments[index];
+            if (packet_length == 0 && segment > 0) {
+                uint32_t take = segment < sizeof toc ? segment : (uint32_t)sizeof toc;
+                if (!tag_read(reader, body_at, toc, take)) {
+                    return 0;
+                }
+            }
+            packet_length += segment;
+            body_at += segment;
+            if (segment < 255) {
+                uint32_t frames = opus_packet_frames(toc, packet_length);
+                if (frames == 0) {
+                    return 0;
+                }
+                samples += frames;
+                packet_length = 0;
+            }
+        }
+        if (page.granule != UINT64_MAX) {
+            if ((page.flags & 4) != 0 || page.granule > end_granule || samples == 0) {
+                return 0;
+            }
+            return page.granule > samples ? page.granule - samples : 0;
+        }
+        if ((page.flags & 4) != 0) {
+            return 0;
+        }
+        offset = page_end(&page);
+    }
+    return 0;
+}
+
+static uint64_t vorbis_origin(const TagReader *reader, const OggPage *comment_page,
+                              uint32_t max_block, uint64_t end_granule)
+{
+    if (max_block == 0) {
+        return 0;
+    }
+    uint32_t offset = page_end(comment_page);
+    for (int pages = 0; pages < OGG_ORIGIN_PAGES; pages++) {
+        OggPage page;
+        if (!read_serial_page(reader, offset, comment_page->serial, &page) ||
+            (page.flags & 2) != 0) {
+            return 0;
+        }
+        if (page.granule != 0 && page.granule != UINT64_MAX) {
+            if ((page.flags & 4) != 0 || page.granule > end_granule) {
+                return 0;
+            }
+            uint32_t count = page.header_length - OGG_HEADER_SIZE;
+            uint8_t segments[255];
+            if (count > sizeof segments ||
+                !tag_read(reader, page.offset + OGG_HEADER_SIZE, segments, count)) {
+                return 0;
+            }
+            uint32_t packets = 0;
+            for (uint32_t index = 0; index < count; index++) {
+                packets += segments[index] < 255 ? 1u : 0u;
+            }
+            uint64_t max_samples = packets > 0 ? (uint64_t)(packets - 1) * (max_block / 2) : 0;
+            return page.granule > max_samples ? page.granule - max_samples : 0;
+        }
+        if ((page.flags & 4) != 0) {
+            return 0;
+        }
+        offset = page_end(&page);
+    }
+    return 0;
+}
+
+static bool ogg_codec(const uint8_t *head, uint32_t length, OggCodec *codec)
 {
     if (head[0] == 1 && tag_same_text((const char *)head + 1, 6, "vorbis")) {
-        *codec = (OggCodec){tag_le32(head + 12), 0, VORBIS_PACKET_PREFIX, "\3vorbis"};
+        uint32_t max_block = 0;
+        if (length >= VORBIS_HEAD_SIZE) {
+            uint32_t small = head[28] & 15u;
+            uint32_t large = head[28] >> 4;
+            if (small >= 6 && large >= small && large <= 13) {
+                max_block = 1u << large;
+            }
+        }
+        *codec = (OggCodec){tag_le32(head + 12), 0, max_block, VORBIS_PACKET_PREFIX, "\3vorbis"};
         return true;
     }
     if (tag_same_text((const char *)head, 8, "OpusHead")) {
-        *codec = (OggCodec){OPUS_RATE, tag_le16(head + 10), OPUS_PACKET_PREFIX, "OpusTags"};
+        *codec = (OggCodec){OPUS_RATE, tag_le16(head + 10), 0, OPUS_PACKET_PREFIX, "OpusTags"};
         return true;
     }
     return false;
@@ -465,11 +582,16 @@ static bool ogg_codec(const uint8_t *head, OggCodec *codec)
 bool tags_read_ogg(TagReader *reader)
 {
     OggPage first;
-    uint8_t identification[OPUS_HEAD_SIZE];
+    uint8_t identification[VORBIS_HEAD_SIZE];
     OggCodec codec;
-    if (!read_page(reader, 0, &first) || first.body_length < sizeof identification ||
-        !tag_read(reader, first.header_length, identification, sizeof identification) ||
-        !ogg_codec(identification, &codec)) {
+    if (!read_page(reader, 0, &first) || first.body_length < OPUS_HEAD_SIZE) {
+        return false;
+    }
+    uint32_t id_length = first.body_length < sizeof identification
+                             ? first.body_length
+                             : (uint32_t)sizeof identification;
+    if (!tag_read(reader, first.header_length, identification, id_length) ||
+        !ogg_codec(identification, id_length, &codec)) {
         return false;
     }
     OggStream stream = {.reader = reader, .page_start = 0, .serial = first.serial};
@@ -488,8 +610,16 @@ bool tags_read_ogg(TagReader *reader)
         tags_read_vorbis_comment(reader, source, codec.prefix, UINT32_MAX);
     }
     uint64_t granule = 0;
-    if (codec.rate > 0 && stream_granule(reader, &first, &granule) && granule >= codec.pre_skip) {
-        tag_set_duration(reader, granule - codec.pre_skip, codec.rate);
+    if (codec.rate > 0 && stream_granule(reader, &first, &granule)) {
+        uint64_t origin =
+            stream.page.granule == 0
+                ? (reader->opus ? opus_origin(reader, &stream.page, granule)
+                                : vorbis_origin(reader, &stream.page, codec.max_block, granule))
+                : 0;
+        uint64_t skip = origin + codec.pre_skip;
+        if (granule >= skip) {
+            tag_set_duration(reader, granule - skip, codec.rate);
+        }
     }
     return true;
 }

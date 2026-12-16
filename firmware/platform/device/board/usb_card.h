@@ -3,8 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "device/emmc_layout.h"
 #include "device/msc.h"
+#include "emmc.h"
 
 enum {
     USB_CARD_INTERNAL = 0,
@@ -21,7 +21,7 @@ typedef struct UsbCardSpeed {
     uint32_t hcon[USB_CARD_COUNT];
 } UsbCardSpeed;
 
-void usb_card_prepare(const EmmcLayout *internal);
+void usb_card_prepare(const EmmcInfo *internal);
 void usb_card_speed_up(bool internal_ready, uint32_t *scratch);
 void usb_card_speed_down(void);
 void usb_card_clear_fast(uint8_t lun);

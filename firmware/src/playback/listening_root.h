@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>
+
 #include "playback/listening_log.h"
 
 enum {
@@ -23,12 +25,12 @@ typedef struct Reader {
     ListeningRoot root;
 } Reader;
 
-static uint64_t get64(const uint8_t *bytes)
+static inline uint64_t get64(const uint8_t *bytes)
 {
     return (uint64_t)store_get32(bytes) | (uint64_t)store_get32(bytes + 4) << 32;
 }
 
-static void decode_times(const uint8_t *bytes, ListeningCounters *counters)
+static inline void decode_times(const uint8_t *bytes, ListeningCounters *counters)
 {
     for (int index = 0; index < LISTENING_OUTPUT_COUNT; index++) {
         counters->output_ms[index] = get64(bytes + ROOT_OUTPUTS + 8 * index);
@@ -38,7 +40,7 @@ static void decode_times(const uint8_t *bytes, ListeningCounters *counters)
     }
 }
 
-static bool decode_root(const uint8_t *bytes, ListeningRoot *root)
+static inline bool decode_root(const uint8_t *bytes, ListeningRoot *root)
 {
     ListeningCounters *counters = &root->counters;
     uint32_t kept = store_get32(bytes + ROOT_KEPT);
@@ -54,17 +56,17 @@ static bool decode_root(const uint8_t *bytes, ListeningRoot *root)
     return kept <= LISTENING_LOG_CAPACITY;
 }
 
-static StoreSlot slot_of(const StoreFile *file, uint8_t bank)
+static inline StoreSlot slot_of(const StoreFile *file, uint8_t bank)
 {
     return (StoreSlot){.file = file, .kind = &KIND, .offset = (uint32_t)bank * STORE_BLOCK_BYTES};
 }
 
-static bool file_valid(const StoreFile *file)
+static inline bool file_valid(const StoreFile *file)
 {
     return file->source.read != NULL && file->size >= LISTENING_LOG_FILE_BYTES;
 }
 
-static StoreLoad check_root(void *context, uint8_t bank, const StoreHeader *header)
+static inline StoreLoad check_root(void *context, uint8_t bank, const StoreHeader *header)
 {
     Reader *reader = context;
     uint8_t block[STORE_BLOCK_BYTES];
@@ -79,7 +81,7 @@ static StoreLoad check_root(void *context, uint8_t bank, const StoreHeader *head
     return decoded ? STORE_READY : STORE_CORRUPT;
 }
 
-static StoreLoad load_root(ListeningLog *log)
+static inline StoreLoad load_root(ListeningLog *log)
 {
     Reader reader = {.file = &log->file};
     StorePair pair = {.file = &log->file,

@@ -688,10 +688,11 @@ typedef struct Opened {
     Library library;
 } Opened;
 
-static void build_tracks(const BuilderTrack *tracks, size_t count, Opened *opened)
+static void build_index(const BuilderTrack *tracks, size_t count, Opened *opened, ByteSource pinyin)
 {
     LibraryBuilder builder;
     start(&builder);
+    builder.pinyin = pinyin;
     for (size_t index = 0; index < count; index++) {
         CHECK_EQUAL(BUILDER_OK, library_builder_add_track(&builder, &tracks[index]));
     }
@@ -701,6 +702,65 @@ static void build_tracks(const BuilderTrack *tracks, size_t count, Opened *opene
         (MemorySource){.bytes = opened->built.output.bytes, .size = opened->built.length};
     CHECK_EQUAL(LIBRARY_OK, library_open(&opened->library, memory_source(&opened->memory),
                                          opened->built.length));
+}
+
+static void build_tracks(const BuilderTrack *tracks, size_t count, Opened *opened)
+{
+    build_index(tracks, count, opened, (ByteSource){0});
+}
+
+static void pinyin_applies_only_to_all_songs_and_keeps_homophones_distinct(void)
+{
+    uint8_t *table = calloc(PINYIN_FILE_SIZE, 1);
+    CHECK(table != NULL);
+    memcpy(table, "PY01", 4);
+    memcpy(table + 4 + (0x5F20 - PINYIN_FIRST) * PINYIN_BYTES, "zhang", 5);
+    memcpy(table + 4 + (0x7AE0 - PINYIN_FIRST) * PINYIN_BYTES, "zhang", 5);
+    memcpy(table + 4 + (0x738B - PINYIN_FIRST) * PINYIN_BYTES, "wang", 4);
+    memcpy(table + 4 + (0x674E - PINYIN_FIRST) * PINYIN_BYTES, "li", 2);
+    MemorySource source = {.bytes = table, .size = PINYIN_FILE_SIZE};
+    const char *names[] = {"章", "张", "王", "李", "Lion", "Zebra", "Ω", "The 李"};
+    enum {
+        COUNT = sizeof names / sizeof names[0]
+    };
+    BuilderTrack tracks[COUNT];
+    for (unsigned i = 0; i < COUNT; i++) {
+        tracks[i] = track(names[i], names[i], "A", "A", "B", "Pop", 2001, 0);
+    }
+    Opened plain;
+    Opened sorted;
+    build_tracks(tracks, COUNT, &plain);
+    build_index(tracks, COUNT, &sorted, memory_source(&source));
+    const char *expected[] = {"李", "The 李", "Lion", "王", "Zebra", "张", "章", "Ω"};
+    const char *initials = "lllwzzz";
+    for (unsigned i = 0; i < COUNT; i++) {
+        LibraryTrack original;
+        LibraryTrack indexed;
+        CHECK(library_read_track(&plain.library, i, &original));
+        CHECK(library_read_track(&sorted.library, i, &indexed));
+        CHECK_EQUAL(original.path, indexed.path);
+        CHECK_EQUAL(original.title, indexed.title);
+        CHECK_EQUAL(0, original.title_initial);
+        uint16_t id;
+        CHECK(library_read_index(&sorted.library, LIBRARY_TITLE_ORDER, i, &id));
+        CHECK(library_read_track(&sorted.library, id, &indexed));
+        char title[32];
+        CHECK(library_read_string(&sorted.library, indexed.title, title, sizeof title));
+        CHECK(strcmp(expected[i], title) == 0);
+        if (i < COUNT - 1) {
+            CHECK_EQUAL(initials[i], indexed.title_initial);
+        } else {
+            CHECK(indexed.title_initial > 'z');
+        }
+    }
+    free(sorted.built.output.bytes);
+    table[0] = 0;
+    build_index(tracks, COUNT, &sorted, memory_source(&source));
+    CHECK_EQUAL(plain.built.length, sorted.built.length);
+    CHECK(memcmp(plain.built.output.bytes, sorted.built.output.bytes, plain.built.length) == 0);
+    free(plain.built.output.bytes);
+    free(sorted.built.output.bytes);
+    free(table);
 }
 
 static bool album_is(const Opened *opened, uint32_t index, const char *artist, uint16_t tracks)
@@ -808,6 +868,27 @@ static void a_folder_with_an_unnumbered_file_lists_its_files_by_name(void)
     check_folder_files(&opened, 1, beta, LIBRARY_FOLDER_NAMED);
     check_folder_files(&opened, 2, numbered, 0);
     check_folder_files(&opened, 3, untagged, LIBRARY_FOLDER_NAMED);
+    free(opened.built.output.bytes);
+}
+
+static void folder_and_file_numbers_sort_naturally_after_track_tags(void)
+{
+    const BuilderTrack tracks[] = {
+        track("Disc 10/Track 1.flac", "A", "A", "A", "Record", "Pop", 0, 3),
+        track("Disc 10/Track 10.flac", "B", "A", "A", "Record", "Pop", 0, 1),
+        track("Disc 10/Track 2.flac", "C", "A", "A", "Record", "Pop", 0, 1),
+        track("Disc 2/Side 1 Track 10.flac", "D", "A", "A", "Record", "Pop", 0, 0),
+        track("Disc 2/Side 1 Track 02.flac", "E", "A", "A", "Record", "Pop", 0, 0),
+        track("Disc 2/Side 1 Track 2.flac", "F", "A", "A", "Record", "Pop", 0, 0),
+    };
+    const char *const second[] = {"Disc 2/Side 1 Track 2.flac", "Disc 2/Side 1 Track 02.flac",
+                                  "Disc 2/Side 1 Track 10.flac"};
+    const char *const tenth[] = {"Disc 10/Track 2.flac", "Disc 10/Track 10.flac",
+                                 "Disc 10/Track 1.flac"};
+    Opened opened;
+    build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
+    check_folder_files(&opened, 1, second, LIBRARY_FOLDER_NAMED);
+    check_folder_files(&opened, 2, tenth, 0);
     free(opened.built.output.bytes);
 }
 
@@ -1143,6 +1224,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_fixture_tracks_mean_the_same_as_the_pc_indexer),
+        TEST_CASE(pinyin_applies_only_to_all_songs_and_keeps_homophones_distinct),
         TEST_CASE(random_tracks_mean_the_same_as_the_pc_indexer),
         TEST_CASE(the_fixture_playlist_resolves_like_the_pc_indexer),
         TEST_CASE(unresolved_playlist_paths_cover_every_leading_slash_form),
@@ -1163,6 +1245,7 @@ int main(void)
         TEST_CASE(a_tie_goes_to_the_artist_first_in_order),
         TEST_CASE(tagged_album_artists_and_other_folders_keep_their_albums),
         TEST_CASE(a_folder_with_an_unnumbered_file_lists_its_files_by_name),
+        TEST_CASE(folder_and_file_numbers_sort_naturally_after_track_tags),
         TEST_CASE(failed_scratch_reads_during_preparation_never_publish_a_database),
         TEST_CASE(failed_scratch_writes_during_preparation_never_publish_a_database),
         TEST_CASE(a_scratch_read_failure_after_preparation_is_an_io_error),

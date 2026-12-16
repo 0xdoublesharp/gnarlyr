@@ -30,8 +30,17 @@ static uint32_t pair_at(const Color *row)
     return pair;
 }
 
-static void forget_rows(FrameDiff *diff, Rect area)
+static void note_rows(FrameDiff *diff, Rect area)
 {
+    Rect mask = diff->masked;
+    if (mask.height > 0 && area.y < mask.y + mask.height && mask.y < area.y + area.height) {
+        diff->mask_overwritten = true;
+    }
+}
+
+void frame_diff_forget_rows(FrameDiff *diff, Rect area)
+{
+    note_rows(diff, area);
     int bottom = area.y + area.height < diff->rows ? area.y + area.height : diff->rows;
     for (int row = area.y < 0 ? 0 : area.y; row < bottom; row++) {
         diff->hashes[row] = UNKNOWN;
@@ -40,9 +49,23 @@ static void forget_rows(FrameDiff *diff, Rect area)
 
 void frame_diff_mask(FrameDiff *diff, Rect area)
 {
-    forget_rows(diff, diff->masked);
-    forget_rows(diff, area);
+    frame_diff_forget_rows(diff, diff->masked);
+    frame_diff_forget_rows(diff, area);
     diff->masked = area;
+    diff->mask_overwritten = false;
+}
+
+bool frame_diff_set_mask(FrameDiff *diff, Rect area)
+{
+    if (rect_is_empty(diff->masked) && rect_is_empty(area)) {
+        return false;
+    }
+    if (diff->masked.x == area.x && diff->masked.y == area.y && diff->masked.width == area.width &&
+        diff->masked.height == area.height) {
+        return false;
+    }
+    frame_diff_mask(diff, area);
+    return true;
 }
 
 static uint32_t span_hash(uint32_t hash, const Color *row, int width)
@@ -109,5 +132,6 @@ bool frame_diff_changed(FrameDiff *diff, Rect strip, const Color *pixels, Rect *
         return false;
     }
     *changed = (Rect){strip.x, strip.y + first, strip.width, last - first + 1};
+    note_rows(diff, *changed);
     return true;
 }

@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "core/i18n.h"
 #include "favorites_store.h"
 #include "library/favorites.h"
 #include "library/library_browse.h"
@@ -15,12 +16,14 @@
 #include "ui/toast.h"
 
 enum {
+    BROWSE_NO_LEVEL = -1,
     BROWSE_DEPTH = 6,
     BROWSE_ROWS = 14,
     BROWSE_ROW_CACHES = 2,
     BROWSE_LABEL_CAPACITY = 128,
     BROWSE_DETAIL_CAPACITY = 32,
     BROWSE_TITLE_CAPACITY = 96,
+    SONG_ACTION_FAVORITE = 2,
     SONG_ACTION_COUNT = 8
 };
 
@@ -83,14 +86,24 @@ typedef struct SongActions {
     MenuScreen menu;
     MenuItem items[SONG_ACTION_COUNT];
     uint16_t track;
+    bool remove_favorite;
     uint32_t now_ms;
     char title[BROWSE_LABEL_CAPACITY];
 } SongActions;
+
+typedef struct BrowseGenreCursor {
+    BrowseGenreScan scan;
+    BrowseItem item;
+    int position;
+} BrowseGenreCursor;
 
 struct BrowsePool {
     BrowsePoolConfig config;
     BrowseRows rows[BROWSE_ROW_CACHES];
     uint32_t row_uses;
+    BrowseGenreCursor genre;
+    BrowseGenreCursor genre_mark;
+    BrowseQuery scanned_query;
     SpokenShelf shelf_cursor;
     BrowseScreen screens[BROWSE_DEPTH];
     uint16_t favorite_albums[FAVORITES_CAPACITY];
@@ -101,6 +114,16 @@ struct BrowsePool {
 };
 
 void browse_pool_init(BrowsePool *pool, BrowsePoolConfig config);
+BrowseRows *browse_rows_find(BrowsePool *pool, int level);
+bool browse_screen_item(const BrowseScreen *browse, int index, BrowseItem *item);
+void browse_forget_rows(BrowseScreen *browse);
+void browse_collect_favorites(BrowseScreen *browse);
+StringId browse_up_next_message(PlayerUpNextResult result, bool next);
+bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *item);
+void browse_update_rows(BrowseScreen *browse, bool entering);
+void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas);
+ScreenAction browse_start_list(BrowseScreen *browse, BrowseQuery source, uint32_t position);
+ScreenAction browse_play_item(BrowseScreen *browse, int index, BrowseItem item);
 Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query);
 Screen *browse_pool_open_favorites(BrowsePool *pool, int level);
 Screen *browse_pool_open_shelf(BrowsePool *pool, int level, SpokenKind shelf);

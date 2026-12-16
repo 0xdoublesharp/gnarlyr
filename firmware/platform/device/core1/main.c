@@ -4,6 +4,7 @@
 #include "codec/flac.h"
 #include "core1_region.h"
 #include "device/core1_control.h"
+#include "device/core1_qoa.h"
 #include "device/flac_accel.h"
 #include "device/tick_clock.h"
 #include "hal/system.h"
@@ -15,7 +16,11 @@
 
 void core1_main(void);
 
-static FlacDecoder decoder;
+static union {
+    FlacDecoder flac;
+    Core1Qoa qoa;
+} decoder;
+_Static_assert(sizeof(Core1Qoa) <= sizeof(FlacDecoder), "QOA shares the FLAC workspace");
 static Core1Flac flac;
 static AccelHook accel_hook;
 static Core1Stream stream;
@@ -117,7 +122,7 @@ static void use_accelerator(uint32_t classes)
     accel_hook = (AccelHook){.bus = &ACCEL_BUS,
                              .narrow = (classes & CORE1_ACCEL_NARROW) != 0,
                              .wide = (classes & CORE1_ACCEL_WIDE) != 0};
-    flac_set_lpc_hook(&decoder, flac_accel_hook(&accel_hook));
+    flac_set_lpc_hook(&decoder.flac, flac_accel_hook(&accel_hook));
 }
 
 static void run_decode_test(void)
@@ -127,7 +132,7 @@ static void run_decode_test(void)
     if (input_bytes > CORE1_INPUT_BYTES) {
         input_bytes = CORE1_INPUT_BYTES;
     }
-    flac_start(&decoder, (FlacInput){.read = read_input, .context = NULL, .size = input_bytes},
+    flac_start(&decoder.flac, (FlacInput){.read = read_input, .context = NULL, .size = input_bytes},
                shared_info());
     uint32_t blocks = 0;
     uint32_t total = 0;
@@ -135,7 +140,7 @@ static void run_decode_test(void)
     FlacResult result = FLAC_OK;
     for (;;) {
         uint32_t start = register_read(SYSTICK_CURRENT);
-        result = flac_decode_frame(&decoder);
+        result = flac_decode_frame(&decoder.flac);
         uint32_t ticks = ticks_since(start);
         if (result != FLAC_OK) {
             break;
@@ -151,30 +156,39 @@ static void run_decode_test(void)
     register_write(CORE1_SHARED_ACCEL_RESTORED, accel_hook.restored);
 }
 
+static void start_flac_stream(void)
+{
+    use_accelerator(register_read(CORE1_SHARED_ACCEL_CLASSES));
+    core1_stream_init(&stream, core1_region(), core1_flac_decoder(&flac, &decoder.flac));
+    core1_flac_set_large_buffers(&flac, (int32_t *)(uintptr_t)CORE1_FLAC_LARGE_CH0,
+                                 (int32_t *)(uintptr_t)CORE1_FLAC_LARGE_CH1, &stream);
+    stream.decode_ahead = core1_flac_decode_ahead;
+}
+
 void core1_main(void)
 {
     start_systick();
     HalLoopCycles cycles = hal_system_loop_cycles();
     register_write(CORE1_SHARED_REGISTER_CENTI, cycles.register_centi);
     register_write(CORE1_SHARED_MEMORY_CENTI, cycles.memory_centi);
-    if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_DECODE) {
+    uint32_t command = register_read(CORE1_SHARED_COMMAND);
+    if (command == CORE1_COMMAND_DECODE) {
         run_decode_test();
     }
-    if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_ACCEL) {
+    if (command == CORE1_COMMAND_ACCEL) {
         run_accel_test();
     }
     register_write(CORE1_SHARED_READY, CORE1_READY_MAGIC);
     __asm__ volatile("dsb" ::: "memory");
     register_write(CORE1_MAILBOX_B2A_COMMAND, CORE1_READY_COMMAND);
     register_write(CORE1_MAILBOX_B2A_DATA, 0);
-    if (register_read(CORE1_SHARED_COMMAND) != CORE1_COMMAND_STREAM) {
+    if (command == CORE1_COMMAND_STREAM) {
+        start_flac_stream();
+    } else if (command == CORE1_COMMAND_QOA_STREAM) {
+        core1_stream_init(&stream, core1_region(), core1_qoa_decoder(&decoder.qoa));
+    } else {
         return;
     }
-    use_accelerator(register_read(CORE1_SHARED_ACCEL_CLASSES));
-    core1_stream_init(&stream, core1_region(), core1_flac_decoder(&flac, &decoder));
-    core1_flac_set_large_buffers(&flac, (int32_t *)(uintptr_t)CORE1_FLAC_LARGE_CH0,
-                                 (int32_t *)(uintptr_t)CORE1_FLAC_LARGE_CH1, &stream);
-    stream.decode_ahead = core1_flac_decode_ahead;
     core1_idle_start();
     core1_serve(&stream);
 }

@@ -79,7 +79,6 @@ typedef struct WrappedMemo {
 typedef struct FooterMemo {
     const Font *font;
     const FooterHint *items;
-    uint32_t sum;
     int width;
     int padding;
     int count;
@@ -87,9 +86,16 @@ typedef struct FooterMemo {
     bool portrait;
 } FooterMemo;
 
+typedef struct FooterMemos {
+    FooterMemo active;
+#if BOARD_COMPACT_DISPLAY
+    FooterMemo stats;
+#endif
+} FooterMemos;
+
 static WrappedMemo detail_memo;
 static WrappedMemo state_memo;
-static FooterMemo footer_memo;
+static FooterMemos *footer_memos;
 
 uint32_t usb_screen_text_sum(const char *text)
 {
@@ -122,31 +128,27 @@ static FooterHints footer_of(const UsbScene *scene)
                          .service = scene->service};
 }
 
-static uint32_t footer_sum(const UsbScene *scene)
+static int footer_height(const Theme *theme, FooterHints hints, FooterMemo *memo)
 {
-    uint32_t sum = 0;
-    for (int index = 0; index < scene->hint_count; index++) {
-        sum = sum * MEMO_PRIME + (uint32_t)scene->hints[index].key;
-        sum = sum * MEMO_PRIME + usb_screen_text_sum(i18n_text(scene->hints[index].verb));
-    }
-    return sum;
-}
-
-static int footer_height(const Theme *theme, const UsbScene *scene)
-{
-    if (scene->hint_count == 0) {
+    if (hints.count == 0) {
         return 0;
     }
     const ThemeMetrics *metrics = &theme->metrics;
-    FooterMemo *memo = &footer_memo;
-    uint32_t sum = footer_sum(scene);
+    if (memo == NULL) {
+        return footer_hints_height(theme, hints);
+    }
     bool portrait = theme_is_portrait(theme);
-    if (memo->font != theme->fonts.small || memo->items != scene->hints || memo->sum != sum ||
+    if (memo->font != theme->fonts.small || memo->items != hints.items ||
         memo->width != metrics->screen_width || memo->padding != metrics->padding ||
-        memo->count != scene->hint_count || memo->portrait != portrait) {
-        int band = footer_hints_height(theme, footer_of(scene));
-        *memo = (FooterMemo){theme->fonts.small, scene->hints,      sum,  metrics->screen_width,
-                             metrics->padding,   scene->hint_count, band, portrait};
+        memo->count != hints.count || memo->portrait != portrait) {
+        int band = footer_hints_height(theme, hints);
+        *memo = (FooterMemo){theme->fonts.small,
+                             hints.items,
+                             metrics->screen_width,
+                             metrics->padding,
+                             hints.count,
+                             band,
+                             portrait};
     }
     return memo->band;
 }
@@ -173,6 +175,24 @@ static Rect detail_area(const Theme *theme, const char *detail, Rect footer, con
     return (Rect){pad, bottom - height, width, height};
 }
 
+#if BOARD_COMPACT_DISPLAY
+static int stats_bottom(const Theme *theme, AppUsbStatus status, const UsbScene *scene)
+{
+    static const FooterHint STORAGE[] = {{USB_STORAGE_STATS_KEY, STR_HINT_MORE_STATS},
+                                         {USB_STORAGE_BACK_KEY, STR_HINT_RETURN}};
+    static const FooterHint DAC[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
+                                     {FOOTER_KEY_BACK, STR_HINT_MORE_STATS},
+                                     {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}};
+    const FooterHints hints =
+        status.view == APP_USB_DAC
+            ? (FooterHints){DAC, sizeof DAC / sizeof DAC[0], 0, scene->service}
+            : (FooterHints){STORAGE, sizeof STORAGE / sizeof STORAGE[0], 0, scene->service};
+    int band = footer_height(theme, hints, footer_memos == NULL ? NULL : &footer_memos->stats);
+    Rect footer = {0, theme->metrics.screen_height - band, theme->metrics.screen_width, band};
+    return detail_area(theme, status.detail, footer, scene).y;
+}
+#endif
+
 static Rect meter_in(const Theme *theme, Rect region)
 {
     int bar = smaller(METER_BAR_LINES * font_line_height(theme->fonts.small),
@@ -190,15 +210,26 @@ static Rect figure_in(Rect art)
                   height};
 }
 
-static void position_content(const Theme *theme, UsbScreenLayout *layout)
+static void position_content(const Theme *theme, UsbScreenLayout *layout, bool compact_dac)
 {
     int pad = theme->metrics.padding;
     Rect header = layout->header;
-    int top = header.y + header.height + pad;
+    int top = header.y + header.height + (compact_dac ? pad / 2 : pad);
     int bottom = layout->detail.y - pad;
-    int state = STATE_LINES * font_line_height(theme->fonts.title);
+    int small = font_line_height(theme->fonts.small);
+    int state = compact_dac ? small : STATE_LINES * font_line_height(theme->fonts.title);
     if (theme_is_portrait(theme)) {
         int height = header.width * ART_TALL_PARTS / ART_WIDE_PARTS;
+#if BOARD_COMPACT_DISPLAY
+        int min_rows = compact_dac ? 4 * small : small;
+        int rows = min_rows + state + pad + pad / 2;
+        height = smaller(height, larger(0, bottom - top - rows));
+#else
+        if (compact_dac) {
+            int rows = 4 * small + state + pad + pad / 2;
+            height = smaller(height, larger(0, bottom - top - rows));
+        }
+#endif
         layout->art = (Rect){header.x, top, header.width, height};
         layout->state = (Rect){header.x, top + height + pad, header.width, state};
     } else {
@@ -211,7 +242,9 @@ static void position_content(const Theme *theme, UsbScreenLayout *layout)
     lines.height = bottom - lines.y;
     layout->lines = lines;
     layout->figure = figure_in(layout->art);
-    layout->meter = meter_in(theme, layout->art);
+    if (layout->art.height >= pad) {
+        layout->meter = meter_in(theme, layout->art);
+    }
 }
 
 int usb_screen_header_height(const Theme *theme)
@@ -224,12 +257,27 @@ UsbScreenLayout usb_screen_layout(const Theme *theme, AppUsbStatus status)
 {
     const UsbScene *scene = usb_screen_scene(status);
     int pad = theme->metrics.padding;
-    int band = footer_height(theme, scene);
+    int band =
+        footer_height(theme, footer_of(scene), footer_memos == NULL ? NULL : &footer_memos->active);
     Rect footer = {0, theme->metrics.screen_height - band, theme->metrics.screen_width, band};
     UsbScreenLayout layout = {
         .header = {pad, 0, theme->metrics.screen_width - 2 * pad, usb_screen_header_height(theme)},
         .detail = detail_area(theme, status.detail, footer, scene)};
-    position_content(theme, &layout);
+    layout.stats_bottom = layout.detail.y;
+#if BOARD_COMPACT_DISPLAY
+    if (status.view == APP_USB_STORAGE && status.scene != NULL && usb_screen_shows_traffic(scene)) {
+        int top = layout.header.height + pad / 2;
+        layout.state = (Rect){pad, top, layout.header.width, 0};
+        layout.lines =
+            (Rect){pad, top, layout.header.width, larger(0, layout.detail.y - pad - top)};
+        layout.stats_bottom = stats_bottom(theme, status, scene);
+        return layout;
+    }
+    if (status.view == APP_USB_DAC && scene->menu == NULL) {
+        layout.stats_bottom = stats_bottom(theme, status, scene);
+    }
+#endif
+    position_content(theme, &layout, BOARD_COMPACT_DISPLAY && status.view == APP_USB_DAC);
     return layout;
 }
 
@@ -314,7 +362,8 @@ static Color warning_ink(const ThemeColors *colors)
 static SpeedTag speed_tag(const UsbPainter *painter)
 {
     const Theme *theme = painter->theme;
-    int height = theme->fonts.small->ascent;
+    int height = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? theme->metrics.status_icon_size
+                                                                   : theme->fonts.small->ascent;
     if (!linked(painter)) {
         return (SpeedTag){.shown = false};
     }
@@ -360,9 +409,10 @@ static Rect header_band(const UsbPainter *painter)
 static const char *header_title(const UsbPainter *painter, const char *title)
 {
     AppUsbView view = painter->status.view;
-    return view == APP_USB_STORAGE || view == APP_USB_CONNECTING ? i18n_text(STR_USB_STORAGE)
-           : view == APP_USB_DAC                                 ? i18n_text(STR_PLUG_DAC_SHORT)
-                                                                 : title;
+    return view == APP_USB_STORAGE || view == APP_USB_CONNECTING
+               ? i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)
+           : view == APP_USB_DAC ? i18n_text(STR_PLUG_DAC_SHORT)
+                                 : title;
 }
 
 static void draw_name(const UsbPainter *painter, Rect area, const char *title)
@@ -513,13 +563,16 @@ int usb_screen_draw_state(const UsbPainter *painter, const char *text)
     const Theme *theme = painter->theme;
     const UsbScene *scene = painter->scene;
     Rect area = painter->layout.state;
-    const Font *font = scene->waiting_for_eject ? theme->fonts.small : theme->fonts.title;
+    bool compact_dac = BOARD_COMPACT_DISPLAY && painter->status.view == APP_USB_DAC;
+    const Font *font =
+        scene->waiting_for_eject || compact_dac ? theme->fonts.small : theme->fonts.title;
     int line = font_line_height(font);
     int lamp = larger(4, line / LAMP_DIVISOR);
     int indent = lamp + theme->metrics.padding / 2;
     Rect words = {area.x + indent, area.y, area.width - indent, 0};
     int lines = wrapped_lines(&state_memo, font, (Label){words, text}, scene);
     words.height = smaller(STATE_LINES, lines) * line;
+    area.height = larger(area.height, words.height);
     if (painter->canvas == NULL || !usb_screen_touches(painter, area)) {
         return words.y + words.height;
     }
@@ -614,7 +667,8 @@ void usb_screen_row(const UsbPainter *painter, Rect row, const char *name, const
     TextStyle figures = {font, theme->colors.text, true};
     int value_width = smaller(text_style_width(figures, value), row.width);
     Rect right = {row.x + row.width - value_width, row.y, value_width, row.height};
-    Rect left = {row.x, row.y, row.width - value_width - theme->metrics.padding / 2, row.height};
+    int room = row.width - value_width - theme->metrics.padding / 2;
+    Rect left = {row.x, row.y, smaller(text_width(font, name), room), row.height};
     usb_screen_text(painter, left, (TextStyle){font, theme->colors.text_secondary, false}, name);
     usb_screen_text(painter, right, figures, value);
 }
@@ -635,19 +689,33 @@ static void next_row(Rect *row)
     row->y += row->height;
 }
 
+static bool copy_total_fits(const UsbPainter *painter, Rect area, int line)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return area.height >= line;
+    }
+    int rows = 1;
+    for (int lun = 0; lun < USB_SCENE_DRIVES; lun++) {
+        rows += painter->scene->drives[lun].state != USB_SCENE_DRIVE_ABSENT;
+    }
+    return area.height >= rows * line;
+}
+
 static void draw_storage_lines(const UsbPainter *painter, Rect area)
 {
     const UsbScene *scene = painter->scene;
     int bottom = area.y + area.height;
     Rect row = {area.x, area.y, area.width, font_line_height(painter->theme->fonts.small)};
     char text[USB_SCREEN_TEXT_CAPACITY];
-    if (scene->written_kib > 0 && !warning(scene) && row.y + row.height <= bottom) {
+    if (scene->written_kib > 0 && !warning(scene) && copy_total_fits(painter, area, row.height)) {
         amount_text(text,
                     (uint32_t)((uint64_t)scene->written_kib * BYTES_PER_KIB / BYTES_PER_TENTH_MB));
         usb_screen_row(painter, row, i18n_text(STR_USB_COPIED), text);
         next_row(&row);
     }
-    static const StringId NAMES[USB_SCENE_DRIVES] = {STR_POWER_INTERNAL, STR_USB_CARD};
+    static const StringId NAMES[USB_SCENE_DRIVES] = {
+        BOARD_COMPACT_DISPLAY ? STR_USB_STAT_INTERNAL : STR_POWER_INTERNAL,
+        BOARD_COMPACT_DISPLAY ? STR_USB_STAT_CARD : STR_USB_CARD};
     for (int lun = 0; lun < USB_SCENE_DRIVES; lun++) {
         UsbSceneDrive drive = scene->drives[lun];
         if (drive.state != USB_SCENE_DRIVE_ABSENT && row.y + row.height <= bottom) {
@@ -689,11 +757,15 @@ CORE_SEAM void usb_screen_show_in_bands(AppUsbStatus status, Rect area)
     bool streaming = status.view == APP_USB_DAC && usb_screen_scene(status)->high_speed;
     int band = streaming ? USB_SCREEN_STREAM_BAND_HEIGHT : USB_SCREEN_BAND_HEIGHT;
     int piece = streaming ? USB_SCREEN_BAND_WIDTH : area.width;
+    FooterMemos footer = {0};
+    FooterMemos *previous = footer_memos;
+    footer_memos = &footer;
     for (int top = area.y; top < area.y + area.height; top += band) {
         int height = area.y + area.height - top;
         height = height < band ? height : band;
         show_row(status, (Rect){area.x, top, area.width, height}, piece);
     }
+    footer_memos = previous;
     if (themed && !app_theme_pack_active()) {
         app_show_usb_status(status);
     }
@@ -703,14 +775,16 @@ Rect usb_screen_graph(const Theme *theme, const UsbScreenLayout *layout)
 {
     int inset = theme->metrics.padding / 2;
     Rect art = layout->art;
-    return (Rect){art.x, art.y + inset, art.width, art.height - 2 * inset};
+    int height = art.height - 2 * inset;
+    return (Rect){art.x, art.y + inset, art.width,
+                  BOARD_COMPACT_DISPLAY ? larger(0, height) : height};
 }
 
 Rect usb_screen_content(const Theme *theme, const UsbScreenLayout *layout)
 {
     int top = layout->header.y + layout->header.height + theme->metrics.padding;
-    int bottom = layout->detail.y - theme->metrics.padding - theme->metrics.padding / 2;
-    return (Rect){layout->header.x, top, layout->header.width, bottom - top};
+    int bottom = layout->stats_bottom - theme->metrics.padding - theme->metrics.padding / 2;
+    return (Rect){layout->header.x, top, layout->header.width, larger(0, bottom - top)};
 }
 
 typedef struct PageMemo {
@@ -830,20 +904,6 @@ Rect usb_screen_lines_below(const UsbPainter *painter, int below)
     return (Rect){lines.x, top, lines.width, lines.y + lines.height - top};
 }
 
-void usb_screen_draw_power(const UsbPainter *painter)
-{
-    char state[USB_SCREEN_TEXT_CAPACITY];
-    char level[USB_SCREEN_TEXT_CAPACITY];
-    usb_screen_draw_frame(painter, charge_screen_usb_title(painter->status.view));
-    draw_cassette(painter);
-    charge_screen_text(painter->battery, state, sizeof state);
-    int below = usb_screen_draw_state(painter, state);
-    Rect lines = usb_screen_lines_below(painter, below);
-    lines.height = font_line_height(painter->theme->fonts.small);
-    charge_screen_level_text(painter->battery, level, sizeof level);
-    usb_screen_row(painter, lines, i18n_text(STR_POWER_TITLE), level);
-}
-
 void usb_screen_draw(Canvas *canvas, const Theme *theme, HalBattery battery, AppUsbStatus status)
 {
     usb_screen_service(usb_screen_scene(status));
@@ -860,9 +920,7 @@ void usb_screen_draw(Canvas *canvas, const Theme *theme, HalBattery battery, App
     usb_screen_service(painter.scene);
     if (status.view == APP_USB_DAC) {
         usb_screen_draw_dac(&painter);
-    } else if (status.view == APP_USB_POWER) {
-        usb_screen_draw_power(&painter);
-    } else {
+    } else if (status.view != APP_USB_POWER) {
         draw_storage(&painter);
     }
 }

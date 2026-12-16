@@ -88,8 +88,20 @@ typedef enum ButtonAction {
     BUTTON_ACTION_PREVIOUS,
     BUTTON_ACTION_VOLUME_UP,
     BUTTON_ACTION_VOLUME_DOWN,
-    BUTTON_ACTION_HOME
+    BUTTON_ACTION_HOME,
+    BUTTON_ACTION_SEEK_FORWARD,
+    BUTTON_ACTION_REWIND,
+    BUTTON_ACTION_CYCLE_GAIN
 } ButtonAction;
+
+typedef enum ButtonChordAction {
+    BUTTON_CHORD_DEFAULT,
+    BUTTON_CHORD_SKIP,
+    BUTTON_CHORD_SEEK,
+    BUTTON_CHORD_VOLUME,
+    BUTTON_CHORD_OFF,
+    BUTTON_CHORD_COUNT
+} ButtonChordAction;
 
 typedef enum PlaybackButton {
     PLAYBACK_VOLUME_UP_TAP,
@@ -132,15 +144,26 @@ typedef enum TrackTransition {
     TRACK_TRANSITION_CROSSFADE
 } TrackTransition;
 
+typedef enum ScreenTransition {
+    SCREEN_TRANSITION_HORIZONTAL,
+    SCREEN_TRANSITION_VERTICAL,
+    SCREEN_TRANSITION_WIPE,
+    SCREEN_TRANSITION_FADE,
+    SCREEN_TRANSITION_OFF,
+    SCREEN_TRANSITION_COUNT
+} ScreenTransition;
+
 enum {
     NOW_PLAYING_STYLE_COUNT = NOW_PLAYING_EDGE_TO_EDGE + 1,
     GAIN_LEVEL_COUNT = GAIN_MEDIUM + 1,
     DAC_FILTER_COUNT = DAC_FILTER_NON_OVERSAMPLING + 1,
     APPEARANCE_THEME_COUNT = APPEARANCE_CLASSIC + 1,
-    BUTTON_ACTION_COUNT = BUTTON_ACTION_HOME + 1,
+    BUTTON_ACTION_COUNT = BUTTON_ACTION_CYCLE_GAIN + 1,
     PLAYBACK_BUTTON_COUNT = PLAYBACK_MENU_HOLD + 1,
+    SETTINGS_BUTTONS_FORMAT_VERSION = 1,
     SETTINGS_BUTTONS_FILE_SIZE = 32,
     OUTPUT_JACK_COUNT = OUTPUT_BALANCED + 1,
+    OUTPUT_CHOICE_COUNT = BOARD_AUDIO_HAS_BALANCED ? OUTPUT_JACK_COUNT : OUTPUT_BALANCED,
     START_SCREEN_COUNT = START_COVER_FLOW + 1,
     USB_MODE_COUNT = USB_MODE_DAC + 1,
     USB_CONNECT_COUNT = USB_CONNECT_DAC + 1,
@@ -169,12 +192,16 @@ enum {
     SETTINGS_DEFAULT_TRANSITION_TENTHS = 15,
     SETTINGS_SPEED_COUNT = 9,
     SETTINGS_SPEED_NORMAL = 2,
-    SETTINGS_HOME_ITEM_COUNT = 10,
+    SETTINGS_HOME_ITEM_COUNT = 11,
     SETTINGS_HOME_NOW_PLAYING_ITEM = 4,
     SETTINGS_HOME_SETTINGS_ITEM = 3,
+    SETTINGS_HOME_SHUFFLE_ITEM = 10,
     SETTINGS_HOME_FIRST_ITEM_COUNT = 9,
     SETTINGS_HOME_ORDER_SLOTS = 10,
     SETTINGS_HOME_PACKED_SIZE = 7,
+    SETTINGS_MUSIC_CORE_COUNT = 12,
+    SETTINGS_MUSIC_CORE_MASK = (1u << SETTINGS_MUSIC_CORE_COUNT) - 1,
+    SETTINGS_MUSIC_ITEM_COUNT = SETTINGS_MUSIC_CORE_COUNT + 2,
     SETTINGS_FILE_SIZE = 78,
     SETTINGS_FILE_CAPACITY = 128,
     SETTINGS_FORMAT_VERSION = 1,
@@ -232,6 +259,8 @@ typedef struct Settings {
     bool standby_enabled;
     uint8_t standby_power_off_option;
     bool startup_animation;
+    bool hold_back_opens_start;
+    uint8_t screen_transition;
     uint8_t long_press_action;
     uint8_t crossfeed;
     bool skip_silence;
@@ -239,6 +268,20 @@ typedef struct Settings {
     uint8_t playback_speed;
     uint8_t style_flags;
     bool headset_hold_volume;
+    uint8_t volume_chords[2];
+    bool dac_screen_timeout;
+    bool genre_view_artists;
+    bool everscroll : 1;
+    bool slow_wheel : 1;
+    bool hide_wheel_feedback : 1;
+    bool hide_back_hint : 1;
+    bool manual_scan : 1;
+    bool fine_volume : 1;
+    bool music_custom : 1;
+    bool reverse_stereo : 1;
+    uint8_t stereo_width;
+    uint8_t music_order[SETTINGS_MUSIC_ITEM_COUNT];
+    uint16_t music_hidden;
 } Settings;
 
 typedef struct SettingsEqualizerCurve {

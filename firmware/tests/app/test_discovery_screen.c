@@ -15,6 +15,7 @@
 #include "spoken_library.h"
 #include "tape_fixture.h"
 #include "ui/footer_hints.h"
+#include "ui/label.h"
 #include "ui/toast.h"
 
 static FixtureLibrary fixture;
@@ -26,11 +27,13 @@ static uint8_t scratch_bytes[LIBRARY_VIEW_WORK_BYTES];
 static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
 static Color expected_pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
 static bool refuse_writes;
+static int scratch_reads;
 static uint32_t clock_ms;
 
 static bool scratch_read(void *context, uint32_t offset, void *bytes, uint32_t count)
 {
     (void)context;
+    scratch_reads++;
     if (offset > sizeof scratch_bytes || count > sizeof scratch_bytes - offset) {
         return false;
     }
@@ -149,6 +152,80 @@ static void selecting_a_sort_rebuilds_and_keeps_the_original_selected_track(void
     uint16_t restored;
     CHECK(source.read(source.context, (uint16_t)discovery.list.selected, 1, &restored));
     CHECK_EQUAL(selected, restored);
+}
+
+static void sort_by_title_from_options(void)
+{
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+}
+
+static void a_menu_open_when_a_search_ends_keeps_its_highlight(void)
+{
+    start();
+    explore();
+    for (int step = 0; step < 4; step++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    uint16_t selected;
+    TrackOrderSource source = discovery_screen_order(&discovery);
+    CHECK(source.read(source.context, 4, 1, &selected));
+    sort_by_title_from_options();
+    CHECK_EQUAL(LIBRARY_VIEW_SCANNING, discovery_screen_state(&discovery));
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    CHECK_EQUAL(DISCOVERY_OPTIONS, discovery.mode);
+    complete();
+    tick();
+    CHECK_EQUAL(LIBRARY_VIEW_READY, discovery_screen_state(&discovery));
+    CHECK_EQUAL(0, discovery.list.selected);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    tick();
+    source = discovery_screen_order(&discovery);
+    uint16_t restored = LIBRARY_NONE;
+    CHECK(source.read(source.context, (uint16_t)discovery.list.selected, 1, &restored));
+    CHECK_EQUAL(selected, restored);
+}
+
+static void scrolling_results_reads_each_page_of_rows_once(void)
+{
+    start();
+    explore();
+    tick();
+    discovery.list.visible_rows = 3;
+    for (int step = 0; step < 5; step++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    CHECK_EQUAL(3, discovery.list.top);
+    int reads = scratch_reads;
+    discovery.list.top = 0;
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    tick();
+    CHECK(scratch_reads <= reads + 1);
+    CHECK(discovery.model.label(&discovery, discovery.list.selected)[0] != 0);
+}
+
+static void a_letter_jump_keeps_one_file_open_and_feeds_the_audio(void)
+{
+    start();
+    discovery.config.scratch = (BuilderScratch){0};
+    discovery.query.sort = LIBRARY_VIEW_SORT_TITLE;
+    explore();
+    tick();
+    discovery.list.visible_rows = 3;
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    clock_ms += LIST_SECTION_JUMP_AFTER_MS + 100;
+    int opens = fake_hal_file_open_count();
+    int services = fake_hal_audio_service_count();
+    int selected = discovery.list.selected;
+    key(KEY_VOLUME_UP, KEY_GESTURE_REPEAT);
+    CHECK(discovery.list.selected != selected);
+    CHECK(fake_hal_file_open_count() <= opens + 1);
+    CHECK_EQUAL(0, fake_hal_open_files());
+    CHECK(fake_hal_audio_service_count() > services + 1);
 }
 
 static void filter_choices_change_the_query_and_reset_removes_every_constraint(void)
@@ -355,13 +432,15 @@ static void a_view_save_failure_keeps_the_options_hint_and_results_available(voi
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
     discovery.screen.draw(&discovery, &canvas);
-    const FooterHint hint[] = {{FOOTER_KEY_HOLD_MENU, STR_VIEW_OPTIONS}};
-    FooterHints hints = {.items = hint, .count = 1, .align = FOOTER_ALIGN_START};
-    Rect footer = footer_hints_area(&theme, theme_content_area(&theme), hints);
-    Canvas expected = canvas_make(expected_pixels, footer);
-    canvas_fill_rect(&expected, footer, theme.colors.background);
-    footer_hints_draw(&expected, &theme, footer, hints);
-    CHECK(matches_expected_pixels(footer));
+    if (!BOARD_INPUT_HAS_WHEEL) {
+        const FooterHint hint[] = {{FOOTER_KEY_HOLD_MENU, STR_VIEW_OPTIONS}};
+        FooterHints hints = {.items = hint, .count = 1, .align = FOOTER_ALIGN_START};
+        Rect footer = footer_hints_area(&theme, theme_content_area(&theme), hints);
+        Canvas expected = canvas_make(expected_pixels, footer);
+        canvas_fill_rect(&expected, footer, theme.colors.background);
+        footer_hints_draw(&expected, &theme, footer, hints);
+        CHECK(matches_expected_pixels(footer));
+    }
     CHECK(discovery_screen_order(&discovery).count > 0);
     key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK_EQUAL(DISCOVERY_REQUEST_PLAY, discovery.request);
@@ -501,7 +580,7 @@ static void native_layouts_keep_editor_hints_and_rows_inside_every_orientation(v
             discovery.screen.draw(&discovery, &canvas);
             CHECK(discovery.list.visible_rows > 0);
             CHECK(discovery.list.visible_rows * list_view_row_height(&discovery.list) +
-                      theme.metrics.header_height + 40 <=
+                      theme.metrics.header_height + (BOARD_INPUT_HAS_WHEEL ? 20 : 40) <=
                   theme.metrics.screen_height);
         }
     }
@@ -794,6 +873,7 @@ static void result_actions_expose_the_selected_tracks_information(void)
     start();
     explore();
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    tick();
     CHECK_EQUAL(DISCOVERY_ACTIONS, discovery.mode);
     static const StringId actions[] = {STR_PLAY_NEXT, STR_ADD_TO_UP_NEXT, STR_TRACK_INFO,
                                        STR_PERSONAL_TAGS};
@@ -855,6 +935,10 @@ static void track_actions_can_start_playback_and_return_to_results(void)
         discovery.config.now_playing = &now_playing;
         explore();
         CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_MENU, KEY_GESTURE_PRESS).type);
+        if (BOARD_INPUT_HAS_WHEEL) {
+            CHECK_EQUAL(DISCOVERY_OPTIONS, discovery.mode);
+            key(KEY_BACK, KEY_GESTURE_PRESS);
+        }
         CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
         uint16_t expected = LIBRARY_NONE;
         TrackOrderSource order = discovery_screen_order(&discovery);
@@ -869,10 +953,12 @@ static void track_actions_can_start_playback_and_return_to_results(void)
         CHECK(player_status(&player).has_track);
         CHECK_EQUAL(expected, player_status(&player).track);
         check_results_toast(STR_PLAYING);
-        ScreenAction open_now_playing = key(KEY_MENU, KEY_GESTURE_PRESS);
-        CHECK_EQUAL(SCREEN_ACTION_PUSH, open_now_playing.type);
-        CHECK(open_now_playing.target == &now_playing);
-        CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+        if (!BOARD_INPUT_HAS_WHEEL) {
+            ScreenAction open_now_playing = key(KEY_MENU, KEY_GESTURE_PRESS);
+            CHECK_EQUAL(SCREEN_ACTION_PUSH, open_now_playing.type);
+            CHECK(open_now_playing.target == &now_playing);
+            CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+        }
     }
 }
 
@@ -938,11 +1024,26 @@ static void track_actions_enqueue_without_interrupting_current_playback(void)
         }
         key(KEY_PLAY, KEY_GESTURE_PRESS);
         CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+        CHECK_EQUAL(1, discovery.list.selected);
         CHECK_EQUAL(0, player_status(&player).track);
         CHECK_EQUAL(1, player.up_next.count);
         CHECK_EQUAL(expected, player.up_next.tracks[0]);
         check_results_toast(action == 0 ? STR_PLAYING_NEXT : STR_ADDED_TO_UP_NEXT);
     }
+}
+
+static void a_queue_that_changed_while_adding_says_so(void)
+{
+    start();
+    Player player;
+    player_init(&player, &fixture.library);
+    CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, 7));
+    discovery.config.player = &player;
+    explore();
+    player.editing.stage = 1;
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    check_results_toast(STR_QUEUE_CHANGED);
 }
 
 static void play_next_on_a_songs_track_info_stays_there_and_says_so(void)
@@ -967,12 +1068,12 @@ static void play_next_on_a_songs_track_info_stays_there_and_says_so(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
-static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+static void check_track_info_play_next_says(void (*load)(Player *player), StringId refusal)
 {
     start();
     Player player;
     player_init(&player, &fixture.library);
-    tape_fixture_load(&player);
+    load(&player);
     discovery.config.player = &player;
     discovery_screen_info(&discovery, 1);
     tick();
@@ -981,7 +1082,213 @@ static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_n
     }
     key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK_EQUAL(DISCOVERY_INFO, discovery.mode);
-    check_toast_on(DISCOVERY_INFO, STR_TAPE_QUEUE_LOCKED);
+    check_toast_on(DISCOVERY_INFO, refusal);
+}
+
+static void play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    check_track_info_play_next_says(tape_fixture_load, STR_TAPE_QUEUE_LOCKED);
+}
+
+static void play_next_on_track_info_with_a_cd_r_loaded_says_it_is_not_available(void)
+{
+    check_track_info_play_next_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
+}
+
+static void check_editor_line(Rect area, const char *text)
+{
+    Canvas expected = canvas_make(expected_pixels, area);
+    canvas_fill_rect(&expected, area, theme.colors.background);
+    label_draw(&expected, (TextStyle){theme.fonts.small, theme.colors.text_secondary, false},
+               (Label){area, text});
+    draw_current_screen();
+    CHECK(matches_expected_pixels(area));
+}
+
+static void search_preview_waits_for_text_then_stops_after_one_match(void)
+{
+    start();
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), true);
+    Rect line = theme_content_area(&theme);
+    line.x += theme.metrics.padding;
+    line.width -= 2 * theme.metrics.padding;
+    line.y += theme.metrics.padding;
+    line.height = theme.metrics.row_height;
+    check_editor_line(line, i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_SEARCH_LETTERS_WHEEL
+                                                            : STR_SEARCH_LETTERS_VOLUME));
+    for (int i = 0; i < 50; i++) {
+        tick();
+    }
+    int reads = fixture.memory.reads;
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    clock_ms += 200;
+    tick();
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    clock_ms += 200;
+    int services = fake_hal_audio_service_count();
+    tick();
+    CHECK(fake_hal_audio_service_count() > services + 1);
+    CHECK(fixture.memory.reads > reads);
+    CHECK_EQUAL(DISCOVERY_EDITOR, discovery.mode);
+    CHECK_EQUAL(0, discovery.query.text[0]);
+    CHECK_EQUAL(0, discovery_screen_order(&discovery).count);
+    line.height = font_line_height(theme.fonts.small);
+    line.y += 2 * theme.metrics.row_height + line.height;
+    check_editor_line(line, "Army of Me");
+    reads = fixture.memory.reads;
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    tick();
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    key(KEY_MENU, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    tick();
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    CHECK_EQUAL(0, fake_hal_audio_play_count());
+}
+
+static void search_preview_respects_filters_and_preserves_previous_results(void)
+{
+    start();
+    explore();
+    TrackOrderSource original = discovery_screen_order(&discovery);
+    uint16_t first;
+    CHECK(original.read(original.context, 0, 1, &first));
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_EDITOR, discovery.mode);
+    uint16_t album = LIBRARY_NONE;
+    discovery.config.scope_accept = album_scope;
+    discovery.config.scope_context = &album;
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    for (int i = 0; i < 20; i++) {
+        tick();
+    }
+    Rect line = theme_content_area(&theme);
+    line.x += theme.metrics.padding;
+    line.width -= 2 * theme.metrics.padding;
+    line.height = font_line_height(theme.fonts.small);
+    line.y += theme.metrics.padding + 2 * theme.metrics.row_height + line.height;
+    check_editor_line(line, i18n_text(STR_NO_MATCHES));
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_RESULTS, discovery.mode);
+    TrackOrderSource restored = discovery_screen_order(&discovery);
+    CHECK_EQUAL(original.count, restored.count);
+    uint16_t selected;
+    CHECK(restored.read(restored.context, 0, 1, &selected));
+    CHECK_EQUAL(first, selected);
+}
+
+static int redraws_while_resting(int ticks)
+{
+    int redraws = 0;
+    for (int step = 0; step < ticks; step++) {
+        discovery.screen.redraw = false;
+        tick();
+        redraws += discovery.screen.redraw;
+    }
+    return redraws;
+}
+
+static void a_search_preview_asks_for_a_frame_only_when_it_changes(void)
+{
+    start();
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), true);
+    tick();
+    CHECK_EQUAL(0, redraws_while_resting(5));
+    CHECK(discovery.screen.rests);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    tick();
+    clock_ms += 500;
+    CHECK(redraws_while_resting(20) > 0);
+    CHECK_EQUAL(0, redraws_while_resting(20));
+    CHECK(discovery.screen.rests);
+}
+
+static void results_rest_after_the_search_and_its_toast_end(void)
+{
+    start();
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), false);
+    discovery.screen.redraw = false;
+    tick();
+    CHECK(discovery.screen.redraw);
+    complete();
+    tick();
+    CHECK(discovery.screen.rests);
+    CHECK_EQUAL(0, redraws_while_resting(20));
+    Player player;
+    player_init(&player, &fixture.library);
+    discovery.config.player = &player;
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    tick();
+    discovery.screen.redraw = false;
+    clock_ms += TOAST_DURATION_MS;
+    tick();
+    CHECK(discovery.screen.redraw);
+}
+
+static void editing_the_search_text_pauses_the_search_it_replaces(void)
+{
+    start();
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), false);
+    CHECK_EQUAL(LIBRARY_VIEW_SCANNING, discovery_screen_state(&discovery));
+    key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_EDITOR, discovery.mode);
+    for (int step = 0; step < 100; step++) {
+        tick();
+    }
+    CHECK_EQUAL(LIBRARY_VIEW_SCANNING, discovery_screen_state(&discovery));
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(DISCOVERY_OPTIONS, discovery.mode);
+    complete();
+    CHECK_EQUAL(LIBRARY_VIEW_READY, discovery_screen_state(&discovery));
+}
+
+static int large_reads;
+
+static bool read_large(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    (void)context;
+    (void)offset;
+    large_reads++;
+    memset(bytes, 0, length);
+    return true;
+}
+
+static void a_search_preview_without_a_match_gives_up_before_the_whole_library(void)
+{
+    start();
+    Library large = {
+        .source = {read_large, NULL}, .content_known = true, .content_fingerprint = 1234};
+    large.sections[LIBRARY_TRACKS] = (LibrarySectionInfo){0, 60000, 32, 60000};
+    large.sections[LIBRARY_TITLE_ORDER] = (LibrarySectionInfo){3000000, 60000, 2, 60000};
+    DiscoveryScreenConfig config = discovery.config;
+    config.library = &large;
+    discovery_screen_init(&discovery, config);
+    discovery.query.duration_min_ms = 60000;
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), true);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    clock_ms += 500;
+    large_reads = 0;
+    for (int step = 0; step < 1000; step++) {
+        tick();
+    }
+    CHECK(large_reads >= 2048);
+    int reads = large_reads;
+    for (int step = 0; step < 100; step++) {
+        tick();
+    }
+    CHECK_EQUAL(reads, large_reads);
+    Rect line = theme_content_area(&theme);
+    line.x += theme.metrics.padding;
+    line.width -= 2 * theme.metrics.padding;
+    line.height = font_line_height(theme.fonts.small);
+    line.y += theme.metrics.padding + 2 * theme.metrics.row_height + line.height;
+    check_editor_line(line, "");
 }
 
 static void search_progress_cancel_failure_and_results_draw_distinct_states(void)
@@ -1259,6 +1566,25 @@ static void a_failed_order_write_keeps_the_current_track_playing(void)
     CHECK_EQUAL(PLAYER_PLAYING, after.state);
 }
 
+static void descending_all_songs_reverses_the_index_and_keeps_its_letters(void)
+{
+    start();
+    LibrarySectionInfo titles = fixture.library.sections[LIBRARY_TITLE_ORDER];
+    LibrarySectionInfo tracks = fixture.library.sections[LIBRARY_TRACKS];
+    for (uint32_t i = 0; i < titles.count; i++) {
+        fixture.bytes[titles.offset + i * titles.record_size] = (uint8_t)i;
+        fixture.bytes[tracks.offset + i * tracks.record_size + 22] = (uint8_t)('a' + i);
+    }
+    discovery.query.sort = LIBRARY_VIEW_SORT_TITLE;
+    discovery.query.descending = true;
+    explore();
+    TrackOrderSource source = discovery_screen_order(&discovery);
+    uint16_t first;
+    CHECK(source.read(source.context, 0, 1, &first));
+    CHECK_EQUAL(titles.count - 1, first);
+    CHECK_EQUAL(LIST_SECTION_FIRST_LETTER + first, discovery.model.section(&discovery, 0));
+}
+
 static void name_sorted_results_and_pickers_offer_sections(void)
 {
     start();
@@ -1332,6 +1658,15 @@ int main(void)
 {
     const TestCase cases[] = {
         TEST_CASE(name_sorted_results_and_pickers_offer_sections),
+        TEST_CASE(descending_all_songs_reverses_the_index_and_keeps_its_letters),
+        TEST_CASE(a_menu_open_when_a_search_ends_keeps_its_highlight),
+        TEST_CASE(scrolling_results_reads_each_page_of_rows_once),
+        TEST_CASE(a_letter_jump_keeps_one_file_open_and_feeds_the_audio),
+        TEST_CASE(a_queue_that_changed_while_adding_says_so),
+        TEST_CASE(a_search_preview_asks_for_a_frame_only_when_it_changes),
+        TEST_CASE(results_rest_after_the_search_and_its_toast_end),
+        TEST_CASE(editing_the_search_text_pauses_the_search_it_replaces),
+        TEST_CASE(a_search_preview_without_a_match_gives_up_before_the_whole_library),
         TEST_CASE(play_all_stores_album_order_and_restores_the_same_queue),
         TEST_CASE(cancelling_album_preparation_keeps_the_current_queue),
         TEST_CASE(every_active_constraint_is_visible_in_the_results_summary),
@@ -1346,6 +1681,9 @@ int main(void)
         TEST_CASE(a_failed_order_write_keeps_the_current_track_playing),
         TEST_CASE(play_next_on_a_songs_track_info_stays_there_and_says_so),
         TEST_CASE(play_next_on_track_info_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
+        TEST_CASE(play_next_on_track_info_with_a_cd_r_loaded_says_it_is_not_available),
+        TEST_CASE(search_preview_waits_for_text_then_stops_after_one_match),
+        TEST_CASE(search_preview_respects_filters_and_preserves_previous_results),
         TEST_CASE(search_progress_cancel_failure_and_results_draw_distinct_states),
         TEST_CASE(active_filters_change_the_results_summary),
         TEST_CASE(track_actions_enqueue_without_interrupting_current_playback),

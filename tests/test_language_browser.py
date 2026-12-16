@@ -115,6 +115,16 @@ class LanguageBrowserTests(unittest.TestCase):
         self.assertTrue(info["needs_extra_font"])
         self.assertEqual(response["result"]["info"], info)
 
+    def test_polish_starter_matches_the_firmware_without_english_fallbacks(self):
+        source = lang_pack.LANGUAGES / "pl.txt"
+        translations = lang_pack.read_translations(source, self.catalogue)
+        missing = [key for key, _ in self.catalogue if not translations.get(key)]
+        self.assertEqual(missing, [])
+        result = self.browser("build", code="pl", name="Polski", text=source.read_text(encoding="utf-8"))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(base64.b64decode(result["result"]["pack"]), lang_pack.language_pack("pl"))
+        self.assertEqual(result["result"]["info"]["texts"], translations)
+
     def test_korean_pack_uses_extra_font_coverage(self):
         response = self.browser("build", code="ko", name="한국어", text="STR_SETTINGS = 설정")
         self.assertTrue(response["ok"], response)
@@ -209,7 +219,7 @@ class LanguageBrowserTests(unittest.TestCase):
             cases.append(bytes(changed))
         body = lang_pack.index_size(len(self.segments)) + 2 * len(self.segments[0][1])
         fields = ((4, 0), (4, 2), (56, 1), (56, len(self.segments) + 1),
-                  (58, 1), (58, 2), (58, 3), (60, 3), (62, 1), (76, 9))
+                  (58, 1), (58, 4), (58, 3), (60, 3), (62, 1), (76, 9))
         for field, value in fields:
             changed = bytearray(valid)
             struct.pack_into("<H", changed, field, value)
@@ -232,6 +242,25 @@ class LanguageBrowserTests(unittest.TestCase):
         result = self.browser("template")
         self.assertTrue(result["ok"], result)
         self.assertEqual(lang_pack.read_catalogue_text(result["result"]), self.catalogue)
+
+    def test_arabic_and_hebrew_packs_match_python_and_set_rtl_flag(self):
+        for code, name, settings in (("ar", "العربية", "الإعدادات"), ("he", "עברית", "הגדרות")):
+            with self.subTest(code=code):
+                text = f"STR_LANGUAGE_NAME = {name}\nSTR_SETTINGS = {settings}\n"
+                browser = self.browser("build", code=code, name=name, text=text)
+                self.assertTrue(browser["ok"], browser)
+                py_pack = lang_pack.build_pack(
+                    code,
+                    self.catalogue,
+                    {"STR_LANGUAGE_NAME": name, "STR_SETTINGS": settings},
+                    self.segments,
+                    needs_extra=True,
+                )
+                js_pack = base64.b64decode(browser["result"]["pack"])
+                self.assertEqual(js_pack, py_pack)
+                self.assertEqual(browser["result"]["info"], self.validate(py_pack))
+                self.assertTrue(browser["result"]["info"]["rtl"])
+                self.assertTrue(browser["result"]["info"]["needs_extra_font"])
 
 
 if __name__ == "__main__":
