@@ -1,6 +1,6 @@
 # Snowsky ECHO MINI (512 MB)
 
-The `mini-512` board profile runs the shared Gnarlyr core (library, settings, decoders, and file formats) on the 512 MB SD NAND **Snowsky ECHO MINI**. For the 8 GB eMMC variant, see [Snowsky ECHO MINI (8 GB)](echo-mini-unicorn.md); for the canonical board matrix and full-size ECHO profile, see [hardware.md](hardware.md).
+The `mini-512` board profile runs the shared Gnarlyr core (library, settings, decoders, and file formats) on the 512 MB SD NAND **Snowsky ECHO MINI**. For the 8 GB eMMC variant, see [Snowsky ECHO MINI (8 GB)](echo-mini-8gb.md); for the canonical board matrix and full-size ECHO profile, see [hardware.md](hardware.md).
 
 ## At a glance
 
@@ -62,17 +62,18 @@ See [device-install.md](device-install.md#snowsky-echo-mini-512-mb) for step-by-
 
 ## Build & test
 
-From the repository root with build prerequisites and Scratch mounted:
+From the repository root with Scratch mounted, use the [player presets](../README.md#player-presets) for the simulator and Unicorn checks.
 
 ```sh
 python3 tools/firmware.py build --preset mini-512-device
 python3 tools/firmware.py build --preset mini-512-release --target echo_mini_stock_image
-python3 tools/firmware.py test --preset mini-512-dev --regex '^(test_(backlight|board_pins|dac_sequence|emmc_layout|panel|update_names|updater_echo)|device_image_passes_the_updater_check|sim_headless_smoke|mini_512_unicorn_boot)$'
+python3 tools/firmware.py test --preset mini-512-dev --regex '^(test_(backlight|board_pins|dac_sequence|emmc_layout|panel|update_names|updater_profiles)|device_image_passes_the_updater_check)$'
+python3 tools/firmware.py test --preset mini-512-dev --group emulator
 python3 tools/firmware.py sizes --preset mini-512-release
 ```
 
 - **Image identity:** Brand `GNRM512`, volume label `GNR MINI512` (renaming stock `ECHO MINI`), USB product `Gnarlyr Echo Mini`, update filename `GNRM512.IMG`, stock-facing alias `MINIV898.IMG`.
-- **Verification:** Host tests, SDL simulator (320 × 170), and [Unicorn boot checks](echo-mini-unicorn.md#build--test) cover startup, dual panel IDs, SD NAND layout, and modeled audio streaming. Recorded hardware install and reconnect checks apply to [developer build `5ae42e8`](known-issues.md#installing).
+- **Verification:** Host tests, SDL simulator (320 × 170), and [Unicorn boot checks](../tests/emulator/test_mini_boot.py) cover startup, dual panel IDs, SD NAND layout, and modeled audio streaming. Recorded hardware install and reconnect checks apply to [developer build `5ae42e8`](known-issues.md#installing).
 
 ## Hardware map & variations
 

@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     IDENTITY,
     english,
     main,
@@ -26,7 +26,7 @@ from echo_image_harness import (
     LEAVE_HOLD_MS,
     SETTINGS_PATH,
 )
-from echo_emulator.real_volume import real_volume
+from player_emulator.real_volume import real_volume
 
 GAIN_LOW, GAIN_HIGH, GAIN_MEDIUM = range(3)
 MEDIUM_GAIN_STEPS = 2
@@ -38,7 +38,7 @@ SETTINGS_DAC_VOLUME_FIELD = 16
 CABLE_HOLD_MS = 2000
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_the_core_clock_stays_undivided_while_the_usb_core_is_powered(self):
         session, machine, asked = self.asked_session()
         powered = []
@@ -414,4 +414,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

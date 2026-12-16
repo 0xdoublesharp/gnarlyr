@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main
-from echo_emulator.usb_storage_host import phase_summary
+from player_image_harness import PlayerImageHarness, main
+from player_emulator.usb_storage_host import phase_summary
 
 CARD_LUN = 1
 SECTOR = 512
@@ -34,11 +34,11 @@ SWITCH_HIGH_SPEED_TIMING = 0x03B90100
 LEAVE_LIMIT_MS = 5000
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def storage_host(self, fast=False, packet=SECTOR, rate=HOST_MB_PER_S, volume=None):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.usb_storage_host import ScsiHost, StorageHost
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.usb_storage_host import ScsiHost, StorageHost
         session = self.session(vbus=True, volume=Fat32Volume())
         machine = session.machine
         machine.pace_storage()
@@ -135,7 +135,7 @@ class EchoImageTest(EchoImageHarness):
         return session, machine, card
 
     def test_with_an_instant_card_the_firmware_sets_the_pace(self):
-        from echo_emulator import emmc
+        from player_emulator import emmc
         saved = {name: getattr(emmc, name) for name in INSTANT_CARD}
         for name, value in INSTANT_CARD.items():
             setattr(emmc, name, value)
@@ -181,7 +181,7 @@ class EchoImageTest(EchoImageHarness):
 
     def clocked_calls(self, machine, card, name):
         from types import SimpleNamespace
-        from echo_emulator.bench import Calls
+        from player_emulator.bench import Calls
 
         class ClockedCalls(Calls):
             def entered(self):
@@ -205,7 +205,7 @@ class EchoImageTest(EchoImageHarness):
         return calls
 
     def test_checking_music_on_sd_after_usb(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume(fsinfo=True)
         folders = 128
         for index in range(folders):
@@ -230,7 +230,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_fast_card_keeps_its_rate_for_local_io_after_usb(self):
-        from echo_emulator.machine import PAGE, TRAMPOLINE
+        from player_emulator.machine import PAGE, TRAMPOLINE
         session, machine, card, disk, host, scsi = self.storage_host(fast=True)
         data = self.pattern(9)
         self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, data), (0, 0))
@@ -312,9 +312,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_hot_inserting_sd_card_during_usb_storage_keeps_polling_usb(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.usb_storage_host import ScsiHost, StorageHost
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.usb_storage_host import ScsiHost, StorageHost
         session = self.session(vbus=True, volume=Fat32Volume())
         machine = session.machine
         machine.pace_storage()
@@ -383,4 +383,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

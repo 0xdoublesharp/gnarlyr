@@ -7,7 +7,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import prove_upgrade
-from echo_emulator.machine import Machine
+from player_emulator.machine import Machine
 from identity import IDENTITY
 
 
@@ -128,7 +128,7 @@ class HookTests(unittest.TestCase):
     def test_candidates_get_their_own_symbols_and_only_old_hooks_are_optional(self):
         directory = mock.MagicMock()
         modules = [Path("platform/device/echo_module_views.elf")]
-        with mock.patch("echo_emulator.session.Session") as session, \
+        with mock.patch("player_emulator.session.Session") as session, \
                 mock.patch.object(prove_upgrade.image_artifacts, "module_elfs", return_value=modules) as listed:
             with mock.patch.object(prove_upgrade.make_image, "validate_image", return_value=[]):
                 with mock.patch.object(prove_upgrade.make_image, "firmware_from_elf") as parts:
@@ -145,21 +145,21 @@ class HookTests(unittest.TestCase):
 class TrialRuleTests(unittest.TestCase):
     def test_the_trial_rules_are_proved_only_when_the_new_usb_code_has_them(self):
         directory = Path("candidate")
-        with mock.patch("echo_emulator.machine.load_symbols",
+        with mock.patch("player_emulator.machine.load_symbols",
                         return_value={"usb_session_close_trial": 0x3080000}) as symbols:
             self.assertTrue(prove_upgrade.has_trial_rules(directory))
         symbols.assert_called_once_with(directory / "platform/device/echo_usb_overlay.elf")
-        with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
+        with mock.patch("player_emulator.machine.load_symbols", return_value={}):
             self.assertFalse(prove_upgrade.has_trial_rules(directory))
 
     def test_the_promotion_check_runs_only_when_a_new_module_has_the_guard(self):
         directory = Path("candidate")
         modules = [directory / "platform/device/echo_module_trial.elf"]
         with mock.patch.object(prove_upgrade.image_artifacts, "module_elfs", return_value=modules):
-            with mock.patch("echo_emulator.machine.load_symbols",
+            with mock.patch("player_emulator.machine.load_symbols",
                             return_value={"trial_boot_module_unpowered": 0x3090000}):
                 self.assertTrue(prove_upgrade.has_promotion_guard(directory))
-            with mock.patch("echo_emulator.machine.load_symbols", return_value={}):
+            with mock.patch("player_emulator.machine.load_symbols", return_value={}):
                 self.assertFalse(prove_upgrade.has_promotion_guard(directory))
 
     def test_a_switch_off_after_the_settle_is_rejected(self):

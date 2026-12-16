@@ -7,11 +7,11 @@ from unicorn import UC_ARCH_ARM, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator.core1 import (
+from player_emulator.core1 import (
     CONTROL, CONTROL_SLOTS, OFFSETS, RAM_BASE, RAM_BYTES, RING, SHARED_PLL_MHZ, SLOT_BYTES, Core1,
 )
-from echo_emulator.core1_bridge import CORE1_FLAC, CORE1_QOA, RING_BYTES as INPUT_BYTES
-from echo_emulator.power import DecoderLoad
+from player_emulator.core1_bridge import CORE1_FLAC, CORE1_QOA, RING_BYTES as INPUT_BYTES
+from player_emulator.power import DecoderLoad
 
 RING_BYTES = 4096
 SLOT_FULL = 1

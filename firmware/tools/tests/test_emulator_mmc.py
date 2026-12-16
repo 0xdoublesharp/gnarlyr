@@ -5,11 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator.devices import (
+from player_emulator.devices import (
     CMD_DATA, CMD_START, CMD_UPDATE_CLOCK_ONLY, CMD_WRITE, INT_DATA_OVER, INT_RESPONSE_TIMEOUT,
     MMC_BYTCNT, MMC_CMD, MMC_CTRL, MMC_FIFO, MMC_FIFOTH, MMC_RINTSTS, MMC_STATUS,
     STATUS_FIFO_COUNT_SHIFT)
-from echo_emulator.emmc import (
+from player_emulator.emmc import (
     CRU_MMC_DIVIDERS, CRYSTAL_SOURCE, CTYPE_4_BIT, CTYPE_8_BIT, CTRL_FIFO_RESET,
     CTRL_RESET_BITS, DwMmc, EmmcCard, FIFO_WORDS, INT_DATA_CRC, INT_DATA_TIMEOUT, INT_FIFO_ERROR,
     MMC_CLKENA, MMC_CTYPE, MMC_HCON, SECTOR, STATUS_DATA_BUSY, SdCard, SparseDisk)
@@ -97,7 +97,7 @@ class MmcTimingTest(unittest.TestCase):
                 self.assertIsNone(host.transfer)
                 self.assertAlmostEqual(host.busy_until, microseconds * 200, delta=1)
 
-    @patch.multiple("echo_emulator.emmc", READ_EXTRA_BLOCK_US=0, WRITE_BLOCK_US=0)
+    @patch.multiple("player_emulator.emmc", READ_EXTRA_BLOCK_US=0, WRITE_BLOCK_US=0)
     def test_instant_card_skips_payload_pacing_but_keeps_command_delay(self):
         host = clocked_controller()
         host.write_word(MMC_CMD, CMD_START | CMD_DATA | 17)

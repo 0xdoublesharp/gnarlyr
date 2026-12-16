@@ -53,18 +53,11 @@ See [device-install.md](device-install.md#snowsky-echo-mini-8-gb) and [device-re
 
 ## Build & test
 
-From the repository root with build prerequisites and Scratch mounted:
+From the repository root with Scratch mounted, use the [player presets](../README.md#player-presets) for the simulator and Unicorn checks.
 
 ```sh
 python3 tools/firmware.py build --preset mini-8gb-device
-python3 tools/firmware.py test --preset mini-512-dev --regex 'mini_(512|8gb)_unicorn_boot'
-```
-
-To reuse existing builds directly (set `ECHO_EMU_NATIVE=0` to use Python peripherals instead of native helpers):
-
-```sh
-firmware/.venv/bin/python firmware/tests/emulator/test_mini_boot.py --board mini-512 --build firmware/build/mini-512-device
-firmware/.venv/bin/python firmware/tests/emulator/test_mini_boot.py --board mini-8gb --build firmware/build/mini-8gb-device
+python3 tools/firmware.py test --preset mini-512-dev --group emulator
 ```
 
 - **Image identity:** Brand `GNRM8GB`, volume label `GNR MINI8G` (renaming stock `ECHO MINI`), USB product `Gnarlyr Echo Mini 8 GB`, update filename `GNRM8GB.IMG`.

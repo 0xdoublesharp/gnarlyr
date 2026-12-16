@@ -4,8 +4,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     PROJECT,
@@ -30,7 +30,7 @@ FAILING_WORD = 64
 TRACK = PROJECT / "tests" / "fixtures" / "mp3" / "cbr_128_44k_stereo_tagged.mp3"
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def run_track_rescan(self, session, slot):
         card = slot.insert(session.machine)
         session.machine.stop_at("hal_system_return_scratch")
@@ -41,8 +41,8 @@ class EchoImageTest(EchoImageHarness):
         return scan_measurement(times, card)
 
     def test_incremental_rescan_reads_only_the_added_track(self):
-        from echo_emulator.bench import LIBRARY_PATH
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.bench import LIBRARY_PATH
+        from player_emulator.fat_volume import Fat32Volume
         tracks = PROJECT / "tests" / "fixtures" / "tags"
         opus = (tracks / "tagged.opus").read_bytes()
         mp3 = (tracks / "id3v1_no_xing.mp3").read_bytes()
@@ -79,7 +79,7 @@ class EchoImageTest(EchoImageHarness):
         print(f"200-track cold rescan: {cold}; incremental rescan after add: {warm}")
 
     def test_card_and_internal_music_build_one_library_on_the_card(self):
-        from echo_emulator.bench import LIBRARY_PATH
+        from player_emulator.bench import LIBRARY_PATH
         track = TRACK.read_bytes()
         slot = self.with_card(files=[("CARDSONG.MP3", track, None)])
         session = self.session(files=[("INSIDE.MP3", track, None), ("CARDSONG.MP3", track, None)])
@@ -98,7 +98,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_card_whose_first_read_fails_once_still_gives_its_music(self):
-        from echo_emulator.bench import LIBRARY_PATH
+        from player_emulator.bench import LIBRARY_PATH
         slot = self.with_card(files=[("CARDSONG.MP3", TRACK.read_bytes(), None)])
         session = self.session()
         machine = session.machine
@@ -147,7 +147,7 @@ class EchoImageTest(EchoImageHarness):
         return record
 
     def test_removing_the_card_uses_the_internal_library_and_reinserting_keeps_the_combined_one(self):
-        from echo_emulator.bench import LIBRARY_PATH
+        from player_emulator.bench import LIBRARY_PATH
         track = TRACK.read_bytes()
         slot = self.with_card(files=[("CARDSONG.MP3", track, None)])
         session = self.session(files=[("INSIDE.MP3", track, None)])
@@ -172,8 +172,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_an_internal_song_is_favorited_and_deleted_on_internal_storage_with_a_card_in(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from test_23_hide_delete import DELETE_ROW, HOLD_MS, short_wav
         volume = Fat32Volume()
         for name in ("A.wav", "B.wav"):
@@ -271,9 +271,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(again)
 
     def test_removing_the_card_while_an_internal_song_plays_stops_and_switches_libraries(self):
-        from echo_emulator.bench import LIBRARY_PATH
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.bench import LIBRARY_PATH
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         volume = Fat32Volume()
         for name in ("A.wav", "B.wav"):
             volume.add_file(name, long_wav())
@@ -297,9 +297,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def blank_card_rig(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         card = SparseDisk(2 * 2 * 1024 * 1024)
         inserted = []
 
@@ -315,7 +315,7 @@ class EchoImageTest(EchoImageHarness):
         return rig, card, inserted
 
     def test_a_card_unreadable_at_boot_leaves_the_internal_library_alone(self):
-        from echo_emulator.bench import LIBRARY_PATH
+        from player_emulator.bench import LIBRARY_PATH
         rig, card, inserted = self.blank_card_rig()
         record = self.wait_for_record(rig.machine, lambda: rig.session.fat().read(MUSIC_CHECK_PATH))
         self.assertEqual(int.from_bytes(record[44:48], "little"), 0)
@@ -327,7 +327,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_formatting_a_card_builds_its_library_from_internal_music(self):
         import struct
-        from echo_emulator.fat_reader import FatReader
+        from player_emulator.fat_reader import FatReader
         rig, card, inserted = self.blank_card_rig()
         rig.press("previous")
         rig.press("play")
@@ -387,7 +387,7 @@ def scan_measurement(times, card):
 
 
 def host_rewrites_internal_entry(test, session, short_name, changed):
-    from echo_emulator.usb_storage_host import ScsiHost, StorageHost
+    from player_emulator.usb_storage_host import ScsiHost, StorageHost
     machine = session.machine
     lba, sector, at = entry_sector(session, short_name)
     if changed:
@@ -416,4 +416,4 @@ def host_rewrites_internal_entry(test, session, short_name, changed):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

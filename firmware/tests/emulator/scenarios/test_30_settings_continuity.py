@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     buttons_file,
     main,
     IDENTITY,
@@ -31,7 +31,7 @@ def build_of(image):
 
 
 def with_tag(image, tag):
-    from echo_emulator.session import repack
+    from player_emulator.session import repack
     field = make_image.text_field(tag, "build tag")
 
     def edit(data, base):
@@ -58,9 +58,9 @@ def running_trial():
     return bytes(record)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def player_volume(self, files, folders=()):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_directory(FOLDER)
         for folder in folders:
@@ -159,7 +159,7 @@ class EchoImageTest(EchoImageHarness):
         summary("restore request", session)
 
     def test_a_settings_restore_keeps_its_result_text_after_the_module_is_replaced(self):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         saved = self.custom_settings()
         buttons = buttons_file({}, headset_hold_volume=True)
         volume = self.player_volume(
@@ -182,7 +182,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_playback_loads_processing_code_again_after_restoring_a_backup(self):
-        from echo_emulator.playback import KEYS, Rig
+        from player_emulator.playback import KEYS, Rig
         from unicorn.arm_const import UC_ARM_REG_LR
         saved = self.custom_settings()
         hidden = b"\xa5" * 8192
@@ -229,7 +229,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def assert_sleep_dispatch_is_safe(self, machine):
-        from echo_emulator.machine import TRAMPOLINE
+        from player_emulator.machine import TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0
 
         context = machine.uc.context_save()
@@ -245,4 +245,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

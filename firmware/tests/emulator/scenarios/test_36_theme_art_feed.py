@@ -10,10 +10,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import EchoImageHarness, main, IDENTITY, fnv1a, KEY_MENU, KEY_NEXT
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig, KEYS, CHORD_STEP_MS
-from echo_emulator.power import DecoderLoad, PowerMeter
+from player_image_harness import PlayerImageHarness, main, IDENTITY, fnv1a, KEY_MENU, KEY_NEXT
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig, KEYS, CHORD_STEP_MS
+from player_emulator.power import DecoderLoad, PowerMeter
 from test_35_small_block_feed import encoded, FED_MS
 from unicorn.arm_const import UC_ARM_REG_SP
 import art_codec
@@ -110,7 +110,7 @@ def feed_volume(pack):
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     volume_for_session = None
 
     def session(self, *args, **kwargs):
@@ -309,7 +309,7 @@ class EchoImageTest(EchoImageHarness):
         import test_28_usb_audio
         pack = built_pack(photo_pixels(), (("list", "lossless"), ("home", "indexed")))
         self.volume_for_session = feed_volume(pack)
-        session, audio, _ = test_28_usb_audio.EchoImageTest.dac_session(self, DAC_RATE)
+        session, audio, _ = test_28_usb_audio.PlayerImageTest.dac_session(self, DAC_RATE)
         machine = session.machine
         self.paint_stack(machine)
         draws = machine.trace("theme_art_module_draw")
@@ -329,7 +329,7 @@ class EchoImageTest(EchoImageHarness):
         art = drawn_art(pack)
         asset = theme_pack.check(pack)["assets"][0]
         self.volume_for_session = feed_volume(pack)
-        session, audio, _ = test_28_usb_audio.EchoImageTest.dac_session(self, DAC_RATE)
+        session, audio, _ = test_28_usb_audio.PlayerImageTest.dac_session(self, DAC_RATE)
         machine = session.machine
         for key in (KEY_MENU, KEY_NEXT):
             self.press(machine, key)
@@ -354,4 +354,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

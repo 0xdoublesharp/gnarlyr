@@ -6,8 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     PROJECT,
     main,
     struct,
@@ -66,7 +66,7 @@ def wav_file(rate, tenths):
 
 
 def small_block_flac(rate_code, rate, block_code, block, seconds):
-    from echo_emulator.flac_image import crc8, crc16, utf8_number
+    from player_emulator.flac_image import crc8, crc16, utf8_number
     samples = bytearray()
     for index in range(block):
         samples += struct.pack(">h", PATTERN[index % len(PATTERN)])
@@ -190,10 +190,10 @@ class Gestures:
         return "wait %d" % wait, self.machine.milliseconds()
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def gesture_rig(self, tracks=TRACKS):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         volume = Fat32Volume()
         for name, rate, tenths in tracks:
             volume.add_file(name, wav_file(rate, tenths))
@@ -389,8 +389,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_screen_off_playback_keeps_a_96_khz_flac_with_512_sample_blocks_fed(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         volume = Fat32Volume()
         volume.add_file("Small blocks.flac", small_block_flac(0xB, 96000, 0x9, 512, 12))
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
@@ -418,9 +418,9 @@ class EchoImageTest(EchoImageHarness):
         return [stamp for stamp, level in rig.audio.levels if since <= stamp < until and level < 0]
 
     def test_screen_off_playback_keeps_vorbis_and_opus_fed(self):
-        from echo_emulator.core1_bridge import CORE1_FLAC, CORE1_OPUS, CORE1_VORBIS, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_FLAC, CORE1_OPUS, CORE1_VORBIS, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         fixtures = PROJECT / "tests" / "fixtures"
         volume = Fat32Volume()
         volume.add_file("01 Vorbis.ogg", (fixtures / "vorbis" / "cropped44.ogg").read_bytes())
@@ -453,8 +453,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def remount_rig(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         song = MP3.read_bytes() * MP3_REPEATS
         slot = self.with_card(files=[("A.mp3", song, None), ("B.mp3", song, None)])
         volume = Fat32Volume()
@@ -501,4 +501,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

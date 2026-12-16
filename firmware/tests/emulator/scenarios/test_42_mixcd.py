@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, main
+from player_image_harness import PlayerImageHarness, IDENTITY, main
 
 
 CATALOG_BANK = 3072
@@ -15,7 +15,7 @@ CDR74 = 74
 DISC_HUB_WIDTH = 44
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_song_can_start_a_cdr_with_discman_and_continue_after_intro(self):
         rig = self.standby_rig()
         machine = rig.machine
@@ -63,4 +63,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

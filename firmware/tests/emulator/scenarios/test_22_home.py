@@ -4,10 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, SETTINGS_DISPLAY_GROUP, english, main
+from player_image_harness import PlayerImageHarness, SETTINGS_DISPLAY_GROUP, english, main
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def screen_prefix(self, machine):
         log = machine.read_memory(machine.symbols["loop"], 776)
         recorded, next_slot = struct.unpack_from("<II", log, 768)
@@ -66,4 +66,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

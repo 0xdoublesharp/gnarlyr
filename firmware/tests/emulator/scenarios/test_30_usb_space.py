@@ -4,10 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main
-from echo_emulator.bench import Calls
-from echo_emulator.emmc import CRYSTAL_HZ, INT_DATA_CRC, SECTOR, SdCard, SparseDisk
-from echo_emulator.usb_storage_host import ScsiHost, StorageHost
+from player_image_harness import PlayerImageHarness, main
+from player_emulator.bench import Calls
+from player_emulator.emmc import CRYSTAL_HZ, INT_DATA_CRC, SECTOR, SdCard, SparseDisk
+from player_emulator.usb_storage_host import ScsiHost, StorageHost
 
 CARD_LUN = 1
 CARD_SECTORS = 256 * 1024 ** 3 // SECTOR
@@ -66,7 +66,7 @@ def unknown_sector():
     return bytes(sector)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def storage_card(self):
         session = self.session(vbus=True)
         machine = session.machine
@@ -189,4 +189,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

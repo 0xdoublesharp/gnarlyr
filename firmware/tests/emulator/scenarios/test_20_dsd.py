@@ -4,10 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main
+from player_image_harness import PlayerImageHarness, main
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def assert_dsd_waveform(self, tracks, data, rate):
         from dsd_filter import cic_coefficients, compensation
 
@@ -32,9 +32,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_dsf_and_dff_play_on_core1_and_queue_without_restarting_dma(self):
         from dsd_fixture import signal, dsf, dff
-        from echo_emulator.core1_bridge import CORE1_DSD, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_DSD, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         volume = Fat32Volume()
         frames = 8820
         data, _ = signal(5644800, frames)
@@ -57,9 +57,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_dsd64_stereo_dsf_plays_the_reference_sine_across_blocks(self):
         from dsd_fixture import signal, dsf
-        from echo_emulator.core1_bridge import CORE1_DSD, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_DSD, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         frames = 13230
         data, samples = signal(2822400, frames)
         volume = Fat32Volume()
@@ -82,9 +82,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_dsd64_stereo_keeps_up_with_the_players_audio_service_cadence(self):
         from dsd_fixture import signal, dsf
-        from echo_emulator.core1_bridge import CORE1_DSD, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_DSD, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         frames, window = 44100, 4410
         data, samples = signal(2822400, frames + 2 * window)
         volume = Fat32Volume()
@@ -112,9 +112,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_dop64_dma_preserves_markers_and_switches_to_pcm_when_effects_turn_on(self):
         from dsd_fixture import signal, dff
-        from echo_emulator.core1_bridge import CORE1_DSD, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_DSD, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         data, _ = signal(2822400, frames=88200)
         volume = Fat32Volume()
         volume.add_file("A.wav", self.tagged_wav("A", "Album", 44100, 30, 4000))
@@ -160,9 +160,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_dsd256_mono_seeks_to_the_saved_pcm_position(self):
         from dsd_fixture import signal, dsf
-        from echo_emulator.core1_bridge import CORE1_DSD, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_DSD, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1
         frames, start = 13230, 7056
         data, _ = signal(11289600, frames, channels=1)
@@ -188,9 +188,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_dsd256_stereo_is_refused_before_publishing_decoder_input(self):
         from dsd_fixture import signal, dff
-        from echo_emulator.core1_bridge import CORE1_DSD, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_DSD, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         data, _ = signal(11289600, frames=3000)
         volume = Fat32Volume()
         volume.add_file("Fast.dff", dff(data, 11289600))
@@ -208,4 +208,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

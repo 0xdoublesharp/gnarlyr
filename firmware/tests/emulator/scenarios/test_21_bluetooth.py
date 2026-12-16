@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     english,
@@ -45,12 +45,12 @@ def said(pattern, name=BUDS):
     return english(pattern).replace("{0}", name)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False,
                       volume=None, saved=True, prefer_bluetooth=False):
-        from echo_emulator.bluetooth import Headphones
-        from echo_emulator.playback import Rig, ALBUM_COUNT
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.bluetooth import Headphones
+        from player_emulator.playback import Rig, ALBUM_COUNT
+        from player_emulator.real_volume import real_volume
         volume = volume if volume is not None else real_volume(playable=True, album_count=ALBUM_COUNT)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth, saved, prefer_bluetooth), None,
@@ -168,8 +168,8 @@ class EchoImageTest(EchoImageHarness):
         return rco_us, rate_us, direct_us, power_up_us
 
     def test_pcm_rate_changes_keep_bluetooth_streaming_and_the_dac_powered(self):
-        from echo_emulator.devices import GPIO_DATA
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.devices import GPIO_DATA
+        from player_emulator.fat_volume import Fat32Volume
         from unicorn import UC_HOOK_MEM_WRITE
         from unicorn.arm_const import UC_ARM_REG_R2
 
@@ -312,7 +312,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertFalse(any(command[1:2] == b"S" for command in module.sent()))
 
     def test_a_live_bluetooth_gain_increase_fades_to_the_compensated_volume(self):
-        from echo_emulator.dac_hardware import DAC_GAIN_HIGH_VALUE, DAC_GAIN_REGISTER, DAC_VOLUME_A_REGISTER
+        from player_emulator.dac_hardware import DAC_GAIN_HIGH_VALUE, DAC_GAIN_REGISTER, DAC_VOLUME_A_REGISTER
 
         rig, module, toasts = self.bluetooth_rig(on_bluetooth=True)
         dac_bus = rig.audio.dac_bus
@@ -411,7 +411,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_bluetooth_on_rests_the_idle_loop_and_more_once_the_module_dozes(self):
         import json
-        from echo_emulator.power import PowerMeter
+        from player_emulator.power import PowerMeter
         rig, module, toasts = self.bluetooth_rig(in_range=False)
         meter = PowerMeter(rig.machine)
         rig.open_songs()
@@ -431,8 +431,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_unplugging_wired_headphones_does_not_silence_bluetooth_and_unroute_keeps_wired_muted(self):
-        from echo_emulator.devices import GPIO_DATA
-        from echo_image_harness import DAC_MUTED
+        from player_emulator.devices import GPIO_DATA
+        from player_image_harness import DAC_MUTED
         rig, module, toasts = self.bluetooth_rig(on_bluetooth=True, in_range=False)
         self.wait_for_initial_music_scan(rig)
         machine = rig.machine
@@ -462,7 +462,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_preferred_bluetooth_uses_wired_fallback_after_link_loss(self):
-        from echo_emulator.devices import GPIO_DATA
+        from player_emulator.devices import GPIO_DATA
 
         rig, module, _ = self.bluetooth_rig(prefer_bluetooth=True)
         machine = rig.machine
@@ -504,4 +504,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

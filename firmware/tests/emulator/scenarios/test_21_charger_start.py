@@ -3,15 +3,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, USB_POWER_DOWN, main, pin_high_index
-from echo_emulator.devices import GPIO_DATA, GPIO_DIRECTION
+from player_image_harness import PlayerImageHarness, USB_POWER_DOWN, main, pin_high_index
+from player_emulator.devices import GPIO_DATA, GPIO_DIRECTION
 
 
 GPIO2_BASE = 0x50030000
 POWER_HOLD = 1 << 6
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def latch_power(self, machine):
         for offset in (GPIO_DATA, GPIO_DIRECTION):
             machine.uc.mem_write(GPIO2_BASE + offset, POWER_HOLD.to_bytes(4, "little"))
@@ -161,4 +161,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     BOTH_SLOTS_REQUEST,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     CHUNK_SECTORS,
     IDENTITY,
@@ -16,12 +16,12 @@ from echo_image_harness import (
     struct,
     summary,
 )
-from echo_emulator.emmc import SLOT_2_AT_HALF_MIB
+from player_emulator.emmc import SLOT_2_AT_HALF_MIB
 
 LATE_WAIT_MS = 5
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_with_the_developer_request_a_newer_image_fills_slot_2_first_then_slot_1(self):
         newer = self.newer_image()
         session = self.session(files=[(IDENTITY.update_file, newer, None),
@@ -250,4 +250,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

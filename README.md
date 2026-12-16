@@ -42,7 +42,7 @@ Open the [Companion download page](https://gnarlyr.com/companion.html#get) for m
 ### Gnarlyr firmware
 
 - **1.0.x Stable:** Full-size [Snowsky ECHO](firmware/docs/hardware.md). Download `ECHOECHO.img` from the [latest stable release](https://github.com/0xdoublesharp/gnarlyr/releases/latest) and follow the [ECHO install steps](firmware/docs/device-install.md#first-install-copy-one-file).
-- **1.1.0-alpha Preview:** Targets all four boards — [Snowsky ECHO](firmware/docs/hardware.md), [Snowsky ECHO MINI (512 MB)](firmware/docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](firmware/docs/echo-mini-unicorn.md), and [Fosi Audio DAP Neo](firmware/docs/fosi-dap-neo.md). Check the model's install guide and [recovery route](firmware/docs/device-recovery.md#choose-your-player) before flashing a preview build.
+- **1.1.0-alpha Preview:** Targets all four boards — [Snowsky ECHO](firmware/docs/hardware.md), [Snowsky ECHO MINI (512 MB)](firmware/docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](firmware/docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](firmware/docs/fosi-dap-neo.md). Check the model's install guide and [recovery route](firmware/docs/device-recovery.md#choose-your-player) before flashing a preview build.
 
 Seven languages are built into the firmware, with matching [downloadable language packs](docs/language-packs.md) and themes in the [Theme Gallery](https://gnarlyr.com/themes.html).
 
@@ -50,7 +50,10 @@ Seven languages are built into the firmware, with matching [downloadable languag
 
 | Path | Purpose |
 | --- | --- |
-| [`firmware/`](firmware/README.md) | Portable C11 firmware, board drivers, SDL simulator, ARM emulator, tests, and architecture |
+| [`firmware/src/`](firmware/src/) | Shared C11 app, audio, library and interface |
+| [`firmware/boards/`](firmware/boards/) | Per-player capabilities for [ECHO](firmware/boards/echo/), [MINI 512 MB](firmware/boards/mini-512/), [MINI 8 GB](firmware/boards/mini-8gb/) and [DAP Neo](firmware/boards/fosi-neo/) |
+| [`firmware/platform/`](firmware/platform/) | [Device drivers](firmware/platform/device/) and [SDL simulator](firmware/platform/sim/) |
+| [`firmware/tools/player_emulator/`](firmware/tools/player_emulator/) | Unicorn ARM emulator, [board profiles](firmware/tools/player_emulator/profiles.py) and [image tests](firmware/tests/emulator/) |
 | [`site/`](site/README.md) | `gnarlyr.com` static HTML, CSS, JavaScript, guides, and product assets |
 | [`tools/`](tools/) | Build wrapper, USB CLI and MCP tools, language tools, release automation, and stock-image analysis |
 | [`tests/`](tests/) | Host-tool, parser/exporter, and website checks |
@@ -58,6 +61,8 @@ Seven languages are built into the firmware, with matching [downloadable languag
 | [`ghidra/`](ghidra/) | Stock-firmware analysis scripts |
 
 Gnarlyr Companion lives in its own private [source repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
+
+To try the firmware without a player, [choose your model and run the simulator or emulator](firmware/README.md#player-presets).
 
 ## Building the firmware
 

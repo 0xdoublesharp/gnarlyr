@@ -1,6 +1,6 @@
 # Hardware reference
 
-This page owns the canonical Gnarlyr board matrix and the full-size **Snowsky ECHO** hardware profile. For the other supported boards, see [Snowsky ECHO MINI (512 MB)](echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](echo-mini-unicorn.md), and [Fosi Audio DAP Neo](fosi-dap-neo.md).
+This page owns the canonical Gnarlyr board matrix and the full-size **Snowsky ECHO** hardware profile. For the other supported boards, see [Snowsky ECHO MINI (512 MB)](echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](echo-mini-8gb.md), and [Fosi Audio DAP Neo](fosi-dap-neo.md).
 
 ## Supported boards
 

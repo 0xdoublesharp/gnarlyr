@@ -39,7 +39,7 @@
 <main id="main">
 <div class="page-intro wrap"><p class="eyebrow">Source builds · command-line tools</p><h1 class="page-title">Build Gnarlyr from source</h1><p>Most owners should use the <a href="install.html">Install guide</a> or <a href="companion.html">Companion</a>. This page covers source builds and command-line tools.</p></div>
 <div class="doc-layout wrap"><nav class="contents" aria-label="On this page"><p class="eyebrow">On this page</p><ol><li><a href="#build">Build for any player</a></li>
-<li><a href="#echo-mini-emulator">Preview &amp; test in the emulator</a></li>
+<li><a href="#player-emulation">Simulator and emulator</a></li>
 <li><a href="#checks">Regenerate assets &amp; check sizes</a></li>
 <li><a href="#developer">Developer USB tools</a></li>
 <li><a href="#codecs">How files are checked</a></li>
@@ -62,7 +62,7 @@
 <p class="intro">Use the source archive from a <a href="https://github.com/0xdoublesharp/gnarlyr/releases">Gnarlyr release</a> that lists your exact model. The 1.0 series supports the full-size ECHO. MINI and Neo presets require the 1.1 source. Build on macOS from the top of the source folder. You need Python 3.14, CMake, and the Arm GNU toolchain’s <code>bin</code> folder on your <code>PATH</code> (<a href="https://github.com/0xdoublesharp/gnarlyr#building-the-firmware">toolchain download</a>). ECHO MINI 8 GB and DAP Neo presets need a checkout that includes those board profiles.</p>
 <table class="data-table">
 <caption>Board presets · update images land in <code>firmware/build/&lt;preset&gt;/</code>; first-install files depend on the model</caption>
-<thead><tr><th scope="col">Player</th><th scope="col">Build preset</th><th scope="col">Update image</th><th scope="col">First-install file</th><th scope="col">Emulator preset</th></tr></thead>
+<thead><tr><th scope="col">Player</th><th scope="col">Build preset</th><th scope="col">Update image</th><th scope="col">First-install file</th><th scope="col">Host preset</th></tr></thead>
 <tbody>
 <tr><th scope="row">Snowsky ECHO</th><td><code>release</code></td><td><code>GNARLYR.IMG</code></td><td><code>ECHOECHO.img</code></td><td><code>dev</code></td></tr>
 <tr id="echo-mini-512"><th scope="row">ECHO MINI 512 MB</th><td><code>mini-512-device</code></td><td><code>GNRM512.IMG</code></td><td><code>MINIV898.IMG</code></td><td><code>mini-512-dev</code></td></tr>
@@ -82,10 +82,11 @@
 <li><code>shasum -a 256</code> fingerprints the image. Check it again after copying to the player to confirm a byte-for-byte match.</li>
 </ul>
 <p>Install guides: <a href="install.html#echo">ECHO</a> · <a href="install.html#echo-mini-512">ECHO MINI 512 MB</a> · <a href="install.html#echo-mini-8gb">ECHO MINI 8 GB</a> · <a href="install.html#fosi-neo">DAP Neo</a></p>
-<h3 id="echo-mini-emulator">Preview and test in the emulator</h3>
+<h3 id="player-emulation"><span id="echo-mini-emulator"></span>Simulator and emulator</h3>
+<p>Use your player’s host preset from the table. The two MINI models share a simulator. The ARM emulator boots the 512 MB and 8 GB firmware images separately.</p>
 <ul class="arg-list">
-<li><code>python3 tools/firmware.py sim --preset mini-512-dev --card &quot;/path/to/music&quot;</code> previews menus and playback at the player’s resolution. Use the emulator preset from the table.</li>
-<li><code>python3 tools/firmware.py test --preset mini-512-dev --regex &apos;mini_(512|8gb)_unicorn_boot&apos;</code> boots both ECHO MINI images, renders Home, and opens a menu with a simulated Play press.</li>
+<li><code>python3 tools/firmware.py sim --preset fosi-neo-dev --card &quot;/path/to/music&quot;</code> opens the simulator. Turn your mouse wheel to navigate the Neo.</li>
+<li><code>python3 tools/firmware.py test --preset mini-512-dev --group emulator</code> checks the display and boots both MINI images.</li>
 </ul>
 </section>
 <section class="doc-section" id="checks" aria-labelledby="checks-title"><h2 id="checks-title">Regenerate assets and check memory budgets</h2><p class="intro">Fonts, translations, and audio tables come from source data, and every image must fit tight chip memory.</p><ul class="arg-list"><li><code>python3 tools/firmware.py regen --jobs 2</code> rebuilds language headers, the browser language catalog, fonts, glyph packs, Unicode search tables, and audio tables. Add <code>--check</code> to verify without writing.</li><li><code>python3 tools/firmware.py sizes --jobs 2</code> builds the release and developer images, prints each part’s memory use, and fails over any limit. Add <code>--existing</code> to reread the last table, or <code>--preset mini-512-release</code> for a board.</li></ul><p>Builds use <code>sccache</code> when installed (<code>ECHO_COMPILER_CACHE=0</code> turns it off). Contributor setup: <a href="https://github.com/0xdoublesharp/gnarlyr/blob/main/docs/development.md">docs/development.md</a>.</p></section>

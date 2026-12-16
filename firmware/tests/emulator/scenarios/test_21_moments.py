@@ -4,17 +4,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness, HOME_LISTENING_WITH_TRACK_ROW, STATS_MOMENTS_ROW, IDENTITY, main,
+from player_image_harness import (
+    PlayerImageHarness, HOME_LISTENING_WITH_TRACK_ROW, STATS_MOMENTS_ROW, IDENTITY, main,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_two_sided_tape_stops_flips_and_resumes_side_b_after_restart(self):
-        from echo_emulator.audio import AudioPath
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.audio import AudioPath
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2
         volume = Fat32Volume()
         volume.add_file("A.wav", self.tagged_wav("A", "Tape", 44100, 40, 12000))
@@ -107,10 +107,10 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(again)
 
     def test_a_saved_moment_replays_from_its_position_after_restart(self):
-        from echo_emulator.audio import AudioPath
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.audio import AudioPath
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1
         volume = Fat32Volume()
         volume.add_file("Moment.wav", self.tagged_wav("Moment", "Saved", 44100, 600, 12000))
@@ -155,4 +155,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

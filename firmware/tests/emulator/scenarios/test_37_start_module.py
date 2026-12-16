@@ -5,9 +5,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import DAC_MENU_HEADPHONES_ROW, EchoImageHarness, main
+from player_image_harness import DAC_MENU_HEADPHONES_ROW, PlayerImageHarness, main
 from test_16_extension import headphone_bank
 from test_33_combined_library import host_rewrites_internal_entry
 
@@ -29,7 +29,7 @@ def saved_settings():
     return image_tests.settings_file(0, 4096, b13=SAVED_VOLUME)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def settings_volume(self):
         volume = self.profile_volume()
         volume.add_file("settings.bin", saved_settings(), None,
@@ -37,7 +37,7 @@ class EchoImageTest(EchoImageHarness):
         return volume
 
     def profile_volume(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_file(NOTE_NAME, b"note\n")
         volume.add_directory(image_tests.IDENTITY.data_directory)
@@ -45,7 +45,7 @@ class EchoImageTest(EchoImageHarness):
         return volume
 
     def watch(self, session):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
         machine = session.machine
         applied = []
@@ -207,7 +207,7 @@ class EchoImageTest(EchoImageHarness):
         machine = session.machine
 
         def fail_restore_after_library_open():
-            from echo_emulator.modules import SLOT_FIRST
+            from player_emulator.modules import SLOT_FIRST
             self.assertEqual(machine.read_memory(machine.symbols["loaded_module"], 1),
                              bytes([START_MODULE]))
             for slot in ("slot_1", "slot_2"):
@@ -258,4 +258,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

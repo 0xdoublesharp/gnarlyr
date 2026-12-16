@@ -214,7 +214,7 @@ FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. 
 ### Notes
 
 - Physical recovery on 8 GB units has not been verified by Gnarlyr.
-- ECHO MINI (8 GB) units exist in both 68 MiB and 60 MiB firmware-area layouts with half-area Slot 2 placement; never apply full-size ECHO sector offsets (`81920`). See [echo-mini-unicorn.md](echo-mini-unicorn.md).
+- ECHO MINI (8 GB) units exist in both 68 MiB and 60 MiB firmware-area layouts with half-area Slot 2 placement; never apply full-size ECHO sector offsets (`81920`). See [echo-mini-8gb.md](echo-mini-8gb.md).
 
 ## Fosi Audio DAP Neo
 

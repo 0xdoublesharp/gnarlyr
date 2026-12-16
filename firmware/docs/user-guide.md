@@ -11,7 +11,7 @@ Gnarlyr comes with no warranty (see [LICENSE](../LICENSE)). Check [known issues]
 | Player | Display | Illustrated guide | Setup |
 | --- | --- | --- | --- |
 | Snowsky ECHO | 480 × 222 | [Screens and buttons](https://gnarlyr.com/echo/docs.html) | [First install](device-install.md#first-install-copy-one-file) |
-| Snowsky ECHO MINI | 320 × 170 | [Screens and buttons](https://gnarlyr.com/echo-mini/docs.html) | [512 MB](echo-mini-512.md) or [8 GB](echo-mini-unicorn.md) |
+| Snowsky ECHO MINI | 320 × 170 | [Screens and buttons](https://gnarlyr.com/echo-mini/docs.html) | [512 MB](echo-mini-512.md) or [8 GB](echo-mini-8gb.md) |
 | Fosi Audio DAP Neo | 320 × 240 | [Screens and wheel](https://gnarlyr.com/fosi-dap-neo/docs.html) | [DAP Neo setup](fosi-dap-neo.md) |
 
 See [builds and downloads](../../docs/downloads.md) for release availability.

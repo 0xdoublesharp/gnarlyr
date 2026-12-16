@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from echo_emulator import core1
+from player_emulator import core1
 
 ARGUMENTS = {}
 MAX_INSTRUCTIONS = 80_000_000

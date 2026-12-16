@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness, IDENTITY, KEY_NEXT, MUSIC_ALL_SONGS_ROW, MUSIC_COVER_FLOW_ROW,
+from player_image_harness import (
+    PlayerImageHarness, IDENTITY, KEY_NEXT, MUSIC_ALL_SONGS_ROW, MUSIC_COVER_FLOW_ROW,
     main, settings_file,
 )
 
@@ -46,7 +46,7 @@ def cover_records(tracks):
 
 def library_volume(count, version, covers=False):
     import library_index
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     tracks = []
     for index in range(count):
         letter = chr(ord('A') + min(25, index * 26 // count))
@@ -190,9 +190,9 @@ def summary(frames, offsets=None):
     return result
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def motion_rig(self, covers=False, transition=None):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         holder = {}
 
         def prepare(machine):
@@ -388,4 +388,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

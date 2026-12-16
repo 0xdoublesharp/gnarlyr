@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, struct, IDENTITY, fnv1a
+from player_image_harness import PlayerImageHarness, main, struct, IDENTITY, fnv1a
 from test_21_theme_packs import selection
 from PIL import Image, ImageDraw
 import theme_pack
@@ -62,7 +62,7 @@ def trial_cassette_pack():
         return theme_pack.build(folder)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def cassette_settings(self):
         settings = bytearray(self.saved_settings(4, 15, shuffle=0))
         settings[7] = 6
@@ -72,9 +72,9 @@ class EchoImageTest(EchoImageHarness):
         return bytes(settings)
 
     def cassette_rig(self, converted, pack=None):
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
+        from player_emulator.fat_volume import Fat32Volume
         if converted:
             rate = 16000
             pattern = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828)
@@ -95,7 +95,7 @@ class EchoImageTest(EchoImageHarness):
                    volume=volume, module_elfs=self.module_elfs)
 
     def measure_cassette(self, converted):
-        from echo_emulator.panel import FIRST_VISIBLE_ROW
+        from player_emulator.panel import FIRST_VISIBLE_ROW
 
         rig = self.cassette_rig(converted)
         machine = rig.machine
@@ -129,7 +129,7 @@ class EchoImageTest(EchoImageHarness):
                animated - still, frames, rig.audio.rate))
 
     def test_fullscreen_cassette_artwork_animates_during_flac_playback(self):
-        from echo_emulator.panel import FIRST_VISIBLE_ROW, WIDTH
+        from player_emulator.panel import FIRST_VISIBLE_ROW, WIDTH
 
         pack = trial_cassette_pack()
         rig = self.cassette_rig(False, pack)
@@ -161,4 +161,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

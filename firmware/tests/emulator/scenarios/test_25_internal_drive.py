@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     IDENTITY,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     struct,
 )
@@ -15,9 +15,9 @@ OCR_WAIT_MS = 1000
 BACKUP_BOOT_SECTOR = 6
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_storage_reset_rejects_handles_from_the_previous_mount(self):
-        from echo_emulator.machine import PAGE, TRAMPOLINE
+        from player_emulator.machine import PAGE, TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
 
@@ -74,7 +74,7 @@ class EchoImageTest(EchoImageHarness):
                 if any(lba <= sector < lba + count for sector in sectors)]
 
     def test_a_stock_echo_label_is_renamed_once_at_start_and_stays_renamed(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = self.debug_volume(Fat32Volume(label=IDENTITY.stock_volume_label))
         session = self.session(volume=volume)
         session.run_to_first_frame()
@@ -150,4 +150,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -4,12 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness, IDENTITY, KEY_PLAY, KEY_TAP_MS, SETTINGS_PATH, main, make_image,
+from player_image_harness import (
+    PlayerImageHarness, IDENTITY, KEY_PLAY, KEY_TAP_MS, SETTINGS_PATH, main, make_image,
 )
-from echo_emulator.core1_bridge import CORE1_QOA, Core1Bridge
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig
+from player_emulator.core1_bridge import CORE1_QOA, Core1Bridge
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
 from library_index import ALBUM_RECORD, HEADER_PREFIX, SECTION_ENTRY, TRACK_RECORD
 from qoa_fixture import FRAME_SAMPLES, SLICE_SAMPLES, qoa_file, qoa_pcm_frame
 
@@ -31,7 +31,7 @@ def output_frame(sample, channels):
     return (left << 16 & 0xffffffff, right << 16 & 0xffffffff)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def qoa_rig(self, channels, frames):
         volume = Fat32Volume()
         volume.add_directory(ALBUM)
@@ -160,4 +160,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

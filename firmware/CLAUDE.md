@@ -7,7 +7,7 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 - **No raw user-facing text literals**: add keys to `assets/lang/en.txt` and regenerate `src/core/include/core/strings.h` + `src/core/strings_english.h` via `tools/lang_pack.py` (`no_text_literals`, `test_pseudo_language`, `test_english_layout`). Use `identity.json` / `FIRMWARE_*` macros (`no_identity_literals`).
 - **Naming & shape**: `PascalCase` types, `module_snake_case` functions, `UPPER_SNAKE_CASE` constants, short single-purpose functions (<= 20 lines, <= 4 params), behavior-named unit tests registered in `tests/registration/*.cmake`.
 - **Overlay & module eviction**: `cmake/screen_modules.cmake` maps screens to demand-loaded modules (`playing`, `stage`, `views`, `settings`, `equalizer`, `trial`, `extension`). Never hold resident pointers into a cold module's BSS, never call code inside a module that triggers loading another module into the same slot (self-eviction), and cancel cold jobs before eviction.
-- **`CORE_SEAM` & LTO**: Core 0 uses LTO. Any symbol watched/replaced by `tools/echo_emulator` or `tests/emulator` MUST carry `CORE_SEAM` (`core/seam.h`). Functions called by overlays must be listed in `ECHO_OVERLAY_IMPORTS` (`platform/device/CMakeLists.txt`). Verified by `tools/check_lto_logic.py`.
+- **`CORE_SEAM` & LTO**: Core 0 uses LTO. Any symbol watched/replaced by `tools/player_emulator` or `tests/emulator` MUST carry `CORE_SEAM` (`core/seam.h`). Functions called by overlays must be listed in `ECHO_OVERLAY_IMPORTS` (`platform/device/CMakeLists.txt`). Verified by `tools/check_lto_logic.py`.
 - **Code/RAM budgets**: Run `python3 tools/firmware.py sizes` after any device change (`tools/size_report.py` enforces every floor across all 6 ARM presets: `device`, `release`, `mini-512-release`, `mini-8gb-device`, `fosi-neo-device`, `fosi-neo-release`).
 - New features must preserve the resident code reserve. Bug fixes and patch releases may use it. Follow the [patch budget guidance](../docs/development.md#reserved-space-for-bug-fixes) before changing a floor.
 - **Non-obvious hardware/boot/overlay ADRs**: [docs/architecture.md](docs/architecture.md).
@@ -19,6 +19,7 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 - `python3 tools/firmware.py sizes`
 - `python3 tools/firmware.py regen --check`
 - `python3 tools/firmware.py sim --card /path/to/music`
+- [Player presets](README.md#player-presets) for `sim` and `test --group emulator` cover both MINI boards via `mini-512-dev` and Neo via `fosi-neo-dev`.
 - Opt-in: `fuzz --long`, `analyze --part tidy|analyzer|stack`, `formal`.
 
 ## Generated Files (Never Hand-Edit)
@@ -31,4 +32,4 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 ## Screen Craft & Porting
 - Design every screen for all 3 text sizes and both orientations (no clipping/overlap); reuse theme roles, shared spacing, and shared icons.
 - One mechanism per problem when porting from Podium/EchoPod; credit original authors in commits.
-- Player-specific hardware/recovery refs: [hardware.md](docs/hardware.md), [echo-mini-512.md](docs/echo-mini-512.md), [echo-mini-unicorn.md](docs/echo-mini-unicorn.md), [fosi-dap-neo.md](docs/fosi-dap-neo.md), [device-install.md](docs/device-install.md), [device-recovery.md](docs/device-recovery.md), [known-issues.md](docs/known-issues.md).
+- Player-specific hardware/recovery refs: [hardware.md](docs/hardware.md), [echo-mini-512.md](docs/echo-mini-512.md), [echo-mini-8gb.md](docs/echo-mini-8gb.md), [fosi-dap-neo.md](docs/fosi-dap-neo.md), [device-install.md](docs/device-install.md), [device-recovery.md](docs/device-recovery.md), [known-issues.md](docs/known-issues.md).

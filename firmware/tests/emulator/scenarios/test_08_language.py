@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     MISSING_TEXT,
@@ -32,9 +32,9 @@ def other_version_pack():
     return lang_pack.sealed(pack, lang_pack.index_size(len(segments)))
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def internal_volume(self, pack):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         folder = IDENTITY.data_directory
         volume.add_directory(folder)
@@ -104,7 +104,7 @@ class EchoImageTest(EchoImageHarness):
                          lang_pack.fnv(data[44:], lang_pack.fnv(data[:40])))
 
     def test_a_descriptor_from_another_build_is_replaced(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         current, _ = self.started_session()
@@ -118,8 +118,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(fresh)
 
     def test_button_and_disc_capabilities_are_refreshed_from_the_running_image(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.session import repack
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.session import repack
         tag = "ca912345"
 
         def set_tag(data, base):
@@ -259,4 +259,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

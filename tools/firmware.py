@@ -34,14 +34,17 @@ def default_venv(name):
 
 BUILD_NAME = build_name(ROOT)
 VENV_DEFAULT = default_venv(BUILD_NAME)
-GROUPS = {
-    "host": "^(test_|cover_decode_matches_pillow$)",
-    "smoke": "^(test_player|test_settings|test_up_next|test_session_journal|"
-             "device_image_passes_the_updater_check|"
-             "device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume|"
-             "device_image_boot_test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2)$",
+EMULATOR_BOOT_TESTS = {
+    "dev": ("device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume",),
+    "mini-512-dev": ("mini_512_unicorn_boot", "mini_8gb_unicorn_boot"),
+    "fosi-neo-dev": ("fosi_neo_unicorn_boot",),
 }
-HOST_PRESETS = ("dev", "mini-512-dev", "fosi-neo-dev")
+HOST_PRESETS = tuple(EMULATOR_BOOT_TESTS)
+GROUPS = ("host", "smoke", "emulator")
+PLAYER_SCENARIOS = {
+    "mini-512-dev": ("mini_512_charger_start", "mini_8gb_charger_start"),
+    "fosi-neo-dev": ("fosi_neo_charger_start", "fosi_neo_usb_storage", "fosi_neo_usb_storage_space"),
+}
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")
 # Every shipped ARM image: ECHO, ECHO MINI 512 MB and 8 GB, and DAP Neo, release and device where one exists.
@@ -141,9 +144,12 @@ def build_targets(tests, artifacts, host_group=()):
     for test in tests:
         command = test.get("command")
         if not command:
-            if test["name"] not in artifacts.values():
+            target = test["name"]
+            if target in ("sim_headless_smoke", "sim_shows_a_cue_album_with_its_tracks"):
+                target = "player_sim"
+            if target not in artifacts.values():
                 return None
-            targets.add(test["name"])
+            targets.add(target)
         else:
             for argument in command:
                 if Path(argument).is_absolute():
@@ -153,6 +159,30 @@ def build_targets(tests, artifacts, host_group=()):
     if targets and targets == set(host_group):
         return ["echo_host_tests"]
     return sorted(targets)
+
+
+def emulator_tests(preset):
+    return ("sim_headless_smoke", *EMULATOR_BOOT_TESTS[preset], *PLAYER_SCENARIOS.get(preset, ()))
+
+
+def test_pattern(group, preset):
+    if group == "host":
+        return "^(test_|cover_decode_matches_pillow$)"
+    if group == "emulator":
+        names = emulator_tests(preset)
+    else:
+        names = ["test_player", "test_settings", "test_up_next", "test_session_journal",
+                 "device_image_passes_the_updater_check", *EMULATOR_BOOT_TESTS[preset]]
+        if preset == "dev":
+            names.append("device_image_boot_test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2")
+    return "^(" + "|".join(names) + ")$"
+
+
+def check_emulator_tests(tests, preset):
+    required = set(emulator_tests(preset))
+    missing = required.difference(test["name"] for test in tests)
+    if missing:
+        raise ValueError(f"{preset} is missing emulator checks: " + ", ".join(sorted(missing)))
 
 
 def selected_tests(regex, env, preset="dev"):
@@ -370,7 +400,8 @@ def arguments():
     parser.add_argument("--test-jobs", type=int, choices=range(1, 17), help="Override test parallelism")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--regex", help="CTest test-name expression; build only selected executables")
-    selection.add_argument("--group", choices=GROUPS, help="host: native unit tests; smoke: native and ARM integration")
+    selection.add_argument("--group", choices=GROUPS,
+                           help="host runs native tests, smoke checks integration, emulator checks SDL and ARM images")
     parser.add_argument("--list", action="store_true", help="List selected tests and build targets without compiling")
     parser.add_argument("--target", action="append", help="Build or fuzz one target; repeat for several targets")
     parser.add_argument("--runs", type=int, help="Fuzzer executions per target")
@@ -466,9 +497,11 @@ def main(argv=None):
         return
     configure(preset, env, python)
     if args.action == "test":
-        regex = GROUPS.get(args.group, args.regex)
+        regex = test_pattern(args.group, preset) if args.group else args.regex
         try:
             tests = selected_tests(regex, env, preset)
+            if args.group == "emulator":
+                check_emulator_tests(tests, preset)
             group = SOURCE / "build" / preset / "tests/echo_host_tests.txt"
             members = group.read_text().splitlines() if args.group == "host" else ()
             targets = build_targets(tests, target_artifacts(preset), members) if regex else None
@@ -486,11 +519,11 @@ def main(argv=None):
             command += ["-R", regex]
         run(command, env)
     elif args.action == "sim":
-        compile_targets(preset, env, ["echo_sim"])
+        compile_targets(preset, env, ["player_sim"])
         system = SCRATCH / "data" / BUILD_NAME / ("sim-system" if preset == "dev" else f"{preset}-system")
         system.mkdir(parents=True, exist_ok=True)
         internal = ["--internal", args.internal.resolve()] if args.internal else []
-        run([SOURCE / "build" / preset / "platform/sim/echo_sim", "--card", args.card.resolve(), "--system-dir", system,
+        run([SOURCE / "build" / preset / "platform/sim/player_sim", "--card", args.card.resolve(), "--system-dir", system,
              *internal], env)
     else:
         compile_targets(preset, env, args.target)

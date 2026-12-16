@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, CABLE_STEADY_MS
+from player_image_harness import PlayerImageHarness, main, CABLE_STEADY_MS
 
 DCFG = 0x800
 SPEED_MASK = 3
@@ -15,7 +15,7 @@ SERVING_LIMIT_MS = 6000
 SETTLE_MS = 1500
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def serving(self, machine, sessions):
         return machine.run(
             until=lambda: machine.reached.get("usb_activity_start", 0) >= sessions,
@@ -60,4 +60,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

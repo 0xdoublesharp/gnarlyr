@@ -4,20 +4,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     GPIO_DATA,
     IDENTITY,
     KEY_PLAY,
     main,
     pin_high_index,
 )
-from echo_emulator.bluetooth import Headphones
-from echo_emulator.emmc import SdCard, SparseDisk
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import ALBUM_COUNT, Rig
-from echo_emulator.real_volume import real_volume
-from echo_emulator.usb_storage_host import ScsiHost, StorageHost, command_block
+from player_emulator.bluetooth import Headphones
+from player_emulator.emmc import SdCard, SparseDisk
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import ALBUM_COUNT, Rig
+from player_emulator.real_volume import real_volume
+from player_emulator.usb_storage_host import ScsiHost, StorageHost, command_block
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_R0
 from usb_audio_host import UsbAudioHost
 
@@ -46,7 +46,7 @@ def bluetooth_store(on_bluetooth):
     return record.ljust(STORE_BYTES, b"\0")
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def sleep_screen(self, session):
         machine = session.machine
         now = machine.milliseconds()
@@ -365,4 +365,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

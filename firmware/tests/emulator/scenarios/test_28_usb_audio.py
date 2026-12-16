@@ -4,14 +4,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    CABLE_STEADY_MS, DAC_MENU_GAIN_ROW, DAC_MENU_VOLUME_ROW, EchoImageHarness, IDENTITY, KEY_NEXT,
+from player_image_harness import (
+    CABLE_STEADY_MS, DAC_MENU_GAIN_ROW, DAC_MENU_VOLUME_ROW, PlayerImageHarness, IDENTITY, KEY_NEXT,
     KEY_PLAY, fnv1a, lang_pack, main, make_image, seal_settings, settings_file,
 )
 from usb_audio_host import UsbAudioHost
-from echo_emulator.devices import GINT_USB_RESET
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.dac_hardware import (
+from player_emulator.devices import GINT_USB_RESET
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.dac_hardware import (
     DAC_GAIN_HIGH_VALUE,
     DAC_GAIN_LOW_VALUE,
     DAC_GAIN_REGISTER,
@@ -57,7 +57,7 @@ def dac_fields(data, rate):
     return None
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0):
         session, machine, asked = self.asked_session(volume=volume, checkpoint=self.install_audio_path)
         machine.host_stays = True
@@ -747,7 +747,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_usb_audio_recovers_from_bus_reset_and_repeated_pause_resume(self):
-        from echo_emulator.dac_hardware import RealI2sRegs
+        from player_emulator.dac_hardware import RealI2sRegs
         session, audio, host = self.dac_session(48000, 3, True)
         machine = session.machine
         events = []
@@ -964,8 +964,8 @@ class EchoImageTest(EchoImageHarness):
         import tempfile
         from PIL import Image
         import theme_pack
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_image_harness import IDENTITY, fnv1a
+        from player_emulator.fat_volume import Fat32Volume
+        from player_image_harness import IDENTITY, fnv1a
 
         root = Path(__file__).resolve().parents[4]
         manifest = json.loads((root / "examples/themes/pocket-scope/theme.json").read_text())
@@ -1103,4 +1103,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

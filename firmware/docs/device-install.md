@@ -146,7 +146,7 @@ Copy `HIFIEC89.IMG` as the only update image at the top level of `ECHO MINI`. Ej
 
 ### Updates
 
-`BOARD_UPDATER_PROFILE = 3` accepts only `GNRM8GB.IMG` (brand `GNRM8GB`, internal drive label `GNR MINI8G`). Build and verify with `mini-8gb-device` and the Unicorn boot checks in [echo-mini-unicorn.md](echo-mini-unicorn.md#build--test).
+`BOARD_UPDATER_PROFILE = 3` accepts only `GNRM8GB.IMG` (brand `GNRM8GB`, internal drive label `GNR MINI8G`). Build and verify with `mini-8gb-device` and the Unicorn boot checks in [echo-mini-8gb.md](echo-mini-8gb.md#build--test).
 
 ### Return to stock
 

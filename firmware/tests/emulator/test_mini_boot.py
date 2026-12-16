@@ -24,7 +24,7 @@ MENU_DRAW_LIMIT_MS = 1000
 
 class MiniBoot(unittest.TestCase):
     def test_both_panel_variants_boot_with_internal_storage(self):
-        from echo_emulator.panel import MINI_PANEL_ID_A, MINI_PANEL_ID_B
+        from player_emulator.panel import MINI_PANEL_ID_A, MINI_PANEL_ID_B
 
         identity = IDENTITY.mini if self.board.sd_nand else IDENTITY.mini_8gb
         for panel_id, system_mib, signature, old_label, expected_label in (
@@ -37,10 +37,10 @@ class MiniBoot(unittest.TestCase):
                 self.check_boot(panel_id, system_mib, signature, old_label, expected_label)
 
     def check_boot(self, panel_id, system_mib, signature, old_label, expected_label):
-        from echo_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
-        from echo_emulator.machine import PLAY_KEY_ADC
-        from echo_emulator.panel import MINI_HEIGHT, MINI_WIDTH
-        from echo_emulator.session import Session
+        from player_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
+        from player_emulator.machine import PLAY_KEY_ADC
+        from player_emulator.panel import MINI_HEIGHT, MINI_WIDTH
+        from player_emulator.session import Session
 
         elf = self.build / "platform/device/echo_device.elf"
         volume = Fat32Volume(megabytes=self.board.volume_mib(system_mib), label=old_label)
@@ -88,7 +88,7 @@ class MiniBoot(unittest.TestCase):
               flush=True)
 
     def check_storage(self, session):
-        from echo_emulator.emmc import IDB_FIRST, SECTOR, SECTORS_PER_MIB
+        from player_emulator.emmc import IDB_FIRST, SECTOR, SECTORS_PER_MIB
 
         self.assertEqual(session.disk.sector_count, self.board.capacity_mib * SECTORS_PER_MIB)
         first = session.layout["volume_start"]
@@ -110,9 +110,9 @@ class MiniBoot(unittest.TestCase):
         self.assertTrue({(17, address), (18, address)} & commands)
 
     def test_buttons_keep_the_backlight_clock_steady_at_brightness_two(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.session import Session
-        from echo_image_harness import KEY_NEXT, STARTUP_WORK_MS, settings_file
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.session import Session
+        from player_image_harness import KEY_NEXT, STARTUP_WORK_MS, settings_file
 
         volume = Fat32Volume(megabytes=self.board.volume_mib(self.board.system_mib))
         volume.add_directory(IDENTITY.data_directory)
@@ -136,9 +136,9 @@ class MiniBoot(unittest.TestCase):
         self.assertFalse(machine.panics)
 
     def test_wav_playback_from_internal_storage(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
-        from echo_emulator.session import Session
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.session import Session
 
         rate = 48000
         tone = struct.pack("<hh", 4000, -4000) * 24 + struct.pack("<hh", -4000, 4000) * 24
@@ -173,7 +173,7 @@ def main():
     if importlib.util.find_spec("unicorn") is None:
         print("SKIP: unicorn is not installed")
         return SKIP_EXIT_CODE
-    from echo_emulator.profiles import BOARDS
+    from player_emulator.profiles import BOARDS
 
     identity = IDENTITY.mini if args.board == "mini-512" else IDENTITY.mini_8gb
     MiniBoot.build = args.build.resolve()

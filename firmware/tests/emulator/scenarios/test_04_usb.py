@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     CABLE_NOTICED_LIMIT_MS,
     CABLE_STEADY_MS,
@@ -41,8 +41,8 @@ from echo_image_harness import (
     lang_pack,
     settings_file,
 )
-from echo_emulator.devices import PWM_DUTY, PWM_PERIOD
-from echo_emulator.usb_storage_host import (
+from player_emulator.devices import PWM_DUTY, PWM_PERIOD
+from player_emulator.usb_storage_host import (
     EP_ENABLE,
     PACKET_OUT_DATA,
     PACKET_OUT_DONE,
@@ -116,7 +116,7 @@ class ControlProbeHost(StorageHost):
         return bool(self.inputs[0].control & self.outputs[0].control & EP_STALL)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_usb_control_recovers_after_unsupported_descriptor_probes(self):
         session, machine, host = self.control_probe_host()
         for descriptor in (0x0F00, 0x0A00, 0x03EE, 0x0304, 0x0400, 0x0500):
@@ -261,8 +261,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_storage_usb_preview_rolls_back_when_only_internal_storage_is_ejected(self):
-        from echo_emulator.emmc import SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
 
         card = SparseDisk(1024 * 1024)
         Fat32Volume(fsinfo=True).write_to(card, 0)
@@ -297,8 +297,8 @@ class EchoImageTest(EchoImageHarness):
             at += length
 
     def preview_session(self, card=None):
-        from echo_emulator.emmc import SdCard
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard
+        from player_emulator.fat_volume import Fat32Volume
 
         saved = settings_file(0, b6=PREVIEW_BASELINE)
         volume = Fat32Volume()
@@ -652,9 +652,9 @@ class EchoImageTest(EchoImageHarness):
     def test_player_eject_times_out_and_retries_until_both_drives_are_ejected(self):
         from unicorn.arm_const import UC_ARM_REG_R0
 
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.usb_storage_host import ScsiHost
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.usb_storage_host import ScsiHost
 
         session = self.session(vbus=True)
         machine = session.machine
@@ -892,8 +892,8 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_card_not_ready_at_connect_appears_on_the_screen_and_to_the_host_once_it_answers(self):
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
         machine = session.machine
         machine.card_present = True
@@ -934,8 +934,8 @@ class EchoImageTest(EchoImageHarness):
 
     def card_session(self, answering):
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
         machine = session.machine
         disk = SparseDisk(1024 * 1024)
@@ -997,8 +997,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
         machine = session.machine
         disk = SparseDisk(1024 * 1024)
@@ -1085,4 +1085,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

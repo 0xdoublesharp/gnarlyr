@@ -4,10 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     fnv1a,
     main,
     make_image,
@@ -29,7 +29,7 @@ def headphone_bank(generation, trim, ceiling):
 
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     damaged_effects_slots = ()
     damaged_extension_slots = ()
 
@@ -99,7 +99,7 @@ class EchoImageTest(EchoImageHarness):
 
     def usb_figure_session(self):
         from unicorn import UC_HOOK_CODE
-        from echo_emulator.modules import module_layout, overlay_path
+        from player_emulator.modules import module_layout, overlay_path
         session = self.session(vbus=True)
         machine = session.machine
         machine.note("usb_session_storage_changed")
@@ -277,4 +277,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

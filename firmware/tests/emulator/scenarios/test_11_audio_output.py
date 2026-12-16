@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     CONFIG,
     IDENTITY,
     main,
@@ -15,10 +15,10 @@ from echo_image_harness import (
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_wired_dac_equalizer_is_reprogrammed_before_pcm_resumes_at_a_new_rate(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
 
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
@@ -202,7 +202,7 @@ class EchoImageTest(EchoImageHarness):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
         from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_LR, UC_ARM_REG_SP
         from unicorn.arm_const import UC_ARM_REG_XPSR, UC_CPU_ARM_CORTEX_M3
-        from echo_emulator.machine import STUB_RETURN, TRAMPOLINE, PAGE, RAM_BASE, RAM_SIZE
+        from player_emulator.machine import STUB_RETURN, TRAMPOLINE, PAGE, RAM_BASE, RAM_SIZE
         rig = self.speech_rig(44100)
         rig.open_songs()
         rig.play_song(1)
@@ -403,4 +403,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

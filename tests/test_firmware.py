@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 import unittest
@@ -78,6 +79,36 @@ class CompilerCacheTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_every_host_preset_is_listed_for_building_and_testing(self):
+        presets = json.loads((firmware.SOURCE / "CMakePresets.json").read_text())
+        hosts = {p["name"] for p in presets["configurePresets"] if p["name"] == "dev" or p.get("inherits") == "dev"}
+        self.assertEqual(hosts, set(firmware.HOST_PRESETS))
+        self.assertEqual(hosts, {p["configurePreset"] for p in presets["testPresets"]})
+        self.assertLessEqual(hosts, {p["configurePreset"] for p in presets["buildPresets"]})
+
+    def test_emulator_group_checks_each_board_on_its_host_preset(self):
+        expected = {
+            "dev": {"device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume"},
+            "mini-512-dev": {"mini_512_unicorn_boot", "mini_8gb_unicorn_boot"},
+            "fosi-neo-dev": {"fosi_neo_unicorn_boot"},
+        }
+        self.assertEqual(set(firmware.HOST_PRESETS), set(expected))
+        names = set.union(*expected.values())
+        for preset, required in expected.items():
+            with self.subTest(preset=preset):
+                regex = firmware.test_pattern("emulator", preset)
+                self.assertEqual({n for n in names if re.fullmatch(regex, n)}, required)
+                self.assertRegex("sim_headless_smoke", regex)
+
+    def test_simulator_alone_cannot_satisfy_an_emulator_run(self):
+        tests = [{"name": "sim_headless_smoke"}, {"name": "mini_512_unicorn_boot"}]
+        with self.assertRaisesRegex(ValueError, "mini_8gb_unicorn_boot"):
+            firmware.check_emulator_tests(tests, "mini-512-dev")
+
+    def test_cold_simulator_smoke_builds_only_the_simulator(self):
+        self.assertEqual(firmware.build_targets([{"name": "sim_headless_smoke"}],
+                                                {Path("/build/player_sim"): "player_sim"}), ["player_sim"])
+
     def test_ctest_fixture_setup_is_kept_in_the_selected_plan(self):
         payload = '{"tests": [{"name": "device_build"}, {"name": "boot", "command": ["/usr/bin/python3", "boot.py"]}]}'
         with mock.patch.object(firmware.subprocess, "check_output", return_value=payload) as command:

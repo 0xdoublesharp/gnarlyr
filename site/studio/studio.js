@@ -3,8 +3,8 @@ import { decodePng } from './png.js';
 import { artworkPixels, download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
 import { StudioAudio } from './audio.js';
 import { fetchCatalog, fetchThemeSource } from './catalog.js';
-import { loadTextSize } from './echo-font.js';
-import { HOME_ROWS, LIST_ROWS, MODES, paintEcho, renderEcho, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './echo-renderer.js';
+import { loadTextSize } from './player-font.js';
+import { HOME_ROWS, LIST_ROWS, MODES, paintPlayer, renderPlayer, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './player-renderer.js';
 import { ART_SLOTS, artworkSize, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
   newThemeId, ROLES, STYLES, validateMetadata } from './gtheme-codec.js';
 import { autoPalette, builtinPalette, fromHex, photoColors } from './palette.js';
@@ -295,8 +295,8 @@ function schedulePaint() {
     requestAnimationFrame(() => {
       pendingPaint = false;
       if (activeView !== 'preview') return;
-      frame = renderEcho(previewTheme(), currentStageOptions());
-      paintEcho(byId('echo'), frame, byId('contrast').checked);
+      frame = renderPlayer(previewTheme(), currentStageOptions());
+      paintPlayer(byId('echo'), frame, byId('contrast').checked);
       if (byId('contrast').checked && !audio.playing) listHotspots();
       else byId('contrast-results').hidden = true;
     });
@@ -635,13 +635,13 @@ async function preflight() {
     const model = previewTheme();
     let hotspots = 0;
     const figures = cases.map(([label, options]) => {
-      const output = renderEcho(model, { ...options, display: previewProfile.screen });
+      const output = renderPlayer(model, { ...options, display: previewProfile.screen });
       hotspots += output.labels.filter(({ low }) => low).length;
       const figure = create('figure');
       const canvas = create('canvas');
       canvas.setAttribute('aria-label', label);
       const wrap = create('div', '', { className: 'contact-frame' });
-      paintEcho(canvas, output);
+      paintPlayer(canvas, output);
       wrap.append(canvas);
       const caption = create('figcaption');
       const inspect = create('button', label, { type: 'button' });
@@ -1031,7 +1031,7 @@ function initEvents() {
     const name = fileStem();
     const surface = create('canvas');
     const options = { ...currentStageOptions(), contrast: false };
-    paintEcho(surface, renderEcho(previewTheme(), options));
+    paintPlayer(surface, renderPlayer(previewTheme(), options));
     download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation, previewProfile?.name), name + '-showcase.png');
     event('studio_export', 'showcase', subject);
   }));

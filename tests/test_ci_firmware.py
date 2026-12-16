@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import ci_firmware
+import firmware
 
 
 class FirmwareShardTests(unittest.TestCase):
@@ -12,6 +13,15 @@ class FirmwareShardTests(unittest.TestCase):
         self.names = [f"test_host_{index:02}" for index in range(20)]
         self.names += [f"device_image_boot_case_{index:02}" for index in range(30)]
         self.names += ["tools_unit_tests", "device_image_build"]
+
+    def test_ci_runs_the_other_players_outside_the_full_size_shards(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        job = re.split(r"^  [\w-]+:", workflow.split("  player-emulators:", 1)[1], maxsplit=1, flags=re.M)[0]
+        matrix = re.search(r"preset:\s*\[([^\]]+)\]", job)
+        self.assertIsNotNone(matrix)
+        self.assertCountEqual([preset.strip() for preset in matrix[1].split(",")],
+                              [p for p in firmware.HOST_PRESETS if p != "dev"])
+        self.assertIn('tools/firmware.py test --preset "${{ matrix.preset }}" --group emulator', job)
 
     def test_every_nonpreflight_test_is_selected_exactly_once(self):
         shards = [ci_firmware.shard_names(self.names, index, 6) for index in range(1, 7)]

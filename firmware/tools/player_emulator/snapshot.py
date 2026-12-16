@@ -130,7 +130,7 @@ class _EngineState:
 
 CONTAINERS = (dict, list, set, deque, bytearray, array)
 SCALARS = (int, bool, float, str, bytes, type(None))
-HELPER_MODULES = {"echo_image_harness", "usb_audio_host"}
+HELPER_MODULES = {"player_image_harness", "usb_audio_host"}
 
 
 def _restore_contents(target, contents):
@@ -211,7 +211,7 @@ class _State:
         elif isinstance(value, ctypes.c_uint64):
             self.objects.append((value, value.value))
         elif module in HELPER_MODULES or (
-                module.startswith("echo_emulator.") and module != __name__):
+                module.startswith(__package__ + ".") and module != __name__):
             self.visit(vars(value))
 
     def restore(self):

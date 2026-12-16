@@ -68,11 +68,12 @@ See [device-install.md](device-install.md#fosi-audio-dap-neo) and [device-recove
 
 ## Build & test
 
-From the repository root with build prerequisites and Scratch mounted:
+From the repository root with Scratch mounted, use the [player presets](../README.md#player-presets) for the simulator and Unicorn checks.
 
 ```sh
 python3 tools/firmware.py build --preset fosi-neo-device
-python3 tools/firmware.py test --preset fosi-neo-dev --regex '^(test_(backlight|board_pins|button_caps|dac_sequence|panel|update_names|updater_echo|plug_modes|wheel_encoder|board_layout|now_playing_screen|usb_screen|cassette_now_playing|parametric_screen)|device_image_passes_the_updater_check|sim_headless_smoke|fosi_neo_unicorn_boot)$'
+python3 tools/firmware.py test --preset fosi-neo-dev --regex '^(test_(backlight|board_pins|button_caps|dac_sequence|panel|update_names|updater_profiles|plug_modes|wheel_encoder|board_layout|now_playing_screen|usb_screen|cassette_now_playing|parametric_screen)|device_image_passes_the_updater_check)$'
+python3 tools/firmware.py test --preset fosi-neo-dev --group emulator
 python3 tools/firmware.py sizes --preset fosi-neo-device
 python3 tools/firmware.py sizes --preset fosi-neo-release
 ```

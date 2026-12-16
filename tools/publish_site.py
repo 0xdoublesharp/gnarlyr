@@ -41,7 +41,7 @@ PUBLIC_FILES = (
     "language-releases.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html", "changelog.html",
     "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
-    "studio/echo-font.js", "studio/echo-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
+    "studio/player-font.js", "studio/player-renderer.js", "studio/gallery-filters.js", "studio/gallery.js", "studio/gtheme-codec.js",
     "studio/palette.js", "studio/png.js", "studio/studio.css", "studio/studio.js", "studio/theme-link.js",
 )
 STUDIO_REDIRECT = "studio/index.html"

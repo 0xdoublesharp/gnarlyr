@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     CABLE_STEADY_MS,
     COLD_REPORT_MS,
@@ -17,11 +17,11 @@ from echo_image_harness import (
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_paused_volume_change_is_saved_before_power_cut(self):
-        from echo_image_harness import settings_file, KEY_PLAY, KEY_NEXT
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
+        from player_image_harness import settings_file, KEY_PLAY, KEY_NEXT
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
         from unicorn.arm_const import UC_ARM_REG_R0
         volume = real_volume(playable=True, album_count=1)
         volume.add_directory(IDENTITY.data_directory)
@@ -160,4 +160,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

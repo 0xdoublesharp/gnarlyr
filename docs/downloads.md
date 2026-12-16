@@ -33,7 +33,7 @@ Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all thr
 |---|---|---|
 | **Snowsky ECHO** | `GNARLYR.IMG` | Verified via `ECHOECHO.img`. |
 | **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | Source build offers `MINIV898.IMG` alias; see [echo-mini-512.md](../firmware/docs/echo-mini-512.md). |
-| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | Alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-unicorn.md](../firmware/docs/echo-mini-unicorn.md)). |
+| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | Alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-8gb.md](../firmware/docs/echo-mini-8gb.md)). |
 | **Fosi Audio DAP Neo** | `GNRNEO.IMG` | Alpha first install from Fosi firmware uses `DP3_V898.IMG` ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
 
 ## Desktop

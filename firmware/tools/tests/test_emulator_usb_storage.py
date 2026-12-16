@@ -5,9 +5,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator import usb_storage_host as usb
-from echo_emulator.devices import DCTL, DCTL_CLEAR_GLOBAL_OUT_NAK, DCTL_SET_GLOBAL_OUT_NAK
-from echo_emulator.devices import GRSTCTL, GRSTCTL_SOFT_RESET, UsbCore
+from player_emulator import usb_storage_host as usb
+from player_emulator.devices import DCTL, DCTL_CLEAR_GLOBAL_OUT_NAK, DCTL_SET_GLOBAL_OUT_NAK
+from player_emulator.devices import GRSTCTL, GRSTCTL_SOFT_RESET, UsbCore
 
 
 class StorageHostTest(unittest.TestCase):

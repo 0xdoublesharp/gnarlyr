@@ -3,10 +3,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     IDENTITY,
     PLAYBACK_MENU_HOLD,
-    EchoImageHarness,
+    PlayerImageHarness,
     buttons_file,
     english,
     main,
@@ -26,7 +26,7 @@ SETTINGS_FILTER_FIELD = 38 + 14
 NON_OVERSAMPLING = 4
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_gain_and_dac_filter_change_during_playback_without_a_rise_or_underrun(self):
         from unicorn.arm_const import UC_ARM_REG_R0
         rig = self.playback_rig()
@@ -87,7 +87,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_mapped_gain_cycle_reloads_now_playing_without_restarting_dma(self):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R0
 
         wav = self.tagged_wav("Gain", "Playback", 48000, 100, 1000)
@@ -131,7 +131,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_a_failed_gain_change_stays_muted_unsaved_and_rechecks_before_unmuting(self):
-        from echo_emulator.dac_hardware import DAC_GAIN_REGISTER
+        from player_emulator.dac_hardware import DAC_GAIN_REGISTER
 
         rig = self.playback_rig()
         machine, session = rig.machine, rig.session
@@ -174,7 +174,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_gain_filter_and_i2c_fault_through_real_cs43198_and_dmac(self):
-        from echo_emulator.dac_hardware import (
+        from player_emulator.dac_hardware import (
             DAC_FILTER_REGISTER,
             DAC_GAIN_HIGH_VALUE,
             DAC_GAIN_LOW_VALUE,
@@ -244,7 +244,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_track_restart_and_stop_keep_mute_and_i2s_clock_ordered(self):
-        from echo_image_harness import DAC_MUTED, GPIO_DATA
+        from player_image_harness import DAC_MUTED, GPIO_DATA
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2
         rig = self.playback_rig(files=(
             ("01 Alpha.wav", self.tagged_wav("Alpha", "Rates", 44100, 20, 4000)),
@@ -305,9 +305,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_automatic_rate_change_keeps_hardware_eq_muted_and_has_zero_underruns(self):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
-        from echo_image_harness import GPIO_DATA, IDENTITY, settings_file
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_image_harness import GPIO_DATA, IDENTITY, settings_file
         volume = Fat32Volume()
         volume.add_file("01 Alpha.wav", self.tagged_wav("Alpha", "Rates", 44100, 10, 4000))
         volume.add_file("02 Beta.wav", self.tagged_wav("Beta", "Rates", 48000, 10, 4000))
@@ -358,7 +358,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_same_rate_skip_and_seek_stop_dma_and_clear_i2s_fifo_before_restart(self):
         import struct
-        from echo_emulator.dac_hardware import RealI2sRegs
+        from player_emulator.dac_hardware import RealI2sRegs
         from unicorn.arm_const import UC_ARM_REG_R1
         rig = self.playback_rig(files=(
             ("01 Alpha.wav", self.tagged_wav("Alpha", "SameRate", 44100, 30, 4000)),
@@ -418,7 +418,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_pause_resume_clears_i2s_fifo_and_pads_odd_dma_source_word(self):
-        from echo_emulator.dac_hardware import RealI2sRegs
+        from player_emulator.dac_hardware import RealI2sRegs
         rig = self.playback_rig(files=(
             ("01 Alpha.wav", self.tagged_wav("Alpha", "PauseAlign", 44100, 30, 4000)),
         ))
@@ -476,4 +476,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

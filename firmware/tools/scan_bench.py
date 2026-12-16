@@ -13,7 +13,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 
-from echo_emulator import bench, music_library
+from player_emulator import bench, music_library
 
 DEFAULT_BUILD = TOOLS.parent / "build" / "device"
 DEFAULT_REPORTS = Path("/Volumes/Scratch/SnowskyEcho/reports/scan-bench")

@@ -9,6 +9,8 @@ from pathlib import Path
 
 import unicorn
 
+from . import native_mode
+
 EXIT_TIME_LIMIT = 1
 EXIT_SCHEDULED = 2
 EXIT_STEP_LIMIT = 3
@@ -179,7 +181,7 @@ def _cache_dir():
     if build_dir.is_dir():
         path = build_dir / "native_cache"
     else:
-        path = Path(tempfile.gettempdir()) / "echo_emu_native_cache"
+        path = Path(tempfile.gettempdir()) / "player_emu_native_cache"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -348,12 +350,12 @@ def _configure_signatures(lib):
 
 def load_native():
     global _CACHED, _LIB
-    if os.environ.get("ECHO_EMU_NATIVE", "1") == "0":
+    if native_mode() == "0":
         return None
     if _CACHED:
         return _LIB
     _CACHED = True
-    src = Path(__file__).resolve().parent / "native" / "echo_emu_native.c"
+    src = Path(__file__).resolve().parent / "native" / "player_emu_native.c"
     if not src.is_file():
         return None
     inc, lib_dir, uc_lib = _unicorn_paths()
@@ -361,7 +363,7 @@ def load_native():
         return None
     digest = hashlib.sha256(src.read_bytes() + str(uc_lib).encode("utf-8")).hexdigest()[:16]
     suffix = ".dylib" if platform.system() == "Darwin" else ".so"
-    target = _cache_dir() / f"libecho_emu_native_{digest}{suffix}"
+    target = _cache_dir() / f"libplayer_emu_native_{digest}{suffix}"
     if not target.is_file():
         tmp = target.with_name(f"{target.stem}.{os.getpid()}{suffix}")
         cmd = [

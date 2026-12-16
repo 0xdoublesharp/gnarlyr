@@ -482,7 +482,7 @@ if(NOT ECHO_RELEASE)
         list(APPEND ECHO_OVERLAY_IMPORTS strip_renderer_render)
     endif()
 endif()
-set(ECHO_DEVICE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/board/echo_device.ld)
+set(ECHO_DEVICE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/board/rknanod.ld)
 set_target_properties(echo_device PROPERTIES
     SUFFIX .elf
     LINK_DEPENDS ${ECHO_DEVICE_LINKER_SCRIPT}

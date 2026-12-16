@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from unicorn import UC_ARCH_ARM, UC_HOOK_BLOCK, UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_ALL, Uc
 from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_CPU_ARM_CORTEX_M3
 
-from echo_emulator import direct, machine as machine_module, native_accel
+from player_emulator import direct, machine as machine_module, native_accel, native_mode
 
 CODE = 0x03050000
 PROBE = 0x40000000
@@ -128,7 +128,26 @@ class PythonSliceClockTest(SliceClock, unittest.TestCase):
     pass
 
 
-@unittest.skipIf(os.environ.get("ECHO_EMU_NATIVE") == "0", "the native core is switched off")
+class EmulatorCompatibility(unittest.TestCase):
+    def test_explicit_player_setting_overrides_the_legacy_environment(self):
+        with patch.dict(os.environ, {"ECHO_EMU_NATIVE": "0"}, clear=True):
+            self.assertEqual(native_mode(), "0")
+            os.environ["PLAYER_EMU_NATIVE"] = "1"
+            self.assertEqual(native_mode(), "1")
+
+    def test_existing_demo_imports_use_the_same_player_types(self):
+        from echo_emulator.audio import AudioPath
+        from echo_emulator.fat_volume import Fat32Volume
+        from echo_emulator.machine import Machine
+        from echo_emulator.session import Session
+        from player_emulator import audio, fat_volume, session
+        self.assertIs(AudioPath, audio.AudioPath)
+        self.assertIs(Fat32Volume, fat_volume.Fat32Volume)
+        self.assertIs(Machine, machine_module.Machine)
+        self.assertIs(Session, session.Session)
+
+
+@unittest.skipIf(native_mode() == "0", "the native core is switched off")
 class NativeSliceClockTest(SliceClock, unittest.TestCase):
     native = True
 

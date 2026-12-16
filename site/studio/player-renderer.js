@@ -1,7 +1,7 @@
 // Deterministic RGB565 preview. The surface stays independent of Canvas so a
 // future native renderer can return the same pixels, text regions and role map.
 import { blend565, channels, rgb565, rgb888 } from './art-codec.js';
-import { drawText, descents, textRun } from './echo-font.js';
+import { drawText, descents, textRun } from './player-font.js';
 import { ROLES, STYLES } from './gtheme-codec.js';
 
 export const SCREENS = { home: 'Home', list: 'Music', now_playing: 'Now Playing', settings: 'Settings', splash: 'Splash' };
@@ -691,7 +691,7 @@ function drawPlaying(surface, theme, get, options, size, portrait) {
   }
 }
 
-export function renderEcho(theme, options = {}) {
+export function renderPlayer(theme, options = {}) {
   const { orientation = 'landscape', screen = 'home', mode = 'cover', textSize = 'medium', selection = 0, contrast = true } = options;
   const portrait = orientation === 'portrait';
   const { width: nativeWidth = 480, height: nativeHeight = 222 } = options.display ?? {};
@@ -728,7 +728,7 @@ export function roleAt(frame, x, y) {
   return label?.role ?? ROLES[frame.roles[y * frame.width + x]];
 }
 
-export function paintEcho(canvas, frame, overlay = false) {
+export function paintPlayer(canvas, frame, overlay = false) {
   if (canvas.width !== frame.width) canvas.width = frame.width;
   if (canvas.height !== frame.height) canvas.height = frame.height;
   const context = canvas.getContext('2d');

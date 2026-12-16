@@ -325,10 +325,10 @@ echo_add_unit_test(NAME test_meter_now_playing
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
-if(TARGET echo_sim_glyphs)
+if(TARGET player_sim_glyphs)
     add_executable(meter_style_captures app/meter_style_captures.c app/fake_hal.c)
     target_link_libraries(meter_style_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
-        echo_sim_glyphs echo_check echo_options m)
+        player_sim_glyphs echo_check echo_options m)
     target_include_directories(meter_style_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/meter_style_frames)
     add_test(NAME meter_style_captures
@@ -336,11 +336,11 @@ if(TARGET echo_sim_glyphs)
     )
     add_executable(sunset_disc_captures app/sunset_disc_captures.c app/fake_hal.c)
     target_link_libraries(sunset_disc_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
-        echo_sim_glyphs echo_check echo_options m)
+        player_sim_glyphs echo_check echo_options m)
     target_include_directories(sunset_disc_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
     add_executable(bluetooth_screen_captures app/bluetooth_screen_captures.c app/fake_hal.c)
     target_link_libraries(bluetooth_screen_captures PRIVATE echo_app echo_library_fixtures
-        echo_device_logic echo_sim_glyphs echo_check echo_options)
+        echo_device_logic player_sim_glyphs echo_check echo_options)
     target_include_directories(bluetooth_screen_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 endif()
 

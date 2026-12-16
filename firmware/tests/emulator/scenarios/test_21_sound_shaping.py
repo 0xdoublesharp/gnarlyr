@@ -3,10 +3,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, SOUND_EQUALIZER_ROW, main
+from player_image_harness import PlayerImageHarness, IDENTITY, SOUND_EQUALIZER_ROW, main
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_sound_shaping_sliders_preview_during_playback_without_underruns(self):
         rig = self.playback_rig()
         machine, session = rig.machine, rig.session
@@ -47,4 +47,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

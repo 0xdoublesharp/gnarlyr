@@ -14,7 +14,7 @@
 |---|---|
 | **Snowsky ECHO (full-size)** | **Verified (4 GB unit):** file-copy first install and updates, automatic restart/reconnect, playback, USB storage, portrait mode, big-block 192 kHz FLAC with 8-band PEQ, and paperclip MaskROM recovery. |
 | **Snowsky ECHO MINI (512 MB)** | **Partial:** developer build `5ae42e8` verified on hardware (boot, screen, RTC, USB reconnect); community low-level Windows recovery checked offline only ([echo-mini-512.md](echo-mini-512.md)). |
-| **Snowsky ECHO MINI (8 GB)** | **Alpha.** Boot, display, storage and modeled WAV playback checked in Unicorn. First install on hardware needs community testing. No file-copy rollback ([echo-mini-unicorn.md](echo-mini-unicorn.md)). |
+| **Snowsky ECHO MINI (8 GB)** | **Alpha.** Boot, display, storage and modeled WAV playback checked in Unicorn. First install on hardware needs community testing. No file-copy rollback ([echo-mini-8gb.md](echo-mini-8gb.md)). |
 | **Fosi Audio DAP Neo** | **Alpha.** Physical first install and low-level MaskROM recovery await hardware verification ([fosi-dap-neo.md](fosi-dap-neo.md)). |
 
 For file-copy install, Podium migration, updates, and stock rollback rules, see [device-install.md](device-install.md) and [device-recovery.md](device-recovery.md#choose-your-player).

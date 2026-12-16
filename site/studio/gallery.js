@@ -216,7 +216,7 @@ function playMotion() {
     if (step === 16) return paintPreview();
     const closing = step >= 8;
     const power = `power_${closing ? 'off' : 'on'}_0${step % 8}`;
-    renderer.paintEcho(previewCanvas, renderer.renderEcho(model, { orientation, display, power }));
+    renderer.paintPlayer(previewCanvas, renderer.renderPlayer(model, { orientation, display, power }));
     step++;
     motionTimer = setTimeout(draw, step === 8 ? 550 : closing ? 500 / 8 : 800 / 8);
   }
@@ -236,7 +236,7 @@ function paintPreview() {
   const playback = previewPlayback.hidden ? '' : `, ${previewMode.selectedOptions[0].textContent}`;
   previewCanvas.setAttribute('aria-label', `${theme.name}, ${label}${playback}, ${orientation} orientation`);
   previewStage.dataset.orientation = orientation;
-  renderer.paintEcho(previewCanvas, renderer.renderEcho(model, {
+  renderer.paintPlayer(previewCanvas, renderer.renderPlayer(model, {
     screen, orientation, mode, albumArt, display: previewDisplay(), contrast: false,
   }));
   previewStage.hidden = false;
@@ -263,8 +263,8 @@ async function loadPreview() {
     previewStatus.textContent = 'Loading preview…';
     previewRetry.hidden = true;
     request.pending ??= Promise.all([
-      previewModel(request.theme), import('./echo-renderer.js'),
-      import('./echo-font.js').then(({ loadTextSize }) => loadTextSize(22)),
+      previewModel(request.theme), import('./player-renderer.js'),
+      import('./player-font.js').then(({ loadTextSize }) => loadTextSize(22)),
     ]).then(([model, renderer]) => {
       request.model = model;
       request.renderer = renderer;

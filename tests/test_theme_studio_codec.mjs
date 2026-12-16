@@ -381,7 +381,7 @@ test('60-character links preserve all colors, both flags, and every style overri
 });
 
 test('quadratic luminance matches the firmware Python reference across every RGB565 color', async () => {
-  const { luminance, contrastRatio } = await import(new URL('echo-renderer.js', studio));
+  const { luminance, contrastRatio } = await import(new URL('player-renderer.js', studio));
   const source = [
     'import struct, sys',
     'sys.path.insert(0, "firmware/tools")',
@@ -445,7 +445,7 @@ test('PNG import and source ZIP export preserve straight RGB565 and alpha throug
 });
 
 test('renderer clips artwork to the native regions and measures contrast against real art pixels', async () => {
-  const { renderEcho, roleAt } = await import(new URL('echo-renderer.js', studio));
+  const { renderPlayer, roleAt } = await import(new URL('player-renderer.js', studio));
   const base = {
     ...theme, palette: Uint16Array.from({ length: 20 }, () => 0), style: [],
     assets: [asset('home', 480, 222), asset('home', 222, 480, { orientation: 'portrait' }),
@@ -454,7 +454,7 @@ test('renderer clips artwork to the native regions and measures contrast against
   for (const art of base.assets) art.pixels.fill(65535);
   base.palette[1] = base.palette[2] = base.palette[7] = base.palette[10] = 65535;
   base.palette[8] = 0xa412;
-  const landscape = renderEcho(base);
+  const landscape = renderPlayer(base);
   assert.deepEqual([landscape.width, landscape.height], [480, 222]);
   assert.equal(landscape.pixels[1], base.palette[8]);
   assert.equal(landscape.pixels[91 * 480 + 250], 65535);
@@ -462,42 +462,42 @@ test('renderer clips artwork to the native regions and measures contrast against
   assert.equal(roleAt(landscape, 41, 45), 'selection_text');
   assert.equal(landscape.labels.find(({ value }) => value === 'Music').low, 0);
   assert.ok(landscape.labels.find(({ value }) => value === 'Mixtapes').low > 0);
-  const portrait = renderEcho(base, { orientation: 'portrait', textSize: 'medium' });
+  const portrait = renderPlayer(base, { orientation: 'portrait', textSize: 'medium' });
   assert.deepEqual([portrait.width, portrait.height], [222, 480]);
   assert.equal(portrait.pixels[30 * 222 + 210], base.palette[4]);
   assert.equal(portrait.pixels[200 * 222 + 150], 65535);
   assert.equal(portrait.pixels[223 * 222], base.palette[18]);
-  const text = renderEcho(base, { screen: 'now_playing', mode: 'spectrum' });
+  const text = renderPlayer(base, { screen: 'now_playing', mode: 'spectrum' });
   assert.ok(text.labels.find(({ value }) => value === 'Late Night Signals').low > 0);
   for (const mode of ['cover', 'cassette', 'vu', 'spectrum']) {
-    const a = renderEcho(base, { screen: 'now_playing', mode, contrast: false });
+    const a = renderPlayer(base, { screen: 'now_playing', mode, contrast: false });
     assert.equal(a.pixels.length, 480 * 222);
   }
 });
 
 test('preview cover art uses the right-hand artwork crop and retains the missing-cover placeholder', async () => {
-  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const { renderPlayer } = await import(new URL('player-renderer.js', studio));
   const albumArt = asset('splash', 4, 2);
   albumArt.pixels.set([0, 0, 0xf800, 0x07e0, 0, 0, 0x001f, 0xffff]);
   albumArt.alpha.fill(15);
   const options = { screen: 'now_playing', mode: 'cover', albumArt };
-  const frame = renderEcho({ ...theme, assets: [] }, options);
+  const frame = renderPlayer({ ...theme, assets: [] }, options);
   const pixel = (x, y) => frame.pixels[y * frame.width + x];
   assert.deepEqual([pixel(16, 42), pixel(127, 42), pixel(16, 153), pixel(127, 153)],
     [0xf800, 0x07e0, 0x001f, 0xffff]);
-  const placeholder = renderEcho({ ...theme, assets: [] }, { ...options, missingCover: true });
-  assert.deepEqual(placeholder.pixels, renderEcho({ ...theme, assets: [] }, { ...options, albumArt: undefined, missingCover: true }).pixels);
+  const placeholder = renderPlayer({ ...theme, assets: [] }, { ...options, missingCover: true });
+  assert.deepEqual(placeholder.pixels, renderPlayer({ ...theme, assets: [] }, { ...options, albumArt: undefined, missingCover: true }).pixels);
 });
 
 test('Studio selects native artwork and centers the unscaled power frames on each panel', async () => {
-  const { renderEcho, selectAsset } = await import(new URL('echo-renderer.js', studio));
+  const { renderPlayer, selectAsset } = await import(new URL('player-renderer.js', studio));
   const panels = [asset('home', 480, 222), asset('home', 320, 170), asset('home', 320, 240)];
   const power = asset('power_on_00', 160, 96, { orientation: 'any' });
   power.pixels.fill(0xf803);
   for (const panel of panels) {
     assert.equal(selectAsset(panels, 'home', 'landscape', 'medium', panel), panel);
     for (const orientation of ['portrait', 'landscape']) {
-      const frame = renderEcho({ ...theme, assets: [power] }, { display: panel, orientation, power: power.slot });
+      const frame = renderPlayer({ ...theme, assets: [power] }, { display: panel, orientation, power: power.slot });
       const first = (frame.height - 96) / 2 * frame.width + (frame.width - 160) / 2;
       assert.equal(frame.pixels[first - 1], theme.palette[0]);
       assert.equal(frame.pixels[first], 0xf803);
@@ -508,14 +508,14 @@ test('Studio selects native artwork and centers the unscaled power frames on eac
 });
 
 test('Studio renders each device at its native size in both orientations', async () => {
-  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const { renderPlayer } = await import(new URL('player-renderer.js', studio));
   const configText = readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8');
   const config = JSON.parse(configText.slice(configText.indexOf(' = {') + 3).trim().slice(0, -1));
   for (const { id, screen } of config.players) {
     for (const orientation of ['landscape', 'portrait']) {
       const size = orientation === 'portrait' ? [screen.height, screen.width] : [screen.width, screen.height];
       for (const mode of ['cover', 'cassette', 'vu', 'spectrum']) {
-        const frame = renderEcho(theme, { orientation, display: screen, screen: 'now_playing', mode });
+        const frame = renderPlayer(theme, { orientation, display: screen, screen: 'now_playing', mode });
         assert.deepEqual([frame.width, frame.height], size, `${id} ${orientation} ${mode}`);
         assert.equal(frame.pixels.length, size[0] * size[1]);
       }
@@ -524,8 +524,8 @@ test('Studio renders each device at its native size in both orientations', async
 });
 
 test('Cassette shows the backdrop through its shell with opaque labels and visible tape transfer', async () => {
-  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
-  const { textRun } = await import(new URL('echo-font.js', studio));
+  const { renderPlayer } = await import(new URL('player-renderer.js', studio));
+  const { textRun } = await import(new URL('player-font.js', studio));
   const { blend565, rgb565 } = await import(new URL('art-codec.js', studio));
   const { ROLES } = await codec();
   assert.equal(textRun('Late Night Signals', { x: 0, y: 0, width: 90, height: 28 }, 22, true, 'left', true).text, 'Late N…');
@@ -544,7 +544,7 @@ test('Cassette shows the backdrop through its shell with opaque labels and visib
   const paper = blend565(color('backdrop_top'), color('header_text'), 10);
   for (const orientation of ['landscape', 'portrait']) {
     for (const textSize of ['small', 'medium', 'large']) {
-      const frame = renderEcho(base, { screen: 'now_playing', mode: 'cassette', orientation, textSize,
+      const frame = renderPlayer(base, { screen: 'now_playing', mode: 'cassette', orientation, textSize,
         artist: 'The Night Drive Tour Ensemble' });
       const portrait = orientation === 'portrait';
       const [x, y] = portrait ? [31, 89] : [290, 17];
@@ -591,16 +591,16 @@ test('Cassette shows the backdrop through its shell with opaque labels and visib
           [.5, [flange, flange], [tapeBody, tapeBody]],
           [.99, [flange, tapeBody], [flange, tapeBody]],
         ]) {
-          const winding = renderEcho(base, { ...options, progress });
+          const winding = renderPlayer(base, { ...options, progress });
           const sample = (offset) => [leftHub, rightHub].map((hub) =>
             winding.pixels[(reelY - offset) * frame.width + hub]);
           assert.deepEqual(sample(21), upper, `${orientation} at ${progress}: outer windings`);
           assert.deepEqual(sample(15), middle, `${orientation} at ${progress}: inner windings`);
         }
-        const blank = renderEcho({ ...base, assets: [backdrop, upright] }, options);
+        const blank = renderPlayer({ ...base, assets: [backdrop, upright] }, options);
         assert.equal(blank.pixels[y * frame.width + x], paper);
         const transparent = { ...art, alpha: new Uint8Array(art.alpha.length) };
-        const themed = renderEcho({ ...base, assets: [transparent, backdrop, upright] }, options);
+        const themed = renderPlayer({ ...base, assets: [transparent, backdrop, upright] }, options);
         assert.equal(themed.pixels[y * frame.width + x], color('backdrop_top'));
       }
       const names = ['Late Night Signals', 'The Night Drive Tour Ensemble', 'After Hours'];
@@ -697,14 +697,14 @@ test('v2 fullscreen cassette packs encode, validate in Python, and decode withou
 });
 
 test('Cassette mode scales safely on compact ECHO MINI and DAP Neo screens without overflow', async () => {
-  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const { renderPlayer } = await import(new URL('player-renderer.js', studio));
   const art = asset('cassette_label', 160, 48, { orientation: 'any' });
   art.pixels.fill(0xffff);
   const base = { ...theme, assets: [art] };
   for (const display of [{ width: 320, height: 170 }, { width: 320, height: 240 }]) {
     for (const orientation of ['landscape', 'portrait']) {
       for (const textSize of ['small', 'medium', 'large']) {
-        const frame = renderEcho(base, { screen: 'now_playing', mode: 'cassette', orientation, textSize, display });
+        const frame = renderPlayer(base, { screen: 'now_playing', mode: 'cassette', orientation, textSize, display });
         const expectedW = orientation === 'portrait' ? display.height : display.width;
         const expectedH = orientation === 'portrait' ? display.width : display.height;
         assert.deepEqual([frame.width, frame.height], [expectedW, expectedH]);
@@ -725,13 +725,13 @@ test('Cassette mode scales safely on compact ECHO MINI and DAP Neo screens witho
 });
 
 test('Portrait Now Playing metadata stays above the progress bar on 170×320 and 240×320 screens', async () => {
-  const { renderEcho } = await import(new URL('echo-renderer.js', studio));
+  const { renderPlayer } = await import(new URL('player-renderer.js', studio));
   const metadata = ['Late Night Signals', 'The Night Drive Tour Ensemble', 'After Hours', 'FLAC · 96 kHz · 24 bit'];
   for (const display of [{ width: 320, height: 170 }, { width: 320, height: 240 }]) {
     for (const mode of ['cassette', 'cover', 'vu', 'spectrum']) {
       for (const textSize of ['small', 'medium', 'large']) {
         const where = `${display.height}x${display.width} ${mode} ${textSize}`;
-        const frame = renderEcho(theme, { screen: 'now_playing', orientation: 'portrait', mode, textSize, display,
+        const frame = renderPlayer(theme, { screen: 'now_playing', orientation: 'portrait', mode, textSize, display,
           artist: metadata[1] });
         assert.deepEqual([frame.width, frame.height], [display.height, display.width], where);
         const barY = frame.height - 78;
@@ -1043,7 +1043,7 @@ test('built-in themes keep labels and controls legible on native displays', asyn
   const { BASES, ROLES } = await import(new URL('gtheme-codec.js', studio));
   const { builtinPalette } = await import(new URL('palette.js', studio));
   const { rgb888 } = await import(new URL('art-codec.js', studio));
-  const { interpolate } = await import(new URL('echo-renderer.js', studio));
+  const { interpolate } = await import(new URL('player-renderer.js', studio));
   const light = color => rgb888(color).map(n => n / 255)
     .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0.05);

@@ -33,6 +33,17 @@ def scanlines(png):
 
 
 class ScreenshotConfigTests(unittest.TestCase):
+    def test_captures_use_the_selected_checkouts_simulator(self):
+        self.assertEqual(shots.simulator_target(shots.ROOT), "player_sim")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / "firmware/platform/sim/CMakeLists.txt"
+            cmake.parent.mkdir(parents=True)
+            cmake.write_text("add_executable(echo_sim main.c)")
+            self.assertEqual(shots.simulator_target(source), "echo_sim")
+            cmake.write_text("add_executable(player_sim main.c)\nadd_custom_target(echo_sim DEPENDS player_sim)")
+            self.assertEqual(shots.simulator_target(source), "player_sim")
+
     def config(self, cases, *, players=None, player="echo", portrait_views=()):
         self.assertTrue(Path("/Volumes/Scratch").is_mount(), "Mount Scratch before these checks")
         SCRATCH.mkdir(parents=True, exist_ok=True)

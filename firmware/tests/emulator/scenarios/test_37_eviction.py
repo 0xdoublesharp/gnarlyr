@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, main, settings_file
+from player_image_harness import PlayerImageHarness, IDENTITY, main, settings_file
 
 STRESS_SEED = 20261119
 SHORT_ACTIONS = 20
@@ -28,11 +28,11 @@ def stress_runs():
         return 0
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def eviction_rig(self, long_press=0):
-        from echo_emulator.modules import SlotOwnership
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.modules import SlotOwnership
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
         volume = real_volume(playable=True)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, 4096, **{LONG_PRESS_FIELD: long_press}),
@@ -148,9 +148,9 @@ class EchoImageTest(EchoImageHarness):
 
 
 def rig_key(rng):
-    from echo_emulator.playback import KEYS
+    from player_emulator.playback import KEYS
     return KEYS[rng.choice(TAPS)]
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

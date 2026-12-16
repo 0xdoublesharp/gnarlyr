@@ -37,8 +37,8 @@ def fnv32(data):
 
 class NeoBoot(unittest.TestCase):
     def test_cold_boot_wheel_navigation_and_player_caps(self):
-        from echo_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
-        from echo_emulator.session import Session, repack
+        from player_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
+        from player_emulator.session import Session, repack
 
         tag = "ca912345"
 
@@ -148,10 +148,10 @@ class NeoBoot(unittest.TestCase):
               f"{len(panel.lit_sweeps())} lit sweeps", flush=True)
 
     def test_wav_playback_uses_single_cs43198_and_wheel_navigation(self):
-        from echo_emulator.dac_hardware import DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
-        from echo_emulator.session import Session
+        from player_emulator.dac_hardware import DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.session import Session
 
         rate = 48000
         tone = struct.pack("<hh", 4000, -4000) * 24 + struct.pack("<hh", -4000, 4000) * 24
@@ -195,7 +195,7 @@ def main(argv=None):
     if importlib.util.find_spec("unicorn") is None:
         print("unicorn is not installed", file=sys.stderr)
         return SKIP_EXIT_CODE
-    from echo_emulator.profiles import FOSI_NEO
+    from player_emulator.profiles import FOSI_NEO
 
     NeoBoot.board = FOSI_NEO
     NeoBoot.build = args.build.resolve()

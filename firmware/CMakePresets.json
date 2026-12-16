@@ -3,7 +3,7 @@
   "configurePresets": [
     {
       "name": "dev",
-      "displayName": "Development (Debug, sanitizers)",
+      "displayName": "ECHO simulator and tests",
       "binaryDir": "${sourceDir}/build/dev",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -28,7 +28,7 @@
     },
     {
       "name": "device",
-      "displayName": "Device firmware (Cortex-M3, Release -O2)",
+      "displayName": "ECHO firmware with diagnostics",
       "binaryDir": "${sourceDir}/build/device",
       "toolchainFile": "${sourceDir}/cmake/arm-none-eabi.cmake",
       "cacheVariables": {
@@ -42,7 +42,7 @@
     },
     {
       "name": "release",
-      "displayName": "Release firmware (device build without developer Diagnostics)",
+      "displayName": "ECHO release firmware",
       "inherits": "device",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
@@ -51,6 +51,7 @@
     },
     {
       "name": "mini-512-dev",
+      "displayName": "ECHO MINI simulator and tests (512 MB and 8 GB)",
       "inherits": "dev",
       "binaryDir": "${sourceDir}/build/mini-512-dev",
       "cacheVariables": {
@@ -59,6 +60,7 @@
     },
     {
       "name": "mini-512-device",
+      "displayName": "ECHO MINI 512 MB firmware with diagnostics",
       "inherits": "device",
       "binaryDir": "${sourceDir}/build/mini-512-device",
       "cacheVariables": {
@@ -67,7 +69,7 @@
     },
     {
       "name": "mini-8gb-device",
-      "displayName": "ECHO MINI 8 GB alpha firmware",
+      "displayName": "ECHO MINI 8 GB firmware with diagnostics",
       "inherits": "device",
       "binaryDir": "${sourceDir}/build/mini-8gb-device",
       "cacheVariables": {
@@ -76,6 +78,7 @@
     },
     {
       "name": "mini-512-release",
+      "displayName": "ECHO MINI 512 MB release firmware",
       "inherits": "release",
       "binaryDir": "${sourceDir}/build/mini-512-release",
       "cacheVariables": {
@@ -84,6 +87,7 @@
     },
     {
       "name": "fosi-neo-dev",
+      "displayName": "DAP Neo simulator and tests",
       "inherits": "dev",
       "binaryDir": "${sourceDir}/build/fosi-neo-dev",
       "cacheVariables": {
@@ -92,6 +96,7 @@
     },
     {
       "name": "fosi-neo-device",
+      "displayName": "DAP Neo firmware with diagnostics",
       "inherits": "device",
       "binaryDir": "${sourceDir}/build/fosi-neo-device",
       "cacheVariables": {
@@ -100,6 +105,7 @@
     },
     {
       "name": "fosi-neo-release",
+      "displayName": "DAP Neo release firmware",
       "inherits": "release",
       "binaryDir": "${sourceDir}/build/fosi-neo-release",
       "cacheVariables": {
@@ -110,6 +116,7 @@
   "buildPresets": [
     {
       "name": "dev",
+      "displayName": "ECHO simulator and tests",
       "configurePreset": "dev"
     },
     {
@@ -118,48 +125,70 @@
     },
     {
       "name": "device",
+      "displayName": "ECHO firmware with diagnostics",
       "configurePreset": "device"
     },
     {
       "name": "release",
+      "displayName": "ECHO release firmware",
       "configurePreset": "release"
     },
     {
       "name": "mini-512-dev",
+      "displayName": "ECHO MINI simulator and tests (512 MB and 8 GB)",
       "configurePreset": "mini-512-dev"
     },
     {
       "name": "mini-512-device",
+      "displayName": "ECHO MINI 512 MB firmware with diagnostics",
       "configurePreset": "mini-512-device"
     },
     {
       "name": "mini-8gb-device",
+      "displayName": "ECHO MINI 8 GB firmware with diagnostics",
       "configurePreset": "mini-8gb-device"
     },
     {
       "name": "mini-512-release",
+      "displayName": "ECHO MINI 512 MB release firmware",
       "configurePreset": "mini-512-release"
     },
     {
       "name": "fosi-neo-dev",
+      "displayName": "DAP Neo simulator and tests",
       "configurePreset": "fosi-neo-dev"
     },
     {
       "name": "fosi-neo-device",
+      "displayName": "DAP Neo firmware with diagnostics",
       "configurePreset": "fosi-neo-device"
     },
     {
       "name": "fosi-neo-release",
+      "displayName": "DAP Neo release firmware",
       "configurePreset": "fosi-neo-release"
     }
   ],
   "testPresets": [
     {
       "name": "dev",
+      "displayName": "ECHO",
       "configurePreset": "dev",
       "output": {
         "outputOnFailure": true
       }
+    },
+    {
+      "name": "mini-512-dev",
+      "displayName": "ECHO MINI (512 MB and 8 GB)",
+      "configurePreset": "mini-512-dev",
+      "inherits": "dev"
+    },
+    {
+      "name": "fosi-neo-dev",
+      "displayName": "DAP Neo",
+      "configurePreset": "fosi-neo-dev",
+      "inherits": "dev"
     }
   ]
 }

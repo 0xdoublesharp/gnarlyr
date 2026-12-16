@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     IDENTITY,
-    EchoImageHarness,
+    PlayerImageHarness,
     lang_pack,
     main,
     make_image,
@@ -79,7 +79,7 @@ def chinese_translations(catalogue):
             for name, text in catalogue}
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_an_invalid_slot_1_glyph_table_uses_slot_2_glyphs(self):
         expected = self.render_image_face(None)
         for damage in ("table magic", "table count"):
@@ -130,7 +130,7 @@ class EchoImageTest(EchoImageHarness):
         return machine.panel.frame
 
     def player_volume(self, code, translations, font, text_size=None):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         catalogue = lang_pack.read_catalogue()
         pack = lang_pack.build_pack(code, catalogue, translations, lang_pack.read_segments(catalogue))
         volume = Fat32Volume()
@@ -232,7 +232,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def song_volume(self, font):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         folder = IDENTITY.data_directory
         volume.add_directory(folder)
@@ -346,4 +346,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

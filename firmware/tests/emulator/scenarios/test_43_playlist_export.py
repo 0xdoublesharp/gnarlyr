@@ -3,15 +3,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig
+from player_image_harness import PlayerImageHarness, main
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
 
 
 HOME_MIXTAPES_WITH_TRACK_ROW = 2
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_my_mixes_saves_a_portable_playlist_on_the_music_drive(self):
         volume = Fat32Volume()
         volume.add_file("A.wav", self.tagged_wav("A", "Playlist", 44100, 600, 12000))
@@ -44,4 +44,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

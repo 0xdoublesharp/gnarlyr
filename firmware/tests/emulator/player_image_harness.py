@@ -1,7 +1,6 @@
 import argparse
 import importlib.util
 import math
-import os
 import struct
 import sys
 import tempfile
@@ -20,6 +19,7 @@ import lang_pack
 import make_image
 from fnv import FNV_PRIME, fnv1a
 from identity import IDENTITY
+from player_emulator import native_mode
 
 SKIP_EXIT_CODE = 77
 BOOT_CACHE_LIMIT = 4
@@ -273,8 +273,8 @@ class CardSlot:
     SECTORS = 1024 * 1024
 
     def __init__(self, files=(), volume=None):
-        from echo_emulator.emmc import SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         self.volume = volume or Fat32Volume()
         for name, data, size in files:
             self.volume.add_file(name, data, size)
@@ -283,7 +283,7 @@ class CardSlot:
         self.cards = []
 
     def insert(self, machine):
-        from echo_emulator.emmc import SdCard
+        from player_emulator.emmc import SdCard
         card = SdCard(self.disk, machine)
         self.cards.append(card)
         machine.sd_controller.card = card
@@ -295,13 +295,13 @@ class CardSlot:
         machine.sd_controller.card = None
 
     def fat(self):
-        from echo_emulator.fat_reader import FatReader
+        from player_emulator.fat_reader import FatReader
         return FatReader(self.disk, 0)
 
 
 class BootSnapshot:
     def __init__(self, boot):
-        from echo_emulator.playback import PlaybackSnapshot, Rig
+        from player_emulator.playback import PlaybackSnapshot, Rig
 
         self.boot = boot
         if isinstance(boot, Rig):
@@ -327,11 +327,11 @@ class BootSnapshot:
         return self.boot
 
 
-class EchoImageHarness(unittest.TestCase):
+class PlayerImageHarness(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from echo_emulator import session
-        from echo_emulator.profiles import BOARDS
+        from player_emulator import session
+        from player_emulator.profiles import BOARDS
         cls.board = BOARDS[CONFIG.get("board", "echo")]
         cls.session_module = session
         cls.image = Path(CONFIG["image"]).read_bytes()
@@ -346,7 +346,7 @@ class EchoImageHarness(unittest.TestCase):
     def cached_boot(self, mode, media, factory):
         if not CONFIG.get("reuse_boots"):
             return factory()
-        key = (self.boot_inputs, os.environ.get("ECHO_EMU_NATIVE", "1"), mode, media)
+        key = (self.boot_inputs, native_mode(), mode, media)
         saved = self.boot_cache.pop(key, None)
         boot = saved.restore() if saved is not None else None
         if boot is None:
@@ -401,7 +401,7 @@ class EchoImageHarness(unittest.TestCase):
             self.assertEqual(0, audio.real_dmac.bad_disables)
 
     def call_firmware(self, machine, name, value=0, *args):
-        from echo_emulator.machine import TRAMPOLINE
+        from player_emulator.machine import TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
 
@@ -444,7 +444,7 @@ class EchoImageHarness(unittest.TestCase):
         return [window for window in panel.windows if window.columns == PORTRAIT_COLUMNS and window.pixels > 0]
 
     def boot_saved_orientation(self, orientation):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(orientation), directory=IDENTITY.data_directory)
@@ -547,7 +547,7 @@ class EchoImageHarness(unittest.TestCase):
         summary("refused " + update[0], session)
 
     def refuse_an_update(self, rest_in_waits, press_at_ms=None, late_ms=0):
-        from echo_emulator.machine import PLAY_KEY_ADC
+        from player_emulator.machine import PLAY_KEY_ADC
         mini = self.session_module.with_brand(self.image, "EchoPod")
         session = self.session(files=[("ECHOV497.IMG", mini, None)], vbus=True,
                                rest_in_waits=rest_in_waits)
@@ -661,7 +661,7 @@ class EchoImageHarness(unittest.TestCase):
         return len(stamps) * 1000 / milliseconds, max(gaps) if gaps else 0
 
     def install_audio_path(self, session):
-        from echo_emulator.audio import AudioPath
+        from player_emulator.audio import AudioPath
         session.machine.balanced_plugged = True
         AudioPath(session.machine)
 
@@ -797,7 +797,7 @@ class EchoImageHarness(unittest.TestCase):
         return self.image[0x30:0x38].rstrip(b"\0").decode("ascii")
 
     def debug_volume(self, volume=None, root=(), **debug_files):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = volume or Fat32Volume()
         for name, data in root:
             volume.add_file(name, data, None)
@@ -925,7 +925,7 @@ class EchoImageHarness(unittest.TestCase):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         machine.note("hal_system_request_usb_mode")
-        from echo_emulator.playback import KEYS
+        from player_emulator.playback import KEYS
         self.press(machine, KEYS["menu"])
         self.assertTrue(settings.loaded(machine))
         self.press(machine, KEY_PLAY)
@@ -968,7 +968,7 @@ class EchoImageHarness(unittest.TestCase):
         return session.machine.read_memory(make_image.EXTENSION_MODULE_BASE, size) == stored
 
     def realistic_boot(self, sectors_per_cluster, next_free, usb_ms, gap_ms):
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.real_volume import real_volume
         volume = real_volume(sectors_per_cluster=sectors_per_cluster, next_free=next_free)
         session = self.session(volume=volume)
         machine = session.machine
@@ -1007,8 +1007,8 @@ class EchoImageHarness(unittest.TestCase):
         return glyphs
 
     def playback_rig(self, prepare=None, *, files=None):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
 
         def create():
             volume = None
@@ -1044,8 +1044,8 @@ class EchoImageHarness(unittest.TestCase):
         return self.playback_rig(files=(("Speech.wav", wav),))
 
     def replay_gain_rig(self, mode, clipping=True, equalizer=0, gains=None, extra_files=()):
-        from echo_emulator.playback import Rig
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
         pattern = (0, 14142, 20000, 14142, 0, -14142, -20000, -14142)
         pcm = struct.pack("<8h", *pattern) * (44100 * 30 // 8)
         frames = bytearray()
@@ -1072,7 +1072,7 @@ class EchoImageHarness(unittest.TestCase):
                    volume=volume, module_elfs=self.module_elfs), pattern
 
     def assert_normalized_pcm(self, rig, pattern, gain):
-        from echo_emulator.audio import PRODUCED_OFFSET, RING_BYTES
+        from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES
         produced = struct.unpack("<I", rig.machine.read_memory(
             rig.audio.engine + PRODUCED_OFFSET, 4))[0]
         self.assertGreater(produced, 128)
@@ -1088,8 +1088,8 @@ class EchoImageHarness(unittest.TestCase):
         return self.cached_boot("standby", (), self.boot_standby_rig)
 
     def boot_standby_rig(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         block = bytearray(65536 * 4)
         block[0::4] = bytes(range(256)) * 256
         block[1::4] = bytes(value for value in range(256) for _ in range(256))
@@ -1110,7 +1110,7 @@ class EchoImageHarness(unittest.TestCase):
                    volume=volume, module_elfs=self.module_elfs)
 
     def counter_frame(self, rig, frame):
-        from echo_emulator.audio import RING_BYTES
+        from player_emulator.audio import RING_BYTES
         offset = rig.audio.ring + frame % (RING_BYTES // 8) * 8
         left, right = struct.unpack("<II", rig.machine.read_memory(offset, 8))
         return (right >> 16) << 16 | left >> 16
@@ -1127,7 +1127,7 @@ class EchoImageHarness(unittest.TestCase):
             self.assertGreaterEqual((later - earlier) * (end - values[0]), 0, values)
 
     def vorbis_rig(self, mixed=False):
-        from echo_emulator.core1_bridge import CORE1_VORBIS, Core1Bridge
+        from player_emulator.core1_bridge import CORE1_VORBIS, Core1Bridge
         files = []
         if mixed:
             rate = 8000
@@ -1141,7 +1141,7 @@ class EchoImageHarness(unittest.TestCase):
         return rig, Core1Bridge(rig.audio, {CORE1_VORBIS: program})
 
     def opus_rig(self):
-        from echo_emulator.core1_bridge import CORE1_OPUS, CORE1_VORBIS, Core1Bridge
+        from player_emulator.core1_bridge import CORE1_OPUS, CORE1_VORBIS, Core1Bridge
         files = (("B.ogg", (PROJECT / "tests/fixtures/vorbis/seek44.ogg").read_bytes()),
                  ("C.opus", (PROJECT / "tests/fixtures/opus/stereo48.opus").read_bytes()))
         rig = self.playback_rig(files=files)
@@ -1171,7 +1171,7 @@ class EchoImageHarness(unittest.TestCase):
         return seal_settings(settings)
 
     def watch_transition(self, rig, boundary, length):
-        from echo_emulator.audio import PRODUCED_OFFSET, RING_BYTES
+        from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES
         from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
         machine, ring, slots = rig.machine, rig.audio.ring, RING_BYTES // 8
         watch = {"frames": {}, "instructions": 0,
@@ -1221,7 +1221,7 @@ class EchoImageHarness(unittest.TestCase):
         return (word - (word >> 31 << 32)) >> 8
 
     def transition_volume(self, files, tenths):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         for name, data in files:
             volume.add_file(name, data)
@@ -1242,7 +1242,7 @@ class EchoImageHarness(unittest.TestCase):
         return stream.getvalue()
 
     def capture_output(self, rig, total):
-        from echo_emulator.audio import PRODUCED_OFFSET, RING_BYTES
+        from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES
         machine, ring, frames = rig.machine, rig.audio.ring, RING_BYTES // 8
         samples = []
 
@@ -1257,7 +1257,7 @@ class EchoImageHarness(unittest.TestCase):
         return samples
 
     def limit_audio_service(self, rig, interval_us):
-        from echo_emulator.machine import STUB_RETURN
+        from player_emulator.machine import STUB_RETURN
         from unicorn.arm_const import UC_ARM_REG_PC
         machine, last = rig.machine, [None]
 
@@ -1271,7 +1271,7 @@ class EchoImageHarness(unittest.TestCase):
         machine.hook_symbol("hal_audio_service", service)
 
     def capture_played(self, rig, total):
-        from echo_emulator.audio import RING_BYTES
+        from player_emulator.audio import RING_BYTES
         from unicorn import UC_HOOK_MEM_WRITE
         machine, audio, frames, done = rig.machine, rig.audio, [], [None]
 

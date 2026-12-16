@@ -9,11 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import CONFIG, EchoImageHarness, main
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import PlaybackSnapshot, Rig
-from echo_emulator.core1 import CONTROL
-from echo_emulator.power import DecoderLoad, PowerMeter
+from player_image_harness import CONFIG, PlayerImageHarness, main
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import PlaybackSnapshot, Rig
+from player_emulator.core1 import CONTROL
+from player_emulator.power import DecoderLoad, PowerMeter
 
 SECONDS = 16
 SETTLE_MS = 1000
@@ -161,7 +161,7 @@ def position_frames(drawn):
     return found
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def boot_feed_rig(self, case):
         rig = self.playback_rig(files=(encoded(case),))
         DecoderLoad(rig.audio, self.elf.parent)
@@ -362,7 +362,7 @@ class EchoImageTest(EchoImageHarness):
                     self.assert_fed(result)
 
     def call_clock_change(self, machine, mhz):
-        from echo_emulator.machine import TRAMPOLINE
+        from player_emulator.machine import TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
         returned = TRAMPOLINE + 0x904
         waiting = [True]
@@ -416,7 +416,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_a_pll_that_never_locks_returns_to_the_crystal(self):
-        from echo_emulator.devices import CRU_PLL_CON1, PLL_LOCKED
+        from player_emulator.devices import CRU_PLL_CON1, PLL_LOCKED
 
         session = self.session()
         session.run_to_home_screen()
@@ -631,4 +631,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

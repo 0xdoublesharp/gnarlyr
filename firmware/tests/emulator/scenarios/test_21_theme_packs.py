@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, IDENTITY, fnv1a
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig
+from player_image_harness import PlayerImageHarness, main, IDENTITY, fnv1a
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
 from unicorn.arm_const import UC_ARM_REG_R0
 import theme_pack
 
@@ -68,7 +68,7 @@ def volume(data, active=False):
     return result
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def palette_watch(self, machine):
         address = []
         machine.hook_symbol("default_theme_set_appearance", lambda: address.append(machine.reg(UC_ARM_REG_R0)))
@@ -144,4 +144,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

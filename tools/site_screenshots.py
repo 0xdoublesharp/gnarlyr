@@ -387,6 +387,13 @@ def publish_screens(rendered, output):
             staged.unlink(missing_ok=True)
 
 
+def simulator_target(source_root):
+    cmake = source_root / "firmware/platform/sim/CMakeLists.txt"
+    if source_root != ROOT and "add_executable(echo_sim" in cmake.read_text():
+        return "echo_sim"
+    return "player_sim"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -419,14 +426,16 @@ def main():
         output = args.output or ROOT / "site/assets/screens"
         if args.output is None and args.player != "echo":
             output /= args.player
-        simulator = args.simulator or build / "platform/sim/echo_sim"
+        target = simulator_target(source_root)
+        simulator = args.simulator or build / "platform/sim" / target
         parent = SCRATCH / "tmp/site-screenshots"
         parent.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix="run-", dir=parent))
         env = {**os.environ, "TMPDIR": str(work), "PYTHONDONTWRITEBYTECODE": "1"}
         jobs = str(bounded(int(env.get("COMPUTE_JOBS", "2")), 1, 16, "jobs"))
         if not args.no_build:
-            run([sys.executable, source_root / "tools/firmware.py", "build", "--preset", preset, "--target", "echo_sim", "--jobs", jobs], work / "build.log", env)
+            run([sys.executable, source_root / "tools/firmware.py", "build", "--preset", preset,
+                 "--target", target, "--jobs", jobs], work / "build.log", env)
         native = work / "native-screens"
         if any(case.get("native_snapshot") for case in screens):
             if not args.no_build:
