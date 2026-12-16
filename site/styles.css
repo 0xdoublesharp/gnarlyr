@@ -2423,6 +2423,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .comparison-table thead th:is([data-player="gnarlyr"], [data-player^="gnarlyr-"]) { color: var(--mint); }
 .comparison-category th { background: var(--ink-deep); color: var(--lavender); font: 600 12px var(--mono); }
 .comparison-table td { padding: 0; }
+.comparison-table .comparison-delta { color: var(--peach); font-weight: 650; }
 .comparison-player-name { display: none; }
 .comparison-format-table td { padding: 9px 11px; }
 .comparison-format-table .comparison-unavailable { color: var(--muted); }

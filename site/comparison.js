@@ -23,62 +23,61 @@
   const minimumPlayers = 2;
   const weights = [...prioritySelect.options].map(option => option.value);
   const alphaSpecs = {
-    playlists: ['Mixtapes · C60/C90 tapes · 74/80 min MixCDs · M3U/M3U8 · Favorite Tracks',
-      'Save a two-sided tape or build a MixCD with gapless playback or two-second gaps. You can reorder songs, finalize a disc, and import playlists.',
+    transfers: ['optional auto rescan', 'Prepare one library and its covers in Companion, or let the player scan both drives. Turn off Auto rescan to choose when it checks for changes.', 'docs.html#combined-library', 'Combined library'],
+    browse: ['genres by album or artist', 'Browse a genre by album or artist. Search ignores accents and letter case. Save a filter or open a Smart List to revisit your favorites.', 'docs.html#smart-lists', 'Library and Smart Lists'],
+    playlists: ['74/80 min MixCDs · M3U8 export',
+      'Reorder songs, make a two-sided tape, or finalize a MixCD with gapless playback or two-second pauses. Export a plain mix as M3U8 when its songs are on one drive.',
       'docs.html#tapes', 'Mixtapes and MixCDs'],
-    language: ['3 text sizes · landscape & both portraits · custom language and font packs',
-      'Add language packs and load an extra font for scripts including Korean, Traditional Chinese, Thai and Georgian.',
-      'docs.html#languages', 'Language and font settings'],
-    cover: ['Cover Flow · Cover (Full) · artist albums by year · embedded or folder art · album favorites · initials fallback',
-      'Browse albums by cover, use full-height artwork in Now Playing, and mark albums as favorites. Missing covers show the album initials.',
-      'docs.html#playing-styles', 'Now Playing views'],
+    headphones: ['fine wired volume', 'Save trim, balance and a volume limit in each profile. You can also set crossfeed per profile and adjust wired volume in half steps.', 'docs.html#sound', 'Headphone settings'],
+    language: ['right-to-left menus', 'English, German, Spanish, French, Japanese, Portuguese and Simplified Chinese are built in. Add language packs and extra fonts for other scripts. Arabic and Hebrew packs use right-to-left menus.', 'docs.html#languages', 'Language and font settings'],
+  };
+  const alphaCodecs = {
+    qoa: 'Mono and stereo files with a declared sample count and a fixed sample rate.',
+    m3u: 'Export plain mixes as M3U8 from a single drive.',
   };
   const priceOf = player => table.querySelector(`#player-price-row [data-player="${player}"] summary`)?.textContent;
+  const screen = (id, fallback) => playerApi?.getProfile(id)?.screen?.label || fallback;
   const devices = {
     echo: { heading: 'ECHO', slug: 'echo', preset: 'echo' },
     'echo-mini': {
       heading: 'ECHO MINI', slug: 'echo-mini', preset: 'mini',
       codecs: {
-        dsd: 'Uncompressed DSF/DFF. DSD64 plays as 88.2 kHz PCM on the dual CS43131 DACs.',
-        'usb-dac': 'UAC2 accepts stereo PCM up to 192 kHz at 32 bits. UAC1 accepts 16- or 24-bit PCM at 44.1 or 48 kHz.',
+        ...alphaCodecs,
+        dsd: 'Mono or stereo DSD64 also converts to 88.2 kHz PCM.',
+        'usb-dac': 'USB audio bypasses software EQ. PCM input only.',
       },
       specs: {
         ...alphaSpecs,
-        views: ['320 × 170 · cassette view · custom themes', 'Choose Cover, Cover (Full), Cassette, VU or Spectrum. The compact layout uses the MINI display and front buttons.', 'docs.html#playing-styles', 'ECHO MINI player views'],
-        eq: ['10-band EQ · 10-filter PEQ · software EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The MINI processes EQ in software for local playback. USB DAC mode bypasses it.', 'docs.html#sound', 'ECHO MINI sound settings'],
-        bluetooth: ['SBC output · separate volume · 6 saved devices · Play to reconnect', 'Send SBC audio to headphones or speakers. Press Play to reconnect to your last device.', 'docs.html#usb-dac-audio', 'Connections guide', 2],
+        views: [screen('echo-mini', '320 × 170') + ' · Cassette · screen transitions', 'Choose Cover, Cover (Full), Cassette, VU or Spectrum. Customize Home and the status bar, and choose how screens change.', 'docs.html#playing-styles', 'ECHO MINI player views'],
+        eq: ['stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The MINI uses software EQ for local playback. USB DAC mode bypasses it.', 'docs.html#sound', 'ECHO MINI sound settings'],
         price: [priceOf('mini') || '512 MB or 8 GB', 'The Amazon listing is for the 8 GB MINI. Choose a build to match the internal storage.', 'players.html#echo-mini', 'Choose your MINI'],
-        formats: ['FLAC, MP3, WAV, AIFF, AAC-LC, ALAC, Vorbis, Opus, APE, WMA Standard, and DSF/DFF · DSD64 as PCM', 'Uncompressed DSD64 plays as 88.2 kHz PCM on the ECHO MINI.', 'docs.html#music', 'Player guide', 3],
-        install: ['USB copy · choose 512 MB or 8 GB', 'Match the firmware to your MINI’s internal storage.', 'install.html#choose-player', 'Select your MINI edition'],
+        formats: ['DSD64 as PCM · QOA', 'Uncompressed DSD64 plays as 88.2 kHz PCM on the ECHO MINI. QOA playback requires Gnarlyr 1.1.', 'docs.html#music', 'Player guide'],
+        install: ['choose 512 MB or 8 GB', 'Match the first-install image to the internal storage, then copy it to the ECHO MINI drive and eject.', 'install.html#choose-player', 'Select your MINI edition'],
         restore: ['512 MB file restore · 8 GB recovery tools', 'The 512 MB model can restore FiiO firmware by USB file copy. The 8 GB model needs separate recovery tools or FiiO support.', 'recovery.html#choose-player', 'ECHO MINI recovery guide', 3],
-        battery: ['Time left · charge and play', 'Check the estimated time left and choose Charge & play to listen while the ECHO MINI charges over USB.', 'docs.html#power', 'ECHO MINI power settings'],
-        'usb-dac': ['UAC2 up to 192 kHz/32-bit PCM · UAC1 fallback · media keys', 'USB audio bypasses software EQ. Play sends play/pause to the computer. Hold a volume button to skip tracks. UAC1 supports 16- or 24-bit PCM at 44.1 or 48 kHz.', 'docs.html#usb-dac-audio', 'ECHO MINI USB audio guide', 4],
-        headphones: ['4 profiles · crossfeed · 3 gain levels · 5 DAC filters · safe start volume', 'Dual CS43131 DACs serve the single-ended and balanced headphone jacks.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],
-        controls: ['8 tap/hold mappings · skip while locked · jumps & preview seek', 'The five front buttons and Power key provide playback shortcuts and configurable tap and hold actions.', 'docs.html', 'ECHO MINI player guide', 4],
-        jacks: ['3.5 mm single-ended · 4.4 mm balanced', 'The ECHO MINI has both wired headphone outputs.', 'hardware.html#compatibility', 'ECHO MINI audio hardware', 4],
+        battery: ['', 'Check the estimated time left and choose Charge & play to listen while the ECHO MINI charges over USB.', 'docs.html#power', 'ECHO MINI power settings'],
+        'usb-dac': ['PCM only', 'USB audio bypasses software EQ. Play sends play/pause to the computer. The volume buttons adjust the player. UAC1 supports 16- or 24-bit PCM at 44.1 or 48 kHz.', 'docs.html#usb-dac-audio', 'ECHO MINI USB audio guide'],
+        controls: ['8 tap/hold mappings · jumps & preview seek · configurable button combinations', 'Remap Play, Menu and both volume buttons. Hold Power and press a volume button to skip tracks while locked. The MINI does not support inline headset remotes.', 'docs.html', 'ECHO MINI player guide'],
+        jacks: ['3.5 mm single-ended · 4.4 mm balanced', 'The ECHO MINI has both wired headphone outputs.', 'hardware.html#compatibility', 'ECHO MINI audio hardware'],
       },
     },
     'fosi-neo': {
       heading: 'DAP Neo', slug: 'fosi-dap-neo', preset: 'neo',
       codecs: {
-        dsd: 'Uncompressed DSF/DFF. DSD64 can use DoP64 through the 3.5 mm output when audio processing is bypassed.',
-        'usb-dac': 'UAC2 accepts stereo PCM up to 192 kHz at 32 bits and DoP64. UAC1 accepts 16- or 24-bit PCM at 44.1 or 48 kHz. Output is through the 3.5 mm jack.',
-        bluetooth: 'Unavailable in Gnarlyr. Fosi firmware supports SBC output.',
-        'bluetooth-in': 'Bluetooth is disabled on the DAP Neo in Gnarlyr.',
+        ...alphaCodecs,
+        bluetooth: 'No Bluetooth output in Gnarlyr.',
       },
       specs: {
         ...alphaSpecs,
-        views: ['320 × 240 · wheel navigation · custom themes', 'Choose Cover, Cover (Full), Cassette, VU or Spectrum. Turn the wheel to browse and press Center to select.', 'docs.html#playing-styles', 'DAP Neo player views'],
-        eq: ['10-band EQ · 10-filter PEQ · hardware EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The CS43198 can apply compatible curves of up to three filters. Other curves use software EQ during local playback.', 'docs.html#sound', 'DAP Neo sound settings'],
+        views: [screen('fosi-neo', '320 × 240') + ' · Reel-to-reel · screen transitions', 'Choose Cover, Cover (Full), Reel-to-reel, VU or Spectrum. Customize Home and the status bar, and choose how screens change.', 'docs.html#playing-styles', 'DAP Neo player views'],
+        eq: ['hardware EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The CS43198 can apply compatible curves of up to three filters through 176.4 kHz. Other local PCM curves use software EQ.', 'docs.html#sound', 'DAP Neo sound settings'],
         price: [priceOf('fosi') || 'DAP Neo', 'Ships with Fosi firmware. Gnarlyr is a separate download.', 'install.html#fosi-neo', 'Check compatibility'],
-        install: ['USB copy and reboot', 'Use DP3_V898.IMG on Fosi firmware and GNRNEO.IMG to update Gnarlyr.', 'install.html#fosi-neo', 'DAP Neo install guide'],
+        formats: ['DSD64 via DoP64 · QOA', 'DSD64 can play as DoP64 through the 3.5 mm output with processing bypassed. QOA playback requires Gnarlyr 1.1.', 'docs.html#music', 'Player guide'],
+        install: ['', 'Use DP3_V898.IMG on Fosi firmware and GNRNEO.IMG to update Gnarlyr. Copy the image to internal storage and eject.', 'install.html#fosi-neo', 'DAP Neo install guide'],
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
-        battery: ['Time left · 80% charge target · USB-powered listening', 'Battery care targets 80%. Choose Charge to 100% this time for a full charge, or Run from USB power to listen without regular charging.', 'docs.html#power', 'DAP Neo power settings'],
-        'usb-dac': ['UAC2 up to 192 kHz/32-bit PCM · DoP64 · UAC1 fallback · hardware EQ', 'Uses the single CS43198 DAC and 3.5 mm single-ended output with UAC2 stereo PCM up to 192 kHz at 32 bits, stereo DoP64, UAC1 fallback, and compatible ≤3-filter hardware EQ up to 176.4 kHz. Tap Center to send play/pause, hold Center for the DAC menu, and use the wheel or Vol± for volume.', 'docs.html#usb-dac-audio', 'DAP Neo USB audio guide', 4],
-        headphones: ['4 profiles · crossfeed · single-ended gain · 5 DAC filters · safe start volume', 'The single CS43198 DAC serves the 3.5 mm headphone output.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 4],
-        controls: ['Rotary wheel + Center · Vol± skip while locked · inline remotes · jumps & preview seek', 'Use the front rotary wheel and Center, side volume keys, and Power. The body has no dedicated Menu or Back buttons.', 'docs.html', 'DAP Neo player guide', 4],
+        'usb-dac': ['DoP64 · hardware EQ', 'The single CS43198 applies compatible hardware EQ to PCM up to 176.4 kHz. Tap Center to send play/pause, hold Center for the DAC menu, and use the wheel or Vol± for volume.', 'docs.html#usb-dac-audio', 'DAP Neo USB audio guide'],
+        controls: ['scroll wheel · Center + Vol± to skip · Power + wheel to seek · configurable button combinations · inline remote', 'Turn the wheel to browse and press Center to select. Hold Vol− and turn left to go back. Wheel acceleration, the wheel indicator and Back hints are optional.', 'docs.html', 'DAP Neo player guide'],
         bluetooth: ['Bluetooth disabled in Gnarlyr', 'The DAP Neo supports SBC output with stock firmware. Gnarlyr disables the radio because the ECHO pin routing overlaps the Neo’s Center button.', 'hardware.html#fosi-neo-hardware', 'DAP Neo hardware', 0],
-        jacks: ['3.5 mm single-ended only', 'The single CS43198 DAC feeds the 3.5 mm headphone jack.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 2],
+        jacks: ['3.5 mm single-ended · no balanced jack', 'The single CS43198 DAC feeds the 3.5 mm headphone jack.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 2],
       },
     },
   };
@@ -124,7 +123,8 @@
       summary.append(badge);
     }
     const feature = document.createElement('span');
-    feature.textContent = label;
+    const shared = details.querySelector('[data-shared]')?.textContent;
+    feature.textContent = [shared, label].filter(Boolean).join(' · ');
     summary.append(feature);
     const copy = document.createElement('p');
     copy.textContent = description;
@@ -153,7 +153,7 @@
     const spec = profile.specs?.[key];
     const codec = profile.codecs?.[cell.getAttribute('data-gnarlyr-format')];
     if (spec) renderSpec(cell, spec, slug);
-    else if (codec) cell.replaceChildren(cell.firstChild, codec);
+    else if (codec) cell.querySelector('[data-variant]').textContent = codec;
     else if (/^https?:$/i.test(location.protocol)) {
       // Copies of common rows must point at the guide for their own column,
       // including when the visitor starts on a different player's route.
@@ -175,11 +175,37 @@
     if (offer && offer.target !== player.defaultTarget) retailer.textContent = offer.label;
   }
 
+  // Index each capability once. A different score or explanation alone should
+  // never paint all the shared features in a cell as different.
+  const varyingTerms = [];
+  function indexTerms(cells) {
+    const terms = new Map();
+    for (const cell of cells) {
+      const summary = cell.querySelector('summary');
+      const label = summary ? [...summary.children].at(-1) : cell.querySelector('[data-variant]');
+      if (!label || !label.textContent) continue;
+      const parts = label.textContent.split(' · ');
+      label.replaceChildren();
+      for (const [index, text] of parts.entries()) {
+        if (index) label.append(' · ');
+        const part = document.createElement('span');
+        part.textContent = text;
+        label.append(part);
+        if (!terms.has(text)) terms.set(text, new Map());
+        terms.get(text).set(cell.dataset.player, part);
+      }
+    }
+    for (const matches of terms.values()) {
+      if (matches.size < cells.length) varyingTerms.push(matches);
+    }
+  }
+
   for (const matrix of [table, formats]) {
     for (const template of matrix.querySelectorAll('[data-player="gnarlyr"]')) {
       const cells = models.map(id => id === 'echo' ? template : template.cloneNode(true));
       template.after(...cells.slice(1));
       cells.forEach((cell, i) => configureCell(cell, models[i]));
+      if (template.hasAttribute('data-gnarlyr-spec') || template.hasAttribute('data-gnarlyr-format')) indexTerms(cells);
     }
   }
   document.addEventListener('gnarlyr:releases-updated', displayVersions);
@@ -345,6 +371,11 @@
     if (!ready) {
       displayVersions();
       return;
+    }
+    const builds = setupIds.filter(player => selected.has(player));
+    for (const terms of varyingTerms) {
+      const differs = builds.length > 1 && builds.some(player => !terms.has(player));
+      for (const [player, part] of terms) part.classList.toggle('comparison-delta', differs && selected.has(player));
     }
     for (const { group, rows } of comparedGroups) {
       for (const { row, values } of rows) {

@@ -107,6 +107,7 @@ class FakeElement {
     this.attributes.set(name, String(value));
   }
   getAttribute(name) { return this.attribute(name); }
+  hasAttribute(name) { return this.getAttribute(name) !== null; }
   focus() { this.focused = true; }
   select() { this.selected = true; }
 
@@ -261,7 +262,9 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
     const stock = body.querySelector('td[data-player="stock"]');
     ownCell.dataset.score = stock.dataset.score = '4';
     ownCell.dataset[`${own}-spec`] = 'jacks';
-    ownCell.replaceChildren(element('span'), element('details', {}, [element('summary', {}, ['3.5 mm single-ended · 4.4 mm balanced'])]));
+    ownCell.replaceChildren(element('span'), element('details', {}, [
+      element('summary', {}, [element('span', {}, ['3.5 mm single-ended · 4.4 mm balanced'])]),
+    ]));
     const price = element('td', { 'data-player': own, [`data-${own}-spec`]: 'price' }, [
       element('span'), element('details', {}, [element('summary', {}, ['4 GB $71.74 · 8 GB $73.63'])]),
       element('a', { class: 'comparison-price-link', href: `https://www.amazon.com/dp/B0GK61Y1FD?${shopTag}` }),
@@ -274,23 +277,30 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
         element('span'), element('details', {}, [element('summary', {}, ['Themes']), element('a', { href: '/themes.html' })]),
       ]),
     ]));
-    for (const [key, label, score] of [
-      ['battery', '80% charge target', undefined],
-      ['formats', 'DSD64 via DoP64', '3'],
-      ['install', 'Guided Companion install · manual USB', undefined],
-      ['bluetooth', 'SBC output', '2'],
-      ['usb-dac', 'DoP64 · hardware EQ', '4'],
-      ['restore', 'USB restore', '4'],
+    for (const [key, score] of [
+      ['battery'], ['formats', '3'], ['install'], ['bluetooth', '2'], ['usb-dac', '4'], ['restore', '4'],
+      ['playlists'], ['eq'], ['language'], ['headphones'], ['controls'], ['transfers'], ['browse'],
     ]) {
+      const markup = html.match(new RegExp(`data-${own}-spec="${key}"[^>]*><span[^>]*>.*?</span><details><summary>(.*?)</summary>`))?.[1];
+      assert.ok(markup, `Missing feature summary for ${key}`);
+      const label = decode(markup.replace(/^<span class="comparison-score".*?<\/span>/, '').replace(/<[^>]*>/g, ''));
+      const shared = decode(markup.match(/<span data-shared>(.*?)<\/span>/)?.[1] || '');
+      const title = element('span', {}, [element('span', { 'data-shared': '' }, [shared]), label.slice(shared.length)]);
       const cell = element('td', { 'data-player': own, [`data-${own}-spec`]: key, ...(score && { 'data-score': score }) },
-        [element('span'), element('details', {}, [element('summary', {}, [label])])]);
+        [element('span'), element('details', {}, [element('summary', {}, [title])])]);
       const peers = key === 'bluetooth' ? players.filter(({ id }) => id !== own).map(({ id }) =>
         element('td', { 'data-player': id, 'data-score': '2' })) : [];
       body.append(element('tr', {}, [cell, ...peers]));
     }
-    const dsd = root.querySelector(`#codecs td[data-player="${own}"]`);
-    dsd.dataset[`${own}-format`] = 'dsd';
-    dsd.replaceChildren(element('span'), 'DoP64 over both wired jacks');
+    const codecs = root.querySelector('#codecs tbody');
+    for (const key of ['dsd', 'qoa', 'm3u', 'usb-dac', 'bluetooth', 'bluetooth-in']) {
+      const markup = html.match(new RegExp(`data-${own}-format="${key}"><span[^>]*>.*?</span>(.*?)</td>`))?.[1];
+      assert.ok(markup, `Missing codec entry for ${key}`);
+      const [prefix, variant] = markup.split('<span data-variant>');
+      const cell = element('td', { 'data-player': own, [`data-${own}-format`]: key },
+        [element('span'), decode(prefix), element('span', { 'data-variant': '' }, [decode(variant?.split('</span>')[0] || '')])]);
+      codecs.append(element('tr', {}, [cell]));
+    }
   }
   const document = {
     addEventListener: (event, handler) => selectionListeners.set(event, handler),
@@ -616,6 +626,51 @@ test('without clipboard access the link is shown and selected for copying', asyn
   }
 });
 
+test('shared capabilities stay identical and only different features stand out for the selected builds', async () => {
+  const view = load('?matrix-fixture&compare=' + own);
+  const feature = (key, id) => view.query(spec(key, id)).querySelector('summary').children.at(-1);
+  const codec = (key, id) => view.query(`#codecs td[data-player="${id}"][data-${own}-format="${key}"]`).textContent;
+  const changes = (key, id) => feature(key, id).querySelectorAll('.comparison-delta').map(el => el.textContent);
+  for (const id of [echo, mini, neo]) {
+    assert.match(feature('playlists', id).textContent, /C60\/C90.*M3U.*Favorite Tracks/);
+    assert.match(feature('eq', id).textContent, /10-band.*10-filter.*AutoEQ.*8 slots/);
+    assert.match(feature('language', id).textContent, /7 built-in languages.*font packs/);
+    assert.match(feature('headphones', id).textContent, /4 profiles.*crossfeed.*5 DAC filters/);
+    assert.match(codec('dsd', id), /DSD128.*mono DSD256/);
+    assert.match(codec('usb-dac', id), /UAC2.*192 kHz.*UAC1/);
+    assert.equal(codec('bluetooth-in', id), codec('bluetooth-in', echo));
+  }
+  for (const id of [mini, neo]) {
+    assert.match(feature('playlists', id).textContent, /74\/80 min MixCDs.*M3U8 export/);
+    assert.match(feature('eq', id).textContent, /stereo width/i);
+    assert.match(codec('qoa', id), /mono and stereo/i);
+    assert.match(codec('m3u', id), /export/i);
+    assert.doesNotMatch(feature('install', id).textContent, /guided/i);
+  }
+  assert.match(feature('playlists', echo).textContent, /MixCDs require 1\.1/);
+  assert.match(codec('qoa', echo), /1\.1/);
+  assert.doesNotMatch(codec('m3u', echo), /export/i);
+  assert.match(feature('views', neo).textContent, /Reel-to-reel/);
+  assert.doesNotMatch(feature('views', neo).textContent, /cassette/i);
+  assert.equal(feature('battery', neo).textContent, feature('battery', echo).textContent);
+  assert.equal(feature('usb-dac', neo).textContent, feature('usb-dac', echo).textContent);
+  assert.equal(codec('usb-dac', neo), codec('usb-dac', echo));
+  assert.equal(feature('bluetooth', mini).textContent, feature('bluetooth', echo).textContent);
+  assert.deepEqual(changes('jacks', mini), ['4.4 mm balanced']);
+  assert.ok(changes('playlists', neo).includes('74/80 min MixCDs'));
+  view.toggle(echo);
+  assert.deepEqual(changes('playlists', neo), []);
+  assert.deepEqual(changes('playlists', echo), []);
+  const toggle = view.query('.comparison-differences input');
+  toggle.checked = true;
+  await toggle.dispatch('change');
+  assert.ok(view.query(spec('playlists', mini)).parentElement.hidden);
+  assert.equal(view.query(spec('jacks', neo)).parentElement.hidden, false);
+  view.toggle(neo);
+  view.toggle('stock');
+  assert.deepEqual(changes('jacks', mini), []);
+});
+
 test('each player has independent ratings, setup instructions, audio modes and offers', async () => {
   const view = load('?matrix-fixture&player=echo-mini&compare=' + own);
   assert.deepEqual(view.visible(), [echo, mini, neo]);
@@ -624,7 +679,7 @@ test('each player has independent ratings, setup instructions, audio modes and o
   assert.deepEqual(view.ranking(), [ownName + ' · ECHO', ownName + ' · ECHO MINI', ownName + ' · DAP Neo']);
   const cell = (id, key) => view.query(spec(key, id));
   assert.deepEqual([echo, mini, neo].map(id => cell(id, 'jacks').dataset.score), ['4', '4', '2']);
-  assert.match(cell(neo, 'jacks').querySelector('summary').textContent, /3.5 mm single-ended only/);
+  assert.match(cell(neo, 'jacks').querySelector('summary').textContent, /3.5 mm single-ended · no balanced jack/);
   assert.equal(cell(neo, 'jacks').querySelector('.comparison-score').getAttribute('aria-label'), '2 out of 4');
   assert.match(cell(neo, 'battery').textContent, /80% charge target.*USB-powered listening/);
   assert.doesNotMatch(cell(mini, 'battery').textContent, /80%|USB-powered/);
@@ -638,7 +693,8 @@ test('each player has independent ratings, setup instructions, audio modes and o
   assert.equal(cell(neo, 'bluetooth').dataset.score, '0');
   assert.match(cell(neo, 'bluetooth').textContent, /disabled.*pin routing/);
   assert.match(view.query('.comparison-score-summary').textContent, /^6 of 6 /);
-  assert.match(view.query(dsdFormat(neo)).textContent, /DoP64 through the 3.5 mm output/);
+  assert.equal(view.query(dsdFormat(neo)).textContent, view.query(dsdFormat(echo)).textContent);
+  assert.match(cell(neo, 'formats').textContent, /DoP64 through the 3.5 mm output/);
   assert.match(view.query(dsdFormat(mini)).textContent, /88.2 kHz PCM/);
   assert.match(cell(mini, 'formats').textContent, /88.2 kHz PCM/);
   assert.doesNotMatch(cell(mini, 'formats').textContent, /DoP64/);
