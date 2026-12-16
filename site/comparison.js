@@ -69,7 +69,7 @@
       heading: 'DAP Neo', slug: 'fosi-dap-neo', preset: 'neo',
       codecs: {
         ...alphaCodecs,
-        bluetooth: 'No Bluetooth output in Gnarlyr.',
+        bluetooth: playerApi?.getProfile('fosi-neo')?.hardware?.bluetooth || 'SBC (experimental)',
       },
       specs: {
         ...alphaSpecs,
@@ -81,7 +81,7 @@
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
         'usb-dac': ['DoP64 · hardware EQ', 'The single CS43198 applies compatible hardware EQ to PCM up to 176.4 kHz. Tap Center to send play/pause, hold Center for the DAC menu, and use the wheel or Vol± for volume.', 'docs.html#usb-dac-audio', 'DAP Neo USB audio guide'],
         controls: ['scroll wheel · Center + Vol± to skip · Power + wheel to seek · configurable button combinations · inline remote', 'Turn the wheel to browse and press Center to select. Hold Vol− and turn left to go back. Wheel acceleration, the wheel indicator and Back hints are optional.', 'docs.html', 'DAP Neo player guide'],
-        bluetooth: ['Bluetooth disabled in Gnarlyr', 'The DAP Neo supports SBC output with stock firmware. Gnarlyr disables the radio because the ECHO pin routing overlaps the Neo’s Center button.', 'hardware.html#fosi-neo-hardware', 'DAP Neo hardware', 0],
+        bluetooth: ['SBC output (experimental) · separate volume · 6 saved devices · Center to reconnect', 'Pair headphones or a speaker in Settings → Connections → Bluetooth. Press Center to reconnect the last device.', 'docs.html#usb', 'Bluetooth headphones'],
         jacks: ['3.5 mm single-ended · no balanced jack', 'The single CS43198 DAC feeds the 3.5 mm headphone jack.', 'hardware.html#fosi-neo-hardware', 'DAP Neo audio hardware', 2],
       },
     },

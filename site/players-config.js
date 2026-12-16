@@ -199,7 +199,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "seSnr": "127 dB",
         "balSnr": "No 4.4 mm jack",
         "remote": "Yes",
-        "bluetooth": "Unavailable",
+        "bluetooth": "SBC (experimental)",
         "eq": "3-band hardware EQ",
         "dsd64": "DoP64",
         "wideband": "Yes",

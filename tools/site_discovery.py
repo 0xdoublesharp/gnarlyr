@@ -23,7 +23,7 @@ HARDWARE_SECTIONS = (
         ("Single-ended SNR", "seSnr"), ("Balanced SNR", "balSnr"),
         ("Inline remote", "remote"), ("Bluetooth on stock", "bluetoothStock"), ("USB DAC", "usbDac"),
     )),
-    ("gnarlyr", f"{BRAND} v1.1", (
+    (BRAND.lower(), f"{BRAND} v1.1", (
         ("Bluetooth output", "bluetooth"), ("Equalizer", "eq"), ("Wired DSD64", "dsd64"),
         ("192 kHz wideband", "wideband"), ("Display driver", "displayDriver"),
         ("CPU clock", "clock"), ("Firmware build", "build"), ("USB drive label", "volumeLabel"),
@@ -87,7 +87,7 @@ COMPARISONS = {
     "vs-fosi-neo.html": Comparison(
         "fosi-neo", "Fosi stock", "fosi", "now-playing-spectrum", "Turn the wheel in the interactive tour.",
         "Scroll through your music with the wheel, press Center to play, or make a MixCD with a 74- or 80-minute limit.",
-        f"Choose Fosi firmware for Bluetooth playback. The {BRAND} alpha uses the wired headphone output.",
+        f"Both support 3.5 mm headphones. SBC Bluetooth output is experimental in {BRAND} 1.1.",
         "https://support.fosiaudio.com/products/dapneo"),
     "vs-podium.html": Comparison(
         "echo", "Podium", "podium", "up-next", "Rearrange tracks without stopping playback.",

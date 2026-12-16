@@ -633,6 +633,8 @@ class PlayerPathTests(unittest.TestCase):
             groups = table.findall('tbody/tr/th[@scope="rowgroup"]')
             self.assertEqual([th.text for th in groups], ["Device", "Audio", f"{BRAND} v1.1"])
             self.assertTrue(all(int(th.get("colspan")) == len(ids) + 1 for th in groups))
+            for body in table.findall("tbody"):
+                self.assertIn(f'href="#{body.get("id")}"', page)
             rows = {}
             for row in table.findall("tbody/tr"):
                 if row.find('th[@scope="row"]') is None:
@@ -647,7 +649,7 @@ class PlayerPathTests(unittest.TestCase):
             self.assertEqual(rows["Total pixels"], ["106,560", "54,400", "54,400", "76,800"])
             self.assertEqual(rows["Wired DSD64"], ["DoP64", "88.2 kHz PCM", "88.2 kHz PCM", "DoP64"])
             self.assertEqual(rows["Bluetooth on stock"], ["SBC"] * 4)
-            self.assertEqual(rows["Bluetooth output"], ["SBC", "SBC", "SBC", "Unavailable"])
+            self.assertEqual(rows["Bluetooth output"], ["SBC", "SBC", "SBC", "SBC (experimental)"])
 
     def test_player_paths_are_generated_for_all_three_players(self):
         for slug in ("echo", "echo-mini", "fosi-dap-neo"):
@@ -663,6 +665,8 @@ class PlayerPathTests(unittest.TestCase):
         docs = self.files["fosi-dap-neo/docs.html"].decode()
         self.assertIn('data-player-guide="fosi-neo"', docs)
         self.assertNotIn('data-player-guide="echo"', docs)
+        self.assertIn('data-guide-model="echo-mini fosi-neo">\n  <h3>Bluetooth controls</h3>', docs)
+        self.assertIn('data-guide-model="fosi-neo">Center</span> to reconnect', docs)
         for slug, player, guide in (("echo", "echo", "echo"), ("echo-mini", "echo-mini", "echo-mini-512"),
                                     ("fosi-dap-neo", "fosi-neo", "fosi-neo")):
             with self.subTest(slug=slug):

@@ -658,6 +658,7 @@ test('shared capabilities stay identical and only different features stand out f
   assert.equal(feature('usb-dac', neo).textContent, feature('usb-dac', echo).textContent);
   assert.equal(codec('usb-dac', neo), codec('usb-dac', echo));
   assert.equal(feature('bluetooth', mini).textContent, feature('bluetooth', echo).textContent);
+  assert.match(codec('bluetooth', neo), /SBC \(experimental\)/);
   assert.deepEqual(changes('jacks', mini), ['4.4 mm balanced']);
   assert.ok(changes('playlists', neo).includes('74/80 min MixCDs'));
   view.toggle(echo);
@@ -710,8 +711,9 @@ test('each player has independent ratings, setup instructions, audio modes and o
   assert.equal(neoUsbDac.querySelector('a').getAttribute('href'), '/fosi-dap-neo/docs.html#usb-dac-audio');
   assert.match(cell(neo, 'restore').textContent, /Stock DP3_V162\.IMG copy/);
   assert.match(cell(neo, 'install').textContent, new RegExp(escapeRegExp(identity.fosi_neo.update_file)));
-  assert.equal(cell(neo, 'bluetooth').dataset.score, '0');
-  assert.match(cell(neo, 'bluetooth').textContent, /disabled.*pin routing/);
+  assert.equal(cell(neo, 'bluetooth').dataset.score, cell(echo, 'bluetooth').dataset.score);
+  assert.match(cell(neo, 'bluetooth').textContent, /SBC output \(experimental\).*Center to reconnect/);
+  assert.equal(cell(neo, 'bluetooth').querySelector('a').getAttribute('href'), '/fosi-dap-neo/docs.html#usb');
   assert.match(view.query('.comparison-score-summary').textContent, /^6 of 6 /);
   assert.equal(view.query(dsdFormat(neo)).textContent, view.query(dsdFormat(echo)).textContent);
   assert.match(cell(neo, 'formats').textContent, /DoP64 through the 3.5 mm output/);
