@@ -17,6 +17,7 @@ const columns = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
 const players = [...columns.matchAll(/data-player="([a-z0-9]+)">([^<]+)</g)].map(([, id, name]) => ({ id, name: decode(name) }));
 const playerName = new Map(players.map(({ id, name }) => [id, name]));
 const [echo, mini, neo] = ['echo', 'echo-mini', 'fosi-neo'].map(id => own + '-' + id);
+const echoAlpha = echo + '-alpha';
 const spec = (key, id) => `[data-player="${id}"][data-${own}-spec="${key}"]`;
 const dsdFormat = id => `[data-player="${id}"][data-${own}-format="dsd"]`;
 const playerChangeEvent = `${own}:playerchange`;
@@ -421,18 +422,19 @@ test('both comparisons start with visible checkbox pills for every player and fi
     assert.equal(picker.localName, 'fieldset');
     assert.equal(picker.querySelector('details'), null);
     const inputs = picker.querySelectorAll('input');
-    assert.deepEqual(inputs.map(input => input.value), [echo, mini, neo, ...players.slice(1).map(player => player.id)]);
+    assert.deepEqual(inputs.map(input => input.value), [echo, echoAlpha, mini, neo, ...players.slice(1).map(player => player.id)]);
     for (const input of inputs) {
       assert.equal(input.type, 'checkbox');
       assert.equal(input.parentElement.htmlFor, input.id);
       assert.ok(!ids.has(input.id));
       ids.add(input.id);
     }
-    for (const [index, profile] of [...profiles.values()].entries()) {
-      const label = inputs[index].parentElement;
+    for (const profile of profiles.values()) {
+      const label = inputs.find(input => input.value === own + '-' + profile.id).parentElement;
       assert.equal(label.textContent, ownName + ' · ' + profile.shortName);
       assert.equal(label.querySelector('small').getAttribute('data-setup-version'), profile.id);
     }
+    assert.equal(inputs[1].parentElement.querySelector('small').getAttribute('data-setup-version'), 'echo-alpha');
     for (const input of inputs.filter(({ value }) => ['stock', 'mini', 'fosi'].includes(value))) {
       assert.match(input.parentElement.textContent, /\(stock\)/);
     }
@@ -540,7 +542,7 @@ test('a shared link restores the same view before the first render', () => {
   const preset = load('?compare=rockbox');
   assert.deepEqual(preset.visible(), [echo, 'y1rock', 'f20']);
   assert.deepEqual(snapshot(preset).selects, ['rockbox', 'rockbox', 'even']);
-  assert.deepEqual(load('?compare=all').visible(), [echo, mini, neo, ...players.slice(1).map(({ id }) => id)]);
+  assert.deepEqual(load('?compare=all').visible(), [echo, echoAlpha, mini, neo, ...players.slice(1).map(({ id }) => id)]);
 
   const original = load('#feature-matrix');
   original.choose('comparison-players', 'rockbox');
@@ -669,6 +671,24 @@ test('shared capabilities stay identical and only different features stand out f
   view.toggle(neo);
   view.toggle('stock');
   assert.deepEqual(changes('jacks', mini), []);
+});
+
+test('the ECHO version preset compares features on identical hardware and survives sharing', async () => {
+  const view = load('?matrix-fixture&compare=echo-versions&differences=1', { stored: 'fosi-neo' });
+  assert.deepEqual(view.checked(), [echo, echoAlpha]);
+  assert.deepEqual(view.visible(1), [echo, echoAlpha]);
+  assert.equal(view.value('format-players'), 'echo-versions');
+  const cell = (id, key) => view.query(spec(key, id));
+  assert.match(cell(echoAlpha, 'playlists').textContent, /MixCDs.*M3U8 export/);
+  assert.match(cell(echoAlpha, 'views').textContent, /480 × 222.*animated themes/);
+  assert.match(cell(echoAlpha, 'eq').textContent, /hardware EQ · stereo width/);
+  assert.equal(cell(echoAlpha, 'install').querySelector('a').getAttribute('href'), '/echo/install.html#echo-alpha');
+  assert.equal(cell(echoAlpha, 'jacks').parentElement.hidden, true);
+  assert.equal(cell(echoAlpha, 'playlists').parentElement.hidden, false);
+  assert.equal(cell(echoAlpha, 'price').querySelector('.comparison-price-link').getAttribute('href'),
+    cell(echo, 'price').querySelector('.comparison-price-link').getAttribute('href'));
+  await view.copyLink();
+  assert.deepEqual(load(view.clipboard.writes.at(-1)).checked(), [echo, echoAlpha]);
 });
 
 test('each player has independent ratings, setup instructions, audio modes and offers', async () => {

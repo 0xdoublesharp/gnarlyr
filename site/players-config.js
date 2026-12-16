@@ -27,7 +27,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
   "players": [
     {
       "id": "echo",
-      "pitch": "Browse by cover on the wide screen, line up the next side of a mixtape, and tune your headphones with Gnarlyr 1.0.",
+      "pitch": "Browse by cover and make mixtapes on Gnarlyr 1.0, or try 1.1 alpha for MixCDs, stereo width and animated themes.",
       "slug": "echo",
       "name": "Snowsky ECHO",
       "shortName": "ECHO",

@@ -480,6 +480,43 @@ test('declarative data-player-view, data-player-only, routes, fields, and auto-s
   assert.equal(screenSlot.textContent, '320 × 240');
 });
 
+test('ECHO offers two identically named images with their own versions, checksums and release notes', async () => {
+  const stable = 'v1.0.2';
+  const alpha = 'v1.1.0-alpha';
+  const entry = (tag) => ({
+    tag_name: tag, prerelease: tag === alpha, draft: false, html_url: `${repoReleases}/tag/${tag}`,
+    assets: ['ECHOECHO.img', 'SHA256SUMS'].map(name => ({
+      name, browser_download_url: `${repoReleases}/download/${tag}/${name}`,
+    })),
+  });
+  const primary = new FakeElement('article', { 'data-player-release-box': 'echo', 'data-release-mode': 'hydrate' });
+  const preview = new FakeElement('article', { 'data-player-preview-box': 'echo' });
+  const pill = new FakeElement('span', { 'data-player-preview-pill': 'echo' });
+  const badges = new FakeElement('div', { 'data-player-release-badges': 'echo' });
+  for (const attr of ['download', 'checksum', 'notes']) primary.append(new FakeElement('a', { ['data-release-' + attr]: '' }));
+  const { window } = bootSite({
+    href: `${siteOrigin}/install.html`,
+    buildDom(body) { body.append(primary, preview, pill, badges); },
+  });
+  const releases = window[releasesApiName];
+  for (const tags of [[alpha, stable], [stable, alpha]]) {
+    await releases.refresh({ releases: tags.map(entry) });
+    assert.equal(releases.get('echo').primary.tag, stable);
+    assert.deepEqual(badges.children.map(el => el.textContent), [stable, alpha]);
+    assert.equal(pill.textContent, alpha);
+    for (const [box, version] of [[primary, stable], [preview, alpha]]) {
+      const links = box.querySelectorAll('a');
+      assert.equal(links[0].textContent, `Download ${version} ↓`);
+      assert.equal(links[0].getAttribute('href'), `${repoReleases}/download/${version}/ECHOECHO.img`);
+      assert.equal(links[1].getAttribute('href'), `${repoReleases}/download/${version}/SHA256SUMS`);
+      assert.equal(links[2].getAttribute('href'), `${repoReleases}/tag/${version}`);
+    }
+  }
+  await releases.refresh({ releases: [entry(stable)] });
+  assert.equal(pill.hidden, true);
+  assert.ok(!preview.collectText().includes('Download ' + alpha));
+});
+
 test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 prerelease and asset matching', async () => {
   let echoBadges;
   let mini512Badges;

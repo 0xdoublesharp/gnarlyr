@@ -133,6 +133,7 @@ class PublishedLanguageTests(unittest.TestCase):
                 self.assertIn(f'release-badge--{channel}">{messages[key]["translation"]}</span>', html)
             for slug, key in (("echo", "home.m187"), ("echo-mini", "home.m188"), ("fosi-dap-neo", "home.m189")):
                 self.assertIn(f'<a href="/{slug}/install.html">{messages[key]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/echo/install.html#echo-alpha">{messages["home.m190"]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):

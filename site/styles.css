@@ -1247,6 +1247,10 @@ footer p { margin-top: 12px; max-width: 760px; }
 .release-card-head h3 { margin: 0; font-size: 20px; color: var(--paper); }
 .companion-install-card { margin-top: 22px; }
 .firmware-download-tracks .release-preview-card { margin-top: 0; }
+.firmware-download-tracks .download-actions { margin-top: auto; }
+.firmware-download-tracks .download-meta { margin-top: 0; }
+.firmware-download-tracks > article:target { outline: 2px solid var(--mint); outline-offset: 3px; }
+.firmware-download-tracks > .release-preview-card:target { outline-color: var(--peach); }
 .release-preview-card {
   margin-top: 16px;
   border-color: rgba(255, 210, 143, 0.36);
@@ -2503,7 +2507,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 }
 
 @media (min-width: 601px) and (max-width: 840px) {
-  .comparison-models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .comparison-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .comparison-controls .comparison-models label { display: grid; grid-template-columns: auto 1fr; row-gap: 1px; line-height: 1.35; font-size: 13px; }
   .comparison-models input { grid-row: span 2; }
   .comparison-models small { grid-column: 2; }

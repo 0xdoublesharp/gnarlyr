@@ -1037,6 +1037,11 @@
       "source_sha256": "c26cd14cfa81142942d196e8f4618c6765d5ff9b3fc128000d98236bb8e511e6",
       "translation": "DAP Neo"
     },
+    "home.m190": {
+      "source": "ECHO",
+      "source_sha256": "23c3bebf31826568ef891d4c8f852b3875d2e5beff0ca44e02bd310c892c0923",
+      "translation": "ECHO"
+    },
     "home.choose": {
       "source": "Find your player",
       "source_sha256": "c93248d885da978d747bb43e887d53ba67b23fa22d71802991ad770821182692",

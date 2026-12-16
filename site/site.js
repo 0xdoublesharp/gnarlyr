@@ -670,7 +670,6 @@
             'data-release-channel': info.primary.channel,
           }, formatReleaseLabel(info.primary)),
         );
-        if (container.hasAttribute('data-primary-only')) return;
         if (info.preview) {
           container.append(
             createEl('span', {
@@ -708,7 +707,16 @@
       return labels.filter(Boolean).join(' · ') || 'Source build';
     }
 
-    function appendTrackActionLinks(actions, updateRec, firstRec) {
+    function echoEditions(info) {
+      if (info.targetId !== 'echo' || info.primary?.channel !== 'stable' || !info.preview) return false;
+      return ['primary', 'preview'].every(track => {
+        const update = info.update?.[track];
+        const first = info.firstInstall?.[track];
+        return update && first && update.tag === first.tag && update.assetName === first.assetName;
+      });
+    }
+
+    function appendTrackActionLinks(actions, updateRec, firstRec, byVersion = false) {
       const sameRelease = Boolean(updateRec && firstRec && updateRec.tag === firstRec.tag);
       const sameAsset = Boolean(sameRelease && updateRec.assetName === firstRec.assetName);
 
@@ -775,7 +783,8 @@
         }
       }
       if (updateRec?.downloadUrl) {
-        const label = hasDistinctStockInstall ? `Update (${updateRec.assetName}) ↓` : `Download ${updateRec.assetName} ↓`;
+        const label = hasDistinctStockInstall ? `Update (${updateRec.assetName}) ↓`
+          : `Download ${byVersion ? updateRec.tag : updateRec.assetName} ↓`;
         actions.append(
           createEl('a', { class: 'button language-secondary', href: updateRec.downloadUrl }, label),
         );
@@ -829,13 +838,15 @@
       clearChildren(box);
       const sameRelease = Boolean(updatePreview && firstPreview && updatePreview.tag === firstPreview.tag);
       const sameAsset = Boolean(sameRelease && updatePreview.assetName === firstPreview.assetName);
+      const editions = echoEditions(info);
+      const echoAlpha = editions && /^v1\.1\.\d+-alpha/.test(anchor.tag);
       const head = createEl('div', { class: 'release-card-head' });
       const titleTag = updatePreview && firstPreview && !sameRelease
         ? `${updatePreview.tag} / ${firstPreview.tag}`
         : '';
       head.append(
         createEl('span', { class: `release-badge release-badge--${anchor.channel}` }, formatReleaseLabel(anchor)),
-        createEl('h3', {}, titleTag ? `Gnarlyr ${titleTag}` : 'Gnarlyr'),
+        createEl('h3', {}, titleTag ? `Gnarlyr ${titleTag}` : editions ? 'Try new features' : 'Gnarlyr'),
       );
 
       let copyText;
@@ -862,12 +873,15 @@
           ? `Use ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
           : `Use ${updatePreview.assetName}.`;
       }
-      if (updatePreview && !firstPreview && !verifiedStockFile(targetConfig)) {
+      if (echoAlpha) {
+        copyText = `Try MixCDs, stereo width and animated themes. For a first install or update, use this version’s ${anchor.assetName}.`;
+        if (anchor.checksumUrl) copyText += ` Verify it against the matching ${anchor.checksumName}.`;
+      } else if (updatePreview && !firstPreview && (!verifiedStockFile(targetConfig) || targetConfig.id === 'echo')) {
         copyText += ' Only for players already running Gnarlyr.';
       }
       const copy = createEl('p', {}, copyText);
       const actions = createEl('div', { class: 'download-actions' });
-      appendTrackActionLinks(actions, updatePreview, firstPreview);
+      appendTrackActionLinks(actions, updatePreview, firstPreview, editions);
       const meta = createEl('div', { class: 'download-meta' });
       if (updatePreview && firstPreview && !sameRelease) {
         meta.append(
@@ -879,7 +893,9 @@
           createEl('a', { class: 'text-link', href: anchor.releaseUrl }, `${formatReleaseLabel(anchor)} release notes ↗`),
         );
       }
-      meta.append(createEl('a', { class: 'text-link', href: releasesBaseUrl() }, 'All GitHub Releases ↗'));
+      meta.append(echoAlpha
+        ? createEl('a', { class: 'text-link', href: `https://github.com/${PLAYERS_CONFIG.repository}/issues/new?template=alpha-feedback.yml` }, 'Give feedback ↗')
+        : createEl('a', { class: 'text-link', href: releasesBaseUrl() }, 'All GitHub Releases ↗'));
       box.append(head, copy, actions, meta);
     }
 
@@ -904,6 +920,7 @@
         const sameRelease = Boolean(updateRec && firstRec && updateRec.tag === firstRec.tag);
         const sameAsset = Boolean(sameRelease && updateRec.assetName === firstRec.assetName);
         const hasSplitTracks = Boolean(updateRec && firstRec && !sameAsset);
+        const editions = echoEditions(info);
 
         const badgeSlot = box.querySelector('[data-release-badge-slot]');
         if (badgeSlot) {
@@ -914,7 +931,7 @@
         if (heading) {
           heading.textContent = updateRec && firstRec && !sameRelease
             ? `Gnarlyr ${updateRec.tag} / ${firstRec.tag}`
-            : 'Gnarlyr';
+            : editions ? 'Recommended' : 'Gnarlyr';
         }
 
         if (typeof box.querySelectorAll === 'function') {
@@ -938,7 +955,7 @@
             primaryLink.setAttribute('href', primaryRec.downloadUrl);
             clearChildren(primaryLink);
             if (hasStockInstallInAnchor) {
-              primaryLink.textContent = `Download ${primaryRec.assetName} ↓`;
+              primaryLink.textContent = `Download ${editions ? primaryRec.tag : primaryRec.assetName} ↓`;
             } else if (updateRec) {
               primaryLink.textContent = hasSplitTracks
                 ? `Download ${updateRec.assetName} (update) ↓`
@@ -1406,6 +1423,13 @@
     }
 
     registerReleaseSlots('data-player-release-badges', renderReleaseBadgeRow);
+    registerReleaseSlots('data-player-preview-pill', (el, info) => {
+      el.hidden = !info?.preview;
+      if (!el.hidden) {
+        setReleaseText(el, formatReleaseLabel(info.preview));
+        el.dataset.releaseChannel = info.preview.channel;
+      }
+    });
     registerReleaseSlots('data-player-release-pill', (el, info) => {
       if (!info) return;
       setReleaseText(el, info.primary ? formatReleaseLabel(info.primary) : unavailableLabel(info));

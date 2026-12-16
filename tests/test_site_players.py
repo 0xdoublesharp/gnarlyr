@@ -118,6 +118,11 @@ class FosiDapNeoSiteTests(unittest.TestCase):
     def test_per_player_release_hooks_exist_for_every_target(self):
         players_html = self.pages["players.html"]
         install_html = self.pages["install.html"]
+        self.assertIn('data-player-preview-pill="echo"', install_html)
+        self.assertIn('id="echo-alpha" data-player-preview-box="echo"', install_html)
+        self.assertIn('href="/echo/install.html#echo-alpha"', self.pages["index.html"])
+        self.assertIn('compare=echo-versions&amp;differences=1#feature-matrix', install_html)
+        self.assertNotIn('data-primary-only', players_html)
         for target_id in ("echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"):
             with self.subTest(target=target_id):
                 self.assertIn(f'data-player-release-badges="{target_id}"', players_html)

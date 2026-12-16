@@ -37,6 +37,11 @@
   };
   const priceOf = player => table.querySelector(`#player-price-row [data-player="${player}"] summary`)?.textContent;
   const screen = (id, fallback) => playerApi?.getProfile(id)?.screen?.label || fallback;
+  const alphaViews = (id, size, deck) => [
+    screen(id, size) + ' · ' + deck + ' · screen transitions · animated themes',
+    `Choose Cover, Cover (Full), ${deck}, VU or Spectrum. Customize Home, the status bar and screen transitions. Themes can animate startup and shutdown.`,
+    'docs.html#playing-styles', 'Player views',
+  ];
   const devices = {
     echo: { heading: 'ECHO', slug: 'echo', preset: 'echo' },
     'echo-mini': {
@@ -48,7 +53,7 @@
       },
       specs: {
         ...alphaSpecs,
-        views: [screen('echo-mini', '320 × 170') + ' · Cassette · screen transitions', 'Choose Cover, Cover (Full), Cassette, VU or Spectrum. Customize Home and the status bar, and choose how screens change.', 'docs.html#playing-styles', 'ECHO MINI player views'],
+        views: alphaViews('echo-mini', '320 × 170', 'Cassette'),
         eq: ['stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The MINI uses software EQ for local playback. USB DAC mode bypasses it.', 'docs.html#sound', 'ECHO MINI sound settings'],
         price: [priceOf('mini') || '512 MB or 8 GB', 'The Amazon listing is for the 8 GB MINI. Choose a build to match the internal storage.', 'players.html#echo-mini', 'Choose your MINI'],
         formats: ['DSD64 as PCM · QOA', 'Uncompressed DSD64 plays as 88.2 kHz PCM on the ECHO MINI. QOA playback requires Gnarlyr 1.1.', 'docs.html#music', 'Player guide'],
@@ -68,7 +73,7 @@
       },
       specs: {
         ...alphaSpecs,
-        views: [screen('fosi-neo', '320 × 240') + ' · Reel-to-reel · screen transitions', 'Choose Cover, Cover (Full), Reel-to-reel, VU or Spectrum. Customize Home and the status bar, and choose how screens change.', 'docs.html#playing-styles', 'DAP Neo player views'],
+        views: alphaViews('fosi-neo', '320 × 240', 'Reel-to-reel'),
         eq: ['hardware EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The CS43198 can apply compatible curves of up to three filters through 176.4 kHz. Other local PCM curves use software EQ.', 'docs.html#sound', 'DAP Neo sound settings'],
         price: [priceOf('fosi') || 'DAP Neo', 'Ships with Fosi firmware. Gnarlyr is a separate download.', 'install.html#fosi-neo', 'Check compatibility'],
         formats: ['DSD64 via DoP64 · QOA', 'DSD64 can play as DoP64 through the 3.5 mm output with processing bypassed. QOA playback requires Gnarlyr 1.1.', 'docs.html#music', 'Player guide'],
@@ -83,11 +88,25 @@
   };
   // The static ECHO cells supply shared features and the no-script fallback.
   // Give each setup its own cells before indexing ratings, links and filters.
-  const models = Object.keys(devices);
+  const variants = {
+    ...devices,
+    'echo-alpha': {
+      ...devices.echo, player: 'echo', heading: 'ECHO alpha', codecs: alphaCodecs,
+      specs: {
+        ...alphaSpecs,
+        views: alphaViews('echo', '480 × 222', 'Cassette'),
+        eq: ['hardware EQ · stereo width', 'Use the ECHO’s hardware EQ for compatible curves or adjust stereo width in software.', 'docs.html#sound', 'ECHO sound settings'],
+        formats: ['DSD64 via DoP64 · QOA', 'Play QOA files or send DSD64 over PCM to the wired DACs.', 'docs.html#music', 'Player guide'],
+        controls: ['8 tap/hold mappings · jumps & preview seek · configurable button combinations · inline remote', 'Remap individual buttons and combinations, or use a compatible inline remote.', 'docs.html', 'ECHO player guide'],
+        install: ['guided Companion install', 'Select the alpha in Companion’s Nightly channel or download the ECHO alpha for USB installation.', 'install.html#echo-alpha', 'ECHO alpha'],
+      },
+    },
+  };
+  const models = ['echo', 'echo-alpha', ...Object.keys(devices).filter(id => id !== 'echo')];
   const setup = id => 'gnarlyr-' + id;
   const setupIds = models.map(setup);
   const brand = table.querySelector('thead [data-player="gnarlyr"]').firstChild.textContent;
-  const setupName = id => brand + ' · ' + (playerApi?.getProfile(id)?.shortName || devices[id].heading);
+  const setupName = id => brand + ' · ' + variants[id].heading;
 
   function versionLabel(id) {
     const version = document.createElement('small');
@@ -97,9 +116,9 @@
 
   function displayVersions() {
     for (const id of models) {
-      const profile = playerApi?.getProfile(id);
+      const profile = playerApi?.getProfile(variants[id].player || id);
       const release = globalThis.gnarlyrReleases?.get(profile?.defaultTarget || id);
-      const track = profile?.releaseTrack === 'alpha' ? release?.prerelease : release?.stable;
+      const track = id === 'echo-alpha' || profile?.releaseTrack === 'alpha' ? release?.prerelease : release?.stable;
       const version = track?.tag || (release?.upcoming?.targetVersion
         ? 'v' + release.upcoming.targetVersion + ' · upcoming' : release?.primary?.tag);
       for (const label of document.querySelectorAll('[data-setup-version="' + id + '"]')) {
@@ -139,8 +158,8 @@
   }
 
   function configureCell(cell, id) {
-    const profile = devices[id];
-    const player = playerApi?.getProfile(id);
+    const profile = variants[id];
+    const player = playerApi?.getProfile(profile.player || id);
     const slug = player?.slug || profile.slug;
     cell.dataset.player = setup(id);
     if (cell.localName === 'th') {
@@ -209,7 +228,8 @@
     }
   }
   document.addEventListener('gnarlyr:releases-updated', displayVersions);
-  groups.gnarlyr = setupIds;
+  groups.gnarlyr = Object.keys(devices).map(setup);
+  groups['echo-versions'] = [setup('echo'), setup('echo-alpha')];
 
   const names = new Map([...table.querySelectorAll('thead [data-player]')].map(heading => [
     heading.dataset.player, heading.firstChild.textContent,
@@ -328,7 +348,7 @@
     pickerCounts.push(count);
     const actions = document.createElement('div');
     actions.className = 'comparison-picker-actions';
-    actions.append(pickerAction('comparison-builds', brand + ' on all players', setupIds),
+    actions.append(pickerAction('comparison-builds', brand + ' on all players', groups.gnarlyr),
       pickerAction('comparison-clear', 'Clear', []));
     const builds = document.createElement('div');
     builds.className = 'comparison-models';
