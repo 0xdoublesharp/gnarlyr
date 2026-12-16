@@ -16,7 +16,6 @@ const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').re
 const columns = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
 const players = [...columns.matchAll(/data-player="([a-z0-9]+)">([^<]+)</g)].map(([, id, name]) => ({ id, name: decode(name) }));
 const playerName = new Map(players.map(({ id, name }) => [id, name]));
-const primarySelect = `comparison-${own}-player`;
 const [echo, mini, neo] = ['echo', 'echo-mini', 'fosi-neo'].map(id => own + '-' + id);
 const spec = (key, id) => `[data-player="${id}"][data-${own}-spec="${key}"]`;
 const dsdFormat = id => `[data-player="${id}"][data-${own}-format="dsd"]`;
@@ -80,6 +79,11 @@ class FakeElement {
     }
   }
 
+  prepend(node) {
+    node.parentElement = this;
+    this.childNodes.unshift(node);
+  }
+
   cloneNode(deep) {
     const children = deep ? this.childNodes.map(child => child.cloneNode?.(true) ?? child.textContent) : [];
     const copy = new FakeElement(this.localName, Object.fromEntries(this.attributes), children);
@@ -98,7 +102,10 @@ class FakeElement {
     this.append(...nodes);
   }
 
-  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  setAttribute(name, value) {
+    if (name.startsWith('data-')) this.dataset[name.slice(5)] = String(value);
+    this.attributes.set(name, String(value));
+  }
   getAttribute(name) { return this.attribute(name); }
   focus() { this.focused = true; }
   select() { this.selected = true; }
@@ -216,7 +223,6 @@ const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push
 
 function load(address, { restoredWeight, stored, clipboard = workingClipboard() } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
-  const devices = optionsOf(primarySelect);
   const selectionListeners = new Map();
   const playerChanges = [];
   const playerNavigation = [];
@@ -226,8 +232,7 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
     element('section', { id: 'feature-matrix' }, [
       element('div', { class: 'comparison-controls', hidden: '' }, [
         element('label', { class: 'comparison-differences' }, [element('input', { type: 'checkbox' })]),
-        new FakeSelect(primarySelect, devices),
-        element('label', { for: 'comparison-players' }, ['Compare ', new FakeSelect('comparison-players', presets)]),
+        element('label', { for: 'comparison-players' }, ['Preset ', new FakeSelect('comparison-players', presets)]),
         element('label', { for: 'comparison-priority' }, ['Weight by ', priority]),
         element('div', { class: 'comparison-share' }, [
           element('button', { class: 'copy-button', type: 'button', id: 'comparison-copy-link', 'aria-label': copyAction }, [
@@ -245,7 +250,7 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
     element('section', { id: 'codecs' }, [
       element('div', { class: 'comparison-controls', hidden: '' }, [
         element('label', { class: 'comparison-differences' }, [element('input', { type: 'checkbox' })]),
-        element('label', { for: 'format-players' }, ['Compare ', new FakeSelect('format-players', presets)]),
+        element('label', { for: 'format-players' }, ['Preset ', new FakeSelect('format-players', presets)]),
       ]),
       matrix('Codec comparison', [{}]),
     ]),
@@ -381,7 +386,7 @@ test('the page markup still offers the presets, priorities and setups these link
   assert.ok(players.length > 8);
   for (const id of [own, 'stock', 'podium', 'hiby', 'tangara', 'y1rock', 'f20']) assert.ok(playerName.has(id), id);
   assert.deepEqual(optionsOf('format-players'), presets);
-  assert.equal(optionsOf(primarySelect).length, profiles.size);
+  assert.doesNotMatch(html, new RegExp(`id="comparison-${own}-player"`));
   assert.ok(presets.some(option => option.value === own));
   assert.doesNotMatch(html, /Stock releases checked/);
   assert.match(html, new RegExp(`data-${own}-spec="battery"`));
@@ -393,6 +398,78 @@ test('the page markup still offers the presets, priorities and setups these link
   assert.match(html, /<input class="comparison-link" id="comparison-link" type="url" aria-label="[^"]+" readonly hidden>/);
   assert.match(html, /<p class="copy-status" id="comparison-copy-link-status" role="status" aria-live="polite"><\/p>/);
   for (const { group } of scoredRows) assert.ok(priorities.some((option) => option.value === group), group);
+});
+
+test('both comparisons start with visible checkbox pills for every player and firmware', () => {
+  const view = load('?player=echo-mini&compare=mini');
+  const controls = view.queryAll('.comparison-controls');
+  assert.equal(controls.length, 2);
+  const ids = new Set();
+  for (const control of controls) {
+    const picker = control.querySelector('.comparison-picker');
+    assert.equal(control.firstChild, picker);
+    assert.equal(picker.localName, 'fieldset');
+    assert.equal(picker.querySelector('details'), null);
+    const inputs = picker.querySelectorAll('input');
+    assert.deepEqual(inputs.map(input => input.value), [echo, mini, neo, ...players.slice(1).map(player => player.id)]);
+    for (const input of inputs) {
+      assert.equal(input.type, 'checkbox');
+      assert.equal(input.parentElement.htmlFor, input.id);
+      assert.ok(!ids.has(input.id));
+      ids.add(input.id);
+    }
+    for (const [index, profile] of [...profiles.values()].entries()) {
+      const label = inputs[index].parentElement;
+      assert.equal(label.textContent, ownName + ' · ' + profile.shortName);
+      assert.equal(label.querySelector('small').getAttribute('data-setup-version'), profile.id);
+    }
+    for (const input of inputs.filter(({ value }) => ['stock', 'mini', 'fosi'].includes(value))) {
+      assert.match(input.parentElement.textContent, /\(stock\)/);
+    }
+  }
+});
+
+test('a different build alongside a model’s stock and community options stays a custom selection', async () => {
+  const view = load('?player=echo-mini&compare=mini');
+  await view.query('.comparison-clear').dispatch('click');
+  for (const player of [mini, 'stock', 'podium']) view.toggle(player);
+  assert.equal(view.value('comparison-players'), 'custom');
+  assert.equal(view.value('format-players'), 'custom');
+  assert.equal(view.location.searchParams.has('compare'), false);
+  assert.deepEqual(load(view.location.href).checked(), [mini, 'stock', 'podium']);
+  view.choose('format-players', 'echo');
+  assert.deepEqual(view.visible(), [echo, 'stock', 'podium']);
+});
+
+test('start fresh or compare all three builds from either picker without switching the site player', async () => {
+  const view = load('/echo-mini/comparison.html?compare=mini#codecs');
+  await view.query('#codecs .comparison-builds').dispatch('click');
+  assert.deepEqual(view.checked(), [echo, mini, neo]);
+  assert.equal(view.location.searchParams.get('compare'), own);
+  view.toggle(mini, 1);
+  assert.deepEqual(view.checked(), [echo, neo]);
+  assert.ok(view.queryAll('.comparison-picker input').every(input => !input.disabled));
+  await view.query('#feature-matrix .comparison-clear').dispatch('click');
+  assert.deepEqual(view.checked(1), []);
+  assert.ok(view.queryAll('.comparison-frame').every(frame => frame.hidden));
+  assert.ok(view.query('.comparison-ranking').hidden);
+  assert.ok(view.byId('comparison-copy-link').disabled);
+  view.toggle('fosi');
+  assert.deepEqual(view.checked(1), ['fosi']);
+  assert.deepEqual(load(view.location.href).checked(), ['fosi']);
+  view.toggle(neo, 1);
+  assert.deepEqual(view.visible(), [neo, 'fosi']);
+  assert.deepEqual(view.visible(1), view.checked());
+  assert.ok(view.queryAll('.comparison-frame').every(frame => !frame.hidden));
+  assert.ok(view.revealed());
+  assert.equal(view.byId('comparison-copy-link').disabled, false);
+  view.toggle(neo);
+  view.toggle('hiby');
+  assert.deepEqual(view.visible(), ['hiby', 'fosi']);
+  assert.deepEqual(view.playerNavigation, []);
+  assert.deepEqual(view.playerChanges, []);
+  await view.copyLink();
+  assert.deepEqual(snapshot(load(view.clipboard.writes[0])), snapshot(view));
 });
 
 test('the default view leaves the address alone until a selection is made', () => {
@@ -611,27 +688,27 @@ test('custom combinations keep independent firmware columns and older links reso
   await view.copyLink();
   assert.deepEqual(snapshot(load(view.clipboard.writes[0], { stored: 'echo' })), snapshot(view));
   assert.deepEqual(load('?player=fosi-neo&show=' + own + ',fosi').visible(), [neo, 'fosi']);
-  view.choose(primarySelect, 'fosi-neo');
+  view.choose('comparison-players', 'neo');
   assert.deepEqual(view.playerChanges, ['fosi-neo']);
   assert.equal(view.value('format-players'), 'neo');
   assert.deepEqual(view.visible(), [neo, 'echopod', 'fosi', 'y1']);
   view.playerChange('echo-mini');
-  assert.equal(view.value(primarySelect), 'echo-mini');
+  assert.deepEqual(view.visible(), [mini, 'mini', 'echopod', 'recho']);
   assert.equal(view.location.searchParams.get('player'), 'echo-mini');
   assert.equal(view.value('comparison-players'), 'mini');
 });
 
 test(`the comparison selects the ${ownName} model from player routes and shared URLs`, () => {
-  assert.equal(load('/echo-mini/comparison.html').value(primarySelect), 'echo-mini');
-  assert.equal(load('/fosi-dap-neo/comparison.html').value(primarySelect), 'fosi-neo');
-  assert.equal(load('?player=fosi-neo').value(primarySelect), 'fosi-neo');
+  assert.equal(load('/echo-mini/comparison.html').checked()[0], mini);
+  assert.equal(load('/fosi-dap-neo/comparison.html').checked()[0], neo);
+  assert.equal(load('?player=fosi-neo').checked()[0], neo);
 });
 
-test('switching the primary select on a player route keeps the current address and opens the new player preset', () => {
+test('choosing a model preset on a player route keeps the current address and opens the new player preset', () => {
   const view = load('/echo/comparison.html?compare=all&weight=audio#codecs');
   const address = view.location.href;
   const writes = view.writes.length;
-  view.choose(primarySelect, 'fosi-neo');
+  view.choose('comparison-players', 'neo');
   assert.equal(view.location.href, address);
   assert.equal(view.writes.length, writes);
   assert.equal(view.playerNavigation.length, 1);
@@ -653,17 +730,17 @@ test('model presets from either table change the device and never offer a differ
   const view = load('?matrix-fixture');
   const offer = id => view.query(spec('price', id)).querySelector('.comparison-price-link');
   view.choose('format-players', 'neo');
-  assert.equal(view.value(primarySelect), 'fosi-neo');
+  assert.equal(view.checked()[0], neo);
   assert.equal(offer(neo).getAttribute('href'), profiles.get('fosi-neo').shop.url);
   view.choose('comparison-players', 'mini');
-  assert.equal(view.value(primarySelect), 'echo-mini');
+  assert.equal(view.checked()[0], mini);
   assert.equal(offer(mini).dataset.shopFor, 'echo-mini-8gb');
   assert.equal(view.query(spec('formats', mini)).dataset.score, '3');
   view.choose('format-players', 'echo');
   assert.equal(offer(echo).hidden, false);
   assert.equal(offer(echo).getAttribute('href'), profiles.get('echo').shop.url);
   assert.match(view.query(spec('formats', echo)).textContent, /DoP64/);
-  assert.equal(load('/echo-mini/comparison.html').value(primarySelect), 'echo-mini');
+  assert.equal(view.checked()[0], echo);
 });
 
 test('shared comparisons override the recipient’s last player even for the default view', async () => {
@@ -673,16 +750,16 @@ test('shared comparisons override the recipient’s last player even for the def
     await view.copyLink();
     const url = view.clipboard.writes[0];
     const opened = load(url, { stored: 'fosi-neo' });
-    assert.equal(opened.value(primarySelect), view.value(primarySelect));
+    assert.equal(opened.location.searchParams.get('player'), view.location.searchParams.get('player') ?? 'echo');
     assert.deepEqual(snapshot(opened), snapshot(view));
     assert.equal(opened.location.hash, '#codecs');
   }
-  assert.equal(load('?compare=echo&weight=audio', { stored: 'fosi-neo' }).value(primarySelect), 'echo');
-  assert.equal(load('?compare=mini', { stored: 'echo' }).value(primarySelect), 'echo-mini');
+  assert.equal(load('?compare=echo&weight=audio', { stored: 'fosi-neo' }).checked()[0], echo);
+  assert.equal(load('?compare=mini', { stored: 'echo' }).checked()[0], mini);
   const explicit = load('/echo/comparison.html?player=fosi-neo&weight=audio#codecs');
   await explicit.copyLink();
   const reopened = load(explicit.clipboard.writes[0]);
-  assert.equal(reopened.value(primarySelect), explicit.value(primarySelect));
+  assert.equal(reopened.checked()[0], neo);
   assert.deepEqual(snapshot(reopened), snapshot(explicit));
   const routed = load('/echo/comparison.html?weight=audio#codecs');
   routed.choose('format-players', 'neo');

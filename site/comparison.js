@@ -2,7 +2,6 @@
   const [table, formats] = document.querySelectorAll('.comparison-table');
   const playerSelect = document.querySelector('#comparison-players');
   const formatSelect = document.querySelector('#format-players');
-  const deviceSelect = document.querySelector('#comparison-gnarlyr-player');
   const playerApi = globalThis.gnarlyrPlayer;
   const prioritySelect = document.querySelector('#comparison-priority');
   const ranking = document.querySelector('.comparison-ranking');
@@ -91,6 +90,12 @@
   const brand = table.querySelector('thead [data-player="gnarlyr"]').firstChild.textContent;
   const setupName = id => brand + ' · ' + (playerApi?.getProfile(id)?.shortName || devices[id].heading);
 
+  function versionLabel(id) {
+    const version = document.createElement('small');
+    version.setAttribute('data-setup-version', id);
+    return version;
+  }
+
   function displayVersions() {
     for (const id of models) {
       const profile = playerApi?.getProfile(id);
@@ -139,9 +144,7 @@
     const slug = player?.slug || profile.slug;
     cell.dataset.player = setup(id);
     if (cell.localName === 'th') {
-      const version = document.createElement('small');
-      version.setAttribute('data-setup-version', id);
-      cell.replaceChildren(setupName(id), version);
+      cell.replaceChildren(setupName(id), versionLabel(id));
       return;
     }
     const mobileName = cell.querySelector('.comparison-player-name');
@@ -221,8 +224,11 @@
 
   const presetFor = players => {
     if (players.size === allPlayers.length) return 'all';
-    const match = Object.entries(groups).find(([, members]) =>
-      members.length === players.size && members.every(player => players.has(resolveSetup(player))));
+    const match = Object.entries(groups).find(([preset, members]) => {
+      const model = deviceForPreset(preset);
+      if (model && model !== device) return false;
+      return members.length === players.size && members.every(player => players.has(resolveSetup(player)));
+    });
     return match ? match[0] : 'custom';
   };
 
@@ -234,7 +240,7 @@
     const shown = new Set((query.get('show') ?? '').split(/[\s,]+/).map(resolveSetup).filter(player => names.has(player)));
     const preset = query.get('compare');
     differencesOnly = query.get('differences') === '1';
-    if (shown.size >= minimumPlayers) selected = shown;
+    if (shown.size >= minimumPlayers || (preset === 'custom' && query.has('show'))) selected = shown;
     else if (preset === 'all') selected = new Set(allPlayers);
     else selected = new Set(members(Object.hasOwn(groups, preset) ? preset : defaultPreset));
     const weight = query.get('weight');
@@ -248,6 +254,8 @@
     else query.delete('player');
     for (const key of ['compare', 'show', 'weight', 'differences']) query.delete(key);
     if (preset === 'custom') {
+      // Keep a half-finished selection on reload without changing how old, invalid links fall back.
+      if (selected.size < minimumPlayers) query.set('compare', 'custom');
       const keys = allPlayers.filter(player => selected.has(player));
       query.set('show', keys.map(player => player === setup(device) ? 'gnarlyr' : player).join(','));
     } else query.set('compare', preset);
@@ -266,7 +274,19 @@
   }
 
   const checkboxes = [];
-  const pickerTitles = [];
+  const pickerCounts = [];
+  function pickerAction(className, text, players) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = text;
+    button.addEventListener('click', () => {
+      selected = new Set(players);
+      update();
+    });
+    return button;
+  }
+
   for (const [index, controls] of [...document.querySelectorAll('.comparison-controls')].entries()) {
     const select = controls.querySelector('select[id$="-players"]');
     if (!select) continue;
@@ -276,8 +296,19 @@
     const picker = document.createElement('fieldset');
     picker.className = 'comparison-picker';
     const legend = document.createElement('legend');
-    legend.textContent = 'Show';
-    picker.append(legend);
+    const count = document.createElement('span');
+    if (index === 0) count.setAttribute('role', 'status');
+    legend.append('Choose players ', count);
+    pickerCounts.push(count);
+    const actions = document.createElement('div');
+    actions.className = 'comparison-picker-actions';
+    actions.append(pickerAction('comparison-builds', brand + ' on all players', setupIds),
+      pickerAction('comparison-clear', 'Clear', []));
+    const builds = document.createElement('div');
+    builds.className = 'comparison-models';
+    const others = document.createElement('div');
+    others.className = 'comparison-others';
+    picker.append(legend, actions, builds, others);
     for (const player of allPlayers) {
       const label = document.createElement('label');
       const input = document.createElement('input');
@@ -285,29 +316,36 @@
       input.value = player;
       input.id = `players-${index}-${player}`;
       label.htmlFor = input.id;
-      if (setupIds.includes(player)) label.classList.add('comparison-highlight');
       label.append(input, names.get(player));
-      picker.append(label);
+      if (['stock', 'mini', 'fosi'].includes(player)) label.append(' (stock)');
+      const model = models.find(id => setup(id) === player);
+      if (model) label.append(versionLabel(model));
+      (model ? builds : others).append(label);
       checkboxes.push(input);
     }
-    const choices = document.createElement('details');
-    choices.className = 'comparison-choices';
-    const title = document.createElement('summary');
-    pickerTitles.push(title);
-    choices.append(title, picker);
-    controls.append(choices);
+    controls.prepend(picker);
   }
 
   function render() {
-    deviceSelect.value = device;
     const players = allPlayers.filter(player => selected.has(player));
+    const ready = players.length >= minimumPlayers;
     if (shortcut) {
       const url = viewAddress('gnarlyr');
       url.hash = 'feature-matrix';
       shortcut.href = url.href;
     }
     for (const input of differences) input.checked = differencesOnly;
-    for (const title of pickerTitles) title.textContent = 'Choose setups · ' + players.length + ' selected';
+    const countText = ready ? players.length + ' selected' : players.length ? 'Pick one more' : 'Pick two or more';
+    for (const count of pickerCounts) count.textContent = countText;
+    playerSelect.value = formatSelect.value = presetFor(selected);
+    for (const input of checkboxes) input.checked = selected.has(input.value);
+    ranking.hidden = copyLink.disabled = !ready;
+    for (const note of document.querySelectorAll('.comparison-note')) note.hidden = !ready;
+    for (const matrix of [table, formats]) matrix.closest('.comparison-frame').hidden = !ready;
+    if (!ready) {
+      displayVersions();
+      return;
+    }
     for (const { group, rows } of comparedGroups) {
       for (const { row, values } of rows) {
         row.hidden = differencesOnly && players.every(player => values.get(player) === values.get(players[0]));
@@ -315,11 +353,6 @@
       group.hidden = rows.length > 0 && rows.every(({ row }) => row.hidden);
     }
     const wide = players.length > 8;
-    playerSelect.value = formatSelect.value = presetFor(selected);
-    for (const input of checkboxes) {
-      input.checked = selected.has(input.value);
-      input.disabled = input.checked && players.length <= minimumPlayers;
-    }
     for (const matrix of [table, formats]) {
       const frame = matrix.closest('.comparison-frame');
       frame.classList.toggle('comparison-wide', wide);
@@ -352,11 +385,7 @@
       const name = document.createElement('span');
       name.textContent = names.get(player);
       const model = models.find(id => setup(id) === player);
-      if (model) {
-        const version = document.createElement('small');
-        version.setAttribute('data-setup-version', model);
-        name.append(version);
-      }
+      if (model) name.append(versionLabel(model));
       const bar = document.createElement('progress');
       bar.max = 100;
       bar.value = score;
@@ -426,7 +455,7 @@
   for (const input of checkboxes) {
     input.addEventListener('change', () => {
       if (input.checked) selected.add(input.value);
-      else if (selected.size > minimumPlayers) selected.delete(input.value);
+      else selected.delete(input.value);
       update();
     });
   }
@@ -464,8 +493,6 @@
     if (playerApi) playerApi.set(model, { navigate: true });
     else onDeviceChange(model);
   }
-  deviceSelect.addEventListener('change', () => changeDevice(deviceSelect.value));
   document.addEventListener('gnarlyr:playerchange', event => onDeviceChange(event.detail.player));
   for (const controls of document.querySelectorAll('.comparison-controls')) controls.hidden = false;
-  ranking.hidden = false;
 })();
