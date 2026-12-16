@@ -388,9 +388,10 @@
             <tr><th scope="row"><code>list</code></th><td>Full screen or 1–64 px per side</td><td>Opaque, <code>indexed</code> or <code>lossless</code>. Use <code>"orientation": "any"</code> for a tile.</td></tr>
             <tr><th scope="row"><code>icon_&lt;name&gt;</code></th><td>20×20 menu, 14×14 status, or 9×14 narrow status</td><td><code>indexed</code> or <code>lossless</code>, with optional transparency.</td></tr>
             <tr><th scope="row"><code>cassette_label</code></th><td>160×48</td><td>Opaque. Use one shared label or one per orientation.</td></tr>
+            <tr><th scope="row"><code>power_on_00</code> to <code>power_on_07</code><br><code>power_off_00</code> to <code>power_off_07</code></th><td>160×96</td><td>Gnarlyr 1.1. Include all 16 opaque, indexed frames. Use <code>any</code> for orientation and text size.</td></tr>
           </tbody>
         </table>
-        <p>Include up to 64 assets and 2 MiB per <code>.gtheme</code> pack. Put each PNG inside the theme folder.</p>
+        <p>Gnarlyr 1.1 can use artwork for all three screens in one pack. For ECHO 1.0.2, use one screen size and leave out the power frames. Each <code>.gtheme</code> pack can hold up to 64 assets and 2 MiB. Put each PNG inside the theme folder.</p>
         <details>
           <summary>Icon slot names</summary>
           <div class="answer">
@@ -428,6 +429,7 @@
           <li>Copy the pack to <code>/.gnarlyr/themes/</code>, then safely eject every player drive. Use a version 2 pack with a lowercase <code>.gtheme</code> extension and a filename of up to 63 UTF-8 bytes.</li>
           <li>Open <strong>Settings → Display &amp; text → Theme</strong>. Highlight the pack to preview it and press <strong>Play</strong> to save.</li>
         </ol>
+        <p>For an animated theme like <strong>GnarAmp</strong>, choose the 1.1 download and turn on <a href="docs.html#startup-animation">Start and stop animation</a> under Display &amp; text.</p>
         <figure>
           <a class="screen-image" href="assets/screens/theme-picker-packs.png" aria-label="Open Theme picker with custom packs screenshot at full size"><img src="assets/screens/theme-picker-packs.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Theme picker highlighting the Vice 86 custom pack"></a>
         </figure>
