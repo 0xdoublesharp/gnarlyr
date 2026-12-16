@@ -70,8 +70,7 @@ class PlayerImageTest(PlayerImageHarness):
         session, machine = self.started_session(volume=self.internal_volume(pack),
                                                 prepare=lambda session: card.insert(session.machine))
         self.assertTrue(self.loaded_language_pack(session, pack))
-        slots = int.from_bytes(machine.read_memory(machine.symbols["slot_count"], 4), "little")
-        self.assertEqual(64, slots)
+        self.assert_glyph_capacity(machine)
         self.enter_settings(machine)
         self.assertTrue(self.loaded_language_pack(session, pack))
         self.assertTrue(self.loaded_language_segment(session, pack, SETTINGS_MODULE))

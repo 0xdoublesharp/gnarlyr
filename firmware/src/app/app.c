@@ -693,18 +693,10 @@ static void explain_refusals(uint32_t now_ms)
 
 CORE_COLD static bool walk_music(uint32_t files)
 {
-    bool boost = files != MUSIC_WALK_MANUAL && hal_audio_status().idle;
-    if (boost) {
-        hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
-    }
     const ParametricModuleEntry *module =
         (const ParametricModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_EQUALIZER);
     app.music_unchecked = module == NULL;
-    bool changed = module != NULL && module->music_walk(files);
-    if (boost) {
-        app_use_wanted_clock();
-    }
-    return changed;
+    return module != NULL && module->music_walk(files);
 }
 
 __attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t number)
@@ -1113,6 +1105,7 @@ void app_resume_after_usb(void)
     app.loader_keys = false;
     app.chord = (KeyChord){.allowed = false};
     key_crossing_reset(&app.crossing);
+    app.render_urgent = true;
     app_wake();
 }
 

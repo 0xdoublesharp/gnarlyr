@@ -31,14 +31,29 @@ TRACK = PROJECT / "tests" / "fixtures" / "mp3" / "cbr_128_44k_stereo_tagged.mp3"
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def run_track_rescan(self, session, slot):
-        card = slot.insert(session.machine)
+    def run_track_rescan(self, session, slot, expected):
+        from unicorn.arm_const import UC_ARM_REG_R1
+
+        machine = session.machine
+        opened = []
+        pinyin = "/" + IDENTITY.data_directory + "/pinyin.bin"
+
+        def record_open():
+            path = machine.read_cstring(machine.reg(UC_ARM_REG_R1)).decode()
+            if path == pinyin or path.lower().endswith((".opus", ".mp3")):
+                opened.append(path)
+
+        machine.hook_symbol("hal_file_open", record_open)
+        card = slot.insert(machine)
         session.machine.stop_at("hal_system_return_scratch")
         reason = session.machine.run(until_ms=self.session_module.FRAME_LIMIT_MS)
         self.assertEqual(reason, "reached hal_system_return_scratch")
         times = slot.fat().read(RESCAN_TIMES_PATH)
         self.assertIsNotNone(times)
-        return scan_measurement(times, card)
+        self.assertCountEqual(opened, [*expected, pinyin])
+        measured = scan_measurement(times, card)
+        self.assertEqual(measured["opens"], len(opened), measured)
+        return measured
 
     def test_incremental_rescan_reads_only_the_added_track(self):
         from player_emulator.bench import LIBRARY_PATH
@@ -48,18 +63,18 @@ class PlayerImageTest(PlayerImageHarness):
         mp3 = (tracks / "id3v1_no_xing.mp3").read_bytes()
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
-        slot = self.with_card(volume=volume, files=[
+        files = [
             (f"{index:03d}.{'MP3' if index % 5 == 0 else 'opus'}",
              mp3 if index % 5 == 0 else opus, None)
             for index in range(201)
-        ])
+        ]
+        slot = self.with_card(volume=volume, files=files)
         lba, entry, at = find_root_entry(slot, b"200     MP3")
         deleted = bytearray(entry)
         deleted[at] = 0xE5
         slot.disk.write(lba, bytes(deleted))
         first = self.session()
-        cold = self.run_track_rescan(first, slot)
-        self.assertEqual(cold["opens"], 200)
+        cold = self.run_track_rescan(first, slot, ["/" + name for name, _, _ in files[:-1]])
         self.assertTrue(slot.fat().exists(TAG_CACHE_PATH))
         first.machine.continue_past_stop()
         self.assertEqual(self.wait_for_record(
@@ -72,8 +87,7 @@ class PlayerImageTest(PlayerImageHarness):
         generation = bytearray(first.disk.read(generation_lba, 1))
         generation[0] ^= 1
         first.disk.write(generation_lba, bytes(generation))
-        warm = self.run_track_rescan(first.reboot(), slot)
-        self.assertEqual(warm["opens"], 1)
+        warm = self.run_track_rescan(first.reboot(), slot, ["/200.MP3"])
         library = slot.fat().read(LIBRARY_PATH)
         self.assertEqual(int.from_bytes(library[12:16], "little"), 201)
         print(f"200-track cold rescan: {cold}; incremental rescan after add: {warm}")

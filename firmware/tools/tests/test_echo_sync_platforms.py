@@ -166,7 +166,7 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
               mock.patch.object(echo_sync.subprocess, "run",
                                 return_value=SimpleNamespace(stdout=json.dumps(tree))) as run):
             self.assertEqual([(self.card, self.internal)], list(echo_sync.matching_pairs(echo_sync.mounted_player_drives())))
-        self.assertEqual(["system_profiler", "SPUSBDataType", "SPUSBHostDataType", "-json"], run.call_args.args[0])
+        self.assertEqual(["system_profiler", "SPUSBDataType", "SPUSBHostDataType", "-json"], list(run.call_args.args[0]))
         tree["SPUSBDataType"][0]["_items"] = [player(card), player(internal)]
         with (mock.patch.object(echo_sync.sys, "platform", "darwin"),
               mock.patch.object(echo_sync, "command_json", return_value=tree)):
@@ -183,18 +183,20 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
                     "USB Serial Number": "ABC", "locationID": 0x00110000,
                     "IORegistryEntryChildren": [self.disk_node("disk8", 1), hub, self.disk_node("disk7", 0)]}
         listing = {"AllDisksAndPartitions": [
-            {"DeviceIdentifier": "disk7", "Size": 4 << 30, "MountPoint": str(self.internal)},
+            {"DeviceIdentifier": "disk7", "Size": 4 << 30, "MountPoint": "/Volumes/Internal"},
             {"DeviceIdentifier": "disk8", "Size": 4 << 30, "Partitions": [
-                {"MountPoint": str(self.card), "Size": 3 << 30}, {"Size": 1 << 30}]},
+                {"DeviceIdentifier": "disk8s1", "MountPoint": "/Volumes/Card", "Size": 3 << 30}, {"Size": 1 << 30}]},
         ]}
 
         def scan():
-            values = [plistlib.dumps([registry]), plistlib.dumps(listing)]
+            values = [plistlib.dumps([registry]), plistlib.dumps(listing),
+                      plistlib.dumps({"DeviceIdentifier": "disk8s1", "MountPoint": "/Volumes/Card"}),
+                      plistlib.dumps({"DeviceIdentifier": "disk7", "MountPoint": "/Volumes/Internal"})]
             with (mock.patch.object(echo_sync, "command_json", return_value=tree),
                   mock.patch.object(mac_usb.subprocess, "check_output", side_effect=values)):
                 return list(echo_sync.matching_pairs(echo_sync.mac_player_mounts()))
 
-        self.assertEqual(scan(), [(str(self.card), str(self.internal))])
+        self.assertEqual(scan(), [("/Volumes/Card", "/Volumes/Internal")])
         for key in ("USBDeviceKeyProductID", "USBKeyLocationID", "USBDeviceKeySerialNumber"):
             with self.subTest(key=key), mock.patch.dict(player, {key: "unknown"}):
                 self.assertEqual(scan(), [])

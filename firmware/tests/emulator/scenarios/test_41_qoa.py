@@ -95,6 +95,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig, bridge = self.qoa_rig(2, total)
         machine = rig.machine
         transfers = []
+        dma_starts = machine.trace("dmac_start_loop")
 
         def capture_start():
             samples = machine.read_memory(rig.audio.ring, SEEK_PROOF_FRAMES * 8)
@@ -124,7 +125,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.tap_play(machine, lambda: not rig.audio.suspend_depth and
                       rig.audio.elapsed_us(machine) > paused)
         self.assertEqual(programs, bridge.started)
-        self.assertEqual(2, len(transfers))
+        self.assertEqual(2, len(dma_starts))
+        self.assertEqual(3, len(transfers))
         self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 

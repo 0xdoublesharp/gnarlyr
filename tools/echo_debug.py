@@ -229,28 +229,8 @@ def number(text):
     return int(text, 0) if isinstance(text, str) else int(text or 0)
 
 
-def usb_entries(node):
-    if isinstance(node, list):
-        for item in node:
-            yield from usb_entries(item)
-    elif isinstance(node, dict):
-        if "vendor_id" in node or "product_id" in node:
-            yield node
-        for value in node.values():
-            if isinstance(value, (list, dict)):
-                yield from usb_entries(value)
-
-
-def is_player(entry):
-    try:
-        vendor = number(str(entry.get("vendor_id", "0")).split()[0])
-        product = number(str(entry.get("product_id", "0")).split()[0])
-    except ValueError:
-        return False
-    return (vendor, product) == (USB_VENDOR_ID, USB_PRODUCT_ID) and entry.get("_name") in {
-        IDENTITY["name"],
-        IDENTITY["usb_name"],
-    }
+usb_entries = mac_usb.usb_entries
+is_player = mac_usb.is_player
 
 
 def medium_volumes(medium):

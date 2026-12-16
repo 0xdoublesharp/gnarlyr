@@ -236,6 +236,11 @@ bool listening_recap_load(const StoreFile *file, const ListeningLog *log, Listen
     if (!same_span(&found.span, &recap->span)) {
         return false;
     }
+    for (unsigned group = 0; group < LISTENING_RECAP_GROUPS; ++group) {
+        if (found.counts[group] > LISTENING_RECAP_TOP) {
+            return false;
+        }
+    }
     *recap = found;
     return true;
 }

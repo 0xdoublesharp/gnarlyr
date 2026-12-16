@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import echo_debug as debug
+import mac_usb
 import make_image
 
 STOCK_UPDATE_FILE = "ECHOECHO.img"
@@ -103,15 +104,7 @@ class MacInstallIO:
 
 
 def stock_player(tool):
-    def matches(entry):
-        try:
-            ids = (debug.number(str(entry.get("vendor_id", "0")).split()[0]),
-                   debug.number(entry.get("product_id")))
-            return entry.get("_name") == "ECHO" and ids == (0x071b, 0x3203)
-        except ValueError:
-            return False
-
-    players = [entry for entry in debug.usb_entries(tool.host.usb_tree()) if matches(entry)]
+    players = [entry for entry in debug.usb_entries(tool.host.usb_tree()) if mac_usb.is_stock_player(entry)]
     if not players:
         raise debug.DebugError("stock_player_not_connected", "Connect one full-size ECHO running FiiO in USB storage mode")
     if len(players) != 1:

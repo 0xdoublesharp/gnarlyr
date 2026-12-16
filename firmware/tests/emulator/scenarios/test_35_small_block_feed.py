@@ -162,8 +162,9 @@ def position_frames(drawn):
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def boot_feed_rig(self, case):
-        rig = self.playback_rig(files=(encoded(case),))
+    def boot_feed_rig(self, case, filename=None):
+        name, data = encoded(case)
+        rig = self.playback_rig(files=((filename or name, data),))
         DecoderLoad(rig.audio, self.elf.parent)
         meter = PowerMeter(rig.machine)
         frames = []
@@ -226,7 +227,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(rig.session)
 
     def test_a_scrolling_title_during_96_khz_playback_is_paced_and_keeps_the_feed(self):
-        rig, meter, frames = self.feed_rig("flac96_512")
+        rig, meter, frames = self.boot_feed_rig("flac96_512", CASES["flac44_long_title"][0])
+        self.start_feed(rig, "flac96_512", 0)
         result = self.measure(rig, meter, frames, "flac96_512", False)
         self.assert_fed(result)
         self.assertLessEqual(result["frames_drawn"], MEASURE_MS * 28 // 1000, result)
@@ -311,24 +313,35 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_every_marquee_cycle_of_a_long_row_steps_on_time_after_its_pause(self):
-        from unicorn.arm_const import UC_ARM_REG_R2
         volume = Fat32Volume()
         for case in ("flac44_short", "flac44_row"):
             volume.add_file(*encoded(case))
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
                   module_elfs=self.module_elfs)
         machine = rig.machine
-        changed = []
-        machine.hook_symbol("frame_pacer_done", lambda: changed.append(machine.milliseconds())
-                            if machine.reg(UC_ARM_REG_R2) & 0xFF else None)
         rig.open_songs()
+        panel = machine.panel
+        selected_row = slice(62 * panel.width, 94 * panel.width)
+        previous = panel.frame[selected_row]
+        moved = []
+
+        def watch_row():
+            nonlocal previous
+            pixels = panel.frame[selected_row]
+            if pixels != previous:
+                moved.append(machine.milliseconds())
+                previous = pixels
+
+        machine.hook_symbol("frame_pacer_done", watch_row)
         pressed_ms = rig.press("next")
         rig.run_for(ROW_CYCLE_WATCH_MS)
-        moved = [stamp for stamp in changed if stamp >= pressed_ms]
+        self.assertGreaterEqual(len(moved), ROW_CYCLE_WATCH_MS * 15 // 1000)
+        self.assertLessEqual(moved[0] - pressed_ms, FIRST_STEP_LIMIT_MS)
+        self.assertLessEqual(machine.milliseconds() - moved[-1], ROW_GAP_LIMIT_MS)
         gaps = [later - earlier for earlier, later in zip(moved, moved[1:])]
         print(json.dumps({"changed": moved, "gaps": gaps}))
         pauses = [gap for gap in gaps if gap >= MARQUEE_PAUSE_MS]
-        self.assertGreaterEqual(len(pauses), 1, gaps)
+        self.assertGreaterEqual(len(pauses), 2, gaps)
         self.assertLessEqual(max(gaps), MARQUEE_PAUSE_MS + FIRST_STEP_LIMIT_MS, gaps)
         self.assert_healthy(rig.session)
 

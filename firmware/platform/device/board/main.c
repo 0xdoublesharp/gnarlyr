@@ -36,7 +36,6 @@
 
 enum {
     START_CLOCK_MHZ = 96,
-    STORAGE_CLOCK_MHZ = 200,
     EMPTY_NOTICE_MS = 2000,
     DARK_PASS_MS = 10
 };
@@ -109,14 +108,8 @@ CORE_COLD static void run_usb_session(void)
     UsbShared *shared = usb_session_shared();
     board_trial_session_starting();
     app_release_audio();
-    uint32_t previous = hal_system_clock_mhz();
-    if (!hal_system_set_clock_mhz(STORAGE_CLOCK_MHZ)) {
-        hal_system_set_clock_mhz(previous);
-    }
     const UsbOverlayEntry *usb = load_usb_code();
-    shared->restore_mhz = usb != NULL ? (uint8_t)previous : 0;
     bool storage_changed = usb != NULL && usb->storage(shared);
-    hal_system_set_clock_mhz(previous);
     app_set_usb_renderer(NULL);
     store_synced_clock_offset();
     board_trial_snapshot(1);

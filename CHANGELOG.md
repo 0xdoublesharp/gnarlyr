@@ -10,6 +10,24 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
+## [1.0.2] - Unreleased
+
+- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends.
+- Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
+- Fixed a playback issue that could swap the left and right channels after skipping between tracks at the same sample rate, seeking, or resuming after a pause. [#151](https://github.com/0xdoublesharp/gnarlyr/issues/151)
+- Recap and listening stats look up missing songs in small batches so you can still use the controls while the player searches. [#137](https://github.com/0xdoublesharp/gnarlyr/issues/137)
+- The macOS command-line tools recognize the ECHO in USB Host reports and check the mounted drives against the player. The first-install tool starts on Python 3.9 again. [#146](https://github.com/0xdoublesharp/gnarlyr/issues/146)
+- The player now finds FAT32 or exFAT music volumes in any of the four primary partition slots on MBR cards. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2.
+- Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
+- Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
+- Fixed blank covers in Cover Flow after a background artwork refresh, including when the screen wakes.
+- Recover the previous hidden-track list after an interrupted edit, preserve the last saved Favorites order if a write fails, and retry saving short plays to listening history.
+- Start repeated songs at the selected playlist row and keep the queue order if playback advances during an edit.
+- Retry failed audiobook and podcast bookmark saves and avoid duplicate writes when playback advances through Up Next.
+- Read only as far as needed when seeking through fragmented files and scan internal storage just once for firmware updates after USB eject.
+- Skip unnecessary screen redraws while paused, suspend background artwork processing in standby on battery power, and release the audio hardware when switching to charging mode.
+- In developer builds, report when a pending restart prevents a USB debug script from running and keep script failures separate from boot recovery.
+
 ## [1.0.1] - 2026-12-10
 
 - **Faster custom theme artwork.** Repeating list tiles decode once per scanline. Reads batch up to 64 rows and reuse vertically repeating tiles, cutting cached full-screen tiled redraws from about 30 file reads to two. Icons preserve the background descriptor and palette cache. The renderer also skips zeroing 4.9 KB of stack on each draw, with no increase in static RAM.
@@ -100,6 +118,8 @@ Alpha for end-to-end Companion testing ([alpha.2 release notes]). Published six 
 
 First alpha for testing Companion first-install and update flows on the full-size Snowsky ECHO.
 
+[1.0.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.1...v1.0.0-rc.2

@@ -114,18 +114,10 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         fosi_neo_usb_storage 300 900
         test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal
         test_hot_inserting_sd_card_during_usb_storage_keeps_polling_usb
-        test_fast_card_keeps_its_rate_for_local_io_after_usb
-        test_checking_music_on_sd_after_usb
         test_card_writes_stream_one_command_each_and_read_back_intact
         test_a_card_write_error_reaches_the_host_and_drops_the_card_to_the_crystal
         test_a_card_read_error_at_speed_fails_that_read_and_the_repeat_reads_at_the_crystal
         test_at_full_speed_streamed_transfers_keep_to_the_cores_packet_limit
-    )
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_space.py"
-        fosi_neo_usb_storage_space 100 900
-        test_usb_serves_a_large_exfat_card_before_counting_free_space
-        test_a_bitmap_read_error_at_speed_is_retried_at_the_crystal
-        test_an_unknown_filesystem_keeps_the_fast_card_clock
     )
 elseif(ECHO_BOARD STREQUAL "echo")
     player_emulator_timeout(echo_scenario_timeout 900)

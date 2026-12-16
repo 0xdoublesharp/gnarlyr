@@ -95,8 +95,6 @@ class PlayerImageTest(PlayerImageHarness):
                    volume=volume, module_elfs=self.module_elfs)
 
     def measure_cassette(self, converted):
-        from player_emulator.panel import FIRST_VISIBLE_ROW
-
         rig = self.cassette_rig(converted)
         machine = rig.machine
         idle = self.idle_counter(machine)
@@ -107,19 +105,23 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(stage.loaded(machine))
         since = machine.cycles()
         animated = self.busy_percent(rig, idle, 3000)
-        reel_starts = ((110, 165), (314, 369))
-        windows = [window for window in machine.panel.windows
-                   if window.cycles >= since and window.columns in reel_starts and
-                   window.rows[0] == 92 + FIRST_VISIBLE_ROW]
-        frames = len(windows) // 2
-        self.assertGreaterEqual(frames, 35)
-        self.assertLessEqual(frames, 39)
+        reel_columns = ((110, 165), (314, 369))
+        counts = []
+        for left, right in reel_columns:
+            rows = sum(window.height for window in machine.panel.windows
+                       if window.cycles >= since and window.columns == (left, right))
+            frames, extra = divmod(rows, right - left + 1)
+            self.assertEqual(0, extra)
+            self.assertGreaterEqual(frames, 35)
+            self.assertLessEqual(frames, 39)
+            counts.append(frames)
+        self.assertEqual(counts[0], counts[1])
         machine.stub_symbol("cassette_now_playing_animate", lambda machine: 0)
         rig.run_for(200)
         since = machine.cycles()
         still = self.busy_percent(rig, idle, 3000)
         self.assertEqual([], [window for window in machine.panel.windows
-                              if window.cycles >= since and window.columns in reel_starts])
+                              if window.cycles >= since and window.columns in reel_columns])
         self.assertLess(animated - still, 5)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)

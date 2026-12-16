@@ -73,7 +73,6 @@ typedef struct UsbShared {
     bool dac_test;
     bool ejected_by_player;
     int16_t clock_offset;
-    uint8_t restore_mhz;
 } UsbShared;
 
 struct DacEqProgram;

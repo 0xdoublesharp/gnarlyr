@@ -86,6 +86,19 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(hosts, {p["configurePreset"] for p in presets["testPresets"]})
         self.assertLessEqual(hosts, {p["configurePreset"] for p in presets["buildPresets"]})
 
+    def test_every_board_has_an_emulator_profile_and_a_size_checked_device_image(self):
+        with mock.patch.object(sys, "path", [str(firmware.SOURCE / "tools"), *sys.path]):
+            from player_emulator.profiles import BOARDS
+        boards = {path.parent.name for path in (firmware.SOURCE / "boards").glob("*/board.cmake")}
+        presets = json.loads((firmware.SOURCE / "CMakePresets.json").read_text())
+        images = {preset["name"]: preset.get("cacheVariables", {}).get("ECHO_BOARD", "echo")
+                  for preset in presets["configurePresets"]
+                  if preset["name"] in {"device", "release"} or preset["name"].endswith(("-device", "-release"))}
+        self.assertEqual(set(BOARDS), boards)
+        self.assertEqual(set(images), set(firmware.DEVICE_PRESETS))
+        self.assertEqual({images[preset] for preset in firmware.SIZE_PRESETS}, boards)
+        self.assertEqual({board for name, board in images.items() if name.endswith("device")}, boards)
+
     def test_emulator_group_checks_each_board_on_its_host_preset(self):
         expected = {
             "dev": {"device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume"},

@@ -80,16 +80,17 @@ class FirstInstall(VolumeCase):
                          {"BSD Name": "disk6", "Whole": True, "Size": 4 << 30}]}]}]
         disks = {"AllDisksAndPartitions": [
             {"DeviceIdentifier": "disk6", "Size": 4 << 30, "Partitions": [
-                {"MountPoint": str(self.root), "VolumeName": "ECHO", "Size": 3 << 30}]},
+                {"DeviceIdentifier": "disk6s1", "MountPoint": "/Volumes/ECHO", "VolumeName": "ECHO", "Size": 3 << 30}]},
         ]}
-        inventory = [plistlib.dumps(registry), plistlib.dumps(disks)]
+        inventory = [plistlib.dumps(registry), plistlib.dumps(disks),
+                     plistlib.dumps({"MountPoint": "/Volumes/ECHO", "DeviceIdentifier": "disk6s1"})]
         tool = echo_debug.Tool(echo_debug.MacHost())
         result = subprocess.CompletedProcess([], 0, json.dumps(profile))
         with mock.patch.object(subprocess, "run", return_value=result) as run, \
                 mock.patch.object(subprocess, "check_output", side_effect=inventory):
             player = echo_first_install.stock_player(tool)
         self.assertIn("SPUSBHostDataType", run.call_args.args[0])
-        self.assertEqual(echo_first_install.mounted_volumes(player), (self.root, []))
+        self.assertEqual(echo_first_install.mounted_volumes(player), (Path("/Volumes/ECHO"), []))
         with mock.patch.object(subprocess, "run", return_value=result), \
                 mock.patch.object(subprocess, "check_output", side_effect=OSError("disconnected")):
             with self.assertRaises(echo_debug.DebugError) as error:

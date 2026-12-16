@@ -255,9 +255,10 @@ class PlayerImageTest(PlayerImageHarness):
             check_clocks(rate_byte, acodec, divider)
             rco_us, rate_us, direct_us, power_up_us = self.assert_pcm_reclock(
                 bus.writes[after:], tuple(bus.chips), rate_byte)
-            self.assertEqual([state[1:] for state in clears], [(False, 0, 0)])
+            self.assertEqual([state[1:] for state in clears], [(False, 0, 0)] * 2)
+            self.assertLess(clears[0][0], rco_us)
             self.assertEqual([value for _, value in dividers], [divider])
-            clear_us, divider_us = clears[0][0], dividers[0][0]
+            clear_us, divider_us = clears[1][0], dividers[0][0]
             self.assertGreaterEqual(clear_us - rco_us, bus.latency_us + 150)
             self.assertLess(clear_us, divider_us)
             self.assertLess(divider_us, rate_us)
@@ -271,13 +272,17 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(module.streaming)
         self.assertFalse(any(command.startswith(b"CY") for _, command in module.commands[before:]))
 
+        def fail_reclock_clear():
+            nonlocal fail_clear
+            fail_clear = True
+
         clears.clear()
-        fail_clear = True
+        machine.hook_symbol("dac_path_switch_rate", fail_reclock_clear)
         rig.skip("next")
         self.run_until(rig, lambda: audio.rate == 48000 and audio.running, WAIT_MS)
         self.assertFalse(fail_clear)
         self.assertEqual((2, 1), (len(starts), len(stops)))
-        self.assertEqual([state[1:] for state in clears], [(False, 0, 0)] * 2)
+        self.assertEqual([state[1:] for state in clears], [(False, 0, 0)] * 3)
         self.assertTrue(power_pins)
         check_clocks(2, (0, 0x30, 0x19, 0xA0), 0x33F3F)
         self.assert_healthy(rig.session)

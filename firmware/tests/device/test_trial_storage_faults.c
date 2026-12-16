@@ -419,6 +419,11 @@ CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
     return (CardStartScan){0};
 }
 
+static void trial_exposes_library_open(void)
+{
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.library_open == library_store_open);
+}
+
 static void boot_retries_a_transient_storage_failure(void)
 {
     static const Fault FAULTS[] = {MOUNT, FIND_RECORD, READ_RECORD, WRITE_RECORD};
@@ -633,6 +638,7 @@ static void failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(trial_exposes_library_open),
         TEST_CASE(boot_retries_a_transient_storage_failure),
 #ifdef ECHO_DEBUG_LOOP
         TEST_CASE(staged_script_is_compiled_before_it_starts),

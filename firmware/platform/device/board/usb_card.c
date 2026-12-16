@@ -281,20 +281,16 @@ static void describe(uint8_t lun, bool running)
     speed.fifo_words[lun] = running ? (uint16_t)*card->host->fifo_depth : 0u;
 }
 
-CORE_COLD void usb_card_start_sd(void)
+CORE_COLD void usb_card_speed_up(bool internal_ready, uint32_t *scratch)
 {
-    bool ready = sd_card_ready();
-    describe(USB_CARD_SD, ready);
-    cards[USB_CARD_SD].fast = ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
-}
-
-CORE_COLD void usb_card_speed_up(bool internal_ready)
-{
+    (void)scratch;
     speed = (UsbCardSpeed){0};
+    bool sd_ready = sd_card_ready();
     describe(USB_CARD_INTERNAL, internal_ready);
+    describe(USB_CARD_SD, sd_ready);
     cards[USB_CARD_INTERNAL].fast =
         !BOARD_STORAGE_SD_NAND && internal_ready && mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
-    usb_card_start_sd();
+    cards[USB_CARD_SD].fast = sd_ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
 }
 
 CORE_SEAM CORE_COLD void usb_card_clear_fast(uint8_t lun)
@@ -321,18 +317,15 @@ CORE_COLD bool usb_card_slow_down(uint8_t lun)
     return true;
 }
 
-CORE_SEAM CORE_COLD bool usb_card_speed_down(void)
+CORE_SEAM CORE_COLD void usb_card_speed_down(void)
 {
-    bool resume_sd = false;
     for (uint8_t lun = 0; lun < USB_CARD_COUNT; lun++) {
         UsbCard *card = &cards[lun];
         if (card->fast && (!card->sd || sd_card_ready())) {
-            bool parked = mmc_set_clock(card->host, SD_CLOCK_TRANSFER);
-            resume_sd = resume_sd || (card->sd && parked);
+            mmc_set_clock(card->host, SD_CLOCK_TRANSFER);
         }
         card->fast = false;
     }
-    return resume_sd;
 }
 
 CORE_COLD UsbCardSpeed usb_card_speed(void)

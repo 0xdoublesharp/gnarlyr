@@ -203,7 +203,7 @@ typedef struct {
     uint8_t cable_bit_dead;
     uint8_t wdog_running;
     uint8_t charge_pin_low;
-    uint8_t storage_slice;
+    uint8_t pad0;
     uint32_t wdog_top;
     uint32_t adc_key_value;
     uint32_t adc_battery_value;
@@ -235,8 +235,6 @@ struct EmuCore0 {
     uint8_t *core1_ram_buf;
     EmuPanel *panel;
     uc_hook block_hook;
-    uc_hook clock_hook;
-    int clock_hooked;
     uint64_t budget_cycle;
     int64_t run_until_ms;
     int run_has_until_ms;
@@ -1274,9 +1272,6 @@ static uint64_t mmc_mmio_read(uc_engine *uc, uint64_t offset, unsigned size, voi
 {
     (void)uc;
     EmuMmc *m = (EmuMmc *)ud;
-    if (m->core0->h.storage_slice) {
-        return m->slow_read_cb((uint32_t)offset, (uint32_t)size);
-    }
     if (offset == 0x200ULL) {
         if (m->fifo_head < m->fifo_len && !mmc_busy(m)) {
             if (m->read_error_after != 0u && --m->read_error_after == 0u) {
@@ -1290,9 +1285,9 @@ static uint64_t mmc_mmio_read(uc_engine *uc, uint64_t offset, unsigned size, voi
     if (base == 0x48u) {
         int waiting = mmc_busy(m);
         uint32_t avail = m->fifo_len - m->fifo_head;
-        uint32_t count = waiting ? 0u : (avail < 32u ? avail : 32u);
+        uint32_t count = waiting ? 0u : (avail < 0x1FFFu ? avail : 0x1FFFu);
         uint32_t empty = (count == 0u) ? (1u << 2) : 0u;
-        uint32_t busy_bit = waiting ? (1u << (avail ? 10 : 9)) : 0u;
+        uint32_t busy_bit = (waiting && avail == 0u) ? (1u << 9) : 0u;
         uint32_t word = empty | (count << 17) | busy_bit;
         unsigned shift = (unsigned)(offset & 3u) * 8u;
         return (word >> shift) & subword_mask(size);
@@ -1318,8 +1313,6 @@ static void mmc_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, uint64
     if ((offset & ~3ULL) == 0x44u) {
         unsigned shift = (unsigned)(offset & 3u) * 8u;
         m->read_error_pending &= ~((uint32_t)(value & subword_mask(size)) << shift);
-    } else if (offset == 0u && (value & 7u) == 7u) {
-        m->read_error_pending = 0u;
     }
     if (m->write_cb != NULL) {
         m->write_cb((uint32_t)offset, (uint32_t)size, value);
@@ -1621,40 +1614,6 @@ void emu_core0_clear_block_cache(EmuCore0 *c)
     (void)c;
 }
 
-static void core0_clock_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
-{
-    (void)uc;
-    (void)addr;
-    (void)size;
-    EmuCore0 *c = (EmuCore0 *)ud;
-    c->h.base_cycles++;
-    c->h.slice_insns++;
-}
-
-static uc_err core0_select_clock(EmuCore0 *c)
-{
-    int counted = c->h.storage_slice != 0u;
-    if (counted == c->clock_hooked) {
-        return UC_ERR_OK;
-    }
-    uc_err err = counted ? uc_hook_add(c->uc, &c->clock_hook, UC_HOOK_CODE, (void *)core0_clock_cb,
-                                       c, (uint64_t)1, (uint64_t)0)
-                         : uc_hook_del(c->uc, c->clock_hook);
-    if (err != UC_ERR_OK) {
-        return err;
-    }
-    c->clock_hooked = counted;
-    return uc_ctl_flush_tb(c->uc);
-}
-
-static void core0_charge_slice(EmuCore0 *c, uint64_t count)
-{
-    if (!c->clock_hooked) {
-        c->h.base_cycles += count;
-        c->h.slice_insns += count;
-    }
-}
-
 int emu_core0_run(EmuCore0 *c, int64_t until_ms, int has_until_ms, uint64_t step_limit,
                   uint64_t max_insns)
 {
@@ -1664,10 +1623,7 @@ int emu_core0_run(EmuCore0 *c, int64_t until_ms, int has_until_ms, uint64_t step
     c->run_max_insns = max_insns;
     c->run_start_cycles = core0_cycles(c);
     c->h.slice_insns = 0ULL;
-    c->h.last_err = (uint32_t)core0_select_clock(c);
-    if (c->h.last_err != UC_ERR_OK) {
-        return EMU_EXIT_UC_ERROR;
-    }
+    c->h.last_err = UC_ERR_OK;
     c->in_run = 1;
     int exit_code = EMU_EXIT_HALTED;
     for (;;) {
@@ -1704,9 +1660,8 @@ int emu_core0_run(EmuCore0 *c, int64_t until_ms, int has_until_ms, uint64_t step
         uc_reg_read(c->uc, UC_ARM_REG_PC, &pc);
         uint32_t start = (uint32_t)pc;
         int waiting = (c->h.systick_tick_interrupt && c->h.systick_enabled && systick_pending(c));
-        uint64_t slice = c->h.storage_slice ? c->h.storage_slice : EMU_SLICE_INSTRUCTIONS;
-        uint64_t count =
-            (waiting && c->h.exception_depth == 0u) ? EMU_MASKED_SLICE_INSTRUCTIONS : slice;
+        uint64_t count = (waiting && c->h.exception_depth == 0u) ? EMU_MASKED_SLICE_INSTRUCTIONS
+                                                                 : EMU_SLICE_INSTRUCTIONS;
         c->h.resumed = (c->h.parked != 0u && c->h.parked == start) ? c->h.parked : 0u;
         c->h.parked = 0u;
         c->h.entered = 0u;
@@ -1722,7 +1677,8 @@ int emu_core0_run(EmuCore0 *c, int64_t until_ms, int has_until_ms, uint64_t step
             exit_code = EMU_EXIT_UC_ERROR;
             break;
         }
-        core0_charge_slice(c, count);
+        c->h.base_cycles += count;
+        c->h.slice_insns += EMU_SLICE_INSTRUCTIONS;
         if (c->h.reset_requested_flag) {
             exit_code = EMU_EXIT_RESET;
             break;
@@ -1753,10 +1709,7 @@ int emu_core0_step_once(EmuCore0 *c, uint64_t count)
     c->run_step_limit = count;
     c->run_max_insns = 0ULL;
     c->h.slice_insns = 0ULL;
-    c->h.last_err = (uint32_t)core0_select_clock(c);
-    if (c->h.last_err != UC_ERR_OK) {
-        return EMU_EXIT_UC_ERROR;
-    }
+    c->h.last_err = UC_ERR_OK;
     c->in_run = 1;
     uint64_t pc = 0;
     uc_reg_read(c->uc, UC_ARM_REG_PC, &pc);
@@ -1775,7 +1728,7 @@ int emu_core0_step_once(EmuCore0 *c, uint64_t count)
         c->h.last_err = (uint32_t)err;
         return EMU_EXIT_UC_ERROR;
     }
-    core0_charge_slice(c, count);
+    c->h.base_cycles += count;
     if (c->h.reset_requested_flag) {
         return EMU_EXIT_RESET;
     }

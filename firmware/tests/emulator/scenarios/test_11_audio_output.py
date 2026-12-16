@@ -58,7 +58,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.machine.hook_symbol(symbol, latch)
         self.addCleanup(self.assertEqual, [True], injected)
 
-    def test_processing_capacity_grows_while_the_glyph_cache_keeps_64_slots(self):
+    def test_processing_capacity_preserves_the_glyph_cache_for_the_board(self):
         self.assertEqual(0x3000, make_image.PROCESS_MODULE_CAPACITY)
         self.assertEqual(0x2000, make_image.EFFECTS_MODULE_CAPACITY)
         self.assertEqual(make_image.PROCESS_MODULE_BASE + make_image.PROCESS_MODULE_CAPACITY,
@@ -70,8 +70,7 @@ class PlayerImageTest(PlayerImageHarness):
         for name in ("process", "effects", "dsp"):
             _, module = self.module(machine, name)
             self.assertTrue(module.loaded(machine), name)
-        slots = int.from_bytes(machine.read_memory(machine.symbols["slot_count"], 4), "little")
-        self.assertEqual(64, slots)
+        self.assert_glyph_capacity(machine)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)
 

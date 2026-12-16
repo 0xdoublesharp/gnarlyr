@@ -32,7 +32,6 @@ CORE1_RAM_SIZE = 0x60000
 CORE1_SHARED_OFFSET = 0x20000
 PAGE = 0x1000
 SLICE_INSTRUCTIONS = 4000
-STORAGE_SLICE_INSTRUCTIONS = 128
 MASKED_SLICE_INSTRUCTIONS = 5
 CRYSTAL_HZ = 24000000
 CORE_REGISTERS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R12,
@@ -172,8 +171,6 @@ class Machine:
         self._grf_cb = None
         self._base_cycles = 0
         self._jump_cycles = 0
-        self._slice_insns = 0
-        self._clock_hook = None
         self._core_hz = CRYSTAL_HZ
         self._rate_mark_cycles = 0
         self._rate_mark_us = 0
@@ -267,10 +264,6 @@ class Machine:
             self._native_header.jump_cycles = value
         else:
             self._jump_cycles = value
-
-    @property
-    def slice_insns(self):
-        return self._native_header.slice_insns if self._native_header is not None else self._slice_insns
 
     @property
     def core_hz(self):
@@ -695,13 +688,6 @@ class Machine:
         if self._native_header is not None:
             self._native_header.python_exit = 1
 
-    def pace_storage(self):
-        """Enable the common wire-paced FIFO model before starting a storage workload."""
-        for controller in (self.sd_controller, self.emmc_controller):
-            controller.paced = True
-        if self._native_header is not None:
-            self._native_header.storage_slice = STORAGE_SLICE_INSTRUCTIONS
-
     def _map_native_mmc(self, controller, base):
         lib = self._native_lib
         mmc_ptr = [None]
@@ -723,10 +709,8 @@ class Machine:
             try:
                 controller.write(offset, size, value)
                 ptr = mmc_ptr[0]
-                if ptr is not None and not controller.paced:
-                    if ((offset == devices.MMC_CTRL and value & 0x2) or
-                            (offset == devices.MMC_CMD and value & devices.CMD_START and
-                             not value & devices.CMD_UPDATE_CLOCK_ONLY and (value & 0x3F) in (0, 12))):
+                if ptr is not None:
+                    if offset == devices.MMC_CTRL and (value & 0x2 or (value & 0x7) == 0x7):
                         lib.emu_mmc_clear_fifo(ptr)
                     if controller.read_queue:
                         words = array.array("I", controller.read_queue)
@@ -755,14 +739,10 @@ class Machine:
             lib.emu_mmc_clear_fifo(ptr)
             sync_state()
 
-        inject = controller.inject_fifo_read_error
-
-        def inject_error(words, status):
-            inject(words, status)
-            lib.emu_mmc_inject_fifo_read_error(ptr, words, status)
-
         controller.hard_reset = wrapped_reset
-        controller.inject_fifo_read_error = inject_error
+        controller.inject_fifo_read_error = (
+            lambda words, status: lib.emu_mmc_inject_fifo_read_error(ptr, words, status)
+        )
 
     def build_memory(self):
         self.gpio = [devices.Gpio(self, port) for port in range(3)]
@@ -1264,8 +1244,6 @@ class Machine:
             self.uc.reg_write(UC_ARM_REG_PC, self.entry)
             self.started = True
         step_limit = 20000 if until is not None else 0
-        if step_limit and self.sd_controller.paced:
-            step_limit = STORAGE_SLICE_INSTRUCTIONS
         has_until_ms = 1 if until_ms is not None else 0
         target_ms = int(until_ms) if until_ms is not None else 0
         lib, native, hdr = self._native_lib, self._native, self._native_header
@@ -1343,7 +1321,7 @@ class Machine:
                 self.stop_reason = "instruction limit"
                 break
             self.step_slice()
-            executed += self.slice_insns
+            executed += SLICE_INSTRUCTIONS
             if self.watchdog.expired():
                 self.watchdog_resets += 1
                 self.stop("watchdog reset")
@@ -1356,17 +1334,7 @@ class Machine:
         waiting = systick.tick_interrupt and systick.enabled and systick.pending()
         if waiting and self.exception_depth == 0:
             return MASKED_SLICE_INSTRUCTIONS
-        return STORAGE_SLICE_INSTRUCTIONS if self.sd_controller.paced else SLICE_INSTRUCTIONS
-
-    def _count_instruction(self, uc, where, size, user):
-        self._base_cycles += 1
-        self._slice_insns += 1
-
-    def _select_clock(self):
-        """Count each instruction as it runs once storage is paced, as the native core does."""
-        if self.sd_controller.paced and self._clock_hook is None:
-            self._clock_hook = direct.hook_add(self.uc, UC_HOOK_CODE, self._count_instruction)
-            self.uc.ctl_flush_tb()
+        return SLICE_INSTRUCTIONS
 
     def step_slice(self):
         if not self.started:
@@ -1397,17 +1365,13 @@ class Machine:
         self.parked = None
         self.entered = None
         self.halting = False
-        self._slice_insns = 0
-        self._select_clock()
         try:
             self.uc.emu_start(start | 1, 0xFFFFFFFE, count=count)
         except UcError as error:
             self.faults.append((self.cycles(), str(error), 0, self.current_pc()))
             self.stop_reason = "fault: %s at %s" % (error, self.symbol_at(self.current_pc()))
             return
-        if self._clock_hook is None:
-            self.base_cycles += count
-            self._slice_insns = count
+        self.base_cycles += count
         if self.entered is not None and not self.halting:
             if self.read_register(UC_ARM_REG_PC) == self.entered:
                 self.parked = self.entered

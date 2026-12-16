@@ -125,36 +125,23 @@ static void consume(AudioTempo *tempo, uint16_t frames)
         tempo->analysis_frames > frames ? (uint16_t)(tempo->analysis_frames - frames) : 0;
 }
 
-static inline uint32_t packed_word(const uint8_t *bytes)
+static uint32_t distance(int32_t first, int32_t second)
 {
-    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 |
-           (uint32_t)bytes[3] << 24;
-}
-
-static inline uint32_t distance(uint32_t first, uint32_t second)
-{
-    int32_t difference = (int32_t)first / 65536 - (int32_t)second / 65536;
+    int32_t difference = first / 256 - second / 256;
     return (uint32_t)(difference < 0 ? -difference : difference);
 }
 
-static inline uint32_t frame_distance(const uint8_t *first, const uint8_t *second)
-{
-    uint32_t left = distance(packed_word(first) << 8, packed_word(second) << 8);
-    uint32_t right =
-        distance(packed_word(first + 2) & 0xFFFFFF00u, packed_word(second + 2) & 0xFFFFFF00u);
-    return left + right;
-}
-
-static uint32_t difference(const AudioTempo *tempo, uint32_t period, uint32_t step, uint32_t limit)
+static uint32_t difference(const AudioTempo *tempo, uint32_t period, uint32_t step)
 {
     uint32_t sum = 0;
     uint32_t phase = 0;
-    for (uint32_t index = 0; index < period && sum < limit; index += step) {
+    for (uint32_t index = 0; index < period; index += step) {
         uint32_t at = index + (step > 1 ? phase : 0);
         at = at < period ? at : index;
         phase = (phase + 1) & 3u;
-        at += tempo->read;
-        sum += frame_distance(frame_at(tempo, at), frame_at(tempo, at + period));
+        TempoFrame first = input_frame(tempo, at);
+        TempoFrame second = input_frame(tempo, at + period);
+        sum += distance(first.left, second.left) + distance(first.right, second.right);
     }
     return sum;
 }
@@ -170,13 +157,11 @@ static uint16_t best_period(const AudioTempo *tempo, PitchSearch search)
 {
     uint16_t best = search.low;
     uint32_t best_difference = UINT32_MAX;
-    uint32_t best_count = 0;
+    uint32_t best_count = 1;
     for (uint32_t period = search.low; period <= search.high; period += search.step) {
+        uint32_t value = difference(tempo, period, search.samples);
         uint32_t count = (period + search.samples - 1) / search.samples;
-        uint32_t limit =
-            best_count != 0 ? (best_difference * count + best_count - 1) / best_count : UINT32_MAX;
-        uint32_t value = difference(tempo, period, search.samples, limit);
-        if (value < limit) {
+        if ((uint64_t)value * best_count < (uint64_t)best_difference * count) {
             best = (uint16_t)period;
             best_difference = value;
             best_count = count;
@@ -187,7 +172,7 @@ static uint16_t best_period(const AudioTempo *tempo, PitchSearch search)
 
 static uint32_t mean_difference(const AudioTempo *tempo, uint16_t period)
 {
-    return (uint32_t)((uint64_t)difference(tempo, period, 1, UINT32_MAX) * 256 / period);
+    return (uint32_t)((uint64_t)difference(tempo, period, 1) * 256 / period);
 }
 
 static int32_t fractional_period(const AudioTempo *tempo, uint16_t period, uint16_t high)
