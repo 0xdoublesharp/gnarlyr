@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
@@ -617,6 +618,36 @@ class PlayerPathTests(unittest.TestCase):
     def setUpClass(cls):
         cls.files = publish_site.public_files()
         publish_site.add_player_paths(cls.files)
+
+    def test_hardware_table_compares_each_install_target_without_javascript(self):
+        config = publish_site.load_players_config(self.files["players-config.js"])
+        targets = [config["targets"][key] for player in config["players"] for key in player["targets"]]
+        ids = [target["id"] for target in targets]
+        for prefix in ["", *(p["slug"] + "/" for p in config["players"])]:
+            page = self.files[prefix + "hardware.html"].decode()
+            tables = re.findall(r'<table class="hardware-comparison".*?</table>', page, re.S)
+            self.assertEqual(len(tables), 1, prefix)
+            table = ElementTree.fromstring(tables[0])
+            headers = table.findall('thead/tr/th[@data-player-col]')
+            self.assertEqual([th.text for th in headers], [t["shortName"] for t in targets])
+            groups = table.findall('tbody/tr/th[@scope="rowgroup"]')
+            self.assertEqual([th.text for th in groups], ["Device", "Audio", f"{BRAND} v1.1"])
+            self.assertTrue(all(int(th.get("colspan")) == len(ids) + 1 for th in groups))
+            rows = {}
+            for row in table.findall("tbody/tr"):
+                if row.find('th[@scope="row"]') is None:
+                    continue
+                cells = row.findall("td")
+                self.assertEqual([cell.get("data-player-col") for cell in cells], ids)
+                self.assertEqual([cell.get("data-label") for cell in cells], [t["shortName"] for t in targets])
+                rows[row.findtext("th")] = [cell.text for cell in cells]
+            for title, field in (("Internal storage", "storage"), ("USB drive label", "volumeLabel"),
+                                 ("Update file", "primaryAsset")):
+                self.assertEqual(rows[title], [t[field] for t in targets])
+            self.assertEqual(rows["Total pixels"], ["106,560", "54,400", "54,400", "76,800"])
+            self.assertEqual(rows["Wired DSD64"], ["DoP64", "88.2 kHz PCM", "88.2 kHz PCM", "DoP64"])
+            self.assertEqual(rows["Bluetooth on stock"], ["SBC"] * 4)
+            self.assertEqual(rows["Bluetooth output"], ["SBC", "SBC", "SBC", "Unavailable"])
 
     def test_player_paths_are_generated_for_all_three_players(self):
         for slug in ("echo", "echo-mini", "fosi-dap-neo"):

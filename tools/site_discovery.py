@@ -8,6 +8,60 @@ from echo_debug import IDENTITY
 BRAND = IDENTITY['name']
 
 
+HARDWARE_SECTIONS = (
+    ("device", "Device", (
+        ("Internal storage", "storage"), ("Controls", "controls"), ("Screen", "panel"),
+        ("Resolution", "resolution"), ("Total pixels", "pixels"), ("Construction", "body"),
+        ("Dimensions (mm)", "dimensions"), ("Weight", "weight"), ("Battery", "battery"),
+        ("Rated playback", "runtime"), ("Processor", "processor"), ("CPU", "cpu"),
+        ("LCD controller", "controller"), ("LCD interface", "bus"), ("Backlight PWM", "backlight"),
+    )),
+    ("audio", "Audio", (
+        ("DACs", "dac"), ("Headphone amp", "amp"), ("Headphone outputs", "jacks"),
+        ("3.5 mm into 32 Ω", "se32"), ("4.4 mm into 32 Ω", "bal32"),
+        ("3.5 mm into 300 Ω", "se300"), ("4.4 mm into 300 Ω", "bal300"),
+        ("Single-ended SNR", "seSnr"), ("Balanced SNR", "balSnr"),
+        ("Inline remote", "remote"), ("Bluetooth on stock", "bluetoothStock"), ("USB DAC", "usbDac"),
+    )),
+    ("gnarlyr", f"{BRAND} v1.1", (
+        ("Bluetooth output", "bluetooth"), ("Equalizer", "eq"), ("Wired DSD64", "dsd64"),
+        ("192 kHz wideband", "wideband"), ("Display driver", "displayDriver"),
+        ("CPU clock", "clock"), ("Firmware build", "build"), ("USB drive label", "volumeLabel"),
+        ("Update file", "primaryAsset"),
+    )),
+)
+
+
+def hardware_comparison(config):
+    """Build a static column per install target, sharing the board specs across capacities."""
+    columns = []
+    for player in config["players"]:
+        screen = player["screen"]
+        specs = {**config["sharedHardware"], **player["hardware"], "controls": player["controls"],
+                 "dac": player["dac"], "resolution": screen["label"],
+                 "pixels": f'{screen["width"] * screen["height"]:,}'}
+        for key in player["targets"]:
+            target = config["targets"][key]
+            columns.append({**specs, **target})
+
+    rows = ['<thead><tr><th scope="col">Specification</th>']
+    for column in columns:
+        name = escape(column["shortName"])
+        rows.append(f'<th scope="col" data-player-col="{escape(column["id"])}">{name}</th>')
+    rows.append('</tr></thead>')
+    for section, title, fields in HARDWARE_SECTIONS:
+        rows.append(f'<tbody id="spec-{section}"><tr><th scope="rowgroup" colspan="{len(columns) + 1}">'
+                    f'{escape(title)}</th></tr>')
+        for label, field in fields:
+            rows.append(f'<tr><th scope="row">{escape(label)}</th>')
+            for column in columns:
+                rows.append(f'<td data-player-col="{escape(column["id"])}" data-label="{escape(column["shortName"])}">'
+                            f'{escape(column[field])}</td>')
+            rows.append('</tr>')
+        rows.append('</tbody>')
+    return "\n".join(rows)
+
+
 class Comparison(NamedTuple):
     player: str
     peer: str
@@ -146,7 +200,7 @@ def buying(players, targets):
         <div class="page-intro"><p class="eyebrow">Buying guide</p><h1 class="page-title">Which player fits your music?</h1>
         <p>Starting from scratch? The full-size ECHO has the simplest route from the box to your first album. Already own a player? <a href="install.html#choose-player">Check your exact model first.</a></p></div>
         <div class="player-grid">{"".join(cards)}</div>{DISCLOSURE}
-        <div class="discovery-links"><a href="echo-vs-mini.html">ECHO vs MINI →</a><a href="comparison.html#hardware-prices">All hardware prices →</a>
+        <div class="discovery-links"><a href="echo-vs-mini.html">ECHO vs MINI →</a><a href="hardware.html#compatibility">Compare hardware →</a><a href="comparison.html#hardware-prices">All hardware prices →</a>
         <a href="players.html#tour">Compare screens →</a></div>
         <div class="guide-split">
           <section><h2>Taking a big library offline?</h2>
@@ -183,7 +237,7 @@ def guides(config):
             <p>The MINI fits the same album shelf into {mini["screen"]["label"]}. {BRAND} 1.1 has separate builds for 512 MB and 8 GB of internal storage.</p>
             <a href="vs-fiio-mini.html">Compare MINI firmware →</a></section>
         </div>
-        <div class="discovery-links">{shop(echo)}<a href="players.html#echo-mini-512">Check MINI compatibility →</a></div>{DISCLOSURE}</main>''')
+        <div class="discovery-links"><a href="hardware.html#compatibility">Compare hardware and audio specs →</a>{shop(echo)}<a href="players.html#echo-mini-512">Check MINI compatibility →</a></div>{DISCLOSURE}</main>''')
     yield "headphone-eq.html", Guide(
         f"How to use parametric EQ with {BRAND}",
         "Set up a headphone profile, import a graphic EQ curve, or tune frequency, gain, and Q on a portable music player.",

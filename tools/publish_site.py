@@ -491,6 +491,11 @@ def add_discovery_pages(files):
     if 'id="feature-matrix"' not in source:
         return
     config = load_players_config(files["players-config.js"])
+    hardware = files["hardware.html"]
+    if hardware.count(b"<!-- hardware-comparison -->") != 1:
+        raise ValueError("hardware.html needs one hardware comparison")
+    table = site_discovery.hardware_comparison(config)
+    files["hardware.html"] = hardware.replace(b"<!-- hardware-comparison -->", table.encode())
     template = source.replace('<script src="comparison.js" defer></script>', '').replace(' aria-current="page"', '')
     players = {player["id"]: player for player in config["players"]}
     for path, guide in site_discovery.guides(config):

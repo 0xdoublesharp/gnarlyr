@@ -701,49 +701,66 @@ footer p { margin-top: 12px; max-width: 760px; }
 .data-table code { font-size: .85em; }
 
 #compatibility > .intro, #compatibility > .hardware-link { max-width: none; }
+.spec-links { flex-wrap: wrap; gap: 0 20px; margin-top: 12px; }
+.spec-links a { color: var(--mint); padding-inline: 0; }
 .hardware-comparison {
   width: 100%;
   table-layout: fixed;
-  margin-top: 22px;
+  margin-top: 12px;
   border-spacing: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  overflow: hidden;
   background: var(--surface);
-  text-align: left;
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.45;
+  text-align: left;
 }
 .hardware-comparison th, .hardware-comparison td {
-  padding: 13px clamp(12px, 1.5vw, 20px);
+  padding: 12px clamp(10px, 1.3vw, 18px);
   vertical-align: top;
+  overflow-wrap: anywhere;
   text-align: inherit;
 }
 .hardware-comparison th { font-weight: 600; }
-.hardware-comparison thead { background: var(--surface-hi); }
-.hardware-comparison thead th:first-child { width: 18%; vertical-align: bottom; }
-.hardware-comparison thead [data-player-col] { font-size: 19px; font-weight: 700; }
-.hardware-comparison small { display: block; color: var(--muted); font-size: 14px; font-weight: 400; }
-.hardware-comparison tbody :is(td, th) { border-top: 1px solid var(--line); }
-.hardware-comparison td small { margin-top: 3px; text-wrap: pretty; }
-.hardware-comparison .is-selected-col { background: rgba(124, 237, 228, 0.07); }
+.hardware-comparison td { color: var(--muted); }
+.hardware-comparison thead th {
+  position: sticky;
+  top: 76px;
+  z-index: 1;
+  vertical-align: middle;
+  text-wrap: balance;
+  background: var(--surface-hi);
+  box-shadow: inset 0 -1px var(--line-strong);
+}
+.hardware-comparison thead th:first-child { border-top-left-radius: var(--radius); }
+.hardware-comparison thead th:last-child { border-top-right-radius: var(--radius); }
+.hardware-comparison thead [data-player-col] { font-size: 16px; font-weight: 700; }
+.hardware-comparison tbody { scroll-margin-top: 76px; }
+.hardware-comparison [scope="rowgroup"] {
+  padding-block: 10px;
+  color: var(--lavender);
+  background: var(--ink-deep);
+  font: 600 13px/1.4 var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.hardware-comparison tbody :is(td, [scope="row"]) { border-top: 1px solid var(--line); }
+.hardware-comparison tbody tr:hover { background: rgba(184, 173, 208, .06); }
+.hardware-comparison td.is-selected-col { color: var(--paper); background: rgba(124, 237, 228, .06); }
 .hardware-comparison thead .is-selected-col { color: var(--mint); box-shadow: inset 0 3px var(--mint); }
 
-@media (max-width: 760px) {
-  .hardware-comparison { display: block; }
-  .hardware-comparison thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .hardware-comparison :is(tbody, tr, th) { display: block; }
-  .hardware-comparison tbody th { background: var(--surface-hi); padding-block: 10px; }
-  .hardware-comparison td {
-    display: grid;
-    grid-template-columns: clamp(84px, 26%, 132px) minmax(0, 1fr);
-    gap: 10px;
-    padding-block: 10px;
-  }
-  .hardware-comparison td::before { color: var(--muted); font-size: 14px; font-weight: 600; }
-  .hardware-comparison td[data-player-col="echo"]::before { content: "ECHO"; }
-  .hardware-comparison td[data-player-col="echo-mini"]::before { content: "ECHO MINI"; }
-  .hardware-comparison td[data-player-col="fosi-neo"]::before { content: "DAP Neo"; }
+@media (max-width: 1160px) {
+  .hardware-comparison thead th { top: 0; }
+}
+@media (max-width: 860px) {
+  .hardware-comparison { display: block; overflow: hidden; }
+  .hardware-comparison thead { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hardware-comparison tbody { display: block; scroll-margin-top: 0; }
+  .hardware-comparison tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hardware-comparison th { grid-column: 1 / -1; background: var(--surface-hi); padding-block: 9px; }
+  .hardware-comparison td { color: var(--paper); }
+  .hardware-comparison td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   .hardware-comparison .is-selected-col::before { color: var(--mint); }
 }
 
