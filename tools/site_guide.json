@@ -1,0 +1,62 @@
+{
+  "players": {
+    "echo": {"targets": ["echo"], "screen": [480, 222]},
+    "echo-mini": {"targets": ["echo-mini-512", "echo-mini-8gb"], "screen": [320, 170]},
+    "fosi-neo": {"targets": ["fosi-neo"], "screen": [320, 240], "generated_figures": "echo-mini"}
+  },
+  "topics": {
+    "mini-guide": {"players": ["echo-mini"]},
+    "fosi-neo-guide": {"players": ["fosi-neo"]},
+    "basics": {"screenshots": true},
+    "portrait": {"screenshots": true},
+    "music": {"screenshots": true},
+    "playback": {"screenshots": true},
+    "headset-remote": {"players": ["echo", "fosi-neo"]},
+    "playing-styles": {"screenshots": true},
+    "playback-tools": {"screenshots": true},
+    "saved": {"screenshots": true},
+    "recap": {"screenshots": true},
+    "words": {"screenshots": true},
+    "sound": {"screenshots": true},
+    "audio-effects": {"screenshots": true},
+    "settings": {"screenshots": true},
+    "settings-backups": {},
+    "date-time": {"screenshots": true},
+    "personalize": {"screenshots": true},
+    "languages": {"screenshots": true},
+    "theme-packs": {"screenshots": true},
+    "usb": {"screenshots": true},
+    "power": {"screenshots": true},
+    "references": {}
+  },
+  "setting_players": {
+    "STR_BUTTON_HEADSET_VOL_HOLD": ["echo", "fosi-neo"],
+    "STR_BUTTON_PLAY_TAP": ["echo", "echo-mini"],
+    "STR_BUTTON_PLAY_HOLD": ["echo", "echo-mini"],
+    "STR_BUTTON_MENU_TAP": ["echo", "echo-mini"],
+    "STR_BUTTON_MENU_HOLD": ["echo", "echo-mini"],
+    "STR_BUTTON_HOLD_PLAY_VOL": ["echo", "echo-mini"],
+    "STR_BUTTON_HOLD_MENU_VOL": ["echo", "echo-mini"],
+    "STR_BUTTON_MENU_HOLD_EVERYWHERE": ["echo", "echo-mini"],
+    "STR_CHIP_CENTER": ["fosi-neo"],
+    "STR_CHIP_HOLD_CENTER": ["fosi-neo"],
+    "STR_SIDE_CW": ["fosi-neo"],
+    "STR_SIDE_CCW": ["fosi-neo"],
+    "STR_BUTTON_CENTER_VOL": ["fosi-neo"],
+    "STR_CHIP_POWER_WHEEL": ["fosi-neo"],
+    "STR_WHEEL_ACCELERATION": ["fosi-neo"],
+    "STR_WHEEL_FEEDBACK": ["fosi-neo"],
+    "STR_WHEEL_BACK_HINT": ["fosi-neo"],
+    "STR_CHARGING": ["echo"],
+    "STR_PLUG_CARE_80": ["echo", "fosi-neo"],
+    "STR_PLUG_FULL_ONCE": ["echo", "fosi-neo"],
+    "STR_PLUG_RUN_USB": ["echo", "fosi-neo"]
+  },
+  "detail_players": {
+    "local-hardware-eq": ["echo", "fosi-neo"],
+    "local-dop64": ["echo", "fosi-neo"],
+    "local-dsd-pcm": ["echo-mini"],
+    "usb-dop64": ["echo", "fosi-neo"],
+    "usb-hardware-eq": ["echo", "fosi-neo"]
+  }
+}

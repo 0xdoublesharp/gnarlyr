@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     TRIAL_RUNNING,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     BACKLIGHT_PIN,
     BOOT_FLAG_CLEAR,
@@ -45,7 +45,7 @@ USB_CONNECT_STORAGE_FLAGS = 0x14
 SLOW_EMMC_STARTS = 6
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_screen_sleep_keeps_the_lcd_bus_clock_running_across_repeated_wakes(self):
         script = "\n".join(["build " + self.build_tag(), "screen off", "wait 200", "screen on",
                             "wait 200", "screen off", "wait 200", "screen on", "reconnect", ""])
@@ -63,8 +63,8 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_script_runs_once_after_an_eject_plays_a_track_and_the_player_reconnects(self):
         from PIL import Image
-        from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), "play", "down,down,down,down,down,down,down",
                             "play", "play", "wait 1500", "measure 1500", "back:long", "wait 700",
                             "screenshot home", "reconnect", "play", ""])
@@ -446,8 +446,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(restarted.panics, [])
 
     def insert_music_card(self, machine):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         disk = SparseDisk(1024 * 1024)
         Fat32Volume().write_to(disk, 0)
         machine.sd_controller.card = SdCard(disk, machine)
@@ -484,12 +484,16 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(settings[5] & 0x30, USB_CONNECT_STORAGE_FLAGS & 0x30)
         self.assert_healthy(second)
 
+    def lose_cable_sense_after_eject(self, machine):
+        machine.hook_symbol("usb_session_storage_changed",
+                            lambda: setattr(machine, "cable_bit_dead", True))
+
     def test_a_user_mode_request_reconnects_after_the_cable_bit_dies(self):
         script = ("build %s\nset USB mode=Connect to computer\nwait 10000\n"
                   % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script),
                                                  notes=("hal_system_request_usb_mode",))
-        machine.cable_bit_dies_with_usb = True
+        self.lose_cable_sense_after_eject(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(machine.run(
             until=lambda: machine.reached.get("hal_system_request_usb_mode", 0) > 0,
@@ -507,7 +511,7 @@ class EchoImageTest(EchoImageHarness):
         script = ("build %s\nusb_sense kept_on\nusb_sense normal\nwait 100\nreconnect\n"
                   % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
-        machine.cable_bit_dies_with_usb = True
+        self.lose_cable_sense_after_eject(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.read_report(session)["values"]["power.vbus"], 1)
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
@@ -535,7 +539,7 @@ class EchoImageTest(EchoImageHarness):
     def test_a_reconnect_nobody_answers_powers_usb_down_and_leaves_a_report(self):
         script = ("build %s\nreconnect\n" % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
-        machine.cable_bit_dies_with_usb = True
+        self.lose_cable_sense_after_eject(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         machine.vbus = False
@@ -575,4 +579,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

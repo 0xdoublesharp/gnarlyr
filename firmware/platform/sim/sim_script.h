@@ -19,6 +19,7 @@ enum {
 typedef struct SimScript {
     KeyScriptStep steps[SIM_SCRIPT_MAX_STEPS];
     uint8_t seed[SIM_SCRIPT_MAX_STEPS];
+    int8_t wheel[SIM_SCRIPT_MAX_STEPS];
     int count;
 } SimScript;
 
@@ -26,6 +27,7 @@ typedef struct SimScriptEvent {
     uint32_t frame;
     Key key;
     bool pressed;
+    int8_t wheel;
 } SimScriptEvent;
 
 bool sim_script_parse(const char *text, SimScript *script);

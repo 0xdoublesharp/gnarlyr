@@ -30,8 +30,9 @@ enum {
 };
 
 static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                        STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
-                                        STR_NOW_PLAYING_SPECTRUM};
+                                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS
+                                                        : STR_NOW_PLAYING_CASSETTE,
+                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
 static int style_row_for(NowPlayingStyle style)
 {
     return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
@@ -50,6 +51,7 @@ static FixtureLibrary fixture;
 static Theme theme;
 static PowerPolicy power;
 static Toast toast;
+static BluetoothLink bluetooth;
 static Screen lyrics;
 static Screen up_next;
 static Color pixels[480 * 480];
@@ -67,6 +69,7 @@ static void start(void)
     CHECK_EQUAL(HAL_RESERVE_CREATED, hal_internal_file_reserve(PARAMETRIC_STORE_PATH, 4096));
     power_policy_init(&power, 30000, 100);
     toast = (Toast){0};
+    bluetooth = (BluetoothLink){.toast = &toast};
     theme = BOARD_THEME;
     equalizer_ui_init(&equalizer, &settings, &player, &toast, &theme);
     quick_settings_screen_init(
@@ -79,7 +82,8 @@ static void start(void)
                                                    .toast = &toast},
                                       .theme = &theme,
                                       .lyrics = &lyrics,
-                                      .up_next = &up_next});
+                                      .up_next = &up_next,
+                                      .bluetooth = &bluetooth});
     panel.screen.enter(&panel, 100);
 }
 
@@ -124,6 +128,90 @@ static bool row_detail_is(int row, StringId expected)
     return strcmp(i18n_text(expected), panel.model.detail(&panel, row)) == 0;
 }
 
+static void bluetooth_quick_action_disconnects_and_reconnects_the_last_device(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    bluetooth.saved.devices[0] =
+        (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "Headphones"};
+    fake_hal_bluetooth()->connected = bluetooth.saved.devices[0];
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    bluetooth_link_step(&bluetooth, &player, 90);
+    CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
+    int row = UP_NEXT_ROW + 1;
+    CHECK(strcmp(panel.model.label(&panel, row), i18n_text(STR_BLUETOOTH)) == 0);
+    CHECK_EQUAL(ICON_BLUETOOTH_SMALL, panel.model.icon(&panel, row));
+    CHECK_EQUAL(ICON_SHUFFLE_SMALL, panel.model.icon(&panel, row + 1));
+    CHECK(row_detail_is(row, STR_HINT_DISCONNECT));
+    choose(row);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    bluetooth_link_step(&bluetooth, &player, 110);
+    bluetooth_link_step(&bluetooth, &player, 110 + BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(bluetooth.dozing);
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+    CHECK(row_detail_is(row, STR_HINT_RECONNECT));
+    CHECK_EQUAL(SCREEN_ACTION_NONE,
+                panel.screen
+                    .handle_key(&panel, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS},
+                                115 + BLUETOOTH_LINK_IDLE_OFF_MS)
+                    .type);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    bluetooth_link_step(&bluetooth, &player, 120 + BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    CHECK(strcmp(fake_hal_bluetooth_connect_target()->name, "Headphones") == 0);
+}
+
+static bool redraw_asked(void)
+{
+    panel.screen.redraw = false;
+    panel.screen.update(&panel, 200);
+    return panel.screen.redraw;
+}
+
+static void a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    (void)redraw_asked();
+    CHECK(panel.screen.rests);
+    CHECK(!redraw_asked());
+    bluetooth.attempting = true;
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+    bluetooth.attempting = false;
+    CHECK(redraw_asked());
+    bluetooth.saved.enabled = false;
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+}
+
+static void bluetooth_is_visible_without_a_saved_device(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
+    CHECK(row_detail_is(UP_NEXT_ROW + 1, STR_BT_NOT_CONNECTED));
+    choose(UP_NEXT_ROW + 1);
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+    static BluetoothScreen bluetooth_screen = {.details = true};
+    panel.config.bluetooth_screen = &bluetooth_screen;
+    for (int attempting = 0; attempting <= 1; attempting++) {
+        bluetooth.attempting = attempting != 0;
+        CHECK(row_detail_is(UP_NEXT_ROW + 1,
+                            attempting != 0 ? STR_BT_CONNECTING : STR_BT_NOT_CONNECTED));
+        list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+        ScreenAction action = press(KEY_PLAY);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+        CHECK(action.target == &bluetooth_screen.screen);
+        CHECK(!bluetooth_screen.details);
+    }
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+}
+
 static bool value_label_is(int value, const char *expected)
 {
     return strcmp(expected, panel.values.model.label(&panel.values, value)) == 0;
@@ -135,8 +223,13 @@ static void playback_shortcuts_come_before_the_less_used_settings(void)
         STR_UP_NEXT,    STR_SHUFFLE, STR_REPEAT, STR_SLEEP_TIMER, STR_BRIGHTNESS, STR_EQUALIZER,
         STR_HEADPHONES, STR_SPEED,   STR_LYRICS, STR_AB_LOOP,     STR_NOW_PLAYING};
     start();
+    static const IconId icons[] = {ICON_QUEUE,    ICON_SHUFFLE_SMALL, ICON_REPEAT,     ICON_TIMEOUT,
+                                   ICON_COMPUTER, ICON_SETTINGS,      ICON_AUDIO,      ICON_GAIN,
+                                   ICON_KEY_MENU, ICON_REPEAT,        ICON_NOW_PLAYING};
     CHECK_EQUAL(sizeof expected / sizeof expected[0], panel.model.count(&panel));
+    CHECK(panel.model.icon != NULL);
     for (int row = 0; row < panel.model.count(&panel); row++) {
+        CHECK_EQUAL(icons[row], panel.model.icon(&panel, row));
         CHECK(strcmp(panel.model.label(&panel, row), i18n_text(expected[row])) == 0);
     }
 }
@@ -407,8 +500,10 @@ static void speed_is_listed_only_while_playback_can_change_speed(void)
     start();
     CHECK(strcmp(panel.model.label(&panel, SPEED_ROW), i18n_text(STR_SPEED)) == 0);
     CHECK(row_detail_is(SPEED_ROW, STR_SPEED_100));
+    CHECK_EQUAL(LIST_ROW_PLAIN, panel.model.role(&panel, SPEED_ROW));
     pick(SPEED_ROW, SETTINGS_SPEED_NORMAL + 1);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL + 1, settings.settings.playback_speed);
+    CHECK_EQUAL(LIST_ROW_ACTIVE, panel.model.role(&panel, SPEED_ROW));
     CHECK(row_detail_is(SPEED_ROW, SETTINGS_SPEED_LABELS[SETTINGS_SPEED_NORMAL + 1]));
     SettingsStore restored;
     settings_store_load(&restored);
@@ -616,7 +711,8 @@ static void the_style_follows_the_settings_choice_both_ways(void)
     pick(STYLE_ROW, style_row_for(NOW_PLAYING_SPECTRUM));
     CHECK_EQUAL(style_row_for(NOW_PLAYING_SPECTRUM), settings_action_current_now_playing(&other));
     settings_action_choose_now_playing(&other, style_row_for(NOW_PLAYING_CASSETTE));
-    CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_CASSETTE));
+    CHECK(row_detail_is(STYLE_ROW,
+                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS : STR_NOW_PLAYING_CASSETTE));
     open_values(STYLE_ROW);
     CHECK_EQUAL(style_row_for(NOW_PLAYING_CASSETTE), panel.values.list.selected);
 }
@@ -684,6 +780,44 @@ static bool shown_whole(const char *text)
         }
     }
     return false;
+}
+
+static void the_footer_names_the_current_play_action(void)
+{
+    static const int rows[] = {UP_NEXT_ROW, SHUFFLE_ROW, STYLE_ROW};
+    static const StringId hints[] = {STR_HINT_OPEN, STR_HINT_CHANGE, STR_HINT_OPEN};
+    start();
+    Canvas canvas = full_canvas();
+    for (size_t index = 0; index < sizeof rows / sizeof rows[0]; index++) {
+        list_view_select(&panel.list, rows[index], 100);
+        text_spy_reset();
+        panel.screen.draw(&panel, &canvas);
+        CHECK(shown_whole(i18n_text(hints[index])));
+    }
+}
+
+static void bluetooth_actions_fit_every_text_size_and_orientation(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            set_layout(orientation, size);
+            panel.screen.enter(&panel, 100);
+            list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+            for (int connected = 0; connected < 2; connected++) {
+                bluetooth.connected = connected != 0;
+                Canvas canvas = full_canvas();
+                text_spy_reset();
+                panel.screen.draw(&panel, &canvas);
+                CHECK(shown_whole(i18n_text(STR_BLUETOOTH)));
+                CHECK(shown_whole(i18n_text(connected ? STR_HINT_DISCONNECT : STR_HINT_RECONNECT)));
+                int variant = 2 * (orientation * TEXT_SIZE_COUNT + size) + connected;
+                screen_snapshot_write(&canvas, "quick-settings-bluetooth", variant);
+            }
+        }
+    }
 }
 
 static void the_a_b_row_fits_every_text_size_and_orientation(void)
@@ -794,6 +928,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(playback_shortcuts_come_before_the_less_used_settings),
+        TEST_CASE(bluetooth_quick_action_disconnects_and_reconnects_the_last_device),
+        TEST_CASE(a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting),
+        TEST_CASE(bluetooth_is_visible_without_a_saved_device),
         TEST_CASE(navigation_wraps_and_back_closes_without_changing_a_value),
         TEST_CASE(rows_with_four_or_more_values_open_a_submenu_and_the_rest_act_in_place),
         TEST_CASE(cycle_rows_wrap_to_their_first_value),
@@ -820,6 +957,8 @@ int main(void)
         TEST_CASE(the_style_follows_the_settings_choice_both_ways),
         TEST_CASE(a_failed_style_save_keeps_the_stored_style),
         TEST_CASE(all_rows_fit_every_theme_orientation_and_text_size),
+        TEST_CASE(the_footer_names_the_current_play_action),
+        TEST_CASE(bluetooth_actions_fit_every_text_size_and_orientation),
         TEST_CASE(the_a_b_row_fits_every_text_size_and_orientation),
         TEST_CASE(the_style_row_fits_every_text_size_and_orientation),
         TEST_CASE(every_row_label_and_value_is_shown_whole_at_every_size_and_orientation),

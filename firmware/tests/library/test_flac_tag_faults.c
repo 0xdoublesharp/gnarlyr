@@ -88,6 +88,9 @@ static bool next_entry(void *context, ScanEntry *entry)
 static bool open_media(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
     Media *media = context;
+    if (strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin") == 0) {
+        return false;
+    }
     CHECK(strcmp(path, "/Music/song.flac") == 0);
     media->opens++;
     *source = (ByteSource){read_media, media};
@@ -129,7 +132,7 @@ static ScanStats scan(Media *media)
     static uint8_t output[CAPACITY];
     static uint8_t scratch[16 * 1024 * 1024];
     ScanJob job = {
-        .files = {open_dir, next_entry, close_entry, open_media, close_entry, media},
+        .files = {open_dir, next_entry, close_entry, open_media, close_entry, media, NULL},
         .memory = workspace,
         .size = sizeof workspace,
         .scratch = {read_blob, write_blob, scratch, sizeof scratch},

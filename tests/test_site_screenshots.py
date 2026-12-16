@@ -33,13 +33,70 @@ def scanlines(png):
 
 
 class ScreenshotConfigTests(unittest.TestCase):
-    def config(self, cases):
+    def test_captures_use_the_selected_checkouts_simulator(self):
+        self.assertEqual(shots.simulator_target(shots.ROOT), "player_sim")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            cmake = source / "firmware/platform/sim/CMakeLists.txt"
+            cmake.parent.mkdir(parents=True)
+            cmake.write_text("add_executable(echo_sim main.c)")
+            self.assertEqual(shots.simulator_target(source), "echo_sim")
+            cmake.write_text("add_executable(player_sim main.c)\nadd_custom_target(echo_sim DEPENDS player_sim)")
+            self.assertEqual(shots.simulator_target(source), "player_sim")
+
+    def config(self, cases, *, players=None, player="echo", portrait_views=()):
         self.assertTrue(Path("/Volumes/Scratch").is_mount(), "Mount Scratch before these checks")
         SCRATCH.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="docs-screen-test-", dir=SCRATCH) as folder:
             path = Path(folder) / "config.json"
-            path.write_text(json.dumps({"version": 1, "defaults": {"frames": 400}, "screens": cases}))
-            return shots.load_config(path)
+            path.write_text(json.dumps({"version": 1, "defaults": {"frames": 400}, "screens": cases,
+                                       "players": players or {}, "portrait_views": portrait_views}))
+            return shots.load_config(path, player)
+
+    def test_portrait_uses_the_landscape_route_with_reversed_rocker(self):
+        case = {"name": "music", "file": "music.png", "expected_title": "Music",
+                "keys": ["down", "play", "up"], "size": [320, 170]}
+        original, portrait = self.config([case], portrait_views=["music"])["screens"]
+        self.assertEqual(original, case)
+        self.assertEqual(portrait["keys"][-3:], ["up", "play", "down"])
+        self.assertEqual(portrait["size"], [170, 320])
+        self.assertEqual(portrait["file"], "music-portrait.png")
+        with self.assertRaisesRegex(ValueError, "Missing navigation"):
+            self.config([case], portrait_views=["missing"])
+
+    def test_native_scenes_match_across_players(self):
+        def native_scenes(model):
+            return {case["name"]: case["native_snapshot"]
+                    for case in shots.load_config(shots.DEFAULT_CONFIG, model)["screens"]
+                    if "native_snapshot" in case}
+
+        source = native_scenes("echo")
+        self.assertIn("usb-storage-overview", source)
+        for model in ("echo-mini", "fosi-neo"):
+            self.assertEqual(native_scenes(model), source)
+
+    def test_player_screens_inherit_routes_and_use_native_dimensions(self):
+        home = {"name": "home", "file": "home.png", "expected_title": "Home", "animation_frames": 10}
+        portrait = {"name": "home-portrait", "file": "home-portrait.png", "expected_title": "Home",
+                    "size": [222, 480], "keys": ["up", "play"]}
+        players = {"echo-mini": {"preset": "mini-512-dev", "size": [320, 170],
+                                 "screens": {"home": {"keys": ["down"]}, "home-portrait": {}}}}
+        config = self.config([home, portrait], players=players, player="echo-mini")
+        self.assertEqual(config["preset"], "mini-512-dev")
+        self.assertEqual(config["screens"], [
+            {"name": "home", "file": "home.png", "expected_title": "Home", "keys": ["down"], "size": [320, 170]},
+            {**portrait, "size": [170, 320]},
+        ])
+        self.assertEqual(self.config([home, portrait], players=players)["screens"], [home, portrait])
+
+    def test_player_routes_receive_the_same_validation_as_shared_routes(self):
+        home = {"name": "home", "file": "home.png", "expected_title": "Home"}
+        players = {"echo-mini": {"preset": "mini-512-dev", "size": [320, 170],
+                                 "screens": {"home": {"keys": ["bad key"]}}}}
+        with self.assertRaisesRegex(ValueError, "Invalid key sequence for home"):
+            self.config([home], players=players, player="echo-mini")
+        with self.assertRaisesRegex(ValueError, "Unknown screenshot player"):
+            self.config([home], players=players, player="unrecognized")
 
     def test_output_paths_cannot_escape_the_asset_directory(self):
         for filename in ("../outside.png", "/outside.png", "nested/view.png", "view.svg"):
@@ -78,6 +135,23 @@ class ScreenshotConfigTests(unittest.TestCase):
             with self.subTest(language=language), self.assertRaises(ValueError):
                 self.config([{"name": "home-es", "file": "home-es.png", "expected_title": "Home",
                               "language": language}])
+
+
+class ScreenshotStateTests(unittest.TestCase):
+    def test_the_theme_check_reads_the_most_recent_saved_selection(self):
+        first = bytes.fromhex("c579606ce2cc45f687a83551008c47e2")
+        second = bytes.fromhex("da4a2305c94c4e3ea670c54c82c06392")
+        data = bytearray(1024)
+        for offset, generation, value in ((0, 3, first), (512, 2, second)):
+            struct.pack_into("<4sHHII", data, offset, b"DSTS", 1, 0, generation, 17)
+            data[offset + 28:offset + 44] = value
+        with tempfile.TemporaryDirectory(prefix="docs-theme-test-", dir=SCRATCH) as folder:
+            state = Path(folder) / "theme.bin"
+            self.assertIsNone(shots.saved_theme_id(state))
+            state.write_bytes(data)
+            self.assertEqual(shots.saved_theme_id(state), first)
+            state.write_bytes(data[:28])
+            self.assertIsNone(shots.saved_theme_id(state))
 
 
 class ScreenshotPixelTests(unittest.TestCase):

@@ -13,6 +13,14 @@ static bool prefixed(const char *text, size_t length, const char *prefix)
 
 static bool parse_step(const char *text, size_t length, SimScript *script)
 {
+    script->wheel[script->count] = 0;
+#if BOARD_INPUT_HAS_WHEEL
+    if ((length == 2 && memcmp(text, "cw", 2) == 0) ||
+        (length == 3 && memcmp(text, "ccw", 3) == 0)) {
+        script->wheel[script->count++] = length == 2 ? 1 : -1;
+        return true;
+    }
+#endif
     uint8_t seed = prefixed(text, length, PLAY_PREFIX)   ? KEY_CHORD_PLAY
                    : prefixed(text, length, MENU_PREFIX) ? KEY_CHORD_MENU
                                                          : KEY_CHORD_NONE;
@@ -50,6 +58,11 @@ int sim_script_schedule(const SimScript *script, uint32_t first_frame, SimScript
     int count = 0;
     uint32_t frame = first_frame;
     for (int index = 0; index < script->count; index++) {
+        if (script->wheel[index] != 0) {
+            events[count++] = (SimScriptEvent){.frame = frame, .wheel = script->wheel[index]};
+            frame += SIM_SCRIPT_GAP_FRAMES;
+            continue;
+        }
         const KeyScriptStep *step = &script->steps[index];
         uint32_t hold = key_script_hold_ms(step->hold) / SIM_SCRIPT_FRAME_MS;
         bool chord = script->seed[index] != KEY_CHORD_NONE;

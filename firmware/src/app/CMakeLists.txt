@@ -1,6 +1,9 @@
 add_library(echo_app STATIC
     ab_repeat.c
     app.c
+    app_input.c
+    app_power.c
+    app_render.c
     standby.c
     cassette_art.c
     modules/listening_module.c
@@ -11,15 +14,19 @@ add_library(echo_app STATIC
     screens/recap_cards.c
     screens/smart_list_screen.c
     discovery_screen.c
+    discovery_draw.c
     discovery_text.c
     discovery_preferences.c
     discovery_playback.c
     order_publish.c
     order_adopt.c
+    disc_playback_view.c
     path_file.c
     store_file.c
     personal_tags.c
     player_jump.c
+    player_disc_time.c
+    player_policy.c
     player_storage.c
     player_queue.c
     queue_edits.c
@@ -29,10 +36,12 @@ add_library(echo_app STATIC
     hidden_choice.c
     settings_backup.c
     mixtape_store.c
+    mixtape_export.c
     mixtape_ui.c
     cassette_ui.c
     mixtape_screen.c
     button_settings.c
+    button_store.c
     home_editor.c
     theme_palette.c
     theme_pack.c
@@ -53,11 +62,13 @@ add_library(echo_app STATIC
     app_screens_home.c
     bluetooth_link.c
     bluetooth_link_ui.c
+    bluetooth_link_choose.c
     bluetooth_store.c
     bluetooth_store_read.c
     board_layout.c
     board_cover_layout.c
     browse_screen.c
+    browse_view.c
     song_actions.c
     browse_sections.c
     cover_cache.c
@@ -89,10 +100,12 @@ add_library(echo_app STATIC
     library_rescan.c
     music_check.c
     music_check_boot.c
+    music_check_change.c
     music_check_version.c
     music_walk.c
     music_record.c
     library_store.c
+    library_store_open.c
     modules/extension_module.c
     menu_hold.c
     modules/library_module.c
@@ -101,6 +114,7 @@ add_library(echo_app STATIC
     modules/views_module.c
     modules/playing_module.c
     modules/stage_module.c
+    screens/discman_now_playing.c
     modules/format_module.c
     artist_album.c
     player.c
@@ -128,6 +142,7 @@ add_library(echo_app STATIC
     headphone_store_edit.c
     headphone_editor.c
     spoken_store.c
+    spoken_store_view.c
     start_stores.c
     wall_time.c
     screens/bluetooth_screen.c
@@ -151,6 +166,8 @@ add_library(echo_app STATIC
     screens/sunset_art.c
     screens/cassette_now_playing.c
     screens/now_playing_screen.c
+    screens/now_playing_transport.c
+    screens/now_playing_cover.c
     screens/now_playing_keys.c
     screens/now_playing_fallback.c
     screens/plug_chooser.c
@@ -161,7 +178,7 @@ add_library(echo_app STATIC
 if(ECHO_RELEASE)
     target_sources(echo_app PRIVATE diagnostics_menu_release.c)
 else()
-    target_sources(echo_app PRIVATE diagnostics_menu.c debug_loop.c debug_runner.c
+    target_sources(echo_app PRIVATE diagnostics_menu.c debug_loop.c debug_runner.c debug_runner_begin.c
         debug_requests.c debug_screenshot.c debug_steps.c modules/debug_module.c settings_choose.c
         screens/key_test_screen.c)
 endif()
@@ -177,6 +194,13 @@ else()
         ${echo_usb_overlay_app_sources})
 endif()
 target_include_directories(echo_app PUBLIC include PRIVATE .)
+if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(app_power.c app_render.c PROPERTIES COMPILE_OPTIONS -Oz)
+    if(NOT ECHO_RELEASE)
+        set_source_files_properties(debug_loop.c debug_requests.c debug_runner.c debug_screenshot.c
+            debug_steps.c draw_profile.c frame_overlay.c PROPERTIES COMPILE_OPTIONS -Oz)
+    endif()
+endif()
 target_link_libraries(echo_app
     PUBLIC echo_core echo_gfx echo_ui echo_fonts echo_library echo_playback echo_settings echo_hal
     PRIVATE echo_options echo_compact echo_lto

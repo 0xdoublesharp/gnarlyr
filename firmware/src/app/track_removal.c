@@ -40,6 +40,7 @@ static void unload(Player *player)
 {
     player->queue = (PlayQueue){.library = player->library};
     player->cassette = (CassetteState){0};
+    player->disc = (DiscState){0};
     player->from_up_next = false;
     player->has_track = false;
     player->state = PLAYER_IDLE;
@@ -81,14 +82,13 @@ static HiddenResult publish(HiddenTracks tracks, HiddenTracksHead *head, uint16_
 {
     Player *player = tracks.player;
     if (!library_hidden(&tracks.store->library, track) &&
-        tracks.store->hidden.count >= LIBRARY_HIDDEN_CAPACITY) {
+        head->set.count >= LIBRARY_HIDDEN_CAPACITY) {
         return HIDDEN_RESCAN_FIRST;
     }
     leave_track(player, track);
     uint16_t anchor = hidden_tracks_anchor(player);
-    hidden_tracks_exclude(tracks, track);
+    hidden_tracks_exclude(tracks, &head->set, track);
     if (!hidden_tracks_save(tracks, head)) {
-        hidden_tracks_include(tracks, track);
         return HIDDEN_FAILED;
     }
     drop_up_next(player, track);
@@ -146,7 +146,7 @@ HiddenResult track_removal_delete(HiddenTracks tracks, uint16_t track)
     result = publish(tracks, &head, track);
     if (result == HIDDEN_DONE && !hal_file_remove(path)) {
         uint16_t anchor = hidden_tracks_anchor(tracks.player);
-        hidden_tracks_include(tracks, track);
+        hidden_tracks_include(tracks, &head.set, track);
         (void)hidden_tracks_save(tracks, &head);
         hidden_tracks_replan(tracks.player, anchor);
         result = HIDDEN_FAILED;
@@ -210,14 +210,14 @@ static ConfirmConfig delete_question(const TrackRemoval *removal, const char *fi
 {
     const char *title = removal->actions != NULL ? removal->actions->title : "";
     bool once = names_only_the_file(title, file);
-    return (ConfirmConfig){.title = i18n_text(STR_DELETE_FILE_QUESTION),
-                           .subject = once ? file : title,
-                           .sections = {{NULL, once ? i18n_text(STR_DELETE_FILE_NOTE) : file},
-                                        {NULL, once ? NULL : i18n_text(STR_DELETE_FILE_NOTE)}},
-                           .choices = {i18n_text(STR_CANCEL), i18n_text(STR_DELETE_FILE)},
-                           .choice_count = 2,
-                           .first_danger = 1,
-                           .theme = removal->theme};
+    return (ConfirmConfig){
+        .title = i18n_text(STR_DELETE_FILE_QUESTION),
+        .subject = once ? file : title,
+        .sections = {{NULL, i18n_text(STR_DELETE_FILE_NOTE)}, {NULL, once ? NULL : file}},
+        .choices = {i18n_text(STR_CANCEL), i18n_text(STR_DELETE_FILE)},
+        .choice_count = 2,
+        .first_danger = 1,
+        .theme = removal->theme};
 }
 
 static Screen *ask_delete(const TrackRemoval *removal, uint16_t track)

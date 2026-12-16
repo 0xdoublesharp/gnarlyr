@@ -1,5 +1,7 @@
 #include "hal/bluetooth.h"
 #include "board.h"
+
+#if BOARD_HAS_BLUETOOTH
 #include "core/deadline.h"
 #include "core/seam.h"
 #include "cru.h"
@@ -255,7 +257,7 @@ CORE_COLD static void send(const BtModuleFrame *frame)
         uart_write(UART_DATA, frame->bytes[index]);
     }
     if (starting) {
-        dmac_resume();
+        board_audio_resume_transfer();
         module.status.link.timeline.first_audio_ms = hal_clock_milliseconds();
         dac_path_set_muted(false);
     }
@@ -358,6 +360,11 @@ const HalBluetoothStatus *hal_bluetooth_status(void)
     return &module.status;
 }
 
+CORE_COLD void hal_bluetooth_forget_found(void)
+{
+    module.status.device_count = 0;
+}
+
 CORE_COLD void hal_bluetooth_set_stream(bool on)
 {
     BtModuleFrame frame;
@@ -368,3 +375,74 @@ CORE_COLD void hal_bluetooth_set_stream(bool on)
         send(&frame);
     }
 }
+#else
+void board_bluetooth_off(void)
+{
+}
+
+bool board_bluetooth_pin(bool mute_pin, bool level)
+{
+    (void)mute_pin;
+    return level;
+}
+
+bool board_bluetooth_routed(void)
+{
+    return false;
+}
+
+bool board_bluetooth_settling(void)
+{
+    return false;
+}
+
+bool board_bluetooth_powered(void)
+{
+    return false;
+}
+
+void board_bluetooth_drain(void)
+{
+}
+
+void hal_bluetooth_set_power(bool on)
+{
+    (void)on;
+}
+
+void hal_bluetooth_scan(void)
+{
+}
+
+void hal_bluetooth_stop_scan(void)
+{
+}
+
+void hal_bluetooth_connect(const HalBluetoothDevice *device)
+{
+    (void)device;
+}
+
+void hal_bluetooth_disconnect(void)
+{
+}
+
+void hal_bluetooth_service(void)
+{
+}
+
+void hal_bluetooth_forget_found(void)
+{
+}
+
+void hal_bluetooth_set_stream(bool on)
+{
+    (void)on;
+}
+
+const HalBluetoothStatus *hal_bluetooth_status(void)
+{
+    static const HalBluetoothStatus status = {.state = HAL_BLUETOOTH_OFF};
+    return &status;
+}
+#endif

@@ -415,6 +415,17 @@ static void a_saved_recap_is_used_until_a_play_changes_the_log(void)
     CHECK(!listening_recap_load(&file, &log_file, LISTENING_THIS_MONTH, &loaded));
 }
 
+static void a_cached_group_with_too_many_ranked_rows_is_recomputed(void)
+{
+    reset();
+    add_on(0, day_of(2026, 11, 2), NOON);
+    StoreFile file = cache_file();
+    ListeningRecap loaded = *run(LISTENING_THIS_MONTH, day_of(2026, 11, 11) * DAY);
+    job.recap.counts[LISTENING_RECAP_GROUPS - 1] = LISTENING_RECAP_TOP + 1;
+    CHECK(listening_recap_save(&file, LISTENING_THIS_MONTH, &job));
+    CHECK(!listening_recap_load(&file, &log_file, LISTENING_THIS_MONTH, &loaded));
+}
+
 static void a_recap_restarts_when_a_play_changes_the_log_between_passes(void)
 {
     reset();
@@ -466,7 +477,7 @@ static ListeningPlay big_play(uint32_t index, uint32_t first_day)
     uint32_t track = index * 7919u % BIG_TRACKS;
     uint32_t album = track / TRACKS_PER_ALBUM;
     ListeningPlay play = {.track = {0x10000u + track, 0x20000u + album,
-                                    0x30000u + album / ALBUMS_PER_ARTIST, (uint16_t)track},
+                                    0x30000u + album / ALBUMS_PER_ARTIST, (uint16_t)track, 0},
                           .length_ms = 240000,
                           .listened_ms = 120000 + index % 120000,
                           .end = LISTENING_FINISHED,
@@ -536,6 +547,7 @@ int main(void)
         TEST_CASE(new_artists_are_those_first_heard_in_the_period),
         TEST_CASE(a_small_table_gives_the_same_recap),
         TEST_CASE(a_saved_recap_is_used_until_a_play_changes_the_log),
+        TEST_CASE(a_cached_group_with_too_many_ranked_rows_is_recomputed),
         TEST_CASE(a_recap_restarts_when_a_play_changes_the_log_between_passes),
         TEST_CASE(an_unreadable_log_fails_the_recap),
         TEST_CASE(a_full_ring_recap_is_measured_and_cached),

@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
 #include "library/library_content.h"
 
 enum {
@@ -56,7 +57,8 @@ static uint32_t first_track_position(const PlayQueue *queue, uint32_t available)
 static uint16_t find_anchor(const PlayQueue *queue)
 {
     BrowseKind kind = queue->plan.source.kind;
-    if (kind == BROWSE_PLAYLIST_TRACKS || kind == BROWSE_FOLDER_TREE) {
+    if (kind == BROWSE_PLAYLIST_TRACKS || kind == BROWSE_FOLDER || kind == BROWSE_FOLDER_TREE ||
+        kind == BROWSE_ALBUM_TRACKS) {
         uint32_t position = 0;
         return browse_find_track(queue->library, queue->plan.source, queue->anchor_value,
                                  &position) &&
@@ -85,7 +87,7 @@ static void finish_layout(PlayQueue *queue)
     queue->order = permutation_make(shuffled ? (uint32_t)queue->count - 1 : 0, queue->plan.seed);
 }
 
-static bool build_track_queue(PlayQueue *queue)
+CORE_COLD static bool build_track_queue(PlayQueue *queue)
 {
     uint32_t available = browse_count(queue->library, queue->plan.source);
     queue->first_track = first_track_position(queue, available);
@@ -97,7 +99,7 @@ static bool build_track_queue(PlayQueue *queue)
     return true;
 }
 
-static bool build_album_queue(PlayQueue *queue)
+CORE_COLD static bool build_album_queue(PlayQueue *queue)
 {
     LibraryTrack anchor;
     LibraryAlbum album;
@@ -208,7 +210,8 @@ bool play_queue_track_at(const PlayQueue *queue, PlayQueueCursor cursor, uint16_
         if (!cursor_valid(queue, cursor)) {
             return false;
         }
-        return track_order_read(queue->stored_order, cursor.position, 1, track);
+        return track_order_read(queue->stored_order,
+                                play_queue_order_position(queue, cursor.position), 1, track);
     }
     if (!shuffles_albums(queue)) {
         return cursor_valid(queue, cursor) && entry_at(queue, cursor.position, track);
@@ -442,15 +445,44 @@ static bool read_albums(PlayQueueStream *stream, uint16_t first, uint16_t count,
 
 static bool read_entries(const PlayQueue *queue, uint16_t first, uint16_t count, uint16_t *tracks)
 {
-    if (queue->stored_order != NULL) {
+    if (queue->stored_order != NULL && !queue->permute_order) {
         return stored_current(queue) && track_order_read(queue->stored_order, first, count, tracks);
     }
     for (uint16_t index = 0; index < count; index++) {
-        if (!entry_at(queue, (uint16_t)(first + index), &tracks[index])) {
+        PlayQueueCursor cursor = {.position = (uint16_t)(first + index)};
+        if (queue->permute_order ? !play_queue_track_at(queue, cursor, &tracks[index])
+                                 : !entry_at(queue, cursor.position, &tracks[index])) {
             return false;
         }
     }
     return true;
+}
+
+CORE_COLD static bool read_links(PlayQueueStream *stream, uint16_t first, uint16_t count,
+                                 uint16_t *tracks)
+{
+    const Library *library = stream->queue.library;
+    LibraryGroup links;
+    if (!browse_track_links(library, stream->queue.plan.source, &links)) {
+        return false;
+    }
+    PlayQueueWalk *walk = &stream->walk;
+    if (first < walk->position) {
+        *walk = (PlayQueueWalk){0};
+    }
+    while (count != 0 && walk->cursor.position < links.link_count) {
+        uint16_t track = 0;
+        if (!library_read_index(library, LIBRARY_LINKS, links.first_link + walk->cursor.position,
+                                &track)) {
+            return false;
+        }
+        walk->cursor.position++;
+        if (!library_hidden(library, track) && walk->position++ >= first) {
+            *tracks++ = track;
+            count--;
+        }
+    }
+    return count == 0;
 }
 
 static bool stream_read(void *context, uint16_t first, uint16_t count, uint16_t *tracks)
@@ -466,7 +498,13 @@ static bool stream_read(void *context, uint16_t first, uint16_t count, uint16_t 
     if (shuffles_albums(&stream->queue)) {
         return read_albums(stream, first, count, tracks);
     }
-    return read_entries(&stream->queue, first, count, tracks);
+    const PlayQueue *queue = &stream->queue;
+    BrowseKind kind = queue->plan.source.kind;
+    if (queue->stored_order == NULL && queue->plan.shuffle == SHUFFLE_OFF &&
+        anchor_in_list(queue) && (kind == BROWSE_FOLDER || kind == BROWSE_PLAYLIST_TRACKS)) {
+        return read_links(stream, first, count, tracks);
+    }
+    return read_entries(queue, first, count, tracks);
 }
 
 TrackOrderSource play_queue_stream_source(PlayQueueStream *stream)

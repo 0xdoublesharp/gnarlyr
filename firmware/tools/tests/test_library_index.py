@@ -1,3 +1,4 @@
+import io
 import struct
 import sys
 import unicodedata
@@ -32,6 +33,32 @@ def write_silent_flac(path, seconds):
 
 
 class SortKeyTest(unittest.TestCase):
+    def test_untagged_dsd_uses_the_artist_folder_only_with_an_album_below_it(self):
+        for path, expected_artist, expected_album in (
+                ("Music/Björk/Debut/01.DSF", "Björk", "Debut"),
+                ("Miles Davis/Kind of Blue/01.dff", "Miles Davis", "Kind of Blue"),
+                ("Artist/Album/CD1/01.dsf", "Artist", "Album"),
+                ("Artist/Album/Disc 2/01.dsf", "Artist", "Album"),
+                ("Artist/Album/Disk_03/01.dff", "Artist", "Album"),
+                ("Artist/Album/DSD128/CD 1/01.dsf", "Artist", "Album"),
+                ("DSD64/Album/01.dsf", "Unknown Artist", "Album"),
+                ("SACD/Album/01.dsf", "Unknown Artist", "Album"),
+                ("DSF/Album/01.dsf", "Unknown Artist", "Album"),
+                ("DFF/Album/01.dff", "Unknown Artist", "Album"),
+                ("DSD256/Album/01.dsf", "Unknown Artist", "Album"),
+                ("DSD512/Album/01.dsf", "Unknown Artist", "Album"),
+                ("CD1/01.dsf", "Unknown Artist", "Unknown Album"),
+                ("Music/Album/x.dsf", "Unknown Artist", "Album"),
+                ('"/Album/x.dff', "Unknown Artist", "Album"),
+                ("DSD/Album/x.dff", "Unknown Artist", "Album"),
+                ("Album/x.dsf", "Unknown Artist", "Album"),
+                ("Other/Album/x.flac", "Unknown Artist", "Album")):
+            track = library_index.track_from_tags(path, {}, 1)
+            self.assertEqual((track.artist, track.album_artist, track.album),
+                             (expected_artist, expected_artist, expected_album), path)
+        tagged = library_index.track_from_tags("Guess/Album/x.dsf", {"albumartist": ["Credit"]}, 1)
+        self.assertEqual(tagged.artist, "Credit")
+
     def test_case_is_ignored(self):
         self.assertEqual(library_index.sort_key("abba"), library_index.sort_key("ABBA"))
 
@@ -171,6 +198,27 @@ class FolderFileOrderTest(unittest.TestCase):
     def files_of(self, name):
         folder = next(folder for folder in self.library.folders if folder.name == name)
         return [self.library.tracks[index].path for index in folder.tracks], folder.flags
+
+    def test_folder_and_file_numbers_sort_naturally_after_track_tags(self):
+        library = library_index.build_library([
+            numbered_track("Disc 10/Track 1.flac", 3),
+            numbered_track("Disc 10/Track 10.flac", 1),
+            numbered_track("Disc 10/Track 2.flac", 1),
+            numbered_track("Disc 2/Side 1 Track 10.flac", 0),
+            numbered_track("Disc 2/Side 1 Track 02.flac", 0),
+            numbered_track("Disc 2/Side 1 Track 2.flac", 0),
+        ])
+        self.assertEqual(["", "Disc 2", "Disc 10"], [f.name for f in library.folders])
+        self.assertEqual(["Disc 2/Side 1 Track 2.flac", "Disc 2/Side 1 Track 02.flac",
+                          "Disc 2/Side 1 Track 10.flac", "Disc 10/Track 2.flac",
+                          "Disc 10/Track 10.flac", "Disc 10/Track 1.flac"],
+                         [library.tracks[i].path for f in library.folders for i in f.tracks])
+
+    def test_path_sort_preserves_folding_and_handles_unbounded_numbers(self):
+        names = ["a-", "The Á0", "a00", "a2", "A11", "a" + "9" * 25,
+                 "a1" + "0" * 25, "a!z"]
+        self.assertEqual(["a!z", *names[:-1]],
+                         sorted(reversed(names), key=library_index.path_sort_key))
 
     def test_one_unnumbered_file_puts_the_folder_in_name_order(self):
         self.assertEqual((["Beta Checks/15 AIFF.aiff", "Beta Checks/16 WMA.wma",
@@ -572,6 +620,56 @@ class PlaylistLibraryTest(unittest.TestCase):
         self.assertEqual(["Shoots", "Hells Bells"], [self.library.tracks[index].title for index in tracks])
 
 
+class PlaylistFailureTest(unittest.TestCase):
+    def test_unreadable_playlist_is_reported_and_other_playlists_survive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            broken = root / "Broken.m3u"
+            broken.touch()
+            (root / "Good.m3u").write_text("Music/Song.flac\n")
+            original = Path.read_bytes
+
+            def read_bytes(path):
+                if path == broken:
+                    raise PermissionError("permission denied")
+                return original(path)
+
+            with mock.patch.object(Path, "read_bytes", read_bytes):
+                _, playlists, failures = library_index.scan(root)
+            self.assertEqual(["Good"], [playlist.name for playlist in playlists])
+            self.assertEqual(["Broken.m3u: permission denied"], failures)
+
+    def test_hidden_tracks_and_playlists_are_skipped_during_the_shared_walk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".Trash").mkdir()
+            (root / ".Trash" / "deleted.flac").write_bytes(b"damaged")
+            (root / ".draft.m3u8").write_text("deleted.flac\n")
+            write_silent_flac(root / "song.flac", 1)
+            tracks, playlists, failures = library_index.scan(root)
+        self.assertEqual(["song.flac"], [track.path for track in tracks])
+        self.assertEqual(([], []), (playlists, failures))
+
+    def test_cli_keeps_the_existing_database_when_a_playlist_cannot_be_encoded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_silent_flac(root / "song.flac", 1)
+            (root / "Oversized.m3u8").write_text("song.flac\n" * 65536)
+            output = root / "library.db"
+            output.write_bytes(b"previous")
+            args = ["library_index", "--music", str(root), "--output", str(output)]
+            with mock.patch.object(sys, "argv", args), mock.patch.object(sys, "stderr", io.StringIO()) as error:
+                self.assertEqual(1, library_index.main())
+            self.assertRegex(error.getvalue(), "cannot build library: .*Oversized.*65536")
+            self.assertEqual(b"previous", output.read_bytes())
+
+    def test_oversized_playlist_has_a_format_error_naming_the_playlist(self):
+        model = library_index.build_library(SAMPLE_TRACKS)
+        model.playlists = [library_index.Playlist("Oversized", [0] * 65536)]
+        with self.assertRaisesRegex(ValueError, "Oversized.*65536"):
+            library_index.encode_library(model)
+
+
 class ReadTrackTest(unittest.TestCase):
     def test_tags_and_duration_are_read_from_a_flac_file(self):
         from mutagen.flac import FLAC
@@ -777,3 +875,63 @@ class CombinedLibraryTest(unittest.TestCase):
         model = library_index.build_library(tracks, playlists)
         root = model.folders[0]
         self.assertEqual(model.folders[root.subfolders[0]].name, library_index.INTERNAL_MARKER)
+
+    def test_unreadable_pinyin_table_is_ignored(self):
+        table = self.card / library_index.IDENTITY.data_directory / "pinyin.bin"
+        table.parent.mkdir(parents=True, exist_ok=True)
+        table.write_bytes(library_index.PINYIN_MAGIC + bytes(library_index.PINYIN_FILE_SIZE - 4))
+        original_open = Path.open
+
+        def fail_pinyin(path, *args, **kwargs):
+            if path == table:
+                raise PermissionError("unreadable")
+            return original_open(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "open", fail_pinyin):
+            self.assertIsNone(library_index.pinyin_table(self.card))
+        with mock.patch.object(Path, "lstat", side_effect=OSError("io error")):
+            self.assertIsNone(library_index.pinyin_table(self.card))
+
+    def test_pinyin_table_validation_and_scan_order(self):
+        self.card.mkdir(parents=True, exist_ok=True)
+        data_dir = self.card / library_index.IDENTITY.data_directory
+        data_dir.write_bytes(b"not a directory")
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        data_dir.unlink()
+        data_dir.mkdir(parents=True)
+        table = data_dir / "pinyin.bin"
+        table.write_bytes(b"short")
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        table.write_bytes(bytes(library_index.PINYIN_FILE_SIZE))
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        table.unlink()
+        table.mkdir()
+        self.assertIsNone(library_index.pinyin_table(self.card))
+        table.rmdir()
+
+        payload = bytearray(library_index.PINYIN_MAGIC + bytes(library_index.PINYIN_FILE_SIZE - 4))
+        for glyph, reading in (("张", b"zhang"), ("李", b"li"), ("王", b"BAD")):
+            offset = len(library_index.PINYIN_MAGIC) + (ord(glyph) - library_index.PINYIN_FIRST) * library_index.PINYIN_BYTES
+            payload[offset:offset + len(reading)] = reading
+        table.write_bytes(payload)
+        loaded = library_index.pinyin_table(self.card)
+        self.assertEqual(bytes(payload), loaded)
+        self.assertEqual("", library_index.title_reading(loaded, ""))
+        self.assertEqual("", library_index.title_reading(loaded, "The Lion"))
+        self.assertEqual("zhang", library_index.title_reading(loaded, "The 张"))
+        self.assertEqual("li", library_index.title_reading(loaded, "李"))
+        self.assertEqual("", library_index.title_reading(loaded, "王"))
+        self.assertEqual("", library_index.title_reading(loaded, "云"))
+
+        self.song(self.card, "张.flac")
+        self.song(self.card, "李.flac")
+        self.song(self.card, "Lion.flac")
+        tracks, playlists = self.scanned()
+        model = library_index.build_library(tracks, playlists)
+        titles = [model.tracks[index].title for index in model.title_order]
+        self.assertEqual(["李", "Lion", "张"], titles)
+        encoded = library_index.encode_library(model)
+        offset = library_index.SECTION_ENTRY.unpack_from(encoded, library_index.HEADER_PREFIX.size)[0]
+        initials = bytes(encoded[offset + n * library_index.TRACK_RECORD.size + 22] for n in model.title_order)
+        self.assertEqual(b"llz", initials)
+        self.assertEqual(0, library_index.title_initial(library_index.TrackInfo("a.flac", "", "A", "A", "B", "", 0, 0, 0, 0, title_reading="")))

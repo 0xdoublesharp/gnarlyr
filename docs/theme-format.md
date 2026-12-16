@@ -146,22 +146,48 @@ The directory starts at offset 512, with 24 bytes per asset:
 | 22 | 1 | Vertical offset; 0 for every slot in this version |
 | 23 | 1 | Frames; 1 for every slot in this version |
 
-The first payload starts right after the style table, the next one right after it, and the last one ends exactly before the signature, or at the end of the file when unsigned. Duplicate `(slot, orientation, text_size)` tuples, overlaps, gaps, trailing payload, integer-overflow attempts and truncated reads are rejected. An exact orientation takes priority over either; then an exact text size takes priority over all.
+The first payload starts right after the style table, the next one right after it, and the last one ends exactly before the signature, or at the end of the file when unsigned. Duplicate `(slot, orientation, text_size)` tuples, overlaps, gaps, trailing payload, integer-overflow attempts and truncated reads are rejected. In 1.1 each native panel can have its own full-screen image for a tuple. A tile still occupies that tuple for all panels. An exact orientation takes priority over either, then an exact text size takes priority over all.
 
 | Slot | Manifest name | Dimensions and variants | Transparency |
 | --- | --- | --- | --- |
-| 1 | `home` | 480×222 landscape or 222×480 portrait; text size all | No |
+| 1 | `home` | ECHO 480×222, ECHO MINI 320×170 or DAP Neo 320×240 in landscape, with the dimensions swapped in portrait. Text size all | No |
 | 2 | `now_playing` | Same full-screen dimensions and variants; indexed only | No |
 | 3 | `list` | Same full-screen dimensions, or a repeating tile of 1–64 pixels on each side with the tile flag; text size all; tiles may use either orientation | No |
 | 4 | `splash` | Same full-screen dimensions and variants; drawn after `board_power_hold`, in the app splash only | No |
 | 5 | `cassette_label` | 160×48; cassette label, with orientation variants; text size all | No |
+| 32–39 | `power_on_00` through `power_on_07` | 160×96, indexed, orientation and text size `any` | No |
+| 40–47 | `power_off_00` through `power_off_07` | Same as startup | No |
 | 256 + icon ID | `icon_<name>` | Native icon grid: large 20×20, small 14×14, narrow 9×14; all three text sizes use these fixed boxes; exact size variants may be supplied | Yes |
+
+Packs keep their palette and compatible tiles, icons, and cassette labels across players. Full-screen artwork appears at its native panel dimensions. The renderer uses the base artwork for layers authored for another player.
+
+Gnarlyr 1.1 accepts all 16 power frames together or none. With startup animation enabled, the player centers the frames and uses the normal startup and shutdown timings. For a 1.0.2 edition, omit the frames and include only one panel per tuple.
 
 Icon IDs are the explicit ordinal values of [`../firmware/src/ui/include/ui/icons.h`](../firmware/src/ui/include/ui/icons.h), beginning with Music at 1. Existing IDs must never be reordered or reused. Large icons run Music through Computer, then Info through Delete after the logo. Small icons run Play through Shuffle Small. Bolt, Bluetooth Small, Lock, Song Small and Plug are narrow. Shuffle, Display, Theme, Power, Sleep, Controls, Start, Rescan, Bluetooth, Key Plus, Key Minus, Key Play, Key Menu and Seek keep their IDs and boxes but have no built-in drawing, because no screen shows them; a pack may still carry art for them. `NONE` and `COUNT` are not assets. The builder accepts the corresponding lowercase names, such as `icon_music`, `icon_now_playing`, `icon_play` and `icon_bluetooth_small`.
 
 Home item icons and status icons use these replacements when their destination box fits the native image. A larger box places the image at its top left; a smaller box retains the vector icon. A transparent icon is drawn over what is already there. Other screen icons keep their built-in drawing. Status battery outline/fill and the bolt's charging halo remain palette-driven.
 
 Landscape Cassette fills the screen above the playback controls. The label appears at its native size above the reels, beside the track text. In portrait it is centred on the cassette, with track text below the shell. Transparent parts of the artwork show the theme's `backdrop_top` colour. When the image is absent or unreadable, the player draws a ruled label with an accent stripe.
+
+### Experimental full-screen cassette artwork
+
+The trial firmware supports a landscape-only cassette shell and two interchangeable reel sequences.
+A source manifest opts in with the style entry
+`{"kind":"now_playing","target":"fullscreen_cassette","value":1}`.
+Supply these opaque indexed assets with the landscape orientation and any text size.
+
+| Slots | Name | Native size | Position |
+|---|---|---|---|
+| 6 | `cassette_shell` | 480×222 | Full screen |
+| 7–18 | `cassette_reel_0_00` through `cassette_reel_0_11` | 124×124 | x76, y28 |
+| 19–30 | `cassette_reel_1_00` through `cassette_reel_1_11` | 124×124 | x282, y28 |
+
+Include all 25 assets and keep the complete pack within 2 MiB. Leave the top 28 rows legible for the
+track caption and the area below both reels for playback controls. The left reel advances every
+160 ms of playback and the right every 240 ms. Portrait and displays with other panel dimensions
+use the built-in cassette renderer with the active theme palette.
+Build this experimental pack with the Python theme builder in the trial branch.
+
 
 Background coordinates are screen coordinates, including during clipped redraws and slides. Home paints the list portion with its Home background; the cover-art side panel retains its cover, caption and base drawing. Now Playing paints its content behind album art, labels and progress. Lists paint their content behind selection and text. The title/status band keeps its solid palette background. Splash art appears beneath the normal splash text. Keep imagery under text quiet: the tool warns about palette contrast, but does not assess arbitrary artwork.
 

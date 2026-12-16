@@ -28,8 +28,23 @@ export const ICONS = Object.fromEntries(iconNames.map((name, i) => {
     height: small ? 14 : 20, reserved: reserved.has(name) }];
 }));
 export const ART_SLOTS = ['home', 'now_playing', 'list', 'splash', 'cassette_label'];
+const CASSETTE_SHELL_ID = 6;
+const CASSETTE_REEL_FRAMES = 12;
+export const CASSETTE_SLOTS = Object.freeze([
+  'cassette_shell',
+  ...Array.from({ length: 2 * CASSETTE_REEL_FRAMES }, (_, index) => {
+    const side = Math.floor(index / CASSETTE_REEL_FRAMES);
+    const frame = String(index % CASSETTE_REEL_FRAMES).padStart(2, '0');
+    return `cassette_reel_${side}_${frame}`;
+  }),
+]);
+const cassetteSlotSet = new Set(CASSETTE_SLOTS);
+const powerSlots = new Set(['on', 'off'].flatMap((direction) =>
+  Array.from({ length: 8 }, (_, frame) => `power_${direction}_0${frame}`)));
 const slots = new Map([
   ...ART_SLOTS.map((name, index) => [name, index + 1]),
+  ...CASSETTE_SLOTS.map((name, index) => [name, CASSETTE_SHELL_ID + index]),
+  ...Array.from(powerSlots, (name, index) => [name, 32 + index]),
   ...Object.entries(ICONS).map(([name, { id }]) => [name, id]),
 ]);
 const slotNames = new Map(Array.from(slots, ([name, id]) => [id, name]));
@@ -46,6 +61,10 @@ export const STYLES = [
   ['now_playing', 4, 'align', 0, [0, 1], 0],
   ['now_playing', 4, 'progress_height', 1, [4, 6, 8], 4],
 ].map(([kind, kindId, target, targetId, values, initial]) => ({ kind, kindId, target, targetId, values, initial }));
+const PACK_STYLES = [
+  ...STYLES,
+  { kind: 'now_playing', kindId: 4, target: 'fullscreen_cassette', targetId: 2, values: [1], initial: 0 },
+];
 
 const headerSize = 512;
 const descriptorSize = 24;
@@ -95,7 +114,7 @@ export function validateMetadata(theme) {
 export function styleValues(entries) {
   const values = new Map();
   for (const { kind, target, value } of entries ?? []) {
-    const item = STYLES.find((style) => style.kind === kind && style.target === target);
+    const item = PACK_STYLES.find((style) => style.kind === kind && style.target === target);
     if (!item || !item.values.includes(value) || values.has(item)) throw new Error('Unknown, repeated or out-of-range style');
     values.set(item, value);
   }
@@ -136,14 +155,42 @@ function uuidText(bytes) {
   return [text.slice(0, 8), text.slice(8, 12), text.slice(12, 16), text.slice(16, 20), text.slice(20)].join('-');
 }
 
-export function assetKey({ slot, orientation, text_size: size }) {
-  return [slot, orientation, size].join('/');
+export function assetKey({ slot, orientation, text_size: size, width, height, tile }) {
+  const key = [slot, orientation, size].join('/');
+  return slots.get(slot) <= 4 && !tile && Math.max(width, height) === 320
+    ? key + '/' + Math.min(width, height) : key;
 }
 
-export function artworkSize(slot, orientation) {
+export function artworkSize(slot, orientation, width, height) {
+  if (powerSlots.has(slot)) return orientation === 'any' ? [160, 96] : undefined;
   if (slot === 'cassette_label') return [160, 48];
+  if (slot === 'cassette_shell') return orientation === 'landscape' ? [480, 222] : undefined;
+  if (cassetteSlotSet.has(slot)) return orientation === 'landscape' ? [124, 124] : undefined;
+  if (orientation === 'landscape' && width === 320 && [170, 240].includes(height)) return [width, height];
+  if (orientation === 'portrait' && height === 320 && [170, 240].includes(width)) return [width, height];
   if (orientation === 'landscape') return [480, 222];
   if (orientation === 'portrait') return [222, 480];
+}
+
+function validateArtworkSets(styleEntries, assets) {
+  const frames = assets.filter(({ slot }) => powerSlots.has(slot));
+  if (frames.length && frames.length !== powerSlots.size) {
+    throw new Error('Power animation needs both complete sequences');
+  }
+  for (const tile of assets.filter((asset) => asset.tile)) {
+    if (assets.some((a) => !a.tile && a.slot === tile.slot && a.orientation === tile.orientation)) {
+      throw new Error('Duplicate asset variant');
+    }
+  }
+  const hasFullscreen = styleEntries.some(({ kind, target }) => kind === 'now_playing' && target === 'fullscreen_cassette');
+  const present = new Set(assets.map(({ slot }) => slot).filter((slot) => cassetteSlotSet.has(slot)));
+  if (hasFullscreen) {
+    if (present.size !== CASSETTE_SLOTS.length) {
+      throw new Error('Fullscreen cassette requires a shell and a complete reel sequence');
+    }
+  } else if (present.size) {
+    throw new Error('Cassette artwork requires the fullscreen_cassette style');
+  }
 }
 
 function assetLayout(asset) {
@@ -156,11 +203,15 @@ function assetLayout(asset) {
   if (slot === 'now_playing' && codec === 'lossless') {
     throw new Error('Now Playing requires indexed art to keep CPU load down during playback.');
   }
+  if (cassetteSlotSet.has(slot) && codec !== 'indexed') {
+    throw new Error('Cassette artwork must use indexed encoding.');
+  }
+  if (powerSlots.has(slot) && codec !== 'indexed') throw new Error('Power animation must use indexed encoding.');
   let valid;
   if (tile) valid = slot === 'list' && width >= 1 && height >= 1 && width <= 64 && height <= 64;
   else if (icon) valid = width === icon.width && height === icon.height;
   else {
-    const dimensions = artworkSize(slot, orientation);
+    const dimensions = artworkSize(slot, orientation, width, height);
     valid = dimensions && width === dimensions[0] && height === dimensions[1];
   }
   if (!valid || !Number.isInteger(width) || !Number.isInteger(height) || (!icon && t !== 3)) {
@@ -196,6 +247,7 @@ export function encodeTheme(theme) {
   const style = styleValues(theme.style);
   const assets = theme.assets ?? [];
   if (assets.length > 64) throw new Error('A pack can hold at most 64 asset variants');
+  validateArtworkSets(theme.style ?? [], assets);
   const keys = new Set();
   const encoded = assets.map((asset) => {
     const key = assetKey(asset);
@@ -285,7 +337,7 @@ export function decodeTheme(input) {
     theme[name] = value;
   }
   for (let at = styleAt; at < next; at += 4) {
-    const item = STYLES.find(({ kindId, targetId }) => kindId === bytes[at] && targetId === bytes[at + 1]);
+    const item = PACK_STYLES.find(({ kindId, targetId }) => kindId === bytes[at] && targetId === bytes[at + 1]);
     if (!item) throw new Error('Unknown style entry');
     theme.style.push({ kind: item.kind, target: item.target, value: view.getUint16(at + 2, true) });
   }
@@ -323,6 +375,7 @@ export function decodeTheme(input) {
     next += length;
   }
   if (next !== end) throw new Error('Unreferenced payload bytes');
+  validateArtworkSets(theme.style, theme.assets);
   if (signature) retainedSignatures.set(theme, bytes.slice());
   return theme;
 }

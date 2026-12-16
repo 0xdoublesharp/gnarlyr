@@ -106,6 +106,7 @@ static const StringId ERROR_TEXT[] = {
     [SCAN_SCRATCH_NO_ROOM] = STR_SCAN_SCRATCH_NO_ROOM,
     [SCAN_FOLDER_TOO_BIG] = STR_SCAN_FOLDER_TOO_BIG,
     [SCAN_PATH_TOO_LONG] = STR_SCAN_PATH_TOO_LONG,
+    [SCAN_READ_FAILED] = STR_SEARCH_FAILED,
     [SCAN_WRITE_FAILED] = STR_SCAN_WRITE_FAILED,
     [SCAN_NO_ROOM] = STR_SCAN_NO_ROOM,
     [SCAN_NO_CODE] = STR_SCAN_NO_CODE,
@@ -128,4 +129,15 @@ const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t c
                        outcome.stats.tracks == 1 ? STR_LIBRARY_ONE_TRACK : STR_LIBRARY_TRACKS,
                        outcome.stats.tracks, 0);
     return text;
+}
+
+const char *library_rescan_covers_message(RescanOutcome outcome, char *text, uint32_t capacity)
+{
+    if (outcome.cover_result == SCAN_OK) {
+        StringBuilder builder = string_builder_make(text, capacity);
+        i18n_format_counts(&builder, STR_COVERS_BUILT, outcome.covers.covers, 0);
+        return text;
+    }
+    return outcome.cover_result == SCAN_STOPPED ? i18n_text(STR_COVERS_PAUSED)
+                                                : error_text(outcome.cover_result);
 }

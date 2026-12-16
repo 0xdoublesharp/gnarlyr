@@ -7,6 +7,7 @@
 #include "device/block_device.h"
 #include "device/card_write.h"
 #include "device/emmc_layout.h"
+#include "device/mmc_clock.h"
 #include "device/sd_card.h"
 #include "emmc.h"
 #include "fifo_words.h"
@@ -16,12 +17,8 @@
 #include "registers.h"
 #include "sd.h"
 
-#define INT_WRITE_ERRORS 0xAB82u
-#define INT_WRITE_FAILED 0xAA80u
-#define STATUS_READY_FOR_DATA (1u << 8)
-#define STATUS_STATE_SHIFT 9
-#define STATUS_STATE_MASK 0xFu
-#define STATE_TRANSFER 4u
+#define INT_WRITE_ERRORS 0xBB82u
+#define INT_WRITE_FAILED 0xBA80u
 #define EMMC_RCA_ARGUMENT 0x00020000u
 
 enum {
@@ -49,7 +46,7 @@ typedef struct UsbCard {
 
 static UsbCard cards[USB_CARD_COUNT];
 static UsbCardSpeed speed;
-static const EmmcLayout *layout;
+static const EmmcInfo *storage;
 
 static uint32_t read_mmc(const UsbCard *card, uint32_t offset)
 {
@@ -82,7 +79,7 @@ static bool command(const UsbCard *card, uint8_t index, uint32_t argument)
 static bool pre_count(void *context, uint32_t count)
 {
     const UsbCard *card = context;
-    if (card->sd && !command(card, CMD_APP, card->rca)) {
+    if ((card->sd || BOARD_STORAGE_SD_NAND) && !command(card, CMD_APP, card->rca)) {
         return false;
     }
     return command(card, CMD_SET_BLOCK_COUNT, count);
@@ -176,7 +173,8 @@ static bool stop(void *context)
             return false;
         }
     }
-    uint32_t errors = INT_RESPONSE_ERROR | INT_RESPONSE_TIMEOUT | INT_RESPONSE_CRC;
+    uint32_t errors =
+        INT_RESPONSE_ERROR | INT_RESPONSE_TIMEOUT | INT_RESPONSE_CRC | INT_HARDWARE_LOCKED;
     bool answered = (read_mmc(card, MMC_RINTSTS) & errors) == 0;
     write_mmc(card, MMC_RINTSTS, INT_ALL);
     return settled(card, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS) && answered;
@@ -189,10 +187,13 @@ static bool wait_ready(void *context)
     SdCommand status = {CMD_SEND_STATUS, card->rca, SD_RESPONSE_SHORT, false};
     uint32_t start = hal_clock_milliseconds();
     while (!deadline_elapsed(hal_clock_milliseconds(), start, READY_TIMEOUT_MS)) {
-        if (mmc_command(card->host, status, response) &&
-            (response[0] & STATUS_READY_FOR_DATA) != 0 &&
-            ((response[0] >> STATUS_STATE_SHIFT) & STATUS_STATE_MASK) == STATE_TRANSFER) {
-            return true;
+        if (mmc_command(card->host, status, response)) {
+            if (!card->reading && !mmc_card_status_ok(response[0])) {
+                return false;
+            }
+            if (mmc_in_transfer_state(response[0])) {
+                return true;
+            }
         }
     }
     return false;
@@ -200,8 +201,14 @@ static bool wait_ready(void *context)
 
 static const CardStreamOps SD_OPS = {pre_count,           begin, feed, end, stop, wait_ready,
                                      &cards[USB_CARD_SD], false};
-static const CardStreamOps EMMC_OPS = {
-    pre_count, begin, feed, end, stop, wait_ready, &cards[USB_CARD_INTERNAL], true};
+static const CardStreamOps EMMC_OPS = {pre_count,
+                                       begin,
+                                       feed,
+                                       end,
+                                       stop,
+                                       wait_ready,
+                                       &cards[USB_CARD_INTERNAL],
+                                       !BOARD_STORAGE_SD_NAND};
 
 static bool locate_sd(UsbCard *card, uint32_t lba, uint32_t count, uint32_t *address)
 {
@@ -221,9 +228,11 @@ static bool locate_sd(UsbCard *card, uint32_t lba, uint32_t count, uint32_t *add
 
 static bool locate_internal(const UsbCard *card, uint32_t lba, uint32_t count, uint32_t *address)
 {
-    *address = layout->volume_start + lba;
+    const EmmcLayout *layout = &storage->layout;
+    uint32_t sector = layout->volume_start + lba;
+    *address = emmc_address(storage, sector);
     return emmc_layout_in_volume(layout, lba, count) &&
-           (card->reading || emmc_layout_allows_write(layout, *address, count));
+           (card->reading || emmc_layout_allows_write(layout, sector, count));
 }
 
 static bool open_stream(void *context, uint32_t lba, uint32_t count, bool read)
@@ -255,10 +264,13 @@ static bool close_stream(void *context, bool complete)
 
 const MscStream USB_CARD_STREAM = {open_stream, feed_stream, close_stream};
 
-CORE_COLD void usb_card_prepare(const EmmcLayout *internal)
+CORE_COLD void usb_card_prepare(const EmmcInfo *internal)
 {
-    layout = internal;
+    storage = internal;
     cards[USB_CARD_INTERNAL] = (UsbCard){.host = &EMMC_HOST, .rca = EMMC_RCA_ARGUMENT};
+#if BOARD_STORAGE_SD_NAND
+    cards[USB_CARD_INTERNAL].rca = internal->rca;
+#endif
     cards[USB_CARD_SD] = (UsbCard){.host = &SD_MMC_HOST, .sd = true};
 }
 
@@ -277,7 +289,7 @@ CORE_COLD void usb_card_speed_up(bool internal_ready, uint32_t *scratch)
     describe(USB_CARD_INTERNAL, internal_ready);
     describe(USB_CARD_SD, sd_ready);
     cards[USB_CARD_INTERNAL].fast =
-        internal_ready && mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
+        !BOARD_STORAGE_SD_NAND && internal_ready && mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
     cards[USB_CARD_SD].fast = sd_ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
 }
 

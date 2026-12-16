@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "check.h"
-#include "device/audio_engine.h"
+#include "device/audio_engine_stage.h"
 
 enum {
     TRACK_FRAMES = 613,
@@ -230,9 +230,31 @@ static void block_conversion_matches_the_per_frame_reference_byte_for_byte(void)
     CHECK_EQUAL(750u, cases);
 }
 
+static void the_pcm_ring_keeps_its_dma_position_at_counter_wrap(void)
+{
+    enum {
+        FRAMES = 14000
+    };
+    static uint32_t samples[2 * FRAMES];
+    uint32_t consumed = UINT32_MAX - 10;
+    engine = (AudioEngine){.config = {.ring = samples, .ring_words = 2 * FRAMES},
+                           .consumed = consumed,
+                           .produced = consumed + 5};
+    audio_engine_rebase_ring(&engine, &consumed);
+    uint32_t *words;
+    uint32_t last = (UINT32_MAX - 5) % FRAMES;
+    audio_engine_ring_span(&engine, &words);
+    CHECK(words == samples + 2 * last);
+    engine.produced += 10;
+    audio_engine_ring_span(&engine, &words);
+    CHECK(words == samples + 2 * ((last + 10) % FRAMES));
+    CHECK_EQUAL(15, engine.produced - consumed);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(the_pcm_ring_keeps_its_dma_position_at_counter_wrap),
         TEST_CASE(block_conversion_matches_the_per_frame_reference_byte_for_byte),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

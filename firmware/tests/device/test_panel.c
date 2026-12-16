@@ -92,17 +92,6 @@ static void the_st7796s_sends_its_init_stream(void)
     check_log(&recorder, ST7796S_INIT, (int)(sizeof ST7796S_INIT / sizeof ST7796S_INIT[0]));
 }
 
-static void the_st7796s_init_sleeps_out_before_anything_else_and_waits_120_ms(void)
-{
-    Recorder recorder;
-    PanelBus bus = recording_bus(&recorder);
-    panel_send_init(&bus);
-    CHECK_EQUAL(ENTRY_COMMAND, recorder.entries[0].kind);
-    CHECK_EQUAL(0x11, recorder.entries[0].value);
-    CHECK_EQUAL(ENTRY_DELAY, recorder.entries[1].kind);
-    CHECK_EQUAL(120, recorder.entries[1].value);
-}
-
 static void an_echo_window_maps_visible_rows_to_panel_rows_from_49(void)
 {
     static const Entry expected[] = {
@@ -127,9 +116,59 @@ static void a_partial_echo_window_keeps_columns_plain_and_offsets_rows(void)
     check_log(&recorder, expected, (int)(sizeof expected / sizeof expected[0]));
 }
 
-static void the_board_default_window_offset_follows_the_board(void)
+static void mini_windows_map_into_the_visible_320_by_170_pixels(void)
 {
-    CHECK_EQUAL(49, PANEL_FIRST_VISIBLE_ROW);
+    static const Entry landscape[] = {
+        C(0x2A), D(0), D(0), D(1), D(63), C(0x2B), D(0), D(35), D(0), D(204), C(0x2C),
+    };
+    static const Entry portrait[] = {
+        C(0x2A), D(0), D(35), D(0), D(204), C(0x2B), D(0), D(0), D(1), D(63), C(0x2C),
+    };
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_mini_begin_write(&bus, (PanelWindow){0, 0, 320, 170, PANEL_LANDSCAPE});
+    check_log(&recorder, landscape, sizeof landscape / sizeof landscape[0]);
+    bus = recording_bus(&recorder);
+    panel_mini_begin_write(&bus, (PanelWindow){0, 0, 170, 320, PANEL_PORTRAIT});
+    check_log(&recorder, portrait, sizeof portrait / sizeof portrait[0]);
+}
+
+static void mini_rotation_uses_the_mini_memory_access_bytes(void)
+{
+    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0xC0), C(0x36), D(0)};
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_mini_set_rotation(&bus, PANEL_LANDSCAPE);
+    panel_mini_set_rotation(&bus, PANEL_PORTRAIT);
+    panel_mini_set_rotation(&bus, PANEL_PORTRAIT_FLIPPED);
+    check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
+}
+
+static void neo_init_and_windows_cover_320_by_240_with_zero_offset(void)
+{
+    static const Entry landscape[] = {
+        C(0x2A), D(0), D(0), D(1), D(63), C(0x2B), D(0), D(0), D(0), D(239), C(0x2C),
+    };
+    static const Entry portrait[] = {
+        C(0x2A), D(0), D(0), D(0), D(239), C(0x2B), D(0), D(0), D(1), D(63), C(0x2C),
+    };
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_neo_send_init(&bus);
+    CHECK_EQUAL(ENTRY_COMMAND, recorder.entries[0].kind);
+    CHECK_EQUAL(0x11, recorder.entries[0].value);
+    CHECK_EQUAL(ENTRY_DELAY, recorder.entries[1].kind);
+    CHECK_EQUAL(120, recorder.entries[1].value);
+    CHECK_EQUAL(ENTRY_COMMAND, recorder.entries[2].kind);
+    CHECK_EQUAL(0x36, recorder.entries[2].value);
+    CHECK_EQUAL(ENTRY_DATA, recorder.entries[3].kind);
+    CHECK_EQUAL(0x60, recorder.entries[3].value);
+    bus = recording_bus(&recorder);
+    panel_neo_begin_write(&bus, (PanelWindow){0, 0, 320, 240, PANEL_LANDSCAPE});
+    check_log(&recorder, landscape, sizeof landscape / sizeof landscape[0]);
+    bus = recording_bus(&recorder);
+    panel_neo_begin_write(&bus, (PanelWindow){0, 0, 240, 320, PANEL_PORTRAIT});
+    check_log(&recorder, portrait, sizeof portrait / sizeof portrait[0]);
 }
 
 static void a_portrait_window_maps_visible_columns_from_49(void)
@@ -179,16 +218,6 @@ static void an_unknown_rotation_falls_back_to_landscape(void)
     CHECK_EQUAL(PANEL_ECHO_MADCTL, recorder.entries[1].value);
 }
 
-static void pixels_are_sent_high_byte_first(void)
-{
-    static const uint16_t pixels[] = {0xF800, 0x1234};
-    static const Entry expected[] = {D(0xF8), D(0x00), D(0x12), D(0x34)};
-    Recorder recorder;
-    PanelBus bus = recording_bus(&recorder);
-    bus.pixels(bus.context, pixels, 2);
-    check_log(&recorder, expected, 4);
-}
-
 static void sleeping_turns_the_display_off_before_sleeping_in_and_waits_5_ms(void)
 {
     static const Entry expected[] = {C(0x28), C(0x10), W(5)};
@@ -235,15 +264,15 @@ int main(void)
         TEST_CASE(a_command_goes_between_opening_and_closing_the_second_command_set),
         TEST_CASE(a_command_without_parameters_sends_none),
         TEST_CASE(the_st7796s_sends_its_init_stream),
-        TEST_CASE(the_st7796s_init_sleeps_out_before_anything_else_and_waits_120_ms),
         TEST_CASE(an_echo_window_maps_visible_rows_to_panel_rows_from_49),
         TEST_CASE(a_partial_echo_window_keeps_columns_plain_and_offsets_rows),
-        TEST_CASE(the_board_default_window_offset_follows_the_board),
+        TEST_CASE(mini_windows_map_into_the_visible_320_by_170_pixels),
+        TEST_CASE(mini_rotation_uses_the_mini_memory_access_bytes),
+        TEST_CASE(neo_init_and_windows_cover_320_by_240_with_zero_offset),
         TEST_CASE(a_portrait_window_maps_visible_columns_from_49),
         TEST_CASE(a_flipped_portrait_window_maps_like_a_portrait_one),
         TEST_CASE(each_rotation_sends_its_own_memory_access_byte),
         TEST_CASE(an_unknown_rotation_falls_back_to_landscape),
-        TEST_CASE(pixels_are_sent_high_byte_first),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

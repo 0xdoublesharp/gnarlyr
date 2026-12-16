@@ -218,6 +218,24 @@ static void invalid_options_and_failed_slot_writes_change_nothing(void)
     CHECK(!equalizer_presets_save_slot(&presets, 0, gains));
 }
 
+static void a_transient_slot_read_failure_refuses_to_overwrite_existing_presets(void)
+{
+    reset();
+    int8_t first[SETTINGS_EQUALIZER_BANDS] = {4, 2, 0, -2, -4, 3, 1, -1, -3, 5};
+    int8_t second[SETTINGS_EQUALIZER_BANDS] = {-6, -4, -2, 0, 2, 4, 6, 4, 2, 0};
+    CHECK(equalizer_presets_save_slot(&presets, 1, first));
+    fake_hal_fail_internal_reads(EQUALIZER_SLOTS_PATH);
+    CHECK(!equalizer_presets_save_slot(&presets, 2, second));
+    fake_hal_fail_internal_reads(NULL);
+    presets = (EqualizerPresets){0};
+    equalizer_presets_read_slots(&presets);
+    CHECK(equalizer_presets_slot_used(&presets, 1));
+    CHECK(!equalizer_presets_slot_used(&presets, 2));
+    for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
+        CHECK_EQUAL(first[band], presets.slots.gains[1][band]);
+    }
+}
+
 static void a_reload_rebuilds_the_names_count_and_selection_without_auditioning(void)
 {
     reset();
@@ -299,6 +317,7 @@ int main(void)
         TEST_CASE(an_invalid_file_restores_the_committed_sound_and_cannot_be_applied),
         TEST_CASE(file_errors_and_parametric_files_are_distinguished),
         TEST_CASE(invalid_options_and_failed_slot_writes_change_nothing),
+        TEST_CASE(a_transient_slot_read_failure_refuses_to_overwrite_existing_presets),
         TEST_CASE(a_reload_rebuilds_the_names_count_and_selection_without_auditioning),
         TEST_CASE(the_list_stays_in_its_area_keeps_focus_and_shows_the_scroll_bar),
     };

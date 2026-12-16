@@ -34,6 +34,7 @@ typedef struct ScanFileSystem {
     bool (*open_file)(void *context, const char *path, ByteSource *source, uint32_t *size);
     void (*close_file)(void *context);
     void *context;
+    bool (*dir_failed)(void *context);
 } ScanFileSystem;
 
 typedef struct ScanProgress {
@@ -49,6 +50,7 @@ typedef enum ScanResult {
     SCAN_TOO_MANY,
     SCAN_FOLDER_TOO_BIG,
     SCAN_PATH_TOO_LONG,
+    SCAN_READ_FAILED,
     SCAN_WRITE_FAILED,
     SCAN_NO_ROOM,
     SCAN_NO_CODE,

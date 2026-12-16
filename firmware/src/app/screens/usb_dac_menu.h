@@ -19,6 +19,10 @@ typedef enum UsbDacRow {
     USB_DAC_ROW_GAIN,
     USB_DAC_ROW_OUTPUT,
     USB_DAC_ROW_VOLUME,
+    USB_DAC_ROW_SCREEN_TIMEOUT,
+#if BOARD_POWER_HAS_DAC_CHARGE
+    USB_DAC_ROW_CHARGING,
+#endif
     USB_DAC_ROW_COMPUTER,
     USB_DAC_ROW_CHARGE,
     USB_DAC_ROW_COUNT
@@ -32,6 +36,10 @@ typedef enum UsbDacAction {
     USB_DAC_ACTION_GAIN,
     USB_DAC_ACTION_OUTPUT,
     USB_DAC_ACTION_HEADPHONES,
+    USB_DAC_ACTION_SCREEN_TIMEOUT,
+#if BOARD_POWER_HAS_DAC_CHARGE
+    USB_DAC_ACTION_CHARGING,
+#endif
     USB_DAC_ACTION_COMPUTER,
     USB_DAC_ACTION_CHARGE
 } UsbDacAction;
@@ -48,6 +56,10 @@ typedef struct UsbDacMenu {
     AppDacSettings settings;
     const HeadphoneProfiles *profiles;
     bool adjusting;
+#if BOARD_POWER_HAS_DAC_CHARGE
+    bool charging_off;
+    bool battery_low;
+#endif
     char volume[USB_DAC_MENU_TEXT_CAPACITY];
     char profile[USB_DAC_MENU_NAME_CAPACITY];
 } UsbDacMenu;

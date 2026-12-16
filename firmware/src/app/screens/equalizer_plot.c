@@ -8,7 +8,8 @@ enum {
     CAPTION_CAPACITY = 64,
     LOG_BITS = 8,
     LOG_UNIT = 1 << LOG_BITS,
-    LOG_NORMAL_BITS = 16
+    LOG_NORMAL_BITS = 16,
+    MIDDLE_LABEL_ROOM = 180
 };
 
 static const char *const BAND_LABELS[SETTINGS_EQUALIZER_BANDS] = {
@@ -41,6 +42,14 @@ void equalizer_plot_gain(char *text, size_t capacity, int tenth_db)
     i18n_format_text(&builder, STR_EQ_GAIN, number);
 }
 
+static int preamp_width(const Font *font)
+{
+    char caption[CAPTION_CAPACITY];
+    StringBuilder builder = string_builder_make(caption, sizeof caption);
+    i18n_format_text(&builder, STR_EQ_PREAMP, "-12.0");
+    return text_width(font, caption);
+}
+
 EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints, bool browser)
 {
     int pad = theme->metrics.padding;
@@ -67,13 +76,19 @@ EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints,
     int left = width / 3;
     int right = pad + left + 2 * pad;
     int chart_width = width - left - 2 * pad;
-    layout.preamp = (Rect){pad, bottom - small, left, small};
+    int chart = browser ? top + title + pad : top;
+    bool narrow = preamp_width(theme->fonts.small) > left ||
+                  text_width(theme->fonts.small, i18n_text(STR_EQ_REFERENCE)) > chart_width;
+    bool stacked_fits = bottom - 2 * small - pad / 2 - chart >= 2 * small &&
+                        (!browser || bottom - 2 * small - top - pad >= theme->metrics.row_height);
+    bool stacked = BOARD_DISPLAY_WIDTH * 3 <= BOARD_DISPLAY_HEIGHT * 4 || (narrow && stacked_fits);
+    layout.preamp = (Rect){pad, bottom - (stacked ? 2 : 1) * small, stacked ? width : left, small};
     layout.list = (Rect){pad, top, left, layout.preamp.y - top - pad};
     layout.primary = (Rect){browser ? right : pad, top, browser ? chart_width : left, title};
     layout.secondary = (Rect){pad, top + title + pad / 2, left, title};
-    layout.reference = (Rect){right, bottom - small, chart_width, small};
-    int chart = browser ? top + title + pad : top;
-    layout.plot = (Rect){right, chart, chart_width, layout.reference.y - pad / 2 - chart};
+    layout.reference =
+        (Rect){stacked ? pad : right, bottom - small, stacked ? width : chart_width, small};
+    layout.plot = (Rect){right, chart, chart_width, layout.preamp.y - pad / 2 - chart};
     return layout;
 }
 
@@ -145,6 +160,28 @@ static void frequency_label(Canvas *canvas, const Theme *theme, Rect area, int b
                (Label){{x, area.y, width, area.height}, text});
 }
 
+static int low_label_y(Rect chart, int small)
+{
+    int y = chart.y + chart.height - small;
+    return BOARD_COMPACT_DISPLAY && y < chart.y + small ? chart.y + small : y;
+}
+
+static Rect frequency_row(const Theme *theme, Rect area, Rect chart)
+{
+    int small = font_line_height(theme->fonts.small);
+    Rect row = {chart.x, area.y + area.height - small, chart.width, small};
+    if (!BOARD_COMPACT_DISPLAY || chart.height < 2 * small) {
+        return row;
+    }
+    int ends = text_width(theme->fonts.small, BAND_LABELS[0]) + theme->metrics.padding / 2 +
+               text_width(theme->fonts.small, BAND_LABELS[SETTINGS_EQUALIZER_BANDS - 1]);
+    int grow = ends - row.width;
+    grow = grow < 0 ? 0 : grow > row.x - area.x ? row.x - area.x : grow;
+    row.x -= grow;
+    row.width += grow;
+    return row;
+}
+
 static void selected_band(Canvas *canvas, const Theme *theme, Rect area, EqualizerPlotView view)
 {
     if (view.selected_band < 0 || view.selected_band >= SETTINGS_EQUALIZER_BANDS) {
@@ -174,7 +211,7 @@ void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, Equalize
     Rect chart = {area.x + axis, area.y, area.width - axis, area.height - small};
     TextStyle scale = {theme->fonts.small, theme->colors.text_tertiary, false};
     label_draw(canvas, scale, (Label){{area.x, chart.y, axis, small}, high});
-    label_draw(canvas, scale, (Label){{area.x, chart.y + chart.height - small, axis, small}, low});
+    label_draw(canvas, scale, (Label){{area.x, low_label_y(chart, small), axis, small}, low});
     if (chart.height >= 3 * small) {
         char zero[NUMBER_CAPACITY];
         equalizer_plot_gain(zero, sizeof zero, 0);
@@ -194,9 +231,9 @@ void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, Equalize
                 response_point(chart, view.response, point), theme->colors.accent);
     }
     selected_band(&clipped, theme, chart, view);
-    Rect labels = {chart.x, area.y + area.height - small, chart.width, small};
+    Rect labels = frequency_row(theme, area, chart);
     frequency_label(canvas, theme, labels, 0);
-    if (labels.width >= 15 * theme->metrics.padding) {
+    if (labels.width >= MIDDLE_LABEL_ROOM) {
         frequency_label(canvas, theme, labels, 5);
     }
     frequency_label(canvas, theme, labels, 9);
@@ -213,6 +250,9 @@ void equalizer_plot_caption(Canvas *canvas, const Theme *theme, Rect area,
         string_builder_append(&builder, i18n_text(STR_PEQ_MUTED));
     } else {
         i18n_format_text(&builder, STR_EQ_PREAMP, number);
+        if (text_width(theme->fonts.small, caption) > area.width) {
+            equalizer_plot_gain(caption, sizeof caption, response->preamp_tenth_db);
+        }
     }
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                (Label){area, caption});

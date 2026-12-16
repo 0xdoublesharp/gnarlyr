@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "app/app.h"
+#include "app_state.h"
 #include "battery_model.h"
 #include "bluetooth_store.h"
 #include "core/i18n.h"
@@ -61,6 +61,7 @@ static const CardFile CARD_FILES[] = {
     {FAVORITE_ADDED_PATH, SMALL_FILE_BYTES, false},
     {TRACK_KEYS_PATH, TRACK_KEYS_FILE_BYTES, false},
     {MUSIC_GENERATION_PATH, SMALL_FILE_BYTES, true},
+    {LISTENING_NAMES_PATH, LISTENING_NAMES_BYTES, false},
 };
 
 size_t card_files_count(void)
@@ -124,7 +125,7 @@ void card_files_reserve(CardFilesReport *report, size_t index)
                               : file->path == COVER_CACHE_PATH
                                   ? reserve_covers(file->path)
                                   : hal_file_reserve(file->path, file->size);
-    report->card_full |= result == HAL_RESERVE_NO_SPACE;
+    report->card_full |= result == HAL_RESERVE_NO_SPACE && file->path != LISTENING_NAMES_PATH;
     report->library_created |=
         result == HAL_RESERVE_CREATED && CARD_FILES[index].path == LIBRARY_STORE_PATH;
     report->headphones_created |=
@@ -135,9 +136,13 @@ static void show_prepare_progress(size_t index)
 {
     char text[PREPARE_NOTICE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
-    i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1,
-                       (uint32_t)card_files_count());
-    app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
+    uint32_t total = (uint32_t)card_files_count();
+    i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1, total);
+    if (BOARD_COMPACT_DISPLAY) {
+        app_show_storage_notice(text, (uint32_t)index, total);
+    } else {
+        app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
+    }
 }
 
 bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *report, bool charging,

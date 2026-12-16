@@ -326,15 +326,15 @@ AccelTest flac_accel_self_test(const AccelBus *bus, int32_t *scratch, uint32_t s
     return test;
 }
 
-static bool restore_with_accelerator(void *context, int32_t *samples, FlacLpcJob job)
+static FlacLpcStatus restore_with_accelerator(void *context, int32_t *samples, FlacLpcJob job)
 {
     AccelHook *hook = context;
     if (job.order < SMALLEST_HARDWARE_ORDER) {
-        return false;
+        return FLAC_LPC_DECLINED;
     }
     bool wide = flac_lpc_is_wide((int)job.width, (int)job.precision, (int)job.order);
     if (wide ? !hook->wide : !hook->narrow) {
-        return false;
+        return FLAC_LPC_DECLINED;
     }
     uint32_t address = hook->window == NULL
                            ? (uint32_t)(uintptr_t)samples
@@ -344,10 +344,10 @@ static bool restore_with_accelerator(void *context, int32_t *samples, FlacLpcJob
         hook->narrow = false;
         hook->wide = false;
         hook->timeouts++;
-        return false;
+        return FLAC_LPC_FAILED;
     }
     hook->restored++;
-    return true;
+    return FLAC_LPC_RESTORED;
 }
 
 FlacLpcHook flac_accel_hook(AccelHook *hook)

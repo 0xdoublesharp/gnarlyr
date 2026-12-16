@@ -22,21 +22,18 @@ _Static_assert((int)GAIN_LOW == (int)HAL_AUDIO_GAIN_LOW &&
                    (int)GAIN_HIGH == (int)HAL_AUDIO_GAIN_HIGH &&
                    (int)GAIN_MEDIUM == (int)HAL_AUDIO_GAIN_MEDIUM,
                "saved and HAL gain levels match");
-static const HalAudioOutput HAL_OUTPUTS[OUTPUT_JACK_COUNT] = {
-    HAL_AUDIO_OUTPUT_AUTO, HAL_AUDIO_OUTPUT_SINGLE_ENDED, HAL_AUDIO_OUTPUT_BALANCED};
-static const HalUsbMode HAL_USB_MODES[USB_MODE_COUNT] = {HAL_USB_MODE_STORAGE, HAL_USB_MODE_DAC};
-static const HalUsbAnswer HAL_USB_ANSWERS[USB_CONNECT_COUNT] = {
-    HAL_USB_ANSWER_ASK, HAL_USB_ANSWER_STORAGE, HAL_USB_ANSWER_CHARGE, HAL_USB_ANSWER_DAC};
-
-static bool same_bytes(const uint8_t *first, const uint8_t *second, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        if (first[index] != second[index]) {
-            return false;
-        }
-    }
-    return true;
-}
+_Static_assert((int)OUTPUT_AUTO == (int)HAL_AUDIO_OUTPUT_AUTO &&
+                   (int)OUTPUT_SINGLE_ENDED == (int)HAL_AUDIO_OUTPUT_SINGLE_ENDED &&
+                   (int)OUTPUT_BALANCED == (int)HAL_AUDIO_OUTPUT_BALANCED,
+               "saved and HAL outputs match");
+_Static_assert((int)USB_MODE_STORAGE == (int)HAL_USB_MODE_STORAGE &&
+                   (int)USB_MODE_DAC == (int)HAL_USB_MODE_DAC,
+               "saved and HAL USB modes match");
+_Static_assert((int)USB_CONNECT_ASK == (int)HAL_USB_ANSWER_ASK &&
+                   (int)USB_CONNECT_STORAGE == (int)HAL_USB_ANSWER_STORAGE &&
+                   (int)USB_CONNECT_CHARGE == (int)HAL_USB_ANSWER_CHARGE &&
+                   (int)USB_CONNECT_DAC == (int)HAL_USB_ANSWER_DAC,
+               "saved and HAL USB answers match");
 
 static void remember(SettingsStore *store, const uint8_t *bytes)
 {
@@ -52,7 +49,7 @@ void settings_store_load(SettingsStore *store)
     settings_store_reload(store);
 }
 
-void settings_store_reload(SettingsStore *store)
+CORE_COLD void settings_store_reload(SettingsStore *store)
 {
     settings_store_read(store);
     store->parametric = (ParametricStore){0};
@@ -64,44 +61,28 @@ void settings_store_reload(SettingsStore *store)
     }
 }
 
-CORE_COLD bool settings_store_save_buttons(SettingsStore *store, const Settings *settings)
-{
-    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
-    settings_buttons_encode_preserving(
-        settings, store->has_saved_buttons ? store->saved_buttons : NULL, bytes);
-    if (store->has_saved_buttons && same_bytes(bytes, store->saved_buttons, sizeof bytes)) {
-        return true;
-    }
-    store->has_saved_buttons = hal_internal_file_write(SETTINGS_BUTTONS_PATH, bytes, sizeof bytes);
-    if (!store->has_saved_buttons) {
-        return false;
-    }
-    for (int index = 0; index < SETTINGS_BUTTONS_FILE_SIZE; index++) {
-        store->saved_buttons[index] = bytes[index];
-    }
-    return true;
-}
-
-static bool write_values(SettingsStore *store, const Settings *settings)
+CORE_COLD static bool write_values(SettingsStore *store, const Settings *settings)
 {
     uint8_t bytes[SETTINGS_FILE_SIZE];
     bool kept = store->unread ||
                 (!store->has_saved && hal_internal_file_read(SETTINGS_STORE_PATH, bytes, 5) &&
                  settings_file_newer(bytes, 5));
+    bytes[0] = 0;
     settings_encode_preserving(settings, store->has_saved ? store->saved : NULL, bytes);
-    if (kept || ((!store->has_saved || !same_bytes(bytes, store->saved, sizeof bytes)) &&
-                 !hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes))) {
+    if (bytes[0] == 0 || kept ||
+        ((!store->has_saved || __builtin_memcmp(bytes, store->saved, sizeof bytes) != 0) &&
+         !hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes))) {
         store->values_failed = true;
         return false;
     }
+    store->values_failed = false;
     remember(store, bytes);
     return true;
 }
 
 bool settings_store_save(SettingsStore *store)
 {
-    return write_values(store, &store->settings) &&
-           settings_store_save_buttons(store, &store->settings);
+    return write_values(store, &store->settings);
 }
 
 bool settings_store_publish(SettingsStore *store, const Settings *next)
@@ -113,7 +94,7 @@ bool settings_store_publish(SettingsStore *store, const Settings *next)
     return true;
 }
 
-bool settings_store_set_clock_offset(SettingsStore *store, int16_t offset)
+CORE_COLD bool settings_store_set_clock_offset(SettingsStore *store, int16_t offset)
 {
     if (offset < -720 || offset > 840) {
         return false;
@@ -129,25 +110,10 @@ bool settings_store_set_clock_offset(SettingsStore *store, int16_t offset)
 
 void settings_capture(Settings *settings, const Player *player)
 {
-    settings->volume = player->volume;
+    settings->volume = player->wired_steps / 2;
     settings->bluetooth_volume = player->bluetooth_volume;
     settings->shuffle = player->shuffle;
     settings->repeat = player->repeat;
-}
-
-void settings_store_restore_playback(const SettingsStore *store, Player *player, uint32_t seed)
-{
-    const Settings *settings = &store->settings;
-    player_set_volume(player, PLAYER_OUTPUT_WIRED, settings->volume);
-    player_set_volume(player, PLAYER_OUTPUT_BLUETOOTH, settings->bluetooth_volume);
-    player_set_shuffle(player, settings->shuffle, seed);
-    player_set_repeat(player, settings->repeat);
-    player_set_replay_gain(player, (ReplayGainMode)settings->replay_gain_mode,
-                           settings->prevent_clipping);
-    player_set_rewind(player, settings->rewind_on_resume);
-    player_set_transitions(player, settings->track_transition != TRACK_TRANSITION_OFF,
-                           settings->transition_tenths);
-    player_set_speed(player, settings_speed_percent(settings->playback_speed));
 }
 
 void settings_store_apply_equalizer(const Settings *settings)
@@ -171,9 +137,9 @@ void settings_store_apply_hardware(const Settings *settings)
     hal_display_set_brightness(settings->brightness);
     hal_audio_set_gain((HalAudioGain)settings->gain);
     hal_audio_set_filter((HalAudioFilter)settings->dac_filter);
-    hal_audio_set_output(HAL_OUTPUTS[settings->output]);
-    hal_system_set_usb_mode(HAL_USB_MODES[settings->usb_mode]);
-    hal_system_set_usb_answer(HAL_USB_ANSWERS[settings->usb_connect]);
+    hal_audio_set_output((HalAudioOutput)settings->output);
+    hal_system_set_usb_mode((HalUsbMode)settings->usb_mode);
+    hal_system_set_usb_answer((HalUsbAnswer)settings->usb_connect);
     hal_system_set_dac_volume(settings->dac_volume);
     settings_store_apply_equalizer(settings);
 }

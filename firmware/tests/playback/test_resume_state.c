@@ -51,6 +51,7 @@ static void a_state_survives_a_round_trip(void)
     CHECK_EQUAL(original.plan.source.group, decoded.plan.source.group);
     CHECK_EQUAL(original.plan.source.subject, decoded.plan.source.subject);
     CHECK_EQUAL(original.plan.source.artist, decoded.plan.source.artist);
+    CHECK_EQUAL(0, decoded.plan.source.genre_plus_one);
     CHECK_EQUAL(original.plan.anchor_track, decoded.plan.anchor_track);
     CHECK_EQUAL(original.plan.shuffle, decoded.plan.shuffle);
     CHECK_EQUAL(original.plan.seed, decoded.plan.seed);
@@ -61,6 +62,20 @@ static void a_state_survives_a_round_trip(void)
     CHECK_EQUAL(original.track, decoded.track);
     CHECK_EQUAL(original.position_ms, decoded.position_ms);
     CHECK(!decoded.from_up_next);
+}
+
+static void an_album_source_keeps_its_genre_filter(void)
+{
+    ResumeState original = sample_state();
+    original.plan.source = browse_root_query(BROWSE_ALBUM_TRACKS);
+    original.plan.source.artist = 2;
+    original.plan.source.genre_plus_one = 65321;
+    uint8_t bytes[RESUME_STATE_SIZE];
+    ResumeState decoded;
+    resume_state_encode(&original, bytes);
+    CHECK(resume_state_decode(bytes, sizeof bytes, &decoded));
+    CHECK_EQUAL(65321, decoded.plan.source.genre_plus_one);
+    CHECK_EQUAL(2, decoded.plan.source.artist);
 }
 
 static void a_single_book_source_keeps_its_track_and_resume_position(void)
@@ -166,6 +181,7 @@ int main(void)
         TEST_CASE(the_stored_bytes_stay_those_of_the_first_layout),
         TEST_CASE(a_state_survives_a_round_trip),
         TEST_CASE(a_single_book_source_keeps_its_track_and_resume_position),
+        TEST_CASE(an_album_source_keeps_its_genre_filter),
         TEST_CASE(a_wrong_magic_is_rejected),
         TEST_CASE(a_corrupted_byte_fails_the_checksum),
         TEST_CASE(a_short_file_is_rejected),

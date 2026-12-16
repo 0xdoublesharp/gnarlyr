@@ -61,11 +61,12 @@ static Screen *list_hidden(void *context, int index)
     int count = 0;
     for (uint16_t record = 0; record < record_count(); record++) {
         MixIdentity identity;
-        hidden->labels[count][0] = 0;
-        if (hidden_tracks_read(record, &identity)) {
-            hidden_tracks_file_name(identity.path, hidden->labels[count],
-                                    HIDDEN_TRACKS_LABEL_BYTES);
+        if (!hidden_tracks_read(record, &identity)) {
+            toast_show(screens->context.toast, i18n_text(STR_SHOW_FAILED),
+                       hal_clock_milliseconds());
+            return NULL;
         }
+        hidden_tracks_file_name(identity.path, hidden->labels[count], HIDDEN_TRACKS_LABEL_BYTES);
         hidden->options[count] = hidden->labels[count];
         count++;
     }
@@ -87,8 +88,10 @@ static ScreenAction open_hidden(void *context)
     screens->choice_preview = STRING_COUNT;
     Screen *screen = list_hidden(screens, 0);
     if (screen == NULL) {
-        toast_show(screens->context.toast, i18n_text(STR_NO_HIDDEN_TRACKS),
-                   hal_clock_milliseconds());
+        if (record_count() == 0) {
+            toast_show(screens->context.toast, i18n_text(STR_NO_HIDDEN_TRACKS),
+                       hal_clock_milliseconds());
+        }
         return screen_action_none();
     }
     return screen_action_push(screen);

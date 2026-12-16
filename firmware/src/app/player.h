@@ -5,9 +5,11 @@
 #include <stdint.h>
 
 #include "core/replay_gain.h"
+#include "core/string_builder.h"
 #include "hal/audio.h"
 #include "library/library.h"
 #include "library/library_browse.h"
+#include "playback/mix_catalog.h"
 #include "playback/play_queue.h"
 #include "playback/resume_rewind.h"
 #include "playback/up_next.h"
@@ -19,6 +21,7 @@ enum {
     PLAYER_DEFAULT_BLUETOOTH_VOLUME = 56,
     PLAYER_NORMAL_SPEED = 100,
     PLAYER_RESTART_THRESHOLD_MS = 3000,
+    PLAYER_START_BUDGET_MS = 3000,
     PLAYER_SAVE_INTERVAL_MS = 15000,
     PLAYER_PAUSE_RELEASE_MS = 30000,
     PLAYER_PATH_CAPACITY = 260
@@ -45,6 +48,7 @@ typedef enum PlayerUpNextResult {
     PLAYER_UP_NEXT_SAVE_FAILED,
     PLAYER_UP_NEXT_CHANGED,
     PLAYER_UP_NEXT_TAPE,
+    PLAYER_UP_NEXT_DISC,
     PLAYER_UP_NEXT_FAILED,
     PLAYER_UP_NEXT_WORKING
 } PlayerUpNextResult;
@@ -54,6 +58,7 @@ typedef enum PlayerQueueEditResult {
     PLAYER_QUEUE_EDIT_INVALID,
     PLAYER_QUEUE_EDIT_STALE,
     PLAYER_QUEUE_EDIT_TAPE,
+    PLAYER_QUEUE_EDIT_DISC,
     PLAYER_QUEUE_EDIT_SAVE_FAILED,
     PLAYER_QUEUE_EDIT_WORKING,
     PLAYER_QUEUE_EDIT_CANCELLED
@@ -77,6 +82,7 @@ typedef struct PlayerStatus {
     uint32_t position_ms;
     uint32_t duration_ms;
     uint8_t volume;
+    uint8_t volume_steps;
     uint8_t wired_volume;
     uint8_t bluetooth_volume;
     ShuffleMode shuffle;
@@ -121,19 +127,30 @@ typedef struct PlayerQueueJob {
     bool resume;
 } PlayerQueueJob;
 
+typedef struct PendingTrack {
+    bool active;
+    uint16_t track;
+    uint32_t token;
+    uint32_t start_ms;
+    PlayQueueCursor cursor;
+    PlayerNextSource source;
+} PendingTrack;
+
 typedef struct Player {
     const Library *library;
     uint32_t fingerprint;
     PlayQueue queue;
     PlayerStorage storage;
     CassetteState cassette;
+    DiscState disc;
+    uint32_t disc_ends[DISC_TRACK_CAPACITY];
     PlayerQueueJob editing;
     UpNext up_next;
     uint32_t up_next_revision;
     bool from_up_next;
     RepeatMode repeat;
     ShuffleMode shuffle;
-    uint8_t volume;
+    uint8_t wired_steps;
     uint8_t bluetooth_volume;
     uint8_t replay_gain_mode;
     bool prevent_clipping;
@@ -150,13 +167,9 @@ typedef struct Player {
     uint32_t start_ms;
     uint32_t token_counter;
     uint32_t current_token;
-    bool has_next;
-    uint16_t next_track;
-    uint32_t next_token;
-    uint32_t next_start_ms;
-    PlayQueueCursor next_cursor;
-    PlayerNextSource next_source;
+    PendingTrack pending;
     uint32_t last_save_ms;
+    uint8_t handoff_save;
     bool pause_timing;
     bool standby_held;
     uint32_t paused_since_ms;
@@ -170,6 +183,7 @@ typedef struct Player {
     bool hold_pause;
     uint8_t ab_repeat;
     bool spoken;
+    bool prefer_bluetooth;
     PlayerResume resume;
 } Player;
 
@@ -179,6 +193,11 @@ bool player_play_from(Player *player, PlayerListStart start);
 bool player_use_order(Player *player, const TrackOrder *order, uint16_t position);
 bool player_use_tape(Player *player, const TrackOrder *order, uint16_t position,
                      const CassetteState *cassette);
+bool player_use_disc(Player *player, const TrackOrder *order, const MixEntry *entry, uint16_t slot,
+                     bool shuffle, bool intro);
+DiscPlayback player_disc_status(const Player *player);
+void player_disc_cycle_time(Player *player);
+bool player_disc_continue(Player *player);
 void player_set_resume(Player *player, PlayerResume resume);
 void player_set_rewind(Player *player, bool on);
 void player_jump(Player *player, int32_t delta_ms);
@@ -187,10 +206,14 @@ void player_skip(Player *player, int direction);
 void player_seek(Player *player, uint32_t position_ms);
 bool player_seek_on(Player *player, uint32_t token, uint32_t position_ms);
 uint32_t player_token(const Player *player);
-PlayerOutput player_output(void);
+PlayerOutput player_output(const Player *player);
+uint8_t player_volume_steps(const Player *player, PlayerOutput output);
 uint8_t player_volume(const Player *player, PlayerOutput output);
+void player_append_volume(StringBuilder *text, uint8_t steps);
+void player_set_wired_steps(Player *player, int half_steps);
 void player_set_volume(Player *player, PlayerOutput output, uint8_t level);
 void player_change_volume(Player *player, int delta);
+void player_step_volume(Player *player, int delta, bool fine);
 void player_set_shuffle(Player *player, ShuffleMode shuffle, uint32_t seed);
 void player_set_repeat(Player *player, RepeatMode repeat);
 PlayerUpNextResult player_play_next(Player *player, uint16_t track);

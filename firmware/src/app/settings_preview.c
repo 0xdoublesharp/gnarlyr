@@ -39,15 +39,18 @@ void settings_preview_apply(Settings *settings, SettingsPreview preview)
     }
 }
 
+_Static_assert((int)OUTPUT_AUTO == (int)HAL_AUDIO_OUTPUT_AUTO &&
+                   (int)OUTPUT_SINGLE_ENDED == (int)HAL_AUDIO_OUTPUT_SINGLE_ENDED &&
+                   (int)OUTPUT_BALANCED == (int)HAL_AUDIO_OUTPUT_BALANCED,
+               "saved and HAL outputs match");
+
 static void apply_changes(const Settings *before, const Settings *after, Player *player)
 {
     if (before->brightness != after->brightness) {
         hal_display_set_brightness(after->brightness);
     }
     if (before->output != after->output) {
-        static const HalAudioOutput OUTPUTS[OUTPUT_JACK_COUNT] = {
-            HAL_AUDIO_OUTPUT_AUTO, HAL_AUDIO_OUTPUT_SINGLE_ENDED, HAL_AUDIO_OUTPUT_BALANCED};
-        hal_audio_set_output(OUTPUTS[after->output]);
+        hal_audio_set_output((HalAudioOutput)after->output);
     }
     if (before->replay_gain_mode != after->replay_gain_mode ||
         before->prevent_clipping != after->prevent_clipping) {

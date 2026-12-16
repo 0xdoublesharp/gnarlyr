@@ -37,8 +37,9 @@ def size_rows(build, preset):
     return size_report.budget_rows(build, preset)
 
 
-def print_sizes(source):
-    rows = [row for preset in size_report.BUDGET_PRESETS for row in size_rows(source / "build" / preset, preset)]
+def print_sizes(source, presets=size_report.BUDGET_PRESETS):
+    rows = [row for preset in presets
+            for row in size_rows(source / "build" / preset, preset.rsplit("-", 1)[-1])]
     print("\n".join(size_report.budget_table(rows)))
     if any(not row.ok for row in rows):
         raise ValueError("Firmware size floor or slot limit violated")

@@ -123,7 +123,7 @@ INSTALLS = ("updater_install", "updater_install_trial", "trial_module_install")
 
 
 def trial_install_name(directory):
-    from echo_emulator.machine import load_symbols
+    from player_emulator.machine import load_symbols
 
     overlay = directory / "platform/device/echo_usb_overlay.elf"
     for module in (directory / "platform/device/echo_module_extension.elf", overlay):
@@ -137,7 +137,7 @@ def has_trial(directory):
 
 
 def has_trial_rules(directory):
-    from echo_emulator.machine import load_symbols
+    from player_emulator.machine import load_symbols
 
     return "usb_session_close_trial" in load_symbols(directory / "platform/device/echo_usb_overlay.elf")
 
@@ -148,7 +148,7 @@ def forked(session):
 
 
 def candidate_session(directory, files=(), reuse=None, historical=False, vbus=None):
-    from echo_emulator.session import Session
+    from player_emulator.session import Session
 
     symbols = directory / "platform/device"
     image = (directory / IDENTITY.update_file).read_bytes()
@@ -205,7 +205,7 @@ def prove_confirm(state, new, newer):
 
 
 def has_promotion_guard(directory):
-    from echo_emulator.machine import load_symbols
+    from player_emulator.machine import load_symbols
 
     return any("trial_boot_module_unpowered" in load_symbols(module)
                for module in image_artifacts.module_elfs(directory))

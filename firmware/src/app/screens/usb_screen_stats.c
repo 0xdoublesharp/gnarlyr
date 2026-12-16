@@ -411,7 +411,8 @@ static StatGrid grid_of(const UsbPainter *painter)
 {
     const Theme *theme = painter->theme;
     StatGrid grid = {.area = usb_screen_content(theme, &painter->layout),
-                     .columns = theme_is_portrait(theme) ? 1 : WIDE_COLUMNS,
+                     .columns =
+                         BOARD_COMPACT_DISPLAY || theme_is_portrait(theme) ? 1 : WIDE_COLUMNS,
                      .line = font_line_height(theme->fonts.small)};
     grid.lines = grid.area.height / grid.line;
     grid.lines = grid.lines < 1 ? 1 : grid.lines;
@@ -429,14 +430,24 @@ static void next_column(StatPlace *place, const StatGrid *grid)
     }
 }
 
-static int section_length(const UsbPainter *painter, StatTable table, int first)
+static int line_span(const UsbPainter *painter, const StatSpec *spec, const StatGrid *grid)
+{
+    bool narrow = BOARD_COMPACT_DISPLAY && theme_is_portrait(painter->theme) && grid->lines >= 2;
+    bool long_value =
+        spec->field == FIELD_COMMANDS || spec->field == FIELD_ERRORS || spec->field == FIELD_LINK;
+    return narrow && long_value ? 2 : 1;
+}
+
+static int section_length(const UsbPainter *painter, StatTable table, int first,
+                          const StatGrid *grid)
 {
     int length = 0;
     for (int index = first; index < table.count; index++) {
         if (index > first && table.rows[index].kind != ROW_VALUE) {
             break;
         }
-        length += shown(painter, &table.rows[index]) ? 1 : 0;
+        const StatSpec *spec = &table.rows[index];
+        length += shown(painter, spec) ? line_span(painter, spec, grid) : 0;
     }
     return length;
 }
@@ -445,15 +456,16 @@ static void place_row(const UsbPainter *painter, StatTable table, int index, Sta
                       const StatGrid *grid)
 {
     bool opens = table.rows[index].kind != ROW_VALUE;
-    if (opens && place->line > 0 &&
-        place->line + section_length(painter, table, index) > grid->lines) {
+    int span = opens ? section_length(painter, table, index, grid)
+                     : line_span(painter, &table.rows[index], grid);
+    if (place->line > 0 && place->line + span > grid->lines) {
         next_column(place, grid);
     }
 }
 
-static void advance(StatPlace *place, const StatGrid *grid)
+static void advance(StatPlace *place, const StatGrid *grid, int span)
 {
-    place->line++;
+    place->line += span;
     if (place->line == grid->lines) {
         next_column(place, grid);
     }
@@ -476,14 +488,19 @@ static void draw_heading(const UsbPainter *painter, Rect row, const StatSpec *sp
     char note[USB_SCREEN_TEXT_CAPACITY];
     heading_note(painter, spec->lun, note);
     Color ink = usb_screen_tint(theme->colors.accent, theme->colors.text);
-    usb_screen_text(painter, (Rect){row.x, row.y, row.width, row.height},
-                    (TextStyle){theme->fonts.small, ink, false}, i18n_text(spec->name));
+    const Font *font = theme->fonts.small;
+    int width = text_width(font, note);
+    width = width < row.width ? width : row.width;
+    Rect name = row;
+    if (width > 0) {
+        name.width -= width + theme->metrics.padding / 2;
+    }
+    usb_screen_text(painter, name, (TextStyle){font, ink, false}, i18n_text(spec->name));
     canvas_fill_rect(painter->canvas, (Rect){row.x, row.y + row.height - 1, row.width, 1},
                      usb_screen_tint(theme->colors.divider, theme->colors.accent));
-    if (note[0] != '\0') {
-        int width = text_width(theme->fonts.small, note);
+    if (width > 0) {
         usb_screen_text(painter, (Rect){row.x + row.width - width, row.y, width, row.height},
-                        (TextStyle){theme->fonts.small, theme->colors.text_secondary, false}, note);
+                        (TextStyle){font, theme->colors.text_secondary, false}, note);
     }
 }
 
@@ -496,13 +513,27 @@ static void draw_row(const UsbPainter *painter, Rect row, const StatSpec *spec)
     char value[USB_SCREEN_TEXT_CAPACITY];
     usb_screen_service(painter->scene);
     FILLS[spec->field](painter, spec->lun, value);
-    usb_screen_row(painter, row, i18n_text(spec->name), value);
+    const char *name = i18n_text(spec->name);
+#if BOARD_COMPACT_DISPLAY
+    const Theme *theme = painter->theme;
+    const Font *font = theme->fonts.small;
+    int line = font_line_height(font);
+    if (row.height > line) {
+        Rect title = {row.x, row.y, row.width, line};
+        usb_screen_text(painter, title, (TextStyle){font, theme->colors.text_secondary, false},
+                        name);
+        row.y += line;
+        row.height -= line;
+        name = "";
+    }
+#endif
+    usb_screen_row(painter, row, name, value);
 }
 
-static Rect cell_at(const StatGrid *grid, StatPlace place, int gap)
+static Rect cell_at(const StatGrid *grid, StatPlace place, int gap, int span)
 {
     return (Rect){grid->area.x + place.column * (grid->width + gap),
-                  grid->area.y + place.line * grid->line, grid->width, grid->line};
+                  grid->area.y + place.line * grid->line, grid->width, span * grid->line};
 }
 
 static int lay_out(const UsbPainter *painter, int page)
@@ -511,15 +542,17 @@ static int lay_out(const UsbPainter *painter, int page)
     StatGrid grid = grid_of(painter);
     StatPlace place = {0, 0, 0};
     for (int index = 0; index < table.count; index++) {
-        if (!shown(painter, &table.rows[index])) {
+        const StatSpec *spec = &table.rows[index];
+        if (!shown(painter, spec)) {
             continue;
         }
         place_row(painter, table, index, &place, &grid);
-        Rect cell = cell_at(&grid, place, painter->theme->metrics.padding);
+        int span = line_span(painter, spec, &grid);
+        Rect cell = cell_at(&grid, place, painter->theme->metrics.padding, span);
         if (place.page == page && painter->canvas != NULL && usb_screen_touches(painter, cell)) {
-            draw_row(painter, cell, &table.rows[index]);
+            draw_row(painter, cell, spec);
         }
-        advance(&place, &grid);
+        advance(&place, &grid, span);
     }
     return place.line == 0 && place.column == 0 ? place.page : place.page + 1;
 }

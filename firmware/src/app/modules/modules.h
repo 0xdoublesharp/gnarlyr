@@ -19,6 +19,10 @@ typedef struct PlayingModuleEntry {
     Screen *(*artist_strip)(AppScreens *screens, BrowseScreen *browse, BrowseQuery albums);
     bool (*only_album)(const BrowseScreen *browse, BrowseQuery albums, BrowseQuery *album);
     Screen *(*song_actions)(BrowsePool *pool, uint16_t track, const char *name, uint32_t now_ms);
+    bool (*genre_item)(const BrowseScreen *browse, int index, BrowseItem *item);
+    void (*update_browse_rows)(BrowseScreen *browse, bool entering);
+    void (*draw_browse_rows)(const BrowseScreen *browse, Canvas *canvas);
+    ScreenAction (*play_browse_item)(BrowseScreen *browse, int index, BrowseItem item);
 } PlayingModuleEntry;
 
 typedef struct ViewsModuleEntry {
@@ -49,10 +53,12 @@ typedef struct SettingsModuleEntry {
     ScreenAction (*menu_hold)(AppScreens *screens, uint8_t action);
     Screen *(*language_row)(AppScreens *screens);
     Screen *(*usb_modes)(AppScreens *screens, bool prompt);
+    Screen *(*shuffle_all)(AppScreens *screens);
     const struct SettingsChooseTables *choose_tables;
     void (*dac_headphones)(HeadphoneStore *store, uint8_t chosen, Player *player,
                            SettingsStore *settings);
     bool (*file_sound)(HalFile file, const char *code);
+    void (*cycle_gain)(SettingsStore *store, Player *player, Toast *toast);
 } SettingsModuleEntry;
 
 extern const SettingsModuleEntry SETTINGS_MODULE_ENTRY;

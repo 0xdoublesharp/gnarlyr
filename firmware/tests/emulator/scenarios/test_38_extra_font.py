@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     IDENTITY,
-    EchoImageHarness,
+    PlayerImageHarness,
     lang_pack,
     main,
     make_image,
@@ -79,7 +79,7 @@ def chinese_translations(catalogue):
             for name, text in catalogue}
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_an_invalid_slot_1_glyph_table_uses_slot_2_glyphs(self):
         expected = self.render_image_face(None)
         for damage in ("table magic", "table count"):
@@ -130,7 +130,7 @@ class EchoImageTest(EchoImageHarness):
         return machine.panel.frame
 
     def player_volume(self, code, translations, font, text_size=None):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         catalogue = lang_pack.read_catalogue()
         pack = lang_pack.build_pack(code, catalogue, translations, lang_pack.read_segments(catalogue))
         volume = Fat32Volume()
@@ -169,9 +169,10 @@ class EchoImageTest(EchoImageHarness):
         memory = machine.read_memory(slots, count * SLOT_BYTES)
         entries = {}
         for slot in range(count):
-            key, present = struct.unpack_from("<IB", memory, slot * SLOT_BYTES)
+            key, code = struct.unpack_from("<I2xH", memory, slot * SLOT_BYTES)
             if key:
-                entries[(key >> 16) - 1, key & 0xFFFF] = bool(present)
+                self.assertEqual(code, key & 0xFFFF)
+                entries[(key >> 16) - 1, code] = True
         misses = slots + count * (SLOT_BYTES + INDEX_BYTES_PER_SLOT)
         for key, in struct.iter_unpack("<I", machine.read_memory(misses, count * 4)):
             if key:
@@ -231,7 +232,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def song_volume(self, font):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         folder = IDENTITY.data_directory
         volume.add_directory(folder)
@@ -284,25 +285,14 @@ class EchoImageTest(EchoImageHarness):
         translations = chinese_translations(lang_pack.read_catalogue())
         return self.player_volume("zh-CN", translations, chinese_font(), TEXT_SIZE_LARGE)
 
-    def held_glyphs(self, machine):
-        base, held = self.word(machine, "slots"), self.word(machine, "held_bytes")
-        memory = machine.read_memory(base, held)
-        glyphs, at = {}, 0
-        while at < held:
-            key, present = struct.unpack_from("<IB", memory, at)
-            width, height = memory[at + 10], memory[at + 11]
-            glyphs[(key >> 16) - 1, key & 0xFFFF] = bool(present)
-            at += (16 + (width * height + 1) // 2 + 3) & ~3
-        return glyphs
-
     def test_a_storage_session_with_a_chinese_menu_reads_no_extra_font_and_draws_held_glyphs(self):
         volume = self.chinese_volume()
         session, machine, _ = self.usb_session(volume, changed=False)
         self.assertEqual(HOLD_FREEZE, self.word(machine, "hold"))
         held = self.word(machine, "held_bytes")
         glyphs = self.held_glyphs(machine)
-        chinese = [codepoint for (face, codepoint), present in glyphs.items()
-                   if present and face >= IMAGE_FACES and codepoint >= 0x4E00]
+        chinese = [codepoint for face, codepoint in glyphs
+                   if face >= IMAGE_FACES and codepoint >= 0x4E00]
         sectors = self.font_sectors(session, volume)
         reads = len(session.card.read_log)
         frozen = []
@@ -318,12 +308,9 @@ class EchoImageTest(EchoImageHarness):
               % (held, len(chinese), len(during)))
         self.assertGreater(len(chinese), 10)
         self.assertEqual([], during)
-        added = {key: present for key, present in frozen[0][2].items() if key not in glyphs}
-        print("[extra font] looked up while frozen: %s" % sorted(
-            ("%d U+%04X %s" % (face, codepoint, chr(codepoint)), present)
-            for (face, codepoint), present in added.items()))
+        added = frozen[0][2] - glyphs
         self.assertEqual(HOLD_FREEZE, frozen[0][0])
-        self.assertEqual({}, added)
+        self.assertEqual(set(), added)
         machine.run(until_ms=machine.milliseconds() + 1500)
         self.assertEqual(HOLD_NONE, self.word(machine, "hold"))
         self.assertTrue(self.attached(machine))
@@ -348,9 +335,9 @@ class EchoImageTest(EchoImageHarness):
         memory = machine.read_memory(slots, count * SLOT_BYTES)
         levels = {}
         for slot in range(count):
-            key, present = struct.unpack_from("<IB", memory, slot * SLOT_BYTES)
-            codepoint = key & 0xFFFF
-            if present and (key >> 16) - 1 >= IMAGE_FACES and HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS:
+            key, codepoint = struct.unpack_from("<I2xH", memory, slot * SLOT_BYTES)
+            if key and (key >> 16) - 1 >= IMAGE_FACES and HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS:
+                self.assertEqual(codepoint, key & 0xFFFF)
                 levels[codepoint] = memory[slot * SLOT_BYTES + 16] >> 4
         print("\n[extra font] Hangul glyphs drawn after the session: %d" % len(levels))
         self.assertTrue(levels)
@@ -359,4 +346,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

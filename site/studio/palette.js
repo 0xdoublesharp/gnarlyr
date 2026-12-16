@@ -1,5 +1,5 @@
 import { rgb565, rgb888 } from './art-codec.js';
-import { contrastRatio, interpolate, luminance } from './echo-renderer.js';
+import { contrastRatio, interpolate, luminance } from './player-renderer.js';
 import { BUILTINS } from './builtins.js';
 
 export const fromHex = (hex) => rgb565(...hex.slice(1).match(/../g).map((value) => Number.parseInt(value, 16)));

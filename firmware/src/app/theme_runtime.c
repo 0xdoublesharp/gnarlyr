@@ -82,7 +82,7 @@ static bool read_pack(void *context, uint32_t offset, void *bytes, uint32_t leng
     return hal_file_read(*(HalFile *)context, offset, bytes, length);
 }
 
-bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
+bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck check)
 {
     char path[128];
     StringBuilder builder = string_builder_make(path, sizeof path);
@@ -94,7 +94,7 @@ bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
         return false;
     }
     ThemePack *pack = theme_catalog_work();
-    if (!theme_pack_open(pack, (ByteSource){read_pack, &file}, file.size, THEME_PACK_COMPLETE)) {
+    if (!theme_pack_open(pack, (ByteSource){read_pack, &file}, file.size, check)) {
         hal_file_close(&file);
         return false;
     }
@@ -113,6 +113,11 @@ bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
     runtime->art.desc.index = -1;
     runtime->active = true;
     return true;
+}
+
+bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
+{
+    return theme_runtime_open(runtime, name, THEME_PACK_COMPLETE);
 }
 
 void theme_runtime_restore(ThemeRuntime *runtime)

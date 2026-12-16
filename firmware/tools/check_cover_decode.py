@@ -78,7 +78,7 @@ def axis_weights(span, cells):
 
 def area_average(image, cells):
     span = image.size[0]
-    pixels = list(image.getdata())
+    pixels = list(struct.iter_unpack("3B", image.tobytes()))
     weights = axis_weights(span, cells)
     rows = []
     for y in range(span):
@@ -237,7 +237,7 @@ def gray_case(name, width, height, depth, interlace=False, alpha=False):
 
 def rgb_case(name, width, height, depth=8, interlace=False, alpha=False):
     image = synthetic(width, height, width * 3 + depth)
-    pixels = list(image.getdata())
+    pixels = list(struct.iter_unpack("3B", image.tobytes()))
     samples = [[pixels[y * width + x] + ((x * y) % 256,) if alpha else pixels[y * width + x]
                 for x in range(width)] for y in range(height)]
     channels = 4 if alpha else 3

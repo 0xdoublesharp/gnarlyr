@@ -39,6 +39,7 @@ typedef struct ListeningStore {
     bool following;
     bool waiting;
     bool failed;
+    bool deferred;
 } ListeningStore;
 
 StoreFile listening_store_file(PathFile *file, const char *path, uint32_t bytes);
@@ -51,4 +52,3 @@ void listening_store_flush(ListeningStore *store, ListeningObservation observati
                            uint32_t now_ms);
 StoreResult listening_store_clear(ListeningStore *store);
 ListeningTotals listening_store_totals(const ListeningStore *store);
-bool listening_store_text(void *context, const ListeningTrack *track, ListeningText *text);

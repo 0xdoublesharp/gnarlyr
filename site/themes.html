@@ -4,31 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0d0c19">
-  <meta name="description" content="See Pocket Scope, Desktop 98, and Vice 86, then build, preview, and install a theme with your own colors, artwork, and icons.">
-  <meta property="og:title" content="Snowsky ECHO themes for Gnarlyr">
-  <meta property="og:description" content="See Pocket Scope, Desktop 98, and Vice 86, then build, preview, and install a theme with your own colors, artwork, and icons.">
+  <meta name="description" content="Find themes for Gnarlyr firmware, preview the artwork, and install a theme or make your own in Theme Studio.">
+  <meta property="og:title" content="Themes for Gnarlyr">
+  <meta property="og:description" content="Find themes for Gnarlyr firmware, preview the artwork, and install a theme or make your own in Theme Studio.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://gnarlyr.com/themes.html">
   <link rel="canonical" href="https://gnarlyr.com/themes.html">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
+  <script src="players-config.js" defer></script>
   <script src="site.js" defer></script>
   <script type="module" src="studio/gallery.js"></script>
-  <title>Snowsky ECHO themes for Gnarlyr</title>
-  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/changelog.html"></script>
+  <title>Themes for Gnarlyr</title>
+  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
 <meta property="og:site_name" content="Gnarlyr">
 <meta property="og:locale" content="en_US">
-<meta property="og:image" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
-<meta property="og:image:secure_url" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
+<meta property="og:image" content="https://gnarlyr.com/assets/social/themes-a2d0957204b4.png">
+<meta property="og:image:secure_url" content="https://gnarlyr.com/assets/social/themes-a2d0957204b4.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Make a theme for your ECHO. Now Playing with the Pocket Scope theme.">
+<meta property="og:image:alt" content="Make a theme for your player. Now Playing with the Pocket Scope theme.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Snowsky ECHO themes for Gnarlyr">
-<meta name="twitter:description" content="See Pocket Scope, Desktop 98, and Vice 86, then build, preview, and install a theme with your own colors, artwork, and icons.">
-<meta name="twitter:image" content="https://gnarlyr.com/assets/social/themes-9e249e77b3b9.png">
-<meta name="twitter:image:alt" content="Make a theme for your ECHO. Now Playing with the Pocket Scope theme.">
+<meta name="twitter:title" content="Themes for Gnarlyr">
+<meta name="twitter:description" content="Find themes for Gnarlyr firmware, preview the artwork, and install a theme or make your own in Theme Studio.">
+<meta name="twitter:image" content="https://gnarlyr.com/assets/social/themes-a2d0957204b4.png">
+<meta name="twitter:image:alt" content="Make a theme for your player. Now Playing with the Pocket Scope theme.">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -37,24 +38,128 @@
     <img class="brand-mark" src="assets/brand/sunset-disc.svg" width="32" height="32" alt="" aria-hidden="true">
     <span class="wordmark">GNARLYR<span class="brand-dot">.</span></span>
   </a>
-  <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="companion.html">Companion App</a><a href="themes.html" aria-current="page">Themes</a>
+  <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html" aria-current="page">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
     <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
   </details>
-  <a href="install.html" class="nav-cta">Install</a></nav>
+  <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 <main id="main">
-  <div class="page-intro wrap">
-    <p class="eyebrow">Theme packs · format version 2</p>
-    <h1 class="page-title">Snowsky ECHO themes for Gnarlyr</h1>
-    <p>On a full-size Snowsky ECHO running Gnarlyr, a <code>.gtheme</code> pack changes colors, backgrounds, and icons. Browse downloadable themes or make your own in Theme Studio.</p>
+  <div class="page-intro wrap themes-intro">
+    <h1 class="page-title">Themes for Gnarlyr</h1>
+    <p>Find a new look for your player or build your own <code>.gtheme</code> pack.</p>
     <div class="actions">
       <a class="button" href="#gallery">Browse the theme gallery ↓</a>
       <a class="text-link" href="studio.html">Open Theme Studio →</a>
       <a class="text-link" href="#make-a-theme">Build a pack by hand ↓</a>
     </div>
   </div>
+  <section class="doc-section wrap" id="gallery" aria-labelledby="gallery-title">
+    <h2 id="gallery-title">Theme gallery</h2>
+    <p>Filter by player to find full-screen artwork. Open a theme to preview it and check player support.</p>
+    <div class="theme-gallery-search" id="theme-gallery-search" hidden>
+      <div class="theme-gallery-fields">
+        <div class="language-field">
+          <label for="theme-search">Search themes</label>
+          <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
+        </div>
+        <div class="language-field">
+          <label for="theme-player">Player</label>
+          <select id="theme-player" aria-controls="catalog-themes"><option value="">All players</option></select>
+        </div>
+        <div class="language-field" id="theme-category-field" hidden>
+          <label for="theme-category">Category</label>
+          <select id="theme-category" aria-controls="catalog-themes"><option value="">All categories</option></select>
+        </div>
+        <div class="language-field" id="theme-tag-field" hidden>
+          <label for="theme-tag">Tag</label>
+          <select id="theme-tag" aria-controls="catalog-themes"><option value="">All tags</option></select>
+        </div>
+        <div class="language-field">
+          <label for="theme-sort">Sort by</label>
+          <select id="theme-sort" aria-controls="catalog-themes">
+            <option value="catalog">Catalog order</option>
+            <option value="name-asc">Name · A to Z</option>
+            <option value="name-desc">Name · Z to A</option>
+            <option value="added-desc">Date added · Newest first</option>
+            <option value="added-asc">Date added · Oldest first</option>
+            <option value="creator-asc">Creator · A to Z</option>
+            <option value="creator-desc">Creator · Z to A</option>
+            <option value="colors-desc">Palette size · Most colors</option>
+            <option value="colors-asc">Palette size · Fewest colors</option>
+          </select>
+        </div>
+      </div>
+      <label class="theme-artwork-filter" id="theme-artwork-field" hidden>
+        <input type="checkbox" id="theme-full-artwork" aria-controls="catalog-themes">
+        Full theme for this player
+      </label>
+      <details class="theme-color-filter" id="theme-color-filter">
+        <summary>Color range<span id="theme-color-selection"></span></summary>
+        <p id="theme-color-help">Tap a color or drag across a range to find themes with similar swatches.</p>
+        <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Color ranges" aria-describedby="theme-color-help"></div>
+        <div class="theme-color-options">
+          <label><input type="checkbox" id="theme-color-all" aria-controls="catalog-themes"> Match all selected colors</label>
+          <button type="button" id="theme-color-clear" hidden>Clear colors</button>
+        </div>
+      </details>
+      <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
+    </div>
+    <p id="theme-gallery-status" role="status"></p>
+    <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
+    <div class="theme-gallery-grid" id="catalog-themes"></div>
+    <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
+    <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
+      <div class="theme-preview-header">
+        <h2 id="theme-preview-title"></h2>
+        <form method="dialog">
+          <button class="button language-secondary" type="submit" autofocus>Close</button>
+        </form>
+      </div>
+      <p class="theme-preview-meta" id="theme-preview-meta"></p>
+      <p id="theme-preview-description" hidden></p>
+      <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
+      <div id="theme-preview-compatibility"></div>
+      <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
+      <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
+      <div class="theme-preview-controls" id="theme-preview-controls">
+        <div>
+          <label for="theme-preview-screen">Screen</label>
+          <select id="theme-preview-screen">
+            <option value="home">Home</option>
+            <option value="list">Music</option>
+            <option value="now_playing" selected>Now Playing</option>
+            <option value="settings">Settings</option>
+            <option value="splash">Startup</option>
+          </select>
+        </div>
+        <div>
+          <label for="theme-preview-orientation">Orientation</label>
+          <select id="theme-preview-orientation">
+            <option value="landscape">Landscape</option>
+            <option value="portrait">Portrait</option>
+          </select>
+        </div>
+        <div id="theme-preview-playback" hidden>
+          <label for="theme-preview-mode">Playback view</label>
+          <select id="theme-preview-mode">
+            <option value="cover">Cover</option>
+            <option value="cassette">Cassette</option>
+            <option value="vu">VU meters</option>
+            <option value="spectrum">Spectrum</option>
+          </select>
+        </div>
+      </div>
+      <figure class="theme-preview-stage" id="theme-preview-stage" hidden>
+        <div class="screen-image"><canvas width="480" height="222" role="img"></canvas></div>
+        <figcaption>Theme Studio preview</figcaption>
+      </figure>
+      <p id="theme-preview-status" role="status"></p>
+      <button class="button language-secondary" id="theme-preview-retry" data-theme-action="preview-retry" type="button" hidden>Retry preview</button>
+    </dialog>
+  </section>
+
   <div class="doc-layout wrap">
     <nav class="contents" aria-label="On this page">
       <p class="eyebrow">On this page</p>
@@ -64,115 +169,23 @@
         <li><a href="#pocket-scope">Pocket Scope</a></li>
         <li><a href="#desktop-98">Desktop 98</a></li>
         <li><a href="#vice-86">Vice 86</a></li>
-        <li><a href="#make-a-theme">1. Start a theme folder</a></li>
-        <li><a href="#palette">2. Choose 20 palette colors</a></li>
-        <li><a href="#artwork">3. Create artwork &amp; icons</a></li>
-        <li><a href="#build-preview">4. Build &amp; preview</a></li>
-        <li><a href="#install-theme">5. Install &amp; share</a></li>
+        <li><a href="#make-a-theme">Make a theme pack</a></li>
+        <li><a href="#palette">Palette</a></li>
+        <li><a href="#artwork">Artwork and icons</a></li>
+        <li><a href="#build-preview">Build and preview</a></li>
+        <li><a href="#install-theme">Install and share</a></li>
       </ol>
     </nav>
     <div>
-      <section class="doc-section" id="gallery" aria-labelledby="gallery-title">
-        <h2 id="gallery-title">Theme gallery</h2>
-        <div class="theme-gallery-search" id="theme-gallery-search" hidden>
-          <div class="theme-gallery-fields">
-            <div class="language-field">
-              <label for="theme-search">Search themes</label>
-              <input type="search" id="theme-search" placeholder="Name, creator, or keyword" aria-controls="catalog-themes">
-            </div>
-            <div class="language-field" id="theme-category-field" hidden>
-              <label for="theme-category">Category</label>
-              <select id="theme-category" aria-controls="catalog-themes"><option value="">All categories</option></select>
-            </div>
-            <div class="language-field" id="theme-tag-field" hidden>
-              <label for="theme-tag">Tag</label>
-              <select id="theme-tag" aria-controls="catalog-themes"><option value="">All tags</option></select>
-            </div>
-            <div class="language-field">
-              <label for="theme-sort">Sort by</label>
-              <select id="theme-sort" aria-controls="catalog-themes">
-                <option value="catalog">Catalog order</option>
-                <option value="name-asc">Name · A to Z</option>
-                <option value="name-desc">Name · Z to A</option>
-                <option value="added-desc">Date added · Newest first</option>
-                <option value="added-asc">Date added · Oldest first</option>
-                <option value="creator-asc">Creator · A to Z</option>
-                <option value="creator-desc">Creator · Z to A</option>
-                <option value="colors-desc">Palette size · Most colors</option>
-                <option value="colors-asc">Palette size · Fewest colors</option>
-              </select>
-            </div>
-          </div>
-          <details class="theme-color-filter" id="theme-color-filter">
-            <summary>Palette colors<span id="theme-color-selection"></span></summary>
-            <p id="theme-color-help">Loading palette colors…</p>
-            <div class="theme-color-grid" id="theme-colors" role="group" aria-label="Palette colors" aria-describedby="theme-color-help"></div>
-          </details>
-          <button class="text-link theme-clear-filters" id="theme-clear-filters" type="button" hidden>Clear filters</button>
-        </div>
-        <p id="theme-gallery-status" role="status"></p>
-        <button class="button language-secondary" id="theme-gallery-retry" type="button" hidden>Retry gallery</button>
-        <div class="theme-gallery-grid" id="catalog-themes"></div>
-        <noscript><p>Enable JavaScript to browse the gallery, or <a href="#examples">see the example themes</a>.</p></noscript>
-        <dialog class="theme-preview" id="theme-preview" aria-labelledby="theme-preview-title">
-          <div class="theme-preview-header">
-            <h2 id="theme-preview-title"></h2>
-            <form method="dialog">
-              <button class="button language-secondary" type="submit" autofocus>Close</button>
-            </form>
-          </div>
-          <p class="theme-preview-meta" id="theme-preview-meta"></p>
-          <p id="theme-preview-description" hidden></p>
-          <ul class="theme-tags" id="theme-preview-tags" aria-label="Tags" hidden></ul>
-          <div class="download-actions theme-preview-actions" id="theme-preview-actions"></div>
-          <img class="theme-preview-cover" id="theme-preview-cover" width="480" height="222" alt="" hidden>
-          <div class="theme-preview-controls" id="theme-preview-controls">
-            <div>
-              <label for="theme-preview-screen">Screen</label>
-              <select id="theme-preview-screen">
-                <option value="home">Home</option>
-                <option value="list">Music</option>
-                <option value="now_playing" selected>Now Playing</option>
-                <option value="settings">Settings</option>
-                <option value="splash">Startup</option>
-              </select>
-            </div>
-            <div>
-              <label for="theme-preview-orientation">Orientation</label>
-              <select id="theme-preview-orientation">
-                <option value="landscape">Landscape</option>
-                <option value="portrait">Portrait</option>
-              </select>
-            </div>
-            <div id="theme-preview-playback" hidden>
-              <label for="theme-preview-mode">Playback view</label>
-              <select id="theme-preview-mode">
-                <option value="cover">Cover</option>
-                <option value="cassette">Cassette</option>
-                <option value="vu">VU meters</option>
-                <option value="spectrum">Spectrum</option>
-              </select>
-            </div>
-          </div>
-          <figure class="theme-preview-stage" id="theme-preview-stage" hidden>
-            <div class="screen-image"><canvas width="480" height="222" role="img"></canvas></div>
-            <figcaption>Theme Studio preview</figcaption>
-          </figure>
-          <p id="theme-preview-status" role="status"></p>
-          <button class="button language-secondary" id="theme-preview-retry" data-theme-action="preview-retry" type="button" hidden>Retry preview</button>
-        </dialog>
-      </section>
-
       <section class="doc-section" id="examples" aria-labelledby="examples-title">
         <h2 id="examples-title">Example themes</h2>
-        <p class="intro">A theme pack can change every menu color, supply custom landscape and portrait backgrounds, tile list screens, and replace Home and status icons without changing your firmware.</p>
-        <p>All three themes are original CC0-1.0 designs. Pocket Scope and Desktop 98 come bundled with <a href="companion.html#themes">Gnarlyr Companion</a>. <a href="#vice-86">Get the Vice 86 pack</a> below or build it from source. Source files for all three themes are in the <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">Gnarlyr repository ↗</a>. The screenshots show sample music in the Gnarlyr simulator.</p>
+        <p>Three original CC0-1.0 themes. Pocket Scope and Desktop 98 come with <a href="companion.html#themes">Gnarlyr Companion</a>. <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">Get all three source folders ↗</a></p>
 
         <article class="theme-showcase-block" id="pocket-scope" data-theme-id="pocket-scope" aria-labelledby="pocket-scope-title">
           <div class="theme-showcase-head">
             <div>
               <h3 id="pocket-scope-title">Pocket Scope</h3>
-              <p>Dark phosphor instrument panel with green and warm-gold accents, subtle spectrum-bar Home and Now Playing backgrounds, a dotted list tile, and a custom Music icon.</p>
+              <p>Phosphor green and warm gold on a dark instrument panel.</p>
             </div>
             <div class="theme-swatch-row" aria-label="Pocket Scope key palette colors">
               <span class="theme-swatch-chip" style="background:#101814" title="#101814 background"></span>
@@ -186,22 +199,18 @@
             <figure>
               <h4>Home (landscape)</h4>
               <a class="screen-image" href="assets/screens/theme-pocket-scope.png" aria-label="Open Pocket Scope Home screenshot at full size"><img src="assets/screens/theme-pocket-scope.png" width="480" height="222" loading="eager" decoding="async" alt="Gnarlyr Home screen using the Pocket Scope custom theme"></a>
-              <figcaption>Custom Home background, Music icon, and green selection highlight.</figcaption>
             </figure>
             <figure>
               <h4>Now Playing</h4>
               <a class="screen-image" href="assets/screens/theme-pocket-scope-now-playing.png" aria-label="Open Pocket Scope Now Playing screenshot at full size"><img src="assets/screens/theme-pocket-scope-now-playing.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Now Playing screen using the Pocket Scope custom theme"></a>
-              <figcaption>Indexed Now Playing background with phosphor progress bar and artist text.</figcaption>
             </figure>
             <figure>
               <h4>Music list</h4>
               <a class="screen-image" href="assets/screens/theme-pocket-scope-list.png" aria-label="Open Pocket Scope Music list screenshot at full size"><img src="assets/screens/theme-pocket-scope-list.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Music list using the Pocket Scope custom theme"></a>
-              <figcaption>Repeating tiled list background and matching scrollbar thumb.</figcaption>
             </figure>
             <figure>
               <h4>Portrait Home</h4>
               <a class="screen-image screen-image--portrait" href="assets/screens/theme-pocket-scope-portrait.png" aria-label="Open Pocket Scope Portrait Home screenshot at full size"><img src="assets/screens/theme-pocket-scope-portrait.png" width="222" height="480" loading="lazy" decoding="async" alt="Gnarlyr portrait Home screen using the Pocket Scope custom theme"></a>
-              <figcaption>Dedicated 222×480 portrait Home artwork.</figcaption>
             </figure>
           </div>
         </article>
@@ -210,7 +219,7 @@
           <div class="theme-showcase-head">
             <div>
               <h3 id="desktop-98-title">Desktop 98</h3>
-              <p>Warm grey surfaces, navy title bars, and beveled pixel window chrome evoking late-1990s desktops—built on Gnarlyr’s light <code>classic</code> base.</p>
+              <p>Beveled windows and navy title bars from a late-’90s desktop.</p>
             </div>
             <div class="theme-swatch-row" aria-label="Desktop 98 key palette colors">
               <span class="theme-swatch-chip" style="background:#d6d4ce" title="#d6d4ce background"></span>
@@ -224,22 +233,18 @@
             <figure>
               <h4>Home (landscape)</h4>
               <a class="screen-image" href="assets/screens/theme-desktop-98.png" aria-label="Open Desktop 98 Home screenshot at full size"><img src="assets/screens/theme-desktop-98.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Home screen using the Desktop 98 custom theme"></a>
-              <figcaption>Light warm-grey panels, beveled edges, and navy selection bar.</figcaption>
             </figure>
             <figure>
               <h4>Now Playing</h4>
               <a class="screen-image" href="assets/screens/theme-desktop-98-now-playing.png" aria-label="Open Desktop 98 Now Playing screenshot at full size"><img src="assets/screens/theme-desktop-98-now-playing.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Now Playing screen using the Desktop 98 custom theme"></a>
-              <figcaption>Beveled desktop frame and window buttons around album artwork.</figcaption>
             </figure>
             <figure>
               <h4>Music list</h4>
               <a class="screen-image" href="assets/screens/theme-desktop-98-list.png" aria-label="Open Desktop 98 Music list screenshot at full size"><img src="assets/screens/theme-desktop-98-list.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Music list using the Desktop 98 custom theme"></a>
-              <figcaption>Clean light-mode browsing across all library lists and menus.</figcaption>
             </figure>
             <figure>
               <h4>Portrait Home</h4>
               <a class="screen-image screen-image--portrait" href="assets/screens/theme-desktop-98-portrait.png" aria-label="Open Desktop 98 Portrait Home screenshot at full size"><img src="assets/screens/theme-desktop-98-portrait.png" width="222" height="480" loading="lazy" decoding="async" alt="Gnarlyr portrait Home screen using the Desktop 98 custom theme"></a>
-              <figcaption>Portrait layout with matching beveled chrome.</figcaption>
             </figure>
           </div>
         </article>
@@ -248,8 +253,7 @@
           <div class="theme-showcase-head">
             <div>
               <h3 id="vice-86-title">Vice 86</h3>
-              <p>Palm silhouettes and a striped sunset over a neon grid. Hot pink and turquoise light up the controls, and a pixel cassette marks Music.</p>
-              <p>Vice 86 includes cassette labels for landscape and portrait, plus a custom sunset stage for VU meters and Spectrum. Open it in Theme Studio to preview or download the pack. Player checks for the cassette labels and stage are pending.</p>
+              <p>Palm silhouettes, a striped sunset, and a neon grid.</p>
               <div class="download-actions">
                 <a class="button" href="studio.html?theme=vice-86">Open Vice 86 in Theme Studio →</a>
                 <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.1/vice-86.gtheme">Download Vice 86 (.gtheme) ↓</a>
@@ -282,23 +286,6 @@
             </figure>
           </div>
         </article>
-
-        <div class="screen-grid">
-          <article class="screen-card">
-            <div class="screen-heading">
-              <h3>Live preview on the player</h3>
-              <p class="screen-path">Settings → Display &amp; text → Theme</p>
-            </div>
-            <figure>
-              <a class="screen-image" href="assets/screens/theme-picker-packs.png" aria-label="Open Theme picker with custom packs screenshot at full size"><img src="assets/screens/theme-picker-packs.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Theme picker highlighting the Vice 86 custom pack"></a>
-              <figcaption>Installed packs appear below the five built-in themes with their author credit.</figcaption>
-            </figure>
-            <div class="screen-copy">
-              <p>Highlighting any custom pack in <strong>Settings → Display &amp; text → Theme</strong> previews its palette and artwork immediately. Press <strong>Play</strong> to save it, or <strong>Back</strong> to return to your previous look.</p>
-              <p>If an installed pack is ever removed or damaged, Gnarlyr falls back cleanly to a built-in theme.</p>
-            </div>
-          </article>
-        </div>
       </section>
 
       <section class="doc-section" id="creators" aria-labelledby="creators-title" hidden>
@@ -307,17 +294,8 @@
       </section>
 
       <section class="doc-section" id="make-a-theme" aria-labelledby="make-a-theme-title">
-        <p class="eyebrow">Step 1 of 5</p>
-        <h2 id="make-a-theme-title">Make a theme folder</h2>
-        <p class="intro">Every theme pack is compiled from one ordinary folder on your computer containing a manifest (<code>theme.json</code> or <code>theme.toml</code>) and optional PNG images.</p>
-        <p>The fastest way to begin is to copy one of the <a href="https://github.com/0xdoublesharp/gnarlyr/tree/main/examples/themes">example theme folders ↗</a>, generate a fresh UUID for <code>id</code>, and customize the colors and PNGs.</p>
-        <pre><code>my-theme/
-├── theme.json                 # or theme.toml
-├── home-landscape.png         # 480×222 opaque PNG (optional)
-├── home-portrait.png          # 222×480 opaque PNG (optional)
-├── now-playing-landscape.png  # 480×222 opaque PNG, indexed codec (optional)
-├── list-tile.png              # 1–64 px repeating tile, opaque PNG (optional)
-└── music-icon.png             # 20×20 PNG with optional transparency (optional)</code></pre>
+        <h2 id="make-a-theme-title">Make a theme pack</h2>
+        <p class="intro">Put a <code>theme.json</code> or <code>theme.toml</code> manifest and any PNGs in one folder. Start with the manifest below or copy one of the <a href="#examples">example themes</a>.</p>
         <div class="command" role="group" aria-labelledby="starter-manifest-title">
           <div class="command-header">
             <h3 id="starter-manifest-title">Starter theme.json</h3>
@@ -367,127 +345,69 @@
 }</code></pre>
           <p class="copy-status" id="starter-manifest-status" role="status" aria-live="polite"></p>
         </div>
-        <p>You can omit <code>assets</code> (or leave it empty) for a pure palette-only theme. Generate a unique UUID v4 with <code>uuidgen</code> on macOS/Linux or <code>python3 -c "import uuid; print(uuid.uuid4())"</code>, and keep that same <code>id</code> whenever you publish newer versions of the same theme.</p>
+        <p>Generate a UUID with <code>uuidgen</code> and use it as <code>id</code>. Keep it when you publish an update and increase <code>version</code>. Leave <code>assets</code> empty for a palette-only pack.</p>
         <table class="data-table">
-          <caption>Required and optional manifest fields</caption>
-          <thead>
-            <tr><th scope="col">Field</th><th scope="col">Details</th></tr>
-          </thead>
+          <caption>Manifest fields</caption>
+          <thead><tr><th scope="col">Fields</th><th scope="col">Values</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><code>id</code></th><td>Non-zero UUID identifying your theme across updates.</td></tr>
-            <tr><th scope="row"><code>name</code>, <code>author</code></th><td>UTF-8 strings, up to 31 bytes each. Shown in Settings → Display &amp; text → Theme.</td></tr>
-            <tr><th scope="row"><code>version</code></th><td>Numeric <code>major.minor.patch</code> (each 0–65535, no leading zeros).</td></tr>
-            <tr><th scope="row"><code>licence</code></th><td>License identifier such as <code>CC0-1.0</code>, <code>MIT</code>, or <code>CC-BY-4.0</code> (up to 63 UTF-8 bytes).</td></tr>
-            <tr><th scope="row"><code>homepage</code>, <code>gallery</code></th><td>Optional <code>https://</code> URLs (up to 127 bytes each), or empty string <code>""</code>.</td></tr>
-            <tr><th scope="row"><code>base</code></th><td>Built-in fallback theme: <code>graphite</code>, <code>neon</code>, <code>sunset</code>, <code>glass</code>, or <code>classic</code>.</td></tr>
-            <tr><th scope="row"><code>horizon</code>, <code>header_rule</code></th><td>Booleans controlling the wireframe horizon backdrop and the 1 px line beneath the top status bar.</td></tr>
-            <tr><th scope="row"><code>codec</code>, <code>dither</code></th><td>Default image codec (<code>indexed</code> or <code>lossless</code>) and palette dithering (<code>none</code> or <code>floyd</code>). Individual assets can override both.</td></tr>
+            <tr><th scope="row"><code>name</code>, <code>author</code></th><td>Up to 31 UTF-8 bytes each.</td></tr>
+            <tr><th scope="row"><code>version</code></th><td><code>major.minor.patch</code>. Each number ranges from 0 to 65535, with no leading zeros.</td></tr>
+            <tr><th scope="row"><code>licence</code></th><td>Up to 63 UTF-8 bytes. For example, <code>CC0-1.0</code> or <code>MIT</code>.</td></tr>
+            <tr><th scope="row"><code>homepage</code>, <code>gallery</code></th><td>Optional HTTPS URLs up to 127 bytes each.</td></tr>
+            <tr><th scope="row"><code>base</code></th><td><code>graphite</code>, <code>neon</code>, <code>sunset</code>, <code>glass</code>, or <code>classic</code>.</td></tr>
           </tbody>
         </table>
+        <p><a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/blob/main/docs/theme-format.md#manifest">Full manifest and pack format ↗</a></p>
       </section>
 
       <section class="doc-section" id="palette" aria-labelledby="palette-title">
-        <p class="eyebrow">Step 2 of 5</p>
-        <h2 id="palette-title">Choose the 20 palette colors</h2>
-        <p class="intro">Every pack supplies all 20 color roles as <code>#RRGGBB</code> hex strings. The builder converts them to the ECHO’s 16-bit RGB565 display format.</p>
-        <table class="data-table">
-          <caption>Palette roles in theme.json / theme.toml</caption>
-          <thead>
-            <tr><th scope="col">Role</th><th scope="col">Where it appears</th></tr>
-          </thead>
-          <tbody>
-            <tr><th scope="row"><code>background</code></th><td>Main screen surface behind lists, Home, and Now Playing.</td></tr>
-            <tr><th scope="row"><code>text</code>, <code>text_secondary</code>, <code>text_tertiary</code></th><td>Primary labels, artist/album lines, and muted timestamps or hints.</td></tr>
-            <tr><th scope="row"><code>header_background</code>, <code>header_top</code>, <code>header_text</code></th><td>Top status bar fill, top edge highlight, and screen title/icons.</td></tr>
-            <tr><th scope="row"><code>selection_background</code>, <code>selection_top</code>, <code>selection_shine</code>, <code>selection_text</code></th><td>Highlighted menu row fill, top bevel/edge, shine accent, and active row label.</td></tr>
-            <tr><th scope="row"><code>divider</code>, <code>scrollbar_thumb</code>, <code>chevron</code></th><td>Hairline separators, right-hand scroll indicator, and list arrows.</td></tr>
-            <tr><th scope="row"><code>accent</code>, <code>accent_alt</code></th><td>Progress bars, active controls, VU/spectrum highlights, and secondary flourishes.</td></tr>
-            <tr><th scope="row"><code>success</code>, <code>danger</code></th><td>Confirmations/charging indicators and low-battery or destructive warnings.</td></tr>
-            <tr><th scope="row"><code>backdrop_top</code>, <code>backdrop_bottom</code></th><td>Vertical gradient stops used behind screens that draw a gradient backdrop.</td></tr>
-          </tbody>
-        </table>
-        <p class="callout"><strong>Automatic readability check:</strong> The builder checks contrast for primary text, secondary text, selected rows, and header text against their backgrounds. Pairs below 4.5:1 trigger a low-contrast warning in Companion and on the player, though the pack still builds and runs.</p>
+        <h2 id="palette-title">Palette</h2>
+        <p>Fill all 20 roles in the manifest with <code>#RRGGBB</code> values. <a href="studio.html">Edit colors and check contrast in Theme Studio →</a></p>
       </section>
 
       <section class="doc-section" id="artwork" aria-labelledby="artwork-title">
-        <p class="eyebrow">Step 3 of 5</p>
-        <h2 id="artwork-title">Create artwork and icons</h2>
-        <p class="intro">Add PNGs for any screen or icon you want to customize. Any slot you leave out uses Gnarlyr’s built-in drawing with your theme’s palette.</p>
+        <h2 id="artwork-title">Artwork and icons</h2>
+        <p class="intro">Use PNGs for custom artwork. Empty slots use the built-in artwork with your palette. <a href="studio.html">Edit artwork and icons in Theme Studio →</a></p>
         <table class="data-table">
-          <caption>Image slots, dimensions, and codec rules</caption>
+          <caption>Full-screen sizes</caption>
           <thead>
-            <tr><th scope="col">Slot</th><th scope="col">Dimensions</th><th scope="col">Alpha &amp; codec</th></tr>
+            <tr><th scope="col">Player</th><th scope="col">Landscape</th><th scope="col">Portrait</th></tr>
           </thead>
           <tbody>
-            <tr>
-              <th scope="row"><code>home</code></th>
-              <td><code>480×222</code> (<code>landscape</code>)<br><code>222×480</code> (<code>portrait</code>)</td>
-              <td>Opaque only. <code>indexed</code> or <code>lossless</code>.</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>now_playing</code></th>
-              <td><code>480×222</code> (<code>landscape</code>)<br><code>222×480</code> (<code>portrait</code>)</td>
-              <td>Opaque only. <strong><code>indexed</code> required</strong>—lossless is refused because Now Playing redraws during playback.</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>list</code></th>
-              <td>Full screen (<code>480×222</code> / <code>222×480</code>) or repeating tile (<code>1–64 × 1–64</code>)</td>
-              <td>Opaque only. <code>indexed</code> or <code>lossless</code>. Tiles work across any orientation (<code>"orientation": "any"</code>).</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>splash</code></th>
-              <td><code>480×222</code> (<code>landscape</code>)<br><code>222×480</code> (<code>portrait</code>)</td>
-              <td>Opaque only. <code>indexed</code> or <code>lossless</code>.</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>icon_&lt;name&gt;</code></th>
-              <td><code>20×20</code> (large menu icons)<br><code>14×14</code> (small status icons)<br><code>9×14</code> (narrow status icons)</td>
-              <td>Transparency supported (quantized to 4-bit alpha). <code>indexed</code> or <code>lossless</code>. Optional <code>text_size</code> (<code>small</code>, <code>medium</code>, <code>large</code>, <code>any</code>).</td>
-            </tr>
-            <tr>
-              <th scope="row"><code>cassette_label</code></th>
-              <td><code>160×48</code></td>
-              <td>Opaque artwork drawn on the Now Playing cassette shell. Use <code>any</code> for a shared label or supply artwork for each orientation.</td>
-            </tr>
+            <tr><th scope="row">ECHO</th><td><code>480×222</code></td><td><code>222×480</code></td></tr>
+            <tr><th scope="row">ECHO MINI</th><td><code>320×170</code></td><td><code>170×320</code></td></tr>
+            <tr><th scope="row">DAP Neo</th><td><code>320×240</code></td><td><code>240×320</code></td></tr>
           </tbody>
         </table>
-        <ul class="detail-list">
-          <li><strong>Choose <code>indexed</code> by default.</strong> Indexed assets hold up to 256 colors, compress tightly, decode fast, and are required for <code>now_playing</code>. Set <code>"dither": "floyd"</code> on photographic or smooth-gradient PNGs if you want Floyd–Steinberg dithering, or keep <code>"none"</code> for crisp pixel art.</li>
-          <li><strong>Use <code>lossless</code> only when exact RGB565 pixels matter.</strong> Lossless assets skip palette quantization on <code>home</code>, <code>list</code>, <code>splash</code>, and icons, at the cost of larger files.</li>
-          <li><strong>Keep backgrounds calm behind text.</strong> The ECHO renders menus, track titles, and album art on top of your backgrounds. Low-contrast textures and subtle border frames keep text sharp on the 2.39-inch display.</li>
-          <li><strong>Respect pack budgets.</strong> Each <code>.gtheme</code> file can hold up to <strong>64 assets</strong> and up to <strong>2 MiB</strong> total.</li>
-        </ul>
+        <table class="data-table">
+          <caption>PNG asset slots</caption>
+          <thead><tr><th scope="col">Slot</th><th scope="col">Size</th><th scope="col">Encoding</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>home</code>, <code>splash</code></th><td>Full screen</td><td>Opaque, <code>indexed</code> or <code>lossless</code>.</td></tr>
+            <tr><th scope="row"><code>now_playing</code></th><td>Full screen</td><td>Opaque, <code>indexed</code> only.</td></tr>
+            <tr><th scope="row"><code>list</code></th><td>Full screen or 1–64 px per side</td><td>Opaque, <code>indexed</code> or <code>lossless</code>. Use <code>"orientation": "any"</code> for a tile.</td></tr>
+            <tr><th scope="row"><code>icon_&lt;name&gt;</code></th><td>20×20 menu, 14×14 status, or 9×14 narrow status</td><td><code>indexed</code> or <code>lossless</code>, with optional transparency.</td></tr>
+            <tr><th scope="row"><code>cassette_label</code></th><td>160×48</td><td>Opaque. Use one shared label or one per orientation.</td></tr>
+            <tr><th scope="row"><code>power_on_00</code> to <code>power_on_07</code><br><code>power_off_00</code> to <code>power_off_07</code></th><td>160×96</td><td>Gnarlyr 1.1. Include all 16 opaque, indexed frames. Use <code>any</code> for orientation and text size.</td></tr>
+          </tbody>
+        </table>
+        <p>Gnarlyr 1.1 can use artwork for all three screens in one pack. For ECHO 1.0.2, use one screen size and leave out the power frames. Each <code>.gtheme</code> pack can hold up to 64 assets and 2 MiB. Put each PNG inside the theme folder.</p>
         <details>
-          <summary>All 60 icon slot names and sizes</summary>
+          <summary>Icon slot names</summary>
           <div class="answer">
-            <p><strong>Large menu icons (20×20):</strong></p>
+            <p><strong>Large menu icons (20×20)</strong></p>
             <p class="icon-slot-list"><code>icon_music</code> <code>icon_audiobook</code> <code>icon_podcast</code> <code>icon_now_playing</code> <code>icon_mixtape</code> <code>icon_audio</code> <code>icon_settings</code> <code>icon_cover_flow</code> <code>icon_artist</code> <code>icon_album_artist</code> <code>icon_album</code> <code>icon_genre</code> <code>icon_folder</code> <code>icon_song</code> <code>icon_playlist</code> <code>icon_favorite</code> <code>icon_shuffle</code> <code>icon_repeat</code> <code>icon_display</code> <code>icon_theme</code> <code>icon_power</code> <code>icon_sleep</code> <code>icon_timeout</code> <code>icon_controls</code> <code>icon_start</code> <code>icon_rescan</code> <code>icon_diagnostics</code> <code>icon_gain</code> <code>icon_jack</code> <code>icon_usb</code> <code>icon_bluetooth</code> <code>icon_key_plus</code> <code>icon_key_minus</code> <code>icon_key_play</code> <code>icon_key_menu</code> <code>icon_disc</code> <code>icon_hub</code> <code>icon_search</code> <code>icon_computer</code> <code>icon_info</code> <code>icon_tag</code> <code>icon_hide</code> <code>icon_delete</code> <code>icon_globe</code></p>
-            <p><strong>Small status icons (14×14):</strong></p>
+            <p><strong>Small status icons (14×14)</strong></p>
             <p class="icon-slot-list"><code>icon_play</code> <code>icon_pause</code> <code>icon_next</code> <code>icon_previous</code> <code>icon_playing</code> <code>icon_queue</code> <code>icon_speaker</code> <code>icon_album_small</code> <code>icon_shuffle_small</code> <code>icon_logo</code></p>
-            <p><strong>Narrow status icons (9×14):</strong></p>
+            <p><strong>Narrow status icons (9×14)</strong></p>
             <p class="icon-slot-list"><code>icon_bolt</code> <code>icon_bluetooth_small</code> <code>icon_lock</code> <code>icon_song_small</code> <code>icon_plug</code> <code>icon_chevron</code></p>
           </div>
         </details>
       </section>
 
       <section class="doc-section" id="build-preview" aria-labelledby="build-preview-title">
-        <p class="eyebrow">Step 4 of 5</p>
         <h2 id="build-preview-title">Build and preview the pack</h2>
-        <p class="intro">You can compile and inspect version 2 <code>.gtheme</code> packs right inside Gnarlyr Companion—no command line required—or from a firmware source checkout.</p>
-
-        <h3>Option A · Gnarlyr Companion (desktop)</h3>
-        <figure class="desktop-figure">
-          <a class="desktop-shot" href="assets/companion/themes.png" aria-label="Open Gnarlyr Companion Themes workspace at full size"><img src="assets/companion/themes.png" width="1280" height="900" loading="lazy" decoding="async" alt="Gnarlyr Companion previewing Pocket Scope with an Echo screen preview and artwork slots"></a>
-          <figcaption>Gnarlyr Companion previewing Pocket Scope offline · select image to enlarge</figcaption>
-        </figure>
-        <ol class="sequence">
-          <li><strong>Build from source.</strong> Open <strong>Themes → Build from source</strong>, choose your theme folder, and pick where to save the <code>.gtheme</code> pack.</li>
-          <li><strong>Inspect offline.</strong> Companion validates format v2 rules, flags low-contrast palette pairs or Now Playing codec errors, renders a live Echo screen preview, and lets you inspect every compiled RGB565 artwork slot and palette swatch.</li>
-          <li><strong>Install directly.</strong> Connect your ECHO in USB storage mode, choose <strong>Find my Echo → Review install → Install pack</strong>, then choose <strong>Eject Echo</strong>.</li>
-        </ol>
-
-        <h3>Option B · Command line (from source)</h3>
-        <p>From the root of a <a href="https://github.com/0xdoublesharp/gnarlyr">Gnarlyr source checkout ↗</a> with Pillow installed, run <code>theme_pack.py</code> to compile, check, and export decoded RGB565 preview PNGs:</p>
+        <p class="intro">Choose <strong>Build from source</strong> in <a href="companion.html#themes">Companion</a>, or run these commands from a <a href="https://github.com/0xdoublesharp/gnarlyr">Gnarlyr source checkout</a> with Pillow installed.</p>
         <div class="command" role="group" aria-labelledby="theme-cli-title">
           <div class="command-header">
             <h3 id="theme-cli-title">Build, check, and export previews</h3>
@@ -496,41 +416,32 @@
           <pre><code id="theme-cli"><span class="cmd">mkdir -p .local/themes</span><span class="cmd">python3 firmware/tools/theme_pack.py my-theme --output .local/themes/my-theme.gtheme --preview .local/themes/preview</span><span class="cmd">python3 firmware/tools/theme_pack.py --check .local/themes/my-theme.gtheme</span></code></pre>
           <p class="copy-status" id="theme-cli-status" role="status" aria-live="polite"></p>
         </div>
-        <p>Passing a directory to <code>--output</code> writes the canonical UUID filename automatically. The command prints JSON showing every asset’s codec, encoded size, compression ratio, PSNR quality, and any warnings.</p>
+        <figure class="desktop-figure">
+          <a class="desktop-shot" href="assets/companion/themes.png" aria-label="Open Gnarlyr Companion Themes workspace at full size"><img src="assets/companion/themes.png" width="1280" height="900" loading="lazy" decoding="async" alt="Gnarlyr Companion previewing Pocket Scope with a player screen preview and artwork slots"></a>
+          <figcaption>Pocket Scope in Companion’s offline preview</figcaption>
+        </figure>
       </section>
 
       <section class="doc-section" id="install-theme" aria-labelledby="install-theme-title">
-        <p class="eyebrow">Step 5 of 5</p>
-        <h2 id="install-theme-title">Install the pack on your ECHO</h2>
-        <p class="intro">You can install any <code>.gtheme</code> pack over ordinary USB storage—even without Companion.</p>
+        <h2 id="install-theme-title">Install the pack</h2>
         <ol class="sequence">
-          <li><strong>Connect in USB storage mode.</strong> Plug in your ECHO and choose <strong>Connect to computer</strong> (or Home → USB mode → Connect to computer).</li>
-          <li><strong>Open the active music drive.</strong> Use the microSD card if one is inserted; otherwise use internal storage.</li>
-          <li><strong>Copy the pack.</strong> Put your <code>.gtheme</code> file inside <code>/.gnarlyr/themes/</code> (create the folder if needed). Use a clean filename ending in lowercase <code>.gtheme</code> (at most 63 UTF-8 bytes, not starting with a dot).</li>
-          <li><strong>Safely eject every player drive.</strong> On the player, open <strong>Settings → Display &amp; text → Theme</strong>. Highlight your pack to preview it live, then press <strong>Play</strong> to save it.</li>
+          <li>Choose <strong>Connect to computer</strong>. Use the microSD card if inserted, or internal storage.</li>
+          <li>Copy the pack to <code>/.gnarlyr/themes/</code>, then safely eject every player drive. Use a version 2 pack with a lowercase <code>.gtheme</code> extension and a filename of up to 63 UTF-8 bytes.</li>
+          <li>Open <strong>Settings → Display &amp; text → Theme</strong>. Highlight the pack to preview it and press <strong>Play</strong> to save.</li>
         </ol>
-        <h3>Good to know before sharing a theme</h3>
-        <ul class="detail-list">
-          <li><strong>Updates use UUID + version.</strong> Keep the same <code>id</code> and bump <code>version</code> (for example, <code>1.0.0</code> → <code>1.1.0</code>). When multiple files share a UUID, the player picks the highest numeric version.</li>
-          <li><strong>Player folder limits.</strong> Gnarlyr examines the first 128 entries in <code>/.gnarlyr/themes/</code> and lists up to 12 packs.</li>
-          <li><strong>Unsigned packs work normally.</strong> You do not need a signing key to make or share themes. Optional Ed25519ph signing is documented in <code>docs/theme-format.md</code> in the source checkout.</li>
-          <li><strong>Format version 2 required.</strong> Current firmware reads version 2 packs only; rebuild any older version 1 pack from its source folder.</li>
-        </ul>
-        <div class="route-links">
-          <a class="text-link" href="companion.html#themes">Preview themes in Companion →</a>
-          <a class="text-link" href="docs.html#theme-packs">Player guide: Theme packs →</a>
-          <a class="text-link" href="build.html#theme-tools">Developer theme tools →</a>
-        </div>
+        <p>For an animated theme like <strong>GnarAmp</strong>, choose the 1.1 download and turn on <a href="docs.html#startup-animation">Start and stop animation</a> under Display &amp; text.</p>
+        <figure>
+          <a class="screen-image" href="assets/screens/theme-picker-packs.png" aria-label="Open Theme picker with custom packs screenshot at full size"><img src="assets/screens/theme-picker-packs.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Theme picker highlighting the Vice 86 custom pack"></a>
+        </figure>
+        <p><a class="text-link" href="docs.html#theme-packs">Theme packs in the player guide →</a></p>
       </section>
     </div>
   </div>
 </main>
 <footer class="wrap">
   <nav class="footer-nav" aria-label="More about Gnarlyr"><a href="index.html">Home</a><a href="firmware.html">Features &amp; improvements</a><a href="docs.html">Docs</a><a href="hardware.html">Hardware</a><a href="companion.html">Companion</a><a href="install.html">Install &amp; update</a><a href="themes.html" aria-current="page">Themes</a><a href="languages.html">Languages</a><a href="changelog.html">Changelog</a><a href="build.html">Developers</a><a href="brand.html">Brand kit</a></nav>
-  <div class="footer-hardware" id="hardware"><p><strong>Snowsky ECHO</strong> · <a href="hardware.html">Hardware guide</a></p>
-  <div class="retailer-links" role="group" aria-label="Shop the Snowsky ECHO"><a class="button amazon-cta" id="buy-echo" aria-label="Shop the ECHO on Amazon" href="https://www.amazon.com/dp/B0GK61Y1FD?tag=gnarlyr-20" rel="sponsored nofollow" aria-describedby="affiliate-disclosure">Amazon <span aria-hidden="true">↗</span></a></div>
-  <p class="affiliate-disclosure" id="affiliate-disclosure">As an Amazon Associate I earn from qualifying purchases. Gnarlyr is installed separately.</p></div>
-  <div class="footer-row"><span>GNARLYR.COM / Open-source ECHO firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
+<div class="footer-hardware" id="hardware"><p><a href="players.html">Compare players</a> · <a href="hardware.html#shop">Where to buy</a></p></div>
+  <div class="footer-row"><span>GNARLYR.COM / Open-source player firmware</span><div class="footer-links"><a href="https://github.com/0xdoublesharp/gnarlyr">Source ↗</a><a href="https://github.com/sponsors/doublesharp">GitHub Sponsors ↗</a><a href="https://venmo.com/u/doublesharp">Venmo ↗</a><a href="https://podium-echo.online">Podium ↗</a><a href="https://github.com/BasilSkyWalk/echopod">EchoPod ↗</a><a href="https://github.com/brnomt/ReChord">ReChord ↗</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0-or-later ↗</a></div></div>
   <p>Gnarlyr by doublesharp. Built on Podium and EchoPod, with hardware research from ReChord.</p>
 </footer>
 </body>

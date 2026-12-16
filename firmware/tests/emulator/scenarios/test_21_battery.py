@@ -7,12 +7,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, IDENTITY
-from echo_emulator.emmc import SdCard, SparseDisk
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import PlaybackSnapshot, Rig
-from echo_emulator.bluetooth import Headphones
-from echo_emulator.power import DecoderLoad, PowerMeter
+from player_image_harness import PlayerImageHarness, main, IDENTITY
+from player_emulator.emmc import SdCard, SparseDisk
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import PlaybackSnapshot, Rig
+from player_emulator.bluetooth import Headphones
+from player_emulator.power import DecoderLoad, PowerMeter
 
 
 CHARGE_PORT = 2
@@ -28,7 +28,7 @@ READING_SETTLE_MS = 5000
 POLLS_PER_SECOND = 4
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_soak_saves_minute_power_samples_in_the_preallocated_trace(self):
         text = "build %s\nsupply off\nscreen off\nsoak 3\nreconnect\n" % self.build_tag()
         volume = self.debug_volume(run_txt=text.encode("ascii"), battery_bin=bytes(49152))
@@ -234,4 +234,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

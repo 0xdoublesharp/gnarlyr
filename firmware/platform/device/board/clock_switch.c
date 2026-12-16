@@ -246,14 +246,15 @@ static bool retune(uint32_t mhz, bool keep_audio)
 
 static bool change_clock(uint32_t mhz, bool keep_audio)
 {
-    if (!keep_audio) {
+    bool suspend = !keep_audio && dmac_running() && !dmac_suspended();
+    if (suspend) {
         dmac_suspend();
     }
     board_start_record_step(HAL_START_STEP_CLOCK_SWITCH);
     bool switched = retune(mhz, keep_audio);
     board_start_record_step_done();
-    if (!keep_audio) {
-        dmac_resume();
+    if (suspend) {
+        board_audio_resume_transfer();
     }
     board_display_after_clock_change();
     return switched;

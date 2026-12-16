@@ -25,7 +25,8 @@ void debug_runner_set_status(DebugLineStatus status)
 static void send_key(bool pressed, uint32_t now_ms)
 {
     debug_runner.key_down = pressed;
-    debug_runner.transition = (HalKeyTransition){debug_runner.key, pressed, now_ms};
+    debug_runner.transition =
+        (HalKeyTransition){.key = debug_runner.key, .pressed = pressed, .time_ms = now_ms};
     debug_runner.transition_ready = true;
 }
 

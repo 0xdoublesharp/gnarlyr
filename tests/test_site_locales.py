@@ -11,6 +11,8 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
+from site_guide import CONFIG as GUIDE_CONFIG, firmware_settings, guide_errors
+
 SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
 publisher = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(publisher)
@@ -115,7 +117,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertEqual({locale["code"] for locale in self.config["locales"]}, {"en", "es", "de", "ja", "fr", "pt"})
         english_paths = {name for name in publisher.PUBLIC_FILES if name.endswith(".html")}
         localized_homepages = {f"{code}/index.html" for code in ("es", "de", "ja", "fr", "pt")}
-        self.assertEqual(set(self.pages), english_paths | localized_homepages)
+        self.assertEqual(set(self.pages), english_paths | localized_homepages | set(publisher.site_discovery.GUIDE_PATHS))
         self.assertTrue(all("data-i18n" not in doc.source for doc in self.pages.values()))
         self.assertFalse(any(path.startswith("i18n/") for path in self.files))
         self.assertNotIn("es/docs.html", self.files)
@@ -124,11 +126,14 @@ class PublishedLanguageTests(unittest.TestCase):
             messages = json.loads((publisher.SITE / f"i18n/{code}.json").read_text())["messages"]
             locales.validate_messages(english, messages, code)
             html = self.files[f"{code}/index.html"].decode()
-            compatibility_intro = messages["home.m010"]["translation"].replace(
-                'href="hardware.html#compatibility"', 'href="/hardware.html#compatibility"'
-            )
-            self.assertIn(compatibility_intro, html)
+            self.assertIn(messages["home.m010"]["translation"], html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/changelog.html">{messages["home.m183"]["translation"]}</a>', html)
+            for channel, key in (("stable", "home.m185"), ("alpha", "home.m186")):
+                self.assertIn(f'release-badge--{channel}">{messages[key]["translation"]}</span>', html)
+            for slug, key in (("echo", "home.m187"), ("echo-mini", "home.m188"), ("fosi-dap-neo", "home.m189")):
+                self.assertIn(f'<a href="/{slug}/install.html">{messages[key]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/echo/install.html#echo-alpha">{messages["home.m190"]["translation"]}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):
@@ -159,8 +164,8 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertNotIn(f"{self.config['origin']}/index.html", urls)
         self.assertFalse(any(url.endswith("/docs.html") and "/es/" in url for url in urls))
 
-    def test_themes_is_top_level_and_docs_groups_guides(self):
-        guides = ["/docs.html", "/hardware.html", "/comparison.html"]
+    def test_players_and_themes_are_top_level_and_docs_groups_guides(self):
+        guides = ["/docs.html", "/hardware.html", "/comparison.html", "/changelog.html"]
         for path, doc in self.pages.items():
             with self.subTest(path=path):
                 nav = next(node for node in doc.nodes
@@ -169,11 +174,12 @@ class PublishedLanguageTests(unittest.TestCase):
                     node["attrs"]["href"] if node["tag"] == "a" else node["tag"]
                     for node in doc.nodes if node["parent"] is nav
                 ]
-                self.assertEqual(top_items, ["/firmware.html", "/companion.html", "/themes.html", "details", "/install.html"])
-                theme_link = next(node for node in doc.nodes if node["parent"] is nav
-                                  and node["attrs"].get("href") == "/themes.html")
-                self.assertEqual(theme_link["attrs"].get("aria-current"),
-                                 "page" if path == "themes.html" else None)
+                self.assertEqual(top_items, ["/firmware.html", "/players.html", "/companion.html",
+                                             "/themes.html", "details", "/install.html"])
+                for target in ("players.html", "themes.html"):
+                    link = next(node for node in doc.nodes if node["parent"] is nav
+                                and node["attrs"].get("href") == f"/{target}")
+                    self.assertEqual(link["attrs"].get("aria-current"), "page" if path == target else None)
                 dropdowns = [node for node in doc.nodes
                              if node["tag"] == "details" and node["parent"] is nav]
                 self.assertEqual(len(dropdowns), 1)
@@ -189,6 +195,74 @@ class PublishedLanguageTests(unittest.TestCase):
                     self.assertLess(link["start"], dropdown["stop"])
                     self.assertEqual(link["attrs"].get("aria-current"),
                                      "page" if link["attrs"]["href"] == f"/{path}" else None)
+
+    def test_each_player_routes_to_its_own_install_and_recovery_guides(self):
+        doc = self.pages["players.html"]
+        cards = {node["attrs"]["id"]: node for node in doc.nodes
+                 if node["tag"] == "article" and "player-card" in node["attrs"].get("class", "").split()}
+        routes = {
+            "echo": "echo",
+            "echo-mini-512": "echo-mini",
+            "echo-mini-8gb": "echo-mini",
+            "fosi-neo": "fosi-neo",
+        }
+        self.assertEqual(set(cards), {"echo", "echo-mini", "fosi-neo"})
+        for model, guide in routes.items():
+            with self.subTest(model=model):
+                card = cards[guide]
+                links = {node["attrs"]["href"] for node in doc.nodes if node["tag"] == "a"
+                         and card["inside"] <= node["start"] < card["stop"]}
+                expected = {f"/install.html#{model}", f"/recovery.html#{model}", f"/docs.html?player={guide}"}
+                self.assertTrue(expected <= links)
+                self.assertFalse(any("/releases/download/" in link for link in links))
+        for path in ("install.html", "recovery.html"):
+            page = self.pages[path]
+            self.assertEqual({node["attrs"]["id"] for node in page.nodes
+                              if "model-guide" in node["attrs"].get("class", "").split()}, set(routes))
+        install = self.pages["install.html"]
+        for model in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            section = next(node for node in install.nodes if node["attrs"].get("id") == model)
+            self.assertNotIn("ECHOECHO.img", install.source[section["inside"]:section["stop"]])
+
+    def test_missing_storage_variant_offer_cannot_borrow_another_listing(self):
+        config = publisher.load_players_config(self.files["players-config.js"])
+        files = {"players.html": b'<a data-shop-for="echo-mini-512">Store</a>'}
+        with self.assertRaisesRegex(ValueError, "echo-mini-512"):
+            publisher.bind_shop_links(files, config)
+
+    def test_discovery_pages_and_disclosed_offers_match_the_hardware_manifest(self):
+        config = publisher.load_players_config(self.files["players-config.js"])
+        by_target = {player["shop"]["target"]: player for player in config["players"]}
+        self.assertEqual(set(by_target), {"echo", "echo-mini-8gb", "fosi-neo"})
+        for path, doc in self.pages.items():
+            ids = {node["attrs"].get("id") for node in doc.nodes}
+            for node in doc.nodes:
+                attrs = node["attrs"]
+                target = attrs.get("data-shop-for")
+                if target:
+                    self.assertEqual(attrs["href"], by_target[target]["shop"]["url"], path)
+                    self.assertIn(target, by_target[target]["targets"])
+                if target or "data-accessory" in attrs:
+                    self.assertEqual(set(attrs["rel"].split()), {"sponsored", "nofollow"}, path)
+                    self.assertIn(attrs["aria-describedby"], ids, path)
+            if path in publisher.site_discovery.GUIDE_PATHS:
+                self.assertEqual(sum(node["tag"] == "h1" for node in doc.nodes), 1, path)
+                self.assertNotIn("comparison.js?", doc.source)
+                self.assertIn('href="/players.html?player=', doc.source)
+        for path, info in publisher.site_discovery.COMPARISONS.items():
+            player = next(p for p in config["players"] if p["id"] == info.player)
+            doc = self.pages[path].source
+            self.assertIn(f'data-default-player="{info.player}"', doc)
+            self.assertIn(f'/{player["slug"]}/comparison.html?show={publisher.IDENTITY["name"].lower()},{info.columns}', doc)
+            for route in ("install", "recovery"):
+                href = f"{route}.html#choose-player" if len(player["targets"]) > 1 else player["routes"][route]
+                self.assertIn(f'/{player["slug"]}/{href}', doc)
+            self.assertIn(f'href="/{path}"', self.pages["comparison.html"].source)
+
+    def test_published_player_guides_cover_the_firmware_menus(self):
+        config = json.loads(GUIDE_CONFIG.read_text())
+        errors = guide_errors(publisher.SITE, self.pages["docs.html"].source, config, firmware_settings(publisher.ROOT))
+        self.assertEqual(errors, [], "\n".join(errors))
 
     def test_comparison_price_links_reuse_the_hardware_offers(self):
         doc = self.pages["comparison.html"]
@@ -225,6 +299,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertEqual(doc.source.count("Other languages open the translated homepage."), 1)
 
     def test_generated_navigation_assets_and_fragments_resolve(self):
+        published_files = publisher.add_player_paths(dict(self.files))
         ids = {path: {n["attrs"]["id"] for n in doc.nodes if "id" in n["attrs"]} for path, doc in self.pages.items()}
         for name, doc in self.pages.items():
             page_ids = [n["attrs"]["id"] for n in doc.nodes if "id" in n["attrs"]]
@@ -241,9 +316,24 @@ class PublishedLanguageTests(unittest.TestCase):
                         path = unquote(url.path.lstrip("/"))
                         if url.path.endswith("/"):
                             path += "index.html"
-                    self.assertIn(path, self.files, (name, value))
+                    self.assertIn(path, published_files, (name, value))
                     if url.fragment and path in ids:
                         self.assertIn(unquote(url.fragment), ids[path], (name, value))
+
+    def test_render_command_includes_the_player_routes_and_their_sitemap_entries(self):
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as folder:
+            output = Path(folder) / "preview"
+            with mock.patch.object(sys, "argv", ["site_locales.py", "render", "--output", str(output)]), \
+                    mock.patch("site_media.capture", return_value=None), mock.patch("builtins.print"):
+                self.assertEqual(0, locales.main())
+            for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+                self.assertTrue((output / slug / "index.html").is_file(), slug)
+                self.assertIn(f'data-default-player=', (output / slug / "install.html").read_text())
+            sitemap = (output / "sitemap.xml").read_text()
+            for slug in ("echo", "echo-mini", "fosi-dap-neo"):
+                self.assertIn(f"{publisher.SITE_ORIGIN}/{slug}/</loc>", sitemap)
+            self.assertIn("/fosi-dap-neo/", (output / "index.html").read_text())
 
     def test_source_edits_require_translation_updates(self):
         source = {name: (publisher.SITE / name).read_bytes() for name in publisher.PUBLIC_FILES}
@@ -260,11 +350,42 @@ class PublishedLanguageTests(unittest.TestCase):
 
     def test_each_page_tracks_only_explicit_public_routes(self):
         expected = {"/", *["/" + name for name in publisher.PUBLIC_FILES if name.endswith(".html")]}
+        expected |= {"/" + name for name in publisher.site_discovery.GUIDE_PATHS}
         expected |= {f"/{code}/{suffix}" for code in ("es", "de", "ja", "fr", "pt") for suffix in ("", "index.html")}
         for path, doc in self.pages.items():
             scripts = [node["attrs"] for node in doc.nodes if node["tag"] == "script" and node["attrs"].get("src", "").startswith("/analytics.js?")]
             self.assertEqual(len(scripts), 1, path)
             self.assertEqual(set(scripts[0]["data-paths"].split(",")), expected, path)
+
+    def test_localized_homepages_keep_root_relative_install_and_docs_routes(self):
+        for code in ("es", "de", "ja", "fr", "pt"):
+            doc = self.pages[f"{code}/index.html"]
+            install_routes = [
+                node["attrs"] for node in doc.nodes
+                if node["tag"] == "a" and node["attrs"].get("data-player-route") == "install"
+            ]
+            self.assertGreaterEqual(len(install_routes), 2, code)
+            for attrs in install_routes:
+                self.assertEqual(attrs["href"], "/install.html", code)
+            docs_routes = [
+                node["attrs"] for node in doc.nodes
+                if node["tag"] == "a" and node["attrs"].get("data-player-route") == "docs"
+            ]
+            self.assertGreaterEqual(len(docs_routes), 1, code)
+            for attrs in docs_routes:
+                self.assertEqual(attrs["href"], "/docs.html", code)
+
+        # Any data-player-href-* attributes are also rewritten to root-relative URLs.
+        locale = next(item for item in self.config["locales"] if item["code"] == "es")
+        rendered = locales.render(
+            '<!doctype html><html lang="en"><head></head><body><header></header>'
+            '<a href="install.html" data-player-href-echo="install.html#echo" '
+            'data-player-href-fosi-neo="install.html#fosi-neo">Install</a></body></html>',
+            self.config, locale, "index.html",
+        )
+        self.assertIn('href="/install.html"', rendered)
+        self.assertIn('data-player-href-echo="/install.html#echo"', rendered)
+        self.assertIn('data-player-href-fosi-neo="/install.html#fosi-neo"', rendered)
 
 
 if __name__ == "__main__":

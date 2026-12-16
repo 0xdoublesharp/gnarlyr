@@ -5,6 +5,8 @@
 #include "check.h"
 #include "core/bytes.h"
 #include "device/fat.h"
+#include "device/update_names.h"
+#include "hal/board_caps.h"
 #include "sparse_card.h"
 
 enum {
@@ -27,6 +29,8 @@ typedef struct Run {
 typedef struct Generated {
     uint32_t *fat;
     uint32_t fat_reads;
+    uint32_t calls;
+    uint32_t directory_sectors;
     uint32_t file_size;
     uint32_t first;
 } Generated;
@@ -68,6 +72,13 @@ static void fill_sector(Generated *generated, uint32_t lba, uint8_t *sector)
             uint32_t cluster = (lba - RESERVED) * 128 + word;
             bytes_put_le32(sector + word * 4, cluster < CLUSTERS + 2 ? generated->fat[cluster] : 0);
         }
+    } else if (lba - DATA_START < generated->directory_sectors) {
+        for (uint32_t offset = 0; offset < 512; offset += 32) {
+            root_sector(generated, sector + offset);
+        }
+    } else if (generated->directory_sectors != 0 &&
+               lba == DATA_START + generated->directory_sectors) {
+        return;
     } else if (lba == DATA_START) {
         root_sector(generated, sector);
     } else {
@@ -80,6 +91,7 @@ static void fill_sector(Generated *generated, uint32_t lba, uint8_t *sector)
 static bool read_generated(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
     Generated *generated = context;
+    generated->calls++;
     for (uint32_t index = 0; index < count; index++) {
         fill_sector(generated, lba + index, (uint8_t *)buffer + index * 512);
     }
@@ -133,8 +145,7 @@ static bool sector_is(FatVolume *volume, FatFile *file, uint32_t index, uint32_t
     if (!fat_read(volume, file, index * 512, word, 4)) {
         return false;
     }
-    return (uint32_t)word[0] | (uint32_t)word[1] << 8 | (uint32_t)word[2] << 16 |
-           (uint32_t)word[3] << 24 == lba;
+    return bytes_le32(word) == lba;
 }
 
 static uint32_t mismatches(FatVolume *volume, FatFile *file, const Run *runs, uint32_t count,
@@ -148,6 +159,28 @@ static uint32_t mismatches(FatVolume *volume, FatFile *file, const Run *runs, ui
     return wrong;
 }
 
+static void checking_for_updates_walks_a_large_root_only_once(void)
+{
+    if (BOARD_UPDATER_PROFILE != BOARD_UPDATER_ECHO) {
+        return;
+    }
+    Generated generated = {.directory_sectors = 16};
+    Run runs[] = {{100, 1}};
+    lay_out(&generated, runs, 1, 0x0FFFFFFF);
+    for (uint32_t index = 0; index < generated.directory_sectors; index++) {
+        generated.fat[ROOT_CLUSTER + index] = ROOT_CLUSTER + index + 1;
+    }
+    generated.fat[ROOT_CLUSTER + generated.directory_sectors] = 0x0FFFFFFF;
+    FatVolume volume;
+    FatFile file;
+    char path[UPDATE_NAME_CAPACITY];
+    CHECK(fat_mount(&volume, (BlockDevice){read_generated, &generated, NULL}));
+    generated.calls = 0;
+    CHECK(!update_open(&volume, path, &file));
+    CHECK(generated.calls <= 5);
+    free(generated.fat);
+}
+
 static void a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat(void)
 {
     Generated generated = {0};
@@ -159,10 +192,33 @@ static void a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat(voi
     open_generated(&generated, &volume, &file, &extents);
     CHECK(sector_is(&volume, &file, 2500, expected_lba(runs, 1, 2500)));
     CHECK_EQUAL(FAT_EXTENTS_READY, extents.state);
+    CHECK(!sector_is(&volume, &file, 2500, expected_lba(runs, 1, 2499)));
     CHECK_EQUAL(1, extents.count);
+    CHECK_EQUAL(0, mismatches(&volume, &file, runs, 1, BIG_CLUSTERS - 1));
     uint32_t reads = generated.fat_reads;
     CHECK_EQUAL(0, mismatches(&volume, &file, runs, 1, BIG_CLUSTERS - 1));
     CHECK_EQUAL(reads, generated.fat_reads);
+    free(generated.fat);
+}
+
+static void a_far_seek_walks_the_chain_only_as_far_as_its_target(void)
+{
+    Generated generated = {0};
+    Run runs[] = {{FIRST_FILE_CLUSTER, BIG_CLUSTERS}};
+    lay_out(&generated, runs, 1, 0x0FFFFFFF);
+    FatVolume volume;
+    FatFile file;
+    FatExtents extents;
+    open_generated(&generated, &volume, &file, &extents);
+    uint32_t opened = generated.fat_reads;
+    CHECK(sector_is(&volume, &file, 400, expected_lba(runs, 1, 400)));
+    CHECK(extents.walked > 400 && extents.walked <= 416);
+    CHECK(generated.fat_reads - opened <= 16);
+    CHECK(sector_is(&volume, &file, 2000, expected_lba(runs, 1, 2000)));
+    uint32_t walked = extents.walked;
+    CHECK(walked > 2000 && walked <= 2016);
+    CHECK(sector_is(&volume, &file, 100, expected_lba(runs, 1, 100)));
+    CHECK_EQUAL(walked, extents.walked);
     free(generated.fat);
 }
 
@@ -215,7 +271,9 @@ static void a_file_with_too_many_runs_keeps_checkpoints_and_walks_a_short_distan
     FatFile file;
     FatExtents extents;
     open_generated(&generated, &volume, &file, &extents);
+    uint32_t opened = generated.fat_reads;
     CHECK(sector_is(&volume, &file, 2999, expected_lba(runs, FRAGMENTS, 2999)));
+    CHECK(generated.fat_reads - opened <= 3 * FRAGMENTS);
     CHECK_EQUAL(FAT_EXTENTS_READY, extents.state);
     CHECK(extents.stride > 0);
     CHECK(extents.count <= FAT_EXTENT_CAPACITY);
@@ -249,14 +307,14 @@ static void reading_sequentially_from_an_unaligned_offset_walks_the_chain_once(v
     free(generated.fat);
 }
 
-static void sequential_reads_deep_in_a_file_read_no_more_fat_than_at_its_start(void)
+static void check_deep_reads(FatExtents *map)
 {
     Generated generated = {0};
     Run runs[] = {{FIRST_FILE_CLUSTER, 6000}};
     lay_out(&generated, runs, 1, 0x0FFFFFFF);
     FatVolume volume;
     FatFile file;
-    open_generated(&generated, &volume, &file, NULL);
+    open_generated(&generated, &volume, &file, map);
     static uint8_t bytes[8192];
     uint32_t offset = 4000 * 512 + 100;
     CHECK(fat_read(&volume, &file, offset, bytes, sizeof bytes));
@@ -264,9 +322,18 @@ static void sequential_reads_deep_in_a_file_read_no_more_fat_than_at_its_start(v
     for (int step = 1; step <= 100; step++) {
         CHECK(
             fat_read(&volume, &file, offset + (uint32_t)step * sizeof bytes, bytes, sizeof bytes));
+        CHECK_EQUAL(expected_lba(runs, 1, 4001 + (uint32_t)step * 16), bytes_le32(bytes + 412));
     }
     CHECK(generated.fat_reads - before <= 40);
     free(generated.fat);
+}
+
+static void sequential_reads_deep_in_a_file_read_no_more_fat_than_at_its_start(void)
+{
+    FatExtents map;
+    check_deep_reads(NULL);
+    check_deep_reads(&map);
+    CHECK_EQUAL(FAT_EXTENTS_READY, map.state);
 }
 
 static void a_broken_chain_fails_the_read_without_a_map(void)
@@ -318,11 +385,33 @@ static void a_directory_gets_no_map(void)
     sparse_card_free(&sparse);
 }
 
+static void a_long_first_run_keeps_nearby_checkpoints_after_fragmentation(void)
+{
+    Generated generated = {0};
+    Run runs[FRAGMENTS] = {{100, 59901}};
+    for (uint32_t run = 1; run < FRAGMENTS; run++) {
+        runs[run] = (Run){.start = 60100 + 2 * run, .length = 1};
+    }
+    lay_out(&generated, runs, FRAGMENTS, 0x0FFFFFFF);
+    FatVolume volume;
+    FatFile file;
+    FatExtents extents;
+    open_generated(&generated, &volume, &file, &extents);
+    CHECK(sector_is(&volume, &file, 59999, expected_lba(runs, FRAGMENTS, 59999)));
+    uint32_t before = generated.fat_reads;
+    CHECK(sector_is(&volume, &file, 57000, expected_lba(runs, FRAGMENTS, 57000)));
+    CHECK(generated.fat_reads - before <= 32);
+    free(generated.fat);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_long_first_run_keeps_nearby_checkpoints_after_fragmentation),
+        TEST_CASE(checking_for_updates_walks_a_large_root_only_once),
         TEST_CASE(a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat),
         TEST_CASE(the_walk_ahead_boundary_delays_mapping_until_the_129th_cluster),
+        TEST_CASE(a_far_seek_walks_the_chain_only_as_far_as_its_target),
         TEST_CASE(a_fragmented_file_maps_every_run_and_seeks_backward_and_forward),
         TEST_CASE(a_file_with_too_many_runs_keeps_checkpoints_and_walks_a_short_distance),
         TEST_CASE(reading_sequentially_from_an_unaligned_offset_walks_the_chain_once),

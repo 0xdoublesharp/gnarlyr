@@ -52,6 +52,7 @@ typedef struct RescanFiles {
     HalFile library;
     HalFile covers;
     HalFile scratch;
+    HiddenScan hidden;
     RescanProgress progress;
     void (*cover_progress)(uint32_t done, uint32_t total);
     uint32_t first_album;
@@ -121,7 +122,16 @@ static bool next_entry(void *context, ScanEntry *entry)
     uint32_t since = hal_clock_microseconds();
     bool listed = rescan_overlay_next_entry(&files->dir, entry);
     spend(TIME_LIST, since);
-    return listed || list_internal_root(files, entry);
+    if (listed || files->dir.failed) {
+        return listed;
+    }
+    return list_internal_root(files, entry);
+}
+
+static bool dir_failed(void *context)
+{
+    const RescanFiles *files = context;
+    return files->dir.failed;
 }
 
 static void close_dir(void *context)
@@ -228,7 +238,7 @@ static bool write_handle(void *context, uint32_t offset, const void *bytes, uint
 static BuilderResult ensure_library(void *context, uint32_t size)
 {
     HalFile *library = context;
-    if (!hal_file_open(library, LIBRARY_STORE_PATH)) {
+    if (rescan_files.hidden.failed || !hal_file_open(library, LIBRARY_STORE_PATH)) {
         return BUILDER_WRITE_FAILED;
     }
     if (library->size >= size) {
@@ -373,11 +383,10 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     void *memory = hal_system_borrow_scratch(&size);
     uint32_t listing_size = 0;
     void *listing = memory != NULL ? hal_system_borrow_listing(&listing_size) : NULL;
-    HiddenScan hidden;
-    hidden_scan_load(&hidden);
     HalFile cache;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files,
+                  dir_failed},
         .memory = memory,
         .size = size,
         .listing = listing,
@@ -387,18 +396,22 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         .capacity = capacity,
         .ensure_capacity = ensure_library,
         .progress = {report, &rescan_files, report_phase},
-        .filter = {hidden_scan_skips, &hidden, on_card},
+        .filter = {hidden_scan_skips, &rescan_files.hidden, on_card},
         .tag_cache = open_tag_cache(&cache),
         .full = full || stops != 0 || guard.next_skip != 0,
     };
-    run_passes(&job, &outcome);
+    if (hidden_scan_load(&rescan_files.hidden)) {
+        run_passes(&job, &outcome);
+    } else {
+        outcome.result = SCAN_WRITE_FAILED;
+    }
     hal_file_close(&rescan_files.library);
     hal_file_close(&cache);
     if (outcome.result == SCAN_OK) {
         hidden_scan_forget_runtime();
         missing_fonts_record(memory, size, app_theme()->fonts.body);
     }
-    end_guard(outcome.result == SCAN_WRITE_FAILED);
+    end_guard(outcome.result == SCAN_WRITE_FAILED || outcome.result == SCAN_READ_FAILED);
     hal_file_close(&rescan_files.scratch);
     return outcome;
 }
@@ -435,7 +448,8 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     cable_at_start = hal_power_cable();
     uint32_t size = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files,
+                  dir_failed},
         .memory = hal_system_borrow_scratch(&size),
     };
     job.size = size;

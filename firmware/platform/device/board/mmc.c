@@ -55,6 +55,11 @@ MmcFailure mmc_last_failure(void)
     return last_failure;
 }
 
+uint32_t mmc_last_interrupts(void)
+{
+    return last_failure.interrupts;
+}
+
 static void write_register(const MmcHost *host, uint32_t offset, uint32_t value)
 {
     register_write(host->base + offset, value);
@@ -232,7 +237,7 @@ CORE_COLD void mmc_resume_pll(uint32_t mhz)
     apply_limit(&EMMC_HOST, &clock_limit[1]);
 }
 
-bool mmc_wait_not_busy(const MmcHost *host)
+__attribute__((noinline)) bool mmc_wait_not_busy(const MmcHost *host)
 {
     return wait_clear(host, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS);
 }
@@ -299,9 +304,11 @@ __attribute__((noinline)) static bool start_command(const MmcHost *host, uint32_
     return wait_clear(host, MMC_CMD, CMD_START, COMMAND_TIMEOUT_MS);
 }
 
-static bool response_ready(const MmcHost *host, uint32_t flags)
+__attribute__((noinline)) static bool send_command(const MmcHost *host, uint32_t argument,
+                                                   uint32_t flags)
 {
-    return wait_any(host, MMC_RINTSTS, INT_COMMAND_DONE, COMMAND_TIMEOUT_MS) &&
+    return start_command(host, argument, flags) &&
+           wait_any(host, MMC_RINTSTS, INT_COMMAND_DONE, COMMAND_TIMEOUT_MS) &&
            !command_failed(flags, read_register(host, MMC_RINTSTS));
 }
 
@@ -315,22 +322,20 @@ static void read_response(const MmcHost *host, uint32_t response[4])
 __attribute__((noinline)) bool mmc_command(const MmcHost *host, SdCommand command,
                                            uint32_t response[4])
 {
-    if (!wait_clear(host, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS)) {
+    if (!mmc_wait_not_busy(host)) {
         return false;
     }
     uint32_t flags = command_flags(command);
-    if (!start_command(host, command.argument, flags | command.index) ||
-        !response_ready(host, flags)) {
+    if (!send_command(host, command.argument, flags | command.index)) {
         return false;
     }
     read_response(host, response);
-    return command.response != SD_RESPONSE_SHORT_BUSY ||
-           wait_clear(host, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS);
+    return command.response != SD_RESPONSE_SHORT_BUSY || mmc_wait_not_busy(host);
 }
 
 static bool prepare_data(const MmcHost *host)
 {
-    if (!wait_clear(host, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS)) {
+    if (!mmc_wait_not_busy(host)) {
         return false;
     }
     if ((read_register(host, MMC_STATUS) & STATUS_FIFO_EMPTY) == 0) {
@@ -365,11 +370,16 @@ __attribute__((optimize("O2"))) static bool drain_fifo(const MmcHost *host, uint
 
 static CORE_COLD bool failed(const MmcHost *host, MmcStep step);
 
-static bool start_data(const MmcHost *host, uint32_t command, uint32_t address, uint32_t bytes)
+__attribute__((noinline)) static bool start_data(const MmcHost *host, uint32_t command,
+                                                 uint32_t address, uint32_t bytes)
 {
+    if (!prepare_data(host)) {
+        return failed(host, MMC_STEP_BUSY_BEFORE);
+    }
     write_register(host, MMC_BLKSIZ, bytes < BLOCK_BYTES ? bytes : BLOCK_BYTES);
     write_register(host, MMC_BYTCNT, bytes);
-    return start_command(host, address, CMD_DATA_READ | command);
+    return start_command(host, address, CMD_DATA_READ | command) ||
+           failed(host, MMC_STEP_COMMAND_START);
 }
 
 __attribute__((noinline)) static bool finish_data(const MmcHost *host)
@@ -387,11 +397,8 @@ __attribute__((noinline)) static bool finish_data(const MmcHost *host)
 static bool read_data(const MmcHost *host, uint8_t index, uint32_t address, uint32_t bytes,
                       uint32_t *words)
 {
-    if (!prepare_data(host)) {
-        return failed(host, MMC_STEP_BUSY_BEFORE);
-    }
     if (!start_data(host, index, address, bytes)) {
-        return failed(host, MMC_STEP_COMMAND_START);
+        return false;
     }
     if (!drain_fifo(host, words, bytes / 4)) {
         return failed(host, MMC_STEP_FIFO);
@@ -418,10 +425,10 @@ bool mmc_read_sd_status(const MmcHost *host, uint32_t words[16])
 static bool stop_transmission(const MmcHost *host, uint32_t argument)
 {
     uint32_t flags = CMD_STOP_ABORT | CMD_RESPONSE | CMD_CHECK_CRC | CMD_STOP_TRANSMISSION;
-    if (!start_command(host, argument, flags) || !response_ready(host, flags)) {
+    if (!send_command(host, argument, flags)) {
         return failed(host, MMC_STEP_STOP);
     }
-    if (!wait_clear(host, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS)) {
+    if (!mmc_wait_not_busy(host)) {
         return failed(host, MMC_STEP_BUSY_AFTER);
     }
     write_register(host, MMC_RINTSTS, INT_ALL);
@@ -480,13 +487,8 @@ bool mmc_stop(const MmcHost *host, uint32_t argument)
 bool mmc_write_blocks(const MmcHost *host, uint8_t index, uint32_t address, uint32_t count,
                       const uint32_t *words)
 {
-    if (!prepare_data(host)) {
-        return failed(host, MMC_STEP_BUSY_BEFORE);
-    }
-    write_register(host, MMC_BLKSIZ, BLOCK_BYTES);
-    write_register(host, MMC_BYTCNT, BLOCK_BYTES * count);
-    if (!start_command(host, address, CMD_DATA_READ | CMD_WRITE | index)) {
-        return failed(host, MMC_STEP_COMMAND_START);
+    if (!start_data(host, CMD_WRITE | index, address, BLOCK_BYTES * count)) {
+        return false;
     }
     if (!fill_fifo(host, words, BLOCK_WORDS * count)) {
         return failed(host, MMC_STEP_FIFO);
@@ -494,7 +496,7 @@ bool mmc_write_blocks(const MmcHost *host, uint8_t index, uint32_t address, uint
     if (!finish_data(host)) {
         return false;
     }
-    if (!wait_clear(host, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS)) {
+    if (!mmc_wait_not_busy(host)) {
         return failed(host, MMC_STEP_BUSY_AFTER);
     }
     return true;

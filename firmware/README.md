@@ -1,97 +1,116 @@
-# Gnarlyr
+# Gnarlyr Firmware
 
-Gnarlyr replaces FiiO's firmware on the full-size SNOWSKY ECHO (480 × 222 display). It is an independent project. SNOWSKY, FiiO, and ECHO belong to their respective owners.
+One portable C11 music-player core built for Rockchip RKnanoD hardware and a desktop SDL2 simulator.
 
-Version 1.0.0 is in development. The [known issues](docs/known-issues.md) record checks on the owner's 4 GB ECHO and the checks still needed for release.
+- **1.0.x Stable:** Snowsky ECHO.
+- **1.1.0-alpha Preview:** Snowsky ECHO, [Snowsky ECHO MINI (512 MB)](docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md).
 
-## Where it comes from
+See [downloads](../docs/downloads.md) for release availability and [known issues](docs/known-issues.md#installing) for hardware verification status.
 
-Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, open-source firmware for this player by another author. Podium is a fork of [EchoPod](https://github.com/BasilSkyWalk/echopod), the firmware for the Echo Mini. The interface, the library, playback, the updater, the Echo port and the equalizer are their authors' work. [`UPSTREAM.md`](UPSTREAM.md) records the exact starting point and what has been ported since; [`CREDITS.md`](CREDITS.md) lists everyone whose work is used.
+## Provenance
+
+Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, which forks [EchoPod](https://github.com/BasilSkyWalk/echopod). Their authors built the original player interface, library, playback stack, updater, ECHO port, and equalizer. [`UPSTREAM.md`](UPSTREAM.md) tracks our starting point and later ports; [`CREDITS.md`](CREDITS.md) lists every contributor and bundled project.
 
 ## Firmware at a glance
 
-The library combines internal storage and microSD when a readable card is present. Browse by cover or tag, play individual CUE tracks and audiobook chapters, and save queues as mixtapes. The player builds the library from tags and cover art. `tools/echo_sync.py` can build it on a computer.
-
-Sound controls include graphic and parametric EQ, ReplayGain, crossfeed, and headphone profiles. USB serves both drives in storage mode. In DAC mode it offers USB Audio Class 2.0 at high speed and Class 1.0 at full speed. See the [USB DAC guide](docs/user-guide.md#using-the-player-as-a-usb-dac) for supported rates and bit depths.
-
-The build, C source, and tools share [`identity.json`](identity.json) for the name, maker, image brand, version, data directory, update filename, and playlist directive.
+- **Library & playback:** Combines internal storage and microSD, browses by Cover Flow or tag, plays CUE tracks and audiobook chapters, and saves Up Next as Mixtapes. Builds the library on-device or on a computer with Gnarlyr Companion or `tools/echo_sync.py`.
+- **Sound:** Graphic and parametric EQ, ReplayGain, crossfeed, and headphone profiles.
+- **USB:** Exposes storage drives in USB mass-storage mode, or runs as a USB Audio Class 2.0 (high speed) / 1.0 (full speed) DAC. See the [USB DAC guide](docs/user-guide.md#using-the-player-as-a-usb-dac).
+- **Shared identity:** [`identity.json`](identity.json) defines the brand name, version, data directory, update filename, and playlist directive across C source, CMake, and Python tools.
 
 ## Documents
 
 | Document | Contents |
 |---|---|
-| [`docs/user-guide.md`](docs/user-guide.md) | Using the player: music layout, buttons, settings, updating, going back to FiiO's firmware |
-| [`docs/known-issues.md`](docs/known-issues.md) | Safety, what is unproven on a player, limits |
-| [`docs/release-notes.md`](docs/release-notes.md) | Release notes and unreleased changes |
-| [`docs/device-install.md`](docs/device-install.md) | Installing by file copy, later updates, and maskrom for a player that won't start |
-| [`docs/device-recovery.md`](docs/device-recovery.md) | Writing FiiO's firmware back through maskrom |
-| [`docs/architecture.md`](docs/architecture.md) | Layers, rules, device platform, tests |
-| [`docs/hardware.md`](docs/hardware.md) | The hardware the drivers talk to |
-| [`docs/library-format.md`](docs/library-format.md) | Library, covers, favorites and bookmark file formats |
-| [`ROADMAP.md`](ROADMAP.md) | Feature references and remaining device checks |
-| [`../AGENTS.md`](../AGENTS.md) | The repository and device rules |
+| [`docs/user-guide.md`](docs/user-guide.md) | Daily use: music layout, buttons, settings, and features |
+| [`docs/device-install.md`](docs/device-install.md) | First install, updates, and install status by model |
+| [`docs/device-recovery.md`](docs/device-recovery.md) | Model-specific rollback and ECHO MaskROM recovery |
+| [`docs/hardware.md`](docs/hardware.md) | Canonical board matrix, presets, display, DAC, and clocks |
+| [`docs/known-issues.md`](docs/known-issues.md) | Safety rules, hardware verification checklist, and limits |
+| [`docs/release-notes.md`](docs/release-notes.md) | Per-release notes used by the release packager |
+| [`docs/architecture.md`](docs/architecture.md) | Layers, HAL boundaries, device platform, and tests |
+| [`docs/library-format.md`](docs/library-format.md) | Library, cover, favorites, and bookmark file formats |
+| [`ROADMAP.md`](ROADMAP.md) | Feature index and validation references |
+| [`../AGENTS.md`](../AGENTS.md) | Repository and device safety rules |
 
 ## Build and test
 
-Follow the [root README](../README.md#building-the-firmware) to set up the Python environment and build an image. To build the simulator and run a focused native test, run these commands from the repository root with that environment active:
+Set up the Python environment and Arm toolchain from the [root README](../README.md#building-the-firmware). See the [hardware reference](docs/hardware.md) for image names and the [development workflow](../docs/development.md) for full checks.
+
+### Player presets
+
+Use the [SDL simulator](platform/sim/) to explore the interface with your music. The [Unicorn emulator](tools/player_emulator/) boots the compiled ARM image and models the display, controls, storage and audio hardware. Both run on your computer.
+
+| Player | Host preset | Unicorn board | Hardware settings |
+|---|---|---|---|
+| [ECHO](docs/hardware.md) | `dev` | `echo` | [ECHO board](boards/echo/board.cmake) |
+| [ECHO MINI 512 MB](docs/echo-mini-512.md) | `mini-512-dev` | `mini-512` | [512 MB board](boards/mini-512/board.cmake) |
+| [ECHO MINI 8 GB](docs/echo-mini-8gb.md) | `mini-512-dev` | `mini-8gb` | [8 GB board](boards/mini-8gb/board.cmake) |
+| [DAP Neo](docs/fosi-dap-neo.md) | `fosi-neo-dev` | `fosi-neo` | [Neo board](boards/fosi-neo/board.cmake) |
+
+The two MINI models share a screen and controls. Their host preset boots both storage variants separately in Unicorn.
+
+On a checkout with the [project build wrapper](../docs/development.md), set `preset` to the host preset above. The first command checks the simulator and boots the firmware. The second opens the interactive simulator.
 
 ```sh
-cmake -S firmware --preset dev -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python"
-cmake --build firmware/build/dev --parallel 4 --target echo_sim test_player
-ctest --test-dir firmware/build/dev -R '^test_player$' --output-on-failure
-mkdir -p .local/sim-system
-firmware/build/dev/platform/sim/echo_sim --card /path/to/music --system-dir .local/sim-system
+preset=fosi-neo-dev
+python3 tools/firmware.py test --preset "$preset" --group emulator
+python3 tools/firmware.py sim --preset "$preset" --card "/path/to/music"
 ```
 
-| Preset | Output |
-|---|---|
-| `dev` | Host build of the simulator and the tests, under UndefinedBehaviorSanitizer |
-| `device` | Cross-compiled `build/device/GNARLYR.IMG` with the developer rows in Settings → About |
-| `release` | `build/release/GNARLYR.IMG` with the short About menu |
+For a standalone SDL build with CMake, use the same host preset.
 
-Each image build reports used and free space in the code window, static RAM, and overlays. See the [development workflow](../docs/development.md) for the full suite and integration checks.
+```sh
+cmake -S firmware --preset "$preset" -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python"
+cmake --build "firmware/build/$preset" --parallel 4 --target player_sim
+mkdir -p ".local/$preset-system"
+"firmware/build/$preset/platform/sim/player_sim" --card "/path/to/music" --system-dir ".local/$preset-system"
+```
+
+For differences between boards, start with [Unicorn profiles](tools/player_emulator/profiles.py). The [test registry](tests/registration/emulator.cmake) connects the [shared scenarios](tests/emulator/scenarios/) and the [MINI](tests/emulator/test_mini_boot.py) and [Neo](tests/emulator/test_neo_boot.py) boot checks to the matching images.
 
 ## Simulator
 
-The simulator reads music from the card directory and writes the library, covers, and saved state to its system directory.
+The simulator reads music from `--card` (read-only) and writes library, covers, and saved state to `/.gnarlyr/` inside `--system-dir`.
 
 | Device button | Keyboard |
 |---|---|
 | Volume up (moves menus down) | Down arrow |
 | Volume down (moves menus up) | Up arrow |
 | Play | Return or Space |
-| Menu | M or Tab |
+| Neo wheel and Center | Mouse wheel and Return or Space |
+| Menu | `M` or Tab |
 | Back | Backspace or Escape |
-| Power | P |
+| Power | `P` |
 
 | Option | Effect |
 |---|---|
-| `--scale N` | Window scale (default 3) |
-| `--frames N` | Quit after N frames |
-| `--headless` | No window |
-| `--screenshot FILE.bmp` | Save the last frame on exit |
-| `--card DIR` | Use DIR as the card root (read only) |
-| `--system-dir DIR` | Read and write `/.gnarlyr/` (library, covers, resume, settings, favorites) in DIR |
-| `--battery N` | Report N % battery (default 80) |
-| `--charging` | Report the battery as charging |
-| `--keys LIST` | Play a key script, for example `down,down,play,back:long` (`up`, `down`, `play`, `menu`, `back`, `power`, each optionally `:long`) |
-
-Headless runs use a virtual clock for deterministic scripted screenshots. When running `echo_sim` directly, pass `--system-dir` to save state.
+| `--scale N` | Window scale (default `3`) |
+| `--frames N` | Quit after `N` frames |
+| `--headless` | Run without a window (uses a virtual clock for deterministic screenshots) |
+| `--screenshot FILE.bmp` | Save the final frame on exit |
+| `--card DIR` | Music root directory (read-only) |
+| `--system-dir DIR` | Persistent `/.gnarlyr/` directory |
+| `--battery N` | Report `N`% battery (default `80`) |
+| `--charging` | Report charging state |
+| `--keys LIST` | Scripted key sequence, e.g. `down,down,play,back:long` (`up`, `down`, `play`, `menu`, `back`, `power`, optional `:long`) |
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `identity.json` | Name, maker, identifier, version, data folder, update file and playlist directive |
-| `src/` | Portable app, freestanding C11, layered: `core` → `gfx`/`image`/`codec` → `fonts`/`ui`/`library`/`playback`/`settings` → `app`. `hal/` holds hardware interfaces only |
-| `platform/sim` | SDL2 simulator: implements `hal`, owns `main()` |
-| `platform/device/board` | Device-only drivers, start-up, linker scripts |
-| `platform/device/logic` | Driver logic without hardware access, unit-tested on the host |
-| `platform/device/core1` | Decoder programs for the second core |
-| `tools/` | Python: image builder, size report, emulator, library indexer, `echo_sync.py`, font and fixture generators |
-| `tests/` | One test executable per module, emulator scenarios, fixtures |
-| `docs/` | The documents listed above |
+| `identity.json` | Name, maker, identifier, version, data folder, update filename, and playlist directive |
+| `src/` | Freestanding C11 app (`core` → `gfx`/`image`/`codec` → `fonts`/`ui`/`library`/`playback`/`settings` → `app`); `hal/` defines hardware interfaces |
+| [`boards/`](boards/) | One hardware profile per board |
+| [`platform/sim/`](platform/sim/) | SDL2 simulator implementing `hal` and `main()` |
+| [`tools/player_emulator/`](tools/player_emulator/) | Shared Unicorn machine, peripheral models and native acceleration |
+| `platform/device/board` | Board-specific drivers, start-up, and linker scripts |
+| `platform/device/logic` | Pure driver logic unit-tested on the host |
+| `platform/device/core1` | Second-core audio decoders |
+| `tools/` | Image builder, size report, library indexer, `echo_sync.py`, and asset generators |
+| `tests/` | Per-module tests, emulator scenarios, and fixtures |
+| `docs/` | Technical and user documentation |
 
 ## License
 
-GPL-3.0-or-later. See [`LICENSE`](LICENSE). The bundled Inter font is under the SIL Open Font License 1.1 ([`assets/fonts/inter/OFL.txt`](assets/fonts/inter/OFL.txt)), and so are the glyph packs rendered from it. The simulator's decoders (dr_flac, dr_mp3, dr_wav) are public domain or MIT-0 ([`third_party/dr_libs/LICENSE`](third_party/dr_libs/LICENSE)). The player's MP3 decoder is libmad, GPL-2.0-or-later ([`third_party/libmad/COPYING`](third_party/libmad/COPYING)). The player's AAC decoder is FAAD2, GPL-2.0-or-later ([`third_party/faad2/COPYING`](third_party/faad2/COPYING)).
+GPL-3.0-or-later ([`LICENSE`](LICENSE)). Bundled Inter fonts and rendered glyph packs use the SIL Open Font License 1.1 ([`assets/fonts/inter/OFL.txt`](assets/fonts/inter/OFL.txt)). Simulator decoders (`dr_flac`, `dr_mp3`, `dr_wav`) are public domain or MIT-0 ([`third_party/dr_libs/LICENSE`](third_party/dr_libs/LICENSE)). Device MP3 (libmad) and AAC (FAAD2) decoders are GPL-2.0-or-later ([`third_party/libmad/COPYING`](third_party/libmad/COPYING), [`third_party/faad2/COPYING`](third_party/faad2/COPYING)).

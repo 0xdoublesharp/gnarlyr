@@ -56,7 +56,8 @@ static bool load(const char *path)
 
 int main(int argument_count, char **arguments)
 {
-    if (argument_count != 2 || !load(arguments[1])) {
+    bool stock = argument_count == 3 && strcmp(arguments[2], "--stock") == 0;
+    if ((!stock && argument_count != 2) || !load(arguments[1])) {
         printf("no device image at %s: skipped\n", argument_count >= 2 ? arguments[1] : "?");
         return SKIPPED;
     }
@@ -65,8 +66,9 @@ int main(int argument_count, char **arguments)
     UpdateFile file = {read_image, (uint32_t)image_size, NULL};
     UpdateStorage storage = {read_blank, refuse_write,          NULL,
                              0x2000,     0x2000 + SLOT_SECTORS, SLOT_SECTORS};
-    UpdateCheck check = updater_check(&file, &storage);
+    UpdateCheck check = updater_check(&file, &storage, false);
     free(image);
-    printf("updater check: %s\n", check == UPDATE_VALID ? "valid" : "INVALID");
-    return check == UPDATE_VALID ? 0 : 1;
+    bool valid = check == (stock ? UPDATE_STOCK : UPDATE_VALID);
+    printf("updater check: %s\n", valid ? "valid" : "INVALID");
+    return valid ? 0 : 1;
 }

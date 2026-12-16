@@ -74,7 +74,7 @@ def render_glyph(font, codepoint):
         return empty_glyph(codepoint, advance)
     cropped = quantized.crop(ink)
     return GlyphImage(codepoint, cropped.width, cropped.height, left + ink[0], -(upper + ink[1]),
-                      advance, list(cropped.getdata()))
+                      advance, list(cropped.tobytes()))
 
 
 def pack_face_numbers(assets_directory):
@@ -118,14 +118,59 @@ def glyph_table(glyphs):
     return lines, bytes(bitmap)
 
 
+def encode_boot_bitmap(data):
+    cost = [0] * (len(data) + 1)
+    steps = [None] * len(data)
+    for at in reversed(range(len(data))):
+        cost[at] = 9 + cost[at + 1]
+        steps[at] = (1, data[at])
+        for length in range(3, min(18, len(data) - at) + 1):
+            pos = data.find(data[at:at + length], max(0, at - 4096), at + length - 1)
+            if pos < 0:
+                break
+            if 17 + cost[at + length] < cost[at]:
+                cost[at] = 17 + cost[at + length]
+                steps[at] = (length, ((length - 3) << 12) | (at - pos - 1))
+
+    encoded = bytearray()
+    at = 0
+    while at < len(data):
+        marker = len(encoded)
+        encoded.append(0)
+        for bit in range(8):
+            if at == len(data):
+                break
+            length, value = steps[at]
+            encoded.append(value & 255)
+            if length > 1:
+                encoded[marker] |= 1 << bit
+                encoded.append(value >> 8)
+            at += length
+    return encoded
+
+
+def bitmap_source(prefix, bitmap):
+    lines = list(byte_lines(bitmap)) or ["    0x00,"]
+    raw = [f"static const uint8_t {prefix}_BITMAP[] = {{", *lines, "};"]
+    if prefix != "INTER_REGULAR_16":
+        return raw
+    return ["#if defined(ECHO_FONTS_PACKED) && !BOARD_COMPACT_DISPLAY",
+            '#include "boot_bitmap.h"',
+            f"static const uint8_t {prefix}_PACKED[] = {{",
+            *byte_lines(encode_boot_bitmap(bitmap)), "};",
+            "#ifdef ECHO_DEBUG_LOOP",
+            f'static uint8_t {prefix}_BITMAP[{len(bitmap)}] __attribute__((section(".glyph_ram"), aligned(4)));',
+            "#else", f"static uint8_t {prefix}_BITMAP[{len(bitmap)}];", "#endif",
+            "void fonts_prepare(void)", "{",
+            f"    boot_bitmap_decode({prefix}_BITMAP, sizeof {prefix}_BITMAP, {prefix}_PACKED);",
+            "}", "#else", *raw, "#endif"]
+
+
 def font_definition(font, glyphs):
     prefix = font.name.upper()
     glyph_lines, bitmap = glyph_table(glyphs)
-    bitmap_lines = list(byte_lines(bitmap)) or ["    0x00,"]
     return "\n".join([
-        f"static const uint8_t {prefix}_BITMAP[] = {{",
-        *bitmap_lines,
-        "};",
+        *bitmap_source(prefix, bitmap),
         "",
         f"static const Glyph {prefix}_GLYPHS[] = {{",
         *glyph_lines,
@@ -152,8 +197,13 @@ def font_source(font):
             font_definition(font, font.glyphs) + "#endif\n\n")
 
 
-def header_source(names):
+def header_source(names, resident=0):
     declarations = [f"extern const Font {constant_name(name)};" for name in names]
+    if resident:
+        declarations += ["", "#if BOARD_COMPACT_DISPLAY",
+                         "enum { FONT_BOOT_BYTES = 0 };", "#else",
+                         f"enum {{ FONT_BOOT_BYTES = {resident} }};", "void fonts_prepare(void);",
+                         "#endif"]
     return "\n".join(["#pragma once", "", '#include "gfx/font.h"', "", *declarations, ""])
 
 
@@ -176,8 +226,10 @@ def generated_outputs(config_path, style_file):
     config = json.loads(config_path.read_text())
     fonts = [build_font(spec, config["character_ranges"], config_path.parent)
              for spec in config["fonts"]]
+    size = next((len(glyph_table(font.glyphs)[1]) for font in fonts
+                 if font.name == "inter_regular_16"), 0)
     outputs = {
-        "include/fonts/fonts.h": formatted(header_source([font.name for font in fonts]), style_file),
+        "include/fonts/fonts.h": formatted(header_source([font.name for font in fonts], size), style_file),
         "fonts.c": formatted(fonts_source(fonts), style_file),
     }
     return fonts, outputs

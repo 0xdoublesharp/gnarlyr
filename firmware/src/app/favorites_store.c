@@ -34,14 +34,24 @@ static bool save(const FavoritesStore *store)
 FavoriteResult favorites_store_toggle_album(FavoritesStore *store, uint16_t album)
 {
     uint32_t key = library_album_key(store->library, album);
-    bool present = favorites_contains(&store->favorites, key);
-    if (!present && store->favorites.count == FAVORITES_CAPACITY) {
+    Favorites *list = &store->favorites;
+    int removed;
+    if (!favorites_edit(list, key, &removed)) {
         return (FavoriteResult){.change = FAVORITE_FULL, .saved = true};
     }
-    favorites_toggle(&store->favorites, key);
-    store->revision++;
-    FavoriteChange change = present ? FAVORITE_REMOVED : FAVORITE_ADDED;
-    return (FavoriteResult){.change = change, .saved = save(store)};
+    bool saved = save(store);
+    if (saved) {
+        store->revision++;
+    } else if (removed >= 0) {
+        for (int index = list->count++; index > removed; index--) {
+            list->keys[index] = list->keys[index - 1];
+        }
+        list->keys[removed] = key;
+    } else {
+        list->count--;
+    }
+    return (FavoriteResult){.change = removed >= 0 ? FAVORITE_REMOVED : FAVORITE_ADDED,
+                            .saved = saved};
 }
 
 const char *favorites_store_message(FavoriteResult result)

@@ -3,16 +3,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     struct,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_shuffle_fades_out_one_album_and_fades_in_the_next_on_the_output_clock(self):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         rate, output, tenths, level = 16000, 32000, 6, 12000
         volume = self.transition_volume(
             [("A.wav", self.tagged_wav("A", "Album A", rate, 24, level)),
@@ -55,8 +55,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_shuffle_fades_between_opus_albums_on_core_0(self):
-        from echo_emulator.core1_bridge import CORE1_OPUS, Core1Bridge
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_OPUS, Core1Bridge
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_SP
         tenths = 6
         volume = self.transition_volume([("A.opus", self.tagged_opus("A", "Album A")),
@@ -108,4 +108,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

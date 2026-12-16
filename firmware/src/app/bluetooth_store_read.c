@@ -14,7 +14,8 @@ enum {
     COUNT_AT = ENABLED_AT + 1,
     DEVICES_AT = COUNT_AT + 1,
     OUTPUT_AT = DEVICES_AT + BLUETOOTH_STORE_DEVICES * DEVICE_SIZE,
-    RECORD_SIZE = OUTPUT_AT + 1
+    PREFERENCE_AT = OUTPUT_AT + 1,
+    RECORD_SIZE = PREFERENCE_AT + 1
 };
 
 static bool has_address(const HalBluetoothDevice *device)
@@ -45,7 +46,7 @@ static uint32_t read_record(uint8_t *record)
         return 0;
     }
     uint32_t size = file.size < RECORD_SIZE ? file.size : RECORD_SIZE;
-    bool read = size == RECORD_SIZE && hal_file_read(file, 0, record, size);
+    bool read = size >= PREFERENCE_AT && hal_file_read(file, 0, record, size);
     hal_file_close(&file);
     if (!read || record[0] != 'B' || record[1] != 'T') {
         return 0;
@@ -70,9 +71,11 @@ void bluetooth_store_load(BluetoothSaved *saved)
 {
     uint8_t record[RECORD_SIZE];
     *saved = (BluetoothSaved){.enabled = false, .count = 0};
-    if (read_record(record) == RECORD_SIZE && record[VERSION_AT] == VERSION &&
-        record[ENABLED_AT] <= 1 && record[OUTPUT_AT] <= 1 &&
-        record[COUNT_AT] <= BLUETOOTH_STORE_DEVICES) {
+    uint32_t size = read_record(record);
+    if (size != 0 && record[VERSION_AT] == VERSION && record[ENABLED_AT] <= 1 &&
+        record[OUTPUT_AT] <= 1 && record[COUNT_AT] <= BLUETOOTH_STORE_DEVICES) {
         load_list(record, saved);
+        saved->prefer_bluetooth =
+            size > PREFERENCE_AT && record[PREFERENCE_AT] == BLUETOOTH_STORE_PREFER_BLUETOOTH;
     }
 }

@@ -6,6 +6,7 @@ typedef struct AboutBand {
     Rect band;
     Rect mark;
     Rect name;
+    const Font *font;
 } AboutBand;
 
 AboutBand about_layout_band(const Theme *theme, const char *name);

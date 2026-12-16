@@ -11,8 +11,6 @@
 #include "sd.h"
 #include "storage_reset.h"
 
-static FatVolume check_volume;
-
 typedef struct FormatProgress {
     HalCardProgress progress;
     void *context;
@@ -49,7 +47,7 @@ static bool format_with(CardFormat *work, HalCardInfo expected, HalCardProgress 
         return false;
     }
     storage_reset();
-    bool success = card_format_run(work) && fat_mount(&check_volume, work->device);
+    bool success = card_format_run(work) && fat_mountable(work->device);
     storage_reset();
     sd_forget();
     return success;

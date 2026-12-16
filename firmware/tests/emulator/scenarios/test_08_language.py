@@ -4,8 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     MISSING_TEXT,
@@ -32,9 +32,9 @@ def other_version_pack():
     return lang_pack.sealed(pack, lang_pack.index_size(len(segments)))
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def internal_volume(self, pack):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         folder = IDENTITY.data_directory
         volume.add_directory(folder)
@@ -70,8 +70,7 @@ class EchoImageTest(EchoImageHarness):
         session, machine = self.started_session(volume=self.internal_volume(pack),
                                                 prepare=lambda session: card.insert(session.machine))
         self.assertTrue(self.loaded_language_pack(session, pack))
-        slots = int.from_bytes(machine.read_memory(machine.symbols["slot_count"], 4), "little")
-        self.assertEqual(64, slots)
+        self.assert_glyph_capacity(machine)
         self.enter_settings(machine)
         self.assertTrue(self.loaded_language_pack(session, pack))
         self.assertTrue(self.loaded_language_segment(session, pack, SETTINGS_MODULE))
@@ -104,7 +103,7 @@ class EchoImageTest(EchoImageHarness):
                          lang_pack.fnv(data[44:], lang_pack.fnv(data[:40])))
 
     def test_a_descriptor_from_another_build_is_replaced(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         current, _ = self.started_session()
@@ -116,6 +115,49 @@ class EchoImageTest(EchoImageHarness):
         fresh, _ = self.started_session(volume=volume)
         self.assertEqual(fresh.fat().read(path), current.fat().read(path))
         self.assert_only_the_user_volume_changed(fresh)
+
+    def test_button_and_disc_capabilities_are_refreshed_from_the_running_image(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.session import repack
+        tag = "ca912345"
+
+        def set_tag(data, base):
+            start = base + make_image.BUILD_TAG_OFFSET
+            data[start:start + make_image.TEXT_FIELD_SIZE] = make_image.text_field(tag, "build tag")
+
+        image = repack(self.image, set_tag)
+        folder = IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(folder)
+        mark_build = f"{IDENTITY.version}-{tag}".encode("ascii")
+        mark = struct.pack("<I4B16s", lang_pack.fnv(mark_build), 1, 0, 0, 0, mark_build)
+        volume.add_file("continuity.bin", mark, directory=folder)
+        volume.add_file("button_caps.bin", b"stale descriptor", directory=folder)
+        volume.add_file("disc_caps.bin", b"stale descriptor", directory=folder)
+        card = self.with_card()
+        session, _ = self.started_session(
+            image=image, volume=volume, prepare=lambda session: card.insert(session.machine))
+        path = f"/{folder}/button_caps.bin"
+        record = session.fat().read(path)
+        self.assertFalse(card.fat().exists(path))
+        self.assertEqual(len(record), 80)
+        self.assertEqual(struct.unpack_from("<4s4B24s", record),
+                         (b"DSBC", 1, 1, 32, 11, mark_build.ljust(24, b"\0")))
+        self.assertEqual(record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
+        expected = [(control, 0, mask) for control, mask in
+                    enumerate([0x1FFF] * 8 + [0x001F] * 2 + [0x0003])]
+        self.assertEqual(list(struct.iter_unpack("<BBH", record[32:76])), expected)
+        self.assertEqual(struct.unpack_from("<I", record, 76)[0], lang_pack.fnv(record[:76]))
+        disc_path = f"/{folder}/disc_caps.bin"
+        disc_record = session.fat().read(disc_path)
+        self.assertFalse(card.fat().exists(disc_path))
+        self.assertEqual(len(disc_record), 32)
+        self.assertEqual(struct.unpack("<4s4B16s4sI", disc_record),
+                         (b"DSCP", 1, 3, 99, 3, mark_build.ljust(16, b"\0"),
+                          bytes(4), lang_pack.fnv(disc_record[:28])))
+        self.assertEqual(disc_record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
+        self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
 
     def test_refreshing_languages_leaves_loaded_audio_processing_intact(self):
         from unicorn import UC_HOOK_MEM_WRITE
@@ -216,4 +258,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

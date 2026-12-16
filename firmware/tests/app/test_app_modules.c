@@ -12,6 +12,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/audio.h"
+#include "hal/board_caps.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "headphone_store.h"
@@ -69,7 +70,8 @@ static void add_player_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void start_app(void)
@@ -520,7 +522,8 @@ static void quick_settings_cycles_from_the_style_settings_chose(void)
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, true);
     CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
-    run_script("build any\nset Now Playing style=Cassette\n");
+    run_script(BOARD_OPEN_REEL ? "build any\nset Now Playing style=Reel-to-reel\n"
+                               : "build any\nset Now Playing style=Cassette\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, false);
@@ -588,7 +591,7 @@ static void a_dac_headphone_change_over_a_value_list_gives_the_slot_back_before_
     int loads = fake_hal_module_loads();
     AppDacSettings dac = app_dac_settings();
     dac.headphones = 0;
-    app_remember_dac(dac);
+    app_remember_dac(&dac);
     wait_ms(20);
     CHECK(title_is("Sleep timer"));
     CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());
@@ -628,7 +631,7 @@ static void a_dac_headphone_change_restores_the_saved_ceiling_when_settings_cann
 
     AppDacSettings dac = app_dac_settings();
     dac.headphones = 2;
-    app_remember_dac(dac);
+    app_remember_dac(&dac);
     CHECK_EQUAL(24, hal_audio_headphones().ceiling);
     wait_ms(20);
     CHECK_EQUAL(1, app_headphone_profiles()->current);
@@ -1130,11 +1133,27 @@ static void an_unknown_internal_half_asks_for_one_music_check_at_start(void)
     CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
     fake_hal_set_empty_card(true);
     music_record_write(&(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET),
-                                      .internal_state = MUSIC_DRIVE_UNKNOWN});
+                                      .internal_state = MUSIC_DRIVE_UNKNOWN,
+                                      .folder_order = MUSIC_FOLDER_ORDER_REVISION});
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     CHECK(walks_after_restart() > 0);
     CHECK_EQUAL(0, walks_after_restart());
+}
+
+static void an_outdated_folder_order_asks_for_a_music_check_at_start(void)
+{
+    fake_hal_reset();
+    add_player_files();
+    CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
+    fake_hal_set_empty_card(true);
+    music_record_write(
+        &(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET), .folder_order = 0});
+    CHECK(!music_check_firmware_is_new());
+    CHECK(music_check_generation_moved());
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    CHECK(walks_after_restart() > 0);
 }
 
 static void a_moved_internal_music_generation_asks_for_a_music_check_at_start(void)
@@ -1180,6 +1199,7 @@ int main(void)
         TEST_CASE(a_smart_list_delete_question_swaps_to_views_and_back_on_cancel_or_delete),
         TEST_CASE(a_moved_internal_music_generation_asks_for_a_music_check_at_start),
         TEST_CASE(an_unknown_internal_half_asks_for_one_music_check_at_start),
+        TEST_CASE(an_outdated_folder_order_asks_for_a_music_check_at_start),
         TEST_CASE(a_matching_internal_music_generation_asks_for_nothing_at_start),
         TEST_CASE(about_omits_the_old_usb_controls_and_raw_dac_rows),
         TEST_CASE(discovery_screen_memory_belongs_to_the_library_module),

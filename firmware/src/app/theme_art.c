@@ -4,6 +4,7 @@
 
 #include "core/bytes.h"
 #include "gfx/art_codec.h"
+#include "hal/display.h"
 #include "ui/icons.h"
 
 enum {
@@ -39,8 +40,8 @@ static int find_key(const ThemeRuntime *runtime, ThemeArtRequest request)
             (key->text_size != THEME_PACK_ANY && key->text_size != request.text_size)) {
             continue;
         }
-        int next = (key->orientation == request.orientation ? 2 : 0) +
-                   (key->text_size == request.text_size ? 1 : 0);
+        int next = (key->orientation != THEME_PACK_EITHER ? 2 : 0) +
+                   (key->text_size != THEME_PACK_ANY ? 1 : 0);
         if (next > score) {
             best = (int)at;
             score = next;
@@ -52,18 +53,23 @@ static int find_key(const ThemeRuntime *runtime, ThemeArtRequest request)
 static bool size_fits(const uint8_t *bytes, uint16_t slot, uint32_t width, uint32_t height)
 {
     bool portrait = bytes[2] == 1;
-    if (slot >= THEME_ART_ICON) {
-        return bytes[19] == 0 && width - 1 < ICON_LARGE_GRID && height - 1 < ICON_LARGE_GRID;
-    }
     if (bytes[19] != 0) {
         return bytes[19] == THEME_PACK_TILE && slot == THEME_ART_LIST && width - 1 < 64 &&
                height - 1 < 64;
     }
-    if (slot == THEME_ART_CASSETTE_LABEL) {
-        return width == 160 && height == 48;
+    if (slot >= THEME_ART_ICON) {
+        return width - 1 < ICON_LARGE_GRID && height - 1 < ICON_LARGE_GRID;
     }
-    return bytes[2] < THEME_PACK_EITHER && width == (portrait ? 222u : 480u) &&
-           height == (portrait ? 480u : 222u);
+    if (slot == THEME_ART_CASSETTE_LABEL || slot >= THEME_ART_POWER_FIRST) {
+        return width == THEME_POWER_WIDTH &&
+               height == (slot == THEME_ART_CASSETTE_LABEL ? 48 : THEME_POWER_HEIGHT);
+    }
+    if (slot >= THEME_ART_CASSETTE_REEL_FIRST) {
+        return width == THEME_CASSETTE_REEL_SIZE && height == THEME_CASSETTE_REEL_SIZE;
+    }
+    return bytes[2] < THEME_PACK_EITHER &&
+           width == (portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE) &&
+           height == (portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE);
 }
 
 static bool descriptor_kept(const ThemeRuntime *runtime, int index, const uint8_t *bytes,
@@ -73,7 +79,8 @@ static bool descriptor_kept(const ThemeRuntime *runtime, int index, const uint8_
     uint16_t slot = (uint16_t)bytes_le16(bytes);
     bool indexed = art->codec == ART_CODEC_INDEXED && art->alpha <= bytes[17] + 1u;
     bool lossless = art->codec == ART_CODEC_LOSSLESS && bytes[17] == 0 && art->alpha <= 1 &&
-                    slot != THEME_ART_NOW_PLAYING;
+                    slot != THEME_ART_NOW_PLAYING &&
+                    (slot < THEME_ART_CASSETTE_SHELL || slot >= THEME_ART_ICON);
     return slot == key->slot && bytes[2] == key->orientation && bytes[3] == key->text_size &&
            (indexed || lossless) && (art->alpha == 0 || slot >= THEME_ART_ICON) && bytes[23] == 1 &&
            size_fits(bytes, slot, art->width, art->height);
@@ -128,7 +135,7 @@ static bool load_palette(ThemeRuntime *runtime, ThemeArtDesc *asset, ArtPalette 
     uint32_t color_bytes = colors - nibbles;
     palette->alpha_entries = asset->alpha;
     palette->entries = color_bytes / 2;
-    if (asset->alpha == 0 && asset->palette_ready) {
+    if (asset->palette_ready) {
         __builtin_memcpy(palette->colors, runtime->art.palette, sizeof palette->colors);
         return true;
     }
@@ -201,6 +208,9 @@ static bool draw_asset(const ArtJob *job, Canvas *canvas, Rect clip, Point origi
     const ThemeArtDesc *asset = job->asset;
     int width = asset->width;
     int height = asset->height;
+    if (clip.width <= 0) {
+        return true;
+    }
     int row = (clip.y - origin.y) % height;
     int first_from = (clip.x - origin.x) % width;
     bool tiled = first_from + clip.width > width;
@@ -233,6 +243,13 @@ static bool draw_asset(const ArtJob *job, Canvas *canvas, Rect clip, Point origi
     return true;
 }
 
+static bool fail_art(ThemeRuntime *runtime)
+{
+    runtime->pack.visual_style.scene_mask = 0;
+    theme_runtime_close(runtime);
+    return false;
+}
+
 bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
 {
     ThemeRuntime *runtime = context;
@@ -246,29 +263,29 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
     if (index < 0) {
         return false;
     }
+    Rect clip = rect_intersection(canvas->clip, request.area);
+    if (rect_is_empty(clip)) {
+        return true;
+    }
     ThemeArtDesc *asset = request.slot < THEME_ART_ICON ? &runtime->art.desc : &local;
     if (!describe(runtime, index, asset)) {
-        theme_runtime_close(runtime);
-        return false;
+        return fail_art(runtime);
     }
-    bool placed = request.slot >= THEME_ART_ICON || request.slot == THEME_ART_CASSETTE_LABEL;
+    bool placed =
+        request.slot >= THEME_ART_CASSETTE_LABEL && request.slot != THEME_ART_CASSETTE_SHELL;
     if (placed) {
         if (request.area.width < asset->width || request.area.height < asset->height) {
             return false;
         }
         request.area.width = asset->width;
         request.area.height = asset->height;
-    }
-    Rect clip = rect_intersection(canvas->clip, request.area);
-    if (rect_is_empty(clip)) {
-        return true;
+        clip = rect_intersection(clip, request.area);
     }
     ArtJob job = {runtime, asset, &palette, &window};
     Point origin = placed ? (Point){request.area.x, request.area.y} : (Point){0, 0};
     if (!load_palette(runtime, asset, &palette, window.bytes) ||
         !draw_asset(&job, canvas, clip, origin)) {
-        theme_runtime_close(runtime);
-        return false;
+        return fail_art(runtime);
     }
     return true;
 }

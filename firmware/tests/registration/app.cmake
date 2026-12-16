@@ -224,7 +224,7 @@ echo_add_unit_test(NAME test_browse_screen
 )
 echo_add_unit_test(NAME test_up_next_screen
     SOURCES app/test_up_next_screen.c app/fake_hal.c app/tape_fixture.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_cover_placeholders
@@ -234,7 +234,7 @@ echo_add_unit_test(NAME test_cover_placeholders
 )
 echo_add_unit_test(NAME test_cover_flow_order
     SOURCES app/test_cover_flow_order.c app/fake_hal.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_icons
@@ -251,9 +251,9 @@ echo_add_unit_test(NAME test_board_layout
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_now_playing_screen
-    SOURCES app/test_now_playing_screen.c app/fake_hal.c support/screen_snapshot.c
+    SOURCES app/test_now_playing_screen.c app/fake_hal.c support/screen_snapshot.c support/text_spy.c
     LIBRARIES echo_app echo_library_scan
-    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 echo_add_unit_test(NAME test_key_test_screen
     SOURCES app/test_key_test_screen.c app/fake_hal.c support/screen_snapshot.c
@@ -272,7 +272,7 @@ echo_add_unit_test(NAME test_bluetooth_link
 )
 echo_add_unit_test(NAME test_bluetooth_screen
     SOURCES app/test_bluetooth_screen.c app/fake_hal.c
-    LIBRARIES echo_app echo_library_scan
+    LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
@@ -314,7 +314,7 @@ echo_add_unit_test(NAME test_music_walk_progress
 )
 
 echo_add_unit_test(NAME test_cassette_now_playing
-    SOURCES app/test_cassette_now_playing.c app/fake_hal.c support/text_spy.c
+    SOURCES app/test_cassette_now_playing.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
@@ -325,10 +325,10 @@ echo_add_unit_test(NAME test_meter_now_playing
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
-if(TARGET echo_sim_glyphs)
+if(TARGET player_sim_glyphs)
     add_executable(meter_style_captures app/meter_style_captures.c app/fake_hal.c)
     target_link_libraries(meter_style_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
-        echo_sim_glyphs echo_check echo_options m)
+        player_sim_glyphs echo_check echo_options m)
     target_include_directories(meter_style_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/meter_style_frames)
     add_test(NAME meter_style_captures
@@ -336,8 +336,12 @@ if(TARGET echo_sim_glyphs)
     )
     add_executable(sunset_disc_captures app/sunset_disc_captures.c app/fake_hal.c)
     target_link_libraries(sunset_disc_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
-        echo_sim_glyphs echo_check echo_options m)
+        player_sim_glyphs echo_check echo_options m)
     target_include_directories(sunset_disc_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    add_executable(bluetooth_screen_captures app/bluetooth_screen_captures.c app/fake_hal.c)
+    target_link_libraries(bluetooth_screen_captures PRIVATE echo_app echo_library_fixtures
+        echo_device_logic player_sim_glyphs echo_check echo_options)
+    target_include_directories(bluetooth_screen_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 endif()
 
 echo_add_unit_test(NAME test_sunset_scene
@@ -345,8 +349,17 @@ echo_add_unit_test(NAME test_sunset_scene
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+echo_add_language_pack(ar ECHO_ARABIC_PACK)
+echo_add_language_pack(he ECHO_HEBREW_PACK)
+add_custom_target(echo_test_rtl_packs DEPENDS ${ECHO_ARABIC_PACK} ${ECHO_HEBREW_PACK})
+
 echo_add_unit_test(NAME test_extra_font
     SOURCES app/test_extra_font.c app/fake_hal.c support/test_glyph_face.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+target_compile_definitions(test_extra_font PRIVATE
+    ECHO_ARABIC_PACK="${ECHO_ARABIC_PACK}"
+    ECHO_HEBREW_PACK="${ECHO_HEBREW_PACK}"
+)
+add_dependencies(test_extra_font echo_test_rtl_packs)

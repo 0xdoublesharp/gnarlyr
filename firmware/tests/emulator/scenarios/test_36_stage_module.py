@@ -5,13 +5,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import (
+from player_image_harness import (
     PLAYBACK_SAFE_START_ROW,
     SETTINGS_PLAYBACK_GROUP,
     SOUND_EQUALIZER_ROW,
     DAC_MENU_HEADPHONES_ROW,
     DAC_PROMPT_KEYS,
-    EchoImageHarness,
+    PlayerImageHarness,
     IDENTITY,
     KEY_BACK,
     KEY_MENU,
@@ -59,9 +59,9 @@ BROWSE_SCRIPT = ["set Now Playing style=VU meters", "play", "down,play", "wait 6
                  "screenshot vu", "reconnect"]
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def styled_volume(self, style, fields=None, files=None):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 15, shuffle=0))
         settings[7] = 6
         settings[51] = (style & 1) << 5
@@ -78,13 +78,13 @@ class EchoImageTest(EchoImageHarness):
         return volume
 
     def styled_rig(self, style, fields=None, files=None, prepare=None):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                    volume=self.styled_volume(style, fields, files), module_elfs=self.module_elfs,
                    prepare=prepare)
 
     def swap_round(self, style):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(style)
         machine = rig.machine
         watch = ModuleWatch(rig.session)
@@ -165,7 +165,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_without_an_intact_stage_a_meter_style_plays_from_the_playing_module(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.evicted_rig(VU)
         session, machine = rig.session, rig.machine
         number, _ = self.module(machine, "stage")
@@ -193,8 +193,8 @@ class EchoImageTest(EchoImageHarness):
 
 
     def test_a_meter_style_swaps_only_for_the_artist_strip_and_survives_style_changes(self):
-        from echo_emulator.modules import ModuleWatch
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.modules import ModuleWatch
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), *BROWSE_SCRIPT, ""]).encode("ascii")
         volume = self.debug_volume(real_volume(playable=True, album_count=STRIP_ALBUMS),
                                    run_txt=script)
@@ -248,7 +248,7 @@ class EchoImageTest(EchoImageHarness):
         return latency
 
     def playing_rig(self, style):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(style)
         watch = ModuleWatch(rig.session)
         rig.open_songs()
@@ -323,7 +323,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def symbol_size(self, overlay, wanted):
-        from echo_emulator.machine import make_image
+        from player_emulator.machine import make_image
         path = next(elf for elf in self.module_elfs if Path(elf).stem == overlay.name)
         elf = Path(path).read_bytes()
         header = make_image.ELF_HEADER.unpack_from(elf)
@@ -437,7 +437,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_a_menu_hold_shortcut_over_the_equalizer_list_reloads_it_before_it_runs(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(COVER, {SETTINGS_LONG_PRESS_FIELD: LONG_PRESS_SHUFFLE})
         machine = rig.machine
         self.start_playing(rig)
@@ -460,7 +460,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_clean(rig, watch)
 
     def test_a_dac_headphone_change_over_the_headphone_list_reloads_it_before_drawing(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(COVER, prepare=lambda machine: setattr(machine, "usb_answer",
                                                                      HAL_USB_ANSWER_DAC))
         machine = rig.machine
@@ -496,7 +496,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_clean(rig, watch)
 
     def test_the_settings_equalizer_browser_keeps_its_names_after_a_usb_session(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(COVER)
         machine = rig.machine
         rig.session.run_to_home_screen()
@@ -516,7 +516,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_clean(rig, watch)
 
     def test_a_slot_file_failure_after_a_reload_clamps_the_equalizer_list(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(COVER, files={EQUALIZER_SLOTS_FILE: self.equalizer_slots({2, 5})})
         machine = rig.machine
         self.start_playing(rig)
@@ -569,7 +569,7 @@ class EchoImageTest(EchoImageHarness):
         return {slot for slot in range(8) if data[4 + 10 * slot] != 0xFF}
 
     def test_a_failed_menu_hold_shortcut_over_a_list_never_runs_the_cleared_slot(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(COVER, {SETTINGS_LONG_PRESS_FIELD: LONG_PRESS_SHUFFLE})
         machine, session = rig.machine, rig.session
         self.start_playing(rig)
@@ -595,7 +595,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_screenshot_right_after_a_music_check_draws_from_the_screen_owner(self):
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), *SCREENSHOT_SCRIPT, ""]).encode("ascii")
         volume = self.debug_volume(real_volume(playable=True, album_count=STRIP_ALBUMS),
                                    run_txt=script)
@@ -642,7 +642,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_wireframe_goodbye_with_damaged_playing_copies_tries_the_module_once(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(COVER)
         machine, session = rig.machine, rig.session
         playing_number, _ = self.module(machine, "playing")
@@ -660,7 +660,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.faults, [])
 
     def test_an_eq_edit_after_an_eviction_keeps_every_other_saved_slot(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         files = {EQUALIZER_SLOTS_FILE: self.equalizer_slots({0, 2}),
                  PARAMETRIC_FILE: self.parametric_bank({1, 3})}
         rig = self.styled_rig(COVER, {SETTINGS_LONG_PRESS_FIELD: LONG_PRESS_SHUFFLE}, files)
@@ -694,7 +694,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def wireframe_round(self, style, name):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(style)
         self.wait_for_initial_music_scan(rig)
         session = rig.session.reboot()
@@ -768,7 +768,7 @@ class EchoImageTest(EchoImageHarness):
 
 
     def test_now_playing_falls_back_and_stops_retrying_after_a_usb_dac_session_with_no_copy(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.styled_rig(VU, prepare=lambda machine: setattr(machine, "usb_answer", None))
         machine, session = rig.machine, rig.session
         rig.open_songs()
@@ -814,4 +814,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

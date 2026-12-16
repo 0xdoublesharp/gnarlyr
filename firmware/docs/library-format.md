@@ -35,7 +35,7 @@ Each section directory entry is `u32 offset`, `u32 count`, `u16 record size`, `u
 
 ## Optional ReplayGain extension
 
-The device scanner and PC indexer append a checked gain table after the normal sections when gain metadata exists. The base header and records stay at version 2, and the gain table is excluded from the content fingerprint used by saved playback and labels. The extension layout, validation and reserved-file publication rules are in [ReplayGain metadata](replay-gain.md#library-cache).
+The device scanner and PC indexer append a checked gain table after the normal sections when gain metadata exists. The base header and records stay at version 2, and the gain table is excluded from the content fingerprint used by saved playback and labels (`src/library/replay_gain.c`).
 
 ## Records
 
@@ -59,7 +59,7 @@ Field notes:
 Track, album and folder indices mean something only for the database they were read from. Files that store indices carry a fingerprint of that database and are ignored when it differs.
 
 - The layout fingerprint (`library_fingerprint`) is the FNV-1a hash of every section's offset and count, from the header alone. Two databases with the same counts and section sizes share it, for example after retagging a song with a title of the same length. The session journal and `favorite_added.bin` use it.
-- The content fingerprint (`library/library_content`) is the FNV-1a hash of the 128-byte header followed by every section's records, in section order: every byte that decides what an index means, including a folder's flags and the music counts. Padding between sections and the unused rest of the reserved file are left out, so the same database has the same fingerprint wherever it is stored. The stored track order and the session journal use it (`docs/playback-store.md`).
+- The content fingerprint (`library/library_content`) is the FNV-1a hash of the 128-byte header followed by every section's records, in section order: every byte that decides what an index means, including a folder's flags and the music counts. Padding between sections and the unused rest of the reserved file are left out, so the same database has the same fingerprint wherever it is stored. The stored track order and the session journal use it (`src/playback/store.c`).
 
 The content fingerprint costs one pass over the database, so it is not part of `library_open`. `library_content_begin` and `library_content_step` compute it, at most 512 bytes and one read per step, and the result is kept in the `Library`: `library_content_fingerprint` reports it without reading, and reports nothing until the pass has finished, after a failed read, for a library that did not open, and again after `library_open` or a new pass. The in-memory extra playlist (`Library.extra`) is not part of it. `test_library_content` checks each of these.
 
@@ -100,7 +100,7 @@ The desktop chapter reader seeks past audio payloads and reads only bounded atom
 
 ## Files and tags
 
-The indexer lists every format stock plays, and Opus: `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a` and `.m4b` (AAC or ALAC), `.wav`, `.wma`, `.ape`, `.dsf` and `.dff`, skipping hidden files and folders (a name starting with `.`). Each field takes the first non-empty value, trimmed:
+The indexer recognises `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a` and `.m4b` (AAC or ALAC), `.wav`, `.aif`, `.aiff`, `.aifc`, `.wma`, `.ape`, `.dsf`, `.dff`, and `.qoa`, skipping hidden files and folders (a name starting with `.`). Each field takes the first non-empty value, trimmed:
 
 | Field | Vorbis comment (FLAC, Ogg Vorbis, OpusTags) | ID3 (MP3, WAV, DSF, DFF) | MP4 atom | APEv2 (any case) | ASF (WMA) |
 |---|---|---|---|---|---|

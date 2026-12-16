@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
+
 const char PLAYER_SESSION_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/session.bin";
 const char PLAYER_ORDER_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/order.bin";
 
@@ -15,8 +17,8 @@ void player_storage_init(PlayerStorage *storage)
                                .order_file.path = PLAYER_ORDER_PATH};
 }
 
-StoreLoad player_storage_load(PlayerStorage *storage, uint32_t fingerprint, uint32_t limit,
-                              SessionState *state)
+CORE_COLD StoreLoad player_storage_load(PlayerStorage *storage, uint32_t fingerprint,
+                                        uint32_t limit, SessionState *state)
 {
     path_file_find(&storage->session_file);
     SessionJournalConfig config = {.file = path_file_store(&storage->session_file),
@@ -25,7 +27,8 @@ StoreLoad player_storage_load(PlayerStorage *storage, uint32_t fingerprint, uint
     return session_journal_open(&storage->journal, config, state);
 }
 
-StoreResult player_storage_save(PlayerStorage *storage, uint32_t limit, const SessionState *state)
+CORE_COLD StoreResult player_storage_save(PlayerStorage *storage, uint32_t limit,
+                                          const SessionState *state)
 {
     if (storage->write_blocked ||
         !path_file_prepare(&storage->session_file, SESSION_RESERVED_BYTES)) {
@@ -43,8 +46,8 @@ StoreResult player_storage_save(PlayerStorage *storage, uint32_t limit, const Se
     return session_journal_save(&storage->journal, state);
 }
 
-StoreLoad player_storage_order(PlayerStorage *storage, TrackOrder *order,
-                               const uint32_t *generation)
+CORE_COLD StoreLoad player_storage_order(PlayerStorage *storage, TrackOrder *order,
+                                         const uint32_t *generation)
 {
     bool ready = generation == NULL
                      ? !storage->write_blocked &&

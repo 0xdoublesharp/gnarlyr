@@ -91,7 +91,9 @@ static bool read_song(void *context, uint32_t offset, void *bytes, uint32_t size
 
 static bool open_song(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
-    (void)path;
+    if (strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin") == 0) {
+        return false;
+    }
     ScanCard *scan = context;
     scan->opened++;
     *source = (ByteSource){read_song, NULL};
@@ -151,7 +153,7 @@ static ScanResult scan_tracks(ScanCard *scan, ScanStats *stats, uint32_t scratch
     static uint32_t listing[LISTING_MEMORY / 4];
     scan->opened = 0;
     ScanJob job = {
-        .files = {open_album, next_song, close_file, open_song, close_file, scan},
+        .files = {open_album, next_song, close_file, open_song, close_file, scan, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,

@@ -2,9 +2,12 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+
+#include "listening_snapshot.h"
 
 enum {
     RETRY_MS = 1000,
@@ -42,6 +45,7 @@ void listening_store_attach(ListeningStore *store, const Library *library, Store
 void listening_store_detach(ListeningStore *store)
 {
     store->waiting = false;
+    store->deferred = false;
     store->failed = false;
     store->following = false;
 }
@@ -61,7 +65,7 @@ static bool note_boot(ListeningStore *store)
     return !boot->pending;
 }
 
-void listening_store_load(ListeningStore *store, const Library *library)
+CORE_COLD void listening_store_load(ListeningStore *store, const Library *library)
 {
     *store = (ListeningStore){.library = library, .boot = store->boot};
     StoreFile file =
@@ -86,44 +90,83 @@ static bool reload_pending(ListeningStore *store)
     return store->log.root.next == store->pending_sequence || !store->waiting;
 }
 
-static void save_pending(ListeningStore *store, uint32_t now_ms)
+static bool snapshot_name(const Library *library, uint32_t offset, char *name)
+{
+    if (!library_read_string(library, offset, name, LISTENING_TEXT_BYTES)) {
+        return false;
+    }
+    for (size_t i = 1; i < LISTENING_TEXT_BYTES; i++) {
+        if (name[i - 1] == '\0') {
+            name[i] = '\0';
+        }
+    }
+    return true;
+}
+
+static bool capture_names(const ListeningStore *store, ListeningSnapshot *names, uint16_t *number)
+{
+    const Library *library = store->library;
+    const ListeningTrack *track = &store->pending.track;
+    LibraryTrack record;
+    LibraryAlbum album;
+    LibraryGroup artist;
+    uint32_t key;
+    if (!library_read_track(library, track->index, &record) ||
+        !listening_key(library, &record, &key) || key != track->key ||
+        !library_read_album(library, record.album, &album) ||
+        !library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist) ||
+        !snapshot_name(library, record.title, names->title) ||
+        !snapshot_name(library, artist.name, names->artist) ||
+        !snapshot_name(library, album.title, names->album)) {
+        return false;
+    }
+    *number = record.number;
+    return true;
+}
+
+CORE_COLD static void save_snapshot(const ListeningStore *store)
+{
+    ListeningSnapshot names = {0};
+    StoreHeader header = {.generation = store->pending_sequence,
+                          .bytes = SNAPSHOT_BYTES,
+                          .binding = snapshot_binding(&store->pending.track)};
+    if (!capture_names(store, &names, &header.count)) {
+        return;
+    }
+    store_encode(&SNAPSHOT_KIND, &header, (uint8_t *)&names);
+    uint32_t slot = store->pending_sequence % LISTENING_LOG_CAPACITY;
+    (void)hal_file_write_at(LISTENING_NAMES_PATH, slot * STORE_BLOCK_BYTES, &names, sizeof names);
+}
+
+CORE_COLD static void save_pending(ListeningStore *store, uint32_t now_ms)
 {
     if (!store->waiting || (int32_t)(now_ms - store->retry_ms) < 0) {
         return;
     }
     store->retry_ms = now_ms + RETRY_MS;
-    if (store->log.needs_reload && !reload_pending(store)) {
-        store->failed = true;
-        return;
+    if ((!store->log.needs_reload || reload_pending(store)) && store->waiting && note_boot(store)) {
+        StoreResult result = listening_log_append(&store->log, &store->pending);
+        store->waiting = result != STORE_DONE && result != STORE_IDLE;
     }
-    if (!store->waiting) {
-        store->failed = false;
-        return;
+    if (!store->waiting && store->file.path != NULL &&
+        store->log.root.next == store->pending_sequence + 1) {
+        save_snapshot(store);
     }
-    if (!note_boot(store)) {
-        store->failed = true;
-        return;
-    }
-    StoreResult result = listening_log_append(&store->log, &store->pending);
-    store->waiting = result != STORE_DONE && result != STORE_IDLE;
     store->failed = store->waiting;
 }
 
 static void finish(ListeningStore *store, ListeningEnd end, uint32_t now_ms)
 {
-    if (!store->following) {
+    if (store->following) {
+        store->following = false;
+        store->active.end = end;
+        store->deferred = store->active.listened_ms != 0;
+    }
+    if (!store->deferred || store->waiting) {
         return;
     }
-    store->following = false;
-    if (store->active.listened_ms == 0) {
-        return;
-    }
-    if (store->waiting) {
-        store->failed = true;
-        return;
-    }
+    store->deferred = false;
     store->pending = store->active;
-    store->pending.end = end;
     store->pending_sequence = store->log.root.next;
     store->waiting = true;
     store->retry_ms = now_ms;
@@ -231,8 +274,14 @@ static ListeningEnd changed_end(const ListeningStore *store)
 void listening_store_follow(ListeningStore *store, ListeningObservation observation,
                             uint32_t now_ms)
 {
-    save_pending(store, now_ms);
     bool same = store->observed && same_play(store->previous, observation);
+    if (store->following && !same) {
+        store->retry_ms = now_ms;
+    }
+    save_pending(store, now_ms);
+    if (store->deferred) {
+        finish(store, store->active.end, now_ms);
+    }
     if (store->following) {
         backfill_clock(&store->active, now_ms);
         if (same && observation.status.duration_ms != 0) {
@@ -263,7 +312,7 @@ void listening_store_follow(ListeningStore *store, ListeningObservation observat
                    now_ms);
         }
     }
-    if (!store->following && observation.status.has_track) {
+    if (!store->following && !store->deferred && observation.status.has_track) {
         begin(store, observation, now_ms);
     }
     store->previous = observation;
@@ -273,8 +322,8 @@ void listening_store_follow(ListeningStore *store, ListeningObservation observat
 
 void listening_store_flush(ListeningStore *store, ListeningObservation observation, uint32_t now_ms)
 {
+    store->retry_ms = now_ms;
     listening_store_follow(store, observation, now_ms);
     finish(store, LISTENING_STOPPED, now_ms);
-    save_pending(store, now_ms);
     store->observed = false;
 }

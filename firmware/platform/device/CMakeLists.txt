@@ -1,14 +1,22 @@
+set(ECHO_PANEL_SOURCE board/panel_${BOARD_PANEL_DRIVER}.c)
+set_property(SOURCE board/bluetooth.c APPEND PROPERTY
+    COMPILE_DEFINITIONS BOARD_HAS_BLUETOOTH=${BOARD_HAS_BLUETOOTH})
+set_property(SOURCE board/debug_rtc.c board/wall_time.c APPEND PROPERTY
+    COMPILE_DEFINITIONS BOARD_HAS_RTC=${BOARD_HAS_RTC})
+
 add_executable(echo_device
     board/audio.c
     board/audio_dsp.c
     board/audio_effects.c
     board/audio_process.c
+    board/audio_source.c
     board/bluetooth.c
     board/clock.c
     board/clock_switch.c
     board/core1.c
     board/cru.c
     board/dac.c
+    board/dac_i2c.c
     board/dmac.c
     board/display.c
     board/emmc.c
@@ -35,6 +43,7 @@ add_executable(echo_device
     board/startup.c
     board/storage.c
     board/storage_reserve.c
+    board/persist_module.c
     board/system.c
     board/trial.c
     board/update_request.c
@@ -44,10 +53,10 @@ add_executable(echo_device
     board/wall_time.c
     board/wide_divide.c
 )
-target_sources(echo_device PRIVATE board/panel_vop.c)
+target_sources(echo_device PRIVATE ${ECHO_PANEL_SOURCE})
 target_include_directories(echo_device PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 if(NOT ECHO_RELEASE)
-    target_sources(echo_device PRIVATE board/debug_session.c board/profiler.c)
+    target_sources(echo_device PRIVATE board/debug_session.c board/profiler.c board/trial_script.c)
     set(ECHO_PROFILE_BUCKET_SHIFT 7)
 endif()
 set(ECHO_CORE1_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1.ld)
@@ -258,6 +267,8 @@ set(ECHO_OVERLAY_IMPORTS
     hal_bluetooth_status
     app_standby
     app_release_audio
+    hal_display_set_brightness
+    hal_display_set_power
     COVER_CACHE_PATH
     LIBRARY_SCRATCH_PATH
     LIBRARY_STORE_PATH
@@ -265,12 +276,20 @@ set(ECHO_OVERLAY_IMPORTS
     RESCAN_TIMES_PATH
     hal_clock_wall
     hal_system_extension_code
-    app_dac_settings
     USB_AUDIO_RATES
-    app_remember_dac
     app_show_notice
-    app_show_usb_area
-    app_show_usb_status
+    app
+    app_capture_settings
+    app_board_theme
+    app_render
+    app_render_area
+    app_set_display
+    app_light_after_first_frame
+    frame_diff_mask
+    usb_screen_draw_fallback
+    player_set_wired_steps
+    player_save
+    settings_store_save
     app_theme_pack_active
     app_theme
     charge_screen_text
@@ -284,7 +303,10 @@ set(ECHO_OVERLAY_IMPORTS
     font_pack_hold
     fat_reserve
     hal_file_grow
+    fat_mountable
+    fat_delete
     hal_file_reserve
+    hal_file_publish
     footer_hints_height
     footer_hints_draw
     label_draw
@@ -308,20 +330,10 @@ set(ECHO_OVERLAY_IMPORTS
     board_audio_stream_pause
     board_audio_stream_play
     board_audio_stream_ring
-    board_audio_volume_level
     board_display_service
     board_wait_for_key
     board_wait_for_power_hold
     board_wall_time_set
-    usb_activity_start
-    usb_activity_follow
-    usb_activity_now
-    usb_activity_quiet
-    usb_activity_written_kib
-    usb_fallback_start
-    usb_fallback_enumerated
-    usb_fallback_due
-    usb_forced_connected
     emmc_read
     emmc_start
     emmc_volume_read
@@ -357,6 +369,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_short_name_text
     fat_trimmed_length
     exfat_file_from_set
+    exfat_find_entry
     exfat_read_names
     exfat_read_set
     hal_file_close
@@ -368,7 +381,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_system_borrow_listing
     hal_system_borrow_scratch
     hal_system_keep_alive
-    hal_input_next_transition
+    hal_input_next_event
     hal_input_waiting
     hal_power_cable
     hal_power_battery
@@ -406,15 +419,21 @@ set(ECHO_OVERLAY_IMPORTS
     list_view_fit_rows
     list_view_init
     list_view_move
+    list_view_row_area
     rect_is_empty
     theme_is_portrait
-    app_headphone_profiles
     hal_audio_set_headphones
     string_builder_append
     string_builder_append_char
     string_builder_append_unsigned
     string_builder_make
 )
+if(BOARD_OPEN_REEL)
+    list(APPEND ECHO_OVERLAY_IMPORTS home_art_draw_progress)
+endif()
+if(BOARD_POWER_HAS_DAC_CHARGE)
+    list(APPEND ECHO_OVERLAY_IMPORTS board_dac_charge_paused)
+endif()
 if(NOT ECHO_RELEASE)
     list(APPEND ECHO_OVERLAY_IMPORTS
         app_battery_estimate
@@ -432,7 +451,7 @@ if(NOT ECHO_RELEASE)
         board_debug_loop
         board_debug_usb_forced
         board_debug_history
-        board_debug_usb_is_powered
+        board_usb_core_powered
         board_debug_usb_kept_on
         board_idle_microseconds
         board_power_charge_pin
@@ -463,7 +482,7 @@ if(NOT ECHO_RELEASE)
         list(APPEND ECHO_OVERLAY_IMPORTS strip_renderer_render)
     endif()
 endif()
-set(ECHO_DEVICE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/board/echo_device.ld)
+set(ECHO_DEVICE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/board/rknanod.ld)
 set_target_properties(echo_device PROPERTIES
     SUFFIX .elf
     LINK_DEPENDS ${ECHO_DEVICE_LINKER_SCRIPT}
@@ -479,18 +498,21 @@ if(CMAKE_CROSSCOMPILING)
         board/audio_dsp.c
         board/audio_effects.c
         board/audio_process.c
+        board/audio_source.c
         board/bluetooth.c
         board/clock.c
         board/clock_switch.c
         board/cru.c
         board/core1.c
         board/dac.c
+        board/dac_i2c.c
         board/display.c
         board/dmac.c
         board/emmc.c
         board/sd.c
         board/storage.c
         board/storage_reserve.c
+        board/persist_module.c
         board/usb.c
         board/debug_battery_trace.c
         board/debug_poke.c
@@ -514,7 +536,7 @@ if(CMAKE_CROSSCOMPILING)
         board/main.c
         board/mmc.c
         board/overlay.c
-        board/panel_vop.c
+        ${ECHO_PANEL_SOURCE}
         board/panic.c
         board/power.c
         board/profiler.c
@@ -531,7 +553,6 @@ if(CMAKE_CROSSCOMPILING)
         board/usb_listen.c
         board/usb_report.c
         board/usb_session.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_loop.c
         ${PROJECT_SOURCE_DIR}/src/app/library_rescan_job.c
         ${PROJECT_SOURCE_DIR}/src/app/hidden_scan.c
         ${PROJECT_SOURCE_DIR}/src/app/scan_guard.c
@@ -541,13 +562,24 @@ if(CMAKE_CROSSCOMPILING)
     )
     set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/logic/debug_report.c
         TARGET_DIRECTORY echo_device_logic
-        PROPERTIES COMPILE_OPTIONS "-Os;-fno-reorder-blocks")
+        PROPERTIES COMPILE_OPTIONS "-Os;-fno-reorder-blocks;-flto;-ffat-lto-objects")
+    set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/library/library_browse.c
+        TARGET_DIRECTORY echo_library APPEND PROPERTY COMPILE_OPTIONS -Oz)
+    set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/playback/play_queue.c
+        TARGET_DIRECTORY echo_playback APPEND PROPERTY COMPILE_OPTIONS -Oz)
     set_source_files_properties(
         logic/usb_audio_descriptors.c
         logic/usb_audio_hid.c
         TARGET_DIRECTORY echo_device_logic
         PROPERTIES COMPILE_OPTIONS -Os
     )
+    if(NOT ECHO_RELEASE)
+        set_source_files_properties(board/debug_battery_trace.c board/debug_poke.c
+            board/debug_report_file.c board/debug_rtc.c board/debug_rtc_calls.c
+            board/debug_script_file.c board/debug_session.c board/debug_usb_power.c
+            board/panic.c board/profiler.c board/usb_report.c
+            PROPERTIES COMPILE_OPTIONS -Oz)
+    endif()
 endif()
 target_link_libraries(echo_device PRIVATE echo_app echo_device_logic echo_options echo_lto)
 list(TRANSFORM ECHO_OVERLAY_IMPORTS PREPEND "-Wl,--require-defined=" OUTPUT_VARIABLE
@@ -558,6 +590,7 @@ if(NOT ECHO_RELEASE)
 endif()
 target_link_options(echo_device PRIVATE
     -Os -flto -flto-partition=one
+    $<$<NOT:$<BOOL:${ECHO_RELEASE}>>:-Oz;-fipa-pta>
     ${ECHO_OVERLAY_IMPORT_OPTIONS}
     -T${ECHO_DEVICE_LINKER_SCRIPT}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_device.map
@@ -576,6 +609,7 @@ add_executable(echo_rescan_overlay
     logic/exfat_list.c
     logic/fat_utf8.c
 )
+target_compile_options(echo_rescan_overlay PRIVATE -Os)
 target_include_directories(echo_rescan_overlay PRIVATE
     board
     logic
@@ -600,6 +634,7 @@ target_link_options(echo_rescan_overlay PRIVATE
 set(ECHO_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
 add_executable(echo_usb_overlay
     overlay/usb_overlay.c
+    ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
@@ -637,14 +672,12 @@ if(NOT ECHO_RELEASE)
         board/debug_report_reads.c
         logic/rtc_registers.c
         ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_runner_begin.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script.c
+        ${PROJECT_SOURCE_DIR}/src/core/key_script.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c)
     set_source_files_properties(
+        ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
         ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_runner_begin.c
         ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
@@ -653,15 +686,10 @@ if(NOT ECHO_RELEASE)
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
         ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
         ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
         ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
-        board/debug_report_file.c
-        board/debug_report_reads.c
-        board/debug_script_file.c
         board/fifo_words.c
         board/profiler_prepare.c
         board/time_file_take.c
@@ -678,6 +706,13 @@ if(NOT ECHO_RELEASE)
         logic/updater_install.c
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
     set_source_files_properties(
+        ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
+        ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
+        board/debug_report_file.c
+        board/debug_report_reads.c
+        board/debug_script_file.c
+        PROPERTIES COMPILE_OPTIONS "-Oz;-flto;-ffat-lto-objects")
+    set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
         board/usb_figure.c
@@ -685,6 +720,9 @@ if(NOT ECHO_RELEASE)
     if(ECHO_USB_SCREEN_CAPTURES)
         target_sources(echo_usb_overlay PRIVATE board/usb_screen_capture.c)
     endif()
+endif()
+if(ECHO_BOARD STREQUAL "echo")
+    target_sources(echo_usb_overlay PRIVATE logic/fat_list.c logic/exfat_list.c logic/fat_utf8.c)
 endif()
 set_target_properties(echo_usb_overlay PROPERTIES
     SUFFIX .elf
@@ -700,7 +738,7 @@ target_include_directories(echo_usb_overlay PRIVATE
 )
 target_link_libraries(echo_usb_overlay PRIVATE echo_device_logic echo_options gcc)
 if(NOT ECHO_RELEASE)
-    set(ECHO_USB_OVERLAY_LTO_OPTIONS -Os -flto -flto-partition=one)
+    set(ECHO_USB_OVERLAY_LTO_OPTIONS -Oz -flto -flto-partition=one)
 else()
     set(ECHO_USB_OVERLAY_LTO_OPTIONS -fno-lto)
 endif()
@@ -741,7 +779,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -770,12 +808,24 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endforeach()
     add_library(${module_target}_objects OBJECT ${module_sources})
     target_compile_definitions(${module_target}_objects PRIVATE ECHO_DEVICE_MODULE)
+    if(module STREQUAL "stage")
+        target_compile_definitions(${module_target}_objects PRIVATE ECHO_STAGE_MODULE)
+    endif()
     if(module STREQUAL "dsp")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
         target_compile_definitions(${module_target}_objects PRIVATE
             aiff_probe=audio_dsp_aiff
             core1_open_m4a=audio_dsp_open_m4a
             m4a_stream_read=audio_dsp_read_m4a
+            ECHO_MP4_FLAT_ONLY
+        )
+    endif()
+    if(module STREQUAL "m4a_fragment")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            ECHO_MP4_FRAGMENT_ONLY
+            core1_open_m4a=audio_fragment_open_m4a
+            m4a_stream_read=audio_fragment_read_m4a
         )
     endif()
     if(module STREQUAL "process")
@@ -803,20 +853,27 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             headphone_store_load=trial_headphone_store_load
             settings_store_read=trial_settings_store_read
+            settings_store_restore_playback=trial_settings_store_restore_playback
             player_restore=trial_player_restore
             favorites_store_read=trial_favorites_store_read
+            favorite_playlist_read=trial_favorite_playlist_read
             spoken_store_read=trial_spoken_store_read
+            listening_log_open=trial_listening_log_open
+            library_store_open=trial_library_store_open
             bluetooth_store_load=trial_bluetooth_store_load
             card_files_prepare_step=trial_card_files_prepare_step
             card_files_start_scan=trial_card_files_start_scan)
     endif()
     if(module STREQUAL "extension")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_compile_options(${module_target}_objects PRIVATE -Oz -flto -ffat-lto-objects)
         target_include_directories(${module_target}_objects PRIVATE board)
         target_compile_definitions(${module_target}_objects PRIVATE
             hal_clock_set_wall=extension_hal_clock_set_wall
             hal_clock_restore_wall=extension_hal_clock_restore_wall
             hal_file_remove=extension_hal_file_remove
+            listening_log_append=extension_listening_log_append
+            listening_log_note=extension_listening_log_note
             theme_art_module_draw=extension_theme_art_module_draw
             standby_follow=extension_standby_follow
             standby_frame=extension_standby_frame
@@ -841,6 +898,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endif()
     if(module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_include_directories(${module_target}_objects PRIVATE board)
         target_compile_definitions(${module_target}_objects PRIVATE
             audio_fade_in=audio_effects_fade_in
@@ -850,6 +908,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_engine_settle=audio_effects_module_settle
             hal_system_rtc_read=audio_effects_rtc_read
             hal_system_rtc_set=audio_effects_rtc_set
+            hal_system_probe=audio_effects_probe
+            hal_system_power_levels=audio_effects_power_levels
         )
     endif()
     if(module STREQUAL "source")
@@ -875,15 +935,39 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endif()
     if(module STREQUAL "reserve")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
-            fat_reserve=storage_reserve_run
-            fat_grow=storage_reserve_grow
+            fat_reserve=storage_reserve_empty_run
+            fat_reserve_request=storage_reserve_run
+            fat_mount=storage_mount_run
+            fat_mountable_with=storage_mountable_run
+            fat_delete=storage_delete_run
+        )
+    endif()
+    if(module STREQUAL "persist")
+        target_include_directories(${module_target}_objects PRIVATE board)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            settings_encode_preserving=persist_settings_encode_preserving
+            session_journal_open=persist_session_journal_open
+            session_journal_previous=persist_session_journal_previous
+            session_journal_save=persist_session_journal_save
+            track_order_open=persist_track_order_open
+            track_order_open_at=persist_track_order_open_at
+            track_order_read=persist_track_order_read
+            track_order_source=persist_track_order_source
+            track_order_job_begin=persist_track_order_job_begin
+            track_order_job_step=persist_track_order_job_step
+            track_order_job_abort=persist_track_order_job_abort
         )
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
     if(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
+    endif()
+    if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "equalizer")
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
     add_executable(${module_target} $<TARGET_OBJECTS:${module_target}_objects>)
     set_target_properties(${module_target} PROPERTIES
@@ -900,6 +984,28 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         -Wl,--allow-multiple-definition
         -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${module_target}.map
     )
+    if(module STREQUAL "reserve")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+    elseif(module STREQUAL "persist")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
+    elseif(module STREQUAL "playing")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=PLAYING_MODULE_ENTRY)
+    elseif(module STREQUAL "equalizer")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=EQUALIZER_MODULE_ENTRY)
+    elseif(module STREQUAL "stage")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=STAGE_MODULE_ENTRY)
+    elseif(module STREQUAL "extension")
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -Wl,--require-defined=EXTENSION_MODULE_ENTRY)
+    elseif(module STREQUAL "effects")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=AUDIO_EFFECTS_MODULE_ENTRY)
+    endif()
     list(APPEND ECHO_MODULE_TARGETS ${module_target})
     list(APPEND ECHO_MODULE_OBJECT_TARGETS ${module_target}_objects)
     list(APPEND ECHO_MODULE_IMPORT_ARGUMENTS
@@ -968,6 +1074,7 @@ add_custom_target(echo_device_image ALL
         --elf $<TARGET_FILE:echo_core1_wma>
         ${ECHO_MODULE_IMAGE_ARGUMENTS}
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/make_image.py
+        --image-id ${FIRMWARE_IMAGE_ID}
         --elf $<TARGET_FILE:echo_device>
         --overlay $<TARGET_FILE:echo_rescan_overlay>
         --usb-overlay $<TARGET_FILE:echo_usb_overlay>
@@ -1012,6 +1119,15 @@ add_custom_target(echo_device_image ALL
 )
 
 add_dependencies(echo_device_image echo_language_packs)
+if(ECHO_BOARD STREQUAL "mini-512")
+    add_custom_target(echo_mini_stock_image
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ECHO_DEVICE_IMAGE}
+            ${CMAKE_BINARY_DIR}/${FIRMWARE_STOCK_INSTALL_FILE}
+        DEPENDS echo_device_image
+        BYPRODUCTS ${CMAKE_BINARY_DIR}/${FIRMWARE_STOCK_INSTALL_FILE}
+        VERBATIM
+    )
+endif()
 
 add_custom_target(echo_size_report
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/size_report.py

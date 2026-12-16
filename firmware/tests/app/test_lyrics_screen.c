@@ -33,7 +33,7 @@ static void start(bool cue)
                             : browse_root_query(BROWSE_ALL_SONGS);
     CHECK(player_play_list(&player, query, cue ? 1 : 0, 7));
     theme = BOARD_THEME;
-    lyrics_screen_init(&screen, (LyricsScreenConfig){&player, library, &theme});
+    lyrics_screen_init(&screen, (LyricsScreenConfig){&player, library, &theme, NULL});
 }
 
 static void add_sidecar(bool uppercase)
@@ -109,6 +109,25 @@ static void an_uppercase_sidecar_is_found_and_can_be_read_again(void)
     draw();
     CHECK(saw("After"));
     CHECK(!saw(i18n_text(STR_NO_LYRICS)));
+}
+
+static void a_dark_screen_reads_no_lyrics_until_the_display_comes_back(void)
+{
+    static bool dark;
+    start(false);
+    add_sidecar(false);
+    dark = true;
+    screen.config.dark = &dark;
+    fake_hal_audio_set_position(1200);
+    int services = fake_hal_audio_service_count();
+    screen.screen.enter(&screen, 0);
+    screen.screen.update(&screen, 10);
+    CHECK_EQUAL(services, fake_hal_audio_service_count());
+    dark = false;
+    screen.screen.update(&screen, 20);
+    CHECK(fake_hal_audio_service_count() > services);
+    draw();
+    CHECK(saw("Middle"));
 }
 
 static void cue_lyrics_follow_file_time_rather_than_chapter_time(void)
@@ -215,11 +234,40 @@ static void loaded_lyrics_and_read_errors_render_at_every_size_and_orientation(v
     }
 }
 
+static void scrolling_past_either_end_clamps_immediately_without_accumulating(void)
+{
+    start_lyrics();
+    fake_hal_audio_set_position(1200);
+    screen.screen.update(&screen, 10);
+    for (int index = 0; index < 20; index++) {
+        key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    }
+    CHECK_EQUAL(2, screen.scroll);
+    draw();
+    CHECK(saw("Closing"));
+    key(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(1, screen.scroll);
+    draw();
+    CHECK(saw("After"));
+    for (int index = 0; index < 20; index++) {
+        key(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS);
+    }
+    CHECK_EQUAL(-2, screen.scroll);
+    draw();
+    CHECK(saw("Before"));
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(-1, screen.scroll);
+    draw();
+    CHECK(saw("Intro"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(scrolling_past_either_end_clamps_immediately_without_accumulating),
         TEST_CASE(playback_position_updates_the_visible_lyric_window),
         TEST_CASE(an_uppercase_sidecar_is_found_and_can_be_read_again),
+        TEST_CASE(a_dark_screen_reads_no_lyrics_until_the_display_comes_back),
         TEST_CASE(cue_lyrics_follow_file_time_rather_than_chapter_time),
         TEST_CASE(scrolling_is_bounded_and_long_play_restores_automatic_follow),
         TEST_CASE(selection_pauses_and_back_or_home_do_not_restart_playback),

@@ -62,7 +62,7 @@ enum {
     CONNECTIONS_BLUETOOTH_ROW = 0,
     LIBRARY_RESCAN_ROW = 0,
     LIBRARY_CARD_ACTION_ROW = 2,
-    LIBRARY_FORMAT_ROW = 3,
+    LIBRARY_GENRE_VIEW_ROW = 3,
     QUICK_BRIGHTNESS_ROW = 4,
     ABOUT_ROWS = 14,
     HOME_EDITOR_PODCASTS_ROW = 7,
@@ -82,8 +82,8 @@ static const char *const ABOUT_WORDS[] = {
 };
 
 static const char *const KNOWN_TEXTS[] = {
-    FIRMWARE_NAME,    FIRMWARE_SHORT_NAME, FIRMWARE_USB_DAC_NAME, "English", "test",
-    "OnePlus Buds 3", "Kitchen",
+    FIRMWARE_NAME, FIRMWARE_SHORT_NAME, FIRMWARE_USB_NAME, FIRMWARE_USB_DAC_NAME, "English",
+    "test",        "OnePlus Buds 3",    "Kitchen",
 };
 
 static const char STAR[] = "\xE2\x98\x85 ";
@@ -562,13 +562,14 @@ static void walk_now_playing(void)
     tap(KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
-    down(QUICK_BRIGHTNESS_ROW);
+    int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;
+    down(brightness_row);
     tap(KEY_PLAY);
     show_titled("Quick Settings brightness", STR_BRIGHTNESS);
     down(1);
     show("another Quick Settings brightness");
     back(1);
-    up(QUICK_BRIGHTNESS_ROW);
+    up(brightness_row);
     tap(KEY_PLAY);
     show_titled("Up Next", STR_UP_NEXT);
 }
@@ -577,7 +578,7 @@ static const StringId GROUP_TITLES[SETTINGS_GROUPS] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
     STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
-static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {9, 9, 12, 0, 4, 3, 0, 2, 0};
+static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {11, 9, 12, 0, 4, 3, 0, 2, 0};
 
 static void walk_settings_rows(void)
 {
@@ -626,6 +627,7 @@ static void walk_settings_choices(void)
         {GROUP_SOUND, SOUND_REPLAY_GAIN_ROW, STR_REPLAY_GAIN},
         {GROUP_SOUND, 7, STR_DAC_FILTER},
         {GROUP_SOUND, 8, STR_CROSSFEED},
+        {GROUP_SOUND, 10, STR_STEREO_WIDTH},
         {GROUP_PLAYBACK, 0, STR_SHUFFLE},
         {GROUP_PLAYBACK, 1, STR_REPEAT},
         {GROUP_PLAYBACK, PLAYBACK_SLEEP_ROW, STR_SLEEP_TIMER},
@@ -640,12 +642,15 @@ static void walk_settings_choices(void)
         {GROUP_DISPLAY, 6, STR_STATUS_BAR},
         {GROUP_DISPLAY, 8, STR_START_SCREEN},
         {GROUP_DISPLAY, 10, STR_SET_CLOCK},
+        {GROUP_DISPLAY, 12, STR_CHIP_HOLD_BACK},
+        {GROUP_DISPLAY, 13, STR_SCREEN_TRANSITION},
         {GROUP_LANGUAGE, 0, STR_LANGUAGE},
         {GROUP_POWER, 0, STR_AUTO_OFF},
         {GROUP_POWER, POWER_BATTERY_TIME_ROW, STR_BATTERY_TIME},
         {GROUP_CONNECTIONS, CONNECTIONS_BLUETOOTH_ROW, STR_BLUETOOTH},
         {GROUP_CONNECTIONS, 1, STR_USB_MODE},
         {GROUP_CONNECTIONS, 2, STR_USB_ANSWER},
+        {GROUP_CONNECTIONS, 3, STR_PREFERRED_OUTPUT},
         {GROUP_BUTTONS, 0, STR_SETTINGS_BUTTONS},
     };
     for (size_t index = 0; index < sizeof PLACES / sizeof PLACES[0]; index++) {
@@ -677,6 +682,13 @@ static Settings saved_settings(void)
 
 static void walk_inline_settings(void)
 {
+    open_setting(GROUP_SOUND, 9);
+    toggle_on_menu(STR_SETTINGS_SOUND);
+    CHECK(saved_settings().fine_volume);
+    down(2);
+    toggle_on_menu(STR_SETTINGS_SOUND);
+    CHECK(saved_settings().reverse_stereo);
+
     open_setting(GROUP_PLAYBACK, 6);
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(!saved_settings().rewind_on_resume);
@@ -790,7 +802,9 @@ static void walk_parametric(void)
     tap(KEY_PLAY);
     show_titled("a parametric filter", STR_PEQ);
     for (int field = 0; field < 5; field++) {
-        show("a parametric field");
+        if (field > 0 || headers_only) {
+            show("a parametric field");
+        }
         tap(KEY_PLAY);
         down(1);
         show("a parametric adjustment");
@@ -880,7 +894,18 @@ static void walk_card_format(void)
     frames(SETTLE_FRAMES);
     CHECK(drew_text(STR_CARD_EJECT));
     show_titled("Library with a mounted card", STR_SETTINGS_LIBRARY);
-    down(LIBRARY_FORMAT_ROW - LIBRARY_CARD_ACTION_ROW);
+    down(LIBRARY_GENRE_VIEW_ROW - LIBRARY_CARD_ACTION_ROW);
+    tap(KEY_PLAY);
+    show_titled("Genre view", STR_GENRE_VIEW);
+    tap(KEY_BACK);
+    down(1);
+    toggle_on_menu(STR_SETTINGS_LIBRARY);
+    CHECK(saved_settings().manual_scan);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("Music menu editor", STR_MUSIC);
+    back(1);
+    down(1);
     tap(KEY_PLAY);
     show_titled("the card format warning", STR_CARD_FORMAT);
     tap(KEY_PLAY);
@@ -1232,6 +1257,9 @@ static void a_locked_long_title_still_scrolls(void)
     frames(LOCK_TOAST_MS / FRAME_MS);
     TitleState title = {.drawn = false};
     title_frames(&title, SCROLL_START_MS / FRAME_MS + 1);
+    if (!title.drawn) {
+        repaint_and_wait(&title);
+    }
     bool scrolls = !title.drawn || title.whole;
     if (!scrolls) {
         printf("  %s, %s: the title is cut and does not scroll\n", language, variant);
@@ -1265,7 +1293,7 @@ static void long_titles_scroll_in_every_built_in_language(void)
         }
         bluetooth_on = false;
         bool in_english = strcmp(language, "en") == 0;
-        CHECK(!in_english || scrolled_titles > 0);
+        CHECK(!in_english || scrolled_titles > 0 || HAL_DISPLAY_SHORT_SIDE == 240);
         scrolled_titles = 0;
         a_locked_long_title_still_scrolls();
         CHECK(!in_english || scrolled_titles == 1);

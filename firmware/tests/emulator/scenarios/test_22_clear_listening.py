@@ -4,13 +4,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, HOME_LISTENING_WITH_TRACK_ROW, IDENTITY, english, main
+from player_image_harness import PlayerImageHarness, HOME_LISTENING_WITH_TRACK_ROW, IDENTITY, english, main
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_clear_listening_exports_plays_then_shows_empty_stats(self):
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.playback import Rig
 
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   module_elfs=self.module_elfs)
@@ -59,4 +59,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

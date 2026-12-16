@@ -16,7 +16,7 @@ static bool tracks(void *context, uint16_t first, uint16_t count, uint16_t *outp
     return first + count <= TAPE_FIXTURE_SONGS;
 }
 
-void tape_fixture_load(Player *player)
+static TrackOrder stored_order(Player *player)
 {
     CHECK(player_play_list(player, browse_root_query(BROWSE_ALL_SONGS), 0, 0));
     TrackOrder order;
@@ -27,6 +27,23 @@ void tape_fixture_load(Player *player)
     while (track_order_job_step(&job) == STORE_WORKING) {
     }
     CHECK_EQUAL(STORE_DONE, job.write.result);
+    return order;
+}
+
+void tape_fixture_load(Player *player)
+{
+    TrackOrder order = stored_order(player);
     CassetteState tape = {.count = TAPE_FIXTURE_SONGS, .split = 1, .active = true};
     CHECK(player_use_tape(player, &order, 0, &tape));
+}
+
+void tape_fixture_load_disc(Player *player)
+{
+    TrackOrder order = stored_order(player);
+    MixEntry disc = {.name = "Weekend",
+                     .generation = 1,
+                     .active = true,
+                     .count = TAPE_FIXTURE_SONGS,
+                     .side_minutes = 74};
+    CHECK(player_use_disc(player, &order, &disc, 0, false, false));
 }

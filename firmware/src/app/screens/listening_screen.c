@@ -28,6 +28,7 @@ enum {
     MODE_RECAP,
     MENU_ROWS = 5,
     RECAP_ROW = 0,
+    TOTAL_CARDS = 3,
     STAT_GAP = 8,
     EXPORT_MEASURE,
     EXPORT_WRITE,
@@ -37,11 +38,17 @@ enum {
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
     NAMES_BUDGET_MS = 12,
+    NAMES_STEPS = 64,
     CLEAR_EXPORT = 1,
     CLEAR_NOW = 2,
     PERCENT = 100,
     DETAIL_BYTES = 160
 };
+
+typedef struct ListeningTotalCard {
+    const char *label;
+    char value[LISTENING_VALUE_BYTES];
+} ListeningTotalCard;
 
 static ListeningWork *const work = &listening_module_work.as.listening;
 static Toast *toast;
@@ -124,7 +131,7 @@ static void begin_job(ListeningScreen *screen)
         listening_top_begin(&work->top, &screen->store->log, screen->group,
                             (ListeningScratch){work->tallies, LISTENING_TALLY_CAPACITY});
     } else if (screen->mode == MODE_EXPORT) {
-        ListeningLookup lookup = {listening_store_text, screen->store};
+        ListeningLookup lookup = {listening_search_text, &work->search};
         listening_export_begin(&work->export_job, &screen->store->log, lookup);
         work->export_stage = EXPORT_MEASURE;
     }
@@ -332,7 +339,7 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 {
     ListeningText text;
     const ListeningRanked *rank = &work->top.top[index];
-    bool found = listening_store_text(screen->store, &rank->track, &text);
+    bool found = listening_search_text(&work->search, &rank->track, &text);
     const char *name = !found                                 ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : screen->group == LISTENING_BY_ARTIST ? text.artist
                        : screen->group == LISTENING_BY_ALBUM  ? text.album
@@ -345,9 +352,17 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 static void name_top(ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
-    while (work->rows_named < work->top.count &&
-           !deadline_elapsed(hal_clock_milliseconds(), started_ms, NAMES_BUDGET_MS)) {
-        name_row(screen, work->rows_named++);
+    for (int step = 0; step < NAMES_STEPS && work->rows_named < work->top.count &&
+                       !deadline_elapsed(hal_clock_milliseconds(), started_ms, NAMES_BUDGET_MS);
+         step++) {
+        if (work->rows_added < work->top.count) {
+            if (work->rows_added == 0) {
+                listening_search_begin(&work->search, screen->store);
+            }
+            listening_search_add(&work->search, &work->top.top[work->rows_added++].track);
+        } else if (listening_search_step(&work->search)) {
+            name_row(screen, work->rows_named++);
+        }
     }
     work->named = work->rows_named == work->top.count;
     if (work->named) {
@@ -406,7 +421,40 @@ static void start_export_write(void)
     }
 }
 
-static void advance_export(void)
+static void collect_play(void *context, const ListeningRecord *record)
+{
+    listening_search_add(context, &record->play.track);
+}
+
+static StoreResult export_step(ListeningScreen *screen)
+{
+    ListeningExport *job = &work->export_job;
+    ListeningCursor *ahead = &work->ahead;
+    uint16_t position = job->cursor.position;
+    if (position == job->cursor.kept) {
+        return listening_export_step(job);
+    }
+    if (ahead->log == NULL || position < work->window ||
+        position - work->window >= LISTENING_SEARCH_WINDOW) {
+        *ahead = job->cursor;
+        work->window = position;
+        listening_search_begin(&work->search, screen->store);
+    }
+    if (ahead->position == position ||
+        (work->search.pending != 0 && ahead->position < ahead->kept &&
+         ahead->position - work->window < LISTENING_SEARCH_WINDOW)) {
+        if (listening_cursor_step(ahead, (ListeningVisitor){collect_play, &work->search}) ==
+            STORE_FAILED) {
+            return STORE_FAILED;
+        }
+        if (work->search.pending != 0) {
+            return STORE_WORKING;
+        }
+    }
+    return listening_search_step(&work->search) ? listening_export_step(job) : STORE_WORKING;
+}
+
+static void advance_export(ListeningScreen *screen)
 {
     ListeningExport *job = &work->export_job;
     bool writing = work->export_stage == EXPORT_WRITE;
@@ -415,11 +463,12 @@ static void advance_export(void)
             fail_export(STR_EXPORT_WRITE_FAILED);
             return;
         }
+        work->ahead = (ListeningCursor){0};
         listening_export_begin(job, job->cursor.log, job->lookup);
         work->export_stage = EXPORT_MEASURE;
         return;
     }
-    StoreResult result = listening_export_step(job);
+    StoreResult result = export_step(screen);
     if (result == STORE_WORKING) {
         return;
     }
@@ -435,13 +484,13 @@ static void advance_export(void)
     }
 }
 
-static void update_export(void)
+static void update_export(ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
     for (int step = 0; step < EXPORT_STEPS && work->export_stage <= EXPORT_WRITE &&
                        !deadline_elapsed(hal_clock_milliseconds(), started_ms, EXPORT_BUDGET_MS);
          step++) {
-        advance_export();
+        advance_export(screen);
         hal_audio_service();
     }
 }
@@ -487,7 +536,7 @@ static void update(void *context, uint32_t now_ms)
                listening_top_step(&work->top) == STORE_DONE) {
         name_top(screen);
     } else if (screen->mode == MODE_EXPORT) {
-        update_export();
+        update_export(screen);
         if (screen->clearing_export &&
             (work->export_stage == EXPORT_DONE || work->export_stage == EXPORT_EMPTY)) {
             clear_history(screen);
@@ -497,43 +546,64 @@ static void update(void *context, uint32_t now_ms)
     hal_audio_service();
 }
 
-static void draw_label(Canvas *canvas, const Theme *theme, Rect area, const char *text, bool strong)
+static void read_totals(const ListeningStore *store, ListeningTotalCard *cards)
 {
-    const Font *font = strong ? theme->fonts.title : theme->fonts.small;
-    TextStyle style = {.font = font_line_height(font) <= area.height ? font : theme->fonts.small,
-                       .color = strong ? theme->colors.text : theme->colors.text_secondary};
-    label_draw(canvas, style, (Label){area, text});
+    ListeningTotals totals = listening_store_totals(store);
+    cards[0].label = i18n_text(STR_TOTAL_LISTENING);
+    cards[1].label = i18n_text(STR_LISTENING_PLAYS);
+    cards[2].label = i18n_text(STR_LISTENING_SKIPS);
+    listening_screen_format_time(cards[0].value, sizeof cards[0].value, totals.listened_ms);
+    StringBuilder plays = string_builder_make(cards[1].value, sizeof cards[1].value);
+    StringBuilder skips = string_builder_make(cards[2].value, sizeof cards[2].value);
+    string_builder_append_unsigned(&plays, totals.plays);
+    string_builder_append_unsigned(&skips, totals.skips);
 }
 
-static void draw_totals(ListeningScreen *screen, Canvas *canvas, Rect area)
+static int totals_width(const Theme *theme, const ListeningTotalCard *cards, int width)
 {
-    const Theme *theme = screen->theme;
-    ListeningTotals totals = listening_store_totals(screen->store);
+    int panel = width - width * 3 / 5;
+    int margins = 2 * theme->metrics.padding + 2 * (theme->metrics.padding / 2);
+    const Font *font = theme->fonts.small;
+    for (int index = 0; index < TOTAL_CARDS; index++) {
+        int label = text_width(font, cards[index].label) + margins;
+        int value = text_width(font, cards[index].value) + margins;
+        panel = label > panel ? label : panel;
+        panel = value > panel ? value : panel;
+    }
+    return panel > width / 2 ? width / 2 : panel;
+}
+
+static void draw_total(Canvas *canvas, const Theme *theme, Rect card,
+                       const ListeningTotalCard *total)
+{
+    int inset = theme->metrics.padding / 2;
+    int width = card.width - 2 * inset;
+    const Font *small = theme->fonts.small;
+    const Font *value = theme->fonts.title;
+    int line = font_line_height(small);
+    if (font_line_height(value) + line > card.height || text_width(value, total->value) > width) {
+        value = small;
+    }
+    int y = card.y + (card.height - line - font_line_height(value)) / 2;
+    canvas_fill_rect(canvas, card, theme->colors.header_background);
+    label_draw(canvas, (TextStyle){small, theme->colors.text_secondary, false},
+               (Label){{card.x + inset, y, width, line}, total->label});
+    label_draw(canvas, (TextStyle){value, theme->colors.text, false},
+               (Label){{card.x + inset, y + line, width, font_line_height(value)}, total->value});
+}
+
+static void draw_totals(Canvas *canvas, const Theme *theme, Rect area,
+                        const ListeningTotalCard *cards)
+{
     int padding = theme->metrics.padding;
-    int height = (area.height - 4 * STAT_GAP) / 3;
-    char value[LISTENING_VALUE_BYTES];
-    StringId labels[] = {STR_TOTAL_LISTENING, STR_LISTENING_PLAYS, STR_LISTENING_SKIPS};
-    for (int index = 0; index < 3; index++) {
-        Rect card = {area.x + padding, area.y + STAT_GAP + index * (height + STAT_GAP),
+    int minimum = 2 * font_line_height(theme->fonts.small);
+    int room = (area.height - TOTAL_CARDS * minimum) / (TOTAL_CARDS + 1);
+    int gap = room < 0 ? 0 : room < STAT_GAP ? room : STAT_GAP;
+    int height = (area.height - (TOTAL_CARDS + 1) * gap) / TOTAL_CARDS;
+    for (int index = 0; index < TOTAL_CARDS; index++) {
+        Rect card = {area.x + padding, area.y + gap + index * (height + gap),
                      area.width - 2 * padding, height};
-        canvas_fill_rect(canvas, card, theme->colors.header_background);
-        bool compact = height < 22 + font_line_height(theme->fonts.small);
-        draw_label(canvas, theme,
-                   compact ? (Rect){card.x + STAT_GAP, card.y, card.width / 2 - STAT_GAP, height}
-                           : (Rect){card.x + STAT_GAP, card.y + 3, card.width - 2 * STAT_GAP, 20},
-                   i18n_text(labels[index]), false);
-        if (index == 0) {
-            listening_screen_format_time(value, sizeof value, totals.listened_ms);
-        } else {
-            StringBuilder builder = string_builder_make(value, sizeof value);
-            string_builder_append_unsigned(&builder, index == 1 ? totals.plays : totals.skips);
-        }
-        draw_label(
-            canvas, theme,
-            compact
-                ? (Rect){card.x + card.width / 2, card.y, card.width / 2 - STAT_GAP, height}
-                : (Rect){card.x + STAT_GAP, card.y + 22, card.width - 2 * STAT_GAP, height - 22},
-            value, true);
+        draw_total(canvas, theme, card, &cards[index]);
     }
 }
 
@@ -548,17 +618,25 @@ static void draw_menu(ListeningScreen *screen, Canvas *canvas, Rect content)
     Rect footer = footer_hints_area(theme, content, OPTIONS_FOOTER);
     footer_hints_draw(canvas, theme, footer, OPTIONS_FOOTER);
     content.height -= footer.height;
+    ListeningTotalCard cards[TOTAL_CARDS];
+    read_totals(screen->store, cards);
     Rect rows = content;
-    rows.height = portrait ? theme->metrics.row_height * (MENU_ROWS + (screen->moments != NULL))
-                           : content.height;
-    rows.width = portrait ? content.width : content.width * 3 / 5;
+    int row_height = theme->metrics.row_height;
+    if (portrait) {
+        int room = content.height - 2 * TOTAL_CARDS * font_line_height(theme->fonts.small);
+        int shown = room / row_height;
+        int count = MENU_ROWS + (screen->moments != NULL);
+        rows.height = row_height * (shown < count ? shown : count);
+    } else {
+        rows.width -= totals_width(theme, cards, content.width);
+    }
     Rect panel =
         portrait
             ? (Rect){content.x, rows.y + rows.height, content.width, content.height - rows.height}
             : (Rect){rows.x + rows.width, content.y, content.width - rows.width, content.height};
-    list_view_fit_rows(&screen->list, rows.height / theme->metrics.row_height);
+    list_view_fit_rows(&screen->list, rows.height / row_height);
     list_view_draw(&screen->list, canvas, rows, screen->now_ms);
-    draw_totals(screen, canvas, panel);
+    draw_totals(canvas, theme, panel, cards);
 }
 
 static void write_saved(StringBuilder *builder)
@@ -664,7 +742,9 @@ static void draw(void *context, Canvas *canvas)
     } else if (screen->mode == MODE_MENU) {
         draw_menu(screen, canvas, content);
     } else if (screen->mode == MODE_TOTALS) {
-        draw_totals(screen, canvas, content);
+        ListeningTotalCard cards[TOTAL_CARDS];
+        read_totals(screen->store, cards);
+        draw_totals(canvas, theme, content, cards);
     } else if (screen->mode == MODE_EXPORT) {
         draw_export(screen, canvas, content);
     } else if (screen->mode != MODE_PERIODS && work->top.result == STORE_FAILED) {

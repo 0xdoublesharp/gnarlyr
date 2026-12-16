@@ -499,6 +499,24 @@ static void released_volume_keys_do_not_deliver_stale_repeats(void)
     CHECK_EQUAL(NO_EVENT, next_gesture(&tracker, KEY_VOLUME_UP));
 }
 
+static void a_due_long_press_waits_for_a_full_wheel_queue_instead_of_dropping(void)
+{
+    KeyTracker tracker = hold_repeat_tracker();
+    key_tracker_key_down(&tracker, KEY_VOLUME_UP, 1000);
+    for (int index = 0; index < KEY_TRACKER_QUEUE_CAPACITY; index++) {
+        CHECK(key_tracker_push_wheel(
+            &tracker, (KeyEvent){.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS}));
+    }
+    key_tracker_update(&tracker, 1000 + LONG_PRESS_MS);
+    for (int index = 0; index < KEY_TRACKER_QUEUE_CAPACITY; index++) {
+        KeyEvent event = {0};
+        CHECK(key_tracker_next_event(&tracker, &event));
+        CHECK(event.wheel);
+    }
+    key_tracker_update(&tracker, 1000 + LONG_PRESS_MS + 10);
+    CHECK_EQUAL(KEY_GESTURE_LONG_PRESS, next_gesture(&tracker, KEY_VOLUME_UP));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -539,6 +557,7 @@ int main(void)
         TEST_CASE(maximum_per_key_long_press_delay_is_not_immediate),
         TEST_CASE(maximum_repeat_delay_is_not_immediate),
         TEST_CASE(maximum_repeat_interval_is_not_immediate),
+        TEST_CASE(a_due_long_press_waits_for_a_full_wheel_queue_instead_of_dropping),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

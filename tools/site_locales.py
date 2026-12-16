@@ -246,13 +246,14 @@ def render(source, config, locale, page):
         if node["tag"] == "meta" and attrs.get("property") in ("og:url", "og:locale"):
             tag = set_attribute(tag, "content", url if attrs["property"] == "og:url" else locale["og_locale"])
         # Root-relative assets and navigation work from every language directory.
-        for field in ("href", "src"):
+        url_fields = ["href", "src", *(k for k in attrs if k.startswith("data-player-href-"))]
+        for field in url_fields:
             value = attrs.get(field, "")
             parts = urlsplit(value)
             if not value or value.startswith("#") or parts.scheme or parts.netloc:
                 continue
             path = parts.path.lstrip("/")
-            if parts.path == "/" and field == "href":
+            if parts.path == "/" and field != "src":
                 path = "index.html"
             if path in config["pages"]:
                 path = page_path(path, code)
@@ -354,7 +355,8 @@ def main():
             scratch = Path("/Volumes/Scratch/SnowskyEcho")
             if not scratch.parent.is_mount() or output is None or not output.is_relative_to(scratch):
                 raise ValueError("Render output must be under /Volumes/Scratch/SnowskyEcho")
-            for name, data in publish_site.public_files().items():
+            files = publish_site.build_site()
+            for name, data in files.items():
                 target = output / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.is_symlink():

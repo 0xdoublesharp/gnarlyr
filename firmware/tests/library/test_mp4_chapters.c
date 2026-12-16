@@ -86,6 +86,24 @@ static void real_chapter_files_keep_time_and_names(void)
     }
 }
 
+static void he_aac_chapters_use_wall_clock_milliseconds(void)
+{
+    ChapterFile file;
+    if (!chapter_file(&file, "he-aac/chaptered.m4b")) {
+        CHECK(false);
+        return;
+    }
+    Mp4Chapters chapters = {0};
+    CHECK(mp4_chapters_open(&chapters, memory_source(&file.memory), file.length, 700));
+    CHECK_EQUAL(2, chapters.count);
+    CHECK_EQUAL(0, chapters.start_ms[0]);
+    CHECK_EQUAL(365, chapters.start_ms[1]);
+    char title[MP4_CHAPTER_TITLE];
+    mp4_chapter_title(&chapters, 1, title);
+    CHECK_EQUAL(0, strcmp("Second chapter", title));
+    free(file.bytes);
+}
+
 static void read_failures_do_not_publish_invalid_chapters(void)
 {
     const char *names[] = {
@@ -474,6 +492,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(real_chapter_files_keep_time_and_names),
+        TEST_CASE(he_aac_chapters_use_wall_clock_milliseconds),
         TEST_CASE(read_failures_do_not_publish_invalid_chapters),
         TEST_CASE(version_one_track_headers_and_wide_chunk_tables_are_bounded),
         TEST_CASE(chapters_at_or_after_the_duration_are_excluded),

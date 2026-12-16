@@ -160,6 +160,28 @@ static void exfat_deleted_files_vanish_and_the_volume_stays_consistent(void)
     check_delete_everywhere("exfat_mbr");
 }
 
+static void a_bad_exfat_entry_checksum_prevents_deletion(void)
+{
+    Card *card = mounted("exfat_mbr");
+    uint32_t lba = 0;
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    while (fat_next_entry(&card->volume, &cursor, &(FatDirEntry){0})) {
+        uint32_t primary = cursor.index - 3;
+        CHECK(fat_file_sector(&card->volume, &cursor.directory, primary / 16, &lba));
+        uint8_t *entry = card->sparse.bytes + lba * FAT_SECTOR_SIZE + primary % 16 * 32;
+        if (entry[0] == 0x85 && entry[32 + 3] == 10 && entry[64 + 2] == 'R') {
+            entry[2] ^= 1;
+            break;
+        }
+    }
+    card->volume.cache_count = 0;
+    CHECK(!fat_delete(&card->volume, README_PATH));
+    CHECK_EQUAL(0, card->sparse.writes);
+    CHECK(listed(card, "/", "README.TXT"));
+    sparse_card_free(&card->sparse);
+}
+
 static void deleting_something_that_is_not_a_file_changes_nothing(void)
 {
     Card *card = mounted("fat32_mbr");
@@ -388,6 +410,7 @@ int main(void)
         TEST_CASE(fat32_deleted_files_vanish_and_the_volume_stays_consistent),
         TEST_CASE(fat16_deleted_files_vanish_and_the_volume_stays_consistent),
         TEST_CASE(exfat_deleted_files_vanish_and_the_volume_stays_consistent),
+        TEST_CASE(a_bad_exfat_entry_checksum_prevents_deletion),
         TEST_CASE(deleting_something_that_is_not_a_file_changes_nothing),
         TEST_CASE(a_card_without_write_access_refuses_to_delete),
         TEST_CASE(deleting_raises_the_free_count_by_the_clusters_of_the_file),

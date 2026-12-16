@@ -21,7 +21,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 from dsd_fixture import dff, dsf, signal
-from echo_emulator import core1
+from player_emulator import core1
 
 FIXTURES = ROOT / "tests" / "fixtures"
 DEFAULT_DEVICE = ROOT / "build" / "device" / "platform" / "device"

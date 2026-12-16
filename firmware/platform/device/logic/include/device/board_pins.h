@@ -17,5 +17,5 @@ enum {
 };
 
 PinRef board_dac_pin(DacPin pin);
-uint32_t board_power_pair(PinRef pins[BOARD_POWER_PAIR_PINS]);
+const PinRef *board_power_pair(void);
 JackKind board_jack_kind(bool single_ended_high, bool balanced_high);

@@ -6,6 +6,7 @@
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "gfx/art_codec.h"
+#include "hal/display.h"
 #include "hal/system.h"
 #include "modules/modules.h"
 #include "screens/listening_work.h"
@@ -201,8 +202,8 @@ static void full_images_stream_in_both_orientations_and_missing_art_uses_the_bas
     static Color strip[480 * 17];
     for (int portrait = 0; portrait < 2; portrait++) {
         reset();
-        int width = portrait ? 222 : 480;
-        int height = portrait ? 480 : 222;
+        int width = portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
+        int height = portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
         ThemeFixtureArt art = {THEME_ART_HOME,   (uint8_t)portrait,  255, (uint16_t)width,
                                (uint16_t)height, ART_CODEC_LOSSLESS, 0};
         pixel_mode = 1;
@@ -239,6 +240,37 @@ static void full_images_stream_in_both_orientations_and_missing_art_uses_the_bas
         CHECK(!theme_runtime_draw(&runtime, &canvas, request));
         theme_runtime_close(&runtime);
     }
+}
+
+static void foreign_screen_art_keeps_the_palette_and_shared_art(void)
+{
+    static uint8_t image[4096 + 480 * 222 * 2];
+    static Color pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+    static const ThemeFixtureArt art[] = {
+        {THEME_ART_HOME, 0, 255, HAL_DISPLAY_WIDTH == 480 ? 320 : 480,
+         HAL_DISPLAY_HEIGHT == 222 ? 170 : 222, ART_CODEC_LOSSLESS, 0},
+        {THEME_ART_LIST, 2, 255, 3, 2, ART_CODEC_LOSSLESS, 1},
+    };
+    reset();
+    uint32_t size = build(image, sizeof image, 3, art, 2);
+    static const char path[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/other.gtheme";
+    fake_hal_add_file(path, image, size);
+    ThemeRuntime runtime = {0};
+    CHECK(theme_runtime_load(&runtime, "other.gtheme"));
+    Rect area = {0, 0, HAL_DISPLAY_LONG_SIDE, HAL_DISPLAY_SHORT_SIDE};
+    Canvas canvas = canvas_make(pixels, area);
+    canvas_clear(&canvas, 1234);
+    CHECK(!theme_runtime_draw(&runtime, &canvas,
+                              (ThemeArtRequest){.area = area, .slot = THEME_ART_HOME}));
+    CHECK(runtime.active);
+    CHECK_EQUAL(1234, pixels[0]);
+    Theme theme = BOARD_THEME;
+    theme_runtime_apply(&runtime, &theme);
+    CHECK_EQUAL(runtime.pack.palette.colors.background, theme.colors.background);
+    CHECK(theme_runtime_draw(&runtime, &canvas,
+                             (ThemeArtRequest){.area = area, .slot = THEME_ART_LIST}));
+    CHECK_EQUAL(100, pixels[0]);
+    theme_runtime_close(&runtime);
 }
 
 static void a_lossless_now_playing_image_is_treated_as_absent_and_the_rest_applies(void)
@@ -298,21 +330,21 @@ typedef struct ChangedPack {
 
 static bool draw_slot(ChangedPack *pack, uint16_t slot, Color *pixels)
 {
-    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 480, 4});
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_LONG_SIDE, 4});
     canvas_clear(&canvas, 1234);
     poison_stack();
-    ThemeArtRequest request = {
-        .area = {0, 0, slot == THEME_ART_LIST ? 2 : 480, slot == THEME_ART_LIST ? 2 : 222},
-        .slot = slot};
+    ThemeArtRequest request = {.area = {0, 0, slot == THEME_ART_LIST ? 2 : HAL_DISPLAY_LONG_SIDE,
+                                        slot == THEME_ART_LIST ? 2 : HAL_DISPLAY_SHORT_SIDE},
+                               .slot = slot};
     return theme_runtime_draw(&pack->runtime, &canvas, request);
 }
 
 static void reload(ChangedPack *pack)
 {
     static uint8_t original[8192 + 480 * 222 * 2];
-    static const ThemeFixtureArt art[] = {
-        {THEME_ART_NOW_PLAYING, 0, 255, 480, 222, ART_CODEC_INDEXED, 0},
-        {THEME_ART_LIST, 2, 255, 2, 2, ART_CODEC_INDEXED, 1}};
+    static const ThemeFixtureArt art[] = {{THEME_ART_NOW_PLAYING, 0, 255, HAL_DISPLAY_LONG_SIDE,
+                                           HAL_DISPLAY_SHORT_SIDE, ART_CODEC_INDEXED, 0},
+                                          {THEME_ART_LIST, 2, 255, 2, 2, ART_CODEC_INDEXED, 1}};
     reset();
     pixel_mode = 3;
     pack->size = build(original, sizeof original, 3, art, 2);
@@ -712,6 +744,28 @@ static void a_failed_load_preserves_the_previous_validated_pack(void)
     CHECK_EQUAL(1, runtime.pack.id[0]);
 }
 
+static void check_visible_swatches(ThemePicker *picker, Theme *theme)
+{
+    static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    picker->screen.draw(picker, &canvas);
+    Theme sample = BOARD_THEME;
+    for (int i = 0; i < APPEARANCE_THEME_COUNT; i++) {
+        default_theme_set_appearance(&sample, (AppearanceTheme)i);
+        int y = theme->metrics.header_height + theme->metrics.row_height * i +
+                theme->metrics.row_height / 2;
+        int accent = 0;
+        int alternate = 0;
+        for (int x = HAL_DISPLAY_WIDTH / 2; x < HAL_DISPLAY_WIDTH; x++) {
+            Color pixel = canvas_pixel_at(&canvas, x, y);
+            accent += pixel == sample.colors.accent;
+            alternate += pixel == sample.colors.accent_alt;
+        }
+        CHECK(accent >= 8);
+        CHECK(alternate >= 8);
+    }
+}
+
 static void the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack(void)
 {
     reset();
@@ -730,6 +784,7 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     theme_picker_init(picker, &screens);
     picker->screen.enter(picker, 0);
     CHECK_EQUAL(APPEARANCE_SUNSET, picker->list.selected);
+    check_visible_swatches(picker, &theme);
     for (int at = 0; at < 3; at++) {
         picker->screen.handle_key(
             picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
@@ -745,6 +800,42 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     CHECK_EQUAL(SCREEN_ACTION_POP, chosen.type);
     CHECK_EQUAL(1, runtime.saved_id[0]);
     CHECK(!runtime.previewing);
+}
+
+static void a_previewed_pack_is_fully_checked_once_the_cursor_rests(void)
+{
+    reset();
+    ThemeRuntime runtime = {0};
+    Theme theme = ECHO_THEME;
+    SettingsStore settings = {.settings = settings_defaults()};
+    settings.settings.appearance = APPEARANCE_SUNSET;
+    Toast toast = {0};
+    static AppScreens screens;
+    screens = (AppScreens){.context = {.theme = &theme,
+                                       .styled_theme = &theme,
+                                       .themes = &runtime,
+                                       .settings = &settings,
+                                       .toast = &toast}};
+    ThemePicker *picker = &screens.modules.views.themes;
+    theme_picker_init(picker, &screens);
+    picker->screen.enter(picker, 0);
+    for (int at = 0; at < 3; at++) {
+        picker->screen.handle_key(
+            picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
+    }
+    CHECK(runtime.active);
+    first[first_length - 1] ^= 0xFF;
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS - 1);
+    CHECK(runtime.active);
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
+    CHECK(!runtime.active);
+    const ThemeCatalog *catalog = theme_picker_catalog();
+    bool damaged = false;
+    for (unsigned at = 0; at < catalog->count; at++) {
+        damaged |= strcmp("first.gtheme", catalog->entries[at].filename) == 0 &&
+                   !catalog->entries[at].valid;
+    }
+    CHECK(damaged);
 }
 
 static void a_pack_changed_after_its_preview_is_not_saved(void)
@@ -786,6 +877,39 @@ static void a_pack_changed_after_its_preview_is_not_saved(void)
                               (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 400);
     CHECK_EQUAL(row, picker->list.selected);
     CHECK(!runtime.active);
+}
+
+static void art_outside_the_clip_reads_nothing(void)
+{
+    static uint8_t pack[16384];
+    static Color screen[480 * 222];
+    reset();
+    static const ThemeFixtureArt arts[] = {
+        {THEME_ART_LIST, 2, 255, 48, 48, ART_CODEC_INDEXED, 1},
+        {THEME_ART_ICON + 1, 2, 255, 20, 20, ART_CODEC_INDEXED, 0},
+    };
+    pixel_mode = 3;
+    uint32_t size = build(pack, sizeof pack, 9, arts, 2);
+    fake_hal_add_file("/" FIRMWARE_DATA_DIRECTORY "/themes/clip.gtheme", pack, size);
+    ThemeRuntime runtime = {0};
+    CHECK(theme_runtime_load(&runtime, "clip.gtheme"));
+    Canvas canvas = canvas_make(screen, (Rect){0, 0, 480, 222});
+    canvas_clear(&canvas, 0);
+    ThemeArtRequest icon = {.area = {16, 40, 40, 40}, .slot = THEME_ART_ICON + 1};
+    canvas.clip = (Rect){0, 100, 480, 20};
+    int before = fake_hal_file_read_count();
+    CHECK(theme_runtime_draw(&runtime, &canvas, icon));
+    CHECK_EQUAL(0, fake_hal_file_read_count() - before);
+    static const Rect BESIDE[] = {{40, 40, 10, 20}, {16, 64, 20, 10}, {40, 64, 10, 10}};
+    for (int index = 0; index < 3; index++) {
+        canvas.clip = BESIDE[index];
+        CHECK(theme_runtime_draw(&runtime, &canvas, icon));
+        CHECK(runtime.active);
+    }
+    for (int pixel = 0; pixel < 480 * 222; pixel++) {
+        CHECK_EQUAL(0, screen[pixel]);
+    }
+    theme_runtime_close(&runtime);
 }
 
 static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(void)
@@ -890,6 +1014,7 @@ int main(void)
         TEST_CASE(a_pack_applies_its_style_and_selects_the_cassette_label_orientation),
         TEST_CASE(strips_and_clipped_rectangles_match_a_full_render),
         TEST_CASE(full_images_stream_in_both_orientations_and_missing_art_uses_the_base),
+        TEST_CASE(foreign_screen_art_keeps_the_palette_and_shared_art),
         TEST_CASE(a_lossless_now_playing_image_is_treated_as_absent_and_the_rest_applies),
         TEST_CASE(art_changed_on_the_card_after_validation_never_reaches_the_screen),
         TEST_CASE(a_descriptor_or_header_changed_after_validation_fails_the_draw),
@@ -907,7 +1032,9 @@ int main(void)
         TEST_CASE(another_listening_work_owner_cannot_invalidate_active_art_or_the_catalogue),
         TEST_CASE(a_failed_load_preserves_the_previous_validated_pack),
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
+        TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
+        TEST_CASE(art_outside_the_clip_reads_nothing),
         TEST_CASE(small_tiles_and_icons_minimize_reads_and_preserve_background_cache),
         TEST_CASE(large_lossless_tile_wraps_vertically_without_pixel_errors),
     };

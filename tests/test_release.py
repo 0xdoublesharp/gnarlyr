@@ -1,18 +1,47 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import release
 import release_package as package
+from test_release_package import image as fixture_image
 
 TAG = f"v{package.IDENTITY['version']}-beta.2"
+MINI_IMAGE = package.IDENTITY["mini"]["update_file"]
+MINI_8GB_IMAGE = package.IDENTITY["mini_8gb"]["update_file"]
+NEO_IMAGE = package.IDENTITY["fosi_neo"]["update_file"]
+PLAYERS_CONFIG_GLOBAL = f"{package.IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"
 COMMIT = "a" * 40
+
+
+class StalledGitHubTests(unittest.TestCase):
+    def test_a_stalled_github_call_ends_the_command_with_an_error(self):
+        with tempfile.TemporaryDirectory(dir=release.scratch_tmp()) as folder:
+            tool = Path(folder) / "gh"
+            tool.write_text("#!/bin/sh\nsleep 2 >/dev/null\necho '[[]]'\n")
+            tool.chmod(0o755)
+            errors = io.StringIO()
+            with (patch.dict(os.environ, {"PATH": f"{folder}:{os.environ['PATH']}"}),
+                  patch.object(release, "GH_SECONDS", .2, create=True),
+                  patch.object(release, "check_candidate", return_value=("notes", {})),
+                  contextlib.redirect_stderr(errors)):
+                self.assertEqual(release.main(["smoke", TAG]), 1)
+            self.assertIn("timed out", errors.getvalue())
+
+    def test_downloads_and_uploads_get_more_time_than_a_lookup(self):
+        limits = []
+        with patch.object(release.subprocess, "run", side_effect=lambda *args, **kwargs: limits.append(kwargs.get("timeout"))):
+            release.gh_release("upload", TAG, "asset")
+        self.assertEqual(limits, [release.TRANSFER_SECONDS])
+        self.assertGreater(release.TRANSFER_SECONDS, release.GH_SECONDS)
 
 
 class VersionTests(unittest.TestCase):
@@ -26,19 +55,24 @@ class VersionTests(unittest.TestCase):
         (self.root / "CHANGELOG.md").write_text(
             f"## [{TAG[1:]}] - Unreleased\n\nCurrent notes.\n\n"
             f"## [{old_tag[1:]}] - 2026-11-26\n\nPrevious notes.\n")
-        heading = f'<th data-player="{release.PROJECT}">Firmware<small>ECHO · {TAG[1:]}</small></th>'
-        (self.site / "comparison.html").write_text(
-            f'<p class="intro">The <a href="{release.RELEASES}/tag/{TAG}">{TAG[1:]} release</a>.</p>\n'
-            f"{heading}\n{heading}\n")
         tag_link = f'<a href="{release.RELEASES}/tag/{old_tag}">Release</a>\n'
         direct_links = [f'<a href="{release.RELEASES}/download/{old_tag}/{name}">Download</a>\n'
                         for name in (package.STOCK_IMAGE, package.SUMS)]
         (self.site / "install.html").write_text(
-            f"<h3>Download Firmware {old_tag} directly</h3>\n" + "".join(direct_links) + tag_link)
+            "".join(direct_links) + tag_link)
         (self.site / "languages.html").write_text(tag_link)
+        self.write_config(stable=old_tag)
         (self.site / "themes-catalog.json").write_text(json.dumps({"themes": [
             {"id": Path(name).stem, "downloadUrl": f"{release.RELEASES}/download/{TAG}/{name}",
              "sha256": "a" * 64} for name in release.THEMES]}))
+
+    def write_config(self, stable=None, prerelease=None):
+        pin = lambda tag: {"tag": tag, "assetName": package.STOCK_IMAGE} if tag else None
+        config = {"defaultPlayer": "echo", "players": [{"id": "echo", "defaultTarget": "echo"}],
+                  "targets": {"echo": {"releases": {"stable": pin(stable), "prerelease": pin(prerelease)}},
+                              "fosi-neo": {"releases": {"stable": None, "prerelease": None}}}}
+        (self.site / "players-config.js").write_text(
+            f"/* header */\nglobalThis.{PLAYERS_CONFIG_GLOBAL} = " + json.dumps(config, indent=2) + ";\n")
 
     def test_dry_run_prints_the_assets_and_never_runs_commands(self):
         for verb in ("prepare", "stage", "smoke", "promote"):
@@ -63,6 +97,29 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(3, sum(name.endswith(".gtheme") for name in plan["assets"]))
                 run.assert_not_called()
 
+    def test_alpha_defaults_to_an_install_and_update_for_every_player(self):
+        tag = f"v{package.IDENTITY['version']}-alpha"
+        output = io.StringIO()
+        with (patch.object(release, "check_candidate", return_value=("", {})),
+              patch.object(release, "run") as run, contextlib.redirect_stdout(output)):
+            self.assertEqual(0, release.main(["prepare", tag, "--dry-run"]))
+        run.assert_not_called()
+        images = {name for name in json.loads(output.getvalue())["assets"] if name.lower().endswith(".img")}
+        self.assertEqual(images, {package.IMAGE, package.STOCK_IMAGE, MINI_IMAGE, MINI_8GB_IMAGE, NEO_IMAGE,
+                                  "HIFIEC89.IMG", "MINIV898.IMG", "DP3_V898.IMG"})
+
+    def test_a_dry_run_lists_the_selected_targets(self):
+        output = io.StringIO()
+        with (patch.object(release, "ROOT", self.root), patch.object(release, "run") as run,
+              contextlib.redirect_stdout(output)):
+            self.assertEqual(0, release.main(["prepare", TAG, "--dry-run", "--target", "mini-8gb",
+                                              "--target", "fosi-neo"]))
+        run.assert_not_called()
+        plan = json.loads(output.getvalue())
+        self.assertLessEqual({MINI_8GB_IMAGE, NEO_IMAGE}, set(plan["assets"]))
+        self.assertNotIn("DP3_V898.IMG", plan["assets"])
+        self.assertNotIn("MINIV898.IMG", plan["assets"])
+
     def test_wrong_identity_version_stops_before_any_command(self):
         stderr = io.StringIO()
         with patch.object(release, "run") as run, contextlib.redirect_stderr(stderr):
@@ -74,12 +131,52 @@ class VersionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing changelog entry"):
             release.changelog(f"v{package.IDENTITY['version']}-beta.9", self.root / "CHANGELOG.md")
 
-    def test_a_stale_comparison_caption_is_rejected(self):
-        comparison = self.site / "comparison.html"
-        content = comparison.read_text()
-        comparison.write_text(content.replace(f"ECHO · {TAG[1:]}", "ECHO · 0.0.1", 1))
-        with self.assertRaisesRegex(ValueError, "comparison.html"):
-            release.check_site(TAG, self.site, set())
+    def test_the_current_site_passes_against_its_own_changelog(self):
+        text = (release.ROOT / "CHANGELOG.md").read_text()
+        newest = next("v" + entry[1] for entry in release.CHANGELOG_HEADING.finditer(text) if entry[2] != "Unreleased")
+        notes, published = release.changelog(newest, release.ROOT / "CHANGELOG.md")
+        self.assertTrue(notes)
+        hashes = release.check_site(newest, release.ROOT / "site", published)
+        self.assertTrue(set(hashes) <= set(release.THEMES))
+
+    def test_the_site_no_longer_needs_a_comparison_caption_or_download_heading(self):
+        self.assertFalse((self.site / "comparison.html").exists())
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        self.assertNotIn("Download Firmware", (self.site / "install.html").read_text())
+        self.assertNotIn("<small>", (self.site / "install.html").read_text())
+        release.check_site(TAG, self.site, {old_tag})
+
+    def test_a_preview_pin_must_be_a_known_release_tag(self):
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        self.write_config(stable=old_tag, prerelease="v0.0.1-alpha.1")
+        with self.assertRaisesRegex(ValueError, "players-config.js.*v0.0.1-alpha.1"):
+            release.check_site(TAG, self.site, {old_tag})
+        self.write_config(stable=old_tag, prerelease=TAG)
+        release.check_site(TAG, self.site, {old_tag})
+
+    def test_install_downloads_must_follow_the_stable_pin(self):
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        self.write_config(stable=TAG)
+        with self.assertRaisesRegex(ValueError, "stable pin"):
+            release.check_site(TAG, self.site, {old_tag})
+
+    def test_a_missing_stable_pin_leaves_the_install_tag_free(self):
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        self.write_config(stable=None, prerelease=TAG)
+        release.check_site(TAG, self.site, {old_tag})
+
+    def test_themes_may_stay_on_an_older_release_and_are_not_hash_checked(self):
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        catalog = self.site / "themes-catalog.json"
+        catalog.write_text(catalog.read_text().replace(TAG, old_tag))
+        self.assertEqual({}, release.check_site(TAG, self.site, {old_tag}))
+
+    def test_theme_downloads_reject_an_unknown_release(self):
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        catalog = self.site / "themes-catalog.json"
+        catalog.write_text(catalog.read_text().replace(TAG, "v0.0.1"))
+        with self.assertRaisesRegex(ValueError, "themes-catalog.json"):
+            release.check_site(TAG, self.site, {old_tag})
 
     def test_an_unknown_download_pin_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "install.html"):
@@ -94,6 +191,7 @@ class VersionTests(unittest.TestCase):
         old_tag = f"v{package.IDENTITY['version']}-beta.1"
         install = self.site / "install.html"
         install.write_text(install.read_text().replace(old_tag, TAG))
+        self.write_config(stable=TAG)
         (self.site / "languages.html").write_text(
             f'<a href="{release.RELEASES}/tag/{old_tag}">Packs for {old_tag}</a>')
         self.assertEqual(dict.fromkeys(release.THEMES, "a" * 64),
@@ -122,20 +220,29 @@ class PackageTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.asset_dir = self.root / "assets"
         image = self.root / "update.img"
-        data = bytearray(128)
-        data[package.BUILD_FIELD] = package.label(TAG).encode().ljust(package.FIELD, b"\0")
-        image.write_bytes(data)
+        image.write_bytes(fixture_image(package.label(TAG)))
         source = self.root / "source.tar.gz"
         source.write_bytes(b"source archive")
         themes = tuple(self.root / name for name in release.THEMES)
         for theme in themes:
             theme.write_bytes(theme.name.encode())
-        self.manifest = package.package(image, source, self.asset_dir, COMMIT, TAG, extra_assets=themes)
+        tour = self.root / package.TOUR
+        tour.write_text(f'<meta name="firmware-source" content="{TAG}@{COMMIT}">')
+        self.manifest = package.package(image, source, self.asset_dir, COMMIT, TAG, extra_assets=(*themes, tour))
         self.draft = {"id": 42, "draft": True, "tag_name": TAG, "target_commitish": COMMIT, "prerelease": True}
         self.assets = {index: path for index, path in enumerate(sorted(self.asset_dir.iterdir()), 1)}
         self.remote = [{"id": index, "name": path.name, "state": "uploaded", "size": path.stat().st_size}
                        for index, path in self.assets.items()]
         self.theme_hashes = {name: self.manifest["files"][name]["sha256"] for name in release.THEMES}
+
+    def test_tour_must_match_release_and_source(self):
+        tour = self.root / package.TOUR
+        for tag, commit in [(TAG + "-other", COMMIT), (TAG, "0" * 40)]:
+            with self.assertRaisesRegex(ValueError, "screen tour"):
+                package.check_tour(tour, tag, commit)
+        (self.asset_dir / package.TOUR).unlink()
+        with self.assertRaisesRegex(ValueError, "Tour.html"):
+            release.verify_assets(self.asset_dir, TAG, COMMIT, self.theme_hashes)
 
     def test_manifest_and_checksum_cover_each_pack_and_stock_alias(self):
         with patch.object(release, "check_theme") as check_theme:
@@ -144,6 +251,50 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(release.asset_names() - {package.SUMS, package.MANIFEST}, set(manifest["files"]))
         self.assertEqual(manifest["files"][package.IMAGE], manifest["files"][package.STOCK_IMAGE])
         self.assertEqual(len(release.THEMES), check_theme.call_count)
+
+    def test_target_assets_extend_the_release_names_only_when_selected(self):
+        self.assertEqual(release.asset_names(), release.asset_names(()))
+        names = release.asset_names(("mini-512", "fosi-neo"))
+        self.assertEqual({MINI_IMAGE, "MINIV898.IMG", NEO_IMAGE}, names - release.asset_names())
+        self.assertNotIn(MINI_8GB_IMAGE, names)
+
+    def test_targets_can_only_be_built_where_a_preset_exists(self):
+        self.assertEqual({"mini-512": "mini-512-release", "fosi-neo": "fosi-neo-release"},
+                         release.target_presets(("mini-512", "echo-mini-512", "fosi-neo"), ""))
+        self.assertEqual({"mini-8gb": "mini-8gb-device"}, release.target_presets(("mini-8gb",), "beta.2"))
+        with self.assertRaisesRegex(ValueError, "mini-8gb-release"):
+            release.target_presets(("mini-8gb",), "")
+
+    def test_a_multi_target_package_verifies_and_smokes_every_asset(self):
+        base = self.root / "multi"
+        base.mkdir()
+        extra = {}
+        for target in ("mini-512", "fosi-neo"):
+            path = base / target
+            path.write_bytes(fixture_image(package.label(TAG), target))
+            extra[target] = path
+        themes = tuple(self.root / name for name in release.THEMES)
+        dist = self.root / "multi-assets"
+        manifest = package.package(self.root / "update.img", self.root / "source.tar.gz", dist, COMMIT, TAG,
+                                   extra_assets=(*themes, self.root / package.TOUR), extra_targets=extra)
+        self.assertEqual(release.asset_names(("mini-512", "fosi-neo")) - {package.SUMS, package.MANIFEST},
+                         set(manifest["files"]))
+        with patch.object(release, "check_theme"):
+            self.assertEqual(manifest, release.verify_assets(dist, TAG, COMMIT, self.theme_hashes))
+        assets = dict(enumerate(sorted(dist.iterdir()), 1))
+        remote = [{"id": index, "name": path.name, "state": "uploaded", "size": path.stat().st_size}
+                  for index, path in assets.items()]
+
+        def download(*args, stdout, timeout):
+            stdout.write(assets[int(args[4].split("/")[-1])].read_bytes())
+
+        with (patch.object(release, "gh_json", side_effect=[[], [remote]]),
+              patch.object(release, "run", side_effect=download), patch.object(release, "check_theme"),
+              contextlib.redirect_stdout(io.StringIO())):
+            release.smoke(TAG, self.draft, self.theme_hashes)
+        with (patch.object(release, "gh_json", side_effect=[[], [remote[:-1]]]),
+              patch.object(release, "run"), self.assertRaisesRegex(ValueError, "missing")):
+            release.smoke(TAG, self.draft, self.theme_hashes)
 
     def test_altered_theme_with_original_checksum_is_rejected(self):
         name = release.THEMES[0]
@@ -155,7 +306,7 @@ class PackageTests(unittest.TestCase):
         with patch.object(release, "check_theme"), self.assertRaisesRegex(ValueError, "themes-catalog"):
             release.verify_assets(self.asset_dir, TAG, COMMIT, dict.fromkeys(release.THEMES, "0" * 64))
 
-    def fake_download(self, *args, stdout):
+    def fake_download(self, *args, stdout, timeout):
         self.assertEqual(("gh", "api", "--hostname", "github.com"), args[:4])
         self.assertEqual(("-H", "Accept: application/octet-stream"), args[-2:])
         index = int(args[4].split("/")[-1])
@@ -213,15 +364,40 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(["smoke", ("edit", TAG, "--draft=false", "--prerelease", "--latest=false")], operations)
 
     def test_stable_promotion_publishes_the_site_after_firmware(self):
+        stable = f"v{package.IDENTITY['version']}"
         operations = []
-        with (patch.object(release, "clean_head", return_value=COMMIT),
-              patch.object(release, "run", side_effect=lambda *args, **kwargs: operations.append(args)),
+        tags = []
+
+        def record_run(*args, **kwargs):
+            operations.append(args)
+            tags.append(kwargs["env"]["ECHO_BUILD_TAG"])
+
+        with (patch.dict(os.environ, {"ECHO_BUILD_TAG": "stale"}),
+              patch.object(release, "clean_head", return_value=COMMIT),
+              patch.object(release, "run", side_effect=record_run),
               patch.object(release, "smoke", side_effect=lambda *_: operations.append("smoke")),
               patch.object(release, "gh_release", side_effect=lambda *args: operations.append(args))):
-            release.promote(TAG, self.draft, False, True, self.theme_hashes)
+            release.promote(stable, self.draft, False, True, self.theme_hashes)
         publisher = (sys.executable, release.ROOT / "tools/publish_site.py")
         self.assertEqual([(*publisher, "--check"), "smoke",
-                          ("edit", TAG, "--draft=false", "--prerelease=false", "--latest"), publisher], operations)
+                          ("edit", stable, "--draft=false", "--prerelease=false", "--latest"), publisher], operations)
+        self.assertEqual(["", ""], tags)
+
+    def test_prerelease_promotion_passes_the_build_tag_when_deploying_the_site(self):
+        alpha = f"v{package.IDENTITY['version']}-alpha"
+        tags = []
+
+        def record_run(*args, **kwargs):
+            tags.append((args, kwargs["env"]["ECHO_BUILD_TAG"]))
+
+        with (patch.dict(os.environ, {"ECHO_BUILD_TAG": "stale"}),
+              patch.object(release, "clean_head", return_value=COMMIT),
+              patch.object(release, "run", side_effect=record_run),
+              patch.object(release, "smoke"),
+              patch.object(release, "gh_release")):
+            release.promote(alpha, self.draft, True, True, self.theme_hashes)
+        publisher = (sys.executable, release.ROOT / "tools/publish_site.py")
+        self.assertEqual([((*publisher, "--check"), "alpha"), (publisher, "alpha")], tags)
 
 
 if __name__ == "__main__":

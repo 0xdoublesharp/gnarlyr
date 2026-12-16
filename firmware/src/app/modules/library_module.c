@@ -72,6 +72,7 @@ static BrowseQuery scope_source(DiscoveryScreen *screen, BrowseQuery query)
     } else if (query.kind != BROWSE_ALL_SONGS && query.kind != BROWSE_ALBUM_TRACKS &&
                query.kind != BROWSE_PLAYLIST_TRACKS && query.kind != BROWSE_FOLDER_TREE) {
         query = browse_root_query(BROWSE_ALL_SONGS);
+        query.genre_plus_one = screen->scope_query.genre_plus_one;
     }
     if (screen->scope_favorites || screen->scope_query.kind == BROWSE_GROUP_ALBUMS) {
         screen->config.scope_accept = scope_accept;
@@ -117,11 +118,11 @@ static Screen *tags(AppScreens *screens, uint16_t track)
 
 static bool chosen_item(BrowseScreen *browse, BrowseItem *item)
 {
-    uint32_t position = (uint32_t)browse->list.selected;
-    if (browse->favorites_only) {
-        position = browse->pool->favorite_albums[position];
+    if (browse_genre_list(browse->query)) {
+        return browse_genre_list_item(browse->pool->config.library, browse->query,
+                                      (uint32_t)browse->list.selected, item, hal_audio_service);
     }
-    return browse_item(browse->pool->config.library, browse->query, position, item);
+    return browse_screen_item(browse, browse->list.selected, item);
 }
 
 static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, bool play_group)
@@ -160,7 +161,7 @@ static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, bool play_
             screen->selected_track = selected.index;
         }
     }
-    if (play_group && source.kind == BROWSE_GROUP_ALBUMS &&
+    if (play_group && source.kind == BROWSE_GROUP_ALBUMS && source.genre_plus_one == 0 &&
         (source.group == LIBRARY_ARTISTS || source.group == LIBRARY_ALBUM_ARTISTS)) {
         return discovery_screen_albums(screen, source);
     }

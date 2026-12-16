@@ -24,7 +24,14 @@ static void read_tag(void)
 {
     uint32_t *header = board_scratch;
     EmmcInfo info;
-    if (!emmc_start(&info) || !emmc_read(NULL, info.layout.slot_1, 1, header)) {
+    if (!emmc_start(&info)) {
+        return;
+    }
+    uint32_t slot = emmc_readable_slot(&info.layout, false);
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) {
+        slot = emmc_readable_slot(&info.layout, true);
+    }
+    if ((BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) || !emmc_read(NULL, slot, 1, header)) {
         return;
     }
     const uint8_t *bytes = (const uint8_t *)header + TAG_OFFSET;

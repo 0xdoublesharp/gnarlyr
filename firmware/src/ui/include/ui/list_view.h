@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/deadline.h"
 #include "gfx/canvas.h"
 #include "ui/icons.h"
 #include "ui/theme.h"
@@ -26,7 +27,7 @@ typedef struct ListSections {
 } ListSections;
 
 enum {
-    LIST_VIEW_DETAIL_LINE_GAP = 2,
+    LIST_VIEW_DETAIL_LINE_GAP = BOARD_COMPACT_DISPLAY ? 1 : 2,
     LIST_LINES_ONE = 0,
     LIST_LINES_VALUE_UNDER = 1,
     LIST_LINES_WRAPPED = 2,
@@ -40,7 +41,8 @@ typedef enum ListRowRole {
     LIST_ROW_NEEDS,
     LIST_ROW_SECTION,
     LIST_ROW_DANGER,
-    LIST_ROW_DANGER_DIVIDED
+    LIST_ROW_DANGER_DIVIDED,
+    LIST_ROW_ACTIVE
 } ListRowRole;
 
 typedef struct ListModel {
@@ -75,21 +77,40 @@ typedef struct ListView {
 
 void list_view_init(ListView *view, const ListModel *model, const Theme *theme, uint32_t now_ms);
 void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms);
-void list_view_start_scroll(ListView *view, int direction, uint32_t now_ms);
+static inline bool list_view_section_ended(ListView *view, uint32_t now_ms)
+{
+    if (view->section_shown_until_ms == 0 ||
+        !deadline_reached(now_ms, view->section_shown_until_ms)) {
+        return false;
+    }
+    view->section_shown_until_ms = 0;
+    return true;
+}
+void list_view_start_scroll(ListView *view, int direction, bool wrap, uint32_t now_ms);
 void list_view_keep_scrolling(ListView *view, int direction, uint32_t now_ms);
 int list_section_of_key(const char *key);
 const char *list_section_label(int section);
-void list_view_fit(ListView *view);
 void list_view_fit_rows(ListView *view, int rows);
 void list_view_restart_marquee(ListView *view, uint32_t now_ms);
 void list_view_select(ListView *view, int index, uint32_t now_ms);
 void list_view_draw(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms);
 
 int list_view_row_height(const ListView *view);
+static inline bool list_view_keeps_one_line(const Theme *theme)
+{
+    return BOARD_COMPACT_DISPLAY && theme->compact_lists && !theme_is_portrait(theme);
+}
+
 void list_view_measure(ListView *view, int width);
 int list_view_chevron_width(const Theme *theme);
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area,
                         uint32_t now_ms);
+Rect list_view_row_area(const ListView *view, Rect area);
 void list_view_draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, int hidden);
 int list_view_rows_in(const ListView *view, int height);
+
+static inline void list_view_fit(ListView *view)
+{
+    list_view_fit_rows(view, list_view_rows_in(view, theme_content_area(view->theme).height));
+}

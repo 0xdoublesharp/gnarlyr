@@ -61,6 +61,10 @@ typedef struct StatusBarState {
     uint8_t repeat;
     bool segmented;
     int title_width;
+#if BOARD_INPUT_HAS_WHEEL
+    uint8_t dial_tick;
+    int8_t dial_direction;
+#endif
     bool logo;
     bool hides_charging;
 } StatusBarState;
@@ -94,9 +98,17 @@ typedef struct StatusBatteryLook {
 
 Rect status_bar_battery_body(const Theme *theme);
 Rect status_bar_battery_area(const Theme *theme);
+static inline int status_bar_battery_height(const Theme *theme)
+{
+    int size = theme->metrics.status_icon_size;
+    if (BOARD_COMPACT_DISPLAY && theme->metrics.header_height <= 22 && size > 10) {
+        size = 10;
+    }
+    return theme->status_bar_compact ? 20 : size + 2;
+}
 static inline int status_bar_battery_width(const Theme *theme)
 {
-    int height = theme->status_bar_compact ? 20 : theme->metrics.status_icon_size + 2;
+    int height = status_bar_battery_height(theme);
     int width = theme->status_bar_compact ? 68 : height * 13 / 8;
     int nub = height / 5 > 0 ? height / 5 : 1;
     return width + nub;

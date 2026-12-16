@@ -1,0 +1,208 @@
+import argparse
+import importlib.util
+import struct
+import sys
+import unittest
+import wave
+from functools import partial
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
+
+PROJECT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT / "tools"))
+
+from identity import IDENTITY
+from image_artifacts import module_elfs
+import make_image
+
+SKIP_EXIT_CODE = 77
+BOOT_SETTLE_MS = 1500
+BUTTON_MS = 150
+MENU_DRAW_LIMIT_MS = 1000
+SETTLE_MS = 500
+TOAST_SETTLE_MS = 2000
+NEO_WIDTH = 320
+NEO_HEIGHT = 240
+FNV_OFFSET = 2166136261
+FNV_PRIME = 16777619
+
+
+def fnv32(data):
+    value = FNV_OFFSET
+    for byte in data:
+        value = ((value ^ byte) * FNV_PRIME) & 0xFFFFFFFF
+    return value
+
+
+class NeoBoot(unittest.TestCase):
+    def test_cold_boot_wheel_navigation_and_player_caps(self):
+        from player_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
+        from player_emulator.session import Session, repack
+
+        tag = "ca912345"
+
+        def set_tag(data, base):
+            start = base + make_image.BUILD_TAG_OFFSET
+            data[start:start + make_image.TEXT_FIELD_SIZE] = make_image.text_field(tag, "build tag")
+
+        identity = IDENTITY.fosi_neo
+        elf = self.build / "platform/device/echo_device.elf"
+        volume = Fat32Volume(megabytes=300, label=identity["stock_volume_label"])
+        image = repack(self.image, set_tag)
+        session = Session(image, elf, module_elfs=module_elfs(self.build),
+                          volume=volume, board=self.board, system_mib=self.board.system_mib)
+        machine = session.machine
+        panel = session.panel
+        machine.note("app_start")
+        machine.note("app_start_slide")
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertEqual(machine.reached.get("app_start"), 1)
+        commands = panel.init_commands()
+        self.assertIn((0x36, (0x60,)), commands)
+        self.assertIn((0xB2, (0x05, 0x05, 0x00, 0x33, 0x33)), commands)
+        self.assertIn((0xD0, (0xA4, 0xA1)), commands)
+        self.assertEqual(panel.painted_pixels(), NEO_WIDTH * NEO_HEIGHT)
+        self.assertEqual(panel.out_of_range, 0)
+        self.assertGreater(panel.colors(), 8)
+        self.assertTrue(machine.watchdog_running)
+        start = session.layout["volume_start"]
+        root = start + volume.cluster_lba(volume.root.first)
+        label = identity["volume_label"].encode("ascii").ljust(11)
+        self.assertEqual(session.disk.read_sector(root)[:11], label)
+        for boot in (start, start + BACKUP_BOOT_SECTOR):
+            self.assertEqual(session.disk.read_sector(boot)[71:82], label)
+
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + BOOT_SETTLE_MS), "time limit")
+        caps_path = f"/{IDENTITY.data_directory}/player_caps.bin"
+        caps = session.fat().read(caps_path)
+        self.assertIsNotNone(caps, caps_path)
+        self.assertEqual(len(caps), 40)
+        self.assertEqual(caps[:4], b"DSPL")
+        self.assertEqual(caps[4], 1)
+        self.assertEqual(caps[5], 4)
+        self.assertEqual(caps[6], 3)
+        width, height, flags = struct.unpack_from("<HHI", caps, 24)
+        self.assertEqual((width, height), (NEO_WIDTH, NEO_HEIGHT))
+        self.assertEqual(flags, (1 << 0) | (1 << 1) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6))
+        self.assertEqual((caps[32], caps[33]), (1, 1))
+        self.assertEqual(struct.unpack_from("<I", caps, 36)[0], fnv32(caps[:36]))
+
+        frame = panel.frame.copy()
+        end = machine.rotate_wheel(1, delay_ms=20, step_ms=5)
+        self.assertEqual(machine.run(
+            until=lambda: panel.frame != frame and machine.milliseconds() >= end + 50,
+            until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
+        frame_next = panel.frame.copy()
+        self.assertNotEqual(frame_next, frame)
+
+        end = machine.rotate_wheel(-1, delay_ms=20, step_ms=5)
+        self.assertEqual(machine.run(
+            until=lambda: panel.frame != frame_next and machine.milliseconds() >= end + 50,
+            until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
+        frame_back = panel.frame.copy()
+        self.assertNotEqual(frame_back, frame_next)
+
+        slides = machine.reached.get("app_start_slide", 0)
+        end = machine.press_neo_select(delay_ms=20, hold_ms=BUTTON_MS)
+        self.assertEqual(machine.run(
+            until=lambda: machine.reached.get("app_start_slide", 0) > slides
+            and panel.frame != frame_back and machine.milliseconds() >= end + 50,
+            until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
+        frame_music = panel.frame.copy()
+        self.assertNotEqual(frame_music, frame_back)
+
+        slides = machine.reached.get("app_start_slide", 0)
+        machine.press_key(150, delay_ms=20, hold_ms=140)
+        end = machine.milliseconds() + 160
+        machine.rotate_wheel(-1, delay_ms=70, step_ms=5)
+        self.assertEqual(machine.run(
+            until=lambda: machine.reached.get("app_start_slide", 0) > slides
+            and panel.frame != frame_music and machine.milliseconds() >= end + 50,
+            until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + TOAST_SETTLE_MS), "time limit")
+        frame_home_again = panel.frame.copy()
+        self.assertNotEqual(frame_home_again, frame_music)
+
+        machine.press_key(25, delay_ms=20, hold_ms=BUTTON_MS)
+        end = machine.milliseconds() + 20 + BUTTON_MS
+        self.assertEqual(machine.run(
+            until=lambda: panel.frame != frame_home_again and machine.milliseconds() >= end + 50,
+            until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + SETTLE_MS), "time limit")
+        frame_vol_up = panel.frame.copy()
+        self.assertNotEqual(frame_vol_up, frame_home_again)
+
+        machine.press_key(150, delay_ms=20, hold_ms=BUTTON_MS)
+        end = machine.milliseconds() + 20 + BUTTON_MS
+        self.assertEqual(machine.run(
+            until=lambda: panel.frame != frame_vol_up and machine.milliseconds() >= end + 50,
+            until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + SETTLE_MS), "time limit")
+        self.assertEqual(panel.frame, frame_home_again)
+        self.assertFalse(machine.faults)
+        self.assertFalse(machine.panics)
+        self.assertFalse(machine.emmc_controller.overspeed)
+        runner = "native" if machine._native is not None else "Python"
+        print(f"{self.board.name} ({runner}): 320x240 Home, wheel navigation, player_caps.bin OK; "
+              f"{len(panel.lit_sweeps())} lit sweeps", flush=True)
+
+    def test_wav_playback_uses_single_cs43198_and_wheel_navigation(self):
+        from player_emulator.dac_hardware import DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.session import Session
+
+        rate = 48000
+        tone = struct.pack("<hh", 4000, -4000) * 24 + struct.pack("<hh", -4000, 4000) * 24
+        payload = BytesIO()
+        with wave.open(payload, "wb") as output:
+            output.setnchannels(2)
+            output.setsampwidth(2)
+            output.setframerate(rate)
+            output.writeframes(tone * (rate * 12 // 48))
+        volume = Fat32Volume(megabytes=205, sectors_per_cluster=4)
+        volume.add_file("Tone.wav", payload.getvalue())
+        session = SimpleNamespace(Session=partial(Session, board=self.board))
+        devices = self.build / "platform/device"
+        rig = Rig(session, self.image, devices / "echo_device.elf", devices / "echo_usb_overlay.elf",
+                  volume=volume, module_elfs=module_elfs(self.build))
+        rig.open_songs()
+        started = rig.play_song(1)
+        rig.run_for(800)
+        self.assertIsNotNone(rig.first_audio_after(started))
+        self.assertTrue(rig.audio.running)
+        self.assertEqual(rig.audio.rate, rate)
+        self.assertEqual(rig.audio.underruns(started), [])
+        self.assertEqual(rig.machine.faults, [])
+        self.assertEqual(rig.machine.panics, [])
+        addresses = {address for _, address, _, _ in rig.audio.dac_bus.writes}
+        self.assertEqual(addresses, {DAC_RIGHT_ADDRESS})
+        self.assertNotIn(DAC_LEFT_ADDRESS, addresses)
+        writes = {(reg, val) for _, addr, reg, val in rig.audio.dac_bus.writes if addr == DAC_RIGHT_ADDRESS}
+        self.assertIn((0x05000A, 0x07), writes)
+        self.assertIn((0x05000B, 0x0F), writes)
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--build", type=Path, required=True)
+    return parser.parse_known_args(argv)
+
+
+def main(argv=None):
+    args, remainder = parse_args(argv)
+    if importlib.util.find_spec("unicorn") is None:
+        print("unicorn is not installed", file=sys.stderr)
+        return SKIP_EXIT_CODE
+    from player_emulator.profiles import FOSI_NEO
+
+    NeoBoot.board = FOSI_NEO
+    NeoBoot.build = args.build.resolve()
+    NeoBoot.image = (NeoBoot.build / IDENTITY.fosi_neo["update_file"]).read_bytes()
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(NeoBoot)
+    return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

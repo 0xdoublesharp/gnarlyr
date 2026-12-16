@@ -3,8 +3,8 @@ import { decodePng } from './png.js';
 import { artworkPixels, download, photoPixels, showcaseCard, sourceZip } from './asset-io.js';
 import { StudioAudio } from './audio.js';
 import { fetchCatalog, fetchThemeSource } from './catalog.js';
-import { loadTextSize } from './echo-font.js';
-import { HOME_ROWS, LIST_ROWS, MODES, paintEcho, renderEcho, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './echo-renderer.js';
+import { loadTextSize } from './player-font.js';
+import { HOME_ROWS, LIST_ROWS, MODES, paintPlayer, renderPlayer, roleAt, SCREENS, selectAsset, SETTINGS_ROWS } from './player-renderer.js';
 import { ART_SLOTS, artworkSize, assetKey, BASES, byteLength, decodeTheme, encodeTheme, ICONS, MAX_BYTES, METADATA,
   newThemeId, ROLES, STYLES, validateMetadata } from './gtheme-codec.js';
 import { autoPalette, builtinPalette, fromHex, photoColors } from './palette.js';
@@ -15,13 +15,27 @@ const all = (selector) => Array.from(document.querySelectorAll(selector));
 const on = (id, kind, fn) => byId(id).addEventListener(kind, fn);
 const format = (number) => new Intl.NumberFormat('en-US').format(number);
 const titleCase = (name) => name[0].toUpperCase() + name.slice(1).replaceAll('_', ' ');
+const playerApi = globalThis.gnarlyrPlayer;
+const previewProfiles = new Map(globalThis.GNARLYR_PLAYERS_CONFIG.players.map(profile => [profile.id, profile]));
+const studioDeviceKey = 'gnarlyr.studioDevice';
+let explicitDevice;
+let previewProfile;
 const orientations = ['landscape', 'portrait'];
 const textSizes = ['small', 'medium', 'large'];
 const fontSizes = { small: 18, medium: 22, large: 26 };
 const galleryPresets = ['vice-86', 'pocket-scope', 'desktop-98'];
-const presets = { neon: 'Neon Noir', 'vice-86': 'Vice 86', 'pocket-scope': 'Pocket Scope',
-  'desktop-98': 'Desktop 98', glass: 'Sea Glass', classic: 'Classic', tape: 'Tape Deck' };
+const presets = { neon: 'Neon Noir', graphite: 'Graphite', sunset: 'Sunset', glass: 'Sea Glass',
+  classic: 'Classic', 'vice-86': 'Vice 86', 'pocket-scope': 'Pocket Scope', 'desktop-98': 'Desktop 98', tape: 'Tape Deck' };
 const artNames = { home: 'Home', now_playing: 'Now Playing', list: 'Music & settings lists', splash: 'Splash', cassette_label: 'Cassette label' };
+const cassetteReel = /^cassette_reel_(\d+)_(\d+)$/;
+const isCassetteAsset = (slot) => slot === 'cassette_shell' || cassetteReel.test(slot);
+function assetName(slot) {
+  if (artNames[slot]) return artNames[slot];
+  if (slot === 'cassette_shell') return 'Cassette shell';
+  const reel = cassetteReel.exec(slot);
+  if (reel) return `Cassette reel ${Number(reel[1]) + 1} · frame ${reel[2]}`;
+  return titleCase(slot.startsWith('icon_') ? slot.slice(5) : slot);
+}
 const initial = {
   ...builtinPalette('neon'), id: newThemeId(), name: 'Neon Noir', author: 'Your name',
   version: '1.0.0', licence: 'CC0-1.0', homepage: '', gallery: '', assets: [], creator: '', remixedFrom: null,
@@ -30,9 +44,11 @@ const past = [];
 const future = [];
 const catalogTheme = Symbol('catalog theme');
 let theme = initial;
+let saved = initial;
 let view = { screen: 'home', mode: 'cover', orientation: 'landscape', textSize: 'medium', selection: 0 };
 let frame;
 let packed;
+let packTimer;
 let paintedAssets = [];
 let findings;
 let volume = 72;
@@ -53,6 +69,7 @@ let volumeUntil = 0;
 let iconCursor = { x: 0, y: 0 };
 let stroke;
 let metadataField;
+let openingCompanion = false;
 const audio = new StudioAudio();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -102,6 +119,11 @@ function commit(next, undoPoint = theme) {
   }
 }
 
+function load(next) {
+  commit(next);
+  saved = theme;
+}
+
 function historyMove(from, to) {
   if (!from.length) return;
   to.push(theme);
@@ -140,6 +162,7 @@ function sync() {
 }
 
 function updatePack() {
+  clearTimeout(packTimer);
   let failure;
   try {
     packed = encodeTheme(theme);
@@ -158,7 +181,7 @@ function updatePack() {
   const list = byId('asset-list');
   list.replaceChildren(...theme.assets.map((asset, index) => {
     const stats = packed?.reports[index];
-    const label = artNames[asset.slot] || titleCase(asset.slot.slice(5));
+    const label = assetName(asset.slot);
     const quality = stats ? ' · ' + (Number.isFinite(stats.psnr) ? stats.psnr.toFixed(2) + ' dB PSNR' : 'RGB565 exact') : '';
     const row = create('li');
     const variant = asset.text_size === 'any' ? '' : ' · ' + asset.text_size;
@@ -171,6 +194,9 @@ function updatePack() {
         byId('icon-text-size').value = asset.text_size;
         iconCursor = { x: 0, y: 0 };
         section('icons', true);
+      } else if (isCassetteAsset(asset.slot)) {
+        // Fullscreen cassette frames have no artwork-slot editor; preview them on Now Playing.
+        showAsset(asset);
       } else {
         byId('art-slot').value = asset.slot;
         byId('art-tile').checked = asset.tile;
@@ -226,8 +252,15 @@ function setView(changes) {
   for (const [id, prop] of [['screen', 'screen'], ['orientation', 'orientation'], ['mode', 'mode'], ['text-size', 'textSize']]) {
     byId(id).value = view[prop];
   }
-  byId('echo-body').dataset.orientation = view.orientation;
-  byId('display-resolution').textContent = view.orientation === 'portrait' ? '222 × 480' : '480 × 222';
+  const body = byId('echo-body');
+  const { shortName, screen } = previewProfile;
+  const portrait = view.orientation === 'portrait';
+  const [width, height] = portrait ? [screen.height, screen.width] : [screen.width, screen.height];
+  body.dataset.orientation = view.orientation;
+  body.style.setProperty('--studio-display-width', `${width}px`);
+  byId('display-resolution').textContent = `${shortName} · ${width} × ${height}`;
+  byId('studio-player-mark').textContent = shortName;
+  byId('echo').setAttribute('aria-label', `${shortName} preview. Click a text or color region to select its palette role.`);
   if (view.textSize !== former.textSize) void fonts();
   updateCpu();
   schedulePaint();
@@ -250,7 +283,7 @@ function previewTheme() {
 }
 
 function currentStageOptions() {
-  return { ...view, ...lastVisual, title: view.title || audioTitle || undefined,
+  return { ...view, ...lastVisual, display: previewProfile.screen, title: view.title || audioTitle || undefined,
     format: audioFormat, artist: audioArtist, contrast: byId('contrast').checked,
     statusSlot: activePanel === 'icons' ? byId('icon-slot').value : undefined,
     volume: performance.now() < volumeUntil ? volume : undefined };
@@ -262,8 +295,8 @@ function schedulePaint() {
     requestAnimationFrame(() => {
       pendingPaint = false;
       if (activeView !== 'preview') return;
-      frame = renderEcho(previewTheme(), currentStageOptions());
-      paintEcho(byId('echo'), frame, byId('contrast').checked);
+      frame = renderPlayer(previewTheme(), currentStageOptions());
+      paintPlayer(byId('echo'), frame, byId('contrast').checked);
       if (byId('contrast').checked && !audio.playing) listHotspots();
       else byId('contrast-results').hidden = true;
     });
@@ -349,7 +382,7 @@ async function galleryTheme(id, token) {
   const source = await fetchThemeSource(record);
   if (token !== fileOperation) return;
   const remix = `${record.name} (@${record.creator})`;
-  commit({ ...source, style: source.style ?? [], id: newThemeId(), remixedFrom: remix, creator: '',
+  load({ ...source, style: source.style ?? [], id: newThemeId(), remixedFrom: remix, creator: '',
     [catalogTheme]: { themeId: record.id, themeVersion: record.version, themeCreator: record.creator } });
   notice('Loaded ' + record.name + ' for remixing.');
 }
@@ -398,7 +431,7 @@ function syncArt(loadVariant = true) {
 }
 
 function showAsset(target) {
-  if (target.slot === 'cassette_label') setView({ screen: 'now_playing', mode: 'cassette' });
+  if (target.slot === 'cassette_label' || isCassetteAsset(target.slot)) setView({ screen: 'now_playing', mode: 'cassette' });
   else if (!Object.hasOwn(ICONS, target.slot)) setView({ screen: target.slot });
   if (target.orientation !== 'any') setView({ orientation: target.orientation });
 }
@@ -531,7 +564,9 @@ function initMetadata() {
       theme = { ...theme, [name]: input.value };
       updateCounter(input);
       byId('current-theme').textContent = theme.name || 'Untitled theme';
-      updatePack();
+      packed = undefined;
+      clearTimeout(packTimer);
+      packTimer = setTimeout(updatePack, 300);
       findings = undefined;
     });
     input.addEventListener('change', () => {
@@ -600,13 +635,13 @@ async function preflight() {
     const model = previewTheme();
     let hotspots = 0;
     const figures = cases.map(([label, options]) => {
-      const output = renderEcho(model, options);
+      const output = renderPlayer(model, { ...options, display: previewProfile.screen });
       hotspots += output.labels.filter(({ low }) => low).length;
       const figure = create('figure');
       const canvas = create('canvas');
       canvas.setAttribute('aria-label', label);
       const wrap = create('div', '', { className: 'contact-frame' });
-      paintEcho(canvas, output);
+      paintPlayer(canvas, output);
       wrap.append(canvas);
       const caption = create('figcaption');
       const inspect = create('button', label, { type: 'button' });
@@ -755,7 +790,7 @@ async function importPack(file) {
   const token = ++fileOperation;
   const imported = decodeTheme(await file.arrayBuffer());
   if (token !== fileOperation) return;
-  commit(imported);
+  load(imported);
   byId('preset').value = '';
   notice('Opened ' + imported.name + '.');
 }
@@ -864,7 +899,9 @@ function initEvents() {
     else {
       const next = preset === 'tape' ?
         { ...builtinPalette('graphite'), palette: autoPalette(fromHex('#251b18'), fromHex('#fff3d0'), fromHex('#e9a150')) } : builtinPalette(preset);
+      const untouched = theme === saved;
       commit({ ...theme, ...next, name: presets[preset] });
+      if (untouched) saved = theme;
     }
   }));
   selectFile('palette-photo', async (file) => {
@@ -962,6 +999,7 @@ function initEvents() {
   on('run-preflight', 'click', preflight);
   on('download-pack', 'click', action(() => {
     download(new Blob([mustPack().bytes], { type: 'application/octet-stream' }), fileStem() + '.gtheme');
+    saved = theme;
     event('studio_export', 'gtheme');
   }));
   on('download-source', 'click', action(async () => {
@@ -969,6 +1007,7 @@ function initEvents() {
     const subject = theme;
     const name = fileStem();
     download(await sourceZip(subject, name), name + '-source.zip');
+    saved = subject;
     event('studio_export', 'source', subject);
   }));
   on('copy-link', 'click', action(async () => {
@@ -992,11 +1031,15 @@ function initEvents() {
     const name = fileStem();
     const surface = create('canvas');
     const options = { ...currentStageOptions(), contrast: false };
-    paintEcho(surface, renderEcho(previewTheme(), options));
-    download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation), name + '-showcase.png');
+    paintPlayer(surface, renderPlayer(previewTheme(), options));
+    download(await showcaseCard({ ...subject, creator: validCreator() }, surface, options.orientation, previewProfile?.name), name + '-showcase.png');
     event('studio_export', 'showcase', subject);
   }));
-  on('open-companion', 'click', () => event('theme_share', 'companion'));
+  on('open-companion', 'click', () => {
+    openingCompanion = true;
+    setTimeout(() => { openingCompanion = false; }, 1000);
+    event('theme_share', 'companion');
+  });
   on('submit-gallery', 'click', action(async () => {
     validateMetadata(theme);
     validCreator();
@@ -1018,22 +1061,50 @@ function initEvents() {
   });
 }
 
+function readSharedLink() {
+  const link = new URLSearchParams(location.hash.slice(1)).get('p');
+  if (!link) return false;
+  fileOperation++;
+  const decoded = decodeThemeLink(link);
+  load({ ...initial, ...decoded, name: 'Shared theme', id: newThemeId() });
+  notice('Shared palette restored.');
+  return true;
+}
+
 async function readLocation() {
-  const params = new URLSearchParams(location.hash.slice(1));
   const themeId = new URL(location.href).searchParams.get('theme');
-  const link = params.get('p');
-  if (link) {
-    fileOperation++;
-    const decoded = decodeThemeLink(link);
-    commit({ ...initial, ...decoded, name: 'Shared theme', id: newThemeId() });
-    notice('Shared palette restored.');
-  } else if (themeId) {
-    await galleryTheme(themeId, ++fileOperation);
-    if (Object.hasOwn(presets, themeId)) byId('preset').value = themeId;
-  }
+  if (readSharedLink() || !themeId) return;
+  await galleryTheme(themeId, ++fileOperation);
+  if (Object.hasOwn(presets, themeId)) byId('preset').value = themeId;
+}
+
+function setPreviewDevice(player = playerApi?.get?.()) {
+  previewProfile = previewProfiles.get(explicitDevice || player) || previewProfiles.get('echo');
+  setView({});
 }
 
 function init() {
+  const url = new URL(location.href);
+  let savedDevice;
+  try { savedDevice = localStorage.getItem(studioDeviceKey); } catch { /* Storage is optional. */ }
+  explicitDevice = [url.searchParams.get('device'), savedDevice]
+    .map(value => playerApi?.normalize(value) || value)
+    .find(value => previewProfiles.has(value));
+  const deviceOptions = [...previewProfiles.values()].map(profile => [profile.id, profile.name]);
+  options(byId('studio-device'), [['', 'Your player'], ...deviceOptions], explicitDevice || '');
+  on('studio-device', 'change', event => {
+    explicitDevice = event.target.value;
+    try { localStorage.setItem(studioDeviceKey, explicitDevice); } catch { /* Storage is optional. */ }
+    const current = new URL(location.href);
+    if (explicitDevice) current.searchParams.set('device', explicitDevice);
+    else current.searchParams.delete('device');
+    try { history.replaceState(history.state, '', current); } catch { /* File previews still work. */ }
+    setPreviewDevice();
+  });
+  document.addEventListener('gnarlyr:playerchange', event => {
+    if (!explicitDevice) setPreviewDevice(event.detail.player);
+  });
+
   options(byId('screen'), Object.entries(SCREENS), view.screen);
   options(byId('mode'), Object.entries(MODES), view.mode);
   options(byId('orientation'), orientations.map((name) => [name, titleCase(name)]), view.orientation);
@@ -1050,10 +1121,13 @@ function init() {
   initStyle();
   initEvents();
   sync();
-  setView(view);
+  setPreviewDevice();
   void fonts();
   void action(readLocation)();
-  window.addEventListener('hashchange', action(readLocation));
+  window.addEventListener('hashchange', action(readSharedLink));
+  window.addEventListener('beforeunload', (event) => {
+    if (theme !== saved && !openingCompanion) event.preventDefault();
+  });
 }
 
 init();

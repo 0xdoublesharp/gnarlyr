@@ -30,7 +30,7 @@ bool hal_language_read(HalLanguagePack pack, uint32_t offset, void *buffer, uint
     if (hal_system_restart_pending() || pack.copy >= HAL_LANGUAGE_COPIES || !emmc_start(&info)) {
         return false;
     }
-    uint32_t slot = pack.copy == 0 ? info.layout.slot_1 : info.layout.slot_2;
+    uint32_t slot = emmc_readable_slot(&info.layout, pack.copy != 0);
     uint32_t slot_bytes = info.layout.slot_sectors * SECTOR_BYTES;
     if (!board_slot_table_row(slot, &LANGUAGE_TABLE, pack.index, entry) || entry[0] > slot_bytes ||
         entry[1] > slot_bytes - entry[0] || offset > entry[1] || length > entry[1] - offset) {

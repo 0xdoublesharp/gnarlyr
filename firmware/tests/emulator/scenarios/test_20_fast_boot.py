@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (KEY_HOLD_MS, KEY_NEXT, POWER_HOLD_MS, PROJECT, EchoImageHarness, IDENTITY, main,
+from player_image_harness import (KEY_HOLD_MS, KEY_NEXT, POWER_HOLD_MS, PROJECT, PlayerImageHarness, IDENTITY, main,
                                 settings_file)
 
 
@@ -55,7 +55,7 @@ def cover_jpeg(seed):
 
 
 def album_track(album, art):
-    from echo_emulator.music_library import id3_frame, syncsafe
+    from player_emulator.music_library import id3_frame, syncsafe
     track = (PROJECT / 'tests' / 'fixtures' / 'mp3' / 'cbr_192_48k_stereo_bare.mp3').read_bytes()
     frames = [id3_frame('TIT2', b'\x00Song ' + album, 3), id3_frame('TPE1', b'\x00Artist ' + album, 3),
               id3_frame('TALB', b'\x00' + album, 3),
@@ -65,7 +65,7 @@ def album_track(album, art):
 
 
 def albums_volume(settings=None):
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     volume = Fat32Volume()
     volume.add_directory(IDENTITY.data_directory)
     if settings is not None:
@@ -79,7 +79,7 @@ def albums_volume(settings=None):
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_optional_extension_load_waits_until_the_first_frame(self):
         session = self.session()
         self.assertEqual('condition met', session.run_to_first_frame())
@@ -98,7 +98,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertLessEqual(held, 24_000 * 10)
 
     def test_press_leaves_cable_charging_and_hold_keeps_a_tap_in_charge_mode(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         for press in (False, True):
             volume = Fat32Volume()
             volume.add_directory(IDENTITY.data_directory)
@@ -200,7 +200,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_slow_start_keeps_the_shortest_screen_timeout_from_the_first_frame(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file('settings.bin', settings_file(0, b7=0), directory=IDENTITY.data_directory)
@@ -373,4 +373,4 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
 if __name__ == '__main__':
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

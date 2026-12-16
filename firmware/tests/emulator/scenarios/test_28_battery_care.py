@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     struct,
     GPIO_DATA,
@@ -30,7 +30,7 @@ UNPLUG_HOLD_MS = 2200
 CONNECTIONS_GROUP = 5
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def watch_battery_reads(self, machine):
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0
         readings = []
@@ -57,7 +57,7 @@ class EchoImageTest(EchoImageHarness):
         return readings
 
     def test_usb_only_keeps_usb_supply_on_and_restores_charging_for_low_voltage(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 5, shuffle=0))
         answer = settings[USB_CONNECT_BYTE] & ~USB_CONNECT_MASK
         settings[USB_CONNECT_BYTE] = answer | USB_CONNECT_CHARGE
@@ -131,7 +131,7 @@ class EchoImageTest(EchoImageHarness):
 
 
     def battery_care_session(self, care=CARE_80):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 5, shuffle=0))
         answer = settings[USB_CONNECT_BYTE] & ~USB_CONNECT_MASK
         settings[USB_CONNECT_BYTE] = answer | USB_CONNECT_CHARGE
@@ -226,4 +226,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

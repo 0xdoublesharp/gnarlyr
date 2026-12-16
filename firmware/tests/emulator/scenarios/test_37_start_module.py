@@ -5,9 +5,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import DAC_MENU_HEADPHONES_ROW, EchoImageHarness, main
+from player_image_harness import DAC_MENU_HEADPHONES_ROW, PlayerImageHarness, main
 from test_16_extension import headphone_bank
 from test_33_combined_library import host_rewrites_internal_entry
 
@@ -29,7 +29,7 @@ def saved_settings():
     return image_tests.settings_file(0, 4096, b13=SAVED_VOLUME)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def settings_volume(self):
         volume = self.profile_volume()
         volume.add_file("settings.bin", saved_settings(), None,
@@ -37,7 +37,7 @@ class EchoImageTest(EchoImageHarness):
         return volume
 
     def profile_volume(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         volume.add_file(NOTE_NAME, b"note\n")
         volume.add_directory(image_tests.IDENTITY.data_directory)
@@ -45,7 +45,7 @@ class EchoImageTest(EchoImageHarness):
         return volume
 
     def watch(self, session):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
         machine = session.machine
         applied = []
@@ -204,9 +204,18 @@ class EchoImageTest(EchoImageHarness):
         self.assertIn(b"DSTO", (saved[1][:4], saved[1][131584:131588]))
 
         session = rig.session.reboot()
-        for slot in ("slot_1", "slot_2"):
-            session.change_module(slot, START_MODULE, 600, lambda byte: byte ^ 0xFF)
         machine = session.machine
+
+        def fail_restore_after_library_open():
+            from player_emulator.modules import SLOT_FIRST
+            self.assertEqual(machine.read_memory(machine.symbols["loaded_module"], 1),
+                             bytes([START_MODULE]))
+            for slot in ("slot_1", "slot_2"):
+                session.change_module(slot, START_MODULE, 600, lambda byte: byte ^ 0xFF)
+            machine.uc.mem_write(SLOT_FIRST, bytes(4))
+            machine.uc.mem_write(machine.symbols["loaded_module"], bytes(1))
+
+        machine.hook_symbol("player_restore", fail_restore_after_library_open)
         _, watch = self.started(session)
         played = machine.trace("hal_audio_play")
         rig.session, rig.machine = session, machine
@@ -219,9 +228,9 @@ class EchoImageTest(EchoImageHarness):
         self.hold_power(machine)
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 8000),
                          "firmware reached hal_power_off")
+        loads = self.start_loads(watch)
+        self.assertEqual([True, False], [call["loaded"] for call in loads], loads)
         self.assertEqual(saved, [session.fat().read(path) for path in paths])
-        attempts = [call for call in watch.calls if call["module"] == START_MODULE]
-        self.assertEqual(1, len(attempts), attempts)
 
     def test_without_an_intact_start_module_the_dac_menu_keeps_the_ceiling_after_settings(self):
         session = self.session(volume=self.profile_volume(), usb_answer=None)
@@ -249,4 +258,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

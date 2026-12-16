@@ -27,7 +27,8 @@ static void select_row(int row)
 
 static void the_menu_lists_volume_gain_output_and_both_other_modes(void)
 {
-    open_menu((AppDacSettings){35, GAIN_HIGH, OUTPUT_BALANCED, HEADPHONE_PROFILE_NONE, false});
+    open_menu(
+        (AppDacSettings){35, GAIN_HIGH, OUTPUT_BALANCED, HEADPHONE_PROFILE_NONE, false, false, 0});
     CHECK_EQUAL(USB_DAC_ROW_COUNT, menu.model.count(menu.model.context));
     CHECK(strcmp(menu.model.label(&menu, USB_DAC_ROW_VOLUME), i18n_text(STR_VOLUME)) == 0);
     CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_VOLUME), "35/60") == 0);
@@ -41,7 +42,7 @@ static void the_menu_lists_volume_gain_output_and_both_other_modes(void)
 
 static void play_on_volume_adjusts_it_with_the_volume_keys_until_play(void)
 {
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     select_row(USB_DAC_ROW_VOLUME);
     CHECK_EQUAL(USB_DAC_ACTION_REDRAW, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     CHECK(menu.adjusting);
@@ -51,18 +52,18 @@ static void play_on_volume_adjusts_it_with_the_volume_keys_until_play(void)
     CHECK_EQUAL(USB_DAC_ACTION_REDRAW, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     CHECK(!menu.adjusting);
     CHECK_EQUAL(USB_DAC_ACTION_REDRAW, usb_dac_menu_key(&menu, KEY_VOLUME_UP, 0));
-    CHECK_EQUAL(USB_DAC_ROW_COMPUTER, menu.view.selected);
+    CHECK_EQUAL(USB_DAC_ROW_SCREEN_TIMEOUT, menu.view.selected);
 }
 
 static void the_volume_stays_within_the_dac_range(void)
 {
     open_menu((AppDacSettings){HAL_AUDIO_VOLUME_MAX, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE,
-                               false});
+                               false, false, 0});
     select_row(USB_DAC_ROW_VOLUME);
     usb_dac_menu_key(&menu, KEY_PLAY, 0);
     CHECK_EQUAL(USB_DAC_ACTION_NONE, usb_dac_menu_key(&menu, KEY_VOLUME_UP, 0));
     CHECK_EQUAL(HAL_AUDIO_VOLUME_MAX, menu.settings.volume);
-    open_menu((AppDacSettings){0, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){0, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     select_row(USB_DAC_ROW_VOLUME);
     usb_dac_menu_key(&menu, KEY_PLAY, 0);
     CHECK_EQUAL(USB_DAC_ACTION_NONE, usb_dac_menu_key(&menu, KEY_VOLUME_DOWN, 0));
@@ -72,7 +73,7 @@ static void the_volume_stays_within_the_dac_range(void)
 
 static void play_cycles_gain_and_output(void)
 {
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     select_row(USB_DAC_ROW_GAIN);
     CHECK_EQUAL(USB_DAC_ACTION_GAIN, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     CHECK_EQUAL(GAIN_MEDIUM, menu.settings.gain);
@@ -82,9 +83,9 @@ static void play_cycles_gain_and_output(void)
     CHECK_EQUAL(USB_DAC_ACTION_GAIN, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     CHECK_EQUAL(GAIN_LOW, menu.settings.gain);
     select_row(1);
-    for (int step = 1; step <= 3; step++) {
+    for (int step = 1; step <= OUTPUT_CHOICE_COUNT; step++) {
         CHECK_EQUAL(USB_DAC_ACTION_OUTPUT, usb_dac_menu_key(&menu, KEY_PLAY, 0));
-        CHECK_EQUAL(step % 3, menu.settings.output);
+        CHECK_EQUAL(step % OUTPUT_CHOICE_COUNT, menu.settings.output);
     }
 }
 
@@ -92,7 +93,7 @@ static void play_on_headphones_cycles_off_and_every_profile(void)
 {
     profiles = (HeadphoneProfiles){.count = 2, .current = HEADPHONE_PROFILE_NONE};
     profiles.slots[0].name[0] = 'A';
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_HEADPHONES), i18n_text(STR_OFF)) == 0);
     select_row(USB_DAC_ROW_HEADPHONES);
     CHECK_EQUAL(USB_DAC_ACTION_HEADPHONES, usb_dac_menu_key(&menu, KEY_PLAY, 0));
@@ -109,7 +110,7 @@ static void play_on_headphones_cycles_off_and_every_profile(void)
 static void without_profiles_the_headphones_row_stays_off(void)
 {
     profiles = (HeadphoneProfiles){.current = HEADPHONE_PROFILE_NONE};
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     select_row(USB_DAC_ROW_HEADPHONES);
     CHECK_EQUAL(USB_DAC_ACTION_NONE, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     CHECK_EQUAL(HEADPHONE_PROFILE_NONE, menu.settings.headphones);
@@ -118,7 +119,7 @@ static void without_profiles_the_headphones_row_stays_off(void)
 static void while_the_profile_store_is_blocked_the_headphones_row_stays_put(void)
 {
     profiles = (HeadphoneProfiles){.count = 2, .current = HEADPHONE_PROFILE_NONE};
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, true});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, true, false, 0});
     select_row(USB_DAC_ROW_HEADPHONES);
     CHECK_EQUAL(USB_DAC_ACTION_NONE, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     CHECK_EQUAL(HEADPHONE_PROFILE_NONE, menu.settings.headphones);
@@ -126,9 +127,43 @@ static void while_the_profile_store_is_blocked_the_headphones_row_stays_put(void
     profiles = (HeadphoneProfiles){.current = HEADPHONE_PROFILE_NONE};
 }
 
+static void screen_timeout_starts_off_and_can_be_toggled(void)
+{
+    open_menu((AppDacSettings){0});
+    select_row(USB_DAC_ROW_SCREEN_TIMEOUT);
+    CHECK(strcmp(menu.model.label(&menu, USB_DAC_ROW_SCREEN_TIMEOUT),
+                 i18n_text(STR_USB_DAC_SCREEN_TIMEOUT)) == 0);
+    CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_SCREEN_TIMEOUT), i18n_text(STR_OFF)) == 0);
+    CHECK_EQUAL(USB_DAC_ACTION_SCREEN_TIMEOUT, usb_dac_menu_key(&menu, KEY_PLAY, 0));
+    CHECK(menu.settings.use_screen_timeout);
+    CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_SCREEN_TIMEOUT), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(USB_DAC_ACTION_SCREEN_TIMEOUT, usb_dac_menu_key(&menu, KEY_PLAY, 0));
+    CHECK(!menu.settings.use_screen_timeout);
+}
+
+static void only_supported_boards_offer_session_charging(void)
+{
+    open_menu((AppDacSettings){0});
+#if BOARD_POWER_HAS_DAC_CHARGE
+    CHECK_EQUAL(8, menu.model.count(&menu));
+    select_row(USB_DAC_ROW_CHARGING);
+    CHECK(strcmp(menu.model.label(&menu, USB_DAC_ROW_CHARGING), i18n_text(STR_CHARGING)) == 0);
+    CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_CHARGING), i18n_text(STR_OUTPUT_AUTO)) == 0);
+    CHECK_EQUAL(USB_DAC_ACTION_CHARGING, usb_dac_menu_key(&menu, KEY_PLAY, 0));
+    CHECK(menu.charging_off);
+    CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_CHARGING), i18n_text(STR_OFF)) == 0);
+    CHECK_EQUAL(USB_DAC_ACTION_CHARGING, usb_dac_menu_key(&menu, KEY_PLAY, 0));
+    CHECK(!menu.charging_off);
+    menu.battery_low = true;
+    CHECK(strcmp(menu.model.detail(&menu, USB_DAC_ROW_CHARGING), i18n_text(STR_BATTERY_LOW)) == 0);
+#else
+    CHECK_EQUAL(7, menu.model.count(&menu));
+#endif
+}
+
 static void the_mode_rows_ask_to_switch(void)
 {
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     select_row(USB_DAC_ROW_COMPUTER);
     CHECK_EQUAL(USB_DAC_ACTION_COMPUTER, usb_dac_menu_key(&menu, KEY_PLAY, 0));
     select_row(1);
@@ -137,7 +172,7 @@ static void the_mode_rows_ask_to_switch(void)
 
 static void back_or_menu_closes_and_moving_wraps(void)
 {
-    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false});
+    open_menu((AppDacSettings){35, GAIN_LOW, OUTPUT_AUTO, HEADPHONE_PROFILE_NONE, false, false, 0});
     usb_dac_menu_key(&menu, KEY_VOLUME_DOWN, 0);
     CHECK_EQUAL(USB_DAC_ROW_CHARGE, menu.view.selected);
     CHECK_EQUAL(USB_DAC_ACTION_CLOSE, usb_dac_menu_key(&menu, KEY_BACK, 0));
@@ -166,6 +201,8 @@ int main(void)
         TEST_CASE(play_on_headphones_cycles_off_and_every_profile),
         TEST_CASE(without_profiles_the_headphones_row_stays_off),
         TEST_CASE(while_the_profile_store_is_blocked_the_headphones_row_stays_put),
+        TEST_CASE(screen_timeout_starts_off_and_can_be_toggled),
+        TEST_CASE(only_supported_boards_offer_session_charging),
         TEST_CASE(the_mode_rows_ask_to_switch),
         TEST_CASE(back_or_menu_closes_and_moving_wraps),
         TEST_CASE(every_row_is_visible_at_every_size_and_orientation),

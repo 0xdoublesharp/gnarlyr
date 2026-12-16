@@ -109,3 +109,15 @@ void standby_frame(Standby *standby)
         code->standby_frame(standby);
     }
 }
+
+StoreResult listening_log_append(ListeningLog *log, const ListeningPlay *play)
+{
+    const ExtensionModuleEntry *code = extension();
+    return code != NULL ? code->listening_log_append(log, play) : STORE_IDLE;
+}
+
+StoreResult listening_log_note(ListeningLog *log, ListeningEvent event)
+{
+    const ExtensionModuleEntry *code = extension();
+    return code != NULL ? code->listening_log_note(log, event) : STORE_IDLE;
+}

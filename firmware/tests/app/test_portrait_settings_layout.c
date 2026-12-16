@@ -49,7 +49,8 @@ static DebugSpan span_of(const char *text)
 
 static int expected_row_height(void)
 {
-    return theme.metrics.row_height + font_line_height(theme.fonts.small) + 2;
+    return theme.metrics.row_height + font_line_height(theme.fonts.small) +
+           LIST_VIEW_DETAIL_LINE_GAP;
 }
 
 static void open_controls(TextSize size, Orientation orientation)
@@ -124,7 +125,7 @@ static void every_control_label_and_value_is_shown_whole_in_portrait(void)
                 label);
             compare_text(
                 &canvas,
-                (Rect){inset, y + theme.metrics.row_height + 2, width - 24,
+                (Rect){inset, y + theme.metrics.row_height + LIST_VIEW_DETAIL_LINE_GAP, width - 24,
                        font_line_height(theme.fonts.small)},
                 (TextStyle){.font = theme.fonts.small, .color = theme.colors.text_secondary},
                 detail);
@@ -185,7 +186,7 @@ static void settings_values_use_the_same_whole_label_layout_in_large_portrait(vo
                  (TextStyle){.font = theme.fonts.title, .color = theme.colors.selection_text},
                  i18n_text(STR_SCREEN_TIMEOUT));
     compare_text(&canvas,
-                 (Rect){inset, y + theme.metrics.row_height + 2, width - 24,
+                 (Rect){inset, y + theme.metrics.row_height + LIST_VIEW_DETAIL_LINE_GAP, width - 24,
                         font_line_height(theme.fonts.small)},
                  (TextStyle){.font = theme.fonts.small, .color = theme.colors.text_secondary},
                  menu->model.detail(menu, index));
@@ -253,22 +254,51 @@ static void open_default_buttons(TextSize size)
     buttons.menu.screen.enter(&buttons.menu, 0);
 }
 
+static void check_values_whole_under_labels(const MenuScreen *menu)
+{
+    int padding = theme.metrics.padding;
+    int icon = ROW_ICON_BOX +
+               (padding - ROW_ICON_GAP > ROW_ICON_GAP ? padding - ROW_ICON_GAP : ROW_ICON_GAP);
+    int line = theme.metrics.screen_width - 2 * padding - icon;
+    if (menu->model.count(menu) > menu->list.visible_rows) {
+        line -= theme.metrics.scrollbar_width + theme.metrics.scrollbar_inset;
+    }
+    for (int index = 0; index < menu->model.count(menu); index++) {
+        const char *value = menu->model.detail(menu, index);
+        int chevron = menu->model.opens(menu, index)
+                          ? list_view_chevron_width(&theme) + theme.metrics.detail_gap
+                          : 0;
+        CHECK(value == NULL || text_width(theme.fonts.small, value) <= line - chevron);
+    }
+}
+
 static void default_button_values_fit_beside_their_labels_in_landscape(void)
 {
     for (int size = TEXT_SIZE_SMALL; size <= TEXT_SIZE_MEDIUM; size++) {
         open_default_buttons((TextSize)size);
-        CHECK_EQUAL(LIST_LINES_ONE, buttons.menu.list.lines);
-        CHECK_EQUAL(theme_visible_rows(&theme), buttons.menu.list.visible_rows);
+        bool stacked = BOARD_COMPACT_DISPLAY && !(BOARD_INPUT_HAS_WHEEL && size == TEXT_SIZE_SMALL);
+        int lines = stacked ? LIST_LINES_VALUE_UNDER : LIST_LINES_ONE;
+        int rows = stacked ? theme_content_area(&theme).height / expected_row_height()
+                           : theme_visible_rows(&theme);
+        CHECK_EQUAL(lines, buttons.menu.list.lines);
+        CHECK_EQUAL(rows, buttons.menu.list.visible_rows);
+        if (stacked) {
+            check_values_whole_under_labels(&buttons.menu);
+        }
     }
 }
 
 static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(void)
 {
     static const StringId defaults[PLAYBACK_BUTTON_COUNT] = {
-        STR_BUTTON_RAISE_VOLUME,  STR_BUTTON_KEEP_RAISING,
-        STR_BUTTON_LOWER_VOLUME,  STR_BUTTON_KEEP_LOWERING,
-        STR_BUTTON_PLAY_OR_PAUSE, STR_BUTTON_NO_ACTION,
-        STR_QUICK_SETTINGS,       STR_LYRICS};
+        STR_BUTTON_RAISE_VOLUME,
+        STR_BUTTON_KEEP_RAISING,
+        STR_BUTTON_LOWER_VOLUME,
+        STR_BUTTON_KEEP_LOWERING,
+        STR_BUTTON_PLAY_OR_PAUSE,
+        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_TRACK_ACTIONS : STR_BUTTON_NO_ACTION,
+        STR_QUICK_SETTINGS,
+        BOARD_INPUT_HAS_WHEEL ? STR_CHIP_BACK : STR_LYRICS};
     open_default_buttons(TEXT_SIZE_MEDIUM);
     store.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_NEXT;
     MenuScreen *menu = &buttons.menu;
@@ -284,23 +314,92 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
     }
     CHECK(strcmp(i18n_text(STR_BUTTON_SKIP_TRACK), menu->model.detail(menu, BUTTON_ROW_SKIP)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SEEK), menu->model.detail(menu, BUTTON_ROW_SEEK)) == 0);
-    CHECK(!menu->model.opens(menu, BUTTON_ROW_SKIP));
+    CHECK(menu->model.opens(menu, BUTTON_ROW_SKIP));
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, menu->model.opens(menu, BUTTON_ROW_SEEK));
     CHECK_EQUAL(LIST_ROW_SECTION, menu->model.role(menu, BUTTON_ROW_EVERY_SCREEN));
-    CHECK(strcmp(i18n_text(STR_BUTTON_SCREEN_ACTION), menu->model.detail(menu, BUTTON_ROW_LONG)) ==
-          0);
+    StringId global = BOARD_INPUT_HAS_WHEEL ? STR_ON : STR_BUTTON_SCREEN_ACTION;
+    CHECK(strcmp(i18n_text(global), menu->model.detail(menu, BUTTON_ROW_LONG)) == 0);
 }
 
-static void the_chord_rows_only_explain_and_sections_are_skipped(void)
+#if BOARD_INPUT_HAS_WHEEL
+static void wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped(void)
+{
+    open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    store.settings.volume_chords[1] = BUTTON_CHORD_OFF;
+    const MenuItem *rows = &buttons.items[BUTTON_ROW_FIRST];
+    CHECK(strcmp(rows[PLAYBACK_PLAY_TAP].label, i18n_text(STR_CHIP_CENTER)) == 0);
+    CHECK(strcmp(rows[PLAYBACK_PLAY_HOLD].label, i18n_text(STR_CHIP_HOLD_CENTER)) == 0);
+    CHECK(strcmp(buttons.items[BUTTON_ROW_SKIP].label, i18n_text(STR_BUTTON_CENTER_VOL)) == 0);
+    const int indices[] = {PLAYBACK_MENU_TAP, PLAYBACK_MENU_HOLD, PLAYBACK_BUTTON_COUNT + 1};
+    const StringId labels[] = {STR_SIDE_CW, STR_SIDE_CCW, STR_CHIP_POWER_WHEEL};
+    const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK};
+    for (int index = 0; index < 3; index++) {
+        const MenuItem *row = &rows[indices[index]];
+        CHECK(!row->opens && row->select == NULL);
+        CHECK(strcmp(row->label, i18n_text(labels[index])) == 0);
+        CHECK(strcmp(row->value(row->context), i18n_text(actions[index])) == 0);
+    }
+}
+#endif
+
+static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
 {
     open_default_buttons(TEXT_SIZE_MEDIUM);
     MenuScreen *menu = &buttons.menu;
     list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
-    CHECK_EQUAL(SCREEN_ACTION_NONE, menu->screen.handle_key(menu, play, 0).type);
+    int configurable = BOARD_INPUT_HAS_WHEEL ? 1 : 2;
+    for (int index = 0; index < configurable; index++) {
+        int row = BUTTON_ROW_SKIP + index;
+        list_view_select(&menu->list, row, 0);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, menu->screen.handle_key(menu, play, 0).type);
+        const ChoiceConfig *choice = &buttons.choice.config;
+        CHECK_EQUAL(BUTTON_CHORD_COUNT, choice->option_count);
+        CHECK_EQUAL(STR_BUTTON_DEFAULT, choice->option_ids[BUTTON_CHORD_DEFAULT]);
+        CHECK_EQUAL(STR_BUTTON_SKIP_TRACKS, choice->option_ids[BUTTON_CHORD_SKIP]);
+        CHECK_EQUAL(STR_BUTTON_SEEK, choice->option_ids[BUTTON_CHORD_SEEK]);
+        CHECK_EQUAL(STR_VOLUME, choice->option_ids[BUTTON_CHORD_VOLUME]);
+        CHECK_EQUAL(STR_OFF, choice->option_ids[BUTTON_CHORD_OFF]);
+        CHECK_EQUAL(BUTTON_CHORD_DEFAULT, choice->current(choice->context));
+        choice->choose(choice->context, BUTTON_CHORD_COUNT);
+        CHECK_EQUAL(BUTTON_CHORD_DEFAULT, choice->current(choice->context));
+        choice->choose(choice->context, BUTTON_CHORD_VOLUME);
+        CHECK_EQUAL(BUTTON_CHORD_VOLUME, store.settings.volume_chords[index]);
+        CHECK(strcmp("Volume \xC2\xB7 Custom", menu->model.detail(menu, row)) == 0);
+    }
+    list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
     menu->screen.handle_key(menu, next, 0);
     menu->screen.handle_key(menu, next, 0);
     CHECK_EQUAL(BUTTON_ROW_LONG, menu->list.selected);
+}
+
+static void a_playback_row_offers_seek_forward_and_rewind(void)
+{
+    open_default_buttons(TEXT_SIZE_MEDIUM);
+    const MenuItem *row = &buttons.items[BUTTON_ROW_FIRST + PLAYBACK_VOLUME_UP_HOLD];
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, row->select(row->context).type);
+    const ChoiceConfig *choice = &buttons.choice.config;
+    CHECK_EQUAL(STR_BUTTON_SEEK_FORWARD, choice->option_ids[BUTTON_ACTION_SEEK_FORWARD]);
+    CHECK_EQUAL(STR_BUTTON_REWIND, choice->option_ids[BUTTON_ACTION_REWIND]);
+    choice->choose(choice->context, BUTTON_ACTION_SEEK_FORWARD);
+    CHECK_EQUAL(BUTTON_ACTION_SEEK_FORWARD, choice->current(choice->context));
+    CHECK(strcmp("Seek forward \xC2\xB7 Custom", row->value(row->context)) == 0);
+    choice->choose(choice->context, BUTTON_ACTION_REWIND);
+    CHECK_EQUAL(BUTTON_ACTION_REWIND, choice->current(choice->context));
+    CHECK(strcmp("Rewind \xC2\xB7 Custom", row->value(row->context)) == 0);
+}
+
+static void a_playback_row_offers_cycle_gain(void)
+{
+    open_default_buttons(TEXT_SIZE_MEDIUM);
+    const MenuItem *row = &buttons.items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_TAP];
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, row->select(row->context).type);
+    const ChoiceConfig *choice = &buttons.choice.config;
+    CHECK_EQUAL(STR_BUTTON_CYCLE_GAIN, choice->option_ids[BUTTON_ACTION_CYCLE_GAIN]);
+    choice->choose(choice->context, BUTTON_ACTION_CYCLE_GAIN);
+    CHECK_EQUAL(BUTTON_ACTION_CYCLE_GAIN, choice->current(choice->context));
+    CHECK(strcmp("Cycle gain \xC2\xB7 Custom", row->value(row->context)) == 0);
 }
 
 static void control_choices_validate_names_and_report_each_change(void)
@@ -347,6 +446,23 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
 
     store.settings.long_press_action = UINT8_MAX;
     const MenuItem *long_row = &buttons.items[BUTTON_ROW_LONG];
+#if BOARD_INPUT_HAS_WHEEL
+    CHECK(strcmp(long_row->label, i18n_text(STR_WHEEL_ACCELERATION)) == 0);
+    CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, long_row->select(long_row->context).type);
+    CHECK(store.settings.slow_wheel);
+    const MenuItem *feedback = &buttons.items[BUTTON_ROW_FEEDBACK];
+    CHECK(strcmp(feedback->value(feedback->context), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, feedback->select(feedback->context).type);
+    CHECK(store.settings.hide_wheel_feedback && store.settings.slow_wheel);
+    const MenuItem *back = &buttons.items[BUTTON_ROW_BACK_HINT];
+    CHECK(strcmp(back->value(back->context), i18n_text(STR_ON)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, back->select(back->context).type);
+    CHECK(store.settings.hide_back_hint);
+    CHECK(strcmp(back->value(back->context), i18n_text(STR_OFF)) == 0);
+    CHECK(strcmp(feedback->value(feedback->context), i18n_text(STR_OFF)) == 0);
+    CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_OFF)) == 0);
+#else
     CHECK(strcmp(long_row->value(long_row->context), i18n_text(STR_BUTTON_SCREEN_ACTION)) == 0);
     action = long_row->select(long_row->context);
     CHECK(action.target == &buttons.choice.screen);
@@ -355,7 +471,8 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     CHECK_EQUAL(1, changed_count);
     buttons.choice.config.choose(buttons.choice.config.context, 1);
     CHECK_EQUAL(1, store.settings.long_press_action);
-    CHECK_EQUAL(2, changed_count);
+#endif
+    CHECK_EQUAL(2 + 2 * BOARD_INPUT_HAS_WHEEL, changed_count);
 
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         store.settings.button_actions[index] = UINT8_MAX;
@@ -364,11 +481,13 @@ static void control_menu_recovers_invalid_values_and_bounds_choice_callbacks(voi
     action = buttons.items[BUTTON_ROW_RESET].select(buttons.items[BUTTON_ROW_RESET].context);
     CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
     CHECK_EQUAL(0, store.settings.long_press_action);
+    CHECK(!store.settings.slow_wheel && !store.settings.hide_wheel_feedback &&
+          !store.settings.hide_back_hint);
     for (int index = 0; index < PLAYBACK_BUTTON_COUNT; index++) {
         CHECK_EQUAL(settings_default_button_action((PlaybackButton)index),
                     store.settings.button_actions[index]);
     }
-    CHECK_EQUAL(3, changed_count);
+    CHECK_EQUAL(3 + 2 * BOARD_INPUT_HAS_WHEEL, changed_count);
 }
 
 static void debug_choices_handle_dynamic_options_and_reject_unknown_text(void)
@@ -415,6 +534,7 @@ static void open_grouped(void)
     static BluetoothScreen bluetooth;
     open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
     player_init(&player, &library);
+    bluetooth_link_start(&link, &toast, 0);
     bluetooth_screen_init(&bluetooth, &link, &theme);
     SettingsContext context = {.store = &store,
                                .player = &player,
@@ -443,7 +563,7 @@ static int changed_option(const SettingChoice *choice)
     case STR_BATTERY_READOUT:
         return 2;
     default:
-        return (choice->current(context) + 1) % choice->option_count;
+        return (SETTINGS_CHOOSE_TABLES.current(choice, context) + 1) % choice->option_count;
     }
 }
 
@@ -467,11 +587,11 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
     BatteryEstimate battery = store.battery;
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
         const SettingChoice *choice = &SETTINGS_CHOOSE_TABLES.choices[index];
-        if (choice->title == STR_SLEEP_TIMER) {
+        if (choice->title == STR_SLEEP_TIMER || choice->title == STR_PREFERRED_OUTPUT) {
             continue;
         }
         context->toast->visible = false;
-        choice->choose(context, changed_option(choice));
+        SETTINGS_CHOOSE_TABLES.choose(choice, context, changed_option(choice));
         CHECK(context->toast->visible);
         CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), context->toast->text) == 0);
         CHECK(memcmp(&previous, &store.settings, sizeof previous) == 0);
@@ -489,6 +609,25 @@ static void settings_write_failure_keeps_regular_choices_and_side_effects_unchan
         CHECK_EQUAL(HAL_USB_MODE_STORAGE, fake_hal_usb_mode());
         CHECK_EQUAL(0, fake_hal_usb_mode_requests());
     }
+}
+
+static void preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written(void)
+{
+    open_grouped();
+    DebugSpan title = span_of(i18n_text(STR_PREFERRED_OUTPUT));
+    BluetoothLink *link = grouped.context.bluetooth->link;
+    CHECK(!link->saved.prefer_bluetooth);
+    CHECK(choose_setting(&grouped, title, span_of(i18n_text(STR_BLUETOOTH))));
+    CHECK(link->saved.prefer_bluetooth);
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK(saved.prefer_bluetooth);
+    fake_hal_fail_file_writes(BLUETOOTH_STORE_PATH);
+    CHECK(choose_setting(&grouped, title, span_of(i18n_text(STR_RECAP_WIRED))));
+    CHECK(link->saved.prefer_bluetooth);
+    CHECK(strcmp(i18n_text(STR_SETTINGS_NOT_SAVED), grouped.context.toast->text) == 0);
+    bluetooth_store_load(&saved);
+    CHECK(saved.prefer_bluetooth);
 }
 
 static void a_failed_button_action_write_keeps_the_previous_mapping(void)
@@ -527,6 +666,7 @@ static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(const cha
     store.settings.headset_hold_volume = true;
     hal_input_set_headset_hold_volume(true);
     CHECK(settings_store_save(&store));
+    CHECK(settings_store_save_buttons(&store, &store.settings));
     fake_hal_fail_internal_writes(failing_path);
 
     const MenuItem *reset = &grouped.buttons.items[BUTTON_ROW_RESET];
@@ -595,6 +735,45 @@ static void settings_categories_show_only_a_submenu_chevron(void)
     }
 }
 
+static void stereo_width_is_independent_of_crossfeed(void)
+{
+    open_grouped();
+    DebugSpan width = span_of(i18n_text(STR_STEREO_WIDTH));
+    CHECK_EQUAL(0, store.settings.stereo_width);
+    CHECK(choose_setting(&grouped, span_of(i18n_text(STR_CROSSFEED)),
+                         span_of(i18n_text(STR_CROSSFEED_MEDIUM))));
+    CHECK(choose_setting(&grouped, width, span_of(i18n_text(STR_CROSSFEED_HIGH))));
+    CHECK_EQUAL(3, store.settings.stereo_width);
+    CHECK_EQUAL(2, store.settings.crossfeed);
+    CHECK(choose_setting(&grouped, width, span_of(i18n_text(STR_OFF))));
+    CHECK_EQUAL(0, store.settings.stereo_width);
+    CHECK_EQUAL(2, store.settings.crossfeed);
+}
+
+static void reverse_stereo_toggles_inline_and_persists_independently(void)
+{
+    open_grouped();
+    const MenuItem *row = &grouped.items[SETTINGS_REVERSE_STEREO_ITEM];
+    CHECK(!row->opens);
+    CHECK(strcmp(i18n_text(STR_REVERSE_STEREO), row->label) == 0);
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+    CHECK(!store.settings.reverse_stereo);
+
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK(store.settings.reverse_stereo);
+    CHECK(strcmp(i18n_text(STR_ON), row->value(row->context)) == 0);
+    SettingsStore loaded = {0};
+    settings_store_load(&loaded);
+    CHECK(loaded.settings.reverse_stereo);
+
+    CHECK(choose_setting(&grouped, span_of(i18n_text(STR_REVERSE_STEREO)),
+                         span_of(i18n_text(STR_OFF))));
+    CHECK(!store.settings.reverse_stereo);
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+    settings_store_load(&loaded);
+    CHECK(!loaded.settings.reverse_stereo);
+}
+
 static int times_offered(const char *label)
 {
     int times = 0;
@@ -637,7 +816,16 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_REPLAY_GAIN,
                                     STR_PREVENT_CLIPPING,
                                     STR_START_SCREEN,
+                                    STR_CHIP_HOLD_BACK,
+                                    STR_SCREEN_TRANSITION,
+                                    STR_EVERSCROLL,
                                     STR_RESCAN_LIBRARY,
+                                    STR_GENRE_VIEW,
+                                    STR_FINE_VOLUME,
+                                    STR_STEREO_WIDTH,
+                                    STR_REVERSE_STEREO,
+                                    STR_AUTO_SCAN,
+                                    STR_PREFERRED_OUTPUT,
                                     STR_HIDDEN_TRACKS,
                                     STR_USB_MODE,
                                     STR_THEME,
@@ -657,6 +845,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_CARD_EJECT,
                                     STR_CARD_MOUNT,
                                     STR_CARD_FORMAT,
+                                    STR_MUSIC,
                                     STR_HOME_SCREEN,
                                     STR_PEQ,
                                     STR_STANDBY_ENABLED,
@@ -761,8 +950,11 @@ int main(void)
         TEST_CASE(settings_open_on_nine_groups_with_language_fourth_and_about_last),
         TEST_CASE(settings_categories_show_only_a_submenu_chevron),
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
+        TEST_CASE(stereo_width_is_independent_of_crossfeed),
+        TEST_CASE(reverse_stereo_toggles_inline_and_persists_independently),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
+        TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),
         TEST_CASE(a_failed_button_action_write_keeps_the_previous_mapping),
         TEST_CASE(a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged),
         TEST_CASE(a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved),
@@ -774,8 +966,13 @@ int main(void)
         TEST_CASE(every_control_label_and_value_is_shown_whole_in_portrait),
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
-        TEST_CASE(the_chord_rows_only_explain_and_sections_are_skipped),
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped),
+#endif
+        TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),
+        TEST_CASE(a_playback_row_offers_seek_forward_and_rewind),
+        TEST_CASE(a_playback_row_offers_cycle_gain),
         TEST_CASE(control_choices_validate_names_and_report_each_change),
         TEST_CASE(control_menu_recovers_invalid_values_and_bounds_choice_callbacks),
         TEST_CASE(debug_choices_handle_dynamic_options_and_reject_unknown_text),

@@ -6,6 +6,8 @@ zero-padded hexadecimal, so the first single-character field is the kind. The Sy
 type, which tells functions from data. Headers, archive member names, lines without a name and
 other text are skipped.
 """
+from __future__ import annotations
+
 import subprocess
 from dataclasses import dataclass
 

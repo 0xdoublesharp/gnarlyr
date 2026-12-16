@@ -79,6 +79,44 @@ static int section_at(const BrowseScreen *browse, int index)
     return browse->model.section(browse->model.context, index);
 }
 
+static void all_songs_sections_follow_stored_initials_and_hidden_positions(void)
+{
+    add_song_rows(2);
+    LibrarySectionInfo tracks = fixture.library.sections[LIBRARY_TRACKS];
+    fixture.bytes[tracks.offset + 22] = 'l';
+    fixture.bytes[tracks.offset + tracks.record_size + 22] = 'z';
+    BrowseScreen *songs = open_with_theme(browse_root_query(BROWSE_ALL_SONGS), &BOARD_THEME);
+    CHECK_EQUAL(LIST_SECTION_FIRST_LETTER + 'l' - 'a', section_at(songs, 0));
+    CHECK_EQUAL(LIST_SECTION_FIRST_LETTER + 'z' - 'a', section_at(songs, 1));
+    LibraryHidden hidden = {.count = 1, .tracks = {0}, .titles = {0}};
+    fixture.library.hidden = &hidden;
+    CHECK_EQUAL(LIST_SECTION_FIRST_LETTER + 'z' - 'a', section_at(songs, 0));
+    fixture.library.hidden = NULL;
+}
+
+static void genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row(void)
+{
+    BrowseQuery artists = browse_root_query(BROWSE_ARTISTS);
+    artists.genre_plus_one = 2;
+    BrowseScreen *browse = opened(artists);
+    BrowseItem artist;
+    CHECK(browse_screen_item(browse, 0, &artist));
+    CHECK_EQUAL(BROWSE_ITEM_GROUP, artist.kind);
+    BrowseQuery albums;
+    CHECK(browse_child(artists, artist, &albums));
+    browse->query = albums;
+    browse->count = browse_count(&fixture.library, albums);
+    CHECK_EQUAL(2, browse->count);
+    BrowseItem item;
+    CHECK(browse_screen_item(browse, 0, &item));
+    CHECK_EQUAL(BROWSE_ITEM_ALBUM, item.kind);
+    CHECK(browse_screen_item(browse, 1, &item));
+    int reads = fixture.memory.reads;
+    CHECK(browse_screen_item(browse, 1, &item));
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    CHECK(!browse_screen_item(browse, 2, &item));
+}
+
 static void albums_are_lettered_by_their_sort_key(void)
 {
     BrowseScreen *albums = opened(browse_root_query(BROWSE_ALBUMS));
@@ -261,19 +299,24 @@ static void every_track_action_has_an_icon_and_the_file_rows_say_what_happens(vo
     MenuItem erase = pool.song_actions.items[count - 1];
     CHECK(strcmp(i18n_text(STR_KEEP_FILE), hide.value(hide.context)) == 0);
     CHECK(strcmp(i18n_text(STR_DELETE_FILE_ASK), erase.label) == 0);
-    CHECK(strcmp(i18n_text(STR_ERASE_FROM_STORAGE), erase.value(erase.context)) == 0);
+    if (BOARD_COMPACT_DISPLAY) {
+        CHECK(erase.value == NULL);
+    } else {
+        CHECK(erase.value != NULL);
+        CHECK(strcmp(i18n_text(STR_ERASE_FROM_STORAGE), erase.value(erase.context)) == 0);
+    }
     CHECK_EQUAL(LIST_ROW_DANGER_DIVIDED, erase.role);
     CHECK_EQUAL(LIST_ROW_PLAIN, hide.role);
 }
 
-static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+static void check_queueing_says(void (*load)(Player *player), StringId refusal)
 {
     static Player player;
     static const StringId ACTIONS[] = {STR_PLAY_NEXT, STR_ADD_TO_UP_NEXT};
     Toast toast = {0};
     fake_hal_reset();
     player_init(&player, fixture_library_open(&fixture));
-    tape_fixture_load(&player);
+    load(&player);
     browse_pool_init(&pool, (BrowsePoolConfig){.library = &fixture.library,
                                                .theme = &BOARD_THEME,
                                                .player = &player,
@@ -282,15 +325,27 @@ static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_avail
         CHECK(browse_pool_song_actions(&pool, 2, "Song", 0) != NULL);
         MenuItem item = pool.song_actions.items[song_action_row(ACTIONS[action])];
         CHECK_EQUAL(SCREEN_ACTION_POP, item.select(item.context).type);
-        CHECK(strcmp(i18n_text(STR_TAPE_QUEUE_LOCKED), toast.text) == 0);
+        CHECK(strcmp(i18n_text(refusal), toast.text) == 0);
     }
+}
+
+static void queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available(void)
+{
+    check_queueing_says(tape_fixture_load, STR_TAPE_QUEUE_LOCKED);
+}
+
+static void queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available(void)
+{
+    check_queueing_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(small_portrait_draws_fourteen_cached_song_rows),
+        TEST_CASE(genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row),
         TEST_CASE(albums_are_lettered_by_their_sort_key),
+        TEST_CASE(all_songs_sections_follow_stored_initials_and_hidden_positions),
         TEST_CASE(folder_names_offer_sections_without_reordering_tracks),
         TEST_CASE(an_appended_favorite_playlist_has_its_own_sorted_run),
         TEST_CASE(numbered_files_do_not_become_single_item_letter_runs),
@@ -303,6 +358,7 @@ int main(void)
         TEST_CASE(the_favourite_playlist_row_needs_a_manage_handler),
         TEST_CASE(every_track_action_has_an_icon_and_the_file_rows_say_what_happens),
         TEST_CASE(queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
+        TEST_CASE(queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

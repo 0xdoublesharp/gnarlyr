@@ -1,3 +1,4 @@
+import json
 import re
 import sys
 import unittest
@@ -38,6 +39,14 @@ class FocusedBuildTests(unittest.TestCase):
                  {"name": "check_player", "command": [sys.executable, "check.py", str(self.binary), str(self.helper)]}]
         self.assertEqual(firmware.build_targets(tests, self.artifacts), ["cover_decode_tool", "test_player"])
 
+    def test_host_group_reuses_one_dependency_graph_only_for_an_exact_match(self):
+        tests = [{"name": "test_player", "command": [str(self.binary)]},
+                 {"name": "check_cover", "command": [sys.executable, str(self.helper)]}]
+        members = ["test_player", "cover_decode_tool"]
+        self.assertEqual(firmware.build_targets(tests, self.artifacts, members), ["echo_host_tests"])
+        self.assertEqual(firmware.build_targets(tests[:1], self.artifacts, members), ["test_player"])
+        self.assertEqual(firmware.build_targets(tests, self.artifacts, members[:1]), sorted(members))
+
     def test_an_empty_selection_fails_instead_of_reporting_a_successful_check(self):
         with self.assertRaisesRegex(ValueError, "No tests"):
             firmware.build_targets([], self.artifacts)
@@ -70,6 +79,49 @@ class CompilerCacheTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_every_host_preset_is_listed_for_building_and_testing(self):
+        presets = json.loads((firmware.SOURCE / "CMakePresets.json").read_text())
+        hosts = {p["name"] for p in presets["configurePresets"] if p["name"] == "dev" or p.get("inherits") == "dev"}
+        self.assertEqual(hosts, set(firmware.HOST_PRESETS))
+        self.assertEqual(hosts, {p["configurePreset"] for p in presets["testPresets"]})
+        self.assertLessEqual(hosts, {p["configurePreset"] for p in presets["buildPresets"]})
+
+    def test_every_board_has_an_emulator_profile_and_a_size_checked_device_image(self):
+        with mock.patch.object(sys, "path", [str(firmware.SOURCE / "tools"), *sys.path]):
+            from player_emulator.profiles import BOARDS
+        boards = {path.parent.name for path in (firmware.SOURCE / "boards").glob("*/board.cmake")}
+        presets = json.loads((firmware.SOURCE / "CMakePresets.json").read_text())
+        images = {preset["name"]: preset.get("cacheVariables", {}).get("ECHO_BOARD", "echo")
+                  for preset in presets["configurePresets"]
+                  if preset["name"] in {"device", "release"} or preset["name"].endswith(("-device", "-release"))}
+        self.assertEqual(set(BOARDS), boards)
+        self.assertEqual(set(images), set(firmware.DEVICE_PRESETS))
+        self.assertEqual({images[preset] for preset in firmware.SIZE_PRESETS}, boards)
+        self.assertEqual({board for name, board in images.items() if name.endswith("device")}, boards)
+
+    def test_emulator_group_checks_each_board_on_its_host_preset(self):
+        expected = {
+            "dev": {"device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume"},
+            "mini-512-dev": {"mini_512_unicorn_boot", "mini_8gb_unicorn_boot"},
+            "fosi-neo-dev": {"fosi_neo_unicorn_boot"},
+        }
+        self.assertEqual(set(firmware.HOST_PRESETS), set(expected))
+        names = set.union(*expected.values())
+        for preset, required in expected.items():
+            with self.subTest(preset=preset):
+                regex = firmware.test_pattern("emulator", preset)
+                self.assertEqual({n for n in names if re.fullmatch(regex, n)}, required)
+                self.assertRegex("sim_headless_smoke", regex)
+
+    def test_simulator_alone_cannot_satisfy_an_emulator_run(self):
+        tests = [{"name": "sim_headless_smoke"}, {"name": "mini_512_unicorn_boot"}]
+        with self.assertRaisesRegex(ValueError, "mini_8gb_unicorn_boot"):
+            firmware.check_emulator_tests(tests, "mini-512-dev")
+
+    def test_cold_simulator_smoke_builds_only_the_simulator(self):
+        self.assertEqual(firmware.build_targets([{"name": "sim_headless_smoke"}],
+                                                {Path("/build/player_sim"): "player_sim"}), ["player_sim"])
+
     def test_ctest_fixture_setup_is_kept_in_the_selected_plan(self):
         payload = '{"tests": [{"name": "device_build"}, {"name": "boot", "command": ["/usr/bin/python3", "boot.py"]}]}'
         with mock.patch.object(firmware.subprocess, "check_output", return_value=payload) as command:
@@ -280,6 +332,13 @@ class FuzzCommandTests(unittest.TestCase):
             with mock.patch.object(firmware, "run") as run:
                 firmware.configure("fuzz", {"PATH": "/toolchain/bin"}, Path("/python"))
         self.assertIn("-DCMAKE_C_COMPILER=/toolchain/bin/clang", run.call_args.args[0])
+
+    def test_python_environment_is_private_only_when_installed_for_the_worktree(self):
+        local = firmware.SCRATCH / "tools/python314/alpha"
+        shared = firmware.SCRATCH / "tools" / f"{firmware.IDENTITY['name'].lower()}-python314"
+        with mock.patch.object(Path, "is_file", lambda path: path == local / "bin/python"):
+            self.assertEqual(firmware.default_venv("alpha"), local)
+            self.assertEqual(firmware.default_venv("stable"), shared)
 
     def test_build_name_isolates_both_project_and_multi_repo_worktrees(self):
         project_wt = Path("/tmp/worktrees") / firmware.IDENTITY["name"].lower() / "beta6-fixes"

@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import re
 import shutil
@@ -14,7 +15,9 @@ NAME_BYTES = 28
 HEADER = struct.Struct(f"<4sHHIII{CODE_BYTES}s{NAME_BYTES}s")
 SEGMENT_INDEX = struct.Struct("<HH")
 NEEDS_EXTRA_FONT = 1
-KNOWN_FLAGS = NEEDS_EXTRA_FONT
+RTL_FLAG = 2
+KNOWN_FLAGS = NEEDS_EXTRA_FONT | RTL_FLAG
+RTL_CODES = frozenset({"ar", "he", "iw", "fa", "ur", "yi"})
 SEGMENT = struct.Struct("<HHIII")
 CHECKSUM_OFFSET = 16
 CHECKSUM_END = CHECKSUM_OFFSET + 4
@@ -52,11 +55,12 @@ MODULE_NUMBERS = Path("src") / "app" / "screen_modules.h"
 SCANNED = ("src", "platform")
 GENERATED = {"strings.h", "strings_english.h"}
 RETAINING_CALLS = ("app_show_notice",)
+STARTUP_NOTICE_PATTERNS = {"STR_PREPARING_FILE"}
 NAMED = re.compile(r"\bSTR_[A-Z0-9_]+\b")
 RUN_BASE = re.compile(r"\b(STR_[A-Z0-9_]+)\s*\+")
 CMAKE_LIST = re.compile(r"\b(?:set|list)\(\s*(?:APPEND\s+)?(ECHO_SCREEN_MODULE\w*)\s+([^)]*)\)")
 CMAKE_VARIABLE = re.compile(r"\$\{(\w+)\}")
-MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*,")
+MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*(?:,|(?=\s*\}))")
 LIST_PREFIX = "ECHO_SCREEN_MODULE_SOURCES_"
 SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES")
 
@@ -220,7 +224,8 @@ def string_segments(catalogue, root=ROOT):
     lists = module_lists((root / MODULE_LISTS).read_text(encoding="utf-8"))
     numbers = module_numbers((root / MODULE_NUMBERS).read_text(encoding="utf-8"))
     named, retained, bases = source_names(root)
-    return string_segments_from(catalogue, named, retained, bases, source_owners(lists, numbers))
+    return string_segments_from(catalogue, named, retained | STARTUP_NOTICE_PATTERNS, bases,
+                                source_owners(lists, numbers))
 
 
 def segments_from_header(text, catalogue):
@@ -375,12 +380,29 @@ def memory_need(resident_end, module_sizes):
     return aligned(resident_end) + max(module_sizes, default=0)
 
 
-def build_pack(code, catalogue, translations, segments=None, needs_extra=False):
+def has_rtl_codepoints(text):
+    for character in text:
+        point = ord(character)
+        if (0x05D0 <= point <= 0x05EA or 0x05F0 <= point <= 0x05F4 or 0x0620 <= point <= 0x064A
+                or 0x066E <= point <= 0x06D5 or 0x06FA <= point <= 0x089F
+                or 0xFB1D <= point <= 0xFDFF or 0xFE70 <= point <= 0xFEFC):
+            return True
+    return False
+
+
+def is_rtl_language(code, name=""):
+    primary = code.split("-", 1)[0].lower()
+    return primary in RTL_CODES or has_rtl_codepoints(name)
+
+
+def build_pack(code, catalogue, translations, segments=None, needs_extra=False, rtl=None):
     segments = segments if segments is not None else resident_segments(catalogue)
     texts = pack_texts(code, catalogue, translations)
     blocks = [text_block([texts[name] for name in names]) for _, names in segments]
     offset = index_size(len(segments))
-    table = bytearray(SEGMENT_INDEX.pack(len(segments), NEEDS_EXTRA_FONT if needs_extra else 0))
+    is_rtl = is_rtl_language(code, texts[NAME_ID]) if rtl is None else bool(rtl)
+    flags = (NEEDS_EXTRA_FONT if needs_extra else 0) | (RTL_FLAG if is_rtl else 0)
+    table = bytearray(SEGMENT_INDEX.pack(len(segments), flags))
     for (module, names), block in zip(segments, blocks):
         table += SEGMENT.pack(module, len(names), offset, len(block), fnv(block))
         offset += len(block)
@@ -457,7 +479,7 @@ def pack_info(pack):
     flags = SEGMENT_INDEX.unpack_from(pack, HEADER.size)[1]
     return {"code": language, "name": native_name, "version": version, "count": count,
             "size": size, "memory": memory, "catalogue_hash": catalogue, "segments": segments,
-            "needs_extra_font": bool(flags & NEEDS_EXTRA_FONT)}
+            "needs_extra_font": bool(flags & NEEDS_EXTRA_FONT), "rtl": bool(flags & RTL_FLAG)}
 
 
 def read_language_descriptor(data):
@@ -570,8 +592,14 @@ def catalogue_info(catalogue, drawable, segments=None, coverage=frozenset()):
             "glyphs": sorted(drawable), "extra_glyph_ranges": glyph_ranges(coverage)}
 
 
-def browser_source(catalogue, drawable, segments=None, coverage=frozenset()):
+def browser_source(catalogue, drawable, segments=None, coverage=frozenset(), languages=LANGUAGES):
     info = catalogue_info(catalogue, drawable, segments, coverage)
+    info["starter_sha256"] = {
+        path.stem: hashlib.sha256(
+            starter_pack(path.stem, languages, catalogue, segments, drawable, coverage)
+        ).hexdigest()
+        for path in sorted(Path(languages).glob("*.txt"))
+    }
     return "globalThis.LANGUAGE_CATALOGUE = " + json.dumps(
         info, sort_keys=True, ensure_ascii=True, separators=(",", ":")) + ";\n"
 
@@ -602,6 +630,11 @@ def pseudo_translations(catalogue):
 def language_pack(code, directory=LANGUAGES, fonts_directory=FONTS, layout=None):
     catalogue = read_catalogue(directory)
     segments = read_segments(catalogue, layout) if layout else string_segments(catalogue)
+    return starter_pack(code, directory, catalogue, segments, drawable_characters(fonts_directory),
+                        coverage_characters(fonts_directory))
+
+
+def starter_pack(code, directory, catalogue, segments, drawable, coverage):
     if code == PSEUDO:
         translations = pseudo_translations(catalogue)
     elif code == ENGLISH:
@@ -610,8 +643,7 @@ def language_pack(code, directory=LANGUAGES, fonts_directory=FONTS, layout=None)
         translations = read_translations(Path(directory) / f"{code}.txt", catalogue)
     check_placeholders(code, catalogue, translations)
     texts = [(name, translations.get(name) or english) for name, english in catalogue]
-    needs = check_glyphs(code, texts, drawable_characters(fonts_directory),
-                         coverage_characters(fonts_directory))
+    needs = check_glyphs(code, texts, drawable, coverage)
     return build_pack(code, catalogue, translations, segments, needs)
 
 
@@ -692,7 +724,7 @@ def write_pack(arguments):
 def write_catalogue(arguments):
     catalogue = read_catalogue(arguments.languages)
     source = browser_source(catalogue, drawable_characters(), string_segments(catalogue),
-                            coverage_characters())
+                            coverage_characters(), arguments.languages)
     path = arguments.export_catalogue
     if arguments.check:
         if not path.exists() or path.read_text(encoding="utf-8") != source:

@@ -1,8 +1,8 @@
 from contextlib import redirect_stdout
 import hashlib
-import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -11,9 +11,9 @@ from unittest import mock
 from urllib.parse import urlsplit
 from uuid import UUID
 
-SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
-publisher = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(publisher)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+import publish_site as publisher
 
 
 class PublicationTargetTests(unittest.TestCase):
@@ -38,6 +38,143 @@ class PublicationTargetTests(unittest.TestCase):
                 self.target(f"- {path}:/site:ro\n")
 
 
+class PlayerRoutePublicationTests(unittest.TestCase):
+    def test_alpha_preview_stages_echo_stable_and_only_simulates_verified_install_routes(self):
+        config = (publisher.SITE / "players-config.js").read_bytes()
+        original = publisher.load_players_config(config)
+        files = {"players-config.js": config, "site.js": b""}
+        publisher.preview_alpha(files)
+        preview = publisher.load_players_config(files["players-config.js"])
+        self.assertFalse(preview["githubApiReleasesUrl"])
+        self.assertTrue(original["githubApiReleasesUrl"])
+        self.assertEqual(files["site.js"].strip(), (publisher.ROOT / "tools/site_alpha_preview.js").read_bytes().strip())
+        for key, target in preview["targets"].items():
+            with self.subTest(target=key):
+                stable = target["releases"]["stable"]
+                if key == "echo":
+                    self.assertEqual(original["targets"][key]["releases"]["stable"]["tag"], "v1.0.1")
+                    self.assertTrue(stable["previewOnly"])
+                    self.assertEqual(stable["tag"], "v1.0.2")
+                    self.assertEqual(stable["channel"], "stable")
+                    self.assertEqual(stable["assetName"], target["primaryAsset"])
+                    self.assertEqual(stable["stockInstallAssetName"], target["stockInstallFile"])
+                    self.assertIsNone(stable["checksumName"])
+                    self.assertNotIn("sha256", stable)
+                else:
+                    self.assertEqual(stable, original["targets"][key]["releases"]["stable"])
+                alpha = target["releases"]["prerelease"]
+                self.assertTrue(alpha["previewOnly"])
+                self.assertEqual(alpha["tag"], "v" + target["upcoming"]["targetVersion"])
+                self.assertEqual(alpha["assetName"], target["primaryAsset"])
+                expected = target["stockInstallFile"]
+                self.assertEqual(alpha["stockInstallAssetName"], expected)
+                self.assertIsNone(alpha["checksumName"])
+
+    def test_alpha_preview_stages_badges_and_disables_only_unpublished_downloads(self):
+        public = {name: (publisher.SITE / name).read_bytes() for name in (
+            "players-config.js", "site.js", "players.html", "hardware.html", "install.html",
+            "comparison.html", "themes.html", "themes-catalog.json", "changelog.html",
+        )}
+        files = public.copy()
+        publisher.preview_alpha(files)
+        for name in ("install.html", "players.html", "hardware.html"):
+            self.assertIn(b"v1.0.1", public[name])
+            self.assertIn(b"v1.0.2", files[name])
+            self.assertNotIn(b"v1.0.1 Stable", public[name])
+            self.assertNotIn(b"v1.0.2 Stable", files[name])
+        for name in ("install.html", "themes.html"):
+            self.assertIn(b"/download/v1.0.1/", public[name])
+            self.assertNotIn(b"/download/v1.0.", files[name])
+            self.assertIn(b'aria-disabled="true" data-preview-tag="v1.0.2"', files[name])
+        self.assertIn(b"changelog.html#firmware-1-0-2", files["install.html"])
+        self.assertIn(b"v1.0.2 preview only", files["themes.html"])
+        self.assertEqual(files["comparison.html"].count("<small>ECHO · v1.0.2</small>".encode()), 2)
+        self.assertEqual(public["changelog.html"], files["changelog.html"])
+        themes = json.loads(files["themes-catalog.json"])["themes"]
+        staged = {theme["previewAsset"] for theme in themes if theme.get("previewTag") == "v1.0.2"}
+        self.assertEqual(staged, {"pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme"})
+        for theme, original in zip(themes, json.loads(public["themes-catalog.json"])["themes"], strict=True):
+            if "previewTag" in theme:
+                self.assertNotIn("downloadUrl", theme)
+                self.assertEqual(theme["sha256"], original["sha256"])
+            else:
+                self.assertEqual(theme, original)
+
+    def test_upcoming_notes_keep_published_history_and_have_no_downloads(self):
+        page = (publisher.SITE / "changelog.html").read_text()
+        for kind in ("firmware", "companion"):
+            self.assertIn(f'href="#{kind}-1-0-2"', page)
+            section = page.split(f'id="{kind}-1-0-2"', 1)[1].split("</section>", 1)[0]
+            self.assertIn(">Upcoming</span>", section)
+            self.assertNotIn("releases/", section)
+            self.assertIn(f'id="{kind}-1-0-1"', page)
+        self.assertIn("MBR", page)
+        self.assertIn("GPT", page)
+
+    def test_routes_follow_the_published_players_config(self):
+        files = {
+            "players-config.js": f'/* manifest */ globalThis.{publisher.PLAYERS_CONFIG_GLOBAL} = '.encode()
+                                 + b'{"players":[{"id":"test","slug":"test-player","name":"Test Player"}],"targets":{}};',
+            "index.html": b'<html><head></head><body><h1 id="hero-title">Base</h1></body></html>',
+        }
+        pages = publisher.generate_player_pages(files)
+        self.assertEqual(set(pages), {"test-player/index.html"})
+        self.assertIn(f"{publisher.IDENTITY['name']} for Test Player</h1>".encode(), pages["test-player/index.html"])
+
+
+    def test_route_links_respect_the_player_named_in_the_route(self):
+        files = {
+            "players-config.js": (publisher.SITE / "players-config.js").read_bytes(),
+            "index.html": b"""<head></head><body>
+                <a href='index.html' class='brand'>Wordmark</a>
+                <a href="index.html">Player home</a><a href="/">Site root</a>
+                <a href="./install.html#fosi-neo">Same player</a>
+                <a href="install.html#echo">Cross-player install</a>
+                <a href="install.html#return-to-stock">Cross-player stock return</a>
+                <a href="docs.html?player=echo-mini&amp;x=1#power">Cross-player docs</a>
+                <a href="hardware.html#specs">Same-player specs</a>
+                <a href="/echo-mini/recovery.html#echo-mini-8gb">Explicit route</a>
+                <a href="themes.html?player=fosi-neo">Shared page</a>
+            </body>""",
+        }
+        page = publisher.generate_player_pages(files)["fosi-dap-neo/index.html"]
+        for expected in (
+            b"href='/' class='brand'", b'href="/fosi-dap-neo/"', b'href="/"',
+            b'href="/fosi-dap-neo/install.html#fosi-neo"', b'href="/echo/install.html#echo"',
+            b'href="/echo/install.html#return-to-stock"', b'href="/echo-mini/docs.html?player=echo-mini&amp;x=1#power"',
+            b'href="/fosi-dap-neo/hardware.html#specs"', b'href="/echo-mini/recovery.html#echo-mini-8gb"',
+            b'href="/themes.html?player=fosi-neo"',
+        ):
+            self.assertIn(expected, page)
+
+    def test_social_image_returns_the_single_render_or_nothing(self):
+        name = "assets/social/player-echo-000000000000.png"
+        self.assertEqual(name, publisher._find_social_image({name: b"", "assets/social/home-111111111111.png": b""},
+                                                           "player-echo"))
+        self.assertIsNone(publisher._find_social_image({name: b""}, "player-echo-mini"))
+        self.assertIsNone(publisher._find_social_image({}, "home"))
+
+    def test_social_image_with_several_renders_fails_whatever_their_age(self):
+        scratch = Path("/Volumes/Scratch/SnowskyEcho/tmp")
+        scratch.mkdir(parents=True, exist_ok=True)
+        names = ["assets/social/player-echo-000000000000.png", "assets/social/player-echo-ffffffffffff.png"]
+        other = "assets/social/other-aaaaaaaaaaaa.png"
+        with tempfile.TemporaryDirectory(prefix="site-card-test-", dir=scratch) as folder:
+            site = Path(folder)
+            (site / names[0]).parent.mkdir(parents=True)
+            with mock.patch.object(publisher, "SITE", site):
+                for stamps in ((5, 5), (1, 2), None):
+                    for index, name in enumerate(names):
+                        (site / name).unlink(missing_ok=True)
+                        if stamps:
+                            (site / name).write_bytes(b"card")
+                            os.utime(site / name, (stamps[index], stamps[index]))
+                    with self.subTest(stamps=stamps):
+                        with self.assertRaisesRegex(SystemExit, "player-echo.*keep only the current"):
+                            publisher._find_social_image(dict.fromkeys([*names, other], b""), "player-echo")
+                self.assertEqual(other, publisher._find_social_image(dict.fromkeys([*names, other], b""), "other"))
+
+
 class SearchPublicationTests(unittest.TestCase):
     def test_publication_check_includes_browser_search_bundle(self):
         required = {"pagefind/pagefind-component-ui.css", "pagefind/pagefind-component-ui.js",
@@ -50,7 +187,7 @@ class SearchPublicationTests(unittest.TestCase):
             root = Path(command[command.index("--site") + 1])
             self.assertIn(f"pagefind@{publisher.PAGEFIND_VERSION}", command)
             self.assertEqual({path.name for path in root.iterdir()},
-                             {name for name in publisher.PUBLIC_FILES if name.endswith(".html")})
+                             {name for name in publisher.PUBLIC_FILES if name.endswith(".html")} | set(publisher.site_discovery.GUIDE_PATHS))
             self.assertIn(b"<main", (root / "docs.html").read_bytes())
             for name in required:
                 target = root / name
@@ -59,6 +196,7 @@ class SearchPublicationTests(unittest.TestCase):
 
         out = io.StringIO()
         with (mock.patch.object(sys, "argv", ["publish_site.py", "--check"]),
+              mock.patch("site_media.capture", return_value=None),
               mock.patch.object(publisher.subprocess, "run", side_effect=index), redirect_stdout(out)):
             publisher.main()
             files = publisher.public_files(search=True)
@@ -70,6 +208,44 @@ class SearchPublicationTests(unittest.TestCase):
                     self.assertIn(b'<pagefind-modal></pagefind-modal>', page)
                     self.assertIn(b'src="/pagefind/pagefind-component-ui.js?v=', page)
         self.assertNotIn(b"pagefind", files[publisher.STUDIO_REDIRECT])
+
+
+class StalledToolTests(unittest.TestCase):
+    def setUp(self):
+        scratch = publisher.SCRATCH / "tmp"
+        scratch.mkdir(parents=True, exist_ok=True)
+        folder = tempfile.TemporaryDirectory(prefix="site-stall-test-", dir=scratch)
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def stall(self, name):
+        tool = self.folder / name
+        tool.write_text("#!/bin/sh\nexec sleep 2\n")
+        tool.chmod(0o755)
+        return mock.patch.dict(os.environ, {"PATH": f"{self.folder}:{os.environ['PATH']}"})
+
+    def test_a_stalled_search_build_stops_the_publication(self):
+        files = {name: b"" for name in publisher.PUBLIC_FILES}
+        with (self.stall("npx"), mock.patch.object(publisher, "TOOL_SECONDS", .2, create=True),
+              self.assertRaisesRegex(SystemExit, "Pagefind.*timed out")):
+            publisher.add_search(files)
+
+    def test_a_stalled_gallery_build_stops_the_publication(self):
+        catalog = json.loads((publisher.SITE / "themes-catalog.json").read_text())
+        listing = next(item for item in catalog["themes"]
+                       if item["downloadUrl"].startswith(publisher.GALLERY_PACK_ORIGIN))
+        manifest = publisher.ROOT / "examples/themes" / listing["id"] / "theme.json"
+        files = {listing["source"]: manifest.read_bytes(), listing["previewUrl"]: b""}
+        with (self.stall("node"), mock.patch.object(publisher, "TOOL_SECONDS", .2, create=True),
+              self.assertRaisesRegex(SystemExit, "Gallery.*timed out")):
+            publisher.studio_packs(files, [listing])
+
+    def test_a_stalled_upload_says_the_server_may_have_finished(self):
+        admin = self.folder / "admin.py"
+        admin.write_text("import time\ntime.sleep(2)\n")
+        with (mock.patch.object(publisher, "PUBLISH_SECONDS", .2),
+              self.assertRaisesRegex(SystemExit, "timed out.*live site")):
+            publisher.publish(admin, "")
 
 
 class StylesheetPublicationTests(unittest.TestCase):
@@ -153,16 +329,28 @@ class StudioPublicationTests(unittest.TestCase):
             files = publisher.public_files()
         gallery = files['studio/gallery.js']
         self.assertRegex(gallery, rb"from '\./catalog\.js\?v=[a-f0-9]{12}'")
-        self.assertRegex(gallery, rb"import\('\./echo-renderer\.js\?v=[a-f0-9]{12}'\)")
+        self.assertRegex(gallery, rb"import\('\./player-renderer\.js\?v=[a-f0-9]{12}'\)")
         self.assertRegex(files['studio/catalog.js'], rb"import\('\./asset-io\.js\?v=[a-f0-9]{12}'\)")
         version = hashlib.sha256(gallery).hexdigest()[:12].encode()
         self.assertIn(b'src="/studio/gallery.js?v=' + version + b'"', files['themes.html'])
 
     def test_gallery_packs_ship_with_their_catalog_digest_and_remix_sources(self):
-        items = ("orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
+        items = ("gnaramp", "orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
                  "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really")
         files = publisher.public_files()
         catalog = {theme["id"]: theme for theme in json.loads(files["themes-catalog.json"])["themes"]}
+        screens = json.loads(files["studio/theme-compatibility.json"])
+        self.assertEqual(screens[catalog["vice-86"]["sha256"]], ["480x222"])
+        classic = catalog["gnaramp"]
+        editions = screens[classic["sha256"]]
+        self.assertEqual(editions["screens"], ["320x170", "320x240", "480x222"])
+        motion = json.loads(files["studio/examples/gnaramp/motion.json"])
+        self.assertEqual(editions["motion"], f"gnaramp-{motion['version']}.gtheme")
+        animated = files["studio/packs/" + editions["motion"]]
+        self.assertEqual(hashlib.sha256(animated).hexdigest(), motion["sha256"])
+        self.assertEqual(animated[20:36], UUID(classic["uuid"]).bytes)
+        for entry in motion["assets"]:
+            self.assertIn("studio/examples/gnaramp/" + entry["file"], files)
         for slug in items:
             with self.subTest(theme=slug):
                 listing = catalog[slug]
@@ -170,6 +358,7 @@ class StudioPublicationTests(unittest.TestCase):
                 pack = files[url.path.lstrip("/")]
                 self.assertEqual(("https", publisher.PROJECT_DOMAIN), (url.scheme, url.netloc))
                 self.assertEqual(listing["sha256"], hashlib.sha256(pack).hexdigest())
+                self.assertIn(listing["sha256"], screens)
                 self.assertEqual(b"DSTP\x02\x00", pack[:6])
                 self.assertEqual(UUID(listing["uuid"]).bytes, pack[20:36])
                 manifest = json.loads(files[listing["source"]])

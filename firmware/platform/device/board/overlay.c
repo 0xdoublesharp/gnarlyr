@@ -103,6 +103,9 @@ static uint32_t image_offset(uint32_t slot, const BoardOverlay *overlay)
 
 static uint32_t load_from(uint32_t slot, const BoardOverlay *overlay)
 {
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) {
+        return 0;
+    }
     uint32_t offset = image_offset(slot, overlay);
     uint32_t first_sector = slot + offset / SECTOR_BYTES;
     if (offset == 0 || !emmc_read(NULL, first_sector, 1, overlay->base)) {
@@ -123,8 +126,8 @@ static uint32_t load_from_storage(const BoardOverlay *overlay)
     if (!emmc_start(&info)) {
         return 0;
     }
-    uint32_t size = load_from(info.layout.slot_1, overlay);
-    return size != 0 ? size : load_from(info.layout.slot_2, overlay);
+    uint32_t size = load_from(emmc_readable_slot(&info.layout, false), overlay);
+    return size != 0 ? size : load_from(emmc_readable_slot(&info.layout, true), overlay);
 }
 
 static void clear(const BoardOverlay *overlay, uint32_t from)

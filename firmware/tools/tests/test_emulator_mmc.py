@@ -4,8 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator.devices import CMD_WRITE, INT_DATA_OVER, MMC_FIFO, MMC_RINTSTS
-from echo_emulator.emmc import DwMmc, EmmcCard, SECTOR, SparseDisk
+from player_emulator.devices import CMD_WRITE, INT_DATA_OVER, MMC_FIFO, MMC_RINTSTS
+from player_emulator.emmc import DwMmc, EmmcCard, SECTOR, SparseDisk
 
 
 class MmcWriteTest(unittest.TestCase):

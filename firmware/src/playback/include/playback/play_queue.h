@@ -54,6 +54,7 @@ typedef struct PlayQueue {
     PlayQueueCursor cursor;
     const TrackOrder *stored_order;
     uint32_t stored_generation;
+    bool permute_order;
 } PlayQueue;
 
 typedef struct PlayQueueWalk {
@@ -76,6 +77,17 @@ typedef struct PlayQueueStream {
 bool play_queue_build(PlayQueue *queue, const Library *library, PlayQueuePlan plan);
 bool play_queue_use_order(PlayQueue *queue, const Library *library, const TrackOrder *order,
                           PlayQueuePlan plan);
+static inline void play_queue_permute_order(PlayQueue *queue)
+{
+    queue->permute_order = true;
+    queue->order = permutation_make(queue->count, queue->plan.seed);
+}
+
+static inline uint16_t play_queue_order_position(const PlayQueue *queue, uint16_t cursor)
+{
+    return queue->permute_order ? (uint16_t)permutation_at(&queue->order, cursor) : cursor;
+}
+
 bool play_queue_track_at(const PlayQueue *queue, PlayQueueCursor cursor, uint16_t *track);
 bool play_queue_current(const PlayQueue *queue, uint16_t *track);
 bool play_queue_step(const PlayQueue *queue, PlayQueueCursor from, int direction, bool wrap,

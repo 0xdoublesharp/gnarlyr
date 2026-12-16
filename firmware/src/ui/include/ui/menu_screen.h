@@ -45,5 +45,6 @@ typedef struct MenuScreen {
 } MenuScreen;
 
 Screen *menu_screen_init(MenuScreen *menu, MenuConfig config);
+ScreenAction menu_screen_handle_key(void *context, KeyEvent event, uint32_t now_ms);
 void menu_screen_draw(void *context, Canvas *canvas);
 ScreenAction menu_open_screen(void *screen);

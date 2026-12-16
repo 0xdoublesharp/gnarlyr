@@ -165,24 +165,31 @@ CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReadi
            tracker->topping_since_ms != 0;
 }
 
+CORE_COLD void charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms)
+{
+    if (cable) {
+        if (!tracker->usb_power) {
+            tracker->usb_power = true;
+            tracker->usb_since_ms = now_ms;
+        }
+        tracker->checked_ms = now_ms;
+    } else if (tracker->usb_power &&
+               deadline_elapsed(now_ms, tracker->checked_ms, CHARGE_CABLE_HOLD_MS)) {
+        charge_tracker_init(tracker);
+    }
+}
+
 CORE_COLD ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
 {
-    if (!reading.usb_power) {
-        if (tracker->usb_power &&
-            !deadline_elapsed(reading.now_ms, tracker->checked_ms, CHARGE_CABLE_HOLD_MS)) {
-            return tracker->full ? CHARGE_FULL : CHARGE_CHARGING;
-        }
-        charge_tracker_init(tracker);
+    charge_tracker_cable(tracker, reading.usb_power, reading.now_ms);
+    if (!tracker->usb_power) {
         return CHARGE_ON_BATTERY;
     }
-    if (!tracker->usb_power) {
-        charge_tracker_init(tracker);
-        tracker->usb_power = true;
-        tracker->usb_since_ms = reading.now_ms;
-    }
-    tracker->checked_ms = reading.now_ms;
     if (tracker->full) {
         return CHARGE_FULL;
+    }
+    if (!reading.usb_power) {
+        return CHARGE_CHARGING;
     }
     bool high_rail = reading.millivolts >= CHARGE_FULL_RAIL_MILLIVOLTS;
     tracker->pin_low_seen |= !reading.status_high;

@@ -30,7 +30,7 @@ void fat_collect_long_name(FatVolume *volume, LongName *name, const uint8_t *ent
     name->expected = (uint8_t)(ordinal - 1);
 }
 
-static uint8_t short_name_checksum(const uint8_t *entry)
+uint8_t fat_short_name_checksum(const uint8_t *entry)
 {
     uint8_t sum = 0;
     for (int index = 0; index < SHORT_NAME_LENGTH; index++) {
@@ -41,7 +41,7 @@ static uint8_t short_name_checksum(const uint8_t *entry)
 
 bool fat_long_name_applies(const LongName *name, const uint8_t *entry)
 {
-    return name->valid && name->expected == 0 && name->checksum == short_name_checksum(entry);
+    return name->valid && name->expected == 0 && name->checksum == fat_short_name_checksum(entry);
 }
 
 static bool matches_long_name(const FatVolume *volume, const LongName *long_name, const char *name,
@@ -298,18 +298,6 @@ static void forget_cached(FatVolume *volume, uint32_t lba, uint32_t count)
     fat_lend_window(volume, NULL, 0);
 }
 
-static uint32_t run_from(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t first,
-                         uint32_t limit)
-{
-    uint32_t length = 1;
-    uint32_t lba = first;
-    while (length < limit && fat_file_sector(volume, file, sector_index + length, &lba) &&
-           lba == first + length) {
-        length++;
-    }
-    return length;
-}
-
 static uint32_t read_direct(FatVolume *volume, FatFile *file, uint32_t offset, uint8_t *out,
                             uint32_t length)
 {
@@ -319,8 +307,8 @@ static uint32_t read_direct(FatVolume *volume, FatFile *file, uint32_t offset, u
     if (!fat_file_sector(volume, file, sector_index, &lba)) {
         return 0;
     }
-    uint32_t count = run_from(volume, file, sector_index, lba,
-                              sectors < FAT_DIRECT_SECTORS ? sectors : FAT_DIRECT_SECTORS);
+    uint32_t count = fat_run_from(volume, file, sector_index, lba,
+                                  sectors < FAT_DIRECT_SECTORS ? sectors : FAT_DIRECT_SECTORS);
     if (!volume->device.read(volume->device.context, lba, count, out)) {
         return 0;
     }
@@ -394,7 +382,7 @@ static CORE_COLD uint32_t write_whole_sectors(FatVolume *volume, FatFile *file, 
         return 0;
     }
     uint32_t count =
-        direct ? run_from(volume, file, sector_index, lba, sectors < limit ? sectors : limit)
+        direct ? fat_run_from(volume, file, sector_index, lba, sectors < limit ? sectors : limit)
                : fat_run_length(volume, file, sector_index, sectors < limit ? sectors : limit);
     if (count == 0 || !write_run(volume, lba, bytes, count, direct)) {
         return 0;

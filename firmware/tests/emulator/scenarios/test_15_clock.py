@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     NOVEMBER_2026,
@@ -19,7 +19,7 @@ EQUALIZER_CUSTOM = 7
 DISPLAY_SET_CLOCK_ROW = 10
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_script_and_startup_rtc_reads_restore_the_bus(self):
         script = ("build %s\nrtc read\nreconnect\n" % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
@@ -409,8 +409,8 @@ class EchoImageTest(EchoImageHarness):
 
 
     def test_a_time_file_from_an_ejected_session_dates_the_next_play_in_the_listening_log(self):
-        from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), "play", "down,down,down,down,down,down,down",
                             "play", "play", "wait 3000", "reconnect", ""])
         volume = self.debug_volume(real_volume(playable=True, album_count=ALBUM_COUNT),
@@ -453,4 +453,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

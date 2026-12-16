@@ -1,5 +1,7 @@
 # Analog output sequencing
 
+The register settings, listening checklist, and measurements on this page apply to the full-size Snowsky ECHO with two CS43198 DACs. See [ECHO MINI sound levels](echo-mini-512.md#sound-levels) for the CS43131 boards and the [DAP Neo hardware map](fosi-dap-neo.md#hardware-map-verified-from-stock-dp3_v162img) for the single CS43198 board.
+
 `device/dac_sequence.h` exposes the shared CS43198 sequences through `DacBus`:
 
 - `dac_sequence_power_down` mutes PCM, waits 150 ms, clears old status, enables PDN_DONE, asserts PDN_HP on both chips, waits for both completions, then asserts PDN_ASP. Read failure or a 150 ms completion timeout returns false before shutting down the serial port.

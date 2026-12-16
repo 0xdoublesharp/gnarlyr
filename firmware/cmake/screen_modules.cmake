@@ -1,6 +1,15 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist)
+set(ECHO_SCREEN_MODULE_M4A_SOURCES
+    platform/device/logic/audio_interpolate.c
+    platform/device/logic/audio_dsp_entry.c
+    platform/device/logic/core1_m4a_source.c
+    platform/device/logic/m4a_stream.c
+    platform/device/logic/mp4_demux.c
+)
 set(ECHO_SCREEN_MODULE_SHARED_SOURCES
-    src/codec/flac.c src/codec/flac_bits.c platform/device/logic/dac_eq.c
+    src/library/library_open.c src/library/library_content.c
+    src/codec/flac.c src/codec/flac_bits.c src/codec/qoa_header.c
+    platform/device/logic/dac_eq.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_process
     src/core/parametric.c
@@ -29,19 +38,18 @@ set(ECHO_SCREEN_MODULE_SOURCES_source
     platform/device/logic/audio_source_entry.c
     platform/device/logic/core1_open_flac.c
     platform/device/logic/core1_open_mp3.c
+    platform/device/logic/core1_open_qoa.c
     platform/device/logic/mp3_probe.c
     platform/device/logic/flac_source_open.c
     src/codec/flac.c
     src/codec/flac_bits.c
+    src/codec/qoa_header.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_dsp
     platform/device/logic/aiff_format.c
-    platform/device/logic/audio_interpolate.c
-    platform/device/logic/audio_dsp_entry.c
-    platform/device/logic/core1_m4a_source.c
-    platform/device/logic/m4a_stream.c
-    platform/device/logic/mp4_demux.c
+    ${ECHO_SCREEN_MODULE_M4A_SOURCES}
 )
+set(ECHO_SCREEN_MODULE_SOURCES_m4a_fragment ${ECHO_SCREEN_MODULE_M4A_SOURCES})
 set(ECHO_SCREEN_MODULE_SOURCES_dsd
     platform/device/logic/audio_dsd_entry.c
     platform/device/logic/audio_interpolate.c
@@ -65,9 +73,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     platform/device/board/trial_boot_module.c
     platform/device/board/trial_record.c
     platform/device/board/user_state_module.c
+    platform/device/board/button_caps.c
     platform/device/board/language_descriptor.c
     platform/device/board/user_state_fat.c
-    platform/device/logic/fat_delete.c
     platform/device/logic/fat_label.c
     platform/device/logic/slot_copy.c
     platform/device/logic/update_trial.c
@@ -82,14 +90,20 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/app/settings_store_read.c
     src/app/battery_model_read.c
     src/settings/settings_decode.c
+    src/settings/settings_style.c
     src/app/player_restore.c
     src/app/start_stores.c
+    src/app/library_store_open.c
+    src/library/library_open.c
+    src/library/library_content.c
     src/app/bluetooth_store_read.c
     src/app/card_files.c
     src/app/music_check_boot.c
     src/app/music_check_version.c
     src/library/favorites_decode.c
     src/playback/bookmarks_decode.c
+    src/playback/listening_log_open.c
+    src/playback/mix_catalog_path.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/app/standby.c
@@ -97,8 +111,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/app/menu_hold.c
     src/app/theme_art.c
     src/gfx/art_codec.c
+    src/playback/listening_log_write.c
     platform/device/board/file_remove.c
-    platform/device/logic/fat_delete.c
     platform/device/board/debug_rtc.c
     platform/device/logic/rtc_time.c
     platform/device/logic/rtc_registers.c
@@ -108,7 +122,13 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/ui/wire_motion.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_playing
+    src/library/library_browse_text.c
+    src/library/library_genre_browse.c
+    src/app/browse_view.c
+    src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_transport.c
+    src/app/screens/now_playing_cover.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/playing_module.c
@@ -136,20 +156,26 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_stage
+    src/library/library_browse_text.c
+    src/library/library_genre_browse.c
     src/app/board_cover_layout.c
+    src/app/browse_view.c
+    src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_transport.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/stage_module.c
     src/app/screens/cassette_now_playing.c
     src/app/screens/meter_now_playing.c
+    src/app/screens/discman_now_playing.c
+    src/app/disc_playback_view.c
     src/app/screens/sunset_scene.c
     src/app/screens/sunset_art.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
     src/gfx/wireframe.c
     src/app/screens/playing_work.c
-    src/gfx/image_quad.c
     src/core/audio_visual.c
     src/library/sort_initial.c
     src/library/sort_key.c
@@ -190,7 +216,10 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     src/settings/equalizer_fit_text.c
     src/app/modules/equalizer_module.c
     src/app/screens/quick_settings_screen.c
+    src/app/player_disc_time.c
+    src/app/bluetooth_link_choose.c
     src/app/settings_actions.c
+    src/settings/settings_style.c
     src/app/headphone_store_edit.c
     src/app/headphone_store_file.c
     src/app/headphone_parameters.c
@@ -219,9 +248,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/screens/charge_rate.c
     src/app/screens/charge_art.c
     src/app/screens/charge_level_text.c
-    src/app/screens/lyrics_screen.c
-    src/library/lyrics.c
     src/app/mixtape_store.c
+    src/app/mixtape_export.c
     src/app/order_adopt.c
     src/app/mixtape_ui.c
     src/app/cassette_ui.c
@@ -243,13 +271,14 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/hidden_tracks.c
     src/app/player_jump.c
     src/app/track_removal.c
+    src/app/music_check_change.c
     src/ui/confirm_screen.c
 )
 set(ECHO_SCREEN_MODULE_UI_SOURCES src/app/home_art.c src/app/home_art_backdrop.c
     src/app/language_module.c src/app/battery_follow.c src/core/battery_estimate.c)
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_playing ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
-set(ECHO_SCREEN_MODULE_FAST_SOURCES src/gfx/image_quad.c platform/device/logic/equalizer.c)
+set(ECHO_SCREEN_MODULE_FAST_SOURCES platform/device/logic/equalizer.c)
 set(ECHO_SCREEN_MODULE_SOURCES_settings
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c
@@ -285,15 +314,21 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/clock_set_call.c
     src/core/calendar.c
     src/app/settings_actions.c
+    src/settings/settings_style.c
     src/app/settings_preview.c
     src/app/button_settings.c
+    src/app/button_store.c
+    src/settings/settings_buttons.c
     src/app/home_editor.c
     src/app/screens/bluetooth_screen.c
     src/app/bluetooth_link_ui.c
+    src/app/bluetooth_link_choose.c
     src/ui/choice_screen.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/modules/format_module.c
+    src/app/screens/lyrics_screen.c
+    src/library/lyrics.c
     src/app/screens/card_format_screen.c
     platform/device/board/card_format.c
     platform/device/board/card_info.c
@@ -301,10 +336,13 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     platform/device/logic/card_format.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_library
+    src/library/library_browse_text.c
+    src/library/library_genre_browse.c
     src/app/modules/library_module.c
     src/library/album_order.c
     src/library/sort_initial.c
     src/app/discovery_screen.c
+    src/app/discovery_draw.c
     src/app/discovery_text.c
     src/app/discovery_preferences.c
     src/app/discovery_playback.c
@@ -359,6 +397,13 @@ else()
         platform/device/board/profiler_switch.c
         platform/device/board/profiler_prepare.c
         platform/device/logic/pc_profile_control.c
+    )
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_trial
+        src/app/debug_runner_begin.c
+        src/core/debug_script.c
+        src/core/debug_script_parse.c
+        src/core/debug_span.c
+        src/core/key_script.c
     )
     list(APPEND ECHO_SCREEN_MODULE_SOURCES_effects
         src/app/modules/debug_module.c
@@ -427,7 +472,16 @@ set(ECHO_SCREEN_MODULE_SOURCES_ape_wma
 )
 set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/storage_reserve_entry.c
+    platform/device/logic/fat_mount.c
+    platform/device/logic/fat_delete.c
     platform/device/logic/fat_reserve.c
     platform/device/logic/fat_create.c
     platform/device/logic/exfat_create.c
+)
+set(ECHO_SCREEN_MODULE_SOURCES_persist
+    platform/device/board/persist_module_entry.c
+    src/settings/settings_encode.c
+    src/playback/session_journal.c
+    src/playback/resume_state.c
+    src/playback/track_order.c
 )

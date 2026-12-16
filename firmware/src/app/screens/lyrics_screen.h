@@ -8,6 +8,7 @@ typedef struct LyricsScreenConfig {
     Player *player;
     const Library *library;
     const Theme *theme;
+    const bool *dark;
 } LyricsScreenConfig;
 
 typedef struct LyricsScreen {

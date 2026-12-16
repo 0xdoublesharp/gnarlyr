@@ -3,17 +3,50 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     CONFIG,
+    IDENTITY,
     main,
     make_image,
+    settings_file,
     struct,
     tempfile,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
+    def test_wired_dac_equalizer_is_reprogrammed_before_pcm_resumes_at_a_new_rate(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, 4096, b18=7, b35=24, b27=1),
+                        directory=IDENTITY.data_directory)
+        for title, rate in (("A", 44100), ("B", 48000)):
+            volume.add_file(f"{title}.wav", self.tagged_wav(title, "Album", rate, 30, 4000))
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        programs = []
+
+        def record_program():
+            values = [(chip[0x01000B], chip.get(0x09000A, 0),
+                       bytes(chip.get(register, 0) for register in range(0x09000C, 0x09001B)))
+                      for chip in rig.audio.dac_bus.chips.values()]
+            self.assertEqual(values[0], values[1])
+            programs.append(values[0])
+
+        rig.machine.hook_symbol("dac_path_start_transfer", record_program)
+        stops = rig.machine.trace("dac_path_stop")
+        rig.open_songs()
+        rig.play_song(1)
+        rig.skip("next")
+        self.assertEqual([(1, 0xC0), (2, 0xC0)], [program[:2] for program in programs])
+        self.assertNotEqual(programs[0][2], programs[1][2])
+        self.assertEqual([], stops)
+        self.assert_healthy(rig.session)
+
     def latch_underrun_at(self, rig, symbol):
         injected = []
 
@@ -25,7 +58,7 @@ class EchoImageTest(EchoImageHarness):
         rig.machine.hook_symbol(symbol, latch)
         self.addCleanup(self.assertEqual, [True], injected)
 
-    def test_processing_capacity_grows_while_the_glyph_cache_keeps_64_slots(self):
+    def test_processing_capacity_preserves_the_glyph_cache_for_the_board(self):
         self.assertEqual(0x3000, make_image.PROCESS_MODULE_CAPACITY)
         self.assertEqual(0x2000, make_image.EFFECTS_MODULE_CAPACITY)
         self.assertEqual(make_image.PROCESS_MODULE_BASE + make_image.PROCESS_MODULE_CAPACITY,
@@ -37,8 +70,7 @@ class EchoImageTest(EchoImageHarness):
         for name in ("process", "effects", "dsp"):
             _, module = self.module(machine, name)
             self.assertTrue(module.loaded(machine), name)
-        slots = int.from_bytes(machine.read_memory(machine.symbols["slot_count"], 4), "little")
-        self.assertEqual(64, slots)
+        self.assert_glyph_capacity(machine)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)
 
@@ -169,7 +201,7 @@ class EchoImageTest(EchoImageHarness):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
         from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_LR, UC_ARM_REG_SP
         from unicorn.arm_const import UC_ARM_REG_XPSR, UC_CPU_ARM_CORTEX_M3
-        from echo_emulator.machine import STUB_RETURN, TRAMPOLINE, PAGE, RAM_BASE, RAM_SIZE
+        from player_emulator.machine import STUB_RETURN, TRAMPOLINE, PAGE, RAM_BASE, RAM_SIZE
         rig = self.speech_rig(44100)
         rig.open_songs()
         rig.play_song(1)
@@ -370,4 +402,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -12,6 +12,7 @@
 #include "device/update_trial.h"
 #include "device/updater.h"
 #include "emmc.h"
+#include "hal/board_caps.h"
 #include "hal/power.h"
 #include "internal_volume.h"
 #include "trial_module.h"
@@ -62,16 +63,6 @@ static void remove_update_file(void)
     fat_delete(volume, update_path);
 }
 
-static bool open_highest_numbered(void)
-{
-    for (uint32_t index = 0; index < update_name_count(); index++) {
-        if (update_name_at(index, update_path) && fat_open(volume, update_path, &file)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool mount_volume(EmmcInfo *info)
 {
     if (!emmc_start(info)) {
@@ -84,7 +75,8 @@ static bool mount_volume(EmmcInfo *info)
 static bool open_update(UpdateStorage *storage)
 {
     EmmcInfo info;
-    if (!mount_volume(&info) || !open_highest_numbered()) {
+    if (!mount_volume(&info) || (BOARD_EMMC_SLOT_2_HALF_AREA && info.layout.slot_2 == 0) ||
+        !update_open(volume, update_path, &file)) {
         return false;
     }
     *storage = (UpdateStorage){emmc_read,          emmc_write,         NULL,
@@ -111,9 +103,13 @@ static bool both_slots_requested(void)
     return true;
 }
 
-static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, bool stock)
+static bool podium_switch(UpdateCheck check)
 {
-    bool both = stock || both_slots_requested();
+    return BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO && check == UPDATE_OTHER;
+}
+
+static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, bool both)
+{
     TrialInstall job = {
         {volume, *storage}, update, usb_session_buffer(), (UpdateProgress){report, NULL}};
     bool installed = trial_module_install(&job, both);
@@ -123,20 +119,24 @@ static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, 
     return installed;
 }
 
-static void install(const UpdateFile *update, const UpdateStorage *storage, UpdateCheck check)
+static void install(const UpdateFile *update, const UpdateStorage *storage, UpdateCheck check,
+                    bool both)
 {
     bool stock = check == UPDATE_STOCK;
     install_title = stock ? STR_UPDATE_INSTALLING_STOCK : STR_UPDATE_INSTALLING;
     last_percent = 0;
     show_percent(0);
     shared->flash_rewritten = true;
-    bool installed = write_slots(update, storage, stock);
+    bool installed = write_slots(update, storage, both || stock || podium_switch(check));
     if (updater_should_remove_file(check, installed)) {
         remove_update_file();
     }
     if (!installed) {
         app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
         board_wait_for_key();
+        if (podium_switch(check)) {
+            board_restart_clean();
+        }
         return;
     }
     debug_restart_after_install(volume, shared);
@@ -176,10 +176,14 @@ void update_after_usb(UsbShared *state)
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
     app_show_notice(i18n_text(STR_UPDATE), text);
-    UpdateCheck check = updater_check(&update, &storage);
-    if (check == UPDATE_VALID || check == UPDATE_STOCK) {
-        install(&update, &storage, check);
+    bool both = both_slots_requested();
+    UpdateCheck check = updater_check(&update, &storage, both);
+    if (check == UPDATE_VALID || check == UPDATE_STOCK || podium_switch(check)) {
+        install(&update, &storage, check, both);
         return;
+    }
+    if (both && check == UPDATE_ALREADY_INSTALLED) {
+        fat_delete(volume, UPDATE_BOTH_SLOTS_PATH);
     }
     if (updater_should_remove_file(check, false)) {
         remove_update_file();

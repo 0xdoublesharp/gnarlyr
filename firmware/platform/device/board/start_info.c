@@ -29,6 +29,12 @@ CORE_SEAM bool board_start_after_loader(void)
     return board_start_info.last_step == HAL_START_STEP_LOADER;
 }
 
+bool board_start_after_charge(void)
+{
+    return board_start_info.previous_power_off &&
+           board_start_info.last_step == HAL_START_STEP_CHARGE;
+}
+
 void board_start_record_tick(uint32_t uptime_ms)
 {
     start_record_tick(&record, uptime_ms);

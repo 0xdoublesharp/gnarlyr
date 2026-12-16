@@ -201,7 +201,7 @@ static void measure_badge(const UsbPainter *painter, int room, int inset, uint32
 {
     const Theme *theme = painter->theme;
     const UsbScene *scene = painter->scene;
-    const Font *font = theme->fonts.title;
+    const Font *font = BOARD_COMPACT_DISPLAY ? theme->fonts.small : theme->fonts.title;
     usb_screen_service(scene);
     rate_text(badge_text, &scene->dac);
     usb_screen_service(scene);
@@ -270,16 +270,22 @@ static void draw_output_row(const UsbPainter *painter, Rect row)
     const Theme *theme = painter->theme;
     char host[USB_SCREEN_TEXT_CAPACITY];
     host_volume_text(host, &painter->scene->dac);
-    int icon = row.height * 3 / 4;
-    draw_plug(painter, (Rect){row.x, row.y + (row.height - icon) / 2, icon, icon});
     int gap = theme->metrics.padding / 2;
-    Rect rest = {row.x + icon + gap, row.y, row.width - icon - gap, row.height};
+    bool compact = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme);
+    Rect rest = row;
+    if (!compact) {
+        int icon = row.height * 3 / 4;
+        draw_plug(painter, (Rect){row.x, row.y + (row.height - icon) / 2, icon, icon});
+        rest.x += icon + gap;
+        rest.width -= icon + gap;
+    }
     const char *jack = i18n_text(jack_text(painter->scene->dac.jack));
     int jack_width = text_width(theme->fonts.small, jack);
     usb_screen_text(painter, (Rect){rest.x, rest.y, jack_width, rest.height},
                     (TextStyle){theme->fonts.small, theme->colors.text, false}, jack);
-    rest.x += jack_width + theme->metrics.padding;
-    rest.width -= jack_width + theme->metrics.padding;
+    int lead = jack_width + (compact ? gap : theme->metrics.padding);
+    rest.x += lead;
+    rest.width -= lead;
     usb_screen_row(painter, rest, i18n_text(STR_USB_DAC_HOST), host);
 }
 
@@ -370,7 +376,7 @@ menu_rows_area(const Theme *theme, const UsbScreenLayout *layout, const ListView
                    layout->detail.y - theme->metrics.padding - top};
     int count = view->model->count(view->model->context);
     if (count > view->visible_rows) {
-        rows->width -= theme->metrics.scrollbar_width + theme->metrics.scrollbar_inset;
+        *rows = list_view_row_area(view, *rows);
     }
     return count;
 }
@@ -419,7 +425,8 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
     if (detail != NULL) {
         usb_screen_service(painter->scene);
-        TextStyle style = {theme->fonts.small, colors->text_secondary, false};
+        TextStyle style = {theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body,
+                           colors->text_secondary, false};
         int width = smaller_of(text_width(style.font, detail),
                                larger_of(0, text.width - theme->metrics.detail_gap));
         Rect box = {text.x + text.width - width, text.y, width, text.height};
@@ -429,7 +436,7 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
         text.width -= width + theme->metrics.detail_gap;
     }
     if (text.width > 0 && usb_screen_touches(painter, text)) {
-        TextStyle style = {theme->fonts.title, selected ? colors->selection_text : colors->text,
+        TextStyle style = {theme->fonts.body, selected ? colors->selection_text : colors->text,
                            false};
         usb_screen_text(painter, text, style, model->label(model->context, index));
     }
@@ -471,9 +478,19 @@ static int state_bottom(const UsbPainter *painter)
     return usb_screen_draw_state(painter, state);
 }
 
+static Rect dac_lines_below(const UsbPainter *painter, int top)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return usb_screen_lines_below(painter, top);
+    }
+    Rect lines = painter->layout.lines;
+    int bottom = lines.y + lines.height;
+    return (Rect){lines.x, top, lines.width, larger_of(0, bottom - top)};
+}
+
 static Rect dac_rows_area(const UsbPainter *painter)
 {
-    Rect lines = usb_screen_lines_below(painter, state_bottom(painter));
+    Rect lines = dac_lines_below(painter, state_bottom(painter));
     if (painter->scene->dac.bits == 0) {
         return lines;
     }
@@ -482,13 +499,14 @@ static Rect dac_rows_area(const UsbPainter *painter)
     if (painter->canvas != NULL && usb_screen_touches(painter, frame)) {
         draw_badge(painter, frame, badge);
     }
-    return usb_screen_lines_below(painter, frame.y + frame.height);
+    return dac_lines_below(painter, frame.y + frame.height);
 }
 
 Rect usb_screen_dac_rows_area(const Theme *theme, const UsbScreenLayout *layout,
                               const UsbScene *scene)
 {
-    UsbPainter painter = {.theme = theme, .scene = scene, .layout = *layout};
+    UsbPainter painter = {
+        .theme = theme, .scene = scene, .layout = *layout, .status = {.view = APP_USB_DAC}};
     return dac_rows_area(&painter);
 }
 

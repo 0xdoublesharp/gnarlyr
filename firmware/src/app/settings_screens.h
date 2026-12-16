@@ -8,6 +8,7 @@
 #include "equalizer_presets.h"
 #include "headphone_editor.h"
 #include "hidden_tracks.h"
+#include "home_editor.h"
 #include "language.h"
 #include "language_picker.h"
 #include "player.h"
@@ -26,13 +27,22 @@
 #include "ui/toast.h"
 
 enum {
-    SETTINGS_CHOICE_COUNT = 40,
     SETTINGS_MAIN_CHOICE_COUNT = 31,
     SETTINGS_SAFE_VOLUME_OPTIONS = 6,
     SETTINGS_STATUS_CHOICE = 20,
     SETTINGS_STATUS_COUNT = 6,
     SETTINGS_STANDBY_CHOICE = SETTINGS_MAIN_CHOICE_COUNT + 5,
-    SETTINGS_NOW_PLAYING_CHOICE = SETTINGS_CHOICE_COUNT - 1,
+    SETTINGS_NOW_PLAYING_CHOICE = SETTINGS_STANDBY_CHOICE + 3,
+    SETTINGS_OUTPUT_PREFERENCE_CHOICE = SETTINGS_NOW_PLAYING_CHOICE + 1,
+    SETTINGS_HOLD_BACK_CHOICE = SETTINGS_OUTPUT_PREFERENCE_CHOICE + 1,
+    SETTINGS_SCREEN_TRANSITION_CHOICE = SETTINGS_HOLD_BACK_CHOICE + 1,
+    SETTINGS_GENRE_VIEW_CHOICE = SETTINGS_SCREEN_TRANSITION_CHOICE + 1,
+    SETTINGS_EVERSCROLL_CHOICE = SETTINGS_GENRE_VIEW_CHOICE + 1,
+    SETTINGS_FINE_VOLUME_CHOICE = SETTINGS_EVERSCROLL_CHOICE + 1,
+    SETTINGS_AUTO_SCAN_CHOICE = SETTINGS_FINE_VOLUME_CHOICE + 1,
+    SETTINGS_STEREO_WIDTH_CHOICE = SETTINGS_AUTO_SCAN_CHOICE + 1,
+    SETTINGS_REVERSE_STEREO_CHOICE = SETTINGS_STEREO_WIDTH_CHOICE + 1,
+    SETTINGS_CHOICE_COUNT = SETTINGS_REVERSE_STEREO_CHOICE + 1,
     SETTINGS_LANGUAGE_CHOICE = 10,
     SETTINGS_USB_MODE_CHOICE = 18,
     SETTINGS_SOUND_FIRST = 0,
@@ -40,27 +50,33 @@ enum {
     SETTINGS_CUSTOM_EQ_ITEM = 4,
     SETTINGS_PARAMETRIC_ITEM = 5,
     SETTINGS_CLIPPING_ITEM = 7,
-    SETTINGS_PLAYBACK_FIRST = 10,
-    SETTINGS_TRANSITION_LENGTH_ITEM = 15,
-    SETTINGS_DISPLAY_FIRST = 20,
-    SETTINGS_ACCENT_ITEM = 23,
-    SETTINGS_STATUS_BAR_ITEM = 27,
-    SETTINGS_HOME_ITEM = 28,
-    SETTINGS_DATE_TIME_ITEM = 31,
-    SETTINGS_POWER_FIRST = 33,
-    SETTINGS_STANDBY_TIMEOUT_ITEM = 35,
-    SETTINGS_BATTERY_TIME_ITEM = 37,
-    SETTINGS_CONNECTIONS_FIRST = 38,
-    SETTINGS_BLUETOOTH_ITEM = 38,
-    SETTINGS_LIBRARY_FIRST = 41,
-    SETTINGS_RESCAN_ITEM = 41,
-    SETTINGS_BUILD_COVERS_ITEM = 42,
-    SETTINGS_HIDDEN_ITEM = 43,
-    SETTINGS_EJECT_ITEM = 44,
-    SETTINGS_MOUNT_ITEM = 45,
-    SETTINGS_RESTORE_ITEM = 46,
-    SETTINGS_FORMAT_ITEM = 47,
-    SETTINGS_ITEM_COUNT = 48,
+    SETTINGS_FINE_VOLUME_ITEM = 10,
+    SETTINGS_STEREO_WIDTH_ITEM = 11,
+    SETTINGS_REVERSE_STEREO_ITEM = 12,
+    SETTINGS_PLAYBACK_FIRST = 13,
+    SETTINGS_TRANSITION_LENGTH_ITEM = 18,
+    SETTINGS_DISPLAY_FIRST = 23,
+    SETTINGS_ACCENT_ITEM = 26,
+    SETTINGS_STATUS_BAR_ITEM = 30,
+    SETTINGS_HOME_ITEM = 31,
+    SETTINGS_DATE_TIME_ITEM = 34,
+    SETTINGS_POWER_FIRST = 39,
+    SETTINGS_STANDBY_TIMEOUT_ITEM = 41,
+    SETTINGS_BATTERY_TIME_ITEM = 43,
+    SETTINGS_CONNECTIONS_FIRST = 44,
+    SETTINGS_BLUETOOTH_ITEM = 44,
+    SETTINGS_LIBRARY_FIRST = 48,
+    SETTINGS_RESCAN_ITEM = 48,
+    SETTINGS_BUILD_COVERS_ITEM = 49,
+    SETTINGS_HIDDEN_ITEM = 50,
+    SETTINGS_EJECT_ITEM = 51,
+    SETTINGS_MOUNT_ITEM = 52,
+    SETTINGS_RESTORE_ITEM = 53,
+    SETTINGS_GENRE_VIEW_ITEM = 54,
+    SETTINGS_AUTO_SCAN_ITEM = 55,
+    SETTINGS_MUSIC_ITEM = 56,
+    SETTINGS_FORMAT_ITEM = 57,
+    SETTINGS_ITEM_COUNT = SETTINGS_FORMAT_ITEM + 1,
     SETTINGS_MESSAGE_CAPACITY = 64,
     SETTINGS_COUNTDOWN_CAPACITY = 16
 };
@@ -103,10 +119,26 @@ typedef struct SettingsContext {
 
 typedef struct SettingsScreens SettingsScreens;
 
+typedef enum SettingFieldKind {
+    SETTING_FIELD_CUSTOM = 0,
+    SETTING_FIELD_BOOL,
+    SETTING_FIELD_U8,
+    SETTING_FIELD_U16,
+    SETTING_FIELD_U32,
+    SETTING_FIELD_BIT
+} SettingFieldKind;
+
+typedef struct SettingField {
+    uint16_t offset;
+    uint8_t kind;
+    uint8_t mask;
+} SettingField;
+
 typedef struct SettingChoice {
-    StringId title;
+    uint16_t title;
+    SettingField field;
+    uint8_t option_count;
     const StringId *options;
-    int option_count;
     int (*current)(const void *context);
     void (*choose)(void *context, int index);
     const char *(*describe)(const void *context, int current);
@@ -116,6 +148,8 @@ typedef struct SettingChoice {
 typedef struct SettingsChooseTables {
     const SettingChoice *choices;
     const ButtonChoices *buttons;
+    int (*current)(const SettingChoice *choice, const SettingsContext *context);
+    void (*choose)(const SettingChoice *choice, SettingsContext *context, int index);
 } SettingsChooseTables;
 
 typedef struct SettingsEntry {
@@ -139,7 +173,6 @@ struct SettingsScreens {
         MenuItem status_items[SETTINGS_STATUS_COUNT];
         MenuItem backup_items[USER_STATE_BACKUPS];
     };
-    UserStateList backups;
     union {
         ChoiceScreen choice;
         SetClockScreen clock;
@@ -147,13 +180,18 @@ struct SettingsScreens {
         PlugChooser plug;
         LanguagePicker language;
     };
-    ButtonSettings buttons;
-    HeadphoneEditor headphones;
+    union {
+        UserStateList backups;
+        ButtonSettings buttons;
+        HeadphoneEditor headphones;
+        HomeEditor home_editor;
+    };
 #ifndef ECHO_DEVICE_OVERLAYS
     LanguageList languages;
 #endif
     const char *safe_volume_options[SETTINGS_SAFE_VOLUME_OPTIONS];
     PlugChooser usb;
+    bool has_backups;
     bool card_needs_format;
     uint32_t missing_names;
     Screen *about;

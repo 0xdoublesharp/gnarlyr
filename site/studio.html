@@ -1,17 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" prefix="og: https://ogp.me/ns#">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Design a Gnarlyr theme on a live ECHO preview. Edit RGB565 colors, test artwork, and export a theme pack from your browser.">
+  <meta name="description" content="Design a Gnarlyr theme with a live preview, edit colors and artwork, and export a theme pack from your browser.">
+  <meta property="og:title" content="Gnarlyr Theme Studio">
+  <meta property="og:description" content="Design a Gnarlyr theme with a live preview, edit colors and artwork, and export a theme pack from your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://gnarlyr.com/studio.html">
   <link rel="canonical" href="https://gnarlyr.com/studio.html">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="studio/studio.css">
   <title>Theme Studio — Gnarlyr</title>
-  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/changelog.html"></script>
+  <script src="analytics.js" defer data-website-id="7776169d-25f5-4420-bed8-810b4fbacdc7" data-domain="gnarlyr.com" data-paths="/,/index.html,/firmware.html,/docs.html,/hardware.html,/companion.html,/install.html,/build.html,/recovery.html,/languages.html,/themes.html,/comparison.html,/studio.html,/brand.html,/players.html,/changelog.html"></script>
+  <script src="players-config.js" defer></script>
   <script src="site.js" defer></script>
   <script type="module" src="studio/studio.js"></script>
+<meta property="og:site_name" content="Gnarlyr">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://gnarlyr.com/assets/social/studio-c4aa1183dfc8.png">
+<meta property="og:image:secure_url" content="https://gnarlyr.com/assets/social/studio-c4aa1183dfc8.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gnarlyr Theme Studio. Now Playing with the Pocket Scope theme.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Gnarlyr Theme Studio">
+<meta name="twitter:description" content="Design a Gnarlyr theme with a live preview, edit colors and artwork, and export a theme pack from your browser.">
+<meta name="twitter:image" content="https://gnarlyr.com/assets/social/studio-c4aa1183dfc8.png">
+<meta name="twitter:image:alt" content="Gnarlyr Theme Studio. Now Playing with the Pocket Scope theme.">
 </head>
 <body class="theme-studio">
   <a class="skip" href="#main">Skip to content</a>
@@ -20,19 +38,19 @@
     <img class="brand-mark" src="assets/brand/sunset-disc.svg" width="32" height="32" alt="" aria-hidden="true">
     <span class="wordmark">GNARLYR<span class="brand-dot">.</span></span>
   </a>
-  <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
+  <nav aria-label="Main navigation"><a href="firmware.html">Features</a><a href="players.html">Players</a><a href="companion.html">Companion App</a><a href="themes.html">Themes</a>
   <details class="docs-menu">
     <summary>Docs</summary>
     <div class="docs-menu-links"><a href="docs.html">User guide</a><a href="hardware.html">Hardware</a><a href="comparison.html">Comparison</a><a href="changelog.html">Changelog</a></div>
   </details>
-  <a href="install.html" class="nav-cta">Install</a></nav>
+  <a href="install.html" class="nav-cta" data-player-route="install">Install</a></nav>
 </header>
 
   <main class="wrap studio-wrap" id="main">
     <div class="studio-intro">
       <div>
         <h1>Theme Studio<span>.</span></h1>
-        <p>Design a theme for your ECHO. Your artwork and audio stay on this device.</p>
+        <p>Design a theme. Your artwork and audio stay on this device.</p>
       </div>
       <div class="studio-actions">
         <a class="studio-control" href="themes.html#gallery">Theme gallery</a>
@@ -42,14 +60,15 @@
     </div>
     <noscript><p>Theme Studio needs JavaScript to open and build packs.</p></noscript>
     <div class="studio-workspace" id="workspace">
-      <section class="studio-preview" aria-label="Theme preview">
+      <section class="studio-preview" aria-label="Player theme preview">
         <div class="studio-bar" aria-label="Preview views">
           <button type="button" aria-pressed="true" data-view="preview">Preview</button>
           <button type="button" aria-pressed="false" data-view="preflight">Preflight / Stress-test</button>
-          <span id="display-resolution" class="studio-resolution">480 × 222</span>
+          <span id="display-resolution" class="studio-resolution">ECHO · 480 × 222</span>
         </div>
         <div id="view-preview">
           <div class="studio-view-controls">
+            <label>Player <select id="studio-device"></select></label>
             <label>Screen <select id="screen"></select></label>
             <label>Mode <select id="mode"></select></label>
             <label>Orientation <select id="orientation"></select></label>
@@ -58,11 +77,11 @@
           <div class="studio-stage" id="stage">
             <div class="echo-body" id="echo-body">
               <div class="echo-bezel"><canvas id="echo" width="480" height="222" tabindex="0" aria-label="ECHO preview. Click a text or color region to select its palette role."></canvas></div>
-              <div class="echo-mark" aria-hidden="true">SNOWSKY <strong>ECHO</strong></div>
+              <div class="echo-mark" aria-hidden="true"><strong id="studio-player-mark">ECHO</strong></div>
             </div>
           </div>
           <div class="studio-deck">
-            <div class="studio-hardware" aria-label="ECHO buttons">
+            <div class="studio-hardware" aria-label="Preview controls">
               <button type="button" data-key="up" title="Arrow Up">Vol+</button>
               <button type="button" data-key="down" title="Arrow Down">Vol−</button>
               <button type="button" data-key="play" title="Enter">Play</button>
@@ -157,7 +176,7 @@
         </section>
         <section id="panel-style" class="studio-panel" role="tabpanel" aria-labelledby="tab-style" hidden>
           <h2>Stage style</h2>
-          <p class="studio-help">Scene settings and the animation interval apply to VU and Spectrum. To preview a custom cassette label, choose Now Playing and Cassette.</p>
+          <p class="studio-help">Scene settings and animation interval apply to VU and Spectrum. To preview a cassette label, choose Now Playing and Cassette.</p>
           <div class="studio-fields">
             <label class="studio-field"><span>Base theme</span><select id="base"></select></label>
             <label class="studio-toggle"><input type="checkbox" id="horizon"> Horizon grid</label>
@@ -182,7 +201,7 @@
         <p id="pack-size" class="studio-size" aria-live="polite"></p>
         <meter id="pack-meter" min="0" max="2097152" value="512" aria-label="Encoded pack bytes"></meter>
         <p id="cpu-load"></p>
-        <p class="studio-help">Core 0 busy time from emulated playback with a scrolling title. Indexed art increases CPU use while the screen is on. Battery runtime varies.</p>
+        <p class="studio-help">Core 0 busy time during playback with a scrolling title. Indexed art adds CPU use while the screen is on.</p>
       </div>
       <div class="studio-share">
         <h2>Export and share</h2>
@@ -193,7 +212,7 @@
           <a id="open-companion" class="studio-control" href="companion.html">Open in Companion</a>
           <button type="button" id="submit-gallery">Submit to gallery</button>
         </div>
-        <p class="studio-help">Theme links and Companion links carry the palette and style. Download the .gtheme to include artwork, icons and metadata or use Companion’s Open pack command.</p>
+        <p class="studio-help">Links carry the palette and style. Download the .gtheme to include artwork, icons, and metadata, or use Companion’s Open pack command.</p>
         <input id="share-url" class="studio-share-url" type="url" aria-label="Theme link" readonly hidden>
       </div>
     </section>

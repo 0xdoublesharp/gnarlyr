@@ -222,8 +222,8 @@ void language_descriptor_refresh(const UserStateIo *io, const char *build)
         return;
     }
     uint32_t bytes = info.layout.slot_sectors * SECTOR_BYTES;
-    if ((read_table(&table, info.layout.slot_1, bytes) ||
-         read_table(&table, info.layout.slot_2, bytes)) &&
+    if ((read_table(&table, emmc_readable_slot(&info.layout, false), bytes) ||
+         read_table(&table, emmc_readable_slot(&info.layout, true), bytes)) &&
         !current(io, &table)) {
         (void)write_descriptor(io, &table);
     }

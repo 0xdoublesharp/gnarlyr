@@ -5,19 +5,19 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main
+from player_image_harness import PlayerImageHarness, main
 
 STEPS = ["measure 1500", "play", "measure 700", "play", "measure 700", "back", "measure 700",
          "screenshot home", "reconnect"]
 PARTS = ("covers", "reflections", "text", "backdrop", "hash", "audio")
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_builtin_ascii_glyph_lookup_has_a_bounded_instruction_cost(self):
         from unicorn import Uc, UC_ARCH_ARM, UC_MODE_MCLASS, UC_MODE_THUMB, UC_HOOK_CODE
         from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R1,
                                        UC_ARM_REG_PC, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M3)
-        from echo_emulator.machine import load_symbols
+        from player_emulator.machine import load_symbols
         import make_image
         symbols = load_symbols(self.elf)
         core = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
@@ -72,7 +72,7 @@ class EchoImageTest(EchoImageHarness):
     def sample_functions(self, machine):
         import bisect
         import make_image
-        from echo_emulator.scan_profile import function_names
+        from player_emulator.scan_profile import function_names
         ordered = sorted(function_names(self.elf, make_image.CODE_BASE, 0x04000000).items())
         addresses, names = [item[0] for item in ordered], [item[1] for item in ordered]
         samples, original = {}, machine.step_slice
@@ -99,8 +99,8 @@ class EchoImageTest(EchoImageHarness):
         return samples
 
     def test_frame_cost_of_a_resting_home_a_slide_and_a_moving_selection(self):
-        from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.real_volume import real_volume
         script = "\n".join(["build " + self.build_tag(), "back:long", "wait 1500"] + STEPS + [""])
         volume = self.debug_volume(real_volume(playable=True, album_count=ALBUM_COUNT),
                                    run_txt=script.encode("ascii"))
@@ -142,4 +142,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

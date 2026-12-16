@@ -17,31 +17,27 @@
 
 static void usb_power_does_not_mean_the_battery_is_full(void)
 {
-    char text[64];
-    charge_screen_text((HalBattery){.known = true, .percent = 64, .usb_power = true}, text,
-                       sizeof text);
+    const char *text =
+        charge_screen_text((HalBattery){.known = true, .percent = 64, .usb_power = true});
     CHECK(strcmp(text, i18n_text(STR_CHARGED)) != 0);
 }
 
 static void an_unknown_battery_is_never_reported_full(void)
 {
-    char text[64];
-    charge_screen_text((HalBattery){.usb_power = true}, text, sizeof text);
+    const char *text = charge_screen_text((HalBattery){.usb_power = true});
     CHECK(strcmp(text, i18n_text(STR_CHARGED)) != 0);
 }
 
 static void battery_power_is_never_reported_charging(void)
 {
-    char text[64];
-    charge_screen_text((HalBattery){.known = true, .percent = 64}, text, sizeof text);
+    const char *text = charge_screen_text((HalBattery){.known = true, .percent = 64});
     CHECK(strstr(text, i18n_text(STR_CHARGING)) == NULL);
 }
 
 static void a_known_full_battery_on_usb_is_reported_charged(void)
 {
-    char text[64];
-    charge_screen_text((HalBattery){.known = true, .percent = 100, .usb_power = true}, text,
-                       sizeof text);
+    const char *text =
+        charge_screen_text((HalBattery){.known = true, .percent = 100, .usb_power = true});
     CHECK(strcmp(text, i18n_text(STR_CHARGED)) == 0);
 }
 
@@ -389,11 +385,10 @@ static void disabled_charging_is_shown_even_when_the_usb_rail_reads_full(void)
         .known = true, .usb_power = true, .percent = 100, .charge_disabled = true};
     charge_screen_level_text(battery, text, sizeof text);
     CHECK(strcmp(text, i18n_text(STR_USB)) == 0);
-    charge_screen_text(battery, text, sizeof text);
-    CHECK(strcmp(text, i18n_text(STR_CHARGE_DISABLED)) == 0);
+    CHECK(strcmp(charge_screen_text(battery), i18n_text(STR_CHARGE_DISABLED)) == 0);
     HalBattery before = battery;
     before.charge_disabled = false;
-    CHECK(app_usb_battery_changed(before, battery));
+    CHECK(app_usb_battery_changed(&before, &battery));
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = BOARD_THEME;
@@ -407,7 +402,7 @@ static void disabled_charging_is_shown_even_when_the_usb_rail_reads_full(void)
             uint32_t full_rail = frame_hash(&theme);
             HalBattery settled = battery;
             settled.percent = 77;
-            CHECK(!app_usb_battery_changed(battery, settled));
+            CHECK(!app_usb_battery_changed(&battery, &settled));
             charge_screen_draw_at(&canvas, &theme, settled, 0);
             CHECK_EQUAL(full_rail, frame_hash(&theme));
             screen_snapshot_write(&canvas, "charge-usb-only", orientation * TEXT_SIZE_COUNT + size);
@@ -438,6 +433,7 @@ static void the_fill_edge_matches_the_percentage_at_every_pulse_phase(void)
                     state.percent = (uint8_t)levels[level];
                     charge_screen_draw_at(&canvas, &theme, state, now);
                     int edge = room.width * state.percent / 100;
+                    edge = edge < 1 ? 1 : edge;
                     bool edge_matches = true;
                     int grid_step = (battery.height - 2 * stroke) / 4;
                     grid_step = grid_step < 6 ? 6 : grid_step;

@@ -64,6 +64,9 @@ static bool open_sidecar(LyricsScreen *screen, HalFile *file)
     if (hal_file_open(file, screen->path)) {
         return true;
     }
+#if defined(ECHO_DEVICE_OVERLAYS)
+    return false;
+#else
     size_t length = 0;
     while (screen->path[length] != '\0') {
         length++;
@@ -75,6 +78,7 @@ static bool open_sidecar(LyricsScreen *screen, HalFile *file)
     screen->path[length - 2] = 'R';
     screen->path[length - 1] = 'C';
     return hal_file_open(file, screen->path);
+#endif
 }
 
 static void load(LyricsScreen *screen, PlayerStatus status)
@@ -121,8 +125,11 @@ static void cache_lines(LyricsScreen *screen, int center, bool timed)
 static void update(void *context, uint32_t now_ms)
 {
     LyricsScreen *screen = context;
-    PlayerStatus status = player_status(screen->config.player);
     (void)now_ms;
+    if (screen->config.dark != NULL && *screen->config.dark) {
+        return;
+    }
+    PlayerStatus status = player_status(screen->config.player);
     if (lyrics_owner != screen || !screen->known || screen->track != status.track ||
         screen->token != screen->config.player->current_token) {
         load(screen, status);
@@ -134,8 +141,10 @@ static void update(void *context, uint32_t now_ms)
     position =
         UINT32_MAX - position < screen->cue_start_ms ? UINT32_MAX : position + screen->cue_start_ms;
     int current = lyrics_current(&work->index, position);
-    int center = (current < 0 ? 0 : current) + screen->scroll;
+    int base = current < 0 ? 0 : current;
+    int center = base + screen->scroll;
     center = center < 0 ? 0 : center >= work->index.count ? work->index.count - 1 : center;
+    screen->scroll = (int16_t)(center - base);
     if (center != work->center || work->timed != (current == center)) {
         cache_lines(screen, center, current == center);
     }
@@ -152,9 +161,11 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return screen_action_pop();
     }
     if (navigation.intent == NAVIGATION_PREVIOUS || navigation.intent == NAVIGATION_NEXT) {
-        int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
-        if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
-            screen->scroll = (int16_t)scroll;
+        if (work->ready && work->index.count > 0) {
+            int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
+            if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
+                screen->scroll = (int16_t)scroll;
+            }
         }
     } else if (navigation.intent == NAVIGATION_OPTIONS) {
         screen->scroll = 0;

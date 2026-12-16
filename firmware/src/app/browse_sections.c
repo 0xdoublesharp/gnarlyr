@@ -95,6 +95,7 @@ ListSections browse_sections_range(const BrowseScreen *browse, int index)
     }
     switch (browse->query.kind) {
     case BROWSE_ARTISTS:
+        return (ListSections){0, browse->query.genre_plus_one == 0 ? (int)browse->count : 0};
     case BROWSE_ALBUM_ARTISTS:
     case BROWSE_ALBUMS:
     case BROWSE_ALL_SONGS:
@@ -125,8 +126,22 @@ CORE_SEAM int browse_sections_at(const BrowseScreen *browse, int index)
     bool found = browse->shelf_root
                      ? spoken_shelf_item(library, &browse->pool->shelf_cursor, position, &item)
                      : browse_item(library, browse->query, position, &item);
-    if (!found || !browse_item_text(library, browse->query, item,
-                                    (BrowseText){label, sizeof label, detail, sizeof detail})) {
+    if (!found) {
+        return LIST_SECTION_BEFORE_LETTERS;
+    }
+    if (browse->query.kind == BROWSE_ALL_SONGS) {
+        LibraryTrack track;
+        if (!library_read_track(library, item.index, &track)) {
+            return LIST_SECTION_BEFORE_LETTERS;
+        }
+        if (track.title_initial != 0) {
+            return list_section_of_key((char[]){(char)track.title_initial, 0});
+        }
+        if (!library_read_string(library, track.title, label, sizeof label)) {
+            return LIST_SECTION_BEFORE_LETTERS;
+        }
+    } else if (!browse_item_text(library, browse->query, item,
+                                 (BrowseText){label, sizeof label, detail, sizeof detail})) {
         return LIST_SECTION_BEFORE_LETTERS;
     }
     char key[SORT_KEY_CAPACITY];
