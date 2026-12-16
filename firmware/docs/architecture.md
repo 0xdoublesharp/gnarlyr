@@ -13,6 +13,7 @@ The LCD panel holds its own GRAM; Cortex-M3 SRAM cannot spare a 480x222x2 (213 K
 ## Overlay & Module Window Traps
 - **Self-eviction hazard:** UI modules (`playing`, `stage`, `views`, `settings`, `equalizer`, `trial`, `format`) share the 44 KiB window. Code executing inside a module must never trigger loading another module into that same window until it has returned to resident code.
 - **Extension window (`0x0304A000`, 8 KiB, zero BSS):** Loaded once at boot with CRC check and slot fallback. Resident wrappers must degrade gracefully if both copies fail (keep playback and USB alive).
+- **Neo Bluetooth (`0x03046800`, 6 KiB):** The radio must keep its UART state across screen and decoder changes. Module 21 loads on first use into a dedicated window below `DSP_RAM`. Both copies can fail without blocking wired playback.
 - **USB & Rescan overlays (98 KiB including BSS):** Loaded on demand into high RAM after releasing local audio; never add USB/updater code to resident Flash when it belongs in `usb_overlay`.
 - **`DSP_RAM` (`0x03048000`):** Reclaimed by Core 1 audio decoders; never store persistent UI/font/text state there.
 - **Fat LTO & `CORE_SEAM`:** Core 0 links with LTO. `ECHO_DEVICE_LOGIC_LTO_SOURCES` must hold zero variables and link into no Core 1 binary (`tools/check_lto_logic.py`). Emulator-hooked functions must carry `CORE_SEAM`.

@@ -126,7 +126,7 @@ Firmware regenerates `/.gnarlyr/player_caps.bin` (40 bytes) on internal storage 
 | 8–23 | Running ASCII build from `hal_system_version()`, zero-padded (16 bytes) |
 | 24–25 | Display width in pixels (`u16`) |
 | 26–27 | Display height in pixels (`u16`) |
-| 28–31 | Hardware feature bitmask (`u32`): bit 0 rotary wheel, bit 1 inline headset remote, bit 2 balanced output, bit 3 hardware EQ, bit 4 192 kHz wideband, bit 5 DoP, bit 6 USB supply control, bit 7 SD NAND |
+| 28–31 | Feature bitmask (`u32`) with bit 0 rotary wheel, bit 1 inline headset remote, bit 2 balanced output, bit 3 hardware EQ, bit 4 192 kHz wideband, bit 5 DoP, bit 6 USB supply control, bit 7 SD NAND, bit 8 Bluetooth output |
 | 32 | DAC family (`BOARD_DAC_FAMILY`) |
 | 33 | DAC chip count (`BOARD_DAC_CHIPS`) |
 | 34–35 | Reserved (`0`) |

@@ -7,7 +7,7 @@ from pathlib import Path
 from unicorn import (
     UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_FETCH_UNMAPPED,
     UC_HOOK_MEM_READ_UNMAPPED, UC_HOOK_MEM_WRITE_UNMAPPED, UC_MODE_MCLASS, UC_MODE_THUMB, Uc,
-    UcError)
+    UC_PROT_ALL, UcError)
 from unicorn.arm_const import (
     UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0,
     UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_XPSR,
@@ -765,6 +765,9 @@ class Machine:
             self._grf_cb = native_accel.GRF_WRITE_CB(self._on_native_grf_write)
             native = self._native_lib.emu_core0_create(self.uc._uch, self._gpio_cb, self._grf_cb)
             if native:
+                if any(m.number == make_image.BLUETOOTH_MODULE_NUMBER for m in self.modules):
+                    self.uc.mem_protect(make_image.BLUETOOTH_MODULE_BASE,
+                                        make_image.BLUETOOTH_MODULE_CAPACITY, UC_PROT_ALL)
                 engine = native_accel.NativeEngine(self.uc, self._native_lib, "core0", native)
                 engine.mmio.update((base, last + 1) for base, last, _ in self.uc.mem_regions()
                                    if base >= PERIPHERAL_FIRST)

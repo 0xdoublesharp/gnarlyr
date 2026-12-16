@@ -11,7 +11,7 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 |---|---|
 | **SoC** | Rockchip RKnanoD (dual Cortex-M3, 24 / 96 / 200 MHz) |
 | **Display** | 320 × 240 ST7789V RGB565 via VOP (25 kHz PWM backlight) |
-| **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; Bluetooth transmit hardware (firmware pin-mapping unverified) |
+| **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; SBC transmit (experimental) |
 | **Controls** | Front rotary wheel, Center button, Side Vol+ / Vol−, Power, 3.5 mm inline headset remote |
 | **Internal storage** | Internal system eMMC + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR NEO` (stock `DAP Sys`) |
@@ -46,7 +46,7 @@ The DAP Neo has four physical buttons (**Front Center**, **Side Vol+**, **Side V
 
 - **Single DAC & output:** Single Cirrus Logic **CS43198** on I2C0 `0x66` (`BOARD_DAC_FAMILY = 1`, `BOARD_DAC_CHIPS = 1`) with a 22.5792 MHz crystal, stereo ASP (`0x05000A = 0x07`, `0x05000B = 0x0F`, no dual-mono calibration writes), and single-ended 3.5 mm output only (`GPIO0.13` jack detect HIGH; `BOARD_AUDIO_HAS_BALANCED = 0`, `BOARD_DAC_HAS_ENABLE_PINS = 0`). Amp enable is `GPIO1.4` HIGH and DAC mute is `GPIO2.8` HIGH = muted. Sound and DAC menus offer `Auto` and `3.5 mm` only.
 - **Gain, EQ & DSD path:** Gain uses Low `0x10` (−6 dB), Medium `0x20` (−3 dB, +3 steps above Low), and High `0x31` (0 dB, +6 steps above Low). Hardware IIR EQ runs up to 3 filters up to 176.4 kHz (`BOARD_AUDIO_HAS_HW_EQ = 1`), wideband 192 kHz filter and wired DoP64 are enabled (`BOARD_AUDIO_HAS_WIDEBAND_192K = 1`, `BOARD_AUDIO_HAS_DOP = 1`), and 192 kHz local PCM uses software EQ.
-- **Bluetooth:** The stock firmware can transmit SBC audio. Gnarlyr disables Bluetooth on this board (`BOARD_HAS_BLUETOOTH = 0`). The ECHO driver uses pins that overlap the Neo’s Center button. The Neo’s radio routing still needs hardware verification.
+- **Bluetooth:** Stock 1.6.2 module 81 powers the radio on `GPIO2.7` and configures UART1 on `GPIO2.16` and `GPIO2.17` at 115,200 baud (`0x0307D7A8`). Module 33 selects Bluetooth on `GPIO2.1` high and wired on low (`0x0308B7AC`). Gnarlyr uses this switch while streaming and leaves DAC mute on `GPIO2.8`. Never drive the ECHO wired-output pin (`GPIO2.14`) here. It reads Center on the Neo.
 - **Power & charging:** Power hold / USB supply pair uses `GPIO0.14` + `GPIO2.0` (`BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 1`), enabling **Run from USB power** and **Battery care (80%)** (physical charging hysteresis awaits hardware verification).
 
 ## Install, updates & rollback

@@ -547,6 +547,17 @@ class ModuleTest(unittest.TestCase):
         with self.assertRaises(make_image.ImageError):
             make_image.module_from_elf(invalid, number)
 
+    def test_radio_code_and_state_fit_below_the_audio_window(self):
+        number = make_image.BLUETOOTH_MODULE_NUMBER
+        base, capacity = make_image.module_window(number)
+        self.assertEqual(base + capacity, make_image.AUDIO_MODULE_BASE)
+        content = module_blob(number)
+        valid = module_elf(content, base=base, bss_size=capacity - len(content))
+        self.assertEqual(content, make_image.module_from_elf(valid, number))
+        for address, size in ((base, capacity - len(content) + 1), (make_image.MODULE_BASE, 0)):
+            with self.assertRaises(make_image.ImageError):
+                make_image.module_from_elf(module_elf(content, base=address, bss_size=size), number)
+
     def test_numbered_module_elfs_leave_reserved_rows_empty(self):
         main_elf = elf_file([])
         with tempfile.TemporaryDirectory() as directory:
@@ -773,9 +784,17 @@ class ModuleTest(unittest.TestCase):
             self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.PROCESS_MODULE_BASE:08X}, "
                           f"LENGTH = 0x{make_image.PROCESS_MODULE_CAPACITY:X}", processing)
         script = (device / "overlay" / "screen_module.ld").read_text()
-        for name, access in (("MODULE_RAM", "rx"), ("MODULE_ZEROED", "rw")):
-            self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.MODULE_BASE:08X}, "
-                          f"LENGTH = 0x{make_image.MODULE_CAPACITY:X}", script)
+        self.assertIn(f"MODULE_RAM (rx) : ORIGIN = DEFINED(radio_bytes) ? "
+                      f"0x{make_image.AUDIO_MODULE_BASE:08X} - radio_bytes : 0x{make_image.MODULE_BASE:08X}, "
+                      f"LENGTH = DEFINED(radio_bytes) ? radio_bytes : 0x{make_image.MODULE_CAPACITY:X}",
+                      " ".join(script.split()))
+        self.assertIn("MODULE_ZEROED (rw) : ORIGIN = ORIGIN(MODULE_RAM), LENGTH = LENGTH(MODULE_RAM)",
+                      script)
+        radio = (device / "board" / "bluetooth_module.h").read_text()
+        self.assertIn(f"BLUETOOTH_MODULE_NUMBER {make_image.BLUETOOTH_MODULE_NUMBER}u", radio)
+        profile = (TOOLS_DIRECTORY.parent / "boards" / "fosi-neo" / "board.cmake").read_text()
+        self.assertIn(f"set(BOARD_BLUETOOTH_MODULE_BYTES 0x{make_image.BLUETOOTH_MODULE_CAPACITY:X})",
+                      profile)
 
     def test_the_app_and_the_builder_give_a_module_the_same_magic(self):
         source = TOOLS_DIRECTORY.parent / "src" / "app" / "screen_modules.h"

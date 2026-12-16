@@ -1,6 +1,12 @@
 set(ECHO_PANEL_SOURCE board/panel_${BOARD_PANEL_DRIVER}.c)
-set_property(SOURCE board/bluetooth.c APPEND PROPERTY
-    COMPILE_DEFINITIONS BOARD_HAS_BLUETOOTH=${BOARD_HAS_BLUETOOTH})
+set(ECHO_BLUETOOTH_SOURCE board/bluetooth.c)
+if(BOARD_BLUETOOTH_MODULE_BYTES)
+    set(ECHO_BLUETOOTH_SOURCE board/bluetooth_loader.c)
+endif()
+if(DEFINED BOARD_BLUETOOTH_ROUTE_PIN)
+    set_property(SOURCE board/bluetooth.c board/bluetooth_loader.c APPEND PROPERTY
+        COMPILE_DEFINITIONS BOARD_BLUETOOTH_ROUTE_PIN=${BOARD_BLUETOOTH_ROUTE_PIN})
+endif()
 set_property(SOURCE board/debug_rtc.c board/wall_time.c APPEND PROPERTY
     COMPILE_DEFINITIONS BOARD_HAS_RTC=${BOARD_HAS_RTC})
 
@@ -10,7 +16,7 @@ add_executable(echo_device
     board/audio_effects.c
     board/audio_process.c
     board/audio_source.c
-    board/bluetooth.c
+    ${ECHO_BLUETOOTH_SOURCE}
     board/clock.c
     board/clock_switch.c
     board/core1.c
@@ -500,6 +506,7 @@ if(CMAKE_CROSSCOMPILING)
         board/audio_process.c
         board/audio_source.c
         board/bluetooth.c
+        board/bluetooth_loader.c
         board/clock.c
         board/clock_switch.c
         board/cru.c
@@ -590,6 +597,7 @@ if(NOT ECHO_RELEASE)
 endif()
 target_link_options(echo_device PRIVATE
     -Os -flto -flto-partition=one
+    $<$<BOOL:${BOARD_BLUETOOTH_MODULE_BYTES}>:-Wl,--defsym=device_bluetooth_bytes=${BOARD_BLUETOOTH_MODULE_BYTES}>
     $<$<NOT:$<BOOL:${ECHO_RELEASE}>>:-Oz;-fipa-pta>
     ${ECHO_OVERLAY_IMPORT_OPTIONS}
     -T${ECHO_DEVICE_LINKER_SCRIPT}
@@ -796,6 +804,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         list(APPEND module_includes ${owner_directory} ${owner_directory}/include)
     endforeach()
     if(ECHO_MODULE_LINKER_SCRIPT STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/overlay/screen_module.ld"
+       AND NOT module STREQUAL "bluetooth"
        AND NOT module STREQUAL "trial")
         foreach(source IN LISTS ECHO_SCREEN_MODULE_UI_SOURCES)
             list(APPEND module_sources ${PROJECT_SOURCE_DIR}/${source})
@@ -808,6 +817,16 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endforeach()
     add_library(${module_target}_objects OBJECT ${module_sources})
     target_compile_definitions(${module_target}_objects PRIVATE ECHO_DEVICE_MODULE)
+    if(module STREQUAL "bluetooth")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_include_directories(${module_target}_objects PRIVATE board)
+        foreach(symbol board_bluetooth_routed board_bluetooth_settling board_bluetooth_powered
+                board_bluetooth_drain hal_bluetooth_set_power hal_bluetooth_scan hal_bluetooth_stop_scan
+                hal_bluetooth_connect hal_bluetooth_disconnect hal_bluetooth_service
+                hal_bluetooth_forget_found hal_bluetooth_set_stream hal_bluetooth_status)
+            target_compile_definitions(${module_target}_objects PRIVATE ${symbol}=radio_${symbol})
+        endforeach()
+    endif()
     if(module STREQUAL "stage")
         target_compile_definitions(${module_target}_objects PRIVATE ECHO_STAGE_MODULE)
     endif()
@@ -979,6 +998,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     target_link_libraries(${module_target} PRIVATE gcc)
     target_link_options(${module_target} PRIVATE
         -fno-lto
+        $<$<STREQUAL:${module},bluetooth>:-Wl,--defsym=radio_bytes=${BOARD_BLUETOOTH_MODULE_BYTES}>
         -T${ECHO_MODULE_LINKER_SCRIPT}
         -Wl,--just-symbols=$<TARGET_FILE:echo_device>
         -Wl,--allow-multiple-definition

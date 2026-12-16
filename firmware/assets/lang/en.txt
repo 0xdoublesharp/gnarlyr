@@ -295,19 +295,19 @@ STR_BT_CONNECTED_TO = Connected to {0}
 STR_BT_DISCONNECTED_FROM = Disconnected from {0}
 STR_BT_PAUSED_BY = Paused by {0}
 STR_BT_RECONNECTING = Connecting to {0}…
-STR_BT_NOT_BACK = {0} didn't connect · Play: retry
+STR_BT_NOT_BACK = {0} didn't connect · {1}: retry
 STR_BT_FORGOT = Forgot {0}
 # {0} is the end of the address of a device that has no name, such as A4:3B.
 STR_BT_UNNAMED = {0} (unnamed)
-STR_BT_HINT_DISCONNECT = Play disconnects · hold Play forgets
-STR_BT_HINT_CONNECTING = Connecting… hold Play to forget
-STR_BT_HINT_CONNECT = Play connects · hold Play forgets
-STR_BT_HINT_TURN_OFF = Play turns Bluetooth off
-STR_BT_HINT_TURN_ON = Play turns Bluetooth on
+STR_BT_HINT_DISCONNECT = {0}: disconnect · hold to forget
+STR_BT_HINT_CONNECTING = Connecting… hold {0} to forget
+STR_BT_HINT_CONNECT = {0}: connect · hold to forget
+STR_BT_HINT_TURN_OFF = {0} turns Bluetooth off
+STR_BT_HINT_TURN_ON = {0} turns Bluetooth on
 STR_BT_HINT_SEARCHING = Searching… pair your headphones
-STR_BT_HINT_SEARCH = Play searches for headphones
-STR_BT_HINT_PAIR = Play pairs with this device
-STR_BT_HINT_DOZING = Off to save battery · Play: reconnect
+STR_BT_HINT_SEARCH = {0} searches for headphones
+STR_BT_HINT_PAIR = {0} pairs with this device
+STR_BT_HINT_DOZING = Power save · {0}: reconnect
 
 # About.
 STR_ABOUT_FIRMWARE = Firmware

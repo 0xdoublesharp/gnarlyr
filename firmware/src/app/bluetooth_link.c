@@ -8,6 +8,7 @@
 #include "core/seam.h"
 #include "core/string_builder.h"
 #include "hal/audio.h"
+#include "ui/footer_hints.h"
 
 static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
 {
@@ -25,7 +26,8 @@ static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice 
 static void announce(BluetoothLink *link, StringId pattern, const char *name, uint32_t now_ms)
 {
     StringBuilder builder = string_builder_make(link->toast_text, BLUETOOTH_LINK_TOAST_CAPACITY);
-    i18n_format_text(&builder, pattern, name);
+    const char *arguments[] = {name, footer_hints_key_name(FOOTER_KEY_PLAY)};
+    i18n_format(&builder, pattern, arguments, 2);
     if (link->toast != NULL) {
         toast_show(link->toast, link->toast_text, now_ms);
     }

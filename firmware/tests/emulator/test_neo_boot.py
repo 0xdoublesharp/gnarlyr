@@ -9,6 +9,8 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
+from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
+
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "tools"))
 
@@ -84,7 +86,8 @@ class NeoBoot(unittest.TestCase):
         self.assertEqual(caps[6], 3)
         width, height, flags = struct.unpack_from("<HHI", caps, 24)
         self.assertEqual((width, height), (NEO_WIDTH, NEO_HEIGHT))
-        self.assertEqual(flags, (1 << 0) | (1 << 1) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6))
+        expected = (1 << 0) | (1 << 1) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 8)
+        self.assertEqual(flags, expected)
         self.assertEqual((caps[32], caps[33]), (1, 1))
         self.assertEqual(struct.unpack_from("<I", caps, 36)[0], fnv32(caps[:36]))
 
@@ -147,8 +150,7 @@ class NeoBoot(unittest.TestCase):
         print(f"{self.board.name} ({runner}): 320x240 Home, wheel navigation, player_caps.bin OK; "
               f"{len(panel.lit_sweeps())} lit sweeps", flush=True)
 
-    def test_wav_playback_uses_single_cs43198_and_wheel_navigation(self):
-        from player_emulator.dac_hardware import DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS
+    def playback_rig(self, *, bluetooth=False, prepare=None, damaged=()):
         from player_emulator.fat_volume import Fat32Volume
         from player_emulator.playback import Rig
         from player_emulator.session import Session
@@ -163,16 +165,31 @@ class NeoBoot(unittest.TestCase):
             output.writeframes(tone * (rate * 12 // 48))
         volume = Fat32Volume(megabytes=205, sectors_per_cluster=4)
         volume.add_file("Tone.wav", payload.getvalue())
+        if bluetooth:
+            volume.add_directory(IDENTITY.data_directory)
+            volume.add_file("bluetooth.bin", bluetooth_store(True), None, IDENTITY.data_directory)
         session = SimpleNamespace(Session=partial(Session, board=self.board))
         devices = self.build / "platform/device"
         rig = Rig(session, self.image, devices / "echo_device.elf", devices / "echo_usb_overlay.elf",
-                  volume=volume, module_elfs=module_elfs(self.build))
+                  volume=volume, module_elfs=module_elfs(self.build), prepare=prepare, boot=False)
+        for slot in damaged:
+            rig.session.change_module(slot, make_image.BLUETOOTH_MODULE_NUMBER, 600, lambda b: b ^ 1)
+        rig.boot()
+        return rig
+
+    def test_wav_playback_uses_single_cs43198_and_wheel_navigation(self):
+        from player_emulator.dac_hardware import DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS
+
+        rig = self.playback_rig()
+        for slot in ("slot_1", "slot_2"):
+            self.assertFalse(rig.session.module_reads(slot, make_image.BLUETOOTH_MODULE_NUMBER))
+        self.assertFalse(rig.machine.bluetooth.powered)
         rig.open_songs()
         started = rig.play_song(1)
         rig.run_for(800)
         self.assertIsNotNone(rig.first_audio_after(started))
         self.assertTrue(rig.audio.running)
-        self.assertEqual(rig.audio.rate, rate)
+        self.assertEqual(rig.audio.rate, 48000)
         self.assertEqual(rig.audio.underruns(started), [])
         self.assertEqual(rig.machine.faults, [])
         self.assertEqual(rig.machine.panics, [])
@@ -182,6 +199,111 @@ class NeoBoot(unittest.TestCase):
         writes = {(reg, val) for _, addr, reg, val in rig.audio.dac_bus.writes if addr == DAC_RIGHT_ADDRESS}
         self.assertIn((0x05000A, 0x07), writes)
         self.assertIn((0x05000B, 0x0F), writes)
+
+    def test_pair_and_disconnect_from_the_bluetooth_menu(self):
+        from player_emulator.bluetooth import Headphones
+
+        def prepare(machine):
+            machine.single_ended_plugged = False
+            machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS, discoverable=True)
+
+        rig = self.playback_rig(prepare=prepare)
+        radio = rig.machine.bluetooth
+        self.assertFalse(radio.powered)
+        rig.press("play")
+        rig.press("back")
+        for _ in ("Settings", "Connections"):
+            rig.press_many("next", 5)
+            rig.press("play")
+        rig.press("play")
+        rig.press("play")
+        rig.run_for(600)
+        self.assertTrue(radio.powered)
+        rig.press("next")
+        rig.press("play")
+        rig.run_for(1300)
+        rig.press("next")
+        rig.press("play")
+        rig.run_for(4500)
+        self.assertTrue(radio.connected)
+        stored = rig.session.fat().read(f"/{IDENTITY.data_directory}/bluetooth.bin")
+        self.assertEqual(stored[4:11], b"\x01" + BUDS_ADDRESS)
+        rig.press("previous")
+        rig.press("play")
+        rig.run_for(1700)
+        self.assertFalse(radio.connected)
+        self.assertTrue(radio.powered)
+        rig.press("previous")
+        rig.press("play")
+        rig.run_for(500)
+        self.assertFalse(radio.powered)
+        self.assertFalse(rig.machine.faults)
+        self.assertFalse(rig.machine.panics)
+
+    def test_bluetooth_routes_audio_without_driving_any_wheel_input(self):
+        from player_emulator.bluetooth import Headphones
+        from player_emulator.devices import GPIO_DATA, GPIO_DIRECTION
+
+        wheel_outputs = []
+
+        def prepare(machine):
+            machine.single_ended_plugged = False
+            machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
+            gpio = machine.gpio[2]
+            write = gpio.write_word
+
+            def monitor(offset, value):
+                if offset == GPIO_DIRECTION and value & (7 << 12):
+                    wheel_outputs.append(value)
+                write(offset, value)
+
+            gpio.write_word = monitor
+
+        rig = self.playback_rig(bluetooth=True, prepare=prepare)
+        machine = rig.machine
+        radio = machine.bluetooth
+        pins = machine.gpio[2].regs
+        route = 1 << 1
+        self.assertTrue(radio.powered)
+        self.assertFalse(pins[GPIO_DATA] & route)
+        rig.open_songs()
+        rig.play_song(1)
+        machine.run(until=lambda: radio.streaming, until_ms=machine.milliseconds() + 8000)
+        self.assertTrue(radio.connected and radio.streaming)
+        rig.run_for(400)
+        self.assertTrue(pins[GPIO_DIRECTION] & pins[GPIO_DATA] & route)
+        self.assertTrue(pins[GPIO_DIRECTION] & (1 << 8))
+        self.assertFalse(pins[GPIO_DATA] & (1 << 8))
+        self.assertTrue(rig.audio.running)
+        rig.press("play")
+        self.assertFalse(radio.streaming)
+        self.assertFalse(pins[GPIO_DATA] & route)
+        rig.press("play")
+        self.assertTrue(radio.streaming)
+        radio.walk_away()
+        rig.run_for(3500)
+        self.assertFalse(pins[GPIO_DATA] & route)
+        self.assertEqual(wheel_outputs, [])
+        self.assertFalse(machine.faults)
+        self.assertFalse(machine.panics)
+
+    def test_damaged_radio_module_uses_the_other_slot_or_keeps_wired_playback(self):
+        slots = ("slot_1", "slot_2")
+        for damaged in (slots[:1], slots):
+            with self.subTest(damaged=damaged):
+                rig = self.playback_rig(bluetooth=True, damaged=damaged)
+                for slot in slots:
+                    self.assertTrue(rig.session.module_reads(slot, make_image.BLUETOOTH_MODULE_NUMBER))
+                self.assertEqual(rig.machine.bluetooth.powered, len(damaged) == 1)
+                if len(damaged) == 2:
+                    rig.open_songs()
+                    started = rig.play_song(1)
+                    rig.run_for(800)
+                    self.assertIsNotNone(rig.first_audio_after(started))
+                    self.assertTrue(rig.audio.running)
+                    self.assertFalse(rig.machine.bluetooth.power_ups)
+                self.assertFalse(rig.machine.faults)
+                self.assertFalse(rig.machine.panics)
 
 
 def parse_args(argv):

@@ -1,4 +1,11 @@
 set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist)
+if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
+    list(APPEND ECHO_SCREEN_MODULES bluetooth)
+    set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
+        platform/device/board/bluetooth.c
+        platform/device/logic/bt_module.c
+    )
+endif()
 set(ECHO_SCREEN_MODULE_M4A_SOURCES
     platform/device/logic/audio_interpolate.c
     platform/device/logic/audio_dsp_entry.c

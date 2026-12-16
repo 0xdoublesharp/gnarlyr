@@ -25,7 +25,7 @@ MODULE_REGION = "MODULE_RAM"
 MODULE_WINDOWS = {"dsp": "DSP_RAM", "ogg": "DSP_RAM", "process": "PROCESS_RAM",
                   "extension": "EXTENSION_RAM", "source": "DSP_RAM", "effects": "EFFECTS_RAM",
                   "dsd": "DSP_RAM", "ape_wma": "DSP_RAM", "reserve": "DSP_RAM",
-                  "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM"}
+                  "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM", "bluetooth": "BLUETOOTH_RAM"}
 USB_IMAGE_REGION = "USB_IMAGE"
 LANGUAGE_REGION = "LANGUAGE_RAM"
 STATE_SECTIONS = (".data", ".bss", ".noinit")
@@ -431,7 +431,10 @@ def core1_wma_rows(text, sections, preset):
 
 def check_budget_inputs(directory, device, modules):
     present = {path.name for path in directory.glob("*.map")}
-    if {name for name, _ in modules} != BUDGET_MODULES or not BUDGET_MAPS <= present:
+    required = BUDGET_MODULES.copy()
+    if memory_regions(device).get("BLUETOOTH_RAM", (0, 0))[1]:
+        required.add("bluetooth")
+    if {name for name, _ in modules} != required or not BUDGET_MAPS <= present:
         raise ValueError(f"Incomplete size inputs in {directory}; rebuild both presets")
     if any(split_state(device, text) for _, text in modules):
         raise ValueError("Split module state")

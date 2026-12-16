@@ -2,6 +2,8 @@
 #include "board.h"
 
 #if BOARD_HAS_BLUETOOTH
+#include "bluetooth_module.h"
+#include "bluetooth_pins.h"
 #include "core/deadline.h"
 #include "core/seam.h"
 #include "cru.h"
@@ -55,10 +57,10 @@ enum {
     ROUTE_SETTLE_MS = 500
 };
 
-static const GpioPin MODULE_POWER = {2, 7};
-static const GpioPin UART_PIN_A = {2, 16};
-static const GpioPin UART_PIN_B = {2, 17};
+#ifndef BOARD_BLUETOOTH_ROUTE_PIN
 static const GpioPin WIRED_OUTPUT = {2, 14};
+static bool matched_stock;
+#endif
 
 static BtModule module;
 static volatile bool powered;
@@ -67,7 +69,6 @@ static volatile uint8_t rx_head;
 static volatile uint8_t rx_tail;
 static bool routed;
 static uint32_t rerouted_ms;
-static bool matched_stock;
 
 static void uart_write(uint32_t offset, uint32_t value)
 {
@@ -79,17 +80,15 @@ static uint32_t uart_read(uint32_t offset)
     return register_read(UART1_BASE + offset);
 }
 
-CORE_COLD static void pins_off(void)
-{
-    gpio_configure(MODULE_POWER, 0);
-    gpio_configure(UART_PIN_B, 0);
-    gpio_configure(UART_PIN_A, 0);
-}
-
+#ifndef ECHO_DEVICE_MODULE
 CORE_COLD void board_bluetooth_off(void)
 {
     pins_off();
+#ifdef BOARD_BLUETOOTH_ROUTE_PIN
+    gpio_configure(BT_OUTPUT, 0);
+#endif
 }
+#endif
 
 CORE_COLD static void uart_clock_on(void)
 {
@@ -155,6 +154,20 @@ CORE_COLD static void power_on(void)
     powered = true;
 }
 
+#ifdef BOARD_BLUETOOTH_ROUTE_PIN
+static void select_output(bool to_module)
+{
+    gpio_output(BT_OUTPUT, to_module);
+}
+
+#ifndef ECHO_DEVICE_MODULE
+bool board_bluetooth_pin(bool mute_pin, bool level)
+{
+    (void)mute_pin;
+    return level;
+}
+#endif
+#else
 CORE_COLD static void match_stock_housekeeping(void)
 {
     static const struct {
@@ -171,11 +184,25 @@ CORE_COLD static void match_stock_housekeeping(void)
     matched_stock = true;
 }
 
-CORE_COLD static void route_to_module(bool to_module)
+static void select_output(bool to_module)
 {
     if (to_module && !matched_stock) {
         match_stock_housekeeping();
     }
+    PinRef mute_pin = board_dac_pin(DAC_PIN_MUTE);
+    bool mute_high = to_module || !dac_path_is_up() || dac_path_is_muted() || dac_path_is_guarded();
+    gpio_output((GpioPin){mute_pin.port, mute_pin.pin}, mute_high);
+    gpio_output(WIRED_OUTPUT, !to_module);
+}
+
+bool board_bluetooth_pin(bool mute_pin, bool level)
+{
+    return routed ? mute_pin : level;
+}
+#endif
+
+CORE_COLD static void route_to_module(bool to_module)
+{
     bool changed = routed != to_module;
     if (changed) {
         rerouted_ms = hal_clock_milliseconds();
@@ -184,19 +211,11 @@ CORE_COLD static void route_to_module(bool to_module)
     if (!to_module && changed) {
         dac_path_guard(true);
     }
-    PinRef mute_pin = board_dac_pin(DAC_PIN_MUTE);
-    bool mute_high = to_module || !dac_path_is_up() || dac_path_is_muted() || dac_path_is_guarded();
-    gpio_output((GpioPin){mute_pin.port, mute_pin.pin}, mute_high);
-    gpio_output(WIRED_OUTPUT, !to_module);
+    select_output(to_module);
     board_audio_output_changed();
     if (to_module) {
         dac_path_guard(false);
     }
-}
-
-bool board_bluetooth_pin(bool mute_pin, bool level)
-{
-    return routed ? mute_pin : level;
 }
 
 bool board_bluetooth_routed(void)
@@ -212,7 +231,11 @@ bool board_bluetooth_settling(void)
 
 CORE_COLD static void follow_stream(void)
 {
+#ifdef BOARD_BLUETOOTH_ROUTE_PIN
+    if (module.status.streaming != routed) {
+#else
     if (module.status.streaming || routed) {
+#endif
         route_to_module(module.status.streaming);
     }
 }
@@ -375,6 +398,25 @@ CORE_COLD void hal_bluetooth_set_stream(bool on)
         send(&frame);
     }
 }
+
+#ifdef ECHO_DEVICE_MODULE
+const BluetoothModuleEntry BLUETOOTH_MODULE_ENTRY = {
+    .magic = BLUETOOTH_MODULE_MAGIC,
+    .routed = board_bluetooth_routed,
+    .settling = board_bluetooth_settling,
+    .powered = board_bluetooth_powered,
+    .drain = board_bluetooth_drain,
+    .power = hal_bluetooth_set_power,
+    .scan = hal_bluetooth_scan,
+    .stop_scan = hal_bluetooth_stop_scan,
+    .connect = hal_bluetooth_connect,
+    .disconnect = hal_bluetooth_disconnect,
+    .service = hal_bluetooth_service,
+    .forget_found = hal_bluetooth_forget_found,
+    .stream = hal_bluetooth_set_stream,
+    .status = hal_bluetooth_status,
+};
+#endif
 #else
 void board_bluetooth_off(void)
 {

@@ -224,7 +224,7 @@ static void publishes_player_capabilities_with_display_and_feature_flags(void)
         (BOARD_AUDIO_HAS_BALANCED ? 1u << 2 : 0u) | (BOARD_AUDIO_HAS_HW_EQ ? 1u << 3 : 0u) |
         (BOARD_AUDIO_HAS_WIDEBAND_192K ? 1u << 4 : 0u) | (BOARD_AUDIO_HAS_DOP ? 1u << 5 : 0u) |
         (BOARD_POWER_HAS_USB_SUPPLY_CONTROL ? 1u << 6 : 0u) |
-        (BOARD_STORAGE_SD_NAND ? 1u << 7 : 0u);
+        (BOARD_STORAGE_SD_NAND ? 1u << 7 : 0u) | (BOARD_HAS_BLUETOOTH ? 1u << 8 : 0u);
     CHECK_EQUAL(expected_flags, bytes_le32(file.bytes + 28));
     CHECK_EQUAL(BOARD_DAC_FAMILY, file.bytes[32]);
     CHECK_EQUAL(BOARD_DAC_CHIPS, file.bytes[33]);

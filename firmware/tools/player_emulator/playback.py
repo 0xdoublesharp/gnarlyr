@@ -61,12 +61,10 @@ class Rig:
                 end = self.machine.rotate_wheel(1, delay_ms=20, step_ms=5)
             elif name == "previous":
                 end = self.machine.rotate_wheel(-1, delay_ms=20, step_ms=5)
-            elif name == "menu":
-                end = self.machine.press_neo_select(delay_ms=20, hold_ms=140)
-                self.machine.rotate_wheel(1, delay_ms=70, step_ms=5)
-            elif name == "back":
-                end = self.machine.press_neo_select(delay_ms=20, hold_ms=140)
-                self.machine.rotate_wheel(-1, delay_ms=70, step_ms=5)
+            elif name in ("menu", "back"):
+                self.machine.press_key(150, delay_ms=20, hold_ms=140)
+                self.machine.rotate_wheel(1 if name == "menu" else -1, delay_ms=70, step_ms=5)
+                end = start + 160
             elif name == "vol_up":
                 self.machine.press_key(25, delay_ms=20, hold_ms=hold)
                 end = start + 20 + hold

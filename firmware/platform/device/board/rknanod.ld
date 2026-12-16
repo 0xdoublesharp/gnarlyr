@@ -4,6 +4,8 @@ MEMORY
 {
     DATA_RAM (rw) : ORIGIN = 0x03004000, LENGTH = 0x48000
     DSP_RAM (rx) : ORIGIN = 0x03048000, LENGTH = 0x2000
+    BLUETOOTH_RAM (rx) : ORIGIN = ORIGIN(DSP_RAM) - (DEFINED(device_bluetooth_bytes) ? device_bluetooth_bytes : 0),
+                         LENGTH = DEFINED(device_bluetooth_bytes) ? device_bluetooth_bytes : 0
     EXTENSION_RAM (rx) : ORIGIN = 0x0304A000, LENGTH = 0x2000
     CODE_RAM (rx) : ORIGIN = 0x03050000, LENGTH = 0x2666C
     HIGH_RAM (rw) : ORIGIN = 0x0307A000, LENGTH = 0xA400
@@ -93,11 +95,12 @@ ASSERT(ORIGIN(MODULE_RAM) + LENGTH(MODULE_RAM) == ORIGIN(PROCESS_RAM), "the UI s
 ASSERT(ORIGIN(PROCESS_RAM) + LENGTH(PROCESS_RAM) == ORIGIN(EFFECTS_RAM), "the processing banks must be adjacent")
 ASSERT(ORIGIN(EFFECTS_RAM) + LENGTH(EFFECTS_RAM) == ORIGIN(GLYPH_RAM), "audio effects must end where the glyph cache starts")
 ASSERT(SIZEOF(.data) == 8, "only the entry vector may be in .data: make initialised globals const")
-device_data_limit = ORIGIN(DSP_RAM);
+device_data_limit = ORIGIN(BLUETOOTH_RAM);
+ASSERT(ORIGIN(BLUETOOTH_RAM) + LENGTH(BLUETOOTH_RAM) == ORIGIN(DSP_RAM), "the radio must stay below the audio module")
 ASSERT(ORIGIN(DSP_RAM) + LENGTH(DSP_RAM) <= 0x0304A240, "the audio module must stay below the boot ROM boundary")
 ASSERT(ORIGIN(EXTENSION_RAM) == ORIGIN(DSP_RAM) + LENGTH(DSP_RAM), "the extension module must follow the audio module")
 ASSERT(ORIGIN(EXTENSION_RAM) + LENGTH(EXTENSION_RAM) == 0x0304C000, "the extension module must end at the top of core 0 data RAM")
-ASSERT(device_noinit_end <= device_data_limit, ".data, .bss and .noinit must end before the independent audio module")
+ASSERT(device_noinit_end <= device_data_limit, ".data, .bss and .noinit must end before the reserved modules")
 
 ASSERT(ORIGIN(GLYPH_RAM) + LENGTH(GLYPH_RAM) == ORIGIN(LANGUAGE_RAM), "the language window must follow the glyph cache")
 ASSERT(ORIGIN(LANGUAGE_RAM) + LENGTH(LANGUAGE_RAM) == 0x0309F000, "the language window must end below the reserved top of high RAM")

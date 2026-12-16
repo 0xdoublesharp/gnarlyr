@@ -337,6 +337,25 @@ Linker script and memory map
         self.assertIn("the extension module must keep all state in the main program",
                       size_report.module_problems(device, [("extension", stateful)]))
 
+    def test_radio_module_requires_reserved_memory_and_counts_its_private_state(self):
+        device = FENCED_MAP.replace(SLOT_REGION, SLOT_REGION +
+                                    "BLUETOOTH_RAM    0x03046800         0x00001800         rx\n")
+        radio = """Memory Configuration
+
+Name             Origin             Length             Attributes
+MODULE_RAM       0x03046800         0x00001800         xrw
+
+Linker script and memory map
+
+.overlay        0x03046800     0x1400
+.bss            0x03047c00      0x400
+"""
+        self.assertEqual([], size_report.module_problems(device, [("bluetooth", radio)]))
+        self.assertTrue(size_report.module_problems(FENCED_MAP, [("bluetooth", radio)]))
+        over = radio.replace("0x400", "0x404")
+        self.assertIn("module bluetooth is 4 bytes too large for the module slot",
+                      size_report.module_problems(device, [("bluetooth", over)]))
+
     def test_a_module_larger_than_the_slot_is_a_problem(self):
         grown = MODULE_MAP.replace(".bss            0x03086400      0x200",
                                    ".bss            0x03086400     0xbd00")

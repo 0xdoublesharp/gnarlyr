@@ -1,7 +1,8 @@
 MEMORY
 {
-    MODULE_RAM (rx) : ORIGIN = 0x03084400, LENGTH = 0xAC00
-    MODULE_ZEROED (rw) : ORIGIN = 0x03084400, LENGTH = 0xAC00
+    MODULE_RAM (rx) : ORIGIN = DEFINED(radio_bytes) ? 0x03048000 - radio_bytes : 0x03084400,
+                      LENGTH = DEFINED(radio_bytes) ? radio_bytes : 0xAC00
+    MODULE_ZEROED (rw) : ORIGIN = ORIGIN(MODULE_RAM), LENGTH = LENGTH(MODULE_RAM)
 }
 
 SECTIONS
@@ -35,8 +36,8 @@ SECTIONS
     }
 }
 
-ASSERT(ADDR(.overlay) == 0x03084400, "a module must start at 0x03084400")
-ASSERT(module_entry == 0x03084410, "the entry table must follow the 16-byte header")
+ASSERT(ADDR(.overlay) == ORIGIN(MODULE_RAM), "a module must start at its slot")
+ASSERT(module_entry == ORIGIN(MODULE_RAM) + 16, "the entry table must follow the 16-byte header")
 ASSERT(module_entry_end - module_entry >= 8, "a module needs one entry table named <NAME>_MODULE_ENTRY")
 ASSERT(SIZEOF(.data) == 0, "a module may not hold initialised data: make it const")
 ASSERT(ADDR(.bss) >= ADDR(.overlay) + SIZEOF(.overlay), "a module's .bss must follow its code")

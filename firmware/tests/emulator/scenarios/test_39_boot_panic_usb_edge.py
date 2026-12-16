@@ -12,6 +12,7 @@ from player_image_harness import (
     main,
     pin_high_index,
 )
+from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
 from player_emulator.bluetooth import Headphones
 from player_emulator.emmc import SdCard, SparseDisk
 from player_emulator.fat_volume import Fat32Volume
@@ -21,11 +22,6 @@ from player_emulator.usb_storage_host import ScsiHost, StorageHost, command_bloc
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_R0
 from usb_audio_host import UsbAudioHost
 
-BUDS_ADDRESS = bytes([0x5C, 0x17, 0xCF, 1, 2, 3])
-BUDS = "Buds"
-DEVICE_BYTES = 6 + 32
-DEVICE_COUNT = 6
-STORE_BYTES = 4096
 USB_ANSWER_DAC = 3
 CARD_LUN = 1
 SECTOR = 512
@@ -37,13 +33,6 @@ SD_BASE = 0x60020000
 EMMC_BASE = 0x60030000
 FSINFO_FREE_OFFSET = 488
 FSINFO_DROP_CLUSTERS = 256
-
-
-def bluetooth_store(on_bluetooth):
-    device = BUDS_ADDRESS + BUDS.encode("ascii").ljust(32, b"\0")
-    record = b"BT\x01\x01\x01" + device + bytes(DEVICE_BYTES * (DEVICE_COUNT - 1))
-    record += b"\x01" if on_bluetooth else b"\x00"
-    return record.ljust(STORE_BYTES, b"\0")
 
 
 class PlayerImageTest(PlayerImageHarness):

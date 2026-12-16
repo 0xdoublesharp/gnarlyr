@@ -25,13 +25,17 @@ SINK_PAUSE_MS = 200
 
 
 class Headphones:
-    def __init__(self, address, name):
+    def __init__(self, address, name, *, discoverable=False):
         self.address = bytes(address)
         self.name = name.encode("utf-8")
+        self.discoverable = discoverable
+
+    def report(self, prefix):
+        payload = self.address + self.name
+        return prefix + b"%02d" % len(payload) + payload
 
     def status(self):
-        payload = self.address + self.name
-        return b"CQO%02d" % len(payload) + payload
+        return self.report(b"CQO")
 
 
 class BluetoothModule(RegisterFile):
@@ -138,6 +142,8 @@ class BluetoothModule(RegisterFile):
             self.streaming = False
             self.rx.extend(b"CTOK")
         elif letter == ord("S"):
+            if self.headphones and self.headphones.discoverable and self.in_range:
+                self.later(150, self.headphones.report(b"CS"))
             self.later(REFUSE_MS, b"CSEN")
         elif letter == ord("Y"):
             self.follow_stream(command[3] == STREAM_ON)

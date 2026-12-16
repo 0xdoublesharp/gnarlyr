@@ -11,6 +11,12 @@
 #include "screens/bluetooth_screen.h"
 #include "ui/label.h"
 
+#if BOARD_INPUT_HAS_WHEEL
+#define ACTION_KEY "Center"
+#else
+#define ACTION_KEY "Play"
+#endif
+
 enum {
     START_MS = 1000
 };
@@ -149,7 +155,7 @@ static void off_shows_only_the_switch(void)
     screen->update(screen->context, START_MS + 100);
     CHECK_EQUAL(1, bluetooth_screen_row_count(&bluetooth));
     CHECK(row_is(0, "Bluetooth", "Off"));
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play turns Bluetooth on"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY " turns Bluetooth on"));
     CHECK(!fake_hal_bluetooth_powered());
 }
 
@@ -219,7 +225,7 @@ static void moving_through_the_list_skips_the_section_titles(void)
     CHECK_EQUAL(3, bluetooth.list.selected);
     tap(screen, KEY_VOLUME_UP, START_MS + 400);
     CHECK_EQUAL(5, bluetooth.list.selected);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play pairs with this device"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY " pairs with this device"));
     press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 500);
     CHECK_EQUAL(1, link.saved.count);
     tap(screen, KEY_VOLUME_DOWN, START_MS + 600);
@@ -287,7 +293,7 @@ static void play_on_a_found_device_pairs_with_it(void)
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
     tap(screen, KEY_VOLUME_UP, START_MS + 300);
     tap(screen, KEY_VOLUME_UP, START_MS + 400);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play pairs with this device"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY " pairs with this device"));
     tap(screen, KEY_PLAY, START_MS + 500);
     CHECK(row_is(4, "Kitchen", "Connecting…"));
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
@@ -312,7 +318,7 @@ static void the_connected_device_shows_its_state(void)
     CHECK(row_is(2, "OnePlus Buds 3", "Connected"));
     CHECK(row_is(3, "Pair new device", ""));
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play disconnects · hold Play forgets"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY ": disconnect · hold to forget"));
     tap(screen, KEY_PLAY, START_MS + 300);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
 }
@@ -326,7 +332,7 @@ static void pair_new_device_disconnects_and_searches(void)
     screen->update(screen->context, START_MS + 100);
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
     tap(screen, KEY_VOLUME_UP, START_MS + 300);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play searches for headphones"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY " searches for headphones"));
     tap(screen, KEY_PLAY, START_MS + 400);
     CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
@@ -508,7 +514,7 @@ static void play_on_a_disconnected_saved_device_reconnects(void)
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
     screen->update(screen->context, START_MS + 100);
     tap(screen, KEY_VOLUME_UP, START_MS + 200);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play connects · hold Play forgets"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY ": connect · hold to forget"));
     tap(screen, KEY_PLAY, START_MS + 300);
     CHECK(row_is(2, "OnePlus Buds 3", "Connecting…"));
     step_link(START_MS + 400);
@@ -648,12 +654,12 @@ static void bluetooth_switched_off_to_save_battery_says_so_until_play(void)
     Screen *screen = open_dozing_screen(now_ms);
     CHECK(!fake_hal_bluetooth_powered());
     CHECK(row_is(0, "Bluetooth", "On"));
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Off to save battery · Play: reconnect"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Power save · " ACTION_KEY ": reconnect"));
     tap(screen, KEY_VOLUME_UP, now_ms + 50);
     CHECK_EQUAL(2, bluetooth.list.selected);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play connects · hold Play forgets"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY ": connect · hold to forget"));
     tap(screen, KEY_VOLUME_UP, now_ms + 55);
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Off to save battery · Play: reconnect"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Power save · " ACTION_KEY ": reconnect"));
     tap(screen, KEY_VOLUME_DOWN, now_ms + 57);
     tap(screen, KEY_VOLUME_DOWN, now_ms + 60);
     CHECK_EQUAL(0, bluetooth.list.selected);
@@ -662,7 +668,7 @@ static void bluetooth_switched_off_to_save_battery_says_so_until_play(void)
     CHECK(fake_hal_bluetooth_powered());
     CHECK(link.saved.enabled);
     CHECK(row_is(0, "Bluetooth", "On"));
-    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Play turns Bluetooth off"));
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ACTION_KEY " turns Bluetooth off"));
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
     step_link(now_ms + 200);
     CHECK_EQUAL(tries + 1, fake_hal_bluetooth_connect_count());

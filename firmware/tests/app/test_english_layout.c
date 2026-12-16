@@ -5,6 +5,7 @@
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "gfx/text.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/toast.h"
@@ -176,7 +177,8 @@ static const Pattern TOAST_PATTERNS[] = {
     {STR_RATE_UNSUPPORTED, {"352.8 kHz"}},
     {STR_VOLUME_LOWERED, {"60"}},
     {STR_BT_RECONNECTING, {"A device name of 31 characters!"}},
-    {STR_BT_NOT_BACK, {"A device name of 31 characters!"}},
+    {STR_BT_NOT_BACK,
+     {"A device name of 31 characters!", BOARD_INPUT_HAS_WHEEL ? "Center" : "Play"}},
     {STR_BT_FORGOT, {"A device name of 31 characters!"}},
     {STR_PLUG_ALWAYS, {"Connect to computer"}},
 };
@@ -426,7 +428,11 @@ static void every_bluetooth_hint_fits_three_lines_in_portrait_and_one_in_landsca
         int room = theme.metrics.screen_width - 2 * theme.metrics.padding;
         for (size_t index = 0; index < sizeof BLUETOOTH_HINTS / sizeof BLUETOOTH_HINTS[0];
              index++) {
-            const char *text = i18n_text(BLUETOOTH_HINTS[index]);
+            char text[TEXT_CAPACITY];
+            StringBuilder builder = string_builder_make(text, sizeof text);
+            i18n_format_text(&builder, BLUETOOTH_HINTS[index],
+                             footer_hints_key_name(FOOTER_KEY_PLAY));
+            CHECK(!builder.overflowed);
             CHECK(wraps_whole(theme.fonts.small, text, room, orientation == 0 ? 1 : HINT_LINES));
         }
     }

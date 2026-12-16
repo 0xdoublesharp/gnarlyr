@@ -4,6 +4,7 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/list_navigation.h"
@@ -229,9 +230,17 @@ static StringId hint_id(const BluetoothScreen *bluetooth)
     }
 }
 
+static const char *hint_text(StringId id)
+{
+    static char text[2 * BLUETOOTH_SCREEN_LINE_CAPACITY];
+    StringBuilder builder = string_builder_make(text, sizeof text);
+    i18n_format_text(&builder, id, footer_hints_key_name(FOOTER_KEY_PLAY));
+    return text;
+}
+
 static const char *hint(const BluetoothScreen *bluetooth)
 {
-    return i18n_text(hint_id(bluetooth));
+    return hint_text(hint_id(bluetooth));
 }
 
 static int hint_width(const BluetoothScreen *bluetooth)
@@ -247,7 +256,7 @@ static uint8_t widest_hint_lines(const BluetoothScreen *bluetooth)
         STR_BT_HINT_SEARCH,     STR_BT_HINT_PAIR,       STR_BT_HINT_DOZING};
     int lines = 1;
     for (size_t index = 0; index < sizeof HINTS / sizeof HINTS[0]; index++) {
-        int needed = label_wrap_count(bluetooth->theme->fonts.small, i18n_text(HINTS[index]),
+        int needed = label_wrap_count(bluetooth->theme->fonts.small, hint_text(HINTS[index]),
                                       hint_width(bluetooth));
         lines = needed > lines ? needed : lines;
     }
@@ -458,11 +467,12 @@ static Rect draw_hint(const BluetoothScreen *bluetooth, Canvas *canvas, Rect foo
     const Theme *theme = bluetooth->theme;
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     int line_height = font_line_height(style.font);
-    int needed = label_wrap_count(style.font, hint(bluetooth), hint_width(bluetooth));
+    const char *text = hint(bluetooth);
+    int needed = label_wrap_count(style.font, text, hint_width(bluetooth));
     int spare = needed < bluetooth->hint_lines ? bluetooth->hint_lines - needed : 0;
     Rect area = {footer.x + theme->metrics.padding, footer.y + FOOTER_GAP + spare * line_height,
                  hint_width(bluetooth), (bluetooth->hint_lines - spare) * line_height};
-    label_draw_paragraph(canvas, style, (Label){.area = area, .text = hint(bluetooth)});
+    label_draw_paragraph(canvas, style, (Label){.area = area, .text = text});
     return (Rect){area.x, area.y + area.height, area.width, line_height};
 }
 
