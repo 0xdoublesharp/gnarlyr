@@ -203,8 +203,8 @@ static bool draw_power_frame(Canvas *canvas, const Theme *theme, Rect area, Wire
     int index = frame.progress * THEME_POWER_FRAMES / WIRE_BOOT_ONE;
     int first = THEME_ART_POWER_FIRST + (frame.closing ? THEME_POWER_FRAMES : 0);
     Rect box = {area.x + (area.width - THEME_POWER_WIDTH) / 2,
-                area.y + (area.height - THEME_POWER_HEIGHT) / 2,
-                THEME_POWER_WIDTH, THEME_POWER_HEIGHT};
+                area.y + (area.height - THEME_POWER_HEIGHT) / 2, THEME_POWER_WIDTH,
+                THEME_POWER_HEIGHT};
     canvas_fill_rect(canvas, area, theme->colors.background);
     int slot = first + (index < THEME_POWER_FRAMES ? index : THEME_POWER_FRAMES - 1);
     return theme_art_draw(theme, canvas, slot, box);

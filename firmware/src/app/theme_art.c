@@ -271,8 +271,8 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request)
     if (!describe(runtime, index, asset)) {
         return fail_art(runtime);
     }
-    bool placed = request.slot >= THEME_ART_CASSETTE_LABEL &&
-                  request.slot != THEME_ART_CASSETTE_SHELL;
+    bool placed =
+        request.slot >= THEME_ART_CASSETTE_LABEL && request.slot != THEME_ART_CASSETTE_SHELL;
     if (placed) {
         if (request.area.width < asset->width || request.area.height < asset->height) {
             return false;
