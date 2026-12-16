@@ -17,6 +17,7 @@
 #include "device/slot_copy.h"
 #include "device/update_trial.h"
 #include "emmc.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -204,6 +205,13 @@ CORE_SEAM StoreLoad favorites_store_read(Favorites *favorites)
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL ? entry->favorites_read(favorites) : STORE_UNSUPPORTED;
+}
+
+CORE_SEAM bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra,
+                                      uint16_t *indexed)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL && entry->favorite_playlist_read(library, extra, indexed);
 }
 
 CORE_SEAM StoreLoad spoken_store_read(Bookmarks *bookmarks)

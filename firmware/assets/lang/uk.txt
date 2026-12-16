@@ -1051,3 +1051,4 @@ STR_PLUG_CARE_80_LINE = Зупиняє заряд на 80%.
 STR_BUTTON_HEADSET_VOL_HOLD = Утрим. Гучн. (гарн.)
 STR_BUTTON_SKIP_TRACKS = Перемикати треки
 STR_BUTTON_REPEAT_VOLUME = Повтор гучності
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Вилучити з обраного

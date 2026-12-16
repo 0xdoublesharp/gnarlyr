@@ -11,6 +11,7 @@
 #include "debug_probe.h"
 #include "device/battery_gauge.h"
 #include "device/slot_copy.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/system.h"
 #include "headphone_store.h"
@@ -320,6 +321,7 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       settings_store_read,
                                                       player_restore,
                                                       favorites_store_read,
+                                                      favorite_playlist_read,
                                                       spoken_store_read,
                                                       library_store_open,
                                                       bluetooth_store_load,

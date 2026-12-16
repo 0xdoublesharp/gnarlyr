@@ -7323,6 +7323,17 @@ static void now_playing_hold_play_adds_the_current_track_to_favorites(void)
     static const char expected[] = "#EXTM3U\nAC DC/Back In Black/1-01 - Hells Bells.flac\n";
     CHECK(text != NULL && size >= sizeof expected - 1);
     CHECK(strncmp(text, expected, sizeof expected - 1) == 0);
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(depth, app_screen_depth());
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Added to favorites"));
 }
 
 static void open_favorite_tracks(void)
@@ -7363,6 +7374,51 @@ static void a_favorite_shows_in_playlists_without_a_rescan(void)
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Favorite Tracks"));
+}
+
+static void removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing(void)
+{
+    start_app_with_library();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    play_first_album_track();
+    tap(KEY_BACK);
+    move_down(1);
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    open_favorite_tracks();
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    int plays = fake_hal_audio_play_count();
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+}
+
+static void now_playing_does_not_offer_to_remove_imported_favorites(void)
+{
+    start_app_with_cue_library();
+    static const char imported[] =
+        "#EXTM3U\n" PLAYLIST_START_DIRECTIVE "1000\nCue Artist/Cue Album/Cue Album.flac\n";
+    fake_hal_add_file("/Favorite Tracks.m3u", (const uint8_t *)imported, sizeof imported - 1);
+    open_music_entry(MUSIC_ALBUMS_INDEX);
+    move_down(1);
+    tap(KEY_PLAY);
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    hold(KEY_PLAY);
+    move_down(2);
+    int depth = app_screen_depth();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(depth, app_screen_depth());
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes("/Favorite Tracks.m3u", &size);
+    CHECK_EQUAL(sizeof imported - 1, size);
+    CHECK(bytes != NULL && memcmp(bytes, imported, size) == 0);
 }
 
 static void add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load(void)
@@ -10931,6 +10987,8 @@ int main(void)
         TEST_CASE(add_to_favorite_playlist_writes_a_playlist_file),
         TEST_CASE(now_playing_hold_play_adds_the_current_track_to_favorites),
         TEST_CASE(add_to_favorite_playlist_keeps_the_cue_part_apart),
+        TEST_CASE(removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing),
+        TEST_CASE(now_playing_does_not_offer_to_remove_imported_favorites),
         TEST_CASE(add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load),
         TEST_CASE(a_favorite_shows_in_playlists_without_a_rescan),
         TEST_CASE(play_next_from_a_list_queues_the_song),

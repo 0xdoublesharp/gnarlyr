@@ -21,6 +21,7 @@ enum {
     BROWSE_LABEL_CAPACITY = 128,
     BROWSE_DETAIL_CAPACITY = 32,
     BROWSE_TITLE_CAPACITY = 96,
+    SONG_ACTION_FAVORITE = 2,
     SONG_ACTION_COUNT = 8
 };
 
@@ -83,6 +84,7 @@ typedef struct SongActions {
     MenuScreen menu;
     MenuItem items[SONG_ACTION_COUNT];
     uint16_t track;
+    bool remove_favorite;
     uint32_t now_ms;
     char title[BROWSE_LABEL_CAPACITY];
 } SongActions;

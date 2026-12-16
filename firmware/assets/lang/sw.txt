@@ -1049,3 +1049,4 @@ STR_PLUG_CARE_80_LINE = Huacha kuchaji karibu 80% unaposikiliza.
 STR_BUTTON_HEADSET_VOL_HOLD = Shikilia Vol ya vipokea sauti
 STR_BUTTON_SKIP_TRACKS = Ruka nyimbo
 STR_BUTTON_REPEAT_VOLUME = Rudia sauti
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Ondoa kwenye vipendwa

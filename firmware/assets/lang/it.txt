@@ -1050,3 +1050,4 @@ STR_PLUG_CARE_80_LINE = Ferma la ricarica intorno all'80% mentre ascolti.
 STR_BUTTON_HEADSET_VOL_HOLD = Tieni Vol cuffie
 STR_BUTTON_SKIP_TRACKS = Cambia brani
 STR_BUTTON_REPEAT_VOLUME = Ripeti volume
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Rimuovi dai preferiti

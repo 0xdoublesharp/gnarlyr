@@ -1049,3 +1049,4 @@ STR_PLUG_CARE_80_LINE = Dừng sạc quanh mức 80% khi bạn nghe nhạc.
 STR_BUTTON_HEADSET_VOL_HOLD = Giữ Vol tai nghe
 STR_BUTTON_SKIP_TRACKS = Chuyển bài
 STR_BUTTON_REPEAT_VOLUME = Lặp chỉnh âm lượng
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Bỏ khỏi Yêu thích

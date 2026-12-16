@@ -1001,4 +1001,5 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_BUTTON_HEADSET_VOL_HOLD] = "Headset Vol hold",
     [STR_BUTTON_SKIP_TRACKS] = "Skip tracks",
     [STR_BUTTON_REPEAT_VOLUME] = "Repeat volume",
+    [STR_REMOVE_FROM_FAVORITE_PLAYLIST] = "Remove from favorites",
 };

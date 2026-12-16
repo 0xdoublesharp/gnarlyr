@@ -9,6 +9,7 @@
 #include "debug_probe.h"
 #include "debug_runner_state.h"
 #include "device/slot_copy.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/storage.h"
 #include "headphone_store.h"
@@ -347,6 +348,14 @@ StoreLoad favorites_store_read(Favorites *favorites)
 {
     (void)favorites;
     return STORE_UNSUPPORTED;
+}
+
+bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra, uint16_t *indexed)
+{
+    (void)library;
+    (void)extra;
+    (void)indexed;
+    return false;
 }
 
 StoreLoad spoken_store_read(Bookmarks *bookmarks)

@@ -795,6 +795,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             settings_store_read=trial_settings_store_read
             player_restore=trial_player_restore
             favorites_store_read=trial_favorites_store_read
+            favorite_playlist_read=trial_favorite_playlist_read
             spoken_store_read=trial_spoken_store_read
             library_store_open=trial_library_store_open
             bluetooth_store_load=trial_bluetooth_store_load

@@ -1060,3 +1060,4 @@ STR_PLUG_CARE_80_LINE = Stoppt das Laden beim Hören bei etwa 80%.
 STR_BUTTON_HEADSET_VOL_HOLD = Headset-Vol. halten
 STR_BUTTON_SKIP_TRACKS = Titel wechseln
 STR_BUTTON_REPEAT_VOLUME = Vol. weiterregeln
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Aus Favoriten entfernen

@@ -1049,3 +1049,4 @@ STR_PLUG_CARE_80_LINE = Kończy ładowanie przy ok. 80% podczas słuchania.
 STR_BUTTON_HEADSET_VOL_HOLD = Przytrzymaj Vol na słuchawkach
 STR_BUTTON_SKIP_TRACKS = Przeskakuj utwory
 STR_BUTTON_REPEAT_VOLUME = Zmieniaj głośność
+STR_REMOVE_FROM_FAVORITE_PLAYLIST = Usuń z ulubionych
