@@ -325,13 +325,12 @@ class ArtStampTest(unittest.TestCase):
     def expected(self, path, numbers):
         return cover_export.fnv1a(struct.pack("<III", *numbers), cover_export.fnv1a(path))
 
-    def test_embedded_art_hashes_the_track_path_size_and_picture_length(self):
+    def test_embedded_art_is_identified_by_the_picture_bytes(self):
+        import zlib
         picture = image_bytes((255, 0, 0))
         add_picture(self.track, picture, 3)
         art = cover_export.locate_art(self.root, ["Artist/Album/01 - Song.flac"])
-        numbers = (self.track.stat().st_size, len(picture), cover_export.EMBEDDED_ART)
-        self.assertEqual(self.expected(b"/Artist/Album/01 - Song.flac", numbers),
-                         cover_export.stamp_for(art))
+        self.assertEqual(zlib.crc32(picture), cover_export.stamp_for(art))
 
     def test_a_cover_file_hashes_its_card_path_size_and_time(self):
         image = self.album / "cover.png"
@@ -386,6 +385,54 @@ class EncodeStampedTest(unittest.TestCase):
 
 
 class AlbumCoversTest(unittest.TestCase):
+    def test_track_and_disc_pictures_do_not_split_an_album_or_repeat_its_pixels(self):
+        red, blue, green = (image_bytes(color) for color in ((255, 0, 0), (0, 0, 255), (0, 255, 0)))
+        album = cover_export.album_key("Artist", "Live")
+        files = [f"{i}.flac" for i in range(8)]
+        source = cover_export.AlbumSource(album, "Live", "Artist", [files[0], *files],
+                                          discs=[1, 1, 1, 1, 2, 2, 2, 3, 3])
+        converted = []
+
+        def convert(image):
+            converted.append(image.getpixel((0, 0)))
+            return cover_export.cover_record(image)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, picture in zip(files, (red, blue, red, None, green, red, red, green)):
+                write_silent_flac(root / path, 1)
+                if picture:
+                    add_picture(root / path, picture, 3)
+            covers = cover_export.collect_covers(root, [source, source], convert)
+        self.assertEqual([(255, 0, 0), (0, 0, 255), (0, 255, 0)], converted)
+        back_to_red = cover_export.track_key(files[5])
+        second_disc = cover_export.disc_key(album, 2)
+        last = cover_export.track_key(files[7])
+        self.assertEqual({album, cover_export.track_key(files[1]), second_disc, back_to_red, last},
+                         set(covers.records))
+        self.assertEqual([], covers.missing)
+        capacity = cover_export.stamped_size(len(covers.records))
+        data = cover_export.encode_stamped(covers.records, covers.stamps, capacity)
+        offsets = dict(ENTRY.unpack_from(data, HEADER.size + i * ENTRY.size) for i in range(5))
+        self.assertEqual(offsets[album], offsets[back_to_red])
+        self.assertEqual(offsets[second_disc], offsets[last])
+        self.assertEqual(3, len(set(offsets.values())))
+
+    def test_a_damaged_picture_does_not_hide_later_tracks_or_replace_the_album(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = ["1.flac", "2.flac", "3.flac"]
+            for path in paths:
+                write_silent_flac(root / path, 1)
+            add_picture(root / paths[0], b"broken", 3)
+            add_picture(root / paths[1], image_bytes((255, 0, 0)), 3)
+            add_picture(root / paths[2], image_bytes((0, 0, 255)), 3)
+            source = cover_export.AlbumSource(123, "Singles", "Artist", paths)
+            covers = cover_export.collect_covers(root, [source])
+        self.assertEqual((255, 0, 0), covers.records[123].getpixel((0, 0)))
+        self.assertEqual((0, 0, 255), covers.records[cover_export.track_key(paths[2])].getpixel((0, 0)))
+        self.assertNotIn(cover_export.track_key(paths[0]), covers.records)
+
     def test_untagged_files_keep_only_their_own_embedded_pictures(self):
         pictured, bare = "A.flac", "B.flac"
         red = image_bytes((255, 0, 0))

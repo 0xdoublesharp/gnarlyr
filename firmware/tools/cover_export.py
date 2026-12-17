@@ -4,11 +4,12 @@ import io
 import posixpath
 import struct
 import sys
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import library_index
-from fnv import fnv1a
+from fnv import FNV_PRIME, fnv1a
 
 MAGIC = b"DSCV"
 VERSION = 1
@@ -30,7 +31,6 @@ STAMP = struct.Struct("<I")
 STAMP_NUMBERS = struct.Struct("<III")
 RECORD_BYTES = (FULL_SIZE * FULL_SIZE + HALF_SIZE * HALF_SIZE) * 2
 SLOT_BYTES = ENTRY.size + STAMP.size + RECORD_BYTES
-EMBEDDED_ART = 3
 FILE_ART = 4
 WORD_MASK = 0xFFFFFFFF
 UNKNOWN_STAMP = 0
@@ -49,6 +49,7 @@ class AlbumSource:
     artist: str
     paths: list = field(default_factory=list)
     embedded_only: bool = False
+    discs: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,10 @@ def album_key(album_artist, title):
 
 def track_key(path):
     return fnv1a(b"\0" + path.encode("utf-8"))
+
+
+def disc_key(album, disc):
+    return ((album * FNV_PRIME ^ disc) * FNV_PRIME) & WORD_MASK
 
 
 def artwork_sources(sources):
@@ -307,13 +312,12 @@ def file_card_path(art, name):
 
 
 def stamp_for(art, describe=None):
+    if art.picture_length is not None:
+        return zlib.crc32(art.data) or 1
     try:
         size = art.file.stat().st_size
     except OSError:
         return UNKNOWN_STAMP
-    if art.picture_length is not None:
-        card_path = b"/" + art.relative.encode("utf-8")
-        return art_stamp(card_path, size, art.picture_length, EMBEDDED_ART)
     try:
         described = None if describe is None else describe(art.file)
     except OSError:
@@ -331,6 +335,7 @@ def album_sources(model):
         sources.append(AlbumSource(album_key(artist, album.title), album.title, artist))
     for track, album_index in zip(model.tracks, model.track_albums):
         sources[album_index].paths.append(track.path)
+        sources[album_index].discs.append(track.disc)
     return sources
 
 
@@ -351,10 +356,12 @@ def album_sources_from_library(data):
     albums_offset, album_count = section(data, 1)
     album_artists_offset, _ = section(data, 3)
     strings_offset, _ = section(data, 9)
-    paths = [string_at(data, strings_offset,
-                       library_index.TRACK_RECORD.unpack_from(
-                           data, tracks_offset + index * library_index.TRACK_RECORD.size)[1])
-             for index in range(track_count)]
+    paths, discs = [], []
+    for index in range(track_count):
+        track = library_index.TRACK_RECORD
+        row = track.unpack_from(data, tracks_offset + index * track.size)
+        paths.append(string_at(data, strings_offset, row[1]))
+        discs.append(row[7])
     sources = []
     for index in range(album_count):
         title, album_artist, _, _, first, count, _ = library_index.ALBUM_RECORD.unpack_from(
@@ -363,7 +370,8 @@ def album_sources_from_library(data):
             data, album_artists_offset + album_artist * library_index.GROUP_RECORD.size)[0]
         artist = string_at(data, strings_offset, name)
         album = string_at(data, strings_offset, title)
-        sources.append(AlbumSource(album_key(artist, album), album, artist, paths[first:first + count]))
+        sources.append(AlbumSource(album_key(artist, album), album, artist, paths[first:first + count],
+                                   discs=discs[first:first + count]))
     return sources
 
 
@@ -405,13 +413,21 @@ def encode_stamped(records, stamps, capacity):
     keys = sorted(records)[:slots]
     data = bytearray(records_start + len(keys) * RECORD_BYTES)
     HEADER.pack_into(data, 0, MAGIC, VERSION, len(keys), FULL_SIZE, HALF_SIZE, stamps_start)
+    offsets = {}
+    next_offset = records_start
     for index, key in enumerate(keys):
         if len(records[key]) != RECORD_BYTES:
             raise ValueError(f"cover record for {key:08x} is {len(records[key])} bytes")
-        offset = records_start + index * RECORD_BYTES
+        stamp = stamps.get(key, UNKNOWN_STAMP)
+        offset = offsets.get(stamp)
+        if offset is None:
+            offset = next_offset
+            if stamp:
+                offsets[stamp] = offset
+            data[offset:offset + RECORD_BYTES] = records[key]
+            next_offset += RECORD_BYTES
         ENTRY.pack_into(data, HEADER.size + index * ENTRY.size, key, offset)
-        STAMP.pack_into(data, stamps_start + index * STAMP.size, stamps.get(key, UNKNOWN_STAMP))
-        data[offset:offset + RECORD_BYTES] = records[key]
+        STAMP.pack_into(data, stamps_start + index * STAMP.size, stamp)
     return bytes(data)
 
 
@@ -433,12 +449,47 @@ def converted(art, convert):
         return None
 
 
+def embedded_records(root, source, convert, decoded, internal):
+    seen = set()
+    for index, path in enumerate(source.paths):
+        if path in seen:
+            continue
+        seen.add(path)
+        art = embedded_art(root, path, internal)
+        if art is None:
+            continue
+        stamp = stamp_for(art)
+        if stamp not in decoded:
+            decoded[stamp] = converted(usable(art), convert)
+        if decoded[stamp] is not None:
+            disc = source.discs[index] if source.discs else 1
+            yield path, disc, stamp, decoded[stamp]
+
+
 def collect_covers(root, sources, convert=unchanged, describe=None, *, internal=None):
-    covers = CoverSet()
+    covers, decoded = CoverSet(), {}
     for source in artwork_sources(sources):
         if source.key in covers.records:
             continue
-        art = locate_art(root, source.paths, source.embedded_only, internal)
+        defaults = {}
+        for path, disc, stamp, image in embedded_records(root, source, convert, decoded, internal):
+            if source.key not in covers.records:
+                key = source.key
+            elif disc > 1 and disc not in defaults:
+                defaults[disc] = stamp
+                if stamp == covers.stamps[source.key]:
+                    continue
+                key = disc_key(source.key, disc)
+            elif stamp != defaults.get(disc, covers.stamps[source.key]):
+                key = track_key(path)
+            else:
+                continue
+            defaults.setdefault(disc, stamp)
+            covers.records[key] = image
+            covers.stamps[key] = stamp
+        if source.key in covers.records:
+            continue
+        art = None if source.embedded_only else usable(folder_art(root, source.paths, internal))
         image = converted(art, convert)
         if image is None:
             covers.missing.append(f"{source.artist} - {source.title}")

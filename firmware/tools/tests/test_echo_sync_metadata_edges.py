@@ -179,9 +179,6 @@ class MetadataBoundaryTest(unittest.TestCase):
                 self.assertIsNone(cover_export.folder_art(root, ["song.flac"]))
             art = cover_export.Art(b"", image, "cover.png")
             self.assertEqual(cover_export.UNKNOWN_STAMP, cover_export.stamp_for(art, lambda _: (_ for _ in ()).throw(OSError("denied"))))
-            source = cover_export.AlbumSource(1, "Album", "Artist", ["song.flac"])
-            with mock.patch.object(cover_export, "locate_art", return_value=cover_export.Art(b"", image, "cover.png", image=1)):
-                self.assertEqual({1: 1}, cover_export.collect_covers(root, [source, source]).records)
 
 
 if __name__ == "__main__":
