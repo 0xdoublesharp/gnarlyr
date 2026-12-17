@@ -192,7 +192,7 @@ static void load_texts(NowPlayingScreen *now_playing, uint16_t track_index)
     now_playing->album_index = track.album;
     if (library_read_album(library, track.album, &album)) {
         library_read_string(library, album.title, now_playing->album, NOW_PLAYING_TEXT_CAPACITY);
-        if (covers_tracks_separate(now_playing->album, album.track_count)) {
+        if (album.track_count > 1) {
             now_playing->album_index = LIBRARY_NONE;
         }
     }

@@ -49,7 +49,7 @@ The device scanner and PC indexer append a checked gain table after the normal s
 Field notes:
 - `u32` string fields hold an offset into the strings section.
 - Track `path` is relative to the music root and uses `/`. In a library that combines a card with internal storage (Combined libraries below), a track on internal storage has the path it has there behind the marker component `"`, for example `"/Music/Artist/01 Song.flac`. Every string is Unicode NFC (composed). FAT cards store names in NFC, but macOS lists them decomposed (NFD), so the indexer recomposes paths, playlist names, playlist entries and tags. The device then matches paths against the card's names without any Unicode tables. Track `artist` indexes the artists section, and `genre` indexes genres.
-- An album's tracks are `tracks[first_track .. first_track + track_count)`. Album `cover` is reserved and always `0xFFFF`. Covers live in their own file, keyed by album key (see Covers file).
+- An album's tracks are `tracks[first_track .. first_track + track_count)`. Album `cover` is reserved and always `0xFFFF`. Artwork has a separate index (see Covers file).
 - A group's albums are `links[first_link .. first_link + link_count)`. Artists list every album containing at least one of their tracks. Artist and album-artist albums are ordered by year, then title; genre albums are ordered by title. Within each section the groups' links are consecutive and in group order (group `n + 1` starts where group `n` ends). Cover Flow relies on this for album artists to read its order straight from `links`; a file that breaks it gets Cover Flow in album order instead.
 - A playlist's links are track indices in playlist order. Its name is the file name without `.m3u` or `.m3u8`.
 - A folder's items are `links[first_link ..]`: first `subfolder_count` folder indices (sorted by name), then `track_count` track indices. When every one of those tracks has a track number (not 0), they are sorted by disc, number and file name; when any has number 0, all of them are sorted by file name alone and the folder has flag bit 2. The file-name order compares the sort keys of the names, as the name-sorted lists do, and the player's letter jumps use it. A sheet folder never has bit 2. The tracks are one per audio file: a file split by a CUE sheet is there once, as the sheet's first track (see CUE tracks).
@@ -215,9 +215,13 @@ Each bookmark is `u32 key`, `u32 track key`, `u32 position_ms`, `u16 chapter`, `
 
 ## Covers file
 
-The player builds `/.gnarlyr/covers.bin` after every rescan (see `docs/architecture.md`, Covers on the device); `tools/cover_export.py` writes the same format on a PC. It's separate from the database, so either file can be rebuilt on its own. Named albums use the album key. When several tracks share the fallback `Unknown Album` title, each file uses the FNV-1a hash of a zero byte followed by its path relative to the music root. Chapters or CUE tracks from the same file share its key.
+The player and Companion build `/.gnarlyr/covers.bin` independently of the database. Browsing uses the album key and the first usable embedded picture in track order. Now Playing and Home check these keys in order while a song is loaded.
 
-For this fallback group, Now Playing uses the current file's embedded picture when available and shows the cassette when there is none. An older group cover still belongs to its old key and becomes unused after the next cover scan. Firmware updates recheck covers in the background and reuse unchanged records.
+1. **File.** FNV-1a of a zero byte followed by the UTF-8 library path. Chapters and CUE entries in the same file share one picture.
+2. **Disc.** For disc numbers above one, continue FNV-1a from the album key with a zero byte and the one-byte disc number. The first usable picture on that disc is its default.
+3. **Album.** Use the album key. If no embedded picture works, use folder art.
+
+The builders omit redundant overrides. Several files grouped as `Unknown Album` keep only their own embedded pictures. This prevents unrelated songs from inheriting a cover.
 
 | Offset | Type | Field |
 |---|---|---|
@@ -231,12 +235,10 @@ For this fallback group, Now Playing uses the current file's embedded picture wh
 
 Each record is the full cover (222 × 222 pixels) followed by the half cover (56 × 56), as little-endian RGB565 rows, top to bottom. That's 104,840 bytes per cover (legacy 112 × 112 records are 31,360 bytes and remain readable until rebuilt). Readers follow the record offsets, so records may start after a larger index: the player reserves index room for every album or separately keyed file that fits before it knows how many have art.
 
-The player also keeps a stamp per cover so a rescan can reuse it (see `docs/architecture.md`, Covers on the device). For a file of `capacity` bytes it has room for `slots = (capacity − 16) / (8 + 4 + 104,840)` covers: the index area holds `slots` entries, the stamp table follows at `16 + slots × 8` with a `u32` stamp for each index entry in the same order, and record `n` starts at `16 + slots × 12 + n × 104,840`. Readers that don't use stamps ignore the table. A stamp of 0 means unknown: the player decodes that album again. `docs/architecture.md` (Covers on the device) defines the stamp.
+The player and `echo-sync` reserve `slots = (capacity − 16) / (8 + 4 + 104,840)` index entries. The stamp table starts at `16 + slots × 8` with one little-endian `u32` per entry. Record `n` starts at `16 + slots × 12 + n × 104,840`. Entries with the same nonzero stamp can share a record. Changing one of them leaves the others intact.
 
-echo-sync (`encode_stamped`) writes this layout for the card's `covers.bin` size, with the stamps the player would compute: for embedded art from the track's size and the picture's length (the same bytes mutagen returns), for a cover file from its size and the card's modification stamp (`card_stamp`, as for the music fingerprint). It writes 0 for a cover file when the card isn't FAT or exFAT, since the time can't be matched. `tools/cover_export.py` on its own (`--output`) still writes the packed layout, with 0 at offset 12 and records right after the index; the player reads such a file normally and rebuilds every cover on its next rescan.
+Embedded pictures use CRC-32 of the picture bytes, mapping zero to one. Folder pictures use the card path, file size and modification stamp. A zero stamp forces a fresh decode. Standalone `cover_export.py --output` writes packed records without stamps. The player reads those records and rebuilds them on the next cover scan.
 
-For a multi-track `Unknown Album` group, the exporter uses only each file’s own embedded picture. For other albums it selects art in this order:
-1. the first usable embedded picture in album track order: each track's front cover (picture type 3), or its first embedded picture of any type (FLAC PICTURE blocks, ID3 APIC, MP4 `covr`, APE and WMA pictures, Ogg and Opus `METADATA_BLOCK_PICTURE` comments)
-2. when there is none, or it is not a picture the player decodes (a PNG, or a baseline, extended or progressive 8-bit JPEG with 1, 3 or 4 components) or Pillow can't open it, `cover`, `folder`, `front`, `albumart`, `album` or `artwork` (`.jpg`, `.jpeg` or `.png`, any case) in a folder holding its tracks
+Each file prefers its front cover (picture type 3), then its first embedded image. Supported sources include FLAC PICTURE blocks, ID3 APIC, MP4 `covr`, APE and WMA pictures, and Ogg and Opus `METADATA_BLOCK_PICTURE` comments. Folder lookup checks `cover`, `folder`, `front`, `albumart`, `album` and `artwork` in that order, with `.jpg`, `.jpeg` or `.png` extensions in any case.
 
 A JPEG's EXIF orientation is applied. The image is cropped to a centered square and resized with Lanczos filtering, separately for each size. Albums without art are left out and listed when the export finishes; the device draws an initials cover for them.

@@ -24,8 +24,9 @@ enum {
     STAMP_BYTES = 4,
     SLOT_BYTES = COVERS_ENTRY_SIZE + STAMP_BYTES + COVER_BUILD_RECORD_BYTES,
     STAMP_NUMBERS = 3,
-    ART_EMBEDDED = 3,
     ART_FILE = 4,
+    CRC_VALUES = 256,
+    COVER_BUCKETS = 256,
     BITS_PER_BYTE = 8,
     NO_FOLDER = 0x10000
 };
@@ -38,6 +39,11 @@ typedef struct CoverEntry {
     uint32_t key;
     uint32_t stamp;
 } CoverEntry;
+
+typedef struct CoverLinks {
+    uint16_t key;
+    uint16_t stamp;
+} CoverLinks;
 
 typedef struct CoverLayout {
     uint32_t slots;
@@ -64,6 +70,7 @@ typedef struct CoverState {
     uint32_t key;
     char path[SCAN_PATH_CAPACITY + 2];
     CoverMatch matches[STEM_COUNT];
+    uint32_t crc[CRC_VALUES];
     uint16_t band[BAND_PIXELS];
     uint16_t half[COVER_HALF_PIXELS];
     uint16_t folders[MAX_FOLDERS];
@@ -74,8 +81,9 @@ typedef struct CoverState {
     CoverEntry *index;
     uint16_t *slots;
     uint8_t *claimed;
-    uint8_t *placed;
-    uint8_t *used_slots;
+    CoverLinks buckets[COVER_BUCKETS];
+    CoverLinks *links;
+    uint16_t *references;
     uint32_t capacity;
     uint32_t count;
     uint32_t kept;
@@ -126,6 +134,17 @@ static void clear_bit(uint8_t *bits, uint32_t index)
     bits[index / BITS_PER_BYTE] &= (uint8_t)~(1u << (index % BITS_PER_BYTE));
 }
 
+static void init_crc(uint32_t *table)
+{
+    for (uint32_t i = 0; i < CRC_VALUES; i++) {
+        uint32_t crc = i;
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0);
+        }
+        table[i] = crc;
+    }
+}
+
 static CoverLayout layout_for(uint32_t capacity)
 {
     uint32_t room = capacity > COVERS_HEADER_SIZE ? capacity - COVERS_HEADER_SIZE : 0;
@@ -135,41 +154,42 @@ static CoverLayout layout_for(uint32_t capacity)
     return (CoverLayout){slots, stamps_start, stamps_start + slots * STAMP_BYTES};
 }
 
-static uint32_t index_capacity(CoverLayout layout, uint32_t albums, uint32_t previous)
+static uint32_t index_capacity(CoverLayout layout, uint32_t tracks, uint32_t previous)
 {
-    uint32_t limit = layout.slots < albums ? layout.slots : albums;
-    return limit > previous ? limit : previous;
+    uint32_t entries = tracks + previous;
+    return layout.slots < entries ? layout.slots : entries;
 }
 
-static CoverState *prepare(const CoverJob *job, uint32_t albums, CoverLayout layout,
+static CoverState *prepare(const CoverJob *job, uint32_t tracks, CoverLayout layout,
                            uint32_t previous)
 {
     uint8_t *cursor = job->memory;
     uint8_t *end = cursor + job->size;
-    uint32_t capacity = index_capacity(layout, albums, previous);
+    uint32_t capacity = index_capacity(layout, tracks, previous);
     CoverState *state = (CoverState *)take(&cursor, end, sizeof(CoverState));
     CoverEntry *index = (CoverEntry *)take(&cursor, end, capacity * sizeof(CoverEntry) + 1);
     uint16_t *slots = (uint16_t *)take(&cursor, end, capacity * sizeof(uint16_t) + 1);
     uint8_t *claimed = take(&cursor, end, bit_bytes(capacity) + 1);
-    uint8_t *placed = take(&cursor, end, bit_bytes(capacity) + 1);
-    uint8_t *used_slots = take(&cursor, end, bit_bytes(layout.slots) + 1);
-    if (state == NULL || index == NULL || slots == NULL || claimed == NULL || placed == NULL ||
-        used_slots == NULL) {
+    CoverLinks *links = (CoverLinks *)take(&cursor, end, capacity * sizeof(CoverLinks) + 1);
+    uint16_t *references = (uint16_t *)take(&cursor, end, layout.slots * sizeof(uint16_t) + 1);
+    if (state == NULL || index == NULL || slots == NULL || claimed == NULL || links == NULL ||
+        references == NULL) {
         return NULL;
     }
-    clear(placed, bit_bytes(capacity));
-    clear(used_slots, bit_bytes(layout.slots));
+    clear((uint8_t *)state->buckets, sizeof state->buckets);
+    clear((uint8_t *)references, layout.slots * sizeof *references);
     state->layout = layout;
     state->index = index;
     state->slots = slots;
     state->claimed = claimed;
-    state->placed = placed;
-    state->used_slots = used_slots;
+    state->links = links;
+    state->references = references;
     state->capacity = capacity;
     state->count = 0;
     state->kept = 0;
     state->next_slot = 0;
     state->listed_folder = NO_FOLDER;
+    init_crc(state->crc);
     state->decode_memory = cursor;
     state->decode_size = (uint32_t)(end - cursor);
     return state;
@@ -234,7 +254,7 @@ static uint32_t offset_of(const CoverState *state, uint32_t position)
 
 static bool free_slot(CoverState *state, uint32_t *slot)
 {
-    while (state->next_slot < state->layout.slots && bit_set(state->used_slots, state->next_slot)) {
+    while (state->next_slot < state->layout.slots && state->references[state->next_slot]) {
         state->next_slot++;
     }
     *slot = state->next_slot;
@@ -264,10 +284,14 @@ static bool accept_entry(CoverState *state, CoverEntry entry, uint32_t offset)
 {
     uint32_t slot = 0;
     bool ordered = state->count == 0 || state->index[state->count - 1].key < entry.key;
-    if (!ordered || !slot_of(state, offset, &slot) || bit_set(state->used_slots, slot)) {
+    if (!ordered || !slot_of(state, offset, &slot)) {
         return false;
     }
-    set_bit(state->used_slots, slot);
+    uint16_t owner = state->references[slot];
+    if (owner && (!entry.stamp || state->index[owner - 1].stamp != entry.stamp)) {
+        return false;
+    }
+    state->references[slot] = (uint16_t)(state->count + 1);
     state->slots[state->count] = (uint16_t)slot;
     state->index[state->count++] = entry;
     return true;
@@ -304,7 +328,7 @@ static void load_previous(CoverState *state, const CoverJob *job, uint32_t previ
     }
     state->count = loaded ? state->count : 0;
     state->kept = state->count;
-    clear(state->used_slots, bit_bytes(state->layout.slots));
+    clear((uint8_t *)state->references, state->layout.slots * sizeof *state->references);
     clear(state->claimed, bit_bytes(state->count));
 }
 
@@ -344,19 +368,6 @@ static bool separate_tracks(const Library *library, const LibraryAlbum *album)
            covers_tracks_separate(title, album->track_count);
 }
 
-static uint32_t source_count(const Library *library, const CoverJob *job, uint32_t albums,
-                             uint32_t limit)
-{
-    uint32_t count = albums;
-    for (uint32_t index = 0; index < albums && count < limit && !stop_requested(job); index++) {
-        LibraryAlbum album;
-        if (library_read_album(library, index, &album) && separate_tracks(library, &album)) {
-            count += album.track_count - 1u;
-        }
-    }
-    return count;
-}
-
 static bool read_track_path(CoverState *state, uint32_t track_index, LibraryTrack *track)
 {
     state->path[0] = '/';
@@ -379,14 +390,20 @@ static void keep_album(CoverState *state, uint32_t index)
     if (!library_read_album(&state->library, index, &album)) {
         return;
     }
+    uint32_t key = library_album_key(&state->library, index);
     if (!separate_tracks(&state->library, &album)) {
-        keep_key(state, library_album_key(&state->library, index));
+        keep_key(state, key);
+    }
+    if (album.track_count == 1) {
         return;
     }
     for (uint32_t track = 0; track < album.track_count && !stop_requested(state->job); track++) {
         LibraryTrack info;
         if (read_track_path(state, album.first_track + track, &info)) {
             keep_key(state, covers_track_key(state->path + 1));
+            if (info.disc > 1) {
+                keep_key(state, covers_disc_key(key, info.disc));
+            }
         }
     }
 }
@@ -403,7 +420,7 @@ static bool keep_present(CoverState *state, uint32_t albums)
     drop_unclaimed(state);
     state->kept = state->count;
     for (uint32_t index = 0; index < state->count; index++) {
-        set_bit(state->used_slots, state->slots[index]);
+        state->references[state->slots[index]]++;
         set_bit(state->claimed, index);
     }
     return true;
@@ -413,9 +430,29 @@ static void unclaim(CoverState *state, uint32_t key)
 {
     uint32_t position = 0;
     if (find_kept(state, key, &position)) {
-        state->claimed[position / BITS_PER_BYTE] &= (uint8_t)~(1u << (position % BITS_PER_BYTE));
-        set_bit(state->placed, position);
+        clear_bit(state->claimed, position);
     }
+}
+
+static bool picture_stamp(CoverState *state, ArtFile *art)
+{
+    uint8_t *bytes = (uint8_t *)state->band;
+    uint32_t crc = UINT32_MAX;
+    ImageSource image = art->image;
+    for (uint32_t at = 0; at < image.length;) {
+        uint32_t part = image.length - at;
+        part = part < sizeof state->band ? part : sizeof state->band;
+        if (stop_requested(state->job) ||
+            !image.read(image.context, image.offset + at, bytes, part)) {
+            return false;
+        }
+        for (uint32_t i = 0; i < part; i++) {
+            crc = (crc >> 8) ^ state->crc[(uint8_t)(crc ^ bytes[i])];
+        }
+        at += part;
+    }
+    art->stamp = ~crc ? ~crc : 1;
+    return true;
 }
 
 static bool open_embedded(CoverState *state, const CoverJob *job, ArtFile *art)
@@ -427,11 +464,11 @@ static bool open_embedded(CoverState *state, const CoverJob *job, ArtFile *art)
     }
     TagFormat format = track_tags_format_for_name(state->path);
     if (!track_tags_read(source, size, format, &state->tags) ||
-        !tag_picture_open(&state->picture, source, size, &state->tags.picture, &art->image)) {
+        !tag_picture_open(&state->picture, source, size, &state->tags.picture, &art->image) ||
+        !picture_stamp(state, art)) {
         job->files.close_file(job->files.context);
         return false;
     }
-    art->stamp = art_stamp(state->path, size, art->image.length, ART_EMBEDDED);
     return true;
 }
 
@@ -628,7 +665,7 @@ static bool record_slot(CoverState *state, bool known, uint32_t position, uint32
     if (free_slot(state, slot)) {
         return known || state->count < state->capacity;
     }
-    if (known) {
+    if (known && state->references[state->slots[position]] == 1) {
         *slot = state->slots[position];
         return true;
     }
@@ -639,7 +676,7 @@ static uint32_t append_entry(CoverState *state, uint32_t slot)
 {
     uint32_t position = state->count++;
     state->slots[position] = (uint16_t)slot;
-    set_bit(state->used_slots, slot);
+    state->references[slot]++;
     return position;
 }
 
@@ -668,104 +705,191 @@ static Placement decode_and_write(CoverState *state, const CoverJob *job, const 
                : PLACE_FAILED;
 }
 
-static Placement place_cover(CoverState *state, const CoverJob *job, const ArtFile *art,
-                             CoverStats *stats)
+static bool matching_slot(const CoverState *state, uint32_t stamp, uint32_t *slot)
 {
+    uint16_t link = state->buckets[stamp % COVER_BUCKETS].stamp;
+    while (link) {
+        uint32_t position = link - 1u;
+        if (stamp == state->index[position].stamp) {
+            *slot = state->slots[position];
+            return true;
+        }
+        link = state->links[position].stamp;
+    }
+    return false;
+}
+
+static bool already_placed(const CoverState *state, uint32_t key)
+{
+    uint16_t link = state->buckets[key % COVER_BUCKETS].key;
+    while (link) {
+        uint32_t position = link - 1u;
+        if (state->index[position].key == key) {
+            return true;
+        }
+        link = state->links[position].key;
+    }
+    return false;
+}
+
+static void mark_placed(CoverState *state, uint32_t position)
+{
+    CoverEntry entry = state->index[position];
+    CoverLinks *by_key = &state->buckets[entry.key % COVER_BUCKETS];
+    CoverLinks *by_stamp = &state->buckets[entry.stamp % COVER_BUCKETS];
+    state->links[position] = (CoverLinks){by_key->key, by_stamp->stamp};
+    by_key->key = by_stamp->stamp = (uint16_t)(position + 1);
+    set_bit(state->claimed, position);
+}
+
+static void replace_slot(CoverState *state, uint32_t position, uint32_t slot)
+{
+    uint32_t old = state->slots[position];
+    if (--state->references[old] == 0) {
+        state->next_slot = old < state->next_slot ? old : state->next_slot;
+    }
+    state->slots[position] = (uint16_t)slot;
+    state->references[slot]++;
+}
+
+static Placement place_cover(CoverState *state, const ArtFile *art, CoverStats *stats)
+{
+    if (already_placed(state, state->key)) {
+        return PLACE_FAILED;
+    }
     uint32_t position = 0;
     uint32_t slot = 0;
     bool known = find_kept(state, state->key, &position);
     uint32_t stored = known ? state->index[position].stamp : 0;
     if (stored != 0 && stored == art->stamp) {
-        set_bit(state->placed, position);
+        mark_placed(state, position);
         stats->reused++;
         return PLACED;
     }
     if (!record_slot(state, known, position, &slot)) {
+        if (state->job->shortage) {
+            (*state->job->shortage)++;
+        }
         return PLACE_FAILED;
     }
-    Placement written = decode_and_write(state, job, art, slot);
-    if (written != PLACED) {
-        return written;
+    if (art->stamp && matching_slot(state, art->stamp, &slot)) {
+        stats->reused++;
+    } else {
+        Placement written = decode_and_write(state, state->job, art, slot);
+        if (written != PLACED) {
+            return written;
+        }
     }
     if (known && state->slots[position] != slot) {
-        uint32_t old = state->slots[position];
-        clear_bit(state->used_slots, old);
-        state->next_slot = old < state->next_slot ? old : state->next_slot;
-        state->slots[position] = (uint16_t)slot;
-        set_bit(state->used_slots, slot);
+        replace_slot(state, position, slot);
     } else if (!known) {
         position = append_entry(state, slot);
     }
     state->index[position] = (CoverEntry){state->key, art->stamp};
-    set_bit(state->claimed, position);
-    set_bit(state->placed, position);
+    mark_placed(state, position);
     return PLACED;
 }
 
-static Placement place_opened(CoverState *state, const CoverJob *job, const ArtFile *art,
-                              CoverStats *stats)
+typedef struct AlbumArt {
+    uint32_t key;
+    uint32_t stamp;
+    uint32_t disc_stamp;
+    uint32_t last_path;
+    uint8_t disc;
+    bool separate;
+} AlbumArt;
+
+static void finish_disc(CoverState *state, const AlbumArt *album)
 {
-    Placement placement = place_cover(state, job, art, stats);
-    job->files.close_file(job->files.context);
-    return placement;
+    if (album->disc > 1 && (!album->disc_stamp || album->disc_stamp == album->stamp)) {
+        unclaim(state, covers_disc_key(album->key, album->disc));
+    }
 }
 
-static ScanResult cover_album(CoverState *state, const CoverJob *job, CoverStats *stats)
+static bool place_picture(CoverState *state, AlbumArt *album, const ArtFile *art, CoverStats *stats)
 {
+    if (album->separate) {
+        return place_cover(state, art, stats) == PLACED;
+    }
+    if (!album->stamp) {
+        state->key = album->key;
+    } else if (art->stamp == album->disc_stamp) {
+        return false;
+    } else if (!album->disc_stamp && album->disc > 1) {
+        if (art->stamp == album->stamp) {
+            album->disc_stamp = art->stamp;
+            return false;
+        }
+        state->key = covers_disc_key(album->key, album->disc);
+    }
+    if (place_cover(state, art, stats) != PLACED) {
+        return false;
+    }
+    if (!album->stamp) {
+        album->stamp = art->stamp;
+    }
+    if (!album->disc_stamp) {
+        album->disc_stamp = art->stamp;
+    }
+    return true;
+}
+
+static void track_picture(CoverState *state, AlbumArt *album, CoverStats *stats)
+{
+    uint32_t key = covers_track_key(state->path + 1);
+    if ((album->last_path && album->last_path == key) || already_placed(state, key)) {
+        return;
+    }
+    album->last_path = key;
+    const CoverJob *job = state->job;
+    state->key = key;
     ArtFile art;
-    Placement placement = PLACE_UNREADABLE;
-    for (uint32_t index = 0;
-         index < state->album.track_count && placement == PLACE_UNREADABLE && !stop_requested(job);
-         index++) {
-        LibraryTrack track;
-        if (read_track_path(state, state->album.first_track + index, &track) &&
-            open_embedded(state, job, &art)) {
-            placement = place_opened(state, job, &art, stats);
-        }
+    bool placed = false;
+    if (open_embedded(state, job, &art)) {
+        placed = place_picture(state, album, &art, stats);
+        job->files.close_file(job->files.context);
     }
-    if (placement == PLACE_UNREADABLE && state->album.track_count > 0 && !stop_requested(job) &&
-        open_folder_art(state, job, &art)) {
-        placement = place_opened(state, job, &art, stats);
+    if ((!placed || state->key != key) && !stop_requested(job)) {
+        unclaim(state, key);
+        stats->missing += album->separate;
     }
-    if (placement != PLACED && !stop_requested(job)) {
-        unclaim(state, state->key);
-    }
-    stats->missing += placement == PLACED ? 0u : 1u;
-    return SCAN_OK;
 }
 
-static bool already_placed(const CoverState *state, uint32_t key)
+static void cover_album(CoverState *state, uint32_t key, CoverStats *stats)
 {
-    uint32_t position = 0;
-    if (find_kept(state, key, &position)) {
-        return bit_set(state->placed, position);
-    }
-    for (uint32_t index = state->kept; index < state->count; index++) {
-        if (state->index[index].key == key) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void cover_tracks(CoverState *state, const CoverJob *job, CoverStats *stats)
-{
+    const CoverJob *job = state->job;
+    AlbumArt album = {.key = key, .separate = separate_tracks(&state->library, &state->album)};
     for (uint32_t index = 0; index < state->album.track_count && !stop_requested(job); index++) {
         LibraryTrack track;
         if (!read_track_path(state, state->album.first_track + index, &track)) {
             continue;
         }
-        state->key = covers_track_key(state->path + 1);
-        if (already_placed(state, state->key)) {
-            continue;
+        if (album.disc != track.disc) {
+            finish_disc(state, &album);
+            album.disc = track.disc;
+            album.disc_stamp = 0;
         }
-        ArtFile art;
-        if (!open_embedded(state, job, &art) || place_opened(state, job, &art, stats) != PLACED) {
-            if (!stop_requested(job)) {
-                unclaim(state, state->key);
-            }
-            stats->missing++;
+        track_picture(state, &album, stats);
+    }
+    if (stop_requested(job) || album.separate) {
+        return;
+    }
+    finish_disc(state, &album);
+    if (album.stamp) {
+        return;
+    }
+    ArtFile art;
+    state->key = key;
+    if (open_folder_art(state, job, &art)) {
+        Placement placement = place_cover(state, &art, stats);
+        job->files.close_file(job->files.context);
+        if (placement == PLACED) {
+            return;
         }
+    }
+    if (!stop_requested(job)) {
+        unclaim(state, key);
+        stats->missing++;
     }
 }
 
@@ -846,20 +970,12 @@ static ScanResult build_albums(CoverState *state, const CoverJob *job, CoverStat
         if (!library_read_album(&state->library, album_index, &state->album)) {
             continue;
         }
-        if (separate_tracks(&state->library, &state->album)) {
-            cover_tracks(state, job, stats);
-            if (stop_requested(job)) {
-                return SCAN_STOPPED;
-            }
-            continue;
+        uint32_t key = library_album_key(&state->library, album_index);
+        if (!already_placed(state, key)) {
+            cover_album(state, key, stats);
         }
-        state->key = library_album_key(&state->library, album_index);
-        if (already_placed(state, state->key)) {
-            continue;
-        }
-        ScanResult result = cover_album(state, job, stats);
-        if (result != SCAN_OK) {
-            return result;
+        if (stop_requested(job)) {
+            return SCAN_STOPPED;
         }
     }
     report(job, stats->albums, stats->albums);
@@ -881,13 +997,13 @@ static ScanResult finish(CoverState *state, const CoverJob *job, CoverStats *sta
     return result;
 }
 
-static CoverState *start(const CoverJob *job, uint32_t albums, CoverLayout layout)
+static CoverState *start(const CoverJob *job, uint32_t tracks, CoverLayout layout)
 {
     uint32_t previous = previous_count(job, layout);
-    CoverState *state = prepare(job, albums, layout, previous);
+    CoverState *state = prepare(job, tracks, layout, previous);
     if (state == NULL && previous > 0) {
         previous = 0;
-        state = prepare(job, albums, layout, previous);
+        state = prepare(job, tracks, layout, previous);
     }
     if (state != NULL) {
         load_previous(state, job, previous);
@@ -907,7 +1023,7 @@ ScanResult cover_build(const CoverJob *job, CoverStats *stats)
     probe.source = job->library;
     stats->albums = library_count(&probe, LIBRARY_ALBUMS);
     CoverLayout layout = layout_for(job->capacity);
-    uint32_t sources = source_count(&probe, job, stats->albums, layout.slots);
+    uint32_t sources = library_count(&probe, LIBRARY_TRACKS);
     if (stop_requested(job)) {
         return SCAN_STOPPED;
     }

@@ -292,22 +292,19 @@ static void report_cover(void *context, uint32_t done, uint32_t total)
     }
 }
 
-static void ensure_covers_room(RescanFiles *files)
+static bool ensure_covers_room(HalFile *covers, uint32_t entries)
 {
-    uint8_t header[32];
-    if (!hal_file_read(files->library, 0, header, sizeof header) || header[0] != 'D' ||
-        header[1] != 'S' || header[2] != 'D' || header[3] != 'B') {
-        return;
-    }
-    uint32_t albums = bytes_le32(header + 24);
     uint64_t slot = (uint64_t)COVERS_ENTRY_SIZE + 4u + COVER_BUILD_RECORD_BYTES;
-    uint64_t needed = COVERS_HEADER_SIZE + (uint64_t)albums * slot;
-    if (needed <= files->covers.size || needed > 512ull * 1024ull * 1024ull) {
-        return;
+    uint64_t needed = COVERS_HEADER_SIZE + (uint64_t)entries * slot;
+    if (needed <= covers->size) {
+        return true;
     }
-    hal_file_close(&files->covers);
+    if (needed > 512ull * 1024ull * 1024ull) {
+        return false;
+    }
+    hal_file_close(covers);
     (void)hal_file_grow(COVER_CACHE_PATH, (uint32_t)needed);
-    (void)hal_file_open(&files->covers, COVER_CACHE_PATH);
+    return hal_file_open(covers, COVER_CACHE_PATH) && covers->size >= needed;
 }
 
 static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats *stats)
@@ -315,7 +312,12 @@ static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats
     if (!hal_file_open(&files->library, LIBRARY_STORE_PATH)) {
         return SCAN_WRITE_FAILED;
     }
-    ensure_covers_room(files);
+    uint8_t header[32];
+    if (hal_file_read(files->library, 0, header, sizeof header) && header[0] == 'D' &&
+        header[1] == 'S' && header[2] == 'D' && header[3] == 'B') {
+        (void)ensure_covers_room(&files->covers, bytes_le32(header + 24));
+    }
+    uint32_t shortage = 0;
     CoverJob job = {
         .files = scan->files,
         .library = {read_handle, &files->library},
@@ -328,8 +330,15 @@ static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats
         .progress = {report_cover, files},
         .stop = {covers_interrupted, NULL},
         .first_album = files->first_album,
+        .shortage = &shortage,
     };
     ScanResult result = cover_build(&job, stats);
+    if (result == SCAN_OK && shortage && !covers_interrupted(NULL) &&
+        ensure_covers_room(&files->covers, stats->covers + shortage)) {
+        job.capacity = files->covers.size;
+        job.first_album = 0;
+        result = cover_build(&job, stats);
+    }
     hal_file_close(&files->library);
     return result;
 }

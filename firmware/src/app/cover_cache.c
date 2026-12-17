@@ -59,20 +59,25 @@ CoverState cover_cache_full(const CoverCache *cache, uint16_t album, Image *imag
     return state_of(cache->full_state, image, loaded);
 }
 
-CoverState cover_cache_read(const CoverCache *cache, uint16_t album, CoverSize size, Color *pixels)
+static uint32_t lookup(const CoverCache *cache, uint32_t key)
 {
-    uint32_t record = 0;
-    uint32_t key = library_album_key(cache->library, album);
-    bool found = cache->available && covers_find(&cache->covers, key, &record) &&
-                 covers_read(&cache->covers, record, size, pixels);
-    return found ? COVER_LOADED : COVER_MISSING;
+    uint32_t record;
+    return cache->available && covers_find(&cache->covers, key, &record) ? record : 0;
 }
 
-static bool fill(CoverCache *cache, bool known, uint32_t key, uint32_t tag)
+CoverState cover_cache_read(const CoverCache *cache, uint16_t album, CoverSize size, Color *pixels)
 {
-    uint32_t record = 0;
-    bool found = known && cache->available && covers_find(&cache->covers, key, &record) &&
-                 covers_read(&cache->covers, record, COVER_FULL, cache->full);
+    uint32_t record = lookup(cache, library_album_key(cache->library, album));
+    return record && covers_read(&cache->covers, record, size, pixels) ? COVER_LOADED
+                                                                       : COVER_MISSING;
+}
+
+static bool fill(CoverCache *cache, uint32_t record, uint32_t tag)
+{
+    if (record && cache->full_record == record && cache->full_state == COVER_LOADED) {
+        return false;
+    }
+    bool found = record && covers_read(&cache->covers, record, COVER_FULL, cache->full);
     cache->full_record = found ? record : 0;
     cache->full_state = found ? COVER_LOADED : COVER_MISSING;
     debug_loop_event(DEBUG_EVENT_COVER, tag | DEBUG_COVER_FULL | (found ? DEBUG_COVER_FOUND : 0u));
@@ -86,7 +91,28 @@ bool cover_cache_load_full(CoverCache *cache, uint16_t album)
         return false;
     }
     cache->full_album = album;
-    return fill(cache, true, library_album_key(cache->library, album), album);
+    return fill(cache, lookup(cache, library_album_key(cache->library, album)), album);
+}
+
+static uint32_t track_record(const CoverCache *cache, uint16_t track)
+{
+    LibraryTrack row;
+    if (!cache->available || !library_read_track(cache->library, track, &row)) {
+        return 0;
+    }
+    char path[PLAYER_PATH_CAPACITY];
+    uint32_t record = 0;
+    if (library_read_string(cache->library, row.path, path, sizeof path)) {
+        record = lookup(cache, covers_track_key(path));
+    }
+    if (!record) {
+        uint32_t album = library_album_key(cache->library, row.album);
+        if (row.disc > 1) {
+            record = lookup(cache, covers_disc_key(album, row.disc));
+        }
+        return record ? record : lookup(cache, album);
+    }
+    return record;
 }
 
 bool cover_cache_load_track(CoverCache *cache, uint16_t track)
@@ -95,11 +121,7 @@ bool cover_cache_load_track(CoverCache *cache, uint16_t track)
                         cache->full_track == track)) {
         return false;
     }
-    char path[PLAYER_PATH_CAPACITY];
-    LibraryTrack row;
     cache->full_album = LIBRARY_NONE;
     cache->full_track = track;
-    bool known = library_read_track(cache->library, track, &row) &&
-                 library_read_string(cache->library, row.path, path, sizeof path);
-    return fill(cache, known, known ? covers_track_key(path) : 0, 0);
+    return fill(cache, track_record(cache, track), 0);
 }

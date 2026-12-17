@@ -864,6 +864,25 @@ static void missing_cover_storage_does_not_walk_every_album(void)
     CHECK(fixture.memory.reads - before <= 8);
 }
 
+static void home_reuses_the_current_song_art_without_repeated_library_reads(void)
+{
+    static FixtureLibrary fixture;
+    LibraryStore library_store = {.library = *fixture_library_open(&fixture), .available = true};
+    CoverCache cache = {.library = &library_store.library};
+    Player active = {.library = &library_store.library, .has_track = true, .track = 1};
+    HomeArt art;
+    home_art_init(&art, &cache, &library_store, &active, &BOARD_THEME);
+    home_art_update(&art, 1000);
+    CHECK_EQUAL(LIBRARY_NONE, cache.full_album);
+    CHECK_EQUAL(active.track, cache.full_track);
+    int reads = fixture.memory.reads;
+    home_art_update(&art, 2000);
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    active.has_track = false;
+    home_art_update(&art, 3000);
+    CHECK(cache.full_album != LIBRARY_NONE);
+}
+
 static void long_home_art_caption_scrolls_when_needed(void)
 {
     static Color first[480 * 222];
@@ -1087,6 +1106,7 @@ int main(void)
         TEST_CASE(the_editor_omits_now_playing_and_marks_the_default_hidden_items),
         TEST_CASE(home_lists_the_saved_order_without_the_hidden_items),
         TEST_CASE(missing_cover_storage_does_not_walk_every_album),
+        TEST_CASE(home_reuses_the_current_song_art_without_repeated_library_reads),
         TEST_CASE(long_home_art_title_wraps_to_two_lines_above_artist),
         TEST_CASE(now_playing_and_up_next_still_appear_only_with_a_track),
         TEST_CASE(a_shown_shelf_item_still_needs_its_shelf),

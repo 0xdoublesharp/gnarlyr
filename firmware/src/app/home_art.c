@@ -17,16 +17,15 @@ enum {
     CAPTION_LINE_GAP = 2
 };
 
-static void update_metadata(HomeArt *art)
+static void update_metadata(HomeArt *art, const PlayerStatus *status)
 {
-    PlayerStatus status = player_status(art->player);
-    if (art->metadata_known && art->metadata_track == status.has_track &&
-        (status.has_track ? art->shown_track == status.track : art->shown_album == art->album)) {
+    if (art->metadata_known && art->metadata_track == status->has_track &&
+        (status->has_track ? art->shown_track == status->track : art->shown_album == art->album)) {
         return;
     }
     art->metadata_known = true;
-    art->metadata_track = status.has_track;
-    art->shown_track = status.track;
+    art->metadata_track = status->has_track;
+    art->shown_track = status->track;
     art->shown_album = art->album;
     art->text_changed_ms = art->now_ms;
     art->title[0] = '\0';
@@ -35,9 +34,8 @@ static void update_metadata(HomeArt *art)
     LibraryAlbum album;
     LibraryGroup artist;
     const Library *library = &art->store->library;
-    bool has_track = status.has_track && library_read_track(library, status.track, &track);
-    bool has_album = library_read_album(library, art->album, &album);
-    if (has_track || has_album) {
+    bool has_track = status->has_track && library_read_track(library, status->track, &track);
+    if (has_track || library_read_album(library, art->album, &album)) {
         library_read_string(library, has_track ? track.title : album.title, art->title,
                             sizeof art->title);
         uint16_t id = has_track ? track.artist : album.album_artist;
@@ -51,17 +49,6 @@ static void update_metadata(HomeArt *art)
 static uint32_t album_count(const HomeArt *art)
 {
     return art->store->available ? library_music_count(&art->store->library, LIBRARY_ALBUMS) : 0;
-}
-
-static bool playing_album(const HomeArt *art, uint16_t *album)
-{
-    PlayerStatus status = player_status(art->player);
-    LibraryTrack track;
-    if (!status.has_track || !library_read_track(&art->store->library, status.track, &track)) {
-        return false;
-    }
-    *album = track.album;
-    return true;
 }
 
 static bool cover_missing(const HomeArt *art, uint16_t album)
@@ -107,15 +94,16 @@ void home_art_update(void *context, uint32_t now_ms)
     if (!art->has_album) {
         return;
     }
-    uint16_t album;
-    if (playing_album(art, &album)) {
+    PlayerStatus status = player_status(art->player);
+    if (status.has_track) {
         art->cycling = false;
-        art->album = album;
+        art->album = LIBRARY_NONE;
+        cover_cache_load_track(art->covers, status.track);
     } else {
         cycle(art, count, now_ms);
+        cover_cache_load_full(art->covers, art->album);
     }
-    cover_cache_load_full(art->covers, art->album);
-    update_metadata(art);
+    update_metadata(art, &status);
 }
 
 static void draw_caption(const HomeArt *art, Canvas *canvas, Rect area)

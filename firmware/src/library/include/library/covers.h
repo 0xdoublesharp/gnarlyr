@@ -50,6 +50,11 @@ static inline uint32_t covers_track_key(const char *path)
     return hash_update(HASH_START * HASH_PRIME, path, length);
 }
 
+static inline uint32_t covers_disc_key(uint32_t album, uint8_t disc)
+{
+    return (album * HASH_PRIME ^ disc) * HASH_PRIME;
+}
+
 bool covers_open(Covers *covers, ByteSource source, uint32_t size);
 bool covers_find(const Covers *covers, uint32_t key, uint32_t *record);
 bool covers_read(const Covers *covers, uint32_t record, CoverSize size, uint16_t *pixels);
