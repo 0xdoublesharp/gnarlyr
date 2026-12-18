@@ -14,7 +14,9 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 
 from echo_debug import IDENTITY
 from echo_language import pack_tools
@@ -29,6 +31,7 @@ ENGLISH_PACK = "en.pack"
 SUMS = "SHA256SUMS"
 STOCK_IMAGE = "ECHOECHO.img"
 MODEL = "SNOWSKY ECHO (full-size)"
+THEMES = ("pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme")
 NOTES = ROOT / "firmware/docs/release-notes.md"
 LANGUAGES = ROOT / "firmware/assets/lang"
 TAG = re.compile(rf"v(\d+\.\d+\.\d+)(?:-({LABEL_PATTERN}))?")
@@ -94,6 +97,17 @@ def validation_assets(directory):
     english = tools.language_pack(tools.ENGLISH, directory, layout=tools.LAYOUT_HEADER)
     return {ENGLISH_PACK: english,
             LANGUAGE_CATALOG: (json.dumps(info, ensure_ascii=False, separators=(",", ":")) + "\n").encode()}
+
+
+def package_release(image, source, dist, commit, tag=None, *, python=sys.executable, env=None):
+    dist.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".themes-", dir=dist.parent) as work:
+        themes = tuple(Path(work) / name for name in THEMES)
+        for path in themes:
+            subprocess.run([python, ROOT / "firmware/tools/theme_pack.py",
+                            ROOT / "examples/themes" / path.stem, "--output", path],
+                           env=env, check=True, stdout=subprocess.DEVNULL)
+        return package(image, source, dist, commit, tag, extra_assets=themes)
 
 
 def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, extra_assets=()):
@@ -266,13 +280,13 @@ def main(argv=None):
         elif args.command == "preset":
             print(preset(label(args.tag)))
         elif args.command == "package":
-            print(json.dumps(package(args.image, args.source, args.dist, args.commit, args.tag), indent=2))
+            print(json.dumps(package_release(args.image, args.source, args.dist, args.commit, args.tag), indent=2))
         elif args.command == "verify":
-            verify(args.dist, args.tag, args.commit)
+            verify(args.dist, args.tag, args.commit, extra_assets=THEMES)
             print(f"{args.dist}: matches {args.tag} at {args.commit}")
         else:
             sys.stdout.write(notes(args.tag))
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
