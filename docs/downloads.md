@@ -4,7 +4,7 @@ Use [Gnarlyr GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases)
 
 ## Firmware
 
-CI preflight packages the image with `tools/release_package.py` and uploads `GNARLYR.IMG`, `ECHOECHO.img` (the same bytes under the name FiiO's updater accepts), `gnarlyr-source.tar.gz`, `firmware.json`, and `SHA256SUMS` as an Actions artifact. It also includes the six translated packs, `en.pack`, and `language-catalog.json`. Publication requires a successful run of the entire CI workflow.
+CI preflight packages the image with `tools/release_package.py` and uploads `GNARLYR.IMG`, `ECHOECHO.img` (the same bytes under the name FiiO's updater accepts), `gnarlyr-source.tar.gz`, `firmware.json`, and `SHA256SUMS` as an Actions artifact. The artifact also includes all official language packs, `language-catalog.json`, and the Pocket Scope, Desktop 98, and Vice 86 themes. Publication requires a successful run of the entire CI workflow.
 
 Point first-time users directly to `ECHOECHO.img`: download, copy to internal storage, eject both drives, unplug and restart. Keep this filename so no rename is needed. After Gnarlyr starts, the companion app can prepare later updates. If FiiO briefly shows Updating and returns to stock, use [first-install troubleshooting](../firmware/docs/device-install.md#briefly-shows-updating-then-returns-to-fiio); the macOS helper handles contiguous allocation and readback as an optional fallback.
 
@@ -13,7 +13,7 @@ A tag is `v` plus the version in `firmware/identity.json` (`v1.0.0`), or that pl
 ### Publish firmware
 
 1. Add a `## <version>` section (for example, `## 1.0.0-beta.6`) to [the release notes](../firmware/docs/release-notes.md). Check the release body with `python3 tools/release_package.py notes <tag>`.
-2. Tag the commit and push the tag.
+2. For a stable release, choose a commit that has landed on `main`. Tag the commit and push the tag.
 3. Run **CI** with the tag as its ref. Wait for the workflow to pass and download its firmware artifact. Preflight embeds the pre-release label when the tag has one.
 4. Verify the image checksum and get owner approval before installing it on the owner's player. Run the release checks in [AGENTS.md](../AGENTS.md) on that exact image.
 5. After the checks pass and the owner approves publication of that build, dispatch **Firmware release** on the same tag. Supply the tag, the CI run ID, and owner approval. The workflow checks the tag, run, and hashes, then publishes the files from that run. It marks a pre-release separately from `latest`.
