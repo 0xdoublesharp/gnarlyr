@@ -239,9 +239,14 @@ CORE_SEAM void audio_engine_clear_words(uint32_t *words, uint32_t frames, uint32
     }
 }
 
+static uint32_t ring_capacity(const AudioEngine *engine)
+{
+    return engine->stretching ? engine->ring_capacity : engine->config.ring_words;
+}
+
 static void reset_positions(AudioEngine *engine)
 {
-    audio_engine_clear_words(engine->config.ring, engine->config.ring_words / WORDS_PER_FRAME, 0,
+    audio_engine_clear_words(engine->config.ring, ring_capacity(engine) / WORDS_PER_FRAME, 0,
                              engine->output_dop);
     engine->produced = 0;
     engine->consumed = 0;
@@ -254,20 +259,15 @@ static void reset_positions(AudioEngine *engine)
 
 static CORE_COLD void start_stretch(AudioEngine *engine)
 {
-    if (engine->stretching) {
-        engine->config.ring_words = engine->ring_capacity;
-    }
     uint32_t words = engine->config.stretch_words;
-    uint32_t capacity = engine->config.ring_words;
+    uint32_t capacity = ring_capacity(engine);
     engine->ring_capacity = capacity;
     engine->stretching =
         engine->speed != UNITY_SPEED && words != 0 && words < capacity &&
         audio_tempo_stage_start((uint8_t *)&engine->config.ring[words],
                                 (capacity - words) * sizeof(uint32_t) / AUDIO_TEMPO_FRAME_BYTES,
                                 engine->decode_rate, engine->speed);
-    if (engine->stretching) {
-        engine->config.ring_words = words;
-    }
+    engine->config.ring_words = engine->stretching ? words : capacity;
 }
 
 static CORE_COLD bool begin_track(AudioEngine *engine, const AudioEngineTrack *track,
