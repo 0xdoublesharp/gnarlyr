@@ -127,6 +127,8 @@ New features should leave at least 4,096 bytes of resident code space free in re
 
 If a fix needs to go below a floor, document why and report the free bytes before and after the fix for review. Adjust only the affected resident code floor on the maintenance branch and rerun `python3 tools/firmware.py sizes`. Keep the normal targets for feature development. The image format, linker limits, and runtime memory budgets still apply.
 
+The 1.0.2 maintenance branch uses a 256-byte development floor to accommodate the charging-state and battery gauge fixes. The release floor stays at 4,096 bytes. Keep the 512-byte development floor on feature branches.
+
 ## Resource checks and hardware acceptance
 
 Before adding device behavior, choose its resident or module location and budget. Define caller-owned state, imported functions, cancellation and module-eviction behavior before connecting a new screen or codec.

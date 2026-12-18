@@ -414,6 +414,17 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
+    def test_usb_audio_samples_charging_while_the_menu_suppresses_battery_reads(self):
+        session, audio, host = self.dac_session(48000)
+        machine = session.machine
+        self.press(machine, KEY_MENU)
+        reads = machine.trace("hal_power_battery")
+        self.assert_usb_charge_sampling(machine)
+        self.assertEqual([], reads)
+        self.assertTrue(audio.running)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
     def test_usb_audio_battery_change_redraws_only_the_header_while_streaming(self):
         session, audio, host = self.dac_session(192000)
         machine = session.machine

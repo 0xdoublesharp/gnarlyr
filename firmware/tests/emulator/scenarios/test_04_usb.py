@@ -656,6 +656,12 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         self.assert_healthy(session)
 
+    def test_usb_storage_samples_charging_between_header_updates(self):
+        session, machine, _, _, _ = self.staying_storage_session()
+        self.assert_usb_charge_sampling(machine)
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
+        self.assert_healthy(session)
+
     def test_usb_storage_header_catches_a_battery_change_made_as_the_session_starts(self):
         from unicorn.arm_const import UC_ARM_REG_LR
         session = self.session(vbus=True)

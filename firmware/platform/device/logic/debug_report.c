@@ -58,7 +58,8 @@ static const char EVENT_NAMES[] = "key\0"
                                   "scan\0"
                                   "cover\0"
                                   "display_fallback\0"
-                                  "ladder";
+                                  "ladder\0"
+                                  "supply";
 enum {
     SCAN_PHASES_COUNT = DEBUG_SCAN_PHASE_COUNT
 };

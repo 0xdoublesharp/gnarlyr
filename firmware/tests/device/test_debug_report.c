@@ -202,6 +202,11 @@ static void with_gauge_readings_the_battery_lines_are_the_gauges(void)
     CHECK(has_line("battery.millivolts: 4180"));
     CHECK(has_line("battery.percent: 97"));
     CHECK(has_line("power.adc_source: gauge"));
+    input.battery.charge_idle = true;
+    format(&input, DEBUG_REPORT_BYTES);
+    CHECK(has_line("battery.charging: 0"));
+    CHECK(has_line("battery.usb_power: 1"));
+    CHECK(has_line("power.charge_pin: 1"));
 }
 
 static DebugReportSlot head_of_formatted(const DebugReportInput *input)
@@ -451,9 +456,11 @@ static void a_power_event_gives_vbus_and_the_raw_charge_pin(void)
     DebugReportInput input = plain_input();
     record(DEBUG_EVENT_POWER, POWER_SAMPLE_VBUS, NULL);
     record(DEBUG_EVENT_POWER, POWER_SAMPLE_CHARGE_PIN, NULL);
+    record(DEBUG_EVENT_SUPPLY, 7, NULL);
     format(&input, DEBUG_REPORT_BYTES);
     CHECK(has_line("event: 1000 power 1 0"));
     CHECK(has_line("event: 1001 power 0 1"));
+    CHECK(has_line("event: 1002 supply 7"));
 }
 
 static void load_script(const char *text_to_run)

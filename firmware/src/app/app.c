@@ -1600,6 +1600,7 @@ static StatusBarState current_status_bar(void)
         .usb_power = battery.usb_power,
         .charging = battery.charging,
         .charging_off = battery.charge_disabled,
+        .charge_idle = battery.charge_idle,
         .locked = app.lock.locked,
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
@@ -2507,6 +2508,7 @@ static uint32_t view_stamp(uint32_t *position)
             (uint32_t)app.settings.battery.shown_hours << 24,
         battery.charging,
         battery.charge_disabled,
+        battery.charge_idle,
         battery.usb_power,
         (uint32_t)bluetooth_of(&app.bluetooth),
         app.lock.locked,
@@ -2689,6 +2691,9 @@ CORE_SEAM void app_step(void)
         update_screen(now_ms);
     }
     follow_usb_chooser(now_ms);
+    if (app.charging) {
+        return;
+    }
     commit_dac_headphones();
     service_discovery(now_ms);
     continue_covers(now_ms);

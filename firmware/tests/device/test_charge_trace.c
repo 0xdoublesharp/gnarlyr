@@ -53,7 +53,8 @@ typedef struct Replay {
     BatteryGauge gauge;
     ChargeTracker tracker;
     BatteryDisplay display;
-    bool usb_power;
+    ChargeState state;
+    uint32_t now_ms;
     uint8_t shown[TRACE_MINUTES];
 } Replay;
 
@@ -62,23 +63,31 @@ static uint16_t raw_for(uint32_t millivolts)
     return (uint16_t)((millivolts * 1024u + 4999u) / 5000u);
 }
 
-static uint8_t replay_second(Replay *replay, const TraceMinute *row, uint32_t millivolts,
-                             uint32_t now_ms)
+static uint8_t replay_second(Replay *replay, const TraceMinute *row, uint32_t millivolts)
 {
     battery_gauge_add(&replay->gauge, raw_for(millivolts));
-    bool high = row->pin != 0;
+    bool was_on_battery = replay->state == CHARGE_ON_BATTERY;
     ChargeState state = charge_tracker_update(
         &replay->tracker,
         (ChargeReading){.usb_power = row->vbus != 0,
-                        .status_high = high,
+                        .status_high = row->pin != 0,
                         .millivolts = battery_gauge_recent_millivolts(&replay->gauge),
-                        .now_ms = now_ms});
-    bool usb_power = state != CHARGE_ON_BATTERY;
-    if (usb_power != replay->usb_power) {
+                        .now_ms = replay->now_ms});
+    if ((state == CHARGE_ON_BATTERY) != was_on_battery) {
         battery_gauge_restart(&replay->gauge);
     }
-    replay->usb_power = usb_power;
+    replay->state = state;
+    replay->now_ms += MILLISECONDS_PER_SECOND;
     return battery_shown_percent(&replay->display, &replay->gauge, &replay->tracker, state);
+}
+
+static uint8_t hold_seconds(Replay *replay, TraceMinute row, uint32_t seconds)
+{
+    uint8_t shown = 0;
+    for (uint32_t second = 0; second < seconds; second++) {
+        shown = replay_second(replay, &row, row.millivolts);
+    }
+    return shown;
 }
 
 static uint32_t between(const TraceMinute *row, uint32_t second)
@@ -93,16 +102,15 @@ static void replay_trace(Replay *replay)
     battery_gauge_init(&replay->gauge);
     charge_tracker_init(&replay->tracker);
     battery_display_init(&replay->display);
-    replay->usb_power = false;
+    replay->state = CHARGE_ON_BATTERY;
     for (int reading = 0; reading < BATTERY_GAUGE_READINGS; reading++) {
         battery_gauge_add(&replay->gauge, raw_for(TRACE[0].millivolts));
     }
     for (uint32_t index = 0; index + 1 < TRACE_MINUTES; index++) {
+        replay->now_ms = TRACE[index].minute * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
         for (uint32_t second = 0; second < SECONDS_PER_MINUTE; second++) {
-            uint32_t now_ms =
-                (TRACE[index].minute * SECONDS_PER_MINUTE + second) * MILLISECONDS_PER_SECOND;
             replay->shown[index] =
-                replay_second(replay, &TRACE[index], between(&TRACE[index], second), now_ms);
+                replay_second(replay, &TRACE[index], between(&TRACE[index], second));
         }
     }
 }
@@ -150,6 +158,65 @@ static void a_real_charge_ends_at_100_within_a_minute_of_the_pin(void)
     replay_trace(&replay);
     CHECK_EQUAL(BATTERY_FULL_PERCENT, replay.shown[index_of(PIN_DONE_MINUTE)]);
     CHECK_EQUAL(BATTERY_FULL_PERCENT, replay.shown[TRACE_MINUTES - 2]);
+}
+
+static void idle_gaps_cannot_raise_the_estimate_for_the_same_active_time(void)
+{
+    TraceMinute active = {.millivolts = 4124, .vbus = 1, .pin = 0};
+    TraceMinute idle = {.millivolts = 4124, .vbus = 1, .pin = 1};
+    Replay pulsed = {0};
+    uint8_t initial = hold_seconds(&pulsed, active, 380);
+    CHECK_EQUAL(89, initial);
+    Replay continuous = pulsed;
+    uint8_t limit = initial;
+    for (uint32_t cycle = 0; cycle < 160; cycle++) {
+        limit = hold_seconds(&continuous, active, 1);
+        CHECK(hold_seconds(&pulsed, idle, 2) <= limit);
+        CHECK(hold_seconds(&pulsed, active, 1) <= limit);
+    }
+    CHECK(limit > initial);
+}
+
+static void a_pause_at_89_percent_survives_unplug_and_reconnection(void)
+{
+    Replay replay = {0};
+    TraceMinute battery = {.millivolts = 4080, .vbus = 0, .pin = 1};
+    TraceMinute active = {.millivolts = 4124, .vbus = 1, .pin = 0};
+    TraceMinute idle = {.millivolts = 4116, .vbus = 1, .pin = 1};
+    CHECK_EQUAL(88, hold_seconds(&replay, battery, 60));
+    CHECK_EQUAL(89, hold_seconds(&replay, active, 406));
+    CHECK_EQUAL(89, hold_seconds(&replay, idle, 82));
+    CHECK_EQUAL(CHARGE_IDLE, replay.state);
+    CHECK(!battery_shown_charging(replay.state, 89, false));
+    battery.millivolts = 4092;
+    CHECK_EQUAL(89, hold_seconds(&replay, battery, 60));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, replay.state);
+    CHECK_EQUAL(89, hold_seconds(&replay, active, 10));
+    CHECK_EQUAL(CHARGE_CHARGING, replay.state);
+}
+
+static void resumed_charging_clears_full_without_unplugging(void)
+{
+    Replay replay;
+    replay_trace(&replay);
+    CHECK_EQUAL(CHARGE_FULL, replay.state);
+    TraceMinute resumed = {.millivolts = 4120, .vbus = 1, .pin = 0};
+    uint8_t shown = hold_seconds(&replay, resumed, 30);
+    CHECK_EQUAL(CHARGE_CHARGING, replay.state);
+    CHECK(shown < BATTERY_FULL_PERCENT);
+    CHECK(battery_shown_charging(replay.state, shown, false));
+}
+
+static void sustained_low_voltage_clears_full_even_if_the_pin_stays_idle(void)
+{
+    Replay replay;
+    replay_trace(&replay);
+    CHECK_EQUAL(CHARGE_FULL, replay.state);
+    TraceMinute idle = {.millivolts = 3800, .vbus = 1, .pin = 1};
+    uint8_t shown = hold_seconds(&replay, idle, 120);
+    CHECK_EQUAL(CHARGE_IDLE, replay.state);
+    CHECK(shown <= battery_percent_for(idle.millivolts) + BATTERY_DISPLAY_REVERSE_STEP);
+    CHECK(!battery_shown_charging(replay.state, shown, false));
 }
 
 typedef struct Flicker {
@@ -328,6 +395,10 @@ int main(void)
         TEST_CASE(a_real_charge_never_jumps_more_than_a_few_points_a_minute),
         TEST_CASE(the_charge_pin_flicker_mid_charge_is_not_a_finished_charge),
         TEST_CASE(a_real_charge_ends_at_100_within_a_minute_of_the_pin),
+        TEST_CASE(idle_gaps_cannot_raise_the_estimate_for_the_same_active_time),
+        TEST_CASE(a_pause_at_89_percent_survives_unplug_and_reconnection),
+        TEST_CASE(resumed_charging_clears_full_without_unplugging),
+        TEST_CASE(sustained_low_voltage_clears_full_even_if_the_pin_stays_idle),
         TEST_CASE(a_charge_from_empty_through_a_blinking_pin_and_cable_dropouts_holds_steady),
         TEST_CASE(a_real_unplug_after_the_flicker_is_on_battery_within_the_hold),
         TEST_CASE(a_recorded_start_on_the_charger_after_the_charge_finished_ends_at_100),

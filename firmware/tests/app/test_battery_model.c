@@ -122,6 +122,8 @@ static void the_power_menu_explains_the_state_and_requires_a_reset_choice(void)
     CHECK(strcmp("About 35 min left", row->value(row->context)) == 0);
     fake_hal_set_battery((HalBattery){.usb_power = true, .charging = true});
     CHECK(strcmp("Charging", row->value(row->context)) == 0);
+    fake_hal_set_battery((HalBattery){.usb_power = true, .charge_idle = true});
+    CHECK(strcmp("USB", row->value(row->context)) == 0);
     fake_hal_set_battery((HalBattery){.usb_power = true, .charge_disabled = true});
     CHECK(strcmp("Charging off", row->value(row->context)) == 0);
     fake_hal_set_battery((HalBattery){.usb_power = true});
