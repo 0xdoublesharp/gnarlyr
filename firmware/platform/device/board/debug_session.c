@@ -151,9 +151,9 @@ void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms)
     if (changed) {
         debug_loop_event(DEBUG_EVENT_POWER, levels);
     }
-    if (vbus) {
+    if (vbus || (watch.supply & ((1u << BOARD_POWER_PAIR_PINS) - 1u))) {
         uint8_t supply = supply_levels();
-        if (changed || supply != watch.supply) {
+        if (supply != watch.supply || (vbus && !(watch.levels & POWER_SAMPLE_VBUS))) {
             debug_loop_event(DEBUG_EVENT_SUPPLY, supply);
             watch.supply = supply;
         }

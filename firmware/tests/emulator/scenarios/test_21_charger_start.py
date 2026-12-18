@@ -185,13 +185,19 @@ class EchoImageTest(EchoImageHarness):
         machine.power_key_released_at_ms = machine.milliseconds() + 150
         rig.run_for(1000)
         self.assertEqual(3, supplies[-1])
+        previous = supplies.copy()
         machine.charge_pin_low = False
         rig.run_for(3000)
-        self.assertEqual([3, 3], supplies[-2:])
+        self.assertEqual(previous, supplies)
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
         machine.power_key_released_at_ms = machine.milliseconds() + 150
         rig.run_for(1000)
         self.assertEqual(7, supplies[-1])
         self.assert_usb_supply_held(machine, start)
+        machine.vbus = False
+        rig.run_for(2500)
+        self.assertEqual((0, 0), self.usb_supply_pins(machine))
+        self.assertEqual(0, supplies[-1] & 3)
         self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 

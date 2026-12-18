@@ -188,14 +188,14 @@ CORE_COLD void board_power_sample(bool vbus)
     uint8_t percent = known ? battery_shown_percent(&board_power_display, &gauge, &supply.charge,
                                                     disabled ? CHARGE_ON_BATTERY : state)
                             : 0;
-    board_power_snapshot =
-        (HalBattery){.known = known,
-                     .percent = percent,
-                     .charge_disabled = disabled,
-                     .charge_idle = !disabled && state == CHARGE_IDLE,
-                     .charging = battery_shown_charging(state, percent, disabled),
-                     .usb_power = usb_power,
-                     .millivolts = recent};
+    ChargeState shown = battery_shown_state(state, percent, disabled);
+    board_power_snapshot = (HalBattery){.known = known,
+                                        .percent = percent,
+                                        .charge_disabled = disabled,
+                                        .charge_idle = shown == CHARGE_IDLE,
+                                        .charging = shown == CHARGE_CHARGING,
+                                        .usb_power = usb_power,
+                                        .millivolts = recent};
     board_debug_power_levels(vbus, status_high, now_ms);
 }
 

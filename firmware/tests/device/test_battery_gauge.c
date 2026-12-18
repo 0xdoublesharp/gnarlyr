@@ -943,6 +943,9 @@ static void a_cable_dip_cannot_spend_the_idle_interval_on_topping(void)
     CHECK_EQUAL(89, shown_at(&view, end + 1801000, false));
     CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS, view.tracker.topping_ms);
     shown_at(&view, end + 1801250, false);
+    CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS, view.tracker.topping_ms);
+    shown_at(&view, end + 1801000 + CHARGE_PLATEAU_MS, false);
+    shown_at(&view, end + 1801250 + CHARGE_PLATEAU_MS, false);
     CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS + 250, view.tracker.topping_ms);
     shown_at(&view, end + 1981250, false);
     CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS + 250, view.tracker.topping_ms);
@@ -1014,15 +1017,15 @@ static void discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_la
                 charge_at(&tracker, CHARGE_PLATEAU_MS + 2000 + CHARGE_FULL_HOLD_MS, true, 3990));
 }
 
-static void shown_charging_stays_true_while_full_charge_ramps_to_100(void)
+static void a_finished_charge_never_restarts_the_bolt_while_ramping_to_100(void)
 {
-    CHECK(battery_shown_charging(CHARGE_CHARGING, 50, false));
-    CHECK(battery_shown_charging(CHARGE_FULL, 92, false));
-    CHECK(battery_shown_charging(CHARGE_FULL, BATTERY_CHARGING_MAX_PERCENT, false));
-    CHECK(!battery_shown_charging(CHARGE_FULL, BATTERY_FULL_PERCENT, false));
-    CHECK(!battery_shown_charging(CHARGE_FULL, 95, true));
-    CHECK(!battery_shown_charging(CHARGE_CHARGING, 50, true));
-    CHECK(!battery_shown_charging(CHARGE_ON_BATTERY, 50, false));
+    CHECK_EQUAL(CHARGE_CHARGING, battery_shown_state(CHARGE_CHARGING, 50, false));
+    CHECK_EQUAL(CHARGE_IDLE, battery_shown_state(CHARGE_FULL, 92, false));
+    CHECK_EQUAL(CHARGE_IDLE, battery_shown_state(CHARGE_FULL, BATTERY_CHARGING_MAX_PERCENT, false));
+    CHECK_EQUAL(CHARGE_FULL, battery_shown_state(CHARGE_FULL, BATTERY_FULL_PERCENT, false));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, battery_shown_state(CHARGE_FULL, 95, true));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, battery_shown_state(CHARGE_CHARGING, 50, true));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, battery_shown_state(CHARGE_ON_BATTERY, 50, false));
 }
 
 static void charging_disabled_on_usb_steps_down_on_a_three_point_drop(void)
@@ -1045,7 +1048,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch),
-        TEST_CASE(shown_charging_stays_true_while_full_charge_ramps_to_100),
+        TEST_CASE(a_finished_charge_never_restarts_the_bolt_while_ramping_to_100),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
         TEST_CASE(charging_disabled_on_usb_steps_down_on_a_three_point_drop),
         TEST_CASE(readings_scale_to_millivolts_through_the_divider),

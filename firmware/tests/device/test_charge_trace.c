@@ -187,12 +187,41 @@ static void a_pause_at_89_percent_survives_unplug_and_reconnection(void)
     CHECK_EQUAL(89, hold_seconds(&replay, active, 406));
     CHECK_EQUAL(89, hold_seconds(&replay, idle, 82));
     CHECK_EQUAL(CHARGE_IDLE, replay.state);
-    CHECK(!battery_shown_charging(replay.state, 89, false));
+    CHECK_EQUAL(CHARGE_IDLE, battery_shown_state(replay.state, 89, false));
     battery.millivolts = 4092;
     CHECK_EQUAL(89, hold_seconds(&replay, battery, 60));
     CHECK_EQUAL(CHARGE_ON_BATTERY, replay.state);
     CHECK_EQUAL(89, hold_seconds(&replay, active, 10));
     CHECK_EQUAL(CHARGE_CHARGING, replay.state);
+}
+
+static void intermittent_charging_with_a_falling_cell_cannot_accumulate_full(void)
+{
+    Replay replay = {0};
+    TraceMinute active = {.millivolts = 4124, .vbus = 1};
+    TraceMinute idle = {.vbus = 1, .pin = 1};
+    for (int cycle = 0; cycle < 8; cycle++) {
+        hold_seconds(&replay, active, 180);
+        for (uint32_t second = 0; second < 600; second++) {
+            replay_second(&replay, &idle, 4110 - 70 * second / 600);
+            CHECK(replay.state != CHARGE_FULL);
+        }
+    }
+    CHECK(replay.display.shown <= 90);
+}
+
+static void a_small_sag_after_full_relaxes_toward_the_idle_voltage(void)
+{
+    Replay replay;
+    replay_trace(&replay);
+    CHECK_EQUAL(CHARGE_FULL, replay.state);
+    TraceMinute idle = {.millivolts = 4095, .vbus = 1, .pin = 1};
+    CHECK_EQUAL(99, hold_seconds(&replay, idle, 30));
+    CHECK_EQUAL(CHARGE_IDLE, replay.state);
+    uint8_t shown = hold_seconds(&replay, idle, 1200);
+    CHECK(shown >= 89 && shown <= 90);
+    idle.vbus = 0;
+    CHECK_EQUAL(shown, hold_seconds(&replay, idle, 5));
 }
 
 static void resumed_charging_clears_full_without_unplugging(void)
@@ -203,8 +232,12 @@ static void resumed_charging_clears_full_without_unplugging(void)
     TraceMinute resumed = {.millivolts = 4120, .vbus = 1, .pin = 0};
     uint8_t shown = hold_seconds(&replay, resumed, 30);
     CHECK_EQUAL(CHARGE_CHARGING, replay.state);
-    CHECK(shown < BATTERY_FULL_PERCENT);
-    CHECK(battery_shown_charging(replay.state, shown, false));
+    CHECK_EQUAL(99, shown);
+    CHECK_EQUAL(CHARGE_CHARGING, battery_shown_state(replay.state, shown, false));
+    CHECK(hold_seconds(&replay, resumed, 270) >= 95);
+    resumed.pin = 1;
+    CHECK(hold_seconds(&replay, resumed, 30) >= 95);
+    CHECK_EQUAL(CHARGE_IDLE, replay.state);
 }
 
 static void sustained_low_voltage_clears_full_even_if_the_pin_stays_idle(void)
@@ -216,7 +249,7 @@ static void sustained_low_voltage_clears_full_even_if_the_pin_stays_idle(void)
     uint8_t shown = hold_seconds(&replay, idle, 120);
     CHECK_EQUAL(CHARGE_IDLE, replay.state);
     CHECK(shown <= battery_percent_for(idle.millivolts) + BATTERY_DISPLAY_REVERSE_STEP);
-    CHECK(!battery_shown_charging(replay.state, shown, false));
+    CHECK_EQUAL(CHARGE_IDLE, battery_shown_state(replay.state, shown, false));
 }
 
 typedef struct Flicker {
@@ -385,7 +418,7 @@ static void a_recorded_start_on_the_charger_after_the_charge_finished_ends_at_10
     CHECK_EQUAL(0, wrong);
     CHECK(first_full > CHARGER_START_CHARGING_S);
     CHECK(first_full <= CHARGER_START_FULL_S);
-    CHECK(!battery_shown_charging(start.state, shown, false));
+    CHECK_EQUAL(CHARGE_FULL, battery_shown_state(start.state, shown, false));
 }
 
 int main(void)
@@ -397,6 +430,8 @@ int main(void)
         TEST_CASE(a_real_charge_ends_at_100_within_a_minute_of_the_pin),
         TEST_CASE(idle_gaps_cannot_raise_the_estimate_for_the_same_active_time),
         TEST_CASE(a_pause_at_89_percent_survives_unplug_and_reconnection),
+        TEST_CASE(intermittent_charging_with_a_falling_cell_cannot_accumulate_full),
+        TEST_CASE(a_small_sag_after_full_relaxes_toward_the_idle_voltage),
         TEST_CASE(resumed_charging_clears_full_without_unplugging),
         TEST_CASE(sustained_low_voltage_clears_full_even_if_the_pin_stays_idle),
         TEST_CASE(a_charge_from_empty_through_a_blinking_pin_and_cable_dropouts_holds_steady),

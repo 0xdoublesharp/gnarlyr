@@ -165,7 +165,17 @@ CORE_COLD static void clear_topping(ChargeTracker *tracker)
 
 CORE_COLD static void follow_topping(ChargeTracker *tracker, ChargeReading reading)
 {
-    if (!tracker->pin_low || reading.millivolts < CHARGE_FULL_MIN_MILLIVOLTS) {
+    if (!tracker->pin_low) {
+        if (deadline_elapsed(reading.now_ms, tracker->pin_since_ms, CHARGE_PLATEAU_MS)) {
+            tracker->topping = false;
+            tracker->topped = false;
+            if (reading.millivolts < CHARGE_FULL_CELL_MILLIVOLTS) {
+                tracker->topping_ms = 0;
+            }
+        }
+        return;
+    }
+    if (reading.millivolts < CHARGE_FULL_MIN_MILLIVOLTS) {
         return;
     }
     if (!tracker->topping) {
@@ -289,14 +299,28 @@ CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGa
     bool full = state == CHARGE_FULL;
     bool on_usb = state != CHARGE_ON_BATTERY;
     uint32_t now_ms = tracker->checked_ms;
-    uint32_t percent = battery_gauge_percent(gauge, full || (on_usb && tracker->pin_low_seen));
-    if (on_usb) {
+    uint32_t percent =
+        battery_gauge_percent(gauge, full || (state == CHARGE_CHARGING && tracker->pin_low_seen));
+    if (on_usb && state != CHARGE_IDLE) {
         percent += tracker->topping_ms / CHARGE_TOPPING_STEP_MS;
     }
     if (!full) {
+        if (!on_usb || tracker->plateau_millivolts < CHARGE_FULL_MIN_MILLIVOLTS ||
+            percent >= display->shown) {
+            display->settling = false;
+        }
         if (on_usb) {
             if (display->shown == BATTERY_FULL_PERCENT) {
                 display->shown = BATTERY_CHARGING_MAX_PERCENT;
+                display->settling = true;
+                display->settled_ms = now_ms;
+            }
+            if (display->settling) {
+                if (deadline_elapsed(now_ms, display->settled_ms, CHARGE_TOPPING_STEP_MS)) {
+                    display->settled_ms = now_ms;
+                    display->shown--;
+                }
+                return display->shown;
             }
             if (state == CHARGE_IDLE && display->shown_known && percent > display->shown) {
                 return display->shown;

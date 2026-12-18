@@ -48,6 +48,8 @@ uint8_t battery_gauge_percent(const BatteryGauge *gauge, bool charging);
 typedef struct BatteryDisplay {
     bool shown_known;
     uint8_t shown;
+    bool settling;
+    uint32_t settled_ms;
 } BatteryDisplay;
 
 void battery_display_init(BatteryDisplay *display);
@@ -100,10 +102,12 @@ static inline ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeRe
 
 uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
                               const ChargeTracker *tracker, ChargeState state);
-static inline bool battery_shown_charging(ChargeState state, uint8_t percent, bool disabled)
+static inline ChargeState battery_shown_state(ChargeState state, uint8_t percent, bool disabled)
 {
-    return !disabled &&
-           (state == CHARGE_CHARGING || (state == CHARGE_FULL && percent < BATTERY_FULL_PERCENT));
+    if (disabled) {
+        return CHARGE_ON_BATTERY;
+    }
+    return state == CHARGE_FULL && percent < BATTERY_FULL_PERCENT ? CHARGE_IDLE : state;
 }
 
 enum {
