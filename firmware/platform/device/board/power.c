@@ -33,6 +33,7 @@ typedef struct PowerSupply {
     uint8_t care_saved;
     uint8_t care_supply;
     uint16_t care_target_mv;
+    bool vbus;
     ChargeTracker charge;
 } PowerSupply;
 
@@ -116,9 +117,10 @@ void board_power_tick(uint32_t now_ms)
 
 void board_power_poll(void)
 {
-    if (power_due) {
+    bool vbus = usb_vbus_present();
+    if (power_due || vbus != supply.vbus) {
         power_due = false;
-        board_power_sample(usb_vbus_present());
+        board_power_sample(vbus);
     }
 }
 
@@ -171,6 +173,10 @@ CORE_COLD void board_power_sample(bool vbus)
     bool cable = vbus && !board_debug_usb_supply_held_off();
     BatteryGauge gauge = board_battery_gauge();
     uint32_t now_ms = hal_clock_milliseconds();
+    if (supply.vbus && !vbus) {
+        supply.charge.checked_ms = now_ms;
+    }
+    supply.vbus = vbus;
     uint16_t recent = (uint16_t)battery_gauge_recent_millivolts(&gauge);
     usb_supply_follow(cable, gauge.count >= BATTERY_RECENT_READINGS, recent, now_ms);
     bool status_high = gpio_read(CHARGE_STATUS);
