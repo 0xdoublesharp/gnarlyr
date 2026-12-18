@@ -5,12 +5,14 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 ## [1.0.2] - Unreleased
 
 - Remove a song from Favorite Tracks or Now Playing without deleting the audio file or interrupting playback. Older and imported playlists stay protected.
-- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. The battery gauge no longer counts pauses as charging time. If charging pauses before the battery is full, the screen shows USB and keeps the percentage visible. The gauge also clears Full when charging resumes.
+- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. The battery gauge no longer counts pauses as charging time. If charging pauses before the battery is full, the screen shows USB and keeps the percentage visible. When charging resumes, the gauge clears Full and corrects the percentage gradually near the top of the charge.
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
 - Fixed a playback issue that could swap the left and right channels after skipping between tracks at the same sample rate, seeking, or resuming after a pause. [#151](https://github.com/0xdoublesharp/gnarlyr/issues/151)
+- When the ECHO wakes, it tries to reconnect to your Bluetooth headphones without showing a false disconnect message. If nothing connects, the radio turns off again.
+- The VU meters and spectrum display follow the music at different playback speeds. Switching back to normal speed clears the audio buffer before playback resumes.
 - Recap and listening stats look up missing songs in small batches so you can still use the controls while the player searches. [#137](https://github.com/0xdoublesharp/gnarlyr/issues/137)
 - The macOS command-line tools recognize the ECHO in USB Host reports and check the mounted drives against the player. The first-install tool starts on Python 3.9 again. [#146](https://github.com/0xdoublesharp/gnarlyr/issues/146)
-- The player now finds FAT32 or exFAT music volumes in any of the four primary partition slots on MBR cards. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2.
+- The player now finds FAT32 or exFAT music volumes in any of the four primary partition slots on MBR cards. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2. Format card now handles 32 GiB cards that report allocation units of 24, 32, or 64 MiB.
 - Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
 - Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
 - Fixed blank covers in Cover Flow after a background artwork refresh, including when the screen wakes.
