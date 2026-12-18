@@ -29,4 +29,3 @@ static inline int bluetooth_link_find_known(const BluetoothLink *link,
 }
 
 void bluetooth_link_reset_session(BluetoothLink *link, uint32_t now_ms);
-void bluetooth_link_wake(BluetoothLink *link, uint32_t now_ms);

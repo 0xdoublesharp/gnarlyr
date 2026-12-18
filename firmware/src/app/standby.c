@@ -18,21 +18,24 @@ CORE_SEAM void standby_follow(Standby *standby, PowerPolicy *power, const Settin
     }
     standby->active = power->standby_active;
     HalBattery battery = hal_power_battery();
+    uint32_t now_ms = hal_clock_milliseconds();
+    uint16_t mv = battery.known ? battery.millivolts : 0;
     if (standby->active) {
         standby->entries++;
-        standby->entry_ms = hal_clock_milliseconds();
-        standby->entry_mv = battery.known ? battery.millivolts : 0;
-        standby->bluetooth_enabled = hal_bluetooth_status()->state != HAL_BLUETOOTH_OFF;
+        standby->entry_ms = now_ms;
+        standby->entry_mv = mv;
+        HalBluetoothState state = hal_bluetooth_status()->state;
+        standby->bluetooth_enabled =
+            state == HAL_BLUETOOTH_STARTING || state >= HAL_BLUETOOTH_READY;
         app_release_audio();
         hal_audio_release();
-        hal_bluetooth_set_power(false);
     } else {
         standby->wakes++;
-        standby->wake_ms = hal_clock_milliseconds();
-        standby->wake_mv = battery.known ? battery.millivolts : 0;
+        standby->wake_ms = now_ms;
+        standby->wake_mv = mv;
         standby->waking = true;
-        hal_bluetooth_set_power(standby->bluetooth_enabled);
     }
+    app_bluetooth_standby();
 }
 
 void standby_frame(Standby *standby)

@@ -10422,6 +10422,110 @@ static void unplugging_ends_a_one_time_play_on_usb_power(void)
     CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
 }
 
+static const HalBluetoothDevice STANDBY_BUDS = {.address = {1, 2, 3, 4, 5, 6}, .name = "Buds"};
+
+static void start_with_bluetooth_standby(bool enabled)
+{
+    start_app_with_library();
+    Settings chosen = settings_defaults();
+    chosen.standby_enabled = true;
+    chosen.screen_timeout = SCREEN_TIMEOUT_OPTION_COUNT - 1;
+    chosen.auto_off = 0;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&chosen, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    BluetoothSaved saved = {.enabled = enabled, .count = 1};
+    saved.devices[0] = STANDBY_BUDS;
+    bluetooth_store_save(&saved);
+    restart_app();
+    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    CHECK_EQUAL(enabled, fake_hal_bluetooth_powered());
+}
+
+static void a_long_standby_restarts_the_radio_idle_budget_at_wake(void)
+{
+    for (int usb = 0; usb < 2; usb++) {
+        start_with_bluetooth_standby(true);
+        fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+        step();
+        tap(KEY_POWER);
+        CHECK(app_standby()->active);
+        CHECK_EQUAL(24, hal_system_clock_mhz());
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS + 1000);
+        CHECK(!fake_hal_bluetooth_powered());
+        if (usb) {
+            app_resume_after_usb();
+            step();
+        } else {
+            tap(KEY_POWER);
+        }
+        CHECK(!app_standby()->active);
+        CHECK(fake_hal_bluetooth_powered());
+        CHECK(hal_system_clock_mhz() > 24);
+        int attempts = fake_hal_bluetooth_connect_count();
+        fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+        step();
+        CHECK_EQUAL(attempts + 1, fake_hal_bluetooth_connect_count());
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS - 1);
+        CHECK(fake_hal_bluetooth_powered());
+        wait_ms(1);
+        CHECK(!fake_hal_bluetooth_powered());
+    }
+}
+
+static void standby_does_not_announce_a_lost_link_or_resume_audio(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = STANDBY_BUDS;
+    step();
+    play_first_album_track();
+    CHECK(fake_hal_bluetooth()->streaming);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_bluetooth_powered());
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS + 1000);
+    tap(KEY_POWER);
+    CHECK(!toast_is("Disconnected from Buds"));
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = STANDBY_BUDS;
+    step();
+    CHECK(toast_is("Connected to Buds"));
+    CHECK(!fake_hal_bluetooth()->streaming);
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(fake_hal_bluetooth_powered());
+}
+
+static void standby_keeps_a_disabled_or_dozing_radio_asleep(void)
+{
+    for (int enabled = 0; enabled < 2; enabled++) {
+        start_with_bluetooth_standby(enabled != 0);
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+        CHECK(!fake_hal_bluetooth_powered());
+        tap(KEY_POWER);
+        CHECK(app_standby()->active);
+        tap(KEY_POWER);
+        CHECK(!app_standby()->active);
+        CHECK(!fake_hal_bluetooth_powered());
+    }
+}
+
+static void a_dac_session_cancels_the_pending_standby_radio_wake(void)
+{
+    start_with_bluetooth_standby(true);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    app_bluetooth_off();
+    app_resume_after_usb();
+    step();
+    CHECK(!app_standby()->active);
+    CHECK(!fake_hal_bluetooth_powered());
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(!fake_hal_bluetooth_powered());
+}
+
 static void standby_keeps_the_queue_and_position_until_power_wakes(void)
 {
     start_app_with_library();
@@ -10640,6 +10744,10 @@ int main(void)
         TEST_CASE(standby_low_battery_really_powers_off),
         TEST_CASE(standby_deadline_really_powers_off_instead_of_reentering),
         TEST_CASE(standby_keeps_the_queue_and_position_until_power_wakes),
+        TEST_CASE(a_long_standby_restarts_the_radio_idle_budget_at_wake),
+        TEST_CASE(standby_does_not_announce_a_lost_link_or_resume_audio),
+        TEST_CASE(standby_keeps_a_disabled_or_dozing_radio_asleep),
+        TEST_CASE(a_dac_session_cancels_the_pending_standby_radio_wake),
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
         TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
