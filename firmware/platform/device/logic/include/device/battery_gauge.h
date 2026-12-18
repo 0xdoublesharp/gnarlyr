@@ -85,11 +85,18 @@ typedef struct ChargeTracker {
     bool pin_low;
     bool active_confirmed;
     bool topping;
+    bool cable_missing;
 } ChargeTracker;
 
 void charge_tracker_init(ChargeTracker *tracker);
-void charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms);
-ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading);
+bool charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms);
+ChargeState charge_tracker_pin(ChargeTracker *tracker, ChargeReading reading);
+
+static inline ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
+{
+    charge_tracker_cable(tracker, reading.usb_power, reading.now_ms);
+    return charge_tracker_pin(tracker, reading);
+}
 
 uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
                               const ChargeTracker *tracker, ChargeState state);

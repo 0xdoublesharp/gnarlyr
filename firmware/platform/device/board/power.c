@@ -14,9 +14,7 @@
 
 enum {
     POWER_POLL_MS = 250,
-    DAC_DISCHARGE_MS = 1000,
-    USB_SOURCE_BATTERY = 1,
-    USB_SOURCE_CABLE = 2
+    DAC_DISCHARGE_MS = 1000
 };
 
 static const GpioPin POWER_KEY = {2, 5};
@@ -70,13 +68,6 @@ __attribute__((noinline)) CORE_COLD static void
 usb_supply_follow(bool cable, bool known, uint16_t recent_mv, uint32_t now_ms)
 {
     PowerSupply *state = &supply;
-    bool connected = state->charge.usb_power;
-    charge_tracker_cable(&state->charge, cable, now_ms);
-    if (connected != state->charge.usb_power) {
-        state->care_supply = BATTERY_CARE_FULL;
-        state->care_target_mv = 0;
-        state->care = state->care_saved;
-    }
     if (!cable && state->charge.usb_power && !board_debug_usb_supply_held_off()) {
         return;
     }
@@ -166,32 +157,32 @@ bool hal_power_take_usb_start(void)
            supply.charge.usb_power;
 }
 BatteryDisplay board_power_display;
-static uint8_t usb_last;
 
 CORE_COLD void board_power_sample(bool vbus)
 {
     bool cable = vbus && !board_debug_usb_supply_held_off();
     BatteryGauge gauge = board_battery_gauge();
     uint32_t now_ms = hal_clock_milliseconds();
-    if (supply.vbus && !vbus) {
-        supply.charge.checked_ms = now_ms;
-    }
     supply.vbus = vbus;
+    bool changed = charge_tracker_cable(&supply.charge, cable, now_ms);
+    if (changed) {
+        supply.care_supply = BATTERY_CARE_FULL;
+        supply.care_target_mv = 0;
+        supply.care = supply.care_saved;
+    }
     uint16_t recent = (uint16_t)battery_gauge_recent_millivolts(&gauge);
     usb_supply_follow(cable, gauge.count >= BATTERY_RECENT_READINGS, recent, now_ms);
     bool status_high = gpio_read(CHARGE_STATUS);
     ChargeState state =
-        charge_tracker_update(&supply.charge, (ChargeReading){.usb_power = cable,
-                                                              .status_high = status_high,
-                                                              .millivolts = recent,
-                                                              .now_ms = now_ms});
+        charge_tracker_pin(&supply.charge, (ChargeReading){.usb_power = cable,
+                                                           .status_high = status_high,
+                                                           .millivolts = recent,
+                                                           .now_ms = now_ms});
     bool usb_power = state != CHARGE_ON_BATTERY;
-    uint8_t source = usb_power ? USB_SOURCE_CABLE : USB_SOURCE_BATTERY;
-    if (usb_last != 0 && usb_last != source) {
+    if (changed && battery_gauge_known(&gauge)) {
         board_battery_restart();
         battery_gauge_restart(&gauge);
     }
-    usb_last = source;
     bool disabled = usb_power && supply.care_supply != BATTERY_CARE_FULL;
     bool known = battery_gauge_known(&gauge);
     uint8_t percent = known ? battery_shown_percent(&board_power_display, &gauge, &supply.charge,

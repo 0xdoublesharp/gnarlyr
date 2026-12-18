@@ -274,6 +274,7 @@ static void a_brief_active_pin_does_not_cancel_full(void)
     charge_at(&tracker, 6000, true, 4200);
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 9000, true, 4200));
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 60000, false, 4120));
+    CHECK_EQUAL(CHARGE_FULL, charge_tracker_update(&tracker, (ChargeReading){.now_ms = 60000}));
     CHECK_EQUAL(
         CHARGE_ON_BATTERY,
         charge_tracker_update(&tracker, (ChargeReading){.now_ms = 60000 + CHARGE_CABLE_HOLD_MS}));
@@ -328,6 +329,7 @@ static void the_first_cable_sample_protects_the_first_gauge_read_across_wrap(voi
     CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 0));
     charge_tracker_cable(&tracker, true, 100);
     CHECK_EQUAL(UINT32_MAX - 999u, tracker.usb_since_ms);
+    CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 100));
     CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 100 + CHARGE_CABLE_HOLD_MS - 1));
     CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&tracker, 100 + CHARGE_CABLE_HOLD_MS));
 }
@@ -352,9 +354,31 @@ static void a_cable_out_for_the_whole_hold_is_on_battery(void)
     charge_tracker_init(&tracker);
     charge_at(&tracker, 0, false, 3600);
     CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 1000));
-    CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&tracker, CHARGE_CABLE_HOLD_MS));
+    CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&tracker, 1000 + CHARGE_CABLE_HOLD_MS - 1));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&tracker, 1000 + CHARGE_CABLE_HOLD_MS));
     CHECK(!tracker.usb_power);
-    CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&tracker, CHARGE_CABLE_HOLD_MS + 1000));
+}
+
+static void reconnect_checks_the_hold_before_refreshing_the_cable(void)
+{
+    uint32_t lost = UINT32_MAX - 1000;
+    for (uint32_t gap = CHARGE_CABLE_HOLD_MS - 1; gap <= CHARGE_CABLE_HOLD_MS + 1; gap++) {
+        ChargeTracker tracker;
+        start_at_full_voltage(&tracker, lost - 10000);
+        charge_at(&tracker, lost - 4000, true, 4200);
+        CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, lost - 200, true, 4200));
+        CHECK_EQUAL(CHARGE_FULL, cable_out_at(&tracker, lost));
+        CHECK_EQUAL(CHARGE_FULL, cable_out_at(&tracker, lost + 1700));
+        ChargeState state = charge_at(&tracker, lost + gap, true, 4120);
+        if (gap < CHARGE_CABLE_HOLD_MS) {
+            CHECK_EQUAL(CHARGE_FULL, state);
+            CHECK_EQUAL(lost - 10000, tracker.usb_since_ms);
+        } else {
+            CHECK_EQUAL(CHARGE_CHARGING, state);
+            CHECK_EQUAL(lost + gap, tracker.usb_since_ms);
+            CHECK(!tracker.active_confirmed);
+        }
+    }
 }
 
 static void a_full_charge_stays_full_through_a_cable_dropout(void)
@@ -655,6 +679,7 @@ static void a_high_pin_without_charging_keeps_the_measured_percentage(void)
     view.millivolts = 4170;
     fill_gauge(&view.gauge, view.millivolts);
     CHECK_EQUAL(95, shown_at(&view, 901000, true));
+    cable_out_at(&view.tracker, 901000);
     CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&view.tracker, 901000 + CHARGE_CABLE_HOLD_MS));
 }
 
@@ -734,6 +759,7 @@ static void stopping_at_89_percent_cannot_advance_the_gauge_while_idle(void)
     CHECK_EQUAL(89, shown_at(&view, 436000, true));
     CHECK_EQUAL(89, shown_at(&view, 4000000, true));
     CHECK(!view.tracker.full);
+    cable_out_at(&view.tracker, 4000000);
     CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&view.tracker, 4000000 + CHARGE_CABLE_HOLD_MS));
     fill_gauge(&view.gauge, 4092);
     CHECK_EQUAL(
@@ -1054,6 +1080,7 @@ int main(void)
         TEST_CASE(the_first_cable_sample_protects_the_first_gauge_read_across_wrap),
         TEST_CASE(a_cable_dropout_shorter_than_the_hold_keeps_charging),
         TEST_CASE(a_cable_out_for_the_whole_hold_is_on_battery),
+        TEST_CASE(reconnect_checks_the_hold_before_refreshing_the_cable),
         TEST_CASE(a_full_charge_stays_full_through_a_cable_dropout),
         TEST_CASE(a_status_pin_blinking_once_a_second_keeps_a_low_battery_charging),
         TEST_CASE(a_status_pin_blinking_once_a_second_near_full_is_not_full),

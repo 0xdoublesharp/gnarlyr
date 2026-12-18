@@ -210,23 +210,29 @@ CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReadi
            deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
 }
 
-CORE_COLD void charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms)
+CORE_COLD bool charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms)
 {
-    if (cable) {
-        if (!tracker->usb_power) {
-            tracker->usb_power = true;
-            tracker->usb_since_ms = now_ms;
-            tracker->pin_since_ms = now_ms;
-        }
+    bool expired = tracker->cable_missing &&
+                   deadline_elapsed(now_ms, tracker->checked_ms, CHARGE_CABLE_HOLD_MS);
+    if (expired) {
+        charge_tracker_init(tracker);
+    }
+    bool attached = cable && !tracker->usb_power;
+    if (attached) {
+        tracker->usb_power = true;
+        tracker->usb_since_ms = now_ms;
+        tracker->pin_since_ms = now_ms;
+    }
+    if (!tracker->cable_missing || cable) {
         tracker->checked_ms = now_ms;
-    } else if (tracker->usb_power) {
+    }
+    tracker->cable_missing = !cable && tracker->usb_power;
+    if (tracker->cable_missing) {
         tracker->pin_low = false;
         tracker->changing = false;
         tracker->pin_since_ms = now_ms;
-        if (deadline_elapsed(now_ms, tracker->checked_ms, CHARGE_CABLE_HOLD_MS)) {
-            charge_tracker_init(tracker);
-        }
     }
+    return expired || attached;
 }
 
 CORE_COLD static void follow_full(ChargeTracker *tracker, ChargeReading reading, bool high_rail)
@@ -255,9 +261,8 @@ CORE_COLD static void follow_full(ChargeTracker *tracker, ChargeReading reading,
     }
 }
 
-CORE_COLD ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
+CORE_COLD ChargeState charge_tracker_pin(ChargeTracker *tracker, ChargeReading reading)
 {
-    charge_tracker_cable(tracker, reading.usb_power, reading.now_ms);
     if (!tracker->usb_power) {
         return CHARGE_ON_BATTERY;
     }
