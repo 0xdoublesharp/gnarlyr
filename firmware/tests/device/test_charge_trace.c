@@ -195,7 +195,7 @@ static void a_pause_at_89_percent_survives_unplug_and_reconnection(void)
     CHECK_EQUAL(CHARGE_CHARGING, replay.state);
 }
 
-static void intermittent_charging_with_a_falling_cell_cannot_accumulate_full(void)
+static void replay_falling_cell(bool flicker)
 {
     Replay replay = {0};
     TraceMinute active = {.millivolts = 4124, .vbus = 1};
@@ -203,11 +203,33 @@ static void intermittent_charging_with_a_falling_cell_cannot_accumulate_full(voi
     for (int cycle = 0; cycle < 8; cycle++) {
         hold_seconds(&replay, active, 180);
         for (uint32_t second = 0; second < 600; second++) {
-            replay_second(&replay, &idle, 4110 - 70 * second / 600);
+            idle.pin = !flicker || second % 60 != 59;
+            uint8_t prior = replay.display.shown;
+            uint8_t shown = replay_second(&replay, &idle, 4110 - 70 * second / 600);
+            CHECK(shown + 1 >= prior);
             CHECK(replay.state != CHARGE_FULL);
         }
     }
     CHECK(replay.display.shown <= 90);
+}
+
+static void intermittent_charging_with_a_falling_cell_cannot_accumulate_full(void)
+{
+    replay_falling_cell(false);
+    replay_falling_cell(true);
+}
+
+static void resuming_after_a_pause_cannot_cost_ten_points_in_one_reading(void)
+{
+    Replay replay = {0};
+    TraceMinute active = {.millivolts = 4124, .vbus = 1};
+    TraceMinute idle = {.millivolts = 4060, .vbus = 1, .pin = 1};
+    CHECK_EQUAL(94, hold_seconds(&replay, active, 765));
+    CHECK_EQUAL(94, hold_seconds(&replay, idle, 150));
+    CHECK_EQUAL(CHARGE_IDLE, replay.state);
+    CHECK_EQUAL(94, hold_seconds(&replay, active, 1));
+    CHECK_EQUAL(CHARGE_CHARGING, replay.state);
+    CHECK_EQUAL(93, hold_seconds(&replay, active, 80));
 }
 
 static void a_small_sag_after_full_relaxes_toward_the_idle_voltage(void)
@@ -431,6 +453,7 @@ int main(void)
         TEST_CASE(idle_gaps_cannot_raise_the_estimate_for_the_same_active_time),
         TEST_CASE(a_pause_at_89_percent_survives_unplug_and_reconnection),
         TEST_CASE(intermittent_charging_with_a_falling_cell_cannot_accumulate_full),
+        TEST_CASE(resuming_after_a_pause_cannot_cost_ten_points_in_one_reading),
         TEST_CASE(a_small_sag_after_full_relaxes_toward_the_idle_voltage),
         TEST_CASE(resumed_charging_clears_full_without_unplugging),
         TEST_CASE(sustained_low_voltage_clears_full_even_if_the_pin_stays_idle),

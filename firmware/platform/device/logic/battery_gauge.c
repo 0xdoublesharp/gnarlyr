@@ -11,6 +11,7 @@ enum {
     PERCENT_PER_POINT = 10,
     CURVE_FULL_MILLIVOLTS = 4200,
     CHARGING_OFFSET_MILLIVOLTS = 50,
+    TOPPING_RESET_MILLIVOLTS = CHARGE_FULL_MIN_MILLIVOLTS - CHARGING_OFFSET_MILLIVOLTS,
     TOPPING_MAX_MS = BATTERY_FULL_PERCENT * CHARGE_TOPPING_STEP_MS,
     TOPPING_MAX_GAP_MS = 1000
 };
@@ -166,12 +167,12 @@ CORE_COLD static void clear_topping(ChargeTracker *tracker)
 CORE_COLD static void follow_topping(ChargeTracker *tracker, ChargeReading reading)
 {
     if (!tracker->pin_low) {
-        if (deadline_elapsed(reading.now_ms, tracker->pin_since_ms, CHARGE_PLATEAU_MS)) {
+        if (reading.millivolts < CHARGE_FULL_CELL_MILLIVOLTS &&
+            deadline_elapsed(reading.now_ms, tracker->pin_since_ms, CHARGE_ACTIVE_HOLD_MS)) {
+            clear_topping(tracker);
+        } else if (deadline_elapsed(reading.now_ms, tracker->pin_since_ms, CHARGE_PLATEAU_MS)) {
             tracker->topping = false;
             tracker->topped = false;
-            if (reading.millivolts < CHARGE_FULL_CELL_MILLIVOLTS) {
-                tracker->topping_ms = 0;
-            }
         }
         return;
     }
@@ -200,7 +201,7 @@ CORE_COLD static void follow_plateau(ChargeTracker *tracker, ChargeReading readi
     if (drift > 2 * CHARGE_PLATEAU_BAND_MILLIVOLTS || millivolts < CHARGE_FULL_MIN_MILLIVOLTS) {
         tracker->plateau_millivolts = millivolts;
         tracker->plateau_since_ms = reading.now_ms;
-        if (millivolts < CHARGE_FULL_MIN_MILLIVOLTS - CHARGING_OFFSET_MILLIVOLTS) {
+        if (millivolts < TOPPING_RESET_MILLIVOLTS) {
             clear_topping(tracker);
         }
     }
@@ -305,30 +306,32 @@ CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGa
         percent += tracker->topping_ms / CHARGE_TOPPING_STEP_MS;
     }
     if (!full) {
-        if (!on_usb || tracker->plateau_millivolts < CHARGE_FULL_MIN_MILLIVOLTS ||
-            percent >= display->shown) {
-            display->settling = false;
-        }
         if (on_usb) {
-            if (display->shown == BATTERY_FULL_PERCENT) {
+            bool finished = display->shown == BATTERY_FULL_PERCENT;
+            if (finished) {
                 display->shown = BATTERY_CHARGING_MAX_PERCENT;
-                display->settling = true;
-                display->settled_ms = now_ms;
             }
-            if (display->settling) {
-                if (deadline_elapsed(now_ms, display->settled_ms, CHARGE_TOPPING_STEP_MS)) {
+            if (tracker->plateau_millivolts >= TOPPING_RESET_MILLIVOLTS &&
+                percent < display->shown &&
+                (finished || display->settling ||
+                 display->shown >= percent + BATTERY_DISPLAY_REVERSE_STEP)) {
+                if (!display->settling) {
+                    display->settling = true;
+                    display->settled_ms = now_ms;
+                } else if (deadline_elapsed(now_ms, display->settled_ms, CHARGE_TOPPING_STEP_MS)) {
                     display->settled_ms = now_ms;
                     display->shown--;
                 }
                 return display->shown;
             }
             if (state == CHARGE_IDLE && display->shown_known && percent > display->shown) {
-                return display->shown;
+                percent = display->shown;
             }
             if (percent > BATTERY_CHARGING_MAX_PERCENT) {
                 percent = BATTERY_CHARGING_MAX_PERCENT;
             }
         }
+        display->settling = false;
         return battery_display_update(display, (uint8_t)percent, on_usb);
     }
     percent += 1 + (now_ms - tracker->full_since_ms) / BATTERY_FULL_STEP_MS;
