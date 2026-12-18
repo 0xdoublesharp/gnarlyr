@@ -303,7 +303,14 @@ All styles use the same time, progress bar and playback buttons. To move through
 
 ## Charging
 
-The player normally charges whenever it's plugged in, on or off. Turning it off while it's plugged in (or plugging a charger into a switched-off player) shows the charge screen: a large battery in your theme's colours with the percentage beneath or beside it. While the player charges, the battery's fill and grid gently pulse. "Charging" means the charger is active; "Full" means a known full battery. "Running from USB" means the cable is connected and the charger isn't actively charging right now, and "Charging off" means charging is held off (see [Run from USB power](#run-from-usb-power) and [Battery care (80%)](#battery-care-80)). Before a battery reading is available, the screen shows "Reading battery". The screen goes dark after 5 seconds; press any button to see it again. Hold Power for 2 seconds to turn the player on (or tap it with Power on set to Press), or unplug it to switch it off completely. Press Menu to open USB mode from the charge screen. A plug instead of the bolt means charging is held off on USB. Plugging into a computer wakes the screen and asks what the connection is for (see [When you plug in](#when-you-plug-in)). An unknown reading keeps the battery hollow.
+The player normally charges whenever it’s plugged in, on or off. Turning it off while it’s plugged in or connecting a charger to a switched-off player opens the charge screen. The battery stays hollow until the first reading.
+
+- **Charging** shows a pulsing battery while the ECHO detects charging.
+- **USB** with a plug and a percentage means the cable is connected and charging appears to have paused. The rate and time estimate clear until charging resumes.
+- **Full** means the gauge estimates a complete charge. The ECHO estimates battery level from voltage and the charging signal. A short top-up may finish without showing 100%.
+- **Charging off** with a plug and no percentage means a power setting is limiting charging. See [Run from USB power](#run-from-usb-power) and [Battery care (80%)](#battery-care-80).
+
+The screen goes dark after 5 seconds. Press any button to see it again. Hold Power for 2 seconds to turn the player on (or tap it with Power on set to Press), or unplug it to switch it off completely. Press Menu to open USB mode from the charge screen. Plugging into a computer wakes the screen and asks what the connection is for (see [When you plug in](#when-you-plug-in)).
 
 **Settings → Power & battery → Battery time** shows the current estimate or the charging state. If your usage changes, open the row and choose **Reset estimate** to start learning again.
 

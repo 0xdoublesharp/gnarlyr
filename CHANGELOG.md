@@ -5,7 +5,7 @@ Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its
 ## [1.0.2] - Unreleased
 
 - Remove a song from Favorite Tracks or Now Playing without deleting the audio file or interrupting playback. Older and imported playlists stay protected.
-- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. The battery gauge filters out brief signals that could cause a false 100% reading on USB power.
+- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. The battery gauge no longer counts pauses as charging time. If charging pauses before the battery is full, the screen shows USB and keeps the percentage visible. The gauge also clears Full when charging resumes.
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
 - Fixed a playback issue that could swap the left and right channels after skipping between tracks at the same sample rate, seeking, or resuming after a pause. [#151](https://github.com/0xdoublesharp/gnarlyr/issues/151)
 - Recap and listening stats look up missing songs in small batches so you can still use the controls while the player searches. [#137](https://github.com/0xdoublesharp/gnarlyr/issues/137)
