@@ -10512,6 +10512,42 @@ static void standby_keeps_a_disabled_or_dozing_radio_asleep(void)
     }
 }
 
+static void standby_during_a_pairing_restart_wakes_the_link(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step();
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    open_setting(SETTINGS_GROUP_CONNECTIONS * SETTINGS_GROUP_ROWS + SETTINGS_BLUETOOTH_ITEM -
+                 SETTINGS_CONNECTIONS_FIRST);
+    CHECK(title_is("Bluetooth"));
+    move_down(2);
+    tap(KEY_PLAY);
+    step();
+    CHECK_EQUAL(HAL_BLUETOOTH_OFF, fake_hal_bluetooth()->state);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    wait_ms(BLUETOOTH_LINK_RESTART_MS + 1000);
+    CHECK(!fake_hal_bluetooth_powered());
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step();
+    CHECK_EQUAL(2, fake_hal_bluetooth_connect_count());
+}
+
+static void standby_does_not_restart_an_unresponsive_radio(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_NO_REPLY;
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(!fake_hal_bluetooth_powered());
+}
+
 static void a_dac_session_cancels_the_pending_standby_radio_wake(void)
 {
     start_with_bluetooth_standby(true);
@@ -10747,6 +10783,8 @@ int main(void)
         TEST_CASE(a_long_standby_restarts_the_radio_idle_budget_at_wake),
         TEST_CASE(standby_does_not_announce_a_lost_link_or_resume_audio),
         TEST_CASE(standby_keeps_a_disabled_or_dozing_radio_asleep),
+        TEST_CASE(standby_during_a_pairing_restart_wakes_the_link),
+        TEST_CASE(standby_does_not_restart_an_unresponsive_radio),
         TEST_CASE(a_dac_session_cancels_the_pending_standby_radio_wake),
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),

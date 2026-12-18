@@ -2185,6 +2185,7 @@ void app_bluetooth_off(void)
 void app_bluetooth_standby(void)
 {
     if (app.standby.active) {
+        app.standby.bluetooth_enabled |= app.bluetooth.restarting;
         bluetooth_link_sleep(&app.bluetooth);
     } else if (app.standby.bluetooth_enabled) {
         bluetooth_link_wake(&app.bluetooth, app.standby.wake_ms);
