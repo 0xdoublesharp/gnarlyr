@@ -9,11 +9,12 @@ enum {
     FULL_SCALE_MILLIVOLTS = 5000,
     ADC_STEPS = 1024,
     PERCENT_PER_POINT = 10,
+    CURVE_FULL_MILLIVOLTS = 4200,
     CHARGING_OFFSET_MILLIVOLTS = 50
 };
 
-static const uint16_t CURVE_MILLIVOLTS[] = {3450, 3580, 3660, 3710, 3750, 3800,
-                                            3850, 3920, 4000, 4100, 4200};
+static const uint16_t CURVE_MILLIVOLTS[] = {
+    3450, 3580, 3660, 3710, 3750, 3800, 3850, 3920, 4000, 4100, CURVE_FULL_MILLIVOLTS};
 
 uint32_t battery_millivolts(uint16_t raw)
 {
@@ -150,19 +151,21 @@ CORE_COLD static void follow_plateau(ChargeTracker *tracker, ChargeReading readi
         if (millivolts < CHARGE_FULL_MIN_MILLIVOLTS - CHARGING_OFFSET_MILLIVOLTS) {
             tracker->topping_since_ms = 0;
         }
-    } else if (tracker->topping_since_ms == 0 &&
+    } else if (tracker->pin_low_seen && tracker->topping_since_ms == 0 &&
                deadline_elapsed(reading.now_ms, tracker->plateau_since_ms, CHARGE_PLATEAU_MS)) {
         tracker->topping_since_ms = (reading.now_ms - 1u) | 1u;
     }
 }
 
-CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReading reading,
-                                       bool high_rail)
+CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReading reading)
 {
-    bool idle = !tracker->pin_low_seen && tracker->plateau_millivolts == 0 && high_rail &&
-                deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
-    return idle || tracker->plateau_millivolts >= CHARGE_FULL_CELL_MILLIVOLTS ||
-           tracker->topping_since_ms != 0;
+    uint32_t cell = tracker->plateau_millivolts;
+    if (tracker->pin_low_seen) {
+        return cell >= CHARGE_FULL_CELL_MILLIVOLTS || tracker->topping_since_ms != 0;
+    }
+    return reading.millivolts >= CURVE_FULL_MILLIVOLTS &&
+           (cell == 0 || cell >= CHARGE_FULL_CELL_MILLIVOLTS) &&
+           deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
 }
 
 CORE_COLD void charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms)
@@ -195,8 +198,8 @@ CORE_COLD ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReadin
     tracker->pin_low_seen |= !reading.status_high;
     follow_plateau(tracker, reading, high_rail);
     bool settled = deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_SETTLE_MS);
-    bool looks_full = settled && charge_near_full(tracker, reading, high_rail) &&
-                      (reading.status_high || high_rail);
+    bool looks_full =
+        settled && charge_near_full(tracker, reading) && (reading.status_high || high_rail);
     if (!looks_full) {
         tracker->high_seen = false;
         return CHARGE_CHARGING;

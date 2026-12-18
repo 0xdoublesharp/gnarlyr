@@ -264,7 +264,7 @@ static void full_stays_full_until_the_cable_comes_out(void)
 {
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
-    charge_at(&tracker, 0, true, 4180);
+    charge_at(&tracker, 0, false, 4180);
     charge_at(&tracker, 6000, true, 4180);
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 9000, true, 4180));
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 60000, false, 4120));
@@ -321,7 +321,7 @@ static void a_full_charge_stays_full_through_a_cable_dropout(void)
 {
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
-    charge_at(&tracker, 0, true, 4180);
+    charge_at(&tracker, 0, false, 4180);
     charge_at(&tracker, 6000, true, 4180);
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 9000, true, 4180));
     CHECK_EQUAL(CHARGE_FULL, cable_out_at(&tracker, 9500));
@@ -353,7 +353,7 @@ static void the_clock_wrapping_does_not_end_the_settling_early_or_late(void)
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
     uint32_t start = UINT32_MAX - 1000u;
-    charge_at(&tracker, start, true, 4180);
+    charge_at(&tracker, start, false, 4180);
     CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, start + CHARGE_SETTLE_MS - 1, true, 4180));
     charge_at(&tracker, start + CHARGE_SETTLE_MS, true, 4180);
     CHECK_EQUAL(CHARGE_FULL,
@@ -602,6 +602,43 @@ static uint8_t shown_at(ChargeView *view, uint32_t now_ms, bool status_high)
     return battery_shown_percent(&view->display, &view->gauge, &view->tracker, state);
 }
 
+static void a_high_pin_without_charging_keeps_the_measured_percentage(void)
+{
+    ChargeView view;
+    view_start(&view, 4155);
+    for (uint32_t ms = 0; ms <= 900000; ms += 1000) {
+        CHECK_EQUAL(95, shown_at(&view, ms, true));
+        CHECK(!view.tracker.full);
+    }
+    view.millivolts = 4170;
+    fill_gauge(&view.gauge, view.millivolts);
+    CHECK_EQUAL(96, shown_at(&view, 901000, true));
+    CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&view.tracker, 901000 + CHARGE_CABLE_HOLD_MS));
+}
+
+static void an_idle_full_voltage_needs_the_idle_hold(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 0, true, 4200));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, CHARGE_SETTLE_MS, true, 4200));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, CHARGE_IDLE_MS - 1, true, 4200));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, CHARGE_IDLE_MS, true, 4200));
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, CHARGE_IDLE_MS + CHARGE_FULL_HOLD_MS, true, 4200));
+}
+
+static void a_late_start_can_still_finish_below_full_voltage(void)
+{
+    ChargeTracker tracker;
+    charge_tracker_init(&tracker);
+    charge_at(&tracker, 0, true, 4155);
+    charge_at(&tracker, 6000, true, 4160);
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 9000, true, 4160));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 34000, false, 4169));
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 35000, true, 4170));
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, 35000 + CHARGE_FULL_HOLD_MS, true, 4170));
+}
+
 static void a_full_charge_rises_to_100_one_point_every_few_seconds(void)
 {
     ChargeView view;
@@ -623,7 +660,7 @@ static void a_full_charge_seen_first_shows_its_level_at_once(void)
 {
     ChargeView view;
     view_start(&view, 4200);
-    shown_at(&view, 0, true);
+    shown_at(&view, 0, false);
     shown_at(&view, CHARGE_SETTLE_MS, true);
     battery_display_init(&view.display);
     CHECK_EQUAL(100, shown_at(&view, CHARGE_SETTLE_MS + 5 * BATTERY_FULL_STEP_MS, true));
@@ -807,6 +844,9 @@ int main(void)
         TEST_CASE(a_status_pin_blinking_once_a_second_keeps_a_low_battery_charging),
         TEST_CASE(a_status_pin_blinking_once_a_second_near_full_is_not_full),
         TEST_CASE(the_clock_wrapping_does_not_end_the_settling_early_or_late),
+        TEST_CASE(a_high_pin_without_charging_keeps_the_measured_percentage),
+        TEST_CASE(an_idle_full_voltage_needs_the_idle_hold),
+        TEST_CASE(a_late_start_can_still_finish_below_full_voltage),
         TEST_CASE(a_full_charge_rises_to_100_one_point_every_few_seconds),
         TEST_CASE(a_full_charge_seen_first_shows_its_level_at_once),
         TEST_CASE(a_charge_flat_at_the_charger_voltage_creeps_toward_99),

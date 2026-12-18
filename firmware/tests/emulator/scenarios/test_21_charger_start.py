@@ -45,6 +45,27 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.usb_supply_pins(machine), (1, 1))
         self.assert_healthy(session)
 
+    def test_charger_idle_pin_on_a_nearly_full_battery_does_not_jump_to_full(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        session, readings = self.charger()
+        machine = session.machine
+        machine.adc_battery_value = 851
+        machine.charge_pin_low = False
+        shown = []
+
+        def observe_percent():
+            value = machine.reg(UC_ARM_REG_R0)
+            if value & 1:
+                shown.append(value >> 8 & 0xFF)
+
+        machine.hook_symbol("charge_art_observe", observe_percent)
+        self.assert_charging(session, readings)
+        machine.run(until_ms=machine.milliseconds() + 34000)
+        self.assertGreater(len(shown), 30)
+        self.assertEqual({95}, set(shown), shown)
+        self.assertEqual({(1, 1, (1, 1))}, set(readings))
+        self.assert_healthy(session)
+
     def test_charger_first_read_survives_a_power_dip(self):
         session, readings = self.charger()
         machine = session.machine
