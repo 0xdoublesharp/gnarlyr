@@ -15,6 +15,7 @@ enum {
     BATTERY_RECENT_READINGS = 8,
     CHARGE_SETTLE_MS = 5000,
     CHARGE_CABLE_HOLD_MS = 2000,
+    CHARGE_ACTIVE_HOLD_MS = 2000,
     CHARGE_FULL_HOLD_MS = 2000,
     CHARGE_FULL_MIN_MILLIVOLTS = 4050,
     CHARGE_FULL_RAIL_MILLIVOLTS = 4300,
@@ -74,7 +75,11 @@ typedef struct ChargeTracker {
     uint32_t plateau_since_ms;
     uint32_t topping_since_ms;
     uint32_t checked_ms;
+    uint32_t low_since_ms;
     bool pin_low_seen;
+    bool pin_low;
+    bool active_confirmed;
+    bool sustained_charge;
 } ChargeTracker;
 
 void charge_tracker_init(ChargeTracker *tracker);

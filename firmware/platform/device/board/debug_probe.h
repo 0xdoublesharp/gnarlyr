@@ -43,6 +43,7 @@ BoardBatteryReading board_debug_battery_raw(void);
 bool board_debug_usb_kept_on(void);
 void board_debug_keep_usb_on(bool kept_on);
 void board_debug_power_tick(uint32_t now_ms);
+void board_debug_power_levels(bool vbus, bool pin_high);
 void board_debug_power_poll(void);
 const PowerHistory *board_debug_power_history(void);
 void board_debug_boot(void);
@@ -93,6 +94,12 @@ static inline bool board_debug_usb_kept_on(void)
 static inline void board_debug_power_tick(uint32_t now_ms)
 {
     (void)now_ms;
+}
+
+static inline void board_debug_power_levels(bool vbus, bool pin_high)
+{
+    (void)vbus;
+    (void)pin_high;
 }
 
 static inline void board_debug_power_poll(void)

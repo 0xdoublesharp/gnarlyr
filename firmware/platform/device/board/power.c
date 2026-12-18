@@ -153,11 +153,13 @@ static uint8_t usb_last;
 
 CORE_COLD HalBattery hal_power_battery(void)
 {
-    bool cable = usb_vbus_present() && !board_debug_usb_supply_held_off();
+    bool vbus = usb_vbus_present();
+    bool cable = vbus && !board_debug_usb_supply_held_off();
     BatteryGauge gauge = board_battery_gauge();
     uint32_t now_ms = hal_clock_milliseconds();
     usb_supply_follow(cable, &gauge, now_ms);
     bool status_high = gpio_read(CHARGE_STATUS);
+    board_debug_power_levels(vbus, status_high);
     uint32_t recent = battery_gauge_recent_millivolts(&gauge);
     ChargeState state =
         charge_tracker_update(&supply.charge, (ChargeReading){.usb_power = cable,

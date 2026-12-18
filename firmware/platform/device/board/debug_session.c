@@ -101,12 +101,6 @@ bool board_debug_usb_supply_held_off(void)
     return usb_supply_held_off;
 }
 
-static uint8_t power_levels(BoardChargePin pin)
-{
-    return (uint8_t)((usb_vbus_present() ? POWER_SAMPLE_VBUS : 0) |
-                     (pin.high ? POWER_SAMPLE_CHARGE_PIN : 0));
-}
-
 static void trace_sample(uint32_t now_ms, PowerSample sample)
 {
     if (usb_supply_held_off) {
@@ -134,12 +128,15 @@ static void take_sample(uint32_t now_ms)
     watch.sampled_ms = now_ms;
 }
 
-static void follow_levels(uint8_t levels)
+void board_debug_power_levels(bool vbus, bool pin_high)
 {
+    uint8_t levels =
+        (uint8_t)((vbus ? POWER_SAMPLE_VBUS : 0) | (pin_high ? POWER_SAMPLE_CHARGE_PIN : 0));
     if (!watch.polled || levels != watch.levels) {
         debug_loop_event(DEBUG_EVENT_POWER, levels);
     }
     watch.levels = levels;
+    watch.polled = true;
 }
 
 void board_debug_power_tick(uint32_t now_ms)
@@ -160,8 +157,7 @@ void board_debug_power_poll(void)
     }
     uint32_t now_ms = hal_clock_milliseconds();
     watch.due = false;
-    follow_levels(power_levels(pin));
-    watch.polled = true;
+    board_debug_power_levels(usb_vbus_present(), pin.high);
     watch.polled_ms = now_ms;
     if (!watch.sampled ||
         deadline_elapsed(now_ms, watch.sampled_ms, POWER_HISTORY_INTERVAL_S * MILLISECONDS)) {

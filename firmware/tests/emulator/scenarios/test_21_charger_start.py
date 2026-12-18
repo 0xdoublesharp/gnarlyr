@@ -9,6 +9,8 @@ from echo_emulator.devices import GPIO_DATA, GPIO_DIRECTION
 
 GPIO2_BASE = 0x50030000
 POWER_HOLD = 1 << 6
+DEBUG_EVENT_POWER = 10
+POWER_EVENT_CHARGE_PIN = 2
 
 
 class EchoImageTest(EchoImageHarness):
@@ -64,6 +66,43 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(len(shown), 30)
         self.assertEqual({95}, set(shown), shown)
         self.assertEqual({(1, 1, (1, 1))}, set(readings))
+        self.assert_healthy(session)
+
+    def test_charger_one_active_reading_does_not_start_a_rise_to_full(self):
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
+        session, readings = self.charger()
+        machine = session.machine
+        machine.adc_battery_value = 849
+        machine.charge_pin_low = False
+        shown = []
+        pulses = []
+        pin_levels = []
+
+        def pulse():
+            if shown and not pulses:
+                pulses.append(machine.milliseconds())
+                machine.charge_pin_low = True
+                machine.at_ms(pulses[0] + 10, lambda: setattr(machine, "charge_pin_low", False))
+
+        def observe():
+            value = machine.reg(UC_ARM_REG_R0)
+            if value & 1:
+                shown.append(value >> 8 & 0xFF)
+
+        def power_event():
+            if pulses and machine.reg(UC_ARM_REG_R0) == DEBUG_EVENT_POWER:
+                pin_levels.append(bool(machine.reg(UC_ARM_REG_R1) & POWER_EVENT_CHARGE_PIN))
+
+        machine.hook_symbol("hal_power_battery", pulse)
+        machine.hook_symbol("charge_art_observe", observe)
+        machine.hook_symbol("debug_loop_event", power_event)
+        self.assert_charging(session, readings)
+        machine.run(until_ms=machine.milliseconds() + 41000)
+        self.assertEqual(len(pulses), 1)
+        self.assertGreater(len(shown), 30)
+        self.assertEqual(set(shown), {94})
+        self.assertEqual(set(readings), {(1, 1, (1, 1))})
+        self.assertEqual(pin_levels, [False, True])
         self.assert_healthy(session)
 
     def test_charger_first_read_survives_a_power_dip(self):
