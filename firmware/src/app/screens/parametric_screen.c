@@ -29,8 +29,6 @@ typedef struct EditorSpacing {
     int dropped;
 } EditorSpacing;
 
-static EqualizerResponse response_buffer;
-
 static char labels[PARAMETRIC_FILTERS + 3][48];
 static char details[PARAMETRIC_FILTERS + 3][48];
 
@@ -120,13 +118,7 @@ static void texts(ParametricScreen *editor)
 static void response(ParametricScreen *editor)
 {
     SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
-    equalizer_response_make(editor->response, &curve);
-    texts(editor);
-}
-
-void parametric_screen_refit(ParametricScreen *editor)
-{
-    SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
+    editor->response = equalizer_plot_response(editor);
     equalizer_response_make(editor->response, &curve);
     if (editor->shaping_mode) {
         sound_shaping_screen_texts(editor);
@@ -449,7 +441,7 @@ static void draw_graph(const ParametricScreen *editor, Canvas *canvas, Equalizer
 static void draw(void *context, Canvas *canvas)
 {
     ParametricScreen *editor = context;
-    if (editor->response->range_tenth_db == 0) {
+    if (!equalizer_plot_current(editor) || editor->response == NULL) {
         response(editor);
     }
     const Theme *theme = editor->config.theme;
@@ -492,7 +484,6 @@ static void enter(void *context, uint32_t now_ms)
 Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig config)
 {
     *editor = (ParametricScreen){.config = config,
-                                 .response = &response_buffer,
                                  .working = config.settings->parametric,
                                  .kept = config.settings->parametric,
                                  .filter = -1,
@@ -509,7 +500,6 @@ Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig 
                               .draw = draw,
                               .paints_every_pixel = true,
                               .rests = true};
-    *editor->response = (EqualizerResponse){0};
     texts(editor);
     return &editor->screen;
 }

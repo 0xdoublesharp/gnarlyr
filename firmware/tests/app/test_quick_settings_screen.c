@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/hash.h"
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "equalizer_ui.h"
@@ -448,6 +449,32 @@ static void a_failed_equalizer_save_keeps_the_equalizer_heard_before_the_list(vo
     CHECK(heard(EQUALIZER_OFF));
     CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
     CHECK(!equalizer.browser.previewing);
+}
+
+static void headphone_links_select_only_valid_saved_slots(void)
+{
+    start();
+    const char *path = "/" FIRMWARE_DATA_DIRECTORY "/sound.bin";
+    int8_t gains[SETTINGS_EQUALIZER_BANDS] = {4, -3};
+    CHECK(equalizer_presets_save_slot(equalizer.presets, 2, gains));
+    uint8_t sound[204] = {'E', 'Q', '1', '1', 3, 8, 255};
+    memcpy(sound + 8 + 2 * 24, "Evening", 8);
+    hash_store(sound + 200, hash_update(HASH_START, sound, 200));
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_internal_file_reserve(path, sizeof sound));
+    CHECK(hal_internal_file_write(path, sound, sizeof sound));
+    equalizer_presets_scan(equalizer.presets);
+    CHECK(strcmp(equalizer_presets_slot_label(2), "Evening") == 0);
+    pick(HEADPHONES_ROW, 2);
+    pick(HEADPHONES_ROW, 3);
+    CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
+    pick(HEADPHONES_ROW, 1);
+    CHECK_EQUAL(EQUALIZER_CUSTOM, settings.settings.equalizer);
+    CHECK(memcmp(gains, settings.settings.equalizer_gains, sizeof gains) == 0);
+    sound[200] ^= 1;
+    CHECK(hal_internal_file_write(path, sound, sizeof sound));
+    equalizer_presets_scan(equalizer.presets);
+    CHECK_EQUAL(-1, equalizer_presets_headphone_slot(0));
+    CHECK(strcmp(equalizer_presets_slot_label(2), i18n_text(STR_EQ_SLOT_3)) == 0);
 }
 
 static void headphone_profiles_are_chosen_from_off_and_the_four_slots_and_survive_reload(void)
@@ -964,6 +991,7 @@ int main(void)
         TEST_CASE(back_restores_the_equalizer_kept_when_the_list_opened),
         TEST_CASE(reopening_the_equalizer_list_previews_a_preset_heard_before),
         TEST_CASE(a_failed_equalizer_save_keeps_the_equalizer_heard_before_the_list),
+        TEST_CASE(headphone_links_select_only_valid_saved_slots),
         TEST_CASE(headphone_profiles_are_chosen_from_off_and_the_four_slots_and_survive_reload),
         TEST_CASE(sleep_is_chosen_for_the_same_session_timer_and_does_not_persist),
         TEST_CASE(speed_is_listed_only_while_playback_can_change_speed),

@@ -12,6 +12,20 @@ enum {
     MIDDLE_LABEL_ROOM = 180
 };
 
+static const void *response_owner;
+static EqualizerResponse response_buffer;
+
+EqualizerResponse *equalizer_plot_response(const void *owner)
+{
+    response_owner = owner;
+    return &response_buffer;
+}
+
+bool equalizer_plot_current(const void *owner)
+{
+    return owner == response_owner;
+}
+
 static const char *const BAND_LABELS[SETTINGS_EQUALIZER_BANDS] = {
     "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz"};
 

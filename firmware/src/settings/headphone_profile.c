@@ -42,7 +42,7 @@ static bool valid_levels(const HeadphoneProfile *profile)
            profile->crossfeed <= HEADPHONE_PROFILE_CROSSFEED_MAX;
 }
 
-static bool valid_name(const char *name)
+bool headphone_name_valid(const char *name)
 {
     size_t length = 0;
     while (length < HEADPHONE_PROFILE_NAME_BYTES && name[length] != '\0') {
@@ -66,7 +66,7 @@ static bool valid_name(const char *name)
 
 bool headphone_profile_valid(const HeadphoneProfile *profile)
 {
-    return valid_levels(profile) && valid_name(profile->name);
+    return valid_levels(profile) && headphone_name_valid(profile->name);
 }
 
 static bool zero_bytes(const uint8_t *bytes, uint32_t length)
@@ -99,7 +99,7 @@ static bool read_profile(const uint8_t *record, HeadphoneProfile *profile)
     profile->volume_ceiling = record[CEILING_FIELD];
     profile->balance = (int8_t)balance;
     profile->crossfeed = record[CROSSFEED_FIELD];
-    return valid_levels(profile) && valid_name(profile->name);
+    return valid_levels(profile) && headphone_name_valid(profile->name);
 }
 
 bool headphone_profiles_decode(const uint8_t *bytes, uint32_t length, HeadphoneProfiles *profiles)

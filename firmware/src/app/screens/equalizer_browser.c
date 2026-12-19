@@ -8,8 +8,6 @@
 #include "ui/marquee.h"
 #include "ui/navigation.h"
 
-static EqualizerResponse response_buffer;
-
 void equalizer_browser_leave(EqualizerBrowser *browser)
 {
     if (browser->previewing && browser->config.preview != NULL) {
@@ -25,6 +23,7 @@ static bool selected_curve(EqualizerBrowser *browser, int option, SettingsEquali
         return false;
     }
     *curve = settings_equalizer_curve(&selected);
+    browser->response = equalizer_plot_response(browser);
     return equalizer_response_make(browser->response, curve);
 }
 
@@ -136,6 +135,10 @@ static void draw(void *context, Canvas *canvas)
     label_draw_marquee(canvas, (TextStyle){font, theme->colors.text, false},
                        (Label){layout.primary, name}, &theme->marquee,
                        browser->choice.now_ms - browser->choice.list.selection_changed_ms, 0, 0);
+    if (browser->valid && !equalizer_plot_current(browser)) {
+        SettingsEqualizerCurve curve;
+        browser->valid = selected_curve(browser, list->selected, &curve);
+    }
     if (browser->valid) {
         equalizer_plot_draw(
             canvas, theme, layout.plot,
@@ -152,7 +155,6 @@ static void draw(void *context, Canvas *canvas)
 Screen *equalizer_browser_init(EqualizerBrowser *browser, EqualizerBrowserConfig config)
 {
     browser->config = config;
-    browser->response = &response_buffer;
     Screen *screen = choice_screen_init(&browser->choice, config.choice);
     browser->choose_key = screen->handle_key;
     browser->choice_enter = screen->enter;

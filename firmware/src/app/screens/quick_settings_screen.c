@@ -149,6 +149,12 @@ static void headphone_choose(void *context, int index)
     if (!headphone_store_commit(settings->headphones, &profiles, settings->player,
                                 settings->store)) {
         toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+        return;
+    }
+    int slot = equalizer_presets_headphone_slot(profiles.current);
+    if (slot >= 0 && slot < EQUALIZER_SLOT_COUNT &&
+        equalizer_presets_slot_used(settings->presets, slot)) {
+        equalizer_choose(settings, equalizer_presets_slot_option(settings->presets, slot));
     }
 }
 

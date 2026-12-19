@@ -38,6 +38,7 @@ static inline int equalizer_presets_new_option(const EqualizerPresets *presets)
 void equalizer_presets_read_slots(EqualizerPresets *presets);
 bool equalizer_presets_save_slot(EqualizerPresets *presets, int slot, const int8_t *gains);
 void equalizer_presets_scan(EqualizerPresets *presets);
+int equalizer_presets_headphone_slot(int profile);
 const char *equalizer_presets_slot_label(int slot);
 int equalizer_presets_matching_slot(const EqualizerPresets *presets, const int8_t *gains);
 int equalizer_presets_slot_option(const EqualizerPresets *presets, int slot);

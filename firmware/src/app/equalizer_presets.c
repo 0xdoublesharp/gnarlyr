@@ -1,8 +1,10 @@
 #include "equalizer_presets.h"
 
+#include "core/hash.h"
 #include "core/string_builder.h"
 #include "hal/storage.h"
 #include "settings/equalizer_fit.h"
+#include "settings/headphone_profile.h"
 #include "settings/parametric_import.h"
 
 enum {
@@ -16,8 +18,34 @@ static const StringId SLOT_LABELS[EQUALIZER_SLOT_COUNT] = {
     STR_EQ_SLOT_1, STR_EQ_SLOT_2, STR_EQ_SLOT_3, STR_EQ_SLOT_4,
     STR_EQ_SLOT_5, STR_EQ_SLOT_6, STR_EQ_SLOT_7, STR_EQ_SLOT_8};
 
+enum {
+    SOUND_NAME = HEADPHONE_PROFILE_NAME_BYTES,
+    SOUND_CHECK = 8 + EQUALIZER_SLOT_COUNT * SOUND_NAME
+};
+static uint8_t sound[SOUND_CHECK + 4];
+
+static void read_sound(void)
+{
+    if (!hal_internal_file_read("/" FIRMWARE_DATA_DIRECTORY "/sound.bin", sound, sizeof sound) ||
+        hash_load(sound) != 0x31315145u ||
+        hash_load(sound + SOUND_CHECK) != hash_update(HASH_START, sound, SOUND_CHECK)) {
+        for (int i = 0; i < SOUND_CHECK; i++) {
+            sound[i] = 0;
+        }
+    }
+}
+
+int equalizer_presets_headphone_slot(int profile)
+{
+    return profile >= 0 && profile < 4 ? sound[4 + profile] - 1 : -1;
+}
+
 const char *equalizer_presets_slot_label(int slot)
 {
+    const char *name = (const char *)sound + 8 + SOUND_NAME * slot;
+    if (headphone_name_valid(name)) {
+        return name;
+    }
     return i18n_text(SLOT_LABELS[slot]);
 }
 
@@ -94,6 +122,7 @@ void equalizer_presets_scan(EqualizerPresets *presets)
     presets->option_count = 0;
     presets->slot_count = 0;
     presets->file_count = 0;
+    read_sound();
     equalizer_presets_read_slots(presets);
     for (int index = 0; index < EQUALIZER_PRESET_COUNT; index++) {
         presets->options[presets->option_count++] = i18n_text(EQUALIZER_PRESET_NAMES[index]);

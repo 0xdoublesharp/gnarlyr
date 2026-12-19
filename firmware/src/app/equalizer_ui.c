@@ -211,7 +211,6 @@ static void enter_browser(void *context, uint32_t now_ms)
     }
     parametric_store_read(&ui->store->parametric, NULL);
     ui->presets->parametric = &ui->store->parametric;
-    equalizer_presets_read_slots(ui->presets);
     equalizer_presets_scan(ui->presets);
     browser->choice.config.option_count = ui->presets->option_count;
     ui->enter_browser(context, now_ms);
@@ -244,7 +243,6 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
         .store = store, .player = player, .toast = toast, .theme = theme, .presets = &presets};
     ui->presets->parametric = &store->parametric;
     parametric_store_read(&store->parametric, &store->settings.parametric);
-    equalizer_presets_read_slots(ui->presets);
     equalizer_presets_scan(ui->presets);
     ChoiceConfig choice = {.title = i18n_text(STR_EQUALIZER),
                            .options = ui->presets->options,
@@ -289,9 +287,9 @@ void equalizer_ui_reload(EqualizerUi *ui)
     parametric_store_read(&ui->store->parametric, NULL);
     ui->presets->parametric = &ui->store->parametric;
     equalizer_presets_scan(ui->presets);
+    ui->graphic.response = NULL;
+    ui->parametric.response = NULL;
     equalizer_browser_refit(&ui->browser);
-    equalizer_screen_refit(&ui->graphic);
-    parametric_screen_refit(&ui->parametric);
     quick_settings_screen_refit(&ui->quick_settings);
 }
 

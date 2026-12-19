@@ -401,6 +401,27 @@ class PlayerImageTest(PlayerImageHarness):
             data += bytes((EQUALIZER_GAIN_MAX + slot,) * 10) if slot in used else b"\xff" * 10
         return bytes(data + struct.pack("<I", fnv1a(data)))
 
+    def test_a_headphone_chosen_during_playback_applies_its_linked_graphic_slot(self):
+        from player_emulator.modules import ModuleWatch
+        sound = bytearray(200)
+        sound[:5] = b"EQ11\x03"
+        sound[56:63] = b"Evening"
+        files = {EQUALIZER_SLOTS_FILE: self.equalizer_slots({2}),
+                 "sound.bin": sound + struct.pack("<I", fnv1a(sound))}
+        rig = self.styled_rig(COVER, files=files)
+        watch = ModuleWatch(rig.session)
+        self.start_playing(rig)
+        self.open_list(rig, QUICK_SETTINGS_HEADPHONES_ROW)
+        rig.press("next")
+        rig.press("play")
+        rig.run_for(ANIMATE_MS)
+        stored = rig.session.fat().read(SETTINGS_PATH)
+        self.assertEqual(7, stored[SETTINGS_EQUALIZER_FIELD])
+        self.assertEqual(bytes([EQUALIZER_GAIN_MAX + 2] * 10), stored[28:38])
+        self.assertEqual([], rig.audio.underruns())
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_clean(rig, watch)
+
     def option_count(self, machine, equalizer):
         presets = equalizer.symbols["presets"]
         size = self.symbol_size(equalizer, "presets")

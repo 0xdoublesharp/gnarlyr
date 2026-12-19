@@ -1,6 +1,7 @@
 #include "parametric_screen.h"
 
 #include "core/string_builder.h"
+#include "equalizer_plot.h"
 
 enum {
     RESET_ROW = SOUND_SHAPING_COUNT,
@@ -72,6 +73,7 @@ void sound_shaping_screen_texts(ParametricScreen *editor)
 static void response(ParametricScreen *editor, bool audition)
 {
     SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
+    editor->response = equalizer_plot_response(editor);
     equalizer_response_make(editor->response, &curve);
     sound_shaping_screen_texts(editor);
     if (audition && editor->config.preview != NULL) {

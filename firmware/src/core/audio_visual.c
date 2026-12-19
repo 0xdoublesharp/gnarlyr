@@ -6,16 +6,22 @@ static int32_t absolute(int32_t value)
     return value < 0 ? -value : value;
 }
 
+static unsigned reverse_bin(unsigned index)
+{
+    _Static_assert(AUDIO_VISUAL_FFT == 256, "eight-bit FFT indices");
+#if defined(__ARM_ARCH_7M__) && defined(__GNUC__) && __GNUC__ >= 15
+    return __builtin_arm_rbit(index) >> 24;
+#else
+    index = ((index & 0x55u) << 1) | ((index & 0xaau) >> 1);
+    index = ((index & 0x33u) << 2) | ((index & 0xccu) >> 2);
+    return ((index & 0x0fu) << 4) | (index >> 4);
+#endif
+}
+
 static void reverse(AudioVisualWork *work)
 {
-    unsigned reversed = 0;
     for (unsigned index = 1; index < AUDIO_VISUAL_FFT; index++) {
-        unsigned bit = AUDIO_VISUAL_FFT / 2;
-        while ((reversed & bit) != 0) {
-            reversed ^= bit;
-            bit >>= 1;
-        }
-        reversed ^= bit;
+        unsigned reversed = reverse_bin(index);
         if (index < reversed) {
             int32_t value = work->real[index];
             work->real[index] = work->real[reversed];

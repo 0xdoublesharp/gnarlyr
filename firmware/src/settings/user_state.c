@@ -48,6 +48,7 @@ static const UserStateKind FILES[] = {
     STORE_FILE("tags-b.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'G'),
     PLAIN_FILE("favorite_added.bin", USER_STATE_MUSIC),
     PLAIN_FILE("hidden.bin", USER_STATE_MUSIC),
+    PLAIN_FILE("sound.bin", USER_STATE_INTERNAL),
 };
 
 static const UserStateKind NAMES = PLAIN_FILE("listen-names.bin", USER_STATE_MUSIC);

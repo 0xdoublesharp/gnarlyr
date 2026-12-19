@@ -9,7 +9,6 @@
 #include "ui/list_navigation.h"
 #include "ui/navigation.h"
 
-static EqualizerResponse response;
 static char text[EQUALIZER_SCREEN_ROWS][EQUALIZER_SCREEN_TEXT_CAPACITY];
 static char title[EQUALIZER_SCREEN_TITLE_CAPACITY];
 
@@ -39,6 +38,7 @@ static void refresh_text(EqualizerScreen *equalizer)
     Settings visual = equalizer->working;
     visual.equalizer = EQUALIZER_CUSTOM;
     SettingsEqualizerCurve curve = settings_equalizer_curve(&visual);
+    equalizer->response = equalizer_plot_response(equalizer);
     equalizer_response_make(equalizer->response, &curve);
 }
 
@@ -74,7 +74,7 @@ static ScreenAction start_adjusting(void *context, int index)
     return screen_action_none();
 }
 
-void equalizer_screen_refit(EqualizerScreen *equalizer)
+static void refit(EqualizerScreen *equalizer)
 {
     refresh_text(equalizer);
     if (equalizer->adjusting) {
@@ -200,7 +200,10 @@ static void update(void *context, uint32_t now_ms)
 
 static void draw(void *context, Canvas *canvas)
 {
-    const EqualizerScreen *equalizer = context;
+    EqualizerScreen *equalizer = context;
+    if (!equalizer_plot_current(equalizer) || equalizer->response == NULL) {
+        refit(equalizer);
+    }
     const Theme *theme = equalizer->config.theme;
     static const FooterHint GAIN_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                             {FOOTER_KEY_PLAY, STR_HINT_KEEP},
@@ -239,7 +242,6 @@ static void draw(void *context, Canvas *canvas)
 
 Screen *equalizer_screen_init(EqualizerScreen *equalizer, EqualizerScreenConfig config)
 {
-    equalizer->response = &response;
     equalizer->text = text;
     equalizer->title = title;
     equalizer->config = config;

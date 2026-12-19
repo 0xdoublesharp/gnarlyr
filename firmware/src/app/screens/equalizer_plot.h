@@ -23,6 +23,8 @@ typedef struct EqualizerPlotLayout {
     Rect hint;
 } EqualizerPlotLayout;
 
+EqualizerResponse *equalizer_plot_response(const void *owner);
+bool equalizer_plot_current(const void *owner);
 const char *equalizer_plot_band_name(int band);
 void equalizer_plot_gain(char *text, size_t capacity, int tenth_db);
 EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints, bool browser);

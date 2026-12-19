@@ -7,6 +7,7 @@
 #include "emmc.h"
 #include "fonts/fonts.h"
 #include "gfx/font_pack.h"
+#include "hal/audio.h"
 #include "hal/system.h"
 #include "overlay.h"
 
@@ -129,6 +130,7 @@ static bool read_face(void *context, uint32_t face, uint32_t offset, void *buffe
                (open_face(emmc_readable_slot(&glyph_image.layout, false), face, buffer) ||
                 open_face(emmc_readable_slot(&glyph_image.layout, true), face, buffer));
     }
+    hal_audio_service();
     GlyphFace source = faces[face];
     return offset <= source.size && length <= source.size - offset &&
            board_slot_read(source.lba, offset, buffer, length);
