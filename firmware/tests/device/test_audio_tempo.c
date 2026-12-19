@@ -393,6 +393,25 @@ static void stretched_pcm_keeps_its_recorded_bits(void)
     }
 }
 
+static void pitch_search_prefers_lower_normalized_difference_at_longer_periods(void)
+{
+    memset(input, 0, 1500 * sizeof input[0]);
+    input[0][0] = 256;
+    input[300][0] = 255;
+    input[300][1] = -255;
+    CHECK_EQUAL(3000, render(8000, 50, 1500, 41));
+    uint32_t echo = 0;
+    for (uint32_t index = 301; index < 1000; index++) {
+        if (output[index][0] != 0 || output[index][1] != 0) {
+            echo = index;
+            break;
+        }
+    }
+    CHECK_EQUAL(797, echo);
+    CHECK_EQUAL(154, output[797][0]);
+    CHECK_EQUAL(-154, output[797][1]);
+}
+
 int main(void)
 {
     const TestCase cases[] = {
@@ -409,6 +428,7 @@ int main(void)
         TEST_CASE(pitch_changes_follow_the_source_without_changing_speed),
         TEST_CASE(mixed_music_tones_keep_both_spectral_peaks),
         TEST_CASE(stretched_pcm_keeps_its_recorded_bits),
+        TEST_CASE(pitch_search_prefers_lower_normalized_difference_at_longer_periods),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
