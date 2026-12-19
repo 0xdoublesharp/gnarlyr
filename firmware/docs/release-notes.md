@@ -22,6 +22,7 @@ This update for the full-size SNOWSKY ECHO improves USB charging, fixes a stereo
 - **Library and history.** The player recovers the previous hidden-track list after an interrupted edit, keeps the last saved Favorites order if a write fails, and retries saving short plays to listening history.
 - **Playback and standby.** Seeking through a fragmented file no longer requires checking the rest of the file first. The player skips unnecessary redraws while paused, stops processing artwork in standby on battery power, and switches off the audio hardware when it enters charging mode.
 - **USB updates.** After you eject the player, it checks the top level of internal storage once for all supported firmware filenames.
+- **About.** The header now shows the Gnarlyr name, so the list gets the rest of the screen. With a note about missing fonts, About shows five rows at Medium text instead of three.
 
 ## 1.0.1
 

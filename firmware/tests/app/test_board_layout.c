@@ -20,7 +20,7 @@ enum {
     HORIZON_SHARE = 9,
     HORIZON_PARTS = 16,
     MIN_SPLASH_MARK = 48,
-    MIN_ABOUT_ROWS = 3
+    MIN_ABOUT_ROWS = 4
 };
 
 static int line_height(const Font *font)
@@ -399,19 +399,14 @@ static void the_splash_stacks_the_mark_over_the_name_in_the_screen_and_the_sky(v
     }
 }
 
-static void about_puts_the_mark_and_name_in_a_band_above_the_rows(void)
+static void about_names_the_firmware_in_the_header_and_leaves_the_rows_the_content(void)
 {
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
             Theme theme = theme_turned(size, (Orientation)orientation);
-            AboutBand about = about_layout_band(&theme, FIRMWARE_NAME);
-            Rect content = theme_content_area(&theme);
-            CHECK_EQUAL(content.y, about.band.y);
-            CHECK(inside(about.mark, about.band));
-            CHECK(inside(about.name, about.band));
-            CHECK(about.mark.x + about.mark.width < about.name.x);
-            CHECK(text_width(theme.fonts.title, FIRMWARE_NAME) <= about.name.width);
-            CHECK(content.height - about.band.height >= MIN_ABOUT_ROWS * theme.metrics.row_height);
+            Rect title = header_title_bounds(&theme);
+            CHECK(text_width(theme.fonts.header, FIRMWARE_NAME) <= title.width);
+            CHECK(theme_content_area(&theme).height >= MIN_ABOUT_ROWS * theme.metrics.row_height);
         }
     }
 }
@@ -425,7 +420,7 @@ int main(void)
         TEST_CASE(the_portrait_splash_shows_the_short_name_only_where_the_full_name_is_too_wide),
         TEST_CASE(the_splash_text_fits_the_screen_at_every_size_and_orientation),
         TEST_CASE(the_splash_stacks_the_mark_over_the_name_in_the_screen_and_the_sky),
-        TEST_CASE(about_puts_the_mark_and_name_in_a_band_above_the_rows),
+        TEST_CASE(about_names_the_firmware_in_the_header_and_leaves_the_rows_the_content),
         TEST_CASE(the_portrait_theme_stands_the_display_up),
         TEST_CASE(turning_back_to_landscape_restores_the_board_theme),
         TEST_CASE(both_portraits_share_one_theme),
