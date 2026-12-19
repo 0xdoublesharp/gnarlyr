@@ -297,6 +297,7 @@ STR_GOODBYE = Tot ziens
 STR_BATTERY_LOW = Batterij bijna leeg
 STR_CHARGED = Vol
 STR_CHARGING = Opladen
+STR_CHARGING_SLOWLY = Langzaam opladen
 STR_CHARGE_MODE_HINT = Menu: USB-modus\nPower inhouden: aan
 STR_BUTTONS_LOCKED = Knoppen vergrendeld
 STR_BUTTONS_UNLOCKED = Knoppen ontgrendeld

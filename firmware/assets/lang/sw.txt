@@ -297,6 +297,7 @@ STR_GOODBYE = Kwaheri
 STR_BATTERY_LOW = Betri iko chini
 STR_CHARGED = Imejaa
 STR_CHARGING = Inachaji
+STR_CHARGING_SLOWLY = Inachaji polepole
 STR_CHARGE_MODE_HINT = Menyu: hali ya USB\nShikilia Nguvu: washa
 STR_BUTTONS_LOCKED = Vitufe vimefungwa
 STR_BUTTONS_UNLOCKED = Vitufe vimefunguliwa

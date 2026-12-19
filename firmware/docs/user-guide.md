@@ -306,7 +306,7 @@ All styles use the same time, progress bar and playback buttons. To move through
 The player normally charges whenever it’s plugged in, on or off. Turning it off while it’s plugged in or connecting a charger to a switched-off player opens the charge screen. The battery stays hollow until the first reading.
 
 - **Charging** shows a pulsing battery while the ECHO detects charging.
-- **USB** with a plug and a percentage means the cable is connected and charging appears to have paused. The rate and time estimate clear until charging resumes.
+- **Charging slowly** with a bolt and a percentage means the fast stage has finished and the battery is still filling slowly, which is normal near the top of a charge. It can also appear when the charger supplies too little power for a faster charge. The rate and time estimate clear until fast charging resumes.
 - **Full** means the gauge estimates a complete charge. The ECHO estimates battery level from voltage and the charging signal. A short top-up may finish without showing 100%.
 - **Charging off** with a plug and no percentage means a power setting is limiting charging. See [Run from USB power](#run-from-usb-power) and [Battery care (80%)](#battery-care-80).
 

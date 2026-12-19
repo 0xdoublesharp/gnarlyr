@@ -24,7 +24,7 @@ static StringId power_state(HalBattery battery)
         return STR_POWER_BATTERY;
     }
     if (battery.charge_disabled || battery.charge_idle) {
-        return battery.charge_disabled ? STR_CHARGE_DISABLED : STR_USB;
+        return battery.charge_disabled ? STR_CHARGE_DISABLED : STR_CHARGING_SLOWLY;
     }
     if (battery.charging) {
         return STR_CHARGING;

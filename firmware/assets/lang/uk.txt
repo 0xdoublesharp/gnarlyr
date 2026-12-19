@@ -297,6 +297,7 @@ STR_GOODBYE = До зустрічі
 STR_BATTERY_LOW = Низький заряд
 STR_CHARGED = Заряджено
 STR_CHARGING = Заряджання
+STR_CHARGING_SLOWLY = Повільне заряджання
 STR_CHARGE_MODE_HINT = Меню: режим USB\nУтрим. Живл.: увімкнути
 STR_BUTTONS_LOCKED = Кнопки заблоковано
 STR_BUTTONS_UNLOCKED = Кнопки розблоковано

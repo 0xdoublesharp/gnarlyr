@@ -323,6 +323,8 @@ STR_GOODBYE = Goodbye
 STR_BATTERY_LOW = Battery low
 STR_CHARGED = Full
 STR_CHARGING = Charging
+# Shown on USB power once the fast charging stage ends and the battery keeps filling slowly.
+STR_CHARGING_SLOWLY = Charging slowly
 STR_CHARGE_MODE_HINT = Menu: USB mode\nHold Power: turn on
 STR_BUTTONS_LOCKED = Buttons locked
 STR_BUTTONS_UNLOCKED = Buttons unlocked

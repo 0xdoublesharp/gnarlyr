@@ -343,13 +343,13 @@ static void the_plug_and_the_bolt_draw_differently(void)
     CHECK(differences > 0);
 }
 
-static void idle_usb_keeps_the_battery_fill_behind_a_plug(void)
+static void slow_charging_keeps_the_battery_fill_behind_a_bolt(void)
 {
     Theme theme = panel_theme();
     StatusBarState state = battery_at(HALF_BATTERY, true);
     state.charge_idle = true;
     StatusBatteryLook look = status_bar_battery_look(&theme, state);
-    CHECK_EQUAL(ICON_PLUG, look.sign);
+    CHECK_EQUAL(ICON_BOLT, look.sign);
     CHECK(look.bolt_halo);
     Canvas canvas = draw_panel(&theme, state);
     Rect body = status_bar_battery_body(&theme);
@@ -662,7 +662,7 @@ int main(void)
         TEST_CASE(a_charging_bolt_is_light_with_a_dark_halo_and_a_charged_one_plain_dark),
         TEST_CASE(usb_power_without_charging_shows_a_light_plug_instead_of_the_bolt),
         TEST_CASE(the_plug_and_the_bolt_draw_differently),
-        TEST_CASE(idle_usb_keeps_the_battery_fill_behind_a_plug),
+        TEST_CASE(slow_charging_keeps_the_battery_fill_behind_a_bolt),
         TEST_CASE(a_charging_bolt_reads_over_both_the_fill_and_the_empty_part),
         TEST_CASE(a_charged_battery_shows_a_dark_bolt_on_its_full_fill),
         TEST_CASE(the_outline_stays_unbroken_around_the_bolt_while_charging_or_charged),

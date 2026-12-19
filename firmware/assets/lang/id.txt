@@ -297,6 +297,7 @@ STR_GOODBYE = Sampai jumpa
 STR_BATTERY_LOW = Baterai lemah
 STR_CHARGED = Penuh
 STR_CHARGING = Mengisi daya
+STR_CHARGING_SLOWLY = Mengisi daya pelan
 STR_CHARGE_MODE_HINT = Menu: mode USB\nTahan Daya: nyalakan
 STR_BUTTONS_LOCKED = Tombol terkunci
 STR_BUTTONS_UNLOCKED = Tombol terbuka
