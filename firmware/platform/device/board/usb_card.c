@@ -267,6 +267,7 @@ const MscStream USB_CARD_STREAM = {open_stream, feed_stream, close_stream};
 CORE_COLD void usb_card_prepare(const EmmcInfo *internal)
 {
     storage = internal;
+    speed = (UsbCardSpeed){0};
     cards[USB_CARD_INTERNAL] = (UsbCard){.host = &EMMC_HOST, .rca = EMMC_RCA_ARGUMENT};
 #if BOARD_STORAGE_SD_NAND
     cards[USB_CARD_INTERNAL].rca = internal->rca;
@@ -286,11 +287,12 @@ CORE_COLD void usb_card_start_sd(void)
     bool ready = sd_card_ready();
     describe(USB_CARD_SD, ready);
     cards[USB_CARD_SD].fast = ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
+    speed.fast =
+        (uint8_t)((cards[USB_CARD_INTERNAL].fast ? 1u : 0u) | (cards[USB_CARD_SD].fast ? 2u : 0u));
 }
 
 CORE_COLD void usb_card_speed_up(bool internal_ready)
 {
-    speed = (UsbCardSpeed){0};
     describe(USB_CARD_INTERNAL, internal_ready);
     cards[USB_CARD_INTERNAL].fast =
         !BOARD_STORAGE_SD_NAND && internal_ready && mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
@@ -335,10 +337,7 @@ CORE_SEAM CORE_COLD bool usb_card_speed_down(void)
     return resume_sd;
 }
 
-CORE_COLD UsbCardSpeed usb_card_speed(void)
+CORE_COLD const UsbCardSpeed *usb_card_speed(void)
 {
-    UsbCardSpeed now = speed;
-    now.fast =
-        (uint8_t)((cards[USB_CARD_INTERNAL].fast ? 1u : 0u) | (cards[USB_CARD_SD].fast ? 2u : 0u));
-    return now;
+    return &speed;
 }
