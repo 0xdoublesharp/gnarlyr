@@ -479,7 +479,7 @@ static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool alwa
         if (!published && (always || !prompt)) {
             return;
         }
-        if (published && connects) {
+        if (published && connects && always) {
             hal_power_use_battery_care(next.battery_care);
         }
     }

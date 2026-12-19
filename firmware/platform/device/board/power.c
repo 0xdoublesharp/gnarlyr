@@ -30,6 +30,7 @@ typedef struct PowerSupply {
     uint8_t care;
     uint8_t care_saved;
     uint8_t care_supply;
+    bool care_known;
     uint16_t care_target_mv;
     bool vbus;
     ChargeTracker charge;
@@ -64,37 +65,44 @@ __attribute__((noinline)) CORE_COLD static void usb_supply_pins_set(uint8_t flag
     }
 }
 
-__attribute__((noinline)) CORE_COLD static void
+__attribute__((noinline)) CORE_COLD static bool
 usb_supply_follow(bool cable, bool known, uint16_t recent_mv, uint32_t now_ms)
 {
     PowerSupply *state = &supply;
     if (!cable && state->charge.usb_power && !board_debug_usb_supply_held_off()) {
-        return;
+        return false;
     }
-    if (cable && state->care == 2 && state->care_target_mv == 0 && known) {
-        state->care_target_mv = battery_care_clamp_target(
-            (int32_t)recent_mv - (state->on == BATTERY_CARE_FULL ? 50 : 0));
+    if (cable && state->care == 2 && state->care_target_mv == 0 && known &&
+        state->on == BATTERY_CARE_OFF) {
+        state->care_target_mv = battery_care_clamp_target((int32_t)recent_mv);
     }
     BatteryCareSupply next =
         battery_care_supply((BatteryCareSupply)state->care_supply,
                             (BatteryCareReading){.usb_power = cable,
                                                  .known = known,
+                                                 .held = state->care_known,
                                                  .millivolts = recent_mv,
                                                  .target_mv = state->care_target_mv,
                                                  .mode = state->care});
     if (cable) {
         state->care_supply = (uint8_t)next;
+        if (known) {
+            state->care_known = true;
+        }
     }
     uint8_t flags = (uint8_t)next;
     if (state->on == flags) {
-        return;
+        return false;
     }
     if (cable && ((state->on ^ flags) & 1u) != 0) {
         charge_tracker_init(&state->charge);
         charge_tracker_cable(&state->charge, true, now_ms);
     }
+    bool restart = cable && state->care == 2 && state->care_target_mv == 0 &&
+                   flags == BATTERY_CARE_OFF && state->on != BATTERY_CARE_OFF;
     state->on = flags;
     usb_supply_pins_set(flags);
+    return restart;
 }
 
 void board_power_tick(uint32_t now_ms)
@@ -128,6 +136,7 @@ void hal_power_use_battery_care(uint8_t mode)
     if (mode != supply.care) {
         supply.care = mode;
         supply.care_supply = BATTERY_CARE_FULL;
+        supply.care_known = false;
         supply.care_target_mv = 0;
         power_due = true;
     }
@@ -165,13 +174,18 @@ CORE_COLD void board_power_sample(bool vbus)
     uint32_t now_ms = hal_clock_milliseconds();
     supply.vbus = vbus;
     bool changed = charge_tracker_cable(&supply.charge, cable, now_ms);
-    if (changed) {
-        supply.care_supply = BATTERY_CARE_FULL;
-        supply.care_target_mv = 0;
-        supply.care = supply.care_saved;
-    }
     uint16_t recent = (uint16_t)battery_gauge_recent_millivolts(&gauge);
-    usb_supply_follow(cable, gauge.count >= BATTERY_RECENT_READINGS, recent, now_ms);
+    bool gauge_ready = gauge.count >= BATTERY_RECENT_READINGS;
+    if (changed) {
+        supply.care = supply.care_saved;
+        supply.care_known = false;
+        supply.care_target_mv = 0;
+        supply.care_supply =
+            cable && supply.care == 2 && gauge_ready && recent >= BATTERY_CARE_USB_MIN_MV
+                ? BATTERY_CARE_OFF
+                : BATTERY_CARE_FULL;
+    }
+    bool restarted = usb_supply_follow(cable, gauge_ready, recent, now_ms);
     bool status_high = gpio_read(CHARGE_STATUS);
     ChargeState state =
         charge_tracker_pin(&supply.charge, (ChargeReading){.usb_power = cable,
@@ -179,7 +193,7 @@ CORE_COLD void board_power_sample(bool vbus)
                                                            .millivolts = recent,
                                                            .now_ms = now_ms});
     bool usb_power = state != CHARGE_ON_BATTERY;
-    if (changed && battery_gauge_known(&gauge)) {
+    if ((changed || restarted) && battery_gauge_known(&gauge)) {
         board_battery_restart();
         battery_gauge_restart(&gauge);
     }

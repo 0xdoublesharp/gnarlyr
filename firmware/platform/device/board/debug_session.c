@@ -111,26 +111,6 @@ static void trace_sample(uint32_t now_ms, PowerSample sample)
     }
 }
 
-static void take_sample(uint32_t now_ms)
-{
-    BatteryGauge gauge = board_battery_gauge();
-    BatteryDisplay shown = board_power_display;
-    if (!battery_gauge_known(&gauge) || !shown.shown_known) {
-        return;
-    }
-    uint8_t playing = (uint8_t)((debug_loop_playing() ? POWER_SAMPLE_PLAYING : 0) |
-                                (board_usb_core_powered() ? POWER_SAMPLE_USB_POWERED : 0) |
-                                (usb_kept_on ? POWER_SAMPLE_USB_KEPT_ON : 0));
-    PowerSample sample = {.minute = (uint16_t)(now_ms / MILLISECONDS_PER_MINUTE),
-                          .millivolts = (uint16_t)battery_gauge_millivolts(&gauge),
-                          .percent = shown.shown,
-                          .flags = (uint8_t)(watch.levels | playing)};
-    power_history_record(&board_debug_history, sample);
-    trace_sample(now_ms, sample);
-    watch.sampled = true;
-    watch.sampled_ms = now_ms;
-}
-
 static uint8_t supply_levels(void)
 {
     const PinRef *pins = board_power_pair();
@@ -141,6 +121,27 @@ static uint8_t supply_levels(void)
         }
     }
     return bits;
+}
+
+static void take_sample(uint32_t now_ms)
+{
+    BatteryGauge gauge = board_battery_gauge();
+    BatteryDisplay shown = board_power_display;
+    if (!battery_gauge_known(&gauge) || !shown.shown_known) {
+        return;
+    }
+    uint8_t playing =
+        (uint8_t)((debug_loop_playing() ? POWER_SAMPLE_PLAYING : 0) |
+                  (board_usb_core_powered() ? POWER_SAMPLE_USB_POWERED : 0) |
+                  (usb_kept_on ? POWER_SAMPLE_USB_KEPT_ON : 0) | (supply_levels() << 5));
+    PowerSample sample = {.minute = (uint16_t)(now_ms / MILLISECONDS_PER_MINUTE),
+                          .millivolts = (uint16_t)battery_gauge_millivolts(&gauge),
+                          .percent = shown.shown,
+                          .flags = (uint8_t)(watch.levels | playing)};
+    power_history_record(&board_debug_history, sample);
+    trace_sample(now_ms, sample);
+    watch.sampled = true;
+    watch.sampled_ms = now_ms;
 }
 
 void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms)

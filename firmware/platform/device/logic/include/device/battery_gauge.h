@@ -13,18 +13,16 @@ enum {
     BATTERY_CHARGING_MAX_PERCENT = 99,
     BATTERY_FULL_PERCENT = 100,
     BATTERY_RECENT_READINGS = 8,
+    BATTERY_SLOW_OFFSET_MILLIVOLTS = 20,
     CHARGE_SETTLE_MS = 5000,
     CHARGE_CABLE_HOLD_MS = 2000,
     CHARGE_ACTIVE_HOLD_MS = 2000,
     CHARGE_FULL_HOLD_MS = 2000,
-    CHARGE_PLATEAU_HOLD_MS = 8000,
     CHARGE_FULL_MIN_MILLIVOLTS = 4050,
     CHARGE_FULL_RAIL_MILLIVOLTS = 4300,
     CHARGE_FULL_CELL_MILLIVOLTS = 4100,
-    CHARGE_PLATEAU_BAND_MILLIVOLTS = 6,
-    CHARGE_PLATEAU_MS = 120000,
     CHARGE_IDLE_MS = 120000,
-    CHARGE_TOPPING_STEP_MS = 80000,
+    CHARGE_SETTLE_STEP_MS = 80000,
     BATTERY_FULL_STEP_MS = 3000
 };
 
@@ -73,20 +71,16 @@ typedef struct ChargeTracker {
     bool usb_power;
     bool changing;
     bool full;
-    bool topped;
     uint32_t usb_since_ms;
     uint32_t change_since_ms;
     uint32_t full_since_ms;
-    uint32_t plateau_millivolts;
-    uint32_t plateau_since_ms;
-    uint32_t topping_ms;
-    uint32_t sampled_ms;
+    uint32_t cell_millivolts;
     uint32_t checked_ms;
     uint32_t pin_since_ms;
     bool pin_low_seen;
     bool pin_low;
     bool active_confirmed;
-    bool topping;
+    bool idle;
     bool cable_missing;
 } ChargeTracker;
 
@@ -113,10 +107,12 @@ static inline ChargeState battery_shown_state(ChargeState state, uint8_t percent
 enum {
     BATTERY_CARE_USB_RESCUE_MV = 3600,
     BATTERY_CARE_USB_MIN_MV = 3660,
+    BATTERY_CARE_USB_RESCUE_EXIT_MV = 3760,
     BATTERY_CARE_USB_MAX_MV = 4120,
     BATTERY_CARE_HOLD_HALF_BAND_MV = 30,
     BATTERY_CARE_80_RESCUE_MV = 3850,
     BATTERY_CARE_80_LOW_MV = 3950,
+    BATTERY_CARE_80_SLOW_HIGH_MV = 4020,
     BATTERY_CARE_80_HIGH_MV = 4050
 };
 
@@ -129,6 +125,7 @@ typedef enum BatteryCareSupply {
 typedef struct BatteryCareReading {
     bool usb_power;
     bool known;
+    bool held;
     uint16_t millivolts;
     uint16_t target_mv;
     uint8_t mode;

@@ -494,12 +494,18 @@ def parse_row(text, buckets):
 
 def parse_sample(text):
     fields = text.split()
-    if len(fields) != 4 or not all(field.isdigit() for field in fields) or len(fields[3]) != 5:
+    if (len(fields) != 4 or not all(field.isdigit() for field in fields) or
+            len(fields[3]) not in (5, 8) or any(digit not in "01" for digit in fields[3])):
         raise DebugError("bad_report", f"cannot read the power sample {text!r}")
-    vbus, charge_pin, playing, usb_powered, usb_kept_on = (digit == "1" for digit in fields[3])
-    return {"minute": int(fields[0]), "millivolts": int(fields[1]), "percent": int(fields[2]),
-            "vbus": vbus, "charge_pin": charge_pin, "playing": playing, "usb_powered": usb_powered,
-            "usb_kept_on": usb_kept_on}
+    bits = [digit == "1" for digit in fields[3]]
+    sample = {"minute": int(fields[0]), "millivolts": int(fields[1]), "percent": int(fields[2]),
+              "vbus": bits[0], "charge_pin": bits[1], "playing": bits[2],
+              "usb_powered": bits[3], "usb_kept_on": bits[4]}
+    if len(bits) == 8:
+        sample["charge_enable"] = bits[5]
+        sample["supply_enable"] = bits[6]
+        sample["backlight"] = bits[7]
+    return sample
 
 
 def parse_script_line(text):

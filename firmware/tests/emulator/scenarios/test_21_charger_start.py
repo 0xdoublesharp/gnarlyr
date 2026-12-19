@@ -74,7 +74,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_charging(session, readings)
         machine.run(until_ms=machine.milliseconds() + 34000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual({95}, set(shown), shown)
+        self.assertEqual({93}, set(shown), shown)
         self.assert_settled_idle(readings)
         self.assert_healthy(session)
 
@@ -100,7 +100,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_charging(session, readings)
         self.assertEqual("condition met", machine.run(
             until=lambda: shown, until_ms=machine.milliseconds() + 2000))
-        self.assertEqual(94, shown[-1])
+        self.assertEqual(92, shown[-1])
         machine.hook_symbol("debug_loop_event", power_event)
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(
@@ -108,7 +108,7 @@ class EchoImageTest(EchoImageHarness):
         machine.charge_pin_low = False
         machine.run(until_ms=machine.milliseconds() + 41000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual(set(shown), {94})
+        self.assertEqual(set(shown), {92})
         self.assert_settled_idle(readings)
         self.assertEqual(pin_levels, [False, True])
         self.assert_healthy(session)
@@ -128,20 +128,22 @@ class EchoImageTest(EchoImageHarness):
         machine.hook_symbol("charge_art_observe", observe)
         self.assert_charging(session, readings)
         self.assertEqual("condition met", machine.run(
-            until=lambda: shown and shown[-1] >= 89, until_ms=machine.milliseconds() + 380000))
-        self.assertEqual(89, shown[-1])
+            until=lambda: shown and shown[-1] == 87, until_ms=machine.milliseconds() + 10000))
+        machine.run(until_ms=machine.milliseconds() + 150000)
+        self.assertEqual(87, shown[-1])
         machine.charge_pin_low = False
         machine.adc_battery_value = 843
         before = len(shown)
         machine.run(until_ms=machine.milliseconds() + 48000)
         self.assertGreater(len(shown) - before, 30)
-        self.assertEqual(89, max(shown))
+        self.assertLessEqual(max(shown), 89)
         self.assertTrue(machine.vbus)
         self.assert_settled_idle(readings)
+        idle_shown = shown[-1]
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(
             until=lambda: readings[-1] == CHARGING, until_ms=machine.milliseconds() + 750))
-        self.assertEqual(89, shown[-1])
+        self.assertEqual(idle_shown, shown[-1])
         self.assert_healthy(session)
 
     def test_charger_first_read_survives_a_power_dip(self):
