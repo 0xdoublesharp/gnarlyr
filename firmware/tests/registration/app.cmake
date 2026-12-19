@@ -103,7 +103,7 @@ endforeach()
 echo_add_unit_test(NAME test_equalizer_browser
     SOURCES app/test_equalizer_browser.c app/fake_hal.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures
-    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/settings
 )
 
 echo_add_unit_test(NAME test_equalizer_screen

@@ -1,13 +1,31 @@
+#include <string.h>
+
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "equalizer_presets.h"
+#include "equalizer_ui.h"
 #include "fake_hal.h"
 #include "hal/display.h"
 #include "hal/storage.h"
 #include "screen_snapshot.h"
 #include "screens/equalizer_browser.h"
 #include "screens/equalizer_plot.h"
+#include "ui/screen_stack.h"
+
+static bool real_equalizer_response_make(EqualizerResponse *response,
+                                         const SettingsEqualizerCurve *curve);
+#define equalizer_response_make static real_equalizer_response_make
+#include "equalizer_response.c"
+#undef equalizer_response_make
+
+static int response_make_calls;
+
+bool equalizer_response_make(EqualizerResponse *response, const SettingsEqualizerCurve *curve)
+{
+    response_make_calls++;
+    return real_equalizer_response_make(response, curve);
+}
 
 static Settings settings;
 static EqualizerPresets presets;
@@ -308,6 +326,173 @@ static void the_list_stays_in_its_area_keeps_focus_and_shows_the_scroll_bar(void
     }
 }
 
+static EqualizerUi ui;
+static SettingsStore store;
+static Player player;
+static Toast toast;
+static Screen root_screen;
+
+static void noop_draw(void *context, Canvas *canvas)
+{
+    (void)context;
+    (void)canvas;
+}
+
+static void init_equalizer_ui(EqualizerPreset preset, int8_t custom_gain)
+{
+    reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_internal_file_reserve(PARAMETRIC_STORE_PATH, 4096));
+    store = (SettingsStore){.settings = settings_defaults()};
+    store.settings.equalizer = preset;
+    store.settings.equalizer_gains[0] = custom_gain;
+    player = (Player){0};
+    toast = (Toast){0};
+    root_screen = (Screen){.title = i18n_text(STR_SETTINGS), .draw = noop_draw};
+    equalizer_ui_init(&ui, &store, &player, &toast, &theme);
+}
+
+static void check_response_matches(const EqualizerResponse *actual,
+                                   const SettingsEqualizerCurve *curve)
+{
+    EqualizerResponse expected;
+    CHECK(real_equalizer_response_make(&expected, curve));
+    CHECK(actual != NULL);
+    if (actual == NULL) {
+        return;
+    }
+    CHECK_EQUAL(expected.preamp_tenth_db, actual->preamp_tenth_db);
+    CHECK_EQUAL(expected.range_tenth_db, actual->range_tenth_db);
+    CHECK(memcmp(expected.gain_tenth_db, actual->gain_tenth_db, sizeof expected.gain_tenth_db) ==
+          0);
+}
+
+static void draw_slide_frames(ScreenStack *stack, Screen *leaving, int frames)
+{
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    Screen *top = screen_stack_top(stack);
+    for (int frame = 0; frame < frames; frame++) {
+        if (top->update != NULL) {
+            top->update(top->context, (uint32_t)(1000 + frame * 30));
+        }
+        leaving->draw(leaving->context, &canvas);
+        top->draw(top->context, &canvas);
+    }
+}
+
+static void first_browser_entry_reclaims_the_plot_buffer_from_custom(void)
+{
+    init_equalizer_ui(EQUALIZER_POP, 12);
+    CHECK(equalizer_plot_current(&ui.graphic));
+    ScreenStack stack;
+    screen_stack_init(&stack, &root_screen, 0);
+    CHECK(screen_stack_apply(&stack, screen_action_push(&ui.browser.choice.screen), 100));
+    Screen *top = screen_stack_top(&stack);
+    top->update(top->context, 100);
+    SettingsEqualizerCurve pop = settings_equalizer_curve(&store.settings);
+    CHECK(equalizer_plot_current(&ui.browser));
+    check_response_matches(ui.browser.response, &pop);
+    int calls_after = response_make_calls;
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    top->draw(top->context, &canvas);
+    top->update(top->context, 130);
+    top->draw(top->context, &canvas);
+    CHECK_EQUAL(calls_after, response_make_calls);
+}
+
+static void push_and_pop_slide_frames_do_not_rebuild_graphic_curve_each_frame(void)
+{
+    init_equalizer_ui(EQUALIZER_CUSTOM, 8);
+    ScreenStack stack;
+    screen_stack_init(&stack, &root_screen, 0);
+    Screen *browser_screen = &ui.browser.choice.screen;
+    Screen *graphic_screen = &ui.graphic.screen;
+    CHECK(screen_stack_apply(&stack, screen_action_push(browser_screen), 100));
+    browser_screen->update(browser_screen->context, 100);
+    response_make_calls = 0;
+    CHECK(screen_stack_apply(&stack, screen_action_push(graphic_screen), 200));
+    draw_slide_frames(&stack, browser_screen, 8);
+    CHECK_EQUAL(1, response_make_calls);
+    response_make_calls = 0;
+    ScreenAction pop = graphic_screen->handle_key(
+        graphic_screen->context, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, 500);
+    CHECK_EQUAL(SCREEN_ACTION_POP, pop.type);
+    CHECK(screen_stack_apply(&stack, pop, 500));
+    draw_slide_frames(&stack, graphic_screen, 8);
+    CHECK_EQUAL(1, response_make_calls);
+}
+
+static void push_and_pop_slide_frames_do_not_rebuild_parametric_curve_each_frame(void)
+{
+    init_equalizer_ui(EQUALIZER_OFF, 0);
+    ScreenStack stack;
+    screen_stack_init(&stack, &root_screen, 0);
+    Screen *browser_screen = &ui.browser.choice.screen;
+    Screen *peq_screen = &ui.parametric.screen;
+    CHECK(screen_stack_apply(&stack, screen_action_push(browser_screen), 100));
+    list_view_select(&ui.browser.choice.list, equalizer_presets_new_option(ui.presets), 150);
+    browser_screen->update(browser_screen->context, 150);
+    response_make_calls = 0;
+    CHECK(screen_stack_apply(&stack, screen_action_push(peq_screen), 200));
+    draw_slide_frames(&stack, browser_screen, 8);
+    CHECK_EQUAL(1, response_make_calls);
+    response_make_calls = 0;
+    ScreenAction pop = peq_screen->handle_key(
+        peq_screen->context, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, 500);
+    CHECK_EQUAL(SCREEN_ACTION_POP, pop.type);
+    CHECK(screen_stack_apply(&stack, pop, 500));
+    draw_slide_frames(&stack, peq_screen, 8);
+    CHECK_EQUAL(2, response_make_calls);
+}
+
+static void replace_slide_from_browser_to_editor_does_not_rebuild_each_frame(void)
+{
+    init_equalizer_ui(EQUALIZER_CUSTOM, 8);
+    ScreenStack stack;
+    screen_stack_init(&stack, &root_screen, 0);
+    Screen *browser_screen = &ui.browser.choice.screen;
+    CHECK(screen_stack_apply(&stack, screen_action_push(browser_screen), 100));
+    browser_screen->update(browser_screen->context, 100);
+    response_make_calls = 0;
+    ScreenAction open = browser_screen->handle_key(
+        browser_screen->context, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 200);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, open.type);
+    CHECK(open.target == &ui.graphic.screen);
+    CHECK(screen_stack_apply(&stack, open, 200));
+    draw_slide_frames(&stack, browser_screen, 8);
+    CHECK_EQUAL(1, response_make_calls);
+}
+
+static void check_editor_reload(Screen *screen, EqualizerResponse **response,
+                                const SettingsEqualizerCurve *curve)
+{
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    equalizer_ui_reload(&ui);
+    CHECK(*response == NULL);
+    screen->draw(screen->context, &canvas);
+    CHECK(equalizer_plot_current(screen->context));
+    check_response_matches(*response, curve);
+    equalizer_ui_reload(&ui);
+    CHECK(*response == NULL);
+    CHECK(screen->update != NULL);
+    screen->update(screen->context, 400);
+    CHECK(equalizer_plot_current(screen->context));
+    check_response_matches(*response, curve);
+}
+
+static void editors_recover_their_curve_after_module_reload_in_draw_and_update(void)
+{
+    init_equalizer_ui(EQUALIZER_CUSTOM, 6);
+    ui.graphic.screen.enter(&ui.graphic, 100);
+    SettingsEqualizerCurve custom = settings_equalizer_curve(&store.settings);
+    check_editor_reload(&ui.graphic.screen, &ui.graphic.response, &custom);
+    store.settings.equalizer = EQUALIZER_PARAMETRIC;
+    store.settings.parametric =
+        (ParametricEq){.count = 1, .filters = {{1000, 71, 60, PARAMETRIC_PEAK, true}}};
+    SettingsEqualizerCurve peq = settings_equalizer_curve(&store.settings);
+    ui.parametric.screen.enter(&ui.parametric, 300);
+    check_editor_reload(&ui.parametric.screen, &ui.parametric.response, &peq);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -321,6 +506,11 @@ int main(void)
         TEST_CASE(a_transient_slot_read_failure_refuses_to_overwrite_existing_presets),
         TEST_CASE(a_reload_rebuilds_the_names_count_and_selection_without_auditioning),
         TEST_CASE(the_list_stays_in_its_area_keeps_focus_and_shows_the_scroll_bar),
+        TEST_CASE(first_browser_entry_reclaims_the_plot_buffer_from_custom),
+        TEST_CASE(push_and_pop_slide_frames_do_not_rebuild_graphic_curve_each_frame),
+        TEST_CASE(push_and_pop_slide_frames_do_not_rebuild_parametric_curve_each_frame),
+        TEST_CASE(replace_slide_from_browser_to_editor_does_not_rebuild_each_frame),
+        TEST_CASE(editors_recover_their_curve_after_module_reload_in_draw_and_update),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

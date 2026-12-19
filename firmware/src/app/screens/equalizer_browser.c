@@ -114,6 +114,10 @@ static void update(void *context, uint32_t now_ms)
     EqualizerBrowser *browser = context;
     browser->choice.now_ms = now_ms;
     refresh(browser);
+    if (browser->valid && !equalizer_plot_current(browser)) {
+        SettingsEqualizerCurve curve;
+        browser->valid = selected_curve(browser, browser->choice.list.selected, &curve);
+    }
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -135,10 +139,6 @@ static void draw(void *context, Canvas *canvas)
     label_draw_marquee(canvas, (TextStyle){font, theme->colors.text, false},
                        (Label){layout.primary, name}, &theme->marquee,
                        browser->choice.now_ms - browser->choice.list.selection_changed_ms, 0, 0);
-    if (browser->valid && !equalizer_plot_current(browser)) {
-        SettingsEqualizerCurve curve;
-        browser->valid = selected_curve(browser, list->selected, &curve);
-    }
     if (browser->valid) {
         equalizer_plot_draw(
             canvas, theme, layout.plot,

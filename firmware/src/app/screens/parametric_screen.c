@@ -438,10 +438,19 @@ static void draw_graph(const ParametricScreen *editor, Canvas *canvas, Equalizer
                (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
 }
 
+static void update(void *context, uint32_t now_ms)
+{
+    ParametricScreen *editor = context;
+    editor->now_ms = now_ms;
+    if (!equalizer_plot_current(editor) || editor->response == NULL) {
+        response(editor);
+    }
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     ParametricScreen *editor = context;
-    if (!equalizer_plot_current(editor) || editor->response == NULL) {
+    if (editor->response == NULL) {
         response(editor);
     }
     const Theme *theme = editor->config.theme;
@@ -497,6 +506,7 @@ Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig 
                               .context = editor,
                               .enter = enter,
                               .handle_key = key,
+                              .update = update,
                               .draw = draw,
                               .paints_every_pixel = true,
                               .rests = true};

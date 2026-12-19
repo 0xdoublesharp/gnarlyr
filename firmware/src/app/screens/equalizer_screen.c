@@ -196,12 +196,15 @@ static void update(void *context, uint32_t now_ms)
 {
     EqualizerScreen *equalizer = context;
     equalizer->now_ms = now_ms;
+    if (!equalizer_plot_current(equalizer) || equalizer->response == NULL) {
+        refit(equalizer);
+    }
 }
 
 static void draw(void *context, Canvas *canvas)
 {
     EqualizerScreen *equalizer = context;
-    if (!equalizer_plot_current(equalizer) || equalizer->response == NULL) {
+    if (equalizer->response == NULL) {
         refit(equalizer);
     }
     const Theme *theme = equalizer->config.theme;
