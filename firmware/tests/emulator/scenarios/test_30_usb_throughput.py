@@ -189,20 +189,27 @@ class PlayerImageTest(PlayerImageHarness):
                 self.open[-1].update(entry_hz=machine.core_hz, read_hz=[])
 
             def returned(self, back):
-                if self.open:
-                    self.open[-1]["exit_hz"] = machine.core_hz
+                before = len(self.records)
                 super().returned(back)
+                if len(self.records) > before:
+                    self.records[-1]["exit_hz"] = machine.core_hz
 
         calls = ClockedCalls(SimpleNamespace(machine=machine, card=card), name)
+        if not calls.present:
+            machine.hook_symbol(name, calls.entered)
+        return calls
+
+    def clocked_scan(self, machine, card):
+        scans = self.clocked_calls(machine, card, "music_walk_run")
         read_blocks = card.read_blocks
 
         def clocked_read(index, argument, count):
-            if calls.open:
-                calls.open[-1]["read_hz"].append(machine.core_hz)
+            if scans.open:
+                scans.open[-1]["read_hz"].append(machine.core_hz)
             return read_blocks(index, argument, count)
 
         card.read_blocks = clocked_read
-        return calls
+        return scans.records
 
     def test_checking_music_on_sd_after_usb(self):
         from player_emulator.fat_volume import Fat32Volume
@@ -216,6 +223,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(scsi.write(CARD_LUN, 1, disk.read(1, 1)), (0, 0))
         self.leave_storage(machine, scsi, stop=False)
         walks = self.clocked_calls(machine, card, "walk_music")
+        scans = self.clocked_scan(machine, card)
         machine.answer_waits_for_key(2)
         self.assertEqual(machine.run(until=lambda: bool(walks.records),
                                      until_ms=machine.milliseconds() + LEAVE_LIMIT_MS), "condition met")
@@ -224,7 +232,11 @@ class PlayerImageTest(PlayerImageHarness):
               f"{walk['read_sectors']} sectors, {walk['end_us'] - walk['start_us']} us")
         self.assertGreaterEqual(walk["read_commands"], folders)
         self.assertEqual(walk["entry_hz"], 96000000)
-        self.assertEqual(set(walk["read_hz"]), {200000000})
+        self.assertEqual(len(scans), 1)
+        self.assertEqual(scans[0]["entry_hz"], 200000000)
+        self.assertGreaterEqual(len(scans[0]["read_hz"]), folders)
+        self.assertEqual(set(scans[0]["read_hz"]), {200000000})
+        self.assertEqual(scans[0]["exit_hz"], 200000000)
         self.assertEqual(walk["exit_hz"], walk["entry_hz"])
         self.assertEqual(machine.sd_controller.overspeed, [])
         self.assert_healthy(session)
