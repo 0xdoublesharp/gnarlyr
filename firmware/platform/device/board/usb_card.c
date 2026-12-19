@@ -4,7 +4,6 @@
 
 #include "core/deadline.h"
 #include "core/seam.h"
-#include "device/block_device.h"
 #include "device/card_write.h"
 #include "device/emmc_layout.h"
 #include "device/mmc_clock.h"
@@ -212,12 +211,11 @@ static const CardStreamOps EMMC_OPS = {pre_count,
 
 static bool locate_sd(UsbCard *card, uint32_t lba, uint32_t count, uint32_t *address)
 {
-    BlockDevice device;
-    if (!sd_card_ready()) {
-        card->fast = false;
+    if (!sd_present()) {
+        return false;
     }
     uint32_t sectors = sd_sector_count();
-    if (!sd_start(&device) || lba >= sectors || count > sectors - lba) {
+    if (lba >= sectors || count > sectors - lba) {
         return false;
     }
     const SdCard *info = sd_card_info();
@@ -286,9 +284,17 @@ CORE_COLD void usb_card_start_sd(void)
 {
     bool ready = sd_card_ready();
     describe(USB_CARD_SD, ready);
-    cards[USB_CARD_SD].fast = ready && mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
+    bool on_pll = (register_read(CRU_BASE + CRU_MMC_DIVIDERS) & MMC_CRYSTAL_SOURCE) == 0;
+    cards[USB_CARD_SD].fast = ready && on_pll;
     speed.fast =
         (uint8_t)((cards[USB_CARD_INTERNAL].fast ? 1u : 0u) | (cards[USB_CARD_SD].fast ? 2u : 0u));
+}
+
+CORE_COLD void usb_card_resume_sd(void)
+{
+    if (sd_present() && sd_card_ready()) {
+        (void)mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
+    }
 }
 
 CORE_COLD void usb_card_speed_up(bool internal_ready)

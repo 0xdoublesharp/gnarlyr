@@ -118,6 +118,8 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         test_checking_music_on_sd_after_usb
         test_card_writes_stream_one_command_each_and_read_back_intact
         test_a_card_write_error_reaches_the_host_and_drops_the_card_to_the_crystal
+        test_card_removed_during_unplug_warning_stays_on_the_crystal
+        test_crystal_demoted_card_stays_on_the_crystal_across_usb
         test_a_card_read_error_at_speed_fails_that_read_and_the_repeat_reads_at_the_crystal
         test_at_full_speed_streamed_transfers_keep_to_the_cores_packet_limit
     )

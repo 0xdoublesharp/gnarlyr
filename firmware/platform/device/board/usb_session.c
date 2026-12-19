@@ -1001,8 +1001,8 @@ CORE_SEAM bool usb_storage_session(UsbShared *state)
     }
     usb_session_close_trial(end);
     bool script_taken = end == USB_SESSION_EJECTED && debug_script_take(shared);
-    if (session_clock.resume_sd && !shared->flash_rewritten && sd_card_ready()) {
-        usb_card_start_sd();
+    if (session_clock.resume_sd && !shared->flash_rewritten) {
+        usb_card_resume_sd();
     }
     bool changed = usb_session_storage_changed();
     shared->trial.settle |= changed ? USB_SETTLE_ASKED : 0;

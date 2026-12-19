@@ -402,6 +402,7 @@ set(ECHO_OVERLAY_IMPORTS
     image_crc_update
     internal_volume_remount
     sd_eject
+    sd_present
     sd_read
     sd_sector_count
     sd_start

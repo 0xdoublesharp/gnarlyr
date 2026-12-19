@@ -283,6 +283,75 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
         self.assert_healthy(session)
 
+    def test_card_removed_during_unplug_warning_stays_on_the_crystal(self):
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(6)), (0, 0))
+        machine.stub_symbol("board_wait_for_key", lambda m: setattr(m, "card_present", False))
+        machine.stop_at("usb_session_storage_changed")
+        machine.host_stays = False
+        machine.vbus = False
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + LEAVE_LIMIT_MS),
+                         "reached usb_session_storage_changed")
+        self.assertFalse(machine.card_present)
+        self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
+        self.assert_healthy(session)
+
+    def test_crystal_demoted_card_stays_on_the_crystal_across_usb(self):
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.usb_storage_host import ScsiHost, StorageHost
+        session = self.session(vbus=False, volume=Fat32Volume())
+        machine = session.machine
+        volume = Fat32Volume(fsinfo=True)
+        volume.add_directory("ALB00000")
+        volume.add_file("SONG.MP3", data=bytes(SECTOR), directory="ALB00000")
+        disk = SparseDisk(1024 * 1024)
+        volume.write_to(disk, 0)
+        card = SdCard(disk, machine)
+        card.high_speed = True
+        session.card.card_type = CARD_TYPE_52_MHZ
+        machine.card_present = True
+        machine.sd_controller.card = card
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        stopped = [False]
+
+        def at_step():
+            if not stopped[0]:
+                stopped[0] = True
+                machine.stop("reached app_step")
+
+        machine.hook_symbol("app_step", at_step)
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1000), "reached app_step")
+        self.assertEqual(self.clock_fields(machine)[0], PLL_DIVIDERS[machine.pll_hz()])
+        machine.sd_controller.inject_fifo_read_error(10, INT_DATA_CRC)
+        self.call_firmware(machine, "walk_music", 0xFFFFFFFF)
+        self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
+        self.call_firmware(machine, "hal_system_set_usb_answer", 1)
+        machine.pace_storage()
+        machine.host_stays = True
+        host = StorageHost(machine, SECTOR, HOST_MB_PER_S)
+        machine.usb.host = host
+        machine.note("usb_activity_start")
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
+                                     until_ms=machine.milliseconds() + 4000), "condition met")
+        host.enumerate()
+        self.assertEqual(machine.run(until=host.configured,
+                                     until_ms=machine.milliseconds() + CONFIGURE_LIMIT_MS),
+                         "condition met")
+        self.assertEqual(machine.run(until=lambda: "usb_activity_start" in machine.reached,
+                                     until_ms=machine.milliseconds() + 4000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + SETTLE_MS)
+        scsi = ScsiHost(machine, host)
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+        self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
+        data = self.pattern(7)
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, data), (0, 0))
+        self.leave_storage(machine, scsi)
+        self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
+        self.assertEqual(disk.read(FIRST_LBA, COMMAND_SECTORS), data)
+        self.assert_healthy(session)
+
     def test_a_card_read_error_at_speed_fails_that_read_and_the_repeat_reads_at_the_crystal(self):
         session, machine, card, disk, host, scsi = self.storage_host(fast=True)
         data = self.pattern(2)
