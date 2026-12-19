@@ -48,7 +48,23 @@ static DebugReportPlace place_for(char *head, bool cold_start)
     return debug_report_place(slots, cold_start);
 }
 
-static DebugReportPower power_now(bool charging)
+static uint8_t gauge_percent(const BatteryGauge *gauge, HalBattery battery, bool pin_high)
+{
+    if (!battery.usb_power || battery.charge_disabled) {
+        return battery_gauge_percent(gauge, false);
+    }
+    if (battery.charging && !pin_high) {
+        return battery_gauge_percent(gauge, true);
+    }
+    uint32_t millivolts = battery_gauge_millivolts(gauge);
+    millivolts = millivolts > BATTERY_SLOW_OFFSET_MILLIVOLTS
+                     ? millivolts - BATTERY_SLOW_OFFSET_MILLIVOLTS
+                     : 0;
+    uint8_t percent = battery_percent_for(millivolts);
+    return percent < BATTERY_CHARGING_MAX_PERCENT ? percent : BATTERY_CHARGING_MAX_PERCENT;
+}
+
+static DebugReportPower power_now(HalBattery battery)
 {
     BatteryGauge gauge = board_battery_gauge();
     BoardChargePin pin = board_power_charge_pin();
@@ -66,7 +82,7 @@ static DebugReportPower power_now(bool charging)
                               .gauge_readings = gauge.count,
                               .gauge_millivolts = millivolts,
                               .percent_plain = battery_percent_for(millivolts),
-                              .percent_gauge = battery_gauge_percent(&gauge, charging && !pin.high),
+                              .percent_gauge = gauge_percent(&gauge, battery, pin.high),
                               .shown_known = shown.shown_known,
                               .percent_shown = shown.shown,
                               .history = board_debug_power_history()};
@@ -117,7 +133,7 @@ static void gather(DebugReportInput *input, const UsbShared *shared, uint32_t re
     input->idle_us = board_idle_microseconds();
     input->battery = battery;
     input->battery_estimate = app_battery_estimate();
-    input->power = power_now(battery.charging);
+    input->power = power_now(battery);
     input->start = hal_system_start_info();
     input->usb = shared->last_session;
     input->usb_words = usb_words_now();

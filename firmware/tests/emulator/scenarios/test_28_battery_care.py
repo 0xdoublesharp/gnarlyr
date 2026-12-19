@@ -224,6 +224,157 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(readings[-1][3] and readings[-1][4], readings[-1])
         self.assert_healthy(session)
 
+    def snapshot_fields(self, machine):
+        raw = machine.read_memory(machine.symbols["board_power_snapshot"], 8)
+        return struct.unpack("<6BH", raw)
+
+    def test_attach_with_real_adc_has_no_full_charge_pulse_in_care_modes(self):
+        for care in (CARE_80, 16):
+            session = self.battery_care_session(care=care)
+            machine = session.machine
+            machine.adc_battery_value = 842
+            session.run_to_home_screen()
+            machine.run(until_ms=machine.milliseconds() + 10000)
+            self.assertEqual((0, 0), self.usb_supply_pins(machine))
+            machine.vbus = True
+            for _ in range(40):
+                machine.run(until_ms=machine.milliseconds() + 250)
+                self.assertEqual((0, 0), self.usb_supply_pins(machine))
+            self.assert_healthy(session)
+
+    def test_run_from_usb_latches_target_from_bare_cell_after_leaving_full_charge(self):
+        session = self.battery_care_session(care=0)
+        machine = session.machine
+        machine.adc_battery_value = 788
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + 10000)
+        machine.vbus = True
+        machine.adc_battery_value = 811
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (1, 1),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        machine.run(until_ms=machine.milliseconds() + 10000)
+        self.call_firmware(machine, "hal_power_use_battery_care", 2)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (0, 0),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        machine.adc_battery_value = 788
+        for _ in range(40):
+            machine.run(until_ms=machine.milliseconds() + 250)
+            self.assertEqual((0, 0), self.usb_supply_pins(machine))
+        machine.adc_battery_value = 786
+        machine.run(until_ms=machine.milliseconds() + 10000)
+        self.assertEqual((0, 0), self.usb_supply_pins(machine))
+        machine.adc_battery_value = 779
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (0, 1),
+            until_ms=machine.milliseconds() + 12000))
+        self.assert_healthy(session)
+
+    def test_data_modes_keep_temporary_charge_to_100_and_run_from_usb(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        def stub_high_battery(machine):
+            def battery_gauge(emu):
+                reading = [ABOVE_CARE_LIMIT_MILLIVOLTS] * 8 + [0] * 56 + [8, 8]
+                emu.uc.mem_write(emu.reg(UC_ARM_REG_R0), struct.pack("<66I", *reading))
+            machine.stub_symbol("board_battery_gauge", battery_gauge)
+
+        session = self.battery_care_session(care=CARE_80)
+        machine = session.machine
+        machine.host_absent = True
+        listens = []
+        machine.hook_symbol("usb_session_listen", lambda: listens.append(machine.reg(UC_ARM_REG_R0)))
+        session.run_to_home_screen()
+        stub_high_battery(machine)
+        machine.vbus = True
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (0, 0),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        self.open_settings(machine)
+        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+            self.press(machine, key)
+        for key in (KEY_NEXT,) * FULL_ONCE_ROWS_BELOW_CHARGE + (KEY_PLAY,):
+            self.press(machine, key)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (1, 1),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        listens.clear()
+        self.press(machine, KEY_PLAY)
+        self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_NEXT)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(listens) >= 1,
+            until_ms=machine.milliseconds() + 1000))
+        machine.run(until_ms=machine.milliseconds() + 500)
+        self.assertTrue(machine.vbus)
+        self.assertEqual(1, listens[-1])
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
+        self.assertEqual(0, self.snapshot_fields(machine)[4])
+        self.assert_healthy(session)
+
+        session = self.battery_care_session(care=0)
+        machine = session.machine
+        machine.host_absent = True
+        listens = []
+        machine.hook_symbol("usb_session_listen", lambda: listens.append(machine.reg(UC_ARM_REG_R0)))
+        session.run_to_home_screen()
+        stub_high_battery(machine)
+        machine.vbus = True
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (1, 1),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        self.call_firmware(machine, "hal_power_use_battery_care", 2)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.usb_supply_pins(machine) == (0, 0),
+            until_ms=machine.milliseconds() + PIN_SETTLE_MS))
+        self.open_settings(machine)
+        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+            self.press(machine, key)
+        listens.clear()
+        for key in (KEY_NEXT, KEY_PLAY):
+            self.press(machine, key)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(listens) >= 1,
+            until_ms=machine.milliseconds() + 1000))
+        machine.run(until_ms=machine.milliseconds() + 500)
+        self.assertTrue(machine.vbus)
+        self.assertEqual(0, listens[-1])
+        self.assertEqual((0, 0), self.usb_supply_pins(machine))
+        self.assertEqual(1, self.snapshot_fields(machine)[4])
+        self.assert_healthy(session)
+
+    def test_short_vbus_dropout_while_idle_stays_idle_and_holds_percent(self):
+        session = self.battery_care_session(care=0)
+        machine = session.machine
+        machine.adc_battery_value = 838
+        machine.charge_pin_low = False
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + 10000)
+        self.assertEqual(89, self.snapshot_fields(machine)[1])
+        machine.vbus = True
+        machine.adc_battery_value = 845
+        self.assertEqual("condition met", machine.run(
+            until=lambda: self.snapshot_fields(machine)[5] == 1,
+            until_ms=machine.milliseconds() + 4000))
+        machine.run(until_ms=machine.milliseconds() + 10000)
+        before = self.snapshot_fields(machine)
+        self.assertEqual((1, 89, 0, 1, 0, 1), before[:6])
+        machine.vbus = False
+        for _ in range(5):
+            machine.run(until_ms=machine.milliseconds() + 100)
+            snap = self.snapshot_fields(machine)
+            self.assertEqual((1, 89, 0, 1, 0, 1), snap[:6])
+        machine.vbus = True
+        for _ in range(12):
+            machine.run(until_ms=machine.milliseconds() + 250)
+            snap = self.snapshot_fields(machine)
+            self.assertEqual((1, 89, 0, 1, 0, 1), snap[:6])
+        self.assert_healthy(session)
+
 
 if __name__ == "__main__":
     sys.exit(main(PlayerImageTest))

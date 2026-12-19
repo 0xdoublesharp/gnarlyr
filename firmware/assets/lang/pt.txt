@@ -307,6 +307,7 @@ STR_GOODBYE = Até logo
 STR_BATTERY_LOW = Bateria fraca
 STR_CHARGED = Carga completa
 STR_CHARGING = Carregando
+STR_CHARGING_SLOWLY = Carga lenta
 STR_CHARGE_MODE_HINT = Menu: modo USB\nSegure Liga para ligar
 STR_BUTTONS_LOCKED = Botões bloqueados
 STR_BUTTONS_UNLOCKED = Botões desbloqueados

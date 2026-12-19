@@ -304,6 +304,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_BATTERY_LOW] = "Battery low",
     [STR_CHARGED] = "Full",
     [STR_CHARGING] = "Charging",
+    [STR_CHARGING_SLOWLY] = "Charging slowly",
     [STR_CHARGE_MODE_HINT] = "Menu: USB mode\nHold Power: turn on",
     [STR_BUTTONS_LOCKED] = "Buttons locked",
     [STR_BUTTONS_UNLOCKED] = "Buttons unlocked",

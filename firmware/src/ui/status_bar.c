@@ -102,8 +102,8 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
     Color danger = tint(theme, theme->colors.danger);
     bool low = !state.usb_power && state.battery_percent <= STATUS_BAR_LOW_BATTERY_PERCENT;
     bool critical = low && state.battery_percent <= STATUS_BAR_CRITICAL_BATTERY_PERCENT;
-    bool plug = state.charging_off || state.charge_idle;
-    bool lit = state.charging || plug;
+    bool plug = state.charging_off;
+    bool lit = state.charging || state.charge_idle || plug;
     return (StatusBatteryLook){.outline = critical ? danger : text,
                                .fill = state.usb_power   ? tint(theme, theme->colors.success)
                                        : low             ? danger

@@ -297,6 +297,7 @@ STR_GOODBYE = Hoşça kalın
 STR_BATTERY_LOW = Pil düşük
 STR_CHARGED = Dolu
 STR_CHARGING = Şarj oluyor
+STR_CHARGING_SLOWLY = Yavaş şarj oluyor
 STR_CHARGE_MODE_HINT = Menü: USB modu\nGüç basılı: aç
 STR_BUTTONS_LOCKED = Tuşlar kilitli
 STR_BUTTONS_UNLOCKED = Tuş kilidi açık

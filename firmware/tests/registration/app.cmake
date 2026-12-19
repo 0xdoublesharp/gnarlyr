@@ -29,7 +29,7 @@ echo_add_unit_test(NAME test_language_picker
 )
 
 echo_add_unit_test(NAME test_missing_fonts
-    SOURCES app/test_missing_fonts.c app/fake_hal.c support/test_glyph_face.c support/text_spy.c
+    SOURCES app/test_missing_fonts.c app/fake_hal.c support/test_glyph_face.c support/text_spy.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
@@ -135,9 +135,12 @@ echo_add_unit_test(NAME test_usb_dac_menu
 )
 echo_add_unit_test(NAME test_charge_screen
     SOURCES app/test_charge_screen.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+        ${CMAKE_CURRENT_SOURCE_DIR}/support
 )
+target_compile_definitions(test_charge_screen PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_charge_screen echo_test_official_packs)
 
 echo_add_unit_test(NAME test_english_layout
     SOURCES app/test_english_layout.c app/fake_hal.c

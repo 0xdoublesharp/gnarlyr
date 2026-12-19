@@ -267,7 +267,7 @@ All styles share playback controls, progress, and seek preview. With VU meters o
 
 ## Charging
 
-- **Charge screen:** Shows a large theme-colored battery, percentage, power source (computer or charger), and status (`Charging`, `Full`, `Running from USB`, `Charging off`, or `Reading battery`). On ECHO, a plug and **USB** with a percentage mean charging has paused. A pause alone does not mean the battery is full. The screen dims after 5 seconds; press any button to wake it, **Menu** for USB mode, or hold **Power** (or tap if **Power on** is **Press**) to boot.
+- **Charge screen:** Shows a large theme-colored battery, percentage, power source (computer or charger), and status (`Charging`, `Charging slowly`, `Full`, `Running from USB`, `Charging off`, or `Reading battery`). On ECHO, **Charging slowly** with a bolt and a percentage means the fast stage has finished and the battery is still filling, which is normal near the top of a charge or on a weak charger; the rate and time estimate clear until fast charging resumes. The screen dims after 5 seconds; press any button to wake it, **Menu** for USB mode, or hold **Power** (or tap if **Power on** is **Press**) to boot.
 - **Charge rate & time to full:** After ~7 minutes of steady charging, Gnarlyr displays percent-per-hour gain and estimated time to full (derived from recent gauge readings).
 - **Battery time:** View estimates or reset learning under **Settings → Power & battery → Battery time**.
 
@@ -539,10 +539,10 @@ Open **Quick Settings → A–B repeat** (or press a button mapped to **A-B repe
 
 Available on **Snowsky ECHO** and **Fosi Audio DAP Neo** (omitted on ECHO MINI; thresholds below describe ECHO).
 
-Select **Run from USB power** when plugging in, in **USB mode**, or in **Settings → Connections → When plugged in**. Because the hardware lacks a separate battery-bypass power rail, Gnarlyr latches your current resting voltage (`3.66–4.12 V`, ~20–92%) and cycles charging off above `target + 30 mV` and slow trickle below `target − 30 mV`, holding your battery steady without creeping to 100%. Below `3.60 V` (or if voltage is unreadable), it charges normally up to `3.66 V` first (`Battery low: charges first`). While charging is held off, the status bar and charge screen show a plug icon and `Charging off`.
+Select **Run from USB power** when plugging in, in **USB mode**, or in **Settings → Connections → When plugged in**. Because the hardware lacks a separate battery-bypass power rail, Gnarlyr latches your current resting voltage (`3.66–4.12 V`, ~20–92%) and cycles charging off above `target + 30 mV` and slow trickle below `target − 30 mV`, holding your battery steady without creeping to 100%. Below `3.60 V` (or if voltage is unreadable), it charges normally up to `3.76 V` on the rail (about `3.66 V` resting) first (`Battery low: charges first`). While charging is held off, the status bar and charge screen show a plug icon and `Charging off`.
 
 ## Battery care (80%)
 
 Available on **Snowsky ECHO** and **Fosi Audio DAP Neo** (thresholds below describe ECHO).
 
-Set **Settings → Connections → When plugged in → Battery care (80%)** to charge normally up to `4.05 V` (~80%), then hold between `3.95 V` and `4.05 V` (~74–80%), falling back to full charging only under heavy load below `3.85 V`. To top up to 100% for one session without changing the setting, pick **Charge to 100% this time** in **USB mode** while plugged in.
+Set **Settings → Connections → When plugged in → Battery care (80%)** to charge normally up to `4.05 V` (~80%), then hold between `3.95 V` and `4.02 V` (~74–80%), falling back to full charging only under heavy load below `3.85 V`. To top up to 100% for one session without changing the setting, pick **Charge to 100% this time** in **USB mode** while plugged in.

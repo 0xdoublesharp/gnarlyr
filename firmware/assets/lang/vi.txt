@@ -297,6 +297,7 @@ STR_GOODBYE = Tạm biệt
 STR_BATTERY_LOW = Pin yếu
 STR_CHARGED = Đã đầy
 STR_CHARGING = Đang sạc
+STR_CHARGING_SLOWLY = Đang sạc chậm
 STR_CHARGE_MODE_HINT = Menu: chế độ USB\nGiữ Nguồn: bật máy
 STR_BUTTONS_LOCKED = Đã khóa phím
 STR_BUTTONS_UNLOCKED = Đã mở khóa phím

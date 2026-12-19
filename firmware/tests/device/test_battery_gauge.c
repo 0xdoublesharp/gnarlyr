@@ -299,22 +299,6 @@ static void resumed_charging_must_be_continuous_to_reopen_full(void)
     CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, start + 36000, true, 4120));
 }
 
-static void the_recent_rail_must_settle_before_declaring_full_after_a_plateau(void)
-{
-    ChargeTracker tracker;
-    charge_tracker_init(&tracker);
-    charge_at(&tracker, 0, false, 4120);
-    charge_at(&tracker, CHARGE_PLATEAU_MS, false, 4120);
-    for (uint32_t ms = CHARGE_PLATEAU_MS + 1000; ms <= 1100000; ms += 1000) {
-        charge_at(&tracker, ms, false, 4120);
-    }
-    CHECK(tracker.topped);
-    charge_at(&tracker, 1101000, true, 4120);
-    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 1101000 + CHARGE_FULL_HOLD_MS, true, 4116));
-    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 1101000 + CHARGE_PLATEAU_HOLD_MS, true, 4099));
-    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 1200000, true, 4099));
-}
-
 static ChargeState cable_out_at(ChargeTracker *tracker, uint32_t now_ms)
 {
     return charge_tracker_update(
@@ -668,15 +652,33 @@ static uint8_t shown_at(ChargeView *view, uint32_t now_ms, bool status_high)
     return battery_shown_percent(&view->display, &view->gauge, &view->tracker, state);
 }
 
-static void a_high_pin_without_charging_keeps_the_measured_percentage(void)
+static void a_long_charge_at_the_fast_ceiling_does_not_creep_or_declare_full(void)
+{
+    ChargeView view;
+    view_start(&view, 4120);
+    uint8_t first = shown_at(&view, 0, false);
+    for (uint32_t ms = 1000; ms <= 1800000; ms += 1000) {
+        CHECK_EQUAL(first, shown_at(&view, ms, false));
+        CHECK(!view.tracker.full);
+    }
+    view.millivolts = 4112;
+    fill_gauge(&view.gauge, view.millivolts);
+    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&view.tracker, 1801000, true, view.millivolts));
+    CHECK_EQUAL(CHARGE_IDLE,
+                charge_at(&view.tracker, 1801000 + CHARGE_ACTIVE_HOLD_MS, true, view.millivolts));
+    CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, 2400000, true, view.millivolts));
+    CHECK(!view.tracker.full);
+}
+
+static void a_high_pin_without_charging_tracks_slow_rise_without_creeping(void)
 {
     ChargeView view;
     view_start(&view, 4155);
     for (uint32_t ms = 0; ms <= 900000; ms += 1000) {
-        CHECK_EQUAL(95, shown_at(&view, ms, true));
+        CHECK_EQUAL(93, shown_at(&view, ms, true));
         CHECK(!view.tracker.full);
     }
-    view.millivolts = 4170;
+    view.millivolts = 4180;
     fill_gauge(&view.gauge, view.millivolts);
     CHECK_EQUAL(95, shown_at(&view, 901000, true));
     cable_out_at(&view.tracker, 901000);
@@ -687,20 +689,19 @@ static void one_active_reading_cannot_finish_a_falling_charge(void)
 {
     ChargeView view;
     view_start(&view, 4165);
-    CHECK_EQUAL(96, shown_at(&view, 0, true));
+    CHECK_EQUAL(94, shown_at(&view, 0, true));
     view.millivolts = 4152;
     fill_gauge(&view.gauge, view.millivolts);
-    CHECK_EQUAL(96, shown_at(&view, 60000, true));
+    CHECK_EQUAL(94, shown_at(&view, 60000, true));
     view.millivolts = 4142;
     fill_gauge(&view.gauge, view.millivolts);
-    CHECK_EQUAL(96, shown_at(&view, 95750, false));
+    CHECK_EQUAL(94, shown_at(&view, 95750, false));
     shown_at(&view, 96000, true);
     shown_at(&view, 98000, true);
-    CHECK_EQUAL(96, shown_at(&view, 120000, true));
-    CHECK_EQUAL(96, shown_at(&view, 131750, true));
-    CHECK_EQUAL(96, shown_at(&view, 900000, true));
+    CHECK_EQUAL(94, shown_at(&view, 120000, true));
+    CHECK_EQUAL(94, shown_at(&view, 131750, true));
+    CHECK_EQUAL(94, shown_at(&view, 900000, true));
     CHECK(!view.tracker.full);
-    CHECK(!view.tracker.topping);
 }
 
 static void short_charge_pulses_cannot_add_up_to_a_finished_charge(void)
@@ -708,30 +709,28 @@ static void short_charge_pulses_cannot_add_up_to_a_finished_charge(void)
     ChargeView view;
     view_start(&view, 4155);
     for (uint32_t ms = 0; ms <= 480000; ms += 250) {
-        CHECK_EQUAL(95, shown_at(&view, ms, ms % 8000 >= 1500 || ms == 0));
+        CHECK_EQUAL(93, shown_at(&view, ms, ms % 8000 >= 1500 || ms == 0));
     }
     CHECK(!view.tracker.full);
-    CHECK(!view.tracker.topping);
 }
 
 static void a_short_charge_that_stops_below_the_top_cannot_coast_to_full(void)
 {
     ChargeView view;
     view_start(&view, 4165);
-    CHECK_EQUAL(96, shown_at(&view, 0, true));
+    CHECK_EQUAL(94, shown_at(&view, 0, true));
     for (uint32_t ms = 75000; ms <= 95000; ms += 250) {
         shown_at(&view, ms, false);
     }
     view.millivolts = 4142;
     fill_gauge(&view.gauge, view.millivolts);
     for (uint32_t ms = 96000; ms <= 480000; ms += 1000) {
-        CHECK_EQUAL(96, shown_at(&view, ms, true));
+        CHECK_EQUAL(94, shown_at(&view, ms, true));
     }
     CHECK(!view.tracker.full);
-    CHECK(!view.tracker.topping);
 }
 
-static void an_idle_interval_between_short_charges_is_not_a_plateau(void)
+static void an_idle_interval_between_short_charges_keeps_returning_to_idle(void)
 {
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
@@ -740,30 +739,31 @@ static void an_idle_interval_between_short_charges_is_not_a_plateau(void)
         CHECK_EQUAL(ms % 60000 < 21000 + CHARGE_ACTIVE_HOLD_MS ? CHARGE_CHARGING : CHARGE_IDLE,
                     charge_at(&tracker, ms, idle, 4180));
     }
-    CHECK(!tracker.topping);
+    CHECK(!tracker.full);
 }
 
-static void stopping_at_89_percent_cannot_advance_the_gauge_while_idle(void)
+static void slow_charging_while_idle_advances_the_shown_percent_to_full(void)
 {
     ChargeView view;
     view_start(&view, 4124);
     battery_display_update(&view.display, 88, false);
-    for (uint32_t ms = 0; ms <= 405000; ms += 1000) {
+    for (uint32_t ms = 0; ms <= 240000; ms += 1000) {
         shown_at(&view, ms, false);
     }
-    CHECK_EQUAL(89, view.display.shown);
-    CHECK_EQUAL(89, shown_at(&view, 406000, true));
+    CHECK_EQUAL(88, view.display.shown);
+    CHECK_EQUAL(88, shown_at(&view, 241000, true));
     view.millivolts = 4116;
     fill_gauge(&view.gauge, 4116);
-    CHECK_EQUAL(89, shown_at(&view, 406000 + CHARGE_FULL_HOLD_MS, true));
-    CHECK_EQUAL(89, shown_at(&view, 436000, true));
-    CHECK_EQUAL(89, shown_at(&view, 4000000, true));
+    CHECK_EQUAL(88, shown_at(&view, 241000 + CHARGE_ACTIVE_HOLD_MS, true));
+    view.millivolts = 4150;
+    fill_gauge(&view.gauge, 4150);
+    CHECK_EQUAL(92, shown_at(&view, 1800000, true));
     CHECK(!view.tracker.full);
-    cable_out_at(&view.tracker, 4000000);
-    CHECK_EQUAL(CHARGE_ON_BATTERY, cable_out_at(&view.tracker, 4000000 + CHARGE_CABLE_HOLD_MS));
-    fill_gauge(&view.gauge, 4092);
-    CHECK_EQUAL(
-        89, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+    view.millivolts = 4205;
+    fill_gauge(&view.gauge, 4205);
+    shown_at(&view, 3600000, true);
+    CHECK_EQUAL(CHARGE_FULL, charge_at(&view.tracker, 3600000 + CHARGE_FULL_HOLD_MS, true, 4205));
+    CHECK_EQUAL(100, shown_at(&view, 3600000 + 8 * BATTERY_FULL_STEP_MS, true));
 }
 
 static void a_pulse_at_the_top_of_the_curve_still_needs_the_idle_hold(void)
@@ -802,31 +802,52 @@ static void an_idle_full_voltage_needs_the_idle_hold(void)
     CHECK_EQUAL(CHARGE_FULL, charge_at(&tracker, CHARGE_IDLE_MS + CHARGE_FULL_HOLD_MS, true, 4200));
 }
 
-static void a_late_start_can_still_finish_below_full_voltage(void)
+static void a_short_dropout_while_idle_stays_idle_and_holds_the_shown_percent(void)
 {
-    ChargeTracker tracker;
-    charge_tracker_init(&tracker);
-    charge_at(&tracker, 0, true, 4155);
-    charge_at(&tracker, 6000, true, 4160);
-    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 9000, true, 4160));
-    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, 34000, false, 4169));
-    uint32_t end = 34000 + CHARGE_PLATEAU_MS;
-    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, end, false, 4179));
-    CHECK(!tracker.topping);
-    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, end + 250, true, 4170));
-    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, end + 250 + CHARGE_FULL_HOLD_MS, true, 4170));
-    uint32_t resumed = end + 60000;
-    charge_at(&tracker, resumed, false, 4170);
-    charge_at(&tracker, resumed + CHARGE_PLATEAU_MS, false, 4170);
-    uint32_t finish = resumed + CHARGE_PLATEAU_MS + 6 * CHARGE_TOPPING_STEP_MS;
-    for (uint32_t ms = resumed + CHARGE_PLATEAU_MS + 1000; ms <= finish; ms += 1000) {
-        CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, ms, false, 4170));
+    for (int active_first = 0; active_first < 2; active_first++) {
+        ChargeView view;
+        view_start(&view, 4125);
+        battery_display_update(&view.display, 89, false);
+        uint32_t now_ms = 0;
+        if (active_first) {
+            shown_at(&view, now_ms, false);
+            now_ms += 60000;
+            shown_at(&view, now_ms, false);
+            now_ms += 1000;
+        }
+        shown_at(&view, now_ms, true);
+        now_ms += CHARGE_ACTIVE_HOLD_MS;
+        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, 4125));
+        CHECK_EQUAL(89,
+                    battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
+        now_ms += 250;
+        CHECK_EQUAL(CHARGE_IDLE, cable_out_at(&view.tracker, now_ms));
+        CHECK_EQUAL(89,
+                    battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
+        now_ms += 500;
+        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, 4125));
+        CHECK_EQUAL(89,
+                    battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
+        now_ms += 5000;
+        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, 4125));
+        CHECK_EQUAL(89,
+                    battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
     }
-    CHECK_EQUAL(CHARGE_CHARGING, charge_at(&tracker, finish + 250, true, 4170));
-    CHECK_EQUAL(CHARGE_IDLE,
-                charge_at(&tracker, finish + 250 + CHARGE_PLATEAU_HOLD_MS - 1, true, 4170));
-    CHECK_EQUAL(CHARGE_FULL,
-                charge_at(&tracker, finish + 250 + CHARGE_PLATEAU_HOLD_MS, true, 4170));
+}
+
+static void a_cable_change_holds_the_shown_percent_until_recent_readings_refill(void)
+{
+    ChargeView view;
+    view_start(&view, 4164);
+    battery_display_update(&view.display, 93, true);
+    battery_gauge_restart(&view.gauge);
+    for (int reading = 1; reading < BATTERY_RECENT_READINGS; reading++) {
+        CHECK_EQUAL(93, battery_shown_percent(&view.display, &view.gauge, &view.tracker,
+                                              CHARGE_ON_BATTERY));
+        battery_gauge_add(&view.gauge, raw_for(4135));
+    }
+    CHECK_EQUAL(
+        93, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
 }
 
 static void a_full_charge_rises_to_100_one_point_every_few_seconds(void)
@@ -858,32 +879,21 @@ static void a_full_charge_seen_first_shows_its_level_at_once(void)
     CHECK_EQUAL(100, shown_at(&view, CHARGE_SETTLE_MS + 5 * BATTERY_FULL_STEP_MS, true));
 }
 
-static void a_charge_flat_at_the_charger_voltage_creeps_toward_99(void)
+static void idle_sag_relaxes_smoothly_and_large_drop_below_4000_mv_drops_promptly(void)
 {
     ChargeView view;
-    view_start(&view, 4120);
-    uint8_t first = shown_at(&view, 0, false);
-    CHECK_EQUAL(first, shown_at(&view, CHARGE_PLATEAU_MS, false));
-    CHECK(view.tracker.topping);
-    for (uint32_t ms = 1000; ms <= 40 * CHARGE_TOPPING_STEP_MS; ms += 1000) {
-        uint8_t shown = shown_at(&view, CHARGE_PLATEAU_MS + ms, false);
-        if (ms == 2 * CHARGE_TOPPING_STEP_MS) {
-            CHECK_EQUAL(first + 1, shown);
-        } else if (ms == 3 * CHARGE_TOPPING_STEP_MS) {
-            CHECK_EQUAL(first + 2, shown);
-        }
-    }
-    CHECK_EQUAL(BATTERY_CHARGING_MAX_PERCENT - BATTERY_DISPLAY_RISE_LAG, view.display.shown);
-}
-
-static void a_steadily_rising_charge_is_not_a_plateau(void)
-{
-    ChargeTracker tracker;
-    charge_tracker_init(&tracker);
-    for (uint32_t second = 0; second <= 900; second += 10) {
-        charge_at(&tracker, second * 1000, false, 4050 + second / 6);
-    }
-    CHECK(!tracker.topping);
+    view_start(&view, 4150);
+    battery_display_update(&view.display, 93, false);
+    shown_at(&view, 0, true);
+    CHECK_EQUAL(93, shown_at(&view, CHARGE_ACTIVE_HOLD_MS, true));
+    view.millivolts = 4110;
+    fill_gauge(&view.gauge, 4110);
+    CHECK_EQUAL(93, shown_at(&view, 10000, true));
+    CHECK_EQUAL(92, shown_at(&view, 10000 + CHARGE_SETTLE_STEP_MS, true));
+    CHECK_EQUAL(91, shown_at(&view, 10000 + 2 * CHARGE_SETTLE_STEP_MS, true));
+    view.millivolts = 3800;
+    fill_gauge(&view.gauge, 3800);
+    CHECK(shown_at(&view, 20000 + 2 * CHARGE_SETTLE_STEP_MS, true) <= 50);
 }
 
 static void a_short_high_pin_mid_charge_is_not_full(void)
@@ -898,58 +908,15 @@ static void a_short_high_pin_mid_charge_is_not_full(void)
     }
 }
 
-static void an_early_plateau_below_4100_mv_is_not_full(void)
+static void a_charge_below_4200_mv_is_never_full(void)
 {
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
     charge_at(&tracker, 0, false, 4090);
-    charge_at(&tracker, CHARGE_PLATEAU_MS, false, 4092);
-    charge_at(&tracker, CHARGE_PLATEAU_MS + 1000, true, 4085);
-    CHECK_EQUAL(CHARGE_IDLE,
-                charge_at(&tracker, CHARGE_PLATEAU_MS + 1000 + CHARGE_FULL_HOLD_MS, true, 4085));
-    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 3600000, true, 4085));
-}
-
-static void a_long_charge_at_4120_mv_can_finish_after_the_rail_falls(void)
-{
-    ChargeView view;
-    view_start(&view, 4120);
-    for (uint32_t ms = 0; ms < 1080000; ms += 1000) {
-        shown_at(&view, ms, false);
-    }
-    CHECK(!view.tracker.full);
-    view.millivolts = 4112;
-    fill_gauge(&view.gauge, view.millivolts);
-    CHECK(shown_at(&view, 1080000, true) < BATTERY_FULL_PERCENT);
-    CHECK_EQUAL(100, shown_at(&view, 1090000, true));
-    CHECK(view.tracker.full);
-}
-
-static void a_cable_dip_cannot_spend_the_idle_interval_on_topping(void)
-{
-    ChargeView view;
-    view_start(&view, 4125);
-    uint32_t start = UINT32_MAX - 150000;
-    shown_at(&view, start, false);
-    shown_at(&view, start + CHARGE_PLATEAU_MS, false);
-    uint32_t end = start + CHARGE_PLATEAU_MS + 3 * CHARGE_TOPPING_STEP_MS;
-    for (uint32_t ms = 1000; ms < 3 * CHARGE_TOPPING_STEP_MS; ms += 1000) {
-        shown_at(&view, start + CHARGE_PLATEAU_MS + ms, false);
-    }
-    CHECK_EQUAL(89, shown_at(&view, end, false));
-    CHECK_EQUAL(CHARGE_CHARGING, cable_out_at(&view.tracker, end + 250));
-    CHECK_EQUAL(89, shown_at(&view, end + 500, true));
-    CHECK_EQUAL(89, shown_at(&view, end + 1800000, true));
-    CHECK_EQUAL(89, shown_at(&view, end + 1801000, false));
-    CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS, view.tracker.topping_ms);
-    shown_at(&view, end + 1801250, false);
-    CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS, view.tracker.topping_ms);
-    shown_at(&view, end + 1801000 + CHARGE_PLATEAU_MS, false);
-    shown_at(&view, end + 1801250 + CHARGE_PLATEAU_MS, false);
-    CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS + 250, view.tracker.topping_ms);
-    shown_at(&view, end + 1981250, false);
-    CHECK_EQUAL(3 * CHARGE_TOPPING_STEP_MS + 250, view.tracker.topping_ms);
-    CHECK(!view.tracker.full);
+    charge_at(&tracker, 120000, false, 4199);
+    charge_at(&tracker, 121000, true, 4199);
+    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 121000 + CHARGE_FULL_HOLD_MS, true, 4199));
+    CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 3600000, true, 4199));
 }
 
 static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis(void)
@@ -960,6 +927,13 @@ static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hyster
 
     BatteryCareReading reading = {.usb_power = true, .mode = 2, .target_mv = 3900};
     CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.held = true;
+    reading.millivolts = 3900;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    reading.millivolts = 3599;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.held = false;
     reading.known = true;
     reading.millivolts = 3900;
     CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
@@ -975,12 +949,24 @@ static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hyster
     reading.millivolts = 3599;
     CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_SLOW, reading));
     CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
-    reading.millivolts = 3659;
+    reading.target_mv = BATTERY_CARE_USB_MIN_MV;
+    reading.millivolts = BATTERY_CARE_USB_RESCUE_EXIT_MV - 1;
     CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
-    reading.millivolts = 3660;
+    reading.millivolts = BATTERY_CARE_USB_RESCUE_EXIT_MV;
     CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.target_mv = 0;
+    reading.millivolts = 3700;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
 
     reading.mode = 3;
+    reading.known = false;
+    reading.held = true;
+    reading.millivolts = 4111;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = 3849;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.known = true;
+    reading.held = false;
     reading.millivolts = 3949;
     CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
     CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_OFF, reading));
@@ -989,9 +975,13 @@ static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hyster
     reading.millivolts = 3950;
     CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
     CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
-    reading.millivolts = 4050;
-    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = BATTERY_CARE_80_SLOW_HIGH_MV - 1;
+    CHECK_EQUAL(BATTERY_CARE_SLOW, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    reading.millivolts = BATTERY_CARE_80_SLOW_HIGH_MV;
     CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_SLOW, reading));
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = BATTERY_CARE_80_HIGH_MV;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
 
     reading.mode = 0;
     reading.millivolts = 4800;
@@ -1000,21 +990,6 @@ static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hyster
     CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
     reading.usb_power = false;
     CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
-}
-
-static void discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch(void)
-{
-    ChargeTracker tracker;
-    charge_tracker_init(&tracker);
-    charge_at(&tracker, 0, false, 4090);
-    charge_at(&tracker, CHARGE_PLATEAU_MS, false, 4092);
-    CHECK(tracker.topping);
-    charge_at(&tracker, CHARGE_PLATEAU_MS + 1000, false, CHARGE_FULL_MIN_MILLIVOLTS - 40);
-    CHECK(tracker.topping);
-    charge_at(&tracker, CHARGE_PLATEAU_MS + 2000, false, CHARGE_FULL_MIN_MILLIVOLTS - 51);
-    CHECK(!tracker.topping);
-    CHECK_EQUAL(CHARGE_CHARGING,
-                charge_at(&tracker, CHARGE_PLATEAU_MS + 2000 + CHARGE_FULL_HOLD_MS, true, 3990));
 }
 
 static void a_finished_charge_never_restarts_the_bolt_while_ramping_to_100(void)
@@ -1047,7 +1022,6 @@ static void charging_disabled_on_usb_steps_down_on_a_three_point_drop(void)
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(discharge_below_4000_mv_cancels_the_topping_plateau_and_near_full_latch),
         TEST_CASE(a_finished_charge_never_restarts_the_bolt_while_ramping_to_100),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
         TEST_CASE(charging_disabled_on_usb_steps_down_on_a_three_point_drop),
@@ -1079,7 +1053,7 @@ int main(void)
         TEST_CASE(a_high_status_pin_on_a_low_battery_is_not_full),
         TEST_CASE(a_brief_active_pin_does_not_cancel_full),
         TEST_CASE(resumed_charging_must_be_continuous_to_reopen_full),
-        TEST_CASE(the_recent_rail_must_settle_before_declaring_full_after_a_plateau),
+        TEST_CASE(a_long_charge_at_the_fast_ceiling_does_not_creep_or_declare_full),
         TEST_CASE(the_first_cable_sample_protects_the_first_gauge_read_across_wrap),
         TEST_CASE(a_cable_dropout_shorter_than_the_hold_keeps_charging),
         TEST_CASE(a_cable_out_for_the_whole_hold_is_on_battery),
@@ -1088,24 +1062,22 @@ int main(void)
         TEST_CASE(a_status_pin_blinking_once_a_second_keeps_a_low_battery_charging),
         TEST_CASE(a_status_pin_blinking_once_a_second_near_full_is_not_full),
         TEST_CASE(the_clock_wrapping_does_not_end_the_settling_early_or_late),
-        TEST_CASE(a_high_pin_without_charging_keeps_the_measured_percentage),
+        TEST_CASE(a_high_pin_without_charging_tracks_slow_rise_without_creeping),
         TEST_CASE(one_active_reading_cannot_finish_a_falling_charge),
         TEST_CASE(short_charge_pulses_cannot_add_up_to_a_finished_charge),
         TEST_CASE(a_short_charge_that_stops_below_the_top_cannot_coast_to_full),
-        TEST_CASE(an_idle_interval_between_short_charges_is_not_a_plateau),
-        TEST_CASE(stopping_at_89_percent_cannot_advance_the_gauge_while_idle),
+        TEST_CASE(an_idle_interval_between_short_charges_keeps_returning_to_idle),
+        TEST_CASE(slow_charging_while_idle_advances_the_shown_percent_to_full),
         TEST_CASE(a_pulse_at_the_top_of_the_curve_still_needs_the_idle_hold),
         TEST_CASE(a_cable_dip_interrupts_the_active_pin_hold),
         TEST_CASE(an_idle_full_voltage_needs_the_idle_hold),
-        TEST_CASE(a_late_start_can_still_finish_below_full_voltage),
+        TEST_CASE(a_short_dropout_while_idle_stays_idle_and_holds_the_shown_percent),
+        TEST_CASE(a_cable_change_holds_the_shown_percent_until_recent_readings_refill),
         TEST_CASE(a_full_charge_rises_to_100_one_point_every_few_seconds),
         TEST_CASE(a_full_charge_seen_first_shows_its_level_at_once),
-        TEST_CASE(a_charge_flat_at_the_charger_voltage_creeps_toward_99),
-        TEST_CASE(a_steadily_rising_charge_is_not_a_plateau),
+        TEST_CASE(idle_sag_relaxes_smoothly_and_large_drop_below_4000_mv_drops_promptly),
         TEST_CASE(a_short_high_pin_mid_charge_is_not_full),
-        TEST_CASE(an_early_plateau_below_4100_mv_is_not_full),
-        TEST_CASE(a_long_charge_at_4120_mv_can_finish_after_the_rail_falls),
-        TEST_CASE(a_cable_dip_cannot_spend_the_idle_interval_on_topping),
+        TEST_CASE(a_charge_below_4200_mv_is_never_full),
         TEST_CASE(a_charge_from_60_percent_climbs_one_point_at_a_time_and_ends_at_100),
         TEST_CASE(a_charge_whose_status_pin_never_reports_done_still_ends_at_100),
         TEST_CASE(a_rail_held_at_4300_mv_after_settling_is_full_with_a_low_status_pin),

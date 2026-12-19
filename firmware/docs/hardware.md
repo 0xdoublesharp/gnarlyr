@@ -120,7 +120,7 @@ python3 tools/firmware.py sizes
 
 - **DAC crystal:** Both CS43198 chips run from a measured **22.5792 MHz** crystal (`0x010006 = 0x04` at every sample rate).
 - **Battery rail vs. cell voltage (ADC ch 0):** Reads true cell voltage on battery or with USB charging off (`0/0`; ~4213 mV full). On active USB charging it tracks the charging rail; after full charge it may hold near 4.11–4.12 V or rise to 4.3–4.8 V, so USB voltage alone cannot confirm charge state.
-- **Charge status pin (`GPIO2.3`):** Active-low charging indicator (low while actively charging, high when finished or on battery).
+- **Charge status pin (`GPIO2.3`):** Active-low fast-stage indicator: low while the rail rises to about 4.12 V, high on battery and once the fast stage ends. With `GPIO2.0` still high, a slow second stage keeps lifting the cell toward 4.20 V under light load before the rail floats above 4.30 V, so the gauge shows `Charging slowly` (`CHARGE_IDLE`) with a 20 mV rail offset and declares `Full` only at 4.20 V with `GPIO2.3` high, or above 4.30 V after the cell reached 4.10 V.
 - **USB supply & charging pins (`GPIO2.0`, `GPIO0.14`):** Hardware measurements established there is no battery-bypass rail:
 
 | `GPIO2.0` / `GPIO0.14` | Behavior |
@@ -128,6 +128,6 @@ python3 tools/firmware.py sizes
 | `0 / 0` | Charging completely off; runs on bare cell, `GPIO2.3` high, `VBUS` (`GRF +0xE8` bit 1) high, USB storage enumerates cleanly |
 | `1 / 0` | Slow trickle charge (+3%/h active to +18%/h screen-off), `GPIO2.3` high |
 | `0 / 1` | Active charging, `GPIO2.3` low |
-| `1 / 1` | Normal full-speed USB charging, `GPIO2.3` low until full |
+| `1 / 1` | Normal full-speed USB charging, `GPIO2.3` low through the fast stage, then a slow stage toward 4.20 V |
 
   Gnarlyr uses `1/1` for normal charging, `0/0` to stop charging, and cycles `0/0` ↔ `1/0` across a ±30 mV band for **Run from USB power** and **Battery care (80%)**. Both pins drop to `0/0` after USB disappears (2 s) and before power-off because holding `GPIO2.0` high without a cable blocks USB-C host replug detection.

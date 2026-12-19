@@ -1130,6 +1130,35 @@ static void compact_status_bar_fits_portrait_titles_in_every_built_in_language(v
     i18n_detach();
 }
 
+static void data_modes_keep_temporary_charging_choices_until_always_is_saved(void)
+{
+    if (the_player_lacks(PLUG_MODE_FULL_ONCE) || the_player_lacks(PLUG_MODE_USB_POWER)) {
+        return;
+    }
+    static const PlugMode DATA_MODES[] = {PLUG_MODE_COMPUTER, PLUG_MODE_DAC};
+    for (size_t index = 0; index < sizeof DATA_MODES / sizeof DATA_MODES[0]; index++) {
+        start(ON_A_CABLE);
+        save_battery_care();
+        Screen *screen = usb_mode_on(PLUG_MODE_FULL_ONCE);
+        CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+        CHECK_EQUAL(PLUG_CARE_FULL_ONCE, fake_hal_battery_care_mode());
+        screen = usb_mode_on(DATA_MODES[index]);
+        CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 400).type);
+        CHECK_EQUAL(PLUG_CARE_FULL_ONCE, fake_hal_battery_care_mode());
+
+        start(ON_A_CABLE);
+        screen = usb_mode_on(PLUG_MODE_USB_POWER);
+        CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
+        CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
+        screen = usb_mode_on(DATA_MODES[index]);
+        CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 400).type);
+        CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
+        screen = usb_mode_on(DATA_MODES[index]);
+        CHECK_EQUAL(SCREEN_ACTION_POP, key(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, 500).type);
+        CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
+    }
+}
+
 static void ask_every_time_after_full_once_normalizes_care_and_marks_charge(void)
 {
     if (the_player_lacks(PLUG_MODE_FULL_ONCE)) {
@@ -1187,6 +1216,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows),
+        TEST_CASE(data_modes_keep_temporary_charging_choices_until_always_is_saved),
         TEST_CASE(pausing_in_portrait_relays_out_and_note_never_collides_with_header),
         TEST_CASE(long_note_in_landscape_stays_below_the_header),
         TEST_CASE(compact_status_bar_fits_portrait_titles_in_every_built_in_language),

@@ -10,6 +10,7 @@
 #include "gfx/font_pack.h"
 #include "library_store.h"
 #include "missing_fonts.h"
+#include "screen_snapshot.h"
 #include "settings_screens.h"
 #include "test_glyph_face.h"
 #include "text_spy.h"
@@ -246,6 +247,46 @@ static void about_draws_the_count_as_its_notice(void)
     about_layout_notice(NULL);
 }
 
+static const char *about_value(const void *context)
+{
+    return context;
+}
+
+static void about_draws_at_every_size_and_orientation(void)
+{
+    static Color pixels[480 * 480];
+    static MenuScreen menu;
+    static MenuItem items[] = {
+        {.label = "Firmware", .value = about_value, .context = "1.0.2"},
+        {.label = "Battery", .value = about_value, .context = "4162 mV · Charging slowly"},
+        {.label = "Storage", .value = about_value, .context = "Card + internal"},
+        {.label = "Jack 3.5", .value = about_value, .context = "Empty"},
+        {.label = "Jack 4.4", .value = about_value, .context = "Empty"},
+        {.label = "Headset", .value = about_value, .context = "None"},
+        {.label = "CPU clock", .value = about_value, .context = "200 MHz"},
+        {.label = "Keys", .opens = true},
+    };
+    for (int orientation = 0; orientation < 2; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start();
+            default_theme_set_text_size(&theme, (TextSize)size);
+            default_theme_set_orientation(&theme, (Orientation)orientation);
+            menu_screen_init(&menu, (MenuConfig){.title = "About",
+                                                 .items = items,
+                                                 .item_count = sizeof items / sizeof items[0],
+                                                 .theme = &theme});
+            about_layout_attach(&menu);
+            uint32_t names = 8;
+            about_layout_notice(&names);
+            Canvas canvas = canvas_make(
+                pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            menu.screen.draw(&menu, &canvas);
+            screen_snapshot_write(&canvas, "about-notice", orientation * 10 + size);
+            about_layout_notice(NULL);
+        }
+    }
+}
+
 static void invisible_joiners_and_variation_selectors_are_ignored(void)
 {
     static const char *const names[] = {"Track \xE2\x80\x8D\xEF\xB8\x8F\xEF\xBB\xBF"};
@@ -267,6 +308,7 @@ int main(void)
         TEST_CASE(too_little_memory_or_a_damaged_library_records_nothing),
         TEST_CASE(choosing_about_in_settings_counts_the_names_for_its_notice),
         TEST_CASE(about_draws_the_count_as_its_notice),
+        TEST_CASE(about_draws_at_every_size_and_orientation),
         TEST_CASE(invisible_joiners_and_variation_selectors_are_ignored),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

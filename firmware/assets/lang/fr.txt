@@ -307,6 +307,7 @@ STR_GOODBYE = À bientôt
 STR_BATTERY_LOW = Batterie faible
 STR_CHARGED = Charge complète
 STR_CHARGING = En charge
+STR_CHARGING_SLOWLY = Charge lente
 STR_CHARGE_MODE_HINT = Menu : mode USB\nMaintenez Marche pour allumer
 STR_BUTTONS_LOCKED = Boutons verrouillés
 STR_BUTTONS_UNLOCKED = Boutons déverrouillés

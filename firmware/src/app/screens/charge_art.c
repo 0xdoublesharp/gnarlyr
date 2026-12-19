@@ -331,8 +331,7 @@ static void draw_wire_grid(const ChargeArt *art, const BatteryShape *shape)
 
 static IconId sign_of(HalBattery battery)
 {
-    return battery.usb_power && (battery.charge_disabled || battery.charge_idle) ? ICON_PLUG
-                                                                                 : ICON_BOLT;
+    return battery.usb_power && battery.charge_disabled ? ICON_PLUG : ICON_BOLT;
 }
 
 static void draw_battery(const ChargeArt *art)
@@ -399,26 +398,51 @@ static const char *state_text(HalBattery battery)
     return charge_screen_text(battery);
 }
 
+static Rect sign_room(const ChargeArt *art, Rect status, int text, int icon)
+{
+    int overflow =
+        (status.width + text) / 2 + art->theme->metrics.padding / 2 + icon - status.width;
+    status.x -= overflow > 0 ? overflow : 0;
+    return status;
+}
+
+static void draw_sign(const ChargeArt *art, Rect status, int text, IconId sign)
+{
+    int height = font_line_height(art->theme->fonts.small);
+    int icon = icon_width(sign, height);
+    Rect area = sign_room(art, status, text, icon);
+    area.x += (area.width + text) / 2 + art->theme->metrics.padding / 2;
+    area.y += (area.height - height) / 2;
+    area.width = icon;
+    area.height = height;
+    icon_draw(art->canvas, sign, area,
+              (IconInk){art->theme->colors.accent, art->theme->colors.accent});
+}
+
+static bool sign_fits(const ChargeArt *art, int text, int icon)
+{
+    return text + art->theme->metrics.padding / 2 + icon <= art->layout.status.width;
+}
+
 static void draw_state(const ChargeArt *art)
 {
     const char *text = state_text(art->battery);
     IconId sign = sign_of(art->battery);
-    bool signed_state = flowing(art->battery) || sign == ICON_PLUG;
-    int height = font_line_height(art->theme->fonts.small);
-    int reserve = signed_state ? art->theme->metrics.padding + 2 * icon_width(sign, height) : 0;
+    bool slow = art->battery.usb_power && art->battery.charge_idle;
+    bool signed_state = flowing(art->battery) || slow || sign == ICON_PLUG;
+    int icon = icon_width(sign, font_line_height(art->theme->fonts.small));
+    int reserve = signed_state ? art->theme->metrics.padding + 2 * icon : 0;
     const Font *font = art->theme->fonts.title;
     if (text_width(font, text) + reserve > art->layout.status.width) {
         font = art->theme->fonts.small;
     }
-    draw_label(art, art->layout.status, (TextStyle){font, state_color(art), false}, text);
+    int width = text_width(font, text);
+    signed_state = signed_state && sign_fits(art, width, icon);
+    Rect status =
+        signed_state ? sign_room(art, art->layout.status, width, icon) : art->layout.status;
+    draw_label(art, status, (TextStyle){font, state_color(art), false}, text);
     if (signed_state) {
-        Rect area = art->layout.status;
-        area.x += (area.width + text_width(font, text)) / 2 + art->theme->metrics.padding / 2;
-        area.y += (area.height - height) / 2;
-        area.width = icon_width(sign, height);
-        area.height = height;
-        icon_draw(art->canvas, sign, area,
-                  (IconInk){art->theme->colors.accent, art->theme->colors.accent});
+        draw_sign(art, art->layout.status, width, sign);
     }
 }
 

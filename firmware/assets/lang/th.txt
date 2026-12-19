@@ -297,6 +297,7 @@ STR_GOODBYE = ลาก่อน
 STR_BATTERY_LOW = แบตต่ำ
 STR_CHARGED = เต็ม
 STR_CHARGING = ชาร์จอยู่
+STR_CHARGING_SLOWLY = ชาร์จช้า
 STR_CHARGE_MODE_HINT = เมนู: USB\nกดค้างปิด: เปิด
 STR_BUTTONS_LOCKED = ล็อกปุ่ม
 STR_BUTTONS_UNLOCKED = ปลดล็อก

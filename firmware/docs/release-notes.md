@@ -15,7 +15,7 @@ Browse your albums, build a queue and play a mixtape on the full-size ECHO, ECHO
 This update for the full-size SNOWSKY ECHO improves USB charging, fixes a stereo playback issue, and lets you remove songs from Favorite Tracks.
 
 - **Favorite Tracks.** Hold Play on a song in Favorite Tracks or Now Playing and choose **Remove from favorites**. Playback continues and the audio file stays on the player. For older or imported lists, edit the playlist on your computer and rescan the library.
-- **USB charging.** The ECHO checks for power again during startup and keeps charging through brief interruptions. If power returns during shutdown, the player restarts on the charging screen. The battery gauge no longer counts pauses as charging time. If charging pauses before the battery is full, the screen shows USB and keeps the percentage visible. When charging resumes, the gauge clears Full and corrects the percentage gradually near the top of the charge.
+- **USB charging.** The ECHO checks for power again during startup and keeps charging through brief interruptions. If power returns during shutdown, the player restarts on the charging screen. After the fast stage ends at about 4.12 V, the ECHO keeps filling the battery slowly. The screen now says **Charging slowly** with the bolt, and the percentage keeps rising instead of freezing or jumping to 100%. Full waits until the battery is nearly full. The percentage no longer jumps when you plug in or unplug. With Battery care (80%), plugging in no longer charges at full speed for a few seconds. When charging resumes, the gauge clears Full and corrects the percentage gradually near the top of the charge.
 - **Stereo playback.** Fixed a bug that could swap the left and right channels when skipping between tracks at the same sample rate, seeking, or resuming after a pause.
 - **Bluetooth after standby.** If Bluetooth was active before standby, the ECHO tries to reconnect to your headphones when it wakes. It no longer shows a false disconnect message. If nothing connects, the radio turns off again.
 - **Playback speed.** The VU meters and spectrum display follow the music at different playback speeds. Switching back to normal speed clears the audio buffer before playback resumes.
@@ -30,6 +30,7 @@ This update for the full-size SNOWSKY ECHO improves USB charging, fixes a stereo
 - **Library and history.** The player recovers the previous hidden-track list after an interrupted edit, keeps the last saved Favorites order if a write fails, and retries saving short plays to listening history.
 - **Playback and standby.** Seeking through a fragmented file no longer requires checking the rest of the file first. The player skips unnecessary redraws while paused, stops processing artwork in standby on battery power, and switches off the audio hardware when it enters charging mode.
 - **USB updates.** After you eject the player, it checks the top level of internal storage once for all supported firmware filenames.
+- **About.** The header now shows the Gnarlyr name, so the list gets the rest of the screen. With a note about missing fonts, About shows five rows at Medium text instead of three.
 
 ## 1.0.1
 
