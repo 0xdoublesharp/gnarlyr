@@ -139,16 +139,16 @@ static void draw(void *context, Canvas *canvas)
     label_draw_marquee(canvas, (TextStyle){font, theme->colors.text, false},
                        (Label){layout.primary, name}, &theme->marquee,
                        browser->choice.now_ms - browser->choice.list.selection_changed_ms, 0, 0);
-    if (browser->valid) {
+    if (!browser->valid) {
+        label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.danger, false},
+                           (Label){layout.plot, i18n_text(STR_EQ_FILE_UNREADABLE)});
+    } else if (equalizer_plot_current(browser)) {
         equalizer_plot_draw(
             canvas, theme, layout.plot,
             (EqualizerPlotView){.response = browser->response, .selected_band = -1});
         equalizer_plot_caption(canvas, theme, layout.preamp, browser->response);
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
-    } else {
-        label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.danger, false},
-                           (Label){layout.plot, i18n_text(STR_EQ_FILE_UNREADABLE)});
     }
 }
 

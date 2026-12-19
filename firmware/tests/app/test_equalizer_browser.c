@@ -399,6 +399,42 @@ static void first_browser_entry_reclaims_the_plot_buffer_from_custom(void)
     CHECK_EQUAL(calls_after, response_make_calls);
 }
 
+static void pop_screen(ScreenStack *stack, Screen *screen, uint32_t now_ms)
+{
+    ScreenAction pop = screen->handle_key(
+        screen->context, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, now_ms);
+    CHECK_EQUAL(SCREEN_ACTION_POP, pop.type);
+    CHECK(screen_stack_apply(stack, pop, now_ms));
+}
+
+static bool area_has_color(const Canvas *canvas, Rect area, Color color)
+{
+    for (int y = area.y; y < area.y + area.height; y++) {
+        for (int x = area.x; x < area.x + area.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) == color) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void check_browser_plot_drawn(bool expected)
+{
+    EqualizerPlotLayout layout = equalizer_plot_layout(&theme, (FooterHints){0}, true);
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    ui.browser.choice.screen.draw(&ui.browser, &canvas);
+    CHECK_EQUAL(expected, area_has_color(&canvas, layout.plot, theme.colors.accent));
+    CHECK_EQUAL(expected, area_has_color(&canvas, layout.preamp, theme.colors.text_secondary));
+}
+
+static void check_screen_plot(Screen *screen, Rect plot, bool expected)
+{
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
+    screen->draw(screen->context, &canvas);
+    CHECK_EQUAL(expected, area_has_color(&canvas, plot, theme.colors.accent));
+}
+
 static void push_and_pop_slide_frames_do_not_rebuild_graphic_curve_each_frame(void)
 {
     init_equalizer_ui(EQUALIZER_CUSTOM, 8);
@@ -413,10 +449,7 @@ static void push_and_pop_slide_frames_do_not_rebuild_graphic_curve_each_frame(vo
     draw_slide_frames(&stack, browser_screen, 8);
     CHECK_EQUAL(1, response_make_calls);
     response_make_calls = 0;
-    ScreenAction pop = graphic_screen->handle_key(
-        graphic_screen->context, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, 500);
-    CHECK_EQUAL(SCREEN_ACTION_POP, pop.type);
-    CHECK(screen_stack_apply(&stack, pop, 500));
+    pop_screen(&stack, graphic_screen, 500);
     draw_slide_frames(&stack, graphic_screen, 8);
     CHECK_EQUAL(1, response_make_calls);
 }
@@ -436,12 +469,48 @@ static void push_and_pop_slide_frames_do_not_rebuild_parametric_curve_each_frame
     draw_slide_frames(&stack, browser_screen, 8);
     CHECK_EQUAL(1, response_make_calls);
     response_make_calls = 0;
-    ScreenAction pop = peq_screen->handle_key(
-        peq_screen->context, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, 500);
-    CHECK_EQUAL(SCREEN_ACTION_POP, pop.type);
-    CHECK(screen_stack_apply(&stack, pop, 500));
+    pop_screen(&stack, peq_screen, 500);
     draw_slide_frames(&stack, peq_screen, 8);
     CHECK_EQUAL(2, response_make_calls);
+}
+
+static void leaving_browser_skips_plot_after_new_peq_claims_shared_buffer(void)
+{
+    init_equalizer_ui(EQUALIZER_POP, 0);
+    ScreenStack stack;
+    screen_stack_init(&stack, &root_screen, 0);
+    Screen *browser_screen = &ui.browser.choice.screen;
+    CHECK(screen_stack_apply(&stack, screen_action_push(browser_screen), 100));
+    list_view_select(&ui.browser.choice.list, equalizer_presets_new_option(ui.presets), 150);
+    browser_screen->update(browser_screen->context, 150);
+    ScreenAction open = browser_screen->handle_key(
+        browser_screen->context, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 200);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, open.type);
+    CHECK(open.target == &ui.parametric.screen);
+    CHECK(screen_stack_apply(&stack, open, 200));
+    CHECK(!equalizer_plot_current(&ui.browser));
+    check_browser_plot_drawn(false);
+    browser_screen->update(browser_screen->context, 300);
+    CHECK(equalizer_plot_current(&ui.browser));
+    check_browser_plot_drawn(true);
+}
+
+static void leaving_editors_skip_plot_after_browser_reclaims_shared_buffer(void)
+{
+    init_equalizer_ui(EQUALIZER_CUSTOM, 8);
+    EqualizerPlotLayout graphic =
+        equalizer_plot_layout(&theme, parametric_screen_hints(false), false);
+    ui.graphic.screen.enter(&ui.graphic, 100);
+    ui.browser.choice.screen.update(&ui.browser, 200);
+    check_screen_plot(&ui.graphic.screen, graphic.plot, false);
+    ui.graphic.screen.update(&ui.graphic, 250);
+    check_screen_plot(&ui.graphic.screen, graphic.plot, true);
+    ui.parametric.screen.enter(&ui.parametric, 300);
+    EqualizerPlotLayout peq = parametric_screen_layout(&ui.parametric);
+    ui.browser.choice.screen.update(&ui.browser, 400);
+    check_screen_plot(&ui.parametric.screen, peq.plot, false);
+    ui.parametric.screen.update(&ui.parametric, 450);
+    check_screen_plot(&ui.parametric.screen, peq.plot, true);
 }
 
 static void replace_slide_from_browser_to_editor_does_not_rebuild_each_frame(void)
@@ -509,6 +578,8 @@ int main(void)
         TEST_CASE(first_browser_entry_reclaims_the_plot_buffer_from_custom),
         TEST_CASE(push_and_pop_slide_frames_do_not_rebuild_graphic_curve_each_frame),
         TEST_CASE(push_and_pop_slide_frames_do_not_rebuild_parametric_curve_each_frame),
+        TEST_CASE(leaving_browser_skips_plot_after_new_peq_claims_shared_buffer),
+        TEST_CASE(leaving_editors_skip_plot_after_browser_reclaims_shared_buffer),
         TEST_CASE(replace_slide_from_browser_to_editor_does_not_rebuild_each_frame),
         TEST_CASE(editors_recover_their_curve_after_module_reload_in_draw_and_update),
     };

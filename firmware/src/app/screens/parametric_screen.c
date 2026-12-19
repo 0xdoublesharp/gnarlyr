@@ -424,18 +424,19 @@ static void draw_graph(const ParametricScreen *editor, Canvas *canvas, Equalizer
     if (editor->shaping_mode) {
         layout.plot = sound_shaping_screen_slider(editor, canvas, layout.plot);
     }
+    bool owned = equalizer_plot_current(editor);
     if (editor->shaping_mode && editor->notice != STRING_COUNT) {
         label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.danger, false},
                            (Label){layout.plot, i18n_text(editor->notice)});
-    } else {
-        equalizer_plot_draw(canvas, theme, layout.plot,
-                            (EqualizerPlotView){.response = editor->response,
-                                                .selected_band = -1,
-                                                .adjusting = editor->adjusting});
+    } else if (owned) {
+        EqualizerPlotView view = {editor->response, -1, editor->adjusting};
+        equalizer_plot_draw(canvas, theme, layout.plot, view);
     }
-    equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
-    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
-               (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
+    if (owned) {
+        equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
+        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
+                   (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
+    }
 }
 
 static void update(void *context, uint32_t now_ms)
