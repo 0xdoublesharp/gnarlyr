@@ -470,7 +470,9 @@ static void draw(void *context, Canvas *canvas)
 static void enter(void *context, uint32_t now_ms)
 {
     ParametricScreen *editor = context;
-    editor->working = editor->config.settings->parametric;
+    editor->working =
+        editor->new_requested ? (ParametricEq){0} : editor->config.settings->parametric;
+    editor->new_requested = false;
     editor->kept = editor->working;
     editor->filter = -1;
     editor->now_ms = now_ms;

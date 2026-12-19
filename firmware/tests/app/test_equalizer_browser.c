@@ -241,8 +241,9 @@ static void a_reload_rebuilds_the_names_count_and_selection_without_auditioning(
     reset();
     fake_hal_add_eq_file("warm.txt", "GraphicEQ: 20 2; 20000 2\n");
     fake_hal_add_eq_file("cool.txt", "GraphicEQ: 20 -2; 20000 -2\n");
+    fake_hal_add_eq_file("flat.txt", "GraphicEQ: 20 0; 20000 0\n");
     open_browser();
-    int last = presets.option_count - 2;
+    int last = equalizer_presets_new_option(&presets) - 1;
     highlight(last);
     int before = previews;
     fake_hal_clear_eq_files();

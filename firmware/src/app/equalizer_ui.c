@@ -140,7 +140,7 @@ static int current(const void *context)
 static void choose(void *context, int option)
 {
     EqualizerUi *ui = context;
-    if (option == ui->presets->option_count - 1) {
+    if (option >= equalizer_presets_new_option(ui->presets)) {
         settings_store_apply_equalizer(&ui->store->settings);
         return;
     }
@@ -169,6 +169,17 @@ static Screen *open(void *context, int option)
 {
     EqualizerUi *ui = context;
     int slot = equalizer_presets_option_slot(ui->presets, option);
+    if (option == equalizer_presets_new_option(ui->presets)) {
+        ui->parametric.new_requested = true;
+        ui->parametric.slot = 0;
+        for (int index = 0; index < EQUALIZER_SLOT_COUNT; index++) {
+            if (!slot_used(ui, index)) {
+                ui->parametric.slot = index;
+                break;
+            }
+        }
+        return &ui->parametric.screen;
+    }
     bool shaping = option == ui->presets->option_count - 1 ||
                    (slot >= 0 && parametric_store_bank()->shaping[slot + 1].active);
     if (shaping) {

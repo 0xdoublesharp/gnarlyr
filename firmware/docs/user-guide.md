@@ -359,6 +359,10 @@ Open **Settings → Sound → Equalizer** to preview presets (**Off**, **Retro**
 
 ### Parametric EQ
 
+Choose **+ Parametric** in **Quick Settings → Equalizer** or **Settings → Sound → Equalizer** to start a blank profile. Back out before your first edit to keep the current curve. Choose **Add filter** to begin, then **Save to slot** to keep a copy. The editor suggests the first unused slot when one is available.
+
+In Companion, open **Parametric EQ** on the player page. Send a profile to the music drive, eject, then select its file in **Equalizer**. Disabled filters stay in the text file and are skipped on the player.
+
 **Settings → Sound → Parametric EQ** edits up to 10 independent filters (**Peak**, **Low shelf**, or **High shelf**):
 
 - **Ranges:** Frequency `20 Hz–20 kHz` (~1/24-octave steps), Gain `−12.0` to `+12.0 dB` (`0.1 dB` steps), Q `0.30–10.00` (`0.01` steps), plus per-filter **Enabled** toggle.

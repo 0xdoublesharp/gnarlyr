@@ -42,6 +42,7 @@ typedef struct ParametricScreen {
     StringId base_error;
     bool shaping_mode;
     bool shaping_requested;
+    bool new_requested;
 } ParametricScreen;
 
 Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig config);

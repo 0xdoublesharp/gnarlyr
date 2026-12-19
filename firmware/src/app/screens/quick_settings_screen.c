@@ -73,7 +73,17 @@ static void equalizer_choose(void *settings, int index)
 
 static int equalizer_count(const void *settings)
 {
-    return EQUALIZER_PRESET_COUNT + ((const SettingsContext *)settings)->presets->slot_count;
+    return ((const SettingsContext *)settings)->presets->option_count;
+}
+
+static Screen *equalizer_open(void *settings, int index)
+{
+    const SettingsContext *context = settings;
+    if (index < equalizer_presets_new_option(context->presets)) {
+        return NULL;
+    }
+    const ChoiceConfig *choice = browser_choice(settings);
+    return choice->open(choice->context, index);
 }
 
 static const char *const *equalizer_labels(const SettingsContext *settings)
@@ -327,6 +337,7 @@ static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
                            .theme = panel->config.theme};
     Screen *screen = choice_screen_init(&panel->values, config);
     if (row->choose == equalizer_choose) {
+        panel->values.config.open = equalizer_open;
         equalizer_browser_begin(browser_of(config.context));
         screen->handle_key = equalizer_key;
     }

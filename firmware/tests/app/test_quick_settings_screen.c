@@ -341,7 +341,8 @@ static void every_eq_preset_and_used_slot_can_be_chosen_and_persists(void)
                      i18n_text(EQUALIZER_PRESET_NAMES[index])) == 0);
     }
     open_values(EQUALIZER_ROW);
-    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 1, panel.values.model.count(&panel.values));
+    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 3, panel.values.model.count(&panel.values));
+    CHECK(value_label_is(EQUALIZER_PRESET_COUNT + 1, "+ Parametric"));
     CHECK(value_label_is(EQUALIZER_PRESET_COUNT, equalizer_presets_slot_label(5)));
     pick(EQUALIZER_ROW, EQUALIZER_PRESET_COUNT);
     CHECK_EQUAL(EQUALIZER_CUSTOM, settings.settings.equalizer);
@@ -591,16 +592,38 @@ static void a_failed_save_leaves_every_saving_row_at_its_stored_value(void)
     CHECK(strcmp(toast.text, i18n_text(STR_SETTINGS_NOT_SAVED)) == 0);
 }
 
+static void new_parametric_suggests_a_free_slot_without_changing_the_saved_curve(void)
+{
+    start();
+    int8_t gains[SETTINGS_EQUALIZER_BANDS] = {4};
+    CHECK(equalizer_presets_save_slot(equalizer.presets, 0, gains));
+    settings.settings.parametric.preamp = -35;
+    panel.screen.enter(&panel, 100);
+    open_values(EQUALIZER_ROW);
+    list_view_select(&panel.values.list, equalizer_presets_new_option(equalizer.presets), 100);
+    ScreenAction action = press_values(KEY_PLAY);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, action.type);
+    CHECK(action.target == &equalizer.parametric.screen);
+    action.target->enter(action.target->context, 100);
+    CHECK_EQUAL(1, equalizer.parametric.slot);
+    CHECK_EQUAL(0, equalizer.parametric.working.preamp);
+    CHECK_EQUAL(-35, settings.settings.parametric.preamp);
+    CHECK_EQUAL(4, equalizer.presets->slots.gains[0][0]);
+    action.target->enter(action.target->context, 200);
+    CHECK_EQUAL(-35, equalizer.parametric.working.preamp);
+}
+
 static void a_rebuild_after_the_slot_file_fails_clamps_the_equalizer_list(void)
 {
     start();
     int8_t gains[SETTINGS_EQUALIZER_BANDS] = {2, -2, 4, -4, 6, -6, 8, -8, 10, -10};
     CHECK(equalizer_presets_save_slot(equalizer.presets, 2, gains));
     CHECK(equalizer_presets_save_slot(equalizer.presets, 5, gains));
+    CHECK(equalizer_presets_save_slot(equalizer.presets, 7, gains));
     panel.screen.enter(&panel, 100);
     open_values(EQUALIZER_ROW);
-    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 2, panel.values.model.count(&panel.values));
-    list_view_select(&panel.values.list, EQUALIZER_PRESET_COUNT + 1, 100);
+    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 5, panel.values.model.count(&panel.values));
+    list_view_select(&panel.values.list, EQUALIZER_PRESET_COUNT + 2, 100);
     uint8_t junk[EQUALIZER_SLOTS_FILE_SIZE];
     memset(junk, 0xA5, sizeof junk);
     CHECK(hal_internal_file_write(EQUALIZER_SLOTS_PATH, junk, sizeof junk));
@@ -608,17 +631,16 @@ static void a_rebuild_after_the_slot_file_fails_clamps_the_equalizer_list(void)
     equalizer_presets_scan(equalizer.presets);
     quick_settings_screen_refit(&panel);
     int count = panel.values.model.count(&panel.values);
-    CHECK_EQUAL(EQUALIZER_PRESET_COUNT, count);
-    CHECK(panel.values.list.selected < count);
+    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 2, count);
+    CHECK_EQUAL(count - 1, panel.values.list.selected);
     for (int value = 0; value < count; value++) {
         CHECK(panel.values.model.label(&panel.values, value) != NULL);
     }
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
     panel.values.screen.draw(&panel.values, &canvas);
-    int chosen = panel.values.list.selected;
-    CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_PLAY).type);
-    CHECK_EQUAL(chosen, settings.settings.equalizer);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, press_values(KEY_PLAY).type);
+    CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
 }
 
 static void a_rebuild_keeps_the_headphone_names(void)
@@ -948,6 +970,7 @@ int main(void)
         TEST_CASE(losing_speed_support_keeps_the_selection_inside_the_panel),
         TEST_CASE(brightness_persists_and_updates_the_display),
         TEST_CASE(a_failed_save_leaves_every_saving_row_at_its_stored_value),
+        TEST_CASE(new_parametric_suggests_a_free_slot_without_changing_the_saved_curve),
         TEST_CASE(a_rebuild_after_the_slot_file_fails_clamps_the_equalizer_list),
         TEST_CASE(a_rebuild_keeps_the_headphone_names),
         TEST_CASE(a_b_repeat_sets_a_then_b_then_clears),

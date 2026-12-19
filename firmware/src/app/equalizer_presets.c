@@ -105,6 +105,12 @@ void equalizer_presets_scan(EqualizerPresets *presets)
         }
     }
     scan_files(presets);
+    static char create[64];
+    StringBuilder label = string_builder_make(create, sizeof create);
+    string_builder_append_char(&label, '+');
+    string_builder_append_char(&label, ' ');
+    string_builder_append(&label, i18n_text(STR_PEQ_CUSTOM));
+    presets->options[presets->option_count++] = create;
     presets->options[presets->option_count++] = i18n_text(STR_SOUND_SHAPING);
 }
 
@@ -161,7 +167,7 @@ bool equalizer_presets_slot_used(const EqualizerPresets *presets, int slot)
 bool equalizer_presets_choose(EqualizerPresets *presets, int option, Settings *settings)
 {
     presets->trimmed = false;
-    if (option == presets->option_count - 1) {
+    if (option == equalizer_presets_new_option(presets) || option == presets->option_count - 1) {
         return true;
     }
     if (option < EQUALIZER_PRESET_COUNT) {

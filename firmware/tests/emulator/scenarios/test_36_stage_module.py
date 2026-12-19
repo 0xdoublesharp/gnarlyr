@@ -37,6 +37,8 @@ SETTINGS_LONG_PRESS_FIELD = 59
 LONG_PRESS_SHUFFLE = 4
 MENU_HOLD_MS = 900
 EQUALIZER_PRESETS = 9
+EQUALIZER_NEW_PARAMETRIC = EQUALIZER_PRESETS
+EQUALIZER_LIST_COUNT = EQUALIZER_NEW_PARAMETRIC + 2
 EQUALIZER_SLOTS_FILE = "eq_slots.bin"
 EQUALIZER_GAIN_MAX = 20
 HAL_USB_ANSWER_DAC = 3
@@ -367,10 +369,16 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_the_equalizer_list_keeps_its_names_after_a_usb_session_reloads_the_module(self):
         rig, machine, equalizer = self.reload_with_a_value_list_open(QUICK_SETTINGS_EQUALIZER_ROW, "Equalizer")
-        self.assertEqual(EQUALIZER_PRESETS + 1, self.option_count(machine, equalizer))
+        self.assertEqual(EQUALIZER_LIST_COUNT, self.option_count(machine, equalizer))
         rig.press("next")
         rig.press("play")
-        self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[18])
+        self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])
+        rig.press("play")
+        rig.press_many("next", EQUALIZER_NEW_PARAMETRIC - 1)
+        rig.press("play")
+        self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])
+        rig.press("play")
+        self.assertEqual(EQUALIZER_PRESETS - 1, rig.session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])
         self.assert_healthy(rig.session)
 
     def test_the_headphone_list_keeps_its_names_after_a_usb_session_reloads_the_module(self):
@@ -453,7 +461,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()],
                          [(settings_number, True), (equalizer_number, True)])
         self.assertTrue(equalizer.loaded(machine))
-        self.assertEqual(EQUALIZER_PRESETS + 1, self.option_count(machine, equalizer))
+        self.assertEqual(EQUALIZER_LIST_COUNT, self.option_count(machine, equalizer))
         rig.press("next")
         rig.press("play")
         self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])
@@ -509,7 +517,7 @@ class PlayerImageTest(PlayerImageHarness):
         watch = ModuleWatch(rig.session)
         self.end_usb_session(rig, equalizer)
         self.unplug_and_settle(rig, equalizer)
-        self.assertEqual(EQUALIZER_PRESETS + 1, self.option_count(machine, equalizer))
+        self.assertEqual(EQUALIZER_LIST_COUNT, self.option_count(machine, equalizer))
         rig.press("next")
         rig.press("play")
         self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])
@@ -517,13 +525,13 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_a_slot_file_failure_after_a_reload_clamps_the_equalizer_list(self):
         from player_emulator.modules import ModuleWatch
-        rig = self.styled_rig(COVER, files={EQUALIZER_SLOTS_FILE: self.equalizer_slots({2, 5})})
+        rig = self.styled_rig(COVER, files={EQUALIZER_SLOTS_FILE: self.equalizer_slots({2, 5, 7})})
         machine = rig.machine
         self.start_playing(rig)
         rig.run_for(ANIMATE_MS)
         equalizer = self.open_list(rig, QUICK_SETTINGS_EQUALIZER_ROW)
-        self.assertEqual(EQUALIZER_PRESETS + 3, self.option_count(machine, equalizer))
-        rig.press_many("next", EQUALIZER_PRESETS + 1)
+        self.assertEqual(EQUALIZER_LIST_COUNT + 3, self.option_count(machine, equalizer))
+        rig.press_many("next", EQUALIZER_PRESETS + 2)
         watch = ModuleWatch(rig.session)
         session = self.end_usb_session(rig, equalizer)
         slots = "/" + IDENTITY.data_directory + "/" + EQUALIZER_SLOTS_FILE
@@ -531,11 +539,12 @@ class PlayerImageTest(PlayerImageHarness):
         self.unplug_and_settle(rig, equalizer)
         rig.run_for(SETTLE_AFTER_STORAGE_CHANGE_MS)
         self.assertTrue(equalizer.loaded(machine))
-        self.assertEqual(EQUALIZER_PRESETS + 1, self.option_count(machine, equalizer))
-        rig.press_many("previous", 3)
+        self.assertEqual(EQUALIZER_LIST_COUNT, self.option_count(machine, equalizer))
+        unique = EQUALIZER_PRESETS - 3
+        rig.press_many("previous", EQUALIZER_LIST_COUNT - unique)
         rig.press("play")
         rig.run_for(ANIMATE_MS)
-        self.assertEqual(-3 % EQUALIZER_PRESETS,
+        self.assertEqual(unique,
                          rig.session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])
         self.assertEqual(machine.faults, [])
         self.assertEqual(machine.watchdog_resets, 0)
@@ -587,7 +596,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(shuffle, session.fat().read(SETTINGS_PATH)[11])
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()],
                          [(settings_number, False), (equalizer_number, True)])
-        self.assertEqual(EQUALIZER_PRESETS + 1, self.option_count(machine, equalizer))
+        self.assertEqual(EQUALIZER_LIST_COUNT, self.option_count(machine, equalizer))
         rig.press("next")
         rig.press("play")
         self.assertEqual(1, session.fat().read(SETTINGS_PATH)[SETTINGS_EQUALIZER_FIELD])

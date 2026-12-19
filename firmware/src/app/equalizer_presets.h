@@ -12,7 +12,7 @@ enum {
     EQUALIZER_PRESET_FILES = 16,
     EQUALIZER_PRESET_NAME_CAPACITY = 28,
     EQUALIZER_PRESET_OPTIONS = EQUALIZER_PRESET_COUNT + EQUALIZER_SLOT_COUNT +
-        EQUALIZER_PRESET_FILES + 1
+        EQUALIZER_PRESET_FILES + 2
 };
 
 extern const char EQUALIZER_SLOTS_PATH[];
@@ -29,6 +29,11 @@ typedef struct EqualizerPresets {
     int file_count;
     int option_count;
 } EqualizerPresets;
+
+static inline int equalizer_presets_new_option(const EqualizerPresets *presets)
+{
+    return presets->option_count - 2;
+}
 
 void equalizer_presets_read_slots(EqualizerPresets *presets);
 bool equalizer_presets_save_slot(EqualizerPresets *presets, int slot, const int8_t *gains);

@@ -2660,6 +2660,32 @@ static void preview_pop_from_quick_settings(void)
     CHECK_EQUAL(EQUALIZER_OFF, store.settings.equalizer);
 }
 
+static void a_new_parametric_curve_is_reachable_from_both_lists_without_saving_on_open(void)
+{
+    preview_pop_from_quick_settings();
+    move_down(EQUALIZER_PRESET_COUNT - EQUALIZER_POP);
+    tap(KEY_PLAY);
+    CHECK(title_is("Parametric EQ"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    tap(KEY_BACK);
+    CHECK(title_is("Quick Settings"));
+    SettingsStore store;
+    settings_store_load(&store);
+    CHECK_EQUAL(EQUALIZER_OFF, store.settings.equalizer);
+    hold_back();
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    tap(KEY_VOLUME_DOWN);
+    tap(KEY_VOLUME_DOWN);
+    tap(KEY_PLAY);
+    CHECK(title_is("Parametric EQ"));
+    tap(KEY_PLAY);
+    CHECK(fake_hal_audio_equalizer().is_parametric);
+    CHECK_EQUAL(1, fake_hal_audio_equalizer().parametric.count);
+    tap(KEY_BACK);
+    tap(KEY_BACK);
+    CHECK(title_is("Sound"));
+}
+
 static void quick_settings_equalizer_previews_end_like_the_settings_ones(void)
 {
     preview_pop_from_quick_settings();
@@ -2898,6 +2924,36 @@ static void the_equalizer_row_names_the_matching_slot(void)
     gains[5] = 4;
     CHECK_EQUAL(-1, equalizer_presets_matching_slot(&presets, gains));
     CHECK(strcmp(equalizer_presets_slot_label(2), "Slot 3") == 0);
+}
+
+static void quick_settings_loads_a_companion_profile_and_new_starts_from_a_blank_curve(void)
+{
+    start_app_with_library();
+    fake_hal_add_eq_file("Evening.txt", "Preamp: -3.5 dB\n"
+                                        "Filter 1: ON LS Fc 90 Hz Gain 2.5 dB Q 0.71\n"
+                                        "Filter 2: OFF PK Fc 1000 Hz Gain 4.0 dB Q 1.00\n"
+                                        "Filter 3: ON HS Fc 8200 Hz Gain -1.0 dB Q 0.80\n");
+    play_first_album_track();
+    tap(KEY_MENU);
+    move_down(5);
+    tap(KEY_PLAY);
+    move_down(EQUALIZER_PRESET_COUNT);
+    tap(KEY_PLAY);
+    CHECK(title_is("Quick Settings"));
+    HalAudioEqualizer curve = fake_hal_audio_equalizer();
+    CHECK(curve.is_parametric);
+    CHECK_EQUAL(2, curve.parametric.count);
+    CHECK_EQUAL(-35, curve.parametric.preamp);
+    CHECK_EQUAL(25, curve.parametric.filters[0].gain);
+    CHECK_EQUAL(8200, curve.parametric.filters[1].hz);
+    tap(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(title_is("Parametric EQ"));
+    CHECK_EQUAL(2, fake_hal_audio_equalizer().parametric.count);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(1, fake_hal_audio_equalizer().parametric.count);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().parametric.preamp);
 }
 
 static void an_eq_file_is_listed_by_name_and_loaded_on_choosing(void)
@@ -11792,6 +11848,7 @@ int main(void)
         TEST_CASE(stopping_during_an_equalizer_preview_keeps_the_committed_curve),
         TEST_CASE(leaving_an_equalizer_preview_restores_the_curve_without_interrupting_music),
         TEST_CASE(home_and_shutdown_discard_uncommitted_equalizer_previews),
+        TEST_CASE(a_new_parametric_curve_is_reachable_from_both_lists_without_saving_on_open),
         TEST_CASE(quick_settings_equalizer_previews_end_like_the_settings_ones),
         TEST_CASE(the_quick_settings_list_ends_a_browser_preview_beneath_it),
         TEST_CASE(the_browser_beneath_restores_a_preset_kept_in_quick_settings),
@@ -11802,6 +11859,7 @@ int main(void)
         TEST_CASE(a_saved_slot_is_listed_after_the_presets_and_restores_its_curve),
         TEST_CASE(a_chosen_slot_opens_its_editor_and_saves_back_into_it),
         TEST_CASE(the_equalizer_row_names_the_matching_slot),
+        TEST_CASE(quick_settings_loads_a_companion_profile_and_new_starts_from_a_blank_curve),
         TEST_CASE(an_eq_file_is_listed_by_name_and_loaded_on_choosing),
         TEST_CASE(an_unreadable_eq_file_changes_nothing),
         TEST_CASE(saved_settings_are_restored_at_start),
