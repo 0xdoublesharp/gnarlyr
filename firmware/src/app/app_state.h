@@ -226,6 +226,7 @@ void app_finish_shut_down(void);
 void app_update_power(uint32_t now_ms);
 void app_follow_usb_chooser(uint32_t now_ms);
 void app_charge_step(uint32_t now_ms);
+bool walk_music(uint32_t files);
 void app_continue_covers(uint32_t now_ms);
 
 void app_apply_orientation(Orientation orientation);
