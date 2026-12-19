@@ -38,7 +38,7 @@ const PlayingModuleEntry STAGE_MODULE_ENTRY = {.module =
                                                .now_playing_attach = attach,
                                                .wire_boot = wire_boot_fade,
                                                .only_album = artist_album_only,
-                                               .song_actions = browse_pool_song_actions,
+                                               .song_actions = browse_track_actions,
                                                .genre_item = browse_genre_view_item,
                                                .update_browse_rows = browse_update_rows,
                                                .draw_browse_rows = browse_draw_rows,

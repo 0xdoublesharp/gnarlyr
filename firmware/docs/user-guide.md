@@ -55,7 +55,7 @@ Settings is organized into nine groups:
 - **Now Playing** and **Home** show the current song’s embedded cover, so you can keep singles together. For a song without artwork, Gnarlyr looks for a cover on the same disc, then on the album. Set the disc number tag on multidisc releases. **Cover Flow** keeps one picture per album. After changing artwork, choose **Settings → Library → Build album covers**.
 - **Folder art** fills in when an album has no usable embedded picture. Add a JPEG or PNG named `cover`, `folder`, `front`, `albumart`, `album`, or `artwork`. Baseline and progressive JPEGs support EXIF orientation. Lossless, arithmetic-coded and 12-bit JPEGs are skipped.
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on storage appear under **Music → Playlists** (up to 1,024 playlists).
-- **Favorite Tracks:** Hold **▶** on any song and choose **Add to favorites** to append it to `Favorite Tracks.m3u` at the root of that song's drive. With a card inserted, card and internal favorites merge into one **Favorite Tracks** playlist (updated immediately without rescanning). CUE tracks record a `#GNARLYR-START:` millisecond marker above the album path.
+- **Favorite Tracks:** Hold **▶** on any song and choose **Add to favorites** to append it to `Favorite Tracks.m3u` at the root of that song's drive. With a card inserted, card and internal favorites merge into one **Favorite Tracks** playlist (updated immediately without rescanning). To remove a song, open Track actions from **Favorite Tracks** or **Now Playing** and choose **Remove from favorites**. Playback continues. Edit older or imported playlists on your computer. CUE tracks record a `#GNARLYR-START:` millisecond marker above the album path.
 - **System folders:** Keep the hidden `.gnarlyr` folders on internal storage and your card; they hold settings, queues, bookmarks, and Mixtapes. Refresh changed tags with **Settings → Library → Rescan library**.
 
 ## File formats
@@ -267,7 +267,7 @@ All styles share playback controls, progress, and seek preview. With VU meters o
 
 ## Charging
 
-- **Charge screen:** Shows a large theme-colored battery, percentage, power source (computer or charger), and status (`Charging`, `Full`, `Running from USB`, `Charging off`, or `Reading battery`). The screen dims after 5 seconds; press any button to wake it, **Menu** for USB mode, or hold **Power** (or tap if **Power on** is **Press**) to boot.
+- **Charge screen:** Shows a large theme-colored battery, percentage, power source (computer or charger), and status (`Charging`, `Full`, `Running from USB`, `Charging off`, or `Reading battery`). On ECHO, a plug and **USB** with a percentage mean charging has paused. A pause alone does not mean the battery is full. The screen dims after 5 seconds; press any button to wake it, **Menu** for USB mode, or hold **Power** (or tap if **Power on** is **Press**) to boot.
 - **Charge rate & time to full:** After ~7 minutes of steady charging, Gnarlyr displays percent-per-hour gain and estimated time to full (derived from recent gauge readings).
 - **Battery time:** View estimates or reset learning under **Settings → Power & battery → Battery time**.
 

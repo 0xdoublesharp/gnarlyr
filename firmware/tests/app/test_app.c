@@ -7627,6 +7627,81 @@ static void removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
 }
 
+static void open_two_favorite_tracks(void)
+{
+    start_app_with_library();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    open_music_entry(MUSIC_ALBUMS_INDEX);
+    tap(KEY_PLAY);
+    for (int index = 0; index < 2; index++) {
+        move_down(index);
+        hold(KEY_PLAY);
+        move_down(2);
+        tap(KEY_PLAY);
+        CHECK(toast_is("Added to favorites"));
+    }
+    open_favorite_tracks();
+}
+
+static void removing_a_song_from_favorite_tracks_refreshes_the_list_without_starting_playback(void)
+{
+    open_two_favorite_tracks();
+    int plays = fake_hal_audio_play_count();
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Favorite Tracks"));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK_EQUAL(0, plays);
+    hold(KEY_PLAY);
+    CHECK(title_is("Shoot to Thrill"));
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+}
+
+static void removing_the_next_favorite_does_not_interrupt_the_playing_song(void)
+{
+    open_two_favorite_tracks();
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(fake_hal_audio_queued_path() != NULL);
+    int plays = fake_hal_audio_play_count();
+    tap(KEY_BACK);
+    move_down(1);
+    hold(KEY_PLAY);
+    CHECK(title_is("Shoot to Thrill"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Favorite Tracks"));
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK(fake_hal_audio_queued_path() == NULL ||
+          strcmp(fake_hal_audio_queued_path(), SHOOT_TO_THRILL_PATH) != 0);
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+}
+
+static void a_failed_removal_reports_the_save_error_and_keeps_the_favorite(void)
+{
+    open_two_favorite_tracks();
+    hold(KEY_PLAY);
+    move_down(2);
+    fake_hal_evict_module();
+    fake_hal_break_module(SCREEN_MODULE_VIEWS, true);
+    tap(KEY_PLAY);
+    fake_hal_break_module(SCREEN_MODULE_VIEWS, false);
+    CHECK(toast_is("Couldn't save favorites"));
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+}
+
 static void add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load(void)
 {
     start_app_with_library();
@@ -8207,16 +8282,17 @@ static void settle(void)
 static bool header_title_matches_the_notice_theme(void)
 {
     static Color expected[HAL_DISPLAY_WIDTH * 32];
-    int height = NOTICE_THEME.metrics.header_height;
+    Theme theme;
+    default_theme_notice(&theme);
+    int height = theme.metrics.header_height;
     Canvas canvas = canvas_make(expected, (Rect){0, 0, HAL_DISPLAY_WIDTH, height});
-    Theme theme = NOTICE_THEME;
     theme.colors = expected_theme()->colors;
     theme.horizon = expected_theme()->horizon;
     theme.header_rule = expected_theme()->header_rule;
     Rect room = app_header_title_area();
     theme.header_room = (HeaderRoom){(int16_t)room.x, (int16_t)(room.x + room.width), 0};
     header_draw(&canvas, &theme, app_screen_title());
-    int inset = NOTICE_THEME.metrics.header_inset;
+    int inset = theme.metrics.header_inset;
     int end = BOARD_INPUT_HAS_WHEEL ? room.x + text_width(theme.fonts.header, app_screen_title())
                                     : HAL_DISPLAY_WIDTH - inset;
     for (int y = 0; y < height; y++) {
@@ -8234,7 +8310,9 @@ static void after_an_installed_update_screens_use_the_resident_font(void)
     start_app_with_library();
     tap(KEY_PLAY);
     settle();
-    CHECK_EQUAL(BOARD_THEME.fonts.header == NOTICE_THEME.fonts.header,
+    Theme notice;
+    default_theme_notice(&notice);
+    CHECK_EQUAL(BOARD_THEME.fonts.header == notice.fonts.header,
                 header_title_matches_the_notice_theme());
     fake_hal_set_restart_pending(true);
     app_start();
@@ -10687,6 +10765,146 @@ static void unplugging_ends_a_one_time_play_on_usb_power(void)
     CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
 }
 
+static const HalBluetoothDevice STANDBY_BUDS = {.address = {1, 2, 3, 4, 5, 6}, .name = "Buds"};
+
+static void start_with_bluetooth_standby(bool enabled)
+{
+    start_app_with_library();
+    Settings chosen = settings_defaults();
+    chosen.standby_enabled = true;
+    chosen.screen_timeout = SCREEN_TIMEOUT_OPTION_COUNT - 1;
+    chosen.auto_off = 0;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&chosen, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    BluetoothSaved saved = {.enabled = enabled, .count = 1};
+    saved.devices[0] = STANDBY_BUDS;
+    bluetooth_store_save(&saved);
+    restart_app();
+    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    CHECK_EQUAL(enabled, fake_hal_bluetooth_powered());
+}
+
+static void a_long_standby_restarts_the_radio_idle_budget_at_wake(void)
+{
+    for (int usb = 0; usb < 2; usb++) {
+        start_with_bluetooth_standby(true);
+        fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+        step();
+        tap(KEY_POWER);
+        CHECK(app_standby()->active);
+        CHECK_EQUAL(24, hal_system_clock_mhz());
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS + 1000);
+        CHECK(!fake_hal_bluetooth_powered());
+        if (usb) {
+            app_resume_after_usb();
+            step();
+        } else {
+            tap(KEY_POWER);
+        }
+        CHECK(!app_standby()->active);
+        CHECK(fake_hal_bluetooth_powered());
+        CHECK(hal_system_clock_mhz() > 24);
+        int attempts = fake_hal_bluetooth_connect_count();
+        fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+        step();
+        CHECK_EQUAL(attempts + 1, fake_hal_bluetooth_connect_count());
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS - 1);
+        CHECK(fake_hal_bluetooth_powered());
+        wait_ms(1);
+        CHECK(!fake_hal_bluetooth_powered());
+    }
+}
+
+static void standby_does_not_announce_a_lost_link_or_resume_audio(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = STANDBY_BUDS;
+    step();
+    play_first_album_track();
+    CHECK(fake_hal_bluetooth()->streaming);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_bluetooth_powered());
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS + 1000);
+    tap(KEY_POWER);
+    CHECK(!toast_is("Disconnected from Buds"));
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = STANDBY_BUDS;
+    step();
+    CHECK(toast_is("Connected to Buds"));
+    CHECK(!fake_hal_bluetooth()->streaming);
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(fake_hal_bluetooth_powered());
+}
+
+static void standby_keeps_a_disabled_or_dozing_radio_asleep(void)
+{
+    for (int enabled = 0; enabled < 2; enabled++) {
+        start_with_bluetooth_standby(enabled != 0);
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+        CHECK(!fake_hal_bluetooth_powered());
+        tap(KEY_POWER);
+        CHECK(app_standby()->active);
+        tap(KEY_POWER);
+        CHECK(!app_standby()->active);
+        CHECK(!fake_hal_bluetooth_powered());
+    }
+}
+
+static void standby_during_a_pairing_restart_wakes_the_link(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step();
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    open_setting(SETTINGS_GROUP_CONNECTIONS * SETTINGS_GROUP_ROWS + SETTINGS_BLUETOOTH_ITEM -
+                 SETTINGS_CONNECTIONS_FIRST);
+    CHECK(title_is("Bluetooth"));
+    move_down(2);
+    tap(KEY_PLAY);
+    step();
+    CHECK_EQUAL(HAL_BLUETOOTH_OFF, fake_hal_bluetooth()->state);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    wait_ms(BLUETOOTH_LINK_RESTART_MS + 1000);
+    CHECK(!fake_hal_bluetooth_powered());
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step();
+    CHECK_EQUAL(2, fake_hal_bluetooth_connect_count());
+}
+
+static void standby_does_not_restart_an_unresponsive_radio(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_NO_REPLY;
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(!fake_hal_bluetooth_powered());
+}
+
+static void a_dac_session_cancels_the_pending_standby_radio_wake(void)
+{
+    start_with_bluetooth_standby(true);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    app_bluetooth_off();
+    app_resume_after_usb();
+    step();
+    CHECK(!app_standby()->active);
+    CHECK(!fake_hal_bluetooth_powered());
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(!fake_hal_bluetooth_powered());
+}
+
 static void standby_keeps_the_queue_and_position_until_power_wakes(void)
 {
     start_app_with_library();
@@ -11402,6 +11620,12 @@ int main(void)
         TEST_CASE(standby_low_battery_really_powers_off),
         TEST_CASE(standby_deadline_really_powers_off_instead_of_reentering),
         TEST_CASE(standby_keeps_the_queue_and_position_until_power_wakes),
+        TEST_CASE(a_long_standby_restarts_the_radio_idle_budget_at_wake),
+        TEST_CASE(standby_does_not_announce_a_lost_link_or_resume_audio),
+        TEST_CASE(standby_keeps_a_disabled_or_dozing_radio_asleep),
+        TEST_CASE(standby_during_a_pairing_restart_wakes_the_link),
+        TEST_CASE(standby_does_not_restart_an_unresponsive_radio),
+        TEST_CASE(a_dac_session_cancels_the_pending_standby_radio_wake),
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
         TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
@@ -11832,6 +12056,10 @@ int main(void)
         TEST_CASE(add_to_favorite_playlist_writes_a_playlist_file),
         TEST_CASE(now_playing_hold_play_adds_the_current_track_to_favorites),
         TEST_CASE(add_to_favorite_playlist_keeps_the_cue_part_apart),
+        TEST_CASE(
+            removing_a_song_from_favorite_tracks_refreshes_the_list_without_starting_playback),
+        TEST_CASE(removing_the_next_favorite_does_not_interrupt_the_playing_song),
+        TEST_CASE(a_failed_removal_reports_the_save_error_and_keeps_the_favorite),
         TEST_CASE(now_playing_does_not_offer_to_remove_imported_favorites),
         TEST_CASE(add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load),
         TEST_CASE(a_favorite_shows_in_playlists_without_a_rescan),

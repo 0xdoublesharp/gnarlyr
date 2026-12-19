@@ -195,7 +195,6 @@ else()
 endif()
 target_include_directories(echo_app PUBLIC include PRIVATE .)
 if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    set_source_files_properties(app_power.c app_render.c PROPERTIES COMPILE_OPTIONS -Oz)
     if(NOT ECHO_RELEASE)
         set_source_files_properties(debug_loop.c debug_requests.c debug_runner.c debug_screenshot.c
             debug_steps.c draw_profile.c frame_overlay.c PROPERTIES COMPILE_OPTIONS -Oz)

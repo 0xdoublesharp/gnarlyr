@@ -58,9 +58,11 @@ def dac_fields(data, rate):
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0):
+    def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0,
+                    charging=False):
         session, machine, asked = self.asked_session(volume=volume, checkpoint=self.install_audio_path)
         machine.host_stays = True
+        machine.charge_pin_low = charging
         audio = machine.audio
         host = UsbAudioHost(machine, rate, width, high)
         host.feedback_phase_us = feedback_phase_us
@@ -466,8 +468,19 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
+    def test_usb_audio_samples_charging_while_the_menu_suppresses_battery_reads(self):
+        session, audio, host = self.dac_session(48000)
+        machine = session.machine
+        self.press(machine, KEY_MENU)
+        reads = machine.trace("hal_power_battery")
+        self.assert_usb_charge_sampling(machine)
+        self.assertEqual([], reads)
+        self.assertTrue(audio.running)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
     def test_usb_audio_battery_change_redraws_only_the_header_while_streaming(self):
-        session, audio, host = self.dac_session(192000)
+        session, audio, host = self.dac_session(192000, charging=True)
         machine = session.machine
         bands = self.watch_overview(machine)
         full_redraws = machine.trace("app_show_usb_status")

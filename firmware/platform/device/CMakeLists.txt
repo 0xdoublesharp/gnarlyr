@@ -1012,7 +1012,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
     elseif(module STREQUAL "playing")
         target_link_options(${module_target} PRIVATE
-            -Os -flto -flto-partition=one -Wl,--require-defined=PLAYING_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -fipa-pta -Wl,--require-defined=PLAYING_MODULE_ENTRY)
     elseif(module STREQUAL "equalizer")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=EQUALIZER_MODULE_ENTRY)

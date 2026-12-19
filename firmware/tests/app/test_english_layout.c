@@ -225,7 +225,8 @@ static Theme themed(int size, int orientation)
 
 static Theme notice_theme(int orientation)
 {
-    Theme theme = NOTICE_THEME;
+    Theme theme;
+    default_theme_notice(&theme);
     default_theme_set_orientation(&theme, (Orientation)orientation);
     return theme;
 }

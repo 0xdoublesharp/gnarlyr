@@ -52,7 +52,7 @@ https://github.com/0xdoublesharp/gnarlyr/releases/download/desktop-vVERSION/gnar
 
 ## Maintainer publishing
 
-GitHub Actions artifacts require authentication and expire after seven days. Alpha tags default to all four boards. Each first-install file is a byte-for-byte copy of its own model’s update. The release manifest and `SHA256SUMS` cover both files.
+CI packages the images with the matching source, language packs, language catalog, and Pocket Scope, Desktop 98, and Vice 86 themes. GitHub Actions artifacts require authentication and expire after seven days. Alpha tags default to all four boards. Each first-install file is a byte-for-byte copy of its own model’s update. The release manifest and `SHA256SUMS` cover both files.
 
 Tags must match `vVERSION` from `firmware/identity.json` plus an optional pre-release label up to 8 characters. A pre-release label writes into the image's 8-byte build field and selects the `device` preset; a stable release keeps the short commit SHA, uses the `release` preset, and must be tagged on `main`.
 

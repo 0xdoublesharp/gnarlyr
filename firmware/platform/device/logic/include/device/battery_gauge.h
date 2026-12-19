@@ -15,7 +15,9 @@ enum {
     BATTERY_RECENT_READINGS = 8,
     CHARGE_SETTLE_MS = 5000,
     CHARGE_CABLE_HOLD_MS = 2000,
+    CHARGE_ACTIVE_HOLD_MS = 2000,
     CHARGE_FULL_HOLD_MS = 2000,
+    CHARGE_PLATEAU_HOLD_MS = 8000,
     CHARGE_FULL_MIN_MILLIVOLTS = 4050,
     CHARGE_FULL_RAIL_MILLIVOLTS = 4300,
     CHARGE_FULL_CELL_MILLIVOLTS = 4100,
@@ -46,6 +48,8 @@ uint8_t battery_gauge_percent(const BatteryGauge *gauge, bool charging);
 typedef struct BatteryDisplay {
     bool shown_known;
     uint8_t shown;
+    bool settling;
+    uint32_t settled_ms;
 } BatteryDisplay;
 
 void battery_display_init(BatteryDisplay *display);
@@ -54,6 +58,7 @@ uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool us
 typedef enum ChargeState {
     CHARGE_ON_BATTERY,
     CHARGE_CHARGING,
+    CHARGE_IDLE,
     CHARGE_FULL
 } ChargeState;
 
@@ -66,27 +71,43 @@ typedef struct ChargeReading {
 
 typedef struct ChargeTracker {
     bool usb_power;
-    bool high_seen;
+    bool changing;
     bool full;
+    bool topped;
     uint32_t usb_since_ms;
-    uint32_t high_since_ms;
+    uint32_t change_since_ms;
+    uint32_t full_since_ms;
     uint32_t plateau_millivolts;
     uint32_t plateau_since_ms;
-    uint32_t topping_since_ms;
+    uint32_t topping_ms;
+    uint32_t sampled_ms;
     uint32_t checked_ms;
+    uint32_t pin_since_ms;
     bool pin_low_seen;
+    bool pin_low;
+    bool active_confirmed;
+    bool topping;
+    bool cable_missing;
 } ChargeTracker;
 
 void charge_tracker_init(ChargeTracker *tracker);
-void charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms);
-ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading);
+bool charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms);
+ChargeState charge_tracker_pin(ChargeTracker *tracker, ChargeReading reading);
+
+static inline ChargeState charge_tracker_update(ChargeTracker *tracker, ChargeReading reading)
+{
+    charge_tracker_cable(tracker, reading.usb_power, reading.now_ms);
+    return charge_tracker_pin(tracker, reading);
+}
 
 uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGauge *gauge,
                               const ChargeTracker *tracker, ChargeState state);
-static inline bool battery_shown_charging(ChargeState state, uint8_t percent, bool disabled)
+static inline ChargeState battery_shown_state(ChargeState state, uint8_t percent, bool disabled)
 {
-    return !disabled &&
-           (state == CHARGE_CHARGING || (state == CHARGE_FULL && percent < BATTERY_FULL_PERCENT));
+    if (disabled) {
+        return CHARGE_ON_BATTERY;
+    }
+    return state == CHARGE_FULL && percent < BATTERY_FULL_PERCENT ? CHARGE_IDLE : state;
 }
 
 enum {

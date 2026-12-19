@@ -163,19 +163,21 @@ static Screen *track_manage(void *context, uint16_t track, SongManage manage)
     const ViewsModuleEntry *entry =
         (const ViewsModuleEntry *)screen_modules_use(screens, SCREEN_MODULE_VIEWS);
     if (entry == NULL && manage == SONG_MANAGE_FAVORITE && screens->context.toast != NULL) {
-        toast_show(screens->context.toast, favorite_playlist_message(FAVORITE_PLAYLIST_FAILED),
+        FavoritePlaylistResult failure = screens->browse.song_actions.remove_favorite
+                                             ? FAVORITE_PLAYLIST_NOT_SAVED
+                                             : FAVORITE_PLAYLIST_FAILED;
+        toast_show(screens->context.toast, favorite_playlist_message(failure),
                    hal_clock_milliseconds());
     }
     return entry != NULL ? entry->manage(screens, track, manage) : NULL;
 }
 
-static Screen *browse_song_actions(BrowsePool *pool, uint16_t track, const char *name,
-                                   uint32_t now_ms)
+static Screen *browse_song_actions(BrowseScreen *browse, uint16_t track, const char *name)
 {
-    AppScreens *screens = pool->config.tools_context;
+    AppScreens *screens = browse->pool->config.tools_context;
     const PlayingModuleEntry *entry =
         (const PlayingModuleEntry *)screen_modules_use(screens, screen_modules_playing(screens));
-    return entry != NULL ? entry->song_actions(pool, track, name, now_ms) : NULL;
+    return entry != NULL ? entry->song_actions(browse, track, name) : NULL;
 }
 
 static const PlayingModuleEntry *browse_tools(const BrowseScreen *browse)

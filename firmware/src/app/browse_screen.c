@@ -370,10 +370,9 @@ const char *browse_song_erase_from_storage(const void *context)
 static ScreenAction open_song_actions(BrowseScreen *browse, int index, uint16_t track)
 {
     BrowsePool *pool = browse->pool;
-    Screen *screen =
-        pool->config.song_actions != NULL
-            ? pool->config.song_actions(pool, track, row_label(browse, index), browse->now_ms)
-            : NULL;
+    Screen *screen = pool->config.song_actions != NULL
+                         ? pool->config.song_actions(browse, track, row_label(browse, index))
+                         : NULL;
     return screen != NULL ? screen_action_push(screen) : screen_action_none();
 }
 

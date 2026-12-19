@@ -136,7 +136,9 @@ void board_power_hold(void);
 #if BOARD_POWER_HAS_DAC_CHARGE
 extern bool board_dac_charge_paused;
 #endif
-void board_power_usb_supply_follow(bool cable);
+void board_power_sample(bool vbus);
+void board_power_tick(uint32_t now_ms);
+void board_power_poll(void);
 void board_loader_reboot(void);
 void board_restart(void);
 void board_restart_clean(void);

@@ -93,6 +93,25 @@ class PackageCase(unittest.TestCase):
 
 
 class PackageTests(PackageCase):
+    def test_ci_packages_and_requires_all_official_themes(self):
+        def pack_theme(command, **kwargs):
+            folder, flag, output = command[-3:]
+            self.assertEqual(flag, "--output")
+            self.assertEqual(folder, release.ROOT / "examples/themes" / output.stem)
+            output.write_bytes(folder.name.encode())
+
+        args = ["--dist", str(self.dist), "--tag", self.tag, "--commit", COMMIT]
+        with unittest.mock.patch("release_package.subprocess.run", side_effect=pack_theme), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, release.main(["package", "--image", str(self.built_image("beta.1")),
+                                              "--source", str(self.source), *args]))
+            self.assertEqual(0, release.main(["verify", *args]))
+        self.assertEqual({"pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme"},
+                         {path.name for path in self.dist.glob("*.gtheme")})
+        (self.dist / "vice-86.gtheme").unlink()
+        with contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(1, release.main(["verify", *args]))
+        self.assertIn("vice-86.gtheme", errors.getvalue())
+
     def test_a_pre_release_package_names_its_release_and_verifies(self):
         manifest = self.package()
         self.assertIn("ECHOECHO.img", manifest["files"])

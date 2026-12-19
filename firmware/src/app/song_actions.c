@@ -4,6 +4,8 @@
 #include "browse_screen.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "favorite_playlist.h"
+#include "hal/storage.h"
 
 enum {
     ACTION_ALWAYS,
@@ -38,13 +40,6 @@ static const SongAction SONG_ACTIONS[] = {
      ICON_DELETE, BOARD_COMPACT_DISPLAY ? NULL : browse_song_erase_from_storage},
 };
 
-static bool action_offered(const BrowsePool *pool, uint8_t needs)
-{
-    const bool offered[] = {true, pool->config.info != NULL, pool->config.tags != NULL,
-                            pool->config.manage != NULL};
-    return offered[needs];
-}
-
 Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *name,
                                  uint32_t now_ms)
 {
@@ -54,10 +49,12 @@ Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *n
     actions->now_ms = now_ms;
     StringBuilder title = string_builder_make(actions->title, sizeof actions->title);
     string_builder_append(&title, name);
+    const bool offered[] = {true, pool->config.info != NULL, pool->config.tags != NULL,
+                            pool->config.manage != NULL};
     int count = 0;
     for (size_t index = 0; index < sizeof SONG_ACTIONS / sizeof SONG_ACTIONS[0]; index++) {
         const SongAction *action = &SONG_ACTIONS[index];
-        if (action_offered(pool, action->needs)) {
+        if (offered[action->needs]) {
             actions->items[count++] = (MenuItem){.label = i18n_text(action->label),
                                                  .select = action->select,
                                                  .context = pool,
@@ -71,5 +68,59 @@ Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *n
                          .items = actions->items,
                          .item_count = count,
                          .theme = pool->config.theme};
-    return menu_screen_init(&actions->menu, config);
+    Screen *screen = menu_screen_init(&actions->menu, config);
+    actions->menu.list.compact_portrait = true;
+    return screen;
+}
+
+static bool editable_favorites(const Library *library, uint16_t track)
+{
+    LibraryTrack record;
+    char prefix[3];
+    if (!library_read_track(library, track, &record) ||
+        !library_read_string(library, record.path, prefix, sizeof prefix)) {
+        return false;
+    }
+    bool internal = prefix[0] == DRIVE_PATH_INTERNAL && prefix[1] == '/';
+    HalFile file;
+    if (!hal_file_open(&file, internal ? FAVORITE_PLAYLIST_INTERNAL : FAVORITE_PLAYLIST_PATH)) {
+        return false;
+    }
+    char signature[sizeof FAVORITE_PLAYLIST_SIGNATURE - 1];
+    bool owned = file.size == FAVORITE_PLAYLIST_BYTES &&
+                 hal_file_read(file, FAVORITE_PLAYLIST_BYTES - sizeof signature, signature,
+                               sizeof signature) &&
+                 __builtin_memcmp(signature, FAVORITE_PLAYLIST_SIGNATURE, sizeof signature) == 0;
+    hal_file_close(&file);
+    return owned;
+}
+
+void browse_offer_favorite_removal(BrowsePool *pool)
+{
+    const Library *library = pool->config.library;
+    SongActions *menu = &pool->song_actions;
+    uint16_t track = menu->track;
+    if (pool->config.manage != NULL && library->extra != NULL &&
+        favorite_playlist_contains(library->extra, track)) {
+        MenuItem *favorite = &menu->items[SONG_ACTION_FAVORITE];
+        if (editable_favorites(library, track)) {
+            menu->remove_favorite = true;
+            favorite->label = i18n_text(STR_REMOVE_FROM_FAVORITE_PLAYLIST);
+        } else {
+            favorite->label = i18n_text(STR_FAVORITE_ALREADY);
+            favorite->select = NULL;
+        }
+    }
+}
+
+Screen *browse_track_actions(BrowseScreen *browse, uint16_t track, const char *name)
+{
+    BrowsePool *pool = browse->pool;
+    Screen *screen = browse_pool_song_actions(pool, track, name, browse->now_ms);
+    const LibraryExtraPlaylist *extra = pool->config.library->extra;
+    if (browse->query.kind == BROWSE_PLAYLIST_TRACKS && extra != NULL &&
+        browse->query.subject == extra->playlist) {
+        browse_offer_favorite_removal(pool);
+    }
+    return screen;
 }

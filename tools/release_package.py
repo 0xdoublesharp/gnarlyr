@@ -14,7 +14,9 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
+import tempfile
 
 from echo_debug import IDENTITY
 from echo_language import pack_tools
@@ -31,6 +33,7 @@ ENGLISH_PACK = "en.pack"
 SUMS = "SHA256SUMS"
 STOCK_IMAGE = "ECHOECHO.img"
 MODEL = "SNOWSKY ECHO (full-size)"
+THEMES = ("pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme")
 NOTES = ROOT / "firmware/docs/release-notes.md"
 LANGUAGES = ROOT / "firmware/assets/lang"
 TAG = re.compile(rf"v(\d+\.\d+\.\d+)(?:-({LABEL_PATTERN}))?")
@@ -182,6 +185,19 @@ def validation_assets(directory):
     english = tools.language_pack(tools.ENGLISH, directory, layout=tools.LAYOUT_HEADER)
     return {ENGLISH_PACK: english,
             LANGUAGE_CATALOG: (json.dumps(info, ensure_ascii=False, separators=(",", ":")) + "\n").encode()}
+
+
+def package_release(image, source, dist, commit, tag=None, *, python=sys.executable, env=None,
+                    extra_assets=(), extra_targets=None):
+    dist.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".themes-", dir=dist.parent) as work:
+        themes = tuple(Path(work) / name for name in THEMES)
+        for path in themes:
+            subprocess.run([python, ROOT / "firmware/tools/theme_pack.py",
+                            ROOT / "examples/themes" / path.stem, "--output", path],
+                           env=env, check=True, stdout=subprocess.DEVNULL)
+        return package(image, source, dist, commit, tag, extra_assets=(*themes, *extra_assets),
+                       extra_targets=extra_targets)
 
 
 def check_build(image, data, build_label, expected=None):
@@ -483,18 +499,18 @@ def main(argv=None):
             if args.tour and args.tour.name != TOUR:
                 raise ValueError(f"Expected {TOUR}")
             image, extra = package_images(args.image, args.target)
-            print(json.dumps(package(image, args.source, args.dist, args.commit, args.tag,
+            print(json.dumps(package_release(image, args.source, args.dist, args.commit, args.tag,
                                      extra_assets=(args.tour,) if args.tour else (),
                                      extra_targets=extra), indent=2))
         elif args.command == "verify":
             verified = verify(args.dist, args.tag, args.commit,
-                              extra_assets=(TOUR,) if args.for_publication or (args.dist / TOUR).exists() else ())
+                              extra_assets=(*THEMES, TOUR) if args.for_publication or (args.dist / TOUR).exists() else THEMES)
             if args.for_publication:
                 check_publishable(verified)
             print(f"{args.dist}: matches {args.tag} at {args.commit}")
         else:
             sys.stdout.write(notes(args.tag))
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0

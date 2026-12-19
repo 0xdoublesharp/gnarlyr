@@ -34,6 +34,5 @@ static inline bool bluetooth_link_has_wired_fallback(const BluetoothLink *link)
 }
 
 void bluetooth_link_reset_session(BluetoothLink *link, uint32_t now_ms);
-void bluetooth_link_wake(BluetoothLink *link, uint32_t now_ms);
 void bluetooth_link_aim_at(BluetoothLink *link, const HalBluetoothDevice *device, uint32_t now_ms);
 bool bluetooth_link_busy(void);

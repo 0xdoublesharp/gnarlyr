@@ -154,7 +154,7 @@ CORE_COLD static void start_fade_in(void)
 
 CORE_SEAM void board_display_service(void)
 {
-    board_debug_power_poll();
+    board_power_poll();
     if (!ramping) {
         return;
     }

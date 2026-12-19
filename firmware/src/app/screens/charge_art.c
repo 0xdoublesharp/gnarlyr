@@ -69,7 +69,8 @@ static bool flowing(HalBattery battery)
 
 static bool full(HalBattery battery)
 {
-    return battery.known && !battery.charge_disabled && shown_percent(battery) == FULL_PERCENT;
+    return battery.known && !battery.charge_disabled && !battery.charge_idle &&
+           shown_percent(battery) == FULL_PERCENT;
 }
 
 static int glow_at(HalBattery battery, uint32_t now_ms)
@@ -330,7 +331,8 @@ static void draw_wire_grid(const ChargeArt *art, const BatteryShape *shape)
 
 static IconId sign_of(HalBattery battery)
 {
-    return battery.usb_power && battery.charge_disabled ? ICON_PLUG : ICON_BOLT;
+    return battery.usb_power && (battery.charge_disabled || battery.charge_idle) ? ICON_PLUG
+                                                                                 : ICON_BOLT;
 }
 
 static void draw_battery(const ChargeArt *art)

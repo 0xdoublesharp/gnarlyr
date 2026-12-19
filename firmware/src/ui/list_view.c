@@ -50,10 +50,11 @@ static int max_of(int first, int second)
 static int row_padding(const ListView *view)
 {
     const Theme *theme = view->theme;
-    bool compact_home = view->background == THEME_ART_HOME && view->model->icon != NULL &&
-                        theme->metrics.text_size == LARGE_TEXT && theme_is_portrait(theme);
+    bool compact = (view->background == THEME_ART_HOME || view->compact_portrait) &&
+                   view->model->icon != NULL && theme->metrics.text_size == LARGE_TEXT &&
+                   theme_is_portrait(theme);
     int padding = theme->metrics.padding;
-    return compact_home ? padding / 2 : padding;
+    return compact ? padding / 2 : padding;
 }
 
 static bool details_below(const ListView *view)

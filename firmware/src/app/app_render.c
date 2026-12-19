@@ -44,7 +44,7 @@ void app_apply_orientation(Orientation orientation)
 {
     app.shown_orientation = orientation;
     default_theme_set_orientation(&app.theme, orientation);
-    notice_theme = NOTICE_THEME;
+    default_theme_notice(&notice_theme);
     default_theme_set_orientation(&notice_theme, orientation);
     hal_display_set_rotation((HalDisplayRotation)orientation);
     frame_diff_init(&app.frame_diff, row_hashes, app.theme.metrics.screen_height);
@@ -509,6 +509,7 @@ static StatusBarState current_status_bar(void)
         .usb_power = battery.usb_power,
         .charging = battery.charging,
         .charging_off = battery.charge_disabled,
+        .charge_idle = battery.charge_idle,
         .locked = app.lock.locked,
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
@@ -698,6 +699,7 @@ static uint32_t view_stamp(uint32_t *position)
             (uint32_t)app.settings.battery.shown_hours << 24,
         battery.charging,
         battery.charge_disabled,
+        battery.charge_idle,
         battery.usb_power,
         (uint32_t)bluetooth_of(&app.bluetooth),
         app.lock.locked,

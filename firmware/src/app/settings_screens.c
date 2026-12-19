@@ -673,6 +673,7 @@ static const char *battery_time_value(const void *context)
     HalBattery battery = hal_power_battery();
     if (battery.usb_power) {
         return i18n_text(battery.charge_disabled ? STR_CHARGE_DISABLED
+                         : battery.charge_idle   ? STR_USB
                          : battery.charging      ? STR_CHARGING
                                                  : STR_POWER_USB);
     }

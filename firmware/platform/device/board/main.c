@@ -241,7 +241,6 @@ static void check_usb(void)
     if (!cable_power) {
         (void)hal_power_usb_host();
     }
-    board_power_usb_supply_follow(cable_power && !board_debug_usb_supply_held_off());
     bool cable = cable_power || board_debug_usb_forced();
     switch (usb_plug_update(&usb_plug, cable, hal_clock_milliseconds())) {
     case USB_PLUG_START:
@@ -265,10 +264,10 @@ static void write_empty_strip(void *context, Rect area, const Color *pixels)
 
 static void draw_empty_notice(void *context, Canvas *canvas)
 {
-    (void)context;
-    Rect content = theme_content_area(&NOTICE_THEME);
-    header_draw(canvas, &NOTICE_THEME, "Battery low");
-    message_draw(canvas, &NOTICE_THEME, content, "Charge the player to turn it on");
+    const Theme *theme = context;
+    Rect content = theme_content_area(theme);
+    header_draw(canvas, theme, "Battery low");
+    message_draw(canvas, theme, content, "Charge the player to turn it on");
 }
 
 CORE_COLD static void switch_off_when_empty(bool too_low)
@@ -276,12 +275,14 @@ CORE_COLD static void switch_off_when_empty(bool too_low)
     if (!too_low) {
         return;
     }
+    Theme theme;
+    default_theme_notice(&theme);
     Color strip[HAL_DISPLAY_WIDTH];
     StripRenderer renderer = {.strip_pixels = strip,
                               .area = {0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT},
                               .strip_height = 1,
-                              .background = NOTICE_THEME.colors.background};
-    strip_renderer_render(&renderer, (FrameDrawer){.draw = draw_empty_notice},
+                              .background = theme.colors.background};
+    strip_renderer_render(&renderer, (FrameDrawer){.draw = draw_empty_notice, .context = &theme},
                           (FrameSink){.write = write_empty_strip});
     board_backlight_full();
     board_delay_ms(EMPTY_NOTICE_MS);

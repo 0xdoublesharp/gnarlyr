@@ -72,32 +72,14 @@ const Theme ECHO_THEME = {
     .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
 };
 
-const Theme ECHO_NOTICE_THEME = {
-    .colors = THEME_COLORS,
-    .appearance = APPEARANCE_THEME_COUNT,
-    .fonts =
-        {
-            .title = &FONT_INTER_REGULAR_16,
-            .body = &FONT_INTER_REGULAR_16,
-            .small = &FONT_INTER_REGULAR_16,
-            .header = &FONT_INTER_REGULAR_16,
-        },
-    .metrics =
-        {
-            .screen_width = HAL_DISPLAY_WIDTH,
-            .screen_height = HAL_DISPLAY_HEIGHT,
-            .header_height = HEADER_HEIGHT,
-            .header_inset = LANDSCAPE_HEADER_INSET,
-            .row_height = DEFAULT_ROW_HEIGHT,
-            .padding = DEFAULT_PADDING,
-            .scrollbar_width = 4,
-            .scrollbar_inset = 2,
-            .detail_gap = DEFAULT_DETAIL_GAP,
-            .status_icon_size = STATUS_ICON_SIZE,
-            .text_size = TEXT_SIZE_MEDIUM,
-        },
-    .marquee = {.pause_ms = 1200, .speed_px_per_s = 50, .gap_px = 40},
-};
+__attribute__((noinline)) void default_theme_notice(Theme *theme)
+{
+    __builtin_memcpy(theme, &BOARD_THEME, sizeof *theme);
+    theme->compact_lists = false;
+    theme->fonts.title = theme->fonts.small;
+    theme->fonts.body = theme->fonts.small;
+    theme->fonts.header = theme->fonts.small;
+}
 
 typedef struct ThemeAccent {
     Color background;

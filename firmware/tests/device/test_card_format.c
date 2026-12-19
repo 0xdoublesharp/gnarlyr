@@ -63,11 +63,11 @@ static bool open_image(Image *image, const char *path, uint32_t sectors)
     return true;
 }
 
-static bool format_image(const char *path, uint32_t sectors)
+static bool format_image(const char *path, uint32_t sectors, uint32_t allocation_unit)
 {
     Image image;
     CHECK(open_image(&image, path, sectors));
-    bool planned = card_format_plan(&format.plan, sectors, 0);
+    bool planned = card_format_plan(&format.plan, sectors, allocation_unit);
     CHECK(planned);
     bool made = planned && card_format_run(&format);
     CHECK(made);
@@ -164,8 +164,25 @@ static void the_sd_capacity_boundary_chooses_fat32_then_exfat(void)
 {
     static const uint32_t sizes[] = {2, 16, 32, 64, 256};
     for (size_t index = 0; index < sizeof sizes / sizeof sizes[0]; index++) {
-        format_image(ECHO_FORMAT_IMAGE, sizes[index] * 2 * 1024 * 1024);
+        format_image(ECHO_FORMAT_IMAGE, sizes[index] * 2 * 1024 * 1024, 0);
         CHECK_EQUAL(0, unlink(ECHO_FORMAT_IMAGE));
+    }
+}
+
+static void large_allocation_units_at_the_fat32_limit_use_four_mib_subunits(void)
+{
+    static const uint32_t units[] = {49152, 65536, 131072};
+    for (size_t index = 0; index < sizeof units / sizeof units[0]; index++) {
+        if (format_image(ECHO_FORMAT_IMAGE, CARD_FORMAT_SDHC_SECTORS, units[index])) {
+            CHECK_EQUAL(8192, format.plan.alignment);
+            CHECK_EQUAL(FAT_TYPE_32, volume.type);
+        }
+        CHECK_EQUAL(0, unlink(ECHO_FORMAT_IMAGE));
+        CardFormatPlan plan;
+        CHECK(card_format_plan(&plan, CARD_FORMAT_SDHC_SECTORS + 1024, units[index]));
+        CHECK(plan.exfat);
+        CHECK_EQUAL(0, plan.start % units[index]);
+        CHECK_EQUAL(0, plan.data % units[index]);
     }
 }
 
@@ -175,6 +192,7 @@ static void unsupported_capacities_and_geometry_are_refused_before_writing(void)
     CHECK(!card_format_plan(&plan, 0, 0));
     CHECK(!card_format_plan(&plan, 1024, 0));
     CHECK(!card_format_plan(&plan, 64 * 1024 * 1024, UINT32_MAX));
+    CHECK(!card_format_plan(&plan, CARD_FORMAT_SDHC_SECTORS, 127));
 }
 
 static void allocation_units_align_both_the_partition_and_the_data(void)
@@ -269,11 +287,13 @@ static void an_inconsistent_plan_is_refused_before_any_write(void)
 
 int main(int argc, char **argv)
 {
-    if (argc == 3) {
-        return format_image(argv[2], (uint32_t)strtoul(argv[1], NULL, 10)) ? 0 : 1;
+    if (argc == 3 || argc == 4) {
+        uint32_t unit = argc == 4 ? (uint32_t)strtoul(argv[3], NULL, 10) : 0;
+        return format_image(argv[2], (uint32_t)strtoul(argv[1], NULL, 10), unit) ? 0 : 1;
     }
     static const TestCase cases[] = {
         TEST_CASE(the_sd_capacity_boundary_chooses_fat32_then_exfat),
+        TEST_CASE(large_allocation_units_at_the_fat32_limit_use_four_mib_subunits),
         TEST_CASE(unsupported_capacities_and_geometry_are_refused_before_writing),
         TEST_CASE(allocation_units_align_both_the_partition_and_the_data),
         TEST_CASE(interrupted_formats_never_publish_a_mountable_partition),

@@ -102,7 +102,8 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
     Color danger = tint(theme, theme->colors.danger);
     bool low = !state.usb_power && state.battery_percent <= STATUS_BAR_LOW_BATTERY_PERCENT;
     bool critical = low && state.battery_percent <= STATUS_BAR_CRITICAL_BATTERY_PERCENT;
-    bool lit = state.charging || state.charging_off;
+    bool plug = state.charging_off || state.charge_idle;
+    bool lit = state.charging || plug;
     return (StatusBatteryLook){.outline = critical ? danger : text,
                                .fill = state.usb_power   ? tint(theme, theme->colors.success)
                                        : low             ? danger
@@ -110,7 +111,7 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
                                                          : text,
                                .bolt = lit ? text : theme->colors.header_background,
                                .bolt_halo = lit,
-                               .sign = state.charging_off ? ICON_PLUG : ICON_BOLT};
+                               .sign = plug ? ICON_PLUG : ICON_BOLT};
 }
 
 static void draw_outline(Canvas *canvas, Rect body, Color color)

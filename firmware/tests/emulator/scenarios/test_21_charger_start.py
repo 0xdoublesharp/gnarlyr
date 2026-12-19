@@ -9,6 +9,10 @@ from player_emulator.devices import GPIO_DATA, GPIO_DIRECTION
 
 GPIO2_BASE = 0x50030000
 POWER_HOLD = 1 << 6
+DEBUG_EVENT_POWER = 10
+DEBUG_EVENT_SUPPLY = 16
+POWER_EVENT_CHARGE_PIN = 2
+
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -27,7 +31,7 @@ class PlayerImageTest(PlayerImageHarness):
         return (int(on), int(on)) if self.board.has_power_pair else None
 
     def charger(self, session=None):
-        from unicorn.arm_const import UC_ARM_REG_R0
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         session = session or self.session(vbus_at_start=True, usb_answer=None)
         machine = session.machine
         machine.vbus = True
@@ -39,7 +43,8 @@ class PlayerImageTest(PlayerImageHarness):
 
         def observe():
             value = machine.reg(UC_ARM_REG_R0)
-            readings.append((value >> 16 & 1, value >> 24 & 1, self.charge_pins(machine)))
+            idle = machine.reg(UC_ARM_REG_R1) >> 8 & 1
+            readings.append((value >> 16 & 1, value >> 24 & 1, idle, self.charge_pins(machine)))
 
         machine.hook_symbol("charge_art_observe", observe)
         machine.note("charge_art_draw")
@@ -50,8 +55,101 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual("condition met", machine.run(
             until=lambda: readings and machine.reached.get("charge_art_draw"),
             until_ms=machine.milliseconds() + 5000))
-        self.assertEqual(set(readings), {(1, 1, self.expected_pins(True))})
+        self.assertEqual(set(readings), {(1, 1, 0, self.expected_pins(True))})
         self.assertEqual(self.charge_pins(machine), self.expected_pins(True))
+        self.assert_healthy(session)
+
+    def assert_settled_idle(self, readings):
+        self.assertEqual({(1, 1, 0, self.expected_pins(True)), (0, 1, 1, self.expected_pins(True))}, set(readings))
+        first = readings.index((0, 1, 1, self.expected_pins(True)))
+        self.assertEqual({(1, 1, 0, self.expected_pins(True))}, set(readings[:first]))
+        self.assertEqual({(0, 1, 1, self.expected_pins(True))}, set(readings[first:]))
+
+    def test_charger_idle_pin_on_a_nearly_full_battery_does_not_jump_to_full(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        session, readings = self.charger()
+        machine = session.machine
+        machine.adc_battery_value = 851
+        machine.charge_pin_low = False
+        shown = []
+
+        def observe_percent():
+            value = machine.reg(UC_ARM_REG_R0)
+            if value & 1:
+                shown.append(value >> 8 & 0xFF)
+
+        machine.hook_symbol("charge_art_observe", observe_percent)
+        self.assert_charging(session, readings)
+        machine.run(until_ms=machine.milliseconds() + 34000)
+        self.assertGreater(len(shown), 30)
+        self.assertEqual({95}, set(shown), shown)
+        self.assert_settled_idle(readings)
+        self.assert_healthy(session)
+
+    def test_charger_one_active_reading_does_not_start_a_rise_to_full(self):
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
+        session, readings = self.charger()
+        machine = session.machine
+        machine.adc_battery_value = 849
+        machine.charge_pin_low = False
+        shown = []
+        pin_levels = []
+
+        def observe():
+            value = machine.reg(UC_ARM_REG_R0)
+            if value & 1:
+                shown.append(value >> 8 & 0xFF)
+
+        def power_event():
+            if machine.reg(UC_ARM_REG_R0) == DEBUG_EVENT_POWER:
+                pin_levels.append(bool(machine.reg(UC_ARM_REG_R1) & POWER_EVENT_CHARGE_PIN))
+
+        machine.hook_symbol("charge_art_observe", observe)
+        self.assert_charging(session, readings)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: shown, until_ms=machine.milliseconds() + 2000))
+        self.assertEqual(94, shown[-1])
+        machine.hook_symbol("debug_loop_event", power_event)
+        machine.charge_pin_low = True
+        self.assertEqual("condition met", machine.run(
+            until=lambda: pin_levels, until_ms=machine.milliseconds() + 500))
+        machine.charge_pin_low = False
+        machine.run(until_ms=machine.milliseconds() + 41000)
+        self.assertGreater(len(shown), 30)
+        self.assertEqual(set(shown), {94})
+        self.assert_settled_idle(readings)
+        self.assertEqual(pin_levels, [False, True])
+        self.assert_healthy(session)
+
+    def test_charger_pausing_at_89_percent_does_not_report_full(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        session, readings = self.charger()
+        machine = session.machine
+        machine.adc_battery_value = 845
+        shown = []
+
+        def observe():
+            value = machine.reg(UC_ARM_REG_R0)
+            if value & 1:
+                shown.append(value >> 8 & 0xFF)
+
+        machine.hook_symbol("charge_art_observe", observe)
+        self.assert_charging(session, readings)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: shown and shown[-1] >= 89, until_ms=machine.milliseconds() + 380000))
+        self.assertEqual(89, shown[-1])
+        machine.charge_pin_low = False
+        machine.adc_battery_value = 843
+        before = len(shown)
+        machine.run(until_ms=machine.milliseconds() + 48000)
+        self.assertGreater(len(shown) - before, 30)
+        self.assertEqual(89, max(shown))
+        self.assertTrue(machine.vbus)
+        self.assert_settled_idle(readings)
+        machine.charge_pin_low = True
+        self.assertEqual("condition met", machine.run(
+            until=lambda: readings[-1] == (1, 1, 0, self.expected_pins(True)), until_ms=machine.milliseconds() + 750))
+        self.assertEqual(89, shown[-1])
         self.assert_healthy(session)
 
     def test_charger_first_read_survives_a_power_dip(self):
@@ -65,11 +163,53 @@ class PlayerImageTest(PlayerImageHarness):
                 machine.vbus = False
                 machine.at_ms(machine.milliseconds() + 100, lambda: setattr(machine, "vbus", True))
 
-        machine.hook_symbol("hal_power_battery", dip)
+        machine.hook_symbol("app_start", dip)
         self.assert_charging(session, readings)
         self.assertEqual(samples, [self.expected_pins(True)])
         machine.run(until_ms=machine.milliseconds() + 3000)
         self.assert_charging(session, readings)
+
+    def test_playback_keeps_both_outputs_enabled_through_a_dark_screen_and_idle_pin(self):
+        if not self.board.has_power_pair:
+            self.skipTest("This board has no USB supply pair")
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
+        rig = self.speech_rig()
+        machine = rig.machine
+        rig.open_songs()
+        rig.play_song(1)
+        machine.adc_battery_value = 845
+        machine.host_absent = True
+        machine.charge_pin_low = True
+        machine.vbus = True
+        supplies = []
+
+        def observe():
+            if machine.reg(UC_ARM_REG_R0) == DEBUG_EVENT_SUPPLY:
+                supplies.append(machine.reg(UC_ARM_REG_R1))
+
+        machine.hook_symbol("debug_loop_event", observe)
+        rig.run_for(1000)
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
+        self.assertEqual(7, supplies[-1])
+        start = len(machine.gpio_log)
+        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        rig.run_for(1000)
+        self.assertEqual(3, supplies[-1])
+        previous = supplies.copy()
+        machine.charge_pin_low = False
+        rig.run_for(3000)
+        self.assertEqual(previous, supplies)
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
+        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        rig.run_for(1000)
+        self.assertEqual(7, supplies[-1])
+        self.assert_usb_supply_held(machine, start)
+        machine.vbus = False
+        rig.run_for(2500)
+        self.assertEqual((0, 0), self.usb_supply_pins(machine))
+        self.assertEqual(0, supplies[-1] & 3)
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
 
     def test_charger_dip_during_host_detection(self):
         session, readings = self.charger()

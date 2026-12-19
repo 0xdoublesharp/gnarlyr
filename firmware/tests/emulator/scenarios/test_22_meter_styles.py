@@ -63,8 +63,8 @@ class MovingFlac(FlacImage):
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def styled_volume(self, volume, style):
-        settings = bytearray(self.saved_settings(4, 15, shuffle=0))
+    def styled_volume(self, volume, style, speed_step=0):
+        settings = bytearray(self.saved_settings(4, 15, shuffle=0, speed_step=speed_step))
         settings[7] = 6
         settings[51] = (style & 1) << 5
         settings[52] = (style >> 1) << 7
@@ -103,7 +103,7 @@ class PlayerImageTest(PlayerImageHarness):
             with open(destination, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(result) + "\n")
 
-    def visual_rig(self, style, converted):
+    def visual_rig(self, style, converted, speed_step=0):
         from player_emulator.playback import Rig
         from player_emulator.fat_volume import Fat32Volume
         if converted:
@@ -119,7 +119,7 @@ class PlayerImageTest(PlayerImageHarness):
         else:
             volume = Fat32Volume()
             volume.add_file("Moving.flac", source=MovingFlac())
-        self.styled_volume(volume, style)
+        self.styled_volume(volume, style, speed_step)
         return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                    volume=volume, module_elfs=self.module_elfs)
 
@@ -242,6 +242,37 @@ class PlayerImageTest(PlayerImageHarness):
               ("VU" if style == VU else "Spectrum", moves, lit))
         self.assertGreaterEqual(sum(1 for count in moves if count > METER_MOVING_PIXELS), 2)
         self.assertTrue(all(count > METER_LIT_PIXELS for count in lit))
+        self.assert_healthy(rig.session)
+
+    def test_meters_follow_the_shorter_audio_ring_at_faster_speeds(self):
+        from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES, WORD_BYTES, WORDS_PER_FRAME
+        from unicorn.arm_const import UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
+        rig = self.visual_rig(VU, False, speed_step=2)
+        machine = rig.machine
+        observed = []
+
+        def observe():
+            if machine.reg(UC_ARM_REG_R2) != rig.audio.ring:
+                return
+            frames = machine.reg(UC_ARM_REG_R3)
+            first = struct.unpack("<I", machine.read_memory(machine.reg(UC_ARM_REG_SP), 4))[0]
+            active = rig.audio.ring_words() // WORDS_PER_FRAME
+            counters = machine.read_memory(rig.audio.engine + PRODUCED_OFFSET, 8)
+            _, consumed = struct.unpack("<II", counters)
+            observed.append((frames, first, active, consumed))
+
+        machine.hook_symbol("audio_visual_measure", observe)
+        rig.open_songs()
+        started = rig.play_song(1)
+        self.assertIsNotNone(rig.first_audio_after(started))
+        rig.run_for(1600)
+        self.assertTrue(any(consumed >= active for _, _, active, consumed in observed))
+        for frames, first, active, consumed in observed:
+            self.assertGreater(active, 0)
+            self.assertLess(active, RING_BYTES // (WORD_BYTES * WORDS_PER_FRAME))
+            self.assertEqual(active, frames)
+            self.assertEqual(consumed % active, first)
+        self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 
     def test_vu_meters_light_up_and_move_with_the_music(self):

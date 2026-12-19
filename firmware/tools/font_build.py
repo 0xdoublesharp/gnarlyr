@@ -119,34 +119,38 @@ def glyph_table(glyphs):
 
 
 def encode_boot_bitmap(data):
-    cost = [0] * (len(data) + 1)
-    steps = [None] * len(data)
-    for at in reversed(range(len(data))):
-        cost[at] = 9 + cost[at + 1]
-        steps[at] = (1, data[at])
-        for length in range(3, min(18, len(data) - at) + 1):
-            pos = data.find(data[at:at + length], max(0, at - 4096), at + length - 1)
-            if pos < 0:
-                break
-            if 17 + cost[at + length] < cost[at]:
-                cost[at] = 17 + cost[at + length]
-                steps[at] = (length, ((length - 3) << 12) | (at - pos - 1))
-
+    pixels = bytes(level for byte in data for level in (byte >> 4, byte & 15))
+    cost = [0] * (len(pixels) + 1)
+    steps = [None] * len(pixels)
+    for at in reversed(range(len(pixels))):
+        level = pixels[at]
+        width = 5 if level else 1
+        cost[at] = width + cost[at + 1]
+        steps[at] = (1, 1 | (level << 1) if level else 0, width)
+        for wide, distance_bits, length_bits in ((0, 6, 3), (1, 13, 5)):
+            width = 6 + distance_bits + length_bits
+            for length in range(3, min(2 + (1 << length_bits), len(pixels) - at) + 1):
+                pos = pixels.find(pixels[at:at + length], max(0, at - (1 << distance_bits)), at + length - 1)
+                if pos < 0:
+                    break
+                if width + cost[at + length] < cost[at]:
+                    cost[at] = width + cost[at + length]
+                    token = 1 | (wide << 5) | ((at - pos - 1) << 6) | ((length - 3) << (6 + distance_bits))
+                    steps[at] = (length, token, width)
     encoded = bytearray()
-    at = 0
-    while at < len(data):
-        marker = len(encoded)
-        encoded.append(0)
-        for bit in range(8):
-            if at == len(data):
-                break
-            length, value = steps[at]
-            encoded.append(value & 255)
-            if length > 1:
-                encoded[marker] |= 1 << bit
-                encoded.append(value >> 8)
-            at += length
-    return encoded
+    at = pending = bits = 0
+    while at < len(pixels):
+        length, value, width = steps[at]
+        pending |= value << bits
+        bits += width
+        while bits >= 8:
+            encoded.append(pending & 255)
+            pending >>= 8
+            bits -= 8
+        at += length
+    if bits:
+        encoded.append(pending)
+    return encoded + bytes(3)
 
 
 def bitmap_source(prefix, bitmap):

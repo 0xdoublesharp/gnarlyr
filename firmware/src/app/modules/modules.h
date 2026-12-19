@@ -18,7 +18,7 @@ typedef struct PlayingModuleEntry {
     void (*wire_boot)(Canvas *canvas, const Theme *theme, const Fade *fade, const char *text);
     Screen *(*artist_strip)(AppScreens *screens, BrowseScreen *browse, BrowseQuery albums);
     bool (*only_album)(const BrowseScreen *browse, BrowseQuery albums, BrowseQuery *album);
-    Screen *(*song_actions)(BrowsePool *pool, uint16_t track, const char *name, uint32_t now_ms);
+    Screen *(*song_actions)(BrowseScreen *browse, uint16_t track, const char *name);
     bool (*genre_item)(const BrowseScreen *browse, int index, BrowseItem *item);
     void (*update_browse_rows)(BrowseScreen *browse, bool entering);
     void (*draw_browse_rows)(const BrowseScreen *browse, Canvas *canvas);

@@ -21,8 +21,8 @@ static StringId power_state(HalBattery battery)
     if (!battery.usb_power) {
         return STR_POWER_BATTERY;
     }
-    if (battery.charge_disabled) {
-        return STR_CHARGE_DISABLED;
+    if (battery.charge_disabled || battery.charge_idle) {
+        return battery.charge_disabled ? STR_CHARGE_DISABLED : STR_USB;
     }
     if (battery.charging) {
         return STR_CHARGING;
@@ -38,7 +38,7 @@ const char *charge_screen_text(HalBattery battery)
 bool app_usb_battery_changed(const HalBattery *before, const HalBattery *after)
 {
     return before->known != after->known || before->charging != after->charging ||
-           before->usb_power != after->usb_power ||
+           before->charge_idle != after->charge_idle || before->usb_power != after->usb_power ||
            before->charge_disabled != after->charge_disabled ||
            (after->known && !after->charge_disabled &&
             (shown_percent(before->percent) != shown_percent(after->percent) ||

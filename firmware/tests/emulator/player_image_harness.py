@@ -482,6 +482,41 @@ class PlayerImageHarness(unittest.TestCase):
     def usb_supply_pins(machine):
         return (machine.gpio[0].regs[GPIO_DATA] >> 14 & 1, machine.gpio[2].regs[GPIO_DATA] & 1)
 
+    def assert_usb_supply_held(self, machine, start):
+        for _, port, _, _, data, direction, _ in machine.gpio_log[start:]:
+            if port in (0, 2):
+                pin = 1 << 14 if port == 0 else 1
+                self.assertTrue(data & direction & pin)
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
+
+    def assert_usb_charge_sampling(self, machine):
+        snapshot = machine.symbols["board_power_snapshot"]
+        charging = (1, 1, 0, 0)
+        idle = (0, 1, 0, 1)
+
+        def status():
+            return struct.unpack("<4B", machine.read_memory(snapshot + 2, 4))
+
+        machine.charge_pin_low = True
+        machine.run(until_ms=machine.milliseconds() + 500)
+        self.assertEqual(charging, status())
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
+        resume = machine.milliseconds() + 1250
+        pause = resume + 500
+        writes = len(machine.gpio_log)
+        machine.charge_pin_low = False
+        machine.at_ms(resume, lambda: setattr(machine, "charge_pin_low", True))
+        machine.at_ms(pause, lambda: setattr(machine, "charge_pin_low", False))
+        self.assertEqual("time limit", machine.run(
+            until=lambda: status() != charging, until_ms=pause + 1900), status())
+        self.assertEqual("condition met", machine.run(
+            until=lambda: status() == idle, until_ms=pause + 2600), status())
+        self.assertEqual((1, 1), self.usb_supply_pins(machine))
+        machine.charge_pin_low = True
+        self.assertEqual("condition met", machine.run(
+            until=lambda: status() == charging, until_ms=machine.milliseconds() + 500), status())
+        self.assert_usb_supply_held(machine, writes)
+
     def built_library_tracks(self, session):
         for data in self.volume_sectors(session):
             if data[:4] == b"DSDB":
@@ -628,6 +663,7 @@ class PlayerImageHarness(unittest.TestCase):
         session = self.session(vbus=True)
         machine = session.machine
         machine.host_stays = True
+        machine.charge_pin_low = True
         machine.stub_symbol("msc_finished", lambda machine: 0)
         state = {"quiet": quiet}
         started = "usb_activity_start" if "usb_activity_start" in machine.overlays[0].symbols \

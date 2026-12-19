@@ -811,7 +811,18 @@ void app_release_audio(void)
 
 void app_bluetooth_off(void)
 {
+    app.standby.bluetooth_enabled = false;
     bluetooth_link_power_off(&app.bluetooth);
+}
+
+void app_bluetooth_standby(void)
+{
+    if (app.standby.active) {
+        app.standby.bluetooth_enabled |= app.bluetooth.restarting;
+        bluetooth_link_sleep(&app.bluetooth);
+    } else if (app.standby.bluetooth_enabled) {
+        bluetooth_link_wake(&app.bluetooth, app.standby.wake_ms);
+    }
 }
 
 void app_reload(StringId toast)
@@ -1080,6 +1091,9 @@ CORE_SEAM void app_step(void)
         update_screen(now_ms);
     }
     app_follow_usb_chooser(now_ms);
+    if (app.charging) {
+        return;
+    }
     commit_dac_headphones();
     service_discovery(now_ms);
     app_continue_covers(now_ms);

@@ -32,7 +32,10 @@ bool card_format_plan(CardFormatPlan *plan, uint32_t sectors, uint32_t allocatio
     uint32_t alignment =
         allocation_unit == 0 ? boundary : common_alignment(boundary, allocation_unit);
     if (!exfat && alignment > 32768) {
-        return false;
+        if (allocation_unit % boundary != 0) {
+            return false;
+        }
+        alignment = boundary;
     }
     *plan = (CardFormatPlan){.sectors = sectors,
                              .alignment = alignment,

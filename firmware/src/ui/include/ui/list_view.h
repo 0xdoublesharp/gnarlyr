@@ -73,6 +73,7 @@ typedef struct ListView {
     uint8_t background;
     uint8_t lines;
     uint8_t section;
+    bool compact_portrait;
 } ListView;
 
 void list_view_init(ListView *view, const ListModel *model, const Theme *theme, uint32_t now_ms);

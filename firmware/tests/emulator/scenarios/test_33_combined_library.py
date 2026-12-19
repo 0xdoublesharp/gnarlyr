@@ -15,6 +15,7 @@ from player_image_harness import (
 MUSIC_CHECK_PATH = "/" + IDENTITY.data_directory + "/scan.bin"
 MUSIC_GENERATION_PATH = "/" + IDENTITY.data_directory + "/music_gen.bin"
 FAVORITE_ROW = 2
+SONGS_TO_PLAYLISTS = 4
 RESCAN_TIMES_PATH = "/" + IDENTITY.data_directory + "/rescan_times.bin"
 TAG_CACHE_PATH = "/" + IDENTITY.data_directory + "/tagcache.bin"
 SECTOR = 512
@@ -184,6 +185,43 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(slot.fat().read(LIBRARY_PATH), combined)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
+
+    def test_removing_from_favorite_tracks_edits_only_the_songs_own_playlist(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from test_23_hide_delete import HOLD_MS, short_wav
+        volume = Fat32Volume()
+        song = short_wav()
+        volume.add_file("A.wav", song)
+        slot = self.with_card(files=[("C.wav", song, None)])
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs, prepare=slot.insert)
+        favorites = "/Favorite Tracks.m3u"
+
+        def choose_favorite_action():
+            rig.press("play", hold=HOLD_MS)
+            rig.press_many("next", FAVORITE_ROW)
+            rig.press("play")
+
+        rig.open_songs()
+        choose_favorite_action()
+        rig.press("next")
+        choose_favorite_action()
+        original = slot.fat().read(favorites)
+        self.assertIn(b"C.wav\n", original)
+        self.assertIn(b"A.wav\n", rig.session.fat().read(favorites))
+        rig.press("back")
+        rig.press_many("previous", SONGS_TO_PLAYLISTS)
+        rig.press_many("play", 2)
+        choose_favorite_action()
+        self.assertNotIn(b"A.wav\n", rig.session.fat().read(favorites))
+        self.assertEqual(original, slot.fat().read(favorites))
+        choose_favorite_action()
+        self.assertNotIn(b"C.wav\n", slot.fat().read(favorites))
+        self.assertEqual(song, rig.session.fat().read("/A.wav"))
+        self.assertEqual(song, slot.fat().read("/C.wav"))
+        self.assert_only_the_user_volume_changed(rig.session)
+        self.assert_healthy(rig.session)
 
     def test_an_internal_song_is_favorited_and_deleted_on_internal_storage_with_a_card_in(self):
         from player_emulator.fat_volume import Fat32Volume

@@ -1333,11 +1333,12 @@ void board_audio_output_changed(void)
 
 AudioVisualBuffer hal_audio_visual_buffer(void)
 {
+    uint32_t frames = path.ring_words / WORDS_PER_FRAME;
     if (!path.engine_ready || !transferring || path.tone_active ||
-        engine.state != AUDIO_ENGINE_PLAYING) {
+        engine.state != AUDIO_ENGINE_PLAYING || frames == 0) {
         return (AudioVisualBuffer){0};
     }
-    return (AudioVisualBuffer){music_ring, RING_FRAMES, engine.consumed % RING_FRAMES,
+    return (AudioVisualBuffer){music_ring, frames, engine.consumed % frames,
                                engine.produced - engine.consumed, engine.output_rate};
 }
 
