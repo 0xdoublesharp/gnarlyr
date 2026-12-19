@@ -5,10 +5,8 @@ import struct
 import sys
 import unittest
 import wave
-from functools import partial
 from io import BytesIO
 from pathlib import Path
-from types import SimpleNamespace
 
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT / "tools"))
@@ -138,7 +136,7 @@ class MiniBoot(unittest.TestCase):
     def test_wav_playback_from_internal_storage(self):
         from player_emulator.fat_volume import Fat32Volume
         from player_emulator.playback import Rig
-        from player_emulator.session import Session
+        from player_emulator import session
 
         rate = 48000
         tone = struct.pack("<hh", 4000, -4000) * 24 + struct.pack("<hh", -4000, 4000) * 24
@@ -150,10 +148,9 @@ class MiniBoot(unittest.TestCase):
             output.writeframes(tone * (rate * 12 // 48))
         volume = Fat32Volume(megabytes=205, sectors_per_cluster=4)
         volume.add_file("Tone.wav", payload.getvalue())
-        session = SimpleNamespace(Session=partial(Session, board=self.board))
         devices = self.build / "platform/device"
         rig = Rig(session, self.image, devices / "echo_device.elf", devices / "echo_usb_overlay.elf",
-                  volume=volume, module_elfs=module_elfs(self.build))
+                  board=self.board, volume=volume, module_elfs=module_elfs(self.build))
         rig.open_songs()
         started = rig.play_song(1)
         rig.run_for(800)

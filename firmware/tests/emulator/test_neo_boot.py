@@ -4,10 +4,8 @@ import struct
 import sys
 import unittest
 import wave
-from functools import partial
 from io import BytesIO
 from pathlib import Path
-from types import SimpleNamespace
 
 from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
 
@@ -153,7 +151,7 @@ class NeoBoot(unittest.TestCase):
     def playback_rig(self, *, bluetooth=False, prepare=None, damaged=()):
         from player_emulator.fat_volume import Fat32Volume
         from player_emulator.playback import Rig
-        from player_emulator.session import Session
+        from player_emulator import session
 
         rate = 48000
         tone = struct.pack("<hh", 4000, -4000) * 24 + struct.pack("<hh", -4000, 4000) * 24
@@ -168,10 +166,9 @@ class NeoBoot(unittest.TestCase):
         if bluetooth:
             volume.add_directory(IDENTITY.data_directory)
             volume.add_file("bluetooth.bin", bluetooth_store(True), None, IDENTITY.data_directory)
-        session = SimpleNamespace(Session=partial(Session, board=self.board))
         devices = self.build / "platform/device"
         rig = Rig(session, self.image, devices / "echo_device.elf", devices / "echo_usb_overlay.elf",
-                  volume=volume, module_elfs=module_elfs(self.build), prepare=prepare, boot=False)
+                  board=self.board, volume=volume, module_elfs=module_elfs(self.build), prepare=prepare, boot=False)
         for slot in damaged:
             rig.session.change_module(slot, make_image.BLUETOOTH_MODULE_NUMBER, 600, lambda b: b ^ 1)
         rig.boot()

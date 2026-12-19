@@ -1,4 +1,5 @@
 #include "core/audio_visual.h"
+#include "core/seam.h"
 
 static int32_t absolute(int32_t value)
 {
@@ -103,8 +104,8 @@ static void bands(AudioVisualWork *work, AudioVisualLevels *levels)
     }
 }
 
-AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer buffer,
-                                       bool spectrum)
+CORE_SEAM AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer buffer,
+                                                 bool spectrum)
 {
     AudioVisualLevels levels = {0};
     if (buffer.words == 0 || buffer.frames == 0 || buffer.count == 0) {

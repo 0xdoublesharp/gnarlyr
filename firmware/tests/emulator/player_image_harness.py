@@ -1060,7 +1060,7 @@ class PlayerImageHarness(unittest.TestCase):
                 for name, data in files:
                     volume.add_file(name, data)
             return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
-                       volume=volume, module_elfs=self.module_elfs, prepare=prepare)
+                       volume=volume, module_elfs=self.module_elfs, prepare=prepare, board=self.board)
 
         if files is not None:
             files = tuple((name, data) for name, data in files)

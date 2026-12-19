@@ -111,6 +111,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual([CORE1_QOA], bridge.started)
         self.assertEqual([[output_frame(sample, 2) for sample in range(SEEK_PROOF_FRAMES)]],
                          transfers)
+        steps = len(rig.steps)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(rig.steps) > steps, until_ms=machine.milliseconds() + 1000))
         self.call_firmware(machine, "hal_audio_seek", SEEK_MS)
         seek_frame = SEEK_MS * SAMPLE_RATE // 1000
         self.assertEqual(2, len(transfers))

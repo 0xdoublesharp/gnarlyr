@@ -468,13 +468,16 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
-    def test_usb_audio_samples_charging_while_the_menu_suppresses_battery_reads(self):
+    def test_usb_audio_samples_charging_without_repainting_the_open_dac_menu(self):
         session, audio, host = self.dac_session(48000)
         machine = session.machine
         self.press(machine, KEY_MENU)
+        draws = machine.trace("usb_screen_show_in_bands")
         reads = machine.trace("hal_power_battery")
         self.assert_usb_charge_sampling(machine)
-        self.assertEqual([], reads)
+        self.assertEqual([], draws)
+        self.assertTrue(reads)
+        self.assertTrue(all(b - a >= 990 for a, b in zip(reads, reads[1:])), reads)
         self.assertTrue(audio.running)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)

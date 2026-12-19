@@ -1,4 +1,5 @@
 from .audio import AudioPath
+from .profiles import ECHO
 from .real_volume import real_volume
 from .snapshot import capture_rig_snapshot, restore_rig_snapshot
 
@@ -12,10 +13,10 @@ ALBUM_COUNT = 2
 
 class Rig:
     def __init__(self, session_module, image, elf, usb_overlay_elf=None, volume=None,
-                 module_elfs=(), prepare=None, *, boot=True, real_dac=True, real_dmac=True):
+                 module_elfs=(), prepare=None, *, board=ECHO, boot=True, real_dac=True, real_dmac=True):
         volume = volume or real_volume(playable=True, album_count=ALBUM_COUNT)
         self.session = session_module.Session(image, elf, usb_overlay_elf=usb_overlay_elf,
-                                              volume=volume, module_elfs=module_elfs)
+                                              volume=volume, module_elfs=module_elfs, board=board)
         self.machine = self.session.machine
         if self.machine.board.has_balanced:
             self.machine.balanced_plugged = True

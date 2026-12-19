@@ -176,7 +176,8 @@ class PlayerImageTest(PlayerImageHarness):
         rig = self.speech_rig()
         machine = rig.machine
         rig.open_songs()
-        rig.play_song(1)
+        started = rig.play_song(1)
+        self.assertIsNotNone(rig.first_audio_after(started))
         machine.adc_battery_value = 845
         machine.host_absent = True
         machine.charge_pin_low = True
@@ -192,7 +193,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual((1, 1), self.usb_supply_pins(machine))
         self.assertEqual(7, supplies[-1])
         start = len(machine.gpio_log)
-        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        machine.hold_power(machine.milliseconds() + 20, 150)
         rig.run_for(1000)
         self.assertEqual(3, supplies[-1])
         previous = supplies.copy()
@@ -200,7 +201,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.run_for(3000)
         self.assertEqual(previous, supplies)
         self.assertEqual((1, 1), self.usb_supply_pins(machine))
-        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        machine.hold_power(machine.milliseconds() + 20, 150)
         rig.run_for(1000)
         self.assertEqual(7, supplies[-1])
         self.assert_usb_supply_held(machine, start)
