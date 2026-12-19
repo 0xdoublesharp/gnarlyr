@@ -282,7 +282,7 @@ class StorageHost:
             self.control_write(table is self.inputs, number, endpoint, value)
 
     def control_write(self, is_in, number, endpoint, value):
-        if number == BULK and value & (EP_SET_NAK | EP_STALL | EP_DISABLE):
+        if number == BULK:
             self.deliver()
         if is_in and value & EP_SET_NAK:
             endpoint.events |= EP_INT_IN_NAK_EFF

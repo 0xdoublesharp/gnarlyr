@@ -73,6 +73,18 @@ class StorageHostTest(unittest.TestCase):
         self.assertIsNone(self.host.take_in(1))
         self.assertFalse(self.core.read_word(usb.GINTSTS) & usb.GINT_IN_ENDPOINT)
 
+    def test_rearming_bulk_in_after_completion_starts_a_new_transfer_without_a_read(self):
+        self.connect()
+        self.arm(512, 1)
+        self.write_packet(b"A" * 512)
+        self.now = 65
+        self.arm(512, 1)
+        self.write_packet(b"B" * 512)
+        self.now = 129
+        self.assertEqual(self.host.take_in(1024), b"A" * 512 + b"B" * 512)
+        self.assertEqual(self.host.events, [(64, "in", 512), (129, "in", 512)])
+        self.assertEqual(self.host.faults, [])
+
     def test_direct_in_control_writes_drain_due_packet_without_prior_read(self):
         cases = (
             ("nak", usb.EP_SET_NAK, usb.EP_NAK_STATUS,
