@@ -158,7 +158,7 @@ def bitmap_source(prefix, bitmap):
     raw = [f"static const uint8_t {prefix}_BITMAP[] = {{", *lines, "};"]
     if prefix != "INTER_REGULAR_16":
         return raw
-    return ["#if defined(ECHO_FONTS_PACKED) && !BOARD_COMPACT_DISPLAY",
+    return ["#if defined(ECHO_FONTS_PACKED) && FONT_BOOT_PACKED",
             '#include "boot_bitmap.h"',
             f"static const uint8_t {prefix}_PACKED[] = {{",
             *byte_lines(encode_boot_bitmap(bitmap)), "};",
@@ -204,8 +204,9 @@ def font_source(font):
 def header_source(names, resident=0):
     declarations = [f"extern const Font {constant_name(name)};" for name in names]
     if resident:
-        declarations += ["", "#if BOARD_COMPACT_DISPLAY",
-                         "enum { FONT_BOOT_BYTES = 0 };", "#else",
+        declarations += ["", "#if BOARD_COMPACT_DISPLAY && !defined(ECHO_DEBUG_LOOP)",
+                         "#define FONT_BOOT_PACKED 0", "enum { FONT_BOOT_BYTES = 0 };", "#else",
+                         "#define FONT_BOOT_PACKED 1",
                          f"enum {{ FONT_BOOT_BYTES = {resident} }};", "void fonts_prepare(void);",
                          "#endif"]
     return "\n".join(["#pragma once", "", '#include "gfx/font.h"', "", *declarations, ""])

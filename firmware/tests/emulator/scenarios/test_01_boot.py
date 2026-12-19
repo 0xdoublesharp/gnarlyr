@@ -47,12 +47,11 @@ class PlayerImageTest(PlayerImageHarness):
     def test_normal_boot_initialises_the_panel_and_draws_the_first_frame(self):
         session = self.session()
         self.assertEqual(session.run_to_first_frame(), "condition met")
-        if WIDTH == 480:
-            fonts = Path(__file__).resolve().parents[3] / "src/fonts/fonts.c"
-            bitmap = fonts.read_text().split("static const uint8_t INTER_REGULAR_16_BITMAP[] = {", 1)[1]
-            expected = bytes.fromhex(" ".join(re.findall(r"0x(..)", bitmap.split("};", 1)[0])))
-            address = session.machine.symbols["INTER_REGULAR_16_BITMAP"]
-            self.assertEqual(bytes(session.machine.uc.mem_read(address, len(expected))), expected)
+        fonts = Path(__file__).resolve().parents[3] / "src/fonts/fonts.c"
+        bitmap = fonts.read_text().split("static const uint8_t INTER_REGULAR_16_BITMAP[] = {", 1)[1]
+        expected = bytes.fromhex(" ".join(re.findall(r"0x(..)", bitmap.split("};", 1)[0])))
+        address = session.machine.symbols["INTER_REGULAR_16_BITMAP"]
+        self.assertEqual(bytes(session.machine.uc.mem_read(address, len(expected))), expected)
         panel = session.panel
         init = panel.init_commands()
         madctl = dict(init)[0x36][0]

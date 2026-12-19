@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#if defined(ECHO_FONTS_PACKED) && !BOARD_COMPACT_DISPLAY
+#if defined(ECHO_FONTS_PACKED) && FONT_BOOT_PACKED
 #include "boot_bitmap.h"
 static const uint8_t INTER_REGULAR_16_PACKED[] = {
     0xEF, 0x8F, 0x50, 0x00, 0x2C, 0x2D, 0x10, 0x04, 0xC3, 0xFC, 0xE7, 0xF5, 0xB2, 0x7E, 0xA9, 0x39,
