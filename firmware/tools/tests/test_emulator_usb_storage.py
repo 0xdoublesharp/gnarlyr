@@ -73,6 +73,97 @@ class StorageHostTest(unittest.TestCase):
         self.assertIsNone(self.host.take_in(1))
         self.assertFalse(self.core.read_word(usb.GINTSTS) & usb.GINT_IN_ENDPOINT)
 
+    def test_direct_in_control_writes_drain_due_packet_without_prior_read(self):
+        cases = (
+            ("nak", usb.EP_SET_NAK, usb.EP_NAK_STATUS,
+             usb.EP_INT_TRANSFER_DONE | usb.EP_INT_IN_NAK_EFF),
+            ("disable", usb.EP_DISABLE, 0,
+             usb.EP_INT_TRANSFER_DONE | usb.EP_INT_DISABLED),
+            ("disable_nak", usb.EP_DISABLE | usb.EP_SET_NAK, 0,
+             usb.EP_INT_TRANSFER_DONE | usb.EP_INT_DISABLED | usb.EP_INT_IN_NAK_EFF),
+            ("stall", usb.EP_STALL, usb.EP_STALL, usb.EP_INT_TRANSFER_DONE),
+        )
+        for name, command, expected_ctl, expected_int in cases:
+            with self.subTest(case=name):
+                self.connect()
+                self.arm(512, 1)
+                payload = b"D" * 512
+                self.write_packet(payload)
+                self.now = 64
+                base = usb.in_control(usb.BULK)
+                self.core.write_word(base, command)
+                self.assertEqual(self.host.take_in(512), payload)
+                self.assertEqual(self.host.events, [(64, "in", 512)])
+                self.assertEqual(self.core.read_word(base), expected_ctl)
+                self.assertEqual(self.core.read_word(base + 0x08), expected_int)
+                self.assertEqual(self.host.bad_disables, 0)
+                self.assertEqual(self.host.tx_disabled_dirty, set())
+                self.assertEqual(self.host.faults, [])
+
+    def test_direct_in_control_writes_preserve_future_packets(self):
+        base = usb.in_control(usb.BULK)
+        for name, hold, release in (
+            ("nak", usb.EP_SET_NAK, usb.EP_CLEAR_NAK),
+            ("stall", usb.EP_STALL | usb.EP_ENABLE | 64, usb.EP_ENABLE | 64),
+        ):
+            with self.subTest(case=name):
+                self.connect(packet=64, rate=40)
+                self.arm(128, 2)
+                self.write_packet(b"A" * 64)
+                self.write_packet(b"B" * 64)
+                self.now = 60
+                self.core.write_word(base, hold)
+                self.assertEqual(self.host.take_in(64), b"A" * 64)
+                self.assertIsNone(self.host.take_in(1))
+                self.assertTrue(self.core.read_word(base) & usb.EP_ENABLE)
+                self.assertFalse(self.core.read_word(base + 0x08) & usb.EP_INT_TRANSFER_DONE)
+                self.now = 200
+                self.assertIsNone(self.host.take_in(1))
+                self.core.write_word(base, release)
+                self.now = 252
+                self.assertIsNone(self.host.take_in(1))
+                self.now = 253
+                self.assertEqual(self.host.take_in(64), b"B" * 64)
+                self.assertTrue(self.core.read_word(base + 0x08) & usb.EP_INT_TRANSFER_DONE)
+                self.assertFalse(self.core.read_word(base) & usb.EP_ENABLE)
+                self.assertEqual(self.host.bad_disables, 0)
+                self.assertEqual(self.host.faults, [])
+
+    def test_direct_in_disable_drains_due_packet_and_drops_future_packet(self):
+        self.connect(packet=64, rate=40)
+        self.arm(128, 2)
+        self.write_packet(b"A" * 64)
+        self.write_packet(b"B" * 64)
+        self.now = 60
+        base = usb.in_control(usb.BULK)
+        self.core.write_word(base, usb.EP_DISABLE | usb.EP_SET_NAK)
+        self.assertEqual(self.host.take_in(64), b"A" * 64)
+        self.now = 200
+        self.assertIsNone(self.host.take_in(1))
+        self.assertIn(usb.BULK, self.host.tx_disabled_dirty)
+        self.assertFalse(self.core.read_word(base) & usb.EP_ENABLE)
+        self.assertEqual(self.core.read_word(base + 0x08),
+                         usb.EP_INT_DISABLED | usb.EP_INT_IN_NAK_EFF)
+        self.assertEqual(self.host.bad_disables, 0)
+        self.assertEqual(self.host.faults, [])
+
+    def test_an_out_packet_already_received_survives_a_later_pause(self):
+        base = usb.out_control(usb.BULK)
+        for register, flag in ((DCTL, DCTL_SET_GLOBAL_OUT_NAK), (base, usb.EP_SET_NAK),
+                               (base, usb.EP_STALL | usb.EP_ENABLE)):
+            with self.subTest(flag=flag):
+                self.connect()
+                self.arm(1024, 2, inbound=False)
+                self.host.send(b"A" * 512 + b"B" * 512)
+                self.now = 65
+                self.core.write_word(register, flag)
+                self.assertEqual(self.core.read_word(usb.GRXSTSP) >> 17, usb.PACKET_OUT_DATA)
+                self.assertEqual([self.core.read_word(0x1000) for _ in range(128)], [0x41414141] * 128)
+                self.now = 200
+                self.assertEqual(self.core.read_word(usb.GRXSTSR), 0)
+                self.assertEqual(self.host.events, [(64, "out", 512)])
+                self.assertEqual(self.host.faults, [])
+
     def test_global_out_nak_pauses_host_and_short_packet_requires_rearm(self):
         self.connect()
         self.arm(1536, 3, inbound=False)

@@ -123,6 +123,7 @@ class StorageHost:
                     self.tx_disabled_dirty.discard(fifo_num)
         elif offset == 0x804:
             if value & (1 << 9):
+                self.deliver()
                 self.global_out_nak = True
                 self.out_due_us = None
             if value & (1 << 10):
@@ -281,6 +282,8 @@ class StorageHost:
             self.control_write(table is self.inputs, number, endpoint, value)
 
     def control_write(self, is_in, number, endpoint, value):
+        if number == BULK and value & (EP_SET_NAK | EP_STALL | EP_DISABLE):
+            self.deliver()
         if is_in and value & EP_SET_NAK:
             endpoint.events |= EP_INT_IN_NAK_EFF
         if value & EP_DISABLE:
