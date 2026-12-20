@@ -13,6 +13,7 @@ enum {
     MILLISECONDS_PER_SECOND = 1000,
     WIDE_LINE_ROWS = 2,
     TALL_LINE_ROWS = 3,
+    BESIDE_LINE_ROWS = 6,
     TITLE_ROWS = 2,
     ART_HALF_ROWS = 3,
     COLUMN_SHARE = 4,
@@ -259,19 +260,6 @@ static int column_width(Rect body)
                                  : body.width / COLUMN_SHARE;
 }
 
-static void lay_out_wide(PlugChooser *chooser, Rect body)
-{
-    const Theme *theme = chooser->config.theme;
-    int pad = theme->metrics.padding;
-    int column = column_width(body);
-    Rect pane = {body.x + column + 1, body.y, body.width - column - 1, body.height};
-    int room = pane.height - WIDE_LINE_ROWS * small_line(theme);
-    int region = fit_rows(chooser, pane.width, (RowRoom){room, room});
-    chooser->list_area = (Rect){pane.x, pane.y, pane.width, region};
-    int cue = scrolls(chooser, region) ? small_line(theme) : 0;
-    chooser->cue_area = (Rect){body.x, body.y + body.height - pad - cue, column, cue};
-}
-
 static int balanced_width(const Font *font, const char *text, int width)
 {
     int lines = label_wrap_count(font, text, width);
@@ -310,6 +298,59 @@ static int note_height(const PlugChooser *chooser, int width)
            theme->metrics.padding / 2;
 }
 
+static int whole_lines(const Font *font, const char *text, int width)
+{
+    int lines = 0;
+    while (*text != 0) {
+        size_t length = label_wrap_line(font, text, width);
+        if (length == 0 || text_width_until(font, text, text + length) > width) {
+            return BESIDE_LINE_ROWS + 1;
+        }
+        text += length;
+        while (*text == ' ') {
+            text++;
+        }
+        lines++;
+    }
+    return lines;
+}
+
+static int beside_lines(const PlugChooser *chooser, Rect body)
+{
+    const Theme *theme = chooser->config.theme;
+    int pad = theme->metrics.padding;
+    int width = column_width(body) - pad;
+    int most = 0;
+    for (int row = 0; row < chooser->choices.count; row++) {
+        PlugLine scratch;
+        int lines =
+            whole_lines(theme->fonts.small, plug_chooser_row_line(chooser, row, &scratch), width);
+        most = lines > most ? lines : most;
+    }
+    int room = body.height - 2 * pad - note_height(chooser, width - pad) - pad / 2 -
+               theme->metrics.row_height;
+    return most <= BESIDE_LINE_ROWS && most * small_line(theme) <= room ? most : 0;
+}
+
+static void lay_out_wide(PlugChooser *chooser, Rect body)
+{
+    const Theme *theme = chooser->config.theme;
+    int column = column_width(body);
+    Rect pane = {body.x + column + 1, body.y, body.width - column - 1, body.height};
+    int room = pane.height - WIDE_LINE_ROWS * small_line(theme);
+    int region = fit_rows(chooser, pane.width, (RowRoom){room, room});
+    chooser->beside = 0;
+    if (scrolls(chooser, region)) {
+        int full = fit_rows(chooser, pane.width, (RowRoom){pane.height, pane.height});
+        chooser->beside = scrolls(chooser, full) ? 0 : (uint8_t)beside_lines(chooser, body);
+        region = chooser->beside > 0 ? full : fit_rows(chooser, pane.width, (RowRoom){room, room});
+    }
+    chooser->list_area = (Rect){pane.x, pane.y, pane.width, region};
+    int cue = scrolls(chooser, region) ? small_line(theme) : 0;
+    int bottom = body.y + body.height - theme->metrics.padding - cue;
+    chooser->cue_area = (Rect){body.x, bottom, column, cue};
+}
+
 static void lay_out_tall(PlugChooser *chooser, Rect body)
 {
     const Theme *theme = chooser->config.theme;
@@ -317,6 +358,7 @@ static void lay_out_tall(PlugChooser *chooser, Rect body)
     int width = body.width - 2 * pad;
     Rect title = title_area(chooser, body);
     int top = title.y + title.height + pad / 2;
+    chooser->beside = 0;
     int line = TALL_LINE_ROWS * small_line(theme) + pad;
     int art = ART_HALF_ROWS * theme->metrics.row_height / 2 + note_height(chooser, width);
     int room = body.y + body.height - top - art - pad / 2 - line;
@@ -348,6 +390,18 @@ static void derive_tall(const PlugChooser *chooser, Rect body, PlugChooserLayout
                           TALL_LINE_ROWS * small_line(theme) + pad};
 }
 
+static void derive_beside(const PlugChooser *chooser, Rect body, PlugChooserLayout *layout)
+{
+    const Theme *theme = chooser->config.theme;
+    int pad = theme->metrics.padding;
+    int column = column_width(body);
+    int height = chooser->beside * small_line(theme);
+    int bottom = body.y + body.height - pad;
+    layout->line = (Rect){body.x + pad / 2, bottom - height, column - pad, height};
+    layout->art = (Rect){body.x + pad, body.y + pad, column - 2 * pad,
+                         layout->line.y - pad / 2 - body.y - pad};
+}
+
 static void derive_wide(const PlugChooser *chooser, Rect body, PlugChooserLayout *layout)
 {
     int pad = chooser->config.theme->metrics.padding;
@@ -361,6 +415,9 @@ static void derive_wide(const PlugChooser *chooser, Rect body, PlugChooserLayout
     int bottom = body.y + body.height - pad;
     int art_bottom = layout->cue.height > 0 ? layout->cue.y - pad / 2 : bottom;
     layout->art = (Rect){body.x + pad, body.y + pad, column - 2 * pad, art_bottom - body.y - pad};
+    if (chooser->beside > 0) {
+        derive_beside(chooser, body, layout);
+    }
 }
 
 PlugChooserLayout plug_chooser_layout(const PlugChooser *chooser)
@@ -597,14 +654,18 @@ static void draw_line(const PlugChooser *chooser, Canvas *canvas)
     const Theme *theme = chooser->config.theme;
     Rect line = plug_chooser_layout(chooser).line;
     Rect list = chooser->list_area;
-    canvas_fill_rect(canvas, (Rect){list.x, line.y, list.width, 1}, theme->colors.divider);
+    if (chooser->beside == 0) {
+        canvas_fill_rect(canvas, (Rect){list.x, line.y, list.width, 1}, theme->colors.divider);
+    }
     PlugLine scratch;
     const char *text = plug_chooser_line(chooser, &scratch);
     int height = small_line(theme);
     int room = theme_is_portrait(theme) ? TALL_LINE_ROWS : WIDE_LINE_ROWS;
+    room = chooser->beside > 0 ? chooser->beside : room;
     int lines = label_wrap_count(theme->fonts.small, text, line.width);
     lines = lines > room ? room : lines;
-    Rect words = {line.x, line.y + (line.height - lines * height) / 2, line.width, lines * height};
+    int top = chooser->beside > 0 ? line.y : line.y + (line.height - lines * height) / 2;
+    Rect words = {line.x, top, line.width, lines * height};
     label_draw_paragraph(canvas,
                          (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                          (Label){words, text});
@@ -677,6 +738,7 @@ static void reset(PlugChooser *chooser, PlugChooserConfig config)
     chooser->expired = false;
     chooser->redraw = false;
     chooser->countdown[0] = '\0';
+    chooser->beside = 0;
     chooser->model = (ListModel){.context = chooser,
                                  .count = row_count,
                                  .label = row_label,

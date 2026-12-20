@@ -518,7 +518,7 @@ static void every_line_fits_its_rows(const PlugChooser *chooser)
 {
     PlugChooserLayout computed = plug_chooser_layout(chooser);
     const PlugChooserLayout *layout = &computed;
-    int rows = theme_is_portrait(&theme) ? 3 : 2;
+    int rows = theme_is_portrait(&theme) ? 3 : chooser->beside > 0 ? chooser->beside : 2;
     for (int row = 0; row < chooser->choices.count; row++) {
         PlugLine scratch;
         const char *line = plug_chooser_row_line(chooser, row, &scratch);
@@ -652,7 +652,13 @@ static void the_layout_stays_on_the_screen(const PlugChooser *chooser)
     CHECK(layout->art.width >= theme.metrics.row_height);
     CHECK(layout->list.y >= layout->art.y + layout->art.height ||
           layout->list.x >= layout->art.x + layout->art.width);
-    CHECK(layout->line.y >= layout->list.y + layout->list.height);
+    bool beside = chooser->beside > 0;
+    CHECK(!beside || !theme_is_portrait(&theme));
+    CHECK(beside || layout->line.y >= layout->list.y + layout->list.height);
+    CHECK(!beside || layout->line.x + layout->line.width <= layout->column);
+    CHECK(!beside || layout->line.y >= layout->art.y + layout->art.height);
+    CHECK(!beside || layout->cue.height == 0 ||
+          layout->line.y + layout->line.height <= layout->cue.y);
     CHECK(layout->line.y + layout->line.height <= layout->footer.y);
     CHECK(layout->cue.height == 0 || layout->cue.y + layout->cue.height <= layout->footer.y);
     CHECK(layout->footer.y + layout->footer.height <= screen.height);
@@ -988,7 +994,8 @@ static void the_title_fits_whole(const PlugChooser *chooser)
 static void every_choice_fits(const PlugChooser *chooser)
 {
     the_title_fits_whole(chooser);
-    int lines = theme_is_portrait(&theme) ? 3 : 2;
+    int lines = theme_is_portrait(&theme) ? 3 : chooser->beside > 0 ? chooser->beside : 2;
+    CHECK(chooser->beside == 0 || plug_chooser_shown_rows(chooser) == chooser->choices.count);
     Rect line = plug_chooser_layout(chooser).line;
     for (int row = 0; row < chooser->choices.count; row++) {
         const char *label = chooser->model.label(chooser->model.context, row);
@@ -1212,6 +1219,17 @@ static void rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows(void)
     i18n_detach();
 }
 
+static void when_plugged_in_shows_every_choice_in_landscape_at_small_and_medium_text(void)
+{
+    for (int size = 0; size < TEXT_SIZE_LARGE; size++) {
+        start(ON_A_CABLE);
+        use_theme(0, ORIENTATION_LANDSCAPE, size);
+        open_at(PLUG_PLACE_SETTINGS);
+        const PlugChooser *chooser = chooser_at(PLUG_PLACE_SETTINGS);
+        CHECK_EQUAL(chooser->choices.count, plug_chooser_shown_rows(chooser));
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1225,6 +1243,7 @@ int main(void)
         TEST_CASE(the_highlighted_mode_explains_what_happens_to_the_music),
         TEST_CASE(every_choice_keeps_its_full_name_in_both_orientations),
         TEST_CASE(medium_landscape_shows_all_four_choices_and_the_explanation),
+        TEST_CASE(when_plugged_in_shows_every_choice_in_landscape_at_small_and_medium_text),
         TEST_CASE(the_portrait_prompt_moves_its_title_into_the_body),
         TEST_CASE(the_portrait_prompt_says_paused_in_the_body),
         TEST_CASE(the_paused_prompt_says_so_in_every_language_and_layout),
