@@ -8,6 +8,7 @@
 enum {
     SCOPE_RATE_STEP = 11025,
     SCOPE_KNEE = 32768,
+    SCOPE_LIFT = 6,
     SCOPE_COLUMNS = 8,
     SCOPE_ROWS = 6,
     SCOPE_TICKS = 5,
@@ -63,7 +64,7 @@ static ScopeArt art_of(const Theme *theme)
 static int axis(int32_t value, int half)
 {
     int32_t magnitude = value < 0 ? -value : value;
-    return (int)(value * half * 3 / (2 * magnitude + SCOPE_KNEE));
+    return (int)(value * half * SCOPE_LIFT / ((SCOPE_LIFT - 1) * magnitude + SCOPE_KNEE));
 }
 
 static uint32_t stride_of(uint32_t rate)

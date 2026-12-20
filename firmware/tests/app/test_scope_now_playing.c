@@ -146,7 +146,7 @@ static void quiet_music_is_lifted_and_loud_music_never_leaves_the_tube(void)
     fill_ring(QUIET, 0);
     int quiet = scope_now_playing_point(&buffer, 0, FACE).x - FACE_WIDTH / 2;
     int linear = QUIET * (FACE_WIDTH / 2) / 32768;
-    CHECK(quiet >= linear * 5 / 2);
+    CHECK(quiet >= linear * 5);
     int previous = 0;
     for (int32_t level = 0; level <= 32767; level += 4096) {
         fill_ring(level, -level);
