@@ -37,7 +37,8 @@ struct Screen {
     bool stays_on_wake;
     bool fast_list;
     bool untitled_header;
-    bool hides_charging;
+    bool hides_charging : 1;
+    bool brand_header : 1;
     const char *header_status;
     uint16_t header_title_width;
     bool rests;

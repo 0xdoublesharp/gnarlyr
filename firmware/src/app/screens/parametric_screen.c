@@ -285,8 +285,6 @@ static void summary(const ParametricScreen *editor, StringBuilder *builder)
         string_builder_append_char(builder, ' ');
         format_q(builder, filter->q);
     } else {
-        string_builder_append(builder, editor->labels[row]);
-        string_builder_append_char(builder, ' ');
         string_builder_append(builder, editor->details[row]);
     }
 }
@@ -319,6 +317,7 @@ static EqualizerPlotLayout portrait_layout(const Theme *theme, EqualizerPlotLayo
     layout.list.y -= shift;
     layout.list.height -= spacing.dropped * theme->metrics.row_height;
     layout.primary.y = layout.list.y + layout.list.height + (spacing.tight ? pad / 2 : pad);
+    layout.primary.height = 0;
     layout.preamp.y += shift;
     layout.reference.y += shift;
     layout.secondary = (Rect){layout.primary.x, layout.primary.y + layout.primary.height,
@@ -328,8 +327,17 @@ static EqualizerPlotLayout portrait_layout(const Theme *theme, EqualizerPlotLayo
     return layout;
 }
 
+static EqualizerPlotLayout wrap_value(EqualizerPlotLayout layout, int small)
+{
+    layout.primary.height += small;
+    layout.secondary.y += small;
+    layout.plot.y += small;
+    layout.plot.height -= small;
+    return layout;
+}
+
 static EqualizerPlotLayout landscape_layout(const Theme *theme, EqualizerPlotLayout layout,
-                                            EditorSpacing spacing)
+                                            EditorSpacing spacing, const char *detail)
 {
     int pad = theme->metrics.padding;
     int small = font_line_height(theme->fonts.small);
@@ -343,7 +351,8 @@ static EqualizerPlotLayout landscape_layout(const Theme *theme, EqualizerPlotLay
         (Rect){layout.primary.x, layout.primary.y + small, layout.primary.width, small};
     layout.plot.y = layout.primary.y + small + (spacing.tight ? 0 : pad / 2);
     layout.plot.height = end - layout.plot.y;
-    return layout;
+    bool wraps = label_wrap_count(theme->fonts.small, detail, layout.primary.width) > 1;
+    return wraps && layout.plot.height >= 4 * small ? wrap_value(layout, small) : layout;
 }
 
 static EqualizerPlotLayout arranged(const ParametricScreen *editor, const char *detail,
@@ -353,7 +362,7 @@ static EqualizerPlotLayout arranged(const ParametricScreen *editor, const char *
     EqualizerPlotLayout layout =
         equalizer_plot_layout(theme, parametric_screen_hints(editor->adjusting), true);
     if (!theme_is_portrait(theme)) {
-        return landscape_layout(theme, layout, spacing);
+        return landscape_layout(theme, layout, spacing, detail);
     }
     int lines = label_wrap_count(theme->fonts.small, detail, layout.primary.width);
     return portrait_layout(theme, layout, spacing, lines);
@@ -409,11 +418,9 @@ static void draw_selection(const ParametricScreen *editor, Canvas *canvas,
     const Theme *theme = editor->config.theme;
     TextStyle accent = {theme->fonts.small, theme->colors.accent, false};
     if (!theme_is_portrait(theme)) {
-        label_draw(canvas, accent, (Label){layout.primary, detail});
+        label_draw_paragraph(canvas, accent, (Label){layout.primary, detail});
         return;
     }
-    label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-               (Label){layout.primary, editor->labels[editor->list.selected]});
     label_draw_wrapped(canvas, accent, (Label){layout.secondary, detail});
 }
 

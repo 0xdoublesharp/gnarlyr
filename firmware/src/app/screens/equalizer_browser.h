@@ -28,4 +28,5 @@ ScreenAction equalizer_browser_key(EqualizerBrowser *browser, ChoiceScreen *choi
                                    uint32_t now_ms);
 void equalizer_browser_leave(EqualizerBrowser *browser);
 void equalizer_browser_refit(EqualizerBrowser *browser);
+Rect equalizer_browser_plot_area(const Theme *theme);
 Screen *equalizer_browser_init(EqualizerBrowser *browser, EqualizerBrowserConfig config);

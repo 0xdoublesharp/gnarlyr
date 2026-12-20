@@ -247,6 +247,13 @@ static void selected_band(Canvas *canvas, const Theme *theme, Rect area, Equaliz
                      (Rect){selected.x - edge, selected.y - edge, 2 * edge + 1, 2 * edge + 1}, ink);
 }
 
+static int axis_width(const Theme *theme, const char *high, const char *low)
+{
+    int top = text_width(theme->fonts.small, high);
+    int bottom = text_width(theme->fonts.small, low);
+    return (top > bottom ? top : bottom) + theme->metrics.padding / 2;
+}
+
 void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, EqualizerPlotView view)
 {
     int small = font_line_height(theme->fonts.small);
@@ -254,7 +261,7 @@ void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, Equalize
     char low[NUMBER_CAPACITY];
     equalizer_plot_gain(high, sizeof high, view.response->range_tenth_db);
     equalizer_plot_gain(low, sizeof low, -view.response->range_tenth_db);
-    int axis = text_width(theme->fonts.small, low) + theme->metrics.padding / 2;
+    int axis = axis_width(theme, high, low);
     Rect chart = {area.x + axis, area.y, area.width - axis, area.height - small};
     TextStyle scale = {theme->fonts.small, theme->colors.text_tertiary, false};
     label_draw(canvas, scale, (Label){{area.x, chart.y, axis, small}, high});

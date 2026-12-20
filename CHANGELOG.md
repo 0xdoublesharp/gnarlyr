@@ -10,10 +10,10 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
-## [1.0.2] - Unreleased
+## [1.0.2] - 2026-12-20
 
 - Remove a song from Favorite Tracks or Now Playing without deleting the audio file or interrupting playback. Older and imported playlists stay protected.
-- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. The battery gauge no longer counts pauses as charging time. If charging pauses before the battery is full, the screen shows USB and keeps the percentage visible. When charging resumes, the gauge clears Full and corrects the percentage gradually near the top of the charge.
+- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. After the fast stage ends at about 4.12 V, the ECHO keeps filling the battery slowly: the screen says **Charging slowly** with the bolt, and the percentage keeps rising instead of freezing or jumping to 100%. The percentage no longer jumps when you plug in or unplug, and Battery care (80%) no longer charges at full speed for a few seconds when plugged in. [#158](https://github.com/0xdoublesharp/gnarlyr/issues/158)
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
 - Fixed a playback issue that could swap the left and right channels after skipping between tracks at the same sample rate, seeking, or resuming after a pause. [#151](https://github.com/0xdoublesharp/gnarlyr/issues/151)
 - If Bluetooth was active before standby, the ECHO tries to reconnect to your headphones when it wakes. It no longer shows a false disconnect message. If nothing connects, the radio turns off again.
@@ -30,6 +30,9 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Read only as far as needed when seeking through fragmented files and scan internal storage just once for firmware updates after USB eject.
 - Skip unnecessary screen redraws while paused, suspend background artwork processing in standby on battery power, and release the audio hardware when switching to charging mode.
 - In developer builds, report when a pending restart prevents a USB debug script from running and keep script failures separate from boot recovery.
+- About shows the Gnarlyr logo and name in its header, so its list gets the rest of the screen, and the status bar's volume stays clear of them. [#161](https://github.com/0xdoublesharp/gnarlyr/issues/161) [#169](https://github.com/0xdoublesharp/gnarlyr/issues/169)
+- Equalizer, Parametric EQ, and Sound shaping lists use the full screen height in landscape, Preamp sits beside the button hints, the graph stays put when you start adjusting, and the highlighted name is no longer repeated beside the list. [#162](https://github.com/0xdoublesharp/gnarlyr/issues/162) [#168](https://github.com/0xdoublesharp/gnarlyr/issues/168)
+- Website: Theme Studio imports 16-bit grayscale PNGs correctly, warns before you leave with unsaved changes, and refuses audio tracks over 20 minutes; the Changelog filter hides an empty Earlier betas section; dropdown arrows sit inside menus and pickers.
 
 ## [1.0.1] - 2026-12-10
 

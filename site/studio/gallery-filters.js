@@ -75,6 +75,7 @@ const listings = {
   'basement-copy': ['2026-11-28', ['cassette'], ['Cassette', 'Gig poster', 'Grunge']],
   'ribbon-pop': ['2026-11-28', ['cassette'], ['Cassette', 'Pastel', 'Stickers']],
   'side-a': ['2026-11-28', ['cassette'], ['Cassette', 'Metal', 'Portable stereo']],
+  dcc: ['2026-12-20', ['synthwave'], ['Amber', 'Dark', 'Neon']],
 };
 
 export function listingDetails(id) {

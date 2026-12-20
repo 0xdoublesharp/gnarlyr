@@ -5,7 +5,6 @@
 #include "equalizer_plot.h"
 #include "ui/header.h"
 #include "ui/label.h"
-#include "ui/marquee.h"
 #include "ui/navigation.h"
 
 void equalizer_browser_leave(EqualizerBrowser *browser)
@@ -120,25 +119,20 @@ static void update(void *context, uint32_t now_ms)
     }
 }
 
-static void draw(void *context, Canvas *canvas)
+static Rect plot_area(EqualizerPlotLayout layout)
 {
-    EqualizerBrowser *browser = context;
+    return (Rect){layout.plot.x, layout.primary.y, layout.plot.width,
+                  layout.plot.y + layout.plot.height - layout.primary.y};
+}
+
+Rect equalizer_browser_plot_area(const Theme *theme)
+{
+    return plot_area(equalizer_plot_layout(theme, (FooterHints){0}, true));
+}
+
+static void draw_plot(const EqualizerBrowser *browser, Canvas *canvas, EqualizerPlotLayout layout)
+{
     const Theme *theme = browser->config.choice.theme;
-    EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
-    ListView *list = &browser->choice.list;
-    list_view_fit_rows(list, list_view_rows_in(list, layout.list.height));
-    canvas_fill_rect(canvas,
-                     (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
-                     theme->colors.background);
-    header_draw(canvas, theme, browser->choice.screen.title);
-    list_view_draw(list, canvas, layout.list, browser->choice.now_ms);
-    const char *name = browser->choice.model.label(&browser->choice, browser->choice.list.selected);
-    const Font *font = text_width(theme->fonts.title, name) <= layout.primary.width
-                           ? theme->fonts.title
-                           : theme->fonts.small;
-    label_draw_marquee(canvas, (TextStyle){font, theme->colors.text, false},
-                       (Label){layout.primary, name}, &theme->marquee,
-                       browser->choice.now_ms - browser->choice.list.selection_changed_ms, 0, 0);
     if (!browser->valid) {
         label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.danger, false},
                            (Label){layout.plot, i18n_text(STR_EQ_FILE_UNREADABLE)});
@@ -150,6 +144,22 @@ static void draw(void *context, Canvas *canvas)
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     }
+}
+
+static void draw(void *context, Canvas *canvas)
+{
+    EqualizerBrowser *browser = context;
+    const Theme *theme = browser->config.choice.theme;
+    EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
+    layout.plot = plot_area(layout);
+    ListView *list = &browser->choice.list;
+    list_view_fit_rows(list, list_view_rows_in(list, layout.list.height));
+    canvas_fill_rect(canvas,
+                     (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
+                     theme->colors.background);
+    header_draw(canvas, theme, browser->choice.screen.title);
+    list_view_draw(list, canvas, layout.list, browser->choice.now_ms);
+    draw_plot(browser, canvas, layout);
 }
 
 Screen *equalizer_browser_init(EqualizerBrowser *browser, EqualizerBrowserConfig config)

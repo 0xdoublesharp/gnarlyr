@@ -8,12 +8,16 @@
 #include "extra_font.h"
 #include "fake_hal.h"
 #include "gfx/font_pack.h"
+#include "gfx/text.h"
 #include "library_store.h"
 #include "missing_fonts.h"
 #include "screen_snapshot.h"
 #include "settings_screens.h"
 #include "test_glyph_face.h"
 #include "text_spy.h"
+#include "ui/brand_mark.h"
+#include "ui/header.h"
+#include "ui/status_bar.h"
 
 enum {
     LIBRARY_BYTES = 1024,
@@ -393,12 +397,75 @@ static const char *about_value(const void *context)
     return context;
 }
 
+static bool header_names_the_firmware(const Theme *shown)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        if (entry->font == shown->fonts.header && strcmp(entry->shown, FIRMWARE_NAME) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool mark_drawn(const Canvas *canvas, const Theme *shown)
+{
+    Rect mark = brand_mark_lead_area(header_title_bounds(shown), shown->fonts.header);
+    for (int y = mark.y; y < mark.y + mark.height; y++) {
+        for (int x = mark.x; x < mark.x + mark.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) != shown->colors.header_background) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool volume_clears_the_name(const MenuScreen *menu, const Theme *shown)
+{
+    StatusBarState bar = {.playback = STATUS_PLAYBACK_NONE,
+                          .volume = "60",
+                          .title_width = menu->screen.header_title_width,
+                          .logo = !menu->screen.brand_header};
+    int name_end = shown->metrics.padding +
+                   brand_mark_lead_step(
+                       brand_mark_lead_area(header_title_bounds(shown), shown->fonts.header)) +
+                   text_width(shown->fonts.header, FIRMWARE_NAME);
+    Rect volume = status_bar_item_area(shown, &bar, STATUS_BAR_VOLUME);
+    return volume.width == 0 || volume.x >= name_end + shown->metrics.padding;
+}
+
+static StatusBarState busy_bar(const MenuScreen *menu)
+{
+    return (StatusBarState){.playback = STATUS_PLAYBACK_PLAYING,
+                            .bluetooth = STATUS_BLUETOOTH_CONNECTED,
+                            .battery_known = true,
+                            .battery_percent = 85,
+                            .percent = "85%",
+                            .clock = "12:34",
+                            .volume = "60",
+                            .title_width = menu->screen.header_title_width,
+                            .logo = !menu->screen.brand_header};
+}
+
+static bool name_fits_beside_the_status_bar(MenuScreen *menu, Canvas *canvas, Theme *shown)
+{
+    StatusBarState bar = busy_bar(menu);
+    Rect room = status_bar_title_area(shown, &bar);
+    shown->header_room = (HeaderRoom){(int16_t)room.x, (int16_t)(room.x + room.width), 0};
+    menu->screen.draw(menu, canvas);
+    status_bar_draw(canvas, shown, bar);
+    shown->header_room = (HeaderRoom){0};
+    return menu->screen.header_title_width <= room.width;
+}
+
 static void about_draws_at_every_size_and_orientation(void)
 {
     static Color pixels[480 * 480];
     static MenuScreen menu;
     static MenuItem items[] = {
-        {.label = "Firmware", .value = about_value, .context = "1.0.2"},
+        {.label = "Player", .value = about_value, .context = FIRMWARE_PLAYER_NAME},
+        {.label = "Firmware", .value = about_value, .context = FIRMWARE_VERSION},
         {.label = "Battery", .value = about_value, .context = "4162 mV · Charging slowly"},
         {.label = "Storage", .value = about_value, .context = "Card + internal"},
         {.label = "Jack 3.5", .value = about_value, .context = "Empty"},
@@ -421,9 +488,17 @@ static void about_draws_at_every_size_and_orientation(void)
             about_layout_notice(&names);
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            text_spy_reset();
             menu.screen.draw(&menu, &canvas);
+            CHECK(menu.screen.brand_header);
+            CHECK(header_names_the_firmware(&theme));
+            CHECK(mark_drawn(&canvas, &theme));
+            CHECK(volume_clears_the_name(&menu, &theme));
             screen_snapshot_write(&canvas, "about-notice", orientation * 10 + size);
             about_layout_notice(NULL);
+            text_spy_reset();
+            CHECK(name_fits_beside_the_status_bar(&menu, &canvas, &theme));
+            screen_snapshot_write(&canvas, "about-status", orientation * 10 + size);
         }
     }
 }
