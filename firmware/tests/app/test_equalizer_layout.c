@@ -21,7 +21,7 @@ enum {
 };
 
 static const char *const LANGUAGES[] = {"en", "de", "es", "fr", "ja", "pt", "zh", "pl"};
-static const char *const PREAMPS[] = {"-12.0"};
+static const char *const PREAMPS[] = {"-60.0", "-58.8", "-48.8", "-20.5", "-12.0"};
 static Settings settings;
 static ParametricScreen editor;
 static Color pixels[480 * 240];
@@ -150,10 +150,23 @@ static bool apart(Rect first, Rect second)
            first.y + first.height <= second.y || second.y + second.height <= first.y;
 }
 
+static void check_hint_bar(Rect hint)
+{
+    char caption[CAPTION_BYTES];
+    StringBuilder builder = string_builder_make(caption, sizeof caption);
+    i18n_format_text(&builder, STR_EQ_PREAMP, "-20.5");
+    CHECK(drawn_whole(caption));
+    for (int index = 0; index < text_spy_cut_count(); index++) {
+        int baseline = text_spy_cut(index)->baseline;
+        CHECK(baseline < hint.y || baseline >= hint.y + hint.height);
+    }
+}
+
 static void check_value_layout(const Theme *theme)
 {
     char value[VALUE_BYTES];
     EqualizerPlotLayout layout = parametric_screen_layout(&editor);
+    check_hint_bar(layout.hint);
     int small = font_line_height(theme->fonts.small);
     widest_value(value, sizeof value);
     CHECK(drawn_whole(value));
