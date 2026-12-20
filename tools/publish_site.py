@@ -479,8 +479,9 @@ def _player_step_links(files, player, targets):
 
     Without JavaScript, a generic fragment would otherwise open ECHO's steps on another player's route.
     A one-target player gets its own step, or its section top. The MINI route covers two storage
-    editions: a step both editions have keeps the generic fragment, which site.js sends to the
-    visitor's own edition; any other step goes to the player chooser.
+    editions: on its install page a generic step keeps its fragment, which names a choice of edition
+    there (site_install.route_steps) and site.js sends to the visitor's own; on the recovery page a
+    step both editions have keeps it too. Any other step goes to the player chooser.
     """
     from site_locales import Document
     own = [target_id for target_id, target in targets.items() if target["player"] == player["id"]]
@@ -519,7 +520,8 @@ def _player_step_links(files, player, targets):
                 links[page, step] = next((f"{own[0]}-{name}" for name in chain if f"{own[0]}-{name}" in ids
                                           and shown(ids[f"{own[0]}-{name}"], guide_of(ids[f"{own[0]}-{name}"]))),
                                          own[0])
-            elif not any(all(f"{target}-{name}" in ids for target in own) for name in chain):
+            elif page == "install.html" and step not in site_install.GENERIC_STEPS or page != "install.html" and \
+                    not any(all(f"{target}-{name}" in ids for target in own) for name in chain):
                 links[page, step] = "choose-player" if "choose-player" in ids else own[0]
     return links
 
@@ -1253,6 +1255,8 @@ def generate_player_pages(files):
                 count=1,
             )
             source = _show_player_static(source, page_name, player, config)
+            if page_name == "install.html":
+                source = site_install.route_steps(source, player, config)
             if "data-track-link=" in source:
                 source = bind_track_links(source, config, player["defaultTrack"])
             if page_name == "index.html":

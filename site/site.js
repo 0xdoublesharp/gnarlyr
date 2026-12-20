@@ -1997,17 +1997,27 @@
     }
 
     // Send a generic step to the active target's own step (#update → #fosi-neo-update), trying the
-    // step's enclosing sections next (#usb → #update), else to the target's section top.
+    // step's enclosing sections next (#usb → #update), else to the target's section top. On the MINI
+    // route a generic step names a choice of storage edition (data-step-choice lists the same names),
+    // which this skips for the visitor's own edition.
     function followStepToActiveGuide() {
       const el = hashElement();
-      const guide = el?.closest('.model-guide');
       const active = modelGuides.find((g) => g.classList.contains('is-active'));
-      if (!guide || !active || guide === active) return;
+      if (!el || !active) return;
+      const choice = el.dataset?.stepChoice;
+      const guide = el.closest('.model-guide');
+      if (choice === undefined && (!guide || guide === active)) return;
+      const names = choice === undefined ? [] : choice.split(/\s+/).filter(Boolean);
+      for (let node = el; choice === undefined && node && node !== guide; node = node.parentElement) {
+        if (node.id) names.push(node.id);
+      }
       let next = active;
-      for (let node = el; node && node !== guide && next === active; node = node.parentElement) {
-        if (!node.id) continue;
-        const match = document.getElementById(`${active.id}-${node.id}`);
-        if (match && match.closest('.model-guide') === active && shownWithin(match, active)) next = match;
+      for (const name of names) {
+        const match = document.getElementById(`${active.id}-${name}`);
+        if (match && match.closest('.model-guide') === active && shownWithin(match, active)) {
+          next = match;
+          break;
+        }
       }
       if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
         try {

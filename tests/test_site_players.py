@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import unquote
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -752,6 +753,41 @@ class PlayerPathTests(unittest.TestCase):
                 self.assertEqual(f'data-release-first-install-guide="{target_id}" hidden' in first, state == "alpha")
                 self.assertIn(f'href="/recovery.html#{target_id}"', guide[places[4]:])
 
+    def test_generic_install_steps_open_the_route_players_own_steps_without_javascript(self):
+        import site_install
+        config = publish_site.load_players_config(self.files["players-config.js"])
+
+        def owner(page, position):
+            for guide_id in re.findall(r'<section\b[^>]*\bmodel-guide\b[^>]*\bid="([^"]+)"', page):
+                guide = install_guide(page, guide_id)
+                start = page.index(guide)
+                if start <= position < start + len(guide):
+                    return guide_id
+            return None
+
+        for player in config["players"]:
+            slug, targets = player["slug"], player["targets"]
+            page = self.files[f"{slug}/install.html"].decode()
+            # Every link on the player's route to a step of its install page.
+            linked = {unquote(step) for path, data in self.files.items()
+                      if path.startswith(f"{slug}/") and path.endswith(".html")
+                      for step in re.findall(rf'href="/{re.escape(slug)}/install\.html(?:\?[^"#]*)?#([^"]+)"', data.decode())}
+            for step in sorted({*site_install.GENERIC_STEPS, *linked} - {"choose-player", *targets}):
+                with self.subTest(route=slug, step=step):
+                    found = list(re.finditer(rf'<[a-z0-9]+\b[^>]*\sid="{re.escape(step)}"[^>]*>', page))
+                    self.assertEqual(len(found), 1)
+                    holder = owner(page, found[0].start())
+                    if len(targets) == 1 or step.startswith(tuple(f"{target}-" for target in targets)):
+                        self.assertIn(holder, targets)
+                        continue
+                    # Two storage editions: without JavaScript the visitor picks theirs.
+                    self.assertIsNone(holder)
+                    choice = page[found[0].start():page.index("</p>", found[0].start())]
+                    self.assertIn("step-choice", found[0][0])
+                    links = re.findall(r'href="#([^"]+)"', choice)
+                    self.assertEqual([next(t for t in targets if link == t or link.startswith(t + "-")) for link in links],
+                                     targets)
+
     def test_install_guides_name_only_their_own_players_files(self):
         config = publish_site.load_players_config(self.files["players-config.js"])
         names = {target_id: {target["primaryAsset"], target["stockInstallFile"], target["volumeLabel"], *target["updateFiles"]}
@@ -761,7 +797,8 @@ class PlayerPathTests(unittest.TestCase):
             install = self.files[prefix + "install.html"].decode()
             for target_id in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
                 with self.subTest(page=prefix, target=target_id):
-                    guide = install_guide(install, target_id)
+                    # A route's alias for a generic step id (#from-custom-firmware) holds no text.
+                    guide = re.sub(r'<span id="[a-z-]+" data-step-alias></span>', "", install_guide(install, target_id))
                     others = set().union(*(found for key, found in names.items() if key != target_id)) - names[target_id]
                     codes = {code.removeprefix("._") for code in re.findall(r"<code\b[^>]*>([^<]*)</code>", guide)}
                     self.assertEqual(codes & others, set())

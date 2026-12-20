@@ -15,6 +15,7 @@ player routes send a generic step link to the visitor's own step by that rule.
 from html import escape
 import json
 from pathlib import Path
+import re
 from urllib.parse import quote
 
 from common import parse_players_config, stock_install_state
@@ -300,3 +301,75 @@ def page(site):
         return source
     config_source = (site / "players-config.js").read_bytes()
     return fill(source, parse_players_config(config_source, f"{IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"))
+
+
+_REFERENCES = re.compile(r'(\s(?:id|for|aria-labelledby|aria-describedby|aria-controls|data-copy)=")([^"]*)(")')
+
+
+def route_steps(source, player, config):
+    """On another player's route, the generic step ids (#update) open that player's own steps.
+
+    ECHO's hand-written guide owns the generic ids, so without JavaScript a link to
+    /fosi-dap-neo/install.html#update would open ECHO's update steps. On every other route ECHO's
+    step ids become "echo-<id>", and each one moves to the player's own step (#fosi-neo-update),
+    the step around it, or its guide. The MINI has two storage editions, so there each generic id
+    names a choice of edition; site.js skips it and opens the visitor's own.
+    """
+    from site_locales import Document
+    nodes = Document(source).nodes
+    ids = {node["attrs"]["id"]: node for node in nodes if "id" in node["attrs"]}
+
+    def guide_of(node):
+        while node and "model-guide" not in node["attrs"].get("class", "").split():
+            node = node["parent"]
+        return node
+
+    holder = guide_of(ids.get("update"))
+    if holder is None:
+        return source
+    owner = holder["attrs"]["id"]
+    if owner in player["targets"]:
+        return source
+    # Only the step ids move; ids that label ECHO's own headings and buttons stay with them.
+    generic = set(GENERIC_STEPS)
+    if missing := {step for step in generic if step not in ids or guide_of(ids[step]) is not holder}:
+        raise ValueError(f"install.html: ECHO's guide lacks {', '.join(sorted(missing))}")
+    chains = {}
+    for step in GENERIC_STEPS:
+        chain, node = [], ids[step]
+        while node is not holder:
+            if "id" in node["attrs"]:
+                chain.append(node["attrs"]["id"])
+            node = node["parent"]
+        chains[step] = chain
+
+    def own_step(target_id, chain):
+        return next((f"{target_id}-{name}" for name in chain if f"{target_id}-{name}" in ids), target_id)
+
+    source = _REFERENCES.sub(lambda m: m[1] + " ".join(f"{owner}-{token}" if token in generic else token
+                                                       for token in m[2].split(" ")) + m[3], source)
+    source = re.sub(r'(\shref="#)([^"]+)"', lambda m: f'{m[1]}{owner}-{m[2]}"' if m[2] in generic else m[0], source)
+    targets = player["targets"]
+    if len(targets) == 1:
+        anchors = {}
+        for step in GENERIC_STEPS:
+            anchors.setdefault(own_step(targets[0], chains[step]), []).append(step)
+        for destination, steps in anchors.items():
+            opening = re.search(rf'<(section|div|article|aside)\b[^>]*\sid="{re.escape(destination)}"[^>]*>', source)
+            if not opening:
+                raise ValueError(f"install.html: no section #{destination} for {', '.join(steps)}")
+            spans = "".join(f'<span id="{step}" data-step-alias></span>' for step in steps)
+            source = source[:opening.end()] + spans + source[opening.end():]
+        return source
+    choices = []
+    for step in GENERIC_STEPS:
+        links = []
+        for target_id in targets:
+            links.append(f'<a href="#{own_step(target_id, chains[step])}">{escape(config["targets"][target_id]["shortName"])}</a>')
+        choices.append(f'<p class="callout step-choice" id="{step}" data-step-choice="{_attr(" ".join(chains[step]))}">'
+                       f'Which {escape(player["shortName"])} do you have? Check internal storage with the card removed. '
+                       f'{" · ".join(links)}</p>')
+    picker = re.search(r'<nav\b[^>]*\sid="choose-player"[^>]*>.*?</nav>', source, re.S)
+    if not picker:
+        raise ValueError("install.html needs #choose-player for the storage-edition choices")
+    return source[:picker.end()] + '\n  <div class="step-choices">' + "".join(choices) + "</div>" + source[picker.end():]
