@@ -62,7 +62,8 @@ CMAKE_LIST = re.compile(r"\b(?:set|list)\(\s*(?:APPEND\s+)?(ECHO_SCREEN_MODULE\w
 CMAKE_VARIABLE = re.compile(r"\$\{(\w+)\}")
 MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*(?:,|(?=\s*\}))")
 LIST_PREFIX = "ECHO_SCREEN_MODULE_SOURCES_"
-SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES")
+SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES",
+                "ECHO_SCREEN_MODULE_SOURCES_trial")
 
 
 class PackError(Exception):

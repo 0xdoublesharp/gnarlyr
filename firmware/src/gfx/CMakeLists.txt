@@ -4,6 +4,7 @@ add_library(echo_gfx STATIC
     color.c
     font.c
     font_pack.c
+    font_pack_extra.c
     frame_diff.c
     image.c
     image_quad.c

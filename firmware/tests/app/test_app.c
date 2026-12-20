@@ -19,6 +19,7 @@
 #include "device/key_ladder.h"
 #include "discovery_screen.h"
 #include "equalizer_presets.h"
+#include "extra_font.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "frame_overlay.h"
@@ -11738,9 +11739,28 @@ static void side_cw_opens_view_options_while_a_song_plays(void)
 }
 #endif
 
+static void missing_cjk_in_music_shows_one_font_hint_per_boot(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    wait_ms(TOAST_DURATION_MS + 1);
+    Color pixels[32 * 32] = {0};
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 32, 32});
+    TextStyle style = {BOARD_THEME.fonts.body, 1, false};
+    text_draw(&canvas, style, (Point){0, 24}, "힣");
+    CHECK(text_missing_cjk_seen());
+    step();
+    CHECK(app_toast_text() != NULL && strstr(app_toast_text(), MUSIC_FONT_URL) != NULL);
+    wait_ms(TOAST_DURATION_MS + 1);
+    text_draw(&canvas, style, (Point){0, 24}, "힣");
+    step();
+    CHECK(app_toast_text() == NULL);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(missing_cjk_in_music_shows_one_font_hint_per_boot),
         TEST_CASE(standby_low_battery_really_powers_off),
         TEST_CASE(standby_deadline_really_powers_off_instead_of_reentering),
         TEST_CASE(standby_keeps_the_queue_and_position_until_power_wakes),

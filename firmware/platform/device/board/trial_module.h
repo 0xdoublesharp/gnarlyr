@@ -4,7 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "app/rescan_module.h"
 #include "device/updater.h"
+#include "gfx/font_pack_extra.h"
 #include "playback/listening_log.h"
 #include "playback/store.h"
 #include "settings/user_state.h"
@@ -24,6 +26,7 @@ struct Bookmarks;
 struct BluetoothSaved;
 struct CardFilesReport;
 struct CardStartScan;
+struct LanguageSource;
 
 typedef struct TrialBootModuleEntry {
     uint32_t magic;
@@ -48,6 +51,11 @@ typedef struct TrialBootModuleEntry {
     bool (*card_files_prepare)(size_t *prepare_index, struct CardFilesReport *report, bool charging,
                                bool *finished);
     struct CardStartScan (*card_start_scan)(bool created, bool available, bool rebuilt);
+    ScanResult (*rescan_prepare)(uint32_t *capacity, HalFile *scratch);
+    const char *(*rescan_format)(const RescanOutcome *outcome, bool covers, char *text,
+                                 uint32_t capacity);
+    bool (*attach_language)(const char *code, const struct LanguageSource *custom);
+    bool (*decode_extra)(FontPackExtra *extra, const uint8_t *header, uint32_t size);
 } TrialBootModuleEntry;
 
 typedef struct TrialInstall {

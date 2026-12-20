@@ -183,7 +183,7 @@ static void load_texts(NowPlayingScreen *now_playing, uint16_t track_index)
     if (!library_read_track(library, track_index, &track)) {
         return;
     }
-    library_read_string(library, track.title, now_playing->title, NOW_PLAYING_TEXT_CAPACITY);
+    library_read_string(library, track.title, now_playing->title, sizeof now_playing->title);
     if (library_read_group(library, LIBRARY_ARTISTS, track.artist, &artist)) {
         library_read_string(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
     }
@@ -1135,7 +1135,7 @@ static void draw_cassette_caption(const NowPlayingScreen *now_playing, Canvas *c
     if (!touches(canvas, area)) {
         return;
     }
-    char name[NOW_PLAYING_TEXT_CAPACITY * 2 + sizeof SEPARATOR];
+    char name[sizeof now_playing->title + sizeof now_playing->artist + sizeof SEPARATOR];
     StringBuilder builder = string_builder_make(name, sizeof name);
     join(&builder, now_playing->title);
     join(&builder, now_playing->artist);

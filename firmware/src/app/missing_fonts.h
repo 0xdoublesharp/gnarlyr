@@ -14,5 +14,5 @@ extern const char MISSING_FONTS_PATH[];
 extern const char MISSING_FONTS_COUNT_PATH[];
 
 bool missing_fonts_undrawable(const Font *font, uint32_t codepoint);
-void missing_fonts_record(void *memory, uint32_t size, const Font *font);
+uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font);
 uint32_t missing_fonts_names(const Font *font);

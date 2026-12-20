@@ -12,6 +12,7 @@
 #include "extra_font.h"
 #include "fake_hal.h"
 #include "gfx/font_pack.h"
+#include "gfx/text.h"
 #include "gfx/text_bidi.h"
 #include "settings/headphone_profile.h"
 #include "test_glyph_face.h"
@@ -437,9 +438,65 @@ static void arabic_and_hebrew_dac_holds_fit_within_held_budget_at_large_text(voi
     check_real_rtl_dac_hold(ECHO_HEBREW_PACK, 0x0590, 112);
 }
 
+static void valid_packs_win_in_internal_then_card_order_with_root_first(void)
+{
+    static const char *const paths[] = {DRIVE_PATH_INTERNAL_ROOT "/" FIRMWARE_ID ".FNT", PATH,
+                                        "/" FIRMWARE_ID ".FNT",
+                                        "/" FIRMWARE_DATA_DIRECTORY "/fonts/extra.font"};
+    static uint8_t packs[4][FILE_CAPACITY];
+    for (int first = 0; first < 4; first++) {
+        start(0);
+        for (int i = 0; i < 4; i++) {
+            uint32_t size = build_file(HANGUL + (uint32_t)i);
+            memcpy(packs[i], file_bytes, size);
+            fake_hal_add_file(paths[i], packs[i], i < first ? size - 1 : size);
+        }
+        extra_font_open(&handle);
+        CHECK_EQUAL(1, fake_hal_open_files());
+        CHECK_EQUAL(first >= 2, extra_font_on_card());
+        CHECK_EQUAL(7 - first, level_of(HANGUL + 7));
+        extra_font_close(&handle);
+        CHECK_EQUAL(0, fake_hal_open_files());
+    }
+}
+
+static void removing_the_card_drops_cached_glyphs_and_reopens_internal_storage(void)
+{
+    start(0);
+    fake_hal_add_file("/" FIRMWARE_ID ".FNT", file_bytes, build_file(HANGUL));
+    app_reset_for_test();
+    app_start();
+    CHECK(extra_font_on_card());
+    CHECK_EQUAL(7, level_of(HANGUL + 7));
+    app_leave_storage();
+    CHECK(!extra_font_on_card());
+    CHECK(font_pack_find(EXTRA_FACE, HANGUL + 7) == NULL);
+    fake_hal_set_internal_volume(true);
+    fake_hal_add_file(PATH, file_bytes, build_file(HANGUL + 1));
+    app_start_after_storage();
+    CHECK(!extra_font_on_card());
+    CHECK_EQUAL(6, level_of(HANGUL + 7));
+    app_leave_storage();
+}
+
+static void an_incomplete_attached_pack_does_not_request_another_pack(void)
+{
+    start(build_file(HANGUL));
+    extra_font_open(&handle);
+    Color pixels[32 * 32] = {0};
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 32, 32});
+    text_clear_missing_cjk();
+    text_draw(&canvas, (TextStyle){BOARD_THEME.fonts.body, 1, false}, (Point){0, 24}, "힣");
+    CHECK(!text_missing_cjk_seen());
+    extra_font_close(&handle);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(an_incomplete_attached_pack_does_not_request_another_pack),
+        TEST_CASE(removing_the_card_drops_cached_glyphs_and_reopens_internal_storage),
+        TEST_CASE(valid_packs_win_in_internal_then_card_order_with_root_first),
         TEST_CASE(the_file_on_internal_storage_is_attached),
         TEST_CASE(a_missing_file_leaves_extra_fonts_off),
         TEST_CASE(a_damaged_or_truncated_file_is_closed_again),

@@ -138,14 +138,15 @@ static void a_scan_records_each_undrawable_character_once_in_code_point_order(vo
     const uint8_t *text = fake_hal_file_bytes(MISSING_FONTS_PATH, &size);
     CHECK(text != NULL);
     CHECK_EQUAL(MISSING_FONTS_FILE_BYTES, size);
-    static const char expected[] = "\xEA\xB5\xAD\xEB\xB2\x84\xEC\x8A\xA4\xEC\xBB\xA4\xED\x95\x9C";
+    static const char expected[] =
+        "\xEA\xB0\x80\xEA\xB5\xAD\xEB\xB2\x84\xEC\x8A\xA4\xEC\xBB\xA4\xED\x95\x9C";
     CHECK(text != NULL && memcmp(expected, text, sizeof expected - 1) == 0);
     for (uint32_t index = sizeof expected - 1; text != NULL && index < size; index++) {
         CHECK_EQUAL(0, text[index]);
     }
     const uint8_t *count = fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size);
-    CHECK(count != NULL && bytes_le32(count) == 2);
-    CHECK_EQUAL(2, missing_fonts_names(theme.fonts.body));
+    CHECK(count != NULL && bytes_le32(count) == 3);
+    CHECK_EQUAL(3, missing_fonts_names(theme.fonts.body));
 }
 
 static uint32_t encode_three(uint8_t *out, uint32_t codepoint)
@@ -286,16 +287,18 @@ static void tracks_sharing_one_file_read_its_lyrics_once(void)
     CHECK(single >= 2);
 }
 
-static void non_ascii_paths_and_folders_do_not_count_when_track_tags_are_drawable(void)
+static void folder_and_playlist_names_count_but_file_paths_do_not(void)
 {
     static const char *const titles[] = {"Abba", "Song"};
     start();
     add_library_with_path(titles, 2, "Music/\xEA\xB0\x80/\xEA\xB0\x81.flac", "\xEA\xB0\x80");
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    section(LIBRARY_PLAYLISTS, FOLDERS_AT + 16, 1, 12);
+    bytes_put_le32(library + FOLDERS_AT + 16, bytes_le32(library + FOLDERS_AT));
+    CHECK_EQUAL(2, missing_fonts_record(work, sizeof work, theme.fonts.body));
     uint32_t size = 0;
-    CHECK(fake_hal_file_bytes(MISSING_FONTS_PATH, &size) == NULL);
-    CHECK(fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size) == NULL);
-    CHECK_EQUAL(0, missing_fonts_names(theme.fonts.body));
+    const uint8_t *text = fake_hal_file_bytes(MISSING_FONTS_PATH, &size);
+    CHECK(text != NULL && strcmp((const char *)text, "가") == 0);
+    CHECK_EQUAL(2, missing_fonts_names(theme.fonts.body));
 }
 
 static void the_notice_goes_away_once_extra_fonts_draw_the_characters(void)
@@ -525,7 +528,7 @@ int main(void)
         TEST_CASE(an_unreadable_lyric_file_still_records_the_names),
         TEST_CASE(the_names_notice_ignores_lyric_characters_that_are_still_missing),
         TEST_CASE(tracks_sharing_one_file_read_its_lyrics_once),
-        TEST_CASE(non_ascii_paths_and_folders_do_not_count_when_track_tags_are_drawable),
+        TEST_CASE(folder_and_playlist_names_count_but_file_paths_do_not),
         TEST_CASE(the_notice_goes_away_once_extra_fonts_draw_the_characters),
         TEST_CASE(too_little_memory_or_a_damaged_library_records_nothing),
         TEST_CASE(choosing_about_in_settings_counts_the_names_for_its_notice),

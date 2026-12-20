@@ -490,6 +490,8 @@ class SegmentRuleTest(unittest.TestCase):
                          sorted(lang_pack.ordered_names(segments)))
         self.assertEqual(lang_pack.RESIDENT, segments[0][0])
         self.assertIn("STR_PREPARING_FILE", segments[0][1])
+        self.assertIn("STR_LIBRARY_MISSING_FONTS", segments[0][1])
+        self.assertNotIn(numbers["trial"], dict(segments))
         self.assertLessEqual({module for module, _ in segments[1:]}, set(numbers.values()))
         for module, names in segments[1:]:
             for name in names:

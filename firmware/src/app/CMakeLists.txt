@@ -92,12 +92,14 @@ add_library(echo_app STATIC
     home_art_init.c
     home_art_backdrop.c
     language.c
+    language_attach.c
     language_list.c
     language_picker.c
     missing_fonts.c
     notice_band.c
     language_module.c
     library_rescan.c
+    library_rescan_support.c
     music_check.c
     music_check_boot.c
     music_check_change.c

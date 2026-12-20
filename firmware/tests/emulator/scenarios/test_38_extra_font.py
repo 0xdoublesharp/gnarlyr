@@ -200,6 +200,22 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(all(lookups.values()))
         self.assert_healthy(session)
 
+    def test_a_root_font_draws_korean_text_without_an_extra_font_in_the_fonts_folder(self):
+        volume = self.korean_volume(None)
+        volume.add_file(IDENTITY.id + ".FNT", hangul_font())
+        session, machine = self.started_session(volume=volume)
+        self.assertTrue(self.attached(machine))
+        self.assertTrue(any(self.hangul_lookups(machine).values()))
+        self.assert_healthy(session)
+
+    def test_a_card_root_font_draws_korean_text_when_the_internal_font_is_invalid(self):
+        card = self.with_card([(IDENTITY.id + ".FNT", hangul_font(), None)])
+        session, machine = self.started_session(prepare=lambda session: card.insert(session.machine),
+                                                volume=self.korean_volume(hangul_font()[:512]))
+        self.assertTrue(self.attached(machine))
+        self.assertTrue(any(self.hangul_lookups(machine).values()))
+        self.assert_healthy(session)
+
     def test_without_an_extra_font_korean_text_falls_back(self):
         session, _ = self.started_session(volume=self.korean_volume(None))
         self.assert_hangul_falls_back(session)

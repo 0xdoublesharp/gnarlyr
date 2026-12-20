@@ -18,7 +18,7 @@ static void load_text(NowPlayingScreen *now_playing, uint16_t track)
     if (!library_read_track(library, track, &record)) {
         return;
     }
-    library_read_string(library, record.title, now_playing->title, NOW_PLAYING_TEXT_CAPACITY);
+    library_read_string(library, record.title, now_playing->title, sizeof now_playing->title);
     if (library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist)) {
         library_read_string(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
     }

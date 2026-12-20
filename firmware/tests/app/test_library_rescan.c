@@ -159,9 +159,18 @@ static void read_failure_reports_card_read_message_rather_than_write_failed(void
     check_message(outcome, "Couldn't read music");
 }
 
+static void a_scan_reports_both_tracks_and_names_missing_fonts(void)
+{
+    RescanOutcome result = {.result = SCAN_OK, .stats = {.tracks = 4}, .missing_names = 2};
+    check_message(result, "Tracks 4 · Names needing fonts 2");
+    result.missing_names = 0;
+    check_message(result, "Library: 4 tracks");
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_scan_reports_both_tracks_and_names_missing_fonts),
         TEST_CASE(read_failure_reports_card_read_message_rather_than_write_failed),
         TEST_CASE(unreadable_hidden_records_do_not_replace_the_library),
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),

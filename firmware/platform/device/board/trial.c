@@ -25,6 +25,8 @@
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "language_source.h"
+#include "library_rescan.h"
 #include "library_store.h"
 #include "mmc.h"
 #include "overlay.h"
@@ -279,6 +281,35 @@ CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL ? entry->card_start_scan(created, available, rebuilt) : (CardStartScan){0};
+}
+
+bool language_attach(const char *code, const LanguageSource *custom)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL && entry->attach_language(code, custom);
+}
+
+bool font_pack_decode_extra(FontPackExtra *extra, const uint8_t *header, uint32_t size)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL && entry->decode_extra(extra, header, size);
+}
+
+const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
+                                  uint32_t capacity)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry == NULL) {
+        return i18n_text(outcome->result == SCAN_RESTART_NEEDED ? STR_RESTART_TO_FINISH
+                                                                : STR_SCAN_NO_CODE);
+    }
+    return entry->rescan_format(outcome, covers, text, capacity);
+}
+
+ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL ? entry->rescan_prepare(capacity, scratch) : SCAN_NO_CODE;
 }
 
 bool hal_system_settle_user_state(bool requested)

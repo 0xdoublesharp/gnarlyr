@@ -3,6 +3,7 @@
 #include "gfx/text.h"
 #include "test_pack.h"
 #include "ui/list_view.h"
+#include "ui/marquee.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
 
@@ -514,6 +515,13 @@ static void a_long_detail_cannot_paint_over_the_icon(void)
     }
 }
 
+static const char *cjk_label(const void *context, int index)
+{
+    (void)context;
+    (void)index;
+    return "春夏秋冬春夏秋冬春夏秋冬春夏秋冬春夏秋冬春夏秋冬春夏秋冬";
+}
+
 static const char *long_label(const void *context, int index)
 {
     (void)context;
@@ -815,9 +823,23 @@ static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(vo
     CHECK(ltr_rows.x + ltr_rows.width <= right_bar.x);
 }
 
+static void a_selected_long_cjk_name_scrolls_in_its_row(void)
+{
+    ListView view = list_of(2);
+    model.label = cjk_label;
+    Canvas canvas = ui_test_canvas();
+    marquee_watch_start();
+    list_view_draw(&view, &canvas, theme_content_area(&TEST_THEME), 1400);
+    Rect band = marquee_watch_band(MARQUEE_BAND_TEXT);
+    CHECK_EQUAL(MARQUEE_STEP_MS, marquee_watch_wait_ms());
+    CHECK(!rect_is_empty(band));
+    CHECK(band.y >= row_rect(0).y && band.y + band.height <= row_rect(1).y);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_selected_long_cjk_name_scrolls_in_its_row),
         TEST_CASE(a_list_of_rows_that_fit_keeps_single_line_rows),
         TEST_CASE(one_label_too_long_turns_every_row_into_a_two_line_row),
         TEST_CASE(a_value_that_does_not_fit_beside_its_label_drops_under_it),

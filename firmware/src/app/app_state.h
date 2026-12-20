@@ -172,6 +172,7 @@ typedef struct AppState {
     bool listener_bluetooth;
     bool volume_lowered;
     bool startup_pending;
+    bool font_hint_shown;
     uint8_t lowered_volume;
     PlayerOutput lowered_output;
     AppScreens screens;

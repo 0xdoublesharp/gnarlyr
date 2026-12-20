@@ -271,9 +271,30 @@ static void lao_combining_marks_stack_lift_above_sara_am_and_shift_over_tall_con
     CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 5, 23));
 }
 
+static void only_visible_missing_cjk_boxes_request_fonts(void)
+{
+    Canvas canvas = blank_canvas();
+    TextStyle style = {.font = &BOX_FONT, .color = INK};
+    text_clear_missing_cjk();
+    text_width(&BOX_FONT, "歌");
+    text_draw(&canvas, style, (Point){0, 3}, "🎵");
+    text_draw(&canvas, style, (Point){0, 3}, "★");
+    text_draw(&canvas, style, (Point){0, 3}, "❤️");
+    text_draw(&canvas, style, (Point){WIDTH, 3}, "歌");
+    CHECK(!text_missing_cjk_seen());
+    static const char *const samples[] = {"、", "か", "歌", "가", "﨑", "Ａ"};
+    for (size_t i = 0; i < sizeof samples / sizeof samples[0]; i++) {
+        text_draw(&canvas, style, (Point){0, 3}, samples[i]);
+        CHECK(text_missing_cjk_seen());
+        text_clear_missing_cjk();
+        CHECK(!text_missing_cjk_seen());
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(only_visible_missing_cjk_boxes_request_fonts),
         TEST_CASE(a_scaled_glyph_is_centred_in_its_box),
         TEST_CASE(width_is_the_sum_of_advances),
         TEST_CASE(unknown_characters_measure_as_the_fallback),

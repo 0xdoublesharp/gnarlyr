@@ -307,6 +307,7 @@ set(ECHO_OVERLAY_IMPORTS
     canvas_clipped
     font_find_glyph
     font_pack_hold
+    font_pack_extra_attached
     fat_reserve
     hal_file_grow
     fat_mountable
@@ -881,7 +882,11 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             library_store_open=trial_library_store_open
             bluetooth_store_load=trial_bluetooth_store_load
             card_files_prepare_step=trial_card_files_prepare_step
-            card_files_start_scan=trial_card_files_start_scan)
+            card_files_start_scan=trial_card_files_start_scan
+            language_attach=trial_language_attach
+            library_rescan_prepare=trial_library_rescan_prepare
+            library_rescan_format=trial_library_rescan_format
+            font_pack_decode_extra=trial_font_pack_decode_extra)
     endif()
     if(module STREQUAL "extension")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)

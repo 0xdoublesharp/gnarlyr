@@ -105,6 +105,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/library/library_content.c
     src/app/bluetooth_store_read.c
     src/app/card_files.c
+    src/app/library_rescan_support.c
+    src/app/language_attach.c
+    src/gfx/font_pack_extra.c
     src/app/music_check_boot.c
     src/app/music_check_version.c
     src/library/favorites_decode.c
