@@ -5,6 +5,7 @@
 
 #include "app/app.h"
 #include "gfx/canvas.h"
+#include "hal/board_caps.h"
 #include "ui/footer_hints.h"
 #include "ui/list_view.h"
 #include "ui/theme.h"
@@ -20,10 +21,12 @@ enum {
     USB_SCREEN_BAND_HEIGHT = 20,
     USB_SCREEN_STREAM_BAND_HEIGHT = 1,
     USB_SCREEN_BAND_WIDTH = 128,
-    USB_SCENE_OVERVIEW = 0
+    USB_SCENE_OVERVIEW = 0,
+    USB_SCREEN_HINT_SECONDS = 3
 };
 
 #define USB_SCENE_FREE_UNKNOWN 0xFFFFFFFFu
+#define USB_SCREEN_FOCUS (BOARD_DISPLAY_LAYOUT == BOARD_LAYOUT_COMPACT_WIDE)
 
 typedef enum UsbSceneState {
     USB_SCENE_STARTING,
