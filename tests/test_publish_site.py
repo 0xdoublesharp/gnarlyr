@@ -130,7 +130,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
                 <a href="index.html">Player home</a><a href="/">Site root</a>
                 <a href="./install.html#fosi-neo">Same player</a>
                 <a href="install.html#echo">Cross-player install</a>
-                <a href="install.html#return-to-stock">Cross-player stock return</a>
+                <a href="install.html#return-to-stock">Generic stock return</a>
                 <a href="docs.html?player=echo-mini&amp;x=1#power">Cross-player docs</a>
                 <a href="hardware.html#specs">Same-player specs</a>
                 <a href="/echo-mini/recovery.html#echo-mini-8gb">Explicit route</a>
@@ -141,7 +141,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         for expected in (
             b"href='/' class='brand'", b'href="/fosi-dap-neo/"', b'href="/"',
             b'href="/fosi-dap-neo/install.html#fosi-neo"', b'href="/echo/install.html#echo"',
-            b'href="/echo/install.html#return-to-stock"', b'href="/echo-mini/docs.html?player=echo-mini&amp;x=1#power"',
+            b'href="/fosi-dap-neo/install.html#return-to-stock"', b'href="/echo-mini/docs.html?player=echo-mini&amp;x=1#power"',
             b'href="/fosi-dap-neo/hardware.html#specs"', b'href="/echo-mini/recovery.html#echo-mini-8gb"',
             b'href="/themes.html?player=fosi-neo"',
         ):

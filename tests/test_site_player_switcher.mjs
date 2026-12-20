@@ -1051,6 +1051,104 @@ test('install.html?player=echo#fosi-neo keeps model guide, switcher, picker, and
   assert.equal(links[3].getAttribute('aria-current'), null);
 });
 
+function bootInstallSteps(href, { storage = new Map(), defaultPlayer } = {}) {
+  const guides = {};
+  // Mirrors install.html: ECHO's step ids are generic; the other targets prefix theirs.
+  const steps = {
+    echo: [['get'], ['first-install', ['from-custom-firmware']], ['setup'], ['update', ['usb']], ['return-to-stock'], ['recovery']],
+    'echo-mini-512': [['echo-mini-512-first-install'], ['echo-mini-512-update']],
+    'echo-mini-8gb': [['echo-mini-8gb-return-to-stock'], ['echo-mini-8gb-first-install', [], true], ['echo-mini-8gb-update']],
+    'fosi-neo': [['fosi-neo-first-install', [], true], ['fosi-neo-update'], ['fosi-neo-return-to-stock']],
+  };
+  const site = bootSite({
+    href,
+    storage,
+    buildDom(body) {
+      if (defaultPlayer) body.setAttribute('data-default-player', defaultPlayer);
+      const picker = new FakeElement('nav', { class: 'player-picker' });
+      for (const id of Object.keys(steps)) picker.append(new FakeElement('a', { href: `#${id}` }));
+      body.append(picker);
+      for (const [id, children] of Object.entries(steps)) {
+        const guide = new FakeElement('section', { class: 'model-guide', id });
+        for (const [stepId, nested = [], hidden = false] of children) {
+          const step = new FakeElement('section', hidden ? { id: stepId, hidden: true } : { id: stepId });
+          for (const nestedId of nested) step.append(new FakeElement('p', { id: nestedId }));
+          guide.append(step);
+        }
+        guides[id] = guide;
+        body.append(guide);
+      }
+    },
+  });
+  const active = () => Object.keys(guides).filter((id) => guides[id].classList.contains('is-active'));
+  return { ...site, active };
+}
+
+{
+  const cases = [
+    { href: `${siteOrigin}/echo-mini/install.html#update`, defaultPlayer: 'echo-mini',
+      target: 'echo-mini-512', hash: '#echo-mini-512-update', saved: ['echo-mini', 'echo-mini-512'] },
+    { href: `${siteOrigin}/install.html?player=echo-mini#update`,
+      target: 'echo-mini-512', hash: '#echo-mini-512-update', saved: ['echo-mini', 'echo-mini-512'] },
+    { href: `${siteOrigin}/fosi-dap-neo/install.html#update`, defaultPlayer: 'fosi-neo',
+      target: 'fosi-neo', hash: '#fosi-neo-update', saved: ['fosi-neo', 'fosi-neo'] },
+    { href: `${siteOrigin}/install.html#update`, stored: ['echo-mini', 'echo-mini-512'],
+      target: 'echo-mini-512', hash: '#echo-mini-512-update', saved: ['echo-mini', 'echo-mini-512'] },
+    { href: `${siteOrigin}/install.html#update`, stored: ['echo-mini', 'echo-mini-8gb'],
+      target: 'echo-mini-8gb', hash: '#echo-mini-8gb-update', saved: ['echo-mini', 'echo-mini-8gb'] },
+    { href: `${siteOrigin}/install.html#return-to-stock`, stored: ['echo-mini', 'echo-mini-8gb'],
+      target: 'echo-mini-8gb', hash: '#echo-mini-8gb-return-to-stock', saved: ['echo-mini', 'echo-mini-8gb'] },
+    // A step nested in ECHO's update section lands on the target's own update steps.
+    { href: `${siteOrigin}/fosi-dap-neo/install.html#usb`, defaultPlayer: 'fosi-neo',
+      target: 'fosi-neo', hash: '#fosi-neo-update', saved: ['fosi-neo', 'fosi-neo'] },
+    // No equivalent step, or one hidden until a release provides it: the target's own section top.
+    { href: `${siteOrigin}/fosi-dap-neo/install.html#setup`, defaultPlayer: 'fosi-neo',
+      target: 'fosi-neo', hash: '#fosi-neo', saved: ['fosi-neo', 'fosi-neo'] },
+    { href: `${siteOrigin}/install.html?player=echo-mini-8gb#first-install`,
+      target: 'echo-mini-8gb', hash: '#echo-mini-8gb', saved: ['echo-mini', 'echo-mini-8gb'] },
+    { href: `${siteOrigin}/install.html?player=fosi-neo#first-install`,
+      target: 'fosi-neo', hash: '#fosi-neo', saved: ['fosi-neo', 'fosi-neo'] },
+  ];
+  for (const { href, defaultPlayer, stored, target, hash, saved } of cases) {
+    const context = stored ? ` with ${stored[1]} saved` : '';
+    test(`install step anchor ${href.slice(siteOrigin.length)}${context} opens ${hash} without switching to ECHO`, () => {
+      const storage = new Map(stored ? [[playerStorageKey, stored[0]], [targetStorageKey, stored[1]]] : []);
+      const { window, env, active } = bootInstallSteps(href, { storage, defaultPlayer });
+      assert.equal(window[playerApiName].getTarget(), target);
+      assert.deepEqual(active(), [target]);
+      assert.equal(env.location.hash, hash);
+      assert.deepEqual([storage.get(playerStorageKey), storage.get(targetStorageKey)], saved);
+    });
+  }
+}
+
+test('with no player context an old ECHO install link still opens ECHO without saving a player', () => {
+  const storage = new Map();
+  const { window, env, active, changeHash } = bootInstallSteps(`${siteOrigin}/install.html#return-to-stock`, { storage });
+  assert.equal(window[playerApiName].get(), 'echo');
+  assert.deepEqual(active(), ['echo']);
+  assert.equal(env.location.hash, '#return-to-stock');
+  assert.equal(storage.size, 0);
+
+  // A target-specific step names its player, as the model-guide anchor itself does.
+  changeHash('#fosi-neo-return-to-stock');
+  assert.equal(window[playerApiName].getTarget(), 'fosi-neo');
+  assert.deepEqual(active(), ['fosi-neo']);
+  assert.equal(env.location.hash, '#fosi-neo-return-to-stock');
+});
+
+test('changing to a generic step anchor keeps the visitor on their own guide', () => {
+  const storage = new Map([[playerStorageKey, 'fosi-neo'], [targetStorageKey, 'fosi-neo']]);
+  const { window, env, active, changeHash } = bootInstallSteps(`${siteOrigin}/install.html`, { storage });
+  assert.deepEqual(active(), ['fosi-neo']);
+  changeHash('#update');
+  assert.equal(window[playerApiName].getTarget(), 'fosi-neo');
+  assert.deepEqual(active(), ['fosi-neo']);
+  assert.equal(env.location.hash, '#fosi-neo-update');
+  assert.equal(storage.get(playerStorageKey), 'fosi-neo');
+  assert.equal(storage.get(targetStorageKey), 'fosi-neo');
+});
+
 test('per-target aliases resolve 8 GB and stock-install aliases to the exact target', () => {
   let onlyMini512;
   let onlyMini8gb;

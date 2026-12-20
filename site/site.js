@@ -1831,13 +1831,54 @@
       }))
       : [];
 
-    function guideForHash(hash = location.hash) {
+    function hashElement(hash = location.hash) {
       if (!hash || hash.length < 2 || !modelGuides.length) return null;
       let id;
       try { id = decodeURIComponent(hash.slice(1)); } catch { return null; }
-      const el = document.getElementById(id);
-      if (!el) return null;
-      return el.classList.contains('model-guide') ? el : el.closest('.model-guide');
+      return document.getElementById(id);
+    }
+
+    // A model-guide id, or a step id prefixed with it (#fosi-neo-update), names its player.
+    function guideForHash(hash = location.hash) {
+      const el = hashElement(hash);
+      const guide = el?.closest('.model-guide');
+      return guide && (el === guide || el.id.startsWith(`${guide.id}-`)) ? guide : null;
+    }
+
+    // Generic steps (#update, #return-to-stock) are ECHO's ids; they never pick or save a player.
+    function stepGuideForHash(hash = location.hash) {
+      const el = hashElement(hash);
+      return el && !guideForHash(hash) ? el.closest('.model-guide') : null;
+    }
+
+    function shownWithin(el, guide) {
+      for (let node = el; node && node !== guide; node = node.parentElement) {
+        if (node.hidden) return false;
+      }
+      return true;
+    }
+
+    // Send a generic step to the active target's own step (#update → #fosi-neo-update), trying the
+    // step's enclosing sections next (#usb → #update), else to the target's section top.
+    function followStepToActiveGuide() {
+      const el = hashElement();
+      const guide = el?.closest('.model-guide');
+      const active = modelGuides.find((g) => g.classList.contains('is-active'));
+      if (!guide || !active || guide === active) return;
+      let next = active;
+      for (let node = el; node && node !== guide && next === active; node = node.parentElement) {
+        if (!node.id) continue;
+        const match = document.getElementById(`${active.id}-${node.id}`);
+        if (match && match.closest('.model-guide') === active && shownWithin(match, active)) next = match;
+      }
+      if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+        try {
+          const url = new URL(location.href);
+          url.hash = next.id;
+          history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+        } catch { /* Non-HTTP preview URLs keep the old hash. */ }
+      }
+      if (typeof next.scrollIntoView === 'function') next.scrollIntoView();
     }
 
     function syncPlayerGuide(model) {
@@ -2018,15 +2059,18 @@
       const explicitQueryTarget = normalizeExplicitTarget(rawQuery);
       const hashGuide = guideForHash();
       const hashGuidePlayer = hashGuide ? normalizePlayer(hashGuide.id) : null;
+      const stepGuide = stepGuideForHash();
       const rawHash = location.hash ? location.hash.slice(1) : '';
-      const fromHash = hashGuidePlayer || normalizePlayer(rawHash);
+      const fromHash = hashGuidePlayer || (stepGuide ? null : normalizePlayer(rawHash));
       const explicitHashTarget = normalizeExplicitTarget(rawHash);
       const storedPlayer = normalizePlayer(readStorage(PLAYER_STORAGE_KEY));
       const storedTarget = normalizeTarget(readStorage(TARGET_STORAGE_KEY));
       const pageDefault = normalizePlayer(playerGuide?.dataset.playerGuide) || DEFAULT_PLAYER;
 
       // On pages with .model-guide sections (install.html, recovery.html), an explicit
-      // #<model-guide> anchor wins so the displayed guide, switcher, and persisted state agree.
+      // #<model-guide> anchor (or #<model-guide>-<step>) wins so the displayed guide, switcher,
+      // and persisted state agree. A generic step such as #update yields to the route, ?player=
+      // and saved player, and only picks its own guide, unsaved, when nothing else does.
       if (hashGuide && hashGuidePlayer) {
         return {
           player: hashGuidePlayer,
@@ -2069,6 +2113,15 @@
           target: storedTarget && normalizePlayer(storedTarget) === storedPlayer ? storedTarget : normalizeTarget(storedPlayer),
           persist: false,
           fromHash: false,
+        };
+      }
+      const stepGuidePlayer = stepGuide ? normalizePlayer(stepGuide.id) : null;
+      if (stepGuidePlayer) {
+        return {
+          player: stepGuidePlayer,
+          target: stepGuide.id,
+          persist: false,
+          fromHash: true,
         };
       }
       return {
@@ -2146,10 +2199,9 @@
       }
       window.addEventListener('hashchange', () => {
         const hashGuide = guideForHash();
-        if (hashGuide) {
-          const choice = normalizePlayer(hashGuide.id);
-          if (choice) applyPlayer(choice, { target: hashGuide.id, persist: true, fromHash: true });
-        }
+        const choice = hashGuide ? normalizePlayer(hashGuide.id) : null;
+        if (choice) applyPlayer(choice, { target: hashGuide.id, persist: true, fromHash: true });
+        else followStepToActiveGuide();
       });
     }
 
@@ -2172,6 +2224,8 @@
         refreshReleases({ force: true });
       }
     }
+    // After rendering releases, so a first-install step a release reveals can be the destination.
+    followStepToActiveGuide();
 
     window.gnarlyrPlayer = {
       config: PLAYERS_CONFIG,

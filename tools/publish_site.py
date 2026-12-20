@@ -316,8 +316,9 @@ def _player_link_targets(players, targets):
             names[alias] = slug
         for route in (*player.get("routes", {}).values(), player.get("stockReturnRoute", "")):
             url = urlsplit(route)
-            # A generic heading such as #specs is only player-specific with its query.
-            if url.fragment and (not url.query or url.fragment.startswith((player["id"] + "-", slug + "-"))):
+            # Only a fragment that names the player binds a link to its route. Generic steps such as
+            # #return-to-stock stay on the visitor's route, where site.js opens that player's own steps.
+            if url.fragment in (player["id"], slug) or url.fragment.startswith((player["id"] + "-", slug + "-")):
                 routes[url.path, url.fragment] = slug
     for target_id, target in targets.items():
         slug = names[target["player"]]
