@@ -469,27 +469,26 @@ static void cycle_style_in_quick_settings(int presses, bool first)
     CHECK(title_is("Now Playing"));
 }
 
+static void check_style_cycle(int presses, NowPlayingStyle style, int loads)
+{
+    cycle_style_in_quick_settings(presses, style == NOW_PLAYING_VU);
+    CHECK_EQUAL(style, saved_style());
+    CHECK_EQUAL(settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
+                                                       : SCREEN_MODULE_PLAYING,
+                (int)fake_hal_loaded_module());
+    CHECK_EQUAL(loads, fake_hal_module_loads());
+}
+
 static void quick_settings_swaps_the_now_playing_module_once_per_close(void)
 {
     start_app_with_style(NOW_PLAYING_COVER);
     play_from_cover_flow();
     int loads = fake_hal_module_loads();
-    cycle_style_in_quick_settings(3, true);
-    CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 2, fake_hal_module_loads());
-    cycle_style_in_quick_settings(1, false);
-    CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 4, fake_hal_module_loads());
-    cycle_style_in_quick_settings(2, false);
-    CHECK_EQUAL(NOW_PLAYING_EDGE_TO_EDGE, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 6, fake_hal_module_loads());
-    cycle_style_in_quick_settings(1, false);
-    CHECK_EQUAL(NOW_PLAYING_CASSETTE, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 8, fake_hal_module_loads());
+    check_style_cycle(3, NOW_PLAYING_VU, loads + 2);
+    check_style_cycle(1, NOW_PLAYING_SPECTRUM, loads + 4);
+    check_style_cycle(1, NOW_PLAYING_SCOPE, loads + 6);
+    check_style_cycle(2, NOW_PLAYING_EDGE_TO_EDGE, loads + 8);
+    check_style_cycle(1, NOW_PLAYING_CASSETTE, loads + 10);
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
 }
 

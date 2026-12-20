@@ -29,7 +29,7 @@ from player_image_harness import (
 )
 from test_22_meter_styles import MovingFlac
 
-COVER, CASSETTE, VU, SPECTRUM, EDGE_TO_EDGE = 0, 1, 2, 3, 4
+COVER, CASSETTE, VU, SPECTRUM, EDGE_TO_EDGE, SCOPE = 0, 1, 2, 3, 4, 5
 QUICK_SETTINGS_EQUALIZER_ROW = 5
 QUICK_SETTINGS_HEADPHONES_ROW = 6
 SETTINGS_EQUALIZER_FIELD = 18
@@ -260,7 +260,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.run_for(ANIMATE_MS)
         return rig, watch, audible
 
-    def test_quick_settings_switches_cover_vu_spectrum_cassette_while_playing(self):
+    def test_quick_settings_switches_cover_vu_spectrum_scope_cassette_while_playing(self):
         rig, watch, audible = self.playing_rig(COVER)
         machine = rig.machine
         stage, stage_overlay = self.module(machine, "stage")
@@ -272,6 +272,7 @@ class PlayerImageTest(PlayerImageHarness):
         for style, presses, overlay in (
             (VU, 3, stage_overlay),
             (SPECTRUM, 1, stage_overlay),
+            (SCOPE, 1, stage_overlay),
             (EDGE_TO_EDGE, 2, playing_overlay),
             (CASSETTE, 1, stage_overlay),
         ):
@@ -281,7 +282,8 @@ class PlayerImageTest(PlayerImageHarness):
         loads = watch.loads()[first:]
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
                          [(equalizer, True), (stage, True), (equalizer, True), (stage, True),
-                          (equalizer, True), (playing, True), (equalizer, True), (stage, True)])
+                          (equalizer, True), (stage, True), (equalizer, True), (playing, True),
+                          (equalizer, True), (stage, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         self.assertLessEqual(max(latencies.values()), MODULE_LOAD_LIMIT_MS)
         self.assertEqual([], rig.audio.underruns(audible))
