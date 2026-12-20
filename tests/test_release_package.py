@@ -1,7 +1,9 @@
 import contextlib
 from functools import lru_cache
+import gzip
 import io
 import json
+import lzma
 import re
 import struct
 from pathlib import Path
@@ -472,6 +474,109 @@ class MultiTargetTests(PackageCase):
         self.assertFalse((legacy / NEO_IMAGE).exists())
         self.assertNotIn("targets", json.loads((legacy / release.MANIFEST).read_text()))
 
+
+
+@lru_cache(maxsize=1)
+def cjk_table():
+    return release.firmware_tool("cjk_tables").build_cjk_table()
+
+
+def font_pack(languages=b""):
+    header = release.EXTRA_FONT.pack(release.EXTRA_FONT_MAGIC, 1, 7, 0, 512).ljust(release.EXTRA_FONT_CHECK, b"\0")
+    return header + struct.pack("<I", release.firmware_tool("fnv").fnv1a(header))
+
+
+class FontPackageTests(PackageCase):
+    def setUp(self):
+        super().setUp()
+        self.fonts = self.base / "fonts"
+        self.fonts.mkdir()
+        self.pack_name = release.IDENTITY["id"] + release.FONT_SUFFIX
+        (self.fonts / self.pack_name).write_bytes(font_pack())
+        (self.fonts / (self.pack_name + ".xz")).write_bytes(lzma.compress(font_pack()))
+        (self.fonts / "cjk.tbl").write_bytes(cjk_table())
+        (self.fonts / "cjk.tbl.gz").write_bytes(gzip.compress(cjk_table(), mtime=0))
+
+    def package_fonts(self):
+        return release.package(self.built_image("beta.1"), self.source, self.dist, COMMIT, self.tag,
+                               languages_dir=self.languages, fonts=release.font_assets(self.fonts))
+
+    def test_font_packs_and_tables_are_packaged_checksummed_and_verified(self):
+        manifest = self.package_fonts()
+        names = [self.pack_name, self.pack_name + ".xz", "cjk.tbl", "cjk.tbl.gz"]
+        self.assertEqual(sorted(names), [entry["file"] for entry in manifest["fonts"]])
+        sums = (self.dist / release.SUMS).read_text()
+        for name in names:
+            self.assertEqual((self.fonts / name).read_bytes(), (self.dist / name).read_bytes())
+            self.assertIn(f"{release.digest(self.dist / name)}  {name}\n", sums)
+            self.assertIn(name, manifest["files"])
+        entry = next(item for item in manifest["fonts"] if item["file"] == self.pack_name + ".xz")
+        self.assertEqual(("font", "xz", len(font_pack())), (entry["kind"], entry["compression"], entry["content_bytes"]))
+        table = next(item for item in manifest["fonts"] if item["file"] == "cjk.tbl.gz")
+        self.assertEqual(("tables", "gzip"), (table["kind"], table["compression"]))
+        self.assertEqual(manifest, self.verify())
+
+    def test_a_package_without_fonts_has_no_fonts_section(self):
+        self.assertNotIn("fonts", self.package())
+        self.verify()
+
+    def test_a_changed_font_asset_fails_verification_even_when_rehashed(self):
+        self.package_fonts()
+        damaged = bytearray(cjk_table())
+        damaged[60000] ^= 1
+        (self.dist / "cjk.tbl").write_bytes(bytes(damaged))
+        with self.assertRaises(ValueError):
+            self.verify()
+        manifest = json.loads((self.dist / release.MANIFEST).read_text())
+        manifest["files"]["cjk.tbl"] = {"sha256": release.digest(self.dist / "cjk.tbl"), "bytes": len(damaged)}
+        self.write_manifest(manifest)
+        with self.assertRaisesRegex(ValueError, "fonts differ|cjk.tbl"):
+            self.verify()
+
+    def test_a_missing_or_unlisted_font_asset_fails_verification(self):
+        self.package_fonts()
+        (self.dist / "cjk.tbl.gz").unlink()
+        with self.assertRaisesRegex(ValueError, "missing cjk.tbl.gz"):
+            self.verify()
+        self.dist = self.base / "plain"
+        self.package()
+        (self.dist / "cjk.tbl").write_bytes(cjk_table())
+        with self.assertRaisesRegex(ValueError, "unexpected cjk.tbl"):
+            self.verify()
+
+    def test_unknown_names_and_damaged_contents_are_refused_before_packaging(self):
+        cases = {"notes.txt": b"x", "OTHER.FNT": font_pack(), self.pack_name.lower(): font_pack(),
+                 "cjk.tbl.bz2": b"x"}
+        for name, contents in cases.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=self.base) as folder:
+                (Path(folder) / name).write_bytes(contents)
+                with self.assertRaises(ValueError):
+                    release.font_assets(folder)
+        for name, contents in ((self.pack_name, font_pack()[:-1] + b"\1"), ("cjk.tbl", cjk_table()[:-8]),
+                               ("cjk.tbl.xz", b"not xz"), (self.pack_name, cjk_table())):
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=self.base) as folder:
+                path = Path(folder) / name
+                path.write_bytes(contents)
+                with self.assertRaises(ValueError):
+                    release.font_metadata(path)
+        self.assertFalse(self.dist.exists())
+
+    def test_the_manifest_cannot_list_a_font_outside_the_allowed_names(self):
+        self.package_fonts()
+        manifest = json.loads((self.dist / release.MANIFEST).read_text())
+        manifest["fonts"][0]["file"] = "../escape.FNT"
+        self.write_manifest(manifest)
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_the_package_command_accepts_a_fonts_folder(self):
+        with unittest.mock.patch.object(release, "package_release", return_value={}) as package_release:
+            with contextlib.redirect_stdout(io.StringIO()):
+                status = release.main(["package", "--image", str(self.built_image("beta.1")), "--source",
+                                       str(self.source), "--dist", str(self.dist), "--commit", COMMIT,
+                                       "--fonts-dir", str(self.fonts)])
+        self.assertEqual(0, status)
+        self.assertEqual(release.font_assets(self.fonts), package_release.call_args.kwargs["fonts"])
 
 class NotesTests(unittest.TestCase):
     def notes(self, text, tag):

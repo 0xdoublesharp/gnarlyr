@@ -5,13 +5,22 @@ The recipe (assets/fonts/recipe.json) pins the Noto fonts, maps languages to a s
 lists the characters every face can render. The input characters come from the language packs on
 internal storage, the library database and missing.txt; the output is one file on internal
 storage (docs/architecture.md, Languages).
+
+The pack command builds a prebuilt extra.font from a preset instead: core holds GB2312, Big5 level 1,
+JIS X 0208 and KS X 1001 with every script the recipe covers outside the bulk CJK blocks; complete
+holds the whole coverage. Before rebuilding, a prebuilt pack (PREBUILT_GLYPHS or more characters)
+already on internal storage is kept unless --force or --style asks for a new file; extra.font
+records no style, so a requested style can't be matched against it.
 """
 import argparse
+import gzip
 import hashlib
 import json
+import lzma
 import os
 import shutil
 import stat
+import struct
 import sys
 import time
 import unicodedata
@@ -39,6 +48,7 @@ STYLES = ("sc", "tc", "jp", "kr")
 WEIGHTS = ("regular", "bold")
 DEFAULT = "default"
 SOURCE_FIELDS = ("file", "url", "sha256", "size", "font_number")
+SOURCE_OPTIONAL_FIELDS = ("mirrors",)
 EXTRA_FIELDS = ("name", "release", "commit", "license", "ranges", "regular", "bold")
 EXTRA_OPTIONAL_FIELDS = ("max_size",)
 FACE_FIELDS = ("name", "size", "weight", "max_bitmap")
@@ -64,8 +74,27 @@ MAX_LANGUAGES = 32
 MAX_CODEPOINT = 0xFFFF
 FREE_MARGIN = MEBIBYTE
 CHUNK = MEBIBYTE
+FACE_SHAPE = (glyph_pack.MAGIC, glyph_pack.VERSION, glyph_pack.ENTRY.size, glyph_pack.ENTRIES_PER_SECTOR)
+EXTRA_SHAPE = (glyph_pack.EXTRA_MAGIC, glyph_pack.VERSION, glyph_pack.EXTRA_FACES)
+INDEX_CODEPOINT = struct.Struct(f"<H{glyph_pack.ENTRY.size - 2}x")
 DOWNLOAD_TIMEOUT = 60
 NEVER_DRAWN = {"Cc", "Cs"}
+MIRROR_VARIABLE = f"{IDENTITY.id}_FONT_MIRROR"
+PRESETS = ("core", "complete")
+PREBUILT_GLYPHS = 10_000
+PACK_FORMAT = "EGXF-v1"
+COMPRESSIONS = {"none": "", "xz": ".xz", "zstd": ".zst", "gzip": ".gz"}
+XZ_PRESET = 9
+ZSTD_LEVEL = 19
+GZIP_LEVEL = 9
+CJK_BULK = ((0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xAC00, 0xD7A3), (0xF900, 0xFAFF))
+DOUBLE_BYTE = range(0xA1, 0xFF)
+LEGACY_CHARSETS = (
+    ("gb2312", range(0xA1, 0xF8), DOUBLE_BYTE, 0xF7FE),
+    ("big5", range(0xA1, 0xC7), (*range(0x40, 0x7F), *DOUBLE_BYTE), 0xC67E),
+    ("cp932", (*range(0x81, 0xA0), *range(0xE0, 0xFD)), range(0x40, 0xFD), 0xFCFC),
+    ("euc_kr", range(0xA1, 0xFE), DOUBLE_BYTE, 0xFDFE),
+)
 LAM_ALEF_FORMS = tuple(range(0xFEF5, 0xFEFD))
 ARABIC_SHAPED_FORMS = {
     0x0622: (0xFE81, 0xFE82),
@@ -150,6 +179,9 @@ class Options:
     dry_run: bool = False
     cache: Path | None = None
     fetch: object = None
+    mirror_base: str | None = None
+    force: bool = False
+    style: str | None = None
 
 
 @dataclass
@@ -164,6 +196,13 @@ class Plan:
     characters: list
     unrenderable: list
     languages: list
+
+
+@dataclass(frozen=True)
+class ExistingPack:
+    codepoints: frozenset
+    languages: tuple
+    size: int
 
 
 @dataclass
@@ -211,9 +250,17 @@ def range_set(ranges):
     return frozenset(codepoint for first, last in ranges for codepoint in range(first, last + 1))
 
 
+def check_mirrors(mirrors, where):
+    if not isinstance(mirrors, list) or any(not isinstance(url, str) or not url.startswith("https://")
+                                            for url in mirrors):
+        raise RecipeError(f"{where} mirrors must be a list of https URLs")
+
+
 def check_source(source, where):
-    if sorted(source) != sorted(SOURCE_FIELDS):
-        raise RecipeError(f"{where} must have exactly {', '.join(SOURCE_FIELDS)}")
+    if not set(SOURCE_FIELDS) <= set(source) <= set(SOURCE_FIELDS) | set(SOURCE_OPTIONAL_FIELDS):
+        raise RecipeError(f"{where} must have exactly {', '.join(SOURCE_FIELDS)} and optionally "
+                          f"{', '.join(SOURCE_OPTIONAL_FIELDS)}")
+    check_mirrors(source.get("mirrors", []), where)
     if (not isinstance(source["file"], str) or "/" in source["file"] or "\\" in source["file"] or
             source["file"].startswith(".") or not source["url"].startswith("https://") or
             len(source["sha256"]) != 64 or not isinstance(source["size"], int) or
@@ -454,12 +501,25 @@ def open_url(url):
     return urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT)
 
 
-def download(source, target, fetch):
+def mirror_base(options, environ=os.environ):
+    base = options.mirror_base or environ.get(MIRROR_VARIABLE) or None
+    if base is not None and not base.startswith("https://"):
+        raise RecipeError(f"the font mirror {base} must be an https URL")
+    return base
+
+
+def source_urls(source, base=None):
+    """Where a pinned font can be downloaded from: the mirror base first, then the recipe's URLs."""
+    urls = [base.rstrip("/") + "/" + source["file"]] if base else []
+    return list(dict.fromkeys([*urls, source["url"], *source.get("mirrors", ())]))
+
+
+def download(source, target, fetch, url=None):
     target.parent.mkdir(parents=True, exist_ok=True)
     stage = target.with_name(target.name + STAGE_SUFFIX)
     digest, size = hashlib.sha256(), 0
     try:
-        with fetch(source["url"]) as response, open(stage, "wb") as output:
+        with fetch(url or source["url"]) as response, open(stage, "wb") as output:
             while chunk := response.read(CHUNK):
                 size += len(chunk)
                 if size > source["size"]:
@@ -484,14 +544,21 @@ def font_file(source, options):
     path = Path(options.cache or cache_directory()) / source["file"]
     if verified(path, source):
         return path
-    try:
-        download(source, path, options.fetch or open_url)
-    except (urllib.error.URLError, OSError) as error:
-        raise RecipeError(
-            f"couldn't download {source['file']} ({source['size'] / MEBIBYTE:.1f} MB) from "
-            f"{source['url']}: {getattr(error, 'reason', None) or error}. Connect to the internet "
-            f"and try again, or download it yourself into {path.parent}") from error
-    return path
+    urls = source_urls(source, mirror_base(options))
+    failure = None
+    for url in urls:
+        try:
+            download(source, path, options.fetch or open_url, url)
+            return path
+        except (urllib.error.URLError, OSError, RecipeError) as error:
+            failure = error
+    if isinstance(failure, RecipeError):
+        raise failure
+    raise RecipeError(
+        f"couldn't download {source['file']} ({source['size'] / MEBIBYTE:.1f} MB) from "
+        f"{', '.join(urls)}: {getattr(failure, 'reason', None) or failure}. Connect to the internet "
+        f"and try again, set {MIRROR_VARIABLE} to a mirror, or download it yourself into "
+        f"{path.parent}") from failure
 
 
 @dataclass(frozen=True)
@@ -605,7 +672,11 @@ def render(setup, style, characters, options):
 
 def build(setup, packs, texts, language, options):
     """The extra.font bytes (None when nothing is needed) and the plan they follow."""
-    result = plan(setup, packs, texts, language)
+    return render_plan(setup, packs, plan(setup, packs, texts, language), options)
+
+
+def render_plan(setup, packs, result, options):
+    """Renders a plan into extra.font bytes, leaving out what some face drops."""
     if not result.characters:
         return None, result
     faces, dropped = render(setup, result.style, result.characters, options)
@@ -698,6 +769,76 @@ class Prepared:
     plan: Plan
     skipped: list
     started: float
+    kept: ExistingPack | None = None
+
+
+def read_at(file, offset, size):
+    file.seek(offset)
+    data = file.read(size)
+    if len(data) != size:
+        raise RecipeError("extra.font is shorter than its header says")
+    return data
+
+
+def face_codepoints(file, offset, size):
+    """The codepoints of one extra.font face, read from its header and index sectors only."""
+    sector = glyph_pack.SECTOR_BYTES
+    header = read_at(file, offset, sector)
+    magic, version, entry_size, per_sector, count, blob_size, *_ = glyph_pack.HEADER.unpack_from(header)
+    seed = int.from_bytes(header[glyph_pack.HEADER_CHECK:glyph_pack.HEADER_CHECK + 4], "little")
+    if (magic, version, entry_size, per_sector) != FACE_SHAPE or blob_size != size or \
+            not 0 < count <= glyph_pack.MAX_GLYPHS or lang_pack.fnv(header[:glyph_pack.HEADER_CHECK]) != seed:
+        raise RecipeError("an extra.font face header is damaged")
+    sectors, roots = glyph_pack.face_layout(count)
+    index = read_at(file, offset + (1 + roots) * sector, sectors * sector)
+    codepoints = set()
+    for number in range(sectors):
+        entries = min(glyph_pack.ENTRIES_PER_SECTOR, count - number * glyph_pack.ENTRIES_PER_SECTOR)
+        start = number * sector
+        codepoints.update(item[0] for item in INDEX_CODEPOINT.iter_unpack(
+            index[start:start + entries * glyph_pack.ENTRY.size]))
+    return frozenset(codepoints)
+
+
+def parse_extra_codepoints(path):
+    """The characters every face of an installed extra.font holds and the languages it lists."""
+    with open(path, "rb") as file:
+        size = os.fstat(file.fileno()).st_size
+        header = read_at(file, 0, glyph_pack.SECTOR_BYTES)
+        magic, version, count, languages, total = glyph_pack.EXTRA_HEADER.unpack_from(header)
+        check = int.from_bytes(header[glyph_pack.CHECK_OFFSET:], "little")
+        if (magic, version, count) != EXTRA_SHAPE or languages > glyph_pack.EXTRA_LANGUAGES or \
+                total != size or lang_pack.fnv(header[:glyph_pack.CHECK_OFFSET]) != check:
+            raise RecipeError("not an intact version 1 extra.font")
+        rows = glyph_pack.EXTRA_ROW.iter_unpack(
+            header[glyph_pack.EXTRA_HEADER.size:glyph_pack.EXTRA_LANGUAGES_OFFSET])
+        faces = [face_codepoints(file, offset, length) for offset, length in rows if length]
+    width = glyph_pack.EXTRA_CODE_BYTES
+    codes = [header[glyph_pack.EXTRA_LANGUAGES_OFFSET + width * index:][:width].rstrip(b"\0").decode("ascii")
+             for index in range(languages)]
+    return ExistingPack(frozenset.intersection(*faces) if faces else frozenset(), tuple(codes), size)
+
+
+def prebuilt_pack(internal, options):
+    """The installed extra.font when it is a prebuilt pack a rebuild must not replace."""
+    if options.force or options.style is not None:
+        return None
+    try:
+        existing = parse_extra_codepoints(extra_path(internal))
+    except (OSError, RecipeError, UnicodeDecodeError, ValueError):
+        return None
+    return existing if len(existing.codepoints) >= PREBUILT_GLYPHS else None
+
+
+def kept_plan(existing, result, skipped):
+    """What a kept prebuilt pack covers, noting what the planned characters need beyond it."""
+    missing = sorted(set(result.characters) - existing.codepoints)
+    languages = sorted(set(result.languages) - set(existing.languages))
+    if missing or languages:
+        skipped.append(f"{EXTRA_FILE}: kept the prebuilt pack, which lacks {len(missing):,} characters "
+                       f"and the languages {', '.join(languages) or 'none'}; use --force to replace it")
+    return Plan(result.style, sorted(existing.codepoints), sorted(set(result.unrenderable) | set(missing)),
+                list(existing.languages))
 
 
 def prepare(volumes, extras=None, options=None, setup=None):
@@ -709,16 +850,25 @@ def prepare(volumes, extras=None, options=None, setup=None):
     checked_folder(volumes.internal)
     packs, texts = gather(volumes, extras, skipped)
     language = extras.language or saved_language(volumes.internal)
-    data, result = build(setup, packs, texts, language, options)
+    result = plan(setup, packs, texts, language)
+    if options.style is not None:
+        result = Plan(options.style, result.characters, result.unrenderable, result.languages)
+    existing = prebuilt_pack(volumes.internal, options)
+    if existing is not None:
+        return Prepared(None, kept_plan(existing, result, skipped), skipped, started, existing)
+    data, result = render_plan(setup, packs, result, options)
     return Prepared(data, result, skipped, started)
 
 
 def finish(volumes, prepared, dry_run=False):
     """Installs prepared bytes on internal storage and reports what happened."""
-    action = install(volumes.internal, prepared.data, dry_run)
     result = prepared.plan
+    if prepared.kept is not None:
+        action, size = "unchanged", prepared.kept.size
+    else:
+        action, size = install(volumes.internal, prepared.data, dry_run), len(prepared.data or b"")
     return Report(extra_path(volumes.internal), action, result.style, len(result.characters),
-                  result.unrenderable, result.languages, len(prepared.data or b""),
+                  result.unrenderable, result.languages, size,
                   time.monotonic() - prepared.started, prepared.skipped)
 
 
@@ -746,6 +896,111 @@ def compute_coverage(recipe, options):
     return ranges_of(candidates)
 
 
+def legacy_pairs(codec, leads, trails, last):
+    found = set()
+    for lead in leads:
+        for trail in trails:
+            if (lead << 8) | trail > last:
+                break
+            try:
+                text = bytes((lead, trail)).decode(codec)
+            except UnicodeDecodeError:
+                continue
+            if len(text) == 1:
+                found.add(ord(text))
+    return found
+
+
+@cache
+def legacy_characters():
+    """The characters of GB2312, Big5 level 1, JIS X 0208 with its cp932 extensions and KS X 1001."""
+    return frozenset().union(*(legacy_pairs(*charset) for charset in LEGACY_CHARSETS))
+
+
+def catalogue_packs(directory=lang_pack.LANGUAGES):
+    """The texts of every translation the player can download, by language code."""
+    return {path.stem: [value for _, value in lang_pack.read_entries(path)]
+            for path in sorted(Path(directory).glob("*.txt"))
+            if path.stem not in (lang_pack.ENGLISH, lang_pack.PSEUDO)}
+
+
+def in_bulk(codepoint):
+    return any(first <= codepoint <= last for first, last in CJK_BULK)
+
+
+def preset_characters(setup, name, packs=None):
+    """The characters a prebuilt pack holds, before rendering."""
+    if name not in PRESETS:
+        raise RecipeError(f"{name} is not a preset; choose from {', '.join(PRESETS)}")
+    coverage = range_set(setup.recipe["coverage"])
+    if name == "complete":
+        return sorted(coverage - setup.drawable)
+    texts = [text for values in (catalogue_packs() if packs is None else packs).values() for text in values]
+    wanted = arabic_shaped_forms(set().union(*map(drawn_characters, texts)))
+    wanted |= legacy_characters() | {codepoint for codepoint in coverage if not in_bulk(codepoint)}
+    return sorted((wanted & coverage) - setup.drawable)
+
+
+def build_preset(setup, name, style, options):
+    """The prebuilt extra.font bytes for a preset in one style, and the plan they follow."""
+    if style not in STYLES:
+        raise RecipeError(f"{style} is not a style; choose from {', '.join(STYLES)}")
+    packs = catalogue_packs()
+    characters = preset_characters(setup, name, packs)
+    result = Plan(style, characters, [], covered_languages(packs, setup.drawable | set(characters)))
+    return render_plan(setup, packs, result, options)
+
+
+def compressed(data, method):
+    """data compressed for download (None for none); the same input always gives the same bytes."""
+    if method == "none":
+        return None
+    if method == "xz":
+        return lzma.compress(data, format=lzma.FORMAT_XZ, preset=XZ_PRESET)
+    if method == "gzip":
+        return gzip.compress(data, compresslevel=GZIP_LEVEL, mtime=0)
+    if method != "zstd":
+        raise RecipeError(f"{method} is not a compression; choose from {', '.join(COMPRESSIONS)}")
+    try:
+        from compression import zstd
+    except ImportError as error:
+        raise RecipeError("zstd compression needs Python 3.14 or later") from error
+    return zstd.compress(data, level=ZSTD_LEVEL)
+
+
+def pack_manifest(name, result, data, packed, method):
+    digest = hashlib.sha256
+    return {"preset": name, "style": result.style, "glyphs": len(result.characters), "bytes": len(data),
+            "sha256": digest(data).hexdigest(), "compression": method,
+            "compressed_bytes": None if packed is None else len(packed),
+            "compressed_sha256": None if packed is None else digest(packed).hexdigest(),
+            "format": PACK_FORMAT, "languages": result.languages,
+            "unrenderable": len(result.unrenderable)}
+
+
+def run_pack(arguments):
+    started = time.monotonic()
+    setup = default_setup(arguments.recipe)
+    style = arguments.style or setup.recipe["styles"][DEFAULT]
+    options = Options(arguments.fonts_dir, mirror_base=arguments.mirror_base)
+    data, result = build_preset(setup, arguments.preset, style, options)
+    if data is None:
+        raise RecipeError(f"the {arguments.preset} preset holds no character the fonts can draw")
+    packed = compressed(data, arguments.compress)
+    arguments.output.parent.mkdir(parents=True, exist_ok=True)
+    arguments.output.write_bytes(data)
+    manifest = pack_manifest(arguments.preset, result, data, packed, arguments.compress)
+    manifest["file"] = arguments.output.name
+    if packed is not None:
+        target = arguments.output.with_name(arguments.output.name + COMPRESSIONS[arguments.compress])
+        target.write_bytes(packed)
+        manifest["compressed_file"] = target.name
+    if arguments.manifest is not None:
+        arguments.manifest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({**manifest, "seconds": round(time.monotonic() - started, 3)}))
+    return 0
+
+
 def read_texts(arguments):
     texts = [Path(path).read_text(encoding="utf-8") for path in arguments.text]
     for path in arguments.catalogue:
@@ -754,7 +1009,8 @@ def read_texts(arguments):
 
 
 def run_build(arguments):
-    options = Options(arguments.fonts_dir, arguments.dry_run)
+    options = Options(arguments.fonts_dir, arguments.dry_run, mirror_base=arguments.mirror_base,
+                      force=arguments.force, style=arguments.style)
     volumes = Volumes(arguments.internal, arguments.music)
     report = rebuild(volumes, Extras(arguments.language), options, default_setup(arguments.recipe))
     print(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
@@ -768,7 +1024,8 @@ def run_render(arguments):
     texts = read_texts(arguments)
     for path in arguments.library:
         texts += library_strings(Path(path).read_bytes())
-    data, result = build(setup, packs, texts, arguments.language, Options(arguments.fonts_dir))
+    options = Options(arguments.fonts_dir, mirror_base=arguments.mirror_base)
+    data, result = build(setup, packs, texts, arguments.language, options)
     if data is not None:
         arguments.output.write_bytes(data)
     print(json.dumps({"style": result.style, "characters": len(result.characters),
@@ -779,7 +1036,7 @@ def run_render(arguments):
 
 def run_coverage(arguments):
     recipe = load_recipe(arguments.recipe)
-    coverage = compute_coverage(recipe, Options(arguments.fonts_dir))
+    coverage = compute_coverage(recipe, Options(arguments.fonts_dir, mirror_base=arguments.mirror_base))
     count = sum(last - first + 1 for first, last in coverage)
     if arguments.check:
         if coverage != recipe["coverage"]:
@@ -806,6 +1063,9 @@ def parse_arguments(argv):
     install_command.add_argument("--music", type=Path, help="the music card, when it holds the library")
     install_command.add_argument("--language", help="menu language (default: the saved setting)")
     install_command.add_argument("--dry-run", action="store_true")
+    install_command.add_argument("--force", action="store_true",
+                                 help="replace a prebuilt pack even with fewer characters")
+    install_command.add_argument("--style", choices=STYLES, help="render in this style and replace any pack")
     render_command = commands.add_parser("render", help="build extra.font into a file")
     render_command.add_argument("--output", type=Path, required=True)
     render_command.add_argument("--language")
@@ -817,15 +1077,25 @@ def parse_arguments(argv):
                                 help="a translation in STR_NAME = text lines")
     coverage_command = commands.add_parser("coverage", help="compute recipe.json coverage")
     coverage_command.add_argument("--check", action="store_true")
-    for command in (install_command, render_command, coverage_command):
+    pack_command = commands.add_parser("pack", help="build a prebuilt extra.font from a preset")
+    pack_command.add_argument("--preset", choices=PRESETS, required=True)
+    pack_command.add_argument("--style", choices=STYLES, help="glyph style (default: the recipe's default)")
+    pack_command.add_argument("--output", type=Path, required=True)
+    pack_command.add_argument("--compress", choices=tuple(COMPRESSIONS), default="none",
+                              help="also write a compressed copy beside the output")
+    pack_command.add_argument("--manifest", type=Path, help="write a JSON manifest of the pack")
+    for command in (install_command, render_command, coverage_command, pack_command):
         command.add_argument("--recipe", type=Path, default=RECIPE)
         command.add_argument("--fonts-dir", type=Path, help="folder holding the pinned fonts (offline use)")
+        command.add_argument("--mirror-base", help=f"https folder to download the pinned fonts from first "
+                                                   f"(default: ${MIRROR_VARIABLE})")
     return parser.parse_args(argv)
 
 
 def main(argv=None):
     arguments = parse_arguments(argv)
-    runner = {"build": run_build, "render": run_render, "coverage": run_coverage}[arguments.command]
+    runner = {"build": run_build, "render": run_render, "coverage": run_coverage,
+              "pack": run_pack}[arguments.command]
     try:
         return runner(arguments)
     except (RecipeError, lang_pack.PackError, glyph_pack.PackError, OSError) as error:
