@@ -12,7 +12,7 @@
 enum {
     PLUG_PROMPT_MS = 15000,
     PLUG_COUNTDOWN_CAPACITY = 40,
-    PLUG_LINE_CAPACITY = 128
+    PLUG_LINE_CAPACITY = 160
 };
 
 typedef struct PlugChooserConfig {
@@ -53,6 +53,7 @@ typedef struct PlugChooser {
     uint8_t heights[PLUG_MODE_COUNT];
     uint8_t beside;
     uint8_t line_rows;
+    bool folded;
     bool timed;
     bool paused;
     bool expired;

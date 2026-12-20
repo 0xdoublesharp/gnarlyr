@@ -1027,7 +1027,19 @@ static void the_hint_sits_under_the_explanation(const PlugChooser *chooser)
     Rect body = theme_content_area(&theme);
     int line = font_line_height(theme.fonts.small);
     CHECK_EQUAL(0, layout.footer.height);
-    CHECK(plug_chooser_has_footer(chooser) == (layout.hint.height > 0));
+    CHECK(plug_chooser_has_footer(chooser) == (layout.hint.height > 0 || chooser->folded));
+    if (chooser->folded) {
+        PlugLine scratch;
+        const char *text = plug_chooser_line(chooser, &scratch);
+        const char *verb = i18n_text(STR_HINT_ALWAYS);
+        size_t length = strlen(text);
+        size_t tail = strlen(verb);
+        CHECK_EQUAL(1, chooser->line_rows);
+        CHECK(layout.hint.height == 0);
+        CHECK(!plug_chooser_hold_saves(chooser) ||
+              (length > tail && strcmp(text + length - tail, verb) == 0));
+        return;
+    }
     if (layout.hint.height == 0) {
         return;
     }
@@ -1349,8 +1361,7 @@ static int fewest_whole_rows(Screen *screen, const PlugChooser *chooser)
 
 static int least_rows_wanted(int count, int turn, int size)
 {
-    int wanted = size == TEXT_SIZE_LARGE ? 2 : 3;
-    wanted = turn == ORIENTATION_LANDSCAPE && size == TEXT_SIZE_MEDIUM ? count : wanted;
+    int wanted = turn == ORIENTATION_LANDSCAPE && size == TEXT_SIZE_MEDIUM ? count : 3;
     return wanted < count ? wanted : count;
 }
 
@@ -1377,6 +1388,53 @@ static void compact_choosers_show_more_whole_rows_at_every_size(void)
     }
 }
 
+static Color earlier[LARGEST_SIDE * LARGEST_SIDE];
+
+static bool line_moves_after(Screen *screen, Rect line, uint32_t later_ms)
+{
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    marquee_watch_start();
+    screen->draw(screen->context, &canvas);
+    CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
+    memcpy(earlier, pixels, sizeof pixels);
+    screen->update(screen->context, later_ms);
+    screen->draw(screen->context, &canvas);
+    int changed = 0;
+    for (int y = line.y; y < line.y + line.height; y++) {
+        for (int x = line.x; x < line.x + line.width; x++) {
+            int at = y * theme.metrics.screen_width + x;
+            changed += pixels[at] != earlier[at] ? 1 : 0;
+        }
+    }
+    return changed > 0;
+}
+
+static void a_one_line_explanation_scrolls_to_show_the_rest(void)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return;
+    }
+    int scrolled = 0;
+    for (int turn = 0; turn < 2; turn++) {
+        for (int place = 0; place < PLACES; place++) {
+            start(ON_A_CABLE);
+            use_theme(0, turn, TEXT_SIZE_LARGE);
+            Screen *screen = open_at(place);
+            const PlugChooser *chooser = chooser_at(place);
+            PlugLine scratch;
+            const char *text = plug_chooser_line(chooser, &scratch);
+            Rect line = plug_chooser_layout(chooser).line;
+            if (chooser->line_rows != 1 || text_width(theme.fonts.small, text) <= line.width) {
+                continue;
+            }
+            CHECK(line_moves_after(screen, line, theme.marquee.pause_ms + 2000));
+            scrolled++;
+        }
+    }
+    CHECK(scrolled > 0);
+}
+
 static void compact_choosers_draw_no_hint_band(void)
 {
     if (!BOARD_COMPACT_DISPLAY) {
@@ -1399,6 +1457,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(compact_choosers_show_more_whole_rows_at_every_size),
         TEST_CASE(compact_choosers_draw_no_hint_band),
+        TEST_CASE(a_one_line_explanation_scrolls_to_show_the_rest),
         TEST_CASE(rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows),
         TEST_CASE(right_to_left_choosers_keep_every_part_on_the_screen),
         TEST_CASE(data_modes_keep_temporary_charging_choices_until_always_is_saved),

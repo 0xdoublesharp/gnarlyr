@@ -28,6 +28,7 @@ enum {
 };
 
 static const char CHECK_MARK[] = "\xE2\x9C\x93";
+static const char FOLD_SEPARATOR[] = " \xC2\xB7 ";
 static const FooterHint ALWAYS_HINT[] = {{FOOTER_KEY_HOLD_PLAY, STR_HINT_ALWAYS}};
 static const FooterHints ALWAYS_FOOTER = {
     .items = ALWAYS_HINT, .count = 1, .align = FOOTER_ALIGN_END};
@@ -69,7 +70,17 @@ const char *plug_chooser_row_line(const PlugChooser *chooser, int row, PlugLine 
 
 const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
 {
-    return plug_chooser_row_line(chooser, chooser->list.selected, line);
+    const char *text = plug_chooser_row_line(chooser, chooser->list.selected, line);
+    if (!BOARD_COMPACT_DISPLAY || !chooser->folded || !plug_chooser_hold_saves(chooser)) {
+        return text;
+    }
+    StringBuilder builder = string_builder_make(line->text, sizeof line->text);
+    string_builder_append(&builder, text);
+    string_builder_append(&builder, FOLD_SEPARATOR);
+    string_builder_append(&builder, footer_hints_key_name(FOOTER_KEY_HOLD_PLAY));
+    string_builder_append_char(&builder, ' ');
+    string_builder_append(&builder, i18n_text(STR_HINT_ALWAYS));
+    return line->text;
 }
 
 const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note)
@@ -291,7 +302,7 @@ static Rect title_area(const PlugChooser *chooser, Rect body)
 
 static int hint_height(const PlugChooser *chooser, int width)
 {
-    if (!BOARD_COMPACT_DISPLAY || !plug_chooser_has_footer(chooser)) {
+    if (!BOARD_COMPACT_DISPLAY || chooser->folded || !plug_chooser_has_footer(chooser)) {
         return 0;
     }
     const Font *font = chooser->config.theme->fonts.small;
@@ -300,6 +311,23 @@ static int hint_height(const PlugChooser *chooser, int width)
                        text_width(font, i18n_text(STR_HINT_ALWAYS));
     int lines = inline_width <= width ? 1 : 2;
     return lines * (font_line_height(font) + FOOTER_LINE_SPACE);
+}
+
+static int hint_height_unfolded(PlugChooser *chooser, int width)
+{
+    bool folded = chooser->folded;
+    chooser->folded = false;
+    int height = hint_height(chooser, width);
+    chooser->folded = folded;
+    return height;
+}
+
+static bool fold_hint(PlugChooser *chooser, int region, int width)
+{
+    bool fold = BOARD_COMPACT_DISPLAY && chooser->line_rows == 1 && scrolls(chooser, region) &&
+                hint_height(chooser, width) > 0;
+    chooser->folded = fold;
+    return fold;
 }
 
 static int line_rows_needed(const PlugChooser *chooser, int width, int most)
@@ -400,6 +428,10 @@ static int fit_wide(PlugChooser *chooser, Rect pane)
         region = fit_rows(chooser, pane.width, (RowRoom){room, room});
     }
     chooser->line_rows = (uint8_t)lines;
+    if (fold_hint(chooser, region, words)) {
+        room += hint_height_unfolded(chooser, words);
+        region = fit_rows(chooser, pane.width, (RowRoom){room, room});
+    }
     return region;
 }
 
@@ -446,6 +478,10 @@ static int fit_tall(PlugChooser *chooser, Rect body, int spare)
         region = fit_rows(chooser, body.width, (RowRoom){room, room - cue});
     }
     chooser->line_rows = (uint8_t)lines;
+    if (fold_hint(chooser, region, width)) {
+        room += hint_height_unfolded(chooser, width);
+        region = fit_rows(chooser, body.width, (RowRoom){room, room - cue});
+    }
     return region;
 }
 
@@ -459,6 +495,7 @@ static void lay_out_tall(PlugChooser *chooser, Rect body)
     chooser->beside = 0;
     int bottom = body.y + body.height - hint_height(chooser, width);
     int region = fit_tall(chooser, body, bottom - top - tall_art(chooser, width) - pad / 2 - pad);
+    bottom = body.y + body.height - hint_height(chooser, width);
     int line = chooser->line_rows * small_line(theme) + pad;
     int cue = scrolls(chooser, region) ? small_line(theme) : 0;
     int art = bottom - top - pad / 2 - region - cue - line;
@@ -544,6 +581,7 @@ static void lay_out(PlugChooser *chooser)
     int band = 0;
     Rect body = body_area(chooser, &band);
     list_view_fit_rows(&chooser->list, chooser->choices.count);
+    chooser->folded = false;
     if (theme_is_portrait(theme)) {
         lay_out_tall(chooser, body);
     } else {
@@ -618,6 +656,7 @@ static void enter(void *context, uint32_t now_ms)
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     PlugChooser *chooser = context;
+    chooser->now_ms = now_ms;
     if (event.key == KEY_VOLUME_UP || event.key == KEY_VOLUME_DOWN) {
         pause_countdown(chooser);
     }
@@ -875,6 +914,7 @@ static void reset(PlugChooser *chooser, PlugChooserConfig config)
     chooser->countdown[0] = '\0';
     chooser->beside = 0;
     chooser->line_rows = 0;
+    chooser->folded = false;
     chooser->model = (ListModel){.context = chooser,
                                  .count = row_count,
                                  .label = row_label,
