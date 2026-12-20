@@ -2855,3 +2855,63 @@ test('the theme gallery learns the player a visitor chose or the route names, no
   assert.equal(routed.chosen(), 'echo-mini');
   assert.equal(routed.getTrack(), '1.1');
 });
+
+test('a collapsed newer-track item expands from a button beside its badge', async () => {
+  const nodes = {};
+  const { window } = bootSite({ href: `${siteOrigin}/docs.html?player=echo`, buildDom: body => guideWithTracks(body, nodes) });
+  const api = window[playerApiName];
+  const [dt] = nodes.added.children;
+  const toggle = dt.querySelector('.guide-preview-toggle');
+  assert.equal(dt.children.indexOf(toggle), dt.children.indexOf(nodes.badge) + 1);
+  assert.equal(toggle.getAttribute('type'), 'button');
+  assert.deepEqual([toggle.hidden, toggle.getAttribute('aria-expanded'), toggle.textContent], [false, 'false', 'Show details']);
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(toggle.textContent, 'Hide details');
+  assert.equal(nodes.added.hasAttribute('data-guide-expanded'), true);
+  // The open state and the button survive a scope pass and a badge redraw.
+  api.set('echo');
+  await window[releasesApiName].refresh({ releases: [] });
+  assert.equal(nodes.added.hasAttribute('data-guide-expanded'), true);
+  assert.equal(dt.querySelectorAll('.guide-preview-toggle').length, 1);
+  // On 1.1 the item is plain content, so the button goes away.
+  api.setTrack('1.1');
+  assert.equal(nodes.added.hasAttribute('data-guide-preview'), false);
+  assert.equal(toggle.hidden, true);
+  toggle.click();
+  assert.equal(nodes.added.hasAttribute('data-guide-expanded'), false);
+});
+
+test('the guide offers an in-page switch to the player\'s other track', () => {
+  const nodes = {};
+  const slot = new FakeElement('p', { class: 'track-switch', 'data-track-switch': '', hidden: true });
+  const current = new FakeElement('strong', { 'data-track-switch-current': '' });
+  const badge = new FakeElement('span', { class: 'release-badge', 'data-track-switch-badge': '' });
+  const choices = new FakeElement('span', { 'data-track-switch-choices': '' });
+  slot.append(current, badge, choices);
+  const { window, replacedUrls, storage } = bootSite({
+    href: `${siteOrigin}/echo/docs.html`,
+    buildDom(body) {
+      body.append(slot);
+      guideWithTracks(body, nodes);
+    },
+  });
+  const api = window[playerApiName];
+  assert.equal(slot.hidden, false);
+  assert.equal(current.textContent, `${brandName} 1.0`);
+  assert.equal(badge.textContent, 'v1.0.1 Stable');
+  const buttons = () => choices.querySelectorAll('[data-track-switch-choice]');
+  assert.deepEqual(buttons().map(btn => btn.textContent), [`Switch to ${brandName} 1.1`]);
+  buttons()[0].click();
+  assert.equal(api.getTrack(), '1.1');
+  assert.equal(storage.get(trackStorageKey), '1.1');
+  assert.equal(replacedUrls.at(-1), '/echo/docs.html?track=1.1');
+  assert.equal(current.textContent, `${brandName} 1.1`);
+  assert.equal(badge.textContent, 'Early Preview');
+  assert.equal(nodes.added.hasAttribute('data-guide-preview'), false);
+  assert.deepEqual(buttons().map(btn => btn.textContent), [`Switch to ${brandName} 1.0`]);
+  assert.equal(buttons()[0].focused, true);
+  // MINI and DAP Neo offer one track, so there is nothing to switch.
+  api.set('echo-mini');
+  assert.equal(slot.hidden, true);
+});

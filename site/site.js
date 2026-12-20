@@ -1960,6 +1960,7 @@
     const trackBadges = [...document.querySelectorAll('[data-track-badge]')];
     // Links to a page per track, such as the header's Known issues (data-track-link="knownIssues").
     const trackLinks = [...document.querySelectorAll('[data-track-link]')];
+    const trackSwitches = [...document.querySelectorAll('[data-track-switch]')];
     let guideModel = guideDefaultModel;
 
     function hashElement(hash = location.hash) {
@@ -2031,6 +2032,27 @@
       return entry.since && compareTracks(activeTrack, entry.since) < 0 ? 'preview' : 'shown';
     }
 
+    function setPreviewExpanded(entry, expanded) {
+      entry.toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      entry.toggle.textContent = expanded ? 'Hide details' : 'Show details';
+      if (expanded) entry.el.setAttribute('data-guide-expanded', '');
+      else entry.el.removeAttribute('data-guide-expanded');
+    }
+
+    // A collapsed newer-track item gets a button beside its badge that shows the rest of it.
+    // The badge itself is redrawn with each release update, so the button stays outside it.
+    function previewToggle(entry) {
+      if (entry.toggle || typeof document.createElement !== 'function') return entry.toggle;
+      entry.toggle = createEl('button', { type: 'button', class: 'guide-preview-toggle', 'aria-expanded': 'false' }, 'Show details');
+      entry.toggle.addEventListener('click', () => {
+        setPreviewExpanded(entry, entry.toggle.getAttribute('aria-expanded') !== 'true');
+      });
+      const badge = entry.el.querySelector('.track-badge');
+      if (badge) badge.after(entry.toggle);
+      else (entry.el.children[0] || entry.el).append(entry.toggle);
+      return entry.toggle;
+    }
+
     // One pass over player and track scope, so neither undoes the other.
     function syncGuideScopes() {
       for (const entry of guideScopedEntries) {
@@ -2038,8 +2060,44 @@
         const state = guideTrackState(entry);
         const shouldHide = (models && !models.includes(guideModel)) || state === 'hidden';
         if (el.hidden !== shouldHide) el.hidden = shouldHide;
-        if (state === 'preview' && !shouldHide) el.setAttribute('data-guide-preview', '');
+        const preview = state === 'preview' && !shouldHide;
+        if (preview) el.setAttribute('data-guide-preview', '');
         else el.removeAttribute('data-guide-preview');
+        const toggle = preview ? previewToggle(entry) : entry.toggle;
+        if (toggle) toggle.hidden = !preview;
+      }
+    }
+
+    // On a page whose content follows the track, a player with more than one track gets an
+    // in-page switch: "You're reading the guide for Gnarlyr 1.0 · Switch to Gnarlyr 1.1".
+    function syncTrackSwitches() {
+      const offered = playerTracks(activePlayer);
+      for (const slot of trackSwitches) {
+        slot.hidden = offered.length < 2 || !activeTrack;
+        if (slot.hidden) continue;
+        const current = slot.querySelector('[data-track-switch-current]');
+        if (current && current.textContent !== `Gnarlyr ${activeTrack}`) current.textContent = `Gnarlyr ${activeTrack}`;
+        const badge = slot.querySelector('[data-track-switch-badge]');
+        if (badge) {
+          badge.className = `release-badge release-badge--${trackRelease(activeTrack)?.channel || 'upcoming'}`;
+          const label = trackLabel(activeTrack);
+          if (badge.textContent !== label) badge.textContent = label;
+        }
+        const choices = slot.querySelector('[data-track-switch-choices]');
+        if (!choices || typeof document.createElement !== 'function') continue;
+        const others = offered.filter(trackId => trackId !== activeTrack);
+        const shown = [...choices.querySelectorAll('[data-track-switch-choice]')].map(btn => btn.dataset.trackSwitchChoice);
+        if (shown.join(' ') === others.join(' ')) continue;
+        clearChildren(choices);
+        for (const trackId of others) {
+          const btn = createEl('button', { type: 'button', class: 'track-switch-choice', 'data-track-switch-choice': trackId },
+            `Switch to Gnarlyr ${trackId}`);
+          btn.addEventListener('click', () => {
+            applyTrack(trackId, { updateUrl: true });
+            choices.querySelector('[data-track-switch-choice]')?.focus();
+          });
+          choices.append(btn);
+        }
       }
     }
 
@@ -2052,6 +2110,7 @@
         if (badge.textContent !== label) badge.textContent = label;
       }
       updateFunnelTracks();
+      syncTrackSwitches();
     }
     document.addEventListener('gnarlyr:releases-updated', updateTrackLabels);
 
@@ -2068,6 +2127,7 @@
       document.documentElement.dataset.selectedTrack = activeTrack || '';
       syncGuideScopes();
       syncTrackLinks();
+      syncTrackSwitches();
       updateFunnelTracks();
     }
 

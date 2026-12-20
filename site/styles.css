@@ -1167,8 +1167,54 @@ footer p { margin-top: 12px; max-width: 760px; }
   font-size: 11px;
   vertical-align: middle;
 }
-[data-guide-preview] > :not(:first-child):not(.track-badge) { display: none; }
+[data-guide-preview]:not([data-guide-expanded]) > :not(:first-child):not(.track-badge):not(.guide-preview-toggle) { display: none; }
 [data-guide-preview] > :first-child { color: var(--muted); }
+.guide-preview-toggle { display: none; }
+[data-guide-preview] .guide-preview-toggle:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-inline-start: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mint);
+  font: 600 12px/1 var(--sans);
+  vertical-align: middle;
+  cursor: pointer;
+}
+[data-guide-preview] .guide-preview-toggle:hover { border-color: var(--mint); background: rgba(124, 237, 228, 0.1); }
+/* "You're reading the guide for Gnarlyr 1.0", with a switch to the player's other tracks. */
+.track-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+}
+.track-switch[hidden] { display: none; }
+.track-switch strong { color: var(--paper); }
+.track-switch-choices { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.track-switch-choice {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid rgba(124, 237, 228, 0.45);
+  border-radius: 999px;
+  background: rgba(124, 237, 228, 0.08);
+  color: var(--mint);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.track-switch-choice:hover { border-color: var(--mint); background: rgba(124, 237, 228, 0.16); }
 .player-switcher-label {
   font-size: 12px;
   font-weight: 600;

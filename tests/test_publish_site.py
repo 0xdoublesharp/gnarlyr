@@ -220,7 +220,8 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         # .release-badge sets its own display later, so the hidden badge needs both classes.
         hide, show = css.index(".release-badge.track-badge { display: none; }"), css.index("[data-guide-preview] .track-badge {")
         self.assertLess(hide, show)
-        self.assertIn("[data-guide-preview] > :not(:first-child):not(.track-badge) { display: none; }", css)
+        self.assertIn("[data-guide-preview]:not([data-guide-expanded]) > :not(:first-child):not(.track-badge)"
+                      ":not(.guide-preview-toggle) { display: none; }", css)
         files = {name: (publisher.SITE / name).read_bytes() for name in ("players-config.js", "docs.html")}
         pages = {"docs.html": files["docs.html"], **publisher.generate_player_pages(files)}
         for path, track in (("docs.html", "1.0"), ("echo/docs.html", "1.0"), ("echo-mini/docs.html", "1.1"),
