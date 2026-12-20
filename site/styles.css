@@ -1147,6 +1147,26 @@ footer p { margin-top: 12px; max-width: 760px; }
 }
 .player-funnel-all:hover { text-decoration: underline; }
 :root[data-player-funnel] [data-player-funnel-alternate] { display: none; }
+.player-funnel-tracks {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--line);
+}
+.player-funnel-tracks[hidden] { display: none; }
+.player-funnel-tracks > .player-switcher-label { padding: 0 6px; }
+/* A newer track's feature, seen from an older track: its badge and first line, collapsed. */
+.track-badge { display: none; }
+[data-guide-preview] .track-badge {
+  display: inline-flex;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+[data-guide-preview] > :not(:first-child):not(.track-badge) { display: none; }
+[data-guide-preview] > :first-child { color: var(--muted); }
 .player-switcher-label {
   font-size: 12px;
   font-weight: 600;

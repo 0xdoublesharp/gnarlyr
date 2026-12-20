@@ -28,6 +28,7 @@
 
     const PLAYER_STORAGE_KEY = 'gnarlyr.player';
     const TARGET_STORAGE_KEY = 'gnarlyr.playerTarget';
+    const TRACK_STORAGE_KEY = 'gnarlyr.track';
     const RELEASES_CACHE_KEY = 'gnarlyr.githubReleases.v1';
     const RELEASES_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -121,6 +122,26 @@
         }
         return normalizePlayer(key) === player;
       });
+    }
+
+    // Release tracks are version lines such as "1.0". A player offers its own tracks.
+    function playerTracks(player) {
+      return PLAYER_MAP.get(player)?.tracks || [];
+    }
+
+    function normalizeTrack(value, player) {
+      if (typeof value !== 'string') return null;
+      const track = value.trim();
+      return playerTracks(player).includes(track) ? track : null;
+    }
+
+    function defaultTrack(player) {
+      return normalizeTrack(PLAYER_MAP.get(player)?.defaultTrack, player) || playerTracks(player)[0] || null;
+    }
+
+    function compareTracks(a, b) {
+      const [x, y] = [a, b].map(track => String(track).split('.').map(Number));
+      return (x[0] - y[0]) || (x[1] - y[1]);
     }
 
     function readStorage(key) {
@@ -737,6 +758,27 @@
       const upcoming = infos.find(info => info.upcoming)?.upcoming;
       const labels = [stable && formatReleaseLabel(stable), preview ? formatReleaseLabel(preview) : upcoming?.label];
       return labels.filter(Boolean).join(' · ') || 'Source build';
+    }
+
+    function trackOfTag(tag) {
+      const version = parseVersionTag(tag);
+      return version ? `${version.majorRaw}.${version.minorRaw}` : null;
+    }
+
+    // The newest release on a track across every target, as publish_site.py labels it before GitHub answers.
+    function trackRelease(trackId) {
+      const releases = Object.values(resolvedReleases || {})
+        .flatMap(info => [info?.primary, info?.preview])
+        .filter(release => release && trackOfTag(release.tag) === trackId);
+      releases.sort((a, b) => compareSemver(b.parsed || b.tag, a.parsed || a.tag));
+      return releases[0] || null;
+    }
+
+    function trackLabel(trackId) {
+      const release = trackRelease(trackId);
+      if (release) return formatReleaseLabel(release);
+      const track = PLAYERS_CONFIG.tracks?.[trackId];
+      return track?.upcoming?.label || (track?.channel === 'stable' ? 'Stable' : 'Source build');
     }
 
     // A player on a stable track and a newer preview track offers one image per track.
@@ -1690,6 +1732,7 @@
     const modelGuides = [...document.querySelectorAll('.model-guide[id]')];
     let activePlayer = DEFAULT_PLAYER;
     let activeTarget = normalizeTarget(DEFAULT_PLAYER) || DEFAULT_PLAYER;
+    let activeTrack = defaultTrack(DEFAULT_PLAYER);
 
     const funnelPages = new Set(['index.html', 'firmware.html', 'install.html', 'comparison.html',
       'docs.html', 'hardware.html', 'recovery.html']);
@@ -1705,7 +1748,9 @@
     let funnelBadge;
     let funnelCurrent;
     let funnelAllLink;
+    let funnelTracks;
     const funnelOptionMetas = new Map();
+    const funnelTrackChoices = [];
     function injectPlayerFunnel() {
       if (!onFunnelPage || (document.documentElement.lang || '').toLowerCase() !== 'en') return;
       const header = document.querySelector('header.header');
@@ -1728,7 +1773,28 @@
         class: 'player-funnel-all',
         href: /^https?:$/i.test(location.protocol || '') ? '/players.html' : 'players.html',
       }, 'All players →');
-      panel.append(head, list, funnelAllLink);
+      // The track choice shows only for a player with more than one track.
+      funnelTracks = createEl('div', { class: 'player-funnel-tracks', role: 'group', 'aria-label': 'Gnarlyr version' });
+      funnelTracks.hidden = true;
+      funnelTracks.append(createEl('span', { class: 'player-switcher-label' }, 'Gnarlyr version'));
+      for (const trackId of Object.keys(PLAYERS_CONFIG.tracks || {})) {
+        const btn = createEl('button', {
+          class: 'player-funnel-option',
+          type: 'button',
+          'data-track-choice': trackId,
+          'aria-pressed': 'false',
+        });
+        const metaEl = createEl('span', { class: 'player-funnel-meta' });
+        btn.append(createEl('span', { class: 'player-funnel-name' }, `Gnarlyr ${trackId}`), metaEl);
+        btn.addEventListener('click', () => {
+          menu.open = false;
+          applyTrack(trackId, { updateUrl: true });
+          funnelTrigger.focus();
+        });
+        funnelTrackChoices.push({ btn, metaEl, trackId });
+        funnelTracks.append(btn);
+      }
+      panel.append(head, list, funnelTracks, funnelAllLink);
       menu.append(funnelTrigger, panel);
 
       const brand = typeof header.querySelector === 'function' ? header.querySelector('.brand') : null;
@@ -1772,11 +1838,26 @@
     }
     if (playerFunnel) document.addEventListener('gnarlyr:releases-updated', updateFunnelBadge);
 
+    function updateFunnelTracks() {
+      if (!funnelTracks) return;
+      const offered = playerTracks(activePlayer);
+      funnelTracks.hidden = offered.length < 2;
+      for (const { btn, metaEl, trackId } of funnelTrackChoices) {
+        const selected = trackId === activeTrack;
+        btn.hidden = !offered.includes(trackId);
+        btn.classList.toggle('is-active', selected);
+        btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        const label = trackLabel(trackId);
+        if (metaEl.textContent !== label) metaEl.textContent = label;
+      }
+    }
+
     function navigatePlayerRoute(profile) {
       if (!scopedRoute || !profile || routeSlug === profile.slug) return;
       const url = new URL(location.href);
       url.pathname = `/${profile.slug}/${routePage === 'index.html' ? '' : routePage}`;
       url.searchParams.delete('player');
+      if (!normalizeTrack(url.searchParams.get('track'), profile.id)) url.searchParams.delete('track');
       // The comparison's player selection belongs to the old model; the new route applies its own preset.
       if (routePage === 'comparison.html') for (const key of ['compare', 'show']) url.searchParams.delete(key);
       if (modelGuides.length) url.hash = activeTarget;
@@ -1861,12 +1942,22 @@
     const playerPickerLinks = modelGuides.length ? [...document.querySelectorAll('.player-picker a[href^="#"]')] : [];
     const guideChoices = playerGuide ? [...playerGuide.querySelectorAll('[data-guide-player]')] : [];
     const guideDefaultModel = guideChoices[0]?.dataset.guidePlayer || DEFAULT_PLAYER;
-    const guideScopedEntries = playerGuide
-      ? [...playerGuide.querySelectorAll('[data-guide-model], figure')].map((el) => ({
-        el,
-        models: (el.dataset.guideModel ?? guideDefaultModel).trim().split(/\s+/).filter(Boolean),
-      }))
-      : [];
+    // Guide items scope by player (data-guide-model) and by track: data-guide-track lists the
+    // tracks that show an item; data-guide-since shows it from a track on and, on older tracks,
+    // collapses it with that track's badge.
+    const guideScopes = new Map();
+    for (const el of playerGuide ? playerGuide.querySelectorAll('[data-guide-model], figure') : []) {
+      guideScopes.set(el, { el, models: (el.dataset.guideModel ?? guideDefaultModel).trim().split(/\s+/).filter(Boolean) });
+    }
+    for (const el of document.querySelectorAll('[data-guide-track], [data-guide-since]')) {
+      const entry = guideScopes.get(el) || { el, models: null };
+      entry.tracks = el.dataset.guideTrack?.trim().split(/\s+/).filter(Boolean) || null;
+      entry.since = el.dataset.guideSince?.trim() || null;
+      guideScopes.set(el, entry);
+    }
+    const guideScopedEntries = [...guideScopes.values()];
+    const trackBadges = [...document.querySelectorAll('[data-track-badge]')];
+    let guideModel = guideDefaultModel;
 
     function hashElement(hash = location.hash) {
       if (!hash || hash.length < 2 || !modelGuides.length) return null;
@@ -1924,14 +2015,74 @@
       if (!selected) return;
       const current = selected.dataset.guidePlayer;
       playerGuide.dataset.playerGuide = current;
+      guideModel = current;
       for (const choice of guideChoices) {
         if (choice === selected) choice.setAttribute('aria-current', 'page');
         else choice.removeAttribute('aria-current');
       }
-      for (const { el, models } of guideScopedEntries) {
-        const shouldHide = !models.includes(current);
+    }
+
+    function guideTrackState(entry) {
+      if (!activeTrack) return 'shown';
+      if (entry.tracks && !entry.tracks.includes(activeTrack)) return 'hidden';
+      return entry.since && compareTracks(activeTrack, entry.since) < 0 ? 'preview' : 'shown';
+    }
+
+    // One pass over player and track scope, so neither undoes the other.
+    function syncGuideScopes() {
+      for (const entry of guideScopedEntries) {
+        const { el, models } = entry;
+        const state = guideTrackState(entry);
+        const shouldHide = (models && !models.includes(guideModel)) || state === 'hidden';
         if (el.hidden !== shouldHide) el.hidden = shouldHide;
+        if (state === 'preview' && !shouldHide) el.setAttribute('data-guide-preview', '');
+        else el.removeAttribute('data-guide-preview');
       }
+    }
+
+    function updateTrackLabels() {
+      for (const badge of trackBadges) {
+        const trackId = badge.dataset.trackBadge;
+        const release = trackRelease(trackId);
+        const label = trackLabel(trackId);
+        badge.className = `release-badge release-badge--${release ? release.channel : 'upcoming'} track-badge`;
+        if (badge.textContent !== label) badge.textContent = label;
+      }
+      updateFunnelTracks();
+    }
+    document.addEventListener('gnarlyr:releases-updated', updateTrackLabels);
+
+    function syncTrack() {
+      document.documentElement.dataset.selectedTrack = activeTrack || '';
+      syncGuideScopes();
+      updateFunnelTracks();
+    }
+
+    function writeTrackParam() {
+      if (document.body?.classList.contains('home') || typeof history === 'undefined'
+        || typeof history.replaceState !== 'function') return;
+      try {
+        const url = new URL(location.href);
+        if (activeTrack && activeTrack !== defaultTrack(activePlayer)) url.searchParams.set('track', activeTrack);
+        else url.searchParams.delete('track');
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
+    }
+
+    // A visitor's track choice. Only an explicit choice is saved, so a fallback for one player
+    // never replaces the track chosen for another.
+    function applyTrack(track, options = {}) {
+      const next = normalizeTrack(track, activePlayer);
+      if (!next) return activeTrack;
+      activeTrack = next;
+      if (options.persist !== false) writeStorage(TRACK_STORAGE_KEY, next);
+      if (options.updateUrl) writeTrackParam();
+      syncTrack();
+      if (options.notify !== false) {
+        const detail = { player: activePlayer, target: activeTarget, track: activeTrack };
+        document.dispatchEvent(new CustomEvent('gnarlyr:track-change', { detail }));
+      }
+      return activeTrack;
     }
 
     function syncModelGuides(model, preferredTarget) {
@@ -1978,6 +2129,11 @@
         writeStorage(PLAYER_STORAGE_KEY, activePlayer);
         if (activeTarget) writeStorage(TARGET_STORAGE_KEY, activeTarget);
       }
+      // ?track= (passed as options.track), then the saved track, then the player's default.
+      // A track this player does not offer falls back to its default.
+      const explicitTrack = normalizeTrack(options.track, activePlayer);
+      if (explicitTrack) writeStorage(TRACK_STORAGE_KEY, explicitTrack);
+      activeTrack = explicitTrack || normalizeTrack(readStorage(TRACK_STORAGE_KEY), activePlayer) || defaultTrack(activePlayer);
       document.documentElement.dataset.selectedPlayer = activePlayer;
       document.documentElement.dataset.selectedTarget = activeTarget;
 
@@ -2061,12 +2217,14 @@
         link.href = resolveSiteHref(`players.html?player=${activePlayer}#tour`, link);
       }
       syncPlayerGuide(activePlayer);
+      syncTrack();
       syncModelGuides(activePlayer, activeTarget);
 
       if (options.updateUrl && !scopedRoute && typeof history !== 'undefined' && typeof history.replaceState === 'function') {
         try {
           const url = new URL(location.href);
           url.searchParams.set('player', activePlayer);
+          if (!normalizeTrack(url.searchParams.get('track'), activePlayer)) url.searchParams.delete('track');
           if (options.hash !== undefined) url.hash = options.hash;
           else if (modelGuides.length && activeTarget) url.hash = `#${activeTarget}`;
           history.replaceState(null, '', url.pathname + url.search + url.hash);
@@ -2082,7 +2240,7 @@
       }
 
       if (options.notify !== false) {
-        const detail = { player: activePlayer, target: activeTarget };
+        const detail = { player: activePlayer, target: activeTarget, track: activeTrack };
         document.dispatchEvent(new CustomEvent('gnarlyr:player-change', { detail }));
         document.dispatchEvent(new CustomEvent('gnarlyr:playerchange', { detail }));
       }
@@ -2245,6 +2403,7 @@
     const initialSelection = initialPlayerSelection();
     applyPlayer(initialSelection.player, {
       target: initialSelection.target,
+      track: new URLSearchParams(location.search).get('track') || undefined,
       persist: initialSelection.persist,
       fromHash: initialSelection.fromHash,
       notify: false,
@@ -2255,6 +2414,7 @@
     releaseAssets = cachedReleases || [];
     resolvedReleases = resolveAllReleases(cachedReleases || [], { includeManifestFallback: !cachedReleases });
     updateFunnelBadge();
+    updateTrackLabels();
     if (needsReleases) {
       renderReleases();
       if (!cachedReleases && typeof fetch === 'function' && /^https?:$/i.test(location.protocol || '')) {
@@ -2275,6 +2435,9 @@
       getProfile: (player = activePlayer) => PLAYER_MAP.get(normalizePlayer(player) || player) || null,
       getTargetProfile: (target = activeTarget) => TARGET_MAP.get(normalizeTarget(target) || target) || null,
       set: (player, options = {}) => applyPlayer(player, options),
+      tracks: (player = activePlayer) => [...playerTracks(normalizePlayer(player) || player)],
+      getTrack: () => activeTrack,
+      setTrack: (track, options = {}) => applyTrack(track, options),
     };
 
     window.gnarlyrReleases = {

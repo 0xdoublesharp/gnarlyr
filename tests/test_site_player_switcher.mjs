@@ -2672,3 +2672,152 @@ json.dump(load_players_config((SITE / 'players-config.js').read_bytes()), sys.st
     assert.equal(config.targets['fosi-neo'].upcoming.label, 'Early Preview');
   }
 });
+
+const trackStorageKey = `${brand}.track`;
+
+function guideWithTracks(body, nodes) {
+  const main = new FakeElement('main', { 'data-player-guide': 'echo' });
+  for (const p of ['echo', 'echo-mini', 'fosi-neo']) {
+    main.append(new FakeElement('a', { href: `docs.html?player=${p}`, 'data-guide-player': p }));
+  }
+  nodes.added = new FakeElement('div', { 'data-guide-since': '1.1', 'data-guide-preview': '' });
+  nodes.badge = new FakeElement('span', { class: 'release-badge track-badge', 'data-track-badge': '1.1' });
+  nodes.added.append(new FakeElement('dt'), new FakeElement('dd'));
+  nodes.added.children[0].append(nodes.badge);
+  nodes.stable = new FakeElement('span', { 'data-guide-track': '1.0' });
+  nodes.preview = new FakeElement('span', { 'data-guide-track': '1.1', hidden: true });
+  nodes.echoPreview = new FakeElement('p', { 'data-guide-model': 'echo', 'data-guide-track': '1.1', hidden: true });
+  main.append(nodes.added, nodes.stable, nodes.preview, nodes.echoPreview);
+  body.append(main);
+}
+
+test('the track follows ?track=, then the saved track, then the player default', () => {
+  const nodes = {};
+  const fromQuery = bootSite({
+    href: `${siteOrigin}/docs.html?player=echo&track=1.1`,
+    buildDom: body => guideWithTracks(body, nodes),
+  });
+  assert.equal(fromQuery.window[playerApiName].getTrack(), '1.1');
+  assert.equal(fromQuery.document.documentElement.dataset.selectedTrack, '1.1');
+  assert.equal(fromQuery.storage.get(trackStorageKey), '1.1');
+  assert.equal(nodes.added.hidden, false);
+  assert.equal(nodes.added.hasAttribute('data-guide-preview'), false);
+  assert.deepEqual([nodes.stable.hidden, nodes.preview.hidden, nodes.echoPreview.hidden], [true, false, false]);
+
+  const saved = bootSite({
+    href: `${siteOrigin}/docs.html`,
+    storage: new Map([[playerStorageKey, 'echo'], [trackStorageKey, '1.1']]),
+    buildDom: body => guideWithTracks(body, {}),
+  });
+  assert.equal(saved.window[playerApiName].getTrack(), '1.1');
+  const savedAndQuery = bootSite({
+    href: `${siteOrigin}/docs.html?track=1.0`,
+    storage: new Map([[trackStorageKey, '1.1']]),
+    buildDom: body => guideWithTracks(body, {}),
+  });
+  assert.equal(savedAndQuery.window[playerApiName].getTrack(), '1.0');
+  assert.equal(savedAndQuery.storage.get(trackStorageKey), '1.0');
+
+  const fresh = {};
+  const byDefault = bootSite({ href: `${siteOrigin}/docs.html`, buildDom: body => guideWithTracks(body, fresh) });
+  assert.equal(byDefault.window[playerApiName].getTrack(), '1.0');
+  assert.equal(byDefault.document.documentElement.dataset.selectedTrack, '1.0');
+  assert.equal(byDefault.storage.has(trackStorageKey), false);
+  // A newer track's feature stays visible but collapsed, with the track's label.
+  assert.equal(fresh.added.hidden, false);
+  assert.equal(fresh.added.hasAttribute('data-guide-preview'), true);
+  assert.equal(fresh.badge.textContent, 'Early Preview');
+  assert.equal(fresh.badge.classList.contains('release-badge--upcoming'), true);
+  assert.deepEqual([fresh.stable.hidden, fresh.preview.hidden, fresh.echoPreview.hidden], [false, true, true]);
+});
+
+test('a track the player does not offer falls back to its default without replacing the saved choice', async () => {
+  const nodes = {};
+  const { window, storage } = bootSite({
+    href: `${siteOrigin}/docs.html?player=echo-mini&track=1.0`,
+    storage: new Map([[trackStorageKey, '1.0']]),
+    buildDom: body => guideWithTracks(body, nodes),
+  });
+  const api = window[playerApiName];
+  assert.equal(api.get(), 'echo-mini');
+  assert.equal(api.getTrack(), '1.1');
+  assert.deepEqual([...api.tracks()], ['1.1']);
+  assert.equal(storage.get(trackStorageKey), '1.0');
+  // MINI offers no 1.0, so its 1.1 items read as plain content.
+  assert.equal(nodes.added.hasAttribute('data-guide-preview'), false);
+  assert.equal(nodes.preview.hidden, false);
+  assert.equal(nodes.echoPreview.hidden, true);
+  assert.equal(api.setTrack('1.0'), '1.1');
+
+  // Changing the player checks the track again; ECHO gets the saved 1.0 back.
+  api.set('echo');
+  assert.equal(api.getTrack(), '1.0');
+  assert.equal(nodes.added.hasAttribute('data-guide-preview'), true);
+  assert.equal(nodes.stable.hidden, false);
+  api.setTrack('1.1');
+  api.set('fosi-neo');
+  assert.equal(api.getTrack(), '1.1');
+  assert.equal(storage.get(trackStorageKey), '1.1');
+
+  // A published preview replaces the badge's upcoming label.
+  api.set('echo');
+  api.setTrack('1.0');
+  await window[releasesApiName].refresh({
+    releases: [{
+      tag_name: 'v1.1.0-alpha.1',
+      prerelease: true,
+      assets: [{ name: neoImage, browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/${neoImage}` }],
+    }],
+  });
+  assert.equal(nodes.badge.textContent, 'v1.1.0-alpha.1 Preview');
+  assert.equal(nodes.badge.classList.contains('release-badge--alpha'), true);
+});
+
+test('the header menu offers a track choice only for players with more than one track', () => {
+  const { window, document, storage, replacedUrls, dispatched } = bootSite({
+    href: `${siteOrigin}/comparison.html?player=echo`,
+    buildDom(body) {
+      body.append(new FakeElement('header', { class: 'header' }));
+    },
+  });
+  const menu = document.querySelector('.player-funnel');
+  const group = menu.querySelector('.player-funnel-tracks');
+  const choices = menu.querySelectorAll('[data-track-choice]');
+  assert.deepEqual(choices.map(choice => choice.dataset.trackChoice), ['1.0', '1.1']);
+  assert.deepEqual(choices.map(choice => choice.collectText()), [`${brandName} 1.0 v1.0.1 Stable`, `${brandName} 1.1 Early Preview`]);
+  assert.equal(group.hidden, false);
+  assert.deepEqual(choices.map(choice => choice.getAttribute('aria-pressed')), ['true', 'false']);
+  // Track choices never join the player options' keyboard cycle.
+  assert.equal(menu.querySelectorAll('[data-player-choice]').length, 3);
+
+  menu.open = true;
+  choices[1].click();
+  assert.equal(menu.open, false);
+  assert.equal(menu.querySelector('.player-funnel-trigger').focused, true);
+  assert.equal(window[playerApiName].getTrack(), '1.1');
+  assert.equal(document.documentElement.dataset.selectedTrack, '1.1');
+  assert.equal(storage.get(trackStorageKey), '1.1');
+  assert.deepEqual(choices.map(choice => choice.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.equal(replacedUrls.at(-1), '/comparison.html?player=echo&track=1.1');
+  assert.deepEqual({ ...dispatched.at(-1).detail }, { player: 'echo', target: 'echo', track: '1.1' });
+
+  menu.querySelector('[data-player-choice="echo-mini"]').click();
+  assert.equal(group.hidden, true);
+  assert.equal(window[playerApiName].getTrack(), '1.1');
+  menu.querySelector('[data-player-choice="echo"]').click();
+  assert.equal(group.hidden, false);
+  choices[0].click();
+  assert.equal(replacedUrls.at(-1), '/comparison.html?player=echo');
+  assert.equal(storage.get(trackStorageKey), '1.0');
+});
+
+test('switching to a player route drops a ?track= that player does not offer', () => {
+  const { document, navigations } = bootSite({
+    href: `${siteOrigin}/echo/install.html?track=1.0`,
+    buildDom(body) {
+      body.append(new FakeElement('header', { class: 'header' }));
+    },
+  });
+  document.querySelector('[data-player-choice="fosi-neo"]').click();
+  assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/install.html`]);
+});
