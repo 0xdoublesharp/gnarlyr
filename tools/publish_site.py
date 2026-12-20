@@ -1163,13 +1163,17 @@ def add_feature_blocks(files):
     files["firmware.html"] = source.encode()
 
 
-def add_install_guides(files):
-    """install.html: a guide for each target without a hand-written one, from players-config.js."""
+PREVIEW_COMPANION = (1, 1)
+
+
+def add_install_guides(files, preview_companion=None):
+    """install.html: a guide for each target without a hand-written one, from players-config.js.
+    The alpha preview passes PREVIEW_COMPANION so the guides look as they will once Companion 1.1 ships."""
     source = files["install.html"].decode()
     if site_install.MARKER not in source:
         return
     files["install.html"] = site_install.fill(source, load_players_config(files["players-config.js"]),
-                                              files["companion.html"].decode()).encode()
+                                              files["companion.html"].decode(), preview_companion).encode()
 
 
 def add_discovery_pages(files):
@@ -1353,7 +1357,7 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
         tour = player_tour.panel(players, files, tour_version())
         files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
     add_feature_blocks(files)
-    add_install_guides(files)
+    add_install_guides(files, PREVIEW_COMPANION if alpha_preview else None)
     add_discovery_pages(files)
     add_site_chrome(files)
     studio_packs(files, catalog)

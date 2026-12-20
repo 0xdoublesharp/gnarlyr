@@ -303,9 +303,10 @@ def guide(config, target_id, offered):
 </section>'''
 
 
-def fill(source, config, companion_html):
-    """Replace install.html's marker with a guide for each target that has no hand-written one."""
-    offered = companion_offered(companion_html)
+def fill(source, config, companion_html, preview_companion=None):
+    """Replace install.html's marker with a guide for each target that has no hand-written one.
+    preview_companion: a (major, minor) Companion the local alpha preview treats as released."""
+    offered = max(companion_offered(companion_html), preview_companion or (0, 0))
     if source.count(MARKER) != 1:
         raise ValueError(f"install.html needs one {MARKER}")
     written = [target_id for target_id in config["targets"] if f'id="{target_id}"' in source]

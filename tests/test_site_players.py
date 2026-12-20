@@ -806,6 +806,10 @@ class PlayerPathTests(unittest.TestCase):
                                       r'data-release-cta-track="1\.1" data-release-when="available">')
         with self.assertRaisesRegex(ValueError, "one Companion release"):
             site_install.fill(source, config, later + companion)
+        preview = site_install.fill(source, config, companion, publish_site.PREVIEW_COMPANION)
+        for target_id in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            with self.subTest(preview=target_id):
+                self.assertNotIn("isn’t released yet", install_guide(preview, target_id))
 
     def test_install_guides_name_only_their_own_players_files(self):
         config = publish_site.load_players_config(self.files["players-config.js"])
