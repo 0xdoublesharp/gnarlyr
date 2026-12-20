@@ -65,7 +65,7 @@ jobs:
           SITE_SOURCE_ROOT: ${{ github.workspace }}
         run: python3 .local/website/tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
       - name: Check firmware host tools before ARM scenarios
-        run: python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests$'
+        run: python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests'
       - name: Check generated assets
         run: python3 tools/firmware.py regen --check --jobs 2
       - name: Check every firmware size budget

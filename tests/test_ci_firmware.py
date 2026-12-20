@@ -12,7 +12,17 @@ class FirmwareShardTests(unittest.TestCase):
     def setUp(self):
         self.names = [f"test_host_{index:02}" for index in range(20)]
         self.names += [f"device_image_boot_case_{index:02}" for index in range(30)]
-        self.names += ["tools_unit_tests", "device_image_build"]
+        self.names += sorted(ci_firmware.PREFLIGHT_TESTS)
+        self.names += ["tools_image_proofs", "device_image_build"]
+
+    def test_ci_preflight_runs_all_non_proof_tool_test_groups(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        match = re.search(r"tools/firmware\.py test --jobs \d+ --regex '([^']+)'", workflow)
+        self.assertIsNotNone(match)
+        pattern = re.compile(match[1])
+        for name in ci_firmware.PREFLIGHT_TESTS:
+            self.assertRegex(name, pattern)
+        self.assertNotRegex("tools_image_proofs", pattern)
 
     def test_ci_runs_the_other_players_outside_the_full_size_shards(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()

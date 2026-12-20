@@ -9,8 +9,10 @@ python3 tools/firmware.py setup
 ```
 
 ## Daily Loop
-- Focused host/emulator test while editing: `python3 tools/firmware.py test --regex '<pattern>'`
-- Full firmware gate before merging: `python3 tools/firmware.py test --jobs 6` (use `--jobs 10` when idle; avoid competing full runs)
+- Daily work & feature merges: `python3 tools/firmware.py test --changed` (optional explicit `[BASE]` or `$ECHO_TEST_BASE`; maps changed paths through `firmware/tests/impact.json`, checks formatting on changed C/H files, runs `target_audit*` and `sizes` when relevant, and auto-escalates to `--full` on boot/overlay/linker/harness changes)
+- Quick host-only verification (skips ARM build & emulator): `python3 tools/firmware.py test --fast --jobs 6`
+- Single test or focused subset while editing: `python3 tools/firmware.py test --regex '<pattern>'`
+- Full firmware gate (release cuts, core boot/overlay/linker/harness changes, or local merges without PR CI): `python3 tools/firmware.py test --full --jobs 6` (use `--jobs 10` when idle; serialized by a Scratch lock, never run two competing full runs)
 - ARM Flash/RAM budgets across all 6 presets: `python3 tools/firmware.py sizes`
 - Root Python suite: `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
 - [Website checks and publication](https://github.com/0xdoublesharp/gnarlyr-website) run in the website repository.

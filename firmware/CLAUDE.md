@@ -15,7 +15,10 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 ## Commands
 - `python3 tools/firmware.py setup`
 - `python3 tools/firmware.py build --preset <dev|mini-512-dev|fosi-neo-dev|device|release|...>`
-- `python3 tools/firmware.py test --regex '<pattern>'` (focused while editing; full `--jobs 6` gate before merging)
+- `python3 tools/firmware.py test --changed [BASE]` (default gate for daily work and feature merges; uses `tests/impact.json` and auto-escalates to `--full` on core boot/overlay/linker/harness changes)
+- `python3 tools/firmware.py test --fast` (host and static checks only; skips ARM image build and emulator scenarios)
+- `python3 tools/firmware.py test --regex '<pattern>'` (single test or focused subset while editing)
+- `python3 tools/firmware.py test --full --jobs 6` (complete suite including `sweep`, `harness`, and `benchmark`, serialized via Scratch lock; use only for release cuts, core boot/overlay/linker/harness changes, or local merges without PR CI — never run two competing full suites)
 - `python3 tools/firmware.py sizes`
 - `python3 tools/firmware.py regen --check`
 - `python3 tools/firmware.py sim --card /path/to/music`

@@ -38,14 +38,19 @@ function(player_add_image_batches scenario)
     if(count EQUAL 0)
         return()
     endif()
+    get_filename_component(scenario_name "${scenario}" NAME_WE)
     if(count EQUAL 1)
         player_add_image_test("${scenario}" device_image_boot_${ARGN} 100 900 ${ARGN})
+        if(scenario_name STREQUAL "test_23_timing_kit")
+            set_property(TEST device_image_boot_${ARGN} APPEND PROPERTY LABELS benchmark)
+        endif()
         return()
     endif()
-    get_filename_component(scenario_name "${scenario}" NAME_WE)
     set(batch_limit 10)
-    if(scenario_name MATCHES "^test_(19_core_load|21_bluetooth|22_meter_styles|28_usb_audio|34_gestures)$")
-        set(batch_limit 4)
+    if(scenario_name MATCHES "^test_(21_battery|21_gain_filter|36_theme_art_feed|28_usb_audio)$")
+        set(batch_limit 2)
+    elseif(scenario_name MATCHES "^test_(19_core_load|21_bluetooth|22_meter_styles|34_gestures|36_stage_module|13_modules|40_motion|44_high_rate_feed|35_small_block_feed|21_charger_start|04_usb|46_audio_scope)$")
+        set(batch_limit 3)
     endif()
     math(EXPR batches "(${count} + ${batch_limit} - 1) / ${batch_limit}")
     foreach(batch RANGE 1 ${batches})
@@ -57,8 +62,11 @@ function(player_add_image_batches scenario)
         if(cost GREATER_EQUAL 1000)
             set(cost 900)
         endif()
-        player_add_image_test("${scenario}" device_image_boot_${scenario_name}_batch_${batch}
-            ${cost} ${timeout} ${cases})
+        set(batch_test device_image_boot_${scenario_name}_batch_${batch})
+        player_add_image_test("${scenario}" ${batch_test} ${cost} ${timeout} ${cases})
+        if(scenario_name STREQUAL "test_23_timing_kit")
+            set_property(TEST ${batch_test} APPEND PROPERTY LABELS benchmark)
+        endif()
     endforeach()
 endfunction()
 
@@ -69,8 +77,15 @@ function(player_add_boot_test board fixture script)
     if(board STREQUAL "mini-8gb")
         string(JSON FIRMWARE_UPDATE_FILE GET "${FIRMWARE_IDENTITY}" mini_8gb update_file)
     endif()
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_21_charger_start.py"
-        ${prefix}_charger_start 600 900)
+    set(charger_scenario "${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_21_charger_start.py")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${charger_scenario})
+    file(STRINGS ${charger_scenario} charger_case_lines REGEX "^    def test_")
+    set(charger_cases)
+    foreach(case_line IN LISTS charger_case_lines)
+        string(REGEX REPLACE "^    def (test_[A-Za-z0-9_]+).*" "\\1" case_name "${case_line}")
+        list(APPEND charger_cases ${case_name})
+    endforeach()
+    player_add_image_test("${charger_scenario}" ${prefix}_charger_start 600 900 ${charger_cases})
     set_tests_properties(${prefix}_charger_start PROPERTIES FIXTURES_REQUIRED ${fixture})
 
     player_emulator_timeout(timeout 300)
@@ -94,7 +109,13 @@ function(player_add_decoder_test codec tool seconds)
             --program ${PROJECT_SOURCE_DIR}/build/device/platform/device/core1_${codec}.bin
             --tool $<TARGET_FILE:${tool}> ${ARGN}
     )
-    set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED device_image COST 300 TIMEOUT ${timeout})
+    set_tests_properties(${name} PROPERTIES
+        FIXTURES_REQUIRED device_image
+        SKIP_RETURN_CODE 77
+        LABELS "player_image;core1"
+        COST 300
+        TIMEOUT ${timeout}
+    )
 endfunction()
 
 set(settle_figure_cases
@@ -112,6 +133,7 @@ if(ECHO_BOARD STREQUAL "mini-512")
     set_tests_properties(mini_8gb_emulator_build PROPERTIES
         FIXTURES_SETUP mini_8gb_image
         RESOURCE_LOCK firmware_images
+        LABELS device_image
     )
     player_add_boot_test(mini-512 device_image test_mini_boot.py --board mini-512)
     player_add_boot_test(mini-8gb mini_8gb_image test_mini_boot.py --board mini-8gb)
@@ -165,11 +187,17 @@ elseif(ECHO_BOARD STREQUAL "echo")
                 player_add_image_test("${echo_image_tests}" ${test_name} 1000 1500 ${case_name})
             elseif(case_name MATCHES "^test_(dsd128|opus_2_5ms)_resume_at_[0-9]+_ms_in_core_1s_load_window_stays_fed$"
                     OR case_name MATCHES "^test_(192|176)_khz_small_block_flac_stays_fed_at_start_phases_"
-                    OR case_name STREQUAL "test_playback_resumed_with_the_screen_off_after_a_pause_stays_fed"
+                    OR case_name STREQUAL "test_battery_playback_matrix_has_no_underruns")
+                player_add_image_test("${echo_image_tests}" ${test_name} 1000 900 ${case_name})
+                set_property(TEST ${test_name} APPEND PROPERTY LABELS sweep)
+            elseif(case_name STREQUAL "test_playback_resumed_with_the_screen_off_after_a_pause_stays_fed"
                     OR case_name STREQUAL "test_opus_started_after_the_screen_timeout_stays_fed_after_the_screen_wakes"
-                    OR case_name STREQUAL "test_battery_playback_matrix_has_no_underruns"
                     OR case_name STREQUAL "test_usb_audio_streams_192000_asynchronous_bit_exact")
                 player_add_image_test("${echo_image_tests}" ${test_name} 1000 900 ${case_name})
+            elseif(case_name STREQUAL "test_the_key_wait_comparison_catches_a_wait_that_does_not_rest"
+                    OR case_name STREQUAL "test_the_key_wait_comparison_catches_a_wait_that_ends_late")
+                player_add_image_test("${echo_image_tests}" ${test_name} 100 900 ${case_name})
+                set_property(TEST ${test_name} APPEND PROPERTY LABELS harness)
             elseif(case_name STREQUAL "test_normal_boot_reaches_the_home_screen_using_only_the_user_volume"
                     OR case_name STREQUAL "test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2")
                 player_add_image_test("${echo_image_tests}" ${test_name} 100 900 ${case_name})
@@ -183,8 +211,10 @@ elseif(ECHO_BOARD STREQUAL "echo")
         set(test_name emulator_snapshot_parity_${mode})
         if(mode STREQUAL "native")
             set(native_enabled 1)
+            set(parity_labels player_image)
         else()
             set(native_enabled 0)
+            set(parity_labels "player_image;harness")
         endif()
         add_test(NAME ${test_name}
             COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
@@ -198,7 +228,7 @@ elseif(ECHO_BOARD STREQUAL "echo")
             ENVIRONMENT "PLAYER_EMU_NATIVE=${native_enabled}"
             FIXTURES_REQUIRED device_image
             SKIP_RETURN_CODE 77
-            LABELS player_image
+            LABELS "${parity_labels}"
             PROCESSORS 1
             COST 100
             TIMEOUT ${echo_scenario_timeout}
@@ -210,6 +240,7 @@ elseif(ECHO_BOARD STREQUAL "echo")
             -DBUILD_DIR=${CMAKE_BINARY_DIR} -DMODULE=${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake
             -P ${CMAKE_CURRENT_SOURCE_DIR}/check_emulator_timeouts.cmake
     )
+    set_tests_properties(emulator_timeouts_follow_the_scale PROPERTIES LABELS device_image)
     player_add_decoder_test(mp3 mp3_decode_tool 180)
     player_add_decoder_test(vorbis ogg_packet_tool 180)
     player_add_decoder_test(opus ogg_packet_tool 600)
@@ -217,6 +248,4 @@ elseif(ECHO_BOARD STREQUAL "echo")
     player_add_decoder_test(wma wma_decode_tool 600 --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/wma)
     player_add_decoder_test(ape ape_stream_tool 600 --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ape)
     player_add_decoder_test(m4a m4a_stream_tool 300)
-    set_tests_properties(core1_mp3_decodes_in_emulator core1_vorbis_decodes_in_emulator
-        core1_opus_decodes_in_emulator core1_m4a_decodes_in_emulator PROPERTIES SKIP_RETURN_CODE 77)
 endif()

@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Build, regenerate and check firmware; install-device explicitly accesses the player; formal runs tools/formal.py."""
 import argparse
+import contextlib
+import fcntl
+import fnmatch
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +56,24 @@ DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "m
 # Every shipped ARM image: ECHO, ECHO MINI 512 MB and 8 GB, and DAP Neo, release and device where one exists.
 SIZE_PRESETS = ("release", "device", "mini-512-release", "mini-8gb-device", "fosi-neo-release", "fosi-neo-device")
 FUZZ_DICTIONARIES = SOURCE / "tests/fuzz/dictionaries"
+IMPACT_FILE = SOURCE / "tests/impact.json"
+FAST_EXCLUDE_LABEL = "^(player_image|device_image|core1)$"
+FULL_TEST_LOCK = SCRATCH / "locks/full-test.lock"
+CHANGED_FULL_LIMIT = 40
+SKIPPED_CHANGED_LABELS = frozenset({"sweep", "harness", "benchmark"})
+STATIC_CHECK_TESTS = ("no_comments", "no_text_literals", "no_identity_literals", "no_unserviced_delays")
+TARGET_AUDIT_TRIGGER_GLOBS = ("firmware/src/**", "firmware/cmake/screen_modules.cmake")
+SIZE_TRIGGER_GLOBS = (
+    "firmware/src/**",
+    "firmware/platform/device/**",
+    "firmware/assets/**",
+    "firmware/boards/**",
+    "firmware/cmake/**",
+    "firmware/CMakeLists.txt",
+    "firmware/CMakePresets.json",
+    "firmware/identity.json",
+)
+FORMAT_PREFIXES = ("firmware/src/", "firmware/platform/", "firmware/tests/")
 
 
 def link_directory(path, target):
@@ -187,15 +209,210 @@ def check_emulator_tests(tests, preset):
         raise ValueError(f"{preset} is missing emulator checks: " + ", ".join(sorted(missing)))
 
 
-def selected_tests(regex, env, preset="dev"):
+def selected_tests(regex, env, preset="dev", exclude_label=None):
     command = ["ctest", "--test-dir", SOURCE / "build" / preset, "--show-only=json-v1"]
     if regex:
         command += ["-R", regex]
+    if exclude_label:
+        command += ["-LE", exclude_label]
     output = subprocess.check_output(command, cwd=SOURCE, env=env, text=True)
     tests = json.loads(output)["tests"]
     if not tests:
         raise ValueError("No tests matched; check --regex or --group")
     return tests
+
+
+def glob_to_regex(pattern):
+    parts = ["^"]
+    index = 0
+    length = len(pattern)
+    while index < length:
+        if pattern[index:index + 3] == "**/":
+            parts.append("(?:[^/]+/)*")
+            index += 3
+        elif pattern[index:index + 2] == "**":
+            parts.append(".*")
+            index += 2
+        elif pattern[index] == "*":
+            parts.append("[^/]*")
+            index += 1
+        elif pattern[index] == "?":
+            parts.append("[^/]")
+            index += 1
+        else:
+            parts.append(re.escape(pattern[index]))
+            index += 1
+    parts.append("$")
+    return re.compile("".join(parts))
+
+
+def glob_match(path, pattern):
+    return glob_to_regex(pattern).fullmatch(path) is not None
+
+
+def load_impact_rules(path=IMPACT_FILE):
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+@contextlib.contextmanager
+def full_test_lock(lock_path=None):
+    path = Path(lock_path) if lock_path is not None else FULL_TEST_LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a+", encoding="utf-8") as handle:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"Waiting for full-suite lock {path}...", flush=True)
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        handle.seek(0)
+        handle.truncate()
+        handle.write(f"pid={os.getpid()} root={ROOT}\n")
+        handle.flush()
+        try:
+            yield path
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def resolve_changed_base(explicit_base, env, root=ROOT):
+    if explicit_base:
+        return explicit_base, "explicit"
+    env_base = env.get("ECHO_TEST_BASE")
+    if env_base:
+        return env_base, "$ECHO_TEST_BASE"
+    for ref in ("@{upstream}", "feat/1.1", "origin/main"):
+        result = subprocess.run(
+            ["git", "-C", str(root), "merge-base", "HEAD", ref],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip(), f"merge-base with {ref}"
+    raise ValueError("Could not resolve --changed base; pass an explicit base or set ECHO_TEST_BASE")
+
+
+def changed_files(base, root=ROOT):
+    diff = subprocess.check_output(
+        ["git", "-C", str(root), "diff", "-z", "--name-only", base],
+        text=True,
+    )
+    untracked = subprocess.check_output(
+        ["git", "-C", str(root), "ls-files", "-z", "--others", "--exclude-standard"],
+        text=True,
+    )
+    paths = {entry for raw in (diff, untracked) for entry in raw.split("\0") if entry}
+    return sorted(paths)
+
+
+def scenario_stem_for(test):
+    for argument in test.get("command", ()):
+        path = Path(argument)
+        if path.suffix == ".py" and path.parent.name == "scenarios":
+            return path.stem
+    return None
+
+
+def test_labels(test):
+    for prop in test.get("properties", ()):
+        if prop.get("name") == "LABELS":
+            value = prop.get("value", ())
+            return {value} if isinstance(value, str) else set(value)
+    return set()
+
+
+def plan_changed_run(files, all_tests, rules, root=ROOT):
+    firmware_files = [path for path in files if path.startswith("firmware/")]
+    format_files = sorted(
+        path for path in firmware_files
+        if Path(path).suffix in {".c", ".h"}
+        and path.startswith(FORMAT_PREFIXES)
+        and (root / path).is_file()
+    )
+    run_sizes = any(glob_match(path, pattern) for path in firmware_files for pattern in SIZE_TRIGGER_GLOBS)
+    all_names = [test["name"] for test in all_tests]
+    if len(firmware_files) > CHANGED_FULL_LIMIT:
+        return {
+            "full": True,
+            "reason": f"{len(firmware_files)} firmware files changed (>{CHANGED_FULL_LIMIT})",
+            "test_names": all_names,
+            "format_files": format_files,
+            "run_sizes": run_sizes,
+            "unmatched_firmware": [],
+        }
+    test_patterns = set()
+    scenarios = set()
+    full_triggers = []
+    unmatched_firmware = []
+    for path in files:
+        matched = [rule for rule in rules if glob_match(path, rule["glob"])]
+        if not matched:
+            if path.startswith("firmware/"):
+                unmatched_firmware.append(path)
+            continue
+        for rule in matched:
+            if rule.get("full"):
+                full_triggers.append((path, rule["glob"]))
+            test_patterns.update(rule.get("tests", ()))
+            scenarios.update(rule.get("scenarios", ()))
+    if full_triggers:
+        path, pattern = full_triggers[0]
+        return {
+            "full": True,
+            "reason": f"full-suite path changed: {path} ({pattern})",
+            "test_names": all_names,
+            "format_files": format_files,
+            "run_sizes": run_sizes,
+            "unmatched_firmware": unmatched_firmware,
+        }
+    if unmatched_firmware:
+        return {
+            "full": True,
+            "reason": f"unmapped firmware path: {unmatched_firmware[0]}",
+            "test_names": all_names,
+            "format_files": format_files,
+            "run_sizes": run_sizes,
+            "unmatched_firmware": unmatched_firmware,
+        }
+    all_name_set = set(all_names)
+    selected = set()
+    if firmware_files:
+        selected.update(name for name in STATIC_CHECK_TESTS if name in all_name_set)
+    if any(glob_match(path, pattern) for path in firmware_files for pattern in TARGET_AUDIT_TRIGGER_GLOBS):
+        selected.update(name for name in all_name_set if name.startswith("target_audit"))
+    for pattern in test_patterns:
+        for name in all_name_set:
+            if fnmatch.fnmatchcase(name, pattern):
+                selected.add(name)
+    for test in all_tests:
+        stem = scenario_stem_for(test)
+        if stem in scenarios and test_labels(test).isdisjoint(SKIPPED_CHANGED_LABELS):
+            selected.add(test["name"])
+    return {
+        "full": False,
+        "reason": None,
+        "test_names": sorted(selected),
+        "format_files": format_files,
+        "run_sizes": run_sizes,
+        "unmatched_firmware": [],
+    }
+
+
+def run_sizes_check(env, python, names, existing=False):
+    from firmware_tasks import print_sizes
+
+    if not existing:
+        for name in names:
+            configure(name, env, python)
+            compile_targets(name, env, ["echo_device_image"])
+    print_sizes(SOURCE, names)
+
+
+def run_format_check(files, env, root=ROOT):
+    if not files:
+        return
+    command = ["clang-format", "--dry-run", "--Werror", *(str(root / path) for path in files)]
+    print("+", " ".join(command), flush=True)
+    subprocess.run(command, cwd=root, env=env, check=True)
 
 
 def fuzz_command(binary, corpus, artifacts, runs, seed, max_length):
@@ -404,6 +621,12 @@ def arguments():
     selection.add_argument("--regex", help="CTest test-name expression; build only selected executables")
     selection.add_argument("--group", choices=GROUPS,
                            help="host runs native tests, smoke checks integration, emulator checks SDL and ARM images")
+    selection.add_argument("--fast", action="store_true",
+                           help="Run host and static checks only, skipping ARM device builds and emulator scenarios")
+    selection.add_argument("--full", action="store_true",
+                           help="Run the complete CTest suite (including sweep, harness and benchmark) with a Scratch lock")
+    selection.add_argument("--changed", nargs="?", const="", default=None, metavar="BASE",
+                           help="Run only tests impacted by changes since BASE (default: merge-base)")
     parser.add_argument("--list", action="store_true", help="List selected tests and build targets without compiling")
     parser.add_argument("--target", action="append", help="Build or fuzz one target; repeat for several targets")
     parser.add_argument("--runs", type=int, help="Fuzzer executions per target")
@@ -421,8 +644,9 @@ def arguments():
                                    (args.dry_run or args.owner_approved, "install-device", "--dry-run/--owner-approved")):
         if enabled and args.action != action:
             parser.error(f"{option} requires {action}")
-    if (args.regex is not None or args.group or args.list or args.test_jobs) and args.action != "test":
-        parser.error("--regex, --group, --list and --test-jobs require the test action")
+    if (args.regex is not None or args.group or args.fast or args.full
+            or args.changed is not None or args.list or args.test_jobs) and args.action != "test":
+        parser.error("--regex, --group, --fast, --full, --changed, --list and --test-jobs require the test action")
     if args.target and args.action not in ("build", "fuzz"):
         parser.error("--target requires the build or fuzz action")
     if args.action == "fuzz":
@@ -468,11 +692,7 @@ def main(argv=None):
             regenerate(SOURCE, env, python, args.check)
         elif args.action == "sizes":
             names = SIZE_PRESETS if args.preset == "dev" else (args.preset,)
-            if not args.existing:
-                for name in names:
-                    configure(name, env, python)
-                    compile_targets(name, env, ["echo_device_image"])
-            print_sizes(SOURCE, names)
+            run_sizes_check(env, python, names, existing=args.existing)
         else:
             from device_release import Release
 
@@ -499,6 +719,75 @@ def main(argv=None):
         return
     configure(preset, env, python)
     if args.action == "test":
+        test_jobs = str(args.test_jobs or args.jobs)
+        base_ctest = ["ctest", "--test-dir", SOURCE / "build" / preset, "--output-on-failure", "--no-tests=error",
+                      "-j", test_jobs]
+        if args.changed is not None:
+            try:
+                base, base_source = resolve_changed_base(args.changed, env, ROOT)
+            except ValueError as error:
+                parser.error(str(error))
+            print(f"Changed-file base: {base} ({base_source})", flush=True)
+            files = changed_files(base, ROOT)
+            if not files:
+                print(f"No changed files since {base}; nothing to run.", flush=True)
+                return
+            all_tests = selected_tests(None, env, preset)
+            plan = plan_changed_run(files, all_tests, load_impact_rules(), ROOT)
+            if plan["full"]:
+                print(f"Escalating --changed to --full: {plan['reason']}", flush=True)
+                if args.list:
+                    for test in all_tests:
+                        print(test["name"])
+                    print("Build targets: all")
+                    if plan["format_files"]:
+                        print("Format check:", ", ".join(plan["format_files"]))
+                    if plan["run_sizes"]:
+                        print("Size check: enabled")
+                    return
+                run_format_check(plan["format_files"], env, ROOT)
+                with full_test_lock():
+                    compile_targets(preset, env, None)
+                    run(base_ctest, env)
+                if plan["run_sizes"]:
+                    run_sizes_check(env, python, SIZE_PRESETS)
+                return
+            regex = ("^(" + "|".join(re.escape(name) for name in plan["test_names"]) + ")$"
+                     if plan["test_names"] else None)
+            tests = selected_tests(regex, env, preset) if regex else []
+            targets = build_targets(tests, target_artifacts(preset)) if tests else []
+            if args.list:
+                for test in tests:
+                    print(test["name"])
+                print("Build targets:", "all" if targets is None else ", ".join(targets) or "none")
+                if plan["format_files"]:
+                    print("Format check:", ", ".join(plan["format_files"]))
+                if plan["run_sizes"]:
+                    print("Size check: enabled")
+                return
+            if not tests and not plan["format_files"] and not plan["run_sizes"]:
+                print(f"No firmware tests impacted by {len(files)} changed file(s) since {base}.", flush=True)
+                return
+            run_format_check(plan["format_files"], env, ROOT)
+            if tests:
+                compile_targets(preset, env, targets)
+                run([*base_ctest, "-R", regex], env)
+            if plan["run_sizes"]:
+                run_sizes_check(env, python, SIZE_PRESETS)
+            return
+        if args.fast:
+            try:
+                tests = selected_tests(None, env, preset, exclude_label=FAST_EXCLUDE_LABEL)
+            except ValueError as error:
+                parser.error(str(error))
+            if args.list:
+                for test in tests:
+                    print(test["name"])
+                print("Build targets: all")
+                return
+            compile_targets(preset, env, None)
+            run([*base_ctest, "-LE", FAST_EXCLUDE_LABEL], env)
+            return
         regex = test_pattern(args.group, preset) if args.group else args.regex
         try:
             tests = selected_tests(regex, env, preset)
@@ -514,12 +803,13 @@ def main(argv=None):
                 print(test["name"])
             print("Build targets:", "all" if targets is None else ", ".join(targets) or "none")
             return
+        if regex is None:
+            with full_test_lock():
+                compile_targets(preset, env, targets)
+                run(base_ctest, env)
+            return
         compile_targets(preset, env, targets)
-        command = ["ctest", "--test-dir", SOURCE / "build" / preset, "--output-on-failure", "--no-tests=error",
-                   "-j", str(args.test_jobs or args.jobs)]
-        if regex:
-            command += ["-R", regex]
-        run(command, env)
+        run([*base_ctest, "-R", regex], env)
     elif args.action == "sim":
         compile_targets(preset, env, ["player_sim"])
         system = SCRATCH / "data" / BUILD_NAME / ("sim-system" if preset == "dev" else f"{preset}-system")

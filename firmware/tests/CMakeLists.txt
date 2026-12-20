@@ -192,6 +192,7 @@ if(ARM_GCC)
     set_tests_properties(device_build PROPERTIES
         FIXTURES_SETUP device_image
         RESOURCE_LOCK firmware_images
+        LABELS device_image
     )
     add_executable(check_device_image device/check_device_image.c)
     target_link_libraries(check_device_image PRIVATE echo_device_logic echo_options)
@@ -201,6 +202,7 @@ if(ARM_GCC)
     set_tests_properties(device_image_passes_the_updater_check PROPERTIES
         FIXTURES_REQUIRED device_image
         SKIP_RETURN_CODE 77
+        LABELS device_image
     )
     if(EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
         include(${CMAKE_CURRENT_SOURCE_DIR}/registration/emulator.cmake)
@@ -216,19 +218,52 @@ add_test(NAME emulator_timeout_scale_arithmetic
 
 set(ECHO_TOOLS_PYTHON ${PROJECT_SOURCE_DIR}/.venv/bin/python)
 if(EXISTS ${ECHO_TOOLS_PYTHON})
-    add_test(NAME battery_tool_tests
-        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest discover -s ${PROJECT_SOURCE_DIR}/tools/tests
-            -p test_battery.py
+    file(GLOB echo_tool_test_files CONFIGURE_DEPENDS
+        ${PROJECT_SOURCE_DIR}/tools/tests/test_*.py)
+    list(SORT echo_tool_test_files)
+    set(echo_tool_tests_fonts)
+    set(echo_tool_tests_sync)
+    set(echo_tool_tests_proofs)
+    set(echo_tool_tests_other)
+    foreach(tool_test_file IN LISTS echo_tool_test_files)
+        get_filename_component(tool_test_name "${tool_test_file}" NAME_WE)
+        if(tool_test_name MATCHES "^test_prove_upgrade$")
+            list(APPEND echo_tool_tests_proofs ${tool_test_name})
+        elseif(tool_test_name MATCHES "(font|glyph|cjk|pinyin)")
+            list(APPEND echo_tool_tests_fonts ${tool_test_name})
+        elseif(tool_test_name MATCHES "^test_echo_sync")
+            list(APPEND echo_tool_tests_sync ${tool_test_name})
+        else()
+            list(APPEND echo_tool_tests_other ${tool_test_name})
+        endif()
+    endforeach()
+    add_test(NAME tools_unit_tests_fonts
+        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest ${echo_tool_tests_fonts}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests
     )
-    add_test(NAME font_recipe_tests
-        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest discover -s ${PROJECT_SOURCE_DIR}/tools/tests
-            -p "test_*font*.py"
+    set_tests_properties(tools_unit_tests_fonts PROPERTIES COST 1000)
+    add_test(NAME tools_unit_tests_sync
+        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest ${echo_tool_tests_sync}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests
     )
-    set_tests_properties(font_recipe_tests PROPERTIES COST 1000)
+    set_tests_properties(tools_unit_tests_sync PROPERTIES COST 1000)
+    add_test(NAME tools_image_proofs
+        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest ${echo_tool_tests_proofs}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests
+    )
+    set_tests_properties(tools_image_proofs PROPERTIES
+        COST 1000
+        RESOURCE_LOCK firmware_images
+        LABELS device_image
+    )
+    if(ARM_GCC)
+        set_tests_properties(tools_image_proofs PROPERTIES FIXTURES_REQUIRED device_image)
+    endif()
     add_test(NAME tools_unit_tests
-        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest discover -s ${PROJECT_SOURCE_DIR}/tools/tests
+        COMMAND ${ECHO_TOOLS_PYTHON} -m unittest ${echo_tool_tests_other}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests
     )
-    set_tests_properties(tools_unit_tests PROPERTIES COST 1000 RESOURCE_LOCK firmware_images)
+    set_tests_properties(tools_unit_tests PROPERTIES COST 1000)
     add_test(NAME cover_decode_matches_pillow
         COMMAND ${ECHO_TOOLS_PYTHON} ${PROJECT_SOURCE_DIR}/tools/check_cover_decode.py
             --tool $<TARGET_FILE:cover_decode_tool>
@@ -256,7 +291,7 @@ if(EXISTS ${ECHO_TOOLS_PYTHON})
             --check
     )
     if(APPLE AND EXISTS /opt/local/lib/libfribidi.0.dylib)
-        set_tests_properties(fonts_up_to_date glyph_packs_up_to_date font_recipe_tests PROPERTIES
+        set_tests_properties(fonts_up_to_date glyph_packs_up_to_date tools_unit_tests_fonts PROPERTIES
             ENVIRONMENT DYLD_FALLBACK_LIBRARY_PATH=/opt/local/lib)
     endif()
     add_test(NAME cover_fixture_up_to_date
