@@ -8,6 +8,7 @@
 #include "extra_font.h"
 #include "fake_hal.h"
 #include "gfx/font_pack.h"
+#include "gfx/text.h"
 #include "library_store.h"
 #include "missing_fonts.h"
 #include "screen_snapshot.h"
@@ -16,6 +17,7 @@
 #include "text_spy.h"
 #include "ui/brand_mark.h"
 #include "ui/header.h"
+#include "ui/status_bar.h"
 
 enum {
     LIBRARY_BYTES = 1024,
@@ -278,6 +280,20 @@ static bool mark_drawn(const Canvas *canvas, const Theme *shown)
     return false;
 }
 
+static bool volume_clears_the_name(const MenuScreen *menu, const Theme *shown)
+{
+    StatusBarState bar = {.playback = STATUS_PLAYBACK_NONE,
+                          .volume = "60",
+                          .title_width = menu->screen.header_title_width,
+                          .logo = !menu->screen.brand_header};
+    int name_end = shown->metrics.padding +
+                   brand_mark_lead_step(
+                       brand_mark_lead_area(header_title_bounds(shown), shown->fonts.header)) +
+                   text_width(shown->fonts.header, FIRMWARE_NAME);
+    Rect volume = status_bar_item_area(shown, &bar, STATUS_BAR_VOLUME);
+    return volume.width == 0 || volume.x >= name_end + shown->metrics.padding;
+}
+
 static void about_draws_at_every_size_and_orientation(void)
 {
     static Color pixels[480 * 480];
@@ -311,6 +327,7 @@ static void about_draws_at_every_size_and_orientation(void)
             CHECK(menu.screen.brand_header);
             CHECK(header_names_the_firmware(&theme));
             CHECK(mark_drawn(&canvas, &theme));
+            CHECK(volume_clears_the_name(&menu, &theme));
             screen_snapshot_write(&canvas, "about-notice", orientation * 10 + size);
             about_layout_notice(NULL);
         }

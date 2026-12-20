@@ -98,13 +98,26 @@ static void draw_rows(MenuScreen *menu, Canvas *canvas, Rect rows, int width)
     }
 }
 
+static int header_step(const Theme *theme)
+{
+    return brand_mark_lead_step(
+        brand_mark_lead_area(header_title_bounds(theme), theme->fonts.header));
+}
+
+static void fit_header(MenuScreen *menu)
+{
+    const Theme *theme = menu->config.theme;
+    menu->screen.header_title_width =
+        (uint16_t)(header_step(theme) + text_width(theme->fonts.header, FIRMWARE_NAME));
+}
+
 static void draw_header(Canvas *canvas, const Theme *theme)
 {
     header_draw(canvas, theme, NULL);
     const Font *font = theme->fonts.header;
     Rect name = header_title_bounds(theme);
     Rect mark = brand_mark_lead_area(name, font);
-    int step = brand_mark_lead_step(mark);
+    int step = header_step(theme);
     Color behind = theme->colors.header_background;
     brand_mark_draw(canvas, (BrandMark){mark, behind, UINT8_MAX, brand_mark_needs_tile(behind)});
     name.x += step;
@@ -143,6 +156,7 @@ static void draw(void *context, Canvas *canvas)
     MenuScreen *menu = context;
     ListView *list = &menu->list;
     const Theme *theme = menu->config.theme;
+    fit_header(menu);
     draw_header(canvas, theme);
     Rect content = draw_notice(canvas, theme, theme_content_area(theme));
     int count = menu->config.item_count;
@@ -177,4 +191,5 @@ void about_layout_attach(MenuScreen *menu)
     menu->model.wraps = false;
     menu->screen.draw = draw;
     menu->screen.brand_header = true;
+    fit_header(menu);
 }
