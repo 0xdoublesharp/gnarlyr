@@ -67,10 +67,13 @@ static void show_saving(void *context, bool restoring)
                     i18n_text(restoring ? STR_RESTORING_SETTINGS : STR_UPDATE_SAVING_SETTINGS));
 }
 
-static void draw_notice(void *context, Canvas *canvas)
+static void draw_figure(void *context, Canvas *canvas)
 {
-    const Screen *screen = context;
-    screen->draw(screen->context, canvas);
+    (void)context;
+    const ExtensionModuleEntry *code = hal_system_extension_code();
+    const Theme *theme = app.notice.config.theme;
+    canvas_fill_rect(canvas, app.motion.area, theme->colors.background);
+    code->motion_draw(&app.motion, canvas, theme, app.motion.area);
 }
 
 static void settle_tick(void)
@@ -83,7 +86,7 @@ static void settle_tick(void)
         return;
     }
     code->motion_tick(&app.motion, now_ms);
-    app_render_area(app.motion.area, (FrameDrawer){draw_notice, &app.notice.screen});
+    app_render_area(app.motion.area, (FrameDrawer){draw_figure, NULL});
 }
 
 static bool settle_read(void *context, uint32_t lba, uint32_t count, void *buffer)

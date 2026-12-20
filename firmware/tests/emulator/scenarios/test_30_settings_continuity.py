@@ -11,6 +11,7 @@ from player_image_harness import (
     english,
     TRIAL_RUNNING,
     fnv1a,
+    lang_pack,
     make_image,
     seal_settings,
     struct,
@@ -35,6 +36,8 @@ TURN_GAP_MS = 200
 DISTINCT_TURNS = 10
 SETTLE_LIMIT_MS = 60000
 FIGURE_COST = 1.06
+STORAGE_CALLS = ("fat_open", "fat_read", "fat_write", "fat_reserve", "fat_delete", "emmc_volume_read",
+                 "emmc_volume_write")
 
 
 def build_of(image):
@@ -136,6 +139,38 @@ class PlayerImageTest(PlayerImageHarness):
         machine.hook_symbol("app_render_area", rendered)
         return watch
 
+    def watch_storage_inside_frames(self, machine):
+        from unicorn.arm_const import UC_ARM_REG_LR
+        inside = [False]
+        returns = set()
+        nested = []
+
+        def left():
+            inside[0] = False
+
+        def entered():
+            inside[0] = True
+            back = machine.reg(UC_ARM_REG_LR) & ~1
+            if back not in returns:
+                returns.add(back)
+                machine.add_address_hook(back, left)
+
+        machine.hook_symbol("app_render_area", entered)
+        for name in STORAGE_CALLS:
+            machine.hook_symbol(name, lambda name=name: nested.append(name) if inside[0] else None)
+        return nested
+
+    def japanese_with_extra_font(self):
+        import font_build
+        import glyph_pack
+        settings = bytearray(self.saved_settings(0, 15, 0))
+        settings[19:24] = b"ja".ljust(5, b"\0")
+        face = glyph_pack.pack_glyphs([font_build.GlyphImage(ord(char), 14, 14, 0, 13, 15, [7] * 196)
+                                       for char in sorted(set("設定を保存中"))])
+        font = glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, ["ja"])
+        return [("settings.bin", seal_settings(settings)), ("backup/1/settings.bin", seal_settings(settings)),
+                ("lang/ja.pack", lang_pack.language_pack("ja")), ("fonts/extra.font", font)]
+
     def run_settle(self, session):
         watch = self.watch_settle(session.machine)
         self.assertEqual("settled", session.machine.run(until_ms=SETTLE_LIMIT_MS))
@@ -203,6 +238,34 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLess(turning["end"] - turning["start"],
                         (still["end"] - still["start"]) * FIGURE_COST)
         self.assertGreater(len(turning["renders"]), DISTINCT_TURNS)
+
+    def test_restoring_from_settings_turns_the_figure_without_touching_storage_inside_a_frame(self):
+        from player_emulator.playback import KEYS, Rig
+        state = saved_state()
+        volume = self.player_volume(
+            [("backup/1/" + name, data) for name, data in state] + self.japanese_with_extra_font() +
+            [("backup/list.bin", backup_list([f"{IDENTITY.version}-aaaa1111", ""], 0)),
+             ("continuity.bin", mark(build_of(self.image)))],
+            folders=["backup", "backup/1", "lang", "fonts"])
+        volume.add_file("Track.wav", self.tagged_wav("Track", "Album", 8000, 60, 4000))
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        machine = rig.machine
+        rig.open_songs()
+        self.assertIsNotNone(rig.first_audio_after(rig.play_song(1)))
+        rig.press_many("back", 3)
+        self.open_backup_picker(rig)
+        watch = self.watch_settle(machine)
+        nested = self.watch_storage_inside_frames(machine)
+        machine.press_key(KEYS["play"], hold_ms=150)
+        self.assertEqual("settled", machine.run(until_ms=machine.milliseconds() + SETTLE_LIMIT_MS))
+        machine.continue_past_stop()
+        self.assert_figure_turned(watch)
+        self.assertEqual([], nested)
+        rig.settle()
+        self.assert_healthy(rig.session)
+        for name, data in state:
+            self.assertEqual(data, self.read(rig.session, name))
 
     def open_backup_picker(self, rig):
         rig.press("previous")
