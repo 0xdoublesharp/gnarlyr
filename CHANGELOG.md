@@ -10,6 +10,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The alpha includes separate first-install and update files for both MINI editions and the DAP Neo. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
 - Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
+- After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
 ## [1.0.2] - 2026-12-20

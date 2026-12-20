@@ -3,13 +3,16 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "app_state.h"
 #include "board.h"
 #include "button_caps.h"
+#include "core/deadline.h"
 #include "core/drive_path.h"
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "device/audio_process.h"
 #include "device/slot_copy.h"
+#include "extension_entry.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "internal_volume.h"
@@ -28,6 +31,12 @@
 _Static_assert(USER_STATE_BUFFER_BASE + LANGUAGE_BUFFER_BYTES <= AUDIO_PROCESS_BASE,
                "language refresh stays below the audio processing slot");
 _Static_assert(LANGUAGE_BUFFER_BYTES >= 512, "language refresh holds a sector");
+
+enum {
+    SETTLE_FRAME_MS = 2 * WIRE_MOTION_FRAME_MS
+};
+
+static BlockDevice settle_devices[2];
 
 static void attach_saved_language(void)
 {
@@ -52,8 +61,77 @@ static void show_saving(void *context, bool restoring)
     if (!i18n_attached()) {
         attach_saved_language();
     }
+    board_extension_start();
+    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
     app_show_notice(i18n_text(restoring ? STR_RESTORE_BACKUP : STR_UPDATE),
                     i18n_text(restoring ? STR_RESTORING_SETTINGS : STR_UPDATE_SAVING_SETTINGS));
+}
+
+static void draw_figure(void *context, Canvas *canvas)
+{
+    (void)context;
+    const ExtensionModuleEntry *code = hal_system_extension_code();
+    const Theme *theme = app.notice.config.theme;
+    canvas_fill_rect(canvas, app.motion.area, theme->colors.background);
+    code->motion_draw(&app.motion, canvas, theme, app.motion.area);
+}
+
+static void settle_tick(void)
+{
+    const ExtensionModuleEntry *code = hal_system_extension_code();
+    uint32_t now_ms = hal_clock_milliseconds();
+    if (code == NULL || app.motion.owner != &app.notice || !code->motion_due(&app.motion, now_ms) ||
+        !deadline_elapsed(now_ms, app.motion.ticked_ms, SETTLE_FRAME_MS) ||
+        rect_is_empty(app.motion.area)) {
+        return;
+    }
+    code->motion_tick(&app.motion, now_ms);
+    app_render_area(app.motion.area, (FrameDrawer){draw_figure, NULL});
+}
+
+static bool settle_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    const BlockDevice *device = context;
+    settle_tick();
+    return device->read(device->context, lba, count, buffer);
+}
+
+static bool settle_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
+{
+    const BlockDevice *device = context;
+    settle_tick();
+    return device->write(device->context, lba, count, buffer);
+}
+
+static void follow_volume(FatVolume *volume, BlockDevice *saved)
+{
+    if (volume == NULL) {
+        return;
+    }
+    *saved = volume->device;
+    volume->device = (BlockDevice){settle_read, saved, saved->write != NULL ? settle_write : NULL};
+}
+
+static void leave_volume(FatVolume *volume, const BlockDevice *saved)
+{
+    if (volume != NULL) {
+        volume->device = *saved;
+    }
+}
+
+static bool run_settle(UserStateDisk *disk, bool changed)
+{
+    UserStateIo io = user_state_fat_io(disk, (uint8_t *)(uintptr_t)USER_STATE_BUFFER_BASE,
+                                       SLOT_COPY_BUFFER_WORDS * 4);
+    io.busy = show_saving;
+    FatVolume *music = disk->music != disk->internal ? disk->music : NULL;
+    follow_volume(disk->internal, &settle_devices[0]);
+    follow_volume(music, &settle_devices[1]);
+    bool settled = user_state_run(&io, hal_system_version(), changed);
+    leave_volume(music, &settle_devices[1]);
+    leave_volume(disk->internal, &settle_devices[0]);
+    wire_motion_end(&app.motion, &app.notice);
+    return settled;
 }
 
 CORE_SEAM bool user_state_module_settle(UsbShared *shared)
@@ -62,10 +140,7 @@ CORE_SEAM bool user_state_module_settle(UsbShared *shared)
     FatVolume *internal = internal_volume_mount();
     FatVolume *music = hal_file_volume() == HAL_VOLUME_CARD ? board_music_volume() : internal;
     UserStateDisk disk = {internal, music};
-    UserStateIo io = user_state_fat_io(&disk, (uint8_t *)(uintptr_t)USER_STATE_BUFFER_BASE,
-                                       SLOT_COPY_BUFFER_WORDS * 4);
-    io.busy = show_saving;
-    if (internal == NULL || !user_state_run(&io, hal_system_version(), changed)) {
+    if (internal == NULL || !run_settle(&disk, changed)) {
         return false;
     }
     shared->trial.settle &= USB_SETTLE_ROLLED_BACK;

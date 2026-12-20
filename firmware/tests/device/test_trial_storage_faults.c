@@ -2,6 +2,7 @@
 
 #include "app/app.h"
 #include "app/debug_loop.h"
+#include "app_state.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "button_caps.h"
@@ -63,6 +64,9 @@ static struct {
     uint32_t settles;
     bool settled_change;
     bool unplugged;
+    bool read_through;
+    uint32_t reads;
+    BlockDevice watched;
     uint8_t bytes[UPDATE_TRIAL_FILE_BYTES];
 } card;
 
@@ -235,6 +239,11 @@ bool user_state_run(const UserStateIo *io, const char *build, bool changed)
     (void)io;
     (void)build;
     card.settles++;
+    card.watched = volume.device;
+    if (card.read_through) {
+        uint8_t sector[FAT_SECTOR_SIZE];
+        CHECK(card.watched.read(card.watched.context, 0, 1, sector));
+    }
     if (fails(SETTLE_USER)) {
         return false;
     }
@@ -303,6 +312,28 @@ void app_show_notice(const char *title, const char *message)
 
 void board_display_service(void)
 {
+}
+
+AppState app;
+
+void app_render_area(Rect area, FrameDrawer drawer)
+{
+    (void)area;
+    (void)drawer;
+}
+
+void board_extension_start(void)
+{
+}
+
+uint32_t hal_clock_milliseconds(void)
+{
+    return 0;
+}
+
+const void *hal_system_extension_code(void)
+{
+    return NULL;
 }
 
 const char SETTINGS_STORE_PATH[] = "/settings.bin";
@@ -584,6 +615,35 @@ static void failed_settle_keeps_work_pending(void)
     }
 }
 
+static bool count_read(void *context, uint32_t lba, uint32_t count, void *out)
+{
+    (void)lba;
+    (void)count;
+    (void)out;
+    CHECK(context == &card);
+    card.reads++;
+    return true;
+}
+
+static void settling_watches_the_volume_and_puts_it_back(void)
+{
+    static const Fault FAULTS[] = {NO_FAULT, SETTLE_USER};
+    for (size_t index = 0; index < TEST_CASE_COUNT(FAULTS); index++) {
+        start((UpdateTrial){UPDATE_TRIAL_NONE, 0}, FAULTS[index]);
+        card.read_through = true;
+        volume.device = (BlockDevice){count_read, &card, NULL};
+        shared.trial.settle = USB_SETTLE_CHANGED;
+        CHECK_EQUAL(FAULTS[index] == NO_FAULT, TRIAL_BOOT_MODULE_ENTRY.settle(&shared));
+        CHECK(card.watched.read != count_read);
+        CHECK(card.watched.write == NULL);
+        CHECK_EQUAL(1, card.reads);
+        CHECK(volume.device.read == count_read);
+        CHECK(volume.device.context == &card);
+        CHECK(volume.device.write == NULL);
+    }
+    volume.device = (BlockDevice){0};
+}
+
 #ifdef ECHO_DEBUG_LOOP
 static DebugScriptRun script;
 static bool started;
@@ -678,6 +738,7 @@ int main(void)
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
         TEST_CASE(promotion_waits_for_a_cable),
         TEST_CASE(failed_settle_keeps_work_pending),
+        TEST_CASE(settling_watches_the_volume_and_puts_it_back),
         TEST_CASE(failed_cleanup_keeps_a_terminal_record),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

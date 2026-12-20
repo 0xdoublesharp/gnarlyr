@@ -97,6 +97,13 @@ function(player_add_decoder_test codec tool seconds)
     set_tests_properties(${name} PROPERTIES FIXTURES_REQUIRED device_image COST 300 TIMEOUT ${timeout})
 endfunction()
 
+set(settle_figure_cases
+    test_saving_settings_after_an_update_keeps_its_figure_turning_until_the_backup_is_done
+    test_restoring_a_backup_keeps_its_figure_turning_until_the_files_are_back
+    test_the_turning_figure_adds_little_to_the_time_settings_take_to_save
+)
+set(settle_figure_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_settings_continuity.py)
+
 if(ECHO_BOARD STREQUAL "mini-512")
     add_test(NAME mini_8gb_emulator_build
         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=mini-8gb-device
@@ -113,12 +120,16 @@ if(ECHO_BOARD STREQUAL "mini-512")
         test_a_cable_plugged_in_while_the_player_runs_asks_before_it_connects
         test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
     )
+    player_add_image_test("${settle_figure_scenario}" mini_512_settings_figure 300 900
+        ${settle_figure_cases})
 elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_boot_test(fosi-neo device_image test_neo_boot.py)
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_14_usb_prompt.py"
         fosi_neo_usb_prompt 100 900
         test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
     )
+    player_add_image_test("${settle_figure_scenario}" fosi_neo_settings_figure 300 900
+        ${settle_figure_cases})
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_throughput.py"
         fosi_neo_usb_storage 300 900
         test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal
