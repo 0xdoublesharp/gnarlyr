@@ -404,6 +404,22 @@ class ThemeToolTests(unittest.TestCase):
             self.save(folder)
             self.assertTrue(theme_pack.check(theme_pack.build(folder))["warnings"])
 
+    def test_a_dim_footer_hint_on_the_header_warns(self):
+        colours = [theme_pack.rgb565("#ffffff")] * len(theme_pack.ROLES)
+        colours[0] = colours[4] = theme_pack.rgb565("#000000")
+        colours[8], colours[10] = theme_pack.rgb565("#245a67"), theme_pack.rgb565("#fff3de")
+        self.assertEqual(["Low contrast: dimmed header_text / header_background in footer hints (below 4.5:1)"],
+                         theme_pack.contrast_warnings(colours))
+        colours[8] = theme_pack.rgb565("#1e4c57")
+        self.assertEqual([], theme_pack.contrast_warnings(colours))
+
+    def test_example_palettes_pass_every_contrast_check(self):
+        for manifest in sorted((theme_pack.ROOT / "examples/themes").glob("*/theme.json")):
+            palette = json.loads(manifest.read_text())["palette"]
+            colours = [theme_pack.rgb565(palette[role]) for role in theme_pack.ROLES]
+            with self.subTest(theme=manifest.parent.name):
+                self.assertEqual([], theme_pack.contrast_warnings(colours))
+
     def test_stable_id_is_preserved_and_metadata_is_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = self.folder(directory)

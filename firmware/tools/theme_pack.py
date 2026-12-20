@@ -59,6 +59,8 @@ ICON_NAMES = re.findall(r"^    ICON_([A-Z_]+)[,\n]", (
     ROOT / "firmware/src/ui/include/ui/icons.h").read_text(), re.MULTILINE)
 SLOTS.update({"icon_" + name.lower(): 256 + index for index, name in enumerate(ICON_NAMES)
               if name not in ("NONE", "COUNT")})
+HEADER_SECONDARY_ALPHA = int(re.search(r"THEME_HEADER_SECONDARY_ALPHA = (\d+)", (
+    ROOT / "firmware/src/ui/include/ui/theme.h").read_text()).group(1))
 ORIENTATIONS = {"landscape": 0, "portrait": 1, "any": 2}
 TEXT_SIZES = {"small": 0, "medium": 1, "large": 2, "any": 255}
 PANEL_SIZES = {0: (480, 222), 1: (222, 480)}
@@ -171,12 +173,34 @@ def luminance(value):
     return (red * red * 2126 + green * green * 7152 + blue * blue * 722) // 10000
 
 
+def blend(background, foreground, alpha):
+    mixed = 0
+    for shift, mask in ((11, 31), (5, 63), (0, 31)):
+        low, high = (background >> shift) & mask, (foreground >> shift) & mask
+        mixed |= ((low * (15 - alpha) + high * alpha + 7) // 15) << shift
+    return mixed
+
+
+def relative_luminance(value):
+    channels = (((value >> 11) & 31) * 255 // 31, ((value >> 5) & 63) * 255 // 63, (value & 31) * 255 // 31)
+    linear = [(c / 255) / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def wcag_ratio(first, second):
+    lighter, darker = sorted((relative_luminance(first) + 0.05, relative_luminance(second) + 0.05), reverse=True)
+    return lighter / darker
+
+
 def contrast_warnings(colours):
     warnings = []
     for foreground, background in ((1, 0), (2, 0), (7, 4), (10, 8)):
         first, second = luminance(colours[foreground]) + 3251, luminance(colours[background]) + 3251
         if max(first, second) * 2 < min(first, second) * 9:
             warnings.append(f"Low contrast: {ROLES[foreground]} / {ROLES[background]} (below 4.5:1)")
+    dimmed = blend(colours[8], colours[10], HEADER_SECONDARY_ALPHA)
+    if wcag_ratio(dimmed, colours[8]) < 4.5:
+        warnings.append("Low contrast: dimmed header_text / header_background in footer hints (below 4.5:1)")
     return warnings
 
 
