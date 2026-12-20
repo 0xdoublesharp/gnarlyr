@@ -1,17 +1,22 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "app/debug_loop.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "card_files.h"
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "debug_probe.h"
 #include "device/battery_gauge.h"
 #include "device/slot_copy.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
+#include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "library_store.h"
 #include "overlay.h"
 #include "player.h"
 #include "screen_modules.h"
@@ -248,17 +253,42 @@ void trial_boot_module_session_end(UsbShared *shared, uint32_t *buffer, const ui
     }
 }
 
-static void rename_stock_label(void)
+static void rename_stock_label(FatVolume *volume)
 {
-    FatVolume *volume = internal_volume_mount();
     if (volume != NULL && !usb_session_shared()->reconnect.in_session) {
         fat_fix_label(volume, FIRMWARE_NAME, STOCK_LABEL);
     }
 }
 
+#ifdef ECHO_DEBUG_LOOP
+static void check_debug_restart(FatVolume *volume)
+{
+    static const char RESTART_DONE[] = DEBUG_RESTART_DONE;
+    FatFile file;
+    char text[sizeof RESTART_DONE - 1];
+    if (volume == NULL || usb_session_shared()->reconnect.in_session ||
+        !fat_open(volume, DEBUG_RESTART_PATH, &file) || file.size < sizeof text ||
+        !fat_read(volume, &file, 0, text, sizeof text)) {
+        return;
+    }
+    for (size_t index = 0; index < sizeof text; index++) {
+        if (text[index] != RESTART_DONE[index]) {
+            return;
+        }
+        text[index] = 0;
+    }
+    fat_write(volume, &file, 0, text, sizeof text);
+    board_debug_note_restarted();
+}
+#endif
+
 static void start_with_headphones(HeadphoneStore *store)
 {
-    rename_stock_label();
+    FatVolume *volume = internal_volume_mount();
+    rename_stock_label(volume);
+#ifdef ECHO_DEBUG_LOOP
+    check_debug_restart(volume);
+#endif
     headphone_store_load(store);
 }
 
@@ -271,7 +301,19 @@ static bool prepare_storage(size_t *index, CardFilesReport *report, bool chargin
     return pause;
 }
 
+#ifdef ECHO_DEBUG_LOOP
+static void load_script(uint32_t length)
+{
+    DebugScriptHost host = {hal_system_version(), hal_system_restart_pending()};
+    debug_script_load(debug_runner_script(), length, host);
+    debug_runner_begin();
+}
+#endif
+
 const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_BOOT_MODULE_NUMBER),
+#ifdef ECHO_DEBUG_LOOP
+                                                      load_script,
+#endif
                                                       trial_boot_module_start,
                                                       trial_boot_module_session_end,
                                                       settle,
@@ -279,7 +321,9 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       settings_store_read,
                                                       player_restore,
                                                       favorites_store_read,
+                                                      favorite_playlist_read,
                                                       spoken_store_read,
+                                                      library_store_open,
                                                       bluetooth_store_load,
                                                       prepare_storage,
                                                       card_files_start_scan};

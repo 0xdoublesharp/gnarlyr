@@ -116,11 +116,19 @@ static void update(void *context, uint32_t now_ms)
     refresh(browser);
 }
 
+Rect equalizer_browser_plot_area(const Theme *theme)
+{
+    EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
+    return (Rect){layout.plot.x, layout.primary.y, layout.plot.width,
+                  layout.plot.y + layout.plot.height - layout.primary.y};
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     EqualizerBrowser *browser = context;
     const Theme *theme = browser->config.choice.theme;
     EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
+    layout.plot = equalizer_browser_plot_area(theme);
     ListView *list = &browser->choice.list;
     list_view_fit_rows(list, list_view_rows_in(list, layout.list.height));
     canvas_fill_rect(canvas,
@@ -128,11 +136,6 @@ static void draw(void *context, Canvas *canvas)
                      theme->colors.background);
     header_draw(canvas, theme, browser->choice.screen.title);
     list_view_draw(list, canvas, layout.list, browser->choice.now_ms);
-    const char *name = browser->choice.model.label(&browser->choice, browser->choice.list.selected);
-    const Font *font = text_width(theme->fonts.title, name) <= layout.primary.width
-                           ? theme->fonts.title
-                           : theme->fonts.small;
-    label_draw(canvas, (TextStyle){font, theme->colors.text, false}, (Label){layout.primary, name});
     if (browser->valid) {
         equalizer_plot_draw(
             canvas, theme, layout.plot,

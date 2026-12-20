@@ -29,7 +29,7 @@ echo_add_unit_test(NAME test_language_picker
 )
 
 echo_add_unit_test(NAME test_missing_fonts
-    SOURCES app/test_missing_fonts.c app/fake_hal.c support/test_glyph_face.c support/text_spy.c
+    SOURCES app/test_missing_fonts.c app/fake_hal.c support/test_glyph_face.c support/text_spy.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
@@ -290,9 +290,9 @@ echo_add_unit_test(NAME test_quick_settings_screen
 )
 
 echo_add_unit_test(NAME test_parametric_screen
-    SOURCES app/test_parametric_screen.c app/fake_hal.c support/screen_snapshot.c
+    SOURCES app/test_parametric_screen.c app/fake_hal.c support/screen_snapshot.c support/text_spy.c
     LIBRARIES echo_app echo_library_scan
-    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 
 echo_add_unit_test(NAME test_charge_lifecycle

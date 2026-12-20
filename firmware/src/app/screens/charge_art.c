@@ -68,7 +68,8 @@ static bool flowing(HalBattery battery)
 
 static bool full(HalBattery battery)
 {
-    return battery.known && !battery.charge_disabled && shown_percent(battery) == FULL_PERCENT;
+    return battery.known && !battery.charge_disabled && !battery.charge_idle &&
+           shown_percent(battery) == FULL_PERCENT;
 }
 
 static int glow_at(HalBattery battery, uint32_t now_ms)
@@ -390,7 +391,8 @@ static void draw_state(const ChargeArt *art)
     char text[TEXT_CAPACITY];
     state_text(art->battery, text, sizeof text);
     IconId sign = sign_of(art->battery);
-    bool signed_state = flowing(art->battery) || sign == ICON_PLUG;
+    bool slow = art->battery.usb_power && art->battery.charge_idle;
+    bool signed_state = flowing(art->battery) || slow || sign == ICON_PLUG;
     int height = font_line_height(art->theme->fonts.small);
     int reserve = signed_state ? art->theme->metrics.padding + 2 * icon_width(sign, height) : 0;
     const Font *font = art->theme->fonts.title;

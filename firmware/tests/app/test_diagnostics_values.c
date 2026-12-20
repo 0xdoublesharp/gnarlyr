@@ -43,6 +43,11 @@ static void the_battery_row_shows_millivolts_and_the_charger_state(void)
     diagnostics_battery_text(battery, text, sizeof text);
     CHECK(text_is("3803 mV charging", text));
     battery.charging = false;
+    battery.charge_idle = true;
+    diagnostics_battery_text(battery, text, sizeof text);
+    CHECK(text_is("3803 mV · Charging slowly", text));
+    battery.charge_idle = false;
+    battery.percent = 100;
     diagnostics_battery_text(battery, text, sizeof text);
     CHECK(text_is("3803 mV full", text));
     battery.charge_disabled = true;

@@ -484,12 +484,16 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(settings[5] & 0x30, USB_CONNECT_STORAGE_FLAGS & 0x30)
         self.assert_healthy(second)
 
+    def lose_cable_sense_after_eject(self, machine):
+        machine.hook_symbol("usb_session_storage_changed",
+                            lambda: setattr(machine, "cable_bit_dead", True))
+
     def test_a_user_mode_request_reconnects_after_the_cable_bit_dies(self):
         script = ("build %s\nset USB mode=Connect to computer\nwait 10000\n"
                   % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script),
                                                  notes=("hal_system_request_usb_mode",))
-        machine.cable_bit_dies_with_usb = True
+        self.lose_cable_sense_after_eject(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(machine.run(
             until=lambda: machine.reached.get("hal_system_request_usb_mode", 0) > 0,
@@ -507,7 +511,7 @@ class EchoImageTest(EchoImageHarness):
         script = ("build %s\nusb_sense kept_on\nusb_sense normal\nwait 100\nreconnect\n"
                   % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
-        machine.cable_bit_dies_with_usb = True
+        self.lose_cable_sense_after_eject(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.read_report(session)["values"]["power.vbus"], 1)
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
@@ -535,7 +539,7 @@ class EchoImageTest(EchoImageHarness):
     def test_a_reconnect_nobody_answers_powers_usb_down_and_leaves_a_report(self):
         script = ("build %s\nreconnect\n" % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
-        machine.cable_bit_dies_with_usb = True
+        self.lose_cable_sense_after_eject(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         machine.vbus = False

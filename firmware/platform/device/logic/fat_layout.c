@@ -12,6 +12,10 @@ enum {
     BOOT_SIGNATURE = 0xAA55,
     SIGNATURE_OFFSET = 510,
     PARTITION_ENTRY = 0x1BE,
+    MBR_ENTRY_BYTES = 16,
+    MBR_ENTRIES = 4,
+    MBR_PROTECTIVE_GPT = 0xEE,
+    MBR_EFI_SYSTEM = 0xEF,
     FIRST_CLUSTER = 2,
     FAT16_MINIMUM_CLUSTERS = 4085,
     FAT32_MINIMUM_CLUSTERS = 65525,
@@ -183,17 +187,6 @@ static bool is_boot_sector(const uint8_t *sector)
            per_cluster != 0 && (per_cluster & (per_cluster - 1)) == 0 && sector[16] != 0;
 }
 
-static bool partition_start(const uint8_t *sector, uint32_t *start)
-{
-    const uint8_t *entry = sector + PARTITION_ENTRY;
-    if (fat_le16(sector + SIGNATURE_OFFSET) != BOOT_SIGNATURE ||
-        (entry[0] != 0x00 && entry[0] != 0x80) || entry[4] == 0) {
-        return false;
-    }
-    *start = fat_le32(entry + 8);
-    return *start != 0;
-}
-
 static uint32_t log2_of(uint32_t value)
 {
     uint32_t shift = 0;
@@ -256,21 +249,53 @@ static bool read_any_layout(FatVolume *volume)
     return is_exfat_boot_sector(boot) ? read_exfat_layout(volume, boot) : read_layout(volume, boot);
 }
 
+static bool partition_starts(const uint8_t *sector, uint32_t *starts)
+{
+    const uint8_t *entry = sector + PARTITION_ENTRY;
+    for (uint32_t index = 0; index < MBR_ENTRIES; index++, entry += MBR_ENTRY_BYTES) {
+        uint8_t type = entry[4];
+        if (type == MBR_PROTECTIVE_GPT) {
+            return false;
+        }
+        bool data = type != 0 && type != MBR_EFI_SYSTEM;
+        starts[index] = (entry[0] & 0x7Fu) == 0 && data ? fat_le32(entry + 8) : 0;
+    }
+    return true;
+}
+
+static bool mount_partitions(FatVolume *volume, const uint8_t *sector)
+{
+    uint32_t starts[MBR_ENTRIES];
+    if (!partition_starts(sector, starts)) {
+        return false;
+    }
+    for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
+        if (starts[index] == 0) {
+            continue;
+        }
+        if (!fat_read_sector(volume, starts[index])) {
+            return false;
+        }
+        if (is_volume(fat_cached_sector(volume))) {
+            volume->volume_start = starts[index];
+            return read_any_layout(volume);
+        }
+    }
+    return false;
+}
+
 bool fat_mount(FatVolume *volume, BlockDevice device)
 {
     *volume = (FatVolume){.device = device};
-    uint32_t start = 0;
     if (!fat_read_sector(volume, 0)) {
         return false;
     }
-    if (!is_volume(fat_cached_sector(volume))) {
-        if (!partition_start(fat_cached_sector(volume), &start) ||
-            !fat_read_sector(volume, start) || !is_volume(fat_cached_sector(volume))) {
-            return false;
-        }
+    const uint8_t *sector = fat_cached_sector(volume);
+    if (is_volume(sector)) {
+        return read_any_layout(volume);
     }
-    volume->volume_start = start;
-    return read_any_layout(volume);
+    return fat_le16(sector + SIGNATURE_OFFSET) == BOOT_SIGNATURE &&
+           mount_partitions(volume, sector);
 }
 
 static bool read_fat_sector(FatVolume *volume, uint32_t lba)

@@ -1,17 +1,22 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app/debug_loop.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "card_files.h"
 #include "check.h"
+#include "debug_probe.h"
+#include "debug_runner_state.h"
 #include "device/slot_copy.h"
+#include "favorite_playlist.h"
 #include "favorites_store.h"
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
 #include "language.h"
 #include "language_source.h"
+#include "library_store.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -345,10 +350,24 @@ StoreLoad favorites_store_read(Favorites *favorites)
     return STORE_UNSUPPORTED;
 }
 
+bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra, uint16_t *indexed)
+{
+    (void)library;
+    (void)extra;
+    (void)indexed;
+    return false;
+}
+
 StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     (void)bookmarks;
     return STORE_UNSUPPORTED;
+}
+
+bool library_store_open(LibraryStore *store)
+{
+    (void)store;
+    return false;
 }
 
 void bluetooth_store_load(BluetoothSaved *saved)
@@ -372,6 +391,11 @@ CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
     (void)available;
     (void)rebuilt;
     return (CardStartScan){0};
+}
+
+static void trial_exposes_library_open(void)
+{
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.library_open == library_store_open);
 }
 
 static void boot_retries_a_transient_storage_failure(void)
@@ -506,10 +530,94 @@ static void failed_settle_keeps_work_pending(void)
     }
 }
 
+#ifdef ECHO_DEBUG_LOOP
+static DebugScriptRun script;
+static bool started;
+static bool unavailable;
+static int loads;
+static int reconnects;
+
+const void *hal_system_load_module(uint32_t module)
+{
+    loads++;
+    return !unavailable && module == TRIAL_BOOT_MODULE_NUMBER ? &TRIAL_BOOT_MODULE_ENTRY : NULL;
+}
+
+void debug_runner_note_state(DebugScriptState state)
+{
+    script.state = (uint8_t)state;
+}
+
+void hal_system_usb_reconnect(void)
+{
+    reconnects++;
+}
+
+DebugScriptRun *debug_runner_script(void)
+{
+    return &script;
+}
+
+void debug_runner_begin(void)
+{
+    started = script.state == DEBUG_SCRIPT_PENDING && script.op_count != 0;
+}
+
+bool hal_system_restart_pending(void)
+{
+    return false;
+}
+
+void board_debug_note_restarted(void)
+{
+}
+
+static void staged_script_is_compiled_before_it_starts(void)
+{
+    static const char TEXT[] = "build any\nwait 100\n";
+    loads = 0;
+    memcpy(script.text, TEXT, sizeof TEXT);
+    UsbShared pending = {.script_pending = true, .script_bytes = sizeof TEXT - 1};
+    trial_start_script(&pending);
+    trial_start_script(&pending);
+    CHECK_EQUAL(1, loads);
+    CHECK(!pending.script_pending);
+    CHECK(started);
+    CHECK_EQUAL(DEBUG_SCRIPT_PENDING, script.state);
+    CHECK(script.op_count != 0);
+}
+
+static void failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe(void)
+{
+    loads = 0;
+    reconnects = 0;
+    unavailable = true;
+    UsbShared pending = {.script_pending = true, .flash_rewritten = true};
+    trial_start_script(&pending);
+    CHECK_EQUAL(DEBUG_SCRIPT_REFUSED_RESTART_PENDING, script.state);
+    CHECK_EQUAL(0, script.op_count);
+    CHECK_EQUAL(0, reconnects);
+    CHECK_EQUAL(0, loads);
+    pending.flash_rewritten = false;
+    pending.script_pending = true;
+    trial_start_script(&pending);
+    CHECK_EQUAL(DEBUG_SCRIPT_ABORTED, script.state);
+    CHECK_EQUAL(1, reconnects);
+    CHECK_EQUAL(1, loads);
+    CHECK(!pending.script_pending);
+    unavailable = false;
+}
+#endif
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(trial_exposes_library_open),
         TEST_CASE(boot_retries_a_transient_storage_failure),
+#ifdef ECHO_DEBUG_LOOP
+        TEST_CASE(staged_script_is_compiled_before_it_starts),
+        TEST_CASE(failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe),
+#endif
         TEST_CASE(rollback_retries_a_transient_storage_failure),
         TEST_CASE(rollback_waits_for_a_battery_that_can_take_the_copy),
         TEST_CASE(promotion_retries_a_transient_storage_failure),

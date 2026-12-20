@@ -33,7 +33,7 @@ EVENT_CAPACITY = 48
 EVENT_BYTES = 16
 EVENT_NAMES = ("key", "screen", "player", "underrun", "output_underrun", "refusal", "storage",
                "usb_start", "usb_end", "script", "power", "usb_connect", "scan", "cover",
-               "display_fallback", "ladder")
+               "display_fallback", "ladder", "supply")
 ENGINE_STOPPED = 0
 SETTLE_MS = 600
 CHECKS = 4

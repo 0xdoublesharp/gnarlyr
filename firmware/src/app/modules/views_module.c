@@ -33,7 +33,19 @@ static Screen *manage(AppScreens *screens, uint16_t track, SongManage manage)
         return mixtape_ui_add(&screens->modules.views.mixtapes, track);
     }
     if (manage == SONG_MANAGE_FAVORITE) {
-        FavoritePlaylistResult result = favorite_playlist_add(&context->store->library, track);
+        const Library *library = &context->store->library;
+        Player *player = context->player;
+        BrowseQuery source = player->queue.plan.source;
+        bool remove = screens->browse.song_actions.remove_favorite;
+        bool active = remove && player->queue.stored_order == NULL &&
+                      source.kind == BROWSE_PLAYLIST_TRACKS && library->extra != NULL &&
+                      source.subject == library->extra->playlist;
+        uint16_t anchor = active ? hidden_tracks_anchor(player) : 0;
+        FavoritePlaylistResult result = remove ? favorite_playlist_remove(library, track)
+                                               : favorite_playlist_add(library, track);
+        if (active && result == FAVORITE_PLAYLIST_REMOVED) {
+            hidden_tracks_replan(player, anchor);
+        }
         toast_show(context->toast, favorite_playlist_message(result), hal_clock_milliseconds());
         return NULL;
     }

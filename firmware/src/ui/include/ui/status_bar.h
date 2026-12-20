@@ -52,6 +52,7 @@ typedef struct StatusBarState {
     bool usb_power;
     bool charging;
     bool charging_off;
+    bool charge_idle;
     bool locked;
     uint8_t shuffle;
     const char *percent;

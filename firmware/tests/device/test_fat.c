@@ -6,6 +6,7 @@
 #include "check.h"
 #include "core/bytes.h"
 #include "device/fat.h"
+#include "device/update_names.h"
 #include "fat_entry.h"
 #include "fat_layout.h"
 #include "sparse_card.h"
@@ -17,6 +18,8 @@ static const char INTRO_PATH[] =
 static const char EMOJI_PATH[] = "/Music/\xf0\x9f\x8e\xb5 Emoji/track.mp3";
 
 enum {
+    MBR_TABLE = 0x1BE,
+    MBR_ENTRY_BYTES = 16,
     UTC_2026_HALF_SECONDS = 883612800,
     UTC_2027_HALF_SECONDS = 899380800
 };
@@ -102,6 +105,116 @@ static void the_fat32_card_mounts_from_its_mbr_partition(void)
     CHECK_EQUAL(FAT_TYPE_32, card->volume.type);
     CHECK_EQUAL(63, card->volume.volume_start);
     sparse_card_free(&card->sparse);
+}
+
+static uint8_t *mbr_entry(SparseCard *card, uint32_t index)
+{
+    return card->bytes + MBR_TABLE + MBR_ENTRY_BYTES * index;
+}
+
+static void a_later_mbr_partition_mounts_when_the_first_is_not_fat(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    memcpy(mbr_entry(&card.sparse, 1), mbr_entry(&card.sparse, 0), MBR_ENTRY_BYTES);
+    uint8_t *first = mbr_entry(&card.sparse, 0);
+    first[4] = 0x83;
+    bytes_put_le32(first + 8, 2);
+    bool mounted = fat_mount(&card.volume, sparse_card_device(&card.sparse));
+    CHECK(mounted);
+    CHECK_EQUAL(63, card.volume.volume_start);
+    if (mounted) {
+        check_file(&card, "/README.TXT", 2, 100);
+    }
+    sparse_card_free(&card.sparse);
+}
+
+static void a_failed_mbr_read_does_not_redirect_the_library_to_another_partition(void)
+{
+    Card card;
+    FaultDevice fault;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    memcpy(mbr_entry(&card.sparse, 1), mbr_entry(&card.sparse, 0), MBR_ENTRY_BYTES);
+    bytes_put_le32(mbr_entry(&card.sparse, 0) + 8, 1);
+    CHECK(!fat_mount(&card.volume, failing_device(&fault, sparse_card_device(&card.sparse), 2, 0)));
+    CHECK_EQUAL(2, fault.reads);
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_protective_mbr_never_selects_a_fat_alias(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *first = mbr_entry(&card.sparse, 0);
+    uint8_t *second = mbr_entry(&card.sparse, 1);
+    memcpy(second, first, MBR_ENTRY_BYTES);
+    first[4] = 0xEE;
+    bytes_put_le32(first + 8, 1);
+    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    memcpy(first, second, MBR_ENTRY_BYTES);
+    second[4] = 0xEE;
+    bytes_put_le32(second + 8, 1);
+    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_single_fat32_partition_mounts_in_any_primary_slot(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *entries = mbr_entry(&card.sparse, 0);
+    uint8_t primary[MBR_ENTRY_BYTES];
+    memcpy(primary, entries, sizeof primary);
+    for (unsigned slot = 0; slot < 4; slot++) {
+        memset(entries, 0, MBR_ENTRY_BYTES * 4);
+        memcpy(entries + slot * MBR_ENTRY_BYTES, primary, sizeof primary);
+        bool ok = fat_mount(&card.volume, sparse_card_device(&card.sparse));
+        CHECK(ok);
+        if (ok) {
+            CHECK_EQUAL(63, card.volume.volume_start);
+            check_file(&card, "/README.TXT", 2, 100);
+        }
+    }
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_fat32_efi_partition_is_not_a_music_volume(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *first = mbr_entry(&card.sparse, 0);
+    first[4] = 0xEF;
+    CHECK(!fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    memcpy(first + MBR_ENTRY_BYTES, first, MBR_ENTRY_BYTES);
+    first[MBR_ENTRY_BYTES + 4] = 0x0C;
+    bytes_put_le32(first + 8, 1);
+    memcpy(card.sparse.bytes + FAT_SECTOR_SIZE, card.sparse.bytes + 63 * FAT_SECTOR_SIZE,
+           FAT_SECTOR_SIZE);
+    CHECK(fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    CHECK_EQUAL(63, card.volume.volume_start);
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
+}
+
+static void a_large_fat32_mbr_volume_mounts_with_64k_clusters(void)
+{
+    Card card;
+    CHECK(sparse_card_load(&card.sparse, "fat32_mbr"));
+    uint8_t *boot = card.sparse.bytes + 63 * FAT_SECTOR_SIZE;
+    uint32_t sectors = 500000000u - 63;
+    bytes_put_le32(card.sparse.bytes + MBR_TABLE + 12, sectors);
+    boot[13] = 128;
+    bytes_put_le32(boot + 32, sectors);
+    bytes_put_le32(boot + 36, 30518);
+    CHECK(fat_mount(&card.volume, sparse_card_device(&card.sparse)));
+    CHECK_EQUAL(FAT_TYPE_32, card.volume.type);
+    CHECK_EQUAL(7, card.volume.cluster_shift);
+    CHECK_EQUAL((sectors - (card.volume.data_start - 63)) / 128, card.volume.cluster_count);
+    CHECK_EQUAL(0, card.sparse.writes);
+    sparse_card_free(&card.sparse);
 }
 
 static void fat32_files_read_back_their_bytes(void)
@@ -1069,10 +1182,49 @@ static void label_updates_propagate_read_and_write_failures(void)
     CHECK(write_failures > 0);
 }
 
+static void update_scan_selects_the_first_supported_file_in_priority_order(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    for (size_t index = 0; index < 2; index++) {
+        Card *card = mounted(fixtures[index]);
+        FatVolume *volume = &card->volume;
+        FatFile file;
+        char path[UPDATE_NAME_CAPACITY];
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV499.IMG", 1));
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV099.IMG", 1));
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG.bak", 1));
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG/dir.bin", 1));
+        CHECK(!update_open(volume, path, &file));
+        if (update_name_count() > 2) {
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV100.IMG", 2));
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/echov497.img", 3));
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV123.IMG", 4));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(3, file.size);
+            CHECK(strcmp(path, "/ECHOV497.IMG") == 0);
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOECHO.IMG", 5));
+            CHECK(update_open(volume, path, &file));
+            CHECK_EQUAL(5, file.size);
+        }
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/" FIRMWARE_UPDATE_FILE, 6));
+        CHECK(update_open(volume, path, &file));
+        CHECK_EQUAL(6, file.size);
+        CHECK(strcmp(path, "/" FIRMWARE_UPDATE_FILE) == 0);
+        sparse_card_free(&card->sparse);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
+        TEST_CASE(a_later_mbr_partition_mounts_when_the_first_is_not_fat),
+        TEST_CASE(a_failed_mbr_read_does_not_redirect_the_library_to_another_partition),
+        TEST_CASE(a_protective_mbr_never_selects_a_fat_alias),
+        TEST_CASE(a_single_fat32_partition_mounts_in_any_primary_slot),
+        TEST_CASE(a_fat32_efi_partition_is_not_a_music_volume),
+        TEST_CASE(a_large_fat32_mbr_volume_mounts_with_64k_clusters),
         TEST_CASE(a_folder_opened_from_its_listing_lists_what_its_path_lists),
         TEST_CASE(a_lent_window_keeps_the_parent_folder_cached_while_children_are_listed),
         TEST_CASE(fat32_files_read_back_their_bytes),

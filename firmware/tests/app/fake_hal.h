@@ -126,6 +126,7 @@ uint32_t fake_hal_audio_last_seek_token(void);
 uint32_t fake_hal_audio_token(void);
 void fake_hal_audio_fail_track(void);
 void fake_hal_audio_refuse_plays(int count);
+void fake_hal_audio_set_play_ms(uint32_t step_ms);
 void fake_hal_audio_refuse_repeat_b(bool refuse);
 void fake_hal_audio_set_jack(HalAudioJack jack);
 void fake_hal_audio_set_dac_identity(int chip, DacIdentity identity);
@@ -203,6 +204,7 @@ int fake_hal_dac_volume(void);
 const uint8_t *fake_hal_file_bytes(const char *path, uint32_t *size);
 
 void fake_hal_fail_music_writes(bool fail);
+void fake_hal_fail_file_write_number(const char *path, int number);
 void fake_hal_fail_file_writes(const char *path);
 void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t value);
 void fake_hal_fail_file_opens(const char *path);

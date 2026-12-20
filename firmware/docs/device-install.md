@@ -15,7 +15,11 @@ After this first install, the companion app can copy music, change settings, loa
 
 ### From Podium or other custom firmware
 
-Go to FiiO's 2.0.0 first. Podium's updater (`updater_check` in Podium 4.5.9) accepts only images branded `PODIUM` and FiiO's 39,845,892-byte Echo image; it deletes anything else it finds under an update name and shows "ECHOECHO.IMG isn't a valid image for this player". Podium's FAQ gives the same route ("Another custom firmware: go to FiiO's first"): copy FiiO's unchanged `ECHOV200.IMG` to the top level of internal storage with no other image there, eject with the cable in, wait for "FiiO firmware installed", then unplug and switch off and on. Then install Gnarlyr as above. This project has not tried the route from Podium on a player; it follows Podium's source and FAQ. Podium's settings are not carried over.
+**[Podium 4.6.5 or later](https://podium-echo.online/changelog) on the full-size ECHO** supports a direct install. Verify `ECHOECHO.img` against `SHA256SUMS` from the same Gnarlyr release. Copy it to the top level of internal storage as the only update image. Eject all player drives and follow the prompts on the ECHO. Keep it powered until Gnarlyr starts, then check Settings → About.
+
+**Older or unknown Podium version.** Install [FiiO 2.0.0 for the full-size ECHO](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) first. Copy the unchanged `ECHOV200.IMG` to the top level of internal storage as the only update image. Eject all player drives and keep USB connected until “FiiO firmware installed” appears. Unplug the cable, turn the ECHO fully off and on, and wait for FiiO to start. Then follow the first-install steps above.
+
+Podium settings do not carry over. For other custom firmware, follow its instructions for returning to FiiO before installing Gnarlyr.
 
 ### Briefly shows Updating, then returns to FiiO
 

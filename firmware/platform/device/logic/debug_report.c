@@ -58,7 +58,8 @@ static const char EVENT_NAMES[] = "key\0"
                                   "scan\0"
                                   "cover\0"
                                   "display_fallback\0"
-                                  "ladder";
+                                  "ladder\0"
+                                  "supply";
 enum {
     SCAN_PHASES_COUNT = DEBUG_SCAN_PHASE_COUNT
 };
@@ -184,7 +185,8 @@ static const char STEP_NAMES[] = "none\0"
                                  "core1_stop\0"
                                  "card_write\0"
                                  "watchdog_test\0"
-                                 "loader";
+                                 "loader\0"
+                                 "charge";
 static const char *const PART_NAMES[DEBUG_FRAME_PARTS] = {"part.covers_us", "part.reflections_us",
                                                           "part.text_us",   "part.backdrop_us",
                                                           "part.hash_us",   "part.audio_us"};
@@ -538,9 +540,10 @@ static void append_sample(StringBuilder *text, PowerSample sample)
     string_builder_append_char(text, ' ');
     _Static_assert(POWER_SAMPLE_VBUS == 1 && POWER_SAMPLE_CHARGE_PIN == 2 &&
                        POWER_SAMPLE_PLAYING == 4 && POWER_SAMPLE_USB_POWERED == 8 &&
-                       POWER_SAMPLE_USB_KEPT_ON == 16,
+                       POWER_SAMPLE_USB_KEPT_ON == 16 && POWER_SAMPLE_CHARGE_ENABLE == 32 &&
+                       POWER_SAMPLE_SUPPLY_ENABLE == 64 && POWER_SAMPLE_BACKLIGHT == 128,
                    "power samples report flags from low to high");
-    for (unsigned flag = 1; flag <= POWER_SAMPLE_USB_KEPT_ON; flag <<= 1) {
+    for (unsigned flag = 1; flag <= POWER_SAMPLE_BACKLIGHT; flag <<= 1) {
         string_builder_append_char(text, (sample.flags & flag) != 0 ? '1' : '0');
     }
 }
@@ -550,7 +553,7 @@ static void put_samples(Writer *writer, const PowerHistory *history, uint32_t fi
     begin(writer, "power.sample");
     for (uint32_t index = first; index < end; index++) {
         if (index != first) {
-            string_builder_append(&writer->text, "; ");
+            string_builder_append_char(&writer->text, ';');
         }
         append_sample(&writer->text, power_history_at(history, index));
     }
@@ -915,7 +918,7 @@ static void put_script_lines(Writer *writer, const DebugScriptRun *script)
     size_t offset = 0;
     for (uint32_t line = 1; line <= DEBUG_SCRIPT_LINES && offset < script->length; line++) {
         DebugSpan span = debug_script_next_line(script->text, script->length, &offset);
-        if (debug_script_parse(span).kind != DEBUG_COMMAND_BLANK) {
+        if (!debug_script_blank(span)) {
             put_script_line(writer, script, line, span);
         }
     }
@@ -1235,7 +1238,7 @@ static void put_screenshot(Writer *writer, const DebugScriptRun *script, uint32_
     string_builder_append_unsigned(&writer->text, slot);
     string_builder_append_char(&writer->text, ' ');
     append_plain(&writer->text,
-                 debug_script_parse(line_span(script, script->screenshot_lines[slot])).argument);
+                 debug_script_argument(line_span(script, script->screenshot_lines[slot])));
     finish(writer);
 }
 

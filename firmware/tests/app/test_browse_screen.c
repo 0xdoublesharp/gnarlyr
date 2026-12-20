@@ -247,6 +247,34 @@ static void the_favourite_playlist_row_needs_a_manage_handler(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, item.select(item.context).type);
 }
 
+static void large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar(void)
+{
+    Theme theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
+    browse_pool_init(&pool, (BrowsePoolConfig){.library = fixture_library_open(&fixture),
+                                               .theme = &theme,
+                                               .manage = manage_nothing});
+    Screen *screen = browse_pool_song_actions(&pool, 0, "Song", 0);
+    int row = song_action_row(STR_ADD_TO_FAVORITE_PLAYLIST);
+    CHECK(row >= 0);
+    pool.song_actions.items[row].label = i18n_text(STR_REMOVE_FROM_FAVORITE_PLAYLIST);
+    screen->enter(screen->context, 0);
+    ListView *list = &pool.song_actions.menu.list;
+    list_view_select(list, row, 0);
+    int height = list_view_row_height(list);
+    int width = theme.metrics.screen_width;
+    int narrow = width - theme.metrics.scrollbar_width - theme.metrics.scrollbar_inset;
+    static Color pixels[HAL_DISPLAY_SHORT_SIDE * HAL_DISPLAY_LONG_SIDE];
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, width, height * 2});
+    list_view_draw_row(list, &canvas, row, (Rect){0, 0, width, height}, 0);
+    list_view_draw_row(list, &canvas, row, (Rect){0, height, narrow, height}, 0);
+    for (int y = 0; y < height; y++) {
+        CHECK(memcmp(&pixels[y * width], &pixels[(y + height) * width],
+                     (size_t)narrow * sizeof pixels[0]) == 0);
+    }
+}
+
 static void every_track_action_has_an_icon_and_the_file_rows_say_what_happens(void)
 {
     BrowsePoolConfig config = {
@@ -301,6 +329,7 @@ int main(void)
         TEST_CASE(album_tracks_have_no_letters),
         TEST_CASE(invalid_levels_and_missing_favorites_return_no_screen),
         TEST_CASE(the_favourite_playlist_row_needs_a_manage_handler),
+        TEST_CASE(large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar),
         TEST_CASE(every_track_action_has_an_icon_and_the_file_rows_say_what_happens),
         TEST_CASE(queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
     };

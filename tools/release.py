@@ -19,8 +19,7 @@ PROJECT = package.IDENTITY["short_name"].lower()
 REPO = f"0x{package.IDENTITY['manufacturer'].lower()}/{PROJECT}"
 RELEASES = f"https://github.com/{REPO}/releases"
 API = f"repos/{REPO}/releases"
-FIRMWARE_RELEASE_THEMES = ("pocket-scope", "desktop-98", "vice-86")
-THEMES = tuple(f"{name}.gtheme" for name in FIRMWARE_RELEASE_THEMES)
+THEMES = package.THEMES
 PRESETS = ("device", "release")
 PYTHON = Path(os.environ.get("ECHO_VENV", firmware.VENV_DEFAULT)).resolve() / "bin/python"
 CHANGELOG_HEADING = re.compile(r"^## \[([^\]]+)\] - (Unreleased|\d{4}-\d{2}-\d{2})$", re.M)
@@ -75,7 +74,7 @@ def check_site(version, site, published):
         raise ValueError("languages.html: language pack links must point to known release tags")
 
     catalog = json.loads((site / "themes-catalog.json").read_text())
-    official = {item["id"]: item for item in catalog["themes"] if item["id"] in FIRMWARE_RELEASE_THEMES}
+    official = {item["id"]: item for item in catalog["themes"] if item["id"] + ".gtheme" in THEMES}
     for name in THEMES:
         item = official.get(Path(name).stem, {})
         if item.get("downloadUrl") != f"{RELEASES}/download/{version}/{name}":
@@ -153,9 +152,6 @@ def prepare(version, build_label, directory, jobs, theme_hashes):
             (candidate / preset).mkdir(parents=True)
             shutil.copyfile(ROOT / "firmware/build" / preset / package.IMAGE,
                             candidate / preset / package.IMAGE)
-        for name in THEMES:
-            run(PYTHON, ROOT / "firmware/tools/theme_pack.py", ROOT / "examples/themes" / Path(name).stem,
-                "--output", work / name, env=env)
         source = work / package.source_name()
         git("archive", "--format=tar.gz", f"--prefix={PROJECT}/",
             "--output", source, commit)
@@ -163,7 +159,7 @@ def prepare(version, build_label, directory, jobs, theme_hashes):
             raise ValueError("The checkout changed during preparation")
         assets = candidate / "assets"
         image = candidate / package.preset(build_label) / package.IMAGE
-        package.package(image, source, assets, commit, version, extra_assets=tuple(work / name for name in THEMES))
+        package.package_release(image, source, assets, commit, version, python=PYTHON, env=env)
         verify_assets(assets, version, commit, theme_hashes)
         candidate.rename(output)
     print(output)

@@ -31,4 +31,4 @@ const PlayingModuleEntry STAGE_MODULE_ENTRY = {.module =
                                                .now_playing_attach = attach,
                                                .wire_boot = wire_boot_fade,
                                                .only_album = artist_album_only,
-                                               .song_actions = browse_pool_song_actions};
+                                               .song_actions = browse_track_actions};

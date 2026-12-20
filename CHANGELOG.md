@@ -2,6 +2,30 @@
 
 Changes to Gnarlyr firmware for the full-size SNOWSKY ECHO, its website, and its tools. Release dates use GitHub’s UTC publication dates.
 
+## [1.0.2] - 2026-12-20
+
+- Remove a song from Favorite Tracks or Now Playing without deleting the audio file or interrupting playback. Older and imported playlists stay protected.
+- Improved USB charging during startup and brief power interruptions. The ECHO checks for cable power again before shutting down and keeps sensing the cable after the USB host check ends. After the fast stage ends at about 4.12 V, the ECHO keeps filling the battery slowly: the screen says **Charging slowly** with the bolt, and the percentage keeps rising instead of freezing or jumping to 100%. The percentage no longer jumps when you plug in or unplug, and Battery care (80%) no longer charges at full speed for a few seconds when plugged in. [#158](https://github.com/0xdoublesharp/gnarlyr/issues/158)
+- Fixed a stall screen when a microSD card stops responding during playback (for example, in freezing weather): the player now power-cycles a wedged card once at the lower 24 MHz clock, cools down before retrying, and stops playback cleanly instead of looping through the queue until the watchdog trips.
+- Fixed a playback issue that could swap the left and right channels after skipping between tracks at the same sample rate, seeking, or resuming after a pause. [#151](https://github.com/0xdoublesharp/gnarlyr/issues/151)
+- If Bluetooth was active before standby, the ECHO tries to reconnect to your headphones when it wakes. It no longer shows a false disconnect message. If nothing connects, the radio turns off again.
+- The VU meters and spectrum display follow the music at different playback speeds. Switching back to normal speed clears the audio buffer before playback resumes.
+- Recap and listening stats look up missing songs in small batches so you can still use the controls while the player searches. [#137](https://github.com/0xdoublesharp/gnarlyr/issues/137)
+- The macOS command-line tools recognize the ECHO in USB Host reports and check the mounted drives against the player. The first-install tool starts on Python 3.9 again. [#146](https://github.com/0xdoublesharp/gnarlyr/issues/146)
+- The player now finds FAT32 or exFAT music volumes in any of the four primary partition slots on MBR cards. It skips EFI system partitions. GPT cards remain unsupported in 1.0.2. Format card now handles 32 GiB cards that report allocation units of 24, 32, or 64 MiB.
+- Fixed USB DAC audio dropouts when the player redraws meters or switches screens with a non-English language pack. [#144](https://github.com/0xdoublesharp/gnarlyr/issues/144)
+- Updated the downloadable Polish pack with clearer controls, sound settings, and USB messages from [@Pawouek’s translation](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408).
+- Fixed blank covers in Cover Flow after a background artwork refresh, including when the screen wakes.
+- Recover the previous hidden-track list after an interrupted edit, preserve the last saved Favorites order if a write fails, and retry saving short plays to listening history.
+- Start repeated songs at the selected playlist row and keep the queue order if playback advances during an edit.
+- Retry failed audiobook and podcast bookmark saves and avoid duplicate writes when playback advances through Up Next.
+- Read only as far as needed when seeking through fragmented files and scan internal storage just once for firmware updates after USB eject.
+- Skip unnecessary screen redraws while paused, suspend background artwork processing in standby on battery power, and release the audio hardware when switching to charging mode.
+- In developer builds, report when a pending restart prevents a USB debug script from running and keep script failures separate from boot recovery.
+- About shows the Gnarlyr logo and name in its header, so its list gets the rest of the screen, and the status bar's volume stays clear of them. [#161](https://github.com/0xdoublesharp/gnarlyr/issues/161) [#169](https://github.com/0xdoublesharp/gnarlyr/issues/169)
+- Equalizer, Parametric EQ, and Sound shaping lists use the full screen height in landscape, Preamp sits beside the button hints, the graph stays put when you start adjusting, and the highlighted name is no longer repeated beside the list. [#162](https://github.com/0xdoublesharp/gnarlyr/issues/162) [#168](https://github.com/0xdoublesharp/gnarlyr/issues/168)
+- Website: Theme Studio imports 16-bit grayscale PNGs correctly, warns before you leave with unsaved changes, and refuses audio tracks over 20 minutes; the Changelog filter hides an empty Earlier betas section; dropdown arrows sit inside menus and pickers.
+
 ## [1.0.1] - 2026-12-10
 
 - **Faster custom theme UI rendering.** Optimizes `.gtheme` artwork rendering with zero added static RAM: horizontally repeating list tiles are decoded once per scanline instead of 8–30+ times, read batches double to 64 rows with single-pass vertical tile reuse (cutting cached full-screen tiled redraws from ~30 flash reads to 2), custom icon draws no longer evict the active screen's cached background descriptor or palette, and per-draw 4.9 KB stack zero-initialization is removed.
@@ -232,6 +256,8 @@ Alpha for end-to-end Companion testing. See the [alpha.2 release notes].
 
 - Published the first alpha for testing Companion’s first-install and update workflows on the full-size ECHO. The release included both firmware images, matching source, and checksums.
 
+[1.0.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.3...v1.0.0
 [1.0.0-rc.3]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.1...v1.0.0-rc.2

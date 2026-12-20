@@ -34,6 +34,7 @@
 #include "library/covers.h"
 #include "library/playlist_reader.h"
 #include "library_rescan.h"
+#include "library_store.h"
 #include "music_check.h"
 #include "music_record.h"
 #include "path_file.h"
@@ -347,10 +348,6 @@ static int presents_once_the_screen_rests(void)
     for (int frame = 0; frame < 300; frame++) {
         wait_ms(FRAME_PACER_ACTIVE_MS);
     }
-    int presents = fake_hal_present_count();
-    while (fake_hal_present_count() == presents) {
-        wait_ms(1);
-    }
     return fake_hal_present_count();
 }
 
@@ -358,13 +355,13 @@ static void a_screen_that_stopped_changing_rests_until_a_key_arrives(void)
 {
     start_app();
     int presents = presents_once_the_screen_rests();
-    wait_ms(FRAME_PACER_REST_MS - 1);
+    for (int second = 0; second < 3; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
     CHECK_EQUAL(presents, fake_hal_present_count());
-    wait_ms(1);
-    CHECK_EQUAL(presents + 1, fake_hal_present_count());
     fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
     wait_ms(FRAME_PACER_ACTIVE_MS);
-    CHECK_EQUAL(presents + 2, fake_hal_present_count());
+    CHECK_EQUAL(presents + 1, fake_hal_present_count());
 }
 
 static void a_resting_screen_asks_for_slow_passes_and_input_brings_fast_ones_back(void)
@@ -1090,6 +1087,51 @@ static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_fi
         }
         CHECK(!export_file_exists());
     }
+}
+
+static void paused_now_playing_rests_until_its_content_changes(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    for (int frame = 0; frame < 300; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    uint32_t frames = app_frame_stats()->recorded;
+    for (int second = 0; second < 3; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(frames, app_frame_stats()->recorded);
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 41, .millivolts = 4000});
+    wait_ms(FRAME_PACER_IDLE_MS);
+    CHECK_EQUAL(frames + 1, app_frame_stats()->recorded);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(app_frame_stats()->recorded > frames + 1);
+}
+
+static void a_list_rests_without_redrawing_while_the_music_is_paused(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    tap(KEY_BACK);
+    CHECK(title_is("Back In Black"));
+    for (int frame = 0; frame < 300; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+    }
+    uint32_t frames = app_frame_stats()->recorded;
+    for (int second = 0; second < 5; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
+    CHECK_EQUAL(frames, app_frame_stats()->recorded);
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 41, .millivolts = 4000});
+    wait_ms(FRAME_PACER_IDLE_MS);
+    CHECK_EQUAL(frames + 1, app_frame_stats()->recorded);
 }
 
 static void a_list_does_not_redraw_when_only_the_playback_second_changes(void)
@@ -5800,7 +5842,8 @@ static void each_big_file_is_made_in_its_own_step_after_the_screen_is_lit(void)
     CHECK_EQUAL(3, fake_hal_reserve_count());
     CHECK(app_preparing());
     step();
-    CHECK_EQUAL(card_files_count() + 1, fake_hal_reserve_count());
+    CHECK_EQUAL(card_files_count() + 2, fake_hal_reserve_count());
+    CHECK_EQUAL(HIDDEN_TRACKS_FILE_BYTES, fake_hal_reserved_size(HIDDEN_TRACKS_PATH));
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
 }
 
@@ -6444,8 +6487,18 @@ static void background_covers_run_on_dark_charge_screen_and_in_standby(void)
     tap(KEY_POWER);
     CHECK(app_standby()->active);
     int covers = fake_hal_covers_writes();
-    now_ms += 4000;
-    step();
+    wait_ms(4000);
+    CHECK_EQUAL(covers, fake_hal_covers_writes());
+    CHECK_EQUAL(1, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+    fake_hal_set_battery(
+        (HalBattery){.known = true, .percent = 64, .millivolts = 3900, .usb_power = true});
+    wait_ms(FRAME_PACER_REST_MS);
+    fake_hal_set_cable(false);
+    wait_ms(FRAME_PACER_REST_MS);
+    CHECK_EQUAL(covers, fake_hal_covers_writes());
+    CHECK_EQUAL(1, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+    fake_hal_set_cable(true);
+    wait_ms(FRAME_PACER_REST_MS);
     CHECK(fake_hal_covers_writes() > covers);
     CHECK_EQUAL(0, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
 
@@ -6459,8 +6512,13 @@ static void background_covers_run_on_dark_charge_screen_and_in_standby(void)
     wait_ms(GOODBYE_MS);
     CHECK(app_charging());
     int charge_covers = fake_hal_covers_writes();
-    wait_ms(DEFAULT_TIMEOUT_MS + 4000);
+    fake_hal_set_cable(false);
+    wait_ms(CHARGE_LIT_MS);
     CHECK(!fake_hal_display_on());
+    CHECK_EQUAL(charge_covers, fake_hal_covers_writes());
+    CHECK_EQUAL(1, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+    fake_hal_set_cable(true);
+    wait_ms(FRAME_PACER_REST_MS);
     CHECK(fake_hal_covers_writes() > charge_covers);
     CHECK_EQUAL(0, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
 }
@@ -6513,10 +6571,45 @@ static void switching_off_on_usb_power_ends_the_sleep_timer(void)
     CHECK(!app_charging());
 }
 
+static uint32_t saved_shutdown_generation(uint32_t position_ms)
+{
+    static FixtureLibrary fixture;
+    Library *library = fixture_library_open(&fixture);
+    PlayerStorage storage;
+    SessionState session;
+    player_storage_init(&storage);
+    uint32_t count = library_count(library, LIBRARY_TRACKS);
+    CHECK_EQUAL(STORE_READY,
+                player_storage_load(&storage, library_fingerprint(library), count, &session));
+    CHECK_EQUAL(position_ms, session.resume.position_ms);
+    return storage.journal.generation;
+}
+
+static void charging_saves_the_final_position_once_after_the_farewell(void)
+{
+    for (int retry = 0; retry < 2; retry++) {
+        start_app_with_library();
+        play_first_album_track();
+        fake_hal_set_battery(ON_USB);
+        uint32_t before = saved_shutdown_generation(0);
+        fake_hal_audio_set_position(PLAYING_POSITION_MS);
+        fake_hal_fail_file_writes(retry ? PLAYER_SESSION_PATH : NULL);
+        hold_power();
+        fake_hal_fail_file_writes(NULL);
+        uint32_t farewell = saved_shutdown_generation(retry ? 0 : PLAYING_POSITION_MS);
+        CHECK_EQUAL(before + (retry ? 0 : 1), farewell);
+        fake_hal_audio_set_position(PLAYING_POSITION_MS + 250);
+        wait_ms(GOODBYE_MS);
+        CHECK_EQUAL(farewell + 1, saved_shutdown_generation(PLAYING_POSITION_MS + 250));
+    }
+}
+
 static void switching_off_on_usb_power_shows_the_charge_screen(void)
 {
     start_app_with_library();
     play_first_album_track();
+    fake_hal_audio_set_position(PLAYING_POSITION_MS);
+    int releases = fake_hal_audio_release_count();
     fake_hal_set_battery(ON_USB);
     hold_power();
     wait_ms(GOODBYE_MS);
@@ -6524,6 +6617,11 @@ static void switching_off_on_usb_power_shows_the_charge_screen(void)
     CHECK(app_charging());
     CHECK(fake_hal_display_on());
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK_EQUAL(PLAYING_POSITION_MS, app_player_status().position_ms);
+    CHECK_EQUAL(releases + 1, fake_hal_audio_release_count());
+    wait_ms(CHARGE_LIT_MS);
+    CHECK(!fake_hal_display_on());
+    CHECK_EQUAL(24, hal_system_clock_mhz());
 }
 
 static void hold_loader_keys(Key first, Key second)
@@ -7225,6 +7323,17 @@ static void now_playing_hold_play_adds_the_current_track_to_favorites(void)
     static const char expected[] = "#EXTM3U\nAC DC/Back In Black/1-01 - Hells Bells.flac\n";
     CHECK(text != NULL && size >= sizeof expected - 1);
     CHECK(strncmp(text, expected, sizeof expected - 1) == 0);
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(depth, app_screen_depth());
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Added to favorites"));
 }
 
 static void open_favorite_tracks(void)
@@ -7265,6 +7374,126 @@ static void a_favorite_shows_in_playlists_without_a_rescan(void)
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Favorite Tracks"));
+}
+
+static void removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing(void)
+{
+    start_app_with_library();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    play_first_album_track();
+    tap(KEY_BACK);
+    move_down(1);
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    open_favorite_tracks();
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    int plays = fake_hal_audio_play_count();
+    hold(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+}
+
+static void open_two_favorite_tracks(void)
+{
+    start_app_with_library();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    open_music_entry(MUSIC_ALBUMS_INDEX);
+    tap(KEY_PLAY);
+    for (int index = 0; index < 2; index++) {
+        move_down(index);
+        hold(KEY_PLAY);
+        move_down(2);
+        tap(KEY_PLAY);
+        CHECK(toast_is("Added to favorites"));
+    }
+    open_favorite_tracks();
+}
+
+static void removing_a_song_from_favorite_tracks_refreshes_the_list_without_starting_playback(void)
+{
+    open_two_favorite_tracks();
+    int plays = fake_hal_audio_play_count();
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Favorite Tracks"));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK_EQUAL(0, plays);
+    hold(KEY_PLAY);
+    CHECK(title_is("Shoot to Thrill"));
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+}
+
+static void removing_the_next_favorite_does_not_interrupt_the_playing_song(void)
+{
+    open_two_favorite_tracks();
+    tap(KEY_PLAY);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(fake_hal_audio_queued_path() != NULL);
+    int plays = fake_hal_audio_play_count();
+    tap(KEY_BACK);
+    move_down(1);
+    hold(KEY_PLAY);
+    CHECK(title_is("Shoot to Thrill"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+    CHECK(title_is("Favorite Tracks"));
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK(fake_hal_audio_queued_path() == NULL ||
+          strcmp(fake_hal_audio_queued_path(), SHOOT_TO_THRILL_PATH) != 0);
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+}
+
+static void a_failed_removal_reports_the_save_error_and_keeps_the_favorite(void)
+{
+    open_two_favorite_tracks();
+    hold(KEY_PLAY);
+    move_down(2);
+    fake_hal_evict_module();
+    fake_hal_break_module(SCREEN_MODULE_VIEWS, true);
+    tap(KEY_PLAY);
+    fake_hal_break_module(SCREEN_MODULE_VIEWS, false);
+    CHECK(toast_is("Couldn't save favorites"));
+    hold(KEY_PLAY);
+    CHECK(title_is("Hells Bells"));
+    move_down(2);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Removed from favorites"));
+}
+
+static void now_playing_does_not_offer_to_remove_imported_favorites(void)
+{
+    start_app_with_cue_library();
+    static const char imported[] =
+        "#EXTM3U\n" PLAYLIST_START_DIRECTIVE "1000\nCue Artist/Cue Album/Cue Album.flac\n";
+    fake_hal_add_file("/Favorite Tracks.m3u", (const uint8_t *)imported, sizeof imported - 1);
+    open_music_entry(MUSIC_ALBUMS_INDEX);
+    move_down(1);
+    tap(KEY_PLAY);
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    hold(KEY_PLAY);
+    move_down(2);
+    int depth = app_screen_depth();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(depth, app_screen_depth());
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes("/Favorite Tracks.m3u", &size);
+    CHECK_EQUAL(sizeof imported - 1, size);
+    CHECK(bytes != NULL && memcmp(bytes, imported, size) == 0);
 }
 
 static void add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load(void)
@@ -10193,6 +10422,146 @@ static void unplugging_ends_a_one_time_play_on_usb_power(void)
     CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
 }
 
+static const HalBluetoothDevice STANDBY_BUDS = {.address = {1, 2, 3, 4, 5, 6}, .name = "Buds"};
+
+static void start_with_bluetooth_standby(bool enabled)
+{
+    start_app_with_library();
+    Settings chosen = settings_defaults();
+    chosen.standby_enabled = true;
+    chosen.screen_timeout = SCREEN_TIMEOUT_OPTION_COUNT - 1;
+    chosen.auto_off = 0;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&chosen, bytes);
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    BluetoothSaved saved = {.enabled = enabled, .count = 1};
+    saved.devices[0] = STANDBY_BUDS;
+    bluetooth_store_save(&saved);
+    restart_app();
+    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    CHECK_EQUAL(enabled, fake_hal_bluetooth_powered());
+}
+
+static void a_long_standby_restarts_the_radio_idle_budget_at_wake(void)
+{
+    for (int usb = 0; usb < 2; usb++) {
+        start_with_bluetooth_standby(true);
+        fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+        step();
+        tap(KEY_POWER);
+        CHECK(app_standby()->active);
+        CHECK_EQUAL(24, hal_system_clock_mhz());
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS + 1000);
+        CHECK(!fake_hal_bluetooth_powered());
+        if (usb) {
+            app_resume_after_usb();
+            step();
+        } else {
+            tap(KEY_POWER);
+        }
+        CHECK(!app_standby()->active);
+        CHECK(fake_hal_bluetooth_powered());
+        CHECK(hal_system_clock_mhz() > 24);
+        int attempts = fake_hal_bluetooth_connect_count();
+        fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+        step();
+        CHECK_EQUAL(attempts + 1, fake_hal_bluetooth_connect_count());
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS - 1);
+        CHECK(fake_hal_bluetooth_powered());
+        wait_ms(1);
+        CHECK(!fake_hal_bluetooth_powered());
+    }
+}
+
+static void standby_does_not_announce_a_lost_link_or_resume_audio(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = STANDBY_BUDS;
+    step();
+    play_first_album_track();
+    CHECK(fake_hal_bluetooth()->streaming);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_bluetooth_powered());
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS + 1000);
+    tap(KEY_POWER);
+    CHECK(!toast_is("Disconnected from Buds"));
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = STANDBY_BUDS;
+    step();
+    CHECK(toast_is("Connected to Buds"));
+    CHECK(!fake_hal_bluetooth()->streaming);
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(fake_hal_bluetooth_powered());
+}
+
+static void standby_keeps_a_disabled_or_dozing_radio_asleep(void)
+{
+    for (int enabled = 0; enabled < 2; enabled++) {
+        start_with_bluetooth_standby(enabled != 0);
+        wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+        CHECK(!fake_hal_bluetooth_powered());
+        tap(KEY_POWER);
+        CHECK(app_standby()->active);
+        tap(KEY_POWER);
+        CHECK(!app_standby()->active);
+        CHECK(!fake_hal_bluetooth_powered());
+    }
+}
+
+static void standby_during_a_pairing_restart_wakes_the_link(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step();
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    open_setting(SETTINGS_GROUP_CONNECTIONS * SETTINGS_GROUP_ROWS + SETTINGS_BLUETOOTH_ITEM -
+                 SETTINGS_CONNECTIONS_FIRST);
+    CHECK(title_is("Bluetooth"));
+    move_down(2);
+    tap(KEY_PLAY);
+    step();
+    CHECK_EQUAL(HAL_BLUETOOTH_OFF, fake_hal_bluetooth()->state);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    wait_ms(BLUETOOTH_LINK_RESTART_MS + 1000);
+    CHECK(!fake_hal_bluetooth_powered());
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step();
+    CHECK_EQUAL(2, fake_hal_bluetooth_connect_count());
+}
+
+static void standby_does_not_restart_an_unresponsive_radio(void)
+{
+    start_with_bluetooth_standby(true);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_NO_REPLY;
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    tap(KEY_POWER);
+    CHECK(!app_standby()->active);
+    CHECK(!fake_hal_bluetooth_powered());
+}
+
+static void a_dac_session_cancels_the_pending_standby_radio_wake(void)
+{
+    start_with_bluetooth_standby(true);
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    app_bluetooth_off();
+    app_resume_after_usb();
+    step();
+    CHECK(!app_standby()->active);
+    CHECK(!fake_hal_bluetooth_powered());
+    wait_ms(BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(!fake_hal_bluetooth_powered());
+}
+
 static void standby_keeps_the_queue_and_position_until_power_wakes(void)
 {
     start_app_with_library();
@@ -10411,6 +10780,12 @@ int main(void)
         TEST_CASE(standby_low_battery_really_powers_off),
         TEST_CASE(standby_deadline_really_powers_off_instead_of_reentering),
         TEST_CASE(standby_keeps_the_queue_and_position_until_power_wakes),
+        TEST_CASE(a_long_standby_restarts_the_radio_idle_budget_at_wake),
+        TEST_CASE(standby_does_not_announce_a_lost_link_or_resume_audio),
+        TEST_CASE(standby_keeps_a_disabled_or_dozing_radio_asleep),
+        TEST_CASE(standby_during_a_pairing_restart_wakes_the_link),
+        TEST_CASE(standby_does_not_restart_an_unresponsive_radio),
+        TEST_CASE(a_dac_session_cancels_the_pending_standby_radio_wake),
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
         TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
@@ -10423,7 +10798,9 @@ int main(void)
         TEST_CASE(a_notice_turns_the_display_on),
         TEST_CASE(waking_keeps_the_screen_on_for_a_full_timeout),
         TEST_CASE(a_step_writes_one_full_frame_and_presents_it),
+        TEST_CASE(paused_now_playing_rests_until_its_content_changes),
         TEST_CASE(a_list_does_not_redraw_when_only_the_playback_second_changes),
+        TEST_CASE(a_list_rests_without_redrawing_while_the_music_is_paused),
         TEST_CASE(audio_gets_a_turn_after_every_strip),
         TEST_CASE(bluetooth_gets_a_turn_after_every_strip),
         TEST_CASE(an_unchanged_frame_sends_no_pixels),
@@ -10781,6 +11158,7 @@ int main(void)
         TEST_CASE(an_empty_battery_on_usb_power_keeps_playing),
         TEST_CASE(switching_off_on_usb_power_ends_the_sleep_timer),
         TEST_CASE(switching_off_on_usb_power_shows_the_charge_screen),
+        TEST_CASE(charging_saves_the_final_position_once_after_the_farewell),
         TEST_CASE(power_and_volume_up_held_for_the_loader_neither_switch_off_nor_skip),
         TEST_CASE(a_brushed_volume_up_leaves_a_held_power_switching_off),
         TEST_CASE(a_brushed_volume_up_leaves_a_held_power_waking_the_charge_screen),
@@ -10830,6 +11208,12 @@ int main(void)
         TEST_CASE(add_to_favorite_playlist_writes_a_playlist_file),
         TEST_CASE(now_playing_hold_play_adds_the_current_track_to_favorites),
         TEST_CASE(add_to_favorite_playlist_keeps_the_cue_part_apart),
+        TEST_CASE(removing_a_favorite_playing_from_its_playlist_keeps_the_song_playing),
+        TEST_CASE(
+            removing_a_song_from_favorite_tracks_refreshes_the_list_without_starting_playback),
+        TEST_CASE(removing_the_next_favorite_does_not_interrupt_the_playing_song),
+        TEST_CASE(a_failed_removal_reports_the_save_error_and_keeps_the_favorite),
+        TEST_CASE(now_playing_does_not_offer_to_remove_imported_favorites),
         TEST_CASE(add_to_favorite_playlist_says_it_failed_when_its_module_cannot_load),
         TEST_CASE(a_favorite_shows_in_playlists_without_a_rescan),
         TEST_CASE(play_next_from_a_list_queues_the_song),

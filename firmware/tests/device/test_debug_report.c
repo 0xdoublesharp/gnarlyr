@@ -202,6 +202,11 @@ static void with_gauge_readings_the_battery_lines_are_the_gauges(void)
     CHECK(has_line("battery.millivolts: 4180"));
     CHECK(has_line("battery.percent: 97"));
     CHECK(has_line("power.adc_source: gauge"));
+    input.battery.charge_idle = true;
+    format(&input, DEBUG_REPORT_BYTES);
+    CHECK(has_line("battery.charging: 0"));
+    CHECK(has_line("battery.usb_power: 1"));
+    CHECK(has_line("power.charge_pin: 1"));
 }
 
 static DebugReportSlot head_of_formatted(const DebugReportInput *input)
@@ -429,21 +434,24 @@ static void the_power_history_lists_a_sample_per_minute_oldest_first(void)
 {
     DebugReportInput input = plain_input();
     power_history_record(&history,
-                         (PowerSample){12, 4176, 97, POWER_SAMPLE_VBUS | POWER_SAMPLE_CHARGE_PIN});
+                         (PowerSample){12, 4176, 97,
+                                       POWER_SAMPLE_VBUS | POWER_SAMPLE_CHARGE_PIN |
+                                           POWER_SAMPLE_CHARGE_ENABLE | POWER_SAMPLE_BACKLIGHT});
     power_history_record(&history, (PowerSample){13, 4170, 97, POWER_SAMPLE_PLAYING});
     format(&input, DEBUG_REPORT_BYTES);
     CHECK(has_line("power.samples: 2"));
     CHECK(has_line("power.sample_interval_s: 60"));
-    CHECK(has_line("power.sample: 12 4176 97 11000; 13 4170 97 00100"));
-    for (uint16_t minute = 14; minute < 17; minute++) {
-        power_history_record(
-            &history,
-            (PowerSample){minute, 4100, 90, POWER_SAMPLE_USB_POWERED | POWER_SAMPLE_USB_KEPT_ON});
+    CHECK(has_line("power.sample: 12 4176 97 11000101;13 4170 97 00100000"));
+    for (uint16_t minute = 14; minute < 29; minute++) {
+        power_history_record(&history,
+                             (PowerSample){minute, 4100, 90,
+                                           POWER_SAMPLE_USB_POWERED | POWER_SAMPLE_USB_KEPT_ON |
+                                               POWER_SAMPLE_SUPPLY_ENABLE});
     }
     format(&input, DEBUG_REPORT_BYTES);
-    CHECK(has_line(
-        "power.sample: 12 4176 97 11000; 13 4170 97 00100; 14 4100 90 00011; 15 4100 90 00011"));
-    CHECK(has_line("power.sample: 16 4100 90 00011"));
+    CHECK(strstr(text, "power.sample: 12 4176 97 11000101;13 4170 97 00100000;"
+                       "14 4100 90 00011010;") != NULL);
+    CHECK(has_line("power.sample: 28 4100 90 00011010"));
 }
 
 static void a_power_event_gives_vbus_and_the_raw_charge_pin(void)
@@ -451,9 +459,11 @@ static void a_power_event_gives_vbus_and_the_raw_charge_pin(void)
     DebugReportInput input = plain_input();
     record(DEBUG_EVENT_POWER, POWER_SAMPLE_VBUS, NULL);
     record(DEBUG_EVENT_POWER, POWER_SAMPLE_CHARGE_PIN, NULL);
+    record(DEBUG_EVENT_SUPPLY, 7, NULL);
     format(&input, DEBUG_REPORT_BYTES);
     CHECK(has_line("event: 1000 power 1 0"));
     CHECK(has_line("event: 1001 power 0 1"));
+    CHECK(has_line("event: 1002 supply 7"));
 }
 
 static void load_script(const char *text_to_run)
@@ -1326,7 +1336,7 @@ static void fill_everything(uint16_t bucket_count)
         buckets[index] = bucket_count;
     }
     for (int index = 0; index < POWER_HISTORY_SAMPLES + 3; index++) {
-        power_history_record(&history, (PowerSample){65535, 4200, 100, 31});
+        power_history_record(&history, (PowerSample){65535, 4200, 100, UINT8_MAX});
     }
     for (int index = 0; index < DEBUG_LOG_CAPACITY + 3; index++) {
         record(DEBUG_EVENT_OUTPUT_UNDERRUN, 0xFFFFFFFFu, "WWWWWWW");
@@ -1385,7 +1395,7 @@ static void a_full_report_with_a_busy_histogram_fits_the_file(void)
     CHECK(has_line("truncated: 0"));
     CHECK(has_line("script.screenshot: 3 abcdefghijkl"));
     CHECK(strstr(text, "\nscript.soak: line=255 minutes=0 end=low_battery ") != NULL);
-    CHECK(strstr(text, "; 65535 4200 100 11111\n") != NULL);
+    CHECK(strstr(text, ";65535 4200 100 11111111\n") != NULL);
     CHECK(has_line("profile.row: 4c0 fffe 0 0 0 0 0 0 0 fffe"));
 }
 
@@ -1414,7 +1424,7 @@ static void the_fullest_report_is_cut_inside_the_histogram_which_comes_last(void
     CHECK(has_line("truncated: 1"));
     CHECK(has_line("script.screenshot: 3 abcdefghijkl"));
     CHECK(strstr(text, "\nscript.measure: line=2139062143 ") != NULL);
-    CHECK(strstr(text, "; 65535 4200 100 11111\n") != NULL);
+    CHECK(strstr(text, ";65535 4200 100 11111111\n") != NULL);
     CHECK(has_line("profile.buckets: 1229"));
     CHECK_EQUAL(0, strncmp(last_body_line(), "profile.row: ", 13));
 }

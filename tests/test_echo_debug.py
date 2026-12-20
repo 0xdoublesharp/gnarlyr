@@ -202,6 +202,14 @@ class ReportParsing(unittest.TestCase):
             {"minute": 14, "millivolts": 4168, "percent": 96, "vbus": False, "charge_pin": False,
              "playing": False, "usb_powered": False, "usb_kept_on": False}])
 
+    def test_eight_bit_power_samples_include_supply_pins_and_backlight(self):
+        lines = SYSTEM_LINES + ["power.sample: 15 4123 89 10100111"]
+        samples = echo_debug.parse_report(report_text(lines))["power_samples"]
+        self.assertEqual(samples[-1], {
+            "minute": 15, "millivolts": 4123, "percent": 89, "vbus": True, "charge_pin": False,
+            "playing": True, "usb_powered": False, "usb_kept_on": False,
+            "charge_enable": True, "supply_enable": True, "backlight": True})
+
     def test_histogram_rows_are_hex_runs_from_a_first_bucket(self):
         buckets = echo_debug.parse_report(report_text())["profile_buckets"]
         self.assertEqual(buckets, {"0": 0x190, "1": 0xC8, "16": 0x32})

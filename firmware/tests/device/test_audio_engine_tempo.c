@@ -18,6 +18,7 @@ static AudioEngine engine;
 static AudioTempo reference_tempo;
 static uint8_t reference_buffer[FULL_FRAMES * AUDIO_TEMPO_FRAME_BYTES];
 static uint32_t ring[RING_WORDS];
+static const uint32_t silence[RING_WORDS];
 static int32_t input[CAPACITY][2];
 static int32_t stretched_input[2 * CAPACITY][2];
 static int32_t expected[OUTPUT_CAPACITY][2];
@@ -332,9 +333,31 @@ static void a_speed_change_applies_from_the_next_start(void)
     CHECK(audio_engine_seek(&engine, 0));
     CHECK_EQUAL(STRETCH_WORDS, engine.config.ring_words);
     CHECK_EQUAL(rounded(24000, 200), render());
+    CHECK(memcmp(&ring[STRETCH_WORDS], silence, sizeof ring - STRETCH_WORDS * sizeof ring[0]) != 0);
     audio_engine_set_speed(&engine, 100);
     CHECK(audio_engine_seek(&engine, 0));
     CHECK_EQUAL(RING_WORDS, engine.config.ring_words);
+    CHECK_EQUAL(0, engine.produced);
+    CHECK(memcmp(ring, silence, sizeof ring) == 0);
+}
+
+static void a_rate_restart_clears_the_stretch_buffer_before_native_playback(void)
+{
+    setup(48000, 6000, 150);
+    second_rate = 96000;
+    play("first", 1);
+    queue("second", 2);
+    CHECK_EQUAL(STRETCH_WORDS, engine.config.ring_words);
+    uint32_t rate = 0;
+    for (int step = 0; step < 128 && !audio_engine_wants_rate(&engine, &rate); step++) {
+        audio_engine_pump(&engine, engine.produced);
+    }
+    CHECK_EQUAL(96000, rate);
+    CHECK(memcmp(&ring[STRETCH_WORDS], silence, sizeof ring - STRETCH_WORDS * sizeof ring[0]) != 0);
+    audio_engine_restart(&engine);
+    CHECK_EQUAL(RING_WORDS, engine.config.ring_words);
+    CHECK_EQUAL(0, engine.produced);
+    CHECK(memcmp(ring, silence, sizeof ring) == 0);
 }
 
 static void without_a_stretch_reserve_every_speed_plays_normally(void)
@@ -359,6 +382,7 @@ int main(void)
         TEST_CASE(another_input_rate_on_the_same_output_clock_restarts_the_stage),
         TEST_CASE(the_reserved_ring_tail_is_never_written_after_the_end),
         TEST_CASE(a_speed_change_applies_from_the_next_start),
+        TEST_CASE(a_rate_restart_clears_the_stretch_buffer_before_native_playback),
         TEST_CASE(without_a_stretch_reserve_every_speed_plays_normally),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

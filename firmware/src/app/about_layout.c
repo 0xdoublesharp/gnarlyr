@@ -14,9 +14,7 @@
 #include "ui/theme.h"
 
 enum {
-    ABOUT_NOTICE_BYTES = 128,
-    MARK_LINE_SHARE = 1,
-    MARK_LINE_PARTS = 1
+    ABOUT_NOTICE_BYTES = 128
 };
 
 static const uint32_t *notice_names;
@@ -100,37 +98,32 @@ static void draw_rows(MenuScreen *menu, Canvas *canvas, Rect rows, int width)
     }
 }
 
-AboutBand about_layout_band(const Theme *theme, const char *name)
+static int header_step(const Theme *theme)
 {
-    int pad = theme->metrics.padding;
-    int line = font_line_height(theme->fonts.title);
-    int size = line * MARK_LINE_SHARE / MARK_LINE_PARTS;
-    Rect content = theme_content_area(theme);
-    Rect band = {content.x, content.y, content.width, size + pad};
-    int group = size + pad + text_width(theme->fonts.title, name);
-    int left = band.x + (band.width - group) / 2;
-    left = left > pad ? left : pad;
-    Rect mark = {left, band.y + (band.height - size) / 2, size, size};
-    int name_x = mark.x + size + pad;
-    return (AboutBand){
-        band,
-        mark,
-        {name_x, band.y + (band.height - line) / 2, band.x + band.width - pad - name_x, line}};
+    return brand_mark_lead_step(
+        brand_mark_lead_area(header_title_bounds(theme), theme->fonts.header));
 }
 
-static Rect draw_band(Canvas *canvas, const Theme *theme)
+static void fit_header(MenuScreen *menu)
 {
-    const char *name = FIRMWARE_NAME;
-    AboutBand about = about_layout_band(theme, name);
-    theme_background_draw(theme, canvas, THEME_ART_LIST, about.band);
-    Color behind = theme->colors.background;
-    brand_mark_draw(canvas,
-                    (BrandMark){about.mark, behind, UINT8_MAX, brand_mark_needs_tile(behind)});
-    label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-               (Label){about.name, name});
-    Rect content = theme_content_area(theme);
-    return (Rect){content.x, content.y + about.band.height, content.width,
-                  content.height - about.band.height};
+    const Theme *theme = menu->config.theme;
+    menu->screen.header_title_width =
+        (uint16_t)(header_step(theme) + text_width(theme->fonts.header, FIRMWARE_NAME));
+}
+
+static void draw_header(Canvas *canvas, const Theme *theme)
+{
+    header_draw(canvas, theme, NULL);
+    const Font *font = theme->fonts.header;
+    Rect name = header_title_bounds(theme);
+    Rect mark = brand_mark_lead_area(name, font);
+    int step = header_step(theme);
+    Color behind = theme->colors.header_background;
+    brand_mark_draw(canvas, (BrandMark){mark, behind, UINT8_MAX, brand_mark_needs_tile(behind)});
+    name.x += step;
+    name.width -= step;
+    label_draw(canvas, (TextStyle){font, theme->colors.header_text, false},
+               (Label){name, FIRMWARE_NAME});
 }
 
 static Rect draw_notice(Canvas *canvas, const Theme *theme, Rect content)
@@ -163,8 +156,9 @@ static void draw(void *context, Canvas *canvas)
     MenuScreen *menu = context;
     ListView *list = &menu->list;
     const Theme *theme = menu->config.theme;
-    header_draw(canvas, theme, menu->config.title);
-    Rect content = draw_notice(canvas, theme, draw_band(canvas, theme));
+    fit_header(menu);
+    draw_header(canvas, theme);
+    Rect content = draw_notice(canvas, theme, theme_content_area(theme));
     int count = menu->config.item_count;
     int width = text_width_of(menu, content);
     if (!theme_is_portrait(theme) || !any_wraps(list, count, width)) {
@@ -196,4 +190,6 @@ void about_layout_attach(MenuScreen *menu)
 {
     menu->model.wraps = false;
     menu->screen.draw = draw;
+    menu->screen.brand_header = true;
+    fit_header(menu);
 }

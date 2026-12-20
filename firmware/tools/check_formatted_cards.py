@@ -52,14 +52,14 @@ def main():
     if not directory.is_relative_to(Path("/Volumes/Scratch/SnowskyEcho")):
         raise ValueError("card images must live on Scratch")
     directory.mkdir(parents=True, exist_ok=True)
-    for gib in (2, 16, 32, 64, 256):
+    for gib, unit in ((2, 0), (16, 0), (32, 0), (32, 131072), (64, 0), (256, 0)):
         with tempfile.TemporaryDirectory(prefix="format-", dir=directory) as temporary:
             root = Path(temporary)
             image = root / "card.img"
             mountpoint = root / "mount"
             mountpoint.mkdir()
             sectors = gib * 2 * 1024 * 1024
-            subprocess.run([str(args.tool), str(sectors), str(image)], check=True)
+            subprocess.run([str(args.tool), str(sectors), str(image), str(unit)], check=True)
             with image.open("rb") as handle:
                 mbr = handle.read(512)
             start, length = struct.unpack_from("<II", mbr, 454)

@@ -75,6 +75,7 @@ typedef struct FakeAudio {
     HalAudioEffects effects;
     HeadphoneAudio headphones;
     int refused_plays;
+    uint32_t play_ms;
     HalAudioJack jack;
     HalAudioRefusal refusal;
     DacIdentity dac_identity[DAC_IDENTITY_CHIPS];
@@ -149,6 +150,8 @@ typedef struct FakeHal {
     int file_reads;
     bool fail_music_writes;
     const char *fail_file_writes;
+    const char *fail_write_path;
+    int fail_write_number;
     const char *damaged_writes;
     uint32_t damaged_offset;
     uint8_t damaged_value;
@@ -817,6 +820,11 @@ void fake_hal_audio_refuse_plays(int count)
     fake.audio.refused_plays = count;
 }
 
+void fake_hal_audio_set_play_ms(uint32_t step_ms)
+{
+    fake.audio.play_ms = step_ms;
+}
+
 void fake_hal_audio_fail_track(void)
 {
     fake.audio.status.state = HAL_AUDIO_STOPPED;
@@ -881,6 +889,7 @@ bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAud
     uint32_t start_ms = track->start_ms + offset_ms;
     uint32_t token = track->token;
     fake.audio.play_count++;
+    fake.now_ms += fake.audio.play_ms;
     if (fake.audio.refused_plays > 0) {
         fake.audio.refused_plays--;
         fake.audio.status = (HalAudioStatus){
@@ -1970,6 +1979,10 @@ static uint8_t *store_for(FakeFile *file)
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
 {
     FakeFile *file = fake_file(path);
+    if (fake.fail_write_number > 0 && strcmp(path, fake.fail_write_path) == 0 &&
+        --fake.fail_write_number == 0) {
+        return false;
+    }
     if (fake.fail_music_writes ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0) ||
         file == NULL || offset > file->size || length > file->size - offset) {
@@ -2033,8 +2046,7 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
         fake.reserved_sizes[fake.reserve_count] = size;
     }
     fake.reserve_count++;
-    HalFile existing;
-    if (hal_file_open(&existing, path)) {
+    if (fake_file(path) != NULL) {
         return HAL_RESERVE_EXISTS;
     }
     if (fake.reserve_result == HAL_RESERVE_CREATED) {
@@ -2382,6 +2394,12 @@ bool hal_file_remove(const char *path)
 void fake_hal_fail_music_writes(bool fail)
 {
     fake.fail_music_writes = fail;
+}
+
+void fake_hal_fail_file_write_number(const char *path, int number)
+{
+    fake.fail_write_path = path;
+    fake.fail_write_number = number;
 }
 
 void fake_hal_fail_file_writes(const char *path)

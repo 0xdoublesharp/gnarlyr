@@ -36,7 +36,6 @@ enum {
     EXPORT_FAILED,
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
-    NAMES_BUDGET_MS = 12,
     CLEAR_EXPORT = 1,
     CLEAR_NOW = 2,
     PERCENT = 100,
@@ -332,7 +331,7 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 {
     ListeningText text;
     const ListeningRanked *rank = &work->top.top[index];
-    bool found = listening_store_text(screen->store, &rank->track, &text);
+    bool found = listening_names_text(&work->lookup, index, screen->store->library, &text);
     const char *name = !found                                 ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : screen->group == LISTENING_BY_ARTIST ? text.artist
                        : screen->group == LISTENING_BY_ALBUM  ? text.album
@@ -345,8 +344,18 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 static void name_top(ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
+    if (!work->naming) {
+        work->lookup = (ListeningNames){0};
+        for (unsigned row = 0; row < work->top.count; ++row) {
+            listening_names_request(&work->lookup, row, &work->top.top[row].track);
+        }
+        work->naming = true;
+    }
+    if (!listening_names_step(&work->lookup, screen->store->library, started_ms)) {
+        return;
+    }
     while (work->rows_named < work->top.count &&
-           !deadline_elapsed(hal_clock_milliseconds(), started_ms, NAMES_BUDGET_MS)) {
+           !deadline_elapsed(hal_clock_milliseconds(), started_ms, LISTENING_NAME_BUDGET_MS)) {
         name_row(screen, work->rows_named++);
     }
     work->named = work->rows_named == work->top.count;

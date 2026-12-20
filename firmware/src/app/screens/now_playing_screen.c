@@ -347,6 +347,7 @@ static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_m
     AppScreens *screens = (AppScreens *)((char *)now_playing - offsetof(AppScreens, now_playing));
     Screen *actions = browse_pool_song_actions(&screens->browse, now_playing->status.track,
                                                now_playing->title, now_ms);
+    browse_offer_favorite_removal(&screens->browse);
     return screen_action_push(actions);
 }
 

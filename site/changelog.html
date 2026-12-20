@@ -67,6 +67,7 @@
       <nav class="contents" aria-label="On this page">
         <p class="eyebrow">Releases</p>
         <ol>
+          <li data-changelog-toc="firmware"><a href="#firmware-1-0-2">Firmware 1.0.2</a></li>
           <li data-changelog-toc="firmware"><a href="#firmware-1-0-1">Firmware 1.0.1</a></li>
           <li data-changelog-toc="companion"><a href="#companion-1-0-1">Companion 1.0.1</a></li>
           <li data-changelog-toc="firmware"><a href="#firmware-1-0-0">Firmware 1.0.0</a></li>
@@ -83,10 +84,42 @@
       </nav>
 
       <div>
-        <section class="doc-section changelog-entry" id="firmware-1-0-1" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-1-title">
+        <section class="doc-section changelog-entry" id="firmware-1-0-2" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-2-title">
           <div class="changelog-meta">
             <span class="changelog-badge changelog-badge--firmware">Firmware</span>
             <span class="changelog-channel changelog-channel--latest">Latest</span>
+          </div>
+          <h2 id="firmware-1-0-2-title">Gnarlyr Firmware 1.0.2</h2>
+          <ul class="detail-list">
+            <li><strong>Favorite Tracks.</strong> Hold Play on a song in Favorite Tracks or Now Playing and choose <strong>Remove from favorites</strong>. Playback continues and the song stays on the player. Edit older or imported playlists on your computer.</li>
+            <li><strong>USB charging.</strong> The ECHO checks for power again during startup, keeps sensing the cable after checking for a computer, and returns to the charging screen if power comes back during shutdown. After the fast stage ends at about 4.12 V, the screen says <strong>Charging slowly</strong> with the bolt while the battery keeps filling, and the percentage keeps rising instead of freezing or jumping to 100%. The percentage no longer jumps when you plug in or unplug, and Battery care (80%) no longer charges at full speed for a few seconds when plugged in.</li>
+            <li><strong>Stereo playback.</strong> Skipping between songs at the same sample rate, seeking, or resuming after pause could swap the left and right channels. The player now clears and realigns the audio output buffer before starting each stream.</li>
+            <li><strong>Bluetooth after standby.</strong> If Bluetooth was active before standby, the ECHO tries to reconnect to your headphones when it wakes. It no longer shows a false disconnect message. If nothing connects, the radio turns off again.</li>
+            <li><strong>Playback speed.</strong> The VU meters and spectrum display follow the music at different playback speeds. Switching back to normal speed clears the audio buffer before playback resumes.</li>
+            <li><strong>Recap and listening stats.</strong> You can use the controls while the player searches a large library for songs you moved or removed.</li>
+            <li><strong>microSD cards.</strong> The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported. Format card now handles 32 GiB cards that report allocation units of 24, 32, or 64 MiB. If a card stops responding during playback (for example, in freezing weather), the player power-cycles it once at the lower 24 MHz clock and stops playback cleanly instead of stalling.</li>
+            <li><strong>macOS tools.</strong> The command-line tools recognize the ECHO in USB Host reports. The first-install tool runs on Python 3.9 again.</li>
+            <li><strong>USB DAC playback.</strong> Switching screens or watching the meters could cause audio dropouts in Japanese, Russian, and other languages. The player now loads the characters it needs before streaming starts.</li>
+            <li><strong>Polish language pack.</strong> Button hints, sound settings, and USB messages use clearer wording and fewer abbreviations. Download the <a href="languages.html#download-packs">updated Polish pack</a> to use the new text. You can keep your existing Polish <code>extra.font</code>.</li>
+            <li><strong>Cover Flow.</strong> After a library scan, album covers reappear as soon as the artwork is ready. You no longer have to scroll to bring them back.</li>
+            <li><strong>Bookmarks and Up Next.</strong> The player retries failed audiobook and podcast bookmark saves and writes less often when moving through the queue.</li>
+            <li><strong>Playlists.</strong> If a song appears more than once, playback starts at the row you chose.</li>
+            <li><strong>Library and history.</strong> The player recovers interrupted edits to the hidden-track list, keeps the last saved Favorites order if a write fails, and retries saving short plays.</li>
+            <li><strong>Playback and standby.</strong> Seeking through fragmented files takes fewer reads. The player skips unnecessary redraws while paused and stops processing artwork in standby on battery power.</li>
+            <li><strong>USB updates.</strong> After you eject the player, it checks for all supported update filenames in one pass.</li>
+            <li><strong>About.</strong> The header shows the Gnarlyr logo and name, so the list gets the rest of the screen. With a note about missing fonts, About shows five rows at Medium text instead of three.</li>
+            <li><strong>Equalizer, Parametric EQ, and Sound shaping.</strong> The list uses the full height of the screen, so you see more presets, filters, and settings at once. The graph stays in place when you start adjusting, and the highlighted name is no longer repeated beside the list.</li>
+          </ul>
+          <div class="download-meta">
+            <a class="text-link" href="https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.0.2">GitHub release &amp; checksums ↗</a>
+            <a class="text-link" href="install.html#get">Install Firmware 1.0.2 →</a>
+          </div>
+        </section>
+
+        <section class="doc-section changelog-entry" id="firmware-1-0-1" data-changelog-kind="firmware" aria-labelledby="firmware-1-0-1-title">
+          <div class="changelog-meta">
+            <span class="changelog-badge changelog-badge--firmware">Firmware</span>
+            <span class="changelog-channel">Stable</span>
             <time datetime="2026-12-10">2026-12-10</time>
           </div>
           <h2 id="firmware-1-0-1-title">Gnarlyr Firmware 1.0.1</h2>

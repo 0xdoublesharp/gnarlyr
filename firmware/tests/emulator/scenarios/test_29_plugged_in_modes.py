@@ -143,10 +143,11 @@ class EchoImageTest(EchoImageHarness):
         machine.note("usb_modes")
         self.press(machine, KEY_MENU)
         self.assertEqual(machine.reached.get("usb_modes"), 1)
-        self.press(machine, KEY_PLAY)
         drawn = len(charge_frames)
-        machine.run(until=lambda: len(charge_frames) > drawn,
-                    until_ms=machine.milliseconds() + CHARGER_MS)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(charge_frames) > drawn and self.backlight_lit(machine),
+            until_ms=machine.milliseconds() + CHARGER_MS))
         self.assertGreater(len(charge_frames), drawn)
         self.assertEqual(asked, [])
         for name in ("usb_storage_session", "usb_dac_session"):

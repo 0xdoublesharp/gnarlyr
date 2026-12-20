@@ -12,6 +12,7 @@
 #include "hal/system.h"
 #include "registers.h"
 #include "usb_registers.h"
+#include "usb_session.h"
 
 static const uint8_t PHY_OFFSETS[] = {0xB8, 0xB4, 0x98, 0xB4, 0x88, 0x84,
                                       0x8C, 0x80, 0xB4, 0xB4, 0xB8, 0x98};
@@ -68,7 +69,6 @@ __attribute__((noinline)) CORE_COLD static void usb_resets(bool assert)
 CORE_SEAM CORE_COLD void usb_power_up(void)
 {
     core_powered = true;
-    board_debug_usb_powered(true);
     usb_gates(true);
     usb_resets(false);
     board_delay_us(PHY_SETTLE_US);
@@ -84,11 +84,12 @@ CORE_SEAM CORE_COLD void usb_power_down(void)
     if (board_debug_usb_kept_on()) {
         return;
     }
-    write_grf(8);
+    if (usb_session_shared()->reconnect.in_session && !usb_vbus_present()) {
+        write_grf(8);
+    }
     usb_resets(true);
     usb_gates(false);
     core_powered = false;
-    board_debug_usb_powered(false);
 }
 
 HalUsbCore hal_system_usb_core(void)

@@ -193,9 +193,19 @@
       const entries = Array.from(document.querySelectorAll('[data-changelog-kind]'));
       const tocItems = Array.from(document.querySelectorAll('[data-changelog-toc]'));
       const status = document.querySelector('[data-changelog-status]');
+      const earlierBetas = document.getElementById('earlier-betas');
+      const earlierLink = document.querySelector('a[href="#earlier-betas"]');
+      const earlierEntries = earlierBetas ? [...earlierBetas.querySelectorAll('[data-changelog-kind]')] : [];
       const valid = new Set(buttons.map((button) => button.dataset.changelogFilter));
-      const applyFilter = (kind, syncUrl) => {
-        const active = valid.has(kind) ? kind : 'all';
+      let active;
+      const kindAtHash = () => {
+        if (!location.hash) return null;
+        let id;
+        try { id = decodeURIComponent(location.hash.slice(1)); } catch { return null; }
+        return document.getElementById(id)?.closest('[data-changelog-kind]')?.dataset.changelogKind;
+      };
+      const applyFilter = (kind, clearHiddenHash = false) => {
+        active = valid.has(kind) ? kind : 'all';
         let shown = 0;
         entries.forEach((entry) => {
           const visible = active === 'all' || entry.dataset.changelogKind === active;
@@ -205,6 +215,8 @@
         tocItems.forEach((item) => {
           item.hidden = active !== 'all' && item.dataset.changelogToc !== active;
         });
+        if (earlierBetas) earlierBetas.hidden = !earlierEntries.some(entry => !entry.hidden);
+        if (earlierLink && earlierBetas) (earlierLink.closest('li') || earlierLink).hidden = earlierBetas.hidden;
         buttons.forEach((button) => {
           button.setAttribute('aria-pressed', button.dataset.changelogFilter === active ? 'true' : 'false');
         });
@@ -212,27 +224,30 @@
           const label = active === 'firmware' ? 'firmware' : active === 'companion' ? 'Companion' : 'total';
           status.textContent = `${shown} ${label} releases`;
         }
-        if (syncUrl && history.replaceState) {
+        if (history.replaceState) {
           const url = new URL(location.href);
           if (active === 'all') url.searchParams.delete('product');
           else url.searchParams.set('product', active);
-          history.replaceState(null, '', url);
+          const hashKind = clearHiddenHash && kindAtHash();
+          if (hashKind && active !== 'all' && hashKind !== active) url.hash = '';
+          if (url.href !== location.href) {
+            try {
+              history.replaceState(history.state, '', url);
+            } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
+          }
         }
       };
       buttons.forEach((button) => {
         button.addEventListener('click', () => applyFilter(button.dataset.changelogFilter, true));
       });
-      const initial = new URLSearchParams(location.search).get('product') || 'all';
-      applyFilter(initial, false);
       const revealHash = () => {
-        if (!location.hash) return;
-        let id;
-        try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
-        const target = document.getElementById(id);
-        if (target && target.hidden) applyFilter('all', false);
+        const kind = kindAtHash();
+        if (kind && active !== 'all' && kind !== active) applyFilter(kind);
       };
+      const initial = new URLSearchParams(location.search).get('product') || 'all';
+      const hashKind = kindAtHash();
+      applyFilter(initial !== 'all' && hashKind ? hashKind : initial);
       window.addEventListener('hashchange', revealHash);
-      revealHash();
     }
 
     revealLinkedHelp();

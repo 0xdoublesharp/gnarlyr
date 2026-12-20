@@ -374,9 +374,19 @@ static DebugCommand worded(DebugSpan line, DebugSpan word, DebugCommandKind kind
     return command;
 }
 
+bool debug_script_blank(DebugSpan line)
+{
+    return line.length == 0 || line.text[0] == '#';
+}
+
+DebugSpan debug_script_argument(DebugSpan line)
+{
+    return after(line, first_word(line).length);
+}
+
 DebugCommand debug_script_parse(DebugSpan line)
 {
-    if (line.length == 0 || line.text[0] == '#') {
+    if (debug_script_blank(line)) {
         return (DebugCommand){.kind = DEBUG_COMMAND_BLANK};
     }
     DebugSpan word = first_word(line);

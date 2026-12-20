@@ -9,6 +9,7 @@ from echo_image_harness import (
     KEY_PLAY, lang_pack, main, settings_file,
 )
 import font_build
+import font_recipe
 import glyph_pack
 from usb_audio_host import UsbAudioHost
 from echo_emulator.fat_volume import Fat32Volume
@@ -52,9 +53,11 @@ def dac_fields(data, rate):
 
 
 class EchoImageTest(EchoImageHarness):
-    def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0):
+    def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0,
+                    charging=False):
         session, machine, asked = self.asked_session(volume=volume, checkpoint=self.install_audio_path)
         machine.host_stays = True
+        machine.charge_pin_low = charging
         audio = machine.audio
         host = UsbAudioHost(machine, rate, width, high)
         host.feedback_phase_us = feedback_phase_us
@@ -413,8 +416,19 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
+    def test_usb_audio_samples_charging_while_the_menu_suppresses_battery_reads(self):
+        session, audio, host = self.dac_session(48000)
+        machine = session.machine
+        self.press(machine, KEY_MENU)
+        reads = machine.trace("hal_power_battery")
+        self.assert_usb_charge_sampling(machine)
+        self.assertEqual([], reads)
+        self.assertTrue(audio.running)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
     def test_usb_audio_battery_change_redraws_only_the_header_while_streaming(self):
-        session, audio, host = self.dac_session(192000)
+        session, audio, host = self.dac_session(192000, charging=True)
         machine = session.machine
         bands = self.watch_overview(machine)
         full_redraws = machine.trace("app_show_usb_status")
@@ -618,14 +632,32 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_usb_audio_recovers_from_bus_reset_and_repeated_pause_resume(self):
+        from echo_emulator.dac_hardware import RealI2sRegs
         session, audio, host = self.dac_session(48000, 3, True)
         machine = session.machine
+        events = []
+        audio.i2s.observer = lambda stamp, offset, value: (
+            events.append((stamp, "i2s", offset, value))
+            if offset in (RealI2sRegs.DMACR, RealI2sRegs.XFER, RealI2sRegs.CLR) else None)
+        audio.real_dmac.observer = lambda stamp, kind: events.append((stamp, "dmac", kind, 0))
         for _ in range(2):
+            events.clear()
             host.pause_until = machine.microseconds() + 140000
             self.assertEqual(machine.run(until=lambda: not audio.running,
                                          until_ms=machine.milliseconds() + 200), "condition met")
-            self.assertEqual(machine.run(until=lambda: audio.running,
-                                         until_ms=machine.milliseconds() + 300), "condition met")
+            self.assertEqual(machine.run(
+                until=lambda: audio.running and any(
+                    event[1:] == ("i2s", RealI2sRegs.XFER, 1) for event in events),
+                until_ms=machine.milliseconds() + 300), "condition met")
+            tags = [(kind, a, b) for _, kind, a, b in events]
+            stop_idx = tags.index(("dmac", "stop", 0))
+            dmacr_off = tags.index(("i2s", RealI2sRegs.DMACR, 0), stop_idx + 1)
+            xfer_off = tags.index(("i2s", RealI2sRegs.XFER, 0), dmacr_off + 1)
+            clr_idx = tags.index(("i2s", RealI2sRegs.CLR, 1), xfer_off + 1)
+            start_idx = tags.index(("dmac", "start", 0), clr_idx + 1)
+            dmacr_on = tags.index(("i2s", RealI2sRegs.DMACR, 0x110), start_idx + 1)
+            tags.index(("i2s", RealI2sRegs.XFER, 1), dmacr_on + 1)
+            self.assertGreaterEqual(events[clr_idx][0] - events[xfer_off][0], 150)
             machine.run(until_ms=machine.milliseconds() + 80)
         self.assertEqual(machine.run(until=lambda: not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
@@ -821,17 +853,23 @@ class EchoImageTest(EchoImageHarness):
         extra_bytes = build_extra(set(range(0x0400, 0x0500)) | set(range(0x3040, 0x3100)) | ko_cps,
                                   ["ru", "ja", "ko"])
 
-        for code in ("ja", "ru", "ko"):
+        for code in ("ja", "ru", "ko", "pl"):
             with self.subTest(language=code):
                 volume = Fat32Volume()
                 folder = IDENTITY.data_directory
                 volume.add_directory(folder)
                 volume.add_directory("lang", directory=folder)
                 volume.add_directory("fonts", directory=folder)
+                font = extra_bytes
                 if code != "ja":
                     pack = lang_pack.language_pack(code, lang_dir, layout=lang_pack.LAYOUT_HEADER)
                     volume.add_file(f"{code}.pack", pack, directory=folder + "/lang")
-                volume.add_file("extra.font", extra_bytes, directory=folder + "/fonts")
+                    if code == "pl":
+                        language, texts = font_recipe.pack_strings(pack)
+                        font, plan = font_recipe.build(font_recipe.default_setup(), {language: texts}, [], code,
+                                                       font_recipe.Options(fonts_dir=font_recipe.FONTS))
+                        self.assertEqual(plan.languages, [code])
+                volume.add_file("extra.font", font, directory=folder + "/fonts")
                 settings = bytearray(self.saved_settings(0, 15, 0))
                 settings[settings_language] = code.encode("ascii").ljust(5, b"\0")
                 struct.pack_into("<I", settings, 54, lang_pack.fnv(settings[:54]))

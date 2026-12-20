@@ -415,6 +415,17 @@ static void a_saved_recap_is_used_until_a_play_changes_the_log(void)
     CHECK(!listening_recap_load(&file, &log_file, LISTENING_THIS_MONTH, &loaded));
 }
 
+static void a_cached_group_with_too_many_ranked_rows_is_recomputed(void)
+{
+    reset();
+    add_on(0, day_of(2026, 11, 2), NOON);
+    StoreFile file = cache_file();
+    ListeningRecap loaded = *run(LISTENING_THIS_MONTH, day_of(2026, 11, 11) * DAY);
+    job.recap.counts[LISTENING_RECAP_GROUPS - 1] = LISTENING_RECAP_TOP + 1;
+    CHECK(listening_recap_save(&file, LISTENING_THIS_MONTH, &job));
+    CHECK(!listening_recap_load(&file, &log_file, LISTENING_THIS_MONTH, &loaded));
+}
+
 static void a_recap_restarts_when_a_play_changes_the_log_between_passes(void)
 {
     reset();
@@ -536,6 +547,7 @@ int main(void)
         TEST_CASE(new_artists_are_those_first_heard_in_the_period),
         TEST_CASE(a_small_table_gives_the_same_recap),
         TEST_CASE(a_saved_recap_is_used_until_a_play_changes_the_log),
+        TEST_CASE(a_cached_group_with_too_many_ranked_rows_is_recomputed),
         TEST_CASE(a_recap_restarts_when_a_play_changes_the_log_between_passes),
         TEST_CASE(an_unreadable_log_fails_the_recap),
         TEST_CASE(a_full_ring_recap_is_measured_and_cached),

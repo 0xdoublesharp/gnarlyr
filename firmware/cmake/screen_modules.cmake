@@ -1,5 +1,6 @@
 set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve)
 set(ECHO_SCREEN_MODULE_SHARED_SOURCES
+    src/library/library_open.c src/library/library_content.c
     src/codec/flac.c src/codec/flac_bits.c platform/device/logic/dac_eq.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_process
@@ -84,6 +85,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/settings/settings_decode.c
     src/app/player_restore.c
     src/app/start_stores.c
+    src/app/library_store_open.c
+    src/library/library_open.c
+    src/library/library_content.c
     src/app/bluetooth_store_read.c
     src/app/card_files.c
     src/app/music_check_boot.c
@@ -359,6 +363,13 @@ else()
         platform/device/board/profiler_switch.c
         platform/device/board/profiler_prepare.c
         platform/device/logic/pc_profile_control.c
+    )
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_trial
+        src/app/debug_runner_begin.c
+        src/core/debug_script.c
+        src/core/debug_script_parse.c
+        src/core/debug_span.c
+        src/core/key_script.c
     )
     list(APPEND ECHO_SCREEN_MODULE_SOURCES_effects
         src/app/modules/debug_module.c

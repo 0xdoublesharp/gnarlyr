@@ -1,48 +1,65 @@
 #include "hidden_scan.h"
 
 #include "hal/storage.h"
+#include "hidden_tracks_io.h"
 #include "library_store.h"
 #include "playback/mix_identity.h"
 
-static uint32_t hidden_offset(uint16_t record)
-{
-    return HIDDEN_TRACKS_HEAD_BYTES + (uint32_t)record * HIDDEN_TRACKS_RECORD_BYTES;
-}
-
-static bool hidden_identity(uint16_t record, MixIdentity *identity)
+static bool hidden_identity(HalFile file, uint16_t record, MixIdentity *identity)
 {
     uint8_t bytes[HIDDEN_TRACKS_RECORD_BYTES];
-    HalFile file;
-    if (!hal_file_open(&file, HIDDEN_TRACKS_PATH)) {
-        return false;
-    }
-    bool read = hal_file_read(file, hidden_offset(record), bytes, sizeof bytes);
-    hal_file_close(&file);
-    return read && mix_identity_decode(bytes, sizeof bytes, identity) != 0;
+    return hal_file_read(file, hidden_offset(record), bytes, sizeof bytes) &&
+           mix_identity_decode(bytes, sizeof bytes, identity) != 0;
 }
 
-void hidden_scan_load(HiddenScan *scan)
+static bool load_keys(HiddenScan *scan, HalFile file)
 {
-    HiddenTracksHead head = {.magic = 0};
+    HiddenTracksHead head;
+    if (!hidden_header(file, &head)) {
+        return false;
+    }
+    for (; scan->records < head.records; scan->records++) {
+        MixIdentity identity;
+        if (!hidden_identity(file, scan->records, &identity)) {
+            return false;
+        }
+        scan->keys[scan->records] = mix_identity_hash(&identity);
+    }
+    return true;
+}
+
+bool hidden_scan_load(HiddenScan *scan)
+{
     HalFile file;
     scan->records = 0;
+    scan->failed = false;
+    if (!hal_file_open(&file, HIDDEN_TRACKS_PATH)) {
+        return hal_file_reserve(HIDDEN_TRACKS_PATH, HIDDEN_TRACKS_FILE_BYTES) ==
+               HAL_RESERVE_CREATED;
+    }
+    bool loaded = load_keys(scan, file);
+    hal_file_close(&file);
+    return loaded;
+}
+
+static bool matches(HiddenScan *scan, uint16_t record, const MixIdentity *identity)
+{
+    HalFile file;
+    MixIdentity listed;
     if (hal_file_open(&file, HIDDEN_TRACKS_PATH)) {
-        (void)hal_file_read(file, 0, &head, sizeof head);
+        bool read = hidden_identity(file, record, &listed);
         hal_file_close(&file);
+        if (read) {
+            return mix_identity_equal(&listed, identity);
+        }
     }
-    uint16_t records = head.magic == HIDDEN_TRACKS_MAGIC && head.records <= HIDDEN_TRACKS_RECORDS
-                           ? head.records
-                           : 0;
-    for (; scan->records < records; scan->records++) {
-        MixIdentity identity;
-        scan->keys[scan->records] =
-            hidden_identity(scan->records, &identity) ? mix_identity_hash(&identity) : 0;
-    }
+    scan->failed = true;
+    return true;
 }
 
 bool hidden_scan_skips(void *context, const BuilderTrack *track)
 {
-    const HiddenScan *scan = context;
+    HiddenScan *scan = context;
     MixIdentity identity = {.start_ms = track->start_ms, .end_ms = track->end_ms};
     if (scan->records == 0) {
         return false;
@@ -52,9 +69,7 @@ bool hidden_scan_skips(void *context, const BuilderTrack *track)
     }
     uint32_t key = mix_identity_hash(&identity);
     for (uint16_t record = 0; key != 0 && record < scan->records; record++) {
-        MixIdentity listed;
-        if (scan->keys[record] == key && hidden_identity(record, &listed) &&
-            mix_identity_equal(&listed, &identity)) {
+        if (scan->keys[record] == key && matches(scan, record, &identity)) {
             return true;
         }
     }

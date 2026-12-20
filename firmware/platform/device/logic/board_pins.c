@@ -13,12 +13,9 @@ PinRef board_dac_pin(DacPin pin)
     return ECHO_DAC_PINS[pin];
 }
 
-uint32_t board_power_pair(PinRef pins[BOARD_POWER_PAIR_PINS])
+const PinRef *board_power_pair(void)
 {
-    for (uint32_t index = 0; index < BOARD_POWER_PAIR_PINS; index++) {
-        pins[index] = ECHO_POWER_PAIR[index];
-    }
-    return BOARD_POWER_PAIR_PINS;
+    return ECHO_POWER_PAIR;
 }
 
 JackKind board_jack_kind(bool single_ended_high, bool balanced_high)

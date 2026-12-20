@@ -40,15 +40,12 @@ extern BoardBatteryReading board_debug_battery;
 
 void board_debug_battery_reading(uint16_t raw);
 BoardBatteryReading board_debug_battery_raw(void);
-void board_debug_usb_powered(bool powered);
-bool board_debug_usb_is_powered(void);
 bool board_debug_usb_kept_on(void);
 void board_debug_keep_usb_on(bool kept_on);
-void board_debug_power_tick(uint32_t now_ms);
-void board_debug_power_poll(void);
+void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms);
 const PowerHistory *board_debug_power_history(void);
 void board_debug_boot(void);
-void board_debug_after_start(void);
+void board_debug_note_restarted(void);
 uint32_t board_debug_interrupted_line(void);
 void board_debug_read_grf(uint32_t *words);
 const uint32_t *board_debug_grf_start(void);
@@ -62,7 +59,7 @@ void board_debug_usb_ended(void);
 const DebugReportAudio *board_debug_audio(void);
 void board_debug_power_off(void);
 void debug_report_write(const UsbShared *shared, uint32_t reason);
-bool debug_script_take(void);
+bool debug_script_take(UsbShared *shared);
 void debug_restart_after_install(FatVolume *volume, const UsbShared *shared);
 
 static inline bool board_debug_script_active(void)
@@ -87,23 +84,16 @@ static inline void board_debug_battery_reading(uint16_t raw)
     (void)raw;
 }
 
-static inline void board_debug_usb_powered(bool powered)
-{
-    (void)powered;
-}
-
 static inline bool board_debug_usb_kept_on(void)
 {
     return false;
 }
 
-static inline void board_debug_power_tick(uint32_t now_ms)
+static inline void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms)
 {
+    (void)vbus;
+    (void)pin_high;
     (void)now_ms;
-}
-
-static inline void board_debug_power_poll(void)
-{
 }
 
 static inline void board_debug_usb_starting(bool dac)
@@ -121,7 +111,7 @@ static inline void board_debug_boot(void)
 {
 }
 
-static inline void board_debug_after_start(void)
+static inline void board_debug_note_restarted(void)
 {
 }
 
@@ -150,8 +140,9 @@ static inline void board_debug_listen_stopped(void)
     usb_session_reconnect_stopped();
 }
 
-static inline bool debug_script_take(void)
+static inline bool debug_script_take(UsbShared *shared)
 {
+    (void)shared;
     return false;
 }
 

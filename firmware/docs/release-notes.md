@@ -2,6 +2,29 @@
 
 Gnarlyr builds on Podium 4.5.9 and EchoPod. See [upstream sources](../UPSTREAM.md) and [credits](../CREDITS.md) for provenance. Check [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for published builds and [known issues](known-issues.md) for player checks.
 
+## 1.0.2
+
+This update for the full-size SNOWSKY ECHO improves USB charging, fixes a stereo playback issue, and lets you remove songs from Favorite Tracks.
+
+- **Favorite Tracks.** Hold Play on a song in Favorite Tracks or Now Playing and choose **Remove from favorites**. Playback continues and the audio file stays on the player. For older or imported lists, edit the playlist on your computer and rescan the library.
+- **USB charging.** The ECHO checks for power again during startup and keeps charging through brief interruptions. If power returns during shutdown, the player restarts on the charging screen. After the fast stage ends at about 4.12 V, the ECHO keeps filling the battery slowly. The screen now says **Charging slowly** with the bolt, and the percentage keeps rising instead of freezing or jumping to 100%. Full waits until the battery is nearly full. The percentage no longer jumps when you plug in or unplug. With Battery care (80%), plugging in no longer charges at full speed for a few seconds. When charging resumes, the gauge clears Full and corrects the percentage gradually near the top of the charge.
+- **Stereo playback.** Fixed a bug that could swap the left and right channels when skipping between tracks at the same sample rate, seeking, or resuming after a pause.
+- **Bluetooth after standby.** If Bluetooth was active before standby, the ECHO tries to reconnect to your headphones when it wakes. It no longer shows a false disconnect message. If nothing connects, the radio turns off again.
+- **Playback speed.** The VU meters and spectrum display follow the music at different playback speeds. Switching back to normal speed clears the audio buffer before playback resumes.
+- **Recap and listening stats.** Removing a song could leave the controls unresponsive while the player searched a large library. The player now checks for all missing songs in one pass and handles button presses between batches.
+- **microSD cards.** The player finds FAT32 and exFAT music volumes in any of the four primary partition slots on an MBR card and skips EFI system partitions. GPT cards remain unsupported. Format card now handles 32 GiB cards that report allocation units of 24, 32, or 64 MiB. When a card stops answering reads during playback (such as in freezing weather), the player power-cycles it once at the lower 24 MHz clock, backs off before retrying, and stops playback cleanly instead of stalling.
+- **macOS tools.** The command-line tools recognize the ECHO when macOS lists it under USB Host. The first-install tool runs on Python 3.9 again.
+- **USB DAC playback.** Changing screens or watching the level meters could interrupt audio in Japanese, Russian, and other languages that use additional characters. The player now loads the text it needs before streaming and keeps up with incoming audio while drawing the screen.
+- **Polish language pack.** Button hints, playback settings, and USB messages use clearer Polish and fewer abbreviations. Install the updated [Polish pack](https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.0.2/pl.pack) to get the new wording. If you already use Polish, you can keep your current `extra.font`. Thanks to [@Pawouek](https://github.com/0xdoublesharp/gnarlyr/issues/139#issuecomment-7615617408) for the translation.
+- **Cover Flow.** Album covers could stay blank after a library scan until you moved to another album. Cover Flow now reloads the artwork when it’s ready, even if the screen was off during the scan.
+- **Bookmarks and Up Next.** If the player can’t save your place in an audiobook or podcast, it keeps the bookmark and tries again. Moving to the next song in Up Next also takes fewer writes.
+- **Playlists.** If the same song appears more than once, playback starts at the occurrence you selected. If the song changes while you’re editing the queue, the existing order stays intact.
+- **Library and history.** The player recovers the previous hidden-track list after an interrupted edit, keeps the last saved Favorites order if a write fails, and retries saving short plays to listening history.
+- **Playback and standby.** Seeking through a fragmented file no longer requires checking the rest of the file first. The player skips unnecessary redraws while paused, stops processing artwork in standby on battery power, and switches off the audio hardware when it enters charging mode.
+- **USB updates.** After you eject the player, it checks the top level of internal storage once for all supported firmware filenames.
+- **About.** The header now shows the Gnarlyr logo and name, so the list gets the rest of the screen. The logo is always Gnarlyr's own, even when a theme pack replaces the small header mark elsewhere. With a note about missing fonts, About shows five rows at Medium text instead of three.
+- **Equalizer, Parametric EQ, and Sound shaping.** The list now uses the full height of the screen and is a little wider, so you see more presets, filters, and settings at once with fewer names cut off. At Medium text, Equalizer shows six rows instead of four and Parametric EQ shows five instead of three. Preamp appears beside the button hints when there's room, and the graph stays in place when you start adjusting. The highlighted name is no longer repeated beside the list: Equalizer's graph moves up into that space, and Parametric EQ and Sound shaping show only the value, such as **On** or **Cool +0 Warm**.
+
 ## 1.0.1
 
 Patch release for the full-size SNOWSKY ECHO focusing on custom theme UI responsiveness and expanded language support.

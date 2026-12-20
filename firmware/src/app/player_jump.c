@@ -11,7 +11,6 @@ bool player_jump_to_up_next(Player *player, uint16_t index)
     player->hold_pause = player->state == PLAYER_PAUSED;
     bool started = player_start_up_next(player);
     player->hold_pause = false;
-    player_save(player);
     return started;
 }
 
@@ -23,7 +22,7 @@ bool player_jump_to_queue(Player *player, PlayQueueCursor cursor)
     player->cassette.flip = false;
     player_queue_cancel(player);
     up_next_clear(&player->up_next);
-    player_save_up_next(player);
+    player->up_next_revision++;
     player->from_up_next = false;
     play_queue_move_to(&player->queue, cursor);
     player->hold_pause = player->state == PLAYER_PAUSED;

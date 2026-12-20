@@ -8,11 +8,16 @@
 #include "extra_font.h"
 #include "fake_hal.h"
 #include "gfx/font_pack.h"
+#include "gfx/text.h"
 #include "library_store.h"
 #include "missing_fonts.h"
+#include "screen_snapshot.h"
 #include "settings_screens.h"
 #include "test_glyph_face.h"
 #include "text_spy.h"
+#include "ui/brand_mark.h"
+#include "ui/header.h"
+#include "ui/status_bar.h"
 
 enum {
     LIBRARY_BYTES = 1024,
@@ -246,6 +251,89 @@ static void about_draws_the_count_as_its_notice(void)
     about_layout_notice(NULL);
 }
 
+static const char *about_value(const void *context)
+{
+    return context;
+}
+
+static bool header_names_the_firmware(const Theme *shown)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        if (entry->font == shown->fonts.header && strcmp(entry->shown, FIRMWARE_NAME) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool mark_drawn(const Canvas *canvas, const Theme *shown)
+{
+    Rect mark = brand_mark_lead_area(header_title_bounds(shown), shown->fonts.header);
+    for (int y = mark.y; y < mark.y + mark.height; y++) {
+        for (int x = mark.x; x < mark.x + mark.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) != shown->colors.header_background) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool volume_clears_the_name(const MenuScreen *menu, const Theme *shown)
+{
+    StatusBarState bar = {.playback = STATUS_PLAYBACK_NONE,
+                          .volume = "60",
+                          .title_width = menu->screen.header_title_width,
+                          .logo = !menu->screen.brand_header};
+    int name_end = shown->metrics.padding +
+                   brand_mark_lead_step(
+                       brand_mark_lead_area(header_title_bounds(shown), shown->fonts.header)) +
+                   text_width(shown->fonts.header, FIRMWARE_NAME);
+    Rect volume = status_bar_item_area(shown, &bar, STATUS_BAR_VOLUME);
+    return volume.width == 0 || volume.x >= name_end + shown->metrics.padding;
+}
+
+static void about_draws_at_every_size_and_orientation(void)
+{
+    static Color pixels[480 * 480];
+    static MenuScreen menu;
+    static MenuItem items[] = {
+        {.label = "Firmware", .value = about_value, .context = "1.0.2"},
+        {.label = "Battery", .value = about_value, .context = "4162 mV · Charging slowly"},
+        {.label = "Storage", .value = about_value, .context = "Card + internal"},
+        {.label = "Jack 3.5", .value = about_value, .context = "Empty"},
+        {.label = "Jack 4.4", .value = about_value, .context = "Empty"},
+        {.label = "Headset", .value = about_value, .context = "None"},
+        {.label = "CPU clock", .value = about_value, .context = "200 MHz"},
+        {.label = "Keys", .opens = true},
+    };
+    for (int orientation = 0; orientation < 2; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start();
+            default_theme_set_text_size(&theme, (TextSize)size);
+            default_theme_set_orientation(&theme, (Orientation)orientation);
+            menu_screen_init(&menu, (MenuConfig){.title = "About",
+                                                 .items = items,
+                                                 .item_count = sizeof items / sizeof items[0],
+                                                 .theme = &theme});
+            about_layout_attach(&menu);
+            uint32_t names = 8;
+            about_layout_notice(&names);
+            Canvas canvas = canvas_make(
+                pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            text_spy_reset();
+            menu.screen.draw(&menu, &canvas);
+            CHECK(menu.screen.brand_header);
+            CHECK(header_names_the_firmware(&theme));
+            CHECK(mark_drawn(&canvas, &theme));
+            CHECK(volume_clears_the_name(&menu, &theme));
+            screen_snapshot_write(&canvas, "about-notice", orientation * 10 + size);
+            about_layout_notice(NULL);
+        }
+    }
+}
+
 static void invisible_joiners_and_variation_selectors_are_ignored(void)
 {
     static const char *const names[] = {"Track \xE2\x80\x8D\xEF\xB8\x8F\xEF\xBB\xBF"};
@@ -267,6 +355,7 @@ int main(void)
         TEST_CASE(too_little_memory_or_a_damaged_library_records_nothing),
         TEST_CASE(choosing_about_in_settings_counts_the_names_for_its_notice),
         TEST_CASE(about_draws_the_count_as_its_notice),
+        TEST_CASE(about_draws_at_every_size_and_orientation),
         TEST_CASE(invisible_joiners_and_variation_selectors_are_ignored),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

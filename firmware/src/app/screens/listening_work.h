@@ -25,16 +25,25 @@ enum {
     RECAP_NAMED_GROUPS = 2
 };
 
+_Static_assert(sizeof(ListeningNames) <= sizeof(ListeningTally) * LISTENING_TALLY_CAPACITY,
+               "Name searches reuse the ranking workspace");
+_Static_assert((int)LISTENING_TOP_COUNT <= (int)LISTENING_NAME_LIMIT && LISTENING_NAME_LIMIT <= 32,
+               "All ranked rows fit in one search");
+
 typedef struct ListeningWork {
     ListeningTop top;
     ListeningExport export_job;
     PathFile export_file;
-    ListeningTally tallies[LISTENING_TALLY_CAPACITY];
+    union {
+        ListeningTally tallies[LISTENING_TALLY_CAPACITY];
+        ListeningNames lookup;
+    };
     char names[LISTENING_TOP_COUNT][LISTENING_NAME_BYTES];
     char times[LISTENING_TOP_COUNT][LISTENING_VALUE_BYTES];
     StringId export_reason;
     uint8_t export_stage;
     uint8_t rows_named;
+    bool naming;
     bool named;
 } ListeningWork;
 
@@ -42,7 +51,10 @@ typedef struct RecapWork {
     ListeningRecapJob job;
     ListeningLog log;
     HalFile handle;
-    ListeningTally tallies[LISTENING_TALLY_CAPACITY];
+    union {
+        ListeningTally tallies[LISTENING_TALLY_CAPACITY];
+        ListeningNames lookup;
+    };
     PathFile cache;
     WireMotion still;
     char names[LISTENING_RECAP_GROUPS][LISTENING_RECAP_TOP][RECAP_NAME_BYTES];

@@ -1,4 +1,31 @@
 const bands = 16;
+const longestMinutes = 20;
+const untimedBytes = 24 * 1024 * 1024;
+
+function fileSeconds(file) {
+  return new Promise((done) => {
+    const media = new Audio();
+    const url = URL.createObjectURL(file);
+    const finish = (seconds) => {
+      media.removeAttribute('src');
+      media.load();
+      URL.revokeObjectURL(url);
+      done(seconds);
+    };
+    media.addEventListener('loadedmetadata', () => finish(media.duration), { once: true });
+    media.addEventListener('error', () => finish(NaN), { once: true });
+    media.preload = 'metadata';
+    media.src = url;
+  });
+}
+
+async function refuseLong(file) {
+  const seconds = await fileSeconds(file);
+  // Decoded audio stays in memory, at about 23 MB a minute in stereo.
+  if (Number.isFinite(seconds) ? seconds > longestMinutes * 60 : file.size > untimedBytes) {
+    throw new Error(`Choose a track under ${longestMinutes} minutes.`);
+  }
+}
 
 export class StudioAudio {
   async connect() {
@@ -24,7 +51,10 @@ export class StudioAudio {
 
   async play(buffer, loop, current) {
     await this.connect();
-    if (!current()) return;
+    if (!current()) {
+      this.rest();
+      return;
+    }
     this.stop();
     this.buffer = buffer;
     this.loop = loop;
@@ -34,8 +64,17 @@ export class StudioAudio {
 
   async playFile(file, current) {
     await this.connect();
-    const buffer = await this.context.decodeAudioData(await file.arrayBuffer());
-    await this.play(buffer, false, current);
+    try {
+      await refuseLong(file);
+      const buffer = await this.context.decodeAudioData(await file.arrayBuffer());
+      await this.play(buffer, false, current);
+    } finally {
+      this.rest();
+    }
+  }
+
+  rest() {
+    if (!this.source) void this.context.suspend();
   }
 
   async demo(current) {
@@ -77,11 +116,13 @@ export class StudioAudio {
   pause() {
     this.offset = this.position;
     this.stop();
+    this.rest();
   }
 
   resume() {
     if (!this.buffer || this.source) return;
     if (this.offset >= this.duration) this.offset = 0;
+    void this.context.resume();
     const source = this.context.createBufferSource();
     source.buffer = this.buffer;
     source.loop = this.loop;
@@ -93,6 +134,7 @@ export class StudioAudio {
       this.offset = 0;
       this.source = null;
       source.disconnect();
+      this.rest();
       this.onend?.();
     };
     this.started = this.context.currentTime;

@@ -8,6 +8,7 @@
 #include "core/deadline.h"
 #include "core/seam.h"
 #include "debug_probe.h"
+#include "gpio.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
@@ -20,7 +21,6 @@
 #define SCRIPT_MARK_MAGIC 0x44535352u
 
 enum {
-    POWER_POLL_MS = 250,
     MILLISECONDS_PER_MINUTE = 60000,
     MILLISECONDS = 1000,
     RECONNECT_OFF_MS = 1000
@@ -36,14 +36,11 @@ typedef struct Reconnect {
     DebugReportLoop loop;
 } Reconnect;
 
-static const char RESTART_DONE[] = DEBUG_RESTART_DONE;
-
 typedef struct PowerWatch {
-    volatile bool due;
     bool polled;
     bool sampled;
     uint8_t levels;
-    uint32_t polled_ms;
+    uint8_t supply;
     uint32_t sampled_ms;
 } PowerWatch;
 
@@ -53,21 +50,10 @@ static DebugReportAudio audio;
 PowerHistory board_debug_history;
 static PowerWatch watch;
 BoardBatteryReading board_debug_battery;
-static bool usb_powered;
 static bool usb_kept_on;
 static bool usb_supply_held_off;
 uint32_t board_debug_grf[DEBUG_REPORT_GRF_WORDS];
 static DebugBatteryTrace trace;
-
-void board_debug_usb_powered(bool powered)
-{
-    usb_powered = powered;
-}
-
-bool board_debug_usb_is_powered(void)
-{
-    return usb_powered;
-}
 
 bool board_debug_usb_kept_on(void)
 {
@@ -78,8 +64,8 @@ HalUsbSense hal_system_usb_sense(void)
 {
     return (HalUsbSense){.kept_on = usb_kept_on,
                          .cable = usb_vbus_present(),
-                         .powered = usb_powered,
-                         .session = usb_powered &&
+                         .powered = board_usb_core_powered(),
+                         .session = board_usb_core_powered() &&
                                     (read_register(GOTGCTL) & GOTGCTL_B_SESSION_VALID) != 0};
 }
 
@@ -103,21 +89,19 @@ uint32_t hal_system_power_samples(void)
 
 void hal_system_hold_usb_supply_off(bool held)
 {
-    if (held && !usb_supply_held_off) {
+    if (held == usb_supply_held_off) {
+        return;
+    }
+    if (held) {
         trace = (DebugBatteryTrace){0, hal_system_idle_microseconds()};
     }
     usb_supply_held_off = held;
+    board_power_sample(usb_vbus_present());
 }
 
 bool board_debug_usb_supply_held_off(void)
 {
     return usb_supply_held_off;
-}
-
-static uint8_t power_levels(BoardChargePin pin)
-{
-    return (uint8_t)((usb_vbus_present() ? POWER_SAMPLE_VBUS : 0) |
-                     (pin.high ? POWER_SAMPLE_CHARGE_PIN : 0));
 }
 
 static void trace_sample(uint32_t now_ms, PowerSample sample)
@@ -127,6 +111,18 @@ static void trace_sample(uint32_t now_ms, PowerSample sample)
     }
 }
 
+static uint8_t supply_levels(void)
+{
+    const PinRef *pins = board_power_pair();
+    uint8_t bits = board_display_lit() ? 1u << BOARD_POWER_PAIR_PINS : 0;
+    for (uint32_t index = 0; index < BOARD_POWER_PAIR_PINS; index++) {
+        if (gpio_read((GpioPin){pins[index].port, pins[index].pin})) {
+            bits |= (uint8_t)(1u << index);
+        }
+    }
+    return bits;
+}
+
 static void take_sample(uint32_t now_ms)
 {
     BatteryGauge gauge = board_battery_gauge();
@@ -134,9 +130,10 @@ static void take_sample(uint32_t now_ms)
     if (!battery_gauge_known(&gauge) || !shown.shown_known) {
         return;
     }
-    uint8_t playing = (uint8_t)((debug_loop_playing() ? POWER_SAMPLE_PLAYING : 0) |
-                                (usb_powered ? POWER_SAMPLE_USB_POWERED : 0) |
-                                (usb_kept_on ? POWER_SAMPLE_USB_KEPT_ON : 0));
+    uint8_t playing =
+        (uint8_t)((debug_loop_playing() ? POWER_SAMPLE_PLAYING : 0) |
+                  (board_usb_core_powered() ? POWER_SAMPLE_USB_POWERED : 0) |
+                  (usb_kept_on ? POWER_SAMPLE_USB_KEPT_ON : 0) | (supply_levels() << 5));
     PowerSample sample = {.minute = (uint16_t)(now_ms / MILLISECONDS_PER_MINUTE),
                           .millivolts = (uint16_t)battery_gauge_millivolts(&gauge),
                           .percent = shown.shown,
@@ -147,35 +144,23 @@ static void take_sample(uint32_t now_ms)
     watch.sampled_ms = now_ms;
 }
 
-static void follow_levels(uint8_t levels)
+void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms)
 {
-    if (!watch.polled || levels != watch.levels) {
+    uint8_t levels =
+        (uint8_t)((vbus ? POWER_SAMPLE_VBUS : 0) | (pin_high ? POWER_SAMPLE_CHARGE_PIN : 0));
+    bool changed = !watch.polled || levels != watch.levels;
+    if (changed) {
         debug_loop_event(DEBUG_EVENT_POWER, levels);
     }
+    if (vbus || (watch.supply & ((1u << BOARD_POWER_PAIR_PINS) - 1u))) {
+        uint8_t supply = supply_levels();
+        if (!watch.polled || supply != watch.supply) {
+            debug_loop_event(DEBUG_EVENT_SUPPLY, supply);
+            watch.supply = supply;
+        }
+    }
     watch.levels = levels;
-}
-
-void board_debug_power_tick(uint32_t now_ms)
-{
-    if (deadline_elapsed(now_ms, watch.polled_ms, POWER_POLL_MS)) {
-        watch.due = true;
-    }
-}
-
-void board_debug_power_poll(void)
-{
-    if (!watch.due) {
-        return;
-    }
-    BoardChargePin pin = board_power_charge_pin();
-    if (!pin.ready) {
-        return;
-    }
-    uint32_t now_ms = hal_clock_milliseconds();
-    watch.due = false;
-    follow_levels(power_levels(pin));
     watch.polled = true;
-    watch.polled_ms = now_ms;
     if (!watch.sampled ||
         deadline_elapsed(now_ms, watch.sampled_ms, POWER_HISTORY_INTERVAL_S * MILLISECONDS)) {
         take_sample(now_ms);
@@ -228,19 +213,8 @@ DebugReportLoop board_debug_loop(void)
     return reconnect.loop;
 }
 
-CORE_COLD void board_debug_after_start(void)
+void board_debug_note_restarted(void)
 {
-    char text[sizeof RESTART_DONE - 1];
-    if (!hal_internal_file_read(DEBUG_RESTART_PATH, text, sizeof text)) {
-        return;
-    }
-    for (size_t index = 0; index < sizeof text; index++) {
-        if (text[index] != RESTART_DONE[index]) {
-            return;
-        }
-        text[index] = 0;
-    }
-    hal_internal_file_write(DEBUG_RESTART_PATH, text, sizeof text);
     reconnect.loop.restarted = true;
     usb_session_shared()->reconnect.requested = true;
 }
@@ -295,7 +269,7 @@ void board_debug_usb_starting(bool dac)
 {
     debug_runner_abort();
     usb_supply_held_off = false;
-    board_power_usb_supply_follow(usb_vbus_present());
+    board_power_sample(usb_vbus_present());
     usb_session_reconnect_started();
     if (usb_session_shared()->reconnect.forced) {
         reconnect.loop.answered++;

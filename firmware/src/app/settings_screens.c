@@ -479,7 +479,7 @@ static void choose_plug_mode(SettingsContext *settings, PlugMode mode, bool alwa
         if (!published && (always || !prompt)) {
             return;
         }
-        if (published && connects) {
+        if (published && connects && always) {
             hal_power_use_battery_care(next.battery_care);
         }
     }
@@ -595,6 +595,7 @@ static const char *battery_time_value(const void *context)
     HalBattery battery = hal_power_battery();
     if (battery.usb_power) {
         return i18n_text(battery.charge_disabled ? STR_CHARGE_DISABLED
+                         : battery.charge_idle   ? STR_CHARGING_SLOWLY
                          : battery.charging      ? STR_CHARGING
                                                  : STR_POWER_USB);
     }

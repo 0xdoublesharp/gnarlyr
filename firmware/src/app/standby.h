@@ -8,3 +8,4 @@
 
 void standby_follow(Standby *standby, PowerPolicy *power, const Settings *settings);
 void standby_frame(Standby *standby);
+void app_bluetooth_standby(void);

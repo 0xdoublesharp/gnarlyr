@@ -45,6 +45,23 @@ static void a_known_full_battery_on_usb_is_reported_charged(void)
     CHECK(strcmp(text, i18n_text(STR_CHARGED)) == 0);
 }
 
+static void idle_usb_preserves_the_level_without_claiming_a_finished_charge(void)
+{
+    HalBattery battery = {.known = true, .percent = 89, .usb_power = true, .charge_idle = true};
+    char text[64];
+    charge_screen_level_text(battery, text, sizeof text);
+    CHECK(strcmp(text, "89%") == 0);
+    charge_screen_text(battery, text, sizeof text);
+    CHECK(strcmp(text, i18n_text(STR_CHARGING_SLOWLY)) == 0);
+    battery.percent = 100;
+    charge_screen_text(battery, text, sizeof text);
+    CHECK(strcmp(text, i18n_text(STR_CHARGING_SLOWLY)) == 0);
+    HalBattery full = battery;
+    full.charge_idle = false;
+    CHECK(app_usb_battery_changed(battery, full));
+    CHECK(!app_usb_battery_changed(battery, battery));
+}
+
 static Color pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
 
 static bool saw(const char *text)
@@ -518,8 +535,11 @@ static void stale_samples_drops_sources_and_power_changes_restart_the_window(voi
     rate = stable;
     battery.usb_power = true;
     battery.charging = false;
+    battery.charge_idle = true;
     charge_rate_update(&rate, battery, 12 * 60000 + 1, false);
     CHECK_EQUAL(0, rate.rate);
+    CHECK_EQUAL(0, rate.minutes);
+    CHECK(!rate.active);
 }
 
 static void rate_uses_elapsed_time_and_survives_clock_wrap(void)
@@ -566,8 +586,16 @@ static void rate_contact_sheets_cover_warmup_normal_near_full_and_full(void)
             }
             charge_screen_draw_at(&canvas, &theme, battery, 20 * 60000);
             screen_snapshot_write(&canvas, "rate-near-full", orientation * 3 + size);
-            battery.percent = 100;
             battery.charging = false;
+            battery.charge_idle = true;
+            text_spy_reset();
+            charge_screen_draw_at(&canvas, &theme, battery, 20 * 60000 + 1);
+            CHECK(saw(i18n_text(STR_CHARGING_SLOWLY)));
+            CHECK(!saw(i18n_text(STR_CHARGING)));
+            CHECK(!saw(i18n_text(STR_CHARGED)));
+            screen_snapshot_write(&canvas, "rate-idle", orientation * 3 + size);
+            battery.charge_idle = false;
+            battery.percent = 100;
             charge_screen_draw_at(&canvas, &theme, battery, 21 * 60000);
             screen_snapshot_write(&canvas, "rate-full", orientation * 3 + size);
         }
@@ -595,15 +623,19 @@ static int sign_pixels(HalBattery battery)
     return text_pixels_in(&canvas, charge_screen_art_layout(&theme).status, theme.colors.accent);
 }
 
-static void play_on_usb_power_shows_a_plug_where_charging_shows_a_bolt(void)
+static void only_charging_off_shows_a_plug_and_slow_charging_keeps_the_bolt(void)
 {
     HalBattery resting = {.known = true, .usb_power = true, .percent = 70};
     HalBattery held_off = resting;
     held_off.charge_disabled = true;
+    HalBattery idle = resting;
+    idle.charge_idle = true;
     HalBattery charging = resting;
     charging.charging = true;
     int plain = sign_pixels(resting);
     CHECK(sign_pixels(held_off) > plain);
+    CHECK(sign_pixels(idle) > plain);
+    CHECK(sign_pixels(idle) != sign_pixels(held_off));
     CHECK(sign_pixels(charging) > plain);
     CHECK(sign_pixels(held_off) != sign_pixels(charging));
 }
@@ -622,12 +654,13 @@ int main(void)
         TEST_CASE(the_power_title_sits_on_the_name_baseline_in_landscape),
         TEST_CASE(wireframe_pulse_is_limited_to_one_frame_per_second),
         TEST_CASE(disabled_charging_is_shown_even_when_the_usb_rail_reads_full),
-        TEST_CASE(play_on_usb_power_shows_a_plug_where_charging_shows_a_bolt),
+        TEST_CASE(only_charging_off_shows_a_plug_and_slow_charging_keeps_the_bolt),
         TEST_CASE(an_unknown_battery_has_no_invented_percent_or_voltage),
         TEST_CASE(usb_power_does_not_mean_the_battery_is_full),
         TEST_CASE(an_unknown_battery_is_never_reported_full),
         TEST_CASE(battery_power_is_never_reported_charging),
         TEST_CASE(a_known_full_battery_on_usb_is_reported_charged),
+        TEST_CASE(idle_usb_preserves_the_level_without_claiming_a_finished_charge),
         TEST_CASE(actual_usb_charging_has_brief_clock_driven_energy_motion),
         TEST_CASE(charged_battery_and_noncharging_power_states_stay_still),
         TEST_CASE(graphical_charge_layout_fits_all_six_variants_without_text_overlap),

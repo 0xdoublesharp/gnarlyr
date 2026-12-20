@@ -14,6 +14,7 @@ echo_add_unit_test(NAME test_language_descriptor
 echo_add_unit_test(NAME test_trial_storage_faults
     SOURCES test_trial_storage_faults.c
         ${BOARD}/trial_boot_module.c
+        ${BOARD}/trial_script.c
         ${BOARD}/user_state_module.c
     LIBRARIES echo_device_logic echo_settings echo_ui echo_playback
     PRIVATE_INCLUDES ${BOARD} ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/app/include

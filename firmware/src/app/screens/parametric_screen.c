@@ -283,8 +283,6 @@ static void summary(const ParametricScreen *editor, StringBuilder *builder)
         string_builder_append_char(builder, ' ');
         format_q(builder, filter->q);
     } else {
-        string_builder_append(builder, editor->labels[row]);
-        string_builder_append_char(builder, ' ');
         string_builder_append(builder, editor->details[row]);
     }
 }
@@ -317,7 +315,7 @@ static void draw(void *context, Canvas *canvas)
     bool filter_summary = opens_filter(editor, editor->list.selected);
     const char *detail_text =
         portrait && !filter_summary ? editor->details[editor->list.selected] : text;
-    layout.primary.height = portrait ? layout.primary.height : small;
+    layout.primary.height = portrait ? 0 : small;
     int lines =
         portrait ? label_wrap_count(theme->fonts.small, detail_text, layout.primary.width) : 1;
     layout.secondary = (Rect){layout.primary.x, layout.primary.y + layout.primary.height,
@@ -334,9 +332,6 @@ static void draw(void *context, Canvas *canvas)
     list_view_fit_rows(&editor->list, layout.list.height / theme->metrics.row_height);
     list_view_draw(&editor->list, canvas, layout.list, editor->now_ms);
     if (portrait) {
-        int row = editor->list.selected;
-        label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-                   (Label){layout.primary, editor->labels[row]});
         label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
                            (Label){layout.secondary, detail_text});
     } else {
@@ -355,10 +350,10 @@ static void draw(void *context, Canvas *canvas)
                                                 .selected_band = -1,
                                                 .adjusting = editor->adjusting});
     }
-    equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     footer_hints_draw(canvas, theme, layout.hint, hints);
+    equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
 }
 
 static void enter(void *context, uint32_t now_ms)

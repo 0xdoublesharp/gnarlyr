@@ -490,11 +490,11 @@ CORE_COLD static void quiet_transfer(bool keep_clock)
     }
     dac_path_set_muted(true);
     sample_output_underrun();
+    dmac_stop();
+    transferring = false;
     if (!keep_clock) {
         dac_path_stop_transfer();
     }
-    dmac_stop();
-    transferring = false;
 }
 
 static void stop_transfer(void)
@@ -600,7 +600,7 @@ CORE_COLD static bool start_transfer(uint32_t words, bool audible)
     if (!start_dma_ring(words)) {
         return false;
     }
-    dac_path_start_transfer();
+    dac_path_start_transfer(false);
     debug_loop_boot(DEBUG_BOOT_AUDIO);
     (void)dac_path_take_underrun();
     transferring = true;
@@ -722,6 +722,20 @@ void hal_audio_release(void)
     }
 }
 
+CORE_COLD void board_audio_resume_transfer(void)
+{
+    bool quiet = output_is_suspended_and_muted();
+    bool pad = quiet && (dma_loop_position(dmac_source(), ring_address(), ring_words) & 1u) != 0;
+    if (quiet) {
+        dac_path_stop_transfer();
+    }
+    dmac_resume();
+    if (quiet) {
+        dac_path_start_transfer(pad);
+        (void)dac_path_take_underrun();
+    }
+}
+
 CORE_COLD void hal_audio_resume(void)
 {
     ensure_engine();
@@ -730,11 +744,7 @@ CORE_COLD void hal_audio_resume(void)
         core1_source_hurry(&core1_source);
     }
     if (transferring) {
-        bool quiet = output_is_suspended_and_muted();
-        dmac_resume();
-        if (quiet) {
-            (void)dac_path_take_underrun();
-        }
+        board_audio_resume_transfer();
         if (eq_pending) {
             apply_equalizer();
         }
@@ -1354,9 +1364,9 @@ bool board_audio_stream_play(void)
 CORE_COLD void board_audio_stream_pause(void)
 {
     dac_path_stream_quiet();
-    dac_path_stop_transfer();
     dmac_stop();
     transferring = false;
+    dac_path_stop_transfer();
 }
 
 uint32_t board_audio_stream_consumed(void)
@@ -1454,10 +1464,12 @@ void board_audio_output_changed(void)
 
 AudioVisualBuffer hal_audio_visual_buffer(void)
 {
-    if (!engine_ready || !transferring || tone_active || engine.state != AUDIO_ENGINE_PLAYING) {
+    uint32_t frames = ring_words / WORDS_PER_FRAME;
+    if (!engine_ready || !transferring || tone_active || engine.state != AUDIO_ENGINE_PLAYING ||
+        frames == 0) {
         return (AudioVisualBuffer){0};
     }
-    return (AudioVisualBuffer){music_ring, RING_FRAMES, engine.consumed % RING_FRAMES,
+    return (AudioVisualBuffer){music_ring, frames, engine.consumed % frames,
                                engine.produced - engine.consumed, engine.output_rate};
 }
 

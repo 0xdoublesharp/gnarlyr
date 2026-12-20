@@ -1,5 +1,7 @@
 #include "device/update_names.h"
 
+#include "fat_names.h"
+
 enum {
     ECHO_LOWEST = 100,
     ECHO_HIGHEST = 498,
@@ -47,4 +49,58 @@ bool update_name_at(uint32_t index, char name[UPDATE_NAME_CAPACITY])
         put_digits(name, 6, 3, ECHO_HIGHEST + 1 + ECHO_FIRST_INDEX - index);
     }
     return true;
+}
+
+static bool matches(const char *name, const char *path)
+{
+    while (*name != '\0' && fat_fold((uint8_t)*name) == (uint8_t)*path) {
+        name++;
+        path++;
+    }
+    return *name == '\0' && *path == '\0';
+}
+
+static uint32_t priority(const char *name)
+{
+    if (matches(name, OWN_NAME + 1)) {
+        return 0;
+    }
+    if (matches(name, ECHO_FIRST + 1)) {
+        return ECHO_FIRST_INDEX;
+    }
+    uint32_t number = 0;
+    for (uint32_t at = 0; at < 8; at++) {
+        if (at < 5) {
+            if (fat_fold((uint8_t)name[at]) != (uint8_t)ECHO_TEMPLATE[at + 1]) {
+                return NAME_COUNT;
+            }
+        } else if (name[at] >= '0' && name[at] <= '9') {
+            number = number * 10 + (uint32_t)(name[at] - '0');
+        } else {
+            return NAME_COUNT;
+        }
+    }
+    return number >= ECHO_LOWEST && number <= ECHO_HIGHEST && matches(name + 8, ECHO_TEMPLATE + 9)
+               ? ECHO_FIRST_INDEX + 1 + ECHO_HIGHEST - number
+               : NAME_COUNT;
+}
+
+bool update_open(FatVolume *volume, char path[UPDATE_NAME_CAPACITY], FatFile *file)
+{
+    FatDirCursor cursor;
+    if (!fat_open_directory(volume, "/", &cursor)) {
+        return false;
+    }
+    uint32_t best = NAME_COUNT;
+    FatDirEntry entry;
+    while (best != 0 && fat_next_entry(volume, &cursor, &entry)) {
+        if (!entry.file.directory) {
+            uint32_t rank = priority(entry.name);
+            if (rank < best) {
+                best = rank;
+                *file = entry.file;
+            }
+        }
+    }
+    return update_name_at(best, path);
 }

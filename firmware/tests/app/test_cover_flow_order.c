@@ -99,9 +99,11 @@ static void each_album_is_found_where_it_is_shown(void)
 
 static void every_album_of_a_big_library_is_shown_once(void)
 {
+    fake_hal_reset();
     Library *library = big_library_open(&big, BIG_ALBUMS * 2, 2);
     CoverFlowOrder order = cover_flow_order_make(library);
     CHECK_EQUAL(BIG_ALBUMS, order.count);
+    CHECK(fake_hal_audio_service_count() > 0);
     for (uint32_t position = 0; position < order.count; position++) {
         int album = album_at(library, order, position);
         CHECK(album >= 0 && album < BIG_ALBUMS && seen[album] == 0);
@@ -271,6 +273,27 @@ static void the_letter_badge_is_visible_then_expires_in_every_screen_layout(void
     }
 }
 
+static void settled_and_dark_cover_flow_updates_do_not_read_the_library(void)
+{
+    start_flow(fixture_library_open(&fixture));
+    covers.dark = true;
+    int initial = fixture.memory.reads;
+    screen->update(screen->context, 10);
+    CHECK_EQUAL(initial, fixture.memory.reads);
+    covers.dark = false;
+    for (uint32_t frame = 1; frame <= COVER_CACHE_SLOTS + 2; frame++) {
+        screen->update(screen->context, 10 + frame * 16);
+    }
+    int ready = fixture.memory.reads;
+    CHECK(ready > initial);
+    for (uint32_t frame = 1; frame <= 100; frame++) {
+        screen->update(screen->context, 200 + frame * 16);
+    }
+    CHECK_EQUAL(ready, fixture.memory.reads);
+    screen->enter(screen->context, 2000);
+    CHECK_EQUAL(-1, covers.flow_position);
+}
+
 static void preparing_cover_flow_does_not_walk_the_library_before_it_opens(void)
 {
     Library *library = fixture_library_open(&fixture);
@@ -350,6 +373,35 @@ static void an_artist_strip_explains_holding_play_once(void)
     CHECK(!toast.visible);
     CHECK(strcmp(screen->title, "AC/DC") == 0);
     CHECK(strcmp(flow.title, "High Voltage") == 0);
+}
+
+static void reopening_the_cache_refreshes_the_settled_cover_after_wake(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    start_flow(library);
+    uint32_t position = 0;
+    CHECK(cover_flow_order_find(library, flow.order, 0, &position));
+    flow.target = flow.first + (int)position;
+    settle_flow(0);
+    CHECK_EQUAL(flow.target, covers.flow_position);
+    uint32_t size = 0;
+    const uint8_t *bytes = fixture_covers_bytes(&size);
+    fake_hal_add_file(COVER_CACHE_PATH, bytes, size);
+    for (uint32_t pass = 1; pass <= 2; pass++) {
+        covers.dark = pass == 2;
+        cover_cache_open(&covers, library);
+        CHECK_EQUAL(COVER_EMPTY, covers.full_state);
+        if (covers.dark) {
+            int before = fixture.memory.reads;
+            screen->update(screen->context, pass * 1000);
+            CHECK_EQUAL(before, fixture.memory.reads);
+            covers.dark = false;
+        }
+        settle_flow(pass * 1000 + 16);
+        Image image;
+        CHECK_EQUAL(COVER_LOADED, cover_cache_half(&covers, flow.target, 0, &image));
+        CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
+    }
 }
 
 typedef struct CoverSnapshot {
@@ -494,6 +546,8 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(single_stepping_after_fast_scroll_never_clobbers_the_section_letter),
+        TEST_CASE(settled_and_dark_cover_flow_updates_do_not_read_the_library),
+        TEST_CASE(reopening_the_cache_refreshes_the_settled_cover_after_wake),
         TEST_CASE(preparing_cover_flow_does_not_walk_the_library_before_it_opens),
         TEST_CASE(albums_follow_their_album_artists),
         TEST_CASE(each_album_is_found_where_it_is_shown),

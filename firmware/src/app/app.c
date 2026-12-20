@@ -519,6 +519,7 @@ static void light_after_first_frame(void)
 static void set_display(bool on)
 {
     app.display_on = on;
+    app.covers.dark = !on;
     app.light_after_frame = on;
     if (on) {
         hal_system_coast(false);
@@ -682,11 +683,15 @@ static void light_charge_screen(void)
 
 static void start_charging(void)
 {
-    if (player_status(&app.player).state == PLAYER_PLAYING) {
-        player_toggle_pause(&app.player);
+    if (app.player.state == PLAYER_PLAYING) {
+        hal_audio_pause();
     }
     power_policy_cancel_sleep_timer(&app.power);
+    bool loaded = app.player.loaded;
     player_release_output(&app.player);
+    if (loaded) {
+        hal_audio_release();
+    }
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
     app.charging = true;
@@ -1460,7 +1465,7 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     if (screen->header_status != NULL) {
         bar.position = screen->header_status;
     }
-    bar.logo = true;
+    bar.logo = !screen->brand_header;
     return bar;
 }
 
@@ -1595,6 +1600,7 @@ static StatusBarState current_status_bar(void)
         .usb_power = battery.usb_power,
         .charging = battery.charging,
         .charging_off = battery.charge_disabled,
+        .charge_idle = battery.charge_idle,
         .locked = app.lock.locked,
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
@@ -2090,7 +2096,8 @@ static void continue_covers(uint32_t now_ms)
                   (app.player.state == PLAYER_PAUSED &&
                    deadline_elapsed(now_ms, app.player.paused_since_ms, COVERS_PAUSED_MS));
     if (!app.covers_pending || !idle || !rested || debug_runner_active() || hal_input_waiting() ||
-        hal_system_usb_connect_pending()) {
+        hal_system_usb_connect_pending() ||
+        ((app.charging || app.power.standby_active) && !hal_power_cable())) {
         return;
     }
     (void)run_covers_pass(app.covers_album, NULL);
@@ -2171,7 +2178,18 @@ void app_release_audio(void)
 
 void app_bluetooth_off(void)
 {
+    app.standby.bluetooth_enabled = false;
     bluetooth_link_power_off(&app.bluetooth);
+}
+
+void app_bluetooth_standby(void)
+{
+    if (app.standby.active) {
+        app.standby.bluetooth_enabled |= app.bluetooth.restarting;
+        bluetooth_link_sleep(&app.bluetooth);
+    } else if (app.standby.bluetooth_enabled) {
+        bluetooth_link_wake(&app.bluetooth, app.standby.wake_ms);
+    }
 }
 
 void app_reload(StringId toast)
@@ -2501,6 +2519,7 @@ static uint32_t view_stamp(uint32_t *position)
             (uint32_t)app.settings.battery.shown_hours << 24,
         battery.charging,
         battery.charge_disabled,
+        battery.charge_idle,
         battery.usb_power,
         (uint32_t)bluetooth_of(&app.bluetooth),
         app.lock.locked,
@@ -2637,7 +2656,9 @@ CORE_SEAM void app_step(void)
         dispatch_key_events(now_ms);
     }
     if (app.power.standby_active) {
-        continue_covers(now_ms);
+        if (app.usb_power) {
+            continue_covers(now_ms);
+        }
         update_power(now_ms);
         return;
     }
@@ -2681,6 +2702,9 @@ CORE_SEAM void app_step(void)
         update_screen(now_ms);
     }
     follow_usb_chooser(now_ms);
+    if (app.charging) {
+        return;
+    }
     commit_dac_headphones();
     service_discovery(now_ms);
     continue_covers(now_ms);
@@ -2746,7 +2770,8 @@ static bool playback_view_rests(void)
            (screen == &screens->home.screen && !screens->home_art.cycling) ||
            screen == &screens->music.screen || screen == &settings->menu.screen ||
            screen == &settings->group_menu.screen ||
-           (screen == &screens->now_playing.screen && screen->full_screen) ||
+           (screen == &screens->now_playing.screen &&
+            (screen->full_screen || app.player.state == PLAYER_PAUSED)) ||
            (screen == &screens->modules.views.mixtapes.screen && !mixtape_busy());
 }
 
@@ -2766,8 +2791,7 @@ static void render_when_due(uint32_t now_ms, uint32_t started_us)
     app.render_wanted |= change != VIEW_STILL || stepped;
     if (!urgent && !app.render_wanted &&
         (!frame_pacer_due(&app.pacer, now_ms, false) ||
-         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
-          app.player.state == PLAYER_PLAYING && playback_view_rests()))) {
+         (quiet && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES && playback_view_rests()))) {
         return;
     }
     app.render_urgent = false;

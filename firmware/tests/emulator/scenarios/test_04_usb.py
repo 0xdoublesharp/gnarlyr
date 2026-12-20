@@ -256,8 +256,10 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(values["frame.count"] == 0, values["frame.total_avg_us"] is None)
         kinds = [event["kind"] for event in report["events"]]
         details = [event["kind"] + " " + event["detail"].split()[0] for event in report["events"]]
-        self.assertEqual(details[0], "scan emmc_ok")
-        self.assertEqual(kinds[1], "screen")
+        self.assertEqual(details[:2], ["power 0", "scan emmc_ok"])
+        self.assertEqual(kinds[2], "screen")
+        self.assertEqual(details[3:5], ["power 1", "supply 7"])
+        self.assertEqual(report["events"][3]["time_ms"], report["events"][4]["time_ms"])
         self.assertEqual(details.count("scan emmc_ok"), 1)
         self.assertEqual(kinds[-1], "usb_start")
         self.assertEqual(values["events.recorded"], len(kinds))
@@ -306,7 +308,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(values["power.samples"], 1)
         sample = report["power_samples"][0]
         self.assertEqual((sample["vbus"], sample["charge_pin"], sample["playing"],
-                          sample["usb_powered"]), (True, True, False, True))
+                          sample["usb_powered"]), (True, True, False, False))
+        self.assertEqual((values["power.vbus"], values["power.usb_powered"]), (1, 1))
         self.assertEqual((sample["minute"], sample["millivolts"]), (0, 3999))
         self.assertEqual(sample["percent"], values["battery.percent"])
         self.assertEqual((values["report.sequence"], values["report.cold_start"]), (2, 1))
@@ -653,6 +656,12 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(len(statuses), 2)
         self.assertEqual(removed, [])
         self.assertEqual(applied, [])
+        self.assertNotIn("usb_session_storage_changed", machine.reached)
+        self.assert_healthy(session)
+
+    def test_usb_storage_samples_charging_between_header_updates(self):
+        session, machine, _, _, _ = self.staying_storage_session()
+        self.assert_usb_charge_sampling(machine)
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         self.assert_healthy(session)
 

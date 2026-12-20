@@ -132,7 +132,9 @@ void board_main(void);
 bool board_usb_listening(void);
 bool board_usb_core_powered(void);
 void board_power_hold(void);
-void board_power_usb_supply_follow(bool cable);
+void board_power_sample(bool vbus);
+void board_power_tick(uint32_t now_ms);
+void board_power_poll(void);
 void board_loader_reboot(void);
 void board_restart(void);
 void board_restart_clean(void);
@@ -149,6 +151,7 @@ bool board_bluetooth_pin(bool mute_pin, bool level);
 void board_start_record_boot(void);
 void board_start_record_tick(uint32_t uptime_ms);
 bool board_start_after_loader(void);
+bool board_start_after_charge(void);
 void board_start_record_power_off(void);
 void board_start_record_step(HalStartStep step);
 void board_start_record_step_done(void);
@@ -166,5 +169,6 @@ void device_fault_handler(const uint32_t *frame);
 void device_fault_entry(void);
 
 bool board_audio_bluetooth_start(void);
+void board_audio_resume_transfer(void);
 
 void board_audio_output_changed(void);

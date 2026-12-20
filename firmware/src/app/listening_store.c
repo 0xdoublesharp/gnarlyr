@@ -42,6 +42,7 @@ void listening_store_attach(ListeningStore *store, const Library *library, Store
 void listening_store_detach(ListeningStore *store)
 {
     store->waiting = false;
+    store->deferred = false;
     store->failed = false;
     store->following = false;
 }
@@ -92,38 +93,25 @@ static void save_pending(ListeningStore *store, uint32_t now_ms)
         return;
     }
     store->retry_ms = now_ms + RETRY_MS;
-    if (store->log.needs_reload && !reload_pending(store)) {
-        store->failed = true;
-        return;
+    if ((!store->log.needs_reload || reload_pending(store)) && store->waiting && note_boot(store)) {
+        StoreResult result = listening_log_append(&store->log, &store->pending);
+        store->waiting = result != STORE_DONE && result != STORE_IDLE;
     }
-    if (!store->waiting) {
-        store->failed = false;
-        return;
-    }
-    if (!note_boot(store)) {
-        store->failed = true;
-        return;
-    }
-    StoreResult result = listening_log_append(&store->log, &store->pending);
-    store->waiting = result != STORE_DONE && result != STORE_IDLE;
     store->failed = store->waiting;
 }
 
 static void finish(ListeningStore *store, ListeningEnd end, uint32_t now_ms)
 {
-    if (!store->following) {
+    if (store->following) {
+        store->following = false;
+        store->active.end = end;
+        store->deferred = store->active.listened_ms != 0;
+    }
+    if (!store->deferred || store->waiting) {
         return;
     }
-    store->following = false;
-    if (store->active.listened_ms == 0) {
-        return;
-    }
-    if (store->waiting) {
-        store->failed = true;
-        return;
-    }
+    store->deferred = false;
     store->pending = store->active;
-    store->pending.end = end;
     store->pending_sequence = store->log.root.next;
     store->waiting = true;
     store->retry_ms = now_ms;
@@ -231,8 +219,14 @@ static ListeningEnd changed_end(const ListeningStore *store)
 void listening_store_follow(ListeningStore *store, ListeningObservation observation,
                             uint32_t now_ms)
 {
-    save_pending(store, now_ms);
     bool same = store->observed && same_play(store->previous, observation);
+    if (store->following && !same) {
+        store->retry_ms = now_ms;
+    }
+    save_pending(store, now_ms);
+    if (store->deferred) {
+        finish(store, store->active.end, now_ms);
+    }
     if (store->following) {
         backfill_clock(&store->active, now_ms);
         if (same && observation.status.duration_ms != 0) {
@@ -263,7 +257,7 @@ void listening_store_follow(ListeningStore *store, ListeningObservation observat
                    now_ms);
         }
     }
-    if (!store->following && observation.status.has_track) {
+    if (!store->following && !store->deferred && observation.status.has_track) {
         begin(store, observation, now_ms);
     }
     store->previous = observation;
@@ -273,8 +267,8 @@ void listening_store_follow(ListeningStore *store, ListeningObservation observat
 
 void listening_store_flush(ListeningStore *store, ListeningObservation observation, uint32_t now_ms)
 {
+    store->retry_ms = now_ms;
     listening_store_follow(store, observation, now_ms);
     finish(store, LISTENING_STOPPED, now_ms);
-    save_pending(store, now_ms);
     store->observed = false;
 }

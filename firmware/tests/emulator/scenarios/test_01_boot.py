@@ -248,7 +248,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.usb_supply_pins(machine), (1, 1))
         machine.vbus = False
         changed = machine.run(until=lambda: self.usb_supply_pins(machine) != (1, 1),
-                              until_ms=machine.milliseconds() + CABLE_HOLD_MS - 1000)
+                              until_ms=machine.milliseconds() + CABLE_HOLD_MS - 100)
         self.assertEqual(changed, "time limit")
         machine.vbus = True
         changed = machine.run(until=lambda: self.usb_supply_pins(machine) != (1, 1),

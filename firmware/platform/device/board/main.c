@@ -240,7 +240,6 @@ static void check_usb(void)
     if (!cable_power) {
         (void)hal_power_usb_host();
     }
-    board_power_usb_supply_follow(cable_power && !board_debug_usb_supply_held_off());
     bool cable = cable_power || board_debug_usb_forced();
     switch (usb_plug_update(&usb_plug, cable, hal_clock_milliseconds())) {
     case USB_PLUG_START:
@@ -406,7 +405,6 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_start_record_boot();
     board_debug_boot();
     board_loader_flag_clear();
-    board_power_usb_supply_follow(usb_vbus_present());
     board_bluetooth_off();
     board_clock_record_boot();
     board_clock_start();
@@ -449,7 +447,6 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_wall_time_forget_file();
     board_core1_park();
     cru_stop_unused_clocks();
-    board_debug_after_start();
     board_stall_pause(false);
     uint32_t card_generation = sd_generation();
     for (;;) {

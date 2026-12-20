@@ -64,16 +64,28 @@ EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints,
         layout.plot = (Rect){pad, chart, width, layout.preamp.y - pad - chart};
         return layout;
     }
-    int left = width / 3;
-    int right = pad + left + 2 * pad;
-    int chart_width = width - left - 2 * pad;
-    layout.preamp = (Rect){pad, bottom - small, left, small};
-    layout.list = (Rect){pad, top, left, layout.preamp.y - top - pad};
-    layout.primary = (Rect){browser ? right : pad, top, browser ? chart_width : left, title};
-    layout.secondary = (Rect){pad, top + title + pad / 2, left, title};
+    Rect content = theme_content_area(theme);
+    int column = theme->metrics.screen_width * 3 / 8;
+    int right = column + pad;
+    int chart_width = theme->metrics.screen_width - right - pad;
+    layout.list = (Rect){content.x, content.y, column, layout.hint.y - content.y};
+    layout.primary =
+        (Rect){browser ? right : pad, top, browser ? chart_width : column - 2 * pad, title};
+    layout.secondary = (Rect){pad, top + title + pad / 2, column - 2 * pad, title};
     layout.reference = (Rect){right, bottom - small, chart_width, small};
     int chart = browser ? top + title + pad : top;
+    if (hint_height == 0) {
+        layout.preamp = (Rect){right, bottom - 2 * small, chart_width, small};
+        layout.plot = (Rect){right, chart, chart_width, layout.preamp.y - pad / 2 - chart};
+        return layout;
+    }
     layout.plot = (Rect){right, chart, chart_width, layout.reference.y - pad / 2 - chart};
+    if (footer_hints_lines(theme, hints, width - column) == 1) {
+        layout.preamp = (Rect){pad, layout.hint.y + (hint_height - small) / 2, column - pad, small};
+    } else {
+        layout.preamp = layout.reference;
+        layout.reference.width = 0;
+    }
     return layout;
 }
 
