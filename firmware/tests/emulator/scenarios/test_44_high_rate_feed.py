@@ -33,6 +33,9 @@ CORE_0_CYCLES_PER_INSTRUCTION = 2.66
 BLOCK_FIRST_OFFSET = 8
 LARGEST_FRAME_OFFSET = 15
 LARGE_BLOCK_INPUT_BYTES = 64 * 1024
+PROGRAM_BUSY_US = 40000
+SKIPS = 4
+SKIP_PLAY_MS = 1500
 JAZZ = 5
 CUSTOM = 7
 PARAMETRIC = 8
@@ -153,10 +156,12 @@ class PlayerImageTest(PlayerImageHarness):
         return header + bytes(512 - len(header)) + payload + bytes(3072 - 512 - len(payload))
 
     def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0, gains=None,
-              parametric=None):
+              parametric=None, tracks=1):
         volume = Fat32Volume()
         self.encoded = encode(media, sound)
         volume.add_file(*self.encoded)
+        for number in range(1, tracks):
+            volume.add_file("%02d %s" % (5 + number, self.encoded[0][3:]), self.encoded[1])
         volume.add_directory(IDENTITY.data_directory)
         fields = {"b18": preset}
         if gains is not None:
@@ -250,6 +255,19 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertEqual(0, machine.watchdog_resets)
         self.assert_healthy(session)
+
+    def test_card_writes_after_skips_keep_192_khz_flac_fed_through_a_slow_program_busy(self):
+        rig = self.start(flac(16384), STEADY, tracks=3)
+        machine, card = rig.machine, rig.session.card
+        machine.emmc_controller.program_busy_us = PROGRAM_BUSY_US
+        first_ms, writes = machine.milliseconds(), len(card.writes)
+        for _ in range(SKIPS):
+            rig.skip("next")
+            rig.run_for(SKIP_PLAY_MS)
+        self.assertGreaterEqual(len(card.writes) - writes, SKIPS)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
 
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)

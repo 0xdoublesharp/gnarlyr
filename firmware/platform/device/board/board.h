@@ -107,6 +107,7 @@ void board_audio_after_clock_change(void);
 void board_audio_shut_down(void);
 bool board_audio_converting(void);
 bool board_audio_running_low(void);
+void board_audio_top_up(void);
 uint32_t board_audio_plan_rest(bool dark);
 void board_audio_set_attenuation(uint8_t steps);
 struct DacEqProgram;

@@ -177,6 +177,7 @@ class DwMmc(RegisterFile):
         self.write_words = []
         self.write_target = None
         self.busy_until = 0
+        self.program_busy_us = 0
         self.resets = []
         self.clock_enabled = False
         self.clock_divider = 0
@@ -330,7 +331,12 @@ class DwMmc(RegisterFile):
             self.write_target = None
             self.write_words = []
             card.write_blocks(address, data)
+            self.hold_busy(self.program_busy_us)
             self.raise_status(INT_DATA_OVER)
+
+    def hold_busy(self, microseconds):
+        until = self.machine.cycles() + int(microseconds * self.machine.core_hz // 1000000)
+        self.busy_until = max(self.busy_until, until)
 
 
 def build_idb(system_mib):

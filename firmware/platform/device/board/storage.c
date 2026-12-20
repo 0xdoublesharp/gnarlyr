@@ -125,6 +125,7 @@ __attribute__((noinline)) static bool write_open_file(FatVolume *target, FatFile
                                                       uint32_t offset, const void *bytes,
                                                       uint32_t length)
 {
+    board_audio_top_up();
     board_start_record_step(HAL_START_STEP_CARD_WRITE);
     bool written = fat_write(target, file, offset, bytes, length);
     board_start_record_step_done();
@@ -188,6 +189,7 @@ CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path
     if (target == NULL) {
         return HAL_RESERVE_FAILED;
     }
+    board_audio_top_up();
     card_device = target->device;
     target->device.read = read_and_beat;
     board_start_record_step(HAL_START_STEP_CARD_WRITE);
