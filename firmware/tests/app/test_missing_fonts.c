@@ -21,7 +21,8 @@ enum {
     FOLDERS_AT = 512,
     STRINGS_AT = 640,
     TRACK_BYTES = 32,
-    WORK_BYTES = 40960,
+    WORK_BYTES = 49152,
+    LYRIC_FILE_BYTES = 20000,
     FONT_FILE_BYTES = 64 * 1024,
     MEMORY_BYTES = 0x6800 - 1024
 };
@@ -32,6 +33,8 @@ static const char *const COVERED[] = {"ko"};
 static uint8_t library[LIBRARY_BYTES];
 static uint8_t work[WORK_BYTES];
 static uint8_t extra[FONT_FILE_BYTES];
+static uint8_t lyric[LYRIC_FILE_BYTES];
+static const char LYRIC_PATH[] = "/Music/Abba/01.lrc";
 static uint32_t memory[MEMORY_BYTES / 4];
 static Theme theme;
 static HalFile handle;
@@ -139,6 +142,144 @@ static void a_scan_records_each_undrawable_character_once_in_code_point_order(vo
     const uint8_t *count = fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size);
     CHECK(count != NULL && bytes_le32(count) == 2);
     CHECK_EQUAL(2, missing_fonts_names(theme.fonts.body));
+}
+
+static uint32_t encode_three(uint8_t *out, uint32_t codepoint)
+{
+    out[0] = (uint8_t)(0xE0 | (codepoint >> 12));
+    out[1] = (uint8_t)(0x80 | ((codepoint >> 6) & 0x3F));
+    out[2] = (uint8_t)(0x80 | (codepoint & 0x3F));
+    return 3;
+}
+
+static uint32_t fill_hanzi_lyrics(uint32_t prefix, uint32_t count)
+{
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < prefix; index++) {
+        lyric[size++] = 'x';
+    }
+    for (uint32_t index = 0; index < count; index++) {
+        size += encode_three(lyric + size, 0x4E00 + index);
+    }
+    return size;
+}
+
+static void add_hanzi_lyrics(uint32_t count)
+{
+    fake_hal_add_file(LYRIC_PATH, lyric, fill_hanzi_lyrics(0, count));
+}
+
+static const uint8_t *recorded_text(void)
+{
+    uint32_t size = 0;
+    const uint8_t *text = fake_hal_file_bytes(MISSING_FONTS_PATH, &size);
+    CHECK(text != NULL);
+    CHECK_EQUAL(MISSING_FONTS_FILE_BYTES, size);
+    return text;
+}
+
+static uint32_t recorded_names(void)
+{
+    uint32_t size = 0;
+    const uint8_t *count = fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size);
+    CHECK(count != NULL);
+    return count != NULL ? bytes_le32(count) : UINT32_MAX;
+}
+
+static void lyric_characters_follow_name_characters_without_counting_as_names(void)
+{
+    static const char *const names[] = {"\xED\x95\x9C", "Abba"};
+    static const char text[] = "\xEF\xBB\xBF[00:01.00]\xEA\xB0\x80\xED\x95\x9C\n";
+    start();
+    add_library(names, 2);
+    fake_hal_add_file(LYRIC_PATH, (const uint8_t *)text, sizeof text - 1);
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    const uint8_t *recorded = recorded_text();
+    static const char expected[] = "\xED\x95\x9C\0\xEA\xB0\x80";
+    CHECK(recorded != NULL && memcmp(expected, recorded, sizeof expected) == 0);
+    CHECK_EQUAL(1, recorded_names());
+}
+
+static void lyrics_are_read_to_the_end_across_reads_and_past_a_nul(void)
+{
+    static const char *const names[] = {"Abba"};
+    static uint8_t expected[MISSING_FONTS_FILE_BYTES];
+    start();
+    add_library(names, 1);
+    uint32_t size = fill_hanzi_lyrics(1, 1200);
+    lyric[size++] = 0;
+    size += encode_three(lyric + size, 0xAC00);
+    fake_hal_add_file(LYRIC_PATH, lyric, size);
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    uint32_t length = 1;
+    for (uint32_t index = 0; index < 1200; index++) {
+        length += encode_three(expected + length, 0x4E00 + index);
+    }
+    length += encode_three(expected + length, 0xAC00);
+    const uint8_t *recorded = recorded_text();
+    CHECK(recorded != NULL && memcmp(expected, recorded, MISSING_FONTS_FILE_BYTES) == 0);
+    CHECK_EQUAL(0, recorded_names());
+}
+
+static void name_characters_keep_their_place_when_lyrics_fill_the_report(void)
+{
+    static const char *const names[] = {"\xED\x95\x9C"};
+    start();
+    add_library(names, 1);
+    add_hanzi_lyrics(6000);
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    const uint8_t *recorded = recorded_text();
+    CHECK(recorded != NULL && memcmp("\xED\x95\x9C", recorded, 3) == 0);
+    uint8_t last[3];
+    encode_three(last, 0x4E00 + (MISSING_FONTS_FILE_BYTES - 4) / 3 - 1);
+    CHECK(recorded != NULL && memcmp("\0\xE4\xB8\x80", recorded + 3, 4) == 0);
+    CHECK(recorded != NULL && memcmp(last, recorded + MISSING_FONTS_FILE_BYTES - 3, 3) == 0);
+}
+
+static void the_names_notice_ignores_lyric_characters_that_are_still_missing(void)
+{
+    static const char *const names[] = {"\xEA\xB0\x80"};
+    start();
+    add_library(names, 1);
+    add_hanzi_lyrics(4);
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    CHECK_EQUAL(1, missing_fonts_names(theme.fonts.body));
+    attach_hangul();
+    CHECK(font_pack_extra_attached());
+    CHECK_EQUAL(0, missing_fonts_names(theme.fonts.body));
+    extra_font_close(&handle);
+}
+
+static void an_unreadable_lyric_file_still_records_the_names(void)
+{
+    static const char *const names[] = {"\xED\x95\x9C"};
+    start();
+    add_library(names, 1);
+    add_hanzi_lyrics(4);
+    fake_hal_fail_file_reads(LYRIC_PATH);
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    const uint8_t *recorded = recorded_text();
+    CHECK(recorded != NULL && memcmp("\xED\x95\x9C\0", recorded, 4) == 0);
+    CHECK_EQUAL(1, recorded_names());
+}
+
+static void tracks_sharing_one_file_read_its_lyrics_once(void)
+{
+    static const char *const one[] = {"Abba"};
+    static const char *const three[] = {"Abba", "Abba", "Abba"};
+    start();
+    add_library(one, 1);
+    add_hanzi_lyrics(4);
+    int opens = fake_hal_file_open_count();
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    int single = fake_hal_file_open_count() - opens;
+    start();
+    add_library(three, 3);
+    add_hanzi_lyrics(4);
+    opens = fake_hal_file_open_count();
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    CHECK_EQUAL(single, fake_hal_file_open_count() - opens);
+    CHECK(single >= 2);
 }
 
 static void non_ascii_paths_and_folders_do_not_count_when_track_tags_are_drawable(void)
@@ -303,6 +444,12 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_scan_records_each_undrawable_character_once_in_code_point_order),
+        TEST_CASE(lyric_characters_follow_name_characters_without_counting_as_names),
+        TEST_CASE(lyrics_are_read_to_the_end_across_reads_and_past_a_nul),
+        TEST_CASE(name_characters_keep_their_place_when_lyrics_fill_the_report),
+        TEST_CASE(an_unreadable_lyric_file_still_records_the_names),
+        TEST_CASE(the_names_notice_ignores_lyric_characters_that_are_still_missing),
+        TEST_CASE(tracks_sharing_one_file_read_its_lyrics_once),
         TEST_CASE(non_ascii_paths_and_folders_do_not_count_when_track_tags_are_drawable),
         TEST_CASE(the_notice_goes_away_once_extra_fonts_draw_the_characters),
         TEST_CASE(too_little_memory_or_a_damaged_library_records_nothing),

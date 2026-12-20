@@ -7,7 +7,9 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "library/library.h"
+#include "library/lyrics.h"
 #include "library_store.h"
+#include "player.h"
 
 enum {
     MAP_BYTES = 0x10000 / 8,
@@ -16,15 +18,27 @@ enum {
     SECTION_TABLE = 8,
     SECTION_ENTRY_BYTES = 12,
     MAGIC = 0x42445344,
-    WORK_BYTES = 2 * MAP_BYTES + ROW_BYTES + CHUNK_BYTES + 1 + MISSING_FONTS_FILE_BYTES
+    TRACK_STRIDE = 32,
+    TRACK_PATH = 4,
+    LYRIC_BYTES = 512,
+    UTF8_CARRY = 3,
+    TEXT_AT = 3 * MAP_BYTES + ROW_BYTES + CHUNK_BYTES + 1,
+    LYRICS_AT = TEXT_AT + MISSING_FONTS_FILE_BYTES,
+    PATH_AT = LYRICS_AT + LYRIC_BYTES + 1,
+    PREVIOUS_AT = PATH_AT + PLAYER_PATH_CAPACITY,
+    WORK_BYTES = PREVIOUS_AT + PLAYER_PATH_CAPACITY
 };
 
 typedef struct MissingScan {
     uint8_t *checked;
     uint8_t *missing;
+    uint8_t *lyric;
     uint8_t *rows;
     char *chunk;
     uint8_t *text;
+    char *lyrics;
+    char *path;
+    char *previous;
     const Font *font;
     HalFile file;
     uint32_t strings_offset;
@@ -34,6 +48,8 @@ typedef struct MissingScan {
     uint32_t names;
     bool found;
 } MissingScan;
+
+typedef bool (*RowCheck)(MissingScan *scan, uint32_t bytes, uint32_t stride);
 
 static bool bit_of(const uint8_t *map, uint32_t codepoint)
 {
@@ -115,7 +131,7 @@ static bool check_rows(MissingScan *scan, uint32_t bytes, uint32_t stride)
     return true;
 }
 
-static bool scan_section(MissingScan *scan, const uint8_t *entry, uint32_t stride)
+static bool scan_section(MissingScan *scan, const uint8_t *entry, uint32_t stride, RowCheck check)
 {
     uint32_t offset = bytes_le32(entry);
     uint32_t count = bytes_le32(entry + 4);
@@ -126,8 +142,7 @@ static bool scan_section(MissingScan *scan, const uint8_t *entry, uint32_t strid
     for (uint32_t left = count * stride; left > 0;) {
         hal_system_keep_alive();
         uint32_t take = left < ROW_BYTES ? left : ROW_BYTES;
-        if (!hal_file_read(scan->file, offset, scan->rows, take) ||
-            !check_rows(scan, take, stride)) {
+        if (!hal_file_read(scan->file, offset, scan->rows, take) || !check(scan, take, stride)) {
             return false;
         }
         offset += take;
@@ -154,11 +169,124 @@ static bool scan_library(MissingScan *scan)
     }
     static const uint8_t NAME_STRIDES[] = {32, 16, 12, 12, 12};
     for (uint32_t section = LIBRARY_TRACKS; section <= LIBRARY_GENRES; section++) {
-        if (!scan_section(scan, table + section * SECTION_ENTRY_BYTES, NAME_STRIDES[section])) {
+        if (!scan_section(scan, table + section * SECTION_ENTRY_BYTES, NAME_STRIDES[section],
+                          check_rows)) {
             return false;
         }
     }
     return true;
+}
+
+static void check_lyric(MissingScan *scan, uint32_t codepoint)
+{
+    if (codepoint <= 0xFFFF && !bit_of(scan->checked, codepoint)) {
+        set_bit(scan->checked, codepoint);
+        if (missing_fonts_undrawable(scan->font, codepoint)) {
+            set_bit(scan->lyric, codepoint);
+            scan->found = true;
+        }
+    }
+}
+
+static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length)
+{
+    uint32_t whole = (uint32_t)utf8_complete_length(scan->lyrics, length);
+    whole = length - whole > UTF8_CARRY ? length : whole;
+    const char *cursor = scan->lyrics;
+    while (cursor < scan->lyrics + whole) {
+        uint32_t codepoint = utf8_next(&cursor);
+        cursor += codepoint == 0;
+        check_lyric(scan, codepoint);
+    }
+    uint32_t carry = length - whole;
+    for (uint32_t index = 0; index < carry; index++) {
+        scan->lyrics[index] = scan->lyrics[whole + index];
+    }
+    return carry;
+}
+
+static void check_lyric_file(MissingScan *scan)
+{
+    HalFile file;
+    hal_system_keep_alive();
+    if (!hal_file_open(&file, scan->path)) {
+        return;
+    }
+    uint32_t size = file.size < LYRICS_FILE_BYTES ? file.size : LYRICS_FILE_BYTES;
+    uint32_t carry = 0;
+    for (uint32_t offset = 0; offset < size;) {
+        hal_system_keep_alive();
+        uint32_t room = LYRIC_BYTES - carry;
+        uint32_t take = size - offset < room ? size - offset : room;
+        if (!hal_file_read(file, offset, scan->lyrics + carry, take)) {
+            break;
+        }
+        offset += take;
+        carry = check_lyric_chunk(scan, carry + take);
+    }
+    hal_file_close(&file);
+}
+
+static bool sidecar_path(char *path, const char *name)
+{
+    static const char EXTENSION[] = ".lrc";
+    size_t end = 1;
+    size_t dot = 0;
+    path[0] = '/';
+    for (; *name != '\0'; name++, end++) {
+        if (end + 1 >= PLAYER_PATH_CAPACITY) {
+            return false;
+        }
+        path[end] = *name;
+        dot = *name == '/' ? 0 : *name == '.' ? end : dot;
+    }
+    end = dot != 0 ? dot : end;
+    if (end + sizeof EXTENSION > PLAYER_PATH_CAPACITY) {
+        return false;
+    }
+    for (size_t index = 0; index < sizeof EXTENSION; index++) {
+        path[end + index] = EXTENSION[index];
+    }
+    return true;
+}
+
+static bool new_path(MissingScan *scan)
+{
+    size_t index = 0;
+    while (scan->path[index] == scan->previous[index] && scan->path[index] != '\0') {
+        index++;
+    }
+    bool differs = scan->path[index] != scan->previous[index];
+    for (index = 0; differs && index < PLAYER_PATH_CAPACITY; index++) {
+        scan->previous[index] = scan->path[index];
+    }
+    return differs;
+}
+
+static bool check_track_lyrics(MissingScan *scan, uint32_t bytes, uint32_t stride)
+{
+    for (uint32_t at = 0; at < bytes; at += stride) {
+        uint32_t offset = bytes_le32(scan->rows + at + TRACK_PATH);
+        if (offset != 0) {
+            const char *name = read_name(scan, offset);
+            if (name == NULL) {
+                return false;
+            }
+            if (sidecar_path(scan->path, name) && new_path(scan)) {
+                check_lyric_file(scan);
+            }
+        }
+    }
+    return true;
+}
+
+static void scan_lyrics(MissingScan *scan)
+{
+    uint8_t entry[SECTION_ENTRY_BYTES];
+    if (hal_file_read(scan->file, SECTION_TABLE + LIBRARY_TRACKS * SECTION_ENTRY_BYTES, entry,
+                      sizeof entry)) {
+        (void)scan_section(scan, entry, TRACK_STRIDE, check_track_lyrics);
+    }
 }
 
 static uint32_t encode(uint8_t *out, uint32_t codepoint)
@@ -178,17 +306,22 @@ static uint32_t encode(uint8_t *out, uint32_t codepoint)
     return 3;
 }
 
-static void write_text(const MissingScan *scan)
+static uint32_t write_map(const MissingScan *scan, const uint8_t *map, uint32_t length)
 {
-    uint32_t length = 0;
     for (uint32_t codepoint = 0; codepoint <= 0xFFFF; codepoint++) {
-        if (bit_of(scan->missing, codepoint) && length + 3 <= MISSING_FONTS_FILE_BYTES) {
+        if (bit_of(map, codepoint) && length + 3 <= MISSING_FONTS_FILE_BYTES) {
             length += encode(scan->text + length, codepoint);
         }
     }
-    for (uint32_t index = length; index < MISSING_FONTS_FILE_BYTES; index++) {
+    return length;
+}
+
+static void write_text(const MissingScan *scan)
+{
+    for (uint32_t index = 0; index < MISSING_FONTS_FILE_BYTES; index++) {
         scan->text[index] = 0;
     }
+    (void)write_map(scan, scan->lyric, write_map(scan, scan->missing, 0) + 1);
 }
 
 static void store(const char *path, const uint8_t *bytes, uint32_t size, bool create)
@@ -210,19 +343,27 @@ void missing_fonts_record(void *memory, uint32_t size, const Font *font)
         return;
     }
     uint8_t *work = memory;
-    for (uint32_t index = 0; index < 2 * MAP_BYTES; index++) {
+    for (uint32_t index = 0; index < 3 * MAP_BYTES; index++) {
         work[index] = 0;
     }
+    work[PREVIOUS_AT] = 0;
     MissingScan scan = {.checked = work,
                         .missing = work + MAP_BYTES,
-                        .rows = work + 2 * MAP_BYTES,
-                        .chunk = (char *)work + 2 * MAP_BYTES + ROW_BYTES,
-                        .text = work + 2 * MAP_BYTES + ROW_BYTES + CHUNK_BYTES + 1,
+                        .lyric = work + 2 * MAP_BYTES,
+                        .rows = work + 3 * MAP_BYTES,
+                        .chunk = (char *)work + 3 * MAP_BYTES + ROW_BYTES,
+                        .text = work + TEXT_AT,
+                        .lyrics = (char *)work + LYRICS_AT,
+                        .path = (char *)work + PATH_AT,
+                        .previous = (char *)work + PREVIOUS_AT,
                         .font = font};
     if (!hal_file_open(&scan.file, LIBRARY_STORE_PATH)) {
         return;
     }
     bool sound = scan_library(&scan);
+    if (sound) {
+        scan_lyrics(&scan);
+    }
     hal_file_close(&scan.file);
     if (!sound) {
         return;

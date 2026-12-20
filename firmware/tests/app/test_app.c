@@ -4195,6 +4195,65 @@ static void holding_menu_alone_opens_lyrics_when_it_is_let_go(void)
     CHECK(title_is("Lyrics"));
 }
 
+static const char SYNCED_LYRICS[] = "[00:00]Before\n[00:01]Middle\n[00:01.500]After\n";
+
+static void open_synced_lyrics(uint32_t position_ms)
+{
+    play_on_now_playing();
+    static char path[PLAYER_PATH_CAPACITY];
+    snprintf(path, sizeof path, "%s", fake_hal_audio_playing_path());
+    char *extension = strrchr(path, '.');
+    CHECK(extension != NULL);
+    if (extension != NULL) {
+        memcpy(extension, ".lrc", 5);
+        fake_hal_add_file(path, (const uint8_t *)SYNCED_LYRICS, sizeof SYNCED_LYRICS - 1);
+    }
+    fake_hal_audio_set_position(position_ms);
+    hold(KEY_MENU);
+    CHECK(title_is("Lyrics"));
+    presents_once_the_screen_rests();
+}
+
+static void a_synced_lyric_line_appears_without_waiting_for_the_next_second(void)
+{
+    open_synced_lyrics(1100);
+    uint32_t frames = app_frame_stats()->recorded;
+    fake_hal_audio_set_position(1600);
+    for (uint32_t waited = 0; waited < 3 * FRAME_PACER_ACTIVE_MS; waited += 4) {
+        wait_ms(4);
+    }
+    CHECK(app_frame_stats()->recorded > frames);
+}
+
+static void a_playing_lyrics_screen_draws_one_footer_band_each_second(void)
+{
+    open_synced_lyrics(3000);
+    uint32_t frames = app_frame_stats()->recorded;
+    long pixels = fake_hal_pixels_written();
+    for (uint32_t second = 4; second <= 6; second++) {
+        fake_hal_audio_set_position(second * FRAME_PACER_REST_MS);
+        for (uint32_t waited = 0; waited < FRAME_PACER_REST_MS; waited += 4) {
+            wait_ms(4);
+        }
+    }
+    CHECK_EQUAL(frames + 3, app_frame_stats()->recorded);
+    long band = (long)BOARD_THEME.metrics.screen_width * 24;
+    CHECK(fake_hal_pixels_written() - pixels <= 3 * band);
+}
+
+static void a_paused_lyrics_screen_rests(void)
+{
+    open_synced_lyrics(3000);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    presents_once_the_screen_rests();
+    uint32_t frames = app_frame_stats()->recorded;
+    for (int second = 0; second < 3; second++) {
+        wait_ms(FRAME_PACER_REST_MS);
+    }
+    CHECK_EQUAL(frames, app_frame_stats()->recorded);
+}
+
 static void a_menu_to_volume_reading_that_crosses_the_play_band_still_scrubs(void)
 {
     play_on_now_playing();
@@ -11941,6 +12000,9 @@ int main(void)
         TEST_CASE(a_menu_scrub_while_paused_stays_paused_at_the_new_place),
         TEST_CASE(menu_held_long_around_a_volume_press_opens_neither_lyrics_nor_quick_settings),
         TEST_CASE(holding_menu_alone_opens_lyrics_when_it_is_let_go),
+        TEST_CASE(a_synced_lyric_line_appears_without_waiting_for_the_next_second),
+        TEST_CASE(a_playing_lyrics_screen_draws_one_footer_band_each_second),
+        TEST_CASE(a_paused_lyrics_screen_rests),
         TEST_CASE(a_menu_to_volume_reading_that_crosses_the_play_band_still_scrubs),
         TEST_CASE(slow_play_band_crossings_both_ways_still_scrub),
         TEST_CASE(a_power_shortcut_under_a_held_menu_runs_only_the_shortcut),

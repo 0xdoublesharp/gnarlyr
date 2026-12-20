@@ -15,6 +15,10 @@
 static const char TEXT[] =
     "[00:00]Before\n[00:00.100]Intro\n[00:01]Middle\n[00:01.500]After\n[00:02.493]Closing\n";
 
+enum {
+    FOOTER_BAND_HEIGHT = 24
+};
+
 static FixtureLibrary fixture;
 static Player player;
 static LyricsScreen screen;
@@ -89,14 +93,42 @@ static void playback_position_updates_the_visible_lyric_window(void)
     draw();
     Rect time_band = marquee_watch_band(MARQUEE_BAND_TIME);
     Rect content = theme_content_area(&theme);
-    CHECK_EQUAL(content.y, time_band.y);
-    CHECK_EQUAL(content.height, time_band.height);
+    CHECK_EQUAL(content.y + content.height - FOOTER_BAND_HEIGHT, time_band.y);
+    CHECK_EQUAL(FOOTER_BAND_HEIGHT, time_band.height);
+    CHECK_EQUAL(content.x + theme.metrics.padding, time_band.x);
+    CHECK_EQUAL(content.width - 2 * theme.metrics.padding, time_band.width);
+    CHECK(screen.screen.rests);
     CHECK(saw("Intro"));
     CHECK(saw("Middle"));
     CHECK(saw("After"));
     CHECK(!saw("Before"));
     CHECK(fake_hal_keep_alive_count() > 0);
     CHECK(fake_hal_audio_service_count() > 0);
+}
+
+static void a_timed_line_change_asks_for_a_redraw_at_once(void)
+{
+    start_lyrics();
+    fake_hal_audio_set_position(1200);
+    screen.screen.update(&screen, 10);
+    screen.screen.redraw = false;
+    fake_hal_audio_set_position(1400);
+    screen.screen.update(&screen, 20);
+    CHECK(!screen.screen.redraw);
+    fake_hal_audio_set_position(1600);
+    screen.screen.update(&screen, 30);
+    CHECK(screen.screen.redraw);
+    draw();
+    CHECK(saw("After"));
+}
+
+static void a_track_without_lyrics_asks_for_a_redraw_when_it_loads(void)
+{
+    start_lyrics();
+    screen.screen.redraw = false;
+    CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 1, 7));
+    screen.screen.update(&screen, 20);
+    CHECK(screen.screen.redraw);
 }
 
 static void an_uppercase_sidecar_is_found_and_can_be_read_again(void)
@@ -266,6 +298,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(scrolling_past_either_end_clamps_immediately_without_accumulating),
         TEST_CASE(playback_position_updates_the_visible_lyric_window),
+        TEST_CASE(a_timed_line_change_asks_for_a_redraw_at_once),
+        TEST_CASE(a_track_without_lyrics_asks_for_a_redraw_when_it_loads),
         TEST_CASE(an_uppercase_sidecar_is_found_and_can_be_read_again),
         TEST_CASE(a_dark_screen_reads_no_lyrics_until_the_display_comes_back),
         TEST_CASE(cue_lyrics_follow_file_time_rather_than_chapter_time),

@@ -89,6 +89,7 @@ static void load(LyricsScreen *screen, PlayerStatus status)
     screen->track = status.track;
     screen->token = screen->config.player->current_token;
     screen->scroll = 0;
+    screen->screen.redraw = true;
     HalFile file;
     if (!status.has_track || !sidecar_path(screen, status.track) || !open_sidecar(screen, &file)) {
         return;
@@ -104,6 +105,7 @@ static void cache_lines(LyricsScreen *screen, int center, bool timed)
     }
     work->center = center;
     work->timed = timed;
+    screen->screen.redraw = true;
     HalFile file;
     if (!open_sidecar(screen, &file)) {
         work->ready = false;
@@ -183,6 +185,7 @@ static void draw_footer(LyricsScreen *screen, Canvas *canvas, Rect content)
     int padding = theme->metrics.padding;
     int top = content.y + content.height - FOOTER_HEIGHT;
     int width = content.width - 2 * padding;
+    marquee_watch_area(MARQUEE_BAND_TIME, (Rect){content.x + padding, top, width, FOOTER_HEIGHT});
     canvas_fill_rect(canvas, (Rect){content.x + padding, top, width, 3}, theme->colors.divider);
     uint32_t fill =
         status.duration_ms == 0
@@ -214,7 +217,6 @@ static void draw(void *context, Canvas *canvas)
         label_draw_wrapped(canvas, style, (Label){hint, i18n_text(STR_LYRICS_HINT)});
         return;
     }
-    marquee_watch_area(MARQUEE_BAND_TIME, content);
     Rect area = content;
     area.x += theme->metrics.padding;
     area.width -= 2 * theme->metrics.padding;
@@ -247,6 +249,7 @@ Screen *lyrics_screen_init(LyricsScreen *screen, LyricsScreenConfig config)
     *screen = (LyricsScreen){.config = config};
     screen->screen = (Screen){.title = i18n_text(STR_LYRICS),
                               .context = screen,
+                              .rests = true,
                               .enter = enter,
                               .handle_key = handle_key,
                               .update = update,
