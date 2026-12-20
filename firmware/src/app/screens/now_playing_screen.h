@@ -18,6 +18,7 @@
 #include "ui/toast.h"
 
 enum {
+    NOW_PLAYING_TITLE_CAPACITY = 192,
     NOW_PLAYING_TEXT_CAPACITY = 128
 };
 
@@ -119,7 +120,7 @@ typedef struct NowPlayingScreen {
     NowPlayingFeedback feedback;
     uint32_t feedback_started_ms;
     NowPlayingScrub scrub;
-    char title[NOW_PLAYING_TEXT_CAPACITY];
+    char title[NOW_PLAYING_TITLE_CAPACITY];
     char artist[NOW_PLAYING_TEXT_CAPACITY];
     char album[NOW_PLAYING_TEXT_CAPACITY];
     uint32_t accent_record;

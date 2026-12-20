@@ -16,6 +16,8 @@ typedef struct TextSpan {
     size_t byte_count;
 } TextSpan;
 
+bool text_missing_cjk_seen(void);
+void text_clear_missing_cjk(void);
 void text_set_service(void (*service)(void));
 bool text_service_active(void);
 int text_measure_advance(const Font *font, uint32_t codepoint, unsigned *measured);

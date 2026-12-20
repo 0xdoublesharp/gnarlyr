@@ -9,6 +9,7 @@
 #include "default_theme.h"
 #include "extra_font.h"
 #include "gfx/font_pack.h"
+#include "gfx/text.h"
 #include "hal/audio.h"
 #include "hal/bluetooth.h"
 #include "hal/clock.h"
@@ -537,6 +538,7 @@ CORE_COLD static void report_card_files(CardFilesReport files, uint32_t now_ms)
 
 CORE_COLD static void start_app(bool power_on)
 {
+    text_clear_missing_cjk();
     extra_font_open(&app.extra_font);
 #ifdef ECHO_USB_OVERLAY_RENDERER
     app.usb_renderer = NULL;
@@ -623,6 +625,7 @@ CORE_SEAM CORE_COLD bool app_store_clock_offset(int16_t offset, bool from_storag
 CORE_SEAM void app_start(void)
 {
     app.library_rebuilt = false;
+    app.font_hint_shown = false;
     start_app(true);
     app.listening.boot = (ListeningBoot){.pending = true};
 }
@@ -677,6 +680,23 @@ CORE_COLD static void show_cover_progress(uint32_t done, uint32_t total)
 {
     show_work_count(done == 0 || done == total, STR_BUILDING_COVERS, STR_COVERS_PROGRESS, done,
                     total);
+}
+
+static void explain_missing_font(uint32_t now_ms)
+{
+    if (app.font_hint_shown || app.toast.visible || !app.display_on || !text_missing_cjk_seen()) {
+        return;
+    }
+    text_clear_missing_cjk();
+    ScreenModule module = screen_modules_of(&app.screens, app_top_screen());
+    if ((module == SCREEN_MODULE_PLAYING || module == SCREEN_MODULE_STAGE) &&
+        !font_pack_extra_attached()) {
+        char text[TOAST_TEXT_BYTES];
+        StringBuilder message = string_builder_make(text, sizeof text);
+        i18n_format_text(&message, STR_CJK_NEEDS_FONT, MUSIC_FONT_URL);
+        toast_show(&app.toast, text, now_ms);
+        app.font_hint_shown = true;
+    }
 }
 
 static void explain_refusals(uint32_t now_ms)
@@ -774,7 +794,7 @@ CORE_COLD static void run_rescan(void)
     app.rescan_flags = 0;
     RescanOutcome outcome = library_rescan_run(progress, stops);
     app_use_wanted_clock();
-    static char message[APP_TOAST_TEXT_CAPACITY];
+    char message[TOAST_TEXT_BYTES];
     const char *text = library_rescan_message(outcome, message, sizeof message);
     if (outcome.result == SCAN_OK) {
         (void)walk_music(outcome.stats.files);
@@ -1101,6 +1121,7 @@ CORE_SEAM void app_step(void)
     while ((destination = app_screens_take_destination(&app.screens, app_top_screen())) != NULL) {
         push_destination(destination, now_ms);
     }
+    explain_missing_font(now_ms);
     app_compose_toast();
     app_render_when_due(now_ms, started_us);
     wire_motion_end(&app.motion, &app.notice);

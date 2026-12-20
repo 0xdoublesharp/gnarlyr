@@ -16,6 +16,11 @@
 #include "text_spy.h"
 #include "ui/marquee.h"
 
+#ifdef ECHO_TEST_GLYPHS
+#include "gfx/font_pack.h"
+#include "sim_glyphs.h"
+#endif
+
 enum {
     TEXT_CAPACITY = 48
 };
@@ -1548,9 +1553,42 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
     artwork_cache.available = false;
 }
 
+#ifdef ECHO_TEST_GLYPHS
+static void a_long_cjk_title_scrolls_beyond_the_old_title_limit(void)
+{
+    static const char title[] = "音乐歌曲音乐歌曲音乐歌曲音乐歌曲音乐歌曲音乐歌曲"
+                                "音乐歌曲音乐歌曲音乐歌曲音乐歌曲音乐歌曲音乐歌曲";
+    start_passive_view();
+    playback_view.has_text = true;
+    CHECK(sim_glyphs_attach() != 0);
+    CHECK_EQUAL(0x97F3, font_find_glyph(playback_theme.fonts.title, 0x97F3)->codepoint);
+    CHECK(sizeof title > NOW_PLAYING_TEXT_CAPACITY);
+    CHECK(sizeof title <= sizeof playback_view.title);
+    memcpy(playback_view.title, title, sizeof title);
+    marquee_watch_start();
+    draw_passive_view(1000, 1200);
+    Rect band = marquee_watch_band(MARQUEE_BAND_TEXT);
+    CHECK(!rect_is_empty(band));
+    CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
+    memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+    draw_passive_view(1000, 1680);
+    bool changed = false;
+    for (int y = band.y; y < band.y + band.height; y++) {
+        int start = y * playback_theme.metrics.screen_width + band.x;
+        changed |= memcmp(previous_pixels + start, playback_pixels + start,
+                          (size_t)band.width * sizeof(Color)) != 0;
+    }
+    CHECK(changed);
+    font_pack_detach();
+}
+#endif
+
 int main(void)
 {
     static const TestCase cases[] = {
+#ifdef ECHO_TEST_GLYPHS
+        TEST_CASE(a_long_cjk_title_scrolls_beyond_the_old_title_limit),
+#endif
         TEST_CASE(a_band_frame_leaves_exactly_the_pixels_of_a_full_frame),
         TEST_CASE(cover_full_renders_native_222_detail_in_portrait_and_landscape),
         TEST_CASE(a_paused_resume_shows_its_planned_start_in_every_layout),

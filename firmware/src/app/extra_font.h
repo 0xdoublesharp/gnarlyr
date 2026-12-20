@@ -6,6 +6,9 @@
 
 struct HeadphoneProfiles;
 
+#define MUSIC_FONT_URL ((FIRMWARE_DATA_DIRECTORY ".com/fonts") + 1)
+
+bool extra_font_on_card(void);
 void extra_font_open(HalFile *file);
 void extra_font_close(HalFile *file);
 void extra_font_hold_for_usb(const Theme *theme);

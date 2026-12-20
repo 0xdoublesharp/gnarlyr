@@ -4,6 +4,7 @@
 
 #include "core/seam.h"
 #include "core/utf8.h"
+#include "gfx/font_pack.h"
 #include "gfx/text_bidi.h"
 
 enum {
@@ -61,14 +62,27 @@ static Color half(Color color)
     return (Color)((color >> 1) & HALF_MASK);
 }
 
-static void draw_missing_box(Canvas *canvas, Color color, const Glyph *glyph, Rect cell)
+static bool missing_cjk;
+
+bool text_missing_cjk_seen(void)
+{
+    return missing_cjk;
+}
+
+void text_clear_missing_cjk(void)
+{
+    missing_cjk = false;
+}
+
+static bool draw_missing_box(Canvas *canvas, Color color, const Glyph *glyph, Rect cell)
 {
     Rect box = {cell.x + 1, cell.y - glyph->top, cell.width - 2, glyph->height};
-    if (box.width < 2) {
-        return;
+    if (box.width < 2 || rect_is_empty(rect_intersection(box, canvas->clip))) {
+        return false;
     }
     Color ink = half(color) + half(canvas_pixel_at(canvas, box.x + 1, box.y + 1));
     canvas_outline_rect(canvas, box, ink);
+    return true;
 }
 
 static void (*text_service)(void);
@@ -272,8 +286,14 @@ __attribute__((noinline)) static void draw_codepoint(DrawCursor *draw, uint32_t 
     bool digit = codepoint >= '0' && codepoint <= '9';
     int cell = draw->style.tabular && digit ? draw->digit_width : glyph->advance;
     if (glyph->codepoint != codepoint) {
-        draw_missing_box(draw->canvas, draw->style.color, glyph,
-                         (Rect){draw->pen.x, draw->pen.y, cell, 0});
+        bool visible = draw_missing_box(draw->canvas, draw->style.color, glyph,
+                                        (Rect){draw->pen.x, draw->pen.y, cell, 0});
+        if (visible && !font_pack_extra_attached() &&
+            ((codepoint >= 0x3000 && codepoint <= 0x9FFF) ||
+             (codepoint >= 0xAC00 && codepoint <= 0xD7AF) ||
+             (codepoint >= 0xF900 && codepoint <= 0xFFEF && (codepoint >> 4) != 0xFE0))) {
+            missing_cjk = true;
+        }
         codepoint = 0;
     } else {
         Point at = {draw->pen.x + (cell - glyph->advance) / 2, draw->pen.y};

@@ -167,8 +167,11 @@ static bool scan_library(MissingScan *scan)
         scan->strings_size > scan->file.size - scan->strings_offset) {
         return false;
     }
-    static const uint8_t NAME_STRIDES[] = {32, 16, 12, 12, 12};
-    for (uint32_t section = LIBRARY_TRACKS; section <= LIBRARY_GENRES; section++) {
+    static const uint8_t NAME_STRIDES[] = {32, 16, 12, 12, 12, 16, 0, 12};
+    for (uint32_t section = LIBRARY_TRACKS; section <= LIBRARY_PLAYLISTS; section++) {
+        if (section == LIBRARY_TITLE_ORDER) {
+            continue;
+        }
         if (!scan_section(scan, table + section * SECTION_ENTRY_BYTES, NAME_STRIDES[section],
                           check_rows)) {
             return false;
@@ -337,10 +340,10 @@ static void store(const char *path, const uint8_t *bytes, uint32_t size, bool cr
     hal_file_close(&file);
 }
 
-void missing_fonts_record(void *memory, uint32_t size, const Font *font)
+uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font)
 {
     if (memory == NULL || size < WORK_BYTES || font == NULL) {
-        return;
+        return 0;
     }
     uint8_t *work = memory;
     for (uint32_t index = 0; index < 3 * MAP_BYTES; index++) {
@@ -358,7 +361,7 @@ void missing_fonts_record(void *memory, uint32_t size, const Font *font)
                         .previous = (char *)work + PREVIOUS_AT,
                         .font = font};
     if (!hal_file_open(&scan.file, LIBRARY_STORE_PATH)) {
-        return;
+        return 0;
     }
     bool sound = scan_library(&scan);
     if (sound) {
@@ -366,11 +369,12 @@ void missing_fonts_record(void *memory, uint32_t size, const Font *font)
     }
     hal_file_close(&scan.file);
     if (!sound) {
-        return;
+        return 0;
     }
     write_text(&scan);
     uint8_t count[MISSING_FONTS_COUNT_BYTES];
     bytes_put_le32(count, scan.names);
     store(MISSING_FONTS_PATH, scan.text, MISSING_FONTS_FILE_BYTES, scan.found);
     store(MISSING_FONTS_COUNT_PATH, count, sizeof count, scan.found);
+    return scan.names;
 }

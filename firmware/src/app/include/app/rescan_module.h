@@ -11,6 +11,7 @@ typedef struct RescanOutcome {
     ScanStats stats;
     ScanResult cover_result;
     CoverStats covers;
+    uint32_t missing_names;
 } RescanOutcome;
 
 typedef struct RescanProgress {

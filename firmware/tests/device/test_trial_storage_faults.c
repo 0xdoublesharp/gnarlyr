@@ -17,6 +17,7 @@
 #include "internal_volume.h"
 #include "language.h"
 #include "language_source.h"
+#include "library_rescan.h"
 #include "library_store.h"
 #include "overlay.h"
 #include "player.h"
@@ -419,9 +420,36 @@ CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
     return (CardStartScan){0};
 }
 
-static void trial_exposes_library_open(void)
+ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
+{
+    (void)capacity;
+    (void)scratch;
+    return SCAN_NO_CODE;
+}
+
+const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
+                                  uint32_t capacity)
+{
+    (void)outcome;
+    (void)covers;
+    (void)capacity;
+    return text;
+}
+
+bool language_attach(const char *code, const LanguageSource *custom)
+{
+    (void)code;
+    (void)custom;
+    return false;
+}
+
+static void trial_exposes_storage_and_font_operations(void)
 {
     CHECK(TRIAL_BOOT_MODULE_ENTRY.library_open == library_store_open);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.rescan_prepare == library_rescan_prepare);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.rescan_format == library_rescan_format);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.attach_language == language_attach);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.decode_extra == font_pack_decode_extra);
 }
 
 static void boot_retries_a_transient_storage_failure(void)
@@ -638,7 +666,7 @@ static void failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(trial_exposes_library_open),
+        TEST_CASE(trial_exposes_storage_and_font_operations),
         TEST_CASE(boot_retries_a_transient_storage_failure),
 #ifdef ECHO_DEBUG_LOOP
         TEST_CASE(staged_script_is_compiled_before_it_starts),

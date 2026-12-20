@@ -8,8 +8,15 @@
 #include "gfx/font_pack.h"
 #include "hal/system.h"
 
-static const char EXTRA_FONT_PATH[] =
+static const char ROOT_FONT[] = DRIVE_PATH_INTERNAL_ROOT "/" FIRMWARE_ID ".FNT";
+static const char EXTRA_FONT[] =
     DRIVE_PATH_INTERNAL_ROOT "/" FIRMWARE_DATA_DIRECTORY "/fonts/extra.font";
+static bool on_card;
+
+bool extra_font_on_card(void)
+{
+    return on_card && font_pack_extra_attached();
+}
 
 static bool read_extra_font(void *context, uint32_t face, uint32_t offset, void *buffer,
                             uint32_t length)
@@ -21,17 +28,29 @@ static bool read_extra_font(void *context, uint32_t face, uint32_t offset, void 
 
 void extra_font_open(HalFile *file)
 {
-    if (font_pack_extra_attached() || !hal_file_open(file, EXTRA_FONT_PATH)) {
+    static const char *const paths[] = {ROOT_FONT, EXTRA_FONT,
+                                        ROOT_FONT + sizeof DRIVE_PATH_INTERNAL_ROOT - 1,
+                                        EXTRA_FONT + sizeof DRIVE_PATH_INTERNAL_ROOT - 1};
+    if (font_pack_extra_attached()) {
         return;
     }
-    if (!font_pack_attach_extra((FontPackReader){read_extra_font, file}, file->size)) {
-        hal_file_close(file);
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
+        if (hal_file_open(file, paths[i])) {
+            if (font_pack_attach_extra((FontPackReader){read_extra_font, file}, file->size)) {
+                on_card = i >= 2 && hal_file_volume() == HAL_VOLUME_CARD;
+                return;
+            }
+            hal_file_close(file);
+        }
     }
 }
 
 void extra_font_close(HalFile *file)
 {
     if (font_pack_extra_attached()) {
+        if (extra_font_on_card() || !hal_system_restart_pending()) {
+            font_pack_forget();
+        }
         font_pack_detach_extra();
         hal_file_close(file);
     }

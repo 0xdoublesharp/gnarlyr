@@ -21,6 +21,7 @@ static const uint16_t USB_SMALL_TEXT[] = {
     STR_USB_EJECT_DRIVE,
     STR_USB_EJECT_DRIVES,
     STR_USB_EJECT_FIRST,
+    STR_USB_MUSIC_FONT,
 #if BOARD_INPUT_HAS_WHEEL
     STR_CHIP_WHEEL,
     STR_BUTTON_VOL_DOWN_TAP,
@@ -43,61 +44,11 @@ static const uint16_t USB_SMALL_TEXT[] = {
     STR_HINT_MORE_STATS,
     STR_HINT_DISCONNECT,
     STR_POWER_INTERNAL,
-    STR_USB_CARD,
-    STR_USB_COPIED,
-    STR_USB_GB,
-    STR_USB_MB,
-    STR_USB_RATE_UNIT,
-    STR_USB_TOTALS,
-    STR_USB_FREE,
-    STR_USB_TOTAL,
-    STR_USB_EJECTED,
-    STR_USB_NO_CARD,
-    STR_USB_STAT_INTERNAL,
-    STR_USB_STAT_CARD,
-    STR_USB_STAT_READ,
-    STR_USB_STAT_WRITTEN,
-    STR_USB_HIGH_SPEED,
-    STR_USB_FULL_SPEED,
     STR_POWER_TITLE,
     STR_POWER_PERCENT,
     STR_POWER_UNKNOWN,
-    STR_USB_HOLD_BACK_HINT,
-    STR_USB_KEEP_HOLDING,
-    STR_USB_LEAVING_HINT,
-    STR_USB_WAITING_HINT,
     STR_USB_UNPLUGGED_HINT,
-    STR_USB_STOPPED_HINT,
-    STR_UPDATE,
-    STR_UPDATE_CHECKING,
-    STR_UPDATE_INSTALLING,
-    STR_UPDATE_PROGRESS,
-    STR_UPDATE_INSTALLED,
-    STR_UPDATE_UNPLUG,
-    STR_UPDATE_UNPLUG_FIRST,
-    STR_UPDATE_TURNING_OFF,
-    STR_UPDATE_FAILED,
-    STR_UPDATE_FAILED_HINT,
-    STR_UPDATE_NOT_INSTALLED,
-    STR_UPDATE_REFUSED,
-    STR_UPDATE_INSTALLING_STOCK,
-    STR_UPDATE_INSTALLED_STOCK,
-    STR_USB_STAT_COMMANDS,
-    STR_USB_STAT_PER_COMMAND,
-    STR_USB_STAT_FREE,
-    STR_USB_STAT_PEAK,
-    STR_USB_STAT_AVERAGE,
-    STR_USB_STAT_BUSY,
-    STR_USB_STAT_ERRORS,
-    STR_USB_STAT_LINK,
     STR_USB_DAC_TIME,
-    STR_USB_KB,
-    STR_USB_MB_S,
-    STR_USB_KB_S,
-    STR_USB_ERRORS_VALUE,
-    STR_USB_LINK_HIGH,
-    STR_USB_LINK_FULL,
-    STR_USB_UNKNOWN,
 };
 
 static const uint16_t DAC_SMALL_TEXT[] = {
@@ -138,14 +89,26 @@ static void hold_text(const Font *font, const uint16_t *ids, uint32_t count)
     }
 }
 
+static void hold_range(const Font *font, StringId first, StringId last)
+{
+    for (StringId id = first; id <= last; id++) {
+        (void)text_width(font, i18n_text(id));
+    }
+}
+
 void extra_font_hold_for_usb(const Theme *theme)
 {
     font_pack_hold(FONT_PACK_HOLD_PIN);
+    if (!font_pack_extra_attached()) {
+        (void)text_width(theme->fonts.small, MUSIC_FONT_URL);
+    }
     (void)text_width(theme->fonts.title, USB_FIGURES);
     (void)text_width(theme->fonts.small, USB_FIGURES);
     hold_text(theme->fonts.title, USB_STATE_TEXT, sizeof USB_STATE_TEXT / sizeof USB_STATE_TEXT[0]);
     (void)text_width(theme->fonts.header, i18n_text(STR_USB_STORAGE));
     hold_text(theme->fonts.small, USB_SMALL_TEXT, sizeof USB_SMALL_TEXT / sizeof USB_SMALL_TEXT[0]);
+    hold_range(theme->fonts.small, STR_USB_WAITING_HINT, STR_USB_LINK_FULL);
+    hold_range(theme->fonts.small, STR_UPDATE, STR_UPDATE_REFUSED);
     font_pack_hold(FONT_PACK_HOLD_FREEZE);
 }
 
@@ -161,9 +124,7 @@ void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profil
         (void)text_width(detail, profiles->slots[index].name);
     }
     StringId first = BOARD_COMPACT_DISPLAY ? STR_USB_DAC_IDLE : STR_USB_DAC_RATE;
-    for (StringId id = first; id <= STR_USB_DAC_DATA; id++) {
-        (void)text_width(small, i18n_text(id));
-    }
+    hold_range(small, first, STR_USB_DAC_DATA);
     hold_text(small, DAC_SMALL_TEXT, sizeof DAC_SMALL_TEXT / sizeof DAC_SMALL_TEXT[0]);
     (void)text_width(small, USB_FIGURES);
     for (uint32_t index = 0; index < hint_count; index++) {

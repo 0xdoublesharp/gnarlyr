@@ -2,6 +2,7 @@
 #include "core/bytes.h"
 #include "core/hash.h"
 #include "core/seam.h"
+#include "gfx/font_pack_extra.h"
 #include "gfx/text.h"
 
 enum {
@@ -9,9 +10,6 @@ enum {
     FACE_MISSING = 16,
     FACE_READY = 17,
     MAX_SLOTS = 64,
-    EXTRA_COUNT_FIELD = 5,
-    EXTRA_LANGUAGES_FIELD = 6,
-    EXTRA_SIZE_FIELD = 8,
     HELD_BUCKETS = 1024,
     HELD_SMALL_BUCKETS = 256,
     HELD_DEVICE_BUCKETS = 512,
@@ -21,7 +19,6 @@ enum {
 };
 
 #define FACE_MAGIC 0x464C4745u
-#define EXTRA_MAGIC 0x46584745u
 
 typedef struct PackFace {
     uint8_t state;
@@ -51,16 +48,8 @@ typedef struct PackState {
     uint32_t victim;
 } PackState;
 
-typedef struct ExtraSource {
-    FontPackReader reader;
-    uint32_t start[FONT_PACK_EXTRA_FACES];
-    uint32_t size[FONT_PACK_EXTRA_FACES];
-    uint32_t language_count;
-    char languages[FONT_PACK_EXTRA_LANGUAGES * FONT_PACK_LANGUAGE_BYTES];
-} ExtraSource;
-
 static FontPackReader pack_reader;
-static ExtraSource extra_source;
+static FontPackExtra extra_source;
 static PackState *state;
 static PackSlot *slots;
 static uint16_t *cache_index;
@@ -159,50 +148,15 @@ uint32_t font_pack_held_bytes(void)
     return held_bytes;
 }
 
-static bool row_fits(uint32_t start, uint32_t size, uint32_t file_size)
-{
-    return size == 0 || (start % FONT_PACK_SECTOR_BYTES == 0 && start >= FONT_PACK_SECTOR_BYTES &&
-                         start <= file_size && size <= file_size - start);
-}
-
-static bool extra_header_valid(const uint8_t *header, uint32_t file_size)
-{
-    bool valid = pack_word(header) == EXTRA_MAGIC && header[4] == FONT_PACK_VERSION &&
-                 header[EXTRA_COUNT_FIELD] == FONT_PACK_EXTRA_FACES &&
-                 header[EXTRA_LANGUAGES_FIELD] <= FONT_PACK_EXTRA_LANGUAGES &&
-                 pack_word(header + EXTRA_SIZE_FIELD) == file_size &&
-                 hash_update(HASH_START, header, FONT_PACK_SECTOR_CHECK) ==
-                     pack_word(header + FONT_PACK_SECTOR_CHECK);
-    for (uint32_t face = 0; valid && face < FONT_PACK_EXTRA_FACES; face++) {
-        const uint8_t *row = header + FONT_PACK_EXTRA_TABLE + 8 * face;
-        valid = row_fits(pack_word(row), pack_word(row + 4), file_size);
-    }
-    return valid;
-}
-
-static void keep_extra_header(const uint8_t *header)
-{
-    for (uint32_t face = 0; face < FONT_PACK_EXTRA_FACES; face++) {
-        extra_source.start[face] = pack_word(header + FONT_PACK_EXTRA_TABLE + 8 * face);
-        extra_source.size[face] = pack_word(header + FONT_PACK_EXTRA_TABLE + 8 * face + 4);
-    }
-    extra_source.language_count = header[EXTRA_LANGUAGES_FIELD];
-    for (uint32_t byte = 0; byte < sizeof extra_source.languages; byte++) {
-        bool last = byte % FONT_PACK_LANGUAGE_BYTES == FONT_PACK_LANGUAGE_BYTES - 1;
-        extra_source.languages[byte] = last ? '\0' : (char)header[FONT_PACK_EXTRA_CODES + byte];
-    }
-}
-
 CORE_SEAM bool font_pack_attach_extra(FontPackReader reader, uint32_t size)
 {
     font_pack_detach_extra();
     if (state == NULL || reader.read == NULL ||
         !reader.read(reader.context, FONT_PACK_IMAGE_FACES, 0, state->sector,
                      FONT_PACK_SECTOR_BYTES) ||
-        !extra_header_valid(state->sector, size)) {
+        !font_pack_decode_extra(&extra_source, state->sector, size)) {
         return false;
     }
-    keep_extra_header(state->sector);
     extra_source.reader = reader;
     font_pack_hold(FONT_PACK_HOLD_NONE);
     return true;

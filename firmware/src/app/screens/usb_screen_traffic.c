@@ -2,6 +2,8 @@
 
 #include "core/i18n.h"
 #include "core/utf8.h"
+#include "extra_font.h"
+#include "gfx/font_pack.h"
 #include "ui/label.h"
 
 static const char NOTE_TEMPLATE[] = "888.8";
@@ -383,6 +385,22 @@ static void draw_drive(const UsbPainter *painter, const TrafficLayout *layout, i
     usb_screen_text(painter, right, figures, note);
 }
 
+static bool draw_font_hint(const UsbPainter *painter, const TrafficLayout *layout)
+{
+    if (painter->scene->busy || painter->scene->written_kib || font_pack_extra_attached()) {
+        return false;
+    }
+    Rect area = layout->hero;
+    area.height = layout->drives[0].y - area.y;
+    const Theme *theme = painter->theme;
+    char text[USB_SCREEN_TEXT_CAPACITY];
+    usb_screen_format_one(text, STR_USB_MUSIC_FONT, MUSIC_FONT_URL);
+    TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
+    label_draw_wrapped_serviced(painter->canvas, style, (Label){area, text},
+                                painter->scene->service);
+    return true;
+}
+
 void usb_screen_draw_traffic(const UsbPainter *painter)
 {
     usb_screen_draw_frame(painter, charge_screen_usb_title(painter->status.view));
@@ -399,10 +417,11 @@ void usb_screen_draw_traffic(const UsbPainter *painter)
         return;
     }
     TrafficLayout layout = traffic_layout(painter);
-    if (usb_screen_touches(painter, layout.hero)) {
+    bool hint = draw_font_hint(painter, &layout);
+    if (!hint && usb_screen_touches(painter, layout.hero)) {
         draw_hero(painter, &layout);
     }
-    if (usb_screen_touches(painter, layout.caption)) {
+    if (!hint && usb_screen_touches(painter, layout.caption)) {
         draw_caption(painter, layout.caption, !layout.inline_bars);
     }
     for (int lun = 0; lun < USB_SCENE_DRIVES; lun++) {

@@ -2307,9 +2307,36 @@ static void rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text(void)
     i18n_detach();
 }
 
+static void a_fresh_storage_session_shows_where_to_copy_music_fonts(void)
+{
+    UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
+    scene.written_kib = 0;
+    char hint[USB_SCREEN_TEXT_CAPACITY];
+    usb_screen_format_one(hint, STR_USB_MUSIC_FONT, MUSIC_FONT_URL);
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
+            draw_text_of(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
+            CHECK(saw_start(hint));
+            bool url = false;
+            for (int i = 0; i < text_spy_count(); i++) {
+                url |= strstr(text_spy_entry(i)->shown, MUSIC_FONT_URL) != NULL;
+            }
+            CHECK(url);
+            CHECK(saw_start(i18n_text(STR_USB_EJECT_DRIVES)));
+        }
+    }
+    scene.busy = true;
+    Theme theme = medium(ORIENTATION_LANDSCAPE);
+    draw_text_of(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
+    CHECK(!saw_start(hint));
+    CHECK(saw(i18n_text(STR_USB_RATE_UNIT)));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_fresh_storage_session_shows_where_to_copy_music_fonts),
         TEST_CASE(rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text),
         TEST_CASE(rendering_service_preserves_the_complete_dac_frame),
         TEST_CASE(a_dac_band_draws_the_state_only_when_visible),

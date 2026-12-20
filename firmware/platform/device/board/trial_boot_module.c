@@ -16,6 +16,8 @@
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "language_source.h"
+#include "library_rescan.h"
 #include "library_store.h"
 #include "overlay.h"
 #include "player.h"
@@ -326,4 +328,8 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       library_store_open,
                                                       bluetooth_store_load,
                                                       prepare_storage,
-                                                      card_files_start_scan};
+                                                      card_files_start_scan,
+                                                      library_rescan_prepare,
+                                                      library_rescan_format,
+                                                      language_attach,
+                                                      font_pack_decode_extra};
