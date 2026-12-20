@@ -23,6 +23,7 @@ This update for the full-size SNOWSKY ECHO improves USB charging, fixes a stereo
 - **Playback and standby.** Seeking through a fragmented file no longer requires checking the rest of the file first. The player skips unnecessary redraws while paused, stops processing artwork in standby on battery power, and switches off the audio hardware when it enters charging mode.
 - **USB updates.** After you eject the player, it checks the top level of internal storage once for all supported firmware filenames.
 - **About.** The header now shows the Gnarlyr name, so the list gets the rest of the screen. With a note about missing fonts, About shows five rows at Medium text instead of three.
+- **Equalizer, Parametric EQ, and Sound shaping.** The list now uses the full height of the screen and is a little wider, so you see more presets, filters, and settings at once with fewer names cut off. At Medium text, Equalizer shows six rows instead of four and Parametric EQ shows five instead of three. Preamp appears beside the button hints when there's room, and the graph stays in place when you start adjusting.
 
 ## 1.0.1
 

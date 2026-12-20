@@ -137,7 +137,11 @@ static void curves_controls_and_hints_fit_all_six_native_layouts(void)
                 check_area(layout.primary, &theme);
                 check_area(layout.plot, &theme);
                 check_area(layout.preamp, &theme);
-                check_area(layout.reference, &theme);
+                if (layout.reference.width > 0) {
+                    check_area(layout.reference, &theme);
+                } else {
+                    CHECK(layout.preamp.y >= layout.plot.y + layout.plot.height);
+                }
                 CHECK(index == 3 || layout.hint.height > 0);
                 CHECK(index != 3 || layout.hint.height == 0);
                 CHECK(layout.plot.height >= 2 * font_line_height(theme.fonts.small));
@@ -167,6 +171,59 @@ static void zero_gain_reads_0_db_and_other_gains_keep_a_sign_and_tenths(void)
     CHECK(strcmp("+12.0 dB", text) == 0);
 }
 
+static void landscape_lists_run_from_the_header_to_the_hints_beside_the_chart(void)
+{
+    static const FooterHint BROWSE[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
+    const FooterHints hints[] = {{.items = NULL, .count = 0, .align = FOOTER_ALIGN_END},
+                                 {.items = BROWSE, .count = 1, .align = FOOTER_ALIGN_END}};
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)size);
+        for (int index = 0; index < 2; index++) {
+            EqualizerPlotLayout layout = equalizer_plot_layout(&theme, hints[index], true);
+            Rect content = theme_content_area(&theme);
+            CHECK_EQUAL(content.y, layout.list.y);
+            CHECK_EQUAL(layout.hint.y, layout.list.y + layout.list.height);
+            CHECK(layout.list.height / theme.metrics.row_height >= 4);
+            CHECK(layout.list.x + layout.list.width <= layout.plot.x);
+            CHECK(layout.plot.y + layout.plot.height <= layout.reference.y);
+            if (index == 0) {
+                CHECK(layout.preamp.x >= layout.plot.x);
+                CHECK(layout.plot.y + layout.plot.height <= layout.preamp.y);
+                CHECK(layout.preamp.y + layout.preamp.height <= layout.reference.y);
+            } else {
+                CHECK(layout.reference.width > 0);
+                CHECK(layout.preamp.y >= layout.hint.y);
+                CHECK(layout.preamp.y + layout.preamp.height <= layout.hint.y + layout.hint.height);
+                CHECK(layout.preamp.x + layout.preamp.width <= layout.list.x + layout.list.width);
+            }
+        }
+    }
+}
+
+static void starting_an_adjustment_keeps_the_landscape_chart_in_place(void)
+{
+    static const FooterHint BROWSE[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
+    static const FooterHint EDIT[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
+                                      {FOOTER_KEY_PLAY, STR_HINT_KEEP},
+                                      {FOOTER_KEY_BACK, STR_CANCEL}};
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)size);
+        for (int browser = 0; browser < 2; browser++) {
+            EqualizerPlotLayout browsing = equalizer_plot_layout(
+                &theme, (FooterHints){.items = BROWSE, .count = 1, .align = FOOTER_ALIGN_END},
+                browser != 0);
+            EqualizerPlotLayout editing = equalizer_plot_layout(
+                &theme, (FooterHints){.items = EDIT, .count = 3, .align = FOOTER_ALIGN_END},
+                browser != 0);
+            CHECK_EQUAL(browsing.plot.y, editing.plot.y);
+            CHECK_EQUAL(browsing.plot.height, editing.plot.height);
+            CHECK_EQUAL(browsing.list.height, editing.list.height);
+        }
+    }
+}
+
 int main(void)
 {
     i18n_detach();
@@ -176,6 +233,8 @@ int main(void)
         TEST_CASE(adjustment_keeps_half_decibel_precision_and_play_confirms),
         TEST_CASE(back_cancels_the_current_band_adjustment),
         TEST_CASE(zero_gain_reads_0_db_and_other_gains_keep_a_sign_and_tenths),
+        TEST_CASE(landscape_lists_run_from_the_header_to_the_hints_beside_the_chart),
+        TEST_CASE(starting_an_adjustment_keeps_the_landscape_chart_in_place),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

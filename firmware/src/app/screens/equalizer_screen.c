@@ -231,10 +231,10 @@ static void draw(void *context, Canvas *canvas)
                         (EqualizerPlotView){.response = equalizer->response,
                                             .selected_band = equalizer->list.selected,
                                             .adjusting = equalizer->adjusting});
-    equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     footer_hints_draw(canvas, theme, layout.hint, hints);
+    equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
 }
 
 Screen *equalizer_screen_init(EqualizerScreen *equalizer, EqualizerScreenConfig config)

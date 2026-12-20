@@ -355,10 +355,10 @@ static void draw(void *context, Canvas *canvas)
                                                 .selected_band = -1,
                                                 .adjusting = editor->adjusting});
     }
-    equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     footer_hints_draw(canvas, theme, layout.hint, hints);
+    equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
 }
 
 static void enter(void *context, uint32_t now_ms)
