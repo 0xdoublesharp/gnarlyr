@@ -138,8 +138,10 @@ static void prepare_port(void)
 static bool drive_read(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
     uintptr_t lun = (uintptr_t)context;
-    return DRIVES[lun](NULL, lba, count, buffer) ||
-           (usb_card_slow_down((uint8_t)lun) && DRIVES[lun](NULL, lba, count, buffer));
+    uint32_t sectors = msc.luns[lun].sector_count;
+    return lba < sectors && count <= sectors - lba &&
+           (DRIVES[lun](NULL, lba, count, buffer) ||
+            (usb_card_slow_down((uint8_t)lun) && DRIVES[lun](NULL, lba, count, buffer)));
 }
 
 static bool timed_read(void *context, uint32_t lba, uint32_t count, void *buffer)
@@ -150,15 +152,9 @@ static bool timed_read(void *context, uint32_t lba, uint32_t count, void *buffer
     return read;
 }
 
-static bool space_read(void *context, uint32_t lba, uint32_t count, void *buffer)
-{
-    uint32_t sectors = msc.luns[(uintptr_t)context].sector_count;
-    return lba < sectors && count <= sectors - lba && drive_read(context, lba, count, buffer);
-}
-
 static uint32_t free_space(uint8_t lun)
 {
-    BlockDevice device = {space_read, (void *)(uintptr_t)lun, NULL};
+    BlockDevice device = {drive_read, (void *)(uintptr_t)lun, NULL};
     VolumeSpaceBuffer buffer = {write_buffer, WRITE_BUFFER_SECTORS};
     return volume_space_free_sectors(device, buffer);
 }
