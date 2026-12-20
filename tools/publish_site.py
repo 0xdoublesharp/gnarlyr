@@ -685,18 +685,20 @@ def _replace_metadata(source, tags):
 
 
 def bind_shop_links(files, config):
-    """Resolve each hardware offer at build time, including on pages without JavaScript."""
-    offers = {player["shop"]["target"]: player["shop"]["url"] for player in config["players"]}
+    """Resolve each offer at build time, including on pages without JavaScript: a player's own
+    listing (data-shop-for="<target>") or another retailer offer (data-retailer="<id>")."""
+    offers = {"shop-for": {player["shop"]["target"]: player["shop"]["url"] for player in config["players"]},
+              "retailer": {key: offer["url"] for key, offer in config.get("retailers", {}).items()}}
 
     def bind(match):
-        target = match[1]
-        if target not in offers:
-            raise ValueError(f"No retailer listing for {target}")
-        return f'{match[0]} href="{html_escape(offers[target], quote=True)}"'
+        key = match[2]
+        if key not in offers[match[1]]:
+            raise ValueError(f"No retailer listing for {key}")
+        return f'{match[0]} href="{html_escape(offers[match[1]][key], quote=True)}"'
 
     for path, data in files.items():
-        if path.endswith(".html") and b'data-shop-for=' in data:
-            files[path] = re.sub(r'data-shop-for="([^"]+)"', bind, data.decode()).encode()
+        if path.endswith(".html") and (b'data-shop-for=' in data or b'data-retailer=' in data):
+            files[path] = re.sub(r'data-(shop-for|retailer)="([^"]+)"', bind, data.decode()).encode()
 
 
 _RELEASE_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?")

@@ -1,7 +1,6 @@
 """Generate short switching guides from the same player, storage and retailer data as setup."""
 from html import escape
 from typing import NamedTuple
-from urllib.parse import parse_qs, urlsplit
 
 from echo_debug import IDENTITY
 
@@ -177,8 +176,13 @@ def comparison(info, player, targets):
     return Guide(title, description, "player-" + slug, body, player["id"])
 
 
-def buying(players, targets):
-    tag = escape(parse_qs(urlsplit(players["echo"]["shop"]["url"]).query)["tag"][0])
+def accessory(config, key, kind):
+    # The build writes the URL from retailers{} in players-config.js.
+    return (f'<a data-retailer="{key}" data-accessory="{kind}" rel="sponsored nofollow" '
+            f'aria-describedby="shop-disclosure">{escape(config["retailers"][key]["name"])} ↗</a>')
+
+
+def buying(config, players, targets):
     cards = []
     for model, heading, scene, caption, reason in [
         ("echo", "A large offline library", "cover-flow", "Album art on the wide display.",
@@ -210,9 +214,9 @@ def buying(players, targets):
           <p>Use the headphones you already have. A 3.5 mm plug fits all three players. For a case, match the exact model. Choose a USB data cable for transferring music.</p>
           <p>Optional Amazon searches</p>
           <div class="discovery-links">
-            <a href="https://www.amazon.com/s?k=microSDXC+card&amp;tag={tag}" data-accessory="microsd" rel="sponsored nofollow" aria-describedby="shop-disclosure">microSD cards ↗</a>
-            <a href="https://www.amazon.com/s?k=3.5mm+wired+headphones&amp;tag={tag}" data-accessory="headphones" rel="sponsored nofollow" aria-describedby="shop-disclosure">Wired headphones ↗</a>
-            <a href="https://www.amazon.com/s?k=Snowsky+ECHO+case&amp;tag={tag}" data-accessory="case" rel="sponsored nofollow" aria-describedby="shop-disclosure">ECHO cases ↗</a>
+            {accessory(config, "microsd", "microsd")}
+            {accessory(config, "headphones", "headphones")}
+            {accessory(config, "echo-case", "case")}
           </div></section>
         </div></main>''')
 
@@ -221,7 +225,7 @@ def guides(config):
     players = {player["id"]: player for player in config["players"]}
     for path, info in COMPARISONS.items():
         yield path, comparison(info, players[info.player], config["targets"])
-    yield "choose-a-player.html", buying(players, config["targets"])
+    yield "choose-a-player.html", buying(config, players, config["targets"])
     echo, mini = players["echo"], players["echo-mini"]
     echo_tracks = " or ".join(config["tracks"][track]["label"] for track in echo["tracks"])
     yield "echo-vs-mini.html", Guide(

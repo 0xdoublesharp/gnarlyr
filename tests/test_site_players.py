@@ -139,6 +139,23 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         for player_id in ("echo", "echo-mini", "fosi-neo"):
             self.assertIn(f'data-player-release-summary="{player_id}"', html)
 
+    def test_affiliate_links_live_only_in_players_config(self):
+        # Retailer URLs and the affiliate tag come from players-config.js (players[].shop and
+        # retailers{}); pages and generators name an offer with data-shop-for or data-retailer.
+        affiliate = re.compile(r"https?://(?:[a-z0-9-]+\.)*(?:amazon\.[a-z.]+|amzn\.to|awin1\.com|aliexpress\.[a-z.]+)/"
+                               r"|[?&;]tag=" + re.escape(BRAND.lower()))
+        sources = [*SITE.glob("*.html"), *SITE.glob("*.js"), *SITE.glob("studio/*.js"), *(ROOT / "tools").glob("*.py")]
+        found = [f"{path.relative_to(ROOT)}:{number}"
+                 for path in sources if path.name != "players-config.js"
+                 for number, line in enumerate(path.read_text().splitlines(), 1) if affiliate.search(line)]
+        self.assertEqual(found, [])
+        config = self.players_config
+        for retailer_id, offer in config["retailers"].items():
+            with self.subTest(retailer=retailer_id):
+                self.assertRegex(offer["url"], r"^https://www\.amazon\.com/(?:dp/[A-Z0-9]+\?|s\?k=[^&]+&)tag="
+                                 + re.escape(BRAND.lower()) + "-20$")
+                self.assertTrue(offer["name"])
+
     def test_styles_scope_model_guide_target_and_enforce_hidden(self):
         styles = (SITE / "styles.css").read_text()
         # Once site.js initializes (data-selected-player), only .model-guide.is-active is visible.

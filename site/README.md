@@ -26,5 +26,6 @@ Publish the output files under the generated tag (for example, `languages-v1.0.2
 ## External Ops & Copy Boundaries
 - Follow [../docs/brand-voice.md](../docs/brand-voice.md) for all site prose.
 - Purchase links (Amazon, Awin, AliExpress) must remain clearly labeled as optional external store links and never block firmware download/install flows.
+- Retailer URLs and the affiliate tag live only in `players-config.js`: a player's own listing in `players[].shop` (`data-shop-for="<target>"`) and every other offer in `retailers{}` (`data-retailer="<id>"`). The build writes the links; `tests/test_site_players.py` rejects a URL or tag typed anywhere else.
 - Analytics (`site/analytics.js`) uses privacy-preserving aggregate counters configured in [../docs/deployment.md](../docs/deployment.md); do not add third-party ad trackers.
 - Screenshot album artwork uses cleared demo assets under `firmware/tests/fixtures/` so published PNGs stay redistributable.

@@ -22,6 +22,13 @@
  * To add a track, add it to `tracks{}`, to each player's `tracks`, and to each
  * of those players' target `releases`.
  *
+ * RETAILERS
+ * ---------
+ * Each player's own listing is `players[].shop`. `retailers{}` holds every other
+ * offer: other players in the comparison and the buying guide's accessory searches.
+ * Pages name one with data-shop-for="<target>" or data-retailer="<id>", and
+ * tools/publish_site.py writes the URL at build. Keep disclosures beside the links.
+ *
  * HOW TO ADD A 4TH PLAYER
  * -----------------------
  * 1. Add its player entry to `players[]` with its `tracks` and `defaultTrack`, and
@@ -264,6 +271,19 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "stockReturnRoute": "install.html#fosi-neo-return-to-stock"
     }
   ],
+  "retailers": {
+    "echo-nano": {"name": "Snowsky ECHO Nano", "url": "https://www.amazon.com/dp/B0H2P1MFF5?tag=gnarlyr-20"},
+    "hiby-r1": {"name": "HiBy R1", "url": "https://www.amazon.com/dp/B0DKTBW4NQ?tag=gnarlyr-20"},
+    "shanling-q2": {"name": "Shanling Q2", "url": "https://www.amazon.com/dp/B0HCC3HNGX?tag=gnarlyr-20"},
+    "hidizs-ap30": {"name": "Hidizs AP30 Music Boy", "url": "https://www.amazon.com/dp/B0H6P5HWQC?tag=gnarlyr-20"},
+    "snowsky-disc": {"name": "Snowsky DISC", "url": "https://www.amazon.com/dp/B0GHNTDBR9?tag=gnarlyr-20"},
+    "innioasis-y1": {"name": "Innioasis Y1, 64 GB", "url": "https://www.amazon.com/dp/B0GX9H3CPJ?tag=gnarlyr-20"},
+    "surfans-f20": {"name": "Surfans F20", "url": "https://www.amazon.com/dp/B07VWK4FP3?tag=gnarlyr-20"},
+    "shanling-m0-pura": {"name": "Shanling M0 Pura", "url": "https://www.amazon.com/dp/B0GYSDP7KT?tag=gnarlyr-20"},
+    "microsd": {"name": "microSD cards", "url": "https://www.amazon.com/s?k=microSDXC+card&tag=gnarlyr-20"},
+    "headphones": {"name": "Wired headphones", "url": "https://www.amazon.com/s?k=3.5mm+wired+headphones&tag=gnarlyr-20"},
+    "echo-case": {"name": "ECHO cases", "url": "https://www.amazon.com/s?k=Snowsky+ECHO+case&tag=gnarlyr-20"}
+  },
   "targets": {
     "echo": {
       "id": "echo",
