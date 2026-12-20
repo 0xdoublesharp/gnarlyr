@@ -213,14 +213,16 @@ void scope_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
     draw_face(&art, canvas);
 }
 
-static Rect visible(const NowPlayingScreen *screen, Rect face)
+static Rect band_of(const NowPlayingScreen *screen, Rect face, const uint8_t *rows)
 {
+    Rect band = {face.x, face.y + rows[0] - SCOPE_GLOW, face.width,
+                 rows[1] - rows[0] + 1 + 2 * SCOPE_GLOW};
     const Toast *toast = screen->config.toast;
     if (toast != NULL && toast->visible) {
         int top = toast_area(toast, screen->config.theme).y;
         face.height = top - face.y < face.height ? top - face.y : face.height;
     }
-    return face;
+    return rect_intersection(band, face);
 }
 
 void scope_now_playing_step(const NowPlayingScreen *screen, bool repaint)
@@ -234,16 +236,12 @@ void scope_now_playing_step(const NowPlayingScreen *screen, bool repaint)
         rows[1] = SCOPE_EMPTY;
     }
     widen(rows, shown);
-    AudioVisualBuffer buffer = {0};
-    if (screen->status.state == PLAYER_PLAYING) {
-        buffer = hal_audio_visual_buffer();
-    }
+    AudioVisualBuffer buffer =
+        screen->status.state == PLAYER_PLAYING ? hal_audio_visual_buffer() : (AudioVisualBuffer){0};
     scope_now_playing_capture(shown, art.face, buffer);
     widen(rows, shown);
     art.trails = shown;
-    Rect band = {art.face.x, art.face.y + rows[0] - SCOPE_GLOW, art.face.width,
-                 rows[1] - rows[0] + 1 + 2 * SCOPE_GLOW};
-    band = rect_intersection(band, visible(screen, art.face));
+    Rect band = band_of(screen, art.face, rows);
     if (!rect_is_empty(band)) {
         app_render_area(band, (FrameDrawer){draw_face, &art});
     }
