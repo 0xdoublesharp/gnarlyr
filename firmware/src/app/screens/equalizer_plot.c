@@ -60,7 +60,7 @@ static int preamp_width(const Font *font)
 {
     char caption[CAPTION_CAPACITY];
     StringBuilder builder = string_builder_make(caption, sizeof caption);
-    i18n_format_text(&builder, STR_EQ_PREAMP, "-12.0");
+    i18n_format_text(&builder, STR_EQ_PREAMP, "-60.0");
     return text_width(font, caption);
 }
 

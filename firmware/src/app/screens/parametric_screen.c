@@ -327,12 +327,16 @@ static EqualizerPlotLayout portrait_layout(const Theme *theme, EqualizerPlotLayo
     return layout;
 }
 
-static EqualizerPlotLayout wrap_value(EqualizerPlotLayout layout, int small)
+static EqualizerPlotLayout wrap_value(EqualizerPlotLayout layout, int small, bool room)
 {
     layout.primary.height += small;
     layout.secondary.y += small;
     layout.plot.y += small;
-    layout.plot.height -= small;
+    if (room) {
+        layout.plot.height -= small;
+    } else {
+        layout.reference.width = 0;
+    }
     return layout;
 }
 
@@ -352,7 +356,7 @@ static EqualizerPlotLayout landscape_layout(const Theme *theme, EqualizerPlotLay
     layout.plot.y = layout.primary.y + small + (spacing.tight ? 0 : pad / 2);
     layout.plot.height = end - layout.plot.y;
     bool wraps = label_wrap_count(theme->fonts.small, detail, layout.primary.width) > 1;
-    return wraps && layout.plot.height >= 4 * small ? wrap_value(layout, small) : layout;
+    return wraps ? wrap_value(layout, small, layout.plot.height >= 4 * small) : layout;
 }
 
 static EqualizerPlotLayout arranged(const ParametricScreen *editor, const char *detail,

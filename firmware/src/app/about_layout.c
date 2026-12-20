@@ -2,7 +2,9 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
+#include "app_screens.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "gfx/font.h"
@@ -14,40 +16,99 @@
 #include "ui/theme.h"
 
 enum {
-    ABOUT_NOTICE_BYTES = 128
+    ABOUT_NOTICE_BYTES = 128,
+    ABOUT_VALUE_LINES = 3,
+    FIT_PRIME = 16777619u
 };
 
 static const uint32_t *notice_names;
+static uint8_t value_lines[DIAGNOSTICS_ITEM_COUNT];
+static uint32_t fit_keys[DIAGNOSTICS_ITEM_COUNT];
 
-static bool row_wraps(const ListView *list, int index, int width)
+static int row_count(const MenuScreen *menu)
+{
+    int count = menu->config.item_count;
+    return count < DIAGNOSTICS_ITEM_COUNT ? count : DIAGNOSTICS_ITEM_COUNT;
+}
+
+static int value_room(const ListView *list, int index, int width)
 {
     const ListModel *model = list->model;
+    if (model->opens(model->context, index)) {
+        width -= list_view_chevron_width(list->theme) + list->theme->metrics.detail_gap;
+    }
+    return width;
+}
+
+static uint32_t mix_text(uint32_t key, const char *text)
+{
+    for (; *text != '\0'; text++) {
+        key = (key ^ (uint8_t)*text) * FIT_PRIME;
+    }
+    return key * FIT_PRIME;
+}
+
+static uint32_t fit_key(const Theme *theme, const char *label, const char *detail, int width)
+{
+    uint32_t key = (uint32_t)width ^ (uint32_t)(uintptr_t)theme->fonts.body ^
+                   (uint32_t)(uintptr_t)theme->fonts.title * FIT_PRIME;
+    key = mix_text(mix_text(key ^ (uint32_t)theme_is_portrait(theme), label), detail);
+    return key | 1u;
+}
+
+static int lines_needed(const ListView *list, int index, const char *detail, int room)
+{
     const Theme *theme = list->theme;
+    const char *label = list->model->label(list->model->context, index);
+    const Font *beside = theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body;
+    if (text_width(theme->fonts.title, label) + theme->metrics.detail_gap +
+            text_width(beside, detail) <=
+        room) {
+        return 0;
+    }
+    int lines = label_wrap_count(theme->fonts.small, detail, room);
+    return lines < ABOUT_VALUE_LINES ? lines : ABOUT_VALUE_LINES;
+}
+
+static void fit_row(const ListView *list, int index, int width)
+{
+    const ListModel *model = list->model;
     const char *detail = model->detail(model->context, index);
     if (detail == NULL) {
-        return false;
+        value_lines[index] = 0;
+        fit_keys[index] = 0;
+        return;
     }
-    if (model->opens(model->context, index)) {
-        width -= list_view_chevron_width(theme) + theme->metrics.detail_gap;
+    uint32_t key = fit_key(list->theme, model->label(model->context, index), detail, width);
+    if (fit_keys[index] != key) {
+        fit_keys[index] = key;
+        value_lines[index] =
+            (uint8_t)lines_needed(list, index, detail, value_room(list, index, width));
     }
-    return text_width(theme->fonts.title, model->label(model->context, index)) +
-               theme->metrics.detail_gap + text_width(theme->fonts.small, detail) >
-           width;
 }
 
-static int height_at(const ListView *list, int index, int width)
+static int height_at(const ListView *list, int index)
 {
-    int under = font_line_height(list->theme->fonts.small) + LIST_VIEW_DETAIL_LINE_GAP;
-    return list_view_row_height(list) + (row_wraps(list, index, width) ? under : 0);
+    int lines = value_lines[index];
+    int under = lines * font_line_height(list->theme->fonts.small);
+    return list_view_row_height(list) + (lines > 0 ? under + LIST_VIEW_DETAIL_LINE_GAP : 0);
 }
 
-static int rows_height(const ListView *list, int first, int last, int width)
+static int rows_height(const ListView *list, int first, int last)
 {
     int height = 0;
     for (int index = first; index <= last; index++) {
-        height += height_at(list, index, width);
+        height += height_at(list, index);
     }
     return height;
+}
+
+static int measure(const ListView *list, int count, int width)
+{
+    for (int index = 0; index < count; index++) {
+        fit_row(list, index, width);
+    }
+    return rows_height(list, 0, count - 1);
 }
 
 static int bar_width(const Theme *theme)
@@ -58,42 +119,70 @@ static int bar_width(const Theme *theme)
 static int text_width_of(const MenuScreen *menu, Rect content)
 {
     const ListView *list = &menu->list;
-    int count = menu->config.item_count;
+    int count = row_count(menu);
     int wide = content.width - 2 * list->theme->metrics.padding;
-    bool scrolls = rows_height(list, 0, count - 1, wide) > content.height;
-    return scrolls ? wide - bar_width(list->theme) : wide;
+    int narrow = wide - bar_width(list->theme);
+    return measure(list, count, narrow) > content.height ? narrow : wide;
 }
 
-static bool any_wraps(const ListView *list, int count, int width)
+static bool any_wraps(int count)
 {
     for (int index = 0; index < count; index++) {
-        if (row_wraps(list, index, width)) {
+        if (value_lines[index] > 0) {
             return true;
         }
     }
     return false;
 }
 
-static int last_top(const ListView *list, int count, int width, int room)
+static int last_top(const ListView *list, int count, int room)
 {
     int top = count - 1;
-    while (top > 0 && rows_height(list, top - 1, count - 1, width) <= room) {
+    while (top > 0 && rows_height(list, top - 1, count - 1) <= room) {
         top--;
     }
     return top;
 }
 
-static void draw_rows(MenuScreen *menu, Canvas *canvas, Rect rows, int width)
+static void draw_value(const ListView *list, Canvas *canvas, int index, Rect area)
+{
+    const Theme *theme = list->theme;
+    const ListModel *model = list->model;
+    int pad = theme->metrics.padding;
+    int width = value_room(list, index, area.width - 2 * pad);
+    Rect lines = {i18n_is_rtl() ? area.x + area.width - pad - width : area.x + pad,
+                  area.y + theme->metrics.row_height + LIST_VIEW_DETAIL_LINE_GAP, width,
+                  value_lines[index] * font_line_height(theme->fonts.small)};
+    label_draw_paragraph(canvas,
+                         (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+                         (Label){lines, model->detail(model->context, index)});
+}
+
+static void draw_row(const MenuScreen *menu, Canvas *canvas, int index, Rect area)
+{
+    const ListView *list = &menu->list;
+    if (value_lines[index] == 0) {
+        list_view_draw_row(list, canvas, index, area, menu->now_ms);
+        return;
+    }
+    ListModel model = *list->model;
+    ListView shown = *list;
+    model.detail = NULL;
+    shown.model = &model;
+    list_view_draw_row(&shown, canvas, index, area, menu->now_ms);
+    draw_value(list, canvas, index, area);
+}
+
+static void draw_rows(MenuScreen *menu, Canvas *canvas, Rect rows)
 {
     ListView *list = &menu->list;
     int bottom = rows.y + rows.height;
-    for (int index = list->top; index < menu->config.item_count; index++) {
-        int height = height_at(list, index, width);
+    for (int index = list->top; index < row_count(menu); index++) {
+        int height = height_at(list, index);
         if (rows.y + height > bottom) {
             break;
         }
-        list_view_draw_row(list, canvas, index, (Rect){rows.x, rows.y, rows.width, height},
-                           menu->now_ms);
+        draw_row(menu, canvas, index, (Rect){rows.x, rows.y, rows.width, height});
         rows.y += height;
     }
 }
@@ -155,10 +244,10 @@ static void draw_wrapped(MenuScreen *menu, Canvas *canvas, Rect content, int wid
 {
     ListView *list = &menu->list;
     const Theme *theme = menu->config.theme;
-    int last = last_top(list, menu->config.item_count, width, content.height);
+    int last = last_top(list, row_count(menu), content.height);
     list->top = list->top > last ? last : list->top;
     while (list->top < list->selected &&
-           rows_height(list, list->top, list->selected, width) > content.height) {
+           rows_height(list, list->top, list->selected) > content.height) {
         list->top++;
     }
     theme_background_draw(theme, canvas, THEME_ART_LIST, content);
@@ -167,7 +256,7 @@ static void draw_wrapped(MenuScreen *menu, Canvas *canvas, Rect content, int wid
         rows = list_view_row_area(list, content);
         list_view_draw_scrollbar(list, canvas, content, last);
     }
-    draw_rows(menu, canvas, rows, width);
+    draw_rows(menu, canvas, rows);
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -179,7 +268,7 @@ static void draw(void *context, Canvas *canvas)
     draw_header(canvas, theme);
     Rect content = draw_notice(canvas, theme, theme_content_area(theme));
     int width = text_width_of(menu, content);
-    if (theme_is_portrait(theme) && any_wraps(list, menu->config.item_count, width)) {
+    if (any_wraps(row_count(menu))) {
         draw_wrapped(menu, canvas, content, width);
         return;
     }

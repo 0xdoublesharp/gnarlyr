@@ -879,7 +879,7 @@ STR_PEQ_ENABLED = 有効
 STR_PEQ_PREAMP = プリアンプ設定値
 STR_PEQ_HZ = {0} Hz
 STR_PEQ_TRIMMED = 効果の大きい10個のフィルターを保持
-STR_PEQ_MUTED = プリアンプをミュートしました
+STR_PEQ_MUTED = プリアンプ消音中
 
 STR_SOUND_SHAPING = 音質調整
 STR_SHAPE_WARMTH = 温かみ

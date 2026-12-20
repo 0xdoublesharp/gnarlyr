@@ -879,7 +879,7 @@ STR_PEQ_ENABLED = Activado
 STR_PEQ_PREAMP = Previo solicitado
 STR_PEQ_HZ = {0} Hz
 STR_PEQ_TRIMMED = Se conservaron los 10 filtros más fuertes
-STR_PEQ_MUTED = Previo silenciado
+STR_PEQ_MUTED = Previo mudo
 
 STR_SOUND_SHAPING = Ajuste de sonido
 STR_SHAPE_WARMTH = Calidez
