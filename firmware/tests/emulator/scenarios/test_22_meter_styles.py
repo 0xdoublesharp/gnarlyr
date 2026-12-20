@@ -19,6 +19,8 @@ CORE0_TOTAL_BUDGETS = {(VU, "flac44"): 9.49, (SPECTRUM, "flac44"): 11.81,
 CORE0_TOLERANCE = {"flac44": 0.4, "flac96_512": 0.6}
 MUSIC_SECONDS = 16
 METER_MOVING_PIXELS = 300
+METER_SAMPLE_MS = 250
+METER_SAMPLES = 7
 METER_LIT_PIXELS = 1000
 MUSIC = ("0.35*sin(2*PI*55*t)*(0.55+0.45*sin(2*PI*t/0.75))"
          "+0.18*sin(2*PI*110*t)*(0.5+0.5*sin(2*PI*t/1.2))"
@@ -229,8 +231,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertIsNotNone(rig.first_audio_after(started))
         rig.run_for(1500)
         frames = []
-        for _ in range(4):
-            rig.run_for(250)
+        for _ in range(METER_SAMPLES):
+            rig.run_for(METER_SAMPLE_MS)
             frames.append(list(machine.panel.frame))
         moves = [sum(1 for a, b in zip(first, second) if a != b)
                  for first, second in zip(frames, frames[1:])]

@@ -4,6 +4,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 
 ## [1.1.0-alpha] - Unreleased
 
+- Added the Audio Scope Now Playing style: an oscilloscope screen that draws your music as glowing loops that swell with the beat and fade behind the beam. Choose it in **Settings → Display & text → Now Playing style** or **Quick Settings**. It only animates while the screen is on.
 - Improved USB charging during startup, brief power interruptions, and the transition from computer detection to wall charging.
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The alpha includes separate first-install and update files for both MINI editions and the DAP Neo. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.

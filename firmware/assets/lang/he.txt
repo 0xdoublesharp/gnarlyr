@@ -1144,3 +1144,4 @@ STR_CENTER_LOCKED_HINT = החזק מרכז+הפעלה
 STR_WHEEL_BACK_HINT = רמז חזור
 STR_REVERSE_STEREO = הפוך סטריאו
 STR_SHUFFLE_ALL_SONGS = ערבב כל השירים
+STR_NOW_PLAYING_SCOPE = אוסצילוסקופ

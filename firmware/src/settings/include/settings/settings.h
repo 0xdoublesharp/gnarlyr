@@ -14,7 +14,8 @@ typedef enum NowPlayingStyle {
     NOW_PLAYING_CASSETTE,
     NOW_PLAYING_VU,
     NOW_PLAYING_SPECTRUM,
-    NOW_PLAYING_EDGE_TO_EDGE
+    NOW_PLAYING_EDGE_TO_EDGE,
+    NOW_PLAYING_SCOPE
 } NowPlayingStyle;
 
 typedef enum GainLevel {
@@ -154,7 +155,9 @@ typedef enum ScreenTransition {
 } ScreenTransition;
 
 enum {
-    NOW_PLAYING_STYLE_COUNT = NOW_PLAYING_EDGE_TO_EDGE + 1,
+    NOW_PLAYING_STYLE_COUNT = NOW_PLAYING_SCOPE + 1,
+    NOW_PLAYING_STAGE_STYLES = 1 << NOW_PLAYING_CASSETTE | 1 << NOW_PLAYING_VU |
+        1 << NOW_PLAYING_SPECTRUM | 1 << NOW_PLAYING_SCOPE,
     GAIN_LEVEL_COUNT = GAIN_MEDIUM + 1,
     DAC_FILTER_COUNT = DAC_FILTER_NON_OVERSAMPLING + 1,
     APPEARANCE_THEME_COUNT = APPEARANCE_CLASSIC + 1,
@@ -326,5 +329,5 @@ void settings_set_now_playing_style(Settings *settings, NowPlayingStyle style);
 
 static inline bool settings_now_playing_uses_stage(NowPlayingStyle style)
 {
-    return style >= NOW_PLAYING_CASSETTE && style <= NOW_PLAYING_SPECTRUM;
+    return ((unsigned)NOW_PLAYING_STAGE_STYLES >> style & 1u) != 0;
 }

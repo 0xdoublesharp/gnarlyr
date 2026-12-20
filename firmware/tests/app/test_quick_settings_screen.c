@@ -30,13 +30,17 @@ enum {
     ROWS
 };
 
-static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
+static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER,
+                                        STR_NOW_PLAYING_EDGE_TO_EDGE,
                                         BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS
                                                         : STR_NOW_PLAYING_CASSETTE,
-                                        STR_NOW_PLAYING_VU, STR_NOW_PLAYING_SPECTRUM};
+                                        STR_NOW_PLAYING_VU,
+                                        STR_NOW_PLAYING_SPECTRUM,
+                                        STR_NOW_PLAYING_SCOPE};
 static int style_row_for(NowPlayingStyle style)
 {
-    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
+    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5};
+    return ROWS[style];
 }
 static const int SUBMENU_ROWS[] = {SLEEP_ROW,      BRIGHTNESS_ROW, EQUALIZER_ROW,
                                    HEADPHONES_ROW, SPEED_ROW,      STYLE_ROW};
@@ -736,9 +740,9 @@ static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
     start();
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));
-    static const NowPlayingStyle order[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
-                                            NOW_PLAYING_EDGE_TO_EDGE, NOW_PLAYING_CASSETTE,
-                                            NOW_PLAYING_COVER};
+    static const NowPlayingStyle order[] = {NOW_PLAYING_VU,       NOW_PLAYING_SCOPE,
+                                            NOW_PLAYING_SPECTRUM, NOW_PLAYING_EDGE_TO_EDGE,
+                                            NOW_PLAYING_CASSETTE, NOW_PLAYING_COVER};
     for (int step = 0; step < NOW_PLAYING_STYLE_COUNT; step++) {
         int index = style_row_for(order[step]);
         pick(STYLE_ROW, index);

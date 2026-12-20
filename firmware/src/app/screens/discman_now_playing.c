@@ -65,17 +65,9 @@ static Rect inset(Rect area, int margin)
 
 static void circle(Canvas *canvas, Rect area, Color top, Color bottom)
 {
-    Rect visible = rect_intersection(area, canvas->clip);
     int radius = area.width / 2;
-    for (int y = visible.y; y < visible.y + visible.height; y++) {
-        int dy = y - area.y - radius;
-        int dx = radius;
-        while (dx * dx + dy * dy > radius * radius) {
-            dx--;
-        }
-        canvas_fill_rect(canvas, (Rect){area.x + radius - dx, y, dx * 2, 1},
-                         color_between(top, bottom, y - area.y, area.height));
-    }
+    neon_art_round(canvas, (Rect){area.x, area.y, 2 * radius, 2 * radius + 1}, radius,
+                   (NeonFill){top, bottom});
 }
 
 static void rotor(Canvas *canvas, const Theme *theme, Rect area, uint32_t phase)
