@@ -49,7 +49,8 @@ enum {
     US_PER_PERCENT_MS = 10,
     FULL_PERCENT = 100,
     LIGHT_FRAME_MS = 40,
-    GLOW_STEP = 32
+    GLOW_STEP = 32,
+    STORAGE_CLOCK_MHZ = 200
 };
 
 typedef bool (*TimedDrive)(void *context, uint32_t lba, uint32_t count, void *buffer);
@@ -80,7 +81,9 @@ typedef struct SessionClock {
     uint32_t back_pressed_ms;
     uint32_t nudged_ms;
     uint32_t space_written[USB_SCENE_DRIVES];
-    bool card_space_pending;
+    bool space_pending[USB_SCENE_DRIVES];
+    bool late_card;
+    bool resume_sd;
     bool moving;
 } SessionClock;
 
@@ -104,7 +107,6 @@ static UsbActivity activity;
 static UsbLeave leave;
 static UsbScene *const scene = &usb_session_screen.scene;
 static uint32_t refused_before;
-static UsbCardSpeed card_speed;
 static uint32_t motion_ms;
 
 uint32_t *usb_session_buffer(void)
@@ -133,20 +135,30 @@ static void prepare_port(void)
     }
 }
 
+static bool drive_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    uintptr_t lun = (uintptr_t)context;
+    return DRIVES[lun](NULL, lba, count, buffer) ||
+           (usb_card_slow_down((uint8_t)lun) && DRIVES[lun](NULL, lba, count, buffer));
+}
+
 static bool timed_read(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
     uint32_t start = hal_clock_microseconds();
-    bool read = DRIVES[(uintptr_t)context](NULL, lba, count, buffer);
-    if (!read && usb_card_slow_down((uint8_t)(uintptr_t)context)) {
-        read = DRIVES[(uintptr_t)context](NULL, lba, count, buffer);
-    }
+    bool read = drive_read(context, lba, count, buffer);
     session_clock.media_us += hal_clock_microseconds() - start;
     return read;
 }
 
+static bool space_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    uint32_t sectors = msc.luns[(uintptr_t)context].sector_count;
+    return lba < sectors && count <= sectors - lba && drive_read(context, lba, count, buffer);
+}
+
 static uint32_t free_space(uint8_t lun)
 {
-    BlockDevice device = {DRIVES[lun], NULL, NULL};
+    BlockDevice device = {space_read, (void *)(uintptr_t)lun, NULL};
     VolumeSpaceBuffer buffer = {write_buffer, WRITE_BUFFER_SECTORS};
     return volume_space_free_sectors(device, buffer);
 }
@@ -164,8 +176,8 @@ static void prepare_luns(void)
         {timed_read, NULL, sd, sd_sector_count(), true, card_ready, "SD card", &USB_CARD_STREAM},
     };
     for (uint8_t lun = 0; lun < LUN_COUNT; lun++) {
-        scene->usage[lun].free_sectors =
-            luns[lun].present ? free_space(lun) : USB_SCENE_FREE_UNKNOWN;
+        scene->usage[lun].free_sectors = USB_SCENE_FREE_UNKNOWN;
+        session_clock.space_pending[lun] = luns[lun].present;
     }
     card_present = card_ready;
     eject_card = false;
@@ -665,23 +677,37 @@ static void show_sample(bool changed, bool ticked)
     }
 }
 
+static bool host_silent(void)
+{
+    return !port->configured && msc.stats.commands == 0 && port->setups.seen == 0 &&
+           !port->setup_pending;
+}
+
+static bool space_due(uint8_t lun, uint32_t written)
+{
+    bool serving = port->configured && msc.stats.commands != 0;
+    bool late = lun == CARD_LUN && session_clock.late_card && host_silent();
+    return msc.luns[lun].present && (serving || late) &&
+           (written != session_clock.space_written[lun] || session_clock.space_pending[lun]);
+}
+
 static bool refresh_free_space(const MscStats *stats, uint32_t now_ms)
 {
-    if (msc.phase != MSC_PHASE_COMMAND || !usb_activity_quiet(&activity, now_ms)) {
+    if (msc.phase != MSC_PHASE_COMMAND || port->in_busy ||
+        !deadline_elapsed(now_ms, session_clock.started_ms, USB_ACTIVITY_SHOW_MS) ||
+        !usb_activity_quiet(&activity, now_ms) ||
+        usb_activity_now(&activity, now_ms) != USB_ACTIVITY_IDLE) {
         return false;
     }
     bool changed = false;
     for (uint8_t lun = 0; lun < USB_SCENE_DRIVES; lun++) {
         uint32_t written = stats->traffic[lun].sectors_written;
-        bool new_card = lun == CARD_LUN && session_clock.card_space_pending;
-        if (!msc.luns[lun].present || (written == session_clock.space_written[lun] && !new_card)) {
+        if (!space_due(lun, written)) {
             continue;
         }
         uint32_t free_sectors = free_space(lun);
         session_clock.space_written[lun] = written;
-        if (new_card) {
-            session_clock.card_space_pending = false;
-        }
+        session_clock.space_pending[lun] = false;
         changed = changed || free_sectors != scene->usage[lun].free_sectors;
         scene->usage[lun].free_sectors = free_sectors;
     }
@@ -728,19 +754,22 @@ static bool follow_card(void)
         sd_eject(true);
         eject_card = false;
     }
-    if (!sd_card_ready()) {
-        usb_card_clear_fast(USB_CARD_SD);
-    }
+    bool was_ready = sd_card_ready();
     BlockDevice device;
     board_audio_set_stream_service(serve_while_drawing);
     bool ready = sd_start(&device);
     board_audio_set_stream_service(NULL);
+    if (ready && !was_ready) {
+        usb_card_start_sd();
+    } else if (!ready && card_present) {
+        usb_card_clear_fast(USB_CARD_SD);
+    }
     bool changed = ready != card_present;
     if (changed) {
-        usb_card_clear_fast(USB_CARD_SD);
         msc_set_media(&msc, CARD_LUN, ready, ready ? sd_sector_count() : 0);
         scene->usage[CARD_LUN].free_sectors = USB_SCENE_FREE_UNKNOWN;
-        session_clock.card_space_pending = ready;
+        session_clock.space_pending[CARD_LUN] = ready;
+        session_clock.late_card = ready;
     }
     card_present = ready;
     return changed;
@@ -751,6 +780,9 @@ static void watch_session(SessionWatch *watch, uint32_t now)
     watch->followed = now;
     bool card = follow_card();
     watch->state = follow_leave(now);
+    if (card && host_silent()) {
+        refresh_free_space(&msc.stats, now);
+    }
     if (scene_follow(watch->state, now) || card) {
         show_storage_state();
     }
@@ -838,16 +870,17 @@ static uint32_t spent_ms(MscWait wait)
 static HalUsbWrites write_split(const MscStats *stats)
 {
     usb_port_settle_timing();
+    const UsbCardSpeed *speed = usb_card_speed();
     return (HalUsbWrites){
         .commands = stats->traffic[INTERNAL_LUN].writes + stats->traffic[CARD_LUN].writes,
         .receive_ms = spent_ms(MSC_WAIT_RECEIVE),
         .card_ms = spent_ms(MSC_WAIT_CARD),
         .idle_ms = spent_ms(MSC_WAIT_IDLE),
-        .fast_cards = card_speed.fast,
-        .fallbacks = usb_card_speed().fallbacks,
-        .fifo_words = {card_speed.fifo_words[INTERNAL_LUN], card_speed.fifo_words[CARD_LUN]},
+        .fast_cards = speed->fast,
+        .fallbacks = speed->fallbacks,
+        .fifo_words = {speed->fifo_words[INTERNAL_LUN], speed->fifo_words[CARD_LUN]},
         .ui_ms = session_clock.ui_us / US_PER_MS,
-        .hcon = {card_speed.hcon[INTERNAL_LUN], card_speed.hcon[CARD_LUN]}};
+        .hcon = {speed->hcon[INTERNAL_LUN], speed->hcon[CARD_LUN]}};
 }
 
 __attribute__((optimize("Os"))) static void remember_session(UsbSessionEnd end)
@@ -869,7 +902,7 @@ __attribute__((optimize("Os"))) static void remember_session(UsbSessionEnd end)
         .dac = dac};
 }
 
-static UsbSessionEnd run(void)
+static UsbSessionEnd run(uint32_t previous)
 {
     app_show_usb_status(
         (AppUsbStatus){.view = APP_USB_CONNECTING, .detail = i18n_text(STR_PLUG_COMPUTER_LINE)});
@@ -883,7 +916,6 @@ static UsbSessionEnd run(void)
     *usb_port_write_timing() =
         (UsbWriteTiming){.at_us = hal_clock_microseconds(), .wait = MSC_WAIT_NONE};
     refused_before = 0;
-    card_speed = (UsbCardSpeed){0};
     debug_report_write(shared, DEBUG_REPORT_USB_SESSION);
     prepare_port();
     prepare_luns();
@@ -898,12 +930,12 @@ static UsbSessionEnd run(void)
         session_clock.lit_ms = session_clock.started_ms;
         scene_follow(USB_LEAVE_SERVING, hal_clock_milliseconds());
         show_storage_state();
-        usb_card_speed_up(shared->report.internal_ready, write_buffer);
-        card_speed = usb_card_speed();
+        usb_card_speed_up(shared->report.internal_ready);
         end = serve();
-        usb_card_speed_down();
+        session_clock.resume_sd = usb_card_speed_down();
     }
     usb_session_stop_listening();
+    (void)hal_system_set_clock_mhz(previous);
     usb_preview_cancel(&port->device.preview);
     apply_preview();
     if (end == USB_SESSION_EJECTED && traffic(scene->state)) {
@@ -948,8 +980,12 @@ static bool left_early(UsbSessionEnd end)
 CORE_SEAM bool usb_storage_session(UsbShared *state)
 {
     shared = state;
+    uint32_t previous = hal_system_clock_mhz();
+    if (!hal_system_set_clock_mhz(STORAGE_CLOCK_MHZ)) {
+        (void)hal_system_set_clock_mhz(previous);
+    }
     extra_font_hold_for_usb(app_theme());
-    UsbSessionEnd end = run();
+    UsbSessionEnd end = run(previous);
     if (left_early(end)) {
         bool stopped = end == USB_SESSION_STOPPED;
         warn(stopped ? USB_SCENE_STOPPED : USB_SCENE_UNPLUGGED,
@@ -965,6 +1001,9 @@ CORE_SEAM bool usb_storage_session(UsbShared *state)
     }
     usb_session_close_trial(end);
     bool script_taken = end == USB_SESSION_EJECTED && debug_script_take(shared);
+    if (session_clock.resume_sd && !shared->flash_rewritten) {
+        usb_card_resume_sd();
+    }
     bool changed = usb_session_storage_changed();
     shared->trial.settle |= changed ? USB_SETTLE_ASKED : 0;
     return changed || script_taken;

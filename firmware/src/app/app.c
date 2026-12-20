@@ -691,7 +691,7 @@ static void explain_refusals(uint32_t now_ms)
     }
 }
 
-CORE_COLD static bool walk_music(uint32_t files)
+CORE_SEAM CORE_COLD bool walk_music(uint32_t files)
 {
     const ParametricModuleEntry *module =
         (const ParametricModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_EQUALIZER);
