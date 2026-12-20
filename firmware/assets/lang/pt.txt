@@ -277,6 +277,7 @@ STR_BT_HINT_SEARCH = {0}: buscar fones
 STR_BT_HINT_PAIR = {0}: parear dispositivo
 STR_BT_HINT_DOZING = Economia de bateria · {0}: reconectar
 
+STR_ABOUT_PLAYER = Player
 STR_ABOUT_FIRMWARE = Firmware
 STR_ABOUT_BATTERY = Bateria
 STR_ABOUT_JACK_35 = Saída 3,5 mm

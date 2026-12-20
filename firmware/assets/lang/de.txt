@@ -277,6 +277,7 @@ STR_BT_HINT_SEARCH = {0}: Kopfhörer suchen
 STR_BT_HINT_PAIR = {0}: Gerät koppeln
 STR_BT_HINT_DOZING = Stromsparmodus · {0}: verbinden
 
+STR_ABOUT_PLAYER = Player
 STR_ABOUT_FIRMWARE = Firmware
 STR_ABOUT_BATTERY = Akku
 STR_ABOUT_JACK_35 = Buchse 3,5 mm

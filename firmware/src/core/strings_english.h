@@ -275,6 +275,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_BT_HINT_SEARCH] = "{0} searches for headphones",
     [STR_BT_HINT_PAIR] = "{0} pairs with this device",
     [STR_BT_HINT_DOZING] = "Power save · {0}: reconnect",
+    [STR_ABOUT_PLAYER] = "Player",
     [STR_ABOUT_FIRMWARE] = "Firmware",
     [STR_ABOUT_BATTERY] = "Battery",
     [STR_ABOUT_JACK_35] = "Jack 3.5",

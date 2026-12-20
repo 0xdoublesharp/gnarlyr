@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0}: поиск наушников
 STR_BT_HINT_PAIR = {0}: создать пару
 STR_BT_HINT_DOZING = Экономия · {0}: подкл.
 
+STR_ABOUT_PLAYER = Плеер
 STR_ABOUT_FIRMWARE = Прошивка
 STR_ABOUT_BATTERY = Батарея
 STR_ABOUT_JACK_35 = Разъём 3.5

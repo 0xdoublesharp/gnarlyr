@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0} hutafuta vipokea sauti
 STR_BT_HINT_PAIR = {0} huoanisha na kifaa hiki
 STR_BT_HINT_DOZING = Imezimwa kuokoa betri · {0}: unganisha
 
+STR_ABOUT_PLAYER = Kichezaji
 STR_ABOUT_FIRMWARE = Programu dhibiti
 STR_ABOUT_BATTERY = Betri
 STR_ABOUT_JACK_35 = Tundu 3.5

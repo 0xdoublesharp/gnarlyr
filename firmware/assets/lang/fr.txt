@@ -277,6 +277,7 @@ STR_BT_HINT_SEARCH = {0} : rechercher un casque
 STR_BT_HINT_PAIR = {0} : appairer cet appareil
 STR_BT_HINT_DOZING = Économie de batterie · {0} : reconnecter
 
+STR_ABOUT_PLAYER = Lecteur
 STR_ABOUT_FIRMWARE = Micrologiciel
 STR_ABOUT_BATTERY = Batterie
 STR_ABOUT_JACK_35 = Prise 3,5 mm

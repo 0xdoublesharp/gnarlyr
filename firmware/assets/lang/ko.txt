@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0}: 헤드폰 검색
 STR_BT_HINT_PAIR = {0}: 이 기기와 페어링
 STR_BT_HINT_DOZING = 절전을 위해 꺼짐 · {0}: 재연결
 
+STR_ABOUT_PLAYER = 플레이어
 STR_ABOUT_FIRMWARE = 펌웨어
 STR_ABOUT_BATTERY = 배터리
 STR_ABOUT_JACK_35 = 3.5 mm 잭

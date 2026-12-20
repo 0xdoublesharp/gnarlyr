@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0}: 搜尋耳機
 STR_BT_HINT_PAIR = {0}: 配對此裝置
 STR_BT_HINT_DOZING = 省電已關閉藍牙 · {0}: 重新連線
 
+STR_ABOUT_PLAYER = 播放器
 STR_ABOUT_FIRMWARE = 韌體
 STR_ABOUT_BATTERY = 電池
 STR_ABOUT_JACK_35 = 3.5 mm 插孔

@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0}: ค้นหา
 STR_BT_HINT_PAIR = {0}: จับคู่
 STR_BT_HINT_DOZING = พัก BT · {0}: เชื่อม
 
+STR_ABOUT_PLAYER = เครื่อง
 STR_ABOUT_FIRMWARE = เฟิร์มแวร์
 STR_ABOUT_BATTERY = แบต
 STR_ABOUT_JACK_35 = ช่อง 3.5

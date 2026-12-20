@@ -8,6 +8,8 @@ The player checks for USB power again during startup and returns to the charging
 
 Browse your albums, build a queue and play a mixtape on the full-size ECHO, ECHO MINI or DAP Neo. The interface adapts to each screen, with wheel navigation on the Neo. This preview also improves browsing large folders, restores artwork after background cover builds, recovers unresponsive microSD cards at 24 MHz without stalling playback, and adds Polish menu translations.
 
+**Settings → About** now names the player the firmware is built for, such as ECHO MINI 8 GB, so you can check you have the right build before updating or asking for help.
+
 [Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Both MINI editions and the DAP Neo have first-install and update files. Back up your files and check [recovery options](https://gnarlyr.com/recovery.html). [Tell us how the alpha worked](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 
 ## 1.0.2

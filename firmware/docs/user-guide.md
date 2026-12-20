@@ -45,7 +45,7 @@ Settings is organized into nine groups:
 6. **Connections:** when plugged in, Battery care (80%), USB mode, and Bluetooth.
 7. **Buttons:** custom tap, hold, chord, and headset remote actions.
 8. **Library:** rescan, build album covers, hidden tracks, card management, backups, and genre view.
-9. **About:** firmware version, storage, and player details.
+9. **About:** which player the firmware is built for, firmware version, storage, and player details.
 
 ## Your music
 

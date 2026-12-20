@@ -11,6 +11,7 @@ IDENTITY_FILE = Path(__file__).resolve().parents[1] / "identity.json"
 class Identity:
     name: str
     short_name: str
+    player_name: str
     usb_name: str
     usb_dac_name: str
     volume_label: str

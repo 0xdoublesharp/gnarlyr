@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0} kulaklık arar
 STR_BT_HINT_PAIR = {0} bu cihazla eşleştirir
 STR_BT_HINT_DOZING = Pil tasarrufu için kapalı · {0}: bağlan
 
+STR_ABOUT_PLAYER = Oynatıcı
 STR_ABOUT_FIRMWARE = Donanım yazılımı
 STR_ABOUT_BATTERY = Pil
 STR_ABOUT_JACK_35 = Jak 3,5

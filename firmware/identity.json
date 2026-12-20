@@ -1,6 +1,7 @@
 {
     "name": "Gnarlyr",
     "short_name": "Gnarlyr",
+    "player_name": "ECHO",
     "usb_name": "Gnarlyr Echo",
     "usb_dac_name": "Gnarlyr Echo DAC",
     "volume_label": "Gnarlyr",
@@ -13,6 +14,7 @@
     "playlist_start_directive": "GNARLYR-START",
     "mini": {
         "id": "GNRM512",
+        "player_name": "ECHO MINI 512 MB",
         "usb_name": "Gnarlyr Echo Mini",
         "usb_dac_name": "Gnarlyr Echo Mini DAC",
         "volume_label": "GNR MINI512",
@@ -23,6 +25,7 @@
     },
     "mini_8gb": {
         "id": "GNRM8GB",
+        "player_name": "ECHO MINI 8 GB",
         "usb_name": "Gnarlyr Echo Mini 8 GB",
         "usb_dac_name": "Gnarlyr Echo Mini 8 GB DAC",
         "volume_label": "GNR MINI8G",
@@ -35,6 +38,7 @@
     },
     "fosi_neo": {
         "id": "GNRNEO",
+        "player_name": "DAP Neo",
         "usb_name": "Gnarlyr DAP Neo",
         "usb_dac_name": "Gnarlyr DAP Neo DAC",
         "volume_label": "GNR NEO",

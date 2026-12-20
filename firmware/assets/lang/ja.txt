@@ -277,6 +277,7 @@ STR_BT_HINT_SEARCH = {0}: ヘッドホンを検索
 STR_BT_HINT_PAIR = {0}: この機器をペアリング
 STR_BT_HINT_DOZING = 節電中 · {0}: 再接続
 
+STR_ABOUT_PLAYER = プレーヤー
 STR_ABOUT_FIRMWARE = ファームウェア
 STR_ABOUT_BATTERY = バッテリー
 STR_ABOUT_JACK_35 = 3.5 mm端子

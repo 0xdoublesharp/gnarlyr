@@ -64,7 +64,7 @@ enum {
     LIBRARY_CARD_ACTION_ROW = 2,
     LIBRARY_GENRE_VIEW_ROW = 3,
     QUICK_BRIGHTNESS_ROW = 4,
-    ABOUT_ROWS = 14,
+    ABOUT_ROWS = 15,
     HOME_EDITOR_PODCASTS_ROW = 7,
     EQUALIZER_SAVE_ROW = 10,
     EQUALIZER_SLOT_OPTION = 9,
@@ -82,8 +82,15 @@ static const char *const ABOUT_WORDS[] = {
 };
 
 static const char *const KNOWN_TEXTS[] = {
-    FIRMWARE_NAME, FIRMWARE_SHORT_NAME, FIRMWARE_USB_NAME, FIRMWARE_USB_DAC_NAME, "English",
-    "test",        "OnePlus Buds 3",    "Kitchen",
+    FIRMWARE_NAME,
+    FIRMWARE_SHORT_NAME,
+    FIRMWARE_PLAYER_NAME,
+    FIRMWARE_USB_NAME,
+    FIRMWARE_USB_DAC_NAME,
+    "English",
+    "test",
+    "OnePlus Buds 3",
+    "Kitchen",
 };
 
 static const char STAR[] = "\xE2\x98\x85 ";

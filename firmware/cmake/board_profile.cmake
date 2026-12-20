@@ -62,10 +62,10 @@ if(NOT DEFINED BOARD_PANEL_DRIVER)
 endif()
 
 set(FIRMWARE_DEFINITIONS "")
-foreach(field name short_name usb_name usb_dac_name manufacturer id version data_directory update_file
+foreach(field name short_name player_name usb_name usb_dac_name manufacturer id version data_directory update_file
         playlist_start_directive volume_label stock_volume_label)
     string(TOUPPER ${field} variable)
-    if(NOT BOARD_IDENTITY_KEY STREQUAL "" AND field MATCHES "^(usb_name|usb_dac_name|update_file|volume_label|stock_volume_label)$")
+    if(NOT BOARD_IDENTITY_KEY STREQUAL "" AND field MATCHES "^(player_name|usb_name|usb_dac_name|update_file|volume_label|stock_volume_label)$")
         string(JSON FIRMWARE_${variable} GET "${FIRMWARE_IDENTITY}" ${BOARD_IDENTITY_KEY} ${field})
     else()
         string(JSON FIRMWARE_${variable} GET "${FIRMWARE_IDENTITY}" ${field})

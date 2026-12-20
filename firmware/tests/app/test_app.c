@@ -80,7 +80,8 @@ enum {
     SETTINGS_FINE_VOLUME_INDEX = 9,
     SETTINGS_SHUFFLE_INDEX = 16,
     DIAGNOSTICS_FRAME_TIME_INDEX = 0,
-    DIAGNOSTICS_FIRMWARE_INDEX = 1,
+    DIAGNOSTICS_PLAYER_INDEX = 1,
+    DIAGNOSTICS_FIRMWARE_INDEX = 2,
     MUSIC_ARTISTS_INDEX = 1,
     MUSIC_ALBUMS_INDEX = 0,
     MUSIC_FOLDERS_INDEX = 4,
@@ -135,12 +136,12 @@ enum {
     DEFAULT_TIMEOUT_MS = 30000,
     SHORT_TIMEOUT_MS = 10000,
     IDLE_MS = 20000,
-    DIAGNOSTICS_CPU_CLOCK_INDEX = 2,
-    DIAGNOSTICS_WATCHDOG_TEST_INDEX = 9,
-    DIAGNOSTICS_STALL_TEST_INDEX = 5,
-    DIAGNOSTICS_POWER_TAPS_INDEX = 6,
-    DIAGNOSTICS_PROFILER_INDEX = 13,
-    DIAGNOSTICS_KEYS_INDEX = 14,
+    DIAGNOSTICS_CPU_CLOCK_INDEX = 3,
+    DIAGNOSTICS_WATCHDOG_TEST_INDEX = 10,
+    DIAGNOSTICS_STALL_TEST_INDEX = 6,
+    DIAGNOSTICS_POWER_TAPS_INDEX = 7,
+    DIAGNOSTICS_PROFILER_INDEX = 14,
+    DIAGNOSTICS_KEYS_INDEX = 15,
     DEBUG_FOLLOW_MS = 100,
     SCRIPT_STEP_MS = 8,
     CHARGE_DARK_MS = 6000,
@@ -8658,6 +8659,14 @@ static void diagnostics_shows_the_firmware_version_from_the_hal(void)
     CHECK(strcmp("1e8bebb", value) == 0);
 }
 
+static void diagnostics_names_the_player_this_build_is_for(void)
+{
+    start_app();
+    const char *value = app_diagnostics_value(DIAGNOSTICS_PLAYER_INDEX);
+    CHECK(value != NULL);
+    CHECK(strcmp(FIRMWARE_PLAYER_NAME, value) == 0);
+}
+
 static uint16_t cover_probe(void)
 {
     Rect art = now_playing_frame(expected_theme(), false).art;
@@ -11725,6 +11734,7 @@ int main(void)
         TEST_CASE(the_frame_overlay_shows_average_and_longest_block_times),
         TEST_CASE(the_frame_overlay_shows_zero_before_any_block),
         TEST_CASE(diagnostics_shows_the_firmware_version_from_the_hal),
+        TEST_CASE(diagnostics_names_the_player_this_build_is_for),
         TEST_CASE(albums_open_from_the_library),
         TEST_CASE(a_cue_album_lists_its_cue_tracks_and_each_plays_its_own_part),
         TEST_CASE(a_cue_backed_file_in_folders_plays_the_album_from_its_first_cue_track),

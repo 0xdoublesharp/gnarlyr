@@ -267,6 +267,7 @@ STR_BT_HINT_SEARCH = {0}: tìm tai nghe
 STR_BT_HINT_PAIR = {0}: ghép nối thiết bị này
 STR_BT_HINT_DOZING = Tắt Bluetooth để tiết kiệm pin · {0}: nối lại
 
+STR_ABOUT_PLAYER = Máy
 STR_ABOUT_FIRMWARE = Firmware
 STR_ABOUT_BATTERY = Pin
 STR_ABOUT_JACK_35 = Cổng 3.5 mm
