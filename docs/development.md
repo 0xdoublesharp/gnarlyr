@@ -12,10 +12,8 @@ python3 tools/firmware.py setup
 - Focused host/emulator test while editing: `python3 tools/firmware.py test --regex '<pattern>'`
 - Full firmware gate before merging: `python3 tools/firmware.py test --jobs 6` (use `--jobs 10` when idle; avoid competing full runs)
 - ARM Flash/RAM budgets across all 6 presets: `python3 tools/firmware.py sizes`
-- Root Python & site suites:
-  - `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
-  - `node --test tests/test_site_analytics.mjs tests/test_site_comparison.mjs tests/test_site_player_switcher.mjs tests/test_theme_studio_codec.mjs`
-  - `python3 tools/publish_site.py --check`
+- Root Python suite: `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
+- [Website checks and publication](https://github.com/0xdoublesharp/gnarlyr-website) run in the website repository.
 
 ## Reserved space for bug fixes
 

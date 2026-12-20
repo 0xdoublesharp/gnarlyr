@@ -30,7 +30,16 @@ WRITE_COMMAND_US = 900
 WRITE_BLOCK_US = 70
 STATUS_COMMAND_US = 15
 POLL_JUMP_CYCLES = 240
-FIFO_COUNT_LIMIT = 0x1FFF
+FIFO_WORDS = 32
+REFERENCE_BUS_BITS = 4
+BLOCK_FRAME_CLOCKS = 1 + 16 + 1
+MMC_CTYPE = 0x18
+MMC_HCON = 0x70
+CTYPE_4_BIT = 1
+CTYPE_8_BIT = 0x10000
+INT_DATA_CRC = 1 << 7
+INT_DATA_TIMEOUT = 1 << 9
+INT_FIFO_ERROR = 1 << 11
 STATUS_CARD_BUSY = 1 << 9
 STATUS_DATA_BUSY = 1 << 10
 MMC_CLKDIV = 0x08
@@ -41,7 +50,8 @@ CLKENA_CARD_CLOCK = 0x1
 
 CTRL_RESET_BITS = 0x7
 CTRL_FIFO_RESET = 0x2
-FIFOTH_RESET_VALUE = 0x000F0000
+FIFOTH_RESET_VALUE = (FIFO_WORDS - 1) << 16
+HCON_VALUE = 0x04E534C1
 EXT_CSD_CARD_TYPE = 196
 EXT_CSD_HS_TIMING = 185
 EMMC_SWITCH_HIGH_SPEED = 0x03B90100
@@ -88,7 +98,7 @@ class SparseDisk:
     def write(self, lba, data):
         for index in range(len(data) // SECTOR):
             chunk = data[index * SECTOR:(index + 1) * SECTOR]
-            if any(chunk):
+            if any(chunk) or self.generated(lba + index) is not None:
                 self.sectors[lba + index] = bytes(chunk)
             else:
                 self.sectors.pop(lba + index, None)
@@ -167,11 +177,54 @@ class EmmcCard:
         self.disk.write(argument, data)
 
 
+def block_wire_clocks(bits):
+    return SECTOR * 8 // bits + BLOCK_FRAME_CLOCKS
+
+
+def media_ticks(block_us):
+    return max(0, block_us * CRYSTAL_HZ // 1000000 - block_wire_clocks(REFERENCE_BUS_BITS))
+
+
+class CardTransfer:
+    """Move whole words at the framed wire rate plus the profile's clock-independent media time."""
+
+    def __init__(self, controller, writing):
+        self.card = controller.card
+        self.writing = writing
+        self.level = 0
+        self.last = controller.busy_until
+        self.fraction = 0
+        ctype = controller.regs.get(MMC_CTYPE, 0)
+        bits = 8 if ctype & CTYPE_8_BIT else 4 if ctype & CTYPE_4_BIT else 1
+        block_us = WRITE_BLOCK_US if writing else READ_EXTRA_BLOCK_US
+        card_hz = controller.card_hz()
+        ticks = block_wire_clocks(bits) * CRYSTAL_HZ + media_ticks(block_us) * card_hz
+        self.period = ticks * controller.machine.core_hz
+        self.rate = card_hz * CRYSTAL_HZ * (SECTOR // 4)
+
+    def advance(self, now, limit):
+        if now <= self.last:
+            return
+        elapsed = now - self.last
+        self.last = now
+        words, self.fraction = divmod(elapsed * self.rate + self.fraction, self.period)
+        if self.writing:
+            self.level = max(0, self.level - words)
+            if not self.level:
+                self.fraction = 0
+        else:
+            self.level = min(limit, self.level + words)
+            if self.level == limit:
+                self.fraction = 0
+
+
 class DwMmc(RegisterFile):
     def __init__(self, machine, card, clock_shift=0):
         super().__init__()
         self.machine = machine
         self.card = card
+        self.paced = False
+        self.transfer = None
         self.clock_shift = clock_shift
         self.read_queue = deque()
         self.write_words = []
@@ -182,20 +235,43 @@ class DwMmc(RegisterFile):
         self.clock_enabled = False
         self.clock_divider = 0
         self.overspeed = []
-        self.regs[MMC_FIFOTH] = FIFOTH_RESET_VALUE
+        self.regs = {MMC_FIFOTH: FIFOTH_RESET_VALUE, MMC_HCON: HCON_VALUE}
         self.inject_fifo_read_error(0, 0)
 
     def hard_reset(self):
         commands = len(self.card.commands) if self.card is not None else 0
         self.resets.append((self.machine.milliseconds(), commands))
-        self.regs = {MMC_FIFOTH: FIFOTH_RESET_VALUE}
+        self.regs = {MMC_FIFOTH: FIFOTH_RESET_VALUE, MMC_HCON: HCON_VALUE}
         self.clock_enabled = False
         self.clock_divider = 0
+        self.clear_fifo()
+        self.inject_fifo_read_error(0, 0)
+
+    def clear_fifo(self):
         self.read_queue.clear()
         self.write_words = []
         self.write_target = None
+        self.transfer = None
         self.busy_until = 0
-        self.inject_fifo_read_error(0, 0)
+
+    def advance_transfer(self):
+        transfer = self.transfer
+        if transfer is None:
+            return
+        if transfer.card is not self.card:
+            self.clear_fifo()
+            self.raise_status(INT_DATA_TIMEOUT)
+            return
+        transfer.advance(self.machine.cycles(), min(FIFO_WORDS, len(self.read_queue)))
+        if transfer.writing:
+            if transfer.level or len(self.write_words) != self.write_target[2] * SECTOR // 4:
+                return
+            self.commit_write()
+        elif transfer.level == len(self.read_queue):
+            self.raise_status(INT_DATA_OVER)
+        else:
+            return
+        self.transfer = None
 
     def busy(self):
         remaining = self.busy_until - self.machine.cycles()
@@ -213,7 +289,15 @@ class DwMmc(RegisterFile):
         self.read_error_status = status
 
     def read_fifo(self):
-        if not self.read_queue or self.busy():
+        if self.paced:
+            self.advance_transfer()
+            if (not self.read_queue or self.machine.cycles() < self.busy_until or
+                    (self.transfer and not self.transfer.level)):
+                self.raise_status(INT_FIFO_ERROR)
+                return 0
+            if self.transfer:
+                self.transfer.level -= 1
+        elif not self.read_queue or self.busy():
             return 0
         value = self.read_queue.popleft()
         if self.read_error_after > 0:
@@ -225,24 +309,31 @@ class DwMmc(RegisterFile):
     def read_word(self, offset):
         if offset == MMC_FIFO:
             return self.read_fifo()
-        if offset == MMC_STATUS:
+        if offset in (MMC_STATUS, MMC_RINTSTS):
             waiting = self.busy()
-            count = 0 if waiting else min(len(self.read_queue), FIFO_COUNT_LIMIT)
+            self.advance_transfer()
+            if offset == MMC_RINTSTS:
+                value = super().read_word(offset)
+                return value & ~INT_DATA_OVER if waiting else value
+            count = 0 if waiting else min(len(self.read_queue), FIFO_WORDS)
+            busy = (STATUS_DATA_BUSY if self.read_queue else STATUS_CARD_BUSY) if waiting else 0
+            if self.transfer:
+                count = self.transfer.level
+                busy = STATUS_DATA_BUSY
             empty = STATUS_FIFO_EMPTY if count == 0 else 0
-            busy_flag = STATUS_DATA_BUSY if self.read_queue else STATUS_CARD_BUSY
-            return empty | (count << STATUS_FIFO_COUNT_SHIFT) | (busy_flag if waiting else 0)
-        if offset == MMC_RINTSTS:
-            value = super().read_word(offset)
-            return value & ~INT_DATA_OVER if self.busy() else value
+            return empty | (count << STATUS_FIFO_COUNT_SHIFT) | busy
         return super().read_word(offset)
 
     def write_word(self, offset, value):
         if offset == MMC_RINTSTS:
             self.regs[offset] = self.regs.get(offset, 0) & ~value
         elif offset == MMC_CTRL:
-            if value & CTRL_FIFO_RESET or value & CTRL_RESET_BITS == CTRL_RESET_BITS:
-                self.read_queue.clear()
-                self.write_words = []
+            if value & CTRL_FIFO_RESET:
+                self.clear_fifo()
+            if value & CTRL_RESET_BITS == CTRL_RESET_BITS:
+                self.regs[MMC_FIFOTH] = FIFOTH_RESET_VALUE
+                self.regs[MMC_RINTSTS] = 0
+                self.regs[MMC_CTYPE] = 0
             self.regs[offset] = value & ~CTRL_RESET_BITS
         elif offset == MMC_FIFO:
             self.accept_word(value)
@@ -259,6 +350,8 @@ class DwMmc(RegisterFile):
             super().write_word(offset, value)
 
     def raise_status(self, bits):
+        if self.transfer and bits & (INT_DATA_CRC | INT_DATA_TIMEOUT):
+            self.clear_fifo()
         self.regs[MMC_RINTSTS] = self.regs.get(MMC_RINTSTS, 0) | bits
 
     def execute(self, value):
@@ -267,6 +360,8 @@ class DwMmc(RegisterFile):
             self.clock_divider = self.regs.get(MMC_CLKDIV, 0) & 0xFF
             return
         index = value & 0x3F
+        if index in (0, 12):
+            self.clear_fifo()
         argument = self.regs.get(MMC_CMDARG, 0)
         if self.card is None or not self.clock_enabled:
             self.raise_status(INT_COMMAND_DONE | INT_RESPONSE_TIMEOUT)
@@ -299,7 +394,9 @@ class DwMmc(RegisterFile):
     def latency_cycles(self, index, value):
         count = max(1, self.regs.get(MMC_BYTCNT, SECTOR) // SECTOR)
         scale = self.block_scale()
-        if value & CMD_DATA and value & CMD_WRITE:
+        if self.paced and value & CMD_DATA:
+            microseconds = WRITE_COMMAND_US if value & CMD_WRITE else READ_COMMAND_US
+        elif value & CMD_DATA and value & CMD_WRITE:
             microseconds = WRITE_COMMAND_US + WRITE_BLOCK_US * count * scale
         elif value & CMD_DATA:
             microseconds = READ_COMMAND_US + READ_EXTRA_BLOCK_US * (count - 1) * scale
@@ -309,30 +406,46 @@ class DwMmc(RegisterFile):
 
     def start_data(self, index, argument, value):
         count = max(1, self.regs.get(MMC_BYTCNT, SECTOR) // SECTOR)
+        instant_card = READ_EXTRA_BLOCK_US == WRITE_BLOCK_US == 0
+        self.transfer = None
+        if self.paced and not instant_card:
+            self.transfer = CardTransfer(self, bool(value & CMD_WRITE))
         if value & CMD_WRITE:
             self.write_target = (self.card, argument, count)
             self.write_words = []
             return
         data = self.card.read_blocks(index, argument, count)
         self.read_queue = deque(struct.unpack("<%dI" % (len(data) // 4), data))
-        self.raise_status(INT_DATA_OVER)
+        if self.transfer is None:
+            self.raise_status(INT_DATA_OVER)
 
     def accept_word(self, value):
+        self.advance_transfer()
         if self.write_target is None:
+            if self.paced:
+                self.raise_status(INT_FIFO_ERROR)
             return
-        card, address, count = self.write_target
+        card, _, count = self.write_target
         if card is not self.card:
-            self.write_target = None
-            self.write_words = []
+            self.clear_fifo()
             return
+        if self.transfer:
+            if self.transfer.level >= FIFO_WORDS or len(self.write_words) >= count * SECTOR // 4:
+                self.raise_status(INT_FIFO_ERROR)
+                return
+            self.transfer.level += 1
         self.write_words.append(value)
-        if len(self.write_words) == count * SECTOR // 4:
-            data = struct.pack("<%dI" % len(self.write_words), *self.write_words)
-            self.write_target = None
-            self.write_words = []
-            card.write_blocks(address, data)
-            self.hold_busy(self.program_busy_us)
-            self.raise_status(INT_DATA_OVER)
+        if self.transfer is None and len(self.write_words) == count * SECTOR // 4:
+            self.commit_write()
+
+    def commit_write(self):
+        card, address, _ = self.write_target
+        data = struct.pack("<%dI" % len(self.write_words), *self.write_words)
+        self.write_target = None
+        self.write_words = []
+        card.write_blocks(address, data)
+        self.hold_busy(self.program_busy_us)
+        self.raise_status(INT_DATA_OVER)
 
     def hold_busy(self, microseconds):
         until = self.machine.cycles() + int(microseconds * self.machine.core_hz // 1000000)

@@ -17,6 +17,9 @@ import release_package as package
 
 ROOT = firmware.ROOT
 PROJECT = package.IDENTITY["short_name"].lower()
+LOCAL_WEBSITE = ROOT / ".local/website"
+WEBSITE = Path(os.environ.get(f"{PROJECT.upper()}_WEBSITE_ROOT",
+                              LOCAL_WEBSITE if LOCAL_WEBSITE.exists() else ROOT.parent / f"{PROJECT}-website")).resolve()
 REPO = f"0x{package.IDENTITY['manufacturer'].lower()}/{PROJECT}"
 RELEASES = f"https://github.com/{REPO}/releases"
 API = f"repos/{REPO}/releases"
@@ -102,7 +105,7 @@ def check_site(version, site, published):
 
 def check_candidate(version):
     notes, published = changelog(version, ROOT / "CHANGELOG.md")
-    return notes, check_site(version, ROOT / "site", published)
+    return notes, check_site(version, WEBSITE / "site", published)
 
 
 def asset_names(targets=(), build_label=""):
@@ -127,6 +130,14 @@ def verify_assets(directory, version, commit, theme_hashes):
         if name in theme_hashes and manifest["files"][name]["sha256"] != theme_hashes[name]:
             raise ValueError(f"{name}: SHA-256 differs from themes-catalog.json")
     return manifest
+
+
+def check_website_revision():
+    expected = (ROOT / "tools/website-revision").read_text().strip()
+    if not COMMIT.fullmatch(expected) or git("-C", WEBSITE, "rev-parse", "HEAD") != expected:
+        raise ValueError(f"Check out {PROJECT}-website at {expected} before preparing or publishing this release")
+    if git("-C", WEBSITE, "status", "--porcelain"):
+        raise ValueError("The website checkout must be clean")
 
 
 def clean_head():
@@ -164,16 +175,17 @@ def target_presets(targets, build_label):
 def prepare(version, build_label, directory, jobs, theme_hashes, targets=()):
     presets = target_presets(targets, build_label)
     commit = clean_head()
+    check_website_revision()
     temporary = scratch_tmp()
     output = staging_directory(version, commit, directory)
     if output.exists():
         raise ValueError(f"{output} already exists. Choose a new --directory for a fresh package")
-    env = {**os.environ, "TMPDIR": str(temporary), "PYTHONDONTWRITEBYTECODE": "1",
+    env = {**os.environ, "SITE_SOURCE_ROOT": str(ROOT), "TMPDIR": str(temporary), "PYTHONDONTWRITEBYTECODE": "1",
            "ECHO_BUILD_TAG": build_label, "SOURCE_DATE_EPOCH": git("show", "-s", "--format=%ct", commit)}
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".prepare-", dir=output.parent) as work:
         work = Path(work)
-        run(sys.executable, ROOT / "tools/publish_site.py", "--check", "--tour-output", work / package.TOUR,
+        run(sys.executable, WEBSITE / "tools/publish_site.py", "--check", "--tour-output", work / package.TOUR,
             env=env, stdout=subprocess.DEVNULL)
         run(sys.executable, ROOT / "tools/firmware.py", "sizes", "--jobs", str(jobs), env=env)
         for preset in presets.values():
@@ -284,17 +296,19 @@ def smoke(version, release, theme_hashes):
 def promote(version, release, prerelease, deploy_site, theme_hashes):
     if not release["draft"] and (not deploy_site or release["prerelease"] != prerelease):
         raise ValueError(f"{version} is already published")
-    publisher = (sys.executable, ROOT / "tools/publish_site.py")
-    env = {**os.environ, "ECHO_BUILD_TAG": package.label(version)}
+    publisher = (sys.executable, WEBSITE / "tools/publish_site.py")
+    env = {**os.environ, "SITE_SOURCE_ROOT": str(ROOT), "ECHO_BUILD_TAG": package.label(version)}
     if deploy_site:
         if clean_head() != release["target_commitish"]:
             raise ValueError("Check out the release commit before deploying its site")
+        check_website_revision()
         run(*publisher, "--check", env=env, stdout=subprocess.DEVNULL)
     smoke(version, release, theme_hashes)
     if release["draft"]:
         gh_release("edit", version, "--draft=false", *channel_flags(prerelease),
                    *(() if prerelease else ("--latest",)))
     if deploy_site:
+        check_website_revision()
         run(*publisher, env=env)
 
 

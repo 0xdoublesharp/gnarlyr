@@ -10,7 +10,6 @@
 #include "registers.h"
 #include "sd.h"
 
-#define CRU_MMC_DIVIDERS 0x30u
 #define CRU_MMC_BUS_GATES 0x84u
 
 enum {

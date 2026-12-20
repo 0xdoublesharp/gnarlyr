@@ -386,7 +386,9 @@ set(ECHO_OVERLAY_IMPORTS
     hal_file_write_open
     hal_system_borrow_listing
     hal_system_borrow_scratch
+    hal_system_clock_mhz
     hal_system_keep_alive
+    hal_system_set_clock_mhz
     hal_input_next_event
     hal_input_waiting
     hal_power_cable
@@ -400,6 +402,7 @@ set(ECHO_OVERLAY_IMPORTS
     image_crc_update
     internal_volume_remount
     sd_eject
+    sd_present
     sd_read
     sd_sector_count
     sd_start
@@ -477,7 +480,6 @@ if(NOT ECHO_RELEASE)
         hal_internal_file_reserve
         hal_internal_file_write
         hal_internal_file_write_at
-        hal_system_clock_mhz
         hal_system_core1_load
         hal_system_idle_microseconds
         hal_system_restart_pending
