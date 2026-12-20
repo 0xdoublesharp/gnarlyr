@@ -285,8 +285,6 @@ static void summary(const ParametricScreen *editor, StringBuilder *builder)
         string_builder_append_char(builder, ' ');
         format_q(builder, filter->q);
     } else {
-        string_builder_append(builder, editor->labels[row]);
-        string_builder_append_char(builder, ' ');
         string_builder_append(builder, editor->details[row]);
     }
 }
@@ -319,6 +317,7 @@ static EqualizerPlotLayout portrait_layout(const Theme *theme, EqualizerPlotLayo
     layout.list.y -= shift;
     layout.list.height -= spacing.dropped * theme->metrics.row_height;
     layout.primary.y = layout.list.y + layout.list.height + (spacing.tight ? pad / 2 : pad);
+    layout.primary.height = 0;
     layout.preamp.y += shift;
     layout.reference.y += shift;
     layout.secondary = (Rect){layout.primary.x, layout.primary.y + layout.primary.height,
@@ -412,8 +411,6 @@ static void draw_selection(const ParametricScreen *editor, Canvas *canvas,
         label_draw(canvas, accent, (Label){layout.primary, detail});
         return;
     }
-    label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-               (Label){layout.primary, editor->labels[editor->list.selected]});
     label_draw_wrapped(canvas, accent, (Label){layout.secondary, detail});
 }
 

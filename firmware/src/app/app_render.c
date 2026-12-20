@@ -277,7 +277,7 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     bar.dial_direction = state->dial_direction;
     bar.dial_tick = state->dial_tick;
 #endif
-    bar.logo = true;
+    bar.logo = !screen->brand_header;
     return bar;
 }
 

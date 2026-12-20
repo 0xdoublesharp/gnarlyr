@@ -1,7 +1,8 @@
 {
   "version": 1,
   "creators": [
-    { "handle": "doublesharp", "name": "Doublesharp", "url": "https://doublesharp.com" }
+    { "handle": "doublesharp", "name": "Doublesharp", "url": "https://doublesharp.com" },
+    { "handle": "ariemdil", "name": "Ariemdil", "url": "https://github.com/elenariemdil-creator" }
   ],
   "themes": [
     {
@@ -345,6 +346,26 @@
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/side-a/theme.json"
+    },
+    {
+      "id": "dcc",
+      "name": "DCC",
+      "uuid": "cf919d24-e7bc-4ad2-9966-8ea7ad603274",
+      "version": "1.0.0",
+      "tagline": "Amber text on near-black with crimson highlights and a neon horizon.",
+      "swatches": [
+        "#080400",
+        "#4a0418",
+        "#eeb631",
+        "#e60452",
+        "#ee3c83"
+      ],
+      "previewUrl": "assets/themes/dcc.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/dcc-1.0.0.gtheme",
+      "sha256": "aa321056375322d0e8195e0d2f31898369c52f6087012fc6580032f4ce1982f5",
+      "creator": "ariemdil",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/dcc/theme.json"
     }
   ],
   "collectors": {

@@ -562,6 +562,22 @@ static void editors_recover_their_curve_after_module_reload_in_draw_and_update(v
     check_editor_reload(&ui.parametric.screen, &ui.parametric.response, &peq);
 }
 
+static void the_chart_takes_the_room_of_the_repeated_name(void)
+{
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        Theme sized = BOARD_THEME;
+        default_theme_set_text_size(&sized, (TextSize)(layout % TEXT_SIZE_COUNT));
+        default_theme_set_orientation(&sized, (Orientation)(layout / TEXT_SIZE_COUNT));
+        EqualizerPlotLayout shared = equalizer_plot_layout(&sized, (FooterHints){0}, true);
+        Rect plot = equalizer_browser_plot_area(&sized);
+        int pad = sized.metrics.padding;
+        int above = theme_is_portrait(&sized) ? shared.list.y + shared.list.height : shared.list.y;
+        CHECK(plot.y >= above);
+        CHECK(plot.y - above <= pad);
+        CHECK_EQUAL(shared.plot.y + shared.plot.height, plot.y + plot.height);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -582,6 +598,7 @@ int main(void)
         TEST_CASE(leaving_editors_skip_plot_after_browser_reclaims_shared_buffer),
         TEST_CASE(replace_slide_from_browser_to_editor_does_not_rebuild_each_frame),
         TEST_CASE(editors_recover_their_curve_after_module_reload_in_draw_and_update),
+        TEST_CASE(the_chart_takes_the_room_of_the_repeated_name),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

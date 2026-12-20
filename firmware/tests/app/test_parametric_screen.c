@@ -4,7 +4,10 @@
 #include "screen_snapshot.h"
 #include "screens/equalizer_plot.h"
 #include "screens/parametric_screen.h"
+#include "text_spy.h"
 #include "ui/label.h"
+
+#include <string.h>
 
 static Settings settings;
 static ParametricScreen editor;
@@ -456,6 +459,43 @@ static void check_caption_drawn(const Theme *theme, EqualizerPlotLayout layout,
     }
 }
 
+static int times_drawn(const char *text)
+{
+    int count = 0;
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strstr(text_spy_entry(index)->shown, text) != NULL) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static void the_highlighted_row_is_named_once_in_every_layout(void)
+{
+    for (int orientation = 0; orientation < 2; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            start();
+            Theme theme = BOARD_THEME;
+            default_theme_set_orientation(&theme, (Orientation)orientation);
+            default_theme_set_text_size(&theme, (TextSize)size);
+            editor.config.theme = &theme;
+            editor.list.theme = &theme;
+            key(KEY_PLAY);
+            key(KEY_BACK);
+            Canvas canvas = canvas_make(
+                pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            for (int depth = 0; depth < 2; depth++) {
+                const char *name = editor.model.label(&editor, editor.list.selected);
+                text_spy_reset();
+                editor.screen.draw(&editor, &canvas);
+                CHECK(name[0] != 0);
+                CHECK_EQUAL(1, times_drawn(name));
+                key(KEY_PLAY);
+            }
+        }
+    }
+}
+
 static void landscape_editors_keep_list_graph_captions_and_hints_apart(void)
 {
     for (int variant = 0; variant < 4 * TEXT_SIZE_COUNT; variant++) {
@@ -483,6 +523,7 @@ int main(void)
         TEST_CASE(add_edit_cancel_keep_and_remove_work_with_buttons),
         TEST_CASE(failed_publication_keeps_the_saved_curve_and_slot_selection_works),
         TEST_CASE(every_native_layout_draws_the_editor_and_graph),
+        TEST_CASE(the_highlighted_row_is_named_once_in_every_layout),
         TEST_CASE(adjusting_keeps_the_full_preamp_caption_visible_in_every_layout),
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
         TEST_CASE(landscape_editors_keep_list_graph_captions_and_hints_apart),
