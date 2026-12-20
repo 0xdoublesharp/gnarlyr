@@ -2,6 +2,7 @@
 
 #include "app/app.h"
 #include "app/debug_loop.h"
+#include "app_render.h"
 #include "app_state.h"
 #include "bluetooth_store.h"
 #include "board.h"

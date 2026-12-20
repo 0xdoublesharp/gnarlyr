@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "app_render.h"
 #include "app_state.h"
 #include "board.h"
 #include "button_caps.h"
