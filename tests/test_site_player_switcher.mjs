@@ -1068,9 +1068,10 @@ test('install.html?player=echo#fosi-neo keeps model guide, switcher, picker, and
   assert.equal(links[3].getAttribute('aria-current'), null);
 });
 
-function bootInstallSteps(href, { storage = new Map(), defaultPlayer } = {}) {
+function bootInstallSteps(href, { storage = new Map(), defaultPlayer, choices = [] } = {}) {
   const guides = {};
-  // Mirrors install.html: ECHO's step ids are generic; the other targets prefix theirs.
+  // Like install.html, ECHO's step ids are generic and the other targets prefix theirs. Some targets
+  // lack a step or hide it here, to reach the fallbacks.
   const steps = {
     echo: [['get'], ['first-install', ['from-custom-firmware']], ['setup'], ['update', ['usb']], ['return-to-stock'], ['recovery']],
     'echo-mini-512': [['echo-mini-512-first-install'], ['echo-mini-512-update']],
@@ -1085,6 +1086,8 @@ function bootInstallSteps(href, { storage = new Map(), defaultPlayer } = {}) {
       const picker = new FakeElement('nav', { class: 'player-picker' });
       for (const id of Object.keys(steps)) picker.append(new FakeElement('a', { href: `#${id}` }));
       body.append(picker);
+      // The MINI route's storage-edition choices, outside every guide (site_install.route_steps).
+      for (const [id, names] of choices) body.append(new FakeElement('p', { class: 'step-choice', id, 'data-step-choice': names }));
       for (const [id, children] of Object.entries(steps)) {
         const guide = new FakeElement('section', { class: 'model-guide', id });
         for (const [stepId, nested = [], hidden = false] of children) {
@@ -1137,6 +1140,18 @@ function bootInstallSteps(href, { storage = new Map(), defaultPlayer } = {}) {
       assert.deepEqual([storage.get(playerStorageKey), storage.get(targetStorageKey)], saved);
     });
   }
+}
+
+for (const [stored, hash] of [[null, '#echo-mini-512-update'], ['echo-mini-8gb', '#echo-mini-8gb-update']]) {
+  test(`on the MINI route a generic step skips the storage choice for ${stored || 'the default edition'}`, () => {
+    const storage = new Map(stored ? [[playerStorageKey, 'echo-mini'], [targetStorageKey, stored]] : []);
+    const { window, env, active } = bootInstallSteps(`${siteOrigin}/echo-mini/install.html#usb`, {
+      storage, defaultPlayer: 'echo-mini', choices: [['usb', 'usb update'], ['update', 'update']],
+    });
+    assert.equal(env.location.hash, hash);
+    assert.deepEqual(active(), [window[playerApiName].getTarget()]);
+    assert.equal(window[playerApiName].get(), 'echo-mini');
+  });
 }
 
 test('with no player context an old ECHO install link still opens ECHO without saving a player', () => {

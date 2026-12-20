@@ -174,8 +174,10 @@ def check_catalog(errors, site, players):
         expected = {f"install.html#{target}", f"recovery.html#{target}", f"docs.html?player={routes[target]}"}
         if missing := expected - links:
             errors.append(f"{target} catalog card missing {', '.join(sorted(missing))}")
+    import site_install
     for guide in ("install", "recovery"):
-        page = Document((site / f"{guide}.html").read_text())
+        # The build writes some install guides from players-config.js.
+        page = Document(site_install.page(site) if guide == "install" else (site / f"{guide}.html").read_text())
         sections = [node["attrs"]["id"] for node in page.nodes if has_class(node, "model-guide")]
         require_match(errors, f"{guide.title()} player instructions", sections, routes)
 

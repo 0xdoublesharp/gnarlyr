@@ -1630,6 +1630,9 @@ footer p { margin-top: 12px; max-width: 760px; }
 .guide-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 26px; }
 .guide-links.player-picker { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 :root[data-selected-player] .model-guide:not(.is-active) { display: none; }
+/* On the MINI route a generic step (#update) asks which storage edition; site.js answers it instead. */
+.step-choice:not(:target), :root[data-selected-player] .step-choice { display: none; }
+.step-choice a { font-weight: 600; }
 .model-guide:focus { outline: none; }
 .model-guide:focus-visible { outline: 2px solid var(--mint); outline-offset: 16px; border-radius: var(--radius); }
 @supports selector(:has(*)) {
