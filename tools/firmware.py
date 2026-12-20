@@ -42,9 +42,10 @@ EMULATOR_BOOT_TESTS = {
 HOST_PRESETS = tuple(EMULATOR_BOOT_TESTS)
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
-    "mini-512-dev": ("mini_512_charger_start", "mini_8gb_charger_start", "mini_512_usb_prompt"),
+    "mini-512-dev": ("mini_512_charger_start", "mini_8gb_charger_start", "mini_512_usb_prompt",
+                     "mini_512_settings_figure"),
     "fosi-neo-dev": ("fosi_neo_charger_start", "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
-                     "fosi_neo_usb_prompt"),
+                     "fosi_neo_usb_prompt", "fosi_neo_settings_figure"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")

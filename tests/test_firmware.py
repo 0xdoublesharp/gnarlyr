@@ -130,9 +130,11 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name + r"\b"):
                 firmware.check_emulator_tests([t for t in present if t["name"] != name], "fosi-neo-dev")
 
-    def test_mini_and_neo_emulator_groups_require_the_running_plug_in_prompt(self):
+    def test_mini_and_neo_emulator_groups_require_the_plug_in_prompt_and_settings_figure(self):
         for preset, name in (("mini-512-dev", "mini_512_usb_prompt"),
-                             ("fosi-neo-dev", "fosi_neo_usb_prompt")):
+                             ("fosi-neo-dev", "fosi_neo_usb_prompt"),
+                             ("mini-512-dev", "mini_512_settings_figure"),
+                             ("fosi-neo-dev", "fosi_neo_settings_figure")):
             with self.subTest(preset=preset):
                 self.assertRegex(name, firmware.test_pattern("emulator", preset))
                 present = [{"name": test} for test in firmware.emulator_tests(preset)]
