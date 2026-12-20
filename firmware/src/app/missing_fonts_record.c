@@ -208,6 +208,7 @@ static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length)
 static void check_lyric_file(MissingScan *scan)
 {
     HalFile file;
+    hal_system_keep_alive();
     if (!hal_file_open(&file, scan->path)) {
         return;
     }
@@ -317,10 +318,10 @@ static uint32_t write_map(const MissingScan *scan, const uint8_t *map, uint32_t 
 
 static void write_text(const MissingScan *scan)
 {
-    uint32_t length = write_map(scan, scan->lyric, write_map(scan, scan->missing, 0));
-    for (uint32_t index = length; index < MISSING_FONTS_FILE_BYTES; index++) {
+    for (uint32_t index = 0; index < MISSING_FONTS_FILE_BYTES; index++) {
         scan->text[index] = 0;
     }
+    (void)write_map(scan, scan->lyric, write_map(scan, scan->missing, 0) + 1);
 }
 
 static void store(const char *path, const uint8_t *bytes, uint32_t size, bool create)

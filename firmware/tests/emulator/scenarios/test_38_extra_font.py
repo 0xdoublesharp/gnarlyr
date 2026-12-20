@@ -231,7 +231,7 @@ class PlayerImageTest(PlayerImageHarness):
                             if face >= IMAGE_FACES and face != IMAGE_FACES + 2))
         self.assert_healthy(session)
 
-    def song_volume(self, font):
+    def song_volume(self, font, lyrics=None):
         from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         folder = IDENTITY.data_directory
@@ -241,6 +241,9 @@ class PlayerImageTest(PlayerImageHarness):
             volume.add_file("extra.font", font, directory=folder + "/fonts")
         volume.add_file(chr(HANGUL) + chr(HANGUL + 1) + " Song.mp3", MP3_FRAME * 40, None,
                         long_name=True)
+        if lyrics is not None:
+            volume.add_file(chr(HANGUL) + chr(HANGUL + 1) + " Song.lrc", lyrics.encode("utf-8"),
+                            None, long_name=True)
         return volume
 
     def test_a_scan_records_the_characters_the_fonts_cannot_draw(self):
@@ -251,6 +254,19 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertIsNotNone(text)
         self.assertEqual(MISSING_FILE_BYTES, len(text))
         self.assertEqual((chr(HANGUL) + chr(HANGUL + 1)).encode("utf-8"), text.rstrip(b"\0"))
+        self.assertGreaterEqual(struct.unpack_from("<I", count)[0], 1)
+        self.assert_healthy(session)
+
+    def test_a_scan_records_lyric_characters_after_the_name_characters(self):
+        lyrics = "\ufeff[00:01.00]" + chr(HANGUL + 2) + chr(HANGUL) + chr(HANGUL + 3) + "\n"
+        session, _ = self.started_session(volume=self.song_volume(None, lyrics))
+        reader = session.fat()
+        text = reader.read("/" + IDENTITY.data_directory + "/fonts/missing.txt")
+        count = reader.read("/" + IDENTITY.data_directory + "/fonts/missing.count")
+        self.assertIsNotNone(text)
+        names = (chr(HANGUL) + chr(HANGUL + 1)).encode("utf-8")
+        sung = (chr(HANGUL + 2) + chr(HANGUL + 3)).encode("utf-8")
+        self.assertEqual(names + b"\0" + sung, text.rstrip(b"\0"))
         self.assertGreaterEqual(struct.unpack_from("<I", count)[0], 1)
         self.assert_healthy(session)
 

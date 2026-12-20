@@ -195,7 +195,7 @@ static void lyric_characters_follow_name_characters_without_counting_as_names(vo
     fake_hal_add_file(LYRIC_PATH, (const uint8_t *)text, sizeof text - 1);
     missing_fonts_record(work, sizeof work, theme.fonts.body);
     const uint8_t *recorded = recorded_text();
-    static const char expected[] = "\xED\x95\x9C\xEA\xB0\x80";
+    static const char expected[] = "\xED\x95\x9C\0\xEA\xB0\x80";
     CHECK(recorded != NULL && memcmp(expected, recorded, sizeof expected) == 0);
     CHECK_EQUAL(1, recorded_names());
 }
@@ -211,7 +211,7 @@ static void lyrics_are_read_to_the_end_across_reads_and_past_a_nul(void)
     size += encode_three(lyric + size, 0xAC00);
     fake_hal_add_file(LYRIC_PATH, lyric, size);
     missing_fonts_record(work, sizeof work, theme.fonts.body);
-    uint32_t length = 0;
+    uint32_t length = 1;
     for (uint32_t index = 0; index < 1200; index++) {
         length += encode_three(expected + length, 0x4E00 + index);
     }
@@ -231,10 +231,23 @@ static void name_characters_keep_their_place_when_lyrics_fill_the_report(void)
     const uint8_t *recorded = recorded_text();
     CHECK(recorded != NULL && memcmp("\xED\x95\x9C", recorded, 3) == 0);
     uint8_t last[3];
-    encode_three(last, 0x4E00 + (MISSING_FONTS_FILE_BYTES - 3) / 3 - 1);
-    CHECK(recorded != NULL && memcmp("\xE4\xB8\x80", recorded + 3, 3) == 0);
-    CHECK(recorded != NULL && memcmp(last, recorded + MISSING_FONTS_FILE_BYTES - 4, 3) == 0);
-    CHECK(recorded != NULL && recorded[MISSING_FONTS_FILE_BYTES - 1] == 0);
+    encode_three(last, 0x4E00 + (MISSING_FONTS_FILE_BYTES - 4) / 3 - 1);
+    CHECK(recorded != NULL && memcmp("\0\xE4\xB8\x80", recorded + 3, 4) == 0);
+    CHECK(recorded != NULL && memcmp(last, recorded + MISSING_FONTS_FILE_BYTES - 3, 3) == 0);
+}
+
+static void the_names_notice_ignores_lyric_characters_that_are_still_missing(void)
+{
+    static const char *const names[] = {"\xEA\xB0\x80"};
+    start();
+    add_library(names, 1);
+    add_hanzi_lyrics(4);
+    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    CHECK_EQUAL(1, missing_fonts_names(theme.fonts.body));
+    attach_hangul();
+    CHECK(font_pack_extra_attached());
+    CHECK_EQUAL(0, missing_fonts_names(theme.fonts.body));
+    extra_font_close(&handle);
 }
 
 static void an_unreadable_lyric_file_still_records_the_names(void)
@@ -435,6 +448,7 @@ int main(void)
         TEST_CASE(lyrics_are_read_to_the_end_across_reads_and_past_a_nul),
         TEST_CASE(name_characters_keep_their_place_when_lyrics_fill_the_report),
         TEST_CASE(an_unreadable_lyric_file_still_records_the_names),
+        TEST_CASE(the_names_notice_ignores_lyric_characters_that_are_still_missing),
         TEST_CASE(tracks_sharing_one_file_read_its_lyrics_once),
         TEST_CASE(non_ascii_paths_and_folders_do_not_count_when_track_tags_are_drawable),
         TEST_CASE(the_notice_goes_away_once_extra_fonts_draw_the_characters),
