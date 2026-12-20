@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from common import parse_players_config
+from common import has_release, parse_players_config, stock_install_state
 import site_discovery
 from site_guide import track_state
 
@@ -836,7 +836,7 @@ def _fill(source, attribute, render):
 
 
 RELEASE_SLOTS = (b"data-player-release-", b"data-player-preview-", b"data-release-track", b"data-track-",
-                 b"data-player-tracks")
+                 b"data-player-tracks", b"data-release-cta", b"data-stock-install")
 
 
 def _join(items):
@@ -844,6 +844,55 @@ def _join(items):
     items = list(items)
     return items[0] if len(items) == 1 else " and ".join(items) if len(items) == 2 \
         else ", ".join(items[:-1]) + ", and " + items[-1]
+
+
+def bind_release_ctas(source, config):
+    """Show each call to action for the release state players-config.js pins.
+
+    An element with data-release-cta="<target, player or *>" (and data-release-cta-track to name a
+    track) and data-release-when="available" shows once that release exists; "upcoming" shows until
+    then, as "Early Preview · Watch releases" and the build guide. site.js swaps them when GitHub
+    publishes a release the manifest does not pin yet.
+    """
+    def show(match):
+        attrs = _attributes(match[0])
+        if "data-release-cta" not in attrs:
+            return match[0]
+        when = attrs.get("data-release-when")
+        if when not in ("available", "upcoming"):
+            raise ValueError(f"A release call to action needs data-release-when: {match[0]}")
+        scope, track = attrs["data-release-cta"], attrs.get("data-release-cta-track")
+        if scope != "*" and scope not in config["targets"] and scope not in {p["id"] for p in config["players"]}:
+            raise ValueError(f"Unknown release call to action scope: {scope}")
+        if track is not None and track not in config["tracks"]:
+            raise ValueError(f"Unknown release call to action track: {track}")
+        return _set_hidden(match[0], (when == "available") != has_release(config, scope, track))
+
+    return _OPENING_TAG.sub(show, source)
+
+
+def bind_stock_install(source, config, page):
+    """Keep the first-install wording that matches each target's stockInstallVerified and
+    stockInstallAlpha flags: data-stock-install="<target>" data-stock-install-when="verified|alpha|none"."""
+    found = set()
+    kept = set()
+
+    def keep(match):
+        attrs = _attributes(match[1])
+        target_id = attrs["data-stock-install"]
+        if target_id not in config["targets"]:
+            raise ValueError(f"{page}: unknown stock install target {target_id}")
+        found.add(target_id)
+        if attrs.get("data-stock-install-when") != stock_install_state(config["targets"][target_id]):
+            return ""
+        kept.add(target_id)
+        return match[0]
+
+    source = re.sub(r'(<([a-z][a-z0-9]*)\b[^>]*\sdata-stock-install="[^"]*"[^>]*>).*?</\2>', keep, source, flags=re.S)
+    if missing := found - kept:
+        raise ValueError(f"{page}: no first-install wording for {', '.join(sorted(missing))} "
+                         f"in the state players-config.js sets")
+    return source
 
 
 def bind_release_labels(files):
@@ -871,16 +920,23 @@ def bind_release_labels(files):
         return [player for player in config["players"] if track_id in player["tracks"]]
 
     def track_links(track_id):
+        # Each player links to its install guide once the track has a release for it, and to its
+        # hub until then; site.js swaps them when GitHub publishes one.
         links = []
         for player in track_players(track_id):
-            anchor = ""
+            anchor = query = ""
             if track_id != player["defaultTrack"]:
                 anchor = player["defaultTarget"] + "-" + tracks[track_id]["channel"]
                 if anchor not in install_ids:
                     raise ValueError(f"install.html needs #{anchor} for {player['shortName']} on {track_id}")
-                anchor = "#" + anchor
-            href = html_escape(f"/{player['slug']}/install.html{anchor}", quote=True)
-            links.append(f'<a href="{href}">{html_escape(player["shortName"])}</a>')
+                anchor, query = "#" + anchor, "?track=" + track_id
+            released = has_release(config, player["id"], track_id)
+            scope = f'data-release-cta="{html_escape(player["id"], quote=True)}" data-release-cta-track="{track_id}"'
+            for when, href in (("available", f"/{player['slug']}/install.html{anchor}"),
+                               ("upcoming", f"/{player['slug']}/{query}")):
+                hidden = "" if (when == "available") == released else " hidden"
+                links.append(f'<a href="{html_escape(href, quote=True)}" {scope} data-release-when="{when}"{hidden}>'
+                             f'{html_escape(player["shortName"])}</a>')
         return links
 
     def pill(tag, target_id, _):
@@ -966,9 +1022,19 @@ def bind_release_labels(files):
             release = _track_release(config, track_id)
             tag = html_escape(release["tag"]) + " " if release else ""
             head = f'<span class="release-badge release-badge--{channel}"{badge[0]}>{tag}{badge[1]}</span>'
-            return match[1] + "\n    " + head + "\n    " + "\n    ".join(track_links(track_id)) + "\n  " + match[4]
+            # The row's translated "Watch releases" and "Build guide" links show until the track has a release.
+            ctas = re.findall(r'<a\b[^>]*\sdata-track-cta="[^"]*"[^>]*>.*?</a>', match[3], re.S)
+            if not ctas and not has_release(config, "*", track_id):
+                raise ValueError(f"{name}: the {track_id} track row needs data-track-cta links until it has a release")
+            ctas = [re.sub(r"^<a\b[^>]*>", lambda tag: bind_release_ctas(_set_attribute(_set_attribute(
+                _set_attribute(tag[0], "data-release-cta", "*"), "data-release-cta-track", track_id),
+                "data-release-when", "upcoming"), config), cta) for cta in ctas]
+            return (match[1] + "\n    " + head + "\n    " + "\n    ".join([*track_links(track_id), *ctas])
+                    + "\n  " + match[4])
 
         source = re.sub(r'(<div\b[^>]*\sdata-release-track="([^"]+)"[^>]*>)(.*?)(</div>)', track_row, source, flags=re.S)
+        source = bind_release_ctas(source, config)
+        source = bind_stock_install(source, config, name)
         if name == "index.html":
             rows = re.findall(r'\sdata-release-track="([^"]+)"', original)
             if rows != list(tracks):

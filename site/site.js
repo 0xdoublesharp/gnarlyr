@@ -1961,6 +1961,8 @@
     // Links to a page per track, such as the header's Known issues (data-track-link="knownIssues").
     const trackLinks = [...document.querySelectorAll('[data-track-link]')];
     const trackSwitches = [...document.querySelectorAll('[data-track-switch]')];
+    // Calls to action that wait for a release (publish_site.py bind_release_ctas writes the first state).
+    const releaseCtas = [...document.querySelectorAll('[data-release-cta]')];
     let guideModel = guideDefaultModel;
 
     function hashElement(hash = location.hash) {
@@ -2113,6 +2115,27 @@
       syncTrackSwitches();
     }
     document.addEventListener('gnarlyr:releases-updated', updateTrackLabels);
+
+    // Whether a target, a player's targets or any target ("*") has a release, optionally on one track.
+    // Mirrors common.has_release, which answers from the manifest pins at build time.
+    function hasRelease(scope, trackId) {
+      const profile = PLAYER_MAP.get(scope);
+      const targets = scope === '*' ? [...TARGET_MAP.keys()] : profile ? profile.targets || [] : [scope];
+      return targets.some((targetId) => {
+        const info = resolvedReleases?.[targetId];
+        return [info?.primary, info?.preview].some(release => release && (!trackId || trackOfTag(release.tag) === trackId));
+      });
+    }
+
+    // "Early Preview · Watch releases" and the build guide until a release publishes, then the install link.
+    function syncReleaseCtas() {
+      if (!resolvedReleases) return;
+      for (const el of releaseCtas) {
+        const hide = (el.dataset.releaseWhen === 'available') !== hasRelease(el.dataset.releaseCta, el.dataset.releaseCtaTrack);
+        if (el.hidden !== hide) el.hidden = hide;
+      }
+    }
+    document.addEventListener('gnarlyr:releases-updated', syncReleaseCtas);
 
     function syncTrackLinks() {
       for (const link of trackLinks) {
@@ -2482,12 +2505,13 @@
       notify: false,
     });
 
-    const needsReleases = hasReleaseSlots || playerFunnel || document.querySelector('#download-packs');
+    const needsReleases = hasReleaseSlots || playerFunnel || releaseCtas.length || document.querySelector('#download-packs');
     const cachedReleases = needsReleases ? readSessionCache(RELEASES_CACHE_KEY) : null;
     releaseAssets = cachedReleases || [];
     resolvedReleases = resolveAllReleases(cachedReleases || [], { includeManifestFallback: !cachedReleases });
     updateFunnelBadge();
     updateTrackLabels();
+    syncReleaseCtas();
     if (needsReleases) {
       renderReleases();
       if (!cachedReleases && typeof fetch === 'function' && /^https?:$/i.test(location.protocol || '')) {
@@ -2525,6 +2549,7 @@
       resolveTarget: resolveTargetReleases,
       resolveAll: resolveAllReleases,
       get: (targetId) => resolvedReleases[normalizeTarget(targetId) || targetId] || null,
+      hasRelease,
       getAll: () => ({ ...resolvedReleases }),
       assets: () => releaseAssets,
       refresh: refreshReleases,

@@ -1086,6 +1086,21 @@
       "source": "Choose a player",
       "source_sha256": "79e640291ad33619eba82769c6102aaa1cb6d63fffb264c1dd784b6145a369af",
       "translation": "プレーヤーを選ぶ"
+    },
+    "home.watch": {
+      "source": "Watch releases ↗",
+      "source_sha256": "2396c1a0e49a23c00f9aefdad2e539248e07aa1dee8974be7c9556b07937f8e4",
+      "translation": "リリースをチェック ↗"
+    },
+    "home.build-guide": {
+      "source": "Build guide →",
+      "source_sha256": "ae39ae2afbaff642e564b1b82201982efd1125d546fae27554308f0df487dc7c",
+      "translation": "ビルドガイド →"
+    },
+    "home.neo-fit-alpha": {
+      "source": "A first install from Fosi firmware is an unverified Early Preview step. After that, update Gnarlyr over USB.",
+      "source_sha256": "76e9936e428f5d34b0b03fdf789e3a0268b98ebf86a7bdfe14b617ab64b0ecc3",
+      "translation": "Fosiファームウェアからの初回インストールは、未検証の早期プレビュー手順です。その後はUSBでGnarlyrを更新できます。"
     }
   }
 }

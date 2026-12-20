@@ -2,6 +2,7 @@
 from html import escape
 from typing import NamedTuple
 
+from common import stock_install_state
 from echo_debug import IDENTITY
 
 BRAND = IDENTITY['name']
@@ -136,16 +137,32 @@ DISCLOSURE = ('<p class="affiliate-disclosure" id="shop-disclosure">Players ship
               f'{BRAND} is free. As an Amazon Associate I earn from qualifying purchases, which help fund development.</p>')
 
 
+def release_cta(config, scope, label, href, *, track=None, cls="", build="build.html"):
+    """An install link once players-config.js pins a release for the scope (a target, a player or "*"),
+    and "Early Preview · Watch releases" with the build guide until then. publish_site.py and site.js
+    choose which shows."""
+    attrs = f'data-release-cta="{escape(scope)}"' + (f' data-release-cta-track="{escape(track)}"' if track else "")
+    css = f' class="{cls}"' if cls else ""
+    return (f'<a{css} href="{escape(href)}" data-cta="install" {attrs} data-release-when="available">{escape(label)} →</a>'
+            f'<a{css} href="{escape(config["releasesUrl"])}" {attrs} data-release-when="upcoming">'
+            f'Early Preview · Watch releases ↗</a>'
+            f'<a href="{escape(build)}" {attrs} data-release-when="upcoming">Build guide →</a>')
+
+
 def setup(player, targets):
-    target = targets[player["defaultTarget"]]
-    if target.get("stockInstallAlpha"):
-        return f"Use the first-install file on Fosi firmware or the update file on {BRAND}.", "Try the DAP Neo alpha"
+    """What to check before switching, and the install link's label."""
     if len(player["targets"]) > 1:
         return "Choose the 512 MB or 8 GB build to match your MINI’s internal storage.", "Choose a MINI build"
+    state = stock_install_state(targets[player["defaultTarget"]])
+    if state == "alpha":
+        return (f"A first install from stock firmware is an unverified Early Preview step. "
+                f"After that, update {BRAND} over USB."), f"Install {BRAND}"
+    if state == "none":
+        return f"Update {BRAND} over USB. A first install from stock firmware isn’t available yet.", f"Install {BRAND}"
     return 'Both storage sizes support installation. Back up your music before switching.', f"Install {BRAND}"
 
 
-def comparison(info, player, targets):
+def comparison(config, info, player, targets):
     name, slug = player["name"], player["slug"]
     warning, action = setup(player, targets)
     title = f"{BRAND} vs {info.peer} on {name}" if info.peer != "Rockbox" else f"{BRAND} on {name} vs Rockbox players"
@@ -166,7 +183,7 @@ def comparison(info, player, targets):
         <section><h2>{escape(other)}</h2><p>{escape(info.tradeoff)}</p>
           <a href="{escape(info.source)}">{escape(info.peer)} documentation ↗</a></section>
         <section><h2>Before you switch</h2><p>{escape(warning)}</p>
-          <div class="discovery-links"><a href="/{slug}/{install}" data-cta="install">{action} →</a>
+          <div class="discovery-links">{release_cta(config, player["id"], action, f"/{slug}/{install}")}
           <a href="/{slug}/{recovery}">Recovery options</a></div></section>
       </div>
       <div class="discovery-links">{hardware}<a href="choose-a-player.html" data-cta="shop">Choosing a player? →</a>
@@ -224,7 +241,7 @@ def buying(config, players, targets):
 def guides(config):
     players = {player["id"]: player for player in config["players"]}
     for path, info in COMPARISONS.items():
-        yield path, comparison(info, players[info.player], config["targets"])
+        yield path, comparison(config, info, players[info.player], config["targets"])
     yield "choose-a-player.html", buying(config, players, config["targets"])
     echo, mini = players["echo"], players["echo-mini"]
     echo_tracks = " or ".join(config["tracks"][track]["label"] for track in echo["tracks"])

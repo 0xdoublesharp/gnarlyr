@@ -136,10 +136,15 @@ class PublishedLanguageTests(unittest.TestCase):
             stable = publisher.load_players_config(self.files["players-config.js"])["targets"]["echo"]["releases"]["stable"]
             for channel, key, tag in (("stable", "home.m185", stable["tag"] + " "), ("alpha", "home.m186", "")):
                 self.assertIn(f'release-badge--{channel}">{tag}{messages[key]["translation"]}</span>', html)
-            # The build lists each track's players from players-config.js, by product name.
-            for href, name in (("/echo/install.html", "ECHO"), ("/echo-mini/install.html", "ECHO MINI"),
-                               ("/fosi-dap-neo/install.html", "DAP Neo"), ("/echo/install.html#echo-alpha", "ECHO")):
-                self.assertIn(f'<a href="{href}">{name}</a>', html)
+            # The build lists each track's players from players-config.js, by product name, and the
+            # translated releases and build guide links while a track has no release.
+            self.assertIn('<a href="/echo/install.html" data-release-cta="echo" data-release-cta-track="1.0" '
+                          'data-release-when="available">ECHO</a>', html)
+            for href, name in (("/echo/?track=1.1", "ECHO"), ("/echo-mini/", "ECHO MINI"), ("/fosi-dap-neo/", "DAP Neo")):
+                self.assertRegex(html, rf'<a href="{re.escape(href)}" data-release-cta="[a-z-]+" data-release-cta-track="1.1" '
+                                       rf'data-release-when="upcoming">{name}</a>')
+            for key in ("home.watch", "home.build-guide"):
+                self.assertRegex(html, r'data-release-when="upcoming">' + re.escape(messages[key]["translation"]) + "</a>")
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):

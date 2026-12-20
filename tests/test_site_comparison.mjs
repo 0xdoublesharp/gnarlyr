@@ -224,7 +224,7 @@ function matrix(label, rows) {
 
 const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push(text); return Promise.resolve(); } });
 
-function load(address, { restoredWeight, stored, clipboard = workingClipboard(), config = playersConfig } = {}) {
+function load(address, { restoredWeight, stored, clipboard = workingClipboard(), config = playersConfig, released = new Set() } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
   const selectionListeners = new Map();
   const playerChanges = [];
@@ -325,6 +325,8 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard(),
   const navigator = clipboard ? { clipboard } : {};
   runInNewContext(source, {
     document, location, history, navigator, localStorage: { getItem: () => stored }, setTimeout, clearTimeout, Option: FakeOption, URL, URLSearchParams,
+    // Which player and track pairs GitHub has a release for, as site.js hasRelease reports them.
+    [`${own}Releases`]: { hasRelease: (player, track) => released.has(`${player} ${track}`), get: () => null },
     [`${own}Player`]: {
       config,
       getProfile: player => config.players.find(profile => profile.id === player),
@@ -357,6 +359,7 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard(),
     playerChanges,
     playerNavigation,
     playerChange: player => selectionListeners.get(playerChangeEvent)?.({ detail: { player } }),
+    releasesUpdated: () => selectionListeners.get(`${own}:releases-updated`)?.({}),
     query: selector => root.querySelector(selector),
     queryAll: selector => root.querySelectorAll(selector),
     copyState: () => ({
@@ -685,13 +688,28 @@ test('the ECHO version preset compares features on identical hardware and surviv
   assert.match(cell(echoAlpha, 'playlists').textContent, /MixCDs.*M3U8 export/);
   assert.match(cell(echoAlpha, 'views').textContent, /480 × 222.*animated themes/);
   assert.match(cell(echoAlpha, 'eq').textContent, /hardware EQ · stereo width/);
-  assert.equal(cell(echoAlpha, 'install').querySelector('a').getAttribute('href'), '/echo/install.html#echo-alpha');
+  // Without a 1.1 build the install cell offers the releases page and the build guide, not a download.
+  const links = () => cell(echoAlpha, 'install').querySelectorAll('.comparison-sources a').map(a => a.getAttribute('href'));
+  assert.deepEqual(links(), [playersConfig.releasesUrl, '/build.html']);
+  assert.doesNotMatch(cell(echoAlpha, 'install').textContent, /download it/);
   assert.equal(cell(echoAlpha, 'jacks').parentElement.hidden, true);
   assert.equal(cell(echoAlpha, 'playlists').parentElement.hidden, false);
   assert.equal(cell(echoAlpha, 'price').querySelector('.comparison-price-link').getAttribute('href'),
     cell(echo, 'price').querySelector('.comparison-price-link').getAttribute('href'));
   await view.copyLink();
   assert.deepEqual(load(view.clipboard.writes.at(-1)).checked(), [echo, echoAlpha]);
+});
+
+test('a track install cell offers its download once the track publishes', () => {
+  const released = new Set();
+  const view = load('?matrix-fixture&compare=echo-versions', { released });
+  const install = () => view.query(spec('install', echoAlpha));
+  assert.match(install().textContent, /No ECHO Preview download yet/);
+  released.add('echo 1.1');
+  view.releasesUpdated();
+  assert.deepEqual(install().querySelectorAll('.comparison-sources a').map(a => a.getAttribute('href')), ['/echo/install.html#echo-alpha']);
+  assert.match(install().textContent, /download it for USB installation/);
+  assert.match(install().querySelector('summary').textContent, /guided Companion install/);
 });
 
 test('each player has independent ratings, setup instructions, audio modes and offers', async () => {

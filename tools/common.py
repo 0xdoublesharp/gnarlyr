@@ -102,3 +102,31 @@ def release_aliases(config):
 def setting_titles(entries):
     """Read the original positional and newer designated menu initializers."""
     return re.findall(r"\{\s*(?:\.title\s*=\s*)?(STR_[A-Z0-9_]+)\s*,", entries)
+
+
+def _track_of(tag):
+    match = re.fullmatch(r"v([0-9]+)\.([0-9]+)\.[0-9]+(?:-[0-9A-Za-z.-]+)?", str(tag))
+    return f"{match[1]}.{match[2]}" if match else None
+
+
+def has_release(config, scope="*", track=None):
+    """Whether players-config.js pins a download for a target, a player's targets, or any target ("*"),
+    optionally on one track. site.js hasRelease asks the same of the live GitHub releases."""
+    players = {player["id"]: player for player in config["players"]}
+    targets = list(config["targets"]) if scope == "*" else players[scope]["targets"] if scope in players else [scope]
+    for target_id in targets:
+        target = config["targets"][target_id]
+        if target.get("hardwareDownloads") is False:
+            continue
+        for pin in target.get("releases", {}).values():
+            if pin and (track is None or _track_of(pin.get("tag")) == track):
+                return True
+    return False
+
+
+def stock_install_state(target):
+    """How the site describes a first install from stock firmware, from the target's flags:
+    verified, alpha (an unverified Early Preview step) or none."""
+    if target.get("stockInstallVerified"):
+        return "verified"
+    return "alpha" if target.get("stockInstallAlpha") else "none"

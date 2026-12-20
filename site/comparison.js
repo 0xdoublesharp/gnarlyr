@@ -37,6 +37,15 @@
     m3u: 'Export plain mixes as M3U8 from a single drive.',
   };
   const priceOf = player => table.querySelector(`#player-price-row [data-player="${player}"] summary`)?.textContent;
+  // First-install wording follows the target's stockInstallVerified and stockInstallAlpha flags.
+  const neoTarget = playerApi?.getTargetProfile?.('fosi-neo');
+  const neoStock = neoTarget?.stockInstallFile || 'DP3_V898.IMG';
+  const neoUpdate = neoTarget?.primaryAsset || 'GNRNEO.IMG';
+  const neoInstall = neoTarget?.stockInstallVerified
+    ? `Use ${neoStock} on Fosi firmware and ${neoUpdate} to update Gnarlyr. Copy the image to internal storage and eject.`
+    : neoTarget?.stockInstallAlpha === false
+      ? `Use ${neoUpdate} to update Gnarlyr. A first install from Fosi firmware isn’t available yet.`
+      : `A first install with ${neoStock} on Fosi firmware is an unverified Early Preview step. Use ${neoUpdate} to update Gnarlyr. Copy the image to internal storage and eject.`;
   const screen = (id, fallback) => playerApi?.getProfile(id)?.screen?.label || fallback;
   const alphaViews = (id, size, deck) => [
     screen(id, size) + ' · ' + deck + ' · screen transitions · animated themes',
@@ -76,9 +85,9 @@
         ...alphaSpecs,
         views: alphaViews('fosi-neo', '320 × 240', 'Reel-to-reel'),
         eq: ['hardware EQ · stereo width', 'Import AutoEQ or Equalizer APO curves and save eight presets. The CS43198 can apply compatible curves of up to three filters through 176.4 kHz. Other local PCM curves use software EQ.', 'docs.html#sound', 'DAP Neo sound settings'],
-        price: [priceOf('fosi') || 'DAP Neo', 'Ships with Fosi firmware. Gnarlyr is a separate download.', 'install.html#fosi-neo', 'Check compatibility'],
+        price: [priceOf('fosi') || 'DAP Neo', 'Ships with Fosi firmware. Gnarlyr installs separately and is free.', 'install.html#fosi-neo', 'Check compatibility'],
         formats: ['DSD64 via DoP64 · QOA', 'DSD64 can play as DoP64 through the 3.5 mm output with processing bypassed. QOA files play too.', 'docs.html#music', 'Player guide'],
-        install: ['', 'Use DP3_V898.IMG on Fosi firmware and GNRNEO.IMG to update Gnarlyr. Copy the image to internal storage and eject.', 'install.html#fosi-neo', 'DAP Neo install guide'],
+        install: ['', neoInstall, 'install.html#fosi-neo', 'DAP Neo install guide'],
         restore: ['Stock DP3_V162.IMG copy', 'Copy the verified stock image to internal storage on a working DAP Neo. Contact Fosi Audio support if the internal drive is unavailable.', 'recovery.html#fosi-neo', 'DAP Neo recovery guide', 2],
         'usb-dac': ['DoP64 · hardware EQ', 'The single CS43198 applies compatible hardware EQ to PCM up to 176.4 kHz. Tap Center to send play/pause, hold Center for the DAC menu, and use the wheel or Vol± for volume.', 'docs.html#usb-dac-audio', 'DAP Neo USB audio guide'],
         controls: ['scroll wheel · Center + Vol± to skip · Power + wheel to seek · configurable button combinations · inline remote', 'Turn the wheel to browse and press Center to select. Hold Vol− and turn left to go back. Wheel acceleration, the wheel indicator and Back hints are optional.', 'docs.html', 'DAP Neo player guide'],
@@ -123,6 +132,8 @@
           ...features.specs,
           install: ['guided Companion install', `Select the ${tracks[track].label.toLowerCase()} in Companion’s Nightly channel or download it for USB installation.`, 'install.html#' + profile.defaultTarget + '-' + channel, heading],
         },
+        // Until the track publishes a build there is nothing to download.
+        upcomingInstall: [`No ${heading} download yet. Watch the releases page for the first build, or build it from source.`, 'build.html', 'Build guide'],
       };
       models.push(variant);
       groups[id + '-versions'] = [...(groups[id + '-versions'] || [setup(id)]), setup(variant)];
@@ -182,6 +193,34 @@
     details.replaceChildren(summary, copy, sources);
   }
 
+  const released = profile => globalThis.gnarlyrReleases?.hasRelease?.(profile.player, profile.track) ?? false;
+
+  // A track's install cell offers its download once the track has a release, and the releases
+  // page and build guide until then. Only the explanation changes, so the term index holds.
+  function renderTrackInstall(cell, id) {
+    const profile = variants[id];
+    const ready = released(profile);
+    if (cell.dataset.released === String(ready)) return;
+    cell.dataset.released = String(ready);
+    const [, copy, sources] = cell.querySelector('details').children;
+    const [description, path, source] = ready ? profile.specs.install.slice(1) : profile.upcomingInstall;
+    copy.textContent = description;
+    const slug = playerApi?.getProfile(profile.player)?.slug || profile.slug;
+    const link = document.createElement('a');
+    const prefix = playerGuide.test(path) ? '/' + slug + '/' : '/';
+    link.setAttribute('href', /^https?:$/i.test(location.protocol) ? prefix + path : path);
+    link.textContent = source;
+    const links = [link];
+    const releasesUrl = playerApi?.config?.releasesUrl;
+    if (!ready && releasesUrl) {
+      const watch = document.createElement('a');
+      watch.setAttribute('href', releasesUrl);
+      watch.textContent = 'Watch releases ↗';
+      links.unshift(watch, ' · ');
+    }
+    sources.replaceChildren(...links);
+  }
+
   function configureCell(cell, id) {
     const profile = variants[id];
     const player = playerApi?.getProfile(profile.player || id);
@@ -197,6 +236,7 @@
     const spec = profile.specs?.[key];
     const codec = profile.codecs?.[cell.getAttribute('data-gnarlyr-format')];
     if (spec) renderSpec(cell, spec, slug);
+    if (key === 'install' && profile.track) renderTrackInstall(cell, id);
     else if (codec) cell.querySelector('[data-variant]').textContent = codec;
     else if (/^https?:$/i.test(location.protocol)) {
       // Copies of common rows must point at the guide for their own column,
@@ -252,7 +292,12 @@
       if (template.hasAttribute('data-gnarlyr-spec') || template.hasAttribute('data-gnarlyr-format')) indexTerms(cells);
     }
   }
-  document.addEventListener('gnarlyr:releases-updated', displayVersions);
+  document.addEventListener('gnarlyr:releases-updated', () => {
+    displayVersions();
+    for (const id of models.filter(model => variants[model].track)) {
+      for (const cell of table.querySelectorAll(`[data-gnarlyr-spec="install"][data-player="${setup(id)}"]`)) renderTrackInstall(cell, id);
+    }
+  });
   groups.gnarlyr = Object.keys(devices).map(setup);
 
   const names = new Map([...table.querySelectorAll('thead [data-player]')].map(heading => [

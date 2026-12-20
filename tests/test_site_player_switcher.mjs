@@ -2915,3 +2915,21 @@ test('the guide offers an in-page switch to the player\'s other track', () => {
   api.set('echo-mini');
   assert.equal(slot.hidden, true);
 });
+
+test('release calls to action swap to the install link once GitHub publishes a build', async () => {
+  const cta = (scope, when, track) => new FakeElement('a', {
+    'data-release-cta': scope, 'data-release-when': when, ...(track && { 'data-release-cta-track': track }),
+    ...(when === 'available' && { hidden: '' }),
+  });
+  const neoInstall = cta('fosi-neo', 'available');
+  const neoWatch = cta('fosi-neo', 'upcoming');
+  const miniWatch = cta('echo-mini', 'upcoming', '1.1');
+  const rowWatch = cta('*', 'upcoming', '1.1');
+  const stableInstall = cta('echo', 'available', '1.0');
+  const { window } = bootSite({ buildDom(body) { body.append(neoInstall, neoWatch, miniWatch, rowWatch, stableInstall); } });
+  // The manifest pins ECHO 1.0 only.
+  assert.deepEqual([neoInstall, neoWatch, miniWatch, rowWatch, stableInstall].map(el => el.hidden), [true, false, false, false, false]);
+  await window[releasesApiName].refresh({ releases: [{ tag_name: 'v1.1.0-alpha.1', assets: [neoImage] }] });
+  assert.deepEqual([neoInstall, neoWatch, miniWatch, rowWatch].map(el => el.hidden), [false, true, false, true]);
+  assert.equal(window[releasesApiName].hasRelease('echo-mini', '1.1'), false);
+});

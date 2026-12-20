@@ -277,15 +277,35 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         publisher.bind_release_labels(files)
         return {name: files[name].decode() for name in pages}
 
+    @staticmethod
+    def shown_links(source):
+        return [(href, text) for href, attrs, text in re.findall(r'<a href="([^"]+)"([^>]*)>([^<]+)</a>', source)
+                if not re.search(r"\shidden\b", attrs)]
+
     def test_badges_and_track_lists_are_written_from_the_manifest(self):
         pages = self.bind()
         rows = dict(re.findall(r'<div data-release-track="([^"]+)">(.*?)</div>', pages["index.html"], re.S))
-        self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>', rows["1.0"]), [("/echo/install.html", "ECHO")])
-        self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>', rows["1.1"]), [
-            ("/echo/install.html#echo-alpha", "ECHO"),
-            ("/echo-mini/install.html", "ECHO MINI"),
-            ("/fosi-dap-neo/install.html", "DAP Neo"),
+        self.assertEqual(self.shown_links(rows["1.0"]), [("/echo/install.html", "ECHO")])
+        # Nothing is published on 1.1 yet, so its players link to their hubs and the row offers
+        # the releases page and the build guide instead of an empty download page.
+        self.assertEqual(self.shown_links(rows["1.1"]), [
+            ("/echo/?track=1.1", "ECHO"),
+            ("/echo-mini/", "ECHO MINI"),
+            ("/fosi-dap-neo/", "DAP Neo"),
+            ("https://github.com/0xdoublesharp/gnarlyr/releases", "Watch releases ↗"),
+            ("build.html", "Build guide →"),
         ])
+        self.assertIn('<a href="/echo/install.html#echo-alpha" data-release-cta="echo" data-release-cta-track="1.1" '
+                      'data-release-when="available" hidden>ECHO</a>', rows["1.1"])
+        players = pages["players.html"]
+        for target in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            card = re.findall(rf'<a [^>]*data-release-cta="{target}"[^>]*>[^<]+</a>', players)
+            self.assertEqual([text for text in card if " hidden" not in text.split(">")[0]], [
+                f'<a class="button" href="https://github.com/0xdoublesharp/gnarlyr/releases" data-release-cta="{target}" '
+                'data-release-when="upcoming">Early Preview · Watch releases ↗</a>',
+                f'<a class="text-link" href="build.html" data-release-cta="{target}" data-release-when="upcoming">Build guide →</a>',
+            ], target)
+        self.assertNotIn(" alpha →", players)
         self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.0"]), ["v1.0.1 Stable"])
         self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.1"]), ["Early Preview"])
         self.assertIn('release-badge--alpha" data-i18n="home.m186">Early Preview</span>', rows["1.1"])
@@ -333,6 +353,33 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         self.assertIn('data-release-track-option="1.1">v1.1.0-alpha.1 Preview</option>', pages["languages.html"])
         row = re.search(r'<div data-release-track="1.1">(.*?)</div>', pages["index.html"], re.S)[1]
         self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', row), ["v1.1.0-alpha.1 Preview"])
+        # The real download link returns for the player with a build; the others keep their hub links.
+        self.assertEqual(self.shown_links(row), [
+            ("/echo/?track=1.1", "ECHO"), ("/echo-mini/", "ECHO MINI"), ("/fosi-dap-neo/install.html", "DAP Neo")])
+        self.assertIn('<a class="button" href="install.html#fosi-neo" data-cta="install" data-release-cta="fosi-neo" '
+                      'data-release-when="available">Install on DAP Neo →</a>', pages["players.html"])
+
+    def test_first_install_wording_follows_the_stock_install_flags(self):
+        pages = self.bind(pages=("index.html", "install.html", "players.html", "comparison.html"))
+        del pages["install.html"]
+        neo = "A first install from Fosi firmware is an unverified Early Preview step. After that, update Gnarlyr over USB."
+        self.assertIn(neo, pages["index.html"])
+        self.assertIn(neo, pages["players.html"])
+        self.assertIn("First install from Fosi firmware: an unverified Early Preview step.", pages["comparison.html"])
+        for page in pages.values():
+            self.assertNotIn("Install from Fosi firmware or update", page)
+            self.assertNotIn("No first install of", page)
+            self.assertEqual(page.count('data-stock-install="fosi-neo"'), 1)
+        config = self.raw_config()
+        config["targets"]["fosi-neo"]["stockInstallVerified"] = True
+        pages = self.bind(config, pages=("index.html", "install.html", "players.html"))
+        self.assertIn("Install from Fosi firmware or update Gnarlyr over USB.", pages["index.html"])
+        self.assertNotIn("unverified", pages["players.html"])
+        # The homepage has no wording for a player without a first install, so the build stops.
+        config["targets"]["fosi-neo"].update(stockInstallVerified=False, stockInstallAlpha=False)
+        self.assertIn("isn’t available yet", self.bind(config, pages=("players.html",))["players.html"])
+        with self.assertRaisesRegex(ValueError, "no first-install wording for fosi-neo"):
+            self.bind(config, pages=("index.html", "install.html"))
 
     def test_local_alpha_preview_labels_the_staged_builds_without_live_links(self):
         files = {name: (publisher.SITE / name).read_bytes() for name in (*self.PAGES, "players-config.js", "site.js")}
