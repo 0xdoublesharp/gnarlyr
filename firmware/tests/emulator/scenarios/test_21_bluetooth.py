@@ -420,6 +420,17 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLess(dozed["core0_busy_percent"], awake["core0_busy_percent"], (awake, dozed))
         self.assert_healthy(rig.session)
 
+    def test_bluetooth_uart_clocks_stay_stopped_when_bluetooth_was_never_turned_on(self):
+        from player_image_harness import STARTUP_WORK_MS
+        session = self.session()
+        session.run_to_home_screen()
+        machine = session.machine
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+        self.assertFalse(machine.bluetooth.powered)
+        self.assertFalse(machine.bluetooth.clock_running())
+        self.assertEqual([], machine.bluetooth.gated_accesses)
+        self.assert_healthy(session)
+
     def test_a_dozing_radio_stops_its_uart_clocks_and_play_links_and_streams_again(self):
         rig, module, _ = self.bluetooth_rig(on_bluetooth=True, in_range=False)
         rig.open_songs()
