@@ -196,6 +196,65 @@ static int footer_height(const Theme *theme, FooterHints hints, FooterMemo *memo
     return memo->band;
 }
 
+#if USB_SCREEN_FOCUS
+bool usb_screen_focus(AppUsbStatus status)
+{
+    const UsbScene *scene = usb_screen_scene(status);
+    return status.view == APP_USB_STORAGE && status.scene != NULL &&
+           usb_screen_shows_traffic(scene) && scene->page == USB_SCENE_OVERVIEW;
+}
+
+int usb_screen_hint_page(const UsbScene *scene)
+{
+    return (int)(scene->link.seconds / USB_SCREEN_HINT_SECONDS % 3 / 2);
+}
+
+static FooterHints hint_page(const UsbScene *scene, int page)
+{
+    FooterHints hints = footer_of(scene);
+    int last = hints.count - 1;
+    hints.items += page == 0 ? last : 0;
+    hints.count = (uint8_t)(page == 0 ? 1 : last);
+    return hints;
+}
+
+static bool hints_turn(const Theme *theme, FooterHints hints)
+{
+    int width = theme->metrics.screen_width - 2 * theme->metrics.padding;
+    return hints.count > 1 && footer_hints_lines(theme, hints, width) > 1;
+}
+
+static int focus_band(const Theme *theme, const UsbScene *scene)
+{
+    FooterHints hints = footer_of(scene);
+    if (!hints_turn(theme, hints)) {
+        return footer_hints_height(theme, hints);
+    }
+    return larger(footer_hints_height(theme, hint_page(scene, 0)),
+                  footer_hints_height(theme, hint_page(scene, 1)));
+}
+
+static FooterHints shown_hints(const Theme *theme, const UsbScene *scene)
+{
+    FooterHints hints = footer_of(scene);
+    if (!hints_turn(theme, hints)) {
+        return hints;
+    }
+    return hint_page(scene, scene->nudge ? 0 : usb_screen_hint_page(scene));
+}
+
+static void lay_out_focus(const Theme *theme, const UsbScene *scene, UsbScreenLayout *layout)
+{
+    int pad = theme->metrics.padding;
+    int band = focus_band(theme, scene);
+    int bottom = theme->metrics.screen_height - band;
+    layout->detail = (Rect){0, bottom, theme->metrics.screen_width, band};
+    int top = layout->header.height + pad / 2;
+    layout->state = (Rect){pad, top, layout->header.width, 0};
+    layout->lines = (Rect){pad, top, layout->header.width, larger(0, bottom - pad / 2 - top)};
+}
+#endif
+
 int usb_screen_page_kind(const UsbScene *scene, int pages)
 {
     if (pages <= 1) {
@@ -314,6 +373,11 @@ UsbScreenLayout usb_screen_layout(const Theme *theme, AppUsbStatus status)
         layout.lines =
             (Rect){pad, top, layout.header.width, larger(0, layout.detail.y - pad - top)};
         layout.stats_bottom = stats_bottom(theme, status, scene);
+#if USB_SCREEN_FOCUS
+        if (usb_screen_focus(status)) {
+            lay_out_focus(theme, scene, &layout);
+        }
+#endif
         return layout;
     }
     if (status.view == APP_USB_DAC && scene->menu == NULL) {
@@ -543,6 +607,11 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
     draw_tag(painter, status, tag_x, tag);
     usb_screen_service(painter->scene);
     bool connected = linked(painter) && painter->status.view == APP_USB_STORAGE;
+#if USB_SCREEN_FOCUS
+    connected = connected && !(usb_screen_focus(painter->status) &&
+                               usb_screen_activity(theme, painter->status).height >=
+                                   font_line_height(theme->fonts.title));
+#endif
     const char *state = connected ? i18n_text(STR_USB_STATE_CONNECTED) : "";
     Rect words = {status.x, status.y, tag_x - status.x, status.height};
     if (!theme_is_portrait(theme)) {
@@ -977,6 +1046,15 @@ void usb_screen_draw_frame(const UsbPainter *painter, const char *title)
     if (usb_screen_touches(painter, painter->layout.header)) {
         draw_header(painter, title);
     }
+#if USB_SCREEN_FOCUS
+    if (usb_screen_focus(painter->status)) {
+        if (usb_screen_touches(painter, painter->layout.detail)) {
+            footer_hints_draw(painter->canvas, theme, painter->layout.detail,
+                              shown_hints(theme, painter->scene));
+        }
+        return;
+    }
+#endif
     if (usb_screen_touches(painter, painter->layout.detail)) {
         label_draw_wrapped_serviced(
             painter->canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},

@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "gfx/font_pack.h"
 #include "gfx/text.h"
+#include "screens/usb_scene.h"
 
 static const char USB_FIGURES[] = "0123456789.,:%/+-()\xC2\xB1\xC2\xB7\xE2\x80\x93\xE2\x80\xA6";
 
@@ -105,6 +106,9 @@ void extra_font_hold_for_usb(const Theme *theme)
     (void)text_width(theme->fonts.title, USB_FIGURES);
     (void)text_width(theme->fonts.small, USB_FIGURES);
     hold_text(theme->fonts.title, USB_STATE_TEXT, sizeof USB_STATE_TEXT / sizeof USB_STATE_TEXT[0]);
+#if USB_SCREEN_FOCUS
+    hold_range(theme->fonts.title, STR_USB_STATE_CONNECTED, STR_USB_STATE_WRITING);
+#endif
     (void)text_width(theme->fonts.header, i18n_text(STR_USB_STORAGE));
     hold_text(theme->fonts.small, USB_SMALL_TEXT, sizeof USB_SMALL_TEXT / sizeof USB_SMALL_TEXT[0]);
     hold_range(theme->fonts.small, STR_USB_WAITING_HINT, STR_USB_LINK_FULL);

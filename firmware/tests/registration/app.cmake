@@ -137,6 +137,8 @@ echo_add_unit_test(NAME test_usb_screen
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
+target_compile_definitions(test_usb_screen PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_usb_screen echo_test_official_packs)
 echo_add_unit_test(NAME test_wire_boot
     SOURCES app/test_wire_boot.c app/fake_hal.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures
