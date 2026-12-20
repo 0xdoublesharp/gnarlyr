@@ -12,7 +12,7 @@ enum {
     PLAYING_SHUFFLE_SIZE = 36,
     PLAYING_NEON_PIXELS = 1024,
     SCOPE_TRAILS = 3,
-    SCOPE_POINTS = 48
+    SCOPE_POINTS = 250
 };
 
 typedef enum PlayingWorkOwner {
@@ -52,6 +52,7 @@ typedef struct ScopeTrails {
     uint8_t points[SCOPE_TRAILS][SCOPE_POINTS][2];
     uint8_t counts[SCOPE_TRAILS];
     uint8_t head;
+    uint32_t level;
 } ScopeTrails;
 
 typedef struct PlayingStyleWork {

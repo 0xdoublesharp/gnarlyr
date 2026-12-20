@@ -11,7 +11,7 @@
 #include "ui/toast.h"
 
 enum {
-    RING_FRAMES = 4096,
+    RING_FRAMES = 8192,
     LOUD = 20000,
     QUIET = 1000,
     FACE_WIDTH = 120,
@@ -110,50 +110,84 @@ static Color phosphor_of(void)
     return tinted ? theme.colors.accent : COLOR_RGB(96, 255, 136);
 }
 
-static void silence_sits_in_the_middle_and_full_scale_reaches_the_edges(void)
+static ScopeTrails captured(uint32_t first, uint32_t count, uint32_t rate)
 {
-    AudioVisualBuffer buffer = buffer_at(0, RING_FRAMES, 44100);
+    ScopeTrails trails = {0};
+    scope_now_playing_capture(&trails, FACE, buffer_at(first, count, rate));
+    return trails;
+}
+
+static Point point_of(const ScopeTrails *trails, int index)
+{
+    const uint8_t *point = trails->points[trails->head][index];
+    return (Point){point[0], point[1]};
+}
+
+static void silence_sits_in_the_middle_and_full_scale_stays_inside_the_tube(void)
+{
     fill_ring(0, 0);
-    Point middle = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK_EQUAL(FACE_WIDTH / 2, middle.x);
-    CHECK_EQUAL(FACE_HEIGHT / 2, middle.y);
-    fill_ring(32767, 32767);
-    Point corner = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK(corner.x >= FACE_WIDTH - 6 && corner.x < FACE_WIDTH);
-    CHECK(corner.y >= 0 && corner.y <= 5);
-    fill_ring(-32768, -32768);
-    corner = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK(corner.x >= 0 && corner.x <= 5);
-    CHECK(corner.y >= FACE_HEIGHT - 6 && corner.y < FACE_HEIGHT);
+    ScopeTrails trails = captured(0, RING_FRAMES, 44100);
+    CHECK_EQUAL(FACE_WIDTH / 2, point_of(&trails, 0).x);
+    CHECK_EQUAL(FACE_HEIGHT / 2, point_of(&trails, SCOPE_POINTS - 1).y);
+    for (int32_t level = -32768; level <= 32767; level += 4096) {
+        fill_ring(level < 0 ? -32768 : 32767, level);
+        trails = captured(0, RING_FRAMES, 44100);
+        Point at = point_of(&trails, 0);
+        CHECK(at.x > 0 && at.x < FACE_WIDTH - 1);
+        CHECK(at.y > 0 && at.y < FACE_HEIGHT - 1);
+    }
 }
 
 static void left_runs_across_and_right_runs_up(void)
 {
-    AudioVisualBuffer buffer = buffer_at(0, RING_FRAMES, 44100);
     fill_ring(LOUD, 0);
-    Point left = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK(left.x > FACE_WIDTH / 2 + 20);
-    CHECK_EQUAL(FACE_HEIGHT / 2, left.y);
+    ScopeTrails trails = captured(0, RING_FRAMES, 44100);
+    CHECK(point_of(&trails, 0).x > FACE_WIDTH / 2 + 40);
+    CHECK_EQUAL(FACE_HEIGHT / 2, point_of(&trails, 0).y);
     fill_ring(0, LOUD);
-    Point right = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK_EQUAL(FACE_WIDTH / 2, right.x);
-    CHECK(right.y < FACE_HEIGHT / 2 - 15);
+    trails = captured(0, RING_FRAMES, 44100);
+    CHECK_EQUAL(FACE_WIDTH / 2, point_of(&trails, 0).x);
+    CHECK(point_of(&trails, 0).y < FACE_HEIGHT / 2 - 30);
 }
 
-static void quiet_music_is_lifted_and_loud_music_never_leaves_the_tube(void)
+static int reach_after(ScopeTrails *trails, int32_t level)
 {
-    AudioVisualBuffer buffer = buffer_at(0, RING_FRAMES, 44100);
-    fill_ring(QUIET, 0);
-    int quiet = scope_now_playing_point(&buffer, 0, FACE).x - FACE_WIDTH / 2;
-    int linear = QUIET * (FACE_WIDTH / 2) / 32768;
-    CHECK(quiet >= linear * 5 / 2);
-    int previous = 0;
-    for (int32_t level = 0; level <= 32767; level += 4096) {
-        fill_ring(level, -level);
-        Point at = scope_now_playing_point(&buffer, 0, FACE);
-        CHECK(at.x - FACE_WIDTH / 2 >= previous);
-        CHECK(at.x < FACE_WIDTH && at.y < FACE_HEIGHT);
-        previous = at.x - FACE_WIDTH / 2;
+    fill_ring(level, 0);
+    scope_now_playing_capture(trails, FACE, buffer_at(0, RING_FRAMES, 44100));
+    return point_of(trails, 0).x - FACE_WIDTH / 2;
+}
+
+static void the_gain_rises_at_once_and_settles_back_over_a_few_frames(void)
+{
+    ScopeTrails trails = {0};
+    int loud = reach_after(&trails, LOUD);
+    CHECK(loud > 40);
+    CHECK(reach_after(&trails, LOUD * 3 / 2) <= loud + 1);
+    int quiet = reach_after(&trails, LOUD / 2);
+    CHECK(quiet < loud * 2 / 3);
+    int settled = quiet;
+    for (int frame = 0; frame < 20; frame++) {
+        settled = reach_after(&trails, LOUD / 2);
+    }
+    CHECK(settled > quiet + 4);
+    CHECK(settled >= loud - 4);
+    CHECK(reach_after(&trails, QUIET) < 8);
+}
+
+static void a_left_click_shows_with_the_right_click_from_just_before_it(void)
+{
+    static const uint32_t RATES[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
+    for (unsigned index = 0; index < sizeof RATES / sizeof RATES[0]; index++) {
+        uint32_t millisecond = RATES[index] / 1000;
+        uint32_t lag = RATES[index] * 9 / 10000;
+        fill_ring(0, 0);
+        for (uint32_t frame = 0; frame < millisecond; frame++) {
+            ring[(lag + frame) * 2] = (uint32_t)LOUD << 16;
+            ring[frame * 2 + 1] = (uint32_t)LOUD << 16;
+        }
+        ScopeTrails trails = captured(0, RING_FRAMES, RATES[index]);
+        CHECK(point_of(&trails, 0).x > FACE_WIDTH / 2 + 20);
+        CHECK(point_of(&trails, 0).y < FACE_HEIGHT / 2 - 10);
     }
 }
 
@@ -162,13 +196,12 @@ static void the_trace_starts_at_the_frame_being_played_and_wraps_the_ring(void)
     fill_ring(0, 0);
     uint32_t first = RING_FRAMES - 3;
     for (uint32_t frame = 0; frame < 5; frame++) {
-        ring[(first + frame) % RING_FRAMES * 2] = (uint32_t)LOUD << 16;
+        ring[(first + frame) % RING_FRAMES * 2 + 1] = (uint32_t)LOUD << 16;
     }
-    ScopeTrails trails = {0};
-    scope_now_playing_capture(&trails, FACE, buffer_at(first, RING_FRAMES, 44100));
+    ScopeTrails trails = captured(first, RING_FRAMES, 44100);
     CHECK_EQUAL(SCOPE_POINTS, trails.counts[trails.head]);
-    CHECK(trails.points[trails.head][0][0] > FACE_WIDTH / 2 + 20);
-    CHECK_EQUAL(FACE_WIDTH / 2, trails.points[trails.head][1][0]);
+    CHECK(point_of(&trails, 0).y < FACE_HEIGHT / 2 - 20);
+    CHECK_EQUAL(FACE_HEIGHT / 2, point_of(&trails, 1).y);
 }
 
 static void every_rate_spans_about_the_same_time(void)
@@ -176,11 +209,11 @@ static void every_rate_spans_about_the_same_time(void)
     static const uint32_t RATES[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
     fill_ring(LOUD, LOUD);
     for (unsigned index = 0; index < sizeof RATES / sizeof RATES[0]; index++) {
-        ScopeTrails trails = {0};
-        uint32_t six_ms = RATES[index] * 6 / 1000;
-        scope_now_playing_capture(&trails, FACE, buffer_at(0, six_ms, RATES[index]));
-        CHECK(trails.counts[trails.head] >= SCOPE_POINTS * 3 / 8);
-        CHECK(trails.counts[trails.head] <= SCOPE_POINTS * 5 / 8);
+        ScopeTrails full = captured(0, RING_FRAMES, RATES[index]);
+        CHECK_EQUAL(SCOPE_POINTS, full.counts[full.head]);
+        ScopeTrails trails = captured(0, RATES[index] * 15 / 1000, RATES[index]);
+        CHECK(trails.counts[trails.head] >= SCOPE_POINTS * 2 / 5);
+        CHECK(trails.counts[trails.head] <= SCOPE_POINTS * 3 / 5);
     }
 }
 
@@ -259,7 +292,9 @@ static void classic_looks_glow_green_and_tinted_looks_glow_in_their_accent(void)
         CHECK(color_luma(glass) < 40);
         CHECK(color_luma(axis) > color_luma(glass));
         CHECK(color_luma(core) - color_luma(glass) >= 100);
-        CHECK_EQUAL(color_blend(0, phosphor_of(), 1), glass);
+        Color teal = color_between(phosphor_of(), COLOR_RGB(0, 120, 255), 1, 2);
+        CHECK_EQUAL(color_blend(0, teal, 3), glass);
+        CHECK((glass & 31) * 2 >= (glass >> 11));
     }
     start(0, TEXT_SIZE_MEDIUM, APPEARANCE_GRAPHITE);
     Color green = phosphor_of();
@@ -344,9 +379,10 @@ static void a_toast_over_the_tube_keeps_its_pixels(void)
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(silence_sits_in_the_middle_and_full_scale_reaches_the_edges),
+        TEST_CASE(silence_sits_in_the_middle_and_full_scale_stays_inside_the_tube),
         TEST_CASE(left_runs_across_and_right_runs_up),
-        TEST_CASE(quiet_music_is_lifted_and_loud_music_never_leaves_the_tube),
+        TEST_CASE(the_gain_rises_at_once_and_settles_back_over_a_few_frames),
+        TEST_CASE(a_left_click_shows_with_the_right_click_from_just_before_it),
         TEST_CASE(the_trace_starts_at_the_frame_being_played_and_wraps_the_ring),
         TEST_CASE(every_rate_spans_about_the_same_time),
         TEST_CASE(an_empty_tap_fades_the_trails_until_the_scope_settles),

@@ -5,30 +5,39 @@
 #include "neon_art.h"
 
 enum {
-    SCOPE_RATE_STEP = 4410,
-    SCOPE_KNEE = 32768,
-    SCOPE_LIFT = 3,
+    SCOPE_RATE_STEP = 10000,
+    SCOPE_DELAY = 9,
+    SCOPE_DELAY_SCALE = 10000,
+    SCOPE_FLOOR = 8192,
+    SCOPE_RELEASE = 8,
+    SCOPE_OLD_STEP = 2,
+    SCOPE_SLOW = 12,
+    SCOPE_FAST = 32,
+    SCOPE_SPEEDS = 3,
     SCOPE_COLUMNS = 8,
     SCOPE_ROWS = 6,
     SCOPE_BEZEL = BOARD_COMPACT_DISPLAY ? 4 : 6,
     SCOPE_ROUND = BOARD_COMPACT_DISPLAY ? 8 : 12,
     SCOPE_GLASS_ROUND = BOARD_COMPACT_DISPLAY ? 5 : 8,
-    SCOPE_MARGIN = 4,
-    SCOPE_GLOW = 3,
-    SCOPE_TICKS = 5,
-    SCOPE_GLASS_LIGHT = 1,
-    SCOPE_GRID_LIGHT = 2,
-    SCOPE_AXIS_LIGHT = 4,
-    SCOPE_SURROUND_LIGHT = 2,
-    SCOPE_EMPTY = 255
+    SCOPE_MARGIN = 2,
+    SCOPE_GLASS_LIGHT = 3,
+    SCOPE_GRID_LIGHT = 2
 };
 
 typedef struct ScopeArt {
     Rect face;
     Color phosphor;
+    Color glass;
     Color surround;
     const ScopeTrails *trails;
 } ScopeArt;
+
+typedef struct ScopeBeam {
+    Color inks[SCOPE_SPEEDS];
+    int reach;
+    int top;
+    int bottom;
+} ScopeBeam;
 
 static ScopeTrails *trails(void)
 {
@@ -54,51 +63,74 @@ static ScopeArt art_of(const Theme *theme)
     bool tinted = theme->visual_style != NULL || theme->appearance == APPEARANCE_NEON_NOIR ||
                   theme->appearance == APPEARANCE_SUNSET;
     bool live = playing_work_styles()->meter.style == NOW_PLAYING_SCOPE;
+    Color phosphor = tinted ? theme->colors.accent : COLOR_RGB(96, 255, 136);
+    Color teal = color_between(phosphor, COLOR_RGB(0, 120, 255), 1, 2);
     return (ScopeArt){
-        scope_now_playing_face(theme), tinted ? theme->colors.accent : COLOR_RGB(96, 255, 136),
-        color_blend(0, theme->colors.background, SCOPE_SURROUND_LIGHT), live ? trails() : NULL};
+        scope_now_playing_face(theme), phosphor, color_blend(0, teal, SCOPE_GLASS_LIGHT),
+        color_between(theme->colors.background, theme->colors.text, 1, 4), live ? trails() : NULL};
 }
 
-static int axis(int32_t value, int half)
+__attribute__((noinline)) static int axis(int32_t value, int half, uint32_t level)
 {
-    int32_t magnitude = value < 0 ? -value : value;
-    return (int)(value * half * SCOPE_LIFT / ((SCOPE_LIFT - 1) * magnitude + SCOPE_KNEE));
-}
-
-static uint32_t stride_of(uint32_t rate)
-{
-    return rate / SCOPE_RATE_STEP + 1;
-}
-
-Point scope_now_playing_point(const AudioVisualBuffer *buffer, uint32_t first, Rect face)
-{
-    const uint32_t *words = buffer->words + first % buffer->frames * 2;
-    int x = axis((int32_t)words[0] >> 16, face.width / 2 - SCOPE_MARGIN);
-    int y = axis((int32_t)words[1] >> 16, face.height / 2 - SCOPE_MARGIN);
-    return (Point){face.width / 2 + x, face.height / 2 - y};
-}
-
-__attribute__((noinline)) static void widen(uint8_t *rows, const ScopeTrails *shown)
-{
-    for (int index = 0; index < SCOPE_TRAILS; index++) {
-        for (int point = 0; point < shown->counts[index]; point++) {
-            uint8_t y = shown->points[index][point][1];
-            rows[0] = y < rows[0] ? y : rows[0];
-            rows[1] = y > rows[1] ? y : rows[1];
-        }
+    int32_t linear = value * half / (int32_t)level;
+    int32_t magnitude = linear < 0 ? -linear : linear;
+    int32_t knee = half * 3 / 4;
+    int32_t room = half - knee;
+    int32_t over = magnitude - knee;
+    if (over > 0) {
+        magnitude = knee + over * room / (over + room);
     }
+    return (int)(linear < 0 ? -magnitude : magnitude);
+}
+
+static int32_t sample_at(const AudioVisualBuffer *buffer, uint32_t frame, int channel)
+{
+    return (int32_t)buffer->words[frame % buffer->frames * 2 + (uint32_t)channel] >> 16;
+}
+
+static int32_t mean_at(const AudioVisualBuffer *buffer, uint32_t frame, uint32_t stride,
+                       int channel)
+{
+    int32_t sum = 0;
+    for (uint32_t step = 0; step < stride; step++) {
+        sum += sample_at(buffer, frame + step, channel);
+    }
+    return sum / (int32_t)stride;
+}
+
+static int32_t magnitude_of(int32_t value)
+{
+    return value < 0 ? -value : value;
+}
+
+static uint32_t follow(uint32_t level, const AudioVisualBuffer *buffer, uint32_t stride,
+                       uint32_t count)
+{
+    uint32_t sum = 0;
+    for (uint32_t point = 0; point < count * 2; point++) {
+        sum += (uint32_t)magnitude_of(
+            sample_at(buffer, buffer->first + point / 2 * stride, (int)(point & 1)));
+    }
+    uint32_t target = sum / (count + 1);
+    target = target > SCOPE_FLOOR ? target : SCOPE_FLOOR;
+    return target > level ? target : level - (level - target) / SCOPE_RELEASE;
 }
 
 void scope_now_playing_capture(ScopeTrails *trails, Rect face, AudioVisualBuffer buffer)
 {
     int head = (trails->head + 1) % SCOPE_TRAILS;
-    uint32_t stride = stride_of(buffer.rate);
+    uint32_t stride = buffer.rate / SCOPE_RATE_STEP + 1;
+    uint32_t lag = buffer.rate * SCOPE_DELAY / SCOPE_DELAY_SCALE;
     uint32_t count = buffer.count < buffer.frames ? buffer.count : buffer.frames;
-    count = count / stride < SCOPE_POINTS ? count / stride : SCOPE_POINTS;
+    count = count > lag ? (count - lag) / stride : 0;
+    count = count < SCOPE_POINTS ? count : SCOPE_POINTS;
+    uint32_t level = trails->level = follow(trails->level, &buffer, stride, count);
     for (uint32_t point = 0; point < count; point++) {
-        Point at = scope_now_playing_point(&buffer, buffer.first + point * stride, face);
-        trails->points[head][point][0] = (uint8_t)at.x;
-        trails->points[head][point][1] = (uint8_t)at.y;
+        uint32_t at = buffer.first + point * stride;
+        int x = axis(mean_at(&buffer, at + lag, stride, 0), face.width / 2 - SCOPE_MARGIN, level);
+        int y = axis(mean_at(&buffer, at, stride, 1), face.height / 2 - SCOPE_MARGIN, level);
+        trails->points[head][point][0] = (uint8_t)(face.width / 2 + x);
+        trails->points[head][point][1] = (uint8_t)(face.height / 2 - y);
     }
     trails->counts[head] = (uint8_t)count;
     trails->head = (uint8_t)head;
@@ -114,15 +146,6 @@ bool scope_now_playing_settled(void)
     return count == 0;
 }
 
-static const int8_t SCOPE_GRID[][3] = {
-    {SCOPE_COLUMNS, SCOPE_GRID_LIGHT, 0},
-    {-SCOPE_ROWS, SCOPE_GRID_LIGHT, 0},
-    {2, SCOPE_AXIS_LIGHT, 0},
-    {-2, SCOPE_AXIS_LIGHT, 0},
-    {SCOPE_COLUMNS * SCOPE_TICKS, SCOPE_GRID_LIGHT, 2},
-    {-SCOPE_ROWS * SCOPE_TICKS, SCOPE_GRID_LIGHT, 2},
-};
-
 static void rules(Canvas *canvas, Rect area, int count, Color ink)
 {
     int across = count < 0 ? -count : count;
@@ -137,58 +160,58 @@ static void rules(Canvas *canvas, Rect area, int count, Color ink)
 static void graticule(const ScopeArt *art, Canvas *canvas)
 {
     Rect face = art->face;
-    for (int side = 0; side < 2; side++) {
-        canvas_fill_rect(canvas,
-                         (Rect){face.x, face.y + side * (face.height - SCOPE_GLASS_ROUND),
-                                face.width, SCOPE_GLASS_ROUND},
-                         art->surround);
-    }
-    Color glass = color_blend(0, art->phosphor, SCOPE_GLASS_LIGHT);
-    neon_art_round(canvas, face, SCOPE_GLASS_ROUND, (NeonFill){glass, glass});
-    for (size_t index = 0; index < sizeof SCOPE_GRID / sizeof SCOPE_GRID[0]; index++) {
-        const int8_t *grid = SCOPE_GRID[index];
-        Rect area = art->face;
-        if (grid[2] != 0 && grid[0] > 0) {
-            area = (Rect){area.x, area.y + area.height / 2 - grid[2], area.width, 2 * grid[2] + 1};
-        } else if (grid[2] != 0) {
-            area = (Rect){area.x + area.width / 2 - grid[2], area.y, 2 * grid[2] + 1, area.height};
-        }
-        rules(canvas, area, grid[0], color_blend(0, art->phosphor, (uint8_t)grid[1]));
-    }
+    canvas_fill_rect(canvas, face, art->surround);
+    neon_art_round(canvas, face, SCOPE_GLASS_ROUND, (NeonFill){art->glass, art->glass});
+    Color grid = color_blend(art->glass, COLOR_RGB(150, 220, 220), SCOPE_GRID_LIGHT);
+    rules(canvas, face, SCOPE_COLUMNS, grid);
+    rules(canvas, face, -SCOPE_ROWS, grid);
 }
 
-static void trace(const ScopeArt *art, Canvas *canvas, int age, NeonInk ink)
+static int speed_of(const uint8_t *from, const uint8_t *to, const ScopeBeam *beam)
+{
+    int low = from[1] < to[1] ? from[1] : to[1];
+    if ((from[1] ^ to[1] ^ low) < beam->top || low > beam->bottom) {
+        return SCOPE_SPEEDS;
+    }
+    int distance = (from[0] > to[0] ? from[0] - to[0] : to[0] - from[0]) +
+                   (from[1] > to[1] ? from[1] - to[1] : to[1] - from[1]);
+    return distance <= SCOPE_SLOW ? 0 : distance <= SCOPE_FAST ? 1 : 2;
+}
+
+static void trace(const ScopeArt *art, Canvas *canvas, int age, const ScopeBeam *beam)
 {
     int index = (art->trails->head + SCOPE_TRAILS - age) % SCOPE_TRAILS;
     const uint8_t (*points)[2] = art->trails->points[index];
-    int top = canvas->clip.y - art->face.y - SCOPE_GLOW;
-    int bottom = top + canvas->clip.height + 2 * SCOPE_GLOW;
-    int step = age == 0 ? 1 : 2;
+    int step = age == 0 ? 1 : SCOPE_OLD_STEP;
     for (int point = step; point < art->trails->counts[index]; point += step) {
         const uint8_t *from = points[point - step];
         const uint8_t *to = points[point];
-        int low = to[1] < from[1] ? to[1] : from[1];
-        if ((to[1] ^ from[1] ^ low) < top || low > bottom) {
-            continue;
-        }
-        Point start = {art->face.x + from[0], art->face.y + from[1]};
-        Point end = {art->face.x + to[0], art->face.y + to[1]};
-        if (age == 0) {
-            neon_art_line(canvas, start, end, ink);
-        } else {
-            neon_art_stroke(canvas, start, end, ink);
+        int speed = speed_of(from, to, beam);
+        if (speed < beam->reach) {
+            Color ink = beam->inks[speed];
+            neon_art_stroke(canvas, (Point){art->face.x + from[0], art->face.y + from[1]},
+                            (Point){art->face.x + to[0], art->face.y + to[1]}, (NeonInk){ink, ink});
         }
     }
 }
 
-static const uint8_t SCOPE_AGES[SCOPE_TRAILS] = {7, 6, 3};
+static const uint8_t SCOPE_AGES[SCOPE_TRAILS] = {16, 9, 5};
+static const uint8_t SCOPE_BRIGHTS[SCOPE_SPEEDS] = {15, 9, 4};
 
 static void trails_draw(const ScopeArt *art, Canvas *canvas)
 {
     for (int age = SCOPE_TRAILS - 1; age >= 0; age--) {
-        Color glow = color_blend(0, art->phosphor, SCOPE_AGES[age]);
-        Color core = age == 0 ? color_between(art->phosphor, COLOR_RGB(255, 255, 255), 1, 2) : glow;
-        trace(art, canvas, age, (NeonInk){core, glow});
+        ScopeBeam beam = {{0}, 0, canvas->clip.y - art->face.y - 1, 0};
+        beam.bottom = beam.top + canvas->clip.height + 2;
+        for (int speed = 0; speed < SCOPE_SPEEDS; speed++) {
+            int light = SCOPE_AGES[age] * SCOPE_BRIGHTS[speed] / 16;
+            beam.inks[speed] = color_blend(art->glass, art->phosphor, (uint8_t)light);
+            beam.reach += light > 2 ? 1 : 0;
+        }
+        if (age == 0) {
+            beam.inks[0] = color_between(art->phosphor, COLOR_RGB(255, 255, 255), 1, 2);
+        }
+        trace(art, canvas, age, &beam);
     }
 }
 
@@ -207,41 +230,32 @@ void scope_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
     const Theme *theme = screen->config.theme;
     ScopeArt art = art_of(theme);
     Rect tube = inset(art.face, -SCOPE_BEZEL);
-    Color rim = color_between(art.surround, theme->colors.text, 1, 4);
-    neon_art_round(canvas, tube, SCOPE_ROUND, (NeonFill){rim, rim});
-    neon_art_round(canvas, inset(tube, 1), SCOPE_ROUND - 1, (NeonFill){art.surround, art.surround});
+    neon_art_round(canvas, tube, SCOPE_ROUND, (NeonFill){art.surround, art.surround});
     draw_face(&art, canvas);
 }
 
-static Rect band_of(const NowPlayingScreen *screen, Rect face, const uint8_t *rows)
+static Rect band_of(const NowPlayingScreen *screen, Rect face)
 {
-    Rect band = {face.x, face.y + rows[0] - SCOPE_GLOW, face.width,
-                 rows[1] - rows[0] + 1 + 2 * SCOPE_GLOW};
     const Toast *toast = screen->config.toast;
     if (toast != NULL && toast->visible) {
         int top = toast_area(toast, screen->config.theme).y;
         face.height = top - face.y < face.height ? top - face.y : face.height;
     }
-    return rect_intersection(band, face);
+    return face;
 }
 
 void scope_now_playing_step(const NowPlayingScreen *screen, bool repaint)
 {
     ScopeTrails *shown = trails();
     ScopeArt art = art_of(screen->config.theme);
-    uint8_t rows[2] = {SCOPE_EMPTY, 0};
     if (repaint) {
         *shown = (ScopeTrails){0};
-        rows[0] = 0;
-        rows[1] = SCOPE_EMPTY;
     }
-    widen(rows, shown);
     AudioVisualBuffer buffer =
         screen->status.state == PLAYER_PLAYING ? hal_audio_visual_buffer() : (AudioVisualBuffer){0};
     scope_now_playing_capture(shown, art.face, buffer);
-    widen(rows, shown);
     art.trails = shown;
-    Rect band = band_of(screen, art.face, rows);
+    Rect band = band_of(screen, art.face);
     if (!rect_is_empty(band)) {
         app_render_area(band, (FrameDrawer){draw_face, &art});
     }

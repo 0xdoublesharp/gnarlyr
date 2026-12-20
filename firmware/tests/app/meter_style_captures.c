@@ -85,18 +85,19 @@ static uint32_t frame_ms_of(int style)
 
 static double tones(double t, int tick, int channel)
 {
-    double drift = tick * 0.21;
-    return channel == 0 ? 0.62 * sin(2 * M_PI * 110 * t) + 0.18 * sin(2 * M_PI * 330 * t + drift)
-                        : 0.58 * sin(2 * M_PI * 165 * t + drift) + 0.2 * sin(2 * M_PI * 55 * t);
+    (void)channel;
+    double swell = 0.8 + 0.2 * sin(tick * 0.3);
+    return swell * (0.62 * sin(2 * M_PI * 440 * t) + 0.12 * sin(2 * M_PI * 1320 * t));
 }
 
 static double wide_mix(double t, int tick, int channel, unsigned *state)
 {
-    double beat = tick % 6 < 2 ? 1.0 : 0.45;
-    double low = beat * 0.5 * sin(2 * M_PI * 55 * t + channel * 0.9);
-    double voice = 0.3 * sin(2 * M_PI * (channel == 0 ? 220 : 277) * t + tick * 0.37);
-    double pad = 0.18 * sin(2 * M_PI * (channel == 0 ? 330 : 392) * t);
-    return low + voice + pad + 0.05 * noise(state);
+    static const double NOTES[] = {220, 247, 262, 294, 262, 247};
+    double beat = tick % 6 < 2 ? 1.0 : 0.5;
+    double bass = beat * 0.42 * sin(2 * M_PI * 55 * t) + 0.12 * sin(2 * M_PI * 110 * t);
+    double voice = 0.26 * sin(2 * M_PI * NOTES[tick / 3 % 6] * t + 0.4 * sin(2 * M_PI * 5 * t));
+    double pad = 0.1 * sin(2 * M_PI * 330 * t + channel * 1.3) + 0.06 * sin(2 * M_PI * 660 * t);
+    return bass + voice + pad + 0.04 * noise(state);
 }
 
 static void synthesize_wide(int tick, int level, bool motion)
