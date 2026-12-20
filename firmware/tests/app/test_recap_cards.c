@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -12,6 +13,7 @@
 #include "screens/listening_work.h"
 #include "screens/recap_cards.h"
 #include "text_spy.h"
+#include "theme_sweep.h"
 
 enum {
     DAY = 86400,
@@ -584,6 +586,51 @@ static void the_empty_and_unset_clock_states_render_at_every_size_and_orientatio
     }
 }
 
+static void check_every_theme(const char *screen_name, int variant)
+{
+    text_spy_sample_backgrounds(true);
+    for (int index = 0; index < theme_sweep_count(); index++) {
+        theme_sweep_apply(&theme, index);
+        Canvas canvas = draw();
+        char name[96];
+        snprintf(name, sizeof name, "%s-%s", screen_name, theme_sweep_name(index));
+        screen_snapshot_write(&canvas, name, variant);
+        CHECK(theme_sweep_readable((ThemeSweepShot){screen_name, index, variant}));
+    }
+    text_spy_sample_backgrounds(false);
+}
+
+static void start_variant(bool sample, uint32_t utc_s, int variant)
+{
+    start(sample, utc_s, 60);
+    default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+    default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
+}
+
+static void every_card_and_state_is_readable_in_every_theme(void)
+{
+    for (int variant = 0; variant < LIGHT; variant++) {
+        start_variant(true, now_utc(), variant);
+        select_row(RECAP_ROW);
+        check_every_theme("recap-periods", variant);
+        key(KEY_BACK);
+        open_period(LISTENING_THIS_MONTH);
+        settle();
+        for (int card = 0; card < FULL_DECK; card++) {
+            char name[32];
+            snprintf(name, sizeof name, "recap-card%d", card);
+            check_every_theme(name, variant);
+            key(KEY_VOLUME_UP);
+        }
+        start_variant(false, now_utc(), variant);
+        open_period(LISTENING_THIS_MONTH);
+        check_every_theme("recap-empty", variant);
+        start_variant(true, 0, variant);
+        open_period(LISTENING_THIS_MONTH);
+        check_every_theme("recap-no-clock", variant);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -604,6 +651,7 @@ int main(void)
         TEST_CASE(a_log_on_the_card_is_read_through_one_open_file_per_update),
         TEST_CASE(every_card_renders_whole_at_every_size_and_orientation),
         TEST_CASE(the_empty_and_unset_clock_states_render_at_every_size_and_orientation),
+        TEST_CASE(every_card_and_state_is_readable_in_every_theme),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

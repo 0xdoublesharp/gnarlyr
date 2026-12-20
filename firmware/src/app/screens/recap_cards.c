@@ -13,6 +13,7 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "home_art.h"
+#include "ink_contrast.h"
 #include "listening_work.h"
 #include "ui/footer_hints.h"
 #include "ui/icons.h"
@@ -56,7 +57,8 @@ enum {
     NO_ALBUM = 0xFFFF,
     PERCENT = 100,
     HALF_DAY_HOURS = 12,
-    TEN = 10
+    TEN = 10,
+    TILE_TINTS = 4
 };
 
 typedef struct Pane {
@@ -468,6 +470,11 @@ static const Font *narrowest(const Theme *theme, const Font *font, const char *t
     return text_width(theme->fonts.body, text) <= width ? theme->fonts.body : theme->fonts.small;
 }
 
+static Color on_background(const Theme *theme, Color preferred)
+{
+    return ink_contrast_pick(theme->colors.background, preferred, theme->colors.text);
+}
+
 static void draw_page_bar(Pane pane, uint8_t place, uint8_t count)
 {
     const ThemeColors *colors = &pane.theme->colors;
@@ -491,28 +498,77 @@ static void draw_figure(ListeningScreen *screen, Pane pane, Rect space)
     }
 }
 
+typedef struct TitleLine {
+    TextStyle style;
+    Rect area;
+    const char *text;
+} TitleLine;
+
+static Rect card_body(Rect whole)
+{
+    return (Rect){whole.x, whole.y + GAP + BAR, whole.width, whole.height - GAP - BAR};
+}
+
+static Rect card_whole(Rect body)
+{
+    return (Rect){body.x, body.y - GAP - BAR, body.width, body.height + GAP + BAR};
+}
+
+static Color backdrop_ink(const Theme *theme, Color preferred, Color fallback)
+{
+    const ThemeColors *colors = &theme->colors;
+    Color behind = color_between(colors->backdrop_top, colors->backdrop_bottom, 1, 2);
+    return ink_contrast_pick(behind, preferred, fallback);
+}
+
+static void clear_behind(Pane pane, const TitleLine *first, const TitleLine *second)
+{
+    int width = text_width(first->style.font, first->text);
+    int other = text_width(second->style.font, second->text);
+    width = width > other ? width : other;
+    Rect area = {first->area.x, first->area.y, first->area.width,
+                 second->area.y + second->area.height - first->area.y};
+    width = width < area.width ? width : area.width;
+    area.x += theme_is_portrait(pane.theme) ? (area.width - width) / 2 : 0;
+    area.width = width;
+    Canvas clipped = canvas_clipped(pane.canvas, area);
+    const ThemeColors *colors = &pane.theme->colors;
+    canvas_fill_gradient(&clipped, card_whole(pane.area), colors->backdrop_top,
+                         colors->backdrop_bottom);
+}
+
+static void draw_title_lines(Pane pane, const TitleLine *first, const TitleLine *second)
+{
+    const Theme *theme = pane.theme;
+    int align = theme_is_portrait(theme) ? 1 : 0;
+    clear_behind(pane, first, second);
+    draw_aligned(pane, first->style, first->area, first->text, align);
+    draw_aligned(pane, second->style, second->area, second->text, align);
+    int rule = theme_is_portrait(theme) ? second->area.width : second->area.width / 3;
+    canvas_fill_rect(
+        pane.canvas,
+        (Rect){second->area.x, first->area.y + first->area.height + GAP / 2 - 1, rule, 1},
+        theme->colors.accent_alt);
+}
+
 static void draw_title_words(ListeningScreen *screen, Pane pane, Rect area)
 {
     const Theme *theme = pane.theme;
     char period[VALUE_BYTES];
     format_period(period, sizeof period, screen->period);
+    const char *name = i18n_text(PERIOD_TITLES[screen->period]);
     int title = line_of(theme->fonts.title);
     int body = line_of(theme->fonts.body);
     int top = area.y + (area.height - title - body - GAP) / 2;
-    Rect heading = {area.x, top, area.width, title};
-    Rect detail = {area.x, top + title + GAP, area.width, body};
-    const char *name = i18n_text(PERIOD_TITLES[screen->period]);
-    TextStyle strong = {narrowest(theme, theme->fonts.title, name, area.width), theme->colors.text,
-                        false};
-    TextStyle accent = {narrowest(theme, theme->fonts.body, period, area.width),
-                        theme->colors.accent, false};
-    int align = theme_is_portrait(theme) ? 1 : 0;
-    draw_aligned(pane, strong, heading, name, align);
-    draw_aligned(pane, accent, detail, period, align);
-    canvas_fill_rect(pane.canvas,
-                     (Rect){detail.x, heading.y + title + GAP / 2 - 1,
-                            theme_is_portrait(theme) ? detail.width : area.width / 3, 1},
-                     theme->colors.accent_alt);
+    Color ink = backdrop_ink(theme, theme->colors.text, theme->colors.background);
+    TitleLine heading = {{narrowest(theme, theme->fonts.title, name, area.width), ink, false},
+                         {area.x, top, area.width, title},
+                         name};
+    TitleLine detail = {{narrowest(theme, theme->fonts.body, period, area.width),
+                         backdrop_ink(theme, theme->colors.accent, ink), false},
+                        {area.x, top + title + GAP, area.width, body},
+                        period};
+    draw_title_lines(pane, &heading, &detail);
 }
 
 static void draw_title_card(ListeningScreen *screen, Pane pane)
@@ -537,7 +593,15 @@ static void draw_title_card(ListeningScreen *screen, Pane pane)
 
 static Color tile_color(const Theme *theme)
 {
-    return color_between(theme->colors.background, theme->colors.divider, 1, 2);
+    const ThemeColors *colors = &theme->colors;
+    for (int steps = 2; steps <= TILE_TINTS; steps += 2) {
+        Color tile = color_between(colors->background, colors->divider, 1, steps);
+        if (ink_contrast_readable(colors->text, tile) &&
+            ink_contrast_readable(colors->text_secondary, tile)) {
+            return tile;
+        }
+    }
+    return colors->background;
 }
 
 static void draw_tile(Pane pane, Rect area, Tile tile)
@@ -580,8 +644,9 @@ static void draw_time_card(Pane pane)
     bool portrait = theme_is_portrait(theme);
     int title = line_of(theme->fonts.title);
     Rect hero = {pane.area.x, pane.area.y, pane.area.width, title + 2 * GAP};
-    draw_aligned(pane, (TextStyle){theme->fonts.title, theme->colors.accent, false}, hero,
-                 values[0], 1);
+    draw_aligned(pane,
+                 (TextStyle){theme->fonts.title, on_background(theme, theme->colors.accent), false},
+                 hero, values[0], 1);
     Tile tiles[] = {{STR_LISTENING_PLAYS, values[1]},
                     {STR_LISTENING_SKIPS, values[2]},
                     {STR_ARTISTS, values[3]}};
@@ -614,8 +679,10 @@ static int draw_rank_number(Pane pane, Rect area, uint8_t index)
     char number[4];
     format_count(number, sizeof number, index + 1u);
     int column = text_width(theme->fonts.title, "5") + GAP;
-    draw_text(pane, (TextStyle){theme->fonts.title, theme->colors.accent_alt, false},
-              (Rect){area.x, area.y, column, area.height}, number);
+    draw_text(
+        pane,
+        (TextStyle){theme->fonts.title, on_background(theme, theme->colors.accent_alt), false},
+        (Rect){area.x, area.y, column, area.height}, number);
     return column;
 }
 
@@ -642,7 +709,9 @@ static void draw_rank_words(Pane pane, Rect area, RankRow row, const char *time)
         draw_text(pane, quiet, line, artist);
         line.y += small;
     }
-    draw_text(pane, (TextStyle){theme->fonts.small, theme->colors.accent, false}, line, time);
+    draw_text(pane,
+              (TextStyle){theme->fonts.small, on_background(theme, theme->colors.accent), false},
+              line, time);
 }
 
 static void draw_rank_row(Pane pane, RankRow row)
@@ -718,8 +787,9 @@ static void draw_share(Pane pane, Rect area, StringId label, uint32_t percent)
     Rect words = {area.x, top, area.width, small};
     draw_text(pane, (TextStyle){theme->fonts.small, theme->colors.text, false}, words,
               i18n_text(label));
-    draw_aligned(pane, (TextStyle){theme->fonts.small, theme->colors.accent, false}, words, value,
-                 2);
+    draw_aligned(pane,
+                 (TextStyle){theme->fonts.small, on_background(theme, theme->colors.accent), false},
+                 words, value, 2);
     Rect track = {area.x, top + small + GAP / 2, area.width, BAR};
     canvas_fill_rect(pane.canvas, track, theme->colors.divider);
     canvas_fill_rect(pane.canvas,
@@ -790,8 +860,7 @@ static void draw_notice(Pane pane, StringId headline, StringId detail)
 
 static void draw_card(ListeningScreen *screen, Pane pane, uint8_t card)
 {
-    Rect body = {pane.area.x, pane.area.y + GAP + BAR, pane.area.width,
-                 pane.area.height - GAP - BAR};
+    Rect body = card_body(pane.area);
     Pane inner = {pane.canvas, pane.theme, body};
     Pane padded = {pane.canvas, pane.theme, inset(body, pane.theme->metrics.padding)};
     padded.area.y -= pane.theme->metrics.padding / 2;

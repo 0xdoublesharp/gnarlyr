@@ -9,8 +9,11 @@
 #include "fixture_library.h"
 #include "gfx/text.h"
 #include "player.h"
+#include "screen_snapshot.h"
 #include "screens/discman_now_playing.h"
 #include "test_pack.h"
+#include "text_spy.h"
+#include "theme_sweep.h"
 #include "ui/marquee.h"
 
 static FixtureLibrary fixture;
@@ -324,6 +327,40 @@ static void rtl_discman_buffer_label_never_overlaps_its_bars(void)
     i18n_detach();
 }
 
+static void draw_hud_in_every_theme(Theme *theme, int variant)
+{
+    static Color pixels[480 * 480];
+    NowPlayingScreen screen = {.config = {.theme = theme, .player = &player},
+                               .status = player_status(&player)};
+    strcpy(screen.title, "Night Shift");
+    for (int index = 0; index < theme_sweep_count(); index++) {
+        theme_sweep_apply(theme, index);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+        canvas_fill_rect(&canvas, canvas.bounds, theme->colors.background);
+        text_spy_reset();
+        discman_now_playing_draw(&screen, &canvas);
+        char name[96];
+        snprintf(name, sizeof name, "discman-%s", theme_sweep_name(index));
+        screen_snapshot_write(&canvas, name, variant);
+        CHECK(theme_sweep_text_roles_readable((ThemeSweepShot){"discman", index, variant}, theme));
+    }
+}
+
+static void the_discman_hud_text_roles_are_readable_in_every_theme(void)
+{
+    text_spy_sample_backgrounds(true);
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        start_disc(true, true, false);
+        fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 200});
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+        default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
+        draw_hud_in_every_theme(&theme, variant);
+    }
+    text_spy_sample_backgrounds(false);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -336,6 +373,7 @@ int main(void)
         TEST_CASE(saving_a_finished_handoff_preserves_the_repeated_track_occurrence),
         TEST_CASE(continuing_intro_adopts_a_finished_handoff_before_queuing),
         TEST_CASE(discman_hud_scrolls_a_long_track_title),
+        TEST_CASE(the_discman_hud_text_roles_are_readable_in_every_theme),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

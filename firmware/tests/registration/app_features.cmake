@@ -90,7 +90,7 @@ echo_add_unit_test(NAME test_smart_list_screen
 
 echo_add_unit_test(NAME test_listening_screen
     SOURCES app/test_listening_screen.c app/fake_hal.c playback/listening_fixture.c
-        support/text_spy.c support/screen_snapshot.c
+        support/text_spy.c support/screen_snapshot.c support/theme_sweep.c
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
         ${CMAKE_CURRENT_SOURCE_DIR}/playback
@@ -98,11 +98,48 @@ echo_add_unit_test(NAME test_listening_screen
 
 echo_add_unit_test(NAME test_recap_cards
     SOURCES app/test_recap_cards.c app/fake_hal.c playback/listening_fixture.c
-        support/text_spy.c support/screen_snapshot.c
+        support/text_spy.c support/screen_snapshot.c support/theme_sweep.c
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
         ${CMAKE_CURRENT_SOURCE_DIR}/playback
 )
+
+set(echo_theme_roles background text text_secondary text_tertiary selection_background
+    selection_top selection_shine selection_text header_background header_top header_text divider
+    scrollbar_thumb danger success chevron accent accent_alt backdrop_top backdrop_bottom)
+file(GLOB echo_example_themes CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/../examples/themes/*/theme.json)
+set(echo_theme_palettes "")
+foreach(manifest IN LISTS echo_example_themes)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${manifest})
+    file(READ ${manifest} text)
+    get_filename_component(folder ${manifest} DIRECTORY)
+    get_filename_component(name ${folder} NAME)
+    set(line ${name})
+    foreach(flag IN ITEMS horizon header_rule)
+        string(JSON value ERROR_VARIABLE missing GET ${text} ${flag})
+        if(value AND NOT missing)
+            string(APPEND line " 1")
+        else()
+            string(APPEND line " 0")
+        endif()
+    endforeach()
+    foreach(role IN LISTS echo_theme_roles)
+        string(JSON value GET ${text} palette ${role})
+        string(SUBSTRING ${value} 1 6 value)
+        string(APPEND line " ${value}")
+    endforeach()
+    string(APPEND echo_theme_palettes "${line}\n")
+endforeach()
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/theme_palettes.txt CONTENT "${echo_theme_palettes}")
+target_sources(test_player_disc PRIVATE support/text_spy.c support/theme_sweep.c)
+target_include_directories(test_player_disc PRIVATE ${PROJECT_SOURCE_DIR}/src/gfx)
+foreach(swept test_listening_screen test_recap_cards test_player_disc)
+    if(UNIX)
+        target_link_libraries(${swept} PRIVATE m)
+    endif()
+    set_tests_properties(${swept} PROPERTIES
+        ENVIRONMENT ECHO_TEST_PALETTES=${CMAKE_CURRENT_BINARY_DIR}/theme_palettes.txt)
+endforeach()
 
 echo_add_unit_test(NAME test_working_motion
     SOURCES app/test_working_motion.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c

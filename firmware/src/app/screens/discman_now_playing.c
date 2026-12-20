@@ -188,7 +188,7 @@ static void draw_hud(const NowPlayingScreen *screen, Canvas *canvas, Rect area, 
         return;
     }
     const Theme *theme = screen->config.theme;
-    canvas_fill_rect(canvas, area, theme->colors.header_background);
+    canvas_fill_rect(canvas, area, theme->colors.background);
     area = inset(area, theme->metrics.padding);
     char first[3], total[3], track[32];
     two_digits(first, disc.track_number);
