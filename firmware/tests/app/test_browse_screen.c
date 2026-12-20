@@ -9,6 +9,7 @@
 #include "fixture_library.h"
 #include "hal/display.h"
 #include "tape_fixture.h"
+#include "test_pack.h"
 
 static FixtureLibrary fixture;
 static BrowsePool pool;
@@ -285,32 +286,53 @@ static void the_favourite_playlist_row_needs_a_manage_handler(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, item.select(item.context).type);
 }
 
-static void large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar(void)
+static ListView *remove_action_selected(const Theme *theme, const char *label)
 {
-    Theme theme = BOARD_THEME;
-    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
-    default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
     browse_pool_init(&pool, (BrowsePoolConfig){.library = fixture_library_open(&fixture),
-                                               .theme = &theme,
+                                               .theme = theme,
                                                .manage = manage_nothing});
     Screen *screen = browse_pool_song_actions(&pool, 0, "Song", 0);
     int row = song_action_row(STR_ADD_TO_FAVORITE_PLAYLIST);
     CHECK(row >= 0);
-    pool.song_actions.items[row].label = i18n_text(STR_REMOVE_FROM_FAVORITE_PLAYLIST);
+    pool.song_actions.items[row].label = label;
     screen->enter(screen->context, 0);
     ListView *list = &pool.song_actions.menu.list;
     list_view_select(list, row, 0);
+    return list;
+}
+
+static void the_remove_action_draws_alike_beside_a_scrollbar(const char *label)
+{
+    Theme theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
+    ListView *list = remove_action_selected(&theme, label);
     int height = list_view_row_height(list);
     int width = theme.metrics.screen_width;
-    int narrow = width - theme.metrics.scrollbar_width - theme.metrics.scrollbar_inset;
+    Rect narrow = list_view_row_area(list, (Rect){0, height, width, height});
     static Color pixels[HAL_DISPLAY_SHORT_SIDE * HAL_DISPLAY_LONG_SIDE];
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, width, height * 2});
-    list_view_draw_row(list, &canvas, row, (Rect){0, 0, width, height}, 0);
-    list_view_draw_row(list, &canvas, row, (Rect){0, height, narrow, height}, 0);
+    list_view_draw_row(list, &canvas, list->selected, (Rect){0, 0, width, height}, 0);
+    list_view_draw_row(list, &canvas, list->selected, narrow, 0);
     for (int y = 0; y < height; y++) {
         CHECK(memcmp(&pixels[y * width], &pixels[(y + height) * width],
-                     (size_t)narrow * sizeof pixels[0]) == 0);
+                     (size_t)narrow.width * sizeof pixels[0]) == 0);
     }
+}
+
+static void large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        uint32_t size = test_pack_load(strchr(entry, '=') + 1, pack, sizeof pack);
+        CHECK(size > 0);
+        i18n_detach();
+        CHECK(i18n_attach(pack, size));
+        the_remove_action_draws_alike_beside_a_scrollbar(
+            test_pack_text(pack, STR_REMOVE_FROM_FAVORITE_PLAYLIST));
+    }
+    i18n_detach();
 }
 
 static void every_track_action_has_an_icon_and_the_file_rows_say_what_happens(void)
