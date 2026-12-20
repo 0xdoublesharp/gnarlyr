@@ -356,7 +356,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
                                      until_ms=limit), "condition met")
         host.enumerate()
-        self.run_control_probe(machine, host.configured)
+        self.run_control_probe(machine, lambda: host.configured() and host.control_replies)
+        self.assertEqual([b""], host.control_replies)
         host.control_replies.clear()
 
     def assert_control_reply(self, machine, host, fields, expected, *, payload=None):
