@@ -1,5 +1,7 @@
 #include "home_art.h"
 
+#include "gfx/gradient.h"
+
 static void draw_horizon(Canvas *canvas, Rect area, const Theme *theme)
 {
     if (!theme->horizon) {
@@ -24,6 +26,6 @@ static void draw_horizon(Canvas *canvas, Rect area, const Theme *theme)
 void home_art_draw_backdrop(Canvas *canvas, Rect area, const Theme *theme)
 {
     Canvas clipped = canvas_clipped(canvas, area);
-    canvas_fill_gradient(&clipped, area, theme->colors.backdrop_top, theme->colors.backdrop_bottom);
+    gradient_backdrop(&clipped, area, theme->colors.backdrop_top, theme->colors.backdrop_bottom);
     draw_horizon(&clipped, area, theme);
 }

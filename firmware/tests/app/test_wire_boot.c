@@ -6,6 +6,7 @@
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "fake_hal.h"
+#include "gfx/gradient.h"
 #include "hal/display.h"
 #include "screen_snapshot.h"
 #include "screens/wire_boot.h"
@@ -17,6 +18,7 @@ enum {
     THEMES = APPEARANCE_THEME_COUNT,
     FRAMES = 8,
     MARGIN = 6,
+    DITHER_PERIOD_MASK = 3,
     PIXELS = HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT
 };
 
@@ -49,8 +51,8 @@ static Canvas draw(const Theme *theme, WireBootFrame frame)
 static Canvas plain_backdrop(const Theme *theme)
 {
     Canvas canvas = canvas_make(backdrop, screen_of(theme));
-    canvas_fill_gradient(&canvas, screen_of(theme), theme->colors.backdrop_top,
-                         theme->colors.backdrop_bottom);
+    gradient_backdrop(&canvas, screen_of(theme), theme->colors.backdrop_top,
+                      theme->colors.backdrop_bottom);
     return canvas;
 }
 
@@ -142,9 +144,9 @@ static void the_closing_folds_the_grid_into_the_horizon_line(void)
     draw(&theme, (WireBootFrame){MARK, WIRE_BOOT_ONE * 5 / 8, true});
     Canvas canvas = canvas_make(pixels, screen_of(&theme));
     Rect floor = below_horizon(&theme);
+    int column = theme.metrics.screen_width / 3 & ~DITHER_PERIOD_MASK;
     for (int y = floor.y; y < floor.y + floor.height; y++) {
-        CHECK_EQUAL(canvas_pixel_at(&canvas, 0, y),
-                    canvas_pixel_at(&canvas, theme.metrics.screen_width / 3, y));
+        CHECK_EQUAL(canvas_pixel_at(&canvas, 0, y), canvas_pixel_at(&canvas, column, y));
     }
 }
 

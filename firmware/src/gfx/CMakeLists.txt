@@ -5,6 +5,7 @@ add_library(echo_gfx STATIC
     font.c
     font_pack.c
     frame_diff.c
+    gradient.c
     image.c
     image_quad.c
     rect.c
@@ -16,7 +17,7 @@ add_library(echo_gfx STATIC
 )
 target_include_directories(echo_gfx PUBLIC include)
 if(CMAKE_CROSSCOMPILING)
-    set_source_files_properties(canvas.c font_pack.c image.c image_quad.c text.c text_bidi.c
+    set_source_files_properties(canvas.c font_pack.c gradient.c image.c image_quad.c text.c text_bidi.c
         text_style.c PROPERTIES COMPILE_OPTIONS -Os)
     set_source_files_properties(color.c font.c frame_diff.c rect.c strip_renderer.c wireframe.c
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")

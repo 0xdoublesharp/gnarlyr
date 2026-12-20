@@ -2,6 +2,7 @@
 
 #include "app_state.h"
 #include "board_layout.h"
+#include "gfx/gradient.h"
 #include "gfx/text.h"
 #include "gfx/wireframe.h"
 #include "ui/brand_mark.h"
@@ -191,8 +192,8 @@ static void draw_backdrop(Ground *ground, const Theme *theme, bool art)
     if (ground->painted) {
         return;
     }
-    canvas_fill_gradient(ground->canvas, ground->area, ink(ground, theme->colors.backdrop_top),
-                         ink(ground, theme->colors.backdrop_bottom));
+    gradient_backdrop(ground->canvas, ground->area, ink(ground, theme->colors.backdrop_top),
+                      ink(ground, theme->colors.backdrop_bottom));
 }
 
 static bool draw_power_frame(Canvas *canvas, const Theme *theme, Rect area, WireBootFrame frame)
