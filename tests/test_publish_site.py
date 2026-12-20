@@ -247,7 +247,8 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
             ("/echo-mini/install.html", "ECHO MINI"),
             ("/fosi-dap-neo/install.html", "DAP Neo"),
         ])
-        self.assertIn('release-badge--stable" data-i18n="home.m185">v1.0.1 Stable</span>', rows["1.0"])
+        self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.0"]), ["v1.0.1 Stable"])
+        self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.1"]), ["Early Preview"])
         self.assertIn('release-badge--alpha" data-i18n="home.m186">Early Preview</span>', rows["1.1"])
         install = pages["install.html"]
         self.assertIn('data-player-release-pill="echo" data-release-channel="stable">v1.0.1 Stable</span>', install)
@@ -269,13 +270,25 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
     def test_a_published_preview_replaces_early_preview_labels(self):
         config = self.raw_config()
         config["targets"]["fosi-neo"]["releases"]["1.1"] = {"tag": "v1.1.0-alpha.1", "assetName": "GNRNEO.IMG"}
-        pages = self.bind(config, pages=self.PAGES[1:])
+        pages = self.bind(config)
         self.assertIn('data-player-release-pill="fosi-neo" data-release-channel="alpha">v1.1.0-alpha.1 Preview</span>', pages["install.html"])
         self.assertIn('data-player-funnel-alternate hidden>v1.1.0-alpha.1 Preview</p>', pages["hardware.html"])
         self.assertIn('data-release-track-option="1.1">v1.1.0-alpha.1 Preview</option>', pages["languages.html"])
-        # The homepage badge is translated, so the build stops until its text and translations change.
-        with self.assertRaisesRegex(ValueError, "1.1 badge reads 'Early Preview'.*'Preview'"):
-            self.bind(config)
+        row = re.search(r'<div data-release-track="1.1">(.*?)</div>', pages["index.html"], re.S)[1]
+        self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', row), ["v1.1.0-alpha.1 Preview"])
+
+    def test_local_alpha_preview_labels_the_staged_builds_without_live_links(self):
+        files = {name: (publisher.SITE / name).read_bytes() for name in (*self.PAGES, "players-config.js", "site.js")}
+        publisher.preview_alpha(files)
+        publisher.bind_release_labels(files)
+        index = files["index.html"].decode()
+        self.assertIn(">v1.0.2 Stable</span>", index)
+        self.assertIn(">v1.1.0-alpha Preview</span>", index)
+        install = files["install.html"].decode()
+        self.assertIn('data-player-release-pill="fosi-neo" data-release-channel="alpha">v1.1.0-alpha Preview</span>', install)
+        preview = re.search(r'<article[^>]*id="echo-alpha"[^>]*>(.*?)</article>', install, re.S)[1]
+        self.assertIn('aria-disabled="true" data-preview-tag="v1.1.0-alpha"', preview)
+        self.assertNotIn("/tag/v1.1.0-alpha", preview)
 
     def test_homepage_track_rows_match_the_manifest(self):
         config = self.raw_config()

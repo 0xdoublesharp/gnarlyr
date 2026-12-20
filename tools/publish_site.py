@@ -635,11 +635,15 @@ def _preview_card(config, target_id):
     info = manifest_releases(config, target_id)
     if info["preview"]:
         preview = info["preview"]
+        tag = html_escape(preview["tag"], quote=True)
+        # A local preview build pins releases that GitHub does not have yet.
+        notes = (f'aria-disabled="true" data-preview-tag="{tag}" title="Local preview only. Download unavailable."'
+                 if preview.get("previewOnly") else
+                 f'href="{html_escape(config["releasesUrl"].rstrip("/"), quote=True)}/tag/{tag}"')
         return (f'<div class="release-card-head">{_badge(_release_channel(preview), release_label(config, preview))}'
                 f'<h3>{html_escape(target["shortName"])} preview</h3></div>'
                 f'<p>Use <code>{html_escape(preview["assetName"])}</code>.</p>'
-                f'<a class="text-link" href="{html_escape(config["releasesUrl"].rstrip("/"), quote=True)}/tag/'
-                f'{html_escape(preview["tag"], quote=True)}">{html_escape(preview["tag"])} release notes ↗</a>')
+                f'<a class="text-link" {notes}>{html_escape(preview["tag"])} release notes ↗</a>')
     if info["primary"] and info["upcoming"]:
         return (f'<div class="release-card-head"><span class="release-badge release-badge--upcoming">'
                 f'{html_escape(info["upcoming"]["label"])}</span><h3>{html_escape(target["shortName"])} preview</h3></div>'
@@ -763,18 +767,21 @@ def bind_release_labels(files):
         source = _fill(source, "data-release-track-option", track_option)
 
         def track_row(match):
+            # A row carries each translated label word its track can show; keep the one that applies.
             track_id = known("track", match[2], tracks)
-            badge = re.search(r'<span class="release-badge release-badge--[a-z]+"([^>]*)>(.*?)</span>', match[3], re.S)
+            expected = _track_label(config, track_id, short=True)
+            words = re.findall(r'<span class="release-badge release-badge--[a-z]+"([^>]*)>(.*?)</span>', match[3], re.S)
+            badge = next((word for word in words if _attributes(word[0]).get("data-release-label") == expected), None)
             if not badge:
-                raise ValueError(f"{name}: the {track_id} track row needs a badge")
-            if name == "index.html" and html_unescape(badge[2]) != _track_label(config, track_id, short=True):
-                raise ValueError(f"index.html: the {track_id} badge reads {badge[2]!r}, but players-config.js says "
-                                 f"{_track_label(config, track_id, short=True)!r}. Update it and its translations.")
+                raise ValueError(f"{name}: the {track_id} track row needs a {expected!r} badge from players-config.js")
+            if name == "index.html" and html_unescape(badge[1]) != expected:
+                raise ValueError(f"index.html: the {track_id} {expected!r} badge reads {badge[1]!r}")
+            badge = (re.sub(r'\sdata-release-label="[^"]*"', "", badge[0]), badge[1])
             channel = html_escape(tracks[track_id]["channel"], quote=True)
             # The label word is translated; the release tag in front of it is not.
             release = _track_release(config, track_id)
             tag = html_escape(release["tag"]) + " " if release else ""
-            head = f'<span class="release-badge release-badge--{channel}"{badge[1]}>{tag}{badge[2]}</span>'
+            head = f'<span class="release-badge release-badge--{channel}"{badge[0]}>{tag}{badge[1]}</span>'
             return match[1] + "\n    " + head + "\n    " + "\n    ".join(track_links(track_id)) + "\n  " + match[4]
 
         source = re.sub(r'(<div\b[^>]*\sdata-release-track="([^"]+)"[^>]*>)(.*?)(</div>)', track_row, source, flags=re.S)

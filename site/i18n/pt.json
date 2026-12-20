@@ -1022,6 +1022,11 @@
       "source_sha256": "555b0793c4306a8c2a2467362f598c3120972cecc22c77a296865b37e4e1c9e9",
       "translation": "Prévia antecipada"
     },
+    "home.m187": {
+      "source": "Preview",
+      "source_sha256": "324b134f57c70c729ae3dc4d298bb451656717d70523e942c1ce667b8024ea07",
+      "translation": "Prévia"
+    },
     "home.choose": {
       "source": "Find your player",
       "source_sha256": "c93248d885da978d747bb43e887d53ba67b23fa22d71802991ad770821182692",
