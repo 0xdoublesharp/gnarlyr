@@ -1154,10 +1154,12 @@ footer p { margin-top: 12px; max-width: 760px; }
   padding: 6px 0 0;
   border-top: 1px solid var(--line);
 }
-.player-funnel-tracks[hidden] { display: none; }
+.player-funnel-tracks[hidden],
+.player-funnel-option[hidden] { display: none; }
 .player-funnel-tracks > .player-switcher-label { padding: 0 6px; }
-/* A newer track's feature, seen from an older track: its badge and first line, collapsed. */
-.track-badge { display: none; }
+/* A newer track's feature, seen from an older track: its badge and first line, collapsed.
+   .release-badge sets a display later in this file, so match both classes. */
+.release-badge.track-badge { display: none; }
 [data-guide-preview] .track-badge {
   display: inline-flex;
   margin-inline-start: 6px;
