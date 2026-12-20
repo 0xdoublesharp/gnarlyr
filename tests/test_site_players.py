@@ -917,6 +917,15 @@ class PlayerPathTests(unittest.TestCase):
         html = (SITE / "comparison.html").read_text()
         self.assertIn('<option value="neo">', html)
 
+    def test_companion_downloads_list_windows_first(self):
+        # Most Companion downloads are for Windows, then macOS, then Linux.
+        html = (SITE / "companion.html").read_text()
+        card = re.search(r'id="get".*?</article>', html, re.S)[0]
+        self.assertIn("<h3>Windows, macOS (Apple Silicon), and Linux</h3>", card)
+        platforms = re.findall(r'<a class="(button[^"]*)" href="[^"]*-desktop-([a-z0-9_-]+)\.(?:exe|dmg|zip|AppImage)"', card)
+        self.assertEqual([name for _, name in platforms], ["windows-x64", "macos-arm64", "macos-arm64", "linux-x86_64"])
+        self.assertEqual(platforms[0][0], "button")
+
 
 class ComparisonPresetTests(unittest.TestCase):
     def test_mini_preset_includes_this_firmware(self):
@@ -1014,7 +1023,7 @@ class ReleaseTrackTests(unittest.TestCase):
         # Theme pack versions, which are independent of the firmware.
         re.compile(r"""\bversion["']?:\s*["']1\.0\.0["']"""),
         # Companion's own release, which players-config.js does not describe.
-        re.compile(r'<p class="eyebrow">v1\.0\.1 Stable</p><h3>macOS'),
+        re.compile(r'<p class="eyebrow">v1\.0\.1 Stable</p><h3>Windows'),
         # Firmware releases that published language packs, before GitHub hydration adds later ones.
         re.compile(r'new Set\(\["v1\.0\.0", "v1\.0\.1", stable\.tag\]\)'),
         re.compile(r'compareSemver\(tag, "v1\.0\.0"\)'),
