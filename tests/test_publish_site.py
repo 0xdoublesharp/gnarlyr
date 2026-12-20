@@ -148,7 +148,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
 
     def test_generic_step_links_open_each_players_own_steps(self):
         files = {name: (publisher.SITE / name).read_bytes()
-                 for name in ("players-config.js", "install.html", "recovery.html")}
+                 for name in ("players-config.js", "install.html", "recovery.html", "companion.html")}
         publisher.add_install_guides(files)
         files["docs.html"] = b"""<head></head><body>
             <a href="install.html#update">Update</a> <a href="install.html#usb">USB</a>
@@ -185,7 +185,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         self.assertIn('body:is(:not([data-default-player]), [data-default-player="echo"]) '
                       '#echo.model-guide:not(.is-active) :target', rule)
         # The selectors key on the route the build marks on <body> and the guide it activates.
-        files = {name: (publisher.SITE / name).read_bytes() for name in ("players-config.js", "install.html")}
+        files = {name: (publisher.SITE / name).read_bytes() for name in ("players-config.js", "install.html", "companion.html")}
         publisher.add_install_guides(files)
         pages = {"install.html": files["install.html"], **publisher.generate_player_pages(files)}
         for path, route, echo_active in (("install.html", None, True), ("echo/install.html", "echo", True),
@@ -258,6 +258,7 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         files["players-config.js"] = (publisher.SITE / "players-config.js").read_bytes() if config is None else \
             f"globalThis.{publisher.PLAYERS_CONFIG_GLOBAL} = {json.dumps(config)};\n".encode()
         if "install.html" in files:
+            files["companion.html"] = (publisher.SITE / "companion.html").read_bytes()
             publisher.add_install_guides(files)
         publisher.bind_release_labels(files)
         return {name: files[name].decode() for name in pages}
@@ -314,8 +315,8 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
             self.assertEqual(self.shown_links(card.replace('class="text-link" ', "")),
                              [(releases, "Early Preview · Watch releases ↗"), ("build.html", "Build guide →")])
             self.assertNotIn("/download/", card)
-            companion = re.search(rf'<a [^>]*href="companion.html#get" data-release-cta="{target}"[^>]*>', install)[0]
-            self.assertRegex(companion, r"\shidden\b")
+            # companion.html still offers Companion 1.0, which doesn't know these players.
+            self.assertNotIn(f'data-release-cta="{target}"', install)
         self.assertIn('data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">'
                       f'{stable}</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">'
                       'Early Preview</span></div>', pages["players.html"])
@@ -380,7 +381,7 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
             self.bind(config, pages=("index.html", "install.html"))
 
     def test_local_alpha_preview_labels_the_staged_builds_without_live_links(self):
-        files = {name: (publisher.SITE / name).read_bytes() for name in (*self.PAGES, "players-config.js", "site.js")}
+        files = {name: (publisher.SITE / name).read_bytes() for name in (*self.PAGES, "players-config.js", "site.js", "companion.html")}
         publisher.add_install_guides(files)
         publisher.preview_alpha(files)
         publisher.bind_release_labels(files)
@@ -405,8 +406,8 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
                 # Only the releases page keeps a link.
                 self.assertEqual(re.findall(r'href="([^"]+)"', card), [config["releasesUrl"].rstrip("/")])
                 self.assertIn("<p data-local-preview>Local preview only. Alpha downloads are disabled.</p>", card)
-                companion = re.search(rf'<a [^>]*href="companion.html#get" data-release-cta="{target}"[^>]*>', install)[0]
-                self.assertNotRegex(companion, r"\shidden\b")
+                # No Companion button while companion.html offers a Companion that doesn't know the player.
+                self.assertNotIn(f'data-release-cta="{target}"', install)
                 for tag in re.findall(rf'<[a-z]+ [^>]*data-release-first-install-guide="{target}"[^>]*>', install):
                     self.assertNotRegex(tag, r"\shidden\b")
                 for tag in re.findall(rf'<p [^>]*data-release-first-install-pending="{target}"[^>]*>', install):

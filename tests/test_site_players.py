@@ -741,9 +741,9 @@ class PlayerPathTests(unittest.TestCase):
                 self.assertIn("Use USB for the first install.", get)
                 self.assertEqual(get.count("data-player-release-box="), len(player["tracks"]))
                 self.assertNotIn("Recommended", guide)
-                companion = re.search(r'<a [^>]*href="/companion.html#get"[^>]*>', get)[0]
-                self.assertIn(f'data-release-cta="{target_id}" data-release-cta-track="1.1" data-release-when="available"', companion)
-                self.assertEqual(" hidden" in companion, not has_release(config, target_id, "1.1"))
+                # companion.html offers Companion 1.0, which doesn't know these players: no download button.
+                self.assertNotIn('href="/companion.html#get"', get)
+                self.assertIn("<p>Companion 1.1 isn’t released yet. Until then, update over USB.</p>", get)
                 shop = re.search(r'<a [^>]*data-shop-for="([^"]+)" href="([^"]+)"[^>]*aria-describedby="([^"]+)"', get)
                 self.assertEqual(shop.group(1, 2), (player["shop"]["target"], player["shop"]["url"]))
                 self.assertIn(f'<p class="affiliate-disclosure" id="{shop[3]}">', get[shop.end():])
@@ -787,6 +787,25 @@ class PlayerPathTests(unittest.TestCase):
                     links = re.findall(r'href="#([^"]+)"', choice)
                     self.assertEqual([next(t for t in targets if link == t or link.startswith(t + "-")) for link in links],
                                      targets)
+
+    def test_companion_button_waits_for_a_companion_that_knows_the_player(self):
+        import site_install
+        source = (SITE / "install.html").read_text()
+        config = publish_site.load_players_config((SITE / "players-config.js").read_bytes())
+        companion = (SITE / "companion.html").read_text()
+        current = site_install.companion_offered(companion)
+        self.assertLess(current, (1, 1))
+        later = companion.replace("desktop-v{}.{}.".format(*current), "desktop-v1.1.")
+        html = site_install.fill(source, config, later)
+        for target_id in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            with self.subTest(target=target_id):
+                get = install_guide(html, target_id)
+                self.assertNotIn("isn’t released yet", get)
+                # Then the button shows with the player's own 1.1 release.
+                self.assertRegex(get, rf'<a class="button language-secondary" href="companion.html#get" data-release-cta="{target_id}" '
+                                      r'data-release-cta-track="1\.1" data-release-when="available">')
+        with self.assertRaisesRegex(ValueError, "one Companion release"):
+            site_install.fill(source, config, later + companion)
 
     def test_install_guides_name_only_their_own_players_files(self):
         config = publish_site.load_players_config(self.files["players-config.js"])

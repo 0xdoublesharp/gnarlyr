@@ -131,7 +131,18 @@ def _steps(items, values):
                    for title, text in items)
 
 
-def companion_card(config, target_id, player, facts):
+_COMPANION_DOWNLOAD = re.compile(r'/releases/download/desktop-v(\d+)\.(\d+)\.\d+/')
+
+
+def companion_offered(companion_html):
+    """The Companion release companion.html offers for download, as (major, minor)."""
+    versions = {tuple(map(int, found)) for found in _COMPANION_DOWNLOAD.findall(companion_html)}
+    if len(versions) != 1:
+        raise ValueError("companion.html: its downloads should come from one Companion release")
+    return versions.pop()
+
+
+def companion_card(config, target_id, player, facts, offered):
     """Companion's part: updates, music, themes and language packs once the firmware runs. Its first
     install and return to stock are for ECHO only, so this guide installs over USB."""
     target = config["targets"][target_id]
@@ -139,12 +150,20 @@ def companion_card(config, target_id, player, facts):
     if track not in player["tracks"]:
         raise ValueError(f"{target['shortName']}: Companion support names track {track}, which the player lacks")
     short = escape(target["shortName"])
-    # Companion 1.0 doesn't know this player, so the download shows with the player's release on that track.
+    note = ""
+    if offered >= tuple(map(int, track.split("."))):
+        # The download shows with the player's release on that track.
+        get = (f'<a class="button language-secondary" href="companion.html#get" data-release-cta="{_attr(target_id)}" '
+               f'data-release-cta-track="{_attr(track)}" data-release-when="available">Get {BRAND} Companion →</a>')
+    else:
+        # companion.html still offers a Companion that doesn't know this player, so it gets no download button.
+        get = ""
+        note = f"<p>Companion {escape(track)} isn’t released yet. Until then, update over USB.</p>"
     return f'''<article class="download-card download-card--featured companion-install-card">
     <h3>Easiest: update with Companion</h3>
-    <p>Once {BRAND} is running, Companion {escape(track)} downloads and checks {short} updates and copies them to the player. It also manages music, themes, and language packs. Use USB for the first install.</p>
+    <p>Once {BRAND} is running, Companion {escape(track)} downloads and checks {short} updates and copies them to the player. It also manages music, themes, and language packs. Use USB for the first install.</p>{note}
     <div class="download-actions">
-      <a class="button language-secondary" href="companion.html#get" data-release-cta="{_attr(target_id)}" data-release-cta-track="{_attr(track)}" data-release-when="available">Get {BRAND} Companion →</a>
+      {get}
       <a class="text-link" href="#{_attr(target_id)}-manual-download" data-cta="manual">Choose a version for USB ↓</a>
       <a class="text-link" href="#{_attr(target_id)}-get-player" data-cta="shop">{need(player)} ↓</a>
     </div>
@@ -173,8 +192,8 @@ def buy_box(config, target_id, player):
   </aside>'''
 
 
-def guide(config, target_id):
-    """One target's install guide, as a model-guide section of install.html."""
+def guide(config, target_id, offered):
+    """One target's install guide, as a model-guide section of install.html. offered: companion_offered()."""
     if target_id not in FACTS:
         raise ValueError(f"tools/site_install.py needs install facts for {target_id}")
     facts = FACTS[target_id]
@@ -255,7 +274,7 @@ def guide(config, target_id):
 <section class="doc-section" id="{key}-get" aria-labelledby="{key}-title">
   <h2 id="{key}-title">Firmware for {short}</h2>
   <p class="intro">{facts["intro"]}</p>
-  {companion_card(config, target_id, player, facts)}
+  {companion_card(config, target_id, player, facts, offered)}
   <div class="{grid}">
     <article class="download-card release-card" id="{key}-manual-download" data-player-release-box="{key}" data-release-mode="card"></article>
     <article class="download-card release-preview-card" data-player-preview-box="{key}" hidden></article>
@@ -284,12 +303,13 @@ def guide(config, target_id):
 </section>'''
 
 
-def fill(source, config):
+def fill(source, config, companion_html):
     """Replace install.html's marker with a guide for each target that has no hand-written one."""
+    offered = companion_offered(companion_html)
     if source.count(MARKER) != 1:
         raise ValueError(f"install.html needs one {MARKER}")
     written = [target_id for target_id in config["targets"] if f'id="{target_id}"' in source]
-    guides = [guide(config, target_id) for player in config["players"] for target_id in player["targets"]
+    guides = [guide(config, target_id, offered) for player in config["players"] for target_id in player["targets"]
               if target_id not in written]
     return source.replace(MARKER, "\n".join(guides))
 
@@ -300,7 +320,8 @@ def page(site):
     if MARKER not in source:
         return source
     config_source = (site / "players-config.js").read_bytes()
-    return fill(source, parse_players_config(config_source, f"{IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"))
+    return fill(source, parse_players_config(config_source, f"{IDENTITY['short_name'].upper()}_PLAYERS_CONFIG"),
+                (site / "companion.html").read_text())
 
 
 _REFERENCES = re.compile(r'(\s(?:id|for|aria-labelledby|aria-describedby|aria-controls|data-copy)=")([^"]*)(")')

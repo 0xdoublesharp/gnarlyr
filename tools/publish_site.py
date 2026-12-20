@@ -1168,7 +1168,8 @@ def add_install_guides(files):
     source = files["install.html"].decode()
     if site_install.MARKER not in source:
         return
-    files["install.html"] = site_install.fill(source, load_players_config(files["players-config.js"])).encode()
+    files["install.html"] = site_install.fill(source, load_players_config(files["players-config.js"]),
+                                              files["companion.html"].decode()).encode()
 
 
 def add_discovery_pages(files):
