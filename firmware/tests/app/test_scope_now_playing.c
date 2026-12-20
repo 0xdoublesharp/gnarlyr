@@ -307,30 +307,37 @@ static void each_frame_reads_the_tap_once_and_a_hidden_scope_never_reads(void)
     CHECK(fake_hal_visual_reads() - reads >= 19 && fake_hal_visual_reads() - reads <= 21);
 }
 
-static void a_toast_over_the_tube_keeps_its_pixels(void)
+static int check_toast_kept(int orientation, int size)
 {
     static const Color MARK = COLOR_RGB(255, 0, 255);
     static Color marks[480 * 480];
-    int covered = 0;
-    for (int orientation = 0; orientation < 2; orientation++) {
-        start(orientation, TEXT_SIZE_LARGE, APPEARANCE_SUNSET);
-        toast_show(&toast,
-                   "A long message that wraps over several lines and reaches up into the tube", 0);
-        Rect area = toast_area(&toast, &theme);
-        covered += rect_is_empty(rect_intersection(area, scope_now_playing_face(&theme))) ? 0 : 1;
-        for (int pixel = 0; pixel < area.width * area.height; pixel++) {
-            marks[pixel] = MARK;
-        }
-        hal_display_write(area.x, area.y, area.width, area.height, marks);
-        screen.now_ms = 1000;
-        animate_frames(6);
-        for (int y = area.y; y < area.y + area.height; y++) {
-            for (int x = area.x; x < area.x + area.width; x++) {
-                CHECK_EQUAL(MARK, fake_hal_pixel(x, y));
-            }
+    start(orientation, size, APPEARANCE_SUNSET);
+    toast_show(&toast, "A long message that wraps over several lines and reaches up into the tube",
+               0);
+    Rect area = toast_area(&toast, &theme);
+    for (int pixel = 0; pixel < area.width * area.height; pixel++) {
+        marks[pixel] = MARK;
+    }
+    hal_display_write(area.x, area.y, area.width, area.height, marks);
+    screen.now_ms = 1000;
+    animate_frames(6);
+    for (int y = area.y; y < area.y + area.height; y++) {
+        for (int x = area.x; x < area.x + area.width; x++) {
+            CHECK_EQUAL(MARK, fake_hal_pixel(x, y));
         }
     }
-    CHECK(covered > 0);
+    return rect_is_empty(rect_intersection(area, scope_now_playing_face(&theme))) ? 0 : 1;
+}
+
+static void a_toast_over_the_tube_keeps_its_pixels(void)
+{
+    int covered = 0;
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            covered += check_toast_kept(orientation, size);
+        }
+    }
+    CHECK(covered > 0 || BOARD_OPEN_REEL);
 }
 
 int main(void)

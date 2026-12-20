@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import PlayerImageHarness, main, IDENTITY, seal_settings
 from test_44_high_rate_feed import EASY_THEN_BUSY, encode, flac, price_core_0
+from test_28_usb_audio import PlayerImageTest as UsbAudioTest
+from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
 
 SCOPE = 5
 MUSIC_SECONDS = 16
@@ -21,6 +23,10 @@ SCOPE_TOTAL_BUDGET = 9.89
 SCOPE_FRAMES_PER_WINDOW = (56, 62)
 MOVING_PIXELS = 200
 WAKE_READS = 15
+LINK_MS = 10000
+TRACE_MS = 2000
+TRACE_READS = 30
+USB_DAC_RATE = 48000
 MUSIC = ("0.35*sin(2*PI*55*t)*(0.55+0.45*sin(2*PI*t/0.75))"
          "+0.18*sin(2*PI*110*t)*(0.5+0.5*sin(2*PI*t/1.2))"
          "+0.12*sin(2*PI*660*t)*(0.5+0.5*sin(2*PI*t/1.5))"
@@ -59,14 +65,17 @@ class PlayerImageTest(PlayerImageHarness):
         volume.add_file("settings.bin", seal_settings(settings), directory=IDENTITY.data_directory)
         return volume
 
-    def scope_rig(self, case):
+    def music_volume(self, case):
         from player_emulator.fat_volume import Fat32Volume
-        from player_emulator.playback import Rig
         name, data = scope_flac(case)
         volume = Fat32Volume()
         volume.add_file(name, data)
+        return self.scope_volume(volume)
+
+    def scope_rig(self, case):
+        from player_emulator.playback import Rig
         return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
-                   volume=self.scope_volume(volume), module_elfs=self.module_elfs)
+                   volume=self.music_volume(case), module_elfs=self.module_elfs)
 
     def playing(self, case):
         rig = self.scope_rig(case)
@@ -205,6 +214,52 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreaterEqual(lit, WAKE_READS)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)
+
+    def bluetooth_rig(self):
+        from player_emulator.bluetooth import Headphones
+        from player_emulator.playback import Rig
+        volume = self.music_volume("flac44")
+        volume.add_file("bluetooth.bin", bluetooth_store(True), directory=IDENTITY.data_directory)
+
+        def prepare(machine):
+            machine.balanced_plugged = False
+            machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
+
+        return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                   volume=volume, module_elfs=self.module_elfs, prepare=prepare)
+
+    def test_audio_scope_traces_the_music_sent_to_bluetooth_headphones(self):
+        rig = self.bluetooth_rig()
+        module = rig.machine.bluetooth
+        rig.open_songs()
+        rig.play_song(1)
+        rig.machine.run(until=lambda: module.streaming, until_ms=rig.machine.milliseconds() + LINK_MS)
+        self.assertTrue(module.streaming)
+        rig.run_for(1000)
+        reads = rig.machine.trace("hal_audio_visual_buffer")
+        since_ms = rig.machine.milliseconds()
+        moves = self.changed(rig, 5, 100)
+        rig.run_for(TRACE_MS - 500)
+        traced = len([stamp for stamp in reads if stamp >= since_ms])
+        print("\n[audio scope] bluetooth moving pixels %s, reads %d" % (moves, traced))
+        self.assertTrue(module.streaming)
+        self.assertGreaterEqual(traced, TRACE_READS)
+        self.assertTrue(all(count > MOVING_PIXELS for count in moves), moves)
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
+
+    def test_audio_scope_stays_idle_while_the_player_is_a_usb_dac(self):
+        volume = self.music_volume("flac44")
+        session, audio, host = UsbAudioTest.dac_session(self, USB_DAC_RATE, volume=volume)
+        machine = session.machine
+        reads = machine.trace("hal_audio_visual_buffer")
+        start = machine.milliseconds()
+        machine.run(until_ms=start + TRACE_MS)
+        print("\n[audio scope] usb dac reads %d" % len(reads))
+        self.assertTrue(audio.running)
+        self.assertEqual(USB_DAC_RATE, audio.rate)
+        self.assertEqual([], reads)
+        self.assert_healthy(session)
 
 
 if __name__ == "__main__":
