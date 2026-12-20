@@ -4,6 +4,7 @@
 #include "screen_snapshot.h"
 #include "screens/equalizer_plot.h"
 #include "screens/parametric_screen.h"
+#include "ui/label.h"
 
 static Settings settings;
 static ParametricScreen editor;
@@ -156,12 +157,14 @@ static void the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar(void)
         default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
         default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
         settings.parametric =
-            (ParametricEq){.count = 6,
+            (ParametricEq){.count = 8,
                            .filters = {{105, 70, -23, PARAMETRIC_LOW_SHELF, true},
                                        {250, 70, 10, PARAMETRIC_PEAK, true},
                                        {500, 70, 10, PARAMETRIC_PEAK, true},
                                        {1000, 140, 62, PARAMETRIC_PEAK, true},
+                                       {2000, 70, -10, PARAMETRIC_PEAK, true},
                                        {4000, 70, 10, PARAMETRIC_PEAK, true},
+                                       {6000, 70, 10, PARAMETRIC_PEAK, true},
                                        {8000, 70, -10, PARAMETRIC_HIGH_SHELF, true}}};
         ParametricScreenConfig config = editor.config;
         config.theme = &theme;
@@ -386,6 +389,90 @@ static void a_slot_saved_from_sound_shaping_is_refused_as_the_base(void)
     CHECK_EQUAL(before, committed);
 }
 
+static bool apart(Rect first, Rect second)
+{
+    return first.x + first.width <= second.x || second.x + second.width <= first.x ||
+           first.y + first.height <= second.y || second.y + second.height <= first.y;
+}
+
+static bool on_screen(Rect area, const Theme *theme)
+{
+    return area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0 &&
+           area.x + area.width <= theme->metrics.screen_width &&
+           area.y + area.height <= theme->metrics.screen_height;
+}
+
+static void check_landscape_editor_areas(EqualizerPlotLayout layout, const Theme *theme)
+{
+    bool bar = !apart(layout.preamp, layout.hint);
+    CHECK_EQUAL(theme->metrics.header_height, layout.list.y);
+    CHECK_EQUAL(layout.hint.y, layout.list.y + layout.list.height);
+    CHECK(on_screen(layout.plot, theme) && on_screen(layout.preamp, theme));
+    CHECK(apart(layout.list, layout.plot) && apart(layout.list, layout.preamp));
+    CHECK(apart(layout.primary, layout.plot) && apart(layout.plot, layout.preamp));
+    CHECK(apart(layout.plot, layout.hint));
+    CHECK(!bar || layout.preamp.y + layout.preamp.height <= layout.hint.y + layout.hint.height);
+    CHECK(text_width(theme->fonts.small, "Preamp -12.0 dB") <= layout.preamp.width);
+    if (layout.reference.width > 0) {
+        CHECK(on_screen(layout.reference, theme));
+        CHECK(apart(layout.plot, layout.reference) && apart(layout.preamp, layout.reference));
+        CHECK(apart(layout.reference, layout.hint));
+    }
+}
+
+static void open_landscape_editor(Theme *theme, bool shaping, bool adjusting)
+{
+    start();
+    settings.parametric = (ParametricEq){
+        .count = 1, .preamp = -62, .filters = {{1000, 140, 62, PARAMETRIC_PEAK, true}}};
+    ParametricScreenConfig config = editor.config;
+    config.theme = theme;
+    parametric_screen_init(&editor, config);
+    editor.shaping_requested = shaping;
+    editor.screen.enter(&editor, 0);
+    for (int row = 0; adjusting && !shaping && row < editor.working.count + 1; row++) {
+        key(KEY_VOLUME_UP);
+    }
+    if (adjusting) {
+        key(KEY_PLAY);
+    }
+    editor.screen.update(&editor, 0);
+    CHECK_EQUAL(adjusting, editor.adjusting);
+    CHECK_EQUAL(shaping, editor.shaping_mode);
+}
+
+static void check_caption_drawn(const Theme *theme, EqualizerPlotLayout layout,
+                                const Canvas *actual)
+{
+    static Color expected_pixels[480 * 222];
+    Canvas expected = canvas_make(expected_pixels, actual->bounds);
+    bool bar = !apart(layout.preamp, layout.hint);
+    canvas_clear(&expected, bar ? theme->colors.header_background : theme->colors.background);
+    equalizer_plot_caption(&expected, theme, layout.preamp, editor.response);
+    for (int y = layout.preamp.y; y < layout.preamp.y + layout.preamp.height; y++) {
+        for (int x = layout.preamp.x; x < layout.preamp.x + layout.preamp.width; x++) {
+            CHECK_EQUAL(canvas_pixel_at(&expected, x, y), canvas_pixel_at(actual, x, y));
+        }
+    }
+}
+
+static void landscape_editors_keep_list_graph_captions_and_hints_apart(void)
+{
+    for (int variant = 0; variant < 4 * TEXT_SIZE_COUNT; variant++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+        open_landscape_editor(&theme, variant / TEXT_SIZE_COUNT % 2 != 0,
+                              variant / TEXT_SIZE_COUNT / 2 != 0);
+        EqualizerPlotLayout layout = parametric_screen_layout(&editor);
+        check_landscape_editor_areas(layout, &theme);
+        Canvas actual = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        editor.screen.draw(&editor, &actual);
+        screen_snapshot_write(&actual, editor.shaping_mode ? "eq-shaping" : "eq-peq", variant);
+        check_caption_drawn(&theme, layout, &actual);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -398,6 +485,7 @@ int main(void)
         TEST_CASE(every_native_layout_draws_the_editor_and_graph),
         TEST_CASE(adjusting_keeps_the_full_preamp_caption_visible_in_every_layout),
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
+        TEST_CASE(landscape_editors_keep_list_graph_captions_and_hints_apart),
         TEST_CASE(the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

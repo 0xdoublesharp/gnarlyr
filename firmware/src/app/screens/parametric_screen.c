@@ -334,16 +334,15 @@ static EqualizerPlotLayout landscape_layout(const Theme *theme, EqualizerPlotLay
     int pad = theme->metrics.padding;
     int small = font_line_height(theme->fonts.small);
     int shift = spacing.tight ? pad / 2 : 0;
-    layout.list.y -= shift;
+    int end = layout.plot.y + layout.plot.height + 2 * shift;
     layout.primary =
         (Rect){layout.primary.x, layout.primary.y - shift, layout.primary.width, small};
-    layout.preamp.y += shift;
+    layout.preamp.y += layout.preamp.y < layout.hint.y ? shift : 0;
     layout.reference.y += shift;
-    layout.list.height = layout.preamp.y - (spacing.tight ? pad / 2 : pad) - layout.list.y;
     layout.secondary =
         (Rect){layout.primary.x, layout.primary.y + small, layout.primary.width, small};
     layout.plot.y = layout.primary.y + small + (spacing.tight ? 0 : pad / 2);
-    layout.plot.height = layout.preamp.y - (spacing.tight ? 0 : pad / 2) - layout.plot.y;
+    layout.plot.height = end - layout.plot.y;
     return layout;
 }
 
@@ -433,9 +432,9 @@ static void draw_graph(const ParametricScreen *editor, Canvas *canvas, Equalizer
         equalizer_plot_draw(canvas, theme, layout.plot, view);
     }
     if (owned) {
-        equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
+        equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
     }
 }
 
@@ -464,9 +463,9 @@ static void draw(void *context, Canvas *canvas)
     header_draw(canvas, theme, editor->screen.title);
     list_view_fit_rows(&editor->list, layout.list.height / theme->metrics.row_height);
     list_view_draw(&editor->list, canvas, layout.list, editor->now_ms);
+    footer_hints_draw(canvas, theme, layout.hint, parametric_screen_hints(editor->adjusting));
     draw_selection(editor, canvas, layout, detail);
     draw_graph(editor, canvas, layout);
-    footer_hints_draw(canvas, theme, layout.hint, parametric_screen_hints(editor->adjusting));
 }
 
 static void enter(void *context, uint32_t now_ms)

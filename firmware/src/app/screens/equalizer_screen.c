@@ -233,16 +233,16 @@ static void draw(void *context, Canvas *canvas)
     Color ink = equalizer->adjusting ? theme->colors.accent_alt : theme->colors.accent;
     label_draw(canvas, (TextStyle){theme->fonts.title, ink, false},
                (Label){layout.secondary, equalizer->text[equalizer->list.selected]});
+    footer_hints_draw(canvas, theme, layout.hint, hints);
     if (equalizer_plot_current(equalizer)) {
         equalizer_plot_draw(canvas, theme, layout.plot,
                             (EqualizerPlotView){.response = equalizer->response,
                                                 .selected_band = equalizer->list.selected,
                                                 .adjusting = equalizer->adjusting});
-        equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
+        equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
     }
-    footer_hints_draw(canvas, theme, layout.hint, hints);
 }
 
 Screen *equalizer_screen_init(EqualizerScreen *equalizer, EqualizerScreenConfig config)

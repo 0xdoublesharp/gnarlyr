@@ -107,7 +107,7 @@ echo_add_unit_test(NAME test_equalizer_browser
 )
 
 echo_add_unit_test(NAME test_equalizer_screen
-    SOURCES app/test_equalizer_screen.c
+    SOURCES app/test_equalizer_screen.c support/screen_snapshot.c
     LIBRARIES echo_app
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )

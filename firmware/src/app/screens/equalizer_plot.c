@@ -64,45 +64,78 @@ static int preamp_width(const Font *font)
     return text_width(font, caption);
 }
 
+static void place_preamp(const Theme *theme, FooterHints hints, EqualizerPlotLayout *layout)
+{
+    int pad = theme->metrics.padding;
+    int small = layout->reference.height;
+    Rect bar = layout->hint;
+    layout->preamp = layout->reference;
+    if (bar.height == 0 || BOARD_DISPLAY_WIDTH * 3 <= BOARD_DISPLAY_HEIGHT * 4) {
+        layout->preamp.y -= small;
+        return;
+    }
+    int room = layout->list.width - pad;
+    int caption = preamp_width(theme->fonts.small);
+    room = caption > room ? caption : room;
+    if (footer_hints_lines(theme, hints, bar.width - 3 * pad - room) == 1) {
+        layout->preamp = (Rect){pad, bar.y + (bar.height - small) / 2, room, small};
+    } else {
+        layout->reference.width = 0;
+    }
+}
+
+static void landscape_layout(const Theme *theme, FooterHints hints, bool browser,
+                             EqualizerPlotLayout *layout)
+{
+    int pad = theme->metrics.padding;
+    int title = layout->primary.height;
+    int top = layout->primary.y;
+    int column = theme->metrics.screen_width * 3 / 8;
+    int right = column + pad;
+    int chart_width = theme->metrics.screen_width - right - pad;
+    int chart = browser ? top + title + pad : top;
+    layout->list = (Rect){0, top - pad, column, layout->hint.y - top + pad};
+    layout->secondary = (Rect){pad, top + title + pad / 2, column - 2 * pad, title};
+    layout->primary = browser ? (Rect){right, top, chart_width, title}
+                              : (Rect){pad, top, column - 2 * pad, title};
+    layout->reference.x = right;
+    layout->reference.width = chart_width;
+    place_preamp(theme, hints, layout);
+    int floor = layout->preamp.y < layout->reference.y ? layout->preamp.y : layout->reference.y;
+    layout->plot = (Rect){right, chart, chart_width, floor - pad / 2 - chart};
+}
+
+static void portrait_layout(const Theme *theme, bool browser, EqualizerPlotLayout *layout)
+{
+    Rect top = layout->primary;
+    int pad = top.x;
+    int list_height = browser ? 3 * theme->metrics.row_height : 0;
+    layout->list = (Rect){pad, top.y, top.width, list_height};
+    layout->primary.y += list_height + (browser ? pad : 0);
+    layout->secondary =
+        (Rect){pad, layout->primary.y + top.height + pad / 2, top.width, top.height};
+    int chart = (browser ? layout->primary.y : layout->secondary.y) + top.height + pad;
+    layout->plot = (Rect){pad, chart, top.width, layout->preamp.y - pad - chart};
+}
+
 EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints, bool browser)
 {
     int pad = theme->metrics.padding;
     int width = theme->metrics.screen_width - 2 * pad;
     int small = font_line_height(theme->fonts.small);
-    int title = font_line_height(theme->fonts.title);
     int hint_height = footer_hints_height(theme, hints);
     int bottom = theme->metrics.screen_height - hint_height - pad;
-    int top = theme->metrics.header_height + pad;
     EqualizerPlotLayout layout = {
-        .hint = {0, bottom + pad, theme->metrics.screen_width, hint_height}};
+        .hint = {0, bottom + pad, theme->metrics.screen_width, hint_height},
+        .primary = {pad, theme->metrics.header_height + pad, width,
+                    font_line_height(theme->fonts.title)},
+        .preamp = {pad, bottom - 2 * small, width, small},
+        .reference = {pad, bottom - small, width, small}};
     if (theme_is_portrait(theme)) {
-        int list_height = browser ? 3 * theme->metrics.row_height : 0;
-        layout.list = (Rect){pad, top, width, list_height};
-        int chosen = top + list_height + (browser ? pad : 0);
-        layout.primary = (Rect){pad, chosen, width, title};
-        layout.secondary = (Rect){pad, chosen + title + pad / 2, width, title};
-        int chart = browser ? chosen + title + pad : layout.secondary.y + title + pad;
-        layout.preamp = (Rect){pad, bottom - 2 * small, width, small};
-        layout.reference = (Rect){pad, bottom - small, width, small};
-        layout.plot = (Rect){pad, chart, width, layout.preamp.y - pad - chart};
-        return layout;
+        portrait_layout(theme, browser, &layout);
+    } else {
+        landscape_layout(theme, hints, browser, &layout);
     }
-    int left = width / 3;
-    int right = pad + left + 2 * pad;
-    int chart_width = width - left - 2 * pad;
-    int chart = browser ? top + title + pad : top;
-    bool narrow = preamp_width(theme->fonts.small) > left ||
-                  text_width(theme->fonts.small, i18n_text(STR_EQ_REFERENCE)) > chart_width;
-    bool stacked_fits = bottom - 2 * small - pad / 2 - chart >= 2 * small &&
-                        (!browser || bottom - 2 * small - top - pad >= theme->metrics.row_height);
-    bool stacked = BOARD_DISPLAY_WIDTH * 3 <= BOARD_DISPLAY_HEIGHT * 4 || (narrow && stacked_fits);
-    layout.preamp = (Rect){pad, bottom - (stacked ? 2 : 1) * small, stacked ? width : left, small};
-    layout.list = (Rect){pad, top, left, layout.preamp.y - top - pad};
-    layout.primary = (Rect){browser ? right : pad, top, browser ? chart_width : left, title};
-    layout.secondary = (Rect){pad, top + title + pad / 2, left, title};
-    layout.reference =
-        (Rect){stacked ? pad : right, bottom - small, stacked ? width : chart_width, small};
-    layout.plot = (Rect){right, chart, chart_width, layout.preamp.y - pad / 2 - chart};
     return layout;
 }
 
