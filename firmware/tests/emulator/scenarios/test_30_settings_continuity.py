@@ -22,6 +22,19 @@ TAG_BYTES = make_image.TEXT_FIELD_SIZE
 MARK_BYTES = 24
 BUILD_BYTES = 16
 TRIAL_CHECK = 0x5A
+OLDER_BUILD = "1.0.0-aaaa1111"
+SAVED_STATE = (("listen-names.bin", 2097152), ("track_keys.bin", 1573888), ("listens.bin", 263168),
+               ("order.bin", 263168), ("mixes.bin", 6144), ("session.bin", 4096),
+               ("bookmarks.bin", 4096), ("mix00a.bin", 16384), ("mix01a.bin", 16384))
+LIBRARY_MIB = 2000
+LIBRARY_SHARE = 0.8
+TRACK_MIB = 6
+ALBUM_TRACKS = 12
+FIRST_TURN_MS = 500
+TURN_GAP_MS = 200
+DISTINCT_TURNS = 10
+SETTLE_LIMIT_MS = 60000
+FIGURE_COST = 1.06
 
 
 def build_of(image):
@@ -58,10 +71,25 @@ def running_trial():
     return bytes(record)
 
 
+def saved_state():
+    return [(name, bytes((index + 1,)) * size) for index, (name, size) in enumerate(SAVED_STATE)]
+
+
 class PlayerImageTest(PlayerImageHarness):
-    def player_volume(self, files, folders=()):
+    def library_volume(self, library):
         from player_emulator.fat_volume import Fat32Volume
-        volume = Fat32Volume()
+        megabytes = self.board.volume_mib(self.board.system_mib) or LIBRARY_MIB
+        volume = Fat32Volume(megabytes=megabytes)
+        albums = int(megabytes * LIBRARY_SHARE) // (ALBUM_TRACKS * TRACK_MIB) if library else 0
+        for album in range(albums):
+            name = f"Album {album:03d}"
+            volume.add_directory(name)
+            for track in range(ALBUM_TRACKS):
+                volume.add_file(f"{track + 1:02d}.flac", size=TRACK_MIB << 20, directory=name)
+        return volume
+
+    def player_volume(self, files, folders=(), library=False):
+        volume = self.library_volume(library)
         volume.add_directory(FOLDER)
         for folder in folders:
             parent, _, name = folder.rpartition("/")
@@ -87,6 +115,94 @@ class PlayerImageTest(PlayerImageHarness):
         splash = session.machine.trace("app_show_splash")
         return session.machine.run(until=lambda: bool(splash),
                                    until_ms=self.session_module.FRAME_LIMIT_MS)
+
+    def watch_settle(self, machine):
+        from unicorn.arm_const import UC_ARM_REG_LR
+        watch = {"start": None, "end": None, "renders": []}
+
+        def returned():
+            if watch["end"] is None:
+                watch["end"] = machine.milliseconds()
+                machine.stop("settled")
+
+        def entered():
+            watch["start"] = machine.milliseconds()
+            machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, returned)
+
+        def rendered():
+            watch["renders"].append((machine.milliseconds(), hash(tuple(machine.panel.frame))))
+
+        machine.hook_symbol("user_state_module_settle", entered)
+        machine.hook_symbol("app_render_area", rendered)
+        return watch
+
+    def run_settle(self, session):
+        watch = self.watch_settle(session.machine)
+        self.assertEqual("settled", session.machine.run(until_ms=SETTLE_LIMIT_MS))
+        session.machine.continue_past_stop()
+        return watch
+
+    def assert_figure_turned(self, watch):
+        start, end = watch["start"], watch["end"]
+        turns = [(stamp, frame) for stamp, frame in watch["renders"] if start <= stamp <= end]
+        self.assertGreaterEqual(len({frame for _, frame in turns}), DISTINCT_TURNS)
+        stamps = [stamp for stamp, _ in turns]
+        self.assertLess(stamps[0] - start, FIRST_TURN_MS)
+        self.assertLessEqual(max(b - a for a, b in zip(stamps, stamps[1:] + [end])), TURN_GAP_MS)
+
+    def assert_figure_stopped(self, session, watch):
+        splash = session.machine.trace("app_show_splash")
+        self.assertEqual("condition met", session.machine.run(
+            until=lambda: bool(splash), until_ms=session.machine.milliseconds() + SETTLE_LIMIT_MS))
+        self.assertEqual([], [stamp for stamp, _ in watch["renders"] if stamp > watch["end"]])
+
+    def saving_session(self, library=False):
+        state = saved_state()
+        volume = self.player_volume(state + [("continuity.bin", mark(OLDER_BUILD)),
+                                             ("trial.bin", running_trial())], library=library)
+        return self.session(volume=volume), state
+
+    def test_saving_settings_after_an_update_keeps_its_figure_turning_until_the_backup_is_done(self):
+        session, state = self.saving_session(library=True)
+        notices = session.machine.collect_notices()
+        watch = self.run_settle(session)
+        self.assertEqual((english("STR_UPDATE"), english("STR_UPDATE_SAVING_SETTINGS")), notices[0])
+        self.assert_figure_turned(watch)
+        self.assert_figure_stopped(session, watch)
+        self.assert_healthy(session)
+        for name, data in state:
+            self.assertEqual(data, self.read(session, "backup/1/" + name))
+            self.assertEqual(data, self.read(session, name))
+        self.assert_list(session, [OLDER_BUILD, ""], 0)
+        self.assertEqual(mark(build_of(self.image)), self.read(session, "continuity.bin"))
+
+    def test_restoring_a_backup_keeps_its_figure_turning_until_the_files_are_back(self):
+        state = saved_state()
+        volume = self.player_volume(
+            [("backup/1/" + name, data) for name, data in state] +
+            [("settings.bin", self.saved_settings(0, 20, 0)),
+             ("backup/list.bin", backup_list([OLDER_BUILD, ""], 0)),
+             ("continuity.bin", mark(build_of(self.image), 1)), ("trial.bin", running_trial())],
+            folders=["backup", "backup/1"])
+        session = self.session(volume=volume)
+        notices = session.machine.collect_notices()
+        watch = self.run_settle(session)
+        self.assertEqual((english("STR_RESTORE_BACKUP"), english("STR_RESTORING_SETTINGS")), notices[0])
+        self.assert_figure_turned(watch)
+        self.assert_figure_stopped(session, watch)
+        self.assert_healthy(session)
+        for name, data in state:
+            self.assertEqual(data, self.read(session, name))
+        self.assertEqual(mark(build_of(self.image)), self.read(session, "continuity.bin"))
+
+    def test_the_turning_figure_adds_little_to_the_time_settings_take_to_save(self):
+        turning = self.run_settle(self.saving_session()[0])
+        still_session = self.saving_session()[0]
+        still_session.machine.stub_symbol("app_render_area", lambda machine: None)
+        still = self.run_settle(still_session)
+        self.assertLess(turning["end"] - turning["start"],
+                        (still["end"] - still["start"]) * FIGURE_COST)
+        self.assertGreater(len(turning["renders"]), DISTINCT_TURNS)
 
     def open_backup_picker(self, rig):
         rig.press("previous")
