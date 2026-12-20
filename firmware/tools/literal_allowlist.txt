@@ -220,6 +220,7 @@ src/app/mixtape_store.c: "/mixes.bin"
 src/app/mixtape_store.c: "/discs.bin"
 src/app/player_storage.c: "/order.bin"
 src/app/player_storage.c: "/session.bin"
+src/app/missing_fonts_record.c: ".lrc"
 src/app/screens/lyrics_screen.c: ".lrc"
 src/app/settings_store.c: "/buttons.bin"
 
