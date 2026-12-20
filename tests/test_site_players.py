@@ -736,8 +736,8 @@ class PlayerPathTests(unittest.TestCase):
                 page = self.files[f"{slug}/firmware.html"].decode()
                 self.assertRegex(page, r'<a class="brand" href="/">|<a class="brand" href="/" ')
                 for href in (f"/{slug}/install.html", f"/{slug}/comparison.html",
-                             f"/{slug}/docs.html", f"/{slug}/hardware.html",
-                             "/players.html", "/changelog.html", "/companion.html", "/themes.html"):
+                             f"/{slug}/docs.html", f"/{slug}/hardware.html", f"/{slug}/themes.html",
+                             "/players.html", "/changelog.html", "/companion.html"):
                     self.assertTrue(f'href="{href}"' in page, href)
                 install = self.files[f"{slug}/install.html"].decode()
                 self.assertIn(f'href="/{slug}/hardware.html#shop"', install)
@@ -784,8 +784,9 @@ class PlayerPathTests(unittest.TestCase):
                     self.assertRegex(html, r'<a class="brand" href="/"(?: |>)')
                     titles.add(title)
                     descriptions.add(description)
-        self.assertEqual(len(titles), 21)
-        self.assertEqual(len(descriptions), 21)
+        pages = len(config["players"]) * len(publish_site.PLAYER_FUNNEL_PAGES)
+        self.assertEqual(len(titles), pages)
+        self.assertEqual(len(descriptions), pages)
 
     def test_player_social_cards_are_distinct_and_match_preview_metadata(self):
         from struct import unpack_from

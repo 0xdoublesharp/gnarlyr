@@ -64,6 +64,7 @@ PLAYER_PAGE_METADATA = {
     "docs.html": ("{brand} user guide for {player}", "Learn the controls, find your music, and set up playback in {brand} on {player}."),
     "hardware.html": ("{player} hardware guide | {brand}", "Check the display, controls, storage, and audio connections on {player}."),
     "recovery.html": ("Recover {player} | {brand}", "Find the stock firmware restore and recovery options for {player}."),
+    "themes.html": ("{brand} themes for {player}", "Find themes with full artwork for {player}, preview them, and install the edition for your {brand} version."),
 }
 PLAYER_FUNNEL_PAGES = tuple(PLAYER_PAGE_METADATA)
 # One header and one footer for every page; pages mark where they go.
@@ -187,6 +188,57 @@ def studio_resources(catalog):
     yield "studio/fonts/OFL.txt", ROOT / "firmware/assets/fonts/inter/OFL.txt"
 
 
+# docs/theme-format.md: from 1.1 a pack may carry 16 power frames and a panel per player for each
+# (slot, orientation, text size). A pack without them is a 1.0 classic edition, which 1.1 also loads.
+THEME_EDITION_SINCE = "1.1"
+
+
+def _track_key(track):
+    return tuple(int(part) for part in track.split("."))
+
+
+def theme_editions(config, slug, *builds):
+    """One edition per track, best first: [{track, url, sha256, label}] from (url, sha256, pack) builds."""
+    labelled = []
+    for url, digest, pack in builds:
+        if pack["frames"] not in (0, 16):
+            raise SystemExit(f"Gallery theme {slug} needs all 16 power frames or none")
+        animated = pack["frames"] == 16
+        since = THEME_EDITION_SINCE if animated or pack["panels"] > 1 else None
+        labelled.append((url, digest, since, "Animated" if animated else "Classic"))
+    editions = []
+    for track in config["tracks"]:
+        found = next(((url, digest, label) for url, digest, since, label in labelled
+                      if since is None or _track_key(track) >= _track_key(since)), None)
+        if found:
+            editions.append({"track": track, "url": found[0], "sha256": found[1], "label": found[2]})
+    return editions
+
+
+def theme_players(config, screens, listed=None):
+    """Players with full-screen artwork in a pack: those whose screen it covers, every player when it
+    has no full-screen art, or the list in examples/themes/<id>/gallery.json."""
+    ids = [player["id"] for player in config["players"]]
+    if listed is not None:
+        if not isinstance(listed, list) or not listed or set(listed) - set(ids):
+            raise SystemExit(f"Gallery players must name players in players-config.js: {listed}")
+        return [player for player in ids if player in listed]
+    sizes = {player["id"]: f"{player['screen']['width']}x{player['screen']['height']}" for player in config["players"]}
+    return [player for player in ids if not screens or sizes[player] in screens]
+
+
+def _listed_players(slug):
+    path = ROOT / "examples/themes" / slug / "gallery.json"
+    if path.is_symlink():
+        raise SystemExit(f"Refusing symlink: {path}")
+    if not path.is_file():
+        return None
+    extra = json.loads(path.read_text())
+    if set(extra) != {"players"}:
+        raise SystemExit(f"{path} may only list players")
+    return extra["players"]
+
+
 def studio_packs(files, catalog):
     downloads = {}
     external = {}
@@ -197,7 +249,7 @@ def studio_packs(files, catalog):
         source = listing.get("source")
         if not url.startswith(prefix):
             if url and digest and source in files:
-                external[listing["id"]] = digest
+                external[listing["id"]] = (url, digest)
             continue
         slug = listing["id"]
         if source not in files or listing.get("previewUrl") not in files:
@@ -227,7 +279,21 @@ def studio_packs(files, catalog):
     except subprocess.CalledProcessError as error:
         raise SystemExit(f"Gallery download build failed (exit {error.returncode})") from error
     packs = json.loads(result.stdout)
+    config = load_players_config(files["players-config.js"])
     screens = {}
+
+    def compatibility(slug, url, digest, pack, motion=None):
+        builds = [(url, digest, pack)]
+        entry = {}
+        if motion:
+            name, checksum = motion
+            builds.insert(0, (GALLERY_PACK_ORIGIN + GALLERY_PACK_DIRECTORY + name, checksum, pack["motion"]))
+            entry["motion"] = name
+        covered = sorted({size for _, _, build in builds for size in build["screens"]})
+        entry.update(screens=covered, players=theme_players(config, covered, _listed_players(slug)),
+                     editions=theme_editions(config, slug, *builds))
+        return entry
+
     for slug, (path, digest, motion) in downloads.items():
         pack = packs[slug]
         data = base64.b64decode(pack["data"], validate=True)
@@ -235,7 +301,7 @@ def studio_packs(files, catalog):
         if actual != digest:
             raise SystemExit(f"Gallery SHA-256 for {slug} should be {actual}")
         files[path] = data
-        screens[actual] = pack["screens"]
+        screens[actual] = compatibility(slug, GALLERY_PACK_ORIGIN + path, actual, pack)
         if motion:
             version = motion["version"]
             if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
@@ -249,12 +315,12 @@ def studio_packs(files, catalog):
             if checksum != motion["sha256"]:
                 raise SystemExit(f"Motion SHA-256 for {slug} should be {checksum}")
             files[target] = animated
-            screens[actual] = {"screens": pack["motion"]["screens"], "motion": name}
-    for slug, digest in external.items():
+            screens[actual] = compatibility(slug, GALLERY_PACK_ORIGIN + path, actual, pack, (name, checksum))
+    for slug, (url, digest) in external.items():
         if pack := packs.get(slug):
             data = base64.b64decode(pack["data"], validate=True)
             if hashlib.sha256(data).hexdigest() == digest:
-                screens[digest] = pack["screens"]
+                screens[digest] = compatibility(slug, url, digest, pack)
     files["studio/theme-compatibility.json"] = json.dumps(screens, sort_keys=True).encode()
 
 

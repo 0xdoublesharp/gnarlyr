@@ -1734,8 +1734,9 @@
     let activeTarget = normalizeTarget(DEFAULT_PLAYER) || DEFAULT_PLAYER;
     let activeTrack = defaultTrack(DEFAULT_PLAYER);
 
+    // Mirrors PLAYER_PAGE_METADATA in tools/publish_site.py: pages with a /{player}/ route.
     const funnelPages = new Set(['index.html', 'firmware.html', 'install.html', 'comparison.html',
-      'docs.html', 'hardware.html', 'recovery.html']);
+      'docs.html', 'hardware.html', 'recovery.html', 'themes.html']);
     const pathParts = (location.pathname || '').split('/');
     const [, routeSlug, routePage = '', ...routeRest] = pathParts;
     const isFunnelPage = page => !page || page === 'players.html' || funnelPages.has(page);
@@ -2448,6 +2449,9 @@
       getTargetProfile: (target = activeTarget) => TARGET_MAP.get(normalizeTarget(target) || target) || null,
       set: (player, options = {}) => applyPlayer(player, options),
       tracks: (player = activePlayer) => [...playerTracks(normalizePlayer(player) || player)],
+      // The player a visitor chose or a /{player}/ route names; null when only the site default applies.
+      chosen: () => (normalizePlayer(readStorage(PLAYER_STORAGE_KEY)) || normalizePlayer(document.body?.dataset.defaultPlayer)
+        || (scopedRoute && normalizePlayer(routeSlug)) ? activePlayer : null),
       getTrack: () => activeTrack,
       setTrack: (track, options = {}) => applyTrack(track, options),
     };

@@ -1,6 +1,6 @@
 import { fetchCatalog, fetchManifest, fetchThemeSource } from './catalog.js';
 import { categories, colorRegions, galleryResults, listingDetails, paletteColors, paletteRegions,
-  players, playerSupport, sortThemes } from './gallery-filters.js';
+  players, playerSupport, sortThemes, trackEditions } from './gallery-filters.js';
 import { decodeTheme, encodeTheme } from './gtheme-codec.js';
 import { themeDeepLink } from './theme-link.js';
 
@@ -172,20 +172,35 @@ function appendDownload(parent, theme, label, style, href = theme.downloadUrl) {
   });
 }
 
-// docs/theme-format.md: the 1.1 track takes all 16 power frames or none. A pack with
-// startup animation therefore has an animated edition and a classic one without the frames.
-const editionTracks = globalThis.GNARLYR_PLAYERS_CONFIG?.tracks || {};
-const animatedTrack = '1.1' in editionTracks ? '1.1' : '';
-const classicTrack = '1.0' in editionTracks ? '1.0' : '';
-
 function editionLabel(track, edition, detail) {
   return [track, detail && edition].filter(Boolean).join(' · ') + ' ↓';
 }
 
+// The track the shown editions are for: the gallery player's active track, or none for All players.
+function editionTrack() {
+  const api = window.gnarlyrPlayer;
+  if (!player.value || !api) return '';
+  return api.get?.() === player.value ? api.getTrack?.() ?? ''
+    : api.getProfile?.(player.value)?.defaultTrack ?? '';
+}
+
+// theme-compatibility.json lists each pack's editions by track. Downloads keep the catalog's checked
+// URL for the classic pack and the published animated pack's URL.
+function packEditions(theme) {
+  const track = editionTrack();
+  let shown = trackEditions(theme.editions, track);
+  // A pack that skips this track still offers its editions, each with its track.
+  if (track && !shown.length) shown = trackEditions(theme.editions);
+  return shown.map((edition) => ({ ...edition,
+    href: edition.sha256 === theme.sha256 ? theme.downloadUrl : theme.motionUrl }))
+    .filter(({ href }) => href);
+}
+
 function appendPackActions(parent, theme, detail = false) {
-  if (theme.motionUrl) {
-    appendDownload(parent, theme, editionLabel(animatedTrack, 'Animated', detail || !animatedTrack), 'button', theme.motionUrl);
-    appendDownload(parent, theme, editionLabel(classicTrack, 'Classic', detail || !classicTrack), 'button language-secondary');
+  const editions = packEditions(theme);
+  if (theme.motionUrl || editions.some(({ track }) => editionTrack() && track !== editionTrack())) {
+    editions.forEach(({ track, label, href }, index) => appendDownload(parent, theme, editionLabel(track, label, detail),
+      index ? 'button language-secondary' : 'button', href));
     return;
   }
   append(parent, 'a', detail ? 'Install in Companion' : 'Install', {
@@ -196,8 +211,9 @@ function appendPackActions(parent, theme, detail = false) {
 }
 
 function appendRemix(parent, theme) {
+  // Absolute, so the link works from /{player}/themes.html.
   append(parent, 'a', 'Remix in Studio →', {
-    class: 'text-link', href: 'studio.html?' + new URLSearchParams({ theme: theme.id, ref: theme.creator }),
+    class: 'text-link', href: new URL('../studio.html?' + new URLSearchParams({ theme: theme.id, ref: theme.creator }), import.meta.url).href,
     'aria-label': `Remix ${theme.name} in Theme Studio`,
   });
 }
@@ -296,8 +312,8 @@ async function loadPreview() {
   }
 }
 
-function showPlayerSupport(parent, screens) {
-  const { full, shared } = playerSupport(screens);
+function showPlayerSupport(parent, screens, listed) {
+  const { full, shared } = playerSupport(screens, listed);
   if (!full.length && !shared.length) {
     append(parent, 'p', 'Player compatibility is unspecified.');
     return;
@@ -310,7 +326,7 @@ function showPlayerSupport(parent, screens) {
   }
 }
 
-function openPreview(theme, creator, parent, example, screens) {
+function openPreview(theme, creator, parent, example, screens, listed) {
   if (currentPreview?.theme !== theme) currentPreview = { theme };
   Object.assign(previewDialog.dataset, themeDataset(theme), { mode: results.dataset.mode });
   previewTitle.textContent = theme.name;
@@ -328,7 +344,7 @@ function openPreview(theme, creator, parent, example, screens) {
   previewDescription.hidden = !previewDescription.textContent;
   const compatibility = document.getElementById('theme-preview-compatibility');
   compatibility.replaceChildren();
-  showPlayerSupport(compatibility, screens);
+  showPlayerSupport(compatibility, screens, listed);
   renderTags(previewTags, listingDetails(theme.id).tags);
   previewActions.replaceChildren();
   if (theme.downloadUrl) {
@@ -359,7 +375,7 @@ function appendPreviewLink(container, label, href, action) {
   return link;
 }
 
-function renderCard(theme, themes, creator, screens) {
+function renderCard(theme, themes, creator, screens, listed) {
   const card = append(results, 'article', '', { id: cardId(theme.id), class: 'download-card theme-gallery-card' });
   Object.assign(card.dataset, themeDataset(theme));
   const example = document.getElementById(theme.id)?.querySelector('.theme-showcase-head > div');
@@ -389,9 +405,10 @@ function renderCard(theme, themes, creator, screens) {
     type: 'button', class: 'theme-cover-open', 'aria-haspopup': 'dialog',
     'aria-label': `Preview & details for ${theme.name}`, 'data-theme-action': 'details',
   });
-  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens));
+  open.addEventListener('click', () => openPreview(theme, creator, themes.get(theme.remixedFrom), example, screens, listed));
+  let actions;
   if (theme.downloadUrl) {
-    const actions = append(card, 'div', '', { class: 'theme-card-actions' });
+    actions = append(card, 'div', '', { class: 'theme-card-actions' });
     appendPackActions(actions, theme);
   } else if (theme.manifestUrl) appendRemix(card, theme);
   let source;
@@ -411,8 +428,8 @@ function renderCard(theme, themes, creator, screens) {
     ...details.categoryIds.map((id) => categories[id]), ...details.tags]
     .filter((value) => typeof value === 'string').join(' ').toLocaleLowerCase();
   const loadColors = async () => paletteColors((await loadManifest())?.manifest.palette, theme.swatches);
-  return { ...details, card, keywords, loadColors, screens, regions: paletteRegions(colors), colors: new Set(), id: theme.id,
-    name: theme.name, creator: creator?.name ?? theme.creator };
+  return { ...details, card, keywords, loadColors, screens, players: listed, regions: paletteRegions(colors),
+    colors: new Set(), id: theme.id, name: theme.name, creator: creator?.name ?? theme.creator, theme, actions };
 }
 
 async function load() {
@@ -443,7 +460,8 @@ async function load() {
     if (theme.downloadUrl && /^[a-z0-9-]+-\d+\.\d+\.\d+\.gtheme$/u.test(support?.motion)) {
       theme.motionUrl = new URL('packs/' + support.motion, import.meta.url).href;
     }
-    return renderCard(theme, themes, creators.get(theme.creator), support?.screens ?? support);
+    theme.editions = support?.editions;
+    return renderCard(theme, themes, creators.get(theme.creator), support?.screens ?? support, support?.players);
   });
   const categoryIds = new Set(cards.flatMap((entry) => entry.categoryIds));
   fillOptions(category, Object.entries(categories).filter(([id]) => categoryIds.has(id)));
@@ -482,24 +500,43 @@ function revealLinkedTheme(event) {
   }
 }
 
+function renderEditions() {
+  for (const { theme, actions } of cards) {
+    if (!actions) continue;
+    actions.replaceChildren();
+    appendPackActions(actions, theme);
+  }
+}
+
 function selectPlayer() {
   const url = new URL(location.href);
-  if (player.value) {
-    url.searchParams.set('player', player.value);
-    window.gnarlyrPlayer?.set(player.value, { persist: true, updateUrl: false });
-  } else {
-    url.searchParams.delete('player');
-  }
+  // ?player=all keeps All players when the visitor's own player would otherwise apply.
+  url.searchParams.set('player', player.value || 'all');
+  if (player.value) window.gnarlyrPlayer?.set(player.value, { persist: true, updateUrl: false });
   try {
     history.replaceState(history.state, '', url);
   } catch { /* Non-HTTP preview URLs keep working without history updates. */ }
+  renderEditions();
   updateResults();
 }
 
 fillOptions(player, Object.entries(players).map(([id, { name }]) => [id, name]));
+// An explicit ?player= wins, then the route's or the visitor's own player; otherwise All players.
 const initialGalleryPlayer = new URLSearchParams(location.search).get('player') ?? '';
-player.value = (initialGalleryPlayer && window.gnarlyrPlayer?.normalize(initialGalleryPlayer)) || initialGalleryPlayer;
+player.value = initialGalleryPlayer === 'all' ? ''
+  : (initialGalleryPlayer && window.gnarlyrPlayer?.normalize(initialGalleryPlayer)) || initialGalleryPlayer
+    || window.gnarlyrPlayer?.chosen?.() || '';
 if (!player.value) player.selectedIndex = 0;
+// The header menu changes the player or its track.
+document.addEventListener('gnarlyr:player-change', ({ detail }) => {
+  if (detail?.player && player.value && player.value !== detail.player
+    && [...player.options].some(({ value }) => value === detail.player)) {
+    player.value = detail.player;
+    updateResults();
+  }
+  renderEditions();
+});
+document.addEventListener('gnarlyr:track-change', renderEditions);
 previewDialog.addEventListener('click', revealLinkedTheme);
 profiles.addEventListener('click', revealLinkedTheme);
 search.addEventListener('input', updateResults);

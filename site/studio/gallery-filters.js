@@ -27,18 +27,31 @@ export const players = Array.isArray(globalThis.GNARLYR_PLAYERS_CONFIG?.players)
   ]))
   : defaultPlayers;
 
-export function playerFit(screens, player) {
+// The build's theme-compatibility.json lists the players with full artwork in a pack. Without that
+// list, the pack's full-screen artwork sizes decide.
+export function playerFit(screens, player, listed) {
   if (!Array.isArray(screens) || !Object.hasOwn(players, player)) return undefined;
+  if (Array.isArray(listed)) return listed.includes(player) ? 'full' : 'shared';
   return !screens.length || screens.includes(players[player].screen) ? 'full' : 'shared';
 }
 
-export function playerSupport(screens) {
+export function playerSupport(screens, listed) {
   const groups = { full: [], shared: [] };
   for (const [id, { name }] of Object.entries(players)) {
-    const fit = playerFit(screens, id);
+    const fit = playerFit(screens, id, listed);
     if (fit) groups[fit].push(name);
   }
   return groups;
+}
+
+// A pack lists one edition per track it loads on (docs/theme-format.md). With a track, show that
+// track's edition; without one, each distinct edition once, newest track first.
+export function trackEditions(editions, track) {
+  const valid = Array.isArray(editions) ? editions.filter((edition) => typeof edition?.track === 'string'
+    && typeof edition.label === 'string' && /^[\da-f]{64}$/u.test(edition.sha256 ?? '')) : [];
+  if (track) return valid.filter((edition) => edition.track === track);
+  const seen = new Set();
+  return valid.toReversed().filter(({ sha256 }) => !seen.has(sha256) && seen.add(sha256));
 }
 
 // The website keeps browsing metadata alongside its filters. The shared v1 catalog
@@ -112,9 +125,9 @@ export function paletteRegions(swatches) {
   return new Set(swatches.flatMap(swatchRegions));
 }
 
-export function matchesFilters({ keywords, categoryIds, tags, screens },
+export function matchesFilters({ keywords, categoryIds, tags, screens, players: listed },
   { terms, category, tag, player, fullArtwork }) {
-  const fit = playerFit(screens, player);
+  const fit = playerFit(screens, player, listed);
   return (!player || (fit !== undefined && (!fullArtwork || fit === 'full'))) &&
     (!category || categoryIds.includes(category)) && (!tag || tags.includes(tag)) &&
     terms.every((term) => keywords.includes(term));

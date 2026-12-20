@@ -2301,7 +2301,8 @@ test('only English funnel pages get the global player bar', () => {
     ['/es/', 'es', false],
     ['/index.html', 'es', false],
     ['/build.html', 'en', false],
-    ['/themes.html', 'en', false],
+    ['/themes.html', 'en', true],
+    ['/echo/themes.html', 'en', true],
     ['/studio.html', 'en', false],
     ['/languages.html', 'en', false],
     ['/changelog.html', 'en', false],
@@ -2840,4 +2841,17 @@ test('the header Known issues link follows the shown track', () => {
   api.setTrack('1.0');
   api.set('fosi-neo');
   assert.equal(link.getAttribute('href'), tracks['1.1'].knownIssues);
+});
+
+test('the theme gallery learns the player a visitor chose or the route names, not the site default', () => {
+  const boot = (href, storage) => bootSite({
+    href: siteOrigin + href,
+    storage,
+    buildDom(body) { body.append(new FakeElement('header', { class: 'header' })); },
+  }).window[playerApiName];
+  assert.equal(boot('/themes.html').chosen(), null);
+  assert.equal(boot('/themes.html', new Map([[playerStorageKey, 'fosi-neo']])).chosen(), 'fosi-neo');
+  const routed = boot('/echo-mini/themes.html');
+  assert.equal(routed.chosen(), 'echo-mini');
+  assert.equal(routed.getTrack(), '1.1');
 });

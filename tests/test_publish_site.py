@@ -161,7 +161,8 @@ class PlayerRoutePublicationTests(unittest.TestCase):
             b'href="/fosi-dap-neo/install.html#fosi-neo"', b'href="/echo/install.html#echo"',
             b'href="/fosi-dap-neo/install.html#return-to-stock"', b'href="/echo-mini/docs.html?player=echo-mini&amp;x=1#power"',
             b'href="/fosi-dap-neo/hardware.html#specs"', b'href="/echo-mini/recovery.html#echo-mini-8gb"',
-            b'href="/themes.html?player=fosi-neo"',
+            # Themes has player routes too; the named player wins.
+            b'href="/fosi-dap-neo/themes.html?player=fosi-neo"',
         ):
             self.assertIn(expected, page)
 
@@ -521,12 +522,26 @@ class StudioPublicationTests(unittest.TestCase):
         files = publisher.public_files()
         catalog = {theme["id"]: theme for theme in json.loads(files["themes-catalog.json"])["themes"]}
         screens = json.loads(files["studio/theme-compatibility.json"])
-        self.assertEqual(screens[catalog["vice-86"]["sha256"]], ["480x222"])
+        # Released Companion builds reject unknown catalog fields; compatibility stays in the sidecar.
+        self.assertEqual(json.loads(files["themes-catalog.json"]), json.loads((publisher.SITE / "themes-catalog.json").read_text()))
+        vice = catalog["vice-86"]
+        self.assertEqual(screens[vice["sha256"]], {
+            "screens": ["480x222"], "players": ["echo"],
+            # A classic pack loads on every track; MINI and DAP Neo, on 1.1 only, get it too.
+            "editions": [{"track": track, "url": vice["downloadUrl"], "sha256": vice["sha256"], "label": "Classic"}
+                         for track in ("1.0", "1.1")],
+        })
         classic = catalog["gnaramp"]
         editions = screens[classic["sha256"]]
         self.assertEqual(editions["screens"], ["320x170", "320x240", "480x222"])
+        self.assertEqual(editions["players"], ["echo", "echo-mini", "fosi-neo"])
         motion = json.loads(files["studio/examples/gnaramp/motion.json"])
         self.assertEqual(editions["motion"], f"gnaramp-{motion['version']}.gtheme")
+        self.assertEqual(editions["editions"], [
+            {"track": "1.0", "url": classic["downloadUrl"], "sha256": classic["sha256"], "label": "Classic"},
+            {"track": "1.1", "url": publisher.GALLERY_PACK_ORIGIN + "studio/packs/" + editions["motion"],
+             "sha256": motion["sha256"], "label": "Animated"},
+        ])
         animated = files["studio/packs/" + editions["motion"]]
         self.assertEqual(hashlib.sha256(animated).hexdigest(), motion["sha256"])
         self.assertEqual(animated[20:36], UUID(classic["uuid"]).bytes)
@@ -548,6 +563,25 @@ class StudioPublicationTests(unittest.TestCase):
                 self.assertIn(listing["previewUrl"], files)
                 for asset in manifest["assets"]:
                     self.assertIn(str(Path(listing["source"]).parent / asset["file"]), files)
+
+    def test_theme_editions_follow_the_format_rule_for_each_track(self):
+        config = {"tracks": {"1.0": {}, "1.1": {}, "1.2": {}},
+                  "players": [{"id": "wide", "screen": {"width": 480, "height": 222}},
+                              {"id": "small", "screen": {"width": 320, "height": 170}}]}
+        classic = ("classic-url", "a" * 64, {"frames": 0, "panels": 1})
+        animated = ("animated-url", "b" * 64, {"frames": 16, "panels": 3})
+        self.assertEqual([(item["track"], item["label"]) for item in publisher.theme_editions(config, "x", animated, classic)],
+                         [("1.0", "Classic"), ("1.1", "Animated"), ("1.2", "Animated")])
+        # A panel per player, without power frames, still needs 1.1.
+        panels = ("panels-url", "c" * 64, {"frames": 0, "panels": 2})
+        self.assertEqual([item["track"] for item in publisher.theme_editions(config, "x", panels)], ["1.1", "1.2"])
+        with self.assertRaisesRegex(SystemExit, "all 16 power frames or none"):
+            publisher.theme_editions(config, "x", ("url", "d" * 64, {"frames": 8, "panels": 1}))
+        self.assertEqual(publisher.theme_players(config, ["480x222"]), ["wide"])
+        self.assertEqual(publisher.theme_players(config, []), ["wide", "small"])
+        self.assertEqual(publisher.theme_players(config, ["480x222"], ["small"]), ["small"])
+        with self.assertRaisesRegex(SystemExit, "players-config.js"):
+            publisher.theme_players(config, ["480x222"], ["tiny"])
 
     def test_vice_86_preset_uses_the_firmware_example_and_its_artwork(self):
         with mock.patch.object(sys, "path", [str(publisher.ROOT / "tools"), *sys.path]):

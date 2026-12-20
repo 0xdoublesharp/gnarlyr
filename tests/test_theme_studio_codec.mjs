@@ -109,6 +109,28 @@ test('Gallery sort reverses the requested field and keeps unknown dates last', a
   })) assert.equal(order(sort), expected, sort);
 });
 
+test('Gallery editions follow the active track and the listed players decide full artwork', async () => {
+  const { matchesFilters, playerFit, playerSupport, trackEditions } = await import(new URL('gallery-filters.js', studio));
+  const classic = 'a'.repeat(64);
+  const animated = 'b'.repeat(64);
+  const editions = [
+    { track: '1.0', label: 'Classic', sha256: classic }, { track: '1.1', label: 'Animated', sha256: animated },
+    { track: '1.2', label: 'Animated', sha256: animated }, { track: '1.3', label: 'Broken', sha256: 'nope' },
+  ];
+  assert.deepEqual(trackEditions(editions, '1.0').map(({ label }) => label), ['Classic']);
+  assert.deepEqual(trackEditions(editions, '1.1').map(({ label }) => label), ['Animated']);
+  assert.deepEqual(trackEditions(editions, '0.9'), []);
+  // All players: each pack file once, newest track first.
+  assert.deepEqual(trackEditions(editions).map(({ track }) => track), ['1.2', '1.0']);
+  assert.deepEqual(trackEditions(undefined, '1.0'), []);
+  assert.equal(playerFit(['480x222'], 'echo-mini', ['echo-mini']), 'full');
+  assert.equal(playerFit([], 'echo', ['echo-mini']), 'shared');
+  assert.deepEqual(playerSupport(['480x222'], ['echo', 'fosi-neo']).shared, ['ECHO MINI']);
+  const entry = { keywords: '', categoryIds: [], tags: [], screens: ['480x222'], players: ['fosi-neo'] };
+  assert.equal(matchesFilters(entry, { terms: [], player: 'fosi-neo', fullArtwork: true }), true);
+  assert.equal(matchesFilters(entry, { terms: [], player: 'echo', fullArtwork: true }), false);
+});
+
 test('Gallery filters distinguish shared art from full themes for each player', async () => {
   const { matchesFilters, playerFit } = await import(new URL('gallery-filters.js', studio));
   const echo = ['480x222'];

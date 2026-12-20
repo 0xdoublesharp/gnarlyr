@@ -10,9 +10,17 @@ async function buildPack(slug, folder, manifest) {
   }
   const assets = await readManifestAssets(manifest, async (file) => new Blob([await readFile(new URL(file, folder))]));
   const { bytes } = encodeTheme({ ...manifest, assets });
-  const screens = new Set(assets.filter(({ slot, tile }) => screenSlots.has(slot) && !tile)
-    .map(({ width, height }) => `${Math.max(width, height)}x${Math.min(width, height)}`));
-  return { data: Buffer.from(bytes).toString('base64'), screens: [...screens].sort() };
+  const full = assets.filter(({ slot, tile }) => screenSlots.has(slot) && !tile);
+  const screens = new Set(full.map(({ width, height }) => `${Math.max(width, height)}x${Math.min(width, height)}`));
+  // docs/theme-format.md: 1.0 takes one panel per (slot, orientation, text size) and no power frames.
+  const tuples = new Map();
+  for (const { slot, orientation, text_size } of full) {
+    const tuple = [slot, orientation, text_size].join(' ');
+    tuples.set(tuple, (tuples.get(tuple) ?? 0) + 1);
+  }
+  const frames = assets.filter(({ slot }) => /^power_(?:on|off)_\d\d$/u.test(slot)).length;
+  return { data: Buffer.from(bytes).toString('base64'), screens: [...screens].sort(), frames,
+    panels: Math.max(0, ...tuples.values()) };
 }
 
 async function editions(slug, motion) {
