@@ -363,6 +363,39 @@ static void the_discman_hud_is_readable_in_every_theme(void)
     text_spy_sample_backgrounds(false);
 }
 
+static void every_hud_line_lands_on_screen(Theme *theme)
+{
+    static Color pixels[480 * 480];
+    NowPlayingScreen screen = {.config = {.theme = theme, .player = &player},
+                               .status = player_status(&player)};
+    strcpy(screen.title, "Night Shift");
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+    text_spy_reset();
+    discman_now_playing_draw(&screen, &canvas);
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        int bottom = entry->baseline + ((const Font *)entry->font)->descent;
+        if (bottom > theme->metrics.screen_height) {
+            printf("\"%s\" ends at %d, below %d\n", entry->shown, bottom,
+                   theme->metrics.screen_height);
+        }
+        CHECK(bottom <= theme->metrics.screen_height);
+    }
+}
+
+static void the_discman_hud_fits_at_every_text_size(void)
+{
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        start_disc(true, true, false);
+        fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 200});
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+        default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
+        every_hud_line_lands_on_screen(&theme);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -376,6 +409,7 @@ int main(void)
         TEST_CASE(continuing_intro_adopts_a_finished_handoff_before_queuing),
         TEST_CASE(discman_hud_scrolls_a_long_track_title),
         TEST_CASE(the_discman_hud_is_readable_in_every_theme),
+        TEST_CASE(the_discman_hud_fits_at_every_text_size),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
