@@ -299,7 +299,6 @@
   const error = byId("language-error");
   const ready = byId("pack-ready");
   const download = byId("download-pack");
-  const extraFontHelp = "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
   // Official starter pack hashes for Gnarlyr 1.0 and 1.1.
   const officialPacks = new Map([
     ["de", ["6199d713e4320fb64cac6f25c67f1106e27f4a01feceebf4101fce06df89dca8", "8422c458beb64daaeeb9da37f6a0b72c055fe21c82937a868ff729068dde512d", "f9085b64d8df509ad25535fb188398cff92381d40f68f2d31864be9d2d67f779", "1e89a90fe19d967d42cd0b4d8fa72d405c3bfe58ff49cc6e80f69b3e1586c214", "08cba8248742d1f99d86f8483a727b224d2918ab5be079576cc2df567fc09087", "c02a6f356c18d3b5eb8c33db0a3077596640e627a14c7513f09dd0d743d547c1"]],
@@ -338,6 +337,13 @@
   function showError(message) {
     error.textContent = message;
     error.hidden = false;
+  }
+
+  function extraFontHelp(info) {
+    if (info === globalThis.LANGUAGE_STABLE_CATALOGUE) {
+      return "This pack needs the player's extra.font file. With the player connected over USB, use Gnarlyr Companion or run python3 tools/echo_sync.py from the firmware folder.";
+    }
+    return "This pack needs music fonts. Use Gnarlyr Companion or follow the steps at gnarlyr.com/fonts to install GNARLYR.FNT.";
   }
 
   function packSummary(pack) {
@@ -422,7 +428,7 @@
       const bytes = buildPack(codeInput.value.trim(), nameInput.value.trim(), textInput.value, info);
       const pack = inspectPack(bytes, info);
       pending = {bytes, code: pack.code};
-      byId("pack-summary").textContent = packSummary(pack) + (pack.needs_extra_font ? `. ${extraFontHelp}` : "");
+      byId("pack-summary").textContent = packSummary(pack) + (pack.needs_extra_font ? `. ${extraFontHelp(info)}` : "");
       ready.hidden = false;
       download.disabled = false;
     } catch (problem) {
@@ -476,7 +482,7 @@
       const pack = inspectPack(bytes, info);
       imported = {pack, bytes};
       byId("inspection-summary").textContent = packSummary(pack);
-      status.textContent = pack.needs_extra_font ? extraFontHelp :
+      status.textContent = pack.needs_extra_font ? extraFontHelp(info) :
         "This pack matches the current template and the player's supported characters.";
       result.hidden = false;
       byId("edit-pack").disabled = false;

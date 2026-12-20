@@ -1131,6 +1131,21 @@
       "source": "View ECHO MINI 8 GB on Amazon ↗",
       "source_sha256": "308f1ef1fb9d201aad3f290c77549fe0a50e463f65bff29bbdb631560c4f0e7a",
       "translation": "ECHO MINI 8 GB auf Amazon ansehen ↗"
+    },
+    "home.fonts-guide": {
+      "source": "Music fonts",
+      "source_sha256": "c858aacd03996db2f3508d151c3fd41228afdb9ab307a95fd19c9e2d75ce6ee5",
+      "translation": "Schriften für Songtitel"
+    },
+    "home.fonts-download": {
+      "source": "Download music fonts →",
+      "source_sha256": "de74d8a02134796ac6dd20ff3fe7329fdcb57994acdd6f8581f4c25df9c08809",
+      "translation": "Schriften für Songtitel herunterladen →"
+    },
+    "home.fonts-footer": {
+      "source": "Music fonts",
+      "source_sha256": "c858aacd03996db2f3508d151c3fd41228afdb9ab307a95fd19c9e2d75ce6ee5",
+      "translation": "Schriften für Songtitel"
     }
   }
 }

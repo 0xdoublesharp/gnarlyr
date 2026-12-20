@@ -2250,8 +2250,8 @@ html:has(.theme-preview[open]) { overflow: hidden; }
 
 /* Non-English & CJK Display Scaling */
 html:not([lang="en"]) .home h1 { font-size: clamp(38px, 4.9vw, 68px); letter-spacing: -0.03em; hyphens: auto; }
-html[lang="ja"] .home h1 { font-size: clamp(32px, 4.4vw, 60px); line-height: 1.24; letter-spacing: -0.03em; }
-html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
+html:is([lang="ja"], [lang="zh"]) .home h1 { font-size: clamp(32px, 4.4vw, 60px); line-height: 1.24; letter-spacing: -0.03em; }
+html:is([lang="ja"], [lang="zh"]) .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 
 /* Responsive Breakpoints */
 @media (min-width: 1001px) and (min-height: 700px) {
@@ -2376,7 +2376,7 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   .site-languages { align-items: flex-start; }
   .site-languages > p { padding-block: 6px; font-size: 11px; }
   html:not([lang="en"]) .home h1 { font-size: clamp(29px, 9.4vw, 56px); }
-  html[lang="ja"] .home h1 { font-size: clamp(26px, 8.2vw, 50px); }
+  html:is([lang="ja"], [lang="zh"]) .home h1 { font-size: clamp(26px, 8.2vw, 50px); }
 }
 
 @media (max-width: 600px) {
