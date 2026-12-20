@@ -443,6 +443,9 @@ endif()
 if(BOARD_POWER_HAS_DAC_CHARGE)
     list(APPEND ECHO_OVERLAY_IMPORTS board_dac_charge_paused)
 endif()
+if(BOARD_COMPACT_DISPLAY)
+    list(APPEND ECHO_OVERLAY_IMPORTS footer_hints_draw_inline footer_hints_key_name)
+endif()
 if(NOT ECHO_RELEASE)
     list(APPEND ECHO_OVERLAY_IMPORTS
         app_battery_estimate
