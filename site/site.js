@@ -1957,6 +1957,8 @@
     }
     const guideScopedEntries = [...guideScopes.values()];
     const trackBadges = [...document.querySelectorAll('[data-track-badge]')];
+    // Links to a page per track, such as the header's Known issues (data-track-link="knownIssues").
+    const trackLinks = [...document.querySelectorAll('[data-track-link]')];
     let guideModel = guideDefaultModel;
 
     function hashElement(hash = location.hash) {
@@ -2052,9 +2054,19 @@
     }
     document.addEventListener('gnarlyr:releases-updated', updateTrackLabels);
 
+    function syncTrackLinks() {
+      for (const link of trackLinks) {
+        const url = PLAYERS_CONFIG.tracks?.[activeTrack]?.[link.dataset.trackLink];
+        if (typeof url === 'string' && url.startsWith('https://') && link.getAttribute('href') !== url) {
+          link.setAttribute('href', url);
+        }
+      }
+    }
+
     function syncTrack() {
       document.documentElement.dataset.selectedTrack = activeTrack || '';
       syncGuideScopes();
+      syncTrackLinks();
       updateFunnelTracks();
     }
 

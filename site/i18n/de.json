@@ -67,16 +67,6 @@
       "source_sha256": "84e12ac655dd8d75dd440c2895926813e0a4420e136dc6e0708e365c0d09cb3a",
       "translation": "Player"
     },
-    "home.m004": {
-      "source": "Docs",
-      "source_sha256": "7af023c43013b9a53fbff7dd4b5821588bba3319308878229740489152c43f6d",
-      "translation": "Anleitungen"
-    },
-    "home.m005": {
-      "source": "Hardware",
-      "source_sha256": "7975300f01bc46f86e52e528b29955be87a361f05f2fb96e14629bc0a5495d03",
-      "translation": "Hardware"
-    },
     "home.m006": {
       "source": "Companion App",
       "source_sha256": "a4bc29d738d88b6e6595833acb0c8cd66a5ff9ffa1ec3cb49f2b1923bdeff7de",
@@ -1002,11 +992,6 @@
       "source_sha256": "661a158c6d12b3bdb503f40e6a8e501eada65ad2ea7b40b57cf218bdba6604e4",
       "translation": "DAP Neo auf Amazon ansehen ↗"
     },
-    "home.m183": {
-      "source": "Changelog",
-      "source_sha256": "ead07c84baac57a9542f388a07a2a5209456ce790b04251bc9bd7d179ea85cb1",
-      "translation": "Changelog"
-    },
     "home.m184": {
       "source": "Changelog",
       "source_sha256": "ead07c84baac57a9542f388a07a2a5209456ce790b04251bc9bd7d179ea85cb1",
@@ -1076,6 +1061,31 @@
       "source": "Compare players and accessories →",
       "source_sha256": "b57c9bd91634fe2925a62fe09f0ccf496310d27e06cfa419b1d7669351028345",
       "translation": "Player und Zubehör vergleichen →"
+    },
+    "home.m188": {
+      "source": "Guides",
+      "source_sha256": "572cd72feb9a84e0c639af3ccae73f3a4406f69fe193eac69ab0678eee32baff",
+      "translation": "Anleitungen"
+    },
+    "home.m189": {
+      "source": "Install &amp; update",
+      "source_sha256": "fbd171c72da72d743d1f1571a2c9bd98927ae46cedf5baff4629ec7dc7ce2c50",
+      "translation": "Installieren &amp; aktualisieren"
+    },
+    "home.m190": {
+      "source": "Recovery",
+      "source_sha256": "48f6a8d5688b0cf59fb8109b7903507ed9d2e1580be2ad7ae169df659e1ddeea",
+      "translation": "Wiederherstellung"
+    },
+    "home.m191": {
+      "source": "Known issues ↗",
+      "source_sha256": "a1f6c692e3d62b3cb4b98d91f66e8972d4ea6d477973cd81805446b0e03576e7",
+      "translation": "Bekannte Probleme ↗"
+    },
+    "home.m192": {
+      "source": "Choose a player",
+      "source_sha256": "79e640291ad33619eba82769c6102aaa1cb6d63fffb264c1dd784b6145a369af",
+      "translation": "Player auswählen"
     }
   }
 }

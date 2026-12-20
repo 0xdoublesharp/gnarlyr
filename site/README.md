@@ -2,6 +2,8 @@
 
 Source lives in `site/`; `tools/publish_site.py` validates, builds player-specific routes (`/echo/`, `/echo-mini/`, `/fosi-dap-neo/`), and exports the static tree. Player specs and release asset patterns have one source of truth in `site/players-config.js`.
 
+The header and footer live once in `site/partials.html`. Pages keep `<!-- site-header -->` and `<!-- site-footer -->` where they go; the build fills them in, marks the current page, and fails if a page lacks either. Their text uses homepage translation IDs, so edits need `site/i18n` updates.
+
 ## Commands
 - Validate site, links, anchors, and generated player paths: `python3 tools/publish_site.py --check`
 - Build local preview: `python3 tools/publish_site.py --preview /Volumes/Scratch/gnarlyr/site-preview`

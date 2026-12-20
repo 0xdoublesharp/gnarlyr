@@ -122,6 +122,24 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         self.assertIn(f"{publisher.IDENTITY['name']} for Test Player</h1>".encode(), pages["test-player/index.html"])
 
 
+    def test_every_page_takes_the_one_shared_header_and_footer(self):
+        chrome = publisher.site_chrome()
+        page = publisher.apply_site_chrome("<!-- site-header --><main></main><!-- site-footer -->", "install.html", chrome)
+        current = re.findall(r'<a\b[^>]*aria-current="page"[^>]*>', page)
+        # The Guides entry and the Install button; the wordmark never takes the marker.
+        self.assertEqual([re.search(r'href="([^"]+)"', tag)[1] for tag in current], ["install.html"] * 3)
+        home = publisher.apply_site_chrome("<!-- site-header --><!-- site-footer -->", "index.html", chrome)
+        self.assertNotIn("aria-current", re.search(r'<a class="brand"[^>]*>', home)[0])
+        self.assertIn('href="index.html" data-i18n="home.m105" aria-current="page"', home)
+        with self.assertRaisesRegex(ValueError, "docs.html needs one <!-- site-footer -->"):
+            publisher.apply_site_chrome("<!-- site-header --><main></main>", "docs.html", chrome)
+        with self.assertRaisesRegex(ValueError, "brand.html is missing the shared header or footer"):
+            publisher.check_site_chrome({"brand.html": b'<header class="header wrap"></header><main></main>'})
+        config = publisher.load_players_config((publisher.SITE / "players-config.js").read_bytes())
+        for track, link in config["tracks"].items():
+            self.assertIn(f'href="{link["knownIssues"]}"',
+                          publisher.bind_track_links(chrome["header"], config, track))
+
     def test_route_links_respect_the_player_named_in_the_route(self):
         files = {
             "players-config.js": (publisher.SITE / "players-config.js").read_bytes(),
@@ -414,10 +432,11 @@ class StylesheetPublicationTests(unittest.TestCase):
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="site-style-test-", dir=scratch) as folder:
             site = Path(folder)
-            source = b'<link rel="stylesheet" href="styles.css"><p>Guide</p>'
+            source = b'<link rel="stylesheet" href="styles.css"><!-- site-header --><p>Guide</p><!-- site-footer -->'
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_bytes(source if name.endswith(".html") else b"asset")
+            (site / publisher.SITE_CHROME).write_text('<header class="header wrap"></header><footer class="wrap"></footer>')
             (site / "themes-catalog.json").write_text('{"themes":[]}')
             with mock.patch.object(publisher, "SITE", site):
                 first = publisher.public_files()
@@ -439,10 +458,12 @@ class StylesheetPublicationTests(unittest.TestCase):
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="site-image-test-", dir=scratch) as folder:
             site = Path(folder)
-            source = b'<img src="assets/screen.png"><a href="assets/screen.png">Full size</a><a href="docs.html">Docs</a>'
+            source = (b'<!-- site-header --><img src="assets/screen.png"><a href="assets/screen.png">Full size</a>'
+                      b'<a href="docs.html">Docs</a><!-- site-footer -->')
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_bytes(source if name.endswith(".html") else b"asset")
+            (site / publisher.SITE_CHROME).write_text('<header class="header wrap"></header><footer class="wrap"></footer>')
             (site / "themes-catalog.json").write_text('{"themes":[]}')
             (site / "assets").mkdir()
             image = site / "assets/screen.png"
@@ -467,7 +488,8 @@ class StylesheetPublicationTests(unittest.TestCase):
             site = Path(folder)
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
-                (site / name).write_bytes(b"public file")
+                (site / name).write_bytes(b"public file<!-- site-header --><!-- site-footer -->")
+            (site / publisher.SITE_CHROME).write_text('<header class="header wrap"></header><footer class="wrap"></footer>')
             (site / "themes-catalog.json").write_text('{"themes":[]}')
             (site / "README.md").write_bytes(b"private deployment notes")
             for name in ("assets/companion/library-dark.png", "assets/social/companion-123456789abc.png"):

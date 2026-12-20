@@ -2821,3 +2821,23 @@ test('switching to a player route drops a ?track= that player does not offer', (
   document.querySelector('[data-player-choice="fosi-neo"]').click();
   assert.deepEqual(navigations, [`${siteOrigin}/fosi-dap-neo/install.html`]);
 });
+
+test('the header Known issues link follows the shown track', () => {
+  const { tracks } = runInNewContext(`${configSource}; ${configGlobalName};`, {});
+  const link = new FakeElement('a', { 'data-track-link': 'knownIssues', href: tracks['1.0'].knownIssues });
+  const { window } = bootSite({
+    href: `${siteOrigin}/docs.html?player=echo`,
+    buildDom(body) {
+      const header = new FakeElement('header', { class: 'header' });
+      header.append(link);
+      body.append(header);
+    },
+  });
+  const api = window[playerApiName];
+  assert.equal(link.getAttribute('href'), tracks['1.0'].knownIssues);
+  api.setTrack('1.1');
+  assert.equal(link.getAttribute('href'), tracks['1.1'].knownIssues);
+  api.setTrack('1.0');
+  api.set('fosi-neo');
+  assert.equal(link.getAttribute('href'), tracks['1.1'].knownIssues);
+});

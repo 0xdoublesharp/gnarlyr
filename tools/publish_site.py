@@ -66,10 +66,85 @@ PLAYER_PAGE_METADATA = {
     "recovery.html": ("Recover {player} | {brand}", "Find the stock firmware restore and recovery options for {player}."),
 }
 PLAYER_FUNNEL_PAGES = tuple(PLAYER_PAGE_METADATA)
+# One header and one footer for every page; pages mark where they go.
+SITE_CHROME = "partials.html"
+SITE_CHROME_MARKERS = (("header", "<!-- site-header -->"), ("footer", "<!-- site-footer -->"))
 
 
 def load_players_config(source):
     return parse_players_config(source, PLAYERS_CONFIG_GLOBAL)
+
+
+def site_chrome(site=None):
+    """The shared header and footer from site/partials.html."""
+    source = ((site or SITE) / SITE_CHROME).read_text()
+    blocks = {}
+    for tag, _ in SITE_CHROME_MARKERS:
+        found = re.findall(rf"<{tag}\b.*?</{tag}>", source, re.S)
+        if len(found) != 1:
+            raise ValueError(f"{SITE_CHROME} needs one <{tag}>")
+        blocks[tag] = found[0]
+    return blocks
+
+
+def _mark_current(block, page):
+    """Mark the links to this page, other than the wordmark, as the current page."""
+    def mark(match):
+        attrs = _attributes(match[0])
+        if "brand" in attrs.get("class", "").split() or attrs.get("href") != page:
+            return match[0]
+        return _set_attribute(match[0], "aria-current", "page")
+
+    return re.sub(r"<a\b[^>]*>", mark, block)
+
+
+def apply_site_chrome(source, page, chrome):
+    for tag, marker in SITE_CHROME_MARKERS:
+        if source.count(marker) != 1:
+            raise ValueError(f"{page} needs one {marker} for the shared {tag}")
+        source = source.replace(marker, _mark_current(chrome[tag], page))
+    return source
+
+
+def source_page(page, site=None):
+    """A source page with the shared header and footer, as the translation catalogue reads it."""
+    site = site or SITE
+    return apply_site_chrome((site / page).read_text(), page, site_chrome(site))
+
+
+def bind_track_links(source, config, track_id):
+    """Point each data-track-link at that field of a track in players-config.js, such as knownIssues."""
+    def bind(match):
+        url = config["tracks"][track_id].get(match[1])
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ValueError(f"players-config.js: track {track_id} needs a {match[1]} URL")
+        return _set_attribute(match[0], "href", url)
+
+    return re.sub(r'<a\b[^>]*\sdata-track-link="([^"]+)"[^>]*>', bind, source)
+
+
+def add_site_chrome(files):
+    """Put the shared header and footer on every page, before translation and player routes."""
+    chrome = site_chrome()
+    config = None
+    for name in [name for name in files if name.endswith(".html") and "/" not in name]:
+        page = apply_site_chrome(files[name].decode(), name, chrome)
+        if "data-track-link=" in page:
+            config = config or load_players_config(files["players-config.js"])
+            player = next(item for item in config["players"] if item["id"] == config["defaultPlayer"])
+            page = bind_track_links(page, config, player["defaultTrack"])
+        files[name] = page.encode()
+
+
+def check_site_chrome(files):
+    """Every published page carries the shared header and footer exactly once."""
+    for name, data in files.items():
+        if not name.endswith(".html") or name == STUDIO_REDIRECT:
+            continue
+        page = data.decode()
+        if "<!-- site-" in page or page.count('<header class="header wrap">') != 1 \
+                or page.count('<footer class="wrap">') != 1:
+            raise ValueError(f"{name} is missing the shared header or footer")
 
 
 def site_script(source, manifest):
@@ -889,6 +964,8 @@ def generate_player_pages(files):
                 count=1,
             )
             source = _show_player_static(source, page_name, player, config)
+            if "data-track-link=" in source:
+                source = bind_track_links(source, config, player["defaultTrack"])
             if page_name == "index.html":
                 if player.get("pitch"):
                     source = re.sub(r'<p class="hero-copy"[^>]*>.*?</p>',
@@ -1017,6 +1094,7 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
         tour = player_tour.panel(players, files, tour_version())
         files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
     add_discovery_pages(files)
+    add_site_chrome(files)
     studio_packs(files, catalog)
     files["studio/fonts/inter_regular_16_core.bin"] = studio_base_font()
     if (SITE / "i18n/locales.json").is_file():
@@ -1078,6 +1156,7 @@ def add_player_paths(files):
     if b"</urlset>" in sitemap:
         player_urls = "".join(f"  <url><loc>{SITE_ORIGIN}{path}</loc></url>\n" for path in canonical_paths)
         files["sitemap.xml"] = sitemap.replace(b"</urlset>", player_urls.encode() + b"</urlset>")
+    check_site_chrome(files)
     return files
 
 

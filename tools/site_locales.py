@@ -289,7 +289,8 @@ def build(files, site=SITE):
     for page in config["pages"]:
         prefix = "home" if page == "index.html" else Path(page).stem
         if annotate(originals[page], prefix) != originals[page]:
-            raise ValueError(f"{page}: unmarked translation text; run site_locales.py annotate --page {page}")
+            raise ValueError(f"{page}: unmarked translation text; run site_locales.py annotate --page {page}"
+                             " or mark the shared header and footer in site/partials.html")
         entries = catalogue(originals[page])
         if not entries or expected.keys() & entries.keys():
             raise ValueError("Localized pages need distinct translation IDs")
@@ -328,14 +329,17 @@ def main():
             if not re.fullmatch(r"[a-z]+(?:-[a-z]+)*\.html", args.page):
                 raise ValueError("Choose a root HTML filename")
             path = SITE / args.page
+            import publish_site
             if args.command == "annotate":
                 path.write_text(annotate(path.read_text(), "home" if args.page == "index.html" else path.stem))
-                print(json.dumps({"page": args.page, "messages": len(catalogue(path.read_text()))}))
+                print(json.dumps({"page": args.page, "messages": len(catalogue(publish_site.source_page(args.page)))}))
             else:
-                print(json.dumps(catalogue(path.read_text()), ensure_ascii=False, indent=2))
+                print(json.dumps(catalogue(publish_site.source_page(args.page)), ensure_ascii=False, indent=2))
         elif args.command == "status":
+            import publish_site
             config = configuration(SITE)
-            expected = {key: value for page in config["pages"] for key, value in catalogue((SITE / page).read_text()).items()}
+            # Pages carry the shared header and footer, so their strings count as the page's own.
+            expected = {key: value for page in config["pages"] for key, value in catalogue(publish_site.source_page(page)).items()}
             problems = []
             for locale in config["locales"][1:]:
                 path = SITE / f'i18n/{locale["code"]}.json'

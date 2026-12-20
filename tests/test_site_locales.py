@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -31,11 +32,13 @@ class LocalizedPublicationTests(unittest.TestCase):
                     f'<meta property="og:url" content="{locales.SITE_ORIGIN}/">'
                     '<meta property="og:locale" content="en_US">'
                     '<link rel="stylesheet" href="styles.css"></head><body>'
-                    '<header><nav><a href="docs.html" data-i18n="home.docs">Docs</a></nav></header>'
-                    '<h1 data-i18n="home.heading">Your music.</h1></body></html>')
+                    '<!-- site-header --><h1 data-i18n="home.heading">Your music.</h1><!-- site-footer --></body></html>')
             for name in (*publisher.PUBLIC_FILES, publisher.STUDIO_REDIRECT):
                 (site / name).parent.mkdir(parents=True, exist_ok=True)
                 (site / name).write_text(page if name.endswith(".html") else "asset")
+            (site / publisher.SITE_CHROME).write_text(
+                '<header class="header wrap"><nav><a href="docs.html" data-i18n="home.docs">Docs</a></nav></header>'
+                '<footer class="wrap"></footer>')
             (site / "themes-catalog.json").write_text('{"themes":[]}')
             (site / "i18n").mkdir()
             (site / "i18n/locales.json").write_text(json.dumps({
@@ -121,14 +124,15 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertTrue(all("data-i18n" not in doc.source for doc in self.pages.values()))
         self.assertFalse(any(path.startswith("i18n/") for path in self.files))
         self.assertNotIn("es/docs.html", self.files)
-        english = locales.catalogue((publisher.SITE / "index.html").read_text())
+        english = locales.catalogue(publisher.source_page("index.html"))
         for code in ["es", "de", "ja", "fr", "pt"]:
             messages = json.loads((publisher.SITE / f"i18n/{code}.json").read_text())["messages"]
             locales.validate_messages(english, messages, code)
             html = self.files[f"{code}/index.html"].decode()
             self.assertIn(messages["home.m010"]["translation"], html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
-            self.assertIn(f'<a href="/changelog.html">{messages["home.m183"]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/changelog.html">{messages["home.m184"]["translation"]}</a>', html)
+            self.assertIn(f'<a href="/choose-a-player.html">{messages["home.m192"]["translation"]}</a>', html)
             stable = publisher.load_players_config(self.files["players-config.js"])["targets"]["echo"]["releases"]["stable"]
             for channel, key, tag in (("stable", "home.m185", stable["tag"] + " "), ("alpha", "home.m186", "")):
                 self.assertIn(f'release-badge--{channel}">{tag}{messages[key]["translation"]}</span>', html)
@@ -166,8 +170,12 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertNotIn(f"{self.config['origin']}/index.html", urls)
         self.assertFalse(any(url.endswith("/docs.html") and "/es/" in url for url in urls))
 
-    def test_players_and_themes_are_top_level_and_docs_groups_guides(self):
-        guides = ["/docs.html", "/hardware.html", "/comparison.html", "/changelog.html"]
+    def test_the_header_groups_guides_and_the_footer_reaches_every_section(self):
+        config = publisher.load_players_config(self.files["players-config.js"])
+        default = next(player for player in config["players"] if player["id"] == config["defaultPlayer"])
+        known_issues = config["tracks"][default["defaultTrack"]]["knownIssues"]
+        guides = ["/docs.html", "/install.html", "/recovery.html", known_issues]
+        footer_pages = ["/players.html", "/choose-a-player.html", "/comparison.html", "/hardware.html", "/changelog.html"]
         for path, doc in self.pages.items():
             with self.subTest(path=path):
                 nav = next(node for node in doc.nodes
@@ -176,12 +184,11 @@ class PublishedLanguageTests(unittest.TestCase):
                     node["attrs"]["href"] if node["tag"] == "a" else node["tag"]
                     for node in doc.nodes if node["parent"] is nav
                 ]
-                self.assertEqual(top_items, ["/firmware.html", "/players.html", "/companion.html",
-                                             "/themes.html", "details", "/install.html"])
-                for target in ("players.html", "themes.html"):
-                    link = next(node for node in doc.nodes if node["parent"] is nav
-                                and node["attrs"].get("href") == f"/{target}")
-                    self.assertEqual(link["attrs"].get("aria-current"), "page" if path == target else None)
+                self.assertEqual(top_items, ["/firmware.html", "details", "/themes.html", "/companion.html",
+                                             "/install.html"])
+                link = next(node for node in doc.nodes if node["parent"] is nav
+                            and node["attrs"].get("href") == "/themes.html")
+                self.assertEqual(link["attrs"].get("aria-current"), "page" if path == "themes.html" else None)
                 dropdowns = [node for node in doc.nodes
                              if node["tag"] == "details" and node["parent"] is nav]
                 self.assertEqual(len(dropdowns), 1)
@@ -189,14 +196,46 @@ class PublishedLanguageTests(unittest.TestCase):
                 self.assertTrue(any(node["tag"] == "summary" and node["parent"] is dropdown
                                     for node in doc.nodes))
                 links = [node for node in doc.nodes if node["tag"] == "a"
-                         and nav["inside"] <= node["start"] < nav["stop"]
-                         and node["attrs"].get("href") in guides]
+                         and dropdown["inside"] <= node["start"] < dropdown["stop"]]
                 self.assertEqual([link["attrs"]["href"] for link in links], guides)
+                self.assertEqual(links[-1]["attrs"]["data-track-link"], "knownIssues")
                 for link in links:
-                    self.assertLess(dropdown["start"], link["start"])
-                    self.assertLess(link["start"], dropdown["stop"])
                     self.assertEqual(link["attrs"].get("aria-current"),
                                      "page" if link["attrs"]["href"] == f"/{path}" else None)
+                footer = next(node for node in doc.nodes if node["tag"] == "footer")
+                hrefs = {node["attrs"].get("href") for node in doc.nodes if node["tag"] == "a"
+                         and footer["inside"] <= node["start"] < footer["stop"]}
+                self.assertLessEqual(set(footer_pages), hrefs)
+
+    def test_every_page_shares_one_navigation_and_footer(self):
+        published = publisher.add_player_paths(dict(self.files))
+        config = publisher.load_players_config(published["players-config.js"])
+        codes = {locale["code"] for locale in self.config["locales"]}
+        routes = "|".join(re.escape(prefix) for prefix in [*(player["slug"] for player in config["players"]), *codes])
+
+        def chrome(path):
+            source = published[path].decode()
+            blocks = [re.search(rf"<{tag}\b.*?</{tag}>", source, re.S) for tag in ("header", "footer")]
+            self.assertTrue(all(blocks), path)
+            text = "".join(block[0] for block in blocks)
+            # Current-page markers, the player or language prefix and the track's known-issues URL vary by page.
+            text = text.replace(' aria-current="page"', "")
+            text = re.sub(rf'(href=")/(?:{routes})/', r"\1/", text)
+            return re.sub(r'<a [^>]*data-track-link=[^>]*>', lambda tag: re.sub(r'\shref="[^"]*"', "", tag[0]), text)
+
+        def markup(text):
+            # Translated pages keep the markup and links; their text and labels differ.
+            return [(event[0], event[1], [item for item in event[2] if item[0] != "aria-label"])
+                    if event[0] == "start" else event for event in locales.Structure(text).signature]
+
+        pages = [path for path in published if path.endswith(".html") and path != publisher.STUDIO_REDIRECT]
+        english = chrome("index.html")
+        for path in pages:
+            with self.subTest(path=path):
+                if path.split("/")[0] in codes:
+                    self.assertEqual(markup(chrome(path)), markup(english))
+                else:
+                    self.assertEqual(chrome(path), english)
 
     def test_each_player_routes_to_its_own_install_and_recovery_guides(self):
         doc = self.pages["players.html"]
