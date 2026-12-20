@@ -17,6 +17,7 @@ enum {
     TEXT_CAPACITY = 64,
     BODY_FIFTHS = 8,
     COMPACT_TREND_WIDTH = 166,
+    COMPACT_ART_WIDTH = 108,
     FIFTHS = 5,
     NUB_DIVISOR = 8,
     STROKE_DIVISOR = 14,
@@ -25,6 +26,7 @@ enum {
     GLOW_STEPS = CHARGE_SCREEN_PHASES
 };
 
+static const StringId HINTS[] = {STR_CHARGE_MENU_HINT, STR_CHARGE_POWER_HINT};
 static ChargeRate charging_rate;
 
 void charge_art_observe(HalBattery battery, uint32_t now_ms)
@@ -110,8 +112,10 @@ static ChargeScreenLayout portrait_layout(const Theme *theme, ChargeScreenLayout
     layout.battery = battery_at(theme->metrics.screen_width / 2, top, height);
     layout.percent =
         (Rect){layout.header.x, top + height + 2 * pad, layout.header.width, READOUT_SCALE * line};
-    layout.status = (Rect){layout.header.x, layout.percent.y + layout.percent.height + pad / 2,
-                           layout.header.width, line};
+    int wide = BOARD_COMPACT_DISPLAY ? pad : 0;
+    layout.status =
+        (Rect){layout.header.x - wide / 2, layout.percent.y + layout.percent.height + pad / 2,
+               layout.header.width + wide, line};
     return layout;
 }
 
@@ -127,13 +131,15 @@ static ChargeScreenLayout landscape_layout(const Theme *theme, ChargeScreenLayou
     int first = theme->metrics.header_height + pad;
     int room = layout.detail.y - 2 * pad - first;
     int side = (layout.header.width - 2 * pad) / 2;
-    int height = smaller(battery_height(side - pad), room - pad);
-    layout.battery = battery_at(pad + side / 2, first + (room - height) / 2, height);
+    int art = BOARD_COMPACT_DISPLAY ? COMPACT_ART_WIDTH : side;
+    int height = smaller(battery_height(art - pad), room - pad);
+    layout.battery = battery_at(pad + art / 2, first + (room - height) / 2, height);
     int scale = readout_scale(line, room + 2 * pad);
     int top = first + (room - scale * line - line) / 2;
-    int right = pad + side + 2 * pad;
-    layout.percent = (Rect){right, top, side, scale * line};
-    layout.status = (Rect){right, top + scale * line, side, line};
+    int right = pad + art + 2 * pad;
+    int column = layout.header.x + layout.header.width - right;
+    layout.percent = (Rect){right, top, column, scale * line};
+    layout.status = (Rect){right, top + scale * line, column, line};
     return layout;
 }
 
@@ -155,20 +161,30 @@ static int trend_width(int width, int pad)
     return BOARD_COMPACT_DISPLAY ? COMPACT_TREND_WIDTH : (width - pad) / 2;
 }
 
+static int hint_lines(const Font *font, int width)
+{
+    return label_wrap_count(font, i18n_text(STR_CHARGE_MODE_HINT), width);
+}
+
 static ChargeScreenLayout layout_of(const Theme *theme)
 {
     int pad = theme->metrics.padding;
     int width = theme->metrics.screen_width - 2 * pad;
     int small = font_line_height(theme->fonts.small);
-    const char *hint = i18n_text(STR_CHARGE_MODE_HINT);
-    int hint_width = theme_is_portrait(theme) ? width : width - pad - trend_width(width, pad);
-    int detail = label_wrap_count(theme->fonts.small, hint, hint_width) * small;
-    detail = theme_is_portrait(theme) ? detail + 2 * small : larger(detail, 2 * small);
+    bool portrait = theme_is_portrait(theme);
+    int beside = portrait ? width : width - pad - trend_width(width, pad);
+    int lines = hint_lines(theme->fonts.small, width);
+    int side = hint_lines(theme->fonts.small, beside);
+    bool below = portrait || side >= lines + 2;
+    beside = below ? width : beside;
+    int bottom = theme->metrics.screen_height - pad;
+    int above = below ? 2 * small : 0;
+    int top = bottom - (below ? lines : side) * small - above;
     ChargeScreenLayout layout = {
         .header = {pad, 0, width, theme->metrics.header_height},
-        .detail = {pad, theme->metrics.screen_height - pad - detail, width, detail}};
-    return theme_is_portrait(theme) ? portrait_layout(theme, layout)
-                                    : landscape_layout(theme, layout);
+        .detail = {pad, top, width, bottom - top},
+        .hint = {pad + width - beside, top + above, beside, bottom - top - above}};
+    return portrait ? portrait_layout(theme, layout) : landscape_layout(theme, layout);
 }
 
 ChargeScreenLayout charge_screen_art_layout(const Theme *theme)
@@ -406,11 +422,10 @@ static Rect sign_room(const ChargeArt *art, Rect status, int text, int icon)
     return status;
 }
 
-static void draw_sign(const ChargeArt *art, Rect status, int text, IconId sign)
+static void draw_sign(const ChargeArt *art, Rect area, int text, IconId sign)
 {
     int height = font_line_height(art->theme->fonts.small);
     int icon = icon_width(sign, height);
-    Rect area = sign_room(art, status, text, icon);
     area.x += (area.width + text) / 2 + art->theme->metrics.padding / 2;
     area.y += (area.height - height) / 2;
     area.width = icon;
@@ -442,7 +457,7 @@ static void draw_state(const ChargeArt *art)
         signed_state ? sign_room(art, art->layout.status, width, icon) : art->layout.status;
     draw_label(art, status, (TextStyle){font, state_color(art), false}, text);
     if (signed_state) {
-        draw_sign(art, art->layout.status, width, sign);
+        draw_sign(art, status, width, sign);
     }
 }
 
@@ -463,20 +478,50 @@ static void draw_speed(const ChargeArt *art, Rect area)
     }
 }
 
+static int widest_word(const Font *font, const char *text)
+{
+    int widest = 1;
+    while (*text != '\0') {
+        size_t length = label_wrap_line(font, text, 1);
+        widest = larger(widest, text_width_until(font, text, text + length));
+        text += length > 0 ? length : 1;
+        while (*text == ' ') {
+            text++;
+        }
+    }
+    return widest;
+}
+
+static int balanced_width(const Font *font, const char *text, int width)
+{
+    int lines = label_wrap_count(font, text, width);
+    int narrowest = widest_word(font, text);
+    while (width > narrowest && label_wrap_count(font, text, width - 1) == lines) {
+        width--;
+    }
+    return width;
+}
+
+static void draw_hint(const ChargeArt *art, TextStyle style)
+{
+    Rect area = art->layout.hint;
+    int line = font_line_height(style.font);
+    for (size_t index = 0; index < sizeof HINTS / sizeof HINTS[0]; index++) {
+        const char *text = i18n_text(HINTS[index]);
+        int lines = label_wrap_count(style.font, text, area.width);
+        int width = balanced_width(style.font, text, area.width);
+        Rect rows = {area.x + (area.width - width) / 2, area.y, width, lines * line};
+        label_draw_wrapped(art->canvas, style, (Label){rows, text});
+        area.y += lines * line;
+    }
+}
+
 static void draw_trend(const ChargeArt *art)
 {
     Rect area = art->layout.detail;
-    int pad = art->theme->metrics.padding;
     int line = font_line_height(art->theme->fonts.small);
-    bool portrait = theme_is_portrait(art->theme);
-    Rect hint = area;
-    if (portrait) {
-        hint.y += 2 * line;
-        hint.height -= 2 * line;
-    } else {
-        area.width = trend_width(area.width, pad);
-        hint.x += area.width + pad;
-        hint.width -= area.width + pad;
+    if (art->layout.hint.y == area.y) {
+        area.width = trend_width(area.width, art->theme->metrics.padding);
     }
     area.height = line;
     char rate[TEXT_CAPACITY];
@@ -511,7 +556,7 @@ static void draw_trend(const ChargeArt *art)
                            charging_rate.minutes % 60);
         label_draw(art->canvas, style, (Label){area, summary});
     }
-    label_draw_wrapped(art->canvas, style, (Label){hint, i18n_text(STR_CHARGE_MODE_HINT)});
+    draw_hint(art, style);
 }
 
 void charge_art_draw(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms)

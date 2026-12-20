@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -164,6 +165,15 @@ static Canvas charge_canvas(const Theme *theme)
                        (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
 }
 
+static void the_hint_sits_inside_the_detail_band(ChargeScreenLayout layout, const Theme *theme)
+{
+    rect_fits(layout.hint, theme);
+    CHECK(layout.hint.x >= layout.detail.x);
+    CHECK(layout.hint.y >= layout.detail.y);
+    CHECK(layout.hint.x + layout.hint.width <= layout.detail.x + layout.detail.width);
+    CHECK(layout.hint.y + layout.hint.height <= layout.detail.y + layout.detail.height);
+}
+
 static void graphical_charge_layout_fits_all_six_variants_without_text_overlap(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
@@ -175,6 +185,7 @@ static void graphical_charge_layout_fits_all_six_variants_without_text_overlap(v
             rect_fits(layout.percent, &theme);
             rect_fits(layout.status, &theme);
             rect_fits(layout.detail, &theme);
+            the_hint_sits_inside_the_detail_band(layout, &theme);
             CHECK(layout.battery.height >= 2 * font_line_height(theme.fonts.small));
             CHECK(layout.header.y + layout.header.height <= layout.battery.y);
             CHECK(layout.percent.y + layout.percent.height <= layout.status.y);
@@ -724,12 +735,134 @@ static void every_state_label_keeps_its_sign_only_where_both_fit_in_every_built_
         CHECK(size > 0);
         i18n_detach();
         CHECK(i18n_attach(pack, size));
+        uint32_t segment = test_pack_segment_of(STR_CHARGE_TO_FULL);
+        CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
         for (int orientation = 0; orientation < 2; orientation++) {
             for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
                 Theme theme = charge_theme(text, orientation);
                 check_state_room(&theme, pack);
             }
         }
+    }
+    i18n_detach();
+}
+
+typedef struct StateCase {
+    StringId id;
+    HalBattery battery;
+    uint8_t care;
+} StateCase;
+
+static const StateCase STATES[] = {
+    {STR_CHARGING,
+     {.known = true, .usb_power = true, .percent = 70, .charging = true},
+     PLUG_CARE_FULL},
+    {STR_CHARGE_TO_FULL,
+     {.known = true, .usb_power = true, .percent = 70, .charging = true},
+     PLUG_CARE_FULL_ONCE},
+    {STR_CHARGING_SLOWLY,
+     {.known = true, .usb_power = true, .percent = 70, .charge_idle = true},
+     PLUG_CARE_FULL},
+    {STR_CHARGE_DISABLED,
+     {.known = true, .usb_power = true, .percent = 70, .charge_disabled = true},
+     PLUG_CARE_FULL},
+    {STR_CHARGED, {.known = true, .usb_power = true, .percent = 100}, PLUG_CARE_FULL},
+    {STR_POWER_USB, {.known = true, .usb_power = true, .percent = 70}, PLUG_CARE_FULL},
+    {STR_POWER_BATTERY, {.known = true, .percent = 70}, PLUG_CARE_FULL}};
+
+static int narrowest_keeping_lines(const Font *font, const char *paragraph, int width)
+{
+    int lines = label_wrap_count(font, paragraph, width);
+    while (width > 1 && label_wrap_count(font, paragraph, width - 1) == lines) {
+        width--;
+    }
+    return width;
+}
+
+static void each_hint_line_wraps_balanced(const Theme *theme, const char *paragraph, int width)
+{
+    const Font *font = theme->fonts.small;
+    int balanced = narrowest_keeping_lines(font, paragraph, width);
+    for (const char *text = paragraph; *text != '\0';) {
+        char line[TEST_PACK_TEXT_CAPACITY];
+        size_t length = label_wrap_line(font, text, balanced);
+        CHECK(length > 0);
+        snprintf(line, sizeof line, "%.*s", (int)length, text);
+        while (strlen(line) > 0 && line[strlen(line) - 1] == ' ') {
+            line[strlen(line) - 1] = '\0';
+        }
+        CHECK(saw(line));
+        text += length > 0 ? length : strlen(text);
+        text += strspn(text, " ");
+    }
+}
+
+static void each_hint_line_was_drawn_whole(const Theme *theme, const uint8_t *pack)
+{
+    static const StringId hints[] = {STR_CHARGE_MENU_HINT, STR_CHARGE_POWER_HINT};
+    Rect area = charge_screen_art_layout(theme).hint;
+    int lines = 0;
+    for (size_t index = 0; index < sizeof hints / sizeof hints[0]; index++) {
+        char hint[TEST_PACK_TEXT_CAPACITY];
+        snprintf(hint, sizeof hint, "%s", test_pack_text(pack, hints[index]));
+        lines += label_wrap_count(theme->fonts.small, hint, area.width);
+        each_hint_line_wraps_balanced(theme, hint, area.width);
+    }
+    CHECK(lines * font_line_height(theme->fonts.small) <= area.height);
+}
+
+static void the_hint_lines_match_the_usb_screen_hint(const uint8_t *pack)
+{
+    char lines[2 * TEST_PACK_TEXT_CAPACITY];
+    snprintf(lines, sizeof lines, "%s\n", test_pack_text(pack, STR_CHARGE_MENU_HINT));
+    strncat(lines, test_pack_text(pack, STR_CHARGE_POWER_HINT), TEST_PACK_TEXT_CAPACITY);
+    CHECK(strcmp(lines, test_pack_text(pack, STR_CHARGE_MODE_HINT)) == 0);
+}
+
+static void the_state_and_hint_show_whole(Theme *theme, const uint8_t *pack, size_t index, int shot)
+{
+    const StateCase *state = &STATES[index];
+    hal_power_use_battery_care(state->care);
+    Canvas canvas = charge_canvas(theme);
+    text_spy_reset();
+    charge_screen_draw_at(&canvas, theme, state->battery, 0);
+    hal_power_use_battery_care(PLUG_CARE_FULL);
+    screen_snapshot_write(&canvas, "charge-states", shot);
+    char text[TEST_PACK_TEXT_CAPACITY];
+    snprintf(text, sizeof text, "%s", test_pack_text(pack, state->id));
+    CHECK(saw(text));
+    int status = charge_screen_art_layout(theme).status.width;
+    CHECK(text_width(theme->fonts.small, text) <= status);
+    CHECK(theme_is_portrait(theme) || sign_need(theme, text, ICON_BOLT) <= status);
+    each_hint_line_was_drawn_whole(theme, pack);
+}
+
+static void every_state_shows_whole_in_every_variant(const uint8_t *pack, int language)
+{
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        Theme theme = charge_theme(variant % TEXT_SIZE_COUNT, variant / TEXT_SIZE_COUNT);
+        for (size_t state = 0; state < sizeof STATES / sizeof STATES[0]; state++) {
+            int shot = language * 100 + variant * 10 + (int)state;
+            the_state_and_hint_show_whole(&theme, pack, state, shot);
+        }
+    }
+}
+
+static void no_state_label_is_cut_and_each_hint_line_wraps_balanced_in_every_built_in_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    int language = 0;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        uint32_t size = test_pack_load(strchr(entry, '=') + 1, pack, sizeof pack);
+        CHECK(size > 0);
+        i18n_detach();
+        CHECK(i18n_attach(pack, size));
+        the_hint_lines_match_the_usb_screen_hint(pack);
+        uint32_t segment = test_pack_segment_of(STR_CHARGE_TO_FULL);
+        CHECK(test_pack_segment_of(STR_CHARGE_MENU_HINT) == segment);
+        CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
+        every_state_shows_whole_in_every_variant(pack, language++);
     }
     i18n_detach();
 }
@@ -751,6 +884,8 @@ int main(void)
         TEST_CASE(only_charging_off_shows_a_plug_and_slow_charging_keeps_the_bolt),
         TEST_CASE(the_state_sign_stays_inside_the_status_area_in_all_six_variants),
         TEST_CASE(every_state_label_keeps_its_sign_only_where_both_fit_in_every_built_in_language),
+        TEST_CASE(
+            no_state_label_is_cut_and_each_hint_line_wraps_balanced_in_every_built_in_language),
         TEST_CASE(an_unknown_battery_has_no_invented_percent_or_voltage),
         TEST_CASE(usb_power_does_not_mean_the_battery_is_full),
         TEST_CASE(an_unknown_battery_is_never_reported_full),

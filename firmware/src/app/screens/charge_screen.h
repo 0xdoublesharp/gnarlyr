@@ -19,6 +19,7 @@ typedef struct ChargeScreenLayout {
     Rect status;
     Rect voltage;
     Rect detail;
+    Rect hint;
 } ChargeScreenLayout;
 
 ChargeScreenLayout charge_screen_art_layout(const Theme *theme);
