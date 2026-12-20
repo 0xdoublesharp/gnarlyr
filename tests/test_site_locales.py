@@ -211,16 +211,19 @@ class PublishedLanguageTests(unittest.TestCase):
         published = publisher.add_player_paths(dict(self.files))
         config = publisher.load_players_config(published["players-config.js"])
         codes = {locale["code"] for locale in self.config["locales"]}
-        routes = "|".join(re.escape(prefix) for prefix in [*(player["slug"] for player in config["players"]), *codes])
+        prefixes = {*(player["slug"] for player in config["players"]), *codes}
 
         def chrome(path):
             source = published[path].decode()
             blocks = [re.search(rf"<{tag}\b.*?</{tag}>", source, re.S) for tag in ("header", "footer")]
             self.assertTrue(all(blocks), path)
             text = "".join(block[0] for block in blocks)
-            # Current-page markers, the player or language prefix and the track's known-issues URL vary by page.
+            # Current-page markers, the page's own player or language prefix and the track's known-issues URL vary
+            # by page. Another player's prefix is never stripped, so a link to its guides still fails the comparison.
             text = text.replace(' aria-current="page"', "")
-            text = re.sub(rf'(href=")/(?:{routes})/', r"\1/", text)
+            prefix = path.split("/")[0]
+            if prefix in prefixes:
+                text = text.replace(f'href="/{prefix}/', 'href="/')
             return re.sub(r'<a [^>]*data-track-link=[^>]*>', lambda tag: re.sub(r'\shref="[^"]*"', "", tag[0]), text)
 
         def markup(text):
