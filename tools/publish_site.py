@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from common import has_release, parse_players_config, stock_install_state
 import site_discovery
+import site_features
 from site_guide import track_state
 
 
@@ -982,7 +983,9 @@ def bind_release_labels(files):
     def track_badge(tag, track_id, _):
         release = _track_release(config, known("track", track_id, tracks))
         channel = _release_channel(release) if release else "upcoming"
-        return (_set_attribute(tag, "class", f"release-badge release-badge--{channel} track-badge"),
+        # A guide item's badge is a track-badge; a feature tile's keeps its own class.
+        kind = "feature-badge" if "feature-badge" in _attributes(tag).get("class", "").split() else "track-badge"
+        return (_set_attribute(tag, "class", f"release-badge release-badge--{channel} {kind}"),
                 html_escape(_track_label(config, track_id)))
 
     def players_on_track(tag, track_id, _):
@@ -1041,6 +1044,40 @@ def bind_release_labels(files):
                 raise ValueError(f"index.html lists tracks {rows}; players-config.js has {list(tracks)}")
         if source != original:
             files[name] = source.encode()
+
+
+FEATURE_MARKERS = ("<!-- player-adds -->", "<!-- player-buy-box -->")
+
+
+def player_adds(config, catalog, player, files, **options):
+    """A player's "What Gnarlyr adds" section: its features from the firmware data, with track badges."""
+    key = html_escape(player["id"], quote=True)
+    return (f'<section class="section wrap home-showcase player-adds" aria-labelledby="adds-{key}-title">'
+            + site_features.tiles(catalog, player, files, heading=f"What {IDENTITY['name']} adds on {player['name']}",
+                                  head_id=f"adds-{key}-title", **options)
+            + "</section>")
+
+
+def add_feature_blocks(files):
+    """firmware.html: each player's features and buy box, and the players named in its prose,
+    from the board flags, the guide's player lists and players-config.js."""
+    source = files["firmware.html"].decode()
+    if "data-feature-players" not in source and not any(marker in source for marker in FEATURE_MARKERS):
+        return
+    config = load_players_config(files["players-config.js"])
+    catalog = site_features.Catalog(config)
+    source = site_features.fill_players(source, catalog, "firmware.html")
+    renders = (lambda player: player_adds(config, catalog, player, files),
+               lambda player: site_features.buy_box(config, player))
+    for marker, render in zip(FEATURE_MARKERS, renders):
+        if source.count(marker) != 1:
+            raise ValueError(f"firmware.html needs one {marker}")
+        # site.js shows the visitor's player; without JavaScript the default player's shows.
+        panels = "".join(_set_hidden(f'<div data-player-view="{html_escape(player["id"], quote=True)}">',
+                                     player["id"] != config["defaultPlayer"]) + render(player) + "</div>"
+                         for player in config["players"])
+        source = source.replace(marker, panels)
+    files["firmware.html"] = source.encode()
 
 
 def add_discovery_pages(files):
@@ -1227,6 +1264,7 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
             raise ValueError("players.html needs one player tour")
         tour = player_tour.panel(players, files, tour_version())
         files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
+    add_feature_blocks(files)
     add_discovery_pages(files)
     add_site_chrome(files)
     studio_packs(files, catalog)

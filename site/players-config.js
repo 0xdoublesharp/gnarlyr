@@ -22,6 +22,12 @@
  * To add a track, add it to `tracks{}`, to each player's `tracks`, and to each
  * of those players' target `releases`.
  *
+ * FEATURES
+ * --------
+ * tools/site_features.py works out what each player gets from the firmware's board flags
+ * and tools/site_guide.json. `experimentalFeatures` names features a player has in an
+ * experimental state, such as "bluetooth", for the features page.
+ *
  * RETAILERS
  * ---------
  * Each player's own listing is `players[].shop`. `retailers{}` holds every other
@@ -248,6 +254,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "displayDriver": "Hardware-assisted"
       },
       "status": "preview-ready",
+      "experimentalFeatures": ["bluetooth"],
       "tracks": ["1.1"],
       "defaultTrack": "1.1",
       "routes": {

@@ -1007,5 +1007,87 @@ class ReleaseTrackTests(unittest.TestCase):
                 release_aliases(broken(change))
 
 
+class PlayerFeatureTests(unittest.TestCase):
+    """What Gnarlyr adds on each player comes from the firmware data, not per-player prose."""
+
+    @classmethod
+    def setUpClass(cls):
+        import site_features
+        cls.features = site_features
+        cls.config = load_players_config(publish_site.IDENTITY)
+        cls.catalog = site_features.Catalog(cls.config)
+
+    def names(self, needs):
+        return [player["id"] for player in self.catalog.players_with(needs)]
+
+    def test_board_flags_agree_with_the_guide_player_lists(self):
+        for board, guide in (("board:AUDIO_HAS_DOP", "detail:local-dop64"),
+                             ("board:INPUT_HAS_HEADSET_REMOTE", "topic:headset-remote"),
+                             ("board:POWER_HAS_USB_SUPPLY_CONTROL", "setting:STR_PLUG_RUN_USB"),
+                             ("board:INPUT_HAS_WHEEL", "setting:STR_WHEEL_ACCELERATION")):
+            with self.subTest(board):
+                self.assertEqual(self.names(board), self.names(guide))
+        self.assertEqual(self.names("!board:AUDIO_HAS_DOP"), ["echo-mini"])
+        # A capability a board file leaves out takes board_profile.cmake's default, not "absent".
+        self.assertEqual(self.catalog.flags["echo"]["OPEN_REEL"], "0")
+        for player in self.config["players"]:
+            with self.subTest(player=player["id"]):
+                self.assertEqual("bluetooth" in player.get("experimentalFeatures", []),
+                                 "experimental" in player["hardware"]["bluetooth"])
+
+    def test_newer_track_features_are_in_its_firmware_and_not_the_older_tags(self):
+        from site_guide import track_sources
+        sources = track_sources(self.config, publish_site.IDENTITY["version"])
+        for item in self.features.FEATURES:
+            if not item["since"]:
+                continue
+            path, text = self.features.EVIDENCE[item["id"]]
+            with self.subTest(feature=item["id"]):
+                self.assertIn(text, (ROOT / path).read_text())
+                for track, ref in sources.items():
+                    if ref is None or self.features._track_key(track) >= self.features._track_key(item["since"]):
+                        continue
+                    shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{ref}:{path}"], capture_output=True, text=True)
+                    self.assertNotIn(text, shown.stdout if shown.returncode == 0 else "", f"{item['id']} at {ref}")
+
+    def test_each_player_gets_its_own_features_with_track_badges(self):
+        adds = {player["id"]: [item["id"] for item in self.catalog.adds(player)] for player in self.config["players"]}
+        for player in adds:
+            self.assertLessEqual({"mixcd", "stereo-width", "animated-themes", "qoa"}, set(adds[player]))
+        self.assertIn("wheel", adds["fosi-neo"])
+        self.assertNotIn("wheel", adds["echo"])
+        self.assertNotIn("headset-remote", adds["echo-mini"])
+        self.assertNotIn("dop64", adds["echo-mini"])
+        echo = next(player for player in self.config["players"] if player["id"] == "echo")
+        mixcd = next(item for item in self.features.FEATURES if item["id"] == "mixcd")
+        self.assertEqual(self.catalog.tracks(mixcd, echo), ["1.1"])
+
+    def test_features_page_names_players_from_data_and_offers_a_disclosed_buy_box(self):
+        files = {name: (SITE / name).read_bytes() for name in ("firmware.html", "players-config.js")}
+        files.update({str(path.relative_to(SITE)): b"" for path in (SITE / "assets/screens").rglob("*.png")})
+        publish_site.add_feature_blocks(files)
+        page = files["firmware.html"].decode()
+        self.assertNotIn("<!-- player-", page)
+        self.assertIn('<span data-feature-players="board:AUDIO_HAS_DOP">ECHO and DAP Neo</span> play DSD64', page)
+        self.assertIn('Bluetooth on <span data-feature-players="experimental:bluetooth">DAP Neo</span> is experimental', page)
+        for player in self.config["players"]:
+            with self.subTest(player=player["id"]):
+                hidden = " hidden" if player["id"] != self.config["defaultPlayer"] else ""
+                opener = f'<div{hidden} data-player-view="{player["id"]}">'
+                adds = publish_site.player_adds(self.config, self.catalog, player, files)
+                buy = self.features.buy_box(self.config, player)
+                self.assertIn(opener + adds + "</div>", page)
+                self.assertIn(opener + buy + "</div>", page)
+                self.assertIn(f"What {BRAND} adds on {player['name']}", adds)
+                self.assertIn(f'data-shop-for="{player["shop"]["target"]}"', buy)
+                self.assertRegex(buy, re.compile(rf'aria-describedby="buy-{player["id"]}-disclosure".*'
+                                      rf'<p class="affiliate-disclosure" id="buy-{player["id"]}-disclosure">', re.S))
+                self.assertIn("choose-a-player.html", buy)
+        # The MINI box uses the 8 GB listing and says so; the 512 MB model has none.
+        self.assertIn("This listing is the ECHO MINI 8 GB.", page)
+        self.assertNotIn('data-shop-for="echo-mini-512"', page)
+        self.assertLess(page.index("buy-box"), page.index('id="tools"'))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2698,3 +2698,8 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
   }
   :is(.language-field, .theme-gallery-fields, .theme-preview-controls, .comparison-controls) select:dir(rtl) { background-position: left 12px center; }
 }
+/* What Gnarlyr adds on each player: tiles with screenshots, then the rest as a list.
+   A feature from a newer track carries that track's badge. */
+.feature-badge { margin-inline-start: 6px; padding: 1px 7px; font-size: 11px; vertical-align: middle; }
+.player-adds .feature-extras { margin-top: 22px; }
+.buy-box .affiliate-disclosure { margin: 0; }

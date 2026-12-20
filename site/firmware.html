@@ -38,6 +38,7 @@
   </div>
 </div>
 </div>
+<!-- player-adds -->
 <div class="feature-showcase wrap" aria-label="Explore the features">
   <article class="feature-preview">
     <a class="screen-image" href="#discovery" aria-label="Browse your music"><img data-player-screen src="assets/screens/cover-flow.png" width="480" height="222" loading="lazy" decoding="async" alt="Gnarlyr Cover Flow with album artwork"></a>
@@ -93,7 +94,7 @@
 <ul class="detail-list">
 <li id="gapless"><strong>Gapless playback.</strong> Keep same-rate tracks flowing. MP3s need gapless metadata.</li>
 <li><strong>Formats.</strong> FLAC and WAV up to 192 kHz, plus MP3, AIFF, APE, WMA Standard, Ogg Vorbis, Opus, and M4A (AAC-LC or Apple Lossless).</li>
-<li><strong>DSD.</strong> ECHO and DAP Neo play DSD64 as DoP over wired headphones with sound processing off. Other modes and ECHO MINI use 88.2 kHz PCM.</li>
+<li><strong>DSD.</strong> <span data-feature-players="board:AUDIO_HAS_DOP">ECHO and DAP Neo</span> play DSD64 as DoP over wired headphones with sound processing off. Other modes and <span data-feature-players="!board:AUDIO_HAS_DOP">ECHO MINI</span> use 88.2 kHz PCM.</li>
 <li><strong>Playlists and CUE.</strong> Play M3U and M3U8 files or split one-file albums into tracks with a CUE sheet. Save favorite albums and songs.</li>
 <li><strong>Shuffle and repeat.</strong> Shuffle songs or albums. Set a 0.5- to 6-second fade for shuffled songs.</li>
 <li><strong>Scrub as you listen.</strong> Preview a new spot before you jump. <a href="docs.html#playback">Playback controls →</a></li>
@@ -145,7 +146,7 @@
 <li><strong>Home screen.</strong> Reorder or hide items and add shortcuts to your shelves or queue.</li>
 <li><strong>Status bar.</strong> Choose Standard or Compact with optional volume, queue, and battery readouts.</li>
 <li><strong>Button shortcuts.</strong> <a href="docs.html#personalize">Assign tap and hold actions</a>.</li>
-<li><strong>Inline remotes.</strong> <a href="docs.html#headset-remote">Use three-button 3.5 mm remotes</a> on ECHO and DAP Neo.</li>
+<li><strong>Inline remotes.</strong> <a href="docs.html#headset-remote">Use three-button 3.5 mm remotes</a> on <span data-feature-players="topic:headset-remote">ECHO and DAP Neo</span>.</li>
 <li><strong>Clock and calendar.</strong> 12- or 24-hour time and a monthly calendar.</li>
 <li><strong>Languages.</strong> Choose a built-in language or <a href="languages.html">add a language pack</a>.</li>
 </ul>
@@ -153,17 +154,18 @@
 <section class="doc-section" id="daily-use" aria-labelledby="daily-use-title">
 <h2 class="feature-heading" id="daily-use-title"><svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-usb"/></svg><span>USB and connections</span></h2>
 <ul class="detail-list">
-<li><strong>USB modes.</strong> <a href="docs.html#usb">Transfer files or charge and play</a>. ECHO and DAP Neo can also run from USB power.</li>
+<li><strong>USB modes.</strong> <a href="docs.html#usb">Transfer files or charge and play</a>. <span data-feature-players="setting:STR_PLUG_RUN_USB">ECHO and DAP Neo</span> can also run from USB power.</li>
 <li><strong>USB DAC.</strong> Play your computer’s audio at up to 192 kHz with live meters.</li>
 <li><strong>Faster transfers.</strong> <a href="hardware.html#usb-speed">See ECHO microSD speeds against stock</a>.</li>
 <li><strong>Transfer meters.</strong> See speed and drive activity on a wireframe terrain.</li>
 <li><strong>Safe eject.</strong> Get back to music with the cable still in.</li>
-<li><strong>Battery care on ECHO and DAP Neo.</strong> Keep the battery near 80% while plugged in.</li>
-<li><strong>Bluetooth headphones.</strong> Keep separate wired and wireless volumes. Press Play to reconnect, or Center on DAP Neo. Bluetooth on the Neo is experimental.</li>
+<li><strong>Battery care on <span data-feature-players="setting:STR_PLUG_CARE_80">ECHO and DAP Neo</span>.</strong> Keep the battery near 80% while plugged in.</li>
+<li><strong>Bluetooth headphones.</strong> Keep separate wired and wireless volumes. Press Play to reconnect, or Center on <span data-feature-players="board:INPUT_HAS_WHEEL">DAP Neo</span>. Bluetooth on <span data-feature-players="experimental:bluetooth">DAP Neo</span> is experimental.</li>
 <li><strong>microSD tools.</strong> Eject, mount, or format cards on the player.</li>
 <li><strong>Standby and battery time.</strong> Pause, resume, and <a href="docs.html#battery-time">check the listening time left</a>.</li>
 </ul>
 </section>
+<!-- player-buy-box -->
 <section class="doc-section" id="tools" aria-labelledby="tools-title">
 <h2 class="feature-heading" id="tools-title"><svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#icon-build"/></svg><span>Install and update</span></h2>
 <p>Firmware updates verify each write and keep the previous firmware and a settings backup.</p>

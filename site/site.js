@@ -2123,7 +2123,8 @@
         const trackId = badge.dataset.trackBadge;
         const release = trackRelease(trackId);
         const label = trackLabel(trackId);
-        badge.className = `release-badge release-badge--${release ? release.channel : 'upcoming'} track-badge`;
+        const kind = badge.classList.contains('feature-badge') ? 'feature-badge' : 'track-badge';
+        badge.className = `release-badge release-badge--${release ? release.channel : 'upcoming'} ${kind}`;
         if (badge.textContent !== label) badge.textContent = label;
       }
       updateFunnelTracks();
