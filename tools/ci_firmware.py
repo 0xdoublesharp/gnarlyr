@@ -5,7 +5,7 @@ import sys
 
 import firmware
 
-PREFLIGHT_TESTS = frozenset({"tools_unit_tests"})
+PREFLIGHT_TESTS = frozenset({"tools_unit_tests", "tools_unit_tests_fonts", "tools_unit_tests_sync"})
 
 
 def shard_names(names, shard, shards):

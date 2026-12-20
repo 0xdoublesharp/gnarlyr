@@ -238,8 +238,7 @@ class FuzzCommandTests(unittest.TestCase):
         self.assertEqual(fuzz_seeds.TARGETS["cover_image"], 1048576)
         paths = fuzz_seeds.FIXTURES["cover_image"]
         names = {path.name for path in paths}
-        self.assertTrue({"home.png", "cover-flow.png"} <= names)
-        self.assertEqual(len([name for name in names if re.fullmatch(r"home-[0-9a-f]{12}\.png", name)]), 1)
+        self.assertEqual(names, {"home-landscape.png", "list.png", "home-portrait.png"})
         self.assertTrue(all(path.is_file() for path in paths))
         self.assertEqual(len(fuzz_seeds.COVER_JPEG_FIXTURES), 3)
 
@@ -360,6 +359,309 @@ class FuzzCommandTests(unittest.TestCase):
             self.assertEqual(firmware.build_name(multi_wt), "t3-abc")
         with mock.patch.object(Path, "is_file", return_value=False):
             self.assertEqual(firmware.build_name(multi_wt), firmware.SCRATCH.name)
+
+
+class SmartTestRunnerTests(unittest.TestCase):
+    def sample_tests(self):
+        def make(name, *, scenario=None, labels=()):
+            entry = {"name": name, "command": ["/bin/test"]}
+            if scenario:
+                entry["command"] = [
+                    "/venv/bin/python",
+                    f"/repo/firmware/tests/emulator/scenarios/{scenario}.py",
+                    "--board",
+                    "echo",
+                ]
+            if labels:
+                entry["properties"] = [{"name": "LABELS", "value": list(labels)}]
+            return entry
+
+        return [
+            make("no_comments"),
+            make("no_text_literals"),
+            make("no_identity_literals"),
+            make("no_unserviced_delays"),
+            make("target_audit"),
+            make("target_audit_release"),
+            make("format"),
+            make("test_settings"),
+            make("test_font"),
+            make("fonts_up_to_date"),
+            make("tools_unit_tests"),
+            make("tools_unit_tests_fonts"),
+            make("tools_unit_tests_sync"),
+            make("tools_image_proofs", labels=("device_image",)),
+            make("emulator_snapshot_parity_native", labels=("player_image",)),
+            make("emulator_snapshot_parity_python", labels=("player_image", "harness")),
+            make("device_image_boot_test_20_headphones_batch_1", scenario="test_20_headphones",
+                 labels=("player_image",)),
+            make("device_image_boot_test_30_settings_continuity_batch_1", scenario="test_30_settings_continuity",
+                 labels=("player_image",)),
+            make("device_image_boot_test_03_updates_batch_1", scenario="test_03_updates",
+                 labels=("player_image",)),
+            make("device_image_boot_test_the_key_wait_comparison_catches_a_wait_that_does_not_rest",
+                 scenario="test_03_updates", labels=("player_image", "harness")),
+            make("device_image_boot_test_21_battery_batch_1", scenario="test_21_battery",
+                 labels=("player_image",)),
+            make("device_image_boot_test_battery_playback_matrix_has_no_underruns",
+                 scenario="test_21_battery", labels=("player_image", "sweep")),
+            make("device_image_boot_test_23_timing_kit_batch_1", scenario="test_23_timing_kit",
+                 labels=("player_image", "benchmark")),
+            make("device_image_boot_test_35_small_block_feed_batch_1", scenario="test_35_small_block_feed",
+                 labels=("player_image",)),
+            make("device_image_boot_test_dsd128_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+                 scenario="test_35_small_block_feed", labels=("player_image", "sweep")),
+            make("device_image_boot_test_dsd128_resume_at_125_ms_in_core_1s_load_window_stays_fed",
+                 scenario="test_35_small_block_feed", labels=("player_image", "sweep")),
+            make("device_image_boot_test_opus_2_5ms_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+                 scenario="test_35_small_block_feed", labels=("player_image", "sweep")),
+            make("device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_0_to_12_ms_with_the_screen_off",
+                 scenario="test_35_small_block_feed", labels=("player_image", "sweep")),
+            make("device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_16_to_28_ms_with_the_screen_off",
+                 scenario="test_35_small_block_feed", labels=("player_image", "sweep")),
+        ]
+
+    def test_cli_accepts_fast_full_and_changed_and_keeps_them_mutually_exclusive(self):
+        with mock.patch.object(sys, "argv", ["firmware.py", "test", "--fast"]):
+            _, args = firmware.arguments()
+        self.assertTrue(args.fast)
+        self.assertFalse(args.full)
+        self.assertIsNone(args.changed)
+
+        with mock.patch.object(sys, "argv", ["firmware.py", "test", "--full"]):
+            _, args = firmware.arguments()
+        self.assertTrue(args.full)
+
+        with mock.patch.object(sys, "argv", ["firmware.py", "test", "--changed"]):
+            _, args = firmware.arguments()
+        self.assertEqual(args.changed, "")
+
+        with mock.patch.object(sys, "argv", ["firmware.py", "test", "--changed", "feat/1.1"]):
+            _, args = firmware.arguments()
+        self.assertEqual(args.changed, "feat/1.1")
+
+        for bad in (
+            ["firmware.py", "test", "--fast", "--full"],
+            ["firmware.py", "test", "--changed", "--regex", "test_player"],
+            ["firmware.py", "build", "--fast"],
+            ["firmware.py", "build", "--full"],
+            ["firmware.py", "build", "--changed"],
+        ):
+            with self.subTest(argv=bad), mock.patch.object(sys, "argv", bad):
+                with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    firmware.arguments()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_selected_tests_passes_exclude_label_to_ctest(self):
+        payload = '{"tests": [{"name": "test_bytes"}]}'
+        with mock.patch.object(firmware.subprocess, "check_output", return_value=payload) as command:
+            tests = firmware.selected_tests(None, {}, exclude_label=firmware.FAST_EXCLUDE_LABEL)
+        self.assertEqual([test["name"] for test in tests], ["test_bytes"])
+        self.assertEqual(command.call_args.args[0][-2:], ["-LE", firmware.FAST_EXCLUDE_LABEL])
+
+    def test_glob_match_handles_recursive_and_single_segment_wildcards(self):
+        self.assertTrue(firmware.glob_match("firmware/platform/device/core1/core1.ld", "**/*.ld"))
+        self.assertTrue(firmware.glob_match("top.ld", "**/*.ld"))
+        self.assertFalse(firmware.glob_match("firmware/platform/device/core1/main.c", "**/*.ld"))
+        self.assertTrue(firmware.glob_match("firmware/src/app/screens/home.c", "firmware/src/app/**"))
+        self.assertFalse(firmware.glob_match("firmware/src/app_extra/home.c", "firmware/src/app/**"))
+        self.assertTrue(firmware.glob_match("firmware/tools/tests/test_font_build.py", "firmware/tools/tests/test_*font*.py"))
+        self.assertFalse(firmware.glob_match("firmware/tools/tests/sub/test_font_build.py", "firmware/tools/tests/test_*font*.py"))
+
+    def test_resolve_changed_base_precedence(self):
+        self.assertEqual(firmware.resolve_changed_base("HEAD~1", {"ECHO_TEST_BASE": "envref"}), ("HEAD~1", "explicit"))
+        self.assertEqual(firmware.resolve_changed_base("", {"ECHO_TEST_BASE": "envref"}), ("envref", "$ECHO_TEST_BASE"))
+
+        calls = []
+
+        def fake_run(cmd, **_kwargs):
+            ref = cmd[-1]
+            calls.append(ref)
+            if ref == "feat/1.1":
+                return mock.Mock(returncode=0, stdout="abc1234\n")
+            return mock.Mock(returncode=1, stdout="")
+
+        with mock.patch.object(firmware.subprocess, "run", side_effect=fake_run):
+            base, source = firmware.resolve_changed_base("", {})
+        self.assertEqual((base, source), ("abc1234", "merge-base with feat/1.1"))
+        self.assertEqual(calls, ["@{upstream}", "feat/1.1"])
+
+        with mock.patch.object(firmware.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="")):
+            with self.assertRaisesRegex(ValueError, "Could not resolve --changed base"):
+                firmware.resolve_changed_base("", {})
+
+    def test_full_test_lock_acquires_exclusive_flock_and_releases_it(self):
+        import fcntl
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            lock_file = Path(directory) / "locks" / "full-test.lock"
+            with firmware.full_test_lock(lock_file) as acquired:
+                self.assertEqual(acquired, lock_file)
+                self.assertTrue(lock_file.is_file())
+                with open(lock_file, "a+", encoding="utf-8") as probe:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with open(lock_file, "a+", encoding="utf-8") as probe:
+                fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(probe.fileno(), fcntl.LOCK_UN)
+
+    def test_changed_plan_targets_settings_without_escalating_and_enables_audit_format_sizes(self):
+        rules = firmware.load_impact_rules()
+        settings_c = next((firmware.SOURCE / "src/settings").glob("*.c")).relative_to(firmware.ROOT).as_posix()
+        plan = firmware.plan_changed_run([settings_c], self.sample_tests(), rules, firmware.ROOT)
+        self.assertFalse(plan["full"])
+        self.assertIn("no_comments", plan["test_names"])
+        self.assertIn("target_audit", plan["test_names"])
+        self.assertIn("target_audit_release", plan["test_names"])
+        self.assertIn("test_settings", plan["test_names"])
+        self.assertIn("device_image_boot_test_20_headphones_batch_1", plan["test_names"])
+        self.assertIn("device_image_boot_test_30_settings_continuity_batch_1", plan["test_names"])
+        self.assertNotIn("test_font", plan["test_names"])
+        self.assertEqual(plan["format_files"], [settings_c])
+        self.assertTrue(plan["run_sizes"])
+
+    def test_changed_plan_skips_sweep_and_harness_unless_explicitly_matched(self):
+        rules = firmware.load_impact_rules()
+        all_tests = self.sample_tests()
+
+        updates_plan = firmware.plan_changed_run(
+            ["firmware/tests/emulator/scenarios/test_03_updates.py"], all_tests, rules, firmware.ROOT)
+        self.assertFalse(updates_plan["full"])
+        self.assertIn("device_image_boot_test_03_updates_batch_1", updates_plan["test_names"])
+        self.assertNotIn("device_image_boot_test_the_key_wait_comparison_catches_a_wait_that_does_not_rest",
+                         updates_plan["test_names"])
+        self.assertNotIn("target_audit", updates_plan["test_names"])
+        self.assertFalse(updates_plan["run_sizes"])
+
+        battery_plan = firmware.plan_changed_run(
+            ["firmware/tests/emulator/scenarios/test_21_battery.py"], all_tests, rules, firmware.ROOT)
+        self.assertIn("device_image_boot_test_21_battery_batch_1", battery_plan["test_names"])
+        self.assertNotIn("device_image_boot_test_battery_playback_matrix_has_no_underruns",
+                         battery_plan["test_names"])
+
+        feed_plan = firmware.plan_changed_run(
+            ["firmware/tests/emulator/scenarios/test_35_small_block_feed.py"], all_tests, rules, firmware.ROOT)
+        self.assertIn("device_image_boot_test_35_small_block_feed_batch_1", feed_plan["test_names"])
+        self.assertIn("device_image_boot_test_dsd128_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+                      feed_plan["test_names"])
+        self.assertIn("device_image_boot_test_opus_2_5ms_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+                      feed_plan["test_names"])
+        self.assertIn("device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_0_to_12_ms_with_the_screen_off",
+                      feed_plan["test_names"])
+        self.assertNotIn("device_image_boot_test_dsd128_resume_at_125_ms_in_core_1s_load_window_stays_fed",
+                         feed_plan["test_names"])
+        self.assertNotIn("device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_16_to_28_ms_with_the_screen_off",
+                         feed_plan["test_names"])
+
+        timing_plan = firmware.plan_changed_run(
+            ["firmware/tests/emulator/scenarios/test_23_timing_kit.py"], all_tests, rules, firmware.ROOT)
+        self.assertIn("device_image_boot_test_23_timing_kit_batch_1", timing_plan["test_names"])
+
+    def test_changed_plan_auto_escalates_for_full_paths_unmapped_paths_and_large_changes(self):
+        rules = firmware.load_impact_rules()
+        all_tests = self.sample_tests()
+        full_paths = [
+            "firmware/platform/device/core1/core1.ld",
+            "firmware/platform/device/board/main.c",
+            "firmware/platform/device/overlay/loader.c",
+            "firmware/platform/device/CMakeLists.txt",
+            "firmware/cmake/screen_modules.cmake",
+            "firmware/CMakePresets.json",
+            "firmware/CMakeLists.txt",
+            "firmware/src/core/include/core/seam.h",
+            "firmware/identity.json",
+            "firmware/tools/player_emulator/machine.py",
+            "firmware/tools/player_emulator/session.py",
+            "firmware/tools/player_emulator/snapshot.py",
+            "firmware/tools/player_emulator/native_accel.py",
+            "firmware/tools/player_emulator/native/accel.c",
+            "firmware/tests/emulator/player_image_harness.py",
+            "firmware/tests/registration/emulator.cmake",
+        ]
+        for path in full_paths:
+            with self.subTest(path=path):
+                plan = firmware.plan_changed_run([path], all_tests, rules, firmware.ROOT)
+                self.assertTrue(plan["full"], path)
+
+        unmapped = firmware.plan_changed_run(["firmware/unknown_new_area/file.c"], all_tests, rules, firmware.ROOT)
+        self.assertTrue(unmapped["full"])
+        self.assertEqual(unmapped["unmatched_firmware"], ["firmware/unknown_new_area/file.c"])
+
+        many = [f"firmware/docs/page_{index:02}.md" for index in range(firmware.CHANGED_FULL_LIMIT + 1)]
+        large_plan = firmware.plan_changed_run(many, all_tests, rules, firmware.ROOT)
+        self.assertTrue(large_plan["full"])
+        self.assertIn(str(firmware.CHANGED_FULL_LIMIT), large_plan["reason"])
+
+        doc_only = firmware.plan_changed_run(["docs/development.md"], all_tests, rules, firmware.ROOT)
+        self.assertFalse(doc_only["full"])
+        self.assertEqual(doc_only["test_names"], [])
+        self.assertEqual(doc_only["format_files"], [])
+        self.assertFalse(doc_only["run_sizes"])
+
+    def test_impact_json_covers_every_scenario_source_and_device_directory(self):
+        rules = firmware.load_impact_rules()
+        self.assertIsInstance(rules, list)
+        self.assertTrue(rules)
+        for rule in rules:
+            self.assertEqual(set(rule), {"glob", "tests", "scenarios", "full"})
+            self.assertIsInstance(rule["glob"], str)
+            self.assertIsInstance(rule["tests"], list)
+            self.assertIsInstance(rule["scenarios"], list)
+            self.assertIsInstance(rule["full"], bool)
+
+        scenario_dir = firmware.SOURCE / "tests/emulator/scenarios"
+        actual_scenarios = {path.stem for path in scenario_dir.glob("test_*.py")}
+        missing_scenarios = []
+        for path in sorted(scenario_dir.glob("test_*.py")):
+            rel = path.relative_to(firmware.ROOT).as_posix()
+            matched = [rule for rule in rules if firmware.glob_match(rel, rule["glob"])]
+            if not matched or path.stem not in {s for rule in matched for s in rule["scenarios"]}:
+                missing_scenarios.append(rel)
+        self.assertEqual(missing_scenarios, [], f"Scenarios missing from impact.json: {missing_scenarios}")
+
+        unknown_scenarios = sorted({
+            scenario for rule in rules for scenario in rule["scenarios"]
+            if scenario not in actual_scenarios
+        })
+        self.assertEqual(unknown_scenarios, [], f"Stale scenarios in impact.json: {unknown_scenarios}")
+
+        for parent in (firmware.SOURCE / "src", firmware.SOURCE / "platform/device", firmware.SOURCE / "assets"):
+            missing_dirs = []
+            for child in sorted(parent.iterdir()):
+                if not child.is_dir():
+                    continue
+                probe = (child / "__probe__.c").relative_to(firmware.ROOT).as_posix()
+                if not any(firmware.glob_match(probe, rule["glob"]) for rule in rules):
+                    missing_dirs.append(child.relative_to(firmware.ROOT).as_posix())
+            self.assertEqual(missing_dirs, [], f"Directories under {parent} missing from impact.json: {missing_dirs}")
+
+        tracked = [
+            entry for entry in firmware.subprocess.check_output(
+                ["git", "-C", str(firmware.ROOT), "ls-files", "-z", "firmware/"],
+                text=True,
+            ).split("\0") if entry
+        ]
+        unmapped = [path for path in tracked if not any(firmware.glob_match(path, rule["glob"]) for rule in rules)]
+        self.assertEqual(unmapped, [], f"Tracked firmware files missing from impact.json: {unmapped[:10]}")
+
+    def test_changed_files_handles_nul_delimited_unicode_paths(self):
+        with mock.patch.object(
+            firmware.subprocess,
+            "check_output",
+            side_effect=[
+                "firmware/tests/fixtures/combined_music/card/ \u0301/01 Accent.flac\0firmware/src/app/a.c\0",
+                "firmware/src/app/new.c\0",
+            ],
+        ):
+            self.assertEqual(
+                firmware.changed_files("feat/1.1"),
+                [
+                    "firmware/src/app/a.c",
+                    "firmware/src/app/new.c",
+                    "firmware/tests/fixtures/combined_music/card/ \u0301/01 Accent.flac",
+                ],
+            )
 
 
 if __name__ == "__main__":

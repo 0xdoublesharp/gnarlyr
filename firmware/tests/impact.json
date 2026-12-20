@@ -1,0 +1,1977 @@
+[
+  {
+    "glob": "**/*.ld",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/platform/device/board/**",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/platform/device/overlay/**",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/platform/device/CMakeLists.txt",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/cmake/**",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/CMakePresets.json",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/CMakeLists.txt",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/src/CMakeLists.txt",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/src/core/include/core/seam.h",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/identity.json",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/boards/**",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/third_party/**",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tools/player_emulator/machine.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tools/player_emulator/session.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tools/player_emulator/snapshot.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tools/player_emulator/native_accel.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tools/player_emulator/native/**",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tests/emulator/player_image_harness.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tests/emulator/echo_image_harness.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tests/registration/emulator.cmake",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/tests/CMakeLists.txt",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
+    "glob": "firmware/src/core/**",
+    "tests": [
+      "test_drive_path",
+      "test_deadline",
+      "test_headphone_audio",
+      "test_frame_pacer",
+      "test_frame_stats",
+      "test_key_tracker",
+      "test_key_lock",
+      "test_key_chord",
+      "test_key_crossing",
+      "test_utf8",
+      "test_string_builder",
+      "test_format",
+      "test_format_chain",
+      "test_calendar",
+      "test_clock_face",
+      "test_random",
+      "test_permutation",
+      "test_hash",
+      "test_bytes",
+      "test_record",
+      "test_i18n",
+      "test_i18n_fallback",
+      "test_language_packs",
+      "test_power_policy",
+      "test_low_battery",
+      "test_key_script",
+      "test_debug_log",
+      "test_debug_script",
+      "test_audio_visual",
+      "test_battery_estimate",
+      "strings_up_to_date"
+    ],
+    "scenarios": [
+      "test_01_boot",
+      "test_08_language",
+      "test_15_clock",
+      "test_21_battery"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/hal/**",
+    "tests": [
+      "test_app",
+      "test_app_lifecycle",
+      "test_player",
+      "test_sim_*"
+    ],
+    "scenarios": [
+      "test_01_boot",
+      "test_06_power",
+      "test_10_playback"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/gfx/**",
+    "tests": [
+      "test_color",
+      "test_rect",
+      "test_art_codec",
+      "test_canvas",
+      "test_image",
+      "test_strip_renderer",
+      "test_frame_diff",
+      "test_wireframe",
+      "test_font",
+      "test_text",
+      "test_text_bidi",
+      "test_font_pack",
+      "test_fonts",
+      "art_codec_parity",
+      "art_codec_bench",
+      "test_draw_profile",
+      "test_icons"
+    ],
+    "scenarios": [
+      "test_22_home",
+      "test_23_frame_cost",
+      "test_40_motion",
+      "test_45_cover_full_and_home"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/image/**",
+    "tests": [
+      "test_cover_grid",
+      "test_jpeg_inverse",
+      "test_cover_build",
+      "test_cover_cache",
+      "test_cover_placeholders",
+      "test_covers",
+      "cover_decode_matches_pillow"
+    ],
+    "scenarios": [
+      "test_21_root_cover",
+      "test_36_theme_art_feed",
+      "test_45_cover_full_and_home"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/codec/**",
+    "tests": [
+      "test_ogg_packet",
+      "test_alac",
+      "test_alac_accel",
+      "test_flac",
+      "test_flac_bits",
+      "test_flac_accel",
+      "test_vorbis_*",
+      "test_opus_*",
+      "test_m4a_source",
+      "test_mp4_demux"
+    ],
+    "scenarios": [
+      "test_10_playback",
+      "test_19_core_load",
+      "test_44_high_rate_feed"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/fonts/**",
+    "tests": [
+      "test_font",
+      "test_text",
+      "test_text_bidi",
+      "test_font_pack",
+      "test_fonts",
+      "test_missing_fonts",
+      "test_extra_font",
+      "fonts_up_to_date",
+      "glyph_packs_up_to_date",
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [
+      "test_08_language",
+      "test_38_extra_font"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/ui/**",
+    "tests": [
+      "test_screen_stack",
+      "test_navigation",
+      "test_marquee",
+      "test_fade",
+      "test_brand_mark",
+      "test_slide",
+      "test_cover_flow",
+      "test_placeholder_art",
+      "test_label",
+      "test_theme_layout",
+      "test_list_view",
+      "test_list_navigation",
+      "test_fast_scroll",
+      "test_header",
+      "test_menu_screen",
+      "test_message_screen",
+      "test_choice_screen",
+      "test_toast",
+      "test_wire_motion",
+      "test_list_roles",
+      "test_status_bar",
+      "test_footer_hints",
+      "test_confirm_screen",
+      "test_english_layout",
+      "test_board_layout"
+    ],
+    "scenarios": [
+      "test_18_transitions",
+      "test_21_status_bar",
+      "test_22_home",
+      "test_34_gestures",
+      "test_40_motion"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/library/**",
+    "tests": [
+      "test_album_order",
+      "test_block_cache",
+      "test_library",
+      "test_library_content",
+      "test_library_browse",
+      "test_library_view",
+      "test_favorites",
+      "test_covers",
+      "test_sort_key",
+      "test_track_fields",
+      "test_playlist_reader",
+      "test_cue_sheet",
+      "test_music_fingerprint",
+      "test_lyrics",
+      "test_library_builder",
+      "test_library_replay_gain",
+      "test_replay_gain",
+      "replay_gain_metadata_formats",
+      "test_tag_duration",
+      "test_track_tags",
+      "test_mp4_chapters",
+      "test_cover_build",
+      "test_library_store",
+      "test_library_rescan",
+      "test_library_scan",
+      "test_library_growth",
+      "replay_gain_table_up_to_date",
+      "sort_fold_up_to_date"
+    ],
+    "scenarios": [
+      "test_12_cue",
+      "test_21_library_navigation",
+      "test_21_scan_recovery",
+      "test_22_scan_timing",
+      "test_24_music_check",
+      "test_33_combined_library",
+      "test_42_mixcd",
+      "test_43_playlist_export"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/playback/**",
+    "tests": [
+      "test_play_queue",
+      "test_resume_rewind",
+      "test_resume_state",
+      "test_up_next",
+      "test_bookmarks",
+      "test_spoken",
+      "test_store",
+      "test_track_order",
+      "test_track_transition",
+      "test_session_journal",
+      "test_moments",
+      "test_cassette_catalog",
+      "test_cassette_session",
+      "test_mix_catalog",
+      "test_mix_tape",
+      "test_mix_resolve",
+      "test_store_roots",
+      "test_listening_log",
+      "test_listening_stats",
+      "test_listening_export",
+      "test_listening_recap",
+      "test_listening_track",
+      "test_track_keys",
+      "test_smart_list",
+      "test_player",
+      "test_player_cue",
+      "test_player_transitions",
+      "test_spoken_word",
+      "test_stored_queue"
+    ],
+    "scenarios": [
+      "test_10_playback",
+      "test_12_cue",
+      "test_21_cassette",
+      "test_21_moments",
+      "test_27_ab_repeat",
+      "test_32_track_ends",
+      "test_42_mixcd",
+      "test_43_playlist_export"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/settings/**",
+    "tests": [
+      "test_settings",
+      "test_user_state",
+      "test_headphone_profile",
+      "test_headphone_file",
+      "test_rocker",
+      "test_equalizer_response",
+      "test_equalizer_fit",
+      "test_parametric",
+      "test_equalizer_slots",
+      "test_parametric_file",
+      "test_sound_shaping",
+      "test_settings_backup",
+      "test_equalizer_browser",
+      "test_equalizer_screen",
+      "test_parametric_screen",
+      "test_quick_settings",
+      "test_quick_settings_screen",
+      "test_headphone_store",
+      "test_headphone_editor"
+    ],
+    "scenarios": [
+      "test_20_headphones",
+      "test_21_quick_settings",
+      "test_21_sound_shaping",
+      "test_22_clear_listening",
+      "test_30_settings_continuity"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/**",
+    "tests": [
+      "test_app*",
+      "test_player*",
+      "test_home_screen",
+      "test_browse_screen",
+      "test_now_playing_screen",
+      "test_up_next_screen",
+      "test_screen_modules",
+      "test_module_guard",
+      "test_language*",
+      "test_pseudo_language",
+      "test_english_layout",
+      "test_usb_*",
+      "test_charge_*",
+      "test_bluetooth_*",
+      "test_quick_settings*",
+      "test_equalizer_*",
+      "test_parametric_screen",
+      "test_card_format_ui",
+      "test_settings_backup",
+      "test_library_store",
+      "test_library_rescan",
+      "test_stores",
+      "test_cover_cache",
+      "test_cover_flow_order",
+      "test_cover_placeholders",
+      "test_scan_guard",
+      "test_track_removal",
+      "test_battery_model",
+      "test_cassette_*",
+      "test_meter_now_playing",
+      "test_sunset_scene",
+      "test_extra_font",
+      "test_theme_*",
+      "test_discovery_screen",
+      "test_listening_*",
+      "test_configured_controls",
+      "test_resume_comfort",
+      "test_plug_modes",
+      "test_clock_*",
+      "test_set_clock",
+      "test_lyrics_screen",
+      "test_smart_list_screen",
+      "test_recap_cards",
+      "test_working_motion",
+      "test_status_bar_items",
+      "test_board_layout",
+      "test_icons",
+      "test_release_diagnostics",
+      "test_diagnostics_values",
+      "test_key_test_screen",
+      "test_draw_profile",
+      "test_wire_boot",
+      "test_check_progress",
+      "test_music_walk_progress",
+      "test_missing_fonts",
+      "test_about_layout",
+      "test_portrait_settings_layout",
+      "test_headphone_*",
+      "test_spoken_word"
+    ],
+    "scenarios": [
+      "test_01_boot",
+      "test_10_playback",
+      "test_13_modules",
+      "test_16_extension",
+      "test_18_transitions",
+      "test_21_library_navigation",
+      "test_22_home",
+      "test_36_stage_module",
+      "test_37_eviction",
+      "test_37_start_module"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/platform/device/core1/**",
+    "tests": [
+      "core1_*_decodes_in_emulator",
+      "test_core1_*",
+      "test_mp3_*",
+      "test_vorbis_*",
+      "test_opus_*",
+      "test_dsd_*",
+      "test_wma_*",
+      "test_ape_*",
+      "test_m4a_source",
+      "test_mp4_demux",
+      "test_alac*",
+      "test_flac*",
+      "test_qoa",
+      "device_image_boot_test_dsd128_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+      "device_image_boot_test_opus_2_5ms_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+      "device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_0_to_12_ms_with_the_screen_off"
+    ],
+    "scenarios": [
+      "test_10_playback",
+      "test_19_core_load",
+      "test_20_dsd",
+      "test_35_small_block_feed",
+      "test_41_qoa",
+      "test_44_high_rate_feed"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/platform/device/logic/**",
+    "tests": [
+      "test_audio_*",
+      "test_equalizer",
+      "test_dac_eq",
+      "test_mp3_*",
+      "test_mp4_demux",
+      "test_m4a_source",
+      "test_vorbis_*",
+      "test_opus_*",
+      "test_core1_*",
+      "test_qoa",
+      "test_dsd_*",
+      "test_ape_*",
+      "test_asf_track",
+      "test_wma_*",
+      "wma_reference",
+      "wma_windows_up_to_date",
+      "audio_resample_table_up_to_date",
+      "card_format_table_up_to_date",
+      "test_backlight",
+      "test_board_pins",
+      "test_clock_governor",
+      "test_loader_request",
+      "test_update_*",
+      "test_slot_copy",
+      "test_updater*",
+      "test_vop",
+      "test_battery_gauge",
+      "test_charge_trace",
+      "test_watchdog",
+      "test_wheel_encoder",
+      "test_panic_text",
+      "test_stall_watch",
+      "test_bt_module",
+      "test_card_*",
+      "test_start_record",
+      "test_dac_sequence",
+      "test_dma_loop",
+      "test_flac_accel",
+      "test_alac_accel",
+      "test_headset_*",
+      "test_jack_sense",
+      "test_key_*",
+      "test_msc",
+      "test_panel",
+      "test_pll",
+      "test_sd_card",
+      "test_stream_drift",
+      "test_tick_clock",
+      "test_usb_*",
+      "test_wav_source",
+      "test_pc_profile",
+      "test_debug_report",
+      "test_power_history",
+      "test_register_watch",
+      "test_rtc_registers",
+      "test_time_file",
+      "test_wall_clock",
+      "test_emmc_layout",
+      "test_storage_mount",
+      "test_board_libc",
+      "test_wide_divide",
+      "test_fat*",
+      "test_stored_queue",
+      "test_workspace_loan",
+      "test_block_read",
+      "test_volume_space",
+      "device_image_boot_test_dsd128_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+      "device_image_boot_test_opus_2_5ms_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+      "device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_0_to_12_ms_with_the_screen_off"
+    ],
+    "scenarios": [
+      "test_02_storage",
+      "test_03_updates",
+      "test_04_usb",
+      "test_10_playback",
+      "test_11_audio_output",
+      "test_17_card_format",
+      "test_19_core_load",
+      "test_21_battery",
+      "test_21_bluetooth",
+      "test_21_charger_start",
+      "test_21_effects",
+      "test_21_gain_filter",
+      "test_28_usb_audio",
+      "test_30_usb_throughput",
+      "test_35_small_block_feed",
+      "test_44_high_rate_feed"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/platform/sim/**",
+    "tests": [
+      "test_sim_*",
+      "test_library_scan",
+      "replay_gain_cache_matches_desktop",
+      "audiobook_indexers_agree",
+      "cover_build_matches_reference",
+      "cover_corpus_player_matches_echo_sync",
+      "sim_headless_smoke",
+      "sim_shows_a_cue_album_with_its_tracks",
+      "test_about_layout",
+      "test_equalizer_layout"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/assets/fonts/**",
+    "tests": [
+      "fonts_up_to_date",
+      "glyph_packs_up_to_date",
+      "tools_unit_tests_fonts",
+      "test_font",
+      "test_fonts",
+      "test_font_pack",
+      "test_text",
+      "test_text_bidi",
+      "test_missing_fonts",
+      "test_extra_font"
+    ],
+    "scenarios": [
+      "test_08_language",
+      "test_38_extra_font"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/assets/lang/**",
+    "tests": [
+      "strings_up_to_date",
+      "test_i18n",
+      "test_i18n_fallback",
+      "test_language_packs",
+      "test_language",
+      "test_app_language",
+      "test_language_picker",
+      "test_pseudo_language",
+      "test_language_titles_*",
+      "test_english_layout",
+      "test_about_layout",
+      "test_equalizer_layout",
+      "test_card_format_ui",
+      "test_charge_screen",
+      "tools_unit_tests"
+    ],
+    "scenarios": [
+      "test_08_language"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/font_*.py",
+    "tests": [
+      "tools_unit_tests_fonts",
+      "fonts_up_to_date",
+      "glyph_packs_up_to_date"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/glyph_pack.py",
+    "tests": [
+      "tools_unit_tests_fonts",
+      "glyph_packs_up_to_date"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/pinyin_index.py",
+    "tests": [
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/echo_sync*",
+    "tests": [
+      "tools_unit_tests_sync",
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/prove_upgrade.py",
+    "tests": [
+      "tools_image_proofs"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/test_prove_upgrade.py",
+    "tests": [
+      "tools_image_proofs"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/test_*font*.py",
+    "tests": [
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/test_*glyph*.py",
+    "tests": [
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/test_*cjk*.py",
+    "tests": [
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/test_*pinyin*.py",
+    "tests": [
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/test_echo_sync*.py",
+    "tests": [
+      "tools_unit_tests_sync",
+      "tools_unit_tests_fonts"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/tests/**",
+    "tests": [
+      "tools_unit_tests"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/player_emulator/**",
+    "tests": [
+      "tools_unit_tests",
+      "emulator_snapshot_parity_native",
+      "emulator_snapshot_parity_python"
+    ],
+    "scenarios": [
+      "test_01_boot",
+      "test_04_usb",
+      "test_10_playback"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tools/**",
+    "tests": [
+      "tools_unit_tests",
+      "tools_unit_tests_fonts",
+      "tools_unit_tests_sync"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_01_boot.py",
+    "tests": [],
+    "scenarios": [
+      "test_01_boot"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_02_storage.py",
+    "tests": [],
+    "scenarios": [
+      "test_02_storage"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_03_updates.py",
+    "tests": [],
+    "scenarios": [
+      "test_03_updates"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_04_usb.py",
+    "tests": [],
+    "scenarios": [
+      "test_04_usb"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_05_scripts.py",
+    "tests": [],
+    "scenarios": [
+      "test_05_scripts"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_06_power.py",
+    "tests": [],
+    "scenarios": [
+      "test_06_power"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_07_usb_overlay.py",
+    "tests": [],
+    "scenarios": [
+      "test_07_usb_overlay"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_08_language.py",
+    "tests": [],
+    "scenarios": [
+      "test_08_language"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_09_storage_latency.py",
+    "tests": [],
+    "scenarios": [
+      "test_09_storage_latency"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_10_playback.py",
+    "tests": [],
+    "scenarios": [
+      "test_10_playback"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_11_audio_output.py",
+    "tests": [],
+    "scenarios": [
+      "test_11_audio_output"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_12_cue.py",
+    "tests": [],
+    "scenarios": [
+      "test_12_cue"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_13_modules.py",
+    "tests": [],
+    "scenarios": [
+      "test_13_modules"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_14_usb_prompt.py",
+    "tests": [],
+    "scenarios": [
+      "test_14_usb_prompt"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_15_clock.py",
+    "tests": [],
+    "scenarios": [
+      "test_15_clock"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_16_extension.py",
+    "tests": [],
+    "scenarios": [
+      "test_16_extension"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_17_card_format.py",
+    "tests": [],
+    "scenarios": [
+      "test_17_card_format"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_18_transitions.py",
+    "tests": [],
+    "scenarios": [
+      "test_18_transitions"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_19_core_load.py",
+    "tests": [],
+    "scenarios": [
+      "test_19_core_load"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_20_dsd.py",
+    "tests": [],
+    "scenarios": [
+      "test_20_dsd"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_20_fast_boot.py",
+    "tests": [],
+    "scenarios": [
+      "test_20_fast_boot"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_20_headphones.py",
+    "tests": [],
+    "scenarios": [
+      "test_20_headphones"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_battery.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_battery"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_bluetooth.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_bluetooth"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_cassette.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_cassette"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_charger_start.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_charger_start"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_effects.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_effects"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_gain_filter.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_gain_filter"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_library_navigation.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_library_navigation"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_moments.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_moments"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_quick_settings.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_quick_settings"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_root_cover.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_root_cover"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_scan_recovery.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_scan_recovery"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_sound_shaping.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_sound_shaping"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_status_bar.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_status_bar"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_21_theme_packs.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_theme_packs"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_22_clear_listening.py",
+    "tests": [],
+    "scenarios": [
+      "test_22_clear_listening"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_22_home.py",
+    "tests": [],
+    "scenarios": [
+      "test_22_home"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_22_meter_styles.py",
+    "tests": [],
+    "scenarios": [
+      "test_22_meter_styles"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_22_scan_timing.py",
+    "tests": [],
+    "scenarios": [
+      "test_22_scan_timing"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_22_standby.py",
+    "tests": [],
+    "scenarios": [
+      "test_22_standby"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_23_artist_albums.py",
+    "tests": [],
+    "scenarios": [
+      "test_23_artist_albums"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_23_frame_cost.py",
+    "tests": [],
+    "scenarios": [
+      "test_23_frame_cost"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_23_hide_delete.py",
+    "tests": [],
+    "scenarios": [
+      "test_23_hide_delete"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_23_safe_update.py",
+    "tests": [],
+    "scenarios": [
+      "test_23_safe_update"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_23_timing_kit.py",
+    "tests": [
+      "device_image_boot_test_23_timing_kit*"
+    ],
+    "scenarios": [
+      "test_23_timing_kit"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_24_music_check.py",
+    "tests": [],
+    "scenarios": [
+      "test_24_music_check"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_25_internal_drive.py",
+    "tests": [],
+    "scenarios": [
+      "test_25_internal_drive"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_26_sleep.py",
+    "tests": [],
+    "scenarios": [
+      "test_26_sleep"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_27_ab_repeat.py",
+    "tests": [],
+    "scenarios": [
+      "test_27_ab_repeat"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_28_battery_care.py",
+    "tests": [],
+    "scenarios": [
+      "test_28_battery_care"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_28_usb_audio.py",
+    "tests": [],
+    "scenarios": [
+      "test_28_usb_audio"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_29_plugged_in_modes.py",
+    "tests": [],
+    "scenarios": [
+      "test_29_plugged_in_modes"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_30_settings_continuity.py",
+    "tests": [],
+    "scenarios": [
+      "test_30_settings_continuity"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_30_usb_space.py",
+    "tests": [],
+    "scenarios": [
+      "test_30_usb_space"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_30_usb_throughput.py",
+    "tests": [],
+    "scenarios": [
+      "test_30_usb_throughput"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_31_usb_fallback.py",
+    "tests": [],
+    "scenarios": [
+      "test_31_usb_fallback"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_32_track_ends.py",
+    "tests": [],
+    "scenarios": [
+      "test_32_track_ends"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_33_combined_library.py",
+    "tests": [],
+    "scenarios": [
+      "test_33_combined_library"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_34_gestures.py",
+    "tests": [],
+    "scenarios": [
+      "test_34_gestures"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_35_small_block_feed.py",
+    "tests": [
+      "device_image_boot_test_dsd128_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+      "device_image_boot_test_opus_2_5ms_resume_at_0_ms_in_core_1s_load_window_stays_fed",
+      "device_image_boot_test_192_khz_small_block_flac_stays_fed_at_start_phases_0_to_12_ms_with_the_screen_off"
+    ],
+    "scenarios": [
+      "test_35_small_block_feed"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_36_stage_module.py",
+    "tests": [],
+    "scenarios": [
+      "test_36_stage_module"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_36_theme_art_feed.py",
+    "tests": [],
+    "scenarios": [
+      "test_36_theme_art_feed"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_37_eviction.py",
+    "tests": [],
+    "scenarios": [
+      "test_37_eviction"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_37_start_module.py",
+    "tests": [],
+    "scenarios": [
+      "test_37_start_module"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_38_extra_font.py",
+    "tests": [],
+    "scenarios": [
+      "test_38_extra_font"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_39_boot_panic_usb_edge.py",
+    "tests": [],
+    "scenarios": [
+      "test_39_boot_panic_usb_edge"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_40_motion.py",
+    "tests": [],
+    "scenarios": [
+      "test_40_motion"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_41_qoa.py",
+    "tests": [],
+    "scenarios": [
+      "test_41_qoa"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_42_mixcd.py",
+    "tests": [],
+    "scenarios": [
+      "test_42_mixcd"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_43_playlist_export.py",
+    "tests": [],
+    "scenarios": [
+      "test_43_playlist_export"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_44_high_rate_feed.py",
+    "tests": [],
+    "scenarios": [
+      "test_44_high_rate_feed"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_45_cover_full_and_home.py",
+    "tests": [],
+    "scenarios": [
+      "test_45_cover_full_and_home"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_snapshot_parity.py",
+    "tests": [
+      "emulator_snapshot_parity_native",
+      "emulator_snapshot_parity_python"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_mp3.py",
+    "tests": [
+      "core1_mp3_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_vorbis.py",
+    "tests": [
+      "core1_vorbis_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_opus.py",
+    "tests": [
+      "core1_opus_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_dsd.py",
+    "tests": [
+      "core1_dsd_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_wma.py",
+    "tests": [
+      "core1_wma_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_ape.py",
+    "tests": [
+      "core1_ape_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_core1_m4a.py",
+    "tests": [
+      "core1_m4a_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_mini_boot.py",
+    "tests": [],
+    "scenarios": [
+      "test_01_boot"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_neo_boot.py",
+    "tests": [],
+    "scenarios": [
+      "test_01_boot"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/bluetooth_fixture.py",
+    "tests": [],
+    "scenarios": [
+      "test_21_bluetooth"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/usb_audio_host.py",
+    "tests": [],
+    "scenarios": [
+      "test_28_usb_audio"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/core/**",
+    "tests": [
+      "test_drive_path",
+      "test_deadline",
+      "test_headphone_audio",
+      "test_frame_pacer",
+      "test_frame_stats",
+      "test_key_tracker",
+      "test_key_lock",
+      "test_key_chord",
+      "test_key_crossing",
+      "test_utf8",
+      "test_string_builder",
+      "test_format",
+      "test_format_chain",
+      "test_calendar",
+      "test_clock_face",
+      "test_random",
+      "test_permutation",
+      "test_hash",
+      "test_bytes",
+      "test_record",
+      "test_i18n",
+      "test_i18n_fallback",
+      "test_language_packs",
+      "test_power_policy",
+      "test_low_battery",
+      "test_key_script",
+      "test_debug_log",
+      "test_debug_script",
+      "test_audio_visual",
+      "test_battery_estimate"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/gfx/**",
+    "tests": [
+      "test_color",
+      "test_rect",
+      "test_art_codec",
+      "test_canvas",
+      "test_image",
+      "test_strip_renderer",
+      "test_frame_diff",
+      "test_wireframe",
+      "test_font",
+      "test_text",
+      "test_text_bidi",
+      "test_font_pack",
+      "test_fonts",
+      "art_codec_parity",
+      "art_codec_bench"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/fonts/**",
+    "tests": [
+      "test_font",
+      "test_text",
+      "test_text_bidi",
+      "test_font_pack",
+      "test_fonts",
+      "test_missing_fonts",
+      "test_extra_font"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/image/**",
+    "tests": [
+      "test_cover_grid",
+      "test_jpeg_inverse",
+      "cover_decode_matches_pillow"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/codec/**",
+    "tests": [
+      "test_ogg_packet",
+      "test_alac",
+      "test_flac",
+      "test_flac_bits"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/library/**",
+    "tests": [
+      "test_album_order",
+      "test_block_cache",
+      "test_library*",
+      "test_favorites",
+      "test_covers",
+      "test_sort_key",
+      "test_track_fields",
+      "test_playlist_reader",
+      "test_cue_sheet",
+      "test_music_fingerprint",
+      "test_lyrics",
+      "test_replay_gain",
+      "replay_gain_metadata_formats",
+      "test_tag_duration",
+      "test_track_tags",
+      "test_mp4_chapters",
+      "test_cover_build"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/playback/**",
+    "tests": [
+      "test_play_queue",
+      "test_resume_rewind",
+      "test_resume_state",
+      "test_up_next",
+      "test_bookmarks",
+      "test_spoken",
+      "test_store",
+      "test_track_order",
+      "test_track_transition",
+      "test_session_journal",
+      "test_moments",
+      "test_cassette_*",
+      "test_mix_*",
+      "test_store_roots",
+      "test_listening_*",
+      "test_track_keys",
+      "test_smart_list"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/settings/**",
+    "tests": [
+      "test_settings",
+      "test_user_state",
+      "test_headphone_*",
+      "test_rocker",
+      "test_equalizer_*",
+      "test_parametric*",
+      "test_sound_shaping"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/ui/**",
+    "tests": [
+      "test_screen_stack",
+      "test_navigation",
+      "test_marquee",
+      "test_fade",
+      "test_brand_mark",
+      "test_slide",
+      "test_cover_flow",
+      "test_placeholder_art",
+      "test_label",
+      "test_theme_layout",
+      "test_list_*",
+      "test_fast_scroll",
+      "test_header",
+      "test_menu_screen",
+      "test_message_screen",
+      "test_choice_screen",
+      "test_toast",
+      "test_wire_motion",
+      "test_status_bar",
+      "test_footer_hints",
+      "test_confirm_screen"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/app/**",
+    "tests": [
+      "test_app*",
+      "test_player*",
+      "test_home_screen",
+      "test_browse_screen",
+      "test_now_playing_screen",
+      "test_up_next_screen",
+      "test_screen_modules",
+      "test_module_guard",
+      "test_language*",
+      "test_pseudo_language",
+      "test_english_layout",
+      "test_usb_*",
+      "test_charge_*",
+      "test_bluetooth_*",
+      "test_quick_settings*",
+      "test_equalizer_*",
+      "test_parametric_screen",
+      "test_card_format_ui",
+      "test_settings_backup",
+      "test_library_store",
+      "test_library_rescan",
+      "test_stores",
+      "test_cover_*",
+      "test_scan_guard",
+      "test_track_removal",
+      "test_battery_model",
+      "test_cassette_*",
+      "test_meter_now_playing",
+      "test_sunset_scene",
+      "test_extra_font",
+      "test_theme_*",
+      "test_discovery_screen",
+      "test_listening_*",
+      "test_configured_controls",
+      "test_resume_comfort",
+      "test_plug_modes",
+      "test_clock_*",
+      "test_set_clock",
+      "test_lyrics_screen",
+      "test_smart_list_screen",
+      "test_recap_cards",
+      "test_working_motion",
+      "test_status_bar_items",
+      "test_board_layout",
+      "test_icons",
+      "test_release_diagnostics",
+      "test_diagnostics_values",
+      "test_key_test_screen",
+      "test_draw_profile",
+      "test_wire_boot",
+      "test_check_progress",
+      "test_music_walk_progress",
+      "test_missing_fonts",
+      "test_about_layout",
+      "test_portrait_settings_layout",
+      "test_headphone_*",
+      "test_spoken_word"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/device/**",
+    "tests": [
+      "test_audio_*",
+      "test_equalizer",
+      "test_dac_*",
+      "test_mp3_*",
+      "test_mp4_demux",
+      "test_m4a_source",
+      "test_vorbis_*",
+      "test_opus_*",
+      "test_core1_*",
+      "test_qoa",
+      "test_dsd_*",
+      "test_ape_*",
+      "test_asf_track",
+      "test_wma_*",
+      "test_fat*",
+      "test_stored_queue",
+      "test_workspace_loan",
+      "test_card_*",
+      "test_block_read",
+      "test_volume_space",
+      "test_backlight",
+      "test_board_*",
+      "test_clock_governor",
+      "test_loader_request",
+      "test_update_*",
+      "test_slot_copy",
+      "test_updater*",
+      "test_vop",
+      "test_battery_gauge",
+      "test_charge_trace",
+      "test_watchdog",
+      "test_wheel_encoder",
+      "test_panic_text",
+      "test_stall_watch",
+      "test_bt_module",
+      "test_start_record",
+      "test_dma_loop",
+      "test_flac_accel",
+      "test_alac_accel",
+      "test_headset_*",
+      "test_jack_sense",
+      "test_key_*",
+      "test_msc",
+      "test_panel",
+      "test_pll",
+      "test_sd_card",
+      "test_stream_drift",
+      "test_tick_clock",
+      "test_usb_*",
+      "test_wav_source",
+      "test_pc_profile",
+      "test_debug_report",
+      "test_power_history",
+      "test_register_watch",
+      "test_rtc_registers",
+      "test_time_file",
+      "test_wall_clock",
+      "test_emmc_layout",
+      "test_storage_mount",
+      "test_wide_divide"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/sim/**",
+    "tests": [
+      "test_sim_*",
+      "test_library_scan",
+      "sim_headless_smoke",
+      "sim_shows_a_cue_album_with_its_tracks"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/support/**",
+    "tests": [
+      "test_*"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/fixtures/**",
+    "tests": [
+      "*_up_to_date",
+      "test_library*",
+      "test_covers",
+      "test_cue_sheet",
+      "test_mp4_chapters",
+      "test_track_tags",
+      "test_alac",
+      "test_wma_*",
+      "test_ape_*"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/registration/**",
+    "tests": [
+      "test_*"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/check_emulator_timeouts.cmake",
+    "tests": [
+      "emulator_timeout_scale_arithmetic",
+      "emulator_timeouts_follow_the_scale"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/check_library_index.cmake",
+    "tests": [
+      "tags_library_up_to_date",
+      "scan_music_up_to_date",
+      "combined_music_up_to_date",
+      "cue_music_up_to_date",
+      "m4a_music_up_to_date",
+      "m4b_music_up_to_date",
+      "m4b_real_up_to_date"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/impact.json",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/fuzz/**",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/analysis/**",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/formal/**",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/.clang-format",
+    "tests": [
+      "format"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/docs/**",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/*.md",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/LICENSE",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/.git*",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/.python-version",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "tools/**",
+    "tests": [
+      "no_identity_literals"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "tests/**",
+    "tests": [
+      "no_identity_literals"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "docs/**",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": ".github/**",
+    "tests": [],
+    "scenarios": [],
+    "full": false
+  }
+]
