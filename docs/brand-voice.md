@@ -43,7 +43,7 @@ Gnarlyr speaks like an obsessive, well-spoken audio engineer who genuinely loves
   - `Snowsky ECHO MINI` (short: `ECHO MINI`; specify `512 MB` or `8 GB` whenever storage matters)
   - `Fosi Audio DAP Neo` (short: `DAP Neo`)
 - **Release labels (only two formats across the site):**
-  - Stable: `v1.0.1 Stable` (or `Stable`)
+  - Stable: `v1.0.2 Stable` (or `Stable`)
   - Preview: `v1.1.0-alpha.1 Preview` (or `Early Preview` / `Source build` before binaries publish)
 - **Punctuation:** Use Oxford commas in lists of three or more items. Avoid stacked em-dash asides; prefer short sentences. Keep exact button labels, drive names, and filenames in inline code beside the step that uses them.
 

@@ -21,7 +21,7 @@ https://github.com/0xdoublesharp/gnarlyr/releases/latest/download/firmware.json
 https://github.com/0xdoublesharp/gnarlyr/releases/latest/download/SHA256SUMS
 ```
 
-For a pinned release or pre-release, replace `latest/download` with `download/<tag>` (for example `download/v1.0.1`).
+For a pinned release or pre-release, replace `latest/download` with `download/<tag>` (for example `download/v1.0.2`).
 
 ### 1.1.0-alpha Preview (all four boards)
 
