@@ -376,6 +376,19 @@ static PlugMode saved_after_a_restart(void)
     return plug_mode_saved(&restored.settings);
 }
 
+static bool asks_again_instead_of(const char *always)
+{
+    PlugLine scratch;
+    const char *note = plug_chooser_note(&screens.usb, &scratch);
+    char expected[PLUG_LINE_CAPACITY];
+    snprintf(expected, sizeof expected, "Always: %s", always);
+    if (note == NULL || strcmp(expected, note) != 0) {
+        return false;
+    }
+    snprintf(expected, sizeof expected, "Instead of Always: %s", always);
+    return strcmp(BOARD_COMPACT_DISPLAY ? "Choose when you plug in" : expected, shown_line()) == 0;
+}
+
 static void usb_mode_offers_ask_every_time_after_an_always_answer(void)
 {
     start(ON_A_CABLE);
@@ -387,7 +400,7 @@ static void usb_mode_offers_ask_every_time_after_an_always_answer(void)
     Screen *screen = usb_mode_on_its_last_row();
     CHECK_EQUAL(offered_among(SWITCH, 5), screens.usb.choices.count);
     CHECK(strcmp("Ask every time", label(screens.usb.choices.count - 1)) == 0);
-    CHECK(strcmp("Instead of Always: USB audio (DAC)", shown_line()) == 0);
+    CHECK(asks_again_instead_of("USB audio (DAC)"));
     CHECK_EQUAL(SCREEN_ACTION_POP, press(screen, KEY_PLAY, 300).type);
     CHECK_EQUAL(PLUG_MODE_ASK, plug_mode_saved(&store.settings));
     CHECK_EQUAL(PLUG_MODE_ASK, saved_after_a_restart());
@@ -407,7 +420,7 @@ static void asking_again_keeps_this_plug_in_on_usb_power(void)
     always_from_the_prompt(PLUG_MODE_USB_POWER);
     CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
     Screen *screen = usb_mode_on_its_last_row();
-    CHECK(strcmp("Instead of Always: Run from USB power", shown_line()) == 0);
+    CHECK(asks_again_instead_of("Run from USB power"));
     CHECK_EQUAL(SCREEN_ACTION_POP, key(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, 300).type);
     CHECK_EQUAL(PLUG_CARE_USB, fake_hal_battery_care_mode());
     CHECK_EQUAL(PLUG_MODE_ASK, saved_after_a_restart());
@@ -448,7 +461,7 @@ static void ask_every_time_names_a_saved_battery_care(void)
     start(ON_A_CABLE);
     save_battery_care();
     usb_mode_on_its_last_row();
-    CHECK(strcmp("Instead of Always: Battery care (80%)", shown_line()) == 0);
+    CHECK(asks_again_instead_of("Battery care (80%)"));
 }
 
 static void battery_care_keeps_its_limit_when_usb_mode_chooses_charge_and_play(void)
@@ -518,11 +531,14 @@ static void every_line_fits_its_rows(const PlugChooser *chooser)
 {
     PlugChooserLayout computed = plug_chooser_layout(chooser);
     const PlugChooserLayout *layout = &computed;
-    int rows = theme_is_portrait(&theme) ? 3 : chooser->beside > 0 ? chooser->beside : 2;
+    int most = theme_is_portrait(&theme) ? 3 : 2;
+    int rows = chooser->beside > 0 ? chooser->beside : chooser->line_rows;
+    bool scrolling = BOARD_COMPACT_DISPLAY && rows == 1;
+    CHECK(BOARD_COMPACT_DISPLAY ? rows >= 1 && rows <= most : rows == most || chooser->beside > 0);
     for (int row = 0; row < chooser->choices.count; row++) {
         PlugLine scratch;
         const char *line = plug_chooser_row_line(chooser, row, &scratch);
-        CHECK(label_wrap_count(theme.fonts.small, line, layout->line.width) <= rows);
+        CHECK(scrolling || label_wrap_count(theme.fonts.small, line, layout->line.width) <= rows);
         CHECK(chooser->heights[row] >= theme.metrics.row_height);
     }
     CHECK(rows * font_line_height(theme.fonts.small) <= layout->line.height);
@@ -874,6 +890,13 @@ static void the_saved_answer_shows_under_the_art_at_every_size(void)
                 font_line_height(theme.fonts.small);
             int left = art.height - height - theme.metrics.padding / 2;
             int least = turn == 0 ? font_line_height(theme.fonts.small) : theme.metrics.row_height;
+            if (BOARD_COMPACT_DISPLAY && turn == 1) {
+                int words = art.width - art.width * 3 / 10 - theme.metrics.padding;
+                CHECK(words >= art.width / 2);
+                left = art.height - label_wrap_count(theme.fonts.small, note, words) *
+                                        font_line_height(theme.fonts.small);
+                least = 0;
+            }
             if (left < least) {
                 CHECK_EQUAL(turn * 10 + size, left);
             }
@@ -991,12 +1014,63 @@ static void the_title_fits_whole(const PlugChooser *chooser)
     report("title", title, bar.title_width <= status_bar_title_area(&theme, &bar).width);
 }
 
+static bool inside(Rect inner, Rect outer)
+{
+    return inner.x >= outer.x && inner.y >= outer.y &&
+           inner.x + inner.width <= outer.x + outer.width &&
+           inner.y + inner.height <= outer.y + outer.height;
+}
+
+static void the_hint_sits_under_the_explanation(const PlugChooser *chooser)
+{
+    PlugChooserLayout layout = plug_chooser_layout(chooser);
+    Rect body = theme_content_area(&theme);
+    int line = font_line_height(theme.fonts.small);
+    CHECK_EQUAL(0, layout.footer.height);
+    CHECK(plug_chooser_has_footer(chooser) == (layout.hint.height > 0 || chooser->folded));
+    if (chooser->folded) {
+        PlugLine scratch;
+        const char *text = plug_chooser_line(chooser, &scratch);
+        const char *verb = i18n_text(STR_HINT_ALWAYS);
+        size_t length = strlen(text);
+        size_t tail = strlen(verb);
+        CHECK_EQUAL(1, chooser->line_rows);
+        CHECK(layout.hint.height == 0);
+        CHECK(!plug_chooser_hold_saves(chooser) ||
+              (length > tail && strcmp(text + length - tail, verb) == 0));
+        return;
+    }
+    if (layout.hint.height == 0) {
+        return;
+    }
+    CHECK(inside(layout.hint, body));
+    CHECK(layout.hint.height >= line);
+    CHECK(layout.hint.y >= layout.line.y + layout.line.height);
+    CHECK(layout.hint.y >= layout.list.y + layout.list.height);
+    CHECK(theme_is_portrait(&theme) || layout.hint.x >= layout.column);
+    static const FooterHint ALWAYS[] = {{FOOTER_KEY_HOLD_PLAY, STR_HINT_ALWAYS}};
+    FooterHints hints = {.items = ALWAYS, .count = 1, .align = FOOTER_ALIGN_END};
+    int lines =
+        layout.hint.height > 2 * line ? 1 : footer_hints_lines(&theme, hints, layout.hint.width);
+    CHECK_EQUAL(1, lines);
+    int chip = text_width(theme.fonts.small, footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) +
+               2 * FOOTER_CHIP_PADDING;
+    int verb = text_width(theme.fonts.small, i18n_text(STR_HINT_ALWAYS));
+    int stacked = chip > verb ? chip : verb;
+    CHECK(layout.hint.height > 2 * line ? stacked <= layout.hint.width
+                                        : chip + FOOTER_CHIP_GAP + verb <= layout.hint.width);
+}
+
 static void every_choice_fits(const PlugChooser *chooser)
 {
     the_title_fits_whole(chooser);
-    int lines = theme_is_portrait(&theme) ? 3 : chooser->beside > 0 ? chooser->beside : 2;
+    int lines = chooser->beside > 0 ? chooser->beside : chooser->line_rows;
+    bool scrolling = BOARD_COMPACT_DISPLAY && lines == 1;
     CHECK(chooser->beside == 0 || plug_chooser_shown_rows(chooser) == chooser->choices.count);
     Rect line = plug_chooser_layout(chooser).line;
+    if (BOARD_COMPACT_DISPLAY) {
+        the_hint_sits_under_the_explanation(chooser);
+    }
     for (int row = 0; row < chooser->choices.count; row++) {
         const char *label = chooser->model.label(chooser->model.context, row);
         report("row", label,
@@ -1004,12 +1078,17 @@ static void every_choice_fits(const PlugChooser *chooser)
                              LIST_VIEW_MAX_WRAPPED_LINES));
         PlugLine scratch;
         const char *text = plug_chooser_row_line(chooser, row, &scratch);
-        report("line", text, fits_in_lines(theme.fonts.small, text, line.width, lines));
+        report("line", text,
+               scrolling || fits_in_lines(theme.fonts.small, text, line.width, lines));
     }
     PlugLine scratch;
     const char *note = plug_chooser_note(chooser, &scratch);
-    if (note != NULL) {
-        Rect art = plug_chooser_layout(chooser).art;
+    Rect art = plug_chooser_layout(chooser).art;
+    if (note != NULL && BOARD_COMPACT_DISPLAY && theme_is_portrait(&theme)) {
+        int words = art.width - art.width * 3 / 10 - theme.metrics.padding;
+        int shown = art.height / font_line_height(theme.fonts.small);
+        report("note", note, fits_in_lines(theme.fonts.small, note, words, shown));
+    } else if (note != NULL) {
         report("note", note,
                fits_in_lines(theme.fonts.small, note, art.width + theme.metrics.padding, 4));
     }
@@ -1038,12 +1117,18 @@ static void every_choice_fits_in_every_built_in_language(void)
         uint32_t size = test_pack_load(path, pack, sizeof pack);
         CHECK(size > 0);
         printf("  %.*s\n", (int)(path - entry - 1), entry);
+        char name[24];
+        snprintf(name, sizeof name, "plug-lang-%.*s", (int)(path - entry - 1), entry);
         for (int turn = 0; turn < 2; turn++) {
             for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
                 for (size_t place = 0; place < sizeof PLACE / sizeof PLACE[0]; place++) {
                     start_in(ON_A_CABLE, pack, size);
                     use_theme(0, turn, text);
-                    every_choice_fits(open_in(PLACE[place], SAVED[place]));
+                    const PlugChooser *chooser = open_in(PLACE[place], SAVED[place]);
+                    every_choice_fits(chooser);
+                    Screen *drawn = PLACE[place] == PLUG_PLACE_SETTINGS ? &screens.plug.screen
+                                                                        : &screens.usb.screen;
+                    draw_variant(drawn, name, turn * 100 + text * 10 + (int)place);
                 }
             }
         }
@@ -1219,6 +1304,29 @@ static void rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows(void)
     i18n_detach();
 }
 
+static void right_to_left_choosers_keep_every_part_on_the_screen(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "Arabic", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    for (int turn = 0; turn < 2; turn++) {
+        for (int text = 0; text < TEXT_SIZE_COUNT; text++) {
+            for (int place = 0; place < PLACES; place++) {
+                start_in(ON_A_CABLE, pack, size);
+                use_theme(0, turn, text);
+                Screen *screen = open_at(place);
+                the_layout_stays_on_the_screen(chooser_at(place));
+                if (BOARD_COMPACT_DISPLAY) {
+                    the_hint_sits_under_the_explanation(chooser_at(place));
+                }
+                draw_variant(screen, "plug-rtl", turn * 100 + text * 10 + place);
+            }
+        }
+    }
+    i18n_detach();
+}
+
 static void when_plugged_in_shows_every_choice_in_landscape_at_small_and_medium_text(void)
 {
     for (int size = 0; size < TEXT_SIZE_LARGE; size++) {
@@ -1230,10 +1338,128 @@ static void when_plugged_in_shows_every_choice_in_landscape_at_small_and_medium_
     }
 }
 
+static int whole_rows(const PlugChooser *chooser)
+{
+    int room = chooser->list_area.height;
+    int row = chooser->list.top;
+    while (row < chooser->choices.count && chooser->heights[row] <= room) {
+        room -= chooser->heights[row];
+        row++;
+    }
+    return row - chooser->list.top;
+}
+
+static int fewest_whole_rows(Screen *screen, const PlugChooser *chooser)
+{
+    int fewest = whole_rows(chooser);
+    for (int row = 1; row < chooser->choices.count; row++) {
+        press(screen, KEY_VOLUME_DOWN, 100 + (uint32_t)row);
+        fewest = whole_rows(chooser) < fewest ? whole_rows(chooser) : fewest;
+    }
+    return fewest;
+}
+
+static int least_rows_wanted(int count, int turn, int size)
+{
+    int wanted = turn == ORIENTATION_LANDSCAPE && size == TEXT_SIZE_MEDIUM ? count : 3;
+    return wanted < count ? wanted : count;
+}
+
+static void compact_choosers_show_more_whole_rows_at_every_size(void)
+{
+    static const char *const NAMES[PLACES] = {"prompt", "usb-mode", "settings", "always"};
+    for (int turn = 0; turn < 2; turn++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            for (int place = 0; place < PLACES; place++) {
+                start(ON_A_CABLE);
+                use_theme(0, turn, size);
+                Screen *screen = open_at(place);
+                const PlugChooser *chooser = chooser_at(place);
+                int opened = whole_rows(chooser);
+                int fewest = fewest_whole_rows(screen, chooser);
+                printf("  rows %s %s size %d: %d of %d (fewest %d)\n", NAMES[place],
+                       turn == 0 ? "landscape" : "portrait", size, opened, chooser->choices.count,
+                       fewest);
+                if (BOARD_COMPACT_DISPLAY) {
+                    CHECK(fewest >= least_rows_wanted(chooser->choices.count, turn, size));
+                }
+            }
+        }
+    }
+}
+
+static Color earlier[LARGEST_SIDE * LARGEST_SIDE];
+
+static bool line_moves_after(Screen *screen, Rect line, uint32_t later_ms)
+{
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    marquee_watch_start();
+    screen->draw(screen->context, &canvas);
+    CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
+    memcpy(earlier, pixels, sizeof pixels);
+    screen->update(screen->context, later_ms);
+    screen->draw(screen->context, &canvas);
+    int changed = 0;
+    for (int y = line.y; y < line.y + line.height; y++) {
+        for (int x = line.x; x < line.x + line.width; x++) {
+            int at = y * theme.metrics.screen_width + x;
+            changed += pixels[at] != earlier[at] ? 1 : 0;
+        }
+    }
+    return changed > 0;
+}
+
+static void a_one_line_explanation_scrolls_to_show_the_rest(void)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return;
+    }
+    int scrolled = 0;
+    for (int turn = 0; turn < 2; turn++) {
+        for (int place = 0; place < PLACES; place++) {
+            start(ON_A_CABLE);
+            use_theme(0, turn, TEXT_SIZE_LARGE);
+            Screen *screen = open_at(place);
+            const PlugChooser *chooser = chooser_at(place);
+            PlugLine scratch;
+            const char *text = plug_chooser_line(chooser, &scratch);
+            Rect line = plug_chooser_layout(chooser).line;
+            if (chooser->line_rows != 1 || text_width(theme.fonts.small, text) <= line.width) {
+                continue;
+            }
+            CHECK(line_moves_after(screen, line, theme.marquee.pause_ms + 2000));
+            scrolled++;
+        }
+    }
+    CHECK(scrolled > 0);
+}
+
+static void compact_choosers_draw_no_hint_band(void)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return;
+    }
+    for (int turn = 0; turn < 2; turn++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            for (int place = 0; place < PLACES; place++) {
+                start(ON_A_CABLE);
+                use_theme(0, turn, size);
+                open_at(place);
+                the_hint_sits_under_the_explanation(chooser_at(place));
+            }
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(compact_choosers_show_more_whole_rows_at_every_size),
+        TEST_CASE(compact_choosers_draw_no_hint_band),
+        TEST_CASE(a_one_line_explanation_scrolls_to_show_the_rest),
         TEST_CASE(rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows),
+        TEST_CASE(right_to_left_choosers_keep_every_part_on_the_screen),
         TEST_CASE(data_modes_keep_temporary_charging_choices_until_always_is_saved),
         TEST_CASE(pausing_in_portrait_relays_out_and_note_never_collides_with_header),
         TEST_CASE(long_note_in_landscape_stays_below_the_header),
