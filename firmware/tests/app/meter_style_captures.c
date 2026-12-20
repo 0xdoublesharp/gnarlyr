@@ -83,6 +83,36 @@ static uint32_t frame_ms_of(int style)
     return style == NOW_PLAYING_SCOPE ? SCOPE_FRAME_MS : AUDIO_VISUAL_FRAME_MS;
 }
 
+static double tones(double t, int tick, int channel)
+{
+    double drift = tick * 0.21;
+    return channel == 0 ? 0.62 * sin(2 * M_PI * 110 * t) + 0.18 * sin(2 * M_PI * 330 * t + drift)
+                        : 0.58 * sin(2 * M_PI * 165 * t + drift) + 0.2 * sin(2 * M_PI * 55 * t);
+}
+
+static double wide_mix(double t, int tick, int channel, unsigned *state)
+{
+    double beat = tick % 6 < 2 ? 1.0 : 0.45;
+    double low = beat * 0.5 * sin(2 * M_PI * 55 * t + channel * 0.9);
+    double voice = 0.3 * sin(2 * M_PI * (channel == 0 ? 220 : 277) * t + tick * 0.37);
+    double pad = 0.18 * sin(2 * M_PI * (channel == 0 ? 330 : 392) * t);
+    return low + voice + pad + 0.05 * noise(state);
+}
+
+static void synthesize_wide(int tick, int level, bool motion)
+{
+    unsigned state = 99u + (unsigned)tick * 31u;
+    for (int frame = 0; frame < CAPTURE_FRAMES; frame++) {
+        double t = (tick * 2205 + frame) / 44100.0;
+        for (int channel = 0; channel < 2; channel++) {
+            double value = motion ? tones(t, tick, channel) : wide_mix(t, tick, channel, &state);
+            samples[frame * 2 + channel] = sample_word(value * GAINS[level]);
+        }
+    }
+    fake_hal_set_visual_buffer(
+        (AudioVisualBuffer){samples, CAPTURE_FRAMES, 0, CAPTURE_FRAMES, 44100});
+}
+
 static Canvas start(const Capture *capture)
 {
     fake_hal_reset();
@@ -166,7 +196,11 @@ static void save_panel(const char *name, int width, int height)
 static int tick_once(Canvas *canvas, const Capture *capture, int tick)
 {
     FrameDiff diff = {0};
-    synthesize(tick, capture->level);
+    if (capture->style == NOW_PLAYING_SCOPE) {
+        synthesize_wide(tick, capture->level, capture->motion && capture->level == 1);
+    } else {
+        synthesize(tick, capture->level);
+    }
     screen.now_ms += frame_ms_of(capture->style);
     screen.status.position_ms += frame_ms_of(capture->style);
     meter_now_playing_animate(&screen, &diff, true);
@@ -225,10 +259,23 @@ static void themes_and_motion(int style)
                      ORIENTATIONS[orientation], THEMES[appearance]);
             run(&capture);
         }
-        Capture motion = {style, orientation, TEXT_SIZE_MEDIUM, APPEARANCE_NEON_NOIR, 1, true, ""};
+        bool scope = style == NOW_PLAYING_SCOPE;
+        Capture motion = {style,
+                          orientation,
+                          TEXT_SIZE_MEDIUM,
+                          scope ? APPEARANCE_GRAPHITE : APPEARANCE_NEON_NOIR,
+                          1,
+                          true,
+                          ""};
         snprintf(motion.name, sizeof motion.name, "motion-%s-%s", STYLES[style],
                  ORIENTATIONS[orientation]);
         run(&motion);
+        if (scope) {
+            motion.level = 2;
+            snprintf(motion.name, sizeof motion.name, "motion-music-%s-%s", STYLES[style],
+                     ORIENTATIONS[orientation]);
+            run(&motion);
+        }
     }
 }
 
