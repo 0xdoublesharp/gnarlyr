@@ -2,7 +2,7 @@
   "id": "da4a2305-c94c-4e3e-a670-c54c82c06392",
   "name": "Desktop 98",
   "author": "Doublesharp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "licence": "CC0-1.0",
   "homepage": "",
   "gallery": "",
@@ -27,7 +27,7 @@
     "success": "#146331",
     "chevron": "#40444a",
     "accent": "#173f74",
-    "accent_alt": "#e8f0fa",
+    "accent_alt": "#054f4f",
     "backdrop_top": "#d6d4ce",
     "backdrop_bottom": "#d6d4ce"
   },

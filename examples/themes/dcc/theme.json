@@ -2,7 +2,7 @@
   "id": "cf919d24-e7bc-4ad2-9966-8ea7ad603274",
   "name": "DCC",
   "author": "Ariemdil",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "licence": "CC0-1.0",
   "base": "neon",
   "horizon": true,
@@ -24,7 +24,7 @@
     "danger": "#f6656a",
     "success": "#6adea4",
     "chevron": "#b48920",
-    "accent": "#e60452",
+    "accent": "#e80c54",
     "accent_alt": "#ee3c83",
     "backdrop_top": "#390410",
     "backdrop_bottom": "#080400"

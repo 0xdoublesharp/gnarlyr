@@ -2,7 +2,7 @@
   "id": "34b472cd-30b7-5dc7-807d-a88e4eaca566",
   "name": "Rocket Relay",
   "author": "Doublesharp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
@@ -25,7 +25,7 @@
     "success": "#69957a",
     "chevron": "#59392e",
     "accent": "#95261d",
-    "accent_alt": "#b45c38",
+    "accent_alt": "#a64f2b",
     "backdrop_top": "#f1e5c8",
     "backdrop_bottom": "#e8d2af"
   },
