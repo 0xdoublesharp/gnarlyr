@@ -88,6 +88,7 @@ if(CMAKE_CROSSCOMPILING)
         PROPERTIES COMPILE_OPTIONS -Oz
     )
     set_source_files_properties(
+        builder_sort.c
         cjk_utf8.c
         cover_build.c
         cue_sheet.c
@@ -103,6 +104,7 @@ if(CMAKE_CROSSCOMPILING)
         mp4_chapters.c
         playlist_reader.c
         replay_gain.c
+        sort_key.c
         tag_duration.c
         tags_ape.c
         tags_asf.c

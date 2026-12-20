@@ -348,7 +348,7 @@ Seven languages ship built in (English, German, Spanish, French, Japanese, Portu
 
 Song titles can use a different language from the menus. If characters appear as squares, install the prebuilt **Core CJK + International** font with [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts) offline, or copy it yourself. Finish installing Gnarlyr 1.1 and start the player before adding fonts.
 
-1. Download [`GNARLYR.FNT`](https://gnarlyr.com/fonts) on your computer. The same file fits ECHO, ECHO MINI (512 MB or 8 GB), and DAP Neo. Core takes about 25 MiB on the player. If you choose the smaller download (about 11 MiB), extract it first.
+1. Download [`GNARLYR.FNT`](https://gnarlyr.com/fonts.html) on your computer. The same file fits ECHO, ECHO MINI (512 MB or 8 GB), and DAP Neo. Core takes about 25 MiB on the player. If you choose the smaller download (about 11 MiB), extract it first.
 2. Connect the player by USB and choose **Connect to computer**. Copy `GNARLYR.FNT` directly to the top level of internal storage or the microSD card, alongside your folders. You don’t need to open or create a hidden folder. Internal storage takes priority. If you use the card as a fallback, leave it inserted.
 3. Safely eject all drives and unplug. The font applies immediately to existing titles and to songs you add later. No font rebuild is needed.
 
@@ -356,7 +356,7 @@ Core covers common Simplified and Traditional Chinese, Japanese, Korean, and oth
 
 ### Chinese tags and Pinyin sorting
 
-If older songs show garbled text, or you want Chinese names sorted by Pinyin, download [`cjk.tbl`](https://gnarlyr.com/fonts.html#chinese-tags) separately. This table lets the library scanner read legacy GBK and Big5 tags and sort Chinese names by pronunciation. Show hidden files and put the table in `/.gnarlyr/fonts/` on internal storage or the microSD card. Create the folder if needed. Safely eject, unplug, and choose **Settings → Library → Rescan library** to update existing entries.
+If older songs show garbled text, or you want Chinese names sorted by Pinyin, download [`cjk.tbl`](https://gnarlyr.com/fonts.html#chinese-tags) separately. Show hidden files and put the table in `/.gnarlyr/fonts/` on internal storage or the microSD card. Create the folder if needed. Then [build the library on a computer](#build-the-library-on-a-computer): Gnarlyr Companion and echo-sync read the table to decode legacy GBK and Big5 tags and sort Chinese names by pronunciation. **Settings → Library → Rescan library** on the player doesn’t read `cjk.tbl` yet, so build the library on the computer again after a rescan on the player.
 
 ## Text size
 

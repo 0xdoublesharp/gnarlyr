@@ -3666,11 +3666,17 @@
           "block_word",
           "open_base64",
           "tag_picture_open"
+        ],
+        "pending": [
+          "next_legacy"
         ]
       },
       "playlist": {
         "files": [
           "src/library/playlist_reader.c"
+        ],
+        "pending": [
+          "reader_byte"
         ]
       },
       "cue": {

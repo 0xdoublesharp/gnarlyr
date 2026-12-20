@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import cjk_codec
+import cjk_tables
 import library_index
 
 TOOL = None
@@ -72,6 +73,19 @@ def table_data():
 
 def table():
     return cjk_codec.CjkTable.parse(table_data())
+
+
+@lru_cache(maxsize=1)
+def release_table_data():
+    return cjk_tables.build_cjk_table()
+
+
+def release_table():
+    return cjk_codec.CjkTable.parse(release_table_data())
+
+
+USER_AREA_SAMPLES = ("aaa1", "aaa1aaa2a1a3", "f8a1f8a2a1a3", "a140a141", "fea1fea2fea3",
+                     "aaa1c6dfc0efcfe3", "c6dfaaa1c0ef", "d6dcf8a1bddcc2d7")
 
 
 def vectors():
@@ -257,13 +271,43 @@ def fuzz_samples(seed, count):
         yield b"".join(chooser.choice(pool) for _ in range(chooser.randint(1, 24)))
 
 
+class ReleaseTableTest(unittest.TestCase):
+    def test_the_release_table_parses_and_decodes_the_shared_vectors(self):
+        loaded = release_table()
+        self.assertIsNotNone(loaded)
+        for data, charset, text in vectors():
+            with self.subTest(data=data.hex()):
+                self.assertEqual(charset, cjk_codec.detect(data, loaded))
+                self.assertEqual(text, cjk_codec.decode_tag(data, loaded))
+
+    def test_western_names_stay_latin1_with_the_release_table(self):
+        loaded = release_table()
+        for name in ("Björk", "Motörhead", "Mötley Crüe", "Sigur Rós – Ágætis byrjun", "Größe",
+                     "Ålesund Århus", "Beyoncé – Déjà Vu", "Señor Café Olé", "Queensrÿche"):
+            with self.subTest(name=name):
+                self.assertEqual(cjk_codec.LATIN, cjk_codec.detect(name.encode("cp1252"), loaded))
+
+    def test_gbk_user_areas_are_decoded_but_never_count_as_ideographs(self):
+        loaded = release_table()
+        self.assertEqual(0xE000, loaded.code_point(cjk_codec.GBK, 0xAA, 0xA1))
+        self.assertFalse(cjk_codec.is_ideograph(0xE000))
+        for hexed in ("f8a1f8a2a1a3", "a140a141", "fea1fea2fea3"):
+            with self.subTest(data=hexed):
+                self.assertEqual(cjk_codec.LATIN, cjk_codec.detect(bytes.fromhex(hexed), loaded))
+        self.assertEqual("\ue000七里香", cjk_codec.decode_tag(bytes.fromhex("aaa1c6dfc0efcfe3"), loaded))
+
+
 @unittest.skipIf(TOOL is None, "the C decoder is supplied by CTest")
 class ParityTest(unittest.TestCase):
+    table_bytes = staticmethod(table_data)
+    extra_samples = ()
+
     @classmethod
     def setUpClass(cls):
         cls.work = tempfile.TemporaryDirectory()
         cls.path = Path(cls.work.name, "cjk.tbl")
-        cls.path.write_bytes(table_data())
+        cls.path.write_bytes(cls.table_bytes())
+        cls.loaded = cjk_codec.CjkTable.parse(cls.table_bytes())
 
     @classmethod
     def tearDownClass(cls):
@@ -276,8 +320,9 @@ class ParityTest(unittest.TestCase):
         return result.stdout.decode().split("\n")[:len(commands)]
 
     def test_tag_decoding_matches_the_c_reader(self):
-        loaded = table()
-        samples = [data for data, _, _ in vectors()] + list(fuzz_samples(1, 4000))
+        loaded = self.loaded
+        samples = [data for data, _, _ in vectors()] + list(fuzz_samples(1, 4000)) + \
+            [bytes.fromhex(hexed) for hexed in self.extra_samples]
         for data, line in zip(samples, self.run_tool([("t", data) for data in samples])):
             charset, _, text = line.partition(" ")
             with self.subTest(data=data.hex()):
@@ -286,7 +331,7 @@ class ParityTest(unittest.TestCase):
                 self.assertEqual(expected, bytes.fromhex(text).decode())
 
     def test_playlists_match_the_c_reader(self):
-        loaded = table()
+        loaded = self.loaded
         samples = [b"#EXTM3U\n" + b"\n".join(lines) for lines in
                    zip(fuzz_samples(2, 600), fuzz_samples(3, 600), fuzz_samples(4, 600))]
         for data, line in zip(samples, self.run_tool([("p", data) for data in samples])):
@@ -299,7 +344,7 @@ class ParityTest(unittest.TestCase):
                 self.assertEqual(expected, [bytes.fromhex(field).decode() for field in fields[1:]])
 
     def test_reading_keys_match_the_python_indexer(self):
-        loaded = table()
+        loaded = self.loaded
         titles = ["周杰伦", "The 周杰伦", "Jay周杰伦", "七里香2", "安静", "稻香", "Lion", "話", "州",
                   "夜曲 (Live)", "  七 里  ", "Café 稻香", "ÆØÅ 安静"]
         for title, line in zip(titles, self.run_tool([("k", t.encode()) for t in titles])):
@@ -308,6 +353,11 @@ class ParityTest(unittest.TestCase):
                 library_index.sort_key(title)
             with self.subTest(title=title):
                 self.assertEqual(expected, bytes.fromhex(line).decode())
+
+
+class ReleaseTableParityTest(ParityTest):
+    table_bytes = staticmethod(release_table_data)
+    extra_samples = USER_AREA_SAMPLES
 
 
 if __name__ == "__main__":

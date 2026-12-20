@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from site_guide import CONFIG as GUIDE_CONFIG, guide_errors, track_settings
+import release_package
 
 SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
 publisher = importlib.util.module_from_spec(SPEC)
@@ -416,6 +417,8 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertIn(release + filename + ".xz", downloads)
         self.assertIn(release + "cjk.tbl", downloads)
         self.assertTrue(all(url.startswith(release) for url in downloads))
+        for url in downloads:
+            self.assertIsNotNone(release_package.FONT_NAME.fullmatch(url[len(release):]), url)
         self.assertNotIn("raw.githubusercontent.com", fonts.source)
         published = publisher.add_player_paths(dict(self.files))
         for player in config["players"]:
