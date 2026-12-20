@@ -219,6 +219,22 @@ class ThemeToolTests(unittest.TestCase):
                                     capture_output=True, text=True, check=True)
             self.assertTrue(any("battery" in text for text in json.loads(result.stdout)["warnings"]))
 
+    def test_ordered_dither_that_needs_more_than_256_colours_is_skipped_with_a_warning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            Image.merge("RGB", [Image.effect_noise((480, 222), sigma) for sigma in (20, 40, 60)]).save(
+                folder / "home.png")
+            for codec, skipped in (("indexed", True), ("lossless", False)):
+                self.manifest["assets"] = [{"slot": "home", "file": "home.png",
+                                            "orientation": "landscape", "codec": codec,
+                                            "dither": "ordered"}]
+                self.save(folder)
+                result = subprocess.run([sys.executable, str(Path(theme_pack.__file__)), str(folder),
+                                         "--output", str(folder / "out.gtheme")],
+                                        capture_output=True, text=True, check=True)
+                warnings = json.loads(result.stdout)["warnings"]
+                self.assertEqual(skipped, f"home.png: {theme_pack.DITHER_SKIPPED}" in warnings, codec)
+
     def test_installed_preview_uses_palette_for_lossless_now_playing_and_checks_every_payload(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = self.folder(directory)

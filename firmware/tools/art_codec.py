@@ -222,16 +222,14 @@ def decode_lossless_row(data, width, under, alpha_allowed):
     return pixels, at
 
 
+def lifted(value, threshold, step):
+    return min(255, value + (2 * threshold + 1) * step // 32)
+
+
 def ordered(rows):
-    result = []
-    for y, row in enumerate(rows):
-        line = []
-        for x, (red, green, blue, alpha) in enumerate(row):
-            adjust = MATRIX[y % 4][x % 4] - 8
-            line.append((max(0, min(255, red + adjust // 2)), max(0, min(255, green + adjust // 4)),
-                         max(0, min(255, blue + adjust // 2)), alpha))
-        result.append(line)
-    return result
+    return [[(lifted(red, MATRIX[y % 4][x % 4], 8), lifted(green, MATRIX[y % 4][x % 4], 4),
+              lifted(blue, MATRIX[y % 4][x % 4], 8), alpha)
+             for x, (red, green, blue, alpha) in enumerate(row)] for y, row in enumerate(rows)]
 
 
 def reduced(rows):
@@ -280,14 +278,24 @@ def image_rows(image):
     return [data[y * image.width:(y + 1) * image.width] for y in range(image.height)]
 
 
+def distinct(pixels):
+    return len({pair for row in pixels for pair in row})
+
+
+def dithered(image, codec):
+    pixels = reduced(ordered(image_rows(image)))
+    return pixels if codec == LOSSLESS or distinct(pixels) <= PALETTE_MAX else None
+
+
 def prepared(image, codec, dither):
     if dither not in ("none", "ordered", "fs") or (codec == LOSSLESS and dither == "fs"):
         raise ValueError("dither must be none, ordered or fs (indexed only)")
+    pixels = dithered(image, codec) if dither == "ordered" else None
+    if pixels is not None:
+        return pixels
     rows = image_rows(image)
-    if dither == "ordered":
-        rows = ordered(rows)
     pixels = reduced(rows)
-    if codec == INDEXED and len({pair for row in pixels for pair in row}) > PALETTE_MAX:
+    if codec == INDEXED and distinct(pixels) > PALETTE_MAX:
         from PIL import Image
         flat = Image.new("RGBA", image.size)
         flat.putdata([pixel for row in rows for pixel in row])

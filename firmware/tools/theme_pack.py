@@ -262,6 +262,8 @@ NOW_PLAYING_LOSSLESS = ("the now_playing slot refuses lossless images, which kee
                         "busy behind Now Playing; use \"codec\": \"indexed\" for this image")
 NOW_PLAYING_INDEXED = ("now_playing: an image behind Now Playing raises processor load and shortens "
                        "battery life while the screen is on")
+DITHER_SKIPPED = ("ordered dither would need more than 256 colours, so the image was stored "
+                  "without it; use \"codec\": \"lossless\" to keep the dither")
 
 
 def lossless_now_playing(slot, codec):
@@ -446,6 +448,8 @@ def encode_asset(path, variant, settings):
     report = {"file": path.name, "codec": settings["codec"], "bytes": len(data),
               "ratio": round(image.width * image.height * 2 / len(data), 2),
               "psnr_db": psnr(reference, decoded)}
+    if settings["dither"] == "ordered" and art_codec.dithered(image, codec) is None:
+        report["dither_skipped"] = True
     return image.width, image.height, flags, data, report
 
 
@@ -596,6 +600,8 @@ def main():
             info["encoding"] = report
             info["warnings"] += [f"{entry['file']}: {entry['psnr_db']} dB after quantisation"
                                  for entry in report if entry["psnr_db"] < 30]
+            info["warnings"] += [f"{entry['file']}: {DITHER_SKIPPED}"
+                                 for entry in report if entry.get("dither_skipped")]
         if args.preview:
             info["previews"] = write_previews(data, args.preview, info["assets"])
         if args.public_key_out:
