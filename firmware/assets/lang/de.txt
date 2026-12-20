@@ -644,7 +644,7 @@ STR_POWER_INTERNAL_UNAVAILABLE = Kein interner Speicher
 
 STR_EQ_PREAMP = Vorverst. {0} dB
 
-STR_EQ_REFERENCE = 44,1-kHz-Frequenzgang
+STR_EQ_REFERENCE = Kurve bei 44,1 kHz
 
 STR_EQ_GAIN = {0} dB
 
@@ -877,7 +877,7 @@ STR_PEQ_ENABLED = Aktiv
 STR_PEQ_PREAMP = Vorverst. Sollwert
 STR_PEQ_HZ = {0} Hz
 STR_PEQ_TRIMMED = Die 10 stärksten Filter bleiben
-STR_PEQ_MUTED = Vorverstärker stumm
+STR_PEQ_MUTED = Vorverst. stumm
 
 STR_SOUND_SHAPING = Klangformung
 STR_SHAPE_WARMTH = Wärme
