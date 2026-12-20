@@ -28,6 +28,11 @@
  * and tools/site_guide.json. `experimentalFeatures` names features a player has in an
  * experimental state, such as "bluetooth", for the features page.
  *
+ * HUBS
+ * ----
+ * `routes.hub` is the player's page at /<slug>/, which tools/site_hub.py builds from
+ * index.html: its releases, guides, features, buy box and themes.
+ *
  * RETAILERS
  * ---------
  * Each player's own listing is `players[].shop`. `retailers{}` holds every other
@@ -125,6 +130,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "tracks": ["1.0", "1.1"],
       "defaultTrack": "1.0",
       "routes": {
+        "hub": "/echo/",
         "install": "install.html#echo",
         "docs": "docs.html?player=echo",
         "hardware": "hardware.html?player=echo#specs",
@@ -191,6 +197,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "tracks": ["1.1"],
       "defaultTrack": "1.1",
       "routes": {
+        "hub": "/echo-mini/",
         "install": "install.html#echo-mini-512",
         "docs": "docs.html?player=echo-mini",
         "hardware": "hardware.html?player=echo-mini#compatibility",
@@ -258,6 +265,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "tracks": ["1.1"],
       "defaultTrack": "1.1",
       "routes": {
+        "hub": "/fosi-dap-neo/",
         "install": "install.html#fosi-neo",
         "docs": "docs.html?player=fosi-neo",
         "hardware": "hardware.html?player=fosi-neo#fosi-neo-hardware",

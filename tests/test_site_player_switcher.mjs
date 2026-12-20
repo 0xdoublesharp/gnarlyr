@@ -438,6 +438,7 @@ test('declarative data-player-view, data-player-only, routes, fields, and auto-s
   let onlyMini8gb;
   let routeInstall;
   let routeDocs;
+  let routeHub;
   let screenSlot;
 
   const { window } = bootSite({
@@ -451,8 +452,9 @@ test('declarative data-player-view, data-player-only, routes, fields, and auto-s
       onlyMini8gb = new FakeElement('div', { 'data-player-only': 'echo-mini-8gb' });
       routeInstall = new FakeElement('a', { href: 'install.html', 'data-player-route': 'install' });
       routeDocs = new FakeElement('a', { href: 'docs.html', 'data-player-route': 'docs' });
+      routeHub = new FakeElement('a', { href: '/echo/', 'data-player-route': 'hub' });
       screenSlot = new FakeElement('span', { 'data-player-field': 'screen.label' });
-      body.append(switcher, viewEchoNeo, onlyMini512, onlyMini8gb, routeInstall, routeDocs, screenSlot);
+      body.append(switcher, viewEchoNeo, onlyMini512, onlyMini8gb, routeInstall, routeDocs, routeHub, screenSlot);
     },
   });
 
@@ -469,6 +471,8 @@ test('declarative data-player-view, data-player-only, routes, fields, and auto-s
   assert.equal(onlyMini8gb.hidden, false);
   assert.equal(routeInstall.getAttribute('href'), 'install.html#echo-mini-8gb');
   assert.equal(routeDocs.getAttribute('href'), 'docs.html?player=echo-mini');
+  // The homepage's "Open your player's page" follows the choice to that player's hub.
+  assert.equal(routeHub.getAttribute('href'), '/echo-mini/');
   assert.equal(screenSlot.textContent, '320 × 170');
 
   // Switching to fosi-neo updates declarative views, routes, and fields
@@ -477,6 +481,7 @@ test('declarative data-player-view, data-player-only, routes, fields, and auto-s
   assert.equal(onlyMini8gb.hidden, true);
   assert.equal(routeInstall.getAttribute('href'), 'install.html#fosi-neo');
   assert.equal(routeDocs.getAttribute('href'), 'docs.html?player=fosi-neo');
+  assert.equal(routeHub.getAttribute('href'), '/fosi-dap-neo/');
   assert.equal(screenSlot.textContent, '320 × 240');
 });
 

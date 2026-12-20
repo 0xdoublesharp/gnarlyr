@@ -909,6 +909,7 @@ footer p { margin-top: 12px; max-width: 760px; }
 .player-grid .player-actions .button { text-align: center; padding: 11px 12px; }
 .player-grid .player-actions .text-link { font-size: .9rem; }
 .player-grid .player-actions .download-meta { margin: 0; padding-top: 4px; gap: 3px 16px; }
+.player-grid .player-actions .player-links { margin: 0; gap: 4px 20px; align-items: center; }
 .player-catalog #shop-disclosure, .buying-guide #shop-disclosure { margin-top: 18px; }
 .storage-choice {
   display: flex;
@@ -2703,3 +2704,32 @@ html[lang="ja"] .home h2 { line-height: 1.35; letter-spacing: -0.03em; }
 .feature-badge { margin-inline-start: 6px; padding: 1px 7px; font-size: 11px; vertical-align: middle; }
 .player-adds .feature-extras { margin-top: 22px; }
 .buy-box .affiliate-disclosure { margin: 0; }
+/* The homepage's next step: the chosen player's hub, beside the header's player menu. */
+.hero-next { margin-top: 14px; }
+/* Player hubs (/{player}/). Narrow screens lead with the themes and the buy box; the hero's
+   Install link still jumps to the release cards. */
+.hub-tracks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; }
+.hub-track h3 { margin: 0; font-size: 20px; color: var(--paper); }
+.hub-track:only-child { max-width: 640px; }
+.hub-get .fit-note { color: var(--peach); margin-top: 16px; line-height: 1.6; }
+.guide-links.hub-task-links { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-top: 0; }
+.hub-tasks .track-switch { margin: 0 0 16px; }
+.hub-themes .section-head p { margin: 8px 0 0; color: var(--muted); }
+.hub-theme small { display: block; margin-top: 6px; color: var(--muted); }
+.hub-compare { margin-top: 22px; }
+.player-hub .buy-box .hardware-cta-copy h2 { margin: 4px 0 6px; font-size: 22px; line-height: 1.38; }
+@media (min-width: 701px) {
+  /* The buy box follows the comparisons it links. */
+  .player-hub > .hub-buy { padding-top: 0; }
+}
+@media (max-width: 700px) {
+  .player-hub { display: flex; flex-direction: column; }
+  .player-hub > .hub-themes { order: 1; }
+  .player-hub > .hub-buy { order: 2; }
+  .player-hub > .hub-get { order: 3; }
+  .player-hub > .hub-tasks { order: 4; }
+  .player-hub > .player-adds { order: 5; }
+  .guide-links.hub-task-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .hub-task-links .guide-link { padding: 12px 14px; }
+  .hub-task-links .guide-link strong { font-size: 15px; }
+}

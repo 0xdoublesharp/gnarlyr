@@ -63,7 +63,7 @@
   }
 
   const localeCodes = ['en', 'es', 'de', 'ja', 'fr', 'pt'];
-  const siteActions = new Set(['install', 'manual', 'shop', 'explore', 'choose', 'compare']);
+  const siteActions = new Set(['install', 'manual', 'shop', 'explore', 'choose', 'compare', 'themes']);
   const deckNames = ['now-playing', 'themes', 'hardware', 'companion'];
   const controlValues = {
     players: ['all', 'firmware', 'echo', 'mini', 'neo', 'rknano', 'y1', 'rockbox', 'hardware'],
@@ -150,6 +150,8 @@
     if (link.closest('header')) return 'header';
     if (link.closest('[data-player-card]')) return 'player-card';
     if (link.closest('.buying-guide')) return 'buying-guide';
+    // A player's buy box on its hub or the features page.
+    if (link.closest('.buy-box')) return 'buy-box';
     if (link.closest('.switch-guide')) return 'firmware-guide';
     if (link.closest('#hardware-prices')) return 'price-list';
     if (link.closest('#player-price-row')) return 'comparison-matrix';

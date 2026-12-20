@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from common import has_release, parse_players_config, stock_install_state
 import site_discovery
 import site_features
+import site_hub
 from site_guide import track_state
 
 
@@ -1049,10 +1050,11 @@ def bind_release_labels(files):
 FEATURE_MARKERS = ("<!-- player-adds -->", "<!-- player-buy-box -->")
 
 
-def player_adds(config, catalog, player, files, **options):
+def player_adds(config, catalog, player, files, section_id=None, **options):
     """A player's "What Gnarlyr adds" section: its features from the firmware data, with track badges."""
     key = html_escape(player["id"], quote=True)
-    return (f'<section class="section wrap home-showcase player-adds" aria-labelledby="adds-{key}-title">'
+    anchor = f' id="{section_id}"' if section_id else ""
+    return (f'<section class="section wrap home-showcase player-adds"{anchor} aria-labelledby="adds-{key}-title">'
             + site_features.tiles(catalog, player, files, heading=f"What {IDENTITY['name']} adds on {player['name']}",
                                   head_id=f"adds-{key}-title", **options)
             + "</section>")
@@ -1108,6 +1110,33 @@ def add_discovery_pages(files):
     bind_shop_links(files, config)
 
 
+def player_hub(source, files, config, player):
+    """Turn the homepage into the player's hub: keep its hero (h1 and pitch follow below) and the
+    shared header and footer, and build the rest from the player's data. Release, shop and track
+    slots are bound here, since the hub is made after the site-wide passes."""
+    main = re.search(r'<main id="main">.*?</main>', source, re.S)
+    if not main:
+        return source
+    hero = re.search(r'<section class="hero"[^>]*>.*?</div></section>', main[0], re.S)
+    if not hero:
+        raise ValueError("index.html needs a hero inside <main> for the player hubs")
+    hero = hero[0]
+    for pattern, replacement in ((r'<div class="actions hero-paths">.*?</div>', site_hub.paths(player)),
+                                 (r'\n?<div class="player-switcher".*?<div class="player-switcher-tabs">.*?</div>\s*</div>', ""),
+                                 (r'\n?<div class="actions hero-next">.*?</div>', ""),
+                                 (r'\n?<div class="release-tracks">(?:\s*<div\b.*?</div>)*\s*</div>', "")):
+        hero, found = re.subn(pattern, lambda _: replacement, hero, count=1, flags=re.S)
+        if not found:
+            raise ValueError(f"index.html hero needs {pattern[:40]} for the player hubs")
+    adds = player_adds(config, site_features.Catalog(config), player, files, section_id="features")
+    name = f"{player['slug']}/index.html"
+    fragment = {name: site_hub.main(config, player, files, hero, adds).encode(),
+                "players-config.js": files["players-config.js"], "install.html": files.get("install.html", b"")}
+    bind_shop_links(fragment, config)
+    bind_release_labels(fragment)
+    return source[:main.start()] + fragment[name].decode() + source[main.end():]
+
+
 def generate_player_pages(files):
     import site_social
     scenes = {card["name"]: card["image_alt"] for card in site_social.social_cards() if "page" not in card}
@@ -1124,6 +1153,8 @@ def generate_player_pages(files):
             if source_data is None:
                 continue
             source = source_data.decode("utf-8")
+            if page_name == "index.html":
+                source = player_hub(source, files, config, player)
             new_head_tags = _rewrite_head(player, page_name, files, scenes)
             source = _replace_metadata(source, new_head_tags)
             source = _rewrite_player_links(source, slug, player_names, player_routes, step_links)
@@ -1292,8 +1323,18 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
             raise SystemExit("Mount /Volumes/Scratch before building website search")
         add_search(files)
     version_studio_modules(files)
+    version_links(files, [name for name in files if name.endswith(".html")])
+    if sum(map(len, files.values())) > 64 * 1024 * 1024:
+        raise SystemExit("Public site exceeds the 64 MiB publication limit")
+    return files
+
+
+def version_links(files, pages):
+    """Give each link to a published file a content hash, so caches never serve a stale one.
+    A link that already has one gets the current hash."""
     assets = {name.encode(): name.encode() + b"?v=" + hashlib.sha256(data).hexdigest()[:12].encode()
               for name, data in files.items() if not name.endswith(".html")}
+
     def version_link(match):
         target, separator, fragment = match[2].partition(b"#")
         path = target.split(b"?", 1)[0]
@@ -1302,17 +1343,16 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
         if key not in assets:
             return match[0]
         return match[1] + (b"/" if absolute else b"") + assets[key] + separator + fragment + match[3]
-    for name, data in files.items():
-        if name.endswith(".html"):
-            files[name] = re.sub(rb"""((?:href|src)=["'])([^"']+)(["'])""", version_link, data)
-    if sum(map(len, files.values())) > 64 * 1024 * 1024:
-        raise SystemExit("Public site exceeds the 64 MiB publication limit")
-    return files
+
+    for name in pages:
+        files[name] = re.sub(rb"""((?:href|src)=["'])([^"']+)(["'])""", version_link, files[name])
 
 
 def add_player_paths(files):
     generated = generate_player_pages(files)
     files.update(generated)
+    # The hubs add images and links the site-wide pass never saw.
+    version_links(files, list(generated))
     canonical_paths = ["/" + path.removesuffix("index.html") for path in generated]
     analytics_paths = sorted(set(canonical_paths) | {"/" + path for path in generated})
     analytics_script = re.compile(rb"""(<script\b[^>]*\bsrc=["'](?:/|\./)?analytics\.js(?:\?[^"']*)?["'][^>]*\bdata-paths=["'])([^"']*)(["'])""")

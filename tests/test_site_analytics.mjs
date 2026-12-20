@@ -314,6 +314,18 @@ test('install and shopping navigation report only authored actions and placement
     ['outbound_link', { category: 'reference', host: 'elsewhere.example', placement: 'hero' }],
   ], '/es/');
 
+  // A player hub: its themes button and the comparison in its buy box.
+  const hub = visit({
+    document: { ...document, currentScript: { dataset: { domain, websiteId, paths: [...paths, '/echo-mini/'].join(',') } } },
+    location: new URL(site + '/echo-mini/'),
+  });
+  clickLink(hub, link('#themes', { dataset: { cta: 'themes' } }, ['.hero']));
+  clickLink(hub, link('/vs-fiio-mini.html', { dataset: { cta: 'compare' } }, ['.buy-box']));
+  expectEvents(hub, [
+    ['site_cta', { action: 'themes', placement: 'hero' }],
+    ['site_cta', { action: 'compare', placement: 'buy-box' }],
+  ], '/echo-mini/');
+
   const install = visit({ location: new URL(site + '/install.html') });
   clickLink(install, link('#manual-download', { dataset: { cta: 'manual' } }));
   clickLink(install, link('#get-player', { dataset: { cta: 'shop' } }));

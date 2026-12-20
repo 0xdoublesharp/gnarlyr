@@ -1121,6 +1121,16 @@
       "source": "Choose your player",
       "source_sha256": "d2f664dc372b08a28c47cb714c1078e11bf8a1dc6f9fb847135e2f268ef9c407",
       "translation": "Player auswählen"
+    },
+    "home.open-hub": {
+      "source": "Open your player’s page →",
+      "source_sha256": "7d73450c2f590b457a38d58e03f512751cc13daac9799a1c7d6ce1da4061ea76",
+      "translation": "Zur Seite deines Players →"
+    },
+    "home.mini-shop": {
+      "source": "View ECHO MINI 8 GB on Amazon ↗",
+      "source_sha256": "308f1ef1fb9d201aad3f290c77549fe0a50e463f65bff29bbdb631560c4f0e7a",
+      "translation": "ECHO MINI 8 GB auf Amazon ansehen ↗"
     }
   }
 }

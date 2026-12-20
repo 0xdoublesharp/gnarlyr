@@ -16,7 +16,7 @@ SITE = ROOT / "site"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import publish_site
-from common import release_aliases
+from common import has_release, release_aliases, stock_install_state
 from site_guide import CONFIG as GUIDE_CONFIG
 
 BRAND = publish_site.IDENTITY["name"]
@@ -645,6 +645,64 @@ class PlayerPathTests(unittest.TestCase):
     def setUpClass(cls):
         cls.files = publish_site.public_files()
         publish_site.add_player_paths(cls.files)
+
+    def test_each_hub_leads_from_releases_to_guides_features_buying_and_themes(self):
+        import site_hub
+        config = publish_site.load_players_config(self.files["players-config.js"])
+        for player in config["players"]:
+            with self.subTest(player=player["id"]):
+                page = self.files[f"{player['slug']}/index.html"].decode()
+                main = re.search(r'<main id="main" class="player-hub">(.*?)</main>', page, re.S)[1]
+                marks = ['class="hero"', 'id="install"', 'id="how"', 'id="features"', 'id="hardware"', 'id="themes"']
+                self.assertEqual([main.find(mark) for mark in marks], sorted(main.find(mark) for mark in marks))
+                self.assertNotIn(-1, [main.find(mark) for mark in marks])
+                # The homepage's companion, install and hardware sections give way to the player's own.
+                for gone in ("home-install", "companion-home", 'id="affiliate-disclosure"', "data-player-switcher", "hero-next"):
+                    self.assertNotIn(gone, main)
+                self.assertNotIn('rel="alternate"', page)
+                self.assertEqual(main.count('class="download-card hub-track'), len(player["tracks"]))
+                # No call to action promises a download players-config.js doesn't pin.
+                for tag in re.findall(r'<a\b[^>]*\sdata-release-cta="[^"]*"[^>]*>', main):
+                    attrs = publish_site._attributes(tag)
+                    if "hidden" in attrs:
+                        continue
+                    released = has_release(config, attrs["data-release-cta"], attrs.get("data-release-cta-track"))
+                    self.assertEqual(attrs["data-release-when"] == "available", released, tag)
+                # Every slot the site-wide passes fill is filled here too.
+                self.assertNotRegex(main, r'data-track-badge="([^"]+)">\1<')
+                self.assertNotRegex(main, r'data-shop-for="[^"]*"(?![^>]*\shref=)')
+                self.assertNotRegex(main, r'src="/assets/[^"?]*"')
+                shop = re.search(r'aria-describedby="(buy-[a-z-]+-disclosure)"', main)
+                self.assertIn(f'<p class="affiliate-disclosure" id="{shop[1]}">', main[shop.end():])
+                themes = site_hub.player_themes(self.files, player)
+                self.assertEqual(main.count('class="showcase-card hub-theme"'), min(len(themes), site_hub.THEMES_SHOWN))
+                self.assertTrue(themes)
+
+        mini = self.files["echo-mini/index.html"].decode()
+        # Without JavaScript a generic fragment would open ECHO's steps; the MINI's go to its build choice.
+        steps = re.findall(r'href="/echo-mini/(?:install|recovery)\.html([^"]*)"', mini.split('id="install"', 1)[1].split("</main>", 1)[0])
+        self.assertTrue(steps)
+        self.assertEqual(set(steps), {"#choose-player"})
+        neo = next(player for player in config["players"] if player["id"] == "fosi-neo")
+        state = stock_install_state(config["targets"][neo["defaultTarget"]])
+        page = self.files[f"{neo['slug']}/index.html"].decode()
+        self.assertEqual("unverified Early Preview step" in page.split('id="install"', 1)[1].split("</section>", 1)[0],
+                         state == "alpha")
+        echo = self.files["echo/index.html"].decode()
+        self.assertIn('href="/changelog.html#firmware-1-0-1"', echo)
+        self.assertIn('data-guide-track="1.1" hidden', echo)
+        self.assertIn('href="/echo/install.html?track=1.1#echo-alpha"', echo)
+
+    def test_homepage_sends_each_player_to_its_hub_and_offers_only_the_8gb_mini_listing(self):
+        home = self.files["index.html"].decode()
+        self.assertRegex(home, r'<div class="actions hero-next"><a class="text-link" href="/echo/" data-player-route="hub"')
+        config = publish_site.load_players_config(self.files["players-config.js"])
+        for player in config["players"]:
+            self.assertEqual(player["routes"]["hub"], f"/{player['slug']}/")
+        mini = re.search(r'<a class="text-link" data-shop-for="echo-mini-8gb" href="([^"]+)"[^>]*>', home)
+        self.assertEqual(mini[1], next(p for p in config["players"] if p["id"] == "echo-mini")["shop"]["url"])
+        self.assertIn('aria-describedby="affiliate-disclosure"', mini[0])
+        self.assertNotIn("echo-mini-512", re.findall(r'data-shop-for="([^"]+)"', home))
 
     def test_hardware_table_compares_each_install_target_without_javascript(self):
         config = publish_site.load_players_config(self.files["players-config.js"])
