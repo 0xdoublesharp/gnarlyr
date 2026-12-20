@@ -18,6 +18,7 @@ enum {
     ART_HALF_ROWS = 3,
     COLUMN_SHARE = 4,
     COMPACT_COLUMN_PERCENT = 28,
+    BESIDE_FIGURE_PERCENT = 30,
     FULL_PERCENT = 100,
     CUE_TEXT_CAPACITY = 24,
     TURNED_WIDE = 13,
@@ -56,6 +57,9 @@ const char *plug_chooser_row_line(const PlugChooser *chooser, int row, PlugLine 
     PlugMode mode = plug_chooser_mode(chooser, row);
     if (!asks_again(chooser, mode)) {
         return i18n_text(plug_mode_line(mode, chooser->config.state.battery));
+    }
+    if (BOARD_COMPACT_DISPLAY) {
+        return i18n_text(STR_PLUG_ASK_LINE);
     }
     StringBuilder text = string_builder_make(line->text, sizeof line->text);
     i18n_format_text(&text, STR_PLUG_ASK_AGAIN_LINE,
@@ -285,6 +289,56 @@ static Rect title_area(const PlugChooser *chooser, Rect body)
                   lines * font_line_height(font)};
 }
 
+static int hint_height(const PlugChooser *chooser, int width)
+{
+    if (!BOARD_COMPACT_DISPLAY || !plug_chooser_has_footer(chooser)) {
+        return 0;
+    }
+    const Font *font = chooser->config.theme->fonts.small;
+    int inline_width = text_width(font, footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) +
+                       2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP +
+                       text_width(font, i18n_text(STR_HINT_ALWAYS));
+    int lines = inline_width <= width ? 1 : 2;
+    return lines * (font_line_height(font) + FOOTER_LINE_SPACE);
+}
+
+static int line_rows_needed(const PlugChooser *chooser, int width, int most)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return most;
+    }
+    int need = 1;
+    for (int row = 0; row < chooser->choices.count; row++) {
+        PlugLine scratch;
+        const char *text = plug_chooser_row_line(chooser, row, &scratch);
+        int lines = label_wrap_count(chooser->config.theme->fonts.small, text, width);
+        need = lines > need ? lines : need;
+    }
+    return need < most ? need : most;
+}
+
+static int figure_height(const Theme *theme)
+{
+    return ART_HALF_ROWS * theme->metrics.row_height / 2;
+}
+
+static int beside_figure(int width)
+{
+    return width * BESIDE_FIGURE_PERCENT / FULL_PERCENT;
+}
+
+static int beside_note_height(const PlugChooser *chooser, int width)
+{
+    PlugLine scratch;
+    const char *note = plug_chooser_note(chooser, &scratch);
+    const Theme *theme = chooser->config.theme;
+    if (!BOARD_COMPACT_DISPLAY || note == NULL || !theme_is_portrait(theme)) {
+        return 0;
+    }
+    int room = width - beside_figure(width) - theme->metrics.padding;
+    return label_wrap_count(theme->fonts.small, note, room) * small_line(theme);
+}
+
 static int note_height(const PlugChooser *chooser, int width)
 {
     PlugLine scratch;
@@ -332,15 +386,32 @@ static int beside_lines(const PlugChooser *chooser, Rect body)
     return most <= BESIDE_LINE_ROWS && most * small_line(theme) <= room ? most : 0;
 }
 
+static int fit_wide(PlugChooser *chooser, Rect pane)
+{
+    const Theme *theme = chooser->config.theme;
+    int words = pane.width - theme->metrics.padding;
+    int spare = pane.height - hint_height(chooser, words);
+    int lines = line_rows_needed(chooser, words, WIDE_LINE_ROWS);
+    int room = spare - lines * small_line(theme);
+    int region = fit_rows(chooser, pane.width, (RowRoom){room, room});
+    if (BOARD_COMPACT_DISPLAY && lines > 1 && scrolls(chooser, region)) {
+        lines = 1;
+        room = spare - small_line(theme);
+        region = fit_rows(chooser, pane.width, (RowRoom){room, room});
+    }
+    chooser->line_rows = (uint8_t)lines;
+    return region;
+}
+
 static void lay_out_wide(PlugChooser *chooser, Rect body)
 {
     const Theme *theme = chooser->config.theme;
     int column = column_width(body);
     Rect pane = {body.x + column + 1, body.y, body.width - column - 1, body.height};
     int room = pane.height - WIDE_LINE_ROWS * small_line(theme);
-    int region = fit_rows(chooser, pane.width, (RowRoom){room, room});
+    int region = fit_wide(chooser, pane);
     chooser->beside = 0;
-    if (scrolls(chooser, region)) {
+    if (!BOARD_COMPACT_DISPLAY && scrolls(chooser, region)) {
         int full = fit_rows(chooser, pane.width, (RowRoom){pane.height, pane.height});
         chooser->beside = scrolls(chooser, full) ? 0 : (uint8_t)beside_lines(chooser, body);
         region = chooser->beside > 0 ? full : fit_rows(chooser, pane.width, (RowRoom){room, room});
@@ -351,6 +422,33 @@ static void lay_out_wide(PlugChooser *chooser, Rect body)
     chooser->cue_area = (Rect){body.x, bottom, column, cue};
 }
 
+static int tall_art(const PlugChooser *chooser, int width)
+{
+    int figure = figure_height(chooser->config.theme);
+    int beside = beside_note_height(chooser, width);
+    if (beside > 0) {
+        return beside > figure ? beside : figure;
+    }
+    return figure + note_height(chooser, width);
+}
+
+static int fit_tall(PlugChooser *chooser, Rect body, int spare)
+{
+    const Theme *theme = chooser->config.theme;
+    int cue = small_line(theme);
+    int width = body.width - 2 * theme->metrics.padding;
+    int lines = line_rows_needed(chooser, width, TALL_LINE_ROWS);
+    int room = spare - lines * small_line(theme);
+    int region = fit_rows(chooser, body.width, (RowRoom){room, room - cue});
+    if (BOARD_COMPACT_DISPLAY && lines > 1 && scrolls(chooser, region)) {
+        lines = 1;
+        room = spare - small_line(theme);
+        region = fit_rows(chooser, body.width, (RowRoom){room, room - cue});
+    }
+    chooser->line_rows = (uint8_t)lines;
+    return region;
+}
+
 static void lay_out_tall(PlugChooser *chooser, Rect body)
 {
     const Theme *theme = chooser->config.theme;
@@ -359,13 +457,11 @@ static void lay_out_tall(PlugChooser *chooser, Rect body)
     Rect title = title_area(chooser, body);
     int top = title.y + title.height + pad / 2;
     chooser->beside = 0;
-    int line = TALL_LINE_ROWS * small_line(theme) + pad;
-    int art = ART_HALF_ROWS * theme->metrics.row_height / 2 + note_height(chooser, width);
-    int room = body.y + body.height - top - art - pad / 2 - line;
-    int cue = small_line(theme);
-    int region = fit_rows(chooser, body.width, (RowRoom){room, room - cue});
-    cue = scrolls(chooser, region) ? cue : 0;
-    art = body.y + body.height - top - pad / 2 - region - cue - line;
+    int bottom = body.y + body.height - hint_height(chooser, width);
+    int region = fit_tall(chooser, body, bottom - top - tall_art(chooser, width) - pad / 2 - pad);
+    int line = chooser->line_rows * small_line(theme) + pad;
+    int cue = scrolls(chooser, region) ? small_line(theme) : 0;
+    int art = bottom - top - pad / 2 - region - cue - line;
     chooser->list_area = (Rect){body.x, top + art + pad / 2, body.width, region};
     chooser->cue_area = (Rect){body.x + pad, chooser->list_area.y + region, width, cue};
 }
@@ -374,7 +470,9 @@ static Rect body_area(const PlugChooser *chooser, int *band)
 {
     const Theme *theme = chooser->config.theme;
     Rect content = theme_content_area(theme);
-    *band = plug_chooser_has_footer(chooser) ? footer_hints_height(theme, ALWAYS_FOOTER) : 0;
+    *band = !BOARD_COMPACT_DISPLAY && plug_chooser_has_footer(chooser)
+                ? footer_hints_height(theme, ALWAYS_FOOTER)
+                : 0;
     return (Rect){content.x, content.y, content.width, content.height - *band};
 }
 
@@ -387,7 +485,9 @@ static void derive_tall(const PlugChooser *chooser, Rect body, PlugChooserLayout
     int top = layout->title.y + layout->title.height + pad / 2;
     layout->art = (Rect){body.x + pad, top, width, layout->list.y - pad / 2 - top};
     layout->line = (Rect){body.x + pad, layout->cue.y + layout->cue.height, width,
-                          TALL_LINE_ROWS * small_line(theme) + pad};
+                          chooser->line_rows * small_line(theme) + pad};
+    int hint = hint_height(chooser, width);
+    layout->hint = (Rect){body.x + pad, body.y + body.height - hint, width, hint};
 }
 
 static void derive_beside(const PlugChooser *chooser, Rect body, PlugChooserLayout *layout)
@@ -410,8 +510,11 @@ static void derive_wide(const PlugChooser *chooser, Rect body, PlugChooserLayout
     layout->title = title_area(chooser, body);
     layout->column = body.x + column;
     int inset = BOARD_COMPACT_DISPLAY ? pad / 2 : pad;
+    int hint = hint_height(chooser, list.width - pad);
+    layout->hint =
+        (Rect){list.x + inset, body.y + body.height - hint, list.width - 2 * inset, hint};
     layout->line = (Rect){list.x + inset, list.y + list.height, list.width - 2 * inset,
-                          body.y + body.height - list.y - list.height};
+                          layout->hint.y - list.y - list.height};
     int bottom = body.y + body.height - pad;
     int art_bottom = layout->cue.height > 0 ? layout->cue.y - pad / 2 : bottom;
     layout->art = (Rect){body.x + pad, body.y + pad, column - 2 * pad, art_bottom - body.y - pad};
@@ -660,15 +763,34 @@ static void draw_line(const PlugChooser *chooser, Canvas *canvas)
     PlugLine scratch;
     const char *text = plug_chooser_line(chooser, &scratch);
     int height = small_line(theme);
-    int room = theme_is_portrait(theme) ? TALL_LINE_ROWS : WIDE_LINE_ROWS;
-    room = chooser->beside > 0 ? chooser->beside : room;
+    int room = chooser->beside > 0 ? chooser->beside : chooser->line_rows;
     int lines = label_wrap_count(theme->fonts.small, text, line.width);
     lines = lines > room ? room : lines;
     int top = chooser->beside > 0 ? line.y : line.y + (line.height - lines * height) / 2;
     Rect words = {line.x, top, line.width, lines * height};
+    TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
+    if (BOARD_COMPACT_DISPLAY && room == 1) {
+        label_draw_marquee(canvas, style, (Label){words, text}, &theme->marquee,
+                           chooser->now_ms - chooser->list.selection_changed_ms,
+                           theme->colors.background, MARQUEE_DRAW_FADES);
+        return;
+    }
+    label_draw_paragraph(canvas, style, (Label){words, text});
+}
+
+static Rect draw_beside_note(const PlugChooser *chooser, Canvas *canvas, Rect art, const char *note)
+{
+    const Theme *theme = chooser->config.theme;
+    int figure = beside_figure(art.width);
+    int gap = theme->metrics.padding;
+    Rect words = {art.x + figure + gap, art.y, art.width - figure - gap, 0};
+    words.height = beside_note_height(chooser, art.width);
+    words.height = words.height < art.height ? words.height : art.height;
+    words.y = art.y + (art.height - words.height) / 2;
     label_draw_paragraph(canvas,
                          (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-                         (Label){words, text});
+                         (Label){words, note});
+    return (Rect){art.x, art.y, figure, art.height};
 }
 
 static void draw_body(const PlugChooser *chooser, Canvas *canvas)
@@ -688,7 +810,9 @@ static void draw_body(const PlugChooser *chooser, Canvas *canvas)
     Rect art = layout->art;
     PlugLine scratch;
     const char *note = plug_chooser_note(chooser, &scratch);
-    if (note != NULL) {
+    if (beside_note_height(chooser, art.width) > 0) {
+        art = draw_beside_note(chooser, canvas, art, note);
+    } else if (note != NULL) {
         int pad = theme->metrics.padding;
         Rect words = {art.x - pad / 2, 0, art.width + pad, 0};
         words.height = label_wrap_count(theme->fonts.small, note, words.width) * small_line(theme);
@@ -705,6 +829,24 @@ static void draw_body(const PlugChooser *chooser, Canvas *canvas)
     plug_art_draw(canvas, theme, art, selected_mode(chooser));
 }
 
+static void draw_hint(const PlugChooser *chooser, Canvas *canvas)
+{
+    const Theme *theme = chooser->config.theme;
+    PlugChooserLayout layout = plug_chooser_layout(chooser);
+    Rect footer = layout.footer;
+    if (BOARD_COMPACT_DISPLAY) {
+        if (plug_chooser_hold_saves(chooser)) {
+            footer_hints_draw_inline(canvas, theme, layout.hint, ALWAYS_FOOTER);
+        }
+    } else if (plug_chooser_hold_saves(chooser)) {
+        footer_hints_draw(canvas, theme, footer, ALWAYS_FOOTER);
+    } else if (plug_chooser_has_footer(chooser)) {
+        canvas_fill_rect(canvas, footer, theme->colors.header_background);
+        canvas_fill_rect(canvas, (Rect){footer.x, footer.y, footer.width, 1},
+                         theme->colors.divider);
+    }
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     const PlugChooser *chooser = context;
@@ -718,14 +860,7 @@ static void draw(void *context, Canvas *canvas)
     draw_rows(chooser, canvas);
     draw_cue(chooser, canvas);
     draw_line(chooser, canvas);
-    Rect footer = plug_chooser_layout(chooser).footer;
-    if (plug_chooser_hold_saves(chooser)) {
-        footer_hints_draw(canvas, theme, footer, ALWAYS_FOOTER);
-    } else if (plug_chooser_has_footer(chooser)) {
-        canvas_fill_rect(canvas, footer, theme->colors.header_background);
-        canvas_fill_rect(canvas, (Rect){footer.x, footer.y, footer.width, 1},
-                         theme->colors.divider);
-    }
+    draw_hint(chooser, canvas);
 }
 
 static void reset(PlugChooser *chooser, PlugChooserConfig config)
@@ -739,6 +874,7 @@ static void reset(PlugChooser *chooser, PlugChooserConfig config)
     chooser->redraw = false;
     chooser->countdown[0] = '\0';
     chooser->beside = 0;
+    chooser->line_rows = 0;
     chooser->model = (ListModel){.context = chooser,
                                  .count = row_count,
                                  .label = row_label,

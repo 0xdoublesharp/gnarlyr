@@ -34,6 +34,7 @@ typedef struct PlugChooserLayout {
     Rect list;
     Rect line;
     Rect footer;
+    Rect hint;
     int column;
 } PlugChooserLayout;
 
@@ -51,6 +52,7 @@ typedef struct PlugChooser {
     int row_width;
     uint8_t heights[PLUG_MODE_COUNT];
     uint8_t beside;
+    uint8_t line_rows;
     bool timed;
     bool paused;
     bool expired;
