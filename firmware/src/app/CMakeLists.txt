@@ -100,6 +100,7 @@ add_library(echo_app STATIC
     language_module.c
     library_rescan.c
     library_rescan_support.c
+    library_rescan_text.c
     music_check.c
     music_check_boot.c
     music_check_change.c

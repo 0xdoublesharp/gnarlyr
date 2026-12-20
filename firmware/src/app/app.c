@@ -726,7 +726,8 @@ __attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t nu
 }
 
 CORE_COLD static RescanOutcome run_covers_pass(uint32_t first_album,
-                                               void (*progress)(uint32_t done, uint32_t total))
+                                               void (*progress)(uint32_t done, uint32_t total),
+                                               char *text, uint32_t capacity)
 {
     if (app.player.loaded) {
         app_release_audio();
@@ -734,7 +735,7 @@ CORE_COLD static RescanOutcome run_covers_pass(uint32_t first_album,
     hal_audio_release();
     hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
     log_scan(DEBUG_SCAN_COVERS, first_album);
-    RescanOutcome outcome = library_rescan_covers(first_album, progress);
+    RescanOutcome outcome = library_rescan_covers(first_album, progress, text, capacity);
     app_use_wanted_clock();
     app.covers_album = (uint16_t)outcome.covers.next_album;
     bool stopped = outcome.cover_result == SCAN_STOPPED;
@@ -762,19 +763,19 @@ void app_continue_covers(uint32_t now_ms)
         ((app.charging || app.power.standby_active) && !hal_power_cable())) {
         return;
     }
-    (void)run_covers_pass(app.covers_album, NULL);
+    char message[APP_TOAST_TEXT_CAPACITY];
+    (void)run_covers_pass(app.covers_album, NULL, message, sizeof message);
 }
 
 CORE_COLD static void run_covers_manual(void)
 {
     app.covers_requested = false;
     app_show_working_notice(STR_BUILDING_COVERS, i18n_text(STR_SCAN_STARTING), WIRE_SHAPE_DISC);
-    RescanOutcome outcome =
-        run_covers_pass(app.covers_pending ? app.covers_album : 0, show_cover_progress);
     char message[APP_TOAST_TEXT_CAPACITY];
-    const char *text = library_rescan_covers_message(outcome, message, sizeof message);
+    RescanOutcome outcome = run_covers_pass(app.covers_pending ? app.covers_album : 0,
+                                            show_cover_progress, message, sizeof message);
     app_wake();
-    toast_show(&app.toast, text, hal_clock_milliseconds());
+    toast_show(&app.toast, outcome.message, hal_clock_milliseconds());
 }
 
 CORE_COLD static void run_rescan(void)
@@ -792,10 +793,9 @@ CORE_COLD static void run_rescan(void)
     uint32_t stops = app.rescan_stops | (app.rescan_full ? SCAN_FULL_REQUEST : 0);
     app.rescan_stops = 0;
     app.rescan_flags = 0;
-    RescanOutcome outcome = library_rescan_run(progress, stops);
-    app_use_wanted_clock();
     char message[TOAST_TEXT_BYTES];
-    const char *text = library_rescan_message(outcome, message, sizeof message);
+    RescanOutcome outcome = library_rescan_run(progress, stops, message, sizeof message);
+    app_use_wanted_clock();
     if (outcome.result == SCAN_OK) {
         (void)walk_music(outcome.stats.files);
         app.library_rebuilt = true;
@@ -811,7 +811,7 @@ CORE_COLD static void run_rescan(void)
         debug_loop_event(DEBUG_EVENT_STORAGE, DEBUG_STORAGE_SCAN_FAILED + (uint32_t)outcome.result);
     }
     app_wake();
-    toast_show(&app.toast, text, hal_clock_milliseconds());
+    toast_show(&app.toast, outcome.message, hal_clock_milliseconds());
 }
 
 void app_leave_storage(void)

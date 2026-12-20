@@ -2271,6 +2271,7 @@ const void *hal_system_load_rescan_code(void)
     static const RescanModuleEntry unchanged = {
         .magic = RESCAN_MODULE_MAGIC,
         .run = rescan_existing_library,
+        .format = library_rescan_text,
     };
     return fake.preserve_library_on_rescan ? &unchanged : &RESCAN_MODULE_ENTRY;
 }

@@ -106,6 +106,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/app/bluetooth_store_read.c
     src/app/card_files.c
     src/app/library_rescan_support.c
+    src/app/library_rescan_text.c
     src/app/language_attach.c
     src/gfx/font_pack_extra.c
     src/app/music_check_boot.c
@@ -306,6 +307,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/settings/headphone_profile_edit.c
     src/settings/headphone_file_save.c
     src/core/headphone_audio_switch.c
+    src/app/language_attach.c
     src/app/language_list.c
     src/app/language_picker.c
     src/app/missing_fonts.c

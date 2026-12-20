@@ -29,6 +29,7 @@
 #include "library_rescan.h"
 #include "library_store.h"
 #include "mmc.h"
+#include "modules/modules.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -286,7 +287,11 @@ CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
 bool language_attach(const char *code, const LanguageSource *custom)
 {
     const TrialBootModuleEntry *entry = boot_module();
-    return entry != NULL && entry->attach_language(code, custom);
+    if (entry != NULL) {
+        return entry->attach_language(code, custom);
+    }
+    const SettingsModuleEntry *settings = hal_system_load_module(SCREEN_MODULE_SETTINGS);
+    return settings != NULL && settings->attach_language(code, custom);
 }
 
 bool font_pack_decode_extra(FontPackExtra *extra, const uint8_t *header, uint32_t size)
@@ -298,10 +303,11 @@ bool font_pack_decode_extra(FontPackExtra *extra, const uint8_t *header, uint32_
 const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
                                   uint32_t capacity)
 {
-    const TrialBootModuleEntry *entry = boot_module();
+    ScanResult result = covers ? outcome->cover_result : outcome->result;
+    bool refused = result == SCAN_NO_CODE || result == SCAN_RESTART_NEEDED;
+    const TrialBootModuleEntry *entry = refused ? NULL : boot_module();
     if (entry == NULL) {
-        return i18n_text(outcome->result == SCAN_RESTART_NEEDED ? STR_RESTART_TO_FINISH
-                                                                : STR_SCAN_NO_CODE);
+        return i18n_text(result == SCAN_RESTART_NEEDED ? STR_RESTART_TO_FINISH : STR_SCAN_NO_CODE);
     }
     return entry->rescan_format(outcome, covers, text, capacity);
 }

@@ -23,10 +23,17 @@ static RescanProgress empty_progress(void)
     return (RescanProgress){.tracks = ignore_tracks, .phase = ignore_phase};
 }
 
+static RescanOutcome rescan(uint32_t stops)
+{
+    static char text[64];
+    return library_rescan_run(empty_progress(), stops, text, sizeof text);
+}
+
 static void check_message(RescanOutcome outcome, const char *expected)
 {
     char text[64];
-    CHECK(strcmp(expected, library_rescan_message(outcome, text, sizeof text)) == 0);
+    CHECK(strcmp(expected, library_rescan_format(&outcome, false, text, sizeof text)) == 0);
+    CHECK(outcome.message == NULL || strcmp(expected, outcome.message) == 0);
 }
 
 static void missing_library_file_is_reserved_on_demand_and_scan_succeeds(void)
@@ -35,7 +42,7 @@ static void missing_library_file_is_reserved_on_demand_and_scan_succeeds(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_OK, outcome.result);
     CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(0u, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
@@ -48,7 +55,7 @@ static void missing_scratch_file_is_reserved_on_demand_and_scan_succeeds(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_OK, outcome.result);
     CHECK_EQUAL(0u, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
@@ -60,7 +67,7 @@ static void missing_library_and_scratch_files_are_both_reserved_on_demand(void)
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_OK, outcome.result);
     CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
@@ -72,7 +79,7 @@ static void no_space_distinguishes_the_library_from_the_scratch_file(void)
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_NO_ROOM, outcome.result);
     check_message(outcome, "No room for library");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -81,7 +88,7 @@ static void no_space_distinguishes_the_library_from_the_scratch_file(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
-    outcome = library_rescan_run(empty_progress(), 0);
+    outcome = rescan(0);
     CHECK_EQUAL(SCAN_SCRATCH_NO_ROOM, outcome.result);
     check_message(outcome, "No room for scan files");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -92,7 +99,7 @@ static void write_failure_when_reserving_library_or_scratch_reports_write_failed
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -101,7 +108,7 @@ static void write_failure_when_reserving_library_or_scratch_reports_write_failed
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
-    outcome = library_rescan_run(empty_progress(), 0);
+    outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -112,7 +119,7 @@ static void unreadable_file_after_reserve_reports_write_failed(void)
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
 
@@ -120,7 +127,7 @@ static void unreadable_file_after_reserve_reports_write_failed(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
-    outcome = library_rescan_run(empty_progress(), 0);
+    outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
 }
@@ -133,10 +140,10 @@ static void a_scan_that_could_not_write_the_library_runs_again_at_the_next_start
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
     fake_hal_fail_file_writes(LIBRARY_STORE_PATH);
-    CHECK_EQUAL(SCAN_WRITE_FAILED, library_rescan_run(empty_progress(), 0).result);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, rescan(0).result);
     CHECK_EQUAL(1u, music_check_interrupted_scans());
     fake_hal_fail_file_writes(NULL);
-    CHECK_EQUAL(SCAN_OK, library_rescan_run(empty_progress(), 1).result);
+    CHECK_EQUAL(SCAN_OK, rescan(1).result);
     CHECK_EQUAL(0u, music_check_interrupted_scans());
 }
 
@@ -149,7 +156,7 @@ static void unreadable_hidden_records_do_not_replace_the_library(void)
     fake_hal_add_file(HIDDEN_TRACKS_PATH, NULL, HIDDEN_TRACKS_FILE_BYTES);
     HiddenTracksHead head = {.magic = HIDDEN_TRACKS_MAGIC, .records = 1};
     CHECK(hal_file_write_at(HIDDEN_TRACKS_PATH, 0, &head, sizeof head));
-    CHECK_EQUAL(SCAN_WRITE_FAILED, library_rescan_run(empty_progress(), 0).result);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, rescan(0).result);
     CHECK_EQUAL(0, fake_hal_library_writes());
 }
 

@@ -507,4 +507,5 @@ const RescanModuleEntry RESCAN_MODULE_ENTRY = {
     .magic = RESCAN_MODULE_MAGIC,
     .run = rescan_run,
     .covers = covers_run,
+    .format = library_rescan_text,
 };

@@ -274,4 +274,5 @@ const SettingsModuleEntry SETTINGS_MODULE_ENTRY = {
     .dac_headphones = headphone_store_choose_for_dac,
     .file_sound = language_source_file_sound,
     .cycle_gain = audio_settings_cycle_gain,
+    .attach_language = language_attach,
 };

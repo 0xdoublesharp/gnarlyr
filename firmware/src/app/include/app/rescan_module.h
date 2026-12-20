@@ -12,6 +12,7 @@ typedef struct RescanOutcome {
     ScanResult cover_result;
     CoverStats covers;
     uint32_t missing_names;
+    const char *message;
 } RescanOutcome;
 
 typedef struct RescanProgress {
@@ -27,6 +28,10 @@ typedef struct RescanModuleEntry {
                          uint32_t stops);
     RescanOutcome (*covers)(uint32_t stops, uint32_t first_album,
                             void (*progress)(uint32_t done, uint32_t total));
+    const char *(*format)(const RescanOutcome *outcome, bool covers, char *text, uint32_t capacity);
 } RescanModuleEntry;
 
 extern const RescanModuleEntry RESCAN_MODULE_ENTRY;
+
+const char *library_rescan_text(const RescanOutcome *outcome, bool covers, char *text,
+                                uint32_t capacity);

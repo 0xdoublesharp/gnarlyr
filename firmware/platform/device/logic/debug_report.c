@@ -187,9 +187,16 @@ static const char STEP_NAMES[] = "none\0"
                                  "watchdog_test\0"
                                  "loader\0"
                                  "charge";
-static const char *const PART_NAMES[DEBUG_FRAME_PARTS] = {"part.covers_us", "part.reflections_us",
-                                                          "part.text_us",   "part.backdrop_us",
-                                                          "part.hash_us",   "part.audio_us"};
+enum {
+    LOOP_KEYS = 3,
+    BLUETOOTH_KEYS = 6,
+    FRAME_KEYS = 5,
+    PROFILE_KEYS = 4,
+    DAC_KEYS = 3
+};
+
+static const char PART_NAMES[] = "part.covers_us\0part.reflections_us\0part.text_us\0"
+                                 "part.backdrop_us\0part.hash_us\0part.audio_us";
 
 static const char *next_key(const char *key)
 {
@@ -427,19 +434,21 @@ static void put_battery(Writer *writer, const DebugReportInput *input)
     put_unsigned(writer, "battery.usb_power", battery.usb_power);
 }
 
-static void put_known_list(Writer *writer, const char *const *keys, const void *first, size_t count,
-                           bool known)
+static const char *put_known_list(Writer *writer, const char *keys, const void *first, size_t count,
+                                  bool known)
 {
     const uint8_t *bytes = first;
     for (size_t index = 0; index < count; index++) {
-        put_known(writer, keys[index], known, *(const uint32_t *)(const void *)bytes);
+        put_known(writer, keys, known, *(const uint32_t *)(const void *)bytes);
         bytes += sizeof(uint32_t);
+        keys = next_key(keys);
     }
+    return keys;
 }
 
-static void put_word_list(Writer *writer, const char *const *keys, const void *first, size_t count)
+static void put_word_list(Writer *writer, const char *keys, const void *first, size_t count)
 {
-    put_known_list(writer, keys, first, count, true);
+    (void)put_known_list(writer, keys, first, count, true);
 }
 
 enum {
@@ -495,10 +504,8 @@ static void put_numbers(Writer *writer, ReportNumbers fields, const void *data, 
 
 static void put_power(Writer *writer, const DebugReportInput *input)
 {
-    static const char *const GAUGE_KEYS[] = {
-        "gauge_millivolts", "percent_plain", "percent_gauge", "percent_shown",
-        "offset_applied",   "capped",        "held",
-    };
+    static const char GAUGE_KEYS[] = "gauge_millivolts\0percent_plain\0percent_gauge\0"
+                                     "percent_shown\0offset_applied\0capped\0held";
     const DebugReportPower *power = &input->power;
     bool gauged = power->gauge_readings != 0;
     bool charging = input->battery.charging;
@@ -523,10 +530,10 @@ static void put_power(Writer *writer, const DebugReportInput *input)
         charging && power->percent_gauge >= BATTERY_CHARGING_MAX_PERCENT,
         power->percent_shown != power->percent_gauge,
     };
-    put_known_list(writer, GAUGE_KEYS, values, 3, gauged);
-    put_known(writer, GAUGE_KEYS[3], power->shown_known, values[3]);
-    put_known_list(writer, GAUGE_KEYS + 4, values + 4, 2, gauged);
-    put_known(writer, GAUGE_KEYS[6], gauged && power->shown_known, values[6]);
+    const char *key = put_known_list(writer, GAUGE_KEYS, values, 3, gauged);
+    key = put_known_list(writer, key, values + 3, 1, power->shown_known);
+    key = put_known_list(writer, key, values + 4, 2, gauged);
+    put_known(writer, key, gauged && power->shown_known, values[6]);
     writer->prefix = NULL;
 }
 
@@ -718,17 +725,20 @@ static void put_usb(Writer *writer, const HalUsbLast *usb, bool kept_on)
 
 static void put_usb_words(Writer *writer, const DebugReportUsbWords *words)
 {
-    static const char *const START_KEYS[DEBUG_REPORT_GRF_WORDS] = {
-        "grf_e8_start", "grf_84_start", "grf_b4_start", "grf_b8_start", "grf_98_start"};
-    static const char *const KEYS[DEBUG_REPORT_GRF_WORDS] = {"grf_e8", "grf_84", "grf_b4", "grf_b8",
-                                                             "grf_98"};
+    static const char START_KEYS[] =
+        "grf_e8_start\0grf_84_start\0grf_b4_start\0grf_b8_start\0grf_98_start";
+    static const char KEYS[] = "grf_e8\0grf_84\0grf_b4\0grf_b8\0grf_98";
     writer->prefix = "usb.";
+    const char *key = START_KEYS;
     for (uint32_t index = 0; index < DEBUG_REPORT_GRF_WORDS; index++) {
-        put_address(writer, START_KEYS[index], words->grf_start != NULL,
+        put_address(writer, key, words->grf_start != NULL,
                     words->grf_start != NULL ? words->grf_start[index] : 0);
+        key = next_key(key);
     }
+    key = KEYS;
     for (uint32_t index = 0; index < DEBUG_REPORT_GRF_WORDS; index++) {
-        put_address(writer, KEYS[index], true, words->grf[index]);
+        put_address(writer, key, true, words->grf[index]);
+        key = next_key(key);
     }
     put_address(writer, "gotgctl", words->core_known, words->gotgctl);
     put_known(writer, "b_session", words->core_known,
@@ -753,16 +763,15 @@ static const char *boot_kind(const DebugReportInput *input)
 
 static void put_loop(Writer *writer, const DebugReportInput *input)
 {
-    static const char *const KEYS[] = {"connect_attempts", "connect_answered",
-                                       "connect_unanswered"};
+    static const char KEYS[] = "connect_attempts\0connect_answered\0connect_unanswered";
     const DebugReportLoop *loop = &input->loop;
     _Static_assert(offsetof(DebugReportLoop, unanswered) - offsetof(DebugReportLoop, attempts) ==
-                       (FIELD_COUNT(KEYS) - 1) * sizeof(uint32_t),
+                       (LOOP_KEYS - 1) * sizeof(uint32_t),
                    "the loop report reads the counters in member order");
     writer->prefix = "loop.";
     put_text(writer, "boot", boot_kind(input));
     put_word_list(writer, KEYS, (const uint8_t *)loop + offsetof(DebugReportLoop, attempts),
-                  FIELD_COUNT(KEYS));
+                  LOOP_KEYS);
     put_text(writer, "last_connect", NAME_IN(CONNECT_NAMES, loop->last_connect));
     put_known(writer, "cable_bit_at_connect", loop->attempts != 0, loop->cable_at_connect);
     writer->prefix = NULL;
@@ -783,8 +792,8 @@ static void append_card_command(StringBuilder *text, const char *name, uint8_t i
 
 static void put_card(Writer *writer, const CardStartLog *card)
 {
-    static const char *const FIELDS[] = {"raw",       " present", " ejected", " ready",
-                                         " detected", " powered", " tries",   " ms"};
+    static const char FIELDS[] =
+        "raw\0 present\0 ejected\0 ready\0 detected\0 powered\0 tries\0 ms";
     bool clean = card->ready && card->failures == 0 && card->attempts <= 1;
     if (card->attempts == 0 || clean) {
         return;
@@ -794,8 +803,10 @@ static void put_card(Writer *writer, const CardStartLog *card)
                                card->attempts, card->init_ms};
     begin(writer, "card.start");
     StringBuilder *text = &writer->text;
+    const char *field = FIELDS;
     for (uint32_t index = 0; index < sizeof values / sizeof values[0]; index++) {
-        append_card_field(text, FIELDS[index], values[index]);
+        append_card_field(text, field, values[index]);
+        field = next_key(field);
     }
     append_card_command(text, " last", card->last_command, card->last_response);
     append_card_command(text, " failed", card->failed_command, card->failed_interrupts);
@@ -806,16 +817,15 @@ static void put_card(Writer *writer, const CardStartLog *card)
 
 static void put_bluetooth(Writer *writer, const HalBluetoothLink *link)
 {
-    static const char *const KEYS[] = {
-        "module_on_ms", "init_done_ms", "connect_ms", "connected_ms", "stream_ms", "first_audio_ms",
-    };
+    static const char KEYS[] =
+        "module_on_ms\0init_done_ms\0connect_ms\0connected_ms\0stream_ms\0first_audio_ms";
     if (link == NULL) {
         return;
     }
-    _Static_assert(sizeof(HalBluetoothTimeline) == sizeof KEYS / sizeof KEYS[0] * sizeof(uint32_t),
+    _Static_assert(sizeof(HalBluetoothTimeline) == BLUETOOTH_KEYS * sizeof(uint32_t),
                    "the Bluetooth report reads the timeline in member order");
     writer->prefix = "bluetooth.";
-    put_word_list(writer, KEYS, &link->timeline, sizeof KEYS / sizeof KEYS[0]);
+    put_word_list(writer, KEYS, &link->timeline, BLUETOOTH_KEYS);
     begin(writer, "reports");
     for (uint32_t index = 0; index < link->event_count; index++) {
         string_builder_append_char(&writer->text, link->events[index][0]);
@@ -879,17 +889,17 @@ static void put_audio(Writer *writer, const DebugReportAudio *audio)
 
 static void put_frames(Writer *writer, const DebugFrames *frames)
 {
-    static const char *const KEYS[] = {"total_avg_us", "total_worst_us", "update_avg_us",
-                                       "draw_avg_us", "send_avg_us"};
+    static const char KEYS[] =
+        "total_avg_us\0total_worst_us\0update_avg_us\0draw_avg_us\0send_avg_us";
     bool drawn = frames->count != 0;
     writer->prefix = "frame.";
     put_unsigned(writer, "count", frames->count);
     _Static_assert(offsetof(DebugFrames, send_us) - offsetof(DebugFrames, total_us) ==
-                       (FIELD_COUNT(KEYS) - 1) * sizeof(uint32_t),
+                       (FRAME_KEYS - 1) * sizeof(uint32_t),
                    "the frame report reads the counters in member order");
-    put_known_list(writer, KEYS, (const uint8_t *)frames + offsetof(DebugFrames, total_us),
-                   FIELD_COUNT(KEYS), drawn);
-    put_known_list(writer, PART_NAMES, frames->part_us, DEBUG_FRAME_PARTS, drawn);
+    (void)put_known_list(writer, KEYS, (const uint8_t *)frames + offsetof(DebugFrames, total_us),
+                         FRAME_KEYS, drawn);
+    (void)put_known_list(writer, PART_NAMES, frames->part_us, DEBUG_FRAME_PARTS, drawn);
     writer->prefix = NULL;
 }
 
@@ -1451,14 +1461,14 @@ static void put_profile(Writer *writer, const PcProfile *profile)
         put_text(writer, "profile.state", UNKNOWN);
         return;
     }
-    static const char *const KEYS[] = {"samples", "idle", "overlay", "other"};
+    static const char KEYS[] = "samples\0idle\0overlay\0other";
     _Static_assert(offsetof(PcProfile, other_samples) - offsetof(PcProfile, samples) ==
-                       (sizeof KEYS / sizeof KEYS[0] - 1) * sizeof(uint32_t),
+                       (PROFILE_KEYS - 1) * sizeof(uint32_t),
                    "the profile report reads the counters in member order");
     put_text(writer, "profile.state", profile_state(profile));
     writer->prefix = "profile.";
     put_word_list(writer, KEYS, (const uint8_t *)profile + offsetof(PcProfile, samples),
-                  sizeof KEYS / sizeof KEYS[0]);
+                  PROFILE_KEYS);
     put_address(writer, "code_base", true, profile->code.base);
     put_unsigned(writer, "bucket_bytes", 1u << profile->bucket_shift);
     put_unsigned(writer, "buckets", profile->bucket_count);
@@ -1492,16 +1502,16 @@ static void put_boot(Writer *writer, const uint64_t *times)
 
 static void put_dac(Writer *writer, const DacDiagnostics *dac)
 {
-    static const char *const KEYS[] = {"start_us", "stop_us", "gain_us"};
+    static const char KEYS[] = "start_us\0stop_us\0gain_us";
     _Static_assert(offsetof(DacDiagnostics, gain_us) - offsetof(DacDiagnostics, start_us) ==
-                       (FIELD_COUNT(KEYS) - 1) * sizeof(uint32_t),
+                       (DAC_KEYS - 1) * sizeof(uint32_t),
                    "the DAC report reads the timings in member order");
     writer->prefix = "dac.";
     put_unsigned(writer, "up", dac->up);
     put_known(writer, "power_left", (dac->valid & 1) != 0, dac->power[0]);
     put_known(writer, "power_right", (dac->valid & 2) != 0, dac->power[1]);
     put_word_list(writer, KEYS, (const uint8_t *)dac + offsetof(DacDiagnostics, start_us),
-                  FIELD_COUNT(KEYS));
+                  DAC_KEYS);
     if (dac->overflow != 0) {
         put_unsigned(writer, "overflow", dac->overflow);
     }

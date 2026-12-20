@@ -10,6 +10,8 @@
 #include "screen_modules.h"
 #include "screens/wire_boot.h"
 
+struct LanguageSource;
+
 typedef struct PlayingModuleEntry {
     ScreenModuleEntry module;
     int (*section)(const BrowseScreen *browse, int index);
@@ -59,6 +61,7 @@ typedef struct SettingsModuleEntry {
                            SettingsStore *settings);
     bool (*file_sound)(HalFile file, const char *code);
     void (*cycle_gain)(SettingsStore *store, Player *player, Toast *toast);
+    bool (*attach_language)(const char *code, const struct LanguageSource *custom);
 } SettingsModuleEntry;
 
 extern const SettingsModuleEntry SETTINGS_MODULE_ENTRY;

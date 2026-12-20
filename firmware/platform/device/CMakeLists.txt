@@ -611,6 +611,7 @@ set(ECHO_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/rescan_overla
 add_executable(echo_rescan_overlay
     overlay/rescan_overlay.c
     ${PROJECT_SOURCE_DIR}/src/app/library_rescan_job.c
+    ${PROJECT_SOURCE_DIR}/src/app/library_rescan_text.c
     ${PROJECT_SOURCE_DIR}/src/app/hidden_scan.c
     ${PROJECT_SOURCE_DIR}/src/app/scan_guard.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts.c
@@ -867,6 +868,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_engine_set_sleep_remaining=audio_process_set_sleep_remaining
             audio_engine_repeat_mark=audio_process_repeat_mark
         )
+    endif()
+    if(module STREQUAL "settings")
+        target_compile_definitions(${module_target}_objects PRIVATE
+            language_attach=settings_language_attach)
     endif()
     if(module STREQUAL "trial")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)

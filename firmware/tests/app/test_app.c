@@ -6775,7 +6775,7 @@ static bool rescan_message_is(ScanResult result, const char *expected)
 {
     char text[48];
     RescanOutcome outcome = {.result = result};
-    return strcmp(expected, library_rescan_message(outcome, text, sizeof text)) == 0;
+    return strcmp(expected, library_rescan_format(&outcome, false, text, sizeof text)) == 0;
 }
 
 static void each_way_a_scan_runs_out_has_its_own_message(void)
