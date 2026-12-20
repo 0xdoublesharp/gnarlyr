@@ -234,6 +234,13 @@ class NeoBoot(unittest.TestCase):
         rig.press("play")
         rig.run_for(500)
         self.assertFalse(radio.powered)
+        self.assertFalse(radio.clock_running())
+        rig.press("play")
+        rig.run_for(4500)
+        self.assertTrue(radio.powered)
+        self.assertTrue(radio.clock_running())
+        self.assertTrue(radio.connected)
+        self.assertEqual([], radio.gated_accesses)
         self.assertFalse(rig.machine.faults)
         self.assertFalse(rig.machine.panics)
 

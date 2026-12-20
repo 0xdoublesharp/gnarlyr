@@ -420,6 +420,23 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLess(dozed["core0_busy_percent"], awake["core0_busy_percent"], (awake, dozed))
         self.assert_healthy(rig.session)
 
+    def test_a_dozing_radio_stops_its_uart_clocks_and_play_links_and_streams_again(self):
+        rig, module, _ = self.bluetooth_rig(on_bluetooth=True, in_range=False)
+        rig.open_songs()
+        rig.run_for(1000)
+        self.assertTrue(module.powered)
+        self.assertTrue(module.clock_running())
+        self.run_until(rig, lambda: module.power_downs, IDLE_OFF_MS)
+        rig.run_for(500)
+        self.assertFalse(module.clock_running())
+        module.come_back()
+        rig.play_song(1)
+        self.run_until(rig, lambda: module.streaming, RETRY_MS + WAIT_MS)
+        self.assertEqual(2, module.power_ups)
+        self.assertTrue(module.clock_running())
+        self.assertEqual([], module.gated_accesses)
+        self.assert_healthy(rig.session)
+
     def test_unplugging_wired_headphones_does_not_silence_bluetooth_and_unroute_keeps_wired_muted(self):
         from player_emulator.devices import GPIO_DATA
         from player_image_harness import DAC_MUTED

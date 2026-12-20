@@ -90,16 +90,21 @@ CORE_COLD void board_bluetooth_off(void)
 }
 #endif
 
+CORE_COLD static void uart_clock(bool on)
+{
+    cru_gate(UART1_GATE, on);
+    cru_gate(UART1_BUS_GATE, on);
+}
+
 CORE_COLD static void uart_clock_on(void)
 {
+    uart_clock(true);
     cru_reset(UART1_RESET, true);
     uint32_t start = hal_clock_milliseconds();
     while (!deadline_elapsed(hal_clock_milliseconds(), start, UART_RESET_MS)) {
         hal_audio_service();
     }
     cru_reset(UART1_RESET, false);
-    cru_gate(UART1_GATE, true);
-    cru_gate(UART1_BUS_GATE, true);
     cru_write(CRU_UART_CLOCK, CRU_UART1_CRYSTAL);
     cru_write(CRU_UART_CLOCK, CRU_UART1_DIVIDER_ONE);
 }
@@ -244,6 +249,7 @@ CORE_COLD static void power_off(void)
 {
     pins_off();
     powered = false;
+    uart_clock(false);
     if (routed) {
         route_to_module(false);
     }
