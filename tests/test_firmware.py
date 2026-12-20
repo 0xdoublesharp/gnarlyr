@@ -130,6 +130,16 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name + r"\b"):
                 firmware.check_emulator_tests([t for t in present if t["name"] != name], "fosi-neo-dev")
 
+    def test_mini_and_neo_emulator_groups_require_the_running_plug_in_prompt(self):
+        for preset, name in (("mini-512-dev", "mini_512_usb_prompt"),
+                             ("fosi-neo-dev", "fosi_neo_usb_prompt")):
+            with self.subTest(preset=preset):
+                self.assertRegex(name, firmware.test_pattern("emulator", preset))
+                present = [{"name": test} for test in firmware.emulator_tests(preset)]
+                firmware.check_emulator_tests(present, preset)
+                with self.assertRaisesRegex(ValueError, name + r"\b"):
+                    firmware.check_emulator_tests([t for t in present if t["name"] != name], preset)
+
     def test_cold_simulator_smoke_builds_only_the_simulator(self):
         self.assertEqual(firmware.build_targets([{"name": "sim_headless_smoke"}],
                                                 {Path("/build/player_sim"): "player_sim"}), ["player_sim"])
@@ -238,8 +248,8 @@ class FuzzCommandTests(unittest.TestCase):
         self.assertEqual(fuzz_seeds.TARGETS["cover_image"], 1048576)
         paths = fuzz_seeds.FIXTURES["cover_image"]
         names = {path.name for path in paths}
-        self.assertTrue({"home.png", "cover-flow.png"} <= names)
-        self.assertEqual(len([name for name in names if re.fullmatch(r"home-[0-9a-f]{12}\.png", name)]), 1)
+        self.assertEqual({"home-landscape.png", "list.png", "home-portrait.png"}, names)
+        self.assertTrue(all(path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for path in paths))
         self.assertTrue(all(path.is_file() for path in paths))
         self.assertEqual(len(fuzz_seeds.COVER_JPEG_FIXTURES), 3)
 

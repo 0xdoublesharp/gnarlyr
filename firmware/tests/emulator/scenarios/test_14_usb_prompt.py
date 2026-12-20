@@ -25,6 +25,7 @@ from player_image_harness import (
     KEY_PLAY,
     LEAVE_HOLD_MS,
     SETTINGS_PATH,
+    TRIAL_RUNNING,
 )
 from player_emulator.real_volume import real_volume
 
@@ -36,6 +37,11 @@ SETTINGS_GAIN_FIELD = 8
 SETTINGS_VOLUME_FIELD = 13
 SETTINGS_DAC_VOLUME_FIELD = 16
 CABLE_HOLD_MS = 2000
+SETTINGS_TIMEOUT_FIELD = 7
+SHORTEST_SCREEN_TIMEOUT = 0
+SCREEN_DARK_MS = 15000
+SESSION_START_MS = 6000
+TRIAL_STARTED = bytes((0x44, 0x53, 0x55, 0x54, TRIAL_RUNNING, 0, 0x5B, 1)).ljust(512, b"\0")
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -90,6 +96,36 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         self.print_usb_log("asked, then connect to computer", machine)
+
+    def test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session(self):
+        from player_emulator.fat_volume import Fat32Volume
+        megabytes = self.board.volume_mib(self.board.system_mib)
+        volume = Fat32Volume() if megabytes is None else Fat32Volume(megabytes=megabytes)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b7=SHORTEST_SCREEN_TIMEOUT),
+                        directory=IDENTITY.data_directory)
+        volume.add_file("trial.bin", TRIAL_STARTED, directory=IDENTITY.data_directory)
+        session, machine, asked = self.asked_session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertEqual(self.trial_record(session)[0], TRIAL_RUNNING)
+        self.assertEqual(machine.run(until=lambda: not self.backlight_lit(machine),
+                                     until_ms=machine.milliseconds() + SCREEN_DARK_MS),
+                         "condition met")
+        frames = len(machine.panel.groups)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertGreater(len(machine.panel.groups), frames)
+        self.assert_asked_without_enumerating(session, asked, 1)
+        self.choose_connect(machine)
+        self.assertEqual(machine.run(until=lambda: "usb_storage_session" in machine.reached,
+                                     until_ms=machine.milliseconds() + SESSION_START_MS),
+                         "condition met")
+        self.assertEqual(len(asked), 1)
+        self.assert_healthy(session)
 
     def test_scrolling_the_plug_in_chooser_keeps_the_backlight_clock_steady(self):
         volume = real_volume()

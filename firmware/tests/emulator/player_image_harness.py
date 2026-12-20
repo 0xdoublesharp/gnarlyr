@@ -794,9 +794,15 @@ class PlayerImageHarness(unittest.TestCase):
         self.assertFalse(machine.usb_reset_ack)
         for name in ("usb_session_storage_changed", "usb_storage_session", "usb_dac_session"):
             self.assertNotIn(name, machine.reached)
-        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        if self.board.has_power_pair:
+            self.assertEqual(self.usb_supply_pins(machine), (1, 1))
 
     def choose_connect(self, machine):
+        if self.board.has_wheel:
+            start = machine.milliseconds()
+            machine.press_neo_select(delay_ms=20, hold_ms=KEY_HOLD_MS)
+            machine.run(until_ms=start + 20 + KEY_HOLD_MS + KEY_SETTLE_MS)
+            return
         for key in CONNECT_KEYS:
             self.press(machine, key)
 
