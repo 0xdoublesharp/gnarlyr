@@ -1080,6 +1080,9 @@ bool board_audio_running_low(void)
 
 void board_audio_top_up(void)
 {
+    if (board_audio_dsp_lent()) {
+        return;
+    }
     uint32_t started = hal_clock_milliseconds();
     do {
         hal_audio_service();

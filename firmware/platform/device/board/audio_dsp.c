@@ -29,6 +29,8 @@ static const uint8_t ROUTES[] = {
     [CORE1_FORMAT_QOA] = AUDIO_SOURCE_NUMBER,
 };
 
+static uint8_t loans;
+
 static const AudioModuleEntry *entry(void)
 {
     return (const AudioModuleEntry *)(uintptr_t)(AUDIO_DSP_BASE + OVERLAY_HEADER_BYTES);
@@ -47,6 +49,27 @@ CORE_COLD __attribute__((noinline)) bool board_audio_dsp_load(uint32_t number)
                                   .capacity = AUDIO_DSP_BYTES,
                                   .module = number};
     return board_overlay_load(&overlay);
+}
+
+CORE_COLD __attribute__((noinline)) const void *board_audio_dsp_borrow(uint32_t number,
+                                                                       uint8_t *previous)
+{
+    *previous = board_overlay_dsp_module();
+    loans++;
+    return board_audio_dsp_load(number) ? entry() : NULL;
+}
+
+CORE_COLD __attribute__((noinline)) void board_audio_dsp_return(uint8_t previous)
+{
+    loans--;
+    if (previous != 0 && previous != board_overlay_dsp_module()) {
+        (void)board_audio_dsp_load(previous);
+    }
+}
+
+bool board_audio_dsp_lent(void)
+{
+    return loans != 0;
 }
 
 static bool is_resampling_module(uint32_t number)
