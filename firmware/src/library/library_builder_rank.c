@@ -3,6 +3,7 @@
 #include "builder_internal.h"
 #include "core/drive_path.h"
 #include "core/utf8.h"
+#include "library/cjk_tables.h"
 #include "library/sort_key.h"
 
 enum {
@@ -119,8 +120,27 @@ static uint32_t prepend_reading(const uint8_t *table, char *key, uint32_t length
     return length + count + 1;
 }
 
+typedef struct Collected {
+    Region input;
+    uint32_t runs;
+    Region run_column;
+    const uint8_t *pinyin;
+    uint8_t *initials;
+    char *scratch;
+} Collected;
+
+static uint32_t make_title_key(const Collected *collected, const char *text, char *key)
+{
+    if (cjk_table_ready() && collected->scratch != NULL) {
+        return (uint32_t)cjk_reading_key(text, key, SORT_KEY_CAPACITY - 1, collected->scratch);
+    }
+    uint32_t key_length = (uint32_t)sort_key_make(text, key, SORT_KEY_CAPACITY - 1);
+    return collected->pinyin != NULL ? prepend_reading(collected->pinyin, key, key_length)
+                                     : key_length;
+}
+
 static bool emit_run(Prepared *prepared, Tail *tail, uint32_t run, const TrackRow *row, int field,
-                     char *text, char *key, const uint8_t *pinyin)
+                     char *text, char *key, const Collected *collected)
 {
     uint32_t length = row->length[field];
     if (length > 0 && !builder_read_text(&prepared->heap, row->text[field], length, text)) {
@@ -128,11 +148,7 @@ static bool emit_run(Prepared *prepared, Tail *tail, uint32_t run, const TrackRo
     }
     text[length] = '\0';
     key[0] = (char)row->spoken;
-    uint32_t key_length = (uint32_t)sort_key_make(text, key + 1, SORT_KEY_CAPACITY - 1);
-    if (pinyin != NULL) {
-        key_length = prepend_reading(pinyin, key + 1, key_length);
-    }
-    key_length++;
+    uint32_t key_length = make_title_key(collected, text, key + 1) + 1;
     uint8_t header[RECORD_HEADER];
     builder_put16(header, RECORD_HEADER + key_length + length);
     builder_put16(header + 2, run);
@@ -178,14 +194,6 @@ static void open_rows(BuilderState *state, RunReader *reader, uint8_t *buffer)
             state->rows.offset + state->track_count * BUILDER_ROW_SIZE, buffer, STREAM_BUFFER);
 }
 
-typedef struct Collected {
-    Region input;
-    uint32_t runs;
-    Region run_column;
-    const uint8_t *pinyin;
-    uint8_t *initials;
-} Collected;
-
 static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Collected *collected)
 {
     Arena *arena = &state->arena;
@@ -208,7 +216,7 @@ static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Col
         uint8_t run[2];
         if (!next_row(&reader, field, &row, &new_run) ||
             (new_run &&
-             !emit_run(prepared, &tail, reader.run, &row, field, text, key, collected->pinyin))) {
+             !emit_run(prepared, &tail, reader.run, &row, field, text, key, collected))) {
             return false;
         }
         if (collected->initials != NULL) {
@@ -332,7 +340,39 @@ static GroupTable *group_of_field(Prepared *prepared, int field)
     }
 }
 
-static bool rank_field(BuilderState *state, Prepared *prepared, int field, ByteSource pinyin)
+static bool load_pinyin(BuilderState *state, ByteSource pinyin, Collected *collected)
+{
+    uint32_t mark = state->arena.used;
+    uint8_t *table = arena_take(&state->arena, PINYIN_FILE_SIZE);
+    if (table == NULL) {
+        return false;
+    }
+    if (pinyin.read(pinyin.context, 0, table, PINYIN_FILE_SIZE) &&
+        builder_get32(table) == 0x31305950) {
+        collected->pinyin = table;
+    } else {
+        state->arena.used = mark;
+    }
+    return true;
+}
+
+static bool take_readings(BuilderState *state, Prepared *prepared, ByteSource pinyin,
+                          Collected *collected)
+{
+    if (cjk_table_ready()) {
+        collected->scratch = arena_take(&state->arena, SORT_KEY_CAPACITY);
+    } else if (!load_pinyin(state, pinyin, collected)) {
+        return false;
+    }
+    if (collected->scratch != NULL || collected->pinyin != NULL) {
+        collected->initials = arena_take(&state->arena, state->track_count);
+        prepared->initials = store_take(&state->store, state->track_count);
+    }
+    return true;
+}
+
+static bool rank_field(BuilderState *state, Prepared *prepared, int field,
+                       const ByteSource *readings)
 {
     uint32_t count = state->track_count;
     GroupTable *group = group_of_field(prepared, field);
@@ -350,19 +390,8 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field, ByteS
     }
     uint32_t arena_mark = state->arena.used;
     Collected collected = {0};
-    if (pinyin.read != NULL) {
-        uint8_t *table = arena_take(&state->arena, PINYIN_FILE_SIZE);
-        if (table == NULL) {
-            return false;
-        }
-        if (pinyin.read(pinyin.context, 0, table, PINYIN_FILE_SIZE) &&
-            builder_get32(table) == 0x31305950) {
-            collected.pinyin = table;
-            collected.initials = arena_take(&state->arena, count);
-            prepared->initials = store_take(&state->store, count);
-        } else {
-            state->arena.used = arena_mark;
-        }
+    if (readings != NULL && !take_readings(state, prepared, *readings, &collected)) {
+        return false;
     }
     uint32_t store_mark = state->store.end;
     collected.run_column = store_take(&state->store, count * 2 + 2);
@@ -531,13 +560,13 @@ bool builder_rank(BuilderState *state, Prepared *prepared, ByteSource pinyin)
 {
     prepared->initials = (Region){0};
     for (int field = 0; field < BUILDER_FIELDS; field++) {
-        if (!rank_field(state, prepared, field, (ByteSource){0})) {
+        if (!rank_field(state, prepared, field, NULL)) {
             return false;
         }
     }
     prepared->album_titles = prepared->columns[BUILDER_TITLE];
-    if (pinyin.read != NULL && state->track_count != 0 &&
-        !rank_field(state, prepared, BUILDER_TITLE, pinyin)) {
+    if ((pinyin.read != NULL || cjk_table_ready()) && state->track_count != 0 &&
+        !rank_field(state, prepared, BUILDER_TITLE, &pinyin)) {
         return false;
     }
     return rank_folders(state, prepared);

@@ -1,5 +1,7 @@
 #include "library/playlist_reader.h"
 
+#include "library/cjk_tables.h"
+
 enum {
     REPLACEMENT = 0xFFFD,
     LINE_SEPARATOR = 0x2028,
@@ -102,6 +104,11 @@ static bool has_bom(PlaylistReader *reader)
     return bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
 }
 
+static bool reader_byte(void *context, uint32_t offset, uint8_t *byte)
+{
+    return byte_at(context, offset, byte);
+}
+
 bool playlist_reader_open(PlaylistReader *reader, ByteSource source, uint32_t size)
 {
     *reader = (PlaylistReader){.source = source,
@@ -111,6 +118,7 @@ bool playlist_reader_open(PlaylistReader *reader, ByteSource source, uint32_t si
                                .chunk_start = 0,
                                .chunk_length = 0};
     reader->utf8 = is_utf8(reader);
+    reader->legacy = reader->utf8 ? CJK_LATIN : (uint8_t)cjk_guess(reader_byte, reader);
     if (reader->utf8 && has_bom(reader)) {
         reader->offset = 3;
     }
@@ -121,6 +129,13 @@ static uint32_t next_code_point(PlaylistReader *reader)
 {
     uint8_t lead = 0;
     byte_at(reader, reader->offset++, &lead);
+    if (cjk_table_ready() && reader->legacy != CJK_LATIN && lead >= 0x80) {
+        uint8_t trail = 0;
+        uint32_t code_point = byte_at(reader, reader->offset++, &trail)
+                                  ? cjk_pair((CjkCharset)reader->legacy, lead, trail)
+                                  : 0;
+        return code_point != 0 ? code_point : REPLACEMENT;
+    }
     if (!reader->utf8) {
         return lead >= 0x80 && lead < 0xA0 ? WINDOWS_1252[lead - 0x80] : lead;
     }

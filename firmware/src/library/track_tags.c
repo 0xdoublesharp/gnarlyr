@@ -4,6 +4,7 @@
 
 #include "codec/qoa.h"
 #include "core/seam.h"
+#include "library/cjk_tables.h"
 #include "tags_internal.h"
 
 typedef struct FormatName {
@@ -204,11 +205,26 @@ static uint32_t next_code_point(const uint8_t *text, uint32_t length, uint32_t *
     return 0;
 }
 
+static uint32_t next_legacy(const uint8_t *text, uint32_t length, uint32_t *index,
+                            CjkCharset charset)
+{
+    uint8_t lead = text[(*index)++];
+    if (lead < 0x80) {
+        return lead;
+    }
+    uint32_t code_point = *index < length ? cjk_pair(charset, lead, text[(*index)++]) : 0;
+    return code_point != 0 ? code_point : 0xFFFD;
+}
+
 void tag_decode(char *out, const uint8_t *text, uint32_t length, TagEncoding encoding)
 {
     TextBuilder builder = {.text = out, .length = 0, .content_end = 0, .started = false};
+    CjkCharset charset = encoding == TAG_LATIN1 ? cjk_detect(text, length) : CJK_LATIN;
+    encoding = charset == CJK_UTF8 ? TAG_UTF8 : encoding;
     for (uint32_t index = 0; index < length;) {
-        put_code_point(&builder, next_code_point(text, length, &index, encoding));
+        put_code_point(&builder, charset >= CJK_GBK
+                                     ? next_legacy(text, length, &index, charset)
+                                     : next_code_point(text, length, &index, encoding));
     }
     out[builder.content_end] = '\0';
 }

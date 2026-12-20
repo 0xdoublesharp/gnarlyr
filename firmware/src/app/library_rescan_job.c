@@ -13,6 +13,7 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "hidden_scan.h"
+#include "library/cjk_tables.h"
 #include "library_store.h"
 #include "missing_fonts.h"
 #include "music_check.h"
@@ -377,6 +378,32 @@ static BuilderScratch open_tag_cache(HalFile *file)
     return (BuilderScratch){read_handle, write_handle, file, file->size};
 }
 
+#ifdef ECHO_CJK_LEGACY
+static void attach_legacy(HalFile *file)
+{
+    static const char PATH[] = CJK_TABLE_PATH;
+    if (hal_file_open(file, PATH) || hal_file_open(file, PATH + CJK_TABLE_CARD_PATH_SKIP)) {
+        (void)cjk_table_attach((ByteSource){read_handle, file}, file->size);
+    }
+}
+
+static void detach_legacy(HalFile *file)
+{
+    cjk_table_detach();
+    hal_file_close(file);
+}
+#else
+static void attach_legacy(HalFile *file)
+{
+    *file = (HalFile){.handle = -1, .size = 0};
+}
+
+static void detach_legacy(HalFile *file)
+{
+    (void)file;
+}
+#endif
+
 static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgress progress,
                                 uint32_t stops)
 {
@@ -409,11 +436,14 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         .tag_cache = open_tag_cache(&cache),
         .full = full || stops != 0 || guard.next_skip != 0,
     };
+    HalFile legacy;
+    attach_legacy(&legacy);
     if (hidden_scan_load(&rescan_files.hidden)) {
         run_passes(&job, &outcome);
     } else {
         outcome.result = SCAN_WRITE_FAILED;
     }
+    detach_legacy(&legacy);
     hal_file_close(&rescan_files.library);
     hal_file_close(&cache);
     if (outcome.result == SCAN_OK) {
