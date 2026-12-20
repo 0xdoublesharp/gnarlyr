@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Optional
 
+import cjk_codec
 from cue_sheet import ascii_fold, parse_cue
 from identity import IDENTITY
 from replay_gain import encode_extension as encode_gain_extension
@@ -265,12 +266,28 @@ ASF_KEYS = ("Title", "Author", "WM/AlbumArtist", "WM/AlbumTitle", "WM/Genre", "W
             "WM/PartOfSet", "WM/TrackNumber")
 
 
-def id3_values(tags):
+def latin1_text(text, table):
+    try:
+        raw = text.encode("latin-1")
+    except UnicodeEncodeError:
+        return text
+    return cjk_codec.decode_tag(raw, table)
+
+
+def id3_texts(frame, table):
+    texts = [str(text) for text in frame.text]
+    return texts if frame.encoding != 0 else [latin1_text(text, table) for text in texts]
+
+
+def id3_values(tags, table=None):
     values = {}
     for field_name, frame_id in zip(FIELDS, ID3_FRAMES):
         frame = tags.get(frame_id)
-        if frame is not None:
-            values[field_name] = frame.genres if frame_id == "TCON" else [str(text) for text in frame.text]
+        if frame is None:
+            continue
+        texts = id3_texts(frame, table)
+        plain = frame_id == "TCON" and texts == [str(text) for text in frame.text]
+        values[field_name] = frame.genres if plain else texts
     return values
 
 
@@ -311,13 +328,13 @@ def vorbis_values(tags):
     return {field_name: values[field_name] for field_name in FIELDS if field_name in values}
 
 
-def raw_tag_values(tags):
+def raw_tag_values(tags, table=None):
     from mutagen.apev2 import APEv2
     from mutagen.asf import ASFTags
     from mutagen.id3 import ID3
     from mutagen.mp4 import MP4Tags
     if isinstance(tags, ID3):
-        return id3_values(tags)
+        return id3_values(tags, table)
     if isinstance(tags, MP4Tags):
         return mp4_values(tags)
     if isinstance(tags, APEv2):
@@ -327,10 +344,10 @@ def raw_tag_values(tags):
     return vorbis_values(tags)
 
 
-def normalized_tags(audio):
+def normalized_tags(audio, table=None):
     if audio is None or audio.tags is None:
         return {}
-    values = raw_tag_values(audio.tags)
+    values = raw_tag_values(audio.tags, table)
     values.update(replay_gain_tag_values(audio.tags))
     return {key: [nfc(value) for value in data] for key, data in values.items()}
 
@@ -373,7 +390,7 @@ def qoa_duration(path):
         return total / rate
 
 
-def read_track(root, path):
+def read_track(root, path, table=None):
     relative_path = nfc(path.relative_to(root).as_posix())
     if path.suffix.lower() == ".qoa":
         return track_from_tags(relative_path, {}, qoa_duration(path))
@@ -381,7 +398,7 @@ def read_track(root, path):
     from tag_skim import open_skimming
     with open_skimming(path) as handle:
         audio = mp4_metadata(handle) if path.suffix.lower() == ".m4b" else File(handle)
-        tags = normalized_tags(audio)
+        tags = normalized_tags(audio, table)
         if path.suffix.lower() == ".dff":
             from dsd_metadata import diin_tags
             for field, value in diin_tags(handle).items():
@@ -413,11 +430,8 @@ def parse_m3u(text):
     return entries
 
 
-def decode_playlist(data):
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")
+def decode_playlist(data, table=None):
+    return cjk_codec.decode_text_file(data, table)
 
 
 def path_parts(path):
@@ -686,6 +700,12 @@ def title_reading(table, title):
     return reading.decode("ascii") if reading.isalpha() and reading.islower() else ""
 
 
+def full_reading(table, title):
+    if not cjk_codec.has_reading(title, table):
+        return ""
+    return sort_key(cjk_codec.romanize(title, table))
+
+
 def title_key(track):
     key = sort_key(track.title)
     return track.title_reading + "\0" + key if track.title_reading else key
@@ -874,16 +894,16 @@ def encode_library(model):
     return base + encode_gain_extension(gains, fingerprint)
 
 
-def read_playlist(root, path):
+def read_playlist(root, path, table=None):
     folder = nfc(path.parent.relative_to(root).as_posix())
     entries = [PlaylistEntry(nfc(entry.path), entry.start)
-               for entry in parse_m3u(decode_playlist(path.read_bytes()))]
+               for entry in parse_m3u(decode_playlist(path.read_bytes(), table))]
     return RawPlaylist(nfc(path.stem), "" if folder == "." else folder, entries)
 
 
-def read_cue(path):
+def read_cue(path, table=None):
     try:
-        return parse_cue(decode_playlist(path.read_bytes()))
+        return parse_cue(decode_playlist(path.read_bytes(), table))
     except OSError:
         return None
 
@@ -900,14 +920,14 @@ def cue_audio(sheet, cue_path, candidates):
     return None
 
 
-def cue_sheets(files):
+def cue_sheets(files, table=None):
     siblings = {}
     for path in files:
         if path.suffix.lower() in CUE_AUDIO_SUFFIXES:
             siblings.setdefault(path.parent, []).append(path)
     sheets = {}
     for path in files:
-        sheet = read_cue(path) if path.suffix.lower() == CUE_SUFFIX else None
+        sheet = read_cue(path, table) if path.suffix.lower() == CUE_SUFFIX else None
         audio = cue_audio(sheet, path, siblings.get(path.parent, [])) if sheet else None
         if audio is not None:
             sheets[path] = (sheet, audio)
@@ -932,16 +952,16 @@ def cue_track(base, sheet, track, end_ms):
     )
 
 
-def cue_tracks(root, sheet, audio_path, cue_path):
-    base = replace(read_track(root, audio_path), sheet=nfc(cue_path.name))
+def cue_tracks(root, sheet, audio_path, cue_path, table=None):
+    base = replace(read_track(root, audio_path, table), sheet=nfc(cue_path.name))
     starts = sheet.tracks
     ends = [track.start_ms for track in starts[1:]] + [0]
     return [replace(cue_track(base, sheet, track, end), part=part)
             for part, (track, end) in enumerate(zip(starts, ends))]
 
 
-def audio_tracks(root, path):
-    base = read_track(root, path)
+def audio_tracks(root, path, table=None):
+    base = read_track(root, path, table)
     if path.suffix.lower() != ".m4b":
         return [base]
     from mp4_chapters import read_chapters
@@ -977,23 +997,26 @@ def scan(root, internal=None, *, files=drive_files):
     if (root / INTERNAL_MARKER).is_dir():
         raise ValueError(f"{root} has a folder named {INTERNAL_MARKER}, which marks internal storage")
     card_paths = list(files(root))
-    tracks, playlists, failures = scan_drive(root, "", card_paths, set())
+    legacy = cjk_codec.load_table(internal, root)
+    tracks, playlists, failures = scan_drive(root, "", card_paths, set(), legacy)
     if internal is not None:
         shadowed = {drive_relative(root, path) for path in card_paths}
         more_tracks, more_playlists, more_failures = scan_drive(
-            internal, INTERNAL_MARKER + "/", files(internal), shadowed)
+            internal, INTERNAL_MARKER + "/", files(internal), shadowed, legacy)
         tracks += more_tracks
         playlists += more_playlists
         failures += more_failures
     in_order = lambda keyed: [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
     ordered = [track for found in in_order(tracks) for track in found]
     table = pinyin_table(root)
-    if table:
+    if legacy:
+        ordered = [replace(track, title_reading=full_reading(legacy, track.title)) for track in ordered]
+    elif table:
         ordered = [replace(track, title_reading=title_reading(table, track.title)) for track in ordered]
     return ordered, in_order(playlists), failures
 
 
-def scan_drive(root, prefix, paths, shadowed):
+def scan_drive(root, prefix, paths, shadowed, table=None):
     tracks, playlists, failures = [], [], []
     indexed_suffixes = AUDIO_SUFFIXES | {CUE_SUFFIX} | PLAYLIST_SUFFIXES
     files = []
@@ -1006,22 +1029,22 @@ def scan_drive(root, prefix, paths, shadowed):
             continue
         if suffix in PLAYLIST_SUFFIXES:
             try:
-                playlist = on_drive_playlist(read_playlist(root, path), prefix)
+                playlist = on_drive_playlist(read_playlist(root, path, table), prefix)
                 playlists.append((walk_order(root, prefix, path), playlist))
             except OSError as error:
                 failures.append(f"{relative}: {error}")
         elif not shadowed or drive_relative(root, path) not in shadowed:
             files.append(path)
-    sheets = cue_sheets(files)
+    sheets = cue_sheets(files, table)
     claimed = {audio for _, audio in sheets.values()}
     for path in files:
         if path in claimed or (path.suffix.lower() == CUE_SUFFIX and path not in sheets):
             continue
         try:
             if path in sheets:
-                found = cue_tracks(root, sheets[path][0], sheets[path][1], path)
+                found = cue_tracks(root, sheets[path][0], sheets[path][1], path, table)
             else:
-                found = audio_tracks(root, path)
+                found = audio_tracks(root, path, table)
             tracks.append((walk_order(root, prefix, path),
                            [on_drive(track, prefix) for track in found]))
         except Exception as error:

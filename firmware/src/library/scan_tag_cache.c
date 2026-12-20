@@ -1,9 +1,10 @@
 #include "scan_tag_cache.h"
 
 #include "core/hash.h"
+#include "library/cjk_tables.h"
 
 enum {
-    TAG_CACHE_VERSION = 0x01545344,
+    TAG_CACHE_VERSION = 0x02545344,
     BANK_BYTES = SCAN_TAG_CACHE_BYTES / 2,
     HEADER_SPACE = 512
 };
@@ -39,7 +40,7 @@ void scan_tag_cache_begin(ScanTagCache *cache, const BuilderScratch *io, bool fu
     store_init(&cache->store, io, 0);
     cache->prior = (TagCacheHeader){0};
     bool valid = store_read(&cache->store, 0, &cache->prior, sizeof cache->prior) &&
-                 cache->prior.version == TAG_CACHE_VERSION &&
+                 cache->prior.version == (TAG_CACHE_VERSION ^ cjk_table_checksum()) &&
                  cache->prior.length <= BANK_BYTES - HEADER_SPACE;
     uint32_t bank = (cache->prior.sequence & 1u) * BANK_BYTES;
     cache->sequence = cache->prior.sequence + 1;
@@ -149,7 +150,8 @@ void scan_tag_cache_finish(ScanTagCache *cache)
     if (cache->store.failed || cache->store.io_failed || !out_close(&cache->output)) {
         return;
     }
-    TagCacheHeader header = {TAG_CACHE_VERSION, cache->sequence, cache->output.written, 0};
+    TagCacheHeader header = {TAG_CACHE_VERSION ^ cjk_table_checksum(), cache->sequence,
+                             cache->output.written, 0};
     header.checksum = checksum(cache->checksum, &header);
     (void)store_write(&cache->store, 0, &header, sizeof header);
 }

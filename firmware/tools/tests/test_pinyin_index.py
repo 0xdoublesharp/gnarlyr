@@ -46,7 +46,7 @@ class PinyinTest(unittest.TestCase):
         for title in songs:
             (root / (title + ".mp3")).touch()
 
-        def track(folder, path):
+        def track(folder, path, table=None):
             return index.TrackInfo(path.name, path.stem, "A", "A", "B", "Pop", 2001, 1, 0, 0)
 
         with mock.patch.object(index, "read_track", side_effect=track):

@@ -93,6 +93,34 @@ static void text_is_clipped_on_a_complete_utf8_character(void)
     CHECK(strcmp(line, "a") == 0);
 }
 
+static void utf16_files_with_a_byte_order_mark_read_as_utf8(void)
+{
+    static const char LITTLE[] =
+        "\xff\xfe\x5b\x00\x30\x00\x30\x00\x3a\x00\x30\x00\x32\x00\x5d\x00\x48\x00\x69\x00\x20\x00"
+        "\x3d\xd8\x00\xde\x0d\x00\x0a\x00\x5b\x00\x30\x00\x30\x00\x3a\x00\x30\x00\x31\x00\x5d\x00"
+        "\x03\x4e\xcc\x91\x99\x99\x0a\x00";
+    static const char BIG[] = "\xfe\xff\x00\x5b\x00\x6f\x00\x66\x00\x66\x00\x73\x00\x65\x00\x74\x00"
+                              "\x3a\x00\x2d\x00\x35\x00\x30\x00\x30\x00\x5d\x00\x0a\x00\x5b\x00\x30"
+                              "\x00\x30\x00\x3a\x00\x30\x00\x33\x00\x5d\x59\x1c\x66\xf2\x00\x0a";
+    Input input = {LITTLE, sizeof LITTLE - 1, false};
+    char line[32];
+    CHECK(parse(&input));
+    CHECK_EQUAL(2, index_file.count);
+    CHECK_EQUAL(1000u, index_file.lines[0].time_ms);
+    CHECK(lyrics_text((ByteSource){read_input, &input}, &index_file.lines[0], line, sizeof line));
+    CHECK(strcmp(line, "七里香") == 0);
+    CHECK(lyrics_text((ByteSource){read_input, &input}, &index_file.lines[1], line, sizeof line));
+    CHECK(strcmp(line, "Hi \xf0\x9f\x98\x80") == 0);
+    CHECK(lyrics_text((ByteSource){read_input, &input}, &index_file.lines[1], line, 6));
+    CHECK(strcmp(line, "Hi ") == 0);
+    input = (Input){BIG, sizeof BIG - 1, false};
+    CHECK(parse(&input));
+    CHECK_EQUAL(1, index_file.count);
+    CHECK_EQUAL(2500u, index_file.lines[0].time_ms);
+    CHECK(lyrics_text((ByteSource){read_input, &input}, &index_file.lines[0], line, sizeof line));
+    CHECK(strcmp(line, "夜曲") == 0);
+}
+
 static void line_and_tag_limits_are_explicit_and_safe(void)
 {
     static char text[8192];
@@ -136,6 +164,7 @@ int main(void)
         TEST_CASE(malformed_tags_and_plain_text_do_not_create_timed_lines),
         TEST_CASE(reads_are_bounded_and_failure_discards_the_partial_index),
         TEST_CASE(text_is_clipped_on_a_complete_utf8_character),
+        TEST_CASE(utf16_files_with_a_byte_order_mark_read_as_utf8),
         TEST_CASE(line_and_tag_limits_are_explicit_and_safe),
         TEST_CASE(invalid_offsets_and_text_destinations_fail_safely),
     };

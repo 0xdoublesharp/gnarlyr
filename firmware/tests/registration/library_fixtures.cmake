@@ -1,5 +1,6 @@
 add_library(echo_library_fixtures STATIC
     library/memory_source.c
+    library/cjk_fixture.c
     library/fixture_library.c
     library/big_library.c
     library/spoken_library.c

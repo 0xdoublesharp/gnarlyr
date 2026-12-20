@@ -28,6 +28,7 @@ target_link_libraries(echo_library
 add_library(echo_library_scan STATIC
     builder_sort.c
     builder_store.c
+    cjk_utf8.c
     cover_build.c
     cue_sheet.c
     library_builder.c
@@ -59,6 +60,10 @@ add_library(echo_library_scan STATIC
     track_tags.c
 )
 target_include_directories(echo_library_scan PUBLIC include)
+if(NOT CMAKE_CROSSCOMPILING)
+    target_sources(echo_library_scan PRIVATE cjk_tables.c)
+    target_compile_definitions(echo_library PUBLIC ECHO_CJK_LEGACY)
+endif()
 target_link_libraries(echo_library_scan
     PUBLIC echo_core echo_image echo_library
     PRIVATE echo_options echo_codec
@@ -83,6 +88,7 @@ if(CMAKE_CROSSCOMPILING)
         PROPERTIES COMPILE_OPTIONS -Oz
     )
     set_source_files_properties(
+        cjk_utf8.c
         cover_build.c
         cue_sheet.c
         library_builder.c
