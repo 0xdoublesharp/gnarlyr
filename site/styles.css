@@ -1565,7 +1565,9 @@ footer p { margin-top: 12px; max-width: 760px; }
 .model-guide:focus-visible { outline: 2px solid var(--mint); outline-offset: 16px; border-radius: var(--radius); }
 @supports selector(:has(*)) {
   :root:not([data-selected-player]) .model-guide:not(:target):not(:has(:target)):not(.is-active) { display: none; }
-  :root:not([data-selected-player]):has(.model-guide:not(.is-active):target, .model-guide:not(.is-active) :target) .model-guide.is-active { display: none; }
+  :root:not([data-selected-player]):has(.model-guide:not(.is-active):target, .model-guide:not(.is-active):not(#echo) :target, body:is(:not([data-default-player]), [data-default-player="echo"]) #echo.model-guide:not(.is-active) :target) .model-guide.is-active { display: none; }
+  /* ECHO's step ids are generic (#update), so on another player's route only #echo itself reveals its guide. */
+  :root:not([data-selected-player]) body[data-default-player]:not([data-default-player="echo"]) #echo.model-guide:not(:target):not(.is-active) { display: none; }
 }
 [data-player-guide] .screen-views:not(:has(figure:not([hidden]))) { display: none; }
 [data-player-guide] .screen-card:not(:has(figure:not([hidden]))) .screen-copy {

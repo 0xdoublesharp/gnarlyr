@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -146,6 +147,55 @@ class PlayerRoutePublicationTests(unittest.TestCase):
             b'href="/themes.html?player=fosi-neo"',
         ):
             self.assertIn(expected, page)
+
+    def test_generic_step_links_open_each_players_own_steps(self):
+        files = {name: (publisher.SITE / name).read_bytes()
+                 for name in ("players-config.js", "install.html", "recovery.html")}
+        files["docs.html"] = b"""<head></head><body>
+            <a href="install.html#update">Update</a> <a href="install.html#usb">USB</a>
+            <a href="install.html#return-to-stock">Stock</a> <a href="install.html#setup">Setup</a>
+            <a href="recovery.html#stock">Recovery</a> <a href="install.html#fosi-neo-return-to-stock">Neo stock</a>
+            <a href="install.html?player=echo#update">ECHO update</a>
+        </body>"""
+        pages = publisher.generate_player_pages(files)
+        expected = {
+            # One target: its own step, the step around a nested one (#usb), or its section top.
+            "fosi-dap-neo": ["/fosi-dap-neo/install.html#fosi-neo-update", "/fosi-dap-neo/install.html#fosi-neo-update",
+                             "/fosi-dap-neo/install.html#fosi-neo-return-to-stock", "/fosi-dap-neo/install.html#fosi-neo",
+                             "/fosi-dap-neo/recovery.html#fosi-neo"],
+            # Both MINI editions have update steps; site.js picks the visitor's. Others go to the chooser.
+            "echo-mini": ["/echo-mini/install.html#update", "/echo-mini/install.html#usb",
+                          "/echo-mini/install.html#choose-player", "/echo-mini/install.html#choose-player",
+                          "/echo-mini/recovery.html#choose-player"],
+            "echo": ["/echo/install.html#update", "/echo/install.html#usb", "/echo/install.html#return-to-stock",
+                     "/echo/install.html#setup", "/echo/recovery.html#stock"],
+        }
+        for slug, links in expected.items():
+            page = pages[f"{slug}/docs.html"].decode()
+            hrefs = [href for href in re.findall(r'href="([^"]+)"', page) if "install.html" in href or "recovery.html" in href]
+            self.assertEqual(hrefs, [*links, "/fosi-dap-neo/install.html#fosi-neo-return-to-stock",
+                                     "/echo/install.html?player=echo#update"], slug)
+
+    def test_without_javascript_echo_steps_stay_hidden_on_other_player_routes(self):
+        css = (publisher.SITE / "styles.css").read_text()
+        rule = re.search(r"@supports selector\(:has\(\*\)\) \{(.*?)\n\}", css, re.S)[1]
+        self.assertIn('body[data-default-player]:not([data-default-player="echo"]) '
+                      '#echo.model-guide:not(:target):not(.is-active) { display: none; }', rule)
+        self.assertIn('.model-guide:not(.is-active):not(#echo) :target', rule)
+        self.assertIn('body:is(:not([data-default-player]), [data-default-player="echo"]) '
+                      '#echo.model-guide:not(.is-active) :target', rule)
+        # The selectors key on the route the build marks on <body> and the guide it activates.
+        files = {name: (publisher.SITE / name).read_bytes() for name in ("players-config.js", "install.html")}
+        pages = {"install.html": files["install.html"], **publisher.generate_player_pages(files)}
+        for path, route, echo_active in (("install.html", None, True), ("echo/install.html", "echo", True),
+                                         ("echo-mini/install.html", "echo-mini", False),
+                                         ("fosi-dap-neo/install.html", "fosi-neo", False)):
+            page = pages[path].decode()
+            body = re.search(r"<body\b[^>]*>", page)[0]
+            found = re.search(r'data-default-player="([^"]*)"', body)
+            self.assertEqual(found and found[1], route, path)
+            echo = re.search(r'<section\b[^>]*\bid="echo"[^>]*>', page)[0]
+            self.assertEqual("is-active" in echo, echo_active, path)
 
     def test_social_image_returns_the_single_render_or_nothing(self):
         name = "assets/social/player-echo-000000000000.png"

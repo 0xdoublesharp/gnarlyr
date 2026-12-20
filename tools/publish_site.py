@@ -329,7 +329,57 @@ def _player_link_targets(players, targets):
     return names, routes
 
 
-def _rewrite_player_links(source, slug, player_names, player_routes):
+def _player_step_links(files, player, targets):
+    """Point generic step links (ECHO's #update, #stock) at this player's own anchors.
+
+    Without JavaScript, a generic fragment would otherwise open ECHO's steps on another player's route.
+    A one-target player gets its own step, or its section top. The MINI route covers two storage
+    editions: a step both editions have keeps the generic fragment, which site.js sends to the
+    visitor's own edition; any other step goes to the player chooser.
+    """
+    from site_locales import Document
+    own = [target_id for target_id, target in targets.items() if target["player"] == player["id"]]
+    links = {}
+    for page in ("install.html", "recovery.html"):
+        if page not in files:
+            continue
+        nodes = Document(files[page].decode("utf-8")).nodes
+        ids = {node["attrs"]["id"]: node for node in nodes if "id" in node["attrs"]}
+
+        def guide_of(node):
+            while node and "model-guide" not in node["attrs"].get("class", "").split():
+                node = node["parent"]
+            return node
+
+        def shown(node, guide):
+            while node is not guide:
+                if "hidden" in node["attrs"]:
+                    return False
+                node = node["parent"]
+            return True
+
+        for step, node in ids.items():
+            guide = guide_of(node)
+            if guide is None or guide["attrs"].get("id", "") in own:
+                continue
+            guide_id = guide["attrs"]["id"]
+            if step == guide_id or step.startswith(guide_id + "-"):
+                continue
+            chain = []
+            while node is not guide:
+                if "id" in node["attrs"]:
+                    chain.append(node["attrs"]["id"])
+                node = node["parent"]
+            if len(own) == 1:
+                links[page, step] = next((f"{own[0]}-{name}" for name in chain if f"{own[0]}-{name}" in ids
+                                          and shown(ids[f"{own[0]}-{name}"], guide_of(ids[f"{own[0]}-{name}"]))),
+                                         own[0])
+            elif not any(all(f"{target}-{name}" in ids for target in own) for name in chain):
+                links[page, step] = "choose-player" if "choose-player" in ids else own[0]
+    return links
+
+
+def _rewrite_player_links(source, slug, player_names, player_routes, step_links=None):
     def rewrite(match, wordmark):
         attribute, quote, value = match.groups()
         if wordmark and attribute == "href" and value in ("index.html", "./index.html", "/index.html", "/"):
@@ -343,7 +393,11 @@ def _rewrite_player_links(source, slug, player_names, player_routes):
             if attribute == "href" and page in PLAYER_FUNNEL_PAGES:
                 query_player = parse_qs(url.query).get("player", [""])[0].lower()
                 target_slug = player_routes.get((page, unquote(url.fragment))) or player_names.get(query_player) or slug
-                value = f"/{target_slug}/" + ("" if page == "index.html" else page) + value[len(path):]
+                rest = value[len(path):]
+                step = (step_links or {}).get((page, unquote(url.fragment))) if target_slug == slug else None
+                if step:
+                    rest = rest.partition("#")[0] + "#" + step
+                value = f"/{target_slug}/" + ("" if page == "index.html" else page) + rest
             elif not value.startswith("/"):
                 value = "/" + value.removeprefix("./")
         return f"{attribute}={quote}{value}{quote}"
@@ -524,6 +578,7 @@ def generate_player_pages(files):
     for player in players:
         slug = player["slug"]
         player_id = player["id"]
+        step_links = _player_step_links(files, player, config["targets"])
         for page_name in PLAYER_FUNNEL_PAGES:
             source_data = files.get(page_name)
             if source_data is None:
@@ -531,7 +586,7 @@ def generate_player_pages(files):
             source = source_data.decode("utf-8")
             new_head_tags = _rewrite_head(player, page_name, files, scenes)
             source = _replace_metadata(source, new_head_tags)
-            source = _rewrite_player_links(source, slug, player_names, player_routes)
+            source = _rewrite_player_links(source, slug, player_names, player_routes, step_links)
             source = re.sub(
                 r"<body\b[^>]*>",
                 lambda match: re.sub(r'\sdata-default-player="[^"]*"', "", match[0][:-1])
