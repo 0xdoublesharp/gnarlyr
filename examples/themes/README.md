@@ -7,6 +7,8 @@ sci-fi and early web themes. Each includes landscape and portrait artwork for
 Home, Now Playing, the splash and cassette labels, plus a list tile and Home icons.
 All manifests and original PNG artwork are offered under CC0-1.0.
 
+`hifi-receiver` pairs with the Audio Scope Now Playing style. It has a champagne header, a dark dial glass, slim walnut edges and green phosphor accents that tint the scope trace. Its splash shows a phosphor scope, and its startup and shutdown frames warm the tube from a dot into moving loops and collapse it again.
+
 Community submissions live here too. `dcc` by Ariemdil is a palette-only theme
 with no artwork, rebuilt from its Theme Studio link and offered under CC0-1.0.
 
