@@ -2296,19 +2296,11 @@ test('the first 1.1.0 alpha release replaces upcoming placeholders without offer
   assert.equal(preview.querySelector('.release-badge').textContent, 'v1.1.0-alpha Preview');
 });
 
-test('only English funnel pages get the global player bar', () => {
-  for (const [path, lang, expected] of [
-    ['/es/', 'es', false],
-    ['/index.html', 'es', false],
-    ['/build.html', 'en', false],
-    ['/themes.html', 'en', true],
-    ['/echo/themes.html', 'en', true],
-    ['/studio.html', 'en', false],
-    ['/languages.html', 'en', false],
-    ['/changelog.html', 'en', false],
-    ['/brand.html', 'en', false],
-    ['/players.html', 'en', true],
-    ['/fosi-dap-neo/', 'en', true],
+test('every page with the shared header gets the player menu, in the header\'s language', () => {
+  for (const [path, lang] of [
+    ['/', 'en'], ['/es/', 'es'], ['/build.html', 'en'], ['/themes.html', 'en'], ['/echo/themes.html', 'en'],
+    ['/studio.html', 'en'], ['/languages.html', 'en'], ['/changelog.html', 'en'], ['/brand.html', 'en'],
+    ['/players.html', 'en'], ['/fosi-dap-neo/', 'en'], ['/vs-podium.html', 'en'],
   ]) {
     const { document } = bootSite({
       href: siteOrigin + path,
@@ -2318,9 +2310,24 @@ test('only English funnel pages get the global player bar', () => {
           new FakeElement('div', { 'data-player-switcher': '', 'data-player-funnel-alternate': '' }));
       },
     });
-    assert.equal(Boolean(document.querySelector('.player-funnel')), expected, path);
-    assert.equal(document.documentElement.dataset.playerFunnel, expected ? 'true' : undefined, path);
+    assert.ok(document.querySelector('.player-funnel'), path);
+    assert.equal(document.documentElement.dataset.playerFunnel, 'true', path);
   }
+  const { document } = bootSite({
+    href: `${siteOrigin}/es/`,
+    lang: 'es',
+    buildDom(body) {
+      body.append(new FakeElement('header', {
+        class: 'header', 'data-menu-player': 'Tu reproductor', 'data-menu-version': 'Versión de Gnarlyr',
+        'data-menu-all': 'Todos los reproductores →', 'data-menu-choose': 'Elige tu reproductor',
+      }));
+    },
+  });
+  const menu = document.querySelector('.player-funnel');
+  assert.equal(menu.querySelector('.player-funnel-head .player-switcher-label').textContent, 'Tu reproductor');
+  assert.equal(menu.querySelector('.player-funnel-all').textContent, 'Todos los reproductores →');
+  assert.equal(menu.querySelector('.player-funnel-tracks').getAttribute('aria-label'), 'Versión de Gnarlyr');
+  assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Elige tu reproductor: Snowsky ECHO');
 });
 
 test('stock return, shop links, and screen attributes follow the active model', () => {
@@ -2676,6 +2683,7 @@ json.dump(load_players_config((SITE / 'players-config.js').read_bytes()), sys.st
 
 const trackStorageKey = `${brand}.track`;
 
+const previewItemName = 'Hold Back';
 function guideWithTracks(body, nodes) {
   const main = new FakeElement('main', { 'data-player-guide': 'echo' });
   for (const p of ['echo', 'echo-mini', 'fosi-neo']) {
@@ -2685,6 +2693,7 @@ function guideWithTracks(body, nodes) {
   nodes.badge = new FakeElement('span', { class: 'release-badge track-badge', 'data-track-badge': '1.1' });
   nodes.added.append(new FakeElement('dt'), new FakeElement('dd'));
   nodes.added.children[0].append(nodes.badge);
+  nodes.added.children[0].textContent = `${previewItemName} `;
   nodes.stable = new FakeElement('span', { 'data-guide-track': '1.0' });
   nodes.preview = new FakeElement('span', { 'data-guide-track': '1.1', hidden: true });
   nodes.echoPreview = new FakeElement('p', { 'data-guide-model': 'echo', 'data-guide-track': '1.1', hidden: true });
@@ -2865,9 +2874,14 @@ test('a collapsed newer-track item expands from a button beside its badge', asyn
   assert.equal(dt.children.indexOf(toggle), dt.children.indexOf(nodes.badge) + 1);
   assert.equal(toggle.getAttribute('type'), 'button');
   assert.deepEqual([toggle.hidden, toggle.getAttribute('aria-expanded'), toggle.textContent], [false, 'false', 'Show details']);
+  // Its accessible name keeps the visible words and adds the item, and the item collapses only
+  // once the button exists, so it reads in full without JavaScript.
+  assert.equal(toggle.getAttribute('aria-label'), `Show details for ${previewItemName}`);
+  assert.equal(nodes.added.hasAttribute('data-guide-collapsible'), true);
   toggle.click();
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(toggle.textContent, 'Hide details');
+  assert.equal(toggle.getAttribute('aria-label'), `Hide details for ${previewItemName}`);
   assert.equal(nodes.added.hasAttribute('data-guide-expanded'), true);
   // The open state and the button survive a scope pass and a badge redraw.
   api.set('echo');

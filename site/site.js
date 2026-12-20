@@ -1742,8 +1742,6 @@
     const isFunnelPage = page => !page || page === 'players.html' || funnelPages.has(page);
     const scopedRoute = !routeRest.length && isFunnelPage(routePage)
       && [...PLAYER_MAP.values()].some(profile => profile.slug === routeSlug);
-    const onFunnelPage = location.protocol === 'file:' ? isFunnelPage(pathParts.at(-1))
-      : scopedRoute || (!routePage && !routeRest.length && isFunnelPage(routeSlug));
 
     let funnelTrigger;
     let funnelBadge;
@@ -1752,10 +1750,11 @@
     let funnelTracks;
     const funnelOptionMetas = new Map();
     const funnelTrackChoices = [];
+    // The shared header (site/partials.html) carries the menu's words, translated on localized homepages.
     function injectPlayerFunnel() {
-      if (!onFunnelPage || (document.documentElement.lang || '').toLowerCase() !== 'en') return;
       const header = document.querySelector('header.header');
       if (!header) return;
+      const words = header.dataset || {};
       const menu = createEl('details', {
         class: 'player-funnel player-menu',
         'data-player-switcher': 'auto',
@@ -1767,17 +1766,18 @@
       const panel = createEl('div', { class: 'player-funnel-menu' });
       const head = createEl('div', { class: 'player-funnel-head' });
       funnelBadge = createEl('span', { class: 'player-funnel-release', role: 'status' });
-      head.append(createEl('span', { class: 'player-switcher-label' }, 'Your player'), funnelBadge);
+      head.append(createEl('span', { class: 'player-switcher-label' }, words.menuPlayer || 'Your player'), funnelBadge);
 
       const list = createEl('div', { class: 'player-switcher-tabs player-funnel-list' });
       funnelAllLink = createEl('a', {
         class: 'player-funnel-all',
         href: /^https?:$/i.test(location.protocol || '') ? '/players.html' : 'players.html',
-      }, 'All players →');
+      }, words.menuAll || 'All players →');
       // The track choice shows only for a player with more than one track.
-      funnelTracks = createEl('div', { class: 'player-funnel-tracks', role: 'group', 'aria-label': 'Gnarlyr version' });
+      const versionLabel = words.menuVersion || 'Gnarlyr version';
+      funnelTracks = createEl('div', { class: 'player-funnel-tracks', role: 'group', 'aria-label': versionLabel });
       funnelTracks.hidden = true;
-      funnelTracks.append(createEl('span', { class: 'player-switcher-label' }, 'Gnarlyr version'));
+      funnelTracks.append(createEl('span', { class: 'player-switcher-label' }, versionLabel));
       for (const trackId of Object.keys(PLAYERS_CONFIG.tracks || {})) {
         const btn = createEl('button', {
           class: 'player-funnel-option',
@@ -2034,9 +2034,21 @@
       return entry.since && compareTracks(activeTrack, entry.since) < 0 ? 'preview' : 'shown';
     }
 
+    // The item's own name, such as "Hold Back": the first text in its heading, before the badge.
+    function previewName(el) {
+      const head = el.children?.[0] || el;
+      const first = head.firstChild;
+      const text = first && first.nodeType === 3 ? first.textContent : head.textContent;
+      return (text || '').trim().replace(/[.:]$/, '');
+    }
+
     function setPreviewExpanded(entry, expanded) {
+      const action = expanded ? 'Hide details' : 'Show details';
       entry.toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-      entry.toggle.textContent = expanded ? 'Hide details' : 'Show details';
+      entry.toggle.textContent = action;
+      // Every item has the same button text, so its accessible name adds the item.
+      const name = previewName(entry.el);
+      if (name) entry.toggle.setAttribute('aria-label', `${action} for ${name}`);
       if (expanded) entry.el.setAttribute('data-guide-expanded', '');
       else entry.el.removeAttribute('data-guide-expanded');
     }
@@ -2049,6 +2061,9 @@
       entry.toggle.addEventListener('click', () => {
         setPreviewExpanded(entry, entry.toggle.getAttribute('aria-expanded') !== 'true');
       });
+      setPreviewExpanded(entry, false);
+      // Collapsed only once the button exists, so without JavaScript the item reads in full.
+      entry.el.setAttribute('data-guide-collapsible', '');
       const badge = entry.el.querySelector('.track-badge');
       if (badge) badge.after(entry.toggle);
       else (entry.el.children[0] || entry.el).append(entry.toggle);
@@ -2273,7 +2288,8 @@
         if (funnelCurrent) {
           const label = profile.shortName || profile.name;
           if (funnelCurrent.textContent !== label) funnelCurrent.textContent = label;
-          funnelTrigger.setAttribute('aria-label', `Choose your player: ${profile.name}`);
+          const choose = document.querySelector('header.header')?.dataset?.menuChoose || 'Choose your player';
+          funnelTrigger.setAttribute('aria-label', `${choose}: ${profile.name}`);
         }
         updateFunnelBadge();
         for (const link of playerRouteLinks) {

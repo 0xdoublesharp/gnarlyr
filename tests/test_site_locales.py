@@ -232,8 +232,8 @@ class PublishedLanguageTests(unittest.TestCase):
             return re.sub(r'<a [^>]*data-track-link=[^>]*>', lambda tag: re.sub(r'\shref="[^"]*"', "", tag[0]), text)
 
         def markup(text):
-            # Translated pages keep the markup and links; their text and labels differ.
-            return [(event[0], event[1], [item for item in event[2] if item[0] != "aria-label"])
+            # Translated pages keep the markup and links; their text, labels and menu words differ.
+            return [(event[0], event[1], [item for item in event[2] if item[0] != "aria-label" and not item[0].startswith("data-menu-")])
                     if event[0] == "start" else event for event in locales.Structure(text).signature]
 
         pages = [path for path in published if path.endswith(".html") and path != publisher.STUDIO_REDIRECT]

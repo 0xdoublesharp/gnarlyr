@@ -1101,6 +1101,26 @@
       "source": "A first install from Fosi firmware is an unverified Early Preview step. After that, update Gnarlyr over USB.",
       "source_sha256": "76e9936e428f5d34b0b03fdf789e3a0268b98ebf86a7bdfe14b617ab64b0ecc3",
       "translation": "A primeira instalação a partir do firmware da Fosi é uma etapa não verificada da prévia antecipada. Depois, atualize o Gnarlyr por USB."
+    },
+    "home.menu-player": {
+      "source": "Your player",
+      "source_sha256": "f4ac3304f6d7e2d89cb147b779be47975a1f3ef86a3c78e41d9b7dadc5265df0",
+      "translation": "Seu player"
+    },
+    "home.menu-version": {
+      "source": "Gnarlyr version",
+      "source_sha256": "c32976b63493d8b26c22c22c9b9c276803f8a754232e713f3409738ce54a765a",
+      "translation": "Versão do Gnarlyr"
+    },
+    "home.menu-all": {
+      "source": "All players →",
+      "source_sha256": "228c8f73da5b3a8adac1b2301b750127d837789b0c2ffe89a4a89f5dff37aa2d",
+      "translation": "Todos os players →"
+    },
+    "home.menu-choose": {
+      "source": "Choose your player",
+      "source_sha256": "d2f664dc372b08a28c47cb714c1078e11bf8a1dc6f9fb847135e2f268ef9c407",
+      "translation": "Escolha seu player"
     }
   }
 }

@@ -2,9 +2,10 @@
   The site header and footer. tools/publish_site.py puts them in place of the site-header
   and site-footer comments on every page, marks the links to the current page with aria-current,
   and sets the Known issues link to the shown track's page from players-config.js.
-  The text carries the homepage translation IDs (site/i18n).
+  The text carries the homepage translation IDs (site/i18n). The header's data-menu-* words label the
+  player and track menu that site.js adds to it on every page.
 -->
-<header class="header wrap">
+<header class="header wrap" data-menu-player="Your player" data-menu-version="Gnarlyr version" data-menu-all="All players →" data-menu-choose="Choose your player" data-i18n-attrs="data-menu-player:home.menu-player|data-menu-version:home.menu-version|data-menu-all:home.menu-all|data-menu-choose:home.menu-choose">
   <a class="brand" href="index.html" aria-label="Gnarlyr home" data-i18n-attrs="aria-label:home.a024">
     <img class="brand-mark" src="assets/brand/sunset-disc.svg" width="32" height="32" alt="" aria-hidden="true">
     <span class="wordmark">GNARLYR<span class="brand-dot">.</span></span>

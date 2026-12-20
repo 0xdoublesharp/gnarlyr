@@ -143,7 +143,7 @@ def check_site_chrome(files):
         if not name.endswith(".html") or name == STUDIO_REDIRECT:
             continue
         page = data.decode()
-        if "<!-- site-" in page or page.count('<header class="header wrap">') != 1 \
+        if "<!-- site-" in page or len(re.findall(r'<header class="header wrap"[\s>]', page)) != 1 \
                 or page.count('<footer class="wrap">') != 1:
             raise ValueError(f"{name} is missing the shared header or footer")
 

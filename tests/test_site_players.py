@@ -156,6 +156,15 @@ class FosiDapNeoSiteTests(unittest.TestCase):
                                  + re.escape(BRAND.lower()) + "-20$")
                 self.assertTrue(offer["name"])
 
+    def test_collapsed_guide_items_read_in_full_without_javascript(self):
+        # site.js marks an item collapsible when it adds the Show details button; only then may it fold.
+        styles = (SITE / "styles.css").read_text()
+        folds = re.findall(r"^([^{}\n]*data-guide-preview[^{}\n]*)\{\s*display:\s*none", styles, re.M)
+        self.assertTrue(folds)
+        for rule in folds:
+            self.assertIn("[data-guide-collapsible]", rule)
+        self.assertNotIn("data-guide-collapsible", self.pages["docs.html"])
+
     def test_styles_scope_model_guide_target_and_enforce_hidden(self):
         styles = (SITE / "styles.css").read_text()
         # Once site.js initializes (data-selected-player), only .model-guide.is-active is visible.

@@ -1167,7 +1167,7 @@ footer p { margin-top: 12px; max-width: 760px; }
   font-size: 11px;
   vertical-align: middle;
 }
-[data-guide-preview]:not([data-guide-expanded]) > :not(:first-child):not(.track-badge):not(.guide-preview-toggle) { display: none; }
+[data-guide-preview][data-guide-collapsible]:not([data-guide-expanded]) > :not(:first-child):not(.track-badge):not(.guide-preview-toggle) { display: none; }
 [data-guide-preview] > :first-child { color: var(--muted); }
 .guide-preview-toggle { display: none; }
 [data-guide-preview] .guide-preview-toggle:not([hidden]) {
