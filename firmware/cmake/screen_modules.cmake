@@ -376,6 +376,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/playback/moments.c
     src/app/screens/listening_work.c
     src/app/screens/recap_cards.c
+    src/app/ink_contrast.c
     src/app/screens/smart_list_screen.c
     src/app/order_publish.c
     src/app/order_adopt.c

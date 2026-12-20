@@ -18,7 +18,10 @@ enum {
     ROTATION_MS = 80,
     BUFFER_STEP_MS = 25,
     BUFFER_BARS = 8,
-    SECOND_MS = 1000
+    SECOND_MS = 1000,
+    HUD_SMALL_LINES = 4,
+    HUD_GAPS = 13,
+    COMPACT_DISC_MIN = 128
 };
 
 typedef struct DiscmanLayout {
@@ -33,6 +36,25 @@ static const StringId TIMER_LABELS[] = {[DISC_TRACK_ELAPSED] = STR_DISC_TRACK_EL
                                         [DISC_ELAPSED] = STR_DISC_ELAPSED,
                                         [DISC_REMAINING] = STR_DISC_REMAINING};
 
+static int hud_height(const Theme *theme)
+{
+    return HUD_SMALL_LINES * font_line_height(theme->fonts.small) +
+           font_line_height(theme->fonts.body) + font_line_height(theme->fonts.title) + HUD_GAPS +
+           2 * theme->metrics.padding;
+}
+
+static int hud_room(const Theme *theme, Rect body)
+{
+    int room = body.height - 3 * theme->metrics.padding - hud_height(theme);
+    return room > COMPACT_DISC_MIN ? room : COMPACT_DISC_MIN;
+}
+
+static bool hud_row_fits(const Theme *theme, Rect row)
+{
+    return !BOARD_COMPACT_DISPLAY ||
+           row.y + row.height <= theme->metrics.screen_height;
+}
+
 static DiscmanLayout layout_of(const Theme *theme)
 {
     Rect body = theme_content_area(theme);
@@ -41,6 +63,9 @@ static DiscmanLayout layout_of(const Theme *theme)
     int size = (portrait ? body.width : body.height) - 2 * pad;
     if (size > DIAMETER_LIMIT) {
         size = DIAMETER_LIMIT;
+    }
+    if (BOARD_COMPACT_DISPLAY && portrait && size > hud_room(theme, body)) {
+        size = hud_room(theme, body);
     }
     int x = portrait ? body.x + (body.width - size) / 2 : body.x + pad;
     int y = portrait ? body.y + pad : body.y + (body.height - size) / 2;
@@ -129,6 +154,9 @@ static uint32_t seconds(DiscPlayback disc)
 static void draw_badges(Canvas *canvas, const Theme *theme, Rect area,
                         const NowPlayingScreen *screen, DiscPlayback disc)
 {
+    if (!hud_row_fits(theme, area)) {
+        return;
+    }
     StringId badges[] = {STR_DISC_HUD_SHUFFLE,
                          screen->status.repeat == REPEAT_ONE ? STR_DISC_HUD_REPEAT_ONE
                                                              : STR_DISC_HUD_REPEAT,
@@ -166,6 +194,9 @@ static int draw_timer(Canvas *canvas, const Theme *theme, Rect area, DiscPlaybac
 
 static void draw_buffer(Canvas *canvas, const Theme *theme, Rect area, uint32_t buffered)
 {
+    if (!hud_row_fits(theme, area)) {
+        return;
+    }
     char text[32];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_DISC_HUD_BUFFER, buffered, 0);
@@ -188,7 +219,7 @@ static void draw_hud(const NowPlayingScreen *screen, Canvas *canvas, Rect area, 
         return;
     }
     const Theme *theme = screen->config.theme;
-    canvas_fill_rect(canvas, area, theme->colors.header_background);
+    canvas_fill_rect(canvas, area, theme->colors.background);
     area = inset(area, theme->metrics.padding);
     char first[3], total[3], track[32];
     two_digits(first, disc.track_number);

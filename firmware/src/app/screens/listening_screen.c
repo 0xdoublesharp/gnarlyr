@@ -11,6 +11,7 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
+#include "ink_contrast.h"
 #include "playback/listening_stats.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
@@ -585,11 +586,18 @@ static void draw_total(Canvas *canvas, const Theme *theme, Rect card,
         value = small;
     }
     int y = card.y + (card.height - line - font_line_height(value)) / 2;
-    canvas_fill_rect(canvas, card, theme->colors.header_background);
-    label_draw(canvas, (TextStyle){small, theme->colors.text_secondary, false},
+    const ThemeColors *colors = &theme->colors;
+    Color fill = colors->header_background;
+    canvas_fill_rect(canvas, card, fill);
+    label_draw(canvas,
+               (TextStyle){small,
+                           ink_contrast_pick(fill, colors->text_secondary, colors->header_text),
+                           false},
                (Label){{card.x + inset, y, width, line}, total->label});
-    label_draw(canvas, (TextStyle){value, theme->colors.text, false},
-               (Label){{card.x + inset, y + line, width, font_line_height(value)}, total->value});
+    label_draw(
+        canvas,
+        (TextStyle){value, ink_contrast_pick(fill, colors->text, colors->header_text), false},
+        (Label){{card.x + inset, y + line, width, font_line_height(value)}, total->value});
 }
 
 static void draw_totals(Canvas *canvas, const Theme *theme, Rect area,

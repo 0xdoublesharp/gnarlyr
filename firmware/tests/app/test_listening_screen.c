@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -11,6 +12,7 @@
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
 #include "text_spy.h"
+#include "theme_sweep.h"
 #include "ui/footer_hints.h"
 
 static FixtureLibrary fixture;
@@ -904,6 +906,38 @@ static void holding_play_asks_to_clear_history_with_cancel_focused(void)
     CHECK(strcmp(screen.screen.title, i18n_text(STR_LISTENING)) == 0);
 }
 
+static void sweep_themes(const char *screen_name, int variant, bool strict)
+{
+    text_spy_sample_backgrounds(true);
+    for (int index = 0; index < theme_sweep_count(); index++) {
+        theme_sweep_apply(&theme, index);
+        Canvas canvas = draw();
+        char name[96];
+        snprintf(name, sizeof name, "%s-%s", screen_name, theme_sweep_name(index));
+        screen_snapshot_write(&canvas, name, variant);
+        ThemeSweepShot shot = {screen_name, index, variant};
+        if (strict || !theme_sweep_synthetic(index)) {
+            CHECK(theme_sweep_readable(shot));
+        } else {
+            theme_sweep_report(shot);
+        }
+    }
+    text_spy_sample_backgrounds(false);
+}
+
+static void the_totals_panel_is_readable_in_every_theme(void)
+{
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        start(true);
+        default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+        default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
+        sweep_themes("listening-menu", variant, true);
+        choose(1);
+        finish_top();
+        sweep_themes("listening-top", variant, false);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -937,6 +971,7 @@ int main(void)
         TEST_CASE(choosing_export_again_writes_the_current_history),
         TEST_CASE(an_export_restarted_after_its_buffer_was_reused_still_writes_a_whole_file),
         TEST_CASE(a_job_rebuilds_after_another_screen_reuses_the_cold_work_buffer),
+        TEST_CASE(the_totals_panel_is_readable_in_every_theme),
         TEST_CASE(totals_and_top_lists_render_at_every_size_and_orientation),
         TEST_CASE(export_states_render_whole_at_every_size_and_orientation),
     };
