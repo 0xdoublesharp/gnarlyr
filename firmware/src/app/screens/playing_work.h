@@ -12,7 +12,7 @@ enum {
     PLAYING_SHUFFLE_SIZE = 36,
     PLAYING_NEON_PIXELS = 1024,
     SCOPE_TRAILS = 3,
-    SCOPE_POINTS = 64
+    SCOPE_POINTS = 48
 };
 
 typedef enum PlayingWorkOwner {

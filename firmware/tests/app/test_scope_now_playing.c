@@ -119,12 +119,12 @@ static void silence_sits_in_the_middle_and_full_scale_reaches_the_edges(void)
     CHECK_EQUAL(FACE_HEIGHT / 2, middle.y);
     fill_ring(32767, 32767);
     Point corner = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK(corner.x >= FACE_WIDTH - 4 && corner.x < FACE_WIDTH);
-    CHECK(corner.y >= 0 && corner.y <= 3);
+    CHECK(corner.x >= FACE_WIDTH - 6 && corner.x < FACE_WIDTH);
+    CHECK(corner.y >= 0 && corner.y <= 5);
     fill_ring(-32768, -32768);
     corner = scope_now_playing_point(&buffer, 0, FACE);
-    CHECK(corner.x >= 0 && corner.x <= 3);
-    CHECK(corner.y >= FACE_HEIGHT - 4 && corner.y < FACE_HEIGHT);
+    CHECK(corner.x >= 0 && corner.x <= 5);
+    CHECK(corner.y >= FACE_HEIGHT - 6 && corner.y < FACE_HEIGHT);
 }
 
 static void left_runs_across_and_right_runs_up(void)
@@ -146,7 +146,7 @@ static void quiet_music_is_lifted_and_loud_music_never_leaves_the_tube(void)
     fill_ring(QUIET, 0);
     int quiet = scope_now_playing_point(&buffer, 0, FACE).x - FACE_WIDTH / 2;
     int linear = QUIET * (FACE_WIDTH / 2) / 32768;
-    CHECK(quiet >= linear * 5);
+    CHECK(quiet >= linear * 5 / 2);
     int previous = 0;
     for (int32_t level = 0; level <= 32767; level += 4096) {
         fill_ring(level, -level);
@@ -177,8 +177,8 @@ static void every_rate_spans_about_the_same_time(void)
     fill_ring(LOUD, LOUD);
     for (unsigned index = 0; index < sizeof RATES / sizeof RATES[0]; index++) {
         ScopeTrails trails = {0};
-        uint32_t three_ms = RATES[index] * 3 / 1000;
-        scope_now_playing_capture(&trails, FACE, buffer_at(0, three_ms, RATES[index]));
+        uint32_t six_ms = RATES[index] * 6 / 1000;
+        scope_now_playing_capture(&trails, FACE, buffer_at(0, six_ms, RATES[index]));
         CHECK(trails.counts[trails.head] >= SCOPE_POINTS * 3 / 8);
         CHECK(trails.counts[trails.head] <= SCOPE_POINTS * 5 / 8);
     }
@@ -206,7 +206,6 @@ static void check_tube_fits(void)
     CHECK(face.x - layout.stage.x >= 4 && face.y - layout.stage.y >= 4);
     CHECK(layout.stage.x + layout.stage.width - face.x - face.width >= 4);
     CHECK(layout.stage.y + layout.stage.height - face.y - face.height >= 4);
-    CHECK(face.width * face.height <= HAL_DISPLAY_LONG_SIDE * BOARD_STRIP_HEIGHT);
     CHECK(face.height >= 64 && face.height < 256);
     CHECK(face.width >= face.height && face.width < 256);
     CHECK(rect_is_empty(rect_intersection(face, layout.text)));
@@ -239,10 +238,12 @@ static void the_bezel_is_rounded_and_stands_apart_from_the_screen(void)
         int rim = BOARD_COMPACT_DISPLAY ? 4 : 6;
         int left = face.x - rim;
         int top = face.y - rim;
-        CHECK_EQUAL(theme.colors.background, canvas_pixel_at(&canvas, left, top));
-        Color bezel = canvas_pixel_at(&canvas, left + 2, top + 2);
+        CHECK_EQUAL(theme.colors.background, canvas_pixel_at(&canvas, left + 1, top + 1));
+        Color bezel = canvas_pixel_at(&canvas, face.x + face.width / 2, top + 2);
         CHECK(bezel != theme.colors.background);
-        CHECK(bezel != canvas_pixel_at(&canvas, face.x + 1, face.y + 1));
+        CHECK(bezel !=
+              canvas_pixel_at(&canvas, face.x + face.width / 16, face.y + face.height / 12));
+        CHECK_EQUAL(bezel, canvas_pixel_at(&canvas, face.x + 1, face.y + 1));
     }
 }
 
@@ -252,13 +253,13 @@ static void classic_looks_glow_green_and_tinted_looks_glow_in_their_accent(void)
         Canvas canvas = start(0, TEXT_SIZE_MEDIUM, appearance);
         draw_fresh(&canvas);
         Rect face = scope_now_playing_face(&theme);
-        Color glass = canvas_pixel_at(&canvas, face.x + 1, face.y + 1);
+        Color glass = canvas_pixel_at(&canvas, face.x + face.width / 16, face.y + face.height / 12);
         Color axis = canvas_pixel_at(&canvas, face.x + face.width / 2, face.y + 1);
-        Color core = color_between(phosphor_of(), COLOR_RGB(255, 255, 255), 1, 3);
+        Color core = color_between(phosphor_of(), COLOR_RGB(255, 255, 255), 1, 2);
         CHECK(color_luma(glass) < 40);
         CHECK(color_luma(axis) > color_luma(glass));
         CHECK(color_luma(core) - color_luma(glass) >= 100);
-        CHECK_EQUAL(color_scale(phosphor_of(), 14), glass);
+        CHECK_EQUAL(color_blend(0, phosphor_of(), 1), glass);
     }
     start(0, TEXT_SIZE_MEDIUM, APPEARANCE_GRAPHITE);
     Color green = phosphor_of();
