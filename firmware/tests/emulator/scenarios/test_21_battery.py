@@ -1,5 +1,6 @@
 import json
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from player_image_harness import PlayerImageHarness, main, IDENTITY
 from player_emulator.emmc import SdCard, SparseDisk
 from player_emulator.fat_volume import Fat32Volume
+from player_emulator.audio import PRODUCED_OFFSET
 from player_emulator.playback import PlaybackSnapshot, Rig
 from player_emulator.bluetooth import Headphones
 from player_emulator.power import DecoderLoad, PowerMeter
@@ -26,6 +28,9 @@ CHARGE_SCREEN_LIMIT_MS = 15000
 FLICKER_RUN_MS = 12000
 READING_SETTLE_MS = 5000
 POLLS_PER_SECOND = 4
+PERSIST_MODULE = "echo_module_persist"
+LENDING_MODULES = (PERSIST_MODULE, "echo_module_reserve")
+PLAYED_AFTER_SAVE_FRAMES = 2 * 44100
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -118,7 +123,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, result["underruns"], result)
         self.assert_healthy(rig.session)
 
-    def battery_case(self, codec, output, rig=None, wake=False):
+    def battery_case(self, codec, output, rig=None, wake=False, watch=None):
         volume = Fat32Volume()
         rate, channels = (16000, 1) if codec == "speech" else (44100, 2)
         extension = {"speech": "wav", "alac": "m4a"}.get(codec, codec)
@@ -169,6 +174,8 @@ class PlayerImageTest(PlayerImageHarness):
             rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                       volume=Fat32Volume(), module_elfs=self.module_elfs, boot=False)
         prepare(rig.machine)
+        if watch is not None:
+            watch(rig, inserted[0])
         rig.boot()
         if extension != "wav":
             DecoderLoad(rig.audio, self.elf.parent)
@@ -226,6 +233,39 @@ class PlayerImageTest(PlayerImageHarness):
         result = self.battery_case("flac", 1, wake=True)
         self.assertEqual(96, result["pll_mhz"], result)
         self.assertTrue(set(result["core1_clock_ms"]) <= {"24", "48", "96"}, result)
+
+    def test_alac_keeps_decoding_through_a_resume_save_that_borrows_the_audio_module_slot(self):
+        lent_fills, saves, rigs = [], [], []
+
+        def produced():
+            machine = rigs[0].machine
+            return struct.unpack("<I", machine.read_memory(rigs[0].audio.engine + PRODUCED_OFFSET,
+                                                           4))[0]
+
+        def watch(rig, card):
+            machine = rig.machine
+            rigs.append(rig)
+            lenders = [module for module in machine.modules if module.name in LENDING_MODULES]
+            persist = next(module for module in lenders if module.name == PERSIST_MODULE)
+
+            def fill():
+                if any(module.loaded(machine) for module in lenders):
+                    lent_fills.append(machine.milliseconds())
+
+            machine.hook_symbol("core1_source_fill", fill)
+            write_blocks = card.write_blocks
+
+            def write(argument, data):
+                if produced() and persist.loaded(machine):
+                    saves.append(produced())
+                return write_blocks(argument, data)
+
+            card.write_blocks = write
+
+        self.battery_case("alac", 1, watch=watch)
+        self.assertTrue(saves)
+        self.assertEqual([], lent_fills)
+        self.assertGreaterEqual(produced() - saves[-1], PLAYED_AFTER_SAVE_FRAMES)
 
     def test_native_pcm_and_alac_use_the_96_mhz_pll_with_the_screen_off(self):
         for codec in ("wav", "alac"):
