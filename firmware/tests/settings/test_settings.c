@@ -1721,6 +1721,34 @@ static void edge_to_edge_now_playing_style_round_trips_and_keeps_older_bits_clea
     CHECK_EQUAL(0x80, bytes[EXTENSION_FIELD + 14]);
 }
 
+static void audio_scope_style_round_trips_and_older_builds_read_a_known_style(void)
+{
+    Settings settings = settings_defaults();
+    settings.status_items = 0x95;
+    settings.power_on_flags = 0x10;
+    settings.speech_boost = true;
+    settings_set_now_playing_style(&settings, NOW_PLAYING_SCOPE);
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    CHECK_EQUAL(0x95 | 0x20, bytes[EXTENSION_FIELD + 13]);
+    CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 14] & 0x80);
+    CHECK_EQUAL(0x40, bytes[SECOND_FIELD] & 0x40);
+    Settings decoded;
+    CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+    CHECK_EQUAL(NOW_PLAYING_SCOPE, settings_now_playing_style(&decoded));
+    CHECK(settings_now_playing_uses_stage(NOW_PLAYING_SCOPE));
+    CHECK_EQUAL(NOW_PLAYING_EDGE_TO_EDGE + 1, NOW_PLAYING_SCOPE);
+    int two_bit_style =
+        (bytes[EXTENSION_FIELD + 13] >> 5 & 1) | (bytes[EXTENSION_FIELD + 14] >> 6 & 2);
+    CHECK_EQUAL(NOW_PLAYING_CASSETTE, two_bit_style);
+    decoded.status_items = 0x95;
+    settings_set_now_playing_style(&decoded, NOW_PLAYING_VU);
+    settings_encode(&decoded, bytes);
+    CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
+    CHECK_EQUAL(0x95, bytes[EXTENSION_FIELD + 13]);
+    CHECK_EQUAL(0x80, bytes[EXTENSION_FIELD + 14] & 0x80);
+}
+
 static void battery_care_owns_only_e14_bits_three_and_four(void)
 {
     for (int filter = 0; filter < DAC_FILTER_COUNT; filter++) {
@@ -2008,6 +2036,7 @@ int main(void)
         TEST_CASE(safe_start_volume_never_raises_the_volume),
         TEST_CASE(safe_start_volume_off_keeps_the_volume),
         TEST_CASE(edge_to_edge_now_playing_style_round_trips_and_keeps_older_bits_clear),
+        TEST_CASE(audio_scope_style_round_trips_and_older_builds_read_a_known_style),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

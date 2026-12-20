@@ -478,7 +478,8 @@ static bool styled(const NowPlayingScreen *now_playing)
 static bool staged(const NowPlayingScreen *now_playing)
 {
     NowPlayingStyle style = style_of(now_playing);
-    return styled(now_playing) && (style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM);
+    return styled(now_playing) &&
+           (style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM || style == NOW_PLAYING_SCOPE);
 }
 
 int now_playing_title_lift(const Theme *theme)

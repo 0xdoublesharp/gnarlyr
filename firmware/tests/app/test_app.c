@@ -7958,7 +7958,8 @@ static void check_now_playing_shows(const StyleSwitches *switches)
 
 static int style_menu_index(NowPlayingStyle style)
 {
-    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
+    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5};
+    return ROWS[style];
 }
 
 static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingStyle style)
@@ -7994,10 +7995,10 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
     check_now_playing_shows(switches);
 }
 
-static void switch_every_style_pair(void)
+static void switch_style_pairs(int first, int last)
 {
     StyleSwitches switches = style_switches_begin();
-    for (int from = 0; from < NOW_PLAYING_STYLE_COUNT; from++) {
+    for (int from = first; from < last; from++) {
         for (int to = 0; to < NOW_PLAYING_STYLE_COUNT; to++) {
             if (from == to) {
                 continue;
@@ -8015,20 +8016,26 @@ static void quick_settings_switches_every_now_playing_style_pair_while_playing(v
     start_app_with_library();
     play_first_album_track();
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
-    switch_every_style_pair();
+    switch_style_pairs(0, NOW_PLAYING_STYLE_COUNT);
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
 }
 
-static void quick_settings_switches_every_now_playing_style_pair_while_paused(void)
+static void switch_style_pairs_while_paused(int first, int last)
 {
     start_app_with_library();
     play_first_album_track();
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
-    switch_every_style_pair();
+    switch_style_pairs(first, last);
     tap(KEY_PLAY);
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void quick_settings_switches_every_now_playing_style_pair_while_paused(void)
+{
+    switch_style_pairs_while_paused(0, NOW_PLAYING_STYLE_COUNT / 2);
+    switch_style_pairs_while_paused(NOW_PLAYING_STYLE_COUNT / 2, NOW_PLAYING_STYLE_COUNT);
 }
 
 static void a_style_chosen_in_quick_settings_is_kept_across_a_restart(void)

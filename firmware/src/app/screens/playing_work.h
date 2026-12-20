@@ -10,7 +10,9 @@
 
 enum {
     PLAYING_SHUFFLE_SIZE = 36,
-    PLAYING_NEON_PIXELS = 1024
+    PLAYING_NEON_PIXELS = 1024,
+    SCOPE_TRAILS = 3,
+    SCOPE_POINTS = 64
 };
 
 typedef enum PlayingWorkOwner {
@@ -46,11 +48,18 @@ typedef struct MeterState {
     bool repaint;
 } MeterState;
 
+typedef struct ScopeTrails {
+    uint8_t points[SCOPE_TRAILS][SCOPE_POINTS][2];
+    uint8_t counts[SCOPE_TRAILS];
+    uint8_t head;
+} ScopeTrails;
+
 typedef struct PlayingStyleWork {
     MeterState meter;
     union {
         AudioVisualWork audio;
         Color pixels[PLAYING_NEON_PIXELS];
+        ScopeTrails scope;
     } neon;
 } PlayingStyleWork;
 

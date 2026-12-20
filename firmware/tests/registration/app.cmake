@@ -349,6 +349,12 @@ echo_add_unit_test(NAME test_meter_now_playing
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_scope_now_playing
+    SOURCES app/test_scope_now_playing.c app/fake_hal.c support/screen_snapshot.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+
 if(TARGET player_sim_glyphs)
     add_executable(meter_style_captures app/meter_style_captures.c app/fake_hal.c)
     target_link_libraries(meter_style_captures PRIVATE echo_app echo_library_fixtures echo_device_logic

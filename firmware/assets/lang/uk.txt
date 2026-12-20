@@ -1071,3 +1071,4 @@ STR_CENTER_LOCKED_HINT = Утрим. Центр+Живл.
 STR_WHEEL_BACK_HINT = Підказка Назад
 STR_REVERSE_STEREO = Змінити канали
 STR_SHUFFLE_ALL_SONGS = Перемішати усі пісні
+STR_NOW_PLAYING_SCOPE = Осцилограф

@@ -1135,3 +1135,4 @@ STR_CENTER_LOCKED_HINT = Mitte+Power halten
 STR_WHEEL_BACK_HINT = Zurück-Hinweis
 STR_REVERSE_STEREO = Stereo umkehren
 STR_SHUFFLE_ALL_SONGS = Alle Titel mischen
+STR_NOW_PLAYING_SCOPE = Oszilloskop

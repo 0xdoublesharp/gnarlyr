@@ -9,6 +9,7 @@
 #include "hal/display.h"
 #include "neon_art.h"
 #include "playing_work.h"
+#include "scope_now_playing.h"
 #include "sunset_art.h"
 #include "ui/label.h"
 #include "ui/toast.h"
@@ -324,25 +325,36 @@ static AudioVisualLevels measure(const NowPlayingScreen *screen, NowPlayingStyle
     return levels;
 }
 
+static void step_meter(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t elapsed,
+                       bool repaint)
+{
+    AudioVisualLevels levels = measure(screen, style);
+    MeterTick before = tick_of(meter());
+    SunsetArt art = art_of(screen);
+    update(screen, &levels, elapsed, &art);
+    if (repaint) {
+        render(&art, art.scene.stage);
+    } else {
+        render_changes(&art, &before);
+    }
+    hal_display_present();
+}
+
 static void step(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t interval)
 {
     MeterState *state = meter();
     uint32_t elapsed = state->active ? screen->now_ms - state->updated_ms : interval;
     elapsed = elapsed > METER_LONGEST_STEP_MS ? METER_LONGEST_STEP_MS : elapsed;
+    bool repaint = state->repaint;
     state->active = true;
+    state->repaint = false;
     state->frame = screen->now_ms / interval;
-    AudioVisualLevels levels = measure(screen, style);
-    MeterTick before = tick_of(state);
-    SunsetArt art = art_of(screen);
-    update(screen, &levels, elapsed, &art);
-    if (state->repaint) {
-        state->repaint = false;
-        render(&art, art.scene.stage);
+    if (style == NOW_PLAYING_SCOPE) {
+        scope_now_playing_step(screen, repaint);
     } else {
-        render_changes(&art, &before);
+        step_meter(screen, style, elapsed, repaint);
     }
     state->updated_ms = screen->now_ms;
-    hal_display_present();
 }
 
 static bool settled(const MeterState *state)
@@ -356,31 +368,38 @@ static bool settled(const MeterState *state)
     return level == 0;
 }
 
+static bool due(const MeterState *state, const NowPlayingScreen *screen, NowPlayingStyle style,
+                uint32_t *interval)
+{
+    const ThemeVisualStyle *visual = screen->config.theme->visual_style;
+    bool scope = style == NOW_PLAYING_SCOPE;
+    *interval = visual != NULL && !scope ? visual->wait_frame_ms : 0;
+    if (*interval != 0) {
+        return !state->active || screen->now_ms - state->updated_ms >= *interval;
+    }
+    *interval = scope ? SCOPE_FRAME_MS : AUDIO_VISUAL_FRAME_MS;
+    return !state->active || state->frame != screen->now_ms / *interval;
+}
+
 CORE_SEAM bool meter_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
 {
     MeterState *state = &playing_work_styles()->meter;
-    bool moving = screen->status.state == PLAYER_PLAYING || !settled(state);
+    NowPlayingStyle style = settings_now_playing_style(screen->config.settings);
+    bool still = style == NOW_PLAYING_SCOPE ? scope_now_playing_settled() : settled(state);
+    bool moving = screen->status.state == PLAYER_PLAYING || !still;
     bool active = visible && screen->status.has_track && moving &&
                   !now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms,
                                                 screen->now_ms);
     if (!active) {
         return rest(state, diff);
     }
-    NowPlayingStyle style = settings_now_playing_style(screen->config.settings);
-    const ThemeVisualStyle *visual = screen->config.theme->visual_style;
-    uint32_t interval = visual != NULL ? visual->wait_frame_ms : 0;
-    bool due = !state->active;
-    if (interval == 0) {
-        interval = AUDIO_VISUAL_FRAME_MS;
-        due |= state->frame != screen->now_ms / interval;
-    } else {
-        due |= screen->now_ms - state->updated_ms >= interval;
-    }
-    if (due) {
+    uint32_t interval;
+    bool ready = due(state, screen, style, &interval);
+    if (ready) {
         follow(state, screen, style);
     }
     bool changed = mask_stage(screen, diff);
-    if (due) {
+    if (ready) {
         step(screen, style, interval);
     }
     return changed;

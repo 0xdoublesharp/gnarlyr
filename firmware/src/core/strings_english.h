@@ -1093,4 +1093,5 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_WHEEL_BACK_HINT] = "Back hint",
     [STR_REVERSE_STEREO] = "Reverse stereo",
     [STR_SHUFFLE_ALL_SONGS] = "Shuffle all songs",
+    [STR_NOW_PLAYING_SCOPE] = "Audio Scope",
 };

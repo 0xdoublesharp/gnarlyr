@@ -1069,3 +1069,4 @@ STR_CENTER_LOCKED_HINT = Giữ Giữa + Nguồn
 STR_WHEEL_BACK_HINT = Hiện nút quay lại
 STR_REVERSE_STEREO = Đảo kênh stereo
 STR_SHUFFLE_ALL_SONGS = Trộn tất cả bài hát
+STR_NOW_PLAYING_SCOPE = Dao động ký

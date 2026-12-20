@@ -1070,3 +1070,4 @@ STR_CENTER_LOCKED_HINT = Tieni Centro+Power
 STR_WHEEL_BACK_HINT = Aiuto Indietro
 STR_REVERSE_STEREO = Inverti stereo
 STR_SHUFFLE_ALL_SONGS = Casuale brani
+STR_NOW_PLAYING_SCOPE = Oscilloscopio

@@ -4,6 +4,7 @@
 #include "screens/cassette_now_playing.h"
 #include "screens/discman_now_playing.h"
 #include "screens/meter_now_playing.h"
+#include "screens/scope_now_playing.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
@@ -18,8 +19,11 @@ static void attach(NowPlayingScreen *now_playing)
         now_playing->config.cassette_draw = cassette_now_playing_draw;
         now_playing->config.cassette_animate = cassette_now_playing_animate;
     } else {
-        bool meter = style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM;
-        now_playing->config.cassette_draw = meter ? meter_now_playing_draw : NULL;
+        bool meter =
+            style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM || style == NOW_PLAYING_SCOPE;
+        now_playing->config.cassette_draw = style == NOW_PLAYING_SCOPE ? scope_now_playing_draw
+                                            : meter                    ? meter_now_playing_draw
+                                                                       : NULL;
         now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
     }
     now_playing_screen_attach(now_playing);
