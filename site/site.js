@@ -1305,8 +1305,9 @@
           upcoming?.summary || 'Alpha downloads will appear here when published.',
         );
         const meta = createEl('div', { class: 'download-meta' });
+        // publish_site.py _release_card writes the same card before GitHub answers.
         meta.append(
-          createEl('a', { class: 'text-link', href: releasesBaseUrl() }, 'Check GitHub Releases ↗'),
+          createEl('a', { class: 'text-link', href: releasesBaseUrl() }, upcoming ? `${upcoming.label} · Watch releases ↗` : 'Watch releases ↗'),
           createEl('a', { class: 'text-link', href: resolveSiteHref('build.html') }, 'Build guide →'),
         );
         box.append(head, copy, meta);
@@ -1519,6 +1520,9 @@
     registerReleaseSlots('data-player-preview-box', (el, info, id) => renderPreviewBox(el, TARGET_MAP.get(id), info || null));
     registerReleaseSlots('data-release-first-install-guide', (el, info) => {
       el.hidden = !info?.firstInstall?.primary;
+    });
+    registerReleaseSlots('data-release-first-install-pending', (el, info) => {
+      el.hidden = Boolean(info?.firstInstall?.primary);
     });
     registerReleaseSlots('data-release-stock-asset', (el, info, id) => {
       const name = info?.firstInstall?.primary?.assetName || verifiedStockFile(TARGET_MAP.get(id));

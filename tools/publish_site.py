@@ -22,6 +22,7 @@ from common import has_release, parse_players_config, stock_install_state
 import site_discovery
 import site_features
 import site_hub
+import site_install
 from site_guide import track_state
 
 
@@ -814,6 +815,71 @@ def _preview_card(config, target_id):
     return None
 
 
+def _release_card(config, target_id):
+    """A generated guide's firmware card (data-release-mode="card"), as site.js renderReleaseBox draws it:
+    "Early Preview · Watch releases" and the build guide until the track has a release, then its downloads.
+    A local preview build pins releases GitHub does not have, so their downloads stay disabled."""
+    target = config["targets"][target_id]
+    info = manifest_releases(config, target_id)
+    primary = info["primary"]
+    short = html_escape(target["shortName"])
+    base = config["releasesUrl"].rstrip("/")
+    if not primary:
+        upcoming = info["upcoming"]
+        watch = f'{html_escape(upcoming["label"])} · Watch releases ↗' if upcoming else "Watch releases ↗"
+        summary = (upcoming or {}).get("summary") or "Alpha downloads will appear here when published."
+        return (f'<div class="release-card-head"><span class="release-badge release-badge--upcoming">'
+                f'{html_escape(info["fallback"])}</span><h3>{short} firmware releases</h3></div>'
+                f'<p>{html_escape(summary)}</p><div class="download-meta">'
+                f'<a class="text-link" href="{html_escape(base, quote=True)}">{watch}</a>'
+                f'<a class="text-link" href="build.html">Build guide →</a></div>')
+    tag = primary["tag"]
+    preview_only = primary.get("previewOnly")
+
+    def link(cls, path, text):
+        if preview_only:
+            return f'<a class="{cls}" aria-disabled="true" title="Local preview only. Download unavailable.">{html_escape(text)}</a>'
+        return f'<a class="{cls}" href="{html_escape(f"{base}/{path}", quote=True)}">{html_escape(text)}</a>'
+
+    def matches(name, patterns):
+        return bool(name) and any(re.search(pattern, name) for pattern in target.get(patterns, []))
+
+    update = primary.get("assetName") if matches(primary.get("assetName"), "assetPatterns") else None
+    first = primary.get("stockInstallAssetName")
+    first = first if matches(first, "stockAssetPatterns") and first != update else None
+    checksum = primary.get("checksumName")
+    download = f"download/{tag}/"
+    actions = []
+    if first:
+        actions.append(link("button language-secondary", download + first, f"First install ({first}) ↓"))
+    if update:
+        actions.append(link("button language-secondary", download + update,
+                            f"Update ({update}) ↓" if first else f"Download {update} ↓"))
+    if checksum:
+        actions.append(link("text-link", download + checksum, f"{checksum} ↓"))
+    intro = ""
+    if update and not first and not target.get("stockInstallVerified"):
+        intro = (f"{update} updates a {target['shortName']} already running {IDENTITY['name']}. For a first install, "
+                 "choose an alpha release with a first-install file for this model.")
+    if checksum:
+        intro = f"{intro} Check your file against {checksum} before copying.".strip()
+    notes = (f'<a class="text-link" aria-disabled="true" data-preview-tag="{html_escape(tag, quote=True)}" '
+             f'title="Local preview only. Download unavailable.">{html_escape(tag)} release notes ↗</a>'
+             if preview_only else
+             f'<a class="text-link" href="{html_escape(base, quote=True)}/tag/{html_escape(tag, quote=True)}">'
+             f'{html_escape(tag)} release notes ↗</a>')
+    channel = _release_channel(primary)
+    local = ("" if not preview_only else
+             f'<p data-local-preview>Local preview only. {"Stable" if channel == "stable" else "Alpha"} downloads are disabled.</p>')
+    return (f'<div class="release-card-head">{_badge(channel, release_label(config, primary))}'
+            f'<h3>Download {short}</h3></div>'
+            + (f"<p>{html_escape(intro)}</p>" if intro else "")
+            + f'<div class="download-actions">{"".join(actions)}</div>'
+            + (f'<p class="release-sha">SHA-256: {html_escape(primary["sha256"])}</p>' if primary.get("sha256") else "")
+            + f'<div class="download-meta">{notes}<a class="text-link" href="{html_escape(base, quote=True)}">'
+              f'All GitHub Releases ↗</a></div>{local}')
+
+
 def _set_attribute(tag, name, value):
     value = html_escape(value, quote=True)
     found = re.search(r"\s" + re.escape(name) + r'="[^"]*"', tag)
@@ -838,7 +904,7 @@ def _fill(source, attribute, render):
 
 
 RELEASE_SLOTS = (b"data-player-release-", b"data-player-preview-", b"data-release-track", b"data-track-",
-                 b"data-player-tracks", b"data-release-cta", b"data-stock-install")
+                 b"data-player-tracks", b"data-release-cta", b"data-stock-install", b"data-release-first-install-")
 
 
 def _join(items):
@@ -966,6 +1032,8 @@ def bind_release_labels(files):
         return _set_hidden(tag, card is None), card or ""
 
     def release_box(tag, target_id, content):
+        if _attributes(tag).get("data-release-mode") == "card":
+            return tag, _release_card(config, known("target", target_id, targets))
         primary = manifest_releases(config, known("target", target_id, targets))["primary"]
         if not primary:
             return None
@@ -991,6 +1059,16 @@ def bind_release_labels(files):
 
     def players_on_track(tag, track_id, _):
         return tag, html_escape(_join(player["shortName"] for player in track_players(known("track", track_id, tracks))))
+
+    def first_install_slots(match):
+        # First-install steps a release reveals, and the note shown until then, as site.js sets them.
+        attrs = _attributes(match[0])
+        for name, shown_with_release in (("data-release-first-install-guide", True),
+                                         ("data-release-first-install-pending", False)):
+            if name in attrs:
+                primary = manifest_releases(config, known("target", attrs[name], targets))["primary"]
+                return _set_hidden(match[0], bool(primary and primary.get("stockInstallAssetName")) != shown_with_release)
+        return match[0]
 
     def player_tracks(tag, player_id, _):
         return tag, html_escape(_join(players[known("player", player_id, players)]["tracks"]))
@@ -1038,6 +1116,7 @@ def bind_release_labels(files):
 
         source = re.sub(r'(<div\b[^>]*\sdata-release-track="([^"]+)"[^>]*>)(.*?)(</div>)', track_row, source, flags=re.S)
         source = bind_release_ctas(source, config)
+        source = _OPENING_TAG.sub(first_install_slots, source)
         source = bind_stock_install(source, config, name)
         if name == "index.html":
             rows = re.findall(r'\sdata-release-track="([^"]+)"', original)
@@ -1080,6 +1159,14 @@ def add_feature_blocks(files):
                          for player in config["players"])
         source = source.replace(marker, panels)
     files["firmware.html"] = source.encode()
+
+
+def add_install_guides(files):
+    """install.html: a guide for each target without a hand-written one, from players-config.js."""
+    source = files["install.html"].decode()
+    if site_install.MARKER not in source:
+        return
+    files["install.html"] = site_install.fill(source, load_players_config(files["players-config.js"])).encode()
 
 
 def add_discovery_pages(files):
@@ -1261,6 +1348,7 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
         tour = player_tour.panel(players, files, tour_version())
         files["players.html"] = files["players.html"].replace(b"<!-- player-tour -->", tour.encode())
     add_feature_blocks(files)
+    add_install_guides(files)
     add_discovery_pages(files)
     add_site_chrome(files)
     studio_packs(files, catalog)

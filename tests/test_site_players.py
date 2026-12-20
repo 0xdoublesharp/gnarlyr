@@ -23,6 +23,26 @@ BRAND = publish_site.IDENTITY["name"]
 ORIGIN = publish_site.SITE_ORIGIN
 
 
+_BUILT = {}
+
+
+def built_site():
+    """The published site with player routes, built once for every test class that reads it."""
+    if not _BUILT:
+        files = publish_site.public_files()
+        publish_site.add_player_paths(files)
+        _BUILT.update(files)
+    return _BUILT
+
+
+def install_guide(html, target_id):
+    """One model guide from install.html, up to the next guide or the shared sections after them."""
+    start = re.search(rf'<section\b[^>]*\bmodel-guide\b[^>]*\bid="{re.escape(target_id)}"', html)
+    rest = html[start.start():]
+    end = re.search(r'<section\b[^>]*(?:\bmodel-guide\b|\bid="customize")', rest[1:])
+    return rest[:end.start() + 1]
+
+
 def load_players_config(identity):
     global_name = f"{identity['name'].upper()}_PLAYERS_CONFIG"
     source = (SITE / "players-config.js").read_text()
@@ -52,6 +72,8 @@ class FosiDapNeoSiteTests(unittest.TestCase):
                 "docs.html",
             )
         }
+        # The build writes the ECHO MINI and DAP Neo install guides from players-config.js.
+        cls.pages["install.html"] = built_site()["install.html"].decode()
 
     def test_players_config_is_single_source_of_truth_and_published(self):
         self.assertIn("players-config.js", publish_site.PUBLIC_FILES)
@@ -309,24 +331,26 @@ class FosiDapNeoSiteTests(unittest.TestCase):
             'data-release-update-checksum="fosi-neo"',
         ):
             self.assertIn(hook, install)
-        neo_section = install.split('id="fosi-neo"', 1)[1]
-        self.assertNotIn("SHA256SUMS", neo_section)
+        # site.js names the checksum file once a release publishes one.
+        for key in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            self.assertNotIn("SHA256SUMS", install_guide(install, key), key)
 
     def test_alpha_install_guides_match_player_files_and_feedback(self):
         install = self.pages["install.html"]
         self.assertNotIn("Emulator only", install)
-        self.assertEqual(install.count("issues/new?template=alpha-feedback.yml"), 3)
+        for key in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            self.assertIn("issues/new?template=alpha-feedback.yml", install_guide(install, key), key)
+        self.assertNotIn("issues/new?template=alpha-feedback.yml", install_guide(install, "echo"))
         for key, section in (("echo-mini-8gb", "mini_8gb"), ("fosi-neo", "fosi_neo")):
-            guide = install.split(f'id="{key}"', 1)[1].split("</section>", 1)[0]
+            guide = install_guide(install, key)
             board = self.identity[section]
-            self.assertIn(f'data-player-release-box="{key}">', guide)
+            self.assertIn(f'data-player-release-box="{key}" data-release-mode="card">', guide)
             self.assertIn(f'data-release-first-install-guide="{key}" hidden', guide)
             self.assertIn(f'data-release-stock-asset="{key}">{board["stock_install_file"]}', guide)
             self.assertIn(f'data-release-update-asset="{key}">{board["update_file"]}', guide)
             self.assertNotIn(self.identity["mini"]["stock_install_file"], guide)
             self.assertNotIn(self.identity["mini"]["update_file"], guide)
-            self.assertIn(f'href="recovery.html#{key}"', guide)
-            self.assertIn("issues/new?template=alpha-feedback.yml", guide)
+            self.assertIn(f'href="/recovery.html#{key}"', guide)
         self.assertIn("8 GB recovery tools", install)
         self.assertIn('href="install.html#echo-mini-8gb">ECHO MINI 8 GB', self.pages["hardware.html"])
         self.assertIn('href="install.html#echo-mini-512">ECHO MINI 512 MB', self.pages["hardware.html"])
@@ -643,8 +667,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
 class PlayerPathTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.files = publish_site.public_files()
-        publish_site.add_player_paths(cls.files)
+        cls.files = built_site()
 
     def test_each_hub_leads_from_releases_to_guides_features_buying_and_themes(self):
         import site_hub
@@ -693,6 +716,57 @@ class PlayerPathTests(unittest.TestCase):
         self.assertIn(f'href="/changelog.html#firmware-{stable_tag[1:].replace(".", "-")}"', echo)
         self.assertIn('data-guide-track="1.1" hidden', echo)
         self.assertIn('href="/echo/install.html?track=1.1#echo-alpha"', echo)
+
+    def test_each_target_gets_an_install_guide_laid_out_like_echos(self):
+        config = publish_site.load_players_config(self.files["players-config.js"])
+        install = self.files["install.html"].decode()
+        steps = ["get", "first-install", "setup", "update", "return-to-stock", "recovery"]
+        for target_id in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            with self.subTest(target=target_id):
+                target = config["targets"][target_id]
+                player = next(p for p in config["players"] if p["id"] == target["player"])
+                guide = install_guide(install, target_id)
+                self.assertRegex(guide, rf'^<section class="doc-layout wrap model-guide" id="{target_id}"')
+                nav = re.search(r'<nav class="contents".*?</nav>', guide, re.S)[0]
+                self.assertEqual(re.findall(r'href="#([^"]+)"', nav),
+                                 [f"{target_id}-{step}" for step in steps] + ["customize", "choose-player"])
+                places = [guide.index(f'id="{target_id}-{step}"') for step in steps]
+                self.assertEqual(places, sorted(places))
+                get = guide[:places[1]]
+                # Companion first, then a card per release track, then the player's own listing.
+                marks = ["companion-install-card", f'id="{target_id}-manual-download"', f'id="{target_id}-get-player"']
+                self.assertEqual([get.index(mark) for mark in marks], sorted(get.index(mark) for mark in marks))
+                self.assertIn("<h3>Easiest: update with Companion</h3>", get)
+                self.assertIn("Use USB for the first install.", get)
+                self.assertEqual(get.count("data-player-release-box="), len(player["tracks"]))
+                self.assertNotIn("Recommended", guide)
+                companion = re.search(r'<a [^>]*href="/companion.html#get"[^>]*>', get)[0]
+                self.assertIn(f'data-release-cta="{target_id}" data-release-cta-track="1.1" data-release-when="available"', companion)
+                self.assertEqual(" hidden" in companion, not has_release(config, target_id, "1.1"))
+                shop = re.search(r'<a [^>]*data-shop-for="([^"]+)" href="([^"]+)"[^>]*aria-describedby="([^"]+)"', get)
+                self.assertEqual(shop.group(1, 2), (player["shop"]["target"], player["shop"]["url"]))
+                self.assertIn(f'<p class="affiliate-disclosure" id="{shop[3]}">', get[shop.end():])
+                state = stock_install_state(target)
+                first = guide[places[1]:places[2]]
+                self.assertEqual("unverified Early Preview step" in first, state == "alpha")
+                self.assertEqual(f'data-release-first-install-guide="{target_id}" hidden' in first, state == "alpha")
+                self.assertIn(f'href="/recovery.html#{target_id}"', guide[places[4]:])
+
+    def test_install_guides_name_only_their_own_players_files(self):
+        config = publish_site.load_players_config(self.files["players-config.js"])
+        names = {target_id: {target["primaryAsset"], target["stockInstallFile"], target["volumeLabel"], *target["updateFiles"]}
+                 for target_id, target in config["targets"].items()}
+        names["echo"] |= {publish_site.IDENTITY["update_file"]}
+        for prefix in ("", "echo/", "echo-mini/", "fosi-dap-neo/"):
+            install = self.files[prefix + "install.html"].decode()
+            for target_id in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+                with self.subTest(page=prefix, target=target_id):
+                    guide = install_guide(install, target_id)
+                    others = set().union(*(found for key, found in names.items() if key != target_id)) - names[target_id]
+                    codes = {code.removeprefix("._") for code in re.findall(r"<code\b[^>]*>([^<]*)</code>", guide)}
+                    self.assertEqual(codes & others, set())
+                    for echo_only in ("Podium", "from-custom-firmware", "/echo/", "YOUR_ECHO"):
+                        self.assertNotIn(echo_only, guide)
 
     def test_homepage_sends_each_player_to_its_hub_and_offers_only_the_8gb_mini_listing(self):
         home = self.files["index.html"].decode()

@@ -149,6 +149,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
     def test_generic_step_links_open_each_players_own_steps(self):
         files = {name: (publisher.SITE / name).read_bytes()
                  for name in ("players-config.js", "install.html", "recovery.html")}
+        publisher.add_install_guides(files)
         files["docs.html"] = b"""<head></head><body>
             <a href="install.html#update">Update</a> <a href="install.html#usb">USB</a>
             <a href="install.html#return-to-stock">Stock</a> <a href="install.html#setup">Setup</a>
@@ -159,11 +160,12 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         expected = {
             # One target: its own step, the step around a nested one (#usb), or its section top.
             "fosi-dap-neo": ["/fosi-dap-neo/install.html#fosi-neo-update", "/fosi-dap-neo/install.html#fosi-neo-update",
-                             "/fosi-dap-neo/install.html#fosi-neo-return-to-stock", "/fosi-dap-neo/install.html#fosi-neo",
+                             "/fosi-dap-neo/install.html#fosi-neo-return-to-stock", "/fosi-dap-neo/install.html#fosi-neo-setup",
                              "/fosi-dap-neo/recovery.html#fosi-neo"],
-            # Both MINI editions have update steps; site.js picks the visitor's. Others go to the chooser.
+            # Both MINI editions have every install step; site.js picks the visitor's. Recovery steps
+            # they don't share go to the chooser.
             "echo-mini": ["/echo-mini/install.html#update", "/echo-mini/install.html#usb",
-                          "/echo-mini/install.html#choose-player", "/echo-mini/install.html#choose-player",
+                          "/echo-mini/install.html#return-to-stock", "/echo-mini/install.html#setup",
                           "/echo-mini/recovery.html#choose-player"],
             "echo": ["/echo/install.html#update", "/echo/install.html#usb", "/echo/install.html#return-to-stock",
                      "/echo/install.html#setup", "/echo/recovery.html#stock"],
@@ -184,6 +186,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
                       '#echo.model-guide:not(.is-active) :target', rule)
         # The selectors key on the route the build marks on <body> and the guide it activates.
         files = {name: (publisher.SITE / name).read_bytes() for name in ("players-config.js", "install.html")}
+        publisher.add_install_guides(files)
         pages = {"install.html": files["install.html"], **publisher.generate_player_pages(files)}
         for path, route, echo_active in (("install.html", None, True), ("echo/install.html", "echo", True),
                                          ("echo-mini/install.html", "echo-mini", False),
@@ -254,6 +257,8 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         files = {name: (publisher.SITE / name).read_bytes() for name in pages}
         files["players-config.js"] = (publisher.SITE / "players-config.js").read_bytes() if config is None else \
             f"globalThis.{publisher.PLAYERS_CONFIG_GLOBAL} = {json.dumps(config)};\n".encode()
+        if "install.html" in files:
+            publisher.add_install_guides(files)
         publisher.bind_release_labels(files)
         return {name: files[name].decode() for name in pages}
 
@@ -301,6 +306,16 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         self.assertIn("<p>Alpha downloads will appear here when published.</p>", preview)
         self.assertNotIn("/download/", preview)
         self.assertIn('<article class="download-card release-preview-card" data-player-preview-box="fosi-neo" hidden></article>', install)
+        # The generated guides' cards wait for a release with "Early Preview · Watch releases" and the build guide.
+        for target in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            card = re.search(rf'<article[^>]*data-player-release-box="{target}" data-release-mode="card">(.*?)</article>', install, re.S)[1]
+            short = config["targets"][target]["shortName"]
+            self.assertIn(f'<span class="release-badge release-badge--upcoming">Early Preview</span><h3>{short} firmware releases</h3>', card)
+            self.assertEqual(self.shown_links(card.replace('class="text-link" ', "")),
+                             [(releases, "Early Preview · Watch releases ↗"), ("build.html", "Build guide →")])
+            self.assertNotIn("/download/", card)
+            companion = re.search(rf'<a [^>]*href="companion.html#get" data-release-cta="{target}"[^>]*>', install)[0]
+            self.assertRegex(companion, r"\shidden\b")
         self.assertIn('data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">'
                       f'{stable}</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">'
                       'Early Preview</span></div>', pages["players.html"])
@@ -366,6 +381,7 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
 
     def test_local_alpha_preview_labels_the_staged_builds_without_live_links(self):
         files = {name: (publisher.SITE / name).read_bytes() for name in (*self.PAGES, "players-config.js", "site.js")}
+        publisher.add_install_guides(files)
         publisher.preview_alpha(files)
         publisher.bind_release_labels(files)
         index = files["index.html"].decode()
@@ -376,6 +392,25 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         preview = re.search(r'<article[^>]*id="echo-alpha"[^>]*>(.*?)</article>', install, re.S)[1]
         self.assertIn('aria-disabled="true" data-preview-tag="v1.1.0-alpha"', preview)
         self.assertNotIn("/tag/v1.1.0-alpha", preview)
+        # The generated guides look released, with every download of the unpublished build disabled.
+        config = publisher.load_players_config(files["players-config.js"])
+        for target in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
+            with self.subTest(target=target):
+                info = config["targets"][target]
+                card = re.search(rf'<article[^>]*data-player-release-box="{target}" data-release-mode="card">(.*?)</article>', install, re.S)[1]
+                self.assertIn(f'release-badge--alpha" data-release-channel="alpha">v1.1.0-alpha Preview</span><h3>Download {info["shortName"]}</h3>', card)
+                self.assertIn(f'aria-disabled="true" title="Local preview only. Download unavailable.">First install ({info["stockInstallFile"]}) ↓</a>', card)
+                self.assertIn(f'>Update ({info["primaryAsset"]}) ↓</a>', card)
+                self.assertNotIn("v1.1.0-alpha/", card)
+                # Only the releases page keeps a link.
+                self.assertEqual(re.findall(r'href="([^"]+)"', card), [config["releasesUrl"].rstrip("/")])
+                self.assertIn("<p data-local-preview>Local preview only. Alpha downloads are disabled.</p>", card)
+                companion = re.search(rf'<a [^>]*href="companion.html#get" data-release-cta="{target}"[^>]*>', install)[0]
+                self.assertNotRegex(companion, r"\shidden\b")
+                for tag in re.findall(rf'<[a-z]+ [^>]*data-release-first-install-guide="{target}"[^>]*>', install):
+                    self.assertNotRegex(tag, r"\shidden\b")
+                for tag in re.findall(rf'<p [^>]*data-release-first-install-pending="{target}"[^>]*>', install):
+                    self.assertRegex(tag, r"\shidden\b")
 
     def test_homepage_track_rows_match_the_manifest(self):
         config = self.raw_config()
