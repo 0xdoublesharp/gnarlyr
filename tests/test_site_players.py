@@ -866,7 +866,8 @@ class ReleaseTrackTests(unittest.TestCase):
         for key, track in tracks.items():
             with self.subTest(track=key):
                 self.assertIsNone(track["addonAbi"])
-                self.assertRegex(track["knownIssues"], r"^https://github\.com/0xdoublesharp/gnarlyr/blob/(?:v1\.0\.1|feat/1\.1)/firmware/docs/known-issues\.md$")
+                self.assertRegex(track["knownIssues"], rf"^https://github\.com/{re.escape(self.raw['repository'])}"
+                                 r"/blob/(?:v1\.0\.1|feat/1\.1)/firmware/docs/known-issues\.md$")
         self.assertIn("/blob/v1.0.1/", tracks["1.0"]["knownIssues"])
         self.assertEqual(tracks["1.1"]["upcoming"]["label"], "Early Preview")
         players = {player["id"]: player for player in self.raw["players"]}
@@ -903,7 +904,7 @@ class ReleaseTrackTests(unittest.TestCase):
 
     def test_aliases_follow_track_pins_and_never_replace_explicit_fields(self):
         config = self.config()
-        pin = {"tag": "v1.1.0-alpha.1", "assetName": "GNRNEO.IMG"}
+        pin = {"tag": "v1.1.0-alpha.1", "assetName": publish_site.IDENTITY["fosi_neo"]["update_file"]}
         config["targets"]["fosi-neo"]["releases"]["1.1"] = pin
         config["targets"]["echo"]["releases"]["prerelease"] = {"tag": "v1.1.0-alpha.2"}
         config["players"][1]["releaseTrack"] = "stable"

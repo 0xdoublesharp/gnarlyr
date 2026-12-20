@@ -269,7 +269,8 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
 
     def test_a_published_preview_replaces_early_preview_labels(self):
         config = self.raw_config()
-        config["targets"]["fosi-neo"]["releases"]["1.1"] = {"tag": "v1.1.0-alpha.1", "assetName": "GNRNEO.IMG"}
+        config["targets"]["fosi-neo"]["releases"]["1.1"] = {
+            "tag": "v1.1.0-alpha.1", "assetName": publisher.IDENTITY["fosi_neo"]["update_file"]}
         pages = self.bind(config)
         self.assertIn('data-player-release-pill="fosi-neo" data-release-channel="alpha">v1.1.0-alpha.1 Preview</span>', pages["install.html"])
         self.assertIn('data-player-funnel-alternate hidden>v1.1.0-alpha.1 Preview</p>', pages["hardware.html"])
