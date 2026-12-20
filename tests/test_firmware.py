@@ -238,8 +238,8 @@ class FuzzCommandTests(unittest.TestCase):
         self.assertEqual(fuzz_seeds.TARGETS["cover_image"], 1048576)
         paths = fuzz_seeds.FIXTURES["cover_image"]
         names = {path.name for path in paths}
-        self.assertTrue({"home.png", "cover-flow.png"} <= names)
-        self.assertEqual(len([name for name in names if re.fullmatch(r"home-[0-9a-f]{12}\.png", name)]), 1)
+        self.assertEqual({"home-landscape.png", "list.png", "home-portrait.png"}, names)
+        self.assertTrue(all(path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") for path in paths))
         self.assertTrue(all(path.is_file() for path in paths))
         self.assertEqual(len(fuzz_seeds.COVER_JPEG_FIXTURES), 3)
 
