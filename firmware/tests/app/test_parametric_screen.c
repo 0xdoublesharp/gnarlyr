@@ -321,6 +321,8 @@ static void shaping_sliders_and_preamp_fit_both_themes_in_all_native_layouts(voi
                 Rect graph = sound_shaping_screen_slider(&editor, &canvas, layout.plot);
                 CHECK(graph.height >= 2 * font_line_height(theme.fonts.small));
                 CHECK(graph.y + graph.height <= layout.preamp.y);
+                screen_snapshot_write(&canvas, "eq-shaping-adjust",
+                                      appearance * 100 + orientation * 10 + size);
             }
         }
     }
@@ -496,6 +498,64 @@ static void the_highlighted_row_is_named_once_in_every_layout(void)
     }
 }
 
+static void open_shaping(Theme *theme, int layout)
+{
+    start();
+    default_theme_set_orientation(theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+    default_theme_set_text_size(theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+    editor.config.theme = theme;
+    editor.list.theme = theme;
+    editor.shaping_requested = true;
+    editor.screen.enter(&editor, 0);
+    editor.screen.update(&editor, 0);
+}
+
+static void sound_shaping_names_the_highlighted_row_once_in_every_layout(void)
+{
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        Theme theme = BOARD_THEME;
+        open_shaping(&theme, layout);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        const char *name = editor.model.label(&editor, editor.list.selected);
+        text_spy_reset();
+        editor.screen.draw(&editor, &canvas);
+        CHECK(editor.shaping_mode && name[0] != 0);
+        CHECK_EQUAL(1, times_drawn(name));
+        screen_snapshot_write(&canvas, "eq-shaping-value", layout);
+    }
+}
+
+static void open_low_shelf(Theme *theme, TextSize size)
+{
+    start();
+    default_theme_set_text_size(theme, size);
+    settings.parametric =
+        (ParametricEq){.count = 1, .filters = {{105, 70, -23, PARAMETRIC_LOW_SHELF, true}}};
+    editor.config.theme = theme;
+    editor.list.theme = theme;
+    editor.screen.enter(&editor, 0);
+    editor.screen.update(&editor, 0);
+}
+
+static void the_landscape_value_wraps_whenever_the_graph_keeps_room(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = BOARD_THEME;
+        open_low_shelf(&theme, (TextSize)size);
+        int small = font_line_height(theme.fonts.small);
+        EqualizerPlotLayout layout = parametric_screen_layout(&editor);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        text_spy_reset();
+        editor.screen.draw(&editor, &canvas);
+        bool cramped = layout.primary.height == small && layout.plot.height < 4 * small;
+        CHECK(times_drawn("0.70") == 1 || cramped);
+        CHECK(layout.primary.y + layout.primary.height <= layout.plot.y);
+        screen_snapshot_write(&canvas, "eq-peq-value", size);
+    }
+}
+
 static void landscape_editors_keep_list_graph_captions_and_hints_apart(void)
 {
     for (int variant = 0; variant < 4 * TEXT_SIZE_COUNT; variant++) {
@@ -524,6 +584,8 @@ int main(void)
         TEST_CASE(failed_publication_keeps_the_saved_curve_and_slot_selection_works),
         TEST_CASE(every_native_layout_draws_the_editor_and_graph),
         TEST_CASE(the_highlighted_row_is_named_once_in_every_layout),
+        TEST_CASE(sound_shaping_names_the_highlighted_row_once_in_every_layout),
+        TEST_CASE(the_landscape_value_wraps_whenever_the_graph_keeps_room),
         TEST_CASE(adjusting_keeps_the_full_preamp_caption_visible_in_every_layout),
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
         TEST_CASE(landscape_editors_keep_list_graph_captions_and_hints_apart),

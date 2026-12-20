@@ -119,11 +119,15 @@ static void update(void *context, uint32_t now_ms)
     }
 }
 
-Rect equalizer_browser_plot_area(const Theme *theme)
+static Rect plot_area(EqualizerPlotLayout layout)
 {
-    EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
     return (Rect){layout.plot.x, layout.primary.y, layout.plot.width,
                   layout.plot.y + layout.plot.height - layout.primary.y};
+}
+
+Rect equalizer_browser_plot_area(const Theme *theme)
+{
+    return plot_area(equalizer_plot_layout(theme, (FooterHints){0}, true));
 }
 
 static void draw_plot(const EqualizerBrowser *browser, Canvas *canvas, EqualizerPlotLayout layout)
@@ -147,7 +151,7 @@ static void draw(void *context, Canvas *canvas)
     EqualizerBrowser *browser = context;
     const Theme *theme = browser->config.choice.theme;
     EqualizerPlotLayout layout = equalizer_plot_layout(theme, (FooterHints){0}, true);
-    layout.plot = equalizer_browser_plot_area(theme);
+    layout.plot = plot_area(layout);
     ListView *list = &browser->choice.list;
     list_view_fit_rows(list, list_view_rows_in(list, layout.list.height));
     canvas_fill_rect(canvas,
