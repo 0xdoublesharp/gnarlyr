@@ -16,6 +16,9 @@ LINK_POLL_MS = 3000
 RETRY_MS = 5000
 WAIT_MS = 10000
 IDLE_OFF_MS = 30000
+STANDBY_ENABLED = 6
+STANDBY_SETTLE_MS = 3000
+POWER_TAP_MS = 150
 SLOW_TICK_HZ = 200
 CORE0_RESTING_HZ = 24000000
 DAC_CLOCK = 0x010006
@@ -32,7 +35,7 @@ def said(pattern, name=BUDS):
 
 class PlayerImageTest(PlayerImageHarness):
     def bluetooth_rig(self, on_bluetooth=False, in_range=True, pauses_new_streams=False,
-                      volume=None, saved=True, prefer_bluetooth=False):
+                      volume=None, saved=True, prefer_bluetooth=False, standby=False):
         from player_emulator.bluetooth import Headphones
         from player_emulator.playback import Rig, ALBUM_COUNT
         from player_emulator.real_volume import real_volume
@@ -40,6 +43,9 @@ class PlayerImageTest(PlayerImageHarness):
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("bluetooth.bin", bluetooth_store(on_bluetooth, saved, prefer_bluetooth), None,
                         IDENTITY.data_directory)
+        if standby:
+            volume.add_file("settings.bin", settings_file(0, 4096, b58=STANDBY_ENABLED), None,
+                            IDENTITY.data_directory)
         toasts = []
 
         def prepare(machine):
@@ -445,6 +451,29 @@ class PlayerImageTest(PlayerImageHarness):
         self.run_until(rig, lambda: module.streaming, RETRY_MS + WAIT_MS)
         self.assertEqual(2, module.power_ups)
         self.assertTrue(module.clock_running())
+        self.assertEqual([], module.gated_accesses)
+        self.assert_healthy(rig.session)
+
+    def test_standby_stops_the_bluetooth_uart_clocks_and_waking_links_and_streams_again(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        rig, module, _ = self.bluetooth_rig(standby=True)
+        machine = rig.machine
+        states = []
+        machine.hook_symbol("extension_standby_follow", lambda: states.append(
+            machine.read_memory(machine.reg(UC_ARM_REG_R0), 1)[0]))
+        rig.open_songs()
+        self.run_until(rig, lambda: module.connected, RETRY_MS)
+        self.assertTrue(module.clock_running())
+        machine.hold_power(machine.milliseconds() + 20, POWER_TAP_MS)
+        self.run_until(rig, lambda: states and states[-1] == 1 and module.power_downs, WAIT_MS)
+        rig.run_for(STANDBY_SETTLE_MS)
+        self.assertFalse(module.clock_running())
+        machine.hold_power(machine.milliseconds() + 20, POWER_TAP_MS)
+        self.run_until(rig, lambda: states[-1] == 0 and module.connected, RETRY_MS + WAIT_MS)
+        self.assertEqual(2, module.power_ups)
+        self.assertTrue(module.clock_running())
+        rig.play_song(1)
+        self.run_until(rig, lambda: module.streaming, WAIT_MS)
         self.assertEqual([], module.gated_accesses)
         self.assert_healthy(rig.session)
 
