@@ -116,18 +116,9 @@ int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int 
 
 static void disc(Canvas *canvas, Point center, int radius, Color color)
 {
-    int reach = radius;
-    for (int row = 0; row <= radius; row++) {
-        while (reach * reach + row * row > radius * radius) {
-            reach--;
-        }
-        Rect span = {center.x - reach, center.y + row, reach * 2 + 1, 1};
-        canvas_fill_rect(canvas, span, color);
-        if (row != 0) {
-            span.y = center.y - row;
-            canvas_fill_rect(canvas, span, color);
-        }
-    }
+    neon_art_round(canvas,
+                   (Rect){center.x - radius, center.y - radius, 2 * radius + 1, 2 * radius + 1},
+                   radius, (NeonFill){color, color});
 }
 
 static uint32_t tape_position(const NowPlayingScreen *screen)
