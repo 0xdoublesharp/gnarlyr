@@ -161,7 +161,7 @@ The first payload starts right after the style table, the next one right after i
 
 Packs keep their palette and compatible tiles, icons, and cassette labels across players. Full-screen artwork appears at its native panel dimensions. The renderer uses the base artwork for layers authored for another player.
 
-Gnarlyr 1.1 accepts all 16 power frames together or none. With startup animation enabled, the player centers the frames and uses the normal startup and shutdown timings. For a 1.0.2 edition, omit the frames and include only one panel per tuple.
+Gnarlyr 1.1 accepts all 16 power frames together or none. With startup animation enabled, the player centers the frames and uses the normal startup and shutdown timings. For a 1.0 classic edition, omit the frames and include only one panel per tuple.
 
 Icon IDs are the explicit ordinal values of [`../firmware/src/ui/include/ui/icons.h`](../firmware/src/ui/include/ui/icons.h), beginning with Music at 1. Existing IDs must never be reordered or reused. Large icons run Music through Computer, then Info through Delete after the logo. Small icons run Play through Shuffle Small. Bolt, Bluetooth Small, Lock, Song Small and Plug are narrow. Shuffle, Display, Theme, Power, Sleep, Controls, Start, Rescan, Bluetooth, Key Plus, Key Minus, Key Play, Key Menu and Seek keep their IDs and boxes but have no built-in drawing, because no screen shows them; a pack may still carry art for them. `NONE` and `COUNT` are not assets. The builder accepts the corresponding lowercase names, such as `icon_music`, `icon_now_playing`, `icon_play` and `icon_bluetooth_small`.
 

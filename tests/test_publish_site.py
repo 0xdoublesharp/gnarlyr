@@ -196,6 +196,20 @@ class PlayerRoutePublicationTests(unittest.TestCase):
             echo = re.search(r'<section\b[^>]*\bid="echo"[^>]*>', page)[0]
             self.assertEqual("is-active" in echo, echo_active, path)
 
+    def test_without_javascript_each_player_route_shows_its_default_track_in_the_guide(self):
+        files = {name: (publisher.SITE / name).read_bytes() for name in ("players-config.js", "docs.html")}
+        pages = {"docs.html": files["docs.html"], **publisher.generate_player_pages(files)}
+        for path, track in (("docs.html", "1.0"), ("echo/docs.html", "1.0"), ("echo-mini/docs.html", "1.1"),
+                            ("fosi-dap-neo/docs.html", "1.1")):
+            page = pages[path].decode()
+            row = re.search(r'<div[^>]* data-guide-setting="STR_STEREO_WIDTH"[^>]*>', page)[0]
+            self.assertEqual("data-guide-preview" in row, track == "1.0", path)
+            self.assertNotIn("hidden", row, path)
+            preview = re.search(r'<span[^>]* data-guide-track="1.1"[^>]*>New mix…', page)[0]
+            self.assertEqual("hidden" in preview, track == "1.0", path)
+            alternate = re.search(r'<span[^>]* data-guide-track="1.0"[^>]*>New mixtape', page)[0]
+            self.assertEqual("hidden" in alternate, track == "1.1", path)
+
     def test_social_image_returns_the_single_render_or_nothing(self):
         name = "assets/social/player-echo-000000000000.png"
         self.assertEqual(name, publisher._find_social_image({name: b"", "assets/social/home-111111111111.png": b""},
@@ -266,6 +280,23 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         self.assertIn('data-player-release-summary="fosi-neo" data-player-funnel-alternate hidden>Early Preview</p>', pages["hardware.html"])
         self.assertIn('data-release-track-option="1.0">v1.0.1 Stable · ECHO</option>', pages["languages.html"])
         self.assertIn('data-release-track-option="1.1">Early Preview</option>', pages["languages.html"])
+
+    def test_track_badges_and_player_lists_are_written_from_the_manifest(self):
+        pages = self.bind(pages=("docs.html", "build.html", "hardware.html"))
+        self.assertIn('<span class="release-badge release-badge--upcoming track-badge" data-track-badge="1.1">'
+                      'Early Preview</span>', pages["docs.html"])
+        self.assertIn('<span data-track-players="1.0">ECHO</span>', pages["build.html"])
+        self.assertIn('<span data-track-players="1.1">ECHO, ECHO MINI, and DAP Neo</span>', pages["build.html"])
+        self.assertIn('<span data-player-tracks="echo">1.0 and 1.1</span>', pages["hardware.html"])
+        config = self.raw_config()
+        config["targets"]["echo"]["releases"]["1.1"] = {"tag": "v1.1.0-alpha.1", "assetName": "ECHOECHO.img"}
+        config["players"][1]["tracks"] = ["1.0", "1.1"]
+        config["targets"]["echo-mini-512"]["releases"] = {"1.0": None, "1.1": None}
+        config["targets"]["echo-mini-8gb"]["releases"] = {"1.0": None, "1.1": None}
+        pages = self.bind(config, pages=("docs.html", "build.html"))
+        self.assertIn('<span class="release-badge release-badge--alpha track-badge" data-track-badge="1.1">'
+                      'v1.1.0-alpha.1 Preview</span>', pages["docs.html"])
+        self.assertIn('<span data-track-players="1.0">ECHO and ECHO MINI</span>', pages["build.html"])
 
     def test_a_published_preview_replaces_early_preview_labels(self):
         config = self.raw_config()

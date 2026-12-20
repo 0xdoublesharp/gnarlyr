@@ -632,7 +632,7 @@ class PlayerPathTests(unittest.TestCase):
             headers = table.findall('thead/tr/th[@data-player-col]')
             self.assertEqual([th.text for th in headers], [t["shortName"] for t in targets])
             groups = table.findall('tbody/tr/th[@scope="rowgroup"]')
-            self.assertEqual([th.text for th in groups], ["Device", "Audio", f"{BRAND} v1.1"])
+            self.assertEqual([th.text for th in groups], ["Device", "Audio", BRAND])
             self.assertTrue(all(int(th.get("colspan")) == len(ids) + 1 for th in groups))
             for body in table.findall("tbody"):
                 self.assertIn(f'href="#{body.get("id")}"', page)

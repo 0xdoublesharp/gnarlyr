@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
-from site_guide import CONFIG as GUIDE_CONFIG, firmware_settings, guide_errors
+from site_guide import CONFIG as GUIDE_CONFIG, guide_errors, track_settings
 
 SPEC = importlib.util.spec_from_file_location("publish_site", Path(__file__).parents[1] / "tools/publish_site.py")
 publisher = importlib.util.module_from_spec(SPEC)
@@ -263,7 +263,7 @@ class PublishedLanguageTests(unittest.TestCase):
 
     def test_published_player_guides_cover_the_firmware_menus(self):
         config = json.loads(GUIDE_CONFIG.read_text())
-        errors = guide_errors(publisher.SITE, self.pages["docs.html"].source, config, firmware_settings(publisher.ROOT))
+        errors = guide_errors(publisher.SITE, self.pages["docs.html"].source, config, track_settings(publisher.ROOT))
         self.assertEqual(errors, [], "\n".join(errors))
 
     def test_comparison_price_links_reuse_the_hardware_offers(self):

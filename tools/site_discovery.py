@@ -23,7 +23,7 @@ HARDWARE_SECTIONS = (
         ("Single-ended SNR", "seSnr"), ("Balanced SNR", "balSnr"),
         ("Inline remote", "remote"), ("Bluetooth on stock", "bluetoothStock"), ("USB DAC", "usbDac"),
     )),
-    (BRAND.lower(), f"{BRAND} v1.1", (
+    (BRAND.lower(), BRAND, (
         ("Bluetooth output", "bluetooth"), ("Equalizer", "eq"), ("Wired DSD64", "dsd64"),
         ("192 kHz wideband", "wideband"), ("Display driver", "displayDriver"),
         ("CPU clock", "clock"), ("Firmware build", "build"), ("USB drive label", "volumeLabel"),

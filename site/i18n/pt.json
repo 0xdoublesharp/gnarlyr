@@ -1038,9 +1038,9 @@
       "translation": "Crie um mix"
     },
     "home.mix-copy": {
-      "source": "Build a two-sided tape for the ride home, or make a MixCD on DAP Neo.",
-      "source_sha256": "08927c0668d0558da043e701c7c91264819fb8e525eb22e5367b464c81b7fd0a",
-      "translation": "Monte uma fita de dois lados para a volta para casa ou crie um MixCD no DAP Neo."
+      "source": "Build a two-sided tape for the ride home, or burn a MixCD with Gnarlyr 1.1.",
+      "source_sha256": "0db325c0c6e0d396d90ee2c3d498e323671cb5aef253741ed0bc9ccebbf88306",
+      "translation": "Monte uma fita de dois lados para a volta para casa ou grave um MixCD com o Gnarlyr 1.1."
     },
     "home.recap": {
       "source": "Listening Recap",

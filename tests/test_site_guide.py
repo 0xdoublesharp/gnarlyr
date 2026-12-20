@@ -7,7 +7,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from site_guide import CONFIG, firmware_settings, guide_errors
+from site_guide import CONFIG, firmware_settings, guide_errors, players_config, track_settings, track_sources
 
 
 class GuideCoverageTests(unittest.TestCase):
@@ -16,7 +16,7 @@ class GuideCoverageTests(unittest.TestCase):
         cls.site = ROOT / "site"
         cls.source = (cls.site / "docs.html").read_text()
         cls.config = json.loads(CONFIG.read_text())
-        cls.settings = firmware_settings(ROOT)
+        cls.settings = track_settings(ROOT)
 
     def issues(self, old, new):
         self.assertIn(old, self.source)
@@ -40,18 +40,21 @@ class GuideCoverageTests(unittest.TestCase):
             return text
 
         with mock.patch.object(Path, "read_text", read_with_new_setting):
-            settings = firmware_settings(ROOT)
-        self.assertIn("STR_NEW_SETTING", settings)
+            settings = track_settings(ROOT)
+        self.assertIn("STR_NEW_SETTING", settings["1.1"])
+        self.assertNotIn("STR_NEW_SETTING", settings["1.0"])
         errors = guide_errors(self.site, self.source, self.config, settings)
-        self.assertIn("echo undocumented settings: STR_NEW_SETTING", errors)
-        self.assertIn("echo-mini undocumented settings: STR_NEW_SETTING", errors)
-        self.assertIn("fosi-neo undocumented settings: STR_NEW_SETTING", errors)
+        self.assertIn("echo 1.1 undocumented settings: STR_NEW_SETTING", errors)
+        self.assertIn("echo-mini 1.1 undocumented settings: STR_NEW_SETTING", errors)
+        self.assertIn("fosi-neo 1.1 undocumented settings: STR_NEW_SETTING", errors)
+        self.assertFalse(any(error.startswith("echo 1.0 undocumented") for error in errors))
 
     def test_playback_rows_require_labels_from_both_layouts_without_the_action_values(self):
+        current = self.settings["1.1"]
         self.assertTrue({"STR_BUTTON_VOL_UP_HOLD", "STR_BUTTON_PLAY_TAP", "STR_SIDE_CW",
-                         "STR_CHIP_HOLD_CENTER"} <= self.settings)
-        self.assertNotIn("STR_BUTTON_KEEP_RAISING", self.settings)
-        self.assertNotIn("STR_BUTTON_TRACK_ACTIONS", self.settings)
+                         "STR_CHIP_HOLD_CENTER"} <= current)
+        self.assertNotIn("STR_BUTTON_KEEP_RAISING", current)
+        self.assertNotIn("STR_BUTTON_TRACK_ACTIONS", current)
         errors = self.issues('data-guide-model="fosi-neo" hidden data-guide-setting="STR_WHEEL_ACCELERATION"',
                              'data-guide-setting="STR_WHEEL_ACCELERATION"')
         self.assertIn("echo documents a setting for another player: STR_WHEEL_ACCELERATION", errors)
@@ -75,3 +78,39 @@ class GuideCoverageTests(unittest.TestCase):
         self.assertIn("echo-mini guide topic date-time needs a screenshot for this player", errors)
         self.assertIn("echo screenshot needs a capture recipe for this player: assets/screens/echo-mini/date-time.png",
                       errors)
+
+    STEREO_WIDTH = '<div data-guide-setting="STR_STEREO_WIDTH" data-guide-since="1.1" data-guide-preview>'
+
+    def test_each_track_reads_its_own_release(self):
+        config, identity = players_config(ROOT)
+        stable = config["targets"]["echo"]["releases"]["1.0"]["tag"]
+        self.assertEqual(track_sources(config, identity["version"]), {"1.0": stable, "1.1": None})
+        released = firmware_settings(ROOT, stable)
+        # 1.0 names its button rows LABELS; they must still count.
+        self.assertTrue({"STR_BUTTON_VOL_UP_TAP", "STR_BUTTON_PLAY_TAP", "STR_BUTTON_MENU_HOLD"} <= released)
+        new = {"STR_STEREO_WIDTH", "STR_REVERSE_STEREO", "STR_FINE_VOLUME", "STR_SCREEN_TRANSITION", "STR_EVERSCROLL",
+               "STR_PREFERRED_OUTPUT", "STR_AUTO_SCAN", "STR_GENRE_VIEW", "STR_CHIP_HOLD_BACK", "STR_MUSIC"}
+        self.assertEqual(released & new, set())
+        self.assertTrue(new <= self.settings["1.1"])
+        config["targets"]["echo-mini-512"]["releases"]["1.0"] = {"tag": "v1.0.0"}
+        with self.assertRaisesRegex(ValueError, "Track 1.0 needs one pinned release"):
+            track_sources(config, identity["version"])
+
+    def test_a_newer_track_setting_must_be_scoped_to_its_track(self):
+        errors = self.issues(self.STEREO_WIDTH, '<div data-guide-setting="STR_STEREO_WIDTH">')
+        self.assertIn("echo 1.0 documents settings its firmware lacks: STR_STEREO_WIDTH", errors)
+        self.assertFalse(any(error.startswith(("echo 1.1", "echo-mini", "fosi-neo")) for error in errors))
+
+    def test_a_setting_scoped_to_the_wrong_track_goes_undocumented_there(self):
+        errors = self.issues(self.STEREO_WIDTH, '<div data-guide-setting="STR_STEREO_WIDTH" data-guide-track="1.0">')
+        self.assertIn("echo 1.1 undocumented settings: STR_STEREO_WIDTH", errors)
+        self.assertIn("echo-mini 1.1 undocumented settings: STR_STEREO_WIDTH", errors)
+        self.assertIn("echo 1.0 documents settings its firmware lacks: STR_STEREO_WIDTH", errors)
+
+    def test_newer_track_items_start_collapsed_with_their_badge(self):
+        errors = self.issues(self.STEREO_WIDTH, '<div data-guide-setting="STR_STEREO_WIDTH" data-guide-since="1.1">')
+        self.assertTrue(any(error.startswith("Initial visibility differs") for error in errors), errors)
+        self.assertNotIn("echo 1.0 documents settings its firmware lacks: STR_STEREO_WIDTH", errors)
+        errors = self.issues('<dt>Stereo width <span class="release-badge release-badge--upcoming track-badge" '
+                             'data-track-badge="1.1">Early Preview</span></dt>', '<dt>Stereo width</dt>')
+        self.assertTrue(any(error.startswith("An item since 1.1 needs one badge") for error in errors), errors)

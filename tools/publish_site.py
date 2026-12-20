@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from common import parse_players_config
 import site_discovery
+from site_guide import track_state
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -437,6 +438,17 @@ def _set_hidden(tag, hidden):
     return re.sub(r"""\shidden(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?(?=[\s/>])""", "", tag, count=1)
 
 
+def _set_flag(tag, name, present):
+    """Add or remove a valueless attribute."""
+    found = re.search(r"\s" + re.escape(name) + r"""(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?(?=[\s/>])""", tag)
+    if bool(found) == present:
+        return tag
+    if present:
+        end = len(tag) - (2 if tag.endswith("/>") else 1)
+        return tag[:end] + f" {name}" + tag[end:]
+    return tag[:found.start()] + tag[found.end():]
+
+
 def _set_class(tag, name, present):
     match = re.search(r"""(\sclass=)(["'])(.*?)\2""", tag, re.S)
     if not match:
@@ -495,8 +507,14 @@ def _show_player_static(source, page_name, player, config):
                 in_guide = True
                 tag = re.sub(r'(\sdata-player-guide=)(["\'])[^"\']*\2',
                              lambda found: f"{found[1]}{found[2]}{html_escape(player['id'], quote=True)}{found[2]}", tag, count=1)
-            if in_guide and match.start() < guide_end and ("data-guide-model" in attrs or tag.lower().startswith("<figure")):
-                return _set_hidden(tag, not matches(attrs.get("data-guide-model", guide_default)))
+            tracked = "data-guide-track" in attrs or "data-guide-since" in attrs
+            modeled = "data-guide-model" in attrs or tag.lower().startswith("<figure")
+            if in_guide and match.start() < guide_end and (modeled or tracked):
+                # Mirror site.js: a player route shows its own default track.
+                shown = not modeled or matches(attrs.get("data-guide-model", guide_default))
+                state = track_state(attrs, player["defaultTrack"]) if tracked else "shown"
+                tag = _set_hidden(tag, not shown or state == "hidden")
+                return _set_flag(tag, "data-guide-preview", shown and state == "preview")
         scope = next((attrs[name] for name in _SCOPE_ATTRIBUTES if name in attrs), None)
         if scope is not None:
             return _set_hidden(tag, not matches(scope))
@@ -674,7 +692,15 @@ def _fill(source, attribute, render):
     return pattern.sub(replace, source)
 
 
-RELEASE_SLOTS = (b"data-player-release-", b"data-player-preview-", b"data-release-track")
+RELEASE_SLOTS = (b"data-player-release-", b"data-player-preview-", b"data-release-track", b"data-track-",
+                 b"data-player-tracks")
+
+
+def _join(items):
+    """An English list with an Oxford comma."""
+    items = list(items)
+    return items[0] if len(items) == 1 else " and ".join(items) if len(items) == 2 \
+        else ", ".join(items[:-1]) + ", and " + items[-1]
 
 
 def bind_release_labels(files):
@@ -754,6 +780,18 @@ def bind_release_labels(files):
         names = [player["shortName"] for player in listed] if len(listed) < len(config["players"]) else []
         return tag, html_escape(" · ".join([_track_label(config, track_id), *names]))
 
+    def track_badge(tag, track_id, _):
+        release = _track_release(config, known("track", track_id, tracks))
+        channel = _release_channel(release) if release else "upcoming"
+        return (_set_attribute(tag, "class", f"release-badge release-badge--{channel} track-badge"),
+                html_escape(_track_label(config, track_id)))
+
+    def players_on_track(tag, track_id, _):
+        return tag, html_escape(_join(player["shortName"] for player in track_players(known("track", track_id, tracks))))
+
+    def player_tracks(tag, player_id, _):
+        return tag, html_escape(_join(players[known("player", player_id, players)]["tracks"]))
+
     for name in pages:
         source = original = files[name].decode()
         source = _fill(source, "data-player-release-pill", pill)
@@ -765,6 +803,9 @@ def bind_release_labels(files):
                         lambda match: "".join(release_box(match[1], match[2], match[3]) or (match[1], match[3])) + match[4],
                         source, flags=re.S)
         source = _fill(source, "data-release-track-option", track_option)
+        source = _fill(source, "data-track-badge", track_badge)
+        source = _fill(source, "data-track-players", players_on_track)
+        source = _fill(source, "data-player-tracks", player_tracks)
 
         def track_row(match):
             # A row carries each translated label word its track can show; keep the one that applies.
