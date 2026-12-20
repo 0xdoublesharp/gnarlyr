@@ -108,8 +108,17 @@ if(ECHO_BOARD STREQUAL "mini-512")
     )
     player_add_boot_test(mini-512 device_image test_mini_boot.py --board mini-512)
     player_add_boot_test(mini-8gb mini_8gb_image test_mini_boot.py --board mini-8gb)
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_14_usb_prompt.py"
+        mini_512_usb_prompt 200 900
+        test_a_cable_plugged_in_while_the_player_runs_asks_before_it_connects
+        test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
+    )
 elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_boot_test(fosi-neo device_image test_neo_boot.py)
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_14_usb_prompt.py"
+        fosi_neo_usb_prompt 100 900
+        test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
+    )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_throughput.py"
         fosi_neo_usb_storage 300 900
         test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal
