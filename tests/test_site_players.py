@@ -122,7 +122,7 @@ class FosiDapNeoSiteTests(unittest.TestCase):
         install_html = self.pages["install.html"]
         self.assertIn('data-player-preview-pill="echo"', install_html)
         self.assertIn('id="echo-alpha" data-player-preview-box="echo"', install_html)
-        self.assertIn('href="/echo/install.html#echo-alpha"', self.pages["index.html"])
+        self.assertIn('<div data-release-track="1.1">', self.pages["index.html"])
         self.assertIn('compare=echo-versions&amp;differences=1#feature-matrix', install_html)
         self.assertNotIn('data-primary-only', players_html)
         for target_id in ("echo", "echo-mini-512", "echo-mini-8gb", "fosi-neo"):
@@ -913,6 +913,47 @@ class ReleaseTrackTests(unittest.TestCase):
         self.assertEqual(config["players"][1]["releaseTrack"], "stable")
         legacy = {"players": [{"id": "echo"}], "targets": {"echo": {"releases": {"stable": None, "prerelease": None}}}}
         self.assertEqual(release_aliases(json.loads(json.dumps(legacy))), legacy)
+
+    # Release labels come from players-config.js. These files and spans legitimately carry a version.
+    VERSIONED_FILES = {
+        "players-config.js",           # the release manifest itself
+        "changelog.html",              # version history
+        "language-catalog.js",         # generated from the firmware's string catalogue
+        "language-catalog-stable.js",  # the v1.0.0 release's language catalogue asset
+    }
+    VERSIONED_SPANS = (
+        # Absolute URLs: pinned release downloads, tags and source links. tools/release.py checks the pins.
+        re.compile(r"https?://[^\s\"'<>)]+"),
+        # Theme pack versions, which are independent of the firmware.
+        re.compile(r"""\bversion["']?:\s*["']1\.0\.0["']"""),
+        # Companion's own release, which players-config.js does not describe.
+        re.compile(r'<p class="eyebrow">v1\.0\.1 Stable</p><h3>macOS'),
+        # Firmware releases that published language packs, before GitHub hydration adds later ones.
+        re.compile(r'new Set\(\["v1\.0\.0", "v1\.0\.1", stable\.tag\]\)'),
+        re.compile(r'compareSemver\(tag, "v1\.0\.0"\)'),
+    )
+    # The comparison cites stock and peer firmware such as "Fosi · 1.6.2" or "Q2 Pod 1.9.5".
+    PEER_VERSION_FILES = {"comparison.html"}
+    FIRMWARE_VERSIONS = (
+        (re.compile(r"(?<![\w-])v1\.\d+\.\d+(?:-[0-9A-Za-z.]+)?"), set()),
+        (re.compile(r"(?<![\w.])1\.\d+\.\d+(?![\w.])"), PEER_VERSION_FILES),
+        (re.compile(r"(?<![\w.])1\.\d+(?:\.\d+)?-(?:alpha|beta|rc)", re.I), set()),
+        (re.compile(r"(?<![\w.])1\.\d+(?:\.x)?\s+(?:alpha|beta|stable|preview|early\s+preview)\b", re.I), set()),
+    )
+
+    def test_release_labels_and_versions_come_from_the_manifest(self):
+        found = []
+        for path in sorted(SITE.rglob("*")):
+            relative = path.relative_to(SITE).as_posix()
+            if path.suffix not in {".html", ".js", ".mjs"} or relative in self.VERSIONED_FILES:
+                continue
+            text = path.read_text()
+            for span in self.VERSIONED_SPANS:
+                text = span.sub(" ", text)
+            for pattern, exempt in self.FIRMWARE_VERSIONS:
+                if relative not in exempt:
+                    found += [f"{relative}: {match[0]}" for match in pattern.finditer(text)]
+        self.assertEqual(found, [])
 
     def test_track_schema_rejects_configs_the_site_cannot_label(self):
         def broken(change):

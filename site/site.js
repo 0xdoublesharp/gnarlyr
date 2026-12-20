@@ -674,8 +674,17 @@
       if (Array.isArray(el.children)) el.children.length = 0;
     }
 
+    function releaseTrack(tag) {
+      const version = parseVersionTag(tag);
+      return version ? PLAYERS_CONFIG.tracks?.[`${version.majorRaw}.${version.minorRaw}`] || null : null;
+    }
+
+    // The two brand release labels from docs/brand-voice.md: "<tag> Stable" and "<tag> Preview".
     function formatReleaseLabel(release) {
-      return release.tag;
+      const stable = release.channel === 'stable';
+      const track = releaseTrack(release.tag);
+      const label = track && (track.channel === 'stable') === stable ? track.label : stable ? 'Stable' : 'Preview';
+      return `${release.tag} ${label}`;
     }
 
     function unavailableLabel(info) {
@@ -730,8 +739,12 @@
       return labels.filter(Boolean).join(' · ') || 'Source build';
     }
 
-    function echoEditions(info) {
-      if (info.targetId !== 'echo' || info.primary?.channel !== 'stable' || !info.preview) return false;
+    // A player on a stable track and a newer preview track offers one image per track.
+    function trackEditions(info) {
+      const profile = PLAYER_MAP.get(info.playerId);
+      const tracks = PLAYERS_CONFIG.tracks || {};
+      if ((profile?.tracks || []).length < 2 || tracks[profile.defaultTrack]?.channel !== 'stable'
+        || info.primary?.channel !== 'stable' || !info.preview) return false;
       return ['primary', 'preview'].every(track => {
         const update = info.update?.[track];
         const first = info.firstInstall?.[track];
@@ -861,8 +874,9 @@
       clearChildren(box);
       const sameRelease = Boolean(updatePreview && firstPreview && updatePreview.tag === firstPreview.tag);
       const sameAsset = Boolean(sameRelease && updatePreview.assetName === firstPreview.assetName);
-      const editions = echoEditions(info);
-      const echoAlpha = editions && /^v1\.1\.\d+-alpha/.test(anchor.tag);
+      const editions = trackEditions(info);
+      const previewTrack = editions ? releaseTrack(anchor.tag) : null;
+      const newFeatures = previewTrack && previewTrack.channel !== 'stable' && previewTrack.highlights;
       const head = createEl('div', { class: 'release-card-head' });
       const titleTag = updatePreview && firstPreview && !sameRelease
         ? `${updatePreview.tag} / ${firstPreview.tag}`
@@ -896,8 +910,8 @@
           ? `Use ${updatePreview.assetName}. Check it against ${updatePreview.checksumName} before copying.`
           : `Use ${updatePreview.assetName}.`;
       }
-      if (echoAlpha) {
-        copyText = `Try MixCDs, stereo width and animated themes. For a first install or update, use this version’s ${anchor.assetName}.`;
+      if (newFeatures) {
+        copyText = `Try ${newFeatures}. For a first install or update, use this version’s ${anchor.assetName}.`;
         if (anchor.checksumUrl) copyText += ` Verify it against the matching ${anchor.checksumName}.`;
       } else if (updatePreview && !firstPreview && (!verifiedStockFile(targetConfig) || targetConfig.id === 'echo')) {
         copyText += ' Only for players already running Gnarlyr.';
@@ -908,15 +922,15 @@
       const meta = createEl('div', { class: 'download-meta' });
       if (updatePreview && firstPreview && !sameRelease) {
         meta.append(
-          createEl('a', { class: 'text-link', href: firstPreview.releaseUrl }, `${formatReleaseLabel(firstPreview)} release notes ↗`),
-          createEl('a', { class: 'text-link', href: updatePreview.releaseUrl }, `${formatReleaseLabel(updatePreview)} release notes ↗`),
+          createEl('a', { class: 'text-link', href: firstPreview.releaseUrl }, `${firstPreview.tag} release notes ↗`),
+          createEl('a', { class: 'text-link', href: updatePreview.releaseUrl }, `${updatePreview.tag} release notes ↗`),
         );
       } else {
         meta.append(
-          createEl('a', { class: 'text-link', href: anchor.releaseUrl }, `${formatReleaseLabel(anchor)} release notes ↗`),
+          createEl('a', { class: 'text-link', href: anchor.releaseUrl }, `${anchor.tag} release notes ↗`),
         );
       }
-      meta.append(echoAlpha
+      meta.append(newFeatures
         ? createEl('a', { class: 'text-link', href: `https://github.com/${PLAYERS_CONFIG.repository}/issues/new?template=alpha-feedback.yml` }, 'Give feedback ↗')
         : createEl('a', { class: 'text-link', href: releasesBaseUrl() }, 'All GitHub Releases ↗'));
       box.append(head, copy, actions, meta);
@@ -943,7 +957,7 @@
         const sameRelease = Boolean(updateRec && firstRec && updateRec.tag === firstRec.tag);
         const sameAsset = Boolean(sameRelease && updateRec.assetName === firstRec.assetName);
         const hasSplitTracks = Boolean(updateRec && firstRec && !sameAsset);
-        const editions = echoEditions(info);
+        const editions = trackEditions(info);
 
         const badgeSlot = box.querySelector('[data-release-badge-slot]');
         if (badgeSlot) {
@@ -2267,6 +2281,7 @@
       config: PLAYERS_CONFIG,
       parseVersionTag,
       compareSemver,
+      formatReleaseLabel,
       matchTargetAssets: (targetId, assets) => matchTargetAssets(TARGET_MAP.get(targetId), assets),
       resolveTarget: resolveTargetReleases,
       resolveAll: resolveAllReleases,

@@ -129,11 +129,13 @@ class PublishedLanguageTests(unittest.TestCase):
             self.assertIn(messages["home.m010"]["translation"], html)
             self.assertIn(f'<a href="/brand.html">{messages["home.m151"]["translation"]}</a>', html)
             self.assertIn(f'<a href="/changelog.html">{messages["home.m183"]["translation"]}</a>', html)
-            for channel, key in (("stable", "home.m185"), ("alpha", "home.m186")):
-                self.assertIn(f'release-badge--{channel}">{messages[key]["translation"]}</span>', html)
-            for slug, key in (("echo", "home.m187"), ("echo-mini", "home.m188"), ("fosi-dap-neo", "home.m189")):
-                self.assertIn(f'<a href="/{slug}/install.html">{messages[key]["translation"]}</a>', html)
-            self.assertIn(f'<a href="/echo/install.html#echo-alpha">{messages["home.m190"]["translation"]}</a>', html)
+            stable = publisher.load_players_config(self.files["players-config.js"])["targets"]["echo"]["releases"]["stable"]
+            for channel, key, tag in (("stable", "home.m185", stable["tag"] + " "), ("alpha", "home.m186", "")):
+                self.assertIn(f'release-badge--{channel}">{tag}{messages[key]["translation"]}</span>', html)
+            # The build lists each track's players from players-config.js, by product name.
+            for href, name in (("/echo/install.html", "ECHO"), ("/echo-mini/install.html", "ECHO MINI"),
+                               ("/fosi-dap-neo/install.html", "DAP Neo"), ("/echo/install.html#echo-alpha", "ECHO")):
+                self.assertIn(f'<a href="{href}">{name}</a>', html)
             self.assertNotIn(english["home.m010"]["source"], html)
 
     def test_canonicals_hreflang_and_social_locales_are_reciprocal(self):

@@ -502,8 +502,8 @@ test('ECHO offers two identically named images with their own versions, checksum
   for (const tags of [[alpha, stable], [stable, alpha]]) {
     await releases.refresh({ releases: tags.map(entry) });
     assert.equal(releases.get('echo').primary.tag, stable);
-    assert.deepEqual(badges.children.map(el => el.textContent), [stable, alpha]);
-    assert.equal(pill.textContent, alpha);
+    assert.deepEqual(badges.children.map(el => el.textContent), [stable + ' Stable', alpha + ' Preview']);
+    assert.equal(pill.textContent, alpha + ' Preview');
     for (const [box, version] of [[primary, stable], [preview, alpha]]) {
       const links = box.querySelectorAll('a');
       assert.equal(links[0].textContent, `Download ${version} ↓`);
@@ -512,9 +512,20 @@ test('ECHO offers two identically named images with their own versions, checksum
       assert.equal(links[2].getAttribute('href'), `${repoReleases}/tag/${version}`);
     }
   }
+  const config = runInNewContext(`${configSource}; ${configGlobalName};`, {});
+  assert.ok(preview.collectText().includes(`Try ${config.tracks['1.1'].highlights}.`));
+  assert.ok(preview.collectText().includes('Give feedback ↗'));
   await releases.refresh({ releases: [entry(stable)] });
   assert.equal(pill.hidden, true);
   assert.ok(!preview.collectText().includes('Download ' + alpha));
+
+  // The two editions come from the player's tracks, not its id.
+  config.players.find(player => player.id === 'echo').tracks = ['1.0'];
+  const single = new FakeElement('article', { 'data-player-preview-box': 'echo' });
+  const other = bootSite({ href: `${siteOrigin}/install.html`, customConfig: config, buildDom(body) { body.append(single); } });
+  await other.window[releasesApiName].refresh({ releases: [alpha, stable].map(entry) });
+  assert.ok(single.collectText().includes(alpha));
+  assert.ok(!single.collectText().includes('Try '));
 });
 
 test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 prerelease and asset matching', async () => {
@@ -640,7 +651,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.equal(echoHeading.textContent, brandName);
   assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/v1.0.1/ECHOECHO.img`);
   assert.equal(echoPreviewBox.hidden, false);
-  assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'v1.1.0-alpha.1');
+  assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'v1.1.0-alpha.1 Preview');
   assert.match(echoPreviewBox.collectText(), /Use GNRECHO\.IMG\. Check it against SHA256SUMS before copying/);
   assert.match(echoBadges.collectText(), /v1\.0\.1/);
   assert.match(echoBadges.collectText(), /v1\.1\.0-alpha\.1/);
@@ -676,7 +687,7 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   assert.match(neoBadges.collectText(), /v1\.1\.0-alpha\.1/);
   assert.ok(neoBox.collectText().includes(`First install (${neoStockImage})`));
   assert.ok(neoBox.collectText().includes(neoImage));
-  assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1');
+  assert.equal(neoSummary.textContent, 'v1.1.0-alpha.1 Preview');
 });
 
 test('pinned and cached alpha releases pair first installs with the matching update only', () => {
@@ -716,7 +727,7 @@ test('pinned and cached alpha releases pair first installs with the matching upd
     assert.equal(box.hidden, false);
     assert.ok(box.collectText().includes(mini8gbStockImage));
     assert.equal(preview.hidden, true);
-    assert.equal(pill.textContent, tag);
+    assert.equal(pill.textContent, tag + ' Preview');
     assert.equal(api.get('fosi-neo').primary.assetName, neoImage);
     assert.equal(api.get('fosi-neo').firstInstall.primary.assetName, neoStockImage);
     assert.equal(stock.hidden, false);
@@ -2161,7 +2172,7 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(header.children[1], menu);
   assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player: Snowsky ECHO');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'ECHO');
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
   await window[releasesApiName].refresh({
     releases: [
       {
@@ -2176,7 +2187,7 @@ test('the header player menu persists selection, refreshes release labels, and s
       },
     ],
   });
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.2 · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.2 Stable · Early Preview');
   const options = menu.querySelectorAll('[data-player-choice]');
   assert.equal(options[0].getAttribute('aria-pressed'), 'true');
   const selectionEvents = dispatched.length;
@@ -2186,7 +2197,7 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(window[playerApiName].get(), 'fosi-neo');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'DAP Neo');
   assert.equal(options[2].getAttribute('aria-pressed'), 'true');
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.1.0-alpha.1 Preview');
   assert.equal(storage.get(playerStorageKey), 'fosi-neo');
   assert.equal(storage.get(targetStorageKey), 'fosi-neo');
   // Leaving the route must not let page scripts react first and rewrite the current history entry.
@@ -2282,7 +2293,7 @@ test('the first 1.1.0 alpha release replaces upcoming placeholders without offer
     assert.doesNotMatch(box.collectText(), /Early Preview/);
   }
   assert.equal(preview.hidden, false);
-  assert.equal(preview.querySelector('.release-badge').textContent, 'v1.1.0-alpha');
+  assert.equal(preview.querySelector('.release-badge').textContent, 'v1.1.0-alpha Preview');
 });
 
 test('only English funnel pages get the global player bar', () => {

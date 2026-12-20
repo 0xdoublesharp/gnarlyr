@@ -37,6 +37,8 @@ def check_tracks(config):
         issues = track.get("knownIssues", False)
         if issues is not None and not (isinstance(issues, str) and issues.startswith("https://")):
             raise ValueError(f"{where} knownIssues must be null or an https URL")
+        if not isinstance(track.get("highlights", ""), str):
+            raise ValueError(f"{where} highlights must be a short phrase")
         upcoming = track.get("upcoming")
         if upcoming is not None:
             if track["channel"] == "stable":

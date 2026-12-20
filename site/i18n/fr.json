@@ -1013,34 +1013,14 @@
       "translation": "Notes de version"
     },
     "home.m185": {
-      "source": "1.0 Stable",
-      "source_sha256": "9e02d4bf4337d7e672c69639db41cc62a84624de2bbcb526905089f14e0277d9",
-      "translation": "1.0 Stable"
+      "source": "Stable",
+      "source_sha256": "90ee305714d7103317705bfffd734c654b78807e5a0f51fcc61bc1d81105ebd1",
+      "translation": "Stable"
     },
     "home.m186": {
-      "source": "1.1 Alpha",
-      "source_sha256": "e4c3809e7105c71ec123a3eba1b52f758ee290b4523edb5559f0b4103d1a6675",
-      "translation": "1.1 Alpha"
-    },
-    "home.m187": {
-      "source": "Snowsky ECHO",
-      "source_sha256": "273e94225ce480ea4dcf8bc3abe42c2d2991703907093fdc873cb1be55ab1563",
-      "translation": "Snowsky ECHO"
-    },
-    "home.m188": {
-      "source": "ECHO MINI",
-      "source_sha256": "36dfc1a903394dc4c642690e7fdf7f7658eb66c520abfd3eae2d138f4030bda5",
-      "translation": "ECHO MINI"
-    },
-    "home.m189": {
-      "source": "DAP Neo",
-      "source_sha256": "c26cd14cfa81142942d196e8f4618c6765d5ff9b3fc128000d98236bb8e511e6",
-      "translation": "DAP Neo"
-    },
-    "home.m190": {
-      "source": "ECHO",
-      "source_sha256": "23c3bebf31826568ef891d4c8f852b3875d2e5beff0ca44e02bd310c892c0923",
-      "translation": "ECHO"
+      "source": "Early Preview",
+      "source_sha256": "555b0793c4306a8c2a2467362f598c3120972cecc22c77a296865b37e4e1c9e9",
+      "translation": "Aperçu anticipé"
     },
     "home.choose": {
       "source": "Find your player",

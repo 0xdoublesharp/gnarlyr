@@ -177,7 +177,9 @@
     firmware.replaceChildren(...sorted.map(tag => {
       const pending = (tag === stable.tag && stable.previewOnly) ||
         (tag === upcoming && (preview?.previewOnly || !feed.some(item => item.tag_name === tag) && !preview));
-      const name = tag + (templateFor(tag) === "stable" ? " · ECHO" : "") + (pending ? " · Preview" : "");
+      const label = api.formatReleaseLabel?.({tag, channel: api.parseVersionTag(tag)?.channel}) || tag;
+      const name = tag === upcoming && pending ? echo.upcoming?.label || "Early Preview" :
+        [label, templateFor(tag) === "stable" && "ECHO", pending && "Local preview"].filter(Boolean).join(" · ");
       const option = new Option(name,tag);
       option.dataset.pending = String(Boolean(pending));
       option.dataset.template = templateFor(tag);

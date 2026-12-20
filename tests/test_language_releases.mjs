@@ -123,6 +123,7 @@ async function openLanguages({ tags = [], player = "echo", pinned = "v1.0.1" }) 
     Option: class { constructor(textContent, value) { Object.assign(this, {textContent, value, dataset: {}}); } },
     [identity.name.toLowerCase() + "Player"]: {get: () => player},
     [identity.name.toLowerCase() + "Releases"]: {parseVersionTag: parse, compareSemver,
+      formatReleaseLabel: ({tag, channel}) => tag + (channel === "stable" ? " Stable" : " Preview"),
       assets: () => tags.map(tag => release(tag, "pl")), matchTargetAssets: () => true,
       config: {releasesUrl: base, targets: {echo: {upcoming, releases: {stable: {tag: pinned}, prerelease: null}}}}},
   };
@@ -142,8 +143,8 @@ test("releases after 1.1.0 keep the builder open and become the default", async 
   assert.equal(page.tools.hidden, false);
   for (const tag of ["v1.2.0", "v1.1.1", "v1.1.0", "v1.1.0-alpha.2"]) assert.equal(page.template(tag), "preview", tag);
   for (const tag of ["v1.0.3", "v1.0.2", "v1.0.1", "v1.0.0"]) assert.equal(page.template(tag), "stable", tag);
-  assert.ok(page.labels().includes("v1.0.3 · ECHO"));
-  assert.ok(page.labels().includes("v1.1.0"));
+  assert.ok(page.labels().includes("v1.0.3 Stable · ECHO"));
+  assert.ok(page.labels().includes("v1.1.0 Stable"));
   assert.ok(!page.labels().some(label => label.startsWith("v1.1.0-alpha ·")));
 });
 
@@ -166,7 +167,7 @@ test("a pinned release still lists its packs while the release feed is offline",
 
 test("the upcoming preview is listed until something newer is out", async () => {
   const before = await openLanguages({tags: ["v1.0.2"]});
-  assert.ok(before.labels().includes("v1.1.0-alpha · Preview"));
+  assert.ok(before.labels().includes("Early Preview"));
   const after = await openLanguages({tags: ["v1.1.0", "v1.0.2"]});
   assert.ok(!after.labels().some(label => label.includes("alpha")));
 });

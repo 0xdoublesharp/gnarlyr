@@ -172,10 +172,20 @@ function appendDownload(parent, theme, label, style, href = theme.downloadUrl) {
   });
 }
 
+// docs/theme-format.md: the 1.1 track takes all 16 power frames or none. A pack with
+// startup animation therefore has an animated edition and a classic one without the frames.
+const editionTracks = globalThis.GNARLYR_PLAYERS_CONFIG?.tracks || {};
+const animatedTrack = '1.1' in editionTracks ? '1.1' : '';
+const classicTrack = '1.0' in editionTracks ? '1.0' : '';
+
+function editionLabel(track, edition, detail) {
+  return [track, detail && edition].filter(Boolean).join(' · ') + ' ↓';
+}
+
 function appendPackActions(parent, theme, detail = false) {
   if (theme.motionUrl) {
-    appendDownload(parent, theme, detail ? '1.1 · Animated ↓' : '1.1 ↓', 'button', theme.motionUrl);
-    appendDownload(parent, theme, detail ? '1.0.2 · Classic ↓' : '1.0.2 ↓', 'button language-secondary');
+    appendDownload(parent, theme, editionLabel(animatedTrack, 'Animated', detail || !animatedTrack), 'button', theme.motionUrl);
+    appendDownload(parent, theme, editionLabel(classicTrack, 'Classic', detail || !classicTrack), 'button language-secondary');
     return;
   }
   append(parent, 'a', detail ? 'Install in Companion' : 'Install', {

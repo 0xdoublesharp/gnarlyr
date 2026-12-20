@@ -78,11 +78,10 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         )}
         files = public.copy()
         publisher.preview_alpha(files)
+        publisher.bind_release_labels(files)
         for name in ("install.html", "players.html", "hardware.html"):
-            self.assertIn(b"v1.0.1", public[name])
-            self.assertIn(b"v1.0.2", files[name])
-            self.assertNotIn(b"v1.0.1 Stable", public[name])
-            self.assertNotIn(b"v1.0.2 Stable", files[name])
+            self.assertIn(b"v1.0.2 Stable", files[name])
+            self.assertNotIn(b"v1.0.1 Stable", files[name])
         for name in ("install.html", "themes.html"):
             self.assertIn(b"/download/v1.0.1/", public[name])
             self.assertNotIn(b"/download/v1.0.", files[name])
@@ -223,6 +222,66 @@ class PlayerRoutePublicationTests(unittest.TestCase):
                         with self.assertRaisesRegex(SystemExit, "player-echo.*keep only the current"):
                             publisher._find_social_image(dict.fromkeys([*names, other], b""), "player-echo")
                 self.assertEqual(other, publisher._find_social_image(dict.fromkeys([*names, other], b""), "other"))
+
+
+class ReleaseLabelPublicationTests(unittest.TestCase):
+    PAGES = ("index.html", "install.html", "players.html", "hardware.html", "languages.html")
+
+    def raw_config(self):
+        source = (publisher.SITE / "players-config.js").read_text()
+        return json.loads(source[source.index("= {") + 2:].strip().removesuffix(";"))
+
+    def bind(self, config=None, pages=PAGES):
+        files = {name: (publisher.SITE / name).read_bytes() for name in pages}
+        files["players-config.js"] = (publisher.SITE / "players-config.js").read_bytes() if config is None else \
+            f"globalThis.{publisher.PLAYERS_CONFIG_GLOBAL} = {json.dumps(config)};\n".encode()
+        publisher.bind_release_labels(files)
+        return {name: files[name].decode() for name in pages}
+
+    def test_badges_and_track_lists_are_written_from_the_manifest(self):
+        pages = self.bind()
+        rows = dict(re.findall(r'<div data-release-track="([^"]+)">(.*?)</div>', pages["index.html"], re.S))
+        self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>', rows["1.0"]), [("/echo/install.html", "ECHO")])
+        self.assertEqual(re.findall(r'<a href="([^"]+)">([^<]+)</a>', rows["1.1"]), [
+            ("/echo/install.html#echo-alpha", "ECHO"),
+            ("/echo-mini/install.html", "ECHO MINI"),
+            ("/fosi-dap-neo/install.html", "DAP Neo"),
+        ])
+        self.assertIn('release-badge--stable" data-i18n="home.m185">v1.0.1 Stable</span>', rows["1.0"])
+        self.assertIn('release-badge--alpha" data-i18n="home.m186">Early Preview</span>', rows["1.1"])
+        install = pages["install.html"]
+        self.assertIn('data-player-release-pill="echo" data-release-channel="stable">v1.0.1 Stable</span>', install)
+        self.assertIn('data-player-release-pill="fosi-neo" data-release-channel="upcoming">Early Preview</span>', install)
+        self.assertIn('data-release-badge-slot>v1.0.1 Stable</span>', install)
+        preview = re.search(r'<article[^>]*id="echo-alpha"[^>]*>(.*?)</article>', install, re.S)[1]
+        self.assertIn('<span class="release-badge release-badge--upcoming">Early Preview</span><h3>ECHO preview</h3>', preview)
+        self.assertIn("<p>Alpha downloads will appear here when published.</p>", preview)
+        self.assertNotIn("/download/", preview)
+        self.assertIn('<article class="download-card release-preview-card" data-player-preview-box="fosi-neo" hidden></article>', install)
+        self.assertIn('data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">'
+                      'v1.0.1 Stable</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">'
+                      'Early Preview</span></div>', pages["players.html"])
+        self.assertIn('data-player-release-summary="echo" data-player-funnel-alternate>v1.0.1 Stable · Early Preview</p>', pages["hardware.html"])
+        self.assertIn('data-player-release-summary="fosi-neo" data-player-funnel-alternate hidden>Early Preview</p>', pages["hardware.html"])
+        self.assertIn('data-release-track-option="1.0">v1.0.1 Stable · ECHO</option>', pages["languages.html"])
+        self.assertIn('data-release-track-option="1.1">Early Preview</option>', pages["languages.html"])
+
+    def test_a_published_preview_replaces_early_preview_labels(self):
+        config = self.raw_config()
+        config["targets"]["fosi-neo"]["releases"]["1.1"] = {"tag": "v1.1.0-alpha.1", "assetName": "GNRNEO.IMG"}
+        pages = self.bind(config, pages=self.PAGES[1:])
+        self.assertIn('data-player-release-pill="fosi-neo" data-release-channel="alpha">v1.1.0-alpha.1 Preview</span>', pages["install.html"])
+        self.assertIn('data-player-funnel-alternate hidden>v1.1.0-alpha.1 Preview</p>', pages["hardware.html"])
+        self.assertIn('data-release-track-option="1.1">v1.1.0-alpha.1 Preview</option>', pages["languages.html"])
+        # The homepage badge is translated, so the build stops until its text and translations change.
+        with self.assertRaisesRegex(ValueError, "1.1 badge reads 'Early Preview'.*'Preview'"):
+            self.bind(config)
+
+    def test_homepage_track_rows_match_the_manifest(self):
+        config = self.raw_config()
+        config["tracks"]["1.2"] = {"channel": "alpha", "label": "Preview", "addonAbi": 1, "knownIssues": None}
+        with self.assertRaisesRegex(ValueError, r"index.html lists tracks \['1.0', '1.1'\]"):
+            self.bind(config, pages=("index.html", "install.html"))
 
 
 class SearchPublicationTests(unittest.TestCase):

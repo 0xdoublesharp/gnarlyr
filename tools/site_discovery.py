@@ -223,6 +223,7 @@ def guides(config):
         yield path, comparison(info, players[info.player], config["targets"])
     yield "choose-a-player.html", buying(players, config["targets"])
     echo, mini = players["echo"], players["echo-mini"]
+    echo_tracks = " or ".join(config["tracks"][track]["label"] for track in echo["tracks"])
     yield "echo-vs-mini.html", Guide(
         f"Snowsky ECHO vs ECHO MINI for {BRAND}",
         "Choose between the Snowsky ECHO and Snowsky ECHO MINI by screen, storage, headphone outputs, and firmware compatibility.",
@@ -231,7 +232,7 @@ def guides(config):
         <p>Both have five front buttons and 3.5 mm and balanced 4.4 mm outputs. The display and internal storage make the difference.</p></div>
         <div class="guide-split">
           <section>{screen(echo, "cover-flow", "ECHO Cover Flow")}<h2>Room for albums</h2>
-            <p>The {echo["screen"]["label"]} display shows more of the record shelf. Choose {BRAND} 1.0 or 1.1 alpha on either the 4 GB or 8 GB ECHO.</p>
+            <p>The {echo["screen"]["label"]} display shows more of the record shelf. Choose {BRAND} {echo_tracks} on either the 4 GB or 8 GB ECHO.</p>
             <a href="vs-fiio-echo.html">Compare ECHO firmware →</a></section>
           <section>{screen(mini, "cover-flow", "ECHO MINI Cover Flow")}<h2>The compact display</h2>
             <p>The MINI fits the same album shelf into {mini["screen"]["label"]}. {BRAND} 1.1 has separate builds for 512 MB and 8 GB of internal storage.</p>

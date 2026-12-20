@@ -7,6 +7,7 @@
   const ranking = document.querySelector('.comparison-ranking');
   const list = ranking.querySelector('ol');
   const summary = ranking.querySelector('.comparison-score-summary');
+  const setup = id => 'gnarlyr-' + id;
   const groups = {
     firmware: ['gnarlyr', 'stock', 'podium', 'echopod', 'recho'],
     echo: ['gnarlyr', 'stock', 'podium'],
@@ -86,24 +87,47 @@
       },
     },
   };
-  // The static ECHO cells supply shared features and the no-script fallback.
-  // Give each setup its own cells before indexing ratings, links and filters.
-  const variants = {
-    ...devices,
-    'echo-alpha': {
-      ...devices.echo, player: 'echo', heading: 'ECHO alpha', codecs: alphaCodecs,
-      specs: {
-        ...alphaSpecs,
-        views: alphaViews('echo', '480 × 222', 'Cassette'),
-        eq: ['hardware EQ · stereo width', 'Use the ECHO’s hardware EQ for compatible curves or adjust stereo width in software.', 'docs.html#sound', 'ECHO sound settings'],
-        formats: ['DSD64 via DoP64 · QOA', 'Play QOA files or send DSD64 over PCM to the wired DACs.', 'docs.html#music', 'Player guide'],
-        controls: ['8 tap/hold mappings · jumps & preview seek · configurable button combinations · inline remote', 'Remap individual buttons and combinations, or use a compatible inline remote.', 'docs.html', 'ECHO player guide'],
-        install: ['guided Companion install', 'Select the alpha in Companion’s Nightly channel or download the ECHO alpha for USB installation.', 'install.html#echo-alpha', 'ECHO alpha'],
+  // Features that change on a player's other tracks, keyed by player and track.
+  const trackFeatures = {
+    echo: {
+      '1.1': {
+        codecs: alphaCodecs,
+        specs: {
+          ...alphaSpecs,
+          views: alphaViews('echo', '480 × 222', 'Cassette'),
+          eq: ['hardware EQ · stereo width', 'Use the ECHO’s hardware EQ for compatible curves or adjust stereo width in software.', 'docs.html#sound', 'ECHO sound settings'],
+          formats: ['DSD64 via DoP64 · QOA', 'Play QOA files or send DSD64 over PCM to the wired DACs.', 'docs.html#music', 'Player guide'],
+          controls: ['8 tap/hold mappings · jumps & preview seek · configurable button combinations · inline remote', 'Remap individual buttons and combinations, or use a compatible inline remote.', 'docs.html', 'ECHO player guide'],
+        },
       },
     },
   };
-  const models = ['echo', 'echo-alpha', ...Object.keys(devices).filter(id => id !== 'echo')];
-  const setup = id => 'gnarlyr-' + id;
+  // The static ECHO cells supply shared features and the no-script fallback.
+  // Give each setup, including each extra track, its own cells before indexing ratings, links and filters.
+  const tracks = playerApi?.config?.tracks || {};
+  const variants = { ...devices };
+  const models = [];
+  for (const [id, device] of Object.entries(devices)) {
+    const profile = playerApi?.getProfile(id);
+    models.push(id);
+    for (const track of profile?.tracks || []) {
+      const features = trackFeatures[id]?.[track];
+      const channel = tracks[track]?.channel;
+      if (track === profile.defaultTrack || !features || !channel) continue;
+      // The id doubles as the track's install anchor, such as #echo-alpha.
+      const variant = id + '-' + channel;
+      const heading = device.heading + ' ' + tracks[track].label;
+      variants[variant] = {
+        ...device, player: id, track, heading, codecs: features.codecs,
+        specs: {
+          ...features.specs,
+          install: ['guided Companion install', `Select the ${tracks[track].label.toLowerCase()} in Companion’s Nightly channel or download it for USB installation.`, 'install.html#' + profile.defaultTarget + '-' + channel, heading],
+        },
+      };
+      models.push(variant);
+      groups[id + '-versions'] = [...(groups[id + '-versions'] || [setup(id)]), setup(variant)];
+    }
+  }
   const setupIds = models.map(setup);
   const brand = table.querySelector('thead [data-player="gnarlyr"]').firstChild.textContent;
   const setupName = id => brand + ' · ' + variants[id].heading;
@@ -115,12 +139,13 @@
   }
 
   function displayVersions() {
+    const releases = globalThis.gnarlyrReleases;
+    const label = release => release && (releases.formatReleaseLabel?.(release) || release.tag);
     for (const id of models) {
       const profile = playerApi?.getProfile(variants[id].player || id);
-      const release = globalThis.gnarlyrReleases?.get(profile?.defaultTarget || id);
-      const track = id === 'echo-alpha' || profile?.releaseTrack === 'alpha' ? release?.prerelease : release?.stable;
-      const version = track?.tag || (release?.upcoming?.targetVersion
-        ? 'v' + release.upcoming.targetVersion + ' · upcoming' : release?.primary?.tag);
+      const info = releases?.get(profile?.defaultTarget || id);
+      const stable = tracks[variants[id].track || profile?.defaultTrack]?.channel === 'stable';
+      const version = label(stable ? info?.stable : info?.prerelease) || info?.upcoming?.label || label(info?.primary);
       for (const label of document.querySelectorAll('[data-setup-version="' + id + '"]')) {
         label.textContent = version || '';
       }
@@ -229,7 +254,6 @@
   }
   document.addEventListener('gnarlyr:releases-updated', displayVersions);
   groups.gnarlyr = Object.keys(devices).map(setup);
-  groups['echo-versions'] = [setup('echo'), setup('echo-alpha')];
 
   const names = new Map([...table.querySelectorAll('thead [data-player]')].map(heading => [
     heading.dataset.player, heading.firstChild.textContent,

@@ -14,8 +14,8 @@
  * --------------
  * `tracks{}` is keyed by version line ("1.0", "1.1"). Each track has a channel
  * (stable, alpha, beta or rc), a label ("Stable" or "Preview"), the add-on ABI it
- * provides and its known-issues URL. A track without binaries can describe an
- * `upcoming` build. Each player lists its `tracks` and a `defaultTrack`. Each
+ * provides and its known-issues URL. A preview track can list its `highlights`
+ * and describe an `upcoming` build before binaries publish. Each player lists its `tracks` and a `defaultTrack`. Each
  * target pins one release, or null, per track in `releases`.
  * site.js and tools/common.py derive the older `releaseTrack`,
  * `releases.stable`/`releases.prerelease` and `upcoming` fields from these.
@@ -56,6 +56,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "label": "Preview",
       "addonAbi": null,
       "knownIssues": "https://github.com/0xdoublesharp/gnarlyr/blob/feat/1.1/firmware/docs/known-issues.md",
+      "highlights": "MixCDs, stereo width and animated themes",
       "upcoming": {
         "targetVersion": "1.1.0-alpha",
         "label": "Early Preview",
@@ -66,7 +67,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
   "players": [
     {
       "id": "echo",
-      "pitch": "Browse by cover and make mixtapes on Gnarlyr 1.0, or try 1.1 alpha for MixCDs, stereo width and animated themes.",
+      "pitch": "Browse by cover and make mixtapes on Gnarlyr 1.0, or try the 1.1 preview for MixCDs, stereo width and animated themes.",
       "slug": "echo",
       "name": "Snowsky ECHO",
       "shortName": "ECHO",

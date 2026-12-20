@@ -540,6 +540,252 @@ def bind_shop_links(files, config):
             files[path] = re.sub(r'data-shop-for="([^"]+)"', bind, data.decode()).encode()
 
 
+_RELEASE_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z.-]+))?")
+
+
+def _version_key(tag):
+    match = _RELEASE_TAG.fullmatch(tag)
+    if not match:
+        raise ValueError(f"players-config.js: {tag} is not a release tag")
+    parts = [(0, int(part), "") if part.isdigit() else (1, 0, part) for part in (match[4] or "").split(".") if part]
+    return int(match[1]), int(match[2]), int(match[3]), not match[4], parts
+
+
+def _release_channel(release):
+    pre = _RELEASE_TAG.fullmatch(release["tag"])[4]
+    return release.get("channel") or (re.match(r"[a-z]+", pre.lower())[0] if pre else "stable")
+
+
+def release_label(config, release):
+    """The two brand release labels, as site.js formatReleaseLabel writes them."""
+    match = _RELEASE_TAG.fullmatch(release["tag"])
+    stable = _release_channel(release) == "stable"
+    track = config.get("tracks", {}).get(f"{match[1]}.{match[2]}")
+    label = track["label"] if track and (track["channel"] == "stable") == stable else ("Stable" if stable else "Preview")
+    return f"{release['tag']} {label}"
+
+
+def manifest_releases(config, target_id):
+    """Resolve a target from its pins alone, as site.js does before GitHub answers."""
+    target = config["targets"][target_id]
+    stable, prerelease = target["releases"].get("stable"), target["releases"].get("prerelease")
+    primary = stable or prerelease
+    preview = prerelease if stable and prerelease and _version_key(prerelease["tag"]) > _version_key(stable["tag"]) else None
+    latest = preview or primary
+    upcoming = target.get("upcoming")
+    offline = target.get("hardwareDownloads") is False
+    if offline or upcoming and latest and _version_key("v" + upcoming["targetVersion"]) <= _version_key(latest["tag"]):
+        upcoming = None
+    if offline:
+        fallback = (target.get("upcoming") or {}).get("label") or "Emulator only"
+    else:
+        fallback = (upcoming or {}).get("label") or "Source build"
+    return {"primary": None if offline else primary, "preview": None if offline else preview,
+            "upcoming": upcoming, "fallback": fallback}
+
+
+def _badge(channel, text):
+    channel = html_escape(channel, quote=True)
+    return f'<span class="release-badge release-badge--{channel}" data-release-channel="{channel}">{html_escape(text)}</span>'
+
+
+def _release_badges(config, target_id):
+    info = manifest_releases(config, target_id)
+    if not info["primary"]:
+        return [("upcoming", info["fallback"])]
+    badges = [(_release_channel(info["primary"]), release_label(config, info["primary"]))]
+    if info["preview"]:
+        badges.append((_release_channel(info["preview"]), release_label(config, info["preview"])))
+    elif info["upcoming"]:
+        badges.append(("upcoming", info["upcoming"]["label"]))
+    return badges
+
+
+def _player_release_summary(config, player):
+    infos = [manifest_releases(config, target_id) for target_id in player["targets"]]
+    releases = sorted((release for info in infos for release in (info["primary"], info["preview"]) if release),
+                      key=lambda release: _version_key(release["tag"]), reverse=True)
+    stable = next((release for release in releases if _release_channel(release) == "stable"), None)
+    preview = next((release for release in releases if _release_channel(release) != "stable"), None)
+    upcoming = next((info["upcoming"] for info in infos if info["upcoming"]), None)
+    labels = [stable and release_label(config, stable),
+              release_label(config, preview) if preview else upcoming and upcoming["label"]]
+    return " · ".join(label for label in labels if label) or "Source build"
+
+
+def _track_release(config, track_id):
+    """The newest release pinned on a track, if any."""
+    # Include the stable and prerelease fields, which a local preview build overrides.
+    pins = [pin for target in config["targets"].values()
+            for pin in (target["releases"].get(key) for key in (track_id, "stable", "prerelease"))
+            if pin and ".".join(_RELEASE_TAG.fullmatch(pin["tag"]).group(1, 2)) == track_id]
+    return max(pins, key=lambda pin: _version_key(pin["tag"])) if pins else None
+
+
+def _track_label(config, track_id, short=False):
+    track = config["tracks"][track_id]
+    if release := _track_release(config, track_id):
+        return track["label"] if short else release_label(config, release)
+    return (track.get("upcoming") or {}).get("label") or ("Stable" if track["channel"] == "stable" else "Source build")
+
+
+def _preview_card(config, target_id):
+    """Static content for an install page preview box, as site.js renders it from the manifest."""
+    target = config["targets"][target_id]
+    info = manifest_releases(config, target_id)
+    if info["preview"]:
+        preview = info["preview"]
+        return (f'<div class="release-card-head">{_badge(_release_channel(preview), release_label(config, preview))}'
+                f'<h3>{html_escape(target["shortName"])} preview</h3></div>'
+                f'<p>Use <code>{html_escape(preview["assetName"])}</code>.</p>'
+                f'<a class="text-link" href="{html_escape(config["releasesUrl"].rstrip("/"), quote=True)}/tag/'
+                f'{html_escape(preview["tag"], quote=True)}">{html_escape(preview["tag"])} release notes ↗</a>')
+    if info["primary"] and info["upcoming"]:
+        return (f'<div class="release-card-head"><span class="release-badge release-badge--upcoming">'
+                f'{html_escape(info["upcoming"]["label"])}</span><h3>{html_escape(target["shortName"])} preview</h3></div>'
+                f'<p>{html_escape(info["upcoming"]["summary"])}</p><a class="text-link" href="/build.html">Build guide →</a>')
+    return None
+
+
+def _set_attribute(tag, name, value):
+    value = html_escape(value, quote=True)
+    found = re.search(r"\s" + re.escape(name) + r'="[^"]*"', tag)
+    if found:
+        return tag[:found.start()] + f' {name}="{value}"' + tag[found.end():]
+    return tag[:-1] + f' {name}="{value}">'
+
+
+def _fill(source, attribute, render):
+    """Replace the content of each leaf element carrying the attribute; render returns (tag, html)."""
+    pattern = re.compile(r'(<([a-z][a-z0-9]*)\b[^>]*\s' + re.escape(attribute)
+                         + r'(?:="([^"]*)")?(?=[\s/>])[^>]*>)(.*?)(</\2>)', re.S)
+
+    def replace(match):
+        result = render(match[1], html_unescape(match[3] or ""), match[4])
+        if result is None:
+            return match[0]
+        tag, content = result
+        return tag + content + match[5]
+
+    return pattern.sub(replace, source)
+
+
+RELEASE_SLOTS = (b"data-player-release-", b"data-player-preview-", b"data-release-track")
+
+
+def bind_release_labels(files):
+    """Write every release badge and track list from players-config.js at build time.
+
+    site.js redraws the badges from live GitHub releases; this is what visitors without
+    JavaScript and crawlers read, and the first paint for everyone else.
+    """
+    pages = [name for name, data in files.items()
+             if name.endswith(".html") and any(slot in data for slot in RELEASE_SLOTS)]
+    if not pages:
+        return
+    config = load_players_config(files["players-config.js"])
+    tracks = config["tracks"]
+    players = {player["id"]: player for player in config["players"]}
+    targets = config["targets"]
+    install_ids = set(re.findall(r'\sid="([^"]+)"', files.get("install.html", b"").decode()))
+
+    def known(kind, value, names):
+        if value not in names:
+            raise ValueError(f"Unknown {kind} in a release slot: {value}")
+        return value
+
+    def track_players(track_id):
+        return [player for player in config["players"] if track_id in player["tracks"]]
+
+    def track_links(track_id):
+        links = []
+        for player in track_players(track_id):
+            anchor = ""
+            if track_id != player["defaultTrack"]:
+                anchor = player["defaultTarget"] + "-" + tracks[track_id]["channel"]
+                if anchor not in install_ids:
+                    raise ValueError(f"install.html needs #{anchor} for {player['shortName']} on {track_id}")
+                anchor = "#" + anchor
+            href = html_escape(f"/{player['slug']}/install.html{anchor}", quote=True)
+            links.append(f'<a href="{href}">{html_escape(player["shortName"])}</a>')
+        return links
+
+    def pill(tag, target_id, _):
+        info = manifest_releases(config, known("target", target_id, targets))
+        primary = info["primary"]
+        channel = _release_channel(primary) if primary else "upcoming"
+        return _set_attribute(tag, "data-release-channel", channel), html_escape(
+            release_label(config, primary) if primary else info["fallback"])
+
+    def preview_pill(tag, target_id, _):
+        preview = manifest_releases(config, known("target", target_id, targets))["preview"]
+        tag = _set_hidden(tag, not preview)
+        if not preview:
+            return tag, ""
+        return _set_attribute(tag, "data-release-channel", _release_channel(preview)), html_escape(release_label(config, preview))
+
+    def badges(tag, target_id, _):
+        return tag, "".join(_badge(*badge) for badge in _release_badges(config, known("target", target_id, targets)))
+
+    def summary(tag, player_id, _):
+        return tag, html_escape(_player_release_summary(config, players[known("player", player_id, players)]))
+
+    def preview_box(tag, target_id, content):
+        card = _preview_card(config, known("target", target_id, targets))
+        return _set_hidden(tag, card is None), card or ""
+
+    def release_box(tag, target_id, content):
+        primary = manifest_releases(config, known("target", target_id, targets))["primary"]
+        if not primary:
+            return None
+
+        def slot(match):
+            badge = _set_attribute(match[1], "class", f"release-badge release-badge--{_release_channel(primary)}")
+            return badge + html_escape(release_label(config, primary)) + match[3]
+
+        return tag, re.sub(r"(<span\b[^>]*\sdata-release-badge-slot[^>]*>)(.*?)(</span>)", slot, content, flags=re.S)
+
+    def track_option(tag, track_id, _):
+        listed = track_players(known("track", track_id, tracks))
+        names = [player["shortName"] for player in listed] if len(listed) < len(config["players"]) else []
+        return tag, html_escape(" · ".join([_track_label(config, track_id), *names]))
+
+    for name in pages:
+        source = original = files[name].decode()
+        source = _fill(source, "data-player-release-pill", pill)
+        source = _fill(source, "data-player-preview-pill", preview_pill)
+        source = _fill(source, "data-player-release-badges", badges)
+        source = _fill(source, "data-player-release-summary", summary)
+        source = _fill(source, "data-player-preview-box", preview_box)
+        source = re.sub(r'(<article\b[^>]*\sdata-player-release-box="([^"]+)"[^>]*>)(.*?)(</article>)',
+                        lambda match: "".join(release_box(match[1], match[2], match[3]) or (match[1], match[3])) + match[4],
+                        source, flags=re.S)
+        source = _fill(source, "data-release-track-option", track_option)
+
+        def track_row(match):
+            track_id = known("track", match[2], tracks)
+            badge = re.search(r'<span class="release-badge release-badge--[a-z]+"([^>]*)>(.*?)</span>', match[3], re.S)
+            if not badge:
+                raise ValueError(f"{name}: the {track_id} track row needs a badge")
+            if name == "index.html" and html_unescape(badge[2]) != _track_label(config, track_id, short=True):
+                raise ValueError(f"index.html: the {track_id} badge reads {badge[2]!r}, but players-config.js says "
+                                 f"{_track_label(config, track_id, short=True)!r}. Update it and its translations.")
+            channel = html_escape(tracks[track_id]["channel"], quote=True)
+            # The label word is translated; the release tag in front of it is not.
+            release = _track_release(config, track_id)
+            tag = html_escape(release["tag"]) + " " if release else ""
+            head = f'<span class="release-badge release-badge--{channel}"{badge[1]}>{tag}{badge[2]}</span>'
+            return match[1] + "\n    " + head + "\n    " + "\n    ".join(track_links(track_id)) + "\n  " + match[4]
+
+        source = re.sub(r'(<div\b[^>]*\sdata-release-track="([^"]+)"[^>]*>)(.*?)(</div>)', track_row, source, flags=re.S)
+        if name == "index.html":
+            rows = re.findall(r'\sdata-release-track="([^"]+)"', original)
+            if rows != list(tracks):
+                raise ValueError(f"index.html lists tracks {rows}; players-config.js has {list(tracks)}")
+        if source != original:
+            files[name] = source.encode()
+
+
 def add_discovery_pages(files):
     # Share the static navigation, footer and social assets with the main pages.
     source = files["comparison.html"].decode()
@@ -740,6 +986,8 @@ def public_files(*, search=False, alpha_preview=False, captures=None):
     files[STUDIO_REDIRECT] = redirect.read_bytes()
     if alpha_preview:
         preview_alpha(files)
+    # After translation, so localized pages get the same labels and track lists.
+    bind_release_labels(files)
     files["site.js"] = site_script(files["site.js"], files["players-config.js"])
     if search:
         if not SCRATCH.parent.is_mount():

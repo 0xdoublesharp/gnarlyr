@@ -9,7 +9,8 @@ const ownName = identity.name;
 const own = ownName.toLowerCase();
 const configContext = {};
 runInNewContext(readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8'), configContext);
-const profiles = new Map(configContext[`${identity.id}_PLAYERS_CONFIG`].players.map(player => [player.id, player]));
+const playersConfig = configContext[`${identity.id}_PLAYERS_CONFIG`];
+const profiles = new Map(playersConfig.players.map(player => [player.id, player]));
 const html = readFileSync(new URL('../site/comparison.html', import.meta.url), 'utf8');
 const pageUrl = html.match(/<link rel="canonical" href="([^"]+)">/)[1];
 const decode = (text) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
@@ -223,7 +224,7 @@ function matrix(label, rows) {
 
 const workingClipboard = () => ({ writes: [], writeText(text) { this.writes.push(text); return Promise.resolve(); } });
 
-function load(address, { restoredWeight, stored, clipboard = workingClipboard() } = {}) {
+function load(address, { restoredWeight, stored, clipboard = workingClipboard(), config = playersConfig } = {}) {
   const priority = new FakeSelect('comparison-priority', priorities);
   const selectionListeners = new Map();
   const playerChanges = [];
@@ -325,7 +326,8 @@ function load(address, { restoredWeight, stored, clipboard = workingClipboard() 
   runInNewContext(source, {
     document, location, history, navigator, localStorage: { getItem: () => stored }, setTimeout, clearTimeout, Option: FakeOption, URL, URLSearchParams,
     [`${own}Player`]: {
-      getProfile: player => profiles.get(player),
+      config,
+      getProfile: player => config.players.find(profile => profile.id === player),
       // Mirrors site.js: a switch that leaves a player route navigates before page scripts hear of it
       // and drops the old model's selection, so the current history entry is never rewritten.
       set(player, { navigate } = {}) {
@@ -842,4 +844,14 @@ test('shared comparisons override the recipient’s last player even for the def
   const routed = load('/echo/comparison.html?weight=audio#codecs');
   routed.choose('format-players', 'neo');
   assert.match(routed.playerNavigation[0], /fosi-dap-neo\/comparison.html\?weight=audio#codecs/);
+});
+
+test('extra track columns come from each player’s tracks in the manifest', () => {
+  const others = players.slice(1).map(({ id }) => id);
+  assert.deepEqual(load('?compare=all').visible(), [echo, echoAlpha, mini, neo, ...others]);
+  const config = JSON.parse(JSON.stringify(playersConfig));
+  const profile = config.players.find(({ id }) => id === 'echo');
+  profile.tracks = [profile.defaultTrack];
+  const view = load('?compare=all', { config });
+  assert.deepEqual(view.visible(), [echo, mini, neo, ...others]);
 });
