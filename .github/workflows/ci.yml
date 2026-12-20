@@ -46,12 +46,24 @@ jobs:
           set -euo pipefail
           label=$(python3 tools/release_package.py label "$RELEASE_TAG")
           if [ -n "$label" ]; then echo "ECHO_BUILD_TAG=$label" >> "$GITHUB_ENV"; fi
-      - name: Check public host tools and website
+      - name: Check public host tools
         run: python3 -m unittest discover -s tests
-      - name: Check website analytics, comparison links, player switcher, and Theme Studio
-        run: node --test tests/test_site_analytics.mjs tests/test_language_releases.mjs tests/test_site_comparison.mjs tests/test_site_player_switcher.mjs tests/test_theme_studio_codec.mjs
-      - name: Build the public website search index
-        run: python3 tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
+      - name: Read the website revision for this firmware
+        id: website
+        run: |
+          revision=$(cat tools/website-revision)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: 0xdoublesharp/gnarlyr-website
+          ref: ${{ steps.website.outputs.revision }}
+          path: .local/website
+          persist-credentials: false
+      - name: Build the offline tour from this firmware
+        env:
+          SITE_SOURCE_ROOT: ${{ github.workspace }}
+        run: python3 .local/website/tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
       - name: Check firmware host tools before ARM scenarios
         run: python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests$'
       - name: Check generated assets

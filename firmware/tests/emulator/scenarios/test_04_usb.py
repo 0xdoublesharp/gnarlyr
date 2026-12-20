@@ -356,7 +356,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
                                      until_ms=limit), "condition met")
         host.enumerate()
-        self.run_control_probe(machine, host.configured)
+        self.run_control_probe(machine, lambda: host.configured() and host.control_replies)
+        self.assertEqual([b""], host.control_replies)
         host.control_replies.clear()
 
     def assert_control_reply(self, machine, host, fields, expected, *, payload=None):
@@ -517,10 +518,14 @@ class PlayerImageTest(PlayerImageHarness):
         machine = session.machine
         warned = machine.trace("board_wait_for_key")
         closed = machine.trace("usb_session_storage_changed")
+        clocks = []
+        for name in ("usb_session_stop_listening", "board_wait_for_key"):
+            machine.hook_symbol(name, lambda: clocks.append(machine.core_hz))
         session.run_to_first_frame()
         self.assertEqual(machine.run(until=lambda: closed, until_ms=WARNING_MS + 30000),
                          "condition met")
         self.assertEqual(len(warned), 1)
+        self.assertEqual(clocks, [200_000_000, 96_000_000])
         self.assertGreaterEqual(closed[0] - warned[0], WARNING_MS - CLOCK_SLACK_MS)
         self.assertLess(closed[0] - warned[0], WARNING_MS + 1000)
         asleep = machine.symbols["panel_asleep"]

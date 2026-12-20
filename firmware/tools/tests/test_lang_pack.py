@@ -822,15 +822,6 @@ class CatalogueExportTest(unittest.TestCase):
             destination.write_text("stale\n")
             self.assertEqual(1, lang_pack.main(arguments + ["--check"]))
 
-    def test_the_committed_browser_export_matches_the_catalogue_and_fonts(self):
-        destination = ROOT.parent / "site/language-catalog.js"
-        catalogue = lang_pack.read_catalogue()
-        self.assertEqual(lang_pack.browser_source(catalogue, lang_pack.drawable_characters(),
-                                                  lang_pack.string_segments(catalogue),
-                                                  lang_pack.coverage_characters()),
-                         destination.read_text(encoding="utf-8"),
-                         "Regenerate with python3 tools/firmware.py regen from the repository root")
-
 
 class NativeNameValidationTest(unittest.TestCase):
     def test_native_names_cannot_contain_line_breaks_or_nonprintable_characters(self):

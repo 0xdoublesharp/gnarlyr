@@ -28,12 +28,12 @@ import tempfile
 
 from echo_debug import IDENTITY
 from echo_language import pack_tools
-from player_tour import TOUR
 from firmware_build import LABEL_PATTERN
 import make_image
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = IDENTITY["update_file"]
+TOUR = f"{IDENTITY['name']}-Player-Tour.html"
 SOURCE = "source.tar.gz"
 MANIFEST = "firmware.json"
 LANGUAGE_CATALOG = "language-catalog.json"

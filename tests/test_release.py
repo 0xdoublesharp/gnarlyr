@@ -51,6 +51,7 @@ class VersionTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.site = self.root / "site"
         self.site.mkdir()
+        self.enterContext(patch.object(release, "WEBSITE", self.root))
         old_tag = f"v{package.IDENTITY['version']}-beta.1"
         (self.root / "CHANGELOG.md").write_text(
             f"## [{TAG[1:]}] - Unreleased\n\nCurrent notes.\n\n"
@@ -131,13 +132,14 @@ class VersionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing changelog entry"):
             release.changelog(f"v{package.IDENTITY['version']}-beta.9", self.root / "CHANGELOG.md")
 
-    def test_the_current_site_passes_against_its_own_changelog(self):
-        text = (release.ROOT / "CHANGELOG.md").read_text()
-        newest = next("v" + entry[1] for entry in release.CHANGELOG_HEADING.finditer(text) if entry[2] != "Unreleased")
-        notes, published = release.changelog(newest, release.ROOT / "CHANGELOG.md")
-        self.assertTrue(notes)
-        hashes = release.check_site(newest, release.ROOT / "site", published)
-        self.assertTrue(set(hashes) <= set(release.THEMES))
+    def test_release_requires_the_clean_pinned_website(self):
+        revision = (release.ROOT / "tools/website-revision").read_text().strip()
+        with patch.object(release, "git", side_effect=[revision, ""]) as git:
+            release.check_website_revision()
+            self.assertEqual(git.call_args.args[:2], ("-C", self.root))
+        for output in (["0" * 40], [revision, " M site/index.html"]):
+            with patch.object(release, "git", side_effect=output), self.assertRaises(ValueError):
+                release.check_website_revision()
 
     def test_the_site_no_longer_needs_a_comparison_caption_or_download_heading(self):
         self.assertFalse((self.site / "comparison.html").exists())
@@ -369,16 +371,18 @@ class PackageTests(unittest.TestCase):
         tags = []
 
         def record_run(*args, **kwargs):
+            self.assertEqual(str(release.ROOT), kwargs["env"]["SITE_SOURCE_ROOT"])
             operations.append(args)
             tags.append(kwargs["env"]["ECHO_BUILD_TAG"])
 
         with (patch.dict(os.environ, {"ECHO_BUILD_TAG": "stale"}),
               patch.object(release, "clean_head", return_value=COMMIT),
+              patch.object(release, "check_website_revision"),
               patch.object(release, "run", side_effect=record_run),
               patch.object(release, "smoke", side_effect=lambda *_: operations.append("smoke")),
               patch.object(release, "gh_release", side_effect=lambda *args: operations.append(args))):
             release.promote(stable, self.draft, False, True, self.theme_hashes)
-        publisher = (sys.executable, release.ROOT / "tools/publish_site.py")
+        publisher = (sys.executable, release.WEBSITE / "tools/publish_site.py")
         self.assertEqual([(*publisher, "--check"), "smoke",
                           ("edit", stable, "--draft=false", "--prerelease=false", "--latest"), publisher], operations)
         self.assertEqual(["", ""], tags)
@@ -388,15 +392,17 @@ class PackageTests(unittest.TestCase):
         tags = []
 
         def record_run(*args, **kwargs):
+            self.assertEqual(str(release.ROOT), kwargs["env"]["SITE_SOURCE_ROOT"])
             tags.append((args, kwargs["env"]["ECHO_BUILD_TAG"]))
 
         with (patch.dict(os.environ, {"ECHO_BUILD_TAG": "stale"}),
               patch.object(release, "clean_head", return_value=COMMIT),
+              patch.object(release, "check_website_revision"),
               patch.object(release, "run", side_effect=record_run),
               patch.object(release, "smoke"),
               patch.object(release, "gh_release")):
             release.promote(alpha, self.draft, True, True, self.theme_hashes)
-        publisher = (sys.executable, release.ROOT / "tools/publish_site.py")
+        publisher = (sys.executable, release.WEBSITE / "tools/publish_site.py")
         self.assertEqual([((*publisher, "--check"), "alpha"), (publisher, "alpha")], tags)
 
 

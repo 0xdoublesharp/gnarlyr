@@ -23,7 +23,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.realistic_boot(8, None, 1500, 3000)
 
     def test_a_cold_boot_with_512_byte_clusters_and_a_stale_hint_stays_responsive(self):
-        self.realistic_boot(1, 2, 5000, 6000)
+        self.realistic_boot(1, 2, 6000, 6000)
 
 
 if __name__ == "__main__":

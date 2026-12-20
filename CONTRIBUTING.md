@@ -4,7 +4,7 @@ Help improve firmware, fix a bug, translate the interface, or make the guides cl
 
 ## Choose the right repository
 
-This repository contains firmware, its simulator and emulator, the website, and public host tools. The desktop app is developed separately in the private [gnarlyr-desktop repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
+This repository contains firmware, its simulator and emulator, and public host tools. Website contributions go to [gnarlyr-website](https://github.com/0xdoublesharp/gnarlyr-website). The desktop app is developed separately in the private [gnarlyr-desktop repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
 
 Read [AGENTS.md](AGENTS.md) and, before editing firmware, [firmware/CLAUDE.md](firmware/CLAUDE.md). The [development workflow](docs/development.md) explains file ownership, focused checks, and integration.
 

@@ -15,7 +15,7 @@ The player reads screen text from internal storage, so removing the microSD card
 
 ## Make or check a pack in a browser
 
-Open the [language-pack builder](../site/languages.html). It runs locally without uploading files.
+Open the [language-pack builder](https://gnarlyr.com/languages.html). It runs locally without uploading files.
 
 1. Download the English template and translate the `STR_NAME = text` lines. Untranslated lines fall back to English.
 2. Set a language code (such as `es`) and native name (such as `Español`). Preserve numbered placeholders like `{0}` and encode line breaks as `\n`.
@@ -56,6 +56,6 @@ Firmware accepts version 1 packs ([formats.md](formats.md#language-packs-gnarlyr
 To regenerate and verify the deterministic browser catalogue after editing strings or font coverage:
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 firmware/tools/lang_pack.py --export-catalogue site/language-catalog.js
-PYTHONDONTWRITEBYTECODE=1 python3 firmware/tools/lang_pack.py --export-catalogue site/language-catalog.js --check
+PYTHONDONTWRITEBYTECODE=1 python3 firmware/tools/lang_pack.py --export-catalogue "${GNARLYR_WEBSITE_ROOT:-../gnarlyr-website}/site/language-catalog.js"
+PYTHONDONTWRITEBYTECODE=1 python3 firmware/tools/lang_pack.py --export-catalogue "${GNARLYR_WEBSITE_ROOT:-../gnarlyr-website}/site/language-catalog.js" --check
 ```

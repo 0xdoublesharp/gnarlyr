@@ -10,7 +10,6 @@ def generators(source, python, check=False):
     style = ["--style", source / ".clang-format"]
     specifications = [
         ("lang_pack", ["--sources", source / "src/core", *style]),
-        ("lang_pack", ["--export-catalogue", source.parent / "site/language-catalog.js"]),
         ("font_build", ["--config", source / "assets/fonts/fonts.json", "--output", source / "src/fonts", *style]),
         ("glyph_pack", ["--config", source / "assets/fonts/glyph_pack.json", "--output", source / "src/fonts/packs"]),
         ("fold_table", ["--output", source / "src/library", *style]),

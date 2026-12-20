@@ -37,16 +37,13 @@ FORBIDDEN_DOC_PATTERNS = (
     re.compile(r"^firmware/docs/design/.*\.png$"),
 )
 
-BANNED_PUBLIC_JARGON = ("SNOWSKY ECHO", "Unicorn", "SARADC", "Loader escape")
-
 REQUIRED_AGENTS_LINKS = (
     "firmware/CLAUDE.md",
     "docs/brand-voice.md",
-    "docs/deployment.md",
     "docs/development.md",
     "docs/hardware-playbooks.md",
     "docs/stock-hardware-notes.md",
-    "site/README.md",
+    "docs/downloads.md",
 )
 
 
@@ -123,33 +120,9 @@ class RepoPoliciesTest(unittest.TestCase):
                     violations.append(f"{posix}: dead log/screenshot archive")
         self.assertEqual(violations, [], "\n".join(violations))
 
-    def test_public_site_avoids_banned_jargon(self):
-        violations = []
-        for path in sorted((ROOT / "site").glob("*.html")):
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            for term in BANNED_PUBLIC_JARGON:
-                if term in text:
-                    violations.append(f"{path.relative_to(ROOT).as_posix()}: banned public term {term!r}")
-        self.assertEqual(violations, [], "\n".join(violations))
-
     def test_firmware_has_zero_comments(self):
         res = subprocess.run(
             [sys.executable, str(FW_DIR / "tools" / "check_no_comments.py"), str(FW_DIR)],
-            text=True,
-            capture_output=True,
-        )
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-
-    def test_language_catalog_matches_en_txt(self):
-        res = subprocess.run(
-            [
-                sys.executable,
-                str(FW_DIR / "tools" / "lang_pack.py"),
-                "--export-catalogue",
-                str(ROOT / "site" / "language-catalog.js"),
-                "--check",
-            ],
-            cwd=FW_DIR,
             text=True,
             capture_output=True,
         )

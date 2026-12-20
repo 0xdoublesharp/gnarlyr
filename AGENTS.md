@@ -15,9 +15,7 @@ Thin instruction router. Mechanically enforced rules live in `tests/test_repo_po
 - Stock firmware RE notes and silicon findings: [docs/stock-hardware-notes.md](docs/stock-hardware-notes.md). Derived ELFs are analysis-only, never flashable.
 
 ## Website, Copy & Releases
-- Brand voice & copy standards: [docs/brand-voice.md](docs/brand-voice.md). Keep player specs/release metadata in `site/players-config.js` (SSOT).
-- DoublePaaS hosting & publish contract: [docs/deployment.md](docs/deployment.md) (`deploy-doublepaas` skill). Website publication is independent of firmware builds.
-- Site asset/affiliate ops notes: [site/README.md](site/README.md).
+- [Brand voice](docs/brand-voice.md) and [release checks](docs/downloads.md). Website source, player specs, browser language catalog and publishing live in [gnarlyr-website](https://github.com/0xdoublesharp/gnarlyr-website). Follow its [deployment guide](https://github.com/0xdoublesharp/gnarlyr-website/blob/main/docs/deployment.md) after public firmware or Companion releases.
 - Developer workflow & fuzz/formal commands: [docs/development.md](docs/development.md).
 - Language pack fixes: local Ollama `translategemma:27b` may draft revisions (keep drafts on Scratch; verify placeholders and display fit).
 - Keep ephemeral plans/handoffs in Git-ignored `notes/`; never commit living plan files or per-PR feature narratives to docs.
