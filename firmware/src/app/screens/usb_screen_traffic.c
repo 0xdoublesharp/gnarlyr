@@ -312,7 +312,7 @@ static void draw_caption(const UsbPainter *painter, Rect area, bool split)
 #if USB_SCREEN_FOCUS
 static StringId focus_word(const UsbScene *scene)
 {
-    if (!scene->busy) {
+    if (!scene->busy || scene->state == USB_SCENE_CONNECTED) {
         return STR_USB_STATE_CONNECTED;
     }
     return scene->state == USB_SCENE_READING ? STR_USB_STATE_READING : STR_USB_STATE_WRITING;
