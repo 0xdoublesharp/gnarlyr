@@ -29,3 +29,4 @@ ThemeSweepFinding theme_sweep_worst(void);
 void theme_sweep_report(ThemeSweepShot shot);
 bool theme_sweep_readable(ThemeSweepShot shot);
 bool theme_sweep_text_roles_readable(ThemeSweepShot shot, const Theme *theme);
+bool theme_sweep_synthetic(int index);

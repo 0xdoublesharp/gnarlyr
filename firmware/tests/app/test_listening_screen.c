@@ -916,7 +916,7 @@ static void sweep_themes(const char *screen_name, int variant, bool strict)
         snprintf(name, sizeof name, "%s-%s", screen_name, theme_sweep_name(index));
         screen_snapshot_write(&canvas, name, variant);
         ThemeSweepShot shot = {screen_name, index, variant};
-        if (strict) {
+        if (strict || !theme_sweep_synthetic(index)) {
             CHECK(theme_sweep_readable(shot));
         } else {
             theme_sweep_report(shot);

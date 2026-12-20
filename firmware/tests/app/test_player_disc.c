@@ -343,11 +343,13 @@ static void draw_hud_in_every_theme(Theme *theme, int variant)
         char name[96];
         snprintf(name, sizeof name, "discman-%s", theme_sweep_name(index));
         screen_snapshot_write(&canvas, name, variant);
-        CHECK(theme_sweep_text_roles_readable((ThemeSweepShot){"discman", index, variant}, theme));
+        ThemeSweepShot shot = {"discman", index, variant};
+        CHECK(theme_sweep_synthetic(index) ? theme_sweep_text_roles_readable(shot, theme)
+                                           : theme_sweep_readable(shot));
     }
 }
 
-static void the_discman_hud_text_roles_are_readable_in_every_theme(void)
+static void the_discman_hud_is_readable_in_every_theme(void)
 {
     text_spy_sample_backgrounds(true);
     for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
@@ -373,7 +375,7 @@ int main(void)
         TEST_CASE(saving_a_finished_handoff_preserves_the_repeated_track_occurrence),
         TEST_CASE(continuing_intro_adopts_a_finished_handoff_before_queuing),
         TEST_CASE(discman_hud_scrolls_a_long_track_title),
-        TEST_CASE(the_discman_hud_text_roles_are_readable_in_every_theme),
+        TEST_CASE(the_discman_hud_is_readable_in_every_theme),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

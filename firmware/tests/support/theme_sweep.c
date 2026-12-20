@@ -101,6 +101,11 @@ int theme_sweep_count(void)
     return BUILT_IN_COUNT + loaded_count;
 }
 
+bool theme_sweep_synthetic(int index)
+{
+    return index >= BUILT_IN_COUNT && index < BUILT_IN_COUNT + EXTREME_COUNT;
+}
+
 const char *theme_sweep_name(int index)
 {
     load();

@@ -413,6 +413,17 @@ class ThemeToolTests(unittest.TestCase):
         colours[8] = theme_pack.rgb565("#1e4c57")
         self.assertEqual([], theme_pack.contrast_warnings(colours))
 
+    def test_list_details_and_discman_labels_warn_where_the_player_draws_them(self):
+        colours = [theme_pack.rgb565("#000000")] * len(theme_pack.ROLES)
+        for role in (1, 2, 7, 10, 16, 17):
+            colours[role] = theme_pack.rgb565("#ffffff")
+        self.assertEqual([], theme_pack.contrast_warnings(colours))
+        colours[4] = colours[5] = theme_pack.rgb565("#ffffff")
+        colours[7], colours[16] = theme_pack.rgb565("#000000"), theme_pack.rgb565("#1c1c1c")
+        self.assertEqual(["Low contrast: text_secondary / selection fill in list details (below 4.5:1)",
+                          "Low contrast: accent / background in Discman labels (below 4.5:1)"],
+                         theme_pack.contrast_warnings(colours))
+
     def test_example_palettes_pass_every_contrast_check(self):
         for manifest in sorted((theme_pack.ROOT / "examples/themes").glob("*/theme.json")):
             palette = json.loads(manifest.read_text())["palette"]
