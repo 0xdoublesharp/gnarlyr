@@ -10,9 +10,22 @@
  * stockInstallAlpha requires the matching update and first-install files on one alpha tag.
  * Keep these flags in sync with firmware/identity.json.
  *
+ * RELEASE TRACKS
+ * --------------
+ * `tracks{}` is keyed by version line ("1.0", "1.1"). Each track has a channel
+ * (stable, alpha, beta or rc), a label ("Stable" or "Preview"), the add-on ABI it
+ * provides and its known-issues URL. A track without binaries can describe an
+ * `upcoming` build. Each player lists its `tracks` and a `defaultTrack`. Each
+ * target pins one release, or null, per track in `releases`.
+ * site.js and tools/common.py derive the older `releaseTrack`,
+ * `releases.stable`/`releases.prerelease` and `upcoming` fields from these.
+ * To add a track, add it to `tracks{}`, to each player's `tracks`, and to each
+ * of those players' target `releases`.
+ *
  * HOW TO ADD A 4TH PLAYER
  * -----------------------
- * 1. Add its player entry to `players[]` and target entry(ies) to `targets{}` below.
+ * 1. Add its player entry to `players[]` with its `tracks` and `defaultTrack`, and
+ *    target entry(ies) to `targets{}` below with `releases` keyed by track.
  * 2. Add its screen/topics coverage to `tools/site_guide.json`.
  * 3. Add a catalog card in `site/players.html`, `#<target>` sections in `install.html`
  *    and `recovery.html`, and player-scoped views using `data-player-view="<id>"` /
@@ -30,6 +43,25 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
     "clock": "Up to 200 MHz",
     "bluetoothStock": "SBC",
     "usbDac": "Yes"
+  },
+  "tracks": {
+    "1.0": {
+      "channel": "stable",
+      "label": "Stable",
+      "addonAbi": null,
+      "knownIssues": "https://github.com/0xdoublesharp/gnarlyr/blob/v1.0.1/firmware/docs/known-issues.md"
+    },
+    "1.1": {
+      "channel": "alpha",
+      "label": "Preview",
+      "addonAbi": null,
+      "knownIssues": "https://github.com/0xdoublesharp/gnarlyr/blob/feat/1.1/firmware/docs/known-issues.md",
+      "upcoming": {
+        "targetVersion": "1.1.0-alpha",
+        "label": "Early Preview",
+        "summary": "Alpha downloads will appear here when published."
+      }
+    }
   },
   "players": [
     {
@@ -76,7 +108,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "displayDriver": "Hardware-assisted"
       },
       "status": "supported",
-      "releaseTrack": "stable",
+      "tracks": ["1.0", "1.1"],
+      "defaultTrack": "1.0",
       "routes": {
         "install": "install.html#echo",
         "docs": "docs.html?player=echo",
@@ -141,7 +174,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "displayDriver": "CPU-driven"
       },
       "status": "preview-ready",
-      "releaseTrack": "alpha",
+      "tracks": ["1.1"],
+      "defaultTrack": "1.1",
       "routes": {
         "install": "install.html#echo-mini-512",
         "docs": "docs.html?player=echo-mini",
@@ -206,7 +240,8 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "displayDriver": "Hardware-assisted"
       },
       "status": "preview-ready",
-      "releaseTrack": "alpha",
+      "tracks": ["1.1"],
+      "defaultTrack": "1.1",
       "routes": {
         "install": "install.html#fosi-neo",
         "docs": "docs.html?player=fosi-neo",
@@ -254,7 +289,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "^ECHOECHO\\.img$"
       ],
       "releases": {
-        "stable": {
+        "1.0": {
           "tag": "v1.0.1",
           "channel": "stable",
           "assetName": "ECHOECHO.img",
@@ -262,13 +297,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
           "checksumName": "SHA256SUMS",
           "sha256": "8342b014d226cbf645ab94f6235c0f4a3d98273c2336eeefff4575f6d6df98f1"
         },
-        "prerelease": null
-      },
-      "upcoming": {
-        "targetVersion": "1.1.0-alpha",
-        "channel": "alpha",
-        "label": "Early Preview",
-        "summary": "Alpha downloads will appear here when published."
+        "1.1": null
       }
     },
     "echo-mini-512": {
@@ -296,14 +325,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "^MINIV898\\.IMG$"
       ],
       "releases": {
-        "stable": null,
-        "prerelease": null
-      },
-      "upcoming": {
-        "targetVersion": "1.1.0-alpha",
-        "channel": "alpha",
-        "label": "Early Preview",
-        "summary": "Alpha downloads will appear here when published."
+        "1.1": null
       }
     },
     "echo-mini-8gb": {
@@ -330,14 +352,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       ],
       "stockAssetPatterns": ["^HIFIEC89\\.IMG$"],
       "releases": {
-        "stable": null,
-        "prerelease": null
-      },
-      "upcoming": {
-        "targetVersion": "1.1.0-alpha",
-        "channel": "alpha",
-        "label": "Early Preview",
-        "summary": "Alpha downloads will appear here when published."
+        "1.1": null
       }
     },
     "fosi-neo": {
@@ -364,14 +379,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
         "^DP3_V898\\.IMG$"
       ],
       "releases": {
-        "stable": null,
-        "prerelease": null
-      },
-      "upcoming": {
-        "targetVersion": "1.1.0-alpha",
-        "channel": "alpha",
-        "label": "Early Preview",
-        "summary": "Alpha downloads will appear here when published."
+        "1.1": null
       }
     }
   }

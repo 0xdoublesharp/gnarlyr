@@ -2449,7 +2449,8 @@ test('local alpha preview overrides cached releases without enabling unpublished
   runInNewContext(configSource, configEnv);
   const config = configEnv[configGlobalName];
   const target = config.targets['fosi-neo'];
-  const tag = 'v' + target.upcoming.targetVersion;
+  // The raw config pins releases by track; site.js derives target.upcoming.
+  const tag = 'v' + config.tracks[Object.keys(target.releases).at(-1)].upcoming.targetVersion;
   target.releases.prerelease = { tag, assetName: neoImage, previewOnly: true, checksumName: null };
   config.githubApiReleasesUrl = '';
   const session = new Map([[`${brand}.githubReleases.v1`, JSON.stringify({ ts: Date.now(), releases: [] })]]);
@@ -2644,4 +2645,19 @@ test('the MINI card remembers the storage variant and never mixes its setup and 
   const shared = catalog('/players.html?player=echo-mini#echo-mini-8gb');
   assert.equal(shared.select.value, 'echo-mini-8gb');
   assert.equal(shared.small.hidden, true);
+});
+
+test('site.js derives the same release aliases from tracks as the Python loader', () => {
+  const expected = JSON.parse(execFileSync('python3', ['-B', '-c', `
+from publish_site import SITE, load_players_config
+import json, sys
+json.dump(load_players_config((SITE / 'players-config.js').read_bytes()), sys.stdout)
+`], { cwd: new URL('../tools/', import.meta.url), encoding: 'utf8' }));
+  for (const options of [{}, { loadConfig: false }]) {
+    const { window } = bootSite({ ...options, buildDom() {} });
+    const config = JSON.parse(JSON.stringify(window[releasesApiName].config));
+    assert.deepEqual(config, expected);
+    assert.equal(config.players.find(player => player.id === 'echo').releaseTrack, 'stable');
+    assert.equal(config.targets['fosi-neo'].upcoming.label, 'Early Preview');
+  }
 });

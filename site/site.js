@@ -33,6 +33,29 @@
 
     const PLAYERS_CONFIG = globalThis.GNARLYR_PLAYERS_CONFIG || window.GNARLYR_PLAYERS_CONFIG || {};
 
+    // Releases are pinned per track. Derive the older per-player and per-target fields
+    // in place, as tools/common.py does, so every script that reads the config sees them.
+    // Fields that are already present win.
+    function deriveReleaseAliases(config) {
+      const tracks = config.tracks || {};
+      for (const player of config.players || []) {
+        const track = tracks[player.defaultTrack];
+        if (track && !('releaseTrack' in player)) player.releaseTrack = track.channel;
+      }
+      for (const target of Object.values(config.targets || {})) {
+        const releases = target.releases || (target.releases = {});
+        const keyed = Object.keys(tracks).filter(id => id in releases).reverse();
+        if (!keyed.length) continue;
+        const latest = stable => releases[keyed.find(id => (tracks[id].channel === 'stable') === stable && releases[id])] || null;
+        if (!('stable' in releases)) releases.stable = latest(true);
+        if (!('prerelease' in releases)) releases.prerelease = latest(false);
+        const upcoming = keyed.find(id => tracks[id].upcoming);
+        if (upcoming && !('upcoming' in target)) target.upcoming = { ...tracks[upcoming].upcoming, channel: tracks[upcoming].channel };
+      }
+      return config;
+    }
+    deriveReleaseAliases(PLAYERS_CONFIG);
+
     const DEFAULT_PLAYER = PLAYERS_CONFIG.defaultPlayer || 'echo';
     const PLAYER_MAP = new Map();
     const TARGET_MAP = new Map();

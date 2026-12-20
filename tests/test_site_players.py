@@ -16,6 +16,7 @@ SITE = ROOT / "site"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import publish_site
+from common import release_aliases
 from site_guide import CONFIG as GUIDE_CONFIG
 
 BRAND = publish_site.IDENTITY["name"]
@@ -28,7 +29,7 @@ def load_players_config(identity):
     match = re.search(rf"globalThis\.{re.escape(global_name)}\s*=\s*(\{{.*\}});\s*$", source, re.S)
     if not match:
         raise AssertionError(f"site/players-config.js must assign a JSON object to globalThis.{global_name}")
-    return json.loads(match.group(1))
+    return release_aliases(json.loads(match.group(1)))
 
 
 class FosiDapNeoSiteTests(unittest.TestCase):
@@ -846,6 +847,95 @@ class ComparisonPresetTests(unittest.TestCase):
         members = [m.strip().strip("'\"") for m in match.group(1).split(",")]
         self.assertIn(BRAND.lower(), members)
         self.assertIn("fosi", members)
+
+
+class ReleaseTrackTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = (SITE / "players-config.js").read_text()
+        cls.raw = json.loads(source[source.index("= {") + 2:].strip().removesuffix(";"))
+
+    def config(self):
+        return json.loads(json.dumps(self.raw))
+
+    def test_tracks_are_keyed_by_version_line_with_brand_labels(self):
+        tracks = self.raw["tracks"]
+        self.assertEqual(list(tracks), ["1.0", "1.1"])
+        self.assertEqual({key: (track["channel"], track["label"]) for key, track in tracks.items()},
+                         {"1.0": ("stable", "Stable"), "1.1": ("alpha", "Preview")})
+        for key, track in tracks.items():
+            with self.subTest(track=key):
+                self.assertIsNone(track["addonAbi"])
+                self.assertRegex(track["knownIssues"], r"^https://github\.com/0xdoublesharp/gnarlyr/blob/(?:v1\.0\.1|feat/1\.1)/firmware/docs/known-issues\.md$")
+        self.assertIn("/blob/v1.0.1/", tracks["1.0"]["knownIssues"])
+        self.assertEqual(tracks["1.1"]["upcoming"]["label"], "Early Preview")
+        players = {player["id"]: player for player in self.raw["players"]}
+        self.assertEqual({key: (player["tracks"], player["defaultTrack"]) for key, player in players.items()}, {
+            "echo": (["1.0", "1.1"], "1.0"),
+            "echo-mini": (["1.1"], "1.1"),
+            "fosi-neo": (["1.1"], "1.1"),
+        })
+        for target_id, target in self.raw["targets"].items():
+            with self.subTest(target=target_id):
+                self.assertEqual(list(target["releases"]), players[target["player"]]["tracks"])
+                self.assertNotIn("upcoming", target)
+        for player in self.raw["players"]:
+            self.assertNotIn("releaseTrack", player)
+
+    def test_aliases_keep_the_older_release_fields(self):
+        config = release_aliases(self.config())
+        self.assertEqual({player["id"]: player["releaseTrack"] for player in config["players"]},
+                         {"echo": "stable", "echo-mini": "alpha", "fosi-neo": "alpha"})
+        echo = config["targets"]["echo"]
+        self.assertIs(echo["releases"]["stable"], echo["releases"]["1.0"])
+        self.assertEqual(echo["releases"]["stable"]["tag"], "v1.0.1")
+        self.assertIsNone(echo["releases"]["prerelease"])
+        for target_id, target in config["targets"].items():
+            with self.subTest(target=target_id):
+                self.assertEqual(target["upcoming"], {
+                    "targetVersion": "1.1.0-alpha", "channel": "alpha", "label": "Early Preview",
+                    "summary": "Alpha downloads will appear here when published.",
+                })
+                if target_id != "echo":
+                    self.assertEqual((target["releases"]["stable"], target["releases"]["prerelease"]), (None, None))
+        self.assertEqual(config, release_aliases(json.loads(json.dumps(config))))
+        self.assertEqual(config, publish_site.load_players_config((SITE / "players-config.js").read_bytes()))
+
+    def test_aliases_follow_track_pins_and_never_replace_explicit_fields(self):
+        config = self.config()
+        pin = {"tag": "v1.1.0-alpha.1", "assetName": "GNRNEO.IMG"}
+        config["targets"]["fosi-neo"]["releases"]["1.1"] = pin
+        config["targets"]["echo"]["releases"]["prerelease"] = {"tag": "v1.1.0-alpha.2"}
+        config["players"][1]["releaseTrack"] = "stable"
+        release_aliases(config)
+        self.assertIs(config["targets"]["fosi-neo"]["releases"]["prerelease"], pin)
+        self.assertEqual(config["targets"]["echo"]["releases"]["prerelease"], {"tag": "v1.1.0-alpha.2"})
+        self.assertEqual(config["players"][1]["releaseTrack"], "stable")
+        legacy = {"players": [{"id": "echo"}], "targets": {"echo": {"releases": {"stable": None, "prerelease": None}}}}
+        self.assertEqual(release_aliases(json.loads(json.dumps(legacy))), legacy)
+
+    def test_track_schema_rejects_configs_the_site_cannot_label(self):
+        def broken(change):
+            config = self.config()
+            change(config)
+            return config
+
+        cases = {
+            "version line": lambda c: c["tracks"].update({"next": c["tracks"]["1.1"]}),
+            "needs a channel": lambda c: c["tracks"]["1.1"].update(channel="nightly"),
+            "label must be": lambda c: c["tracks"]["1.1"].update(label="1.1 Alpha"),
+            "addonAbi": lambda c: c["tracks"]["1.1"].update(addonAbi="1"),
+            "knownIssues": lambda c: c["tracks"]["1.0"].update(knownIssues="http://example.com"),
+            "cannot announce": lambda c: c["tracks"]["1.0"].update(upcoming=c["tracks"]["1.1"]["upcoming"]),
+            "upcoming needs": lambda c: c["tracks"]["1.1"]["upcoming"].update(targetVersion="1.2.0-alpha"),
+            "known tracks": lambda c: c["players"][0].update(tracks=["1.0", "1.2"]),
+            "defaultTrack": lambda c: c["players"][1].update(defaultTrack="1.0"),
+            "releases must name": lambda c: c["targets"]["echo-mini-8gb"]["releases"].update({"1.0": None}),
+            "pin needs": lambda c: c["targets"]["echo"]["releases"]["1.0"].update(tag="v1.1.0"),
+        }
+        for message, change in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                release_aliases(broken(change))
 
 
 if __name__ == "__main__":
