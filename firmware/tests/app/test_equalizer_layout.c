@@ -16,7 +16,8 @@
 #include "text_spy.h"
 
 enum {
-    CAPTION_BYTES = 96
+    CAPTION_BYTES = 96,
+    VALUE_BYTES = 160
 };
 
 static const char *const LANGUAGES[] = {"en", "de", "es", "fr", "ja", "pt", "zh", "pl"};
@@ -108,10 +109,84 @@ static void the_reference_and_preamp_captions_fit_in_every_language_and_layout(v
     i18n_detach();
 }
 
+static void append_unspaced(char *joined, size_t capacity, const char *text)
+{
+    size_t length = strlen(joined);
+    for (; *text != '\0' && length + 1 < capacity; text++) {
+        if (*text != ' ') {
+            joined[length++] = *text;
+        }
+    }
+    joined[length] = '\0';
+}
+
+static bool drawn_whole(const char *text)
+{
+    static char joined[TEXT_SPY_CAPACITY * 8];
+    char wanted[VALUE_BYTES] = "";
+    joined[0] = '\0';
+    for (int index = 0; index < text_spy_count(); index++) {
+        append_unspaced(joined, sizeof joined, text_spy_entry(index)->shown);
+    }
+    append_unspaced(wanted, sizeof wanted, text);
+    return strstr(joined, wanted) != NULL;
+}
+
+static void widest_value(char *text, size_t capacity)
+{
+    char gain[CAPTION_BYTES];
+    StringBuilder builder = string_builder_make(text, capacity);
+    string_builder_append(&builder, i18n_text(STR_PEQ_HIGH_SHELF));
+    i18n_format_counts(&builder, STR_PEQ_HZ, PARAMETRIC_MAX_HZ, 0);
+    equalizer_plot_gain(gain, sizeof gain, -PARAMETRIC_MAX_GAIN);
+    string_builder_append(&builder, gain);
+    string_builder_append(&builder, i18n_text(STR_PEQ_Q));
+    string_builder_append(&builder, "10.00");
+}
+
+static bool apart(Rect first, Rect second)
+{
+    return first.x + first.width <= second.x || second.x + second.width <= first.x ||
+           first.y + first.height <= second.y || second.y + second.height <= first.y;
+}
+
+static void check_value_layout(const Theme *theme)
+{
+    char value[VALUE_BYTES];
+    EqualizerPlotLayout layout = parametric_screen_layout(&editor);
+    int small = font_line_height(theme->fonts.small);
+    widest_value(value, sizeof value);
+    CHECK(drawn_whole(value));
+    CHECK(layout.primary.y + layout.primary.height <= layout.plot.y);
+    CHECK(layout.plot.height >= 3 * small);
+    CHECK(apart(layout.plot, layout.preamp) && apart(layout.plot, layout.hint));
+    CHECK(layout.reference.width == 0 || apart(layout.plot, layout.reference));
+}
+
+static void the_widest_filter_value_is_drawn_whole_in_every_language_and_layout(void)
+{
+    ParametricEq eq = {.count = 1,
+                       .filters = {{PARAMETRIC_MAX_HZ, PARAMETRIC_MAX_Q, -PARAMETRIC_MAX_GAIN,
+                                    PARAMETRIC_HIGH_SHELF, true}}};
+    for (unsigned language = 0; language < sizeof LANGUAGES / sizeof LANGUAGES[0]; language++) {
+        use_language(LANGUAGES[language]);
+        for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+            Theme theme = BOARD_THEME;
+            open_editor(&theme, layout, eq);
+            char name[32];
+            snprintf(name, sizeof name, "eq-value-%s", LANGUAGES[language]);
+            draw(&theme, name, layout);
+            check_value_layout(&theme);
+        }
+    }
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_reference_and_preamp_captions_fit_in_every_language_and_layout),
+        TEST_CASE(the_widest_filter_value_is_drawn_whole_in_every_language_and_layout),
     };
     fake_hal_reset();
     sim_glyphs_attach();

@@ -549,8 +549,8 @@ static void the_landscape_value_wraps_whenever_the_graph_keeps_room(void)
             pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
         text_spy_reset();
         editor.screen.draw(&editor, &canvas);
-        bool cramped = layout.primary.height == small && layout.plot.height < 4 * small;
-        CHECK(times_drawn("0.70") == 1 || cramped);
+        CHECK_EQUAL(1, times_drawn("0.70"));
+        CHECK(layout.plot.height >= 3 * small);
         CHECK(layout.primary.y + layout.primary.height <= layout.plot.y);
         screen_snapshot_write(&canvas, "eq-peq-value", size);
     }
