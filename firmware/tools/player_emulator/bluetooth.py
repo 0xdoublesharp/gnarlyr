@@ -22,6 +22,7 @@ STREAM_ON = 0x1E
 PLAY_NOTICE = 0x86
 PAUSE_NOTICE = 0x87
 SINK_PAUSE_MS = 200
+UART_CLOCK_GATES = ((0x84, 13), (0xA0, 9))
 
 
 class Headphones:
@@ -56,6 +57,7 @@ class BluetoothModule(RegisterFile):
         self.paused_this_link = False
         self.commands = []
         self.streaming = False
+        self.gated_accesses = []
         gpio = machine.gpio[POWER_PORT]
         original = gpio.write_word
 
@@ -98,7 +100,19 @@ class BluetoothModule(RegisterFile):
 
         self.machine.at_ms(self.machine.milliseconds() + delay_ms, deliver)
 
+    def clock_running(self):
+        regs = self.machine.cru.regs
+        return not any(regs.get(offset, 0) >> bit & 1 for offset, bit in UART_CLOCK_GATES)
+
+    def gated(self, offset):
+        if self.clock_running():
+            return False
+        self.gated_accesses.append((self.machine.milliseconds(), offset))
+        return True
+
     def read_word(self, offset):
+        if self.gated(offset):
+            return 0
         if offset == UART_LINE_STATUS:
             return LINE_DATA_READY if self.rx else 0
         if offset == UART_DATA and not self.regs.get(UART_LINE_CONTROL, 0) & DIVISOR_LATCH:
@@ -112,6 +126,8 @@ class BluetoothModule(RegisterFile):
         return super().read_word(offset)
 
     def write_word(self, offset, value):
+        if self.gated(offset):
+            return
         if offset == UART_DATA and not self.regs.get(UART_LINE_CONTROL, 0) & DIVISOR_LATCH:
             self.receive(value & 0xFF)
             return

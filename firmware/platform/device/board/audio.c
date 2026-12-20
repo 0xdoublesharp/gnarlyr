@@ -55,6 +55,7 @@ enum {
     LIGHT_RATE_HZ = 48000,
     RING_SERVICES = 4,
     RESTING_PUMPS = 4,
+    TOP_UP_MS = 20,
     IDLE_SHUTDOWN_MS = 3000,
     AUDIO_CLOCK_MHZ = 200,
     TONE_PERIOD_SAMPLES = 100,
@@ -1065,12 +1066,25 @@ bool board_audio_converting(void)
     return path.engine_ready && transferring && audio_engine_needs_full_clock(&engine);
 }
 
-bool board_audio_running_low(void)
+static bool ring_below(uint32_t enough)
 {
-    uint32_t enough =
-        audio_engine_processes_high_rate(&engine) ? RING_FRAMES * 3 / 4 : RING_FRAMES / 2;
     return path.engine_ready && transferring && !path.tone_active &&
            engine.produced - path.consumed < enough;
+}
+
+bool board_audio_running_low(void)
+{
+    return ring_below(audio_engine_processes_high_rate(&engine) ? RING_FRAMES * 3 / 4
+                                                                : RING_FRAMES / 2);
+}
+
+void board_audio_top_up(void)
+{
+    uint32_t started = hal_clock_milliseconds();
+    do {
+        hal_audio_service();
+    } while (routing.stream_service == NULL && ring_below(RING_FRAMES * 3 / 4) &&
+             hal_clock_milliseconds() - started < TOP_UP_MS);
 }
 
 static uint32_t catch_up_interval_ms(void)
