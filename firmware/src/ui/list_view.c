@@ -623,7 +623,9 @@ static void draw_section(const ListView *view, Canvas *canvas, Rect area, uint32
 
 CORE_SEAM Rect list_view_row_area(const ListView *view, Rect area)
 {
-    int bar = view->theme->metrics.scrollbar_width + view->theme->metrics.scrollbar_inset;
+    const ThemeMetrics *metrics = &view->theme->metrics;
+    bool compact = view->compact_portrait && row_padding(view) < metrics->padding;
+    int bar = metrics->scrollbar_width + (compact ? 0 : metrics->scrollbar_inset);
     if (i18n_is_rtl()) {
         area.x += bar;
     }

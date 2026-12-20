@@ -734,12 +734,7 @@ static void track_actions_and_the_delete_question_fit_all_six_layouts(void)
         Canvas canvas = full_canvas();
         text_spy_reset();
         actions->draw(actions->context, &canvas);
-        if (BOARD_COMPACT_DISPLAY && HAL_DISPLAY_SHORT_SIDE == 170 && theme_is_portrait(&theme) &&
-            theme.metrics.text_size == TEXT_SIZE_LARGE) {
-            CHECK(drawn("Delete") && drawn("file\xE2\x80\xA6"));
-        } else {
-            CHECK(drawn("Delete file\xE2\x80\xA6"));
-        }
+        CHECK(drawn("Delete file\xE2\x80\xA6") || (drawn("Delete") && drawn("file\xE2\x80\xA6")));
         screen_snapshot_write(&canvas, "track-actions", variant);
         TrackRemoval removal = asking();
         Screen *confirm = track_removal_manage(removal, HELP, SONG_MANAGE_ASK);

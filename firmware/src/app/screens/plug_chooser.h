@@ -50,6 +50,7 @@ typedef struct PlugChooser {
     uint32_t seconds;
     int row_width;
     uint8_t heights[PLUG_MODE_COUNT];
+    uint8_t beside;
     bool timed;
     bool paused;
     bool expired;
