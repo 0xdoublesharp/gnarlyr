@@ -1,4 +1,4 @@
-<p align="center"><img src="site/favicon.svg" width="80" alt="Gnarlyr"></p>
+<p align="center"><img src="https://gnarlyr.com/favicon.svg" width="80" alt="Gnarlyr"></p>
 <h1 align="center">Gnarlyr</h1>
 <p align="center"><strong>Your music. Your player.</strong><br>Open firmware for portable music players.</p>
 <p align="center">
@@ -54,9 +54,9 @@ Seven languages are built into the firmware, with matching [downloadable languag
 | [`firmware/boards/`](firmware/boards/) | Per-player capabilities for [ECHO](firmware/boards/echo/), [MINI 512 MB](firmware/boards/mini-512/), [MINI 8 GB](firmware/boards/mini-8gb/) and [DAP Neo](firmware/boards/fosi-neo/) |
 | [`firmware/platform/`](firmware/platform/) | [Device drivers](firmware/platform/device/) and [SDL simulator](firmware/platform/sim/) |
 | [`firmware/tools/player_emulator/`](firmware/tools/player_emulator/) | Unicorn ARM emulator, [board profiles](firmware/tools/player_emulator/profiles.py) and [image tests](firmware/tests/emulator/) |
-| [`site/`](site/README.md) | `gnarlyr.com` static HTML, CSS, JavaScript, guides, and product assets |
+| [gnarlyr-website](https://github.com/0xdoublesharp/gnarlyr-website) | `gnarlyr.com` static HTML, CSS, JavaScript, guides, and product assets |
 | [`tools/`](tools/) | Build wrapper, USB CLI and MCP tools, language tools, release automation, and stock-image analysis |
-| [`tests/`](tests/) | Host-tool, parser/exporter, and website checks |
+| [`tests/`](tests/) | Host-tool and parser/exporter checks |
 | [`docs/`](docs/) | Development workflow, downloads, file formats, language packs, and hardware playbooks |
 | [`ghidra/`](ghidra/) | Stock-firmware analysis scripts |
 

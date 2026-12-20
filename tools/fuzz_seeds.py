@@ -216,9 +216,9 @@ FIXTURES = {
         *sorted((SOURCE / "tests/fixtures/m4b_real/Audiobooks").glob("*.m4b")),
     ],
     "cover_image": [
-        ROOT / "site/assets/screens/home.png",
-        ROOT / "site/assets/screens/cover-flow.png",
-        *sorted((ROOT / "site/assets/social").glob("home-*.png")),
+        ROOT / "examples/themes/basement-copy/home-landscape.png",
+        ROOT / "examples/themes/basement-copy/list.png",
+        ROOT / "examples/themes/desktop-98/home-portrait.png",
     ],
     "mp3_probe": [
         SOURCE / "tests/fixtures/tags/id3v24.mp3",
