@@ -40,7 +40,7 @@ class PublicationTargetTests(unittest.TestCase):
 
 
 class PlayerRoutePublicationTests(unittest.TestCase):
-    def test_alpha_preview_stages_echo_stable_and_only_simulates_verified_install_routes(self):
+    def test_alpha_preview_keeps_published_stable_and_only_simulates_verified_install_routes(self):
         config = (publisher.SITE / "players-config.js").read_bytes()
         original = publisher.load_players_config(config)
         files = {"players-config.js": config, "site.js": b""}
@@ -51,18 +51,7 @@ class PlayerRoutePublicationTests(unittest.TestCase):
         self.assertEqual(files["site.js"].strip(), (publisher.ROOT / "tools/site_alpha_preview.js").read_bytes().strip())
         for key, target in preview["targets"].items():
             with self.subTest(target=key):
-                stable = target["releases"]["stable"]
-                if key == "echo":
-                    self.assertEqual(original["targets"][key]["releases"]["stable"]["tag"], "v1.0.1")
-                    self.assertTrue(stable["previewOnly"])
-                    self.assertEqual(stable["tag"], "v1.0.2")
-                    self.assertEqual(stable["channel"], "stable")
-                    self.assertEqual(stable["assetName"], target["primaryAsset"])
-                    self.assertEqual(stable["stockInstallAssetName"], target["stockInstallFile"])
-                    self.assertIsNone(stable["checksumName"])
-                    self.assertNotIn("sha256", stable)
-                else:
-                    self.assertEqual(stable, original["targets"][key]["releases"]["stable"])
+                self.assertEqual(target["releases"]["stable"], original["targets"][key]["releases"]["stable"])
                 alpha = target["releases"]["prerelease"]
                 self.assertTrue(alpha["previewOnly"])
                 self.assertEqual(alpha["tag"], "v" + target["upcoming"]["targetVersion"])
@@ -71,43 +60,34 @@ class PlayerRoutePublicationTests(unittest.TestCase):
                 self.assertEqual(alpha["stockInstallAssetName"], expected)
                 self.assertIsNone(alpha["checksumName"])
 
-    def test_alpha_preview_stages_badges_and_disables_only_unpublished_downloads(self):
+    def test_alpha_preview_leaves_published_stable_downloads_alone(self):
         public = {name: (publisher.SITE / name).read_bytes() for name in (
             "players-config.js", "site.js", "players.html", "hardware.html", "install.html",
             "comparison.html", "themes.html", "themes-catalog.json", "changelog.html",
         )}
+        tag = publisher.load_players_config(public["players-config.js"])["targets"]["echo"]["releases"]["1.0"]["tag"]
         files = public.copy()
         publisher.preview_alpha(files)
         publisher.bind_release_labels(files)
         for name in ("install.html", "players.html", "hardware.html"):
-            self.assertIn(b"v1.0.2 Stable", files[name])
-            self.assertNotIn(b"v1.0.1 Stable", files[name])
+            self.assertIn(f"{tag} Stable".encode(), files[name])
         for name in ("install.html", "themes.html"):
-            self.assertIn(b"/download/v1.0.1/", public[name])
-            self.assertNotIn(b"/download/v1.0.", files[name])
-            self.assertIn(b'aria-disabled="true" data-preview-tag="v1.0.2"', files[name])
-        self.assertIn(b"changelog.html#firmware-1-0-2", files["install.html"])
-        self.assertIn(b"v1.0.2 preview only", files["themes.html"])
-        self.assertEqual(files["comparison.html"].count("<small>ECHO · v1.0.2</small>".encode()), 2)
-        self.assertEqual(public["changelog.html"], files["changelog.html"])
-        themes = json.loads(files["themes-catalog.json"])["themes"]
-        staged = {theme["previewAsset"] for theme in themes if theme.get("previewTag") == "v1.0.2"}
-        self.assertEqual(staged, {"pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme"})
-        for theme, original in zip(themes, json.loads(public["themes-catalog.json"])["themes"], strict=True):
-            if "previewTag" in theme:
-                self.assertNotIn("downloadUrl", theme)
-                self.assertEqual(theme["sha256"], original["sha256"])
-            else:
-                self.assertEqual(theme, original)
+            self.assertIn(f"/download/{tag}/".encode(), files[name])
+            self.assertNotIn(f'data-preview-tag="{tag}"'.encode(), files[name])
+        for name in ("changelog.html", "themes-catalog.json"):
+            self.assertEqual(public[name], files[name], name)
 
     def test_upcoming_notes_keep_published_history_and_have_no_downloads(self):
         page = (publisher.SITE / "changelog.html").read_text()
-        for kind in ("firmware", "companion"):
-            self.assertIn(f'href="#{kind}-1-0-2"', page)
-            section = page.split(f'id="{kind}-1-0-2"', 1)[1].split("</section>", 1)[0]
+        for entry in ("firmware-1-1-0-alpha", "companion-1-0-2"):
+            self.assertIn(f'href="#{entry}"', page)
+            section = page.split(f'id="{entry}"', 1)[1].split("</section>", 1)[0]
             self.assertIn(">Upcoming</span>", section)
             self.assertNotIn("releases/", section)
-            self.assertIn(f'id="{kind}-1-0-1"', page)
+        published = page.split('id="firmware-1-0-2"', 1)[1].split("</section>", 1)[0]
+        self.assertIn(">Latest</span>", published)
+        self.assertIn("releases/tag/v1.0.2", published)
+        self.assertIn('id="firmware-1-0-1"', page)
         self.assertIn("MBR", page)
         self.assertIn("GPT", page)
 
@@ -284,6 +264,9 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
 
     def test_badges_and_track_lists_are_written_from_the_manifest(self):
         pages = self.bind()
+        config = publisher.load_players_config((publisher.SITE / "players-config.js").read_bytes())
+        stable = config["targets"]["echo"]["releases"]["1.0"]["tag"] + " Stable"
+        releases = config["releasesUrl"].rstrip("/")
         rows = dict(re.findall(r'<div data-release-track="([^"]+)">(.*?)</div>', pages["index.html"], re.S))
         self.assertEqual(self.shown_links(rows["1.0"]), [("/echo/install.html", "ECHO")])
         # Nothing is published on 1.1 yet, so its players link to their hubs and the row offers
@@ -292,7 +275,7 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
             ("/echo/?track=1.1", "ECHO"),
             ("/echo-mini/", "ECHO MINI"),
             ("/fosi-dap-neo/", "DAP Neo"),
-            ("https://github.com/0xdoublesharp/gnarlyr/releases", "Watch releases ↗"),
+            (releases, "Watch releases ↗"),
             ("build.html", "Build guide →"),
         ])
         self.assertIn('<a href="/echo/install.html#echo-alpha" data-release-cta="echo" data-release-cta-track="1.1" '
@@ -301,29 +284,29 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         for target in ("echo-mini-512", "echo-mini-8gb", "fosi-neo"):
             card = re.findall(rf'<a [^>]*data-release-cta="{target}"[^>]*>[^<]+</a>', players)
             self.assertEqual([text for text in card if " hidden" not in text.split(">")[0]], [
-                f'<a class="button" href="https://github.com/0xdoublesharp/gnarlyr/releases" data-release-cta="{target}" '
+                f'<a class="button" href="{releases}" data-release-cta="{target}" '
                 'data-release-when="upcoming">Early Preview · Watch releases ↗</a>',
                 f'<a class="text-link" href="build.html" data-release-cta="{target}" data-release-when="upcoming">Build guide →</a>',
             ], target)
         self.assertNotIn(" alpha →", players)
-        self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.0"]), ["v1.0.1 Stable"])
+        self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.0"]), [stable])
         self.assertEqual(re.findall(r'<span class="release-badge[^>]*>([^<]*)</span>', rows["1.1"]), ["Early Preview"])
         self.assertIn('release-badge--alpha" data-i18n="home.m186">Early Preview</span>', rows["1.1"])
         install = pages["install.html"]
-        self.assertIn('data-player-release-pill="echo" data-release-channel="stable">v1.0.1 Stable</span>', install)
+        self.assertIn(f'data-player-release-pill="echo" data-release-channel="stable">{stable}</span>', install)
         self.assertIn('data-player-release-pill="fosi-neo" data-release-channel="upcoming">Early Preview</span>', install)
-        self.assertIn('data-release-badge-slot>v1.0.1 Stable</span>', install)
+        self.assertIn(f'data-release-badge-slot>{stable}</span>', install)
         preview = re.search(r'<article[^>]*id="echo-alpha"[^>]*>(.*?)</article>', install, re.S)[1]
         self.assertIn('<span class="release-badge release-badge--upcoming">Early Preview</span><h3>ECHO preview</h3>', preview)
         self.assertIn("<p>Alpha downloads will appear here when published.</p>", preview)
         self.assertNotIn("/download/", preview)
         self.assertIn('<article class="download-card release-preview-card" data-player-preview-box="fosi-neo" hidden></article>', install)
         self.assertIn('data-player-release-badges="echo"><span class="release-badge release-badge--stable" data-release-channel="stable">'
-                      'v1.0.1 Stable</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">'
+                      f'{stable}</span><span class="release-badge release-badge--upcoming" data-release-channel="upcoming">'
                       'Early Preview</span></div>', pages["players.html"])
-        self.assertIn('data-player-release-summary="echo" data-player-funnel-alternate>v1.0.1 Stable · Early Preview</p>', pages["hardware.html"])
+        self.assertIn(f'data-player-release-summary="echo" data-player-funnel-alternate>{stable} · Early Preview</p>', pages["hardware.html"])
         self.assertIn('data-player-release-summary="fosi-neo" data-player-funnel-alternate hidden>Early Preview</p>', pages["hardware.html"])
-        self.assertIn('data-release-track-option="1.0">v1.0.1 Stable · ECHO</option>', pages["languages.html"])
+        self.assertIn(f'data-release-track-option="1.0">{stable} · ECHO</option>', pages["languages.html"])
         self.assertIn('data-release-track-option="1.1">Early Preview</option>', pages["languages.html"])
 
     def test_track_badges_and_player_lists_are_written_from_the_manifest(self):
@@ -362,7 +345,7 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
     def test_first_install_wording_follows_the_stock_install_flags(self):
         pages = self.bind(pages=("index.html", "install.html", "players.html", "comparison.html"))
         del pages["install.html"]
-        neo = "A first install from Fosi firmware is an unverified Early Preview step. After that, update Gnarlyr over USB."
+        neo = f"A first install from Fosi firmware is an unverified Early Preview step. After that, update {publisher.IDENTITY['name']} over USB."
         self.assertIn(neo, pages["index.html"])
         self.assertIn(neo, pages["players.html"])
         self.assertIn("First install from Fosi firmware: an unverified Early Preview step.", pages["comparison.html"])
@@ -373,7 +356,7 @@ class ReleaseLabelPublicationTests(unittest.TestCase):
         config = self.raw_config()
         config["targets"]["fosi-neo"]["stockInstallVerified"] = True
         pages = self.bind(config, pages=("index.html", "install.html", "players.html"))
-        self.assertIn("Install from Fosi firmware or update Gnarlyr over USB.", pages["index.html"])
+        self.assertIn(f"Install from Fosi firmware or update {publisher.IDENTITY['name']} over USB.", pages["index.html"])
         self.assertNotIn("unverified", pages["players.html"])
         # The homepage has no wording for a player without a first install, so the build stops.
         config["targets"]["fosi-neo"].update(stockInstallVerified=False, stockInstallAlpha=False)

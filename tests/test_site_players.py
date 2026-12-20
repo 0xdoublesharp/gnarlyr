@@ -689,7 +689,8 @@ class PlayerPathTests(unittest.TestCase):
         self.assertEqual("unverified Early Preview step" in page.split('id="install"', 1)[1].split("</section>", 1)[0],
                          state == "alpha")
         echo = self.files["echo/index.html"].decode()
-        self.assertIn('href="/changelog.html#firmware-1-0-1"', echo)
+        stable_tag = config["targets"]["echo"]["releases"]["1.0"]["tag"]
+        self.assertIn(f'href="/changelog.html#firmware-{stable_tag[1:].replace(".", "-")}"', echo)
         self.assertIn('data-guide-track="1.1" hidden', echo)
         self.assertIn('href="/echo/install.html?track=1.1#echo-alpha"', echo)
 
@@ -952,8 +953,8 @@ class ReleaseTrackTests(unittest.TestCase):
             with self.subTest(track=key):
                 self.assertIsNone(track["addonAbi"])
                 self.assertRegex(track["knownIssues"], rf"^https://github\.com/{re.escape(self.raw['repository'])}"
-                                 r"/blob/(?:v1\.0\.1|feat/1\.1)/firmware/docs/known-issues\.md$")
-        self.assertIn("/blob/v1.0.1/", tracks["1.0"]["knownIssues"])
+                                 r"/blob/(?:v1\.\d+\.\d+|feat/1\.1)/firmware/docs/known-issues\.md$")
+        self.assertIn(f"/blob/{self.raw['targets']['echo']['releases']['1.0']['tag']}/", tracks["1.0"]["knownIssues"])
         self.assertEqual(tracks["1.1"]["upcoming"]["label"], "Early Preview")
         players = {player["id"]: player for player in self.raw["players"]}
         self.assertEqual({key: (player["tracks"], player["defaultTrack"]) for key, player in players.items()}, {
@@ -974,7 +975,7 @@ class ReleaseTrackTests(unittest.TestCase):
                          {"echo": "stable", "echo-mini": "alpha", "fosi-neo": "alpha"})
         echo = config["targets"]["echo"]
         self.assertIs(echo["releases"]["stable"], echo["releases"]["1.0"])
-        self.assertEqual(echo["releases"]["stable"]["tag"], "v1.0.1")
+        self.assertRegex(echo["releases"]["stable"]["tag"], r"^v1\.0\.\d+$")
         self.assertIsNone(echo["releases"]["prerelease"])
         for target_id, target in config["targets"].items():
             with self.subTest(target=target_id):
@@ -1066,7 +1067,7 @@ class ReleaseTrackTests(unittest.TestCase):
 
 
 class PlayerFeatureTests(unittest.TestCase):
-    """What Gnarlyr adds on each player comes from the firmware data, not per-player prose."""
+    """What the firmware adds on each player comes from the firmware data, not per-player prose."""
 
     @classmethod
     def setUpClass(cls):

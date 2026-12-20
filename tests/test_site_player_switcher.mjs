@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm';
 
 const configSource = readFileSync(new URL('../site/players-config.js', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../site/site.js', import.meta.url), 'utf8');
+const stableTag = configSource.match(/"tag": "(v1\.0\.\d+)"/)[1];
 const publishedSource = execFileSync('python3', ['-B', '-c', `
 from publish_site import SITE, site_script
 import sys
@@ -586,16 +587,16 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
         { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.1.0-alpha.1/SHA256SUMS` },
       ],
     },
-    // ECHO-only 1.0.1 stable release (does NOT include MINI or DAP Neo assets)
+    // ECHO-only 1.0.x stable release (does NOT include MINI or DAP Neo assets)
     {
-      tag_name: 'v1.0.1',
+      tag_name: stableTag,
       prerelease: false,
       draft: false,
       published_at: '2026-12-09T00:00:00Z',
-      html_url: `${repoReleases}/tag/v1.0.1`,
+      html_url: `${repoReleases}/tag/${stableTag}`,
       assets: [
-        { name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/v1.0.1/ECHOECHO.img` },
-        { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/v1.0.1/SHA256SUMS` },
+        { name: 'ECHOECHO.img', browser_download_url: `${repoReleases}/download/${stableTag}/ECHOECHO.img` },
+        { name: 'SHA256SUMS', browser_download_url: `${repoReleases}/download/${stableTag}/SHA256SUMS` },
       ],
     },
   ];
@@ -625,8 +626,8 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
   // The offline fallback shows ECHO Stable and the upcoming multi-player preview.
   const initialEcho = window[releasesApiName].get('echo');
   const initialNeo = window[releasesApiName].get('fosi-neo');
-  assert.equal(initialEcho.primary.tag, 'v1.0.1');
-  assert.equal(initialEcho.primary.sha256, '8342b014d226cbf645ab94f6235c0f4a3d98273c2336eeefff4575f6d6df98f1');
+  assert.equal(initialEcho.primary.tag, stableTag);
+  assert.equal(initialEcho.primary.sha256, 'a843c3ab2a52af86eb13537ccb3de23e085c8fda646545521654f2bcdaeb6b74');
   assert.equal(initialEcho.primary.channel, 'stable');
   assert.equal(initialEcho.primary.stockInstallAssetName, 'ECHOECHO.img');
   assert.equal(initialEcho.preview, null);
@@ -645,20 +646,20 @@ test('per-player release resolver handles independent stable vs 1.1.0-alpha.1 pr
     }),
   });
 
-  // ECHO gets v1.0.1 (Stable) as primary AND v1.1.0-alpha.1 (Alpha) as preview (matching GNRECHO.IMG)
+  // ECHO gets the 1.0.x stable release as primary AND v1.1.0-alpha.1 (Alpha) as preview (matching GNRECHO.IMG)
   const echoRel = window[releasesApiName].get('echo');
-  assert.equal(echoRel.primary.tag, 'v1.0.1');
+  assert.equal(echoRel.primary.tag, stableTag);
   assert.equal(echoRel.primary.channel, 'stable');
   assert.equal(echoRel.primary.assetName, 'ECHOECHO.img');
   assert.equal(echoRel.preview.tag, 'v1.1.0-alpha.1');
   assert.equal(echoRel.preview.channel, 'alpha');
   assert.equal(echoRel.preview.assetName, 'GNRECHO.IMG');
   assert.equal(echoHeading.textContent, brandName);
-  assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/v1.0.1/ECHOECHO.img`);
+  assert.equal(echoDownload.getAttribute('href'), `${repoReleases}/download/${stableTag}/ECHOECHO.img`);
   assert.equal(echoPreviewBox.hidden, false);
   assert.equal(echoPreviewBox.querySelector('.release-badge').textContent, 'v1.1.0-alpha.1 Preview');
   assert.match(echoPreviewBox.collectText(), /Use GNRECHO\.IMG\. Check it against SHA256SUMS before copying/);
-  assert.match(echoBadges.collectText(), /v1\.0\.1/);
+  assert.ok(echoBadges.collectText().includes(stableTag));
   assert.match(echoBadges.collectText(), /v1\.1\.0-alpha\.1/);
 
   // Eligibility is per board, even when one release contains every image.
@@ -2177,7 +2178,7 @@ test('the header player menu persists selection, refreshes release labels, and s
   assert.equal(header.children[1], menu);
   assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Choose your player: Snowsky ECHO');
   assert.equal(menu.querySelector('.player-funnel-current').textContent, 'ECHO');
-  assert.equal(menu.querySelector('.player-funnel-release').textContent, 'v1.0.1 Stable · Early Preview');
+  assert.equal(menu.querySelector('.player-funnel-release').textContent, `${stableTag} Stable · Early Preview`);
   await window[releasesApiName].refresh({
     releases: [
       {
@@ -2323,7 +2324,7 @@ test('every page with the shared header gets the player menu, in the header\'s l
     lang: 'es',
     buildDom(body) {
       body.append(new FakeElement('header', {
-        class: 'header', 'data-menu-player': 'Tu reproductor', 'data-menu-version': 'Versión de Gnarlyr',
+        class: 'header', 'data-menu-player': 'Tu reproductor', 'data-menu-version': `Versión de ${brandName}`,
         'data-menu-all': 'Todos los reproductores →', 'data-menu-choose': 'Elige tu reproductor',
       }));
     },
@@ -2331,7 +2332,7 @@ test('every page with the shared header gets the player menu, in the header\'s l
   const menu = document.querySelector('.player-funnel');
   assert.equal(menu.querySelector('.player-funnel-head .player-switcher-label').textContent, 'Tu reproductor');
   assert.equal(menu.querySelector('.player-funnel-all').textContent, 'Todos los reproductores →');
-  assert.equal(menu.querySelector('.player-funnel-tracks').getAttribute('aria-label'), 'Versión de Gnarlyr');
+  assert.equal(menu.querySelector('.player-funnel-tracks').getAttribute('aria-label'), `Versión de ${brandName}`);
   assert.equal(menu.querySelector('.player-funnel-trigger').getAttribute('aria-label'), 'Elige tu reproductor: Snowsky ECHO');
 });
 
@@ -2799,7 +2800,7 @@ test('the header menu offers a track choice only for players with more than one 
   const group = menu.querySelector('.player-funnel-tracks');
   const choices = menu.querySelectorAll('[data-track-choice]');
   assert.deepEqual(choices.map(choice => choice.dataset.trackChoice), ['1.0', '1.1']);
-  assert.deepEqual(choices.map(choice => choice.collectText()), [`${brandName} 1.0 v1.0.1 Stable`, `${brandName} 1.1 Early Preview`]);
+  assert.deepEqual(choices.map(choice => choice.collectText()), [`${brandName} 1.0 ${stableTag} Stable`, `${brandName} 1.1 Early Preview`]);
   assert.equal(group.hidden, false);
   assert.deepEqual(choices.map(choice => choice.getAttribute('aria-pressed')), ['true', 'false']);
   // Track choices never join the player options' keyboard cycle.
@@ -2918,7 +2919,7 @@ test('the guide offers an in-page switch to the player\'s other track', () => {
   const api = window[playerApiName];
   assert.equal(slot.hidden, false);
   assert.equal(current.textContent, `${brandName} 1.0`);
-  assert.equal(badge.textContent, 'v1.0.1 Stable');
+  assert.equal(badge.textContent, `${stableTag} Stable`);
   const buttons = () => choices.querySelectorAll('[data-track-switch-choice]');
   assert.deepEqual(buttons().map(btn => btn.textContent), [`Switch to ${brandName} 1.1`]);
   buttons()[0].click();

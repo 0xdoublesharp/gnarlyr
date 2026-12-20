@@ -1051,7 +1051,7 @@ FEATURE_MARKERS = ("<!-- player-adds -->", "<!-- player-buy-box -->")
 
 
 def player_adds(config, catalog, player, files, section_id=None, **options):
-    """A player's "What Gnarlyr adds" section: its features from the firmware data, with track badges."""
+    """A player's "What the firmware adds" section: its features from the firmware data, with track badges."""
     key = html_escape(player["id"], quote=True)
     anchor = f' id="{section_id}"' if section_id else ""
     return (f'<section class="section wrap home-showcase player-adds"{anchor} aria-labelledby="adds-{key}-title">'
@@ -1198,44 +1198,9 @@ def _preview_release(target, tag, channel):
     }
 
 
-def _preview_echo_stable(files, config):
-    echo = config["targets"]["echo"]
-    if (echo["releases"].get("stable") or {}).get("tag") != "v1.0.1":
-        return
-    tag = "v1.0.2"
-    echo["releases"]["stable"] = _preview_release(echo, tag, "stable")
-    # Keep static fallbacks safe before hydration and when scripts are disabled.
-    base = config["releasesUrl"].rstrip("/")
-    old_release = re.compile(r'href="' + re.escape(base) + r'/(?:download|tag)/v1\.0\.1(?:/[^"]*)?"')
-    disabled = f'aria-disabled="true" data-preview-tag="{tag}" title="Local preview only. Download unavailable."'
-    for name, data in files.items():
-        page = Path(name).name
-        if page == "comparison.html":
-            nameplate = IDENTITY["name"] + "<small>ECHO"
-            files[name] = data.replace(f"{nameplate}</small>".encode(),
-                                       f"{nameplate} · {tag}</small>".encode())
-        elif page in {"players.html", "hardware.html", "install.html", "themes.html"}:
-            source = old_release.sub(disabled, data.decode()).replace("v1.0.1", tag)
-            if page == "install.html":
-                source = source.replace("changelog.html#firmware-1-0-0", "changelog.html#firmware-1-0-2")
-            elif page == "themes.html":
-                source = source.replace("Download Vice 86 (.gtheme) ↓", f"Vice 86 (.gtheme) · {tag} preview only")
-            files[name] = source.encode()
-
-    if "themes-catalog.json" in files:
-        catalog = json.loads(files["themes-catalog.json"])
-        for theme in catalog["themes"]:
-            url = theme.get("downloadUrl", "")
-            if url.startswith(f"{base}/download/v1.0.1/"):
-                theme["previewTag"] = tag
-                theme["previewAsset"] = theme.pop("downloadUrl").rsplit("/", 1)[-1]
-        files["themes-catalog.json"] = json.dumps(catalog).encode()
-
-
 def preview_alpha(files):
     config = load_players_config(files["players-config.js"])
     config["githubApiReleasesUrl"] = ""
-    _preview_echo_stable(files, config)
     for target in config["targets"].values():
         if target.get("hardwareDownloads") is False:
             continue

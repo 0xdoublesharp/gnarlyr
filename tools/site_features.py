@@ -1,4 +1,4 @@
-"""What Gnarlyr adds on each player, from the firmware's own data rather than per-player prose.
+"""What the firmware adds on each player, from the firmware's own data rather than per-player prose.
 
 A feature names what it needs, and the site shows it on the players that have it:
 - board:<FLAG>: a BOARD_<FLAG> capability in firmware/boards/*/board.cmake (defaults from
@@ -170,7 +170,7 @@ def badge(item):
 
 
 def tiles(catalog, player, files, *, heading, link_prefix="", heading_level="h2", head_id=None):
-    """The "What Gnarlyr adds on {player}" block: screenshot tiles, then the rest as a list."""
+    """The "What the firmware adds on {player}" block: screenshot tiles, then the rest as a list."""
     adds = catalog.adds(player)
     shown = [(item, screen(player, item["scene"], files, "/" if link_prefix else "")) for item in adds]
     width, height = player["screen"]["width"], player["screen"]["height"]
@@ -192,7 +192,7 @@ def tiles(catalog, player, files, *, heading, link_prefix="", heading_level="h2"
 
 
 def compare_page(player):
-    """The switching guide that compares Gnarlyr with this player's own firmware."""
+    """The switching guide that compares the firmware with this player's own firmware."""
     import site_discovery
     return next(path for path, info in site_discovery.COMPARISONS.items()
                 if info.player == player["id"] and info.peer.endswith(" stock"))

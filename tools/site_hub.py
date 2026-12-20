@@ -1,4 +1,4 @@
-"""Each player's hub at /{player}/: its releases, the guides to reach for, what Gnarlyr adds on it,
+"""Each player's hub at /{player}/: its releases, the guides to reach for, what the firmware adds on it,
 where to buy one and the themes made for its screen. Everything comes from players-config.js, the
 firmware data site_features.py reads, the theme catalog and its compatibility sidecar.
 
@@ -43,7 +43,7 @@ def _query(player, track_id):
 
 
 def paths(player):
-    """The hero's next steps: themes first, then what Gnarlyr adds; install stays one tap away."""
+    """The hero's next steps: themes first, then what the firmware adds; install stays one tap away."""
     return (f'<div class="actions hero-paths">\n'
             f'  <a class="button" href="#themes" data-cta="themes">Browse {escape(player["shortName"])} themes ↓</a>\n'
             f'  <a class="text-link" href="#features" data-cta="explore">What {BRAND} adds ↓</a>\n'
@@ -170,7 +170,7 @@ def compare_links(player):
 
 def main(config, player, files, hero, adds):
     """The hub's <main>. Its section ids keep the old hub's #install, #features and #hardware links working.
-    The order: the hero, the releases, How do I…, what Gnarlyr adds and the comparisons,
+    The order: the hero, the releases, How do I…, what the firmware adds and the comparisons,
     then the buy box, then the themes. Narrow screens lead with the themes and buy box (styles.css)."""
     sections = [hero, track_cards(config, player, files.get("changelog.html", b"").decode()), tasks(config, player),
                 adds.replace("</section>", compare_links(player) + "</section>", 1),

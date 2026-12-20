@@ -67,7 +67,7 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       "channel": "stable",
       "label": "Stable",
       "addonAbi": null,
-      "knownIssues": "https://github.com/0xdoublesharp/gnarlyr/blob/v1.0.1/firmware/docs/known-issues.md"
+      "knownIssues": "https://github.com/0xdoublesharp/gnarlyr/blob/v1.0.2/firmware/docs/known-issues.md"
     },
     "1.1": {
       "channel": "alpha",
@@ -326,12 +326,12 @@ globalThis.GNARLYR_PLAYERS_CONFIG = {
       ],
       "releases": {
         "1.0": {
-          "tag": "v1.0.1",
+          "tag": "v1.0.2",
           "channel": "stable",
           "assetName": "ECHOECHO.img",
           "stockInstallAssetName": "ECHOECHO.img",
           "checksumName": "SHA256SUMS",
-          "sha256": "8342b014d226cbf645ab94f6235c0f4a3d98273c2336eeefff4575f6d6df98f1"
+          "sha256": "a843c3ab2a52af86eb13537ccb3de23e085c8fda646545521654f2bcdaeb6b74"
         },
         "1.1": null
       }
