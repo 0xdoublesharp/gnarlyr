@@ -140,6 +140,43 @@ class ArtCodecTests(unittest.TestCase):
                         expected = None
                     self.assertEqual(expected, self.run_tool(bytes(broken), 64, 4, 0, 64))
 
+    def solid(self, color, width=16, height=16):
+        image = Image.new("RGB", (width, height), color)
+        return art_codec.prepared(image, art_codec.INDEXED, "ordered")
+
+    def test_ordered_dither_keeps_exact_rgb565_colours_unchanged(self):
+        pixels = self.solid((248, 252, 8))
+        self.assertEqual({(art_codec.rgb565(248, 252, 8), art_codec.OPAQUE)},
+                         {pair for row in pixels for pair in row})
+
+    def test_ordered_dither_mixes_the_two_nearest_levels_in_proportion(self):
+        pixels = self.solid((12, 6, 18))
+        reds = [color >> 11 for row in pixels for color, _ in row]
+        greens = [color >> 5 & 63 for row in pixels for color, _ in row]
+        blues = [color & 31 for row in pixels for color, _ in row]
+        self.assertEqual((128, 128), (reds.count(1), reds.count(2)))
+        self.assertEqual((128, 128), (greens.count(1), greens.count(2)))
+        self.assertEqual((192, 64), (blues.count(2), blues.count(3)))
+
+    def test_ordered_dither_keeps_the_average_of_a_slow_gradient(self):
+        image = Image.new("RGB", (32, 64))
+        image.putdata([(0, 0, 8 + y // 4) for y in range(64) for _ in range(32)])
+        plain = art_codec.prepared(image, art_codec.INDEXED, "none")
+        mixed = art_codec.prepared(image, art_codec.INDEXED, "ordered")
+        for band in range(16):
+            rows = range(4 * band, 4 * band + 4)
+            mixed_sum = sum(color & 31 for y in rows for color, _ in mixed[y])
+            plain_sum = sum(color & 31 for y in rows for color, _ in plain[y])
+            self.assertEqual(8 + band, mixed_sum * 8 // 128, band)
+            self.assertEqual((8 + band) // 8, plain_sum // 128, band)
+
+    def test_ordered_dither_is_left_out_when_it_needs_more_than_256_colours(self):
+        image = photo(64, 64)
+        self.assertIsNone(art_codec.dithered(image, art_codec.INDEXED))
+        self.assertEqual(art_codec.prepared(image, art_codec.INDEXED, "none"),
+                         art_codec.prepared(image, art_codec.INDEXED, "ordered"))
+        self.assertIsNotNone(art_codec.dithered(image, art_codec.LOSSLESS))
+
     def reference_rows(self, data, info):
         table, rows = info["table"], []
         background = under_rows(info["width"], info["height"])
