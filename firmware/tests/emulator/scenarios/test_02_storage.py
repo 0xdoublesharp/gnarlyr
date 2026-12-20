@@ -74,22 +74,51 @@ class PlayerImageTest(PlayerImageHarness):
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=Fat32Volume(), module_elfs=self.module_elfs, prepare=slot.insert)
         notices = rig.machine.collect_notices()
+        starts = rig.machine.trace("app_start_after_storage")
+        waits = rig.machine.trace("board_wait_for_key")
+        limit = self.session_module.FRAME_LIMIT_MS
         rig.press("previous")
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
         rig.press_many("next", 2)
         rig.press("play")
+        self.assertEqual(
+            rig.machine.run(until=lambda: bool(waits),
+                            until_ms=rig.machine.milliseconds() + limit),
+            "condition met")
         rig.press("play")
         self.assertIn(("Eject card", "Safe to remove card"), notices)
         before = len(cards[0].commands)
+        cycles_before = cards[0].power_cycles
+        reads_before = len(cards[0].reads)
         rig.run_for(1000)
         self.assertEqual(before, len(cards[0].commands))
+        starts.clear()
         rig.machine.card_present = False
-        rig.run_for(100)
+        rig.run_for(10)
         rig.machine.card_present = True
-        rig.machine.run(until=lambda: len(cards[0].commands) > before)
+        rig.run_for(100)
+        self.assertEqual(starts, [])
+        self.assertEqual(before, len(cards[0].commands))
+        rig.machine.card_present = False
+        self.assertEqual(
+            rig.machine.run(until=lambda: bool(starts),
+                            until_ms=rig.machine.milliseconds() + limit),
+            "condition met")
+        rig.settle()
+        self.assertEqual(before, len(cards[0].commands))
+        starts.clear()
+        rig.machine.card_present = True
+        self.assertEqual(
+            rig.machine.run(until=lambda: bool(starts),
+                            until_ms=rig.machine.milliseconds() + limit),
+            "condition met")
+        rig.settle()
         self.assertGreater(len(cards[0].commands), before)
+        self.assertGreater(cards[0].power_cycles, cycles_before)
+        self.assertTrue(any(index == 41 for _, index, _ in cards[0].commands[before:]))
+        self.assertGreater(len(cards[0].reads), reads_before)
         self.assert_healthy(rig.session)
 
     def test_a_256_gb_card_with_fat32_in_the_last_mbr_slot_indexes_music(self):

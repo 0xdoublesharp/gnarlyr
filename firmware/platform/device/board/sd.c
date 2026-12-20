@@ -213,7 +213,7 @@ static bool read_blocks(uint32_t lba, uint32_t count, void *buffer)
                            sd_card_rca_argument(&card), buffer);
 }
 
-bool sd_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+CORE_SEAM bool sd_read(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
     (void)context;
     return read_blocks(lba, count, buffer);
@@ -347,7 +347,7 @@ static bool wait_until_ready(void *context)
 
 static const CardWriter WRITER = {write_data, stop_writing, wait_until_ready, NULL};
 
-bool sd_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
+CORE_SEAM bool sd_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
 {
     (void)context;
     if (!sd_present() || presence.ejected || !ready || lba >= card.sector_count ||

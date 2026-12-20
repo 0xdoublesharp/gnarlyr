@@ -85,10 +85,12 @@ class PlayerImageTest(PlayerImageHarness):
         overlay = next(code for code in machine.overlays if code.name == "echo_usb_overlay")
         self.assertIn("home_art_draw_backdrop", overlay.symbols)
         address = overlay.symbols["home_art_draw_backdrop"]
+        sharing = [code for code in machine.modules
+                   if code.base <= address < code.base + len(code.stored)]
         draws = []
         def drew(uc, at, size, user):
             head = machine.read_memory(overlay.base, len(overlay.header))
-            if head[:4] != b"EOVL":
+            if head[:4] != b"EOVL" and not any(code.loaded(machine) for code in sharing):
                 draws.append(head == overlay.header)
         machine.uc.hook_add(UC_HOOK_CODE, drew, begin=address, end=address)
         self.assertEqual(session.run_to_first_frame(), "condition met")

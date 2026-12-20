@@ -64,7 +64,7 @@ bool usb_session_host_seen(void)
     return seen;
 }
 
-void usb_session_stop_listening(void)
+CORE_SEAM void usb_session_stop_listening(void)
 {
     shared.report.after_wait = usb_probe();
     usb_power_down();

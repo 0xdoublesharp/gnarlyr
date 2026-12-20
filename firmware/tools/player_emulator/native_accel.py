@@ -106,7 +106,7 @@ class EmuCore0Header(ctypes.Structure):
         ("cable_bit_dead", ctypes.c_uint8),
         ("wdog_running", ctypes.c_uint8),
         ("charge_pin_low", ctypes.c_uint8),
-        ("pad0", ctypes.c_uint8),
+        ("storage_slice", ctypes.c_uint8),
         ("wdog_top", ctypes.c_uint32),
         ("adc_key_value", ctypes.c_uint32),
         ("adc_battery_value", ctypes.c_uint32),

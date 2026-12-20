@@ -118,6 +118,18 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mini_8gb_unicorn_boot"):
             firmware.check_emulator_tests(tests, "mini-512-dev")
 
+    def test_neo_emulator_group_requires_both_usb_storage_scenarios(self):
+        scenarios = {"fosi_neo_usb_storage", "fosi_neo_usb_storage_space"}
+        regex = firmware.test_pattern("emulator", "fosi-neo-dev")
+        for name in scenarios:
+            self.assertRegex(name, regex)
+        self.assertNotRegex("fosi_neo_usb_storage_spare", regex)
+        present = [{"name": name} for name in firmware.emulator_tests("fosi-neo-dev")]
+        firmware.check_emulator_tests(present, "fosi-neo-dev")
+        for name in scenarios:
+            with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name + r"\b"):
+                firmware.check_emulator_tests([t for t in present if t["name"] != name], "fosi-neo-dev")
+
     def test_cold_simulator_smoke_builds_only_the_simulator(self):
         self.assertEqual(firmware.build_targets([{"name": "sim_headless_smoke"}],
                                                 {Path("/build/player_sim"): "player_sim"}), ["player_sim"])
