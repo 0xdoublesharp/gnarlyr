@@ -262,7 +262,7 @@ Pick a style in **Settings → Display & text → Now Playing style** or **Quick
 - **Cassette:** Neon wireframe tape shell with spinning reels that track song progress.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.
-- **Audio Scope:** A small phosphor tube that traces left against right as the music plays. Mono sits on the diagonal, wide stereo opens into loops, and each trace fades in the afterglow. Classic themes glow green and Neon Noir and Sunset glow in their accent. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode the player shows the USB screen instead.
+- **Audio Scope:** A large, rounded phosphor tube, like the tuning scope on a vintage receiver, that traces left against right as the music plays. Mono sits on the diagonal, wide stereo opens into loops, and each trace fades in the afterglow. Classic themes glow green and Neon Noir and Sunset glow in their accent. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode the player shows the USB screen instead.
 
 All styles share playback controls, progress, and seek preview. With VU meters, Spectrum, or Audio Scope active, Cover Flow, artist albums, and Up Next open without a slide animation.
 
