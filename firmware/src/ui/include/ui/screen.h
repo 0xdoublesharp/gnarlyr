@@ -37,12 +37,12 @@ struct Screen {
     bool stays_on_wake;
     bool fast_list;
     bool untitled_header;
-    bool hides_charging;
+    bool hides_charging : 1;
+    bool brand_header : 1;
     const char *header_status;
     uint16_t header_title_width;
     bool rests;
     bool redraw;
-    bool brand_header;
     void (*enter)(void *context, uint32_t now_ms);
     ScreenAction (*handle_key)(void *context, KeyEvent event, uint32_t now_ms);
     void (*update)(void *context, uint32_t now_ms);
