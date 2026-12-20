@@ -41,7 +41,7 @@ PUBLIC_FILES = (
     "index.html", "companion.html", "firmware.html", "docs.html", "hardware.html", "recovery.html", "install.html", "build.html",
     "players.html", "player-tour.css", "player-tour.js",
     "styles.css", "players-config.js", "site.js", "analytics.js", "favicon.svg", "robots.txt", "sitemap.xml",
-    "themes.html", "languages.html", "language-catalog.js", "language-catalog-stable.js", "language-packs.js",
+    "themes.html", "languages.html", "fonts.html", "language-catalog.js", "language-catalog-stable.js", "language-packs.js",
     "language-releases.js",
     "comparison.html", "comparison.js", "studio.html", "themes-catalog.json", "brand.html", "changelog.html",
     "studio/art-codec.js", "studio/art-resample.js", "studio/asset-io.js", "studio/audio.js", "studio/builtins.js", "studio/catalog.js",
@@ -1470,9 +1470,16 @@ def build_site(*, search=False, alpha_preview=False, tour_output=None):
     captures = site_media.capture(players)
     files = public_files(search=search, alpha_preview=alpha_preview, captures=captures)
     add_player_paths(files)
+    site_media.check_previews(files, players)
+    # The player's short URL resolves through the static server's directory index.
+    files["fonts/index.html"] = (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=/fonts.html">'
+        f'<link rel="canonical" href="{SITE_ORIGIN}/fonts.html"><title>Music fonts</title></head>'
+        '<body><a href="/fonts.html">Music fonts</a></body></html>'
+    ).encode()
     if sum(map(len, files.values())) > 64 * 1024 * 1024:
         raise ValueError("Public site exceeds the 64 MiB publication limit")
-    site_media.check_previews(files, players)
     if tour_output:
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         tour_output.write_bytes(player_tour.standalone(players, files, tour_version(), commit))

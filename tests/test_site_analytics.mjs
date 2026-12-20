@@ -15,7 +15,7 @@ const languageBuilderEvent = `${brand}:language-builder`;
 const studioEvent = `${brand}:studio`;
 const docsTitle = `${identity.name} Docs`;
 const websiteId = '7776169d-25f5-4420-bed8-810b4fbacdc7';
-const pages = ['index', 'firmware', 'docs', 'hardware', 'companion', 'install', 'build', 'recovery', 'languages', 'themes', 'comparison', 'studio', 'brand', 'players', 'changelog'];
+const pages = ['index', 'firmware', 'docs', 'hardware', 'companion', 'install', 'build', 'recovery', 'languages', 'fonts', 'themes', 'comparison', 'studio', 'brand', 'players', 'changelog'];
 const paths = ['/', ...pages.map((page) => `/${page}.html`)];
 
 function visit(overrides = {}) {
@@ -164,7 +164,7 @@ test('validation hosts, local files, health probes, and unknown pages do not col
 });
 
 test('localized homepages collect only when explicitly listed as public routes', () => {
-  const localized = ['es', 'de', 'ja', 'fr', 'pt'].flatMap((code) => [`/${code}/`, `/${code}/index.html`]);
+  const localized = ['es', 'de', 'ja', 'fr', 'pt', 'zh'].flatMap((code) => [`/${code}/`, `/${code}/index.html`]);
   const document = {
     title: identity.name, referrer: '',
     currentScript: { dataset: { domain, websiteId, paths: [...paths, ...localized].join(',') } },
@@ -219,6 +219,17 @@ test('a failed collector does not interrupt the page', async () => {
     assert.equal(attempts, 2);
   }
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('music font downloads identify the public file and release', () => {
+  const session = visit({ location: new URL(site + '/fonts.html') });
+  const assets = [`${brand.toUpperCase()}.FNT`, `${brand.toUpperCase()}.FNT.xz`, 'cjk.tbl'];
+  for (const asset of assets) {
+    clickLink(session, link(`${repository}/releases/download/fonts-v1/${asset}?private=1`));
+  }
+  expectEvents(session, assets.map((asset) => ['download', {
+    kind: 'music-font', asset, platform: 'all', version: 'fonts-v1', placement: 'fonts',
+  }]), '/fonts.html');
 });
 
 test('release and direct download clicks send one event with artifact metadata', () => {
@@ -449,7 +460,7 @@ test('preview tabs, copy controls, screenshots, and locale links send authored i
   clickLink(session, link('/assets/screens/home.png?cache=private#secret', {}, ['a.screen-image, a.desktop-shot']));
   clickLink(session, link('/assets/companion/library-dark.png#secret', {}, ['a.screen-image, a.desktop-shot']));
   clickLink(session, link('/assets/companion/readme.txt', {}, ['a.screen-image, a.desktop-shot']));
-  for (const to of ['en', 'es', 'de', 'ja', 'fr', 'pt']) {
+  for (const to of ['en', 'es', 'de', 'ja', 'fr', 'pt', 'zh']) {
     clickLink(session, link(to === 'en' ? '/' : `/${to}/?token=private#secret`, { hreflang: to }, ['.language-picker a[hreflang]']));
   }
   clickLink(session, link('/ru/', { hreflang: 'ru' }, ['.language-picker a[hreflang]']));
@@ -460,7 +471,7 @@ test('preview tabs, copy controls, screenshots, and locale links send authored i
     ['command_copy', { target: 'verify-command' }],
     ['lightbox_open', { image: 'home.png', collection: 'firmware' }],
     ['lightbox_open', { image: 'library-dark.png', collection: 'companion' }],
-    ...['en', 'es', 'de', 'ja', 'fr', 'pt'].map((to) => ['language_switch', { from: 'en', to }]),
+    ...['en', 'es', 'de', 'ja', 'fr', 'pt', 'zh'].map((to) => ['language_switch', { from: 'en', to }]),
   ]);
 });
 
@@ -581,7 +592,7 @@ test('the language builder reports downloaded packs and verified official import
   environment.document.getElementById('translation-text').value = 'STR_SETTINGS = Private translation';
   fields.get('language-builder').emit('submit', { preventDefault() {} });
   expectEvents(session, [], '/languages.html');
-  assert.doesNotMatch(fields.get('pack-summary').textContent, /extra\.font/);
+  assert.doesNotMatch(fields.get('pack-summary').textContent, /extra\.font|music fonts/);
   fields.get('download-pack').emit('click');
   assert.deepEqual(downloads, ['es.pack']);
   const downloadEvent = ['language_builder', { action: 'download-pack', code: 'es' }];
@@ -590,7 +601,7 @@ test('the language builder reports downloaded packs and verified official import
   const pack = environment.LanguagePacks.buildPack('es', 'Español', '');
   const file = { size: pack.byteLength, arrayBuffer: async () => pack.buffer };
   await fields.get('pack-file').emit('change', { target: { files: [file] } });
-  assert.doesNotMatch(fields.get('inspection-status').textContent, /extra\.font/);
+  assert.doesNotMatch(fields.get('inspection-status').textContent, /extra\.font|music fonts/);
   fields.get('edit-pack').emit('click');
   await new Promise((resolve) => setImmediate(resolve));
   expectEvents(session, [downloadEvent], '/languages.html');
@@ -618,7 +629,8 @@ test('the language builder reports downloaded packs and verified official import
   fields.get('language-name').value = 'Polski';
   fields.get('translation-text').value = 'STR_CHIP_VOL = Głośność';
   fields.get('language-builder').emit('submit', { preventDefault() {} });
-  const extraFontHelp = /needs .*extra\.font.*USB.*Companion.*python3 tools\/echo_sync\.py/;
+  const stableFontHelp = /needs .*extra\.font.*USB.*Companion.*python3 tools\/echo_sync\.py/;
+  const extraFontHelp = new RegExp(`needs music fonts.*Companion.*${domain}/fonts.*${identity.id}\\.FNT`);
   assert.match(fields.get('pack-summary').textContent, extraFontHelp);
   assert.equal(fields.get('download-pack').disabled, false);
   const polish = environment.LanguagePacks.buildPack('pl', 'Polski', 'STR_CHIP_VOL = Głośność');
@@ -635,9 +647,10 @@ test('the language builder reports downloaded packs and verified official import
   await fields.get('pack-file').emit('change', { target: { files: [polishFile] } });
   assert.match(fields.get('inspection-status').textContent, /different firmware template/);
 
-  const stable = environment.LanguagePacks.buildPack('pl', 'Polski', '', environment.LANGUAGE_STABLE_CATALOGUE);
+  const stable = environment.LanguagePacks.buildPack('pl', 'Polski', 'STR_CHIP_VOL = Głośność', environment.LANGUAGE_STABLE_CATALOGUE);
   const stableFile = { size: stable.byteLength, arrayBuffer: async () => stable.buffer };
   await fields.get('pack-file').emit('change', { target: { files: [stableFile] } });
+  assert.match(fields.get('inspection-status').textContent, stableFontHelp);
   assert.equal(fields.get('edit-pack').disabled, false);
 });
 

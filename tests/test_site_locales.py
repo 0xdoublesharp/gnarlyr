@@ -117,15 +117,15 @@ class PublishedLanguageTests(unittest.TestCase):
         cls.pages = {path: locales.Document(data.decode()) for path, data in cls.files.items() if path.endswith(".html") and path != publisher.STUDIO_REDIRECT}
 
     def test_only_complete_language_pages_are_published(self):
-        self.assertEqual({locale["code"] for locale in self.config["locales"]}, {"en", "es", "de", "ja", "fr", "pt"})
+        self.assertEqual({locale["code"] for locale in self.config["locales"]}, {"en", "es", "de", "ja", "fr", "pt", "zh"})
         english_paths = {name for name in publisher.PUBLIC_FILES if name.endswith(".html")}
-        localized_homepages = {f"{code}/index.html" for code in ("es", "de", "ja", "fr", "pt")}
+        localized_homepages = {f"{code}/index.html" for code in ("es", "de", "ja", "fr", "pt", "zh")}
         self.assertEqual(set(self.pages), english_paths | localized_homepages | set(publisher.site_discovery.GUIDE_PATHS))
         self.assertTrue(all("data-i18n" not in doc.source for doc in self.pages.values()))
         self.assertFalse(any(path.startswith("i18n/") for path in self.files))
         self.assertNotIn("es/docs.html", self.files)
         english = locales.catalogue(publisher.source_page("index.html"))
-        for code in ["es", "de", "ja", "fr", "pt"]:
+        for code in ["es", "de", "ja", "fr", "pt", "zh"]:
             messages = json.loads((publisher.SITE / f"i18n/{code}.json").read_text())["messages"]
             locales.validate_messages(english, messages, code)
             html = self.files[f"{code}/index.html"].decode()
@@ -179,8 +179,8 @@ class PublishedLanguageTests(unittest.TestCase):
         config = publisher.load_players_config(self.files["players-config.js"])
         default = next(player for player in config["players"] if player["id"] == config["defaultPlayer"])
         known_issues = config["tracks"][default["defaultTrack"]]["knownIssues"]
-        guides = ["/docs.html", "/install.html", "/recovery.html", known_issues]
-        footer_pages = ["/players.html", "/choose-a-player.html", "/comparison.html", "/hardware.html", "/changelog.html"]
+        guides = ["/docs.html", "/install.html", "/fonts.html", "/recovery.html", known_issues]
+        footer_pages = ["/fonts.html", "/players.html", "/choose-a-player.html", "/comparison.html", "/hardware.html", "/changelog.html"]
         for path, doc in self.pages.items():
             with self.subTest(path=path):
                 nav = next(node for node in doc.nodes
@@ -344,7 +344,7 @@ class PublishedLanguageTests(unittest.TestCase):
         self.assertEqual([doc.source[node["inside"]:node["stop"]] for node in links],
                          [locale["name"] for locale in self.config["locales"]])
         self.assertEqual([node["attrs"]["href"] for node in links],
-                         ["/comparison.html", "/es/", "/de/", "/ja/", "/fr/", "/pt/"])
+                         ["/comparison.html", "/es/", "/de/", "/ja/", "/fr/", "/pt/", "/zh/"])
         self.assertEqual(doc.source.count("Other languages open the translated homepage."), 1)
 
     def test_generated_navigation_assets_and_fragments_resolve(self):
@@ -379,7 +379,11 @@ class PublishedLanguageTests(unittest.TestCase):
             for slug in ("echo", "echo-mini", "fosi-dap-neo"):
                 self.assertTrue((output / slug / "index.html").is_file(), slug)
                 self.assertIn(f'data-default-player=', (output / slug / "install.html").read_text())
+            redirect = (output / "fonts/index.html").read_text()
+            self.assertIn('http-equiv="refresh" content="0;url=/fonts.html"', redirect)
+            self.assertIn('href="/fonts.html"', redirect)
             sitemap = (output / "sitemap.xml").read_text()
+            self.assertNotIn("/fonts/</loc>", sitemap)
             for slug in ("echo", "echo-mini", "fosi-dap-neo"):
                 self.assertIn(f"{publisher.SITE_ORIGIN}/{slug}/</loc>", sitemap)
             self.assertIn("/fosi-dap-neo/", (output / "index.html").read_text())
@@ -397,17 +401,41 @@ class PublishedLanguageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unmarked translation"):
             locales.build(source, publisher.SITE)
 
+    def test_music_font_steps_and_downloads_are_shared_across_players(self):
+        fonts = self.pages["fonts.html"]
+        steps = next(node for node in fonts.nodes if node["attrs"].get("class") == "steps")
+        self.assertEqual(len([node for node in fonts.nodes if node["parent"] is steps and node["tag"] == "li"]), 3)
+        self.assertIn('href="/companion.html#music-fonts"', fonts.source)
+        self.assertIn(f"/{publisher.IDENTITY['data_directory']}/fonts/", fonts.source)
+        config = publisher.load_players_config(self.files["players-config.js"])
+        release = config["releasesUrl"] + "/download/fonts-v1/"
+        filename = publisher.IDENTITY["id"] + ".FNT"
+        downloads = {node["attrs"]["href"] for node in fonts.nodes if node["tag"] == "a"
+                     and "/download/" in node["attrs"]["href"]}
+        self.assertIn(release + filename, downloads)
+        self.assertIn(release + filename + ".xz", downloads)
+        self.assertIn(release + "cjk.tbl", downloads)
+        self.assertTrue(all(url.startswith(release) for url in downloads))
+        self.assertNotIn("raw.githubusercontent.com", fonts.source)
+        published = publisher.add_player_paths(dict(self.files))
+        for player in config["players"]:
+            page = published[player["slug"] + "/install.html"].decode()
+            self.assertIn('href="/fonts.html"', page)
+            self.assertIn(filename, page)
+            self.assertIn('lang="zh"', page)
+        self.assertIn('href="/fonts.html">下载音乐字库', self.pages["zh/index.html"].source)
+
     def test_each_page_tracks_only_explicit_public_routes(self):
         expected = {"/", *["/" + name for name in publisher.PUBLIC_FILES if name.endswith(".html")]}
         expected |= {"/" + name for name in publisher.site_discovery.GUIDE_PATHS}
-        expected |= {f"/{code}/{suffix}" for code in ("es", "de", "ja", "fr", "pt") for suffix in ("", "index.html")}
+        expected |= {f"/{code}/{suffix}" for code in ("es", "de", "ja", "fr", "pt", "zh") for suffix in ("", "index.html")}
         for path, doc in self.pages.items():
             scripts = [node["attrs"] for node in doc.nodes if node["tag"] == "script" and node["attrs"].get("src", "").startswith("/analytics.js?")]
             self.assertEqual(len(scripts), 1, path)
             self.assertEqual(set(scripts[0]["data-paths"].split(",")), expected, path)
 
     def test_localized_homepages_keep_root_relative_install_and_docs_routes(self):
-        for code in ("es", "de", "ja", "fr", "pt"):
+        for code in ("es", "de", "ja", "fr", "pt", "zh"):
             doc = self.pages[f"{code}/index.html"]
             install_routes = [
                 node["attrs"] for node in doc.nodes
