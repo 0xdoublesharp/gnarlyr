@@ -51,8 +51,7 @@ static int hud_room(const Theme *theme, Rect body)
 
 static bool hud_row_fits(const Theme *theme, Rect row)
 {
-    return !BOARD_COMPACT_DISPLAY ||
-           row.y + row.height <= theme->metrics.screen_height;
+    return !BOARD_COMPACT_DISPLAY || row.y + row.height <= theme->metrics.screen_height;
 }
 
 static DiscmanLayout layout_of(const Theme *theme)
