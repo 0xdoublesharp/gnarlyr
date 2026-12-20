@@ -294,12 +294,37 @@ static bool volume_clears_the_name(const MenuScreen *menu, const Theme *shown)
     return volume.width == 0 || volume.x >= name_end + shown->metrics.padding;
 }
 
+static StatusBarState busy_bar(const MenuScreen *menu)
+{
+    return (StatusBarState){.playback = STATUS_PLAYBACK_PLAYING,
+                            .bluetooth = STATUS_BLUETOOTH_CONNECTED,
+                            .battery_known = true,
+                            .battery_percent = 85,
+                            .percent = "85%",
+                            .clock = "12:34",
+                            .volume = "60",
+                            .title_width = menu->screen.header_title_width,
+                            .logo = !menu->screen.brand_header};
+}
+
+static bool name_fits_beside_the_status_bar(MenuScreen *menu, Canvas *canvas, Theme *shown)
+{
+    StatusBarState bar = busy_bar(menu);
+    Rect room = status_bar_title_area(shown, &bar);
+    shown->header_room = (HeaderRoom){(int16_t)room.x, (int16_t)(room.x + room.width), 0};
+    menu->screen.draw(menu, canvas);
+    status_bar_draw(canvas, shown, bar);
+    shown->header_room = (HeaderRoom){0};
+    return menu->screen.header_title_width <= room.width;
+}
+
 static void about_draws_at_every_size_and_orientation(void)
 {
     static Color pixels[480 * 480];
     static MenuScreen menu;
     static MenuItem items[] = {
-        {.label = "Firmware", .value = about_value, .context = "1.0.2"},
+        {.label = "Player", .value = about_value, .context = FIRMWARE_PLAYER_NAME},
+        {.label = "Firmware", .value = about_value, .context = FIRMWARE_VERSION},
         {.label = "Battery", .value = about_value, .context = "4162 mV · Charging slowly"},
         {.label = "Storage", .value = about_value, .context = "Card + internal"},
         {.label = "Jack 3.5", .value = about_value, .context = "Empty"},
@@ -330,6 +355,9 @@ static void about_draws_at_every_size_and_orientation(void)
             CHECK(volume_clears_the_name(&menu, &theme));
             screen_snapshot_write(&canvas, "about-notice", orientation * 10 + size);
             about_layout_notice(NULL);
+            text_spy_reset();
+            CHECK(name_fits_beside_the_status_bar(&menu, &canvas, &theme));
+            screen_snapshot_write(&canvas, "about-status", orientation * 10 + size);
         }
     }
 }
