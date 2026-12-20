@@ -33,6 +33,18 @@ echo_add_unit_test(NAME test_missing_fonts
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
+echo_add_language_pack(pl ECHO_POLISH_PACK)
+add_custom_target(echo_test_layout_packs DEPENDS ${ECHO_POLISH_PACK})
+add_dependencies(echo_test_layout_packs echo_test_official_packs)
+if(TARGET player_sim_glyphs)
+    echo_add_unit_test(NAME test_about_layout
+        SOURCES app/test_about_layout.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
+        LIBRARIES echo_app echo_library_fixtures echo_test_pack player_sim_glyphs
+        PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+    )
+    target_compile_definitions(test_about_layout PRIVATE ECHO_LAYOUT_PACKS="${CMAKE_BINARY_DIR}/lang")
+    add_dependencies(test_about_layout echo_test_layout_packs)
+endif()
 
 echo_add_unit_test(NAME test_app_modules
     SOURCES app/test_app_modules.c app/fake_hal.c

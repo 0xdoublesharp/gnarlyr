@@ -466,7 +466,7 @@ static void about_draws_at_every_size_and_orientation(void)
     static MenuItem items[] = {
         {.label = "Player", .value = about_value, .context = FIRMWARE_PLAYER_NAME},
         {.label = "Firmware", .value = about_value, .context = FIRMWARE_VERSION},
-        {.label = "Battery", .value = about_value, .context = "4162 mV · Charging slowly"},
+        {.label = "Battery", .value = about_value, .context = "4162 mV • Charging slowly"},
         {.label = "Storage", .value = about_value, .context = "Card + internal"},
         {.label = "Jack 3.5", .value = about_value, .context = "Empty"},
         {.label = "Jack 4.4", .value = about_value, .context = "Empty"},
