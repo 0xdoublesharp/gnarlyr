@@ -166,7 +166,7 @@ def is_punctuation(code_point):
 
 def common_zone(charset, lead, trail):
     if charset == GBK:
-        return 0xA1 <= lead <= 0xF7 and trail >= 0xA1
+        return (0xA1 <= lead <= 0xA3 or 0xB0 <= lead <= 0xD7) and trail >= 0xA1
     return 0xA1 <= lead <= 0xC6
 
 

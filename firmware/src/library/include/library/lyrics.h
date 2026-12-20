@@ -11,10 +11,17 @@ enum {
     LYRICS_FILE_BYTES = 65536
 };
 
+typedef enum LyricsEncoding {
+    LYRICS_UTF8,
+    LYRICS_UTF16LE,
+    LYRICS_UTF16BE
+} LyricsEncoding;
+
 typedef struct LyricsLine {
     uint32_t time_ms;
     uint32_t offset;
     uint16_t bytes;
+    uint8_t encoding;
 } LyricsLine;
 
 typedef struct LyricsIndex {

@@ -58,6 +58,8 @@ VECTORS = (
     ("4772f6df65", "latin", "Gr\xf6\xdfe"),
     ("c6df", "latin", "\xc6\xdf"),
     ("c6dfc0", "latin", "\xc6\xdf\xc0"),
+    ("cae8edee", "latin", "\xca\xe8\xed\xee"),
+    ("cde0f3f2e8ebf3f1", "latin", "\xcd\xe0\xf3\xf2\xe8\xeb\xf3\xf1"),
     ("616263", "utf-8", "abc"),
     ("", "utf-8", ""),
 )

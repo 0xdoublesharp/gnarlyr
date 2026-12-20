@@ -44,6 +44,7 @@ static const Vector VECTORS[] = {
     {"Gr\xf6\xdf\x65", CJK_LATIN, "Größe"},
     {"\xc6\xdf", CJK_LATIN, "Æß"},
     {"\xc6\xdf\xc0", CJK_LATIN, "ÆßÀ"},
+    {"\xca\xe8\xed\xee", CJK_LATIN, "Êèíî"},
     {"abc", CJK_UTF8, "abc"},
 };
 

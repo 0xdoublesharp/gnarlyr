@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "check.h"
+#include "cjk_fixture.h"
+#include "library/cjk_tables.h"
 #include "library/library.h"
 #include "library/library_builder.h"
 #include "library_compare.h"
@@ -709,6 +711,50 @@ static void build_tracks(const BuilderTrack *tracks, size_t count, Opened *opene
     build_index(tracks, count, opened, (ByteSource){0});
 }
 
+static void check_title_order(Opened *opened, const char *const *expected, const char *initials,
+                              unsigned count)
+{
+    for (unsigned i = 0; i < count; i++) {
+        uint16_t id;
+        LibraryTrack indexed;
+        char title[32];
+        CHECK(library_read_index(&opened->library, LIBRARY_TITLE_ORDER, i, &id));
+        CHECK(library_read_track(&opened->library, id, &indexed));
+        CHECK(library_read_string(&opened->library, indexed.title, title, sizeof title));
+        CHECK(strcmp(expected[i], title) == 0);
+        CHECK_EQUAL((uint8_t)initials[i], indexed.title_initial);
+    }
+}
+
+static void cjk_table_orders_all_songs_by_full_pinyin_ahead_of_pinyin_bin(void)
+{
+    uint8_t *table = calloc(PINYIN_FILE_SIZE, 1);
+    CHECK(table != NULL);
+    memcpy(table, "PY01", 4);
+    memcpy(table + 4 + (0x5DDE - PINYIN_FIRST) * PINYIN_BYTES, "a", 1);
+    MemorySource source = {.bytes = table, .size = PINYIN_FILE_SIZE};
+    const char *names[] = {"周杰伦", "七里香", "Lion", "稻香", "安静", "州", "Zebra", "話"};
+    const char *expected[] = {"安静", "稻香", "Lion", "七里香", "Zebra", "州", "周杰伦", "話"};
+    BuilderTrack tracks[8];
+    for (unsigned i = 0; i < 8; i++) {
+        tracks[i] = track(names[i], names[i], "A", "A", "B", "Pop", 2001, 0);
+    }
+    Opened plain;
+    Opened sorted;
+    build_tracks(tracks, 8, &plain);
+    CHECK(cjk_fixture_attach());
+    build_index(tracks, 8, &sorted, memory_source(&source));
+    check_title_order(&sorted, expected, "adlqzzz\xe8", 8);
+    free(sorted.built.output.bytes);
+    cjk_table_detach();
+    build_tracks(tracks, 8, &sorted);
+    CHECK_EQUAL(plain.built.length, sorted.built.length);
+    CHECK(memcmp(plain.built.output.bytes, sorted.built.output.bytes, plain.built.length) == 0);
+    free(sorted.built.output.bytes);
+    free(plain.built.output.bytes);
+    free(table);
+}
+
 static void pinyin_applies_only_to_all_songs_and_keeps_homophones_distinct(void)
 {
     uint8_t *table = calloc(PINYIN_FILE_SIZE, 1);
@@ -1225,6 +1271,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(the_fixture_tracks_mean_the_same_as_the_pc_indexer),
         TEST_CASE(pinyin_applies_only_to_all_songs_and_keeps_homophones_distinct),
+        TEST_CASE(cjk_table_orders_all_songs_by_full_pinyin_ahead_of_pinyin_bin),
         TEST_CASE(random_tracks_mean_the_same_as_the_pc_indexer),
         TEST_CASE(the_fixture_playlist_resolves_like_the_pc_indexer),
         TEST_CASE(unresolved_playlist_paths_cover_every_leading_slash_form),

@@ -157,7 +157,7 @@ static bool is_punctuation(uint32_t code_point)
 static bool common_zone(CjkCharset charset, uint8_t lead, uint8_t trail)
 {
     if (charset == CJK_GBK) {
-        return lead >= 0xA1 && lead <= 0xF7 && trail >= 0xA1;
+        return ((lead >= 0xA1 && lead <= 0xA3) || (lead >= 0xB0 && lead <= 0xD7)) && trail >= 0xA1;
     }
     return lead >= 0xA1 && lead <= 0xC6;
 }
