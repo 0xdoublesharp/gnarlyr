@@ -1465,7 +1465,7 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     if (screen->header_status != NULL) {
         bar.position = screen->header_status;
     }
-    bar.logo = true;
+    bar.logo = !screen->brand_header;
     return bar;
 }
 

@@ -14,6 +14,8 @@
 #include "settings_screens.h"
 #include "test_glyph_face.h"
 #include "text_spy.h"
+#include "ui/brand_mark.h"
+#include "ui/header.h"
 
 enum {
     LIBRARY_BYTES = 1024,
@@ -252,6 +254,30 @@ static const char *about_value(const void *context)
     return context;
 }
 
+static bool header_names_the_firmware(const Theme *shown)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        if (entry->font == shown->fonts.header && strcmp(entry->shown, FIRMWARE_NAME) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool mark_drawn(const Canvas *canvas, const Theme *shown)
+{
+    Rect mark = brand_mark_lead_area(header_title_bounds(shown), shown->fonts.header);
+    for (int y = mark.y; y < mark.y + mark.height; y++) {
+        for (int x = mark.x; x < mark.x + mark.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) != shown->colors.header_background) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 static void about_draws_at_every_size_and_orientation(void)
 {
     static Color pixels[480 * 480];
@@ -280,7 +306,11 @@ static void about_draws_at_every_size_and_orientation(void)
             about_layout_notice(&names);
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            text_spy_reset();
             menu.screen.draw(&menu, &canvas);
+            CHECK(menu.screen.brand_header);
+            CHECK(header_names_the_firmware(&theme));
+            CHECK(mark_drawn(&canvas, &theme));
             screen_snapshot_write(&canvas, "about-notice", orientation * 10 + size);
             about_layout_notice(NULL);
         }

@@ -7,6 +7,7 @@
 #include "core/string_builder.h"
 #include "gfx/font.h"
 #include "gfx/text.h"
+#include "ui/brand_mark.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/list_view.h"
@@ -97,6 +98,21 @@ static void draw_rows(MenuScreen *menu, Canvas *canvas, Rect rows, int width)
     }
 }
 
+static void draw_header(Canvas *canvas, const Theme *theme)
+{
+    header_draw(canvas, theme, NULL);
+    const Font *font = theme->fonts.header;
+    Rect name = header_title_bounds(theme);
+    Rect mark = brand_mark_lead_area(name, font);
+    int step = brand_mark_lead_step(mark);
+    Color behind = theme->colors.header_background;
+    brand_mark_draw(canvas, (BrandMark){mark, behind, UINT8_MAX, brand_mark_needs_tile(behind)});
+    name.x += step;
+    name.width -= step;
+    label_draw(canvas, (TextStyle){font, theme->colors.header_text, false},
+               (Label){name, FIRMWARE_NAME});
+}
+
 static Rect draw_notice(Canvas *canvas, const Theme *theme, Rect content)
 {
     uint32_t names = notice_names != NULL ? *notice_names : 0;
@@ -127,7 +143,7 @@ static void draw(void *context, Canvas *canvas)
     MenuScreen *menu = context;
     ListView *list = &menu->list;
     const Theme *theme = menu->config.theme;
-    header_draw(canvas, theme, FIRMWARE_NAME);
+    draw_header(canvas, theme);
     Rect content = draw_notice(canvas, theme, theme_content_area(theme));
     int count = menu->config.item_count;
     int width = text_width_of(menu, content);
@@ -160,4 +176,5 @@ void about_layout_attach(MenuScreen *menu)
 {
     menu->model.wraps = false;
     menu->screen.draw = draw;
+    menu->screen.brand_header = true;
 }

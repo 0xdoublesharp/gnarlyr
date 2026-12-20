@@ -40,6 +40,7 @@ struct Screen {
     bool hides_charging;
     const char *header_status;
     uint16_t header_title_width;
+    bool brand_header;
     void (*enter)(void *context, uint32_t now_ms);
     ScreenAction (*handle_key)(void *context, KeyEvent event, uint32_t now_ms);
     void (*update)(void *context, uint32_t now_ms);
