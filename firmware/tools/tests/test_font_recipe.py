@@ -1,7 +1,9 @@
 import contextlib
+import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import re
 import shutil
@@ -773,6 +775,275 @@ class RebuildTest(unittest.TestCase):
             status = font_recipe.main(["build", "--internal", "/nonexistent-volume"])
         self.assertEqual(1, status)
         self.assertIn("font_recipe:", errors.getvalue())
+
+
+
+class MirrorTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(directory.cleanup)
+        self.cache = Path(directory.name) / "cache"
+        self.source = subset_source("sc", "regular")
+        self.data = (NOTO / "sc-Regular.otf").read_bytes()
+        self.fetched = []
+
+    def fetch(self, answers):
+        def opener(url):
+            self.fetched.append(url)
+            answer = answers.get(url, urllib.error.URLError("unreachable"))
+            if isinstance(answer, Exception):
+                raise answer
+            return contextlib.closing(io.BytesIO(answer))
+        return opener
+
+    def options(self, answers, base=None):
+        return font_recipe.Options(cache=self.cache, fetch=self.fetch(answers), mirror_base=base)
+
+    def test_a_mirror_base_is_tried_first_and_verified_like_the_recipe_url(self):
+        mirror = "https://mirror.invalid/fonts/sc-Regular.otf"
+        path = font_recipe.font_file(self.source, self.options({mirror: self.data}, "https://mirror.invalid/fonts/"))
+        self.assertEqual(self.data, path.read_bytes())
+        self.assertEqual([mirror], self.fetched)
+
+    def test_a_mirror_with_the_wrong_bytes_falls_through_to_the_next_url(self):
+        mirror = "https://mirror.invalid/sc-Regular.otf"
+        answers = {mirror: b"tampered", self.source["url"]: self.data}
+        font_recipe.font_file(self.source, self.options(answers, "https://mirror.invalid"))
+        self.assertEqual([mirror, self.source["url"]], self.fetched)
+
+    def test_recipe_mirrors_follow_the_url_and_the_environment_names_a_base(self):
+        source = {**self.source, "mirrors": ["https://backup.invalid/sc-Regular.otf"]}
+        font_recipe.check_source(source, "source")
+        self.assertEqual(["https://env.invalid/sc-Regular.otf", source["url"], source["mirrors"][0]],
+                         font_recipe.source_urls(source, font_recipe.mirror_base(
+                             font_recipe.Options(), {font_recipe.MIRROR_VARIABLE: "https://env.invalid"})))
+        font_recipe.font_file(source, self.options({source["mirrors"][0]: self.data}))
+        self.assertEqual([source["url"], source["mirrors"][0]], self.fetched)
+
+    def test_when_every_url_fails_the_error_names_each_and_nothing_is_kept(self):
+        with self.assertRaises(font_recipe.RecipeError) as raised:
+            font_recipe.font_file(self.source, self.options({}, "https://mirror.invalid"))
+        for part in ("https://mirror.invalid/sc-Regular.otf", self.source["url"], font_recipe.MIRROR_VARIABLE):
+            self.assertIn(part, str(raised.exception))
+        self.assertEqual([], list(self.cache.iterdir()))
+        with self.assertRaises(font_recipe.RecipeError):
+            font_recipe.font_file(self.source, self.options({self.source["url"]: b"tampered"}))
+
+    def test_plain_http_mirrors_are_refused(self):
+        with self.assertRaises(font_recipe.RecipeError):
+            font_recipe.font_file(self.source, self.options({}, "http://mirror.invalid"))
+        for mirrors in (["http://backup.invalid/x"], "https://backup.invalid/x", [3]):
+            with self.assertRaises(font_recipe.RecipeError):
+                font_recipe.check_source({**self.source, "mirrors": mirrors}, "source")
+        with self.assertRaises(font_recipe.RecipeError):
+            font_recipe.check_source({**self.source, "extra": 1}, "source")
+
+
+class PresetTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.setup = font_recipe.default_setup()
+        cls.core = set(font_recipe.preset_characters(cls.setup, "core"))
+        cls.complete = set(font_recipe.preset_characters(cls.setup, "complete"))
+
+    def charset(self, codec, leads, trails, last=0xFFFF):
+        found = set()
+        for lead in leads:
+            for trail in trails:
+                if (lead << 8) | trail <= last:
+                    with contextlib.suppress(UnicodeDecodeError):
+                        found.add(ord(bytes((lead, trail)).decode(codec)))
+        return found
+
+    def test_core_holds_the_common_legacy_charsets_and_every_non_bulk_script(self):
+        self.assertTrue(19_200 <= len(self.core) <= 20_500, len(self.core))
+        hanzi = self.charset("gb2312", range(0xB0, 0xF8), range(0xA1, 0xFF))
+        self.assertEqual(6763, len(hanzi))
+        self.assertLessEqual(hanzi, self.core)
+        big5 = self.charset("big5", range(0xA4, 0xC7), (*range(0x40, 0x7F), *range(0xA1, 0xFF)), 0xC67E)
+        self.assertEqual(5401, len(big5))
+        self.assertLessEqual(big5, self.core)
+        hangul = self.charset("euc_kr", range(0xB0, 0xC9), range(0xA1, 0xFF))
+        self.assertEqual(2350, len(hangul))
+        self.assertLessEqual(hangul, self.core)
+        self.assertLessEqual(self.charset("euc_jp", range(0xB0, 0xF5), range(0xA1, 0xFF)), self.core)
+        self.assertLessEqual(set(range(0x3041, 0x3097)) | set(range(0x30A1, 0x30FB)), self.core)
+        self.assertLessEqual({0x3001, 0x3002, 0xFF01, 0xFF1F, ord("漢"), ord("気")}, self.core)
+        coverage = font_recipe.range_set(self.setup.recipe["coverage"])
+        outside = {codepoint for codepoint in coverage if not font_recipe.in_bulk(codepoint)}
+        self.assertLessEqual(outside - self.setup.drawable, self.core)
+        self.assertLessEqual({0x0E01, 0x05D0, 0x10D0, 0x0531, 0x1200, 0x0E81, 0xFEF5, 0x1EA0}, self.core)
+
+    def test_complete_is_the_whole_coverage_and_core_is_within_it(self):
+        coverage = font_recipe.range_set(self.setup.recipe["coverage"])
+        self.assertEqual(coverage - self.setup.drawable, self.complete)
+        self.assertTrue(45_000 <= len(self.complete) <= 46_500, len(self.complete))
+        self.assertLessEqual(self.core, self.complete)
+        self.assertLessEqual(set(range(0xAC00, 0xD7A4)), self.complete)
+        self.assertFalse(self.core & self.setup.drawable)
+
+    def test_core_covers_every_downloadable_language(self):
+        packs = font_recipe.catalogue_packs()
+        codes = sorted(path.stem for path in lang_pack.LANGUAGES.glob("*.txt")
+                       if path.stem not in (lang_pack.ENGLISH, lang_pack.PSEUDO))
+        self.assertEqual(codes, sorted(packs))
+        self.assertLessEqual(len(codes), font_recipe.MAX_LANGUAGES)
+        for preset in (self.core, self.complete):
+            self.assertEqual(codes, font_recipe.covered_languages(packs, self.setup.drawable | preset))
+
+    def test_an_unknown_preset_or_style_is_refused(self):
+        with self.assertRaises(font_recipe.RecipeError):
+            font_recipe.preset_characters(self.setup, "everything")
+        with self.assertRaises(font_recipe.RecipeError):
+            font_recipe.build_preset(self.setup, "core", "xx", options())
+
+
+class PackBuildTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.recipe = self.folder / "recipe.json"
+        self.recipe.write_text(json.dumps(test_recipe()), encoding="utf-8")
+        self.text = covered_text(24)
+        self.chosen = sorted(map(ord, self.text))
+        patcher = mock.patch.object(font_recipe, "preset_characters", return_value=self.chosen)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def pack(self, *extra):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            status = font_recipe.main(["pack", "--preset", "core", "--style", "jp", "--output",
+                                       str(self.folder / "out" / "extra.font"), "--recipe", str(self.recipe),
+                                       "--fonts-dir", str(NOTO), *extra])
+        self.assertEqual(0, status)
+        return json.loads(output.getvalue())
+
+    def test_a_preset_pack_holds_its_characters_in_every_face_and_lists_its_languages(self):
+        data, result = font_recipe.build_preset(test_setup(), "core", "sc", options())
+        faces, languages = glyph_pack.read_extra_font(data)
+        self.assertEqual(self.chosen, result.characters)
+        for face in faces:
+            self.assertEqual(self.chosen, sorted(face))
+        self.assertEqual(result.languages, languages)
+        self.assertLessEqual({"de", "fr"}, set(languages))
+        self.assertNotIn("ja", languages)
+
+    def test_the_cli_writes_the_pack_a_compressed_copy_and_a_manifest(self):
+        manifest_path = self.folder / "pack.json"
+        report = self.pack("--compress", "xz", "--manifest", str(manifest_path))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        raw = (self.folder / "out" / "extra.font").read_bytes()
+        packed = (self.folder / "out" / "extra.font.xz").read_bytes()
+        self.assertEqual(raw, lzma.decompress(packed))
+        expected = {"preset": "core", "style": "jp", "glyphs": len(self.chosen), "bytes": len(raw),
+                    "sha256": hashlib.sha256(raw).hexdigest(), "compressed_bytes": len(packed),
+                    "compressed_sha256": hashlib.sha256(packed).hexdigest(), "format": "EGXF-v1",
+                    "compression": "xz", "file": "extra.font", "compressed_file": "extra.font.xz"}
+        self.assertEqual(expected, {key: manifest[key] for key in expected})
+        self.assertEqual(manifest, {key: value for key, value in report.items() if key != "seconds"})
+
+    def test_without_compression_only_the_pack_is_written(self):
+        report = self.pack()
+        self.assertEqual(["extra.font"], sorted(path.name for path in (self.folder / "out").iterdir()))
+        self.assertIsNone(report["compressed_sha256"])
+
+    def test_compression_is_deterministic_and_reversible(self):
+        data = os.urandom(4096) + bytes(8192)
+        self.assertIsNone(font_recipe.compressed(data, "none"))
+        self.assertEqual(data, gzip.decompress(font_recipe.compressed(data, "gzip")))
+        self.assertEqual(font_recipe.compressed(data, "gzip"), font_recipe.compressed(data, "gzip"))
+        self.assertEqual(data, lzma.decompress(font_recipe.compressed(data, "xz")))
+        try:
+            from compression import zstd
+        except ImportError:
+            with self.assertRaises(font_recipe.RecipeError):
+                font_recipe.compressed(data, "zstd")
+        else:
+            self.assertEqual(data, zstd.decompress(font_recipe.compressed(data, "zstd")))
+        with self.assertRaises(font_recipe.RecipeError):
+            font_recipe.compressed(data, "brotli")
+
+
+class PrebuiltPackTest(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(font_recipe, "PREBUILT_GLYPHS", 20)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.volume = Volume(self)
+        self.volume.fonts.mkdir()
+        self.path = self.volume.fonts / "extra.font"
+        self.text = covered_text(30, 200)
+        data, self.prebuilt = font_recipe.build(test_setup(), {"de": ["Grüße"]}, [self.text], "zh", options())
+        self.path.write_bytes(data)
+        self.data = data
+
+    def rebuild(self, **changes):
+        return font_recipe.rebuild(self.volume.volumes, None, font_recipe.Options(NOTO, **changes), test_setup())
+
+    def test_the_parser_reads_the_characters_and_languages_without_the_bitmaps(self):
+        existing = font_recipe.parse_extra_codepoints(self.path)
+        faces, languages = glyph_pack.read_extra_font(self.data)
+        self.assertEqual(set(self.prebuilt.characters), existing.codepoints)
+        self.assertEqual(set.intersection(*(set(face) for face in faces)), existing.codepoints)
+        self.assertEqual(tuple(languages), existing.languages)
+        self.assertEqual(len(self.data), existing.size)
+        for damaged in (self.data[:-1], b"EGXF" + self.data[4:100] + b"\xff" + self.data[101:]):
+            self.path.write_bytes(damaged)
+            with self.assertRaises(font_recipe.RecipeError):
+                font_recipe.parse_extra_codepoints(self.path)
+
+    def test_a_prebuilt_superset_is_kept_when_the_library_needs_a_subset(self):
+        self.volume.add_library(self.text[:5])
+        report = self.rebuild()
+        self.assertEqual("unchanged", report.action)
+        self.assertEqual(len(self.prebuilt.characters), report.characters)
+        self.assertEqual(self.data, self.path.read_bytes())
+        self.assertEqual([], report.skipped)
+
+    def test_a_prebuilt_pack_is_not_removed_when_nothing_is_needed(self):
+        self.volume.add_library("Plain Song")
+        self.assertEqual("unchanged", self.rebuild().action)
+        self.assertEqual(self.data, self.path.read_bytes())
+        self.assertEqual("unchanged", self.rebuild(dry_run=True).action)
+
+    def test_characters_a_prebuilt_pack_lacks_are_reported_not_used_to_shrink_it(self):
+        outside = covered_text(3, 400)
+        self.volume.add_library(self.text[:5] + outside)
+        report = self.rebuild()
+        self.assertEqual("unchanged", report.action)
+        self.assertEqual(self.data, self.path.read_bytes())
+        self.assertEqual(sorted(map(ord, outside)), report.unrenderable)
+        self.assertIn("--force", report.skipped[0])
+
+    def test_force_or_an_explicit_style_replaces_the_prebuilt_pack(self):
+        self.volume.add_library(self.text[:5])
+        report = self.rebuild(force=True)
+        self.assertEqual("written", report.action)
+        self.assertEqual(5, report.characters)
+        self.path.write_bytes(self.data)
+        report = self.rebuild(style="kr")
+        self.assertEqual(("written", "kr"), (report.action, report.style))
+        self.assertEqual(5, len(font_recipe.parse_extra_codepoints(self.path).codepoints))
+
+    def test_a_small_existing_file_is_still_rebuilt_to_what_the_player_needs(self):
+        with mock.patch.object(font_recipe, "PREBUILT_GLYPHS", 31):
+            self.volume.add_library(self.text[:5])
+            report = self.rebuild()
+        self.assertEqual(("written", 5), (report.action, report.characters))
+
+    def test_the_cli_build_accepts_force_and_style(self):
+        self.volume.add_library(self.text[:5])
+        recipe = self.volume.internal.parent / "recipe.json"
+        recipe.write_text(json.dumps(test_recipe()), encoding="utf-8")
+        command = ["build", "--internal", str(self.volume.internal), "--music", str(self.volume.card),
+                   "--recipe", str(recipe), "--fonts-dir", str(NOTO)]
+        for extra, action in (([], "unchanged"), (["--force"], "written")):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(0, font_recipe.main(command + extra))
+            self.assertEqual(action, json.loads(output.getvalue())["action"])
 
 
 if __name__ == "__main__":

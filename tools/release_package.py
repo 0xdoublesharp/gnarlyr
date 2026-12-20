@@ -7,12 +7,20 @@ build field, so Settings → About shows 1.0.0-beta.1 and debug reports name the
 label as the build. Without a label the build field keeps the short commit.
 A pre-release ships the device preset, which writes debug reports for testers;
 a release ships the release preset.
+
+A release can also carry prebuilt font packs (<id>.FNT, extra.font for the player's fonts folder)
+and the cjk.tbl encoding tables, raw or compressed with xz, zstd or gzip. They are listed under
+"fonts" in the manifest and in SHA256SUMS; a release without them is unchanged.
 """
 import argparse
+import gzip
 import hashlib
+import importlib.util
 import json
+import lzma
 from pathlib import Path
 import re
+import struct
 import shutil
 import subprocess
 import sys
@@ -36,6 +44,15 @@ MODEL = "SNOWSKY ECHO (full-size)"
 THEMES = ("pocket-scope.gtheme", "desktop-98.gtheme", "vice-86.gtheme")
 NOTES = ROOT / "firmware/docs/release-notes.md"
 LANGUAGES = ROOT / "firmware/assets/lang"
+CJK_TABLE = "cjk.tbl"
+FONT_SUFFIX = ".FNT"
+FONT_COMPRESSIONS = {"": "none", ".xz": "xz", ".zst": "zstd", ".gz": "gzip"}
+FONT_NAME = re.compile(rf"(?:({re.escape(IDENTITY['id'])}(?:-[A-Z0-9]+)*{re.escape(FONT_SUFFIX)})|"
+                       rf"({re.escape(CJK_TABLE)}))(\.xz|\.zst|\.gz)?")
+FONT_LIMIT = 256 * 1024 * 1024
+EXTRA_FONT = struct.Struct("<4sBBBxI")
+EXTRA_FONT_MAGIC = b"EGXF"
+EXTRA_FONT_CHECK = 508
 TAG = re.compile(rf"v(\d+\.\d+\.\d+)(?:-({LABEL_PATTERN}))?")
 FIELD = make_image.TEXT_FIELD_SIZE
 BUILD_FIELD = slice(make_image.BUILD_TAG_OFFSET, make_image.BUILD_TAG_OFFSET + FIELD)
@@ -187,8 +204,110 @@ def validation_assets(directory):
             LANGUAGE_CATALOG: (json.dumps(info, ensure_ascii=False, separators=(",", ":")) + "\n").encode()}
 
 
+def firmware_tool(name):
+    spec = importlib.util.spec_from_file_location(f"release_{name}", ROOT / "firmware/tools" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    tools = str(ROOT / "firmware/tools")
+    if tools not in sys.path:
+        sys.path.append(tools)
+    spec.loader.exec_module(module)
+    return module
+
+
+def font_name(name):
+    """(kind, compression) of a font asset name, or ValueError."""
+    match = FONT_NAME.fullmatch(name)
+    if not match:
+        raise ValueError(f"{name}: font assets are {IDENTITY['id']}[-NAME]{FONT_SUFFIX} or {CJK_TABLE}, "
+                         f"optionally ending in {', '.join(suffix for suffix in FONT_COMPRESSIONS if suffix)}")
+    return ("font" if match[1] else "tables"), FONT_COMPRESSIONS[match[3] or ""]
+
+
+def decompressed(path, compression):
+    if compression == "zstd":
+        try:
+            from compression import zstd
+        except ImportError as error:
+            raise ValueError(f"{path.name}: zstd needs Python 3.14 or later") from error
+        opener = zstd.open
+    else:
+        opener = {"none": open, "xz": lzma.open, "gzip": gzip.open}[compression]
+    try:
+        with opener(path, "rb") as stream:
+            data = stream.read(FONT_LIMIT + 1)
+    except (OSError, EOFError, lzma.LZMAError) as error:
+        raise ValueError(f"{path.name}: {error}") from error
+    if len(data) > FONT_LIMIT:
+        raise ValueError(f"{path.name}: larger than {FONT_LIMIT:,} bytes")
+    return data
+
+
+def check_font_pack(name, data):
+    fnv = firmware_tool("fnv")
+    if len(data) < EXTRA_FONT_CHECK + 4:
+        raise ValueError(f"{name}: not an extra.font pack")
+    magic, version, faces, _, size = EXTRA_FONT.unpack_from(data)
+    check = struct.unpack_from("<I", data, EXTRA_FONT_CHECK)[0]
+    if magic != EXTRA_FONT_MAGIC or version != 1 or size != len(data) or \
+            fnv.fnv1a(data[:EXTRA_FONT_CHECK]) != check:
+        raise ValueError(f"{name}: not an intact version 1 extra.font pack")
+
+
+def check_cjk_table(name, data):
+    tables = firmware_tool("cjk_tables")
+    try:
+        tables.verify_cjk_table(data)
+    except tables.CJKTableError as error:
+        raise ValueError(f"{name}: {error}") from error
+
+
+def font_metadata(path):
+    """The manifest entry of a font asset after checking what it holds."""
+    kind, compression = font_name(path.name)
+    data = decompressed(path, compression)
+    (check_font_pack if kind == "font" else check_cjk_table)(path.name, data)
+    return {"file": path.name, "kind": kind, "compression": compression, "sha256": digest(path),
+            "bytes": path.stat().st_size, "content_sha256": hashlib.sha256(data).hexdigest(),
+            "content_bytes": len(data)}
+
+
+def font_assets(directory):
+    """The font packs and tables in a --fonts-dir folder; any other file is refused."""
+    directory = Path(directory)
+    paths = sorted(path for path in directory.iterdir() if not path.name.startswith("."))
+    for path in paths:
+        font_name(path.name)
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"{path}: expected a regular file")
+    if not paths:
+        raise ValueError(f"{directory}: holds no font packs or {CJK_TABLE}")
+    return tuple(paths)
+
+
+def manifest_fonts(dist):
+    """Font assets a package's manifest lists; only allowed font names are accepted."""
+    path = dist / MANIFEST
+    if not path.is_file() or path.is_symlink():
+        return ()
+    try:
+        entries = json.loads(path.read_text()).get("fonts")
+    except (ValueError, AttributeError) as error:
+        raise ValueError(f"{MANIFEST}: expected a JSON object") from error
+    if entries is None:
+        return ()
+    if not isinstance(entries, list) or not entries or \
+            any(not isinstance(entry, dict) or not isinstance(entry.get("file"), str) for entry in entries):
+        raise ValueError(f"{MANIFEST} fonts: expected a list of font assets")
+    names = tuple(entry["file"] for entry in entries)
+    for name in names:
+        font_name(name)
+    if len(set(names)) != len(names):
+        raise ValueError(f"{MANIFEST} fonts: duplicate entries")
+    return names
+
+
 def package_release(image, source, dist, commit, tag=None, *, python=sys.executable, env=None,
-                    extra_assets=(), extra_targets=None):
+                    extra_assets=(), extra_targets=None, fonts=()):
     dist.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".themes-", dir=dist.parent) as work:
         themes = tuple(Path(work) / name for name in THEMES)
@@ -197,7 +316,7 @@ def package_release(image, source, dist, commit, tag=None, *, python=sys.executa
                             ROOT / "examples/themes" / path.stem, "--output", path],
                            env=env, check=True, stdout=subprocess.DEVNULL)
         return package(image, source, dist, commit, tag, extra_assets=(*themes, *extra_assets),
-                       extra_targets=extra_targets)
+                       extra_targets=extra_targets, fonts=fonts)
 
 
 def check_build(image, data, build_label, expected=None):
@@ -230,13 +349,17 @@ def target_metadata(files, selected, build):
     return entries
 
 
-def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, extra_assets=(), extra_targets=None):
+def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, extra_assets=(), extra_targets=None,
+            fonts=()):
     """Package the ECHO image and, optionally, more players' images as one verified release.
 
     `extra_targets` maps a target id (mini-512, mini-8gb, fosi-neo) to its built image. Without it the
-    package, manifest and checksums are exactly the single-ECHO release.
+    package, manifest and checksums are exactly the single-ECHO release. `fonts` adds prebuilt font
+    packs and cjk.tbl files, raw or compressed, listed under "fonts" in the manifest.
     """
     extra_assets = tuple(extra_assets)
+    fonts = tuple(Path(path) for path in fonts)
+    font_entries = [font_metadata(path) for path in fonts]
     extra_targets = {target_id(name): Path(path) for name, path in (extra_targets or {}).items()}
     if PRIMARY_TARGET in extra_targets:
         raise ValueError(f"{PRIMARY_TARGET} is the main image; pass it as the image, not as an extra target")
@@ -264,11 +387,15 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
         if path.name == TOUR:
             check_tour(path, "v" + release_name(build_label), commit)
         reserved.add(path.name)
+    for path in fonts:
+        if path.name in reserved:
+            raise ValueError(f"Duplicate release asset: {path.name}")
+        reserved.add(path.name)
     dist.mkdir(parents=True, exist_ok=True)
     (dist / IMAGE).write_bytes(data)
     (dist / STOCK_IMAGE).write_bytes(data)
     shutil.copyfile(source, dist / source_name())
-    for path in extra_assets:
+    for path in (*extra_assets, *fonts):
         shutil.copyfile(path, dist / path.name)
     known = targets(build_label)
     for name, contents in target_data.items():
@@ -293,6 +420,10 @@ def package(image, source, dist, commit, tag=None, *, languages_dir=LANGUAGES, e
                 "language_packs": language_packs}
     if extra_targets:
         manifest["targets"] = target_metadata(files, extra_targets, build)
+    for entry in font_entries:
+        files[entry["file"]] = {"sha256": entry["sha256"], "bytes": entry["bytes"]}
+    if font_entries:
+        manifest["fonts"] = font_entries
     (dist / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
     sums = [f"{asset['sha256']}  {name}\n" for name, asset in files.items()]
     sums.append(f"{digest(dist / MANIFEST)}  {MANIFEST}\n")
@@ -368,11 +499,12 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
     build_label = label(tag)
     codes = language_codes(languages_dir)
     selected = manifest_targets(dist)
+    font_names = manifest_fonts(dist)
     extra_assets = tuple(extra_assets)
     for name in extra_assets:
         check_extra_asset(name)
     assets = {IMAGE, STOCK_IMAGE, source_name(), ENGLISH_PACK, LANGUAGE_CATALOG, *(f"{code}.pack" for code in codes),
-              *extra_assets, *target_names(selected, build_label)}
+              *extra_assets, *target_names(selected, build_label), *font_names}
     expected = assets | {MANIFEST, SUMS}
     paths = list(dist.iterdir())
     check_names(dist, {path.name for path in paths}, expected)
@@ -416,6 +548,8 @@ def verify(dist, tag, commit, *, languages_dir=LANGUAGES, extra_assets=()):
         problems.append(f"{IMAGE} has build {primary_build!r}; the manifest says {manifest['build']!r} and the tag {build_label or 'a commit'!r}")
     if (dist / STOCK_IMAGE).read_bytes() != image:
         problems.append(f"{STOCK_IMAGE} is not a copy of {IMAGE}")
+    if font_names and manifest["fonts"] != [font_metadata(dist / name) for name in font_names]:
+        problems.append(f"{MANIFEST} fonts differ from the packaged font assets")
     if selected:
         problems += target_problems(dist, manifest, actual_assets, selected, primary_build)
     elif "targets" in manifest:
@@ -478,6 +612,8 @@ def arguments(argv):
     command.add_argument("--dist", type=Path, required=True)
     command.add_argument("--commit", required=True)
     command.add_argument("--tag")
+    command.add_argument("--fonts-dir", type=Path,
+                         help=f"folder of prebuilt {FONT_SUFFIX} font packs and {CJK_TABLE}, raw or compressed")
     command = commands.add_parser("verify", help="check a packaged release against its tag and commit")
     command.add_argument("--dist", type=Path, required=True)
     command.add_argument("--tag", required=True)
@@ -501,7 +637,8 @@ def main(argv=None):
             image, extra = package_images(args.image, args.target)
             print(json.dumps(package_release(image, args.source, args.dist, args.commit, args.tag,
                                      extra_assets=(args.tour,) if args.tour else (),
-                                     extra_targets=extra), indent=2))
+                                     extra_targets=extra,
+                                     fonts=font_assets(args.fonts_dir) if args.fonts_dir else ()), indent=2))
         elif args.command == "verify":
             verified = verify(args.dist, args.tag, args.commit,
                               extra_assets=(*THEMES, TOUR) if args.for_publication or (args.dist / TOUR).exists() else THEMES)
