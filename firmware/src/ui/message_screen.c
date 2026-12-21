@@ -24,7 +24,7 @@ static void update(void *context, uint32_t now_ms)
 
 void message_draw(Canvas *canvas, const Theme *theme, Rect area, const char *text)
 {
-    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text_secondary};
+    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
     Rect inner = {area.x + theme->metrics.padding, area.y, area.width - 2 * theme->metrics.padding,
                   area.height};
     label_draw_wrapped(canvas, style, (Label){.area = inner, .text = text});

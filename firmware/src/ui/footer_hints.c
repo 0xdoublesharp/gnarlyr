@@ -329,6 +329,6 @@ void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, Foo
                      area,
                      0,
                      area.height,
-                     {theme->colors.text_secondary, theme->colors.divider}};
+                     {theme->colors.text, theme->colors.text_secondary}};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
 }

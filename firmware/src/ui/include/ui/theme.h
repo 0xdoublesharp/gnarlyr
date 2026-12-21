@@ -29,7 +29,7 @@ enum {
     THEME_POWER_WIDTH = 160,
     THEME_POWER_HEIGHT = 96,
     THEME_ART_ICON = 256,
-    THEME_HEADER_SECONDARY_ALPHA = 10
+    THEME_HEADER_SECONDARY_ALPHA = 14
 };
 
 typedef struct ThemeArtRequest {

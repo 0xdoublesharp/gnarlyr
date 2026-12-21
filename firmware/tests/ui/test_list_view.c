@@ -799,7 +799,7 @@ static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(vo
     Rect left_chevron = {gutter, row1.y, 12, row1.height};
     CHECK(ui_test_area_has_color(&canvas, left_chevron, theme.colors.accent));
     Rect left_of_row1 = {gutter, row1.y, TEST_SCREEN_WIDTH / 2 - gutter, row1.height};
-    CHECK(ui_test_area_has_color(&canvas, left_of_row1, theme.colors.text_secondary));
+    CHECK(ui_test_area_has_color(&canvas, left_of_row1, theme.colors.selection_text));
 
     ListView detail_only = list_of(2);
     detail_only.theme = &theme;

@@ -239,12 +239,12 @@ static void an_inline_cue_draws_on_the_screen_without_a_band(void)
     Rect area = {20, 100, 200, 20};
     footer_hints_draw_inline(&canvas, &theme, area, hints_of(BACK_CANCEL, 1, FOOTER_ALIGN_START));
     CHECK(!ui_test_area_has_color(&canvas, area, theme.colors.header_background));
-    CHECK(ui_test_area_has_color(&canvas, area, theme.colors.text_secondary));
-    int start = first_column_with(&canvas, area, theme.colors.divider);
+    CHECK(ui_test_area_has_color(&canvas, area, theme.colors.text));
+    int start = first_column_with(&canvas, area, theme.colors.text_secondary);
     CHECK_EQUAL(area.x, start);
-    CHECK(first_column_with(&canvas, area, theme.colors.text_secondary) < area.x + 8);
+    CHECK(first_column_with(&canvas, area, theme.colors.text) < area.x + 8);
     Rect edge = {area.x, area.y + 2, 1, area.height - 3};
-    CHECK(ui_test_area_has_only(&canvas, edge, theme.colors.divider));
+    CHECK(ui_test_area_has_only(&canvas, edge, theme.colors.text_secondary));
 }
 
 static void wheel_shortcuts_show_opposite_turns(void)
