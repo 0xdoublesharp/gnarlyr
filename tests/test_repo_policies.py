@@ -4,6 +4,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent.parent
 FW_DIR = ROOT / "firmware"
@@ -15,6 +16,11 @@ HEAP_CALL_RE = re.compile(r"\b(malloc|calloc|realloc|free)\s*\(")
 SYS_INCLUDE_RE = re.compile(r"^\s*#\s*include\s*<([^>]+)>", re.M)
 LOCAL_LAYER_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^/"]+)/', re.M)
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
+MD_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+\s*)?$")
+MD_INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]+\)")
+MD_NON_SLUG_RE = re.compile(r"[^\w\s-]")
+MD_HTML_ANCHOR_RE = re.compile(r"""<a\b[^>]*\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.I)
 
 ALLOWED_LAYER_DEPS = {
     "core": set(),
@@ -50,6 +56,62 @@ REQUIRED_AGENTS_LINKS = (
 def tracked_repo_files():
     out = subprocess.check_output(["git", "-C", str(ROOT), "ls-files"], text=True)
     return [Path(p) for p in out.splitlines() if (ROOT / p).is_file()]
+
+
+def strip_fenced_code(text):
+    lines = []
+    fence = None
+    for line in text.splitlines():
+        m = MD_FENCE_RE.match(line)
+        if m:
+            marker = m.group(1)
+            if fence is None:
+                fence = marker
+                continue
+            if marker[0] == fence[0] and len(marker) >= len(fence) and line.strip() == marker:
+                fence = None
+                continue
+        if fence is None:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def slugify_heading(raw_heading):
+    parts = re.split(r"(`[^`]*`)", raw_heading.strip())
+    cleaned = []
+    for part in parts:
+        if len(part) >= 2 and part.startswith("`") and part.endswith("`"):
+            cleaned.append(part[1:-1])
+        else:
+            part = MD_INLINE_LINK_RE.sub(r"\1", part)
+            part = re.sub(r"</?[A-Za-z][^>]*>", "", part)
+            part = part.replace("*", "").replace("~", "")
+            cleaned.append(part)
+    text = "".join(cleaned).lower()
+    text = MD_NON_SLUG_RE.sub("", text)
+    return text.replace(" ", "-")
+
+
+def markdown_heading_anchors(path):
+    heading_anchors = set()
+    counts = {}
+    body = strip_fenced_code(path.read_text(encoding="utf-8", errors="ignore"))
+    html_anchors = {m.group(1).strip().lower() for m in MD_HTML_ANCHOR_RE.finditer(body)}
+    for line in body.splitlines():
+        m = MD_HEADING_RE.match(line)
+        if not m:
+            continue
+        base = slugify_heading(m.group(1))
+        if not base:
+            continue
+        count = counts.get(base, 0)
+        slug = base if count == 0 else f"{base}-{count}"
+        while slug in heading_anchors:
+            count += 1
+            slug = f"{base}-{count}"
+        counts[base] = count + 1
+        heading_anchors.add(slug)
+    return heading_anchors | html_anchors
 
 
 class RepoPoliciesTest(unittest.TestCase):
@@ -135,21 +197,30 @@ class RepoPoliciesTest(unittest.TestCase):
         fw_claude = (FW_DIR / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("docs/architecture.md", fw_claude)
         broken = []
+        anchors_cache = {}
         for rel in tracked_repo_files():
             if rel.suffix.lower() != ".md" or rel.as_posix().startswith("firmware/third_party/"):
                 continue
             path = ROOT / rel
-            text = path.read_text(encoding="utf-8", errors="ignore")
+            text = strip_fenced_code(path.read_text(encoding="utf-8", errors="ignore"))
             for m in MD_LINK_RE.finditer(text):
                 raw = m.group(1)
-                if raw.startswith(("http://", "https://", "mailto:", "#")):
+                if raw.startswith(("http://", "https://", "mailto:")):
                     continue
-                target_part = raw.split("#", 1)[0]
-                if not target_part:
-                    continue
-                resolved = (path.parent / target_part).resolve()
-                if not resolved.exists():
-                    broken.append(f"{rel.as_posix()} -> {raw}")
+                target_part, sep, fragment = raw.partition("#")
+                if target_part:
+                    resolved = (path.parent / target_part).resolve()
+                    if not resolved.exists():
+                        broken.append(f"{rel.as_posix()} -> {raw}")
+                        continue
+                else:
+                    resolved = path.resolve()
+                if sep and fragment and resolved.is_file() and resolved.suffix.lower() == ".md":
+                    anchor = unquote(fragment).lower()
+                    if resolved not in anchors_cache:
+                        anchors_cache[resolved] = markdown_heading_anchors(resolved)
+                    if anchor not in anchors_cache[resolved]:
+                        broken.append(f"{rel.as_posix()} -> {raw} (missing anchor #{fragment})")
         self.assertEqual(broken, [], "\n".join(broken))
 
 

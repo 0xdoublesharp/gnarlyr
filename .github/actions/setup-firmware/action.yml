@@ -1,5 +1,10 @@
 name: Firmware toolchain
 description: Prepare isolated Scratch storage and pinned firmware prerequisites
+inputs:
+  cache-key-suffix:
+    description: Workload suffix to separate sccache entries across concurrent jobs
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -41,12 +46,16 @@ runs:
         path: |
           /Volumes/Scratch/SnowskyEcho/tools/arm
           /Volumes/Scratch/SnowskyEcho/tools/gnarlyr-python314
-        key: firmware-tools-v1-${{ runner.os }}-${{ runner.arch }}-arm15.3.rel2-python${{ steps.python.outputs.python-version }}-${{ hashFiles('firmware/tools/requirements.txt') }}
+        key: firmware-tools-v1-${{ runner.os }}-${{ runner.arch }}-arm15.3.rel2-python${{ steps.python.outputs.python-version }}-clangformat23.1.4-${{ hashFiles('firmware/tools/requirements.txt') }}
     - name: Install verified Arm toolchain and Python tools
       shell: bash
+      env:
+        CLANG_FORMAT_VERSION: '23.1.4'
       run: bash .github/scripts/setup-firmware.sh
     - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
       with:
         path: /Volumes/Scratch/sccache
-        key: firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-        restore-keys: firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-
+        key: firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-suffix || github.job }}-${{ github.sha }}
+        restore-keys: |
+          firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-suffix || github.job }}-
+          firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-
