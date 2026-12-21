@@ -110,7 +110,9 @@ static void highlighting_a_preset_auditions_without_committing_and_back_restores
     open_browser();
     CHECK_EQUAL(0, previews);
     CHECK(!browser.previewing);
+    CHECK(browser.choice.screen.header_status == NULL);
     highlight(EQUALIZER_BASS);
+    CHECK(strcmp(browser.choice.screen.header_status, "Preview · Bass") == 0);
     CHECK(browser.valid);
     CHECK(browser.previewing);
     CHECK(audition.preview);
@@ -288,7 +290,8 @@ static bool scroll_thumb_drawn(const Canvas *canvas, Rect area)
     int x =
         area.x + area.width - theme.metrics.scrollbar_inset - theme.metrics.scrollbar_width / 2 - 1;
     for (int y = area.y; y < area.y + area.height; y++) {
-        if (canvas_pixel_at(canvas, x, y) == theme.colors.scrollbar_thumb) {
+        if (canvas_pixel_at(canvas, x, y) ==
+            color_between(theme.colors.scrollbar_thumb, theme.colors.text, 1, 3)) {
             return true;
         }
     }
@@ -425,7 +428,7 @@ static void check_browser_plot_drawn(bool expected)
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
     ui.browser.choice.screen.draw(&ui.browser, &canvas);
     CHECK_EQUAL(expected, area_has_color(&canvas, layout.plot, theme.colors.accent));
-    CHECK_EQUAL(expected, area_has_color(&canvas, layout.preamp, theme.colors.text_secondary));
+    CHECK_EQUAL(expected, area_has_color(&canvas, layout.preamp, theme.colors.text));
 }
 
 static void check_screen_plot(Screen *screen, Rect plot, bool expected)

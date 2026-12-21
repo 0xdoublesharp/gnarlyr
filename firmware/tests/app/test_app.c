@@ -1687,17 +1687,29 @@ static void the_horizon_stays_inside_its_panel(void)
         pixels[index] = 0xFFFF;
     }
     Theme theme = BOARD_THEME;
+    for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
+        default_theme_set_appearance(&theme, (AppearanceTheme)appearance);
+        CHECK(!theme.horizon);
+    }
     theme.horizon = true;
-    Rect panel = {300, 30, 180, 192};
+    Rect panel = {HAL_DISPLAY_WIDTH / 2, 30, HAL_DISPLAY_WIDTH - HAL_DISPLAY_WIDTH / 2,
+                  HAL_DISPLAY_HEIGHT - 30};
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
     home_art_draw_backdrop(&canvas, panel, &theme);
+    Color ink = color_between(theme.colors.divider, theme.colors.accent, 1, 3);
+    int horizon_pixels = 0;
     bool outside_unchanged = true;
     for (int y = 0; y < HAL_DISPLAY_HEIGHT; y++) {
         for (int x = 0; x < panel.x; x++) {
             outside_unchanged &= pixels[y * HAL_DISPLAY_WIDTH + x] == 0xFFFF;
         }
+        for (int x = panel.x;
+             x < panel.x + panel.width && y >= panel.y && y < panel.y + panel.height; x++) {
+            horizon_pixels += pixels[y * HAL_DISPLAY_WIDTH + x] == ink ? 1 : 0;
+        }
     }
     CHECK(outside_unchanged);
+    CHECK(horizon_pixels > 0);
 }
 
 static uint16_t home_art_probe(void)
@@ -3150,7 +3162,7 @@ static void scrolling_themes_previews_each_palette_without_saving(void)
     }
     check_theme_header(APPEARANCE_GRAPHITE);
     tap(KEY_VOLUME_DOWN);
-    check_theme_header(APPEARANCE_CLASSIC);
+    check_theme_header(APPEARANCE_INSTRUMENT);
 }
 
 static void back_from_a_theme_preview_restores_the_saved_palette(void)
@@ -3213,7 +3225,7 @@ static void leaving_or_stopping_during_a_preview_keeps_the_saved_palette(void)
     wait_ms(SPLASH_MS);
     open_setting(SETTINGS_THEME_INDEX);
     tap(KEY_VOLUME_DOWN);
-    check_theme_header(APPEARANCE_CLASSIC);
+    check_theme_header(APPEARANCE_INSTRUMENT);
     app_stop();
     restart_app();
     wait_ms(SPLASH_MS);
@@ -5266,6 +5278,12 @@ static void in_portrait_the_volume_keys_keep_their_labels_with_the_screen_off(vo
     CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
 
+static Color thumb_ink(void)
+{
+    return color_between(expected_theme()->colors.scrollbar_thumb, expected_theme()->colors.text, 1,
+                         3);
+}
+
 static uint16_t scrollbar_probe(void)
 {
     return fake_hal_pixel(HAL_DISPLAY_WIDTH - expected_theme()->metrics.scrollbar_inset - 1, 40);
@@ -5277,11 +5295,11 @@ static void a_new_screen_slides_in_from_the_right(void)
     step();
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
-    CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != thumb_ink());
     wait_ms(SLIDE_DURATION_MS / 2);
-    CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != thumb_ink());
     wait_ms(SLIDE_DURATION_MS / 2);
-    CHECK_EQUAL(expected_theme()->colors.scrollbar_thumb, scrollbar_probe());
+    CHECK_EQUAL(thumb_ink(), scrollbar_probe());
 }
 
 static void going_back_slides_the_screen_out_to_the_right(void)
@@ -5292,9 +5310,9 @@ static void going_back_slides_the_screen_out_to_the_right(void)
     wait_ms(SLIDE_DURATION_MS);
     tap(KEY_BACK);
     CHECK(title_is("Home"));
-    CHECK_EQUAL(expected_theme()->colors.scrollbar_thumb, scrollbar_probe());
+    CHECK_EQUAL(thumb_ink(), scrollbar_probe());
     wait_ms(SLIDE_DURATION_MS);
-    CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != thumb_ink());
 }
 
 static void a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after(void)
@@ -5914,8 +5932,11 @@ static void the_splash_draws_over_the_home_screen(void)
 static bool wire_horizon_shown(void)
 {
     const Theme *theme = expected_theme();
-    int horizon = theme->metrics.screen_height * 9 / 16;
-    return fake_hal_pixel(theme->metrics.screen_width / 2, horizon) == theme->colors.accent;
+    Rect screen = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};
+    SplashStack stack = board_splash_stack(theme, screen);
+    int horizon = stack.label.y + stack.label.height + theme->metrics.padding;
+    Color rule = color_between(theme->colors.backdrop_bottom, theme->colors.accent, 1, 2);
+    return fake_hal_pixel(theme->metrics.screen_width / 2, horizon) == rule;
 }
 
 static void the_plain_splash_runs_its_own_length(void)
@@ -7528,6 +7549,25 @@ static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
     CHECK(!fake_hal_power_off_empty());
 }
 
+static void a_slow_save_does_not_skip_the_goodbye(void)
+{
+    start_app_with_library();
+    tap(KEY_VOLUME_UP);
+    fake_hal_slow_writes(WIRE_BOOT_CLOSE_MS);
+    fake_hal_queue_transition(KEY_POWER, true, now_ms);
+    uint32_t held_ms = 0;
+    while (hal_clock_milliseconds() - now_ms < WIRE_BOOT_CLOSE_MS && held_ms < 4000) {
+        held_ms += 10;
+        wait_ms(10);
+    }
+    CHECK(held_ms < 4000);
+    now_ms = hal_clock_milliseconds();
+    step();
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    wait_ms(WIRE_BOOT_CLOSE_MS);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+}
+
 static void a_power_press_in_settings_keeps_the_plain_goodbye(void)
 {
     start_app_with_library();
@@ -8645,12 +8685,11 @@ static void every_portrait_screen_has_one_header_line_led_by_the_logo(void)
     CHECK(title_is("Home"));
     const Theme *theme = expected_theme();
     Rect logo = app_status_item_area(STATUS_BAR_LOGO);
-    Color ink = brand_mark_sun_row(0, logo.height);
+    Color ink = theme->colors.header_text;
     int middle = theme->metrics.screen_width / 2;
     CHECK_EQUAL(theme->metrics.padding, logo.x);
     CHECK(logo.y + logo.height <= theme->metrics.header_height);
     CHECK(area_has_color(logo, ink));
-    CHECK(!area_has_color(logo, theme->colors.header_text));
     CHECK_EQUAL(header_rule_of(theme), fake_hal_pixel(middle, theme->metrics.header_height - 1));
     for (int step_index = 0; step_index < 2; step_index++) {
         tap(step_index == 0 ? KEY_PLAY : KEY_BACK);
@@ -10650,9 +10689,24 @@ static void menu_moves_between_date_and_time_fields_with_a_track_loaded(void)
     CHECK_EQUAL(1767229260u, fake_hal_rtc_written());
 }
 
-static void saving_date_and_time_refreshes_the_status_bar_without_restarting(void)
+static void start_app_without_back_hint(void)
 {
     start_app_with_library();
+    if (!BOARD_INPUT_HAS_WHEEL) {
+        return;
+    }
+    SettingsStore saved;
+    settings_store_load(&saved);
+    saved.settings.hide_back_hint = true;
+    CHECK(settings_store_save(&saved));
+    app_reset_for_test();
+    restart_app();
+    wait_ms(800);
+}
+
+static void saving_date_and_time_refreshes_the_status_bar_without_restarting(void)
+{
+    start_app_without_back_hint();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY, .millivolts = 4000});
     fake_hal_set_rtc_answer((HalRtcRead){.status = HAL_RTC_OK});
     open_setting(SETTINGS_DATE_TIME_INDEX);
@@ -10670,7 +10724,7 @@ static void saving_date_and_time_refreshes_the_status_bar_without_restarting(voi
 
 static void the_clock_format_choice_is_saved_and_about_stays_last(void)
 {
-    start_app_with_library();
+    start_app_without_back_hint();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY});
     fake_hal_set_wall(1794390060u, 0);
     open_setting(SETTINGS_CLOCK_FORMAT_INDEX);
@@ -11772,7 +11826,9 @@ static void the_back_hint_respects_preferences_and_does_not_hide_the_title(void)
     area.x = area.x + area.width - 100;
     area.width = 100;
     area.height -= 1;
-    CHECK(area_has_color(area, expected_theme()->colors.header_text));
+    Color hint = color_blend(expected_theme()->colors.header_background,
+                             expected_theme()->colors.header_text, THEME_HEADER_SECONDARY_ALPHA);
+    CHECK(area_has_color(area, hint));
     SettingsStore saved;
     settings_store_load(&saved);
     saved.settings.hide_back_hint = true;
@@ -11783,7 +11839,7 @@ static void the_back_hint_respects_preferences_and_does_not_hide_the_title(void)
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Music"));
-    CHECK(!area_has_color(area, expected_theme()->colors.header_text));
+    CHECK(!area_has_color(area, hint));
 
     saved.settings.hide_back_hint = false;
     saved.settings.button_hints = false;
@@ -11794,7 +11850,7 @@ static void the_back_hint_respects_preferences_and_does_not_hide_the_title(void)
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Music"));
-    CHECK(!area_has_color(area, expected_theme()->colors.header_text));
+    CHECK(!area_has_color(area, hint));
 }
 
 static void side_cw_opens_view_options_while_a_song_plays(void)
@@ -12163,6 +12219,7 @@ int main(void)
         TEST_CASE(a_start_after_a_notice_keeps_the_plain_splash),
         TEST_CASE(a_start_with_the_animation_off_keeps_the_plain_splash),
         TEST_CASE(a_long_power_press_folds_the_wireframe_in_half_a_second),
+        TEST_CASE(a_slow_save_does_not_skip_the_goodbye),
         TEST_CASE(a_power_press_in_settings_keeps_the_plain_goodbye),
         TEST_CASE(an_empty_battery_keeps_the_plain_goodbye),
         TEST_CASE(leaving_the_charge_screen_keeps_the_plain_splash),

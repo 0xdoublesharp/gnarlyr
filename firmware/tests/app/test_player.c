@@ -289,6 +289,37 @@ static void pulling_the_headphones_out_pauses_playback(void)
     CHECK_EQUAL(HAL_AUDIO_PAUSED, fake_hal_audio_state());
 }
 
+static void unplugging_idle_headphones_keeps_preferred_bluetooth_playing(void)
+{
+    Player *started = playing(0);
+    started->prefer_bluetooth = true;
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    player_update(started, 100);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_update(started, 200);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+}
+
+static void unplugging_wired_output_pauses_even_with_bluetooth_connected(void)
+{
+    Player *started = playing(0);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    player_update(started, 100);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_update(started, 200);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+}
+
+static void unplugging_pauses_when_preferred_bluetooth_is_not_connected(void)
+{
+    Player *started = playing(0);
+    started->prefer_bluetooth = true;
+    player_update(started, 100);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_update(started, 200);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+}
+
 static void plugging_the_headphones_back_in_does_not_resume(void)
 {
     Player *started = playing(0);
@@ -2049,6 +2080,9 @@ int main(void)
         TEST_CASE(pulling_the_headphones_out_pauses_playback),
         TEST_CASE(plugging_the_headphones_back_in_does_not_resume),
         TEST_CASE(switching_from_one_jack_to_the_other_keeps_playing),
+        TEST_CASE(unplugging_idle_headphones_keeps_preferred_bluetooth_playing),
+        TEST_CASE(unplugging_wired_output_pauses_even_with_bluetooth_connected),
+        TEST_CASE(unplugging_pauses_when_preferred_bluetooth_is_not_connected),
         TEST_CASE(starting_with_nothing_plugged_in_still_plays),
         TEST_CASE(volume_changes_are_clamped_and_sent),
         TEST_CASE(half_steps_respect_mute_the_wired_ceiling_and_bluetooth),

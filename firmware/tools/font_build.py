@@ -13,6 +13,8 @@ from PIL import Image, ImageDraw, ImageFont
 ALPHA_LEVELS = 15
 FULL_ALPHA = 255
 BYTES_PER_LINE = 16
+BOOT_FIRST_CODEPOINT = 32
+GLYPH_BYTES = 10
 MAX_BITMAP_BYTES = 0xFFFF
 PACKED_BUILT_IN = (ord(" "), ord("?"))
 POWER_CODEPOINT = 0x23FB
@@ -228,38 +230,62 @@ def encode_boot_bitmap(data):
     return encoded + bytes(3)
 
 
-def bitmap_source(prefix, bitmap):
-    lines = list(byte_lines(bitmap)) or ["    0x00,"]
-    raw = [f"static const uint8_t {prefix}_BITMAP[] = {{", *lines, "};"]
-    if prefix != "INTER_REGULAR_16":
-        return raw
-    return ["#if defined(ECHO_FONTS_PACKED) && FONT_BOOT_PACKED",
-            '#include "boot_bitmap.h"',
+def boot_metrics(glyphs):
+    ordered = sorted(glyphs, key=lambda item: item.codepoint)
+    run = next((at for at, glyph in enumerate(ordered)
+                if glyph.codepoint != BOOT_FIRST_CODEPOINT + at), len(ordered))
+    metrics = b"".join(bytes(value & 255 for value in (glyph.width, glyph.height, glyph.left,
+                                                       glyph.top, glyph.advance))
+                       for glyph in ordered)
+    return metrics, [glyph.codepoint for glyph in ordered[run:]]
+
+
+def boot_font_bytes(glyphs):
+    return (len(glyph_table(glyphs)[1]) + 3) // 4 * 4 + len(glyphs) * GLYPH_BYTES
+
+
+def packed_boot_source(prefix, glyphs, bitmap):
+    metrics, others = boot_metrics(glyphs)
+    return ['#include "boot_bitmap.h"',
             f"static const uint8_t {prefix}_PACKED[] = {{",
             *byte_lines(encode_boot_bitmap(bitmap)), "};",
+            f"static const uint8_t {prefix}_METRICS[] = {{",
+            *byte_lines(encode_boot_bitmap(metrics)), "};",
+            f"static const uint16_t {prefix}_OTHERS[] = {{",
+            "    " + ", ".join(str(codepoint) for codepoint in others) + ",", "};",
             "#ifdef ECHO_DEBUG_LOOP",
-            f'static uint8_t {prefix}_BITMAP[{len(bitmap)}] __attribute__((section(".glyph_ram"), aligned(4)));',
+            f"static uint8_t {prefix}_BITMAP[{len(bitmap)}] GLYPH_RAM;",
             "#else", f"static uint8_t {prefix}_BITMAP[{len(bitmap)}];", "#endif",
+            f"static Glyph {prefix}_GLYPHS[{len(glyphs)}] GLYPH_RAM;",
             "void fonts_prepare(void)", "{",
             f"    boot_bitmap_decode({prefix}_BITMAP, sizeof {prefix}_BITMAP, {prefix}_PACKED);",
-            "}", "#else", *raw, "#endif"]
+            f"    boot_glyphs_decode({prefix}_GLYPHS, {len(glyphs)}, {prefix}_METRICS,",
+            f"                       (BootGlyphs){{{prefix}_OTHERS, {len(others)}, sizeof {prefix}_BITMAP}});",
+            "}"]
+
+
+def glyph_source(prefix, glyphs):
+    glyph_lines, bitmap = glyph_table(glyphs)
+    raw = [f"static const uint8_t {prefix}_BITMAP[] = {{",
+           *(list(byte_lines(bitmap)) or ["    0x00,"]), "};", "",
+           f"static const Glyph {prefix}_GLYPHS[] = {{", *glyph_lines, "};"]
+    if prefix == "INTER_REGULAR_16":
+        raw = ["#ifdef ECHO_FONTS_PACKED", *packed_boot_source(prefix, glyphs, bitmap), "#else",
+               *raw, "#endif"]
+    return raw, len(bitmap)
 
 
 def font_definition(font, glyphs):
     prefix = font.name.upper()
-    glyph_lines, bitmap = glyph_table(glyphs)
+    source, bitmap_size = glyph_source(prefix, glyphs)
     return "\n".join([
-        *bitmap_source(prefix, bitmap),
-        "",
-        f"static const Glyph {prefix}_GLYPHS[] = {{",
-        *glyph_lines,
-        "};",
+        *source,
         "",
         f"const Font {constant_name(font.name)} = {{",
         f"    .glyphs = {prefix}_GLYPHS,",
         f"    .bitmap = {prefix}_BITMAP,",
         f"    .glyph_count = {len(glyphs)},",
-        f"    .bitmap_size = {len(bitmap)},",
+        f"    .bitmap_size = {bitmap_size},",
         f"    .ascent = {font.ascent},",
         f"    .descent = {font.descent},",
         *([f"    .pack_face = {font.pack_face},"] if font.pack_face else []),
@@ -276,14 +302,11 @@ def font_source(font):
             font_definition(font, font.glyphs) + "#endif\n\n")
 
 
-def header_source(names, resident=0):
+def header_source(names, resident=0, table=0):
     declarations = [f"extern const Font {constant_name(name)};" for name in names]
     if resident:
-        declarations += ["", "#if BOARD_COMPACT_DISPLAY && !defined(ECHO_DEBUG_LOOP)",
-                         "#define FONT_BOOT_PACKED 0", "enum { FONT_BOOT_BYTES = 0 };", "#else",
-                         "#define FONT_BOOT_PACKED 1",
-                         f"enum {{ FONT_BOOT_BYTES = {resident} }};", "void fonts_prepare(void);",
-                         "#endif"]
+        declarations += ["", f"enum {{ FONT_BOOT_TABLE_BYTES = {table}, FONT_BOOT_BYTES = {resident} }};",
+                         "void fonts_prepare(void);"]
     return "\n".join(["#pragma once", "", '#include "gfx/font.h"', "", *declarations, ""])
 
 
@@ -306,10 +329,11 @@ def generated_outputs(config_path, style_file):
     config = json.loads(config_path.read_text())
     fonts = [build_font(spec, config["character_ranges"], config_path.parent)
              for spec in config["fonts"]]
-    size = next((len(glyph_table(font.glyphs)[1]) for font in fonts
-                 if font.name == "inter_regular_16"), 0)
+    size, table = next(((boot_font_bytes(font.glyphs), len(font.glyphs) * GLYPH_BYTES)
+                        for font in fonts if font.name == "inter_regular_16"), (0, 0))
     outputs = {
-        "include/fonts/fonts.h": formatted(header_source([font.name for font in fonts], size), style_file),
+        "include/fonts/fonts.h": formatted(header_source([font.name for font in fonts], size, table),
+                                             style_file),
         "fonts.c": formatted(fonts_source(fonts), style_file),
     }
     return fonts, outputs

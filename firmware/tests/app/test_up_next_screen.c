@@ -109,11 +109,26 @@ static void the_rows_show_the_artist_and_mark_the_next_song(void)
 #if BOARD_COMPACT_DISPLAY
 static void the_mini_queue_fits_three_tracks_and_keeps_the_selected_artist(void)
 {
+    static Color pixels[480 * 480];
     play_album_from(0);
     player_add_to_up_next(&player, HELP);
     player_add_to_up_next(&player, ARMY_OF_ME);
     open_up_next();
     CHECK(up_next.list.visible_rows >= 3);
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, BOARD_THEME.metrics.screen_width, BOARD_THEME.metrics.screen_height});
+    screen->draw(screen->context, &canvas);
+    int second_artist_y = BOARD_THEME.metrics.header_height + BOARD_THEME.metrics.row_height +
+                          font_line_height(BOARD_THEME.fonts.small) - 3 +
+                          BOARD_THEME.metrics.row_height;
+    int inked = 0;
+    for (int y = second_artist_y; y < second_artist_y + font_line_height(BOARD_THEME.fonts.small);
+         y++) {
+        for (int x = 0; x < BOARD_THEME.metrics.screen_width / 2; x++) {
+            inked += canvas_pixel_at(&canvas, x, y) != BOARD_THEME.colors.background ? 1 : 0;
+        }
+    }
+    CHECK(inked > 0);
     press(KEY_VOLUME_UP);
     press(KEY_VOLUME_UP);
     CHECK_EQUAL(2, up_next.list.selected);
@@ -562,7 +577,8 @@ static void rtl_up_next_scrollbar_stays_clear_of_rows(void)
     for (int y = content.y + inset; y < content.y + theme.metrics.row_height; y++) {
         for (int x = inset; x < inset + bar_w; x++) {
             Color c = canvas_pixel_at(&canvas, x, y);
-            thumb_on_left |= c == theme.colors.scrollbar_thumb;
+            thumb_on_left |=
+                c == color_between(theme.colors.scrollbar_thumb, theme.colors.text, 1, 3);
             focus_in_bar |= c == theme.colors.accent;
         }
     }

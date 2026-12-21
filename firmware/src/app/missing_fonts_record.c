@@ -26,7 +26,8 @@ enum {
     LYRICS_AT = TEXT_AT + MISSING_FONTS_FILE_BYTES,
     PATH_AT = LYRICS_AT + LYRIC_BYTES + 1,
     PREVIOUS_AT = PATH_AT + PLAYER_PATH_CAPACITY,
-    WORK_BYTES = PREVIOUS_AT + PLAYER_PATH_CAPACITY
+    ENTRY_AT = (PREVIOUS_AT + PLAYER_PATH_CAPACITY + 7) & ~7,
+    WORK_BYTES = ENTRY_AT + sizeof(ScanEntry)
 };
 
 typedef struct MissingScan {
@@ -39,6 +40,8 @@ typedef struct MissingScan {
     char *lyrics;
     char *path;
     char *previous;
+    ScanEntry *entry;
+    const ScanFileSystem *files;
     const Font *font;
     HalFile file;
     uint32_t strings_offset;
@@ -47,6 +50,8 @@ typedef struct MissingScan {
     uint32_t cached_size;
     uint32_t names;
     uint32_t lyric_files;
+    size_t folder;
+    bool lyrics_here;
     bool found;
 } MissingScan;
 
@@ -259,12 +264,56 @@ static bool sidecar_path(char *path, const char *name)
     return true;
 }
 
+static bool is_lyric_file(const char *name)
+{
+    size_t length = 0;
+    while (name[length] != '\0') {
+        length++;
+    }
+    return length >= 4 && name[length - 4] == '.' && (name[length - 3] | 0x20) == 'l' &&
+           (name[length - 2] | 0x20) == 'r' && (name[length - 1] | 0x20) == 'c';
+}
+
+static bool folder_has_lyrics(MissingScan *scan)
+{
+    const ScanFileSystem *files = scan->files;
+    if (files == NULL || scan->folder == 0) {
+        return true;
+    }
+    scan->path[scan->folder] = '\0';
+    bool opened = files->open_dir(files->context, scan->path, NULL);
+    scan->path[scan->folder] = '/';
+    if (!opened) {
+        return true;
+    }
+    bool found = false;
+    while (!found && files->next_entry(files->context, scan->entry)) {
+        found = !scan->entry->directory && is_lyric_file(scan->entry->name);
+    }
+    found |= files->dir_failed(files->context);
+    files->close_dir(files->context);
+    return found;
+}
+
+static void enter_folder(MissingScan *scan, size_t shared)
+{
+    size_t folder = 0;
+    for (size_t index = 0; scan->path[index] != '\0'; index++) {
+        folder = scan->path[index] == '/' ? index : folder;
+    }
+    if (folder != scan->folder || shared <= folder) {
+        scan->folder = folder;
+        scan->lyrics_here = folder_has_lyrics(scan);
+    }
+}
+
 static bool new_path(MissingScan *scan)
 {
     size_t index = 0;
     while (scan->path[index] == scan->previous[index] && scan->path[index] != '\0') {
         index++;
     }
+    enter_folder(scan, index);
     bool differs = scan->path[index] != scan->previous[index];
     for (index = 0; differs && index < PLAYER_PATH_CAPACITY; index++) {
         scan->previous[index] = scan->path[index];
@@ -281,7 +330,7 @@ static bool check_track_lyrics(MissingScan *scan, uint32_t bytes, uint32_t strid
             if (name == NULL) {
                 return false;
             }
-            if (sidecar_path(scan->path, name) && new_path(scan)) {
+            if (sidecar_path(scan->path, name) && new_path(scan) && scan->lyrics_here) {
                 check_lyric_file(scan);
             }
         }
@@ -346,7 +395,8 @@ static void store(const char *path, const uint8_t *bytes, uint32_t size, bool cr
     hal_file_close(&file);
 }
 
-uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font)
+uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
+                              const ScanFileSystem *files)
 {
     if (memory == NULL || size < WORK_BYTES || font == NULL) {
         return 0;
@@ -365,6 +415,8 @@ uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font)
                         .lyrics = (char *)work + LYRICS_AT,
                         .path = (char *)work + PATH_AT,
                         .previous = (char *)work + PREVIOUS_AT,
+                        .entry = (ScanEntry *)(void *)(work + ENTRY_AT),
+                        .files = files,
                         .font = font};
     if (!hal_file_open(&scan.file, LIBRARY_STORE_PATH)) {
         return 0;

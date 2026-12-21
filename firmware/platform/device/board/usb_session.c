@@ -85,9 +85,6 @@ typedef struct SessionClock {
     bool late_card;
     bool resume_sd;
     bool moving;
-#if USB_SCREEN_FOCUS
-    int hint_page;
-#endif
 } SessionClock;
 
 static const char CAPTURE_STORAGE[] = "storage";
@@ -229,9 +226,9 @@ static void show_counters(const MscStats *stats)
     char message[COUNTER_TEXT_CAPACITY];
     StringBuilder top = string_builder_make(title, sizeof title);
     string_builder_append(&top, "USB ");
+    append_count(&top, 'E', stats->read_failures + stats->write_failures);
     append_count(&top, 'R', stats->sectors_read);
     append_count(&top, 'W', stats->sectors_written);
-    append_count(&top, 'E', stats->read_failures + stats->write_failures);
     StringBuilder line = string_builder_make(message, sizeof message);
     append_history(&line);
     app_show_notice(title, message);
@@ -244,15 +241,20 @@ static UsbErrors current_errors(void)
 
 static HalUsbSetupTrace fallback_setups;
 
-static void fall_back_to_full_speed(void)
+static void change_speed(bool high)
 {
-    fallback_setups = port->setups;
-    shared->high_speed_failed = true;
-    port->link.high_speed_allowed = false;
+    if (!high) {
+        fallback_setups = port->setups;
+    }
+    shared->high_speed_failed = !high;
+    port->link.high_speed_allowed = high;
     port->configured = false;
+    port->described = false;
+    port->enumerated = false;
+    port->resets = 0;
     port->in_busy = false;
     port->in_left = 0;
-    usb_device_allow_high_speed(&port->device, false);
+    usb_device_allow_high_speed(&port->device, high);
     msc_reset(&msc);
     usb_port_connect(port);
 }
@@ -262,10 +264,12 @@ static void watch_speed(uint32_t now)
     if (port->enumerated) {
         usb_fallback_enumerated(&fallback, now);
     }
-    UsbFallbackSigns signs = {
-        .configured = port->configured, .resets = port->resets, .commands = msc.stats.commands};
+    UsbFallbackSigns signs = {.configured = port->configured,
+                              .described = port->described,
+                              .resets = port->resets,
+                              .commands = msc.stats.commands};
     if (usb_fallback_due(&fallback, signs, now)) {
-        fall_back_to_full_speed();
+        change_speed(!fallback.fell_back);
     }
 }
 
@@ -674,13 +678,6 @@ static void show_sample(bool changed, bool ticked)
         app_show_usb_area(status, layout.art);
         app_show_usb_area(status, usb_screen_column(&layout));
     }
-#if USB_SCREEN_FOCUS
-    int page = usb_screen_hint_page(scene);
-    if (page != session_clock.hint_page) {
-        session_clock.hint_page = page;
-        app_show_usb_area(status, layout.detail);
-    }
-#endif
 }
 
 static bool host_silent(void)
@@ -886,6 +883,10 @@ static HalUsbWrites write_split(const MscStats *stats)
         .fallbacks = speed->fallbacks,
         .fifo_words = {speed->fifo_words[INTERNAL_LUN], speed->fifo_words[CARD_LUN]},
         .ui_ms = session_clock.ui_us / US_PER_MS,
+        .failures = stats->failed_commands,
+        .resets = port->resets,
+        .sense_key = stats->last_sense_key,
+        .sense_code = stats->last_sense_code,
         .hcon = {speed->hcon[INTERNAL_LUN], speed->hcon[CARD_LUN]}};
 }
 

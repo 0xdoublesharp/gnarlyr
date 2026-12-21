@@ -789,15 +789,20 @@ static void incomplete_or_idle_observations_do_not_start_history(void)
 
 static void every_lossless_codec_is_classified_as_lossless(void)
 {
-    static const HalAudioCodec codecs[] = {HAL_AUDIO_CODEC_FLAC, HAL_AUDIO_CODEC_WAV,
-                                           HAL_AUDIO_CODEC_ALAC, HAL_AUDIO_CODEC_AAC};
+    enum {
+        LOSSLESS = 6
+    };
+    static const HalAudioCodec codecs[] = {
+        HAL_AUDIO_CODEC_FLAC, HAL_AUDIO_CODEC_WAV,    HAL_AUDIO_CODEC_ALAC, HAL_AUDIO_CODEC_AIFF,
+        HAL_AUDIO_CODEC_APE,  HAL_AUDIO_CODEC_DSD,    HAL_AUDIO_CODEC_AAC,  HAL_AUDIO_CODEC_MP3,
+        HAL_AUDIO_CODEC_OPUS, HAL_AUDIO_CODEC_VORBIS, HAL_AUDIO_CODEC_WMA,  HAL_AUDIO_CODEC_QOA};
     for (uint32_t index = 0; index < sizeof codecs / sizeof codecs[0]; index++) {
         reset();
         ListeningObservation observation = observed(index + 1, 0, PLAYER_PLAYING);
         observation.status.format.codec = codecs[index];
         listening_store_follow(&store, observation, 0);
         CHECK(store.following);
-        CHECK_EQUAL(listening_format_class(index < 3, 44100, 16), store.active.format);
+        CHECK_EQUAL(listening_format_class(index < LOSSLESS, 44100, 16), store.active.format);
     }
 }
 

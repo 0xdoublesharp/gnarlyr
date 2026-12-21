@@ -1,5 +1,9 @@
 #include "settings/parametric_import.h"
 
+#include "core/bytes.h"
+
+#define BYTE_ORDER_MARK 0xBFBBEF00u
+
 typedef struct Tokens {
     const char *at;
     const char *word;
@@ -145,10 +149,15 @@ static bool filter_line(ParametricImport *parser, Tokens *tokens)
     return true;
 }
 
+static bool marked(const char *text)
+{
+    return bytes_le32((const uint8_t *)text) << 8 == BYTE_ORDER_MARK;
+}
+
 static void line(ParametricImport *parser)
 {
     parser->line[parser->length] = '\0';
-    Tokens tokens = {.at = parser->line};
+    Tokens tokens = {.at = parser->line + (marked(parser->line) ? 3 : 0)};
     if (next(&tokens) && is(&tokens, "PREAMP")) {
         int32_t value;
         parser->recognized = true;

@@ -50,6 +50,16 @@ static void an_offset_applies_even_when_its_tag_is_last(void)
     Input input = {text, (uint32_t)strlen(text), false};
     CHECK(parse(&input));
     CHECK_EQUAL(2, index_file.count);
+    CHECK_EQUAL(600, index_file.lines[0].time_ms);
+    CHECK_EQUAL(2500, index_file.lines[1].time_ms);
+}
+
+static void a_positive_offset_shows_lines_sooner(void)
+{
+    const char *text = "[offset:500]\n[00:00.100]One\n[00:02]Two";
+    Input input = {text, (uint32_t)strlen(text), false};
+    CHECK(parse(&input));
+    CHECK_EQUAL(2, index_file.count);
     CHECK_EQUAL(0, index_file.lines[0].time_ms);
     CHECK_EQUAL(1500, index_file.lines[1].time_ms);
 }
@@ -60,7 +70,7 @@ static void a_bom_before_an_offset_tag_is_accepted(void)
     Input input = {text, (uint32_t)strlen(text), false};
     CHECK(parse(&input));
     CHECK_EQUAL(1, index_file.count);
-    CHECK_EQUAL(1250, index_file.lines[0].time_ms);
+    CHECK_EQUAL(750, index_file.lines[0].time_ms);
 }
 
 static void malformed_tags_and_plain_text_do_not_create_timed_lines(void)
@@ -116,7 +126,7 @@ static void utf16_files_with_a_byte_order_mark_read_as_utf8(void)
     input = (Input){BIG, sizeof BIG - 1, false};
     CHECK(parse(&input));
     CHECK_EQUAL(1, index_file.count);
-    CHECK_EQUAL(2500u, index_file.lines[0].time_ms);
+    CHECK_EQUAL(3500u, index_file.lines[0].time_ms);
     CHECK(lyrics_text((ByteSource){read_input, &input}, &index_file.lines[0], line, sizeof line));
     CHECK(strcmp(line, "夜曲") == 0);
 }
@@ -204,6 +214,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(timestamps_sort_and_multiple_tags_reuse_the_same_text),
         TEST_CASE(an_offset_applies_even_when_its_tag_is_last),
+        TEST_CASE(a_positive_offset_shows_lines_sooner),
         TEST_CASE(a_bom_before_an_offset_tag_is_accepted),
         TEST_CASE(malformed_tags_and_plain_text_do_not_create_timed_lines),
         TEST_CASE(reads_are_bounded_and_failure_discards_the_partial_index),

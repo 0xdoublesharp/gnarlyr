@@ -435,6 +435,7 @@ static void start_passive_view(void)
 {
     fake_hal_reset();
     playback_theme = BOARD_THEME;
+    playback_view = (NowPlayingScreen){0};
     playback_settings = settings_defaults();
     now_playing_screen_init(&playback_view, (NowPlayingConfig){.settings = &playback_settings,
                                                                .theme = &playback_theme});
@@ -705,7 +706,11 @@ static void queue_position_yields_to_long_times_in_portrait(void)
     playback_view.status.place = (PlayQueuePlace){.number = 123, .total = 543};
     uint32_t landscape = rows_drawn_at(1800000000u, 1000).times;
     playback_view.status.place.total = 0;
+#if BOARD_INPUT_HAS_WHEEL
     CHECK(landscape != rows_drawn_at(1800000000u, 1000).times);
+#else
+    CHECK_EQUAL(landscape, rows_drawn_at(1800000000u, 1000).times);
+#endif
 
     default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
     uint32_t portrait = rows_drawn_at(1800000000u, 1000).times;
@@ -848,7 +853,7 @@ static void shortcut_cue_respects_the_available_controls(void)
     playback_view.config.quick_settings = &shortcut;
     text_spy_reset();
     CHECK(no_shortcut != cue_hash());
-    CHECK(drew_exact(i18n_text(STR_CHIP_MENU)));
+    CHECK(BOARD_COMPACT_DISPLAY || drew_exact(i18n_text(STR_CHIP_MENU)));
     CHECK(drew_exact(i18n_text(STR_CHIP_HOLD_MENU)));
 
     playback_settings.long_press_action = 1;
@@ -872,8 +877,9 @@ static void hiding_button_hints_reclaims_cue_space_unless_playback_modes_are_act
     playback_theme.hide_hints = true;
     CHECK(now_playing_hides_cue(&playback_view));
     NowPlayingFrame no_hints = now_playing_screen_frame(&playback_view, false);
-    CHECK_EQUAL(0, no_hints.cue.height);
-    CHECK(no_hints.progress.y > with_hints.progress.y);
+    bool merged = with_hints.cue.y == with_hints.times.y;
+    CHECK_EQUAL(merged ? with_hints.cue.height : 0, no_hints.cue.height);
+    CHECK_EQUAL(!merged, no_hints.progress.y > with_hints.progress.y);
     text_spy_reset();
     draw_passive_view(2000, 1000);
     CHECK(!drew_text(i18n_text(STR_QUICK_SETTINGS)));
@@ -1184,10 +1190,7 @@ static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
             Rect art = now_playing_frame(&playback_theme, false).art;
             check_artwork_corners(&canvas, art);
             Color interior = COLOR_RGB(0, 0, 255);
-            if (BOARD_OPEN_REEL && orientation == ORIENTATION_LANDSCAPE) {
-                CHECK_EQUAL(150, art.width);
-                interior = COLOR_RGB(56, 56, 80);
-            } else if (BOARD_COMPACT_DISPLAY) {
+            if (BOARD_COMPACT_DISPLAY) {
                 CHECK(art.width <= COVER_FULL_SIZE);
             } else if (orientation == ORIENTATION_PORTRAIT) {
                 CHECK(art.width > COVER_FULL_SIZE);
@@ -1275,7 +1278,8 @@ static void full_cover_keeps_the_queue_position_and_stream_details_when_paused(v
             playback_view.status.state = paused ? PLAYER_PAUSED : PLAYER_PLAYING;
             text_spy_reset();
             draw_passive_view(1000, 1000);
-            CHECK(drew_text("4 / 10"));
+            bool narrow = HAL_DISPLAY_SHORT_SIDE < 200 && orientation == ORIENTATION_LANDSCAPE;
+            CHECK(narrow || drew_text("4 / 10"));
             CHECK(drew_text("24-bit"));
             CHECK(drew_text("44.1 kHz"));
         }
@@ -1312,6 +1316,86 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         CHECK(drew_text(i18n_text(STR_LYRICS)) || drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
 #endif
     }
+}
+
+static void landscape_now_playing_shows_the_audio_format_in_at_most_two_lines(void)
+{
+    start_passive_view();
+    default_theme_set_orientation(&playback_theme, ORIENTATION_LANDSCAPE);
+    playback_view.status.format = HI_RES_FLAC;
+    playback_view.status.format.sample_rate = 44100;
+    playback_settings.equalizer = EQUALIZER_RETRO;
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_BALANCED);
+    strcpy(playback_view.title, "Song");
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("FLAC 24-bit"));
+    CHECK(drew_text("44.1 kHz"));
+    CHECK(drew_text("EQ Retro"));
+    CHECK(drew_text("4.4 mm"));
+}
+
+static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
+{
+    start_passive_view();
+    strcpy(playback_view.title,
+           "A Very Long Song Title That Keeps Going Well Past The Edge Of The Screen");
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    playback_view.status.format = HI_RES_FLAC;
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("A Very Long"));
+    if (HAL_DISPLAY_SHORT_SIDE != 170) {
+        CHECK(drew_text(BOARD_COMPACT_DISPLAY ? "Song Title" : "That Keeps"));
+    }
+    CHECK(drew_text("Artist"));
+    CHECK(drew_text("Album"));
+    CHECK(drew_text("EQ Off"));
+    CHECK(drew_text("3.5 mm"));
+}
+
+static void scrolling_two_line_titles_keep_consecutive_words(void)
+{
+    static const char FULL[] =
+        "A Very Long Song Title That Keeps Going Well Past The Edge Of The Screen";
+    start_passive_view();
+    strcpy(playback_view.title, FULL);
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    playback_view.text_changed_ms = 1000;
+    text_spy_reset();
+    draw_passive_view(6000, 6000);
+    const char *lines[2] = {NULL, NULL};
+    int count = 0;
+    for (int i = 0; i < text_spy_count() && count < 2; i++) {
+        const char *shown = text_spy_entry(i)->shown;
+        if (strlen(shown) >= 4 && strstr(FULL, shown) != NULL) {
+            lines[count++] = shown;
+        }
+    }
+    const char *first = count == 2 ? strstr(FULL, lines[0]) : NULL;
+    CHECK(first != NULL && first > FULL && first[strlen(lines[0])] == ' ');
+    CHECK(strncmp(first + strlen(lines[0]) + 1, lines[1], strlen(lines[1])) == 0);
+}
+
+static void signal_path_follows_the_active_bluetooth_route(void)
+{
+    static Player player;
+    start_passive_view();
+    player = (Player){.prefer_bluetooth = true};
+    playback_view.config.player = &player;
+    playback_view.status.format = MP3;
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("MP3 44.1 kHz"));
+    CHECK(drew_text("Bluetooth"));
+    CHECK(!drew_text("3.5 mm"));
 }
 
 static void passive_transport_pixels_stay_stable_within_one_displayed_second(void)
@@ -1473,7 +1557,7 @@ static void styled_now_playing_scrolls_long_titles_and_respects_everscroll_off(v
         CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
         CHECK(!rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)));
         memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
-        playback_view.now_ms = 3000;
+        playback_view.now_ms = 5000;
         playback_view.screen.draw(&playback_view, &canvas);
         CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) != 0);
 
@@ -1663,6 +1747,10 @@ int main(void)
         TEST_CASE(full_cover_keeps_track_metadata_at_all_text_sizes),
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
+        TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
+        TEST_CASE(cover_keeps_the_second_title_line_above_the_artist_and_album),
+        TEST_CASE(scrolling_two_line_titles_keep_consecutive_words),
+        TEST_CASE(signal_path_follows_the_active_bluetooth_route),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),
         TEST_CASE(menu_alone_opens_quick_settings_or_lyrics),

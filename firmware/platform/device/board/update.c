@@ -47,7 +47,7 @@ static void show_percent(uint32_t percent)
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
     wire_motion_progress(&app.motion, percent, PERCENT);
-    app_show_notice(i18n_text(install_title), text);
+    app_show_progress(i18n_text(install_title), text);
     board_display_service();
 }
 
@@ -129,12 +129,12 @@ static void wait_for_restart(bool stock)
 {
     const char *title = i18n_text(stock ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
     wire_motion_progress(&app.motion, PERCENT, PERCENT);
-    app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG));
+    app_show_progress(title, i18n_text(STR_UPDATE_UNPLUG));
     do {
         board_wait_for_power_hold(RESTART_HOLD_MS);
-        app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG_FIRST));
+        app_show_progress(title, i18n_text(STR_UPDATE_UNPLUG_FIRST));
     } while (hal_power_battery().usb_power);
-    app_show_notice(title, i18n_text(STR_UPDATE_TURNING_OFF));
+    app_show_progress(title, i18n_text(STR_UPDATE_TURNING_OFF));
     board_display_service();
     hal_power_off(false);
 }
@@ -185,7 +185,7 @@ static void show_checking(const char *name)
     i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
     board_extension_start();
     wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
-    app_show_notice(i18n_text(STR_UPDATE), text);
+    app_show_progress(i18n_text(STR_UPDATE), text);
 }
 
 static void finish_skipped(UpdateCheck check, bool both, const char *name)

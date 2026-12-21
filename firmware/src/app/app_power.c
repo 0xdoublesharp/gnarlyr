@@ -308,7 +308,9 @@ static void draw_charge(void *context, Canvas *canvas)
     } else {
         usb_screen_draw_fallback(
             canvas, app_board_theme(), app.charge_battery,
-            (AppUsbStatus){.view = APP_USB_POWER, .detail = i18n_text(STR_CHARGE_MODE_HINT)});
+            (AppUsbStatus){.view = APP_USB_POWER,
+                           .detail = i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_CHARGE_WHEEL_HINT
+                                                                     : STR_CHARGE_MODE_HINT)});
     }
 }
 

@@ -59,6 +59,7 @@ typedef struct UsbWriteTiming {
 typedef struct UsbPort {
     UsbLink link;
     bool configured;
+    bool described;
     bool enumerated;
     bool in_busy;
     bool yield_when_idle;

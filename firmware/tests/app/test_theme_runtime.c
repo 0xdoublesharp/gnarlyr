@@ -74,12 +74,12 @@ static void a_saved_pack_survives_restart_and_a_damaged_or_missing_pack_falls_ba
     first[452] ^= 1;
     theme_runtime_boot(&runtime);
     CHECK(!runtime.active);
-    CHECK_EQUAL(APPEARANCE_NEON_NOIR, runtime.shown_base);
+    CHECK_EQUAL(APPEARANCE_INSTRUMENT, runtime.shown_base);
     sample(first, 1);
     fake_hal_fail_file_opens(FIRST_PATH);
     theme_runtime_boot(&runtime);
     CHECK(!runtime.active);
-    CHECK_EQUAL(APPEARANCE_NEON_NOIR, runtime.shown_base);
+    CHECK_EQUAL(APPEARANCE_INSTRUMENT, runtime.shown_base);
 }
 
 static void applying_a_pack_preserves_fonts_layout_and_all_palette_roles(void)
@@ -785,7 +785,7 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     picker->screen.enter(picker, 0);
     CHECK_EQUAL(APPEARANCE_SUNSET, picker->list.selected);
     check_visible_swatches(picker, &theme);
-    for (int at = 0; at < 3; at++) {
+    for (int at = APPEARANCE_SUNSET; at < APPEARANCE_THEME_COUNT; at++) {
         picker->screen.handle_key(
             picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
     }
@@ -819,7 +819,7 @@ static void a_previewed_pack_is_fully_checked_once_the_cursor_rests(void)
     ThemePicker *picker = &screens.modules.views.themes;
     theme_picker_init(picker, &screens);
     picker->screen.enter(picker, 0);
-    for (int at = 0; at < 3; at++) {
+    for (int at = APPEARANCE_SUNSET; at < APPEARANCE_THEME_COUNT; at++) {
         picker->screen.handle_key(
             picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
     }
@@ -855,7 +855,7 @@ static void a_pack_changed_after_its_preview_is_not_saved(void)
     ThemePicker *picker = &screens.modules.views.themes;
     theme_picker_init(picker, &screens);
     picker->screen.enter(picker, 0);
-    for (int at = 0; at < 3; at++) {
+    for (int at = APPEARANCE_SUNSET; at < APPEARANCE_THEME_COUNT; at++) {
         picker->screen.handle_key(
             picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
     }

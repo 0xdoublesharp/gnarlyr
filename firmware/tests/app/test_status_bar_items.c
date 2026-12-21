@@ -7,7 +7,6 @@
 #include "hal/display.h"
 #include "screen_snapshot.h"
 #include "test_pack.h"
-#include "ui/brand_mark.h"
 #include "ui/header.h"
 #include "ui/status_bar.h"
 
@@ -243,16 +242,6 @@ static void the_logo_leads_the_header_in_both_orientations(void)
     }
 }
 
-static bool is_sun(Color color, int size)
-{
-    for (int row = 0; row < size; row++) {
-        if (color == brand_mark_sun_row(row, size)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static Color header_pixels[HEADER_CAPTURE_PIXELS];
 
 static void usb_power_shows_a_plug_independent_of_the_rail_level(void)
@@ -299,12 +288,10 @@ static void the_logo_is_drawn_once_at_the_left_of_the_header(void)
             int size = theme.metrics.status_icon_size;
             int inside = 0;
             for (int y = 0; y < theme.metrics.header_height; y++) {
-                for (int x = 0; x < theme.metrics.screen_width; x++) {
-                    bool sun = is_sun(canvas_pixel_at(&canvas, x, y), size);
-                    bool within = x >= logo.x && x < logo.x + logo.width && y >= logo.y &&
-                                  y < logo.y + logo.height;
-                    CHECK(!sun || within);
-                    inside += sun ? 1 : 0;
+                for (int x = 0; x < logo.x + logo.width; x++) {
+                    bool mark = canvas_pixel_at(&canvas, x, y) == theme.colors.header_text;
+                    CHECK(!mark || (x >= logo.x && y >= logo.y && y < logo.y + logo.height));
+                    inside += mark ? 1 : 0;
                 }
             }
             CHECK(inside > size * size / 2);

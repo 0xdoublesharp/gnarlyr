@@ -81,14 +81,15 @@ static void draw(const Theme *theme, const char *name, int layout)
 
 static void check_captions(const Theme *theme, EqualizerPlotLayout layout)
 {
-    int reference = text_width(theme->fonts.small, i18n_text(STR_EQ_REFERENCE));
+    TextStyle figures = {theme->fonts.small, theme->colors.text, true};
+    int reference = text_style_width(figures, i18n_text(STR_EQ_REFERENCE));
     CHECK(layout.reference.width == 0 || reference <= layout.reference.width);
-    CHECK(text_width(theme->fonts.small, i18n_text(STR_PEQ_MUTED)) <= layout.preamp.width);
+    CHECK(text_style_width(figures, i18n_text(STR_PEQ_MUTED)) <= layout.preamp.width);
     for (unsigned index = 0; index < sizeof PREAMPS / sizeof PREAMPS[0]; index++) {
         char caption[CAPTION_BYTES];
         StringBuilder builder = string_builder_make(caption, sizeof caption);
         i18n_format_text(&builder, STR_EQ_PREAMP, PREAMPS[index]);
-        CHECK(text_width(theme->fonts.small, caption) <= layout.preamp.width);
+        CHECK(text_style_width(figures, caption) <= layout.preamp.width);
     }
 }
 

@@ -32,6 +32,10 @@ PLL_DIVIDERS = {96000000: 1, 200000000: 3}
 CARD_TYPE_52_MHZ = 0x03
 SWITCH_HIGH_SPEED_TIMING = 0x03B90100
 LEAVE_LIMIT_MS = 5000
+RECONNECT_LIMIT_MS = 500
+PARTIAL_SECTORS = 40
+CARD_PAUSE_MS = 300
+CMD_UPDATE_CLOCK_ONLY = 1 << 21
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -298,6 +302,86 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(disk.read(FIRST_LBA, COMMAND_SECTORS), self.pattern(1))
         self.leave_storage(machine, scsi)
         self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
+        self.assert_healthy(session)
+
+    def interrupt_a_write(self, machine, controller, host, scsi, sectors=PARTIAL_SECTORS):
+        from player_emulator.usb_storage_host import command_block, rw10
+        scsi.tag += 1
+        length = COMMAND_SECTORS * SECTOR
+        host.send(command_block(scsi.tag, length, False, CARD_LUN,
+                                rw10(0x2A, FIRST_LBA, COMMAND_SECTORS)))
+        host.send(self.pattern(0)[:sectors * SECTOR])
+        machine.run(until=lambda: controller.write_target and
+                    len(controller.write_words) > SECTOR // 4 * 4,
+                    until_ms=machine.milliseconds() + SETTLE_MS)
+        self.assertIsNotNone(controller.write_target)
+
+    def reconnect(self, machine, host):
+        for queue in (host.out_queue, host.rx, host.reading, host.tx, host.armed_packets):
+            queue.clear()
+        host.in_bytes.clear()
+        host.out_due_us = None
+        machine.usb.raise_reset()
+        machine.run(until_ms=machine.milliseconds() + 1)
+        host.enumerate()
+        self.assertEqual(machine.run(until=host.configured,
+                                     until_ms=machine.milliseconds() + RECONNECT_LIMIT_MS),
+                         "condition met")
+
+    def assert_drives_work(self, disk, scsi):
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+        self.assertTrue(scsi.until_ready(0))
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(1)), (0, 0))
+        self.assertEqual(scsi.read(CARD_LUN, FIRST_LBA, COMMAND_SECTORS), (self.pattern(1), (0, 0)))
+        self.assertEqual(disk.read(FIRST_LBA, COMMAND_SECTORS), self.pattern(1))
+        self.assertEqual(scsi.read(0, 0, 1)[1], (0, 0))
+
+    def test_a_usb_reset_while_the_card_waits_for_data_leaves_both_drives_working(self):
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        controller = machine.sd_controller
+        execute, clear_fifo = controller.execute, controller.clear_fifo
+        write_word = controller.write_word
+        state = {"starved": False}
+
+        def starved_execute(value):
+            if state["starved"] and not value & CMD_UPDATE_CLOCK_ONLY:
+                return
+            execute(value)
+
+        def reset_word(offset, value):
+            if offset == 0 and value & 1:
+                state["starved"] = False
+            write_word(offset, value)
+
+        def keep_fifo():
+            if not state["starved"]:
+                clear_fifo()
+
+        controller.execute, controller.write_word = starved_execute, reset_word
+        controller.clear_fifo = keep_fifo
+        self.interrupt_a_write(machine, controller, host, scsi)
+        state["starved"] = True
+        controller.transfer.advance = lambda now, limit: None
+        self.reconnect(machine, host)
+        self.assertFalse(state["starved"])
+        self.assert_drives_work(disk, scsi)
+        self.assert_healthy(session)
+
+    def test_a_usb_reset_while_the_card_is_busy_leaves_both_drives_working(self):
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        controller = machine.sd_controller
+        self.interrupt_a_write(machine, controller, host, scsi)
+        execute = controller.execute
+
+        def busy_after_stop(value):
+            execute(value)
+            if value & 0x3F == 12:
+                controller.hold_busy(CARD_PAUSE_MS * 1000)
+
+        controller.execute = busy_after_stop
+        self.reconnect(machine, host)
+        controller.execute = execute
+        self.assert_drives_work(disk, scsi)
         self.assert_healthy(session)
 
     def test_card_removed_during_unplug_warning_stays_on_the_crystal(self):

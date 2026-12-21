@@ -91,6 +91,25 @@ static void bind_home_editor(AppScreens *screens)
     own->settings.items[SETTINGS_MUSIC_ITEM].context = screens;
 }
 
+_Static_assert(STR_THEME_INSTRUMENT - STR_THEME_GRAPHITE ==
+                   APPEARANCE_INSTRUMENT - APPEARANCE_GRAPHITE,
+               "theme names follow the appearance order");
+
+static const char *theme_value(const void *context)
+{
+    const AppScreens *screens =
+        (const AppScreens *)(const void *)((const char *)context -
+                                           offsetof(AppScreens, modules.views.themes.screen));
+    const ThemeRuntime *runtime = screens->context.themes;
+    if (runtime != NULL && runtime->active) {
+        return runtime->name;
+    }
+    int base = runtime != NULL && runtime->stored
+                   ? runtime->saved_base
+                   : (int)screens->context.settings->settings.appearance;
+    return i18n_text((StringId)(STR_THEME_GRAPHITE + base));
+}
+
 static void bind(AppScreens *screens)
 {
     const AppScreensContext *context = &screens->context;
@@ -122,6 +141,7 @@ static void bind(AppScreens *screens)
         if (own->settings.items[at].label == i18n_text(STR_THEME)) {
             own->settings.items[at] =
                 app_screens_open_item(STR_THEME, &screens->modules.views.themes.screen);
+            own->settings.items[at].value = theme_value;
         }
     }
     bind_home_editor(screens);

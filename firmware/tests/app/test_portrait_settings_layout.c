@@ -644,6 +644,7 @@ static void a_failed_button_action_write_keeps_the_previous_mapping(void)
     CHECK_EQUAL(BUTTON_ACTION_DEFAULT, store.settings.button_actions[PLAYBACK_PLAY_TAP]);
 }
 
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
 static void a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged(void)
 {
     open_grouped();
@@ -656,6 +657,7 @@ static void a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged(v
     CHECK(!store.settings.headset_hold_volume);
     CHECK(!fake_hal_headset_hold_volume());
 }
+#endif
 
 static void a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(const char *failing_path)
 {
@@ -917,6 +919,20 @@ static void resetting_buttons_persists_the_defaults_and_shows_feedback(void)
     CHECK(!fake_hal_headset_hold_volume());
 }
 
+static void the_headset_row_appears_only_with_a_headset_remote(void)
+{
+    open_grouped();
+    const MenuConfig *menu = &grouped.buttons.menu.config;
+    int rows = 0;
+    for (int index = 0; index < menu->item_count; index++) {
+        const char *label = menu->items[index].label;
+        CHECK(label != NULL);
+        rows += label == i18n_text(STR_BUTTON_HEADSET_VOL_HOLD) ? 1 : 0;
+    }
+    CHECK_EQUAL(BOARD_INPUT_HAS_HEADSET_REMOTE, rows);
+}
+
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
 static void the_headset_row_toggles_with_play_and_saves_each_mode(void)
 {
     open_grouped();
@@ -947,6 +963,7 @@ static void the_headset_row_toggles_with_play_and_saves_each_mode(void)
         CHECK_EQUAL(index == 0, loaded.settings.headset_hold_volume);
     }
 }
+#endif
 
 int main(void)
 {
@@ -960,11 +977,16 @@ int main(void)
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
         TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),
         TEST_CASE(a_failed_button_action_write_keeps_the_previous_mapping),
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
         TEST_CASE(a_failed_headset_mode_write_leaves_settings_and_hardware_unchanged),
+#endif
         TEST_CASE(a_buttons_reset_fails_cleanly_if_settings_cannot_be_saved),
         TEST_CASE(a_buttons_reset_fails_cleanly_if_mappings_cannot_be_saved),
         TEST_CASE(resetting_buttons_persists_the_defaults_and_shows_feedback),
+        TEST_CASE(the_headset_row_appears_only_with_a_headset_remote),
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
         TEST_CASE(the_headset_row_toggles_with_play_and_saves_each_mode),
+#endif
         TEST_CASE(status_bar_choices_fit_every_size_and_orientation_and_save_independently),
         TEST_CASE(value_rows_get_a_separate_line_in_large_portrait),
         TEST_CASE(every_control_label_and_value_is_shown_whole_in_portrait),

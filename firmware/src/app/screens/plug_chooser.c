@@ -30,8 +30,10 @@ enum {
 static const char CHECK_MARK[] = "\xE2\x9C\x93";
 static const char FOLD_SEPARATOR[] = " \xC2\xB7 ";
 static const FooterHint ALWAYS_HINT[] = {{FOOTER_KEY_HOLD_PLAY, STR_HINT_ALWAYS}};
-static const FooterHints ALWAYS_FOOTER = {
-    .items = ALWAYS_HINT, .count = 1, .align = FOOTER_ALIGN_END};
+static const FooterHints ALWAYS_FOOTER = {.items = ALWAYS_HINT,
+                                          .count = 1,
+                                          .align = BOARD_COMPACT_DISPLAY ? FOOTER_ALIGN_CENTER
+                                                                         : FOOTER_ALIGN_END};
 
 typedef struct RowRoom {
     int all;
@@ -85,6 +87,9 @@ const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
 
 const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note)
 {
+    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body) {
+        return chooser->countdown;
+    }
     if (chooser->paused && chooser->screen.header_status == NULL) {
         return i18n_text(STR_PLUG_PAUSED);
     }
@@ -608,6 +613,8 @@ static void count_down(PlugChooser *chooser, uint32_t now_ms)
     StringBuilder text = string_builder_make(chooser->countdown, sizeof chooser->countdown);
     i18n_format_counts(&text, STR_PLUG_COUNTDOWN, left, 0);
     chooser->screen.header_status = chooser->countdown;
+    chooser->screen.status_in_body =
+        BOARD_COMPACT_DISPLAY && !theme_is_portrait(chooser->config.theme);
 }
 
 static void pause_countdown(PlugChooser *chooser)
@@ -616,6 +623,7 @@ static void pause_countdown(PlugChooser *chooser)
         return;
     }
     chooser->paused = true;
+    chooser->screen.status_in_body = false;
     chooser->redraw = true;
     chooser->screen.header_status = paused_in_header(chooser) ? i18n_text(STR_PLUG_PAUSED) : NULL;
     if (chooser->screen.header_status == NULL) {
@@ -833,6 +841,29 @@ static Rect draw_beside_note(const PlugChooser *chooser, Canvas *canvas, Rect ar
     return (Rect){art.x, art.y, figure, art.height};
 }
 
+static Rect draw_note_below(const PlugChooser *chooser, Canvas *canvas, Rect art, const char *note)
+{
+    const Theme *theme = chooser->config.theme;
+    int pad = theme->metrics.padding;
+    Rect words = {art.x - pad / 2, 0, art.width + pad, 0};
+    words.height = label_wrap_count(theme->fonts.small, note, words.width) * small_line(theme);
+    if (words.height > art.height) {
+        words.height = art.height;
+    }
+    int taken = words.height + pad / 2;
+    words.y = art.y + art.height - words.height;
+    art.height = taken < art.height ? art.height - taken : 0;
+    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body) {
+        label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
+                           (Label){words, note});
+    } else {
+        label_draw_paragraph(canvas,
+                             (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+                             (Label){words, note});
+    }
+    return art;
+}
+
 static void draw_body(const PlugChooser *chooser, Canvas *canvas)
 {
     const Theme *theme = chooser->config.theme;
@@ -853,18 +884,7 @@ static void draw_body(const PlugChooser *chooser, Canvas *canvas)
     if (beside_note_height(chooser, art.width) > 0) {
         art = draw_beside_note(chooser, canvas, art, note);
     } else if (note != NULL) {
-        int pad = theme->metrics.padding;
-        Rect words = {art.x - pad / 2, 0, art.width + pad, 0};
-        words.height = label_wrap_count(theme->fonts.small, note, words.width) * small_line(theme);
-        if (words.height > art.height) {
-            words.height = art.height;
-        }
-        int taken = words.height + pad / 2;
-        words.y = art.y + art.height - words.height;
-        art.height = taken < art.height ? art.height - taken : 0;
-        label_draw_paragraph(canvas,
-                             (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-                             (Label){words, note});
+        art = draw_note_below(chooser, canvas, art, note);
     }
     plug_art_draw(canvas, theme, art, selected_mode(chooser));
 }

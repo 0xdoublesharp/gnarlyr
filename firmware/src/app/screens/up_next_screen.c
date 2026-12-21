@@ -24,7 +24,7 @@ typedef enum RowKind {
 } RowKind;
 
 enum {
-    FOCUS_BAR = 3,
+    FOCUS_BAR = 2,
     TRACK_GAP = 2,
     TRACK_LIFT = 3,
     EMPTY_COLUMN = 124,
@@ -407,12 +407,14 @@ static Rect rows_area(const Theme *theme)
 
 static int track_height(const Theme *theme)
 {
-    return theme->metrics.row_height + font_line_height(theme->fonts.small) + TRACK_GAP;
+    int pad = BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme) ? -TRACK_LIFT : TRACK_GAP;
+    return theme->metrics.row_height + font_line_height(theme->fonts.small) + pad;
 }
 
 static bool compact_tracks(const Theme *theme)
 {
-    return BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme);
+    return BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme) &&
+           rows_area(theme).height < 3 * track_height(theme);
 }
 
 static void fit_rows(UpNextScreen *up_next)
@@ -461,6 +463,7 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
     int padding = theme->metrics.padding;
     int line = font_line_height(small.font);
     if (index == up_next->list.selected) {
+        small.color = theme->colors.selection_text;
         canvas_fill_rect(canvas, row, theme_selection_fill(theme));
         canvas_fill_rect(canvas, (Rect){row.x, row.y, FOCUS_BAR, row.height}, theme->colors.accent);
     }
@@ -476,7 +479,9 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
                      under ? artist.y : row.y + (title.height - line) / 2, room, line};
         TextStyle badge_style = small;
         if (index == 0) {
-            badge_style.color = theme->colors.accent;
+            badge_style.color = index == up_next->list.selected
+                                    ? color_between(theme->colors.accent, theme->colors.text, 1, 3)
+                                    : theme->colors.accent;
         }
         label_draw(canvas, badge_style, (Label){area, badge});
     }

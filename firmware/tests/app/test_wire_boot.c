@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "app_state.h"
+#include "board_layout.h"
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
@@ -58,7 +59,8 @@ static Canvas plain_backdrop(const Theme *theme)
 
 static int horizon_of(const Theme *theme)
 {
-    return theme->metrics.screen_height * 9 / 16;
+    SplashStack stack = board_splash_stack(theme, screen_of(theme));
+    return stack.label.y + stack.label.height + theme->metrics.padding;
 }
 
 static int differing_pixels(Rect area, const Theme *theme)
@@ -95,18 +97,20 @@ static void the_opening_starts_as_the_plain_backdrop(void)
     }
 }
 
-static void the_opening_ends_with_the_grid_below_and_the_mark_above_the_horizon(void)
+static void the_opening_ends_with_a_hairline_under_the_mark_and_a_plain_floor(void)
 {
     for (int appearance = 0; appearance < THEMES; appearance++) {
         for (int orientation = 0; orientation < 2; orientation++) {
             Theme theme = theme_for(appearance, orientation);
             draw(&theme, (WireBootFrame){MARK, WIRE_BOOT_ONE, false});
             plain_backdrop(&theme);
-            CHECK(differing_pixels(below_horizon(&theme), &theme) > 0);
+            CHECK_EQUAL(0, differing_pixels(below_horizon(&theme), &theme));
             CHECK(differing_pixels(above_horizon(&theme), &theme) > 0);
             Canvas canvas = canvas_make(pixels, screen_of(&theme));
             int middle = theme.metrics.screen_width / 2;
-            CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle, horizon_of(&theme)));
+            Color rule = color_between(theme.colors.backdrop_bottom, theme.colors.accent, 1, 2);
+            CHECK_EQUAL(rule, canvas_pixel_at(&canvas, middle, horizon_of(&theme)));
+            CHECK(canvas_pixel_at(&canvas, 1, horizon_of(&theme)) != rule);
         }
     }
 }
@@ -135,12 +139,9 @@ static void the_mark_rises_from_behind_the_horizon(void)
     }
 }
 
-static void the_closing_folds_the_grid_into_the_horizon_line(void)
+static void the_closing_leaves_the_floor_plain(void)
 {
     Theme theme = theme_for(APPEARANCE_SUNSET, ORIENTATION_LANDSCAPE);
-    draw(&theme, (WireBootFrame){MARK, 0, true});
-    plain_backdrop(&theme);
-    CHECK(differing_pixels(below_horizon(&theme), &theme) > 0);
     draw(&theme, (WireBootFrame){MARK, WIRE_BOOT_ONE * 5 / 8, true});
     Canvas canvas = canvas_make(pixels, screen_of(&theme));
     Rect floor = below_horizon(&theme);
@@ -273,9 +274,9 @@ int main(void)
 #endif
     static const TestCase cases[] = {
         TEST_CASE(the_opening_starts_as_the_plain_backdrop),
-        TEST_CASE(the_opening_ends_with_the_grid_below_and_the_mark_above_the_horizon),
+        TEST_CASE(the_opening_ends_with_a_hairline_under_the_mark_and_a_plain_floor),
         TEST_CASE(the_mark_rises_from_behind_the_horizon),
-        TEST_CASE(the_closing_folds_the_grid_into_the_horizon_line),
+        TEST_CASE(the_closing_leaves_the_floor_plain),
         TEST_CASE(the_closing_ends_dark),
         TEST_CASE(every_frame_stays_inside_its_area),
         TEST_CASE(the_fade_follows_the_clock_and_its_direction),

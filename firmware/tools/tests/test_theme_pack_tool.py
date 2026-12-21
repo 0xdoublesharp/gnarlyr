@@ -423,10 +423,10 @@ class ThemeToolTests(unittest.TestCase):
     def test_a_dim_footer_hint_on_the_header_warns(self):
         colours = [theme_pack.rgb565("#ffffff")] * len(theme_pack.ROLES)
         colours[0] = colours[4] = theme_pack.rgb565("#000000")
-        colours[8], colours[10] = theme_pack.rgb565("#245a67"), theme_pack.rgb565("#fff3de")
+        colours[8], colours[10] = theme_pack.rgb565("#c43a2e"), theme_pack.rgb565("#fff3de")
         self.assertEqual(["Low contrast: dimmed header_text / header_background in footer hints (below 4.5:1)"],
                          theme_pack.contrast_warnings(colours))
-        colours[8] = theme_pack.rgb565("#1e4c57")
+        colours[8] = theme_pack.rgb565("#b03428")
         self.assertEqual([], theme_pack.contrast_warnings(colours))
 
     def test_list_details_and_discman_labels_warn_where_the_player_draws_them(self):

@@ -9,7 +9,7 @@ This page owns the canonical Gnarlyr board matrix and the full-size **Snowsky EC
 | **Snowsky ECHO** | 480 × 222 | Dual CS43198; 3.5 mm & 4.4 mm; Bluetooth SBC transmit | 4 GB or 8 GB eMMC + microSD | `device`, `release` | `GNARLYR.IMG` |
 | **Snowsky ECHO MINI (512 MB)** | 320 × 170 | Dual CS43131; 3.5 mm & 4.4 mm; Bluetooth SBC transmit | 512 MB SD NAND + microSD | `mini-512-device`, `mini-512-release` | `GNRM512.IMG` |
 | **Snowsky ECHO MINI (8 GB)** | 320 × 170 | Dual CS43131; 3.5 mm & 4.4 mm; Bluetooth SBC transmit | 8 GB eMMC + microSD | `mini-8gb-device` | `GNRM8GB.IMG` |
-| **Fosi Audio DAP Neo** | 320 × 240 | Single CS43198; 3.5 mm only; SBC transmit (experimental, [Neo routing](fosi-dap-neo.md)) | 240 MB Samsung eMMC + microSD | `fosi-neo-device`, `fosi-neo-release` | `GNRNEO.IMG` |
+| **Fosi Audio DAP Neo** | 320 × 240 | Single CS43198; 3.5 mm only; SBC transmit (experimental, [Neo routing](fosi-dap-neo.md)) | 240 MB (probably SD-NAND, awaiting confirmation on the player) + microSD | `fosi-neo-device`, `fosi-neo-release` | `GNRNEO.IMG` |
 
 The sections below cover the full-size **Snowsky ECHO** profile, building on Podium's port, FiiO 2.0.0 analysis ([stock-firmware.md](../../docs/stock-firmware.md)), and [ReChord](https://github.com/brnomt/ReChord)'s RKnano work. See [known-issues.md](known-issues.md) for current physical verification status.
 

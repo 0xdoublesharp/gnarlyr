@@ -157,7 +157,7 @@ static int by_track_order(const void *context, uint16_t left, uint16_t right)
     if (disc != 0 || number != 0) {
         return disc != 0 ? disc : number;
     }
-    if (sort->field == FIELD_FILE_NAME) {
+    if (sort->field == FIELD_FILE_NAME || a->number == UINT8_MAX) {
         return compare_path_names(sort->builder, a->file_name, b->file_name);
     }
     return reference_compare_keys(sort->builder, field_of(a, sort->field),

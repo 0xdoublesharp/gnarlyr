@@ -175,7 +175,7 @@ static void show_backup(uint32_t percent)
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
     wire_motion_progress(&app.motion, percent, PERCENT);
-    app_show_notice(i18n_text(STR_UPDATE_BACKUP), text);
+    app_show_progress(i18n_text(STR_UPDATE_BACKUP), text);
     board_display_service();
 }
 

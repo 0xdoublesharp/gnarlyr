@@ -626,6 +626,24 @@ static void arabic_truncation_prefers_word_boundary_even_before_two_thirds(void)
     CHECK_EQUAL(4, fit.byte_count);
 }
 
+static void a_marquee_at_rest_uses_an_ellipsis_then_fades_both_edges_while_scrolling(void)
+{
+    MarqueeTiming timing = {.pause_ms = 1000, .speed_px_per_s = 20, .gap_px = 4};
+    Label label = {.area = {0, 0, WIDTH, HEIGHT}, .text = "ABABAB"};
+    Canvas rest = blank_canvas();
+    label_draw_marquee(&rest, INK_STYLE, label, &timing, 0, FADE, MARQUEE_DRAW_FADES);
+    Color expected[WIDTH * HEIGHT];
+    Canvas fitted = canvas_make(expected, (Rect){0, 0, WIDTH, HEIGHT});
+    canvas_clear(&fitted, BACKGROUND);
+    label_draw(&fitted, INK_STYLE, label);
+    CHECK_EQUAL(0, memcmp(pixels, expected, sizeof expected));
+
+    Canvas moving = blank_canvas();
+    label_draw_marquee(&moving, INK_STYLE, label, &timing, 1200, FADE, MARQUEE_DRAW_FADES);
+    CHECK_EQUAL(FADE, canvas_pixel_at(&moving, 0, 2));
+    CHECK_EQUAL(FADE, canvas_pixel_at(&moving, WIDTH - 1, 2));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -665,6 +683,7 @@ int main(void)
         TEST_CASE(cjk_text_is_cut_for_the_ellipsis_between_characters),
         TEST_CASE(a_fading_marquee_fades_its_cut_right_edge_but_keeps_the_first_letter),
         TEST_CASE(a_scrolled_fading_marquee_fades_both_edges),
+        TEST_CASE(a_marquee_at_rest_uses_an_ellipsis_then_fades_both_edges_while_scrolling),
         TEST_CASE(thai_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
         TEST_CASE(thai_ellipsis_keeps_combining_marks_and_drops_dangling_leading_vowel),
         TEST_CASE(lao_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
