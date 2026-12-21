@@ -27,13 +27,11 @@ def leased_property(name):
     slot = "_" + name
 
     def read(self):
-        if self.stream is not None and self.stream.leased:
-            self.recall()
+        self.settle()
         return self.__dict__[slot]
 
     def write(self, value):
-        if self.stream is not None and self.stream.leased:
-            self.recall()
+        self.settle()
         self.__dict__[slot] = value
 
     return property(read, write)
@@ -103,8 +101,13 @@ class LeasedDwMmc(DwMmc):
         stream.leased = 1
 
     def settle(self):
-        if self.stream.leased:
+        if self.stream is not None and self.stream.leased:
             self.recall()
+
+    def __setattr__(self, name, value):
+        if name in WORD_METHODS:
+            self.settle()
+        super().__setattr__(name, value)
 
     def recall(self):
         stream, count = self.stream, WORD()

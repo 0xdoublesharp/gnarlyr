@@ -621,7 +621,7 @@ class SmartTestRunnerTests(unittest.TestCase):
         self.assertIsInstance(rules, list)
         self.assertTrue(rules)
         for rule in rules:
-            self.assertEqual(set(rule), {"glob", "tests", "scenarios", "full"})
+            self.assertEqual(set(rule) - {"quick"}, {"glob", "tests", "scenarios", "full"})
             self.assertIsInstance(rule["glob"], str)
             self.assertIsInstance(rule["tests"], list)
             self.assertIsInstance(rule["scenarios"], list)

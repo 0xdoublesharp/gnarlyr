@@ -30,7 +30,8 @@ class StorageHost:
     """One controller behind its registers on a bare core, native or Python.
 
     Without pacing the native core keeps the read queue and any injected read error, so that
-    test compares the words read, injects no error and leaves the card in place.
+    comparison injects no error and leaves the card in place. Both cores differ there with or
+    without lending, which `test_lending_changes_nothing_when_cards_and_transfers_fail` covers.
     """
 
     def __init__(self, native, paced):
@@ -140,6 +141,17 @@ class StorageLeaseTest(unittest.TestCase):
     def test_unpaced_words_match_the_python_controller(self):
         self.assert_same(False)
 
+    def test_lending_changes_nothing_when_cards_and_transfers_fail(self):
+        for paced in (True, False):
+            for seed in range(SEEDS):
+                lent, kept = StorageHost(True, paced), StorageHost(True, paced)
+                kept.controller.lendable = lambda: False
+                for number, step in enumerate(random_steps(seed, True)):
+                    with self.subTest(paced=paced, seed=seed, number=number, step=step):
+                        self.assertEqual(perform(lent, step), perform(kept, step))
+                        self.assertEqual(lent.machine.cycles(), kept.machine.cycles())
+                self.assertEqual(lent.state(), kept.state())
+
     def test_a_snapshot_inside_a_lent_transfer_replays_the_same_words(self):
         for index, blocks in ((18, 2), (25, 2)):
             with self.subTest(index=index):
@@ -156,13 +168,19 @@ class StorageLeaseTest(unittest.TestCase):
                 self.assertEqual([perform(host, step) for step in steps] + [host.state()], first)
 
     def test_a_replaced_word_method_sees_every_word(self):
-        host = StorageHost(True, True)
-        seen = []
-        host.controller.accept_word = seen.append
-        host.transfer(25, 1)
-        host.feed(1, 8)
-        self.assertEqual(len(seen), 8)
-        self.assertFalse(host.controller.stream.leased)
+        for writing in (False, True):
+            with self.subTest(writing=writing):
+                host = StorageHost(True, True)
+                seen = []
+                if writing:
+                    host.transfer(25, 1)
+                self.assertTrue(host.controller.stream.leased)
+                host.controller.accept_word = seen.append
+                if not writing:
+                    host.transfer(25, 1)
+                host.feed(1, 8)
+                self.assertEqual(len(seen), 8)
+                self.assertFalse(host.controller.stream.leased)
 
 
 if __name__ == "__main__":
