@@ -1,52 +1,33 @@
 # Gnarlyr known issues
 
-**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Check the [verification status](#installing) and [recovery route for your model](device-recovery.md#choose-your-player) before installing. Gnarlyr comes with no warranty.
+**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Check the [support level](#installing) and [recovery route for your model](device-recovery.md#choose-your-player) before installing. Gnarlyr comes with no warranty.
 
 ## Safety
 
 - **Volume:** Full scale (`60/60`) drives the DACs at maximum output — lower volume before plugging in sensitive earphones. Updating ECHO from `1.0.0-rc.1` or earlier raises 4.4 mm output by +5 dB at the same volume number (and 3.5 mm if **Output** was set to 4.4 mm); Safe start volume and headphone ceilings reflect the same scale.
-- **Battery:** Charge the battery before flashing. Low-battery cutoff and empty-battery boot lockouts have software coverage only.
+- **Battery:** Charge the battery before flashing, and don’t rely on the low-battery cutoff to protect an update.
 - **Recovery readiness:** Confirm your exact model's [recovery route](device-recovery.md#choose-your-player) before installing; raw ECHO MaskROM steps apply only to the full-size ECHO.
 
 ## Installing
 
-| Player | Physical verification status |
-|---|---|
-| **Snowsky ECHO (full-size)** | **Verified (4 GB unit):** file-copy first install and updates, automatic restart/reconnect, playback, USB storage (1.0 stable ~8.7 MB/s write / ~9.8 MB/s read; **1.1 alpha** verified on 256 GB `GnarlySD` across 3 runs with 0 fallbacks: **12.71 MB/s** large write, **10.30 MB/s** small write, **15.35 MB/s** large read, **15.11 MB/s** small read), portrait mode, big-block 192 kHz FLAC with 8-band PEQ, and paperclip MaskROM recovery. |
-| **Snowsky ECHO MINI (512 MB)** | **1.1 alpha (partial):** verified physical file-copy install and update (`GNRM512.IMG`), boot, screen, RTC, and USB reconnect; the `170 × 170` Cover (Full) and the landscape charge screen fix (`#180`) pass screen tests and await a check on the player; community low-level Windows recovery checked offline only ([echo-mini-512.md](echo-mini-512.md)). |
-| **Snowsky ECHO MINI (8 GB)** | **1.1 alpha.** Boot, display, storage, and modeled WAV playback checked in Unicorn. First install on hardware needs community testing. No file-copy rollback ([echo-mini-8gb.md](echo-mini-8gb.md)). |
-| **Fosi Audio DAP Neo** | **1.1 alpha (read-only physical checks complete).** Stock USB storage baseline (`8.95 MB/s` large write, `8.22 MB/s` small write, `12.11 MB/s` large read, `12.00 MB/s` small read on `GnarlySD` 256 GB; `8.51 W / 4.98 SW / 9.19 R / 9.40 SR` on supplied 64 GB card), physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), 240 MB internal storage geometry (Slot 1 at `0`, Slot 2 at `26,624` / `0x6800`, `DAP Sys` MBR at `196,608` / FAT32 at `196,672`), and 26 MiB double read-back are verified on hardware. Physical MaskROM write/restore, Gnarlyr physical boot, audio, wheel controls, and Bluetooth still await hardware verification ([fosi-dap-neo.md](fosi-dap-neo.md)). |
+| Player | Support level | Limits |
+|---|---|---|
+| **Snowsky ECHO (full-size)** | 1.0.x Stable; 1.1 alpha Preview | Recovery uses the paperclip MaskROM steps for the full-size ECHO only. |
+| **Snowsky ECHO MINI (512 MB)** | 1.1 alpha Preview | Low-level recovery uses a community Windows package ([echo-mini-512.md](echo-mini-512.md)). |
+| **Snowsky ECHO MINI (8 GB)** | 1.1 alpha Preview, experimental | No file-copy rollback to FiiO firmware ([echo-mini-8gb.md](echo-mini-8gb.md)). |
+| **Fosi Audio DAP Neo** | 1.1 alpha Preview, experimental | Back up both firmware slots before the first install; this guide has no manual MaskROM write steps for the DAP Neo ([fosi-dap-neo.md](fosi-dap-neo.md)). |
+
+An experimental build can leave the player unable to start. Install one only if you can follow the recovery steps for that model.
 
 For file-copy install, Podium migration, updates, and stock rollback rules, see [device-install.md](device-install.md) and [device-recovery.md](device-recovery.md#choose-your-player).
 
 <a id="beta-testers"></a>
 
-## What has been checked
-
-- **Software & emulation:** Host unit tests, SDL simulator, and two-core ARM emulator cover boot, trial updates, memory bounds, codecs, DSP, queue/session persistence, Mixtapes, controls, and Recap. They cannot verify physical analog output, Bluetooth radio behavior, or real USB host timing.
-- **Snowsky ECHO (4 GB):** Verified file-copy installs and updates, canonical `GNARLYR` transition with settings/Mixtape continuity, USB storage (1.0 stable ~8.7 MB/s write / ~9.8 MB/s read; **1.1 alpha** verified on 256 GB `GnarlySD` across 3 runs, 100% SHA-256 verified, 0 speed fallbacks: **12.71 MB/s** large write, **10.30 MB/s** small write across 360 files, **15.35 MB/s** large read, **15.11 MB/s** small read), quiet wired audio, portrait mode, WAV/24-bit FLAC playback (including 176.4/192 kHz big-block FLAC with 8-band PEQ), Soundcore P40i Bluetooth playback, and paperclip MaskROM recovery to FiiO stock and back.
-- **Snowsky ECHO MINI (512 MB):** Verified physical file-copy install/update (`GNRM512.IMG`). Cover (Full) at `170 × 170` and the landscape charge screen fix (`#180`) await a check on the player.
-- **Fosi Audio DAP Neo:** Verified physical stock USB baseline (`8.95 W / 8.22 SW / 12.11 R / 12.00 SR MB/s` on 256 GB `GnarlySD`; `8.51 W / 4.98 SW / 9.19 R / 9.40 SR MB/s` on supplied 64 GB card), MaskROM entry (`2207:262d`), 240 MB internal storage layout (Slot 1 at `0`, Slot 2 at `26,624`), and bit-for-bit 26 MiB read-back. Physical MaskROM write/restore, Gnarlyr physical boot, audio, wheel controls, and Bluetooth await hardware verification.
-
-### Reporting a problem
+## Reporting a problem
 
 1. Note **Settings → About → Firmware**.
 2. Connect via **Connect to computer** and copy `report0.txt`, `report1.txt`, and `report2.txt` from internal `.gnarlyr/debug/` (hidden folder; press `Cmd+Shift+.` in Finder).
 3. Open an issue at <https://github.com/0xdoublesharp/gnarlyr/issues> with the version, steps, expected vs. actual behavior, and debug reports.
-
-## Pending hardware checks (Snowsky ECHO)
-
-All items below pass host/emulator tests unless noted, and still need verification on physical hardware (see [hardware-playbooks.md](../../docs/hardware-playbooks.md) and [battery-measurements.md](battery-measurements.md)):
-
-| Area | Pending physical check |
-|---|---|
-| **Recovery & trial safety nets** | **Power + Vol+** 3 s MaskROM escape hatch, `MASKROM.REQ`, automatic rollback of an unhealthy trial build, host-write trial confirmation, 10 s forced Power restart, and FiiO stock return via the updater. |
-| **Power, battery & USB charging** | Full discharge runtime, adaptive **Battery time left**, PLL lock time waking from 24 MHz standby, 96 MHz screen-off playback margin, **Run from USB power** / **Battery care (80%)** voltage hysteresis across chargers, USB plug-in / paused-charging percentage drop guard (`#159` open for hardware confirmation), low-battery wall-charger `power` event log (check `VBUS` bit 0 / `GPIO2.3` bit 1), and true cold power-cycle resume. |
-| **USB storage & DAC** | Live USB screen rates/free space, player-initiated **Hold Back** disconnect across macOS/Windows/Linux, non-macOS host compatibility, and [USB DAC host acceptance](#usb-dac-host-acceptance) (UAC2/UAC1 rates, DoP64, hardware EQ, HID keys, and clock accuracy). |
-| **Audio output & DSP** | Inline PCM rate switches, CS43198 gain/filter changes by ear (checking both chips and both jacks, plus +5 dB 4.4 mm level parity), headphone profiles, crossfeed, ReplayGain, shuffle fades, playback speed (0.5×–3×), Skip silence / Speech boost, A–B repeat, pause standby power-down order, and Sleep timer fade/cutoff. |
-| **Codecs & accelerators** | Ogg Vorbis (including 192 kHz), Opus, APE, WMA Standard, AIFF, DSD (DoP64 and broader PCM listening), ALAC HIFIACC DMA self-test, 32 kHz clock/resampling transitions, AAC edit-list trim, MP3 gapless after seek, CUE gapless by ear, and `.m4b` chapters from Libation/Audible. |
-| **Library, storage & UI** | Combined card + internal storage flows, physical **Format card** on real microSD cards, incremental `tagcache.bin` scan timing, Smart Lists timing on large libraries, **Recap → Clear history**, `.gtheme` v2 Cassette labels & custom stages, timed `.lrc` lyrics, 12/24-hour clock & RTC persistence, both portrait directions, translated layout fit across text sizes, and inline 3.5 mm **Headset Vol hold** repeat. |
-| **Bluetooth** | Reconnect-on-Play after 30 s power-save, 10 s reconnect timeout, forgotten-device `CT00` rejection, 256-byte UART ring under scan bursts, pause-echo guard, and broader headphones/speakers/car stereos beyond Soundcore P40i. |
 
 ## Known limits and trade-offs
 

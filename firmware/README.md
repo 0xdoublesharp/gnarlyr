@@ -5,7 +5,7 @@ One portable C11 music-player core built for Rockchip RKnanoD hardware and a des
 - **1.0.x Stable:** Snowsky ECHO.
 - **1.1.0-alpha Preview:** Snowsky ECHO, [Snowsky ECHO MINI (512 MB)](docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md).
 
-See [downloads](../docs/downloads.md) for release availability and [known issues](docs/known-issues.md#installing) for hardware verification status.
+See [downloads](../docs/downloads.md) for release availability and [known issues](docs/known-issues.md#installing) for support levels and limits.
 
 ## Provenance
 

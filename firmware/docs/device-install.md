@@ -4,10 +4,10 @@ Back up internal storage, charge the battery, and confirm the [recovery route fo
 
 | Player | Status & install summary |
 |---|---|
-| **[Snowsky ECHO](#snowsky-echo)** | **1.0.x Stable.** Verified file-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1 alpha Preview.** Verified physical file-copy install (`MINIV898.IMG`) and updates (`GNRM512.IMG`); accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
+| **[Snowsky ECHO](#snowsky-echo)** | **1.0.x Stable.** File-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1 alpha Preview.** File-copy install (`MINIV898.IMG`) and updates (`GNRM512.IMG`); accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | **1.1 alpha Preview.** Use `HIFIEC89.IMG` from FiiO firmware and `GNRM8GB.IMG` for updates. |
-| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1 alpha Preview.** Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates (physical flashing and boot await verification). |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1 alpha Preview.** Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates. Experimental: back up both firmware slots first. |
 
 ## Snowsky ECHO
 
@@ -114,7 +114,7 @@ To switch back, [check the installed Podium version](#from-podium-or-other-custo
 ### Before you start
 
 - Confirm your player is the **512 MB SD NAND** model (not the 8 GB eMMC model), back up internal storage (`ECHO MINI`), and charge the battery.
-- Review [echo-mini-512.md](echo-mini-512.md) and [ECHO MINI (512 MB) recovery](device-recovery.md#snowsky-echo-mini-512-mb). Low-level Windows recovery has been checked offline only; do **not** run full-size ECHO MaskROM commands on an ECHO MINI.
+- Review [echo-mini-512.md](echo-mini-512.md) and [ECHO MINI (512 MB) recovery](device-recovery.md#snowsky-echo-mini-512-mb). Do **not** run full-size ECHO MaskROM commands on an ECHO MINI.
 
 ### First install
 
@@ -157,7 +157,7 @@ Gnarlyr does not include file-copy stock rollback for ECHO MINI (8 GB). See [dev
 ### Before you start
 
 > [!WARNING]
-> **Fosi Audio DAP Neo physical flashing, Gnarlyr physical boot, and MaskROM write/restore await hardware verification** (MaskROM entry, inspection, and full read-back are verified). Back up internal storage (`DAP Sys`) and review [fosi-dap-neo.md](fosi-dap-neo.md) and [DAP Neo recovery](device-recovery.md#fosi-audio-dap-neo) before attempting any hardware install. Do **not** run full-size ECHO MaskROM commands on a DAP Neo.
+> **Installing on a Fosi Audio DAP Neo is experimental and can leave the player unable to start.** Back up internal storage (`DAP Sys`) and review [fosi-dap-neo.md](fosi-dap-neo.md) and [DAP Neo recovery](device-recovery.md#fosi-audio-dap-neo) before attempting any hardware install. Do **not** run full-size ECHO MaskROM commands on a DAP Neo.
 
 ### First install
 
