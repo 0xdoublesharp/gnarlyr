@@ -206,6 +206,7 @@ STR_SIZE_SMALL = Petit
 STR_SIZE_MEDIUM = Moyen
 STR_SIZE_LARGE = Grand
 STR_LANDSCAPE = Paysage
+STR_LANDSCAPE_FLIPPED = Paysage inversé
 STR_PORTRAIT = Portrait
 STR_PORTRAIT_FLIPPED = Portrait inversé
 STR_GAIN_LOW = Faible

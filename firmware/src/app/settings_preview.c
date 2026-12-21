@@ -23,7 +23,7 @@ void settings_preview_apply(Settings *settings, SettingsPreview preview)
         settings->text_size = (TextSize)preview.index;
         break;
     case STR_ORIENTATION:
-        settings->orientation = (Orientation)preview.index;
+        settings->orientation = orientation_at(preview.index);
         break;
     case STR_OUTPUT:
         settings->output = (OutputJack)preview.index;

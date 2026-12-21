@@ -143,7 +143,7 @@ void default_theme_set_text_size(Theme *theme, TextSize size)
 
 void default_theme_set_orientation(Theme *theme, Orientation orientation)
 {
-    bool portrait = orientation != ORIENTATION_LANDSCAPE;
+    bool portrait = orientation_is_portrait(orientation);
     ThemeMetrics *metrics = &theme->metrics;
     metrics->screen_width = portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
     metrics->screen_height = portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;

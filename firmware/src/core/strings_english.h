@@ -207,6 +207,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_SIZE_MEDIUM] = "Medium",
     [STR_SIZE_LARGE] = "Large",
     [STR_LANDSCAPE] = "Landscape",
+    [STR_LANDSCAPE_FLIPPED] = "Landscape, flipped",
     [STR_PORTRAIT] = "Portrait",
     [STR_PORTRAIT_FLIPPED] = "Portrait, flipped",
     [STR_GAIN_LOW] = "Low",

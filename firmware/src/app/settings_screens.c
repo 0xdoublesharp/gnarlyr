@@ -98,8 +98,8 @@ static const StringId THEME_OPTIONS[APPEARANCE_THEME_COUNT] = {
 };
 static const StringId TEXT_SIZE_OPTIONS[TEXT_SIZE_COUNT] = {STR_SIZE_SMALL, STR_SIZE_MEDIUM,
                                                             STR_SIZE_LARGE};
-static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {STR_LANDSCAPE, STR_PORTRAIT,
-                                                                STR_PORTRAIT_FLIPPED};
+static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
+    STR_LANDSCAPE, STR_LANDSCAPE_FLIPPED, STR_PORTRAIT, STR_PORTRAIT_FLIPPED};
 static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_GAIN_LOW, STR_GAIN_MEDIUM,
                                                         STR_GAIN_HIGH};
 static const StringId FILTER_OPTIONS[DAC_FILTER_COUNT] = {
@@ -349,11 +349,18 @@ static void choose_text_size(void *context, int index)
     }
 }
 
+static int current_orientation(const void *context)
+{
+    const SettingsContext *settings = context;
+    return orientation_row(settings_of(settings)->orientation);
+}
+
 static void choose_orientation(void *context, int index)
 {
     SettingsContext *settings = context;
-    if (publish_setting(settings, (SettingField)SETTING_ENUM(orientation), index)) {
-        default_theme_set_orientation(settings->theme, (Orientation)index);
+    Orientation orientation = orientation_at(index);
+    if (publish_setting(settings, (SettingField)SETTING_ENUM(orientation), (int)orientation)) {
+        default_theme_set_orientation(settings->theme, orientation);
     }
 }
 
@@ -938,6 +945,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                             .field = SETTING_ENUM(orientation),
                             .option_count = ORIENTATION_COUNT,
                             .options = ORIENTATION_OPTIONS,
+                            .current = current_orientation,
                             .choose = choose_orientation},
     [SETTINGS_LANGUAGE_CHOICE] = {.title = STR_LANGUAGE,
                                   .current = current_language,
