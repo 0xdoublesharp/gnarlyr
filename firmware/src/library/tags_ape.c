@@ -193,8 +193,8 @@ static uint32_t leading_ape_end(const TagReader *reader, uint32_t offset, uint32
 {
     uint8_t head[FOOTER_SIZE];
     if (!tag_read(reader, offset, head, sizeof head) ||
-        !tag_same_text((const char *)head, 8, "APETAGEX") ||
-        tag_le32(head + 8) != APEV2_VERSION || (tag_le32(head + 20) & (uint32_t)HEADER_FLAG) == 0) {
+        !tag_same_text((const char *)head, 8, "APETAGEX") || tag_le32(head + 8) != APEV2_VERSION ||
+        (tag_le32(head + 20) & (uint32_t)HEADER_FLAG) == 0) {
         return offset;
     }
     uint32_t tag_size = tag_le32(head + 12);

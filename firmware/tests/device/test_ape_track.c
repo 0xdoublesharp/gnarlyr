@@ -259,8 +259,9 @@ static void probes_prefixed_ape_with_id3v2_footer_and_leading_apev2(void)
         CHECK_EQUAL(304u, frame.bytes);
     }
 
-    uint8_t stacked[43] = {'I', 'D', '3', 4, 0, 0x10, 0, 0, 0, 5, [15] = '3', 'D', 'I', 4, 0, 0x10,
-                           0, 0, 0, 5, [25] = 'I', 'D', '3', 4, 0, 0, 0, 0, 0, 8};
+    uint8_t stacked[43] = {'I',        'D', '3', 4, 0, 0x10, 0, 0, 0, 5,
+                           [15] = '3', 'D', 'I', 4, 0, 0x10, 0, 0, 0, 5,
+                           [25] = 'I', 'D', '3', 4, 0, 0,    0, 0, 0, 8};
     ApeTrack track;
     FlacInput stacked_in = with_prefix(stacked, sizeof stacked, false);
     CHECK(ape_track_probe(stacked_in, &track));

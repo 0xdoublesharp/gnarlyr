@@ -148,7 +148,7 @@ CORE_COLD static SourceKind prefixed_kind(const uint8_t *magic)
         return SOURCE_UNKNOWN;
     }
     return steps <= 8 && tag_is(cur, "fLaC") ? SOURCE_FLAC
-         : bytes_le32(cur) == 0x2043414Du    ? SOURCE_APE
+           : bytes_le32(cur) == 0x2043414Du  ? SOURCE_APE
                                              : SOURCE_UNKNOWN;
 }
 

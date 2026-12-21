@@ -290,8 +290,9 @@ static void check_prefixed_seek16(const uint8_t *prefix, uint32_t prefix_len, bo
 
 static void prefixed_ape_files_decode_and_seek_sample_accurately(void)
 {
-    uint8_t id3_stacked[39] = {'I', 'D', '3', 4, 0, 0x10, 0, 0, 0, 5, [15] = '3', 'D', 'I', 4,
-                               0, 0x10, 0, 0, 0, 5, [25] = 'I', 'D', '3', 3, 0, 0, 0, 0, 0, 4};
+    uint8_t id3_stacked[39] = {'I',        'D', '3', 4, 0, 0x10, 0, 0, 0, 5,
+                               [15] = '3', 'D', 'I', 4, 0, 0x10, 0, 0, 0, 5,
+                               [25] = 'I', 'D', '3', 3, 0, 0,    0, 0, 0, 4};
     check_prefixed_seek16(id3_stacked, sizeof id3_stacked, false);
     check_prefixed_seek16(id3_stacked, sizeof id3_stacked, true);
     uint8_t ape_head[48] = {'A', 'P', 'E', 'T', 'A', 'G', 'E', 'X', 0xD0, 0x07, 0, 0,
